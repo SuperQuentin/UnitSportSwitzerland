@@ -21,3 +21,10 @@
   the cores used while loading barely drop (first 30 s: 8.3 / 5.1 cores before, 7.3 / 5.8 / 5.7 after); what
   changes is who wins: the build threads yield to the OS and the main thread.
 - `System.GC.ConserveMemory=7` left alone: GC counts and frame times did not differ between runs, no case to change it.
+
+## Hot searches while the world loads (#2844)
+
+Profiled on a street launch in Geneva (`dotnet-trace`, thread time, Dec 25 2026): `LaneGraph.Attach` compared every stop line with every
+edge's ends (6 %), now through `PointGrid`; the points under a building's roof and the wall beside a door look at a triangle's bounds before
+the triangle; `FloorLift.Walk.NearStreet` searches once a row; the planets' files (`BodyData.Preload`, 200 small ones) and the festival's
+sounds are made on a worker. A search like these is changed side by side with the old one, counting differences over a real launch.

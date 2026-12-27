@@ -1,0 +1,4 @@
+# icao,lat,lon,elevation_ft,zone (one FlightZones knows)
+CYXU,43.0356,-81.1539,912,America/Toronto
+LSGG,46.2381,6.10895,1411,Europe/Zurich
+LSZH,47.4647,8.54917,1416,Europe/Zurich

@@ -185,9 +185,24 @@ internal sealed class XrHands
             Buzz(hand, 0.45f, 0.05f);
             return;
         }
+        // a story talk this player leads (#2564): closing a hand goes on to the next line, as the trigger on the panel does
+        if (Adventure.Story.StoryDialogue.Instance is { Leads: true } talk)
+        {
+            if (!talk.Advance()) return;
+            hand.Busy = true;
+            Buzz(hand, 0.3f, 0.04f);
+            return;
+        }
         if (player == null) return;   // before the world is up: nothing to take (an NRE on a Quest, #1112)
         // a ski lift's station (#912), on skis too: grab the bar or the chair
         if ((player.Lift != null || player.LiftInReach() != null) && player.TryLift())
+        {
+            hand.Busy = true;
+            Buzz(hand, 0.5f, 0.06f);
+            return;
+        }
+        // a coaster's platform or its seat (#2585): the grip takes a seat, holds the bar, gets out
+        if ((player.CoasterSeat != 0 || player.CoasterInReach() != null) && player.TryCoaster())
         {
             hand.Busy = true;
             Buzz(hand, 0.5f, 0.06f);

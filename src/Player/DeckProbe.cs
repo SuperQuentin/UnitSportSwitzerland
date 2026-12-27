@@ -28,7 +28,8 @@ public partial class DeckProbe : Node
 
     private readonly string _role;
     private readonly System.Func<FootPlayer?> _local;
-    private double _t = -1, _clock, _snap;
+    private double _t = -1, _clock, _snap, _jumped;
+    private Vector3 _spotOff, _spotSeen;
     private int _failed;
     private string _stage = "start";
     private double _stageAt;
@@ -452,7 +453,7 @@ public partial class DeckProbe : Node
                         $"b stood up into the aisle: on {me.DeckOn}'s deck at {me.DeckPos}, on its feet {me.IsOnFloor()}");
                     _localZ0 = me.DeckPos.Z;
                 }
-                if (bus!.WorldVelocity.Length() * 3.6f > 15f && _seen.Add("moving")) { me.WalkControls = null; Stage("riding"); Shoot(); me.MaxDeckAccel = 0; _stuns = 0; }
+                if (bus!.WorldVelocity.Length() * 3.6f > 15f && _seen.Add("moving")) { me.WalkControls = null; Stage("riding"); Shoot(); me.Decks.MaxAccel = 0; _stuns = 0; }
                 break;
             case "riding":
                 // pressing the middle door's inside button as the bus drives: it opens, at our risk
@@ -467,7 +468,7 @@ public partial class DeckProbe : Node
                 if (me.DeckPos.Y < -0.5f) { Check(false, $"b is under the floor: {me.DeckPos}"); Finish(); return; }
                 if (me.DeckOn.StartsWith("v:") && ParkedBus is { } stopped && stopped.Velocity.Length() < 0.3f && InStage > 6)
                 {
-                    Check(true, $"b stayed aboard as the driver jumped out and the bus rolled to a stop: on '{me.DeckOn}' at {me.DeckPos}, stunned {_stuns} time(s), hardest {me.MaxDeckAccel:F1} m/s²");
+                    Check(true, $"b stayed aboard as the driver jumped out and the bus rolled to a stop: on '{me.DeckOn}' at {me.DeckPos}, stunned {_stuns} time(s), hardest {me.Decks.MaxAccel:F1} m/s²");
                     Stage("to-button");
                 }
                 else if (InStage > 130) { Check(false, "the bus never stopped with b aboard"); Finish(); }
@@ -529,10 +530,29 @@ public partial class DeckProbe : Node
             if (stunned && !_wasStunned) { _stuns++; Log($"knocked over at {Driver?.WorldVelocity.Length() * 3.6f:F0} km/h"); }
             _wasStunned = stunned;
         }
-        _snap += GetPhysicsProcessDeltaTime();
-        if (_snap < 0.5) return;
+        // the spot b's copy carries while it is off the bus: what it still says until its first one aboard lands
+        if (_role == "a" && Walker is { DeckOn: "" } ashore) _spotOff = ashore.DeckPos;
+    }
+
+    /// <summary>
+    /// a, after everything was put where this frame draws it: the bus moves in the physics steps and b's copy is put on it once a frame,
+    /// so read in a step, b stood where the bus was some steps ago, 0.6 to 0.9 m behind after one long frame (#2935).
+    /// </summary>
+    private void WatchDrawn(double delta)
+    {
+        // up from its seat its spot goes to the aisle at once, and the copy is eased after it
+        if (_role == "a" && Walker is { } w)
+        {
+            _jumped = w.DeckPos.DistanceTo(_spotSeen) > 0.2f ? 0.5 : _jumped - delta;
+            _spotSeen = w.DeckPos;
+        }
+        _snap += delta;
+        if (_snap < 0.5 || _jumped > 0) return;
         _snap = 0;
         if (_role != "a" || Walker is not { DeckOn: not "" } b || Driver is not { Visual: { } rig } bus) return;
+        // just boarded, and only that is known here yet: b is drawn where it was on purpose (#2606), nothing to hold it to
+        // (a spot that never comes still fails once the bus drives)
+        if (b.DeckPos == _spotOff && bus.WorldVelocity.Length() <= 5f) return;
         // b's copy here, drawn on the bus: its spot in the bus's frame is what b published
         var local = rig.GlobalTransform.AffineInverse() * b.GlobalPosition;
         float off = local.DistanceTo(b.DeckPos);
@@ -557,8 +577,11 @@ public partial class DeckProbe : Node
         _shotIn = after;
     }
 
+    public override void _Ready() => ProcessPriority = 1000;
+
     public override void _Process(double delta)
     {
+        if (_t >= 0) WatchDrawn(delta);
         if (_shotIn < 0 || (_shotIn -= delta) > 0) return;
         _shotIn = -1;
         string path = ProjectSettings.GlobalizePath($"res://test_output/{_shotName}.png");

@@ -67,3 +67,8 @@
   opened from the Activities screen and `/accept br` (both on the party's team), a fight challenge
   accepted by E, a race duel declined with Shift+F2, the quick menu on a held F2 and on a held pad Back,
   a tap of pad Back still opening the inventory.
+
+## A card of the client's own (#2662)
+
+`InviteService.OfferLocal(kind, from, title, seconds, answered)` rings like an invite but no server knows it (ids from 2^30): the story's
+phone calls, offline too (`adventure/story-banter`). `answered` hears once: true accepted, false declined or lapsed.

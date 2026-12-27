@@ -28,6 +28,7 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
               --divided-scale F  width multiplier for direction-separated lines (default 1.0)
 
           --rewrite             the road network stage: raw extractor output -> .road v3 tiles
+                                [--block-size N] tiles per side planned together (default 6; #2510: the same tiles cut into other blocks)
           --diff-builds A B --box minE,minN,maxE,maxN [--verbose]
                                 (#1660) two LV95 builds' .road tiles compared record by record (as --tiling-check compares tilings)
           --tiling-check --box minE,minN,maxE,maxN [--tilings "x,y,angle,cell;..."] [--block-m 4000] [--halo-m 1000] [--verbose]
@@ -83,10 +84,8 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
           --design-osm-check [DIR] [--out DIR]
                                 (#2090) every OSM fixture (default tools/RoadGen/Design/Osm/fixtures) imported, validated and built
           --design-osm-cantons FILE  (#2090) the import's cantons table (tools/RoadGen/Design/Osm/cantons.bin) from switzerland.bin
-          --junctions old       (--rewrite, --test-region) the old junction layout only (#818: the planner writes the junctions by
-                                 default, the old layout the ones it cannot); --junctions new plans them without writing;
-                                 --debug-junction E,N prints the plan of the junction there (--junction-svg FILE draws it); --junction-failures FILE
-                                 describes every core failing a check
+          --debug-junction E,N  (--rewrite, --test-region, --design) prints the plan of the junction there (#818; --junction-svg FILE
+                                 draws it); --junction-failures FILE describes every core failing a check
           --compare-v2 V2DIR --chunks V3DIR
                                  v3 tiles against a v2 build of the same region: same geometry,
                                  one-way agreement with the runtime inference, bytes per tile
@@ -147,6 +146,27 @@ else if (ArgValue("--dump-street") is { } dumpAt)
     var en = dumpAt.Split(',');
     return StreetView.Dump(ArgValue("--chunks") ?? "terrain_chunks",
         double.Parse(en[0], CultureInfo.InvariantCulture), double.Parse(en[1], CultureInfo.InvariantCulture), Console.WriteLine);
+}
+else if (ArgValue("--tile-diff") is { } tileDiffA)
+{
+    // #2515: what two chunk directories' road tiles disagree on (a branch's region build against main's), tile by tile
+    string tileDiffB = ArgValue("--against") ?? throw new ArgumentException("--tile-diff A --against B");
+    int differ = 0;
+    foreach (string pa in Directory.EnumerateFiles(tileDiffA, "roads_*.road").Order(StringComparer.Ordinal))
+    {
+        string pb = Path.Combine(tileDiffB, Path.GetFileName(pa));
+        if (!File.Exists(pb)) { Console.WriteLine($"{Path.GetFileName(pa)}: only in {tileDiffA}"); differ++; continue; }
+        if (File.ReadAllBytes(pa).AsSpan().SequenceEqual(File.ReadAllBytes(pb))) continue;
+        differ++;
+        RoadTile ta, tb;
+        using (var fa = File.OpenRead(pa)) ta = RoadCodec.Decode(fa);
+        using (var fb = File.OpenRead(pb)) tb = RoadCodec.Decode(fb);
+        Console.WriteLine($"{Path.GetFileName(pa)}: {UnitSport.Tools.RoadGen.Design.TileDiff.Describe(ta, tb)}");
+    }
+    foreach (string pb in Directory.EnumerateFiles(tileDiffB, "roads_*.road").Order(StringComparer.Ordinal))
+        if (!File.Exists(Path.Combine(tileDiffA, Path.GetFileName(pb)))) { Console.WriteLine($"{Path.GetFileName(pb)}: only in {tileDiffB}"); differ++; }
+    Console.WriteLine($"[tile-diff] {differ} road tiles differ");
+    return 0;
 }
 else if (args.Contains("--format-check"))
 {
@@ -230,12 +250,17 @@ else if (ArgValue("--design-dump") is { } dumpPath)
 {
     return UnitSport.Tools.RoadGen.Design.DesignCommands.Dump(dumpPath, Console.WriteLine);
 }
+else if (ArgValue("--design-progress") is { } progressFile)
+{
+    return UnitSport.Tools.RoadGen.Design.DesignCommands.Progress(progressFile, Console.WriteLine);
+}
 else if (ArgValue("--design") is { } designFile)
 {
+    DebugJunctionArg();
     return UnitSport.Tools.RoadGen.Design.DesignCommands.Build(designFile,
         ArgValue("--out") ?? throw new ArgumentException("--design needs --out DIR"), ArgValue("--temp"),
         int.Parse(ArgValue("--block-size") ?? "6", CultureInfo.InvariantCulture),
-        newJunctions: ArgValue("--junctions") != "old", writeJunctions: ArgValue("--junctions") is null or "write", Console.WriteLine);
+        Console.WriteLine);
 }
 else if (ArgValue("--extract-place") is { } placeName)
 {
@@ -260,7 +285,7 @@ else if (ArgValue("--test-region") is { } regionDir)
             (double.Parse(en[0], CultureInfo.InvariantCulture), double.Parse(en[1], CultureInfo.InvariantCulture));
     }
     return UnitSport.Tools.RoadGen.TestRegion.SignalTestRegion.Run(regionDir, ArgValue("--temp"), Console.WriteLine,
-        newJunctions: ArgValue("--junctions") != "old", writeJunctions: ArgValue("--junctions") is null or "write", rules: ArgValue("--rules"));
+        rules: ArgValue("--rules"), planWhole: args.Contains("--plan-whole"));
 }
 else if (ArgValue("--export-json") is { } jsonDir)
 {
@@ -360,9 +385,10 @@ else if (args.Contains("--rewrite"))
         SkipRewritten: args.Contains("--skip-rewritten"),
         SitgSigns: args.Contains("--no-sitg") ? null : Path.Combine(temp, "sitg_signs.tsv"), Places: Path.Combine(chunks, "places.json"),
         GantryFacts: Path.Combine(temp, "gantry_facts.tsv"), Gantries: !args.Contains("--no-gantries"),
-        NewJunctions: ArgValue("--junctions") != "old", WriteJunctions: ArgValue("--junctions") is null or "write",
         KeepPlans: !args.Contains("--drop-plans"),
-        MotorwaySigns: args.Contains("--no-motorway-signs") ? null : Path.Combine(temp, UnitSport.Tools.RoadGen.Import.MotorwaySitesReader.FileName)), Console.WriteLine);   // #1425: --drop-plans = the nationwide memory bound
+        BlockSize: int.Parse(ArgValue("--block-size") ?? "6", CultureInfo.InvariantCulture),   // #2510: the same tiles cut into other blocks
+        MotorwaySigns: args.Contains("--no-motorway-signs") ? null : Path.Combine(temp, UnitSport.Tools.RoadGen.Import.MotorwaySitesReader.FileName),
+        ReusePlans: !args.Contains("--plan-whole")), Console.WriteLine);   // #1425: --drop-plans = the nationwide memory bound
     }
     catch (TileRewriter.AlreadyRewrittenException e)
     {

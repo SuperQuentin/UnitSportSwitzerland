@@ -41,6 +41,11 @@ public partial class GameShell : Node
     private ControlsHelp _help = null!;
     private TitleDiorama? _diorama;
     private readonly List<Screen> _stack = new();
+    private readonly List<Screen> _retiring = new();   // springy pages still fading out, no longer on the stack
+    private static readonly StringName FadeKey = "shell_page_fade";
+
+    /// <summary>True while the menu layer is shown (a page up, or one still fading out).</summary>
+    internal bool MenuLayerUp => _menuLayer.Visible;
     private ClientWorld? _world;
     private WorldLaunch? _launch;
     private HostedServer? _hosted;
@@ -81,23 +86,53 @@ public partial class GameShell : Node
     /// </summary>
     private bool _meteredAsked;
 
-    /// <summary>The menus' size on a phone, over the desktop's (#63): 38 px buttons become about 7 mm on a 6" screen.</summary>
-    public const float MobileUiScale = 1.15f;
+    /// <summary>
+    /// On a touch screen one canvas unit is this many millimetres (#2173): a 15-unit body text is 2.25 mm tall (14 dp), and
+    /// the theme's touch margins make every button 50 units, 7.5 mm, at any density. A desktop <c>--mobile</c> run counts the
+    /// window as a <see cref="TouchLayout.PhoneHeightMm"/> tall phone, as the touch overlay does.
+    /// </summary>
+    public const float TouchUnitMm = 0.15f;
+
+    /// <summary>The root's content scale on a touch screen: pixels per canvas unit, from the screen's density (the stretch is off).</summary>
+    public static float TouchScaleFor(Window root)
+    {
+        float dpi = OS.HasFeature("mobile") ? DisplayServer.ScreenGetDpi() : 0;
+        float pxPerMm = dpi >= 100 ? dpi / 25.4f : Mathf.Max(1, root.Size.Y) / TouchLayout.PhoneHeightMm;
+        return Mathf.Clamp(pxPerMm * TouchUnitMm, 1f, 4f);
+    }
+
+    /// <summary>The menus' root inside the display's safe area (a phone's cut-out and system bars); a desktop run has none.</summary>
+    private void ApplySafeInsets()
+    {
+        var root = GetTree().Root;
+        var area = DisplayServer.GetDisplaySafeArea();
+        var win = (Vector2)DisplayServer.WindowGetSize();
+        float k = Mathf.Max(0.01f, root.ContentScaleFactor);
+        bool known = OS.HasFeature("mobile") && area.Size.X > 0 && area.Size.Y > 0;
+        var lt = known ? (Vector2)area.Position / k : Vector2.Zero;
+        var rb = known ? (win - (Vector2)area.End) / k : Vector2.Zero;
+        _menuRoot.OffsetLeft = Mathf.Max(0, lt.X);
+        _menuRoot.OffsetTop = Mathf.Max(0, lt.Y);
+        _menuRoot.OffsetRight = -Mathf.Max(0, rb.X);
+        _menuRoot.OffsetBottom = -Mathf.Max(0, rb.Y);
+    }
 
     public static bool UseTitle(string[] args)
     {
         string[] harmless =
         {
-            "--name", "--chunks", "--landings", "--cache", "--title", "--nocapture", "--rings", "--horizon", "--fog", "--detail", "--data",
-            "--generated", "--generated-roads", "--no-fill-roads", "--earthbare", "--builds", "--commit", "--profile", "--vsync", "--perf", "--view", "--shoulder", "--voice", "--time",
+            "--name", "--chunks", "--landings", "--cache", "--title", "--nocapture", "--rings", "--horizon", "--fog", "--grass", "--detail", "--data",
+            "--generated", "--generated-roads", "--no-fill-roads", "--earthbare", "--builds", "--commit", "--profile", "--vsync", "--perf", "--view", "--shoulder", "--voice", "--time", "--daylength",
             // (not --at: a spawn point on the command line means "put me there", straight into the world, the user;
             // PlayAt sends that run through the loading screen, #1296)
             "--traffic", "--streetlights", "--mirrors", "--tyrewear", "--brakewear", "--gearbox", "--airliner", "--perflog",
-            "--origin", "--curvature", "--frame", "--style", "--tree-lod", "--tree-near", "--systems", "--world", "--appearance", "--fursuit", "--fursuitscroll",
+            "--origin", "--curvature", "--frame", "--style", "--classicpeople", "--tree-lod", "--tree-near", "--systems", "--world", "--appearance", "--fursuit", "--fursuitscroll",
             "--menu", "--fakeversion", "--updatefeed", "--updateaccept", "--settings", "--licenses", "--controls", "--tutorial",
-            "--multiplayer", "--solo", "--map", "--menuskin", "--character", "--account", "--welcome", "--welcomecheck", "--landing", "--uishot", "--menucheck", "--mapcheck", "--leavecheck",
+            "--multiplayer", "--solo", "--map", "--menuskin", "--character", "--account", "--welcome", "--welcomecheck", "--landing", "--uishot", "--menucheck", "--mapcheck", "--mapdownload", "--leavecheck",
             "--leave-restart", "--mobile", "--quest", "--autostart", "--wheellock", "--fakewheel", "--ffblog", "--vr", "--xrsim", "--xrload", "--xrstats", "--vrhz", "--vrdetail", "--vrmsaa", "--vrscale", "--vrfoveation", "--shadows", "--rendercensus", "--hidenodes", "--hidetoggle", "--xrhole", "--xrhandlog", "--xrpopup", "--soakcheck", "--replayminutes", "--perflevel", "--foveation", "--nosky", "--overdraw", "--hideui", "--plainterrain", "--litterrain", "--terrainvariant", "--vrmult", "--vrfloor", "--verticallod", "--noverticallod", "--buildingrings", "--vrmonitor", "--xrheadshot", "--xrwrist", "--xrprofile", "--xrcab", "--xrhands", "--xrring", "--xrspace",
-            "--bubblecheck", "--worldpickcheck", "--consolelinkcheck", "--fakeprotocol",
+            "--bubblecheck", "--motioncheck", "--worldpickcheck", "--consolelinkcheck", "--fakeprotocol",
+            // the game's own restarts: without them a restart from the settings skipped the title for a world (#2940)
+            Styles.RendererRelaunch.Flag, XR.XrSession.AskedFlag,
         };
         foreach (string a in args)
             if (a.StartsWith("--") && Array.IndexOf(harmless, a) < 0) return false;
@@ -121,7 +156,13 @@ public partial class GameShell : Node
         Instance = this;
         // a phone: fingers, not a pointer, so every menu a size up (#63; the canvas shrinks to match,
         // and the touch overlay lays out on what is left)
-        if (Platform.IsTouch) GetTree().Root.ContentScaleFactor = MobileUiScale;
+        if (Platform.IsTouch)
+        {
+            var root = GetTree().Root;
+            root.ContentScaleMode = Window.ContentScaleModeEnum.Disabled;
+            root.ContentScaleFactor = TouchScaleFor(root);
+            root.SizeChanged += () => root.ContentScaleFactor = TouchScaleFor(root);
+        }
         Audio.SfxBus.Ensure();
         PlayerInput.Install(GetParent());
         // VR (#186) before any menu or camera exists, so the title is in the headset too
@@ -139,6 +180,12 @@ public partial class GameShell : Node
         _menuRoot = new Control { Name = "Root", Theme = UiTheme.Get(), MouseFilter = Control.MouseFilterEnum.Ignore };
         _menuRoot.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _menuLayer.AddChild(_menuRoot);
+        if (Platform.IsTouch)
+        {
+            // the notch and the gesture bar are not the menus' ground (#2173)
+            ApplySafeInsets();
+            GetTree().Root.SizeChanged += ApplySafeInsets;
+        }
 
         _loading = new LoadingScreen();
         _loading.CancelRequested += CancelLoading;
@@ -150,6 +197,12 @@ public partial class GameShell : Node
         // relaunch carries --vr, and a run with --vr never relaunches)
         if (!Direct && !vr && GameSettings.Current.VrMode && !CmdArgs.Has("--vr") && !CmdArgs.Has("--xrsim")
             && DisplayServer.GetName() != "headless" && Platform.CanSpawnProcesses && XR.XrSession.Relaunch(true))
+        {
+            Quit();
+            return;
+        }
+        // Realistic+ picked and not yet kept (#2940): this start is its trial, or finds out how the last one ended
+        if (!Direct && !vr && Styles.TrialRun.AtStart(this, () => _state is State.Title or State.InWorld, () => InWorld, Quit))
         {
             Quit();
             return;
@@ -175,7 +228,7 @@ public partial class GameShell : Node
                         "OpenXR did not start. Connect the headset with Quest Link (Meta set as the OpenXR runtime), "
                         + "then turn VR mode on again in Settings. Playing on the screen for now.", null)).CallDeferred();
             }
-            if (CmdArgs.Has("--settings")) Push(SettingsScreen.Create());
+            if (CmdArgs.Has("--settings")) OpenSettings();
             // "--licenses": Settings on its About tab, the licenses and data sources (#118), for screenshotting it
             else if (CmdArgs.Has("--licenses"))
             {
@@ -208,6 +261,7 @@ public partial class GameShell : Node
         if (CmdArgs.Has("--controls")) GetTree().CreateTimer(1.5).Timeout += () => _help.Open();
         if (UiShot() is { } shot) GetTree().CreateTimer(shot.Seconds).Timeout += () => SaveShot(shot.Path);
         if (MenuCheck.Requested()) AddChild(new MenuCheck(this));
+        if (MotionCheck.Requested()) AddChild(new MotionCheck());
         if (WelcomeCheck.Requested()) AddChild(new WelcomeCheck(this));
         if (Ui.MapCheck.Requested()) AddChild(new Ui.MapCheck(this));
         if (LeaveCheck.Requested()) AddChild(new LeaveCheck(this));
@@ -219,12 +273,14 @@ public partial class GameShell : Node
     {
         if (Instance == this) Instance = null;
         _hosted?.Stop();
+        // the one place that blocks: nothing is drawn any more, and a server left behind that does not end would hold its port
+        HostedServer.Ending.Wait();
         _hostProbe?.Dispose();
     }
 
     public override void _Notification(int what)
     {
-        // closing the window while hosting must not leave the server behind
+        // closing the window while hosting must not leave the server behind: asked now, waited for in _ExitTree
         if (what == NotificationWMCloseRequest) _hosted?.Stop();
         // Android's Back (button or edge swipe) is the phone's Esc (#1023): it closes what is open,
         // or pauses. It never quits (application/config/quit_on_go_back=false); Quit is in the pause menu
@@ -341,9 +397,16 @@ public partial class GameShell : Node
                 Callable.From(() =>
                 {
                     OpenPause();
-                    if (CmdArgs.Has("--settings")) Push(SettingsScreen.Create());
+                    if (CmdArgs.Has("--settings")) OpenSettings();
                 }).CallDeferred();
         }
+    }
+
+    /// <summary>"--settings [tab]", for screenshots; "--settings realistic" the realistic styles' page over it.</summary>
+    private void OpenSettings()
+    {
+        Push(SettingsScreen.Create());
+        if (CmdArgs.Value("--settings") == "realistic") Push(RealisticScreen.Create());
     }
 
     // ---- screens --------------------------------------------------------------------------------
@@ -373,7 +436,8 @@ public partial class GameShell : Node
         if (Modal.Current != null || Top is not { } top || !top.OnBack()) return;
         _stack.RemoveAt(_stack.Count - 1);
         top.OnHidden();
-        top.QueueFree();
+        if (top.Springy && top.IsInsideTree()) Retire(top);
+        else top.QueueFree();
         if (Top is { } under)
         {
             under.Visible = true;
@@ -381,6 +445,50 @@ public partial class GameShell : Node
             under.OnShown();
         }
         UpdateMenuState();
+    }
+
+    /// <summary>
+    /// A springy page leaves the stack at once (so keys and the pointer belong to what is under it, or to the game) and
+    /// only its picture takes <see cref="UiMotion.CloseSeconds"/>: it stops catching the mouse, the menu layer stays up
+    /// until it is gone, then it is freed.
+    /// </summary>
+    private void Retire(Screen page)
+    {
+        _retiring.Add(page);
+        InertTree(page);
+        bool done = false;
+        // however the page ends (its fade, ClearStack, the world or the shell freed), it leaves the list once
+        void Done()
+        {
+            if (done) return;
+            done = true;
+            _retiring.Remove(page);
+            if (IsInstanceValid(_menuLayer) && !_menuLayer.IsQueuedForDeletion()) _menuLayer.Visible = _stack.Count > 0 || _retiring.Count > 0;
+        }
+        page.TreeExiting += Done;
+        var target = page.MotionTarget;
+        if (target != page) FadePage(page, 0f, UiMotion.CloseSeconds);
+        UiMotion.Close(target, () =>
+        {
+            Done();
+            if (IsInstanceValid(page)) page.QueueFree();
+        });
+    }
+
+    /// <summary>A plain alpha tween on a page whose panel scales on its own (<see cref="Screen.MotionTarget"/>): the dim and the shade fade, never scale.</summary>
+    private static void FadePage(Screen page, float to, float seconds)
+    {
+        if (page.HasMeta(FadeKey) && page.GetMeta(FadeKey).As<Tween>() is { } old && IsInstanceValid(old)) old.Kill();
+        if (!page.IsInsideTree()) { page.Modulate = new Color(1, 1, 1, to); return; }
+        var tw = page.CreateTween().SetIgnoreTimeScale(true);
+        page.SetMeta(FadeKey, tw);
+        tw.TweenProperty(page, "modulate:a", to, UiMotion.Reduced ? UiMotion.ReducedSeconds : seconds);
+    }
+
+    private static void InertTree(Node n)
+    {
+        if (n is Control c) c.MouseFilter = Control.MouseFilterEnum.Ignore;
+        foreach (var child in n.GetChildren()) InertTree(child);
     }
 
     /// <summary>Every page closed at once: straight back into the game (the movie editor's "Back to game").</summary>
@@ -391,12 +499,21 @@ public partial class GameShell : Node
         Modal.Current?.CloseModal();
         foreach (var s in _stack) { s.OnHidden(); s.QueueFree(); }
         _stack.Clear();
+        foreach (var r in _retiring.ToArray()) r.QueueFree();
+        _retiring.Clear();
         UpdateMenuState();
     }
 
-    /// <summary>Fade in and settle up from a few pixels lower.</summary>
-    private void Reveal(Control c)
+    /// <summary>Fade in and settle up from a few pixels lower; a springy page (<see cref="Screen.Springy"/>) opens with <see cref="UiMotion"/>.</summary>
+    private void Reveal(Screen c)
     {
+        if (c.Springy)
+        {
+            var target = c.MotionTarget;
+            if (target != c) { c.Modulate = new Color(1, 1, 1, 0); FadePage(c, 1f, UiMotion.OpenSeconds); }
+            UiMotion.Open(target);
+            return;
+        }
         c.Modulate = new Color(1, 1, 1, 0);
         c.Position = new Vector2(0, 12);
         var tw = c.CreateTween().SetIgnoreTimeScale(true).SetParallel().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
@@ -408,7 +525,7 @@ public partial class GameShell : Node
     private void UpdateMenuState()
     {
         bool open = _stack.Count > 0;
-        _menuLayer.Visible = open;
+        _menuLayer.Visible = open || _retiring.Count > 0;
         UiFocus.Set(this, open);
         if (open) MouseCapture.Mode = Input.MouseModeEnum.Visible;
         else if (_state == State.InWorld) _world?.ResumeControl();
@@ -418,6 +535,7 @@ public partial class GameShell : Node
 
     public void Quit()
     {
+        Styles.TrialRun.WorldLeft();
         _hosted?.Stop();
         GetTree().Quit();
     }
@@ -514,6 +632,7 @@ public partial class GameShell : Node
         ClearStack();
         if (_state != State.Starting) _loading.Begin(Where(launch));
         _state = State.Loading;
+        Styles.TrialRun.WorldLoading();
         _diorama?.QueueFree();
         _diorama = null;
 
@@ -727,7 +846,7 @@ public partial class GameShell : Node
 
     private void ReturnWithError(string? error)
     {
-        _hosted?.Stop();
+        _hosted?.Abandon();
         _hosted = null;
         _hostProbe?.Dispose();
         _hostProbe = null;
@@ -746,6 +865,7 @@ public partial class GameShell : Node
     {
         if (_state is State.Leaving or State.Title) return;
         _state = State.Leaving;
+        Styles.TrialRun.WorldLeft();
         ClearStack();
         _loading.Begin("Back to the menu");
         _loading.Report("Leaving", 1, "");
@@ -791,6 +911,9 @@ public partial class GameShell : Node
             HardRestart();
             return;
         }
+        // a hosted server saves before it ends, into the user:// the next world reads: the "Leaving" screen stays up meanwhile (#2679)
+        if (!HostedServer.Ending.IsCompleted) _loading.Report("Saving your server's world", 1, "");
+        while (!HostedServer.Ending.IsCompleted) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GD.Print($"[shell] teardown {clock.ElapsedMilliseconds} ms (world out of the tree {removeMs} ms)");
         if (CmdArgs.Has("--leave-restart")) { HardRestart(); return; }
 
@@ -828,7 +951,8 @@ public partial class GameShell : Node
     /// <summary>The way out if a world cannot be torn down in place: start the game again.</summary>
     private void HardRestart()
     {
-        var args = CmdArgs.All.Where(a => a != "--leave-restart").ToArray();
+        // without Realistic+'s flag: the engine's own arguments, the renderer with them, are not in its list, so the new game restarts onto Forward+ itself
+        var args = CmdArgs.All.Where(a => a != "--leave-restart" && a != Styles.RendererRelaunch.Flag).ToArray();
         OS.SetRestartOnExit(true, OS.GetCmdlineArgs().TakeWhile(a => a != "--").Concat(args.Length > 0 ? new[] { "--" }.Concat(args) : Array.Empty<string>()).ToArray());
         GetTree().Quit();
     }

@@ -43,6 +43,7 @@ public partial class DebugMenu : CanvasLayer
     private ZFightOverlay _zfight = null!;
     private LanePlanDebug _lanes = null!;
     private World.RailDebug _rails = null!;   // #2063: rail network views (World/RailDebug)
+    private World.AirportDebug _airports = null!;   // #2580: the airports' networks
 
     private Control _panel = null!;
     private Label _readout = null!;
@@ -66,6 +67,7 @@ public partial class DebugMenu : CanvasLayer
     internal DebugViewMode View => _view;
     internal DebugOverlay Overlay => _overlay;
     internal LanePlanDebug Lanes => _lanes;
+    internal World.AirportDebug Airports => _airports;
     internal string ReadoutText => _readout.Text;
 
     public DebugMenu(ChunkManager chunks, WorldOrigin origin, Func<Node3D?> nearTrees, Action<string> say,
@@ -95,6 +97,7 @@ public partial class DebugMenu : CanvasLayer
         _lanes = new LanePlanDebug(_chunks, _origin, _earth);
         GetParent().CallDeferred(Node.MethodName.AddChild, _lanes);
         GetParent().CallDeferred(Node.MethodName.AddChild, _rails = new World.RailDebug());
+        GetParent().CallDeferred(Node.MethodName.AddChild, _airports = new World.AirportDebug(_earth?.Ground ?? _chunks.Ground, _origin));
 
         var panel = new PanelContainer { Visible = false, Theme = UiTheme.Get() };
         panel.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel(0.78f, 10, 10));
@@ -414,6 +417,7 @@ public partial class DebugMenu : CanvasLayer
         _zfight.On = false;
         _lanes.On = false;
         _rails.On = _rails.Source = _rails.Points = _rails.Platforms = _rails.Blocks = false;
+        _airports.On = false;
         _hiddenLayers = TileLayers.None;
         _hideHorizon = _hideReal = _hideGenerated = false;
         ApplyHidden();
@@ -459,6 +463,7 @@ public partial class DebugMenu : CanvasLayer
         Switch(grid, "switches", "Rail switches", false, on => _rails.Points = on, World.RailDebug.PointsTooltip);   // #2063
         Switch(grid, "platforms", "Rail platforms", false, on => _rails.Platforms = on, World.RailDebug.PlatformsTooltip);   // #2063
         Switch(grid, "blocks", "Rail blocks", false, on => _rails.Blocks = on, World.RailDebug.BlocksTooltip);   // #2063
+        Switch(grid, "airport", "Airport network", false, on => _airports.On = on, World.AirportDebug.Tooltip);   // #2580
         Switch(grid, "endpoints", "Traffic endpoints", false, on => { if (World.Traffic.Current is { } t) t.ShowEndpoints = on; },
             "Generators (green), destinations (red), both (yellow): a post with an arrow along its heading,\n"
             + "a destination's ring in the colour its cars' ways are drawn in. Always shown with the traffic tool in hand.");

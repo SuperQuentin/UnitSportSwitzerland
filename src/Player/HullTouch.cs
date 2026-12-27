@@ -99,7 +99,7 @@ public static class HullTouch
             var side = (at.Basis.X with { Y = 0 }).Normalized();
             if ((me.GlobalPosition - at.Origin).Dot(side) < 0f) side = -side;
             var ahead = (-at.Basis.Z with { Y = 0 }).Normalized();
-            me.StartSwimmingAtSurface(at.Origin + side * (Bounds(hullShape).End.X + off) + ahead * along);
+            me.Swim.StartAtSurface(at.Origin + side * (Bounds(hullShape).End.X + off) + ahead * along);
             await host.ToSignal(host.GetTree().CreateTimer(1.0), SceneTreeTimer.SignalName.Timeout);
         }
         int frames = 0, contacts = 0, levelN = 0;
@@ -127,7 +127,7 @@ public static class HullTouch
                 if (climbs++ > 20 || !Hull(boat, out var s, out _, out var d)) break;
                 var across = (d.Basis.X with { Y = 0 }).Normalized();
                 if ((me.GlobalPosition - d.Origin).Dot(across) < 0f) across = -across;
-                me.StartSwimmingAtSurface(d.Origin + across * (Bounds(s).End.X + off));
+                me.Swim.StartAtSurface(d.Origin + across * (Bounds(s).End.X + off));
                 before = null;
                 continue;
             }
@@ -163,8 +163,8 @@ public static class HullTouch
             before = drawn;
             if (!touching) { under = 0f; continue; }
             contacts++;
-            deepest = Mathf.Max(deepest, me.SwimDepth);
-            under = me.HeadUnderwater ? under + dt : 0f;
+            deepest = Mathf.Max(deepest, me.Swim.Depth);
+            under = me.Swim.HeadUnderwater ? under + dt : 0f;
             underMax = Mathf.Max(underMax, under);
         }
         me.WalkControls = null;

@@ -190,7 +190,7 @@ public static class CubePisteStage
                 }
                 sections[leaf] = list;
             });
-            writer.WriteFrame(plan.Cell, new Dictionary<CubeKey, List<LeafSection>>(sections));
+            writer.WriteFrame(plan, new Dictionary<CubeKey, List<LeafSection>>(sections));
             heights.Reload(plan.Cell);
             leavesWith += sections.Count(e => e.Value.Count > 0);
             vertices += frameVertices;

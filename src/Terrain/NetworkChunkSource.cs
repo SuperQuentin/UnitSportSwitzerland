@@ -140,7 +140,7 @@ public sealed class NetworkChunkSource : IChunkSource
         if (await _local.LoadRoadsAsync(id, ct).ConfigureAwait(false) is { } local) return local;
 
         return await ObtainAsync(AssetKind.Roads, id, ct,
-            bytes => { using var ms = new MemoryStream(bytes); return RoadCodec.Decode(ms); })
+            bytes => { using var ms = new MemoryStream(bytes); return Stadiums.StadiumClip.Walls(RoadCodec.Decode(ms)); })
             .ConfigureAwait(false);
     }
 
@@ -190,6 +190,29 @@ public sealed class NetworkChunkSource : IChunkSource
             .ConfigureAwait(false);
     }
 
+    /// <summary>The addresses (#2462, #2525): shipped, cached, else streamed like the fields. An older server answers "missing".</summary>
+    public async Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default)
+    {
+        if (await _local.LoadAddressesAsync(id, ct).ConfigureAwait(false) is { } local) return local;
+
+        return await ObtainAsync(AssetKind.Addresses, id, ct,
+            bytes => { using var ms = new MemoryStream(bytes); return AddressFormat.Read(ms); })
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The addresses as a definite answer (#2712): shipped or cached or fetched is present; the server's "missing" (or a
+    /// file that did not decode, which the server reads the same way), or no server at all, is missing; a fetch that failed
+    /// after its retries is not known yet, so the caller asks again rather than building the tile without them.
+    /// </summary>
+    public async Task<AddressAnswer> LoadAddressesDefiniteAsync(TileId id, CancellationToken ct = default)
+    {
+        if (await LoadAddressesAsync(id, ct).ConfigureAwait(false) is { } tile) return new(tile, true);
+        bool missing;
+        lock (_gate) missing = _knownMissing.Contains(new Ask(AssetKind.Addresses, id));
+        return new(null, missing || !_streamer.ServerReachable);
+    }
+
     /// <summary>The farm fields (#494): shipped, cached, else streamed like the trees. An older server answers "missing".</summary>
     public async Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default)
     {
@@ -230,6 +253,7 @@ public sealed class NetworkChunkSource : IChunkSource
 
     /// <summary>The shipped landings first, else the server's, pulled into the cache during sync (#377).</summary>
     public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) => _local.LoadAirportsAsync(ct);
+    public Task<IReadOnlyList<Format.Airports.AirportSite>> LoadAirportSitesAsync(CancellationToken ct = default) => _local.LoadAirportSitesAsync(ct);
 
     /// <summary>The lifts' OSM details (#915): shipped, else the copy <see cref="ClientTerrainSync"/> pulled into the cache.</summary>
     public async Task<RopewayInfoIndex?> LoadRopewayInfoAsync(CancellationToken ct = default) =>

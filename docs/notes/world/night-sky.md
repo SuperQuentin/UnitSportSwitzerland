@@ -96,7 +96,7 @@ through it (#1798).
   hence the fresh elements; with old ones their planes stay right and only their timing drifts.
 - **The telescope** locks on whatever is nearest the middle (`TelescopeView.ToggleLock`: the moon,
   `SkyBodies.Nearest`, `Satellites.Nearest`), up to 20,000 mm (Jupiter a fifth of the view).
-- **Checks**: `--skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none` (the
+- **Checks**: `--skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none` (the
   catalogue, every body where the ephemeris has it, Jupiter at 04:00 and Saturn at 20:00 held in the
   middle to 0.00001°, satellites before dawn and the lock on one; windowed `test_output/sky_*.png`).
   Unit: `EphemerisTests` (planets, faces, big moons), `Sgp4Tests`. Screenshots of the sky with the

@@ -84,6 +84,16 @@ public static partial class InteriorMeshBuilder
 
         public void Box(Vector3 min, Vector3 max, Color col, bool collide = true) =>
             Box(min, max, col, collide, Basis.Identity, Vector3.Zero);
+
+        /// <summary>A box lying flush on another, only drawn and without its underside, which would share the other's top and flicker.</summary>
+        public void Laid(Vector3 min, Vector3 max, Color col)
+        {
+            int from = V.Count;
+            Box(min, max, col, false);
+            // (the underside is a box's last face, and only there off the floor)
+            const int faces5 = 5 * 6;
+            if (V.Count - from > faces5) { V.RemoveRange(from + faces5, V.Count - from - faces5); C.RemoveRange(from + faces5, C.Count - from - faces5); }
+        }
     }
 
     private static Color C(float r, float g, float b) => new Color(r, g, b).SrgbToLinear();
@@ -1088,8 +1098,15 @@ public static partial class InteriorMeshBuilder
             or FurnitureType.DanceFloor
             // #1285: what hangs on a toilet's walls, and the signs over its doorways
             or FurnitureType.HandDryer or FurnitureType.GrabRail or FurnitureType.WcSignWomen or FurnitureType.WcSignMen
-            or FurnitureType.WcSignAll or FurnitureType.WcSignAccessible);
+            or FurnitureType.WcSignAll or FurnitureType.WcSignAccessible)
+            // #2486: a custom interior's decor is hung, set down or slight; only the aquarium's cabinet stops a body
+            && !DecorLook.IsSoft(p.Type);
         if (solid) CollisionBox(s, at, basis, new Vector3(-w, 0, -d), new Vector3(w, H, d));
+        if (DecorLook.Is(p.Type) || p.Type == FurnitureType.Rug && p.Look != 0)
+        {
+            DecorPiece(s, p, at, basis);
+            return;
+        }
         if (IsVenuePiece(p.Type))
         {
             VenuePiece(s, p, at, basis);

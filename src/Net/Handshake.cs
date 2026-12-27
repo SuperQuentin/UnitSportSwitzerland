@@ -153,7 +153,42 @@ public partial class Handshake : Node
     /// as the look and its trip as the seed, a random one's look TrafficNet.NoLine and its livery as the seed; its build,
     /// Traffic.TramConsist, in the spawn's Section; its doors in the motions).
     /// 105 (#2168 B): FootPlayer.HeldFace (the face picked off the emote wheel's Faces pages, a FaceExpression, on change; it expires after its life).
-    public const int Protocol = 105;
+    /// 106 (#2445): World/Story's RPCs (RequestStepDone, RequestResume, TellOn, Told, Called); the quests section's story flags
+    /// and a helper's join (QuestsProgress.Flags, Joined), a story quest's checkpoint, step start and attempt choices; invite kind "story".
+    /// 107 (#2483): World/Story's phasing RPCs (TellActors: a peer's own set of story actors; TellActorAt: a follower's walk).
+    /// 108 (#2407): World/Ranges (a shooting range's lanes: asks, shots and each held lane's state); FootPlayer.PoseKind 11 (PoseProne).
+    /// 109 (#2499): World/Ranges: AskStart and Unstarted (a programme), the programme's state in the held lane's message, phases 3 to 6.
+    /// 110 (#2564): World/Story's dialogue RPCs (RequestScene, RequestPick; SceneAt, ScenePicked): a talk's line and answer to the server and on to the attempt's members.
+    /// 111 (#2581): World/Flights Clock and Live (the flights' clock with its sky history; a live schedule pack and where the parked aircraft stand).
+    /// 112 (#2345): World/NpcTalk's RPCs (RequestModel, RequestOpen, RequestAnswer, RequestLeave, Wrote, Turn, Said, Closed, Told, AskModel):
+    /// conversations with errand givers, the server asking a player's own model for the NPC's line and sending the validated turn on.
+    /// 113 (#2585): FootPlayer.CoasterSeat (the train and seat of a coaster's rider, on change).
+    /// 114 (#2622): World/Story's cutscene RPCs (RequestCutReady; CutGo): a player has a cutscene loaded, and when it starts for everyone in the attempt.
+    /// 115 (#2606): World/AirTraffic (AirportsAre: the airports and their stands; Here, Gone: aircraft and airlines; Move, Stand: where they are), its bodies veh_air_*.
+    /// 116 (#2552): World/ConcertService State's mix is a Vector3 (voice, music, the crowd's emoji level), and CueKind.Emoji.
+    /// 117 (#2639): World/Story's old photos (RequestRephoto; TellRephoto): a shot of the story's old photo to the server, and its verdict.
+    /// 118 (#2637): World/AirTraffic's cards say the type and the airline's colours, no longer a size; bodies of RideKind 207-209, veh_air_*_<airline>.
+    /// 119 (#2662): World/Story's Bantered (a line said on the way, to everyone in the attempt) and Lent (what the host carries for a step).
+    /// 120 (#2746): World/TrafficNet's car spawns carry a TrafficCars look (the model's index and its paint's), kind Van is no longer sent;
+    /// the motions' flags Left and Right are its indicators.
+    /// 121 (#424): World/AirTraffic's cards say what the jet bridge at the aircraft's door was told last (a fifth column), and one is sent again when that changes.
+    /// 122 (#2659): the prologue. Its missions, steps, actors and the boots' item go by id and index, which a 121 build would misread.
+    /// 123 (#2642): World/AirRadio (Call: one exchange on an airport's frequency; Asked: a player who flies asks the controller).
+    /// 124 (#2935): World/AirPassengers (Ask, Hand, Got; Mine, Said, Kept, Back, Heard): tickets, passes, seats and what security holds.
+    /// 125: World/ConcertService State carries which parts of a CD's tracked performance the show uses (MotionUse), CueKind.Motion, a CD's
+    /// motion entry in its dictionary and its file over AssetKind.Cd (TileId.N 3).
+    /// 126 (#2935): World/RentalDesks (Ask; Mine, Said, Offered: rental cars), World/AirportGuards (Moved, Spoke: a guard and its words), AirPassengers.OnBelts
+    /// (the passengers' bags on the reclaim belts) and Ask's TakeBag.
+    /// 127 (#3006): World/AirCalls (Called: what calls an airport's fire engines or its airside guard out; Led: the way of an arrival that is led or saluted).
+    /// 128 (#2935): a passenger's record says a flight under way and its arrival (Trip), and AirPassengers.Ask takes ToDestination and NoGround; World/AirTraffic flies on to
+    /// the destination with whoever is aboard.
+    public const int Protocol = 128;
+
+    /// <summary>
+    /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
+    /// fails when they change without a bump, and says what to write here.
+    /// </summary>
+    public const string RpcFingerprint = "128:ddbaaf366ee4c8c8";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

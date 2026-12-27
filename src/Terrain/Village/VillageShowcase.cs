@@ -14,13 +14,17 @@ public static class VillageShowcase
     /// </summary>
     public static ArrayMesh Mesh(DressItem it, string? canton = "VD")
     {
-        var g = new VillagePieces.Geo { Collision = false };
+        UnitSport.Styles.RealPlants.Prepare();
+        var real = UnitSport.Styles.RealPlants.On ? RealGeo.New() : null;
+        // a fruit tree or a linden is one of the tile's trees in the realistic styles ("Trees" shows those)
+        var g = new VillagePieces.Geo { Collision = false, Real = VillagePieces.RealTree(it) == null ? real : null };
         VillagePieces.Emit(g, it with { At = Vector2.Zero, Y = 0, Yaw = 0 }, canton);
-        if (g.Indices.Count == 0) return new ArrayMesh();
+        if (g.Indices.Count == 0) return real?.Onto(null) ?? new ArrayMesh();
         var material = UnitSport.Styles.StyleKit.Material(UnitSport.Styles.MaterialRole.Prop);
         material.SetShaderParameter("flicker", 0f);
         FogUniforms.Apply(material);
-        return ChunkNode.ToPropMesh(new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray()), material);
+        var mesh = ChunkNode.ToPropMesh(new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray()), material);
+        return real?.Onto(mesh) ?? mesh;
     }
 
     /// <summary>Every piece, each variant that looks different.</summary>
@@ -62,5 +66,12 @@ public static class VillageShowcase
         yield return ("Woodpile (mountain, along the wall)", () => M(I(DressKind.Woodpile, 6f, VillagePlan.WoodTall)));
         yield return ("Steps up a footpath", () => M(I(DressKind.Steps, 4f, VillagePlan.StepsVariant(1.2f, 1.2f)), "VS"));
         yield return ("Retaining wall up a lane", () => M(I(DressKind.RetainingWall, 4f, VillagePlan.WallVariant(1.8f, 0.6f)), "VS"));
+        // the plot edges along the streets (#2461)
+        yield return ("Gravel drive", () => M(I(DressKind.Drive, 2f, VillagePlan.DriveVariant(VillagePlan.DriveWidth, 0.15f, false))));
+        yield return ("Asphalt drive", () => M(I(DressKind.Drive, 2f, VillagePlan.DriveVariant(VillagePlan.DriveWidth, 0f, true))));
+        yield return ("Garden path", () => M(I(DressKind.Drive, 2f, VillagePlan.DriveVariant(VillagePlan.PathWidth, 0f, false))));
+        yield return ("Letterbox (anthracite)", () => M(I(DressKind.Letterbox)));
+        yield return ("Letterbox (red)", () => M(I(DressKind.Letterbox, 0, 3)));
+        yield return ("Gate posts (hedge)", () => M(I(DressKind.GatePosts, VillagePlan.YardGate, (int)DressKind.Hedge)));
     }
 }

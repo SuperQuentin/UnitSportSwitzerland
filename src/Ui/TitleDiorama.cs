@@ -61,6 +61,9 @@ public partial class TitleDiorama : Node3D
         AddChild(sun);
         sun.LookAtFromPosition(Vector3.Zero, new Vector3(-0.55f, -0.42f, -0.62f), Vector3.Up);
 
+        // Realistic+ on trial (#2940): its effects are what a graphics card may fail on, so the question is asked over them
+        if (TrialRun.Asking) StyleKit.ApplyEffects(env, sun);
+
         AddChild(Terrain());
         AddChild(Water());
         AddChild(Forest());

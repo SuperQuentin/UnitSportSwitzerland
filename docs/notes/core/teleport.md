@@ -20,7 +20,8 @@
   anchor is elsewhere, so every Swiss caller (the town search, `/tp`, the phone, adventure travel) works from the Moon.
   Refused with a reason (`RefusalFor`, the `Refused` toast): online (C3b, #1975), on the flat frame, and a walker onto a
   body with no ground. `--bodytravelcheck` (fly: Earth → Apollo 11 → Bern → Gale → Geneva; on foot: Earth → Artemis
-  Base → Bern; the refusals).
+  Base → Bern; the refusals; on a fixture
+  course, which has ground only on its own leaves, its start and end stand for Bern and Geneva).
 - **The place search by body** (`Core/PlaceSearchUi`, #2039): a stepper over the list (‹ Moon ›; LB / RB, Page Up /
   Page Down, a click or the VR ray) opening on the body you are on. The Earth lists `PlaceIndex`'s towns; every other
   body with places lists `Terrain/Bodies/BodyPlaces` (the Moon's colonies, sites and outposts from its tables, landing

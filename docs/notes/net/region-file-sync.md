@@ -6,7 +6,7 @@
   `src/Net/ClientTerrainSync.cs`; put only the file-specific log and event in `onDone`.
 - Do not copy `SyncHorizonAsync`/`SyncPlacesAsync` bodies again.
 - Files on it today: `leaf_index.bin` (`AssetKind.LeafIndex`, #1655, under earth only), places, landings, ropeways, `pois.bin` (`AssetKind.Pois`, #1224, `adventure/poi-catalogue`),
-  `atlas_facts.json` (`AssetKind.AtlasFacts` 18, #1224, `adventure/atlas`), horizon.
+  `atlas_facts.json` (`AssetKind.AtlasFacts` 18, #1224, `adventure/atlas`), horizon, `airport_sites.json` (`AssetKind.AirportSites` 25, #2580, built in memory, asked beside the index).
 
 ## Why
 #221 investigation 3/3, cluster #15: the two methods were the same 30 lines. Pure consolidation, no runtime change. PR #268.

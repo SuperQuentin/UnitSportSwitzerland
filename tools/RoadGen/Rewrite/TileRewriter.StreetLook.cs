@@ -108,6 +108,9 @@ public static partial class TileRewriter
     /// <summary>The two name blades' lower edges on their corner pole (Book 8 s. 8.3; Book 1B s. 12.3 with pedestrians: 2-3 m).</summary>
     internal const float BladeLower = 2.7f, BladeStep = 0.25f;
 
+    /// <summary>How far along its street a name-blade pole may stand from the junction before the corner is given up (#2440).</summary>
+    internal const double BladeMaxOut = 25;
+
     /// <summary>
     /// An old grid street (London's pre-1970 streets carry their utilities on wooden poles overhead; its post-war subdivisions are
     /// curved and buried): a local street whose pieces run this straight (chord over length) over at least <see cref="GridMinLength"/>.
@@ -151,19 +154,21 @@ public static partial class TileRewriter
     /// <summary>Counts of what the pass placed (the network report's line).</summary>
     public sealed class StreetLookStats
     {
-        public int Streets, WoodPoles, Lights, Hydrants, SpeedSigns, OneWaySigns, NamePoles, BusStopPoles, Bollards, Rejected;
+        public int Streets, WoodPoles, Lights, Hydrants, SpeedSigns, OneWaySigns, NamePoles, BusStopPoles, Bollards, Rejected, RampSigns, GuideSigns;
 
         /// <summary>Adds another run's counts (the cube stage's frames).</summary>
         public void Add(StreetLookStats o)
         {
             Streets += o.Streets; WoodPoles += o.WoodPoles; Lights += o.Lights; Hydrants += o.Hydrants; SpeedSigns += o.SpeedSigns;
             OneWaySigns += o.OneWaySigns; NamePoles += o.NamePoles; BusStopPoles += o.BusStopPoles; Bollards += o.Bollards; Rejected += o.Rejected;
+            RampSigns += o.RampSigns; GuideSigns += o.GuideSigns;
         }
 
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
             $"street look (#2242): {Streets:N0} streets, {WoodPoles:N0} wooden poles, {Lights:N0} steel lights, {Hydrants:N0} hydrants, "
             + $"{SpeedSigns:N0} MAXIMUM, {OneWaySigns:N0} ONE WAY, {NamePoles:N0} name poles, {BusStopPoles:N0} bus-stop poles, {Bollards:N0} bollards; "
-            + $"{Rejected:N0} spots refused (a carriageway or a building)");
+            + $"{Rejected:N0} spots refused (a building or another prop; the carriageway's are moved by the last step, #3009)")
+            + (RampSigns + GuideSigns > 0 ? string.Create(CultureInfo.InvariantCulture, $"; freeway (#2488): {RampSigns:N0} ramp signs, {GuideSigns:N0} guide signs") : "");
     }
 
     /// <summary>A point of a street's final pieces: where, which way the drawing runs there, the piece and how far along it.</summary>
@@ -173,15 +178,17 @@ public static partial class TileRewriter
     /// Places the block's street look (#2242) into <paramref name="props"/>, the lines frame's: see the class summary.
     /// <paramref name="names"/> is the lines tile's name table the blades index.
     /// </summary>
-    private static void PlaceStreetLook(List<StreetLine> streets, List<RoadSegment> allSegments, List<RoadPointProp> props, List<string> names,
-        StreetData? data, Footprints buildings, RulesProfile rules, StreetLookStats stats)
+    private static void PlaceStreetLook(List<StreetLine> streets, CarriagewayIndex road,
+        List<RoadPointProp> props, List<string> names, List<Vec2> totems, StreetData? data, Footprints buildings, RulesProfile rules, StreetLookStats stats)
     {
         if (streets.Count == 0) return;
-        var clear = new CarriagewayIndex(allSegments);
+        // the spots come from the street's pieces before the junction planner widened them: a spot on the final carriageway (a
+        // pocket, a merged median, a core: #2440, #2944) is taken here and moved across the kerb by the network stage's last step
+        // (#3009, LaneFurniture), which sees every placer's props; here only a building or another prop refuses a spot
         double west = Plane.West(BlockFrame.Lines), north = Plane.North(BlockFrame.Lines);
         bool Free(double x, double z, double radius)
         {
-            if (!clear.IsClear(x, z, radius) || buildings.Contains(new Vec2(west + x, north - z))) { stats.Rejected++; return false; }
+            if (buildings.Contains(new Vec2(west + x, north - z))) { stats.Rejected++; return false; }
             foreach (var p in props)
                 if (Math.Abs(p.X - x) < 1.2 && Math.Abs(p.Z - z) < 1.2) { stats.Rejected++; return false; }
             return true;
@@ -264,10 +271,8 @@ public static partial class TileRewriter
                     {
                         if (Spot(points, atEnd ? length - OneWayIn : OneWayIn, right, FurnitureOut + 0.3) is not { } c || !Free(c.X, c.Z, 0.3)) continue;
                         // the plate faces out from the street on its side (-In); its arrow along the traffic, as the viewer sees it
-                        double fx = -c.InX, fz = -c.InZ, tx = c.DirX * s.OneWay, tz = c.DirZ * s.OneWay;
-                        // the viewer looks along -front: their right is (-fz, fx) in the frame (x east, z south)
-                        bool arrowRight = tx * -fz + tz * fx > 0;
-                        var v = (byte)(arrowRight ? OtmSignKind.OneWayRight : OtmSignKind.OneWayLeft);
+                        double fx = -c.InX, fz = -c.InZ;
+                        var v = (byte)OneWayArrow(fx, fz, c.DirX * s.OneWay, c.DirZ * s.OneWay);
                         Add(PointPropType.OtmSign, v, PropFlags.Solid, c.X, c.Y, c.Z, fx, fz, OtmSigns.Height(v));
                         stats.OneWaySigns++;
                     }
@@ -275,7 +280,7 @@ public static partial class TileRewriter
         }
 
         NameBlades(streets, props, names, Free, stats);
-        if (data is not null) MappedFurniture(streets, props, data, west, north, Free, stats);
+        if (data is not null) MappedFurniture(streets, props, totems.Select(t => (t.X - west, north - t.Y)).ToList(), data, west, north, Free, road, stats);
     }
 
     /// <summary>
@@ -301,17 +306,10 @@ public static partial class TileRewriter
             var pb = Walk(second.Line.Pieces);
             // the end points and the outward directions of both streets
             var (ea, ua) = EndOf(pa, first.AtEnd);
-            var (_, ub) = EndOf(pb, second.AtEnd);
-            double ha = HalfOf(first.Line);
-            // the corner between them: out along a past b's half, over to b's side past a's half
-            double side = Math.Sign(ua.X * ub.Z - ua.Z * ub.X);
-            if (side == 0) continue;
-            // the perpendicular of a toward b
-            double px = -ua.Z * side, pz = ua.X * side;
-            if (px * ub.X + pz * ub.Z < 0) { px = -px; pz = -pz; }
-            double x = ea.X + ua.X * (FurnitureOut + 1.0) + px * (ha + FurnitureOut + 0.3);
-            double z = ea.Z + ua.Z * (FurnitureOut + 1.0) + pz * (ha + FurnitureOut + 0.3);
-            if (!free(x, z, 0.3)) continue;
+            var (eb, ub) = EndOf(pb, second.AtEnd);
+            if (NameBladeCorner(ea.X, ea.Z, ua.X, ua.Z, eb.X, eb.Z, ub.X, ub.Z, HalfOf(first.Line), HalfOf(second.Line)) is not { } corner
+                || !free(corner.X, corner.Z, 0.3)) continue;
+            var (x, z, px, pz) = corner;
             double y = ea.Y + KerbOf(first.AtEnd ? first.Line.Pieces[^1] : first.Line.Pieces[0]);
             int ia = NameIndex(names, first.Line.Name!), ib = NameIndex(names, second.Line.Name!);
             var blade = (byte)OtmSignKind.StreetName;
@@ -325,6 +323,29 @@ public static partial class TileRewriter
         }
     }
 
+    /// <summary>
+    /// A name-blade pole's corner between street a and street b at their junction (#2440): beside a past its half width, on b's
+    /// side, and out along a until it is past b's half too (a fixed step left it in a wide cross street's lanes). Each street is
+    /// its end point and its outward direction; null where the streets run straight on or no spot within
+    /// <see cref="BladeMaxOut"/> clears b. Returns the spot and a's perpendicular toward b.
+    /// </summary>
+    public static (double X, double Z, double PX, double PZ)? NameBladeCorner(double ax, double az, double uax, double uaz,
+        double bx, double bz, double ubx, double ubz, double halfA, double halfB)
+    {
+        double side = Math.Sign(uax * ubz - uaz * ubx);
+        if (side == 0) return null;
+        // the perpendicular of a toward b
+        double px = -uaz * side, pz = uax * side;
+        if (px * ubx + pz * ubz < 0) { px = -px; pz = -pz; }
+        double across = halfA + FurnitureOut + 0.3, needB = halfB + FurnitureOut + 0.3;
+        for (double along = FurnitureOut + 1.0; along <= BladeMaxOut; along += 0.25)
+        {
+            double x = ax + uax * along + px * across, z = az + uaz * along + pz * across;
+            if (Math.Abs(ubx * (z - bz) - ubz * (x - bx)) >= needB) return (x, z, px, pz);
+        }
+        return null;
+    }
+
     private static int NameIndex(List<string> names, string name)
     {
         int i = names.IndexOf(name);
@@ -335,10 +356,11 @@ public static partial class TileRewriter
 
     /// <summary>
     /// OSM's mapped bus stops and bollards (#2242): a bus-stop pole behind the kerb of the nearest street on the stop's side where
-    /// no timetabled stop (<see cref="PointPropType.BusStop"/>) stands within 25 m; a bollard where it is mapped, off the carriageways.
+    /// no timetabled stop's totem (<paramref name="totems"/>, in the frame) stands for it (<see cref="TotemServes"/>); a bollard where
+    /// it is mapped, off the carriageways.
     /// </summary>
-    private static void MappedFurniture(List<StreetLine> streets, List<RoadPointProp> props, StreetData data, double west, double north,
-        Func<double, double, double, bool> free, StreetLookStats stats)
+    private static void MappedFurniture(List<StreetLine> streets, List<RoadPointProp> props, List<(double X, double Z)> totems, StreetData data, double west, double north,
+        Func<double, double, double, bool> free, CarriagewayIndex road, StreetLookStats stats)
     {
         var all = streets.Select(s => (Line: s, Points: Walk(s.Pieces))).ToList();
         foreach (var (kind, at) in data.Furniture)
@@ -366,19 +388,53 @@ public static partial class TileRewriter
             if (best is not { } near) continue;
             if (kind == "bus_stop")
             {
-                if (props.Any(p => p.Type == PointPropType.BusStop && Sq(p.X - x) + Sq(p.Z - z) < 25 * 25)) continue;
+                if (TotemServes(totems, all[near.Line].Points, x, z, near.D < HalfOf(all[near.Line].Line) ? 0 : near.Side)) continue;
                 if (Spot(all[near.Line].Points, near.P.T, near.Side > 0, FurnitureOut + 0.2) is not { } s || !free(s.X, s.Z, 0.3)) continue;
                 props.Add(new RoadPointProp(PointPropType.StreetFurniture, StreetPieces.BusStopPole, PropFlags.Solid, (float)s.X, (float)s.Y, (float)s.Z,
                     (float)Math.Atan2(-s.InX, -s.InZ), 2.8f));
                 stats.BusStopPoles++;
             }
-            else if (kind == "bollard" && near.D > HalfOf(all[near.Line].Line) + 0.5 && free(x, z, 0.2))
+            else if (kind == "bollard" && near.D > HalfOf(all[near.Line].Line) + 0.5 && road.IsClear(x, z, 0.2) && free(x, z, 0.2))
             {
                 props.Add(new RoadPointProp(PointPropType.StreetFurniture, StreetPieces.Bollard, PropFlags.Solid, (float)x, (float)(near.P.Y + KerbOf(near.P.Piece)),
                     (float)z, (float)Math.Atan2(near.P.DirX, near.P.DirZ), 1.0f));
                 stats.Bollards++;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a timetabled totem stands for the OSM stop at (<paramref name="x"/>, <paramref name="z"/>) (#3047): one within
+    /// <see cref="TotemReach"/> on the same side of the street (<paramref name="line"/>, the stop's nearest), so the stop gets no
+    /// second sign; a totem across the street is the other way's stop and leaves this one its pole. <paramref name="side"/> 0: the
+    /// node lies on the carriageway (a stop position), any side's totem serves it.
+    /// </summary>
+    private static bool TotemServes(List<(double X, double Z)> totems, List<StreetPoint> line, double x, double z, double side)
+    {
+        foreach (var (tx, tz) in totems)
+        {
+            if (Sq(tx - x) + Sq(tz - z) >= TotemReach * TotemReach) continue;
+            if (side == 0 || SideOf(line, tx, tz) * side > 0) return true;
+        }
+        return false;
+    }
+
+    /// <summary>How far from an OSM stop its timetabled totem may stand (#2242), m.</summary>
+    internal const double TotemReach = 25;
+
+    /// <summary>Which side of the run of points (x, z) lies on: above 0 right of its direction, as in <see cref="MappedFurniture"/>.</summary>
+    private static double SideOf(List<StreetPoint> pts, double x, double z)
+    {
+        double best = double.MaxValue, side = 0;
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            double dx = pts[i + 1].X - pts[i].X, dz = pts[i + 1].Z - pts[i].Z, l2 = dx * dx + dz * dz;
+            if (l2 < 1e-9) continue;
+            double t = Math.Clamp(((x - pts[i].X) * dx + (z - pts[i].Z) * dz) / l2, 0, 1);
+            double fx = pts[i].X + dx * t, fz = pts[i].Z + dz * t, d = Sq(x - fx) + Sq(z - fz);
+            if (d < best) { best = d; side = (x - fx) * -dz + (z - fz) * dx; }
+        }
+        return side;
     }
 
     // ---- geometry on the pieces -----------------------------------------------------------------
@@ -417,6 +473,15 @@ public static partial class TileRewriter
     /// <summary>
     /// The spot <paramref name="out_"/> behind the kerb at <paramref name="along"/>, on the drawing's right or left; null past either end.
     /// </summary>
+    /// <summary>
+    /// The ONE WAY plate whose arrow points along the traffic (<paramref name="tx"/>, <paramref name="tz"/>) as a viewer in front
+    /// of a plate facing (<paramref name="fx"/>, <paramref name="fz"/>) sees it, in the frame (x east, z south). The viewer looks
+    /// along -front, so their right is (fz, -fx), the game's sign frame (<c>RoadSignBuilder.Frame</c>). #2438: this was
+    /// (-fz, fx), their left, and every Ontario ONE WAY arrow pointed against the traffic (Queens Avenue in London).
+    /// </summary>
+    public static OtmSignKind OneWayArrow(double fx, double fz, double tx, double tz) =>
+        tx * fz - tz * fx > 0 ? OtmSignKind.OneWayRight : OtmSignKind.OneWayLeft;
+
     private static SideSpot? Spot(List<StreetPoint> points, double along, bool right, double out_)
     {
         if (points.Count < 2 || along < 0 || along > points[^1].T) return null;
@@ -453,43 +518,4 @@ public static partial class TileRewriter
     private static double HalfOf(StreetLine s) => s.Pieces.Average(p => p.Width) * 0.5;
 
     private static double KerbOf(RoadSegment piece) => Math.Max(piece.Attributes.Left.KerbCm, piece.Attributes.Right.KerbCm) / 100.0;
-
-    /// <summary>The block's car carriageways on a 20 m grid: is a spot clear of every one (its half width and a margin)?</summary>
-    private sealed class CarriagewayIndex
-    {
-        private const double Cell = 20;
-        private readonly Dictionary<(int, int), List<(double AX, double AZ, double BX, double BZ, double Half)>> _cells = new();
-
-        public CarriagewayIndex(List<RoadSegment> segments)
-        {
-            foreach (var s in segments)
-            {
-                if (!PriorityPlanner.IsCarRoad(s.Class) || s.PointCount < 2) continue;
-                double half = s.Width * 0.5 + Math.Max(s.Attributes.Left.EdgeLanes, s.Attributes.Right.EdgeLanes);
-                var p = s.Points;
-                for (int i = 0; i + 1 < s.PointCount; i++)
-                {
-                    double ax = p[i * 3], az = p[i * 3 + 2], bx = p[i * 3 + 3], bz = p[i * 3 + 5];
-                    int x0 = (int)Math.Floor((Math.Min(ax, bx) - half) / Cell), x1 = (int)Math.Floor((Math.Max(ax, bx) + half) / Cell);
-                    int z0 = (int)Math.Floor((Math.Min(az, bz) - half) / Cell), z1 = (int)Math.Floor((Math.Max(az, bz) + half) / Cell);
-                    for (int cx = x0; cx <= x1; cx++)
-                        for (int cz = z0; cz <= z1; cz++)
-                            (_cells.TryGetValue((cx, cz), out var l) ? l : _cells[(cx, cz)] = []).Add((ax, az, bx, bz, half));
-                }
-            }
-        }
-
-        public bool IsClear(double x, double z, double radius)
-        {
-            if (!_cells.TryGetValue(((int)Math.Floor(x / Cell), (int)Math.Floor(z / Cell)), out var list)) return true;
-            foreach (var (ax, az, bx, bz, half) in list)
-            {
-                double dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
-                double t = l2 < 1e-12 ? 0 : Math.Clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
-                double d = Math.Sqrt(Sq(x - ax - dx * t) + Sq(z - az - dz * t));
-                if (d < half + radius + 0.2) return false;
-            }
-            return true;
-        }
-    }
 }

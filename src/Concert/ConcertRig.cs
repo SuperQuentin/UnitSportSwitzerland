@@ -66,6 +66,18 @@ public partial class ConcertRig : Node3D
     private int _glowCount;
     private readonly List<SpotLight3D> _lamps = new();
     private OmniLight3D? _crowdLight;
+    /// <summary>The lead's key light and the guest's follow spot as real lights (#2501): they read the desk's two front-truss heads.</summary>
+    private SpotLight3D? _keyLamp, _followLamp;
+    /// <summary>The real lamps of the lead's key and the guest's follow spot, for the checks.</summary>
+    internal SpotLight3D? KeyLamp => _keyLamp;
+    internal SpotLight3D? FollowLamp => _followLamp;
+    /// <summary>A check's switches for the cost of the two real lamps (<c>--concertstagecheck --stagecost</c>).</summary>
+    internal bool KeyOff, FollowOff;
+    private Fixture? _keyOf, _followOf;
+    private int _keyHead = -1, _followHead = -1;
+    private ConcertGuest _guest = null!;
+    /// <summary>Who is picked out on the stage, for the checks (#2501).</summary>
+    internal ConcertGuest Guest => _guest;
     private float _haze;
     private ConcertCrowd? _crowd;
     /// <summary>The audience, for the hard-crowd probe (#2130); null without one.</summary>
@@ -78,6 +90,8 @@ public partial class ConcertRig : Node3D
     /// time into it (its own grid and analysis); the lights and the PA go on as they are. Null: the music.
     /// </summary>
     internal (CdInfo Song, double Time)? CrowdSong { get; set; }
+    /// <summary>The desk's level of the lyric emoji, over the crowd and on the screens (#2552), 0..1.</summary>
+    public float EmojiLevel { get; set; } = 1f;
     private Wristbands? _bands;
     /// <summary>The crowd's wristbands, read from the IR emitters (#986); null without a crowd.</summary>
     public Wristbands? Bands => _bands;
@@ -85,12 +99,18 @@ public partial class ConcertRig : Node3D
     private ConcertMusic _music = null!;
     private ConcertPa _pa = null!;
     private ConcertCameras _cameras = null!;
+    private int _stadium = -1;
     private ConcertPerformers _performers = null!;
     private ConcertCrew _crew = null!;
     private MeshInstance3D[] _feeds = Array.Empty<MeshInstance3D>();
     private MultiMeshInstance3D[] _pixelNodes = Array.Empty<MultiMeshInstance3D>();
     /// <summary>An imported screen's own video source where it plays here (#975); null shows the show's content.</summary>
     private ConcertScreenVideo?[] _videos = Array.Empty<ConcertScreenVideo?>();
+    /// <summary>The lyric emoji rising on each screen (#2552).</summary>
+    private ConcertScreenEmoji[] _screenEmoji = Array.Empty<ConcertScreenEmoji>();
+    internal IReadOnlyList<ConcertScreenEmoji> ScreenEmoji => _screenEmoji;
+    /// <summary>A check's switch for the cost of the screens' emoji (<c>--concertemojicheck</c>).</summary>
+    internal bool ScreenEmojiOff;
     public ConcertCameras Cameras => _cameras;
     public ConcertMusic Music => _music;
     private float _energy;
@@ -106,6 +126,7 @@ public partial class ConcertRig : Node3D
     private float[] _reach = Array.Empty<float>();
 
     /// <summary>The fastest strobe running now (Hz, 0 when none is fast), its duty, its clock, and what the screens do with it.</summary>
+    internal float StrobeHz => _strobeHz;
     private float _strobeHz, _strobeDuty = 0.1f, _strobeT, _feedLevel = 1f, _screenFlash = -1f;
 
     /// <summary>
@@ -123,6 +144,8 @@ public partial class ConcertRig : Node3D
     {
         Event = e;
         Name = "Concert";
+        // before the players: a duet player draws the lead's move of this frame (#2888)
+        ProcessPriority = -1;
     }
 
     public ConcertRig() : this(ConcertPlanner.Plan(StadiumCatalog.Geneva, 1)) { }
@@ -158,7 +181,9 @@ public partial class ConcertRig : Node3D
         BuildRig();
         // the artists, and the cameras that film them for the screens, this screen and NDI
         _performers = new ConcertPerformers(_plan, _desk);
+        _stadium = StadiumCatalog.All.ToList().IndexOf(Event.Stadium);
         AddChild(_performers);
+        _guest = new ConcertGuest(_plan);
         // on the floor the crowd stands on: a stadium's protection floor, an arena's, an open air's slope (#2059)
         float floorTop = FloorTop;
         _cameras = new ConcertCameras(_plan, _desk) { Floor = Ground ?? (Event.Stadium.Kind == VenueKind.Stadium ? _ => floorTop : null), Performers = _performers };
@@ -169,6 +194,7 @@ public partial class ConcertRig : Node3D
         // the music from the PA: the setlist on the shared clock, read for the desk
         _music = new ConcertMusic(Event, _plan);
         AddChild(_music);
+        _cameras.Music = _music;
         // the stadium round the PA and the crowd's voice, for this machine's ears (#984)
         AddChild(new ConcertSound(Event, _music));
         _pa = new ConcertPa(_plan);
@@ -292,6 +318,7 @@ public partial class ConcertRig : Node3D
         _pixelNodes = new MultiMeshInstance3D[_screens.Length];
         _feeds = new MeshInstance3D[_screens.Length];
         _videos = new ConcertScreenVideo?[_screens.Length];
+        _screenEmoji = new ConcertScreenEmoji[_screens.Length];
         var videoRows = ConcertScreenVideo.Rows(Imported);
         var screenMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, DisableFog = true };
         for (int s = 0; s < _screens.Length; s++)
@@ -311,7 +338,8 @@ public partial class ConcertRig : Node3D
             _feeds[s] = new MeshInstance3D
             {
                 Name = $"Feed{s}", Position = f.Position, Basis = Facing(-f.Home), Visible = false,
-                Mesh = new QuadMesh { Size = new Vector2(f.ScreenSize.X, f.ScreenSize.Y) }, MaterialOverride = feed,
+                // 16:9 as the camera films: a wider wall keeps dark sides rather than stretch the singer (#2597)
+                Mesh = new QuadMesh { Size = new Vector2(Math.Min(f.ScreenSize.X, f.ScreenSize.Y * 16f / 9f), f.ScreenSize.Y) }, MaterialOverride = feed,
             };
             AddChild(_feeds[s]);
             if (s < videoRows.Length && ConcertScreenVideo.For(videoRows[s], f) is { } video)
@@ -320,6 +348,10 @@ public partial class ConcertRig : Node3D
                 video.Basis = Facing(-f.Home);
                 AddChild(_videos[s] = video);
             }
+            AddChild(_screenEmoji[s] = new ConcertScreenEmoji(s, new Vector2(f.ScreenSize.X, f.ScreenSize.Y))
+            {
+                Position = f.Position, Basis = Facing(-f.Home),
+            });
             for (int y = 0; y < f.PixelsY; y++)
                 for (int x = 0; x < f.PixelsX; x++)
                     _pixels[s].SetInstanceTransform(y * f.PixelsX + x, new Transform3D(Basis.Identity,
@@ -339,9 +371,74 @@ public partial class ConcertRig : Node3D
         }
         _crowdLight = new OmniLight3D { Position = _plan.Patch.Fixtures.FirstOrDefault()?.Position + Vector3.Down * 4f ?? Vector3.Up * 10f, OmniRange = 40f, LightEnergy = 0f, ShadowEnabled = false };
         AddChild(_crowdLight);
+        // the lead's key and the guest's follow spot (#2501): real lights on the desk's two heads; the three wide ones above only wash the stage
+        _keyLamp = new SpotLight3D { Name = "KeyLamp", SpotRange = KeyRange, SpotAngle = 12f, SpotAttenuation = 0.6f, LightEnergy = 0f, ShadowEnabled = false };
+        _followLamp = new SpotLight3D { Name = "FollowLamp", SpotRange = KeyRange, SpotAngle = 12f, SpotAttenuation = 0.6f, LightEnergy = 0f, ShadowEnabled = false };
+        AddChild(_keyLamp);
+        AddChild(_followLamp);
     }
 
     private static int CellsOf(Fixture f) => f.Type.Cells;
+
+    // ---- the video mixer's effects on the camera picture (#2597) -----------------------------------
+
+    private ScreenFxPipeline? _fx;
+    private Texture2D? _feedTexture, _clean;
+    private Audio.Cd.CdInfo? _titled;
+    private int _strobeBar = int.MinValue;
+    private string _title = "";
+
+    /// <summary>The operator's cue for the screens' effect (<see cref="ScreenFx.PickAuto"/>), the same on every peer.</summary>
+    public int ScreenPick { get; set; }
+    /// <summary>The effect on the screens now (a check's and the desk's).</summary>
+    public ScreenFxFrame ScreenEffectNow { get; private set; }
+
+    /// <summary>Which effect the music asks for now (<see cref="ScreenFx"/>), drawn and put on the camera feeds; the program and NDI stay clean.</summary>
+    private void DriveScreenFx(bool onScreens)
+    {
+        // a strobe burst holds the picture clean to the end of its bar (photosensitivity): never back on between its flashes
+        int bar = (int)MathF.Floor(_desk.Beat / 4f);
+        if (_strobeHz > 0f) _strobeBar = bar;
+        if (!onScreens)
+        {
+            ScreenEffectNow = default;
+            _fx?.Idle();
+            // the effect's viewport is gone with its texture: the feeds go back to the camera
+            ShowOnFeeds(null);
+            return;
+        }
+        var song = _music.Song;
+        var input = _desk.FxInput with
+        {
+            Level = (ScreenFxLevel)Core.GameSettings.Current.ConcertScreenFx, Pick = ScreenPick, FaceClose = _cameras.SingerLed,
+            ScreenInShot = _cameras.ScreenInFrame(), Strobe = bar == _strobeBar,
+        };
+        ScreenEffectNow = ScreenFx.At(input);
+        if (_fx == null)
+        {
+            if (ScreenEffectNow.Effect == ScreenEffect.None) return;
+            AddChild(_fx = new ScreenFxPipeline { Name = "ScreenFx", ColourA = Event.Palette[^1], ColourB = Event.Palette[0] });
+        }
+        // the title's words, built when the song changes: the artist and the song by turns
+        if (song != _titled || _title.Length == 0)
+        {
+            _titled = song;
+            _title = song == null ? Event.Artist : $"{Event.Artist} \u00b7 {song.Title}";
+        }
+        var clean = _clean ??= _cameras.ImagTexture;
+        int wide = ConcertCameras.ImagWidth;
+        var show = _fx.Step(clean, new Vector2I(wide, wide * 9 / 16), ScreenEffectNow, input.Beat, _title);
+        ShowOnFeeds(show == clean ? null : show);
+    }
+
+    /// <summary>The effect's picture on the camera feeds, or (null) the camera's own.</summary>
+    private void ShowOnFeeds(Texture2D? want)
+    {
+        if (ReferenceEquals(want, _feedTexture)) return;
+        _feedTexture = want;
+        foreach (var feed in _feeds)
+            if (feed.MaterialOverride is StandardMaterial3D fm) fm.AlbedoTexture = want ?? _cameras.ImagTexture;
+    }
 
     /// <summary>A basis whose −Z looks along <paramref name="dir"/> (what a screen or a cell faces).</summary>
     private static Basis Facing(Vector3 dir)
@@ -390,15 +487,30 @@ public partial class ConcertRig : Node3D
     }
 
     /// <summary>
-    /// The song's time as this listener hears it (#1153): the nearest hang's sound is late by its
-    /// distance, and the singer's lips must match what is heard, not what the desk reads. -1 between songs.
+    /// The song's time as this listener hears it (#1153, #2501): the PA is late by the loudest hang's distance (eased, so a switch
+    /// never jumps a pose), and the singer's lips and the artists' bodies must match what is heard, not what the desk reads.
+    /// -1 between songs.
     /// </summary>
-    private double HeardSongTime()
+    internal double HeardSongTime() => _music.SongTime < 0 ? -1 : Avatar.HeardClock.Time(_music.SongTime, _music.HeardDelay);
+
+    /// <summary>
+    /// The artists whose lead a duet at <paramref name="world"/> can dance with (#2888): a playing stage with that place on its deck.
+    /// Null anywhere else, in a blackout, and at a jazz quartet.
+    /// </summary>
+    internal static ConcertPerformers? DuetAt(Vector3 world)
     {
-        if (_music.SongTime < 0) return -1;
-        float delay = float.MaxValue;
-        foreach (var s in _music.Speakers) delay = MathF.Min(delay, s.Heard.Delay);
-        return _music.SongTime - (delay == float.MaxValue ? 0f : delay);
+        foreach (var rig in Live.Values)
+            if (rig._performers is { LeadDanceNow: not null } artists && rig.IsInsideTree() && rig.OnDeck(world))
+                return artists;
+        return null;
+    }
+
+    private bool OnDeck(Vector3 world)
+    {
+        var local = ToLocal(world);
+        var d = new Vector2(local.X, local.Z) - _plan.Origin;
+        var fwd = _plan.Forward;
+        return _guest.Deck.Contains(d.Dot(new Vector2(-fwd.Y, fwd.X)), d.Dot(fwd), local.Y - Event.DeckHeight, 0.7f);
     }
 
     public override void _Process(double delta)
@@ -408,7 +520,13 @@ public partial class ConcertRig : Node3D
         _desk.Music = _music.Step(now, ShowOn());
         if (ExternalLive)
             for (int u = 0; u < _external.Length; u++) _external[u].CopyTo(p.Universes[u], 0);
-        else _desk.Write(ShowOn() ? now % 86400.0 : -1.0);
+        else
+        {
+            // what the screens' source reads; an outside console's own clip channel stands (above)
+            _desk.Feel = _music.Song is { } sung && _music.SongTime >= 0 ? Audio.Cd.SongMoodReader.SectionFeel(sung, _music.SongTime) : Audio.Cd.SongFeel.Neutral;
+            _desk.ScreenHeld = ScreenFx.HeldShows(ScreenPick, (ScreenFxLevel)Core.GameSettings.Current.ConcertScreenFx);
+            _desk.Write(ShowOn() ? now % 86400.0 : -1.0);
+        }
         // the song's loudness rides the master: a quiet bridge dims the rig a little
         float master = Math.Clamp(_desk.Master, 0f, 1f) * (_desk.Music is { } song ? 0.6f + 0.4f * song.Level : 1f);
         _sfx.Step(now);
@@ -428,8 +546,10 @@ public partial class ConcertRig : Node3D
         else _motorsSet = false;   // back in range the motors start from the DMX, not from where they stopped
         _strobeT = t;
         bool flash = _strobeHz > 0f && (t * _strobeHz) % 1f < _strobeDuty;
-        // the screens under a strobe: dim between the flashes, washed out on each (the camera feeds too)
-        float feedLevel = _strobeHz <= 0f ? 1f : flash ? 1.6f : 0.3f;
+        // the screens under a strobe: dim between the flashes, washed out on each (the camera feeds too); steady for a player
+        // who turned the screen effects down (photosensitivity)
+        bool steady = Core.GameSettings.Current.ConcertScreenFx != (int)ScreenFxLevel.Full;
+        float feedLevel = _strobeHz <= 0f || steady ? 1f : flash ? 1.6f : 0.3f;
         if (MathF.Abs(feedLevel - _feedLevel) > 0.01f)
         {
             _feedLevel = feedLevel;
@@ -438,6 +558,9 @@ public partial class ConcertRig : Node3D
         }
         _screenFlash = _strobeHz <= 0f ? -1f : flash ? 1f : 0f;
         bool imag = false;
+        // the screens' emoji go by the same song and time as the crowd's
+        var lyricSong = near && !ScreenEmojiOff ? CrowdSong?.Song ?? _music.Song : null;
+        double lyricT = CrowdSong?.Time ?? HeardSongTime();
         for (int s = 0; s < _screens.Length; s++)
         {
             // an imported screen's own source (#975) over the show's content while it plays
@@ -446,16 +569,41 @@ public partial class ConcertRig : Node3D
             if (_feeds[s].Visible != camera)
             {
                 _feeds[s].Visible = camera;
-                if (camera && _feeds[s].MaterialOverride is StandardMaterial3D m) m.AlbedoTexture = _cameras.ImagTexture;
+                if (camera && _feeds[s].MaterialOverride is StandardMaterial3D m) m.AlbedoTexture = _feedTexture ?? _cameras.ImagTexture;
             }
             if (_pixelNodes[s].Visible != (!camera && !video)) _pixelNodes[s].Visible = !camera && !video;
             imag |= camera;
+            _screenEmoji[s].Drive(lyricSong, lyricT, EmojiLevel, p.Get01(_screens[s], Attr.Dimmer) * feedLevel, camera);
             if (near && !camera && !video) PaintScreen(_screens[s], _pixels[s], t);
         }
         // the artists dance and the cameras film only while someone can see it
-        if (near && (ShowOn() || ExternalLive)) _performers.Step(_strobeHz, _strobeT, _music.Song, HeardSongTime(), dt);
+        if (near && (ShowOn() || ExternalLive))
+        {
+            // the guest on the stage (#2501): who sings along on it, from the players every peer sees; the lights, cameras and the lead follow
+            var voiceOf = CrowdSong?.Song ?? _music.Song;
+            double voiceT = CrowdSong?.Time ?? _music.SongTime;
+            _guest.Step(this, voiceOf != null && voiceT >= 0 && VocalMaps.For(voiceOf).SungAt(voiceT), dt);
+            _desk.GuestAt = _cameras.GuestAt = _performers.GuestAt = _guest.At;
+            _desk.GuestAttention = _cameras.GuestAttention = _performers.GuestAttention = _guest.Attention;
+            _cameras.GuestPeer = _guest.Peer;
+            _performers.GuestId = _guest.Active ? (ulong)_guest.Id : 0;
+            _performers.Use = ConcertMotion.UseAt(_stadium);
+            _performers.Step(_strobeHz, _strobeT, CrowdSong?.Song ?? _music.Song, CrowdSong?.Time ?? HeardSongTime(), dt);
+            _desk.LeadAt = _performers.LeadAt;   // the desk aims its key where the lead now stands
+        }
+        else if (_guest.Active || _desk.GuestAt != null || _desk.LeadAt != null || _performers.LeadDanceNow != null)
+        {
+            _desk.LeadAt = null;
+            _performers.EndDuet();
+            // out of range or the show over: nobody is picked out, and the desk, the cameras and the lead stop reading the last guest
+            _guest.Reset();
+            _desk.GuestAt = _cameras.GuestAt = _performers.GuestAt = null;
+            _desk.GuestAttention = _cameras.GuestAttention = _performers.GuestAttention = 0f;
+        }
         _cameras.ImagWanted = imag && near;
+        _cameras.Watched = near || ConcertCameras.ProgramWanted > 0;
         _cameras.Step(now % 86400.0);
+        DriveScreenFx(imag && near);
         if (near) _crew.Step(ShowOn() || ExternalLive, dt);
         // the PA bounces on the kick
         if (near)
@@ -476,6 +624,8 @@ public partial class ConcertRig : Node3D
                 lamp.LightColor = new Color(Math.Min(1f, wash.R), Math.Min(1f, wash.G), Math.Min(1f, wash.B));
                 lamp.LightEnergy = 3f * Math.Min(1f, (wash.R + wash.G + wash.B) / 2f);
             }
+            DriveKey(_keyLamp, KeyOff ? null : _desk.KeyHead, _desk.KeyLevel, master, ref _keyOf, ref _keyHead);
+            DriveKey(_followLamp, FollowOff ? null : _desk.GuestHead, _desk.GuestLevel, master, ref _followOf, ref _followHead);
             if (_crowdLight != null)
             {
                 var b = beamSum / Math.Max(1, _heads.Length);
@@ -490,6 +640,43 @@ public partial class ConcertRig : Node3D
             }
         }
         else if (_crowd is { Visible: true } && !(ShowOn() || ExternalLive)) _crowd.Visible = false;   // a show that ended out of range
+    }
+
+    /// <summary>How far a key light carries, m: from the front truss to the lead and a little past.</summary>
+    private const float KeyRange = 60f;
+    /// <summary>A key light's energy at full dimmer: the lead's face lit, the stage's black and the LED wall's saturation left as they were.</summary>
+    private const float KeyEnergy = 7f;
+
+    /// <summary>
+    /// A real spot light carrying a desk head (<paramref name="f"/>: the lead's key, the guest's follow spot) onto what it is aimed at: its place and its
+    /// aim from the head's motors, its colour, level and cone from the head's DMX. Off while the head is not on.
+    /// </summary>
+    private void DriveKey(SpotLight3D? lamp, Fixture? f, float level, float master, ref Fixture? of, ref int head)
+    {
+        if (lamp == null) return;
+        if (!ReferenceEquals(f, of))
+        {
+            of = f;
+            head = f == null ? -1 : Array.FindIndex(_heads, h => ReferenceEquals(h, f));
+        }
+        if (head < 0 || level <= 0f)
+        {
+            // a lamp that is off is not drawn with at all: the renderer skips an invisible light, not one at zero energy
+            if (lamp.LightEnergy != 0f) lamp.LightEnergy = 0f;
+            if (lamp.Visible) lamp.Visible = false;
+            return;
+        }
+        if (!lamp.Visible) lamp.Visible = true;
+        var fix = _heads[head];
+        var p = _plan.Patch;
+        float dim = (fix.Type.Offset(Attr.Dimmer) >= 0 ? p.Get01(fix, Attr.Dimmer) : 1f) * master;
+        float angle = Mathf.Lerp(fix.Type.BeamMin, fix.Type.BeamMax, p.Get01(fix, Attr.Zoom));
+        var dir = Direction(head);
+        lamp.Position = fix.Position;
+        lamp.Basis = Facing(dir);   // a spot light shines down its -Z
+        lamp.SpotAngle = Math.Clamp(angle * 0.75f, 6f, 30f);
+        lamp.LightColor = ColorOf(fix);
+        lamp.LightEnergy = KeyEnergy * dim;
     }
 
     /// <summary>The moving heads' motors and beams, the fixtures' glows and the pixel cells for this frame, and the strobe they set: the work <see cref="_Process"/> does only in range.</summary>
@@ -643,6 +830,8 @@ public partial class ConcertRig : Node3D
             _crowd.DriveHard(true, kickIn, crouch, since, tempo / 60f);
         }
         else _crowd.DriveHard(false, 0f, 0f, 0f, 0f);
+        // what the words lean to rises from their heads (#2552), in time with what is heard
+        _crowd.DriveEmoji(song, CrowdSong?.Time ?? HeardSongTime(), EmojiLevel, dt);
         // a seated jazz crowd sways, it does not hop (#1394)
         _crowd.Drive(beat, Event.Genre == Genre.Jazz ? _energy * 0.25f : _energy, tint, _desk.Section == ShowSection.Chorus ? 1f : 0f);
     }

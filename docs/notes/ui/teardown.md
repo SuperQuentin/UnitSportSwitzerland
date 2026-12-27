@@ -3,10 +3,11 @@
 - **In place, no restart** (`GameShell.LeaveWorld` -> `Teardown`): wait two frames so the
   "Leaving" screen is drawn (#807: it ran in the click's frame, so the last world frame froze on
   screen), then close the peer, set an
-  `OfflineMultiplayerPeer`, stop a hosted server, `RemoveChild` the world (so its `_ExitTree` runs
+  `OfflineMultiplayerPeer`, ask a hosted server to stop, `RemoveChild` the world (so its `_ExitTree` runs
   now and the name `World` is free at once: a sibling named `World2` would break every RPC path),
   `QueueFree` it, then `WorldStatics.Reset()`. If any of it throws, `HardRestart` starts the game
-  again (`OS.SetRestartOnExit`); `--leave-restart` forces that path.
+  again (`OS.SetRestartOnExit`); `--leave-restart` forces that path. The title waits for a hosted server to save and end, frames
+  running (`HostedServer.Ending`, `net/hosting`, #2679).
 - **Never hold the main thread for worker threads on a leave** (#807): the engine lives on, so a
   worker may finish late as long as it touches no node. `ChunkManager.ReleaseWorkers()` (called
   before `RemoveChild`) cancels every build and skips the `_ExitTree` wait, which stays for quit
@@ -30,10 +31,10 @@
     null (`ChunkStreamer.FetchAsync` checks `IsInsideTree()`).
   - static caches keyed by the old world's tiles (`DoorIndex`, `Audio.Surfaces`) and delegates that
     captured its nodes (`GarageUi.GarageNear`, `OccasionTowns.UseGenerated`).
-- **Check**: `<godot> --headless --path . -- --leavecheck [connect <host:port>] [host <port>] --chunks <dir>`
+- **Check**: `<godot> --headless --path . -- --leavecheck [connect <host:port>] [host <port> [only|close]] --chunks <dir>`
   enters and leaves twice offline (twice more online, once hosted from the menu) and after each
   leave asserts: no `Main/World`, every world singleton null, the node count back to the title's
-  (exactly 255 nodes so far), and a hosted server process gone. It also fails a leave whose longest
+  (exactly 255 nodes so far), and a hosted server process gone **after its last save** (#2679). It also fails a leave whose longest
   frame (wall clock, so also under `--fixed-fps`) is over 1 s, and logs `title after N ms, longest
   frame M ms`; `[shell] teardown N ms` and `[terrain] exit: N builds in flight, waited M ms` say
   where the time went. `RESULT: ok`.

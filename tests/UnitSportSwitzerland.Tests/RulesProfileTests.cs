@@ -55,6 +55,13 @@ public class RulesProfileTests
     }
 
     [Fact]
+    public void Airport_signs_have_a_look_of_their_own_in_each_profile()
+    {
+        Assert.Equal(AirportSignLook.DarkPanel, RulesProfile.Switzerland.AirportSigns);
+        Assert.Equal(AirportSignLook.YellowPanel, RulesProfile.Ontario.AirportSigns);
+    }
+
+    [Fact]
     public void Switzerland_is_every_rule_the_game_had_before_profiles()
     {
         var ch = RulesProfile.Switzerland;

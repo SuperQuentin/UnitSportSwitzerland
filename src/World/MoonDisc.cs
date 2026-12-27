@@ -150,7 +150,7 @@ public partial class MoonDisc : MeshInstance3D
 
     private void Place()
     {
-        if (HiddenByGlobe || CheckHide || DayNight.Instance is not { Sky: { } sky } day || GetViewport()?.GetCamera3D() is not { } cam)
+        if (HiddenByGlobe || CheckHide || Styles.StyleKit.SkyClosed || DayNight.Instance is not { Sky: { } sky } day || GetViewport()?.GetCamera3D() is not { } cam)
         {
             Visible = false;
             _halo.Visible = false;

@@ -1,0 +1,9 @@
+numpy>=1.26,<3
+opencv-python>=4.9,<5
+pillow>=10,<12
+pillow-heif>=0.16,<2
+torch>=2.2,<3
+transformers>=4.40,<5
+mediapipe>=0.10,<0.11
+scikit-image>=0.22,<1
+yt-dlp>=2024.1

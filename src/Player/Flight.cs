@@ -438,7 +438,7 @@ public sealed class Helicopter : Flyer
     {
         var paint = Color.FromHsv((riderIndex * 0.37f) % 1f, 0.55f, 0.75f);
         var root = new Node3D { Name = "Helicopter" };
-        var material = HumanMeshBuilder.Material();
+        var material = HumanMeshBuilder.VehicleMaterial(plain: true);
         root.AddChild(new MeshInstance3D { Mesh = AircraftMeshBuilder.Helicopter(paint), MaterialOverride = material });
         root.AddChild(new MeshInstance3D
         {
@@ -547,7 +547,7 @@ public sealed class Plane : Flyer
     {
         float hue = (riderIndex * 0.37f) % 1f;
         var root = new Node3D { Name = "Plane" };
-        var material = HumanMeshBuilder.Material();
+        var material = HumanMeshBuilder.VehicleMaterial(plain: true);
         root.AddChild(new MeshInstance3D
         {
             Mesh = AircraftMeshBuilder.Plane(new Color(0.93f, 0.93f, 0.95f), Color.FromHsv(hue, 0.7f, 0.8f)),

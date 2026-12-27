@@ -3,6 +3,10 @@
 
 # Traffic lights: where, approaches, plans (#346: #348, #349)
 
+> [!IMPORTANT]
+> The pocket layout this note was written for is deleted (#2934): `junction-planner` lays every junction out. The user's
+> decisions below stand; where a rule or number differs, that note is right. Methods and classes of `TileRewriter` named here may be gone.
+
 Part names (approach, mouth, lead-in, closing line, storage, setback, ...): `intersection-parts` (diagram).
 
 - **Where** (`PriorityPlanner.InferSignal`, `Kind.Signal`): without data, a junction with 4+
@@ -480,7 +484,7 @@ Part names (approach, mouth, lead-in, closing line, storage, setback, ...): `int
   J6, J7's 2+2 cross road, J13 and J14 (J13 with trams, between houses) all on arms since #1110 (no case builds a portal or a
   span wire now: the model viewer and `SignalPlanTests` keep them) (`signal-test-region`); J7's double left (pockets on a 1+1
   road) keeps its poles by the user's rule. Tier 0 `OverheadPlannerTests` (Bern's layouts), `SignalPlanTests` (OVHD round trip),
-  `SignalTestRegionTests.Wide_approaches_carry_their_heads_overhead`. Old layout (`--junctions old`): none.
+  `SignalTestRegionTests.Wide_approaches_carry_their_heads_overhead`.
 - **Pole colour per canton** (#1037, `SignalPlan.PoleColour`, bits 3-5 of the flag byte; RoadGen `PoleColour(canton)`): Basel-
   Landschaft anthracite DB703 (ATS LSA Aussenanlagen 2024), Bern RAL 7042 (the city's Handbuch LSA 2025, taken for the canton),
   the rest RAL 7001; poles and overhead structures. Model viewer: "Traffic light - Basel-Landschaft / Bern"; in game the canton

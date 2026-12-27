@@ -35,8 +35,11 @@ public readonly record struct StreetTree(float X, float Y, float Z, StreetTreeSp
     public bool Collides => Pit != TreePit.None || Source == StreetTreeSource.Median;
 }
 
-/// <summary>An OSM tree in a tile's frame (x east, z south).</summary>
-public readonly record struct OsmTree(float X, float Z, StreetTreeSpecies Species, float Height, bool Row);
+/// <summary>
+/// An OSM tree in a tile's frame (x east, z south). <see cref="Own"/> false: a neighbour leaf's tree inside a leaf's stand-in square
+/// (#2879), planted by its own leaf; here it only keeps the kerb fill and the rows off its place, never drawn or collided twice.
+/// </summary>
+public readonly record struct OsmTree(float X, float Z, StreetTreeSpecies Species, float Height, bool Row, bool Own = true);
 
 /// <summary>
 /// A tile's street trees (#2289, street life S5 of #2250), on the kerb slots the street lights were taken from, after them, so a
@@ -104,9 +107,9 @@ public static class StreetTreeLayout
     };
 
     /// <summary>The tree kinds of a tile's tree list (<see cref="TreeInstance.Kind"/>; 0-3 are the pipeline's) a street tree is drawn as.</summary>
-    public const byte KindPlane = 4, KindLime = 5, KindMaple = 6, KindChestnut = 7, KindSmall = 8, KindStreetBroadleaf = 9;
+    public const byte KindPlane = 4, KindLime = 5, KindMaple = 6, KindChestnut = 7, KindSmall = 8, KindStreetBroadleaf = 9, KindStreetConifer = 10;
 
-    /// <summary>The tree kind a species is drawn as (a conifer with the forest's).</summary>
+    /// <summary>The tree kind a species is drawn as (a conifer looks as the forest's; its own kind says it is one, for a valley forest's tree need not be: <see cref="TreeKinds"/>).</summary>
     public static byte KindOf(StreetTreeSpecies s) => s switch
     {
         StreetTreeSpecies.Plane => KindPlane,
@@ -114,7 +117,7 @@ public static class StreetTreeLayout
         StreetTreeSpecies.Maple => KindMaple,
         StreetTreeSpecies.Chestnut => KindChestnut,
         StreetTreeSpecies.Small => KindSmall,
-        StreetTreeSpecies.Conifer => 0,
+        StreetTreeSpecies.Conifer => KindStreetConifer,
         _ => KindStreetBroadleaf,
     };
 
@@ -199,6 +202,7 @@ public static class StreetTreeLayout
                     alongX = -at.AZ; alongZ = at.AX;
                     slots.Block(x, z, 2.5f);
                 }
+                if (!o.Own) continue;   // its own leaf plants it (#2879)
                 float h = o.Height > 0 ? o.Height : UsualHeight(o.Species) * Vary(x, z);
                 trees.Add(new StreetTree(x, y, z, o.Species, h, pit, true, StreetTreeSource.Osm, alongX, alongZ));
             }

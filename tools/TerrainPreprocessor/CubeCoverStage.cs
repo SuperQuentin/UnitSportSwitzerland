@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Tools.Preprocessor;
 
@@ -90,7 +91,7 @@ public static class CubeCoverStage
                 vertices += cells.Length;
                 foreach (byte c in cells) histogram[(CoverClass)c] = histogram.GetValueOrDefault((CoverClass)c) + 1;
             }
-            var seams = writer.WriteFrame(plan.Cell, sections);
+            var seams = writer.WriteFrame(plan, sections);
             heights.Reload(plan.Cell);
             foreach (var st in seams) { samples += st.Samples; copied += st.Copied; }
             Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves, {x.LayerRings.Values.Sum()} rings, {fs.Elapsed.TotalSeconds:F1} s; "
@@ -119,11 +120,22 @@ public static class CubeCoverStage
         var wanted = heights.Leaves.Where(k => box is not { } b || CubeRoadStage.InBox(k, b)).ToList();
         if (wanted.Count == 0) { Console.Error.WriteLine($"--cube-cover: no leaf with heights in {region}"); return 2; }
         var driver = new FrameDriver(wanted, 0, heights.SeaLevel, heights.FrameLevel);
+        string tempDir = temp ?? region.TrimEnd('/', '\\') + "_temp";
         var osm = OsmAreas.Load(osmPbf, (geoBox.S - 0.05, geoBox.W - 0.05, geoBox.N + 0.05, geoBox.E + 0.05),
-            Path.Combine(temp ?? region.TrimEnd('/', '\\') + "_temp", "osm"), jobs);
+            Path.Combine(tempDir, "osm"), jobs);
+        // the airfields' paving, from the network --airport-sites writes later (the same box, so one cached read of the extract)
+        var airfields = new List<GeoCover.Paving>();
+        foreach (var raw in AirportOsm.Load(osmPbf, CubeRoadStage.LatLonBox(heights.Leaves, 1000), tempDir, jobs))
+        {
+            var site = AirportStage.Named(raw, 0);
+            AirportSiteBuilder.Build(site, AirportOsm.OnPlane(raw, site));
+            var paving = GeoCover.Airfield(site);
+            if (paving.Count > 0) Console.WriteLine($"  {site.Code} {site.Name}: {paving.Count} paved shapes, {site.Runways.Count} runways");
+            airfields.AddRange(paving);
+        }
         var stats = new GeoCover.Stats();
         using var olc = landCover == null ? null : GeoClassRaster.Parse(landCover);
-        var cover = new GeoCover(olc, osm, ohnWater, ohnCourses, dtmSpec == null ? null : GeoDem.Parse(dtmSpec), stats);
+        var cover = new GeoCover(olc, osm, ohnWater, ohnCourses, dtmSpec == null ? null : GeoDem.Parse(dtmSpec), stats, airfields);
         Console.WriteLine($"cube cover (geo): {wanted.Count} leaves in {driver.Frames.Count} frames; {osm.Areas.Count:N0} OSM areas, {stats.Streams} streams "
             + $"({stats.StreamVertices:N0} points, moved {stats.SnappedMetres:N0} m in all into their channels); {sw.Elapsed.TotalSeconds:F0} s");
         var writer = new LeafWriter(region, driver.FrameLevel, [LeafKind.Cover], [LatticeKind.Cover]);
@@ -143,7 +155,7 @@ public static class CubeCoverStage
                 vertices += cells.Length;
                 foreach (byte c in cells) histogram[(CoverClass)c] = histogram.GetValueOrDefault((CoverClass)c) + 1;
             }
-            writer.WriteFrame(plan.Cell, sections);
+            writer.WriteFrame(plan, sections);
             heights.Reload(plan.Cell);
             Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves, {fs.Elapsed.TotalSeconds:F1} s");
         }

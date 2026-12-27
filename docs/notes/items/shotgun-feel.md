@@ -1,6 +1,6 @@
 # Shotgun feel (#100)
 
-- **Shoulder aim (#460)**: in third person, Aim with an unscoped gun (shotgun, pistol, assault rifle) no longer looks from
+- **Shoulder aim (#460)**: in third person, Aim with an unscoped gun (shotgun, pistol, Fass 90) no longer looks from
   the eye: `ItemController` sets `FootPlayer.GunAim`, which brings out the throw's shoulder camera
   (`StepThrowView`) at `GunCamOffset` 0.62 m / `GunCamDistance` 1.5 m,
   zoomed to the weapon's `AimFov`. The body squares up to the view with the gun in `ShoulderAim`, off to the

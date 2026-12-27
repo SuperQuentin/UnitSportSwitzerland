@@ -2,9 +2,10 @@
 
 - **Trees are solid** (`World/TreeColliders`, issue #14): no per-tile tree collision — 100k+ trees
   a forest tile. A **pool** of `StaticBody3D` + `CylinderShape3D` trunks is laid out only around
-  `ChunkManager.CollisionAnchors` (the local `FootPlayer`, a moving `VehicleBody`), 45 m round the
-  anchor and round a point 1.2 s ahead along its velocity (capped at 40 m), from the same `.trees`
-  files in 10 m world cells. Cells are handed out / taken back as the anchor moves (a released body
+  `IWorldGround.CollisionAnchors` (the local `FootPlayer`, a moving `VehicleBody`, a server's bots), 45 m round the
+  anchor and round a point 1.2 s ahead along its velocity (capped at 40 m), from the trees the world draws
+  (`IWorldGround.Content`: `.trees` files, or a leaf's own under earth, #2670), in 10 m cells of the tile's own frame,
+  worked out ten times a second. Cells are handed out / taken back as the anchor moves (a released body
   is `ProcessMode.Disabled`, which removes it from the space, and reused), at most 64 trunks placed
   a frame. Trunk radius = the drawn trunk (0.10 × crown radius, clamped 0.12–0.5 m), height = the
   whole tree; shrubs (kind 1) stay walk-through; no crown shape, so a plane only hits a treetop's

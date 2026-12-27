@@ -612,14 +612,10 @@ public partial class FarmStands : Node
 
     private void Load()
     {
-        try
-        {
-            if (!File.Exists(StorePath)) return;
-            var list = JsonSerializer.Deserialize<List<StandState>>(File.ReadAllText(StorePath)) ?? new();
-            foreach (var s in list) _stands[s.Id] = s;
-            GD.Print($"[stand] {list.Count} stand(s) from {StorePath}");
-        }
-        catch (Exception e) { GD.PushWarning($"[stand] {StorePath}: {e.Message}"); }
+        if (!File.Exists(StorePath)) return;
+        var list = JsonStore.Load<List<StandState>>(StorePath);
+        foreach (var s in list) _stands[s.Id] = s;
+        GD.Print($"[stand] {list.Count} stand(s) from {StorePath}");
     }
 
     private void Save()

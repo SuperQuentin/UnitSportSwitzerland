@@ -19,10 +19,13 @@ public static class BundledTools
 
     public static string Resolve(string tool) => Bundled(tool) ?? tool;
 
+    /// <summary>The copy shipped in <c>bin/&lt;folder&gt;/</c> (the llama-server with its libraries, #2377), or null: it is never looked up on PATH.</summary>
+    public static string? InFolder(string folder, string tool) => Bundled(tool, folder);
+
     /// <summary>The shipped copy, made executable (an archive may have dropped the bit), or null.</summary>
-    private static string? Bundled(string tool)
+    private static string? Bundled(string tool, string folder = "")
     {
-        string path = Path.Combine(BinDir, OperatingSystem.IsWindows() ? tool + ".exe" : tool);
+        string path = Path.Combine(BinDir, folder, OperatingSystem.IsWindows() ? tool + ".exe" : tool);
         if (!Usable || !File.Exists(path)) return null;
         if (!OperatingSystem.IsWindows())
         {
@@ -30,6 +33,36 @@ public static class BundledTools
             catch (Exception) { }   // read-only install: the archive's own bit has to do
         }
         return path;
+    }
+
+    /// <summary>Puts <c>bin/</c> first on a child process's PATH, for a script that looks its tools up there.</summary>
+    public static void AddToPath(IDictionary<string, string?> environment)
+    {
+        if (!Usable || !Directory.Exists(BinDir)) return;
+        environment.TryGetValue("PATH", out string? path);
+        environment["PATH"] = string.IsNullOrEmpty(path) ? BinDir : BinDir + Path.PathSeparator + path;
+    }
+
+    /// <summary>The encoders this ffmpeg was built with (<c>-encoders</c>); empty when it does not run.</summary>
+    public static string FfmpegEncoders()
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Resolve("ffmpeg"), "-hide_banner -encoders")
+            {
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            if (p == null) return "";
+            string text = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(5000);
+            return text;
+        }
+        catch (Exception)
+        {
+            return "";
+        }
     }
 
     /// <summary>

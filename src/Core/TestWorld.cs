@@ -95,12 +95,18 @@ public partial class TestWorld : Node3D
             : Collision.CollisionMatrixProbe.Requested() ? new Collision.CollisionMatrixProbe(origin)
             : Collision.CollisionSandbox.Requested() ? new Collision.CollisionSandbox(origin)
             : OwnBodyCheck.Requested ? new OwnBodyCheck()
+            : Avatar.FigureLampCheck.Requested ? new Avatar.FigureLampCheck()
             : CreativeCheck.Requested ? new CreativeCheck()
+            : MantleProbe.Requested() ? new MantleProbe(null, origin)
+            : Airports.Terminal.TerminalWalkCheck.Requested ? new Airports.Terminal.TerminalWalkCheck()
+            : Airports.People.TerminalPeopleCheck.Requested ? new Airports.People.TerminalPeopleCheck()
+            : Airports.Info.AirportInfoCheck.Requested ? new Airports.Info.AirportInfoCheck()
             : Concert.ConcertWalkCheck.Requested ? new Concert.ConcertWalkCheck()
+            : Concert.ScreenFxProbe.Requested ? new Concert.ScreenFxProbe()
             : null;
         if (probe == null)
         {
-            GD.PushError("[testworld] no probe here runs on --world flat (--hitboxcheck, --synccheck, --moviecheck, --ride, --flycheck, --beamcheck, --orbitcheck, --shuttlecheck, --forkliftcheck, --palletcheck, --shellwalkcheck, --cranecheck, --collidecheck, --collidesandbox, --ownbodycheck, --concertwalkcheck, --creativecheck)");
+            GD.PushError("[testworld] no probe here runs on --world flat (--hitboxcheck, --synccheck, --moviecheck, --ride, --flycheck, --beamcheck, --orbitcheck, --shuttlecheck, --forkliftcheck, --palletcheck, --shellwalkcheck, --cranecheck, --collidecheck, --collidesandbox, --ownbodycheck, --figurelampcheck, --concertwalkcheck, --screenfxcheck, --creativecheck, --terminalcheck, --airportinfo)");
             GetTree().Quit(2);
             return;
         }

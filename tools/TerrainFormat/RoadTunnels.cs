@@ -39,7 +39,29 @@ public static class RoadTunnels
     public static bool IsBore(RoadSegment s) =>
         (s.Flags & RoadFlags.Tunnel) != 0 && s.PointCount >= 2 && s.Class <= RoadClass.Square;
 
-    public static float HalfWidth(RoadSegment s) => RoadFormat.TunnelWidth(s.Class) * 0.5f;
+    public static float HalfWidth(RoadSegment s) => RoadFormat.TunnelWidth(s.Class, s.Flags) * 0.5f;
+
+    /// <summary>A mouth's hole (#119) starts this far in front of the portal (m), less half a lattice quad: no quad edge reaches past the headwall.</summary>
+    public const double MouthOutside = 0.0;
+    /// <summary>... and runs this far in (m): past the lattice quad that rises to the ground over the bore.</summary>
+    public const double MouthInside = 1.5;
+    /// <summary>The hole reaches this far beyond the bore's half width each side (m).</summary>
+    public const double MouthSide = 0.3;
+    /// <summary>A mouth's inward direction is taken over this much of its line (m), as the runtime takes it.</summary>
+    public const double MouthAim = 3.0;
+
+    /// <summary>
+    /// The band's two ends reach this much further (m). A mouth on a whole metre puts both exactly on quad centres, and a line a few
+    /// millimetres per metre off the lattice then lost half of its first row on one side of the axis and half of its last on the other (#2563).
+    /// </summary>
+    public const double MouthTie = 0.03;
+
+    /// <summary>
+    /// Whether a terrain quad centred <paramref name="along"/> metres in from a mouth and <paramref name="across"/> metres beside its
+    /// axis is in the mouth's hole (<c>TunnelCarver</c>'s punch; the design build's, #2515), quads <paramref name="quad"/> metres a side.
+    /// </summary>
+    public static bool InMouth(double along, double across, double halfWidth, double quad) =>
+        along >= -MouthOutside - quad * 0.5 - MouthTie && along <= MouthInside + MouthTie && Math.Abs(across) <= halfWidth + MouthSide;
 
     /// <summary>Clear height of a tunnel segment of <paramref name="tile"/>.</summary>
     public static float ClearHeight(RoadSegment tunnel, RoadTile tile)

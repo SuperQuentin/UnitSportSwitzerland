@@ -73,15 +73,11 @@ public partial class Sleepers : Node
     {
         if (!_server) return;
         string path = ProjectSettings.GlobalizePath(StorePath);
-        try
-        {
-            bool migrated = false;
-            if (File.Exists(path)) _book = SleeperBook.FromJson(File.ReadAllText(path), out migrated);
-            GD.Print($"[sleepers] {_book.All.Count} asleep, from {path}{(migrated ? " (LV95: written back in Earth places)" : "")}");
-            // a file from before G2 A2b (#1503): converted in place
-            if (migrated) Save();
-        }
-        catch (Exception ex) { GD.PushWarning($"[sleepers] {path}: {ex.Message}"); }
+        bool migrated = false;
+        JsonStore.Read(path, json => _book = SleeperBook.FromJson(json, out migrated));
+        GD.Print($"[sleepers] {_book.All.Count} asleep, from {path}{(migrated ? " (LV95: written back in Earth places)" : "")}");
+        // a file from before G2 A2b (#1503): converted in place
+        if (migrated) Save();
     }
 
     public override void _ExitTree()
@@ -160,7 +156,10 @@ public partial class Sleepers : Node
     public void PeerLeft(long peer, Player.FootPlayer? body, string name)
     {
         _nonces.Remove(peer);
-        if (!_keyOf.Remove(peer, out var key) || body is null || body.Npc) return;
+        // in an aircraft under way (#2935): it is put at the destination, or back at the airport, when it returns
+        bool flying = body is { Npc: false } && Airports.Passenger.AirPassengers.Instance?.UnderWay(body) == true;
+        if (flying) GD.Print($"[sleepers] {name}: left in flight, no sleeper");
+        if (!_keyOf.Remove(peer, out var key) || body is null || body.Npc || flying) return;
 
         // a body that never sent a state has no place: its default is no ground anywhere (#1547)
         if (body.NetTime <= 0 || SleeperBook.Placeholder(body.NetGlobal))

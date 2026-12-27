@@ -2,6 +2,7 @@ namespace UnitSport.Tools.RoadGenWasm;
 
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
+using UnitSport.Tools.RoadGen;
 using UnitSport.Tools.RoadGen.Design;
 using UnitSport.Tools.RoadGen.Export;
 using UnitSport.Tools.RoadGen.TestRegion;
@@ -19,6 +20,10 @@ public static partial class Bench
     /// <summary>The worker's progress line (worker.ts posts it to the page).</summary>
     [JSImport("log", "roadgen")]
     private static partial void Log(string line);
+
+    /// <summary>How far the running build is (#2760, <see cref="BuildProgress"/>): the worker posts it while the call goes on.</summary>
+    [JSImport("progress", "roadgen")]
+    private static partial void Progress(string stage, double done);
 
     private static byte[] _json = [];
     private static byte[] _states = [];
@@ -82,6 +87,7 @@ public static partial class Bench
         var errors = Check(designJson, out var design);
         if (design is null || errors.Any(e => e.Severity == DesignSeverity.Error))
             return $"{{\"ok\":false,\"errors\":{ErrorsJson(errors)}}}";
+        using var watched = BuildProgress.Watch((stage, done) => Progress(stage.ToString(), done));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         bool whole = _build is null;
         DesignBuild next;

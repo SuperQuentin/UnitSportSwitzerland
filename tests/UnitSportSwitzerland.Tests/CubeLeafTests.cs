@@ -28,7 +28,7 @@ public class CubeLeafTests
 
     /// <summary>The SHA-256 of each sample's file, taken from the codecs before the split (main at e3dfeffa).</summary>
     [Theory]
-    [InlineData("road", "F63E92220C89D7A80C1F8616E05288F29E397688F9FD4CAA5A1B4C02552546B1", 590)]
+    [InlineData("road", "4B350F868E013BDA0E24893D28F30366CA7D736A61F9184C22E8BD6C3A1CF965", 594)]   // #2523: ATTR records 36 B (the zone and limits)
     [InlineData("bldg", "98D676522C563E2632ADCB71BD4B52FF2D6B81B24CA2AE2B0146396F9EE99CB1", 136)]
     [InlineData("trees", "24AD99120F0F29B5765238D9B95DF8CACA5D28A4ABBB1E9CED4CCB364B6EA096", 80)]
     [InlineData("pst", "20ABB95DB9A4F9AE7DBD982D3CB5C2D4B60F15221D8DFD467DB38048FF526B82", 296119)]
@@ -127,6 +127,8 @@ public class CubeLeafTests
         Pistes = CubeLeafSamples.Pistes(Side),
         Fields = CubeLeafSamples.Fields(),
         Photo = Photo(),
+        Addresses = CubeLeafSamples.Addresses(),
+        Settlement = Enumerable.Range(0, LeafSettlement.Cells).Select(i => (SettlementClass)(i % 8)).ToArray(),
     };
 
     [Fact]
@@ -218,6 +220,10 @@ public class CubeLeafTests
         Assert.Equal(content.Water!.Fetch, back.Water!.Fetch);
         Assert.Equal(content.Trees, back.Trees);
         Assert.Equal(content.Photo!.Image, back.Photo!.Image);
+        Assert.Equal(content.Addresses!.Streets, back.Addresses!.Streets);
+        Assert.Equal(content.Addresses.Entrances, back.Addresses.Entrances);
+        Assert.Equal(content.Settlement, back.Settlement);
+        Assert.Equal(content.Settlement, back.Buildings!.Settlement);
         AssertRoad(content.Roads!, back.Roads!);
         AssertPistes(content.Pistes!, back.Pistes!);
         AssertFields(content.Fields!, back.Fields!);
@@ -342,6 +348,67 @@ public class CubeLeafTests
         }
     }
 
+
+    [Fact]
+    public void A_leaf_with_addresses_and_classes_keeps_each_when_the_other_stage_reruns()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "cubeleaf-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var bundle = Leaf.AncestorAt(9);
+            string path = Path.Combine(dir, CubeBundle.LeafFileName(bundle));
+            var classes = Enumerable.Range(0, LeafSettlement.Cells).Select(i => (SettlementClass)(i % 8)).ToArray();
+            var addresses = CubeLeafSamples.Addresses();
+            CubeLeafContent Read() => CubeLeafContent.Decode(CubeBundle.ReadBytes(path, Leaf, CubeBundle.LeafMagic)!);
+            void Buildings(SettlementClass[]? cells)
+            {
+                var put = new List<LeafSection> { LeafBuildings.Encode(CubeLeafSamples.Buildings()) };
+                if (cells != null) put.Add(LeafSettlement.Encode(cells));
+                CubeBundle.UpdateLeaves(path, bundle, new Dictionary<CubeKey, List<LeafSection>> { [Leaf] = put }, LeafKinds.BuildingsStage);
+            }
+            void Addresses(AddressTile a) =>
+                CubeBundle.UpdateLeaves(path, bundle, new Dictionary<CubeKey, List<LeafSection>> { [Leaf] = [LeafAddresses.Encode(a)] }, [LeafKind.Addresses]);
+
+            // the buildings stage with the classes, then the address stage: both sections, whole
+            Buildings(classes);
+            Addresses(addresses);
+            var both = Read();
+            Assert.Empty(both.Skipped);
+            Assert.Equal(classes, both.Settlement);
+            Assert.Equal(classes, both.Buildings!.Settlement);
+            Assert.Equal(addresses.Streets, both.Addresses!.Streets);
+            Assert.Equal(addresses.Entrances, both.Addresses.Entrances);
+            byte[] addrBytes = CubeBundle.ReadLeaf(path, Leaf)!.Find(LeafKind.Addresses)!.Payload;
+            byte[] classBytes = CubeBundle.ReadLeaf(path, Leaf)!.Find(LeafKind.Settlement)!.Payload;
+
+            // the buildings stage reruns: the addresses stay bit for bit
+            var other = classes.Select(c => c == SettlementClass.OpenCountry ? SettlementClass.Village : c).ToArray();
+            Buildings(other);
+            Assert.Equal(addrBytes, CubeBundle.ReadLeaf(path, Leaf)!.Find(LeafKind.Addresses)!.Payload);
+            Assert.Equal(other, Read().Settlement);
+
+            // the address stage reruns: the buildings and their classes stay bit for bit
+            classBytes = CubeBundle.ReadLeaf(path, Leaf)!.Find(LeafKind.Settlement)!.Payload;
+            byte[] bldgBytes = CubeBundle.ReadLeaf(path, Leaf)!.Find(LeafKind.Buildings)!.Payload;
+            Addresses(new AddressTile { Streets = addresses.Streets, Entrances = addresses.Entrances[..1] });
+            var leaf = CubeBundle.ReadLeaf(path, Leaf)!;
+            Assert.Equal(classBytes, leaf.Find(LeafKind.Settlement)!.Payload);
+            Assert.Equal(bldgBytes, leaf.Find(LeafKind.Buildings)!.Payload);
+            Assert.Single(Read().Addresses!.Entrances);
+
+            // the buildings stage without the flat tiles drops the classes (sampled for the buildings it replaces), not the addresses
+            Buildings(null);
+            var plain = Read();
+            Assert.Null(plain.Settlement);
+            Assert.Null(plain.Buildings!.Settlement);
+            Assert.Single(plain.Addresses!.Entrances);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
     // ---- comparisons -----------------------------------------------------------------------------
 
     private static void AssertRoad(RoadTile a, RoadTile b)

@@ -65,8 +65,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
     public override async void _Ready()
     {
         if (ServerStats.Requested) AddChild(new ServerStats { Name = "ServerStats" });
-        // --frame from the command line alone: a server never reads the machine's settings file (a client's choice)
-        if (Enum.TryParse<WorldFrame>(CmdArgs.Value("--frame"), true, out var frame)) GameSettings.Current.Frame = frame;
+        // --frame, --time ... came from the command line alone (GameSettings.LoadServer, #2478): a server never reads the
+        // machine's settings file (a client's choice)
         // --test-world (#999, a game hosted from the menu on a test world): its tiles, course and saves
         if ((WorldChoice.Active = WorldChoice.FromArgs()) is { } testWorld)
         {
@@ -99,9 +99,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // would hand every client an origin of 0/0 and a world with nothing in it — unless it
         // is asked to serve a generated world, which is then all there is (and says so). Under --frame earth built leaves
         // are terrain enough (#1655): they are what it serves, and the wire carries Earth positions, not its origin.
-        // (--frame is taken into the settings below)
-        var askedFrame = Enum.TryParse<WorldFrame>(CmdArgs.Value("--frame"), true, out var argFrame) ? argFrame : GameSettings.Current.Frame;
-        bool earthLeaves = askedFrame == WorldFrame.Earth && Directory.Exists(TerrainPaths.FindLeafDir())
+        // The frame is the settings' (GameSettings.LoadServer, #2478): the last --frame on the command line, as the world is built
+        bool earthLeaves = GameSettings.Current.Frame == WorldFrame.Earth && Directory.Exists(TerrainPaths.FindLeafDir())
             && Directory.EnumerateFiles(TerrainPaths.FindLeafDir(), "*.cubl").Any();
         if (manifest.Tiles.Count == 0 && !generatedWorld && !earthLeaves)
         {
@@ -183,9 +182,9 @@ public partial class ServerWorld : Node3D, IOriginContainer
             _chunks.Initialize(source, origin, manifest, null);
             if (fallback != null) _chunks.UseFallback(fallback, source.Invalidate);
             AddChild(_chunks);
-            // solid trunks around the bots, the same pool the clients keep round their own body (#837); on leaves with PR 2
-            AddChild(new World.TreeColliders(_chunks, origin));
         }
+        // solid trunks around the bots, the same pool the clients keep round their own body (#837), on either ground (#2670)
+        AddChild(new World.TreeColliders(Ground!, origin));
         // what the world's tiles hold, by name (#1684): the flat streamer's source, or the leaves' stand-ins over it
         var content = Ground!.Content ?? source;
         // the water (#299): the server answers water queries too, and owns the sea state
@@ -219,17 +218,26 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 if (fallback != null) c.UseFallback(fallback, source.Invalidate);
                 return (c, c.Ground);
             },
-            MakeExtras = (terrain, frame) => terrain is ChunkManager c ? new World.TreeColliders(c, frame) : null,
+            MakeExtras = (terrain, ground, frame) =>
+            {
+                var trunks = new World.TreeColliders(ground, frame);
+                // the airports (#2579, #2607), solid round the region's bots
+                return terrain is Terrain.Earth.EarthWorld e && Systems.On(Systems.Airports) ? [trunks, AirportSolids(null, e, frame)] : [trunks];
+            },
             // a region on another body (#1852, under --frame earth): collision generated from that body's heights
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
+        // the airports, solid round this world's bots: players' proxies touch nothing here
+        if (Systems.On(Systems.Airports) && _earth is { } airportEarth) AddChild(AirportSolids(Ground, airportEarth, origin));
+        if (Systems.On(Systems.Airports) && _earth != null) AddChild(new Airports.Landside.AirportLandside(Ground, origin, drawn: false));   // the ways its bots walk to them (#2633)
         // the server's traffic round its regions' players and bots (#2062 P2; opt-in until it is sent, P3): on leaves only
-        if (_earth is { } trafficEarth && World.ServerTraffic.Requested)
+        // without --servertraffic, rules only: the junctions' rules round its bots at the wheel, nothing sent (#2248)
+        if (_earth is { } trafficEarth)
         {
             var players = _players;
             AddChild(new World.ServerTraffic(trafficEarth.Leaves.RoadsOf, () => players.GetChildren().OfType<Player.FootPlayer>()));
             // and sent to the players near it (#2062 P3)
-            World.TrafficNet.Create(this, () => players.GetChildren().OfType<Player.FootPlayer>());
+            if (World.ServerTraffic.Requested) World.TrafficNet.Create(this, () => players.GetChildren().OfType<Player.FootPlayer>());
         }
         // who may see whom: decided here for everyone, before any player node exists (each
         // player's synchronizer looks it up in _Ready). Line of sight from the 100 m horizon lattice.
@@ -283,6 +291,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         Interiors.Games.TableGames.Create(this);   // pool, darts, table football, the arcade's games (#1324, #1326)
         Interiors.BowlingLanes.Create(this);   // every bowling centre's games (#1323)
         Net.ClockSync.Create(this);
+        _flights = Airports.Flights.AirportFlights.Create(this, server: true);   // the airports' flights (#2581): their clock and the live packs
         // group rides on the home trainer (#1467): who rides which course, and how far along
         Trainer.GroupRides.Create(this, peer => _chat?.NameOfPeer(peer) ?? $"Player {peer}");
         // the time of day, one for everyone (#452): sent to each joiner and on every /time
@@ -290,6 +299,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // the fun world's sky is held at dusk (#1396): its clock stopped there
         if (WorldChoice.FunActive) World.WorldClock.Start(World.Fun.FunWorld.DuskHour, 0);
         // the traffic lights' group states on the server clock, for tools/signalnetcheck.sh (#353)
+        if (Airports.Flights.FlightsBoardLog.Requested) AddChild(new Airports.Flights.FlightsBoardLog { Name = "FlightsBoardLog" });   // #2581
+        if (Airports.Info.InfoBoardLog.Requested) AddChild(new Airports.Info.InfoBoardLog { Name = "InfoBoardLog" });   // #2608
         if (World.SignalNetProbe.Requested) AddChild(new World.SignalNetProbe(server: true));
         // boarding the vehicles the server runs on lines (#2105): World/Transit, the same path on every client
         {
@@ -299,6 +310,9 @@ public partial class ServerWorld : Node3D, IOriginContainer
         }
         if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
         if (World.BoardCheck.Role == "server") AddChild(new World.BoardCheck("server", () => null));
+        if (Airports.Radio.AirRadioCheck.Role == "server") AddChild(new Airports.Radio.AirRadioCheck("server", () => null));
+        if (Airports.Traffic.AirTrafficCheck.Role == "server") AddChild(new Airports.Traffic.AirTrafficCheck("server", () => null));
+        if (Airports.Terminal.JetBridgeProbe.Role == "SERVER") AddChild(new Airports.Terminal.JetBridgeServerLog());
         if (World.TrafficNetCheck.Role == "server") AddChild(new World.TrafficNetCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
@@ -325,7 +339,21 @@ public partial class ServerWorld : Node3D, IOriginContainer
         AddChild(new World.Steamers.SteamerService(Ground!));
         // jetskis and speedboats along the harbour jetties (#383), put back a while after they are taken
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
-        if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));
+        if (Systems.On(Systems.Airports))
+        {
+            // the airports' flights in the world (#2606), before the parked ones: where there are flights those have the stands
+            var airPlayers = _players;
+            if (Airports.Traffic.AirTraffic.Requested)
+            {
+                IEnumerable<Player.FootPlayer> OnFoot() => airPlayers.GetChildren().OfType<Player.FootPlayer>();
+                _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: true);
+                _airCalls = Airports.Ramp.AirCalls.Create(this, _airTraffic, server: true);
+                // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves
+                AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition); }, OnFoot));
+            }
+            if (_airTraffic is { } airTraffic) Airports.Radio.AirRadio.Create(this, airTraffic, () => null, server: true);   // and its radio (#2642)
+            AddChild(new World.AirportStands(Ground!));
+        }
         // the Moon colonies' airlocks online: the server owns their cycles (#2000), at World/ColonyDoors on every peer
         AddChild(new World.Moon.ColonyDoors());
 
@@ -357,6 +385,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Snow)) _snow = World.Snow.SnowService.Create(this, Ground!);
         // the ski lifts (#912): the same lines, for bots that ride them
         if (Systems.On(Systems.Lifts)) World.Ropeways.RopewayService.Create(this, () => source, Ground!);
+        // the fun world's coaster (#2585): the same trains on the same clock, for the bots that ride them, and what it stands on
+        if (Systems.On(Systems.Coasters) && Systems.FixtureCourse == "fun") AddChild(World.Coasters.CoasterRide.InFunWorld(origin, draw: false));
         // the UFO sightings (#863): planned here, played back by every peer from the shared clock
         Occasions.UfoSightings.Create(this, Ground!, origin, dedicated: true);
 
@@ -495,10 +525,20 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // money moves only at a bank's teller desk (#213)
         bank.InBank = peer => Loot.LootService.Instance?.InBank(peer) ?? Task.FromResult(false);
 
+        // players as airline passengers (#2935): what they hold, and what security holds of theirs
+        if (Systems.On(Systems.Airports))
+        {
+            var flying = _players!;
+            Airports.Passenger.AirPassengers.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+            Airports.Rental.RentalDesks.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+            Airports.Guards.AirportGuards.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+        }
+
         // held-item events (a shot, a flash) are relayed through here; placed objects (planted
         // flags, stuck photos) are owned, checked and saved here
         Items.ItemEvents.Create(this, origin, server: true);
         Combat.SwordService.Create(this, origin, server: true);   // #1371
+        ShootingRange.RangeService.Create(this, server: true);   // who holds a lane, the series, the scores (#2407)
 
         // the birds everybody shares (#143): simulated here around every player, sent to those near
         var birds = new Birds.BirdLife(Ground!, origin, null)
@@ -596,6 +636,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
             AddTogether(adventure);   // #1266, ServerWorld.Together.cs
             AddAlcohol(adventure);    // #1271, ServerWorld.Alcohol.cs
             AddErrands(adventure);   // #1267, ServerWorld.Errands.cs
+            AddStory(adventure);     // #2445, ServerWorld.Story.cs
         }
         // pallets a forklift has moved (#583): which of the plan's have gone, and where they were put
         _pallets = Items.PalletService.Create(this, origin, server: true);
@@ -672,6 +713,16 @@ public partial class ServerWorld : Node3D, IOriginContainer
             _streamer.LandingsOverride = System.Text.Encoding.UTF8.GetBytes(landings.ToJson());
         // the other regions' places with the chunk folder's (#2236)
         _streamer.PlacesOverride = _placesOverride;
+        // the airports' networks of every region here (#2580): the terminals its bots walk through
+        var siteSource = Ground?.Content;
+        _streamer.AirportSites = Task.Run(async () =>
+        {
+            var sites = await World.AirportSites.LoadAsync(siteSource);
+            if (sites.Count == 0) return null;
+            byte[] pack = Terrain.Format.Airports.AirportSitePack.ToBytes(sites);
+            GD.Print($"[airports] {sites.Count} networks for the clients, {pack.Length / 1024} KB");
+            return (byte[]?)pack;
+        });
         if (ParseStreamBandwidth() is { } megabytesPerSecond)
         {
             _streamer.BytesPerSecondPerPeer = (int)(megabytesPerSecond * 1024 * 1024);
@@ -754,6 +805,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
 
     /// <summary>The client that started this server from its menu, if any: the server goes when it does.</summary>
     private int? _parentPid;
+    private double _sinceStopCheck;
     private double _sinceParentCheck;
 
     /// <summary>
@@ -813,6 +865,17 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             _sinceClockSave = 0;
             World.WorldClock.Save();
+        }
+        // hosted from a menu: its player left (#2679). A normal quit, so every system saves on its way out of the tree
+        if ((_sinceStopCheck += delta) >= 0.1)
+        {
+            _sinceStopCheck = 0;
+            if (HostedServer.StopAsked)
+            {
+                GD.Print("[server] the client that hosted this server asked it to stop; saving");
+                GetTree().Quit(0);
+                return;
+            }
         }
         if (_parentPid is { } parent && (_sinceParentCheck += delta) >= 1)
         {
@@ -913,8 +976,15 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _chat?.SendWorldTimeTo(id);
         _chat?.SendWorldSpeedTo(id);
         _chat?.SendSeaStateTo(id);
+        _flights?.SendTo(id);
+        _airTraffic?.SendTo(id);
+        _airCalls?.SendTo(id);
         GD.Print($"[server] peer {id} accepted: rules sent at {rulesMs} ms, player spawned and state sent at {clock.ElapsedMilliseconds} ms");
     }
+
+    private Airports.Flights.AirportFlights? _flights;
+    private Airports.Traffic.AirTraffic? _airTraffic;
+    private Airports.Ramp.AirCalls? _airCalls;
 
     private void OnPeerDisconnected(long id)
     {
@@ -928,10 +998,11 @@ public partial class ServerWorld : Node3D, IOriginContainer
         Adventure.Places.PlacesService.Instance?.PeerLeft(id);
         Adventure.Rewards.RewardService.Instance?.PeerLeft(id);
         Adventure.Navigation.AdventureTravel.Instance?.PeerLeft(id);
+        // before the vehicles: a host's passengers go on in its vehicle, which it no longer simulates; and before the chat
+        // forgets who was an admin: the vehicle may be one only an admin can conjure (#2677)
+        _passengers?.PeerLeft(id);
         _chat?.ReportDisconnect(id);
         _birthdays?.PeerLeft(id);
-        // before the vehicles: a host's passengers go on in its vehicle, which it no longer simulates
-        _passengers?.PeerLeft(id);
         _br?.PeerLeft(id);
         _vs?.PeerLeft(id);
         _fight?.PeerLeft(id);
@@ -994,17 +1065,30 @@ public partial class ServerWorld : Node3D, IOriginContainer
         return interest;
     }
 
+    /// <summary>What a bot can walk into at an airport: the terminals (#2579), the airfield's masts, towers and fire stations (#2607).</summary>
+    private Node AirportSolids(IWorldGround? ground, Terrain.Earth.EarthWorld? earth, WorldOrigin frame)
+    {
+        // a plain node: what stands under it keeps its place in the world when the origin moves
+        var all = new Node { Name = "AirportSolids" };
+        all.AddChild(new Airports.Terminal.AirportTerminals(ground, frame, BotsIn(frame), solidOnly: true, changed: earth != null ? earth.Redress : null));
+        if (earth != null) all.AddChild(new Airports.Airfield.AirfieldLook(ground, frame, earth.Leaves.HeightsOf, earth.Leaves.Changes, BotsIn(frame), solidOnly: true));
+        return all;
+    }
+
+    /// <summary>Adds where the bots of one of this server's frames are, in that frame (#2579, #2607: what an airport is solid round).</summary>
+    private Action<List<Vector3>> BotsIn(WorldOrigin frame) => eyes =>
+    {
+        if (Bots.BotDirector.Instance is not { } bots) return;
+        foreach (var b in bots.All) if (b.Body.Origin == frame) eyes.Add(b.Body.GlobalPosition);
+    };
+
     /// <summary>
     /// Whether a place (LV95 notation) stands on the region's own data, not the generated fill: a real leaf under
     /// <c>--frame earth</c> (#1684), else a real LV95 tile.
     /// </summary>
     private bool InRegion(double e, double n) => _earth != null
-        ? InRegion(_earth.Leaves, Terrain.Format.CubeKey.FromEcef(GlobalPos.FromLv95(e, n, 0).ToEcef(), Terrain.Leaves.LeafFrames.LeafLevel))
+        ? _earth.Leaves.InRegion(GlobalPos.FromLv95(e, n, 0).ToEcef())
         : _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
-
-    /// <summary>A real leaf, or a fixture course's own (the course is the region, as its tile is on the flat world: #1683).</summary>
-    private static bool InRegion(Terrain.Leaves.EarthLeaves leaves, Terrain.Format.CubeKey key) =>
-        leaves.IsReal(key) || (leaves.IsFixture && leaves.Has(key));
 
     /// <summary>The merged place index served in place of the chunk folder's file (#2236); null when the file is the whole index.</summary>
     private byte[]? _placesOverride;

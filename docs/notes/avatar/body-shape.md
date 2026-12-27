@@ -24,7 +24,7 @@
   on it (hats, glasses, masks, piercings).
 - **Face**: `procedural-faces`. **Hair** (`HairStyle`, replicated, append only): a slanted cap (high on
   the brow, low at the nape, so short hair is not a beanie), a fringe (locks, spiky, blunt cut,
-  swept), falls (`Skirt` open over the face), spikes, a crest, tails, a bun. `HairCover.Hat`
+  swept), falls (`Skirt` open over the face), spikes, a crest, tails, a bun. `PunkBeehive` (13, #2555; the Appearance code has 4 bits, 15 max): a fat cap, a blunt fringe, a short fall open over the ears, and a teased mass of three tubes tilted back from the crown into a topknot (dropped under a hat). `HairCover.Hat`
   (helmet, beanie, witch or santa hat) drops what would poke through; `HairCover.Head` (pumpkin,
   full-face helmet) draws no hair and no face.
 - **No allocation per rebuild** (`perf-no-per-frame-allocations`): `BodyLook` is a record

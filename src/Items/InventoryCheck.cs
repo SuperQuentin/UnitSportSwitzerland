@@ -449,6 +449,74 @@ public static class InventoryCheck
             Expect(Crafting.Recipes.NeverCrafted.Contains(ItemId.Fertiliser), "fertiliser is bought, never made");
         });
 
+        // ---- gun serial numbers (#2498) ----
+        Case("every Fass 90, both versions and all nine colours, is a gun with a number of its own (#2489)", inv =>
+        {
+            Expect(Fass90.All.All(v => Guns.IsGun(v.Id)), "all 18 are guns by the tables");
+            foreach (var v in Fass90.All.Where((_, i) => i % 3 == 0)) Expect(inv.Add(v.Id, 1) == 0, $"{v.Name} added");
+            var numbers = Enumerable.Range(0, Inventory.Size).Select(i => inv[i]).Where(x => Fass90.Is(x.Id)).Select(x => x.Data).ToList();
+            Expect(numbers.Count == 6 && numbers.All(GunSerial.IsValid) && numbers.Distinct().Count() == 6, "six of them, six numbers");
+        });
+
+        Case("a gun gets a serial when it enters a pack, and never loses or changes it", inv =>
+        {
+            Expect(Guns.IsGun(ItemId.Pistol) && Guns.IsGun(ItemId.Rifle) && Guns.IsGun(ItemId.HuntingRifle) && Guns.IsGun(ItemId.Shotgun) && Guns.IsGun(ItemId.FlareGun), "every firearm is a gun by the tables");
+            Expect(!Guns.IsGun(ItemId.Knife) && !Guns.IsGun(ItemId.Ammo9mm) && !Guns.IsGun(ItemId.Shells) && !Guns.IsGun(ItemId.Photo) && !Guns.IsGun(ItemId.Radio), "a knife, ammunition, a photo, a radio are not");
+            Expect(inv.Add(ItemId.Pistol, 1) == 0 && inv.Add(ItemId.Pistol, 1) == 0 && inv.Add(new ItemStack(ItemId.Rifle, 1)) == 0, "three guns added");
+            var guns = Enumerable.Range(0, Inventory.Size).Select(i => inv[i]).Where(x => Guns.IsGun(x.Id)).ToList();
+            Expect(guns.Count == 3 && guns.All(x => GunSerial.IsValid(x.Data) && x.Count == 1), "each is its own stack with a valid number");
+            Expect(guns.Select(x => x.Data).Distinct().Count() == 3, "three different numbers");
+            int a = Enumerable.Range(0, Inventory.Size).First(i => inv[i].Id == ItemId.Pistol);
+            string number = inv[a].Data!;
+            inv.PrimaryClick(a);
+            inv.PrimaryClick(inv.Capacity - 1);
+            Expect(inv[inv.Capacity - 1].Data == number && inv.Carried.IsEmpty, "moved by the cursor, the number goes with it");
+            int b = Enumerable.Range(0, Inventory.Size).First(i => inv[i].Id == ItemId.Pistol && inv[i].Data != number);
+            inv.PrimaryClick(inv.Capacity - 1);
+            inv.PrimaryClick(b);
+            Expect(inv.Carried.Id == ItemId.Pistol && inv[b].Data == number && inv.Carried.Data != number, "two pistols never merge: they swap");
+            inv.PrimaryClick(inv.Capacity - 1);
+            Expect(inv.Contains(ItemId.Pistol) && inv.CountPlain(ItemId.Pistol) == 2, "counted and found as plain guns whatever their numbers");
+            var taken = inv.TakeFrom(b, 1);
+            Expect(taken.Data == number && taken.Count == 1 && inv[b].IsEmpty, "dropped (TakeFrom): the number goes with it");
+            Expect(inv.Add(taken) == 0 && Enumerable.Range(0, Inventory.Size).Count(i => inv[i].Data == number) == 1, "picked up again: the same number, once");
+            Expect(inv.TakePlain(ItemId.Pistol, 1) == 1 && inv.CountPlain(ItemId.Pistol) == 1, "a plain take finds a numbered gun");
+        });
+        Case("a gun in an old save, with nothing or rubbish for data, is numbered on load; a valid number stays", inv =>
+        {
+            string mine = GunSerial.Mint();
+            string json = "{\"Selected\":0,\"Cash\":0,\"Slots\":[{\"Slot\":0,\"Item\":\"Pistol\",\"Count\":1},{\"Slot\":1,\"Item\":\"Pistol\",\"Count\":1,\"Data\":\"not a serial\"}," +
+                          $"{{\"Slot\":2,\"Item\":\"Rifle\",\"Count\":1,\"Data\":\"{mine}\"}},{{\"Slot\":3,\"Item\":\"Pistol\",\"Count\":3}},{{\"Slot\":4,\"Item\":\"Knife\",\"Count\":1}}]}}";
+            var back = Inventory.FromJson(json, persist: false)!;
+            var all = Enumerable.Range(0, Inventory.Size).Select(i => back[i]).Where(x => !x.IsEmpty).ToList();
+            Expect(all.Where(x => Guns.IsGun(x.Id)).All(x => GunSerial.IsValid(x.Data) && x.Count == 1), "every gun has a valid number");
+            Expect(back[2].Data == mine, "a valid number is not touched");
+            Expect(all.Count(x => x.Id == ItemId.Pistol) == 3 && all.Where(x => Guns.IsGun(x.Id)).Select(x => x.Data).Distinct().Count() == 4, "no two guns share a number (a stack past the limit loads cut to it, as before)");
+            var many = new Inventory { Persist = false };
+            many.Put(0, new ItemStack(ItemId.Pistol, 3));
+            many.Add(ItemId.EnergyBar, 1);
+            var pistols = Enumerable.Range(0, Inventory.Size).Select(i => many[i]).Where(x => x.Id == ItemId.Pistol).ToList();
+            Expect(pistols.Count == 3 && pistols.All(x => x.Count == 1 && GunSerial.IsValid(x.Data)) && pistols.Select(x => x.Data).Distinct().Count() == 3, "a stack of three pistols put in by hand becomes three guns with three numbers");
+            Expect(back[4].Id == ItemId.Knife && back[4].Data == null, "a knife has none");
+            var again = Inventory.FromJson(back.ToJson(), persist: false)!;
+            Expect(Enumerable.Range(0, Inventory.Size).All(i => again[i] == back[i]), "saved and loaded again, nothing changes");
+        });
+        Case("a gun's number survives the match pack and the death box filter, and a number from the network that is none is replaced", inv =>
+        {
+            inv.Add(ItemId.HuntingRifle, 1);
+            int at = Enumerable.Range(0, Inventory.Size).First(i => inv[i].Id == ItemId.HuntingRifle);
+            string number = inv[at].Data!;
+            inv.BeginMatch();
+            Expect(!inv.Contains(ItemId.HuntingRifle), "a match pack starts empty");
+            inv.Add(ItemId.Pistol, 1);
+            inv.EndMatch();
+            Expect(inv[at].Data == number && inv.Contains(ItemId.HuntingRifle) && !inv.Contains(ItemId.Pistol), "free roam's gun is back with its number");
+            Expect(inv.Add(new ItemStack(ItemId.Rifle, 1, "x' OR 1=1")) == 0 && Enumerable.Range(0, Inventory.Size).Where(i => inv[i].Id == ItemId.Rifle).All(i => GunSerial.IsValid(inv[i].Data)), "rubbish from a peer is replaced by a number");
+            Expect(inv.Add(new ItemStack(ItemId.Rifle, 1, number)) == 0 && Enumerable.Range(0, Inventory.Size).Count(i => inv[i].Data == number) == 2, "(a copied number is the modified client's own doing: it is kept, not guessed at)");
+            var photo = new ItemStack(ItemId.Photo, 1, "0123456789abcdef");
+            Expect(inv.Add(photo) == 0 && inv.Add(new ItemStack(ItemId.Radio, 1, "r1")) == 0 && Enumerable.Range(0, Inventory.Size).Any(i => inv[i] == photo), "photos and radios keep their data as before");
+        });
+
         GD.Print(_failures == 0 ? "[invcheck] RESULT: ok": $"[invcheck] RESULT: FAILED ({_failures})");
         return _failures == 0 ? 0 : 1;
     }

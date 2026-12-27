@@ -6,6 +6,15 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.World;
 
 /// <summary>
+/// A walk edge on a village lane's tarmac (#2620, <see cref="LaneWalkway"/>): which side of it is the lane's edge, the side its
+/// walkers step aside to (+1 right of its drawing direction, -1 left; 0 on a tie between two, where nobody steps aside).
+/// </summary>
+public sealed class LaneWalk
+{
+    public sbyte Out { get; init; }
+}
+
+/// <summary>
 /// A crossing of the walk graph (#1033): a lit one (its signal and pedestrian group, a two-stage crossing's half each its own,
 /// #1030), a zebra without lights (cars yield to the walkers on it), or the island between a two-stage crossing's halves.
 /// </summary>
@@ -52,6 +61,15 @@ public sealed partial class LaneGraph
     /// <summary>The crossing a walk edge is (#1033), null for a sidewalk, a path or a link.</summary>
     public static WalkCrossing? CrossingOf(LaneEdge edge) => CrossingOfEdge.TryGetValue(edge, out var c) ? c : null;
 
+    /// <summary>Each village lane walkway's edge (#2620), and each tie between two of them; weak, as <see cref="CrossingOfEdge"/>.</summary>
+    private static readonly ConditionalWeakTable<LaneEdge, LaneWalk> LaneWalkOfEdge = new();
+
+    /// <summary>
+    /// A walk edge on a village lane's tarmac (#2620, <see cref="LaneWalkway"/>), null for anything else: its walkers step aside
+    /// for the cars, and the cars pass them.
+    /// </summary>
+    public static LaneWalk? LaneWalkOf(LaneEdge edge) => LaneWalkOfEdge.TryGetValue(edge, out var w) ? w : null;
+
     /// <summary>
     /// Per road edge of the cars' graph built with it, where along it (m, in drawing order) a zebra crosses it (#1033): the cars
     /// on it stop there for a walker (<c>Traffic.ZebraWait</c>). Null on any graph but a walk graph.
@@ -69,7 +87,9 @@ public sealed partial class LaneGraph
     /// <summary>Crossings left out: an end found no walkway beyond its kerb.</summary>
     public int WalkDropped { get; private set; }
 
-    private enum WalkKind : byte { Sidewalk, Path, Crossing, Link }
+    public int WalkLanes { get; private set; }
+
+    private enum WalkKind : byte { Sidewalk, Path, Crossing, Link, Lane }
 
     /// <summary>A walkway before it is cut into edges: its line, what it is, the road segment it came from, where it is split.</summary>
     private sealed class WalkProto
@@ -81,12 +101,19 @@ public sealed partial class LaneGraph
         public WalkCrossing? Crossing;
         /// <summary>The road segment it belongs to (a sidewalk's street; -1 for anything else): its other side is never linked to it.</summary>
         public int Segment = -1;
+        /// <summary>A lane walkway's outer side (#2620): +1 right of its drawing direction, -1 left; 0 a tie between two.</summary>
+        public sbyte Out;
+        /// <summary>On a village lane's tarmac (#2620): a lane walkway, or the tie of one to another.</summary>
+        public bool OnLane;
         public bool Dead;
         public readonly List<float> Splits = new();
     }
 
     /// <summary>A crossing's end ties to a sidewalk this close; a dangling sidewalk end to a walkway this close (m).</summary>
     private const float CrossingReach = 6f, CornerReach = 30f, PathReach = 10f, IslandReach = 4.5f;
+
+    /// <summary>A lane walkway's loose end ties over a village junction's tarmac to another lane walkway this close (m, #2620).</summary>
+    private const float LaneTieReach = 12f;
 
     /// <summary>
     /// An unmarked crossing (#1033) lies this far back from a side road's mouth (m), spans at most <see cref="UnmarkedSpan"/> m kerb
@@ -135,7 +162,10 @@ public sealed partial class LaneGraph
     /// <summary>#2228: PXOs found on a zebra of the walk graph, and those with none under them.</summary>
     public int Pxos, PxosUnmatched;
 
-    public static LaneGraph BuildWalks(IEnumerable<RoadTile> tiles, OriginFrame origin, LaneGraph roads, Vector3 around, float reach)
+    /// <param name="placeAt">S1's settlement class at a point (#2620): a village's sidewalk-less streets get lane walkways. Null: none.</param>
+    /// <param name="solidAt">Whether a point lies in a building's footprint: a lane walkway leaves such stretches out. Null: all clear.</param>
+    public static LaneGraph BuildWalks(IEnumerable<RoadTile> tiles, OriginFrame origin, LaneGraph roads, Vector3 around, float reach,
+        Func<Vector3, SettlementClass?>? placeAt = null, Func<Vector3, bool>? solidAt = null)
     {
         var protos = new List<WalkProto>();
         int segId = 0;
@@ -158,13 +188,17 @@ public sealed partial class LaneGraph
                     or RoadClass.Minor or RoadClass.Lane;
                 bool path = seg.Class is RoadClass.Path or RoadClass.Track;
                 if (!car && !path) continue;
-                if (car && at.Left.SidewalkDm == 0 && at.Right.SidewalkDm == 0 && !at.Left.HasTrack && !at.Right.HasTrack) continue;
+                // (#2620) a village's local street with no sidewalk: walkers walk its tarmac's edge
+                bool mayWalkLane = car && placeAt is not null && LaneWalkway.Street(seg.Class) && at.Layer == 0;
+                if (car && !mayWalkLane && at.Left.SidewalkDm == 0 && at.Right.SidewalkDm == 0 && !at.Left.HasTrack && !at.Right.HasTrack) continue;
                 var line = new Vector3[n];
                 for (int i = 0; i < n; i++)
                 {
                     line[i] = place.World(seg.Points[i * 3], seg.Points[i * 3 + 1], seg.Points[i * 3 + 2]);
                 }
                 if (!Near(line[0]) && !Near(line[^1]) && !Near(line[n / 2])) continue;
+                bool walkLane = mayWalkLane && placeAt!((line[0] + line[^1]) * 0.5f) is { } settlement && LaneWalkway.Walked(settlement);
+                if (car && !walkLane && at.Left.SidewalkDm == 0 && at.Right.SidewalkDm == 0 && !at.Left.HasTrack && !at.Right.HasTrack) continue;
                 if (path)
                 {
                     protos.Add(new WalkProto { P = new List<Vector3>(line), Kind = WalkKind.Path, Class = seg.Class, Width = Mathf.Max(1f, seg.Width) });
@@ -186,7 +220,11 @@ public sealed partial class LaneGraph
                     }
                     else if (side.HasTrack)
                         (before, width, lift) = (side.VergeDm / 10f, side.BikeDm / 10f, RoadStreetSection.TrackHeight(side));
-                    else continue;
+                    else
+                    {
+                        if (walkLane) AddLaneWalks(protos, line, cum, seg.Width * 0.5f, side, sign, seg.Class, segId, solidAt);
+                        continue;
+                    }
                     var pts = new List<Vector3>(n);
                     for (int i = 0; i < n; i++)
                     {
@@ -265,11 +303,11 @@ public sealed partial class LaneGraph
             return best;
         }
         var links = new List<WalkProto>();
-        void Tie(WalkProto proto, float arc, Vector3 at, Vector3 to)
+        void Tie(WalkProto proto, float arc, Vector3 at, Vector3 to, bool onLane = false)
         {
             proto.Splits.Add(arc);
             if (MathX.FlatDistance(at, to) > 0.05f || Mathf.Abs(at.Y - to.Y) > 0.05f)
-                links.Add(new WalkProto { P = [at, to], Kind = WalkKind.Link, Class = RoadClass.Path, Width = 1.5f });
+                links.Add(new WalkProto { P = [at, to], Kind = WalkKind.Link, Class = RoadClass.Path, Width = 1.5f, OnLane = onLane });
         }
 
         // ---- a crossing's ends: a two-stage crossing's halves meet across their island; every other end ties to the nearest sidewalk
@@ -320,8 +358,8 @@ public sealed partial class LaneGraph
                 var t = MathX.Flat(tangent).Normalized();
                 var n = new Vector3(-t.Z, 0f, t.X);
                 float half = e.Width * 0.5f;
-                var right = NearestWalkway(at + n * half, CrossingReach, p => p.Kind is WalkKind.Sidewalk or WalkKind.Path, q => MathX.Flat(q - at).Dot(n) > half * 0.5f);
-                var left = NearestWalkway(at - n * half, CrossingReach, p => p.Kind is WalkKind.Sidewalk or WalkKind.Path, q => MathX.Flat(q - at).Dot(n) < -half * 0.5f);
+                var right = NearestWalkway(at + n * half, CrossingReach, p => p.Kind is WalkKind.Sidewalk or WalkKind.Path or WalkKind.Lane, q => MathX.Flat(q - at).Dot(n) > half * 0.5f);
+                var left = NearestWalkway(at - n * half, CrossingReach, p => p.Kind is WalkKind.Sidewalk or WalkKind.Path or WalkKind.Lane, q => MathX.Flat(q - at).Dot(n) < -half * 0.5f);
                 if (right is not { } r || left is not { } l || MathX.FlatDistance(r.At, l.At) > UnmarkedSpan) continue;
                 // over this road only: no other carriageway in the way
                 bool other = false;
@@ -358,7 +396,7 @@ public sealed partial class LaneGraph
             {
                 if (islandOf.ContainsKey((c, atEnd))) continue;
                 var end = atEnd ? c.P[^1] : c.P[0];
-                if (NearestWalkway(end, CrossingReach, p => p.Kind is WalkKind.Sidewalk or WalkKind.Path) is not null) continue;
+                if (NearestWalkway(end, CrossingReach, p => p.Kind is WalkKind.Sidewalk or WalkKind.Path or WalkKind.Lane) is not null) continue;
                 var start = end + (atEnd ? across : -across) * 1f;
                 float length = StubLength;
                 while (length > 5f && CrossesRoad(start, start + away * length)) length -= 5f;
@@ -385,7 +423,7 @@ public sealed partial class LaneGraph
                 for (float back = 0f; back <= Mathf.Min(CrossingReach, length * 0.4f); back += 0.5f)
                 {
                     var at = PointAt(c.P, atEnd ? length - back : back);
-                    if (NearestWalkway(at, CrossingReach, p => p.Kind == WalkKind.Sidewalk || p.Kind == WalkKind.Path,
+                    if (NearestWalkway(at, CrossingReach, p => p.Kind is WalkKind.Sidewalk or WalkKind.Path or WalkKind.Lane,
                             q => !CrossesRoad(at, q)) is not { } hit) continue;
                     // nearest wins; a tie, the outer one (the kerb)
                     if (best is null || hit.Dist < best.Value.Dist - 0.25f) best = (back, hit.Proto, hit.Arc, hit.At, hit.Dist);
@@ -438,26 +476,35 @@ public sealed partial class LaneGraph
         foreach (var w in walkList)
             foreach (var p in (ReadOnlySpan<Vector3>)[w.P[0], w.P[^1]])
                 endCount[Cell(p)] = endCount.GetValueOrDefault(Cell(p)) + 1;
-        var strays = new List<(WalkProto Proto, float Arc, Vector3 At, Vector3 From)>();
+        var strays = new List<(WalkProto Proto, float Arc, Vector3 At, Vector3 From, bool OnLane)>();
         foreach (var w in walkList)
         {
             foreach (bool atEnd in (ReadOnlySpan<bool>)[false, true])
             {
                 var end = atEnd ? w.P[^1] : w.P[0];
                 if (Meeting(end) > 1) continue;
-                float within = w.Kind == WalkKind.Sidewalk ? CornerReach : PathReach;
+                // (#2620) a lane walkway's end ties first to the next lane's over a village junction's tarmac, within LaneTieReach m:
+                // the walkers cross it as the villagers do, the cars passing them by the lane's rule
+                if (w.Kind == WalkKind.Lane
+                    && NearestWalkway(end, LaneTieReach, p => p != w && p.Kind == WalkKind.Lane && p.Segment != w.Segment) is { } lane)
+                {
+                    strays.Add((lane.Proto, lane.Arc, lane.At, end, true));
+                    continue;
+                }
+                bool street = w.Kind is WalkKind.Sidewalk or WalkKind.Lane;
+                float within = street ? CornerReach : PathReach;
                 var hit = NearestWalkway(end, within,
-                    p => p != w && (w.Segment < 0 || p.Segment != w.Segment) && (w.Kind == WalkKind.Sidewalk || p.Kind == WalkKind.Sidewalk),
+                    p => p != w && (w.Segment < 0 || p.Segment != w.Segment) && (street || p.Kind is WalkKind.Sidewalk or WalkKind.Lane),
                     q => !CrossesRoad(end, q));
-                if (hit is { } h) strays.Add((h.Proto, h.Arc, h.At, end));
+                if (hit is { } h) strays.Add((h.Proto, h.Arc, h.At, end, false));
             }
         }
         // (two stray ends that found each other tie once)
         var tied = new HashSet<(long, long)>();
-        foreach (var (proto, arc, at, from) in strays)
+        foreach (var (proto, arc, at, from, onLane) in strays)
         {
             long ka = Cell(at), kb = Cell(from);
-            if (tied.Add((Math.Min(ka, kb), Math.Max(ka, kb)))) Tie(proto, arc, at, from);
+            if (tied.Add((Math.Min(ka, kb), Math.Max(ka, kb)))) Tie(proto, arc, at, from, onLane);
         }
 
         // ---- cut into edges at every tie; each piece's ends keyed by their LV95 cell, so ties, seams and rebuilds meet
@@ -475,6 +522,7 @@ public sealed partial class LaneGraph
             };
             g.Add(edge);
             if (from.Crossing is { } c) CrossingOfEdge.AddOrUpdate(edge, c);
+            if (from.OnLane) LaneWalkOfEdge.AddOrUpdate(edge, new LaneWalk { Out = from.Out });
         }
         protos.AddRange(stubs);
         foreach (var w in protos)
@@ -483,6 +531,7 @@ public sealed partial class LaneGraph
             switch (w.Kind)
             {
                 case WalkKind.Sidewalk: g.WalkSidewalks++; break;
+                case WalkKind.Lane: g.WalkLanes++; break;
                 case WalkKind.Path: g.WalkPaths++; break;
                 default:
                     if (w.Crossing!.Lit) g.WalkLit++;
@@ -536,6 +585,51 @@ public sealed partial class LaneGraph
         g.ZebraHits = hits.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray());
         MarkPxos(tileList, origin, protos, g);
         return g;
+    }
+
+    /// <summary>
+    /// One side of a village street with no sidewalk (#2620): its walkway <see cref="LaneWalkway.In"/> m in from the tarmac's edge,
+    /// on the tarmac (<paramref name="line"/> is the centreline, <paramref name="cum"/> its plan length). Points every 2 m at most,
+    /// and the stretches where it, or the edge beside it, lies in a building's footprint are left out (a bad footprint over a lane).
+    /// </summary>
+    private static void AddLaneWalks(List<WalkProto> protos, Vector3[] line, float[] cum, float half, RoadSide side, float sign,
+        RoadClass cls, int segId, Func<Vector3, bool>? solidAt)
+    {
+        var pts = new List<Vector3>();
+        var along = new List<float>();
+        var norms = new List<Vector3>();
+        for (int i = 0; i < line.Length; i++)
+        {
+            if (i > 0)
+            {
+                float len = cum[i] - cum[i - 1];
+                int steps = (int)MathF.Ceiling(len / 2f);
+                for (int k = 1; k < steps; k++)
+                {
+                    float t = k / (float)steps;
+                    float s = cum[i - 1] + len * t;
+                    var n = (Normal(line, i - 1) + (Normal(line, i) - Normal(line, i - 1)) * t).Normalized();
+                    pts.Add(line[i - 1].Lerp(line[i], t) + n * (sign * LaneWalkway.Offset(half + side.ShiftAt(s / cum[^1]))));
+                    along.Add(s);
+                    norms.Add(n);
+                }
+            }
+            pts.Add(line[i] + Normal(line, i) * (sign * LaneWalkway.Offset(half + side.ShiftAt(cum[i] / cum[^1]))));
+            along.Add(cum[i]);
+            norms.Add(Normal(line, i));
+        }
+        var clear = new bool[pts.Count];
+        for (int i = 0; i < pts.Count; i++)
+        {
+            var edgeAt = pts[i] + norms[i] * (sign * LaneWalkway.In);
+            clear[i] = solidAt is null || !solidAt(pts[i]) && !solidAt(edgeAt);
+        }
+        foreach (var (from, to) in LaneWalkway.ClearRuns(clear, along.ToArray()))
+            protos.Add(new WalkProto
+            {
+                P = pts.GetRange(from, to - from + 1), Kind = WalkKind.Lane, Class = cls, Width = LaneWalkway.Width, Segment = segId,
+                Out = (sbyte)(sign > 0 ? 1 : -1), OnLane = true,
+            });
     }
 
     /// <summary>A zebra's line across the road (world): through its bars' middles, from the kerb on one side to the other's.</summary>

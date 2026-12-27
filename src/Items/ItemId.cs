@@ -245,6 +245,8 @@ public enum ItemId
     /// <summary>Cantonal specialties (<c>Adventure.Errands.Specialties</c>): food, eaten or sold; the cards' trade goods (Gruyère is <see cref="Cheese"/>).</summary>
     RacletteCheese = 434, BaslerLaeckerli = 435, EngadinerNusstorte = 436, Marroni = 437, ZugerKirschtorte = 438, Appenzeller = 439,
     TeteDeMoine = 440, StGallerBratwurst = 441, SaucissonVaudois = 442, ZuercherTirggel = 443, Sbrinz = 444,
+    /// <summary>The main story's (#2659): the glacier people's measuring stakes, lent for the way, and the boots Edith gives (Avatar.Garments).</summary>
+    StakeBundle = 445, MountainBoots = 446,
 
     // ---- Versteckis (#1268, docs/notes/adventure/versteckis.md); 460-479 are this plan's (adventure-phase3) ----
     /// <summary>The round kit (<see cref="ItemUse.Round"/>), lent for a game only: the seeker's tag ("Gfunde!") and sniff ("Schnüffle").</summary>
@@ -308,6 +310,8 @@ public enum ItemId
     Keyring = 665,
     BouncyBall = 666,
     SweetsBag = 667,
+    // ---- the punk stage look (#2555, Avatar.Garments): double hoops (ears), the rose sweatshirt (top), PVC trousers (bottom) ----
+    DoubleHoops = 670, RoseSweatshirt = 671, PvcTrousers = 672,
 
     // ---- the Zibelemärit (#1373, docs/notes/occasions/festival-zibelemaerit.md; 525-529 are its block) ----
     /// <summary>A braid of onions, bought at the Zwiebelzopf stall: worth nothing but the look in the hand.</summary>
@@ -340,6 +344,32 @@ public enum ItemId
     BirthdayCake = 552,
     /// <summary>A birthday rocket: Use lights a minute of fireworks of your own, on your birthday (<see cref="ItemUse.Firework"/>).</summary>
     BirthdayRocket = 553,
+
+    /// <summary>A printed boarding pass (#2935): Use reads it. Its data is what is printed on it; the server's record is what counts, paper can be lost.</summary>
+    BoardingPass = 610,
+    /// <summary>A rental car's key (#2935): Use says where the car stands and tracks it. The server's record is what counts, a key can be lost.</summary>
+    CarKey = 611,
+
+    // ---- the Fass 90 (#2489, docs/notes/items/fass-90.md): the olive normal one is Rifle (54); the other colours of it, then the precision version in all nine, generated from Fass90 ----
+    /// <summary>The Fass 90 in black, and the seven colours after it (<see cref="Fass90"/>): they shoot like <see cref="Rifle"/>.</summary>
+    Fass90Black = 554,
+    Fass90Blue = 555,
+    Fass90Desert = 556,
+    Fass90Coyote = 557,
+    Fass90Orange = 558,
+    Fass90BrightGreen = 559,
+    Fass90Pink = 560,
+    Fass90White = 561,
+    /// <summary>The Fass 90 precision rifle, olive green; the other eight colours follow: they shoot like <see cref="HuntingRifle"/>.</summary>
+    Fass90PrecisionOlive = 562,
+    Fass90PrecisionBlack = 563,
+    Fass90PrecisionBlue = 564,
+    Fass90PrecisionDesert = 565,
+    Fass90PrecisionCoyote = 566,
+    Fass90PrecisionOrange = 567,
+    Fass90PrecisionBrightGreen = 568,
+    Fass90PrecisionPink = 569,
+    Fass90PrecisionWhite = 570,
 }
 
 /// <summary>What an item is for, independent of what Use does: drives loot pools and, later, trade.</summary>
@@ -409,6 +439,8 @@ public enum ItemUse
     Confetti,
     /// <summary>Held, the combat controls are on: Use swings (a combo; held after a swing, a charged blow), the dodge and the lock-on have their own keys (<see cref="ItemId.Sword"/>, #1371).</summary>
     Sword,
+    /// <summary>Use reads what is printed on it (<see cref="ItemId.BoardingPass"/>, #2935), or says what a key (<see cref="ItemId.CarKey"/>) is of.</summary>
+    Read,
     /// <summary>Use opens it: a gift that turns into what it holds (<see cref="ItemId.BirthdayGift"/>, #1423).</summary>
     Open,
 }

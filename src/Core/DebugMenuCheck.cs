@@ -124,6 +124,11 @@ public partial class DebugMenuCheck : ChatProbe
         await BusViews();
         await Tools();
 
+        await Click(_menu.SwitchBox("airport"));   // #2580: no airport under the camera here, the switch alone (drawn: --airportcheck)
+        Expect(_menu.Airports.On, "a click turns the airport network on");
+        await Click(_menu.SwitchBox("airport"));
+        Expect(!_menu.Airports.On, "and a second off");
+
         await Key(Godot.Key.F9);
         Expect(!_menu.IsOpen, "F9 closes it");
     }

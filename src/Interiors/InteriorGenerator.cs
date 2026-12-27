@@ -24,7 +24,7 @@ namespace UnitSport.Interiors;
 public static partial class InteriorGenerator
 {
     public const float Slab = 0.2f;
-    public const float WallInset = 0.06f;
+    public const float WallInset = RoomShapes.WallInset;
     private const float InnerDoor = 0.9f;
     private const float LaneWidth = 1.0f;
     private const float WalkWidth = 1.2f;
@@ -44,17 +44,20 @@ public static partial class InteriorGenerator
     public static InteriorLayout Generate(Footprint fp, Building b, bool rural = false,
         BuildingType type = BuildingType.None, VenueRecord? venue = null, IReadOnlyList<VenueRecord>? dining = null)
     {
-        // a house its owner drew on the web, approved (#1186): used when it plans into a valid interior
-        if (type == BuildingType.None && HouseLayouts.For(b.Egid) is { } house)
+        // a house drawn by its owner and approved (#1186), or a custom interior (#2486): used when it plans into a valid
+        // interior. A church or an IKEA (a group's type) keeps its own plan; so does a layout that does not fit
+        if (HouseLayouts.For(b.Egid) is { } house)
         {
-            var drawn = Generate(fp, b, rural, type, house, null, dining, out string why);
+            string why = $"a {type} keeps its own plan";
+            var drawn = type == BuildingType.None ? Generate(fp, b, rural, type, house, null, dining, out why) : null;
             if (drawn != null)
             {
                 var problems = InteriorValidator.Validate(drawn);
                 if (problems.Count == 0) return drawn;
                 why = string.Join("; ", problems.Take(3));
             }
-            HouseLayouts.Warn?.Invoke($"house layout {b.Egid} ({fp.Key}) not used, the generated interior stays: {why}");
+            if (HouseLayouts.Unused(b.Egid))
+                HouseLayouts.Warn?.Invoke($"house layout {b.Egid} ({fp.Key}) not used, the generated interior stays: {why}");
         }
         var plan = Generate(fp, b, rural, type, null, venue, dining, out _)!;
         // planned on the front rectangle and grown (#1290): planned on the box and cut may fill an
@@ -219,26 +222,30 @@ public static partial class InteriorGenerator
         if (fp.Extra.Count > 0 && !flatsPlanned && !onCore && !winged) Entrances(layout, fp);
 
         DiningUnits(layout, fp, dining);
-
-        // every room out to the facade, or cut by it (#1290): after the dining venues carve their rooms
-        // (a carved room keeps a rectangle), before the furniture stands in them
-        if (outline != null)
-        {
-            // a shop's or a venue's own door is never locked by the fit (#1292)
-            UnitDoors = fp.Doors.Where(d => d.Unit).Select(d => new DoorKey(fp.Key, d.Slot).ToString()).ToHashSet();
-            try
-            {
-                FitOutline(layout, outline);
-                // a way in behind each street door no room is behind (#1304)
-                Vestibules(layout, fp, outline);
-            }
-            finally { UnitDoors = null; }
-        }
+        FitRooms(layout, fp, outline);
         _onCore = onCore;
         FrontWindows(layout, fp);
 
         Furnish(layout, rng);
         return layout;
+    }
+
+    /// <summary>
+    /// Every room out to the facade, or cut by it (#1290): after the dining venues carve their rooms (a carved room keeps a
+    /// rectangle), before the furniture stands in them.
+    /// </summary>
+    private static void FitRooms(InteriorLayout layout, Footprint fp, bool[,]? outline)
+    {
+        if (outline == null) return;
+        // a shop's or a venue's own door is never locked by the fit (#1292)
+        UnitDoors = fp.Doors.Where(d => d.Unit).Select(d => new DoorKey(fp.Key, d.Slot).ToString()).ToHashSet();
+        try
+        {
+            FitOutline(layout, outline);
+            // a way in behind each street door no room is behind (#1304)
+            Vestibules(layout, fp, outline);
+        }
+        finally { UnitDoors = null; }
     }
 
     /// <summary>
@@ -252,6 +259,8 @@ public static partial class InteriorGenerator
         foreach (var d in fp.Doors)
         {
             if (!VenueFront.Has(d) || l.EntranceOf(new DoorKey(fp.Key, d.Slot).ToString()) is not { Level: 0 } e) continue;
+            // a unit's front with no shop behind it loses its glass outside (DoorWarden, #2715), so its room keeps its own windows
+            if (d.Unit && d.Venue == 0 && !ShopBehind(l, e)) continue;
             if (EntryRoom(rooms, e) is not int ri) continue;
             var r = rooms[ri];
             var entry = r.Openings.FirstOrDefault(o => o.Kind == OpeningKind.Entry && o.Edge == null
@@ -329,6 +338,22 @@ public static partial class InteriorGenerator
         finally { DiningShops = GroundOnly = false; }
         return layout.GroundFloor.Rooms.Where(r => r.Type == RoomType.Shop).Select(r => new RectPlan(r.X0, r.Z0, r.X1, r.Z1)).ToList();
     }
+
+    /// <summary>The least room behind a shop window, m in from its door and m² (#2715): less is a cupboard, and the front gets no glass.</summary>
+    internal const float ShopDepthMin = 2.5f, ShopAreaMin = 10f;
+
+    /// <summary>How far a room goes straight in from its street door, m, and its size, m².</summary>
+    internal static (float Depth, float Area) Behind(RoomPlan r, EntrancePlan e) =>
+        (Math.Abs(e.InX) >= Math.Abs(e.InZ) ? (e.InX > 0 ? r.X1 - e.X : e.X - r.X0) : e.InZ > 0 ? r.Z1 - e.Z : e.Z - r.Z0,
+            r.FloorArea);
+
+    /// <summary>
+    /// Whether a unit's shop front stands before a shop (#2715): its doorway opens on the ground floor into a sales floor of some
+    /// size. The plan decides, long after the doors: <see cref="DoorWarden"/> takes the glass off a front that has none.
+    /// </summary>
+    internal static bool ShopBehind(InteriorLayout l, EntrancePlan e) =>
+        l.EntranceFloor(e) == l.Below && EntryRoom(l.GroundFloor.Rooms, e) is int room && l.GroundFloor.Rooms[room].Type == RoomType.Shop
+        && Behind(l.GroundFloor.Rooms[room], e) is { Depth: >= ShopDepthMin, Area: >= ShopAreaMin };
 
     // ---- several ways in (#498) -------------------------------------------------------------
 
@@ -1005,7 +1030,7 @@ public static partial class InteriorGenerator
         for (int ri = 0; ri < floor.Rooms.Count; ri++)
         {
             var r = floor.Rooms[ri];
-            bool core = ri == 0 && floor.Rooms.Count > 1;
+            bool core = ri == 0 && floor.Rooms.Count > 1 && l.House == null; // a drawn house has no core: its room 0 is only the first one
             for (int s = 0; s < 4; s++)
             {
                 var side = (Side)s;
@@ -1483,9 +1508,9 @@ public static partial class InteriorGenerator
                 // the stairwell is not somewhere to put a sofa. A site hall (#497) or a shop
                 // floor (#501) is room 0 and holds no stair, so it is not one: the strip the core
                 // keeps clear just inside the door would have blocked its whole front bay.
-                // a site office's rooms (#822) are containers side by side, none of them a core
+                // a site office's rooms (#822) are containers side by side, none of them a core; nor is a drawn house's room 0 (#2486)
                 bool isCore = ri == 0 && floor.Rooms.Count > 1 && !LaysItselfOut(r.Type) && !apt
-                    && l.Kind != BuildingKind.UnderConstruction;
+                    && l.Kind != BuildingKind.UnderConstruction && l.House == null;
                 // a block of flats has a stair in every stairwell (#557): each flight and a landing's
                 // depth at both ends of it stays clear, wherever it stands
                 if (apt)
@@ -1533,6 +1558,8 @@ public static partial class InteriorGenerator
                     continue;
                 }
 
+                // a custom interior (#2486) is dressed by the furnishing rules (InteriorGenerator.Harmony)
+                if (Harmonic(l) && Dress(l, f, ri, placed, blocked, rng)) continue;
                 foreach (var p in Pieces(r.Type, r, rng, l.Kind, vending && f == l.Below))
                 {
                     if (p.Type == FurnitureType.Tv) PlaceTv(l, f, r, p, placed, blocked, rng);
@@ -1544,6 +1571,7 @@ public static partial class InteriorGenerator
         if (l.IsBank) Counter(l, rooms, rng);
         if (l.Shop != Loot.ShopType.None) ShopCounter(l, rooms, rng);
         Secure(l, rooms);
+        if (Harmonic(l)) HarmonyFinish(l);
     }
 
     /// <summary>

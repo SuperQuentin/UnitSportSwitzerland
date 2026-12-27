@@ -22,17 +22,15 @@ public sealed class OsmCantons
     private OsmCantons(int minE, int minN, int width, int height, byte[] ids, List<string> codes) =>
         (_minE, _minN, _width, _height, _ids, _codes) = (minE, minN, width, height, ids, codes);
 
-    private static OsmCantons? _builtIn;
-    private static bool _loaded;
+    // read once, whichever thread asks first: the others wait for it (#2703)
+    private static readonly Lazy<OsmCantons?> LazyBuiltIn = new(() =>
+    {
+        using var stream = typeof(OsmCantons).Assembly.GetManifestResourceStream("osm_cantons.bin");
+        return stream is null ? null : Read(stream);
+    });
 
     /// <summary>The table built into RoadGen; null when it is missing (never in a normal build).</summary>
-    public static OsmCantons? BuiltIn()
-    {
-        if (_loaded) return _builtIn;
-        _loaded = true;
-        using var stream = typeof(OsmCantons).Assembly.GetManifestResourceStream("osm_cantons.bin");
-        return _builtIn = stream is null ? null : Read(stream);
-    }
+    public static OsmCantons? BuiltIn() => LazyBuiltIn.Value;
 
     /// <summary>The canton's code at an LV95 point (metres), null outside Switzerland.</summary>
     public string? CodeAt(double e, double n)

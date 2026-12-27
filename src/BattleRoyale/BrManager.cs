@@ -914,20 +914,7 @@ public partial class BrManager : Node
         Core.JsonStore.SaveAsync(StatsFile, Stats, Core.JsonStore.Indented, ex => GD.PushWarning($"[br] stats: {ex.Message}"));
     }
 
-    private static BrStats LoadStats()
-    {
-        try
-        {
-            if (!Godot.FileAccess.FileExists(StatsFile)) return new BrStats();
-            using var f = Godot.FileAccess.Open(StatsFile, Godot.FileAccess.ModeFlags.Read);
-            return JsonSerializer.Deserialize<BrStats>(f.GetAsText()) ?? new BrStats();
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"[br] {StatsFile}: {ex.Message}");
-            return new BrStats();
-        }
-    }
+    private static BrStats LoadStats() => Core.JsonStore.Load<BrStats>(StatsFile);
 
     /// <summary>The match just ended goes into everyone's record, saved off the main thread; each entrant hears theirs.</summary>
     private void RecordStats()
@@ -1025,8 +1012,9 @@ public partial class BrManager : Node
     {
         try
         {
-            if (!Godot.FileAccess.FileExists(HistoryFile)) return new();
-            var places = Core.SavedPlace.ReadPlaces(Godot.FileAccess.GetFileAsString(HistoryFile), out bool old);
+            List<GlobalPos> places = new();
+            bool old = false;
+            Core.JsonStore.Read(HistoryFile, json => places = Core.SavedPlace.ReadPlaces(json, out old));
             // a file from before G2 A2b (LV95 pairs): converted in place (#1503)
             if (old) WriteHistory(places);
             return places.Select(p => { var (e, n, _) = p.Lv95; return (e, n); }).ToList();

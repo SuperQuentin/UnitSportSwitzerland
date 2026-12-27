@@ -98,7 +98,7 @@ public partial class XrWristMenu : CanvasLayer
         }
         Entry("Inventory", PlayerInput.Inventory);
         Entry("Map and place search", PlayerInput.Teleport);
-        if (onFoot) Entry("Map in your hand", null, () => _rig.ToggleHandMap());
+        if (onFoot) Entry("3D map over your phone", null, () => _rig.ToggleHandMap());
         // the phone (#920): into the holding hand, as from the front pocket
         if (onFoot) Entry("Phone", PlayerInput.Phone);
         Entry("Journal: quests, birds, fish", PlayerInput.BirdJournal);
