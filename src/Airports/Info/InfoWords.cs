@@ -50,7 +50,7 @@ public static class InfoWords
         [InfoWord.Toilets] = ["WC", "Toilettes", "Toilette", "Toilets"],
         [InfoWord.Closed] = ["Geschlossen", "Fermé", "Chiuso", "Closed"],
         [InfoWord.AllFlights] = ["Alle Flüge", "Tous les vols", "Tutti i voli", "All flights"],
-        [InfoWord.Sector] = ["Sektor", "Secteur", "Settore", "Sector"],
+        [InfoWord.Sector] = ["Sektor", "Secteur", "Settore", "sector"],
         [InfoWord.NoFlights] = ["Keine Flüge", "Aucun vol", "Nessun volo", "No flights"],
         [InfoWord.Time] = ["Zeit", "Heure", "Ora", "Time"],
         [InfoWord.To] = ["Nach", "Destination", "Destinazione", "To"],
@@ -95,9 +95,9 @@ public static class InfoWords
 
     public static string Country(string code, StreetLanguage language) => Countries.TryGetValue(code, out var names) ? names[Column(language)] : code;
 
-    /// <summary>What a country's part of a terminal is called: "Secteur France", "Switzerland Sector".</summary>
+    /// <summary>What a country's part of a terminal is called: "Secteur France", "French sector".</summary>
     public static string Sector(string code, StreetLanguage language) => language is StreetLanguage.German or StreetLanguage.French or StreetLanguage.Italian
-        ? $"{Of(InfoWord.Sector, language)} {Country(code, language)}" : $"{Country(code, language)} {Of(InfoWord.Sector, language)}";
+        ? $"{Of(InfoWord.Sector, language)} {Country(code, language)}" : $"{(code switch { "CH" => "Swiss", "FR" => "French", _ => code })} {Of(InfoWord.Sector, language)}";
 
     /// <summary>What a second country's sector is signed in: its own language first, then English.</summary>
     public static StreetLanguage[] Languages(StreetLanguage[] place, SecondCountry? sector) => sector == null ? place : Languages(sector.Language);

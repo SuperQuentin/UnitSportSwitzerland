@@ -309,7 +309,7 @@ public static partial class BuildingMeshBuilder
             bool swissPlain = ontario == null && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0;
             var (farPlan, farFlat) = swissPlain ? RoofAreas(b) : default;
             bool gravel = swissPlain && LargeBuildings.Gravel(kind, farFlat);
-            if (swissPlain && StyleOf(LargeBuildings.Of(kind, b.YearBuilt, b.Floors, b.MaxY - b.MinY, farPlan, farFlat)) is var office and not OntarioStyle.None)
+            if (swissPlain && StyleOf(LargeBuildings.Of(LargeKind(tile, b, kind), b.YearBuilt, b.Floors, b.MaxY - b.MinY, farPlan, farFlat)) is var office and not OntarioStyle.None)
             {
                 (storey, storeyCount) = Storeys(b);
                 if (storeyCount > 0) wall.A = OntarioHouses.Alpha(office);
@@ -487,7 +487,7 @@ public static partial class BuildingMeshBuilder
             if (ontario == null && !castle && part == BuildingPart.None && type == BuildingType.None)
             {
                 var (planArea, level) = RoofAreas(b);
-                large = LargeBuildings.Of(kind, b.YearBuilt, b.Floors, b.MaxY - b.MinY, planArea, level);
+                large = LargeBuildings.Of(LargeKind(tile, b, kind), b.YearBuilt, b.Floors, b.MaxY - b.MinY, planArea, level);
                 gravel = LargeBuildings.Gravel(kind, level);
                 style = StyleOf(large);
                 if (style != OntarioStyle.None) wall.A = OntarioHouses.Alpha(style);
@@ -1220,10 +1220,22 @@ public static partial class BuildingMeshBuilder
     }
 
     /// <summary>
+    /// The kind <see cref="LargeBuildings"/> dresses a building by: a works in a town row or among homes (#3036, <see cref="TownWorks"/>)
+    /// as the shop it stands in for, so a merged city block filed under an annex's or a works' number gets windows, never a hall's
+    /// blank walls (#3071); a real works keeps its own kind.
+    /// </summary>
+    internal static BuildingKind LargeKind(BuildingTile tile, Building b, BuildingKind kind) =>
+        kind is BuildingKind.Industrial or BuildingKind.Other && TownWorks.Renders(tile, b) ? BuildingKind.Commercial : kind;
+
+    /// <summary>
     /// A town building's render colour (sRGB) by its canton, era and own seed (#2460, S22, <see cref="FacadeColours"/>), or null
     /// where it keeps <see cref="WallColor"/>: a typed building (a church, a venue hall, a brand), or not a town's.
     /// </summary>
     internal static Color? TownWall(BuildingTile tile, Building b, BuildingKind kind, BuildingType type, string canton) =>
+        TownWallOf(tile, b, LargeKind(tile, b, kind), type, canton);
+
+    // a works or a town block of unknown use in a town row is rendered as a shop's building would be (#3036)
+    private static Color? TownWallOf(BuildingTile tile, Building b, BuildingKind kind, BuildingType type, string canton) =>
         type != BuildingType.None || canton.Length == 0 || b.Triangles.Length < 3 || !FacadeColours.Applies(SettlementClass.OldTown, kind)
             ? null
             : FacadeColours.Of(canton, RegionalLooks.PlaceOf(tile, b), kind, b.YearBuilt, BuildingPlace.Of(tile, b).Seed);

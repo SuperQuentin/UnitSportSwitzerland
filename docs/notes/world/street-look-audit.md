@@ -91,6 +91,9 @@ Spots (20):
 - 5 cities and towns from the table;
 - 7 Geneva, Vaud and Lavaux villages: hermance, jussy, plus Gy, Coinsins, Grens, Grandvaux and Epesses;
 - 6 Valais villages: iserables, ovronnaz-chalets, plus Saillon, Chamoson, Riddes and La Tzoumaz;
+  (the `ovronnaz` and `ovronnaz-chalets` spots, at 2584_1110, are La Tzoumaz's centre in Riddes, not Ovronnaz: the register
+  puts them in Riddes and real Ovronnaz in Leytron at 2579-2580/1116; the names are kept for this table's history, r7 adds
+  real Ovronnaz on Route des Bains);
 - Guarda (GR) and Trub (BE).
 
 The new spots were picked from GWR entrances: the densest 100 m cell of the locality and its main street there.

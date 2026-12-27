@@ -351,11 +351,7 @@ public sealed partial class FleetMeshBuilder
     private float AileronFrom => _k.TipX * 0.757f;
     private float AileronTo => _k.TipX * 0.956f;
 
-    private Vector3[] WingRing(int sg, float x, float fte) =>
-    [
-        _k.Wing(sg, x, 0f, 0), _k.Wing(sg, x, 0.12f, 1), _k.Wing(sg, x, 0.35f, 1), _k.Wing(sg, x, 0.85f * fte, 1), _k.Wing(sg, x, fte, 1),
-        _k.Wing(sg, x, fte, -1), _k.Wing(sg, x, 0.85f * fte, -1), _k.Wing(sg, x, 0.35f, -1), _k.Wing(sg, x, 0.12f, -1),
-    ];
+    private Vector3[] WingRing(int sg, float x, float fte) => _k.WingRing(sg, x, fte);
 
     private void Wings(MeshScratch m)
     {
@@ -401,19 +397,7 @@ public sealed partial class FleetMeshBuilder
     /// <summary>The bulge where the wing goes through the belly, and the nose wheel's bay.</summary>
     private void Underside(MeshScratch m)
     {
-        if (_t.Mount != EngineMount.PropHighWing)
-        {
-            float w = _k.HalfW, h = _k.HalfH, belly = _k.BellyY + _k.Lift(0f), y0 = belly - 0.035f * h, mid = belly + 0.3f * h;
-            (float X, float Y)[] ring = [(-0.90f, 0.34f), (-0.74f, 0.12f), (-0.42f, 0f), (0.42f, 0f), (0.74f, 0.12f), (0.90f, 0.34f), (0.76f, 0.5f), (-0.76f, 0.5f)];
-            Vector3[] Section(float z, float k)
-            {
-                var r = new Vector3[ring.Length];
-                for (int i = 0; i < r.Length; i++) r[i] = new Vector3(ring[i].X * w * k, mid + (y0 + ring[i].Y * h - mid) * k, z);
-                return r;
-            }
-            float c = _t.RootChord;
-            m.Loft([Section(_k.RootTe - 0.26f * c, 0.35f), Section(_k.RootTe + 0.07f * c, 1f), Section(_k.RootLe + 0.06f * c, 1f), Section(_k.RootLe + 0.3f * c, 0.35f)], Rep(_belly, 8), _belly);
-        }
+        if (_k.Bulge() is { } bulge) m.Loft(bulge, Rep(_belly, 8), _belly);
         float nz = _t.Wheelbase + 0.35f, deep = 0.33f * _t.Width, low = float.MaxValue;
         foreach (float z in new[] { nz - deep / 2, nz + deep / 2 })
             if (_k.Section(z) is var (_, cy, b)) low = Mathf.Min(low, cy - b);
@@ -510,12 +494,6 @@ public sealed partial class FleetMeshBuilder
 
     // ---- the tail -----------------------------------------------------------------------------------------
 
-    private const float RudderF = 0.73f, ElevatorF = 0.68f;
-    private float RudderFrom => _k.FinFoot + 0.12f * _k.FinHeight;
-    private float RudderTo => _k.FinFoot + (_t.TTail ? 0.9f : 0.955f) * _k.FinHeight;
-    private float ElevatorFrom => _k.StabRootX + 0.3f;
-    private float ElevatorTo => _k.StabTipX * 0.965f;
-
     /// <summary>The fin's height cut where its colour changes: each piece with its colour.</summary>
     private IEnumerable<(float From, float To, Color C)> Bands(float from, float to)
     {
@@ -530,34 +508,28 @@ public sealed partial class FleetMeshBuilder
 
     private void Tail(MeshScratch m)
     {
-        Vector3[] Ring(float y, float fte) => [_k.Fin(y, 0f, 0), _k.Fin(y, 0.3f, 1), _k.Fin(y, fte, 1), _k.Fin(y, fte, -1), _k.Fin(y, 0.3f, -1)];
-        foreach (var (from, to, fte) in new[] { (_k.FinFoot - 0.24f * _k.HalfH, RudderFrom, 1f), (RudderFrom, RudderTo, RudderF), (RudderTo, _k.FinTop, 1f) })
-            foreach (var (a, b, c) in Bands(from, to)) m.Loft([Ring(a, fte), Ring(b, fte)], Rep(c, 5), c);
+        foreach (var (from, to, chord, behind) in _k.FinParts())
+            foreach (var (a, b, c) in Bands(from, to)) m.Loft([_k.FinRing(a, chord, behind), _k.FinRing(b, chord, behind)], Rep(c, 5), c);
         foreach (int sg in new[] { 1, -1 })
-        {
-            Vector3[] Across(float x, float fte) => [_k.Stab(sg, x, 0f, 0), _k.Stab(sg, x, 0.3f, 1), _k.Stab(sg, x, fte, 1), _k.Stab(sg, x, fte, -1), _k.Stab(sg, x, 0.3f, -1)];
-            m.Loft([Across(0f, 1f), Across(ElevatorFrom, 1f)], StabEdges, Edge);
-            m.Loft([Across(ElevatorFrom, ElevatorF), Across(ElevatorTo, ElevatorF)], StabEdges, Edge);
-            m.Loft([Across(ElevatorTo, 1f), Across(_k.StabTipX, 1f)], StabEdges, Edge);
-        }
+            foreach (var part in _k.StabParts(sg)) m.Loft(part, StabEdges, Edge);
     }
 
     private Piece Rudder()
     {
-        Vector3 p0 = _k.Fin(RudderFrom, RudderF, 0), p1 = _k.Fin(RudderTo, RudderF, 0);
+        Vector3 p0 = _k.Fin(_k.RudderFrom, FleetShape.RudderF, 0), p1 = _k.Fin(_k.RudderTo, FleetShape.RudderF, 0);
         var up = (Flip(p1) - Flip(p0)).Normalized();
         var basis = new Basis(Vector3.Right, up, Vector3.Right.Cross(up));
         var part = new AircraftPart((p0 + p1) * 0.5f, basis);
-        Vector3[] Ring(float y) => [_k.Fin(y, RudderF, 1), _k.Fin(y, 1f, 1), _k.Fin(y, 1f, -1), _k.Fin(y, RudderF, -1)];
-        foreach (var (a, b, c) in Bands(RudderFrom, RudderTo)) part.Loft([Ring(a), Ring(b)], Rep(c, 4), c);
+        Vector3[] Ring(float y) => [_k.Fin(y, FleetShape.RudderF, 1), _k.Fin(y, 1f, 1), _k.Fin(y, 1f, -1), _k.Fin(y, FleetShape.RudderF, -1)];
+        foreach (var (a, b, c) in Bands(_k.RudderFrom, _k.RudderTo)) part.Loft([Ring(a), Ring(b)], Rep(c, 4), c);
         return Of("Rudder", part, (p0 + p1) * 0.5f, basis);
     }
 
     private Piece Elevator(string name, int sg)
     {
-        Vector3 a = _k.Stab(sg, ElevatorFrom, ElevatorF, 0), b = _k.Stab(sg, ElevatorTo, ElevatorF, 0);
-        Vector3[] Ring(float x) => [_k.Stab(sg, x, ElevatorF, 1), _k.Stab(sg, x, 1f, 1), _k.Stab(sg, x, 1f, -1), _k.Stab(sg, x, ElevatorF, -1)];
-        return Hinged(name, sg, a, b, [Ring(ElevatorFrom + 0.02f), Ring(ElevatorTo - 0.02f)], [Surface, Edge, WingUnder, Edge]);
+        Vector3 a = _k.Stab(sg, _k.ElevatorFrom, FleetShape.ElevatorF, 0), b = _k.Stab(sg, _k.ElevatorTo, FleetShape.ElevatorF, 0);
+        Vector3[] Ring(float x) => [_k.Stab(sg, x, FleetShape.ElevatorF, 1), _k.Stab(sg, x, 1f, 1), _k.Stab(sg, x, 1f, -1), _k.Stab(sg, x, FleetShape.ElevatorF, -1)];
+        return Hinged(name, sg, a, b, [Ring(_k.ElevatorFrom + 0.02f), Ring(_k.ElevatorTo - 0.02f)], [Surface, Edge, WingUnder, Edge]);
     }
 
     // ---- what moves on the wing ---------------------------------------------------------------------------

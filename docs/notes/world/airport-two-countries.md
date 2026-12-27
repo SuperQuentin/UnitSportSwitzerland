@@ -24,8 +24,9 @@ they are worked out ([[airport-terminals]], [[airport-flights]], [[airport-info]
 - **Schedule** (`StandPlanner`): a flight's country is a cost, not a wall: 800 for a departure in the wrong part, 400 for an arrival. Of a
   recorded week at Geneva 95 of 124 departures to France leave from its gates; the rest overlap at its six stands. Other
   flights stand there when nothing else is free (33 of 2,262).
-- **Boards, signs, voice**: the sector's tables show only its flights under "Secteur France / France sector"; its desks and belts are its own
-  (`InfoPlace.SectorOf`). A main table says "Secteur France" where a flight checks in there. In it the language is the second country's, then
+- **Boards, signs, voice**: the sector's tables show only its flights under "Secteur France / French sector"; its desks and belts are its own
+  (`InfoPlace.SectorOf`). **Who lands goes by the gate, not by the country** (`InfoPlace.GateSector`): belt, table of arrivals, crowd, a player's bag and the signs
+  all have the part the gate is in. By the country, a flight from Paris at a Swiss gate had its bags on the sector's belt while the signs led to the main one. A main table says "Secteur France" where a flight checks in there. In it the language is the second country's, then
   the place's, then English. Announcements add the sector to a gate or a belt; the recorded voice ([[airport-voice]]) has no clip for it and says only the gate. A sign row may have a country (`WayRow.Sector`).
   Within 9 m of a border door a sign that only repeats the door's own is not hung (`WaySign.AtBorder`; there were three alike in 6 m), unless
   it is the back of another sign: blank, that back hid the door's.
