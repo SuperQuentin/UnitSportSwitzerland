@@ -68,7 +68,7 @@ public partial class BuildProbe : Node
             GetParent().AddChild(_sheet);
             _sheet.GlobalPosition = Me!.GlobalPosition + new Vector3(0f, 0.3f, 0f);
         }
-        try { await Run(Me!, Structures.Instance!); }
+        try { await (OS.GetCmdlineUserArgs().Contains("steady") ? Steady(Me!, Structures.Instance!) : Run(Me!, Structures.Instance!)); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}"); }
         GD.Print(_failures == 0 ? "[buildcheck] RESULT: ok" : $"[buildcheck] RESULT: FAILED ({_failures})");
         await Seconds(0.5);
@@ -191,6 +191,9 @@ public partial class BuildProbe : Node
 
         // 6f. R, the travel picker and the pad's material key (#2448)
         await KeysChecks(me);
+
+        // 6g. the ghost holds still while the body walks, turns and looks about (#3092)
+        await Steady(me, structures);
 
         // 7. tidy up: everything this probe built comes down
         foreach (var built in structures.All.Values.Where(x => !before.Contains(x.Id)).ToList())
@@ -480,8 +483,8 @@ public partial class BuildProbe : Node
         Key(Godot.Key.B, false);
         await Frames();
         Expect(!wheel.IsOpen && !UiFocus.TextEntryActive, "wheel: letting go closes it");
-        Expect(tool.Kind == PieceKind.Roof && tool.Material == BuildMaterial.Metal && tool.Turned == 1,
-            $"wheel: letting go picked the roof in metal, turn kept ({tool.Kind}, {tool.Material}, {tool.Turned})");
+        Expect(tool.Kind == PieceKind.Roof && tool.Material == BuildMaterial.Metal && tool.Turned == 0,
+            $"wheel: letting go picked the roof in metal, the turn reset for a new piece ({tool.Kind}, {tool.Material}, {tool.Turned})");
 
         // nothing aimed: the piece stays, a material change is kept
         Key(Godot.Key.B, true);
@@ -593,6 +596,7 @@ public partial class BuildProbe : Node
         Axis(JoyAxis.RightX, 0f);
         Pad(JoyButton.DpadUp, false);
         await Frames();
+        turned = 0;   // another piece picked: the turn starts again (#3092)
         Expect(!wheel.IsOpen && tool.Kind == PieceKind.WindowWall && tool.Material == BuildMaterial.Stone && tool.Turned == turned,
             $"wheel: a hold did not turn; letting go picked the aimed window wall in stone ({tool.Kind}, {tool.Material}, {tool.Turned})");
 
@@ -666,6 +670,7 @@ public partial class BuildProbe : Node
         var tool = _items.BuildTool;
         var seen = structures.All.Keys.ToHashSet();
         tool.Select(PieceKind.Wall, BuildMaterial.Wood, 0);
+        me.LookPitch = -0.45f;
         await Until(() => tool.Last.Valid, 5);
         for (int tries = 0; tries < 3 && structures.All.Keys.All(seen.Contains); tries++)
         {
@@ -679,6 +684,8 @@ public partial class BuildProbe : Node
         // the wall's top carries a floor each side of it
         await Build(s, new Piece(Slot.Floor(wall.X, 1, wall.Z), PieceKind.Floor, 0, BuildMaterial.Wood, false), null);
         await Build(s, new Piece(Slot.Floor(wall.X, 1, wall.Z - 1), PieceKind.Floor, 0, BuildMaterial.Wood, false), null);
+        // the wall stands on the lattice, up to half a step off the spot looked at (#3092): look at it, not at its foot
+        me.LookPitch = -0.15f;
         await Seconds(0.4);
         return (s, wall);
     }
@@ -804,6 +811,7 @@ public partial class BuildProbe : Node
         await Frames();
         Expect(!tool.TakeBack && tool.Kind == PieceKind.Roof && tool.Material == BuildMaterial.Wood && tool.Turned == 2,
             $"take back: a material and letting go leaves the mode with the piece kept ({tool.TakeBack}, {tool.Kind}, {tool.Material})");
+        me.LookPitch = -0.45f;   // back to the ground, where the ghost has somewhere to stand
         await Frames(3);
         Expect(tool.Marks.Shown == 0 && tool.Ghost.PieceOn && !tool.Ghost.TakeBackOn, "take back: the ghost is back");
 

@@ -350,10 +350,14 @@ public partial class Structures : Node
         _visuals?.AddStructure(s);
     }
 
+    /// <summary>Client: counts every piece that went up or came down here (the hammer's held aim is dropped on a change).</summary>
+    public int Revision { get; private set; }
+
     private void PutPiece(Structure s, Placed p, bool live)
     {
         s.Pieces[p.Piece.Slot] = p;
         s.Touch();
+        Revision++;
         _visuals?.AddPiece(s, p, live);
         Changed?.Invoke();
     }
@@ -362,6 +366,7 @@ public partial class Structures : Node
     {
         if (!s.Pieces.Remove(slot, out var p)) return;
         s.Touch();
+        Revision++;
         _visuals?.RemovePiece(s, p, broken);
     }
 
