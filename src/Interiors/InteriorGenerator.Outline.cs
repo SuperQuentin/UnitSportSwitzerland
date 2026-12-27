@@ -836,7 +836,8 @@ public static partial class InteriorGenerator
                 var n = new Vector2(along.Y, -along.X);
                 if (n.Dot(outward) < 0.76f) continue;
                 float off = Math.Abs((door - a).Dot(n));
-                float t = (door - a).Dot(along), tc = Math.Clamp(t, w / 2 + 0.25f, len - w / 2 - 0.25f);
+                // a wall exactly as long as the door needs: the two ends of its reach meet, and rounding may cross them
+                float near = w / 2 + 0.25f, t = (door - a).Dot(along), tc = Math.Clamp(t, near, Math.Max(near, len - near));
                 if (off > 0.6f || Math.Abs(t - tc) > 0.8f) continue;
                 float score = off + Math.Abs(t - tc) + (r == from ? 0 : 0.3f);
                 if (score >= best) continue;
