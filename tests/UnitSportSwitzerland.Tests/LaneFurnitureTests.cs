@@ -12,9 +12,9 @@ namespace UnitSport.Tests;
 /// </summary>
 public sealed class LaneFurnitureTests
 {
-    private static RoadTransitionStrip S(StripKind kind, int id, float a, float b) => new() { Kind = kind, Id = id, Widths = [a, b, b] };
+    private static RoadTransitionStrip S(StripKind kind, int id, float a, float b) => new() { Kind = kind, Id = id, Widths = [a, a, b, b] };
 
-    // a 100 m street drawn east along z 0, 14 m wide with 12 cm kerbs; its piece's right (south, +z) gets a 3.5 m pocket from 40 m on,
+    // a 100 m street drawn east along z 0, 14 m wide with 12 cm kerbs; its piece's right (south, +z) gets a 3.5 m pocket from 40 m on (none before 39 m),
     // so the right kerb runs at 7 m and then at 10.5 m
     private static TileRewriter.CarriagewayIndex Street()
     {
@@ -25,7 +25,7 @@ public sealed class LaneFurnitureTests
         };
         var transition = new RoadTransition
         {
-            Segment = segment, Stations = [0, 40, 100], Centre = [0, 0, 0], Anchor = 2,
+            Segment = segment, Stations = [0, 39, 40, 100], Centre = [0, 0, 0, 0], Anchor = 2,
             Strips = [S(StripKind.CarLane, 2, 3.5f, 3.5f), S(StripKind.CarLane, 1, 3.5f, 3.5f), S(StripKind.CarLane, 3, 3.5f, 3.5f),
                 S(StripKind.CarLane, 4, 3.5f, 3.5f), S(StripKind.CarLane, 120, 0f, 3.5f)],
         };
@@ -122,5 +122,26 @@ public sealed class LaneFurnitureTests
         var before = props.ToList();
         LaneFurniture.Clear([props], road, Nothing, new LaneFurniture.Stats());
         Assert.Equal(before, props);
+    }
+
+    [Fact]
+    public void A_signal_pole_moves_sideways_with_its_heads_and_one_under_an_arm_stays()
+    {
+        var road = Street();
+        var pole = new SignalPole(80, 0.12f, 7.75f, 0, 0, 0, SignalPoleFlags.Main);
+        var armed = new SignalPole(60, 0.12f, 7.75f, 0, 0, 1, SignalPoleFlags.Main);
+        var signal = new RoadSignal { Stops = [], Plan = new SignalPlan(), Poles = [pole, armed] };
+        signal.Overheads.Add(new SignalOverhead { X = 60, Y = 0.12f, Z = 7.75f });
+        var head = new RoadPointProp(PointPropType.OtmSign, (byte)OtmSignKind.NoRightTurnOnRed, PropFlags.OnSignalPole, 80, 2.6f, 7.75f, 0, 0.6f);
+        var props = new List<RoadPointProp> { head };
+        var stats = new LaneFurniture.Stats();
+        LaneFurniture.ClearPoles([[signal]], [props], road, Nothing, stats);
+        var moved = signal.Poles[0];
+        Assert.Equal(80f, moved.X, 3);
+        Assert.True(moved.Z >= 10.5f, $"z {moved.Z}");
+        Assert.Equal(moved.Z, props[0].Z, 3);
+        Assert.Equal(2.6f, props[0].Y, 3);
+        Assert.Equal(armed, signal.Poles[1]);
+        Assert.Single(stats.KeptAt);
     }
 }
