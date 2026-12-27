@@ -2585,6 +2585,10 @@ In a headset:
 - [ ] Stand next to somebody with a case or a trolley → the hands hold the handle, the size is right; walk into a parked and a passing ramp vehicle → solid, you are not thrown
 - [ ] The radio by the quick menu in the tower and in a cockpit, and the poke right of the flap lever in an airliner → reachable, not pressed by accident
 
+One player on a server, over real ground (it passes on the test airport only; the playtest runs offline, where nobody keeps the flight). In Git Bash, `G="--frame earth --leaves E:/UnitSportSwitzerland/scratch/2606/geneva --chunks test_output/playtest/airport-nochunks --globe D:/UnitSportSwitzerland/cube_global --date 2027-07-15 --time 11 --occasion none --airtraffic 1"`, then `<godot> --headless --path . -- --server --admin-password test $G` and `<godot> --path . -- --connect 127.0.0.1 $G --at 46.2352,6.1075`:
+- [ ] Buy a ticket, board, sit until the aircraft is off the ground, leave the game, wait 10 s or more, join again as the same player → the curtain stays shut while the world loads, never open sky, never a fall. That map has no second airport: you stand on open ground at the destination, or, where no ground comes, back at the airport you left; no sleeping figure of you stays behind. (On a map with the destination's airport: 2.5 m inside a gate, or outside on the ground if the building is not solid after 75 s)
+- [ ] The same, but leave the game while the aircraft still taxies → you come back in the street of the airport you were leaving from
+
 Two players on a server:
 - [ ] One flight → two seats, side by side if both take "Another seat" often enough
 - [ ] One lift, one cabin, one bus (one player with a slow connection) → doors, cabin and bodies move together, each stands still for the other, nobody is left behind; seen from the hall, the doors do not shut on anybody badly
