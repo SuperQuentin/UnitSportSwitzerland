@@ -88,23 +88,27 @@ public partial class AirportJourneyProbe
 
     // ---- the desk ---------------------------------------------------------------------------------------------------------------
 
-    private TerminalAnchor NearestDesk()
+    /// <summary>Of a country's part, where the terminal has two.</summary>
+    private string? LandOf(TerminalAnchor a) => Ways!.LandAt(a.Level, Before(a, 0.6f));
+
+    private TerminalAnchor NearestDesk(bool same = false)
     {
         const CounterService does = CounterService.Tickets | CounterService.Bags;
         var (level, at) = Spot;
-        return Plan.Anchors.Where(a => (PassengerRules.ServiceOf(Plan, a) & does) == does && PassengerRules.PlaceIn(Plan, a.Level, Before(a, 0.6f)) == PassengerPlace.Landside)
+        return Plan.Anchors.Where(a => (PassengerRules.ServiceOf(Plan, a) & does) == does && PassengerRules.PlaceIn(Plan, a.Level, Before(a, 0.6f)) == PassengerPlace.Landside
+                && (!same || LandOf(a) == LandOf(_desk!)))
             .MinBy(a => (a.Level == level ? 0 : 1000) + Before(a, 0.6f).DistanceTo(at))!;
     }
 
     private async Task<string?> ToTheDesk(JourneyPart part)
     {
         _desk = NearestDesk();
-        if (Ways!.Targets.Find(t => t.Kind == WayKind.CheckIn) is not { } to) return "no sign names the check-in";
+        if (Ways!.Targets.Find(t => t.Kind == WayKind.CheckIn && t.Land == LandOf(_desk)) is not { } to) return "no sign names the check-in";
         var trip = Read(to);
         if (!trip.Found) return trip.Why;
         Promise(part, trip);
         if (await Follow(part, trip.Way, "j6_to_the_desks", trip.Signs) is { } why) return why;
-        _desk = NearestDesk();
+        _desk = NearestDesk(same: true);
         return await Follow(part, await WayTo(_desk.Level, Before(_desk, 0.6f)), null);
     }
 

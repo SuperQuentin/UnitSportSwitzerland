@@ -77,6 +77,7 @@ public partial class AirPassengers
         bool changed = next != Next || !_told || off;
         var stop = StopOf();
         if (stop != _stop) { (_stopWas, _stop) = (_stop, stop); changed = true; }
+        changed |= BusLook(p, next);
         (Next, _told) = (next, true);
         if (changed) { _guide = true; Changed?.Invoke(); }
         // one line for both: an answer (what security keeps) is read before the way on is said
@@ -116,6 +117,7 @@ public partial class AirPassengers
                 PassengerNext.GoToGate => $"Follow the signs to gate {gate}. Boarding {Local(FlightEventKind.Boarding)}.",
                 PassengerNext.WaitAtGate => $"This is your gate. Boarding is called at {Local(FlightEventKind.Boarding)}.",
                 PassengerNext.ShowPass => $"Boarding: show your pass at the reader of gate {gate}.",
+                PassengerNext.GoAboard or PassengerNext.GoOut when _busWord.Length > 0 => _busWord,
                 PassengerNext.GoAboard => $"Go through the gate to the aircraft. Your seat is {Record.SeatName}.",
                 PassengerNext.Sit => $"Find your seat, {Record.SeatName}: {(Record.SeatName.Length > 0 ? $"row {Record.SeatName[..^1]} from the front" : "any free one")}.",
                 PassengerNext.Fly when Record.Step == PassengerStep.Flying => $"To {Record.City}{LandsText}.",

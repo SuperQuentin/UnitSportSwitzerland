@@ -104,7 +104,7 @@ public partial class AirportJourneyProbe
 
     private async Task<string?> ToTheReclaim(JourneyPart part)
     {
-        if (Ways!.Targets.Find(t => t.Kind == WayKind.Reclaim) is not { } to) return "no sign names the baggage reclaim";
+        if (Ways!.Targets.Find(t => t.Kind == WayKind.Reclaim && t.Land == Ways.LandAt(Spot.Level, Spot.At)) is not { } to) return "no sign names the baggage reclaim";
         var trip = Read(to);
         if (!trip.Found) return trip.Why;
         Promise(part, trip);
@@ -129,7 +129,7 @@ public partial class AirportJourneyProbe
 
     private async Task<string?> ToTheStreet(JourneyPart part)
     {
-        if (Ways!.Targets.Find(t => t.Kind == WayKind.Exit) is not { } to) return "no sign names the exit";
+        if (Ways!.Targets.Find(t => t.Kind == WayKind.Exit && t.Land == Ways.LandAt(Spot.Level, Spot.At)) is not { } to) return "no sign names the exit";
         var trip = Read(to);
         if (!trip.Found) return trip.Why;
         Promise(part, trip);

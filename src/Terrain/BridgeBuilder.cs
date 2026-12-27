@@ -16,6 +16,31 @@ namespace UnitSport.Terrain;
 /// </summary>
 public static class BridgeBuilder
 {
+    /// <summary>The slope that collides at a deck's free end, metres: as far as the end may hang over the ground and still be walked onto.</summary>
+    public const float ApronLength = 1.4f, ApronDrop = 0.6f;
+
+    /// <summary>
+    /// Where no other deck goes on, a slope down into the ground, for collision only: a deck's lift over its road and a few centimetres of the
+    /// data are more than a foot climbs (#2999).
+    /// </summary>
+    /// <param name="ends">Both ends of every deck of the tile, this one's too.</param>
+    public static void EndSlopes(IReadOnlyList<Vector3> line, Vector3[] left, Vector3[] right, IReadOnlyList<Vector3> ends, List<Vector3> faces)
+    {
+        int n = line.Count;
+        foreach (var (end, before) in new[] { (0, 1), (n - 1, n - 2) })
+        {
+            int met = 0;
+            foreach (var p in ends) if (p.DistanceSquaredTo(line[end]) < 0.25f) met++;
+            var away = line[end] - line[before];
+            away.Y = 0;
+            if (met > 1 || away.LengthSquared() < 1e-8f) continue;
+            var down = away.Normalized() * ApronLength + Vector3.Down * ApronDrop;
+            var (l, r) = (left[end], right[end]);
+            faces.Add(l); faces.Add(r); faces.Add(l + down);
+            faces.Add(r); faces.Add(r + down); faces.Add(l + down);
+        }
+    }
+
     /// <summary>Ground height at a tile-local (x, z), or null where none is known.</summary>
     public delegate float GroundAt(float x, float z);
 

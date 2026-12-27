@@ -13,12 +13,12 @@ namespace UnitSport.Airports.Journey;
 /// <summary>The street side of the journey: in by the road signs, the car park, the fingerposts.</summary>
 public partial class AirportJourneyProbe
 {
-    /// <summary>How far round the kerb the roads are read, as the road signs' own first look (<see cref="AirportRoadSigns"/>), metres.</summary>
-    private const double Reach = 3000;
     /// <summary>No faster than this by car, m/s; and how far right of a road's middle.</summary>
     private const float Fast = 50 / 3.6f, Lane = 1.7f;
 
     private SignedRoad? _road;
+    /// <summary>The road signs lead to the car park itself; else to the kerb.</summary>
+    private bool _signedPark;
     private List<SitePoint> _drive = [];
     private AccessWalk? _walk;
 
@@ -48,7 +48,9 @@ public partial class AirportJourneyProbe
     /// <summary>In a car where the signed way in begins.</summary>
     private async Task<bool> ToTheRoad()
     {
-        _walk = Street.Plan.Walks.Walks.Where(w => Street.Plan.Walks.Places[w.Place].Kind == AccessPlaceKind.CarPark).MinBy(w => SiteGeometry.Length(Street.Plan.Walks.Whole(w)));
+        var walks = Street.Plan.Walks;
+        var parks = walks.Walks.Where(w => walks.Places[w.Place].Kind == AccessPlaceKind.CarPark).OrderBy(w => SiteGeometry.Length(walks.Whole(w))).ToList();
+        _walk = parks.FirstOrDefault();
         var kerb = Site.Landside.Kerbs.Where(k => k.Terminal == _place.Terminal.Id && k.Layer == 0 && k.Line.Count > 1).MaxBy(k => SiteGeometry.Length(k.Line));
         var roadsOf = Bots.BotDriving.LeafRoads;
         Expect(kerb != null && roadsOf != null, "a kerb on the ground, and the world's roads");
@@ -57,17 +59,21 @@ public partial class AirportJourneyProbe
         Expect(stand, "its road signs are planned");
         if (!stand) return false;
         var notes = new List<string>();
-        var (road, count) = await Task.Run(() =>
+        // to the nearest car park that signs lead to; to the kerb where there is none
+        var (road, park, count) = await Task.Run(() =>
         {
-            var middle = AccessWalks.Along(kerb.Line, SiteGeometry.Length(kerb.Line) / 2).At;
-            var (roads, junctions, posts) = LandsideReader.ReadRoads(Site, middle, Reach, roadsOf, []);
-            var routes = new AccessRoutes(roads, junctions, kerb, posts);
-            return (SignedRoad.Of(routes, kerb, notes), routes.Signs.Count);
+            if (AirportRoadSigns.Plan(Site, roadsOf, _ => { }) is not { } routes) return (new SignedRoad([], [], "no road signs"), null, 0);
+            foreach (var w in parks)
+                if (SignedRoad.ToPark(routes, walks.Places[w.Place].Label, notes) is { Why: "" } to) return (to, w, routes.Signs.Count);
+                else notes.Add($"{walks.Places[w.Place].Label}: no road signs to it");
+            return (SignedRoad.Of(routes, kerb, notes), (AccessWalk?)null, routes.Signs.Count);
         });
         foreach (string n in notes) GD.Print($"{Log} {n}");
-        Expect(notes.Count == 0, $"every signed way in is found by its signs ({notes.Count} are not)");
+        Expect(!notes.Exists(n => n.StartsWith("lost", StringComparison.Ordinal)), "nobody is lost who follows the signs");
         int drawn = AirportLandside.Instance!.RoadSigns(Site)!.Count;
         Expect(drawn == count, $"the signs read here are those that stand ({count}, {drawn})");
+        _signedPark = park != null;
+        _walk = park ?? _walk;
         Expect(road.Why.Length == 0, $"a way in to drive {road.Why}");
         if (road.Why.Length > 0) return false;
         _road = road;
@@ -117,11 +123,11 @@ public partial class AirportJourneyProbe
             await Until(() => Me.RideSpeed < 0.6f, 15);
         });
         part.Metres = SiteGeometry.Length(_road.Line) - Math.Max(0, left);
-        await Picture("j2_kerb");
-        if (left >= 14) return F($"stands at {Me.Global.Geodetic}, {left:0} m before the kerb, against {Against()}");
+        await Picture(_signedPark ? "j2_car_park" : "j2_kerb");
+        if (left >= 14) return F($"stands at {Me.Global.Geodetic}, {left:0} m before the {(_signedPark ? "car park" : "kerb")}, against {Against()}");
         if (pilot.Resets > 0) return $"the car had to be put back on the road {pilot.Resets} times";
         KerbPlan.Project(_road.Line, Here, out double off);
-        return off > 8 ? F($"{off:0} m off the road at the kerb") : null;
+        return off > 8 ? F($"{off:0} m off the road at its end") : null;
     }
 
     private async Task AtTheKerb()
@@ -157,8 +163,7 @@ public partial class AirportJourneyProbe
     {
         if (_walk == null) return "no car park has a marked way to the door";
         var place = Street.Plan.Walks.Places[_walk.Place];
-        // no sign says so before #2999: as one who sees the car park from the kerb road
-        part.Notes.Add($"no road sign leads to a car park yet (#2999): driven over open ground to {place.Label}");
+        part.Notes.Add(_signedPark ? $"the road signs lead to {place.Label}" : $"no road sign leads to a car park with a marked way: driven from the kerb over open ground to {place.Label}");
         var park = Site.Landside.CarParks.Find(c => c.Id == place.Id);
         var open = OpenToCars();
         var from = Here;

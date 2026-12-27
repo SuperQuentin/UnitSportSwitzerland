@@ -20,11 +20,46 @@ public sealed record SignedRoad(List<SitePoint> Line, List<RouteSign> Signs, str
             // (there by another way than the one planned: right for the driver, but not a line known here)
             if (routes.Driven.Any(p => SiteGeometry.NearestOnLine(whole, p).Distance > 15)) { notes.Add($"from {whole[0]} the signs lead there by another way"); continue; }
             var line = Until(whole, middle);
-            var signs = routes.Signs.Where(s => SiteGeometry.NearestOnLine(line, s.OnRoad).Distance < 1
-                && SiteGeometry.AngleBetween(s.Drives, AccessWalks.Along(line, KerbPlan.Project(line, s.OnRoad, out _)).Heading) < 30).ToList();
+            var signs = Passed(routes, line);
             if (best == null || signs.Count > best.Signs.Count) best = new(line, signs, "");
         }
         return best ?? new([], [], routes.Routes.Count == 0 ? "no signed way in: " + string.Join("; ", routes.Notes) : $"the signs lead to the kerb by none of {routes.Routes.Count} ways in");
+    }
+
+    /// <summary>The way to a car park by its number: the airport's signs until the first that names it, then its own (#2999).</summary>
+    public static SignedRoad ToPark(AccessRoutes routes, string label, List<string> notes)
+    {
+        int goal = routes.Goals.ToList().FindIndex(g => g.Kind == RouteGoalKind.CarPark && g.Label == label);
+        if (goal < 0) return new([], [], $"no road sign names {label}");
+        var bound = routes.Goals[goal];
+        SignedRoad? best = null;
+        foreach (var (_, r, own) in routes.Partings.Where(p => p.Goal == goal))
+        {
+            if (routes.DriveBySigns(r, goal) is > 0 and var off) { notes.Add($"lost by the signs to {label} from {own[0]}, at {routes.LostAt}, {off:0} m short"); continue; }
+            var whole = Until(routes.Routes[r], own[0]);
+            whole.AddRange(own.Skip(1));
+            if (routes.Driven.Any(p => SiteGeometry.NearestOnLine(whole, p).Distance > 15)) { notes.Add($"from {whole[0]} the signs lead to {label} by another way"); continue; }
+            var line = Into(whole, bound.Area!);
+            var signs = Passed(routes, line);
+            if (signs.Exists(s => s.For.Contains(bound)) && (best == null || signs.Count > best.Signs.Count)) best = new(line, signs, "");
+        }
+        return best ?? new([], [], $"no way in is signed to {label}");
+    }
+
+    /// <summary>The signs one comes past on a line.</summary>
+    private static List<RouteSign> Passed(AccessRoutes routes, List<SitePoint> line) => routes.Signs.Where(s => SiteGeometry.NearestOnLine(line, s.OnRoad).Distance < 1
+        && SiteGeometry.AngleBetween(s.Drives, AccessWalks.Along(line, KerbPlan.Project(line, s.OnRoad, out _)).Heading) < 30).ToList();
+
+    /// <summary>A line as far as some metres into an area, or as where it first comes as near to it as it ever does.</summary>
+    public static List<SitePoint> Into(IReadOnlyList<SitePoint> line, IReadOnlyList<SitePoint> ring)
+    {
+        const int within = 8;
+        var dense = Dense(line, 1);
+        double Far(SitePoint p) => SiteGeometry.InRing(ring, p) ? 0 : SiteGeometry.NearestOnRing(ring, p).Distance;
+        double least = dense.Min(Far);
+        int end = dense.FindIndex(p => Far(p) <= least + 0.5);
+        for (int k = 0; k < within && least == 0 && end + 1 < dense.Count && Far(dense[end + 1]) == 0; k++) end++;
+        return dense.GetRange(0, end + 1);
     }
 
     /// <summary>A line as far as where it passes a point nearest.</summary>

@@ -72,6 +72,7 @@ public partial class AirTraffic : Node
         _docked = null;
         Avatar.Fleet.FleetModels.Clear();
         if (VehicleManager.Instance is { } v) v.ChildEnteredTree -= OnVehicle;
+        if (_server && Multiplayer != null) Multiplayer.PeerDisconnected -= OnPeerGone;
     }
 
     // ---- an airport --------------------------------------------------------------------------------
@@ -317,7 +318,15 @@ public partial class AirTraffic : Node
             typeof(Radio.RadioDesk), typeof(Radio.RadioStation), typeof(Radio.RadioWords),
             // and what an aircraft to walk into runs
             typeof(VehicleManager), typeof(VehicleBody), typeof(VehicleState), typeof(Airliner), typeof(Avatar.AirlinerRig), typeof(Net.NetPlace), typeof(Net.EntityNet), typeof(Hurtbox)));
+        if (_server) Multiplayer.PeerDisconnected += OnPeerGone;
         if (Decides) Load();
+    }
+
+    /// <summary>A peer has left: nothing more goes to it, from this moment on (#3050).</summary>
+    private void OnPeerGone(long peer)
+    {
+        _told.Remove(peer);
+        foreach (var f in _fields) f.Host?.Peers.Remove(peer);
     }
 
     // ---- what it costs ----------------------------------------------------------------------------------

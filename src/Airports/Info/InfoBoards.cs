@@ -41,27 +41,52 @@ public sealed class InfoSheet
 /// </summary>
 public sealed record InfoPlace(int Desks, int Belts, IReadOnlyDictionary<string, string> GateOfStand)
 {
+    /// <summary>The second country with a sector here (#3027), and what of the desks and belts is its: the last of them. Its flights are taken at those alone, the others at the rest.</summary>
+    public SecondCountry? Second { get; init; }
+    public int SectorDesks { get; init; }
+    public int SectorBelts { get; init; }
+    private IReadOnlySet<string> SectorGates { get; init; } = new HashSet<string>();
+
+    /// <summary>The sector a flight is taken in: the second country's for one inside that country, else null.</summary>
+    public SecondCountry? SectorOf(Flight f) => Second?.Takes(f.Other.Country) == true ? Second : null;
+    /// <summary>The sector its gate is in.</summary>
+    public SecondCountry? GateSector(Flight f) => f.Stand is { } s && SectorGates.Contains(s) ? Second : null;
+    public bool IsSectorDesk(int number) => SectorDesks > 0 && number > Desks - SectorDesks;
+    public bool IsSectorBelt(int number) => SectorBelts > 0 && number > Belts - SectorBelts;
+
+    /// <summary>A number of the schedule counted round among those a flight has: of <paramref name="all"/>, the last <paramref name="sector"/> are the second country's.</summary>
+    private static int Round(int number, int all, int sector, bool second)
+    {
+        var (first, n) = sector <= 0 ? (0, all) : second ? (all - sector, sector) : (0, all - sector);
+        return first + (number - 1) % Math.Max(1, n) + 1;
+    }
+
     /// <summary>The cabins to the airport's other buildings, and whether one goes with them to the street.</summary>
     public IReadOnlyList<TerminalPassage> Ways { get; init; } = [];
     public bool Dock { get; init; }
 
     public static InfoPlace Of(TerminalPlan plan)
     {
-        int Last(string what) => plan.Anchors.Where(a => a.Kind == AnchorKind.Board && a.Ref?.StartsWith(what, StringComparison.Ordinal) == true)
+        int Last(string what, bool home = false) => plan.Anchors.Where(a => a.Kind == AnchorKind.Board && !(home && plan.Zones[a.Zone].Land != null) && a.Ref?.StartsWith(what, StringComparison.Ordinal) == true)
             .Select(a => int.TryParse(a.Ref!.Split(' ', '-')[^1], NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0).DefaultIfEmpty(0).Max();
         return new InfoPlace(Last("desks"), Last("belt"), plan.Gates.GroupBy(g => g.Stand, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Ref, StringComparer.Ordinal))
-            { Ways = [.. plan.Stations.Select(s => s.Way)], Dock = plan.Role == TerminalRole.Satellite };
+            { Second = plan.Second, SectorDesks = plan.Second == null ? 0 : Last("desks") - Last("desks", true), SectorBelts = plan.Second == null ? 0 : Last("belt") - Last("belt", true),
+                SectorGates = plan.Gates.Where(g => plan.Zones[g.Zone].Land != null).Select(g => g.Stand).ToHashSet(StringComparer.Ordinal),
+                Ways = [.. plan.Stations.Select(s => s.Way)], Dock = plan.Role == TerminalRole.Satellite };
     }
 
     public string? Gate(Flight f) => f.Stand is { } s && GateOfStand.TryGetValue(s, out string? gate) ? gate : f.Gate;
 
-    public int Belt(Flight f) => f.Belt <= 0 || Belts <= 0 ? f.Belt : (f.Belt - 1) % Belts + 1;
+    public int Belt(Flight f) => f.Belt <= 0 || Belts <= 0 ? f.Belt : Belt(f.Belt, SectorOf(f) != null);
+    /// <summary>A belt of the schedule as it is here, for one who comes from inside the second country or not.</summary>
+    public int Belt(int number, bool second) => Belts <= 0 ? 0 : Round(Math.Max(1, number), Belts, SectorBelts, second);
 
     /// <summary>Whether a flight is taken at one of a row of desks.</summary>
     public bool Takes(Flight f, int first, int last)
     {
+        bool second = SectorOf(f) != null;
         for (int k = 0; k < f.Desks && f.FirstDesk > 0; k++)
-            if ((f.FirstDesk - 1 + k) % Math.Max(1, Desks) + 1 is var d && d >= first && d <= last) return true;
+            if (Round(f.FirstDesk + k, Math.Max(1, Desks), SectorDesks, second) is var d && d >= first && d <= last) return true;
         return false;
     }
 }
@@ -78,16 +103,22 @@ public readonly record struct InfoBoard(string Kind, int First, int Last, string
         return r[0] == "gate" ? new(r[0], 0, 0, r[1]) : new(r[0], Number(of[0]), Number(of[^1]), "");
     }
 
+    /// <summary>The second country whose part of the building it hangs in (#3027): in its language, and the tables with its flights alone.</summary>
+    public SecondCountry? Sector { get; init; }
+    private StreetLanguage[] Lang(StreetLanguage[] place) => InfoWords.Languages(place, Sector);
+
+    public static InfoBoard Of(TerminalPlan plan, TerminalAnchor board) => Of(board.Ref) with { Sector = plan.Zones[board.Zone].Land != null ? plan.Second : null };
+
     /// <summary>The flights a table is of, null for the board of one desk, belt or gate.</summary>
     public FlightDirection? Table => Kind switch { "desks" or "belt" or "gate" or "cabin" => null, "arrivals" => FlightDirection.Arrival, _ => FlightDirection.Departure };
 
     public InfoSheet Sheet(FlightPlanBook book, InfoPlace site, DateTime now, FlightClockMode mode, StreetLanguage[] lang) => Kind switch
     {
-        "desks" => InfoBoards.Desks(book, site, First, Last, now, lang),
-        "belt" => InfoBoards.Belt(book, site, First, now, lang),
+        "desks" => InfoBoards.Desks(book, site, First, Last, now, Lang(lang)),
+        "belt" => InfoBoards.Belt(book, site, First, now, Lang(lang)),
         "cabin" => InfoBoards.Cabin(site, First, lang),
-        "gate" => InfoBoards.Gate(book, site, Gate, now, mode, lang),
-        _ => InfoBoards.Table(book, site, Table!.Value, now, mode, lang),
+        "gate" => InfoBoards.Gate(book, site, Gate, now, mode, Lang(lang)),
+        _ => InfoBoards.Table(book, site, Table!.Value, now, mode, Lang(lang), Sector != null),
     };
 }
 
@@ -99,15 +130,16 @@ public static class InfoBoards
     /// <summary>A flight is on the boards this long before, hours.</summary>
     private const double Ahead = 3.5;
 
-    /// <summary>Departures or arrivals: a title, the columns' names, the next flights, a page after the other when they are many.</summary>
-    public static InfoSheet Table(FlightPlanBook book, InfoPlace site, FlightDirection way, DateTime now, FlightClockMode mode, StreetLanguage[] lang)
+    /// <summary>Departures or arrivals: a title, the columns' names, the next flights, a page after the other when they are many. In the second country's sector: its flights alone.</summary>
+    public static InfoSheet Table(FlightPlanBook book, InfoPlace site, FlightDirection way, DateTime now, FlightClockMode mode, StreetLanguage[] lang, bool sector = false)
     {
         bool arrive = way == FlightDirection.Arrival;
         var sheet = new InfoSheet { Lines = Flights + 2, Columns = [new(0.075f), new(0.2f), new(0.2f), new(0.095f), new(0.07f), new(0.36f)] };
-        var flights = book.Board(way, now, Flights * Pages);
+        var flights = sector ? book.Board(way, now, 8 * Flights * Pages).Where(f => site.SectorOf(f) != null).Take(Flights * Pages).ToList() : book.Board(way, now, Flights * Pages);
         int near = flights.Count(f => f.Scheduled <= now.AddHours(Ahead));
         int pages = Math.Clamp((near + Flights - 1) / Flights, 1, Pages), page = (int)(now.Ticks / (TimeSpan.TicksPerSecond * PageSeconds) % pages);
         string title = InfoWords.Of(arrive ? InfoWord.Arrivals : InfoWord.Departures, lang);
+        if (sector) title += $"  {InfoWords.Sector(site.Second!.Country, lang[0])}";
         sheet.Rows.Add([new(pages > 1 ? $"{title}  {Number(page + 1)}/{Number(pages)}" : title, InfoTone.Head)]);
         InfoCell Head(InfoWord w) => new(InfoWords.Of(w, lang[0]), InfoTone.Dim);
         sheet.Rows.Add([Head(InfoWord.Time), Head(arrive ? InfoWord.From : InfoWord.To), Head(InfoWord.Airline), Head(InfoWord.Flight), Head(arrive ? InfoWord.Belt : InfoWord.Gate), Head(InfoWord.Remarks)]);
@@ -126,13 +158,13 @@ public static class InfoBoards
     public static InfoSheet Desks(FlightPlanBook book, InfoPlace site, int first, int last, DateTime now, StreetLanguage[] lang)
     {
         var sheet = new InfoSheet { Lines = 4, Columns = [new(0.4f), new(0.16f), new(0.32f), new(0.12f, true)] };
-        sheet.Rows.Add([new($"{InfoWords.Of(InfoWord.CheckIn, lang)}  {Number(first)}–{Number(last)}", InfoTone.Head)]);
+        sheet.Rows.Add([new($"{InfoWords.Of(InfoWord.CheckIn, lang)}  {Number(first)}–{Number(last)}{(site.IsSectorDesk(first) ? $"  {InfoWords.Country(site.Second!.Country, lang[0])}" : "")}", InfoTone.Head)]);
         foreach (var f in Open(book, FlightEventKind.CheckInOpens, FlightEventKind.CheckInCloses, now))
             if (site.Takes(f, first, last) && sheet.Rows.Count < sheet.Lines)
                 sheet.Rows.Add([new(f.Airline.Name), new(f.Number), new(f.Other.City), Time(f)]);
         // any desk serves a player for any flight until its gate closes (#2935): closed is said only when there is none
         if (sheet.Rows.Count == 1)
-            sheet.Rows.Add([Open(book, FlightEventKind.CheckInOpens, FlightEventKind.GateClosed, now).Any(f => !f.Cancelled)
+            sheet.Rows.Add([Open(book, FlightEventKind.CheckInOpens, FlightEventKind.GateClosed, now).Any(f => !f.Cancelled && (site.SectorOf(f) != null) == site.IsSectorDesk(first))
                 ? new(InfoWords.Of(InfoWord.AllFlights, lang)) : new(InfoWords.Of(InfoWord.Closed, lang), InfoTone.Dim)]);
         return sheet;
     }
@@ -171,7 +203,7 @@ public static class InfoBoards
     public static InfoSheet Belt(FlightPlanBook book, InfoPlace site, int belt, DateTime now, StreetLanguage[] lang)
     {
         var sheet = new InfoSheet { Lines = 4, Columns = [new(0.36f), new(0.64f)] };
-        sheet.Rows.Add([new($"{InfoWords.Of(InfoWord.Belt, lang)} {Number(belt)}", InfoTone.Head)]);
+        sheet.Rows.Add([new($"{InfoWords.Of(InfoWord.Belt, lang)} {Number(belt)}{(site.IsSectorBelt(belt) ? $"  {InfoWords.Country(site.Second!.Country, lang[0])}" : "")}", InfoTone.Head)]);
         foreach (var f in book.Between(now.AddHours(-4), now.AddHours(1)))
             if (f.Arrives && site.Belt(f) == belt && f.At(FlightEventKind.OnBlocks) <= now && now < f.At(FlightEventKind.LastBag)?.AddMinutes(8) && sheet.Rows.Count < sheet.Lines)
                 sheet.Rows.Add([new(f.Number, now >= f.At(FlightEventKind.FirstBag) ? InfoTone.Good : InfoTone.Plain), new(f.Other.City)]);

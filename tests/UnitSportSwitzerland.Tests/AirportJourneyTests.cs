@@ -97,6 +97,16 @@ public class AirportJourneyTests
     }
 
     [Fact]
+    public void A_way_to_a_car_park_ends_some_metres_into_it_or_beside_it()
+    {
+        SitePoint[] ring = [P(50, -10), P(90, -10), P(90, 10), P(50, 10)];
+        Assert.Equal(58, SignedRoad.Into([P(0, 0), P(200, 0)], ring)[^1].X, 1.01);
+        // the road beside it: where it first comes as near as it does
+        var beside = SignedRoad.Into([P(0, 15), P(200, 15)], ring)[^1];
+        Assert.InRange(beside.X, 47, 51);
+    }
+
+    [Fact]
     public void A_car_is_driven_round_the_others_to_a_free_place()
     {
         // a row of cars across, with a gap at one end; the place wished for is taken
