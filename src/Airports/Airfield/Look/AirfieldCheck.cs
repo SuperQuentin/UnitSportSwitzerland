@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Godot;
+using UnitSport.Airports.Terminal;
 using UnitSport.Core;
 using UnitSport.Net;
 using UnitSport.Terrain;
@@ -44,7 +45,9 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
         AirfieldStanding? Near() => AirfieldLook.Instance?.GetChildren().OfType<AirfieldStanding>().FirstOrDefault(s => !s.IsQueuedForDeletion());
         var clock = Stopwatch.StartNew();
         // whole, on ground that was all there (the first may be built while the leaves still come)
-        bool stands = await Until(() => AirfieldLook.Instance is { Settled: true } && Near() is { Visible: true, Made.Missing: < 0.01 }, 150);
+        // (and its terminals, whose ground it lies on)
+        bool Built() => AirportTerminals.Loaded && AirportTerminals.Instance is { } t && AirportTerminals.Known.All(p => t.Standing.ContainsKey(p.Key));
+        bool stands = await Until(() => Built() && AirfieldLook.Instance is { Settled: true } && Near() is { Visible: true, Made.Missing: < 0.01 }, 150);
         Expect(stands, $"the airfield stands whole after {clock.Elapsed.TotalSeconds:F0} s, {(Near()?.Made.Missing ?? 1) * 100:F1} % of its ground missing");
         if (Near() is { } field)
         {
@@ -82,6 +85,21 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
                 if (over is > 0.002f and < 0.06f) on++; else off++;
             }
         Expect(on > 200 && off == 0, $"the paint lies on the ground: {on} points 2 to 60 mm over it, {off} not (at most {worst * 1000:F0} mm from its 20)");
+
+        // ---- and on the ground the terminals laid, which come after it (#3062) ----
+        var known = AirportTerminals.Known.Where(t => t.Site.Code == made.Site.Code).ToList();
+        var (now, own) = (AirfieldLook.Instance!.SurveyOf(made.Site), made.Site.Frame());
+        (on, off, worst) = (0, 0, 0);
+        foreach (var cell in made.Paint)
+            foreach (var v in cell.Data.Vertices)
+            {
+                bool Beside(TerminalPlace t) => t.Frame.ToLocal(own.ToEcef(v.X, 0, v.Z)) is var q && new Vector2((float)q.X, (float)q.Z) is var at && t.Outline.EdgeDistance(at) < TerminalGround.Blend;
+                if (!known.Exists(Beside)) continue;
+                float over = v.Y - now.At(new SitePoint(v.X, -v.Z)).Y;
+                worst = Math.Max(worst, Math.Abs(over - 0.02f));
+                if (over is > 0.002f and < 0.06f) on++; else off++;
+            }
+        Expect(known.Count > 0 && on > 0 && off == 0, $"and on the ground of its {known.Count} terminal(s): {on} points within {TerminalGround.Blend:F0} m of the walls, {off} off it (at most {worst * 1000:F0} mm)");
 
         // ---- lights, signs ----
         int points = (made.Lights?.Vertices.Length ?? 0) / 4;
