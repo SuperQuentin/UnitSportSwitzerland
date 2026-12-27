@@ -76,8 +76,8 @@ public static class PassengerPlaces
             if (t.Site.Code != airport) continue;
             if (AirportTerminals.PlanOf(t, out bool none) is not { } plan) { walk |= !none; continue; }
             if (f.Stand is not { } stand || !s_facts.GetValue(plan, InfoPlace.Of).GateOfStand.TryGetValue(stand, out string? gate)) continue;
-            // (a satellite without security of its own is reached by a train or a tunnel the game does not have)
-            walk = plan.Anchors.Exists(a => a.Kind == AnchorKind.Lane);
+            // (a dock without security of its own is reached by the cabin from the terminal that has it, #2977)
+            walk = plan.Anchors.Exists(a => a.Kind == AnchorKind.Lane) || plan.Stations.Count > 0;
             return gate;
         }
         return f.Gate;

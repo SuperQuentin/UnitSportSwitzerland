@@ -7,7 +7,7 @@ namespace UnitSport.Airports.Passenger;
 // Plain C# (linked into the unit tests).
 
 /// <summary>What is next on the way from the aircraft to the street.</summary>
-public enum ArrivalStop : byte { None, Border, BagWaits, BagIsHere, NoBelt, Customs, Exit }
+public enum ArrivalStop : byte { None, Border, BagWaits, BagIsHere, NoBelt, Customs, Exit, Cabin }
 
 /// <summary>A passenger's own bag on a reclaim belt, for everybody there to see.</summary>
 /// <param name="Belt">The number on the belt's board.</param>
@@ -30,6 +30,8 @@ public static class ArrivalRules
     public static ArrivalStop Next(PassengerRecord r, TerminalPlan? plan, TerminalZone? zone, bool onBelt)
     {
         if (r.Step != PassengerStep.Arrived) return ArrivalStop.None;
+        // a dock has neither the border nor a belt nor the street: all of them are in its terminal
+        if (plan is { Role: TerminalRole.Satellite, Stations.Count: > 0 }) return ArrivalStop.Cabin;
         bool border = r.Trip?.Border == true && plan != null && plan.Zones.Exists(z => z.Kind == ZoneKind.PassportIn);
         if (border && zone is not { Access: Access.Arrived } || zone?.Kind == ZoneKind.PassportIn) return ArrivalStop.Border;
         if (r.BagDropped) return plan == null || !plan.Anchors.Exists(a => a.Kind == AnchorKind.Belt) ? ArrivalStop.NoBelt : onBelt ? ArrivalStop.BagIsHere : ArrivalStop.BagWaits;
@@ -38,9 +40,10 @@ public static class ArrivalRules
 
     public static string Say(ArrivalStop stop, ArrivalStop was, string city, int belt)
     {
-        string head = was == ArrivalStop.None ? $"Welcome to {city}. " : was == ArrivalStop.Border && stop != ArrivalStop.Border ? "Your passport is checked. " : "";
+        string head = was == ArrivalStop.None ? $"Welcome to {city}. " : was == ArrivalStop.Border && stop is not (ArrivalStop.Border or ArrivalStop.Cabin) ? "Your passport is checked. " : "";
         return head + stop switch
         {
+            ArrivalStop.Cabin => "Follow the signs to the cabin: it takes you to the terminal.",
             ArrivalStop.Border => "Follow the signs to Passport control.",
             ArrivalStop.BagWaits => $"Your bag comes on belt {belt}: follow the signs to Baggage reclaim.",
             ArrivalStop.BagIsHere => $"Your bag is on belt {belt}.",

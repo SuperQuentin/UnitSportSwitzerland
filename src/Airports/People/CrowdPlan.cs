@@ -151,8 +151,8 @@ public sealed class CrowdPlan
         {
             foreach (var f in _flights)
             {
-                var g = _p.Gates[f.Gate];
-                if (f.Arrives ? g.Leaves : g.Reached) Passengers(f);
+                bool ways = f.Cabin >= 0 ? f.Arrives ? _p.Cabins[f.Cabin].Leaves : _p.Cabins[f.Cabin].Reached : f.Arrives ? _p.Gates[f.Gate].Leaves : _p.Gates[f.Gate].Reached;
+                if (ways) Passengers(f);
             }
             Shifts();
             foreach (var p in _people) _due.Enqueue(p, (p.Start, p.Seq));
@@ -259,7 +259,7 @@ public sealed class CrowdPlan
                 var shared = new CrowdDice(flight ^ (ulong)party * 0x9E3779B97F4A7C15);
                 bool bag = shared.Chance(f.Border ? 65 : 45);
                 int start;
-                if (f.Arrives) { off += dice.Between(1600, 4600); start = off; }
+                if (f.Arrives) { off += dice.Between(1600, 4600); start = off + (f.Cabin >= 0 ? CrowdFlight.Across / 2 : 0); }
                 else
                 {
                     // more in the middle than at the ends of the hour they come in
@@ -268,6 +268,8 @@ public sealed class CrowdPlan
                     start = f.Meant - lead * Minute - shared.Next(Minute);
                     if (bag) start = Math.Clamp(start, f.CheckInOpens - 4 * Minute, Math.Max(f.CheckInOpens - 4 * Minute, f.CheckInCloses - 16 * Minute));
                     start += i % 7 * 900;
+                    // they come from the terminal where they checked in
+                    if (_p.Away) start = Math.Min(start + 24 * Minute, Math.Max(start, f.Boarding - 3 * Minute));
                 }
                 if (start >= _end + Ahead || start < -WarmUp && f.To <= 0) continue;
                 var p = new Person { Seq = _people.Count, Id = CrowdDice.Seed(f.Id, i + 1), Flight = f, Start = start, Dice = dice, Shared = shared, Drops = bag, Bag = bag, PartyId = flight + (ulong)party };
@@ -292,10 +294,9 @@ public sealed class CrowdPlan
             void Count(int[] into, int at) { int k = (at - from) / Slot; if (k >= 0 && k < into.Length) into[k]++; }
             foreach (var p in _people)
             {
-                var g = _p.Gates[p.Flight.Gate];
-                if (p.Flight.Arrives) { if (g.ArrivesAbroad) Count(inward, p.Start + 3 * Minute); continue; }
+                if (p.Flight.Arrives) { if (InBy(p.Flight)) Count(inward, p.Start + 3 * Minute); continue; }
                 Count(lanes, p.Start + (p.Drops ? 9 : 4) * Minute);
-                if (g.Abroad) Count(outward, p.Start + 15 * Minute);
+                if (OutBy(p.Flight)) Count(outward, p.Start + 15 * Minute);
             }
             Man(_p.Lanes, lanes, 23);
             Man(_p.BoothsOut, outward, 30);
@@ -320,7 +321,7 @@ public sealed class CrowdPlan
 
             foreach (var f in _flights)
             {
-                if (f.Arrives) continue;
+                if (f.Arrives || f.Cabin >= 0) continue;
                 var g = _p.Gates[f.Gate];
                 Open(g.Line.Servers[0], f.Boarding - 4 * Minute, f.OffBlocks);
             }
@@ -579,16 +580,24 @@ public sealed class CrowdPlan
         private void Begin(Person p, CrowdSpot at, CrowdAct act = CrowdAct.Walk)
         {
             p.Here = at;
-            p.Keys.Add(new CrowdKey { T = p.Start, X = at.At.X, Y = _p.Plan.Levels[at.Level].Y, Z = at.At.Y, Yaw = float.NaN, Act = act, Carry = p.Carry });
+            p.Keys.Add(new CrowdKey { T = Math.Max(p.Start, _now), X = at.At.X, Y = _p.Plan.Levels[at.Level].Y, Z = at.At.Y, Yaw = float.NaN, Act = act, Carry = p.Carry });
         }
+
+        /// <summary>Whether one goes out, or comes in, through the passports for a flight.</summary>
+        private bool OutBy(CrowdFlight f) => f.Cabin >= 0 ? _p.Cabins[f.Cabin].Abroad : _p.Gates[f.Gate].Abroad;
+        private bool InBy(CrowdFlight f) => f.Cabin >= 0 ? _p.Cabins[f.Cabin].ArrivesAbroad : _p.Gates[f.Gate].ArrivesAbroad;
 
         private IEnumerable<int> Departs(Person p)
         {
             var f = p.Flight;
-            var g = _p.Gates[f.Gate];
+            // to a gate, or to the cabin to the building with the gate
+            var c = f.Cabin >= 0 ? _p.Cabins[f.Cabin] : null;
+            var g = c == null ? _p.Gates[f.Gate] : null;
             p.Carry = p.Drops && _p.DeskCount > 0 && _p.ToSecurity >= 0 ? CrowdCarry.Case : p.Dice.Chance(62) ? CrowdCarry.Cabin : CrowdCarry.None;
             bool cabin = p.Dice.Chance(35);
-            int call = Call(p), flow = g.FlowId;
+            int call = Call(p) - (c != null ? CrowdFlight.Across : 0), flow = c?.FlowId ?? g!.FlowId;
+            var last = c?.Front ?? g!.Line.Mouth;
+            var visits = c?.Visits ?? g!.Visits;
             if (_p.ToSecurity >= 0)
             {
                 var doors = _p.Doors;
@@ -630,7 +639,7 @@ public sealed class CrowdPlan
                 foreach (int t in Queue(p, land, _p.Lanes)) yield return t;
                 foreach (int t in Lane(p)) yield return t;
                 int calm = 0;
-                if (g.Abroad)
+                if (OutBy(f))
                 {
                     for (int k = 0; k < 2 && call - _now > 42 * Minute && p.Shared.Chance(65); k++)
                         if (Choose(p, _p.MidVisits, _p.ToBorderOut, calm++) is { } v) foreach (int t in Visit(p, _p.ToBorderOut, v)) yield return t;
@@ -649,22 +658,31 @@ public sealed class CrowdPlan
                 }
                 for (int k = 0; k < 3; k++)
                 {
-                    int walk = Time(p, flow, p.Here, g.Line.Mouth);
+                    int walk = Time(p, flow, p.Here, last);
                     if (call - _now - walk < 9 * Minute || !p.Shared.Chance(k == 0 ? 78 : 45)) break;
-                    if (Choose(p, g.Visits, flow, k) is not { } v) break;
+                    if (Choose(p, visits, flow, k) is not { } v) break;
                     foreach (int t in Visit(p, flow, v, call - walk - 5 * Minute)) yield return t;
+                }
+                if (c != null)
+                {
+                    foreach (int t in Ride(p, c)) yield return t;
+                    yield break;
                 }
             }
             else
             {
                 // a satellite: out of the passage from the main building
-                var (inside, outside) = _p.Doors[p.Shared.Next(_p.Doors.Length)];
-                Begin(p, outside);
-                Step(p, inside);
-                if (call - _now > 25 * Minute && Choose(p, g.Visits, flow, 0) is { } v) foreach (int t in Visit(p, flow, v, call - 12 * Minute)) yield return t;
+                if (_p.Away) foreach (int t in Alight(p, _p.Cabins[0])) yield return t;
+                else
+                {
+                    var (inside, outside) = _p.Doors[p.Shared.Next(_p.Doors.Length)];
+                    Begin(p, outside);
+                    Step(p, inside);
+                }
+                if (call - _now > 25 * Minute && Choose(p, visits, flow, 0) is { } v) foreach (int t in Visit(p, flow, v, call - 12 * Minute)) yield return t;
             }
             // the gate: a seat until the group is called
-            if (call - _now > 90000 + Time(p, flow, p.Here, g.Line.Mouth) && Rest(p, g.Waits, flow) is { } seat)
+            if (call - _now > 90000 + Time(p, flow, p.Here, last) && Rest(p, g!.Waits, flow) is { } seat)
             {
                 Take(seat, p);
                 Go(p, flow, seat);
@@ -673,7 +691,7 @@ public sealed class CrowdPlan
                 _taken[seat.Id] = false;
                 Rise(p, seat);
             }
-            foreach (int t in Queue(p, flow, [g.Line.Servers[0]])) yield return t;
+            foreach (int t in Queue(p, flow, [g!.Line.Servers[0]])) yield return t;
             var reader = p.Got!;
             Step(p, reader.Way[0]);
             Stay(p, CrowdAct.Busy, reader.Way[0].Yaw, p.Dice.Between(3500, 6500));
@@ -685,6 +703,47 @@ public sealed class CrowdPlan
             Move(p, o.X, p.Keys[^1].Y, o.Y, p.Speed);
             p.Done = true;
             p.Until = p.T;
+        }
+
+        /// <summary>To a cabin, into it when its doors are open, and away with it.</summary>
+        private IEnumerable<int> Ride(Person p, CrowdCabin c)
+        {
+            var wait = Free(c.Waits, p.Shared.Next(Math.Max(1, c.Waits.Length)), p);
+            if (wait != null && Go(p, c.FlowId, wait)) Take(wait, p);
+            else { wait = null; Go(p, c.FlowId, c.Front); }
+            yield return p.T;
+            var (open, shut) = TerminalMotion.NextShuttle(p.T, c.Way, 8000);
+            // those who get out first
+            int into = Math.Max(p.T, Math.Min(open + p.Dice.Between(2500, 7000), shut - 7000));
+            if (into > p.T) { Stay(p, CrowdAct.Stand, p.Here.Yaw, into - p.T); yield return p.T; }
+            if (wait != null) _taken[wait.Id] = false;
+            var place = Free(c.Inside, 0, p);
+            if (place != null) Take(place, p);
+            Step(p, c.Front);
+            Step(p, c.Sill);
+            Step(p, place ?? c.Inside[p.Dice.Next(c.Inside.Length)]);
+            // away with it until those of the other end stand here
+            Stay(p, CrowdAct.Stand, p.Here.Yaw, Math.Max(400, shut + (int)(TerminalMotion.ShuttleDoors * 1000) + TerminalMotion.HalfRide(c.Way) - p.T));
+            yield return p.T;
+            if (place != null) _taken[place.Id] = false;
+            p.Done = true;
+            p.Until = p.T;
+        }
+
+        /// <summary>Out of a cabin that comes in.</summary>
+        private IEnumerable<int> Alight(Person p, CrowdCabin c)
+        {
+            int open = TerminalMotion.NextShuttle(_now, c.Way, 9000).Open, half = open - (int)(TerminalMotion.ShuttleDoors * 1000) - TerminalMotion.HalfRide(c.Way);
+            if (half > _now) yield return half;
+            var place = Free(c.Inside, p.Dice.Next(c.Inside.Length), p);
+            if (place != null) Take(place, p);
+            Begin(p, place ?? c.Inside[p.Dice.Next(c.Inside.Length)]);
+            Stay(p, CrowdAct.Stand, p.Here.Yaw, Math.Max(0, open - Math.Max(p.Start, _now)) + p.Dice.Between(300, 4200));
+            yield return p.T;
+            if (place != null) _taken[place.Id] = false;
+            Step(p, c.Sill);
+            Step(p, c.Front);
+            yield return p.T;
         }
 
         /// <summary>When somebody's group is called: four groups, each a quarter of the time later, and the eager ones before.</summary>
@@ -841,12 +900,21 @@ public sealed class CrowdPlan
         private IEnumerable<int> Arrives(Person p)
         {
             var f = p.Flight;
-            var g = _p.Gates[f.Gate];
-            var door = _p.Plan.Doors[g.Gate.Door];
+            var g = f.Cabin >= 0 ? null : _p.Gates[f.Gate];
             p.Carry = p.Dice.Chance(p.Bag ? 30 : 65) ? CrowdCarry.Cabin : CrowdCarry.None;
-            Begin(p, g.Door with { At = door.At + door.Out * 0.45f });
-            Step(p, g.Door);
-            if (g.ArrivesAbroad)
+            if (g == null) foreach (int t in Alight(p, _p.Cabins[f.Cabin])) yield return t;
+            else
+            {
+                var door = _p.Plan.Doors[g.Gate.Door];
+                Begin(p, g.Door with { At = door.At + door.Out * 0.45f });
+                Step(p, g.Door);
+                if (_p.Away)
+                {
+                    foreach (int t in Ride(p, _p.Cabins[0])) yield return t;
+                    yield break;
+                }
+            }
+            if (InBy(f))
             {
                 foreach (int t in Queue(p, _p.ToBorderIn, _p.BoothsIn)) yield return t;
                 foreach (int t in Border(p)) yield return t;
