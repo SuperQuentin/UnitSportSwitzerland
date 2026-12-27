@@ -116,6 +116,16 @@ public sealed class BuildingTile
     /// them alike (#2715). Null without a row or without addresses.
     /// </summary>
     public HouseRowRule.House[]?[]? Houses { get; set; }
+
+    /// <summary>
+    /// This tile with other buildings (clipped, or shifted into another frame under <paramref name="id"/>) and everything else it
+    /// knows (#3080): the one way to copy a tile, so a copy never forgets its settlement classes, its periods or its rules
+    /// profile. Not <see cref="Houses"/>, which go by the buildings' indices: they are read again from the addresses.
+    /// </summary>
+    public BuildingTile With(List<Building> buildings, TileId? id = null) => new()
+    {
+        Id = id ?? Id, Buildings = buildings, Profile = Profile, RegisterYears = RegisterYears, Periods = Periods, Settlement = Settlement,
+    };
 }
 
 public static class BuildingFormat
