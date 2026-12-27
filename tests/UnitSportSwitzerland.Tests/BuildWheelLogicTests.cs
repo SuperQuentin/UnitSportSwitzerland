@@ -78,7 +78,7 @@ public class BuildWheelLogicTests
                 Assert.Equal(PieceStatus.Ok != row.Status, row.Dimmed);
                 if (row.Dimmed) Assert.NotEmpty(row.Short);
             }
-        Assert.Equal(8, BuildGrid.Kinds.Length);
+        Assert.Equal(10, BuildGrid.Kinds.Length);
     }
 
     [Fact]
