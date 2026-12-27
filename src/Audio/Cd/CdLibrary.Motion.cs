@@ -13,7 +13,7 @@ namespace UnitSport.Audio.Cd;
 public partial class CdLibrary
 {
     /// <summary>Most videos one track is made from.</summary>
-    public const int MaxTrackInputs = 12;
+    public const int MaxTrackInputs = CdLimits.TrackInputs;
     private static readonly TimeSpan TrackTimeout = TimeSpan.FromHours(1);
 
     private readonly ConcurrentQueue<(long Peer, string Text, bool Loud)> _trackSaid = new();
@@ -25,6 +25,14 @@ public partial class CdLibrary
 
     /// <summary>The tracker's last line here, empty when it is not running.</summary>
     public string TrackStatus { get; private set; } = "";
+
+    /// <summary>Whether a video is being tracked here.</summary>
+    internal bool Tracking => _tracking;
+
+    /// <summary>Why no video can be tracked on this machine, or null when one can. The first answer takes a moment (Python starts).</summary>
+    internal static string? TrackerMissing() =>
+        TrackerScript() == null ? "this server has no video tracker (bin/video-track.py)."
+        : PythonCommand() == null ? "this server has no Python with mediapipe, opencv, numpy and Pillow." : null;
 
     /// <summary>A CD's motion file, whether or not it is there.</summary>
     internal static string MotionPath(string directory, int id) => Path.Combine(directory, $"{id}.motion");
@@ -47,7 +55,7 @@ public partial class CdLibrary
         var given = new string[inputs.Length];
         for (int i = 0; i < inputs.Length; i++)
         {
-            if (inputs[i].Length <= 512 && AllowedSource(inputs[i])) given[i] = inputs[i];
+            if (SongLink.Allowed(inputs[i])) given[i] = inputs[i];
             else if (localFiles && File.Exists(inputs[i])) given[i] = Path.GetFullPath(inputs[i]);
             else
             {
@@ -80,7 +88,7 @@ public partial class CdLibrary
     {
         if (TrackerScript() is not { } script || PythonCommand() is not { } python)
         {
-            Say(peer, "The video tracker is not installed here (Python and tools/video-track.py): nothing was changed.", true);
+            Say(peer, $"Tracking failed: {TrackerMissing() ?? "the tracker did not start."}", true);
             return null;
         }
         string temp = Path.Combine(Path.GetTempPath(), $"unitsport-track-{Guid.NewGuid():N}");
@@ -102,8 +110,10 @@ public partial class CdLibrary
             }, null, stop, TrackTimeout, start =>
             {
                 start.WorkingDirectory = temp;
+                BundledTools.AddToPath(start.Environment);   // its yt-dlp and ffmpeg are the shipped ones
                 start.Environment["TMP"] = start.Environment["TEMP"] = start.Environment["TMPDIR"] = temp;
                 start.Environment["PYTHONUNBUFFERED"] = "1";
+                start.Environment["PYTHONDONTWRITEBYTECODE"] = "1";   // nothing new in a release's bin/
                 start.Environment["PYTHONIOENCODING"] = "utf-8";
             }, belowNormal: true);
             if (code != 0 || !File.Exists(made)) { Say(peer, "The video could not be tracked (the server's log says why).", true); return null; }
@@ -127,20 +137,30 @@ public partial class CdLibrary
         return File.Exists(dev) ? dev : null;
     }
 
+    /// <summary>Where <c>tools/deploy/get-video-tracker.sh</c> puts a Python of the tracker's own (<c>user://tracker</c>): tried first.</summary>
+    private static string OwnPython => Path.Combine(OS.GetUserDataDir(), "tracker", OperatingSystem.IsWindows() ? "Scripts/python.exe" : "bin/python");
+
+    private static string? _python;
+
+    /// <summary>A Python that has what the tracker imports, or null; one found is remembered.</summary>
     private static string? PythonCommand()
     {
-        foreach (string name in new[] { "python", "python3" })
+        if (_python != null) return _python;
+        // finding the modules is quick, importing them takes seconds
+        const string ask = "import sys, importlib.util as u; sys.exit(0 if all(u.find_spec(m) for m in ('mediapipe', 'cv2', 'numpy', 'PIL')) else 3)";
+        foreach (string name in new[] { OwnPython, "python", "python3" })
         {
             try
             {
-                using var p = Process.Start(new ProcessStartInfo(BundledTools.Resolve(name), "--version")
-                {
-                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                });
+                var start = new ProcessStartInfo(name) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                start.ArgumentList.Add("-c");
+                start.ArgumentList.Add(ask);
+                using var p = Process.Start(start);
                 if (p == null) continue;
-                string said = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+                p.StandardOutput.ReadToEnd();
+                p.StandardError.ReadToEnd();
                 // the Windows Store's stand-in starts too, and is no Python
-                if (p.WaitForExit(5000) && p.ExitCode == 0 && said.Contains("Python 3")) return name;
+                if (p.WaitForExit(5000) && p.ExitCode == 0) return _python = name;
             }
             catch (System.ComponentModel.Win32Exception) { }
         }
@@ -152,6 +172,7 @@ public partial class CdLibrary
         while (_trackSaid.TryDequeue(out var s))
         {
             TrackStatus = s.Text;
+            Report(s.Peer, s.Text);   // every percent: the desk's bar
             if (s.Loud) GD.Print($"[cd] {s.Text}");
             TrackSaid?.Invoke(s.Peer, s.Text, s.Loud);
         }
@@ -165,6 +186,7 @@ public partial class CdLibrary
                 : AttachMotion(t.Id, t.File) is { } m ? $"Tracked \"{Find(t.Id)?.Title}\": {m.Describe()}. '/concert cue dance|lips|stage tracked' uses it."
                 : "The tracker's file could not be used.";
             GD.Print($"[cd] {said}");
+            Report(t.Peer, said);
             TrackSaid?.Invoke(t.Peer, said, true);
         }
     }

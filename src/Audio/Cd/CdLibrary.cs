@@ -153,7 +153,7 @@ public partial class CdLibrary : Node
     private int _nextId = 1;
     private readonly Dictionary<long, double> _lastBurn = new();
     private readonly ConcurrentQueue<(long Peer, string Text)> _status = new();
-    private readonly ConcurrentQueue<(long Peer, CdInfo? Cd, bool Personal)> _done = new();
+    private readonly ConcurrentQueue<(long Peer, CdInfo? Cd, bool Personal, string Source, bool Upload)> _done = new();
     private readonly Queue<string> _fixtures = new();
 
     /// <summary>CDs whose <see cref="CdAnalysis"/> is missing or old (#725), re-analysed one at a time.</summary>
@@ -326,13 +326,29 @@ public partial class CdLibrary : Node
         if (refusal.Length > 0) RpcId(sender, MethodName.Status, refusal);
     }
 
-    /// <summary>Only video links, from the sites yt-dlp is meant for here: a link is user input.</summary>
-    private static bool AllowedSource(string url)
+    /// <summary>A shared burn that ended: who asked (0: this process), the link or file, whether it was an upload, and the CD (null: it failed).</summary>
+    internal readonly record struct BurnEnd(long Peer, string Source, bool Upload, CdInfo? Cd, bool Refused = false);
+
+    /// <summary>The library's owner: a shared burn ended, its CD already in the list and told to every client.</summary>
+    internal event Action<BurnEnd>? Burnt;
+
+    /// <summary>Server: an upload of <paramref name="peer"/>'s came to nothing before its burn; <paramref name="refused"/>: it was never let in (an earlier one may still be on its way).</summary>
+    internal void UploadFailed(long peer, bool refused) => Burnt?.Invoke(new BurnEnd(peer, "", true, null, refused));
+
+    /// <summary>Whether a burn of <paramref name="peer"/>'s would start now: none is running, and theirs of the last minute is over.</summary>
+    internal bool CanBurn(long peer) =>
+        !_burning && (peer == 0 || !_lastBurn.TryGetValue(peer, out double last) || Time.GetTicksMsec() / 1000.0 - last >= BurnCooldown);
+
+    /// <summary>Whether a new CD's singer is still being separated, or waits for it.</summary>
+    internal bool Analysing => _reanalysing || (_stale.Count > 0 && !_noFfmpeg);
+
+    /// <summary>The library's owner: burns a link (<paramref name="localFiles"/>: or a file of this machine) into the shared list for <paramref name="peer"/> (0: this process), or says why not.</summary>
+    internal bool TryBurn(long peer, string source, bool localFiles, out string refusal)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
-        if (uri.Scheme != "https" && uri.Scheme != "http") return false;
-        string host = uri.Host.ToLowerInvariant();
-        return host is "youtube.com" or "www.youtube.com" or "m.youtube.com" or "music.youtube.com" or "youtu.be";
+        if (!Owns) { refusal = "Only the server burns its CDs."; return false; }
+        if (!localFiles && !SongLink.Allowed(source)) { refusal = "Only YouTube links can be burnt."; return false; }
+        Begin(peer, source, false, out refusal);
+        return refusal.Length == 0;
     }
 
     /// <summary>Starts a burn on the worker, or says why not. <paramref name="peer"/> 0 = this process.</summary>
@@ -341,7 +357,7 @@ public partial class CdLibrary : Node
         refusal = "";
         // a file only from this process, or a player's upload the server has scanned (#736)
         bool localFile = (peer == 0 || deleteAfter != null) && File.Exists(url);
-        if (!localFile && !AllowedSource(url)) { refusal = "Only YouTube links can be burnt."; return; }
+        if (!localFile && !SongLink.Allowed(url)) { refusal = "Only YouTube links can be burnt."; return; }
         if (_burning) { refusal = personal ? "Already burning a CD; try again when it is done." : "Someone is already burning a CD; try again in a minute."; return; }
         double now = Time.GetTicksMsec() / 1000.0;
         if (peer != 0 && _lastBurn.TryGetValue(peer, out double last) && now - last < BurnCooldown)
@@ -387,7 +403,7 @@ public partial class CdLibrary : Node
                     try { System.IO.Directory.Delete(deleteAfter, recursive: true); }
                     catch (Exception e) { GD.PushWarning($"[cd] could not delete the upload {deleteAfter}: {e.Message}"); }
             }
-            _done.Enqueue((peer, cd, personal));
+            _done.Enqueue((peer, cd, personal, url, deleteAfter != null));
         });
     }
 
@@ -396,12 +412,16 @@ public partial class CdLibrary : Node
         while (_status.TryDequeue(out var s))
         {
             if (s.Peer == 0) BurnStatus?.Invoke(s.Text);
-            else if (Online) RpcId(s.Peer, MethodName.Status, s.Text);
+            else if (Online && Array.IndexOf(Multiplayer.GetPeers(), (int)s.Peer) >= 0) RpcId(s.Peer, MethodName.Status, s.Text);   // who asked may have left
         }
         while (_done.TryDequeue(out var d))
         {
             _burning = false;
-            if (d.Cd is not { } cd) continue;
+            if (d.Cd is not { } cd)
+            {
+                if (!d.Personal) Burnt?.Invoke(new BurnEnd(d.Peer, d.Source, d.Upload, null));
+                continue;
+            }
             if (d.Personal)
             {
                 _personal[cd.Id] = cd;
@@ -427,6 +447,7 @@ public partial class CdLibrary : Node
             Changed?.Invoke();
             if (_server && Online) Rpc(MethodName.Added, _all[cd.Id].ToDict());
             QueueVocal(cd.Id, false);
+            Burnt?.Invoke(new BurnEnd(d.Peer, d.Source, d.Upload, _all[cd.Id]));
         }
         // online, the server's library is what plays (#1414): a client's default queue and backfill wait
         // for the next offline start, so they never take the cores the radio's audio thread needs

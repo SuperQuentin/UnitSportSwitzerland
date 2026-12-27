@@ -12,7 +12,7 @@ namespace UnitSport.Concert;
 /// show's network. Opened at the front-of-house console (E; pad Y; in VR Y, or reach out and grip it), or
 /// anywhere with <c>/concert desk</c> or the quick menu's "Concert desk" wedge (no walk-away close then).
 /// Seven tabs: <b>Show</b> (the set, the sections, GO), <b>Music</b> (#2127: the setlist with the song playing and its time
-/// left, play a song now, next / previous, move a song, add a CD of the server's library or take one out, shuffle; the PA's
+/// left, play a song now, next / previous, move a song, add a CD of the server's library, a new song from a link or a file (#3000), or take one out, shuffle; the PA's
 /// level for everyone and my own concert volume), <b>Lights</b> (master, blackout, tap tempo, the PA's
 /// mix), <b>Effects</b>, <b>Cameras</b> (a card per rig: cut to it, operate it, who has it, on air),
 /// <b>Tracking</b> (the song's performance taken from a video: what there is, a switch per part, live) and
@@ -75,6 +75,7 @@ public partial class ConcertDeskUi : CanvasLayer
     {
         if (IsOpen) UiFocus.Set(this, false);
         HoldProgram(false);
+        Unfollow();
         if (Instance == this) Instance = null;
     }
 
@@ -481,7 +482,7 @@ public partial class ConcertDeskUi : CanvasLayer
         _musicNote = Text(col, "Moving the songs is for the show's operator or an admin: every button sends its /concert song command and the server answers in the chat.",
             UiTheme.FontSmall, UiTheme.TextDim);
         _musicNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        Section(col, "Add a CD");
+        Section(col, "Add from the server's library");
         var add = Flow(col);
         _addPicker = new OptionButton { Name = "add_picker", FocusMode = Control.FocusModeEnum.All, CustomMinimumSize = new Vector2(320, 36), FitToLongestItem = false };
         add.AddChild(_addPicker);
@@ -489,6 +490,7 @@ public partial class ConcertDeskUi : CanvasLayer
         {
             if (_addPicker.Selected >= 0 && _addPicker.Selected < _addIds.Count) Run($"/concert song add {_addIds[_addPicker.Selected]}");
         });
+        BuildNewSong(col);
 
         Section(col, "Sound");
         var sound = Flow(col);
@@ -518,7 +520,7 @@ public partial class ConcertDeskUi : CanvasLayer
         var set = music.Setlist;
         bool off = music.Held is { Cue.Off: true };
         int playing = off || !music.ShowOn ? -1 : music.SongIndex;
-        string now = set.Count == 0 ? "No CDs in the set: the lights make their songs up. Add one below."
+        string now = set.Count == 0 ? "No CDs in the set: the lights make their songs up. Add one below, from the library or new."
             : off ? "The PA is stopped. 'Start PA' plays the set again."
             : !music.ShowOn ? $"The PA plays {Hour(_rig.Event.StartHour)}-{Hour(_rig.Event.EndHour)}, or any hour on a hosted set."
             : music.Song is { } song ? FormattableString.Invariant($"▶ {playing + 1}/{set.Count}  {song.Title}  ·  {Clock(music.SongTime)} of {Clock(song.Duration)}, {Clock(music.TimeLeft)} left")
@@ -932,6 +934,7 @@ public partial class ConcertDeskUi : CanvasLayer
         _root.Visible = true;
         Fit();
         RefreshRigs();
+        FollowLibrary();
         MouseCapture.Mode = Input.MouseModeEnum.Visible;
         UiFocus.Set(this, true);
         HoldProgram(CurrentTab == "cameras");

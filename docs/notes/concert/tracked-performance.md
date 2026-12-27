@@ -6,6 +6,7 @@ the lead's **dance**, **lips** and **place**, each switched on its own; everythi
 
 ## Getting one
 
+- With a new song: "Track the performance" at the desk (`new-song`).
 - `/concert track <link> [more links]`: tracks the song the venue is on, several clips make one file. YouTube links only
   (`CdLibrary.AllowedSource`, as a burn); a **file** (`"C:/my clips/a.mp4"`, quotes for spaces) only offline or from the server's console.
   The permission is a burn's, one job at a time; replacing a track, and `/concert track off`, are the show's operator's or an admin's.

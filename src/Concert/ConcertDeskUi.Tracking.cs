@@ -32,7 +32,7 @@ public partial class ConcertDeskUi
         (MotionUse.Extend, "extend", "Extend to gaps", "With Dance tracked, the gaps are filled with more of the performer's own moves, from where the song sounds the same. They are made up, not seen. Off: the game's own dance."),
     };
 
-    private const string HowTo = "To get one from a video of the real show, type /concert track <link> in the chat.";
+    private const string HowTo = "To get one from a video of the real show, type /concert track <link> in the chat, or tick \"Track the performance\" when you add a new song (Music tab).";
     /// <summary>How long a switch keeps what was asked while the server answers, s.</summary>
     private const double AskHold = 1.5;
 
