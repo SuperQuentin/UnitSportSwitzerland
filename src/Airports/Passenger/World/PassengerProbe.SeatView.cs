@@ -87,8 +87,16 @@ public partial class PassengerProbe
         if (Me!.Sitting) { Me.StandUpFromSeat(); await Seconds(0.5); spot = FootPlayer.SeatStandSpot(plane, seat)!.Value; }
         Me.StepAboardAt(spot);
         if (!await Until(() => Me.Aboard, 10)) return false;
-        for (int i = 0; i < 5 && !Me.Sitting; i++) { await Until(() => Me.DeckHint != null, 2); Me.TryInteract(); await Until(() => Me.Sitting, 1); }
-        return Me.Sitting;
+        // (E gives one without a pass any seat of the row: this one is asked for by its number)
+        int got = -1;
+        for (int i = 0; i < 5 && !Me.Sitting; i++)
+        {
+            if (UnitSport.World.TransitService.Instance?.IsTransit(Me.DeckOn) == true)
+                UnitSport.World.TransitService.Instance.AskSeat(Me.DeckOn, seat, granted => { got = granted; if (granted > 0) Me.TrySitAboard(plane, granted); }, Me);
+            await Until(() => Me.Sitting, 2);
+        }
+        if (Me.Sitting && got != seat) GD.Print($"{Log} asked for seat {seat}, given {got}");
+        return Me.Sitting && got == seat;
     }
 
     /// <summary>From a window seat and an aisle seat, looking ahead: where the lens is in the cabin, and what it sees.</summary>
