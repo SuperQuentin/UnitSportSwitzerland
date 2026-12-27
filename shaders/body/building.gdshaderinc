@@ -566,7 +566,7 @@ vec3 solar_field(vec3 col, inout vec3 n, inout float glass, vec2 q, vec2 ext, fl
 
 varying float garage_flag;  // UV2.y: -1 a footing (foundation masonry under a base, plaster in the
                             // realistic style), 0 plain (-0.05 to -0.45: a row house's plain wall, its shutter
-                            // seed, #2711; 0.05 a semi-basement, #2423; 0.075 a dressed base, #2777), 1 neon sign,
+                            // seed, #2711; 0.05 a semi-basement, #2423; 0.075 a dressed base, #2777, 0.078 one with a stone base), 1 neon sign,
                             // 2 garage wall (storey_count = eave m),
                             // 3 a wall run too short for a window (bands and plinth only),
                             // 4-23 a castle wall (storey_count = the run's height m; +1 a level head,
@@ -2013,7 +2013,8 @@ void fragment() {
         float storey_h = max(wall_frame.z, 0.5);
         float legible = clamp(1.0 - detail / 0.6, 0.0, 1.0) * (1.0 - smoothstep(0.5 * world_building_box_from,
             0.7 * world_building_box_from, length(world_pos - CAMERA_POSITION_WORLD)));
-        int foot_mat = !raised_foot ? 0 : ont > 0 ? 2 : regional_look(COLOR.a) > 0 || relief_dress > 0.5 ? 0 : 1;
+        // stone under a look or a town's dress, and on a footing piece flagged so (DressedStoneFlag 0.078); render elsewhere
+        int foot_mat = !raised_foot ? 0 : ont > 0 ? 2 : regional_look(COLOR.a) > 0 || relief_dress > 0.5 || garage_flag > 0.0765 ? 0 : 1;
         col = plinth_facade(col, facade.x, -facade.y * storey_h, storey_h, detail * storey_h, legible,
             garage_flag > 0.025 && garage_flag < 0.07, garage_flag < 2.5,
             raised_foot, foot_mat, glass, glow SURF);

@@ -19,15 +19,18 @@ measure.
 ## The dressed base
 
 - `DressFoot` (`BuildingMeshBuilder.StoreyFoot.cs`): a plain solid (type None, no castle, church part, garage, big box, hall
-  venue or Ontario front) outside a town whose ground falls `StoreyFoot.DressFrom` (3 m) or more under its floor along some
-  wall run (`RunDrops`, a metre out from the run's foot). Towns keep #2423's stone plinth and semi-basements.
-- Its wall runs carry `DressedFootFlag` (0.075). Under the floor (facade v < 0) `plinth_facade` draws the base in the
+  venue or Ontario front) whose ground falls `StoreyFoot.DressFrom` (3 m) or more under its floor along some wall run
+  (`RunDrops`, a metre out from the run's foot). Outside a town every run is dressed; in a town only the runs that deep
+  (`StoreyFoot.DressedRun`), the others keeping #2423's stone plinth and semi-basements (a Lausanne block's 8 m blank
+  plinth over its street was the case).
+- Its dressed runs carry `DressedFootFlag` (0.075). Under the floor (facade v < 0) `plinth_facade` draws the base in the
   wall's own material:
-  - stone under a regional look or a town's dress (the footing pieces carry the look's code in their colour's alpha,
-    `FootingLookAlpha`, or stone under a dressed town block);
+  - stone under a regional look or a town's dress. The footing pieces carry the solid's own look code in their colour's
+    alpha (`FootingLook`), so the storeys they carry down are the wall's; where the stone comes from a town's dress or a
+    look the dress channel carries, they flag it instead (`DressedStoneFlag` 0.078);
   - render, from the wall's colour, elsewhere;
   - concrete, with board joints and tie holes, under an Ontario glass tower (`ont_tower`).
-  - A ledge at the floor, and a few small cellar openings in each storey's depth of it, fewer lower down.
+  - A ledge at the base's top, and a few small cellar openings in each storey's depth of it, fewer lower down.
 - The faced footing pieces under the base (`PlinthFrontOf`) get the same dress. Le Lignon (#146, one 74 m slab filed under
   the shopping centre's register entry, the ground up to 16 m under its floor along the pavement) is the case.
 

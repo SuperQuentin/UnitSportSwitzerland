@@ -240,7 +240,7 @@ public static partial class BuildingMeshBuilder
 
     /// <summary>A lifted building's walls as its footings continue them (#2423): its runs, storey, colour and semi-basement runs.</summary>
     private sealed record PlinthFront(List<WallRun> Runs, float Storey, int Count, Color Wall, HashSet<(float, float, float)>? Semi,
-        float Base, bool Dressed);
+        float Base, HashSet<(float, float, float)>? Dressed, bool Stone);
 
     /// <summary>
     /// The facade a building's footings continue (#2423), or null where they stay plain footings: a building with a window
@@ -261,20 +261,22 @@ public static partial class BuildingMeshBuilder
         bool town = TownBlocks.Town(RegionalLooks.PlaceOf(tile, b));
         // outside a town, footings under 3 m stay plain footings (#2777): most of them, and no wall walk for them
         if (!town && (StoreyFootOff || depth < StoreyFoot.DressFrom)) return null;
-        // the wall's dressed base (#2777): outside a town only that one
+        // the wall's dressed base (#2777): every run outside a town, the deep ones in a town
         bool plain = type == BuildingType.None;
         var runs = new List<WallRun>();
         WallRuns(b, float.MaxValue, runs);
-        bool dressed = plain && DressFoot(tile, b, float.MaxValue, runs, ground);
-        if (!town && !dressed) return null;
-        var semi = dressed ? null : SemiBasements(tile, b, float.MaxValue, runs, ground, b.FloorY, SemiBasementDrop);
+        var dressed = plain ? DressFoot(tile, b, float.MaxValue, runs, ground) : null;
+        if (!town && dressed == null) return null;
+        var semi = !town ? null : SemiBasements(tile, b, float.MaxValue, runs, ground, b.FloorY, SemiBasementDrop);
+        if (dressed != null) semi?.ExceptWith(dressed);
         var wall = WallColor(KindOf(b, type), b.YearBuilt, type).SrgbToLinear();
         // no regional look or Ontario code: under the floor the shader draws the plinth; a dressed one in stone under a look,
         // and in a town under a dressed block (#2459), whose own wall's footing band the shader draws in stone by its dress
         bool townStone = town && !ReliefOff && count >= 2 && plain
             && TownBlocks.DressOf(b.YearBuilt, KindOf(b, type), RegionalLooks.PlaceOf(tile, b)) != FacadeDress.None;
-        wall.A = !dressed ? 1f : townStone ? StoneFootAlpha : FootingLookAlpha(tile, b, bi);
-        return new PlinthFront(runs, storey, count, wall, semi, b.FloorY, dressed);
+        var (alpha, stone) = dressed == null ? (1f, false) : FootingLook(tile, b, bi);
+        wall.A = alpha;
+        return new PlinthFront(runs, storey, count, wall, semi, b.FloorY, dressed, stone || townStone);
     }
 
     /// <summary>
@@ -305,13 +307,13 @@ public static partial class BuildingMeshBuilder
             if (ft.Triangle < 0 && !Both(ft.A, ft.B, a, c) && !Both(ft.A, ft.B, c, d) && !Both(ft.A, ft.B, d, a)) continue;
             float flag = run.Scale == 0f ? BlankWallFlag
                 : front.Semi != null && front.Semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)) ? SemiBasementFlag
-                : front.Dressed ? DressedFootFlag : 0f;
+                : front.Dressed != null && front.Dressed.Contains((run.Tangent.X, run.Tangent.Z, run.Start)) ? (front.Stone ? DressedStoneFlag : DressedFootFlag) : 0f;
             var p0 = new Vector3(ft.A.X, ft.GroundA - ft.Below, ft.A.Z);
             var p1 = new Vector3(ft.B.X, ft.GroundB - ft.Below, ft.B.Z);
             // a dressed base (#2777): the ground's depth under the floor at each end, along the wall edge as the wall's own
             // triangle has it between its corners, so the storeys it carries down meet the wall's
             float xA = front.Count, xB = front.Count;
-            if (flag == DressedFootFlag && !CarryOff)
+            if ((flag == DressedFootFlag || flag == DressedStoneFlag) && !CarryOff)
             {
                 var (u, w) = Both(ft.A, ft.B, a, c) ? (a, c) : Both(ft.A, ft.B, c, d) ? (c, d) : (d, a);
                 float du = DropOut(tile, ground, b, u, run.Tangent, carry), dw = DropOut(tile, ground, b, w, run.Tangent, carry);

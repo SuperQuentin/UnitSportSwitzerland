@@ -531,13 +531,15 @@ public static partial class BuildingMeshBuilder
             // the window grid's frame on each wall triangle: its wall run's outward axis, and
             // the column grid fitted to the run's ends
             if (storey > 0f) WallRuns(b, spireFrom, runs);
-            // a dressed base (#2777): outside a town where the ground falls 3 m under the floor, the wall's own material
+            // a dressed base (#2777): where the ground falls 3 m under the floor, the wall's own material and its storeys carried
+            // down; every run outside a town, the deep ones in a town
             bool plainFacade = !castle && part == BuildingPart.None && type == BuildingType.None && ontario == null && uv2.Y == 0f;
-            bool dressedFoot = storey > 0f && ground != null && plainFacade && DressFoot(tile, b, spireFrom, runs, ground);
+            var dressedRuns = storey > 0f && ground != null && plainFacade ? DressFoot(tile, b, spireFrom, runs, ground) : null;
             // a sloped town street's semi-basements (#2423): the wall runs whose foot falls far under the lifted floor
             var semi = storey > 0f && !castle && uv2.Y == 0f && ground != null && b.FloorLift > 0f && part == BuildingPart.None
                 && TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))
                 ? SemiBasements(tile, b, spireFrom, runs, ground, b.FloorY, SemiBasementDrop) : null;
+            if (dressedRuns != null) semi?.ExceptWith(dressedRuns);
             // a town block's dress by its era (#2459): the shader's string course, surrounds and quoins, the cornice
             var relief = !ReliefOff && storey > 0f && !castle && uv2.Y == 0f && part == BuildingPart.None && type == BuildingType.None
                 && style == OntarioStyle.None && storeyCount >= 2 && b.Kind != BuildingKind.Garage
@@ -779,7 +781,7 @@ public static partial class BuildingMeshBuilder
                     // too short for one window: the wall's bands and plinth, no glass
                     else if (run.Scale == 0f && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, BlankWallFlag);
                     else if (semi != null && semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start))) triUv2 = new Vector2(uv2.X, SemiBasementFlag);
-                    else if (dressedFoot && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, DressedFootFlag);
+                    else if (dressedRuns != null && uv2.Y == 0f && dressedRuns.Contains((run.Tangent.X, run.Tangent.Z, run.Start))) triUv2 = new Vector2(uv2.X, DressedFootFlag);
                 }
                 // a row house's stretch of it (#2711): the triangle cut at the houses' joints, each piece its house's look
                 if (row != null && !isRoof && storey > 0f && AppendRowPieces(row, runs[t], a, c, d, b.FloorY, storey, triUv2, wall,

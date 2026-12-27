@@ -67,8 +67,10 @@ public class StoreyFootTests
     [Fact]
     public void A_base_is_dressed_outside_a_town_from_three_metres()
     {
-        Assert.True(StoreyFoot.Dressed(town: false, deepest: 3f));
-        Assert.False(StoreyFoot.Dressed(town: false, deepest: 2.5f));
-        Assert.False(StoreyFoot.Dressed(town: true, deepest: 9f));   // a town keeps #2423's plinth
+        Assert.True(StoreyFoot.Dressed(3f));
+        Assert.False(StoreyFoot.Dressed(2.5f));
+        Assert.True(StoreyFoot.DressedRun(town: false, runDrop: 0.5f));   // outside a town every run of a dressed solid
+        Assert.True(StoreyFoot.DressedRun(town: true, runDrop: 9f));      // a town's tall plinth carries storeys down too
+        Assert.False(StoreyFoot.DressedRun(town: true, runDrop: 2f));     // its shallow runs keep #2423's semi-basement
     }
 }

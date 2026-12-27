@@ -209,7 +209,8 @@ public static class BareWallAudit
     // metres of storeys a dressed base's triangle carries down at its centre: its corners' ground depth, averaged (StoreyFoot.Carry)
     private static float CarriedHeight(BuildingMeshBuilder.MeshData mesh, int k)
     {
-        if (mesh.Uv2s[k].Y != BuildingMeshBuilder.DressedFootFlag) return 0f;
+        float flag = mesh.Uv2s[k].Y;
+        if (flag != BuildingMeshBuilder.DressedFootFlag && flag != BuildingMeshBuilder.DressedStoneFlag) return 0f;
         float storey = mesh.Frames[k * 4 + 2];
         float drop = 0f;
         for (int i = 0; i < 3; i++) { float x = mesh.Uv2s[k + i].X; drop += (x - MathF.Floor(x)) * 100f / 3f; }

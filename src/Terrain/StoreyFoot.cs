@@ -38,8 +38,14 @@ public static class StoreyFoot
         return eave - Math.Max(floors > 0 ? floors * Storey + Attic : 0f, over);
     }
 
-    /// <summary>Whether a solid's base is dressed: outside a town, the ground <see cref="DressFrom"/> or more under its floor.</summary>
-    public static bool Dressed(bool town, float deepest) => !town && deepest >= DressFrom;
+    /// <summary>Whether a solid's base is dressed: the ground <see cref="DressFrom"/> or more under its floor along some run.</summary>
+    public static bool Dressed(float deepest) => deepest >= DressFrom;
+
+    /// <summary>
+    /// Whether one run of a dressed solid is dressed: every run outside a town; in a town only a run the ground falls
+    /// <see cref="DressFrom"/> under, the others keeping #2423's plinth and semi-basements.
+    /// </summary>
+    public static bool DressedRun(bool town, float runDrop) => !town || runDrop >= DressFrom;
 
     /// <summary>
     /// Metres of base a dressed base keeps at the least under the storeys it carries down (#2777): the shader carries whole

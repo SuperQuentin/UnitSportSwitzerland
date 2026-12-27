@@ -24,36 +24,48 @@ public static partial class BuildingMeshBuilder
     public static bool CarryOff { get; internal set; } = Core.CmdArgs.Has("--no-carry");
 
     /// <summary>
-    /// Whether a plain solid's base is dressed (<see cref="StoreyFoot.Dressed"/>): outside a town, the ground
-    /// <see cref="StoreyFoot.DressFrom"/> under its floor along some wall run. A town keeps #2423's plinth: no walk of its feet.
+    /// A plain solid's dressed runs (<see cref="StoreyFoot.Dressed"/>, <see cref="StoreyFoot.DressedRun"/>), or null: where the
+    /// ground falls <see cref="StoreyFoot.DressFrom"/> under its floor along some wall run, every run outside a town and the
+    /// deep ones in a town, whose other runs keep #2423's plinth and semi-basements. Keyed as <see cref="RunDrops"/>.
     /// </summary>
-    private static bool DressFoot(BuildingTile tile, Building b, float spireFrom, List<WallRun> runs, ChunkGrid ground)
+    private static HashSet<(float, float, float)>? DressFoot(BuildingTile tile, Building b, float spireFrom, List<WallRun> runs, ChunkGrid ground)
     {
-        if (StoreyFootOff || TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))) return false;
+        if (StoreyFootOff) return null;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool town = TownBlocks.Town(RegionalLooks.PlaceOf(tile, b));
         var drops = RunDrops(tile, b, spireFrom, runs, ground, b.FloorY);
         float deepest = 0f;
         if (drops != null) foreach (var d in drops.Values) deepest = Mathf.Max(deepest, d.Max);
+        HashSet<(float, float, float)>? dressed = null;
+        if (drops != null && StoreyFoot.Dressed(deepest))
+            foreach (var run in runs)
+            {
+                var key = (run.Tangent.X, run.Tangent.Z, run.Start);
+                if (StoreyFoot.DressedRun(town, drops.TryGetValue(key, out var d) ? d.Max : 0f)) (dressed ??= new()).Add(key);
+            }
         FootTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
-        return StoreyFoot.Dressed(town: false, deepest);
+        return dressed;
     }
 
     /// <summary>
-    /// The wall colour's alpha a dressed footing's separate pieces carry: a stone look's code where the solid wears a regional
-    /// look (the shader then draws stone, as under the solid's own wall), plain otherwise.
+    /// The wall colour's alpha a dressed footing's separate pieces carry, and whether their base is stone: the solid's own
+    /// regional look's code (so the storeys they carry down are the wall's, #2777) and stone under a look; plain otherwise.
     /// </summary>
-    private static float FootingLookAlpha(BuildingTile tile, Building b, int bi)
+    private static (float Alpha, bool Stone) FootingLook(BuildingTile tile, Building b, int bi)
     {
-        if (StreetDressOff) return 1f;
+        if (StreetDressOff) return (1f, false);
         string canton = BuildingPlace.Canton(tile, bi);
-        if (canton.Length == 0) return 1f;
+        if (canton.Length == 0) return (1f, false);
         var look = RegionalLooks.Pick(canton, BuildingPlace.Of(tile, bi).Altitude, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b),
             BuildingPlace.Seed(tile, bi), out _, BuildingPlace.Engadin(tile, bi), tile, bi);
-        return look == RegionalLook.None ? 1f : StoneFootAlpha;
+        return (RegionalLooks.Alpha(look), look != RegionalLook.None);
     }
 
-    /// <summary>A regional look's code the shader reads as stone (RegionalLooks.Alpha of look 3, a Ticino stone house).</summary>
-    private const float StoneFootAlpha = (255 - 3) / 255f;
+    /// <summary>
+    /// A dressed base's flag on a footing piece whose base is stone though its colour carries no stone look (#2777): a dressed
+    /// town block's, or a look the wall dress channel carries; the shader draws its base in stone, its carried storeys plain.
+    /// </summary>
+    public const float DressedStoneFlag = 0.078f;
 
     /// <summary>
     /// Stopwatch ticks spent walking wall feet (#2777), for <c>--storeyfootbench</c>: the change's own
