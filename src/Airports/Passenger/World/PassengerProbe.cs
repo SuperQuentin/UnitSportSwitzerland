@@ -18,6 +18,7 @@ namespace UnitSport.Airports.Passenger;
 /// <item><b>B</b>, without a ticket, hears the arch and the reader, is told so at the gate and let by, is refused A's seat and sees A in it.</item>
 /// <item><b>C</b> is A come back in another run: what was held is given to it.</item>
 /// <item><b>FLY</b>, <b>SEE</b> and <b>FLYSOLO</b>: the flight (<c>PassengerProbe.Flight.cs</c>, <c>tools/passengerflightcheck.sh</c>).</item>
+/// <item><b>ARRIVALS</b> watches the others of a flight that lands get off, through the bridge into the hall (#3049).</item>
 /// <item><c>--passengershots DIR</c> (windowed): a picture of each new thing.</item>
 /// </list>
 /// </summary>
@@ -33,7 +34,7 @@ public partial class PassengerProbe : ChatProbe
     /// <summary>What is done once a terminal stands.</summary>
     private protected virtual Task Play() => _role == "B" ? Watch() : Go();
 
-    private protected bool Solo => _role is "SOLO" or "FLYSOLO";
+    private protected bool Solo => _role is "SOLO" or "FLYSOLO" or "ARRIVALS";
     private readonly string? _dir = CmdArgs.Value("--passengershots", notFlag: true);
     private static readonly double Fast = CmdArgs.Double("--checkspeed") ?? 8;
     private protected TerminalBuilding _building = null!;
@@ -83,7 +84,8 @@ public partial class PassengerProbe : ChatProbe
         Expect(_building != null, "a terminal with security stands");
         if (_building == null) { await Finish(0); return; }
         Expect(await Until(() => AirportFlights.Book(Desk.At.Airport) != null, 60), "and its flights are known");
-        await Play();
+        if (_role == "ARRIVALS") await OthersArrive();
+        else await Play();
         await Finish(5);
     }
 
@@ -374,6 +376,72 @@ public partial class PassengerProbe : ChatProbe
         }
         camera.QueueFree();
         before?.MakeCurrent();
+    }
+
+    private async Task OthersArrive()
+    {
+        People.TerminalPeople? Hall() => People.AirportPeople.Instance?.Standing.Values.FirstOrDefault(p => IsInstanceValid(p) && p.GetParent() == _building);
+        if (!await Until(() => Hall() is { Ready: true }, 60) || Hall() is not { } people) { Expect(false, "the hall has its people"); return; }
+        int T() => (int)(AirportFlights.Now - People.CrowdPlan.When(AirportFlights.Now, people.Longitude).Day).TotalMilliseconds;
+        // a bridge at an aircraft whose first passengers are about to come out
+        Terminal.JetBridge? at = null;
+        People.BridgeWalker first = default;
+        bool Comes()
+        {
+            int t = T();
+            foreach (var b in _building.Bridges.All)
+            {
+                if (b.Order is not { } o || !o.Docked(Traffic.AirTraffic.Clock, b.Seconds)) continue;
+                foreach (var w in people.Crowd!.Walkers)
+                    if (!w.Boards && w.Gate == b.Plan.Gate && w.At > t && w.At < t + 90_000 && !people.Crowd.Walkers.Any(o => !o.Boards && o.Flight == w.Flight && o.At < w.At)) { (at, first) = (b, w); return true; }
+            }
+            return false;
+        }
+        await Pace(8);
+        bool came = await Until(Comes, 14400);
+        await Pace(1);
+        Expect(came, "a flight comes to a bridge with passengers");
+        if (at is not { } bridge) return;
+        int all = people.Crowd!.Walkers.Count(w => w.Flight == first.Flight);
+        GD.Print($"{Log} {AirportFlights.Now:HH:mm:ss}: {first.Flight} with {all}, at gate {first.Gate}, first through in {(first.At - T()) / 1000} s");
+        var way = Bridges.BridgeWay.Aboard(bridge.Plan, bridge.Pose);
+        Me!.DebugLaunch(_building.ToGlobal(way[^6]) + Vector3.Up * 0.3f, Vector3.Zero);
+        var before = GetViewport().GetCamera3D();
+        var camera = new Camera3D { Fov = 65, Near = 0.02f, Far = 4000 };
+        AddChild(camera);
+        camera.LookAtFromPosition(_building.ToGlobal(way[^5] + Vector3.Up * 1.75f), _building.ToGlobal(way[^4] + Vector3.Up * 1.1f));
+        camera.MakeCurrent();
+        Expect(await Until(() => people.InBridge >= 4, 120), $"they come out through the bridge ({people.InBridge})");
+        await Seconds(1.5);
+        await Picture("8a_arrivals_in_the_bridge");
+        // in the cabin: some gone, some seated yet, and the crew at the door
+        Expect(await Until(() => bridge.Served is { } s && s.Craft.Body is { } b && IsInstanceValid(b) && b.IsNodeReady() && b.Visual != null, 30), "the aircraft has a body");
+        if (bridge.Served?.Craft.Body is { Visual: { } visual } body && Avatar.Fleet.FleetCabin.Of(bridge.Served.Value.Craft.Dress.Type) is var cabin)
+        {
+            async Task Cabin(string name, Vector3 from, Vector3 look)
+            {
+                camera.LookAtFromPosition(visual.GlobalTransform * from, visual.GlobalTransform * look);
+                await Until(() => People.AirportCabins.Instance?.Of(body.Name) is { Settled: true }, 20);
+                await Seconds(1);
+                await Picture(name);
+            }
+            float up = cabin.Floor + 1.65f;
+            await Cabin("8b_cabin_as_they_leave", new Vector3(0, up, -cabin.Front + 2.6f), new Vector3(0, up - 0.6f, -cabin.Front + 9));
+            var seated = People.AirportCabins.Instance?.Of(body.Name);
+            GD.Print($"{Log} {AirportFlights.Now:HH:mm:ss}: {seated?.Passengers} still seated, {seated?.Crew} crew");
+            Expect(seated is { Passengers: > 0, Crew: >= 2 } && seated.Passengers < all, "some have left, the others are in their seats");
+            var stands = cabin.Crew[0].At;
+            await Cabin("8c_crew_at_the_door", new Vector3(-stands.X * 0.5f, up, stands.Z + 1.9f), stands + Vector3.Up * 1.1f);
+            var last = cabin.Crew[^1].At;
+            await Cabin("8d_crew_at_the_back", new Vector3(0, up, last.Z - 2.6f), new Vector3(0, last.Y + 0.9f, last.Z));
+            await Pace(8);
+            Expect(await Until(() => People.AirportCabins.Instance?.Of(body.Name) is { Passengers: 0 }, 900), "and then the cabin is empty");
+            await Pace(1);
+        }
+        // the hall has them now, the same persons
+        Expect(people.Crowd!.People.Any(p => p.Track.Id == first.Id && p.Look == first.Look), "who came through the bridge is in the hall");
+        before?.MakeCurrent();
+        camera.QueueFree();
     }
 
     private protected void Hold(ItemId id)

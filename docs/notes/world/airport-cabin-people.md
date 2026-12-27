@@ -38,4 +38,5 @@ no longer flies alone. Nothing is sent: all of it follows from the flights, the 
 - `SOLO=1 SHOTS=<dir> tools/passengerflightcheck.sh`: the cabin at the stand, before pushback, in the climb and the cruise, nobody in the player's seat, pictures down
   the aisle, the frame's cost with and without.
 - `SOLO=1 SHOTS=<dir> tools/passengercheck.sh`: the bridge while a flight boards, both ways, and its cost.
+- `SOLO=1 ARRIVALS=1 SHOTS=<dir> tools/passengercheck.sh`: a flight that lands: its people out through the bridge, the cabin emptying, the crew.
 - Models "Cabin passengers in their seats" and "Cabin crew" in the viewer.

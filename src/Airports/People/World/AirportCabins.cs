@@ -211,7 +211,7 @@ public partial class CabinPeople : Node3D
         {
             // the first two are one person's: on their feet by the open door, else in their seat
             if (i < 2 && places[i].Stands != _stands || i == 3 && _cabin.Rows * _cabin.SeatX.Length < 100) continue;
-            int look = CrowdLooks.Crew(i / 2);
+            int look = CrowdLooks.Crew(i == 2 ? 1 : 0);   // (the two side by side at the back differ)
             _all.Add((look, places[i].Stands ? CrowdLooks.CrewStands : CrowdLooks.CrewSits, new Transform3D(new Basis(Vector3.Up, places[i].Yaw).Scaled(Vector3.One * CrowdLooks.Person(look).Scale), places[i].At), 0));
             Crew++;
         }
