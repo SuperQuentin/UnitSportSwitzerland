@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using UnitSport.Airports.Airfield;
 using UnitSport.Airports.Flights;
+using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Ramp;
@@ -123,21 +124,25 @@ public sealed partial class FireService
     // ---- the salute -----------------------------------------------------------------------------------
 
     /// <summary>One aircraft in so many is saluted.</summary>
-    private const int Rare = 250;
+    private static int Rare = 250;
     public static bool Salutes(string flight, bool people, AircraftCode size) => people && size >= AircraftCode.C && FlightRules.Hash("salute " + flight) % Rare == 0;
 
     /// <summary>
     /// Two engines, one on either side of a straight piece of an aircraft's way, their water meeting over it as it passes. Empty where there is no
-    /// such place.
+    /// such place, or none that they get to in time from <paramref name="now"/>.
     /// </summary>
-    public List<ServiceRun> Salute(string flight, TaxiTrack track, float span)
+    public List<ServiceRun> Salute(string flight, TaxiTrack track, float span, double now = double.NegativeInfinity)
     {
         if (Bays.Count < 2) return [];
         float beside = span / 2 + 14;
         for (float s = track.Length * 0.35f; s < track.Length - 90; s += 25)
         {
             var (p, q) = (track.At(s), track.At(s + 60));
-            if (s < 60 || MathF.Abs(RampPose.Wrap(p.Heading - q.Heading)) > 0.03f || MathF.Abs(RampPose.Wrap(p.Heading - track.At(s - 60).Heading)) > 0.03f || _roads.Strips(p.At).Any()) continue;
+            if (s < 60 || _roads.Strips(p.At).Any()) continue;
+            // straight: by where it is and not by how it points there, for a way comes in steps of a quarter of a metre
+            var (come, go) = (p.At - track.At(s - 60).At, q.At - p.At);
+            if (come.Length() < 58 || go.Length() < 58 || MathF.Abs(RampPose.Wrap(PlanMath.Atan2(come.X, come.Y) - PlanMath.Atan2(go.X, go.Y))) > 0.03f) continue;
+            p = new RampPose(p.At, PlanMath.Atan2(q.At.X - track.At(s - 60).At.X, q.At.Y - track.At(s - 60).At.Y));
             var runs = new List<ServiceRun>();
             var plan = new ServicePlan();
             var sent = new HashSet<int>();
@@ -152,8 +157,8 @@ public sealed partial class FireService
                 if (bay < 0) break;
                 sent.Add(bay);
                 var (way, home) = (Out(bay, there)!, Home(bay, there)!);
-                double t = plan.Free(RampVehicle.FireEngine, way, passes - 150 - way.Seconds - i * 15, 200, 20);
-                if (double.IsNaN(t) || t + way.Seconds > passes - 40) break;
+                double t = plan.Free(RampVehicle.FireEngine, way, Math.Max(now + 5 + i * 5, passes - 150 - way.Seconds - i * 15), 200, 20);
+                if (double.IsNaN(t) || t + way.Seconds > passes - 15) break;
                 var run = new ServiceRun { Vehicle = RampVehicle.FireEngine, Number = bay, For = flight, Moment = passes };
                 run.Legs.Add(new(t, way, ServiceAct.Wait, ServiceAct.Salute));
                 plan.Runs.Add(run);
