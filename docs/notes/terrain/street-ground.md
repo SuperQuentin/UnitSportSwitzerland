@@ -89,6 +89,12 @@ All in the tile's road mesh and the road shader, built when the tile loads, neve
 - **Followers:** `prepared.PavingLift` (vertex to metres) moves the leaf's own trees, which carry the preprocessor's heights.
   Everything planned on the stand-in grid, and what is placed by a ray on the collision, follows by itself. `StadiumLeaves`
   and `TerminalGround` read the raw heights: a stadium or a terminal on graded paving is off by the move.
+  - Parked cars (`DormantVehicles.PavingLift`, `EarthWorld.PavingAt`): a slot rises by `PavingGrade.SlotRise`, how far
+    the highest ground under the car's box moved (the grade at its origin would leave a car on a hump 70 cm up); a goods
+    vehicle by the lift at its origin. A tile whose leaf has not streamed in is filled again, ungraded after 30 tries.
+  - Saved structures and placed objects: a save from before the grade follows it once on load under the earth frame
+    (`pavingGraded` in the file): a structure rigidly by the most a grounded foot rose, an object by the grade under it.
+    A patch left ungraded round them would make the grade depend on saves, which clients do not have.
 - **Cover after:** `VillageGround.OnLeaf` (#2676) reads the graded slopes, so town paving still steeper than 25 % becomes a
   grass bank.
 - **Flat frame:** not graded (the flat runtime goes at D3, #1500). The call would go where a flat tile's heights are

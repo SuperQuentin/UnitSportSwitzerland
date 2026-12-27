@@ -98,6 +98,8 @@ On the default Earth world, Realistic+ (`--style real+`, July):
 - [ ] Walk the pavement in Renens (`--at 2535365,1154878`), Servette (`--at 2499506,1118630`) and Cully (`--at 2545561,1148901`) from the street to the shop doors → an even slope, no hump to climb, no grey bank at the street's edge, doors and steps where they were
 - [ ] Drive slowly onto a paved forecourt there, then online with a second player watching → the car rolls on the ground both see, no bump at a leaf's edge
 - [ ] The same walk with `--nopavinggrade` → the old humps come back (the switch works)
+- [ ] A parked car on a forecourt or yard there → stands on the paving, wheels neither in the air nor in the ground
+- [ ] A structure and a planted flag saved before this PR on town paving, loaded under the earth frame → they stand on the ground, and they do not move again on the next load
 
 ## Concerts: camera work, Steadicams, the singer's footwork, screen effects ([#2597](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2597))
 
