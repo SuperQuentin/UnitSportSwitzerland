@@ -151,15 +151,16 @@ public class TwoCountriesTests(ITestOutputHelper log)
         foreach (var f in book.Between(Day, Day.AddDays(1)).Where(f => !f.Cargo))
         {
             bool second = f.Other.Country == "FR";
-            if (f.Arrives) Assert.Equal(second, place.IsSectorBelt(place.Belt(f)));
+            if (f.Arrives) Assert.Equal(f.Stand != null && plan.Gates.Exists(g => g.Stand == f.Stand && plan.Zones[g.Zone].Land == "FR"), place.IsSectorBelt(place.Belt(f)));
             else if (f.Desks > 0) Assert.Equal((!second, second), (place.Takes(f, 1, place.Desks - place.SectorDesks), place.Takes(f, place.Desks - place.SectorDesks + 1, place.Desks)));
         }
         var said = new Announcer(lang, place).Round(book, Day.AddHours(5), FlightClockMode.Real).Concat(new Announcer(lang, place).Round(book, Day.AddHours(9), FlightClockMode.Real)).ToList();
         for (var t = Day.AddHours(3); t < Day.AddHours(16); t = t.AddMinutes(5)) said.AddRange(new Announcer(lang, place).Round(book, t, FlightClockMode.Real));
-        Assert.Contains(said, a => a.Call == InfoCall.Boarding && a.Lines[0].Text.Contains("Secteur France") && a.Lines[1].Text.Contains("France Sector"));
+        Assert.Contains(said, a => a.Call == InfoCall.Boarding && a.Lines[0].Text.Contains("Secteur France") && a.Lines[1].Text.Contains("French sector"));
         Assert.Contains(said, a => a.Call == InfoCall.Belt && a.Lines[0].Text.Contains("Secteur France"));
         // the other way round: German first in a Swiss sector on French ground
         Assert.Equal([StreetLanguage.German, StreetLanguage.English], InfoWords.Languages(lang, SecondCountry.At("LFSB")));
+        Assert.Equal("Swiss sector", InfoWords.Sector("CH", StreetLanguage.English));
         Assert.Equal("Sektor Schweiz", InfoWords.Sector("CH", StreetLanguage.German));
     }
 
@@ -184,6 +185,52 @@ public class TwoCountriesTests(ITestOutputHelper log)
         Assert.Contains(ways.Signs, s => s.AtBorder);
         Assert.DoesNotContain(ways.Signs, s => s.AtBorder && s.Behind >= 0);
         Assert.DoesNotContain(ways.Signs, s => !s.AtBorder && s.Behind < 0 && s.Level == door.Level && s.Faces.Dot(door.Faces) > 0.7f && s.At.DistanceTo(door.At) < 6 && s.Rows.TrueForAll(r => r.Sector == "FR"));
+    }
+
+    /// <summary>Who lands finds the bags where the signs lead: in the part the gate is in, wherever the flight comes from.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Bag_board_crowd_and_signs_agree_where_a_flight_comes_in(bool french, bool atSector)
+    {
+        var plan = Plan;
+        var place = InfoPlace.Of(plan);
+        var ways = new WayPlan(plan);
+        var places = new CrowdPlaces(plan);
+        string? land = atSector ? "FR" : null;
+        TerminalGate? GateOf(Flight f) => plan.Gates.Find(g => g.Stand == f.Stand);
+        var landed = Flown.Value.Book.Between(Day, Day.AddDays(7)).Where(f => f is { Arrives: true, Cargo: false, Cancelled: false, Belt: > 0, Stand: not null } && f.Other.Country == "FR" == french
+            && GateOf(f) is { } g && plan.Zones[g.Zone].Land == land).ToList();
+        log.WriteLine($"{landed.Count} flights, french {french}, at the sector's gates {atSector}");
+        Assert.NotEmpty(landed);
+        foreach (var f in landed.Take(6))
+        {
+            var door = plan.Doors[GateOf(f)!.Door];
+            // the belt the board, the voice and a player's own bag have
+            int number = place.Belt(f);
+            Assert.Equal(number, place.Belt(f.Belt, place.InSector(f.Stand, f.Gate)));
+            var belt = plan.Of(AnchorKind.Board).Single(a => a.Ref == $"belt {number}");
+            Assert.Equal(land, plan.Zones[belt.Zone].Land);
+            // the signs from that very gate
+            var at = door.At - door.Out * 1.2f;
+            var goal = Assert.Single(ways.Targets, t => t.Kind == WayKind.Reclaim && WayPlan.Wanted(WayKind.Gate, t, ways.LandAt(door.Level, at)));
+            Assert.Equal(land, goal.Land);
+            var trip = WayReader.Find(ways, door.Level, at, goal.Id);
+            Assert.True(trip.Found, trip.Why);
+            // the sector's table of arrivals has it, or not
+            var table = InfoBoards.Table(Flown.Value.Book, place, FlightDirection.Arrival, f.Blocks.AddMinutes(-1), FlightClockMode.Real, InfoWords.Languages(StreetLanguage.French), sector: true);
+            if (!atSector) Assert.DoesNotContain(table.Rows.Skip(2), r => r.Length > 3 && r[3].Text == f.Number);
+            // the crowd: the belt's own part, and out by its street door
+            var start = f.Blocks.AddHours(-1);
+            var flight = CrowdFlight.Of(f, plan, start)!;
+            Assert.Equal(atSector, flight.Second);
+            var out_ = CrowdPlan.Of(places, [flight], 0, 4 * 60 * CrowdFlight.Minute).People.Where(p => p.Role != CrowdRole.Staff && p.Done).ToList();
+            Assert.NotEmpty(out_);
+            foreach (var k in out_.Select(p => p.Track.Keys[^1]))
+                Assert.Equal(land, plan.Zones[plan.Doors.Where(d => d.Kind == DoorKind.Entrance).MinBy(d => d.At.DistanceTo(new Godot.Vector2(k.X, k.Z)))!.From].Land);
+        }
     }
 
     [Fact]

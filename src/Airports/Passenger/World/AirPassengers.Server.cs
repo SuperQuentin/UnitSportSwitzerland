@@ -274,12 +274,15 @@ public partial class AirPassengers
     private readonly Dictionary<string, double> _waits = [];
     private static readonly bool s_lands = CmdArgs.Has("--passengerlands");
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TerminalPlan, List<UnitSport.Airports.People.CrowdBelt>> s_belts = new();
-    /// <summary>The belt a journey's bag comes on: in a terminal of two countries (#3027) the second one's for who comes from inside it.</summary>
+    /// <summary>The belt a journey's bag comes on: in a terminal of two countries (#3027) the one in the part one lands in, as the signs lead there.</summary>
     private static int BeltOf(TerminalPlan plan, PassengerTrip? trip)
     {
         int number = trip?.Belt ?? 0;
-        if (plan.Second is { } second)
-            number = UnitSport.Airports.Info.InfoPlace.Of(plan).Belt(number, trip is { Flight.Length: > 0 } && AirportFlights.Book(trip.Airport)?.Find(trip.Flight, AirportFlights.Now) is { } f && second.Takes(f.Other.Country));
+        if (plan.Second != null)
+        {
+            var place = UnitSport.Airports.Info.InfoPlace.Of(plan);
+            number = place.Belt(number, place.InSector(trip?.Stand, trip?.Gate));
+        }
         return ArrivalRules.BeltOf(BeltsOf(plan), number);
     }
     private static List<UnitSport.Airports.People.CrowdBelt> BeltsOf(TerminalPlan plan) => s_belts.GetValue(plan, ArrivalRules.Belts);
