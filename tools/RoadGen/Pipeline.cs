@@ -28,7 +28,9 @@ public sealed record PipelineOptions(
     /// <summary>Lines that run through a node of their own kind uncut, no junction (#1057: a tram switch); null = none.</summary>
     Func<RoadLink, bool>? ThroughNode = null,
     /// <summary>Links cut where they cross through a vertex they share (<see cref="NetworkBuilder.NodeSharedVertices"/>, #2835); null = never.</summary>
-    Func<RoadLink, bool>? NodeSharedVertices = null);
+    Func<RoadLink, bool>? NodeSharedVertices = null,
+    /// <summary>Links cut where their own end lands on their own middle (<see cref="NetworkBuilder.SplitAtOwnFlank"/>, #3116); null = never.</summary>
+    Func<RoadLink, bool>? SplitAtOwnFlank = null);
 
 public sealed class RoadGenResult
 {
@@ -70,6 +72,7 @@ public static class Pipeline
             IsFootpath = opts.IsFootpath,
             IsCarRoad = opts.IsCarRoad,
             NodeSharedVertices = opts.NodeSharedVertices,
+            SplitAtOwnFlank = opts.SplitAtOwnFlank,
         };
         var graphStats = builder.Build(net);
 
