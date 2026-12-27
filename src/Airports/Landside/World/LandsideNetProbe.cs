@@ -177,16 +177,17 @@ public partial class LandsideNetProbe : ChatProbe
                 if ((first ? d.DropFrom : d.DropTo) is < 0.1 or > 0.5) continue;
                 var line = first ? d.Line.ToList() : d.Line.Reverse().ToList();
                 var on = AccessWalks.Along(line, 14).At;
-                var before = line[0] + SitePoint.Dir(line[1].HeadingTo(line[0])) * 9;
+                // along the street that leads there: straight behind the bridge may be the bank beside it (#3084)
+                var before = AccessRoad.Onto(plan.Roads, line) ?? [line[0] + SitePoint.Dir(line[1].HeadingTo(line[0])) * 9];
                 Vector3 W(SitePoint p) => World(place, place.In(p), (float)d.HeightAt(p));
-                ends.Add(([W(before), W(line[0]), W(on)], W(on).DistanceTo(Me!.GlobalPosition)));
+                ends.Add(([.. before.Select(W), W(line[0]), W(on)], W(on).DistanceTo(Me!.GlobalPosition)));
             }
         }
         if (ends.Count == 0) { GD.Print($"{Log} no lane's bridge to drive onto"); return; }
         var (way, _) = ends.MinBy(e => e.Far);
         if (!await InCar(way[0], way[1])) { Expect(false, $"into a car before a bridge's end, at {Local(place, Me!.GlobalPosition)}"); return; }
         int stops = await Drive(place, i => way[i], way.Count, 2.5f);
-        Expect(stops == 0, $"drove a car slowly onto a bridge by its end at {Local(place, way[1])}, stopped {stops} times");
+        Expect(stops == 0, $"drove a car slowly onto a bridge by its end at {Local(place, way[^2])}, stopped {stops} times");
         Me!.SetRide(Player.RideKind.OnFoot);
     }
 

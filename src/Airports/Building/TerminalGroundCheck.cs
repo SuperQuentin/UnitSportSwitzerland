@@ -16,6 +16,8 @@ public static class TerminalGroundCheck
 {
     /// <summary>What feet and wheels take between two points a metre apart.</summary>
     private const float Step = 0.35f;
+    /// <summary>A street that keeps its height has the ground at its edges, but for this (#3084).</summary>
+    private const float EdgeOver = 0.3f;
     /// <summary>A kerb has this much in one go for cars and buses, metres, or half of a short one.</summary>
     private const float Stretch = 40;
 
@@ -38,13 +40,15 @@ public static class TerminalGroundCheck
         try
         {
             foreach (var (p, plan) in known) TerminalGround.Add(p, plan!);
-            var leaves = EarthLeaves.Region(LeafStore.Open(dir));
+            var store = LeafStore.Open(dir);
+            var leaves = EarthLeaves.Region(store);
             var ground = new Dictionary<CubeKey, (float[] Walked, float[] Laid)?>();
             foreach (var (p, plan) in known)
             {
                 float top = float.MinValue;
                 int inside = 0;
                 var near = new Dictionary<(int, int), List<(Vector3 At, float Road)>>();
+                var edges = new List<(float Over, Vector3 At)>();
                 foreach (var key in TerminalGround.Leaves(p, LeafFrames.LeafLevel))
                 {
                     if (!ground.TryGetValue(key, out var v))
@@ -58,6 +62,12 @@ public static class TerminalGroundCheck
                         ground[key] = v;
                     }
                     if (v is not var (walked, laid)) continue;
+                    if (p.Street is { } high)
+                    {
+                        var surface = new LeafSurface(walked, (int)Math.Round(Math.Sqrt(walked.Length / 3)));
+                        foreach (var e in KerbRoads.KeptEdges(key, p, high, store.RawRoadsOf))
+                            if (surface.At(e.X + (float)LeafStandIn.Offset, e.Z + (float)LeafStandIn.Offset) is var g && !float.IsNaN(g) && key.Anchor.ToEcef(e.X, e.Y, e.Z) is var w && p.Frame.ToLocal(w) is var (ex, ey, ez)) edges.Add((e.Y - g, new((float)ex, (float)ey, (float)ez)));
+                    }
                     for (int i = 0; i + 2 < walked.Length; i += 3)
                     {
                         if (float.IsNaN(walked[i + 1])) continue;
@@ -73,6 +83,13 @@ public static class TerminalGroundCheck
                 bool dry = inside > 0 && top < 0.01f;
                 ok &= dry;
                 GD.Print($"[terminalground] {(dry ? "ok  " : "FAIL")} {p.Key}: {inside} points under it, the highest {top:F2} m over the floor");
+                if (edges.Count > 0)
+                {
+                    var worst = edges.MaxBy(e => e.Over);
+                    bool banked = worst.Over < EdgeOver;
+                    ok &= banked;
+                    GD.Print($"[terminalground] {(banked ? "ok  " : "FAIL")} {p.Key}: {edges.Count} points on the edges of streets that stay high, at most {worst.Over:F2} m over the ground, at ({worst.At.X:F0},{worst.At.Z:F0}), {edges.Count(e => e.Over >= EdgeOver)} of {EdgeOver} m or more");
+                }
                 var kerb = site.Landside.Kerbs.Where(k => k.Terminal == p.Terminal.Id && k.Layer <= 0).SelectMany(k => LandsideRules.Every(k.Line, 1)).Select(p.In).ToList();
                 if (kerb.Count == 0) continue;
                 var stand = TerminalPlace.Stand(plan!);

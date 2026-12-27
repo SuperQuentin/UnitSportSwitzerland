@@ -39,6 +39,7 @@ public sealed class LandsidePlan
     public required List<KerbBay> Bays { get; init; }
     /// <summary>The bridges the walks may go over: what <see cref="AccessWalk.Over"/> counts.</summary>
     public required IReadOnlyList<AccessDeck> Decks { get; init; }
+    public required IReadOnlyList<AccessRoad> Roads { get; init; }
 
     /// <summary>
     /// The passenger car parks of an airport, each with the terminal it belongs to (the nearest with a street) and the label every sign gives
@@ -167,6 +168,6 @@ public sealed class LandsidePlan
         // the ground floor's kerb; a ramp to the upper floor has the drop-off alone and no post of ours yet
         if (site.Landside.Kerbs.Where(k => k.Terminal == terminal.Id).OrderBy(k => k.Layer).ThenByDescending(k => SiteGeometry.Length(k.Line)).FirstOrDefault() is { Layer: 0 } kerb)
             bays = KerbPlan.Of(kerb, terminal, doors, site.Landside.Stops, data.Roads, walks.Crossings.Select(c => (c.From + c.To) * 0.5).ToList());
-        return new LandsidePlan { Ground = ground, Walks = walks, Bays = bays, Decks = data.Decks };
+        return new LandsidePlan { Ground = ground, Walks = walks, Bays = bays, Decks = data.Decks, Roads = data.Roads };
     }
 }

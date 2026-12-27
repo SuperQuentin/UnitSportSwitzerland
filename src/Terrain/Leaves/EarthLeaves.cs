@@ -80,7 +80,7 @@ public sealed class EarthLeaves : ILeafSource
 #if GODOT // the offline tools (BlendCheck) build without Godot and without stadiums
         real.Dress ??= leaf =>
         {
-            Dress(leaf);
+            Dress(leaf, real.RawRoadsOf);
             StreetPassageLeaves.Open(leaf, real.RoadsOf);   // #3056, after what takes buildings away
         };
         real.DressRoads ??= (key, tile) => Airports.Landside.LaneGround.Roads(key, Airports.Terminal.TerminalGround.Roads(key, tile, real.RawRoadsOf));
@@ -96,10 +96,10 @@ public sealed class EarthLeaves : ILeafSource
 
 #if GODOT
     /// <summary>What a leaf loses to what the game builds there itself: a stadium's (#1723), a generated terminal's (#2579).</summary>
-    private static void Dress(CubeLeafContent leaf)
+    private static void Dress(CubeLeafContent leaf, Func<CubeKey, RoadTile?> raw)
     {
         Stadiums.StadiumLeaves.Clip(leaf);
-        Airports.Terminal.TerminalGround.Dress(leaf);
+        Airports.Terminal.TerminalGround.Dress(leaf, raw);
         Airports.Landside.LaneGround.Dress(leaf);
     }
 #endif

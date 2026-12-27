@@ -31,10 +31,8 @@ public static class KerbRoads
     /// <param name="raw">A leaf's roads as the region has them.</param>
     public static RoadTile Lowered(CubeKey leaf, RoadTile roads, TerminalPlace p, KerbGround street, Func<CubeKey, RoadTile?> raw)
     {
-        var ways = new List<Way>();
-        Gather(leaf, roads, own: true);
-        foreach (var k in leaf.Neighbours()) if (raw(k) is { } theirs) Gather(k, theirs, own: false);
-        var (low, hung) = Sorted(ways, street);
+        var ways = Ways(leaf, roads, p, street, raw);
+        var (low, hung, _) = Sorted(ways, street);
         var sunk = Sunk(ways, street);
         var decks = hung.Where(w => w.Own != null).Select(w => roads.Segments.IndexOf(w.Own!)).ToList();
         if (low.Count == 0 && decks.Count == 0 && sunk.Count == 0) return roads;
@@ -48,6 +46,15 @@ public static class KerbRoads
         if (low.Count > 0 || sunk.Count > 0) LeafRecords.Map(copy, new Settle(leaf.Anchor, p.Frame, street, low, sunk));
         WholeCaps(roads, copy);
         return copy;
+    }
+
+    /// <summary>The ways of a leaf and its neighbours that come where the street has a say, in the terminal's frame.</summary>
+    private static List<Way> Ways(CubeKey leaf, RoadTile? roads, TerminalPlace p, KerbGround street, Func<CubeKey, RoadTile?> raw)
+    {
+        var ways = new List<Way>();
+        if (roads != null) Gather(leaf, roads, own: true);
+        foreach (var k in leaf.Neighbours()) if (raw(k) is { } theirs) Gather(k, theirs, own: false);
+        return ways;
 
         void Gather(CubeKey key, RoadTile tile, bool own)
         {
@@ -63,6 +70,52 @@ public static class KerbRoads
                     near |= street.Governs(new Vector2(at[i].X, at[i].Z));
                 }
                 if (near) ways.Add(new Way(at, s.Width / 2, (s.Flags & RoadFlags.Bridge) != 0, (s.Flags & RoadFlags.Tunnel) != 0, own ? s : null));
+            }
+        }
+    }
+
+    /// <summary>How far past its edge the ground stays at the height of a street that keeps its own, metres (a point of the ground's lattice, ~1.2 m), and how steeply it falls from there.</summary>
+    private const float Shoulder = 1.5f, Bank = 2f / 3;
+
+    /// <summary>
+    /// The ground beside the streets that keep their height over the kerb's ground (#3084): it stays up as far as their edge and a little
+    /// more, and falls from there. Lowered right up to the street's middle, only the road's own embankment held it, and one edge stood
+    /// 1.3 m over its bank. Null where every street comes down. A deck holds none: there is no ground under it.
+    /// </summary>
+    /// <param name="raw">A leaf's roads as the region has them, this one's too.</param>
+    public static Func<Vector2, float>? Banks(CubeKey leaf, TerminalPlace p, KerbGround street, Func<CubeKey, RoadTile?> raw)
+    {
+        var kept = Sorted(Ways(leaf, raw(leaf), p, street, raw), street).Kept;
+        if (kept.Count == 0) return null;
+        return at =>
+        {
+            float most = float.NegativeInfinity;
+            foreach (var w in kept)
+            {
+                var (flat, y) = Near(w, new Vector3(at.X, 0, at.Y));
+                most = Math.Max(most, y - Bank * Math.Max(0, flat - w.Half - Shoulder));
+            }
+            return most;
+        };
+    }
+
+    /// <summary>Every metre of both edges of a leaf's own streets that keep their height, in the leaf's frame (for checks).</summary>
+    public static IEnumerable<Vector3> KeptEdges(CubeKey leaf, TerminalPlace p, KerbGround street, Func<CubeKey, RoadTile?> raw)
+    {
+        foreach (var w in Sorted(Ways(leaf, raw(leaf), p, street, raw), street).Kept)
+        {
+            if (w.Own is not { } s) continue;
+            for (int i = 0; i + 1 < s.PointCount; i++)
+            {
+                var (a, b) = (new Vector3(s.Points[i * 3], s.Points[i * 3 + 1], s.Points[i * 3 + 2]), new Vector3(s.Points[i * 3 + 3], s.Points[i * 3 + 4], s.Points[i * 3 + 5]));
+                var side = new Vector3(a.Z - b.Z, 0, b.X - a.X).Normalized() * w.Half;
+                int n = Math.Max(1, (int)a.DistanceTo(b));
+                for (int k = 0; k < n; k++)
+                {
+                    var at = a.Lerp(b, (k + 0.5f) / n);
+                    yield return at + side;
+                    yield return at - side;
+                }
             }
         }
     }
@@ -111,16 +164,16 @@ public static class KerbRoads
         }
     }
 
-    /// <summary>Of the ways at grade that stand over the street's ground, those that meet no deck there, and those that are decks.</summary>
-    private static (List<Way> Low, List<Way> Hung) Sorted(List<Way> ways, KerbGround street)
+    /// <summary>Of the ways at grade that stand over the street's ground, those that meet no deck there, those that are decks, and those that keep their height on the ground.</summary>
+    private static (List<Way> Low, List<Way> Hung, List<Way> Kept) Sorted(List<Way> ways, KerbGround street)
     {
         bool High(Vector3 q) => q.Y > street.Most(new Vector2(q.X, q.Z)) + Over;
         var up = ways.Where(w => !w.Deck && !w.Tube && w.Points.Any(High)).ToList();
-        if (up.Count == 0) return (up, up);
+        if (up.Count == 0) return (up, up, up);
         var decks = ways.Where(w => w.Deck && !w.Tube).ToList();
         var stays = Staying(up, w => decks.Any(d => Meets(w, d, High)), High);
-        return (up.Where(w => !stays.Contains(w)).ToList(),
-            up.Where(w => stays.Contains(w) && (w.Points.Any(q => street.Over(q, w.Half)) || (decks.Any(d => On(w.First, d, High)) && decks.Any(d => On(w.Last, d, High))))).ToList());
+        var hung = up.Where(w => stays.Contains(w) && (w.Points.Any(q => street.Over(q, w.Half)) || (decks.Any(d => On(w.First, d, High)) && decks.Any(d => On(w.Last, d, High))))).ToList();
+        return (up.Where(w => !stays.Contains(w)).ToList(), hung, up.Where(w => stays.Contains(w) && !hung.Contains(w)).ToList());
     }
 
     /// <summary>The ways at grade in a dip the street fills.</summary>
