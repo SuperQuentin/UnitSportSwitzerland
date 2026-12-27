@@ -253,6 +253,7 @@ public static class FlatCheck
         Expect(blockedRooms.Count == 0, "no room has a doorway or a corner shut off by its furniture" + (blockedRooms.Count > 0 ? ": " + string.Join("; ", blockedRooms.Take(6)) : ""));
         Expect(tvs == 0 || tvsFacing == tvs, $"{tvsFacing} of {tvs} TVs face their sofa" + (turnedAway.Count > 0 ? ": " + string.Join("; ", turnedAway.Distinct().Take(8)) : ""));
         failures += Ramps(dir);
+        failures += CityBlocks(dir);
         GD.Print($"[flatcheck] plans in {dir}");
         GD.Print($"[flatcheck] RESULT: {(failures == 0 ? "ok" : $"FAILED ({failures})")}");
         return failures == 0 ? 0 : 1;
@@ -306,6 +307,83 @@ public static class FlatCheck
             }
         var tile = new BuildingTile { Id = new TileId(2583, 1113), Buildings = blocks };
         return (tile, new RoadTile { Id = tile.Id, Segments = segments });
+    }
+
+    /// <summary>
+    /// Whole city blocks drawn as one solid with a street on each of their four sides (#3024), the shape of Rue des Eaux-Vives' plain ones:
+    /// the footprint finds the streets at the ends and keeps a plan longer than <see cref="BuildingFootprint.MaxSide"/> whole, the plan
+    /// validates, and a shop unit stands on every street wall, each one with a way out of it to the rest of the building.
+    /// </summary>
+    private static int CityBlocks(string dir)
+    {
+        int failures = 0;
+        void Expect(bool ok, string what)
+        {
+            if (!ok) failures++;
+            GD.Print($"[flatcheck] {(ok ? "ok  " : "FAIL")} {what}");
+        }
+        Box[] shapes =
+        [
+            new("a deep city block", BuildingKind.Apartment, 70, 40, 24, -1),
+            new("a turned city block", BuildingKind.Other, 90, 45, 24, -1, Turn: 31f),
+            new("a city block past 120 m", BuildingKind.Apartment, 150, 60, 30, -1, Turn: 12f),
+        ];
+        var blocks = new List<Building>();
+        var segments = new List<RoadSegment>();
+        for (int i = 0; i < shapes.Length; i++)
+        {
+            float cz = 250f * i + 130f, t = Mathf.DegToRad(shapes[i].Turn);
+            blocks.Add(Solid(shapes[i], cz));
+            Vector2 along = new(Mathf.Cos(t), Mathf.Sin(t)), normal = new(-Mathf.Sin(t), Mathf.Cos(t)), mid = new(500, cz);
+            float hw = shapes[i].Width / 2 + 7f, hd = shapes[i].Depth / 2 + 7f;
+            foreach (var (from, to) in new[] { (along * -hw + normal * hd, along * hw + normal * hd), (along * -hw - normal * hd, along * hw - normal * hd),
+                (along * hw - normal * hd, along * hw + normal * hd), (along * -hw - normal * hd, along * -hw + normal * hd) })
+            {
+                var pts = new List<float>();
+                int n = (int)(from.DistanceTo(to) / 10f) + 1;
+                for (int k = 0; k <= n; k++)
+                {
+                    var p = mid + from.Lerp(to, k / (float)n);
+                    pts.AddRange([p.X, 0f, p.Y]);
+                }
+                segments.Add(new RoadSegment
+                {
+                    Class = RoadClass.Minor, Surface = RoadSurface.Paved, Width = RoadFormat.DefaultWidth(RoadClass.Minor), Points = pts.ToArray(),
+                });
+            }
+        }
+        var tile = new BuildingTile { Id = new TileId(2583, 1113), Buildings = blocks };
+        var roads = new RoadTile { Id = tile.Id, Segments = segments };
+        int ends = 0;
+        for (int i = 0; i < shapes.Length; i++)
+        {
+            string what = $"streets all round: {shapes[i].What}";
+            if (BuildingFootprint.Compute(tile, i, roads, null) is not { } found) { Expect(false, $"{what}: no footprint"); continue; }
+            Expect(found.StreetBack && found.StreetLeft && found.StreetRight, $"{what}: a street behind and at both ends");
+            float longest = Math.Max(shapes[i].Width, shapes[i].Depth);
+            Expect(Math.Abs(Math.Max(found.Width, found.Depth) - longest) < 1f, $"{what}: its plan is {Math.Max(found.Width, found.Depth):F0} m long, the block {longest:F0} m");
+            // the tile stands in no town, whose streets give the shops: said here
+            var fp = found with { GroundShops = true };
+            var l = InteriorGenerator.Generate(fp, blocks[i]);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, $"city_{i}.svg"), InteriorValidator.ToSvg(l));
+            var problems = InteriorValidator.Validate(l);
+            Expect(problems.Count == 0, $"{what}: the plan validates{(problems.Count > 0 ? " - " + string.Join("; ", problems.Take(4)) : "")}");
+            Expect(l.Type == BuildingType.MixedUse, $"{what}: planned as shops under flats ({l.Type})");
+            var shops = l.GroundFloor.Rooms.Where(r => r.Type == RoomType.Shop).ToList();
+            float hw = fp.Width / 2, hd = fp.Depth / 2;
+            float front = shops.Where(r => r.Z0 < -hd + 0.6f).Sum(r => r.X1 - r.X0), back = shops.Where(r => r.Z1 > hd - 0.6f).Sum(r => r.X1 - r.X0);
+            float left = shops.Where(r => r.X0 < -hw + 0.6f).Sum(r => r.Z1 - r.Z0), right = shops.Where(r => r.X1 > hw - 0.6f).Sum(r => r.Z1 - r.Z0);
+            GD.Print($"[flatcheck] {what}: {shops.Count} shops over {front:F0} m of {fp.Width:F0} in front, {back:F0} behind, {left:F0} and {right:F0} m of {fp.Depth:F0} at the ends");
+            // a garage ramp square to the front keeps a column of the building solid behind it (#558): at an end, no shop stands there
+            bool rampLeft = l.GroundFloor.Rooms.Any(r => r.Type == RoomType.Ramp && r.X0 < -hw + 1f), rampRight = l.GroundFloor.Rooms.Any(r => r.Type == RoomType.Ramp && r.X1 > hw - 1f);
+            ends += (rampLeft ? 0 : 1) + (rampRight ? 0 : 1);
+            Expect(front > fp.Width * 0.4f && back > fp.Width * 0.4f && (rampLeft || left > fp.Depth * 0.6f) && (rampRight || right > fp.Depth * 0.6f),
+                $"{what}: shops along all four streets{(rampLeft || rampRight ? ", but the end the garage ramp is at" : "")}");
+            int shut = shops.Count(r => !r.Openings.Any(o => o.Kind is OpeningKind.Door or OpeningKind.Arch));
+            Expect(shut == 0, $"{what}: {shut} shops with no way to the rest of the building");
+        }
+        Expect(ends >= 3, $"streets all round: {ends} end walls with no garage ramp at them");
+        return failures;
     }
 
     /// <summary>

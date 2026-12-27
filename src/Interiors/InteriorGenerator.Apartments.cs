@@ -665,7 +665,10 @@ public static partial class InteriorGenerator
                     if (r.Side is Side.Left or Side.Right && (r.R.Z0 <= -hd + 0.01f || a.StreetBack && r.R.Z1 >= a.Hd - 0.01f))
                         Shop(a, floor, r, f, rng, ref unit, a.StreetBack && r.R.Z1 >= a.Hd - 0.01f);
                     else if (!StreetStrip(a, r) || !StripShops(a, floor, r, f, ref unit)) FillFlats(a, floor, r, f, rng, ref unit);
-                foreach (var e in ends) EndShops(a, floor, e, f, rng, ref unit);
+                foreach (var e in ends)
+                    // a whole region with no corner shop to open off stays flats, off its spine
+                    if (!EndShops(a, floor, e, f, rng, ref unit) && e.Ways.Count > 0)
+                        FillFlats(a, floor, new Region(e.R, e.Side == Side.Left ? Side.Right : Side.Left, e.Ways), f, rng, ref unit);
                 break;
             default:
                 Basement(a, floor, regions, carStrip, rng);
@@ -1789,10 +1792,17 @@ public static partial class InteriorGenerator
             {
                 bool left = side == Side.Left;
                 if (!(left ? a.StreetLeft : a.StreetRight) || Math.Abs(left ? R.X0 + a.Hw : R.X1 - a.Hw) > 0.01f) continue;
-                // the region opens off its spine on the other side, and enough of it is left for a flat there
-                if (reg.Side == side || R.X1 - R.X0 < EndDepth + EndRest || R.Z1 - R.Z0 < UnitWidth / 2) continue;
+                // the region opens off its spine on the other side
+                if (reg.Side == side || R.X1 - R.X0 < EndRest || R.Z1 - R.Z0 < UnitWidth / 2) continue;
                 // the wall is a facade, not the next wing's
                 if (a.Free(side, R.Z0, R.Z1) < 0.95f * (R.Z1 - R.Z0)) continue;
+                // no room for a flat beside them: the shops as deep as the region
+                if (R.X1 - R.X0 < EndDepth + EndRest)
+                {
+                    ends.Add(new Region(R, side, reg.Ways));
+                    regions.RemoveAt(i);
+                    break;
+                }
                 float x = left ? R.X0 + EndDepth : R.X1 - EndDepth;
                 ends.Add(new Region(left ? new RectPlan(R.X0, R.Z0, x, R.Z1) : new RectPlan(x, R.Z0, R.X1, R.Z1), side, new List<Way>()));
                 regions[i] = new Region(left ? new RectPlan(x, R.Z0, R.X1, R.Z1) : new RectPlan(R.X0, R.Z0, x, R.Z1), reg.Side, reg.Ways);
@@ -1807,9 +1817,9 @@ public static partial class InteriorGenerator
 
     /// <summary>
     /// Shop units side by side along an end wall (#3024): each its sales floor on the street, its stockroom and WC behind, a door
-    /// to the unit before it, the first one's to the corner shop. With no corner shop to open off, none.
+    /// to the unit before it, the first one's to the corner shop. False with no corner shop to open off: none.
     /// </summary>
-    private static void EndShops(Apt a, FloorPlan floor, Region reg, int f, Random rng, ref int unit)
+    private static bool EndShops(Apt a, FloorPlan floor, Region reg, int f, Random rng, ref int unit)
     {
         var R = reg.R;
         var rooms = floor.Rooms;
@@ -1826,7 +1836,7 @@ public static partial class InteriorGenerator
             float over = Math.Min(rooms[i].X1, s1) - Math.Max(rooms[i].X0, s0);
             if (over > shared) (shared, prev) = (over, i);
         }
-        if (prev < 0 || shared < FlatDoor + 0.4f) return;
+        if (prev < 0 || shared < FlatDoor + 0.4f) return false;
         int n = Math.Max(1, (int)MathF.Round((R.Z1 - R.Z0) / UnitWidth));
         float w = (R.Z1 - R.Z0) / n;
         for (int k = 0; k < n; k++)
@@ -1843,6 +1853,7 @@ public static partial class InteriorGenerator
             prev = shop;
             unit++;
         }
+        return true;
     }
 
     /// <summary>A street shop wider than this is cut into units (#1292), m.</summary>

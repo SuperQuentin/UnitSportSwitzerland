@@ -1318,7 +1318,15 @@ public static class BuildingFootprint
     internal static bool QuietSides = !PlainUnits;
 
     /// <summary>#3024: shop units along every street wall of a deep block, its ends and its wings' too.</summary>
-    internal static bool EndShops = !PlainUnits;
+    internal static bool EndShops = !PlainUnits && !OneSideShops;
+
+    /// <summary><c>--one-side-shops</c>: #3024's rules alone off, #2715's on: the before half of a pair from one build.</summary>
+    private static bool OneSideShops =>
+#if GODOT
+        Core.CmdArgs.Has("--one-side-shops");
+#else
+        false;
+#endif
 
     /// <summary><see cref="PlainWhy"/>'s mark on a shop's second front, for the counts.</summary>
     internal const string SecondFront = "a shop's second front";
