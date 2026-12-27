@@ -102,7 +102,11 @@ public sealed record TowerPlan(SitePoint At, double Heading, double Shaft, doubl
 /// <param name="At">The middle of the bay wall's foot.</param>
 /// <param name="Heading">Out of the bays, toward the runway.</param>
 /// <param name="Building">The mapped building's index, -1 for one the rules put there.</param>
-public sealed record FireStationPlan(SitePoint At, double Heading, int Bays, double Width, double Depth, double Height, int Building, Provenance Provenance);
+public sealed record FireStationPlan(SitePoint At, double Heading, int Bays, double Width, double Depth, double Height, int Building, Provenance Provenance)
+{
+    /// <summary>Between the middles of two doors, m.</summary>
+    public double Pitch => Math.Min(5.6, (Width - 1) / Bays);
+}
 
 /// <summary>
 /// Everything on an airfield that is not pavement (#2607): made from <see cref="AirportSite"/> alone by the rules of

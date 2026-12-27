@@ -108,6 +108,8 @@ public sealed class LeafStand
         // without one keeps what the leaf build read (never a wait for the LV95 files here: the ground stands on this)
         var addresses = buildings != null && leaf.Addresses is { } section ? AddressesOnLeaf.OfSection(leaf.Key, section) : null;
         if (buildings != null) TownBlocks.Apply(buildings, addresses);
+        // its rows of houses (#2711), before the doors: a shop front stops at the house next door (#2715)
+        if (buildings != null && addresses != null) buildings.Houses = HouseRows.For(buildings, addresses);
         var planned = buildings != null && SitePlans.HasSite(buildings) ? SitePlans.For(buildings, roads) : new List<ConstructionSite>();
         // the roads blended first, then the sites graded over it: a site's area keeps off the carriageway, and a road's blend
         // reaching into it (a raised road beside a yard) left a step a machine could not climb
@@ -187,7 +189,7 @@ public sealed class LeafStand
         {
             Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,
             Sites = sites, Pits = pits, Doors = doors,
-            Rows = buildings != null && addresses != null ? HouseRows.For(buildings, addresses) : null,
+            Rows = buildings?.Houses,
             StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, Dressing = dressing,
             Cover = ChunkManager.GroundByClass ? VillageGround.OnLeaf(leaf.Cover, buildings, leaf.Key, id, bare, side) : leaf.Cover,
             ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,

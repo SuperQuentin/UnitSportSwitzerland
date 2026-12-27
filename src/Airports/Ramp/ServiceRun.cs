@@ -62,7 +62,9 @@ public sealed class ServiceRun
     /// <summary>Whom it is for: a flight, a runway.</summary>
     public string For { get; init; } = "";
     /// <summary>When what it is out for happens: the aircraft it salutes passes.</summary>
-    public double Moment { get; init; }
+    public double Moment { get; set; }
+    /// <summary>How far its water goes, m; 0: as far as it can.</summary>
+    public float Throw { get; init; }
     public readonly List<ServiceLeg> Legs = [];
     public double Begins => Legs[0].From;
     public double Ends => Legs[^1].To;
@@ -106,7 +108,7 @@ public sealed class ServiceRun
     /// <summary>The same outing so much later.</summary>
     public ServiceRun Later(double by)
     {
-        var r = new ServiceRun { Vehicle = Vehicle, Number = Number, For = For, Moment = Moment + by };
+        var r = new ServiceRun { Vehicle = Vehicle, Number = Number, For = For, Moment = Moment + by, Throw = Throw };
         foreach (var l in Legs) r.Legs.Add(l with { From = l.From + by });
         return r;
     }
