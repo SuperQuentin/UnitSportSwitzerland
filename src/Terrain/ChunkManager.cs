@@ -642,7 +642,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     public void RebuildTile(TileId id)
     {
         if (!BuildMeshes || !_chunks.TryGetValue(id, out var state)) return;
-        if (state.ActiveStride < 0 && !state.HasRoads && !state.HasBuildings) return;
+        // a build under way read the old doors: it starts over (#2715: a second change during a rebuild was lost)
+        if (state.Cts == null && state.ActiveStride < 0 && !state.HasRoads && !state.HasBuildings) return;
         if (state.Cts != null)
         {
             state.CancelPending();
