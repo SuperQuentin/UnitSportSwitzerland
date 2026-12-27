@@ -295,7 +295,7 @@ public static class FlatCheck
     private static void OneStorey(Action<bool, string> expect)
     {
         var box = new Box("a squat tower", BuildingKind.Apartment, 24, 24, 36.9f, 1);
-        foreach (var (what, rise, lift, floors) in new[] { ("flat-roofed", 0f, 0f, 13), ("pitched", 6f, 0f, 12), ("flat-roofed, floor lifted", 0f, 1.5f, 12) })
+        foreach (var (what, rise, lift, floors) in new[] { ("flat-roofed", 0f, 0f, 13), ("pitched", 6f, 0f, 12), ("flat-roofed, floor lifted 1.3 m", 0f, 1.3f, 13), ("flat-roofed, floor lifted 1.5 m", 0f, 1.5f, 12) })
         {
             var b = Solid(box, 60f, 13, rise);
             b.FloorLift = lift;

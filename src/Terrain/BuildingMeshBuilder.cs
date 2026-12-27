@@ -1141,7 +1141,7 @@ public static partial class BuildingMeshBuilder
     public const float MinStorey = 2.7f;
 
     /// <summary>The share of a flat roof's wall the storeys raised to <see cref="MinStorey"/> may fill: it has no roof's band.</summary>
-    private const float FlatRoofFree = 0.97f;
+    private const float FlatRoofFree = 0.99f;
 
     /// <summary>A building that loses a floor to <see cref="MinStorey"/> gets storeys no taller than this, where it fits, m.</summary>
     private const float MaxRaisedStorey = 3.6f;
