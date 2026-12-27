@@ -120,14 +120,13 @@ public sealed class StandPlanner(AirportFacilities site, double? period = null)
         return Gates(job, best, pin);
     }
 
-    /// <summary>What it costs to go to the wrong country's part: a flight inside the second country belongs in its sector, before anything but a gate at the building; no other does.</summary>
+    /// <summary>What it costs to go to the wrong country's part: a flight inside the second country belongs in its sector, there by bus before another part's gate at the building; no other does.</summary>
     private int Sector(string? land, StandJob job)
     {
         if (!_lands) return 0;
-        int cost = 0;
-        foreach (string? c in new[] { job.Comes, job.Goes })
-            if (c != null && land != (_sectors.Contains(c) ? c : null)) cost += 280;
-        return cost;
+        // (who leaves waits there, who lands only walks through)
+        return Wrong(job.Goes) * 800 + Wrong(job.Comes) * 400;
+        int Wrong(string? c) => c != null && land != (_sectors.Contains(c) ? c : null) ? 1 : 0;
     }
 
     private readonly HashSet<string> _sectors = [.. site.Stands.Select(s => s.Land).OfType<string>()];
@@ -167,7 +166,7 @@ public sealed class StandPlanner(AirportFacilities site, double? period = null)
         {
             var g = site.Gates[i];
             int cost = Clashes(_gates[i], job.To - GateMinutes, job.To, 0) * 1000 + (g.Bus ? 0 : 400) + (g.Terminal == s.Terminal ? 0 : 100) + (g.Side is { } only && only != side ? 5000 : 0)
-                + (_lands && job.Goes is { } to && g.Land != (_sectors.Contains(to) ? to : null) ? 300 : 0);
+                + (_lands && job.Goes is { } to && g.Land != (_sectors.Contains(to) ? to : null) ? 3000 : 0);
             if (cost < bestCost) (best, bestCost) = (i, cost);
         }
         return best >= 0 ? site.Gates[best].Ref : null;

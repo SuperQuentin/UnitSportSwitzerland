@@ -66,7 +66,9 @@ public sealed class CrowdPlan
             if (places.Other is not { } other) return new Sim(places, flights, from, to).Run();
             // a terminal of two countries (#3027): each part has its own passengers, who use its desks, lanes and belts, and its own staff
             var all = flights.ToList();
-            var (a, b) = (new Sim(places, all.Where(f => !f.Second), from, to).Run(), new Sim(other, all.Where(f => f.Second), from, to).Run());
+            // (one whose gate is not reached from there, behind the passports, goes with the others)
+            bool There(CrowdFlight f) => f.Second && other.Serves(f);
+            var (a, b) = (new Sim(places, all.Where(f => !There(f)), from, to).Run(), new Sim(other, all.Where(There), from, to).Run());
             return new CrowdPlan { People = [.. a.People, .. b.People], Props = [.. a.Props, .. b.Props] };
         }
     }
@@ -158,8 +160,7 @@ public sealed class CrowdPlan
         {
             foreach (var f in _flights)
             {
-                bool ways = f.Cabin >= 0 ? f.Arrives ? _p.Cabins[f.Cabin].Leaves : _p.Cabins[f.Cabin].Reached : f.Arrives ? _p.Gates[f.Gate].Leaves : _p.Gates[f.Gate].Reached;
-                if (ways) Passengers(f);
+                if (_p.Serves(f)) Passengers(f);
             }
             Shifts();
             foreach (var p in _people) _due.Enqueue(p, (p.Start, p.Seq));

@@ -80,6 +80,9 @@ public static partial class TerminalPlanner
                 var (p, q) = (sector.MaxBy(r => r.Area)!, main.MaxBy(r => r.Area)!);
                 // (a corner that falls off belongs to nobody: another line)
                 if (p.Area + q.Area < floor.Area - 2) continue;
+                // exactly on the line, both of them: a hair beside it is a strip of floor nobody sees
+                Vector2 On(Vector2 v) => new(Math.Abs(v.X - x0) < 0.002f ? x0 : Math.Abs(v.X - x1) < 0.002f ? x1 : v.X, Math.Abs(v.Y - z) < 0.002f ? z : v.Y);
+                (p, q) = (p.Map(On), q.Map(On));
                 if (right) (p, q) = (p.Map(Flip), q.Map(Flip));
                 ours = Part(q, p, false, floors);
                 theirs = Part(p, q, true, floors);
@@ -115,6 +118,8 @@ public static partial class TerminalPlanner
         {
             foreach (var side in new[] { Access.Landside, Access.Airside })
             {
+                // past security as far from the gates' doors as there is room: their lounges are before them
+                float Apart(Vector2 at) => a._stands.Select(s => a.Seen(s.Door)).Concat(b._stands.Select(s => b.Seen(s.Door))).Min(d => d.DistanceTo(at));
                 float best = float.MaxValue;
                 (int A, int B, Vector2 At, Vector2 Out) door = default;
                 foreach (var p in a.Halls(side))
@@ -135,7 +140,7 @@ public static partial class TerminalPlanner
                                                 free &= p.Holds(a.Seen(at + d * w - o * deep)) && q.Holds(b.Seen(at + d * w + o * deep));
                                         if (!free) continue;
                                         // (the desks and their lines are at the far end of the street's halls)
-                                        float cost = side == Access.Landside ? Math.Abs(at.Y - (a._core.Z0 + 0.35f * (a._z1 - a._core.Z0))) : Math.Abs(u - len / 2) - 0.2f * len;
+                                        float cost = side == Access.Landside ? Math.Abs(at.Y - (a._core.Z0 + 0.35f * (a._z1 - a._core.Z0))) : -Math.Min(30, Apart(at)) - 0.05f * len + 0.01f * Math.Abs(u - len / 2);
                                         if (cost < best) (best, door) = (cost, (p.Id, q.Id, at, o));
                                     }
                                 }

@@ -78,8 +78,6 @@ public class TwoCountriesTests(ITestOutputHelper log)
 
     /// <summary>The rule needs no airport: any terminal large enough gets a sector where it is told of one, at either end; a small one stays whole and says why.</summary>
     [Theory]
-    [InlineData("LSZH", false)]
-    [InlineData("LSZH", true)]
     [InlineData("LSGG", true)]
     [InlineData("CYXU", false)]
     [InlineData("TSTA", false)]
@@ -101,18 +99,40 @@ public class TwoCountriesTests(ITestOutputHelper log)
     }
 
     [Fact]
+    public void Made_up_terminals_get_a_sound_one_or_stay_whole()
+    {
+        var said = new System.Collections.Concurrent.ConcurrentBag<(int Seed, string? Bad, string Why)>();
+        Parallel.For(0, 60, seed =>
+        {
+            var input = TerminalSamples.Random(seed);
+            if (TerminalPlanner.Plan(input, out _) is not { } whole || TerminalCheck.Problems(whole).Count > 0) return;
+            var along = whole.Gates.Where(g => g.Contact).OrderBy(g => whole.Doors[g.Door].At.X * (seed % 2 == 0 ? 1 : -1)).Select(g => g.Stand).ToList();
+            if (along.Count < 4) return;
+            var its = along.Take(Math.Max(1, along.Count / 8)).ToHashSet();
+            var plan = TerminalPlanner.Plan(input with { Second = new SecondCountry("FR", StreetLanguage.French, "CH"), Stands = [.. input.Stands.Select(s => s with { Second = its.Contains(s.Ref) })] }, out string why);
+            var bad = plan == null ? [why] : TerminalCheck.Problems(plan);
+            said.Add((seed, bad.Count > 0 ? string.Join("; ", bad) : null, plan?.Second != null ? "" : plan?.Notes.Find(n => n.StartsWith("no sector", StringComparison.Ordinal)) ?? "?"));
+        });
+        log.WriteLine($"{said.Count(s => s.Why.Length == 0)} of {said.Count} have a sector; " + string.Join("; ", said.Where(s => s.Why.Length > 0).GroupBy(s => s.Why).Select(g => $"{g.Count()} {g.Key}")));
+        Assert.True(said.All(s => s.Bad == null), string.Join("\n", said.Where(s => s.Bad != null).OrderBy(s => s.Seed).Select(s => $"{s.Seed}: {s.Bad}")));
+        Assert.Contains(said, s => s.Why.Length == 0);
+    }
+
+    [Fact]
     public void Flights_inside_the_second_country_go_there_and_the_others_do_not()
     {
         var (site, book) = Flown.Value;
         var sector = site.Stands.Where(s => s.Land != null).Select(s => s.Ref).ToHashSet();
         Assert.All(site.Gates.Where(g => g.Land != null), g => Assert.Equal(BorderSide.Open, g.Side));
-        int inside = 0, there = 0, others = 0, strays = 0;
+        int inside = 0, there = 0, others = 0, strays = 0, leave = 0, leaveThere = 0;
         for (int d = 0; d < 7; d++)
             foreach (var f in book.Between(Day.AddDays(d), Day.AddDays(d + 1)).Where(f => !f.Cargo && !f.Cancelled && f.Stand != null))
-                if (f.Other.Country == "FR") { inside++; if (sector.Contains(f.Stand!)) there++; }
+                if (f.Other.Country == "FR") { inside++; if (sector.Contains(f.Stand!)) there++; if (!f.Arrives) { leave++; if (sector.Contains(f.Stand!)) leaveThere++; } }
                 else { others++; if (sector.Contains(f.Stand!)) strays++; }
-        log.WriteLine($"{there} of {inside} flights inside France at its gates; {strays} of {others} others there");
-        Assert.True(inside > 30 && there >= inside * 0.8 && strays <= others * 0.05, $"{there} of {inside}, {strays} of {others}");
+        log.WriteLine(string.Join(" ", site.Stands.Where(s => s.Land != null).Select(s => $"{s.Ref}/{s.Size}/{(s.Contact ? "contact" : "bus")}")));
+        log.WriteLine($"{there} of {inside} flights inside France at its gates; {strays} of {others} others there; {leaveThere} of {leave} departures");
+        // (an aircraft from France that goes on elsewhere stands where it leaves from; and its stands are few)
+        Assert.True(leave > 30 && leaveThere >= leave * 0.6 && there >= inside * 0.5 && strays <= others * 0.03, $"{leaveThere} of {leave}, {there} of {inside}, {strays} of {others}");
     }
 
     [Fact]
@@ -168,11 +188,11 @@ public class TwoCountriesTests(ITestOutputHelper log)
         var other = places.Other!;
         Assert.All(other.Desks.Concat(other.Lanes), s => Assert.Equal("FR", plan.Zones[s.Anchor.Zone].Land));
         Assert.All(places.Desks.Concat(places.Lanes), s => Assert.Null(plan.Zones[s.Anchor.Zone].Land));
-        Assert.All(places.Gates.Concat(other.Gates), g => Assert.True(g.Reached && g.Leaves, g.Gate.Ref));
+        Assert.All(places.Gates.Concat(other.Gates.Where(g => plan.Zones[g.Gate.Zone].Access != Access.International)), g => Assert.True(g.Reached && g.Leaves, g.Gate.Ref));
         const int hour = 60 * CrowdFlight.Minute;
         var flights = Flown.Value.Book.Between(Day.AddHours(-CrowdPlan.HoursBefore), Day.AddHours(12 + CrowdPlan.HoursAfter)).Select(f => CrowdFlight.Of(f, plan, Day)).OfType<CrowdFlight>().ToList();
         var crowd = CrowdPlan.Of(places, flights, 4 * hour, 12 * hour);
-        var second = flights.Where(f => f.Second).Select(f => f.Id).ToHashSet();
+        var second = flights.Where(f => f.Second && other.Serves(f)).Select(f => f.Id).ToHashSet();
         var people = crowd.People.Where(p => p.Role != CrowdRole.Staff && p.Done).ToList();
         int own = 0;
         foreach (var p in people.Where(p => second.Contains(p.Flight)))

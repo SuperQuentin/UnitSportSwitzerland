@@ -185,6 +185,9 @@ public sealed class CrowdPlaces
     /// <summary>Whether something in a zone is this part's own: the halls and all in them, but not the gates.</summary>
     public bool Mine(int zone) => Plan.Second == null || zone < 0 || Plan.Zones[zone].Land == _land;
 
+    /// <summary>Whether a flight's passengers get to it from here, or from it to the street.</summary>
+    public bool Serves(CrowdFlight f) => f.Cabin >= 0 ? f.Arrives ? Cabins[f.Cabin].Leaves : Cabins[f.Cabin].Reached : f.Arrives ? Gates[f.Gate].Leaves : Gates[f.Gate].Reached;
+
     public CrowdPlaces(TerminalPlan plan) : this(plan, null) { }
 
     private CrowdPlaces(TerminalPlan plan, string? land)
@@ -250,7 +253,7 @@ public sealed class CrowdPlaces
                     || Cabins.Any(c => c.Reached && Ways(c.FlowId, after, s))).Take(160)];
         }
         // (numbered within the part, as the schedule's numbers are counted round there)
-        Belts = [.. All(AnchorKind.Belt).Select((a, i) => (A: a, N: int.TryParse(a.Ref, out int n) ? n : i + 1)).OrderBy(b => b.N).Select((b, i) => Belt(b.A, plan.Second == null ? b.N : i + 1))];
+        Belts = [.. All(AnchorKind.Belt).Select((a, i) => (A: a, Number: int.TryParse(a.Ref, out int n) ? n : i + 1)).OrderBy(b => b.Number).Select((b, i) => Belt(b.A, plan.Second == null ? b.Number : i + 1))];
     }
 
     // ---- places ---------------------------------------------------------------------------------------------------------
