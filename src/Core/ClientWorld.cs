@@ -2090,6 +2090,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // nothing to act on. A keyboard player is told where it went instead of being
             // surprised by a menu one step too far from a car.
             if (@event is InputEventJoypadButton) _rides?.Open();
+            // the hammer in hand and nothing to act on: the key holds the build wheel open (#3092); reviving a
+            // downed team-mate is a held E of its own
+            else if (_onFoot && @event is InputEventKey or InputEventMouseButton && LocalPlayer is { } builder
+                     && _items is { HammerOut: true } && BattleRoyale.BrManager.Instance?.DownedMateAtHand(builder) != true
+                     && _items.BuildTool.Wheel.Open(PlayerInput.InteractMount))
+                GetViewport().SetInputAsHandled();
             else if (_onFoot) _items?.Ui.Toast(InputHints.Format("Nothing to interact with here. {ride_menu} opens the travel menu."));
             return;
         }
