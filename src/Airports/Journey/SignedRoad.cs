@@ -62,6 +62,27 @@ public sealed record SignedRoad(List<SitePoint> Line, List<RouteSign> Signs, str
         return dense.GetRange(0, end + 1);
     }
 
+    /// <summary>
+    /// How far along a line one is who was at <paramref name="was"/> a moment ago: near there only, since a way in crosses itself and passes
+    /// beside its own later part (an exit's loop, the other side of a street), and there one is not yet.
+    /// </summary>
+    public static double Ahead(IReadOnlyList<SitePoint> line, SitePoint p, double was, double back = 15, double on = 40)
+    {
+        double best = was, least = double.MaxValue, done = 0;
+        for (int i = 1; i < line.Count && done <= was + on; i++)
+        {
+            double len = line[i].DistanceTo(line[i - 1]);
+            if (done + len >= was - back)
+            {
+                var q = SiteGeometry.Project(p, line[i - 1], line[i]).At;
+                double at = done + q.DistanceTo(line[i - 1]);
+                if (at >= was - back && at <= was + on && q.DistanceTo(p) < least) (least, best) = (q.DistanceTo(p), at);
+            }
+            done += len;
+        }
+        return best;
+    }
+
     /// <summary>A line as far as where it passes a point nearest.</summary>
     public static List<SitePoint> Until(IReadOnlyList<SitePoint> line, SitePoint to)
     {

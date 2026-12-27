@@ -466,6 +466,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airportEarth.Leaves.HeightsOf, airportEarth.Leaves.Changes, Eyes, solidOnly: false));
         }
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
+        if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportCabins());   // and those in the aircraft (#3049)
         if (Systems.On(Systems.Airports) && _earth != null) AddChild(new Airports.Landside.AirportLandside(Ground!, origin, drawn: true, _earth.Leaves.RoadsOf));   // their kerbs, walks and signs (#2633)
         // their boards, signs and speakers (#2608)
         if (Systems.On(Systems.Airports)) AddChild(new Airports.Info.AirportInfoNode());

@@ -61,7 +61,7 @@ public sealed partial class FleetMeshBuilder
             foreach (var e in _t.Engines) FarEngine(m, e, sg);
         }
         Vector3[] Fin(float y) => [_k.Fin(y, 0f, 0), _k.Fin(y, 0.3f, 1), _k.Fin(y, 1f, 1), _k.Fin(y, 1f, -1), _k.Fin(y, 0.3f, -1)];
-        foreach (var (a, b, c) in Bands(_k.FinFoot - 0.24f * _k.HalfH, _k.FinTop)) m.Loft([Fin(a), Fin(b)], Rep(c, 5), c);
+        foreach (var (a, b, c) in Bands(_k.FinRoot, _k.FinTop)) m.Loft([Fin(a), Fin(b)], Rep(c, 5), c);
         return m.Build();
     }
 

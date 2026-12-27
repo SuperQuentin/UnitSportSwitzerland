@@ -144,4 +144,6 @@ for s in "${ORDER[@]}"; do
     X1) step X1 2 "grep 'official street names (#2771): [0-9,]* named lines' '$LOGS/C4.log'" ;;
   esac
 done
+# #3105: the merged solids told by the largest building in them (0 for a town would mean the record rule did not run)
+[ -f "$LOGS/C2.log" ] && say "C2: $(grep -o '[0-9]* told by a larger building in them' "$LOGS/C2.log" | awk '{n += $1} END {print n + 0}') solids told by a larger building in them ($(grep -c 'told by a larger building' "$LOGS/C2.log") lines)"
 say "ALL DONE${SHORT:+ (short)}: next, compare, check-release.sh and the other checks of the runbook, then swap.sh after the user's yes"

@@ -273,6 +273,39 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         return plan.IsCompleted ? plan.Result?.Shape.Plan : null;
     }
 
+    // ---- pictures ----------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// How many rooms are still to be drawn round a camera (this world's): sections of the terminals within the distance they are
+    /// drawn at, and one for a terminal there that does not stand yet. Null when none is that near: a look at each airport's distance.
+    /// </summary>
+    public static int? RoomsMissing(Vector3 camera) => Instance?.Rooms(camera, null);
+
+    /// <summary>The same in words, for a log.</summary>
+    public static string RoomsStatus(Vector3 camera)
+    {
+        var words = new List<string>();
+        Instance?.Rooms(camera, words);
+        return string.Join(", ", words);
+    }
+
+    private int? Rooms(Vector3 camera, List<string>? words)
+    {
+        int? all = null;
+        foreach (var p in Known)
+        {
+            if (camera.DistanceTo(_origin.ToWorld(GlobalPos.FromEcef(p.Frame.Origin))) - p.Radius > TerminalBuilding.DrawM) continue;
+            int n;
+            if (_standing.TryGetValue(p.Key, out var building)) n = building.Undrawn(building.ToLocal(camera), TerminalBuilding.DrawM);
+            // (no terminal fits its outline: the data's own building stays)
+            else if (Plans.TryGetValue(p, out var plan) && plan.IsCompleted && plan.Result == null) continue;
+            else n = 1;
+            all = (all ?? 0) + n;
+            if (n > 0) words?.Add(building != null ? $"{p.Key} {n} sections to draw" : $"{p.Key} does not stand yet");
+        }
+        return all;
+    }
+
     // ---- weather and sound -----------------------------------------------------------------------------------------------------
 
     private readonly Dictionary<string, TerminalRoof> _roofs = [];
