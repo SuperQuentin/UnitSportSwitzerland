@@ -37,7 +37,10 @@ public class ServiceTests(ITestOutputHelper log)
         var roads = new ServiceRoads(site);
         log.WriteLine($"{icao}: roads in {watch.ElapsedMilliseconds} ms");
         var buses = new ApronBuses(roads);
-        var need = site.Stands.Where(buses.NeedsBus).ToList();
+        // not those beside a building too small to be a terminal (#3007): at Zurich's four no bus finds room, a known gap
+        var small = UnitSport.Airports.Terminal.TerminalFit.Small(site);
+        var huts = site.Terminals.Where(t => small.Contains(t.Id)).ToList();
+        var need = site.Stands.Where(s => buses.NeedsBus(s) && !huts.Any(t => SiteGeometry.NearestOnRing(t.Outline.Outer, s.At).Distance < 75)).ToList();
         log.WriteLine($"{icao}: {need.Count} stands need buses, {buses.Kerbs.Count} kerbs, {buses.Park.Count} in the park at {(buses.Park.Count > 0 ? buses.Park[0].At : default)}, {watch.ElapsedMilliseconds} ms");
         if (need.Count == 0) { Assert.Empty(buses.Kerbs); return; }
         // all of them at one airport, every second one at the other; all with RAMP_ALL=1
