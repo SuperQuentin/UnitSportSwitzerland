@@ -98,7 +98,7 @@ public sealed class PlanReuseTests
         string[] inKey =
         [
             "JunctionPlan.Node", "JunctionPlan.Centre", "JunctionPlan.Lights", "JunctionPlan.Local", "JunctionPlan.CentreLineThrough", "JunctionPlan.EdgeGuides",
-            "JunctionPlan.HighSpeed", "JunctionPlan.MainArms", "JunctionPlan.Arms", "JunctionPlan.Merged",
+            "JunctionPlan.HighSpeed", "JunctionPlan.MainArms", "JunctionPlan.Arms", "JunctionPlan.Merged", "JunctionPlan.SlabGuards",
             "ArmPlan.Arm", "ArmPlan.LinkId", "ArmPlan.AtEnd", "ArmPlan.Heading", "ArmPlan.Major", "ArmPlan.Axis", "ArmPlan.Normal", "ArmPlan.Mouth", "ArmPlan.Reach",
             "ArmPlan.OldTrim", "ArmPlan.Ring", "ArmPlan.EdgeLines", "ArmPlan.Toward", "ArmPlan.TowardAll",
             "ArmPlan.CrossingHold", "ArmPlan.ReleaseHold",
