@@ -186,7 +186,7 @@ public static partial class TileRewriter
                 if (after.FirstOrDefault(p => p.Merged is not null && set.SetEquals(p.Nodes)) is { Core: { } merged } mp
                     && before.Where(p => p.Core is not null && p.Nodes.All(set.Contains)).ToList() is { Count: > 0 } parts
                     && parts.Any(p => p.SlabGuards) && !(parts.Count == 1 && parts[0].Nodes.Count() == set.Count)
-                    && parts.Sum(p => p.Core!.Area) is var apart && merged.Area > MergedGrowth * apart && merged.Area > apart + MergedSpare)
+                    && parts.Sum(p => p.Core!.Area) is var apart && PavesFarMore(merged.Area, apart))
                 {
                     refused.Add(set);
                     if (mp.Beyond || !refusedOnce.Add(string.Join(",", set.Order()))) continue;
@@ -409,6 +409,12 @@ public static partial class TileRewriter
     public const double MergedGrowth = 1.5;
     /// <summary>... and more than this beyond them (m²): a small crossroads' merge may double.</summary>
     public const double MergedSpare = 300;
+
+    /// <summary>
+    /// A core paving <paramref name="area"/> m² where what it replaces paved <paramref name="before"/>: far more, over both
+    /// <see cref="MergedGrowth"/> and <see cref="MergedSpare"/> (#3019: a slab of asphalt across a block, not a junction grown).
+    /// </summary>
+    public static bool PavesFarMore(double area, double before) => area > MergedGrowth * before && area > before + MergedSpare;
 
     /// <summary>The merges of a region (#818 phase 5c).</summary>
     public sealed class MergeStats

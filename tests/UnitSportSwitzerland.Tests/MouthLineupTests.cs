@@ -9,8 +9,8 @@ namespace UnitSport.Tests;
 /// <summary>
 /// Junction cores that became a slab of asphalt since #2944's wider medians (#3019): a mouth pushed out towards
 /// <c>CorePlanner.MostMouth</c>, or two near junctions merged into one core paving the block between. Two of the four causes
-/// measured in London are tested here; the other two (oversized merges and plain cores refused) are counted by the network
-/// stage (<c>[merge-refused]</c>, <c>[fallback-capped]</c>).
+/// measured in London are tested here on designs, the third (oversized merges refused) by its limit: London's refused merges did
+/// not reproduce from designed arms nor from a London OSM extract, and the network stage lists them (<c>[merge-refused]</c>).
 /// </summary>
 public sealed class MouthLineupTests
 {
@@ -59,6 +59,22 @@ public sealed class MouthLineupTests
         }
         return area;
     }
+
+    /// <summary>
+    /// Rule B's limit (#3019): a merged core is refused where it paves more than 1.5 times and more than 300 m² beyond the cores it
+    /// takes in. The measured London places: #1's regrowth (3,117 m² for 1,235), Perly's merge in Geneva's test region (817 for 201,
+    /// refused when the rules ran there too), #6's plain core (1,108 for today's 369); and merges that only grow a junction: two
+    /// small crossroads doubled (2 x 150 into 600), a big one gaining a third (900 into 1,300).
+    /// </summary>
+    [Theory]
+    [InlineData(3117, 1235, true)]
+    [InlineData(817, 201, true)]
+    [InlineData(1108, 369, true)]
+    [InlineData(600, 300, false)]
+    [InlineData(1300, 900, false)]
+    [InlineData(1400, 1000, false)]
+    public void A_core_paving_far_more_than_it_replaces_is_refused(double area, double before, bool refused) =>
+        Assert.Equal(refused, UnitSport.Tools.RoadGen.Rewrite.TileRewriter.PavesFarMore(area, before));
 
     /// <summary>
     /// #2: the island at A's east mouth widens A's right turn off the side street, so A needs more of the street to B than its

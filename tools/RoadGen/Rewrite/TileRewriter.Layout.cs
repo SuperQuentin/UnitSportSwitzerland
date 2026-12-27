@@ -543,12 +543,10 @@ public static partial class TileRewriter
 
     /// <summary>Held transitions (#2944) that ended more than 2 m before their link's end and were left as planned: a warning.</summary>
     public static int HeldSeamsShort;
-    /// <summary>Failing cores whose plain core paved far more than today's cap to the same mouths, written as today's cap (#3019).</summary>
-    public static int FallbacksTooLarge;
     /// <summary>Merged cores refused for paving far more than their members (#3019).</summary>
     public static int MergesTooLarge;
-    /// <summary>Merged cores failing whose plain core paves far more than today's caps to the same mouths: written, counted (#3019).</summary>
-    public static int MergedFallbacksLarge;
+    /// <summary>Failing cores whose plain core paves far more than today's caps to the same mouths: written, counted (#3019).</summary>
+    public static int FallbacksLarge;
     /// <summary>Cores failing their checks when written (a ring as laid, any other plain or as today's cap): a count (#3019).</summary>
     public static int FailingWritten;
 

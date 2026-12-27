@@ -195,26 +195,16 @@ public static partial class TileRewriter
         {
             if (!jp.Beyond) Interlocked.Increment(ref FailingWritten);
             if (failing.IsRing) failing.AsLaid = true;
-            // (#3019) a plain core paving far more than today's cap run out to the same mouths (a mouth pushed 37 m out by a
-            // corner it could not round: 1,108 m² where today's cap to those mouths paves 369): today's cap instead
-            else if (CorePlanner.Fallback(jp, failing, a => JoinLimit(result, a)) is var plain && jp.Merged is null && jp.SlabGuards
-                && plain.Area > MergedGrowth * jp.OldAreaToMouths && plain.Area > jp.OldAreaToMouths + MergedSpare
-                && junctions.GetValueOrDefault(jp.Node) is { } capHere)
-            {
-                if (!jp.Beyond)
-                {
-                    Interlocked.Increment(ref FallbacksTooLarge);
-                    Console.WriteLine(FormattableString.Invariant($"[fallback-capped] node {jp.Node} {jp.Centre.X:F0},{jp.Centre.Y:F0}: {plain.Area:F0} m² for today's {jp.OldAreaToMouths:F0} m² to its mouths"));
-                }
-                Lay(CorePlanner.CapOf(jp, capHere, failing.Connectors));
-            }
             else
             {
-                // (a merged core failing keeps its plain core: counted where it paves far more than today's caps to its mouths)
-                if (jp.Merged is not null && jp.SlabGuards && !jp.Beyond && plain.Area > MergedGrowth * jp.OldAreaToMouths && plain.Area > jp.OldAreaToMouths + MergedSpare)
+                // (#3019) a plain core paving far more than today's cap run out to the same mouths: counted, written (today's cap
+                // instead was tried and left out: where the mouths sit inside today's cap its area to them is negative, and caps
+                // were laid over straight road)
+                var plain = CorePlanner.Fallback(jp, failing, a => JoinLimit(result, a));
+                if (jp.SlabGuards && !jp.Beyond && jp.OldAreaToMouths > 0 && PavesFarMore(plain.Area, jp.OldAreaToMouths))
                 {
-                    Interlocked.Increment(ref MergedFallbacksLarge);
-                    Console.WriteLine(FormattableString.Invariant($"[fallback-merged-large] {jp.Centre.X:F0},{jp.Centre.Y:F0}: {plain.Area:F0} m² for today's {jp.OldAreaToMouths:F0} m² to its mouths"));
+                    Interlocked.Increment(ref FallbacksLarge);
+                    Console.WriteLine(FormattableString.Invariant($"[fallback-large] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0}: {plain.Area:F0} m² for today's {jp.OldAreaToMouths:F0} m² to its mouths"));
                 }
                 Lay(plain);
             }
