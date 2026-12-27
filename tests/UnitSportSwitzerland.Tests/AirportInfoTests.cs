@@ -69,6 +69,28 @@ public class AirportInfoTests
         Assert.True(high.Count == 0, $"{name}: {string.Join("; ", high)}");
     }
 
+    /// <summary>A table of flights and the board over a cabin's doors are read past every sign, straight on and from a slant (#3007).</summary>
+    [Theory]
+    [InlineData("LSZH")]
+    [InlineData("LSGG")]
+    [InlineData("CYXU")]
+    public void NoSignHidesABoard(string code)
+    {
+        var hidden = new List<string>();
+        int signs = 0;
+        foreach (var (place, plan) in PlannedTerminals.Airport(code).Terminals)
+        {
+            var ways = new WayPlan(plan!);
+            signs += ways.Signs.Count;
+            foreach (var s in ways.Signs)
+                if (ways.Sight.Worst(s.Level, s.At, s.Faces, Math.Min(s.Room, WayPlan.Wide), s.Y, s.Y + s.Rows.Count * WayPlan.RowHeight) is { Part: > BoardSight.Least } w)
+                    hidden.Add(FormattableString.Invariant($"{place.Terminal.Id}: sign {s.Id} at {s.At} hides {w.Part:P0} of {w.Board} from {w.From}"));
+            var (trips, lost) = WalkAll(ways);
+            Assert.True(lost.Count == 0, $"{place.Terminal.Id}: {lost.Count} of {trips} lost: {string.Join("; ", lost.Take(3))}");
+        }
+        Assert.True(signs > 30 && hidden.Count == 0, string.Join("\n", hidden));
+    }
+
     [Fact]
     public void AMadeUpTerminalIsSignedToo()
     {
