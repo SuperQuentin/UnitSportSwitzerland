@@ -75,7 +75,7 @@ case $FILM in
   fondue) title="Hep Cats" ;;
   tourist) title="Mighty Like Us" ;;
   invasion) title="Space 1990" ;;
-  sevengates) title="Sept Portes temp" ;;
+  sevengates) title="Sept Portes" ;;
   *) title="Voxel Revolution" ;;
 esac
 song=$TRAILERS/$(echo "$title" | tr 'A-Z ' 'a-z_').mp3
@@ -110,7 +110,7 @@ esac
 
 # the song only for what plays or cuts it
 if [ "$mode" != stills ] && [ "$mode" != lines ] && [ ! -f "$song" ]; then
-  # Sept Portes has no song to download yet: its temporary beat is made by hand (docs/trailer/sept-portes.md)
+  # Sept Portes' song is not for download: it is cut by hand (docs/trailer/sept-portes.md)
   [ "$FILM" = sevengates ] && { echo "no $song: put the film's music there" >&2; exit 1; }
   curl -fsSL -o "$song" "https://incompetech.com/music/royalty-free/mp3-royaltyfree/${title// /%20}.mp3"
 fi

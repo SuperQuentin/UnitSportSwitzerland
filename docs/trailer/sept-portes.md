@@ -8,9 +8,11 @@ French-speaking Switzerland. Everything the viewer reads or hears is **French**.
 - **Story**: two hundred years ago the Devil was cheated of his price; seven Gates (Portes) open to collect. The
   Collectors (Huissiers) do not kill, they seize. Kai, a rescuer, once let go of his sister Mila's hand. The Ledger
   (Registre) lends him one blow; the price is a memory: her face. He pays, wins, and no longer knows who she is.
-- **Song**: a temporary beat (160 BPM, bar *k* starts at `(k − 1) × 1.5` s, 34 bars, D minor) kept outside the
-  repository, `<main checkout>/test_output/trailer/sept_portes_temp.mp3`. Bar 18 is silent (the held breath), bars
-  23–26 the loudest (the blade, the blow). A real song must keep the tempo and those two marks, or move the bars in the script.
+- **Song**: "Broken Music Box", generated with Suno by the owner (check that the plan's licence covers the publication), cut by hand
+  to 51 s and kept outside the repository, `<main checkout>/test_output/trailer/sept_portes.mp3`. The bars are 1.5 s (160 BPM, bar *k* starts at
+  `(k - 1) x 1.5` s); the song runs at about 167 BPM, so its parts are slowed to 0.958 without changing the pitch. Source times: 1.8 s
+  the music box and the build (film 0-9 s), 51.7 s the drop (9-19.5), 24.1 s the music box alone (19.5-22.5), 188.4 s the blow (22.5-25.5), silence
+  (bar 18), 160.5 s the riser and the final drop (27-42, the drop on the blade at 33), 179.0 s the music box (42-51). Deep hits are added at 0.4, 33 and 35 s.
 - **Look**: Cartoon; the fixed sun at 18.4 h (a violet dusk), a red light from over the lake (`Glow`).
 - **Stage**: Geneva's right bank, LV95 (2500707.7, 1118461.2), looking 137.3° at the Jet d'Eau (2501006, 1118138), 440 m
   off. The script counts in metres from there: +x right, −z to the lake, y above the ground (`W`). The kiosk just
