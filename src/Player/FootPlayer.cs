@@ -2791,6 +2791,10 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>What the pivot's eased height is counted from: a deck's origin along its up, or the world's zero. And its height over the body then.</summary>
     private Node3D? _pivotDeck;
     private float _pivotOver;
+    /// <summary>Whether it was counted along the cabin's up (seated) and not the world's: far from the deck's origin those are metres apart in a climb.</summary>
+    private bool _pivotLeans;
+    /// <summary>How high over the body the lens turns now, for checks.</summary>
+    internal float DebugPivotOver => _pivotOver;
 
     private void UpdateThirdPersonCamera(float dt)
     {
@@ -2810,10 +2814,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // Aboard, the eased height is one in the vehicle (#3075): eased in the world, it fell a metre and more behind an aircraft
         // that climbs, down among the seat backs. Seated, over and behind are the cabin's own: a level arm runs into the backs behind.
         var deck = Aboard && HostNamed(DeckOn) is { } host && SectionFrame(host, DeckSection) is { } section && IsInstanceValid(section) && section.IsInsideTree() ? section : null;
-        var up = deck != null && Sitting ? deck.GlobalBasis.Y.Normalized() : Vector3.Up;
+        bool leans = deck != null && Sitting;
+        var up = leans ? deck!.GlobalBasis.Y.Normalized() : Vector3.Up;
         float body = deck != null ? (GlobalPosition - deck.GlobalPosition).Dot(up) : GlobalPosition.Y;
-        if (deck != _pivotDeck && !float.IsNaN(_pivotY)) _pivotY = body + _pivotOver;
-        _pivotDeck = deck;
+        if ((deck != _pivotDeck || leans != _pivotLeans) && !float.IsNaN(_pivotY)) _pivotY = body + _pivotOver;
+        (_pivotDeck, _pivotLeans) = (deck, leans);
         float pivotTarget = body + height;
         _pivotY = float.IsNaN(_pivotY) || Mathf.Abs(pivotTarget - _pivotY) > 6f
             ? pivotTarget

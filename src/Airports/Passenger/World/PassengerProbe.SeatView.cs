@@ -41,6 +41,7 @@ public partial class PassengerProbe
         if (!up) return;
         await Seconds(6);
         await Look(plane, "climb");
+        await UpAndDown(plane);
         // (nobody walks into one that comes in to land: its cabin is made at the stand. The way down is this flight's own)
         await Pace(Fast);
         bool down = await Until(() => !Me.Aboard || Air.EnRouteOf(plane.Name) is { } e && e.At(AirTraffic.Clock).Climb < -3, 10800) && Me.Aboard;
@@ -97,6 +98,37 @@ public partial class PassengerProbe
         }
         if (Me.Sitting && got != seat) GD.Print($"{Log} asked for seat {seat}, given {got}");
         return Me.Sitting && got == seat;
+    }
+
+    /// <summary>Standing up and sitting down in the climb, far from the cabin's middle: the view goes from the one height over the body to the other, never past.</summary>
+    private async Task UpAndDown(VehicleBody plane)
+    {
+        if (PassengerPlaces.CabinOf("v:" + plane.Name) is not var (crowd, seats)) { Expect(false, "its seats"); return; }
+        var cabin = plane.Visual ?? (Node3D)plane;
+        // the free row furthest from the origin the heights are counted from
+        int far = Enumerable.Range(0, seats.Rows).Select(r => SeatPlan.First + r * seats.Across).Where(s => !crowd.Has(s))
+            .MaxBy(s => FootPlayer.SeatStandSpot(plane, s) is { } at ? Math.Abs((cabin.GlobalTransform.AffineInverse() * at).Z) : 0);
+        if (!await Sit(plane, far)) { Expect(false, "climb: in a row far from the middle"); return; }
+        await Seconds(2);
+        async Task<(float Least, float Most, float End)> Watch(Func<Task> what)
+        {
+            float least = float.MaxValue, most = float.MinValue;
+            _drawn = () => { least = Math.Min(least, Me!.DebugPivotOver); most = Math.Max(most, Me.DebugPivotOver); };
+            await what();
+            await Seconds(2);
+            _drawn = null;
+            return (least, most, Me!.DebugPivotOver);
+        }
+        ProcessPriority = 1000;
+        float seated = Me!.DebugPivotOver, along = Math.Abs((cabin.GlobalTransform.AffineInverse() * Me.GlobalPosition).Z);
+        double tilt = cabin.GlobalBasis.Y.AngleTo(Vector3.Up);
+        var up = await Watch(() => { Me.StandUpFromSeat(); return Task.CompletedTask; });
+        Expect(!Me.Sitting, "climb: up from the seat");
+        var down = await Watch(() => Sit(plane, far));
+        Expect(Me.Sitting, "climb: and down again");
+        foreach (var (name, w, from) in new[] { ("standing up", up, seated), ("sitting down", down, up.End) })
+            Expect(w.Least > Math.Min(from, w.End) - 0.1f && w.Most < Math.Max(from, w.End) + 0.1f,
+                F($"climb, {name} {along:0.0} m from the origin ({along * Math.Sin(tilt):0.0} m of height between the two ups): the view from {from:0.00} to {w.End:0.00} m over the body, {w.Least:0.00} to {w.Most:0.00} in between"));
     }
 
     /// <summary>The first seat of a row in the middle whose window and aisle seat (so far along it) are nobody's.</summary>
