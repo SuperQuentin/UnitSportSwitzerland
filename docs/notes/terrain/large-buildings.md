@@ -11,10 +11,11 @@ and the far one. Nothing is baked: no region has to be rebuilt.
   A church, a castle, a brand's box, a venue hall and Ontario's catalogue keep their own looks. Houses, flats and schools are never large.
 - **Offices** (3 storeys or more; unknown and 12 m or higher): the shader's ribbon windows (`OntarioStyle.OfficeSlab`), the wall in its
   Swiss colour. From 8 storeys and the year 2000 a curtain wall.
-- **Hall** (1 or 2 storeys of over 6 m, or an unnamed use without storeys): no windows, as an industrial one. A 1- or 2-storey
-  record over 25 m (`HallMaxHeight`, #3071) is no hall: the record and the solid disagree (Le Lignon's 74 m slab is filed as a
-  1-storey shop, which made it windowless on earth leaves without addresses), so its storeys are counted from the height
-  (`StoreysOf`) and it is dressed as offices. Halls with no storeys on record keep the hall, however tall.
+- **Hall** (1 or 2 storeys of over 6 m, or an unnamed use without storeys): no windows, as an industrial one. A shop's or office's
+  1- or 2-storey record over 25 m (`HallMaxHeight`, #3071) is no hall: the record and the solid disagree (Le Lignon's 74 m slab is
+  filed as a 1-storey shop, which made it windowless on earth leaves without addresses), so its storeys are counted from the height
+  (`StoreysOf`) and it is dressed as offices. An unnamed use (works, plants, silos, hangars, airport buildings filed as Other) keeps
+  the hall however tall.
 - **A flat roof is gravel** from 250 m² of flat faces, on flats, shops, offices and unnamed uses; its pitched faces keep their tiles.
 - **A large building stepped down a slope** has its walls down to the ground under each step (`SeatedSteps`): a level of wall bottoms
   that is in the ground for a quarter of its length stands on the slope. An upper storey over a passage is in the ground nowhere.
