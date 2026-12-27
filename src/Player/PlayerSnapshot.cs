@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Core;
 
 namespace UnitSport.Player;
 
@@ -15,27 +16,30 @@ public static class PlayerSnapshot
     /// <param name="Vel"><see cref="FootPlayer.WorldVelocity"/>: a remote's replicated velocity.</param>
     public readonly record struct Sample(FootPlayer Player, Vector3 Pos, Vector3 Vel, RideKind Ride);
 
-    private static readonly List<Sample> Samples = new();
+    private static List<Sample> _samples = new();
     private static ulong _tick = ulong.MaxValue;
+
+    /// <summary>The origin moved (#185): the next caller takes positions in the new world space.</summary>
+    public static void Forget() => _tick = ulong.MaxValue;
 
     /// <summary>
     /// This physics tick's players. Built by the first caller of the tick, so positions are those
     /// at that moment: a player stepped later in the same tick shows where it was (one tick, at
-    /// most). Read it from physics code only; never keep the list past the call.
+    /// most). Read it from physics code only; never keep the list past the call. Who was freed since
+    /// (a peer left between two ticks) is not in it (#3050).
     /// </summary>
-    /// <summary>The origin moved (#185): the next caller takes positions in the new world space.</summary>
-    public static void Forget() => _tick = ulong.MaxValue;
-
     public static List<Sample> Of(SceneTree tree)
     {
         ulong tick = Engine.GetPhysicsFrames();
-        if (tick == _tick) return Samples;
+        if (tick == _tick) return _samples = SharedLists.Without(_samples, Freed);
         _tick = tick;
-        Samples.Clear();
+        _samples.Clear();
         // FootPlayer's own list, not GetNodesInGroup: no Godot array or interop walk per tick (#2355)
         foreach (var p in FootPlayer.InTree)
             if (GodotObject.IsInstanceValid(p))
-                Samples.Add(new Sample(p, p.GlobalPosition, p.WorldVelocity, p.Ride));
-        return Samples;
+                _samples.Add(new Sample(p, p.GlobalPosition, p.WorldVelocity, p.Ride));
+        return _samples;
     }
+
+    private static readonly Predicate<Sample> Freed = s => !GodotObject.IsInstanceValid(s.Player);
 }

@@ -496,7 +496,7 @@ fr/vol-b0d9	Phrase	0.41	vol
 fr/elle-3f72	Letter	0.49	elle
 fr/ixe-2069	Letter	0.41	ixe
 fr/un-f8dc	Digit	0.34	un
-fr/a-destination-de-fb7b	Phrase	1.34	à destination de
+fr/a-destination-3cbe	Phrase	1.13	à destination
 fr/embarquement-porte-42a6	Phrase	1.49	embarquement porte
 fr/un-f8dc-end	Digit	0.42	un
 fr/aer-lingus-3605	Airline	0.91	Aer Lingus
@@ -562,131 +562,131 @@ fr/united-airlines-c355	Airline	1.27	United Airlines
 fr/vistajet-3e85	Airline	0.77	Vistajet
 fr/vueling-airlines-12b1	Airline	1.34	Vueling Airlines
 fr/easyjet-bcfc	Airline	0.7	easyJet
-fr/aberdeen-0d08	City	0.77	Aberdeen
-fr/abu-dhabi-031f	City	0.84	Abu Dhabi
-fr/addis-ababa-4d60	City	0.99	Addis Ababa
-fr/agadir-ed48	City	0.63	Agadir
-fr/alger-5cc2	City	0.56	Alger
-fr/alicante-9a7d	City	0.77	Alicante
-fr/amman-153f	City	0.56	Amman
-fr/amsterdam-ec62	City	0.84	Amsterdam
-fr/annemasse-a69b	City	0.84	Annemasse
-fr/antalya-d833	City	0.7	Antalya
-fr/athenes-75f1	City	0.7	Athènes
-fr/bage-943b	City	0.49	Bagé
-fr/barcelone-e477	City	0.84	Barcelone
-fr/belfast-31f2	City	0.7	Belfast
-fr/belgrade-a8b2	City	0.77	Belgrade
-fr/bergen-op-zoom-460b	City	1.2	Bergen Op Zoom
-fr/berlin-0fe7	City	0.63	Berlin
-fr/beyrouth-af8e	City	0.77	Beyrouth
-fr/bilbao-2154	City	0.63	Bilbao
-fr/birmingham-b701	City	0.91	Birmingham
-fr/bologne-41eb	City	0.7	Bologne
-fr/bordeaux-5416	City	0.77	Bordeaux
-fr/bournemouth-d29a	City	0.99	Bournemouth
-fr/braga-8be4	City	0.56	Braga
-fr/brindisi-040c	City	0.77	Brindisi
-fr/bristol-6332	City	0.7	Bristol
-fr/bruxelles-a87f	City	0.84	Bruxelles
-fr/budapest-3e92	City	0.77	Budapest
-fr/cagliari-b9f3	City	0.77	Cagliari
-fr/cannes-a53d	City	0.63	Cannes
-fr/casablanca-902d	City	0.91	Casablanca
-fr/catane-8bc2	City	0.63	Catane
-fr/copenhague-cb93	City	0.91	Copenhague
-fr/cork-0c39	City	0.49	Cork
-fr/cracovie-9f75	City	0.77	Cracovie
-fr/culleredo-6e83	City	0.84	Culleredo
-fr/djeddah-e73c	City	0.7	Djeddah
-fr/doha-9640	City	0.49	Doha
-fr/dortmund-f16b	City	0.77	Dortmund
-fr/dubai-4a61	City	0.56	Dubaï
-fr/dublin-9394	City	0.63	Dublin
-fr/dusseldorf-c607	City	0.91	Düsseldorf
-fr/enfidha-3e8c	City	0.7	Enfidha
-fr/farnborough-69fa	City	0.99	Farnborough
-fr/francfort-08a3	City	0.84	Francfort
-fr/funchal-3760	City	0.7	Funchal
-fr/glasgow-7a4c	City	0.7	Glasgow
-fr/grande-canarie-1896	City	1.2	Grande Canarie
-fr/goteborg-d8f3	City	0.77	Göteborg
-fr/hambourg-2ab7	City	0.77	Hambourg
-fr/hawarden-a23d	City	0.77	Hawarden
-fr/helsinki-7d26	City	0.77	Helsinki
-fr/hurghada-90b8	City	0.77	Hurghada
-fr/ibiza-c174	City	0.56	Ibiza
-fr/istanbul-af06	City	0.77	Istanbul
-fr/kalamata-5630	City	0.77	Kalamata
-fr/koweit-3d55	City	0.63	Koweït
-fr/lanzarote-8a53	City	0.84	Lanzarote
-fr/lausanne-955e	City	0.77	Lausanne
-fr/le-caire-391c	City	0.77	Le Caire
-fr/leeds-064f	City	0.56	Leeds
-fr/lille-beb7	City	0.56	Lille
-fr/lisbonne-cec7	City	0.77	Lisbonne
-fr/liverpool-7d9b	City	0.84	Liverpool
-fr/londres-0c03	City	0.7	Londres
-fr/luqa-47a3	City	0.49	Luqa
-fr/luxembourg-fe1a	City	0.91	Luxembourg
-fr/lyon-f52d	City	0.49	Lyon
-fr/madrid-ee1d	City	0.63	Madrid
-fr/malaga-80c2	City	0.63	Malaga
-fr/manchester-59e1	City	0.91	Manchester
-fr/marrakech-7bdb	City	0.84	Marrakech
-fr/marsa-alam-121a	City	0.91	Marsa Alam
-fr/milan-0630	City	0.56	Milan
-fr/montreal-0547	City	0.77	Montréal
-fr/munich-a18d	City	0.63	Munich
-fr/mykonos-25f3	City	0.7	Mykonos
-fr/nantes-0e7a	City	0.63	Nantes
-fr/naples-4ebe	City	0.63	Naples
-fr/new-york-fc7c	City	0.77	New York
-fr/newark-54d4	City	0.63	Newark
-fr/newcastle-a6fb	City	0.84	Newcastle
-fr/nice-a5a3	City	0.49	Nice
-fr/nottingham-63dd	City	0.91	Nottingham
-fr/nuremberg-81a5	City	0.84	Nuremberg
-fr/oslo-8ae8	City	0.49	Oslo
-fr/palma-de-majorque-63c8	City	1.41	Palma de Majorque
-fr/paris-d59f	City	0.56	Paris
-fr/port-louis-490e	City	0.91	Port Louis
-fr/porto-34f7	City	0.56	Porto
-fr/prague-0a71	City	0.63	Prague
-fr/prishtina-4740	City	0.84	Prishtina
-fr/pekin-2a7e	City	0.56	Pékin
-fr/rabat-3582	City	0.56	Rabat
-fr/rennes-3bdf	City	0.63	Rennes
-fr/reykjavik-3592	City	0.84	Reykjavík
-fr/riga-1613	City	0.49	Riga
-fr/riyad-f280	City	0.56	Riyad
-fr/rochester-3857	City	0.84	Rochester
-fr/rome-7a48	City	0.49	Rome
-fr/rotterdam-00bd	City	0.84	Rotterdam
-fr/saint-louis-23f7	City	0.99	Saint-Louis
-fr/santiago-de-compostela-88bf	City	1.77	Santiago de Compostela
-fr/santorini-211d	City	0.84	Santorini
-fr/shanghai-48e5	City	0.77	Shanghai
-fr/skopje-4837	City	0.63	Skopje
-fr/southampton-ed2e	City	0.99	Southampton
-fr/southend-2b9b	City	0.77	Southend
-fr/stockholm-df39	City	0.84	Stockholm
-fr/seville-83b6	City	0.7	Séville
-fr/tachkent-02f8	City	0.77	Tachkent
-fr/tbilissi-fa36	City	0.77	Tbilissi
-fr/tel-aviv-5ea0	City	0.77	Tel-Aviv
-fr/tirana-c879	City	0.63	Tirana
-fr/toulouse-2147	City	0.77	Toulouse
-fr/tunis-d92f	City	0.56	Tunis
-fr/turin-8531	City	0.56	Turin
-fr/tenerife-ae06	City	0.77	Ténérife
-fr/valence-899c	City	0.7	Valence
-fr/varsovie-d1cb	City	0.77	Varsovie
-fr/venise-ef2e	City	0.63	Venise
-fr/vienne-186d	City	0.63	Vienne
-fr/washington-5753	City	0.91	Washington
-fr/zurich-037b	City	0.63	Zurich
-fr/edimbourg-983e	City	0.84	Édimbourg
+fr/d-aberdeen-1d1c	City	0.91	d’Aberdeen
+fr/d-abu-dhabi-2501	City	0.99	d’Abu Dhabi
+fr/d-addis-ababa-2f8d	City	1.13	d’Addis Ababa
+fr/d-agadir-c8b3	City	0.77	d’Agadir
+fr/d-alger-2a92	City	0.7	d’Alger
+fr/d-alicante-bbcc	City	0.91	d’Alicante
+fr/d-amman-cfc9	City	0.7	d’Amman
+fr/d-amsterdam-f0f0	City	0.99	d’Amsterdam
+fr/d-annemasse-3834	City	0.99	d’Annemasse
+fr/d-antalya-2744	City	0.84	d’Antalya
+fr/d-athenes-77aa	City	0.84	d’Athènes
+fr/de-bage-f95b	City	0.7	de Bagé
+fr/de-barcelone-3e07	City	1.06	de Barcelone
+fr/de-belfast-478b	City	0.91	de Belfast
+fr/de-belgrade-5e44	City	0.99	de Belgrade
+fr/de-bergen-op-zoom-f72f	City	1.41	de Bergen Op Zoom
+fr/de-berlin-01d5	City	0.84	de Berlin
+fr/de-beyrouth-4b6c	City	0.99	de Beyrouth
+fr/de-bilbao-325a	City	0.84	de Bilbao
+fr/de-birmingham-1f54	City	1.13	de Birmingham
+fr/de-bologne-8a0d	City	0.91	de Bologne
+fr/de-bordeaux-3d42	City	0.99	de Bordeaux
+fr/de-bournemouth-248a	City	1.2	de Bournemouth
+fr/de-braga-5ca9	City	0.77	de Braga
+fr/de-brindisi-c186	City	0.99	de Brindisi
+fr/de-bristol-ee5e	City	0.91	de Bristol
+fr/de-bruxelles-5301	City	1.06	de Bruxelles
+fr/de-budapest-4256	City	0.99	de Budapest
+fr/de-cagliari-6762	City	0.99	de Cagliari
+fr/de-cannes-8632	City	0.84	de Cannes
+fr/de-casablanca-976b	City	1.13	de Casablanca
+fr/de-catane-5481	City	0.84	de Catane
+fr/de-copenhague-d90f	City	1.13	de Copenhague
+fr/de-cork-55ed	City	0.7	de Cork
+fr/de-cracovie-549e	City	0.99	de Cracovie
+fr/de-culleredo-b85d	City	1.06	de Culleredo
+fr/de-djeddah-d16f	City	0.91	de Djeddah
+fr/de-doha-bb9f	City	0.7	de Doha
+fr/de-dortmund-f90d	City	0.99	de Dortmund
+fr/de-dubai-11f4	City	0.77	de Dubaï
+fr/de-dublin-4580	City	0.84	de Dublin
+fr/de-dusseldorf-70e9	City	1.13	de Düsseldorf
+fr/d-enfidha-4866	City	0.84	d’Enfidha
+fr/de-farnborough-a043	City	1.2	de Farnborough
+fr/de-francfort-fb0d	City	1.06	de Francfort
+fr/de-funchal-257b	City	0.91	de Funchal
+fr/de-glasgow-a399	City	0.91	de Glasgow
+fr/de-grande-canarie-583a	City	1.41	de Grande Canarie
+fr/de-goteborg-0f87	City	0.99	de Göteborg
+fr/de-hambourg-1888	City	0.99	de Hambourg
+fr/de-hawarden-be64	City	0.99	de Hawarden
+fr/d-helsinki-9bd0	City	0.91	d’Helsinki
+fr/d-hurghada-acb0	City	0.91	d’Hurghada
+fr/d-ibiza-0084	City	0.7	d’Ibiza
+fr/d-istanbul-19ce	City	0.91	d’Istanbul
+fr/de-kalamata-8737	City	0.99	de Kalamata
+fr/de-koweit-9638	City	0.84	de Koweït
+fr/de-lanzarote-43bd	City	1.06	de Lanzarote
+fr/de-lausanne-8413	City	0.99	de Lausanne
+fr/du-caire-ff48	City	0.77	du Caire
+fr/de-leeds-811e	City	0.77	de Leeds
+fr/de-lille-bdfc	City	0.77	de Lille
+fr/de-lisbonne-b79b	City	0.99	de Lisbonne
+fr/de-liverpool-6f7d	City	1.06	de Liverpool
+fr/de-londres-25fb	City	0.91	de Londres
+fr/de-luqa-cf19	City	0.7	de Luqa
+fr/de-luxembourg-985a	City	1.13	de Luxembourg
+fr/de-lyon-add8	City	0.7	de Lyon
+fr/de-madrid-1d33	City	0.84	de Madrid
+fr/de-malaga-0dd1	City	0.84	de Malaga
+fr/de-manchester-84f9	City	1.13	de Manchester
+fr/de-marrakech-1579	City	1.06	de Marrakech
+fr/de-marsa-alam-3a67	City	1.13	de Marsa Alam
+fr/de-milan-eb9d	City	0.77	de Milan
+fr/de-montreal-3515	City	0.99	de Montréal
+fr/de-munich-a429	City	0.84	de Munich
+fr/de-mykonos-3da2	City	0.91	de Mykonos
+fr/de-nantes-ad80	City	0.84	de Nantes
+fr/de-naples-7b76	City	0.84	de Naples
+fr/de-new-york-5757	City	0.99	de New York
+fr/de-newark-4bec	City	0.84	de Newark
+fr/de-newcastle-bac6	City	1.06	de Newcastle
+fr/de-nice-89a8	City	0.7	de Nice
+fr/de-nottingham-fdab	City	1.13	de Nottingham
+fr/de-nuremberg-d5f8	City	1.06	de Nuremberg
+fr/d-oslo-5189	City	0.63	d’Oslo
+fr/de-palma-de-majorque-7f9e	City	1.63	de Palma de Majorque
+fr/de-paris-85a2	City	0.77	de Paris
+fr/de-port-louis-bd25	City	1.13	de Port Louis
+fr/de-porto-5c9f	City	0.77	de Porto
+fr/de-prague-e01e	City	0.84	de Prague
+fr/de-prishtina-03dc	City	1.06	de Prishtina
+fr/de-pekin-33a7	City	0.77	de Pékin
+fr/de-rabat-29ae	City	0.77	de Rabat
+fr/de-rennes-d723	City	0.84	de Rennes
+fr/de-reykjavik-3b59	City	1.06	de Reykjavík
+fr/de-riga-335e	City	0.7	de Riga
+fr/de-riyad-d2e3	City	0.77	de Riyad
+fr/de-rochester-5069	City	1.06	de Rochester
+fr/de-rome-c7bb	City	0.7	de Rome
+fr/de-rotterdam-6e20	City	1.06	de Rotterdam
+fr/de-saint-louis-5e6f	City	1.2	de Saint-Louis
+fr/de-santiago-de-compostela-00da	City	1.99	de Santiago de Compostela
+fr/de-santorini-3488	City	1.06	de Santorini
+fr/de-shanghai-466f	City	0.99	de Shanghai
+fr/de-skopje-939b	City	0.84	de Skopje
+fr/de-southampton-5f31	City	1.2	de Southampton
+fr/de-southend-b1f4	City	0.99	de Southend
+fr/de-stockholm-a04f	City	1.06	de Stockholm
+fr/de-seville-23dc	City	0.91	de Séville
+fr/de-tachkent-2d26	City	0.99	de Tachkent
+fr/de-tbilissi-4773	City	0.99	de Tbilissi
+fr/de-tel-aviv-3d9e	City	0.99	de Tel-Aviv
+fr/de-tirana-5317	City	0.84	de Tirana
+fr/de-toulouse-6577	City	0.99	de Toulouse
+fr/de-tunis-806d	City	0.77	de Tunis
+fr/de-turin-ea2f	City	0.77	de Turin
+fr/de-tenerife-888f	City	0.99	de Ténérife
+fr/de-valence-52b2	City	0.91	de Valence
+fr/de-varsovie-de33	City	0.99	de Varsovie
+fr/de-venise-946a	City	0.84	de Venise
+fr/de-vienne-36de	City	0.84	de Vienne
+fr/de-washington-d3af	City	1.13	de Washington
+fr/de-zurich-e326	City	0.84	de Zurich
+fr/d-edimbourg-b7e2	City	0.99	d’Édimbourg
 fr/ah-7045	Letter	0.34	ah
 fr/ah-7045-end	Letter	0.42	ah
 fr/be-61b1	Letter	0.34	bé
@@ -940,7 +940,7 @@ fr/quatre-vingt-huit-0434	Number	1.41	quatre-vingt-huit
 fr/quatre-vingt-neuf-7fbc	Number	1.41	quatre-vingt-neuf
 fr/nonante-4c19	Number	0.7	nonante
 fr/les-bagages-du-vol-3259	Phrase	1.49	les bagages du vol
-fr/en-provenance-de-70ad	Phrase	1.34	en provenance de
+fr/en-provenance-692e	Phrase	1.13	en provenance
 fr/arrivent-sur-le-tapis-5c17	Phrase	1.7	arrivent sur le tapis
 fr/est-annule-45f0-end	Phrase	0.99	est annulé
 en/ajet-f615	Airline	0.49	AJet

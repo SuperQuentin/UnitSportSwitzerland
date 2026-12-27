@@ -264,8 +264,6 @@ public partial class AirTraffic
             if (h.Peers.Contains(peer)) { if (d > Rest && !(p.Aboard && f.Craft.Values.Any(c => c.Body is { } b && IsInstanceValid(b) && p.DeckOn == "v:" + b.Name))) { h.Peers.Remove(peer); RpcId(peer, MethodName.Here, (int)f.Index, (int)f.Epoch, true, ""); } }
             else if (d < Wake && h.Traffic != null && h.Running == null) { h.Peers.Add(peer); All(f, h, peer); }
         }
-        if (h.Peers.Count > 0) h.Peers.RemoveWhere(p => !Multiplayer.GetPeers().Contains((int)p));
-        if (_told.Count > 0) _told.RemoveWhere(p => !Multiplayer.GetPeers().Contains((int)p));
     }
 
     private bool Carries(Craft c) => c.Body is { } b && IsInstanceValid(b) && _aboard.Contains("v:" + b.Name);
