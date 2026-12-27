@@ -153,7 +153,7 @@ public partial class CdLibrary
         {
             var kept = LyricGate.Apply(events, LyricMoodRuntime.MusicEnergy(cd), r.Config.ExcitedMinEnergy, r.Config.CalmMaxEnergy);
             GD.Print($"[cd] lyrics CD {r.Id} scored: {kept.Length} event(s), {events.Length - kept.Length} dropped by the music gate");
-            return cd with { Lyrics = new LyricTimeline { ConfigHash = r.Hash, Scorer = r.Scorer, Events = kept } };
+            return cd with { Lyrics = new LyricTimeline { ConfigHash = r.Hash, Scorer = r.Scorer, Events = kept, Version = LyricGate.Current } };
         }
         // joined a server meanwhile (#2126): this computer's own list only
         if (!r.Personal && !Owns)
@@ -174,7 +174,7 @@ public partial class CdLibrary
 
     /// <summary>A timeline kept for playing but due again, also after a restart: its stamp cleared.</summary>
     private static LyricTimeline? Outdated(LyricTimeline? lyrics) =>
-        lyrics == null ? null : new LyricTimeline { Scorer = lyrics.Scorer, Events = lyrics.Events };
+        lyrics == null ? null : new LyricTimeline { Scorer = lyrics.Scorer, Events = lyrics.Events, Version = lyrics.Version };
 
     private static void DeleteTranscript(string directory, int id)
     {
