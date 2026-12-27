@@ -496,8 +496,8 @@ public static partial class InteriorGenerator
 
     /// <summary>
     /// Floor count and height. Uses the facade's own storeys where it has windows, so the inside
-    /// matches the outside; kinds drawn without windows get one tall floor. Never below 2.7 m —
-    /// the facade can afford a squat storey, a player walking under it cannot.
+    /// matches the outside; kinds drawn without windows get one tall floor. Never below
+    /// <see cref="BuildingMeshBuilder.MinStorey"/>: the facade keeps to it too, but for a solid too low for one storey.
     /// </summary>
     public static (float Height, int Count) Storeys(Building b)
     {
@@ -508,8 +508,8 @@ public static partial class InteriorGenerator
         if (count <= 0)
             return b.Kind is BuildingKind.Industrial or BuildingKind.Agricultural
                 ? (Math.Clamp(wall * 0.78f, 3.5f, 12f), 1)
-                : (Math.Clamp(wall * 0.78f, 2.7f, 4f), 1);
-        return (Math.Max(2.7f, height), Math.Min(count, MaxFloors));
+                : (Math.Clamp(wall * 0.78f, BuildingMeshBuilder.MinStorey, 4f), 1);
+        return (Math.Max(BuildingMeshBuilder.MinStorey, height), Math.Min(count, MaxFloors));
     }
 
     /// <summary>

@@ -73,7 +73,8 @@ Where the aircraft is, is air traffic's (`world/airport-flight`); this is who is
 - **Gone from the aircraft** for 2.5 s while it flies (logged off and back, the server restarted, fallen out): once it has left the ground
   they are put at the destination, before that in the street of the airport it leaves from. Who logs off in flight leaves no sleeper
   (`Sleepers.PeerLeft`): there is no place to lie down.
-- **The button**: G / X on the pad, a VR hand reaching out from the seat, or the phone's Flights page. It says where one will stand and asks once more
+- **The button**, from the moment one sits (#3075: with the doors still open it counts as if they had shut, `BoundFor`; with a ticket, another
+  flight's or none): G / X on the pad, a VR hand reaching out from the seat, or the phone's Flights page. It says where one will stand and asks once more
   (`PassengerTravelUi`, the focus on "Stay aboard"). The aircraft goes on with whoever else is in it.
 - **At an airport of this world** one is put 2.5 m inside the gate of the aircraft's stand (`PassengerPlaces.ArrivalAt`; any gate while no stand
   is given), held under `TravelCurtain` until the building is solid there; after 75 s on the ground outside instead.
