@@ -106,7 +106,7 @@ public partial class AirTrafficCheck : Node
     private void Begin(AirTraffic air, AirTraffic.Field field)
     {
         _minutes = Arg("--minutes", 60);
-        // without --date flights follow the real clock, and a small airport has none at night: said at once, not as "0 came, 0 left" (#3148)
+        // a small airport has hours without a flight, and without --date they follow the real clock, nights too: said at once, not as "0 came, 0 left" (#3148)
         DateTime from = AirTraffic.At(_started), to = from.AddMinutes(_minutes);
         if (AirportFlights.Book(field.Code)?.Between(from, to).Exists(x => x.Blocks >= from && x.Blocks < to && x is { Stand: not null, Cancelled: false }) != true)
         {

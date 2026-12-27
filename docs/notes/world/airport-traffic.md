@@ -94,7 +94,10 @@ The airport goes on, nobody is run over, and all of it is decided by the control
 - `HOUR=1 tools/airtrafficcheck.sh`: an hour at the test airport at eight times the speed, or at a real one with `WHERE`
   (stand clear of its taxi lines: aircraft stop for you; or on one, to see them go round). It fails on an open door without its stairs.
   By hand (`--airtrafficcheck hour`) give `--date` and `--time` too: without them flights follow the real clock, and the test airport has
-  none from 22:00 to 05:00 (#3148: "0 came, 0 left"; now it says so at once). Its first take-off after 12:00 is at 12:30:39.
+  none from 22:00 to 05:00. It is quiet at other times as well (none between 11:46 and 12:28): "0 due, 0 came, 0 left" was the quick
+  tier's own row, 20 minutes from 12:00, on any PC (#3148). It goes from 8:06 now, when two leave and one comes; the check says at once
+  when the timetable has nothing for it. **The game parks aircraft on four of that airport's eleven stands**, and its timetable is made for the
+  seven left: `SiteFacilities.Of(site, null)` in a test gives another one.
 - `--airtrafficshots [dir]`, windowed: pictures of each thing an aircraft does, with its pitch and its place on the runway in the log. The
   player goes to the touchdown zone for a landing: the ground is drawn finely only around the player.
 - A clock more than 60 s ahead of the controller (a jump, a machine that stood still) has the traffic laid out anew, every

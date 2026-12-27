@@ -815,17 +815,54 @@ public partial class AirportTrafficTests(ITestOutputHelper log)
         Assert.DoesNotContain(f.Traffic.Aircraft, a => a.Number == second.Number);
     }
 
-    /// <summary>The quick tier asks for a flight in, a pushback and a take-off: with twenty minutes from 12:00 none could ever leave (#3148).</summary>
-    [Fact]
+    /// <summary>
+    /// The quick tier's hour check wants a flight in, a pushback, a take-off and an aircraft near the player, who starts on the course's own
+    /// start. From 12:00 for twenty minutes it had none of them, on any PC (#3148): the test airport is quiet then. Set up here as the game does
+    /// it, with what stays parked there: that takes four of its stands and changes its timetable.
+    /// </summary>
+    [Theory]
     [Trait("Reads", "Repo")]
-    public void The_quick_check_lasts_until_a_flight_has_left()
+    [InlineData(90)]
+    [InlineData(270)]
+    public void The_quick_check_has_flights_to_look_at(double windFrom)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
         string row = File.ReadLines(Path.Combine(dir!.FullName, "tools", "lib", "checkmap.txt")).Single(l => l.Contains("--airtrafficcheck hour"));
         double Arg(string name) => double.Parse(row.Split(name + " ")[1].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
         Assert.Contains("--date 2027-07-15", row);
-        var said = Run(Open("LSXX", At(0).AddHours(Arg("--time") - 2)), Arg("--minutes"));   // Swiss summer time
+        DateTime start = At(0).AddHours(Arg("--time") - 2), end = start.AddMinutes(Arg("--minutes"));   // Swiss summer time
+
+        var place = CoursePlace.Flat(2583250, 1113250);   // SpawnPoint's
+        var site = FixtureAirport.Site(place);
+        var all = FixtureAirport.Plan(place).Airports.Single().Stands;
+        var stay = all.Where(s => s.Use != UnitSport.Terrain.Format.StandUse.Airliner).Concat(all.Where(s => s.Use == UnitSport.Terrain.Format.StandUse.Airliner).Take(1)).ToList();
+        var bridges = SiteBridges.Of(site);
+        var fac = SiteFacilities.Of(site, null, new ParkedAircraft(site, stay, bridges.ByStand.Keys.ToHashSet()), bridges)!;
+        Assert.Equal(7, fac.Usable.Count);   // what the game says as it loads it
+        var lib = new FlightLibrary(FlightLibrary.Recorded(Assembly.GetExecutingAssembly()));
+        lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
+        var book = lib.Book(fac.Airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(start), []))!;
+        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Standing = fac.Standing, Wind = _ => (windFrom, 8), BridgeTime = bridges.Seconds, Posts = bridges.Posts };
+        t.Reset(start);
+        log.WriteLine($"{t.Aircraft.Count} aircraft at {start:HH:mm} UTC");
+        var spawn = site.FromGeo(all[0].Place.LatDeg, all[0].Place.LonDeg);   // (metres east and north: the start is as far from this stand as its notation says)
+        spawn = new SitePoint(spawn.X + place.StartE - all[0].E, spawn.Y + place.StartN - all[0].N);
+        var said = new List<TrafficEvent>();
+        bool near = false;
+        while (t.Now < end)
+        {
+            t.Step(t.Now.AddSeconds(0.5), Nothing);
+            said.AddRange(t.Drain());
+            near |= t.Aircraft.Any(a => a.V < 1 && a.Pose.H < 1 && new SitePoint(a.Pose.X, a.Pose.Y).DistanceTo(spawn) < 130);   // (a body is there within 150 m)
+        }
+        foreach (var e in said) log.WriteLine($"{e}");
         foreach (var kind in new[] { TrafficEventKind.OnBlocks, TrafficEventKind.Pushback, TrafficEventKind.Airborne }) Assert.Contains(said, e => e.Kind == kind);
+        Assert.True(near, "nothing near the player");
+        // the check's own question: whoever is due till a quarter of an hour before its end has come or left
+        DateTime from = start.AddMinutes(1), to = end.AddMinutes(-15);
+        var due = book.Between(from, to).Where(x => x.Blocks > from && x.Blocks < to && x is { Stand: not null, Cancelled: false }).ToList();
+        Assert.NotEmpty(due);
+        foreach (var x in due) Assert.Contains(said, e => e.Flight == x.Id && e.Kind == (x.Direction == FlightDirection.Arrival ? TrafficEventKind.OnBlocks : TrafficEventKind.Pushback));
     }
 }
