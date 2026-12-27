@@ -78,7 +78,7 @@ without 12 GB free, then queues again. `bash tools/lib/guard.sh status` shows it
   the pictures, and `compare` rebuilt against its TerrainFormat. Main's later commits up to `3a96c05fb` touch no tool (#3079,
   #3100: the game only). A later merge that touches `tools/TerrainPreprocessor`, `tools/RoadGen` or `tools/TerrainFormat`
   means a `git checkout --detach origin/main` and a rebuild there (#3105, merged solids taking the largest building's record,
-  would be one). The script runs at below-normal priority, waits for 6 GB of
+  would be one). **Moved Dec 27 to `4c86a7c7f` (#3105 in), rebuilt.** The script runs at below-normal priority, waits for 6 GB of
   free RAM before each step, and keeps `<step>.done` markers so that a restart resumes, as `rebuild2374/run.sh` does.
 - **Peak memory:** each step's peak working set is logged. Today's runs logged it only for the leaf stages; the script samples
   the step's process every 10 s.
@@ -97,6 +97,24 @@ without 12 GB free, then queues again. `bash tools/lib/guard.sh status` shows it
 - **Runtime only:** #3029 (a leaf's own street trees), #3061 (shutters), #3079, #3081, #3100. No rebuild needed for them.
 - **`check-release.sh`** no longer counts Godot's leak report at exit or the NPC talk tally as load errors (6b5baf8dc).
   The dry run with v0.294.0 loaded Saillon, Gy and Hermance with none. Carouge was stopped by the guard for RAM.
+
+### #3105: a merged solid told by the largest building in it (expected changes)
+
+C2 now takes a merged solid's kind, storeys, year and period from the largest building's register record in it.
+Its geometry and its EGID stay.
+- **Expected (E's numbers on B4):** about 2,600 solids get other details, about 2,400 of them another kind, storeys or
+  year. 922 get windows and 11 lose theirs.
+- **`compare` checks it solid by solid** (Dec 27):
+  - each leaf's solids, in order, must keep their EGID and triangle count, and a difference is a stop;
+  - it counts "solids with another kind, storeys or year" (and each apart), to set against the 2,400.
+  - It cannot count windows: those are the mesh's.
+- **The log:** C2 logs `N told by a larger building in them`, and `run.sh` sums it in its last lines. A town with 0 means
+  the rule did not run.
+- **Picture:** check 4 gains `mermillod`, Avenue Cardinal-Mermillod 36-40 in Carouge (EGID 2034817), looking up at it.
+  Today it is a grey cube; staged, it must have nine storeys with windows.
+- **E's trap:** F5 (`--building-years`) re-reads each flat building's years by its EGID, so on the staged flat tiles a
+  merged solid gets its old record's year back. Those tiles are never swapped, but C2's `--settlement-tiles` samples
+  them for the class grid. That is a small mismatch in the years the classes count, and no stop.
 
 ### The five signals (647 against 642)
 
