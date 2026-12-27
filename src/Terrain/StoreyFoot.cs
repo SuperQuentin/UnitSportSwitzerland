@@ -1,0 +1,53 @@
+using System;
+
+namespace UnitSport.Terrain;
+
+/// <summary>
+/// Where a solid's storeys stand (#2777). A solid's walls all run down to its base, and on a slope the preprocessor's base
+/// can be the low side's ground: a facade counted from it filled 10 to 80 m of wall under the real storeys with false ones
+/// (557 solids over 6 m on the issue's survey; 4,649 on D:'s 626 tiles, 76 % of that wall the window grid). The storeys'
+/// height is the larger of the register's floors (<see cref="Storey"/> each and <see cref="Attic"/> over them) and the
+/// solid's median eave over the ground under it; the storeys stand that far under the median eave. A foot less than
+/// <see cref="MinRaise"/> over the floor is the floor: the register's storeys fill the height down to the low side, or the
+/// slope is a street's (#2271's lift and #2423's semi-basement have it). Under the foot the wall is a footing
+/// (BuildingMeshBuilder.FootingFlags): one storey of windows on a run whose ground falls <see cref="SemiDrop"/> or more
+/// under the foot, as a slope house's lower floor open downhill, and below that its plinth.
+/// </summary>
+public static class StoreyFoot
+{
+    /// <summary>Metres: a register floor's height, and the attic band over the top one (the issue's survey measure).</summary>
+    public const float Storey = 3.3f, Attic = 1f;
+
+    /// <summary>Metres the storeys' foot must stand over the floor before the facade moves up to it.</summary>
+    public const float MinRaise = 2f;
+
+    /// <summary>Metres a wall run's ground falls under the foot before its first storey down has windows (the lower floor open downhill).</summary>
+    public const float SemiDrop = 2f;
+
+    /// <summary>Metres of wall the storeys keep over their foot at the least: under it the solid is too small to move.</summary>
+    public const float MinWall = 3f;
+
+    /// <summary>
+    /// The height the storeys' foot stands at, or <paramref name="floorY"/> when they stand on the floor.
+    /// <paramref name="eaves"/> and <paramref name="grounds"/> pair each roof face's lowest point with the ground under it.
+    /// Sorts both spans in place.
+    /// </summary>
+    public static float Of(int floors, float floorY, float maxY, Span<float> eaves, Span<float> grounds)
+    {
+        int n = Math.Min(eaves.Length, grounds.Length);
+        if (n == 0) return floorY;
+        eaves = eaves[..n];
+        grounds = grounds[..n];
+        // the median eave over the ground, then the median eave: the over is taken before the sort breaks the pairs
+        for (int i = 0; i < n; i++) grounds[i] = eaves[i] - grounds[i];
+        grounds.Sort();
+        eaves.Sort();
+        float over = grounds[n / 2], eave = eaves[n / 2];
+        float height = Math.Max(floors > 0 ? floors * Storey + Attic : 0f, over);
+        float foot = eave - height;
+        return foot - floorY < MinRaise || maxY - foot < MinWall ? floorY : foot;
+    }
+
+    /// <summary>Whether a wall run whose lowest ground is <paramref name="ground"/> shows a storey of windows under the foot.</summary>
+    public static bool Semi(float foot, float ground) => foot - ground >= SemiDrop;
+}

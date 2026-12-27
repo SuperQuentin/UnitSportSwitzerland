@@ -211,9 +211,11 @@ public static class Balconies
     /// (a neighbour's, or a lower wing's) is under or around it, and on the first storey over a door with a sign or a
     /// shop front (its sign hangs there) or a door too tall for it.
     /// </summary>
+    /// <param name="foot">Where the storeys stand: the solid's base, or a slope solid's raised storey foot (#2777).</param>
     public static List<Balcony> Plan(Building b, int index, BalconyStyle style, float storey, int count, IReadOnlyList<RunFrame> runs, RoofCover cover,
-        IReadOnlyList<DoorGap>? doors = null)
+        IReadOnlyList<DoorGap>? doors = null, float? foot = null)
     {
+        float baseY = foot ?? b.MinY;
         var plan = new List<Balcony>();
         if (style.Kind == BalconyKind.None) return plan;
         if (count < 2 || storey < 2.2f) return plan;
@@ -298,7 +300,7 @@ public static class Balconies
             for (int k = 1; k < count; k++)
             {
                 if (house && sunOnly && housePlaced >= 2) break;
-                float floor = b.MinY + k * storey;
+                float floor = baseY + k * storey;
                 bool top = k == count - 1;
                 // French rails on a whole storey at once (the piano nobile always), flower boxes on some windows
                 bool frenchRow = style.Kind == BalconyKind.French && (k == 1 || Odds((uint)index * 31u + (uint)k, 7) < 0.4f);

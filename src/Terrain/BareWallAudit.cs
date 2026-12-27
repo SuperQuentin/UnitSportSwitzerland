@@ -23,7 +23,10 @@ public static class BareWallAudit
 
     /// <summary>The reasons a wall triangle is dressed as it is, in the CSV's column order.</summary>
     private static readonly string[] Reasons =
-        ["windows", "look", "no storeys", "too short", "garage", "blind hall", "castle", "party"];
+        ["windows", "look", "no storeys", "too short", "garage", "blind hall", "castle", "party", "footing"];
+
+    /// <summary>The reason of a wall's part under its facade's storeys' foot (facade v &lt; 0): a plinth or footing, #2777's fix.</summary>
+    private const int Footing = 8;
 
     private const float Storey = 3.3f, PartyReach = 0.5f, MinFootArea = 20f;
 
@@ -48,7 +51,7 @@ public static class BareWallAudit
         ids.Sort((a, b) => string.CompareOrdinal(a.ToString(), b.ToString()));
 
         var inv = CultureInfo.InvariantCulture;
-        var csv = new StringBuilder("tile,bi,egid,kind,floors,year,storeys_m,excess_m,foot_m2," + string.Join(',', Reasons.Select(r => r.Replace(' ', '_'))) + ",look\n");
+        var csv = new StringBuilder("tile,bi,egid,kind,floors,year,storeys_m,excess_m,foot_m2," + string.Join(',', Reasons.Select(r => r.Replace(' ', '_'))) + ",look_name,x,z\n");
         var total = new double[Reasons.Length];
         var buckets = new int[4];   // excess over 3, 6, 10, 20 m
         var bucketFoot = new double[4, Reasons.Length];
@@ -98,6 +101,15 @@ public static class BareWallAudit
                     if (area < 0.05f) continue;
                     excess = Mathf.Max(excess, footTop - g);
                     int reason = Against(tile, tops, bi, centre, nh.Normalized()) ? 7 : ReasonOf(mesh, k, b);
+                    // the facade's own foot: under it (v < 0) the wall is its plinth or footing, not storeys
+                    float baseY = FacadeBase(mesh, k);
+                    if (reason != 7 && reason != 6 && baseY > g)
+                    {
+                        float under = BandArea(a, c, d, g, Mathf.Min(footTop, baseY));
+                        foot[Footing] += under;
+                        area -= under;
+                        if (area < 0.05f) continue;
+                    }
                     foot[reason] += area;
                 }
                 double sum = foot.Sum();
@@ -114,7 +126,11 @@ public static class BareWallAudit
                 string look = LookName(tile, types, bi, b);
                 csv.Append(string.Create(inv, $"{id},{bi},{b.Egid},{b.Kind},{b.Floors},{b.YearBuilt},{storeys:F1},{excess:F1},{sum:F0}"));
                 foreach (var f in foot) csv.Append(string.Create(inv, $",{f:F0}"));
-                csv.Append(',').Append(look).Append('\n');
+                // where it stands, tile-local metres (east from the tile's west edge, south from its north edge)
+                var mid = Vector3.Zero;
+                for (int t = 0; t < b.TriangleCount; t++) { var (p0, p1, p2) = b.Tri(t); mid += p0 + p1 + p2; }
+                mid /= Math.Max(1, b.TriangleCount * 3);
+                csv.Append(',').Append(look).Append(string.Create(inv, $",{mid.X:F0},{mid.Z:F0}")).Append('\n');
             }
         }
         string outDir = System.IO.Path.GetDirectoryName(outPath) ?? ".";
@@ -136,6 +152,15 @@ public static class BareWallAudit
         GD.Print($"[barewalls] solids with 3 m or more: {outPath}");
         GD.Print("RESULT barewallaudit PASS");
         return 0;
+    }
+
+    // the height a wall triangle's facade v counts from (v = (y - base) / storey), or -inf without a storey grid
+    private static float FacadeBase(BuildingMeshBuilder.MeshData mesh, int k)
+    {
+        float storey = mesh.Frames[k * 4 + 2];
+        var uv = mesh.Uvs[k];
+        if (storey <= 0f || mesh.Uv2s[k].Y >= 4f || uv.Y == -1f && mesh.Uvs[k + 1].Y == -1f && mesh.Uvs[k + 2].Y == -1f) return float.NegativeInfinity;
+        return mesh.Vertices[k].Y - uv.Y * storey;
     }
 
     // the triangle's dress, as WallWhy reads it from the mesh: its window grid (v >= 0 somewhere), its flag, its look

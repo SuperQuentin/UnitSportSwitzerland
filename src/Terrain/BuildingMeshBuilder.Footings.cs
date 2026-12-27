@@ -222,7 +222,8 @@ public static partial class BuildingMeshBuilder
     }
 
     /// <summary>A lifted building's walls as its footings continue them (#2423): its runs, storey, colour and semi-basement runs.</summary>
-    private sealed record PlinthFront(List<WallRun> Runs, float Storey, int Count, Color Wall, HashSet<(float, float, float)>? Semi);
+    private sealed record PlinthFront(List<WallRun> Runs, float Storey, int Count, Color Wall, HashSet<(float, float, float)>? Semi,
+        float Base, bool Raised);
 
     /// <summary>
     /// The facade a building's footings continue (#2423), or null where they stay plain footings: a building with a window
@@ -239,12 +240,16 @@ public static partial class BuildingMeshBuilder
         if (type == BuildingType.Ikea || Venues.Planned(Venues.HallOf(types, bi))) return null;
         var (storey, count) = Storeys(b);
         if (count <= 0 || storey <= 0f || !TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))) return null;
+        // the wall's own storey foot (#2777), as Build raised it
+        var (foot, raisedStorey, raisedCount, raised) = FacadeStoreys(tile, b, ground, storey, count, type == BuildingType.None, new(), new());
+        if (raised) (storey, count) = (raisedStorey, raisedCount);
         var runs = new List<WallRun>();
         WallRuns(b, float.MaxValue, runs);
-        var semi = SemiBasements(tile, b, float.MaxValue, runs, ground);
+        var semi = raised ? SemiBasements(tile, b, float.MaxValue, runs, ground, foot, StoreyFoot.SemiDrop)
+            : SemiBasements(tile, b, float.MaxValue, runs, ground, b.FloorY, SemiBasementDrop);
         var wall = WallColor(KindOf(b, type), b.YearBuilt, type).SrgbToLinear();
         wall.A = 1f;   // no regional look or Ontario code: under the floor the shader draws the plinth
-        return new PlinthFront(runs, storey, count, wall, semi);
+        return new PlinthFront(runs, storey, count, wall, semi, foot, raised);
     }
 
     /// <summary>
@@ -263,7 +268,8 @@ public static partial class BuildingMeshBuilder
             bool hasA = Near(a, ft.A) || Near(c, ft.A) || Near(d, ft.A), hasB = Near(a, ft.B) || Near(c, ft.B) || Near(d, ft.B);
             if (!hasA || !hasB) continue;
             float flag = run.Scale == 0f ? BlankWallFlag
-                : front.Semi != null && front.Semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)) ? SemiBasementFlag : 0f;
+                : front.Semi != null && front.Semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)) ? (front.Raised ? RaisedSemiFlag : SemiBasementFlag)
+                : front.Raised ? RaisedFootFlag : 0f;
             var p0 = new Vector3(ft.A.X, ft.GroundA - ft.Below, ft.A.Z);
             var p1 = new Vector3(ft.B.X, ft.GroundB - ft.Below, ft.B.Z);
             // as Quad: both windings, a footing seen from either side
@@ -271,7 +277,7 @@ public static partial class BuildingMeshBuilder
             {
                 sink.V.Add(p);
                 sink.C.Add(front.Wall);
-                sink.Uv.Add(FacadeUv(p, run, b.FloorY, front.Storey));
+                sink.Uv.Add(FacadeUv(p, run, front.Base, front.Storey));
                 sink.Uv2.Add(new Vector2(front.Count, flag));
                 sink.Frames.Add(run.Tangent.X); sink.Frames.Add(run.Tangent.Z); sink.Frames.Add(front.Storey); sink.Frames.Add(0f);
             }
