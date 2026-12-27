@@ -428,22 +428,53 @@ public sealed class AccessRoutes
     private void Search(SiteKerb kerb, bool quiet = false)
     {
         var goals = new List<Edge>();
+        foreach (double reach in KerbReach)
+        {
+            goals = Along(kerb, reach);
+            if (goals.Count > 0) break;
+        }
+        if (goals.Count == 0 && !quiet) Notes.Add("the kerb lies on no road");
+        SearchFrom(goals);
+    }
+
+    /// <summary>
+    /// How far beside a kerb the road that serves it may lie, metres: the first that finds one. The kerb and the road are two surveys', up to
+    /// 20 m apart where a forecourt is wide (#3096).
+    /// </summary>
+    private static readonly double[] KerbReach = [6, 12, 25];
+    /// <summary>A road turned more than this from the kerb crosses it, degrees; and one this much further off than the nearest is another street, metres.</summary>
+    private const double KerbTurn = 35, KerbNext = 3;
+
+    /// <summary>The edges that run along a kerb within some metres of it, driven as the kerb is; a stub that only crosses it is none.</summary>
+    private List<Edge> Along(SiteKerb kerb, double reach)
+    {
         // (step by step: the road may be cut anywhere along it)
         var line = LandsideRules.Every(kerb.Line, 4).ToList();
-        // the edges the kerb lies on, driven as the kerb is; arriving at the head of one is arriving
         double heading = line[0].HeadingTo(line[^1]);
+        var found = new List<(Edge Edge, double Off)>();
         foreach (var e in _out.SelectMany(o => o))
         {
             if (e.Road.Layer != kerb.Layer) continue;
-            int on = line.Count(p => SiteGeometry.NearestOnLine(e.Line, p).Distance < 6);
+            int on = 0;
+            double off = 0;
+            foreach (var p in line)
+            {
+                if (!e.May(p, reach)) continue;
+                double s = KerbPlan.Project(e.Line, p, out double far);
+                if (far >= reach) continue;
+                double turn = SiteGeometry.AngleBetween(AccessWalks.Along(e.Line, s).Heading, AccessWalks.Along(kerb.Line, KerbPlan.Project(kerb.Line, p, out _)).Heading);
+                if (Math.Min(turn, 180 - turn) > KerbTurn) continue;
+                (on, off) = (on + 1, off + far);
+            }
             if (on < 2 && on < line.Count) continue;
             var (a, b) = (KerbPlan.Project(e.Line, line[0], out _), KerbPlan.Project(e.Line, line[^1], out _));
             // (against the mapped way only where the road is driven no other: what the leaves say of a one-way street is what is driven)
             if (e.Back != null && (b < a || SiteGeometry.AngleBetween(heading, e.Line[0].HeadingTo(e.Line[^1])) > 120 && e.Length < 200)) continue;
-            goals.Add(e);
+            found.Add((e, off / on));
         }
-        if (goals.Count == 0 && !quiet) Notes.Add("the kerb lies on no road");
-        SearchFrom(goals);
+        if (found.Count == 0) return [];
+        double least = found.Min(f => f.Off);
+        return found.Where(f => f.Off < KerbReach[0] || f.Off < least + KerbNext).Select(f => f.Edge).ToList();
     }
 
     private void SearchFrom(List<Edge> goals)
