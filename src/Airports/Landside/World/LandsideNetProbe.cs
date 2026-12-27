@@ -155,7 +155,8 @@ public partial class LandsideNetProbe : ChatProbe
             Vector3 W(int i) => Me!.Origin!.ToWorld(line[i]);
             Me!.PlaceAt(W(0) + Vector3.Up * 1.2f, 0);
             await Seconds(3);
-            await Until(() => Me is { } me && me.IsOnFloor(), 40);
+            // (the first thing asked for: the world there is still being built)
+            if (!await Until(() => Me is { } me && me.IsOnFloor(), 180)) { Expect(false, $"ground under the way in: at {Me!.GlobalPosition}, the road at {W(0)}"); continue; }
             var way0 = W(1) - W(0);
             Me!.PlaceAt(W(0) + Vector3.Up * 1.2f, Mathf.Atan2(-way0.X, -way0.Z));
             await Until(() => Me!.IsOnFloor(), 10);
