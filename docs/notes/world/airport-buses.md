@@ -5,6 +5,12 @@ A flight on a stand without a bridge is boarded and left by its own buses. Nothi
 
 - **Where it stops**: before the gate's own door. `BusDoors.Of(site)` takes the doors (`DoorKind.Apron`) from the terminals' plans, so sign, pass and bus
   agree. A door in a corner no bus gets into is served from the nearest stop of the same building within 120 m (`ApronBuses.Round`).
+- **The door is where a bus gets to** (#3082): `BusWalls.Of(site)` tries the mapped bus gates, then the walls near them; a place counts when a bus stands there and
+  drives to stands all over the airport and back (`BusReach`: four, far apart). The plan puts its bus doors at those places (`TerminalInput.BusWalls`), has no more
+  doors than they serve (one lounge for many stands), and a building with none leaves the remote stands to those that have one (`TerminalPlace.Homes`). Everything
+  that names the gate asks `TerminalPlace.BusGates`, so board, pass, sign, door, bus and bot follow. Once for a site, on a worker: Zurich 7 to 11 s on a busy PC, Geneva 2 to 3 s.
+- **A stop near the door says nothing about a bus**: with every door 6 m from a stop, no bus drove at all, for the buses' park had no way out. Count
+  the flights with a bus (`RampPoolTests.ABusComesToTheDoorOfEveryFlightARoadLeadsTo`). The park is where the drives to the stands are shortest.
 - **When its doors are open**: `BusTrip` (one bus with a flight's people): `In`, `Out` (s of the clock), `Open(t)` the side (1 right, −1 left),
   `Aboard(t)` how many are in it. A bus somebody holds up keeps its own clock (`ApronBusHost.Clock`), its doors go by that.
 - **Walked into**: `ApronBusHost` is an `IDeckHost` (as a tram's section), key `t:bus_<ICAO>_<flight>_<when its run begins>`, so a rider's deck place is
@@ -15,7 +21,8 @@ A flight on a stand without a bridge is boarded and left by its own buses. Nothi
 - **The gate's door** (`BusGate`, `DoorKind.Apron`): two leaves; from inside while a flight of its stands boards (boarding to off blocks) or 50 min after a
   landing, from outside always. Open to everybody then, as a jet bridge's; the guards see to who has no pass.
 - **No mast before a bus door**: a floodlight mast keeps `AirfieldLights.BusRoom` (14 m) from the walls of a building with bus gates. One 4 m out sent
-  the stop 50 m along the wall; at 8 to 11 m the bus stopped and could not turn away. Which wall has the door only the slow terminal plan knows.
+  the stop 50 m along the wall; at 8 to 11 m the bus stopped and could not turn away. Of every building that may have buses (`TerminalPlace.BusBuildings`):
+  which have them in the end hangs on where a bus gets to, and that on the masts.
 - **A stop further off** (over 20 m from the gate's door, where walls leave no room): the words name it, "outside gate F65, 45 m from gate C59" (`BusWords.StopOf`).
 - **They make room for players** (`BusRoom`): the drawn passengers are nothing solid, so who stands in the bus steps 0.55 m aside and who walks to it goes
   round, on each peer by where it sees the players; else one looks out from inside of them. The check measures it (`room round the eye`).
@@ -29,6 +36,8 @@ A flight on a stand without a bridge is boarded and left by its own buses. Nothi
   before or after their moment at its door, whichever door it is, so the file on the stairs never closes up.
 - **Server**: plans the buses only once one of its bots asks (`AirRamp.BusesOf`), without a model (`ServiceView.Begin(bare: true)`).
 - **Bots**: `BotBusTrip`, from the reader to the seat.
+- **No bus**: stands beyond a runway (Zurich's W: no service vehicle crosses one), so flights get them only when every other is taken (`BusWalls.Cut`,
+  `StandSpot.Cut`: 47 flights a day before, about 10 since); and corners without room (Geneva's PC2, PC3).
 - **Not there**: seats in the bus (one stands), a driver one can talk to, a stop on request.
 
 Checks: `BusTripTests`; `tools/apronbuscheck.sh` (a server, two riders who must see each other in the bus, a bot; `SOLO=1 SHOTS=<dir>` for pictures).

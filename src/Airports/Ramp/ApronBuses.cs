@@ -62,7 +62,7 @@ public sealed class ApronBuses
     {
         (_roads, _site, _doors) = (roads, roads.Site, doors ?? []);
         foreach (var d in _doors) foreach (string s in d.Stands) _doorOf[s] = d;
-        _terminals = Served(_site);
+        _terminals = Terminals(_site);
         if (!_site.Stands.Any(NeedsBus)) return;
         FindKerbs();
         FindPark();
@@ -71,63 +71,72 @@ public sealed class ApronBuses
     /// <summary>Whether people are driven to a stand: a passengers' stand away from the terminals, further from every gate than one walks.</summary>
     public bool NeedsBus(SiteStand s) => NeedsBus(_site, _terminals, s);
 
-    /// <param name="terminals"><see cref="Served"/>.</param>
-    public static bool NeedsBus(AirportSite site, List<SiteTerminal> terminals, SiteStand s)
+    /// <summary>The stands of an airport that people are driven to.</summary>
+    internal static List<SiteStand> Remote(AirportSite site) => Terminals(site) is var all ? [.. site.Stands.Where(s => NeedsBus(site, all, s))] : [];
+
+    internal static List<SiteTerminal> Terminals(AirportSite site)
+    {
+        var small = Terminal.TerminalFit.Small(site);
+        return [.. site.Terminals.Where(t => !small.Contains(t.Id))];
+    }
+
+    internal static bool NeedsBus(AirportSite site, List<SiteTerminal> terminals, SiteStand s)
     {
         if (s.Use != ApronUse.Passenger || s.Kind != StandKind.Remote || terminals.Count == 0) return false;
         if (site.JetBridges.Any(b => b.Stand == s.Id) || site.Gates.Any(g => g.Stand == s.Id)) return false;
         return !terminals.Any(t => t.Outline.Outer.Count > 2 && SiteGeometry.NearestOnRing(t.Outline.Outer, s.At).Distance < Walk);
     }
 
-    /// <summary>The terminals passengers walk from.</summary>
-    public static List<SiteTerminal> Served(AirportSite site)
-    {
-        var small = Terminal.TerminalFit.Small(site);
-        return [.. site.Terminals.Where(t => !small.Contains(t.Id))];
-    }
-
     // ---- places ---------------------------------------------------------------------------------------
 
-    private bool Stands(in RampPose p, float gap = 0.4f) =>
-        _roads.Hits(new RampBox(p, Bus.Rear, Bus.Front, Bus.Width), Bus.Height, gap) == null
-        && _roads.Paved(p.Move(-Bus.Rear).At) && _roads.Paved(p.At) && _roads.Paved(p.Move(Bus.Front).At);
+    private bool Stands(in RampPose p, float gap = 0.4f) => Stands(_roads, p, gap);
+    internal static bool Stands(ServiceRoads roads, in RampPose p, float gap = 0.4f) =>
+        roads.Hits(new RampBox(p, Bus.Rear, Bus.Front, Bus.Width), Bus.Height, gap) == null
+        && roads.Paved(p.Move(-Bus.Rear).At) && roads.Paved(p.At) && roads.Paved(p.Move(Bus.Front).At);
+
+    /// <summary>A way up to a wall where the apron's edge is mapped short of it.</summary>
+    internal static void Open(ServiceRoads roads, SitePoint wall, double facing)
+    {
+        if (Short(roads, wall, facing)) roads.Join(ServiceRoads.Pose(wall, facing), 9);
+    }
+    internal static bool Short(ServiceRoads roads, SitePoint wall, double facing) =>
+        ServiceRoads.Pose(wall, facing) is var o && (!roads.Paved(o.Move(5).At) || !roads.Paved(o.Move(5, 8).At) || !roads.Paved(o.Move(5, -8).At));
 
     private void FindKerbs()
     {
         // behind the aircraft that need one: where a bus of theirs drives by
         var hubs = _site.Stands.Where(NeedsBus).SelectMany(Hubs).ToList();
+        BusReach? reach = null;
         BusKerb? Try(SitePoint wall, double facing, string terminal, string? gate)
         {
-            int tries = 0;
             // near one that is there already: it is the same stop
             if (Kerbs.FirstOrDefault(k => k.Pose.Move(Middle).At.DistanceTo(ServiceRoads.Pose(wall, 0).At) < 15) is { } same)
             {
                 if (gate != null) same.Gates.Add(gate);
                 return same;
             }
+            var could = new List<(RampPose At, int Side)>();
             foreach (float off in new[] { 3.2f, 4.5f, 6f, 8f, 11f })
                 foreach (float along in new[] { 0f, 5f, -5f, 10f, -10f })
                     foreach (int way in new[] { 1, -1 })
                     {
                         var p = ServiceRoads.Pose(wall, facing).Move(off, along);
                         p = new RampPose(p.At, RampPose.Wrap(p.Heading + way * MathF.PI / 2)).Move(-Middle);
-                        if (!Stands(p) || Kerbs.Any(k => At(k.Pose).Touches(At(p), 1.5f))) continue;
-                        if (++tries > 6) return null;
-                        if (!Joined(p, hubs)) continue;
-                        Kerbs.Add(new BusKerb(p, terminal, gate == null ? [] : [gate]) { Side = way });
-                        return Kerbs[^1];
+                        if (could.Count < 6 && Stands(p) && !Kerbs.Any(k => At(k.Pose).Touches(At(p), 1.5f))) could.Add((p, way));
                     }
-            return null;
+            // the first that serves stands all over the airport, else some near it (#3082)
+            reach ??= new BusReach(_roads, _site.Stands.Where(NeedsBus));
+            int at = could.FindIndex(c => reach.Serves(c.At));
+            if (at < 0) at = could.FindIndex(c => Joined(c.At, hubs));
+            if (at < 0) return null;
+            Kerbs.Add(new BusKerb(could[at].At, terminal, gate == null ? [] : [gate]) { Side = could[at].Side });
+            return Kerbs[^1];
         }
         if (_doors.Count > 0)
         {
-            // before the building's own doors; the apron's edge is mapped short of many a wall
-            void Open(SitePoint wall, double facing)
-            {
-                var out_ = ServiceRoads.Pose(wall, facing);
-                if (!_roads.Paved(out_.Move(5).At) || !_roads.Paved(out_.Move(5, 8).At) || !_roads.Paved(out_.Move(5, -8).At)) _roads.Join(out_, 9);
-            }
-            foreach (var d in _doors) Open(d.At, d.Facing);
+            // before the building's own doors
+            BusWalls.Open(_roads);
+            foreach (var d in _doors) Open(_roads, d.At, d.Facing);
             foreach (var d in _doors)
                 if ((Kerbs.Count < KerbsMost ? Try(d.At, d.Facing, d.Terminal, d.Name) : null) is { } kerb) _kerbOf[d] = kerb;
             // a door walled in by the buildings round it: where bus gates of the same building are mapped, those of the same name first
@@ -138,7 +147,8 @@ public sealed class ApronBuses
                     .OrderBy(g => g.Ref == d.Name ? 0 : 1).ThenBy(g => (int)g.At.DistanceTo(d.At)).ThenBy(g => g.Id, StringComparer.Ordinal).Take(4))
                 {
                     if (Kerbs.Count >= KerbsMost) break;
-                    Open(g.At, g.Facing);
+                    Open(_roads, g.At, g.Facing);
+                    reach = null;
                     if (Try(g.At, g.Facing, d.Terminal, d.Name) is not { } kerb) continue;
                     _kerbOf[d] = kerb;
                     break;
@@ -172,7 +182,7 @@ public sealed class ApronBuses
     }
 
     /// <summary>On the lane behind a stand's aircraft, one way and the other.</summary>
-    private static IEnumerable<RampPose> Hubs(SiteStand s)
+    internal static IEnumerable<RampPose> Hubs(SiteStand s)
     {
         var p = ServiceRoads.Pose(s.At, s.Heading).Move(-RampYard.Largest(s.Size).Length - 14);
         yield return new RampPose(p.At, RampPose.Wrap(p.Heading + MathF.PI / 2)).Move(-Middle);
@@ -319,7 +329,25 @@ public sealed class ApronBuses
         var middle = Vector2.Zero;
         foreach (var k in Kerbs) middle += k.Pose.At / Kerbs.Count;
         var taken = Kerbs.Select(k => new RampBox(k.Pose, Bus.Rear + 8, Bus.Front + 8, Bus.Width + 4)).ToList();
-        Park.AddRange(ServicePark.Rows(_roads, Bus, middle, Kerbs.Select(k => k.Pose.Heading).Distinct().Take(3), want, taken, Kerbs[0].Pose));
+        // between the stops, else by one of them: where the buses have the shortest ways to the stands and back. Asked for the stop alone, it was
+        // a place they did not get out of, or one a dock away on the only lane round it (#3082)
+        FindStops(_site.Stands.Where(NeedsBus).Select(s => (s.Id, RampYard.Largest(s.Size))));
+        var stops = _site.Stands.Where(NeedsBus).Select(s => (s.Id, Stop: Stops(s, RampYard.Largest(s.Size)).FirstOrDefault())).Where(s => s.Stop != null)
+            .Where(s => Kerbs.Exists(k => To(k.Pose, s.Stop!, s.Id) != null)).ToList();
+        const float none = 5000;
+        float best = float.MaxValue;
+        foreach (var (near, work) in Kerbs.Select(k => (k.Pose.At, k.Pose)).Prepend((middle, Kerbs[0].Pose)))
+        {
+            // one of the last stop's is as good as this one's
+            if (Park.Count > 0 && Park.Exists(p => p.At.DistanceTo(near) < 60)) continue;
+            var rows = ServicePark.Rows(_roads, Bus, near, Kerbs.Select(k => k.Pose.Heading).Distinct().Take(3), want, taken, work);
+            if (rows.Count == 0) continue;
+            float far = stops.Sum(s => (To(rows[0], s.Stop!, s.Id)?.Length ?? none) + (From(s.Stop!, rows[0], s.Id)?.Length ?? none)) * (rows.Count >= want / 2 ? 1 : 2);
+            if (far >= best) continue;
+            best = far;
+            Park.Clear();
+            Park.AddRange(rows);
+        }
     }
 
     /// <summary>The stops of many aircraft side by side, each worker on roads of its own: what is found does not
@@ -439,15 +467,18 @@ public sealed class ApronBuses
     public readonly List<BusTrip> Trips = [];
 
     /// <summary>The kerbs a stand's buses use, the nearest first: of its flight's gate when that is a bus gate.</summary>
-    private IEnumerable<BusKerb> KerbsFor(SiteStand s, string? gate)
+    /// <param name="far">Those further from its door than one walks along a building; null: all.</param>
+    private IEnumerable<BusKerb> KerbsFor(SiteStand s, string? gate, bool? far = null)
     {
         // before the door its passengers come out of, or the next one along the wall
         if (_doorOf.TryGetValue(s.Id, out var door))
         {
             var (wall, mine) = (ServiceRoads.Pose(door.At, 0).At, _kerbOf.GetValueOrDefault(door));
-            return Kerbs.OrderBy(k => k == mine ? 0 : 1).ThenBy(k => (int)k.Pose.Move(Middle).At.DistanceTo(wall)).Take(5);
+            return Kerbs.OrderBy(k => k == mine ? 0 : 1).ThenBy(k => (int)k.Pose.Move(Middle).At.DistanceTo(wall)).Take(5)
+                .Where(k => far == null || (k != mine && k.Pose.Move(Middle).At.DistanceTo(wall) > Round) == far);
         }
         var at = ServiceRoads.Pose(s.At, 0).At;
+        if (far == true) return [];
         return Kerbs.OrderBy(k => gate != null && k.Gates.Contains(gate) ? 0 : 1).ThenBy(k => (int)k.Pose.At.DistanceTo(at)).Take(5);
     }
 
@@ -479,11 +510,11 @@ public sealed class ApronBuses
             {
                 ServiceRun? run = null;
                 var sides = (0, 0);
-                // at the other stop, or a little later, when it meets somebody
-                for (int k = 0; k < stops.Count * 3 && run == null; k++)
+                // at the other stop, or a little later, when it meets somebody; only then at a stop far from the door
+                for (int k = 0; k < stops.Count * 6 && run == null; k++)
                 {
                     int spot = (i + k) % stops.Count;
-                    run = Trip(plan, free, v, stand, stops[spot], Math.Max(door, busy[spot] + 25) + k / stops.Count * 25, load, gate?.Invoke(v.Flight), out sides);
+                    run = Trip(plan, free, v, stand, stops[spot], Math.Max(door, busy[spot] + 25) + k / stops.Count % 3 * 25, load, KerbsFor(stand, gate?.Invoke(v.Flight), k >= stops.Count * 3), out sides);
                     if (run != null && !plan.Fits(run)) run = null;
                     if (run != null) busy[spot] = run.Legs[v.Arrives ? 1 : 2].From;
                 }
@@ -501,10 +532,10 @@ public sealed class ApronBuses
 
     /// <summary>Out of the park, to the people, with them to where they go, and back.</summary>
     /// <param name="door">When it is to be at the aircraft with its doors open.</param>
-    private ServiceRun? Trip(ServicePlan plan, double[] free, BusVisit v, SiteStand stand, BusStop stop, double door, double load, string? gate, out (int, int) sides)
+    private ServiceRun? Trip(ServicePlan plan, double[] free, BusVisit v, SiteStand stand, BusStop stop, double door, double load, IEnumerable<BusKerb> kerbs, out (int, int) sides)
     {
         sides = default;
-        foreach (var kerb in KerbsFor(stand, gate))
+        foreach (var kerb in kerbs)
         {
             // a bus that is back by then, the lowest number first
             int lost = 0;

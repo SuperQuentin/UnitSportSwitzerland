@@ -24,7 +24,7 @@ public static class ApronWays
     public static Dictionary<string, GateWay> Of(TerminalPlace place, TerminalPlan plan, IReadOnlySet<int> bridged)
     {
         var all = new Dictionary<string, GateWay>(StringComparer.Ordinal);
-        var terminals = ApronBuses.Served(place.Site);
+        var terminals = ApronBuses.Terminals(place.Site);
         foreach (var g in plan.Gates)
         {
             var way = GateWay.Bridged;
