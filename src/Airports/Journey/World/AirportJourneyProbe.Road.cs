@@ -161,10 +161,11 @@ public partial class AirportJourneyProbe
         pilot.MaxSpeed = Fast;
         Me.RideControls = () => pilot.Drive((float)Me.GetPhysicsProcessDeltaTime(), true, []);
         var first = _road!.Signs.OrderBy(s => KerbPlan.Project(_road.Line, s.OnRoad, out _)).FirstOrDefault();
-        double nearest = double.MaxValue, since = GameClock.Now, left = 0;
+        double nearest = double.MaxValue, since = GameClock.Now, left = 0, at = 0;
         bool Stands()
         {
-            left = SiteGeometry.Length(_drive) - KerbPlan.Project(_drive, Here, out _);
+            at = SignedRoad.Ahead(_drive, Here, at);
+            left = SiteGeometry.Length(_drive) - at;
             if (left < nearest - 1) (nearest, since) = (left, GameClock.Now);
             return GameClock.Now - since > 12;
         }
