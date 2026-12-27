@@ -44,6 +44,7 @@ purpose (the door set, slots and count, must not depend on the ring): at stride 
   `Footing.Plinth`); a piece higher than 12 m is a data error and stays as it is.
 - `BottomEdges`: a horizontal wall bottom off the base (wall above, none below, up to a storey over the base) is footed up
   to `OffBaseMax` (1.5 m, under walking clearance, so an upper storey over a passage stays open).
+- A passage cut for a street (`street-passages`) is not refilled: its new wall bottoms hang 4.5 m up, its own walls go into the ground.
 - A piece goes as deep as the deepest dip of the ground between its ends (three samples) plus `FootingBelow`.
 - Collision uses the same pieces on the grid it is built with; built once per tile.
 

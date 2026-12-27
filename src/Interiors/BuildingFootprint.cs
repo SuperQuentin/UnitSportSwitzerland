@@ -490,6 +490,7 @@ public static class BuildingFootprint
     {
         var b = tile.Buildings[index];
         if (b.Shaft) return null;   // a control tower's (#2965): the lift's door is its only one
+        if (b.Passage) return null; // a street runs through it (#3056): rooms on its whole plan would stand in the street
         var key = new BuildingKey(tile.Id.E, tile.Id.N, index);
 
         // ---- plan box, shared with type detection ------------------------------------------
