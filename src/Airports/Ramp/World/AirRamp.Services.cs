@@ -141,7 +141,7 @@ public partial class AirRamp
             var parked = Enumerable.Range(0, a.Made.Fire.Bays.Count).Select(i => (RampVehicle.FireEngine, i, a.Made.Fire.Home(i)))
                 .Concat(a.Made.Patrol.Posts.Select((q, i) => (i == a.Made.Patrol.Posts.Count - 1 && i > 0 ? RampVehicle.BirdCar : RampVehicle.FollowMe, i, q)));
             a.View = ServiceView.Begin(parked);
-            (a.View.WholeM, a.View.OutWholeM, a.View.Ground) = ((PartsM + 20, PartsOut + 25), (260, 300), p.High);
+            (a.View.WholeM, a.View.OutWholeM, a.View.Ground) = (Headless ? (0, 0) : (PartsM + 20, PartsOut + 25), Headless ? (0, 0) : (260, 300), p.High);
             a.View.Name = "Airside";
             (a.Plain, a.Solid) = (new (int, RampFleet?, int)[a.View.Planned], new AnimatableBody3D?[a.View.Planned]);
             Array.Fill(a.Plain, (-1, null, -1));
@@ -160,7 +160,7 @@ public partial class AirRamp
         Lead(p, a, now, delta);
         var eye = p.Back * _at[0];
         view.Show(now, eye);
-        for (int i = 0; i < view.Count; i++)
+        for (int i = 0; i < view.Count && !Headless; i++)
         {
             var (plain, moves) = view.Drawn(i);
             ref var b = ref a.Plain[i];
@@ -255,6 +255,7 @@ public partial class AirRamp
         if (c.Kind != AirCallKind.Blocked)
         {
             var runs = fire.On(c, others);
+            GD.Print(FormattableString.Invariant($"[airramp] {c.Kind} {c.Id}, {(c.Open ? "called" : "over")}: {runs.Count} engines{(runs.Count > 0 ? $", there after {runs.Max(r => r.Legs[0].To) - c.Begins:0} s" : "")}"));
             return () => Give(a, name, runs);
         }
         var car = patrol.On(c, others);
@@ -438,6 +439,9 @@ public partial class AirRamp
     internal (double Mean, double Most) ServiceMs { get { var r = (_serviceSum / Math.Max(1, _serviceFrames), _serviceMost); (_serviceSum, _serviceFrames, _serviceMost) = (0, 0, 0); return r; } }
     private double _serviceSum, _serviceMost;
     private int _serviceFrames;
+
+    /// <summary>For the checks: an airport's own vehicles are there and know their day.</summary>
+    internal bool Serving => _places.Exists(p => p.Airside is { Settled: true, Made.Fire: not null });
 
     /// <summary>For the checks: how often a guard has spoken to somebody on this peer.</summary>
     internal int Words { get; private set; }

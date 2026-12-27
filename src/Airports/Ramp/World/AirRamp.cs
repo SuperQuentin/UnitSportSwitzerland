@@ -44,6 +44,8 @@ public partial class AirRamp : Node3D
     private Task<IReadOnlyList<AirportSite>>? _sites;
     private volatile bool _more;
     private static readonly bool Headless = DisplayServer.GetName() == "headless";
+    /// <summary>Whether the airport's own vehicles are planned here: where somebody sees them, and on the clients that <c>tools/airtrafficcheck.sh</c> compares.</summary>
+    private static readonly bool Serves = !Headless || CmdArgs.Value("--airtrafficcheck") is "a" or "b";
     private static readonly Lazy<BuildScheduler> Threads = new(() => new BuildScheduler(2));
     /// <summary>What somebody stands before is made here, not behind twenty stands' plans.</summary>
     private static readonly Lazy<BuildScheduler> First = new(() => new BuildScheduler(1));
@@ -236,7 +238,7 @@ public partial class AirRamp : Node3D
             var ground = p.BusGround ??= new ApronBuses(new ServiceRoads(site));
             var next = RampPool.Of(new ServiceRoads(site), flights, day, Of, bridges.Standing(), ground);
             double took = from.Elapsed.TotalSeconds;
-            if (!Headless && p.BusKept.Count == 0) { var (parked, kept) = ground.Ground(); p.BusKept = [.. parked, .. kept]; }
+            if (Serves && p.BusKept.Count == 0) { var (parked, kept) = ground.Ground(); p.BusKept = [.. parked, .. kept]; }
             var yards = pool?.Same(next) == true ? null : RampYard.Of(site, Of, bridges.Standing(), [.. next.Places.Select(v => v.Box)]);
             GD.Print(FormattableString.Invariant($"[airramp] {site.Code}: {next.Places.Count} vehicles in rows of {next.Wanted.Values.Sum()} for {next.Calls} stays, in {took:0.0} s; {yards?.Count ?? 0} stands' yards, in {from.Elapsed.TotalSeconds - took:0.0} s"));
             return (next, yards);
@@ -461,7 +463,7 @@ public partial class AirRamp : Node3D
                     }
                 }
                 air.Took("the ramp", t1);
-                if (Headless) continue;
+                if (!Serves) continue;
                 t1 = System.Diagnostics.Stopwatch.GetTimestamp();
                 Services(p, now, delta, look, hurdles);
                 air.Took("the airside vehicles", t1);

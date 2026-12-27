@@ -78,8 +78,8 @@ public partial class AirRampShots : Node
             if (_open is [AirRamp.Sight.Bus] && !ramp.Buses) { GD.Print("[airrampshots] no buses here"); _open.Clear(); }
             if (_open.Count == 0) { End(null); return; }
             // a taxiway somebody stands on, then a wreck there: seen last, and only once nothing else is to be waited for
-            if (_open.TrueForAll(o => o is AirRamp.Sight.Guard or AirRamp.Sight.Wreck or AirRamp.Sight.Driving) && _open.Exists(o => o != AirRamp.Sight.Driving)) Stage(me, air, _open.Contains(AirRamp.Sight.Guard));
-            Speed(_open is [AirRamp.Sight.Driving] ? 1 : _open.TrueForAll(o => o >= AirRamp.Sight.Station) ? 9 : 6);
+            if (_open.TrueForAll(o => o is AirRamp.Sight.Guard or AirRamp.Sight.Wreck or AirRamp.Sight.Driving) && _open.Exists(o => o != AirRamp.Sight.Driving) && ramp.Serving) Stage(me, air, _open.Contains(AirRamp.Sight.Guard));
+            Speed(_open is [AirRamp.Sight.Driving] ? 1 : _open is [AirRamp.Sight.Wreck] && _staged ? 2 : _open.TrueForAll(o => o >= AirRamp.Sight.Station) ? 9 : 6);
             foreach (var o in _open)
                 if ((o != AirRamp.Sight.Driving || _open.Count == 1 || SimClock.Scale < 1.5) && ramp.Find(o) != null) { (_on, _since, _stage) = (o, 0, 0); Speed(1); break; }
             return;
