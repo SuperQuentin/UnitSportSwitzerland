@@ -324,22 +324,15 @@ public static partial class TileRewriter
                         if (pass == 0) a.MouthShift = m.Station - a.OldTrim;
                         else a.MouthDrift = m.Station - a.OldTrim - a.MouthShift;
                     }
-            // a street between two junctions held each mouth at half of it: each may take what the other leaves (#854: one side's
-            // big turns beside the other's small T), the planning pass after laid with it. Also where it then still needs more than
-            // that (#3019: held at half, a node's right turn failed by a metre, it merged with the one across and the merged core
-            // paved 2,000 m²): its turns are laid as tight as the street leaves, as at any held mouth
+            // a street between two junctions held each mouth at half of it: where both need less than all of it, each may take what
+            // the other leaves (#854: one side's big turns beside the other's small T), the planning pass after laid with it
             if (pass == 0)
                 foreach (var a in plans.SelectMany(p => p.Arms))
                     if (a.Reach < 1e9 && Far(a) is { } f && f.Reach < 1e9 && planOf0.TryGetValue(a, out var pa) && planOf0.TryGetValue(f, out var pf)
                         && pa.Core!.Needs.TryGetValue(a.Arm, out double na) && pf.Core!.Needs.TryGetValue(f.Arm, out double nf))
                     {
                         double street = a.Reach * 2;
-                        double left = street - nf - StreetSpare * 0.5;
-                        if (na + nf + StreetSpare <= street) a.Reach = Math.Max(a.Reach, left);
-                        // (#3019, the profile's slab guards) only a few metres more where both do not fit: a mouth carried far
-                        // out along a bending street lays the core's kerb straight across the bend's inside (London's
-                        // 43.0487,-81.1661: an island paved)
-                        else if (pa.SlabGuards && nf + StreetSpare * 0.5 < street * 0.5) a.Reach = Math.Max(a.Reach, Math.Min(left, a.Reach + StreetGain));
+                        if (na + nf + StreetSpare <= street) a.Reach = Math.Max(a.Reach, street - nf - StreetSpare * 0.5);
                     }
         }
         // 7. each arm's transition from its mouth out (step 4), one for both ends where the street between is too short for two;
@@ -633,8 +626,6 @@ public static partial class TileRewriter
 
     /// <summary>Two mouths sharing a street keep at least this much of it between them (m).</summary>
     private const double StreetSpare = 1;
-    /// <summary>The most a held mouth gains from the far end's leftover where both ends' needs do not fit (#3019), m.</summary>
-    private const double StreetGain = 3;
 
     /// <summary>A street shorter than this between two junction nodes makes them one core (the plan: phase 5's multi-node cores).</summary>
     private const double InternalLink = 30;

@@ -204,9 +204,8 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// the mouth goes where the turns need it, as before.
 /// </param>
 /// <param name="SlabGuards">
-/// Whether junction cores are kept from paving a block (#3019): a bend that no longer turns at the mouths sets no mouth, an end of a
-/// short street between two junctions takes what the far end leaves, and a merged core or a failing core's plain core paving far
-/// more than what it replaces is refused. Ontario: London's merged dual carriageways at their real widths made slabs of 1,000-3,000
+/// Whether junction cores are kept from paving a block (#3019): a bend that no longer turns at the mouths sets no mouth, and a merged
+/// core paving far more than the cores it replaces is refused. Ontario: London's merged dual carriageways at their real widths made slabs of 1,000-3,000
 /// m². False (Switzerland): as before.
 /// </param>
 public sealed record RulesProfile(

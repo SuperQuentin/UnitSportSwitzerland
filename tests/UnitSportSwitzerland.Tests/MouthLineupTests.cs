@@ -1,5 +1,4 @@
 using UnitSport.Terrain.Format;
-using UnitSport.Tools.RoadGen.Design;
 using UnitSport.Tools.RoadGen.Geometry;
 using UnitSport.Tools.RoadGen.Layout;
 using Xunit;
@@ -8,58 +7,12 @@ namespace UnitSport.Tests;
 
 /// <summary>
 /// Junction cores that became a slab of asphalt since #2944's wider medians (#3019): a mouth pushed out towards
-/// <c>CorePlanner.MostMouth</c>, or two near junctions merged into one core paving the block between. Two of the four causes
-/// measured in London are tested here on designs, the third (oversized merges refused) by its limit: London's refused merges did
-/// not reproduce from designed arms nor from a London OSM extract, and the network stage lists them (<c>[merge-refused]</c>).
+/// <c>CorePlanner.MostMouth</c>, or two near junctions merged into one core paving the block between. The first rule is tested
+/// here on designs, the second (oversized merges refused) by its limit: London's refused merges did not reproduce from designed
+/// arms nor from a London OSM extract, and the network stage lists them (<c>[merge-refused]</c>).
 /// </summary>
 public sealed class MouthLineupTests
 {
-    private static DesignStrip S(string kind, double width, string? travel = null) => new() { Kind = kind, Width = width, Travel = travel };
-
-    /// <summary>Three car lanes each way round an island of <paramref name="island"/> m (none at 0).</summary>
-    private static List<DesignStrip> Wide(double island) => island > 0
-        ? [S("sidewalk", 1.5), S("verge", 2), S("lane", 3.3, "backward"), S("lane", 3.3, "backward"), S("lane", 3.3, "backward"), S("island", island),
-           S("lane", 3.3, "forward"), S("lane", 3.3, "forward"), S("lane", 3.3, "forward"), S("verge", 2), S("sidewalk", 1.5)]
-        : [S("sidewalk", 1.5), S("verge", 2), S("lane", 3.3, "backward"), S("lane", 3.3, "backward"), S("lane", 3.3, "backward"),
-           S("lane", 3.3, "forward"), S("lane", 3.3, "forward"), S("lane", 3.3, "forward"), S("verge", 2), S("sidewalk", 1.5)];
-
-    /// <summary>
-    /// #3019's #2 (London 43.0074,-81.2120): a crossroads A on an arterial whose east arm carries an island of
-    /// <paramref name="island"/> m, and a small crossroads B <paramref name="street"/> m south of it on the side street.
-    /// </summary>
-    private static RoadDesign NearPair(double island, double street) => new()
-    {
-        Name = "near-pair",
-        Rules = "ontario",
-        Area = new DesignArea { Origin = new(2930000, 1330000), TilesE = 1, TilesN = 1 },
-        Roads =
-        [
-            new DesignRoad { Id = "W", Points = [new(50, 500), new(500, 500)], Class = "10m Strasse", Importance = "Durchgangsstrasse", Owner = "Kanton", Highway = "primary", Profile = Wide(0) },
-            new DesignRoad { Id = "E", Points = [new(500, 500), new(950, 500)], Class = "10m Strasse", Importance = "Durchgangsstrasse", Owner = "Kanton", Highway = "primary", Profile = Wide(island) },
-            new DesignRoad { Id = "N", Points = [new(500, 500), new(500, 900)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary" },
-            new DesignRoad { Id = "AB", Points = [new(500, 500 - street), new(500, 500)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary" },
-            new DesignRoad { Id = "BS", Points = [new(500, 100), new(500, 500 - street)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary" },
-            new DesignRoad { Id = "BW", Points = [new(300, 500 - street), new(500, 500 - street)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "residential" },
-            new DesignRoad { Id = "BE", Points = [new(500, 500 - street), new(700, 500 - street)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "residential" },
-        ],
-    };
-
-    /// <summary>The paved area of a tile's junction caps (m²).</summary>
-    private static double CoreArea(RoadTile tile)
-    {
-        double area = 0;
-        foreach (var j in tile.Junctions)
-        {
-            var v = j.Vertices;
-            for (int q = 0; q < j.Indices.Length; q += 3)
-            {
-                int a = j.Indices[q] * 3, b = j.Indices[q + 1] * 3, c = j.Indices[q + 2] * 3;
-                area += Math.Abs((v[b] - v[a]) * (v[c + 2] - v[a + 2]) - (v[c] - v[a]) * (v[b + 2] - v[a + 2])) * 0.5;
-            }
-        }
-        return area;
-    }
-
     /// <summary>
     /// Rule B's limit (#3019): a merged core is refused where it paves more than 1.5 times and more than 300 m² beyond the cores it
     /// takes in. The measured London places: #1's regrowth (3,117 m² for 1,235), Perly's merge in Geneva's test region (817 for 201,
@@ -75,20 +28,6 @@ public sealed class MouthLineupTests
     [InlineData(1400, 1000, false)]
     public void A_core_paving_far_more_than_it_replaces_is_refused(double area, double before, bool refused) =>
         Assert.Equal(refused, UnitSport.Tools.RoadGen.Rewrite.TileRewriter.PavesFarMore(area, before));
-
-    /// <summary>
-    /// #2: the island at A's east mouth widens A's right turn off the side street, so A needs more of the street to B than its
-    /// half. B needs far less than its own, so A takes what B leaves: two cores, as without the island. Before #3019 both
-    /// stayed at half, A's turn failed and A and B merged into one core.
-    /// </summary>
-    [Fact]
-    public void A_street_left_over_is_taken()
-    {
-        var plain = Assert.Single(DesignBuild.Run(NearPair(0, 22)).RoadTiles);
-        var island = Assert.Single(DesignBuild.Run(NearPair(3.12, 22)).RoadTiles);
-        Assert.Equal(2, plain.Junctions.Count);
-        Assert.True(island.Junctions.Count == 2, $"the island merges A and B into {island.Junctions.Count} core(s), {CoreArea(island):0} m² (without it {CoreArea(plain):0} m²)");
-    }
 
     /// <summary>
     /// A T on a four-lane street whose east arm leaves the node over a 2 m stub turned <paramref name="kink"/> degrees off its
