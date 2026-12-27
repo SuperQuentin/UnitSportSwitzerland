@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using UnitSport.Airports.Terminal;
 using UnitSport.Airports.Traffic;
@@ -50,9 +51,15 @@ public sealed class SiteBridges
     /// <summary>Where they stand, waiting and at an aircraft's door, as a row of posts in the site's plane: what an aircraft off its usual way keeps clear of.</summary>
     public IReadOnlyList<Obstacle> Posts { get; }
 
-    private SiteBridges(Dictionary<string, Built> all)
+    private readonly Lazy<IReadOnlyList<Ramp.BusDoor>> _busDoors;
+
+    /// <summary>The doors its terminals have to the buses (#3010). The first who asks plans the terminals that have such a door and no bridge: for a worker.</summary>
+    public IReadOnlyList<Ramp.BusDoor> BusDoors => _busDoors.Value;
+
+    private SiteBridges(Dictionary<string, Built> all, AirportSite site)
     {
         ByStand = all;
+        _busDoors = new(() => Ramp.BusDoors.Of(site, all.Values.Select(b => (b.Place, b.Plan)).DistinctBy(b => b.Plan)));
         var posts = new List<Obstacle>();
         foreach (var b in all.Values)
             foreach (var pose in new[] { b.Bridge.Parked, b.Bridge.Usual.At })
@@ -68,7 +75,7 @@ public sealed class SiteBridges
     public static SiteBridges Of(AirportSite site)
     {
         var all = new Dictionary<string, Built>(StringComparer.Ordinal);
-        if (site.JetBridges.Count == 0) return new SiteBridges(all);
+        if (site.JetBridges.Count == 0) return new SiteBridges(all, site);
         foreach (var place in TerminalPlace.Of(site))
         {
             bool any = false;
@@ -76,7 +83,7 @@ public sealed class SiteBridges
             if (!any || TerminalPlanner.Plan(place.Input, out _) is not { } plan) continue;
             foreach (var b in Of(place, plan)) all.TryAdd(b.Stand.Id, b);
         }
-        return new SiteBridges(all);
+        return new SiteBridges(all, site);
     }
 
     /// <summary>
