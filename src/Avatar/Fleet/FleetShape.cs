@@ -12,7 +12,7 @@ namespace UnitSport.Avatar.Fleet;
 /// the tail's. AUTHORED frame like every avatar mesh: +Z forward, +X the LEFT side, origin on the ground between the main wheels, metres.
 /// The proportions the row does not give are the A320's (<see cref="A320Layout"/>), scaled.
 /// </summary>
-public sealed class FleetShape
+public sealed partial class FleetShape
 {
     public readonly AircraftType T;
     public readonly float NoseZ, TailZ, HullEnd, BarrelFront, BarrelRear;
@@ -99,6 +99,7 @@ public sealed class FleetShape
         for (int i = 0; i < H.Length; i++) H[i] = Mathf.Clamp((Levels[i] - CentreY) / HalfH, -1f, 1f);
         (H[0], H[^1]) = (-1f, 1f);
         Stations = MakeStations();
+        Cabin = MakeCabin();
     }
 
     /// <summary>A place behind the nose's tip as a station.</summary>

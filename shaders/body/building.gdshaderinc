@@ -90,7 +90,7 @@ varying flat vec4 rs_corner;    // where the triangle's first vertex stands on t
 #endif
 
 varying vec2 facade_in;   // x = metres along the facade, y = storey coordinate (<0 = none); fragment() reads it as `facade`
-varying float base_drop;  // a dressed base's (#2777): metres the ground lies under the floor here, 0 elsewhere
+varying float base_drop;  // a dressed base's or a semi-basement wall's (#2777): metres the ground lies under the floor here, -1 not known
 varying float storey_count; // whole storeys in the wall; grid stops below this
 varying vec3 wall_frame; // xy = the wall's horizontal tangent (x, z), z = storey height in metres (the mesh's own frame)
 // wall_frame's direction in world space (#1799): the wall's tangent, a pitched roof's up-slope, a solar roof's across
@@ -199,8 +199,10 @@ float band(float edge, float x, float w) {
 // in the wall's own material (`mat` 0 stone, a regional look's or a town's; 1 render; 2 concrete), its ledge at the floor,
 // a few small cellar openings in each storey's depth of it, fewer lower down.
 // u metres along the run (the window grid's), d metres under the floor; px metres a pixel spans.
+// drop: the ground's depth under the floor here (-1 not known), slope its change along u, off the metres of storeys carried
+// down over this base (#2777): an opening whose lower edge the ground covers at either corner is left out (Saillon, Lutry)
 vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float legible, bool semi, bool openings,
-        bool raised, int mat, inout float glass, inout vec3 glow SURF_ARG) {
+        bool raised, int mat, float drop, float slope, float off, inout float glass, inout vec3 glow SURF_ARG) {
     vec3 stone = mix(col, vec3(0.70, 0.67, 0.61), 0.6) * 0.86;
     const float course = 0.42;
     const float block = 1.15;
@@ -252,7 +254,9 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
         float x0 = 0.32 * window_spacing, x1 = 0.68 * window_spacing;
         float y0 = 0.25, y1 = min(storey_h - 0.6, 1.75);   // its head just under the water table: most of it shows where a street meets the wall a metre down
         float sur = 0.12;
-        if (cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
+        // StoreyFoot.OpeningStays: a cellar opening's lower edge over the ground at both corners
+        bool clear = drop < 0.0 || min(drop + (x0 - cu) * slope, drop + (x1 - cu) * slope) >= y1 + off;
+        if (clear && cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
             if (cu > x0 && cu < x1 && d > y0 && d < y1) {
                 bool lit = r > mix(0.86, 0.35 - 0.2 * world_lights, world_night * world_lamps);
                 vec3 win = lit ? window_lit : window_color;
@@ -273,7 +277,9 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
         float odds = raised ? (level < 0.5 ? 0.45 : 0.2) : 0.72;
         float x0 = 0.40 * window_spacing, x1 = 0.60 * window_spacing;
         float y0 = 0.32, y1 = 0.72, sur = 0.07;
-        if (fd > 0.0 && vr < odds && cu > x0 - sur && cu < x1 + sur && vd > y0 - sur && vd < y1 + sur) {
+        float vbottom = (raised ? level * storey_h : d - vd) + y1 + off;   // its lower edge, metres under the floor
+        bool clear = drop < 0.0 || min(drop + (x0 - cu) * slope, drop + (x1 - cu) * slope) >= vbottom;
+        if (clear && fd > 0.0 && vr < odds && cu > x0 - sur && cu < x1 + sur && vd > y0 - sur && vd < y1 + sur) {
             if (cu > x0 && cu < x1 && vd > y0 && vd < y1) {
                 float bw = (x1 - x0) / 4.0;
                 bool bar = abs(fract((cu - x0) / bw + 0.5) - 0.5) * bw < 0.02;
@@ -285,6 +291,34 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
         }
     }
     return c;
+}
+
+// A wall run's length where the vertex knows it (#3052): a town dress's run (1-5) and a regional stone house's (9, 10,
+// 11, 15) carry it in relief_len; 0 elsewhere (a plain wall's is unknown, a barn's relief_len is its place).
+float known_run(int reg, int dress, float run_len) {
+    if (reg == 0 && dress >= 1 && dress <= 5) return run_len;
+    if ((reg == 9 || reg == 10 || reg == 11 || reg == 15) && run_len < 998.5) return run_len;
+    return 0.0;
+}
+
+// Where a window's folded shutters may stand along a wall run (#3052): x the first metre clear of the quoins at its start,
+// y the last before those at its far end (0: the run's end is unknown, as on a plain wall). The quoins are the widest
+// stone of town_dress's historic dress (3) and lowland_wall's and engadin_wall's houses, plus a hand's breadth.
+vec2 shutter_clear(int reg, int dress, float run_len) {
+    float run = known_run(reg, dress, run_len);
+    float q = 0.0;
+    if (reg == 0) {
+#ifdef STYLE_REAL
+        if (dress == 3) q = 0.55;
+#else
+        if (dress == 3) q = 0.92;
+#endif
+        if (run <= 4.0) q = 0.0;   // town_dress puts none on a run this short
+    } else if (run > 2.0) {
+        q = reg == 10 ? 0.55 : reg == 15 ? 0.62 : 0.60;
+    }
+    float margin = q > 0.0 ? 0.08 : 0.0;
+    return vec2(q + margin, run > 0.0 ? run - q - margin : 0.0);
 }
 
 // --- a town block's dress (#2459) -------------------------------------------------------------
@@ -1535,9 +1569,12 @@ void vertex() {
     // a roof's UV2 is its own frame, not a storey count or a garage flag
     garage_flag = roof_kind > 0.5 ? 0.0 : UV2.y;
     // a dressed base's count carries the ground's depth under the floor in its fraction, metres / 100 (StoreyFoot.Carry)
-    bool dressed_base = roof_kind < 0.5 && garage_flag > 0.07 && garage_flag < 0.08;
-    base_drop = dressed_base ? fract(UV2.x) * 100.0 : 0.0;
-    storey_count = roof_kind > 0.5 ? 0.0 : dressed_base ? floor(UV2.x) : UV2.x;
+    // a dressed base's or a semi-basement wall's count carries the ground's depth under the floor in its fraction,
+    // (1 + metres) / 100 (StoreyFoot.Carry); a fraction of 0 says none
+    bool carries = roof_kind < 0.5 && garage_flag > 0.025 && garage_flag < 0.08;
+    float carry_f = fract(UV2.x);
+    base_drop = carries && carry_f > 0.005 ? carry_f * 100.0 - 1.0 : -1.0;
+    storey_count = roof_kind > 0.5 ? 0.0 : carries ? floor(UV2.x) : UV2.x;
 #ifdef STYLE_REAL
     rs_house = roof_kind > 0.5 || garage_flag > 3.5 || storey_count < 0.5 ? 0.0
         : real_hash(vec2(floor(CUSTOM0.z * 200.0 + 0.5), floor(storey_count * 10.0 + 0.5)));
@@ -1564,27 +1601,38 @@ void fragment() {
     }
 
     vec3 col = COLOR.rgb;
-    // --- a dressed base carries the storeys down (#2777) ------------------------------------------------------------
+    // --- a base carries the storeys down (#2777) ---------------------------------------------------------------------
     // Where the ground falls far under a slope building's floor, its own storeys go on down through the base, column by
-    // column: whole storeys while 1.5 m of base is left under them (StoreyFoot.BaseMin), so no window's foot comes near the
-    // ground. Each carried storey is drawn as one of the building's own: a chalet's or barn's masonry ground storey under
-    // that look, else an upper storey (its windows, its estate bands); under them the base, its ledge at its top.
+    // column: whole storeys while 1.5 m of base is left under them (StoreyFoot.BaseMin) at the lower of the column's two
+    // edges, so no window's corner comes within 0.8 m of the ground. A semi-basement wall (#2423) keeps its row of
+    // semi-basement windows under the floor and carries them under it. Each carried storey is drawn as one of the
+    // building's own: a chalet's or barn's masonry ground storey under that look, else an upper storey (its windows, its
+    // estate bands); under them the base, its ledge at its top.
     vec2 facade = facade_in;
     // the ground's depth is a line along the wall: its slope in u, from derivatives taken outside any branch
     float carry_ux = dFdx(facade_in.x), carry_uy = dFdy(facade_in.x);
     float carry_slope = (dFdx(base_drop) * carry_ux + dFdy(base_drop) * carry_uy) / max(carry_ux * carry_ux + carry_uy * carry_uy, 1e-8);
-    if (base_drop > 0.0 && facade.y < 0.0 && wall_frame.z > 0.5 && roof_kind < 0.5) {
+    float carry_off = 0.0;   // metres of storeys carried down over the base (the base's openings measure from the floor)
+    if (base_drop >= 0.0 && facade.y < 0.0 && wall_frame.z > 0.5 && roof_kind < 0.5) {
         float h = wall_frame.z;
-        // the ground's depth at the window column's middle
-        float mid = (floor(facade.x / window_spacing) + 0.5) * window_spacing;
-        float carried = max(floor((base_drop + (mid - facade.x) * carry_slope - 1.5) / h), 0.0);
-        if (facade.y >= -carried) {
+        float row0 = garage_flag < 0.07 ? 1.0 : 0.0;   // a semi-basement's row of windows stays
+        // the ground's depth at the lower of the window column's edges
+        float c0 = floor(facade.x / window_spacing) * window_spacing;
+        float dmin = base_drop + min((c0 - facade.x) * carry_slope, (c0 + window_spacing - facade.x) * carry_slope);
+        float carried = max(floor((dmin - row0 * h - 1.5) / h), 0.0);
+        if (facade.y >= -row0) {
+            // the floor's own row: a semi-basement's windows, as they are
+        } else if (facade.y >= -row0 - carried) {
             int look = regional_look(COLOR.a);
             float row = look == 1 || look == 2 || look == 5 || storey_count < 2.5 ? 0.0
                 : 1.0 + mod(floor(-facade.y) + 1.0, max(storey_count - 2.0, 1.0));
             facade.y = row + fract(facade.y);
-        } else {
-            facade.y += carried;   // the base: metres under its own top
+        } else if (carried > 0.0) {
+            // the base under the carried storeys: metres under its own top, its ledge and a few openings (a semi-basement
+            // wall's too, its row of windows above them)
+            float shift = carried + row0;
+            facade.y += shift;
+            carry_off = shift * h;
         }
     }
 #ifdef STYLE_REAL
@@ -1815,14 +1863,20 @@ void fragment() {
         // a hall venue's ground storey (BlindGroundFlag, #1250) has no windows; the storeys above keep theirs
         bool windowed = facade.y > 0.35 && garage_flag < 2.5 && !(garage_flag > 0.1 && garage_flag < 0.5 && facade.y < 1.0)
             && (reg < 4 || reg >= 7 && !barn_part); // a granary, barn or rustico has none (#2283), nor a farmhouse's barn (#2529)
+        // a window only where its opening fits on the run (#3052): none cut by the run's end, none on the jog between two
+        // houses' fronts (a sliver a few decimetres wide that showed a strip of window and shutter at the joint)
+        float run_m = known_run(reg, int(relief_dress + 0.5), relief_len);
+        windowed = windowed && (run_m <= 0.0 || cell.x * window_spacing + hi.x <= run_m && cell.x * window_spacing + lo.x >= 0.0);
 
         // shutters on some houses, not on blocks of flats or a church: one paint a house; a row house's own (#2711: its
-        // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else a 24 m cell's
+        // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else the building's own, from its baked colour
+        // and its storey height as the realistic style's rs_seed (a 24 m cell's split a house: #3052, a window with its
+        // shutter on one side only where the cell's edge ran between them)
         float house = garage_flag < -0.04 && garage_flag > -0.46 ? (-garage_flag - 0.05) / 0.4
 #ifdef STYLE_REAL
             : fract(rs_seed * 29.0);   // one house, one paint, however long
 #else
-            : hash(floor(pattern_xz(world_pos) / 24.0) + 0.37);
+            : fract(hash(floor(COLOR.rg * 96.0 + 0.5) + floor(COLOR.b * 96.0 + 0.5) * 0.37) + storey_h * 7.31);
 #endif
         bool shuttered = reg == 8 ? false   // a Bernese window band has none
             : reg == 15 || reg == 16 ? house < 0.3   // an Engadin window seldom has any
@@ -1835,6 +1889,13 @@ void fragment() {
 #endif
         float leaf_w = (hi.x - lo.x) * 0.5;
         float slats = fine_detail(0.075, px);
+        // both leaves or none (#3052): folded back, each must stand on this run, clear of the quoins at its ends; a leaf
+        // under a corner stone, or past the corner, showed one shutter squeezed against the quoins
+        if (shuttered) {
+            vec2 ends = shutter_clear(reg, int(relief_dress + 0.5), relief_len);
+            float u0 = cell.x * window_spacing;
+            shuttered = u0 + lo.x - leaf_w >= ends.x && (ends.y <= 0.0 || u0 + hi.x + leaf_w <= ends.y);
+        }
 
         // past the preset's LodPolicy.BuildingBoxFromM (from a 125 m cell's middle, so from 0.7 of it for a building
         // in its corner) the building is its far stand-in, which has no windows: they fade into the wall before, and
@@ -2016,8 +2077,8 @@ void fragment() {
         // stone under a look or a town's dress, and on a footing piece flagged so (DressedStoneFlag 0.078); render elsewhere
         int foot_mat = !raised_foot ? 0 : ont > 0 ? 2 : regional_look(COLOR.a) > 0 || relief_dress > 0.5 || garage_flag > 0.0765 ? 0 : 1;
         col = plinth_facade(col, facade.x, -facade.y * storey_h, storey_h, detail * storey_h, legible,
-            garage_flag > 0.025 && garage_flag < 0.07, garage_flag < 2.5,
-            raised_foot, foot_mat, glass, glow SURF);
+            garage_flag > 0.025 && garage_flag < 0.07 && carry_off == 0.0, garage_flag < 2.5,
+            raised_foot || carry_off > 0.0, foot_mat, base_drop, carry_slope, carry_off, glass, glow SURF);
     }
 
     // --- festive lights (a running occasion's world_lights) ---------------------------

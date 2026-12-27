@@ -20,9 +20,10 @@ measure.
 
 - `DressFoot` (`BuildingMeshBuilder.StoreyFoot.cs`): a plain solid (type None, no castle, church part, garage, big box, hall
   venue or Ontario front) whose ground falls `StoreyFoot.DressFrom` (3 m) or more under its floor along some wall run
-  (`RunDrops`, a metre out from the run's foot). Outside a town every run is dressed; in a town only the runs that deep
-  (`StoreyFoot.DressedRun`), the others keeping #2423's stone plinth and semi-basements (a Lausanne block's 8 m blank
-  plinth over its street was the case).
+  (`RunDrops`, a metre out from the run's foot), outside a town, every run of it. Never a town's solid, and never a solid
+  with its own semi-basement windows (#2423, found first): they stay exactly as they are (#3077's first pictures showed
+  bb1's row of semi-basement windows gone; they were taken with a town rule that is gone too). A town's tall plinth
+  carries storeys under its semi-basement row instead (below).
 - Its dressed runs carry `DressedFootFlag` (0.075). Under the floor (facade v < 0) `plinth_facade` draws the base in the
   wall's own material:
   - stone under a regional look or a town's dress. The footing pieces carry the solid's own wall colour (a town's render,
@@ -40,17 +41,31 @@ A dressed base taller than about a storey and a half reads as a fortress; a real
 side. So the building's own look goes on down through the base in whole storeys, and only the last 1.5 m to 1.5 storeys
 stays base:
 
-- Each corner of a dressed wall triangle carries the ground's depth under the floor a metre out (`DropOut`, cached per
-  solid) in its UV2.x fraction: `StoreyFoot.Carry(count, drop)` = count + drop / 100. Interpolated along the wall the
+- Each corner of a dressed wall triangle, and of a semi-basement wall's, carries the ground's depth under the floor a
+  metre out (`DropOut`, cached per solid) in its UV2.x fraction: `StoreyFoot.Carry(count, drop)` = count + (1 + drop) /
+  100, so a fraction of 0 says "not known" (`StoreyFoot.DropOf`). Interpolated along the wall the
   fraction is the ground's line and the count stays whole. A faced footing piece takes the depth along its wall's edge
   between that triangle's corners, so the two meet without a step.
-- The shader (`fragment`, before the style branches) splits them, takes the depth at the window column's middle (its slope
-  along u from derivatives taken outside any branch) and carries `floor((drop - 1.5) / storey)` storeys
-  (`StoreyFoot.Carried`, `BaseMin`). A carried storey is drawn as one of the building's upper storeys (the grid, the
+- The shader (`fragment`, before the style branches) splits them, takes the depth at the lower of the window column's two
+  edges (its slope along u from derivatives taken outside any branch) and carries `floor((drop - 1.5) / storey)` storeys
+  (`StoreyFoot.Carried`, `BaseMin`). A semi-basement wall keeps its row of semi-basement windows, as #2423 draws it, the
+  floor's first storey down, and carries the storeys under it: `floor((drop - storey - 1.5) / storey)` (bb1, a Lausanne
+  block with 11.7 m of plinth over its street). A carried storey is drawn as one of the building's upper storeys (the grid, the
   estate bands, a regional look's stone with its windows); under a chalet's, a granary's or a barn's look it is the
   masonry ground storey. The base under them is `plinth_facade`, its ledge at its new top. `detail` stays on the wall's
   own coordinate, so the far fade does not seam.
-- No window's foot comes within a metre of the ground at the column's middle; a window's own sill height adds to that.
+- No window's foot comes within 1.5 m of the ground at either edge of its column; a window's own sill height adds to that.
+
+## No opening under the ground
+
+An opening under the floor whose lower edge the ground covers at either of its corners is left out
+(`StoreyFoot.OpeningStays`, the same test in `plinth_facade`): a carried window keeps 0.8 m over the ground
+(`WindowClear`, which the 1.5 m of base already gives), a cellar opening (a semi-basement's window, a vent in a base)
+keeps its lower edge over the ground. Semi-basement windows count as cellar openings: #2423 puts their head just under the
+floor so most of one shows where a street meets the wall a metre down, and 0.8 m would remove most of them. Saillon's
+buried window and Lutry's cellar window band half under the sloping pavement (#3052's pictures) are the cases. It applies
+where the wall knows the ground's line: dressed bases and semi-basement walls. A town's plain plinth under 3 m (flag 0)
+carries no ground line; its vents sit 0.32 to 0.72 m under the floor.
 - `--no-carry` draws #3077's base without the carried storeys (the shots' middle side).
 
 ## Footing pieces find their wall

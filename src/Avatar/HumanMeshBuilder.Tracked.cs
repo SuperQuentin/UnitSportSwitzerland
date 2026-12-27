@@ -69,8 +69,11 @@ public static partial class HumanMeshBuilder
         var (elbowL, wristL) = TrackedArm(p, MotionJoint.ShoulderL, MotionJoint.ElbowL, MotionJoint.WristL, shoulderL, hip, neck, headBase, headTop);
         var (elbowR, wristR) = TrackedArm(p, MotionJoint.ShoulderR, MotionJoint.ElbowR, MotionJoint.WristR, shoulderR, hip, neck, headBase, headTop);
         float lean = Mathf.Atan2(up.Z, up.Y);
-        // the microphone is at the mouth while they sing; between the lines it goes where the hand does
-        if (dance is { Mic: > 0.001f } d)
+        // a microphone they were seen with is in the tracked hand
+        if (dance is { Mic: > 0.001f, MicSeen: true } m)
+            SeenMic(m, lean, shoulderL, shoulderR, hip, neck, headBase, headTop, ref elbowL, ref wristL, ref elbowR, ref wristR);
+        // else it is at the mouth while they sing; between the lines it goes where the hand does
+        else if (dance is { Mic: > 0.001f } d)
         {
             // put away for a headset it goes to the hip as in any dance, wherever the hand was
             float sing = Mathf.Lerp(1f - DSm(d.MicLow), 1f, DSm(Mathf.Min(1f, (1f - d.Mic) / 0.3f)));
@@ -78,9 +81,17 @@ public static partial class HumanMeshBuilder
             {
                 var (elbow, wrist, freeElbow, freeWrist) = (elbowL, wristL, elbowR, wristR);
                 MicArms(d.Mic, 0f, d.MicAt, 0f, new Spine(lean, 0f, 0f), shoulderL, shoulderR, hip, neck, hip + up * 0.410f, headBase, headTop,
-                    ref elbow, ref wrist, ref freeElbow, ref freeWrist, ownHand: 1f);
-                wristL = Mx(wristL, wrist, sing);
-                elbowL = Limb.Solve(shoulderL, wristL, UpperArmLength, ForearmLength, Mx(elbowL, elbow, sing) - shoulderL);
+                    ref elbow, ref wrist, ref freeElbow, ref freeWrist, ownHand: 1f, other: d.MicOther, pass: d.MicPass);
+                if (d.MicOther)
+                {
+                    wristR = Mx(wristR, freeWrist, sing);
+                    elbowR = Limb.Solve(shoulderR, wristR, UpperArmLength, ForearmLength, Mx(elbowR, freeElbow, sing) - shoulderR);
+                }
+                else
+                {
+                    wristL = Mx(wristL, wrist, sing);
+                    elbowL = Limb.Solve(shoulderL, wristL, UpperArmLength, ForearmLength, Mx(elbowL, elbow, sing) - shoulderL);
+                }
             }
         }
         return OffTheFloor(new Rig(
@@ -91,6 +102,53 @@ public static partial class HumanMeshBuilder
             HipL: hipL, KneeL: kneeL, AnkleL: ankleL, ToeL: toeL,
             HipR: hipR, KneeR: kneeR, AnkleR: ankleR, ToeR: toeR,
             TorsoLean: lean, HandDir: rig.HandDir));
+    }
+
+    /// <summary>
+    /// The arm with the microphone is the tracked one, the fist closed on it; near the mouth while they sing, or where its head would go into
+    /// theirs, the hand goes to the place that has the grille at the lips. While it is taken out it is the game's own arm; changing hands both
+    /// meet at it in front of the chest.
+    /// </summary>
+    private static void SeenMic(in DanceParams d, float lean, Vector3 shoulderL, Vector3 shoulderR, Vector3 hip, Vector3 neck,
+        Vector3 headBase, Vector3 headTop, ref Vector3 elbowL, ref Vector3 wristL, ref Vector3 elbowR, ref Vector3 wristR)
+    {
+        float side = d.MicOther ? 1f : -1f;
+        var sp = new Spine(lean, 0f, 0f);
+        var chest = hip + (neck - hip).Normalized() * 0.410f;
+        (Vector3 ElbowL, Vector3 WristL, Vector3 ElbowR, Vector3 WristR) seen = (elbowL, wristL, elbowR, wristR);
+        var (lips, game) = (seen, seen);
+        MicArms(1f, 0f, d.MicAt, 0f, sp, shoulderL, shoulderR, hip, neck, chest, headBase, headTop,
+            ref lips.ElbowL, ref lips.WristL, ref lips.ElbowR, ref lips.WristR, ownHand: 1f, other: d.MicOther);
+        MicArms(d.Mic, d.MicLow, d.MicAt, 0f, sp, shoulderL, shoulderR, hip, neck, chest, headBase, headTop,
+            ref game.ElbowL, ref game.WristL, ref game.ElbowR, ref game.WristR, ownHand: 1f, other: d.MicOther);
+        var shoulder = d.MicOther ? shoulderR : shoulderL;
+        var (elbow, wrist) = d.MicOther ? (seen.ElbowR, seen.WristR) : (seen.ElbowL, seen.WristL);
+        var (atLips, lipsWrist) = d.MicOther ? (lips.ElbowR, lips.WristR) : (lips.ElbowL, lips.WristL);
+        var (ownElbow, ownWrist) = d.MicOther ? (game.ElbowR, game.WristR) : (game.ElbowL, game.WristL);
+
+        float near = 1f - Mathf.SmoothStep(0.16f, 0.34f, wrist.DistanceTo(lipsWrist));
+        var grille = wrist + HandMap(HandBone(elbow, wrist, side).Basis, side) * GrilleInHand;
+        float inHead = 1f - Mathf.SmoothStep(0.13f, 0.17f, grille.DistanceTo((headBase + headTop) * 0.5f));
+        float k = Mathf.Max(near * (1f - DSm(d.MicLow)), inHead);
+        wrist = wrist.Lerp(lipsWrist, k);
+        var hint = elbow.Lerp(atLips, k) - shoulder;
+        // taken out (from a headset, or at the song's start) it comes by the game's own way
+        float held = DSm(Mathf.Clamp((d.Mic - 0.7f) / 0.3f, 0f, 1f));
+        wrist = ownWrist.Lerp(wrist, held);
+        hint = (ownElbow - shoulder).Lerp(hint, held);
+        elbow = Limb.Solve(shoulder, wrist, UpperArmLength, ForearmLength, hint);
+        if (d.MicOther) (elbowR, wristR) = (elbow, wrist);
+        else (elbowL, wristL) = (elbow, wrist);
+
+        if (d.MicPass <= 0f) return;
+        var meet = (ElbowL: elbowL, WristL: wristL, ElbowR: elbowR, WristR: wristR);
+        MicArms(1f, 0f, d.MicAt, 0f, sp, shoulderL, shoulderR, hip, neck, chest, headBase, headTop,
+            ref meet.ElbowL, ref meet.WristL, ref meet.ElbowR, ref meet.WristR, ownHand: 1f, other: d.MicOther, pass: 1f);
+        float p = DSm(d.MicPass);
+        wristL = wristL.Lerp(meet.WristL, p);
+        wristR = wristR.Lerp(meet.WristR, p);
+        elbowL = Limb.Solve(shoulderL, wristL, UpperArmLength, ForearmLength, elbowL.Lerp(meet.ElbowL, p) - shoulderL);
+        elbowR = Limb.Solve(shoulderR, wristR, UpperArmLength, ForearmLength, elbowR.Lerp(meet.ElbowR, p) - shoulderR);
     }
 
     /// <summary>A tracked ankle's height over a foot standing on the floor, m.</summary>

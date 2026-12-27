@@ -111,6 +111,10 @@ public sealed partial class CachingChunkSource : IChunkSource
                     WantsEntrances(tile, ref entrances);
                     var addresses = entrances ? await DefiniteAddressesAsync(_inner, id, ct).ConfigureAwait(false) : null;
                     ReadTownBlocks(id, tile, addresses);
+                    // a terminal or a hangar by its apron stays a hall (#3036): the cover only where a big works could be one
+                    bool airfield = false;
+                    WantsAirfieldCover(id, tile, ref airfield);
+                    if (airfield) TownWorks.NoteCover(tile, await LoadCoverAsync(id, ct).ConfigureAwait(false));
                 }
                 bool lift = false;
                 LiftsFloors(ref lift);
@@ -128,6 +132,7 @@ public sealed partial class CachingChunkSource : IChunkSource
     // In CachingChunkSource.FloorLift.cs, which the unit tests leave out (FloorLift needs the mesh builders): without it
     // the tests' cache loads buildings as stored.
     partial void ReadTownBlocks(TileId id, BuildingTile tile, AddressTile? addresses);
+    partial void WantsAirfieldCover(TileId id, BuildingTile tile, ref bool wanted);
     partial void WantsEntrances(BuildingTile tile, ref bool want);
     static partial void LiftsFloors(ref bool on);
     partial void KnownLifts(TileId id, BuildingTile tile, ref bool known);

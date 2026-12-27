@@ -985,6 +985,10 @@ src/Airports/Rental/      net    tools/airportstaycheck.sh
 src/Airports/Guards/      net    tools/airportstaycheck.sh
 tools/airportstaycheck    net    tools/airportstaycheck.sh
 src/Bots/BotTerminalVisit net    tools/passengercheck.sh
+# the whole way from the road to the seat by the signs alone (#3025)
+src/Airports/Journey/     net    tools/airportjourney.sh
+src/Airports/Info/WayPlan net    tools/airportjourney.sh
+tools/airportjourney      net    tools/airportjourney.sh
 src/World/TransitService  net    tools/passengercheck.sh
 src/Player/FootPlayer.Deck net   tools/passengercheck.sh
 tools/passengercheck      net    tools/passengercheck.sh

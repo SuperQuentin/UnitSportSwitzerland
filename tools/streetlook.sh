@@ -86,8 +86,8 @@ cheserex          village   2502840,1140197  138   0   Cheserex (VD), farming vi
 bretigny          village   2539081,1160631 -133   0   Bretigny-sur-Morrens (VD), farming village
 iserables         mountain  2585761,1113850  122   0   Iserables (VS), the main street
 iserables-east    mountain  2586891,1113730  121   0   Iserables (VS), the east end
-ovronnaz          mountain  2584573,1110525   20   0   Ovronnaz (VS), the resort street
-ovronnaz-chalets  mountain  2584462,1110464 -139   0   Ovronnaz (VS), among the chalets
+ovronnaz          mountain  2584573,1110525   20   0   La Tzoumaz (VS, Riddes), Rue de la Biole (spot named ovronnaz before Dec 27 2026; kept for the audit history)
+ovronnaz-chalets  mountain  2584462,1110464 -139   0   La Tzoumaz (VS, Riddes), Impasse de la Chapelle among the chalets (named as above)
 "
 mkdir -p "$out"
 guard_test_userdata "$out/userdata"

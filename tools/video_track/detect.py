@@ -391,9 +391,10 @@ def follow(job):
     img, world = np.full((n, 33, 3), np.nan, np.float32), np.full((n, 33, 3), np.nan, np.float32)
     raw, face = np.full((n, len(RAW)), np.nan, np.float32), np.full((n, 3), np.nan, np.float32)    # yaw, height px, covered
     hand = np.full((n, 2), np.nan, np.float32)
+    mouth = np.full((n, 2), np.nan, np.float32)    # the lips' middle, px, where a face was found
     todo = np.flatnonzero(~np.isnan(guess[:, 0]))
     if not len(todo):
-        return a, img, world, raw, face, hand
+        return a, img, world, raw, face, hand, mouth
     box, age = None, 99
     for i, frame in decode(video, start, a + todo[0], a + todo[-1] + 1, w, h):
         k, t = i - a, start + i / FPS
@@ -427,5 +428,5 @@ def follow(job):
         look_at = grown(head, 1.3)
         f = face_of(head, _det.faces(frame, t, look_at))
         if f:
-            raw[k], face[k] = f["raw"], (f["yaw"], f["box"][3] - f["box"][1], f["cover"])
-    return a, img, world, raw, face, hand
+            raw[k], face[k], mouth[k] = f["raw"], (f["yaw"], f["box"][3] - f["box"][1], f["cover"]), f["lips"]
+    return a, img, world, raw, face, hand, mouth

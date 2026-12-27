@@ -58,9 +58,12 @@ public sealed class EarthLeaves : ILeafSource
             _generated = next;
             _made.Clear();
             _heightsMade.Clear();
+            Changes.MarkAll();
         }
         _awaitingPyramid = false;
     }
+    /// <summary>Which leaves changed since somebody read them (#3062).</summary>
+    public LeafChanges Changes { get; } = new();
     private readonly GeneratedLeafRoads? _roads;
     private readonly Func<bool> _fillOn;
     private readonly Func<CubeKey, bool>? _fixtureHas;
@@ -120,6 +123,7 @@ public sealed class EarthLeaves : ILeafSource
             var grown = d.WithReal(changed.Where(Real.Has));
             Interlocked.CompareExchange(ref _domain, grown, d);
         }
+        Changes.Mark(changed);
     }
 
     /// <summary>

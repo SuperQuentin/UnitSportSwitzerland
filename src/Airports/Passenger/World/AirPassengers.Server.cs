@@ -125,7 +125,7 @@ public partial class AirPassengers
                 if (!r.Travels) return PassengerAnswer.NoTicket;
                 if (FlightOf(r) is not { } f) return PassengerAnswer.NoFlight;
                 if (PassengerRules.Offered(f, now, SeatPlan()) is var no && no != PassengerAnswer.Ok) return no;
-                return PassengerRules.CheckIn(r, SeatPlan()!.Value, Taken(r), what == PassengerAsk.AnotherSeat);
+                return PassengerRules.CheckIn(r, SeatPlan()!.Value, Taken(r, f, SeatPlan()!.Value), what == PassengerAsk.AnotherSeat);
                 SeatPlan? SeatPlan() => PassengerPlaces.SeatsOf(r.Airport, f);
             }
             case PassengerAsk.TakeBag:
@@ -166,9 +166,10 @@ public partial class AirPassengers
 
     private static Flight? FlightOf(PassengerRecord r) => r.Travels ? AirportFlights.Book(r.Airport)?.Find(r.Flight, AirportFlights.Now) : null;
 
-    private HashSet<int> Taken(PassengerRecord but)
+    /// <summary>The seats of a flight that are somebody's: on a pass, or another passenger's (#3049).</summary>
+    private HashSet<int> Taken(PassengerRecord but, Flight f, SeatPlan seats)
     {
-        var taken = new HashSet<int>();
+        var taken = new HashSet<int>(PassengerPlaces.CrowdOf(f, seats).Seats);
         foreach (var o in _records.Values) if (o != but && o.HasPass && o.Flight == but.Flight && o.Airport == but.Airport) taken.Add(o.Seat);
         return taken;
     }
@@ -274,12 +275,15 @@ public partial class AirPassengers
     private readonly Dictionary<string, double> _waits = [];
     private static readonly bool s_lands = CmdArgs.Has("--passengerlands");
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TerminalPlan, List<UnitSport.Airports.People.CrowdBelt>> s_belts = new();
-    /// <summary>The belt a journey's bag comes on: in a terminal of two countries (#3027) the second one's for who comes from inside it.</summary>
+    /// <summary>The belt a journey's bag comes on: in a terminal of two countries (#3027) the one in the part one lands in, as the signs lead there.</summary>
     private static int BeltOf(TerminalPlan plan, PassengerTrip? trip)
     {
         int number = trip?.Belt ?? 0;
-        if (plan.Second is { } second)
-            number = UnitSport.Airports.Info.InfoPlace.Of(plan).Belt(number, trip is { Flight.Length: > 0 } && AirportFlights.Book(trip.Airport)?.Find(trip.Flight, AirportFlights.Now) is { } f && second.Takes(f.Other.Country));
+        if (plan.Second != null)
+        {
+            var place = UnitSport.Airports.Info.InfoPlace.Of(plan);
+            number = place.Belt(number, place.InSector(trip?.Stand, trip?.Gate));
+        }
         return ArrivalRules.BeltOf(BeltsOf(plan), number);
     }
     private static List<UnitSport.Airports.People.CrowdBelt> BeltsOf(TerminalPlan plan) => s_belts.GetValue(plan, ArrivalRules.Belts);

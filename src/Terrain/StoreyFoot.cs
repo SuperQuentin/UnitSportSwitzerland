@@ -38,14 +38,11 @@ public static class StoreyFoot
         return eave - Math.Max(floors > 0 ? floors * Storey + Attic : 0f, over);
     }
 
-    /// <summary>Whether a solid's base is dressed: the ground <see cref="DressFrom"/> or more under its floor along some run.</summary>
-    public static bool Dressed(float deepest) => deepest >= DressFrom;
-
     /// <summary>
-    /// Whether one run of a dressed solid is dressed: every run outside a town; in a town only a run the ground falls
-    /// <see cref="DressFrom"/> under, the others keeping #2423's plinth and semi-basements.
+    /// Whether a solid's base is dressed: outside a town, the ground <see cref="DressFrom"/> or more under its floor. Never a
+    /// solid with its own semi-basement windows (#2423): they stay exactly as they are, and the stone plinth under them.
     /// </summary>
-    public static bool DressedRun(bool town, float runDrop) => !town || runDrop >= DressFrom;
+    public static bool Dressed(bool town, float deepest, bool semiBasements = false) => !town && !semiBasements && deepest >= DressFrom;
 
     /// <summary>
     /// Metres of base a dressed base keeps at the least under the storeys it carries down (#2777): the shader carries whole
@@ -55,16 +52,38 @@ public static class StoreyFoot
     public const float BaseMin = 1.5f;
 
     /// <summary>Metres the ground falls under the floor that a wall's UV2.x carries to the shader at the most.</summary>
-    public const float CarryMax = 99.9f;
-
-    /// <summary>The whole storeys a dressed base carries down where the ground lies <paramref name="drop"/> under the floor.</summary>
-    public static int Carried(float drop, float storey) =>
-        storey <= 0f ? 0 : Math.Max(0, (int)MathF.Floor((drop - BaseMin) / storey));
+    public const float CarryMax = 98.9f;
 
     /// <summary>
-    /// A dressed base's UV2.x at one vertex: its wall's storey count, whole, and how far the ground lies under the floor
-    /// there in its fraction (metres / 100). The shader splits them (floor and fract); interpolated along the wall the
-    /// fraction is the ground's line, and the count stays whole.
+    /// The whole storeys a base carries down where the ground lies <paramref name="drop"/> under the floor: a dressed base's
+    /// from the floor, a semi-basement wall's (<paramref name="semi"/>) under its row of semi-basement windows, which stays.
     /// </summary>
-    public static float Carry(int count, float drop) => count + Math.Clamp(drop, 0f, CarryMax) / 100f;
+    public static int Carried(float drop, float storey, bool semi = false) =>
+        storey <= 0f ? 0 : Math.Max(0, (int)MathF.Floor(((semi ? drop - storey : drop) - BaseMin) / storey));
+
+    /// <summary>
+    /// A dressed base's or a semi-basement wall's UV2.x at one vertex: its wall's storey count, whole, and how far the ground
+    /// lies under the floor there in its fraction, (1 + metres) / 100, so a fraction of 0 says "not known" (#2777). The shader
+    /// splits them (floor and fract); interpolated along the wall the fraction is the ground's line, and the count stays
+    /// whole. Ground over the floor reads as 0 m: every opening under the floor is then under it too.
+    /// </summary>
+    public static float Carry(int count, float drop) => count + (1f + Math.Clamp(drop, 0f, CarryMax)) / 100f;
+
+    /// <summary>The ground's depth under the floor a <see cref="Carry"/> value says, or -1 where it says none.</summary>
+    public static float DropOf(float carry)
+    {
+        float f = carry - MathF.Floor(carry);
+        return f < 0.005f ? -1f : f * 100f - 1f;
+    }
+
+    /// <summary>
+    /// Whether an opening under the floor stays (#2777, Saillon and Lutry): its lower edge <paramref name="bottom"/> metres
+    /// under the floor, the ground <paramref name="dropA"/> and <paramref name="dropB"/> under it at its two corners. A window
+    /// keeps <see cref="WindowClear"/> over the ground at both, a cellar opening (a semi-basement's window, a vent) any.
+    /// </summary>
+    public static bool OpeningStays(float bottom, float dropA, float dropB, bool window) =>
+        MathF.Min(dropA, dropB) - bottom >= (window ? WindowClear : 0f);
+
+    /// <summary>Metres a window's lower edge keeps over the ground at both its corners at the least (#2777).</summary>
+    public const float WindowClear = 0.8f;
 }

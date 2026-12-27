@@ -21,31 +21,26 @@ public static partial class BuildingMeshBuilder
     /// <summary><c>--no-storeyfoot</c>: no dressed base, as before #2777 (the audit's, bench's and shots' "before").</summary>
     public static bool StoreyFootOff { get; internal set; } = Core.CmdArgs.Has("--no-storeyfoot");
 
+    /// <summary>A semi-basement wall's flag (#2423), with its blunt ends' steps: 0.05 to 0.065.</summary>
+    private static bool Semi(float flag) => flag > 0.025f && flag < 0.07f;
+
     /// <summary><c>--no-carry</c>: a dressed base without the storeys carried down through it (#3077's look, the shots' middle side).</summary>
     public static bool CarryOff { get; internal set; } = Core.CmdArgs.Has("--no-carry");
 
     /// <summary>
-    /// A plain solid's dressed runs (<see cref="StoreyFoot.Dressed"/>, <see cref="StoreyFoot.DressedRun"/>), or null: where the
-    /// ground falls <see cref="StoreyFoot.DressFrom"/> under its floor along some wall run, every run outside a town and the
-    /// deep ones in a town, whose other runs keep #2423's plinth and semi-basements. Keyed as <see cref="RunDrops"/>.
+    /// Whether a plain solid's base is dressed (<see cref="StoreyFoot.Dressed"/>): outside a town, the ground
+    /// <see cref="StoreyFoot.DressFrom"/> under its floor along some wall run. A town keeps #2423's plinth, and a solid with
+    /// semi-basement windows (<paramref name="semiBasements"/>) keeps them: no walk of its feet.
     /// </summary>
-    private static HashSet<(float, float, float)>? DressFoot(BuildingTile tile, Building b, float spireFrom, List<WallRun> runs, ChunkGrid ground)
+    private static bool DressFoot(BuildingTile tile, Building b, float spireFrom, List<WallRun> runs, ChunkGrid ground, bool semiBasements)
     {
-        if (StoreyFootOff) return null;
+        if (StoreyFootOff || semiBasements || TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))) return false;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        bool town = TownBlocks.Town(RegionalLooks.PlaceOf(tile, b));
         var drops = RunDrops(tile, b, spireFrom, runs, ground, b.FloorY);
         float deepest = 0f;
         if (drops != null) foreach (var d in drops.Values) deepest = Mathf.Max(deepest, d.Max);
-        HashSet<(float, float, float)>? dressed = null;
-        if (drops != null && StoreyFoot.Dressed(deepest))
-            foreach (var run in runs)
-            {
-                var key = (run.Tangent.X, run.Tangent.Z, run.Start);
-                if (StoreyFoot.DressedRun(town, drops.TryGetValue(key, out var d) ? d.Max : 0f)) (dressed ??= new()).Add(key);
-            }
         FootTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
-        return dressed;
+        return StoreyFoot.Dressed(town: false, deepest);
     }
 
     /// <summary>

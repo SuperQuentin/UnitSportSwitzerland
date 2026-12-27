@@ -51,26 +51,58 @@ public class StoreyFootTests
     }
 
     [Fact]
+    public void A_semi_basement_wall_keeps_its_row_and_carries_storeys_under_it()
+    {
+        // bb1's tall plinth (2538_1152 #210): its row of semi-basement windows stays the floor's first storey down, the
+        // storeys carried under it, 1.5 m of base at the least
+        Assert.Equal(0, StoreyFoot.Carried(4.5f, 3f, semi: true));   // the row and 1.5 m: nothing to carry
+        Assert.Equal(1, StoreyFoot.Carried(7.5f, 3f, semi: true));
+        Assert.Equal(2, StoreyFoot.Carried(11.7f, 3.3f, semi: true));
+        Assert.Equal(3, StoreyFoot.Carried(11.7f, 3.3f));            // a dressed base has no row to keep
+    }
+
+    [Fact]
+    public void An_opening_the_ground_covers_at_either_corner_is_left_out()
+    {
+        // Lutry: a semi-basement's window band (its lower edge 1.75 m under the floor) where the pavement falls along the wall
+        Assert.True(StoreyFoot.OpeningStays(1.75f, 2.0f, 2.4f, window: false));
+        Assert.False(StoreyFoot.OpeningStays(1.75f, 1.5f, 2.4f, window: false));   // half covered at its upper corner
+        // Saillon: a window carried down keeps 0.8 m over the ground at both corners
+        Assert.True(StoreyFoot.OpeningStays(4.0f, 4.8f, 5.5f, window: true));
+        Assert.False(StoreyFoot.OpeningStays(4.0f, 4.7f, 5.5f, window: true));
+        Assert.False(StoreyFoot.OpeningStays(0.5f, 0.4f, 0.4f, window: false));   // under the ground: never
+    }
+
+    [Fact]
     public void A_dressed_walls_count_carries_the_grounds_depth_in_its_fraction()
     {
         float x = StoreyFoot.Carry(7, 12.34f);
         Assert.Equal(7f, System.MathF.Floor(x));
-        Assert.Equal(12.34f, (x - 7f) * 100f, 2);
-        Assert.Equal(7.999f, StoreyFoot.Carry(7, 150f), 4);   // the deepest it says: 99.9 m
-        Assert.Equal(7f, StoreyFoot.Carry(7, -3f));           // the ground over the floor: nothing to carry
+        Assert.Equal(12.34f, StoreyFoot.DropOf(x), 2);
+        Assert.Equal(7.999f, StoreyFoot.Carry(7, 150f), 4);   // the deepest it says: 98.9 m
+        Assert.Equal(0f, StoreyFoot.DropOf(StoreyFoot.Carry(7, -3f)), 4);   // the ground over the floor reads as 0 m
+        Assert.Equal(-1f, StoreyFoot.DropOf(7f));                         // a whole count: not known
         // halfway along a wall the shader's interpolated value is the depth halfway, the count still whole
         float mid = (StoreyFoot.Carry(7, 4f) + StoreyFoot.Carry(7, 10f)) / 2f;
         Assert.Equal(7f, System.MathF.Floor(mid));
-        Assert.Equal(7f, (mid - 7f) * 100f, 3);
+        Assert.Equal(7f, StoreyFoot.DropOf(mid), 3);
     }
 
     [Fact]
     public void A_base_is_dressed_outside_a_town_from_three_metres()
     {
-        Assert.True(StoreyFoot.Dressed(3f));
-        Assert.False(StoreyFoot.Dressed(2.5f));
-        Assert.True(StoreyFoot.DressedRun(town: false, runDrop: 0.5f));   // outside a town every run of a dressed solid
-        Assert.True(StoreyFoot.DressedRun(town: true, runDrop: 9f));      // a town's tall plinth carries storeys down too
-        Assert.False(StoreyFoot.DressedRun(town: true, runDrop: 2f));     // its shallow runs keep #2423's semi-basement
+        Assert.True(StoreyFoot.Dressed(town: false, deepest: 3f));
+        Assert.False(StoreyFoot.Dressed(town: false, deepest: 2.5f));
+        Assert.False(StoreyFoot.Dressed(town: true, deepest: 9f));   // a town keeps #2423's plinth (its semi-basement walls carry)
+    }
+
+    [Fact]
+    public void A_building_with_its_own_semi_basement_windows_keeps_them()
+    {
+        // bb1 (2538_1152 #210): a Lausanne block whose ground falls 11.7 m under its floor, a row of #2423's semi-basement
+        // windows under its ground floor; #3077's first pictures showed them gone (they were taken with #2841's town rule)
+        Assert.False(StoreyFoot.Dressed(town: true, deepest: 11.7f, semiBasements: true));
+        Assert.False(StoreyFoot.Dressed(town: false, deepest: 11.7f, semiBasements: true));   // not outside a town either
+        Assert.True(StoreyFoot.Dressed(town: false, deepest: 11.7f, semiBasements: false));
     }
 }
