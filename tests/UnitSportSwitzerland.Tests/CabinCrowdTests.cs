@@ -1,3 +1,4 @@
+using Godot;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Passenger;
 using UnitSport.Airports.People;
@@ -149,5 +150,87 @@ public class CabinCrowdTests
         int[] s = CabinTimes.Seated("F1", 90, 22 * 60_000);
         for (int i = 1; i < s.Length; i++) Assert.True(s[i] >= s[i - 1]);
         Assert.InRange(s[^1], 60_000, 22 * 60_000);
+    }
+
+    // ---- between the gate and the aircraft ------------------------------------------------------------------------------------
+
+    private static readonly Vector3[] Way = [new(0, 5, 0), new(0, 5, 3), new(0, 4.6f, 8), new(4, 4.4f, 20), new(9, 4, 33), new(9, 4, 35.5f), new(9, 4, 37)];
+
+    [Fact]
+    public void TheWayThroughABridgeBeginsWhereTheHallEnds()
+    {
+        var bridge = new BridgeCrowd(Way);
+        Assert.InRange(bridge.Takes, 25_000, 45_000);
+        for (int i = 0; i < 60; i++)
+        {
+            bool boards = i % 2 == 0;
+            var w = new BridgeWalker(CrowdDice.Seed("F1", i), 3, "F1", 0, 900_000, boards, CrowdCarry.Cabin);
+            var track = bridge.Walk(w).Track;
+            Assert.Equal(boards ? (900_000, 900_000 + bridge.Takes) : (900_000 - bridge.Takes, 900_000), (track.From, track.To));
+            int hint = 0;
+            for (int t = track.From; t < track.To; t += 100)
+            {
+                Assert.True(bridge.Has(w, t));
+                Assert.True(track.At(t, ref hint, out var p));
+                Assert.InRange(p.Speed, 0.9f, 1.4f);
+                // off the middle by a hand, so a player gets past in 1.56 m
+                float off = Enumerable.Range(1, Way.Length - 1).Min(k => Off(p.At, Way[k - 1], Way[k]));
+                Assert.True(off <= BridgeCrowd.OffMiddle + 0.03f, $"{off:0.00} m off the middle");
+            }
+            Assert.False(bridge.Has(w, track.From - 1) || bridge.Has(w, track.To));
+        }
+    }
+
+    private static float Off(Vector3 p, Vector3 a, Vector3 b)
+    {
+        var (q, u, v) = (new Vector2(p.X, p.Z), new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));
+        return q.DistanceTo(u + (v - u) * Math.Clamp((q - u).Dot(v - u) / (v - u).LengthSquared(), 0, 1));
+    }
+
+    /// <summary>Everybody of the hall who leaves by a gate goes into its bridge, as themselves, one after the other; and in from it.</summary>
+    [Fact]
+    public void WhoLeavesTheHallIsInTheBridge()
+    {
+        const int hour = 60 * CrowdFlight.Minute;
+        var (plan, _, crowd) = AirportCrowdTests.For("gva-t1", 6, 8);
+        Assert.Equal(crowd.Walkers, AirportCrowdTests.For("gva-t1", 6, 8).Crowd.Walkers);
+        var walkers = crowd.Walkers.ToDictionary(w => w.Id);
+        int met = 0;
+        foreach (var p in crowd.People.Where(p => p is { Role: CrowdRole.Departs, Done: true }))
+        {
+            var w = walkers[p.Track.Id];
+            met++;
+            var last = p.Track.Keys[^1];
+            var door = plan.Doors[plan.Gates[w.Gate].Door];
+            Assert.Equal((p.Track.To, p.Look, last.Carry), (w.At, w.Look, w.Carry));
+            Assert.True(w.Boards && new Vector2(last.X, last.Z).DistanceTo(door.At + door.Out * 0.45f) < 0.05f);
+        }
+        foreach (var p in crowd.People.Where(p => p.Role == CrowdRole.Arrives && p.Track.From > 6 * hour))
+        {
+            var w = walkers[p.Track.Id];
+            met++;
+            Assert.Equal((p.Track.From, p.Look, p.Track.Keys[0].Carry, false), (w.At, w.Look, w.Carry, w.Boards));
+        }
+        Assert.True(met > 300, $"{met} go through a gate");
+        Assert.All(crowd.Walkers, w => Assert.InRange(w.Lag, 0, 5000));
+        // never two at one place: they come to the door one after the other
+        foreach (var gate in crowd.Walkers.GroupBy(w => (w.Gate, w.Flight)))
+        {
+            var at = gate.Select(w => w.At + w.Lag).Order().ToArray();
+            for (int i = 1; i < at.Length; i++) Assert.True(at[i] - at[i - 1] >= BridgeCrowd.Apart, $"{gate.Key}: {at[i] - at[i - 1]} ms");
+        }
+    }
+
+    /// <summary>Those on their way as one part of the day ends are there in the next too, the same.</summary>
+    [Fact]
+    public void ThePartsOfADayShareThoseInTheBridge()
+    {
+        const int hour = 60 * CrowdFlight.Minute;
+        static bool Near(int t) => Math.Abs(t - 8 * hour) < BridgeCrowd.Longest;
+        var first = AirportCrowdTests.For("gva-t1", 6, 8).Crowd.Walkers.Where(w => Near(w.At)).ToDictionary(w => w.Id);
+        var then = AirportCrowdTests.For("gva-t1", 8, 10).Crowd.Walkers.Where(w => Near(w.At)).ToDictionary(w => w.Id);
+        // (who boards after the end is still in the hall for the first part; who came in before it is in the hall for the second)
+        foreach (var w in then.Values.Where(w => w.Boards && w.At < 8 * hour)) Assert.Equal((first[w.Id].At, first[w.Id].Gate), (w.At, w.Gate));
+        foreach (var w in first.Values.Where(w => !w.Boards && w.At > 8 * hour)) Assert.Equal((then[w.Id].At, then[w.Id].Carry), (w.At, w.Carry));
     }
 }

@@ -283,6 +283,7 @@ public partial class PassengerProbe : ChatProbe
         Expect(await Until(() => Desk.Record.Step == PassengerStep.Boarded, 10) && await Until(() => Desk.LastHeard?.Sound == 1, 5), "the pass is read, and it is heard");
         await Seconds(3);   // (a board is looked at about once a second)
         await Picture("5_gate");
+        await ThroughTheBridge(flight);
 
         // the seat
         Vehicles.VehicleBody? plane = null;
@@ -316,6 +317,63 @@ public partial class PassengerProbe : ChatProbe
         }
         Expect(Count(ItemId.Pistol) == 0 && Desk.Record.Held.Count == 1, "the pistol is still held, for who logs off now");
         GD.Print($"{Log} held at the end: pistol {number}");
+    }
+
+    /// <summary>The others who board go the same way (#3049): looked at from inside the bridge, both ways, and what they cost.</summary>
+    private async Task ThroughTheBridge(Flight flight)
+    {
+        var bridge = _building.Bridges.All.FirstOrDefault(b => b.Plan.Stand == flight.Stand);
+        if (bridge == null) { GD.Print($"{Log} stand {flight.Stand} has no bridge"); return; }
+        People.TerminalPeople? Hall() => People.AirportPeople.Instance?.Standing.Values.FirstOrDefault(p => IsInstanceValid(p) && p.GetParent() == _building);
+        if (!await Until(() => Hall() is { Ready: true }, 60) || Hall() is not { } people) { Expect(false, "the hall has its people"); return; }
+        Expect(await Until(() => bridge.Order is { } o && o.Docked(Traffic.AirTraffic.Clock, bridge.Seconds), 300), "the bridge is at the aircraft");
+        var way = Bridges.BridgeWay.Aboard(bridge.Plan, bridge.Pose);
+        // beside the middle of the rotunda, out of their way
+        var stands = _building.ToGlobal(way[^5]);
+        Me!.DebugLaunch(stands + Vector3.Up * 0.3f, Vector3.Zero);
+        var before = GetViewport().GetCamera3D();
+        var camera = new Camera3D { Fov = 65, Near = 0.02f, Far = 4000 };
+        AddChild(camera);
+        camera.LookAtFromPosition(_building.ToGlobal(way[^5] + Vector3.Up * 1.75f), _building.ToGlobal(way[^4].Lerp(way[^3], 0.4f) + Vector3.Up * 1.1f));
+        camera.MakeCurrent();
+        Expect(await Until(() => people.InBridge >= 3, 400), $"others go through the bridge to the aircraft ({people.InBridge})");
+        await Seconds(1.5);
+        await Picture("5b_bridge_to_the_aircraft");
+        GD.Print($"{Log} in the bridge: {people.InBridge} of {people.People} people drawn, step {people.StepMs:0.00} ms");
+        camera.LookAtFromPosition(_building.ToGlobal(way[^3] + Vector3.Up * 1.75f), _building.ToGlobal(way[^4].Lerp(way[^5], 0.4f) + Vector3.Up * 1.1f));
+        await Until(() => people.InBridge >= 3, 60);
+        await Seconds(1);
+        await Picture("5c_bridge_from_the_aircraft");
+        if (_dir != null)
+        {
+            // what they all cost from in here, in turns with none
+            DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+            var clock = new System.Diagnostics.Stopwatch();
+            var more = new List<double>();
+            async Task<double> Turn(bool on)
+            {
+                people.Visible = on;
+                people.ProcessMode = on ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+                var l = new List<double>();
+                for (int i = 0; i < 28; i++)
+                {
+                    clock.Restart();
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    if (i >= 4) l.Add(clock.Elapsed.TotalMilliseconds);
+                }
+                l.Sort();
+                return l[12];
+            }
+            double with = 0, without = 0;
+            for (int k = 0; k < 12; k++) more.Add((with = await Turn(true)) - (without = await Turn(false)));
+            people.Visible = true;
+            people.ProcessMode = ProcessModeEnum.Inherit;
+            more.Sort();
+            GD.Print(F($"{Log} the hall's and the bridge's people from in the bridge: frame {with:0.00} ms with, {without:0.00} without, {more[6]:+0.00;-0.00} in the middle of 12 turns; {people.InBridge} in the bridge"));
+            Expect(more[6] < 3, "within the people's 3 ms");
+        }
+        camera.QueueFree();
+        before?.MakeCurrent();
     }
 
     private protected void Hold(ItemId id)
