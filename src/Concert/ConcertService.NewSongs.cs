@@ -26,7 +26,7 @@ public partial class ConcertService
         public required bool Admin;
         public required NewSong Ask;
         public double Since;
-        public bool Burning;
+        public bool Burning, SaidWaiting;
         public CdInfo? Cd;
     }
 
@@ -92,12 +92,31 @@ public partial class ConcertService
             if (cds.TryBurn(next.Peer, next.Ask.Source, next.Peer == 0, out string refusal)) next.Burning = true;
             else { _newSongs.Remove(next); TellNew(next, refusal); }
         }
-        // the singer's separation of a new CD takes gigabytes: the tracker waits for it
-        if (!cds.Tracking && !cds.Analysing && _newSongs.Find(w => w.Cd != null) is { } seen)
+        // the singer's separation of a new CD takes gigabytes: beside it the tracker starts only when there is memory for both
+        if (_newSongs.Find(w => w.Cd != null) is { } seen
+            && NewSong.TrackNow(cds.Tracking, cds.Analysing, cds.Analysing ? FreeMemory() : null))
         {
             _newSongs.Remove(seen);
             if (!cds.TryTrack(seen.Peer, seen.Cd!.Id, seen.Ask.Inputs, seen.Peer == 0, out string refusal)) TellNew(seen, $"\"{seen.Cd.Title}\" is not tracked: {refusal}");
         }
+        // who waits is told once, on the desk's bar
+        foreach (var w in _newSongs)
+            if (w.Cd != null && !w.SaidWaiting)
+            {
+                w.SaidWaiting = true;
+                cds.Report(w.Peer, NewSong.TrackWaits(cds.Tracking));
+            }
+    }
+
+    /// <summary>
+    /// The memory this machine could still give a program now, bytes; null: unknown. Godot's "free" is that on Windows; on Linux it leaves
+    /// out the file cache, and the kernel's MemAvailable is read instead.
+    /// </summary>
+    private static long? FreeMemory()
+    {
+        if (!OperatingSystem.IsLinux()) return OS.GetMemoryInfo()["free"].AsInt64() is > 0 and var free ? free : null;
+        try { return NewSong.MemAvailable(File.ReadLines("/proc/meminfo")); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>A burn of the library ended: the song it was of, if it was one asked for here, goes on to the set and the tracker.</summary>
@@ -115,7 +134,8 @@ public partial class ConcertService
         if (w.Ask.Track)
         {
             w.Cd = cd;
-            said += "; its performance is tracked next, in a few minutes of work";
+            said += "; its performance is tracked as soon as the server has room for it, in a few minutes of work";
+            _pumpedAt = RealClock.Now;   // the tracker's lines come after the burner's "Burnt"
         }
         else _newSongs.Remove(w);
         TellNew(w, said + ".", status: false);
