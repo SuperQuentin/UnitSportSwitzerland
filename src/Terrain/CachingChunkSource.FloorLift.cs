@@ -37,6 +37,11 @@ public sealed partial class CachingChunkSource
         if (addresses != null || read > 0) GD.Print($"[townblocks] {id}: {read} read, {addresses?.Entrances.Length ?? -1} entrances");
     }
 
+    // a big works by an apron is a terminal or a hangar (#3036): a real tile's own cover tells; a leaf's stand-in has read its own,
+    // a generated tile has no airport
+    partial void WantsAirfieldCover(TileId id, BuildingTile tile, ref bool wanted) =>
+        wanted = !(_inner is FallbackChunkSource fill && fill.Covers(id)) && !LeafStandIn.IsStandIn(id) && TownWorks.WantsCover(tile);
+
     // the tile's register entrances, a few kilobytes: for a tile with a minor record to read (#2672), and for the rows of houses its
     // shop fronts stop at (#2715). Every peer reads the same file (a client the server's), so kinds, storeys and doors agree
     partial void WantsEntrances(BuildingTile tile, ref bool want) =>

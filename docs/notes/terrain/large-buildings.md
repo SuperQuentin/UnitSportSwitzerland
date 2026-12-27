@@ -16,6 +16,9 @@ and the far one. Nothing is baked: no region has to be rebuilt.
   filed as a 1-storey shop, which made it windowless on earth leaves without addresses), so its storeys are counted from the height
   (`StoreysOf`) and it is dressed as offices. An unnamed use (works, plants, silos, hangars, airport buildings filed as Other) keeps
   the hall however tall.
+- **A works `TownWorks` renders is dressed as a shop** (#3036, `BuildingMeshBuilder.LargeKind`): a whole city block under a works'
+  or an annex's record (Eaux-Vives' 295097771) gets ribbons or windows, not the hall. Real works, plants, silos and the big plans
+  by an airfield's paving (terminals, hangars: `TownWorks.NoteCover`) are not rendered, so they keep the hall.
 - **A flat roof is gravel** from 250 m² of flat faces, on flats, shops, offices and unnamed uses; its pitched faces keep their tiles.
 - **A large building stepped down a slope** has its walls down to the ground under each step (`SeatedSteps`): a level of wall bottoms
   that is in the ground for a quarter of its length stands on the slope. An upper storey over a passage is in the ground nowhere.
