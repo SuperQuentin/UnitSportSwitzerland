@@ -113,6 +113,8 @@ public partial class Structures : Node
         && chat.TagNames.TryGetValue(Multiplayer.GetUniqueId(), out var name) ? name : null;
 
     public IReadOnlyDictionary<long, Structure> All => _structures;
+    /// <summary>What is drawn of them (null on a server).</summary>
+    public StructureVisuals? Visuals => _visuals;
     public WorldOrigin Origin => _origin;
 
     /// <summary>A piece went up, came down or changed (client): the build tool redraws its ghost from this.</summary>
@@ -350,10 +352,14 @@ public partial class Structures : Node
         _visuals?.AddStructure(s);
     }
 
+    /// <summary>Client: counts every piece that went up or came down here (the hammer's held aim is dropped on a change).</summary>
+    public int Revision { get; private set; }
+
     private void PutPiece(Structure s, Placed p, bool live)
     {
         s.Pieces[p.Piece.Slot] = p;
         s.Touch();
+        Revision++;
         _visuals?.AddPiece(s, p, live);
         Changed?.Invoke();
     }
@@ -362,6 +368,7 @@ public partial class Structures : Node
     {
         if (!s.Pieces.Remove(slot, out var p)) return;
         s.Touch();
+        Revision++;
         _visuals?.RemovePiece(s, p, broken);
     }
 
@@ -741,6 +748,7 @@ public partial class Structures : Node
     private void Load(string path)
     {
         _storePath = ProjectSettings.GlobalizePath(Core.WorldChoice.SavePath(path));
+        SaveQueue.Flush();   // a world left and loaded again in one run: its last save first
         JsonStore.Read(_storePath, json =>
         {
             var root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new System.Text.Json.JsonException("not an object");
@@ -788,7 +796,8 @@ public partial class Structures : Node
                     }).ToList(),
                 }).ToList(),
             };
-            JsonStore.Save(_storePath, store, JsonStore.Indented);
+            // written by the background writer: a busy disk held a frame for seconds (#3110). Flushed on quit (Main).
+            JsonStore.SaveAsync(_storePath, store, JsonStore.Indented, e => GD.PushError($"[build] saving: {e.Message}"));
         }
         catch (Exception ex) { GD.PushError($"[build] saving: {ex.Message}"); }
     }

@@ -6,7 +6,7 @@ using UnitSport.Ui;
 namespace UnitSport.Build;
 
 /// <summary>
-/// The hammer's build wheel (#2414): hold the emote wheel's action (B; D-pad up on a pad, a tap of it still turns
+/// The hammer's build wheel (#2414): hold the emote wheel's action (B, the middle button, or E with nothing to act on; D-pad up on a pad, a tap of it still turns
 /// the piece; the right stick up in VR) with the hammer in hand, aim at a piece with the mouse, the right stick or the
 /// right hand, change the material with the wheel, Q / E, D-pad left / right or the left stick, let go to pick.
 /// Esc / pad B cancels. Same ring as the emote wheel and the quick menu (<see cref="Radial"/>); what it decides
@@ -23,7 +23,7 @@ public partial class BuildWheel : CanvasLayer
 
     private readonly BuildTool _tool;
     private readonly ItemController? _items;
-    private readonly PieceRow[] _rows = new PieceRow[BuildGrid.Kinds.Length];
+    private readonly PieceRow[] _rows = new PieceRow[BuildWheelLogic.Order.Length];
     private readonly Func<ItemId, int> _have;
     internal static readonly Func<ItemId, string> NameOf = id => ItemDefs.Get(id)?.Name ?? id.ToString();
     private Drawing _view = null!;
@@ -43,7 +43,7 @@ public partial class BuildWheel : CanvasLayer
 
     public bool IsOpen => _view is { Visible: true };
 
-    /// <summary>The sector aimed (an index into <see cref="BuildGrid.Kinds"/>), −1 for none.</summary>
+    /// <summary>The sector aimed (an index into <see cref="BuildWheelLogic.Order"/>), −1 for none.</summary>
     public int Aimed => _aimed;
 
     /// <summary>The material the row under the ring shows now (what letting go would apply).</summary>
@@ -85,10 +85,17 @@ public partial class BuildWheel : CanvasLayer
         if (Open()) GetViewport().SetInputAsHandled();
     }
 
-    /// <summary>Opens the wheel on the piece and material in hand. False when the hammer is not in a hand that may use it.</summary>
-    public bool Open()
+    /// <summary>The action that opened it, whose release picks (B and the pad by default, the middle button, or E).</summary>
+    private string _openedBy = PlayerInput.EmoteWheel;
+
+    /// <summary>
+    /// Opens the wheel on the piece and material in hand, held by <paramref name="by"/>. False when the hammer is not in a
+    /// hand that may use it.
+    /// </summary>
+    public bool Open(string by = PlayerInput.EmoteWheel)
     {
         if (IsOpen || UiFocus.TextEntryActive || !Usable) return false;
+        _openedBy = by;
         _aim = Vector2.Zero;
         _aimed = -1;
         _shown = _tool.Material;
@@ -114,14 +121,34 @@ public partial class BuildWheel : CanvasLayer
 
     private void Refresh()
     {
-        for (int i = 0; i < _rows.Length; i++) _rows[i] = BuildWheelLogic.Row(BuildGrid.Kinds[i], _shown, _have, NameOf);
+        for (int i = 0; i < _rows.Length; i++) _rows[i] = BuildWheelLogic.Row(BuildWheelLogic.Order[i], _shown, _have, NameOf);
     }
+
+    /// <summary>A middle click let go sooner than this, with nothing aimed or changed, was a ping and not a pick.</summary>
+    private const double ClickSeconds = 0.25;
+    private double _clickedAt = -1;
+    /// <summary>Quick middle clicks passed on as a ping (for probes).</summary>
+    public int ClickPings { get; private set; }
 
     public override void _Input(InputEvent e)
     {
-        if (!IsOpen) return;
+        if (!IsOpen)
+        {
+            // the middle button with the hammer in hand (#3092): here, before the body's shoulder swap and the match's ping
+            if (e.IsActionPressed(PlayerInput.BuildWheel) && !e.IsEcho()
+                && (MouseCapture.Mode == Input.MouseModeEnum.Captured || _tool.AlwaysShow) && Open(PlayerInput.BuildWheel))
+            {
+                _clickedAt = e.IsAction(PlayerInput.Ping) ? GameClock.Now : -1;
+                GetViewport().SetInputAsHandled();
+            }
+            return;
+        }
         switch (e)
         {
+            // opened with E (#3092): E only holds it open, so neither it nor its echo steps the material
+            case InputEventKey or InputEventMouseButton
+                when _openedBy == PlayerInput.InteractMount && e.IsPressed() && e.IsAction(PlayerInput.InteractMount):
+                break;
             case InputEventMouseMotion m:
                 // the pointer stays captured; its motion pushes a virtual stick, as the emote wheel's
                 _aim = (_aim + m.Relative / 90f).LimitLength(1.2f);
@@ -142,7 +169,12 @@ public partial class BuildWheel : CanvasLayer
                 Step(1);
                 break;
             default:
-                if (e.IsActionReleased(PlayerInput.EmoteWheel)) Close(choose: true);
+                // only what opened it lets it go
+                if (e.IsActionReleased(_openedBy))
+                {
+                    if (_openedBy == PlayerInput.BuildWheel) ReleaseClick();
+                    else Close(choose: true);
+                }
                 else if (e.IsActionPressed("ui_left") && !e.IsEcho()) Step(-1);
                 else if (e.IsActionPressed("ui_right") && !e.IsEcho()) Step(1);
                 else if (e.IsActionPressed(PlayerInput.Menu) || e.IsActionPressed("ui_cancel")) Close(choose: false);
@@ -162,8 +194,19 @@ public partial class BuildWheel : CanvasLayer
         _view.QueueRedraw();
     }
 
+    private void ReleaseClick()
+    {
+        var before = (_tool.Kind, _tool.Material, _tool.TakeBack);
+        bool quick = _clickedAt >= 0 && GameClock.Now - _clickedAt < ClickSeconds && _aimed < 0;
+        Close(choose: true);
+        if (!quick || before != (_tool.Kind, _tool.Material, _tool.TakeBack)) return;
+        ClickPings++;
+        BattleRoyale.BrManager.Instance?.PingCrosshair();
+    }
+
     public void Close(bool choose)
     {
+        _clickedAt = -1;
         if (!IsOpen) return;
         _view.Visible = false;
         SetProcess(false);
@@ -225,12 +268,12 @@ public partial class BuildWheel : CanvasLayer
             DrawSetTransform(new Vector2(Size.X * 0.5f, Gutter + Mathf.Max(0f, room - Total * s) * 0.5f), 0f, new Vector2(s, s));
             var centre = new Vector2(0f, Outer + 6f);
             var rows = _w._rows;
-            int n = rows.Length, aimed = _w._aimed, current = Array.IndexOf(BuildGrid.Kinds, _w._tool.Kind);
+            int n = rows.Length, aimed = _w._aimed, current = Array.IndexOf(BuildWheelLogic.Order, _w._tool.Kind);
             bool take = _w._takeShown;   // the eight sectors are dimmed: nothing is picked while "Take back" is shown
             int lit = !take && aimed >= 0 && rows[aimed].Pickable ? aimed : -1;
 
             Radial.Draw(this, centre, Inner, Outer, n, lit,
-                i => BuildGrid.Name(BuildGrid.Kinds[i]),
+                i => BuildGrid.Name(BuildWheelLogic.Order[i]),
                 i => take || rows[i].Dimmed ? UiTheme.TextFaint : i == lit ? UiTheme.Amber : UiTheme.Text,
                 i => take ? "" : rows[i].Dimmed ? rows[i].Short : $"×{rows[i].Count}",
                 labelDrop: 24f);
@@ -246,7 +289,7 @@ public partial class BuildWheel : CanvasLayer
                 float a = i * step - Mathf.Pi * 0.5f;
                 var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
                 var colour = take || rows[i].Dimmed ? new Color(UiTheme.TextFaint, 0.7f) : i == lit ? UiTheme.Amber : UiTheme.Text;
-                PieceIcons.Draw(this, BuildGrid.Kinds[i], centre + dir * (Inner + Outer) * 0.5f + new Vector2(0f, -16f), 17f, colour);
+                PieceIcons.Draw(this, BuildWheelLogic.Order[i], centre + dir * (Inner + Outer) * 0.5f + new Vector2(0f, -16f), 17f, colour);
                 // the piece in hand: a band on the sector's outer rim (a shape, not only a colour)
                 if (i == current && !take) Radial.DrawSector(this, centre, Outer - 7f, Outer + 1f, a - step * 0.3f, a + step * 0.3f, UiTheme.Amber);
             }
@@ -259,7 +302,7 @@ public partial class BuildWheel : CanvasLayer
         private void DrawMiddle(Vector2 centre, int idx, bool isCurrent)
         {
             var row = _w._rows[idx];
-            var kind = BuildGrid.Kinds[idx];
+            var kind = BuildWheelLogic.Order[idx];
             var lines = BuildWheelLogic.Costs(kind, _w._shown, _w._have);
             bool show = row.Status != PieceStatus.NotAllowed;
             float height = 22f + (isCurrent ? 14f : 0f) + (row.Dimmed ? 30f : 0f) + (show ? lines.Count * 17f : 0f);
@@ -337,8 +380,10 @@ public partial class BuildWheel : CanvasLayer
             DrawString(takeOn ? UiTheme.Bold : UiTheme.Font, new Vector2(take.Position.X + 20f, top + 21f), "Take back",
                 HorizontalAlignment.Center, TakeW - 20f, UiTheme.FontSmall, tc);
             float y = top + ChipH + 22f;
+            string keys = _w._openedBy == PlayerInput.InteractMount ? InputHints.Keyboard(Key.Q)   // E is holding it open
+                : $"{InputHints.Keyboard(Key.Q)} / {InputHints.Keyboard(NextKey)}";
             string hint = InputHints.Pad ? InputHints.Format("{ui_left} {ui_right} : material or take back")
-                : $"Wheel or {InputHints.Keyboard(Key.Q)} / {InputHints.Keyboard(NextKey)} : material or take back";
+                : $"Wheel or {keys} : material or take back";
             // a phone has no cancel control to name: letting go with nothing aimed changes nothing
             string letGo = takeOn ? "Let go: take back mode" : "Let go: pick";
             string help = PlayerInput.HintDevice == InputDevice.Touch ? letGo

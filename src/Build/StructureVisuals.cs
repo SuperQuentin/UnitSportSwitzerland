@@ -7,7 +7,7 @@ namespace UnitSport.Build;
 /// What a client draws of <see cref="Structures"/>: a node per structure at its LV95 origin, under it
 /// a <see cref="StaticBody3D"/> per piece (its cached mesh, its colliders, tagged with the structure
 /// and slot so a shot or the build tool can tell what it hit), legs down to the terrain under
-/// grounded pieces, a grow-in when a piece goes up live, a darker tint as it takes damage, and a
+/// grounded pieces, a short pop with a puff of dust when a piece goes up live, a darker tint as it takes damage, and a
 /// burst of debris when it breaks or falls. A dedicated server builds none of this.
 /// </summary>
 public partial class StructureVisuals : Node3D, Core.IOriginContainer
@@ -66,13 +66,74 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
 
         if (live)
         {
-            // it grows up out of its foot over the material's build time, as its strength does
-            float seconds = BuildGrid.Spec(p.Piece.Material).Seconds;
-            mesh.Scale = new Vector3(1, 0.05f, 1);
-            var tween = mesh.CreateTween();
-            tween.TweenProperty(mesh, "scale", Vector3.One, seconds).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+            Pop(mesh, p.Piece);
             Sound(body.GlobalPosition, Audio.SfxSynth.TickBank.Pick(Rng).Stream, 0.55f, -2f);
         }
+    }
+
+    /// <summary>How long a piece takes to settle when it goes up, and how many may be settling at once.</summary>
+    private const float PopSeconds = 0.3f;
+    private const int MaxPops = 6;
+    private static readonly NodePath PopPosition = "position", PopScale = "scale";
+    private readonly List<Tween> _pops = new();
+
+    /// <summary>How many pops have started here, and how many are under way (for probes).</summary>
+    public int PopsStarted { get; private set; }
+    public int Popping => _pops.Count(t => t.IsValid() && t.IsRunning());
+
+    /// <summary>
+    /// The piece is all there at once (colliders, support: nothing waits); only what is drawn drops the last few
+    /// centimetres into place with a small overshoot, in a puff of dust (#3092). Its strength still takes its build
+    /// time on the server. Off with "Reduce motion", and past <see cref="MaxPops"/> at once.
+    /// </summary>
+    private void Pop(MeshInstance3D mesh, Piece piece)
+    {
+        _pops.RemoveAll(t => !t.IsValid() || !t.IsRunning());
+        if (Core.GameSettings.Current.ReduceMotion || _pops.Count >= MaxPops) return;
+        // a floor comes up from just below (nobody stands in it), everything else drops from just above
+        bool floor = BuildGrid.ClassOf(piece.Kind) == SlotClass.Floor;
+        mesh.Position = new Vector3(0, floor ? -0.07f : 0.14f, 0);
+        mesh.Scale = new Vector3(0.93f, 0.88f, 0.93f);
+        var tween = mesh.CreateTween().SetParallel();
+        tween.TweenProperty(mesh, PopPosition, Vector3.Zero, PopSeconds).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+        tween.TweenProperty(mesh, PopScale, Vector3.One, PopSeconds).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+        _pops.Add(tween);
+        PopsStarted++;
+        Dust(mesh.GetParent<Node3D>().GlobalTransform, piece);
+    }
+
+    private static readonly Color DustColour = new(0.74f, 0.70f, 0.62f);
+    private static BoxMesh? _puff;
+    private static Curve? _puffShrink;
+
+    private static BoxMesh PuffMesh() => _puff ??= new BoxMesh
+    {
+        Size = new Vector3(0.16f, 0.16f, 0.16f),
+        Material = Styles.StyleKit.Figure(new StandardMaterial3D { AlbedoColor = DustColour }),
+    };
+
+    /// <summary>A few pale puffs along the piece's foot, shrinking away.</summary>
+    private void Dust(Transform3D at, Piece piece)
+    {
+        if (_puffShrink == null)
+        {
+            _puffShrink = new Curve();
+            _puffShrink.AddPoint(new Vector2(0, 1));
+            _puffShrink.AddPoint(new Vector2(1, 0));
+        }
+        bool edge = BuildGrid.ClassOf(piece.Kind) == SlotClass.Edge;
+        var puff = new CpuParticles3D
+        {
+            Name = "Dust", Emitting = true, OneShot = true, Amount = 14, Lifetime = 0.45f, Explosiveness = 0.95f,
+            Direction = Vector3.Up, Spread = 85f, InitialVelocityMin = 0.4f, InitialVelocityMax = 1.3f, Gravity = new Vector3(0, -1.5f, 0),
+            ScaleAmountMin = 0.6f, ScaleAmountMax = 1.3f, ScaleAmountCurve = _puffShrink,
+            EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
+            EmissionBoxExtents = new Vector3(BuildGrid.Cell / 2, 0.05f, edge ? 0.45f : BuildGrid.Cell / 2),
+            Mesh = PuffMesh(), TopLevel = true,
+        };
+        AddChild(puff);
+        puff.GlobalTransform = at.Translated(Vector3.Up * 0.05f);
+        GetTree().CreateTimer(0.8).Timeout += puff.QueueFree;
     }
 
     public void RemovePiece(Structure s, Placed p, bool broken)
@@ -81,11 +142,47 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
         _legless.Remove((s.Id, p.Piece.Slot));
         if (broken && IsInstanceValid(body))
         {
-            var at = body.GlobalTransform * new Vector3(0, BuildGrid.Storey * 0.4f, 0);
-            Debris(at, p.Piece.Material);
-            Sound(at, Audio.SfxSynth.ImpactBank.Pick(Rng).Stream, p.Piece.Material == BuildMaterial.Metal ? 1.3f : 0.7f, 2f);
+            // what is seen and heard waits for the end of the frame: the pieces of one collapse are one event
+            if (_broken.Count == 0) Callable.From(Crash).CallDeferred();
+            _broken.Add((body.GlobalTransform * new Vector3(0, BuildGrid.Storey * 0.4f, 0), p.Piece.Material));
         }
         body.QueueFree();
+    }
+
+    /// <summary>At most this many bursts of debris and crashes for the pieces that broke in one frame (#3110).</summary>
+    public const int MaxBursts = 12, MaxCrashes = 4;
+    private const float CrashGap = 0.09f;
+    private const int ChipsPerBurst = 22;
+    private readonly List<(Vector3 At, BuildMaterial Material)> _broken = new();
+
+    /// <summary>How many bursts and crashing sounds have started here (for probes).</summary>
+    public int BurstsStarted { get; private set; }
+    public int CrashesStarted { get; private set; }
+
+    /// <summary>
+    /// The debris and sound of everything that broke this frame. A few pieces get their own each; a collapse gets
+    /// <see cref="MaxBursts"/> bursts spread over the heap and <see cref="MaxCrashes"/> crashes a moment apart (the
+    /// pieces and their colliders are already gone). Without the caps the frame grows with the heap.
+    /// </summary>
+    private void Crash()
+    {
+        int n = _broken.Count;
+        if (!IsInsideTree()) { _broken.Clear(); return; }
+        for (int i = 0, bursts = Math.Min(n, MaxBursts); i < bursts; i++)
+        {
+            var (at, material) = _broken[i * n / bursts];
+            // a burst standing for several pieces throws their chips too (up to four pieces' worth): the particles are
+            // cheap, the emitters are what cost
+            Debris(at, material, ChipsPerBurst * Math.Clamp(n / bursts, 1, 4));
+        }
+        for (int i = 0, crashes = Math.Min(n, MaxCrashes); i < crashes; i++)
+        {
+            var (at, material) = _broken[i * n / crashes];
+            float pitch = material == BuildMaterial.Metal ? 1.3f : 0.7f;
+            if (i == 0) CrashSound(at, pitch);
+            else GetTree().CreateTimer(i * CrashGap).Timeout += () => { if (IsInstanceValid(this) && IsInsideTree()) CrashSound(at, pitch); };
+        }
+        _broken.Clear();
     }
 
     /// <summary>Darkens a piece as it loses strength: four steps, shared materials.</summary>
@@ -164,22 +261,30 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
         _ => new Color(0.60f, 0.42f, 0.24f),
     };
 
-    private void Debris(Vector3 at, BuildMaterial m)
+    private void Debris(Vector3 at, BuildMaterial m, int chips)
     {
         var burst = new CpuParticles3D
         {
-            Emitting = true, OneShot = true, Amount = 22, Lifetime = 1.6f, Explosiveness = 1f,
+            Emitting = true, OneShot = true, Amount = chips, Lifetime = 1.6f, Explosiveness = 1f,
             Direction = Vector3.Up, Spread = 80f, InitialVelocityMin = 2f, InitialVelocityMax = 6f, Gravity = new Vector3(0, -9.8f, 0),
             AngularVelocityMin = -360f, AngularVelocityMax = 360f, EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
             EmissionBoxExtents = new Vector3(1f, 0.8f, 0.3f),
-            Mesh = new BoxMesh { Size = m == BuildMaterial.Wood ? new Vector3(0.4f, 0.04f, 0.1f) : new Vector3(0.18f, 0.14f, 0.16f),
-                Material = ChipMaterial(m) },
-            TopLevel = true,
+            Mesh = ChipMesh(m), TopLevel = true,
         };
+        BurstsStarted++;
         AddChild(burst);
         burst.GlobalPosition = at;
         GetTree().CreateTimer(2.2).Timeout += burst.QueueFree;
     }
+
+    private static readonly BoxMesh?[] ChipMeshes = new BoxMesh?[4];
+
+    /// <summary>One chip mesh a material, shared by every burst.</summary>
+    private static BoxMesh ChipMesh(BuildMaterial m) =>
+        ChipMeshes[(int)m] ??= new BoxMesh { Size = ChipSize(m), Material = ChipMaterial(m) };
+
+    private static Vector3 ChipSize(BuildMaterial m) =>
+        m == BuildMaterial.Wood ? new Vector3(0.4f, 0.04f, 0.1f) : new Vector3(0.18f, 0.14f, 0.16f);
 
     private static StandardMaterial3D ChipMaterial(BuildMaterial m) =>
         Chips[(int)m] ??= Styles.StyleKit.Figure(new StandardMaterial3D { AlbedoColor = DebrisColour(m) });
@@ -193,21 +298,40 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
             int s = step;
             yield return ($"Wall - Wood, worn {s}/3", () => new MeshInstance3D { Mesh = StructureMeshes.Mesh(PieceKind.Wall, BuildMaterial.Wood), MaterialOverride = WornMaterial(s) });
         }
+        yield return ("Dust - a piece going up", () =>
+        {
+            var root = new Node3D();
+            var rng = new Random(7);
+            for (int i = 0; i < 14; i++)
+                root.AddChild(new MeshInstance3D
+                {
+                    Mesh = PuffMesh(),
+                    Position = new Vector3((float)rng.NextDouble() * 2f - 1f, (float)rng.NextDouble() * 0.3f, (float)rng.NextDouble() * 2f - 1f),
+                    Scale = Vector3.One * (0.6f + (float)rng.NextDouble() * 0.7f),
+                });
+            return root;
+        });
         foreach (var m in Enum.GetValues<BuildMaterial>())
             yield return ($"Debris - {m}", () =>
             {
                 var root = new Node3D();
-                var size = m == BuildMaterial.Wood ? new Vector3(0.4f, 0.04f, 0.1f) : new Vector3(0.18f, 0.14f, 0.16f);
+                var size = ChipSize(m);
                 var rng = new Random(7);
                 for (int i = 0; i < 14; i++)
                     root.AddChild(new MeshInstance3D
                     {
-                        Mesh = new BoxMesh { Size = size, Material = ChipMaterial(m) },
+                        Mesh = ChipMesh(m),
                         Position = new Vector3((float)rng.NextDouble() - 0.5f, size.Y * 0.5f, (float)rng.NextDouble() - 0.5f),
                         RotationDegrees = new Vector3(0, (float)rng.NextDouble() * 360f, 0),
                     });
                 return root;
             });
+    }
+
+    private void CrashSound(Vector3 at, float pitch)
+    {
+        CrashesStarted++;
+        Sound(at, Audio.SfxSynth.ImpactBank.Pick(Rng).Stream, pitch, 2f);
     }
 
     private void Sound(Vector3 at, AudioStream stream, float pitch, float db)

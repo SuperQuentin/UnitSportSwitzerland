@@ -7,6 +7,32 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
+
+With sound on, hammer out, build something tall on one grounded piece (50 pieces or more), then take that piece back:
+- [ ] No freeze, also on a second and third big collapse, and also in your playtest setup (`--playtest-record`); if one happens, keep the `[stall]` line of the log
+- [ ] 12 bursts of debris and 4 crashes a moment apart: does it still read and sound like a collapse, or too thin?
+- [ ] Break one wall (shoot or cut it): debris and crash as before
+- [ ] A second player sees and hears the same collapse
+
+## Hammer: playtest fixes ([#3092](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3092))
+
+In a window, hammer in hand with planks and stone (`--world fixture`), third and first person, then on real terrain with slopes:
+- [ ] Walk, strafe and look around with nothing built near: the ghost stays put and steps cleanly from spot to spot, no sliding, shimmering or flipping; is the half-cell step (1.2 m) and the 15 degree turn too coarse or too fine?
+- [ ] Quick flick of the view: the ghost does not lag behind; slow small moves at a border never flicker
+- [ ] On slopes and uneven ground the new floor sits sensibly (its height is the ground's at the snapped spot)
+- [ ] Stairs and roofs face away from you, a wall aimed at the middle of a cell faces you, aimed near an edge takes that edge; walk round a cell: nothing seems to spin by itself. Is it what you expect?
+- [ ] Mouse wheel turns the piece one step a notch (also with your mouse's free-spin and a trackpad); = and - zoom; Aim + wheel picks the piece; Alt + wheel the hotbar
+- [ ] Stand still, sprint, jump for minutes: the hammer stays in your hand
+- [ ] Hold the middle button: the build wheel; scroll while holding; let go picks. A quick click does nothing outside a match and pings in a Battle Royale match; H still swaps the shoulder
+- [ ] Rebind `build_wheel` in the controls screen if offered: the hint follows
+- [ ] Placing: the piece drops into place with a small overshoot and a puff of dust, never a gap where you stand; many quickly in a row stay readable; Cartoon, PS1, Realistic; with "Reduce motion" on there is none; a second player sees it too, and nothing animates when joining or walking back to a base
+- [ ] Wheel: floor at the bottom, roof on top; E holds it open with nothing to use, and doors, vehicles, loot still come first (indoors too)
+- [ ] In a match with the hammer out: holding E over a downed team-mate revives, no wheel
+- [ ] On a raised floor, stairs and walls are offered at that floor's height past its edge; looking steeply down still offers below; first and third person, no flicker at the edge
+- [ ] Is the lost "grows over its build time" look missed (a metal wall is still weak for its first seconds)?
+- [ ] First person: the hammer's jolt goes with the placement. In third person and on other players there is no swing (none exists): is one wanted?
+
 ## Hammer: the ghost explains itself ([#2429](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2429))
 
 In a window (`--world fixture`), hammer in hand with 60+ planks, some stone and metal, third person and first person:

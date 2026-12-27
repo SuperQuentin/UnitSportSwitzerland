@@ -3,16 +3,48 @@
 - **Hammer** (`ItemId.Hammer` 150, `ItemUse.Build`; workbench: 2 scrap metal + 1 planks; in the Battle Royale
   starting kit with 15 planks). Held: a ghost (`BuildTool.Step`, drawn by `BuildGhost`, see "The ghost explains itself")
   where the view points, with a line naming the piece and its cost. **Use** builds, **Aim + Use** takes back your own piece (full refund; the outline and tag of "Take back mode" below show which),
-  **Aim + wheel** picks the piece, **R** turns it, **Aim + R** changes material. R is the travel picker on
+  **Aim + wheel** picks the piece, the **mouse wheel** or **R** turns it, **Aim + R** changes material. The hammer
+  **stays out** until the player puts it away: no idle holster, no sprint-start holster (#3092; the playtest's "put away
+  by itself" was both: 8 s idle, and a jump or a step while sprinting reading as a new sprint). Plain wheel (#3092):
+  wheel up turns one quarter clockwise seen from above, down the other way, one step per 0.12 s (free-spinning
+  wheels), consumed even on a floor or pillar; the camera zoom stays on = and - (`ItemController.WheelClaimed`); in
+  take-back mode the wheel zooms as usual. R is the travel picker on
   foot: with the hammer in a usable hand `ItemController` takes it first (deeper node, handled), and `ClientWorld` ignores a key R
   then (#2448: also with the build wheel open, which holds the focus), so put the hammer away to travel; the corner key list shows no
   "Travel" row meanwhile (`ItemController.HammerOut`). The quick menu, VR wrist and touch More Travel entries send an action event
   (not R), so they still open the picker. On a pad: a tap of D-pad up turns (`build_turn`, on release, Aim held or not; a hold opens the wheel),
   Aim + D-pad left changes the material (#2448, `ItemController.HammerAimPad`; `InventoryUi` yields its quick wheel), Aim + D-pad
   right picks the piece; VR: `xr/vr-action-map`. The **build wheel** (#2414) is the way to pick both: see below.
+- **Going up** (#3092, `StructureVisuals.Pop`, display only): a piece that goes up while you watch (`live` from the server
+  or offline) is whole at once (colliders, support, aim); only its mesh drops the last 14 cm (a floor rises 7 cm) from
+  93 x 88 x 93 % with a Back ease over 0.3 s, with a short puff of dust; at most 6 at once; none with "Reduce motion",
+  on a load, a join, coming into range or a match prefab (`live` false). It replaced the grow-in over the material's
+  build time (the strength still takes that long on the server: nothing on screen says so now). Online the placer has
+  no prediction: the piece appears with the server's `AddPiece`, one round trip after Use (the materials leave at once).
+  A node tween, no mesh is rebuilt.
+- **Ring order** (#3092, `BuildWheelLogic.Order`): clockwise from the top Roof, Window wall, Wall, Door wall, Floor (bottom),
+  Half wall, Stairs, Pillar; sectors and Aim + wheel both walk it. `PieceKind` / `BuildGrid.Kinds` keep the saved and sent order.
+- **E opens the wheel** (#3092): with the hammer out and nothing to use (`TryInteract` false, no downed team-mate to revive),
+  `interact_mount` on a keyboard holds it; only the action that opened the wheel closes it, and while E holds it E does not
+  step the material (Q and the mouse wheel do). Pad Y stays the travel picker's.
+- **The storey stood on** (#3092, `BuildPick.OnStorey`): standing on a floor, a piece that is not a floor, aimed at no
+  piece, goes on that floor's storey: where the view crosses it if the cell holds it, else the furthest cell along the
+  view that does. A look more than about 20 degrees up, or steeper than 55 degrees down past the floor's edge, is left
+  alone (that is how the storey below or above is meant), as is looking straight at any piece.
+- **A collapse is one event** (#3110, `StructureVisuals.Crash`): data, meshes and colliders of every fallen piece go at
+  once; what is seen and heard is gathered over the frame and started at its end: at most `MaxBursts` 12 bursts of debris
+  spread over the heap and `MaxCrashes` 4 crashes 0.09 s apart (one piece: one of each, as before); one chip mesh a
+  material, shared. Before, 200 pieces falling cost a frame of 60 to 70 ms (about 0.18 ms a burst). Measured after:
+  no frame over 20 ms at 54 or 200 on a quiet machine (windowed, real audio). The support search is not the cost: `Falling` at 400 pieces
+  0.1 to 0.3 ms, only when the aim or structure changes, so nothing is precomputed.
+- **Saved off the main thread** (#3110, `JsonStore.SaveAsync`): the playtest's 4.4 s freeze on a 54-piece collapse was
+  the main thread waiting (47 ms of CPU), not computing; a synchronous save was measured at 1.6 s on a busy disk.
+  `Load` flushes the writer first; `Main` flushes on quit.
 - **Build wheel** (#2414, `BuildWheel`, drawn on the shared `Ui/Radial` like `player/emote-wheel`, which refuses to open with
   the hammer): hold `emote_wheel` (B; pad D-pad up; VR right stick up, which `XrPad` sends as D-pad up) with the hammer in a
-  usable hand. Ring: the 8 `PieceKind`s in enum order, first at the top, each with a `PieceIcons` silhouette, its name and
+  usable hand, or the **middle button** (#3092, `build_wheel`, rebindable): `BuildWheel._Input` takes its press first,
+  so it is not the shoulder swap (H still is) or the match's ping; let go within 0.25 s with nothing aimed or changed
+  it is passed on as a ping (`BrManager.PingCrosshair`, nothing outside a match). Ring: the 8 `PieceKind`s in enum order, first at the top, each with a `PieceIcons` silhouette, its name and
   `×N` (what the pack pays for in the shown material); one the material does not make (sandbags: walls only) or the pack
   cannot pay for is dimmed with the reason in words under its name, never removed (an unaffordable one can still be picked,
   the ghost then says what is missing; one the material does not make cannot). Middle: the aimed piece (else the current,
@@ -20,13 +52,25 @@
   chosen one framed, bold and pointed at; the hint comes from `InputHints`. Fifth, set apart by a wider gap and an icon (a
   turning-back arrow), red like its outline: **Take back** (#2434, see "Take back mode"). Aim: mouse (virtual stick), right stick, VR right
   hand. Material: mouse wheel, Q / E, `ui_left` / `ui_right` (D-pad, left stick, VR left stick), round the five choices; the counts follow. Letting go picks
-  the aimed piece in the shown material (`BuildTool.Pick`, turn kept); nothing aimed keeps the piece and a material it
+  the aimed piece in the shown material (`BuildTool.Pick`; the turn is kept for the same piece, reset for another); nothing aimed keeps the piece and a material it
   allows; Esc / pad B cancels both; putting the hammer away, mounting or losing control closes it as a cancel. Open it
   holds `UiFocus` (no Use, no camera, no walking keys: as the emote wheel). Pad: `ItemController.StepPadTurn` tells a tap
   (turns on release) from a hold (`PadHolsterHold`, opens, no turn) with `TapHold`; keyboard R turns and B opens at once.
   The decisions (counts, reasons, what closing applies, tap or hold) are `BuildWheelLogic`, unit-tested in
   `BuildWheelLogicTests` (`StepChoice`, `Decide`); `--buildcheck` drives the real input events. Redrawn only on change; closed it does not process.
   The centre HUD line (`BuildTool.HintText`) is rebuilt only when its inputs change, and names the wheel.
+- **Holding still** (#3092, `BuildTool.Aim`, the pure part `BuildAimLogic`, `BuildAimLogicTests`): before, a new
+  structure's frame came from the exact view yaw and hit point, so it slid with every movement; a slot flickered at
+  borders; and the ghost was aimed before the body moved its camera (one frame late). Now: a new structure's spot is
+  on a half-cell lattice at the ground's height there, its yaw faces the player in 15 degree steps (4 degrees of
+  hysteresis); the held slot is left only when eight rays 0.022 rad round the view all give something else (or it
+  became no good); the ghost is aimed in `BuildTool._Process` (priority 50, after the camera); Use builds the aim
+  last drawn (`Last`) unless the piece or a structure changed since. Held state drops with the piece, material,
+  turn, `Structures.Revision`, origin shift and putting the hammer away.
+- **Facing** (#3092): stairs and roofs climb away from the player (the line to the cell's middle; within 1.5 m the
+  view; kept 8 degrees past a diagonal). An edge piece aimed within 0.6 m of an edge takes it; in the middle of a
+  cell, standing in it the edge in front, from outside the edge nearest the player (the far one when the near one
+  cannot take it and the piece is not turned). The turn (`Turned`) is added on top and resets with a new piece kind.
 - **The ghost explains itself** (#2429, `BuildGhost`, display only; what it decides is `BuildGhostLogic`, unit-tested in
   `BuildGhostLogicTests`). Four things, none by colour alone: (1) **where**: a faint grid of the 2.4 m cells (7 x 7, fading
   with distance, the aimed cell's border stronger) on the aimed storey, a dark band under a light line so it reads on snow
@@ -63,7 +107,7 @@
   (`Structures.RubbleShare`) stay as rubble to loot, which the tag says ("..., 40% left as rubble"). **Use** takes the aimed piece back
   (`BuildTool.Use`, the same `RequestRemove` as Aim + Use); the centre line says "TAKE BACK MODE" and how to build again. R does
   nothing in the mode; Aim + wheel / Aim + R still pick the piece and material kept for building. The mode ends when the hammer is
-  put away (another item, holstered, no body: `ItemController`), and while it is on the hammer is not auto-holstered (a manual put-away
+  put away (another item, holstered, no body: `ItemController`); the hammer is never auto-holstered (a manual put-away
   ends it). **Aim + Use** keeps working with no mode: while Aim is held the same outline, tag and (changed) centre line show. Nothing
   is built per frame: the frame and tint meshes are cached per piece and material, the marks are a pool of 25, a frame only moves
   nodes when the structure moved. The server, its messages, the refund, reach and permissions did not change.
@@ -111,8 +155,8 @@
 - **Interest** (#359): a peer is sent a structure (whole) when its body comes within 1.2 km of the structure's
   origin, and it is taken back past 1.5 km (`Structures._known`, swept every 2 s; new structures go to peers
   in range, changes only to peers that have it).
-- **Controls**: `build_turn` (R; a tap of D-pad up) turns (nothing in take-back mode), Aim + `build_turn` changes the material, Aim + `next_item`
-  (wheel, D-pad right) the piece; `emote_wheel` held is the build wheel (above), whose fifth choice is take-back mode; Aim + Use takes back.
+- **Controls**: the mouse wheel (either way) or `build_turn` (R; a tap of D-pad up) turns (nothing in take-back mode), Aim + `build_turn` changes the material, Aim + `next_item`
+  (wheel, D-pad right) the piece; `emote_wheel` or `build_wheel` (middle button) held is the build wheel (above), whose fifth choice is take-back mode; Aim + Use takes back.
 - **Not yet**: road / property restrictions in free roam (only "not indoors"), doors that open, building off a
   structure across another structure's grid.
 - **Checks**: `tools/test.sh unit` (`BuildGridTests`); `--buildcheck --systems ui,physics,build` (offline:
@@ -125,7 +169,8 @@
   two floors falling and the tag text, no recomputation while still, another player's wall refused and marked differently, Use takes
   the wall back with 5 planks and nothing for the floors, Use builds nothing in the mode, R does nothing, Aim + wheel / R still work,
   the wheel opens on it, leaving it by a material, Esc keeping it, another item or holstering ending it, Aim + Use with the same
-  outline), cleanup; `shots` + windowed (+ `--view first`, `--world fixture
+  outline), a collapse (`BuildProbe.Collapse`; `--buildcheck collapse` runs it alone, `shots` writes `collapse_*.png`: one and 54 pieces on one pillar gone at once
+  with their colliders, bursts and crashes bounded), cleanup; `shots` + windowed (+ `--view first`, `--world fixture
   --time 12` for a lit scene) writes `test_output/build_*.png`, `build_ghost_*.png` for the ghost, `takeback_*.png` for take back; for the terrain add `--chunks <main>/terrain_chunks --systems ui,physics,build,terrain,sky`; `tag=<name>` ends the file names); `tools/buildnetcheck.sh`
   (tier net: B joins after A built, snapshot + drawn, B refused damaging/taking A's pieces with PvP off, A's own
   wall breaks and its shared floor stays, everything gone at the end on both).

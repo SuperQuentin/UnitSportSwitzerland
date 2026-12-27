@@ -87,6 +87,8 @@ public partial class BuildTool : Node
 
     public override void _Ready()
     {
+        // after the body has placed its camera this frame: a ghost aimed before that trails it by a frame (#3092)
+        ProcessPriority = 50;
         _ghost = new BuildGhost();
         AddChild(_ghost);
         var layer = new CanvasLayer { Layer = 4 };
@@ -107,7 +109,8 @@ public partial class BuildTool : Node
 
     public void CyclePiece(int step)
     {
-        _kind = (_kind + step + BuildGrid.Kinds.Length) % BuildGrid.Kinds.Length;
+        _kind = Array.IndexOf(BuildGrid.Kinds, BuildWheelLogic.StepKind(Kind, step));   // round the wheel's ring
+        _turn = 0;   // the turn is for the piece in hand: another piece starts as the place gives it
         if (!BuildGrid.Allowed(Kind, _mat)) _mat = BuildMaterial.Wood;
     }
 
@@ -118,16 +121,20 @@ public partial class BuildTool : Node
     }
 
     /// <summary>Turns the piece; false (and nothing turns) in take-back mode, where there is no piece to turn.</summary>
-    public bool Turn()
+    public bool Turn(int by = 1)
     {
         if (_takeBack) return false;
-        _turn = (_turn + 1) & 3;
+        _turn = (_turn + by) & 3;
         return true;
     }
+
+    /// <summary>Whether a turn changes where or how the piece stands (a floor and a pillar ignore it).</summary>
+    public bool TurnShows => Kind is not (PieceKind.Floor or PieceKind.Pillar);
 
     /// <summary>The build wheel's pick (#2414): the piece and material, the turn kept.</summary>
     public void Pick(PieceKind kind, BuildMaterial material, bool takeBack = false)
     {
+        if (kind != Kind) _turn = 0;
         _kind = Array.IndexOf(BuildGrid.Kinds, kind);
         _mat = material;
         SetTakeBack(takeBack);
@@ -157,19 +164,90 @@ public partial class BuildTool : Node
 
     /// <summary>One try at a slot: the piece there, where it would stand, why not (null if it can be built), the grid it was judged on.</summary>
     private readonly record struct Aimed(Piece Piece, Transform3D World, Transform3D NewAt, string? Why, Slot Slot,
-        IReadOnlyCollection<Piece> Grid, Vector3 Q, Vector3 View, int Distance);
+        IReadOnlyCollection<Piece> Grid, Vector3 Q, Vector3 View, int Distance, float Yaw, int Facing);
+
+    // ---- holding still (#3092) ------------------------------------------------------------------
+
+    /// <summary>What the ghost holds on to: the same slot on the same structure, or the same new structure.</summary>
+    private readonly record struct Held(long Structure, Slot Slot, int Dir, Transform3D NewAt)
+    {
+        public bool Is(in BuildAim a) => a.World != default && a.Structure == Structure && a.Piece.Slot == Slot && a.Piece.Dir == Dir
+            && a.NewAt.Origin.DistanceTo(NewAt.Origin) < 0.05f && a.NewAt.Basis.IsEqualApprox(NewAt.Basis);
+    }
+
+    /// <summary>The aim must be this far (radians) past a border before the ghost leaves the held slot.</summary>
+    private const float Margin = 0.022f;
+    // the diagonals too: at a lattice corner both borders are crossed at once
+    private static readonly Vector2[] Nudges = { new(1, 0), new(-1, 0), new(0, 1), new(0, -1), new(1, 1), new(-1, 1), new(1, -1), new(-1, -1) };
+
+    private Held? _held;
+    private float? _heldYaw;
+    private int? _heldFacing;
+    // what the hold, and the ghost shown, were worked out for
+    private (int Kind, BuildMaterial Mat, int Turn, int Rev, GlobalPos Origin) _heldFor, _shownFor;
+    private readonly PhysicsRayQueryParameters3D _ray = new();
+    private FootPlayer? _rayOf;
+    // what Step was last given, for _Process
+    private FootPlayer? _player;
+    private bool _aiming;
+
+    private (int, BuildMaterial, int, int, GlobalPos) Context() =>
+        (_kind, _mat, _turn, Structures.Instance?.Revision ?? 0, Structures.Instance?.Origin.ToGlobal(Vector3.Zero) ?? default);
+
+    private void Release()
+    {
+        _held = null;
+        _heldYaw = null;
+        _heldFacing = null;
+    }
 
     private enum Rule { Gap, Level, Back }
 
+    /// <summary>
+    /// What the hammer aims at. A build aim holds on to its slot (#3092): one that differs is taken only when no ray
+    /// a little to the side, above or below still gives the held one, so a border never flickers and a quick turn
+    /// does not lag. A held slot that became no good is left at once.
+    /// </summary>
     public BuildAim Aim(FootPlayer player, bool pickUp)
     {
-        var structures = Structures.Instance;
         var camera = player.Camera;
         var from = camera.GlobalPosition;
         var fwd = -camera.GlobalTransform.Basis.Z;
+        if (pickUp) return Evaluate(player, from, fwd, true, out _, out _);
+
+        var context = Context();
+        if (context != _heldFor) { _heldFor = context; Release(); }
+        var aim = Evaluate(player, from, fwd, false, out float yaw, out int facing);
+        if (_held is { } held && !held.Is(aim))
+        {
+            var right = camera.GlobalTransform.Basis.X;
+            var up = camera.GlobalTransform.Basis.Y;
+            foreach (var n in Nudges)
+            {
+                var near = Evaluate(player, from, (fwd + (right * n.X + up * n.Y) * Margin).Normalized(), false, out float ny, out int nf);
+                if (held.Is(near) && (near.Valid || !aim.Valid)) { (aim, yaw, facing) = (near, ny, nf); break; }
+            }
+        }
+        _held = aim.World != default ? new Held(aim.Structure, aim.Piece.Slot, aim.Piece.Dir, aim.NewAt) : null;
+        if (aim.World != default)
+        {
+            _heldFacing = facing >= 0 ? facing : null;
+            _heldYaw = aim.Structure == 0 ? yaw : null;
+        }
+        return aim;
+    }
+
+    /// <summary>The aim of one ray, with the held yaw and facing as they stand (it changes neither).</summary>
+    private BuildAim Evaluate(FootPlayer player, Vector3 from, Vector3 fwd, bool pickUp, out float yaw, out int facing)
+    {
+        yaw = 0f;
+        facing = -1;
+        var structures = Structures.Instance;
         float reach = Reach + from.DistanceTo(player.GlobalPosition + Vector3.Up * 1.6f);
-        var query = PhysicsRayQueryParameters3D.Create(from, from + fwd * reach, uint.MaxValue, new Godot.Collections.Array<Rid> { player.GetRid() });
-        var hit = player.GetWorld3D().DirectSpaceState.IntersectRay(query);
+        if (_rayOf != player) { _rayOf = player; _ray.Exclude = new Godot.Collections.Array<Rid> { player.GetRid() }; }
+        _ray.From = from;
+        _ray.To = from + fwd * reach;
+        var hit = player.GetWorld3D().DirectSpaceState.IntersectRay(_ray);
         var hitNode = hit.Count > 0 ? hit["collider"].AsGodotObject() as Node : null;
         var onPiece = Structures.PieceOf(hitNode);
         BuildAim Fail(string why) => new(false, why, 0, default, default, default, false, default, -1);
@@ -204,6 +282,10 @@ public partial class BuildTool : Node
                 }
         }
 
+        // standing on a floor, a piece that is no floor is offered on that storey, not on whatever lies below (#3092)
+        if (onPiece == null && OnStoodStorey(structures, player, from, fwd) is var (stood, spot))
+            (s, point, nothing) = (stood, spot, false);
+
         // The slot at the ray's end is often not the one meant (#2398): a structure holds a floor out over
         // an edge or through a gap, so floors chain in the air. Pieces that already give a valid slot keep it.
         bool floor = BuildGrid.ClassOf(Kind) == SlotClass.Floor;
@@ -228,9 +310,26 @@ public partial class BuildTool : Node
             if (alt != null) tried = Try(structures, player, alt.Value.S, point, fwd, alt.Value.Pick);
         }
 
+        (yaw, facing) = (tried.Yaw, tried.Facing);
         string reason = tried.Why ?? Missing();
         var sId = alt?.S ?? s;
         return new BuildAim(reason.Length == 0, reason, sId?.Id ?? 0, tried.NewAt, tried.Piece, tried.World, false, default, tried.Distance);
+    }
+
+    /// <summary>The structure stood on and the spot meant on the storey stood on (<see cref="BuildPick.OnStorey"/>), or null.</summary>
+    private (Structure, Vector3)? OnStoodStorey(Structures structures, FootPlayer player, Vector3 from, Vector3 fwd)
+    {
+        foreach (var s in structures.All.Values)
+        {
+            var frame = s.WorldTransform(structures.Origin);
+            var local = frame.AffineInverse();
+            var feet = Num(local * player.GlobalPosition);
+            if (BuildPick.Standing(s.Grid, feet) is not { } level) continue;
+            var sight = new Sight(Num(local * from), Num(local.Basis * fwd), Reach);
+            return BuildPick.OnStorey(s.Grid, sight, feet, level, Reach, Kind, _mat) is { } p
+                ? (s, frame * new Vector3(p.X, p.Y, p.Z)) : null;
+        }
+        return null;
     }
 
     /// <summary>Aims at the slot the spot <paramref name="point"/> gives on <paramref name="s"/> (null: a new structure there), or at <paramref name="forced"/>.</summary>
@@ -238,23 +337,59 @@ public partial class BuildTool : Node
     {
         const float S = BuildGrid.Cell;
         Transform3D frame, newAt = default;
-        if (s != null) frame = s.WorldTransform(structures.Origin);
+        Vector3 q;
+        float yaw = 0f;
+        var cls = BuildGrid.ClassOf(Kind);
+        if (s != null)
+        {
+            frame = s.WorldTransform(structures.Origin);
+            q = frame.AffineInverse() * point;
+        }
         else
         {
-            // a new grid squared to the view: the first cell in front, centred on the spot (an edge piece on it)
-            var flat = (fwd with { Y = 0 }).Normalized();
-            float yaw = Mathf.Atan2(-flat.X, -flat.Z);
+            // a new grid (#3092): the spot on a lattice at the ground's height there, turned in steps to face the
+            // player; the first cell in front, centred on the spot (an edge piece on it)
+            bool edge = cls == SlotClass.Edge;
+            var spot = NewSpot(structures, point);
+            var line = (spot - player.GlobalPosition) with { Y = 0 };
+            if (line.Length() < BuildAimLogic.Near) line = fwd with { Y = 0 };
+            // a basis turned by yaw looks along -Z at (-sin, -cos): the other way round from a heading
+            yaw = BuildAimLogic.SnapAngle(Mathf.Atan2(-line.X, -line.Z), BuildAimLogic.YawStep, _heldYaw, BuildAimLogic.YawMargin);
             var basis = new Basis(Vector3.Up, yaw);
-            bool edge = BuildGrid.ClassOf(Kind) == SlotClass.Edge;
-            var corner = point - basis * new Vector3(S / 2, 0, edge ? 0 : S / 2);
+            var corner = spot - basis * new Vector3(S / 2, 0, edge ? 0 : S / 2);
             frame = newAt = new Transform3D(basis, corner);
+            q = new Vector3(S / 2, 0, edge ? 0.001f : S / 2);
         }
-        var q = frame.AffineInverse() * point;
         var view = frame.Basis.Inverse() * fwd;
+        var grid = s?.Grid ?? Array.Empty<Piece>();
         var slot = BuildPick.SlotAt(Kind, _turn, Num(q), Num(view), out int dir);
         if (forced is { } f) (slot, dir) = (f.Slot, f.Dir);
 
-        var grid = s?.Grid ?? Array.Empty<Piece>();
+        // which way it faces, from where the player stands; the turn is on top (#3092)
+        int facing = -1;
+        var body = frame.AffineInverse() * player.GlobalPosition;
+        var look = new System.Numerics.Vector2(view.X, view.Z);
+        if (cls == SlotClass.Volume)
+        {
+            var to = new System.Numerics.Vector2((slot.X + 0.5f) * S - body.X, (slot.Z + 0.5f) * S - body.Z);
+            facing = BuildAimLogic.Facing(to, look, _heldFacing);
+            dir = (facing + _turn) & 3;
+        }
+        else if (cls == SlotClass.Edge && forced == null)
+        {
+            int cx = Mathf.FloorToInt(q.X / S), cz = Mathf.FloorToInt(q.Z / S), level = slot.Y;
+            var to = new System.Numerics.Vector2((cx + 0.5f) * S - body.X, (cz + 0.5f) * S - body.Z);
+            bool inside = Mathf.FloorToInt(body.X / S) == cx && Mathf.FloorToInt(body.Z / S) == cz;
+            int side = BuildAimLogic.EdgeSide(q.X - cx * S, q.Z - cz * S, inside, to, look, _heldFacing, out facing);
+            slot = Slot.Edge(cx, level, cz, side + _turn);
+            // the middle of a cell, not turned: the far edge when the near one cannot take it
+            if (facing >= 0 && _turn == 0 && Judge(s, grid, new Piece(slot, Kind, 0, _mat, false), out _) != null)
+            {
+                var other = Slot.Edge(cx, level, cz, side + 2);
+                if (Judge(s, grid, new Piece(other, Kind, 0, _mat, false), out _) == null) slot = other;
+            }
+        }
+
         var piece = new Piece(slot, Kind, dir, _mat, false);
         var world = frame * Structures.LocalTransform(piece);
         var (grounded, groundWhy) = Ground(structures, world, Kind);
@@ -263,7 +398,19 @@ public partial class BuildTool : Node
         string? why = groundWhy
             ?? (world.Origin.DistanceTo(player.GlobalPosition) > Reach + BuildGrid.Cell ? "Too far away." : null)
             ?? Judge(s, grid, piece, out distance);
-        return new Aimed(piece, world, newAt, why, slot, grid, q, view, distance);
+        return new Aimed(piece, world, newAt, why, slot, grid, q, view, distance, yaw, facing);
+    }
+
+    /// <summary>
+    /// Where a new structure stands: the aimed point on a fixed lattice, at the ground's height there; aimed well
+    /// above or below the ground (at a thing), at the point's own height, in small steps.
+    /// </summary>
+    private static Vector3 NewSpot(Structures structures, Vector3 point)
+    {
+        var spot = new Vector3(BuildAimLogic.Snap(point.X, BuildAimLogic.Lattice), point.Y, BuildAimLogic.Snap(point.Z, BuildAimLogic.Lattice));
+        if (structures.GroundAt is { } ground && ground(point) is { } under && Mathf.Abs(point.Y - under) < 0.35f && ground(spot) is { } h)
+            return spot with { Y = h + 0.02f };
+        return spot with { Y = BuildAimLogic.Snap(point.Y, 0.3f) };
     }
 
     /// <summary>
@@ -349,8 +496,10 @@ public partial class BuildTool : Node
     /// <summary>Called every frame by the item controller; a null player or no hammer in hand hides everything.</summary>
     public void Step(FootPlayer? player, bool active, bool aiming)
     {
+        _player = null;
         if (player == null || !active || (MouseCapture.Mode != Input.MouseModeEnum.Captured && !AlwaysShow))
         {
+            Release();
             _ghost.Hide();
             _marks.Clear();
             _takeFor = null;
@@ -359,9 +508,17 @@ public partial class BuildTool : Node
             Last = default;
             return;
         }
+        (_player, _aiming) = (player, aiming);   // aimed in _Process, after the camera
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_player is not { } player || !IsInstanceValid(player) || !player.IsInsideTree()) return;
+        bool aiming = _aiming;
         // taking back (the mode, or Aim held): the piece looked at is outlined, there is no ghost
         var aim = Aim(player, pickUp: _takeBack || aiming);
         Last = aim;
+        _shownFor = Context();
         if (aim.PickUp) ShowTake(player, aim);
         else
         {
@@ -448,13 +605,14 @@ public partial class BuildTool : Node
                 + " · " + PieceKey + ": piece · " + MaterialKey + ": material");
         if (_takeBack)
             return "TAKE BACK MODE\n" + InputHints.Format((aim.Valid ? "{use_item}: take back the piece outlined"
-                : aim.Structure == 0 ? "look at a piece you built" : "this piece cannot be taken back") + $" · {wheelKey}: pick a material to build again");
+                : aim.Structure == 0 ? "look at a piece you built" : "this piece cannot be taken back") + $" · {(InputHints.Pad ? wheelKey : "{interact_mount}")}: pick a material to build again");
         if (aiming && aim.Structure == 0) return "Taking back (Aim held)\n" + aim.Reason;
         string what = $"{BuildGrid.Name(Kind)} · {BuildGrid.Spec(_mat).Name}";
         string reason = BuildGhostLogic.CentreReason(aim.World != default, aim.Reason);
         if (aim.World == default) return $"{what}\n{reason}";
-        string wheel = InputHints.Pad ? "hold {emote_wheel}: wheel" : "{emote_wheel}: wheel";
-        return $"{what} — {CostText()}\n" + InputHints.Format("{use_item}: build · {build_turn}: turn · " + wheel);   // the reason is on the ghost
+        // on a keyboard and mouse the wheel turns too, and E (with nothing to act on) or the middle button holds the build wheel open (#3092)
+        string keys = InputHints.Pad ? "{build_turn}: turn · hold {emote_wheel}: wheel" : "scroll / {build_turn}: turn · {interact_mount}: pieces";
+        return $"{what} — {CostText()}\n" + InputHints.Format("{use_item}: build · " + keys);   // the reason is on the ghost
     }
 
     // ---- using it -------------------------------------------------------------------------------
@@ -464,7 +622,9 @@ public partial class BuildTool : Node
     {
         if (_busy || Time.GetTicksMsec() < _nextMs || Structures.Instance is not { } structures) return;
         _nextMs = Time.GetTicksMsec() + 250;
-        var aim = Aim(player, aiming || _takeBack);
+        // what Use builds is what the ghost shows: the aim drawn last, unless the piece or a structure changed since
+        bool pickUp = aiming || _takeBack;
+        var aim = !pickUp && Last.World != default && !Last.PickUp && _shownFor == Context() ? Last : Aim(player, pickUp);
         if (!aim.Valid)
         {
             if (aim.Reason.Length > 0) _items.Toast(aim.Reason);

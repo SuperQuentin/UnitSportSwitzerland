@@ -26,3 +26,6 @@
   Inventory **I / Tab**, place search **M**, engine **Z**, controls **F1**. `PlayerInput.DeviceChanged`
   fires when the player switches between keyboard and pad. Never type a key into a UI string: see
   the `key-hints` note.
+- **E with the hammer out** acts on what is in front first; only when nothing takes it does `ClientWorld` open the build wheel
+  with it (#3092, keyboard only; pad Y still opens the travel picker).
+- **The middle button** is shared by context, in this order (#3092): the hammer's build wheel (`build_wheel`, taken in `_Input`), the drawn sword's lock, the shoulder swap (also H), the match's ping (a quick hammer click is passed on to it). **The mouse wheel** with the hammer out turns the piece, not the camera.
