@@ -24,7 +24,7 @@ public sealed class DoorWall
     /// <summary>How far apart a glazed front's wall is asked, m.</summary>
     private const float Step = 0.25f;
 
-    private readonly record struct Wall(Vector3 A, Vector3 B, Vector3 C, Vector3 N, float X0, float X1, float Z0, float Z1, float Top);
+    private readonly record struct Wall(Vector3 A, Vector3 B, Vector3 C, Vector3 Normal, float X0, float X1, float Z0, float Z1, float Top);
 
     private readonly List<Wall> _walls = new();
     private readonly float _base;
@@ -55,7 +55,7 @@ public sealed class DoorWall
         List<(float Lo, float Hi)>? spans = null;
         foreach (var w in _walls)
         {
-            if (at.X < w.X0 || at.X > w.X1 || at.Z < w.Z0 || at.Z > w.Z1 || w.Top < y0 - Gap || Math.Abs(w.N.Dot(outward)) < Square) continue;
+            if (at.X < w.X0 || at.X > w.X1 || at.Z < w.Z0 || at.Z > w.Z1 || w.Top < y0 - Gap || Math.Abs(w.Normal.Dot(outward)) < Square) continue;
             if (Rise(w.A - at, w.B - at, w.C - at, outward) is { } s) (spans ??= new()).Add((s.Lo + at.Y, s.Hi + at.Y));
         }
         if (spans == null) return float.NegativeInfinity;
