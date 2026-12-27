@@ -31,7 +31,9 @@ def fetch(link, folder):
     if not tool:
         raise Fail("a link needs yt-dlp, which is not installed")
     progress(0, "downloading the video")
-    run = subprocess.run([tool, "--quiet", "--no-playlist", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "-o", str(folder / "%(id)s.%(ext)s"), "--", link],
+    qjs = shutil.which("qjs")    # a release ships it: yt-dlp needs a JavaScript runtime for YouTube
+    js = ["--js-runtimes", f"quickjs:{qjs}"] if qjs else []
+    run = subprocess.run([tool, *js, "--quiet", "--no-playlist", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "-o", str(folder / "%(id)s.%(ext)s"), "--", link],
                          capture_output=True, text=True, errors="replace")
     files = [f for f in folder.iterdir() if f.suffix not in (".part", ".ytdl")]
     if run.returncode or not files:

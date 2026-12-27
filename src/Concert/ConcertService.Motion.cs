@@ -37,13 +37,17 @@ public partial class ConcertService
             return cds.RemoveMotion(cd.Id) ? $"\"{cd.Title}\": the tracked performance is gone; the game's own moves play." : $"\"{cd.Title}\" has no tracked performance.";
         // a file is only ever this process's own: the offline game's, or the server's console
         bool here = !Online || sender == ChatManager.ConsolePeerId;
-        if (_cds != cds)
-        {
-            if (_cds != null) _cds.TrackSaid -= TrackSaid;
-            (_cds = cds).TrackSaid += TrackSaid;
-        }
+        FollowTracker(cds);
         if (!cds.TryTrack(!Online ? 0 : sender, cd.Id, CdMotion.SplitInputs(text), here, out string refusal)) return refusal;
         return $"\"{cd.Title}\": tracking its lead from the video, the show goes on meanwhile.";
+    }
+
+    /// <summary>What the tracker says goes to who asked, in the chat.</summary>
+    private void FollowTracker(CdLibrary cds)
+    {
+        if (_cds == cds) return;
+        if (_cds != null) _cds.TrackSaid -= TrackSaid;
+        (_cds = cds).TrackSaid += TrackSaid;
     }
 
     private void TrackSaid(long peer, string line, bool loud)

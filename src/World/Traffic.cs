@@ -2925,6 +2925,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             {
                 var (mouth, mouthForward) = legs[i - 1];
                 int strip = mouth.StripAt(mouthForward, atTravelEnd: true, path.FromOffset, OnBusLanes(car));
+                // (#3004) back over the pieces before the mouth by where the lane is, not by its id: a piece numbered from its own
+                // end has another lane by that id, even one of the other direction, and a car followed it across the median
+                if (strip >= 0) strip = TransitionLanes.CarryBackAll(new LegPieces(legs, car.Route.Leg), i - car.Route.Leg, strip, OnBusLanes(car));
                 if (strip >= 0 && car.Strip < 0 && count) TransitionFollows++;
                 // (#2451) on a motorway or ramp a car already in a lane moves to the path's only near it, into a gap, one lane at a time
                 if (strip >= 0 && car.Strip >= 0 && strip != car.Strip && RoadCrossSection.IsHighSpeed(edge.Class) && edge.OpenAhead(forward, car.Route.Arc, car.Strip) > 0f)
@@ -2942,6 +2945,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (!PathAhead(car)) OwnLane(car, edge, forward, count);
         if (car.Strip < 0 || edge.LaneAt(forward, car.Route.Arc, car.Strip) is not { } lane) return;
         car.LaneWanted = lane - Keep(car, edge, forward);
+    }
+
+    /// <summary>A car's legs from its own on, as <see cref="TransitionLanes.IPieces"/> (#3004).</summary>
+    private readonly struct LegPieces(List<(LaneEdge Edge, bool Forward)> legs, int from) : TransitionLanes.IPieces
+    {
+        public (RoadTransition? Transition, bool Forward) this[int k] => (legs[from + k].Edge.Transition, legs[from + k].Forward);
     }
 
     private (LaneEdge, bool)? NextRoad((LaneEdge Edge, bool Forward) leg, Vehicle? car = null)
