@@ -308,7 +308,7 @@ public sealed class TerminalPlace
         if (Country(site.Code).Border == BorderRule.None) return [];
         var far = docks.Where(d => Apart(d.Dock, d.Main) > TerminalNorms.FarDock && stands[d.Dock.Id].Count(Contact) >= TerminalNorms.BorderDock)
             .OrderByDescending(d => Apart(d.Dock, d.Main)).ThenBy(d => d.Dock.Id, StringComparer.Ordinal).Select(d => d.Dock.Id).Take(1);
-        var wide = docks.Select(d => d.Dock.Id).Where(d => stands[d].Where(Contact).ToList() is { Count: > 0 } at && at.Count(s => s.Size >= AircraftCode.E) * 2 > at.Count);
+        var wide = docks.Select(d => d.Dock.Id).Where(d => stands[d].Where(Contact).ToList() is { Count: > 0 } at && at.Count(s => s.Size > AircraftCode.D) * 2 > at.Count);
         return far.Concat(wide).ToHashSet(StringComparer.Ordinal);
     }
 

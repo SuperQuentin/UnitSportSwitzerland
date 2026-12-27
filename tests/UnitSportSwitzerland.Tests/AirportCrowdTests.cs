@@ -111,6 +111,8 @@ public class AirportCrowdTests(ITestOutputHelper log)
     [Theory]
     [InlineData("LSZH", "B", "M1")]
     [InlineData("LSZH", "A", "A20")]
+    [InlineData("LSGG", "way/14363362", "way/1005852124")]
+    [InlineData("LSGG", "way/14363362", "way/14363411")]
     public void TheDocksPassengersCheckInAtTheirTerminal(string code, string terminal, string dock)
     {
         var (site, made) = PlannedTerminals.Airport(code);
