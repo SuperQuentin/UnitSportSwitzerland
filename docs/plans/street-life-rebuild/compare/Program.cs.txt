@@ -11,6 +11,9 @@ var bad = new ConcurrentBag<string>();
 var totals = new ConcurrentDictionary<string, long[]>();
 void Add(string name, int side, long n) => Interlocked.Add(ref totals.GetOrAdd(name, _ => new long[2])[side], n);
 
+// the signalised junctions of each side in LV95, to name the ones gone and new (a count alone said 647 -> 642)
+var signals = new[] { new ConcurrentBag<(double E, double N, CubeKey Leaf)>(), new ConcurrentBag<(double E, double N, CubeKey Leaf)>() };
+
 // leaves: the section kinds, the buildings and their EGIDs, per leaf
 var leafEgids = new ConcurrentDictionary<CubeKey, HashSet<uint>[]>();
 for (int side = 0; side < 2; side++)
@@ -47,6 +50,11 @@ for (int side = 0; side < 2; side++)
                 Add("road segments with an official name", sd, t.Segments.Count(g => g.Attributes.Name != null));
                 Add("junctions", sd, t.Junctions.Count);
                 Add("signals", sd, t.Signals.Count);
+                foreach (var g in t.Signals)
+                {
+                    var (e, n, _) = SwissGeodesy.FromEcef(key.Anchor.ToEcef(g.X, g.Y, g.Z));
+                    signals[sd].Add((e, n, key));
+                }
                 Add("parking bays", sd, t.Parking.Count);
                 Add("leaves with names looked up", sd, (t.Flags & RoadTileFlags.StreetNames) != 0 ? 1 : 0);
             }
@@ -56,6 +64,21 @@ for (int side = 0; side < 2; side++)
 }
 foreach (var (key, s) in leafEgids)
     if (!s[0].SetEquals(s[1])) bad.Add($"leaf {key}: EGIDs differ ({s[0].Except(s[1]).Count()} gone, {s[1].Except(s[0]).Count()} new)");
+
+// a junction counts as kept when the other side has one within 15 m (a rebuilt junction's centre moves a little)
+for (int side = 0; side < 2; side++)
+{
+    var other = signals[1 - side].ToList();
+    var lone = signals[side].Where(a => !other.Any(b => (a.E - b.E) * (a.E - b.E) + (a.N - b.N) * (a.N - b.N) < 15 * 15))
+        .OrderBy(a => a.E).ThenBy(a => a.N).ToList();
+    foreach (var a in lone.Take(30))
+    {
+        // the nearest on the other side: a few metres more than 15 is a junction laid out again, far is one gone or new
+        double near = other.Count == 0 ? double.NaN : other.Min(b => Math.Sqrt((a.E - b.E) * (a.E - b.E) + (a.N - b.N) * (a.N - b.N)));
+        Console.WriteLine($"[compare] signalised junction {(side == 0 ? "gone" : "new")}: LV95 {a.E:F0},{a.N:F0} (leaf {a.Leaf}), the other side's nearest {near:F0} m away");
+    }
+    if (lone.Count > 30) Console.WriteLine($"[compare] ... {lone.Count - 30} more {(side == 0 ? "gone" : "new")}");
+}
 
 Console.WriteLine($"{"",-48} {"today",12} {"staged",12} {"change",9}");
 foreach (var (name, v) in totals.OrderBy(kv => kv.Key))

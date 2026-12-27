@@ -41,7 +41,9 @@ playing() {
 }
 # C4, the leaf network (11 GB at its peak), holds one heavy-run slot of the machine's test guard (tools/lib/guard.sh) while it runs,
 # so no other session's run starts into its memory: guard_lock, not guard_run (whose 10,240 MB cap is below that peak). The slot
-# is taken before the RAM wait and let go when the step ends, stops or waits for a game.
+# is taken before the RAM wait and let go when the step ends, stops or waits for a game, and after 30 min of waiting for RAM
+# within it (then queued for again, behind the others): an idle slot is kept from everyone, and past its 4 h hold the guard
+# would give it away while C4 still thought it held it.
 HEAVY=" C4 "
 source "$W/tools/lib/guard.sh"
 trap guard_unlock EXIT
@@ -65,7 +67,7 @@ fi
 
 # step <name> <GB of free RAM it needs> <command...>
 step() {
-  local name=$1 need=$2 held=0; shift 2
+  local name=$1 need=$2 held=0 since=0; shift 2
   [ -f "$LOGS/$name.done" ] && { say "$name: done earlier"; return 0; }
   [ "$(e_free_gb)" -ge 25 ] || { say "$name: STOPPED, E: has $(e_free_gb) GB free (25 GB needed); free space and rerun"; exit 1; }
   while :; do
@@ -79,11 +81,16 @@ step() {
       say "$name: waiting for a heavy-run slot (bash $W/tools/lib/guard.sh status)"
       GUARD_WHAT="street life rebuild $name, the leaf network (~40 min, 11 GB peak)" guard_lock 43200 14400 \
         || { say "$name: STOPPED, no heavy-run slot within 12 h; rerun"; exit 1; }
-      held=1; say "$name: holds heavy-run slot $GUARD_SLOT"
+      held=1 since=$(date +%s); say "$name: holds heavy-run slot $GUARD_SLOT"
       continue
     fi
     local free; free=$(free_gb)
     [ "${free:-0}" -ge "$need" ] && break
+    if [ $held = 1 ] && [ $(( $(date +%s) - since )) -ge 1800 ]; then
+      say "$name: still not $need GB of free RAM ($free GB) after 30 min in the slot: slot given back, queueing again"
+      guard_unlock; held=0
+      continue
+    fi
     say "$name: waiting for $need GB of free RAM ($free GB free)"; sleep 60
   done
   say "$name start: $*"
