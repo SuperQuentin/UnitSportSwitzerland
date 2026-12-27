@@ -36,6 +36,10 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   with a few centimetres of the data that is more than a foot climbs (0.19 m).
 - **No sign within 12 m after a tight turn** (`AccessRoutes.SwingOut`): a car swings wide there and hit the post. For a
   destination that would have no signs otherwise it stands there 1.5 m further off. A sign further up the same way counts; it is not put again for the next way in.
+- **Car park bays** (`AccessBay`, #3076): the tiles' own bay list, not a street's kerbside bays. A metre beside a bay costs a little more than
+  the middle of an aisle, along or askew in one five times as much: a way keeps to the aisles and leads through a row square and in the middle
+  of a bay, never a disabled one. It starts in an aisle; posts stand where the bays begin. A car is left out only when it stands itself in the
+  way (`ClearGround`, its own sides), so the row beside it stays full. `AccessWalks.OverBays` measures it, in the tests and in `--landsideplans`.
 - **A parking house is left at its wall** (`AccessPlace.Edge`) when its middle is over 40 m from anything one can walk on.
 - **One number a car park at the whole airport** (`LandsidePlan.CarParksOf`), the same on fingerposts and road signs; "Parking 3" is P3.
 - **Kerb** (`KerbPlan`): mapped bus stops and taxi ranks first, then a drop-off by the doors and taxis after it, clear of the

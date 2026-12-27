@@ -149,6 +149,7 @@ public sealed partial class AirportTraffic
         foreach (var u in _use) u.Clear();
         Array.Clear(_lastOff);
         _visitors.Clear();
+        ForgetWorks();
         foreach (var e in _awaited) e.Has = null;
         _slots.Clear();
         // (what is worked through again gives nothing: it is over)
@@ -195,6 +196,7 @@ public sealed partial class AirportTraffic
         if (Now >= _look) { _look = Now.AddSeconds(10); Look(); }
         if (Now >= _wind) { _wind = Now.AddSeconds(60); Rethink(); }
         if (Now >= _heldLook) { _heldLook = Now.AddSeconds(1); Held(); }
+        Work();
         Await();
         Inbound();
         Bridges();
@@ -365,7 +367,7 @@ public sealed partial class AirportTraffic
             if (at < down) continue;
             // nothing to land for any more: half an hour late already
             if (at > down.AddMinutes(30)) { _due.RemoveAt(i--); continue; }
-            if (Waiting(8) || !Room(at, rail)) continue;
+            if (Waiting(8 + Closed()) || !Room(at, rail) || AtWork(use.Runway, at, rail)) continue;
             if (Kept(stand, at))
             {
                 // its stand will not be free: another, or it waits further out
@@ -484,7 +486,7 @@ public sealed partial class AirportTraffic
             if (Map.Tied(a.Runway, r))
                 foreach (var (who, use) in _use[r]) if (who != a) { a.Refused = "traffic on the runway"; return; }
         a.Refused = "runway obstructed";
-        if (RunwayObstructed(a.Runway, a.End!)) return;
+        if (RunwayObstructed(a.Runway, a.End!) || AtWork(a.Runway, a.ThresholdAt, a.Rail!)) return;
         a.Refused = "stand occupied";
         if (_all.FirstOrDefault(o => o != a && o.Phase == TrafficPhase.Parked && (o.Stand == a.Stand || o.Stand.Excludes?.Contains(a.Stand.Id) == true)) != null)
         {
@@ -536,7 +538,8 @@ public sealed partial class AirportTraffic
             bool room = true;
             foreach (var o in _all)
                 if (o != a && o.Phase is TrafficPhase.Approach or TrafficPhase.GoAround && Math.Abs((o.ThresholdAt - at).TotalSeconds) < GapWithDeparture) room = false;
-            if (!room && longer < 20000) continue;
+            bool work = AtWork(a.Runway, at, rail);
+            if (!room && longer < 20000 || work && longer < 60000) continue;
             (a.Rail, a.S, a.ThresholdAt) = (rail, 0, at);
             break;
         }
@@ -816,7 +819,7 @@ public sealed partial class AirportTraffic
                 return a.V < 0.05 && stop.S - a.S < 0.5 && a.Stopped > EngineStart;
             case StopKind.Cross:
             {
-                bool free = hard >= stop.Clear && NextLanding(stop.Runway) > rail.TimeBetween(a.S, stop.Clear) + 20 && NobodyOn(stop.Runway, a, crossing: true);
+                bool free = hard >= stop.Clear && !AtWork(stop.Runway, rail.TimeBetween(a.S, stop.Clear) + 20, crossing: true) && NextLanding(stop.Runway) > rail.TimeBetween(a.S, stop.Clear) + 20 && NobodyOn(stop.Runway, a, crossing: true);
                 if (free) { _use[stop.Runway].Add((a, Use.Cross)); Say(TrafficEventKind.Cross, a, Map.Runways[stop.Runway].Ref); }
                 else if (!a.TaxiGiven && a.V < 0.1) { a.TaxiGiven = true; Say(TrafficEventKind.HoldShort, a, Map.Runways[stop.Runway].Ref); }
                 return free;
@@ -825,6 +828,7 @@ public sealed partial class AirportTraffic
             {
                 if (hard < rail.GroundTo - 1) return false;
                 double lining = rail.TimeBetween(a.S, rail.GroundTo);
+                if (AtWork(a.Runway, lining + Rolls)) return false;
                 // not before its time, unless someone waits behind it
                 if (a.Departure is { } f && (f.Runway - Now).TotalSeconds > lining + 15 && !_all.Any(o => o != a && o.WaitsFor == a)) return false;
                 // nobody rolls or climbs past here from behind

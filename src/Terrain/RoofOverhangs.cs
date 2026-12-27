@@ -128,7 +128,7 @@ public static class RoofOverhangs
         shared.Clear();
         var planes = new Dictionary<(int, int, int, int), List<int>>();
         var normals = new Dictionary<(int, int, int, int), (Vector3 N, Vector3 Up)>();
-        for (int t = 0; t < b.TriangleCount; t++)
+        for (int t = 0; t < b.ShellCount; t++)
         {
             var (a, c, d) = b.Tri(t);
             if (!IsRoof(a, c, d)) continue;
@@ -274,7 +274,7 @@ public sealed class RoofCover
         {
             if (!drawn(bi)) continue;
             var b = tile.Buildings[bi];
-            for (int t = 0; t < b.TriangleCount; t++)
+            for (int t = 0; t < b.ShellCount; t++)
             {
                 var (a, c, d) = b.Tri(t);
                 var n = (c - a).Cross(d - a);

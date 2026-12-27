@@ -209,7 +209,7 @@ public static class RegionalLooks
     {
         float area = 0f;
         var t = b.Triangles;
-        for (int i = 0; i + 8 < t.Length; i += 9)
+        for (int i = 0; i < b.ShellCount * 9; i += 9)
         {
             float ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], uz = t[i + 5] - t[i + 2];
             float vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1], vz = t[i + 8] - t[i + 2];

@@ -47,6 +47,8 @@ public class RampPoolTests(ITestOutputHelper log)
         return a with { Pool = a.Again(), Seconds = watch.Elapsed.TotalSeconds };
     })).Value;
 
+    internal static List<RampBox> Rows(string icao) => [.. Of(icao).Pool.Places.Select(v => v.Box)];
+
     [Theory, InlineData("LSGG"), InlineData("LSZH"), InlineData("CYXU"), InlineData("LSXX")]
     public void IdleVehiclesStandInRowsOutOfTheWay(string icao)
     {
