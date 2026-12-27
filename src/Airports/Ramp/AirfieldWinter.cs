@@ -23,6 +23,14 @@ public readonly record struct AirfieldWinter(DayWeather Day, double Hour, bool C
     /// <summary>Whether an admin has said anything of snow or cold.</summary>
     public static bool Said(WeatherOverride? o, long day) => o != null && (o.Sticky || o.Day == day) && (o.NewSnowCm != null || o.DaySnowCm != null || o.TMax2000 != null);
 
+    /// <summary>Snow that an admin asks for falls as snow at every airport, whatever the slopes' day has for a temperature; one that is asked for with it counts.</summary>
+    public static DayWeather Cold(in DayWeather d, WeatherOverride? o, float altitude)
+    {
+        if (!Said(o, d.Day) || o!.TMax2000 != null || !(o.NewSnowCm > 0 || o.DaySnowCm > 0)) return d;
+        float over = Math.Max(0, d.TMax2000 - DayWeather.Lapse * (altitude - 2000) + 1);
+        return d with { TMax2000 = d.TMax2000 - over, TMin2000 = d.TMin2000 - over };
+    }
+
     /// <summary>How long an aircraft is sprayed that leaves now, s; 0: not at all.</summary>
     public double Deicing(bool wide)
     {

@@ -128,9 +128,9 @@ public sealed partial class FireService
 
     /// <summary>
     /// Two engines, one on either side of a straight piece of an aircraft's way, their water meeting over it as it passes. Empty where there is no
-    /// such place.
+    /// such place, or none that they get to in time from <paramref name="now"/>.
     /// </summary>
-    public List<ServiceRun> Salute(string flight, TaxiTrack track, float span)
+    public List<ServiceRun> Salute(string flight, TaxiTrack track, float span, double now = double.NegativeInfinity)
     {
         if (Bays.Count < 2) return [];
         float beside = span / 2 + 14;
@@ -152,7 +152,7 @@ public sealed partial class FireService
                 if (bay < 0) break;
                 sent.Add(bay);
                 var (way, home) = (Out(bay, there)!, Home(bay, there)!);
-                double t = plan.Free(RampVehicle.FireEngine, way, passes - 150 - way.Seconds - i * 15, 200, 20);
+                double t = plan.Free(RampVehicle.FireEngine, way, Math.Max(now + 5 + i * 5, passes - 150 - way.Seconds - i * 15), 200, 20);
                 if (double.IsNaN(t) || t + way.Seconds > passes - 40) break;
                 var run = new ServiceRun { Vehicle = RampVehicle.FireEngine, Number = bay, For = flight, Moment = passes };
                 run.Legs.Add(new(t, way, ServiceAct.Wait, ServiceAct.Salute));

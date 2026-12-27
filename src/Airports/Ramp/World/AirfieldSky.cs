@@ -27,7 +27,7 @@ public static class AirfieldSky
         var (day, hour) = SnowClock.Split(Math.Floor(at / Step + 0.5) * Step);
         var weather = day == snow.Day ? snow.Today : SnowWeather.ForDay(day, SnowService.Seed, snow.Override);
         var occasion = OccasionManager.Instance?.Atmosphere?.Atmosphere;
-        return new(weather, hour, AirfieldWinter.Season(SunPath.Today().Month, f.Wire.Lat) || AirfieldWinter.Said(snow.Override, day), occasion?.Snow ?? 0, occasion?.Snowfall ?? 0, (float)f.Wire.H);
+        return new(AirfieldWinter.Cold(weather, snow.Override, (float)f.Wire.H), hour, AirfieldWinter.Season(SunPath.Today().Month, f.Wire.Lat) || AirfieldWinter.Said(snow.Override, day), occasion?.Snow ?? 0, occasion?.Snowfall ?? 0, (float)f.Wire.H);
     }
 
     /// <summary>Whether the sun is up there.</summary>

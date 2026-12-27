@@ -329,6 +329,11 @@ public class ServiceTests(ITestOutputHelper log)
         Assert.True(At(mild, 14, false, 1, 0.6f).Deicing(true) == 660 && At(mild, 14, false, 1, 0.6f).Snow() != 0);
         Assert.True(AirfieldWinter.Season(7, -34) && !AirfieldWinter.Season(1, -34) && !AirfieldWinter.Season(1, 1));
         Assert.True(AirfieldWinter.Said(new WeatherOverride(DaySnowCm: 10, Day: 5), 5) && !AirfieldWinter.Said(new WeatherOverride(DaySnowCm: 10, Day: 4), 5) && !AirfieldWinter.Said(new WeatherOverride(Cloud: 1, Sticky: true), 5));
+        // an admin's snow lies at an airport on a day too warm for it; with a temperature it is as said
+        var asks = new WeatherOverride(DaySnowCm: 40, Sticky: true);
+        var july = SnowWeather.ForDay(9, 1, asks) with { TMin2000 = 0, TMax2000 = 6 };
+        Assert.True(WinterNeeds.Ploughings(july, 430).Count == 0 && WinterNeeds.Ploughings(AirfieldWinter.Cold(july, asks, 430), 430).Count > 3);
+        Assert.Equal(july, AirfieldWinter.Cold(july, asks with { TMax2000 = 6 }, 430));
         // it leaves when it would have
         var stay = new RampStay(150, false, false, true, 45 * 60, 1);
         var iced = At(snow, 12, true).On(stay);

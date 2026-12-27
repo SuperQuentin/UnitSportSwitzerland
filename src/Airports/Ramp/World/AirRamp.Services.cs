@@ -266,7 +266,16 @@ public partial class AirRamp
         {
             var runs = fire.On(c, others);
             GD.Print(FormattableString.Invariant($"[airramp] {c.Kind} {c.Id}, {(c.Open ? "called" : "over")}: {runs.Count} engines{(runs.Count > 0 ? $", there after {runs.Max(r => r.Legs[0].To) - c.Begins:0} s" : "")}"));
-            return () => Give(a, name, runs);
+            return () =>
+            {
+                if (runs.Count > 0)
+                    foreach (int n in a.Runs.Where(r => r.Vehicle == RampVehicle.FireEngine && FireService.GivesWay(r, c)).Select(r => r.Number).Distinct().ToList())
+                    {
+                        a.Runs.RemoveAll(r => r.Vehicle == RampVehicle.FireEngine && r.Number == n && FireService.GivesWay(r, c));
+                        a.View!.Give(RampVehicle.FireEngine, n, a.Runs.Where(r => r.Vehicle == RampVehicle.FireEngine && r.Number == n));
+                    }
+                Give(a, name, runs);
+            };
         }
         var car = patrol.On(c, others);
         if (car == null) return () => { };
@@ -299,8 +308,10 @@ public partial class AirRamp
         bool Free(RampVehicle v, int n, double from, double to) => !others.Exists(o => o.Vehicle == v && o.Number == n && o.Ends > from - 30 && o.Begins < to + 30);
         if (w.Salute)
         {
-            var runs = fire.Salute(name, track, w.Span);
-            if (runs.Count != 2 || runs.Any(r => r.Begins < now || !Free(r.Vehicle, r.Number, r.Begins, r.Ends))) return () => { };
+            var runs = fire.Salute(name, track, w.Span, now);
+            bool comes = runs.Count == 2 && runs.All(r => Free(r.Vehicle, r.Number, r.Begins, r.Ends));
+            GD.Print($"[airramp] a salute for {name}: {(comes ? "two engines go" : runs.Count == 2 ? "the engines are out" : "no place they get to in time")}");
+            if (!comes) return () => { };
             float spot = track.After(runs[0].Moment);
             // the water waits for the aircraft, and they for its passing
             var waiting = runs.Select(r => Changed(r, r.Legs[1].From + 600, double.NaN)).ToList();

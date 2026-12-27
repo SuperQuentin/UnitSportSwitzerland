@@ -10,7 +10,7 @@
 . "$(dirname "$0")/lib/twoclient.sh" airtraffic
 PORT=${PORT:-7893}
 WORLD=(--world fixture --chunks fixture:airport --systems airports,network,physics,sky,ui --date 2027-07-15 --time "${TIME:-13.93}")
-[ -n "${WINTER:-}" ] && WORLD+=(--occasion none --weather "snow 20" --airfieldoften)
+[ -n "${WINTER:-}" ] && WORLD+=(--occasion none --weather "fall 60" --airfieldoften --systems airports,network,physics,sky,ui,snow)
 if [ -n "${HOUR:-}" ]; then
   # shellcheck disable=SC2206
   [ -n "${WHERE:-}" ] && WORLD=($WHERE --date 2027-07-15 --time "${TIME:-12}")
