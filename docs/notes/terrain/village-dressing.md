@@ -61,7 +61,7 @@ at an edge is town against the rest, and the vote keeps it from flipping house b
 (±300 m, 420 buildings) on D: tiles:
 - Geneva's and Lausanne's houses in the centre and old town were "village" by count and are town now;
 - Riddes' villa quarter (suburb) stays dressed;
-- Jussy and the Ovronnaz chalets are unchanged;
+- Jussy and La Tzoumaz's chalets (the `ovronnaz-chalets` spot) are unchanged;
 - part of 2508_1143, a residential core S1 classes as city residential, is now left alone.
 
 Only houses, farm buildings and churches are dressed: a town's blocks of flats never get a garden, whatever the class says. So a
@@ -78,7 +78,7 @@ building tiles read as village; a city centre reads as town.
 - Plateau: everything else.
 
 - Mountain (#2283, S11): outside the Jura, wherever `RegionalLooks.MountainVillage` dresses the buildings as chalets or
-  Ticino stone (the same stand-in, so the two agree; Riddes on the valley floor stays Valais, Isérables and Ovronnaz are
+  Ticino stone (the same stand-in, so the two agree; Riddes on the valley floor stays Valais, Isérables and La Tzoumaz are
   Mountain). `--no-mountain` turns it off.
 
 What the region changes:
@@ -144,7 +144,7 @@ What the region changes:
   - Dry stone like a house's rubble plinth: staggered courses of stones 0.5-0.9 m long, each its own shade, over dark joints,
     on both faces (a parapet shows its back from below), a sloped cap.
 - Isérables (2585_1112): 338 step stretches, 864 wall stretches, 130 k vertices, plan 22 ms; La Tzoumaz 272 and 460;
-  Ovronnaz 239 and 368 (plan 117 ms: the slowest tile).
+  2584_1110, La Tzoumaz's centre (first noted as Ovronnaz), 239 and 368 (plan 117 ms: the slowest tile).
 
 ## Plot edges along the streets (#2461, S23)
 

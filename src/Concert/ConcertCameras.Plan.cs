@@ -79,7 +79,45 @@ public partial class ConcertCameras
     {
         if (_pairing != null) return PickDuetCut(cut, bars, seed, section, feel);
         if (led) Judge(PlanBeat(cut * bars * 4.0), bars * 4.0);
-        return ToLens(ShotPicker.Pick(cut, seed, section, led, feel, guest, _shotRigs), cut, bars);
+        return ToLens(ShotPicker.Pick(cut, seed, section, led, feel, guest, _shotRigs, CrowdEvent(cut, bars)), cut, bars);
+    }
+
+    /// <summary>
+    /// Whether something happens in the crowd during a cut short enough for a crowd camera (#3058): a drop lands (they jump) or the
+    /// lead plays to them for half of it. From the song's analysis and the shared plan (not this peer's catch-up walk): the same on every peer.
+    /// </summary>
+    private bool CrowdEvent(int cut, int bars)
+    {
+        if (bars > ShotPicker.CrowdBars) return false;
+        double from = PlanBeat(cut * bars * 4.0), to = PlanBeat((cut + 1) * bars * 4.0);
+        if (_plannedSong is { } song)
+        {
+            if (song.Analysis?.Drops is { } drops)
+                foreach (float d in drops)
+                    if (ShotPicker.DropLands(Math.Round(ConcertPerformers.GridBeats(song, d)), from, to)) return true;
+        }
+        else if (DeskDrop(from, to)) return true;
+        var plan = _plannedSong != null ? Performers?.PlanFor(_plannedSong)
+            : Performers?.Blocking is StageCatchUp walk ? walk.Plan : Performers?.Blocking;
+        if (plan == null) return false;
+        int played = 0;
+        for (int k = 0; k < 4; k++)
+            if (ShotPicker.PlaysToCrowd(plan.At(from + (to - from) * (0.1 + 0.27 * k)))) played++;
+        return played >= 2;
+    }
+
+    /// <summary>A drop of the desk's made-up songs (no CD): the bar a peak begins. A jazz night has none.</summary>
+    private bool DeskDrop(double from, double to)
+    {
+        if (_desk.Music != null || _plan.Event.Genre == Genre.Jazz) return false;
+        int seed = _plan.Event.Seed;
+        for (int b = Math.Max(0, (int)Math.Ceiling((from - 1.0) / 4.0)); ShotPicker.DropLands(b * 4.0, from, to); b++)
+        {
+            int song = b / LightDesk.SongBars, bar = b % LightDesk.SongBars;
+            if (LightDesk.FormSection(seed, song, bar) == ShowSection.Peak && (bar == 0 || LightDesk.FormSection(seed, song, bar - 1) != ShowSection.Peak))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>A place of the lead's plan and the way they face there, in the rig's frame: their chest.</summary>

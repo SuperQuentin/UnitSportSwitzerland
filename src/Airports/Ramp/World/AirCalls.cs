@@ -60,12 +60,16 @@ public partial class AirCalls : Node
         _air.Said -= OnSaid;
         _air.Leads -= OnLeads;
         _air.Lends -= OnLends;
+        if (_server && Multiplayer != null) Multiplayer.PeerDisconnected -= OnPeerGone;
     }
+
+    private void OnPeerGone(long peer) => _told.Remove(peer);
 
     public override void _Ready()
     {
         SetProcess(false);
         SetPhysicsProcess(Decides);
+        if (_server) Multiplayer.PeerDisconnected += OnPeerGone;
         if (!Decides) return;
         _air.Said += OnSaid;
         _air.Leads += OnLeads;
@@ -196,7 +200,6 @@ public partial class AirCalls : Node
     {
         if ((_look -= delta) > 0) return;
         _look = 1;
-        _told.RemoveWhere(p => !Multiplayer.GetPeers().Contains((int)p));
         // a car, a boat's trailer, an aircraft of a player's own: whatever burns on the airfield
         if (VehicleManager.Instance is { } manager)
             foreach (var n in manager.GetChildren())

@@ -76,6 +76,35 @@ public partial class AirportTrafficTests
         Assert.All(day.Works, w => Assert.Equal(RunwayTask.Birds, w.Task));
     }
 
+    /// <summary>One that comes from elsewhere with a player aboard (#2935) has its landing long before: it and the ploughs keep apart, whoever was first.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void One_that_is_expected_and_the_ploughs_keep_apart(bool ploughsFirst)
+    {
+        var f = Open("LSXX", At(14));
+        var kind = AircraftKind.Of("A320");
+        var its = f.Book.Between(At(14), At(14).AddHours(20)).First(x => x is { Arrives: true, Cancelled: false, Stand: not null } && !x.Cargo && x.Blocks > At(14, 40)) with { Aircraft = kind };
+        var works = new List<RunwayWork>();
+        Slot? slot = null;
+        Expected? coming = null;
+        for (int i = 0; i < 2 * 3600 * 2 && (slot == null || works.Count == 0); i++)
+        {
+            if (!ploughsFirst || works.Count > 0) coming ??= new Expected(1, kind, its, (_, _, _) => works.Count > 0 ? DateTime.UnixEpoch.AddSeconds(works[0].From - 200) : At(14, 12), f.Traffic.Now);
+            if (coming != null) f.Traffic.Expect([coming]);
+            if (ploughsFirst || slot != null) f.Traffic.SnowDue = 1;
+            f.Traffic.Step(f.Traffic.Now.AddSeconds(0.5), Nothing);
+            works.AddRange(f.Traffic.DrainWorks());
+            foreach (var x in f.Traffic.Slots()) slot ??= x;
+        }
+        Assert.NotNull(slot);
+        var w = Assert.Single(works);
+        var a = f.Traffic.Aircraft.Single(x => x.Number == slot.Value.Number);
+        double over = (a.ThresholdAt - DateTime.UnixEpoch).TotalSeconds, off = over + a.Rail!.TimeBetween(a.Rail.Threshold, a.Rail.Vacated);
+        log.WriteLine($"lent {DateTime.UnixEpoch.AddSeconds(w.From):HH:mm:ss} to {DateTime.UnixEpoch.AddSeconds(w.Until):HH:mm:ss}, over the threshold {a.ThresholdAt:HH:mm:ss}");
+        Assert.True(off < w.From || over > w.Until, "both on the runway");
+    }
+
     /// <summary>From the moment an arrival is announced: the engines must get to a place beside its way in time (#3006).</summary>
     [Theory]
     [InlineData("LSGG", true)]

@@ -26,7 +26,7 @@ public partial class AirPassengers
     public int BagsSeen => _going.Count;
     public ArrivalStop Stop => _stop;
 
-    private int BeltNumber => At.Plan is { } plan ? ArrivalRules.BeltOf(BeltsOf(plan), Record.Trip?.Belt ?? 0) : Record.Trip?.Belt ?? 0;
+    private int BeltNumber => At.Plan is { } plan ? BeltOf(plan, Record.Trip) : Record.Trip?.Belt ?? 0;
 
     private ArrivalStop StopOf()
     {

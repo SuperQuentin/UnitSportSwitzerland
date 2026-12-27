@@ -11,6 +11,28 @@ public interface IParkingGround
     /// watercourse, a rail line. No bay, aisle or prop is placed on an occupied point.
     /// </summary>
     bool Occupied(double e, double n);
+
+    /// <summary>
+    /// True where a road's carriageway itself lies (no clearance round it) and that road does not run along
+    /// (<paramref name="alongE"/>, <paramref name="alongN"/>), the way in (#3009): the entrance's boom, kiosk and P sign stand off
+    /// the road the way in leaves and any road crossing the lot, but across a mapped driveway that is the way in itself. Grounds
+    /// that know no roads say false.
+    /// </summary>
+    bool OnRoad(double e, double n, double alongE, double alongN) => false;
+}
+
+/// <summary>The rule <see cref="IParkingGround.OnRoad"/> grounds share (#3009).</summary>
+public static class ParkingWayIn
+{
+    /// <summary>cos 35°: a road piece this close to the way in's direction is the way in, mapped as a driveway.</summary>
+    public const double AlongCos = 0.819;
+
+    /// <summary>Whether a road piece running (<paramref name="dx"/>, <paramref name="dy"/>) is the way in itself: within 35° of (<paramref name="alongE"/>, <paramref name="alongN"/>), either way.</summary>
+    public static bool IsWayIn(double dx, double dy, double alongE, double alongN)
+    {
+        double len = Math.Sqrt(dx * dx + dy * dy);
+        return len > 1e-9 && Math.Abs(dx * alongE + dy * alongN) / len > AlongCos;
+    }
 }
 
 /// <summary>
@@ -321,6 +343,9 @@ public static class ParkingPlanner
         public readonly List<Mark> Marks = [];
         public readonly List<Fixture> Fixtures = [];
         public bool Paid;
+
+        /// <summary>How far into the lot the boom, its kiosk and the P sign may move off a road's carriageway (m, #3009).</summary>
+        private const double EntranceInsetMax = 12;
 
         /// <summary>Row bands as laid, for the islands, the walks and the arrows.</summary>
         private readonly List<Row> _rows = [];
@@ -633,22 +658,31 @@ public static class ParkingPlanner
 
             if (Paid)
             {
-                // the boom stands 4 m in, the kiosk at the driver's window on the right
-                double be = startE + inE * 4.0, bn = startN + inN * 4.0;
-                double by = GroundAt(be, bn);
+                // the boom stands 4 m in, the kiosk at the driver's window on the right; both off every road's carriageway (#3009:
+                // a road crossing the lot took them in London), further in where one lies there, none where no spot is clear
                 double heading = Norm2(Math.Atan2(inE, inN));   // compass: the way in
-                if (!double.IsNaN(by))
+                for (double inset = 4.0; inset <= EntranceInsetMax; inset += 1.0)
                 {
+                    double be = startE + inE * inset, bn = startN + inN * inset;
+                    double ke = be - pe * (half + 0.8), kn = bn - pnn * (half + 0.8);
+                    if (ground.OnRoad(be + pe * half, bn + pnn * half, inE, inN) || ground.OnRoad(be - pe * half, bn - pnn * half, inE, inN) || ground.OnRoad(ke, kn, inE, inN)) continue;
+                    double by = GroundAt(be, bn);
+                    if (double.IsNaN(by)) break;
                     Marks.Add(new Mark(PaintType.StopLine,
                         [be + pe * half, bn + pnn * half, be - pe * half, bn - pnn * half], by, 0.4));
                     Fixtures.Add(new Fixture(FixtureKind.Barrier, be, bn, by, heading));
-                    Fixtures.Add(new Fixture(FixtureKind.Kiosk,
-                        be - pe * (half + 0.8), bn - pnn * (half + 0.8), by, Norm2(heading + Math.PI / 2)));
+                    Fixtures.Add(new Fixture(FixtureKind.Kiosk, ke, kn, by, Norm2(heading + Math.PI / 2)));
+                    break;
                 }
-                double sy = GroundAt(startE + pe * (half + 0.6), startN + pnn * (half + 0.6));
-                if (!double.IsNaN(sy))
-                    Fixtures.Add(new Fixture(FixtureKind.Sign,
-                        startE + pe * (half + 0.6), startN + pnn * (half + 0.6), sy, Norm2(heading + Math.PI)));
+                // the P beside the way in, as far in as it needs to stand off the carriageway it leaves and any other
+                for (double inset = 0; inset <= EntranceInsetMax; inset += 1.0)
+                {
+                    double se = startE + pe * (half + 0.6) + inE * inset, sn = startN + pnn * (half + 0.6) + inN * inset;
+                    if (ground.OnRoad(se, sn, inE, inN)) continue;
+                    double sy = GroundAt(se, sn);
+                    if (!double.IsNaN(sy)) Fixtures.Add(new Fixture(FixtureKind.Sign, se, sn, sy, Norm2(heading + Math.PI)));
+                    break;
+                }
             }
 
             // the bay nearest the way in is left free, so an arriving player has somewhere to put their car

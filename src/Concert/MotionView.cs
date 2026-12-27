@@ -96,6 +96,7 @@ public partial class MotionView : Control
         if (!ReferenceEquals(track, _track))
         {
             _track = track;
+            _titles[0].Text = track == null ? Names[0] : track.HandMic ? "Dance, hand microphone" : "Dance, headset";
             _half = Extent(track);
             _t = double.NaN;
         }

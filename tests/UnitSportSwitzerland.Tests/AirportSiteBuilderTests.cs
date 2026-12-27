@@ -263,6 +263,37 @@ public class AirportSiteBuilderTests
         Assert.Contains("2", site.Stands.Single(s => s.Ref == "1").Excludes!);
     }
 
+    /// <summary>Three stands side by side, noses at y -385, and what stands on the apron: a box 15 m high.</summary>
+    private static AirportSite UnderABox(double x0, double y0, double x1, double y1, bool hangar = false)
+    {
+        var f = Small();
+        foreach (var (x, name) in new[] { (900, "1"), (950, "2"), (1000, "3") })
+            f.Add(AirportFeature.Line($"way/4{name}", [P(x, -200), P(x, -385)], ("aeroway", "parking_position"), ("ref", name)));
+        if (hangar) f.Add(AirportFeature.Area("way/50", Rect(x0, y0, x1, y1), ("building", "hangar")));
+        return Build(f, new SiteSurvey { Ground = _ => 3, Roof = p => p.X > x0 && p.X < x1 && p.Y > y0 && p.Y < y1 ? 18 : double.NaN });
+    }
+
+    [Fact]
+    public void A_stand_under_a_building_is_no_stand()   // #3068
+    {
+        var site = UnderABox(940, -370, 960, -300);
+        Assert.Equal(["1", "3"], site.Stands.Select(s => s.Ref));
+        Assert.DoesNotContain(site.Gates, g => g.Stand == "2");
+        Assert.DoesNotContain(site.JetBridges, b => b.Stand == "2");
+        Assert.DoesNotContain(site.Taxi.Nodes, n => n.Stand == "2");
+        // the neighbours do not grow into the place it leaves
+        Assert.Equal(UnderABox(0, 0, 1, 1).Stands.Where(s => s.Ref != "2").Select(s => s.Size), site.Stands.Select(s => s.Size));
+        EveryStandReachesEveryRunway(site);
+    }
+
+    [Fact]
+    public void A_stand_stays_with_a_roof_over_its_nose_beside_a_building_or_in_a_hangar()
+    {
+        Assert.Equal(3, UnderABox(940, -400, 960, -377).Stands.Count);
+        Assert.Equal(3, UnderABox(960, -370, 975, -300).Stands.Count);
+        Assert.Equal(3, UnderABox(940, -370, 960, -300, hangar: true).Stands.Count);
+    }
+
     [Fact]
     public void The_same_elements_in_any_order_give_the_same_file()
     {

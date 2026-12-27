@@ -234,7 +234,7 @@ public sealed class StadiumLeaves
                         clipped ??= new List<Building>(tile.Buildings);
                         clipped[i] = kept;
                     }
-                if (clipped != null) leaf.Buildings = new BuildingTile { Id = tile.Id, Buildings = clipped };
+                if (clipped != null) leaf.Buildings = tile.With(clipped);
             }
             if (leaf.Trees is { } trees && trees.Any(t => In(t)))
                 leaf.Trees = trees.Where(t => !In(t)).ToList();

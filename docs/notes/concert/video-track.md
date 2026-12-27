@@ -6,6 +6,7 @@ missing with its own moves and lips.
 
     python tools/video-track.py clip.mp4 [clip2.mp4 ...] --song song.ogg -o out.motion --sheet
     python tools/video-track.py --get-models      # once: MediaPipe pose, face and hand models into ~/.cache/refsheet, nothing else downloads
+    bash tools/deploy/get-video-tracker.sh       # or all of it at once, Python packages too, where the game looks first (Windows: Git Bash)
     python tools/video-track.py --selfcheck       # under a minute, needs no model
 
 Needs ffmpeg, and Python with mediapipe, opencv, numpy, Pillow. A link needs yt-dlp; its video is deleted afterwards. Progress is
@@ -35,7 +36,14 @@ Parts in `tools/video_track/`. `detect` is the only one that sees pictures; its 
 10. **Hands** (`hands`): each hand is cut out standing up and read by the hand model; fingertips against knuckles from the wrist is 0.85 to 1.25 for a
    fist, 1.4 to 2 for an open hand. A reading away from the wrist is refused, the median of 0.4 s counts, holes up to 1 s are closed. Not known is said
    so (0 in the file). Without `hand_landmarker.task` everything else still works. Made up moves take the hands of the stretch they come from.
-11. **Gaps in the dance** (`extend`): see below. `--no-extend` leaves them empty; `--extend old.motion --song song.ogg -o new.motion` only does this step.
+11. **Hand microphone** (`mic`, #3058): no model knows one, so it is read off the second pass, close-ups included: a closed hand just under
+    the mouth (in face heights: below -0.15 to 1.1, aside under 0.9), in runs of 1 s or more (holes of 0.4 s closed), over at least 35 % of the
+    singing where a mouth and a wrist are seen, and 4 s all together. Then the whole track gets `MicL` (16) or `MicR` (32) on every frame,
+    the hand of the last such run; else nothing (the game's headset, as for files made before). The report says which in one line with the share.
+    A brushing hand, a hand on a headset (beside the mouth, not under), an open hand before the chin: not one (`--selfcheck`).
+    **Calibration is thin**: one real video (TV playback with no microphone: 2 % over 40 s judged) and the game's own hand-mic singer
+    filmed (60 % over 8 s; its headset singer 0 %), which set the sideways limit; no real video with a hand microphone yet.
+12. **Gaps in the dance** (`extend`): see below. `--no-extend` leaves them empty; `--extend old.motion --song song.ogg -o new.motion` only does this step.
 
 ## Gaps filled with the performer's own moves
 
@@ -72,6 +80,7 @@ Share of the video kept (Dec 2026), judged by eye on drawn-over frames, not agai
   for it, a TV studio still came out 14 m deep before `steady`). Hardly any camera was recognised again in the concert: each shot hangs on its two cuts.
 - Hands (the TV performance): known in 85 % of the body kept. Laid over 40 frames the clear ones are right but for a few: a fist seen from behind or
   a blurred hand can read as open for 0.3 to 0.5 s.
+- Its worker processes are spawned, never forked: a fork on Linux waited forever on OpenCV's locks (`clip.workers`).
 - About 1 s of work per second of 1080p on 4 processes, up to twice that on a busy machine.
 - **MediaPipe sends usage statistics to Google** (seen: a connection to a Google address each run, no switch in the Python API).
   `video_track/quiet.py` gives the process a dead proxy before it loads, checked on Windows with `netstat`; on Linux and macOS untested.

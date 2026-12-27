@@ -58,9 +58,12 @@ public sealed class EarthLeaves : ILeafSource
             _generated = next;
             _made.Clear();
             _heightsMade.Clear();
+            Changes.MarkAll();
         }
         _awaitingPyramid = false;
     }
+    /// <summary>Which leaves changed since somebody read them (#3062).</summary>
+    public LeafChanges Changes { get; } = new();
     private readonly GeneratedLeafRoads? _roads;
     private readonly Func<bool> _fillOn;
     private readonly Func<CubeKey, bool>? _fixtureHas;
@@ -76,7 +79,7 @@ public sealed class EarthLeaves : ILeafSource
         // the data inside a stadium's facade goes as a region's leaf is read (#1723), as an LV95 tile's (StadiumClip)
 #if GODOT // the offline tools (BlendCheck) build without Godot and without stadiums
         real.Dress ??= Dress;
-        real.DressRoads ??= (key, tile) => Airports.Terminal.TerminalGround.Roads(key, tile, real.RawRoadsOf);
+        real.DressRoads ??= (key, tile) => Airports.Landside.LaneGround.Roads(key, Airports.Terminal.TerminalGround.Roads(key, tile, real.RawRoadsOf));
 #endif
         _generated = generated;
         _roads = roads;
@@ -93,6 +96,7 @@ public sealed class EarthLeaves : ILeafSource
     {
         Stadiums.StadiumLeaves.Clip(leaf);
         Airports.Terminal.TerminalGround.Dress(leaf);
+        Airports.Landside.LaneGround.Dress(leaf);
     }
 #endif
 
@@ -119,6 +123,7 @@ public sealed class EarthLeaves : ILeafSource
             var grown = d.WithReal(changed.Where(Real.Has));
             Interlocked.CompareExchange(ref _domain, grown, d);
         }
+        Changes.Mark(changed);
     }
 
     /// <summary>

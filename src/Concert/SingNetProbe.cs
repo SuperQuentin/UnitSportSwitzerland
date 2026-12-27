@@ -387,6 +387,7 @@ public partial class SingNetProbe : ChatProbe
         // a duet (#2888): the same on a watcher's own rig
         me.DanceId = FootPlayer.DuetDanceId;
         Say("duet");
+        await WalksDuet(me);
         Expect(await Heard("B", "seen duet", 90), "B saw A's duet with the lead");
         me.DanceId = 0;
         Say("duet over");
@@ -403,6 +404,128 @@ public partial class SingNetProbe : ChatProbe
         me.DanceId = 0;
         Say("done");
         await Released("A", null);
+    }
+
+    // ---- the duet's walk (#3058) ------------------------------------------------------------------------------------------------
+
+    /// <summary>The pair on this peer at the song's time: on the way or not, the lead's place, the lead's and the partner's canon lag.</summary>
+    private float[] Walking(ConcertPerformers artists)
+    {
+        float lead = 0f, partner = 0f;
+        if (artists.Pairing is { } pair)
+        {
+            double beat = artists.DuetBeat + pair.Offset;
+            (lead, partner) = (pair.Lead.LagAt(beat), pair.Other.LagAt(beat));
+        }
+        var at = artists.LeadState;
+        return new[] { (float)(Net.ClockSync.ServerNow - _base), artists.Following && artists.Pairing != null ? 1f : 0f, at.X, at.Z, lead, partner };
+    }
+
+    /// <summary>
+    /// A in its duet: from its own eye it is not walked; from behind it is, over to its spot; a wish of its own takes it off at once and the
+    /// emote goes on; back near the spot it is walked again. Then its pair, streamed for B to hold against its own.
+    /// </summary>
+    private async Task WalksDuet(FootPlayer me)
+    {
+        var artists = _rig!.Cameras.Performers!;
+        me.DebugThirdPerson(false);   // the view a client starts in is its player's setting
+        Expect(await Until(() => artists.Pairing != null, 40), "A: the lead is beside its partner");
+        var stood = me.GlobalPosition;
+        await Seconds(3.0);
+        Expect(me.GlobalPosition.DistanceTo(stood) < 0.05f, $"A: from its own eye it is not walked ({me.GlobalPosition.DistanceTo(stood):F2} m)");
+        // B's look at the glances first: a walking off of A's own turns its figure away from them
+        Expect(await Heard("B", "seen glances", 90), "B saw the duet's glances");
+        me.DebugThirdPerson(true);
+        Expect(await Until(() => artists.Following && artists.Pairing != null, 40), $"A: walked over to its spot, the lead with it ({artists.WayErrors(me).Partner:F2} m off)");
+
+        // a wish of its own: off at once, the emote goes on
+        float side = Mathf.Sign(_rig.ToLocal(me.GlobalPosition).X - _rig.ToLocal(artists.Lead!.GlobalPosition).X);
+        var away = _rig.GlobalBasis * (Plan.StagePoint(side == 0f ? 1f : side, 0f, 0f) - Plan.StagePoint(0f, 0f, 0f));
+        var from = me.GlobalPosition;
+        me.WalkControls = () => (away, false);
+        await Seconds(1.5);
+        var went = me.GlobalPosition - from;
+        Expect(!me.DuetWalksThem && me.DancingDuet && went.Length() > 1.5f && went.Normalized().Dot(away.Normalized()) > 0.95f,
+            $"A: its own wish takes it at once, the emote goes on ({went.Length():F2} m its own way, walked {me.DuetWalksThem}, dancing {me.DancingDuet})");
+        me.WalkControls = () => (Vector3.Zero, false);
+        from = me.GlobalPosition;
+        await Seconds(1.5);
+        Expect(artists.WayErrors(me).Partner < 1.5f || me.GlobalPosition.DistanceTo(from) < 0.4f, $"A: and is left where it went ({me.GlobalPosition.DistanceTo(from):F2} m)");
+        // back towards the spot, then let go
+        for (int i = 0; i < 40 && !me.DuetWalksThem; i++)
+        {
+            me.WalkControls = () =>
+            {
+                var to = artists.WayErrors(me).Partner > 0.8f ? ToSpot(artists, me) : Vector3.Zero;
+                return (to, false);
+            };
+            await Seconds(1.0);
+        }
+        me.WalkControls = null;
+        Expect(await Until(() => me.DuetWalksThem && artists.Following && artists.Pairing != null, 40), "A: back near its spot, it is walked again");
+        Say("walking");
+        for (int i = 0; i < 150 && !_heard.Any(l => l.Contains("SN B seen walk")); i++)
+        {
+            await Seconds(0.6);
+            Say($"walk {i} {string.Join(' ', Walking(artists).Select(F))}");
+        }
+    }
+
+    private Vector3 ToSpot(ConcertPerformers artists, FootPlayer me)
+    {
+        var spot = artists.WaySpot(artists.DuetBeat);
+        var to = _rig!.ToGlobal(Plan.StagePoint(spot.X, Plan.Event.DeckHeight, spot.Z)) - me.GlobalPosition;
+        return (to with { Y = 0f }).LimitLength(1f);
+    }
+
+    /// <summary>
+    /// B's own rig through A's walk: A's copy moves, the pair is on the way here too, and at the same moment of the song the lead stands where
+    /// A has it and the canon's lags are A's.
+    /// </summary>
+    private async Task SeesWalk(string who, FootPlayer a)
+    {
+        var artists = _rig!.Cameras.Performers!;
+        if (!await Heard("A", "walking", 90)) { Fail("A was never walked"); return; }
+        var history = new List<float[]>();
+        var from = a.GlobalPosition;
+        float walked = 0f;
+        var diffs = new List<float>();
+        int seen = -1, both = 0, apart = 0, canon = 0, unequal = 0;
+        for (int i = 0; i < 2400 && (both < 40 || canon < 4 || walked < 3f); i++)
+        {
+            await Seconds(0.03);
+            history.Add(Walking(artists));
+            walked += new Vector2(a.GlobalPosition.X - from.X, a.GlobalPosition.Z - from.Z).Length();
+            from = a.GlobalPosition;
+            foreach (var line in _heard.ToList())
+            {
+                int at = line.IndexOf("SN A walk ", StringComparison.Ordinal);
+                if (at < 0) continue;
+                var parts = line[(at + "SN A walk ".Length)..].Split(' ');
+                if (!int.TryParse(parts[0], out int n) || n <= seen) continue;
+                var theirs = Parse(string.Join(' ', parts.Skip(1)));
+                int k = history.FindLastIndex(h => h[0] <= theirs[0]);
+                if (k < 0 || k + 1 >= history.Count) { if (k < 0) seen = n; continue; }
+                seen = n;
+                float[] x = history[k], y = history[k + 1];
+                float q = (theirs[0] - x[0]) / Math.Max(1e-4f, y[0] - x[0]);
+                if (theirs[1] < 0.5f) continue;
+                if (x[1] < 0.5f || y[1] < 0.5f) { apart++; continue; }
+                both++;
+                diffs.Add(new Vector2(Mathf.Lerp(x[2], y[2], q) - theirs[2], Mathf.Lerp(x[3], y[3], q) - theirs[3]).Length());
+                if (MathF.Abs(theirs[4]) + MathF.Abs(theirs[5]) < 0.05f) continue;
+                canon++;
+                // a canon eases at up to 0.8 beats a beat: a frame's difference of it
+                if (MathF.Abs(Mathf.Lerp(x[4], y[4], q) - theirs[4]) > 0.1f || MathF.Abs(Mathf.Lerp(x[5], y[5], q) - theirs[5]) > 0.1f) unequal++;
+            }
+        }
+        var sorted = diffs.OrderBy(d => d).ToArray();
+        Expect(walked > 3f, $"{who}: A's copy is walked along the way ({walked:F2} m)");
+        Expect(both >= 30 && apart <= both / 4, $"{who}: the pair is on the way here when it is on A's ({both} readings, {apart} only on A's)");
+        Expect(sorted.Length > 0 && sorted[sorted.Length / 2] <= 0.2f && sorted[(int)(0.95f * (sorted.Length - 1))] <= PlaceTol,
+            $"{who}: the walking lead stands where A has it (median {(sorted.Length == 0 ? 0 : sorted[sorted.Length / 2]):F2} m, 95 % within {(sorted.Length == 0 ? 0 : sorted[(int)(0.95f * (sorted.Length - 1))]):F2} m, worst {(sorted.Length == 0 ? 0 : sorted[^1]):F2})");
+        Expect(canon >= 4 && unequal == 0, $"{who}: the canon's lag is A's ({canon} readings out of step, {unequal} different)");
+        Say("seen walk");
     }
 
     // ---- B: a watcher in the audience --------------------------------------------------------------------------------------------
@@ -445,6 +568,8 @@ public partial class SingNetProbe : ChatProbe
 
         if (!await Heard("A", "duet", 40)) { Fail("A never danced"); return; }
         await SeesDuet("B", a);
+        Say("seen glances");
+        await SeesWalk("B", a);
         Say("seen duet");
         if (!await Heard("A", "duet over", 40)) { Fail("A never stopped dancing"); return; }
         Expect(await Until(() => !a.DancingDuet && _rig.Cameras.Performers!.Partner == 0, 6), "B: the lead lets the dancer go");

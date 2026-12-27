@@ -10,7 +10,7 @@ namespace UnitSport.Airports.People;
 /// and the staff's uniforms, each look's skins built once and kept, and still meshes of its poses for who is far off. Both are
 /// made a piece at a time (<see cref="Bake"/>), so nobody's coming costs a frame.
 /// </summary>
-public static class CrowdLooks
+public static partial class CrowdLooks
 {
     public const int Travellers = CrowdPlan.Looks, Uniforms = 4, UniformBuilds = 2, Count = Travellers + Uniforms * UniformBuilds;
     /// <summary>The still poses of a look.</summary>
@@ -36,6 +36,7 @@ public static class CrowdLooks
             Array.Clear(People);
             Array.Clear(Skins);
             Array.Clear(Stills);
+            Array.Clear(CabinStills);
             _next = 0;
         }
         if (seen == _detail) return false;

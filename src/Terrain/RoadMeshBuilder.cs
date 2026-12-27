@@ -167,6 +167,9 @@ public static partial class RoadMeshBuilder
         var faces = new List<Vector3>();
         // a road deck's walkable top runs out over its edge beams (#2194), as drawn
         var decks = BridgeBuilder.Decks(tile, BridgeLift).ToDictionary(d => d.Seg);
+        var ends = new List<Vector3>();
+        foreach (var s in tile.Segments)
+            if ((s.Flags & RoadFlags.Bridge) != 0 && s.PointCount > 1) { ends.Add(Point(s, 0)); ends.Add(Point(s, s.PointCount - 1)); }
 
         foreach (var seg in tile.Segments)
         {
@@ -206,7 +209,11 @@ public static partial class RoadMeshBuilder
                 faces.Add(left[i]); faces.Add(right[i]); faces.Add(left[i + 1]);
                 faces.Add(right[i]); faces.Add(right[i + 1]); faces.Add(left[i + 1]);
             }
-            if (!tunnel) continue;
+            if (!tunnel)
+            {
+                BridgeBuilder.EndSlopes(line, left, right, ends, faces);
+                continue;
+            }
             if (TunnelBoreBuilder.IsNational(seg))
             {
                 // a motorway tube (#2193): its walls where they are drawn, and the raised walkways, their kerb

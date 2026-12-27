@@ -117,6 +117,7 @@ public static class CubeNetworkStage
         var totals = new FrameTileLoop.Counts();
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
         var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
+        var lane = new LaneFurniture.Stats();   // #3009: what the last step moved off the carriageway, over every frame
         var cycles = new int[14];                     // #2246: shared-arrow cycles, over every frame; #2438: STOP HERE ON RED at, and without room
         long cutPlaces = 0, sharedStretches = 0;     // #2835: crossroads on a shared vertex
         double shortestPiece = double.PositiveInfinity;
@@ -139,7 +140,7 @@ public static class CubeNetworkStage
                 {
                     var net = stats.Network;
                     junctions += stats.Junctions;
-                    controls.Add(net.Priority.Controls); look.Add(net.StreetLook);
+                    controls.Add(net.Priority.Controls); look.Add(net.StreetLook); lane.Add(net.LaneFurniture);
                     cutPlaces += net.Priority.SharedVerticesNoded; sharedStretches += net.Priority.SharedStretchVertices;
                     shortestPiece = Math.Min(shortestPiece, net.Priority.ShortestSharedPiece);
                     var (b, x, lw) = (net.Bikes, net.Explicit, net.LayoutWrite);
@@ -186,6 +187,7 @@ public static class CubeNetworkStage
         if (cycles[7] + cycles[8] > 0)
             Console.WriteLine($"      STOP HERE ON RED (#2438): {cycles[7]:N0} signs at signalled stop lines, {cycles[8]:N0} lines with no clear spot on the right");
         if (look.Streets > 0) Console.WriteLine("    " + look);
+        if (lane.Moved + lane.Dropped + lane.KeptAt.Count > 0) Console.WriteLine("    " + lane);
         Console.WriteLine($"    junction mouths (#2930): {cycles[13]:N0} written cores with a mouth held at the most; {cycles[10]:N0} mouths held at their mapped crossing "
             + $"({cycles[11]:N0} at a kerb line nearer than the crossing, {TileRewriter.HoldsReleased:N0} let go where the core failed held, {cycles[12]:N0} junctions with a held mouth not written, "
             + $"{TileRewriter.ClaimsMoved:N0} crosswalks not where the mouth was held)");
@@ -195,6 +197,9 @@ public static class CubeNetworkStage
         if (TileRewriter.StillNotWrittenAll is { Count: > 0 } still)
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"    WARNING: junction planner (#2991): still not written: {still.Count:N0}, at {string.Join("; ", still.At.Select(p => $"{p.X:F0},{p.Y:F0}"))}{(still.Count > still.At.Count ? "; ..." : "")} (the roads stage's cap and plain paint there)"));
+        Console.WriteLine($"    cores failing their checks, written (#3019): {TileRewriter.FailingWritten:N0}");
+        if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksLarge > 0)
+            Console.WriteLine($"    slabs held off (#3019): {TileRewriter.MergesTooLarge:N0} merged cores refused for paving far more than their members ([merge-refused] lines: where); {TileRewriter.FallbacksLarge:N0} failing cores' plain cores paving as much, written ([fallback-large])");
         if (TileRewriter.HeldSeamsShort > 0)
             Console.WriteLine($"    WARNING: layout write (#2944): {TileRewriter.HeldSeamsShort:N0} held transitions end more than 2 m before their link's end; see the [WARN] lines");
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.HoldsDropped > 0)

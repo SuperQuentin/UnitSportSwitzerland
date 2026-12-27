@@ -78,6 +78,34 @@ public sealed class FleetCabin
         return [.. seats];
     }
 
+    // ---- the crew (#3049) ----------------------------------------------------------------------------------
+
+    /// <summary>A flight attendant's place, in the seats' frame (the nose at -Z): the floor under them, and how far they are turned from looking ahead.</summary>
+    public readonly record struct CrewPlace(Vector3 At, float Yaw, bool Stands);
+
+    /// <summary>The seats that fold down from the walls, authored: the middle, the wall's face, the way they look (1 ahead).</summary>
+    internal (float X, float Wall, int Way)[] JumpSeats
+    {
+        get
+        {
+            // in front beside the flight deck's door, away from the door one boards by; at the back two side by side, behind the last doors
+            float x = -K.Door(0).Side * Mathf.Max(0.62f, Inner - 0.45f);
+            return [(x, Front - 0.05f, -1), (0.24f, Rear + 0.05f, 1), (-0.24f, Rear + 0.05f, 1)];
+        }
+    }
+
+    private CrewPlace[]? _crew;
+    /// <summary>First the one who stands by the front door while it is open, across the cabin from it, then that one's seat and the two at the back.</summary>
+    public CrewPlace[] Crew => _crew ??= BuildCrew();
+
+    private CrewPlace[] BuildCrew()
+    {
+        int side = K.Door(0).Side;
+        var l = new List<CrewPlace> { new(AircraftMeshBuilder.Flip(new Vector3(-side * (Inner - 0.42f), Floor, Front - 0.88f)), side * Mathf.Pi / 2, true) };
+        foreach (var (x, wall, way) in JumpSeats) l.Add(new(AircraftMeshBuilder.Flip(new Vector3(x, Floor, wall + way * 0.24f)), way > 0 ? 0 : Mathf.Pi, false));
+        return [.. l];
+    }
+
     private VehicleDeck BuildDeck()
     {
         var dk = new DeckBuilder(0f);
@@ -160,6 +188,11 @@ public sealed partial class FleetMeshBuilder
         {
             Block(m, side, from, to, FleetCabin.BlockIn, floor, floor + 1.95f, Cream);
             m.Box(new Vector3(side * (FleetCabin.BlockIn - 0.01f), floor + 0.95f, (from + to) / 2), new Vector3(0.02f, 1.75f, 0.8f * (to - from)), Grey);
+        }
+        foreach (var (x, wall, way) in c.JumpSeats)
+        {
+            m.Box(new Vector3(x, floor + 0.42f, wall + way * 0.23f), new Vector3(0.42f, 0.07f, 0.40f), UpholsteryDark);
+            m.Box(new Vector3(x, floor + 0.86f, wall + way * 0.03f), new Vector3(0.42f, 0.66f, 0.05f), UpholsteryDark);
         }
         var (left, right) = _t.Abreast;
         for (int row = 0; row < c.Rows; row++)

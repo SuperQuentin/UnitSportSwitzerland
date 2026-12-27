@@ -23,7 +23,7 @@ public static partial class HumanMeshBuilder
     [ThreadStatic] private static bool _jointed;
 
     private static bool CanBendFingers(in FigureLook look) =>
-        look.Fingers && look.Real == RealNone && !look.Point && look.Grip == GripId.None && !CarriedBag(look.Bag.Kind) && look.Palette.Fursuit == null
+        look.Fingers && look.Real == RealNone && !look.Point && look.Grip is GripId.None or GripId.Microphone or GripId.MicrophoneOther && !CarriedBag(look.Bag.Kind) && look.Palette.Fursuit == null
         && look.Palette.Outfit[WearSlot.Hands] is not { Shape: GarmentShape.Paws };
 
     /// <summary>
