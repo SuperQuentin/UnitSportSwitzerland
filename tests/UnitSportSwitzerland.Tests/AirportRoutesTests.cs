@@ -315,8 +315,8 @@ public class AirportRoutesTests
         var routes = new AccessRoutes(roads, junctions, kerb, []);
         Assert.NotEmpty(routes.Routes);
         for (int i = 0; i < routes.Routes.Count; i++) Assert.Equal(0, routes.DriveBySigns(i));
-        // (along the kerb's own street, not up the link)
-        Assert.All(routes.Routes, r => Assert.Equal(r[^2].Y, r[^1].Y, 1));
+        // (along the kerb's own street, never up the link)
+        Assert.All(routes.Routes, r => Assert.DoesNotContain(r, p => Math.Abs(p.X - 1602) < 1 && Math.Abs(p.Y - 1300) > 0.5));
     }
 
     [Fact]
