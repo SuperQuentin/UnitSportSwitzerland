@@ -539,6 +539,9 @@ public static partial class TileRewriter
     /// <summary>Mouths let go of their mapped crossing (#2930) because their core failed its checks held there.</summary>
     public static int HoldsReleased;
 
+    /// <summary>Held transitions (#2944) that ended more than 2 m before their link's end and were left as planned: a warning.</summary>
+    public static int HeldSeamsShort;
+
     /// <summary>Arms held at their mapped crossing whose crosswalk was then drawn elsewhere (#2930): a check, none expected.</summary>
     public static int ClaimsMoved;
 
@@ -639,10 +642,6 @@ public static partial class TileRewriter
     }
 
     /// <summary>
-    /// How far along its arms a junction's own records reach (#1660: its core, pockets, transitions, poles, and the street's paint
-    /// laid again past a transition; at 150 m the tiling check found dashes moved), m; with <see cref="WriteReach"/> beside them.
-    /// </summary>
-    /// <summary>
     /// Where the profile holds mouths at mapped crossings (<see cref="RulesProfile.MouthsAtMappedCrossings"/>, #2930): the farthest
     /// the arm's mouth may go, so that its crosswalk (<see cref="ExteriorPlanner.CrosswalkFromMouth"/> out, its depth) is centred on
     /// the marked crossing OSM maps on the arm; none where it maps none, or one so near the node that the junction's own corners
@@ -658,6 +657,10 @@ public static partial class TileRewriter
     /// <summary>The nearest a mouth is held to a mapped crossing (m from the node, #2930): nearer, the crossing is the core's.</summary>
     private const double LeastMouthAtCrossingM = 5;
 
+    /// <summary>
+    /// How far along its arms a junction's own records reach (#1660: its core, pockets, transitions, poles, and the street's paint
+    /// laid again past a transition; at 150 m the tiling check found dashes moved), m; with <see cref="WriteReach"/> beside them.
+    /// </summary>
     private const double JunctionReach = 300;
 
     /// <summary>
