@@ -120,6 +120,10 @@ public sealed class ArmPlan
     public double RingHeading => Ring ?? Heading;
     /// <summary>How far out its mouth may go: the street's length, half of it where a junction stands at its other end (m).</summary>
     public double Reach { get; set; } = double.MaxValue;
+    /// <summary>The farthest its mouth may go for the marked crossing OSM maps on it (#2930, Ontario); <see cref="double.MaxValue"/> for none.</summary>
+    public double CrossingHold { get; init; } = double.MaxValue;
+    /// <summary>Its <see cref="CrossingHold"/> let go: held there, the junction's core failed its checks (#2930).</summary>
+    public bool ReleaseHold { get; set; }
     /// <summary>A Major road (or bigger): a turn between two of them is laid for a truck (<see cref="CorePlanner.TruckInner"/>) where it fits untouched.</summary>
     public bool Major { get; init; }
     /// <summary>Its transition from the mouth out (step 4), shared with the arm at the street's far end where both are one; null where nothing changes.</summary>
@@ -129,6 +133,12 @@ public sealed class ArmPlan
     /// street wherever an attribute changes), with whether the junction side is each one's last point: a transition runs on there.
     /// </summary>
     public List<(int Link, bool AtEnd)> StreetOn { get; init; } = new();
+    /// <summary>
+    /// (#2930) The normal section of the street it runs on to past its own link (<see cref="StreetOn"/>'s first), driving in toward
+    /// this junction: where a merged dual carriageway's turn lanes are that street's own lanes, the pockets run on to the seam and
+    /// meet them; null where the street does not run on.
+    /// </summary>
+    public Section? Beyond { get; set; }
     /// <summary>The street from the mouth to the junction at its far end's mouth (or as far as it runs on): what a transition has (m).</summary>
     public double TransitionRoom { get; set; }
     /// <summary>The planned arm at the street's far end (past <see cref="StreetOn"/>), whose transition may be one with this arm's.</summary>
@@ -392,7 +402,17 @@ public sealed class JunctionPlan
         if (Core is { } core)
         {
             sb.Append(inv, $"  core: area {core.Area:F0} m2 (today: cap {OldArea:F0} m2, with its ribbons to the new mouths {OldAreaToMouths:F0} m2), kerbs not tangent {core.KerbsNotTangent}, connectors outside {core.ConnectorsOutside}\n");
-            foreach (var m in core.Mouths) sb.Append(inv, $"    mouth arm {m.Arm}: {m.Station:F1} m out{(Arms.First(a => a.Arm == m.Arm) is { } am ? (am.Internal && core.ArmsAtReach.Contains(am.Arm) ? " (internal: cores overlap)" : am.Reach < 1e9 ? $" (reach {am.Reach:F1} m)" : "") : "")}\n");
+            foreach (var m in core.Mouths)
+            {
+                sb.Append(inv, $"    mouth arm {m.Arm}: {m.Station:F1} m out{(Arms.First(a => a.Arm == m.Arm) is { } am ? (am.Internal && core.ArmsAtReach.Contains(am.Arm) ? " (internal: cores overlap)" : am.Reach < 1e9 ? $" (reach {am.Reach:F1} m)" : "") : "")}");
+                // (#2930) a mapped crossing's hold on the mouth
+                if (Arms.FirstOrDefault(a => a.Arm == m.Arm) is { CrossingHold: < double.MaxValue } ch)
+                {
+                    if (core.CrossingFloors.TryGetValue(m.Arm, out var f)) sb.Append(inv, $" (mapped crossing: held at {f.Hold:F1} m, kerb line {f.Floor:F1} m, turns need {f.Need:F1} m)");
+                    else if (ch.ReleaseHold) sb.Append(inv, $" (mapped crossing at {ch.CrossingHold:F1} m: let go, the core failed held)");
+                }
+                sb.Append('\n');
+            }
             foreach (var c in core.Corners)
                 sb.Append(inv, $"    corner {c.ArmA}-{c.ArmB}: {c.Shape}{(c.Shape == CornerShape.Arc ? $" r {c.Radius:F1} m (floor {c.Floor:F1}){(c.Tight ? " tight" : "")}{(c.RoomClipped ? " held by buildings" : "")}, kerb from {c.StationA:F1} / {c.StationB:F1} m{(c.Bound is { } k ? $", round {k.FromArm}:{k.FromId}->{k.ToArm}:{k.ToId} {Section.MovesName(k.Move)}" : "")}" : "")}, gap {c.Angle * 180 / Math.PI:F0} deg{(OldTight.Contains((c.ArmA, c.ArmB)) ? ", #700 tight" : "")}\n");
             foreach (var c in core.Connectors)

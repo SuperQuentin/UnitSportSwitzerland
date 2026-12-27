@@ -1006,7 +1006,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 sideTaken = Mathf.Sign(easing);
             // closer than a metre: the one behind (on one spot, the one with the lower habit) waits as if the other were just
             // ahead. Skipping it, as it did, a car that got that close drove on through the queue, or the two as one (#854)
-            if (along > -1f && along < 1f && car.Habit < other.Habit && (d - dir * along).Length() < 1f) DoubledNow++;
+            if (along > -1f && along < 1f && car.Habit < other.Habit && (d - dir * along).Length() < 1f)
+            {
+                DoubledNow++;
+                if (LogSteps && _doubledLogged++ < 40)
+                    GD.Print(FormattableString.Invariant($"[onespot] at {car.Head.X:F1},{car.Head.Z:F1}: two cars within 1 m, {car.Speed * 3.6f:F0} and {other.Speed * 3.6f:F0} km/h, on a path {car.Route.Edge.Path is not null}/{other.Route.Edge.Path is not null}, lines {car.Lane:F2}/{other.Lane:F2}, strips {car.Strip}/{other.Strip}, turns {car.Turn}/{other.Turn}"));
+            }
             // (#1134: two standing body on body, the probe's overlap watch)
             if (car.Speed < 0.3f && other.Speed < 0.3f && Mathf.Abs(d.Dot(dir)) < 3.5f && Mathf.Abs(d.Dot(rightOf)) < 1.7f && Mathf.Abs(d.Y) < 3f)
                 (overlapping, car.OverlapWith) = (true, other);
@@ -2690,6 +2695,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     /// <summary><c>--trafficcheck</c> (#854): pairs of cars on one spot this tick (within 1 m), and the most in any tick.</summary>
     public int DoubledNow { get; private set; }
+    private static readonly bool LogSteps = CmdArgs.Has("--log-steps");
+    private int _doubledLogged;
     public int DoubledMost { get; private set; }
     public float PathStepIn { get; private set; }
     public float PathStepOut { get; private set; }
@@ -2779,8 +2786,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var to = car.Route.Edge;
         if (to.Path is { } onto && from.Path is null)
         {
-            car.Lane = Keep(car, from, fromForward) + car.Lane - onto.FromOffset;
+            float usual = Keep(car, from, fromForward), was = car.Lane;
+            car.Lane = usual + was - onto.FromOffset;
             PathEntries++;
+            // (--log-steps, #2944: every step over 1 m onto a path, with what the car was doing on its lane)
+            if (LogSteps && Mathf.Abs(car.Lane) > 1f)
+                GD.Print(FormattableString.Invariant($"[pathstep] {Mathf.Abs(car.Lane):F2} m at {car.Head.X:F1},{car.Head.Z:F1}: onto a {onto.Move} path from offset {onto.FromOffset:F2}, the car at {usual + was:F2} (usual line {usual:F2}, easing {was:F2}, aim {car.LaneAim:F2}, wanted {car.LaneWanted:F2}), strip {car.Strip}, lane {car.LaneIndex}, turn {car.Turn}, {car.Speed * 3.6f:F0} km/h"));
             if (OnBusLanes(car)) { if (to.BusOnly) BusPathsTaken++; else BusCarPathsTaken++; }
             if (car.Wants is var (wantAt, want) && want != SignalMoves.None && (fromForward ? from.ApproachAtEnd : from.ApproachAtStart) is var (here, _) && here == wantAt)
             {

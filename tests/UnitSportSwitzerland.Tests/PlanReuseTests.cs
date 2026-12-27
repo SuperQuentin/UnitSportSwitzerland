@@ -82,6 +82,9 @@ public sealed class PlanReuseTests
         core.Heights.Add(4);
         core.ArmsAtReach.Add(2);
         core.Needs[1] = 8;
+        core.HeldAtCrossing.Add(1);
+        core.KerbWins.Add(2);
+        core.CrossingFloors[1] = (12.5, 9.0, 14.0);
         foreach (var c in core.Corners) c.Bound ??= core.Connectors[1];
         Assert.All(typeof(JunctionCore).GetProperties().Where(p => p.PropertyType != typeof(string) && typeof(IEnumerable).IsAssignableFrom(p.PropertyType)),
             p => Assert.NotEmpty((IEnumerable)p.GetValue(core)!));
@@ -98,6 +101,7 @@ public sealed class PlanReuseTests
             "JunctionPlan.HighSpeed", "JunctionPlan.MainArms", "JunctionPlan.Arms", "JunctionPlan.Merged",
             "ArmPlan.Arm", "ArmPlan.LinkId", "ArmPlan.AtEnd", "ArmPlan.Heading", "ArmPlan.Major", "ArmPlan.Axis", "ArmPlan.Normal", "ArmPlan.Mouth", "ArmPlan.Reach",
             "ArmPlan.OldTrim", "ArmPlan.Ring", "ArmPlan.EdgeLines", "ArmPlan.Toward", "ArmPlan.TowardAll",
+            "ArmPlan.CrossingHold", "ArmPlan.ReleaseHold",
         ];
         var all = new[] { typeof(JunctionPlan), typeof(ArmPlan) }.SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => t.Name + "." + p.Name));
         Assert.Equal(all.Order(StringComparer.Ordinal), inKey.Concat(PlanReuse.LeftOut).Order(StringComparer.Ordinal));
