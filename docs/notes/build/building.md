@@ -104,6 +104,19 @@
   "Nothing holds it up". Walls, stairs, roofs, pillars keep their slot when valid; with nothing hit and no valid slot,
   the first attached slot walking back from the ray's end. Anything else is as before. A structure is skipped unless a
   piece lies within ray length + 4 m + 2 cells of the eye (no grid list per frame for far ones). Bots do not build.
+- **Corner stairs** (#3109; `PieceKind.CornerLeft` / `CornerRight`, mirrors, turning as a walker going up sees it): one
+  piece over an L of three cells, one storey high. Cell A (the piece's `Slot`, where the hammer aims) has a flight up half
+  a storey, climbing `Dir`; cell B, straight ahead, is a flat platform at half height; cell C beside B has the second
+  flight, climbing `BuildGrid.ExitDir` to the next storey's floor. The fourth cell stays free. One click, one cost (twice
+  plain stairs: 10 planks / 16 stone / 8 scrap + 4 screws; no sandbags), taken back or destroyed whole; HP 1.5x stairs (a
+  break takes the whole way up with it, so a bit less than twice). **Occupancy**: `BuildGrid.Slots(piece)` = the three
+  volumes and the inner edges A-B and B-C (a wall there would block the way); every "is it taken" goes through
+  `BuildGrid.Overlaps`, never `Slot ==`. `Piece.Slot` stays the piece's one key (`Structure.Pieces`, the collider's meta,
+  the wire, the save). **Support**: the entry edge and the platform cell's middle at the foot, the exit edge at the top.
+  **Ground**: legs under all three cells' corners; the server checks all three. Reach for taking back and hits is to the
+  nearest cell. Model: solid four-step flights and platform, smooth ramps meeting the platform flush; ghost arrow bent
+  along the way up; take-back frames the L, not the free cell. A floor built over it lowers the headroom as over plain
+  stairs. Protocol 129. An older build loading a save skips the kind it does not know.
 - **Rules are plain C#** (`src/Build/BuildGrid.cs`, unit-tested in `BuildGridTests`): 2.4 m cells and storeys;
   `Slot` = cell + class (floor, edge, volume); an edge is stored on its cell's −Z (0) or −X (3) side only
   (`Slot.Edge` normalises). Pieces: floor, wall, window wall, door wall (open doorway, no leaf), half wall,

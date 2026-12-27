@@ -68,7 +68,8 @@ public partial class BuildProbe : Node
             GetParent().AddChild(_sheet);
             _sheet.GlobalPosition = Me!.GlobalPosition + new Vector3(0f, 0.3f, 0f);
         }
-        try { await (OS.GetCmdlineUserArgs().Contains("steady") ? Steady(Me!, Structures.Instance!) : Run(Me!, Structures.Instance!)); }
+        var args = OS.GetCmdlineUserArgs();
+        try { await (args.Contains("steady") ? Steady(Me!, Structures.Instance!) : args.Contains("corner") ? CornerChecks(Me!, Structures.Instance!) : Run(Me!, Structures.Instance!)); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}"); }
         GD.Print(_failures == 0 ? "[buildcheck] RESULT: ok" : $"[buildcheck] RESULT: FAILED ({_failures})");
         await Seconds(0.5);
@@ -197,6 +198,9 @@ public partial class BuildProbe : Node
 
         // 6h. the ghost holds still while the body walks, turns and looks about (#3092)
         await Steady(me, structures);
+
+        // 6i. corner stairs (#3109)
+        await CornerChecks(me, structures);
 
         // 7. tidy up: everything this probe built comes down
         foreach (var built in structures.All.Values.Where(x => !before.Contains(x.Id)).ToList())
