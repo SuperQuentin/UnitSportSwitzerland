@@ -48,7 +48,6 @@ public static class PavingSaves
 
     /// <summary>The one log line of a save moved with the grade: how many moved, of how many, and the most any moved.</summary>
     public static string Report(string what, int moved, int total, float maxMove, bool kept, string path) =>
-        string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{moved} of {total} {what} moved with the graded town paving (#2673), at most {maxMove * 100:F0} cm; " +
-            (kept ? $"the file as it was kept as {Path.GetFileName(path)}{BackupSuffix}" : "no copy of the file could be kept"));
+        FormattableString.Invariant($"{moved} of {total} {what} moved with the graded town paving (#2673), at most {maxMove * 100:F0} cm; ")
+        + (kept ? $"the file as it was kept as {Path.GetFileName(path)}{BackupSuffix}" : "no copy of the file could be kept");
 }
