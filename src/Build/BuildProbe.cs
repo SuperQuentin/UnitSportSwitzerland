@@ -68,7 +68,8 @@ public partial class BuildProbe : Node
             GetParent().AddChild(_sheet);
             _sheet.GlobalPosition = Me!.GlobalPosition + new Vector3(0f, 0.3f, 0f);
         }
-        try { await (OS.GetCmdlineUserArgs().Contains("storey") ? StoreyChecks(Me!, Structures.Instance!)
+        try { await (OS.GetCmdlineUserArgs().Contains("collapse") ? CollapseChecks(Me!, Structures.Instance!)
+                : OS.GetCmdlineUserArgs().Contains("storey") ? StoreyChecks(Me!, Structures.Instance!)
                 : OS.GetCmdlineUserArgs().Contains("steady") ? Steady(Me!, Structures.Instance!) : Run(Me!, Structures.Instance!)); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}"); }
         GD.Print(_failures == 0 ? "[buildcheck] RESULT: ok" : $"[buildcheck] RESULT: FAILED ({_failures})");
@@ -201,6 +202,9 @@ public partial class BuildProbe : Node
 
         // 6i. a piece is offered on the storey stood on (#3092)
         await StoreyChecks(me, structures);
+
+        // 6j. a big collapse is one event (#3110)
+        await CollapseChecks(me, structures);
 
         // 7. tidy up: everything this probe built comes down
         foreach (var built in structures.All.Values.Where(x => !before.Contains(x.Id)).ToList())
