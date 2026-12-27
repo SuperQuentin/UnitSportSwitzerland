@@ -8,7 +8,7 @@ namespace UnitSport.Airports.Ramp;
 
 /// <summary>
 /// The people of a flight on their few steps between a bus and the building's door or the aircraft's stairs (#3010): a line of still copies of the terminal's
-/// people in mid-stride, each a function of the bus's clock. They walk through nothing solid and nobody stops for them; only near the camera.
+/// people in mid-stride, each a function of the bus's clock. They walk through nothing solid, round the players, and nobody stops for them; only near the camera.
 /// </summary>
 internal sealed class BusCrowd
 {
@@ -28,8 +28,9 @@ internal sealed class BusCrowd
     /// <param name="side">The side its doors are open: 1 its right.</param>
     /// <param name="end">The door or the foot of the stairs.</param>
     /// <param name="into">They get in; else out.</param>
+    /// <param name="players">Where the players are in that plane.</param>
     /// <param name="passing">When the first and the last of them pass the bus's door, seconds on its clock.</param>
-    public void Walk(in RampPose bus, int side, Vector2 end, bool into, int people, (double From, double To) passing, double t, int who)
+    public void Walk(in RampPose bus, int side, Vector2 end, bool into, int people, (double From, double To) passing, double t, int who, List<Vector2> players)
     {
         if (people <= 0 || side == 0) return;
         double each = (passing.To - passing.From) / people;
@@ -47,7 +48,7 @@ internal sealed class BusCrowd
             if (gone < 0 || gone > far || into && at - far / Speed < passing.From - 6) continue;
             var (a, b) = into ? (to, step) : (step, to);
             var dir = (b - a) / far;
-            var here = a + dir * gone;
+            var here = BusRoom.Walk(a + dir * gone, dir, players);
             int look = (who + k) % Looks, frame = (int)(gone / CrowdLooks.StrideM * Frames) % Frames;
             if (Batch(look, frame) is not { } batch) continue;
             batch.Add(new Transform3D(new Basis(Vector3.Up, -MathF.Atan2(dir.X, dir.Y)), new Vector3(here.X, _high(here), -here.Y)));

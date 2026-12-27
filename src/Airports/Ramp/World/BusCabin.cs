@@ -16,6 +16,11 @@ public partial class BusCabin : Node3D
     private readonly MultiMeshInstance3D?[] _people = new MultiMeshInstance3D?[Looks];
     private float _left = -1, _right = -1;
     private int _shown = -1, _who;
+    /// <summary>Where each stands now, X to its right and Y back, and whether that is not their own spot.</summary>
+    private readonly Vector2[] _stand = [.. System.Linq.Enumerable.Select(RampModels.BusSpots, s => new Vector2(-s.X, -s.Z))];
+    private bool _moved;
+    /// <summary>So far from the middle there is room to stand, m.</summary>
+    public const float Room = 1.12f;
     private static Material? _body, _glass;
 
     public static BusCabin Create()
@@ -61,9 +66,8 @@ public partial class BusCabin : Node3D
     /// <summary>So many people stand in it, of those who begin at a number: the same on every peer.</summary>
     public void People(int count, int who)
     {
-        int spots = RampModels.BusSpots.Length;
         // (a full bus is as full as its spots are)
-        int n = count <= 0 ? 0 : Math.Clamp((int)MathF.Ceiling(count * (float)spots / ApronBuses.Seats), 1, spots);
+        int n = Shown(count);
         if (n == _shown && who == _who || n == 0 && _shown <= 0) { _shown = n; return; }
         if (n > 0 && !Ready(who)) return;
         (_shown, _who) = (n, who);
@@ -74,6 +78,36 @@ public partial class BusCabin : Node3D
                 node.Visible = its > 0;
                 node.Multimesh.VisibleInstanceCount = its;
             }
+    }
+
+    /// <summary>How many are drawn of so many in it.</summary>
+    public static int Shown(int count) => count <= 0 ? 0 : Math.Clamp((int)MathF.Ceiling(count * (float)RampModels.BusSpots.Length / ApronBuses.Seats), 1, RampModels.BusSpots.Length);
+
+    /// <summary>They make room for the players in it (<see cref="BusRoom"/>), who are given in its own plane.</summary>
+    public void Give(IReadOnlyList<Vector2> players)
+    {
+        if (_shown <= 0 || players.Count == 0 && !_moved) return;
+        _moved = false;
+        for (int i = 0; i < _shown; i++)
+        {
+            var s = RampModels.BusSpots[i];
+            var own = new Vector2(-s.X, -s.Z);
+            var to = BusRoom.Stand(own, players, Room);
+            _moved |= to != own;
+            if (to.DistanceSquaredTo(_stand[i]) < 1e-4f && to != own || to == _stand[i]) continue;
+            _stand[i] = to;
+            _people[i % Looks]?.Multimesh.SetInstanceTransform(i / Looks, Placed(i));
+        }
+    }
+
+    private Transform3D Placed(int i) => new(new Basis(Vector3.Up, i * 2.399f), new Vector3(_stand[i].X, RampModels.BusSpots[i].Y, _stand[i].Y));
+
+    /// <summary>For the checks: how near the nearest of them stands to a place in its plane, m.</summary>
+    public float Nearest(Vector2 to)
+    {
+        float near = float.PositiveInfinity;
+        for (int i = 0; i < _shown; i++) near = MathF.Min(near, _stand[i].DistanceTo(to));
+        return near;
     }
 
     private static int LookOf(int who, int l) => (int)((uint)(who * 7 + l * 5) % CrowdLooks.Travellers);
@@ -90,12 +124,7 @@ public partial class BusCabin : Node3D
             if (_people[l] is { } had) { had.Multimesh.Mesh = mesh; continue; }
             int n = (RampModels.BusSpots.Length - l + Looks - 1) / Looks;
             var all = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = n, VisibleInstanceCount = 0 };
-            for (int i = 0; i < n; i++)
-            {
-                var at = RampModels.BusSpots[l + i * Looks];
-                float h = (l + i * Looks) * 2.399f;
-                all.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, h), new Vector3(-at.X, at.Y, -at.Z)));
-            }
+            for (int i = 0; i < n; i++) all.SetInstanceTransform(i, Placed(l + i * Looks));
             _people[l] = new MultiMeshInstance3D
             {
                 Name = $"People{l}", Multimesh = all, MaterialOverride = HumanMeshBuilder.FigureMaterial(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,

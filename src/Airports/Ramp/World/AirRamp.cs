@@ -453,7 +453,7 @@ public partial class AirRamp : Node3D
                     air.Took("a bus", t2);
                     var eye = p.Back * _at[0];
                     buses.Show(now, eye);
-                    p.Rides?.Show(_riders, (float)delta);
+                    p.Rides?.Show(_riders, _persons, (float)delta);
                     for (int i = 0; i < buses.Count && !Headless; i++)
                     {
                         var (plain, moves) = buses.Drawn(i);
@@ -826,11 +826,18 @@ public partial class AirRamp : Node3D
 
     /// <summary>The decks that somebody is aboard of.</summary>
     private readonly HashSet<string> _riders = new(StringComparer.Ordinal);
+    private readonly List<FootPlayer> _persons = [];
 
     private void Riders()
     {
         _riders.Clear();
-        foreach (var f in _players()) if (IsInstanceValid(f) && f.IsInsideTree() && ApronBusHost.Aboard(f.DeckOn)) _riders.Add(f.DeckOn);
+        _persons.Clear();
+        foreach (var f in _players())
+        {
+            if (!IsInstanceValid(f) || !f.IsInsideTree()) continue;
+            _persons.Add(f);
+            if (ApronBusHost.Aboard(f.DeckOn)) _riders.Add(f.DeckOn);
+        }
     }
 
     /// <summary>Somebody this copy moves is in one of its buses.</summary>

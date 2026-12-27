@@ -61,6 +61,8 @@ internal sealed class BusRides
     private readonly Dictionary<string, FlightBuses> _flights = new(StringComparer.Ordinal);
     private readonly List<One> _buses = [];
     private int _seen;
+    /// <summary>The players in the airport's plane, and those at the bus that is looked at in its own.</summary>
+    private readonly List<Vector2> _who = [], _in = [];
 
     private readonly Dictionary<string, BusDoor> _doorOf = new(StringComparer.Ordinal);
     /// <summary>The people between bus and building, bus and aircraft; null on a server.</summary>
@@ -104,8 +106,13 @@ internal sealed class BusRides
     private const float LeafSeconds = (float)BusTrip.Leaf;
 
     /// <param name="riders">Whom somebody is aboard of, by the deck's key.</param>
-    public void Show(HashSet<string> riders, float delta)
+    /// <param name="players">All there are near the airport: the drawn passengers make room for them.</param>
+    public void Show(HashSet<string> riders, List<Player.FootPlayer> players, float delta)
     {
+        _who.Clear();
+        if (_crowd != null)
+            foreach (var f in players)
+                if (GodotObject.IsInstanceValid(f) && f.IsInsideTree() && _view.ToLocal(f.GlobalPosition) is var q) _who.Add(new Vector2(q.X, -q.Z));
         for (; _seen < _view.Count; _seen++)
         {
             var host = new ApronBusHost { Name = "Deck" };
@@ -136,6 +143,11 @@ internal sealed class BusRides
             if (rig.Cabin is not { } cabin) continue;
             cabin.Doors(b.Right, b.Left);
             cabin.People(parked ? 0 : on.Aboard(t), run.Number * 31 + on.People);
+            _in.Clear();
+            var back = rig.Transform.AffineInverse();
+            foreach (var w in _who)
+                if (back * new Vector3(w.X, rig.Position.Y, -w.Y) is var q && MathF.Abs(q.X) < 3 && MathF.Abs(q.Z) < 14) _in.Add(new Vector2(q.X, q.Z));
+            cabin.Give(_in);
             if (!parked) Walk(on, t, run.Number * 5);
         }
         _crowd?.End();
@@ -163,6 +175,6 @@ internal sealed class BusRides
             end = at;
         }
         var window = first ? on.In : on.Out;
-        _crowd.Walk(first ? on.From : on.To, side, end, first, on.People, first ? window : (window.From, window.From + (window.To - window.From) * 0.7), t, who);
+        _crowd.Walk(first ? on.From : on.To, side, end, first, on.People, first ? window : (window.From, window.From + (window.To - window.From) * 0.7), t, who, _who);
     }
 }
