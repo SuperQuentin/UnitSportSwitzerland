@@ -68,7 +68,8 @@ public partial class BuildProbe : Node
             GetParent().AddChild(_sheet);
             _sheet.GlobalPosition = Me!.GlobalPosition + new Vector3(0f, 0.3f, 0f);
         }
-        try { await (OS.GetCmdlineUserArgs().Contains("steady") ? Steady(Me!, Structures.Instance!) : Run(Me!, Structures.Instance!)); }
+        try { await (OS.GetCmdlineUserArgs().Contains("collapse") ? CollapseChecks(Me!, Structures.Instance!)
+                : OS.GetCmdlineUserArgs().Contains("steady") ? Steady(Me!, Structures.Instance!) : Run(Me!, Structures.Instance!)); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}"); }
         GD.Print(_failures == 0 ? "[buildcheck] RESULT: ok" : $"[buildcheck] RESULT: FAILED ({_failures})");
         await Seconds(0.5);

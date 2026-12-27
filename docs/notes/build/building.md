@@ -160,7 +160,7 @@
   two floors falling and the tag text, no recomputation while still, another player's wall refused and marked differently, Use takes
   the wall back with 5 planks and nothing for the floors, Use builds nothing in the mode, R does nothing, Aim + wheel / R still work,
   the wheel opens on it, leaving it by a material, Esc keeping it, another item or holstering ending it, Aim + Use with the same
-  outline), a collapse (`BuildProbe.Collapse`, `shots` writes `collapse_*.png`: one and 54 pieces on one pillar gone at once
+  outline), a collapse (`BuildProbe.Collapse`; `--buildcheck collapse` runs it alone, `shots` writes `collapse_*.png`: one and 54 pieces on one pillar gone at once
   with their colliders, bursts and crashes bounded), cleanup; `shots` + windowed (+ `--view first`, `--world fixture
   --time 12` for a lit scene) writes `test_output/build_*.png`, `build_ghost_*.png` for the ghost, `takeback_*.png` for take back; for the terrain add `--chunks <main>/terrain_chunks --systems ui,physics,build,terrain,sky`; `tag=<name>` ends the file names); `tools/buildnetcheck.sh`
   (tier net: B joins after A built, snapshot + drawn, B refused damaging/taking A's pieces with PvP off, A's own
