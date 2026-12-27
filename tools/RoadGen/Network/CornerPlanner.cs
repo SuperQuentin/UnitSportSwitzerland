@@ -406,15 +406,18 @@ public static class CornerPlanner
             covered = true;
             // only a compact corner: both sidewalks start near it (else the corner is a long sliver along an arm)
             if (PolylineLength(chainA.Kerb) > GapReach || PolylineLength(chainB.Kerb) > GapReach) return null;
+            // on a fixed fine lattice: the same corner's points differ in their last bits from one block's plane to another, enough to
+            // turn a tie in the triangulation or a cut through a point the other way (#3037)
+            var outline = whole.Select(p => (P: OnLattice(p.P), p.Y)).ToList();
             // in triangles first: clipping a convex piece never leaves a degenerate one
             // its outline split every CornerEdge and triangulated Delaunay (#1877: ear clipping fanned slivers from one point across a
             // long kerb arc, each crossing every band edge, so the refinement below went fine over the whole corner)
-            var dense = Densified(whole, CornerEdge);
+            var dense = Densified(outline, CornerEdge);
             var wholeTris = EarClip.TriangulateDelaunay(dense.Select(p => p.P).ToList());
             if (wholeTris.Count != 3 * (dense.Count - 2))
             {
-                dense = whole;
-                wholeTris = EarClip.Triangulate(whole.Select(p => p.P).ToList());
+                dense = outline;
+                wholeTris = EarClip.Triangulate(outline.Select(p => p.P).ToList());
             }
             if (wholeTris.Count != 3 * (dense.Count - 2)) return null;
             var wholePieces = Enumerable.Range(0, wholeTris.Count / 3)
@@ -422,12 +425,12 @@ public static class CornerPlanner
             var pieces = wholePieces;
             // only the band triangles over the corner's box: the tile's whole band mesh, each cut against every piece, took hours
             // on a dense city tile (Geneva 2500,1117); a triangle off the box leaves every piece whole anyway
-            double bx0 = whole.Min(p => p.P.X), bx1 = whole.Max(p => p.P.X), by0 = whole.Min(p => p.P.Y), by1 = whole.Max(p => p.P.Y);
+            double bx0 = outline.Min(p => p.P.X), bx1 = outline.Max(p => p.P.X), by0 = outline.Min(p => p.P.Y), by1 = outline.Max(p => p.P.Y);
             var nearBands = (_bandTris ?? []).Where(t => Math.Max(t.A.X, Math.Max(t.B.X, t.C.X)) > bx0 && Math.Min(t.A.X, Math.Min(t.B.X, t.C.X)) < bx1
                 && Math.Max(t.A.Y, Math.Max(t.B.Y, t.C.Y)) > by0 && Math.Min(t.A.Y, Math.Min(t.B.Y, t.C.Y)) < by1);
             // cut in an order of their places: the bands come tile by tile, so in another order in another block, and both the cut lines
             // and the slivers dropped after each cut follow the order (#3037: a corner differed between --block 8 and 4)
-            foreach (var tri in InPlaceOrder(nearBands.Concat(RoadTriangles(segments, whole))))
+            foreach (var tri in InPlaceOrder(nearBands.Concat(RoadTriangles(segments, outline))))
                 pieces = [.. pieces.SelectMany(pc => Subtract(pc, tri)).Select(Dedupe)
                     .Where(pc => pc.Count >= 3 && Math.Abs(SignedArea(pc.Select(p => p.P).ToList())) >= 0.005)];
             string? gapWhy = null;
@@ -455,7 +458,7 @@ public static class CornerPlanner
             var slotsA = Slots(RoadStreetSection.For(sideA, lowered), chainA);
             var slotsB = Slots(RoadStreetSection.For(sideB, lowered), chainB);
             if (Traced(id, chainA.Out)) Console.WriteLine($"[corner]   wedge bands: A {string.Join(" ", slotsA.Select(s => $"{s.W:F2}@{s.H0:F2}-{s.H1:F2}"))}; B {string.Join(" ", slotsB.Select(s => $"{s.W:F2}@{s.H0:F2}-{s.H1:F2}"))}");
-            var kerbLine = whole.Take(wholeKerb).ToList();
+            var kerbLine = outline.Take(wholeKerb).ToList();
             // one welded mesh per band (type, base height): vertices at one point are one vertex, so an edge two pieces share has
             // no skirt; only the band's outline gets one. A band whose height varies carries the difference in its vertices
             var bands = new Dictionary<(AreaPropType Type, float Height, bool Kerb), (List<float> V, List<ushort> I, Dictionary<(long, long, long), ushort> At)>();
@@ -1228,9 +1231,23 @@ public static class CornerPlanner
         }
     }
 
-    /// <summary>Triangles by their corners' places (#3037): the same order whichever tile or block they were collected from.</summary>
+    /// <summary>
+    /// Triangles by their corners' places, each from its first corner so taken, counter-clockwise (#3037): the same cuts in the same
+    /// order whichever tile or block they were collected from.
+    /// </summary>
     private static IEnumerable<(Vec2 A, Vec2 B, Vec2 C)> InPlaceOrder(IEnumerable<(Vec2 A, Vec2 B, Vec2 C)> triangles) => triangles
-        .OrderBy(t => t.A.X).ThenBy(t => t.A.Y).ThenBy(t => t.B.X).ThenBy(t => t.B.Y).ThenBy(t => t.C.X).ThenBy(t => t.C.Y);
+        .Select(t => FromFirst((OnLattice(t.A), OnLattice(t.B), OnLattice(t.C)))).OrderBy(t => t.A.X).ThenBy(t => t.A.Y).ThenBy(t => t.B.X).ThenBy(t => t.B.Y).ThenBy(t => t.C.X).ThenBy(t => t.C.Y);
+
+    /// <summary>A point of a tile's frame on a lattice of 1/65536 m (15 µm).</summary>
+    private static Vec2 OnLattice(Vec2 p) => new(Math.Round(p.X * 65536) / 65536, Math.Round(p.Y * 65536) / 65536);
+
+    private static (Vec2 A, Vec2 B, Vec2 C) FromFirst((Vec2 A, Vec2 B, Vec2 C) t)
+    {
+        var (a, b, c) = t;
+        if ((b - a).Cross(c - a) < 0) (b, c) = (c, b);
+        static bool Before(Vec2 p, Vec2 q) => p.X < q.X || p.X == q.X && p.Y < q.Y;
+        return Before(b, a) && !Before(c, b) ? (b, c, a) : Before(c, a) && Before(c, b) ? (c, a, b) : (a, b, c);
+    }
 
     /// <summary>Props a corner lays besides its own piece (a wedge in its sides' bands, #711), while a tile is planned.</summary>
     [ThreadStatic] private static List<RoadAreaProp>? _extra;
