@@ -572,9 +572,9 @@ public static partial class StyleKit
 
     private static readonly Dictionary<VisualStyle, Look> Looks = new()
     {
-        [VisualStyle.Ps1] = new(MeshDetail.Low, Sun: false, Finish: Finish.Flat),
+        [VisualStyle.Ps1] = new(MeshDetail.Low, Sun: false, Finish: Finish.Flat, GroundErrorPx: 0f),
         [VisualStyle.Cartoon] = new(MeshDetail.High, FinestStride: 1, Sun: true, Finish: Finish.Cartoon, TreeNear: 220f,
-            Effects: false, Photos: false, GroundErrorPx: 0f),
+            Effects: false, Photos: false, GroundErrorPx: 1f),
         // Textures carry the surface detail, so 2 m quads underfoot rather than 1 m: the
         // prototype's biggest geometry lever (Realistic-, Riddes, M1 Pro: ~25 -> 11-20 ms)
         // ...and 3D trees to 45 m only: one is 3-6k triangles against Cartoon's 50-120, drawn again for the shadows,
@@ -604,9 +604,11 @@ public static partial class StyleKit
 
     /// <summary>
     /// How far off, in pixels of the picture, the applied style may draw the Earth's near ground to save triangles
-    /// (<see cref="Terrain.Earth.LeafLods"/>, #2732); 0: every leaf whole at any distance.
+    /// (<see cref="Terrain.Earth.LeafLods"/>, #2732); 0: every leaf whole at any distance. A phone keeps Cartoon at 0: it has
+    /// its own older levels and the jittered colours (#3115).
     /// </summary>
-    public static float GroundErrorPx => Pick(Applied, l => l.GroundErrorPx).Value;
+    public static float GroundErrorPx => Pick(Applied, l => l.GroundErrorPx) is var (px, from)
+        && from == VisualStyle.Cartoon && Core.Platform.IsMobile ? 0f : px;
 
     /// <summary>Whether the applied style lights the world with a real sun (a shadowed <see cref="DirectionalLight3D"/>).</summary>
     public static bool HasSun => Pick(Applied, l => l.Sun).Value;

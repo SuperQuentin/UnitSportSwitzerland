@@ -52,6 +52,20 @@ public static class Icons
         .Concat(new[] { (5.6f, 10.4f, 9f, 16f), (12.4f, 10.4f, 9f, 16f) }).ToArray());
     public static Texture2D Help => Get("help", 18, Arc(9, 6.5f, 3.5f, 180, 400).Concat(new[] { (9f, 10f, 9f, 11.5f), (9f, 14.5f, 9f, 15f) }).ToArray());
 
+    // a song row's three facts (#3126), each also crossed out: a shape says "none" where a paler colour would not
+    private static readonly (float, float, float, float)[] LyricsStrokes = { (2f, 3f, 16f, 3f), (16f, 3f, 16f, 12f), (16f, 12f, 8.5f, 12f), (8.5f, 12f, 4f, 16f), (4f, 16f, 4.5f, 12f), (4.5f, 12f, 2f, 12f), (2f, 12f, 2f, 3f), (5f, 6f, 13f, 6f), (5f, 9f, 10.5f, 9f) };
+    private static (float, float, float, float)[] DanceStrokes => Arc(9, 3.5f, 1.8f, 0, 360)
+        .Concat(new[] { (9f, 6f, 8f, 11f), (8.7f, 7.5f, 14f, 3f), (8.7f, 7.5f, 4f, 9.5f), (8f, 11f, 4.5f, 16f), (8f, 11f, 12f, 12.5f), (12f, 12.5f, 11.5f, 16f) }).ToArray();
+    private static readonly (float, float, float, float)[] LipsStrokes = { (2f, 9f, 6f, 5f), (6f, 5f, 9f, 7f), (9f, 7f, 12f, 5f), (12f, 5f, 16f, 9f), (16f, 9f, 12.5f, 13f), (12.5f, 13f, 5.5f, 13f), (5.5f, 13f, 2f, 9f), (2f, 9f, 6f, 9.5f), (6f, 9.5f, 12f, 9.5f), (12f, 9.5f, 16f, 9f) };
+    public static Texture2D Lyrics => Get("lyrics", 18, LyricsStrokes);
+    public static Texture2D LyricsOff => Crossed("lyrics_off", LyricsStrokes);
+    public static Texture2D Dance => Get("dance", 18, DanceStrokes);
+    public static Texture2D DanceOff => Crossed("dance_off", DanceStrokes);
+    public static Texture2D Lips => Get("lips", 18, LipsStrokes);
+    public static Texture2D LipsOff => Crossed("lips_off", LipsStrokes);
+
+    private static ImageTexture Crossed(string key, (float, float, float, float)[] strokes) => Get(key, 18, strokes, crossed: true);
+
     private static (float, float, float, float)[] Arc(float cx, float cy, float r, float fromDeg, float toDeg)
     {
         var segs = new List<(float, float, float, float)>();
@@ -80,7 +94,7 @@ public static class Icons
     private static (float, float, float, float)[] Loop(Vector2[] pts) =>
         pts.Select((p, i) => (p.X, p.Y, pts[(i + 1) % pts.Length].X, pts[(i + 1) % pts.Length].Y)).ToArray();
 
-    private static ImageTexture Get(string key, int size, (float X0, float Y0, float X1, float Y1)[] strokes, float width = 1.6f)
+    private static ImageTexture Get(string key, int size, (float X0, float Y0, float X1, float Y1)[] strokes, float width = 1.6f, bool crossed = false)
     {
         if (Cache.TryGetValue(key, out var t)) return t;
         // drawn at 2x and filtered down by the GPU: crisp at the size it is shown
@@ -95,6 +109,12 @@ public static class Icons
                 foreach (var (x0, y0, x1, y1) in strokes)
                     d = Math.Min(d, UiTheme.DistSeg(p, new Vector2(x0, y0), new Vector2(x1, y1)));
                 float a = Mathf.Clamp((width / 2 - d) * k + 0.5f, 0, 1);
+                if (crossed)
+                {
+                    // the diagonal cuts a gap through the drawing, so it reads as a stroke over it, not as one more line of it
+                    float slash = UiTheme.DistSeg(p, new Vector2(2.5f, 2.5f), new Vector2(15.5f, 15.5f));
+                    a = Math.Max(a * Mathf.Clamp((slash - 2f) * k + 0.5f, 0, 1), Mathf.Clamp((width / 2 - slash) * k + 0.5f, 0, 1));
+                }
                 img.SetPixel(x, y, new Color(1, 1, 1, a));
             }
         img.Resize(size, size, Image.Interpolation.Lanczos);

@@ -51,10 +51,31 @@ public static class ServiceSounds
         return Dsp.Normalise(x, 0.8f);
     }
 
+    private static AudioStreamWav? _bang;
+    /// <summary>A cracker that scares birds (#3006): it whistles up and bursts.</summary>
+    public static AudioStreamWav Bang => _bang ??= Dsp.Encode(RenderBang());
+
+    private static float[] RenderBang() => Dsp.RenderOneShot(2.6f, 3006, (rng, n) =>
+    {
+        var (burst, tail) = (Dsp.BandPass(Dsp.Noise(rng, n), Dsp.Coef(180), Dsp.Coef(5200)), Dsp.LowPass(Dsp.Noise(rng, n), Dsp.Coef(420)));
+        var x = new float[n];
+        double p = 0;
+        const float up = 0.85f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)Dsp.Rate;
+            p += (1500 + 1500 * Math.Min(1, t / up)) / Dsp.Rate;
+            if (t < up) x[i] = 0.16f * MathF.Sin((float)(p % 1 * Math.Tau)) * MathF.Min(1, t * 20) * MathF.Min(1, (up - t) * 30);
+            else x[i] = burst[i] * 1.6f * MathF.Exp(-(t - up) * 26) + tail[i] * 3.2f * MathF.Exp(-(t - up) * 4.2f);
+        }
+        return x;
+    });
+
     [SoundShowcase("Airport")]
     private static IEnumerable<(string, string, Func<float[]>)> Showcase()
     {
         yield return ("Airport vehicles", "Fire engine: two tones", () => Render(false));
         yield return ("Airport vehicles", "Fire engine: wail", () => Render(true));
+        yield return ("Airport vehicles", "Bird control: cracker", RenderBang);
     }
 }

@@ -7,6 +7,28 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Hammer: the ghost explains itself ([#2429](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2429))
+
+In a window (`--world fixture`), hammer in hand with 60+ planks, some stone and metal, third person and first person:
+- [ ] Mouse: look at the ground → a faint grid of cells round the ghost, fading out, the aimed cell's border a little stronger; it is calm, the ghost stays the main thing, on grass and on snow (`--date 2027-01-20`), by day and at night (`--time 23`)
+- [ ] Stairs: turn with R → the white arrow on the cell's floor turns with the climb direction and points up the stairs; roof: a double-headed arrow along the ridge; wall, window wall, door wall, half wall, floor, pillar: no arrow, and R still does what it did
+- [ ] On a raised platform chain floors out (as the entry below): the ghost is green "Solid" with a nearly full bar for the first three, yellow "Weak" for the next two, orange "Last one" with a sliver of bar, then red hatched with a cross and "Nothing holds it up" at the ghost; the centre line does not repeat the reason
+- [ ] Stone (span 4) and sandbags (span 2) walls and metal (span 10) floors: Last one comes after about their own span, not wood's
+- [ ] Refused for another reason (too far away, into the ground, too few planks) → the reason is at the ghost with the cross, the ghost hatched; look at the sky → no ghost, the reason is on the centre line as before
+- [ ] Hold Aim over a piece you built (take back) → grid, arrow and tag vanish, the ghost as before
+- [ ] Read it without colour in mind (a colour-blind person, or the screen in greyscale): the word, the bar length and the hatching say the same thing
+- [ ] Cartoon, PS1 and Realistic: the grid, arrow and tag read and look right in each
+- [ ] Phone (portrait, `--mobile` layout): the tag is legible and does not cover the ghost or the buttons
+- [ ] Pad: the same with the right stick; VR: the tag and grid are in the world, readable at 2 m and 6 m with the head moving, the grid does not flicker, the centre line is on the VR panel as before
+
+## Hammer: floors chain out in the air ([#2398](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2398))
+
+In a window (`--world fixture`), hammer in hand with 60+ planks, a raised platform (two pillars on the ground, two floors on them), standing on it:
+- [ ] Mouse: at the platform's edge look level, then down past the edge, then at the last floor near its edge; press Use each time and walk forward → the green ghost sits on the next cell each time and Use builds it; after 6 floors it turns red ("Nothing holds it up") and the ghost stays on the next cell, not somewhere odd; the ghost does not flicker between cells while you turn your head slowly
+- [ ] Mouse: look steeply down past the edge → the cell beside the platform on its storey, not a floor on the ground far below; look at the ground well away from any structure → a new grounded floor as before
+- [ ] Mouse: with a wall, stairs, roof or pillar in hand look at the sky from the platform → nothing odd (a wall on the edge of the last floor, or red); aim at a wall you built → unchanged
+- [ ] Pad: the same with the right stick and the D-pad (right: piece, up: turn) → the same cells, no jitter from the stick's small drift
+- [ ] VR: the same by head or controller aim → the ghost follows without jumping between storeys
 ## A flight with a player aboard ([#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935), PR [#2973](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2973))
 
 - [ ] In the cruise, seated at a window and standing in the aisle → the ground and the clouds outside look right, nothing shakes, the walk is as on the ground
@@ -2382,6 +2404,13 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
 
+## Build wheel ([#2414](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2414))
+
+- [ ] Mouse: hammer in hand, hold B, aim with the mouse: the sector under the pointer lights up, the middle shows its cost; the wheel or Q / E changes the material and the counts follow; let go to pick; a quick tap of B changes nothing; Esc cancels. Does the ring feel fast enough, is the dead zone right, is the text readable over snow and over a dark scene?
+- [ ] Pad: a quick tap of D-pad up turns the piece on release; a hold (about half a second) opens the wheel and does not turn; right stick aims, D-pad or left stick left / right changes the material, B cancels; Aim + D-pad up still changes the material at once. Does the half second feel right, or is a tap ever read as a hold?
+- [ ] VR (Quest): hold the right stick up, aim with the right hand, left stick left / right for the material, let go to pick; a tap of the right stick up turns the piece. Is the ring big and far enough, are the names and counts readable, does anything cover the view?
+- [ ] Touch (phone): the Emotes button with the hammer in hand opens the build wheel (not verified): can a finger aim at the 8 sectors and the 4 materials, and does the ring fit above the thumbs?
+- [ ] A sector that is dimmed says why in words (walls only in sandbags; "Need 3 Stone"), and one the pack cannot pay for can still be picked.
 ## Phone and eyes: a real reflection, blinks, breathing hands, the trip's black (PR [#2419](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2419), [#2400](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2400))
 
 In a fursuit with big round or pie eyes (fox, dog, bear, bunny), by day, desktop:
@@ -2799,6 +2828,15 @@ At Geneva or Zurich, a ticket for a flight whose gate has no bridge (the phone's
 - [ ] Walk into the fire station's open hall, round and into an engine → solid, not trapped, nothing flickers
 - [ ] Watch a small aircraft taxi in behind the follow-me car, from the car's side → a sensible distance, no jump as it lets the aircraft go
 
+## Winter and birds at an airport ([#3006](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3006))
+
+At Geneva or Zurich; `/weather fall 60` brings the snow at once, in summer too, `--airfieldoften` the birds.
+- [ ] Stand near the runway when the ploughs come → a row of lorries askew behind each other with lamps on and snow flying to the side, no aircraft near them, all gone before the next one lands
+- [ ] Watch an aircraft before it leaves in the snow → de-icers on both sides, baskets up at the wings, away before it is pushed back
+- [ ] Stand beside the runway among birds when the white bird control car stops there → three crackers, not too loud near or far, the birds fly off, none dies
+- [ ] The same date without snow or frost → no de-icers, the ploughs stay in their row
+- [ ] Ask to land in a small aircraft while the ploughs are out → told to go on and wait, cleared once they are gone
+
 ## Street furniture off the final carriageway (PR [#3014](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3014), [#3009](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3009))
 
 London's leaves built with the branch (`--frame earth --leaves <store> --at <lat,lon>`), daytime:
@@ -2816,3 +2854,23 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 
 - [ ] Watch a whole sung song, an instrumental one and a DJ night on the screens (`--concert 5`, `--concert 11`) → the crowd is on only when something happens there (a drop, the singer playing to them), never two such cuts running, and it does not feel missing
 - [ ] The drone and the far stand's wide in that program → they read as shots of the show, not as pictures of the crowd
+
+## Fences on banks (#3094)
+
+- [ ] Walk along a village or suburb street with banks beside it (Renens at LV95 2535188,1154775; a vineyard village above Lake Geneva) → fences and walls step down a bank in short pieces, each with its posts in the ground; none floats over a crest or sticks out of a bank, and no long gap looks odd where a piece was left out
+
+## Concert frame rate, camera feeds and the frame cap ([#3115](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3115))
+
+- [ ] Walk and drive in meadows and on steep ground in Cartoon → the plainer ground (no grain by the vertex) is acceptable, nothing pops or cracks as you approach
+- [ ] `/concert view on` through a song, and an open-air concert → the ground's missing shadow is not noticed on any camera; the program and the LED screens move smoothly
+- [ ] `/concert record` a minute of a song with nothing else running → the MP4 is smooth and the sound is on the picture
+- [ ] Play, click on another window, click back → 30 fps while it is behind (`--bgfps 0`: no cap), the full rate at once after; not capped while recording a concert
+
+## Song badges on the radio list ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
+
+- [ ] On a server with read and tracked songs, open the radio library on the desktop, a phone and in VR, and hover a row → the lyrics, dance and lips icons are told apart at a glance, crossed out ones too, and the tooltip says the same
+
+## Flats: WC and bathroom sizes, floors at the window rows ([#3128](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3128), PR [#3132](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3132))
+
+- [ ] Walk through a few flats of a block in town, into the WC, the bathroom and the box room → they feel the size of real ones, the short niche of the hall in front of some of them reads as a hall, and nothing blocks a door
+- [ ] Look at a tall flat-roofed block from the street, then go up to its top floor → as many floors inside as rows of windows outside, and the top row is not cut by the roof

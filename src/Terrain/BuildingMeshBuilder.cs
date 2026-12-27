@@ -316,7 +316,7 @@ public static partial class BuildingMeshBuilder
             // the roof: every triangle with an area seen from above that is not the floor
             edges.Clear();
             var t = b.Triangles;
-            for (int i = 0; i + 8 < t.Length; i += 9)
+            for (int i = 0; i < b.ShellCount * 9; i += 9)
             {
                 var p0 = new Vector3(t[i], t[i + 1], t[i + 2]);
                 var p1 = new Vector3(t[i + 3], t[i + 4], t[i + 5]);
@@ -537,7 +537,7 @@ public static partial class BuildingMeshBuilder
             // it has: a large one carries solar panels in rows along that axis
             var axis = Vector3.Right;
             float axisLen = 0f, flatArea = 0f;
-            for (int t = 0; t < b.TriangleCount; t++)
+            for (int t = 0; t < b.ShellCount; t++)
             {
                 var (a, c, d) = b.Tri(t);
                 if (!IsRoof(a, c, d, spireFrom))
@@ -613,6 +613,9 @@ public static partial class BuildingMeshBuilder
                 roof = (lowland ? RegionalLooks.LowlandRoof(seed) : RegionalLooks.Roof(look, b.YearBuilt)).SrgbToLinear();
                 roof.A = !lowland && RegionalLooks.StoneRoof(look, b.YearBuilt) ? RegionalLooks.StoneRoofAlpha : 1f;
             }
+            // a house with windows carries its own number in its colour (#3089); an Ontario one's colour is its own already
+            if (storey > 0f && storeyCount > 0 && !castle && style == OntarioStyle.None && type != BuildingType.Ikea)
+                wall = FacadeColours.Own(wall, BuildingPlace.Seed(tile, bi));
             // a row of houses drawn as one solid (#2711): its street walls a stretch per house; a plain town or village wall only
             var row = rows != null && bi < rows.Length && rows[bi] is { } houses && storey > 0f && !castle && part == BuildingPart.None
                 && type == BuildingType.None && style == OntarioStyle.None && look == RegionalLook.None && uv2.Y == 0f
@@ -665,14 +668,14 @@ public static partial class BuildingMeshBuilder
             if (overhangs != null && OrielOf(look, b.YearBuilt, bi, seed, doors) is var (orielAt, orielOut))
                 AppendOriel(orielAt, orielOut, storey > 1.5f ? storey : 2.9f, wall, roof, overhangs);
             // High: a housing-estate block's canopies over its doors and its plinth (#2675)
-            if (overhangs != null && estate && storey > 0f) AppendEstate(b, bi, doors, wall, overhangs);
+            if (overhangs != null && estate && storey > 0f) AppendEstate(tile, b, bi, doors, runs, semi, ground, overhangs);
             // the flat roof's extent in the axis frame (along, across); the profile's share of large flat
             // roofs have panels (most in Switzerland, few in Ontario: #2778), a church never
             var across = new Vector3(-axis.Z, 0f, axis.X);
             bool solar = flatArea >= SolarRoofArea && part == BuildingPart.None && !castle
                 && RulesProfile.Of(tile.Profile).SolarRoofs.Carries(bi, tile.Buildings.Count);
             Vector2 flatMin = new(float.MaxValue, float.MaxValue), flatMax = new(float.MinValue, float.MinValue);
-            for (int t = 0; solar && t < b.TriangleCount; t++)
+            for (int t = 0; solar && t < b.ShellCount; t++)
             {
                 var (a, c, d) = b.Tri(t);
                 if (!IsRoof(a, c, d, spireFrom) || !FlatRoof(a, c, d, b.MinY)) continue;
@@ -689,6 +692,14 @@ public static partial class BuildingMeshBuilder
             {
                 var (a, c, d) = b.Tri(t);
                 left -= 3;
+
+                // a street's passage through it (#3056): plain masonry in its own wall's colour, the ceiling darker
+                if (t >= b.ShellCount)
+                {
+                    var plain = Mathf.Abs((c - a).Cross(d - a).Normalized().Y) > 0.5f ? new Color(wall.R * 0.6f, wall.G * 0.6f, wall.B * 0.6f) : wall;
+                    foreach (var p in new[] { a, c, d }) { vertices[v] = p; colors[v] = plain; uvs[v] = new Vector2(0f, -1f); uv2s[v++] = new Vector2(0f, FootingFlag); }
+                    continue;
+                }
 
                 var normal = (c - a).Cross(d - a);
                 bool isRoof = IsRoof(a, c, d, spireFrom);
@@ -974,6 +985,7 @@ public static partial class BuildingMeshBuilder
         {
             runs.Add(new WallRun(Vector3.Right, 0f, 0f));
             parent[t] = t;
+            if (t >= b.ShellCount) continue;   // a passage's lining is no facade (#3056)
             var (a, c, d) = b.Tri(t);
             cx += a.X + c.X + d.X;
             cz += a.Z + c.Z + d.Z;
@@ -994,8 +1006,8 @@ public static partial class BuildingMeshBuilder
                 others.Add(t);
             }
         }
-        cx /= count * 3;
-        cz /= count * 3;
+        cx /= b.ShellCount * 3;
+        cz /= b.ShellCount * 3;
 
         // each run's facing (area-weighted, every facet turned the root's way) and centre
         var facing = new Dictionary<int, (Vector2 Normal, Vector2 Centre, float Area)>();
@@ -1125,7 +1137,36 @@ public static partial class BuildingMeshBuilder
     /// <summary>The share of a lifted ground floor's wall (#2271) its storeys may fill: the rest is the roof's band.</summary>
     public const float RoofFree = 0.9f;
 
+    /// <summary>The lowest storey drawn, m: a player walks under it, and facade and inside read one height (#3128).</summary>
+    public const float MinStorey = 2.7f;
+
+    /// <summary>The share of a flat roof's wall the storeys raised to <see cref="MinStorey"/> may fill: it has no roof's band.</summary>
+    private const float FlatRoofFree = 0.99f;
+
+    /// <summary>A building that loses a floor to <see cref="MinStorey"/> gets storeys no taller than this, where it fits, m.</summary>
+    private const float MaxRaisedStorey = 3.6f;
+
     public static (float Height, int Count) Storeys(Building b)
+    {
+        var (height, count) = SquatStoreys(b);
+        return count > 0 && height < MinStorey ? Raised(b, height, count) : (height, count);
+    }
+
+    /// <summary>
+    /// Storeys under <see cref="MinStorey"/> raised to it: all of them where they fit above the ground floor, else as many as
+    /// do. A solid too low even for one keeps its squat storey (the inside raises its own).
+    /// </summary>
+    private static (float Height, int Count) Raised(Building b, float height, int count)
+    {
+        var (plan, flat) = RoofAreas(b);
+        float room = (b.MaxY - b.FloorY) * (flat > plan / 2 ? FlatRoofFree : RoofFree);
+        if (count * MinStorey <= room) return (MinStorey, count);
+        int fit = (int)(room / MinStorey);
+        if (fit < 1) return (height, count);
+        return (Math.Clamp(Math.Min(height * count, room) / fit, MinStorey, MaxRaisedStorey), fit);
+    }
+
+    private static (float Height, int Count) SquatStoreys(Building b)
     {
         // a housing-estate block (#2675): flats under a flat roof, whatever kind its record says; a merged solid's register
         // storeys are its naming record's (the Lignon snake's 1), so its height counts them
@@ -1194,12 +1235,12 @@ public static partial class BuildingMeshBuilder
     }
 
     /// <summary>
-    /// The kind <see cref="LargeBuildings"/> dresses a building by: a works in a town row or among homes (#3036, <see cref="TownWorks"/>)
-    /// as the shop it stands in for, so a merged city block filed under an annex's or a works' number gets windows, never a hall's
-    /// blank walls (#3071); a real works keeps its own kind.
+    /// The kind <see cref="LargeBuildings"/> and the town render dress a building by (<see cref="LargeBuildings.DressedAs"/>): an
+    /// estate is flats, also in the far mesh, which reads the record's kind; a works in a town row or among homes (#3036,
+    /// <see cref="TownWorks"/>) is the shop it stands in for; a real works keeps its own kind.
     /// </summary>
     internal static BuildingKind LargeKind(BuildingTile tile, Building b, BuildingKind kind) =>
-        kind is BuildingKind.Industrial or BuildingKind.Other && TownWorks.Renders(tile, b) ? BuildingKind.Commercial : kind;
+        LargeBuildings.DressedAs(b, kind, estates: !StreetDressOff, rendered: kind is BuildingKind.Industrial or BuildingKind.Other && TownWorks.Renders(tile, b));
 
     /// <summary>
     /// A town building's render colour (sRGB) by its canton, era and own seed (#2460, S22, <see cref="FacadeColours"/>), or null

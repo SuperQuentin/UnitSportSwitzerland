@@ -27,7 +27,27 @@ public sealed class Structure
     /// <summary>Where its corner is, as a place: what is saved and sent (#1503).</summary>
     public GlobalPos At => GlobalPos.FromLv95(E, N, Altitude);
 
-    public IReadOnlyCollection<Piece> Grid => Pieces.Values.Select(p => p.Piece).ToList();
+    /// <summary>
+    /// Changes (to a number nobody else has) whenever a piece is added or taken: what a cache of anything computed
+    /// from the pieces keys on (the hammer's ghost, #2429). Only <c>Structures</c> changes <see cref="Pieces"/>.
+    /// </summary>
+    public int Rev { get; private set; } = Fresh();
+    private static int _rev;
+    private static int Fresh() => System.Threading.Interlocked.Increment(ref _rev);
+    public void Touch() => Rev = Fresh();
+
+    private IReadOnlyCollection<Piece>? _grid;
+    private int _gridRev = -1;
+
+    /// <summary>The pieces as a list, built again only when they changed (aim reads it every frame).</summary>
+    public IReadOnlyCollection<Piece> Grid
+    {
+        get
+        {
+            if (_gridRev != Rev || _grid == null) { _grid = Pieces.Values.Select(p => p.Piece).ToList(); _gridRev = Rev; }
+            return _grid;
+        }
+    }
 }
 
 /// <summary>A piece as placed: who built it, the damage it has taken, and when (server clock) it went up.</summary>
@@ -324,6 +344,7 @@ public partial class Structures : Node
     private void PutPiece(Structure s, Placed p, bool live)
     {
         s.Pieces[p.Piece.Slot] = p;
+        s.Touch();
         _visuals?.AddPiece(s, p, live);
         Changed?.Invoke();
     }
@@ -331,6 +352,7 @@ public partial class Structures : Node
     private void DropPiece(Structure s, Slot slot, bool broken)
     {
         if (!s.Pieces.Remove(slot, out var p)) return;
+        s.Touch();
         _visuals?.RemovePiece(s, p, broken);
     }
 

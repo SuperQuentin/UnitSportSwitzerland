@@ -100,6 +100,17 @@ public static partial class VillagePlan
     /// <summary>A run of fence is cut into pieces of at most this length, a hedge or a wall 1.6 times it (each piece stands on its own ground).</summary>
     public const float PieceMax = 2.5f;
 
+    /// <summary>
+    /// On a slope (#3094): a piece stands level on the ground at its middle and its posts and solids reach
+    /// <see cref="VillagePieces.Sink"/> below, so an end may be at most <see cref="StepMax"/> off that ground. A piece whose end is
+    /// further off is cut in half, so the run steps with the ground as a real fence does, down to <see cref="StepPieceMin"/>; a
+    /// piece on a bank steeper than <see cref="SteepMax"/> (rise over length) is left out: rails out of the slope, posts inside it.
+    /// </summary>
+    public const float StepMax = VillagePieces.Sink * 0.8f, StepPieceMin = 0.6f, SteepMax = 0.5f;
+
+    /// <summary>How far in front of and behind a piece the ground is read: more than <see cref="StepMax"/> off there and it is left out (#3094).</summary>
+    public const float AcrossM = 0.5f;
+
     /// <summary>Free ground for a garden piece: so far from any building and the carriageway, this level.</summary>
     public const float GardenClear = 1.0f, GardenRoadClear = 3f, GardenSlope = 0.7f;
 
@@ -391,13 +402,33 @@ public static partial class VillagePlan
             float most = k is DressKind.Hedge or DressKind.StoneWall or DressKind.WallFence ? PieceMax * 1.6f : PieceMax;
             int n = Math.Max(1, (int)Math.Ceiling(len / most));
             float piece = len / n;
-            for (int p = 0; p < n; p++)
+            for (int p = 0; p < n; p++) Piece(k, origin, dir, from + piece * p, piece, outward, variant);
+        }
+
+        /// <summary>
+        /// One piece of a run from <paramref name="start"/> along it, level on the ground at its middle: halved while an end is more
+        /// than <see cref="StepMax"/> off that ground, left out on a bank steeper than <see cref="SteepMax"/>, or with the ground across it
+        /// (<see cref="AcrossM"/> in front and behind) further off than that (#3094).
+        /// </summary>
+        private void Piece(DressKind k, Vector2 origin, Vector2 dir, float start, float len, Vector2 outward, int variant)
+        {
+            var c = origin + dir * (start + len * 0.5f);
+            float y = G(c);
+            if (float.IsNaN(y)) return;
+            // across the run: on a bank's crest the ground falls away in front or behind, and no shorter piece helps
+            foreach (float side in (ReadOnlySpan<float>)[AcrossM, -AcrossM])
+                if (G(c + outward * side) is var q && !float.IsNaN(q) && Math.Abs(q - y) > StepMax) return;
+            float a = G(origin + dir * start), b = G(origin + dir * (start + len));
+            float off = Math.Max(float.IsNaN(a) ? 0 : Math.Abs(a - y), float.IsNaN(b) ? 0 : Math.Abs(b - y));
+            if (off > StepMax)
             {
-                var c = origin + dir * (from + piece * (p + 0.5f));
-                float y = G(c);
-                if (float.IsNaN(y)) continue;
-                items.Add(new DressItem(k, c, y, YawOf(outward), piece, variant));
+                if (!float.IsNaN(a) && !float.IsNaN(b) && Math.Abs(b - a) > SteepMax * len) return;
+                if (len * 0.5f < StepPieceMin) return;
+                Piece(k, origin, dir, start, len * 0.5f, outward, variant);
+                Piece(k, origin, dir, start + len * 0.5f, len * 0.5f, outward, variant);
+                return;
             }
+            items.Add(new DressItem(k, c, y, YawOf(outward), len, variant));
         }
 
         /// <summary>Beside and behind the house: a vegetable patch, fruit trees, a laundry line, on free level ground.</summary>

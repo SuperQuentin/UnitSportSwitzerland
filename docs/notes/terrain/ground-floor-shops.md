@@ -169,6 +169,24 @@ In Geneva's main streets most planned units had a door and no shop window. Why, 
   use it on one side of a connection.
 - Plan version 47.
 
+## A doorway behind every shop's own door (#3095)
+
+44 of the six Geneva tiles' shop fronts had no doorway in their plan: `DoorWarden` took such a door away seconds after a
+player came near. One cause: rooms are drawn out to the roof's outline, and a ground floor set back under the storeys
+above, or a facade at a slant to the plan, leaves the door *inside* the room, 0.6-5.5 m short of its wall. `FitDoorway`
+allows 0.6 m. A plain side door still reads as locked then; a shop's or a venue's own door (`DoorSpot.Unit`) never does
+(`InteriorGenerator.UnitDoorways`, after `Vestibules`, plan version 51):
+
+- **`Recess`**: the room's wall comes in to the door, a recess square to it, 0.25 m wider than the doorway each side. The
+  doorway stands at the door, else up to 1.5 m beside it along the facade (past another doorway, clear of a corner).
+  The room becomes a shaped room (#1290). Only into a shop or a guest room, with `ShopDepthMin` left behind the door.
+- **else the nearest wall** within 6 m facing within 60° of the door, by `FitDoorway`'s own rules.
+- Both undo themselves when the plan validates worse. Six tiles: 44 to 0 without a doorway (41 recesses, 3 on a wall), no
+  doorway crossing another opening, the same 5 invalid plans as before.
+- `--shopfrontsurvey ... --reasons --rooms` now FAILs on a shop's door with no doorway or a doorway crossing another
+  opening, says why the planner refused one, and counts doorways outside the roof's outline (609 older ones are: their
+  rooms reach past it; none made here is).
+
 ## Checks
 
 - `--shopfrontsurvey[,out] --chunks <dir> [--tiles E_N,...]` (`ShopFrontSurvey`): per tile the places, the fronts off and on,
