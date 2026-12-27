@@ -24,13 +24,13 @@ public sealed class BoardSight
             if (!cabin && b.Ref is not ("departures" or "arrivals")) continue;
             var from = new List<Vector2>();
             var before = b.At + b.Frame.AxisZ * 0.5f;
-            foreach (float d in cabin ? new[] { 3f, 5, 8, 11 } : [3f, 4.5f, 6, 9])
-                foreach (float turn in cabin ? new[] { 0f, 0.35f, -0.35f, 0.7f, -0.7f, 0.95f, -0.95f } : [0f, 0.25f, -0.25f, 0.5f, -0.5f])
+            foreach (float d in new[] { 3f, 5, 8, 11, 15, 20, 25 })
+                foreach (float turn in cabin ? new[] { 0f, 0.35f, -0.35f, 0.7f, -0.7f, 0.95f, -0.95f } : [0f, 0.25f, -0.25f, 0.5f, -0.5f, 0.75f, -0.75f])
                 {
                     var p = b.Frame.Out(new Vector2(PlanMath.Sin(turn), PlanMath.Cos(turn)) * d);
                     if (walk.Open(b.Level, p) && walk.Sees(b.Level, p, before)) from.Add(p);
                 }
-            if (from.Count > 0) _boards.Add(new Seen(b, cabin ? 11 : 9, from));
+            if (from.Count > 0) _boards.Add(new Seen(b, 25, from));
         }
     }
 

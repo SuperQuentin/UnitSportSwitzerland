@@ -41,7 +41,8 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
   where two buildings share it, from the first to the last ("A50–A59", `TerminalNames.Groups`). A board over the cabin's doors (`cabin N`) has the
   gates and the building's name; in the dock it says exit and baggage.
 - **No sign hides a board** (`BoardSight`, #3007): a table of flights from where one comes to it, a cabin's board also from a slant. `WayPlan` hangs a sign elsewhere, else
-  higher, and before a board only when nothing else leads on; the sign at a cabin's corner hangs over the board's upper edge. `NoSignHidesABoard` tests it, `PLANS_SIGNS` prints `!`.
+  higher, and before a board only when nothing else leads on; the sign at a cabin's corner hangs over the board's upper edge. Seen from 3 to 25 m. A stair's sign hangs higher.
+  The signs with only a name (`NameSigns`: doors, stairs, gates, the way out) keep to it too, and none names the way out before a cabin, whose board does. `NoSignHidesABoard` tests both, `PLANS_SIGNS` prints `!`.
 
 ## Checks
 

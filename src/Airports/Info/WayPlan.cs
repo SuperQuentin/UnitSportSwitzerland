@@ -19,8 +19,6 @@ public sealed class WayPlan
     /// <summary>A traveller with a bag, metres a second.</summary>
     public const float Pace = 1.2f;
     public const float RowHeight = 0.34f, Under = 2.5f;
-    /// <summary>As wide as nearly every sign is, metres.</summary>
-    public const float Wide = 3;
     /// <summary>The most lines on one sign.</summary>
     public const int MaxRows = 5;
 
@@ -333,7 +331,7 @@ public sealed class WayPlan
         if (Backward(arrow)) return false;
         var lines = s.Names.Select(n => (Targets[n.Key].Kind, n.Value)).ToHashSet();
         lines.Add((kind, arrow));
-        return lines.Count <= MaxRows && Under + lines.Count * RowHeight <= s.Clear;
+        return lines.Count <= MaxRows && s.Y + lines.Count * RowHeight <= s.Clear && (lines.Count <= 2 || s.Link >= 0 || !Hides(s.Level, s.At, s.Faces, s.Room, s.Y, lines.Count));
     }
 
     /// <summary>How far on the way is seen from its start, metres; all of a short one counts as far.</summary>
@@ -412,7 +410,11 @@ public sealed class WayPlan
         var into = up || lift ? l.Frame.AxisZ : -l.Frame.AxisZ;
         var at = l.Frame.Out(new Vector2(0, up || lift ? -0.1f : l.Run + 0.1f));
         int level = up ? l.LowerLevel : l.UpperLevel;
-        return new WaySign { Id = Signs.Count, Level = level, At = at, Faces = -into, Y = Under, Room = Math.Max(2.4f, l.Width), Clear = Plan.ClearAt(up ? l.LowerZone : l.UpperZone, at), Link = link, Up = up };
+        float room = Math.Max(2.4f, l.Width), clear = Plan.ClearAt(up ? l.LowerZone : l.UpperZone, at), y = Under;
+        // it has to be there: as much higher as frees a board behind it
+        for (float over = Under; over + 2 * RowHeight <= clear; over += 0.2f)
+            if (!Hides(level, at, -into, room, over)) { y = over; break; }
+        return new WaySign { Id = Signs.Count, Level = level, At = at, Faces = -into, Y = y, Room = room, Clear = clear, Link = link, Up = up };
     }
 
     /// <summary>The way a sign looks, square with its hall.</summary>
@@ -448,8 +450,8 @@ public sealed class WayPlan
         return true;
     }
 
-    /// <summary>Whether a sign of two lines there would hide a board from its readers.</summary>
-    private bool Hides(int level, Vector2 at, Vector2 faces, float room, float y) => Sight.Hidden(level, at, faces, Math.Min(room, Wide), y, y + 2 * RowHeight) > BoardSight.Least;
+    /// <summary>Whether a sign of so many lines there, as wide as it can be, would hide a board from its readers.</summary>
+    private bool Hides(int level, Vector2 at, Vector2 faces, float room, float y, int lines = 2) => Sight.Hidden(level, at, faces, room, y, y + lines * RowHeight) > BoardSight.Least;
 
     /// <summary>Whether a point is before the board over a cabin's doors, or so far beside: it says where one goes, nothing hangs in its way.</summary>
     private bool BeforeCabin(int level, Vector2 p, float beside, TerminalAnchor? but)
