@@ -425,7 +425,9 @@ public static class CornerPlanner
             double bx0 = whole.Min(p => p.P.X), bx1 = whole.Max(p => p.P.X), by0 = whole.Min(p => p.P.Y), by1 = whole.Max(p => p.P.Y);
             var nearBands = (_bandTris ?? []).Where(t => Math.Max(t.A.X, Math.Max(t.B.X, t.C.X)) > bx0 && Math.Min(t.A.X, Math.Min(t.B.X, t.C.X)) < bx1
                 && Math.Max(t.A.Y, Math.Max(t.B.Y, t.C.Y)) > by0 && Math.Min(t.A.Y, Math.Min(t.B.Y, t.C.Y)) < by1);
-            foreach (var tri in nearBands.Concat(RoadTriangles(segments, whole)))
+            // cut in an order of their places: the bands come tile by tile, so in another order in another block, and both the cut lines
+            // and the slivers dropped after each cut follow the order (#3037: a corner differed between --block 8 and 4)
+            foreach (var tri in InPlaceOrder(nearBands.Concat(RoadTriangles(segments, whole))))
                 pieces = [.. pieces.SelectMany(pc => Subtract(pc, tri)).Select(Dedupe)
                     .Where(pc => pc.Count >= 3 && Math.Abs(SignedArea(pc.Select(p => p.P).ToList())) >= 0.005)];
             string? gapWhy = null;
@@ -1225,6 +1227,10 @@ public static class CornerPlanner
             }
         }
     }
+
+    /// <summary>Triangles by their corners' places (#3037): the same order whichever tile or block they were collected from.</summary>
+    private static IEnumerable<(Vec2 A, Vec2 B, Vec2 C)> InPlaceOrder(IEnumerable<(Vec2 A, Vec2 B, Vec2 C)> triangles) => triangles
+        .OrderBy(t => t.A.X).ThenBy(t => t.A.Y).ThenBy(t => t.B.X).ThenBy(t => t.B.Y).ThenBy(t => t.C.X).ThenBy(t => t.C.Y);
 
     /// <summary>Props a corner lays besides its own piece (a wedge in its sides' bands, #711), while a tile is planned.</summary>
     [ThreadStatic] private static List<RoadAreaProp>? _extra;
