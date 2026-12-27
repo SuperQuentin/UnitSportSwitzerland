@@ -45,12 +45,16 @@ public partial class AirRamp
         public readonly Dictionary<ushort, TaxiCall> Ways = [];
         public readonly List<Leading> Led = [];
         public readonly List<Speech> Said = [];
+        /// <summary>The runways lent that are planned already (#3006); the crackers heard so far of the round that is on.</summary>
+        public readonly HashSet<(int, double)> Lent = [];
+        public (ServiceRun? Of, int Heard) Crackers;
+        public AudioStreamPlayer3D? Cracker;
         public readonly AudioStreamPlayer3D?[] Sirens = new AudioStreamPlayer3D?[2];
         public bool Settled => Made is { Fire: null } || View != null && Work == null && ToDo.Count == 0 && View.Count == View.Planned;
     }
 
     /// <summary>What an airport's services are, planned once.</summary>
-    private sealed record Start(FireService Fire, AirfieldPatrol Patrol, long Day, List<ServiceRun> Runs);
+    private sealed record Start(FireService Fire, AirfieldPatrol Patrol, Ploughs Ploughs, long Day, List<ServiceRun> Runs);
 
     /// <summary>An aircraft on its way to its stand, and who is there for it.</summary>
     private sealed class Leading
@@ -119,10 +123,12 @@ public partial class AirRamp
                     for (int i = 0; i < fire.Bays.Count; i++) taken.Add(new RampBox(fire.Bays[i], 10, 32, 14));
                     var near = fire.Bays.Count > 0 ? fire.Bays[0] : ServiceRoads.Pose(site.Stands[0].At, site.Stands[0].Heading);
                     var patrol = new AirfieldPatrol(roads, near, taken);
+                    var car = RampKit.Of(RampVehicle.FollowMe);
+                    var ploughs = new Ploughs(roads, near, [.. taken, .. patrol.Posts.Select(q => new RampBox(q, car.Rear + 2, car.Front + 14, car.Width + 2))]);
                     var (day, midnight) = DayAt(lon, now);
                     var runs = fire.Day(day, midnight);
-                    GD.Print(FormattableString.Invariant($"[airramp] {site.Code}: {fire.Bays.Count} fire engines, {patrol.Posts.Count} cars, drives today at {string.Join(" ", runs.Select(r => AirTraffic.At(r.Begins).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)))} UTC, in {from.Elapsed.TotalSeconds:0.0} s"));
-                    return new Start(fire, patrol, day, runs);
+                    GD.Print(FormattableString.Invariant($"[airramp] {site.Code}: {fire.Bays.Count} fire engines, {patrol.Posts.Count} cars, {ploughs.Park.Count} ploughs, drives today at {string.Join(" ", runs.Select(r => AirTraffic.At(r.Begins).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)))} UTC, in {from.Elapsed.TotalSeconds:0.0} s"));
+                    return new Start(fire, patrol, ploughs, day, runs);
                 });
                 return;
             }
@@ -131,7 +137,7 @@ public partial class AirRamp
             {
                 if (!look) return;
                 GD.PushError($"[airramp] {p.Site.Code}, the services: {a.Making.Exception?.GetBaseException()}");
-                a.Made = new Start(null!, null!, 0, []);
+                a.Made = new Start(null!, null!, null!, 0, []);
                 return;
             }
             a.Made = a.Making.Result;
@@ -139,7 +145,8 @@ public partial class AirRamp
             a.Day = a.Made.Day;
             a.Runs.AddRange(a.Made.Runs);
             var parked = Enumerable.Range(0, a.Made.Fire.Bays.Count).Select(i => (RampVehicle.FireEngine, i, a.Made.Fire.Home(i)))
-                .Concat(a.Made.Patrol.Posts.Select((q, i) => (i == a.Made.Patrol.Posts.Count - 1 && i > 0 ? RampVehicle.BirdCar : RampVehicle.FollowMe, i, q)));
+                .Concat(a.Made.Patrol.Posts.Select((q, i) => (i == a.Made.Patrol.Posts.Count - 1 && i > 0 ? RampVehicle.BirdCar : RampVehicle.FollowMe, i == a.Made.Patrol.Posts.Count - 1 && i > 0 ? 0 : i, q)))
+                .Concat(a.Made.Ploughs.Park.Select((q, i) => (RampVehicle.Plough, i, q)));
             a.View = ServiceView.Begin(parked);
             (a.View.WholeM, a.View.OutWholeM, a.View.Ground) = (Headless ? (0, 0) : (PartsM + 20, PartsOut + 25), Headless ? (0, 0) : (260, 300), p.High);
             a.View.Name = "Airside";
@@ -173,12 +180,12 @@ public partial class AirRamp
             b.Moves = moves;
         }
         Speak(p, a, now);
-        if (look) Sound(a, now);
+        if (look) { Sound(a, now); Scare(p, a, now); }
     }
 
     private static void GiveAll(Airside a)
     {
-        foreach (var kind in new[] { RampVehicle.FireEngine, RampVehicle.FollowMe })
+        foreach (var kind in new[] { RampVehicle.FireEngine, RampVehicle.FollowMe, RampVehicle.BirdCar, RampVehicle.Plough })
             for (int i = 0; i < a.View!.Planned; i++)
                 if (a.Runs.Exists(r => r.Vehicle == kind && r.Number == i)) a.View.Give(kind, i, a.Runs.Where(r => r.Vehicle == kind && r.Number == i));
     }
@@ -227,6 +234,9 @@ public partial class AirRamp
                     // over long before this peer heard of it
                     if (known || c.Open || now - c.Over < 400) a.ToDo.Enqueue(() => { var runs = a.Runs.ToList(); return () => Called(a, runs, fire, patrol, c); });
                 }
+                foreach (var w in desk.Works)
+                    if (now < w.Until && a.Lent.Add((w.Id, w.Said)))
+                        a.ToDo.Enqueue(() => { var runs = a.Runs.ToList(); return () => Lent(a, runs, w); });
                 foreach (var w in desk.Ways)
                 {
                     if (a.Ways.TryGetValue(w.Craft, out var had) && ReferenceEquals(had, w)) continue;
@@ -256,7 +266,16 @@ public partial class AirRamp
         {
             var runs = fire.On(c, others);
             GD.Print(FormattableString.Invariant($"[airramp] {c.Kind} {c.Id}, {(c.Open ? "called" : "over")}: {runs.Count} engines{(runs.Count > 0 ? $", there after {runs.Max(r => r.Legs[0].To) - c.Begins:0} s" : "")}"));
-            return () => Give(a, name, runs);
+            return () =>
+            {
+                if (runs.Count > 0)
+                    foreach (int n in a.Runs.Where(r => r.Vehicle == RampVehicle.FireEngine && FireService.GivesWay(r, c)).Select(r => r.Number).Distinct().ToList())
+                    {
+                        a.Runs.RemoveAll(r => r.Vehicle == RampVehicle.FireEngine && r.Number == n && FireService.GivesWay(r, c));
+                        a.View!.Give(RampVehicle.FireEngine, n, a.Runs.Where(r => r.Vehicle == RampVehicle.FireEngine && r.Number == n));
+                    }
+                Give(a, name, runs);
+            };
         }
         var car = patrol.On(c, others);
         if (car == null) return () => { };
@@ -273,14 +292,26 @@ public partial class AirRamp
         };
     }
 
+    /// <summary>A runway lent to the ploughs or the bird control: as much of it as they can do in the time.</summary>
+    private static Action Lent(Airside a, List<ServiceRun> others, RunwayWork w)
+    {
+        var from = System.Diagnostics.Stopwatch.StartNew();
+        var (patrol, ploughs) = (a.Made!.Patrol, a.Made.Ploughs);
+        List<ServiceRun> runs = w.Task == RunwayTask.Plough ? ploughs.On(w, others) : patrol.Birds(w, others) is { } round ? [round] : [];
+        GD.Print(FormattableString.Invariant($"[airramp] runway {w.Runway} lent for {w.Task} {w.Turn}: {runs.Count} go{(runs.Count == 0 ? $" ({(w.Task == RunwayTask.Plough ? ploughs.Why : patrol.Why)})" : "")}, planned in {from.Elapsed.TotalSeconds:0.0} s"));
+        return () => Give(a, FormattableString.Invariant($"runway {w.Id}"), [.. runs]);
+    }
+
     private static Action Leads(Airside a, List<ServiceRun> others, FireService fire, AirfieldPatrol patrol, TaxiCall w, string name, double now)
     {
         var track = w.Track();
         bool Free(RampVehicle v, int n, double from, double to) => !others.Exists(o => o.Vehicle == v && o.Number == n && o.Ends > from - 30 && o.Begins < to + 30);
         if (w.Salute)
         {
-            var runs = fire.Salute(name, track, w.Span);
-            if (runs.Count != 2 || runs.Any(r => r.Begins < now || !Free(r.Vehicle, r.Number, r.Begins, r.Ends))) return () => { };
+            var runs = fire.Salute(name, track, w.Span, now);
+            bool comes = runs.Count == 2 && runs.All(r => Free(r.Vehicle, r.Number, r.Begins, r.Ends));
+            GD.Print($"[airramp] a salute for {name}, off the runway in {w.From - now:0} s, planned in {AirTraffic.Clock - now:0}: {(comes ? "two engines go" : runs.Count == 2 ? "the engines are out" : "no place they get to in time")}");
+            if (!comes) return () => { };
             float spot = track.After(runs[0].Moment);
             // the water waits for the aircraft, and they for its passing
             var waiting = runs.Select(r => Changed(r, r.Legs[1].From + 600, double.NaN)).ToList();
@@ -466,6 +497,27 @@ public partial class AirRamp
         }
     }
 
+    /// <summary>Beside the runway the bird control lets three crackers off: the birds near it flee, on every peer by its own ears.</summary>
+    private void Scare(Place p, Airside a, double now)
+    {
+        ServiceRun? run = null;
+        foreach (var r in a.Runs) if (r.Vehicle == RampVehicle.BirdCar && now >= r.Begins && now <= r.Ends) run = r;
+        if (run == null || run.At(now) is not { Act: ServiceAct.Scare } s) return;
+        if (a.Crackers.Of != run) a.Crackers = (run, 0);
+        if (a.Crackers.Heard > 2 || s.Doing < 6 + a.Crackers.Heard * 13) return;
+        // one of long ago is not let off now
+        bool late = s.Doing > 12 + a.Crackers.Heard * 13;
+        a.Crackers.Heard++;
+        if (late || a.View!.NodeOf(RampVehicle.BirdCar, run.Number) is not { } car) return;
+        var from = System.Diagnostics.Stopwatch.StartNew();
+        int fled = Birds.BirdLife.Instance?.Scare(car.GlobalPosition) ?? 0;
+        double asked = from.Elapsed.TotalMilliseconds;
+        if (Headless) { GD.Print($"[airramp] {p.Site.Code}: a cracker, {fled} birds flee"); return; }
+        if (a.Cracker == null) car.AddChild(a.Cracker = new AudioStreamPlayer3D { Name = "Cracker", Stream = ServiceSounds.Bang, Bus = SfxBus.Name, UnitSize = 30, MaxDistance = 1100, Position = new Vector3(0, 12, 0) });
+        a.Cracker.Play();
+        if (AirfieldSky.Often) GD.Print(FormattableString.Invariant($"[airramp] {p.Site.Code}: a cracker, {fled} birds flee, {asked:0.00} ms, heard after {from.Elapsed.TotalMilliseconds:0.00}"));
+    }
+
     // ---- to bump into, and for the checks ----------------------------------------------------------------
 
     private void Touch(Place p, Airside a)
@@ -493,11 +545,16 @@ public partial class AirRamp
                 Sight.Escort => a.Led.Exists(l => l.Name == r.For && l.Car is { Leads: true, Over: false }),
                 Sight.Guard => there && r.Vehicle == RampVehicle.FollowMe && r.For.StartsWith("call ", StringComparison.Ordinal),
                 Sight.Wreck => there && r.Throw > 0,
+                Sight.Salute => a.Led.Exists(l => l.Name == r.For && l.Way.Salute) && now > r.Moment - 9 && now < r.Moment + 6,
+                Sight.Standby => there && r.Vehicle == RampVehicle.FireEngine && r.Throw == 0 && r.For.StartsWith("call ", StringComparison.Ordinal),
+                Sight.Plough => r.Vehicle == RampVehicle.Plough && r.At(now) is { Act: ServiceAct.Sweep, V: > 8 },
+                Sight.Birds => r.Vehicle == RampVehicle.BirdCar && r.At(now) is { Act: ServiceAct.Scare },
                 _ => false,
             };
             if (!wanted || view.NodeOf(r.Vehicle, r.Number) is not { } node) continue;
-            var at = new RampPose(new Vector2(node.Position.X, -node.Position.Z), -node.Rotation.Y);
-            return (Off(p, at.At), at, what is Sight.Guard ? 12 : 24, FormattableString.Invariant($"{r.Vehicle} {r.Number} for {r.For}, {now - r.Begins:0} s out"));
+            // one that is far from everybody stays where it was seen last: by its plan, but for a car that goes by its aircraft
+            var at = what != Sight.Escort && r.At(now) is { } plan ? plan.Pose : new RampPose(new Vector2(node.Position.X, -node.Position.Z), -node.Rotation.Y);
+            return (Off(p, at.At), at, what switch { Sight.Guard => 12, Sight.Birds => 16, Sight.Salute => 55, Sight.Plough => 34, _ => 24 }, FormattableString.Invariant($"{r.Vehicle} {r.Number} for {r.For}, {now - r.Begins:0} s out"));
         }
         return null;
     }

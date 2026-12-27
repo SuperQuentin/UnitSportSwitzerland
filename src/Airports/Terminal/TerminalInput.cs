@@ -60,6 +60,9 @@ public sealed record TerminalPoi(ZoneKind Kind, Vector2 At, string? Name = null,
 /// <summary>The foot of a control tower's lift in the wall round it (#2965), and the way out of it.</summary>
 public readonly record struct TowerLift(Vector2 At, Vector2 Out);
 
+/// <summary>A place at the wall a bus stops before (#3082), and the way out of the wall there.</summary>
+public readonly record struct TerminalBusWall(Vector2 At, Vector2 Out);
+
 /// <summary>
 /// Everything the planner reads: plain numbers, x to the right and z (as <c>Y</c>) down the map, metres, any origin.
 /// The adapter from the airport's network fills it.
@@ -89,6 +92,8 @@ public sealed record TerminalInput
     /// <summary>The airport's other terminals right beside this one: no ground between them.</summary>
     public IReadOnlyList<Region> Beside { get; init; } = [];
     public IReadOnlyList<TerminalStand> Stands { get; init; } = [];
+    /// <summary>Where buses get to: the doors to them are there before anywhere else. Empty: not known, or nowhere.</summary>
+    public IReadOnlyList<TerminalBusWall> BusWalls { get; init; } = [];
     /// <summary>Passengers an hour who check in and claim their bags here but fly from another building: a dock without a street.</summary>
     public float Through { get; init; }
     /// <summary>The other buildings one gets to from this one's airside.</summary>

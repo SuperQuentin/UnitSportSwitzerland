@@ -48,7 +48,7 @@ public static class MergedCore
         foreach (int node in nodes)
         {
             if (!alone.TryGetValue(node, out var p) || p.Merged is not null) return null;
-            members[node] = new Member { Alone = new JunctionPlan { Node = node, Centre = p.Centre, Lights = jp.Lights } };
+            members[node] = new Member { Alone = new JunctionPlan { Node = node, Centre = p.Centre, Lights = jp.Lights, SlabGuards = jp.SlabGuards } };
         }
         var byEnd = new Dictionary<(int Link, bool AtEnd), (Member M, ArmPlan A)>();
         foreach (int node in nodes)

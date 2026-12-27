@@ -51,6 +51,7 @@ public partial class AirPassengers
         if ((_look -= delta) > 0) return;
         _look = 0.25;
         At = PassengerPlaces.Of(p);
+        _bound = p.Sitting && Record.Step is not (PassengerStep.Flying or PassengerStep.Arrived) ? BoundFor(p) : null;
         bool down = p.KnockedOut;
         if (down && !_down && Record.Held.Count > 0) Request(PassengerAsk.Down);
         _down = down;

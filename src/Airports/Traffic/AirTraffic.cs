@@ -48,6 +48,8 @@ public partial class AirTraffic : Node
     public event Action<string, TrafficEvent>? Said;
     /// <summary>The way of an arrival that is to be led to its stand or saluted (#3006), minutes before it lands and again whenever it is another (the deciding peer only).</summary>
     public event Action<string, Ramp.TaxiCall>? Leads;
+    /// <summary>The deciding peer: a runway is lent to the ploughs or the bird control (#3006).</summary>
+    public event Action<string, RunwayWork>? Lends;
 
     /// <summary>Someone else to run the airports for, besides the players: the camera of a game that is its own server.</summary>
     public Func<GlobalPos?>? Eye { get; set; }

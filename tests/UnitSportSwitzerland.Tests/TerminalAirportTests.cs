@@ -1,3 +1,4 @@
+using UnitSport.Airports.Ramp;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Info;
 using UnitSport.Airports.People;
@@ -19,7 +20,9 @@ public class TerminalAirportTests
         var served = made.SelectMany(t => t.Place.Input.Stands.Select(s => (s.Ref, t.Place.Terminal.Id, s.Contact))).ToList();
         Assert.Equal(served.Count, served.Select(s => s.Ref).Distinct().Count());
         int remote = served.Count(s => !s.Contact);
-        var bus = site.Gates.Where(g => g.Stand == null).GroupBy(g => g.Terminal).ToDictionary(g => g.Key, g => g.Count());
+        // (not a dock whose walls no bus gets to, as E here: #3082)
+        var walls = BusWalls.Of(site);
+        var bus = site.Gates.Where(g => g.Stand == null && walls.ContainsKey(g.Terminal)).GroupBy(g => g.Terminal).ToDictionary(g => g.Key, g => g.Count());
         int all = bus.Values.Sum();
         Assert.True(remote > 20 && bus.Count > 3);
         foreach (var t in made)

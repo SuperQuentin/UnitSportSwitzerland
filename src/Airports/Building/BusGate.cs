@@ -12,7 +12,7 @@ using UnitSport.Player;
 namespace UnitSport.Airports.Terminal;
 
 /// <summary>
-/// The door of a gate whose passengers go by bus (#3010): two glass leaves that slide aside for whoever comes near, from boarding until the aircraft has
+/// The door of a gate whose passengers go by bus (#3010) or on foot (#3102): two glass leaves that slide aside for whoever comes near, from boarding until the aircraft has
 /// left and while an arrival's passengers come in; from outside always, so nobody is shut out on the apron. On every peer by itself.
 /// </summary>
 public partial class BusGate : Node3D
@@ -33,6 +33,10 @@ public partial class BusGate : Node3D
 
     /// <summary>The building it is in; null (a plan by itself): it opens at any time.</summary>
     public TerminalPlace? Place { get; set; }
+    /// <summary>The stands one walks to from it; null: those it has buses for.</summary>
+    public IReadOnlyCollection<string>? Its { get; set; }
+    /// <summary>Until when it is held open for people who walk through it now, on this peer's <see cref="GameClock"/>.</summary>
+    public double Held { get; set; } = double.NegativeInfinity;
     public string Gate => _door.Ref ?? "";
 
     /// <param name="door">One of the plan's.</param>
@@ -78,7 +82,7 @@ public partial class BusGate : Node3D
         {
             _look = 0.1;
             // for a flight's people on their way it stays open
-            _wants = Place != null && Ramp.AirRamp.Instance?.Through(Place.Site.Code, Gate) == true;
+            _wants = GameClock.Now < Held || Its == null && Place != null && Ramp.AirRamp.Instance?.Through(Place.Site.Code, Gate) == true;
             var into = GlobalTransform.AffineInverse();
             foreach (var s in PlayerSnapshot.Of(GetTree()))
             {
@@ -100,7 +104,7 @@ public partial class BusGate : Node3D
         if (Math.Abs(clock - _asked) < 1) return _calls;
         _asked = clock;
         if (AirportFlights.Book(place.Site.Code) is not { } book) return _calls = false;
-        _stands ??= TerminalPlace.BusGates(place.Site).Where(g => g.Value.Terminal == place.Terminal.Id && g.Value.Gate == _door.Ref).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+        _stands ??= Its != null ? [.. Its] : TerminalPlace.BusGates(place.Site).Where(g => g.Value.Terminal == place.Terminal.Id && g.Value.Gate == _door.Ref).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
         var now = AirportFlights.Now;
         foreach (var f in book.Between(now.AddMinutes(-ArrivalsMin), now.AddMinutes(75)))
             if (!f.Cancelled && f.Stand is { } stand && _stands.Contains(stand)

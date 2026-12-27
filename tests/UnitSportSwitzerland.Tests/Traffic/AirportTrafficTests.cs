@@ -6,6 +6,7 @@ using UnitSport.Airports.Traffic;
 using UnitSport.Terrain.Fixture;
 using UnitSport.Terrain.Format.Airports;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace UnitSportSwitzerland.Tests.Traffic;
 
@@ -13,7 +14,7 @@ namespace UnitSportSwitzerland.Tests.Traffic;
 /// Air traffic's core (#2606), replayed without the engine on the test world's airport and on London (YXU)'s real network: nobody
 /// touches anybody, nobody is stuck, flights keep their times, and what stands in the way is waited for.
 /// </summary>
-public class AirportTrafficTests
+public partial class AirportTrafficTests(ITestOutputHelper log)
 {
     private static readonly List<Obstacle> Nothing = [];
 

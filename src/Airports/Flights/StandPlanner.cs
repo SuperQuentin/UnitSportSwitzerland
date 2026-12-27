@@ -11,6 +11,8 @@ public sealed record StandSpot(string Ref, StandSize Size, bool Contact, string 
 {
     /// <summary>The second country whose sector it belongs to (#3027): for the flights inside that country; null for the airport's own.</summary>
     public string? Land { get; init; }
+    /// <summary>It needs a bus and none gets there (#3082): beyond a runway.</summary>
+    public bool Cut { get; init; }
 }
 
 /// <summary>
@@ -103,7 +105,8 @@ public sealed class StandPlanner(AirportFacilities site, double? period = null)
             {
                 if (s.Cargo) cost += 4000;
                 cost += Sector(s.Land, job);
-                if (!s.Contact) cost += 600;
+                // one no bus gets to when all others are taken (#3082)
+                if (!s.Contact) cost += s.Cut ? 900 : 600;
                 else if ((job.Out ?? job.In) is { } side)
                 {
                     int gate = GateFor(s, side);

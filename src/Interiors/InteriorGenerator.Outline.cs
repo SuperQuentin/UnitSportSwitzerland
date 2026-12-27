@@ -589,6 +589,9 @@ public static partial class InteriorGenerator
     /// <summary>Why vestibules were or were not made (the survey prints it).</summary>
     internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> VestibuleWhy = new();
 
+    /// <summary>What became of each door the plan had no doorway for, on this thread (<c>--reasons --rooms</c>, #3095); null: not asked.</summary>
+    [ThreadStatic] internal static Dictionary<string, string>? DoorWhy;
+
     /// <summary>The plans a vestibule was made in (the survey draws a few).</summary>
     internal static readonly System.Collections.Concurrent.ConcurrentQueue<string> VestibuleKeys = new();
 
@@ -617,12 +620,19 @@ public static partial class InteriorGenerator
         float clear = l.StoreyHeight - Slab, bw = l.Width / 2, bd = l.Depth / 2;
         const float hw = 0.9f;
         int? before = null;
-        static void Why(string w) => VestibuleWhy[w.Length > 70 ? w[..70] : w] = VestibuleWhy.GetValueOrDefault(w.Length > 70 ? w[..70] : w) + 1;
+        string trying = "";
+        void Why(string w)
+        {
+            string shown = w.Length > 70 ? w[..70] : w;
+            VestibuleWhy[shown] = VestibuleWhy.GetValueOrDefault(shown) + 1;
+            if (DoorWhy is { } notes) notes[trying] = w;
+        }
         foreach (var d in fp.Doors)
         {
             if (d.Level != 0 || d.Width <= 0 || d.Vehicle) continue;
             string key = new DoorKey(fp.Key, d.Slot).ToString();
             if (l.Entrances.Any(e => e.Door == key)) continue;
+            trying = key;
             var rel = new Vector2(d.Position.X - l.CenterX, d.Position.Z - l.CenterZ);
             var at = new Vector2(rel.Dot(u), rel.Dot(v));
             var o = new Vector2(d.Outward.X, d.Outward.Z);
@@ -638,28 +648,12 @@ public static partial class InteriorGenerator
             {
                 // a room right behind it, and no doorway yet: the door's own was never planned (the box's side had
                 // no room for it), so it is fitted here as MoveEntries fits the others
-                var cut = new OpeningPlan { Width = Math.Min(d.Width, 1.2f), Top = Math.Min(d.Height, clear - 0.15f), Kind = OpeningKind.Entry };
-                if (!FitDoorway(l, gf, new RoomPlan(), cut, at, outward, out var room, out int edge, out float along, out var spot, out var normal)) { Why("a room behind, no doorway fits"); continue; }
-                before ??= InteriorValidator.Validate(l).Count;
-                var removed = room.Openings.Where(q => q.Kind == OpeningKind.Window && OnEdge(room, q, edge, along, cut.Width / 2 + 0.2f)).ToList();
-                room.Openings.RemoveAll(removed.Contains);
-                var moved = new OpeningPlan { Width = cut.Width, Top = Math.Min(cut.Top, l.ClearOf(room) - 0.15f), Kind = OpeningKind.Entry };
-                var sd = Facing(normal);
-                if (room.Shape != null) (moved.Edge, moved.Center) = (edge, along);
-                else (moved.Side, moved.Center) = (sd, sd is Side.Front or Side.Back ? spot.X : spot.Y);
-                room.Openings.Add(moved);
-                var fitted = new EntrancePlan
+                Why(FitLate(l, gf, d, key, at, outward, Math.Min(d.Width, 1.2f), 0.6f, 0.8f, 0.76f, ref before) switch
                 {
-                    Door = key, X = spot.X, Z = spot.Y, InX = -normal.X, InZ = -normal.Y, Width = cut.Width,
-                    DoorX = d.Position.X, DoorY = d.Position.Y, DoorZ = d.Position.Z, DoorOutX = d.Outward.X, DoorOutZ = d.Outward.Z,
-                    DoorWidth = d.Width, DoorHeight = d.Height, Hang = d.Hang, Vehicle = false,
-                };
-                l.Entrances.Add(fitted);
-                if (InteriorValidator.Validate(l).Count <= before) { Why("a room behind, doorway fitted"); continue; }
-                Why("a room behind, invalid");
-                l.Entrances.Remove(fitted);
-                room.Openings.Remove(moved);
-                room.Openings.AddRange(removed);
+                    null => "a room behind, doorway fitted",
+                    "no doorway fits" => "a room behind, no doorway fits" + (DoorWhy == null ? "" : EdgesNear(l, gf, at, outward, Math.Min(d.Width, 1.2f))),
+                    var w => "a room behind, " + w,
+                });
                 continue;
             }
             // the first room straight in
@@ -770,6 +764,187 @@ public static partial class InteriorGenerator
             to.Openings.Remove(into);
             to.Openings.AddRange(windows);
         }
+        UnitDoorways(l, fp, gf, ref before);
+    }
+
+    /// <summary>How far a shop's own door may stand from the wall its doorway is cut in, and from its place along it, m (#3095).</summary>
+    private const float UnitReach = 6f, UnitSlide = 1.5f;
+
+    /// <summary>
+    /// A doorway for every shop's or venue's own door still without one (#3095). A room is drawn out to the roof's outline,
+    /// and a ground floor set back under the storeys above, or a facade at a slant to the plan, leaves the door inside the
+    /// room, up to some 5 m short of its wall: past what <see cref="FitDoorway"/> allows a plain side door, which reads as
+    /// locked. A shop's door is the only way into its shop, so the room's wall comes in to it (<see cref="Recess"/>: the
+    /// doorway stands where the door is). Where the wall cannot, the doorway goes in the nearest wall within
+    /// <see cref="UnitReach"/> that faces within 60° of the door, by the same rules as any: clear of every other way through,
+    /// of stairs and lifts, no room outside it.
+    /// </summary>
+    private static void UnitDoorways(InteriorLayout l, Footprint fp, int gf, ref int? before)
+    {
+        var u = new Vector2(MathF.Cos(l.Yaw), -MathF.Sin(l.Yaw));
+        var v = new Vector2(-u.Y, u.X);
+        foreach (var d in fp.Doors)
+        {
+            if (!d.Unit || d.Level != 0 || d.Width <= 0 || d.Vehicle) continue;
+            string key = new DoorKey(fp.Key, d.Slot).ToString();
+            if (l.Entrances.Any(e => e.Door == key)) continue;
+            var rel = new Vector2(d.Position.X - l.CenterX, d.Position.Z - l.CenterZ);
+            var o = new Vector2(d.Outward.X, d.Outward.Z);
+            var at = new Vector2(rel.Dot(u), rel.Dot(v));
+            var outward = new Vector2(o.Dot(u), o.Dot(v)).Normalized();
+            bool recessed = false;
+            var side = new Vector2(-outward.Y, outward.X);
+            // at the door, else beside it along the facade: past another doorway, or clear of the room's corner
+            for (int step = 0; step <= 12 && !recessed; step++)
+                foreach (float w in Widths(d))
+                    if (recessed = Recess(l, gf, d, key, at + side * ((step % 2 == 0 ? 1 : -1) * ((step + 1) / 2) * 0.25f), outward, w, ref before)) break;
+            if (recessed)
+            {
+                if (DoorWhy is { } done) done[key] = "a recess to a shop's door";
+                continue;
+            }
+            string? why = null;
+            foreach (float width in Widths(d))
+                if ((why = FitLate(l, gf, d, key, at, outward, width, UnitReach, UnitSlide, 0.5f, ref before)) == null) break;
+            if (DoorWhy is { } notes) notes[key] = why == null ? "a shop's doorway fitted" : $"{why}, {notes.GetValueOrDefault(key)}";
+        }
+    }
+
+    /// <summary>The widths tried for a shop's late doorway: the door's, then a narrow one.</summary>
+    private static float[] Widths(DoorSpot d) => [Math.Min(d.Width, 1.2f), Math.Min(d.Width, 0.9f)];
+
+    /// <summary>
+    /// Brings a room's wall in to a shop's door that stands inside the room (#3095): a recess as wide as the doorway and a
+    /// quarter metre each side, square to the door, from the first wall of the room out from it, the doorway in its back.
+    /// Only where that stretch of the wall has no way through, nothing of the stairs stands in it or just inside, and the
+    /// plan validates no worse with a shop's depth left behind the door; the windows it takes go.
+    /// </summary>
+    private static bool Recess(InteriorLayout l, int gf, DoorSpot d, string key, Vector2 at, Vector2 outward, float width, ref int? before)
+    {
+        var floor = l.Floors[gf];
+        var n = -outward;
+        var room = floor.Rooms.FirstOrDefault(r => r.Holds(at.X + n.X * 0.6f, at.Y + n.Y * 0.6f));
+        if (room == null || room.Piece || !(room.Type == RoomType.Shop || DiningRoom(room.Type))) return false;
+        var c = room.Corners();
+        var t = new Vector2(-outward.Y, outward.X);
+        float half = width / 2 + 0.25f;
+        // the first wall out from the door
+        int wall = -1;
+        float best = float.MaxValue;
+        for (int k = 0; k < c.Length; k++)
+        {
+            var (a, b) = (c[k], c[(k + 1) % c.Length]);
+            if (LineHit(at, outward, a, b) is not { } hit || hit < 0.05f || hit >= best) continue;
+            float along = (at + outward * hit - a).Dot(b - a) / (b - a).LengthSquared();
+            if (along is < 0 or > 1) continue;
+            (best, wall) = (hit, k);
+        }
+        if (wall < 0) return false;
+        var (wa, wb) = (c[wall], c[(wall + 1) % c.Length]);
+        float len = wa.DistanceTo(wb);
+        var dir = (wb - wa) / len;
+        // the recess's two sides, the one nearer the wall's start first
+        var (i0, i1) = t.Dot(dir) > 0 ? (at - t * half, at + t * half) : (at + t * half, at - t * half);
+        if (LineHit(i0, outward, wa, wb) is not { } h0 || LineHit(i1, outward, wa, wb) is not { } h1 || h0 < 0.05f || h1 < 0.05f || Math.Max(h0, h1) > UnitReach + 2) return false;
+        float s0 = (i0 + outward * h0 - wa).Dot(dir), s1 = (i1 + outward * h1 - wa).Dot(dir);
+        if (s0 < 0.15f || s1 > len - 0.15f || s1 - s0 < 0.3f) return false;
+        var ring = new List<Vector2>();
+        for (int k = 0; k < c.Length; k++)
+        {
+            ring.Add(c[k]);
+            if (k == wall) ring.AddRange([wa + dir * s0, i0, i1, wa + dir * s1]);
+        }
+        // the back wall, and a step behind it, inside the room; no other corner of the room in the recess
+        var quad = new[] { wa + dir * s0, i0, i1, wa + dir * s1 };
+        if (!RoomShapes.Contains(c, i0 + n * 0.3f) || !RoomShapes.Contains(c, i1 + n * 0.3f) || c.Any(q => RoomShapes.Contains(quad, q))) return false;
+        // whatever stands on that stretch of wall: windows go, a way through stays, and so does the wall
+        var on = room.Openings.Where(q => OnEdge(room, q, wall, (s0 + s1) / 2, (s1 - s0) / 2 + 0.1f)).ToList();
+        if (on.Any(q => q.Kind != OpeningKind.Window)) return false;
+        var taken = quad.Concat([i0 + n * 1.2f, i1 + n * 1.2f]).ToArray();
+        var box = new RectPlan(taken.Min(q => q.X), taken.Min(q => q.Y), taken.Max(q => q.X), taken.Max(q => q.Y));
+        if (floor.AllFlights().Any(f => f.Area().Overlaps(box)) || floor.Holes.Any(h => h.Overlaps(box))
+            || floor.Landings.Any(g => box.Overlaps(new RectPlan(g.X0, g.Z0, g.X1, g.Z1)))
+            || l.Lifts.Any(lift => box.Overlaps(new RectPlan(lift.X0, lift.Z0, lift.X1, lift.Z1)))) return false;
+
+        before ??= InteriorValidator.Validate(l).Count;
+        var (shape, openings) = (room.Shape, room.Openings.ToList());
+        var edges = openings.Select(q => (q.Edge, q.Center)).ToList();
+        room.Openings.RemoveAll(on.Contains);
+        // the walls after the recess move on by its four corners
+        foreach (var q in room.Openings)
+            if (q.Edge is int k && (k > wall || k == wall && q.Center > s0)) (q.Edge, q.Center) = (k + 4, k == wall ? q.Center - s1 : q.Center);
+        room.SetShape(ring);
+        var cut = new OpeningPlan
+        {
+            Edge = wall + 2, Center = half, Width = width, Kind = OpeningKind.Entry,
+            Top = Math.Min(Math.Min(d.Height, l.StoreyHeight - Slab - 0.15f), l.ClearOf(room) - 0.15f),
+        };
+        room.Openings.Add(cut);
+        var (spot, face, _) = room.WallFrame(cut);
+        var entrance = new EntrancePlan
+        {
+            Door = key, X = spot.X, Z = spot.Y, InX = -face.X, InZ = -face.Y, Width = width,
+            DoorX = d.Position.X, DoorY = d.Position.Y, DoorZ = d.Position.Z, DoorOutX = d.Outward.X, DoorOutZ = d.Outward.Z,
+            DoorWidth = d.Width, DoorHeight = d.Height, Hang = d.Hang, Vehicle = false,
+        };
+        l.Entrances.Add(entrance);
+        if (face.Dot(outward) > 0.99f && Behind(room, entrance).Depth >= ShopDepthMin && InteriorValidator.Validate(l).Count <= before) return true;
+        // it does not hold together: as it was
+        l.Entrances.Remove(entrance);
+        room.Shape = shape;
+        room.Openings.Clear();
+        room.Openings.AddRange(openings);
+        for (int k = 0; k < openings.Count; k++) (openings[k].Edge, openings[k].Center) = edges[k];
+        return false;
+    }
+
+    /// <summary>Cuts a doorway for a door the plan has none for, if a wall takes it and the plan validates no worse; null, or why not.</summary>
+    private static string? FitLate(InteriorLayout l, int gf, DoorSpot d, string key, Vector2 at, Vector2 outward, float width,
+        float reach, float slide, float facing, ref int? before)
+    {
+        float clear = l.StoreyHeight - Slab;
+        var cut = new OpeningPlan { Width = width, Top = Math.Min(d.Height, clear - 0.15f), Kind = OpeningKind.Entry };
+        if (!FitDoorway(l, gf, new RoomPlan(), cut, at, outward, out var room, out int edge, out float along, out var spot, out var normal, reach, slide, facing)) return "no doorway fits";
+        before ??= InteriorValidator.Validate(l).Count;
+        var removed = room.Openings.Where(q => q.Kind == OpeningKind.Window && OnEdge(room, q, edge, along, cut.Width / 2 + 0.2f)).ToList();
+        room.Openings.RemoveAll(removed.Contains);
+        var moved = new OpeningPlan { Width = cut.Width, Top = Math.Min(cut.Top, l.ClearOf(room) - 0.15f), Kind = OpeningKind.Entry };
+        var sd = Facing(normal);
+        if (room.Shape != null) (moved.Edge, moved.Center) = (edge, along);
+        else (moved.Side, moved.Center) = (sd, sd is Side.Front or Side.Back ? spot.X : spot.Y);
+        room.Openings.Add(moved);
+        var fitted = new EntrancePlan
+        {
+            Door = key, X = spot.X, Z = spot.Y, InX = -normal.X, InZ = -normal.Y, Width = cut.Width,
+            DoorX = d.Position.X, DoorY = d.Position.Y, DoorZ = d.Position.Z, DoorOutX = d.Outward.X, DoorOutZ = d.Outward.Z,
+            DoorWidth = d.Width, DoorHeight = d.Height, Hang = d.Hang, Vehicle = false,
+        };
+        l.Entrances.Add(fitted);
+        if (InteriorValidator.Validate(l).Count <= before) return null;
+        l.Entrances.Remove(fitted);
+        room.Openings.Remove(moved);
+        room.Openings.AddRange(removed);
+        return "invalid";
+    }
+
+    /// <summary>
+    /// What is wrong with where a street doorway is cut, for the survey (#3095): it crosses another opening of its room, or
+    /// just inside it is no longer inside the building's outline; null when neither.
+    /// </summary>
+    internal static string? DoorwayFault(InteriorLayout l, bool[,]? grid, EntrancePlan e)
+    {
+        var (room, cut) = EntryCut(l.GroundFloor.Rooms, new Vector2(e.X, e.Z));
+        if (room == null || cut == null) return null;
+        var at = room.WallFrame(cut).At;
+        foreach (var q in room.Openings)
+        {
+            if (q == cut) continue;
+            var qa = room.WallFrame(q).At;
+            // two openings of one wall: nearer than their half widths
+            if (Math.Abs((qa - at).Dot(new Vector2(e.InX, e.InZ))) < 0.05f && qa.DistanceTo(at) < (q.Width + cut.Width) / 2 - 0.01f) return $"crosses a {q.Kind} {qa.DistanceTo(at):F1} m along";
+        }
+        var inside = at + new Vector2(e.InX, e.InZ) * 0.5f;
+        return grid != null && !RoomShapes.Contains(RingsFor(l, grid), inside) ? "outside the outline" : null;
     }
 
     /// <summary>How many rooms of a plan no one can reach, as the validator counts them.</summary>
@@ -811,19 +986,22 @@ public static partial class InteriorGenerator
     /// through that wall and of a stair, a hole, a landing or a lift just inside. Never into a room no one
     /// walks in from the street (a bedroom, a bathroom: an arm's rooms are often those; in a block of flats
     /// anything but the stairs' lobby, a corridor or a shop) but the one it was in, which wins a tie.
+    /// A shop's own door is asked again with more <paramref name="reach"/>, <paramref name="slide"/> and turn (<see cref="UnitDoorways"/>).
     /// </summary>
     private static bool FitDoorway(InteriorLayout l, int f, RoomPlan from, OpeningPlan cut, Vector2 door, Vector2 outward,
-        out RoomPlan to, out int edge, out float u, out Vector2 at, out Vector2 normal)
+        out RoomPlan to, out int edge, out float u, out Vector2 at, out Vector2 normal, float reach = 0.6f, float slide = 0.8f, float facing = 0.76f)
     {
         (to, edge, u, at, normal) = (null!, -1, 0, default, default);
         var floor = l.Floors[f];
         float w = cut.Width, best = float.MaxValue;
         // in a block of flats a street door opens onto the stairs or a shop, never into a flat
         bool flats = l.Type is BuildingType.Apartments or BuildingType.MixedUse;
+        // a shop's own door: it may open into a venue's guest room, and slides along the wall to clear another way through
+        bool own = reach > 0.6f;
         foreach (var r in floor.Rooms)
         {
             if (r.Type is RoomType.Elevator or RoomType.Vault or RoomType.Shelter) continue;
-            if (r != from && (flats ? StreetRank(r) is < 0 or > 1
+            if (r != from && !(own && DiningRoom(r.Type)) && (flats ? StreetRank(r) is < 0 or > 1
                     : r.Type is RoomType.Bedroom or RoomType.GuestRoom or RoomType.Bathroom or RoomType.WC or RoomType.ToiletStall or RoomType.Laundry)) continue;
             var c = r.Corners();
             for (int k = 0; k < c.Length; k++)
@@ -834,26 +1012,58 @@ public static partial class InteriorGenerator
                 if (len < w + 0.5f) continue;
                 var along = (b - a) / len;
                 var n = new Vector2(along.Y, -along.X);
-                if (n.Dot(outward) < 0.76f) continue;
+                if (n.Dot(outward) < facing) continue;
                 float off = Math.Abs((door - a).Dot(n));
-                float t = (door - a).Dot(along), tc = Math.Clamp(t, w / 2 + 0.25f, len - w / 2 - 0.25f);
-                if (off > 0.6f || Math.Abs(t - tc) > 0.8f) continue;
-                float score = off + Math.Abs(t - tc) + (r == from ? 0 : 0.3f);
-                if (score >= best) continue;
-                var p = a + along * tc;
-                // a facade: no room outside it
-                var probe = p + n * 0.2f;
-                if (floor.Rooms.Any(q => q != r && q.Holds(probe.X, probe.Y))) continue;
-                if (r.Openings.Any(q => q != cut && q.Kind != OpeningKind.Window && OnEdge(r, q, k, tc, w / 2 + 0.3f))) continue;
-                var inner = new[] { p - along * (w / 2), p + along * (w / 2), p - along * (w / 2) - n * 1.2f, p + along * (w / 2) - n * 1.2f };
-                var box = new RectPlan(inner.Min(q => q.X), inner.Min(q => q.Y), inner.Max(q => q.X), inner.Max(q => q.Y));
-                if (floor.AllFlights().Any(fl => fl.Area().Overlaps(box)) || floor.Holes.Any(h => h.Overlaps(box))
-                    || floor.Landings.Any(g => box.Overlaps(new RectPlan(g.X0, g.Z0, g.X1, g.Z1)))
-                    || l.Lifts.Any(lift => box.Overlaps(new RectPlan(lift.X0, lift.Z0, lift.X1, lift.Z1)))) continue;
-                (best, to, edge, u, at, normal) = (score, r, k, tc, p, n);
+                // a wall exactly as long as the door needs: the two ends of its reach meet, and rounding may cross them
+                float near = w / 2 + 0.25f, t = (door - a).Dot(along);
+                for (int step = 0; step <= (own ? 12 : 0); step++)
+                {
+                    float tc = Math.Clamp(t + (step % 2 == 0 ? 1 : -1) * ((step + 1) / 2) * 0.25f, near, Math.Max(near, len - near));
+                    if (off > reach || Math.Abs(t - tc) > slide) continue;
+                    float score = off + Math.Abs(t - tc) + (r == from ? 0 : 0.3f);
+                    if (score >= best) continue;
+                    var p = a + along * tc;
+                    // a facade: no room outside it
+                    var probe = p + n * 0.2f;
+                    if (floor.Rooms.Any(q => q != r && q.Holds(probe.X, probe.Y))) continue;
+                    if (r.Openings.Any(q => q != cut && q.Kind != OpeningKind.Window && OnEdge(r, q, k, tc, w / 2 + 0.3f))) continue;
+                    var inner = new[] { p - along * (w / 2), p + along * (w / 2), p - along * (w / 2) - n * 1.2f, p + along * (w / 2) - n * 1.2f };
+                    var box = new RectPlan(inner.Min(q => q.X), inner.Min(q => q.Y), inner.Max(q => q.X), inner.Max(q => q.Y));
+                    if (floor.AllFlights().Any(fl => fl.Area().Overlaps(box)) || floor.Holes.Any(h => h.Overlaps(box))
+                        || floor.Landings.Any(g => box.Overlaps(new RectPlan(g.X0, g.Z0, g.X1, g.Z1)))
+                        || l.Lifts.Any(lift => box.Overlaps(new RectPlan(lift.X0, lift.Z0, lift.X1, lift.Z1)))) continue;
+                    (best, to, edge, u, at, normal) = (score, r, k, tc, p, n);
+                }
             }
         }
         return to != null;
+    }
+
+    /// <summary>The walls within 2 m of a door that face its way, and what is on each (<c>--reasons --rooms</c>).</summary>
+    private static string EdgesNear(InteriorLayout l, int f, Vector2 door, Vector2 outward, float w)
+    {
+        var floor = l.Floors[f];
+        var sb = new System.Text.StringBuilder();
+        foreach (var r in floor.Rooms)
+        {
+            var c = r.Corners();
+            for (int k = 0; k < c.Length; k++)
+            {
+                var (a, b) = (c[k], c[(k + 1) % c.Length]);
+                float len = a.DistanceTo(b);
+                if (len < 0.05f) continue;
+                var along = (b - a) / len;
+                var n = new Vector2(along.Y, -along.X);
+                float off = (door - a).Dot(n), t = (door - a).Dot(along);
+                if (n.Dot(outward) < 0.5f || Math.Abs(off) > 2 || t < -2 || t > len + 2) continue;
+                sb.Append(FormattableString.Invariant($"; {r.Type} wall {len:F1} m turned {n.Dot(outward):F2} off {off:F1} at {t:F1}:"));
+                foreach (var q in r.Openings.Where(q => q.Kind != OpeningKind.Window && OnEdge(r, q, k, Math.Clamp(t, 0, len), w / 2 + 0.3f)))
+                    sb.Append(FormattableString.Invariant($" {q.Kind} {q.Width:F1} m"));
+                var p = a + along * Math.Clamp(t, 0, len);
+                if (floor.Rooms.FirstOrDefault(q => q != r && q.Holds(p.X + n.X * 0.2f, p.Y + n.Y * 0.2f)) is { } outside) sb.Append($" {outside.Type} outside");
+            }
+        }
+        return sb.ToString();
     }
 
     /// <summary>Distance along a ray to the line through a and b (not only the segment), or null if parallel.</summary>

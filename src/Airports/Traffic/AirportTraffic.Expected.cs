@@ -117,7 +117,7 @@ public sealed partial class AirportTraffic
                 // on a whole sample of the clock
                 enters = new DateTime((enters.Ticks + TimeSpan.TicksPerSecond / 2 - 1) / (TimeSpan.TicksPerSecond / 2) * (TimeSpan.TicksPerSecond / 2), DateTimeKind.Utc);
                 var at = enters.AddSeconds(fly);
-                if (!Room(at, rail)) continue;
+                if (!Room(at, rail) || AtWork(use.Runway, at, rail)) continue;
                 if (Kept(stand, at)) break;
                 var a = new TrafficAircraft
                 {

@@ -205,6 +205,14 @@ public static class LandsideReader
                         case AreaPropType.Sidewalk: Surface(a.Vertices, a.Indices, a.Height, 3, AccessSurface.Sidewalk); break;
                         case AreaPropType.ParkingIsland: Surface(a.Vertices, a.Indices, a.Height, 3, AccessSurface.Blocked); break;
                     }
+                foreach (var b in roads.Parking)
+                {
+                    // (a street's bays are on its carriageway)
+                    if ((b.Flags & ParkingBayFlags.Kerbside) != 0) continue;
+                    double dx = -Math.Sin(b.Heading) * b.Depth / 2, dz = -Math.Cos(b.Heading) * b.Depth / 2;
+                    if (P(E(b.X - dx, b.Y, b.Z - dz)) is var tail && Near(tail))
+                        data.CarBays.Add(new AccessBay(tail, P(E(b.X + dx, b.Y, b.Z + dz)), b.Width / 2, (b.Flags & (ParkingBayFlags.Disabled | ParkingBayFlags.Blocked)) == 0));
+                }
                 // a crossing painted already: solid yellow bars by the profile's own colour
                 foreach (var p in roads.Paint)
                     if (p.Shape == PaintShape.Triangles && p.Type == PaintType.YellowSolid)
