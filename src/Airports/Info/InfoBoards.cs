@@ -41,16 +41,20 @@ public sealed class InfoSheet
 /// </summary>
 public sealed record InfoPlace(int Desks, int Belts, IReadOnlyDictionary<string, string> GateOfStand)
 {
-    /// <summary>The second country with a sector here (#3027), and what of the desks and belts is its: the last of them. Its flights are taken at those alone, the others at the rest.</summary>
+    /// <summary>The second country with a sector here (#3027), and what of the desks and belts is its: the last of them. A departure has the desks of its country's part, an arrival the belts of the part its gate is in.</summary>
     public SecondCountry? Second { get; init; }
     public int SectorDesks { get; init; }
     public int SectorBelts { get; init; }
     private IReadOnlySet<string> SectorGates { get; init; } = new HashSet<string>();
 
-    /// <summary>The sector a flight is taken in: the second country's for one inside that country, else null.</summary>
+    private IReadOnlySet<string> SectorRefs { get; init; } = new HashSet<string>();
+
+    /// <summary>The sector a departure is checked in in: the second country's for one inside that country, else null.</summary>
     public SecondCountry? SectorOf(Flight f) => Second?.Takes(f.Other.Country) == true ? Second : null;
-    /// <summary>The sector its gate is in.</summary>
-    public SecondCountry? GateSector(Flight f) => f.Stand is { } s && SectorGates.Contains(s) ? Second : null;
+    /// <summary>The sector its gate is in: where who lands comes out, follows the signs and finds the bags, wherever they come from.</summary>
+    public SecondCountry? GateSector(Flight f) => InSector(f.Stand, f.Gate) ? Second : null;
+    /// <summary>The same for a stand, or a gate's name where the stand is not of this building.</summary>
+    public bool InSector(string? stand, string? gate) => Second != null && (stand != null && GateOfStand.ContainsKey(stand) ? SectorGates.Contains(stand) : gate != null && SectorRefs.Contains(gate));
     public bool IsSectorDesk(int number) => SectorDesks > 0 && number > Desks - SectorDesks;
     public bool IsSectorBelt(int number) => SectorBelts > 0 && number > Belts - SectorBelts;
 
@@ -72,13 +76,14 @@ public sealed record InfoPlace(int Desks, int Belts, IReadOnlyDictionary<string,
         return new InfoPlace(Last("desks"), Last("belt"), plan.Gates.GroupBy(g => g.Stand, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Ref, StringComparer.Ordinal))
             { Second = plan.Second, SectorDesks = plan.Second == null ? 0 : Last("desks") - Last("desks", true), SectorBelts = plan.Second == null ? 0 : Last("belt") - Last("belt", true),
                 SectorGates = plan.Gates.Where(g => plan.Zones[g.Zone].Land != null).Select(g => g.Stand).ToHashSet(StringComparer.Ordinal),
+                SectorRefs = plan.Gates.Where(g => plan.Zones[g.Zone].Land != null).Select(g => g.Ref).ToHashSet(StringComparer.Ordinal),
                 Ways = [.. plan.Stations.Select(s => s.Way)], Dock = plan.Role == TerminalRole.Satellite };
     }
 
     public string? Gate(Flight f) => f.Stand is { } s && GateOfStand.TryGetValue(s, out string? gate) ? gate : f.Gate;
 
-    public int Belt(Flight f) => f.Belt <= 0 || Belts <= 0 ? f.Belt : Belt(f.Belt, SectorOf(f) != null);
-    /// <summary>A belt of the schedule as it is here, for one who comes from inside the second country or not.</summary>
+    public int Belt(Flight f) => f.Belt <= 0 || Belts <= 0 ? f.Belt : Belt(f.Belt, GateSector(f) != null);
+    /// <summary>A belt of the schedule as it is here, for one who lands at a gate of the second country's part or not.</summary>
     public int Belt(int number, bool second) => Belts <= 0 ? 0 : Round(Math.Max(1, number), Belts, SectorBelts, second);
 
     /// <summary>Whether a flight is taken at one of a row of desks.</summary>
@@ -135,7 +140,7 @@ public static class InfoBoards
     {
         bool arrive = way == FlightDirection.Arrival;
         var sheet = new InfoSheet { Lines = Flights + 2, Columns = [new(0.075f), new(0.2f), new(0.2f), new(0.095f), new(0.07f), new(0.36f)] };
-        var flights = sector ? book.Board(way, now, 8 * Flights * Pages).Where(f => site.SectorOf(f) != null).Take(Flights * Pages).ToList() : book.Board(way, now, Flights * Pages);
+        var flights = sector ? book.Board(way, now, 8 * Flights * Pages).Where(f => (arrive ? site.GateSector(f) : site.SectorOf(f)) != null).Take(Flights * Pages).ToList() : book.Board(way, now, Flights * Pages);
         int near = flights.Count(f => f.Scheduled <= now.AddHours(Ahead));
         int pages = Math.Clamp((near + Flights - 1) / Flights, 1, Pages), page = (int)(now.Ticks / (TimeSpan.TicksPerSecond * PageSeconds) % pages);
         string title = InfoWords.Of(arrive ? InfoWord.Arrivals : InfoWord.Departures, lang);
