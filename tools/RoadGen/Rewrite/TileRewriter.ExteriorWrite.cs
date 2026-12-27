@@ -776,6 +776,7 @@ public static partial class TileRewriter
             // a profile's guides (#2441, OTM Book 11 s. 3.8 p. 80): Ontario's only between two lanes of one turn; a free right
             // turn's street lines (#2381) are no guides and stay
             if (!centre && !rules.PaintsGuide(line.Kind, line.Move)) { stats.CoreLinesLeftOut++; continue; }
+            if (line.SingleLeft) stats.SingleLeftGuides++;   // (#2930) painted
             float dash = centre ? (line.Dashed ? 3f : 0f) : line.Dashed ? GuideDash : 0f, gap = centre ? (line.Dashed ? urban ? 3f : 6f : 0f) : line.Dashed ? GuideDash : 0f;
             // the line between the directions in the profile's colour (#2441: Ontario's yellow, the Swiss white)
             bool between = line.Kind == "centre";

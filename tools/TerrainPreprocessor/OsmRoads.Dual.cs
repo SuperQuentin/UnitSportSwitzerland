@@ -52,13 +52,13 @@ public static partial class OsmRoads
     /// <summary>What <see cref="MergeDualCarriageways"/> did, for the report.</summary>
     public sealed class DualStats
     {
-        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Crossings, Inner, OneCrossing, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks, OldTotals, SpeedsTaken;
+        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Crossings, Inner, OneCrossing, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks, OldTotals, SpeedsTaken, GapsFromNeighbours;
         public double Km;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
             $"  dual carriageways (#2439): {Candidates:N0} one-way candidates, {Paired:N0} paired; {Roads:N0} roads with a median merged from "
             + $"{KeptParts:N0} kept and {RemovedParts:N0} removed parts ({Km:F1} km); left divided: {LeftPartial:N0} roads with a partner only partly beside, "
-            + $"{LeftOdd:N0} with no two sides, {SkippedLinks:N0} links along a carriageway skipped (one carriageway on both sides), {BusLanes:N0} carriageways with a bus lane; carriageways with the old two-way road's lanes split {OldTotals:N0}, directions with no limit given their partner's {SpeedsTaken:N0}; crossing roads' nodes moved onto the middle {Moved:N0}, "
+            + $"{LeftOdd:N0} with no two sides, {SkippedLinks:N0} links along a carriageway skipped (one carriageway on both sides), {BusLanes:N0} carriageways with a bus lane; carriageways with the old two-way road's lanes split {OldTotals:N0}, directions with no limit given their partner's {SpeedsTaken:N0}, spans with no stretch beside the other side given a neighbour's gap or their ends' {GapsFromNeighbours:N0} (#2930); crossing roads' nodes moved onto the middle {Moved:N0}, "
             + $"runs across a median made one point {Collapsed:N0}, crossings of two merged roads made one point {Crossings:N0}, ways between a merged road's carriageways made part of it {Inner:N0}, crossings mapped on both carriageways made one {OneCrossing:N0}, ways left with no length dropped {Dropped:N0}, restrictions on a removed way {Restrictions:N0}\n");
     }
 
@@ -147,17 +147,30 @@ public static partial class OsmRoads
     /// </summary>
     private static int ThroughLanes(Dictionary<string, string> t, sbyte flow)
     {
+        var (left, right) = TurnOnlyLanes(t, flow);
+        return Math.Max(1, LaneCount(t) - left - right);
+    }
+
+    /// <summary>
+    /// A carriageway's lanes its <c>turn:lanes</c> marks left-only and right-only, where it lists one entry per lane (none otherwise);
+    /// never all of them (one runs on).
+    /// </summary>
+    internal static (int Left, int Right) TurnOnlyLanes(Dictionary<string, string> t, sbyte flow)
+    {
         int lanes = LaneCount(t);
         var turns = ForTraffic(t, "turn:lanes", flow).Split('|');
-        if (turns.Length != lanes) return lanes;
-        int aux = 0;
+        if (turns.Length != lanes) return (0, 0);
+        int left = 0, right = 0;
         foreach (var lane in turns)
         {
             var moves = lane.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (moves.Length == 0) continue;
-            if (moves.All(m => m is "left" or "slight_left" or "sharp_left" or "reverse") || moves.All(m => m is "right" or "slight_right" or "sharp_right")) aux++;
+            if (moves.All(m => m is "left" or "slight_left" or "sharp_left" or "reverse")) left++;
+            else if (moves.All(m => m is "right" or "slight_right" or "sharp_right")) right++;
         }
-        return Math.Max(1, lanes - aux);
+        if (left + right >= lanes) right = Math.Max(0, lanes - 1 - left);
+        if (left >= lanes) left = lanes - 1;
+        return (left, right);
     }
 
     /// <summary>A carriageway's lane width: OSM's <c>width</c> shared by its lanes, else the profile's at its limit (3.3 m without one).</summary>
@@ -195,7 +208,10 @@ public static partial class OsmRoads
         Bands(bwdKerb, right: false);
         if (Lane(bwdKerb)) strips.Add(new(StripKind.BikeLane, BikeLaneCm, -1));
         for (int i = 0; i < nb; i++) strips.Add(new(StripKind.CarLane, Cm(wb), -1));
-        strips.Add(new(StripKind.Island, Cm(Math.Clamp(median, MedianMinM, MedianMaxM))));
+        // (#2930) the left-only lanes lie by the median: the island takes their width too, and the junction planner's pocket takes
+        // it back out of the island at the mouth (the median giving way to the turn lane), leaving the real median beside it
+        double leftLanes = TurnOnlyLanes(fwd, fwdKerb.Flow).Left * wf + TurnOnlyLanes(bwd, bwdKerb.Flow).Left * wb;
+        strips.Add(new(StripKind.Island, Cm(Math.Clamp(median, MedianMinM, MedianMaxM) + leftLanes)));
         for (int i = 0; i < nf; i++) strips.Add(new(StripKind.CarLane, Cm(wf), 1));
         if (Lane(fwdKerb)) strips.Add(new(StripKind.BikeLane, BikeLaneCm, 1));
         Bands(fwdKerb, right: true);
@@ -555,6 +571,79 @@ public static partial class OsmRoads
         return segs;
     }
 
+    /// <summary>The ends of a side's ways that no other way of that side continues from (by node).</summary>
+    private static HashSet<(double E, double N)> OpenEnds(List<Part> parts)
+    {
+        var count = new Dictionary<long, int>();
+        foreach (var o in parts)
+            foreach (long r in (ReadOnlySpan<long>)[o.Refs[0], o.Refs[^1]]) count[r] = count.GetValueOrDefault(r) + 1;
+        var open = new HashSet<(double, double)>();
+        foreach (var o in parts)
+        {
+            if (count[o.Refs[0]] == 1) open.Add((o.E[0], o.N[0]));
+            if (count[o.Refs[^1]] == 1) open.Add((o.E[^1], o.N[^1]));
+        }
+        return open;
+    }
+
+    /// <summary>
+    /// Whether the nearest point <paramref name="q"/> of the other side is one of its ways' open ends, off which the point lies along
+    /// the way rather than beside it (#2930): no gap is read there.
+    /// </summary>
+    private static bool OffOpenEnd(List<Seg> segs, HashSet<(double E, double N)> openEnds, double e, double n, (double E, double N, double D, int Part) q)
+    {
+        if (q.Part < 0 || q.D < 1e-6 || !openEnds.Contains((q.E, q.N))) return false;
+        foreach (var s in segs)
+        {
+            if (s.Part != q.Part) continue;
+            bool atStart = s.Ae == q.E && s.An == q.N, atEnd = s.Ae + s.De == q.E && s.An + s.Dn == q.N;
+            if (!atStart && !atEnd) continue;
+            // the point lies past the end along the way: the line to it within 60 degrees of the way's direction there
+            double cos = ((e - q.E) * s.De + (n - q.N) * s.Dn) / (q.D * Math.Sqrt(s.Len2));
+            return Math.Abs(cos) > 0.5;
+        }
+        return false;
+    }
+
+    /// <summary>The gap of the nearest span of the same way with one (#2930).</summary>
+    private static double? NeighbourGap(List<MergedSpan> spans, int i)
+    {
+        for (int d = 1; d < spans.Count; d++)
+            foreach (int j in (ReadOnlySpan<int>)[i - d, i + d])
+                if (j >= 0 && j < spans.Count && !double.IsNaN(spans[j].GapM)) return spans[j].GapM;
+        return null;
+    }
+
+    /// <summary>The gap a kept way of the same road meeting this one's start (or end) reads at that node (#2930).</summary>
+    private static double? MeetingGap(List<Part> kept, int k, bool atStart)
+    {
+        long node = atStart ? kept[k].Refs[0] : kept[k].Refs[^1];
+        for (int j = 0; j < kept.Count; j++)
+        {
+            if (j == k || kept[j].Merged is not { Count: > 0 } spans) continue;
+            if (kept[j].Refs[0] == node && !double.IsNaN(spans[0].GapM)) return spans[0].GapM;
+            if (kept[j].Refs[^1] == node && !double.IsNaN(spans[^1].GapM)) return spans[^1].GapM;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The distance between the two sides' centre lines (as OSM draws them) at a span's ends, the nearer (#2930: a short piece with no
+    /// neighbour, the coordinator's rule); at least <see cref="PairMinM"/>.
+    /// </summary>
+    private static double EndsGap(Part p, MergedSpan span, List<Seg> keptSegs, List<Seg> otherSegs)
+    {
+        double best = double.MaxValue;
+        foreach (double s in (ReadOnlySpan<double>)[span.From, span.To])
+        {
+            var (ce, cn, _, _) = At(p, s);
+            var own = Nearest(keptSegs, ce, cn);
+            var far = Nearest(otherSegs, ce, cn);
+            if (own.Part >= 0 && far.Part >= 0) best = Math.Min(best, Math.Sqrt(Sq(own.E - far.E) + Sq(own.N - far.N)));
+        }
+        return best == double.MaxValue ? PairMinM : Math.Max(PairMinM, best);
+    }
+
     private static (double E, double N, double D, int Part) Nearest(List<Seg> segs, double e, double n)
     {
         (double, double, double, int) best = (e, n, double.MaxValue, -1);
@@ -592,6 +681,7 @@ public static partial class OsmRoads
     {
         var otherSegs = Segments(other);
         var keptSegs = Segments(kept);
+        var openEnds = OpenEnds(other);
         var mids = new (double[] E, double[] N)[kept.Count];
         for (int k = 0; k < kept.Count; k++)
         {
@@ -658,14 +748,16 @@ public static partial class OsmRoads
             }
             SetPlan(region, p, e.ToArray(), n.ToArray(), ids.ToArray());
 
-            // the other side's ways along it, every 5 m: runs of the same way are its spans; the gap is twice the middle's distance to it
+            // the other side's ways along it, every 5 m: runs of the same way are its spans; the gap is twice the middle's distance to it,
+            // read only where the other side runs alongside (#2930: off a way's open end, a junction's short piece read the gap to where
+            // the other side's way began round the corner, Catherine St's 9 m median where OSM's two lines lie 8 m apart)
             var samples = new List<(double S, int Part, double Gap)>();
             for (double s = 0; ; s += SpanStepM)
             {
                 s = Math.Min(s, p.Length);
                 var (ce, cn, _, _) = At(p, s);
                 var q = Nearest(otherSegs, ce, cn);
-                samples.Add((s, q.Part, 2 * q.D));
+                samples.Add((s, q.Part, OffOpenEnd(otherSegs, openEnds, ce, cn, q) ? double.NaN : 2 * q.D));
                 if (s >= p.Length) break;
             }
             var spans = new List<MergedSpan>();
@@ -675,13 +767,31 @@ public static partial class OsmRoads
                 if (i < samples.Count && samples[i].Part == samples[start].Part) continue;
                 double from = start == 0 ? 0 : (samples[start - 1].S + samples[start].S) / 2;
                 double to = i == samples.Count ? p.Length : (samples[i - 1].S + samples[i].S) / 2;
-                var gaps = samples.Skip(start).Take(i - start).Select(x => x.Gap).Order().ToList();
+                var gaps = samples.Skip(start).Take(i - start).Select(x => x.Gap).Where(g => !double.IsNaN(g)).Order().ToList();
                 if (samples[start].Part >= 0 && to - from > 1e-3)
-                    spans.Add(new MergedSpan(from, to, other[samples[start].Part], gaps[gaps.Count / 2]));
+                    spans.Add(new MergedSpan(from, to, other[samples[start].Part], gaps.Count > 0 ? gaps[gaps.Count / 2] : double.NaN));
                 start = i;
             }
             if (spans.Count == 0) spans.Add(new MergedSpan(0, p.Length, other[0], PairMinM));
             p.Merged = spans;
+        }
+        // a span with no sample alongside the other side: its neighbour's gap on the same road (the way's own spans, then a kept way
+        // meeting it), else the two centre lines' distance at its ends, the nearer (#2930)
+        for (int k = 0; k < kept.Count; k++)
+        {
+            var spans = kept[k].Merged!;
+            for (int i = 0; i < spans.Count; i++)
+                if (double.IsNaN(spans[i].GapM))
+                {
+                    stats.GapsFromNeighbours++;
+                    double gap = NeighbourGap(spans, i) ?? MeetingGap(kept, k, i == 0) ?? EndsGap(kept[k], spans[i], keptSegs, otherSegs);
+                    spans[i] = spans[i] with { GapM = gap };
+                }
+        }
+        for (int k = 0; k < kept.Count; k++)
+        {
+            var p = kept[k];
+            var spans = p.Merged!;
             p.OwnTags = p.Tags;
             var main = spans.MaxBy(s => s.To - s.From)!;
             var x0 = MergedSection(p.OwnTags, p.Kerb!.Value, main.Backward.Tags, main.Backward.Kerb!.Value, main.GapM, region.Rules);

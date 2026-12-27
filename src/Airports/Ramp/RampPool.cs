@@ -350,7 +350,8 @@ public sealed class RampRows
     private readonly ServiceRoads _roads;
     private readonly ApronBuses? _buses;
     /// <summary>Where nothing is parked, and where nobody drives to a row either.</summary>
-    private readonly List<RampBox> _kept = [], _closed = [];
+    private readonly BoxGrid _kept = new();
+    private readonly List<RampBox> _closed = [];
     private readonly List<(RampBox Row, RampBox Aisles)> _rows = [];
     private readonly List<(RampBox Box, RampPose Front, float Wide)> _lines = [];
     /// <summary>Where none got out and in: a narrower row does not either.</summary>
@@ -390,9 +391,9 @@ public sealed class RampRows
     public RampRows(ServiceRoads roads, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)> solid, IReadOnlyList<RampBox> kept, ApronBuses? buses = null)
     {
         (_roads, _buses) = (roads, buses);
-        _kept.AddRange(kept);
+        foreach (var k in kept) _kept.Add(k);
         var site = roads.Site;
-        _kept.AddRange(Kept(site));
+        foreach (var k in Kept(site)) _kept.Add(k);
         foreach (var g in site.Gates) _kept.Add(new RampBox(ServiceRoads.Pose(g.At, g.Facing), 1, 26, 16));
         foreach (var (at, heading, half, across) in solid)
         {
@@ -417,6 +418,34 @@ public sealed class RampRows
         {
             var p = ServiceRoads.Pose(s.At, s.Heading).Move(-RampYard.Largest(s.Size).Length - 14);
             _hubs.Add(new RampPose(p.At, RampPose.Wrap(p.Heading + MathF.PI / 2)));
+        }
+    }
+
+    /// <summary>Boxes by the squares they may touch: a search asks for those near a place a hundred thousand times.</summary>
+    private sealed class BoxGrid
+    {
+        private const float Square = 32, Gap = 1;
+        private readonly Dictionary<(int, int), List<RampBox>> _in = new();
+        private static readonly List<RampBox> None = [];
+
+        public void Add(RampBox b)
+        {
+            for (int y = (int)MathF.Floor((b.At.Y - b.Reach - Gap) / Square); y <= (int)MathF.Floor((b.At.Y + b.Reach + Gap) / Square); y++)
+                for (int x = (int)MathF.Floor((b.At.X - b.Reach - Gap) / Square); x <= (int)MathF.Floor((b.At.X + b.Reach + Gap) / Square); x++)
+                {
+                    // along a long lane only the squares it touches
+                    if (!b.Touches(new RampBox(new Vector2((x + 0.5f) * Square, (y + 0.5f) * Square), Vector2.Down, Square / 2, Square / 2), Gap)) continue;
+                    if (!_in.TryGetValue((x, y), out var l)) _in[(x, y)] = l = [];
+                    l.Add(b);
+                }
+        }
+
+        /// <summary>All that may touch a box, some more than once.</summary>
+        public IEnumerable<RampBox> Near(RampBox b)
+        {
+            for (int y = (int)MathF.Floor((b.At.Y - b.Reach) / Square); y <= (int)MathF.Floor((b.At.Y + b.Reach) / Square); y++)
+                for (int x = (int)MathF.Floor((b.At.X - b.Reach) / Square); x <= (int)MathF.Floor((b.At.X + b.Reach) / Square); x++)
+                    foreach (var k in _in.GetValueOrDefault((x, y), None)) yield return k;
         }
     }
 
@@ -502,7 +531,7 @@ public sealed class RampRows
                 float far = at.DistanceTo(near);
                 if (far > Far || !_roads.Quiet(at)) continue;
                 bool shut = false;
-                foreach (var k in _kept) if (k.Has(at)) { shut = true; break; }
+                foreach (var k in _kept.Near(new RampBox(at, Vector2.Down, 0, 0))) if (k.Has(at)) { shut = true; break; }
                 if (shut) continue;
                 float wall = ByWall, heading = 0;
                 foreach (var (a, b) in _walls)
@@ -547,12 +576,12 @@ public sealed class RampRows
 
     private bool Good(in RampBox body, in RampBox aisles, in RampPose front, float deep, float wide, float high)
     {
-        foreach (var k in _kept) if (k.Touches(body, 0.5f)) return false;
-        foreach (var k in _closed) if (k.Touches(aisles, 0.5f)) return false;
         foreach (var (row, their) in _rows) if (row.Touches(aisles, 0.5f) || their.Touches(body, 0.5f)) return false;
         for (float y = 0; y <= deep + 0.1f; y += deep / MathF.Ceiling(deep / 3))
             for (float x = -wide / 2; x <= wide / 2 + 0.1f; x += MathF.Max(1, wide / 6))
                 if (!_roads.Quiet(front.Move(-y, x).At)) return false;
+        foreach (var k in _kept.Near(body)) if (k.Touches(body, 0.5f)) return false;
+        foreach (var k in _closed) if (k.Touches(aisles, 0.5f)) return false;
         for (float x = -wide / 2; x <= wide / 2 + 0.1f; x += MathF.Max(1, wide / 6))
             for (float y = 3; y <= Aisle; y += 4)
                 if (!_roads.Paved(front.Move(y, x).At) || !_roads.Paved(front.Move(-deep - y, x).At)) return false;

@@ -689,6 +689,7 @@ public partial class ConcertService : Node
     public override void _Process(double delta)
     {
         ConcertMvrTool.Pump();
+        PumpNewSongs();
         if (_server || Input == null) return;
         int stadium = LocalStadium();
         double now = RealClock.Now;

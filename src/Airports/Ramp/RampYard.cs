@@ -137,16 +137,18 @@ public sealed class RampYard
     }
 
     /// <summary>Every stand's yard that passengers' or cargo aircraft use.</summary>
-    /// <param name="solid">What else stands on the apron: the jet bridges (<see cref="Bridges.SiteBridges.Standing"/>).</param>
+    /// <param name="solid">What else stands on the apron: the jet bridges (<see cref="Bridges.SiteBridges.Standing"/>); the floodlight masts it knows.</param>
     /// <param name="rows">What is parked on the aprons, in the airport's plane.</param>
     public static List<RampYard> Of(AirportSite site, Func<SiteStand, RampStand> gives, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)>? solid = null, IReadOnlyList<RampBox>? rows = null)
     {
         var stands = site.Stands.Where(s => s.Use is ApronUse.Passenger or ApronUse.Cargo).OrderBy(s => s.Id, StringComparer.Ordinal).ToList();
         var yards = new RampYard[stands.Count];
+        const float foot = ServiceRoads.Mast;
+        solid = [.. solid ?? [], .. Airfield.AirfieldLights.MastsOf(site).Select(m => (m.At, m.Heading, foot, foot))];
         System.Threading.Tasks.Parallel.For(0, stands.Count, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(System.Environment.ProcessorCount / 4, 1, 4) }, i =>
         {
             var (stand, stop) = (stands[i], ServiceRoads.Pose(stands[i].At, stands[i].Heading));
-            var ground = GroundOf(site, stand, solid ?? []);
+            var ground = GroundOf(site, stand, solid);
             foreach (var b in rows ?? [])
                 if (b.At.DistanceTo(stop.At) < RampGround.Reach * 1.5f)
                 {

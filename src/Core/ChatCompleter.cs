@@ -265,7 +265,7 @@ public sealed class ChatCompleter
                 options = argIndex switch
                 {
                     0 => ["join", "host", "release", "status", "song", "track", "cue", "input", "patch", "debug", "export", "import", "rigs", "videos", "xchange", "view", "ndi", "snap", "record", "camera", "desk", "volume"],
-                    1 when sub == "song" => ["list", "library", "next", "prev", "restart", "seek", "up", "down", "add", "remove", "shuffle", "stop", "play", "pa", "auto"],
+                    1 when sub == "song" => ["list", "library", "next", "prev", "restart", "seek", "up", "down", "add", "new", "remove", "shuffle", "stop", "play", "pa", "auto"],
                     1 when sub == "camera" => ["take", "leave", "list"],
                     1 when sub == "record" => ["start", "stop", "folder"],
                     2 or 3 when sub == "record" => ["720", "1080"],
