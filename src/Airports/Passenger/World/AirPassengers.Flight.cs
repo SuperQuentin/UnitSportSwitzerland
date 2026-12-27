@@ -250,14 +250,17 @@ public partial class AirPassengers
         if (_goal is not { } goal || _leaving) return;
         // (the teleporter moves whoever has the view: never the camera of the loading screen)
         if (_me() is not { } p || !IsInstanceValid(p) || Teleporter.Instance?.ActiveTarget() != p) return;
-        if (!p.Placed && !p.Aboard && GameClock.Now - _toldAt < InWorldSeconds) return;
+        if (!_noGround && !p.Placed && !p.Aboard && GameClock.Now - _toldAt < InWorldSeconds) return;
         _leaving = true;
-        TravelCurtain.Play("", $"Arriving in {goal.Name}", Leave, () => _goal == null && _landing == null);
+        // (back from a place without ground: it is dark still, and nobody sees the sky they hang in)
+        if (_noGround && TravelCurtain.Instance is { Running: true }) Leave();
+        else TravelCurtain.Play("", $"Arriving in {goal.Name}", Leave, () => _goal == null && _landing == null && !_noGround);
     }
 
     /// <summary>Under the curtain: out of the aircraft, and there.</summary>
     private void Leave()
     {
+        _noGround = false;
         if (_goal is not { } goal || _me() is not { } p || !IsInstanceValid(p)) { _goal = null; return; }
         p.LeaveDeck();
         if (goal.Airport.Length == 0) { _goal = null; OnTheGround(goal); return; }
@@ -275,6 +278,8 @@ public partial class AirPassengers
 
     /// <summary>On the way down to the ground of this place: the curtain stays shut until there is one.</summary>
     private Goal? _landing;
+    /// <summary>None came, and the way back is asked for: the body hangs unplaced, which is not the wait of somebody who joins.</summary>
+    private bool _noGround;
 
     /// <summary>The jump has ended: on ground, or none came and the body hangs where it was put to wait for it.</summary>
     private void Landed()
@@ -283,7 +288,9 @@ public partial class AirPassengers
         _landing = null;
         if (_me() is not { } p || !IsInstanceValid(p) || p.Terrain?.TryGetSurface(p.GlobalPosition, out _) != false) return;
         GD.Print($"[passenger] no ground near {g.Name}");
-        if (g.Airport.Length == 0) Request(PassengerAsk.NoGround);
+        if (g.Airport.Length > 0) return;
+        _noGround = true;
+        Request(PassengerAsk.NoGround);
     }
 
     public override void _PhysicsProcess(double delta)

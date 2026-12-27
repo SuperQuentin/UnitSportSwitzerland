@@ -189,6 +189,7 @@ public partial class AirPassengers
     private void TakeAnswer(PassengerAsk what, PassengerAnswer answer)
     {
         if (what == PassengerAsk.Down) return;
+        if (what == PassengerAsk.NoGround && answer != PassengerAnswer.Ok) _noGround = false;
         if (answer == PassengerAnswer.Ok && _print && what is PassengerAsk.CheckIn or PassengerAsk.AnotherSeat && answer == PassengerAnswer.Ok) Print();
         if (what != PassengerAsk.Buy) _print = false;
         Tell(Say(what, answer, Record));

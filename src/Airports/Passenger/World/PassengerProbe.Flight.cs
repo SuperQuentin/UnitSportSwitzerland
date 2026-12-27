@@ -220,8 +220,17 @@ public partial class PassengerProbe
             Expect(await Until(OnGround, 240) && Home() > 50_000, F($"on the ground near {city} (height {Me!.GlobalPosition.Y:0}, {Home() / 1000:0} km from an airport of this world)"));
             return;
         }
-        Expect(await Until(() => Air!.Fields.Min(f => Me!.Global.HorizontalDistanceTo(f.At)) < 3000 && OnGround(), 120),
-            F($"no ground near {city} in this world: back at the airport, on the ground (height {Me!.GlobalPosition.Y:0})"));
+        // (looked at only where they ended up, it hid a minute in the sky at 4800 m with the curtain open)
+        double sky = 0;
+        bool home = false;
+        for (double end = GameClock.Now + 120, last = GameClock.Now; !home && GameClock.Now < end; last = GameClock.Now)
+        {
+            await Seconds(0.05);
+            home = Air!.Fields.Min(f => Me!.Global.HorizontalDistanceTo(f.At)) < 3000 && OnGround();
+            if (!home && Me is { Placed: false } && Adventure.Navigation.TravelCurtain.Instance is not { Running: true }) sky += GameClock.Now - last;
+        }
+        Expect(home, F($"no ground near {city} in this world: back at the airport, on the ground (height {Me!.GlobalPosition.Y:0})"));
+        Expect(sky < 0.5, F($"and hung in the sky unseen, behind the curtain ({sky:0.0} s in the open)"));
     }
 
     /// <summary>To the gate of an airport of this world, in the aircraft.</summary>
@@ -336,8 +345,10 @@ public partial class PassengerProbe
         double Off() => Me is { Origin: not null } me && Air is { Fields.Count: > 0 } air ? air.Fields.Min(f => me.Global.HorizontalDistanceTo(f.At)) : -1;
         await Until(() => Desk.Record.Step == PassengerStep.Flying, 20);
         bool air = s_off == "air";
-        Expect(await Until(() => Off() is >= 0 and var m && (air ? m > 50_000 : m < 3000) && !Me!.Aboard && Desk.Record.Step == PassengerStep.None, 90),
-            F($"back from {(air ? "the air: at the destination" : "the taxiway: at the airport")} ({Off() / 1000:0.0} km from it, journey {Desk.Record.Step})"));
+        // (a world that ends at its airport has them back there at once: that they were sent at all is the curtain it played)
+        bool sent = air && CmdArgs.Has("--world");
+        Expect(await Until(() => Off() is >= 0 and var m && (sent ? Adventure.Navigation.TravelCurtain.Instance is { Played: > 0 } : air ? m > 50_000 : m < 3000) && !Me!.Aboard && Desk.Record.Step == PassengerStep.None, 90),
+            F($"back from {(air ? "the air: sent to the destination" : "the taxiway: at the airport")} ({Off() / 1000:0.0} km from it, journey {Desk.Record.Step})"));
         if (air) await Down("the destination");
         else await Until(() => Me!.Placed && Me.IsOnFloor(), 40);
         await Seconds(4);
