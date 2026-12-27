@@ -40,6 +40,9 @@ public sealed class BookSource(FlightPlanBook book) : IFlightSource
 /// <b>Runways</b> are held: by a landing from its clearance until the whole aircraft is off, by a departure from lining up until it has
 /// lifted off, by one crossing until it is over. Runways that cross are held together.
 /// </para>
+/// <para>
+/// <b>What stays on a taxiway</b> holds up one aircraft, not the airport: <c>AirportTraffic.Held.cs</c> (#2916).
+/// </para>
 /// </summary>
 public sealed partial class AirportTraffic
 {
@@ -138,10 +141,14 @@ public sealed partial class AirportTraffic
         _due.Clear();
         _leaving.Clear();
         _keep.Clear();
+        _places.Clear();
+        _aside.Clear();
+        Tell();
         _events.Clear();
         _debt = 0;
         foreach (var u in _use) u.Clear();
         Array.Clear(_lastOff);
+        _visitors.Clear();
         Now = now.AddMinutes(-Before);
         _look = _wind = default;
         if (Map.Runways.Count == 0) { Now = now; return; }
@@ -183,14 +190,28 @@ public sealed partial class AirportTraffic
         if (Map.Runways.Count == 0) return;
         if (Now >= _look) { _look = Now.AddSeconds(10); Look(); }
         if (Now >= _wind) { _wind = Now.AddSeconds(60); Rethink(); }
+        if (Now >= _heldLook) { _heldLook = Now.AddSeconds(1); Held(); }
         Inbound();
+        Bridges();
         Outbound();
+        Visit();
+        // somebody has got onto the runway of one cleared to land: round again, while it still can
+        if (_obstacles.Count > 0)
+            for (int i = _movers.Count - 1; i >= 0; i--)
+                if (_movers[i] is { Phase: TrafficPhase.Approach, Cleared: true } a && a.Rail!.Threshold - a.S > Decide && RunwayObstructed(a.Runway, a.End!))
+                {
+                    LeaveOrder(a);
+                    foreach (var u in _use) u.RemoveAll(x => x.Who == a);
+                    (a.Cleared, a.Obstructed, a.Refused) = (false, false, "runway obstructed");
+                    GoRound(a);
+                }
         // the first in the order first: the later ones see where it is now
         for (int i = 0; i < _movers.Count; i++) Roll(_movers[i], i, dt);
         for (int i = _all.Count - 1; i >= 0; i--)
         {
             var a = _all[i];
-            if (a.Rail != null && !_movers.Contains(a)) Fly(a, dt);
+            if (a.Aside) a.Stopped += dt;
+            else if (a.Rail != null && !_movers.Contains(a)) Fly(a, dt);
         }
         for (int r = 0; r < _use.Length; r++) _use[r].RemoveAll(u => Done(u.Who, u.Use, r));
         for (int i = _movers.Count - 1; i >= 0; i--) Arrived(_movers[i]);
@@ -228,7 +249,7 @@ public sealed partial class AirportTraffic
         // a departure whose aircraft never came, or that is all that is known of it
         foreach (var f in _leaving)
         {
-            if (_all.Any(a => a.Departure?.Id == f.Id || f.Turn != null && a.Arrival?.Id == f.Turn) || f.Turn != null && _due.Any(d => d.Id == f.Turn)) continue;
+            if (_all.Any(a => a.Departure?.Id == f.Id || f.Turn != null && a.Arrival?.Id == f.Turn && !a.Aside) || f.Turn != null && _due.Any(d => d.Id == f.Turn)) continue;
             if (Now < f.Blocks.AddMinutes(-f.Aircraft.Turnaround - 10)) continue;
             var stand = _stands[f.Stand!];
             if (!Free(stand, null)) { if (Now < f.Blocks || Another(f.Aircraft, null) is not { } spare) continue; stand = spare; }
@@ -239,7 +260,7 @@ public sealed partial class AirportTraffic
         for (int i = _all.Count - 1; i >= 0; i--)
         {
             var a = _all[i];
-            if (a.Phase != TrafficPhase.Parked || a.Departure != null || Now < a.Since.AddMinutes(a.Kind.Turnaround + 10)) continue;
+            if (a.Phase != TrafficPhase.Parked || a.Departure != null || Now < a.Since.AddMinutes(a.Kind.Turnaround + 10) || !BridgeClear(a)) continue;
             bool needed = _due.Concat(_leaving).Any(f => f.Stand == a.Stand.Id && f.Blocks < Now.AddMinutes(12));
             if (needed || Watched?.Invoke(a.Stand.At.X, a.Stand.At.Y) != true) _all.RemoveAt(i);
         }
@@ -264,26 +285,29 @@ public sealed partial class AirportTraffic
     {
         foreach (var a in _all)
         {
-            if (a == but || a.Leaving && (a.Phase != TrafficPhase.Push || a.S > 30)) continue;
+            if (a == but || a.Aside || a.Leaving && (a.Phase != TrafficPhase.Push || a.S > 30)) continue;
             if (a.Stand == stand || a.Stand.Excludes?.Contains(stand.Id) == true || stand.Excludes?.Contains(a.Stand.Id) == true) return false;
         }
         return true;
     }
 
     /// <summary>Another stand it fits, free and not needed soon: the smallest, then the nearest to its own.</summary>
-    private SiteStand? Another(AircraftKind kind, SiteStand? own)
+    private SiteStand? Another(AircraftKind kind, SiteStand? own) => Others(kind, own).MinBy(o => o.Cost).Stand;
+
+    private IEnumerable<(SiteStand Stand, double Cost)> Others(AircraftKind kind, SiteStand? own)
     {
-        SiteStand? best = null;
-        double cost = double.PositiveInfinity;
         foreach (var s in _stands.Values)
         {
-            if (s == own || (int)s.Size < (int)kind.Size || Usable?.Contains(s.Id) == false || !Free(s, null)) continue;
+            var size = _sizes.GetValueOrDefault(s.Id, s.Size);
+            if (s == own || (int)size < (int)kind.Size || Usable?.Contains(s.Id) == false || !Free(s, null)) continue;
             if (_due.Concat(_leaving).Any(f => f.Stand == s.Id && f.Blocks < Now.AddMinutes(kind.Turnaround + 25))) continue;
-            double c = (int)s.Size * 1000 + (own != null ? s.At.DistanceTo(own.At) : 0);
-            if (c < cost) (best, cost) = (s, c);
+            yield return (s, (int)size * 1000 + (own != null ? s.At.DistanceTo(own.At) : 0));
         }
-        return best;
     }
+
+    /// <summary>What may stand on the stands (<see cref="SiteFacilities.Standing"/>): other ways than the usual ones keep clear of it.</summary>
+    public IReadOnlyList<(string Stand, AircraftCode Size, Footprint At)> Standing { init { Planner.Standing = value; foreach (var s in value) _sizes[s.Stand] = s.Size; } }
+    private readonly Dictionary<string, AircraftCode> _sizes = new(StringComparer.Ordinal);
 
     /// <summary>The stands flights may be given (<see cref="SiteFacilities"/>); null for all.</summary>
     public IReadOnlySet<string>? Usable { get; init; }
@@ -362,13 +386,14 @@ public sealed partial class AirportTraffic
     }
 
     /// <summary>Whether a departure has waited this long, minutes: arrivals then leave it room.</summary>
-    private bool Waiting(double minutes) => _all.Any(a => a.Phase == TrafficPhase.HoldShort && a.Stopped > minutes * 60
-        || a.Phase == TrafficPhase.Parked && a.ToldToWait && a.Departure is { } d && Now > d.Blocks.AddMinutes(minutes) && !a.Obstructed);
+    private bool Waiting(double minutes) => _all.Any(a => a.Phase == TrafficPhase.HoldShort && a.Stopped > minutes * 60 && !a.Aside
+        || a.Phase == TrafficPhase.Parked && a.ToldToWait && a.Departure is { } d && Now > d.Blocks.AddMinutes(minutes) && !a.Obstructed && !a.ShutIn);
 
     private bool Room(DateTime at, Rail rail)
     {
-        bool leaving = _all.Any(a => a.Leaving && a.Phase < TrafficPhase.TakeOff && Map.Tied(a.Runway, Landing.Runway) || a.Phase == TrafficPhase.Parked && a.Departure is { } d && Math.Abs((d.Runway - at).TotalMinutes) < 4);
+        bool leaving = _all.Any(a => a.Leaving && !a.Aside && a.Phase < TrafficPhase.TakeOff && Map.Tied(a.Runway, Landing.Runway) || a.Phase == TrafficPhase.Parked && a.Departure is { } d && Math.Abs((d.Runway - at).TotalMinutes) < 4);
         double gap = leaving ? GapWithDeparture : Gap;
+        if (!RoomForVisitors(at)) return false;
         foreach (var a in _all)
             if (a.Phase is TrafficPhase.Approach or TrafficPhase.GoAround)
             {
@@ -395,7 +420,7 @@ public sealed partial class AirportTraffic
     {
         var rail = a.Rail!;
         double limit = double.PositiveInfinity;
-        if (a.Phase == TrafficPhase.TakeOff && a.V < 55 && InTheWay(a, rail, 250)) limit = a.S;
+        if (a.Phase == TrafficPhase.TakeOff && a.V < 55 && InTheWay(a, rail, Math.Max(250, a.V * a.V / 9 + 30))) limit = a.S;
         Advance(a, limit, dt, limit <= a.S ? 3 : 0);
         switch (a.Phase)
         {
@@ -444,9 +469,16 @@ public sealed partial class AirportTraffic
             a.Stand = spare;
             Say(TrafficEventKind.StandChanged, a, stand: spare.Id);
         }
+        // the only way to its stand is closed: one that can be reached
+        if (ShutOff(a.Frame, a.Runway, a.End!, a.Stand) && Reached(a.Kind, a.Runway, a.End!, a.Stand) is { } open)
+        {
+            a.Stand = open;
+            Say(TrafficEventKind.StandChanged, a, stand: open.Id);
+        }
         a.Refused = "no taxiway free";
         foreach (var way in Planner.Arrivals(a.Frame, a.Runway, a.End!, a.Stand))
         {
+            if (ShutOff(a.Frame, way)) { a.Refused = "taxiway blocked"; continue; }
             var had = a.Rail!;
             double s = way.Runway - (had.Runway - a.S);
             (a.Rail, a.S) = (way, s);
@@ -494,13 +526,20 @@ public sealed partial class AirportTraffic
         // one that waited very long goes before all others
         TrafficAircraft? first = null;
         foreach (var a in _all)
-            if (a.Phase == TrafficPhase.Parked && a.ToldToWait && !a.Obstructed && a.Departure is { } d && Now > d.Blocks.AddMinutes(Fair) && Now > a.ReadyAt.AddMinutes(-1)
+            if (a.Phase == TrafficPhase.Parked && a.ToldToWait && !a.Obstructed && !a.ShutIn && a.Departure is { } d && Now > d.Blocks.AddMinutes(Fair) && Now > a.ReadyAt.AddMinutes(-1)
                 && (first == null || d.Blocks < first.Departure!.Blocks)) first = a;
         for (int i = 0; i < _all.Count; i++)
         {
             var a = _all[i];
-            if (first != null && a != first) continue;
-            if (a.Phase != TrafficPhase.Parked || a.Departure is not { } f || f.Blocks > Now || a.ReadyAt > Now) continue;
+            if (first != null && a != first) continue;   // (its clearance too: the ground is full)
+            if (a.Phase != TrafficPhase.Parked || a.Departure is not { } f) continue;
+            if (!a.HasClearance && f.Blocks < Now.AddMinutes(ClearanceBefore(f)))
+            {
+                a.HasClearance = true;
+                Say(TrafficEventKind.Clearance, a, Leaving.End.Designator, a.Stand.Id, via: f.Other.City);
+            }
+            if (f.Blocks > Now || a.ReadyAt > Now) continue;
+            if (!BridgeClear(a)) continue;
             a.ReadyAt = Now.AddSeconds(2);   // asked again in a moment
             if (_movers.Count(m => m.Leaving) < 8 && Push(a)) continue;
             if (a.ToldToWait) continue;
@@ -523,7 +562,8 @@ public sealed partial class AirportTraffic
         a.Rail = rail;
         a.S = 0;
         a.Obstructed = InTheWay(a, rail, 30);
-        if (a.Obstructed || !Joins(a, rail.Stops[0].S) || !Lets(a, rail)) { a.Rail = null; return false; }
+        a.ShutIn = ShutOff(a.Frame, rail);
+        if (a.Obstructed || a.ShutIn || !Joins(a, rail.Stops[0].S) || !Lets(a, rail)) { a.Rail = null; return false; }
         (a.Runway, a.End) = use;
         a.Phase = TrafficPhase.Push;
         (a.NextStop, a.V, a.ToldToWait, a.Stopped) = (0, 0, false, 0);
@@ -658,15 +698,21 @@ public sealed partial class AirportTraffic
             stop = next.S;
             break;
         }
-        bool blocked = InTheWay(a, rail, a.V * a.V / 1.0 + 18);
-        if (blocked != a.Obstructed)
+        // (nothing on the ground stops one in the air)
+        double meets = a.Phase == TrafficPhase.Approach ? double.PositiveInfinity : Meets(a, rail, a.V * a.V / 1.0 + 18);
+        bool blocked = !double.IsInfinity(meets);
+        // it looks less far the slower it rolls, and creeps up to what stands there: held from a hundred metres on, not from as far as it
+        // first slowed down, and free when nothing is there any more, not on the way
+        if (blocked != a.Obstructed && (blocked ? a.V * a.V + 18 < 100 || InTheWay(a, rail, 100) : !InTheWay(a, rail, 110)))
         {
             a.Obstructed = blocked;
+            if (blocked) a.HeldSince = Now;
             Say(blocked ? TrafficEventKind.Blocked : TrafficEventKind.Unblocked, a);
         }
         double to = Math.Min(limit, stop);
         if (blocked) to = Math.Min(to, a.S + (a.V < 1 ? 0 : a.V * a.V / 3));
-        Advance(a, to, dt, blocked ? 1.6 : 0);
+        // as gently as there is room for; who steps out right before it makes it brake as hard as it can
+        Advance(a, to, dt, blocked ? Math.Clamp(a.V * a.V / (2 * Math.Max(0.5, meets - 1)) / 1.6, 1.6, Hardest / 1.6) : 0);
 
         bool still = a.V < 0.05;
         a.Stopped = still ? a.Stopped + dt : 0;
@@ -698,7 +744,7 @@ public sealed partial class AirportTraffic
         {
             a.Phase = TrafficPhase.TaxiOut;
             Say(TrafficEventKind.Started, a);
-            Say(TrafficEventKind.TaxiOut, a, a.End!.Designator, via: string.Join(' ', rail.Via));
+            Say(TrafficEventKind.TaxiOut, a, a.End!.Designator, via: string.Join(' ', rail.Via), other: HoldName(a.Runway, rail));
         }
         else if (a.Phase is TrafficPhase.TaxiOut or TrafficPhase.HoldShort)
         {
@@ -712,7 +758,7 @@ public sealed partial class AirportTraffic
         {
             a.Phase = TrafficPhase.TaxiOut;
             Say(TrafficEventKind.Started, a);
-            Say(TrafficEventKind.TaxiOut, a, a.End!.Designator, via: string.Join(' ', rail.Via));
+            Say(TrafficEventKind.TaxiOut, a, a.End!.Designator, via: string.Join(' ', rail.Via), other: HoldName(a.Runway, rail));
         }
         if (a.Phase == TrafficPhase.LineUp && a.NextStop == rail.Stops.Count) a.Phase = TrafficPhase.TakeOff;
     }
@@ -727,12 +773,13 @@ public sealed partial class AirportTraffic
         a.WaitsFor = null;
         LeaveOrder(a);
         Say(TrafficEventKind.OnBlocks, a, stand: a.Stand.Id);
-        a.Departure = a.Arrival?.Turn is { } t && Flights.Find(t, Now) is { Cancelled: false } next ? next : null;
+        a.HasClearance = false;
+        a.Departure = a.Arrival?.Turn is { } t && Flights.Find(t, Now) is { Cancelled: false } next && !_all.Any(o => o.Departure?.Id == t) ? next : null;
         if (a.Departure != null)
         {
             _seen.Add(a.Departure.Id);
             // late in: the time on the ground is not cut to nothing
-            a.ReadyAt = Now.AddMinutes(Math.Min(15, a.Kind.Turnaround * 0.5));
+            a.ReadyAt = a.Earliest = Now.AddMinutes(Math.Min(15, a.Kind.Turnaround * 0.5));
         }
     }
 
@@ -759,7 +806,7 @@ public sealed partial class AirportTraffic
                 if (a.Departure is { } f && (f.Runway - Now).TotalSeconds > lining + 15 && !_all.Any(o => o != a && o.WaitsFor == a)) return false;
                 // nobody rolls or climbs past here from behind
                 foreach (var o in _all)
-                    if (o != a && o.Runway == a.Runway && o.Phase is TrafficPhase.TakeOff or TrafficPhase.Climb && o.S < o.Rail!.Runway + 1500 && o.End == a.End && Ahead(a, rail, o) < 150) return false;
+                    if (o != a && o.Runway == a.Runway && o.Phase is TrafficPhase.TakeOff or TrafficPhase.Climb && o.S < o.Rail!.Runway + 1500 && o.End == a.End && Ahead(a, rail, o.Pose) < 150) return false;
                 double busy = 0;
                 for (int r = 0; r < _use.Length; r++)
                 {
@@ -767,7 +814,9 @@ public sealed partial class AirportTraffic
                     foreach (var (who, use) in _use[r])
                     {
                         // behind one that has just landed past here, or is already on its way up
-                        bool past = r == a.Runway && (use == Use.Land && who.Phase == TrafficPhase.Rollout && who.V < 45 && Ahead(a, rail, who) > 350
+                        bool past = r == a.Runway && (use == Use.Land && who.Phase == TrafficPhase.Rollout && who.V < 45 && Ahead(a, rail, who.Pose) > 350
+                            // and does not turn round on it to leave by an exit behind (#2916)
+                            && Ahead(a, rail, who.Rail!.At(who.Rail.Vacated)) > 350
                             || use == Use.Leave && who.Phase == TrafficPhase.TakeOff && who.V > 25);
                         if (!past) return false;
                         busy = use == Use.Land ? who.Rail!.TimeBetween(who.S, who.Rail.Vacated) : 20;
@@ -775,7 +824,7 @@ public sealed partial class AirportTraffic
                 }
                 if (NextLanding(a.Runway, a.End) < Math.Max(lining, busy) + 62) return false;
                 _use[a.Runway].Add((a, Use.Leave));
-                Say(TrafficEventKind.LineUp, a, a.End!.Designator);
+                Say(TrafficEventKind.LineUp, a, a.End!.Designator, other: HoldName(a.Runway, rail));
                 return true;
             }
             default:
@@ -789,14 +838,14 @@ public sealed partial class AirportTraffic
     }
 
     /// <summary>How far another on the runway is ahead of the place one lines up at, m.</summary>
-    private static double Ahead(TrafficAircraft a, Rail rail, TrafficAircraft who)
+    private static double Ahead(TrafficAircraft a, Rail rail, in RailPose at)
     {
-        var (from, at) = (rail.At(rail.GroundTo), who.Pose);
+        var from = rail.At(rail.GroundTo);
         double h = RailBuilder.Rad(a.End!.Heading);
         return (at.X - from.X) * Math.Sin(h) + (at.Y - from.Y) * Math.Cos(h);
     }
 
-    private bool NobodyOn(int runway, TrafficAircraft but, bool crossing)
+    private bool NobodyOn(int runway, TrafficAircraft? but, bool crossing)
     {
         for (int r = 0; r < _use.Length; r++)
         {
@@ -808,6 +857,7 @@ public sealed partial class AirportTraffic
 
     private bool Done(TrafficAircraft a, Use use, int runway) => use switch
     {
+        _ when a.Visits => false,   // a player's: Visit() ends it
         Use.Land => a.Rail == null || a.S >= a.Rail.Vacated,
         Use.Leave => a.Phase == TrafficPhase.Climb || a.Rail == null,
         _ => a.Rail == null || !a.Rail.Stops.Any(s => s.Kind == StopKind.Cross && s.Runway == runway && a.S > s.S - 60 && a.S < s.Clear),
@@ -847,6 +897,7 @@ public sealed partial class AirportTraffic
         if (first == ushort.MaxValue) return true;
         double meet = or.GroundFrom + (first - 2) * Rail.Step;
         if (meet < o.S + o.V * o.V / 1.0 + 5) return false;
+        if (Stuck(o)) return true;
         // where the two ways part again, for the one going first
         if (!_keep.TryGetValue((a.Number, o.Number), out var other)) _keep[(a.Number, o.Number)] = other = Compare(a.Rail!, or);
         double leaves = a.S;
@@ -880,31 +931,54 @@ public sealed partial class AirportTraffic
 
     // ---- players and vehicles ---------------------------------------------------------------------
 
-    private bool InTheWay(TrafficAircraft a, Rail rail, double ahead)
+    /// <summary>The hardest an aircraft brakes on the ground, m/s².</summary>
+    private const double Hardest = 6;
+
+    private bool InTheWay(TrafficAircraft a, Rail rail, double ahead) => !double.IsInfinity(Meets(a, rail, ahead));
+
+    /// <summary>How far it can roll until it would touch something, to a metre; infinite when nothing is so near ahead.</summary>
+    private double Meets(TrafficAircraft a, Rail rail, double ahead)
     {
-        if (_obstacles.Count == 0) return false;
+        if (_obstacles.Count + _aside.Count == 0) return double.PositiveInfinity;
         double to = Math.Min(a.S + ahead, rail.Length);
         for (double s = a.S; ; s = Math.Min(to, s + 6))
         {
+            if (Touches(s))
+            {
+                while (s - 1 > a.S && Touches(s - 1)) s--;
+                return s - a.S;
+            }
+            if (s >= to) return double.PositiveInfinity;
+        }
+
+        bool Touches(double s)
+        {
             var p = rail.At(s);
+            if (p.H > Clears) return false;
             var f = new Footprint(a.Frame, p.X, p.Y, p.Heading, 1);
             foreach (var o in _obstacles)
                 if (o.Height < 12 && f.Touches(o.X, o.Y, o.Radius, o.Tall)) return true;
-            if (s >= to) return false;
+            return _aside.Count > 0 && Hulls(a, f);
         }
     }
 
+    /// <summary>Higher than this over the ground it flies over whoever is there, m.</summary>
+    private const double Clears = 8;
+
     /// <summary>Someone on a runway, or flying low over it or its approach.</summary>
-    private bool RunwayObstructed(int runway, RunwayEnd end)
+    private bool RunwayObstructed(int runway, RunwayEnd end, SitePoint? but = null)
     {
         if (_obstacles.Count == 0) return false;
         var r = Map.Runways[runway];
         var far = AirfieldMap.Other(r, end);
         foreach (var o in _obstacles)
         {
+            // a player who asks for the runway is not in their own way
+            if (but is { } self && self.DistanceTo(new(o.X, o.Y)) < 30) continue;
             var (along, side) = AirfieldMap.On(end, far, new(o.X, o.Y));
             if (o.Height > 5 ? o.Height < 180 && along > -2500 && along < r.Length + 1500 && Math.Abs(side) < 250
-                : along > -150 && along < r.Length + 60 && Math.Abs(side) < r.Width / 2 + 12) return true;
+                // on it, or a vehicle so near that a wing would meet it: who stands beside it closes nothing (#2916)
+                : along > -60 && along < r.Length + 60 && Math.Abs(side) < r.Width / 2 + (o.Tall ? 12 : 3)) return true;
         }
         return false;
     }

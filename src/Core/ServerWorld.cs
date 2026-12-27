@@ -182,9 +182,9 @@ public partial class ServerWorld : Node3D, IOriginContainer
             _chunks.Initialize(source, origin, manifest, null);
             if (fallback != null) _chunks.UseFallback(fallback, source.Invalidate);
             AddChild(_chunks);
-            // solid trunks around the bots, the same pool the clients keep round their own body (#837); on leaves with PR 2
-            AddChild(new World.TreeColliders(_chunks, origin));
         }
+        // solid trunks around the bots, the same pool the clients keep round their own body (#837), on either ground (#2670)
+        AddChild(new World.TreeColliders(Ground!, origin));
         // what the world's tiles hold, by name (#1684): the flat streamer's source, or the leaves' stand-ins over it
         var content = Ground!.Content ?? source;
         // the water (#299): the server answers water queries too, and owns the sea state
@@ -218,9 +218,12 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 if (fallback != null) c.UseFallback(fallback, source.Invalidate);
                 return (c, c.Ground);
             },
-            MakeExtras = (terrain, frame) => terrain is ChunkManager c ? new World.TreeColliders(c, frame)
+            MakeExtras = (terrain, ground, frame) =>
+            {
+                var trunks = new World.TreeColliders(ground, frame);
                 // the airports (#2579, #2607), solid round the region's bots
-                : Systems.On(Systems.Airports) ? AirportSolids(null, terrain as Terrain.Earth.EarthWorld, frame) : null,
+                return terrain is Terrain.Earth.EarthWorld e && Systems.On(Systems.Airports) ? [trunks, AirportSolids(null, e, frame)] : [trunks];
+            },
             // a region on another body (#1852, under --frame earth): collision generated from that body's heights
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
@@ -307,7 +310,9 @@ public partial class ServerWorld : Node3D, IOriginContainer
         }
         if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
         if (World.BoardCheck.Role == "server") AddChild(new World.BoardCheck("server", () => null));
+        if (Airports.Radio.AirRadioCheck.Role == "server") AddChild(new Airports.Radio.AirRadioCheck("server", () => null));
         if (Airports.Traffic.AirTrafficCheck.Role == "server") AddChild(new Airports.Traffic.AirTrafficCheck("server", () => null));
+        if (Airports.Terminal.JetBridgeProbe.Role == "SERVER") AddChild(new Airports.Terminal.JetBridgeServerLog());
         if (World.TrafficNetCheck.Role == "server") AddChild(new World.TrafficNetCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
@@ -339,7 +344,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
             // the airports' flights in the world (#2606), before the parked ones: where there are flights those have the stands
             var airPlayers = _players;
             if (Airports.Traffic.AirTraffic.Requested)
-                _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, () => airPlayers.GetChildren().OfType<Player.FootPlayer>(), server: true);
+            {
+                IEnumerable<Player.FootPlayer> OnFoot() => airPlayers.GetChildren().OfType<Player.FootPlayer>();
+                _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: true);
+                // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves
+                AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition); }, OnFoot));
+            }
+            if (_airTraffic is { } airTraffic) Airports.Radio.AirRadio.Create(this, airTraffic, () => null, server: true);   // and its radio (#2642)
             AddChild(new World.AirportStands(Ground!));
         }
         // the Moon colonies' airlocks online: the server owns their cycles (#2000), at World/ColonyDoors on every peer
@@ -512,6 +523,15 @@ public partial class ServerWorld : Node3D, IOriginContainer
         bank.NameOf = _chat.NameOfPeer;
         // money moves only at a bank's teller desk (#213)
         bank.InBank = peer => Loot.LootService.Instance?.InBank(peer) ?? Task.FromResult(false);
+
+        // players as airline passengers (#2935): what they hold, and what security holds of theirs
+        if (Systems.On(Systems.Airports))
+        {
+            var flying = _players!;
+            Airports.Passenger.AirPassengers.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+            Airports.Rental.RentalDesks.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+            Airports.Guards.AirportGuards.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+        }
 
         // held-item events (a shot, a flash) are relayed through here; placed objects (planted
         // flags, stuck photos) are owned, checked and saved here
@@ -784,6 +804,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
 
     /// <summary>The client that started this server from its menu, if any: the server goes when it does.</summary>
     private int? _parentPid;
+    private double _sinceStopCheck;
     private double _sinceParentCheck;
 
     /// <summary>
@@ -843,6 +864,17 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             _sinceClockSave = 0;
             World.WorldClock.Save();
+        }
+        // hosted from a menu: its player left (#2679). A normal quit, so every system saves on its way out of the tree
+        if ((_sinceStopCheck += delta) >= 0.1)
+        {
+            _sinceStopCheck = 0;
+            if (HostedServer.StopAsked)
+            {
+                GD.Print("[server] the client that hosted this server asked it to stop; saving");
+                GetTree().Quit(0);
+                return;
+            }
         }
         if (_parentPid is { } parent && (_sinceParentCheck += delta) >= 1)
         {
@@ -963,10 +995,11 @@ public partial class ServerWorld : Node3D, IOriginContainer
         Adventure.Places.PlacesService.Instance?.PeerLeft(id);
         Adventure.Rewards.RewardService.Instance?.PeerLeft(id);
         Adventure.Navigation.AdventureTravel.Instance?.PeerLeft(id);
+        // before the vehicles: a host's passengers go on in its vehicle, which it no longer simulates; and before the chat
+        // forgets who was an admin: the vehicle may be one only an admin can conjure (#2677)
+        _passengers?.PeerLeft(id);
         _chat?.ReportDisconnect(id);
         _birthdays?.PeerLeft(id);
-        // before the vehicles: a host's passengers go on in its vehicle, which it no longer simulates
-        _passengers?.PeerLeft(id);
         _br?.PeerLeft(id);
         _vs?.PeerLeft(id);
         _fight?.PeerLeft(id);
@@ -1051,12 +1084,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
     /// <c>--frame earth</c> (#1684), else a real LV95 tile.
     /// </summary>
     private bool InRegion(double e, double n) => _earth != null
-        ? InRegion(_earth.Leaves, Terrain.Format.CubeKey.FromEcef(GlobalPos.FromLv95(e, n, 0).ToEcef(), Terrain.Leaves.LeafFrames.LeafLevel))
+        ? _earth.Leaves.InRegion(GlobalPos.FromLv95(e, n, 0).ToEcef())
         : _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
-
-    /// <summary>A real leaf, or a fixture course's own (the course is the region, as its tile is on the flat world: #1683).</summary>
-    private static bool InRegion(Terrain.Leaves.EarthLeaves leaves, Terrain.Format.CubeKey key) =>
-        leaves.IsReal(key) || (leaves.IsFixture && leaves.Has(key));
 
     /// <summary>The merged place index served in place of the chunk folder's file (#2236); null when the file is the whole index.</summary>
     private byte[]? _placesOverride;

@@ -58,11 +58,7 @@ public static class AddressStage
         return 0;
     }
 
-    /// <summary>One tile's file: street names once each (ordinal order), entrances by EGID then number.</summary>
-    public static AddressTile Build(TileId id, IEnumerable<(uint Egid, string Number, string Street, float X, float Z)> entrances) =>
-        Build(id, entrances.Select(e => (e.Egid, e.Number, e.Street, e.X, e.Z, EntranceYear.Unknown, EntranceClass.Unknown)));
-
-    /// <summary>One tile's file with each entrance's building year and class (#2724).</summary>
+    /// <summary>One tile's file or leaf's section: street names once each (ordinal order), entrances by EGID then number, each with its building's year and class (#2724).</summary>
     public static AddressTile Build(TileId id,
         IEnumerable<(uint Egid, string Number, string Street, float X, float Z, ushort Year, ushort Class)> entrances)
     {

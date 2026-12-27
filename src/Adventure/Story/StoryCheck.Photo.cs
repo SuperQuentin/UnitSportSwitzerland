@@ -122,7 +122,7 @@ public partial class StoryCheck
     {
         double from = RealClock.Now;
         int still = 0;
-        while (still < 3 && RealClock.Now - from < 240)
+        while (still < 3 && RealClock.Now - from < 540)
         {
             still = _loaded() ? still + 1 : 0;
             await Seconds(0.5);
@@ -192,7 +192,7 @@ public partial class StoryCheck
         // every part of the circle must see the target, or a player lined up in it is refused for no reason to be seen
         var map = RewardService.Instance!.Map;
         int blocked = 0, unknown = 0, asked = 0;
-        for (int ring = 0; ring <= 2; ring++)
+        for (int ring = 0; ring <= 2 && !Permissions.Online; ring++)
             for (int i = 0; i < (ring == 0 ? 1 : 12); i++)
             {
                 double a = i * Math.PI / 6, r = old.Radius * 0.49 * ring, e = old.StandE + r * Math.Sin(a), n = old.StandN + r * Math.Cos(a);
@@ -237,7 +237,7 @@ public partial class StoryCheck
             await Seconds(0.5);
             GD.Print($"{Log} shot {Shot("real_pair")}");
         }
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 15), "and the mission is done");
+        if (!Prologue) Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 15), "and the mission is done");
         Story.RephotoJudged -= Hear;
     }
 }

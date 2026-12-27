@@ -54,17 +54,13 @@ public static partial class A320MeshBuilder
         _ => 0f,
     };
 
-    /// <summary>
-    /// Turn about a door hinge node's local Y that opens door <paramref name="i"/> (0 L1, 1 R1, 2 L2, 3 R2). The
-    /// hinge is the door's forward edge and the leaf extends aft (+Z), so a positive turn swings the aft edge to
-    /// +X: right doors are positive, left doors negative; about 115°, the leaf ending out and forward.
-    /// </summary>
-    public static float DoorOpenAngle(int i) => (i % 2 == 0 ? -1f : 1f) * 2.0f;
+    /// <summary>How far door <paramref name="i"/>'s arm turns to open it, rad (0 L1, 1 R1, 2 L2, 3 R2): <see cref="Fleet.FleetShape.DoorTurn"/>.</summary>
+    public static float DoorOpen(int i) => Fleet.FleetShape.DoorTurn(DoorWidth, Door(i).Item1, Levels[3], Levels[8], InnerX, SkinX);
 
     /// <summary>The whole aircraft, node space, ready to add to a scene.</summary>
     public static Node3D Build(Color tailPaint)
     {
-        var bodyMat = HumanMeshBuilder.FigureMaterial();
+        var bodyMat = HumanMeshBuilder.VehicleMaterial();
         var glassMat = CarRig.GlassMaterial();
         var root = new Node3D { Name = "A320" };
 
@@ -161,6 +157,14 @@ public static partial class A320MeshBuilder
         var (a, cy, b) = Section(z);
         float ai = Mathf.Max(a - A320Layout.Skin, 0.02f), bi = Mathf.Max(b - A320Layout.Skin, 0.02f);
         return new Vector3(sg * ai * Mathf.Sqrt(Mathf.Max(0f, 1f - h * h)), cy + bi * h, z);
+    }
+
+    /// <summary>Half width of the skin at (z, y); 0 outside it.</summary>
+    private static float SkinX(float z, float y)
+    {
+        var (a, cy, b) = Section(z);
+        float h = (y - cy) / b;
+        return Mathf.Abs(h) >= 1f ? 0f : a * Mathf.Sqrt(1f - h * h);
     }
 
     /// <summary>Half width of the cabin's inner surface at (z, y); 0 outside it.</summary>
@@ -780,7 +784,7 @@ public static partial class A320MeshBuilder
             White, White, White, White, White, White,
             Cream, Cream, Cream, Cream, Cream, White,
         };
-        part.Loft(new[] { Ring(z0), Ring(z1) }, edges, White);
+        part.Loft(new[] { Ring(z0), Ring(z1) }, edges, White, band: true);
 
         // the little window
         float zm = (z0 + z1) * 0.5f;

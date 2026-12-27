@@ -113,6 +113,8 @@ public partial class ObjectContainers : Node
         catch (Exception e)
         {
             GD.PushError($"[containers] could not read {_dir}: {e.Message}; starting empty");
+            // the book starts without what the checkpoint holds: kept before the next one replaces it (#2679)
+            StoreFile.KeepAside(ContainerFileDisk.CheckpointOf(_dir), "the containers did not load");
             filed = 0;
         }
         GD.Print($"[containers] {filed} asleep in {_book.FiledTiles.Count} tiles ({_dir})");
@@ -146,19 +148,12 @@ public partial class ObjectContainers : Node
     /// <summary>The woken slots the last run left (<c>owner|ordinal</c> → when, and where its car stood), or none.</summary>
     public Dictionary<string, AwakeSlot> LoadAwake()
     {
-        try
-        {
-            if (!System.IO.File.Exists(AwakePath)) return new();
-            var awake = AwakeSlots.FromJson(System.IO.File.ReadAllText(AwakePath), out bool old);
-            // a file from before G2 A2b (LV95, grid north): written back in Earth places (#1503)
-            if (old) SaveAwake(awake);
-            return awake;
-        }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[containers] {AwakePath} does not read: {e.Message}");
-            return new();
-        }
+        Dictionary<string, AwakeSlot> awake = new();
+        bool old = false;
+        StoreFile.Read(AwakePath, json => awake = AwakeSlots.FromJson(json, out old));
+        // a file from before G2 A2b (LV95, grid north): written back in Earth places (#1503)
+        if (old) SaveAwake(awake);
+        return awake;
     }
 
     /// <summary>

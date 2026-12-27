@@ -73,6 +73,9 @@ public partial class QuickMenu : CanvasLayer
             // the concert desk from anywhere (#2060): the nearest show's lights, cameras and network, not only at the console
             new("Concert desk", () => Concert.ConcertDeskUi.CanOpenAnywhere ? null : "No concert here",
                 () => Callable.From(() => Concert.ConcertDeskUi.Instance?.OpenAnywhere()).CallDeferred(), () => null),
+            // the airport's radio in an aircraft or a control tower (#2642): a pad's and a VR hand's way to its frequencies and requests
+            new("Radio", () => Airports.Radio.AirRadio.Instance is { Listening: true } ? null : "In an aircraft or a control tower near an airport",
+                () => Callable.From(() => Airports.Radio.AirRadio.Instance?.OpenPanel()).CallDeferred(), () => Key(PlayerInput.AirRadioPanel)),
             // the chat with its command picker (#1277): a pad's and a VR hand's way to the commands
             new("Chat", () => Core.ChatUi.Instance == null ? "No chat here" : null,
                 () => Callable.From(() => Core.ChatUi.Instance?.OpenForPad()).CallDeferred(), () => InputHints.Pad ? null : "Enter"),

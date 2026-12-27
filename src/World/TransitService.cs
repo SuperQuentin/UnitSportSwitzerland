@@ -550,6 +550,9 @@ public partial class TransitService : Node
     private readonly List<(long Peer, string Key, int Seat, FootPlayer? Body, double Until)> _held = new();
     private const double AskHold = 4.0;
 
+    /// <summary>The server: seats somebody else may not have, whoever sits there now (an airline passenger's, #2935).</summary>
+    public Func<string, int, FootPlayer, bool>? Reserved { get; set; }
+
     private void Answer(long peer, string deckKey, int seat, FootPlayer? body = null, double heldUntil = 0)
     {
         int granted = -1;
@@ -562,7 +565,8 @@ public partial class TransitService : Node
             // aboard (its DeckOn may come a moment after its ask: then standing within the vehicle's box), a seat that is
             // one (0 is the wheel: the crew's), not someone else's
             bool aboard = v.Riders.Contains(who) || Within(asker, v);
-            bool free = seat > 0 && seat < v.Car.Ride.Seats.Length && (!v.Seated.TryGetValue(seat, out var sitter) || sitter == who);
+            bool free = seat > 0 && seat < v.Car.Ride.Seats.Length && (!v.Seated.TryGetValue(seat, out var sitter) || sitter == who)
+                && Reserved?.Invoke(deckKey, seat, asker) != true;
             if (free && !aboard && (heldUntil == 0 || GameClock.Now < heldUntil))
             {
                 if (heldUntil == 0) GD.Print($"[transit] seat {seat} of {deckKey} held: its asker is not aboard here yet");

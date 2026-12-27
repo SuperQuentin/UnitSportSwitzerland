@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <!-- optimized in Debug too, as the game is (#2813) -->
+    <Optimize>true</Optimize>
     <RootNamespace>UnitSport.Terrain.Format</RootNamespace>
     <AssemblyName>TerrainFormat</AssemblyName>
     <!-- #2088: trim-safe for the browser's RoadGen (tools/RoadGenWasm): a trim warning is a bug there.

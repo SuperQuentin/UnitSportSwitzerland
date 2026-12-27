@@ -18,7 +18,8 @@ namespace UnitSport.Player;
 /// <item>the air: pumping the brakes with the engine off lets the spring brakes on;</item>
 /// <item>rollover: a full tanker thrown into a bend too fast;</item>
 /// <item>the pickup and the boat trailers (#463): what takes a ball trailer, the nose weight on the
-/// ball, launching and winching the boat, the server's count of what is driven.</item>
+/// ball, launching and winching the boat, the server's count of what is driven;</item>
+/// <item>what one hits, the same in every style (<see cref="StyleBoxCheck"/>).</item>
 /// </list>
 /// </summary>
 public static class HeavyCheck
@@ -60,6 +61,7 @@ public static class HeavyCheck
         Roads();
         BoatTrailers();
         Army();
+        StyleBoxCheck.Run(Check);
 
         settings.RideProfile = was;
         GD.Print(_failures == 0 ? "[truck] RESULT: ok" : $"[truck] RESULT: FAILED ({_failures})");
@@ -606,8 +608,7 @@ public static class HeavyCheck
             "a boat trailer's load is the boat or nothing");
 
         // the boat is a boat of its own in the trailer's cradle: the train counts as a truck and a trailer
-        var at = new GlobalPos();
-        int Units(RideKind kind, int train) => new Vehicles.VehicleState(kind, at, 0f, Vector3.Zero, 100f, false, false, 0f, 0, Train: train).Units;
+        int Units(RideKind kind, int train) => Vehicles.VehicleLedger.Pieces(kind, train).Count();
         int full = TrailerCatalog.Code(speedboat, 1f);
         Check(Units(raptor.Kind, full) == 2 && Units(RideKind.Trailer, full) == 1 && Units(RideKind.Speedboat, 0) == 1,
             "units: pickup + trailer 2, a lone trailer 1, its boat 1 of its own");

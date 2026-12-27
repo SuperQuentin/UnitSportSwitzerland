@@ -134,6 +134,7 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
     /// <summary>Of those, the ones where somebody else comes the second time.</summary>
     private const int OtherVisitor = 5;
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public async Task RealConversations()
     {

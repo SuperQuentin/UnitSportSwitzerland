@@ -43,6 +43,22 @@ mountains' looks (`regional-facades`, S3 and S11) were the only regional ones.
     dress took it first, so Saillon and Riddes stayed plain.
   - `OldVillage`: before 1919 (`OldBefore`) or of no year, anywhere else.
   - Newer houses keep the town facade; barns (`Agricultural`) are S27's (#2531).
+- **The register's ages in the files (#2775).** The register gives most houses only a period (GBAUP), not a year (GBAUJ):
+  9 in 10 of the old-looking houses on D:'s 626 flat tiles had no year, and joined to the register's periods (v2 address
+  files, #2726) 7 in 10 of those carry one after 1945 (OldVillage 1209 before 1919, 1440 from 1919 to 1945, 4625 after;
+  ValaisStone 181 / 187 / 1021; VaudFarm 769 / 328 / 2752). But a period is no year: the register fills whole communes
+  with one. Gy's old core (18 houses at the street shot, round-gate barns and the manor) has no exact year, all 1971-80 or
+  1991-95; across Switzerland 127k buildings carry only 1971-80 and about 1.2 M only a period. Read as years, the periods
+  and a no-year size gate (13 m) turned Gy's core plain, so neither shipped.
+  - `.bldg` files and leaf sections now carry both, apart: `Building.YearBuilt` the exact year (as before), and
+    `BuildingTile.Periods` the raw GBAUP code by EGID, in a block after the records (`BuildingFormat.PeriodsFlag`, with
+    `RegisterYearsFlag` in the body's once-reserved flags word). Older readers skip the word and stop at the last record,
+    so a v0.294 game reads new files; files from before read with `Periods` null.
+  - The looks read the exact year only, so they are as on main. A finer rule (a late period counting for blocks of four
+    storeys or more, as Saillon's 1919-60 flats, or where the period is not the commune's blanket fill) is #2775's
+    game-side follow-up; it needs no rebuild.
+  - A wall standing bare far below its storeys (one base under a hill town) is #2777, not this.
+- **The ages in built tiles without a rebuild of the buildings (#2775):** `TerrainPreprocessor --building-years --gwr data.sqlite --out CHUNKS [--tiles-file F]` (`BuildingYearsStage`, `BuildingYears`) gives each `.bldg` building its register's exact year and period by EGID (`RegisterAge`), as the extractor reads them, and changes nothing else; French buildings (no EGID) keep their marker. Re-extracting would drop the French buildings of the border tiles, and putting them back with `--france` merges French roads into rewritten road tiles too. A second run changes nothing. The rebuild runbook: `docs/plans/street-life-rebuild.md`.
 - **The farmhouse's split** (`Split`): dwelling at the end nearer the building's front door (or, with none, the end
   facing south), 40 % of the length, 7-14 m. Per wall triangle `Frame` writes where the barn is along that run in facade u.
   The barn's door needs 4.95 m of barn on its wall run (`DoorRoom`; an Engadin gate 3.85): without it `Frame` puts the

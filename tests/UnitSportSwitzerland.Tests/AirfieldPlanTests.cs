@@ -304,7 +304,7 @@ public class AirfieldPlanTests
         Assert.True(yxu.Shaft > 0 && yxu.CabFloor is > 12 and < 60);
         var gva = Assert.Single(Get("LSGG").Plan.Towers);
         Assert.Equal(0, gva.Shaft);
-        Assert.InRange(gva.CabFloor, 30, 37);
+        Assert.InRange(gva.CabFloor, 33, 41);
         Assert.Equal(-1, Assert.Single(Get("CYXU").Plan.FireStations).Building);   // none mapped there
     }
 

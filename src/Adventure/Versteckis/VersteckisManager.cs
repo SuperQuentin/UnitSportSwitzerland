@@ -592,8 +592,9 @@ public partial class VersteckisManager : Node
     {
         try
         {
-            if (!Godot.FileAccess.FileExists(HistoryFile)) return new();
-            var places = SavedPlace.ReadPlaces(Godot.FileAccess.GetFileAsString(HistoryFile), out bool old);
+            List<GlobalPos> places = new();
+            bool old = false;
+            JsonStore.Read(HistoryFile, json => places = SavedPlace.ReadPlaces(json, out old));
             // a file from before G2 A2b (LV95 pairs): converted in place (#1503)
             if (old) WriteHistory(places);
             return places.Select(p => { var (e, n, _) = p.Lv95; return (e, n); }).ToList();

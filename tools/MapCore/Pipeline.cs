@@ -259,16 +259,16 @@ public static partial class Planner
                 if (File.Exists(p.RouteKeys)) a.AddRange(["--route-keys", p.RouteKeys]);
                 return a;
             }, needsTlm: true);
-        // frames side by side (#1508): RoadGen is one thread a frame, a frame wants up to ~5 GB; as many as the free memory
+        // blocks side by side (#2905): RoadGen is one thread a block, a block and its share of a frame want up to ~3 GB; as many as the free memory
         // holds after 6 GB kept for the rest of the machine, 1-4 (the memory in use, not the total: the total says nothing of other work)
         var gc = GC.GetGCMemoryInfo();
         long free = gc.TotalAvailableMemoryBytes - gc.MemoryLoadBytes;
-        int frames = (int)Math.Clamp((free - (6L << 30)) / (5L << 30), 1, 4);
+        int blocks = (int)Math.Clamp((free - (6L << 30)) / (3L << 30), 1, 4);
         Add("Cube buildings", "swissBUILDINGS3D with the GWR on the leaves", 120 + tiles * 0.2, !wantBuildings ? "buildings layer off" : null,
             () => ["--cube-buildings", "--cube-out", region, .. buildingSources(), "--cube-box", Box()]);
         // the network's source files over the region's own extent (#1711): the OSM overlay and nodes (OSM layer), the tram stops
         bool osm = c.Layers.HasFlag(Layers.Osm) && c.Layers.HasFlag(Layers.Roads);
-        Add("Cube road sources", (osm ? "the OpenStreetMap overlay and nodes, " : "") + "tram stops, into the region's temp", 10 + regionTiles * 0.01, null,
+        Add("Cube road sources", (osm ? "the OpenStreetMap overlay and nodes, " : "") + "tram stops and street names, into the region's temp", 10 + regionTiles * 0.01, null,
             () => osm && p.OsmPbf is { } pbf ? ["--cube-sources", "--cube-out", region, "--tlm", p.TlmGpkg!, "--osm-pbf", pbf] : ["--cube-sources", "--cube-out", region, "--tlm", p.TlmGpkg!],
             needsTlm: true);
         // before the network, which stands the lines' stops
@@ -293,8 +293,8 @@ public static partial class Planner
                 if (placesBefore == null || ReadPlaces(region) is not { } now || now.Merge(placesBefore) == 0) return;
                 File.WriteAllText(Path.Combine(region, PlaceIndex.FileName), now.ToJson());
             });
-        Add("Cube road network", $"RoadGen's network stage on the work frames, {frames} at a time", NetworkSeconds(c.Country, work.Tiles) / frames, null,
-            () => ["--cube-network", "--cube-out", region, "--cube-box", Box(), "--frames-parallel", frames.ToString(System.Globalization.CultureInfo.InvariantCulture)],
+        Add("Cube road network", $"RoadGen's network stage on the work frames, {blocks} blocks at a time", NetworkSeconds(c.Country, work.Tiles) / blocks, null,
+            () => ["--cube-network", "--cube-out", region, "--cube-box", Box(), "--blocks-parallel", blocks.ToString(System.Globalization.CultureInfo.InvariantCulture)],
             needsTlm: true);
         Add("Cube land cover", "the cover classes at every leaf vertex", 10 + tiles * 0.03, null,
             () => ["--cube-cover", "--cube-out", region, "--tlm", p.TlmGpkg!, "--cube-box", Box()], needsTlm: true);
@@ -311,6 +311,10 @@ public static partial class Planner
                 if (p.OsmPbf is { } pbf && File.Exists(p.GwrSqlite)) a.AddRange(["--osm-pbf", pbf, "--gwr", p.GwrSqlite]);
                 return a;
             });
+        bool gwrComes = File.Exists(p.GwrSqlite) || c.Layers.HasFlag(Layers.Cadastre) || c.Layers.HasFlag(Layers.Places);
+        Add("Cube addresses", "street names and house numbers from the register of buildings (GWR)", 5 + tiles * 0.05,
+            !wantBuildings ? "buildings layer off" : !gwrComes ? "cadastre and places off, and no register here" : null,
+            () => File.Exists(p.GwrSqlite) ? ["--cube-addresses", "--cube-out", region, "--gwr", p.GwrSqlite, "--cube-box", Box()] : null);
         Add("Cube ski slopes", "the slopes at every leaf vertex (OSM, ODbL)", 20 + tiles * 0.01, !wantPistes ? "pistes layer off" : null,
             () => p.OsmPbf is { } pbf ? ["--cube-pistes", "--cube-out", region, "--osm-pbf", pbf, "--cube-box", Box()] : null);
         Add("Cube region files", "POIs, landings, airports, lifts from the sources on the leaves, in latitude, longitude and ellipsoidal height", 240 + regionTiles * 0.05, null,

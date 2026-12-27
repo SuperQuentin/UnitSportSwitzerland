@@ -90,6 +90,27 @@ public sealed class AirfieldMap
     internal IReadOnlyList<Lane> Out(int node) => _out[node];
     internal TaxiNode Node(int i) => Site.Taxi.Nodes[i];
 
+    /// <summary>The name of the taxiway a place is on, empty when none is near or it has none.</summary>
+    public string TaxiwayAt(double x, double y)
+    {
+        var at = new SitePoint(x, y);
+        double near = 40;
+        string name = "";
+        foreach (var lane in Lanes)
+        {
+            if (lane.Edge.Kind is not (TaxiEdgeKind.Taxiway or TaxiEdgeKind.Taxilane) || lane.Edge.Ref.Length == 0) continue;
+            for (int i = 1; i < lane.Line.Length; i++)
+            {
+                SitePoint a = lane.Line[i - 1], b = lane.Line[i];
+                double dx = b.X - a.X, dy = b.Y - a.Y, sq = dx * dx + dy * dy;
+                double t = sq > 0 ? Math.Clamp(((x - a.X) * dx + (y - a.Y) * dy) / sq, 0, 1) : 0;
+                double d = at.DistanceTo(new(a.X + dx * t, a.Y + dy * t));
+                if (d < near) (near, name) = (d, lane.Edge.Ref);
+            }
+        }
+        return name;
+    }
+
     // ---- runways ----------------------------------------------------------------------------------
 
     /// <summary>Two runways that cannot be used at the same moment: they cross, or run side by side too close.</summary>

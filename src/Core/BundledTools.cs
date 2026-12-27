@@ -35,6 +35,36 @@ public static class BundledTools
         return path;
     }
 
+    /// <summary>Puts <c>bin/</c> first on a child process's PATH, for a script that looks its tools up there.</summary>
+    public static void AddToPath(IDictionary<string, string?> environment)
+    {
+        if (!Usable || !Directory.Exists(BinDir)) return;
+        environment.TryGetValue("PATH", out string? path);
+        environment["PATH"] = string.IsNullOrEmpty(path) ? BinDir : BinDir + Path.PathSeparator + path;
+    }
+
+    /// <summary>The encoders this ffmpeg was built with (<c>-encoders</c>); empty when it does not run.</summary>
+    public static string FfmpegEncoders()
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Resolve("ffmpeg"), "-hide_banner -encoders")
+            {
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            if (p == null) return "";
+            string text = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(5000);
+            return text;
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+    }
+
     /// <summary>
     /// yt-dlp needs a JavaScript runtime to solve YouTube's signature challenge, else many
     /// links answer 403. The release ships a tiny QuickJS in <c>bin/</c>; elsewhere yt-dlp

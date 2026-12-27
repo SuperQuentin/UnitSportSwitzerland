@@ -137,7 +137,7 @@ public static class ShotGrammar
 
     private static On Subject(ShotKind kind) => kind switch
     {
-        ShotKind.Face or ShotKind.Bust => On.Tight, ShotKind.Full => On.Full, ShotKind.Guest or ShotKind.TwoShot => On.Two, _ => On.Stage,
+        ShotKind.Face or ShotKind.Bust => On.Tight, ShotKind.Full => On.Full, ShotKind.Guest or ShotKind.TwoShot or ShotKind.Pair or ShotKind.PairClose => On.Two, _ => On.Stage,
     };
 
     private static bool Tender(SongFeel feel) => feel is SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic or SongFeel.Calm;

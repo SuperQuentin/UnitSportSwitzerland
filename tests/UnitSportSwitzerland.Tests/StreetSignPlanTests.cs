@@ -169,6 +169,18 @@ public class StreetSignPlanTests
     }
 
     [Fact]
+    public void The_houses_at_the_head_of_a_T_name_the_junction_but_get_no_plate()
+    {
+        // a stem to the south, cut 6 m out, into a street along z = 0 that has no entrance of its own but the house across
+        var roads = Junction(Seg(new(0, 0), new(0, 6), 0), Seg(new(0, 6), new(0, 60), 0), Seg(new(0, 0), new(60, 0), 0), Seg(new(0, 0), new(-60, 0), 0));
+        Entrance[] stem = [new Entrance(7, 0, "1", 6, 20), new Entrance(8, 0, "3", 6, 45)];
+        AddressTile With(params Entrance[] more) => new() { Streets = ["Rue Blavignac", "Avenue Vibert"], Entrances = [.. stem, .. more] };
+        var blocks = new[] { Box(6, 6, 30, 30, 15, 7), Box(-15, -30, 15, -8, 15, 9) };
+        Assert.Equal("Rue Blavignac", Assert.Single(StreetSignPlan.Names(roads, blocks, With(new Entrance(9, 1, "2", 0, -12)))).Text);
+        Assert.Empty(StreetSignPlan.Names(roads, blocks, With()));   // one street only: nothing to tell apart
+    }
+
+    [Fact]
     public void A_name_plate_moves_off_a_window_to_the_first_clear_spot()
     {
         // #2525: the ground floor lifted a metre (a sloping street), so the first floor's windows sit at the plate's height
@@ -216,7 +228,7 @@ public class StreetSignPlanTests
     };
 
     /// <summary>A flat-roofed box from (x0, z0) to (x1, z1), <paramref name="h"/> high, standing on y = 0: walls, roof, floor.</summary>
-    private static Building Box(float x0, float z0, float x1, float z1, float h, uint egid)
+    internal static Building Box(float x0, float z0, float x1, float z1, float h, uint egid)
     {
         var t = new List<float>();
         void Tri(Vector3 a, Vector3 b, Vector3 c) => t.AddRange([a.X, a.Y, a.Z, b.X, b.Y, b.Z, c.X, c.Y, c.Z]);

@@ -59,6 +59,9 @@ public abstract record Step
     /// <summary>Seconds the step may take before the attempt fails (a story mission's; 0: no limit).</summary>
     public int LimitSeconds { get; init; }
 
+    /// <summary>Seconds after its start before its place is marked (story): something to notice first (#2659).</summary>
+    public double UnmarkedSeconds { get; init; }
+
     public virtual TargetRef? Target => null;
 
     /// <summary>The Adventure plan whose system raises this step's events; null when this plan's own service does.</summary>

@@ -1,5 +1,6 @@
 using System;
 using UnitSport.Audio.Cd;
+using UnitSport.Audio.Cd.Motion;
 
 namespace UnitSport.Avatar.Face;
 
@@ -225,6 +226,24 @@ public static class DanceFace
         // singing is effort: the brows lift and the eyes narrow a little as the voice opens
         s.Brow = Math.Clamp(s.Brow + 0.4f * amount * v, -1f, 1f);
         s.Squint = Clamp01(s.Squint + 0.12f * amount * v);
+    }
+
+    /// <summary>
+    /// The mouth and brows of a tracked performance (<see cref="MotionTrack"/>) over the face so far, <paramref name="weight"/> 0 none of it .. 1:
+    /// the jaw, the lips' width ("oo" to "ee"), the smile and the brows are the singer's own; the eyes stay the music's.
+    /// </summary>
+    public static void Tracked(ref FaceState s, in LipShape lips, float weight)
+    {
+        float w = Clamp01(weight);
+        if (w <= 0f) return;
+        void To(ref float v, float to) => v += (to - v) * w;
+        // pressed lips close the mouth whatever the jaw does
+        To(ref s.Jaw, Clamp01(lips.Open) * (1f - Clamp01(lips.Press)));
+        To(ref s.Wide, Math.Clamp(lips.Wide - lips.Round, -1f, 1f));
+        To(ref s.Smile, Math.Clamp(lips.Smile, -1f, 1f));
+        To(ref s.Brow, Math.Clamp(lips.Brow, -1f, 1f));
+        // a drawn mouth would hide the lips
+        if (w > 0.5f) s.MouthKind = FaceMouth.Auto;
     }
 
     private static FaceState Calm()

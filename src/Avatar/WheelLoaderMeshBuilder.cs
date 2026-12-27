@@ -255,7 +255,7 @@ public partial class WheelLoaderFront : Node3D
 
     public static WheelLoaderFront Create(bool forks = false)
     {
-        var material = HumanMeshBuilder.FigureMaterial();
+        var material = HumanMeshBuilder.VehicleMaterial();
         MeshInstance3D Mesh(string name, ArrayMesh mesh) => new() { Name = name, Mesh = mesh, MaterialOverride = material };
         var node = new WheelLoaderFront { Name = "Front", _forks = forks };
         node.AddChild(Mesh("Frame", WheelLoaderMeshBuilder.FrontFrameMesh()));

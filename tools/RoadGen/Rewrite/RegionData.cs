@@ -28,6 +28,8 @@ public sealed class RegionData
     public List<TileRewriter.BusStop> BusStops { get; private init; } = [];
     /// <summary>#2242: the ways' names and the mapped furniture (<c>osm_names.tsv</c>, <c>osm_furniture.tsv</c> beside the overlay).</summary>
     public TileRewriter.StreetData? Streets { get; private init; }
+    /// <summary>The official street names by swissTLM3D uuid (#2771, <see cref="StreetNameFile"/> beside the overlay); null when never looked up.</summary>
+    public Dictionary<string, string>? StreetNames { get; private init; }
     /// <summary>The trolleybus lines' routes (#1107), LV95.</summary>
     public List<Vec2[]> TrolleyRoutes { get; private init; } = [];
     /// <summary>The motorway signs' sites (#2196, <c>motorway_signs.tsv</c> beside the overlay), LV95.</summary>
@@ -56,7 +58,11 @@ public sealed class RegionData
             MotorwaySites = MotorwaySitesReader.Read(options.MotorwaySigns
                 ?? (options.OsmOverlay is { } signsBeside ? Path.Combine(Path.GetDirectoryName(signsBeside) ?? ".", MotorwaySitesReader.FileName) : null)),
             Streets = options.OsmOverlay is { } streetsBeside ? TileRewriter.StreetData.TryLoad(Path.GetDirectoryName(streetsBeside) ?? ".") : null,
+            StreetNames = options.OsmOverlay is { } namesBeside
+                ? StreetNameFile.TryLoad(Path.Combine(Path.GetDirectoryName(namesBeside) ?? ".", StreetNameFile.FileName)) : null,
         };
+        log(data.StreetNames is { } sn ? $"  official street names (#2771): {sn.Count:N0} named lines"
+            : $"  official street names (#2771): no {StreetNameFile.FileName}, the game guesses them from the addresses");
         if (data.MotorwaySites.Count > 0) log($"  motorway sign sites (#2196): {data.MotorwaySites.Count:N0}");
         if (data.Streets is { } sd) log($"  street names and furniture (#2242): {sd.Names.Count:N0} named ways, {sd.Furniture.Count:N0} mapped bus stops and bollards");
         if (data.TrolleyRoutes.Count > 0) log($"  trolleybus routes (#1107): {data.TrolleyRoutes.Count:N0} patterns from {options.TransitLines}");
@@ -98,7 +104,7 @@ public sealed class RegionData
     /// Inputs on <paramref name="units"/>'s plane: the per-tile sources as given, the region's data moved by
     /// <paramref name="fromLv95"/> (an LV95 point onto the plane), <paramref name="bearing"/> (an LV95 bearing at an LV95
     /// point, degrees clockwise from north, as one on the plane) and <paramref name="toLv95"/> (a plane point to LV95, for
-    /// the canton lattice). Sets <see cref="TileRewriter"/>'s walkers' tram crossings for the run (one run at a time).
+    /// the canton lattice).
     /// </summary>
     public TileRewriter.Inputs On(IUnits units,
         Func<double, double, (double X, double Y)> fromLv95, Func<double, double, double, double> bearing, Func<double, double, (double E, double N)> toLv95,
@@ -117,9 +123,9 @@ public sealed class RegionData
         }
         var nodes = Nodes?.Moved(Onto(Nodes.Crs));
         var railOnto = Onto(RailNodes?.Crs);
-        TileRewriter.UncontrolledTramCrossings = TileRewriter.UncontrolledCrossings(nodes);
         return new TileRewriter.Inputs
         {
+            UncontrolledTram = TileRewriter.UncontrolledCrossings(nodes),
             Units = units, Roads = roads, Ground = ground, Buildings = buildings, Parking = parking, Shared = shared,
             Overlay = Overlay, OsmRail = Rail, Cantons = Cantons?.On(toLv95),
             RailNodes = RailNodes?.SwitchNodes(railOnto) ?? [],
@@ -128,7 +134,7 @@ public sealed class RegionData
             SignalSites = TileRewriter.SignalSites.From(nodes), Restrictions = TileRewriter.Restrictions.From(nodes),
             Crossings = TileRewriter.CrossingNodes.From(nodes), Stops = TileRewriter.StopSites.From(nodes),
             Gantries = gantries?.Moved(fromLv95, bearing),
-            Streets = Streets?.Moved(Onto(Streets.FurnitureCrs)),
+            Streets = Streets?.Moved(Onto(Streets.FurnitureCrs)), StreetNames = StreetNames,
             TramStops = TramStops.Select(s => { var (x, y) = fromLv95(s.At.X, s.At.Y); return (s.Name, new Vec2(x, y)); }).ToList(),
             BusStops = BusStops.Select(s =>
             {

@@ -151,6 +151,7 @@ public partial class NpcTalk : Node
             Kind = GiverCatalogue.Tag(giver.Kind),
             Moment = NpcPeople.Now,
             Weather = WeatherNow(),
+            Aurora = UnitSport.World.Aurora.AuroraNights.SeenAt(giver.Pos),
         };
         _contexts[npcId] = (ctx, Now());
         return ctx;

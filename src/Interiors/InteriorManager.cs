@@ -555,7 +555,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     }
 
     /// <summary>A body in this manager's frame, from its Earth position: on the server it may be in another region's (#1456).</summary>
-    private Vector3 WorldOf(Node3D body) => body is Player.FootPlayer p && Origin != null ? Origin.ToWorld(p.Global) : body.GlobalPosition;
+    internal Vector3 WorldOf(Node3D body) => body is Player.FootPlayer p && Origin != null ? Origin.ToWorld(p.Global) : body.GlobalPosition;
 
     private Node3D? PlayerBody(long peer) =>
         // a server-run bot's body is named npc_1_n, not by its id (#1330: the venues judge where a bot stands as a player's)
@@ -930,7 +930,34 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
             GD.Print($"[interior] {sender}'s crossing of {door} ignored: no plan known for that door here");
             return;
         }
+        if (!AtDoor(sender, door, plan, out string why))
+        {
+            GD.Print($"[interior] {sender}'s crossing of {door} refused: {why}");
+            return;
+        }
         Broadcast(sender, inward ? plan : "");
+    }
+
+    /// <summary>
+    /// Server: whether a peer that says it crossed a door is at it (#2677), or why not, for the log. On either side: the
+    /// client has moved already, 3 km down or up, and its last position here may be from before or after. Measured as
+    /// Earth places in the peer's own region's frame, where its door is exact (#1456).
+    /// </summary>
+    private bool AtDoor(long peer, string door, string plan, out string why)
+    {
+        why = "";
+        if (Origin == null) return true;
+        if (!_cache.TryGetValue(plan, out var layout)) { why = $"plan {plan} is not here"; return false; }
+        if (PlayerBody(peer) is not FootPlayer body) { why = "it has no body"; return false; }
+        var e = layout.EntranceFor(door);
+        var link = DoorLink.Create(layout, e, OriginOf(body), null);
+        double reach = e.Vehicle ? ServerVehicleDoorReach : ServerDoorReach + e.Width;
+        float speed = body.CarriedSpeed;
+        var (at, frame) = (body.Global, OriginOf(body));
+        var (outside, inside) = (frame.ToGlobal(link.Outside.Origin), frame.ToGlobal(link.Inside.Origin));
+        if (Net.ServerReach.Within(at, outside, reach, speed) || Net.ServerReach.Within(at, inside, reach, speed)) return true;
+        why = FormattableString.Invariant($"{Math.Min(at.DistanceTo(outside), at.DistanceTo(inside)):F0} m away, {Net.ServerReach.Limit(reach, speed):F0} m allowed");
+        return false;
     }
 
     /// <summary>

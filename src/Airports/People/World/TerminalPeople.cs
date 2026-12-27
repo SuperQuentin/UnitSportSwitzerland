@@ -68,6 +68,7 @@ public partial class TerminalPeople : Node3D
     private readonly List<int> _propAt = [];
     private readonly CrowdBatch?[] _stills = new CrowdBatch?[CrowdLooks.Count * CrowdLooks.Poses];
     private readonly List<CrowdBatch> _batches = [];
+    private int _detail = -1;
     private CrowdBatch[] _luggage = [];
     private Material? _figureLook;
     private Aabb _bounds;
@@ -112,6 +113,9 @@ public partial class TerminalPeople : Node3D
         if (GetViewport()?.GetCamera3D() is not { } camera) return;
         var eye = ToLocal(camera.GlobalPosition);
         if (!_bounds.Grow(AwakeM).HasPoint(eye)) { if (_shown.Count > 0) Clear(); return; }
+        if (CrowdLooks.Restyled(ref _detail))
+            for (int i = 0; i < _stills.Length; i++)
+                if (_stills[i] is { } old) { _batches.Remove(old); old.Free(); _stills[i] = null; }
         if (!CrowdLooks.Ready) CrowdLooks.Bake(1.5);
         var now = At ?? AirportFlights.Now;
         var (day, part) = CrowdPlan.When(now, _longitude);

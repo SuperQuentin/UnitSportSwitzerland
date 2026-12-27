@@ -118,4 +118,33 @@ public class DanceFaceTests
     {
         Assert.Equal(At(2, 3, kick: 0.7f, seed: 9u), At(2, 3, kick: 0.7f, seed: 9u));
     }
+
+    [Fact]
+    public void A_tracked_mouth_comes_in_by_its_weight()
+    {
+        var own = At(2, 3);
+        var lips = new UnitSport.Audio.Cd.Motion.LipShape(0.8f, 0.1f, 0.6f, 0f, 0.5f, -0.4f);
+        var none = own;
+        DanceFace.Tracked(ref none, lips, 0f);
+        Assert.Equal(own, none);
+        var all = own;
+        DanceFace.Tracked(ref all, lips, 1f);
+        Assert.Equal((0.8f, -0.5f, 0.5f, -0.4f), (all.Jaw, all.Wide, all.Smile, all.Brow), new Near());
+        Assert.Equal(own.GazeX, all.GazeX);
+        var half = own;
+        DanceFace.Tracked(ref half, lips, 0.5f);
+        Assert.Equal((own.Jaw + 0.8f) / 2f, half.Jaw, 3);
+        // pressed lips are shut whatever the jaw does
+        var shut = own;
+        DanceFace.Tracked(ref shut, lips with { Press = 1f }, 1f);
+        Assert.Equal(0f, shut.Jaw);
+    }
+
+    private sealed class Near : System.Collections.Generic.IEqualityComparer<(float, float, float, float)>
+    {
+        private static bool Is(float a, float b) => System.MathF.Abs(a - b) < 1e-4f;
+        public bool Equals((float, float, float, float) a, (float, float, float, float) b) =>
+            Is(a.Item1, b.Item1) && Is(a.Item2, b.Item2) && Is(a.Item3, b.Item3) && Is(a.Item4, b.Item4);
+        public int GetHashCode((float, float, float, float) v) => 0;
+    }
 }

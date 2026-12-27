@@ -314,14 +314,12 @@ public partial class FarmField : Node
     {
         if (_store.TryGetValue(id, out var cells)) return cells;
         cells = new FieldCells();
-        try
+        JsonStore.Read(PathFor(id), json =>
         {
-            string path = PathFor(id);
-            if (File.Exists(path) && JsonSerializer.Deserialize<FieldCells.File>(File.ReadAllText(path)) is { } file
-                && file.Version == FieldCells.File.CurrentVersion)
-                cells.Apply(file.Cells);
-        }
-        catch (Exception e) { GD.PushWarning($"[farm] reading {id}: {e.Message}"); }
+            var file = JsonSerializer.Deserialize<FieldCells.File>(json) ?? throw new JsonException("the file says null");
+            if (file.Version != FieldCells.File.CurrentVersion) throw new InvalidDataException($"version {file.Version}, this game reads {FieldCells.File.CurrentVersion}");
+            cells.Apply(file.Cells);
+        });
         _store[id] = cells;
         return cells;
     }

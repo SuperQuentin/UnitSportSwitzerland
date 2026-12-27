@@ -1143,15 +1143,7 @@ public partial class LootService : Node
     {
         string name = Terrain.Leaves.LeafTileName.FileStem(k.Tile);
         if (_tiles.TryGetValue(name, out var t)) return t;
-        t = new TileState();
-        try
-        {
-            string path = PathFor(k);
-            if (File.Exists(path))
-                t = JsonSerializer.Deserialize<TileState>(File.ReadAllText(path)) ?? t;
-        }
-        catch (Exception e) { GD.PushWarning($"[loot] {name}: {e.Message}"); }
-        return _tiles[name] = t;
+        return _tiles[name] = Core.JsonStore.Load<TileState>(PathFor(k));
     }
 
     private void Save(BuildingKey k, TileState t)

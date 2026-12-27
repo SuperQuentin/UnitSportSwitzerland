@@ -141,7 +141,7 @@ public partial class QuestTracker : CanvasLayer
 
     public override void _Process(double delta)
     {
-        // the story's service comes after the tracker (ClientWorld.AddStory): bound once it is there
+        // the story's service comes after the tracker (AdventureClient): bound once it is there
         if (_story != Adventure.Story.StoryService.Instance) BindStory(Adventure.Story.StoryService.Instance);
         var me = _me();
         bool busy = Permissions.InMatch || GameShell.Instance?.MenuOpen == true || Adventure.Story.StoryDialogue.Instance is { IsOpen: true, Overhears: false } || Phone.PhoneController.PictureUp || me is { Speed: > BusySpeed };

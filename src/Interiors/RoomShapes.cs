@@ -9,6 +9,9 @@ namespace UnitSport.Interiors;
 /// </summary>
 public static class RoomShapes
 {
+    /// <summary>How far a wall's face stands in from its line, metres (<c>InteriorGenerator.WallInset</c>).</summary>
+    public const float WallInset = 0.06f;
+
     /// <summary>Signed area: positive for a counter-clockwise ring.</summary>
     public static float Area(IReadOnlyList<Vector2> p)
     {
@@ -28,6 +31,17 @@ public static class RoomShapes
         return inside;
     }
 
+    /// <summary>The same over an array, several times faster than through the interface: a terminal's plan asks for every cell of its floors.</summary>
+    public static bool Contains(Vector2[] p, Vector2 q)
+    {
+        bool inside = false;
+        for (int i = 0, j = p.Length - 1; i < p.Length; j = i++)
+        {
+            ref readonly Vector2 a = ref p[i], b = ref p[j];
+            if ((a.Y > q.Y) != (b.Y > q.Y) && q.X < (b.X - a.X) * (q.Y - a.Y) / (b.Y - a.Y) + a.X) inside = !inside;
+        }
+        return inside;
+    }
     public static bool Contains(IReadOnlyList<Vector2[]> rings, Vector2 q)
     {
         bool inside = false;

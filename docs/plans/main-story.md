@@ -97,8 +97,8 @@ Real institutions keep their real names (decided); every person in them is ficti
 
 ### Prologue: Arrival (linear; it hosts the first-run tutorial)
 
-- **P1 Ankunft.** The train from the airport to Fiesch (the travel tutorial), the cable car to Bettmeralp. Edith shows the newcomer the Beiz and the room under the roof. On the terrace, an old woman feeds jackdaws and ignores them.
-- **P2 First errand.** A supply run to the Bettmerhorn with Sepp: the first Postkarte. At the glacier's edge, roped for the first time, the player sees a dented aluminium tin in a meltwater channel. Cutscene: "A.I. · 1957" scratched into the lid. Sepp goes quiet.
+- **P1 Ankunft.** The train to Betten Talstation, the cable car from there to Bettmeralp (Fiesch's goes to Fiescheralp). Script: `main-story-prologue.md`. Edith shows the newcomer the Beiz and the room under the roof. On the terrace, an old woman feeds jackdaws and ignores them.
+- **P2 First errand.** A supply run to the Bettmerhorn with Sepp: the first Postkarte. From the Bettmerhorn's station Sepp leads down to the glacier's edge, 600 m lower. There, roped for the first time, the player sees a dented aluminium tin in a meltwater channel. Cutscene: "A.I. · 1957" scratched into the lid. Sepp goes quiet.
 - **P3 Fundbüro.** Finds on a glacier go to the police (the real rule). Corinne logs the tin and lets the newcomer keep a copy. The last film lab in Brig develops the roll, and the first old photograph teaches rephotography: stand on the Bettmerhorn and take the same view. The 1957 glacier fades over today's, and the drop is the first gut punch. A helicopter with RUPPEN on its tail circles the village. Sepp: "Nobody here talks about the Imboden plane. Not to strangers." The next point appears: Sepp's, at the Konkordia path. The side arcs open.
 - **Secret ending (FC5's walk-away):** in P3, "Hand it in and forget it" ends the story in ten minutes. Six months later, a paragraph in the local paper and the credits roll over the glacier. The Journal then offers "Start the story anyway". Cheap to build, and people talk about it.
 

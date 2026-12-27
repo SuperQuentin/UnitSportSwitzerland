@@ -40,9 +40,10 @@ public readonly record struct DayWeather(long Day, float NewSnowCm, float DaySno
 /// <summary>
 /// The admin's <c>/weather</c> override (#887): replaces parts of the generated day until the
 /// next 06:00, or for good with <see cref="Sticky"/>. Null fields keep the generated value.
+/// <c>Aurora</c> is the northern lights' strength, 0 none to 1 (#2945, <c>World/Aurora</c>); no part of the snow's day.
 /// </summary>
 public sealed record WeatherOverride(float? NewSnowCm = null, float? DaySnowCm = null, float? TMax2000 = null,
-    float? Cloud = null, bool Sticky = false, long Day = 0, int Reroll = 0);
+    float? Cloud = null, bool Sticky = false, long Day = 0, int Reroll = 0, float? Aurora = null);
 
 /// <summary>Deterministic daily weather: every peer computes the same day alone, from the day number and the world seed.</summary>
 public static class SnowWeather

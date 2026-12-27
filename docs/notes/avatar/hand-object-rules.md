@@ -76,6 +76,8 @@ direction of the force and the thumb's place.
 - A street walker's carried bag (#2693: handbag, shopping bags) uses `HandGrip.Case` too: its handles are a bar along the fist's axis, the
   bag hung under it on a bone of its own (it hangs by its weight: rule 3's exception), checked by `--skincheck bags`.
 - `HandGrip.Case` (a suitcase's pulled handle, the item hand) and `HandGrip.Cart` (a trolley's bar, both hands) are the airport travellers' (#2609): `HumanMeshBuilder.PoseLuggage` solves the arm to the handle and gives the thing's frame.
+- `HandGrip.Wand` (both fists) is an airport marshaller's lit wand (#2818): `HumanMeshBuilder.PoseWands` gives both nodes through `RodNodeAt`, which
+  also places the drumsticks: use it for any rod in one fist.
 - **The fist is part of the look**, not of the pose: `FigureLook.Grip` builds the closed hand when the look is built (a figure rebuilt when WHAT is
   held changes, never per frame); the pose only moves the hand's bone. Paws get `PawFist` (fur, wider rings), gloves close with the hand.
 - **The object is placed from the hand**: `HumanMeshBuilder.GripFrame(grip, wrist, bone, side)` gives its frame, `MicNodeAt` /
