@@ -90,16 +90,24 @@ public static class LaneFurniture
         _ => p.Type.ToString(),
     };
 
-    /// <summary>What a prop may do on the carriageway (the class summary's lists).</summary>
+    /// <summary>
+    /// What a prop may do on the carriageway. Only what is named here may slide along the street or be dropped (lights, wood poles,
+    /// hydrants, bollards, bins, MAXIMUM signs, car-park fixtures), and only what is named stays (by a rule of its own); everything
+    /// else, a type nobody thought of included, keeps its station and is never dropped (#3009).
+    /// </summary>
     public static Role RoleOf(RoadPointProp p)
     {
-        if ((p.Flags & PropFlags.OnSignalPole) != 0) return Role.Stays;
+        if ((p.Flags & PropFlags.OnSignalPole) != 0) return Role.Stays;   // follows its pole (ClearPoles)
         return p.Type switch
         {
+            // across the way in (a boom), a crossover's own assembly, a tram stop whose platform is what is missing (#3016)
             PointPropType.Pxo or PointPropType.TicketBarrier or PointPropType.TramStop => Role.Stays,
-            PointPropType.BusStop or PointPropType.YieldSign or PointPropType.MainRoadSign or PointPropType.RoundaboutSign or PointPropType.CantonSign => Role.Keeps,
+            PointPropType.StreetFurniture => StreetPieces.Piece(p.Variant) is StreetPieces.WoodPole or StreetPieces.WoodPoleLight or StreetPieces.LightSingle
+                or StreetPieces.LightTwin or StreetPieces.Hydrant or StreetPieces.Bollard ? Role.Repeats : Role.Keeps,
+            PointPropType.StopFurniture => (StopPiece)p.Variant == StopPiece.Bin ? Role.Repeats : Role.Keeps,
             PointPropType.OtmSign => OtmSigns.SpeedOf(p.Variant) is not null ? Role.Repeats : Role.Keeps,
-            _ => Role.Repeats,
+            PointPropType.ParkingSign or PointPropType.TicketKiosk or PointPropType.CartShelter => Role.Repeats,
+            _ => Role.Keeps,
         };
     }
 
@@ -204,7 +212,8 @@ public static class LaneFurniture
             .OrderBy(g => IsTotem(g) ? 0 : roleOf[g] == Role.Keeps ? 1 : 2).ThenBy(g => spots[g].X).ThenBy(g => spots[g].Z).ToList();
         var done = new bool[groups.Count];
         var drop = new HashSet<int>();
-        var newY = new Dictionary<int, float>();
+        var lift = new Dictionary<int, float>();   // a moved group's height change: every member by the same, from its foot
+        float Foot(int g) => groups[g].Min(k => Get(all[k]).Y);
 
         bool Free(int g, double x, double z, double r, Role role) => road.IsClear(x, z, r) && !blocked(x, z, r, role) && !TakenNear(x, z, r, g);
 
@@ -278,7 +287,7 @@ public static class LaneFurniture
             }
             double vx = spot.X - x0, vz = spot.Z - z0;
             Place(g, spot.X, spot.Z);
-            newY[g] = (float)spot.Y;
+            lift[g] = (float)spot.Y - Foot(g);
             stats.Moved += groups[g].Count;
             if (slid) stats.Slid += groups[g].Count;
             foreach (int k in groups[g]) { var n = Name(Get(all[k])); stats.MovedBy[n] = stats.MovedBy.GetValueOrDefault(n) + 1; }
@@ -294,19 +303,19 @@ public static class LaneFurniture
                     done[f] = true;
                     Place(f, nx, nz);
                     var hf = road.Find(fx, fz);
-                    newY[f] = Get(all[groups[f][0]]).Y + (float)(spot.Y - Get(all[groups[g][0]]).Y) * (hf.Depth > 0 ? 1 : 0);
+                    lift[f] = hf.Depth > 0 ? (float)spot.Y - Foot(f) : 0f;   // off the road already: it keeps its ground
                     stats.Moved += groups[f].Count;
                     foreach (int k in groups[f]) { var n = Name(Get(all[k])); stats.MovedBy[n] = stats.MovedBy.GetValueOrDefault(n) + 1; }
                 }
         }
 
-        // write back: moved groups' members at their new foot; dropped ones out, from the back of each list
-        foreach (var (g, y) in newY)
+        // write back: moved groups' members at their new foot, each as high above it as before; dropped ones out, from the back
+        foreach (var (g, dy) in lift)
             foreach (int k in groups[g])
             {
                 var (l, i) = all[k];
                 var p = lists[l][i];
-                lists[l][i] = p with { X = (float)spots[g].X, Z = (float)spots[g].Z, Y = y };
+                lists[l][i] = p with { X = (float)spots[g].X, Z = (float)spots[g].Z, Y = p.Y + dy };
             }
         foreach (var at in drop.SelectMany(g => groups[g]).Select(k => all[k]).OrderByDescending(a => a.Index))
             lists[at.List].RemoveAt(at.Index);

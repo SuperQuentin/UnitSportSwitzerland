@@ -230,15 +230,12 @@ public static partial class TileRewriter
                     double t = len2 < 1e-9 ? 0 : Math.Clamp(((e - e0) * dx + (n - n0) * dy) / len2, 0, 1);
                     double px = e0 + dx * t - e, py = n0 + dy * t - n;
                     if (px * px + py * py > radius * radius || len2 < 1e-9) continue;
-                    if (Math.Abs(dx * alongE + dy * alongN) / Math.Sqrt(len2) > AlongWayIn) continue;   // the way in itself, mapped
+                    if (ParkingWayIn.IsWayIn(dx, dy, alongE, alongN)) continue;   // the way in itself, mapped
                     return true;
                 }
             }
             return false;
         }
-
-        /// <summary>cos 35°: a piece this close to the way in's direction is the way in.</summary>
-        private const double AlongWayIn = 0.819;
     }
 
     // ---- what comes back, as tile records ----------------------------------------------------

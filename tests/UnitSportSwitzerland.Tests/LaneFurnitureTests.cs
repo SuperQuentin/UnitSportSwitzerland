@@ -144,4 +144,67 @@ public sealed class LaneFurnitureTests
         Assert.Equal(armed, signal.Poles[1]);
         Assert.Single(stats.KeptAt);
     }
+
+    // every point prop type decided: a new type fails here until someone says what it may do on the carriageway
+    private static readonly Dictionary<PointPropType, (byte Variant, LaneFurniture.Role Role)[]> Decided = new()
+    {
+        [PointPropType.None] = [(0, LaneFurniture.Role.Keeps)],
+        [PointPropType.YieldSign] = [(0, LaneFurniture.Role.Keeps)],
+        [PointPropType.RoundaboutSign] = [(0, LaneFurniture.Role.Keeps)],
+        [PointPropType.MainRoadSign] = [(0, LaneFurniture.Role.Keeps)],
+        [PointPropType.ParkingSign] = [(0, LaneFurniture.Role.Repeats)],
+        [PointPropType.TicketBarrier] = [(0, LaneFurniture.Role.Stays)],
+        [PointPropType.TicketKiosk] = [(0, LaneFurniture.Role.Repeats)],
+        [PointPropType.CartShelter] = [(0, LaneFurniture.Role.Repeats)],
+        [PointPropType.CantonSign] = [(0, LaneFurniture.Role.Keeps)],
+        [PointPropType.TramStop] = [(0, LaneFurniture.Role.Stays)],
+        [PointPropType.BusStop] = [(0, LaneFurniture.Role.Keeps)],
+        [PointPropType.StopFurniture] = [((byte)StopPiece.Bin, LaneFurniture.Role.Repeats), ((byte)StopPiece.Bench, LaneFurniture.Role.Keeps),
+            ((byte)StopPiece.ShelterGlass, LaneFurniture.Role.Keeps), ((byte)StopPiece.BusPole, LaneFurniture.Role.Keeps)],
+        [PointPropType.OtmSign] = [((byte)OtmSignKind.Stop, LaneFurniture.Role.Keeps), ((byte)OtmSignKind.StreetName, LaneFurniture.Role.Keeps),
+            ((byte)OtmSignKind.StopHereOnRed, LaneFurniture.Role.Keeps), ((byte)OtmSignKind.DoNotEnter, LaneFurniture.Role.Keeps),
+            ((byte)OtmSignKind.Guide400, LaneFurniture.Role.Keeps), (OtmSigns.SpeedBase + 6, LaneFurniture.Role.Repeats)],
+        [PointPropType.Pxo] = [(0, LaneFurniture.Role.Stays)],
+        [PointPropType.StreetFurniture] = [(StreetPieces.WoodPole, LaneFurniture.Role.Repeats), (StreetPieces.WoodPole | StreetPieces.Wired, LaneFurniture.Role.Repeats),
+            (StreetPieces.WoodPoleLight, LaneFurniture.Role.Repeats), (StreetPieces.LightSingle, LaneFurniture.Role.Repeats),
+            (StreetPieces.LightTwin, LaneFurniture.Role.Repeats), (StreetPieces.Hydrant, LaneFurniture.Role.Repeats),
+            (StreetPieces.Bollard, LaneFurniture.Role.Repeats), (StreetPieces.BusStopPole, LaneFurniture.Role.Keeps), (99, LaneFurniture.Role.Keeps)],
+    };
+
+    [Fact]
+    public void Every_point_prop_type_is_decided_and_what_nobody_named_keeps_its_station()
+    {
+        foreach (var type in Enum.GetValues<PointPropType>())
+        {
+            Assert.True(Decided.ContainsKey(type), $"{type}: decide what it may do on the carriageway (LaneFurniture.RoleOf) and add it here");
+            foreach (var (variant, role) in Decided[type])
+                Assert.True(role == LaneFurniture.RoleOf(new RoadPointProp(type, variant, PropFlags.Solid, 0, 0, 0, 0, 1)), $"{type}:{variant} should be {role}");
+        }
+        // anything mounted on a signal pole follows its pole
+        Assert.Equal(LaneFurniture.Role.Stays, LaneFurniture.RoleOf(new RoadPointProp(PointPropType.OtmSign, 0, PropFlags.OnSignalPole, 0, 0, 0, 0, 1)));
+        // a kind nobody named is never dropped: with everything taken it is kept, past the kerb
+        var road = Street();
+        var props = new List<RoadPointProp> { new((PointPropType)200, 0, PropFlags.Solid, 80, 0.12f, 7.75f, 0, 2) };
+        var stats = new LaneFurniture.Stats();
+        LaneFurniture.Clear([props], road, (x, z, r, role) => true, stats);
+        Assert.Single(props);
+        Assert.Equal(0, stats.Dropped);
+    }
+
+    [Fact]
+    public void Props_on_one_spot_keep_their_heights_above_the_foot_when_they_move()
+    {
+        var road = Street();
+        // a sign at the foot and its plaque 1.9 m up on the same post
+        var props = new List<RoadPointProp>
+        {
+            new(PointPropType.OtmSign, (byte)OtmSignKind.Stop, PropFlags.Solid, 80, 0f, 7.75f, 0, 2.5f),
+            new(PointPropType.OtmSign, (byte)OtmSignKind.StopAllWay, PropFlags.Solid, 80, 1.9f, 7.75f, 0, 0.4f),
+        };
+        LaneFurniture.Clear([props], road, Nothing, new LaneFurniture.Stats());
+        Assert.True(props[0].Z >= 10.5f, $"z {props[0].Z}");
+        Assert.Equal(props[0].Z, props[1].Z, 3);
+        Assert.Equal(0.12f, props[0].Y, 3);           // the foot onto the sidewalk: the road's height and the kerb's
+        Assert.Equal(1.9f + 0.12f, props[1].Y, 3);    // the plaque by the same
+    }
 }

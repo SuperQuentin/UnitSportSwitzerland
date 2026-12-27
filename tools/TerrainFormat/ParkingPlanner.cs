@@ -21,6 +21,20 @@ public interface IParkingGround
     bool OnRoad(double e, double n, double alongE, double alongN) => false;
 }
 
+/// <summary>The rule <see cref="IParkingGround.OnRoad"/> grounds share (#3009).</summary>
+public static class ParkingWayIn
+{
+    /// <summary>cos 35°: a road piece this close to the way in's direction is the way in, mapped as a driveway.</summary>
+    public const double AlongCos = 0.819;
+
+    /// <summary>Whether a road piece running (<paramref name="dx"/>, <paramref name="dy"/>) is the way in itself: within 35° of (<paramref name="alongE"/>, <paramref name="alongN"/>), either way.</summary>
+    public static bool IsWayIn(double dx, double dy, double alongE, double alongN)
+    {
+        double len = Math.Sqrt(dx * dx + dy * dy);
+        return len > 1e-9 && Math.Abs(dx * alongE + dy * alongN) / len > AlongCos;
+    }
+}
+
 /// <summary>
 /// Lays out a car park (#499): rows of marked bays at the lot's own angle, the aisles that serve
 /// them, one entrance, and the kerbside detail that fits. Pure — no Godot, no I/O, no RoadGen — so
