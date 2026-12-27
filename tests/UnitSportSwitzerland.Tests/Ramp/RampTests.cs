@@ -287,7 +287,7 @@ public class RampAirportTests(ITestOutputHelper log)
             int done = turn.Cars.SelectMany(c => c.Legs).Count(l => l.Job != null);
             (tasks, left) = (tasks + done + turn.Left.Count, left + turn.Left.Count);
             try { RampTests.Clear(turn, icao); } catch (Xunit.Sdk.XunitException e) { hits++; log.WriteLine($"{y.Stand.Id}: {e.Message.Split('\n')[0]}"); }
-            log.WriteLine($"{y.Stand.Id} {y.Stand.Size} {t.Code}: {y.Slots.Count} slots, {y.Slots.Count(s => s.Gate == null)} at the stand, {done} jobs; {string.Join("; ", turn.Left)}");
+            log.WriteLine($"{y.Stand.Id} {y.Stand.Size} {t.Code}: {y.Slots.Count} slots, {done} jobs; {string.Join("; ", turn.Left)}");
         }
         log.WriteLine($"{icao}: {have} of {want} vehicles have a place, {left} of {tasks} jobs left, {watch.ElapsedMilliseconds} ms");
         Assert.Equal(0, hits);

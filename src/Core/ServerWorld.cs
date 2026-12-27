@@ -344,7 +344,12 @@ public partial class ServerWorld : Node3D, IOriginContainer
             // the airports' flights in the world (#2606), before the parked ones: where there are flights those have the stands
             var airPlayers = _players;
             if (Airports.Traffic.AirTraffic.Requested)
-                _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, () => airPlayers.GetChildren().OfType<Player.FootPlayer>(), server: true);
+            {
+                IEnumerable<Player.FootPlayer> OnFoot() => airPlayers.GetChildren().OfType<Player.FootPlayer>();
+                _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: true);
+                // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves
+                AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition); }, OnFoot));
+            }
             if (_airTraffic is { } airTraffic) Airports.Radio.AirRadio.Create(this, airTraffic, () => null, server: true);   // and its radio (#2642)
             AddChild(new World.AirportStands(Ground!));
         }

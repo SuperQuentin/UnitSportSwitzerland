@@ -35,6 +35,18 @@ public sealed record TerminalCountry(BorderRule Border, float InternationalShare
 /// </summary>
 public sealed record TerminalStand(string Ref, Vector2 Door, int Seats, bool Contact, string? Gate = null, bool? International = null);
 
+/// <summary>
+/// The way from this terminal to another building of its airport, past security in both (#2977): a cabin that runs between them
+/// (<see cref="AnchorKind.Shuttle"/>). A dock has one, to the terminal its passengers check in at; that one has one for each of its docks.
+/// </summary>
+/// <param name="To">The other building's id, <paramref name="Name"/> what it is called.</param>
+/// <param name="Metres">From wall to wall.</param>
+/// <param name="Gates">The gates there as a sign says them ("E", "A50–A59"), "" for a building without.</param>
+/// <param name="Stands">The stands flown from there.</param>
+/// <param name="Offset">Seconds its cabin leaves after the others': the same at both ends.</param>
+/// <param name="Abroad">It runs beyond the border: the dock is that of the flights abroad, and the passports are checked in the terminal.</param>
+public sealed record TerminalPassage(string To, string Name, float Metres, string Gates, IReadOnlyList<string> Stands, int Offset = 0, bool Abroad = false);
+
 /// <summary>A point of interest mapped indoors, used where it falls in a zone it can stand in.</summary>
 public sealed record TerminalPoi(ZoneKind Kind, Vector2 At, string? Name = null, float? Level = null);
 
@@ -72,6 +84,8 @@ public sealed record TerminalInput
     public IReadOnlyList<TerminalStand> Stands { get; init; } = [];
     /// <summary>Passengers an hour who check in and claim their bags here but fly from another building: a dock without a street.</summary>
     public float Through { get; init; }
+    /// <summary>The other buildings one gets to from this one's airside.</summary>
+    public IReadOnlyList<TerminalPassage> Ways { get; init; } = [];
     /// <summary>The way from the building to its street, a direction; null: away from the stands.</summary>
     public Vector2? Landside { get; init; }
     /// <summary>The middle of the drop-off kerb, and the station's way in, when known.</summary>

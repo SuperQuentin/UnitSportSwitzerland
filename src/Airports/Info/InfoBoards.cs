@@ -41,11 +41,16 @@ public sealed class InfoSheet
 /// </summary>
 public sealed record InfoPlace(int Desks, int Belts, IReadOnlyDictionary<string, string> GateOfStand)
 {
+    /// <summary>The cabins to the airport's other buildings, and whether one goes with them to the street.</summary>
+    public IReadOnlyList<TerminalPassage> Ways { get; init; } = [];
+    public bool Dock { get; init; }
+
     public static InfoPlace Of(TerminalPlan plan)
     {
         int Last(string what) => plan.Anchors.Where(a => a.Kind == AnchorKind.Board && a.Ref?.StartsWith(what, StringComparison.Ordinal) == true)
             .Select(a => int.TryParse(a.Ref!.Split(' ', '-')[^1], NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0).DefaultIfEmpty(0).Max();
-        return new InfoPlace(Last("desks"), Last("belt"), plan.Gates.GroupBy(g => g.Stand, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Ref, StringComparer.Ordinal));
+        return new InfoPlace(Last("desks"), Last("belt"), plan.Gates.GroupBy(g => g.Stand, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Ref, StringComparer.Ordinal))
+            { Ways = [.. plan.Stations.Select(s => s.Way)], Dock = plan.Role == TerminalRole.Satellite };
     }
 
     public string? Gate(Flight f) => f.Stand is { } s && GateOfStand.TryGetValue(s, out string? gate) ? gate : f.Gate;
@@ -74,12 +79,13 @@ public readonly record struct InfoBoard(string Kind, int First, int Last, string
     }
 
     /// <summary>The flights a table is of, null for the board of one desk, belt or gate.</summary>
-    public FlightDirection? Table => Kind switch { "desks" or "belt" or "gate" => null, "arrivals" => FlightDirection.Arrival, _ => FlightDirection.Departure };
+    public FlightDirection? Table => Kind switch { "desks" or "belt" or "gate" or "cabin" => null, "arrivals" => FlightDirection.Arrival, _ => FlightDirection.Departure };
 
     public InfoSheet Sheet(FlightPlanBook book, InfoPlace site, DateTime now, FlightClockMode mode, StreetLanguage[] lang) => Kind switch
     {
         "desks" => InfoBoards.Desks(book, site, First, Last, now, lang),
         "belt" => InfoBoards.Belt(book, site, First, now, lang),
+        "cabin" => InfoBoards.Cabin(site, First, lang),
         "gate" => InfoBoards.Gate(book, site, Gate, now, mode, lang),
         _ => InfoBoards.Table(book, site, Table!.Value, now, mode, lang),
     };
@@ -143,6 +149,21 @@ public static class InfoBoards
         sheet.Rows.Add([new(next.Other.City)]);
         sheet.Rows.Add([new(next.Airline.Name), new(next.Number)]);
         sheet.Rows.Add([Remark(next, now, mode, lang)]);
+        return sheet;
+    }
+
+    /// <summary>Over the doors of a cabin to another building (#2977): what it is called, and what one goes there for.</summary>
+    public static InfoSheet Cabin(InfoPlace site, int number, StreetLanguage[] lang)
+    {
+        var sheet = new InfoSheet { Lines = 2, Columns = [new(1)] };
+        if (number < 1 || number > site.Ways.Count) return sheet;
+        var way = site.Ways[number - 1];
+        string gates = way.Gates.Length == 0 ? "" : $"{InfoWords.Of(way.Gates.Contains(',') || way.Gates.Contains('–') || TerminalNames.Split(way.Gates).Number < 0 ? InfoWord.Gates : InfoWord.Gate, lang[0])} {way.Gates}";
+        string why = site.Dock ? $"{InfoWords.Of(InfoWord.Exit, lang[0])} · {InfoWords.Of(InfoWord.Reclaim, lang[0])}" : gates;
+        string name = way.Name.Length > 0 ? way.Name : InfoWords.Of(InfoWord.Terminal, lang[0]);
+        // (what a dock is called says less than its gates)
+        sheet.Rows.Add([new(why.Length > 0 ? why : name, InfoTone.Head)]);
+        if (why.Length > 0) sheet.Rows.Add([new(name)]);
         return sheet;
     }
 

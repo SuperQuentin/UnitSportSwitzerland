@@ -189,6 +189,70 @@ public sealed class MedianPocketTests
             Assert.True(t.Strips.Count(s => s.Kind == StripKind.Island) <= 1, Show(t));
     }
 
+    /// <summary>No band outside the carriageway (a verge, a sidewalk) between two of its open strips, anywhere along a transition.</summary>
+    private static string? BandBetweenLanes(RoadTransition t)
+    {
+        for (double s = 0; s <= t.Stations[^1] + 1e-6; s += 0.25)
+        {
+            var open = Enumerable.Range(0, t.Strips.Count).Where(k => t.WidthAt(k, s) > 1e-3f).ToList();
+            int first = open.FindIndex(k => t.Strips[k].InCarriageway), last = open.FindLastIndex(k => t.Strips[k].InCarriageway);
+            for (int i = first + 1; i < last; i++)
+                if (!t.Strips[open[i]].InCarriageway)
+                    return $"{t.Strips[open[i]].Kind} {t.Strips[open[i]].Id} ({t.WidthAt(open[i], s):0.00} m) between lanes at {s:0.0} m: " + Show(t);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// (#2944) A short arm held to the seam with a right pocket and a verge at the kerb, onto a street with a lane more: no band
+    /// between the lanes anywhere along it (London's two junctions not built had the verge opening inside the closing pocket; this
+    /// design's arm is long enough that it did not, see <see cref="A_band_changes_at_a_seam_once_the_lanes_outside_it_closed"/>).
+    /// </summary>
+    [Fact]
+    public void A_verge_opens_beyond_a_held_arms_right_pocket()
+    {
+        // (London, 42.937,-81.309: one lane each way and a 1.2 m median, left|through|right, onto a street with a lane more toward
+        // the lights and a 2.3 m median 65 m out)
+        static List<DesignStrip> Profile(int forward, double island) =>
+        [
+            S("sidewalk", 1.5), S("verge", 2), S("lane", 3.5, "backward"), S("island", island),
+            .. Enumerable.Range(0, forward).Select(_ => S("lane", 3.5, "forward")), S("verge", 2), S("sidewalk", 1.5),
+        ];
+        var design = Design(1.2);
+        design.Roads[0].Profile = Profile(1, 1.2);
+        design.Roads[0].Points = [new(435, 500), new(500, 500)];
+        design.Roads[0].Stretches = [new DesignStretch { From = 0, To = 65, LanesForward = 1, LanesBackward = 1, TurnForward = Turns("left", "", "right") }];
+        design.Roads.Add(new DesignRoad
+        {
+            Id = "W0", Points = [new(50, 500), new(435, 500)], Class = "10m Strasse", Importance = "Durchgangsstrasse", Owner = "Kanton",
+            Highway = "primary", Profile = Profile(2, 2.3),
+            Stretches = [new DesignStretch { From = 0, To = 385, LanesForward = 2, LanesBackward = 1 }],
+        });
+        var tile = Assert.Single(DesignBuild.Run(design).RoadTiles);
+        var west = tile.Transitions.Where(t => t.Segment.Points[0] < 499 && t.Strips.Any(s => s.Id == MouthPlanner.LeftPocketId)).ToList();
+        Assert.True(west.Count > 0, "the west arm's pocket transition: " + string.Join(" || ", tile.Transitions.Select(Show)));
+        foreach (var t in tile.Transitions)
+            Assert.Null(BandBetweenLanes(t));
+    }
+
+    /// <summary>
+    /// (#2944, London 42.937,-81.309 and 42.958,-81.220: two junctions not built) At a held seam a band (a verge) changes over the
+    /// seam's taper, but never before its side's last opening has closed: a verge opening over 31-61 m beside a right pocket closing
+    /// over 25-35 m lay between the lanes from 31 to 35 m.
+    /// </summary>
+    [Theory]
+    [InlineData(35, 2, 0, 61, 30, 35, 61)]    // the pocket outside closes at 35: the verge from there
+    [InlineData(20, 2, 0, 61, 30, 31, 61)]    // closed long before: over the seam's taper, as before
+    [InlineData(10, 2, 40, 61, 30, 40, 61)]   // the band already held to 40 m
+    [InlineData(0, 40, 0, 61, 30, 21, 61)]    // its own ease longer than the taper
+    [InlineData(70, 2, 0, 61, 30, 61, 61)]    // nothing left before the seam: at it
+    public void A_band_changes_at_a_seam_once_the_lanes_outside_it_closed(double outsideClosed, double ease, double end, double seam, double taper, double wantFrom, double wantTo)
+    {
+        var (f, t) = TransitionPlanner.SeamSpan(outsideClosed, ease, end, seam, taper);
+        Assert.Equal(wantFrom, f, 3);
+        Assert.Equal(wantTo, t, 3);
+    }
+
     /// <summary>
     /// (#2930 seams) The arterial's west arm in two streets end to end at x 350: the outer one with <paramref name="outerIsland"/>
     /// metres of median (none: 0) and <paramref name="outerForward"/> lanes toward the lights, the inner one with a median of
