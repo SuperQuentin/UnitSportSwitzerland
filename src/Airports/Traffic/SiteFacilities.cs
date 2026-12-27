@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Flights;
+using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Traffic;
@@ -46,10 +47,19 @@ public sealed class SiteFacilities
         foreach (var b in bridges?.ByStand.Values ?? [])
             if (!gates.Exists(g => g.Stand == b.Stand.Id))
                 gates.Add(new SiteGate { Id = b.Plan.Gates[b.Bridge.Gate].Ref, Ref = b.Plan.Gates[b.Bridge.Gate].Ref, Stand = b.Stand.Id, Terminal = b.Place.Terminal.Id });
+        // a stand boarded by bus: the door of its terminal the bus leaves from, by the name the building has over it (#2977)
+        var buses = new Dictionary<string, SiteGate>(StringComparer.Ordinal);
+        foreach (var (stand, (terminal, name)) in TerminalPlace.BusGates(site).OrderBy(b => b.Key, StringComparer.Ordinal))
+        {
+            var door = gates.Find(g => g.Stand == null && g.Terminal == terminal && g.Ref == name);
+            if (door == null) gates.Add(door = new SiteGate { Id = $"bus {terminal} {name}", Ref = name, Terminal = terminal });
+            buses[stand] = door;
+        }
+        string? abroad = TerminalPlace.Abroad(site);
         var refs = gates.GroupBy(g => g.Ref, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         string Name(SiteGate g) => g.Ref.Length > 0 && refs[g.Ref] == 1 ? g.Ref : g.Id;
         var spots = stands.Select(o => new StandSpot(o.Stand.Id, (StandSize)o.Size, o.Stand.Kind == StandKind.Contact, o.Stand.Terminal ?? "",
-            [.. gates.Where(g => g.Stand == o.Stand.Id).Select(Name)], o.Stand.Use == ApronUse.Cargo)).ToArray();
+            buses.TryGetValue(o.Stand.Id, out var bus) ? [Name(bus)] : [.. gates.Where(g => g.Stand == o.Stand.Id).Select(Name)], o.Stand.Use == ApronUse.Cargo)).ToArray();
         int passenger = spots.Count(s => !s.Cargo);
         var (country, zone) = Where(site.Code);
         return new SiteFacilities
@@ -57,7 +67,7 @@ public sealed class SiteFacilities
             Airport = known ?? new AirportInfo(site.Code, site.Iata, site.Name, site.Name, country, site.Origin.Lat, site.Origin.Lon),
             Zone = zone,
             // counters and belts are not in the site: by the stands, as many as their flights fill
-            Facilities = new AirportFacilities(spots, [.. gates.Select(g => new GateSpot(Name(g), g.Terminal, null, g.Stand == null, g.Ref.Length > 0 ? g.Ref : null))],
+            Facilities = new AirportFacilities(spots, [.. gates.Select(g => new GateSpot(Name(g), g.Terminal, abroad != null && g.Terminal == abroad ? BorderSide.Controlled : null, g.Stand == null, g.Ref.Length > 0 ? g.Ref : null))],
                 (int)Math.Ceiling(4 + passenger * 1.8), Math.Max(1, (int)Math.Ceiling(passenger / 7.0)), (int)map.Runways.Max(r => r.Length)),
             Usable = stands.Select(s => s.Stand.Id).ToHashSet(StringComparer.Ordinal),
             Map = map,

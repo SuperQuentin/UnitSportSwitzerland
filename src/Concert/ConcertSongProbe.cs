@@ -276,6 +276,7 @@ public partial class ConcertSongProbe : ChatProbe
         int last = Svc?.SetOf(0)?.Ids[^1] ?? 0;
         await Change($"remove {count}", s => s?.Count == count - 1, "the last CD out", "B");
         await Change($"add {last}", s => s?.Count == count && s.Ids[^1] == last, "and back from the library", "B");
+        await NewSong();
         await Change("shuffle", s => s != null, "shuffled", "B");
         await Change("pa 0.4", s => s is { Pa: < 0.41f and > 0.39f }, "the PA at 40 %", "B");
         await Change("stop", s => s is { Cue.Off: true }, "the PA stopped", "B");
@@ -289,6 +290,21 @@ public partial class ConcertSongProbe : ChatProbe
         await Change("next", s => s != null, "a change after C joined", "B", "C");
         Chat?.Send("/concert release");
         Expect(await Until(() => Svc?.SeedFor(0) == null && Svc?.SetOf(0) == null, 10), "released: the held set goes with the show");
+    }
+
+    /// <summary>A: a song of its own computer uploaded into the library and the set (#3000, <c>--newsong</c>); B must hold that set and play the CD. B, who runs nothing, was refused.</summary>
+    private async Task NewSong()
+    {
+        string file = CmdArgs.Value("--newsong") ?? "";
+        var lib = Audio.Cd.CdLibrary.Instance!;
+        int count = Svc?.SetOf(0)?.Count ?? 0;
+        string last = "";
+        lib.BurnStatus += line => { last = line; GD.Print($"{Log} status: {line}"); };
+        Chat?.Send("/concert song new upload set");
+        Audio.Cd.CdUpload.Instance?.Send(file);
+        string title = Path.GetFileNameWithoutExtension(file);
+        Expect(await Until(() => Svc?.SetOf(0) is { } s && s.Count == count + 1 && lib.Find(s.Ids[^1])?.Title == title, 90), $"the uploaded song is burnt and at the end of the set ({SetLine()}; {last})");
+        await Change("next", s => s?.Count == count + 1, "with the new song in the set", "B");
     }
 
     /// <summary>B and C: each step A announces must match what this peer holds and computes.</summary>
@@ -316,8 +332,12 @@ public partial class ConcertSongProbe : ChatProbe
     {
         if (!await Heard("A", "hello", 60)) { Fail("A never said hello"); return; }
         Say("ready");
-        // A announces 17 steps before the late joiner comes and one after
-        await Follow(1, 18);
+        // not the operator: a new song may not join the set
+        int refused = _heard.Count;
+        Chat?.Send("/concert song new https://youtu.be/EK2w6qA5zz8 set");
+        Expect(await Until(() => _heard.Skip(refused).Any(l => l.Contains("Only the show's operator or an admin adds")), 10), "B, who runs nothing, cannot put a new song in the set");
+        // A announces 18 steps before the late joiner comes and one after
+        await Follow(1, 19);
         Expect(await Until(() => Svc?.SetOf(0) == null, 20), "the release clears the held set here too");
     }
 
@@ -334,6 +354,6 @@ public partial class ConcertSongProbe : ChatProbe
         string mine = SongAt(t);
         Expect(same && mine == song, $"joining late, this peer holds A's set ({(same ? "the same" : $"{SetLine()} against {set}")}) and finds its song ({mine}, A {song})");
         if (same && mine == song) Say("joined ok");
-        await Follow(18, 18);
+        await Follow(19, 19);
     }
 }

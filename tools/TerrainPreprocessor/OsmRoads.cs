@@ -811,9 +811,10 @@ public static partial class OsmRoads
         Expect(east.Attr.OneWay == 0 && (east.Flags & RoadFlags.Divided) == 0 && east.Merged is { Count: 1 }, "the merged road is two-way, not divided, one span");
         Expect(east.N.All(y => Math.Abs(y - 307.5) < 0.01), $"the merged road runs on the middle ({string.Join(", ", east.N)})");
         Expect(nodes[35] == (150, 307.5) && nodes[32] == (300, 307.5), $"the other side's nodes are on the merged road ({nodes[35]}, {nodes[32]})");
-        // 2 lanes east, 2 through lanes west (the left-turn lane is a pocket), a 1.5 m bike lane west, a 15 m gap less 2 x 3.3 and 3 x 3.3 halved
+        // 2 lanes east, 2 through lanes west (the left-turn lane is a pocket), a 1.5 m bike lane west, a 15 m gap less 2 x 3.3 and 3 x 3.3 halved,
+        // and the island holds the left-turn lane's 3.3 m, which the pocket takes back at the mouth (#2930)
         var x = MergedSection(east.OwnTags!, east.Kerb!.Value, westbound.Tags, westbound.Kerb!.Value, east.Merged![0].GapM, RulesProfile.Ontario);
-        Expect(x.Text == "bike:150:-|car:330:-|car:330:-|island:675|car:330:+|car:330:+|verge:200|walk:150",
+        Expect(x.Text == "bike:150:-|car:330:-|car:330:-|island:1005|car:330:+|car:330:+|verge:200|walk:150",
             $"the merged road's section ({x.Text})");
         Expect(Math.Abs(east.Width - x.CarriagewayWidth) < 0.01, $"the merged road is its section's width ({east.Width})");
         Expect(across.Refs.Length == 3 && Math.Abs(across.N[1] - 307.5) < 0.01 && Math.Abs(across.E[1] - 150) < 0.01,

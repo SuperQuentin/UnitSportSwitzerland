@@ -566,6 +566,10 @@ public static class DesignCompiler
                     var bwdLanes = strips.Where(z => z.Kind == "lane" && z.Travel == "backward").Select(z => z.Turn ?? []).Reverse().ToList();
                     turnFwd = fwdLanes.Any(t => t.Count > 0) ? Lanes(fwdLanes) : "";
                     turnBwd = bwdLanes.Any(t => t.Count > 0) ? Lanes(bwdLanes) : "";
+                    // (#2930) a stretch's own turn lanes, more than the profile has that way: the pockets beside them, as a merged
+                    // dual carriageway's row has OSM's
+                    if (row.TurnForward is { } tf && tf.Count > fwdLanes.Count) turnFwd = Lanes(tf);
+                    if (row.TurnBackward is { } tb && tb.Count > bwdLanes.Count) turnBwd = Lanes(tb);
                 }
                 sb.Append(inv, $"{road.Uuid}\t0\t{row.From:F1}\t{row.To:F1}\t{++way}\t+\t{r.Highway}\t{oneWay}\t{lanes}\t{lanesFwd}\t{lanesBwd}\t{width}")
                     .Append(inv, $"\t{sidewalkLeft}\t{sidewalkRight}\t{cyclewayLeft}\t{cyclewayRight}\t{turnFwd}\t{turnBwd}\t0\t{(row.Tram ? 1 : 0)}\t\t\t{Values(row.BikeForward, '|')}\t{Values(row.BikeBackward, '|')}")

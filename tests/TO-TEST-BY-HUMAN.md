@@ -10,6 +10,9 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 ## Concerts: the lead as in a video (branch feat/motion-play)
 
 At a concert with a real CD playing, Python and the models of `tools/video-track.py` installed (`concert/tracked-performance`):
+- [ ] The desk's Music tab, on a real server you joined: Paste a YouTube link, tick "Track the performance", Add song, then add a second song at once → both burn in turn, the bar and the chat say how far, the songs join the set, and the Tracking tab has the first one's dance and lips (#3000)
+- [ ] The same tab with a pad (Paste, the ticks, Add song), in VR with the ray, and with File… for an mp3 of yours → every control is reached and the song arrives for everyone
+- [ ] `TRACKER=1` and `tools/deploy-linux.sh --setup` on the Linux server → "video tracker OK", and a tracked song works there
 - [ ] `/concert track <link>` of that song's live video, then `/concert cue dance tracked`, `lips tracked`, `stage tracked` one by one → each part looks like the singer in the video and in time with the music; every gap goes over to the game's own with no snap
 - [ ] The same with two or three short clips → only those moments are the video's; the feet do not skate, the lead puts the hand microphone away at the hip and sings into a headset, both hands free; with the dance back to default they take it out again
 - [ ] The same with a video whose hands are seen, tracked after `--get-models` → the lead closes fists and opens hands with the singer, the hand microphone still sits in a closed fist in a song without a track; in the desk a hand is a disc (fist) or a ring (open)
@@ -2591,6 +2594,15 @@ A two-storey terminal (Geneva), by day; checked headless with a walked capsule a
 - [ ] Ride the lift between floors, alone and with a second player → doors, cabin and body move together; nobody falls through or is left behind
 - [ ] In VR: the same three → comfortable, the floor under the feet stays under them
 - [ ] Look out at the apron and in from the apron through the glass, at noon and at night → aircraft clear from inside, the halls lit from outside, no flicker
+
+## Cabins between an airport's buildings (PR [#2981](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2981), [#2977](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2977))
+
+At Zurich, Terminal 2 past security, the cabin to gates E; ridden headless by a body that reads no keys, and seen in still pictures.
+- [ ] Follow only the signs from the street to a gate E, by the cabin → no moment where you do not know where to go, the board over the cabin's doors reads well
+- [ ] Ride it standing still, then walking about inside → you do not notice the moment you change buildings: no hop, no turn of the view, no flash of light
+- [ ] Ride it with a second player, and watch one leave from the hall → the doors do not shut on anybody badly; the other arrives where you do
+- [ ] Look at the people in the cabin half way → how much it shows that they are other people from there on
+- [ ] In VR: the ride → comfortable, the lamps going by do not make you sick
 
 ## Jet bridges (PR [#2647](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2647), [#424](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/424))
 

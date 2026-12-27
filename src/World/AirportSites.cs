@@ -40,6 +40,7 @@ public static class AirportSites
         if (source != null)
             foreach (var site in await source.LoadAirportSitesAsync(ct))
                 if (!all.Any(a => a.Code == site.Code)) all.Add(site);
+        if (CmdArgs.Has("--airportdock")) for (int i = 0; i < all.Count; i++) all[i] = Airports.Terminal.ShuttleProbe.WithDock(all[i]);
         // a fixture world is its course alone
         if (Systems.FixtureCourse == null)
         {
