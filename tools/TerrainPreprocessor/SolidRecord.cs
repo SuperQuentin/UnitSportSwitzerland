@@ -88,6 +88,35 @@ public static class SolidRecord
         }
     }
 
+    /// <summary>The register's period of the houses built before 1919 (GBAUP 8011).</summary>
+    public const ushort OldPeriod = 8011;
+
+    /// <summary>A house built before this year is old (the register's first period ends with 1918).</summary>
+    public const int OldBefore = 1919;
+
+    /// <summary>
+    /// The oldest standing dwelling from before 1919 under the solid's roof (#3151), of <paramref name="near"/>; null where none
+    /// is. swisstopo merges a row into one solid and one record speaks for it (<see cref="Of"/>): an old house under a newer
+    /// one's roof then left no trace on the leaf, and the game's old-core guard (<c>BuildingAges</c>: a dwelling from before
+    /// 1919 within 60 m keeps its neighbours' old looks) never saw it, so the register's periods dated Saillon's, Riddes' and
+    /// Hermance's old houses newer. A dwelling is what the game counts as a home there: no garage, annex, barn or works.
+    /// </summary>
+    public static GwrPoint? OldestUnder(IReadOnlyList<double[]> rings, IReadOnlyList<GwrPoint> near, Func<uint, ushort> periodOf)
+    {
+        GwrPoint? oldest = null;
+        foreach (var p in near)
+        {
+            bool old = p.Year is > 1 and < OldBefore || p.Year is null or 0 && periodOf(p.Egid) == OldPeriod;
+            if (!old || !p.Standing || Kind(p) is BuildingKind.Garage or BuildingKind.Annex or BuildingKind.Agricultural or BuildingKind.Industrial) continue;
+            if (RoofOver(rings, p.E, p.N) == null) continue;
+            // the oldest dated one, else one of no year (the lower number, so the order read never matters)
+            if (oldest is not { } o || Year(p) < Year(o) || Year(p) == Year(o) && p.Egid < o.Egid) oldest = p;
+        }
+        return oldest;
+
+        static int Year(GwrPoint p) => p.Year is > 1 ? p.Year.Value : OldBefore;
+    }
+
     private static BuildingKind Kind(GwrPoint p) => BuildingFormat.Classify(null, p.Gklas, p.Dwellings);
 
     /// <summary>A kind drawn without windows, or as a hall when it is large (no use named).</summary>
