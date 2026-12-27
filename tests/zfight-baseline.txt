@@ -13,6 +13,9 @@
 38.4	Aircraft / UFO
 96.1	Aircraft / UFO, flying (legs up, beam on, shortened)
 3523.4	Airport / Airport staff at their posts
+15439.3	Airport / Apron bus with a flight's people
+1893.4	Airport / Cabin crew
+1425.9	Airport / Cabin passengers in their seats
 476	Airport / Pushing a trolley
 476	Airport / Pushing a trolley, walking
 1741.1	Airport / Ramp crew: Beckon

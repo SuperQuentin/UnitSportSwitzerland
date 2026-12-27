@@ -28,7 +28,7 @@ public static class BeltBagMesh
         if (id is ItemId.BeltPouch or ItemId.Handbag)
         {
             // a flap, and the strap laid beside it
-            s.Box(new Vector3(0, size.Y + 0.003f, -size.Z * 0.18f), new Vector3(size.X * 0.92f, 0.018f, size.Z * 0.6f), dark);
+            s.Box(new Vector3(0, size.Y + 0.003f, -size.Z * 0.15f), new Vector3(size.X * 0.88f, 0.018f, size.Z * 0.54f), dark);
             s.Box(new Vector3(0, size.Y + 0.016f, size.Z * 0.1f), new Vector3(0.04f, 0.014f, 0.03f), buckle);
             foreach (float x in new[] { -1f, 1f }) s.Tube(new Vector3(x * size.X * 0.4f, size.Y * 0.6f, -size.Z / 2), new Vector3(x * 0.05f, 0.02f, -size.Z / 2 - 0.13f), 0.011f, web);
             s.Tube(new Vector3(-0.05f, 0.02f, -size.Z / 2 - 0.13f), new Vector3(0.05f, 0.02f, -size.Z / 2 - 0.13f), 0.011f, web);
@@ -42,14 +42,14 @@ public static class BeltBagMesh
             foreach (float x in new[] { -1f, 1f })
             {
                 s.Box(new Vector3(x * size.X * 0.27f, size.Y + 0.058f, size.Z * 0.16f), new Vector3(0.022f, 0.016f, size.Z * 0.42f), web);
-                s.Box(new Vector3(x * size.X * 0.27f, size.Y + 0.068f, size.Z * 0.08f), new Vector3(0.034f, 0.018f, 0.03f), buckle);
+                s.Box(new Vector3(x * size.X * 0.27f, size.Y + 0.068f, size.Z * 0.08f), new Vector3(0.043f, 0.018f, 0.03f), buckle);
                 s.Tube(new Vector3(x * size.X * 0.3f, 0.035f, -size.Z * 0.3f), new Vector3(x * (size.X / 2 + 0.05f), 0.035f, 0), 0.02f, web);
                 s.Tube(new Vector3(x * (size.X / 2 + 0.05f), 0.035f, 0), new Vector3(x * size.X * 0.4f, 0.035f, size.Z * 0.42f), 0.013f, web);
             }
             s.Tube(new Vector3(-0.05f, size.Y * 0.3f, -size.Z / 2 - 0.03f), new Vector3(0.05f, size.Y * 0.3f, -size.Z / 2 - 0.03f), 0.01f, web);
         }
-        // the airline's paper tag, looped on the top end and lying on the belt: white, its bars printed across it, end to end (never one on the other)
-        float at = -size.Z / 2 + 0.01f;
+        // the airline's paper tag, at the top end and lying on the belt: white, its bars printed across it, end to end (never one on the other)
+        float at = -size.Z / 2 - (id is ItemId.BeltPouch or ItemId.Handbag ? 0 : 0.02f);   // (from the lid, which stands out)
         foreach (var (length, printed) in new[] { (0.07f, false), (0.006f, true), (0.008f, false), (0.006f, true), (0.008f, false), (0.006f, true), (0.008f, false), (0.006f, true), (0.032f, false) })
         {
             s.Box(new Vector3(size.X * 0.3f, 0.012f, at - length / 2), new Vector3(0.05f, 0.003f, length), printed ? web : new Color(0.95f, 0.95f, 0.93f));
