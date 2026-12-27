@@ -198,7 +198,15 @@ public partial class ApronBusProbe : PassengerProbe
     private static (Vector3, Vector3) Beside(ApronBusHost host, int side, float off, float up, float ahead) =>
         (host.ToGlobal(new Vector3(side * off, up, -5 - ahead)), host.ToGlobal(new Vector3(0, 1.4f, -4)));
 
-    private async Task<bool> Board(ApronBusHost host, int side) =>
+    /// <summary>In by its door; others go in too, and who is pushed off tries once more.</summary>
+    private async Task<bool> Board(ApronBusHost host, int side)
+    {
+        if (await In(host, side)) return true;
+        GD.Print($"{Log} not in at the first try");
+        return await In(host, side);
+    }
+
+    private async Task<bool> In(ApronBusHost host, int side) =>
         await To(() => host.ToGlobal(new Vector3(side * (RampModels.BusHalf + 1), 0, -DoorAt)), 40) && await To(() => host.ToGlobal(new Vector3(0, 0, -DoorAt)), 15) && await To(() => host.ToGlobal(InBus), 10, 0.2f);
 
     private async Task<bool> Alight(ApronBusHost host, int side) =>

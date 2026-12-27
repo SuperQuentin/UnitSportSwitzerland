@@ -26,6 +26,8 @@ public sealed class BotBusTrip(TerminalBuilding building, string airport, Flight
     private double _since = double.NaN;
     private BusTrip? _trip;
     private float _at;
+    /// <summary>Whether the bus stands before the gate's door; null: not looked yet.</summary>
+    private bool? _near;
 
     /// <summary>What it is doing, for logs.</summary>
     public string State => $"bus: {_step}";
@@ -62,7 +64,7 @@ public sealed class BotBusTrip(TerminalBuilding building, string airport, Flight
                 // (one about to shut its doors is left to go)
                 if (word == BusWord.Stands && trip!.In.To - clock > 12 && ramp.Find(airport, trip) is { } there && there.Host.DeckReady)
                 {
-                    _trip = trip;
+                    (_trip, _near) = (trip, null);
                     _at = RampModels.BusDoorsAt[Math.Abs(body.Name.ToString().GetHashCode() % RampModels.BusDoorsAt.Length)];
                     Go(Step.Out, now);
                 }
@@ -84,7 +86,10 @@ public sealed class BotBusTrip(TerminalBuilding building, string airport, Flight
             }
             case Step.Reach:
                 if (host == null) return Result.Lost;
-                if (BotSkills.MoveTo(bot, Beside(host, _trip!.First, 1f), run: false, 0.5f, space, now)) Go(Step.In, now);
+                var beside = Beside(host, _trip!.First, 1f);
+                // before the door there is little more room than a body needs: who looks for a way round there goes round the whole bus, and shoves others along
+                if (!_near.HasValue) _near = To(beside).Length() < BusWords.Outside / 2;
+                if (_near == true && now - _since < 15 ? Straight(beside, 0.5f) : BotSkills.MoveTo(bot, beside, run: false, 0.5f, space, now)) Go(Step.In, now);
                 break;
             case Step.In:
                 if (host == null) return Result.Lost;
