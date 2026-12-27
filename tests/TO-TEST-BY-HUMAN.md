@@ -2765,3 +2765,12 @@ At Geneva or Zurich, a ticket for a flight whose gate has no bridge (the phone's
 - [ ] Look at the other passengers between door, bus and stairs → they walk in a line, none through the wall or on the spot
 - [ ] In VR: in, a ride and out, by stick and on your own feet → no jolt when the bus sets off, the floor at your feet
 - [ ] Two players and one bus on a server, one of them with a slow connection → each stands still in the bus for the other
+
+## Fire service, follow-me car, airside guard (PR [#3013](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3013), [#3006](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3006))
+
+- [ ] Stand on a taxiway at a large airport until an aircraft waits for you → after about a minute a yellow car comes, its driver asks you to leave, thanks you when you go, and never blocks you
+- [ ] The same, but stay → asked three times, then the car leaves and the traffic goes another way
+- [ ] Wreck a car on a taxiway → two engines come with siren and blue lamps, spray it, and drive home when it is gone; the siren is not annoying near or far
+- [ ] The same as the only VR player → the words over the car can be read
+- [ ] Walk into the fire station's open hall, round and into an engine → solid, not trapped, nothing flickers
+- [ ] Watch a small aircraft taxi in behind the follow-me car, from the car's side → a sensible distance, no jump as it lets the aircraft go

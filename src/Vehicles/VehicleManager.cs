@@ -104,8 +104,6 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         return name;
     }
 
-    /// <summary>Wrecks are cleared this long after they burn.</summary>
-    private const double WreckLifetime = 90;
     /// <summary>
     /// A vehicle this far from every player, for this long, is cleared. Nearer and sooner where a standalone headset
     /// decides (#1112, offline): an airport's parked aircraft 4 km off kept its physics step at three times its cost.
@@ -562,7 +560,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         foreach (var node in GetChildren())
         {
             if (node is not VehicleBody v) continue;
-            if (v.Wrecked && v.WreckAge > WreckLifetime) { v.QueueFree(); continue; }
+            if (v.Wrecked && v.WreckAge > v.WreckStays) { v.QueueFree(); continue; }
             // the object containers put it to sleep instead (#689)
             if (Keeps?.Invoke(v) == true) { v.LonelyFor = 0; continue; }
             // off the Earth (#2000): the players stand in their bodies' regions, not this frame; a Moon colony's depot rovers
