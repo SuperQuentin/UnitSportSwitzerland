@@ -11,10 +11,13 @@ rebuilt. The cut is in `Building.Triangles`, so the mesh, the collision and the 
 - **Which street**: ramp to lane, no bridge, tunnel, stairs or restriction. In on one side and out on another, 9/10 of the way with the
   whole carriageway inside, 60 m at most, no more than 3 m over or 4 m under the building's base. Pieces are joined end to end, and across
   a junction to the piece straightest on. A corner, a street along a wall or one that ends inside opens nothing.
-- **Which building**: `MayOpen`, an annex or an unnamed use over 4 m high. **An opened one has no door and no rooms** (`Building.Passage`,
+- **Which building**: `MayOpen`, an annex, or a use nobody recorded, over 4 m high; not a tall annex in a town, which is
+  read as a block of homes (`TownBlockRule`). **An opened one has no door and no rooms** (`Building.Passage`,
   as a control tower's shaft): generated rooms fill the whole plan and would stand in the street. So homes, shops, works and public
   buildings stay closed until their plans know of a passage.
 - **What is open**: the carriageway (3.5 m at least) and 0.5 m each side, 4.5 m over the street, or up to the building's own underside
-  where nothing solid is at that height. Side walls and a ceiling where the solid is cut, so nobody sees into an empty shell.
-- **Geneva's region** (90,287 buildings): 6 open, one of them EPFL's with ten streets, plus the one at the airport with #2999's lane.
-  64 more would, but for their kind: 20 flats, 14 works, 13 shops, 8 houses, 5 public, 3 garages, 1 farm. About 3 ms a leaf.
+  where nothing solid is at that height. Side walls and a ceiling where the solid is cut, so nobody sees into an empty shell:
+  the last `Building.Lining` triangles, drawn as plain masonry. **A copy of a `Building` must hand `Lining` on**, or its doors come back.
+- **A building that stands clear of the street already** (a canopy, a deck on posts) is left as it is.
+- **Geneva's region** (90,287 buildings): 3 open (EPFL's over five streets), plus the one at the airport with #2999's lane. 36 more would, but
+  for their kind: 12 flats, 7 shops, 7 works, 6 houses, 2 public, a garage, a farm. About 2.5 ms a leaf.

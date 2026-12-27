@@ -690,6 +690,14 @@ public static partial class BuildingMeshBuilder
                 var (a, c, d) = b.Tri(t);
                 left -= 3;
 
+                // a street's passage through it (#3056): plain masonry in its own wall's colour, the ceiling darker
+                if (t >= b.TriangleCount - b.Lining)
+                {
+                    var plain = Mathf.Abs((c - a).Cross(d - a).Normalized().Y) > 0.5f ? new Color(wall.R * 0.6f, wall.G * 0.6f, wall.B * 0.6f) : wall;
+                    foreach (var p in new[] { a, c, d }) { vertices[v] = p; colors[v] = plain; uvs[v] = new Vector2(0f, -1f); uv2s[v++] = new Vector2(0f, FootingFlag); }
+                    continue;
+                }
+
                 var normal = (c - a).Cross(d - a);
                 bool isRoof = IsRoof(a, c, d, spireFrom);
                 var color = !isRoof ? wall : gravel && FlatRoof(a, c, d, b.MinY) ? GravelRoof.SrgbToLinear() : roof;

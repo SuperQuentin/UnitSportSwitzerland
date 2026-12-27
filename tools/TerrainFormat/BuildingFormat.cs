@@ -50,8 +50,11 @@ public sealed class Building
     /// <summary>What is left of it is a control tower's shaft (#2965): the lift's door is its way in, it has no front door. Not in the tile.</summary>
     public bool Shaft { get; init; }
 
-    /// <summary>A street runs through it (#3056, <see cref="StreetPassages"/>): it is open there, and has no door and no rooms. Not in the tile.</summary>
-    public bool Passage { get; init; }
+    /// <summary>A street runs through it (#3056, <see cref="StreetPassages"/>): it is open there, and has no door and no rooms.</summary>
+    public bool Passage => Lining > 0;
+
+    /// <summary>How many of its triangles, the last ones, are such a passage's side walls and ceiling. Not in the tile: every copy hands it on.</summary>
+    public int Lining { get; init; }
 
     /// <summary>The ground floor's level: <see cref="MinY"/> plus <see cref="FloorLift"/>.</summary>
     public float FloorY => MinY + FloorLift;

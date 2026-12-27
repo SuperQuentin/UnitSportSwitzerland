@@ -17,6 +17,19 @@ public static class StreetPassageLeaves
         List<Building>? open = null;
         List<StreetPassages.Street>? own = null;
         var meetings = new List<StreetPassages.Meeting>();
+        SettlementMap? map = null;
+        // a tall annex in a town is read as a block of homes later (TownBlockRule): it stays closed with them
+        bool Homes(Building b)
+        {
+            if (b.Egid == 0) return false;
+            var (x, z, _) = SettlementMap.Footprint(b);
+            (x, z) = (x + (float)LeafSettlement.Offset, z + (float)LeafSettlement.Offset);
+            // the classes the leaf build sampled, as the game's own pass reads them (#2697)
+            var place = tile.Settlement is { Length: LeafSettlement.Cells } cells
+                ? cells[Math.Clamp((int)(z / SettlementMap.CellM), 0, SettlementMap.Side - 1) * SettlementMap.Side + Math.Clamp((int)(x / SettlementMap.CellM), 0, SettlementMap.Side - 1)]
+                : (map ??= LeafSettlement.Own(tile.Buildings)).At(x, z);
+            return TownBlockRule.Reads(b.Kind, b.MaxY - b.MinY, place);
+        }
         for (int i = 0; i < tile.Buildings.Count; i++)
         {
             var b = tile.Buildings[i];
@@ -29,7 +42,7 @@ public static class StreetPassageLeaves
                 (streets, met) = ([.. own], [.. meetings]);
                 foreach (var key in beside) Add(streets, met, key, roads(key), leaf.Key.Anchor);
             }
-            if (StreetPassages.Through(b, streets, met) is { Count: > 0 } through) (open ??= [.. tile.Buildings])[i] = StreetPassages.Open(b, through);
+            if (StreetPassages.Through(b, streets, met) is { Count: > 0 } through && !Homes(b)) (open ??= [.. tile.Buildings])[i] = StreetPassages.Open(b, through);
         }
         if (open != null)
             leaf.Buildings = new BuildingTile { Id = tile.Id, Buildings = open, Profile = tile.Profile, RegisterYears = tile.RegisterYears, Periods = tile.Periods, Settlement = tile.Settlement };

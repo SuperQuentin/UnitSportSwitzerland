@@ -34,9 +34,10 @@ public static class StreetPassages
 
     /// <summary>
     /// Whether a building of this kind may be opened. The game gives nearly every solid rooms on its whole plan, which know of no passage:
-    /// homes, shops, works, farms and public buildings stay closed. An annex or an unnamed use is opened, and has no rooms then.
+    /// homes, shops, works, farms and public buildings stay closed. An annex or a use nobody recorded is opened, and has no
+    /// rooms then. (A recorded building of the unnamed kind can be a block of homes: <see cref="TownBlockRule.ApplyOnLeaf"/>.)
     /// </summary>
-    public static bool MayOpen(Building b) => b.Kind is BuildingKind.Annex or BuildingKind.Other && !b.Shaft && b.MaxY - b.MinY > 4f;
+    public static bool MayOpen(Building b) => (b.Kind == BuildingKind.Annex || b.Kind == BuildingKind.Other && b.Egid == 0) && !b.Shaft && b.MaxY - b.MinY > 4f;
 
     /// <summary>The public streets a car drives on the ground.</summary>
     public static bool Counts(RoadSegment s) => s.Class is >= RoadClass.Ramp and <= RoadClass.Lane && s.PointCount > 1
@@ -91,14 +92,19 @@ public static class StreetPassages
         if (high > b.MinY + Over || low < b.MinY - Under) return null;
         float top = high + Clear;
         if (roof < top + Lintel) return null;
+        // it stands clear of the street already, on posts or as a deck: as it is, with its rooms
+        bool blocked = false;
         // up to the building's own underside where nothing solid is at that height
         float own = float.MaxValue;
         for (int i = from; i < end; i++)
             foreach (int s in new[] { -1, 0, 1 })
             {
                 var p = at[i] + Side(at, i) * (half * s);
-                own = Math.Min(own, Ceiling(Heights(b, p.X, p.Z), top));
+                var h = Heights(b, p.X, p.Z);
+                own = Math.Min(own, Ceiling(h, top));
+                for (int k = 0; k + 1 < h.Count; k += 2) blocked |= h[k] < p.Y + Clear - 0.5f && h[k + 1] > p.Y + 0.2f;
             }
+        if (!blocked) return null;
         if (own < float.MaxValue) top = own;
         var line = Simple(at.GetRange(from - 1, end - from + 2));
         line[0] += Vector3.Normalize(new Vector3(line[0].X - line[1].X, 0, line[0].Z - line[1].Z)) * Past;
@@ -133,7 +139,7 @@ public static class StreetPassages
         return new Building
         {
             Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift,
-            Estate = b.Estate, Shaft = b.Shaft, Passage = true, Triangles = t,
+            Estate = b.Estate, Shaft = b.Shaft, Lining = made.Count / 3, Triangles = t,
         };
     }
 

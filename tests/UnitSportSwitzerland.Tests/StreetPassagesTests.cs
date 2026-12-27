@@ -1,5 +1,6 @@
 using System.Numerics;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Leaves;
 using Xunit;
 using Street = UnitSport.Terrain.Format.StreetPassages.Street;
 
@@ -100,6 +101,9 @@ public class StreetPassagesTests
     }
 
     [Fact]
+    public void ADeckThatStandsClearStaysAsItIs() => Assert.Empty(Through(Box(5, 9), Lane(new(8, 1.2f, -20), new(8, 1.2f, 30))));
+
+    [Fact]
     public void PiecesThatMeetInsideAreOneStreet()
     {
         var b = Box();
@@ -117,6 +121,18 @@ public class StreetPassagesTests
     public void HomesShopsAndWorksStayClosed()
     {
         foreach (var kind in Enum.GetValues<BuildingKind>())
-            Assert.Equal(kind is BuildingKind.Annex or BuildingKind.Other, StreetPassages.MayOpen(new Building { Kind = kind, MinY = 0, MaxY = 9, Triangles = [] }));
+            foreach (uint egid in new uint[] { 0, 5 })
+                Assert.Equal(kind == BuildingKind.Annex || kind == BuildingKind.Other && egid == 0,
+                    StreetPassages.MayOpen(new Building { Kind = kind, Egid = egid, MinY = 0, MaxY = 9, Triangles = [] }));
+    }
+
+    [Fact]
+    public void ACopyIsStillOpen()
+    {
+        var b = Box();
+        var open = StreetPassages.Open(b, Through(b, Lane(new(8, 0, -20), new(8, 0, 30))));
+        var tile = LeafStandIn.Buildings(new BuildingTile { Buildings = [open] }, default);
+        Assert.Equal(open.Lining, Assert.Single(tile.Buildings).Lining);
+        Assert.True(open.Lining > 0 && open.Lining < open.TriangleCount);
     }
 }
