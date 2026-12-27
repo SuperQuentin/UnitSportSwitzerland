@@ -109,7 +109,8 @@ The lanes are found with the network (`SiteLandside.Lanes`) and laid as a leaf i
 
 **Another building over that lane** (a region's solid, closed at 1.2 m): opened by `terrain/street-passages` (#3056).
 
-**A street that crossed the lane there** (#3112): in the data both met at one junction, on that false slope. The lane takes the junction down, and Geneva's
+**A street that crossed the lane there** (#3112): in the data both met at one junction, on that false slope. The lane takes the junction down (at Terminal 1 it is `KerbRoads` that does, not `LaneGround`: the finder compares
+every street as the region has it with what both leave), and Geneva's
 forecourt street (class Square, layer 1) was left in two halves 5 m up, 9 m apart, their banks over the lane. `LaneDecks` (plain maths, `LaneDecksTests`)
 finds two ends that face each other over a junction that came down, with room for 4.5 m under a slab of 0.4 to 0.9 m, and the pieces whose
 bank would reach the lane; found with the lanes, kept beside them (`SiteLandside.Decks`). `LaneDeckRoads` lays them as a leaf is read, last: those pieces become

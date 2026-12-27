@@ -17,6 +17,14 @@ public static class LaneDeckRoads
 {
     private const float Near = 0.4f, Same = 1, Beam = 0.5f, Inside = 0.12f, RailTop = 1.0f;
 
+    /// <summary>Whether a deck may lie on this leaf: its points are within 600 m of its anchor.</summary>
+    public static bool Any(CubeKey leaf, AirportSite site)
+    {
+        if (site.Landside.Decks.Count == 0) return false;
+        var (x, _, z) = site.Frame().ToLocal(leaf.Anchor.ToEcef(0, 0, 0));
+        return site.Landside.Decks.Any(d => d.Line.Concat(d.Pieces.SelectMany(p => new[] { p.From, p.To })).Any(p => p.DistanceTo(new(x, -z)) < 600));
+    }
+
     /// <param name="roads">The leaf's own copy, changed in place.</param>
     public static void Lay(CubeKey leaf, RoadTile roads, AirportSite site)
     {

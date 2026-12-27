@@ -5,7 +5,7 @@ using System.Linq;
 namespace UnitSport.Terrain.Format.Airports;
 
 /// <summary>
-/// The streets that cross a lane to a terminal's kerb once that is laid lower (<see cref="StreetGrades"/>, #3112). In a survey's data both
+/// The streets that cross a lane to a terminal's kerb once that is laid lower (by a terminal's own ground or by <see cref="StreetGrades"/>, #3112). In a survey's data both
 /// met at one junction, on the slope drawn under a deck. The lane takes the junction down, and a street that stays up ends at both its
 /// sides, on banks that reach over the lane. Such a street is one deck across.
 /// </summary>
@@ -17,9 +17,15 @@ public static class LaneDecks
     /// <summary>A road's bank: a metre down in so many.</summary>
     private const double BankRun = 1.5;
 
-    /// <summary>The decks over these lanes.</summary>
-    public static List<SiteDeck> Of(IReadOnlyList<StreetGrades.Street> streets, IReadOnlyList<StreetGrades.Meeting> meetings, IReadOnlyList<SiteLane> lanes)
+    /// <param name="Was">Its height at each point as the region has it, and as it is laid.</param>
+    /// <param name="Other">A bridge or a tunnel.</param>
+    public sealed record Street(IReadOnlyList<SitePoint> Line, IReadOnlyList<double> Was, IReadOnlyList<double> Now, double Half, bool Other = false);
+
+    /// <param name="meetings">Where they meet, as the region has it.</param>
+    public static List<SiteDeck> Of(IReadOnlyList<Street> streets, IReadOnlyList<StreetGrades.Meeting> meetings)
     {
+        var lanes = streets.Where(s => s.Line.Count > 1 && !s.Other && s.Was.Zip(s.Now).Any(h => h.First - h.Second > Same))
+            .Select(s => new SiteLane { Line = [.. s.Line], Up = [.. s.Now], Was = [.. s.Was], Half = s.Half }).ToList();
         var decks = new List<SiteDeck>();
         foreach (var m in meetings)
         {
@@ -32,7 +38,7 @@ public static class LaneDecks
             var stay = new List<(int S, bool First, SitePoint At, double Up, double Out)>();
             for (int s = 0; s < streets.Count; s++)
             {
-                var (line, up) = (streets[s].Line, streets[s].Up);
+                var (line, up) = (streets[s].Line, streets[s].Now);
                 if (line.Count < 2) continue;
                 if (Here(line[0], up[0]) && !down.Any(e => e.Item1.DistanceTo(line[0]) < Joined)) stay.Add((s, true, line[0], up[0], line[1].HeadingTo(line[0])));
                 if (Here(line[^1], up[^1]) && !down.Any(e => e.Item1.DistanceTo(line[^1]) < Joined)) stay.Add((s, false, line[^1], up[^1], line[^2].HeadingTo(line[^1])));
@@ -65,7 +71,7 @@ public static class LaneDecks
             var seen = new HashSet<int>();
             while (seen.Add(s) && !streets[s].Other)
             {
-                var (line, up) = (streets[s].Line, streets[s].Up);
+                var (line, up) = (streets[s].Line, streets[s].Now);
                 var (end, high) = first ? (line[^1], up[^1]) : (line[0], up[0]);
                 pieces.Add(new() { From = Round(line[0]), To = Round(line[^1]), UpFrom = Math.Round(up[0], 2), UpTo = Math.Round(up[^1], 2) });
                 if (!lanes.Any(l => l.Near(end) is var (far, low, _) && far < l.Half + StreetGrades.Beside + Math.Max(0, high - low) * BankRun)) return;
@@ -73,8 +79,8 @@ public static class LaneDecks
                 for (int o = 0; o < streets.Count && next < 0; o++)
                 {
                     if (o == s || streets[o].Line.Count < 2) continue;
-                    if (streets[o].Line[0].DistanceTo(end) < Joined && Math.Abs(streets[o].Up[0] - high) < Same) (next, atFirst) = (o, true);
-                    else if (streets[o].Line[^1].DistanceTo(end) < Joined && Math.Abs(streets[o].Up[^1] - high) < Same) (next, atFirst) = (o, false);
+                    if (streets[o].Line[0].DistanceTo(end) < Joined && Math.Abs(streets[o].Now[0] - high) < Same) (next, atFirst) = (o, true);
+                    else if (streets[o].Line[^1].DistanceTo(end) < Joined && Math.Abs(streets[o].Now[^1] - high) < Same) (next, atFirst) = (o, false);
                 }
                 if (next < 0) return;
                 (s, first) = (next, atFirst);
