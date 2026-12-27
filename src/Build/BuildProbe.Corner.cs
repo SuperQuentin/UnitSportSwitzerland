@@ -327,6 +327,17 @@ public partial class BuildProbe
             CornerShot($"ghost_{name}");
         }
 
+        // the ten-sector wheel, aimed at a corner stairs
+        var wheel = tool.Wheel;
+        Key(Godot.Key.B, true);
+        await Seconds(0.4);
+        AimOn(wheel, PieceKind.CornerRight);
+        await Seconds(0.6);
+        Expect(wheel.IsOpen && wheel.Aimed == Sector(PieceKind.CornerRight), $"wheel: the stick's way to Corner right aims at it (sector {wheel.Aimed})");
+        CornerShot("wheel");
+        Key(Godot.Key.B, false);
+        await Frames();
+
         foreach (var (s, p) in built) structures.RequestRemove(s.Id, p.Slot, _ => { });
         await Seconds(0.3);
     }

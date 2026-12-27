@@ -69,7 +69,8 @@ public partial class BuildProbe : Node
             _sheet.GlobalPosition = Me!.GlobalPosition + new Vector3(0f, 0.3f, 0f);
         }
         var args = OS.GetCmdlineUserArgs();
-        try { await (args.Contains("steady") ? Steady(Me!, Structures.Instance!) : args.Contains("corner") ? CornerChecks(Me!, Structures.Instance!) : Run(Me!, Structures.Instance!)); }
+        try { await (args.Contains("steady") ? Steady(Me!, Structures.Instance!) : args.Contains("corner") ? CornerChecks(Me!, Structures.Instance!)
+            : args.Contains("cornerpics") ? CornerShots(Me!, Structures.Instance!, Me!.GlobalPosition + new Vector3(60f, 0f, -40f)) : Run(Me!, Structures.Instance!)); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}"); }
         GD.Print(_failures == 0 ? "[buildcheck] RESULT: ok" : $"[buildcheck] RESULT: FAILED ({_failures})");
         await Seconds(0.5);

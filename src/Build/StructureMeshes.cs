@@ -102,13 +102,16 @@ public static class StructureMeshes
         foreach (var (frame, from) in new[] { (Transform3D.Identity, 0f), (Upper(side), H / 2) })
             for (int i = 0; i < 4; i++)
                 Fill(s, new Vector3(-S / 2 + 0.05f, 0, -S / 2 + i * S / 4), new Vector3(S / 2 - 0.05f, from + (i + 1) * H / 8, -S / 2 + (i + 1) * S / 4),
-                    m, thin: 1, turned * frame);
+                    m, thin: 1, turned * frame, ribEnds: 0.012f);
         // the platform: a solid base a little inside a deck of its own (planks, slabs, sheet) flush with the steps
         float outer = -side * (S / 2 - 0.05f), joint = side * S / 2;
         float under = H / 2 - 0.16f;
-        Fill(s, new Vector3(Mathf.Min(outer + side * 0.04f, joint), 0, S / 2), new Vector3(Mathf.Max(outer + side * 0.04f, joint), under, 1.5f * S - 0.09f),
-            m, thin: 2, turned);
-        Fill(s, new Vector3(Mathf.Min(outer, joint), under, S / 2), new Vector3(Mathf.Max(outer, joint), H / 2, 1.5f * S - 0.05f), m, thin: 1, turned);
+        Fill(s, new Vector3(Mathf.Min(outer + side * 0.05f, joint), 0, S / 2), new Vector3(Mathf.Max(outer + side * 0.05f, joint), under, 1.5f * S - 0.09f),
+            m, thin: 2, turned, ribEnds: 0.012f);
+        // the deck's planks lie a quarter turn from the steps', so the platform reads as flat, not as one more step
+        var across = turned * new Transform3D(new Basis(Vector3.Up, Mathf.Pi / 2), new Vector3((outer + joint) / 2, 0, S - 0.025f));
+        float halfX = Mathf.Abs(joint - outer) / 2, halfZ = (S - 0.05f) / 2;
+        Fill(s, new Vector3(-halfZ, under, -halfX), new Vector3(halfZ, H / 2, halfX), m, thin: 1, across, ribEnds: 0.012f);
     }
 
     /// <summary>A flat-topped ramp from (z -S/2, <paramref name="from"/>) up half a storey to z S/2, in a flight's own frame.</summary>
@@ -186,7 +189,7 @@ public static class StructureMeshes
     /// <paramref name="thin"/> is the axis across the slab (1 for a floor, 2 for a wall): courses run
     /// along X, stacked along the remaining axis.
     /// </summary>
-    private static void Fill(MeshScratch s, Vector3 min, Vector3 max, BuildMaterial m, int thin, Transform3D? frame = null)
+    private static void Fill(MeshScratch s, Vector3 min, Vector3 max, BuildMaterial m, int thin, Transform3D? frame = null, float ribEnds = 0f)
     {
         int up = thin == 1 ? 2 : 1;   // the axis courses stack along
         float width = max.X - min.X, height = max[up] - min[up];
@@ -237,7 +240,7 @@ public static class StructureMeshes
             {
                 Block(min.X, max.X, min[up], max[up], 0, 0, new Color(0.40f, 0.44f, 0.48f));
                 for (float x = min.X + 0.09f; x + 0.12f < max.X; x += 0.3f)
-                    Block(x, x + 0.12f, min[up], max[up], 0, 0.025f, new Color(0.50f, 0.54f, 0.58f));
+                    Block(x, x + 0.12f, min[up] + ribEnds, max[up] - ribEnds, 0, 0.025f, new Color(0.50f, 0.54f, 0.58f));
                 break;
             }
             case BuildMaterial.Sandbag:
