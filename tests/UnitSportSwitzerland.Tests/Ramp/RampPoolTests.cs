@@ -134,6 +134,7 @@ public class RampPoolTests(ITestOutputHelper log)
         var yards = RampYard.Of(corner, a.Gives, a.Bridges.Standing(), [.. a.Pool.Places.Select(p => p.Box)]).ToDictionary(y => y.Stand.Id);
         var byId = a.Flights.GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First());
         int from = 0, all = 0, left = 0, tasks = 0;
+        var masts = AirfieldLights.MastsOf(a.Site).Select(m => new RampBox(ServiceRoads.Pose(m.At, m.Heading), 0.5f, 0.5f, 1)).ToList();
         foreach (var c in some)
         {
             var f = byId[c.Key];
@@ -163,6 +164,7 @@ public class RampPoolTests(ITestOutputHelper log)
                     {
                         var at = RampPool.Out(stop, way.At(d));
                         var box = new RampBox(at, size.Rear, size.Front, size.WidthMost);
+                        foreach (var m in masts) Assert.False(m.Touches(box, 0), $"{s.Vehicle} drives through a mast to {c.Stand.Id}");
                         for (int k = 0; k < a.Pool.Places.Count; k++)
                             Assert.False(k != places[i] && a.Pool.Places[k].Box.Touches(box, 0), $"{s.Vehicle} drives through {a.Pool.Places[k]}");
                     }
@@ -173,6 +175,15 @@ public class RampPoolTests(ITestOutputHelper log)
             int done = turn.Cars.SelectMany(x => x.Legs).Count(l => l.Job != null);
             (tasks, left) = (tasks + done + turn.Left.Count, left + turn.Left.Count);
             log.WriteLine($"{c.Stand.Id} {type.Code}: {places.Count(p => p >= 0)} of {slots.Count} from the rows, the longest drive {longest:0} s, {done} jobs from {turn.Begins:0} s; slots {took:0.0} s, all {watch.Elapsed.TotalSeconds:0.0} s; {string.Join("; ", turn.Left)}");
+            // nor at work beside the aircraft: its legs are in the frame of the main wheels
+            foreach (var car in turn.Cars)
+                foreach (var leg in car.Legs)
+                    for (float d = 0; leg.Way is { } w && d <= w.Length; d += 1)
+                    {
+                        var size = RampKit.Of(car.Vehicle);
+                        var box = new RampBox(RampPool.Out(stop.Move(-type.Wheelbase), w.At(d)), size.Rear, size.Front, size.WidthMost);
+                        foreach (var m in masts) Assert.False(m.Touches(box, 0), $"{car.Vehicle} at work at {c.Stand.Id} drives through a mast");
+                    }
             Assert.True(longest < 300, $"{longest:0} s to {c.Stand.Id}");
         }
         log.WriteLine($"{icao}: {from} of {all} vehicles from the rows, {left} of {tasks} jobs left out");
@@ -223,8 +234,60 @@ public class RampPoolTests(ITestOutputHelper log)
         var round = new ApronBuses(new ServiceRoads(a.Site));
         round.Around([.. a.Pool.Places.Select(p => p.Box)]);
         int before = free.Plan(visits).Runs.Count, after = round.Plan(visits).Runs.Count;
+        // as the game plans them: on the roads the rows were tried on
+        var own = new ApronBuses(new ServiceRoads(a.Site));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(RampPool.Of(new ServiceRoads(a.Site), a.Flights, a.Day, a.Gives, a.Bridges.Standing(), own).Same(a.Pool));
+        double rows = watch.Elapsed.TotalSeconds;
+        var plan = own.Plan(visits);
+        log.WriteLine($"{icao}: rows in {rows:0.0} s, then the buses in {watch.Elapsed.TotalSeconds - rows:0.0} s: {plan.Runs.Count}");
+        Assert.True(plan.Runs.Count >= before * 0.9, $"{plan.Runs.Count} of {before}");
+        // another day and back again: nothing is left of it
+        _ = RampPool.Of(new ServiceRoads(a.Site), [.. a.Flights.Where((_, i) => i % 2 == 0)], a.Day, a.Gives, a.Bridges.Standing(), own);
+        Assert.True(RampPool.Of(new ServiceRoads(a.Site), a.Flights, a.Day, a.Gives, a.Bridges.Standing(), own).Same(a.Pool));
+        string Ways(ServicePlan p) => string.Join("|", p.Runs.Select(r => $"{r.For} {r.Number} {string.Join(",", r.Legs.Select(l => $"{l.From:R} {l.Way.Length:R} {l.Way.End}"))}"));
+        Assert.Equal(Ways(plan), Ways(own.Plan(visits)));
         log.WriteLine($"{icao}: {after} buses round the rows for {visits.Count} flights, {before} without rows; {string.Join("; ", round.Left.Except(free.Left).Take(12))}");
         Assert.True(before > 0 && after >= before * 0.9, $"{after} of {before}");
+    }
+
+    /// <summary>What is tried and taken back, and what is shut bit by bit, leaves the roads as if they were made with it.</summary>
+    [Theory, InlineData("LSGG"), InlineData("LSXX")]
+    public void RoadsChangedBitByBitAreAsMadeAnew(string icao)
+    {
+        var a = Of(icao);
+        var boxes = a.Pool.Places.Select(p => p.Box).ToList();
+        var (some, rest) = (boxes.Where((_, i) => i % 3 == 0).ToList(), boxes.Where((_, i) => i % 3 != 0).ToList());
+        var stands = a.Site.Stands.Where((_, i) => i % Math.Max(1, a.Site.Stands.Count / 9) == 0).ToList();
+        string Told(ServiceRoads roads)
+        {
+            var told = new List<string>();
+            foreach (var s in stands)
+                foreach (var o in stands)
+                {
+                    if (s == o) continue;
+                    var (p, q) = (ServiceRoads.Pose(s.At, s.Heading).Move(-RampYard.Largest(s.Size).Length - 14), ServiceRoads.Pose(o.At, o.Heading).Move(-RampYard.Largest(o.Size).Length - 14));
+                    float far = 0;
+                    if (roads.Line(p.At, q.At) is { } line) for (int i = 1; i < line.Count; i++) far += line[i].DistanceTo(line[i - 1]);
+                    told.Add(FormattableString.Invariant($"{s.Id}-{o.Id} {far:0}"));
+                }
+            foreach (var b in boxes) told.Add($"{roads.Quiet(b.At)} {roads.Hits(new RampBox(b.At, b.Along, 1, 1), 3) != null}");
+            return string.Join("\n", told);
+        }
+        var bare = Told(new ServiceRoads(a.Site));
+        var roads = new ServiceRoads(a.Site);
+        Assert.Equal(bare, Told(roads));
+        roads.Try(rest);
+        Assert.NotEqual(bare, Told(roads));
+        roads.Try(some);
+        Assert.True(roads.Undo() && roads.Undo() && !roads.Undo());
+        Assert.Equal(bare, Told(roads));
+        var whole = new ServiceRoads(a.Site);
+        whole.Block(boxes);
+        roads.Try(some);
+        roads.Block(rest);
+        Assert.Equal(Told(whole), Told(roads));
+        Assert.Equal(Told(whole), Told(roads.Copy()));
     }
 
     /// <summary>What tools draw a plan of: outlines, taxi lines, stands, vehicles; one a line.</summary>
