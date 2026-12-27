@@ -50,7 +50,7 @@ public static class SolidRecord
             double h = roof - low, size = (p.Area ?? 0) * h;
             if (p == named) { ownSize = size; continue; }
             // a garage under the block, a shed on its yard, a barn: large on paper, and never what the block looks like
-            if (BuildingFormat.Classify(null, p.Gklas, p.Dwellings) is BuildingKind.Garage or BuildingKind.Annex or BuildingKind.Agricultural)
+            if (Kind(p) is BuildingKind.Garage or BuildingKind.Annex or BuildingKind.Agricultural)
             {
                 if (Before(minor)) minor = (p, h, size);
             }
@@ -61,14 +61,19 @@ public static class SolidRecord
         }
         if (ownSize < 0) best ??= minor;
         if (best is not { } b) return named;
-        // the naming record is a neighbour's, or of a building that is gone: whoever is under the roof knows better
-        if (ownSize < 0) return b.P;
+        // the naming record is a neighbour's, or of a building that is gone: whoever is under the roof knows better; but a depot
+        // in a corner of it does not take a block's windows, nor a record that names no use
+        if (ownSize < 0) return Blank(b.P) && !Blank(named) && ((b.P.Area ?? 0) < Share * plan || Kind(b.P) == BuildingKind.Other) ? named : b.P;
         if (ownSize == 0 && (named.Area ?? 0) == 0 || b.Size < Larger * ownSize || b.P.Area < Share * plan) return named;
         // windows never give way to a blank works wall
-        if (BuildingFormat.Classify(null, b.P.Gklas, b.P.Dwellings) == BuildingKind.Industrial
-            && BuildingFormat.Classify(null, named.Gklas, named.Dwellings) != BuildingKind.Industrial) return named;
+        if (Blank(b.P) && !Blank(named)) return named;
         return b.P.Floors is > 0 and var f && b.H / f is < StoreyMin or > StoreyMax ? named : b.P;
     }
+
+    private static BuildingKind Kind(GwrPoint p) => BuildingFormat.Classify(null, p.Gklas, p.Dwellings);
+
+    /// <summary>A kind drawn without windows, or as a hall when it is large (no use named).</summary>
+    private static bool Blank(GwrPoint p) => Kind(p) is BuildingKind.Industrial or BuildingKind.Garage or BuildingKind.Annex or BuildingKind.Agricultural or BuildingKind.Other;
 
     /// <summary>The highest face of the solid over a point, or null where none is.</summary>
     private static double? RoofOver(IReadOnlyList<double[]> rings, double x, double y)

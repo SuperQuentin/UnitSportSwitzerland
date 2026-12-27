@@ -121,7 +121,7 @@ public partial class DoorWarden : Node
     public static uint PrintOf(BuildingTile tile, int index)
     {
         var b = tile.Buildings[index];
-        return DoorLocks.Print(b.TriangleCount, b.MinY, b.MaxY, InteriorGenerator.GroupPrint(tile, index), HouseLayouts.HashFor(b.Egid));
+        return DoorLocks.Print(b.TriangleCount, b.MinY, b.MaxY, InteriorGenerator.GroupPrint(tile, index) + "|" + InteriorLayout.FactsOf(b), HouseLayouts.HashFor(b.Egid));
     }
 
     public override void _Ready()
@@ -249,7 +249,7 @@ public partial class DoorWarden : Node
         try
         {
             return System.IO.File.Exists(path) && InteriorLayout.FromJson(System.IO.File.ReadAllText(path)) is { } stored
-                && stored.Matches(tile.Buildings[index], InteriorGenerator.GroupPrint(tile, index)) ? stored : null;
+                && stored.StillOf(tile.Buildings[index], InteriorGenerator.GroupPrint(tile, index)) ? stored : null;
         }
         catch (System.IO.IOException) { return null; }
     }

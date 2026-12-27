@@ -64,7 +64,10 @@ public class SolidRecordTests
         var gone = own with { Egid = 3, E = 20, Standing = false };
         Assert.Same(own, SolidRecord.Of(ell, gone, [gone, own]));
         // a garage under the roof tells a garage filed as the house next door
-        var garage = new GwrPoint(4, 5, 5, 1242, 1980, 1, null, 60);
-        Assert.Same(garage, SolidRecord.Of(ell, neighbour, [neighbour, garage]));
+        var garage = new GwrPoint(4, 3, 3, 1242, 1980, 1, null, 370);
+        Assert.Same(garage, SolidRecord.Of([.. Box(0, 0, 40, 5, 400, 403), .. Box(0, 5, 5, 40, 400, 403)], neighbour, [neighbour, garage]));
+        // but a depot in a corner does not take a block's windows (Avenue Giuseppe-Motta 14bis, 30 m high)
+        var depot = new GwrPoint(5, 5, 5, 1252, null, 1, null, 60);
+        Assert.Same(neighbour, SolidRecord.Of(ell, neighbour, [neighbour, depot]));
     }
 }
