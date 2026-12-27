@@ -76,12 +76,10 @@ The full per-action design and rules: `xr/vr-action-map`.
   the fingers, so it is where the hand is, on the steering wheel's rim too. It shows the world's time (`DayNight.Hour`), the altitude above the sea
   (`FootPlayer.Global.Alt`) and the speed, a `Label3D` set twice a second and only on change. Hidden
   while the controller is untracked; headset only.
-- **Hand-held map (#439, `XR/XrMap`).** The wrist menu's *Map in your hand* (on foot) builds a relief of
-  3 km round the player in the left hand (32 × 32 heights from `ChunkManager.TryGetHeight`, twice
-  exaggerated, snow above 2600 m, grey where no tile is loaded) with a red marker for you. The right
-  hand's ray on it shows a dot; the trigger travels there through `Core.Teleporter` (the place
-  search's teleport) and shuts the map. In a Battle Royale match it only shows, as M does there.
-  While the ray is on the map the right trigger is muted as a use.
+- **The map over the phone (#1827, replaces #439's `XR/XrMap`).** The phone's Map app shows its hologram relief 20 cm
+  over the held phone (the default in VR; the glass's Hologram button turns it off): the free hand's grip in it turns
+  it with the hand, the two hands parting zoom it, the fingertip on the relief picks a place and the glass offers
+  Travel. The wrist ring's *3D map* and the wrist menu's *3D map over your phone* open the phone there (`ui/phone-hologram`).
 - **Climbing (#439, `XR/XrClimb`).** On foot, a grip closed with the hand touching a face steeper than
   about 53° (a 12 cm ray along the hand) holds that point: the body hangs from it through
   `FootPlayer.Carrier` (the climbing pose everyone sees, #359), moving the other way as the hand
@@ -90,7 +88,7 @@ The full per-action design and rules: `xr/vr-action-map`.
   also a grab or a shoulder.
 - **Radial menu over the watch (#1097, `XR/XrWristRing`).** Twist the left wrist to read the watch
   (the dial facing the eyes, cosine > 0.55, in view within 29° and 0.65 m, for 0.35 s) and a ring of
-  eight wedges opens 12 cm over it, facing you: Travel, Inventory, Map, Phone, Hand map, Recentre,
+  eight wedges opens 12 cm over it, facing you: Travel, Inventory, Map, Phone, 3D map, Recentre,
   Controls, More…. Aim with the right hand's ray, pull the trigger (a buzz on each new wedge).
   Twisting the dial away (cosine < 0.15) or lowering it shuts the ring. Wedges that can't be used now
   are faint, with the reason in the middle. While the ray is on it, the trigger is not a use. It is

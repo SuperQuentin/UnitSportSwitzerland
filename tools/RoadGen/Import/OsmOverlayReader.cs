@@ -19,7 +19,8 @@ public sealed class OsmOverlayReader
         TurnMove[] TurnLanesFwd, TurnMove[] TurnLanesBwd, int MaxSpeedFwd = 0, int MaxSpeedBwd = 0,
         string BikeLanesFwd = "", string BikeLanesBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
         sbyte BusLeft = 0, sbyte BusRight = 0, bool TrolleyWire = false, ExplicitSection? Explicit = null,
-        string ParkingLeft = "", string ParkingRight = "")
+        string ParkingLeft = "", string ParkingRight = "", RoadZone Zone = RoadZone.None,
+        RoadPaving Paving = RoadPaving.Unknown)
     {
         /// <summary>A bus lane on either edge (#1107, v5).</summary>
         public bool HasBusLane => BusLeft != 0 || BusRight != 0;
@@ -63,11 +64,25 @@ public sealed class OsmOverlayReader
                 c.Length > 29 ? Travel(c[28]) : (sbyte)0, c.Length > 29 ? Travel(c[29]) : (sbyte)0,   // v5: bus_left, bus_right (#1107)
                 c.Length > 30 && c[30] == "1",   // v6: trolley_wire (#1107)
                 c.Length > 31 ? ExplicitSection.Parse(c[31]) : null,   // v7: profile, an explicit cross section (#2113, designs only)
-                c.Length > 33 ? c[32] : "", c.Length > 33 ? c[33] : ""));   // v8: parking_left, parking_right (#2258), TLM drawing order
+                c.Length > 33 ? c[32] : "", c.Length > 33 ? c[33] : "",   // v8: parking_left, parking_right (#2258), TLM drawing order
+                c.Length > 34 ? ZoneOf(c[34]) : RoadZone.None,   // v9: zone (#2523)
+                c.Length > 35 ? PavingOf(c[35]) : RoadPaving.Unknown));   // v10: surface (#2282)
             reader.RowCount++;
         }
         return reader;
     }
+
+    /// <summary>The overlay's <c>surface</c> column (#2282, <c>OsmSurface.Of</c>): <c>sett</c>, <c>paving</c>, <c>asphalt</c> or none.</summary>
+    public static RoadPaving PavingOf(string s) => s switch
+    {
+        "sett" => RoadPaving.Setts, "paving" => RoadPaving.Paving, "asphalt" => RoadPaving.Asphalt, _ => RoadPaving.Unknown,
+    };
+
+    /// <summary>The overlay's <c>zone</c> column (#2523, <c>OsmSpeed.Zone</c>): <c>20</c>, <c>ped</c>, <c>30</c>, <c>50</c> or none.</summary>
+    public static RoadZone ZoneOf(string s) => s switch
+    {
+        "20" => RoadZone.Encounter, "ped" => RoadZone.Pedestrian, "30" => RoadZone.Zone30, "50" => RoadZone.Urban50, _ => RoadZone.None,
+    };
 
     private static double D(string s) => double.Parse(s, CultureInfo.InvariantCulture);
 
@@ -80,19 +95,23 @@ public sealed class OsmOverlayReader
     /// <summary>
     /// The row overlapping [from, to] of the line the most, if it covers at least half of it.
     /// A segment gets one row: splitting segments where OSM changes is for the issues that need it.
+    /// The rows of one road written span by span with its own cross section (a merged dual carriageway's, one row per span of its
+    /// other side, or a design's) count together (#2876: London's Commissioners Rd E, 514 m in five spans, the longest 255 m, had no
+    /// row at all, so its junction with Frontenac Rd lost its OSM lights); OSM ways along a swissTLM3D line, which carry none, do not.
     /// </summary>
     public Row? Best(string uuid, int part, double from, double to)
     {
         if (!_rows.TryGetValue((uuid, part), out var list)) return null;
         double length = Math.Max(to - from, 0.1);
         Row? best = null;
-        double bestOverlap = 0;
+        double bestOverlap = 0, spans = 0;
         foreach (var row in list)
         {
             double overlap = Math.Min(to, row.To) - Math.Max(from, row.From);
             if (overlap > bestOverlap) { bestOverlap = overlap; best = row; }
+            if (row.Explicit is not null && overlap > 0) spans += overlap;
         }
-        return bestOverlap >= 0.5 * length ? best : null;
+        return bestOverlap >= 0.5 * length || best?.Explicit is not null && spans >= 0.5 * length ? best : null;
     }
 
     /// <summary>
@@ -167,6 +186,12 @@ public sealed class OsmOverlayReader
             Flags = flags, OneWay = oneWay,
             LanesForward = (byte)Math.Min(fwd, 15), LanesBackward = (byte)Math.Min(bwd, 15),
             WidthCm = widthCm, Left = left, Right = right, More = more, Explicit = row.Explicit ?? a.Explicit,
+            // the signed zone and the limits (#2523), in TLM drawing order as the row is
+            Zone = row.Zone != RoadZone.None ? row.Zone : a.Zone,
+            // what it is paved with (#2282)
+            Paving = row.Paving != RoadPaving.Unknown ? row.Paving : a.Paving,
+            SpeedForward = row.MaxSpeedFwd is > 0 and < 256 ? (byte)row.MaxSpeedFwd : a.SpeedForward,
+            SpeedBackward = row.MaxSpeedBwd is > 0 and < 256 ? (byte)row.MaxSpeedBwd : a.SpeedBackward,
         };
     }
 

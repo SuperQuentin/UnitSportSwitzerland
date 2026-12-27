@@ -79,6 +79,8 @@ public partial class ConcertCrew : Node3D
         uint seed = (uint)_plan.Event.Seed * 2654435761u;
         foreach (var post in Posts(_plan, rigs))
         {
+            // a Steadicam's operator walks the deck with it: a figure of their own (SteadicamOperator, with the cameras)
+            if (post.Rig >= 0 && rigs[post.Rig].Kind == RigKind.Steadicam) continue;
             seed = seed * 1664525u + 1013904223u;
             var b = Build(post.Role, seed, material);
             b.Post = post;
@@ -159,7 +161,14 @@ public partial class ConcertCrew : Node3D
     /// <summary>A camera operator behind the lens: a dolly's or a platform's at its feet's height, a jib's at the base beside the arm.</summary>
     private void Operate(Body b, CameraRig rig, float pulse)
     {
-        var lens = rig.Position;
+        var (feet, yaw) = OperatorAt(rig, rig.Position);
+        b.Root.Transform = new Transform3D(new Basis(Vector3.Up, yaw), feet - new Vector3(0, 0.02f * pulse, 0));
+        b.Head.Transform = new Transform3D(Basis.FromEuler(new Vector3(Mathf.Clamp(rig.Pitch * 0.6f, -0.5f, 0.4f), 0, 0)), b.Head.Position);
+    }
+
+    /// <summary>Where the crew member of a camera with its lens at <paramref name="lens"/> stands (their feet, rig frame), and which way they face.</summary>
+    internal static (Vector3 Feet, float Yaw) OperatorAt(CameraRig rig, Vector3 lens)
+    {
         Vector3 feet;
         float yaw;
         if (rig.Kind == RigKind.Jib)
@@ -176,8 +185,7 @@ public partial class ConcertCrew : Node3D
             var fwd = new Vector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
             feet = lens - fwd * 0.6f - Vector3.Up * rig.Crewed;
         }
-        b.Root.Transform = new Transform3D(new Basis(Vector3.Up, yaw), feet - new Vector3(0, 0.02f * pulse, 0));
-        b.Head.Transform = new Transform3D(Basis.FromEuler(new Vector3(Mathf.Clamp(rig.Pitch * 0.6f, -0.5f, 0.4f), 0, 0)), b.Head.Position);
+        return (feet, yaw);
     }
 
     // ---- the figure ----------------------------------------------------------------------------------

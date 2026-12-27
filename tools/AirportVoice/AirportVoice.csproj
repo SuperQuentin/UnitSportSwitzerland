@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the airports' speakers say, cut into clips to record (#3026, docs/notes/world/airport-voice.md). No engine. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <NoWarn>CS1574;CS1584;CS1581;CS1580</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="GodotSharp" Version="4.7.2" />
+    <ProjectReference Include="..\TerrainFormat\TerrainFormat.csproj" />
+    <Compile Include="..\..\src\Airports\Flights\*.cs" Exclude="..\..\src\Airports\Flights\AirportFlights.cs;..\..\src\Airports\Flights\FlightsNetProbe.cs;..\..\src\Airports\Flights\FlightPackStore.cs" Link="Game\Flights\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Info\Spoken*.cs;..\..\src\Airports\Info\VoiceList.cs;..\..\src\Airports\Info\InfoWords.cs" Link="Game\Info\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Terminal\SecondCountry.cs" Link="Game\Terminal\SecondCountry.cs" />
+    <EmbeddedResource Include="..\..\src\Airports\Flights\Data\*.json.gz" LogicalName="flights.%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+
+</Project>

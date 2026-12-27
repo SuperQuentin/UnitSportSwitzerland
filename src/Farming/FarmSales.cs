@@ -458,16 +458,14 @@ public partial class FarmSales : Node
 
     private void LoadContracts()
     {
-        try
+        JsonStore.Read(ContractsPath, json =>
         {
-            if (!File.Exists(ContractsPath)) return;
-            var data = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, List<FarmContract>>>(File.ReadAllText(ContractsPath));
+            var data = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, List<FarmContract>>>(json);
             // a contract no order could set (4 days at most) is from a save before the world clock (#579): Unix deadlines
             double latest = Now + 7 * FarmCalendar.DaySeconds;
             if (data != null) foreach (var (k, v) in data) _contracts[k] = v.Where(c => c.Deadline <= latest).ToList();
             GD.Print($"[sell] {_contracts.Values.Sum(l => l.Count)} contract(s) from {ContractsPath}");
-        }
-        catch (Exception e) { GD.PushWarning($"[sell] {ContractsPath}: {e.Message}"); }
+        });
     }
 
     private void SaveContracts() =>

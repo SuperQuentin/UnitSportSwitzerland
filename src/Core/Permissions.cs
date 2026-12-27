@@ -80,7 +80,10 @@ public static class Permissions
     /// </summary>
     public static bool ServerStamina { get; private set; } = true;
 
-    /// <summary>The server's air rises in thermals, ridge lift and updrafts (#1225); <c>--lift off</c> stills it.</summary>
+    /// <summary>
+    /// The server's air rises in thermals, ridge lift and updrafts (#1225); its <c>--lift off</c> stills it (<c>Net/Arrival</c>).
+    /// Offline it stays true: there <see cref="LiftOn"/> reads this client's own <c>--lift off</c> instead.
+    /// </summary>
     public static bool ServerLift { get; private set; } = true;
 
     /// <summary>The server's <c>--alcohol off|mild|real</c> (#1271), as <c>Net/Arrival</c> carried it: 0, 1, 2.</summary>
@@ -116,8 +119,10 @@ public static class Permissions
     /// <summary>
     /// Thermals, ridge lift and updrafts carry this player's gliders (#1225): the server did not say
     /// <c>--lift off</c>, and not in a Battle Royale match (a parachute hovering in a thermal would change the drop).
+    /// Offline this command line's <c>--lift off</c> stills it too, the thermals' cloud puffs with it (<c>ThermalCues</c>;
+    /// #2294: a film from the air); online only the server's choice counts, as it did, so nothing carries into a connection.
     /// </summary>
-    public static bool LiftOn => ServerLift && !InMatch;
+    public static bool LiftOn => ServerLift && !InMatch && (Online || !CmdArgs.IsOff("--lift"));
 
     /// <summary>The place search, the VR hand map and the fly camera may move the player somewhere else.</summary>
     public static bool CanTeleport => Online ? IsAdmin || ServerTeleport : !OfflineTravelNetwork;

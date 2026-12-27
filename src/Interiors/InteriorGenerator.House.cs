@@ -228,9 +228,12 @@ public static partial class InteriorGenerator
         {
             Side = Side.Front, Center = l.EntryX, Width = ew, Bottom = 0, Top = Math.Min(l.DoorHeight, clear - 0.15f), Kind = OpeningKind.Entry,
         });
-        l.House = h.Hash();
+        l.House = HouseLayouts.PlanHash(h);
         return true;
     }
+
+    /// <summary>Whether a room of this type is normally furnished (it has pieces of its own): a bare one is worth a warning.</summary>
+    internal static bool Furnishes(RoomType t) => Pieces(t, new RoomPlan { X1 = 6, Z1 = 5, Type = t }, new Random(0), BuildingKind.House).Any();
 
     /// <summary>A drawn floor as <see cref="TryHouse"/> cut it: each piece's drawn room, and every room's polygon in the plan frame.</summary>
     private sealed record DrawnFloor(Dictionary<RoomPlan, int> RoomOf, List<Godot.Vector2[]> Shapes);

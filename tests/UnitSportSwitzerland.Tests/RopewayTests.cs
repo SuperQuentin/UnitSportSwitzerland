@@ -123,6 +123,22 @@ public class RopewayTests
     }
 
     [Fact]
+    public void The_storys_lifts_are_known_on_a_map_without_the_file()
+    {
+        RopewayJoin.Piece Line(RopewayInfo k) => new(RopewayKind.Gondola, [k.E0 + 5, k.N0, 830, k.E1, k.N1 - 5, 1950]);
+        var pieces = KnownLifts.All.Select(Line).ToArray();
+        var lines = RopewayJoin.Join(pieces, info: KnownLifts.With(null));
+        Assert.Equal(KnownLifts.All.Select(k => k.Name).Order(), lines.Select(l => l.Name).Order());
+        Assert.Equal(3, lines.Count(l => l.Kind == RopewayKind.CableCar));
+
+        // the map's own goes first, and is not doubled
+        var own = KnownLifts.All[0] with { E0 = KnownLifts.All[0].E0 + 3, Name = "the map's", Minutes = 9 };
+        var both = KnownLifts.With(new RopewayInfoIndex { Ropeways = [own, new RopewayInfo(0, 0, 0, 800, "gondola", 2, 6, null, "another")] });
+        Assert.Equal(KnownLifts.All.Length + 1, both.Ropeways.Count);
+        Assert.Equal("the map's", RopewayJoin.Join(pieces[..1], info: both).Single().Name);
+    }
+
+    [Fact]
     public void Osm_gives_the_type_the_speed_the_seats_and_the_name()
     {
         var info = new RopewayInfoIndex

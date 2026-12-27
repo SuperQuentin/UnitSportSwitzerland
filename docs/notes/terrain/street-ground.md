@@ -38,10 +38,33 @@ All in the tile's road mesh and the road shader, built when the tile loads, neve
   - Where S1's map says open country, hamlet, village or mountain village, that `TownPaving` becomes a yard within
     `YardM` (8 m) of a building: gravel, asphalt or grass, hashed per `PatchM` (14 m) LV95 square. Beyond, it becomes grass.
   - `CoverClass.Gravel` (46) is runtime-only.
+  - **No paving on a bank** (#2532, S28): a village yard on ground steeper than `YardSlope` (15 %) is grass, and town paving
+    steeper than `BankSlope` (25 %), in any place, is grass. The preprocessor paves the banks between a sloping street and the
+    houses below it, and they read as grey wedges and slabs at the houses' feet (Saillon, Coinsins, La Tzoumaz). The slope is
+    read on the tile's grid over two stored spacings (2 m on a full grid); a remap made from a coarse ring's grid is done
+    again when the full grid comes (`Apply(..., grid)`), so the near rings judge the ground the player walks on.
+  - **Gap:** the road blend's own cuts and fills are not in that slope. Reading them (a `FloorLift.Walk` per tile) moved
+    only a few dozen points per spot and was left out; paving within a metre or two of a road's edge on its shoulder stays.
   - The copy is cached against the source's array, so the source's cache keeps the raw cover.
 - **Town street forecourts** (`TerrainMeshBuilder.ForecourtM` 3 m, `ForecourtRise` 1:8):
   - on `RoadAttrFlags.Urban` streets the cut slope starts 3 m past the edge, and the reach grows by as much;
   - this ended the mounds against facades on hillside streets;
   - it is in the shared blend, so collision, the server and the floor lift all see it.
 - **`--no-groundbyclass`** turns both off.
-- **Gap:** the earth leaves' cover colours (`EarthWorld`) are not remapped.
+- **Earth leaves** (#2676): `VillageGround.OnLeaf` remaps a leaf's cover on its own lattice in `LeafStand.Make` (settlement and
+  footprints from its stand-in, slopes from its bare ground, patches by the cube face's lattice so they run on across a leaf's
+  edge); `EarthWorld` draws and answers `LeafStand.Cover`. **Gap:** the globe's far leaves keep the raw cover.
+
+## OSM first (#2282)
+
+- **What OSM says wins:** `StreetGround.Osm` reads the road record's `Paving` (overlay v10's `surface`, `tools/osm-overlay`):
+  setts, paving or asphalt, before every stand-in (an old town's setts, an Engadin lane's setts, a square's paving). Asphalt
+  even in an old town. Only for streets, lanes, ways, links and squares at grade: a motorway, a ramp, a bridge's deck and a
+  tunnel keep their own. A sidewalk beside an OSM sett or paving street is paved too.
+- **A pedestrian zone** (`RoadZone.Pedestrian`, OSM `highway=pedestrian`) with no surface is paving stones, unless the
+  old town gives it setts.
+- **A junction's cap** takes the OSM ground of an arm of its own class (`ArmGround`: the dominant arm, as its tint).
+- **Older tiles** carry `Unknown` and draw as before. An Engadin lane OSM paves keeps no kerbs, but takes OSM's ground.
+- **Not done:** OSM's pedestrian *areas* (`area=yes` polygons, `place=square`) are not matched to TLM lines; TLM's
+  `Platz` lines stay the squares (paving).
+- `--no-osm-surface` draws the stand-in alone (before/after shots).

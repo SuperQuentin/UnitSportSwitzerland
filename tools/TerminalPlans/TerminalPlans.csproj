@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Terminal plans drawn as pictures (#2579): the pure planner of src/Airports/Terminal, no engine. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Optimize>true</Optimize>
+    <NoWarn>CS1574;CS1584;CS1581;CS1580</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="GodotSharp" Version="4.7.2" />
+    <!-- the levelling reads an airport's network; what reads the leaves or stands in the world stays out -->
+    <ProjectReference Include="..\TerrainFormat\TerrainFormat.csproj" />
+    <Compile Include="..\..\src\Airports\Terminal\*.cs" Exclude="..\..\src\Airports\Terminal\TerminalGround.cs;..\..\src\Airports\Terminal\KerbRoads.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Info\Way*.cs;..\..\src\Airports\Info\BoardSight.cs;..\..\src\Airports\Info\NameSigns.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\RoomShapes.cs" Link="Game\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

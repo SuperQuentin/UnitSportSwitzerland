@@ -210,7 +210,9 @@ public partial class MultiplayerScreen : Screen
             var remove = UiKit.IconButton(Icons.Trash, "Remove", 30);
             remove.Pressed += () => Modal.Confirm(this, "Remove server?", $"{s.Name} ({s.Endpoint}) is taken off your list.", "Remove",
                 () => { Shell.Book.Remove(s.Endpoint); RebuildSaved(); }, danger: true);
-            row.AddActions(star, edit, console, remove);
+            // the admin console is a keyboard tool: a phone row keeps its width for the name (#2173)
+            if (Platform.IsTouch) row.AddActions(star, edit, remove);
+            else row.AddActions(star, edit, console, remove);
             _saved.AddChild(row);
             _savedRows[s.Endpoint] = row;
             _firstJoin ??= row.JoinButton;
@@ -257,7 +259,8 @@ public partial class MultiplayerScreen : Screen
                 };
                 var console = UiKit.IconButton(Icons.Terminal, "Server console (admins)", 30);
                 console.Pressed += () => Shell.Push(ServerConsoleScreen.Create(endpoint));
-                row.AddActions(save, console);
+                if (Platform.IsTouch) row.AddActions(save);
+                else row.AddActions(save, console);
                 _lan.AddChild(row);
                 _lanRows[f.Endpoint] = row;
             }
@@ -455,14 +458,16 @@ public partial class ServerRow : HBoxContainer
         title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         names.AddChild(title);
         _detail = UiKit.Text($"{endpoint}  ·  {note}", UiTheme.FontTiny, UiTheme.TextFaint);
+        _detail.ClipText = true;
+        _detail.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         names.AddChild(_detail);
         inner.AddChild(names);
         _players = UiKit.Text("", UiTheme.FontSmall, UiTheme.TextDim, align: HorizontalAlignment.Right);
-        _players.CustomMinimumSize = new Vector2(64, 0);
+        _players.CustomMinimumSize = new Vector2(Platform.IsTouch ? 0 : 64, 0);
         _players.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         inner.AddChild(_players);
         _ping = UiKit.Text("", UiTheme.FontSmall, UiTheme.TextDim, align: HorizontalAlignment.Right);
-        _ping.CustomMinimumSize = new Vector2(64, 0);
+        _ping.CustomMinimumSize = new Vector2(Platform.IsTouch ? 0 : 64, 0);
         _ping.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         inner.AddChild(_ping);
     }

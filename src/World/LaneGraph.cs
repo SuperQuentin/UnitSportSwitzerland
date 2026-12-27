@@ -120,33 +120,69 @@ public sealed class LaneEdge
     /// </summary>
     public RoadTransition? Transition { get; init; }
 
-    /// <summary>A transition's lane narrower than this is not open (a pocket's taper): no car is placed in it, m.</summary>
-    private const float OpenLane = 1.5f;
-
-    /// <summary>An opening lane is a car's own from this width on; narrower, the car is between it and the lane it branches from, m.</summary>
-    private const float OwnLane = 2.5f;
-
+    private const float OpenLane = TransitionLanes.OpenLane;
     /// <summary>
     /// The id of the transition's car lane, of a car travelling <paramref name="forward"/>, whose centre lies nearest
     /// <paramref name="driverRight"/> (m right of that driver) at the end it travels to (or from); -1 for none. A bus
     /// (<paramref name="bus"/>, #1107) takes the bus lanes too.
     /// </summary>
-    public int StripAt(bool forward, bool atTravelEnd, float driverRight, bool bus = false)
+    public int StripAt(bool forward, bool atTravelEnd, float driverRight, bool bus = false) =>
+        Transition is { } tr ? TransitionLanes.StripAt(tr, forward, TransitionLanes.StationAtEnd(tr, forward, atTravelEnd), driverRight, bus) : -1;
+
+    /// <summary>The transition's station at <paramref name="arc"/> m along a car's way travelling <paramref name="forward"/>.</summary>
+    private float StationAt(bool forward, float arc) =>
+        Transition is not { } tr || Length < 1e-3f ? 0f : tr.Stations[^1] * Mathf.Clamp(forward ? arc : Length - arc, 0f, Length) / Length;
+
+    /// <summary>
+    /// The transition's car lanes of a car travelling <paramref name="forward"/> at <paramref name="arc"/> m along its way that are at
+    /// least <paramref name="wide"/> m wide, rightmost first, each with its centre (m right of the driver) (#2451). Empty off a transition.
+    /// </summary>
+    public List<(int Id, float Centre)> CarLanesAt(bool forward, float arc, float wide = OpenLane)
     {
-        if (Transition is not { } tr) return -1;
-        double s = forward == atTravelEnd ? tr.Stations[^1] : 0;
-        float drawing = forward ? driverRight : -driverRight;
-        int best = -1;
-        float bestD = float.MaxValue;
+        var result = new List<(int, float)>();
+        if (Transition is not { } tr) return result;
+        double s = StationAt(forward, arc);
         for (int k = 0; k < tr.Strips.Count; k++)
         {
             var x = tr.Strips[k];
-            if (!(x.Kind == StripKind.CarLane || bus && x.Kind == StripKind.BusLane) || x.Travel != (forward ? 1 : -1) || tr.WidthAt(k, s) < OpenLane) continue;
+            if (x.Kind != StripKind.CarLane || x.Travel != (forward ? 1 : -1) || tr.WidthAt(k, s) < wide) continue;
             var (from, to) = tr.SpanAt(k, s);
-            float d = Mathf.Abs((from + to) * 0.5f - drawing);
-            if (d < bestD) (best, bestD) = (x.Id, d);
+            float centre = (from + to) * 0.5f;
+            result.Add((x.Id, forward ? centre : -centre));
         }
-        return best;
+        result.Sort((a, b) => b.Item2.CompareTo(a.Item2));
+        return result;
+    }
+
+    /// <summary>
+    /// How far along a car's way from <paramref name="arc"/> lane <paramref name="id"/> stays open (at least <see cref="OpenLane"/>
+    /// wide), m; to the piece's end where it never closes on it (#2451), 0 where it is closed already or missing.
+    /// </summary>
+    public float OpenAhead(bool forward, float arc, int id)
+    {
+        if (Transition is not { } tr || Length < 1e-3f) return 0f;
+        int k = tr.Strips.FindIndex(x => x.Id == id);
+        if (k < 0) return 0f;
+        float scale = Length / Mathf.Max(1e-3f, tr.Stations[^1]);
+        float s0 = StationAt(forward, arc);
+        if (tr.WidthAt(k, s0) < OpenLane) return 0f;
+        // the stations ahead in travel order; the width is linear between them
+        int n = tr.Stations.Length;
+        float prevS = s0, prevW = tr.WidthAt(k, s0);
+        for (int j = 0; j < n; j++)
+        {
+            int i = forward ? j : n - 1 - j;
+            float st = tr.Stations[i];
+            if (forward ? st <= s0 : st >= s0) continue;
+            float w = tr.Strips[k].Widths[i];
+            if (w < OpenLane)
+            {
+                float f = (prevW - OpenLane) / Mathf.Max(1e-4f, prevW - w);
+                return Mathf.Abs(prevS + (st - prevS) * f - s0) * scale;
+            }
+            (prevS, prevW) = (st, w);
+        }
+        return (forward ? Length - arc : arc);
     }
 
     /// <summary>
@@ -154,30 +190,8 @@ public sealed class LaneEdge
     /// opening or closing (a pocket's taper, an exit's lane merging) takes the car from the nearest open lane of its direction
     /// (the one it branches from or merges into) over to its own as it widens: no jump where it opens. Null without the lane.
     /// </summary>
-    public float? LaneAt(bool forward, float arc, int id)
-    {
-        if (Transition is not { } tr || Length < 1e-3f) return null;
-        double s = tr.Stations[^1] * Mathf.Clamp(forward ? arc : Length - arc, 0f, Length) / Length;
-        int at = tr.Strips.FindIndex(x => x.Id == id);
-        if (at < 0) return null;
-        float Centre(int k) { var (from, to) = tr.SpanAt(k, s); return (from + to) * 0.5f; }
-        // (a lane only narrower than at its widest, as a 5 m lane easing to 3.5, is its own all along)
-        float w = tr.WidthAt(at, s), full = Mathf.Min(tr.Strips[at].Widths.Max(), OwnLane);
-        float centre = Centre(at);
-        if (full > 1e-3f && w < full - 0.01f)
-        {
-            int parent = -1;
-            for (int k = 0; k < tr.Strips.Count; k++)
-            {
-                var x = tr.Strips[k];
-                if (k == at || x.Kind != StripKind.CarLane || x.Travel != tr.Strips[at].Travel || tr.WidthAt(k, s) < OpenLane) continue;
-                if (parent < 0 || Math.Abs(k - at) < Math.Abs(parent - at)) parent = k;
-            }
-            if (parent >= 0) centre = Mathf.Lerp(Centre(parent), centre, w / full);
-            else if (w < 1e-3f) return null;
-        }
-        return forward ? centre : -centre;
-    }
+    public float? LaneAt(bool forward, float arc, int id) =>
+        Transition is { } tr && Length >= 1e-3f ? TransitionLanes.LaneAt(tr, forward, tr.Stations[^1] * Mathf.Clamp(forward ? arc : Length - arc, 0f, Length) / Length, id) : null;
 
     /// <summary>The origin moved (#185): the line is somewhere else in world space, the same shape.</summary>
     public void Shift(OriginShift shift)
@@ -618,6 +632,8 @@ public sealed partial class LaneGraph
         // 712 rail segments, seconds of build and hundreds of MB, and a random train could be put on a junction's car path
         if (kind != MoverKind.Car) return g;
         var matched = new Dictionary<(LaneEdge, bool), float>();
+        var ends = new PointGrid(StopReach + 1f);
+        int filed = 0;   // the edges whose ends are in it: two numbers each, the end before the start
         var unlit = new List<(RoadJunctionPath, LaneEdge)>();   // car paths of cores without lights (#1057: they give way to trams)
         var busLit = new List<(RoadJunctionPath Path, LaneEdge Edge)>();   // bus paths at the lights (#1107)
         foreach (var tile in tiles)
@@ -766,7 +782,7 @@ public sealed partial class LaneGraph
                 var site = r.Signal >= 0 && r.Signal < sites.Length && r.SignalArm < sites[r.Signal].Out.Length ? sites[r.Signal] : null;
                 if (site is not null) recorded.Add((r.Signal, r.SignalArm));
                 var approach = LaneApproach.Make(r.Lanes.ToArray(), site, r.SignalArm, r.Banned, r.LaneCentre, place.Out(r.Heading), r.AllowBlock);
-                g.Attach(approach, place.World(new Vector3(r.X, r.Y, r.Z)), matched);
+                g.Attach(approach, place.World(new Vector3(r.X, r.Y, r.Z)), matched, ends, ref filed);
             }
             // a bus path at the lights from an arm with no car approach (#1107: a one-way out with a contraflow bus lane in, J24): the
             // bus lane's own approach, so its buses stop at its line for their group
@@ -782,7 +798,7 @@ public sealed partial class LaneGraph
                     for (int to = 0; to < signal.Plan.Arms.Count; to++)
                         if (to != a && signal.Plan.Arms[to].Out) moves |= SignalPlan.Turn(signal.Plan.Arms, a, to);
                     var approach = LaneApproach.Make([new ApproachLane(0f, 0f, 0f, moves, ApproachLaneKind.Car)], sites[k], a, SignalMoves.None, 0f, sites[k].Out[a]);
-                    g.Attach(approach, place.World(new Vector3(signal.Stops[a * 3], signal.Stops[a * 3 + 1], signal.Stops[a * 3 + 2])), matched);
+                    g.Attach(approach, place.World(new Vector3(signal.Stops[a * 3], signal.Stops[a * 3 + 1], signal.Stops[a * 3 + 2])), matched, ends, ref filed);
                 }
             }
         }
@@ -999,26 +1015,35 @@ public sealed partial class LaneGraph
     /// <summary>
     /// Ties an approach (#353) to the edge that ends at it: the end nearest its stop point, of an
     /// edge driven toward the junction along the arm (the nearest approach wins an end). Where the
-    /// stop line lies before that end is what a car stops at.
+    /// stop line lies before that end is what a car stops at. The ends come from <paramref name="ends"/>, not from a walk over
+    /// every edge (#2844: approaches x edges was the hottest method of a launch in a city); edges only get added while a graph
+    /// is built, so those since the last call are filed first (<paramref name="filed"/>).
     /// </summary>
-    private void Attach(LaneApproach approach, Vector3 stop, Dictionary<(LaneEdge, bool), float> matched)
+    private void Attach(LaneApproach approach, Vector3 stop, Dictionary<(LaneEdge, bool), float> matched, PointGrid ends, ref int filed)
     {
         LaneEdge? best = null;
         bool bestAtEnd = false;
         float bestDist = StopReach, bestBack = 0f;
-        foreach (var e in Edges)
-            foreach (bool atEnd in (ReadOnlySpan<bool>)[true, false])
-            {
-                if (atEnd ? e.OneWay < 0 : e.OneWay > 0) continue;   // driven toward that end
-                var end = atEnd ? e.Points[^1] : e.Points[0];
-                float d = new Vector2(end.X - stop.X, end.Z - stop.Z).Length();
-                if (d >= bestDist) continue;
-                var dir = atEnd ? e.Sample(e.Length).Tangent : -e.Sample(0f).Tangent;
-                var flat = new Vector3(dir.X, 0f, dir.Z).Normalized();
-                if (flat.Dot(-approach.Out) < 0.7f) continue;   // driving into the junction along this arm
-                best = e; bestAtEnd = atEnd; bestDist = d;
-                bestBack = (end - stop).Dot(flat);
-            }
+        int bestNo = -1;
+        for (; filed < Edges.Count; filed++)
+        {
+            ends.Add(Edges[filed].Points[^1], filed * 2);
+            ends.Add(Edges[filed].Points[0], filed * 2 + 1);
+        }
+        foreach (int no in ends.Near(stop))
+        {
+            var e = Edges[no >> 1];
+            bool atEnd = (no & 1) == 0;
+            if (atEnd ? e.OneWay < 0 : e.OneWay > 0) continue;   // driven toward that end
+            var end = atEnd ? e.Points[^1] : e.Points[0];
+            float d = new Vector2(end.X - stop.X, end.Z - stop.Z).Length();
+            if (d > bestDist || d == bestDist && no >= bestNo) continue;   // of two as near, the first in the list
+            var dir = atEnd ? e.Sample(e.Length).Tangent : -e.Sample(0f).Tangent;
+            var flat = new Vector3(dir.X, 0f, dir.Z).Normalized();
+            if (flat.Dot(-approach.Out) < 0.7f) continue;   // driving into the junction along this arm
+            best = e; bestAtEnd = atEnd; bestDist = d; bestNo = no;
+            bestBack = (end - stop).Dot(flat);
+        }
         if (best is null || matched.TryGetValue((best, bestAtEnd), out float taken) && taken <= bestDist) return;
         matched[(best, bestAtEnd)] = bestDist;
         if ((bestAtEnd ? best.ApproachAtEnd : best.ApproachAtStart) is { } displaced) Approaches.Remove(displaced.Approach);

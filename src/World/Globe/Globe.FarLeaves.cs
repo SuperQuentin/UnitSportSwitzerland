@@ -255,8 +255,10 @@ public partial class Globe
                 try
                 {
                     ArrayMesh? mesh = null;
+                    // the near leaf's own stand-in (#3080): the same place, settlement class and seed, so the same colours as
+                    // one comes closer; CommitBuildings takes the stand-in's shift back
                     if (real.Sections(key, LeafKind.Buildings) is { Buildings: { Buildings.Count: > 0 } b }
-                        && BuildingMeshBuilder.BuildProxies(new BuildingTile { Id = LeafStandIn.Id(key), Buildings = b.Buildings }) is { } data)
+                        && BuildingMeshBuilder.BuildProxies(LeafStandIn.Buildings(b, LeafStandIn.Id(key))) is { } data)
                         mesh = ChunkNode.ToArrayMesh(data, material);
                     _buildingsReady.Enqueue((key, mesh));
                 }
@@ -273,13 +275,17 @@ public partial class Globe
         }
     }
 
+    /// <summary>Far boxed buildings (and trees) cast a shadow only as <c>--farshadows</c> asks (#2176): past the sun's 120-400 m they were drawn into its cascade for nothing.</summary>
+    private static readonly bool FarShadows = Core.CmdArgs.Has("--farshadows");
+
     /// <summary>A far leaf's boxes under its tile's node (an empty one where it has none, so it is not asked again).</summary>
     private void CommitBuildings(CubeKey key, ArrayMesh? mesh)
     {
         _buildingsLoading.Remove(key);
         _quiet = false;
         if (!_patches.TryGetValue(key, out var tile) || _buildings.ContainsKey(key)) return;
-        var node = new MeshInstance3D { Name = "Buildings", Mesh = mesh };
+        var node = new MeshInstance3D { Name = "Buildings", Mesh = mesh, CastShadow = FarShadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
+            Position = new Vector3(-(float)LeafStandIn.Offset, 0, -(float)LeafStandIn.Offset) };
         tile.AddChild(node);
         _buildings[key] = node;
     }

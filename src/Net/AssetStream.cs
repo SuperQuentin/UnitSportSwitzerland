@@ -143,6 +143,20 @@ public enum AssetKind
     /// <see cref="AssetStream.PyramidCacheName"/>; sent as stored (both are compressed already).
     /// </summary>
     Pyramid = 23,
+
+    /// <summary>
+    /// <c>addr_E_N.adr</c>, a tile's GWR entrances (#2462, #2525): the street names and house numbers its signs show. Only
+    /// tiles with addresses have one; the others, and an older server (which does not know the kind), answer "missing"
+    /// (no protocol bump), and that tile shows no plates.
+    /// </summary>
+    Addresses = 24,
+
+    /// <summary>
+    /// <c>airport_sites.json</c>, the networks of every airport the server has (<see cref="Terrain.Format.Airports.AirportSitePack"/>,
+    /// #2580), from all its region folders. Not tile-scoped; built in memory, never read from the chunk directory; asked once per
+    /// join. A server with none, or an older one, answers "missing" (no protocol bump): the client keeps its own.
+    /// </summary>
+    AirportSites = 25,
 }
 
 /// <summary>
@@ -188,16 +202,18 @@ public static class AssetStream
         AssetKind.Trees => TreeFormat.FileName(id),
         AssetKind.Buildings => BuildingFormat.FileName(id),
         AssetKind.Holes => HoleFormat.FileName(id),
-        // N picks the file (#1153): 0 the CD, 1 its voice stem, 2 its music stem
-        AssetKind.Cd => id.N switch { 1 => $"{id.E}.voc.ogg", 2 => $"{id.E}.inst.ogg", _ => $"{id.E}.ogg" },
+        // N picks the file (#1153): 0 the CD, 1 its voice stem, 2 its music stem, 3 its tracked performance
+        AssetKind.Cd => id.N switch { 1 => $"{id.E}.voc.ogg", 2 => $"{id.E}.inst.ogg", 3 => $"{id.E}.motion", _ => $"{id.E}.ogg" },
         AssetKind.Water => WaterFormat.FileName(id),
         AssetKind.Landings => LandingIndex.FileName,
         AssetKind.HttpBase => "",
         AssetKind.Fields => FieldFormat.FileName(id),
         AssetKind.Pistes => PisteFormat.FileName(id),
+        AssetKind.Addresses => AddressFormat.FileName(id),
         AssetKind.Ropeways => RopewayInfoIndex.FileName,
         AssetKind.Pois => PoiFile.FileName,
         AssetKind.AtlasFacts => "atlas_facts.json",
+        AssetKind.AirportSites => Terrain.Format.Airports.AirportSitePack.FileName,
         AssetKind.Digest => "",
         AssetKind.LeafIndex => Terrain.Leaves.LeafIndex.FileName,
         AssetKind.Leaf => "",   // by CubeKey: LeafCacheName
@@ -213,7 +229,7 @@ public static class AssetStream
     /// </summary>
     public static bool ServedOverHttp(AssetKind kind) =>
         kind is not (AssetKind.Manifest or AssetKind.Landings or AssetKind.Places or AssetKind.Cd or AssetKind.HttpBase or AssetKind.Digest
-            or AssetKind.LeafIndex or AssetKind.Leaf or AssetKind.PyramidIndex or AssetKind.Pyramid);
+            or AssetKind.LeafIndex or AssetKind.Leaf or AssetKind.PyramidIndex or AssetKind.Pyramid or AssetKind.AirportSites);
 
     /// <summary>
     /// True for kinds whose format already compresses its own payload, so deflating again

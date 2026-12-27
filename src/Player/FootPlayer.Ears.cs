@@ -22,7 +22,7 @@ public partial class FootPlayer
             fwd.Y = 0;
             if (fwd.LengthSquared() < 1e-4f) fwd = -body.GlobalTransform.Basis.Z with { Y = 0 };
             if (fwd.LengthSquared() < 1e-4f) fwd = Vector3.Forward;
-            float eye = _ride?.EyeHeight ?? (IsSliding ? SlideEyeHeight : EyeHeight);
+            float eye = _ride?.EyeHeight ?? (IsSliding ? SlideEyeHeight : PoseKind == PoseProne ? ProneEye : EyeHeight);
             var head = body.GlobalPosition + Vector3.Up * eye;
             return new Transform3D(Basis.LookingAt(fwd.Normalized(), Vector3.Up), head);
         }
@@ -38,7 +38,7 @@ public partial class FootPlayer
         get
         {
             var body = RidingWith != 0 && Host is { } host && IsInstanceValid(host) ? host : this;
-            float eye = _ride?.EyeHeight ?? (IsSliding ? SlideEyeHeight : EyeHeight);
+            float eye = _ride?.EyeHeight ?? (IsSliding ? SlideEyeHeight : PoseKind == PoseProne ? ProneEye : EyeHeight);
             return body.GlobalPosition + Vector3.Up * (eye + 0.32f);
         }
     }

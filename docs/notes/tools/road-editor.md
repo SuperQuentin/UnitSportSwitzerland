@@ -34,7 +34,11 @@ RoadGen (WebAssembly in the page's Web Worker, `roadgen-wasm`) checks the design
   rejects is marked red with its error. Check: `explicit-browser.mjs`.
 - `render.ts`: the canvas. Under everything the area and its km grid. Then the last build (`../plan.ts`, shared with the lights
   page); while a rebuild runs, only its tiles grey (below). Over the stale tiles, or with no build, the preview. Then markers,
-  errors, handles, the road being drawn.
+  errors, handles, the road being drawn. **The static layers are a bitmap** (#2757, `../picture.ts`): the view and a quarter round
+  it, drawn again on a new build, a zoom, a resize or a pan past that margin, never per frame (filling the whole region's paths
+  each frame held the page at 35 fps with nothing moving). Lights and poles out of view are skipped. `node
+  tools/traffic-web/editor-fps.mjs URL [OUT_DIR]` measures it (fps at three zooms, running and paused) and fails when the picture
+  is redrawn while the view stands still.
 - `panel.ts`: the inspector. Every control writes one design member (named in its tooltip). Members without a control
   (destinations, `bicycle:lanes`) are listed and kept.
 - `build.ts`: the worker client. One build at a time; an edit made while one runs waits, and only the newest waiting one is
@@ -111,6 +115,8 @@ first: RoadGen's build of the edit's changed roads and one street round them, al
   exact build clears it (`app.ts`'s `built`).
 - **The traffic never runs on a preview**: `on.preview` touches neither `built`, `released` nor the simulation; the exact build
   swaps or carries the cars as before.
+- **The bar** (#2760): while a design builds, the status card shows the stage in words, the share done and the time so far, from
+  RoadGen's `BuildProgress` (`roadgen-design-model`); `editor-browser.mjs` checks it live on the Geneva build.
 - **Timings**: the exact build's `timings` entry gains `previewMs` (release to the preview drawn) and `previewRoadgenMs`;
   `editor-timing.mjs` prints both per edit and per kind, and a `rebuild-preview.png` of a preview on screen.
 

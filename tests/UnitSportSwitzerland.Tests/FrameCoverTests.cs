@@ -123,6 +123,38 @@ public class FrameCoverTests
         Assert.Equal(25, Math.Abs(area) / 2, 9);
         Assert.Empty(FrameCoverSpace.Clip(square, (20, 20, 30, 30)));
     }
+
+    /// <summary>A creek mapped as an area and one mapped as a line, both across a runway (YXU has the first): in a culvert under it (#2580).</summary>
+    [Fact]
+    public void An_airfields_paving_lies_over_the_water_and_the_water_goes_on_beside_it()
+    {
+        var driver = new FrameDriver([Geneva], 0, SwissSeaLevel.Instance);
+        var plan = driver.Frames[0];
+        var t = plan.Transform(Geneva);
+        int mid = t.Cells / 2;
+        // boxes in lattice cells round the leaf's middle, as lat/lon rings
+        (double Lat, double Lon) At(double i, double j) { var (x, y) = t.LatticeToPlane(mid + i, mid + j); return plan.Frame.Plane.FromPlane(x, y); }
+        (double Lat, double Lon)[] Box(double i, double j) => [At(-i, -j), At(i, -j), At(i, j), At(-i, j), At(-i, -j)];
+        string Json(IEnumerable<(double Lat, double Lon)> ps) => string.Join(",", ps.Select(p => FormattableString.Invariant($"[{p.Lon:R},{p.Lat:R}]")));
+        string area = Path.GetTempFileName(), line = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(area, "{\"features\":[{\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[" + Json(Box(60, 10)) + "]]}}]}");
+            File.WriteAllText(line, "{\"features\":[{\"properties\":{\"WATERCOURSE_TYPE\":\"Stream\"},\"geometry\":{\"type\":\"LineString\",\"coordinates\":["
+                + Json([At(-60, 30), At(60, 30)]) + "]}}]}");
+            var stats = new GeoCover.Stats();
+            var runway = new GeoCover.Paving([Box(20, 60)], CoverClass.PavedArea);
+            var space = new FrameCoverSpace(plan);
+            new GeoCover(null, new OsmAreas.Data([], []), [area], [line], null, stats, [runway]).Rasterise(plan, space, stats, 1);
+            CoverClass Cover(int i, int j) => (CoverClass)space.Cover[Geneva][(mid + j) * (t.Cells + 1) + mid + i];
+            foreach (int j in new[] { 0, 30 })
+            {
+                foreach (int i in new[] { -19, 0, 19 }) Assert.Equal(CoverClass.PavedArea, Cover(i, j));
+                foreach (int i in new[] { -40, -22, 22, 40 }) Assert.Equal(CoverClass.Water, Cover(i, j));
+            }
+        }
+        finally { File.Delete(area); File.Delete(line); }
+    }
 }
 
 /// <summary>Trees on leaves (#1507, G2 B3 PR 5b): a scattered tree is a function of its global lattice vertex, at the LV95 density per area.</summary>

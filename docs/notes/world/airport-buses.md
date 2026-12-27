@@ -1,0 +1,32 @@
+# Riding an airport's apron buses (#3010)
+
+A flight on a stand without a bridge is boarded and left by its own buses. Nothing is sent: a bus is a function of the clock on every peer
+(`ApronBuses`, `world/airport-ramp`), its doors, its deck and its people too.
+
+- **Where it stops**: before the gate's own door. `BusDoors.Of(site)` takes the doors (`DoorKind.Apron`) from the terminals' plans, so sign, pass and bus
+  agree. A door in a corner no bus gets into is served from the nearest stop of the same building within 120 m (`ApronBuses.Round`).
+- **When its doors are open**: `BusTrip` (one bus with a flight's people): `In`, `Out` (s of the clock), `Open(t)` the side (1 right, −1 left),
+  `Aboard(t)` how many are in it. A bus somebody holds up keeps its own clock (`ApronBusHost.Clock`), its doors go by that.
+- **Walked into**: `ApronBusHost` is an `IDeckHost` (as a tram's section), key `t:bus_<ICAO>_<flight>_<when its run begins>`, so a rider's deck place is
+  drawn in the same bus elsewhere. The model is hollow (`RampModels.BusShell`, `BusCabin`); from afar the plain one-piece body of the fleet.
+  Its solid box comes at 45 m and goes at 57 m: `DeckHulls` may only be excepted once it is there, and the deck is ready only then.
+- **Nobody is lost**: a day planned anew waits (`AirRamp.Next`) while somebody this copy moves is in a bus; a bus with somebody in it keeps its key,
+  and in its park it opens its doors.
+- **The gate's door** (`BusGate`, `DoorKind.Apron`): two leaves; from inside while a flight of its stands boards (boarding to off blocks) or 50 min after a
+  landing, from outside always. Open to everybody then, as a jet bridge's; the guards see to who has no pass.
+- **No mast before a bus door**: a floodlight mast keeps `AirfieldLights.BusRoom` (14 m) from the walls of a building with bus gates. One 4 m out sent
+  the stop 50 m along the wall; at 8 to 11 m the bus stopped and could not turn away. Which wall has the door only the slow terminal plan knows.
+- **A stop further off** (over 20 m from the gate's door, where walls leave no room): the words name it, "outside gate F65, 45 m from gate C59" (`BusWords.StopOf`).
+- **They make room for players** (`BusRoom`): the drawn passengers are nothing solid, so who stands in the bus steps 0.55 m aside and who walks to it goes
+  round, on each peer by where it sees the players; else one looks out from inside of them. The check measures it (`room round the eye`).
+- **A bot walks straight to a bus before the door**, by `MoveTo` only to one further off: in the 1.7 m between wall and bus `MoveTo` saw no way, went
+  round the whole bus and shoved a player along with it.
+- **Words** (`BusWords`, engine-free; `AirPassengers.Bus.cs`): the bus comes in N min, stands outside, the last has left (then on foot, with the
+  stand and how far), this bus is another flight's, get out here. Told, never enforced.
+- **The crowd**: who stands in a bus is `BusCabin.People`; those between bus and door or stairs are `BusCrowd` (still copies in four strides, batches,
+  no collision), where the door is within 40 m of the stop.
+- **Server**: plans the buses only once one of its bots asks (`AirRamp.BusesOf`), without a model (`ServiceView.Begin(bare: true)`).
+- **Bots**: `BotBusTrip`, from the reader to the seat.
+- **Not there**: seats in the bus (one stands), a driver one can talk to, a stop on request.
+
+Checks: `BusTripTests`; `tools/apronbuscheck.sh` (a server, two riders who must see each other in the bus, a bot; `SOLO=1 SHOTS=<dir>` for pictures).

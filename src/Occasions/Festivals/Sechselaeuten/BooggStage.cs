@@ -79,9 +79,9 @@ public partial class BooggStage : Node3D, IOriginContainer
 
     public BooggStage() : this(WorldOrigin.SwissDefault(), _ => null) { }
 
-    public static BooggStage Create(Node world, ChunkManager? chunks, WorldOrigin origin)
+    public static BooggStage Create(Node world, IWorldGround? ground, WorldOrigin origin)
     {
-        var s = new BooggStage(origin, p => chunks != null && chunks.Ground.TryGetHeight(p, out float h) ? h : null);
+        var s = new BooggStage(origin, p => ground != null && ground.TryGetHeight(p, out float h) ? h : null);
         world.AddChild(s);
         return s;
     }

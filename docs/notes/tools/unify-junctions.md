@@ -3,6 +3,10 @@
 
 # Unify junction layout (#711)
 
+> [!IMPORTANT]
+> The pocket layout this note was written for is deleted (#2934): `junction-planner` lays every junction out. The user's
+> decisions below stand; where a rule or number differs, that note is right. Methods and classes of `TileRewriter` named here may be gone.
+
 Plan and the user's decisions: `docs/plans/unify-junctions.md` (on `main`). One layout for every junction, only the
 listed rules differing by kind. Stacked on #704 (`lane-data-intersections`).
 

@@ -28,6 +28,14 @@ TerrainPreprocessor --cube-cover --cube-out REGION --cube-geo-box S,W,N,E --osm-
 - Then OHN streams (`Stream`, not `Virtual Flow`): each line moved onto the DTM's channel (the lowest point ±8 m
   across it every 0.5 m, densified to 2 m, smoothed over ±3 points) and stamped as a 4 m band (`GeoCover.Bands`).
   London: 293 streams, 62,483 points moved 122 km in all.
+- Last, the airfields' paving (#2580, `AirfieldPaving`): OSM draws runways and taxiways as lines, so their widths come from
+  the airport's network (`world/airports`), with the aprons; a gravel runway is Gravel, a grass one nothing. It covers the
+  water: a creek under it is in a culvert, whether OHN maps it as a line or as an area (YXU's Pottersburg branch is a `River` waterbody). The network is built here from the extract, before `--airport-sites` writes it.
+- Gaps between two paved shapes of a field narrower than half its widest taxiway are paved too (`AirfieldGaps`; YXU: 11.5 m): aprons are
+  mapped to the taxiway as it is, the taxiway is as wide as a rule says. A wider gap is an island and stays grass, and so does one with a
+  building, a terminal, a car park or an apron's mapped hole in it; water in a gap stays water. Exits with an acute corner get theirs filled.
+- The ground under the paving is the terrain model's: the water pass digs only where the cover is Water. YXU at Pottersburg creek (Dec 23
+  2026): runway 15/33 changes by at most 1.3 cm per metre, taxiway G 1.6 cm (5 cm in its outer half metre, where the bank begins).
 - London: 112.6 M vertices, 7,412 areas, 116 s, peak 4.9 GB. Open 67.7 %, Forest 7.9 %, PavedArea 5.3 %, Park 4.3 %,
   Institution 3.8 %, ParkingPublic 3.6 %, Water 2.1 %, Shrub 2.1 %, Golf 0.9 %, SportsField 0.8 %, Cemetery 0.7 %.
 

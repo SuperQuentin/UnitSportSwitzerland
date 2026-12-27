@@ -121,7 +121,7 @@ public partial class CompassStrip : Control
     public override void _Process(double delta)
     {
         bool shown = _source != null && _source.Shown && _source.Heading is { } h && h.LengthSquared() > 1e-8f;
-        Visible = shown;
+        Visible = shown && !Phone.PhoneController.HidesHud;
         if (!shown) { _drawnHeading = float.NaN; return; }
         var size = GetViewportRect().Size;
         var pos = new Vector2((size.X - Width) * 0.5f, Top);

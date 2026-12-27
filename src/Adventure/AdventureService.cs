@@ -177,6 +177,8 @@ public partial class AdventureService : Node
     /// their full state then.
     /// </summary>
     public event Action<long>? Loaded;
+    /// <summary>Server: a peer is leaving, its progress still loaded and not saved yet: what a plan owes it goes in now.</summary>
+    public event Action<long>? Leaving;
 
     /// <summary>Authority: a progress is about to be saved: plans that keep a working copy write it into their section now.</summary>
     public event Action<PlayerProgress>? Saving;
@@ -232,6 +234,7 @@ public partial class AdventureService : Node
     /// <summary>Server: a peer left. Its progress is saved, then unloaded.</summary>
     public void PeerLeft(long peer)
     {
+        if (_keyOf.ContainsKey(peer)) Leaving?.Invoke(peer);
         _toldUnsaved.Remove(peer);
         if (!_keyOf.Remove(peer, out var key)) return;
         _lastSync.Remove(peer);
@@ -250,6 +253,8 @@ public partial class AdventureService : Node
         else
         {
             p = ReadFile(key) ?? new PlayerProgress(key) { Created = now };
+            // a story check that starts at a later mission (--prologue-from), in its own folder only
+            if (_server && p.Created == now && CmdArgs.Has("--adventure-dir")) Story.StoryCheck.StartFrom(p.Get(QuestsProgress.Section));
             _book.Add(p);
         }
         p.Seen = now;
@@ -266,26 +271,19 @@ public partial class AdventureService : Node
 
     private PlayerProgress? ReadFile(string key)
     {
-        string path = ProjectSettings.GlobalizePath(PathOf(key));
-        try
+        PlayerProgress? read = null;
+        // one that does not read is kept beside (StoreFile): the next save writes fresh progress over the original name
+        JsonStore.Read(PathOf(key), json =>
         {
-            if (!File.Exists(path)) return null;
-            var p = AdventureBook.FromJson(File.ReadAllText(path));
+            var p = AdventureBook.FromJson(json);
             // a file renamed by hand under another identity never gives that identity its progress
-            if (p.Key != key) return null;
+            if (p.Key != key) throw new InvalidDataException("it is another player's progress");
             // the sections that held LV95 places migrate now (#1503, G2 A2b): written back in Earth places at the next save
             if (p.Has(Navigation.PinBook.Section.Id)) p.Get(Navigation.PinBook.Section);
             if (p.Has(Navigation.TravelBook.Section.Id)) p.Get(Navigation.TravelBook.Section);
-            return p;
-        }
-        catch (Exception e)
-        {
-            // kept beside, as it was: the next save writes fresh progress over the original name
-            GD.PushWarning($"[adventure] {path}: {e.Message} (kept as {System.IO.Path.GetFileName(path)}.unreadable)");
-            try { File.Copy(path, path + ".unreadable", overwrite: true); }
-            catch (Exception copy) { GD.PushWarning($"[adventure] {path}: {copy.Message}"); }
-            return null;
-        }
+            read = p;
+        });
+        return read;
     }
 
     private string PathOf(string key)
@@ -300,6 +298,7 @@ public partial class AdventureService : Node
     /// <summary>Where a check keeps its progress instead of <c>user://adventure</c>, or null.</summary>
     public static string? ScratchDir => CmdArgs.Value("--adventure-dir") is { } dir ? ProjectSettings.GlobalizePath(dir)
         : AdventureCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/adventurecheck")
+        : Story.StoryCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/storycheck")
         : Places.PlacesCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/placescheck")
         : Rewards.RewardCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/rewardcheck")
         : Navigation.NavCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/navcheck")
@@ -475,6 +474,15 @@ public partial class AdventureService : Node
         Apply(e.Peer, p, Quests.OnEvent(p.Get(QuestsProgress.Section), e, Now));
     }
 
+    /// <summary>
+    /// Applies quest changes the engine reported for a peer (another plan moved one of its quests: the story's steps, a
+    /// helper's event for its host's mission, #2445): touched, told to the owner, rewards granted once, <see cref="QuestCompleted"/>.
+    /// </summary>
+    internal void ApplyChanges(long peer, List<QuestChange> changes)
+    {
+        if (Progress(peer) is { } p) Apply(peer, p, changes);
+    }
+
     private void Apply(long peer, PlayerProgress p, List<QuestChange> changes)
     {
         if (changes.Count == 0) return;
@@ -484,12 +492,13 @@ public partial class AdventureService : Node
             Note(peer, c);
             if (c.What != QuestChangeKind.Completed || Quests.Resolve(c.QuestId) is not { } def) continue;
             GD.Print($"[adventure] {Short(p.Key)} completes {c.QuestId}");
-            foreach (var r in def.Rewards) Grant(peer, r, "quest:" + c.QuestId);
+            foreach (var r in Story.StoryRules.RewardsOf(def, p.Get(QuestsProgress.Section))) Grant(peer, r, "quest:" + c.QuestId);
             Events.Raise(new QuestCompleted(peer, p.Key, c.QuestId));
         }
     }
 
-    private void Note(long peer, QuestChange c)
+    /// <summary>Tells a quest's owner what changed (the toasts).</summary>
+    internal void Note(long peer, QuestChange c)
     {
         if (Connected(peer)) RpcId(peer, MethodName.QuestNote, c.QuestId, (int)c.What, c.Step, c.Count);
         else if (!_networked) QuestNote(c.QuestId, (int)c.What, c.Step, c.Count);
@@ -684,15 +693,47 @@ public partial class AdventureService : Node
     /// <summary>Client: the place tracked with <see cref="TrackPlace"/>, or null.</summary>
     public (string Label, double E, double N, float RadiusM)? TrackedPlace => _place;
 
-    private void UpdateTracked()
+    /// <summary>
+    /// Client: the tracked target is the story's next point (#2445): nothing else is tracked, so the compass's diamond, the
+    /// target marker and the gust point at it, in the story's colour.
+    /// </summary>
+    public bool TrackedIsStory { get; private set; }
+
+    /// <summary>The place of a step as it is tracked; a talk's is where that person stands. Null: none, or not marked yet.</summary>
+    private (string, double, double, float)? TargetOf(QuestDef def, int step, int tries)
+    {
+        if (step >= def.Steps.Length || (def.Story == null ? def.Steps[step].Target : Story.StoryPhasing.PlaceOf(def, step)) is not { } at
+            || Quests.Locate(at) is not (var e, var n, var r) || Story.StoryService.Instance?.Unmarked(def, step, tries) == true) return null;
+        // to someone: near enough to talk is there
+        if (def.Steps[step] is Story.TalkStep) r = Math.Max(r, Story.StoryService.TalkCueM);
+        return (def.Steps[step].LineFor(Story.StoryService.Knows), e, n, r);
+    }
+
+    /// <summary>Client: works the tracked target out again (a story's next point moved, #2445).</summary>
+    internal void UpdateTracked()
     {
         var q = Mine.Get(QuestsProgress.Section);
         (string, double, double, float)? target = _place;
-        if (target == null && q.Tracked is { } id && q.Active.TryGetValue(id, out var state) && Quests.Current(id, state) is { Target: { } t } step
-            && Quests.Locate(t) is { } at)
-            target = (step.Line, at.E, at.N, at.RadiusM);
-        if (target == TrackedTarget) return;
+        bool story = false;
+        if (target == null && q.Tracked is { } id && q.Active.TryGetValue(id, out var state) && Quests.Resolve(id) is { } tracked && !Quests.Paused(tracked))
+        {
+            target = TargetOf(tracked, state.Step, state.Tries);
+            story = target != null && tracked.Story != null;
+        }
+        // helping a party member on their story mission: its step's target (#2445)
+        if (target == null && q.Joined is { } joined && Quests.Resolve(joined.Mission) is { } jd)
+        {
+            target = TargetOf(jd, joined.Step, joined.Tries);
+            story = target != null;
+        }
+        if (target == null && Story.StoryService.Instance?.Next is { } next)
+        {
+            target = (next.Line, next.StartE, next.StartN, next.RadiusM);
+            story = true;
+        }
+        if (target == TrackedTarget && story == TrackedIsStory) return;
         TrackedTarget = target;
+        TrackedIsStory = story;
         TrackedChanged?.Invoke();
     }
 }

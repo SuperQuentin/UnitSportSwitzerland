@@ -67,6 +67,63 @@ public class BalconiesTests
         return Balconies.Plan(b, index, style, (b.MaxY - b.MinY) / b.Floors, b.Floors, Frames(b), new RoofCover(tile, _ => true), doors);
     }
 
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("no project.godot above the test binaries");
+    }
+
+    [Fact]
+    public void Rails_and_flower_boxes_sit_on_their_look_s_own_windows()
+    {
+        // #2572: an old house's French rails and flower boxes, per look, on that look's windows (the shader's wlo, whi)
+        foreach (var wall in new[] { RegionalLook.None, RegionalLook.OldVillage, RegionalLook.VaudFarm, RegionalLook.TicinoStone, RegionalLook.Engadin })
+        {
+            var frame = WindowFrame(wall)!.Value;
+            var block = Block(0, 19.2f, 0, 12, 9f, year: 1890, floors: 3);
+            int placed = 0;
+            for (uint seed = 0; seed < 400 && placed < 20; seed++)
+            {
+                var style = StyleOf(block, wall == RegionalLook.TicinoStone ? wall : RegionalLook.None, true, seed * 7919u, 3, wall);
+                if (style.Kind is not (BalconyKind.French or BalconyKind.Sill)) continue;
+                Assert.Equal(frame, style.Frame);
+                foreach (var bc in Plan(Tile(block), style))
+                {
+                    // the part's middle on its column's window, its span the window's give or take 0.06 m
+                    float run = Mathf.Abs(bc.Out.Z) > 0.5f ? 19.2f : 12f;   // the long fronts or the end walls
+                    float colW = run / Mathf.RoundToInt(run / WindowSpacing);
+                    float mid = (bc.Start + bc.End) / 2f, cell = mid / colW - Mathf.Floor(mid / colW);
+                    Assert.InRange(cell, frame.Position.X, frame.End.X);
+                    Assert.Equal((frame.Position.X + frame.End.X) / 2f, cell, 0.02f);
+                    Assert.Equal(frame.Size.X * colW + 0.12f, bc.End - bc.Start, 0.02f);
+                    placed++;
+                }
+            }
+            Assert.True(placed > 0, $"{wall}: no rail or box placed to check");
+        }
+        // a Valais valley house's openings wander off the grid, a barn has none: no parts at all
+        foreach (var wall in new[] { RegionalLook.ValaisStone, RegionalLook.ValaisTimber, RegionalLook.Barn, RegionalLook.Granary })
+            for (uint seed = 0; seed < 200; seed++)
+                Assert.Equal(BalconyKind.None, StyleOf(Block(0, 19.2f, 0, 12, 9f, year: 1890, floors: 3), RegionalLook.None, true, seed * 7919u, 3, wall).Kind);
+    }
+
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public void The_window_frames_are_the_shader_s()
+    {
+        // WindowFrame mirrors building.gdshaderinc's openings: a change on one side must reach the other
+        string shader = File.ReadAllText(Path.Combine(Root(), "shaders", "body", "building.gdshaderinc"));
+        string V(float x, float y) => FormattableString.Invariant($"vec2({x:0.00}, {y:0.00})");
+        var town = TownWindow;
+        var regional = WindowFrame(RegionalLook.OldVillage)!.Value;
+        Assert.Contains($"vec2 wlo = reg > 0 ? {V(regional.Position.X, regional.Position.Y)} : {V(town.Position.X, town.Position.Y)};", shader);
+        Assert.Contains($"vec2 whi = reg > 0 ? {V(regional.End.X, regional.End.Y)} : {V(town.End.X, town.End.Y)};", shader);
+        var engadin = WindowFrame(RegionalLook.Engadin)!.Value;
+        Assert.Contains(FormattableString.Invariant($"wlo = vec2({engadin.Position.X:0.00} + j, {engadin.Position.Y:0.00});"), shader);
+        Assert.Contains(FormattableString.Invariant($"whi = vec2({engadin.End.X:0.00} + j, {engadin.End.Y:0.00});"), shader);
+    }
+
     [Fact]
     public void A_band_runs_along_the_south_front_on_every_storey_but_the_ground()
     {

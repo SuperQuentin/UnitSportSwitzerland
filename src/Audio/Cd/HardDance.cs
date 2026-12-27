@@ -30,8 +30,8 @@ namespace UnitSport.Audio.Cd;
 /// </summary>
 public static class HardDance
 {
-    public const float MinBpm = 143f, MaxBpm = 165f;
-    private const float MinFourFloor = 0.8f, MinCrest = 1.8f, MinGrit = 0.45f, MinGritLevel = 0.2f;
+    public const float MinBpm = 143f, MaxBpm = 180f;
+    private const float MinFourFloor = 0.8f, MinCrest = 1.5f, MinGrit = 0.45f, MinGritLevel = 0.2f;
 
     /// <summary>A section's beats with the bass in, at the real tempo, below which it is never hard.</summary>
     public const int MinBeats = 16;
@@ -129,6 +129,18 @@ public static class HardDance
         return new Verdict(hard, tempo, drops.Length, sections);
     }
 
+    /// <summary>
+    /// The whole song walked on a kick grid at <paramref name="tempo"/> (#2501): how much of it has a kick on every beat and how
+    /// far the kicks stand out from between them. For judging a grid's octave (<c>--cdtable</c>), not part of the verdict.
+    /// </summary>
+    public static Section Walk(CdInfo cd, float tempo)
+    {
+        if (cd.Analysis is not { } a) return default;
+        byte[] e = a.EnvBytes(), b = a.BandBytes();
+        int n = Math.Min(e.Length / 2, b.Length / 4);
+        return n == 0 ? default : Judge(a, e, b, n, cd.BeatOffset, 60.0 / tempo, 0.0, n / (double)CdAnalysis.EnvRate, true);
+    }
+
     /// <summary>One section, <paramref name="t0"/>..<paramref name="t1"/> s, walked on the kick grid <paramref name="per"/>.</summary>
     private static Section Judge(CdAnalysis a, byte[] e, byte[] b, int n, double offset, double per, double t0, double t1, bool tempoOk)
     {
@@ -213,7 +225,7 @@ public static class HardDance
     /// no bass); a <see cref="Build"/> (a snare roll speeding up, a noise riser, no bass). A part after a build
     /// is a drop.
     /// </summary>
-    public enum Part { Hard, Clean, HalfTime, Break, Build }
+    public enum Part { Hard, Clean, HalfTime, Break, Build, Dnb }
 
     /// <summary>
     /// A synthetic track at <paramref name="bpm"/>: <see cref="DriveBars"/> of kick, a melodic break, a build,
@@ -306,6 +318,14 @@ public static class HardDance
                     if (beat % 2 == 1) Burst(t, distorted ? 0.15f : 0.4f, 0.04f, false);   // the clap
                     Burst(t + per / 2f, 0.12f, 0.012f, true);                                // the off-beat hat
                     break;
+                case Part.Dnb:
+                    // two-step drum and bass at the real tempo: a kick on one and on the "and" of three, snares on two and four, hats on the eighths
+                    int step = (int)MathF.Round((t - starts[p]) / per) % 4;
+                    if (step == 0) Kick(t, false, 0.7f);
+                    else if (step == 2) Kick(t + per / 2f, false, 0.7f);
+                    else Burst(t, 0.4f, 0.02f, false);
+                    Burst(t + per / 2f, 0.12f, 0.012f, true);
+                    break;
                 case Part.HalfTime:
                     int inPart = (int)MathF.Round((t - starts[p]) / per) % 4;
                     if (inPart == 0) Kick(t, false, 2f);                  // the kick and its tail on one
@@ -378,6 +398,7 @@ public static class HardDance
             ok &= pass;
         }
         ok &= HybridCheck();
+        ok &= HalfGridCheck();
         return ok;
     }
 
@@ -403,5 +424,31 @@ public static class HardDance
         string want = string.Join(",", Array.ConvertAll(drops, d => d.ToString("F2", CultureInfo.InvariantCulture)));
         Console.WriteLine($"[beatcheck] case9 hybrid bpm=80 (drops want {want}) {v} moves follow the sections={moves} (want hard, drop1 only) {(pass ? "ok" : "FAIL")}");
         return pass;
+    }
+
+    /// <summary>
+    /// Grids at half the real tempo (#2501): a hardstyle at 170 analysed on an 85 grid (the library's own "i kissed a girl") is hard
+    /// and walked at 170; a clean 85 bpm kick on the same grid, and a 174 two-step drum and bass on an 87 grid, are not: the
+    /// kick walk at the doubled tempo is the test, the tempo window only lets it run.
+    /// </summary>
+    private static bool HalfGridCheck()
+    {
+        bool ok = true;
+        foreach (var (name, real, grid, kind, want) in new[]
+                 {
+                     ("hardstyle170", 170f, 85f, Part.Hard, true), ("clean85", 85f, 85f, Part.Clean, false),
+                     ("clean170", 170f, 85f, Part.Clean, false), ("dnb174", 174f, 87f, Part.Dnb, false),
+                 })
+        {
+            float[] x = Synth(real, new[] { (kind, DriveBars), (Part.Break, BreakBars), (Part.Build, BuildBars), (kind, DropBars) }, 9, out float first, out _);
+            var (_, _, style, energy, an) = BeatAnalyzer.AnalyseFull(x, Rate, grid, first);
+            var cd = new CdInfo(1, name, x.Length / (float)Rate, grid, first, style, energy, Analysis: an);
+            var v = Measure(cd);
+            float tempo = Tempo(cd);
+            bool pass = v.Hard == want && cd.Hard == want && (!want || tempo == grid * 2f);
+            Console.WriteLine($"[beatcheck] case9 {name} on a {grid.ToString("F0", CultureInfo.InvariantCulture)} grid: {v} walked at {tempo.ToString("F0", CultureInfo.InvariantCulture)} (want hard={want}) {(pass ? "ok" : "FAIL")}");
+            ok &= pass;
+        }
+        return ok;
     }
 }

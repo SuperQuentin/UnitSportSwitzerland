@@ -142,6 +142,7 @@ public sealed class ExplicitSection : IEquatable<ExplicitSection>
         StripKind.Parking => "park",
         StripKind.Tram => "tram",
         StripKind.BusLane => "bus",
+        StripKind.TurnLane => "turn",
         _ => throw new ArgumentOutOfRangeException(nameof(k)),
     };
 

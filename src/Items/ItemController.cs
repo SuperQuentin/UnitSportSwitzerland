@@ -242,15 +242,8 @@ public partial class ItemController : Node
         UpdateDevelop((float)delta);
         if (player == null)
         {
-            ShowGhost(null);
             _build.SetTakeBack(false);   // no body, no mode (#2434)
-            _build.Step(null, false, false);
-            _gadgets.Step(null, ItemId.None, false);
-            _trafficTool.Step(null, false);
-            Highlight.Point(null);
-            Vehicles.VehicleReach.Point(null);
-            _throw.Step(null, false, false, (float)delta);
-            _fishing.Step(null, false, false, (float)delta);
+            PutToolsAway((float)delta);
             return;
         }
 
@@ -263,6 +256,14 @@ public partial class ItemController : Node
         }
         _wasKnockedOut = player.KnockedOut;
 
+        // at a held lane of a shooting range (#2407) the gun in hand is the lane's, not the inventory's
+        if (ShootingRange.RangeSession.Present(player, player.GetNodeOrNull<HeldItemVisual>("HeldItem"), _ui))
+        {
+            PutToolsAway((float)delta);
+            _aimingPhoto = _aimingScope = WheelClaimed = false;
+            return;
+        }
+
         player.HeldItemId = player.PhoneState != 0 ? 0 : (int)_inventory.HeldId;
         // a radio plays in the hand too, and on the back once put away: everyone near hears what
         // the stack's data says (#168, #261); one not in the hand is drawn on the back
@@ -270,7 +271,8 @@ public partial class ItemController : Node
         player.HeldRadio = radio >= 0 ? _inventory[radio].Data ?? "" : "";
         player.BackItemId = radio >= 0 && _inventory.HeldId != ItemId.Radio ? (int)ItemId.Radio : 0;
         var visual = player.GetNodeOrNull<HeldItemVisual>("HeldItem");
-        if (visual != null) visual.HeldData = _inventory.Held.Data;
+        // a gun's data is its serial number: it changes nothing about how the gun looks (#2498)
+        if (visual != null) visual.HeldData = Guns.IsGun(_inventory.HeldId) ? null : _inventory.Held.Data;
 
         // switching item mid-animation cancels it (once the effect has landed, the item may be gone: let it finish)
         if (_useBusy && (visual == null || !visual.OneShotActive || (!_usePeaked && _inventory.HeldId != _useItem)))
@@ -345,11 +347,12 @@ public partial class ItemController : Node
         }
 
         // the viewfinder / binocular overlay appears once the item has been raised
+        _ui.RifleScope = scoped;   // the picture of a rifle scope, not the binoculars' two circles
         _ui.Scope = scoped ? (poseSettled ? ItemUse.Optic : null)
             : aiming && (def!.Use == ItemUse.Shoot || poseSettled) ? def!.Use : null;
         StepThrow(player, def, usable, aiming, (float)delta);
-        // the sword (#1371): the held buttons are its intent; the body's machine acts on them (FootPlayer.Sword)
-        player.SwordIntent = usable && !UiFocus.TextEntryActive && !_ui.IsOpen && _inventory.HeldId == ItemId.Sword
+        // the sword (#1371): the held buttons are its intent; the body's machine acts on them (PlayerSword)
+        player.Sword.Intent = usable && !UiFocus.TextEntryActive && !_ui.IsOpen && _inventory.HeldId == ItemId.Sword
             ? new Combat.SwordInput { Attack = PlayerInput.Held(PlayerInput.UseItem) || ForceUse, Dodge = PlayerInput.Held(PlayerInput.SwordDodge) }
             : default;
         // the rod (#493): put away, in a menu or off foot, the line comes in
@@ -365,6 +368,19 @@ public partial class ItemController : Node
         _smart.Player = UsablePlayer;
         // in first person the readout is on the device's own screen; the HUD panel is for third person
         _ui.Readout = usable && _inventory.HeldId == ItemId.Gps && !player.IsFirstPerson ? GpsReadout(player) : null;
+    }
+
+    /// <summary>Nothing of the inventory is in use: no ghost, no tool, nothing pointed at.</summary>
+    private void PutToolsAway(float dt)
+    {
+        ShowGhost(null);
+        _build.Step(null, false, false);
+        _gadgets.Step(null, ItemId.None, false);
+        _trafficTool.Step(null, false);
+        Highlight.Point(null);
+        Vehicles.VehicleReach.Point(null);
+        _throw.Step(null, false, false, dt);
+        _fishing.Step(null, false, false, dt);
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -533,7 +549,7 @@ public partial class ItemController : Node
                     // walking about for a spot is using the hammer (#3092): it stays until the player puts it away, idle or
                     // sprinting (a jump or a step while sprinting read as a new sprint and pocketed it)
                     || _inventory.HeldId == ItemId.Hammer
-                    || player.SwordShown != Combat.SwordMove.None;   // a sword mid-blow, charge or dodge (#1371)
+                    || player.Sword.Shown != Combat.SwordMove.None;   // a sword mid-blow, charge or dodge (#1371)
         // a NEW sprint start puts the item in the pocket at once (Genshin-style); drawing on the run is allowed and stays out
         // (not with a sword: its dodge shares the sprint's Shift, and a dodge must not put the blade away, #1371)
         bool sprintStart = player.SprintIntent && !_wasSprinting && _inventory.HeldId != ItemId.Sword;
@@ -684,6 +700,10 @@ public partial class ItemController : Node
                 }
                 else if (Occasions.Festivals.August1.August1Game.TryLight(player, out string? why)) _inventory.TakeOne(slot);
                 else _ui.Toast(why ?? "Not now.");
+                break;
+
+            case ItemUse.Read:
+                _ui.Toast(def.Id == ItemId.CarKey ? Airports.Rental.RentalDesks.UseKey(player) : Airports.Passenger.AirPassengers.PassText(_inventory[slot].Data));
                 break;
 
             case ItemUse.Open:
@@ -1115,6 +1135,11 @@ public partial class ItemController : Node
     /// <summary>Whether the world can take <paramref name="stack"/> now (its manager exists); toasts when not.</summary>
     private bool CanRelease(ItemStack stack)
     {
+        if (Adventure.Story.StoryRules.IsLent(stack.Id))
+        {
+            _ui.Toast("That is not yours to leave here.");
+            return false;
+        }
         if (stack.Id == ItemId.Radio ? RadioManager.Instance != null : DroppedItems.Instance != null) return true;
         _ui.Toast("Nowhere to put it.");
         return false;
@@ -1271,13 +1296,14 @@ public partial class ItemController : Node
     private static void Recoil(FootPlayer player, WeaponDef weapon)
     {
         bool shotgun = weapon.Id == ItemId.Shotgun;
+        var family = Fass90.Family(weapon.Id);   // a Fass 90 kicks like its family's gun
         if (player.GetNodeOrNull<HeldItemVisual>("HeldItem") is { } v)
         {
             v.Kick = 1f;
-            v.Recoil = shotgun || weapon.Id == ItemId.HuntingRifle ? 1f : 0.45f;
+            v.Recoil = shotgun || family == ItemId.HuntingRifle ? 1f : 0.45f;
             if (shotgun) v.Pump();
         }
-        player.Punch(Mathf.DegToRad(weapon.Id switch { ItemId.Shotgun => 4.5f, ItemId.HuntingRifle => 5f, ItemId.Pistol => 2.5f, _ => 1.4f }));
+        player.Punch(Mathf.DegToRad(family switch { ItemId.Shotgun => 4.5f, ItemId.HuntingRifle => 5f, ItemId.Pistol => 2.5f, _ => 1.4f }));
     }
 
     /// <summary>The crosshair's and the photo's view rays: one query, reused (#221).</summary>
@@ -1316,7 +1342,7 @@ public partial class ItemController : Node
     {
         var (eye, aim) = AimFrom(player, weapon.Range);
         if (ItemEvents.Instance is { } events)
-            events.Send(ItemEventKind.Shot, ItemEvents.MuzzleOf(player, aim), aim, ((int)weapon.Id).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            events.Send(ItemEventKind.Shot, ItemEvents.MuzzleOf(player, aim, weapon.Id), aim, ((int)weapon.Id).ToString(System.Globalization.CultureInfo.InvariantCulture));
         else
         {
             // a probe world without the event node: a plain sound

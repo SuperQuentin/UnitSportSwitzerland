@@ -232,6 +232,7 @@ public sealed class OsmImportTests
         Assert.Equal("ZH", table.CodeAt(2682000, 1248000));
     }
 
+    [Trait("Reads", "Repo")]
     [Theory]
     [InlineData("geneva-rive")]
     [InlineData("zurich-langstrasse")]

@@ -29,6 +29,10 @@ public sealed class LeafStore : ILeafSource
 
     private readonly Dictionary<CubeKey, (string Path, long Offset, int Length)> _index;
     private readonly Dictionary<string, uint> _stamps;
+
+    /// <summary>Each bundle as it was indexed, and those written again since (<see cref="Moved"/>).</summary>
+    private readonly Dictionary<string, (long Length, DateTime Written)> _versions = new();
+    private readonly ConcurrentDictionary<string, ((long Length, DateTime Written) Version, Dictionary<CubeKey, (long Offset, int Length)> Rows)> _moved = new();
     private readonly ConcurrentDictionary<CubeKey, Lazy<CubeLeafContent?>> _cache = new();
     private readonly ConcurrentQueue<CubeKey> _order = new();
 
@@ -47,6 +51,9 @@ public sealed class LeafStore : ILeafSource
     /// #1723, as an LV95 tile's at its decode); set before the first read. Nothing in the tools.
     /// </summary>
     public Action<CubeLeafContent>? Dress { get; set; }
+
+    /// <summary>What the game changes on a leaf's roads as they are read, with the leaf or alone (#2970); null: nothing. It gives another tile, never this one changed.</summary>
+    public Func<CubeKey, RoadTile, RoadTile>? DressRoads { get; set; }
 
     /// <summary>The folder the bundles were read from.</summary>
     public string Dir { get; }
@@ -73,15 +80,19 @@ public sealed class LeafStore : ILeafSource
     {
         var index = new Dictionary<CubeKey, (string, long, int)>();
         var stamps = new Dictionary<string, uint>();
+        var versions = new Dictionary<string, (long, DateTime)>();
         foreach (var region in Directory.Exists(dir) ? RegionFolders.Dirs(dir) : [])
             foreach (var path in Directory.EnumerateFiles(region, "*.cubl"))
             {
                 using var fs = File.OpenRead(path);
                 var rows = CubeBundle.ReadIndex(fs, CubeBundle.LeafMagic);
                 foreach (var (key, at) in rows) index[key] = (path, at.Offset, at.Length);
+                versions[path] = VersionOf(fs);
                 stamps[path] = LeafIndex.StampOf(fs.Length, rows.Select(r => (r.Key, r.Value.Offset, r.Value.Length)));
             }
-        return new LeafStore(dir, index, stamps, kept);
+        var store = new LeafStore(dir, index, stamps, kept);
+        foreach (var (path, version) in versions) store._versions[path] = version;
+        return store;
     }
 
     /// <summary>
@@ -154,13 +165,17 @@ public sealed class LeafStore : ILeafSource
 
     /// <summary>
     /// A leaf's heights alone, decoded from its entry without the other sections and not kept (the blend's summaries
-    /// read every real leaf near the fill once); the decoded leaf's own when it is held. Null where the region holds none
+    /// read every real leaf near the fill once); the decoded leaf's own when it is held, and the same when it is not: with what the
+    /// game laid on it (<see cref="Dress"/>, #3062). Null where the region holds none
     /// (or a remote one did not come). A remote leaf's heights come alone, not its whole entry.
     /// </summary>
     public CubeTile? HeightsOf(CubeKey key)
     {
         if (Cached(key) is { } held) return held.Heights;
-        return Entry(key, LeafKind.Heights) is { } bytes && Noted(key, bytes) && CubeLeafCodec.ReadSection(bytes, LeafKind.Heights) is { } s ? LeafHeights.Decode(s) : null;
+        if (Entry(key, LeafKind.Heights) is not { } bytes || !Noted(key, bytes) || CubeLeafCodec.ReadSection(bytes, LeafKind.Heights) is not { } s) return null;
+        var c = new CubeLeafContent { Key = key, Heights = LeafHeights.Decode(s) };
+        Dress?.Invoke(c);
+        return c.Heights;
     }
 
     /// <summary>
@@ -193,7 +208,12 @@ public sealed class LeafStore : ILeafSource
                 case LeafKind.Heights: c.Heights = LeafHeights.Decode(s); break;
                 case LeafKind.Cover: c.Cover = LeafCover.Decode(s); break;
                 case LeafKind.Water: c.Water = LeafWater.Decode(s); break;
-                case LeafKind.Buildings: c.Buildings = LeafBuildings.Decode(s); c.Buildings.Profile = c.Profile; break;
+                case LeafKind.Buildings:
+                    c.Buildings = LeafBuildings.Decode(s);
+                    c.Buildings.Profile = c.Profile;
+                    // the flat classes the leaf build sampled (#2697), as a whole read gives them: the far houses' colours (#3080)
+                    if (CubeLeafCodec.ReadSection(bytes!, LeafKind.Settlement) is { } ss) c.Buildings.Settlement = c.Settlement = LeafSettlement.Decode(ss);
+                    break;
                 case LeafKind.Trees: c.Trees = LeafTrees.Decode(s); break;
                 default: throw new ArgumentException($"{kind} is not read alone", nameof(kinds));
             }
@@ -212,19 +232,80 @@ public sealed class LeafStore : ILeafSource
         if (Entry(key, LeafKind.Roads) is not { } bytes || !Noted(key, bytes) || CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is not { } s) return null;
         var roads = LeafRoads.Decode(s);
         roads.Profile = _profiles[key];
-        return roads;
+        return DressRoads?.Invoke(key, roads) ?? roads;
+    }
+
+    /// <summary>A leaf's roads as the region has them, before <see cref="DressRoads"/>, read anew and not kept.</summary>
+    public RoadTile? RawRoadsOf(CubeKey key) =>
+        Entry(key, LeafKind.Roads) is { } bytes && Noted(key, bytes) && CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is { } s ? LeafRoads.Decode(s) : null;
+
+    /// <summary>
+    /// (#2709) A leaf's roads as <see cref="RoadsOf"/> gives them and its buildings, dressed as <see cref="Sections"/> dresses
+    /// them, from one read of its entry (the walkers' settlement classes and footprints come with the roads the traffic
+    /// reads); the decoded leaf's own when it is held. A leaf the server holds sends its buildings as a section of their own.
+    /// </summary>
+    public (RoadTile? Roads, BuildingTile? Buildings) StreetOf(CubeKey key)
+    {
+        if (Cached(key) is { } held) return (held.Roads, held.Buildings);
+        bool remote = !_index.ContainsKey(key);
+        if (Entry(key, LeafKind.Roads) is not { } bytes || !Noted(key, bytes)) return (null, null);
+        var profile = _profiles[key];
+        RoadTile? roads = null;
+        if (CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is { } s)
+        {
+            roads = LeafRoads.Decode(s);
+            roads.Profile = profile;
+            roads = DressRoads?.Invoke(key, roads) ?? roads;
+        }
+        if ((remote ? Entry(key, LeafKind.Buildings) : bytes) is not { } more || CubeLeafCodec.ReadSection(more, LeafKind.Buildings) is not { } bs)
+            return (roads, null);
+        var c = new CubeLeafContent { Key = key, Profile = profile, Buildings = LeafBuildings.Decode(bs) };
+        c.Buildings.Profile = profile;
+        // the flat classes the leaf build sampled (#2697), with the buildings as a whole read gives them
+        if (CubeLeafCodec.ReadSection(more, LeafKind.Settlement) is { } ss) c.Buildings.Settlement = c.Settlement = LeafSettlement.Decode(ss);
+        Dress?.Invoke(c);
+        return (roads, c.Buildings);
+    }
+
+    /// <summary>These leaves decoded and dressed (<see cref="Dress"/>) again on the next read: what they lose to the game's own buildings changed.</summary>
+    public void Forget(IEnumerable<CubeKey> keys)
+    {
+        foreach (var k in keys) _cache.TryRemove(k, out _);
     }
 
     /// <summary>A leaf's entry as the bundle holds it (what a server sends); null where this copy's disk has none.</summary>
     public byte[]? LocalEntry(CubeKey key)
     {
         if (!_index.TryGetValue(key, out var at)) return null;
-        using var fs = File.OpenRead(at.Path);
+        using var fs = new FileStream(at.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (Moved(at.Path, fs) is { } rows)
+        {
+            if (!rows.TryGetValue(key, out var now)) return null;
+            (at.Offset, at.Length) = now;
+        }
         fs.Position = at.Offset;
         var bytes = new byte[at.Length];
         fs.ReadExactly(bytes);
         return bytes;
     }
+
+    /// <summary>
+    /// Where a bundle's leaves are now, when a download wrote it again while this world is open (#2680: every leaf after the
+    /// first new one moves); null while it is the file that was indexed. Read from the open handle, so the places and the bytes
+    /// are of one file. Which leaves the region holds stays as it was opened: new ones come with the next world.
+    /// </summary>
+    private Dictionary<CubeKey, (long Offset, int Length)>? Moved(string path, FileStream fs)
+    {
+        var version = VersionOf(fs);
+        if (!_versions.TryGetValue(path, out var opened) || opened == version) return null;
+        if (_moved.TryGetValue(path, out var known) && known.Version == version) return known.Rows;
+        fs.Position = 0;
+        var rows = CubeBundle.ReadIndex(fs, CubeBundle.LeafMagic);
+        _moved[path] = (version, rows);
+        return rows;
+    }
+
+    private static (long Length, DateTime Written) VersionOf(FileStream fs) => (fs.Length, File.GetLastWriteTimeUtc(fs.SafeFileHandle));
 
     /// <summary>An entry with every section but <paramref name="kind"/> dropped (what a server sends for one section, #1655).</summary>
     public static byte[] OneSection(byte[] entry, LeafKind kind)
@@ -245,6 +326,7 @@ public sealed class LeafStore : ILeafSource
         if (Entry(key) is not { } bytes) return null;
         var c = CubeLeafContent.Decode(bytes);
         _profiles[key] = c.Profile;
+        if (c.Roads is { } roads) c.Roads = DressRoads?.Invoke(key, roads) ?? roads;
         Dress?.Invoke(c);
         return c;
     }

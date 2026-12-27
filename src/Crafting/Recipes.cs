@@ -173,12 +173,13 @@ public static class Recipes
     /// </summary>
     public static readonly HashSet<ItemId> NeverCrafted = new HashSet<ItemId>
     {
-        ItemId.Shotgun, ItemId.Shells, ItemId.Pistol, ItemId.Rifle, ItemId.HuntingRifle, ItemId.Knife,
+        ItemId.Shotgun, ItemId.Shells, ItemId.Pistol, ItemId.Rifle, ItemId.HuntingRifle, ItemId.Knife,   // and every Fass 90 (below)
         ItemId.Ammo9mm, ItemId.Ammo75, ItemId.ArmorVest, ItemId.FlareGun,
         ItemId.Camera, ItemId.HikingPack, ItemId.Francs, ItemId.Photo,
         ItemId.Candy, ItemId.Pumpkin, ItemId.Biberli, ItemId.Mandarin,
         ItemId.Grittibaenz, ItemId.Gluehwein,
         ItemId.WitchHat, ItemId.PumpkinHead, ItemId.SantaHat, ItemId.ReindeerAntlers,
+        ItemId.BoardingPass, ItemId.CarKey,   // an airport's check-in prints the one, its rental desk hands out the other (#2935)
         ItemId.JazzPass,   // the Montreux Jazz wristband, from its Listening game (#1394)
         ItemId.Zwiebelzopf, ItemId.Zibelechueche, ItemId.Mehlsuppe, ItemId.Konfettiei,   // the Zibelemärit's, from its stalls (#1373)
         ItemId.Raeppli, ItemId.LarveWaggis, ItemId.LarveDante, ItemId.LarveHarlekin, ItemId.LarveTeufel,   // the Fasnacht's, from its stall (#1357)
@@ -196,7 +197,7 @@ public static class Recipes
         // a player's birthday (#1423): only in the birthday gift
         ItemId.PartyHat, ItemId.BirthdayCrown, ItemId.CandleHat, ItemId.CakeHat, ItemId.PropellerCap, ItemId.BalloonHat,
         ItemId.BirthdayGift, ItemId.BirthdayCake, ItemId.BirthdayRocket,
-    }.Concat(FishCatalog.Items).ToHashSet();   // fish are caught (#493)
+    }.Concat(FishCatalog.Items).Concat(Fass90.Ids).ToHashSet();   // fish are caught (#493); the Fass 90 in every colour is never crafted: the olive normal one is loot, the rest are catalogue only (#2489)
 
     /// <summary>Everything a recipe gives, the main output first.</summary>
     public static IEnumerable<Ingredient> Outputs(Recipe r)

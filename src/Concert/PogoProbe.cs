@@ -7,11 +7,13 @@ namespace UnitSport.Concert;
 
 /// <summary>
 /// <c>--pogocheck --world fixture</c> (#1150), offline: the concert pogo QTE on a stand-in show
-/// (<see cref="ConcertRig.ProbeMusic"/>: the bundled rat beat, around the player). Dancing, the ring
-/// shows and the jump key is the QTE's; six presses on the beat grade Perfect or Good, put the dancer
-/// into the Pogo emote and never lift the body; two beats let go by drop back to the dance; a press
-/// on the off-beat is a Miss; the show over, the ring goes and the jump is the body's again.
-/// Windowed, it saves <c>test_output/pogo.png</c>. Read the <c>[pogo]</c> lines.
+/// (<see cref="ConcertRig.ProbeMusic"/>: the bundled rat beat, around the player). Dancing, nothing shows and the
+/// jump key is the QTE's; the first press on the beat shows nothing, the second shows the corner cue (#2501); nine
+/// presses on the beat grade Perfect or Good, put the dancer into the Pogo emote, never lift the body, and a new best
+/// of eight plays a special move through <c>DanceId</c>, then the pogo goes on with the combo whole; two beats let go by
+/// drop back to the dance; a press on the off-beat is a Miss; singing along (the Sing emote) scores the same without
+/// leaving it; the show over, the cue goes and the jump is the body's again. The best is never written to the
+/// player's settings. Windowed, it saves <c>test_output/pogo.png</c>. Read the <c>[pogo]</c> lines.
 /// </summary>
 public partial class PogoProbe : Node
 {
@@ -46,6 +48,7 @@ public partial class PogoProbe : Node
     private void Finish()
     {
         ConcertRig.ProbeMusic = null;
+        PogoQte.KeepBest = true;
         Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAILED ({_failed})");
         GetTree().Quit(_failed == 0 ? 0 : 1);
     }
@@ -53,7 +56,7 @@ public partial class PogoProbe : Node
     private async Task Run()
     {
         // the body on the floor and the bundled beat burnt, on the wall clock (threaded work)
-        ulong until = Time.GetTicksMsec() + 60_000;
+        ulong until = Time.GetTicksMsec() + 420_000;
         FootPlayer? me = null;
         int cd = -1;
         while (Time.GetTicksMsec() < until)
@@ -69,6 +72,8 @@ public partial class PogoProbe : Node
             }
             await Frames(6);
         }
+        PogoQte.KeepBest = false;   // a check never writes the player's settings (the test profile does not either)
+        Core.GameSettings.Current.PogoBest = 0;
         var qte = GetTree().Root.FindChild("PogoQte", true, false) as PogoQte;
         if (me == null || cd < 0 || qte == null)
         {
@@ -84,32 +89,45 @@ public partial class PogoProbe : Node
         var body = me;
         ConcertRig.ProbeMusic = _ => new Items.RadioManager.Music(body, cd, start);
         await Frames(10);
-        Check(!qte.Showing, "no ring before the dance");
+        Check(!qte.Showing, "no cue before the dance");
         me.DanceId = 1;
         await Frames(10);
-        Check(me.DanceId == 1 && qte.Showing && me.JumpTaken, $"dancing at the show: the ring shows and the jump is the QTE's (DanceId {me.DanceId}, showing {qte.Showing})");
+        Check(me.DanceId == 1 && !qte.Showing && me.JumpTaken, $"dancing at the show: nothing shows yet and the jump is the QTE's (DanceId {me.DanceId}, showing {qte.Showing})");
 
-        // six presses on the beat as heard
+        // presses on the beat as heard
         float maxRise = 0f;
         int pressed = 0, lastBeat = int.MinValue, frames = 0;
-        while (pressed < 6 && frames++ < 1200)
+        async Task<bool> PressOnBeat()
         {
-            await Frame();
-            maxRise = Mathf.Max(maxRise, me.Velocity.Y);
-            if (!PogoQte.Heard(ConcertRig.MusicNear(me.GlobalPosition)!.Value, out double beats, out _)) continue;
-            int n = (int)System.Math.Floor(beats);
-            if (beats - n > 0.06 || n == lastBeat) continue;
-            lastBeat = n;
-            Input.ActionPress(PlayerInput.Jump);
-            await Frame();
-            Input.ActionRelease(PlayerInput.Jump);
-            pressed++;
+            for (int guard = 0; guard < 400; guard++)
+            {
+                await Frame();
+                maxRise = Mathf.Max(maxRise, me.Velocity.Y);
+                if (!PogoQte.Heard(ConcertRig.MusicNear(me.GlobalPosition)!.Value, out double beats, out _)) continue;
+                int n = (int)System.Math.Floor(beats);
+                if (beats - n > 0.06 || n == lastBeat) continue;
+                lastBeat = n;
+                Input.ActionPress(PlayerInput.Jump);
+                await Frame();
+                Input.ActionRelease(PlayerInput.Jump);
+                pressed++;
+                return true;
+            }
+            return false;
         }
         var judge = qte.Judge;
+        await PressOnBeat();
+        await Frames(3);
+        Check(judge.Combo == 1 && !judge.Cueing && !qte.Showing, $"a first hit alone shows nothing (combo {judge.Combo}, cueing {judge.Cueing})");
+        await PressOnBeat();
+        await Frames(4);   // not longer: the next beat is waiting
+        Check(judge.Cueing && qte.Showing && qte.View.Level > 0.05f, $"the second hit on the next beat shows the cue (level {qte.View.Level:F2})");
+        while (pressed < 6 && frames++ < 1200) await PressOnBeat();
         Check(pressed == 6 && judge.Combo >= 6 && judge.Last is PogoGrade.Perfect or PogoGrade.Good,
             $"six presses on the beat: combo {judge.Combo}, last {judge.Last}");
         Check(me.DanceId == PogoQte.PogoDanceId, $"and the dancer pogos (DanceId {me.DanceId}, Pogo {PogoQte.PogoDanceId})");
         Check(maxRise < 0.5f, $"the press never jumped the body (rise {maxRise:F2} m/s)");
+        Check(!qte.SpecialPending && qte.SpecialId == 0, "no special move below x8");
         await Frames(20);
         Check(me.DrawnDance is { } d && d.Move == Avatar.HumanMeshBuilder.EmoteMoveAt(PogoQte.PogoDanceId - FootPlayer.EmoteDanceBase, d.Bar),
             $"the figure draws the Pogo ({me.DrawnDance?.Move})");
@@ -118,6 +136,22 @@ public partial class PogoProbe : Node
             System.IO.Directory.CreateDirectory(ProjectSettings.GlobalizePath("res://test_output"));
             GetViewport().GetTexture().GetImage().SavePng(ProjectSettings.GlobalizePath("res://test_output/pogo.png"));
         }
+
+        // a new best of eight: a special move on the next bar, then back to the pogo with the combo whole (#2501)
+        while (judge.Combo < 8 && frames++ < 2400) await PressOnBeat();
+        Check(judge.Combo >= 8 && (qte.SpecialPending || qte.SpecialId != 0), $"x{judge.Combo}: a special move is due ({(qte.SpecialPending ? "waiting for the bar" : "playing " + qte.SpecialId)})");
+        int special = 0;
+        for (int i = 0; i < 1200 && me.DanceId == PogoQte.PogoDanceId; i++) await PressOnBeat();
+        special = me.DanceId;
+        Check(special >= FootPlayer.EmoteDanceBase && special != PogoQte.PogoDanceId && special != 1,
+            $"it plays on the bar through DanceId ({Avatar.HumanMeshBuilder.EmoteName(special - FootPlayer.EmoteDanceBase)})");
+        Check(me.HeldExpression == Avatar.Face.FaceExpression.Starstruck && me.HeadFxShown != Avatar.Face.HeadFx.None, $"with sparkles over the head ({me.HeadFxShown})");
+        int comboBefore = judge.Combo;
+        for (int i = 0; i < 1200 && me.DanceId == special; i++) await PressOnBeat();
+        Check(me.DanceId == PogoQte.PogoDanceId && judge.Combo >= comboBefore && judge.Stored == judge.Combo,
+            $"then the pogo goes on, the combo whole (DanceId {me.DanceId}, combo {judge.Combo} from {comboBefore})");
+        Check(me.HeldExpression == Avatar.Face.FaceExpression.Neutral, "the sparkles let go with the special move");
+        Check(Core.GameSettings.Current.PogoBest <= judge.Stored, "the stored best was never written to the real settings");
 
         // let beats go by: back to the dance
         for (int i = 0; i < 600 && me.DanceId != 1; i++) await Frame();
@@ -135,10 +169,26 @@ public partial class PogoProbe : Node
         await Frames(2);
         Check(judge.Last == PogoGrade.Miss && me.DanceId == 1, $"a press on the off-beat is a Miss ({judge.Last}) and no pogo (DanceId {me.DanceId})");
 
+        // singing along: the same taps score, the dancer stays in the song (#2501)
+        me.DanceId = FootPlayer.SingDanceId;
+        await Frames(10);
+        Check(me.SingingAlong && me.JumpTaken, "singing along: the jump key is the QTE's too");
+        int before = judge.Combo;
+        pressed = 0;
+        await PressOnBeat();
+        await PressOnBeat();
+        await PressOnBeat();
+        Check(judge.Combo >= before + 2 && me.DanceId == FootPlayer.SingDanceId && me.SingingAlong,
+            $"taps on the beat score ({judge.Combo}) and the singer stays the singer (DanceId {me.DanceId})");
+        Check(qte.Showing || judge.Cueing, "and the cue shows for a singer");
+        me.DanceId = 1;
+
         // the show over
         ConcertRig.ProbeMusic = null;
         await Frames(30);
-        Check(!qte.Showing && !me.JumpTaken && me.DanceId == 0, $"the show over: no ring, the jump is the body's, the dance stops (DanceId {me.DanceId})");
+        Check(!judge.Cueing && !me.JumpTaken && me.DanceId == 0, $"the show over: the cue lets go, the jump is the body's, the dance stops (DanceId {me.DanceId})");
+        await Frames(150);
+        Check(!qte.Showing, "and the cue is gone two seconds on");
         Finish();
     }
 }

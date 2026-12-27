@@ -41,9 +41,14 @@ public sealed class LeafWriter
 
     public string PathOf(CubeKey frame) => Path.Combine(_dir, CubeBundle.LeafFileName(frame));
 
-    /// <summary>The seam pass over a frame's sections, then the frame's one bundle update.</summary>
-    public List<SeamStats> WriteFrame(CubeKey frame, Dictionary<CubeKey, List<LeafSection>> sections)
+    /// <summary>
+    /// The seam pass over a frame's sections, then the frame's one bundle update. Only the plan's
+    /// <see cref="FramePlan.Core"/> and the leaves in <paramref name="sections"/> are rewritten (#2468): a
+    /// <c>--cube-box</c> run's core is the leaves in the box, and every other leaf of the frame keeps its sections.
+    /// </summary>
+    public List<SeamStats> WriteFrame(FramePlan plan, Dictionary<CubeKey, List<LeafSection>> sections)
     {
+        var frame = plan.Cell;
         var stats = new List<SeamStats>();
         if (sections.Count == 0 && !File.Exists(PathOf(frame))) return stats;
         foreach (var kind in _seams)
@@ -51,7 +56,7 @@ public sealed class LeafWriter
             if (!_stageKinds.Contains(kind.Kind)) continue;
             stats.Add(Seam(frame, kind, sections));
         }
-        CubeBundle.UpdateLeaves(PathOf(frame), frame, sections, _stageKinds);
+        CubeBundle.UpdateLeaves(PathOf(frame), frame, sections, _stageKinds, plan.Core.ToHashSet());
         return stats;
     }
 

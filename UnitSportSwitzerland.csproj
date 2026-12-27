@@ -7,6 +7,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <!-- optimized in Debug too (#2813): every check, probe and picture runs the Debug build, and Godot's SDK leaves it
+         unoptimized; the DEBUG constant and its asserts stay. For a debugger: dotnet build -p:Optimize=false -->
+    <Optimize Condition=" '$(Configuration)' == 'Debug' ">true</Optimize>
+    <!-- .NET's CA rules stay out as in tools/build.sh (#2862), so a plain build or the editor's after one of the queue's does not
+         compile the whole game again for the change of setting (#2896). RunAnalyzers=true runs them -->
+    <EnableNETAnalyzers Condition=" '$(EnableNETAnalyzers)' == '' and '$(RunAnalyzers)' != 'true' ">false</EnableNETAnalyzers>
     <!-- SDL3 (steering wheel, SteeringWheel.cs) is a C API: its handles are pointers -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- keep the offline tools, the tests and the data folders out of the game assembly's wildcard compile -->
@@ -43,6 +49,19 @@
     </ItemGroup>
   </Target>
 
+  <!-- Source generators nothing here uses (#2877): the SDKs hand them to every compile, and each looks through every source
+       file. Using [LibraryImport], [GeneratedComInterface], [JSImport] or [LoggerMessage] in the game needs its line gone. Exports keep them all -->
+  <Target Name="DropUnusedGenerators" BeforeTargets="CoreCompile" Condition=" '$(Configuration)' == 'Debug' ">
+    <ItemGroup>
+      <_UnusedGenerator Include="@(Analyzer)" Condition=" '%(Filename)' == 'WinRT.SourceGenerator'
+        or '%(Filename)' == 'System.Windows.Forms.Analyzers' or '%(Filename)' == 'System.Windows.Forms.Analyzers.CSharp'
+        or '%(Filename)' == 'Microsoft.Extensions.Logging.Generators' or '%(Filename)' == 'Microsoft.Interop.ComInterfaceGenerator'
+        or '%(Filename)' == 'Microsoft.Interop.JavaScript.JSImportGenerator' or '%(Filename)' == 'Microsoft.Interop.LibraryImportGenerator'
+        or '%(Filename)' == 'Microsoft.Interop.SourceGeneration' " />
+      <Analyzer Remove="@(_UnusedGenerator)" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <!-- Tiles churn through the large-object heap (1-4 MB grids, covers, collision maps), which
          the GC never compacts by default: the heap grows with fragmentation, not live data.
@@ -71,13 +90,22 @@
     <EmbeddedResource Include="src/Terrain/Biomes/photo_stats.bin.gz" LogicalName="photo_stats.bin.gz" WithCulture="false" />
     <!-- every OSM venue (#1232, the preprocessor venue stage, docs/notes/terrain/entertainment-venues.md): ODbL, like Castles.List.cs -->
     <EmbeddedResource Include="src/Interiors/venues.tsv.gz" LogicalName="venues.tsv.gz" WithCulture="false" />
+    <!-- every swissTLM3D target line with its firing line (#2407, docs/notes/terrain/shooting-ranges.md): firing houses are OSM-corroborated, ODbL like the venues -->
+    <EmbeddedResource Include="src/ShootingRange/shooting_ranges.tsv.gz" LogicalName="shooting_ranges.tsv.gz" WithCulture="false" />
     <EmbeddedResource Include="src/Interiors/shops.tsv.gz" LogicalName="shops.tsv.gz" WithCulture="false" />
     <EmbeddedResource Include="src/Terrain/street_trees.tsv.gz" LogicalName="street_trees.tsv.gz" WithCulture="false" />
+    <EmbeddedResource Include="src/World/Coasters/blue_fire.tsv" LogicalName="blue_fire.tsv" WithCulture="false" />
     <!-- the errand givers OSM and the tiles know (#1339, the preprocessor givers stage): ODbL; left out until a build has written the file -->
     <EmbeddedResource Include="src/Adventure/Errands/givers.tsv.gz" LogicalName="givers.tsv.gz" WithCulture="false" Condition="Exists('src/Adventure/Errands/givers.tsv.gz')" />
     <!-- the neighbourhoods and localities NPCs talk about (#2346, the preprocessor npc-areas stage): BFS and GWR figures; left out until a build has written the file -->
     <EmbeddedResource Include="src/Npc/Areas/npc_areas.tsv.gz" LogicalName="npc_areas.tsv.gz" WithCulture="false" Condition="Exists('src/Npc/Areas/npc_areas.tsv.gz')" />
+    <!-- a recorded week of flights per airport (#2581, tools/FlightService): adsb.lol's data, ODbL -->
+    <EmbeddedResource Include="src/Airports/Flights/Data/*.json.gz" LogicalName="flights.%(Filename)%(Extension)" WithCulture="false" />
+    <!-- how long each clip of the speakers' voice is (#3026, tools/AirportVoice); left out until a voice has been chosen. The sounds never ship in the game -->
+    <EmbeddedResource Include="src/Airports/Info/airport_voice.tsv" LogicalName="airport_voice.tsv" WithCulture="false" Condition="Exists('src/Airports/Info/airport_voice.tsv')" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.30.0" />
+    <!-- the lyric scorer's tokenizer (#2552, Audio/Cd/Lyrics): managed only, so the APK rule above needs nothing -->
+    <PackageReference Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
     <PackageReference Include="ppy.SDL3-CS" Version="2026.722.0" />
   </ItemGroup>
 

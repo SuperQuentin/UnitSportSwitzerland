@@ -42,10 +42,10 @@ public class InteractOutlineTests
     /// <summary>The prompts made outside an <c>Interaction</c> on purpose: how many in the method, and why.</summary>
     private static readonly Dictionary<string, (int Count, string Why)> Allowed = new()
     {
-        ["src/Core/ClientWorld.cs:Prompts"] = (13,
+        ["src/Core/ClientWorld.cs:Prompts"] = (14,
             "the prompt bar: a world item and a radio (Highlight.Pointed outlines them), a vehicle's door (VehicleReach); "
             + "acts with no thing: the ski lift's wait and letting go, the crane's controls let go, a deck's hint, "
-            + "standing up (three times: a stand, a deck, a cinema seat #1279), getting out, the dance (twice), the rope's let go / haul and the pot's seat (#1266), "
+            + "standing up (three times: a stand, a deck, a cinema seat #1279), getting up from a range's lane (#2407), getting out, the dance (twice), the rope's let go / haul and the pot's seat (#1266), "
             + "a bus rider's request for the stop (#2105 B2)"),
         ["src/BattleRoyale/BrHud.cs:_Draw"] = (1, "the drop's jump from the plane: no thing"),
         ["src/Interiors/Games/TableGamePlay.cs:Prompts"] = (2, "standing at a pool table, a dartboard, a game: a place and a bot are the game's own, the game is the whole view (#1324)"),
@@ -53,6 +53,8 @@ public class InteractOutlineTests
         ["src/Interiors/InteriorManager.cs:Untagged"] = (1, "not a prompt: cuts E's key tag off the floating line, for the phone's button (#1353)"),
         ["src/Interiors/Pinball/PinballPlay.cs:UpdateHint"] = (2, "standing at a pinball machine: Start is the machine's own button, the machine is the whole view (#1325)"),
         ["src/Items/TelescopeView.cs:Hint"] = (1, "looking through a telescope: stepping back, the telescope is the whole view (#1440)"),
+        ["src/Adventure/Story/StoryDialogue.cs:Hints"] = (1, "the story's talk panel: going on to the next line, no thing (#2564)"),
+        ["src/Adventure/Story/CutsceneScreen.cs:Hint"] = (1, "a story cutscene: held to skip it, the picture is the whole view (#2622)"),
     };
 
     private static string Root()
@@ -127,11 +129,12 @@ public class InteractOutlineTests
     private static Dictionary<string, int> Untargeted(string root)
     {
         var found = new Dictionary<string, int>();
-        foreach (string file in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories))
+        foreach (var file in GameSources.Files)
         {
-            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            string relative = file.Path;
             if (IsHarness(relative)) continue;
-            string text = Comment.Replace(File.ReadAllText(file), "");
+            if (!file.Text.Contains("PlayerInput.InteractMount", StringComparison.Ordinal)) continue;   // most files make none: no need to take their comments out
+            string text = Comment.Replace(file.Text, "");
             var prompts = InteractPrompt.Matches(text);
             if (prompts.Count == 0) continue;
             var methods = Methods(text);
@@ -147,6 +150,7 @@ public class InteractOutlineTests
         return found;
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void EveryInteractPromptNamesItsOutline()
     {
@@ -158,6 +162,7 @@ public class InteractOutlineTests
             + "or list the method with why): " + string.Join("; ", unlisted));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheListHoldsNoStaleEntries()
     {

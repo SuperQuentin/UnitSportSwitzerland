@@ -450,7 +450,7 @@ public partial class CombatManager : Node3D, Core.IOriginContainer, Core.IOrigin
                 else target = false;
                 break;
             case VehicleBody vb when !vb.Wrecked:
-                if (vb.IsMultiplayerAuthority())
+                if (vb.IsMultiplayerAuthority() && !vb.OnRails)
                 {
                     vb.Health -= Damage;
                     if (vb.Health <= 0f) { vb.Explode(); killed = true; }

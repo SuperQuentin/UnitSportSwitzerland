@@ -11,7 +11,7 @@ Character menu's **Fursuit** tab, no items. Plan and decisions: `docs/plans/furs
 - `Fursuit.MaxCodeLength` = 256: `Decode` refuses a longer string (a peer's code is never trusted to be short or well formed).
 - Saved designs: `user://fursuits.json`, `{"version":1,"designs":[{"name","code"}]}`. `FursuitDesigns` (plain C#, tested) parses
   defensively (bad rows dropped, names cleaned and unique case-insensitively, at most 64); `FursuitDesignStore` reads/writes it
-  (atomic write) and keeps `fursuits.json.bak` once when the file does not parse, then starts empty.
+  (atomic write) and keeps a file that does not parse aside (`fursuits.json.unreadable`, `core/unreadable-stores`), then starts empty.
 
 ## Replication
 - `FootPlayer.FursuitCode` (string, `[Export]`, `OnChangeProperties` + `replication.AddProperty`), relayed unchanged like
@@ -48,7 +48,7 @@ on the server. A row in `bots/bot-capability-map` (a look, nothing new they do).
 clients: B decodes A's code, its walker has the suit's palette and fur material, follows a change, a refused bad code, off).
 
 ## Phone in the eyes
-Open phone in a suit (not VR, not the Camera app): `FootPlayer.PhoneEyes.cs`: the lens swings to a low angle under the face (the head tips down, the face's gaze goes to the phone, arm pose `PhoneOpenDown`) and the face shader reflects the live inner screen in both big eyes (`face_phone_px`, global `phone_eye_tex`, instance `face_phone`), mildly bowed, unmirrored; the mouse is mapped through the same warp (`PhoneEyeScreenPoint`); others see only a wallpaper-coloured glint; the selfie arm reaches straight out (`PhoneSelfieFar`) and its lens widens to the head. See `ui/phone`.
+Open phone in a suit (not VR, not the Camera or Map app): `FootPlayer.PhoneEyes.cs`: the face shader mirrors the phone, the hands and the landscape in ONE eye (the shoulder side's) as a real reflection (owner's schematic: radius 108 cm, k 16, lens 10 cm, phone 26 cm and ~28 degrees below the horizon; world and near camera layers, see `ui/phone`); the arm pose `PhoneOpenDown` holds the phone with both hands from outside and below, the head bows; the mouse maps through the same steps (`IdealReflect`); others see a glint only. The eyes keep blinking. The selfie arm reaches straight out (`PhoneSelfieFar`).
 
 ## Paws off for the phone, and the selfie stick
 - A suit look draws the wearer's own hand (`BodyLook.HandSkin`, `Hand(..., snug)`) inside each paw on the hand bone, and the paw plus a two-band wrist strap on one extra bone per hand (`SkinBody.Gloves`, `GloveAt`, parts 14-17, `GloveFrame`); bones sit on the hand's own frame by default, so `--skincheck` is unchanged and `--skincheck paws` checks that no finger pokes out of a closed paw and an open one hangs. While the phone is out `FootPlayer.StepGloves` eases `SkinnedFigure.SetGloves` over 0.25 s on every peer from the replicated phone state: the item hand's paw always, the other's too except in a selfie (bones only, no mesh, nothing when settled). Pointing and fist looks have no paw.

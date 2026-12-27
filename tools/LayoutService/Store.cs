@@ -160,6 +160,13 @@ public sealed class Store
         return r.Read() ? (r.GetInt64(0), r.GetString(1)) : null;
     }
 
+    /// <summary>The one fixed user of the local editor mode (<c>LAYOUTS_LOCAL</c>): no token, no session.</summary>
+    public long LocalUser(string email)
+    {
+        Exec("INSERT INTO users (email, created) VALUES (@e, @t) ON CONFLICT (email) DO NOTHING", ("@e", email), ("@t", Now));
+        return Convert.ToInt64(Scalar("SELECT id FROM users WHERE email = @e", ("@e", email)));
+    }
+
     public void Logout(string session) => Exec("DELETE FROM sessions WHERE hash = @h", ("@h", Hash(session)));
 
     // --- claims ---

@@ -474,7 +474,7 @@ public partial class RewardService : Node
         if (already && !p.Get(QuestsProgress.Section).Active.Keys.Any(k => k.StartsWith("pk:", StringComparison.Ordinal))) return "taken";
         if (_adventure.PositionOf?.Invoke(peer) is not { } at) return Refuse(peer, spotId, "No body.");
         if (!float.IsFinite(yawDeg) || !float.IsFinite(pitchDeg) || fovDeg is < 1 or > 120) return Refuse(peer, spotId, "No such photo.");
-        var ground = await Map.SightGround(at.Lv95.E, at.Lv95.N, spot.TargetE, spot.TargetN);
+        var ground = await Map.SightGround(at, spot.TargetE, spot.TargetN);
         if (!IsInstanceValid(this) || _adventure.Progress(peer) != p) return "gone";
         var verdict = PhotoJudge.Judge(spot, at, (float)at.Alt + 1.6f, yawDeg, pitchDeg, fovDeg, ground);
         if (verdict != PhotoVerdict.Taken)
@@ -652,17 +652,9 @@ public partial class RewardService : Node
 
     private TrialBoard LoadBoard()
     {
-        try
-        {
-            if (!File.Exists(BoardPath)) return new TrialBoard();
-            var data = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, List<TrialEntry>>>(File.ReadAllText(BoardPath), AdventureJson.Options);
-            return TrialBoard.FromData(data);
-        }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[rewards] {BoardPath}: {e.Message}");
-            return new TrialBoard();
-        }
+        TrialBoard? board = null;
+        JsonStore.Read(BoardPath, json => board = TrialBoard.FromData(System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, List<TrialEntry>>>(json, AdventureJson.Options)));
+        return board ?? new TrialBoard();
     }
 
     private void SaveBoard() => JsonStore.SaveAsync(BoardPath, _board.ToData(), AdventureJson.Options, e => GD.PushWarning($"[rewards] saving the trial board: {e.Message}"));
