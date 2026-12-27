@@ -194,11 +194,9 @@ float band(float edge, float x, float w) {
 // a storey tall on a sloped street. It is a dressed stone base in courses, its top a water table at the floor; a cellar
 // vent with iron bars under most window columns; and on a sloped old town's semi-basement run
 // (BuildingMeshBuilder.SemiBasementFlag) a row of windows of its own instead. Under the ground it is never seen.
-// Under a slope solid's raised storey foot, or over ground falling 3 m under its floor outside a town (#2777, `raised`: a
-// dressed footing) it is the footing, metres of it: in the wall's own material
-// (`mat` 0 stone, a regional look's or a town's; 1 render; 2 concrete), its water table at the foot, a few small cellar
-// openings in each storey's depth of it; on a run whose ground falls 2 m to a storey and 2 under the foot (`semi`) one garden floor of
-// windows first, then a second ledge where the footing begins.
+// Outside a town over ground falling 3 m or more under the floor (#2777, `raised`: a dressed base) it is metres of base:
+// in the wall's own material (`mat` 0 stone, a regional look's or a town's; 1 render; 2 concrete), its ledge at the floor,
+// a few small cellar openings in each storey's depth of it, fewer lower down.
 // u metres along the run (the window grid's), d metres under the floor; px metres a pixel spans.
 vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float legible, bool semi, bool openings,
         bool raised, int mat, inout float glass, inout vec3 glow SURF_ARG) {
@@ -210,9 +208,7 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
     float f = fract(d / course) * course;     // metres under the course's top
     float bx = u / block + (mod(k, 2.0) > 0.5 ? 0.5 : 0.0);
     float jl = fine_detail(0.05, px) * legible;
-    // where the footing proper begins: at the floor, or under a raised foot's storey of windows
-    float from = raised && semi ? storey_h : 0.0;
-    float fd = d - from;                      // metres under the footing's top
+    float fd = d;                             // metres under the base's top
     vec3 c = stone * mix(0.95, 1.05, hash(vec2(floor(bx), k) + 3.1) * legible + (1.0 - legible) * 0.5);
 #ifdef STYLE_REAL
     c = real_stone_pale(stone, vec2(u, -d), rs);
@@ -233,14 +229,10 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
         if (fd >= 0.0 && fd < 0.14) {
             c = mix(m, vec3(0.80, 0.78, 0.74), 0.45) * 1.08;                               // the ledge where it begins
             if (fd > 0.10) c *= mix(1.0, 0.65, jl);                                        // its shadow under it
-        } else if (d < 0.14) {
-            c = col;                                                                       // a semi storey's sill band at the foot
-            if (d > 0.10) c *= mix(1.0, 0.75, jl);
         }
-    } else if (d < 0.14 || raised && fd >= 0.0 && fd < 0.14) {
-        float t = raised && fd >= 0.0 && fd < 0.14 ? fd : d;
+    } else if (d < 0.14) {
         c = mix(stone, mix(col, vec3(0.80, 0.78, 0.73), 0.6), 0.7);                        // the water table at the floor
-        if (t > 0.10) c *= mix(1.0, 0.65, jl);                                             // its shadow on the course below
+        if (d > 0.10) c *= mix(1.0, 0.65, jl);                                             // its shadow on the course below
     } else if (f < joint) {
         c *= mix(1.0, 0.62, jl);                                                           // a bed joint, sunk
     } else if (f < joint + 0.05) {
@@ -272,8 +264,8 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
                 c = mix(c, mix(col, vec3(0.82, 0.80, 0.75), 0.65), legible);               // the dressed surround
             }
         }
-    } else if (!semi || raised) {
-        // a cellar vent under most columns; in a raised foot's footing a few in each storey's depth of it, fewer lower down
+    } else {
+        // a cellar vent under most columns; in a dressed base a few in each storey's depth of it, fewer lower down
         float level = raised ? floor(max(fd, 0.0) / storey_h) : 0.0;
         float vd = raised ? fd - level * storey_h : d;     // metres under the vents' level's top
         float vr = raised ? hash(vec2(column, -2.0 - level) + 11.3) : r;
@@ -573,8 +565,8 @@ vec3 solar_field(vec3 col, inout vec3 n, inout float glass, vec2 q, vec2 ext, fl
 
 varying float garage_flag;  // UV2.y: -1 a footing (foundation masonry under a base, plaster in the
                             // realistic style), 0 plain (-0.05 to -0.45: a row house's plain wall, its shutter
-                            // seed, #2711; 0.05 a semi-basement, #2423; 0.075 / 0.09 a raised storey foot's
-                            // footing, without / with a storey of windows first, #2777), 1 neon sign, 2 garage wall (storey_count = eave m),
+                            // seed, #2711; 0.05 a semi-basement, #2423; 0.075 a dressed base, #2777), 1 neon sign,
+                            // 2 garage wall (storey_count = eave m),
                             // 3 a wall run too short for a window (bands and plinth only),
                             // 4-23 a castle wall (storey_count = the run's height m; +1 a level head,
                             // +2 its foot on the ground, +4 x its variant; wall_frame.z the run's length)
@@ -1986,8 +1978,7 @@ void fragment() {
     // --- the plinth under a lifted ground floor (#2423): stone, cellar vents, a sloped old town's semi-basement --------
     // a wall only: a roof that is not a pitched roof's frame (flat, or a TIN's odd facet) has v = -1 and the storey count
     // too; a town's footing under a lifted wall (BuildingMeshBuilder.AppendFacedFooting) goes on below -1
-    // a dressed footing (#2777: BuildingMeshBuilder.RaisedFootFlag 0.075, RaisedSemiFlag 0.09 with a garden floor), an office
-    // slab's or glass tower's too, in stone, render or concrete
+    // a dressed base (#2777: BuildingMeshBuilder.DressedFootFlag 0.075), an Ontario glass tower's too, in stone, render or concrete
     bool raised_foot = garage_flag > 0.07 && garage_flag < 0.1;
     if (facade.y < 0.0 && abs(n.y) < 0.3 && storey_count > 0.5 && roof_kind < 0.5 && !castle && !garage_wall
             && (ont == 0 || raised_foot && ont_tower(ont))
@@ -1997,7 +1988,7 @@ void fragment() {
             0.7 * world_building_box_from, length(world_pos - CAMERA_POSITION_WORLD)));
         int foot_mat = !raised_foot ? 0 : ont > 0 ? 2 : regional_look(COLOR.a) > 0 || relief_dress > 0.5 ? 0 : 1;
         col = plinth_facade(col, facade.x, -facade.y * storey_h, storey_h, detail * storey_h, legible,
-            garage_flag > 0.025 && garage_flag < 0.07 || garage_flag > 0.085 && garage_flag < 0.1, garage_flag < 2.5,
+            garage_flag > 0.025 && garage_flag < 0.07, garage_flag < 2.5,
             raised_foot, foot_mat, glass, glow SURF);
     }
 

@@ -244,7 +244,7 @@ public static partial class BuildingMeshBuilder
     /// <summary>
     /// The facade a building's footings continue (#2423), or null where they stay plain footings: a building with a window
     /// grid of its own storeys (not a castle, a church's part, a garage, a big box or a hall venue), in a town, or anywhere
-    /// with a dressed footing (#2777: a raised storey foot, or the ground 3 m under its floor). Lifted or not:
+    /// with a dressed base (#2777: outside a town, the ground 3 m under its floor). Lifted or not:
     /// a base standing over a street that falls away (Lausanne's Madeleine) showed the same blank band as a lifted floor's.
     /// In a town (<see cref="TownBlocks.Town"/>) no regional look recolours the walls, so <see cref="WallColor"/> is theirs.
     /// </summary>
@@ -260,22 +260,20 @@ public static partial class BuildingMeshBuilder
         bool town = TownBlocks.Town(RegionalLooks.PlaceOf(tile, b));
         // outside a town, footings under 3 m stay plain footings (#2777): most of them, and no wall walk for them
         if (!town && (StoreyFootOff || depth < StoreyFoot.DressFrom)) return null;
-        // the wall's own storey foot (#2777), as Build raised it, and its dressed footing: outside a town only that one
+        // the wall's dressed base (#2777): outside a town only that one
         bool plain = type == BuildingType.None;
-        var (foot, raisedStorey, raisedCount, raised) = FacadeStoreys(tile, b, ground, storey, count, plain, new(), new());
-        if (raised) (storey, count) = (raisedStorey, raisedCount);
         var runs = new List<WallRun>();
         WallRuns(b, float.MaxValue, runs);
-        var (dressed, garden) = plain ? DressFoot(tile, b, float.MaxValue, runs, ground, foot, raised) : (false, null);
+        bool dressed = plain && DressFoot(tile, b, float.MaxValue, runs, ground);
         if (!town && !dressed) return null;
-        var semi = dressed ? garden : SemiBasements(tile, b, float.MaxValue, runs, ground, b.FloorY, SemiBasementDrop);
+        var semi = dressed ? null : SemiBasements(tile, b, float.MaxValue, runs, ground, b.FloorY, SemiBasementDrop);
         var wall = WallColor(KindOf(b, type), b.YearBuilt, type).SrgbToLinear();
         // no regional look or Ontario code: under the floor the shader draws the plinth; a dressed one in stone under a look,
         // and in a town under a dressed block (#2459), whose own wall's footing band the shader draws in stone by its dress
         bool townStone = town && !ReliefOff && count >= 2 && plain
             && TownBlocks.DressOf(b.YearBuilt, KindOf(b, type), RegionalLooks.PlaceOf(tile, b)) != FacadeDress.None;
         wall.A = !dressed ? 1f : townStone ? StoneFootAlpha : FootingLookAlpha(tile, b, bi);
-        return new PlinthFront(runs, storey, count, wall, semi, foot, dressed);
+        return new PlinthFront(runs, storey, count, wall, semi, b.FloorY, dressed);
     }
 
     /// <summary>
@@ -304,8 +302,8 @@ public static partial class BuildingMeshBuilder
             var (a, c, d) = b.Tri(t);
             if (ft.Triangle < 0 && !Both(ft.A, ft.B, a, c) && !Both(ft.A, ft.B, c, d) && !Both(ft.A, ft.B, d, a)) continue;
             float flag = run.Scale == 0f ? BlankWallFlag
-                : front.Semi != null && front.Semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)) ? (front.Dressed ? RaisedSemiFlag : SemiBasementFlag)
-                : front.Dressed ? RaisedFootFlag : 0f;
+                : front.Semi != null && front.Semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)) ? SemiBasementFlag
+                : front.Dressed ? DressedFootFlag : 0f;
             var p0 = new Vector3(ft.A.X, ft.GroundA - ft.Below, ft.A.Z);
             var p1 = new Vector3(ft.B.X, ft.GroundB - ft.Below, ft.B.Z);
             // as Quad: both windings, a footing seen from either side

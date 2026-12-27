@@ -50,7 +50,7 @@ public static partial class BuildingMeshBuilder
     }
 
     private static List<Balconies.Balcony> PlanBalconies(Building b, int index, Balconies.BalconyStyle style, float storey, int count,
-        List<WallRun> runs, RoofCover cover, DoorSpot[]? doors, float? foot = null)
+        List<WallRun> runs, RoofCover cover, DoorSpot[]? doors)
     {
         var frames = new Balconies.RunFrame[Math.Min(runs.Count, b.TriangleCount)];
         for (int t = 0; t < frames.Length; t++)
@@ -65,7 +65,7 @@ public static partial class BuildingMeshBuilder
                 gaps.Add(new Balconies.DoorGap(d.Position, d.Outward, Math.Max(d.Width, d.Span), d.Height,
                     d.Shop != Loot.ShopType.None || d.Bank || d.Venue != 0 || d.Unit || d.Span > 0f));
         }
-        return Balconies.Plan(b, index, style, storey, count, frames, cover, gaps, foot);
+        return Balconies.Plan(b, index, style, storey, count, frames, cover, gaps);
     }
 
     /// <summary>Draws a building's planned balconies into <paramref name="sink"/>: slabs, railings, fins, ledges, flower boxes.</summary>

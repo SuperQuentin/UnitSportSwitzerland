@@ -6,9 +6,9 @@ namespace UnitSport.Terrain;
 
 /// <summary>
 /// <c>godot --headless --path . -- --storeyfootbench N --chunks D:/.../terrain_chunks --tiles E,N;E,N...</c> (#2777): what the
-/// storeys' foot on a slope costs a near tile's building mesh. Each listed tile is read as a peer reads it (its town blocks and
+/// dressed slope base costs a near tile's building mesh. Each listed tile is read as a peer reads it (its town blocks and
 /// floor lift applied, its doors computed), then its building mesh at High detail over its ground built <c>N</c> times without
-/// the foot (<see cref="BuildingMeshBuilder.StoreyFootOff"/>) and <c>N</c> times with it, the sides alternating; the best of
+/// the dress (<see cref="BuildingMeshBuilder.StoreyFootOff"/>) and <c>N</c> times with it, the sides alternating; the best of
 /// each is kept. Prints per tile the times and vertices, then the totals and a RESULT line. Real data only: in no tier.
 /// </summary>
 public static class StoreyFootBench
@@ -77,13 +77,13 @@ public static class StoreyFootBench
                 GD.Print($"[storeyfootbench]   #{i} {b.Kind} floors {b.Floors} {b.TriangleCount} tris {b.MaxY - b.MinY:F0} m tall lift {b.FloorLift:F1}: {Ms(bOff[i]):F2} -> {Ms(bOn[i]):F2} ms");
             }
             GD.Print($"[storeyfootbench] {id}: {tile.Buildings.Count} buildings; mesh {off:F1} -> {on:F1} ms ({(on / off - 1) * 100:+0.0;-0.0}%),"
-                + $" the foot's own {own:F1} ms ({own / on * 100:F1}% of the build),"
+                + $" the dress's own {own:F1} ms ({own / on * 100:F1}% of the build),"
                 + $" {vOff} -> {vOn} vertices");
             ownSum += own;
             offSum += off; onSum += on; offVerts += vOff; onVerts += vOn;
         }
         BuildingMeshBuilder.StoreyFootOff = false;
-        GD.Print($"[storeyfootbench] {ids.Count} tiles: mesh {offSum:F1} -> {onSum:F1} ms, the foot's own {ownSum:F1} ms ({(onSum > 0 ? ownSum / onSum * 100 : 0):F1}%)"
+        GD.Print($"[storeyfootbench] {ids.Count} tiles: mesh {offSum:F1} -> {onSum:F1} ms, the dress's own {ownSum:F1} ms ({(onSum > 0 ? ownSum / onSum * 100 : 0):F1}%)"
             + $" ({(offSum > 0 ? (onSum / offSum - 1) * 100 : 0):+0.0;-0.0}%), {offVerts} -> {onVerts} vertices");
         GD.Print("RESULT storeyfootbench PASS");
         return 0;
