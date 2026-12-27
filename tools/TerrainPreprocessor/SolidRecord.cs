@@ -1,0 +1,88 @@
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Tools.Preprocessor;
+
+/// <summary>A building of the GWR register: its point, what the game reads of it, and whether it stands (GSTAT 1004, or no status).</summary>
+public sealed record GwrPoint(uint Egid, double E, double N, int? Gklas, int? Year, int? Floors, int? Dwellings, int? Area = null, bool Standing = true);
+
+/// <summary>
+/// Which register building tells what a solid is (#3104). The record nearest the middle of the solid's box names it, and stays
+/// its name; but swisstopo merges neighbours into one solid, and a box is not a footprint: Carouge's office block of nine
+/// storeys carried the record of the depot beside it, and was drawn as a works without a window. So the kind, storeys, year
+/// and period are the largest building's under the solid's own roof, where that is clearly another one.
+/// </summary>
+public static class SolidRecord
+{
+    /// <summary>How many times larger (footprint area x the roof's height over its point) than the naming one another record is to speak for the solid.</summary>
+    public const double Larger = 1.5;
+
+    /// <summary>The share of the solid's plan it covers at least: a wing of a long row does not speak for the row.</summary>
+    public const double Share = 0.25;
+
+    /// <summary>A register storey fits the wall between these, m, its roof's share included.</summary>
+    public const double StoreyMin = 2.2, StoreyMax = 5.0;
+
+    /// <summary>
+    /// The record that speaks for the solid of <paramref name="rings"/> (closed, x y z), of <paramref name="near"/> (every record
+    /// in its box); <paramref name="named"/> itself where no other clearly does.
+    /// </summary>
+    public static GwrPoint? Of(IReadOnlyList<double[]> rings, GwrPoint? named, IReadOnlyList<GwrPoint> near, string? objektart = null)
+    {
+        // what the source itself names (a church, a tank, a glasshouse) is no matter of the register's
+        if (named == null || near.Count == 0 || near.Count == 1 && near[0] == named || objektart is "Kapelle" or "Sakrales Gebaeude" or "Lagertank" or "Treibhaus" or "Im Bau") return named;
+        double low = double.MaxValue, plan = 0;
+        foreach (var r in rings)
+        {
+            double twice = 0;
+            for (int i = 0; i + 5 < r.Length; i += 3)
+            {
+                low = Math.Min(low, r[i + 2]);
+                twice += (r[i] - r[0]) * (r[i + 4] - r[1]) - (r[i + 3] - r[0]) * (r[i + 1] - r[1]);
+            }
+            plan += Math.Abs(twice) / 4;   // half its area: a solid has its roof and its floor
+        }
+
+        double ownSize = -1;   // the naming record's, where it stands under this roof
+        (GwrPoint P, double H, double Size)? best = null, minor = null;
+        foreach (var p in near)
+        {
+            if (!p.Standing || RoofOver(rings, p.E, p.N) is not { } roof) continue;
+            double h = roof - low, size = (p.Area ?? 0) * h;
+            if (p == named) { ownSize = size; continue; }
+            // a garage under the block, a shed on its yard, a barn: large on paper, and never what the block looks like
+            if (BuildingFormat.Classify(null, p.Gklas, p.Dwellings) is BuildingKind.Garage or BuildingKind.Annex or BuildingKind.Agricultural)
+            {
+                if (Before(minor)) minor = (p, h, size);
+            }
+            else if (Before(best)) best = (p, h, size);
+
+            // the larger; of two as large, the lower number, so the order they were read in never matters
+            bool Before((GwrPoint P, double H, double Size)? than) => than is not { } t || size > t.Size || size == t.Size && p.Egid < t.P.Egid;
+        }
+        if (ownSize < 0) best ??= minor;
+        if (best is not { } b) return named;
+        // the naming record is a neighbour's, or of a building that is gone: whoever is under the roof knows better
+        if (ownSize < 0) return b.P;
+        if (ownSize == 0 && (named.Area ?? 0) == 0 || b.Size < Larger * ownSize || b.P.Area < Share * plan) return named;
+        // windows never give way to a blank works wall
+        if (BuildingFormat.Classify(null, b.P.Gklas, b.P.Dwellings) == BuildingKind.Industrial
+            && BuildingFormat.Classify(null, named.Gklas, named.Dwellings) != BuildingKind.Industrial) return named;
+        return b.P.Floors is > 0 and var f && b.H / f is < StoreyMin or > StoreyMax ? named : b.P;
+    }
+
+    /// <summary>The highest face of the solid over a point, or null where none is.</summary>
+    private static double? RoofOver(IReadOnlyList<double[]> rings, double x, double y)
+    {
+        double? top = null;
+        foreach (var r in rings)
+            for (int i = 3; i + 8 < r.Length; i += 3)   // a closed ring's fan
+            {
+                double ax = r[0] - x, ay = r[1] - y, bx = r[i] - x, by = r[i + 1] - y, cx = r[i + 3] - x, cy = r[i + 4] - y;
+                double wa = bx * cy - by * cx, wb = cx * ay - cy * ax, wc = ax * by - ay * bx, sum = wa + wb + wc;
+                if (Math.Abs(sum) < 1e-6 || (wa < 0 || wb < 0 || wc < 0) && (wa > 0 || wb > 0 || wc > 0)) continue;
+                double z = (wa * r[2] + wb * r[i + 2] + wc * r[i + 5]) / sum;
+                if (top == null || z > top) top = z;
+            }
+        return top;
+    }
+}
