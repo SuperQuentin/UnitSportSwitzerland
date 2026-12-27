@@ -409,7 +409,7 @@ public partial class LandsideNetProbe : ChatProbe
                 if (i % 30 == 0) { Me!.DebugLaunch(World(place, line[i], Ground(place, line[i]) + 1), Vector3.Zero); await Seconds(3); }
                 var from = World(place, line[i], Ground(place, line[i]) + 1);
                 var hit = Me!.GetWorld3D().DirectSpaceState.IntersectRay(new PhysicsRayQueryParameters3D { From = from, To = from + Vector3.Up * 25, CollisionMask = Me.CollisionMask, Exclude = [Me.GetRid()], HitBackFaces = true });
-                if (hit.Count > 0) over[i] = string.Create(CultureInfo.InvariantCulture, $"{(hit["collider"].AsGodotObject() as Node)?.GetPath()} {hit["position"].AsVector3().Y - from.Y + 1:F1} m up");
+                if (hit.Count > 0 && (hit["collider"].AsGodotObject() as Node)?.Name == "Buildings") over[i] = string.Create(CultureInfo.InvariantCulture, $"{(hit["collider"].AsGodotObject() as Node)?.GetPath()} {hit["position"].AsVector3().Y - from.Y + 1:F1} m up");
             }
             for (int i = 0; i < line.Count; i++)
             {
