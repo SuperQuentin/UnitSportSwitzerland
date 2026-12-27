@@ -128,7 +128,7 @@ public static partial class BuildingMeshBuilder
     {
         float eave = b.MaxY - d.Position.Y;
         var at = new Vector2(d.Position.X, d.Position.Z);
-        for (int k = 0; k < b.TriangleCount; k++)
+        for (int k = 0; k < b.ShellCount; k++)
         {
             var (a, c, e) = b.Tri(k);
             if (!IsRoof(a, c, e, float.MaxValue)) continue;

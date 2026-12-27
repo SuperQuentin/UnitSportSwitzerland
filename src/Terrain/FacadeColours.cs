@@ -104,6 +104,26 @@ public static class FacadeColours
         (uint)tile.GetHashCode() * 73856093u
         ^ (uint)(int)MathF.Floor(x * 4f) * 40503u ^ (uint)(int)MathF.Floor(z * 4f) * 9973u;
 
+    /// <summary>
+    /// A wall's colour (linear) a hair's breadth off, by its house's own seed (#3089): at most two of 255 steps a channel, which
+    /// nobody sees, but the shader reads the house's own number from it (<c>own_number</c>: shutters or none, festive lights).
+    /// A village's houses share their kind's one colour, and the storey height that told them apart is a centimetre
+    /// other on the Earth than on the flat map; the seed is the same on both (<see cref="BuildingPlace.Place.Seed"/>).
+    /// The number is what each byte leaves over 5, not the colour itself: two builds that know a house's year differently
+    /// age its colour differently, and it is still the same house.
+    /// </summary>
+    public static Color Own(Color wall, uint seed)
+    {
+        // the middle of a step: the mesh stores a colour in bytes
+        float Step(float c, uint salt)
+        {
+            int was = Mathf.Clamp((int)MathF.Round(c * 255f), 0, 255), digit = (int)(Hash(seed, salt) * 5f);
+            int now = was + (digit - was % 5 + 7) % 5 - 2;
+            return ((now < 0 ? now + 5 : now > 254 ? now - 5 : now) + 0.4f) / 255f;
+        }
+        return new Color(Step(wall.R, 11), Step(wall.G, 12), Step(wall.B, 13), wall.A);
+    }
+
     /// <summary>0..1 from a seed and a salt.</summary>
     public static float Hash(uint seed, uint salt)
     {
