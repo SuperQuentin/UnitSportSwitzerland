@@ -161,6 +161,14 @@ public partial class ApronBusProbe : PassengerProbe
         var stop = host.GlobalPosition;
         await Picture("b2_bus_at_the_gate", from: Beside(host, trip.First, 13, 4.5f, -9));
         Expect(await To(Inside, 20) && await To(Outside, 20), "out by the gate's door");
+        // round a corner of the building it is not straight on
+        var (off, by) = Ramp.StopOf(_airport, trip);
+        if (off > BusWords.Outside)
+        {
+            GD.Print(F($"{Log} the bus stops {off:F0} m from the door, at '{by}': put beside it"));
+            Me.DebugLaunch(host.ToGlobal(new Vector3(trip.First * (RampModels.BusHalf + 1), 0.4f, -DoorAt)), Vector3.Zero);
+            await Until(() => Me.IsOnFloor(), 5);
+        }
         Expect(await Board(host, trip.First), "into the bus");
         Expect(Me.DeckOn == host.DeckKey, $"aboard of it ({Me.DeckOn})");
         Expect(await Until(() => Desk.Bus == BusNews.Rides, 5), $"it is the right one: {Desk.NextText}");

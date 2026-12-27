@@ -739,6 +739,13 @@ public partial class AirRamp : Node3D
         return _places.Exists(p => p.Site.Code == airport && p.Rides != null);
     }
 
+    /// <summary>How far from its flight's door a bus stops, and the door it stops at (<see cref="BusWords.StopOf"/>).</summary>
+    public (float Off, string By) StopOf(string airport, BusTrip trip)
+    {
+        foreach (var p in _places) if (p.Site.Code == airport && p.Bridges is { } bridges) return BusWords.StopOf(trip, bridges.BusDoors);
+        return (0, "");
+    }
+
     /// <summary>A bus as it is on this peer, and the time it keeps.</summary>
     public (ApronBusHost Host, double Clock)? Find(string airport, BusTrip trip)
     {

@@ -144,5 +144,11 @@ public class BusTripTests(ITestOutputHelper log)
             (BusWords.Landed(null, true), BusWords.Landed((back, back.With.From), false), BusWords.Landed((back, back.Out.From), false), BusWords.Landed((first, first.In.From), false)));
         Assert.Equal("The last bus has left. You may still walk: out by gate B1 to stand 11, 320 m from here.", BusWords.Say(BusNews.Gone, "B1", "11", "12A", far: 318));
         Assert.Equal("The next bus to your aircraft stops outside gate B1 in 3 min.", BusWords.Say(BusNews.Comes, "B1", "11", "12A", wait: 170));
+        // where the walls leave no room before the door it stops at another
+        Assert.Equal("The next bus to your aircraft stops outside gate F65, 45 m from gate C59 in 3 min.", BusWords.Say(BusNews.Comes, "C59", "57", "12A", wait: 170, off: 44, by: "F65"));
+        Assert.Equal("Your bus stands outside gate F65, 45 m from gate C59, with its doors open: walk in. Your seat is 12A.", BusWords.Say(BusNews.Stands, "C59", "57", "12A", off: 44, by: "F65"));
+        Assert.Equal("Your bus stands 45 m from gate C59, with its doors open: walk in. Your seat is 12A.", BusWords.Say(BusNews.Stands, "C59", "57", "12A", off: 44));
+        var (off, by) = BusWords.StopOf(first, BusDoors.Of(site));
+        Assert.True(off < BusWords.Outside && by == "B1", $"{off:0} m, {by}");
     }
 }

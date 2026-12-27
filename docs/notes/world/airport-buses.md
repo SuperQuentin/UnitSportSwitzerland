@@ -14,6 +14,9 @@ A flight on a stand without a bridge is boarded and left by its own buses. Nothi
   and in its park it opens its doors.
 - **The gate's door** (`BusGate`, `DoorKind.Apron`): two leaves; from inside while a flight of its stands boards (boarding to off blocks) or 50 min after a
   landing, from outside always. Open to everybody then, as a jet bridge's; the guards see to who has no pass.
+- **No mast before a bus door**: a floodlight mast keeps `AirfieldLights.BusRoom` (14 m) from the walls of a building with bus gates. One 4 m out sent
+  the stop 50 m along the wall; at 8 to 11 m the bus stopped and could not turn away. Which wall has the door only the slow terminal plan knows.
+- **A stop further off** (over 20 m from the gate's door, where walls leave no room): the words name it, "outside gate F65, 45 m from gate C59" (`BusWords.StopOf`).
 - **Words** (`BusWords`, engine-free; `AirPassengers.Bus.cs`): the bus comes in N min, stands outside, the last has left (then on foot, with the
   stand and how far), this bus is another flight's, get out here. Told, never enforced.
 - **The crowd**: who stands in a bus is `BusCabin.People`; those between bus and door or stairs are `BusCrowd` (still copies in four strides, batches,

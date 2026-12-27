@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace UnitSport.Airports.Ramp;
 
@@ -19,6 +21,20 @@ public enum BusNews : byte
 /// <summary>The words about the apron buses: told, never enforced. Who misses the last one walks.</summary>
 public static class BusWords
 {
+    /// <summary>A bus this near a door stands before it, metres.</summary>
+    public const float Outside = 20;
+
+    /// <summary>Where a bus stops: how far that is from its flight's door, and the door it is nearest to, "" when none is near.</summary>
+    public static (float Off, string By) StopOf(BusTrip trip, IEnumerable<BusDoor> doors)
+    {
+        var bus = trip.Visit.Arrives ? trip.To : trip.From;
+        var size = RampKit.Of(RampVehicle.Bus);
+        var at = bus.Move((size.Front - size.Rear) / 2).At;
+        float Far(BusDoor d) => ServiceRoads.Pose(d.At, 0).At.DistanceTo(at);
+        var (own, near) = (doors.FirstOrDefault(d => d.Stands.Contains(trip.Visit.Stand)), doors.MinBy(Far));
+        return (own == null ? 0 : Far(own), near != null && Far(near) < Outside ? near.Name : "");
+    }
+
     /// <param name="its">The buses of the flight they are to leave with; null: it has none, or they are not planned yet.</param>
     /// <param name="inside">The bus they are in, and the time that bus keeps.</param>
     /// <param name="near">They are at the aircraft already.</param>
@@ -35,13 +51,16 @@ public static class BusWords
 
     /// <param name="wait">Until the next one opens its doors, seconds.</param>
     /// <param name="far">To the aircraft as the crow flies, metres; 0: not known.</param>
-    public static string Say(BusNews news, string gate, string stand, string seat, double wait = 0, float far = 0)
+    /// <param name="off">From the gate's door to where the bus stops, metres: the walls round some doors leave no room for one.</param>
+    /// <param name="by">The door it stops at then, "" at none.</param>
+    public static string Say(BusNews news, string gate, string stand, string seat, double wait = 0, float far = 0, float off = 0, string by = "")
     {
         string yours = seat.Length > 0 ? $" Your seat is {seat}." : "", at = gate.Length > 0 ? $"gate {gate}" : "the gate";
+        string stop = off < Outside ? $"outside {at}" : $"{(by.Length > 0 && by != gate ? $"outside gate {by}, " : "")}{Math.Round(off / 5) * 5:0} m from {at}{(news == BusNews.Stands ? "," : "")}";
         return news switch
         {
-            BusNews.Comes => wait < 50 ? $"The bus to your aircraft is about to stop outside {at}." : $"The next bus to your aircraft stops outside {at} in {Math.Max(1, (int)Math.Round(wait / 60))} min.",
-            BusNews.Stands => $"Your bus stands outside {at} with its doors open: walk in.{yours}",
+            BusNews.Comes => wait < 50 ? $"The bus to your aircraft is about to stop {stop}." : $"The next bus to your aircraft stops {stop} in {Math.Max(1, (int)Math.Round(wait / 60))} min.",
+            BusNews.Stands => $"Your bus stands {stop} with its doors open: walk in.{yours}",
             BusNews.Gone => $"The last bus has left. You may still walk: out by {at} to stand {stand}{(far > 0 ? $", {Math.Round(far / 10) * 10:0} m from here" : "")}.",
             BusNews.Rides => $"This bus goes to your aircraft on stand {stand}.{yours}",
             BusNews.Wrong => "This bus goes to another aircraft. Get out before its doors shut.",

@@ -31,8 +31,12 @@ public partial class AirPassengers
                 float far = f.Stand is { } stand ? ramp.Far(Record.Airport, stand, p.GlobalPosition) ?? 0 : 0;
                 var its = ramp.BusesOf(Record.Airport, f.Id);
                 news = BusWords.Leaving(its, now, inside, far is > 0 and < 45);
-                double wait = news == BusNews.Comes && its!.Now(now).Trip is { } trip ? trip.In.From - now : 0;
-                word = news == _bus && news == BusNews.Comes ? _busWord : BusWords.Say(news, gate, f.Stand ?? "", Record.SeatName, wait, far);
+                if (news != _bus)
+                {
+                    var trip = news is BusNews.Comes or BusNews.Stands ? its!.Now(now).Trip : null;
+                    var (off, by) = trip == null ? (0, "") : ramp.StopOf(Record.Airport, trip);
+                    word = BusWords.Say(news, gate, f.Stand ?? "", Record.SeatName, trip == null ? 0 : trip.In.From - now, far, off, by);
+                }
             }
             else if (next == PassengerNext.GoOut)
             {
