@@ -5,7 +5,19 @@
   naming the piece, its cost or why not. **Use** builds, **Aim + Use** takes back your own piece (full refund),
   **Aim + wheel** picks the piece, **R** turns it, **Aim + R** changes material. R is the travel picker on
   foot: with the hammer in hand `ItemController` takes it first (deeper node, handled), so put the hammer away
-  to travel. No pad bindings for turn/material yet.
+  to travel. On a pad: D-pad up turns (`build_turn`), Aim + D-pad up changes the material, D-pad right (Aim +) picks
+  the piece; VR: `xr/vr-action-map`.
+- **Aiming** (`BuildTool.Aim`; the pure picking is `BuildPick`, unit-tested in `BuildPickTests`, #2398): the slot is the
+  cell of the view ray's end (`BuildPick.SlotAt`), on the structure looked at or one within 4 m, else a new one. So that
+  floors chain out in the air, a slot is *attached* when it is free and the structure alone holds it
+  (`CannotPlace` with `Grounded=false`: it touches a piece and is within span; the final piece still gets its true
+  `Grounded` from `Ground`). Floors: (1) where the ray crosses a storey plane near a piece before its end or hit and that
+  cell's floor is attached, that cell, even over the ground hit behind it; (2) looking at a floor already there, the first
+  attached cell of the same storey within a cell along the view; (3) looking out level, nothing hit, the furthest attached
+  cell of the storey the player stands on within reach, or if the span ends, the cell that only touches, red with
+  "Nothing holds it up". Walls, stairs, roofs, pillars keep their slot when valid; with nothing hit and no valid slot,
+  the first attached slot walking back from the ray's end. Anything else is as before. A structure is skipped unless a
+  piece lies within ray length + 4 m + 2 cells of the eye (no grid list per frame for far ones). Bots do not build.
 - **Rules are plain C#** (`src/Build/BuildGrid.cs`, unit-tested in `BuildGridTests`): 2.4 m cells and storeys;
   `Slot` = cell + class (floor, edge, volume); an edge is stored on its cell's −Z (0) or −X (3) side only
   (`Slot.Edge` normalises). Pieces: floor, wall, window wall, door wall (open doorway, no leaf), half wall,
@@ -44,7 +56,8 @@
 - **Not yet**: road / property restrictions in free roam (only "not indoors"), doors that open, building off a
   structure across another structure's grid.
 - **Checks**: `tools/test.sh unit` (`BuildGridTests`); `--buildcheck --systems ui,physics,build` (offline:
-  real aim/Use path, a hut of every piece and material, refusals, the span row, a capped hit ignored, the grown
+  real aim/Use path, a hut of every piece and material, refusals, the span row, six floors chained out over a raised
+  platform's edge by Use (level look, down past the edge, down at the last floor) and the seventh refused, a capped hit ignored, the grown
   metal wall breaking on the 5th 120 hit and its 8 floors falling, a real shot trace, a refunded pick-up,
   cleanup; `shots` + windowed + `--view third` writes `test_output/build_*.png`); `tools/buildnetcheck.sh`
   (tier net: B joins after A built, snapshot + drawn, B refused damaging/taking A's pieces with PvP off, A's own

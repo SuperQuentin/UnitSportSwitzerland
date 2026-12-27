@@ -9,7 +9,8 @@ namespace UnitSport.Build;
 /// <c>--buildcheck [shots]</c> (offline, <c>--systems ui,physics</c>: the flat fixture): the hammer's
 /// real aim and build path for a first grounded floor, then a hut around it (window, door, stone and
 /// metal walls, a roof), stairs up to a landing, a sandbag half wall; a metal wall carrying a row of
-/// wooden floors out to wood's span (one more is refused), shot down so the row falls with it; a real
+/// wooden floors out to wood's span (one more is refused); floors chained out over a platform's edge through
+/// the real aim and Use, three ways of looking, out to the span (#2398), shot down so the row falls with it; a real
 /// shot trace chipping a wall; taking a piece back with its refund. Everything it built is taken
 /// down at the end, so <c>user://structures/offline.json</c> is left as it was. With <c>shots</c> it
 /// writes <c>test_output/build_*.png</c> (windowed).
@@ -153,11 +154,79 @@ public partial class BuildProbe : Node
         await Until(() => refused != "waiting", 3);
         Expect(refused == null && !s.Pieces.ContainsKey(Slot.Floor(1, 1, -1)), $"the landing was taken back ({refused})");
 
+        // 6b. floors chained out over an edge (#2398): a raised platform, the player on its edge, Use again and again
+        await Bridge(me, structures, s);
+
         // 7. tidy up: everything this probe built comes down
         foreach (var built in structures.All.Values.Where(x => !before.Contains(x.Id)).ToList())
             foreach (var slot in built.Pieces.Keys.ToList())
                 if (built.Pieces.ContainsKey(slot)) structures.RequestRemove(built.Id, slot, _ => { });
         Expect(await Until(() => structures.All.Keys.All(before.Contains), 3), "the probe's structures are gone");
+    }
+
+    /// <summary>
+    /// A platform at storey 1 on two grounded pillars, far east in <paramref name="s"/>'s grid. Standing at its edge
+    /// the hammer is pressed through the real aim, looking level over the edge, down past it, and down at the last
+    /// floor: each time the ghost sits on the next cell and Use builds it, out to wood's span; one more is red
+    /// ("Nothing holds it up") and refused.
+    /// </summary>
+    private async Task Bridge(FootPlayer me, Structures structures, Structure s)
+    {
+        const float C = BuildGrid.Cell, H = BuildGrid.Storey;
+        var tool = _items.BuildTool;
+        var frame = s.WorldTransform(structures.Origin);
+        Vector3 At(float x, float y, float z) => frame * new Vector3(x, y, z);
+        var along = frame.Basis * Vector3.Right;
+        float yaw = Mathf.Atan2(-along.X, -along.Z);
+        me.LookYaw = yaw;
+        me.GlobalPosition = At(17f, 0.3f, 1.2f);
+        await Until(() => me.IsOnFloor(), 3);
+        foreach (int x in new[] { 8, 9 })
+            await Build(s, new Piece(Slot.Volume(x, 0, 0), PieceKind.Pillar, 0, BuildMaterial.Wood, true), null);
+        foreach (int x in new[] { 8, 9 })
+            await Build(s, new Piece(Slot.Floor(x, 1, 0), PieceKind.Floor, 0, BuildMaterial.Wood, false), null);
+        await Seconds(BuildGrid.Spec(BuildMaterial.Wood).Seconds + 0.3);   // grown: the floors carry the player
+        tool.Select(PieceKind.Floor, BuildMaterial.Wood);
+
+        // returns the ghost's slot once it settles on the next cell (or whatever it settled on)
+        async Task<BuildAim> Settle(Slot want)
+        {
+            await Until(() => tool.Last.Piece.Slot == want, 3);
+            await Seconds(0.1);
+            return tool.Last;
+        }
+
+        int span = BuildGrid.Spec(BuildMaterial.Wood).Span, last = 9;
+        for (int i = 0; i < span; i++)
+        {
+            int next = last + 1, mode = i % 3;
+            float edge = (last + 1) * C;
+            me.GlobalPosition = At(mode == 2 ? edge - 1.4f : edge - 0.4f, H + 0.1f, 1.2f);
+            me.LookYaw = yaw;
+            me.LookPitch = mode switch { 0 => 0f, 1 => -0.7f, _ => -Mathf.Atan(1.6f / 1.1f) };   // level, down past the edge, down at the last floor
+            await Seconds(0.4);
+            var want = Slot.Floor(next, 1, 0);
+            var aim = await Settle(want);
+            Expect(aim.Valid && aim.Piece.Slot == want, $"bridge floor {i + 1} ({new[] { "level", "down past", "at the last" }[mode]}): the ghost on cell {next}, green ({aim.Piece.Slot}, {aim.Reason})");
+            await WallWait(300);
+            _items.UseSlot(me, Inventory.HotbarSize - 1);
+            Expect(await Until(() => s.Pieces.ContainsKey(want), 3), $"bridge floor {i + 1}: Use built it");
+            last = next;
+        }
+
+        // the span's end: level over the edge, the next cell is red and Use leaves it
+        me.GlobalPosition = At((last + 1) * C - 0.4f, H + 0.1f, 1.2f);
+        me.LookPitch = 0f;
+        await Seconds(0.4);
+        var end = Slot.Floor(last + 1, 1, 0);
+        var stop = await Settle(end);
+        Expect(!stop.Valid && stop.Piece.Slot == end && stop.Reason.Contains("holds", StringComparison.OrdinalIgnoreCase),
+            $"past the span: red on cell {last + 1} with 'Nothing holds it up' ({stop.Piece.Slot}, {stop.Reason})");
+        await WallWait(300);
+        _items.UseSlot(me, Inventory.HotbarSize - 1);
+        await Seconds(0.6);
+        Expect(!s.Pieces.ContainsKey(end), "past the span: Use built nothing");
+        me.LookPitch = -0.45f;
     }
 
     /// <summary>Builds one piece on <paramref name="s"/> (no materials: the real path is step 1) and checks the answer.</summary>
@@ -189,6 +258,13 @@ public partial class BuildProbe : Node
     }
 
     private async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+
+    /// <summary>Waits real time: Use's 250 ms repeat gap is wall clock (input), and a fast check (--fixed-fps) runs frames far quicker.</summary>
+    private async Task WallWait(ulong ms)
+    {
+        ulong end = Time.GetTicksMsec() + ms;
+        while (Time.GetTicksMsec() < end) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
 
     private void Expect(bool ok, string what)
     {

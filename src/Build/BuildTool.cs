@@ -100,9 +100,13 @@ public partial class BuildTool : Node
 
     // ---- aiming ---------------------------------------------------------------------------------
 
-    /// <summary>The direction (0 −Z, 1 +X, 2 +Z, 3 −X) a structure-local vector mostly points.</summary>
-    private static int DirOf(Vector3 v) =>
-        Mathf.Abs(v.X) > Mathf.Abs(v.Z) ? (v.X > 0 ? 1 : 3) : (v.Z > 0 ? 2 : 0);
+    private static System.Numerics.Vector3 Num(Vector3 v) => new(v.X, v.Y, v.Z);
+
+    /// <summary>One try at a slot: the piece there, where it would stand, why not (null if it can be built), the grid it was judged on.</summary>
+    private readonly record struct Aimed(Piece Piece, Transform3D World, Transform3D NewAt, string? Why, Slot Slot,
+        IReadOnlyCollection<Piece> Grid, Vector3 Q, Vector3 View);
+
+    private enum Rule { Gap, Level, Back }
 
     public BuildAim Aim(FootPlayer player, bool pickUp)
     {
@@ -124,7 +128,9 @@ public partial class BuildTool : Node
                 : Fail("Aim at a piece you built to take it back.");
 
         if (InteriorManagerOpen()) return Fail("Not indoors.");
-        var point = hit.Count > 0 ? hit["position"].AsVector3() : from + fwd * reach;
+        bool nothing = hit.Count == 0;
+        float length = nothing ? reach : from.DistanceTo(hit["position"].AsVector3());
+        var point = nothing ? from + fwd * reach : hit["position"].AsVector3();
         point -= fwd * 0.05f;   // just on this side of the surface looked at
 
         // which grid: the piece looked at, else a structure close by, else a new one here
@@ -139,16 +145,42 @@ public partial class BuildTool : Node
                     if (d < best) { best = d; s = cand; }
                 }
         }
-        if (s == null && hit.Count == 0) return Fail("Look at the ground, or at something you built.");
 
-        const float S = BuildGrid.Cell, H = BuildGrid.Storey;
-        Transform3D frame, newAt = default;
-        Vector3 q;
-        if (s != null)
+        // The slot at the ray's end is often not the one meant (#2398): a structure holds a floor out over
+        // an edge or through a gap, so floors chain in the air. Pieces that already give a valid slot keep it.
+        bool floor = BuildGrid.ClassOf(Kind) == SlotClass.Floor;
+        (SlotPick Pick, Structure S)? alt = floor ? BestPick(structures, player, from, fwd, length, Rule.Gap) : null;
+        if (alt == null && floor && nothing) alt = BestPick(structures, player, from, fwd, length, Rule.Level);
+        (SlotPick Pick, Structure S)? weak = null;   // only touches (the span's end): kept for the reason it gives
+        if (alt is { Pick.Held: false }) (alt, weak) = (null, alt);
+        if (alt == null && s == null && nothing)
         {
-            frame = s.WorldTransform(structures.Origin);
-            q = frame.AffineInverse() * point;
+            alt = floor ? weak : BestPick(structures, player, from, fwd, length, Rule.Back);
+            if (alt == null) return Fail("Look at the ground, or at something you built.");
         }
+
+        var tried = Try(structures, player, alt?.S ?? s, point, fwd, alt?.Pick);
+        if (alt == null && s != null)
+        {
+            // as aimed it is no good: the next floor on from the last one, or the slot the structure holds out along the view
+            if (floor && tried.Grid.Any(p => p.Slot == tried.Slot))
+                alt = BuildPick.Beyond(tried.Grid, tried.Slot.Y, Num(tried.Q), Num(tried.View), _mat) is { } next ? (next, s) : null;
+            else if (floor && tried.Why != null) alt = weak;
+            else if (!floor && nothing && tried.Why != null) alt = BestPick(structures, player, from, fwd, length, Rule.Back);
+            if (alt != null) tried = Try(structures, player, alt.Value.S, point, fwd, alt.Value.Pick);
+        }
+
+        string reason = tried.Why ?? Missing();
+        var sId = alt?.S ?? s;
+        return new BuildAim(reason.Length == 0, reason, sId?.Id ?? 0, tried.NewAt, tried.Piece, tried.World, false, default);
+    }
+
+    /// <summary>Aims at the slot the spot <paramref name="point"/> gives on <paramref name="s"/> (null: a new structure there), or at <paramref name="forced"/>.</summary>
+    private Aimed Try(Structures structures, FootPlayer player, Structure? s, Vector3 point, Vector3 fwd, SlotPick? forced)
+    {
+        const float S = BuildGrid.Cell;
+        Transform3D frame, newAt = default;
+        if (s != null) frame = s.WorldTransform(structures.Origin);
         else
         {
             // a new grid squared to the view: the first cell in front, centred on the spot (an edge piece on it)
@@ -158,44 +190,49 @@ public partial class BuildTool : Node
             bool edge = BuildGrid.ClassOf(Kind) == SlotClass.Edge;
             var corner = point - basis * new Vector3(S / 2, 0, edge ? 0 : S / 2);
             frame = newAt = new Transform3D(basis, corner);
-            q = frame.AffineInverse() * point;
         }
+        var q = frame.AffineInverse() * point;
+        var view = frame.Basis.Inverse() * fwd;
+        var slot = BuildPick.SlotAt(Kind, _turn, Num(q), Num(view), out int dir);
+        if (forced is { } f) (slot, dir) = (f.Slot, f.Dir);
 
-        var fLocal = frame.Basis.Inverse() * fwd;
-        int cx = Mathf.FloorToInt(q.X / S), cz = Mathf.FloorToInt(q.Z / S);
-        int level = Mathf.FloorToInt((q.Y + 0.3f) / H);
-        Slot slot;
-        int dir = 0;
-        switch (BuildGrid.ClassOf(Kind))
-        {
-            case SlotClass.Floor:
-                slot = Slot.Floor(cx, Mathf.RoundToInt(q.Y / H), cz);
-                break;
-            case SlotClass.Edge:
-            {
-                // the cell's edge nearest the spot, then turned by R
-                float fx = q.X - cx * S, fz = q.Z - cz * S;
-                var edges = new[] { fz, S - fx, S - fz, fx };   // distance to sides 0, 1, 2, 3
-                int side = Array.IndexOf(edges, edges.Min());
-                slot = Slot.Edge(cx, level, cz, side + _turn);
-                break;
-            }
-            default:
-                slot = Slot.Volume(cx, level, cz);
-                dir = (DirOf(fLocal) + _turn) & 3;
-                break;
-        }
-
+        var grid = s?.Grid ?? Array.Empty<Piece>();
         var piece = new Piece(slot, Kind, dir, _mat, false);
         var world = frame * Structures.LocalTransform(piece);
         var (grounded, groundWhy) = Ground(structures, world, Kind);
         piece = piece with { Grounded = grounded };
-
-        string reason = groundWhy
+        string? why = groundWhy
             ?? (world.Origin.DistanceTo(player.GlobalPosition) > Reach + BuildGrid.Cell ? "Too far away." : null)
-            ?? (s != null ? BuildGrid.CannotPlace(s.Grid, piece) : BuildGrid.CannotPlace(Array.Empty<Piece>(), piece))
-            ?? Missing();
-        return new BuildAim(reason.Length == 0, reason, s?.Id ?? 0, newAt, piece, world, false, default);
+            ?? BuildGrid.CannotPlace(grid, piece);
+        return new Aimed(piece, world, newAt, why, slot, grid, q, view);
+    }
+
+    /// <summary>The best <paramref name="rule"/> pick among the structures near enough to matter, with its structure.</summary>
+    private (SlotPick, Structure)? BestPick(Structures structures, FootPlayer player, Vector3 from, Vector3 fwd, float length, Rule rule)
+    {
+        (SlotPick, Structure)? best = null;
+        foreach (var cand in structures.All.Values)
+        {
+            var frame = cand.WorldTransform(structures.Origin);
+            if (frame.Origin.DistanceTo(from) > 200f) continue;   // a structure reaches 115 m from its corner at most
+            var inv = frame.AffineInverse();
+            var eye = inv * from;
+            bool close = false;   // no piece within the ray's reach: skip the grid (a list per frame)
+            foreach (var k in cand.Pieces.Keys)
+                if (new Vector3((k.X + 0.5f) * BuildGrid.Cell, (k.Y + 0.5f) * BuildGrid.Storey, (k.Z + 0.5f) * BuildGrid.Cell).DistanceTo(eye)
+                    < length + JoinDistance + 2 * BuildGrid.Cell) { close = true; break; }
+            if (!close) continue;
+            var sight = new Sight(Num(eye), Num(inv.Basis * fwd), length);
+            var grid = cand.Grid;
+            var pick = rule switch
+            {
+                Rule.Gap => BuildPick.Gap(grid, sight, _mat, JoinDistance),
+                Rule.Level => BuildPick.Level(grid, sight, Mathf.FloorToInt(((inv * player.GlobalPosition).Y + 0.3f) / BuildGrid.Storey), Reach, _mat),
+                _ => BuildPick.Back(grid, sight, Kind, _mat, _turn),
+            };
+            if (pick is { } p && (best is not { } b || (p.Held, p.Score).CompareTo((b.Item1.Held, b.Item1.Score)) > 0)) best = (p, cand);
+        }
+        return best;
     }
 
     private static bool InteriorManagerOpen() => Interiors.InteriorManager.Instance?.Current != null;
