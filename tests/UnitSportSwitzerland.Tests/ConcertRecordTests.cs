@@ -8,6 +8,22 @@ namespace UnitSportSwitzerland.Tests;
 public class ConcertRecordTests
 {
     [Fact]
+    public void AFeedDrawsOnTheFirstFrameOfEachSlot()
+    {
+        int last = -1;
+        Assert.True(RecordPlan.Due(0, ref last));   // at once
+        Assert.False(RecordPlan.Due(0.016, ref last));
+        Assert.True(RecordPlan.Due(0.034, ref last));
+        Assert.False(RecordPlan.Due(0.050, ref last));
+        Assert.True(RecordPlan.Due(0.20, ref last));   // under 30 fps: every frame
+        Assert.True(RecordPlan.Due(0.25, ref last));
+        // at 60 fps for a second: one picture a slot, none twice
+        last = -1;
+        int drawn = Enumerable.Range(0, 60).Count(k => RecordPlan.Due(k / 60.0 + 0.001, ref last));
+        Assert.Equal(30, drawn);
+    }
+
+    [Fact]
     public void Frames_due_follow_the_clock_not_the_frames_drawn()
     {
         Assert.Equal(0, RecordPlan.Slot(-0.1));

@@ -33,4 +33,21 @@ public class LargeBuildingsTests
     [InlineData(BuildingKind.House, 400, false)]
     [InlineData(BuildingKind.Industrial, 9000, false)] // grey already
     public void LargeFlatRoofsAreGravel(BuildingKind kind, float flat, bool want) => Assert.Equal(want, LargeBuildings.Gravel(kind, flat));
+
+    [Fact]
+    public void An_estate_wins_over_the_shop_record_that_names_it()
+    {
+        // Le Lignon's snake under its 1-storey shop record (EGID 2043167, 74 m): an estate by its address section is flats,
+        // near and far, so neither a hall's blank walls nor #3071's office ribbons cover #2783's bands
+        var lignon = new Building { Kind = BuildingKind.Commercial, Floors = 1, YearBuilt = 1968, MinY = 0f, MaxY = 74f, Estate = EstateRule.Form.Slab, Triangles = [] };
+        Assert.Equal(BuildingKind.Apartment, LargeBuildings.DressedAs(lignon, lignon.Kind, estates: true, rendered: false));
+        Assert.Equal(LargeLook.None, LargeBuildings.Of(LargeBuildings.DressedAs(lignon, lignon.Kind, true, false), 1968, 1, 74, 9000, 9000));
+        // a leaf without addresses (no estate): the record's shop, offices by its height
+        lignon.Estate = EstateRule.Form.None;
+        Assert.Equal(LargeLook.Offices, LargeBuildings.Of(LargeBuildings.DressedAs(lignon, lignon.Kind, true, false), 1968, 1, 74, 9000, 9000));
+        // a works TownWorks renders is a shop; one it does not keeps its kind
+        var works = new Building { Kind = BuildingKind.Other, Triangles = [] };
+        Assert.Equal(BuildingKind.Commercial, LargeBuildings.DressedAs(works, works.Kind, true, rendered: true));
+        Assert.Equal(BuildingKind.Other, LargeBuildings.DressedAs(works, works.Kind, true, rendered: false));
+    }
 }

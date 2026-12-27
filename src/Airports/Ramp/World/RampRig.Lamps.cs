@@ -40,6 +40,8 @@ public partial class RampRig
             float side = RampKit.Of(Vehicle).Width / 2 - 0.35f;
             if (Vehicle == RampVehicle.FireEngine) foreach (int s in stackalloc[] { -1, 1 }) { Add(s * side, 3.52f, 6.1f, s > 0 ? 1 : 0); Add(s * side, 3.47f, -2.2f, s > 0 ? 0 : 1); }
             else if (Vehicle == RampVehicle.FollowMe) Add(0, 2.25f, -0.2f, 0);
+            else if (Vehicle == RampVehicle.BirdCar) foreach (int s in stackalloc[] { -1, 1 }) Add(s * 0.5f, 1.92f, 1.9f, s > 0 ? 1 : 0);
+            else if (Vehicle == RampVehicle.Plough) foreach (int s in stackalloc[] { -1, 1 }) Add(s * 0.8f, 3.05f, 5.0f, s > 0 ? 1 : 0);
         }
         // twice shortly, then the other side
         double beat = t / 0.9 % 1;
@@ -50,7 +52,7 @@ public partial class RampRig
     [Core.Showcase("Airport")]
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseLamps()
     {
-        foreach (var v in new[] { RampVehicle.FireEngine, RampVehicle.FollowMe })
+        foreach (var v in new[] { RampVehicle.FireEngine, RampVehicle.FollowMe, RampVehicle.BirdCar, RampVehicle.Plough })
             yield return ($"Ramp: {v}, its lamps on", () => { var r = Create(v); r.Flash(true, 0); return r; });
     }
 }

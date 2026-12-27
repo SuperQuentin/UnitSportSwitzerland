@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Flights;
+using UnitSport.Airports.Ramp;
 using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format.Airports;
 
@@ -65,8 +66,9 @@ public sealed class SiteFacilities
         var its = gates.Where(g => g.Stand != null && sector.Contains(g.Stand)).Concat(buses.Where(b => sector.Contains(b.Key)).Select(b => b.Value)).ToHashSet();
         var refs = gates.GroupBy(g => g.Ref, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         string Name(SiteGate g) => g.Ref.Length > 0 && refs[g.Ref] == 1 ? g.Ref : g.Id;
+        var cut = BusWalls.Cut(site);
         var spots = stands.Select(o => new StandSpot(o.Stand.Id, (StandSize)o.Size, o.Stand.Kind == StandKind.Contact, o.Stand.Terminal ?? "",
-            buses.TryGetValue(o.Stand.Id, out var bus) ? [Name(bus)] : [.. gates.Where(g => g.Stand == o.Stand.Id).Select(Name)], o.Stand.Use == ApronUse.Cargo) { Land = sector.Contains(o.Stand.Id) ? second : null }).ToArray();
+            buses.TryGetValue(o.Stand.Id, out var bus) ? [Name(bus)] : [.. gates.Where(g => g.Stand == o.Stand.Id).Select(Name)], o.Stand.Use == ApronUse.Cargo) { Land = sector.Contains(o.Stand.Id) ? second : null, Cut = cut.Contains(o.Stand.Id) }).ToArray();
         int passenger = spots.Count(s => !s.Cargo);
         var (country, zone) = Where(site.Code);
         return new SiteFacilities

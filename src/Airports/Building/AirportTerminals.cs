@@ -73,6 +73,13 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     /// <summary>Every terminal of the networks, planned or not.</summary>
     public static IReadOnlyList<TerminalPlace> Known { get; private set; } = [];
     public IReadOnlyDictionary<string, TerminalBuilding> Standing => _standing;
+
+    /// <summary>How the passengers of a stand get to its aircraft (#3102); through a bridge where nothing is known of it.</summary>
+    public UnitSport.Airports.People.GateWay WayTo(string airport, string stand)
+    {
+        foreach (var (key, b) in _standing) if (_stood[key].Site.Code == airport && b.Shape.Ways.TryGetValue(stand, out var way)) return way;
+        return UnitSport.Airports.People.GateWay.Bridged;
+    }
     /// <summary>For the checks: every terminal of an airport stands, but for those no plan fits.</summary>
     internal bool Whole(string code)
     {

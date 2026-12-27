@@ -97,6 +97,10 @@ public partial class AirRampShots : Node
         float r = Math.Clamp(seen.Reach, 12, 60);
         // the bridge is on the left: from the right and ahead, where the vehicles are
         _camera.GlobalPosition = seen.At + seen.Ahead * r * (_on == AirRamp.Sight.Push ? 0.95f : 0.75f) + side * r * 0.75f + Vector3.Up * r * 0.3f;
+        // something in between: from another side
+        if (_on >= AirRamp.Sight.Station)
+            for (int k = 1; k < 4 && me.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(_camera.GlobalPosition, seen.At + Vector3.Up * 4.2f)).Count > 0; k++)
+                _camera.GlobalPosition = seen.At + seen.Ahead * r * (k == 1 ? 0.75f : -0.75f) + side * r * (k == 3 ? 0.75f : -0.75f) + Vector3.Up * r * 0.3f;
         _camera.LookAt(seen.At + seen.Ahead * r * 0.15f + Vector3.Up * 1.5f, Vector3.Up);
         // from behind, to where the water goes
         if (_on == AirRamp.Sight.Wreck)

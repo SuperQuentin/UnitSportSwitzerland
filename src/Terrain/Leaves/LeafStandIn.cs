@@ -186,9 +186,9 @@ public static class LeafStandIn
                 t[k] += (float)Offset;
                 t[k + 2] += (float)Offset;
             }
-            list.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t, Shaft = b.Shaft });
+            list.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t, Shaft = b.Shaft, Lining = b.Lining });
         }
-        return new BuildingTile { Id = id, Buildings = list, Profile = leafBuildings.Profile, Settlement = leafBuildings.Settlement, Periods = leafBuildings.Periods };
+        return leafBuildings.With(list, id);
     }
 
     /// <summary>
