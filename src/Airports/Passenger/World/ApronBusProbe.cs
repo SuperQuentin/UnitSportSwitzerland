@@ -110,6 +110,10 @@ public partial class ApronBusProbe : PassengerProbe
         Expect(await Until(() => Hall() is { InBridge: >= 4 }, 600), $"some are on foot between aircraft and gate ({Hall()?.InBridge}, {Hall()?.Boarding} of them board)");
         if (Hall() is { Boarding: 0 } && Ramp.StairsAt(_airport, flight.Stand!) is { } down)
             await Picture("f0_down_the_stairs", from: (down.ToGlobal(new Vector3(-6, 2.4f, 9)), down.ToGlobal(new Vector3(0, 2, 0))));
+        Expect(await Until(() => Hall() is { InBridge: 0 }, 1200), "all who came are in the hall before the first boards");
+        if (Hall() is { } still) still.WorstMs = 0;
+        await Until(() => Hall() is { Boarding: > 0 }, 2400);
+        GD.Print(F($"{Log} worst step of the hall with nobody between gate and seat {Hall()?.WorstMs:0.00} ms"));
         Expect(await Until(() => Hall() is { Boarding: >= 4 }, 2400), $"they walk to the aircraft ({Hall()?.Boarding})");
         if (Hall() is not { } hall || Ramp.StairsAt(_airport, flight.Stand!) is not { } stairs) return;
         GD.Print(F($"{Log} {hall.InBridge} of {hall.People} people are on foot between gate and seat, step {hall.StepMs:0.00} ms"));

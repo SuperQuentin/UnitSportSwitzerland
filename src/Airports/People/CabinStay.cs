@@ -58,6 +58,8 @@ public static class CabinStay
         GetOff(c, arrival, now, plan, into, byBus);
         if (into.Count > 0) return true;
         if (leaves is not { Cargo: false, Cancelled: false } || leaves.At(FlightEventKind.Boarding) is not { } boards || leaves.At(FlightEventKind.GateClosed) is not { } closed) return c.Open;
+        // (as the hall lets them out: after those who came)
+        if (byBus?.Invoke(leaves, 1) == null) boards = CabinTimes.Called(boards, closed, arrival, c.Later);
         double since = (now - boards).TotalMilliseconds;
         if (since < 0) return c.Open || since > -CrewBefore * 60_000;
         var all = List(leaves, leaves.Callsign, c.Type, plan).All;

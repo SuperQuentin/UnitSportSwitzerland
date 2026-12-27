@@ -252,4 +252,26 @@ public class CabinCrowdTests
         foreach (var w in then.Values.Where(w => w.Boards && w.At < 8 * hour)) Assert.Equal((first[w.Id].At, first[w.Id].Gate), (w.At, w.Gate));
         foreach (var w in first.Values.Where(w => !w.Boards && w.At > 8 * hour)) Assert.Equal((then[w.Id].At, then[w.Id].Carry), (w.At, w.Carry));
     }
+
+    /// <summary>Nobody goes out to an aircraft while others still come from it: neither a bridge nor stairs have room for both ways (#3102).</summary>
+    [Fact]
+    public void WhoBoardsWaitsForWhoGetsOff()
+    {
+        var walkers = AirportCrowdTests.For("gva-t1", 6, 14).Crowd.Walkers;
+        int turns = 0;
+        var meet = new List<string>();
+        foreach (var gate in walkers.GroupBy(w => w.Gate))
+        {
+            var on = gate.Where(w => w.Boards).GroupBy(w => w.Flight).Select(g => (g.Key, From: g.Min(w => w.At), To: g.Max(w => w.At))).ToList();
+            var off = gate.Where(w => !w.Boards).GroupBy(w => w.Flight).Select(g => (g.Key, From: g.Min(w => w.At), To: g.Max(w => w.At))).ToList();
+            foreach (var a in off)
+                foreach (var b in on)
+                {
+                    if (b.To < a.From || b.From - a.To > 60 * CrowdFlight.Minute) continue;
+                    turns++;
+                    if (b.From < a.To) meet.Add($"gate {gate.Key}: {a.Key} until {a.To / 1000} s, {b.Key} from {b.From / 1000} s");
+                }
+        }
+        Assert.True(turns > 5 && meet.Count == 0, $"{turns} turns, {meet.Count} meet: {string.Join("; ", meet.Take(8))}");
+    }
 }

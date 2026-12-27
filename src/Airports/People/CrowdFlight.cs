@@ -73,7 +73,8 @@ public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, b
     /// check in for here, the cabin there; else the gate of its name. Null when it is another terminal's, carries no passengers or is cancelled.
     /// </summary>
     /// <param name="later">How much later than its doors open an arrival's first passenger can be at a gate (<see cref="GateWay.Later"/>), by the plan's gate; null: at once.</param>
-    public static CrowdFlight? Of(Flight f, TerminalPlan plan, DateTime start, Func<int, int>? later = null)
+    /// <param name="came">The flight a departure's aircraft comes as, if its passengers use the same way (<see cref="CabinTimes.Called"/>).</param>
+    public static CrowdFlight? Of(Flight f, TerminalPlan plan, DateTime start, Func<int, int>? later = null, Flight? came = null)
     {
         if (f.Cargo || f.Cancelled) return null;
         if (plan is { Role: TerminalRole.Satellite, Gates.Count: 0, Stations: [{ Way: var over }, ..] })
@@ -91,7 +92,9 @@ public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, b
         {
             Meant = Ms(f.Scheduled < f.Blocks ? f.Scheduled : f.Blocks),
             CheckInOpens = At(FlightEventKind.CheckInOpens), CheckInCloses = At(FlightEventKind.CheckInCloses), GateShown = At(FlightEventKind.GateShown),
-            Boarding = At(FlightEventKind.Boarding), GateClosed = At(FlightEventKind.GateClosed), OffBlocks = At(FlightEventKind.OffBlocks),
+            Boarding = !f.Arrives && gate >= 0 && f.At(FlightEventKind.Boarding) is { } boards && f.At(FlightEventKind.GateClosed) is { } closed
+                ? Ms(CabinTimes.Called(boards, closed, came, later?.Invoke(gate) ?? 0)) : At(FlightEventKind.Boarding),
+            GateClosed = At(FlightEventKind.GateClosed), OffBlocks = At(FlightEventKind.OffBlocks),
             FirstDesk = f.FirstDesk, Desks = f.Desks, Cabin = cabin,
             DoorsOpen = At(FlightEventKind.DoorsOpen) + (f.Arrives && gate >= 0 ? later?.Invoke(gate) ?? 0 : 0), FirstBag = At(FlightEventKind.FirstBag), LastBag = At(FlightEventKind.LastBag), Belt = f.Belt,
             Second = f.Arrives ? gate >= 0 && plan.Zones[plan.Gates[gate].Zone].Land != null : plan.Second?.Takes(f.Other.Country) == true,

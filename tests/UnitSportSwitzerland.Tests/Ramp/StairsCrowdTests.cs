@@ -128,4 +128,21 @@ public class StairsCrowdTests(ITestOutputHelper log)
         double later = new GateWay(ApronWay.Bus, CabinTimes.Walk).Later / 1000.0 + 180;
         Assert.InRange(later, first[0] - 60, first[^1]);
     }
+
+    /// <summary>The buses out let nobody onto the stairs before those who came are down them.</summary>
+    [Fact]
+    public void TheBusesOutWaitForTheBusesIn()
+    {
+        int turns = 0;
+        var meet = new List<string>();
+        foreach (var stand in BusTripTests.Day.Buses.Trips.GroupBy(t => t.Visit.Stand))
+            foreach (var a in stand.Where(t => t.Visit.Arrives))
+                foreach (var b in stand.Where(t => !t.Visit.Arrives && t.Out.From > a.In.From && t.Out.From < a.In.From + 7200))
+                {
+                    turns++;
+                    if (b.Out.From < a.In.To) meet.Add($"{stand.Key}: {a.Visit.Flight} until {a.In.To:0}, {b.Visit.Flight} from {b.Out.From:0}");
+                }
+        log.WriteLine($"{turns} turns, {meet.Count} meet: {string.Join("; ", meet.Take(8))}");
+        Assert.Empty(meet);
+    }
 }

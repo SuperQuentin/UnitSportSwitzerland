@@ -35,7 +35,8 @@ public class AirportCrowdTests(ITestOutputHelper log)
 
     /// <summary>The flights a part of the day that ends then is worked out from.</summary>
     private static List<CrowdFlight> Flights(FlightPlanBook book, TerminalPlan plan, int to) =>
-        [.. book.Between(Day.AddHours(-CrowdPlan.HoursBefore), Day.AddMilliseconds(to).AddHours(CrowdPlan.HoursAfter)).Select(f => CrowdFlight.Of(f, plan, Day)).OfType<CrowdFlight>()];
+        [.. book.Between(Day.AddHours(-CrowdPlan.HoursBefore), Day.AddMilliseconds(to).AddHours(CrowdPlan.HoursAfter))
+            .Select(f => CrowdFlight.Of(f, plan, Day, null, f is { Arrives: false, Turn: { } t } ? book.Find(t, f.Blocks) : null)).OfType<CrowdFlight>()];
 
     private static CrowdPlan Crowd(string name, CrowdPlaces places, FlightPlanBook book, double from, double to) =>
         CrowdPlan.Of(places, Flights(book, Made[name].Value.Plan, (int)(to * Hour)), (int)(from * Hour), (int)(to * Hour));

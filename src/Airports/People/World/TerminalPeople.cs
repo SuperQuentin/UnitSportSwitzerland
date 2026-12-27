@@ -211,7 +211,11 @@ public partial class TerminalPeople : Node3D
         // (the book is this thread's)
         var flights = new List<CrowdFlight>();
         foreach (var f in key.Book.Between(key.Day.AddHours(-CrowdPlan.HoursBefore), key.Day.AddMilliseconds(to).AddHours(CrowdPlan.HoursAfter)))
-            if (CrowdFlight.Of(f, _plan, key.Day, g => _building.Shape.Ways.TryGetValue(_plan.Gates[g].Stand, out var way) ? way.Later : 0) is { } mine) flights.Add(mine);
+        {
+            // (who goes by bus goes when the bus does)
+            var came = !f.Arrives && f.Turn is { } turn && !(f.Stand is { } at && _building.Shape.Ways.TryGetValue(at, out var its) && its.Way == ApronWay.Bus) ? key.Book.Find(turn, f.Blocks) : null;
+            if (CrowdFlight.Of(f, _plan, key.Day, g => _building.Shape.Ways.TryGetValue(_plan.Gates[g].Stand, out var way) ? way.Later : 0, came) is { } mine) flights.Add(mine);
+        }
         var places = _places!;
         _job = TerminalBuilding.Aside(() => CrowdPlan.Of(places, flights, from, to));
     }
