@@ -117,7 +117,16 @@ public class AircraftTrackTests
     public void Cards_are_read_back()
     {
         AircraftCard[] cards = [new(1, "A20N", "SWR", "SWR12A"), new(2, "CRJ2", "", "XYZ\t7", new BridgeOrder(1815991234.25, true)), new(3, "A320", "", "", new BridgeOrder(12.5, false))];
-        var got = AircraftWire.ReadCards(AircraftWire.WriteCards(cards));
+        // A server on a French machine writes what every client can read (#3139).
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        string text;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("fr-FR");
+            text = AircraftWire.WriteCards(cards);
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+        var got = AircraftWire.ReadCards(text);
         Assert.Equal(cards[0], got[0]);
         Assert.Equal(cards[1] with { Callsign = "XYZ 7" }, got[1]);
         Assert.Equal(cards.Select(c => c.Bridge), got.Select(c => c.Bridge));
