@@ -214,6 +214,10 @@ public sealed class JunctionCore
         copy.Heights.AddRange(Heights);
         copy.ArmsAtReach.UnionWith(ArmsAtReach);
         foreach (var (arm, need) in Needs) copy.Needs[arm] = need;
+        // (#2930) the mouths held at a mapped crossing, those a kerb line held nearer, and the floors they were held against
+        copy.HeldAtCrossing.UnionWith(HeldAtCrossing);
+        copy.KerbWins.UnionWith(KerbWins);
+        foreach (var (arm, floor) in CrossingFloors) copy.CrossingFloors[arm] = floor;
         return copy;
     }
 }
