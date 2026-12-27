@@ -8,19 +8,23 @@ namespace UnitSport.Airports.Info;
 /// <summary>Which speakers say something: those of the street side, past security, or round the belts.</summary>
 public enum InfoArea { Landside, Airside, Reclaim }
 
+/// <summary>A line of an announcement, how long it is given, and its clips where the voice's table has them all (#3026).</summary>
+public sealed record AnnouncedLine(string Text, double Seconds, SpokenLine? Spoken);
+
 /// <summary>One announcement: when it starts and how long it lasts, and its line in each of the place's languages.</summary>
-public sealed record Announcement(string Id, InfoCall Call, InfoArea Area, DateTime At, DateTime Start, double Seconds, string[] Lines);
+public sealed record Announcement(string Id, InfoCall Call, InfoArea Area, DateTime At, DateTime Start, double Seconds, AnnouncedLine[] Lines);
 
 /// <summary>
 /// What the speakers say (#2608): the flights' events put into words, one at a time in each area. The queue is worked out
 /// from the flights alone, so everybody hears the same thing at the same moment with nothing sent.
 /// </summary>
-public sealed class Announcer(StreetLanguage[] languages, InfoPlace site)
+/// <param name="clips">How long the clips of the voice are; null: the game's own table. Everybody needs the same, or their queues part.</param>
+public sealed class Announcer(StreetLanguage[] languages, InfoPlace site, ClipTable? clips = null)
 {
     /// <summary>The chime before the words, the breath between two languages, the quiet after, seconds.</summary>
     public const double Chime = 1.9, Breath = 0.5, After = 4;
     /// <summary>A delay below this is only on the boards, minutes.</summary>
-    public const int WorthSaying = 15;
+    public const int WorthSaying = SpokenCut.ShortestDelay;
     /// <summary>What has waited longer is no longer said, seconds; a final call always is.</summary>
     private const double Stale = 120;
     private const int Window = 5;
@@ -35,7 +39,23 @@ public sealed class Announcer(StreetLanguage[] languages, InfoPlace site)
     public static readonly BabbleVoice Voice = new("airport", 196, 1.14f, 15) { Breath = 0.06f, Lilt = 0.16f };
 
     /// <summary>How long a line is spoken, seconds.</summary>
-    public static double Spoken(string line) => BabbleLine.Plan(line, Voice).Seconds + 0.2;
+    public static double Babbled(string line) => BabbleLine.Plan(line, Voice).Seconds + 0.2;
+
+    /// <summary>How long the chime and the lines take, seconds.</summary>
+    public static double Length(AnnouncedLine[] lines) => Chime + lines.Sum(l => l.Seconds) + Breath * Math.Max(0, lines.Length - 1);
+
+    /// <summary>
+    /// A line put into words. It is given the time the slower of babble and voice needs, so that who has the voice's sounds and who
+    /// has not hear the queue alike.
+    /// </summary>
+    /// <param name="sector">The country whose part of the terminal the gate or belt is in (#3027): in the words; the recorded clips only have the gate.</param>
+    public static AnnouncedLine Line(ClipTable clips, InfoCall call, StreetLanguage l, string airline, string number, string city, string place, string time, string? sector = null)
+    {
+        city = SpokenWords.City(city, l);
+        string text = InfoWords.Call(call, l, airline, number, city, sector == null || place.Length == 0 ? place : $"{place}, {InfoWords.Sector(sector, l)}", time);
+        var spoken = clips.Count == 0 ? null : SpokenLine.Plan(SpokenCut.Line(call, l, airline, number, city, place, time), clips);
+        return new AnnouncedLine(text, Math.Max(Babbled(text), (spoken?.Seconds ?? 0) + 0.2), spoken);
+    }
 
     /// <summary>The whole queue round a moment, in the order it is said. Cheap to ask again: worked out anew every few minutes.</summary>
     public IReadOnlyList<Announcement> Round(FlightPlanBook book, DateTime now, FlightClockMode mode)
@@ -78,11 +98,10 @@ public sealed class Announcer(StreetLanguage[] languages, InfoPlace site)
                 if ((begin - c.At).TotalSeconds > Stale && c.Call != InfoCall.FinalCall) continue;
                 // in the second country's part (#3027) its language comes first, and the gate or the belt is said with the sector
                 var sector = c.Call == InfoCall.Belt ? site.IsSectorBelt(site.Belt(c.F)) ? site.Second : null : site.GateSector(c.F);
-                string Of(StreetLanguage l, string place) => sector == null || place.Length == 0 ? place : $"{place}, {InfoWords.Sector(sector.Country, l)}";
-                var lines = InfoWords.Languages(languages, sector).Select(l => InfoWords.Call(c.Call, l, c.F.Airline.Name, c.F.Number, c.F.Other.City,
-                    Of(l, c.Call == InfoCall.Belt ? site.Belt(c.F).ToString(CultureInfo.InvariantCulture) : site.Gate(c.F) ?? ""),
-                    c.Call == InfoCall.DelayMinutes ? c.F.Delay.ToString(CultureInfo.InvariantCulture) : c.F.LocalScheduled.Add(c.F.Blocks - c.F.Scheduled).ToString("HH:mm", CultureInfo.InvariantCulture))).ToArray();
-                double takes = Chime + lines.Sum(Spoken) + Breath * (lines.Length - 1);
+                var lines = InfoWords.Languages(languages, sector).Select(l => Line(clips ?? ClipTable.Shipped, c.Call, l, c.F.Airline.Name, c.F.Number, c.F.Other.City,
+                    c.Call == InfoCall.Belt ? site.Belt(c.F).ToString(CultureInfo.InvariantCulture) : site.Gate(c.F) ?? "",
+                    c.Call == InfoCall.DelayMinutes ? c.F.Delay.ToString(CultureInfo.InvariantCulture) : c.F.LocalScheduled.Add(c.F.Blocks - c.F.Scheduled).ToString("HH:mm", CultureInfo.InvariantCulture), sector?.Country)).ToArray();
+                double takes = Length(lines);
                 _said.Add(new Announcement($"{c.F.Id} {c.Call} {site.Gate(c.F)}", c.Call, c.Area, c.At, begin, takes, lines));
                 free = begin.AddSeconds(takes + After);
             }
@@ -105,7 +124,7 @@ public sealed class Announcer(StreetLanguage[] languages, InfoPlace site)
         double t = seconds - Chime;
         for (int i = 0; i < a.Lines.Length && t >= 0; i++)
         {
-            double takes = Spoken(a.Lines[i]);
+            double takes = a.Lines[i].Seconds;
             if (t < takes) return (i, t);
             t -= takes + Breath;
         }

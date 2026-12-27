@@ -26,7 +26,7 @@ they are worked out ([[airport-terminals]], [[airport-flights]], [[airport-info]
   flights stand there when nothing else is free (33 of 2,262).
 - **Boards, signs, voice**: the sector's tables show only its flights under "Secteur France / France sector"; its desks and belts are its own
   (`InfoPlace.SectorOf`). A main table says "Secteur France" where a flight checks in there. In it the language is the second country's, then
-  the place's, then English. Announcements add the sector to a gate or a belt. A sign row may have a country (`WayRow.Sector`).
+  the place's, then English. Announcements add the sector to a gate or a belt; the recorded voice ([[airport-voice]]) has no clip for it and says only the gate. A sign row may have a country (`WayRow.Sector`).
   Within 9 m of a border door a sign that only repeats the door's own is not hung (`WaySign.AtBorder`; there were three alike in 6 m), unless
   it is the back of another sign: blank, that back hid the door's.
 - **People**: `CrowdPlaces.Other` is the second part, played as its own crowd and merged. A French flight whose gate stands behind the

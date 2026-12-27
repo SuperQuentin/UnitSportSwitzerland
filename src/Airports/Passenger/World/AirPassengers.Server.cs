@@ -149,6 +149,10 @@ public partial class AirPassengers
                 Sound(answer == PassengerAnswer.Ok ? 1 : 2, at.Terminal!.Key, at.Plan.Anchors.IndexOf(gate));
                 return answer;
             }
+            case PassengerAsk.ToDestination:
+                return DecideToDestination(peer, r);
+            case PassengerAsk.NoGround:
+                return DecideNoGround(peer);
             case PassengerAsk.GiveUp:
                 r.EndJourney();
                 return PassengerAnswer.Ok;
@@ -239,9 +243,12 @@ public partial class AirPassengers
             Seats(p);
             long peer = PeerOf(p);
             string id = KeyOf(peer);
-            if (!_records.TryGetValue(id, out var r) || r.Empty) continue;
             var at = PassengerPlaces.Of(p);
-            Arrival(peer, id, r, at, real);
+            Fly(p, peer, id, at, real);
+            if (!_records.TryGetValue(id, out var r) || r.Empty) continue;
+            // (told to go to a gate and not there yet: where they are says nothing)
+            bool sent = SentAway(id, r, at, real);
+            if (!sent) Arrival(peer, id, r, at, real);
             if (r.Travels && AirportFlights.Book(r.Airport) is { } book)
             {
                 var f = book.Find(r.Flight, AirportFlights.Now);
@@ -255,7 +262,7 @@ public partial class AirPassengers
                     ToOwner(peer, MethodName.Said, () => TakeAnswer(PassengerAsk.GiveUp, why), (byte)PassengerAsk.GiveUp, (byte)why);
                 }
             }
-            if (r.Held.Count > 0) Return(peer, id, r, at, real);
+            if (r.Held.Count > 0 && r.Step != PassengerStep.Flying && !sent) Return(peer, id, r, at, real);
         }
     }
 

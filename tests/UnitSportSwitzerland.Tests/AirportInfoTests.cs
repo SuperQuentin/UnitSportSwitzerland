@@ -222,7 +222,7 @@ public class AirportInfoTests
                 heard.Add(p.Id);
                 kinds.Add(p.Call);
                 Assert.Equal(lang.Length, p.Lines.Length);
-                Assert.All(p.Lines, l => Assert.DoesNotContain("{", l));
+                Assert.All(p.Lines, l => Assert.DoesNotContain("{", l.Text));
             }
         }
         Assert.True(heard.Count > 20, $"{heard.Count} heard");
