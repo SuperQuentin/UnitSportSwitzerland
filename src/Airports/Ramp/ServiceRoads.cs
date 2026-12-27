@@ -329,17 +329,30 @@ public sealed class ServiceRoads
     /// <param name="half">How wide the forecourt is to either side.</param>
     public void Join(RampPose from, float half, float most = 160)
     {
+        if (Joins(from, half, most)) Clearances();
+    }
+
+    /// <summary>The same for many at once, which costs as much as for one.</summary>
+    public void Join(IReadOnlyList<RampPose> from, float half, float most = 160)
+    {
+        bool any = false;
+        foreach (var f in from) any |= Joins(f, half, most);
+        if (any) Clearances();
+    }
+
+    private bool Joins(RampPose from, float half, float most)
+    {
         // straight out first, then to the nearest pavement
         var at = from.Move(24).At;
         int best = -1;
         float near = most * most;
         for (int i = 0; i < _kind.Length; i++)
             if (_kind[i] is Apron or Taxiway && !_shut[i] && Middle(i).DistanceSquaredTo(at) is var d && d < near) (best, near) = (i, d);
-        if (best < 0) return;
+        if (best < 0) return false;
         void Open(Vector2 a, Vector2 b, float wide) => Along(new SitePoint(a.X, a.Y), new SitePoint(b.X, b.Y), wide, c => { if (_kind[c] == None) _kind[c] = Apron; });
         for (float x = -half; x <= half + 0.1f; x += MathF.Max(1, half / 3)) Open(from.Move(0, x).At, from.Move(24, x).At, 5);
         Open(at, Middle(best), 9);
-        Clearances();
+        return true;
     }
 
     /// <summary>What a vehicle would stand in or pass through; null: nothing. <paramref name="but"/>: a stand whose aircraft is looked at by who asks.</summary>
