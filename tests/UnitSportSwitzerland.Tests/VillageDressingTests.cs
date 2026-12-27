@@ -112,6 +112,12 @@ public sealed class VillageDressingTests
         Assert.Empty(Line(0.7f));
         // 10 %: as on level ground, a 2.5 m piece's ends are 12.5 cm off
         Assert.Equal(level, Line(0.1f).Count);
+        // a bank across the frontage (the ground falling toward the street, 70 %): 35 cm off half a metre out, none
+        VillagePlan.VillageInput Across(float grade) =>
+            new(Tile, new BuildingTile { Id = Tile, Buildings = houses.Select(h => h.B).ToList() }, houses.Select(h => (Plot?)h.Fp).ToList(),
+                Street(500), p => -p.Y * grade, "VD", DressRegion.Plateau);
+        Assert.Empty(VillagePlan.Plan(Across(0.7f)).Where(i => Fronts.Contains(i.Kind) && i.At.Y > 494.5f));
+        Assert.Equal(level, VillagePlan.Plan(Across(0.2f)).Count(i => Fronts.Contains(i.Kind) && i.At.Y > 494.5f));
     }
 
     [Fact]
