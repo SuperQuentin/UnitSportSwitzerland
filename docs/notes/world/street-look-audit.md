@@ -202,3 +202,37 @@ The round 5 spots were reshot on earth (B4 leaves, 2027-07-15 11:00). The per-sp
 - **Servette (r6):** still grey and white, with no stone plinth band and only thin balcony tabs.
 - **Walkers on earth:** none stand at S1's walker places at any spot, although earth has about as many places as flat.
 - **Traffic on earth:** 35 cars per focus gives 1.2-1.7 cars per km in a Geneva disc, too few for a city (S42).
+
+## Why Servette and Eaux-Vives looked plain on earth (Dec 27 2026, #3031, #3036)
+
+The cause was traced block by block. The game's look rules were run on the 18 solids ahead of the two cameras (within
+160 m) from three sources:
+- D:'s flat tiles;
+- D:'s B4 leaves;
+- 21 leaves rebuilt headless with main over a Servette/Eaux-Vives box.
+
+The rules are `BuildingPlace`, `RegionalLooks.PlaceOf`/`Pick`, `FacadeColours.Of`/`EraOf`, `TownBlocks.DressOf` and
+`Balconies.StyleOf`, after `TownBlocks.Apply`. The box was rebuilt with `--cube-buildings ... --settlement-tiles
+D:/UnitSportSwitzerland/terrain_chunks`, then `--cube-addresses`. Each solid's class, canton, colour, era, dress, look
+and balconies were printed and compared.
+
+**Colour, era, dress and balconies: data, cured by the rebuild.** On B4's leaves 13 of 18 solids read CityResidential
+where the tile reads CityCentre: those leaves predate #2786's settlement section. The class picks an undated block's
+era, so Servette's 1011327 is Postwar grey on flat and Modern terracotta on B4. On the rebuilt box, all 18 match the tile.
+
+The r5 flat picture's terracotta and cream were seed draws from before #2721, which seeds each building from its Earth
+id. They do not come back. Earth after the rebuild matches today's flat.
+
+`TownBlocksOnLeafTests.A_leaf_with_its_settlement_section_picks_the_same_look_as_its_tile` keeps this on a small
+fixture, and fails for a leaf without the section.
+
+**The plinth band and cellar windows: code.** `FloorLift.Apply` never ran on leaf stand-ins. #3031 lifts them in
+`LeafStand.Make`, and `--leafliftcheck` measures it:
+- Lausanne: 1379 of 1688 buildings lifted, 0.19 % of 5942 doors worse;
+- Geneva: 1638 of 1983 lifted, 0.18 % of 11,614 doors worse;
+- the lift itself costs about 110 ms a leaf.
+
+**Eaux-Vives' plain blocks on the right: the register.** They are filed as works or warehouses (GKLAS 1251/1252), and
+`FacadeColours` rendered only homes, shops and public buildings. #3036's `TownWorks` renders such a block in a town row
+or among homes. The long yellow block on the left (1013562) already had its yellow, interwar dress and sills; they do not
+read at 100 m.
