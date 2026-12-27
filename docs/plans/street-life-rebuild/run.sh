@@ -39,6 +39,12 @@ playing() {
   while IFS='=' read -r k v; do case $k in beat) beat=${v%%.*} ;; game) game=$v ;; esac; done 2>/dev/null < "$STATE"
   [ -n "$game" ] && [ $(( $(date +%s) - beat )) -le 60 ]
 }
+# C4, the leaf network (11 GB at its peak), holds one heavy-run slot of the machine's test guard (tools/lib/guard.sh) while it runs,
+# so no other session's run starts into its memory: guard_lock, not guard_run (whose 10,240 MB cap is below that peak). The slot
+# is taken before the RAM wait and let go when the step ends, stops or waits for a game.
+HEAVY=" C4 "
+source "$W/tools/lib/guard.sh"
+trap guard_unlock EXIT
 free_gb() { powershell -NoProfile -c "[math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB)"; }
 # copy_dir <from> <to> <robocopy's files and flags>: eight files at a time (3.5 times cp from D: to E:); robocopy's codes under 8 are successes
 copy_dir() { MSYS_NO_PATHCONV=1 robocopy "$(cygpath -w "$1")" "$(cygpath -w "$2")" "${@:3}" /MT:8 /R:2 /W:5 /NFL /NDL /NP; [ $? -lt 8 ]; }
@@ -59,13 +65,21 @@ fi
 
 # step <name> <GB of free RAM it needs> <command...>
 step() {
-  local name=$1 need=$2; shift 2
+  local name=$1 need=$2 held=0; shift 2
   [ -f "$LOGS/$name.done" ] && { say "$name: done earlier"; return 0; }
   [ "$(e_free_gb)" -ge 25 ] || { say "$name: STOPPED, E: has $(e_free_gb) GB free (25 GB needed); free space and rerun"; exit 1; }
   while :; do
     if playing; then
       [ -n "${AUTO_RESUME:-}" ] || { say "$name: not started, a video game is running; rerun to resume"; exit 75; }
+      [ $held = 1 ] && { guard_unlock; held=0; }
       say "$name: waiting for the video game to end"; bash "$W/tools/gaming-guard/wait.sh" > /dev/null
+      continue
+    fi
+    if [ $held = 0 ] && [[ $HEAVY == *" $name "* ]]; then
+      say "$name: waiting for a heavy-run slot (bash $W/tools/lib/guard.sh status)"
+      GUARD_WHAT="street life rebuild $name, the leaf network (~40 min, 11 GB peak)" guard_lock 43200 14400 \
+        || { say "$name: STOPPED, no heavy-run slot within 12 h; rerun"; exit 1; }
+      held=1; say "$name: holds heavy-run slot $GUARD_SLOT"
       continue
     fi
     local free; free=$(free_gb)
@@ -80,6 +94,7 @@ step() {
     if playing; then
       # end the step's whole process tree, by its own PID only
       taskkill //T //F //PID "$winpid" > /dev/null 2>&1; wait $pid 2>/dev/null
+      guard_unlock
       say "$name: STOPPED for a video game (nothing marked done; it starts over on the next run)"
       if [ -n "${AUTO_RESUME:-}" ]; then bash "$W/tools/gaming-guard/wait.sh" > /dev/null; step "$name" "$need" "$@"; return; fi
       exit 75
@@ -90,6 +105,7 @@ step() {
     sleep 10
   done
   wait $pid; rc=$?
+  guard_unlock
   say "$name exit $rc, peak ${peak} MB"
   [ $rc = 0 ] || { say "STOPPED at $name (exit $rc): read $LOGS/$name.log, fix, rerun"; exit $rc; }
   touch "$LOGS/$name.done"
@@ -113,7 +129,7 @@ for s in "${ORDER[@]}"; do
     F5) step F5 2 "$TP --building-years --gwr '$GWR' --out '$NEW'" ;;
     C2) step C2 6 "$TP --cube-buildings --cube-out '$CNEW' $(sheets) --gwr '$GWR' --settlement-tiles '$NEW' --temp '$GDB' --cube-box $BOX" ;;
     C3) step C3 2 "$TP --cube-addresses --cube-out '$CNEW' --gwr '$GWR' --cube-box $BOX" ;;
-    C4) step C4 8 "$TP --cube-network --cube-out '$CNEW' --cube-temp '$CNEWT' --osm '$NEWT' --block 8 --blocks-parallel ${BLOCKS:-4}" ;;
+    C4) step C4 12 "$TP --cube-network --cube-out '$CNEW' --cube-temp '$CNEWT' --osm '$NEWT' --block 8 --blocks-parallel ${BLOCKS:-4}" ;;
     C5) step C5 4 "$TP --cube-cover-network --cube-out '$CNEW'" ;;
     C6) step C6 4 "$TP --cube-trees --cube-out '$CNEW' --tlm '$GPKG'" ;;
     # the names read by the road stage ("no street_names.tsv" would mean guessed names again); every section of every leaf is
