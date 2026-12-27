@@ -1034,7 +1034,7 @@ public static class BuildingFootprint
             order.AddRange(ranked.OrderByDescending(r => r.Score).Where(c => c != main));
             foreach (var c in order)
             {
-                if (placed.Count >= pedBudget) break;
+                if (placed.Count >= pedBudget) { ExtraTrace?.Add((null, "budget spent")); break; }
                 float mid = (c.S0 + c.S1) * 0.5f;
                 var t = new Vector2(-c.Normal.Y, c.Normal.X);
                 foreach (float off in DoorBudget.AlongRun(c.S1 - c.S0, serviceW, DoorBudget.MaxPerWall))
@@ -1042,7 +1042,8 @@ public static class BuildingFootprint
                     if (placed.Count >= pedBudget) break;
                     if (off == 0 && c == main) continue; // the main door already stands there
                     var xz = c.Normal * c.Offset + t * (mid + off);
-                    if (Covered(xz) || Courtyard(xz, c.Normal)) continue;
+                    void No(string why) => ExtraTrace?.Add((xz, why));
+                    if (Covered(xz) || Courtyard(xz, c.Normal)) { No("covered or courtyard"); continue; }
                     float ground = grid != null
                         ? (float)MeshHeight(grid, tile.Id, xz)
                         : b.MinY + 0.8f;
@@ -1051,8 +1052,8 @@ public static class BuildingFootprint
                     // not on a solid too low to take a door at all. An extra door is a fixed
                     // pedestrian size, so a wall with no room for one simply does not get one
                     // (#509) — unlike the main door, which is cut down to fit.
-                    if (ground < b.MinY - 0.6f || ground > b.MaxY - serviceH - 0.3f) continue;
-                    if (box.Eave - baseY - DoorUnderEave < serviceH) continue;
+                    if (ground < b.MinY - 0.6f || ground > b.MaxY - serviceH - 0.3f) { No("on stilts or buried"); continue; }
+                    if (box.Eave - baseY - DoorUnderEave < serviceH) { No("under the eave"); continue; }
                     var spot = new DoorSpot(index,
                         new Vector3(xz.X + c.Normal.X * 0.03f, baseY, xz.Y + c.Normal.Y * 0.03f),
                         new Vector3(c.Normal.X, 0, c.Normal.Y), serviceW, serviceH)
@@ -1062,9 +1063,9 @@ public static class BuildingFootprint
                         Slot = placed.Count, Hang = DoorHang.Inward, Vehicle = false,
                     };
                     spot = Settle(spot, out float buried);
-                    if (buried >= 3f) continue;        // a side door in the hill: no door rather than a buried one
-                    if (!DoorOnWall(b, spot) || Backed(spot, spot.Height) == null) continue;
-                    if (placed.Any(q => TooClose(q, spot))) continue;
+                    if (buried >= 3f) { No("buried"); continue; }        // a side door in the hill: no door rather than a buried one
+                    if (!DoorOnWall(b, spot) || Backed(spot, spot.Height) == null) { No("no wall behind"); continue; }
+                    if (placed.Any(q => TooClose(q, spot))) { No("too close to a door"); continue; }
                     // a block of flats is entered by its stairwells (#1304), and the planner builds one behind each
                     // front door far enough from the next: so its doors are on the main door's facade, a street
                     // front's spacing apart however the TIN breaks that facade up; on an end or at the back, or
@@ -1072,13 +1073,13 @@ public static class BuildingFootprint
                     if (kind == BuildingKind.Apartment)
                     {
                         int wing = WingOf(xz, c.Normal);
-                        if (wing < 0 || fronts.TryGetValue(wing, out var front) && c.Normal.Dot(front) < 0.95f
-                            || placed.Any(q => SameFacade(q, spot) && Flat(q).DistanceTo(xz) < DoorBudget.Spacing - 1f)) continue;
+                        if (wing < 0 || fronts.TryGetValue(wing, out var front) && c.Normal.Dot(front) < 0.95f) { No("not the main door's facade"); continue; }
+                        if (placed.Any(q => SameFacade(q, spot) && Flat(q).DistanceTo(xz) < DoorBudget.Spacing - 1f)) { No("under 21 m from the next door"); continue; }
                         fronts.TryAdd(wing, c.Normal);
                     }
                     // a front-wall entrance (and its stairwell) keeps clear of the ramp's lane and car park (#694), any other door of the garage door
-                    if (garage != null && planX != null && c.Normal.Dot(main!.Normal) > 0.9f && (garageLeft ? planX(xz) < keepX - 0.01f : planX(xz) > keepX + 0.01f)) continue;
-                    if (placed.Any(q => q.Link.Any && new Vector2(q.Position.X, q.Position.Z).DistanceTo(xz) < GarageRule.StairClear)) continue;
+                    if (garage != null && planX != null && c.Normal.Dot(main!.Normal) > 0.9f && (garageLeft ? planX(xz) < keepX - 0.01f : planX(xz) > keepX + 0.01f)) { No("the garage ramp"); continue; }
+                    if (placed.Any(q => q.Link.Any && new Vector2(q.Position.X, q.Position.Z).DistanceTo(xz) < GarageRule.StairClear)) { No("the garage ramp"); continue; }
                     placed.Add(spot);
                     extras.Add(spot);
                 }
@@ -1390,6 +1391,9 @@ public static class BuildingFootprint
     }
 
     internal static string PlainKey(string building, DoorSpot d) => FormattableString.Invariant($"{building}|{d.Position.X:F2},{d.Position.Z:F2}");
+
+    /// <summary><c>--estatedoors</c>'s record (#3145): each extra door's spot refused on this thread and why; null in the game.</summary>
+    [ThreadStatic] internal static List<(Vector2? At, string Why)>? ExtraTrace;
 
     /// <summary>
     /// The doors a building's shop units and dining venues get of their own (#1292), beyond its door budget, each
