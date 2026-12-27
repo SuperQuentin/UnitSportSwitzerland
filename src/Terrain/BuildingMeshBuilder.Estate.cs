@@ -23,6 +23,12 @@ public static partial class BuildingMeshBuilder
     /// 2 cm inside the doorstep, whose sides stand 20 cm past the door: never in one plane), metres.</summary>
     public const float PlinthOverFloor = 0.55f, PlinthOut = 0.08f, PlinthDoorGap = 0.18f;
 
+    /// <summary>
+    /// Where the ground falls this far under the ground floor anywhere along the walls, metres, there is no plinth: a slope
+    /// building's tall base is dressed as a wall of its own (#2777), and the two never stand on each other.
+    /// </summary>
+    public const float PlinthMaxDrop = 3f;
+
     /// <summary>The plinth's colour: a darker washed concrete than the render above (linear).</summary>
     private static readonly Color PlinthColor = new Color(0.55f, 0.54f, 0.51f).SrgbToLinear();
 
@@ -41,8 +47,8 @@ public static partial class BuildingMeshBuilder
     }
 
     /// <summary>The canopies over the doors of building <paramref name="index"/> and the plinth along its walls' foot.</summary>
-    private static void AppendEstate(Building b, int index, DoorSpot[]? doors, List<WallRun> runs,
-        HashSet<(float, float, float)>? semi, FacadeSink sink)
+    private static void AppendEstate(BuildingTile tile, Building b, int index, DoorSpot[]? doors, List<WallRun> runs,
+        HashSet<(float, float, float)>? semi, ChunkGrid? ground, FacadeSink sink)
     {
         var slab = Balconies.Concrete;
         if (doors != null)
@@ -53,7 +59,7 @@ public static partial class BuildingMeshBuilder
                 if (o.LengthSquared() < 1e-6f) continue;
                 AppendCanopy(d.Position, o.Normalized(), d.Width, d.Height, slab, sink);
             }
-        AppendPlinth(b, index, doors, runs, semi, sink);
+        AppendPlinth(tile, b, index, doors, runs, semi, ground, sink);
     }
 
     /// <summary>A flat concrete canopy over a door at <paramref name="at"/> (its sill, on the wall) facing <paramref name="out_"/>: 10 triangles.</summary>
@@ -78,10 +84,11 @@ public static partial class BuildingMeshBuilder
     /// <summary>
     /// The plinth: along each wall triangle's foot (an edge at the solid's base), from the base to <see cref="PlinthOverFloor"/>
     /// over the ground floor, a little out of the wall, broken round the building's doors and their glazed fronts, and left out
-    /// over a semi-basement's windows. Two walls' pieces meet in a mitre at an outer corner. Up to 8 triangles a piece.
+    /// over a semi-basement's windows. Two walls' pieces meet in a mitre at an outer corner. On a slope it goes down into
+    /// the ground, and past <see cref="PlinthMaxDrop"/> there is none. Up to 8 triangles a piece.
     /// </summary>
-    private static void AppendPlinth(Building b, int index, DoorSpot[]? doors, List<WallRun> runs,
-        HashSet<(float, float, float)>? semi, FacadeSink sink)
+    private static void AppendPlinth(BuildingTile tile, Building b, int index, DoorSpot[]? doors, List<WallRun> runs,
+        HashSet<(float, float, float)>? semi, ChunkGrid? ground, FacadeSink sink)
     {
         float baseY = b.MinY, topY = b.FloorY + PlinthOverFloor;
         if (topY <= baseY + 0.2f) return;
@@ -101,8 +108,25 @@ public static partial class BuildingMeshBuilder
             else if (Foot(p1, p2)) feet.Add((t, p1, p2, out_));
             else if (Foot(p2, p0)) feet.Add((t, p2, p0, out_));
         }
-        foreach (var (t, a, c, out_) in feet)
+        // each wall's lowest ground, a hand out from the plinth, and how far the building's falls under its floor a metre out
+        var foot = new float[feet.Count];
+        for (int i = 0; i < feet.Count; i++)
         {
+            foot[i] = baseY;
+            if (ground == null) continue;
+            var (_, a, c, o) = feet[i];
+            int steps = Math.Max(1, (int)MathF.Ceiling(new Vector2(c.X - a.X, c.Z - a.Z).Length() / 4f));
+            for (int s = 0; s <= steps; s++)
+            {
+                var p = a.Lerp(c, s / (float)steps);
+                if (b.FloorY - Ground(p + o) >= PlinthMaxDrop) return;
+                foot[i] = Mathf.Min(foot[i], Ground(p + o * (PlinthOut + 0.1f)) - 0.1f);
+            }
+        }
+        for (int i = 0; i < feet.Count; i++)
+        {
+            var (t, a, c, out_) = feet[i];
+            float y0 = foot[i];
             if (semi != null && semi.Contains((runs[t].Tangent.X, runs[t].Tangent.Z, runs[t].Start))) continue;
             var dir = new Vector3(c.X - a.X, 0f, c.Z - a.Z);
             float len = dir.Length();
@@ -136,10 +160,10 @@ public static partial class BuildingMeshBuilder
                 if (s1 - s0 < 0.3f) continue;
                 // the front's ends: past the wall's at an outer corner
                 float e0 = s0 <= 0f ? -m0 : s0, e1 = s1 >= len ? len + m1 : s1;
-                Face(sink, P(e0, PlinthOut, baseY), P(e1, PlinthOut, baseY), P(e1, PlinthOut, topY), P(e0, PlinthOut, topY), out_, PlinthColor, Plain);
+                Face(sink, P(e0, PlinthOut, y0), P(e1, PlinthOut, y0), P(e1, PlinthOut, topY), P(e0, PlinthOut, topY), out_, PlinthColor, Plain);
                 Face(sink, P(s0, 0f, topY), P(s1, 0f, topY), P(e1, PlinthOut, topY), P(e0, PlinthOut, topY), Vector3.Up, side, Plain);
-                if (e0 >= s0) Face(sink, P(s0, 0f, baseY), P(s0, PlinthOut, baseY), P(s0, PlinthOut, topY), P(s0, 0f, topY), -dir, side, Plain);
-                if (e1 <= s1) Face(sink, P(s1, 0f, baseY), P(s1, PlinthOut, baseY), P(s1, PlinthOut, topY), P(s1, 0f, topY), dir, side, Plain);
+                if (e0 >= s0) Face(sink, P(s0, 0f, y0), P(s0, PlinthOut, y0), P(s0, PlinthOut, topY), P(s0, 0f, topY), -dir, side, Plain);
+                if (e1 <= s1) Face(sink, P(s1, 0f, y0), P(s1, PlinthOut, y0), P(s1, PlinthOut, topY), P(s1, 0f, topY), dir, side, Plain);
             }
         }
 
@@ -155,6 +179,12 @@ public static partial class BuildingMeshBuilder
             }
             return 0f;
             bool At(Vector3 p) => MathF.Abs(p.X - end.X) < 0.02f && MathF.Abs(p.Z - end.Z) < 0.02f;
+        }
+
+        float Ground(Vector3 p)
+        {
+            var (e, n) = tile.Id.Global(p.X, p.Z);
+            return (float)ground!.SampleMeshHeight(e, n);
         }
 
         bool Foot(Vector3 p, Vector3 q) => p.Y <= baseY + 0.3f && q.Y <= baseY + 0.3f;
