@@ -40,6 +40,7 @@ public static partial class HumanMeshBuilder
         FursuitTail.Horse => ([0, 0, .10f, .05f, .18f, -.04f, .22f, -.20f, .24f, -.38f], [.03f, .052f, .068f, .062f, .046f, .022f], 0.5f),
         FursuitTail.Raccoon => ([0, 0, .12f, .05f, .26f, .10f, .40f, .10f, .52f, .04f], [.045f, .075f, .085f, .085f, .065f, .03f], 0.95f),
         FursuitTail.Squirrel => ([0, 0, .08f, .12f, .12f, .28f, .08f, .44f, -.02f, .56f], [.045f, .085f, .115f, .115f, .085f, .036f], 0.95f),
+        FursuitTail.Marmot => ([0, 0, .07f, -.04f, .13f, -.10f, .18f, -.16f, .23f, -.20f], [.055f, .090f, .108f, .108f, .084f, .036f], 0.9f),
         _ => ([0, 0, .14f, .06f, .30f, .14f, .46f, .16f, .60f, .10f], [.035f, .065f, .090f, .090f, .060f, .024f], 0.95f),   // Fox
     };
 

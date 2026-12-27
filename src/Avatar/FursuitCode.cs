@@ -10,15 +10,16 @@ public enum FursuitHead : byte { Kemono, Toonie, SemiReal }
 
 /// <summary>
 /// Ear shapes. Append only. Pointed is the canine's, Round the bear's, Long the rabbit's (upright), Floppy the lop's
-/// (hanging), Wolf a broad wolf ear, Tall a tall elf-like point; Fox (big), Mouse (big and round), Horse, Fin and Horns are appended; Ibex (big ridged horns swept back) and Hooked (a chamois's short hooked horns) after them.
+/// (hanging), Wolf a broad wolf ear, Tall a tall elf-like point; Fox (big), Mouse (big and round), Horse, Fin and Horns are appended; Ibex (big ridged horns swept back) and Hooked (a chamois's short hooked horns) after them,
+/// then Marmot (tiny round, low and wide).
 /// </summary>
-public enum FursuitEars : byte { None, Pointed, Round, Long, Floppy, Cat, Wolf, Tall, Fox, Mouse, Horse, Fin, Horns, Ibex, Hooked }
+public enum FursuitEars : byte { None, Pointed, Round, Long, Floppy, Cat, Wolf, Tall, Fox, Mouse, Horse, Fin, Horns, Ibex, Hooked, Marmot }
 
-/// <summary>Muzzle kinds. Append only. Short is the kemono's button; Bear, Reptile (dragon) and None are appended.</summary>
-public enum FursuitMuzzle : byte { Short, Cat, Fox, Dog, Wolf, Horse, Bunny, Beak, Bear, Reptile, None }
+/// <summary>Muzzle kinds. Append only. Short is the kemono's button; Bear, Reptile (dragon), None and Marmot (short, blunt, two front teeth) are appended.</summary>
+public enum FursuitMuzzle : byte { Short, Cat, Fox, Dog, Wolf, Horse, Bunny, Beak, Bear, Reptile, None, Marmot }
 
-/// <summary>Tail kinds (a chain of five bones each). Append only. Lizard is the dragon's; Raccoon (ringed by paint) and Squirrel are appended.</summary>
-public enum FursuitTail : byte { None, Fox, Cat, Dog, Wolf, Bunny, Lizard, Horse, Raccoon, Squirrel }
+/// <summary>Tail kinds (a chain of five bones each). Append only. Lizard is the dragon's; Raccoon (ringed by paint), Squirrel and Marmot (short and bushy) are appended.</summary>
+public enum FursuitTail : byte { None, Fox, Cat, Dog, Wolf, Bunny, Lizard, Horse, Raccoon, Squirrel, Marmot }
 
 /// <summary>
 /// Hair tufts. Cheeks is the cheek fluff (also drawn on any suit whose <see cref="Fursuit.CheekFluff"/> tune is raised), Crest the
@@ -229,9 +230,9 @@ public sealed class Fursuit : IEquatable<Fursuit>
         return new Fursuit
         {
             Head = Clamp<FursuitHead>(b[1], (int)FursuitHead.SemiReal),
-            Ears = Clamp<FursuitEars>(b[2], (int)FursuitEars.Hooked),
-            Muzzle = Clamp<FursuitMuzzle>(b[3], (int)FursuitMuzzle.None),
-            Tail = Clamp<FursuitTail>(b[4], (int)FursuitTail.Squirrel),
+            Ears = Clamp<FursuitEars>(b[2], (int)FursuitEars.Marmot),
+            Muzzle = Clamp<FursuitMuzzle>(b[3], (int)FursuitMuzzle.Marmot),
+            Tail = Clamp<FursuitTail>(b[4], (int)FursuitTail.Marmot),
             Tufts = Clamp<FursuitTufts>(b[5], (int)FursuitTufts.Mullet),
             Paws = Clamp<FursuitPaws>(b[6], (int)FursuitPaws.Hooves),
             Legs = Clamp<FursuitLegs>(b[7], (int)FursuitLegs.Digitigrade),

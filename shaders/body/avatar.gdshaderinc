@@ -165,8 +165,8 @@ bool fur_covers(int r, int t, vec3 p, vec4 face) {
     if (r == 8) {   // neck and chest: the front of the trunk above the waist
         return t == 18 && p.z < 0.02 && p.y > 1.2;
     }
-    if (r == 9) {   // belly
-        return t == 18 && p.z < 0.0 && p.y < 1.25 && p.y > 0.9;
+    if (r == 9) {   // belly, its top arched (never below the chest region's edge at 1.2, so the two still meet)
+        return t == 18 && p.z < 0.0 && p.y < 1.2 + 0.09 * max(1.0 - p.x * p.x * 30.0, 0.0) && p.y > 0.9;
     }
     if (r == 10) {   // back
         return t == 18 && p.z > 0.0;

@@ -104,9 +104,7 @@ public static partial class HumanMeshBuilder
         var rig = RestRig;
         var head = new Head(rig, ShoulderLine(rig), shape.Head, shape.Jaw, shape.Dome, shape.Fur);
         float len = (rig.HeadTop - rig.HeadBase).Length();
-        float spacing = 3.3f + 0.35f * Mathf.Clamp(face.EyeSpacing, 0, 3);
-        float eyeY = 6.9f + 0.45f * Mathf.Clamp(face.EyeHeight, 0, 3);
-        float u = (8f - spacing) / 16f;
+        var (u, eyeY) = EyeCell(face);
         // the face band's own rows and spread (Head.Face)
         bool fur = shape.Fur > 0;
         float height = fur ? 0.235f * (1f - eyeY / 16f) : HumanFaceRow(eyeY / 16f);
@@ -117,6 +115,13 @@ public static partial class HumanMeshBuilder
         radial -= head.UpAxis * radial.Dot(head.UpAxis);
         float width = (head.Point(height, Angle(0f)) - head.Point(height, Angle(1f))).Length() * 1.06f;
         return (Local(p - rig.HeadBase) / len, Local(radial.Normalized()), width / 16f / len);
+    }
+
+    /// <summary>Where the face grid puts an eye: its column as a share of the band's width (the right eye's; the left is 1 - it) and its row of 16.</summary>
+    private static (float U, float Row) EyeCell(Avatar.Face.FaceGenome face)
+    {
+        float spacing = 3.3f + 0.35f * Mathf.Clamp(face.EyeSpacing, 0, 3);
+        return ((8f - spacing) / 16f, 6.9f + 0.45f * Mathf.Clamp(face.EyeHeight, 0, 3));
     }
 
     /// <summary>The height on a human head of the face band's <paramref name="v"/> (0 its top row, 1 its bottom one).</summary>
@@ -134,6 +139,15 @@ public static partial class HumanMeshBuilder
     {
         private const float Rad = Mathf.Pi / 180f;
 
+        public bool IsFur => _fur > 0;
+
+        /// <summary>A suit's eye on this head, as (profile height, angle); <paramref name="side"/> -1 the figure's right.</summary>
+        public (float Height, float Angle) EyeAt(Avatar.Face.FaceGenome face, float side)
+        {
+            var (u, row) = EyeCell(face);
+            return (0.235f * (1f - row / 16f), Mathf.Lerp(156f, 24f, side < 0f ? u : 1f - u) * Rad);
+        }
+
         /// <summary>
         /// The suit's species parts on the head (#2178): the muzzle and its nose, the ears, the hair tufts. Under a hat
         /// (<paramref name="cover"/>) the tufts that would poke through it (a crest, the ahoge) are left out and the ears stay (a hat has ear holes).
@@ -141,7 +155,7 @@ public static partial class HumanMeshBuilder
         public void Species(MeshScratch s, Fursuit suit, HairCover cover)
         {
             FurMuzzle(s, suit);
-            FurEars(s, suit);
+            FurEars(s, suit, cover);
             FurTufts(s, suit, cover);
         }
 
@@ -161,6 +175,7 @@ public static partial class HumanMeshBuilder
             FursuitMuzzle.Bear => new(0.050f, 1.10f, 1.45f, 0f, 0.58f, 1.5f),
             FursuitMuzzle.Beak => new(0.072f, 1.20f, 0.55f, 0.004f, 0.62f, 0f),
             FursuitMuzzle.Reptile => new(0.085f, 1.00f, 0.95f, 0f, 0.62f, 0f),
+            FursuitMuzzle.Marmot => new(0.034f, 0.84f, 0.86f, -0.008f, 0.74f, 0.80f),
             _ => new(baseReach, 1f, 1f, 0f, 0.42f, 1f),
         };
 
@@ -216,11 +231,22 @@ public static partial class HumanMeshBuilder
                     foreach (float sg in stackalloc[] { -1f, 1f })
                         FurBlob(s, origin + (Side * (sg * hw * 0.78f) + Fwd * (reach * 0.22f) + UpAxis * (-hh * 0.15f)) * K,
                             new Vector3(hw * 0.62f, hh * 0.85f, reach * 0.95f + 0.012f) * K, Basis, secondary);
+                if (kind == FursuitMuzzle.Marmot)
+                    // plump cheeks either side of the blunt snout
+                    foreach (float sg in stackalloc[] { -1f, 1f })
+                        FurBlob(s, origin + (Side * (sg * hw * 0.80f) + Fwd * (reach * 0.10f) + UpAxis * (-hh * 0.10f)) * K,
+                            new Vector3(hw * 0.70f, hh * 0.95f, reach * 0.80f + 0.010f) * K, Basis, secondary, 10);
                 if (kind == FursuitMuzzle.Reptile)
                     foreach (float sg in stackalloc[] { -1f, 1f })
                         FurBlob(s, origin + (Side * (sg * hw * 0.34f) + Fwd * (reach * 0.88f) + UpAxis * (hh * 0.62f)) * K,
                             new Vector3(0.011f, 0.009f, 0.012f) * K, Basis, secondary);
             }
+
+            // the marmot's two front teeth, under the blunt tip (untagged: their own colour, never painted)
+            if (kind == FursuitMuzzle.Marmot)
+                foreach (float sg in stackalloc[] { -1f, 1f })
+                    s.RoundedBox(origin + (Side * (sg * 0.0078f) + Fwd * (reach * 0.86f) + UpAxis * (-hh * 0.86f)) * K,
+                        new Vector3(0.0150f, 0.0210f, 0.0100f) * K, new Color(1f, 0.98f, 0.92f), Basis, 4, 8);
 
             using (s.Furring(FursuitRegion.Pads, suit))
             {
@@ -267,6 +293,7 @@ public static partial class HumanMeshBuilder
             FursuitEars.Fin => new(0.145f, 22f, 0.150f, 0.060f, 0.012f, 1.20f, 0.35f, 0f, true, EarBlade),
             FursuitEars.Ibex => new(0.205f, 24f, 0.27f, 0.075f, 0.068f, 0.30f, 0.0f, 0f, false, EarIbex),
             FursuitEars.Hooked => new(0.215f, 34f, 0.105f, 0.034f, 0.034f, 0.12f, 0.0f, 0f, false, EarHook),
+            FursuitEars.Marmot => new(0.196f, 18f, 0.064f, 0.064f, 0.032f, 0.85f, 0.04f, 0f, false, EarDome),
             _ => new(0.200f, 38f, 0.095f, 0.030f, 0.030f, 0.30f, 0.30f, 0f, false, EarHorn),   // Horns
         };
 
@@ -275,10 +302,14 @@ public static partial class HumanMeshBuilder
         /// inner-ear dish on its front (region InnerEars) and a separate tip (EarTips). <c>EarSize</c> scales them, <c>EarTilt</c> leans
         /// them out or in. Round, plush ends whatever the kind (a canine's point is rounded). Horns are plain rounded cones.
         /// </summary>
-        private void FurEars(MeshScratch s, Fursuit suit)
+        private void FurEars(MeshScratch s, Fursuit suit, HairCover cover)
         {
             var kind = suit.Ears;
             if (kind == FursuitEars.None) return;
+            // a marmot's skull is broad and flat on top, the ears barely standing out beside it
+            if (kind == FursuitEars.Marmot && cover != HairCover.Hat)
+                using (s.Furring(FursuitRegion.Head, suit))
+                    FurBlob(s, Centre(0.208f) - Fwd * 0.014f * K, new Vector3(0.108f, 0.034f, 0.078f) * K, Basis, suit.Main.ToColor(), 12);
             var e = EarOf(kind);
             // generous by default, most on the kemono's round head
             float size = suit.Factor(Fursuit.Tune.EarSize, 0.5f) * (_fur == 1 ? 1.0f : _fur == 2 ? 0.95f : 0.9f);

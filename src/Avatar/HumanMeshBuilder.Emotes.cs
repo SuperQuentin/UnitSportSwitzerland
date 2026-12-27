@@ -30,7 +30,7 @@ public static partial class HumanMeshBuilder
         new[] { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 },
         new[] { 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 },
         new[] { 30, 31, 32, 33, 34, 35, 36, 37, 38 },
-        new[] { 9, 40, 41, 42, 43 },
+        new[] { 9, 40, 41, 42, 43, 44, 45 },
     };
 
     /// <summary>How many slots page <paramref name="page"/> has.</summary>
@@ -85,6 +85,8 @@ public static partial class HumanMeshBuilder
         ("Sing", DanceMove.Sing), ("Spin jump", DanceMove.SpinJump), ("Knee slide", DanceMove.KneeSlide), ("Star jump", DanceMove.StarJump),
         // #2888: dance with the artist on a concert's stage; anywhere else to the music, or a step touch
         ("Duet", DanceMove.StageStepTouch),
+        // #3123: the explainer host's: showing what stands to the right, pointing at a board behind
+        ("Present", DanceMove.Present), ("Point up", DanceMove.PointUp),
     };
 
     public static int EmoteCount => EmoteTable.Length;
@@ -265,6 +267,35 @@ public static partial class HumanMeshBuilder
         Aim(ref ch, 1f, 0.04f, -0.49f, 0.02f, HLow(1f));
         ch.Theta = -0.03f; ch.ThN = -0.05f;
         Planted(ref ch, 0.08f, 0.35f);
+        if (mv) MovingScale(ref ch, 0.8f, 1f);
+    }
+
+    /// <summary>A breath every two bars, -1 to 1: all that moves in the held poses (no groove).</summary>
+    private static float Breath(in Beat t) => DSin((t.Par + t.R) * 0.5f);
+
+    /// <summary>
+    /// Presenting, held (#3123): the figure's right forearm out to that side at chest height, rising a little so the palm turns
+    /// up, the chest and head turned a little toward it, the other arm at rest.
+    /// </summary>
+    private static void Present(ref DanceCh ch, in Beat t, bool mv)
+    {
+        float breath = Breath(t);
+        AimChain(ref ch, -1f, -0.75f, 0.75f, 0.30f + 0.03f * breath, 0.10f);
+        Aim(ref ch, 1f, 0.06f, -0.48f, 0.03f, HLow(1f));
+        ch.Psi = -0.22f; ch.PhH = -0.08f; ch.ThN = -0.03f + 0.015f * breath;
+        ch.ShL = ch.ShR = 0.006f * breath;
+        Planted(ref ch, 0.12f, 0.2f);
+        if (mv) MovingScale(ref ch, 0.8f, 1f);
+    }
+
+    /// <summary>Pointing up, held (#3123): the figure's right arm raised out to the side, forearm upright, clear of a big suit head.</summary>
+    private static void PointUp(ref DanceCh ch, in Beat t, bool mv)
+    {
+        float breath = Breath(t);
+        AimChain(ref ch, -1f, 0.85f, 0.10f, 1.36f + 0.03f * breath, 0.10f);
+        Aim(ref ch, 1f, 0.06f, -0.48f, 0.03f, HLow(1f));
+        ch.Psi = -0.06f; ch.PhH = 0.06f; ch.ThN = -0.12f + 0.015f * breath; ch.ShL = 0.05f + 0.006f * breath;
+        Planted(ref ch, 0.12f, 0.2f);
         if (mv) MovingScale(ref ch, 0.8f, 1f);
     }
 

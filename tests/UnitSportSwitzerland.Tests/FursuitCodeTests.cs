@@ -100,6 +100,21 @@ public class FursuitCodeTests
     }
 
     [Fact]
+    public void The_marmot_parts_round_trip_and_the_next_value_is_the_first_part()
+    {
+        var s = new Fursuit { Ears = FursuitEars.Marmot, Muzzle = FursuitMuzzle.Marmot, Tail = FursuitTail.Marmot };
+        var back = Fursuit.Decode(s.Encode())!;
+        Assert.Equal((FursuitEars.Marmot, FursuitMuzzle.Marmot, FursuitTail.Marmot), (back.Ears, back.Muzzle, back.Tail));
+
+        // the parts' numbers are on the wire: what was appended keeps its place, one past it is a newer peer's
+        var b = s.ToBytes();
+        Assert.Equal(new byte[] { 15, 11, 10 }, b[2..5]);
+        for (int i = 2; i < 5; i++) b[i]++;
+        var newer = Fursuit.FromBytes(b)!;
+        Assert.Equal((FursuitEars.None, FursuitMuzzle.Short, FursuitTail.None), (newer.Ears, newer.Muzzle, newer.Tail));
+    }
+
+    [Fact]
     public void Layers_are_clamped_to_eight()
     {
         var many = Enumerable.Range(0, 12).Select(i => new PaintLayer(FursuitRegion.Back, FursuitPattern.Spots, new((byte)i, 0, 0), 3, 1, false));
