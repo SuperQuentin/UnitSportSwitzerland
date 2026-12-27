@@ -50,10 +50,15 @@ public static partial class BuildingMeshBuilder
         List<WallRun> runs, ChunkGrid ground, float foot, bool raised)
     {
         if (StoreyFootOff) return (false, null);
+        // a town's unraised wall keeps #2423's plinth: no need to walk its feet
+        bool town = TownBlocks.Town(RegionalLooks.PlaceOf(tile, b));
+        if (town && !raised) return (false, null);
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var drops = RunDrops(tile, b, spireFrom, runs, ground, foot);
         float deepest = 0f;
         if (drops != null) foreach (var d in drops.Values) deepest = Mathf.Max(deepest, d);
-        if (!StoreyFoot.Dressed(raised, TownBlocks.Town(RegionalLooks.PlaceOf(tile, b)), deepest)) return (false, null);
+        FootTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        if (!StoreyFoot.Dressed(raised, town, deepest)) return (false, null);
         HashSet<(float, float, float)>? garden = null;
         if (drops != null) foreach (var (key, d) in drops) if (StoreyFoot.Garden(d)) (garden ??= new()).Add(key);
         return (true, garden);
@@ -75,6 +80,12 @@ public static partial class BuildingMeshBuilder
 
     /// <summary>A regional look's code the shader reads as stone (RegionalLooks.Alpha of look 3, a Ticino stone house).</summary>
     private const float StoneFootAlpha = (255 - 3) / 255f;
+
+    /// <summary>
+    /// Stopwatch ticks spent finding storey feet and walking wall feet (#2777), for <c>--storeyfootbench</c>: the change's own
+    /// share of a build, which a busy machine's noise does not hide. One thread's builds at a time in the bench.
+    /// </summary>
+    internal static long FootTicks;
 
     /// <summary>The drawn ground at a tile-local point.</summary>
     private static float GroundAt(BuildingTile tile, ChunkGrid ground, float x, float z)
@@ -109,7 +120,9 @@ public static partial class BuildingMeshBuilder
         float storey, int count, bool plain, List<float> eaves, List<float> grounds)
     {
         if (StoreyFootOff || ground == null || !plain || storey <= 0f || count <= 0 || b.Kind == BuildingKind.Garage) return (b.FloorY, storey, count, false);
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         float foot = FacadeFoot(tile, b, ground, float.MaxValue, eaves, grounds);
+        FootTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
         if (foot <= b.FloorY) return (b.FloorY, storey, count, false);
         var (h, n) = StoreysOver(b, foot);
         return (foot, h, n, true);

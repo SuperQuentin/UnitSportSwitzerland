@@ -197,12 +197,20 @@ public static partial class BuildingMeshBuilder
     {
         var colours = new Dictionary<int, Color>();
         var fronts = new Dictionary<int, PlinthFront?>();
+        // how far each building's footings reach down: outside a town only a deep one is dressed (#2777)
+        var depths = new Dictionary<int, float>();
+        if (faced != null && ground != null)
+            foreach (var ft in footings)
+            {
+                float d = Mathf.Max(ft.A.Y - ft.GroundA, ft.B.Y - ft.GroundB);
+                depths[ft.Building] = depths.TryGetValue(ft.Building, out float was) ? Mathf.Max(was, d) : d;
+            }
         foreach (var ft in footings)
         {
             // under a lifted building's wall, the footing is the wall's plinth carried down to the ground (#2423)
             if (faced != null && ground != null)
             {
-                if (!fronts.TryGetValue(ft.Building, out var front)) fronts[ft.Building] = front = PlinthFrontOf(tile, types, ft.Building, ground);
+                if (!fronts.TryGetValue(ft.Building, out var front)) fronts[ft.Building] = front = PlinthFrontOf(tile, types, ft.Building, ground, depths[ft.Building]);
                 if (front != null && AppendFacedFooting(tile.Buildings[ft.Building], front, ft, faced)) continue;
             }
             if (!colours.TryGetValue(ft.Building, out var colour))
@@ -232,7 +240,7 @@ public static partial class BuildingMeshBuilder
     /// a base standing over a street that falls away (Lausanne's Madeleine) showed the same blank band as a lifted floor's.
     /// In a town (<see cref="TownBlocks.Town"/>) no regional look recolours the walls, so <see cref="WallColor"/> is theirs.
     /// </summary>
-    private static PlinthFront? PlinthFrontOf(BuildingTile tile, BuildingTypeMap types, int bi, ChunkGrid ground)
+    private static PlinthFront? PlinthFrontOf(BuildingTile tile, BuildingTypeMap types, int bi, ChunkGrid ground, float depth)
     {
         var b = tile.Buildings[bi];
         if (b.Kind == BuildingKind.Garage || types.PartOf(bi) != BuildingPart.None || types.CastleOf(bi) >= 0
@@ -242,6 +250,8 @@ public static partial class BuildingMeshBuilder
         var (storey, count) = Storeys(b);
         if (count <= 0 || storey <= 0f) return null;
         bool town = TownBlocks.Town(RegionalLooks.PlaceOf(tile, b));
+        // outside a town, footings under 3 m stay plain footings (#2777): most of them, and no wall walk for them
+        if (!town && (StoreyFootOff || depth < StoreyFoot.DressFrom)) return null;
         // the wall's own storey foot (#2777), as Build raised it, and its dressed footing: outside a town only that one
         bool plain = type == BuildingType.None;
         var (foot, raisedStorey, raisedCount, raised) = FacadeStoreys(tile, b, ground, storey, count, plain, new(), new());
