@@ -264,6 +264,34 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
     return c;
 }
 
+// A wall run's length where the vertex knows it (#3052): a town dress's run (1-5) and a regional stone house's (9, 10,
+// 11, 15) carry it in relief_len; 0 elsewhere (a plain wall's is unknown, a barn's relief_len is its place).
+float known_run(int reg, int dress, float run_len) {
+    if (reg == 0 && dress >= 1 && dress <= 5) return run_len;
+    if ((reg == 9 || reg == 10 || reg == 11 || reg == 15) && run_len < 998.5) return run_len;
+    return 0.0;
+}
+
+// Where a window's folded shutters may stand along a wall run (#3052): x the first metre clear of the quoins at its start,
+// y the last before those at its far end (0: the run's end is unknown, as on a plain wall). The quoins are the widest
+// stone of town_dress's historic dress (3) and lowland_wall's and engadin_wall's houses, plus a hand's breadth.
+vec2 shutter_clear(int reg, int dress, float run_len) {
+    float run = known_run(reg, dress, run_len);
+    float q = 0.0;
+    if (reg == 0) {
+#ifdef STYLE_REAL
+        if (dress == 3) q = 0.55;
+#else
+        if (dress == 3) q = 0.92;
+#endif
+        if (run <= 4.0) q = 0.0;   // town_dress puts none on a run this short
+    } else if (run > 2.0) {
+        q = reg == 10 ? 0.55 : reg == 15 ? 0.62 : 0.60;
+    }
+    float margin = q > 0.0 ? 0.08 : 0.0;
+    return vec2(q + margin, run > 0.0 ? run - q - margin : 0.0);
+}
+
 // --- a town block's dress (#2459) -------------------------------------------------------------
 // BuildingMeshBuilder.Relief: 1 modern (nothing on the walls, a slab edge at the roof), 2 interwar (flat window
 // surrounds, a plain string course over the ground floor), 3 historic (moulded surrounds under a keystone lintel, a
@@ -1765,14 +1793,20 @@ void fragment() {
         // a hall venue's ground storey (BlindGroundFlag, #1250) has no windows; the storeys above keep theirs
         bool windowed = facade.y > 0.35 && garage_flag < 2.5 && !(garage_flag > 0.1 && garage_flag < 0.5 && facade.y < 1.0)
             && (reg < 4 || reg >= 7 && !barn_part); // a granary, barn or rustico has none (#2283), nor a farmhouse's barn (#2529)
+        // a window only where its opening fits on the run (#3052): none cut by the run's end, none on the jog between two
+        // houses' fronts (a sliver a few decimetres wide that showed a strip of window and shutter at the joint)
+        float run_m = known_run(reg, int(relief_dress + 0.5), relief_len);
+        windowed = windowed && (run_m <= 0.0 || cell.x * window_spacing + hi.x <= run_m && cell.x * window_spacing + lo.x >= 0.0);
 
         // shutters on some houses, not on blocks of flats or a church: one paint a house; a row house's own (#2711: its
-        // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else a 24 m cell's
+        // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else the building's own, from its baked colour
+        // and its storey height as the realistic style's rs_seed (a 24 m cell's split a house: #3052, a window with its
+        // shutter on one side only where the cell's edge ran between them)
         float house = garage_flag < -0.04 && garage_flag > -0.46 ? (-garage_flag - 0.05) / 0.4
 #ifdef STYLE_REAL
             : fract(rs_seed * 29.0);   // one house, one paint, however long
 #else
-            : hash(floor(pattern_xz(world_pos) / 24.0) + 0.37);
+            : fract(hash(floor(COLOR.rg * 96.0 + 0.5) + floor(COLOR.b * 96.0 + 0.5) * 0.37) + storey_h * 7.31);
 #endif
         bool shuttered = reg == 8 ? false   // a Bernese window band has none
             : reg == 15 || reg == 16 ? house < 0.3   // an Engadin window seldom has any
@@ -1785,6 +1819,13 @@ void fragment() {
 #endif
         float leaf_w = (hi.x - lo.x) * 0.5;
         float slats = fine_detail(0.075, px);
+        // both leaves or none (#3052): folded back, each must stand on this run, clear of the quoins at its ends; a leaf
+        // under a corner stone, or past the corner, showed one shutter squeezed against the quoins
+        if (shuttered) {
+            vec2 ends = shutter_clear(reg, int(relief_dress + 0.5), relief_len);
+            float u0 = cell.x * window_spacing;
+            shuttered = u0 + lo.x - leaf_w >= ends.x && (ends.y <= 0.0 || u0 + hi.x + leaf_w <= ends.y);
+        }
 
         // past the preset's LodPolicy.BuildingBoxFromM (from a 125 m cell's middle, so from 0.7 of it for a building
         // in its corner) the building is its far stand-in, which has no windows: they fade into the wall before, and
