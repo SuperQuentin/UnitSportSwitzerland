@@ -110,7 +110,7 @@ public partial class Structures : Node
 
     public static Structures Create(Node world, WorldOrigin origin, bool server, bool networked = false, Func<GlobalPos, float?>? pavingLift = null)
     {
-        var s = new Structures { Name = NodeName, _server = server, _origin = origin, _networked = networked, _pavingLift = pavingLift, _pavingGraded = pavingLift != null };
+        var s = new Structures { Name = NodeName, _server = server, _origin = origin, _networked = networked, _pavingLift = pavingLift, _pavingGraded = PavingSaves.GradedAfter(false, pavingLift != null) };
         world.AddChild(s);
         if (!server) Instance = s;
         return s;
@@ -728,9 +728,11 @@ public partial class Structures : Node
             bool migrated = EarthSaves.Structures(root);
             var store = System.Text.Json.JsonSerializer.Deserialize<Store>(root) ?? new Store();
             // a save from before the town paving's grade (#2673), under the earth frame: each structure moved with it, once
-            bool follow = !store.PavingGraded && _pavingLift != null;
-            _pavingGraded = store.PavingGraded || _pavingLift != null;
+            // (the untouched file kept as .pregrade first; no copy, no move)
+            bool follow = PavingSaves.MustFollow(store.PavingGraded, _pavingLift != null) && PavingSaves.KeepOriginal(_storePath);
+            _pavingGraded = follow || store.PavingGraded;
             int moved = 0;
+            float most = 0;
             foreach (var ss in store.Structures)
             {
                 var (ce, cn, ch) = ss.At.Lv95;
@@ -745,12 +747,16 @@ public partial class Structures : Node
                     // built long ago: grown
                     pieces.Add(new Placed { Piece = piece, Owner = sp.Owner, OwnerName = BackupOf(sp.Owner, sp.OwnerName), Damage = sp.Damage, BuiltAt = double.MinValue / 4 });
                 }
-                if (follow && FollowGrade(s, pieces)) moved++;
+                if (follow && FollowGrade(s, pieces) is { } d)
+                {
+                    moved++;
+                    most = Math.Max(most, Math.Abs(d));
+                }
                 PutStructure(s);
                 foreach (var placed in pieces) PutPiece(s, placed, false);
                 if (s.Pieces.Count == 0) DropStructure(s.Id);
             }
-            if (follow) GD.Print($"[build] {moved} structure(s) moved with the graded town paving (#2673)");
+            if (follow) GD.Print($"[build] {PavingSaves.Report("structure(s)", moved, store.Structures.Count, most, true, _storePath)}");
             _nextId = Math.Max(store.Next, _structures.Count > 0 ? _structures.Keys.Max() + 1 : 1);
             GD.Print($"[build] loaded {_structures.Count} structure(s) from {_storePath}{(migrated ? " (LV95: written back in Earth places)" : "")}");
             if (migrated || follow) Save();
@@ -762,9 +768,9 @@ public partial class Structures : Node
     /// any of their feet rose (or the least they sank), so no foot is buried deeper than it was built and the legs
     /// (<c>StructureVisuals.Legs</c>) reach down where the ground went lower. A structure with no grounded piece stays.
     /// </summary>
-    private bool FollowGrade(Structure s, List<Placed> pieces)
+    private float? FollowGrade(Structure s, List<Placed> pieces)
     {
-        if (_pavingLift is not { } lift) return false;
+        if (_pavingLift is not { } lift) return null;
         var at = s.WorldTransform(_origin);
         float? move = null;
         foreach (var p in pieces)
@@ -773,9 +779,9 @@ public partial class Structures : Node
             if (lift(_origin.ToGlobal(at * LocalTransform(p.Piece).Origin)) is not { } dy) continue;
             move = move is { } m ? Math.Max(m, dy) : dy;
         }
-        if (move is not { } d || d == 0) return false;
+        if (move is not { } d || d == 0) return null;
         s.Altitude += d;
-        return true;
+        return d;
     }
 
     private void Save()

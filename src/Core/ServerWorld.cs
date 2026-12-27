@@ -1114,8 +1114,11 @@ public partial class ServerWorld : Node3D, IOriginContainer
     private Func<GlobalPos, (float Ground, float Lift)?>? PavingLift() =>
         GameSettings.Current.Frame == WorldFrame.Earth ? place => _earth?.PavingAt(place) : null;
 
-    /// <summary>What the town paving's grade (#2673) moved the ground under a place, for the saves made before it; null in the flat world.</summary>
+    /// <summary>
+    /// What the town paving's grade (#2673) moved the ground under a place, for the saves made before it; null in the flat
+    /// world and with <c>--nopavinggrade</c>, so a save loaded there is neither moved nor marked graded.
+    /// </summary>
     private Func<GlobalPos, float?>? PavingLiftOfPlace() =>
-        GameSettings.Current.Frame == WorldFrame.Earth ? place =>
+        GameSettings.Current.Frame == WorldFrame.Earth && !Terrain.Leaves.LeafCollision.NoPavingGrade ? place =>
             (place.Body == BodyId.Earth ? _earth?.PavingLiftAt(place) : null) : null;
 }

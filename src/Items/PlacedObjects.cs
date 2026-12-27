@@ -205,7 +205,7 @@ public partial class PlacedObjects : Node
 
     public static PlacedObjects Create(Node world, WorldOrigin origin, bool server, bool networked = false, Func<GlobalPos, float?>? pavingLift = null)
     {
-        var p = new PlacedObjects { Name = NodeName, _server = server, _origin = origin, _networked = networked, _pavingLift = pavingLift, _pavingGraded = pavingLift != null };
+        var p = new PlacedObjects { Name = NodeName, _server = server, _origin = origin, _networked = networked, _pavingLift = pavingLift, _pavingGraded = Core.PavingSaves.GradedAfter(false, pavingLift != null) };
         world.AddChild(p);
         if (!server) Instance = p;
         return p;
@@ -718,15 +718,19 @@ public partial class PlacedObjects : Node
             bool migrated = Core.EarthSaves.Placed(root);
             var store = JsonSerializer.Deserialize<Store>(root) ?? new Store();
             // a save from before the town paving's grade (#2673), under the earth frame: each object moved with the ground under it, once
-            bool follow = !store.PavingGraded && _pavingLift != null;
-            _pavingGraded = store.PavingGraded || _pavingLift != null;
+            // (the untouched file kept as .pregrade first; no copy, no move; never in a check on a copy)
+            bool follow = !PlacedSaveCheck.Requested && Core.PavingSaves.MustFollow(store.PavingGraded, _pavingLift != null)
+                && Core.PavingSaves.KeepOriginal(_storePath);
+            _pavingGraded = follow || store.PavingGraded;
             int moved = 0;
+            float most = 0;
             foreach (var en in store.Objects)
             {
                 if (follow && _pavingLift!(en.At) is { } dy && dy != 0)
                 {
                     en.At = en.At.WithAlt(en.At.Alt + dy);
                     moved++;
+                    most = Math.Max(most, Math.Abs(dy));
                 }
                 // by name, so a reordered enum does not turn flags into photos
                 // the turn as saved is the place's east-up-south: a record keeps the grid's on the Earth (#1995)
@@ -738,7 +742,7 @@ public partial class PlacedObjects : Node
             foreach (var (id, name) in store.OwnerNames) _ownerNames[id] = name;
             _nextId = Math.Max(store.Next, _objects.Count > 0 ? _objects.Keys.Max() + 1 : 1);
             GD.Print($"[placed] loaded {_objects.Count} object(s) from {_storePath}{(migrated ? " (LV95: written back in Earth places)" : "")}");
-            if (follow) GD.Print($"[placed] {moved} object(s) moved with the graded town paving (#2673)");
+            if (follow) GD.Print($"[placed] {Core.PavingSaves.Report("object(s)", moved, store.Objects.Count, most, true, _storePath)}");
             if (PlacedSaveCheck.Requested)
             {
                 // a check on a copy (#1995): nothing written back
