@@ -46,6 +46,14 @@ public static class StoreyFoot
     }
 
     /// <summary>
+    /// Whether <see cref="Of"/> must give the floor whatever the ground: a wall too short to hold a raise and its top
+    /// <see cref="MinWall"/>, or the register's floors filling the height down to within <see cref="MinRaise"/> of the floor
+    /// (the foot is never higher than the top less them). Spares most houses the walk of their roofs' ground.
+    /// </summary>
+    public static bool OnTheFloor(int floors, float floorY, float maxY) =>
+        maxY - floorY < MinRaise + MinWall || floors > 0 && maxY - floorY - (floors * Storey + Attic) < MinRaise;
+
+    /// <summary>
     /// The storeys' foot as measured, before <see cref="Of"/>'s limits: the median eave less the storeys' height; NaN with
     /// no roof face. The bare-wall audit's line (#2777). Sorts both spans in place.
     /// </summary>

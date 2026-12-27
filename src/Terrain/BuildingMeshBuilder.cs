@@ -92,9 +92,11 @@ public static partial class BuildingMeshBuilder
         if (castles) AppendCastles(tile, types, v, c, f, ruins);
         // a base a little above the ground carried down to it; under a lifted wall, its facade's plinth (#2423)
         var faced = new FacadeSink();
+        long benchFoot = System.Diagnostics.Stopwatch.GetTimestamp();
         AppendFootings(tile, types, FootingsForRing(tile, ground, ringStride), v, c, f,
             ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced);
 
+        FootingTicks += System.Diagnostics.Stopwatch.GetTimestamp() - benchFoot;
         // the faced footings join the ruins: both carry facade frames of their own
         ruins.V.AddRange(faced.V); ruins.C.AddRange(faced.C); ruins.Uv.AddRange(faced.Uv);
         ruins.Uv2.AddRange(faced.Uv2); ruins.Frames.AddRange(faced.Frames);
@@ -444,8 +446,15 @@ public static partial class BuildingMeshBuilder
         // own place (#2697: a leaf's stand-in tile says nothing of it)
         bool regional = ontario == null && !StreetDressOff, townDress = ontario == null;
 
+        int benchBi = -1; long benchAt = 0;
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
+            if (BenchTicks != null)
+            {
+                long now = System.Diagnostics.Stopwatch.GetTimestamp();
+                if (benchBi >= 0) BenchTicks[benchBi] += now - benchAt;
+                benchBi = bi; benchAt = now;
+            }
             var b = tile.Buildings[bi];
             if (!Drawn(b) || rebuilt[bi]) continue;
             string canton = regional ? BuildingPlace.Canton(tile, bi) : "";
@@ -817,6 +826,7 @@ public static partial class BuildingMeshBuilder
             }
         }
 
+        if (BenchTicks != null && benchBi >= 0) BenchTicks[benchBi] += System.Diagnostics.Stopwatch.GetTimestamp() - benchAt;
         if (v != vertices.Length)
         {
             Array.Resize(ref vertices, v); Array.Resize(ref colors, v); Array.Resize(ref uvs, v);

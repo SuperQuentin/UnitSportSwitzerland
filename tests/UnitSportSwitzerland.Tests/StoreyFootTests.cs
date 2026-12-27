@@ -68,6 +68,17 @@ public class StoreyFootTests
     }
 
     [Fact]
+    public void A_solid_whose_floors_fill_its_height_stays_on_the_floor_without_its_ground()
+    {
+        Assert.True(StoreyFoot.OnTheFloor(2, 400f, 408f));     // two floors, 7.6 m of them in 8 m
+        Assert.True(StoreyFoot.OnTheFloor(0, 400f, 404f));     // too short for a raise and a wall over it
+        Assert.False(StoreyFoot.OnTheFloor(2, 400f, 420f));    // 12 m to spare: the ground decides
+        Assert.False(StoreyFoot.OnTheFloor(0, 400f, 420f));
+        // never wrong: where it says floor, Of says floor for any ground
+        Assert.Equal(400f, Foot(2, 400f, 408f, [407f, 407f], [380f, 380f]));
+    }
+
+    [Fact]
     public void A_footing_is_dressed_under_a_raised_foot_or_outside_a_town_from_three_metres()
     {
         Assert.True(StoreyFoot.Dressed(raised: true, town: true, deepest: 0f));

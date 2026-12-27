@@ -49,7 +49,8 @@ public static partial class BuildingMeshBuilder
     private static readonly float[] Dips = [0.25f, 0.5f, 0.75f];
 
     /// <summary>One piece of footing: the base edge's two ends, the ground under each, its building, how deep it goes, and whether it is a plinth wall.</summary>
-    internal readonly record struct Footing(Vector3 A, Vector3 B, float GroundA, float GroundB, int Building, float Below = FootingBelow, bool Plinth = false);
+    internal readonly record struct Footing(Vector3 A, Vector3 B, float GroundA, float GroundB, int Building, float Below = FootingBelow, bool Plinth = false,
+        int Triangle = -1);
 
     /// <summary>
     /// The ground a tile drawn at <paramref name="ringStride"/> shows, from its full grid: the footings are
@@ -67,9 +68,10 @@ public static partial class BuildingMeshBuilder
     /// A solid's wall bottoms: the horizontal edges of its wall triangles that stand on its base (both
     /// ends within 5 cm of <see cref="Building.MinY"/>), and those that do not (a wall that starts above
     /// its base: an annex on a ledge, an upper storey, a wall on a terrace), up to a storey above it. An
-    /// off-base edge is a bottom only if the wall is above it and no wall triangle is below it.
+    /// off-base edge is a bottom only if the wall is above it and no wall triangle is below it. <paramref name="triangles"/>,
+    /// when given, gets each edge's wall triangle, in step with the edges.
     /// </summary>
-    internal static List<(Vector3 P, Vector3 Q, bool OnBase)> BottomEdges(Building b, float upTo = 4f)
+    internal static List<(Vector3 P, Vector3 Q, bool OnBase)> BottomEdges(Building b, float upTo = 4f, List<int>? triangles = null)
     {
         var edges = new List<(Vector3, Vector3, bool)>();
         var seen = new Dictionary<(int, int, int, int, int, int), int>();
@@ -102,9 +104,12 @@ public static partial class BuildingMeshBuilder
                 var r = k == 0 ? d : k == 1 ? a : c;
                 float len = new Vector2(q.X - p.X, q.Z - p.Z).Length();
                 if (len < 0.05f) continue;
-                if (p.Y <= b.MinY + 0.05f && q.Y <= b.MinY + 0.05f) { edges.Add((p, q, true)); continue; }
+                if (p.Y <= b.MinY + 0.05f && q.Y <= b.MinY + 0.05f) { edges.Add((p, q, true)); triangles?.Add(t); continue; }
                 if (Mathf.Abs(p.Y - q.Y) < 0.05f && p.Y < b.MinY + upTo && r.Y > p.Y + 0.1f && seen[Key(p, q)] == 1)
+                {
                     edges.Add((p, q, false));
+                    triangles?.Add(t);
+                }
             }
         }
         return edges;
@@ -124,16 +129,19 @@ public static partial class BuildingMeshBuilder
     {
         var footings = new List<Footing>();
         if (ground == null) return footings;
+        var tris = new List<int>();
         float Ground(Vector3 p) { var (e, n) = tile.Id.Global(p.X, p.Z); return (float)ground.SampleMeshHeight(e, n); }
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             var b = tile.Buildings[bi];
             if (!Drawn(b)) continue;
             bool large = b.MaxY - b.MinY > SteppedFrom && RoofAreas(b).Plan >= LargeBuildings.Area;
-            var bottoms = BottomEdges(b, large ? float.MaxValue : 4f);
+            tris.Clear();
+            var bottoms = BottomEdges(b, large ? float.MaxValue : 4f, tris);
             var seated = large ? SeatedSteps(bottoms, Ground) : null;
-            foreach (var (p, q, onLowest) in bottoms)
+            for (int ei = 0; ei < bottoms.Count; ei++)
             {
+                var (p, q, onLowest) = bottoms[ei];
                 bool onBase = onLowest || seated?.Contains(StepOf(p)) == true;
                 // (higher than a storey over the base only a step of the building is a bottom)
                 if (!onBase && p.Y >= b.MinY + 4f) continue;
@@ -153,7 +161,7 @@ public static partial class BuildingMeshBuilder
                     float dip = 0;
                     foreach (float u in Dips)
                         dip = Mathf.Max(dip, Mathf.Lerp(a0, a1, u) - Ground(e0.Lerp(e1, u)));
-                    footings.Add(new Footing(e0, e1, a0, a1, bi, below + dip, onBase && gap > FootingMax));
+                    footings.Add(new Footing(e0, e1, a0, a1, bi, below + dip, onBase && gap > FootingMax, tris[ei]));
                 }
             }
         }
@@ -275,7 +283,8 @@ public static partial class BuildingMeshBuilder
     /// from the floor, so far under 0) and flag, in the wall's colour: the shader's stone plinth, cellar vents and
     /// semi-basement windows go on down to the ground (#2423). False when no wall triangle stands on the footing's edge: a
     /// footing is a piece of a wall's bottom edge (<see cref="Footings"/> cuts long ones every <see cref="FootingStep"/>), so its
-    /// ends lie on one of that triangle's edges, not only at its corners (#2777: long walls' footings stayed plain).
+    /// ends lie on one of that triangle's edges, not only at its corners (#2777: long walls' footings stayed plain). The
+    /// footing names its triangle; one without (-1) is looked for.
     /// </summary>
     private static bool AppendFacedFooting(Building b, PlinthFront front, Footing ft, FacadeSink sink)
     {
@@ -287,12 +296,13 @@ public static partial class BuildingMeshBuilder
             return (u + e * s - p).LengthSquared() < 1e-4f;
         }
         static bool Both(Vector3 p, Vector3 q, Vector3 u, Vector3 w) => On(p, u, w) && On(q, u, w);
-        for (int t = 0; t < b.TriangleCount; t++)
+        int from = ft.Triangle >= 0 ? ft.Triangle : 0, to = ft.Triangle >= 0 ? ft.Triangle + 1 : b.TriangleCount;
+        for (int t = from; t < to; t++)
         {
             var run = front.Runs[t];
             if (run.Length <= 0f) continue;
             var (a, c, d) = b.Tri(t);
-            if (!Both(ft.A, ft.B, a, c) && !Both(ft.A, ft.B, c, d) && !Both(ft.A, ft.B, d, a)) continue;
+            if (ft.Triangle < 0 && !Both(ft.A, ft.B, a, c) && !Both(ft.A, ft.B, c, d) && !Both(ft.A, ft.B, d, a)) continue;
             float flag = run.Scale == 0f ? BlankWallFlag
                 : front.Semi != null && front.Semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)) ? (front.Dressed ? RaisedSemiFlag : SemiBasementFlag)
                 : front.Dressed ? RaisedFootFlag : 0f;

@@ -87,6 +87,10 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     internal static long FootTicks;
 
+    /// <summary>For <c>--storeyfootbench</c>: ticks of the footings' pass, and of each building's pass in Build (null: not timed).</summary>
+    internal static long FootingTicks;
+    internal static long[]? BenchTicks;
+
     /// <summary>The drawn ground at a tile-local point.</summary>
     private static float GroundAt(BuildingTile tile, ChunkGrid ground, float x, float z)
     {
@@ -119,7 +123,8 @@ public static partial class BuildingMeshBuilder
     private static (float Foot, float Storey, int Count, bool Raised) FacadeStoreys(BuildingTile tile, Building b, ChunkGrid? ground,
         float storey, int count, bool plain, List<float> eaves, List<float> grounds)
     {
-        if (StoreyFootOff || ground == null || !plain || storey <= 0f || count <= 0 || b.Kind == BuildingKind.Garage) return (b.FloorY, storey, count, false);
+        if (StoreyFootOff || ground == null || !plain || storey <= 0f || count <= 0 || b.Kind == BuildingKind.Garage
+            || StoreyFoot.OnTheFloor(b.Floors, b.FloorY, b.MaxY)) return (b.FloorY, storey, count, false);
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         float foot = FacadeFoot(tile, b, ground, float.MaxValue, eaves, grounds);
         FootTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;

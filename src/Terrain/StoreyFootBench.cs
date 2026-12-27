@@ -40,17 +40,41 @@ public static class StoreyFootBench
             var doors = Interiors.DoorWarden.Openable(tile, Interiors.BuildingFootprint.ComputeDoors(tile, roads, grid));
             double off = double.MaxValue, on = double.MaxValue, own = double.MaxValue;
             int vOff = 0, vOn = 0;
+            int nb = tile.Buildings.Count;
+            var bOff = new long[nb]; var bOn = new long[nb];
+            Array.Fill(bOff, long.MaxValue); Array.Fill(bOn, long.MaxValue);
+            long fOff = long.MaxValue, fOn = long.MaxValue;
             for (int r = 0; r < reps * 2; r++)
             {
                 bool with = r % 2 == 1;
                 BuildingMeshBuilder.StoreyFootOff = !with;
                 BuildingMeshBuilder.FootTicks = 0;
+                BuildingMeshBuilder.FootingTicks = 0;
+                BuildingMeshBuilder.BenchTicks = new long[nb];
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var mesh = BuildingMeshBuilder.Build(tile, doors, Styles.MeshDetail.High, grid, 1);
                 double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 if (with) own = Math.Min(own, BuildingMeshBuilder.FootTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
                 if (with) { on = Math.Min(on, ms); vOn = mesh?.Vertices.Length ?? 0; }
                 else { off = Math.Min(off, ms); vOff = mesh?.Vertices.Length ?? 0; }
+                var per = BuildingMeshBuilder.BenchTicks!;
+                for (int i = 0; i < nb; i++) { if (with) bOn[i] = Math.Min(bOn[i], per[i]); else bOff[i] = Math.Min(bOff[i], per[i]); }
+                if (with) fOn = Math.Min(fOn, BuildingMeshBuilder.FootingTicks); else fOff = Math.Min(fOff, BuildingMeshBuilder.FootingTicks);
+            }
+            BuildingMeshBuilder.BenchTicks = null;
+            // where the time goes: the footings' pass and the buildings' pass, and the buildings that cost the most more
+            double Ms(long t) => t * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            long sOff = 0, sOn = 0;
+            for (int i = 0; i < nb; i++) { sOff += bOff[i]; sOn += bOn[i]; }
+            GD.Print($"[storeyfootbench] {id}: footings {Ms(fOff):F1} -> {Ms(fOn):F1} ms, buildings' pass (sum of each one's least) {Ms(sOff):F1} -> {Ms(sOn):F1} ms");
+            var order = new List<int>();
+            for (int i = 0; i < nb; i++) order.Add(i);
+            order.Sort((x, y) => (bOn[y] - bOff[y]).CompareTo(bOn[x] - bOff[x]));
+            for (int k = 0; k < Math.Min(6, nb); k++)
+            {
+                int i = order[k];
+                var b = tile.Buildings[i];
+                GD.Print($"[storeyfootbench]   #{i} {b.Kind} floors {b.Floors} {b.TriangleCount} tris {b.MaxY - b.MinY:F0} m tall lift {b.FloorLift:F1}: {Ms(bOff[i]):F2} -> {Ms(bOn[i]):F2} ms");
             }
             GD.Print($"[storeyfootbench] {id}: {tile.Buildings.Count} buildings; mesh {off:F1} -> {on:F1} ms ({(on / off - 1) * 100:+0.0;-0.0}%),"
                 + $" the foot's own {own:F1} ms ({own / on * 100:F1}% of the build),"
