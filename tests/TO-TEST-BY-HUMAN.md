@@ -2841,6 +2841,10 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 - [ ] Watch a whole sung song, an instrumental one and a DJ night on the screens (`--concert 5`, `--concert 11`) → the crowd is on only when something happens there (a drop, the singer playing to them), never two such cuts running, and it does not feel missing
 - [ ] The drone and the far stand's wide in that program → they read as shots of the show, not as pictures of the crowd
 
+## Fences on banks (#3094)
+
+- [ ] Walk along a village or suburb street with banks beside it (Renens at LV95 2535188,1154775; a vineyard village above Lake Geneva) → fences and walls step down a bank in short pieces, each with its posts in the ground; none floats over a crest or sticks out of a bank, and no long gap looks odd where a piece was left out
+
 ## Concert frame rate, camera feeds and the frame cap ([#3115](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3115))
 
 - [ ] Walk and drive in meadows and on steep ground in Cartoon → the plainer ground (no grain by the vertex) is acceptable, nothing pops or cracks as you approach
