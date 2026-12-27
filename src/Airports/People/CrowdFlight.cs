@@ -27,6 +27,10 @@ public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, b
     public int FirstBag { get; init; }
     public int LastBag { get; init; }
     public int Belt { get; init; }
+    /// <summary>It flies from another building (#2977): the cabin there, of the plan's <see cref="TerminalPlan.Stations"/>; -1 for a flight of this one's own gates (else <see cref="Gate"/> is -1).</summary>
+    public int Cabin { get; init; } = -1;
+    /// <summary>What the way over there takes a passenger, from the cabin's door here to the gate there.</summary>
+    public const int Across = 15 * Minute;
 
     /// <summary>From when to when anybody of it may be in the building.</summary>
     public int From => Arrives ? DoorsOpen : Meant - 150 * Minute;
@@ -34,15 +38,16 @@ public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, b
     public const int Minute = 60000;
 
     /// <summary>
-    /// The flight in a terminal, by the same rule the boards use: the gate whose stand is the flight's, else the gate of its name;
-    /// null when it is another terminal's, carries no passengers or is cancelled.
+    /// The flight in a terminal, by the same rule the boards use: the gate whose stand is the flight's; for one of a dock its passengers
+    /// check in for here, the cabin there; else the gate of its name. Null when it is another terminal's, carries no passengers or is cancelled.
     /// </summary>
     public static CrowdFlight? Of(Flight f, TerminalPlan plan, DateTime start)
     {
         if (f.Cargo || f.Cancelled) return null;
         int gate = f.Stand == null ? -1 : plan.Gates.FindIndex(g => g.Stand == f.Stand);
-        if (gate < 0 && f.Gate != null) gate = plan.Gates.FindIndex(g => g.Ref == f.Gate);
-        if (gate < 0) return null;
+        int cabin = gate >= 0 || f.Stand == null || plan.Role == TerminalRole.Satellite ? -1 : plan.Stations.FindIndex(s => s.Way.Stands.Contains(f.Stand));
+        if (gate < 0 && cabin < 0 && f.Gate != null) gate = plan.Gates.FindIndex(g => g.Ref == f.Gate);
+        if (gate < 0 && cabin < 0) return null;
         int Ms(DateTime at) => (int)Math.Clamp((at - start).TotalMilliseconds, -1e9, 1e9);
         int At(FlightEventKind k) => f.At(k) is { } t ? Ms(t) : 0;
         return new CrowdFlight(f.Id, f.Arrives, gate, f.Aircraft.Seats, f.Border == BorderSide.Controlled)
@@ -50,7 +55,7 @@ public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, b
             Meant = Ms(f.Scheduled < f.Blocks ? f.Scheduled : f.Blocks),
             CheckInOpens = At(FlightEventKind.CheckInOpens), CheckInCloses = At(FlightEventKind.CheckInCloses), GateShown = At(FlightEventKind.GateShown),
             Boarding = At(FlightEventKind.Boarding), GateClosed = At(FlightEventKind.GateClosed), OffBlocks = At(FlightEventKind.OffBlocks),
-            FirstDesk = f.FirstDesk, Desks = f.Desks,
+            FirstDesk = f.FirstDesk, Desks = f.Desks, Cabin = cabin,
             DoorsOpen = At(FlightEventKind.DoorsOpen), FirstBag = At(FlightEventKind.FirstBag), LastBag = At(FlightEventKind.LastBag), Belt = f.Belt,
         };
     }

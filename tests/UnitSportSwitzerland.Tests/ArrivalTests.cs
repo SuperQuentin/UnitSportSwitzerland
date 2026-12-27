@@ -36,6 +36,23 @@ public class ArrivalTests
         Assert.Equal(ArrivalStop.None, ArrivalRules.Next(new PassengerRecord(), Geneva, gate, false));
     }
 
+    [Theory]
+    [InlineData("LSZH")]
+    [InlineData("LSGG")]
+    public void WhoLandsAtADockIsSentToItsTerminalForTheBag(string code)
+    {
+        var plans = PlannedTerminals.Airport(code).Terminals.Where(t => t.Plan is { Stations.Count: > 0 }).Select(t => t.Plan!).ToList();
+        var docks = plans.Where(p => p.Role == TerminalRole.Satellite).ToList();
+        Assert.NotEmpty(docks);
+        foreach (var dock in docks)
+        {
+            Assert.Equal(ArrivalStop.Cabin, ArrivalRules.Next(Arrived(true, true), dock, dock.Zones[0], false));
+            Assert.Contains("cabin", ArrivalRules.Say(ArrivalStop.Cabin, ArrivalStop.None, "Zurich", 0), StringComparison.Ordinal);
+        }
+        // and there is a belt where the cabins go
+        Assert.All(plans.Where(p => p.Role == TerminalRole.Main), p => Assert.NotEmpty(ArrivalRules.Belts(p)));
+    }
+
     [Fact]
     public void ItIsOverInTheStreet()
     {

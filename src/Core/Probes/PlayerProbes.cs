@@ -120,6 +120,7 @@ internal static class PlayerProbes
         if (Player.AirstairsCheck.Requested) w.Add(new Player.AirstairsCheck(w.Player));
         if (World.AirportCheck.Requested) w.Add(new World.AirportCheck(w.Player));
         if (Airports.Traffic.AirTrafficShots.Requested) w.Add(new Airports.Traffic.AirTrafficShots(w.Player));
+        if (Airports.Ramp.AirRampShots.Requested) w.Add(new Airports.Ramp.AirRampShots(w.Player));
         if (Airports.Traffic.AirTrafficBusy.Requested) w.Add(new Airports.Traffic.AirTrafficBusy(w.Player, () => w.Ground));
         if (Airports.Traffic.AirTrafficCheck.Role is { } airRole and not "server") w.Add(new Airports.Traffic.AirTrafficCheck(airRole, w.Player));
         if (Airports.Radio.AirRadioCheck.Role is { } radioRole and not "server") w.Add(new Airports.Radio.AirRadioCheck(radioRole, w.Player));
@@ -233,6 +234,7 @@ internal static class PlayerProbes
         if (World.Coasters.CoasterProbe.Requested) w.Add(new World.Coasters.CoasterProbe(w.Items));   // #2585
         if (Airports.Terminal.JetBridgeProbe.Role is not (null or "SERVER")) w.Add(new Airports.Terminal.JetBridgeProbe(w.Items));
         if (Airports.Passenger.PassengerProbe.Role != null) w.Add(new Airports.Passenger.PassengerProbe(w.Items));   // #2935
+        if (Airports.Terminal.ShuttleProbe.Role != null) w.Add(new Airports.Terminal.ShuttleProbe(w.Items));
         if (Airports.Passenger.AirportStayProbe.Role != null) w.Add(new Airports.Passenger.AirportStayProbe(w.Items));
         if (Airports.Terminal.TerminalNetProbe.Role != null) w.Add(new Airports.Terminal.TerminalNetProbe(w.Items));
         if (Airports.Landside.LandsideNetProbe.Role != null) w.Add(new Airports.Landside.LandsideNetProbe(w.Items));

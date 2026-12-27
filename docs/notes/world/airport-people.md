@@ -40,6 +40,10 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   solved to the handle (`GripId.Case`, `GripId.Cart`, `--gripcheck`).
 - **Stepping aside is each copy's own** and moves nobody's day: walkers keep right of who comes, all make room for a player, and who
   sits on a seat a player takes is not drawn.
+- **Who flies from a dock** (#2977) is in two crowds: in the terminal (`CrowdFlight.Cabin`) they check in, drop the bag, are searched and
+  ride away by the cabin `CrowdFlight.Across` (15 min) before they would be called; in the dock (`CrowdPlaces.Away`) they come out of it. Arrivals the
+  other way round, the belt is in the terminal. The two are not the same persons one by one, only the same flights.
+  To the dock beyond the border they go through the passports first (`CrowdCabin.Abroad`), from it before the belt.
 
 ## Commands
 
