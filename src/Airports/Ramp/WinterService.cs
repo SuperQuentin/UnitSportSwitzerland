@@ -147,7 +147,7 @@ public sealed class Ploughs
             var sweep = new RampWay(start, RampRouter.Joined(arcs), Lorry.Speed);
             // straight out of the row as far as there is room, or its blade meets the next one's
             RampWay? out_ = null, home = null;
-            if (column) (out_, home) = (By(ref gather, Park[Slot(i)], start, 80), By(ref part, sweep.End, Park[Slot(i)], -80));
+            if (column) (out_, home) = (By(ref gather, Park[Slot(i)], start, 80, i), By(ref part, sweep.End, Park[Slot(i)], -80, i));
             if ((out_ ??= _roads.Way(Lorry, Park[Slot(i)], start, 13, 6, ServiceReach.Runway) ?? _roads.Way(Lorry, Park[Slot(i)], start, 6, 6, ServiceReach.Runway)) == null) { Why = $"lorry {i} out: {_roads.Why}"; return []; }
             if ((home ??= _roads.Way(Lorry, sweep.End, Park[Slot(i)], 6, 14, ServiceReach.Runway)) == null) { Why = $"lorry {i} home: {_roads.Why}"; return []; }
             places.Add(Park[Slot(i)]);
@@ -168,15 +168,22 @@ public sealed class Ploughs
         return Drive(back, homes, runs.Max(x => x.Ends) + 2) ? runs : [];
 
         // all by the same way: from the first one's a little out of the row, to the first one's a little before it
-        RampWay? By(ref RampPose? over, RampPose from, RampPose to, float at)
+        RampWay? By(ref RampPose? over, RampPose from, RampPose to, float at, int i)
         {
+            // round those that still stand in the row as it leaves, or are back in it as it comes
+            bool Free(RampBox box)
+            {
+                for (int j = at > 0 ? i + 1 : 0; j < (at > 0 ? n : i); j++)
+                    if (new RampBox(Park[Slot(j)], Lorry.Rear, Lorry.Front, Lorry.WidthMost).Touches(box, 0.6f)) return false;
+                return true;
+            }
             if (over is not { } q)
             {
-                if (_roads.Way(Lorry, from, to, 6, 14, ServiceReach.Runway) is not { } first || first.Length < 200) return null;
+                if (_roads.Way(Lorry, from, to, 6, 14, ServiceReach.Runway, also: Free) is not { } first || first.Length < 200) return null;
                 over = first.At(at > 0 ? at : first.Length + at);
                 return first;
             }
-            if (_roads.Way(Lorry, from, q, 6, 0, ServiceReach.Runway) is not { } one || _roads.Way(Lorry, q, to, 0, at > 0 ? 6 : 14, ServiceReach.Runway) is not { } two) return null;
+            if (_roads.Way(Lorry, from, q, 6, 0, ServiceReach.Runway, also: Free) is not { } one || _roads.Way(Lorry, q, to, 0, at > 0 ? 6 : 14, ServiceReach.Runway, also: Free) is not { } two) return null;
             return new RampWay(from, RampRouter.Joined([.. one.Arcs, .. two.Arcs]), Lorry.Speed);
         }
 

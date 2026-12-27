@@ -366,7 +366,7 @@ public sealed partial class AirportTraffic
             if (at < down) continue;
             // nothing to land for any more: half an hour late already
             if (at > down.AddMinutes(30)) { _due.RemoveAt(i--); continue; }
-            if (Waiting(8) || !Room(at, rail) || AtWork(use.Runway, at, rail)) continue;
+            if (Waiting(8 + Closed()) || !Room(at, rail) || AtWork(use.Runway, at, rail)) continue;
             if (!Free(stand, null) && (_all.FirstOrDefault(a => a.Stand == stand && a.Phase == TrafficPhase.Parked) is not { Departure: { } d } || d.Blocks > at.AddSeconds(-60)))
             {
                 // its stand will not be free: another, or it waits further out

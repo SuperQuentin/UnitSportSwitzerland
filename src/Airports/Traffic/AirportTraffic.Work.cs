@@ -62,7 +62,7 @@ public sealed partial class AirportTraffic
         if (Now < _workLook) return;
         _workLook = Now.AddSeconds(5);
         double now = Clock(Now);
-        _works.RemoveAll(w => now > w.Until + 7200);
+        _works.RemoveAll(w => now > w.Until + 1600);
         if (SnowDue is var due && due != _cleared)
         {
             _cleared = due;
@@ -120,6 +120,17 @@ public sealed partial class AirportTraffic
         _works.Add(w);
         _lent.Add(w);
         return true;
+    }
+
+    /// <summary>
+    /// How long everybody has had to wait for a runway that was lent, minutes: whoever leaves has not been passed over by those who land, and goes before
+    /// them only after that much more.
+    /// </summary>
+    private double Closed()
+    {
+        double now = Clock(Now);
+        foreach (var w in _works) if (now > w.From && now < w.Until + 1500) return (Math.Min(now, w.Until) - w.From) / 60 + 2;
+        return 0;
     }
 
     /// <summary>From over the threshold until it is well off the runway, s.</summary>
