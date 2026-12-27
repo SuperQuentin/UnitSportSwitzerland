@@ -247,6 +247,9 @@ public static class BuildingFootprint
     /// <summary>What a main door gives up to stand elsewhere on its own wall, where the wall is high enough (#3070).</summary>
     private const float SlidePenalty = 0.3f;
 
+    /// <summary>How far a low building's main door may stand over its wall, m, where no wall of it is a door high (#3070): a shed keeps its way in.</summary>
+    private const float LowShedSlack = 0.25f;
+
     /// <summary>Metres: how far in front of a door the ground is read (#1417), and the most of a wide door's half width that is spread to the jambs.</summary>
     public const float FrontReach = 0.8f, MaxJambReach = 1.5f;
 
@@ -732,6 +735,16 @@ public static class BuildingFootprint
             if (at is not { } stands || score <= bestScore) continue;
             (door, main, found, bestScore) = (stands, candidate, true, score);
         }
+        // a shed low all round: no wall of it is a door high, but nearly; the lowest door one walks through (MinDoorHeight)
+        // stands a hand over its wall rather than the shed being shut
+        if (!found)
+            foreach (var candidate in ranked.OrderByDescending(r => r.Score))
+            {
+                var d = candidate.Door;
+                if (!DoorOnWall(b, d) || WallOf().Fits(d.Position, d.Outward, d.Width, least - LowShedSlack, least - LowShedSlack) <= 0) continue;
+                (door, main, found) = (d with { Height = Math.Min(d.Height, least) }, candidate, true);
+                break;
+            }
         // the main door elsewhere on its wall run, nearest its middle first
         DoorSpot? Slid(Cand c)
         {

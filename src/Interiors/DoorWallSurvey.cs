@@ -55,7 +55,7 @@ internal static class DoorWallSurvey
                 if (!bad && glass <= DoorWall.Slack) continue;
                 var (e, n) = id.Global(d.Position.X, d.Position.Z);
                 lines.Add(string.Create(CultureInfo.InvariantCulture,
-                    $"{id.E}_{id.N}\t{d.Index}\t{b.Egid}\t{b.Kind}\t{d.Slot}\t{(d.Unit ? "unit" : d.Vehicle ? "vehicle" : "door")}\t{e:F1}\t{n:F1}\t{d.Position.Y:F2}\t{d.Outward.X:F2},{d.Outward.Z:F2}\t{d.Width:F2}\t{d.Height:F2}\t{missing:F2}\t{d.Span:F2}\t{d.FrontTop:F2}\t{glass:F2}\t{b.MaxY - b.MinY:F1}"));
+                    $"{id}\t{d.Index}\t{b.Egid}\t{b.Kind}\t{d.Slot}\t{(d.Unit ? "unit" : d.Vehicle ? "vehicle" : "door")}\t{e:F1}\t{n:F1}\t{d.Position.Y:F2}\t{d.Outward.X:F2},{d.Outward.Z:F2}\t{d.Width:F2}\t{d.Height:F2}\t{missing:F2}\t{d.Span:F2}\t{d.FrontTop:F2}\t{glass:F2}\t{b.MaxY - b.MinY:F1}"));
             }
         });
         var sb = new StringBuilder("tile\tindex\tegid\tkind\tslot\twhat\tE\tN\tsill\tout\twidth\theight\tmissing\tspan\tfrontTop\tglassMissing\tsolidH\n");
