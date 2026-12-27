@@ -1,0 +1,90 @@
+using System.IO.Compression;
+using System.Text.Json;
+using UnitSport.Airports.Landside;
+using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
+using Xunit;
+
+namespace UnitSport.Tests;
+
+/// <summary>
+/// The road signs of three real airports (#3096), over the roads their regions hold (<c>airport_roads_ICAO.json.gz</c>: those near the ways
+/// in, the kerbs and the car parks, thinned to 15 cm): whoever follows the signs alone comes to every terminal and every car park.
+/// </summary>
+public class AirportRealSignsTests
+{
+    private static AccessNetwork Network(JsonElement e)
+    {
+        static List<SitePoint> Line(JsonElement a)
+        {
+            var (list, x, y) = (new List<SitePoint>(), 0, 0);
+            for (int i = 0; i + 1 < a.GetArrayLength(); i += 2)
+            {
+                (x, y) = (x + a[i].GetInt32(), y + a[i + 1].GetInt32());
+                list.Add(new SitePoint(x / 10.0, y / 10.0));
+            }
+            return list;
+        }
+        var roads = e.GetProperty("roads").EnumerateArray().Select(r =>
+        {
+            int flags = r[4].GetInt32();
+            return new AccessRoad(Line(r[7]), (RoadClass)r[0].GetInt32(), r[1].GetSingle(), r[2].GetInt32(), r[3].GetInt32(), (flags & 1) != 0, r[5].GetSingle(), r[6].GetSingle(), (flags & 2) != 0, (flags & 4) != 0);
+        }).ToList();
+        var junctions = e.GetProperty("junctions").EnumerateArray().Select(j =>
+        {
+            var corners = Line(j[3]);
+            return new AccessJunction(Line(j[2])[0], j[1].GetDouble(), j[0].GetInt32(), j[4].EnumerateArray().Select(i => corners[i.GetInt32()]).Chunk(3).ToList());
+        }).ToList();
+        return new AccessNetwork(roads, junctions, Line(e.GetProperty("posts")));
+    }
+
+    private static AccessRoutes Planned(string icao, List<string> said)
+    {
+        using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_roads_{icao}.json.gz"));
+        using var data = JsonDocument.Parse(new GZipStream(file, CompressionMode.Decompress));
+        var near = Network(data.RootElement.GetProperty("near"));
+        var further = data.RootElement.TryGetProperty("far", out var far) ? Network(far) : new AccessNetwork([], [], []);
+        var site = PlannedTerminals.OwnSite(icao);
+        // (as the network is read in the game: a terminal gives way to a street through its corner)
+        foreach (var t in site.Terminals)
+            if (SitePassages.Cut(t.Outline.Outer, [.. near.Roads.Where(r => r is { Layer: 0, Bridge: false, Tunnel: false, Restricted: false, Drivable: true })
+                .Where(r => r.Line.Any(p => SiteGeometry.InRing(t.Outline.Outer, p))).Select(r => new SitePassages.Street(r.Line, r.Width / 2))]) is { } left)
+                (t.Outline.Outer, t.Round) = (left, []);
+        var routes = RoadSignPlan.Of(site, near, further, said.Add);
+        Assert.NotNull(routes);
+        return routes;
+    }
+
+    /// <param name="terminals">Those with a kerb and a check-in beside the one "airport" means.</param>
+    /// <param name="least">How many signs named each car park before #3096: none is lost.</param>
+    [Theory]
+    [InlineData("LSZH", 7, 2, "")]
+    [InlineData("LSGG", 7, 0, "P1=4 P2=1 P3=10 P11=16 P31-32=6 P43=11 P50=5 P51=4")]
+    [InlineData("CYXU", 6, 0, "P1=1 P2=1 P3=5 P4=7 P5=5")]
+    public void The_signs_alone_lead_to_every_terminal_and_every_car_park(string icao, int ways, int terminals, string least)
+    {
+        var said = new List<string>();
+        var routes = Planned(icao, said);
+        string all = string.Join("\n", said);
+        Assert.True(routes.Routes.Count == ways, $"{routes.Routes.Count} ways in\n{all}");
+        for (int r = 0; r < ways; r++) Assert.True(routes.DriveBySigns(r) == 0, $"way in {r} is lost at {routes.LostAt}\n{all}");
+        Assert.Equal(terminals, routes.Goals.Count(g => g.Kind == RouteGoalKind.Terminal));
+        Assert.True(routes.Goals.Count(g => g.Kind == RouteGoalKind.CarPark) >= 5);
+        for (int g = 1; g < routes.Goals.Count; g++)
+        {
+            Assert.Contains(routes.Signs, s => s.For.Contains(routes.Goals[g]));
+            for (int r = 0; r < ways; r++)
+            {
+                if (routes.Past.Contains((g, r))) continue;
+                Assert.True(routes.Partings.Any(p => p.Goal == g && p.Route == r) && routes.DriveBySigns(r, g) == 0, $"{routes.Goals[g]} by way in {r}, lost at {routes.LostAt}\n{all}");
+            }
+            // (somebody is led there, whoever comes past it)
+            Assert.Contains(routes.Partings, p => p.Goal == g);
+        }
+        foreach (string s in least.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var (label, count) = (s.Split('=')[0], int.Parse(s.Split('=')[1]));
+            Assert.True(routes.Signs.Count(x => x.For.Any(f => f.Label == label)) >= count, $"{label} has lost a sign");
+        }
+    }
+}

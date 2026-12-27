@@ -301,6 +301,48 @@ public class AirportRoutesTests
         for (int i = 0; i < routes.Routes.Count; i++) Assert.Equal(0, routes.DriveBySigns(i, 1));
     }
 
+    /// <summary>The kerb and its road are two surveys': the road that runs along it is its own, up to 25 m beside it, and no stub across it (#3096).</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    [InlineData(20)]
+    public void A_kerb_belongs_to_the_road_that_runs_along_it(double beside)
+    {
+        var (roads, junctions, kerb) = Town();
+        kerb = new SiteKerb { Line = [.. kerb.Line.Select(p => p - P(0, beside))], Terminal = kerb.Terminal };
+        // a link across the kerb that no road joins, as the survey has them between two decks
+        roads.Add(new AccessRoad([P(1602, 1298 - beside), P(1602, 1302 - beside)], RoadClass.Minor, 4));
+        var routes = new AccessRoutes(roads, junctions, kerb, []);
+        Assert.NotEmpty(routes.Routes);
+        for (int i = 0; i < routes.Routes.Count; i++) Assert.Equal(0, routes.DriveBySigns(i));
+        // (along the kerb's own street, not up the link)
+        Assert.All(routes.Routes, r => Assert.Equal(r[^2].Y, r[^1].Y, 1));
+    }
+
+    [Fact]
+    public void A_kerb_far_from_every_road_has_no_way_in()
+    {
+        var (roads, junctions, kerb) = Town();
+        var routes = new AccessRoutes(roads, junctions, new SiteKerb { Line = [.. kerb.Line.Select(p => p + P(0, 40))] }, []);
+        Assert.Empty(routes.Routes);
+    }
+
+    /// <summary>What lies in a car park and joins no road, and what only passes over it into a tunnel, does not hide the road that ends at it (#3096).</summary>
+    [Fact]
+    public void A_car_park_is_signed_to_the_road_that_ends_at_it()
+    {
+        var (roads, junctions, kerb) = Town();
+        var park = Park("P1", Box(1910, 860, 1990, 940));
+        roads.Add(new AccessRoad([P(1930, 880), P(1960, 880)], RoadClass.Minor, 4));
+        roads.Add(new AccessRoad([P(1500, 700), P(1950, 700), P(1950, 865)], RoadClass.Minor, 4, 1, 1, Bridge: true));
+        roads.Add(new AccessRoad([P(1950, 865), P(1950, 1100)], RoadClass.Minor, 4, 1, -1, Tunnel: true));
+        var routes = new AccessRoutes(roads, junctions, kerb, [], [park]);
+        Assert.Equal(routes.Routes.Count, routes.Partings.Count + routes.Past.Count);
+        Assert.NotEmpty(routes.Partings);
+        Assert.All(routes.Partings, p => Assert.True(p.Line[^1].DistanceTo(P(1900, 900)) < 1));
+        foreach (var p in routes.Partings) Assert.Equal(0, routes.DriveBySigns(p.Route, 1));
+    }
+
     /// <summary>A street on the ground through a building is no way in; over or under it, or along its wall, it is.</summary>
     [Fact]
     public void A_street_through_a_terminals_walls_is_closed()
