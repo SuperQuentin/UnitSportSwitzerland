@@ -108,7 +108,7 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
 
     private static BoxMesh PuffMesh() => _puff ??= new BoxMesh
     {
-        Size = new Vector3(0.12f, 0.12f, 0.12f),
+        Size = new Vector3(0.16f, 0.16f, 0.16f),
         Material = Styles.StyleKit.Figure(new StandardMaterial3D { AlbedoColor = DustColour }),
     };
 
@@ -128,7 +128,7 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
             Direction = Vector3.Up, Spread = 85f, InitialVelocityMin = 0.4f, InitialVelocityMax = 1.3f, Gravity = new Vector3(0, -1.5f, 0),
             ScaleAmountMin = 0.6f, ScaleAmountMax = 1.3f, ScaleAmountCurve = _puffShrink,
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
-            EmissionBoxExtents = new Vector3(BuildGrid.Cell / 2, 0.05f, edge ? 0.15f : BuildGrid.Cell / 2),
+            EmissionBoxExtents = new Vector3(BuildGrid.Cell / 2, 0.05f, edge ? 0.45f : BuildGrid.Cell / 2),
             Mesh = PuffMesh(), TopLevel = true,
         };
         AddChild(puff);
