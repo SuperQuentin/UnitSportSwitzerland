@@ -68,6 +68,24 @@ public static class SpokenWords
         return Cities.TryGetValue(city, out var own) && (l == StreetLanguage.German ? own.German : l == StreetLanguage.French ? own.French : "") is { Length: > 0 } name ? name : city;
     }
 
+    /// <summary>
+    /// A town as it stands in a sentence. French sentences all have it after "de", which its name changes: "de Londres",
+    /// "d'Athènes", "du Caire" (#3046). The other languages' words before a town never change.
+    /// </summary>
+    public static string Placed(string city, StreetLanguage l)
+    {
+        if (l != StreetLanguage.French || city.Length == 0) return city;
+        if (city.StartsWith("Le ", StringComparison.Ordinal)) return "du " + city[3..];
+        if (city.StartsWith("Les ", StringComparison.Ordinal)) return "des " + city[4..];
+        // (an accent is a sign of its own here: "Édimbourg" begins with an E)
+        string plain = city.Normalize(System.Text.NormalizationForm.FormD);
+        bool open = "AEIOU".Contains(char.ToUpperInvariant(plain[0])) || MuteH.Any(h => city.StartsWith(h, StringComparison.Ordinal));
+        return (open ? "d’" : "de ") + city;
+    }
+
+    // no spelling tells a mute h: these towns have it, all others ("de Hambourg", "de Hong Kong") do not
+    private static readonly string[] MuteH = ["Halifax", "Helsinki", "Heraklion", "Héraklion", "Ho Chi Minh", "Honolulu", "Hurghada", "Hyderabad", "Hyères"];
+
     // as the flight tables write it | German | French; empty: the same
     private static readonly Dictionary<string, (string German, string French)> Cities = """
         Algiers|Algier|Alger

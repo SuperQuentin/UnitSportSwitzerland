@@ -12,6 +12,9 @@ game still babbles.** The owner chooses one (last section); then one script run 
   minutes. The pauses come from the marks. A clip before a full stop is another recording (`-end`): the voice falls there.
 - **`SpokenWords`**: numbers, letters by their names, hours, and towns by each language's own name ("Londres", "Mailand"); the caption
   and the babble have that name too, the boards keep the flight tables' name.
+- **`SpokenWords.Placed`**: French sentences have every town after "de", so that word belongs to the town, not to the template: "d’Athènes",
+  "du Caire", "de Londres" (#3046), one clip each, and no pause can fall between. The caption uses the same method. A vowel and Le/Les are
+  seen on the name; a mute h ("d’Helsinki", but "de Hambourg") is not, and has a short list. German "nach/aus" and Italian "per/da" never change.
 - **`ClipTable`**: how long each clip is. The game carries the table (`src/Airports/Info/airport_voice.tsv`, not there yet), never the sounds.
 - **`SpokenBank`**: the sounds, in a folder with `clips.tsv`: `airport_voice` beside the game (an option of a build), or
   `user://voices/airport` (a download). Another voice's folder, or an older one, is refused with a warning.
@@ -32,10 +35,10 @@ Seven sentences (boarding, final call, gate change, delay to a time, delay in mi
 
 | | Clips | Seconds |
 |---|---|---|
-| French (Geneva) | 452 | 408 |
+| French (Geneva) | 452 | 433 |
 | German (Zurich) | 491 | 435 |
 | English (all three) | 554 | 467 |
-| **All** | **1497** | **1311, 22 minutes** |
+| **All** | **1497** | **1335, 22 minutes** |
 
 The seconds are a guess (14 letters a second). At Ogg quality 2, mono, 22 050 Hz, that is **about 11 MB**: 3.7 KB of header in every file
 and 4.4 KB a second, measured on noise shaped like speech. The chime is the game's own and needs no clip.

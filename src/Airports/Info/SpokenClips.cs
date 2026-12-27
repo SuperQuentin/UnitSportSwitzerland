@@ -70,7 +70,7 @@ public static class SpokenCut
                 {
                     0 => Name(airline, ClipKind.Airline),
                     1 => Spell(number),
-                    2 => Name(city, ClipKind.City),
+                    2 => Name(SpokenWords.Placed(city, l), ClipKind.City),
                     3 => Spell(place),
                     _ => call == InfoCall.DelayMinutes ? Minutes(time) : Clock(time),
                 };
@@ -131,7 +131,7 @@ public static class SpokenCut
                 {
                     foreach (var p in Line(call, l, airline, number, city, place, time ?? usual) ?? [])
                         // (the stand-ins above are listed only where they are really flown)
-                        if (p.Clip.Kind is not (ClipKind.Airline or ClipKind.City) || p.Clip.Say == airline && airlines.Contains(airline) || cities.Contains(p.Clip.Say)) all.TryAdd(p.Clip.File, p.Clip);
+                        if (p.Clip.Kind switch { ClipKind.Airline => airlines.Contains(airline), ClipKind.City => cities.Contains(city), _ => true }) all.TryAdd(p.Clip.File, p.Clip);
                 }
                 foreach (string a in airlines.Order(StringComparer.Ordinal)) Take(airline: a);
                 foreach (string c in cities.Order(StringComparer.Ordinal)) Take(city: c);

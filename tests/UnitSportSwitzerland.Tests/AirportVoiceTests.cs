@@ -34,7 +34,7 @@ public class AirportVoiceTests
     [Fact]
     public void ALineIsCutAsAirportsStitchIt()
     {
-        Assert.Equal("dernier appel pour le vol / Swiss / elle / ixe / un / zéro / un / trois / à destination de / Londres / porte / ah / cinq / deux.",
+        Assert.Equal("dernier appel pour le vol / Swiss / elle / ixe / un / zéro / un / trois / à destination / de Londres / porte / ah / cinq / deux.",
             Cut(InfoCall.FinalCall, StreetLanguage.French, "LX 1013", "Londres", "A52", ""));
         Assert.Equal("Swiss / Flug / Ell / Ix / sieben / nach / Rom / ist verspätet. / Neue Abflugzeit / vierzehn Uhr / fünfunddreissig.",
             Cut(InfoCall.Delay, StreetLanguage.German, "LX 7", "Rom", "", "14:35"));
@@ -45,6 +45,44 @@ public class AirportVoiceTests
         Assert.Null(SpokenCut.Line(InfoCall.Belt, StreetLanguage.Italian, "Swiss", "LX 7", "Roma", "1", ""));
         Assert.Null(SpokenCut.Line(InfoCall.Belt, StreetLanguage.English, "Swiss", "LX 7", "Rome", "1/2", ""));
         Assert.Null(SpokenCut.Line(InfoCall.DelayMinutes, StreetLanguage.English, "Swiss", "LX 7", "Rome", "", "120"));
+    }
+
+    [Theory]
+    [InlineData("Londres", "de Londres")]
+    [InlineData("Athènes", "d’Athènes")]
+    [InlineData("Édimbourg", "d’Édimbourg")]
+    [InlineData("İzmir", "d’İzmir")]
+    [InlineData("Helsinki", "d’Helsinki")]
+    [InlineData("Hambourg", "de Hambourg")]
+    [InlineData("Hanovre", "de Hanovre")]
+    [InlineData("Hong Kong", "de Hong Kong")]
+    [InlineData("Le Caire", "du Caire")]
+    [InlineData("Les Sables", "des Sables")]
+    [InlineData("La Havane", "de La Havane")]
+    [InlineData("Leeds", "de Leeds")]
+    public void FrenchPutsItsDeBeforeATown(string city, string said)
+    {
+        Assert.Equal(said, SpokenWords.Placed(city, StreetLanguage.French));
+        Assert.All([StreetLanguage.German, StreetLanguage.Italian, StreetLanguage.English], l => Assert.Equal(city, SpokenWords.Placed(city, l)));
+    }
+
+    /// <summary>Every town of every recorded week, though French is spoken at one airport only: caption and clips say the same.</summary>
+    [Fact]
+    public void NoFrenchSentenceHasABareDeBeforeAVowelOrAnArticle()
+    {
+        var library = new FlightLibrary(FlightLibrary.Recorded(typeof(AirportVoiceTests).Assembly));
+        string[] towns = [.. library.Airports.SelectMany(a => VoiceList.Names(library, a).Cities).Distinct()];
+        Assert.True(towns.Length > 100);
+        foreach (string town in towns)
+            foreach (var call in Enum.GetValues<InfoCall>())
+            {
+                string time = call == InfoCall.DelayMinutes ? "20" : "14:35";
+                string text = Announcer.Line(ClipTable.None, call, StreetLanguage.French, "Swiss", "LX 7", town, "A5", time).Text;
+                Assert.DoesNotMatch(@"(?i)\b(de|du|des) (le |les |[aeiouàâäéèêëîïıİôöùûü])", text);
+                string city = SpokenWords.City(town, StreetLanguage.French), placed = SpokenWords.Placed(city, StreetLanguage.French);
+                Assert.Contains($" {placed}", text);
+                Assert.Single(SpokenCut.Line(call, StreetLanguage.French, "Swiss", "LX 7", city, "A5", time)!, p => p.Clip.Kind == ClipKind.City && p.Clip.Say == placed);
+            }
     }
 
     [Theory]
