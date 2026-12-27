@@ -68,7 +68,7 @@ public partial class PassengerProbe
         pose = next.Track.At(AirTraffic.Clock);
         Me.DebugLaunch(Me.Origin!.ToWorld(GlobalPos.FromEcef(field.Frame.ToEcef(pose.X + 30, 4, -pose.Y))), Vector3.Zero);
         if (!await Until(() => next.Body is { } b && IsInstanceValid(b) && b.IsNodeReady(), 60)) { Expect(false, "its body"); return; }
-        Expect(await Sit(next.Body!, SeatPlan.First + 60), "seated in it");
+        Expect(await Sit(next.Body!, FreeRow(next.Body!, 0)), "seated in it");
         if (!await Until(() => Desk.DestinationText != null, 3)) { Expect(false, "no button in the seat"); return; }
         GD.Print($"{Log} '{Desk.DestinationText}': '{Desk.DestinationQuestion}', the doors open {next.Body!.DoorsOpen}, record {Desk.Record.Step}");
         var ui = Desk.GetNode<PassengerTravelUi>("PassengerTravelUi");
@@ -99,13 +99,26 @@ public partial class PassengerProbe
         return Me.Sitting && got == seat;
     }
 
+    /// <summary>The first seat of a row in the middle whose window and aisle seat (so far along it) are nobody's.</summary>
+    private static int FreeRow(VehicleBody plane, int aisle)
+    {
+        if (PassengerPlaces.CabinOf("v:" + plane.Name) is not var (crowd, seats)) return SeatPlan.First + 60;
+        for (int k = 0; k < seats.Rows; k++)
+            if (SeatPlan.First + (10 + k) % seats.Rows * seats.Across is var s && !crowd.Has(s) && !crowd.Has(s + aisle)) return s;
+        return SeatPlan.First + 60;
+    }
+
+    /// <summary>The row looked from: the same one all the way.</summary>
+    private int _row;
+
     /// <summary>From a window seat and an aisle seat, looking ahead: where the lens is in the cabin, and what it sees.</summary>
     private async Task Look(VehicleBody plane, string when)
     {
-        int across = PassengerPlaces.FlightOf("v:" + plane.Name)?.Seats.Across ?? 6;
+        int across = PassengerPlaces.CabinOf("v:" + plane.Name)?.Seats.Across ?? 6;
+        if (_row == 0) _row = FreeRow(plane, across / 2 - 1);
         foreach (var (name, k) in new[] { ("window", 0), ("aisle", across / 2 - 1) })
         {
-            bool sits = await Sit(plane, SeatPlan.First + 10 * across + k);
+            bool sits = await Sit(plane, _row + k);
             Expect(sits, $"{when}: in the {name} seat");
             if (!sits) continue;
             var ahead = -plane.GlobalBasis.Z;

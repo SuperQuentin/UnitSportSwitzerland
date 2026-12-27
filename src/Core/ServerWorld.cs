@@ -1071,7 +1071,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // a plain node: what stands under it keeps its place in the world when the origin moves
         var all = new Node { Name = "AirportSolids" };
         all.AddChild(new Airports.Terminal.AirportTerminals(ground, frame, BotsIn(frame), solidOnly: true, changed: earth != null ? earth.Redress : null));
-        if (earth != null) all.AddChild(new Airports.Airfield.AirfieldLook(ground, frame, earth.Leaves.HeightsOf, BotsIn(frame), solidOnly: true));
+        if (earth != null) all.AddChild(new Airports.Airfield.AirfieldLook(ground, frame, earth.Leaves.HeightsOf, earth.Leaves.Changes, BotsIn(frame), solidOnly: true));
         return all;
     }
 

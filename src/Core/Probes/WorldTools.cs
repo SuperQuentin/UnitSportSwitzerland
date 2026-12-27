@@ -241,6 +241,8 @@ internal static class WorldTools
                 // settled on the tiles, not a fixed time (#924), as the trailer director stages
                 TilesComplete = at => w.Earth != null ? w.EarthIdle() : (w.Chunks.SettledNear(at, 3) && w.Chunks.CompleteNear(at, 3)),
                 TilesStatus = () => w.EarthStatus(),
+                RoomsMissing = Airports.Terminal.AirportTerminals.RoomsMissing,
+                RoomsStatus = Airports.Terminal.AirportTerminals.RoomsStatus,
             };
         }),
         // --oldphoto (#2639): a queue of one, from an old photo's stand
@@ -251,6 +253,8 @@ internal static class WorldTools
             runner.GroundHeight = at => w.Ground is { } gr && gr.TryGetSurface(at, out float h) ? h : null;
             runner.TilesComplete = at => w.Earth != null ? w.EarthIdle() : (w.Chunks.SettledNear(at, 3) && w.Chunks.CompleteNear(at, 3));
             runner.TilesStatus = () => w.EarthStatus();
+            runner.RoomsMissing = Airports.Terminal.AirportTerminals.RoomsMissing;
+            runner.RoomsStatus = Airports.Terminal.AirportTerminals.RoomsStatus;
             runner.RunCommand = line => w.Chat()?.Send(line);
             runner.SpawnPuppet = spec => Movie.FilmPuppet.Spawn(w.World, w.Origin, spec);
             return runner;

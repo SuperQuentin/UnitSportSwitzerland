@@ -9,6 +9,7 @@ import numpy as np
 JOINTS = ["Head", "Neck", "Pelvis", "ShoulderL", "ShoulderR", "ElbowL", "ElbowR", "WristL", "WristR",
           "HipL", "HipR", "KneeL", "KneeR", "AnkleL", "AnkleR", "ToeL", "ToeR"]
 BODY, LIPS, STAGE, GUESS = 1, 2, 4, 8    # GUESS: joints made up (extend.py), never with BODY
+MIC_L, MIC_R = 16, 32                    # a hand microphone, in the rig's L or R hand (mic.py): the whole stretch it is held
 FRAME = np.dtype([("has", "u1"), ("conf", "u1"), ("joints", "<i2", (17, 3)), ("x", "<i2"), ("z", "<i2"), ("yaw", "<i2"),
                   ("shot", "<u2"), ("lips", "u1", 4), ("mood", "i1", 2), ("hands", "u1", 2)])
 assert FRAME.itemsize == 2 + 17 * 6 + 8 + 6 + 2

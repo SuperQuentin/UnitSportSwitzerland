@@ -356,7 +356,7 @@ public partial class ConcertCameras : Node3D
     private void BuildShotRigs()
     {
         int n = _rigs.Count;
-        _shotRigs = new ShotRigs { Count = n, MinView = new float[n], Operated = new bool[n], Wide = new bool[n], Frontal = new bool[n], FullOk = new bool[n], Off = new float[n * 3] };
+        _shotRigs = new ShotRigs { Count = n, MinView = new float[n], Operated = new bool[n], Wide = new bool[n], Frontal = new bool[n], FullOk = new bool[n], Crowd = new bool[n], Off = new float[n * 3] };
         _leadMark = _rigs.FirstOrDefault(r => r.OnArtist)?.Target(0) ?? Vector3.Zero;
         _stageRight = _plan.StagePoint(1, 0, 0) - _plan.StagePoint(0, 0, 0);
         var fwd0 = _plan.StagePoint(0, 0, 1) - _plan.StagePoint(0, 0, 0);
@@ -368,6 +368,7 @@ public partial class ConcertCameras : Node3D
         {
             var r = _rigs[i];
             _shotRigs.Wide[i] = i is 7 or 8 or 9;
+            _shotRigs.Crowd[i] = r.OnCrowd;
             if (!r.OnArtist) { _shotRigs.MinView[i] = float.PositiveInfinity; continue; }
             // from where it stands: a track's or a jib's nearest useful place, a wire cam's front arc, a fixed lens where it is
             float d = r.Kind switch
@@ -843,7 +844,7 @@ public partial class ConcertCameras : Node3D
     /// <summary>
     /// The auto-director (#885, #2501): the camera and the framing on air, the same on every peer from the shared beat, the song's own time
     /// and its vocal lane. While the lead sings (<see cref="ShotPicker"/>) the cuts are on them, closer and steadier for a tender song, and a
-    /// guest on the stage takes a share; otherwise the old rota. The two cuts after are prepared while this one runs: their cameras set off for
+    /// guest on the stage takes a share; otherwise round the cameras on the show. The two cuts after are prepared while this one runs: their cameras set off for
     /// the next framing as early as they can (#2597), and one still on its way at its cut is simply a moving shot. A camera somebody operates
     /// is never reframed or taken.
     /// </summary>
