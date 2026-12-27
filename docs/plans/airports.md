@@ -153,7 +153,7 @@ runway controller per airport: runway in use from the wind, separation, occupanc
 
 ### Wave 4: the big ones
 
-**14. Geneva.** The generator at GVA: several terminals and satellites, underground links, the border inside the building, the French sector. Fix rules, not the airport.
+**14. Geneva.** The generator at GVA: several terminals and satellites, underground links, the border inside the building, the French sector. Fix rules, not the airport. The way there by road and on foot is built (#2937, #2999: signs to every terminal and car park, walks over footbridges and through underpasses).
 
 **15. Zurich.** Its ground data first (not on the development PC today), then docks, the Skymetro, three runways and their hours.
 

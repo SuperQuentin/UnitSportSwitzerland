@@ -282,4 +282,16 @@ public class AirportRoutesTests
         Assert.Equal(routes.Routes.Count, routes.Partings.Count);
         for (int i = 0; i < routes.Routes.Count; i++) Assert.Equal(0, routes.DriveBySigns(i, 1));
     }
+
+    /// <summary>A street on the ground through a building is no way in; over or under it, or along its wall, it is.</summary>
+    [Fact]
+    public void A_street_through_a_terminals_walls_is_closed()
+    {
+        SiteTerminal[] halls = [new() { Id = "t", Outline = new SiteArea { Outer = [.. Box(0, 0, 100, 60)] } }];
+        var through = new AccessRoad([P(50, -40), P(50, 100)], RoadClass.Minor, 4);
+        Assert.True(AccessRoutes.Walled(through, halls));
+        Assert.False(AccessRoutes.Walled(through with { Layer = 1, Bridge = true }, halls));
+        Assert.False(AccessRoutes.Walled(through with { Tunnel = true }, halls));
+        Assert.False(AccessRoutes.Walled(new([P(-20, -1), P(120, -1)], RoadClass.Minor, 4), halls));
+    }
 }
