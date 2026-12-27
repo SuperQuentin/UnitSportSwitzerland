@@ -354,6 +354,6 @@ public partial class ConcertSongProbe : ChatProbe
         string mine = SongAt(t);
         Expect(same && mine == song, $"joining late, this peer holds A's set ({(same ? "the same" : $"{SetLine()} against {set}")}) and finds its song ({mine}, A {song})");
         if (same && mine == song) Say("joined ok");
-        await Follow(18, 18);
+        await Follow(19, 19);
     }
 }
