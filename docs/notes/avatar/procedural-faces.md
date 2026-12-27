@@ -27,6 +27,7 @@ Replaced the #394 face atlas (16×16 pixel faces drawn from text). Plan: `docs/p
   `TIME`. No CPU, nothing on the network, works in merged meshes (vehicles' drivers, a cabin full of
   passengers), which cannot have per-figure uniforms. Material uniform `face_idle` = 0 freezes it
   for stills (`--bodies`, `--models,<dir>`).
+- **Close-ups** (#3121): material uniform `face_fine` (1; the film uses 8) draws the same shapes and line weights on a finer grid, smooth edges for a face that fills the frame.
 - **State** (`FaceState`: open L/R, gaze, smile, jaw, wide/pucker, brow, blush, squint, special eyes
   Cross/Hearts/Spirals/Happy/Wink): an ARKit/VRM-shaped vector, so mic (#659), webcam (#660) and VR
   (#661) can map onto it. Three `instance uniform vec4` (`face_eyes`, `face_mouth`, `face_mood`) on

@@ -99,9 +99,12 @@ public static class SevenGatesScript
 
         Cut(2, "La Porte", 3, 4,
             [
-                Gate(-8), Jet(), .. People(16, 40, i => [
-                    At(-2, Vary(i, 1) * 4.6f, 2f - i * 0.75f + Vary(i, 2) * 0.4f, Vary(i, 3) * 14f, i % 3 == 0 ? Move.LookUp : Move.Stand, FaceExpression.Surprised),
-                    At(0.375 * (i % 8), Vary(i, 1) * 4.6f, 2f - i * 0.75f + Vary(i, 2) * 0.4f, Vary(i, 3) * 14f, i % 3 == 0 ? Move.LookUp : Move.PhoneUp)]),
+                Gate(-8), Jet(), .. People(48, 40, i => {
+                    // rows of six, each at its own spot: a crowd, and nobody inside anybody
+                    float x = (i % 6 - 2.5f) * 1.6f + Vary(i, 1) * 0.5f, z = 3f - i / 6 * 1.6f + Vary(i, 2) * 0.45f, heading = Vary(i, 3) * 14f;
+                    return [At(-2, x, z, heading, i % 3 == 0 ? Move.LookUp : Move.Stand, FaceExpression.Surprised),
+                            At(0.375 * (i * 5 % 8), x, z, heading, i % 3 == 0 ? Move.LookUp : Move.PhoneUp)];
+                }),
             ],
             new Key(0, W(0.6f, 1.5f, 8.5f), W(-1f, 5.2f, -10f), 24), new Key(6, W(-0.4f, 4.6f, 9.5f), W(-1f, 8f, -10f), 24))
             with
@@ -113,9 +116,12 @@ public static class SevenGatesScript
         Cut(3, "Les Huissiers", 7, 4,
             [
                 Gate(-20), Jet(), Falling(0.75, -1.5f, -6.5f, 176f, 6f), Falling(1.5, 1.9f, -9f, 186f, 6f), Falling(3.0, 0.2f, -2.8f, 180f, 2.4f),
-                .. People(12, 80, i => {
-                    float x = Vary(i, 1) * 3.4f, z = 1.5f - i * 0.55f, side = x < 0 ? -1f : 1f;
-                    double go = 0.5 + i * 0.27;
+                .. People(33, 80, i => {
+                    // three to a row, off the middle: the lens and the landing monsters stay clear
+                    int row = i / 3;
+                    float side = (i % 3) switch { 0 => -1f, 1 => 1f, _ => row % 2 == 0 ? -1f : 1f };
+                    float x = side * ((i % 3 == 2 ? 2.7f : 1.1f) + MathF.Abs(Vary(i, 1)) * 0.9f), z = 1.7f - row * 0.62f + Vary(i, 2) * 0.2f;
+                    double go = 0.3 + row * 0.15;
                     return [At(-2, x, z, Vary(i, 3) * 20f, Move.PhoneUp, FaceExpression.Shocked), At(go, x, z, 180f, Move.Flee, FaceExpression.Terrified),
                             At(go + 4.6, x + side * (1.6f + i % 3), z + 19f, 180f, Move.Stand)];
                 }),
@@ -126,8 +132,8 @@ public static class SevenGatesScript
         Cut(4, "Kai", 11, 3,
             [
                 Gate(-20), KaiBefore(At(-2, -36f, 0f, 90f, Move.Run, FaceExpression.Determined), At(6, 9f, -1.4f, 90f, Move.Run)),
-                .. People(14, 120, i => {
-                    float z = Vary(i, 1) * 4.4f, x = -20f + i * 2.6f;
+                .. People(54, 120, i => {
+                    float z = Vary(i, 1) * 4.4f, x = -42f + i * 1.1f;
                     z = z < 0 ? z - 3.4f : MathF.Max(z, 1.2f);   // clear of Kai and of the camera's own path
                     return [At(-2, x + 8f, z, 270f, Move.Flee, FaceExpression.Terrified), At(6, x - 24f, z, 270f, Move.Run)];
                 }),
@@ -168,7 +174,7 @@ public static class SevenGatesScript
             new Key(4.5, W(-0.35f, 1.85f, -1.75f), W(0.1f, 1.9f, -3.9f), 28)),
 
         Cut(8, "Prends-le", 22, 1, [KaiBefore(At(-2, -0.2f, -2.5f, 0f, Move.KneelLookUp, FaceExpression.Sad), At(0.55, -0.2f, -2.5f, 0f, Move.KneelLookUp, FaceExpression.Determined))],
-            new Key(0, W(0.1f, 1.02f, -3.75f), W(-0.2f, 1.08f, -2.5f), 40), new Key(1.5, W(0.05f, 1.02f, -3.6f), W(-0.2f, 1.08f, -2.5f), 44))
+            new Key(0, W(0.1f, 1.42f, -3.75f), W(-0.2f, 1.12f, -2.5f), 38), new Key(1.5, W(0.0f, 1.42f, -3.55f), W(-0.2f, 1.14f, -2.5f), 38))
             with { Captions = [new(0.55, 0.95, "J’accepte.")] },
 
         Cut(9, "La lame", 23, 1,
@@ -183,9 +189,9 @@ public static class SevenGatesScript
             [
                 Gate(-20, 0.62), Jet(0.6),
                 Figure("Kai", At(-2, -0.2f, -2.5f, 0f, Move.SwordAfter, FaceExpression.Determined), At(0, -0.2f, -2.5f, 0f, Move.SwordStrike), At(1.2, -0.2f, -3.1f, 0f, Move.SwordAfter)),
-                Figure("Collector", At(-9, 0.75f, -5.6f, 180f, Move.ClawRaise, blend: 0f), At(0.5, 0.75f, -5.6f, 180f, Move.Severed)),
-                Figure("Collector", At(-9, -2.3f, -8f, 172f, Move.Tilt, blend: 0f), At(0.53, -2.3f, -8f, 172f, Move.Severed)),
-                Figure("Collector", At(-9, 2.7f, -9f, 188f, Move.ClawRaise, blend: 0f), At(0.56, 2.7f, -9f, 188f, Move.Severed)),
+                Figure("Collector", At(-9, 0.75f, -5.6f, 180f, Move.ClawRaise, blend: 0f), At(0.5, 0.75f, -5.6f, 180f, Move.Severed), At(1.2, 0.75f, -5.6f, 180f, Move.Burn)),
+                Figure("Collector", At(-9, -2.3f, -8f, 172f, Move.Tilt, blend: 0f), At(0.53, -2.3f, -8f, 172f, Move.Severed), At(1.4, -2.3f, -8f, 172f, Move.Burn)),
+                Figure("Collector", At(-9, 2.7f, -9f, 188f, Move.ClawRaise, blend: 0f), At(0.56, 2.7f, -9f, 188f, Move.Severed), At(1.6, 2.7f, -9f, 188f, Move.Burn)),
                 On(-0.2f, 1.3f, -3.4f, () => new Leaned(new StrikeSlash(0.42) { Radius = 3.4f }, new Vector3(-68f, 0f, 14f))),
                 new(OverLake(0f, 70f, -300f), Lakeward, () => new Leaned(new StrikeSlash(0.5) { Radius = 170f }, new Vector3(0f, 0f, 32f))),
                 On(0, 0, 0, () => new ImpactLines(0.7, 0.8)),
@@ -198,9 +204,9 @@ public static class SevenGatesScript
             [
                 Gate(-20, -1.2), Jet(-3.8),
                 Figure("Kai", At(-3, -0.2f, -3.1f, 0f, Move.SwordAfter, FaceExpression.Determined)),
-                Figure("Collector", At(-9, 0.4f, -5.6f, 180f, Move.ClawRaise, blend: 0f), At(0.1, 0.4f, -5.6f, 180f, Move.Burn)),
-                Figure("Collector", At(-9, -2.3f, -8f, 172f, Move.Tilt, blend: 0f), At(0.35, -2.3f, -8f, 172f, Move.Burn)),
-                On(0.4f, 1.5f, -5.6f, () => new BurningShards(0.75)), On(-2.3f, 1.5f, -8f, () => new BurningShards(1.1)), Ash(260),
+                Figure("Collector", At(-9, 0.4f, -5.6f, 180f, Move.ClawRaise, blend: 0f), At(-3.2, 0.4f, -5.6f, 180f, Move.Severed), At(-2.6, 0.4f, -5.6f, 180f, Move.Burn)),
+                Figure("Collector", At(-9, -2.3f, -8f, 172f, Move.Tilt, blend: 0f), At(-3.1, -2.3f, -8f, 172f, Move.Severed), At(-2.4, -2.3f, -8f, 172f, Move.Burn)),
+                On(0.4f, 1.5f, -5.6f, () => new BurningShards(0.4)), On(-2.3f, 1.5f, -8f, () => new BurningShards(0.75)), Ash(260),
             ],
             new Key(0, W(2.3f, 0.7f, -1.4f), W(-0.7f, 1.7f, -5.2f), 26), new Key(3, W(2.0f, 0.8f, -0.8f), W(-0.7f, 2f, -5.2f), 26)),
 

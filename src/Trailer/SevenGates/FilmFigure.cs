@@ -102,6 +102,7 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
         {
             _material = StyleKit.Material(MaterialRole.Figure);
             _material.SetShaderParameter("face_idle", 0f);
+            _material.SetShaderParameter("face_fine", 8f);   // drawn lines, not pixels, when a face fills the frame
         }
         return _material;
     }
@@ -221,7 +222,10 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
         if (face != _face && !_collector)
         {
             _face = face;
-            FaceAnimator.Apply(_figure, FaceExpressions.Of(face));
+            var state = FaceExpressions.Of(face);
+            // the sheet's determined face grins; Kai's keeps its eyes and shuts its mouth
+            if (face == FaceExpression.Determined) (state.MouthKind, state.Smile, state.Jaw) = (FaceMouth.Flat, 0f, 0f);
+            FaceAnimator.Apply(_figure, state);
         }
         if (_collector) ShowCollector(t, joints);
     }

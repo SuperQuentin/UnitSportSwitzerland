@@ -8,7 +8,7 @@ namespace UnitSport.Trailer;
 // (a second figure on the same bones for the upper half) and burnt away.
 public sealed partial class FilmFigure
 {
-    private const float BurnSeconds = 3.2f;
+    private const float BurnSeconds = 6f;
 
     private readonly MeshInstance3D[] _parts = new MeshInstance3D[HumanMeshBuilder.GatePartCount];
     private ShaderMaterial? _lowerMat, _upperMat, _partMat;
