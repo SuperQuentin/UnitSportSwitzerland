@@ -101,7 +101,14 @@ public class StreetPassagesTests
     }
 
     [Fact]
-    public void ADeckThatStandsClearStaysAsItIs() => Assert.Empty(Through(Box(5, 9), Lane(new(8, 1, -20), new(8, 1, 30))));
+    public void ADeckThatStandsClearStaysAsItIs()
+    {
+        // (its base is the foot of its posts, beside the street)
+        Building Deck(float bottom) => new() { Kind = BuildingKind.Annex, MinY = 0, MaxY = 9, Triangles = Box(bottom, 9).Triangles };
+        var street = Lane(new(8, 0.5f, -20), new(8, 0.5f, 30));
+        Assert.Empty(Through(Deck(5), street));
+        Assert.Single(Through(Deck(3), street));
+    }
 
     [Fact]
     public void PiecesThatMeetInsideAreOneStreet()
