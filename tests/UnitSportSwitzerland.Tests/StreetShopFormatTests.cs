@@ -57,6 +57,7 @@ public class StreetShopFormatTests
         Assert.Equal(11, (int)ShopFrontKind.Post);
         Assert.Equal(25, (int)ShopFrontKind.Vacant);
         Assert.Equal(29, (int)ShopFrontKind.VillageShop);
+        Assert.Equal(30, (int)ShopFrontKind.Office);
     }
 }
 
@@ -98,6 +99,18 @@ public class StreetShopsRulesTests
         foreach (var p in RulesProfile.All) Assert.NotNull(p.Speech);
     }
 
+    /// <summary>#2715: about a third of the unmapped units under a city's tall blocks are offices; low houses, old towns and villages have none.</summary>
+    [Fact]
+    public void OfficesAreUnderACitysTallBlocksOnly()
+    {
+        int Of(SettlementClass place, int storeys) =>
+            Enumerable.Range(0, 2000).Count(i => UnitSport.Interiors.StreetShops.IsOffice(place, storeys, $"key{i}"));
+        Assert.InRange(Of(SettlementClass.CityCentre, 7) / 2000f, 0.30f, 0.40f);
+        Assert.Equal(0, Of(SettlementClass.CityCentre, 4));
+        Assert.Equal(0, Of(SettlementClass.CityCentre, 0));
+        foreach (var place in new[] { SettlementClass.OldTown, SettlementClass.Village, SettlementClass.MountainVillage }) Assert.Equal(0, Of(place, 7));
+    }
+
     [Fact]
     public void DrawsFollowThePlacesMix()
     {
@@ -134,5 +147,35 @@ public class StreetShopsRulesTests
         // what a front sells in play: a bakery is a grocery, a bank no shop
         Assert.Equal(UnitSport.Loot.ShopType.Grocery, UnitSport.Interiors.StreetShops.PlayShopOf(ShopFrontKind.Bakery));
         Assert.Equal(UnitSport.Loot.ShopType.None, UnitSport.Interiors.StreetShops.PlayShopOf(ShopFrontKind.Bank));
+    }
+
+    [Fact]
+    public void Shops_of_a_trade_close_by_show_different_words()
+    {
+        var bakeries = new[] { 0f, 30f, 65f, 200f }.Select((x, i) => (new Godot.Vector2(x, 0), i, ShopFrontKind.Bakery)).ToList();
+        Assert.Equal([0, 1, 0, 0], UnitSport.Interiors.StreetShops.SignVariants(bakeries));
+        // one building's two windows are one shop; a post office is always called that
+        Assert.Equal([0, 0], UnitSport.Interiors.StreetShops.SignVariants([(new(0, 0), 7, ShopFrontKind.Bakery), (new(9, 0), 7, ShopFrontKind.Bakery)]));
+        Assert.Equal([0, 0], UnitSport.Interiors.StreetShops.SignVariants([(new(0, 0), 1, ShopFrontKind.Post), (new(9, 0), 2, ShopFrontKind.Post)]));
+        foreach (var k in Enum.GetValues<ShopFrontKind>())
+            foreach (var l in Enum.GetValues<StreetLanguage>())
+                Assert.Equal(UnitSport.Interiors.StreetShops.Variants(k),
+                    Enumerable.Range(0, UnitSport.Interiors.StreetShops.Variants(k)).Select(v => UnitSport.Interiors.StreetShops.Word(k, l, v)).Distinct().Count());
+        // a long building's second window counts too: its far end stands beside the next bakery
+        Assert.Equal([0, 0, 1], UnitSport.Interiors.StreetShops.SignVariants(
+            [(new(0, 0), 1, ShopFrontKind.Bakery), (new(50, 0), 1, ShopFrontKind.Bakery), (new(70, 0), 2, ShopFrontKind.Bakery)]));
+        // four offices in a row are four professions
+        Assert.Equal([0, 1, 2, 3], UnitSport.Interiors.StreetShops.SignVariants(
+            Enumerable.Range(0, 4).Select(i => (new Godot.Vector2(i * 10f, 0), i, ShopFrontKind.Office)).ToList()));
+    }
+
+    [Fact]
+    public void Only_residential_side_streets_are_quiet()
+    {
+        Assert.True(UnitSport.Interiors.StreetShops.IsQuiet(SettlementClass.CityResidential, RoadClass.Minor));
+        Assert.False(UnitSport.Interiors.StreetShops.IsQuiet(SettlementClass.CityResidential, RoadClass.Major));
+        Assert.False(UnitSport.Interiors.StreetShops.IsQuiet(SettlementClass.OldTown, RoadClass.Minor));
+        Assert.Equal(0.5f, UnitSport.Interiors.StreetShops.UnnamedShare(SettlementClass.CityCentre, RoadClass.Minor));
+        Assert.Equal(1f, UnitSport.Interiors.StreetShops.UnnamedShare(SettlementClass.CityCentre, RoadClass.Road));
     }
 }
