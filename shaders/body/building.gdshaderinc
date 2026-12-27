@@ -102,6 +102,12 @@ float hash(vec2 p) {
     return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
+// A house's own number, 0..1, from its baked colour and its storey height: one choice for the whole house, the same on the
+// flat map and on Earth (#3052, #3089; a hash of a 24 m ground cell split a house at the cell's edge).
+float own_number(vec3 baked, float storey_h) {
+    return fract(hash(floor(baked.rg * 96.0 + 0.5) + floor(baked.b * 96.0 + 0.5) * 0.37) + storey_h * 7.31);
+}
+
 // How busy the building at p is: 0 nobody inside, up to 1.
 float occupancy(vec3 p) {
     float busy = 0.0;
@@ -867,9 +873,9 @@ bool ont_tower(int s) {
 }
 
 // A slab or apartment tower in brick rather than concrete (#2328): OntarioHouses' tower brick is warm, linear red 2.8
-// times its blue and up, its precast 2.1 and under.
-bool ont_brick_tower(int s, vec3 col) {
-    return (s == 9 || s == 15) && col.r > 2.45 * col.b;
+// times its blue and up, its precast 2.1 and under. A modern house (14) the same: its ranch brick 2.6 and up, its siding 2.3 and under.
+bool ont_warm_brick(int s, vec3 col) {
+    return (s == 9 || s == 14 || s == 15) && col.r > 2.45 * col.b;
 }
 
 // running bond of Canadian modular brick (0.20 x 0.067 m with its joint), each brick its own firing
@@ -911,12 +917,12 @@ vec3 ont_glass(vec2 q, vec2 lo, vec2 hi, bool lit) {
 
 // The facade of an Ontario building: col is the wall's colour, f the facade varying (u metres along, v storeys), sh the
 // storey height, count the window storeys, px metres a pixel spans. Writes how much is glass and what glows at night.
-vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, float busy, float house, inout float glass, inout vec3 glow SURF_ARG) {
+vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, float busy, inout float glass, inout vec3 glow SURF_ARG) {
     vec2 m = vec2(f.x, f.y * sh);                 // metres along and up the wall
     float wall_top = count * sh / 0.78;           // BuildingMeshBuilder.Storeys: the window storeys fill 0.78 of the solid
     // a flat-roofed slab, tower or block has no roof in that top 0.22: its storeys go up to a parapet
     if (s == 9 || s == 10 || s == 13 || s == 15 || s == 16) count = max(count, floor((wall_top - 0.8) / sh));
-    bool brick = ont_brick_style(s) || (s == 14 && house < 0.5) || ont_brick_tower(s, col);
+    bool brick = ont_brick_style(s) || ont_warm_brick(s, col);
     if (brick) col = ont_brick(col, m, px SURF);
     else if (s == 3 || s == 5 || s == 14) col = ont_siding(col, m, px SURF);
 #ifdef STYLE_REAL
@@ -1147,7 +1153,7 @@ vec3 ont_tower_far(int s, vec3 col, vec2 f, float sh, float count, float detail,
     if (clad) col = real_clad;
 #endif
     if (f.y >= max(count, floor((wall_top - 0.8) / sh)) - 0.05) return col;   // the parapet
-    if (ont_brick_tower(s, col)) col = col * 0.92;                            // brick's joints, averaged
+    if (ont_warm_brick(s, col)) col = col * 0.92;                            // brick's joints, averaged
     // the glass band up a storey, as fractions of it, and its share along the wall
     vec2 b = s == 9 ? vec2(0.95, sh - 0.45) / sh : s == 15 ? vec2(0.9, min(sh - 0.4, 2.2)) / sh
         : s == 16 ? vec2(0.28 / sh, 1.0) : vec2(0.0, 1.0);
@@ -1736,7 +1742,7 @@ void fragment() {
         vec3 oc = col;
         if (fade > 0.0) {
             oc = ontario_facade(ont, col, facade, max(wall_frame.z, 0.5), storey_count,
-                opx, busy, hash(floor(pattern_xz(world_pos) / 24.0) + 0.7), og, oglow SURF);
+                opx, busy, og, oglow SURF);
         }
         float fg = 0.0;
         vec3 fglow = vec3(0.0);
@@ -1806,7 +1812,7 @@ void fragment() {
 #ifdef STYLE_REAL
             : fract(rs_seed * 29.0);   // one house, one paint, however long
 #else
-            : fract(hash(floor(COLOR.rg * 96.0 + 0.5) + floor(COLOR.b * 96.0 + 0.5) * 0.37) + storey_h * 7.31);
+            : own_number(COLOR.rgb, storey_h);
 #endif
         bool shuttered = reg == 8 ? false   // a Bernese window band has none
             : reg == 15 || reg == 16 ? house < 0.3   // an Engadin window seldom has any
@@ -2010,7 +2016,7 @@ void fragment() {
     // that have a window grid. Drawn here rather than as geometry: every house in view gets them
     // for the cost of a few instructions, and they follow the facade frame the windows use.
     if (!garage_wall && !castle && world_lights > 0.0 && storey_count > 0.5 && detail < 0.6) {
-        float house = fract(sin(dot(floor(pattern_xz(world_pos) / 24.0), vec2(41.3, 17.9))) * 9731.7);
+        float house = fract(own_number(COLOR.rgb, max(wall_frame.z, 0.5)) * 17.0 + 0.31);   // apart from the shutters' choice
         float eave = storey_count - 0.05;
         if (house < 0.6 && facade.y > eave - 0.08 && facade.y < eave) {
             float f = fract(facade.x / 0.5);
