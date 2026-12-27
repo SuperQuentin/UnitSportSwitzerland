@@ -282,6 +282,10 @@ public partial class BuildTool : Node
                 }
         }
 
+        // standing on a floor, a piece that is no floor is offered on that storey, not on whatever lies below (#3092)
+        if (onPiece == null && OnStoodStorey(structures, player, from, fwd) is var (stood, spot))
+            (s, point, nothing) = (stood, spot, false);
+
         // The slot at the ray's end is often not the one meant (#2398): a structure holds a floor out over
         // an edge or through a gap, so floors chain in the air. Pieces that already give a valid slot keep it.
         bool floor = BuildGrid.ClassOf(Kind) == SlotClass.Floor;
@@ -310,6 +314,22 @@ public partial class BuildTool : Node
         string reason = tried.Why ?? Missing();
         var sId = alt?.S ?? s;
         return new BuildAim(reason.Length == 0, reason, sId?.Id ?? 0, tried.NewAt, tried.Piece, tried.World, false, default, tried.Distance);
+    }
+
+    /// <summary>The structure stood on and the spot meant on the storey stood on (<see cref="BuildPick.OnStorey"/>), or null.</summary>
+    private (Structure, Vector3)? OnStoodStorey(Structures structures, FootPlayer player, Vector3 from, Vector3 fwd)
+    {
+        foreach (var s in structures.All.Values)
+        {
+            var frame = s.WorldTransform(structures.Origin);
+            var local = frame.AffineInverse();
+            var feet = Num(local * player.GlobalPosition);
+            if (BuildPick.Standing(s.Grid, feet) is not { } level) continue;
+            var sight = new Sight(Num(local * from), Num(local.Basis * fwd), Reach);
+            return BuildPick.OnStorey(s.Grid, sight, feet, level, Reach, Kind, _mat) is { } p
+                ? (s, frame * new Vector3(p.X, p.Y, p.Z)) : null;
+        }
+        return null;
     }
 
     /// <summary>Aims at the slot the spot <paramref name="point"/> gives on <paramref name="s"/> (null: a new structure there), or at <paramref name="forced"/>.</summary>
