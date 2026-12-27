@@ -162,8 +162,8 @@ public partial class AirRamp : Node3D
         public RampPool? Pool;
         public Task<(RampPool Pool, List<RampYard>? Yards)?>? Pooling;
         public (double Day, List<string> Calls) Pooled = (double.NaN, []);
-        /// <summary>The buses' places, which the rows leave free; found once, before the first rows.</summary>
-        public ApronBuses? BusGround;
+        /// <summary>The buses, made once, before the first rows: those are tried on their roads, and then their day is planned round them.</summary>
+        public ApronBuses? Drivers;
         /// <summary>Those of the pool in its order; those and all that came out of a door; of these who is behind one again.</summary>
         public Vehicle[] Parked = [];
         public readonly List<Vehicle> All = [];
@@ -186,7 +186,6 @@ public partial class AirRamp : Node3D
         /// <summary>Their doors, decks and people.</summary>
         public BusRides? Rides;
         public BusCrowd? Crowd;
-        public ApronBuses? Drivers;
         public List<BusVisit> Visits = [];
         public ServiceView? Buses;
         /// <summary>Of each bus its number among the plain ones, which of those it is one of now, and its last move.</summary>
@@ -235,7 +234,7 @@ public partial class AirRamp : Node3D
             p.Pooled = (day, calls);
             var from = System.Diagnostics.Stopwatch.StartNew();
             // (a server too, though it plans no buses: its rows are everybody's)
-            var ground = p.BusGround ??= new ApronBuses(new ServiceRoads(site), bridges.BusDoors);
+            var ground = p.Drivers ??= new ApronBuses(new ServiceRoads(site), bridges.BusDoors);
             var next = RampPool.Of(new ServiceRoads(site), flights, day, Of, bridges.Standing(), ground);
             double took = from.Elapsed.TotalSeconds;
             var yards = pool?.Same(next) == true ? null : RampYard.Of(site, Of, bridges.Standing(), [.. next.Places.Select(v => v.Box)]);
@@ -265,7 +264,7 @@ public partial class AirRamp : Node3D
         })];
         p.Settle = 0;
         // the buses go round the rows
-        (p.Drivers, p.Visits) = (null, []);
+        p.Visits = [];
     }
 
     /// <summary>One that is behind a door.</summary>
@@ -656,7 +655,8 @@ public partial class AirRamp : Node3D
     /// <summary>The flights of the days round now, from a worker, whenever they may be others.</summary>
     private void Ask(Place p, double now)
     {
-        if (p.Asking is { IsCompleted: true } asked)
+        // (one at a time: the rows and the buses' day are found on the same roads)
+        if (p.Asking is { IsCompleted: true } asked && p.Pooling == null && p.Driving == null)
         {
             p.Asking = null;
             if (asked.IsCompletedSuccessfully) { p.Flights = asked.Result; PlanPool(p, now); }
@@ -690,15 +690,14 @@ public partial class AirRamp : Node3D
     /// <summary>The day's buses, by the flights alone: the day begins at three, when hardly anybody flies, so all plan the same one.</summary>
     private void PlanBuses(Place p, double now)
     {
-        if (p.Driving != null || Headless && !_wanted.Contains(p.Site.Code) || p.Bridges is not { } bridges) return;
+        if (p.Pooling != null || p.Driving != null || Headless && !_wanted.Contains(p.Site.Code)) return;
         double day = Math.Floor((now - 3 * 3600) / 86400) * 86400 + 3 * 3600;
         var (site, flights, had) = (p.Site, p.Flights, p.Visits);
-        var rows = p.Pool?.Places.Select(v => v.Box).ToList() ?? [];
-        p.Driving = Aside(() => BusesOf(p, site, bridges, flights, had, day, rows));
+        p.Driving = Aside(() => BusesOf(p, site, flights, had, day));
     }
 
     /// <summary>On a worker: null where they are the ones there are already.</summary>
-    private static (ServiceView, List<BusTrip>)? BusesOf(Place p, AirportSite site, SiteBridges bridges, IReadOnlyList<Flight> flights, List<BusVisit> had, double day, List<RampBox> rows)
+    private static (ServiceView, List<BusTrip>)? BusesOf(Place p, AirportSite site, IReadOnlyList<Flight> flights, List<BusVisit> had, double day)
     {
         var visits = new List<BusVisit>();
         foreach (var f in flights)
@@ -714,11 +713,8 @@ public partial class AirRamp : Node3D
         var gates = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var f in flights) gates[f.Id] = f.Gate;
         var from = System.Diagnostics.Stopwatch.StartNew();
-        if (p.Drivers == null)
-        {
-            p.Drivers = new ApronBuses(new ServiceRoads(site), bridges.BusDoors);
-            p.Drivers.Around(rows);
-        }
+        // they stand where the rows were tried; without a pool there are no flights either
+        if (p.Drivers == null) return null;
         var need = site.Stands.Where(p.Drivers.NeedsBus).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var plan = p.Drivers.Plan(visits.Where(v => need.Contains(v.Stand)), id => gates.GetValueOrDefault(id));
         GD.Print(FormattableString.Invariant($"[airramp] {site.Code}: {plan.Runs.Count} buses to {need.Count} stands, {p.Drivers.Left.Count} flights without, {p.Drivers.Kerbs.Count} kerbs, {p.Drivers.Park.Count} in the park, in {from.Elapsed.TotalSeconds:0.0} s{(plan.Runs.Count == 0 && p.Drivers.Left.Count > 0 ? ": " + p.Drivers.Left[0] : "")}"));

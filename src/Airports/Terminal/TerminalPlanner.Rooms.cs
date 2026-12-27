@@ -621,6 +621,9 @@ public static partial class TerminalPlanner
                 if (d.Kind is DoorKind.OneWay or DoorKind.Room or DoorKind.Gate or DoorKind.Apron)
                     Anchor(AnchorKind.Sign, d.From, d.At - d.Out * 0.25f, Turn.Facing(-d.Out), Math.Min(d.Width, 4), 0.1f, d.Height + 0.1f, d.Ref ?? (d.To >= 0 ? _zones[d.To].Kind.ToString() : null));
             }
+            // a hall of shops is where people lose the time: the flights beside the cabin they came with, not before its own board
+            if (_in.Role == TerminalRole.Satellite && _in.Stands.Count == 0 && _stations.Count > 0 && _doors[_stations[0].Door] is var cabin)
+                Table(cabin.From, cabin.At + new Vector2(-cabin.Out.Y, cabin.Out.X) * 5.5f, -cabin.Out, 4, Turn.Facing(-cabin.Out), 4, "departures");
             foreach (var l in _links.Where(l => l.Kind != LinkKind.Travelator))
             {
                 Anchor(AnchorKind.Sign, l.LowerZone, l.Frame.Out(new Vector2(0, -0.1f)), l.Frame.Yaw + MathF.PI, l.Width, 0.1f, 2.6f, $"to {_zones[l.UpperZone].Kind}");

@@ -33,15 +33,24 @@ tickets and who may pass (9).
   with a street are sized for the passengers of their docks too (`TerminalInput.Through`).
 - **Docks and their terminal** (`TerminalPlace.Ways`, #2977): every building without a street belongs to one terminal with one, the
   nearest of those with a third of the largest one's floor; one farther than `TerminalNorms.FarDock` (150 m) from all goes where the
-  most room is left. A building without gates takes part from 2,500 m2. Both get a `TerminalPassage`, the plan a `TerminalStation`: a cabin
+  most room is left. A building without gates takes part from 2,500 m2 where it touches two others: a hall of shops between
+  the docks (Zurich's Airside Center); one by itself has no way (Geneva's Terminal 2). Both get a `TerminalPassage`, the plan a `TerminalStation`: a cabin
   (`AnchorKind.Shuttle`, 6 x 6 m) past security, all of a terminal's side by side.
 - **The cabin** (`TerminalMotion.Shuttle`): there is one at each end, on one clock (the flights'), so doors shut and open at both together, every
   30 s, every minute for a far one. Nothing goes through the ground: half way along, `AirportTerminals.Shuttles.cs` puts who stands in one into the
   same place of the other, each copy of the game the bodies it has authority over. The hall at the other end is built during the ride; if it is
   not there in time the doors open again at this end. `TerminalShuttle` moves the door leaves and the lamps behind the windows.
-- **The dock beyond the border** (`TerminalPlace.Abroad`, #2977): no data says which gates are for flights abroad. Where a dock stands alone (over
-  `FarDock` from its terminal, `BorderDock` stands at its walls), the farthest one is (Zurich's Dock E): its terminal gets the border strip though it
+- **A pier with a side door is a dock** (`TerminalPlace.Pier`, #3007): a building with a street that touches a terminal of twice its floor, has stands,
+  and less than a third of the other's street, checks in over there. Geneva's Aile Est, 46 m of street against 185 m.
+- **Too small for a hall, no terminal** (`TerminalFit`, #3007): Zurich's G6, 30 x 27 m. `Settle` makes its stands remote and drops the gates and bridges at its
+  walls, on every network that comes in (`AirportSites`); a test that reads a fixture itself calls it too. Without it the schedule flew from stands no plan had a gate for.
+- **The schedule keeps to stands with a gate**: of two never used together the one the terminal has its gate for (`TerminalPlace.Served`).
+- **The docks beyond the border** (`TerminalPlace.Abroad`, #2977, #3007): no data says which gates are for flights abroad. Where a dock stands alone (over
+  `FarDock` from its terminal, `BorderDock` stands at its walls), the farthest one is (Zurich's Dock E): and so is every dock most of whose stands take wide-body
+  aircraft (E, F: Geneva's Aile Est and Satellites 30 and 40, as in reality). The terminal gets the border strip though it
   has no gate of its own, the cabin starts behind it (`TerminalPassage.Abroad`), and the schedule has its gates for flights abroad alone.
+- **Heard** (`TerminalSounds`, `TerminalMachineVoice`, #3007): a cabin's and a lift's doors, chime and ride, begun by the clock that moves them,
+  within 28 m of the camera; a cabin also rings 2.5 s before its doors shut.
 - **One name for a gate** (`TerminalPlace.BusGates`): the door a bus leaves from has the mapped bus gate's name, else its first stands' names,
   and `SiteFacilities` gives the schedule the same, so board, pass, sign and door agree in every building.
 - **A control tower in a terminal** (`TerminalTowers`, #2965): the outline is cut round the tower's foot (a notch or a hole) and
