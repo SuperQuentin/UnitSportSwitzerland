@@ -76,7 +76,7 @@ public partial class AirportInfoCheck : Node3D
         var ways = _info.Ways!;
         int trips = 0, lost = 0;
         foreach (var (level, at, from) in ways.Starts())
-            foreach (var t in ways.Targets.Where(t => WayPlan.Wanted(from, t))) { trips++; if (!WayReader.Find(ways, level, at, t.Id).Found) lost++; }
+            foreach (var t in ways.Targets.Where(t => WayPlan.Wanted(from, t, ways.LandAt(level, at)))) { trips++; if (!WayReader.Find(ways, level, at, t.Id).Found) lost++; }
         Expect(lost == 0, $"{trips} trips from the signs alone, {lost} lost");
 
         // a day of boards, set in letters
@@ -88,7 +88,7 @@ public partial class AirportInfoCheck : Node3D
             var when = now.AddMinutes(k * 61);
             foreach (var a in _plan.Of(AnchorKind.Board))
             {
-                var sheet = InfoBoard.Of(a.Ref).Sheet(book, _info.Place, when, AirportFlights.Mode, _info.Setting.Languages);
+                var sheet = InfoBoard.Of(plan, a).Sheet(book, _info.Place, when, AirportFlights.Mode, _info.Setting.Languages);
                 var m = new InfoMesh();
                 InfoLayout.Sheet(m, new InfoMesh.Face(Vector3.Zero, Vector3.Right, Vector3.Up), a.W, TerminalFootprint.BoardHeight(a.W), sheet);
                 sheets++;

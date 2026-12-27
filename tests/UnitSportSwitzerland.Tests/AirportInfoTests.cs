@@ -18,7 +18,7 @@ public class AirportInfoTests
         int trips = 0;
         var lost = new List<string>();
         foreach (var (level, at, from) in ways.Starts())
-            foreach (var t in ways.Targets.Where(t => WayPlan.Wanted(from, t)))
+            foreach (var t in ways.Targets.Where(t => WayPlan.Wanted(from, t, ways.LandAt(level, at))))
             {
                 trips++;
                 var trip = WayReader.Find(ways, level, at, t.Id);

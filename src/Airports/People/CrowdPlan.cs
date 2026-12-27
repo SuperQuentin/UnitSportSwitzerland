@@ -61,7 +61,14 @@ public sealed class CrowdPlan
     public static CrowdPlan Of(CrowdPlaces places, IEnumerable<CrowdFlight> flights, int from, int to)
     {
         // the places keep the ways they found
-        lock (places) return new Sim(places, flights, from, to).Run();
+        lock (places)
+        {
+            if (places.Other is not { } other) return new Sim(places, flights, from, to).Run();
+            // a terminal of two countries (#3027): each part has its own passengers, who use its desks, lanes and belts, and its own staff
+            var all = flights.ToList();
+            var (a, b) = (new Sim(places, all.Where(f => !f.Second), from, to).Run(), new Sim(other, all.Where(f => f.Second), from, to).Run());
+            return new CrowdPlan { People = [.. a.People, .. b.People], Props = [.. a.Props, .. b.Props] };
+        }
     }
 
     /// <summary>A number for every key of everybody: two peers with the same one see the same people.</summary>
@@ -1091,7 +1098,7 @@ public sealed class CrowdPlan
                             break;
                     }
             }
-            foreach (var a in _p.Plan.Anchors)
+            foreach (var a in _p.Plan.Anchors.Where(a => _p.Mine(a.Zone)))
             {
                 if (a.Kind is AnchorKind.TicketDesk or AnchorKind.RentalDesk && a.Ref is "1" or "3") Post(null, a, 0, -a.D / 2 - 0.32f, 0, CrowdAct.ClerkStands, -WarmUp, _end);
                 if (a.Kind == AnchorKind.InfoDesk) Post(null, a, 0, -0.1f, 0, CrowdAct.ClerkSits, -WarmUp, _end);

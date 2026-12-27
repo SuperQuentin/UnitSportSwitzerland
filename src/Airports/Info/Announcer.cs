@@ -76,8 +76,11 @@ public sealed class Announcer(StreetLanguage[] languages, InfoPlace site)
             {
                 var begin = c.At > free ? c.At : free;
                 if ((begin - c.At).TotalSeconds > Stale && c.Call != InfoCall.FinalCall) continue;
-                var lines = languages.Select(l => InfoWords.Call(c.Call, l, c.F.Airline.Name, c.F.Number, c.F.Other.City,
-                    c.Call == InfoCall.Belt ? site.Belt(c.F).ToString(CultureInfo.InvariantCulture) : site.Gate(c.F) ?? "",
+                // in the second country's part (#3027) its language comes first, and the gate or the belt is said with the sector
+                var sector = c.Call == InfoCall.Belt ? site.IsSectorBelt(site.Belt(c.F)) ? site.Second : null : site.GateSector(c.F);
+                string Of(StreetLanguage l, string place) => sector == null || place.Length == 0 ? place : $"{place}, {InfoWords.Sector(sector.Country, l)}";
+                var lines = InfoWords.Languages(languages, sector).Select(l => InfoWords.Call(c.Call, l, c.F.Airline.Name, c.F.Number, c.F.Other.City,
+                    Of(l, c.Call == InfoCall.Belt ? site.Belt(c.F).ToString(CultureInfo.InvariantCulture) : site.Gate(c.F) ?? ""),
                     c.Call == InfoCall.DelayMinutes ? c.F.Delay.ToString(CultureInfo.InvariantCulture) : c.F.LocalScheduled.Add(c.F.Blocks - c.F.Scheduled).ToString("HH:mm", CultureInfo.InvariantCulture))).ToArray();
                 double takes = Chime + lines.Sum(Spoken) + Breath * (lines.Length - 1);
                 _said.Add(new Announcement($"{c.F.Id} {c.Call} {site.Gate(c.F)}", c.Call, c.Area, c.At, begin, takes, lines));

@@ -179,19 +179,30 @@ public sealed class CrowdPlaces
     public int ToBorderOut { get; } = -1;
     public int ToBorderIn { get; } = -1;
 
-    public CrowdPlaces(TerminalPlan plan)
+    /// <summary>The same for the second country's part of a terminal of two (#3027); null where there is none, and there itself.</summary>
+    public CrowdPlaces? Other { get; }
+    private readonly string? _land;
+    /// <summary>Whether something in a zone is this part's own: the halls and all in them, but not the gates.</summary>
+    public bool Mine(int zone) => Plan.Second == null || zone < 0 || Plan.Zones[zone].Land == _land;
+
+    public CrowdPlaces(TerminalPlan plan) : this(plan, null) { }
+
+    private CrowdPlaces(TerminalPlan plan, string? land)
     {
         Plan = plan;
+        _land = land;
+        if (land == null && plan.Second is { } second) Other = new CrowdPlaces(plan, second.Country);
+        IEnumerable<TerminalAnchor> All(AnchorKind kind) => plan.Of(kind).Where(a => Mine(a.Zone));
         Walk = new TerminalWalk(plan, lifts: false);
         // the controls are passed in line only
         foreach (var a in plan.Anchors)
             if (a.Kind is AnchorKind.Queue or AnchorKind.Lane or AnchorKind.PassportBooth or AnchorKind.EGate)
                 Walk.Shut(a.Level, a.Frame, new Rect(-a.W / 2, -a.D / 2, a.W / 2, a.D / 2));
 
-        Desks = [.. plan.Anchors.Where(a => a.Kind is AnchorKind.Desk or AnchorKind.BagDrop).Select(Desk)];
+        Desks = [.. plan.Anchors.Where(a => a.Kind is AnchorKind.Desk or AnchorKind.BagDrop && Mine(a.Zone)).Select((a, i) => Desk(a, i + 1))];
         DeskCount = Desks.Length;
         InLines(Desks, "desks", 1.0f);
-        Lanes = [.. plan.Of(AnchorKind.Lane).Select(Lane)];
+        Lanes = [.. All(AnchorKind.Lane).Select(Lane)];
         InLines(Lanes, "security", 1.0f);
         BoothsOut = Booths(ZoneKind.PassportOut);
         BoothsIn = Booths(ZoneKind.PassportIn);
@@ -201,23 +212,23 @@ public sealed class CrowdPlaces
         ToBorderOut = Tail(BoothsOut);
         ToBorderIn = Tail(BoothsIn);
 
-        var streets = plan.Doors.Where(d => d.Kind == DoorKind.Entrance).ToList();
+        var streets = plan.Doors.Where(d => d.Kind == DoorKind.Entrance && Mine(d.From)).ToList();
         if (streets.Count == 0) streets = [.. plan.Doors.Where(d => d.Ref == "link")];
         Doors = [.. streets.Select(d => (Spot(d.Level, d.At - d.Out * 1.3f), Spot(d.Level, d.At + d.Out * 2.6f)))];
-        var hall = plan.Doors.FirstOrDefault(d => d.Ref == "arrivals");
+        var hall = plan.Doors.FirstOrDefault(d => d.Ref == "arrivals" && Mine(d.From));
         var from = hall?.At ?? (plan.Outline.Min + plan.Outline.Max) / 2;
         Exits = [.. Doors.OrderBy(d => (hall != null && d.Item1.Level != hall.Level ? 1000 : 0) + d.Item1.At.DistanceTo(from)).ThenBy(d => d.Item1.Id).Take(3)
             .Select(d => (d.Item1, d.Item2, Flow(d.Item1)))];
 
-        Kiosks = [.. plan.Of(AnchorKind.Kiosk).Select(a => Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.42f)), a.Yaw + MathF.PI)).Where(s => ToSecurity >= 0 && Reaches(ToSecurity, s))];
-        var rooms = plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0).Select(Visit).Where(v => v.Spots.Length > 0).ToList();
+        Kiosks = [.. All(AnchorKind.Kiosk).Select(a => Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.42f)), a.Yaw + MathF.PI)).Where(s => ToSecurity >= 0 && Reaches(ToSecurity, s))];
+        var rooms = plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0 && Mine(d.To)).Select(Visit).Where(v => v.Spots.Length > 0).ToList();
         LandVisits = [.. rooms.Where(v => v.Kind is not (ZoneKind.CarRental or ZoneKind.Lounge) && ToSecurity >= 0 && Reaches(ToSecurity, v.Spots[0]))];
-        Rentals = [.. plan.Of(AnchorKind.RentalDesk).Select(a => new CrowdVisit(ZoneKind.CarRental, [Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.45f)), a.Yaw + MathF.PI)]))
+        Rentals = [.. All(AnchorKind.RentalDesk).Select(a => new CrowdVisit(ZoneKind.CarRental, [Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.45f)), a.Yaw + MathF.PI)]))
             .Where(v => Exits.Any(e => Reaches(e.Flow, v.Spots[0])))];
-        Trolleys = [.. plan.Of(AnchorKind.Trolleys).SelectMany(a => new[] { 1, -1 }.Select(s => Spot(a.Level, a.Frame.Out(new Vector2(0, s * (a.D / 2 + 0.5f))), a.Yaw + (s > 0 ? MathF.PI : 0))))
+        Trolleys = [.. All(AnchorKind.Trolleys).SelectMany(a => new[] { 1, -1 }.Select(s => Spot(a.Level, a.Frame.Out(new Vector2(0, s * (a.D / 2 + 0.5f))), a.Yaw + (s > 0 ? MathF.PI : 0))))
             .Where(s => Walk.Free(s.Level, s.At))];
 
-        var seats = plan.Of(AnchorKind.Seat).Select(a => (a.Zone, Places: Seats(a))).ToList();
+        var seats = plan.Of(AnchorKind.Seat).Where(a => Mine(a.Zone)).Select(a => (a.Zone, Places: Seats(a))).ToList();
         var after = Lanes.Length > 0 ? Lanes[Lanes.Length / 2].Out : null;
         var home = after ?? (Doors.Length > 0 ? Doors[0].In : null);
         var beyond = BoothsOut.Length > 0 ? BoothsOut[BoothsOut.Length / 2].Out : null;
@@ -238,7 +249,8 @@ public sealed class CrowdPlaces
                 .Where(s => ToBorderOut >= 0 && Ways(ToBorderOut, after, s) || Gates.Any(g => !g.Abroad && g.Reached && Reaches(g.FlowId, s) && Way(g.FlowId, after, s) != null)
                     || Cabins.Any(c => c.Reached && Ways(c.FlowId, after, s))).Take(160)];
         }
-        Belts = [.. plan.Of(AnchorKind.Belt).Select((a, i) => Belt(a, int.TryParse(a.Ref, out int n) ? n : i + 1)).OrderBy(b => b.Number)];
+        // (numbered within the part, as the schedule's numbers are counted round there)
+        Belts = [.. All(AnchorKind.Belt).Select((a, i) => (A: a, N: int.TryParse(a.Ref, out int n) ? n : i + 1)).OrderBy(b => b.N).Select((b, i) => Belt(b.A, plan.Second == null ? b.N : i + 1))];
     }
 
     // ---- places ---------------------------------------------------------------------------------------------------------
@@ -279,12 +291,12 @@ public sealed class CrowdPlaces
 
     private CrowdServer Made(CrowdServer s) { Servers.Add(s); return s; }
 
-    private CrowdServer Desk(TerminalAnchor a)
+    private CrowdServer Desk(TerminalAnchor a, int nth)
     {
         float x = a.Kind == AnchorKind.BagDrop ? 0 : -0.12f;
         return Made(new CrowdServer
         {
-            Id = Servers.Count, Kind = a.Kind == AnchorKind.BagDrop ? ServerKind.BagDrop : ServerKind.Desk, Anchor = a, Number = int.TryParse(a.Ref, out int n) ? n : 0,
+            Id = Servers.Count, Kind = a.Kind == AnchorKind.BagDrop ? ServerKind.BagDrop : ServerKind.Desk, Anchor = a, Number = Plan.Second != null ? nth : int.TryParse(a.Ref, out int n) ? n : 0,
             Way = [Spot(a, x, a.D / 2 + 0.42f, MathF.PI)],
         });
     }
@@ -301,7 +313,7 @@ public sealed class CrowdPlaces
 
     private CrowdServer[] Booths(ZoneKind zone)
     {
-        var l = Plan.Anchors.Where(a => a.Kind is AnchorKind.PassportBooth or AnchorKind.EGate && Plan.Zones[a.Zone].Kind == zone).Select(a =>
+        var l = Plan.Anchors.Where(a => a.Kind is AnchorKind.PassportBooth or AnchorKind.EGate && Mine(a.Zone) && Plan.Zones[a.Zone].Kind == zone).Select(a =>
         {
             bool gate = a.Kind == AnchorKind.EGate;
             float x = gate ? 0 : a.W / 2 - TerminalFootprint.ArchHalf, z = a.D / 2;

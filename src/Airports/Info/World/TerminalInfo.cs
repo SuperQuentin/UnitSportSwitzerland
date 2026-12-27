@@ -42,7 +42,7 @@ public partial class TerminalInfo : Node3D
     private readonly List<Board> _boards = [];
     private readonly Queue<(Vector3 Middle, InfoMesh Mesh)> _toHang = new();
     private Task<(WayPlan Ways, List<(Vector3, InfoMesh)> Cells, List<string> Crossing)>? _job;
-    private readonly Dictionary<FlightDirection, (double At, FlightPlanBook Book, InfoSheet Sheet)> _tables = [];
+    private readonly Dictionary<(FlightDirection Way, bool Sector), (double At, FlightPlanBook Book, InfoSheet Sheet)> _tables = [];
     private Task<InfoMesh>? _letters;
     private Board? _lettersFor;
     private double _next;
@@ -65,7 +65,7 @@ public partial class TerminalInfo : Node3D
         node.Place = InfoPlace.Of(plan);
         foreach (var a in plan.Of(AnchorKind.Board))
         {
-            node._boards.Add(new Board { Anchor = a, What = InfoBoard.Of(a.Ref), At = new Vector3(a.At.X, plan.Levels[a.Level].Y + a.Y, a.At.Y) });
+            node._boards.Add(new Board { Anchor = a, What = InfoBoard.Of(plan, a), At = new Vector3(a.At.X, plan.Levels[a.Level].Y + a.Y, a.At.Y) });
         }
         node._job = TerminalBuilding.Aside(() => { var ways = new WayPlan(plan); var cells = Hang(ways, setting, out var crossing); return (ways, cells, crossing); });
         return node;
@@ -77,17 +77,19 @@ public partial class TerminalInfo : Node3D
     {
         var plan = ways.Plan;
         var look = InfoLayout.Look.Of(setting.Look);
-        var lang = setting.Languages;
+        // (the second country's part in its own language)
+        StreetLanguage[] At(int level, Vector2 at) => InfoWords.Languages(setting.Languages, ways.LandAt(level, at) != null ? plan.Second : null);
         var cells = new Dictionary<(int, int, int), InfoMesh>();
         InfoMesh Cell(int level, Vector2 at)
         {
             var key = (level, (int)MathF.Floor(at.X / CellM), (int)MathF.Floor(at.Y / CellM));
             return cells.TryGetValue(key, out var m) ? m : cells[key] = new InfoMesh();
         }
-        var panels = new InfoPanels(ways, lang);
-        foreach (var s in ways.Signs) InfoLayout.Sign(Cell(s.Level, s.At), s, s.Behind >= 0 ? ways.Signs[s.Behind] : null, panels.Moved[s.Id], plan.Levels[s.Level].Y, lang, look);
+        var panels = new InfoPanels(ways, At);
+        foreach (var s in ways.Signs) InfoLayout.Sign(Cell(s.Level, s.At), s, s.Behind >= 0 ? ways.Signs[s.Behind] : null, panels.Moved[s.Id], plan.Levels[s.Level].Y, At(s.Level, s.At), look);
         foreach (var n in NameSigns.Of(ways))
         {
+            var lang = At(n.Level, n.At);
             float floor = plan.Levels[n.Level].Y, ceiling = floor + n.Clear;
             if (n.Ref == null)
             {
@@ -95,7 +97,9 @@ public partial class TerminalInfo : Node3D
                 continue;
             }
             string kind = n.Ref.StartsWith("to ", StringComparison.Ordinal) ? n.Ref[3..] : n.Ref;
-            if (WordOf(kind) is { } word) Name(InfoWords.Of(word, lang[0]), lang.Length > 1 ? InfoWords.Of(word, lang[1]) : "", false);
+            // over the doors between two countries, what is behind them
+            if (kind.StartsWith("land ", StringComparison.Ordinal)) Name(InfoWords.Sector(kind[5..], lang[0]), lang.Length > 1 ? InfoWords.Sector(kind[5..], lang[1]) : "", false);
+            else if (WordOf(kind) is { } word) Name(InfoWords.Of(word, lang[0]), lang.Length > 1 ? InfoWords.Of(word, lang[1]) : "", false);
             else if (n.Gate) Name(kind, "", true);
             void Name(string first, string second, bool mark)
             {
@@ -184,7 +188,8 @@ public partial class TerminalInfo : Node3D
     {
         InfoSheet Sheet() => b.What.Sheet(book, Place, when, AirportFlights.Mode, Setting.Languages);
         // (the tables of a hall are all the same)
-        if (b.What.Table is not { } way) return Sheet();
+        if (b.What.Table is not { } table) return Sheet();
+        var way = (table, b.What.Sector != null);
         if (_tables.TryGetValue(way, out var t) && t.Book == book && now - t.At < 1) return t.Sheet;
         var sheet = Sheet();
         _tables[way] = (now, book, sheet);

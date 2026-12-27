@@ -7,19 +7,32 @@ namespace UnitSport.Airports.Flights;
 // Plain C# (linked into the unit tests and tools/FlightService).
 
 /// <summary>A stand as the schedule needs it. <see cref="Gates"/>: the gates whose bridge or door leads to it, for a remote one the door its bus leaves from (none: any).</summary>
-public sealed record StandSpot(string Ref, StandSize Size, bool Contact, string Terminal, string[] Gates, bool Cargo = false);
+public sealed record StandSpot(string Ref, StandSize Size, bool Contact, string Terminal, string[] Gates, bool Cargo = false)
+{
+    /// <summary>The second country whose sector it belongs to (#3027): for the flights inside that country; null for the airport's own.</summary>
+    public string? Land { get; init; }
+}
 
 /// <summary>
 /// A gate. <see cref="Side"/> null: either side of the border. <see cref="Bus"/>: it serves remote stands. <see cref="Ref"/> is
 /// its own at the airport; <see cref="Shown"/> is what its door says, where two share a number.
 /// </summary>
-public sealed record GateSpot(string Ref, string Terminal, BorderSide? Side, bool Bus, string? Shown = null);
+public sealed record GateSpot(string Ref, string Terminal, BorderSide? Side, bool Bus, string? Shown = null)
+{
+    /// <summary>As a stand's (<see cref="StandSpot.Land"/>).</summary>
+    public string? Land { get; init; }
+}
 
 /// <summary>What an airport has, as plain lists: <c>AirportSite</c> (#2580) fills it through an adapter, <see cref="FacilityRule"/> until then.</summary>
 public sealed record AirportFacilities(StandSpot[] Stands, GateSpot[] Gates, int Desks, int Belts, int RunwayMetres);
 
 /// <summary>An aircraft's stay on the ground, minutes on any one timeline. A side is null when that half of the turn is unknown.</summary>
-public readonly record struct StandJob(string Key, double From, double To, StandSize Size, string Airline, bool Cargo, BorderSide? In, BorderSide? Out);
+public readonly record struct StandJob(string Key, double From, double To, StandSize Size, string Airline, bool Cargo, BorderSide? In, BorderSide? Out)
+{
+    /// <summary>The countries it comes from and goes to; null when not known.</summary>
+    public string? Comes { get; init; }
+    public string? Goes { get; init; }
+}
 
 /// <summary>Where a stay goes. Null stand: every fitting stand is taken, the aircraft waits.</summary>
 public readonly record struct Placement(string? Stand, string? ArrivalGate, string? Gate, int Belt);
@@ -89,6 +102,7 @@ public sealed class StandPlanner(AirportFacilities site, double? period = null)
             else
             {
                 if (s.Cargo) cost += 4000;
+                cost += Sector(s.Land, job);
                 if (!s.Contact) cost += 600;
                 else if ((job.Out ?? job.In) is { } side)
                 {
@@ -105,6 +119,19 @@ public sealed class StandPlanner(AirportFacilities site, double? period = null)
         if (best >= 0) _stands[best].Add((job.From, job.To));
         return Gates(job, best, pin);
     }
+
+    /// <summary>What it costs to go to the wrong country's part: a flight inside the second country belongs in its sector, before anything but a gate at the building; no other does.</summary>
+    private int Sector(string? land, StandJob job)
+    {
+        if (!_lands) return 0;
+        int cost = 0;
+        foreach (string? c in new[] { job.Comes, job.Goes })
+            if (c != null && land != (_sectors.Contains(c) ? c : null)) cost += 280;
+        return cost;
+    }
+
+    private readonly HashSet<string> _sectors = [.. site.Stands.Select(s => s.Land).OfType<string>()];
+    private readonly bool _lands = site.Stands.Any(s => s.Land != null);
 
     /// <summary>The stand's gate on this side of the border, or -1.</summary>
     private int GateFor(StandSpot s, BorderSide side)
@@ -139,7 +166,8 @@ public sealed class StandPlanner(AirportFacilities site, double? period = null)
         for (int i = 0; i < site.Gates.Length; i++)
         {
             var g = site.Gates[i];
-            int cost = Clashes(_gates[i], job.To - GateMinutes, job.To, 0) * 1000 + (g.Bus ? 0 : 400) + (g.Terminal == s.Terminal ? 0 : 100) + (g.Side is { } only && only != side ? 5000 : 0);
+            int cost = Clashes(_gates[i], job.To - GateMinutes, job.To, 0) * 1000 + (g.Bus ? 0 : 400) + (g.Terminal == s.Terminal ? 0 : 100) + (g.Side is { } only && only != side ? 5000 : 0)
+                + (_lands && job.Goes is { } to && g.Land != (_sectors.Contains(to) ? to : null) ? 300 : 0);
             if (cost < bestCost) (best, bestCost) = (i, cost);
         }
         return best >= 0 ? site.Gates[best].Ref : null;
