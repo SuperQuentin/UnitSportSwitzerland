@@ -106,7 +106,7 @@ def compare_airside(one, two, *planes):
     # both have to have planned and made theirs: the later one's first, and a while for the buses
     first, last = max(min(one), min(two)) + 60, min(max(one), max(two))
     for s in range(first, last):
-        if held_up(s, planes):
+        if s not in one or s not in two or held_up(s, planes):  # a client that wrote nothing that second
             continue
         a, b = ({k: v for k, v in m.get(s, {}).items() if k[1] != "rows"} for m in (one, two))
         lone = set(a) ^ set(b)
