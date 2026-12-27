@@ -31,7 +31,9 @@ A flight on a stand without a bridge is boarded and left by its own buses. Nothi
 - **Words** (`BusWords`, engine-free; `AirPassengers.Bus.cs`): the bus comes in N min, stands outside, the last has left (then on foot, with the
   stand and how far), this bus is another flight's, get out here. Told, never enforced.
 - **The crowd**: who stands in a bus is `BusCabin.People`; those between bus and door or stairs are `BusCrowd` (still copies in four strides, batches,
-  no collision), where the door is within 40 m of the stop.
+  no collision), where the door is within 40 m of the stop. At the aircraft they go on up
+  its stairs or come down them (`BusRides.AtStairs`, #3102), also before the bus stands there and after it has left. All of a bus are at the foot the same time
+  before or after their moment at its door, whichever door it is, so the file on the stairs never closes up.
 - **Server**: plans the buses only once one of its bots asks (`AirRamp.BusesOf`), without a model (`ServiceView.Begin(bare: true)`).
 - **Bots**: `BotBusTrip`, from the reader to the seat.
 - **No bus**: stands beyond a runway (Zurich's W: no service vehicle crosses one), so flights get them only when every other is taken (`BusWalls.Cut`,
