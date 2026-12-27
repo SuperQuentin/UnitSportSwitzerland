@@ -2963,12 +2963,16 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var options = _roads!.Leaving(key).Where(o => o.Edge != leg.Edge).ToList();
         // at a junction with paths (#818 phase 5): a road arriving takes one of them, a path ends on its road (never on another
         // path back into the junction, which starts at the same mouth)
+        // (#3020) and onto its own road: the roads and paths of a neighbouring arm whose ends lie within the cells are not its
         if (leg.Edge.Path is not null)
         {
-            var roads = options.Where(o => o.Edge.Path is null).ToList();
+            var roads = options.Where(o => o.Edge.Path is null && LaneGraph.Joins(leg.Edge, o.Edge)).ToList();
+            if (roads.Count == 0) roads = options.Where(o => o.Edge.Path is null).ToList();
             if (roads.Count > 0) options = roads;
         }
-        else if (options.Any(o => o.Edge.Path is not null)) options = options.Where(o => o.Edge.Path is not null).ToList();
+        else if (options.Any(o => o.Edge.Path is not null && LaneGraph.Joins(leg.Edge, o.Edge)))
+            options = options.Where(o => o.Edge.Path is not null && LaneGraph.Joins(leg.Edge, o.Edge)).ToList();
+        else if (options.Any(o => o.Edge.Path is not null)) options = options.Where(o => o.Edge.Path is null).ToList() is { Count: > 0 } on ? on : options.Where(o => o.Edge.Path is not null).ToList();
         // a turn a timed ban forbids at this hour (#2265, OSM restriction:conditional by local time): not taken, if anything else is left;
         // a generated car whose plan turns there drops it and drives on
         var timed = TimedBanned(leg);

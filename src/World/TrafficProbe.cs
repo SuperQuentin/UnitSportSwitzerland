@@ -290,6 +290,17 @@ public partial class TrafficProbe : Node
         GD.Print($"[trafficcheck] queue discharge headways: {string.Join(", ", places)}; stood in a junction for a gap {_traffic.InsideWaits} "
             + $"(longest {_traffic.LongestInsideWait:F1} s), left it on amber or red {_traffic.ClearedInside}, paths with points to give way at "
             + $"{roads.Edges.Count(e => e.Path is { Yields.Length: > 0 })} of {roads.Paths}");
+        // #3020: path ends tied to their own roads, of those with any road within the cells, and those offered another road there
+        int offered = roads.Edges.Count(e => e.Path is not null && (e.StartRoads is { } s && Offers(roads, e.KeyStart, s, true) || e.EndRoads is { } r && Offers(roads, e.KeyEnd, r, false)));
+        GD.Print($"[trafficcheck] path ends tied to their own roads {roads.PathEndsTied}, left open {roads.PathEndsOpen}; paths with another road within reach of an end {offered}");
+    }
+
+    /// <summary>Whether the lane graph offers a road at a path's end other than its own (#3020).</summary>
+    private static bool Offers(LaneGraph g, long key, LaneEdge[] own, bool arriving)
+    {
+        foreach (var (e, _) in arriving ? g.Entering(key) : g.Leaving(key))
+            if (e.Path is null && Array.IndexOf(own, e) < 0) return true;
+        return false;
     }
 
     private static string Letters(SignalMoves m) =>

@@ -112,6 +112,14 @@ public sealed class LaneEdge
     /// </summary>
     public JunctionPathInfo? Path { get; init; }
 
+    /// <summary>
+    /// A junction path's own roads at its start and its end (#3020, <see cref="PathRoadTie"/>): the roads its lanes are on, of all the
+    /// roads ending within the lane graph's cells there. Null where none resolved (a road, an older tile, a road not loaded): then
+    /// every road there is its, as before. See <see cref="LaneGraph.Joins"/>.
+    /// </summary>
+    public LaneEdge[]? StartRoads { get; internal set; }
+    public LaneEdge[]? EndRoads { get; internal set; }
+
     public float Length => Cumulative[^1];
 
     /// <summary>
@@ -636,6 +644,7 @@ public sealed partial class LaneGraph
         int filed = 0;   // the edges whose ends are in it: two numbers each, the end before the start
         var unlit = new List<(RoadJunctionPath, LaneEdge)>();   // car paths of cores without lights (#1057: they give way to trams)
         var busLit = new List<(RoadJunctionPath Path, LaneEdge Edge)>();   // bus paths at the lights (#1107)
+        var tie = new List<(LaneEdge Path, Vector3 From, Vector3 To)>();   // every car and bus path, its ends tied to their roads once all are in (#3020)
         foreach (var tile in tiles)
         {
             var place = TilePlace.Of(origin, tile);
@@ -753,6 +762,7 @@ public sealed partial class LaneGraph
                     g.BusPaths.Add(edge);
                     Link(g._busIncident, edge.KeyStart, edge, true);
                     Link(g._busIncident, edge.KeyEnd, edge, false);
+                    tie.Add((edge, place.World(new Vector3(jpath.From.X, jpath.From.Y, jpath.From.Z)), place.World(new Vector3(jpath.To.X, jpath.To.Y, jpath.To.Z))));
                     // its buses a movement the cars turning across the bus lane give way to (they read who is on its edge)
                     if (site is not null)
                     {
@@ -765,6 +775,7 @@ public sealed partial class LaneGraph
                 g.Link(edge.KeyStart, edge, true);
                 g.Link(edge.KeyEnd, edge, false);
                 g.Paths++;
+                tie.Add((edge, place.World(new Vector3(jpath.From.X, jpath.From.Y, jpath.From.Z)), place.World(new Vector3(jpath.To.X, jpath.To.Y, jpath.To.Z))));
                 if (site is not null) ways[jpath.Signal].Add((new ConflictWay(jpath.Points, jpath.Group, ConflictMover.Car, jpath.Move, jpath.Width * 0.5f), edge));
                 else unlit.Add((jpath, edge));
             }
@@ -802,8 +813,74 @@ public sealed partial class LaneGraph
                 }
             }
         }
+        g.TiePathEnds(tie);   // #3020
         MarkTrolleyWires(g, tiles, origin);   // #1107
         return g;
+    }
+
+    /// <summary>The path ends tied to their own roads (#3020) and those left open (no road resolved: every road there stays theirs).</summary>
+    public int PathEndsTied { get; private set; }
+    public int PathEndsOpen { get; private set; }
+
+    /// <summary>
+    /// Ties each junction path's ends to its own roads (#3020): of the roads ending within the cells there and drivable the path's way
+    /// (into the core at its start, out of it at its end), the ones <see cref="PathRoadTie"/> finds its lane on. Once per build.
+    /// </summary>
+    private void TiePathEnds(List<(LaneEdge Path, Vector3 From, Vector3 To)> paths)
+    {
+        var roads = new List<LaneEdge>();
+        var ends = new List<PathRoadTie.RoadEnd>();
+        Span<int> own = stackalloc int[8];
+        foreach (var (path, from, to) in paths)
+        {
+            if (path.Path is not { } info || path.Points.Length < 2) continue;
+            for (int side = 0; side < 2; side++)
+            {
+                bool start = side == 0;
+                var at = start ? from : to;
+                var lane = start ? path.Points[0] : path.Points[^1];
+                var outward = start ? path.Points[0] - path.Points[1] : path.Points[^1] - path.Points[^2];
+                roads.Clear();
+                ends.Clear();
+                foreach (var (road, atStart) in Incident(start ? path.KeyStart : path.KeyEnd))
+                {
+                    if (road.Path is not null || road.Points.Length < 2) continue;
+                    // driven into the core at the path's start (toward this end of it), out of it at the path's end
+                    bool forward = start ? !atStart : atStart;
+                    if (road.OneWay == 1 && !forward || road.OneWay == -1 && forward) continue;
+                    var p = atStart ? road.Points[0] : road.Points[^1];
+                    var o = (atStart ? road.Points[1] : road.Points[^2]) - p;
+                    o.Y = 0f;
+                    if (o.LengthSquared() < 1e-8f) continue;
+                    o = o.Normalized();
+                    roads.Add(road);
+                    ends.Add(new PathRoadTie.RoadEnd(p.X, p.Z, o.X, o.Z, road.Width * 0.5f));
+                }
+                if (roads.Count == 0) continue;
+                outward.Y = 0f;
+                if (outward.LengthSquared() < 1e-8f) { PathEndsOpen++; continue; }
+                outward = outward.Normalized();
+                int n = PathRoadTie.Own(at.X, at.Z, start ? info.FromOffset : info.ToOffset, lane.X, lane.Z, outward.X, outward.Z,
+                    System.Runtime.InteropServices.CollectionsMarshal.AsSpan(ends), own);
+                if (n == 0) { PathEndsOpen++; continue; }
+                var tied = new LaneEdge[n];
+                for (int i = 0; i < n; i++) tied[i] = roads[own[i]];
+                if (start) path.StartRoads = tied;
+                else path.EndRoads = tied;
+                PathEndsTied++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a mover may go from <paramref name="from"/> straight on along <paramref name="to"/> where they meet (#3020): a junction
+    /// path only onto its own road, a road only into the paths that start on it. True where a path's end left its roads open.
+    /// </summary>
+    public static bool Joins(LaneEdge from, LaneEdge to)
+    {
+        if (from.Path is not null && to.Path is null) return from.EndRoads is not { } r || Array.IndexOf(r, to) >= 0;
+        if (from.Path is null && to.Path is not null) return to.StartRoads is not { } s || Array.IndexOf(s, from) >= 0;
+        return true;
     }
 
     /// <summary>The junction paths it holds (#818 phase 5).</summary>
