@@ -122,6 +122,53 @@ main door's side), and a unit's door only on its one wall.
   plain unit doors. `--why E,N` also lists every building whose walls come within 25 m of the point, doors or not.
 - Plan version 46.
 
+## Units that were planned and stayed plain doors (#2715)
+
+In Geneva's main streets most planned units had a door and no shop window. Why, and what each rule does:
+
+- **Whole runs** (`FacadeRuns.Of`): the wall runs were binned by angle and by offset from the tile's corner, the longest
+  piece per bin kept, so one facade fell into pieces and its units found "no wall" or a short one. The units now look for their
+  street wall on the facade's cuts joined into whole runs (0.1 m flat, 0.05 m gap).
+- **The door slides to its glass**: a unit's door took the first place it could stand, often the wall's very end, with no
+  room for a pane beside it. It now takes the first place with a full front (`MinSpan`), else the one with the most glass.
+- **A second window on a side street** (`SideFrontMax` 5.6 m): the side doors of #2573 were plain by rule. The first side door on
+  each side of a unit has glass now and shows the unit's own shop; the others on that side stay plain.
+- **A venue keeps its own part**: a house or shop building holding a dining venue switched off the main door's shop front. Once every
+  venue has its own door, the main door can take a front, but only for a mapped shop, a play shop or a bank, never by the dice.
+  (A block of flats round a venue already planned its units.)
+- **A front has a shop behind it** (`InteriorGenerator.ShopBehind`): its doorway opens into a sales floor at least 2.5 m deep and 10 m². Only
+  the finished plan knows (venue rooms, wings, outline fit), so `DoorWarden` judges it as it judges doorways
+  (`doors-only-where-they-open`): a failing front keeps its door and loses its glass (`DoorLocks.IsPlain`). Checking it in the
+  tile build instead made Servette's doors cost 5 times as much (Dec 25: 2.0 s to 10.4 s of processor time, 210 blocks).
+- **Offices** (`StreetShops.IsOffice`, `ShopFrontKind.Office` = 30): the rules above doubled the fronts, and the map names a shop
+  or venue in about half of a city's units. 35 % of the unmapped units under a block of 5 storeys or more in a CityCentre or
+  CityResidential place are offices: glass, a grey fascia, no projecting sign or goods. Not in an OldTown place; Carouge
+  is only partly one, its CityCentre blocks do have offices.
+- **Side streets stay plain** (`StreetShops.UnnamedShare`, `BuildingFootprint.QuietSides`): of the shops the map does not name, a
+  residential side street shows a quarter and a city centre's side street half; main streets and old-town lanes show all. No
+  second window onto a residential side street. A mapped shop always shows, and a corner shop keeps its main-street window.
+- **Signs show a trade, never a name** (`Word`, `SignVariants`): a trade has several words (offices one per profession), and shops
+  of a trade within 60 m (`RepeatM`) take different ones while any are left. An unmapped shop is drawn again when its building
+  or a mapped shop within 60 m has its trade.
+- **A front ends at a house joint** (`BuildingFootprint.HouseFronts`, `JointRoom`): where one solid is a row of houses (`house-rows`), a
+  shop's glass stops 0.3 m short of the joint between two houses and no unit door stands across one. The doors need the row's
+  houses, so every tile's address file is read with its buildings, on the server and every client (`BuildingTile.Houses`).
+- **Counts per reason**: `--shopfrontsurvey,<out> --reasons [--tiles ...] [--rooms]` (`ShopFrontReasons`): why each unit door has no
+  glass, why a unit has no door, with each rule alone and all together, and the new shops with their `--at`. `--rooms` plans every
+  building with a front and says what is behind each (slow: one tile at a time). `--cost`: only the doors' and the building
+  stage's processor time by rule set, before #2715 and after.
+- Measured Dec 25 2026 on the six Geneva tiles (2499_1115, 2499_1118, 2500_1117, 2500_1118, 2501_1117, 2498_1118), before -> after:
+  unit fronts 2,187 -> 3,284 (main streets 1,189 -> 2,043, side streets 843 -> 1,028, of them residential 120 -> 61);
+  mapped shops shown 681 -> 835 of 1,217; shops the map does not name 1,453 -> 1,550, and 556 offices, 299 second windows;
+  glass 12,221 -> 19,821 m; fronts over a house joint 13 -> 0. 88 of the 3,284 have no shop behind them, and the door warden takes their glass off.
+  Same trade and same word within 60 m: 13 -> 8 fronts. Servette (2499_1118), least of six: doors 1,281 -> 1,250 ms,
+  building stage 2,234 -> 2,281 ms (+2 %; two runs before the house rows +5 % and +7 %): the glass of half as many fronts again.
+- `--rooms` also plans every building with a dining venue under both rule sets: 5 of the 306 do not validate (a pizzeria no door
+  reaches, stairs outside any room), the same 5 with the rules on and off, so none comes from them.
+- `--plain-units` turns all of it off, the before half of a picture pair from one build. Client and server need the same: never
+  use it on one side of a connection.
+- Plan version 47.
+
 ## Checks
 
 - `--shopfrontsurvey[,out] --chunks <dir> [--tiles E_N,...]` (`ShopFrontSurvey`): per tile the places, the fronts off and on,
@@ -150,3 +197,6 @@ main door's side), and a unit's door only on its one wall.
   the walk (S19, #2418).
 - Jussy's "blank kiosk sign" was a garage's wordless works board over its roll-up door, not a shop: #2422.
 - `VenueSigns`/`VenueTerraces` subscribe to the earth ground and may not dress LV95 tiles.
+- `--doorcheck`'s saved list (`tests/door-baseline.txt`) was written again for #2715: no door came, went or moved by more than 0.3 mm;
+  the plans differ where a side street's unit shows no shop front (`UnnamedShare`: half in a centre) and its room keeps the planner's windows.
+  With `--plain-units` the old list still matches byte for byte.
