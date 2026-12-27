@@ -317,7 +317,7 @@ public static class StoryCastLooks
         s.Tube(new Vector3(0, 1.42f, 0), new Vector3(0, 2.2f, 0), 0.022f, 0.022f, new Color("e6dcc0"), 8);
         s.Tube(new Vector3(0, 1.3f, 0), new Vector3(0, 1.42f, 0), 0.027f, 0.027f, new Color("c8202a"), 8);
         var stone = new Color("77787a");
-        s.Box(new Vector3(0.12f, 0.04f, 0.05f), new Vector3(0.22f, 0.14f, 0.18f), stone, Basis.FromEuler(new Vector3(0.1f, 0.5f, 0.1f)));
+        s.Box(new Vector3(0.12f, 0.05f, 0.05f), new Vector3(0.22f, 0.14f, 0.18f), stone, Basis.FromEuler(new Vector3(0.1f, 0.5f, 0.1f)));
         s.Box(new Vector3(-0.1f, 0.03f, 0.08f), new Vector3(0.18f, 0.12f, 0.2f), stone.Darkened(0.12f), Basis.FromEuler(new Vector3(0, 1.1f, 0.15f)));
         s.Box(new Vector3(0.01f, 0.04f, -0.13f), new Vector3(0.24f, 0.13f, 0.16f), stone.Lightened(0.08f), Basis.FromEuler(new Vector3(0.12f, -0.3f, 0)));
         return s.Build();
@@ -344,12 +344,13 @@ public static class StoryCastLooks
         ShowcaseTrace.Mark();
         var s = new MeshScratch();
         // the meltwater it lies in: without a dark ground it is grey on white. It reaches down for ice that slopes.
-        // the dark water a centimetre over the wet rim: at 5 and 6 mm the two sheets z-fought (#3127)
+        // the dark water a centimetre over the wet rim: at 5 and 6 mm the two sheets z-fought, and so did their
+        // undersides at one depth (#3127)
         var wet = new Color("9cc3dd");
         var water = new Color("2f5f86");
         s.Tube(new Vector3(0.02f, -0.12f, 0.01f), new Vector3(0.02f, 0.006f, 0.01f), 0.3f, 0.27f, wet, 9);
-        s.Tube(new Vector3(0, -0.12f, 0), new Vector3(0, 0.016f, 0), 0.24f, 0.21f, water, 8);
-        s.Tube(new Vector3(0.13f, -0.12f, 0.1f), new Vector3(0.13f, 0.015f, 0.1f), 0.14f, 0.12f, water, 7);
+        s.Tube(new Vector3(0, -0.1f, 0), new Vector3(0, 0.016f, 0), 0.24f, 0.21f, water, 8);
+        s.Tube(new Vector3(0.13f, -0.1f, 0.1f), new Vector3(0.13f, 0.015f, 0.1f), 0.14f, 0.12f, water, 7);
         var alu = new Color("a4a9ad");
         var lid = new Color("b4b9bd");
         s.Box(new Vector3(0, 0.025f, 0), new Vector3(0.19f, 0.05f, 0.12f), alu);
