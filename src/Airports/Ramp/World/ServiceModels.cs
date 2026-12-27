@@ -290,6 +290,18 @@ public static partial class RampModels
     });
 
     /// <summary>The brush across behind the blade, about its axle.</summary>
+    /// <summary>The snow a blade throws to the side it is turned to, from its low edge at the origin out along +X, m: lumps that fall apart as they fly.</summary>
+    public static ArrayMesh PloughSnow() => Once("thrown snow", s =>
+    {
+        for (int i = 0; i < 46; i++)
+        {
+            float t = (i + 0.5f) / 46, turn = i * 2.4f, wide = 0.25f + t * 0.8f;
+            var at = new V3(t * 5.2f + MathF.Sin(turn) * 0.2f, 0.25f + 3.4f * t * (1 - t) + MathF.Cos(turn * 1.7f) * wide * 0.35f, MathF.Sin(turn * 1.3f) * wide - t * 1.6f);
+            float size = 0.42f - 0.26f * t;
+            s.Box(at, new V3(size, size * 0.8f, size), White, new Basis(new V3(0.5f, 0.7f, 0.5f).Normalized(), turn));
+        }
+    });
+
     public static ArrayMesh PloughBrush() => Once("brush", s =>
     {
         s.Tube(new V3(-1.9f, 0, 0), new V3(1.9f, 0, 0), 0.34f, Dark, 12);

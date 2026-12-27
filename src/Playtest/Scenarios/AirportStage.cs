@@ -281,6 +281,25 @@ internal sealed class AirportStage
         GD.Print(FormattableString.Invariant($"[playtest] {f.Number} from {f.Other.City} comes to stand {f.Stand} at {f.Blocks:HH:mm}, now {AirportFlights.Now:HH:mm}"));
     }
 
+    /// <summary>Beside an aircraft at a bridge, some minutes before it leaves.</summary>
+    public async Task BesideADeparture(double minutes)
+    {
+        var now = AirportFlights.Now;
+        var f = AirportFlights.Book(Site.Code)!.Between(now.AddMinutes(minutes), now.AddHours(3))
+            .Where(f => !f.Arrives && !f.Cancelled && f.Stand != null && BridgeOf(f) != null).MinBy(f => f.Blocks) ?? throw Missing("no aircraft leaves a bridge in the next three hours");
+        await HurryTo(f.Blocks.AddMinutes(-minutes));
+        var (nose, beside) = AtStand(f.Stand!, 27, -6);
+        await PutAt(beside, nose);
+        GD.Print(FormattableString.Invariant($"[playtest] {f.Number} to {f.Other.City} leaves stand {f.Stand} at {f.Blocks:HH:mm}, now {AirportFlights.Now:HH:mm}"));
+    }
+
+    /// <summary>Snow all day until the scenario is over.</summary>
+    public void Winter()
+    {
+        Adv3.OnClear(_c, () => { _c.Command("/weather auto"); _c.Command("/weather clear"); });
+        _c.Command("/weather fall 60");
+    }
+
     /// <summary>A stand's nose stop in the airport's plane, and a point so far to the right and ahead of the nose there.</summary>
     private (SitePoint Nose, SitePoint Beside) AtStand(string id, double right, double ahead)
     {

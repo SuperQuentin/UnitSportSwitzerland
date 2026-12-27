@@ -2565,7 +2565,7 @@ In a window, Cartoon, `--date 2027-07-15 --time 13`, the test region's Ontario z
 
 A guided walk through the airport, one question at a time, mouse and keyboard, alone. It needs the test leaves with Geneva's airport (the launcher names them); the published Switzerland has none yet (`docs/notes/general/playtest.md`, "The airport set"). The airport lines a person alone can judge moved into it; what is left is in the next section.
 - [ ] `tools/playtest.sh airport short`, about 15 minutes: road signs, car park, check-in, security, the way to the gate, boarding, arrival → every `airport1-*` scenario has a verdict in `tests/playtests/`; send Claude the session's `report.md`
-- [ ] `tools/playtest.sh airport long`, in as many sittings as you like (`airport long retest` goes on with what is due): the footbridge, a rental car, the guard, the French sector, lifts and the cabin, the bus, the bridge, a take-off, the ramp, the runway, the fire engines, the tower, a cockpit, the night → the same for `airport2-*`
+- [ ] `tools/playtest.sh airport long`, in as many sittings as you like (`airport long retest` goes on with what is due): the footbridge, a rental car, the guard, the French sector, lifts and the cabin, the bus, the bridge, a take-off, the ramp, the runway, the fire engines, the tower, a cockpit, the night, the winter → the same for `airport2-*`
 
 ## Airports: with a pad, a headset, a second player, or elsewhere than Geneva
 
@@ -2688,6 +2688,13 @@ On the default Earth world with real leaves (none of this was looked at or liste
 - [ ] Open the movie studio, move a camera low over a slope, then export a short clip → the camera keeps above the ground, in the clip too
 - [ ] Glide with thermals and ride a cable car → thermal cues over the slopes, cables and masts at the stations
 
+## Winter and birds at an airport ([#3006](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3006))
+
+At Geneva or Zurich; `/weather fall 60` brings the snow at once, in summer too, `--airfieldoften` the birds. The ploughs and the de-icers are steps of `tools/playtest.sh airport long`.
+- [ ] Stand beside the runway among birds when the white bird control car stops there → three crackers, not too loud near or far, the birds fly off, none dies
+- [ ] The same date without snow or frost → no de-icers, the ploughs stay in their row
+- [ ] Ask to land in a small aircraft while the ploughs are out → told to go on and wait, cleared once they are gone
+
 ## Street furniture off the final carriageway (PR [#3014](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3014), [#3009](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3009))
 
 London's leaves built with the branch (`--frame earth --leaves <store> --at <lat,lon>`), daytime:
@@ -2705,3 +2712,8 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 
 - [ ] Watch a whole sung song, an instrumental one and a DJ night on the screens (`--concert 5`, `--concert 11`) → the crowd is on only when something happens there (a drop, the singer playing to them), never two such cuts running, and it does not feel missing
 - [ ] The drone and the far stand's wide in that program → they read as shots of the show, not as pictures of the crowd
+
+## Flats: WC and bathroom sizes, floors at the window rows ([#3128](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3128), PR [#3132](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3132))
+
+- [ ] Walk through a few flats of a block in town, into the WC, the bathroom and the box room → they feel the size of real ones, the short niche of the hall in front of some of them reads as a hall, and nothing blocks a door
+- [ ] Look at a tall flat-roofed block from the street, then go up to its top floor → as many floors inside as rows of windows outside, and the top row is not cut by the roof

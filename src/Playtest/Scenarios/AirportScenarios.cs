@@ -229,4 +229,18 @@ public static class AirportScenarios
             Adv3.OnClear(c, () => c.Command("/time set 11:00"));
             c.Command("/time set 23:00");
         });
+
+    [PlaytestScenario("airport2-180-de-icing", "De-icing in the snow", Category)]
+    private static PlaytestScenario DeIcing() => Step(
+        "It snows all day. You stand beside an aircraft that leaves in about 20 minutes; the de-icing lorries should come before the push-back. \"/speed 4\" makes the wait shorter, \"/speed 1\" is normal again.",
+        ["Do the lorries come to both sides, with their baskets up at the wings?",
+         "Are they gone before the aircraft is pushed back?"],
+        ["src/Airports/Ramp/**"], async (_, s) => { s.Winter(); await s.BesideADeparture(20); });
+
+    [PlaytestScenario("airport2-190-ploughs", "Snow ploughs on the runway", Category)]
+    private static PlaytestScenario Ploughs() => Step(
+        "It snows all day. You stand beside the runway. Wait for the row of snow ploughs; \"/speed 4\" makes the wait shorter.",
+        ["Do the ploughs drive in a slanted row, with their lamps on and the snow flying to the side?",
+         "Is no aircraft near them, and are they all gone before the next one lands?"],
+        ["src/Airports/Ramp/**", "src/Airports/Traffic/**"], async (_, s) => { s.Winter(); await s.BesideTheRunway(); });
 }

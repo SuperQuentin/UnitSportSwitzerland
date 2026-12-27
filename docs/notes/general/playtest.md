@@ -129,7 +129,8 @@ These are not scenarios:
 `src/Playtest/Scenarios/AirportScenarios.cs` (helper `AirportStage.cs`), category "Airport (#3137)", in the order one walks Geneva's
 airport. `tools/playtest.sh airport short`: a passenger's way in about 15 minutes (road signs, car park, check-in, the way to the
 gate, boarding, arrival). `airport long`: the footbridge, rental, the guard, the French sector, lifts, the cabin, the bus, the bridge,
-a take-off, the ramp, the runway, a taxiway, the fire engines, the tower, a cockpit, the night. `retest` after either plays those due.
+a take-off, the ramp, the runway, a taxiway, the fire engines, the tower, a cockpit, the night, de-icing and
+snow ploughs. `retest` after either plays those due.
 
 - One launch for all: no scenario relaunches the game. Every checklist line is one question.
 - **The map**: the published Switzerland (`D:/UnitSportSwitzerland/terrain_chunks_cube`) has no airport network yet, so the launcher

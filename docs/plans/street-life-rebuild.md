@@ -116,6 +116,17 @@ Its geometry and its EGID stay.
   merged solid gets its old record's year back. Those tiles are never swapped, but C2's `--settlement-tiles` samples
   them for the class grid. That is a small mismatch in the years the classes count, and no stop.
 
+### Blocks of houses the leaves drew as barns or garages (expected change, #2672)
+
+Today's B4 leaves hold no address section, and `TownBlockRule` reads a minor record (garage, annex, works, barn) of 7 m or
+more as a block of houses only where it holds the doors of two or more other buildings. On the flat tiles, before #3105,
+902 of 86,512 buildings are read as houses for that reason alone; on today's leaves they can look like barns, garages or works.
+With the addresses in (C3), and #3105's better records, they get windows, doors and their village or town look.
+
+**Check 4's picture at Gy:** 2508630/1122842 looking south. The long building in front is EGID 295078896 (Route de Bellebouche
+115.1, filed as a garage, holding the doors of 115 and 117): a boarded barn without windows before, a **farmhouse row** after, a
+plastered dwelling with shuttered windows and a barn part with arched gates. Still a plain barn there: the addresses are missing.
+
 ### The five signals (647 against 642)
 
 #2374's leaves gained five real OSM signals at 2496871/1119688, 2501839/1132906, 2509170/1142199, 2534857/1152770 and
