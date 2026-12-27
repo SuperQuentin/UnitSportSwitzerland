@@ -47,6 +47,9 @@ public static class LaneFurniture
     /// <summary>How far out past the first spot a prop is tried (m), in steps of <see cref="Step"/>.</summary>
     private const double OutReach = 3, Step = 0.25;
 
+    /// <summary>How far past a kerb the last resort for what keeps its meaning looks (m), over every kerb and island, nearest first.</summary>
+    private const double AnyReach = 8;
+
     /// <summary>A raised island is ground off the road for a prop at most this far from it (m): a lane's width.</summary>
     private const double IslandReach = 3.5;
 
@@ -221,30 +224,32 @@ public static class LaneFurniture
         // the first free spot off the carriageway at hit h for group g: over each way off it, nearest first
         (double X, double Z, double Y)? Sideways(int g, TileRewriter.CarriagewayIndex.Hit h, double r, Role role, bool any)
         {
-            // the nearest kerb only (never across the street), and a raised island within a lane of the foot
+            // the nearest kerb only (never across the street), and a raised island within a lane of the foot; the last resort
+            // (any) takes the first spot off every carriageway, AnyReach past each kerb or on any island it fits on, nearest first
             bool kerbSeen = false;
             foreach (var w in h.Ways)
             {
                 if (double.IsPositiveInfinity(w.Room))
                 {
-                    if (kerbSeen) continue;
+                    if (kerbSeen && !any) continue;
                     kerbSeen = true;
                 }
-                else if (w.Dist > IslandReach) continue;
+                else if (w.Dist > IslandReach && !any) continue;
                 if (double.IsPositiveInfinity(w.Room))
                 {
-                    for (double o = r + KerbClear; o <= r + KerbClear + OutReach + 1e-9; o += Step)
+                    double reach = any ? AnyReach : OutReach;
+                    for (double o = r + KerbClear; o <= r + KerbClear + reach + 1e-9; o += Step)
                     {
                         double x = w.X + w.DirX * o, z = w.Z + w.DirZ * o;
                         if (any ? road.IsClear(x, z, r) : Free(g, x, z, r, role)) return (x, z, h.RoadY + w.Kerb);
                     }
                 }
-                else if (w.Room >= 2 * r + 0.4)
+                else if (w.Room >= 2 * r + (any ? 0 : 0.4))
                 {
                     // onto a raised island: its middle where it is narrow, else just past its edge
                     double o = Math.Min(r + 0.3, w.Room * 0.5);
                     double x = w.X + w.DirX * o, z = w.Z + w.DirZ * o;
-                    if (!any && !blocked(x, z, r, role) && !TakenNear(x, z, r, g)) return (x, z, h.RoadY + w.Kerb);
+                    if (any || (!blocked(x, z, r, role) && !TakenNear(x, z, r, g))) return (x, z, h.RoadY + w.Kerb);
                 }
             }
             return null;

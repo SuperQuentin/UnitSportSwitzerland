@@ -29,7 +29,7 @@ kerbs, raised islands), nearest first.
 |---|---|---|
 | Stays (a named rule) | heads on a signal pole (they follow their pole), PXO assemblies, ticket barriers (across the way in), tram-stop signs (#3016: the platform is what is missing); signal poles marked `Second` (a median's head) or both halves (a two-stage crossing's island) | not moved |
 | Repeats (named) | lights, wood poles, hydrants, bollards, stop bins, MAXIMUM signs, car-park P signs, kiosks, cart shelters | sideways, else slid ±1..10 m along the street, else dropped |
-| Keeps (everything else) | totems, every sign but MAXIMUM, blades, shelters, benches, stop poles, other signal poles, and any type nobody named | sideways only, across the nearest kerb; never dropped: with no free spot, the first spot off the road, listed in the report |
+| Keeps (everything else) | totems, every sign but MAXIMUM, blades, shelters, benches, stop poles, other signal poles, and any type nobody named | sideways only, across the nearest kerb; never dropped: with no free spot, the first spot off every carriageway (8 m past any kerb, or any island it fits on, nearest first), listed in the report |
 
 `LaneFurnitureTests` goes over every `PointPropType`: a new type fails it until it is decided.
 

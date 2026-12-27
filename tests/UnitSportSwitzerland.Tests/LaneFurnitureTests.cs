@@ -268,4 +268,23 @@ public sealed class LaneFurnitureTests
         Assert.Equal(props[0].Z + 0.12f, props[1].Z, 3);   // still back to back
         Assert.Equal(props[0].X, props[1].X, 3);
     }
+
+    [Fact]
+    public void What_keeps_its_meaning_with_a_road_close_behind_its_kerb_goes_past_that_road_rather_than_stay_in_the_lane()
+    {
+        // a 7 m street with a 7 m service road 0.8 m behind its south kerb: nothing within the usual 3 m past the kerb is clear
+        var kerb = new RoadSide { KerbCm = 12 };
+        RoadSegment Piece(float z) => new()
+        {
+            Class = RoadClass.Road, Width = 7f, Points = [0, 0, z, 100, 0, z],
+            Attributes = new RoadAttributes { Left = kerb, Right = kerb },
+        };
+        var road = new TileRewriter.CarriagewayIndex([Piece(0), Piece(7.8f)]);
+        var props = new List<RoadPointProp> { Stop(50, 3f) };
+        var stats = new LaneFurniture.Stats();
+        LaneFurniture.Clear([props], road, Nothing, stats);
+        Assert.True(road.Find(props[0].X, props[0].Z).Depth <= 0, $"z {props[0].Z}");
+        Assert.True(props[0].Z > 11.3f || props[0].Z < -3.5f, $"z {props[0].Z}");   // past the service road (or across the street), off both
+        Assert.Single(stats.KeptAt);   // listed: it found no free spot
+    }
 }
