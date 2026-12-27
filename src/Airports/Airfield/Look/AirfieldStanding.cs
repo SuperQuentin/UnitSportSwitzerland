@@ -66,8 +66,11 @@ public partial class AirfieldStanding : Node3D
             }
         }
         foreach (var (at, f) in m.FireStations)
-            if (f.Building < 0)
-                body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new((float)f.Width, (float)f.Height + 1, (float)f.Depth) }, Transform = at * new Transform3D(Basis.Identity, new(0, (float)f.Height / 2 - 0.5f, (float)f.Depth / 2)) });
+        {
+            if (f.Building >= 0) continue;
+            foreach (var (middle, size) in AirfieldModels.Walls(f)) body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Transform = at * new Transform3D(Basis.Identity, middle) });
+            body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new((float)f.Width, 0.36f, (float)f.Depth) }, Transform = at * new Transform3D(Basis.Identity, new(0, (float)f.Height + 0.12f, (float)f.Depth / 2)) });
+        }
         yield return true;
         if (solidOnly) yield break;
 
