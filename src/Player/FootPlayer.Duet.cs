@@ -55,11 +55,12 @@ public partial class FootPlayer
     }
 
     /// <summary>The partner's planted steps while the two walk the stage (#3058); null otherwise.</summary>
-    private HumanMeshBuilder.StageStep? DuetStep()
+    private HumanMeshBuilder.StageStep? DuetStep(in Transform3D turn)
     {
         if (_duetWith is not { } artists || !IsInstanceValid(artists) || DrawnDance == null) return null;
-        // how the figure was last drawn, left of the crowd: the footprints are solved in its frame
-        var drawn = -_walker!.GlobalBasis.Z with { Y = 0f };
+        // how the figure is drawn this frame, left of the crowd: the footprints are solved in its frame. A frame late, a turning figure
+        // swung its planted feet round with it
+        var drawn = -(GlobalBasis * BodyPose.Basis * turn.Basis).Z with { Y = 0f };
         return artists.PartnerStep(this, (artists.CrowdWay(this) with { Y = 0f }).SignedAngleTo(drawn, Vector3.Up));
     }
 
@@ -104,7 +105,7 @@ public partial class FootPlayer
         if (_duetWith is { } artists && IsInstanceValid(artists))
         {
             var crowd = artists.CrowdWay(this) with { Y = 0f };
-            var now = -_walker!.GlobalBasis.Z with { Y = 0f };
+            var now = -(GlobalBasis * BodyPose.Basis).Z with { Y = 0f };
             _duetYaw = now.SignedAngleTo(crowd, Vector3.Up);
             float face = 0f, look = 0f, bearing = 0f;
             if (artists.Partner == GetInstanceId() && artists.Lead is { } lead)

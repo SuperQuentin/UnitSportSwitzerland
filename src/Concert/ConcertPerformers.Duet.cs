@@ -48,6 +48,8 @@ public partial class ConcertPerformers
     private const float WalkOver = 0.9f;
     /// <summary>The most they step it up to on the way over, m/s.</summary>
     private const float Hurry = 1.6f;
+    /// <summary>Walking over beside the lead they have about this much less way to go than the lead: less of a lead on it, and they step up, m.</summary>
+    private const float Abreast = 0.2f;
     /// <summary>The lead keeps making for their spot this long after the partner last closed on theirs, s.</summary>
     private const float ClosingHold = 3f;
     private double _setOff, _carriedAt;
@@ -172,7 +174,7 @@ public partial class ConcertPerformers
         // the lead walks by the song's clock and they by their own steps: further from their spot than the lead from theirs (a hitch), they step it up
         var lead = travel.Spot(DuetBeat, true);
         float behind = err.Length() - new Vector2(lead.X - _shown.X, lead.Z - _shown.Z).Length();
-        float over = WalkOver * Mathf.Min(1f, 0.4f + (float)(now - _setOff) / 2.5f) + Mathf.Max(0f, behind) * 2f;
+        float over = WalkOver * Mathf.Min(1f, 0.4f + (float)(now - _setOff) / 2.5f) + Mathf.Max(0f, behind + Abreast) * 2f;
         wish = (wish + err * 2f).LimitLength(err.Length() > OnWay ? Mathf.Min(over, Hurry) : DuetTravel.Speed);
         return GlobalBasis * (_plan.StagePoint(wish.X, 0f, wish.Y) - _plan.StagePoint(0f, 0f, 0f));
     }

@@ -2548,7 +2548,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a hand held by a friend's (#1266, ArmHold): keyed to 2 cm, the item hand stays the item's
         var hold = pose == PoseStride && dance == null && vr == null ? HoldPose(armed) : null;
         float breath = pose == PoseStride && dance == null ? PhoneBreath(dt) : 0f;
-        var step = pose == PoseStride && dance != null ? DuetStep() : null;   // a duet walking the stage (#3058)
+        // a duet walking the stage (#3058): the footprints are solved for the way the figure is turned this frame, so the turn comes first
+        var duetTurn = DuetPose(dt);
+        var step = pose == PoseStride && dance != null ? DuetStep(duetTurn) : null;
         var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, detail, vr, point, wind, hold, HeldGrip, breath, step);
         // the hand is placed from fresh mounts every time the pose changes, even while a throttled
         // mesh waits: what carries or aims an item stays exact (cheap: joint math, no mesh)
@@ -2601,7 +2603,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // hit by a thrown thing (#261): rocked away from the blow, then a wobble home
         _walker.Transform *= FlinchPose(dt);
         // a special spin jump turns the whole figure (#2501)
-        _walker.Transform *= DuetPose(dt);
+        _walker.Transform *= duetTurn;
         _walker.Transform *= SpinPose(dance);
         // stood on a slope, the capsule's round bottom holds the body r(1/cos - 1) over the ground under
         // its origin (#883): the figure goes down by that, so its feet are on the slope, not over it
