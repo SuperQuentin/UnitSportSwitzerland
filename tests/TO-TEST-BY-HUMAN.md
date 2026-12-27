@@ -18,7 +18,7 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 At a concert with a real CD playing, Python and the models of `tools/video-track.py` installed (`concert/tracked-performance`):
 - [ ] The desk's Music tab, on a real server you joined: Paste a YouTube link, tick "Track the performance", Add song, then add a second song at once → both burn in turn, the bar and the chat say how far, the songs join the set, and the Tracking tab has the first one's dance and lips (#3000)
 - [ ] The same tab with a pad (Paste, the ticks, Add song), in VR with the ray, and with File… for an mp3 of yours → every control is reached and the song arrives for everyone
-- [ ] `TRACKER=1` and `tools/deploy-linux.sh --setup` on the Linux server → "video tracker OK", and a tracked song works there
+- [ ] On the Linux server (the tracker is installed), once it runs a release newer than v0.297.0: a song added with "Track the performance" → it gets its dance and lips
 - [ ] `/concert track <link>` of that song's live video, then `/concert cue dance tracked`, `lips tracked`, `stage tracked` one by one → each part looks like the singer in the video and in time with the music; every gap goes over to the game's own with no snap
 - [ ] The same with two or three short clips → only those moments are the video's; the feet do not skate, the lead puts the hand microphone away at the hip and sings into a headset, both hands free; with the dance back to default they take it out again
 - [ ] The same with a video whose hands are seen, tracked after `--get-models` → the lead closes fists and opens hands with the singer, the hand microphone still sits in a closed fist in a song without a track; in the desk a hand is a disc (fist) or a ring (open)
@@ -2647,6 +2647,8 @@ With an airport's network in the region (London YXU, Geneva), Cartoon, by day:
 - [ ] Drive into a signposted car park, park, walk by the yellow (Ontario: white) lines and the fingerposts → you reach the check-in hall; from the hall's street door the fingers lead back to the same car park
 - [ ] Walk into a fingerpost and a kerb post → you stop; the car is stopped by a road sign's post
 - [ ] In the headset, stand 5 m from a fingerpost → its words read
+- [ ] Drive to London YXU or Geneva and follow only the blue (green in Ontario) **P** boards for one car park, e.g. "P 3" → you arrive at its entrance; where a P board hangs over the airport's, both are read in time (PR [#3001](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3001))
+- [ ] At Geneva, drive the lane to Terminal 1's kerb → the car fits past the building's corner; then park at "Parking des Ailes" and walk the marked way over the footbridge to the check-in hall
 
 ## Air traffic at the airports (PR [#2618](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2618), [#2606](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2606))
 

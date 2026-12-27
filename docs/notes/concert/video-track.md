@@ -73,6 +73,7 @@ Share of the video kept (Dec 2026), judged by eye on drawn-over frames, not agai
   for it, a TV studio still came out 14 m deep before `steady`). Hardly any camera was recognised again in the concert: each shot hangs on its two cuts.
 - Hands (the TV performance): known in 85 % of the body kept. Laid over 40 frames the clear ones are right but for a few: a fist seen from behind or
   a blurred hand can read as open for 0.3 to 0.5 s.
+- Its worker processes are spawned, never forked: a fork on Linux waited forever on OpenCV's locks (`clip.workers`).
 - About 1 s of work per second of 1080p on 4 processes, up to twice that on a busy machine.
 - **MediaPipe sends usage statistics to Google** (seen: a connection to a Google address each run, no switch in the Python API).
   `video_track/quiet.py` gives the process a dead proxy before it loads, checked on Windows with `netstat`; on Linux and macOS untested.

@@ -1,5 +1,6 @@
 """One video through the two passes, and the passes' numbers into stretches of body, lips and stage."""
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import get_context
 import os
 
 import numpy as np
@@ -43,7 +44,8 @@ class Clip:
 
 
 def workers(make):
-    return ProcessPoolExecutor(max(1, min(4, (os.cpu_count() or 2) // 2)), initializer=detect.begin, initargs=(make,))
+    # started afresh on every system: a fork (Linux's default before Python 3.14) copies OpenCV's locks as they are held, and waits forever
+    return ProcessPoolExecutor(max(1, min(4, (os.cpu_count() or 2) // 2)), mp_context=get_context("spawn"), initializer=detect.begin, initargs=(make,))
 
 
 def run(pool, task, jobs, lo, hi, what):

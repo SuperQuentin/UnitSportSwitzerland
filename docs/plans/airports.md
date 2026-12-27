@@ -153,8 +153,8 @@ runway controller per airport: runway in use from the wind, separation, occupanc
 
 ### Wave 4: the big ones
 
-**14. Geneva.** The generator at GVA: several terminals and satellites, underground links, the border inside the building, the French sector. Fix rules, not the airport.
-Status after #3007 (14b, the ways outside, is #3001). Stands: Terminal 1 with its three levels and its border inside; Aile Est as its pier and the four satellites, reached from it; Aile Est and
+**14. Geneva.** The generator at GVA: several terminals and satellites, underground links, the border inside the building, the French sector. Fix rules, not the airport. The way there by road and on foot is built (#2937, #2999: signs to every terminal with a check-in and to the car parks, walks over footbridges and through underpasses).
+Status after #3007 (14b, the ways outside: #2999). Stands: Terminal 1 with its three levels and its border inside; Aile Est as its pier and the four satellites, reached from it; Aile Est and
 Satellites 30 and 40 (gates C and B) past the passports, as in reality. Differs: the ways to the satellites are cabins where Geneva has underground walkways; Terminal 2 is
 a dock without a way (really the winter charters' check-in, with buses to Terminal 1's piers); part of the gates D is for flights abroad in reality, none here.
 Missing: **the French sector** (gates F, with a check-in, security and belt of its own and the customs road from Ferney). No map says which rooms are whose; it needs a rule for a
