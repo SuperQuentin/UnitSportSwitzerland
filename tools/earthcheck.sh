@@ -17,6 +17,9 @@ AT=${AT:-2500956,1117569}   # Geneva, the densest leaf of the D: region
 # `tools/earthcheck.sh border`: from the region's border north of Riddes, where a leaf's patch stood 27 m over its
 # height query when the leaf was prepared again (#1626); the check fails on any ray on a leaf's ground off the query
 [ "${1:-}" = border ] && { AT=2578113,1115406; BARE=1; }
+# DOOR=<key,key>: doors to plan an interior behind besides the 20 nearest to the start (#3095)
+# `tools/earthcheck.sh servette`: Servette, and the side door there whose plan had no entrance
+[ "${1:-}" = servette ] && { AT=2499506,1118630; DOOR=${DOOR:-107983_108153_1_4}; }
 TRAVEL=${TRAVEL:-4500}
 # BARE=1 (--earthbare): a start with no town round it (mountains, the region's border): the leaves need roads, not buildings, trees, water and doors
 # GROUND=1 (--earthground): leaves of heights alone (outside Switzerland before its roads, #2195): no roads expected either;
@@ -26,8 +29,8 @@ mkdir -p "$OUT"
 UD="$OUT/userdata_earthcheck"
 ( guard_test_userdata "$UD" ) >/dev/null 2>&1
 if _guard_windows; then UDENV=(env APPDATA="$(cygpath -w "$(cd "$UD" && pwd)")"); else UDENV=(env XDG_DATA_HOME="$(cd "$UD" && pwd)"); fi
-guard_run $((420 + TRAVEL / 30)) "$OUT/earthcheck.log" "${UDENV[@]}" "$GODOT" --headless --path . -- --frame earth --earthcheck \
-  --leaves "$LEAVES" --chunks "$CHUNKS" --at "$AT" --earthtravel "$TRAVEL" ${BARE:+--earthbare} ${GROUND:+--earthground} \
+guard_run $((720 + TRAVEL / 30)) "$OUT/earthcheck.log" "${UDENV[@]}" "$GODOT" --headless --path . -- --frame earth --earthcheck \
+  --leaves "$LEAVES" --chunks "$CHUNKS" --at "$AT" --earthtravel "$TRAVEL" ${DOOR:+--earthdoor "$DOOR"} ${BARE:+--earthbare} ${GROUND:+--earthground} \
   ${RULES:+--earthrules "$RULES" --sun real --date 2027-07-15 --time 18}
 code=$?
 grep -a "\[earthcheck\]" "$OUT/earthcheck.log" | tail -20
