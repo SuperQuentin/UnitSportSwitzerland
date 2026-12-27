@@ -159,6 +159,16 @@ public sealed partial class TerminalPlace
         return (known, mains);
     }
 
+    /// <summary>
+    /// The terminals people come to by road and on foot: those with a street and a check-in, no pier and no hut (#2999). Every one with a street
+    /// where no building's ground is known.
+    /// </summary>
+    public static List<SiteTerminal> Arrivals(AirportSite site)
+    {
+        var (known, mains) = Buildings(site);
+        return site.Terminals.Where(t => (known.Count == 0 || mains.Contains(t)) && site.Landside.Kerbs.Exists(k => k.Terminal == t.Id)).ToList();
+    }
+
     /// <summary>The passengers' stands; positions painted over one another are one: the largest.</summary>
     private static List<SiteStand> Passengers(AirportSite site)
     {

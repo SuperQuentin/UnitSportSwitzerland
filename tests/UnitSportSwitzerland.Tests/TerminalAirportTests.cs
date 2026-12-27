@@ -115,6 +115,21 @@ public class TerminalAirportTests
         Assert.Equal(["A", "B", "B15"], PlannedTerminals.Airport("LSZH").Terminals.Where(t => t.Place.Input.Role == TerminalRole.Main).Select(t => t.Place.Terminal.Id));
     }
 
+    /// <summary>Who drives or walks to the airport is led to a check-in (#2999): not to the side door of a pier, nor to a hut.</summary>
+    [Fact]
+    public void Signs_and_walks_outside_lead_to_terminals_with_a_check_in()
+    {
+        foreach (var (code, halls) in new[] { ("LSGG", new[] { "way/14363362" }), ("LSZH", ["A", "B", "B15"]) })
+        {
+            var site = PlannedTerminals.Airport(code).Site;
+            Assert.Equal(halls, TerminalPlace.Arrivals(site).Select(t => t.Id).Order(StringComparer.Ordinal));
+            Assert.All(UnitSport.Airports.Landside.LandsidePlan.CarParksOf(site), p => Assert.Contains(p.Terminal.Id, halls));
+            if (code == "LSGG") Assert.Contains(UnitSport.Airports.Landside.LandsidePlan.CarParksOf(site), p => p.Label == "P11");
+            var main = site.Landside.Kerbs.First(k => k.Terminal == halls[0] && k.Line.Count > 1);
+            Assert.Equal(halls.Length - 1, UnitSport.Airports.Landside.RouteGoal.Of(site, main).Count(g => g.Kind == UnitSport.Airports.Landside.RouteGoalKind.Terminal));
+        }
+    }
+
     /// <summary>A building too small for a hall is no terminal (#3007): who flies from the stands before it goes there by bus, from a door that is there.</summary>
     [Fact]
     public void A_hut_beside_real_terminals_has_no_stands()

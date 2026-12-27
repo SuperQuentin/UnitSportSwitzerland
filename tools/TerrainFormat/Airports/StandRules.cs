@@ -258,7 +258,8 @@ public static class StandRules
         return walls.Count >= 3 ? walls : ring.ToList();
     }
 
-    private static List<SitePoint> Simplify(List<SitePoint> line, double tolerance)
+    /// <summary>A line without the points that lie on it to within a tolerance.</summary>
+    public static List<SitePoint> Simplify(List<SitePoint> line, double tolerance)
     {
         if (line.Count < 3) return line;
         int worst = 0;
