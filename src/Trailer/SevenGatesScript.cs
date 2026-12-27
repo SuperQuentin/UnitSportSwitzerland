@@ -69,7 +69,7 @@ public static class SevenGatesScript
     private static FilmPiece Jet(double? cut = null) => new(OverLake(0f, 0f, -439f), Lakeward, () => new JetDeau(cut));
 
     /// <summary>The Gate's red light from over the lake, and a paler one from behind the camera so faces read.</summary>
-    private static FilmPiece Glow(float red = 0.45f, float pale = 0.4f) => On(0, 5f, 0, () =>
+    private static FilmPiece Glow(float red = 0.32f, float pale = 0.4f) => On(0, 5f, 0, () =>
     {
         var lights = new Node3D();
         lights.AddChild(new DirectionalLight3D { SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly, LightColor = new Color(1f, 0.16f, 0.12f), LightEnergy = red, RotationDegrees = new Vector3(-24f, 165f, 0f) });
@@ -128,7 +128,7 @@ public static class SevenGatesScript
                 Gate(-20), KaiBefore(At(-2, -36f, 0f, 90f, Move.Run, FaceExpression.Determined), At(6, 9f, -1.4f, 90f, Move.Run)),
                 .. People(14, 120, i => {
                     float z = Vary(i, 1) * 4.4f, x = -20f + i * 2.6f;
-                    if (MathF.Abs(z) < 1.1f) z += z < 0 ? -1.2f : 1.2f;
+                    z = z < 0 ? z - 3.4f : MathF.Max(z, 1.2f);   // clear of Kai and of the camera's own path
                     return [At(-2, x + 8f, z, 270f, Move.Flee, FaceExpression.Terrified), At(6, x - 24f, z, 270f, Move.Run)];
                 }),
             ],
@@ -210,7 +210,7 @@ public static class SevenGatesScript
             new Key(0, W(0.1f, 1.25f, 1.7f), W(0f, 1.15f, -3.2f), 27), new Key(4.5, W(0.05f, 1.25f, 1.0f), W(0f, 1.2f, -3.2f), 27)),
 
         Cut(13, "Mila", 32, 2, [Ash(120, 6f), On(0f, 1.35f, 6f, () => new Leaned(new PhonePhoto(), new Vector3(-6f, 4f, -5f)))],
-            new Key(0, W(0.01f, 1.36f, 6.3f), W(0f, 1.35f, 6f), 30), new Key(3, W(0f, 1.355f, 6.25f), W(0f, 1.35f, 6f), 30))
+            new Key(0, W(0.01f, 1.338f, 6.32f), W(0f, 1.328f, 6f), 30), new Key(3, W(0f, 1.333f, 6.28f), W(0f, 1.328f, 6f), 30))
             with { Captions = [new(0.7, 2.2, "C’est qui ?")] },
 
         Cut(14, "L’encre", 34, 1,

@@ -223,8 +223,8 @@ public sealed partial class FilmFigure
                 b.Lean = 0.62f; b.Hunch = 0.45f; b.Nod = 0.75f;
                 b.FootR = new(0.14f, Ankle, 0.08f); b.FootL = new(0.14f, 0.12f, -0.14f); b.ToeL = 0.04f;
                 b.KneeR = new(0.35f, 0f, 1f); b.KneeL = new(0.35f, 0f, 1f);
-                // both arms up and folded over the skull
-                b.HandR = new(-0.08f, 0.43f, 0.04f); b.HandL = new(-0.09f, 0.40f, 0.10f);
+                // both hands clapped to the sides of the skull, clear of the hair
+                b.HandR = new(0.13f, 0.43f, 0.04f); b.HandL = new(0.13f, 0.40f, 0.08f);
                 b.ElbowR = new(1f, 0.1f, 0.6f); b.ElbowL = new(1f, 0.1f, 0.6f);
                 extra = new Extra(Gaze: 0.25f);
                 break;
