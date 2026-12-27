@@ -116,6 +116,9 @@ public sealed class LeafStand
         var pads = PadsOf(planned, vertices);
         SitePads.Apply(vertices, pads);
         var grid = LeafStandIn.Grid(id, vertices, side, nearest);
+        // each ground floor lifted to the street walk in front of it (#2271), as the flat chain lifts a tile's (#3031): before
+        // the doors, sites, rows and the mesh read the floors, on every peer alike; under it the plinth and cellar vents (#2423)
+        if (buildings != null) FloorLift.Apply(buildings, grid, roads);
 
         var sites = new List<ConstructionSite>();
         DoorSpot[]? doors = null;
