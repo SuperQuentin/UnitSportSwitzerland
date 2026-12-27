@@ -86,7 +86,7 @@ public partial class TerminalInfo : Node3D
             return cells.TryGetValue(key, out var m) ? m : cells[key] = new InfoMesh();
         }
         var panels = new InfoPanels(ways, At);
-        foreach (var s in ways.Signs) InfoLayout.Sign(Cell(s.Level, s.At), s, s.Behind >= 0 ? ways.Signs[s.Behind] : null, panels.Moved[s.Id], plan.Levels[s.Level].Y, At(s.Level, s.At), look);
+        foreach (var s in ways.Signs.Where(s => !s.AtBorder)) InfoLayout.Sign(Cell(s.Level, s.At), s, s.Behind >= 0 && !ways.Signs[s.Behind].AtBorder ? ways.Signs[s.Behind] : null, panels.Moved[s.Id], plan.Levels[s.Level].Y, At(s.Level, s.At), look);
         foreach (var n in NameSigns.Of(ways))
         {
             var lang = At(n.Level, n.At);
@@ -103,9 +103,9 @@ public partial class TerminalInfo : Node3D
             else if (n.Gate) Name(kind, "", true);
             void Name(string first, string second, bool mark)
             {
-                // (a gate's number has to be there; another name gives way to an arrow)
+                // (a gate's number and the other country's name have to be there; another name gives way to an arrow)
                 var p = InfoLayout.PanelOf(n.Level, n.At, n.Faces, floor + n.Y, n.Room, first, second, mark);
-                if (!mark && !panels.Free(p)) return;
+                if (!mark && !kind.StartsWith("land ", StringComparison.Ordinal) && !panels.Free(p)) return;
                 InfoLayout.Name(Cell(n.Level, n.At), n.At + panels.Hang(plan, p, false, $"name {first}"), n.Faces, floor + n.Y, ceiling, n.Room, first, second, mark, look);
             }
         }

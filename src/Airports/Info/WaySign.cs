@@ -45,6 +45,8 @@ public sealed class WaySign
     public bool Up { get; init; }
     internal Dictionary<int, WayArrow> Names { get; } = [];
     public List<WayRow> Rows { get; internal set; } = [];
+    /// <summary>Not hung: it would only repeat what the door to the other country's part right behind it says (#3027).</summary>
+    public bool AtBorder { get; internal set; }
     /// <summary>The way walked by who reads it.</summary>
     public Vector2 Reads => -Faces;
     /// <summary>Whether the sign names a target.</summary>

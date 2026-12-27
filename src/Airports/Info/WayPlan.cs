@@ -16,6 +16,8 @@ public sealed class WayPlan
     private const float Narrowest = 0.95f;
     /// <summary>So far before a cabin's board no sign hangs, metres, where there is another place.</summary>
     private const float BoardFree = 9;
+    /// <summary>From how far the sign over the door to the other country's part is enough, m.</summary>
+    private const float BorderRead = 9;
     /// <summary>A traveller with a bag, metres a second.</summary>
     public const float Pace = 1.2f;
     public const float RowHeight = 0.34f, Under = 2.5f;
@@ -55,7 +57,11 @@ public sealed class WayPlan
         while (_todo.TryDequeue(out var next))
             Follow(Signs[next.Sign], next.Target);
         PairUp();
-        foreach (var s in Signs) s.Rows = RowsOf(s);
+        foreach (var s in Signs)
+        {
+            s.Rows = RowsOf(s);
+            s.AtBorder = SaidByBorder(s);
+        }
         _ways.Clear();
     }
 
@@ -475,6 +481,11 @@ public sealed class WayPlan
     /// <summary>The other country, where a sign shows the way to that country's part (its gates have their names).</summary>
     private string? Other(WaySign s, int target) =>
         Plan.Second is { } two && Targets[target] is { Kind: not WayKind.Gate } t && LandAt(s.Level, s.At) != t.Land ? t.Land ?? two.Home : null;
+
+    /// <summary>Whether all a sign says is on the sign over the border's door too, which one reads from there: "Secteur France" three times in 6 m.</summary>
+    private bool SaidByBorder(WaySign s) => s.Link < 0 && s.Rows.Count > 0 && s.Rows.TrueForAll(r => r.Sector != null && !r.Toilets && r.Sector == s.Rows[0].Sector)
+        && Plan.Anchors.Exists(a => a.Kind == AnchorKind.Sign && a.Level == s.Level && a.Ref == $"land {s.Rows[0].Sector}" && a.Frame.AxisZ.Dot(s.Faces) > 0.7f
+            && a.At.DistanceTo(s.At) < BorderRead && (a.At - s.At).Dot(s.Reads) > -1 && Walk.Sees(s.Level, s.At, a.At + a.Frame.AxisZ * 0.3f));
 
     private List<WayRow> RowsOf(WaySign s)
     {

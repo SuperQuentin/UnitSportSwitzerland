@@ -166,7 +166,8 @@ public class TwoCountriesTests(ITestOutputHelper log)
     [Fact]
     public void Its_signs_lead_to_its_own_desks_belts_and_street_and_over_the_border()
     {
-        var ways = new WayPlan(Plan);
+        var plan = Plan;
+        var ways = new WayPlan(plan);
         Assert.Empty(ways.Notes);
         var lost = new List<string>();
         foreach (var (level, at, from) in ways.Starts())
@@ -178,6 +179,10 @@ public class TwoCountriesTests(ITestOutputHelper log)
         Assert.Contains(ways.Signs, s => ways.LandAt(s.Level, s.At) == "FR" && s.Rows.Exists(r => r.Sector == "CH"));
         Assert.Contains(NameSigns.Of(ways), n => n.Ref == "land FR");
         Assert.Contains(NameSigns.Of(ways), n => n.Ref == "land CH");
+        // before the door between the two check-in halls its own sign is the only one
+        var door = NameSigns.Of(ways).First(n => n.Ref == "land FR" && plan.Zones[plan.ZoneAt(n.Level, n.At, patches: false)].Access == Access.Landside);
+        Assert.Contains(ways.Signs, s => s.AtBorder);
+        Assert.DoesNotContain(ways.Signs, s => !s.AtBorder && s.Level == door.Level && s.Faces.Dot(door.Faces) > 0.7f && s.At.DistanceTo(door.At) < 6 && s.Rows.TrueForAll(r => r.Sector == "FR"));
     }
 
     [Fact]

@@ -62,7 +62,7 @@ Parallel.For(0, inputs.Count, new ParallelOptions { MaxDegreeOfParallelism = Mat
             if (ways.Sight.Worst(q.Level, q.At, q.Faces, q.Room, q.Y, q.Y + q.Rows.Count * WayPlan.RowHeight) is { Part: > BoardSight.Least } hid)
                 o.Append($"   ! sign {q.Id} at {q.At} faces {q.Faces} room {q.Room:F1} hides {hid.Part:P0} of {hid.Board} from {hid.From}\n");
         foreach (var n in NameSigns.Of(ways).Where(n => NameSigns.Hides(ways, n))) o.Append($"   ! name {n.Ref} at {n.At} hides a board\n");
-        if (signs == "2") foreach (var q in ways.Signs) o.Append($"   s {q.Id} level {q.Level} at {q.At} reads {q.Reads} room {q.Room:F1}{(q.Link >= 0 ? $" link {q.Link}" : "")}: {string.Join(" | ", q.Rows.Select(r => $"{r.Arrow} {r.Sector}{(r.Sector != null ? ":" : "")}{r.Kind} {(r.All ? "ALL " : "")}{r.Gates} {r.Minutes}'{(r.Toilets ? " wc" : "")}"))}\n");
+        if (signs == "2") foreach (var q in ways.Signs) o.Append($"   s {q.Id} level {q.Level} at {q.At} reads {q.Reads} room {q.Room:F1}{(q.Link >= 0 ? $" link {q.Link}" : "")}{(q.AtBorder ? " (the border says it)" : "")}: {string.Join(" | ", q.Rows.Select(r => $"{r.Arrow} {r.Sector}{(r.Sector != null ? ":" : "")}{r.Kind} {(r.All ? "ALL " : "")}{r.Gates} {r.Minutes}'{(r.Toilets ? " wc" : "")}"))}\n");
     }
     if (Environment.GetEnvironmentVariable("PLANS_DUMP") != null)
     {
