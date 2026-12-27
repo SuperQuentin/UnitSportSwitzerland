@@ -98,7 +98,7 @@ internal static class ShopFrontReasons
         var sb = new StringBuilder();
         var perTile = tiles.Select(_ => new StringBuilder()).ToArray();
         var lines = new ConcurrentBag<string>();
-        int locked0 = 0, locked1 = 0;
+        int locked0 = 0, locked1 = 0, crossing1 = 0;
         // the rooms behind the fronts are planned only on request: flats of seven storeys take minutes over six tiles
         bool withRooms = CmdArgs.Has("--rooms");
         GD.Print($"[reasons] tiles read in {clock.Elapsed.TotalSeconds:F0} s");
@@ -140,7 +140,7 @@ internal static class ShopFrontReasons
                 sum.Add(tallies[i]);
             }
             sum.Print(sb, pass.Name);
-            if (pass.Name == "before") locked0 = sum.Locked; else locked1 = sum.Locked;
+            if (pass.Name == "before") locked0 = sum.Locked; else (locked1, crossing1) = (sum.Locked, sum.Crossing);
             GD.Print($"[reasons] {pass.Name}: {clock.Elapsed.TotalSeconds:F0} s");
         }
         (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (true, true, true, true);
@@ -152,8 +152,10 @@ internal static class ShopFrontReasons
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
         File.WriteAllText(outPath, sb.ToString());
         GD.Print(sb.ToString());
-        GD.Print($"RESULT shopfrontreasons PASS (fronts with no doorway behind: {locked0} before, {locked1} after)");
-        return 0;
+        // every shop's own door opens, and its doorway crosses no other (#3095)
+        bool ok = locked1 == 0 && crossing1 == 0;
+        GD.Print($"RESULT shopfrontreasons {(ok ? "PASS" : "FAIL")} (fronts with no doorway behind: {locked0} before, {locked1} after; doorways crossing another opening: {crossing1})");
+        return ok ? 0 : 1;
     }
 
     /// <summary>

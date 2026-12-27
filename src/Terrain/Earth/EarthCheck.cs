@@ -472,7 +472,8 @@ public partial class EarthCheck : Node3D
             }
             if (layout.EntranceOf(door.Key.ToString()) is not { } e)
             {
-                var (note, own) = DoorNote(door.Key);
+                // on a worker: the source's reads would wait for this thread, which waits for them
+                var (note, own) = Task.Run(() => DoorNote(door.Key)).GetAwaiter().GetResult();
                 string what = $"the interior behind {door.Key} has no entrance at that door ({door.Kind}, plan {layout.Type}, {note})";
                 if (own) _faults.Add(what);
                 else { locked++; Log(what + ": locked, the door warden's"); }
