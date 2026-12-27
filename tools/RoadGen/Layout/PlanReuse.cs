@@ -27,6 +27,8 @@ public sealed class PlanReuse
         // the street past the mouth and its transition, planned after the cores
         "ArmPlan.Length", "ArmPlan.StreetLength", "ArmPlan.MouthShift", "ArmPlan.MergedWith", "ArmPlan.Transition", "ArmPlan.TransitionRoom", "ArmPlan.FarArm",
         "ArmPlan.StreetOn", "ArmPlan.Internal", "ArmPlan.InsideLights",
+        // (#2930) the street beyond a held arm's seam: read by the transition planner, after the cores
+        "ArmPlan.Beyond",
         // the other values said another way
         "ArmPlan.RingHeading", "JunctionPlan.Nodes",
         // what is made of the core
@@ -93,6 +95,9 @@ public sealed class PlanReuse
             w.Write(a.Reach);
             w.Write(a.OldTrim);
             w.Write(a.Ring ?? double.NaN);
+            // (#2930) the mapped crossing the mouth is held at, and whether a failed core let it go
+            w.Write(a.CrossingHold);
+            w.Write(a.ReleaseHold);
             w.Write(a.EdgeLines is not null);
             if (a.EdgeLines is var (left, right)) { w.Write(left); w.Write(right); }
             w.Write(a.Toward.Count);

@@ -35,10 +35,10 @@ public sealed class ApronBuses
     /// <summary>Where the buses wait; as many as there are.</summary>
     public readonly List<RampPose> Park = [];
     private static readonly RampSize Bus = RampKit.Of(RampVehicle.Bus);
-    private readonly Dictionary<(string Stand, string Type), List<BusStop>> _stops = new();
+    private Dictionary<(string Stand, string Type), List<BusStop>> _stops = new();
     // the terminals people come out of: not those too small to be one (#3007)
     private readonly List<SiteTerminal> _terminals;
-    private readonly Dictionary<(RampPose, RampPose, string?), RampWay?> _ways = new();
+    private Dictionary<(RampPose, RampPose, string?), RampWay?> _ways = new();
 
     /// <summary>A place beside an aircraft, with the ways to it from the lane behind the aircraft and back there.</summary>
     public sealed record BusStop(RampPose Pose, List<RampWay> In, List<RampWay> Out);
@@ -146,6 +146,7 @@ public sealed class ApronBuses
     {
         var kept = Park.Select(p => new RampBox(p, Bus.Rear + 18, Bus.Front + 14, Bus.Width + 1)).ToList();
         kept.AddRange(Kerbs.Select(k => new RampBox(k.Pose, Bus.Rear + 16, Bus.Front + 16, Bus.Width + 5)));
+        if (Kerbs.Count > 0) FindStops(_site.Stands.Where(NeedsBus).Select(s => (s.Id, RampYard.Largest(s.Size))));
         if (Kerbs.Count > 0)
             foreach (var s in _site.Stands.Where(NeedsBus))
                 if (Stops(s, RampYard.Largest(s.Size)).FirstOrDefault() is { } stop)
@@ -180,61 +181,81 @@ public sealed class ApronBuses
         return all;
     }
 
+    /// <summary>The ways and stops as they were before each that was let stand.</summary>
+    private readonly Stack<(Dictionary<(RampPose, RampPose, string?), RampWay?> Ways, Dictionary<(string, string), List<BusStop>> Stops)> _before = new();
+
     /// <summary>All that was let stand is gone again.</summary>
     public void Clear()
     {
-        bool any = false;
-        while (_roads.Undo()) any = true;
-        if (!any) return;
-        _ways.Clear();
+        while (_before.Count > 0) Back();
         _needed = null;
+    }
+
+    private void Back()
+    {
+        _roads.Undo();
+        (_ways, _stops) = _before.Pop();
     }
 
     /// <summary>
     /// Lets something stand on the apron from now on if every bus still gets where it must, found by driving anew the ways that pass near it: how much room
-    /// a turn needs no strip kept free can say. False: it does not stand there.
+    /// a turn needs no strip kept free can say. False: it does not stand there. After it the buses can be planned: they go round all that was let.
     /// </summary>
     public bool Lets(IReadOnlyList<RampBox> boxes)
     {
         // so near to what stands there the ground costs more or is shut: a way further off stays the cheapest, and as it is
         const float near = 16;
         _needed ??= FindNeeded();
+        var wide = boxes.Select(b => new RampBox(b.At, b.Along, b.Half + near, b.Across + near)).ToList();
+        var asked = new List<Needed>();
         // ways that go by it over the same pieces of ground fare alike: one of them is asked for
         var had = new HashSet<(int, int, int)>();
-        bool Passes(RampWay way)
+        foreach (var n in _needed)
         {
             bool other = false;
-            for (float d = 0; d <= way.Length; d += 6)
-                if (way.At(d) is var p)
-                    foreach (var b in boxes)
-                        if (new RampBox(b.At, b.Along, b.Half + near, b.Across + near).Has(p.At))
-                        {
-                            other |= had.Add(((int)MathF.Floor(p.At.X / 12), (int)MathF.Floor(p.At.Y / 12), (int)MathF.Round(RampPose.Wrap(p.Heading) * 1.5f)));
-                            break;
-                        }
-            return other;
+            foreach (var p in By(n.Way, wide)) other |= had.Add(((int)MathF.Floor(p.At.X / 12), (int)MathF.Floor(p.At.Y / 12), (int)MathF.Round(RampPose.Wrap(p.Heading) * 1.5f)));
+            if (other) asked.Add(n);
         }
-        var asked = _needed.Where(n => Passes(n.Way)).ToList();
+        _before.Push((_ways, _stops));
+        // where there was no way there is none now
+        _ways = _ways.Where(w => w.Value == null || !By(w.Value, wide).Any()).ToDictionary();
+        _stops = _stops.Where(s => !s.Value.Exists(o => o.In.Concat(o.Out).Any(w => By(w, wide).Any()))).ToDictionary();
         _roads.Try(boxes);
-        _ways.Clear();
         var ways = new List<RampWay>();
         foreach (var n in asked)
         {
             if (n.Find() is { } way) { ways.Add(way); continue; }
-            _roads.Undo();
-            _ways.Clear();
+            Back();
             return false;
         }
         for (int i = 0; i < ways.Count; i++) asked[i].Way = ways[i];
         return true;
     }
 
-    /// <summary>What is parked on the aprons since: they drive round it.</summary>
+    /// <summary>What is parked on the aprons, whether they get by or not: they drive round it.</summary>
     public void Around(IReadOnlyList<RampBox> rows)
     {
         _roads.Block(rows);
         _ways.Clear();
         _stops.Clear();
+    }
+
+    /// <summary>Every sixth metre of a way, and what those lie in.</summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RampWay, Trace> _traces = new();
+    private sealed record Trace(RampPose[] At, Rect2 In);
+
+    /// <summary>The places of a way that lie in some boxes.</summary>
+    private IEnumerable<RampPose> By(RampWay way, List<RampBox> boxes)
+    {
+        var t = _traces.GetValue(way, static w =>
+        {
+            var at = new RampPose[(int)(w.Length / 6) + 1];
+            var rect = new Rect2(w.Start.At, Vector2.Zero);
+            for (int i = 0; i < at.Length; i++) rect = rect.Expand((at[i] = w.At(i * 6)).At);
+            return new Trace(at, rect);
+        });
+        if (!boxes.Exists(b => t.In.Grow(b.Reach).HasPoint(b.At))) yield break;
+        foreach (var p in t.At) foreach (var b in boxes) if (b.Has(p.At)) { yield return p; break; }
     }
 
     /// <summary>A row on a quiet piece of apron near the kerbs.</summary>
@@ -247,6 +268,31 @@ public sealed class ApronBuses
         foreach (var k in Kerbs) middle += k.Pose.At / Kerbs.Count;
         var taken = Kerbs.Select(k => new RampBox(k.Pose, Bus.Rear + 8, Bus.Front + 8, Bus.Width + 4)).ToList();
         Park.AddRange(ServicePark.Rows(_roads, Bus, middle, Kerbs.Select(k => k.Pose.Heading).Distinct().Take(3), want, taken, Kerbs[0].Pose));
+    }
+
+    /// <summary>The stops of many aircraft side by side, each worker on roads of its own: what is found does not
+    /// hang on who finds it, nor on what was asked before, so it is the same with one worker as with four.</summary>
+    private void FindStops(IEnumerable<(string Stand, AircraftType Type)> all)
+    {
+        var open = all.DistinctBy(a => (a.Stand, a.Type.Code)).Where(a => !_stops.ContainsKey((a.Stand, a.Type.Code)) && _site.Stands.Exists(s => s.Id == a.Stand)).ToList();
+        int workers = Math.Clamp(System.Environment.ProcessorCount / 4, 1, 4);
+        if (open.Count == 0) return;
+        var found = new List<BusStop>[open.Count];
+        int next = -1;
+        System.Threading.Tasks.Parallel.For(0, workers, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = workers }, _ =>
+        {
+            ApronBuses? own = null;
+            while (System.Threading.Interlocked.Increment(ref next) is var i && i < open.Count)
+                found[i] = (own ??= new ApronBuses(_roads.Copy(), Kerbs, Park)).Stops(_site.Stands.First(s => s.Id == open[i].Stand), open[i].Type);
+        });
+        for (int i = 0; i < open.Count; i++) _stops[(open[i].Stand, open[i].Type.Code)] = found[i];
+    }
+
+    private ApronBuses(ServiceRoads roads, List<BusKerb> kerbs, List<RampPose> park)
+    {
+        (_roads, _site) = (roads, roads.Site);
+        Kerbs.AddRange(kerbs);
+        Park.AddRange(park);
     }
 
     /// <summary>Where buses stop beside an aircraft: two, clear of its stairs and of all that works round it.</summary>
@@ -351,6 +397,8 @@ public sealed class ApronBuses
     {
         var plan = new ServicePlan();
         Left.Clear();
+        visits = [.. visits];
+        FindStops(visits.Select(v => (v.Stand, v.Type)));
         var free = new double[Park.Count];
         Array.Fill(free, double.NegativeInfinity);
         foreach (var v in visits.OrderBy(v => v.At).ThenBy(v => v.Flight, StringComparer.Ordinal))
