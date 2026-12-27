@@ -2819,4 +2819,4 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 
 ## Fences on banks (#3094)
 
-- [ ] Walk along a village or suburb street with banks beside it (Renens, Avenue du 14-Avril; a vineyard village above Lake Geneva) → fences and walls step down a bank in short pieces, each with its posts in the ground; none floats over a crest or sticks out of a bank, and no long gap looks odd where a piece was left out
+- [ ] Walk along a village or suburb street with banks beside it (Renens at LV95 2535188,1154775; a vineyard village above Lake Geneva) → fences and walls step down a bank in short pieces, each with its posts in the ground; none floats over a crest or sticks out of a bank, and no long gap looks odd where a piece was left out
