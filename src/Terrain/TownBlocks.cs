@@ -42,6 +42,7 @@ public static class TownBlocks
     /// </summary>
     public static int Apply(BuildingTile tile, AddressTile? addresses = null)
     {
+        TownWorks.Note(tile, addresses?.Entrances);   // which works stay plain (#3036)
         int n = Off ? 0 : TownBlockRule.Apply(tile, addresses?.Entrances, barns: !RegionalLooks.LowlandOff);
         // the estate blocks (#2675), after the kinds are read: keyed by each building, on a tile or a leaf's stand-in alike
         if (!EstatesOff) EstateRule.Mark(tile.Buildings, addresses?.Entrances);
