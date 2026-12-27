@@ -34,6 +34,7 @@
     <ProjectReference Include="..\..\tools\AirportVoice\AirportVoice.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="..\..\src\Terrain\CantonFlags.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\GraphicsPresets.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Core\SharedLists.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Styles\StyleTrial.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildingCellOwners.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Globe\GlobeSynthesis.cs" Link="Game\%(Filename)%(Extension)" />
