@@ -247,7 +247,7 @@ public class TerminalAirportTests
             {
                 var target = Assert.Single(ways.Targets, t => t.Kind == WayKind.Gate && t.Ref == s.Way.Gates);
                 foreach (var (level, at, from) in ways.Starts())
-                    if (WayPlan.Wanted(from, target)) Assert.True(WayReader.Find(ways, level, at, target.Id).Found, $"{code} {plan.Key}: gates {s.Way.Gates} from {at} on {level}; signs {said}");
+                    if (WayPlan.Wanted(from, target, ways.LandAt(level, at))) Assert.True(WayReader.Find(ways, level, at, target.Id).Found, $"{code} {plan.Key}: gates {s.Way.Gates} from {at} on {level}; signs {said}");
             }
         }
     }

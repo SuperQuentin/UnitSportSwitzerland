@@ -60,10 +60,13 @@ public sealed class SiteFacilities
             if (s is { Kind: StandKind.Contact, Terminal: { } at, Use: ApronUse.Passenger, Ref.Length: > 0 } && !gates.Exists(g => g.Stand == s.Id))
                 gates.Add(new SiteGate { Id = $"stand {s.Id}", Ref = s.Ref, Stand = s.Id, Terminal = at });
         var abroad = TerminalPlace.Abroad(site);
+        // the second country's part of the terminal (#3027): it has no passports
+        var (second, sector) = (SecondCountry.At(site.Code)?.Country, TerminalPlace.Sector(site));
+        var its = gates.Where(g => g.Stand != null && sector.Contains(g.Stand)).Concat(buses.Where(b => sector.Contains(b.Key)).Select(b => b.Value)).ToHashSet();
         var refs = gates.GroupBy(g => g.Ref, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         string Name(SiteGate g) => g.Ref.Length > 0 && refs[g.Ref] == 1 ? g.Ref : g.Id;
         var spots = stands.Select(o => new StandSpot(o.Stand.Id, (StandSize)o.Size, o.Stand.Kind == StandKind.Contact, o.Stand.Terminal ?? "",
-            buses.TryGetValue(o.Stand.Id, out var bus) ? [Name(bus)] : [.. gates.Where(g => g.Stand == o.Stand.Id).Select(Name)], o.Stand.Use == ApronUse.Cargo)).ToArray();
+            buses.TryGetValue(o.Stand.Id, out var bus) ? [Name(bus)] : [.. gates.Where(g => g.Stand == o.Stand.Id).Select(Name)], o.Stand.Use == ApronUse.Cargo) { Land = sector.Contains(o.Stand.Id) ? second : null }).ToArray();
         int passenger = spots.Count(s => !s.Cargo);
         var (country, zone) = Where(site.Code);
         return new SiteFacilities
@@ -71,7 +74,7 @@ public sealed class SiteFacilities
             Airport = known ?? new AirportInfo(site.Code, site.Iata, site.Name, site.Name, country, site.Origin.Lat, site.Origin.Lon),
             Zone = zone,
             // counters and belts are not in the site: by the stands, as many as their flights fill
-            Facilities = new AirportFacilities(spots, [.. gates.Select(g => new GateSpot(Name(g), g.Terminal, abroad.Contains(g.Terminal) ? BorderSide.Controlled : null, g.Stand == null, g.Ref.Length > 0 ? g.Ref : null))],
+            Facilities = new AirportFacilities(spots, [.. gates.Select(g => new GateSpot(Name(g), g.Terminal, its.Contains(g) ? BorderSide.Open : abroad.Contains(g.Terminal) ? BorderSide.Controlled : null, g.Stand == null, g.Ref.Length > 0 ? g.Ref : null) { Land = its.Contains(g) ? second : null })],
                 (int)Math.Ceiling(4 + passenger * 1.8), Math.Max(1, (int)Math.Ceiling(passenger / 7.0)), (int)map.Runways.Max(r => r.Length)),
             Usable = stands.Select(s => s.Stand.Id).ToHashSet(StringComparer.Ordinal),
             Map = map,
