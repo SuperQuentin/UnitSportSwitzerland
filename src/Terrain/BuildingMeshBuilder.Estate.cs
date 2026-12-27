@@ -29,6 +29,9 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     public const float PlinthMaxDrop = 3f;
 
+    /// <summary>No estate plinth: the "before" of <c>--estatedoors --plinthcost</c>.</summary>
+    internal static bool PlinthOff { get; set; }
+
     /// <summary>The plinth's colour: a darker washed concrete than the render above (linear).</summary>
     private static readonly Color PlinthColor = new Color(0.55f, 0.54f, 0.51f).SrgbToLinear();
 
@@ -59,7 +62,7 @@ public static partial class BuildingMeshBuilder
                 if (o.LengthSquared() < 1e-6f) continue;
                 AppendCanopy(d.Position, o.Normalized(), d.Width, d.Height, slab, sink);
             }
-        AppendPlinth(tile, b, index, doors, runs, semi, ground, sink);
+        if (!PlinthOff) AppendPlinth(tile, b, index, doors, runs, semi, ground, sink);
     }
 
     /// <summary>A flat concrete canopy over a door at <paramref name="at"/> (its sill, on the wall) facing <paramref name="out_"/>: 10 triangles.</summary>
