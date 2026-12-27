@@ -128,7 +128,7 @@ public partial class ApronBusProbe : PassengerProbe
         Expect(await Until(() => Desk.Bus is BusNews.Comes or BusNews.Stands && Desk.NextText.Contains("bus", StringComparison.Ordinal), 20), $"and the bus is spoken of: {Desk.NextText}");
         await Picture("b1_gate");
         Vector3 Inside() => At(door.Level, door.At - door.Out * 1.6f + new Vector2(-door.Out.Y, door.Out.X) * (Mine - 0.5f) * 1.1f);
-        Vector3 Outside() => At(door.Level, door.At + door.Out * 1.6f + new Vector2(-door.Out.Y, door.Out.X) * (Mine - 0.5f) * 1.1f);
+        Vector3 Outside() => At(door.Level, door.At + door.Out * 1.2f + new Vector2(-door.Out.Y, door.Out.X) * (Mine - 0.5f) * 1.1f);
         await Put(door.Level, door.At - door.Out * 2.2f + new Vector2(-door.Out.Y, door.Out.X) * (Mine - 0.5f) * 1.1f);
         if (trip.In.From - AirTraffic.Clock > 60)
         {
@@ -191,7 +191,7 @@ public partial class ApronBusProbe : PassengerProbe
         {
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
             if (AirTraffic.Clock > trip.Out.From + 400) { waited = false; break; }
-            if (host.Clock < trip.With.From) continue;
+            if (host.Clock < trip.With.From) { was = host.ToLocal(Me.GlobalPosition); continue; }
             steps++;
             if (Me.DeckOn != host.DeckKey || MathF.Abs(host.ToLocal(Me.GlobalPosition).Y - RampModels.BusFloor) > 0.3f) falling++;
             var q = host.ToLocal(Me.GlobalPosition);
@@ -206,7 +206,8 @@ public partial class ApronBusProbe : PassengerProbe
                     if (!p.IsVisibleInTree()) hidden++;
                     var at = host.ToLocal(p.GlobalPosition);
                     off = new Vector2(at.X + InBus.X, at.Z + RampModels.BusDoorsAt[2 - Mine] - 0.2f).Length();
-                    offMost = Math.Max(offMost, off);
+                    // (its own bus may be a moment ahead of this one: at the end it walks out already)
+                    if (host.Clock < trip.With.To) offMost = Math.Max(offMost, off);
                 }
             if (!pictured && host.Clock > (trip.With.From + trip.With.To) / 2)
             {
@@ -251,7 +252,7 @@ public partial class ApronBusProbe : PassengerProbe
         await Picture("c2_at_the_door", from: Beside(host, trip.Second, 13, 4.5f, -9));
         Expect(await Alight(host, trip.Second), "out at the terminal");
         var side = new Vector2(-door.Out.Y, door.Out.X) * (Mine - 0.5f) * 1.1f;
-        Expect(await To(() => At(door.Level, door.At + door.Out * 2.2f + side), 90) && await Until(() => _building.Ready(_building.ToLocal(Me.GlobalPosition), 12), 30)
+        Expect(await To(() => At(door.Level, door.At + door.Out * 1.1f + side), 90) && await Until(() => _building.Ready(_building.ToLocal(Me.GlobalPosition), 12), 30)
             && await To(() => At(door.Level, door.At - door.Out * 2 + side), 20), "in by the gate's door");
         Expect(await Until(() => Desk.At.Place == PassengerPlace.Airside, 5), $"in the terminal ({Desk.At.Place})");
         Say("in the terminal");

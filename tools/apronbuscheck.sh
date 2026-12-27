@@ -25,6 +25,8 @@ tc_server $((S + 200)) 200 "$OUT/apronbus_server.log" --server --port $PORT "${W
 ( tc_userdata "$PWD/$OUT/userdata_apronbus/a"; tc_client "$S" "$OUT/apronbus_A.log" --connect 127.0.0.1:$PORT --name BusA "${WORLD[@]}" --apronbus a ) & A=$!
 ( tc_userdata "$PWD/$OUT/userdata_apronbus/b"; tc_client "$S" "$OUT/apronbus_B.log" --connect 127.0.0.1:$PORT --name BusB "${WORLD[@]}" --apronbus b ) & B=$!
 wait "$A"; wait "$B"
+# the bot may have taken the second bus
+[ ${#BOT[@]} -gt 0 ] && tc_ok 2 "$OUT/apronbus_A.log" "$OUT/apronbus_B.log" && "$(dirname "$0")/wait-for.sh" -t 420 "$OUT/apronbus_server.log" "in the cabin of .* by the stairs"
 tc_stop
 grep -ah "\[apronbus" "$OUT/apronbus_A.log" "$OUT/apronbus_B.log"
 grep -ah "\[bots\]\|\[airramp" "$OUT/apronbus_server.log" | head -30

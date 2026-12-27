@@ -84,7 +84,7 @@ public sealed class BotBusTrip(TerminalBuilding building, string airport, Flight
             }
             case Step.Reach:
                 if (host == null) return Result.Lost;
-                if (BotSkills.MoveTo(bot, Beside(host, _trip!.First, 1.9f), run: false, 0.6f, space, now)) Go(Step.In, now);
+                if (BotSkills.MoveTo(bot, Beside(host, _trip!.First, 1f), run: false, 0.5f, space, now)) Go(Step.In, now);
                 break;
             case Step.In:
                 if (host == null) return Result.Lost;
