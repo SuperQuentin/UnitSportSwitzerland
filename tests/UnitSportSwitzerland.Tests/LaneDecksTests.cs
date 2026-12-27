@@ -58,6 +58,25 @@ public class LaneDecksTests
         Assert.Empty(Of(across, Junction, []));
     }
 
+    /// <summary>A leaf's collision holds from a face's front alone, on the left of a rail's points: one that faced outwards let a runner through.</summary>
+    [Theory]
+    [InlineData(3.4f)]
+    [InlineData(-3.4f)]
+    public void A_rail_faces_the_street_from_either_side(float off)
+    {
+        float[] street = [0, 5, 0, 8, 5, 3, 20, 6, 3];
+        var rail = LaneDecks.Rail(street, off, 0.15f, 1);
+        Assert.Equal(12, rail.Length);
+        for (int i = 0; i < 2; i++)
+        {
+            float x = rail[i * 4], z = rail[i * 4 + 2], dx = rail[i * 4 + 4] - x, dz = rail[i * 4 + 6] - z;
+            int own = off > 0 ? i : 1 - i;
+            foreach (int k in new[] { own * 3, own * 3 + 3 }) Assert.True((street[k] - x) * dz - (street[k + 2] - z) * dx > 0, $"point {k / 3} of the street is behind leg {i}");
+        }
+        Assert.Equal(1, rail[3]);
+        Assert.Equal(off > 0 ? 5.15f : 6.15f, rail[1], 3);
+    }
+
     /// <summary>Lanes, decks and all are kept with the airport's file as one peer hands it to another.</summary>
     [Fact]
     public void An_airport_keeps_its_decks()

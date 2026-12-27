@@ -30,7 +30,7 @@ public sealed record AccessRoad(IReadOnlyList<SitePoint> Line, RoadClass Class, 
 
     /// <summary>
     /// The way in a car to a bridge's end along the street that meets it there (#3084): a street may come to it from the side, and
-    /// straight behind the bridge is then the bank beside that street. From some metres before the end to the end, null without a street.
+    /// straight behind the bridge is then the bank beside that street. Farther back that street may be a bridge itself (#3112). From some metres before the end to the end, null without a street.
     /// </summary>
     /// <param name="deck">The bridge, from that end on.</param>
     public static List<SitePoint>? Onto(IReadOnlyList<AccessRoad> roads, IReadOnlyList<SitePoint> deck, double before = 9)
@@ -43,7 +43,7 @@ public sealed record AccessRoad(IReadOnlyList<SitePoint> Line, RoadClass Class, 
         while (gone < before)
         {
             var (end, reach) = (way[^1], used.Count == 0 ? meets : joined);
-            var next = roads.Where(r => r.Drivable && !r.Tunnel && !r.Bridge && !used.Contains(r))
+            var next = roads.Where(r => r.Drivable && !r.Tunnel && (!r.Bridge || used.Count > 0) && !used.Contains(r))
                 .SelectMany(r => new[] { (Road: r, Line: r.Line), (Road: r, Line: (IReadOnlyList<SitePoint>)r.Line.Reverse().ToList()) })
                 .Where(r => r.Line[0].DistanceTo(end) < reach)
                 .OrderBy(r => used.Count == 0 ? r.Line[0].DistanceTo(end) : SiteGeometry.AngleBetween(way[^2].HeadingTo(end), r.Line[0].HeadingTo(r.Line[1])))

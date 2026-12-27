@@ -75,17 +75,11 @@ public static class LaneDeckRoads
     /// <summary>A rail in both parapets.</summary>
     private static void Rails(RoadTile roads, RoadSegment s)
     {
-        int n = s.PointCount;
-        for (int sign = -1; sign <= 1; sign += 2)
-        {
-            var rail = new float[n * 4];
-            for (int i = 0; i < n; i++)
+        foreach (int side in new[] { -1, 1 })
+            roads.LinearProps.Add(new RoadLinearProp
             {
-                var along = End(s, Math.Min(n - 1, i + 1)) - End(s, Math.Max(0, i - 1));
-                var side = new Vector2(-along.Z, along.X).Normalized() * (sign * (s.Width / 2 + Beam - Inside));
-                (rail[i * 4], rail[i * 4 + 1], rail[i * 4 + 2], rail[i * 4 + 3]) = (s.Points[i * 3] + side.X, s.Points[i * 3 + 1] + RoadMeshBuilder.BridgeLift, s.Points[i * 3 + 2] + side.Y, RailTop);
-            }
-            roads.LinearProps.Add(new RoadLinearProp { Type = LinearPropType.Fence, Flags = PropFlags.Solid, Thickness = 0.05f, Points = rail });
-        }
+                Type = LinearPropType.Fence, Flags = PropFlags.Solid, Thickness = 0.05f,
+                Points = LaneDecks.Rail(s.Points, side * (s.Width / 2 + Beam - Inside), RoadMeshBuilder.BridgeLift, RailTop),
+            });
     }
 }

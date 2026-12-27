@@ -119,7 +119,9 @@ forecourt street (class Square, layer 1) was left in two halves 5 m up, 9 m apar
 finds two ends that face each other over a junction that came down, with room for 4.5 m under a slab of 0.4 to 0.9 m, and the pieces whose
 bank would reach the lane; found with the lanes, kept beside them (`SiteLandside.Decks`). `LaneDeckRoads` lays them as a leaf is read, last: those pieces become
 bridges (no bank, abutments and parapets by `BridgeBuilder`), one more joins them, `RoadSegment.Slab` holds them thin, the junction's traffic paths to the
-lane below go. **A bridge's parapet is drawn only**: a railing with collision stands inside each of these.
+lane below go. **A bridge's parapet is drawn only**: a railing with collision stands inside each of these,
+both facing the street: a leaf's collision is one-sided, and the first one that faced outwards let a runner through. **Open**: that street runs through a
+closed solid (EGID 295520916, 1.2 to 8.5 m, a slab from 7.3 m over the lane): walls across the deck, as across the street before. `StreetPassages` opens nothing more than 3 m over a building's base.
 
 ## Bots
 

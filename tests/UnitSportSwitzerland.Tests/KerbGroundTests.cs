@@ -125,6 +125,9 @@ public class KerbGroundTests
         Assert.True(way[0].DistanceTo(new(10, 0)) < 0.01, $"it starts at {way[0]}");
         Assert.All(way, q => Assert.Equal(0, q.Y, 3));
         Assert.Null(AccessRoad.Onto([bridge, path], deck));
+        // the street goes on as a deck over a lane (#3112): still along it, not beside it
+        way = AccessRoad.Onto([bridge, path, other, street, on with { Bridge = true }], deck)!;
+        Assert.True(way[0].DistanceTo(new(10, 0)) < 0.01, $"it starts at {way[0]}");
     }
 
     /// <summary>No road lifts the ground under a floor; it may still cut it.</summary>

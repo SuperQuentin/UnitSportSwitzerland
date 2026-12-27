@@ -89,6 +89,25 @@ public static class LaneDecks
     }
 
     private static SitePoint Round(SitePoint p) => new(Math.Round(p.X, 2), Math.Round(p.Y, 2));
+
+    /// <summary>
+    /// A rail beside a street, x y z and its top a point. A leaf's shapes hold from their front alone, and a rail's front is on the left of
+    /// the way its points run (x east, z south): both sides' rails have the street there.
+    /// </summary>
+    /// <param name="points">The street's middle, x y z a point.</param>
+    /// <param name="off">How far to its right the rail stands, to its left where negative.</param>
+    public static float[] Rail(float[] points, float off, float lift, float top)
+    {
+        int n = points.Length / 3;
+        var rail = new float[n * 4];
+        for (int i = 0; i < n; i++)
+        {
+            int a = Math.Max(0, i - 1) * 3, b = Math.Min(n - 1, i + 1) * 3, to = (off > 0 ? i : n - 1 - i) * 4;
+            float x = points[b] - points[a], z = points[b + 2] - points[a + 2], by = off / Math.Max(1e-6f, MathF.Sqrt(x * x + z * z));
+            (rail[to], rail[to + 1], rail[to + 2], rail[to + 3]) = (points[i * 3] - z * by, points[i * 3 + 1] + lift, points[i * 3 + 2] + x * by, top);
+        }
+        return rail;
+    }
 }
 
 /// <summary>A street carried over a lane laid lower (<see cref="LaneDecks"/>).</summary>
