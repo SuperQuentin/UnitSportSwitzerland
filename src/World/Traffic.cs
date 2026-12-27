@@ -651,7 +651,11 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             _spawnTimer = 0.25;
             // first fill anywhere out of arm's reach; after that only out of sight range (in a town never in view: #2717)
             bool filling = _cars.Count < wantCars / 2 && !InTown;
-            if (!GeneratorsOnly && _cars.Count < wantCars) SpawnCarOnPiece(focus, filling, Obstacles?.Invoke());
+            // in a town the cars leave round the corners, a few a second: a burst for the shortfall, each spot hidden (#2717)
+            int burst = InTown ? Math.Clamp((wantCars - _cars.Count) / 6, 1, 8) : 1;
+            long spawnAt = CarCountOn ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            for (int b = 0; b < burst && !GeneratorsOnly && _cars.Count < wantCars; b++) SpawnCarOnPiece(focus, filling, Obstacles?.Invoke());
+            if (CarCountOn) SpawnStepMs = Math.Max(SpawnStepMs, (System.Diagnostics.Stopwatch.GetTimestamp() - spawnAt) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
             if (_trains.Count < wantTrains) SpawnTrain(SpawnFocus(focus));
         }
 
@@ -744,6 +748,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         return (sorted.Average(), sorted[n / 2], sorted[Math.Min(n - 1, (int)(n * 0.99f))], n, _tickCars / (float)Math.Max(1, _ticks));
     }
 
+    /// <summary>A stuck car in a town's view is dropped after this (s) even in sight (#2717): before, only once out of sight.</summary>
+    private const float StuckInView = 90f;
+
     private void Cull(List<Vehicle> list, Vector3 focus, float range, int want)
     {
         for (int i = list.Count - 1; i >= 0; i--)
@@ -754,8 +761,11 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             float d = new Vector2(v.Head.X - focus.X, v.Head.Z - focus.Z).Length();
             for (int k = 1; k < _foci.Count; k++)
                 d = Mathf.Min(d, new Vector2(v.Head.X - _foci[k].X, v.Head.Z - _foci[k].Z).Length());
-            // too many: the far ones go, in a town only where nobody sees them (#2717)
-            if (d > range || v.Stuck > 20f || (list.Count > want && d > range * 0.6f && (list != _cars || !InTown || Hidden(v.Head))))
+            // too many: the far ones go, in a town only where nobody sees them (#2717); a stuck one too, in a town once
+            // out of sight (or after StuckInView s: it would stand in the way for good)
+            bool town = list == _cars && InTown;
+            bool stuck = v.Stuck > 20f && (!town || v.Stuck > StuckInView || Hidden(v.Head));
+            if (d > range || stuck || (list.Count > want && d > range * 0.6f && (!town || Hidden(v.Head))))
             {
                 if (v.Stuck > 20f)
                 {
@@ -766,7 +776,13 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                         GD.Print($"[traffic] dropped a stuck {(MoverKind)kind} from endpoint #{v.FromId} at {se:F0},{sn:F0} ({v.Route.Edge.Class}, to #{v.ToId})");
                     }
                 }
-                if (CarCountOn && list == _cars && InTown && !Hidden(v.Head)) VanishedInView++;   // #2717: should stay 0 in a town
+                if (CarCountOn && town && !Hidden(v.Head))
+                {
+                    VanishedInView++;   // #2717: should stay 0 in a town
+                    var (ve, vn) = _origin.ToLv95(v.Head);
+                    GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"[traffic] a car vanished in view at {ve:F0},{vn:F0}, {d:F0} m off: {(d > range ? "past the range" : stuck ? $"stuck {v.Stuck:F0} s" : "too many")}"));
+                }
                 foreach (var u in v.Units) _byBody.Remove(u.GetInstanceId());
                 if (v.FromEndpoint) _generatedLive--;
                 v.Free();
