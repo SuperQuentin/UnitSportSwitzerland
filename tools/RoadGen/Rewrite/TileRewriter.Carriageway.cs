@@ -8,7 +8,7 @@ public static partial class TileRewriter
 {
     /// <summary>
     /// The block's final car carriageways on a 20 m grid, as the game builds them: each plain piece out to its kerbs (its half width,
-    /// its kerb's shift and the lanes painted at its edge, side by side), each transition's piece by its strips (#2944: a kerb-side
+    /// its kerb's shift, as SegmentSections builds it), each transition's piece by its strips (#2944: a kerb-side
     /// pocket or a merged median wider than the street is carriageway too), and the ground-level junction cores.
     /// <see cref="IsClear"/> asks whether a spot is off every one (the street look's spots, #2440); <see cref="Find"/> where a foot
     /// stands on one, and where the nearest ground off it lies (#3009's last step, <see cref="LaneFurniture"/>).
@@ -36,12 +36,45 @@ public static partial class TileRewriter
         private readonly Dictionary<(int, int), List<Run>> _cells = new();
 
         private readonly Dictionary<(int, int), List<(double AX, double AZ, double BX, double BZ, double CX, double CZ, double Y)>> _surfaces = new();
+        private readonly Dictionary<(int, int), List<(double AX, double AZ, double BX, double BZ, double CX, double CZ)>> _ground = new();
+
+        /// <summary>Whether an area prop is raised ground a prop may stand on (#3009): not a flush mini disc, a pavement strip or a gore.</summary>
+        public static bool IsGround(RoadAreaProp a) => a.Type switch
+        {
+            AreaPropType.Island => a.Variant != 1,
+            AreaPropType.SplitterIsland or AreaPropType.Sidewalk or AreaPropType.Grass => true,
+            _ => false,
+        };
+
+        /// <summary>Whether (x, z) stands on raised ground (<see cref="IsGround"/>).</summary>
+        public bool OnGround(double x, double z)
+        {
+            if (!_ground.TryGetValue(CellOf(x, z), out var tris)) return false;
+            foreach (var (ax, az, bx, bz, cx, cz) in tris)
+                if (TriangleDistance(x, z, ax, az, bx, bz, cx, cz) <= 0) return true;
+            return false;
+        }
 
         // the cores' outlines (an edge of one triangle only), for the way out of a core
         private readonly Dictionary<(int, int), List<(double AX, double AZ, double BX, double BZ)>> _outlines = new();
 
-        public CarriagewayIndex(List<RoadSegment> segments, List<RoadJunction>? junctions = null, IReadOnlyList<RoadTransition>? transitions = null)
+        public CarriagewayIndex(List<RoadSegment> segments, List<RoadJunction>? junctions = null, IReadOnlyList<RoadTransition>? transitions = null,
+            IEnumerable<RoadAreaProp>? ground = null)
         {
+            // raised ground over or beside the carriageway (#3009): refuge and splitter islands, tram platforms, sidewalk corners, grass;
+            // a foot on one stands on ground, whatever strip or core lies under it
+            foreach (var a in ground ?? [])
+            {
+                if (!IsGround(a)) continue;
+                var v = a.Vertices;
+                for (int t = 0; t + 2 < a.Indices.Length; t += 3)
+                {
+                    int i = a.Indices[t] * 3, k = a.Indices[t + 1] * 3, m = a.Indices[t + 2] * 3;
+                    var tri = (v[i], v[i + 2], v[k], v[k + 2], v[m], v[m + 2]);
+                    Add(_ground, Math.Min(tri.Item1, Math.Min(tri.Item3, tri.Item5)), Math.Max(tri.Item1, Math.Max(tri.Item3, tri.Item5)),
+                        Math.Min(tri.Item2, Math.Min(tri.Item4, tri.Item6)), Math.Max(tri.Item2, Math.Max(tri.Item4, tri.Item6)), tri);
+                }
+            }
             var transitionOf = new Dictionary<RoadSegment, RoadTransition>(ReferenceEqualityComparer.Instance);
             foreach (var t in transitions ?? []) if (t.Strips.Count > 0) transitionOf.TryAdd(t.Segment, t);
             // the junction surfaces' triangles (ground level, car roads): a spot on or near one is in the junction
@@ -80,7 +113,7 @@ public static partial class TileRewriter
                 double length = 0;
                 for (int i = 0; i + 1 < s.PointCount; i++) length += Math.Sqrt(Sq(p[i * 3 + 3] - p[i * 3]) + Sq(p[i * 3 + 5] - p[i * 3 + 2]));
                 // (a transition's stations are plan metres along the segment from its first point); a plain piece reaches its
-                // kerb (shifted along the piece, as SegmentSections) and the lanes painted at its edge
+                // kerb, shifted along the piece, as SegmentSections builds it (its edge lanes are inside its width)
                 (double L, double R) Reach(double station)
                 {
                     if (tr is not null)
@@ -89,7 +122,7 @@ public static partial class TileRewriter
                         return (-left, right);
                     }
                     double f = length > 1e-9 ? Math.Clamp(station / length, 0, 1) : 0;
-                    return (half + at.Left.ShiftAt(f) + at.Left.EdgeLanes, half + at.Right.ShiftAt(f) + at.Right.EdgeLanes);
+                    return (half + at.Left.ShiftAt(f), half + at.Right.ShiftAt(f));   // (bike and bus lanes lie inside the width: RoadCrossSection)
                 }
                 bool shifted = at.Left.ShiftStartCm != at.Left.ShiftEndCm || at.Right.ShiftStartCm != at.Right.ShiftEndCm;
                 double along = 0;
@@ -138,6 +171,7 @@ public static partial class TileRewriter
         public bool IsClear(double x, double z, double radius)
         {
             var cell = CellOf(x, z);
+            if (OnGround(x, z)) return true;   // on an island or a corner: ground, however near the road (#3009)
             if (_surfaces.TryGetValue(cell, out var tris))
                 foreach (var (ax, az, bx, bz, cx, cz, _) in tris)
                     if (TriangleDistance(x, z, ax, az, bx, bz, cx, cz) < Math.Min(radius + 0.2, SurfaceReach)) return false;
@@ -165,6 +199,7 @@ public static partial class TileRewriter
         {
             var cell = CellOf(x, z);
             Hit best = new(0, 0, 0, 0, []);
+            if (OnGround(x, z)) return best;
             if (_cells.TryGetValue(cell, out var list))
                 foreach (var r in list)
                 {

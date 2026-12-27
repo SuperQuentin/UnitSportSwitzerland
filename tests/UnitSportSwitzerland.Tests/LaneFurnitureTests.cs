@@ -207,4 +207,65 @@ public sealed class LaneFurnitureTests
         Assert.Equal(0.12f, props[0].Y, 3);           // the foot onto the sidewalk: the road's height and the kerb's
         Assert.Equal(1.9f + 0.12f, props[1].Y, 3);    // the plaque by the same
     }
+
+    [Fact]
+    public void What_stands_on_raised_ground_over_the_road_stays_and_a_pole_in_the_median_by_design_too()
+    {
+        // a sidewalk corner and a refuge island drawn over the pocket: their props stand on ground; a flush mini disc is no ground
+        static RoadAreaProp Patch(AreaPropType type, byte variant, float x0, float z0, float x1, float z1) => new()
+        {
+            Type = type, Variant = variant, Flags = PropFlags.Solid, Height = 0.12f,
+            Vertices = [x0, 0.12f, z0, x1, 0.12f, z0, x1, 0.12f, z1, x0, 0.12f, z1], Indices = [0, 1, 2, 0, 2, 3],
+        };
+        var segment = new RoadSegment
+        {
+            Class = RoadClass.Major, Width = 14f, Points = [0, 0, 0, 100, 0, 0],
+            Attributes = new RoadAttributes { Left = new RoadSide { KerbCm = 12 }, Right = new RoadSide { KerbCm = 12 } },
+        };
+        var road = new TileRewriter.CarriagewayIndex([segment], ground:
+            [Patch(AreaPropType.Sidewalk, 0, 78, 4, 82, 8), Patch(AreaPropType.Island, 2, 48, -1, 52, 1), Patch(AreaPropType.Island, 1, 18, -1, 22, 1)]);
+        var props = new List<RoadPointProp> { Light(80, 6f), Light(50, 0f), Light(20, 0f) };
+        LaneFurniture.Clear([props], road, Nothing, new LaneFurniture.Stats());
+        Assert.Equal(Light(80, 6f), props[0]);
+        Assert.Equal(Light(50, 0f), props[1]);
+        Assert.NotEqual(Light(20, 0f), props[2]);   // the mini disc is driven over: the light goes
+
+        var second = new SignalPole(30, 0.12f, 0f, 0, 0, 0, SignalPoleFlags.Second);
+        var signal = new RoadSignal { Stops = [], Plan = new SignalPlan(), Poles = [second] };
+        LaneFurniture.ClearPoles([[signal]], [props], road, Nothing, new LaneFurniture.Stats());
+        Assert.Equal(second, signal.Poles[0]);
+    }
+
+    [Fact]
+    public void A_bike_lane_is_inside_the_width_so_a_pole_behind_the_kerb_stays()
+    {
+        // a 6 m street with 1.25 m bike lanes painted inside it (BikeKind.Lane): its kerb is at 3 m, as SegmentSections builds it
+        var bikes = new RoadSide { KerbCm = 12, Bike = BikeKind.Lane, BikeDm = 12 };
+        var segment = new RoadSegment
+        {
+            Class = RoadClass.Road, Width = 6f, Points = [0, 0, 0, 100, 0, 0],
+            Attributes = new RoadAttributes { Left = bikes, Right = bikes },
+        };
+        var road = new TileRewriter.CarriagewayIndex([segment]);
+        var props = new List<RoadPointProp> { Light(50, 3.5f), Light(50, 2.5f) };
+        LaneFurniture.Clear([props], road, Nothing, new LaneFurniture.Stats());
+        Assert.Equal(Light(50, 3.5f), props[0]);
+        Assert.True(props[1].Z >= 3f + LaneFurniture.KerbClear, $"z {props[1].Z}");   // in the bike lane: out past the kerb
+    }
+
+    [Fact]
+    public void Back_to_back_plates_move_together_the_one_that_is_not_solid_too()
+    {
+        // the ramps' ONE WAY pair: 12 cm apart on one post, only the first solid
+        var road = Street();
+        var props = new List<RoadPointProp>
+        {
+            new(PointPropType.OtmSign, (byte)OtmSignKind.OneWayRight, PropFlags.Solid, 80, 0.12f, 7.69f, 0, 2.5f),
+            new(PointPropType.OtmSign, (byte)OtmSignKind.OneWayLeft, PropFlags.None, 80, 0.12f, 7.81f, (float)Math.PI, 2.5f),
+        };
+        LaneFurniture.Clear([props], road, Nothing, new LaneFurniture.Stats());
+        Assert.True(props[0].Z >= 10.5f, $"z {props[0].Z}");
+        Assert.Equal(props[0].Z + 0.12f, props[1].Z, 3);   // still back to back
+        Assert.Equal(props[0].X, props[1].X, 3);
+    }
 }

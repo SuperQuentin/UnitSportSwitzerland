@@ -56,8 +56,8 @@ public static class LaneFurniture
     /// <summary>A stop's furniture belongs to the totem it stands within this far of (m).</summary>
     private const double StopReach = 12;
 
-    /// <summary>Props within this of each other stand on one spot and move together (m).</summary>
-    private const double SameSpot = 0.05;
+    /// <summary>Props this close stand on one post and move together (m): back-to-back plates stand 12 cm apart (the ramps' ONE WAY).</summary>
+    private const double SameSpot = 0.15;
 
     /// <summary>What the step did, for the network report.</summary>
     public sealed class Stats
@@ -176,6 +176,7 @@ public static class LaneFurniture
             var c = G(p.X, p.Z);
             (grid.TryGetValue(c, out var l) ? l : grid[c] = []).Add(g);
         }
+        var origin = spots.Select(sp => (sp.X, sp.Z)).ToArray();   // each group's first member where it was: members move by its move
         bool TakenNear(double x, double z, double r, int self, int? also = null)
         {
             var c = G(x, z);
@@ -309,13 +310,13 @@ public static class LaneFurniture
                 }
         }
 
-        // write back: moved groups' members at their new foot, each as high above it as before; dropped ones out, from the back
+        // write back: moved groups' members by their group's move, each where it was on the post and as high; dropped ones out, from the back
         foreach (var (g, dy) in lift)
             foreach (int k in groups[g])
             {
                 var (l, i) = all[k];
                 var p = lists[l][i];
-                lists[l][i] = p with { X = (float)spots[g].X, Z = (float)spots[g].Z, Y = p.Y + dy };
+                lists[l][i] = p with { X = p.X + (float)(spots[g].X - origin[g].X), Z = p.Z + (float)(spots[g].Z - origin[g].Z), Y = p.Y + dy };
             }
         foreach (var at in drop.SelectMany(g => groups[g]).Select(k => all[k]).OrderByDescending(a => a.Index))
             lists[at.List].RemoveAt(at.Index);
@@ -338,6 +339,9 @@ public static class LaneFurniture
                 for (int i = 0; i < signal.Poles.Count; i++)
                 {
                     var pole = signal.Poles[i];
+                    // a named rule: a median's second head and a two-stage crossing's island pole stand between the carriageways by design
+                    if ((pole.Flags & SignalPoleFlags.Second) != 0
+                        || (pole.Flags & (SignalPoleFlags.ArrivingHalf | SignalPoleFlags.DepartingHalf)) == (SignalPoleFlags.ArrivingHalf | SignalPoleFlags.DepartingHalf)) continue;
                     var h = road.Find(pole.X, pole.Z);
                     if (h.Depth < MinDepth) continue;
                     if (signal.Overheads.Any(o => Math.Abs(o.X - pole.X) < 0.5 && Math.Abs(o.Z - pole.Z) < 0.5))
@@ -366,7 +370,7 @@ public static class LaneFurniture
                         {
                             var p = props[k];
                             if ((p.Flags & PropFlags.OnSignalPole) == 0 || Math.Abs(p.X - pole.X) > SameSpot || Math.Abs(p.Z - pole.Z) > SameSpot) continue;
-                            props[k] = p with { X = (float)spot.X, Z = (float)spot.Z, Y = p.Y + (float)spot.Y - pole.Y };
+                            props[k] = p with { X = p.X + (float)spot.X - pole.X, Z = p.Z + (float)spot.Z - pole.Z, Y = p.Y + (float)spot.Y - pole.Y };
                         }
                     signal.Poles[i] = pole with { X = (float)spot.X, Z = (float)spot.Z, Y = (float)spot.Y };
                     stats.Moved++;

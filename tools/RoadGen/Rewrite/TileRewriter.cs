@@ -1163,7 +1163,16 @@ public static partial class TileRewriter
             // last step that sees every key's (#3009): the block's lines, its transitions and every ground-level core
             var keyOrder = keyed.OrderBy(k => k.E).ThenBy(k => k.N).ToList();
             var allCaps = caps.Where(kv => kv.Key != BlockFrame.Band).OrderBy(kv => kv.Key.E).ThenBy(kv => kv.Key.N).SelectMany(kv => kv.Value).ToList();
-            var road = new CarriagewayIndex(allSegments, allCaps, allTransitions);
+            // the sidewalk corners first (they read nothing the props change): with the islands, the parks' islands and walks, the
+            // raised ground the last step leaves a prop on
+            var cornersOf = new Dictionary<TileId, List<RoadAreaProp>>();
+            foreach (var key in keyed)
+            {
+                var junctions = caps.TryGetValue(key, out var j) ? j : new List<RoadJunction>();
+                cornersOf[key] = [.. Unbridged(key, CornerPlanner.Plan(key, allSegments, junctions, facades, cornerStats, allIslands, pathEnds.GetValueOrDefault(key), allBridges.Select(x => x.Band), coreCorners.GetValueOrDefault(key), allTransitions, bends: key == BlockFrame.Lines), allBridges, netStats.Bikes)];   // sidewalk corners (#119)
+            }
+            var groundAreas = keyOrder.SelectMany(k => (islands.TryGetValue(k, out var i) ? i : []).Concat(cornersOf[k]).Concat(parkAreas.TryGetValue(k, out var pa) ? pa : []));
+            var road = new CarriagewayIndex(allSegments, allCaps, allTransitions, groundAreas);
             var propsOf = new Dictionary<TileId, List<RoadPointProp>>();
             var namesOf = new Dictionary<TileId, List<string>>();
             foreach (var key in keyOrder)
@@ -1203,7 +1212,7 @@ public static partial class TileRewriter
                     Paint = keyPaint,
                     LinearProps = lineKey ? walls : [],
                     AreaProps = [.. islands.TryGetValue(key, out var isl) ? isl : [],
-                        .. Unbridged(key, CornerPlanner.Plan(key, allSegments, junctions, facades, cornerStats, allIslands, pathEnds.GetValueOrDefault(key), allBridges.Select(x => x.Band), coreCorners.GetValueOrDefault(key), allTransitions, bends: lineKey), allBridges, netStats.Bikes),   // sidewalk corners (#119)
+                        .. cornersOf[key],   // sidewalk corners (#119), planned before the last step (#3009)
                         .. bridges.Select(x => x.Band),
                         .. lineKey ? rampAreas : [],   // the added lanes and gores (#2192)
                         .. parkAreas.TryGetValue(key, out var pa) ? pa : []],   // car park pad, islands, walks (#499)

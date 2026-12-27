@@ -212,7 +212,7 @@ public static partial class TileRewriter
         }
 
         /// <summary>
-        /// On a car road's carriageway (its half width and the lanes painted at its edges, with no clearance) whose piece there does
+        /// On a car road's carriageway (its half width, edge lanes inside it, and 0.3 m) whose piece there does
         /// not run within 35° of (<paramref name="alongE"/>, <paramref name="alongN"/>) (#3009).
         /// </summary>
         public bool OnRoad(double e, double n, double alongE, double alongN)
@@ -220,7 +220,7 @@ public static partial class TileRewriter
             foreach (var (tile, seg) in _near)
             {
                 if (!PriorityPlanner.IsCarRoad(seg.Class) || (seg.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
-                double radius = seg.Width * 0.5 + Math.Max(seg.Attributes.Left.EdgeLanes, seg.Attributes.Right.EdgeLanes) + 0.3;
+                double radius = seg.Width * 0.5 + 0.3;   // its edge lanes are inside its width (RoadCrossSection)
                 for (int i = 0; i < seg.PointCount - 1; i++)
                 {
                     var (e0, n0) = Plane.PointOf(seg, tile, i);
