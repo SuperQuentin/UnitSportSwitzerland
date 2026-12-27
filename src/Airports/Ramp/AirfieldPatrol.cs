@@ -9,18 +9,22 @@ namespace UnitSport.Airports.Ramp;
 
 // Plain C# (linked into the unit tests).
 
-/// <summary>An aircraft that comes in, for the follow-me car.</summary>
-public sealed record FollowVisit(string Flight, TaxiTrack Track, ApronUse Use);
+/// <summary>How a follow-me car leads an aircraft (#3006).</summary>
+/// <param name="Out">From its place to where it waits for it.</param>
+/// <param name="Along">Before it, along the aircraft's own line.</param>
+/// <param name="Home">From where it lets it go.</param>
+/// <param name="Join">Where on that line it waits, and where it lets it go, m.</param>
+public sealed record Escort(TaxiTrack Track, RampWay Out, RampWay Along, RampWay Home, float Join, float Ends);
 
 /// <summary>
 /// The airport's two kinds of cars out on the field (#2818): the follow-me car that drives before some of the aircraft that come in, and
 /// the bird control's, which drives along the runways between two movements, looks at them, and scares birds beside them.
 /// </summary>
-public sealed class AirfieldPatrol
+public sealed partial class AirfieldPatrol
 {
     private static readonly RampSize Car = RampKit.Of(RampVehicle.FollowMe);
     /// <summary>Between the car and the nose wheel behind it, m.</summary>
-    public const float Lead = 45;
+    public const float Ahead = 45;
     private readonly ServiceRoads _roads;
     private readonly AirportSite _site;
     /// <summary>Where they wait: the last one is the bird control's.</summary>
@@ -39,32 +43,16 @@ public sealed class AirfieldPatrol
     // ---- follow me ------------------------------------------------------------------------------------
 
     /// <summary>Whoever is not at home here is led in: visitors to the general aviation's stands, and one airliner in eight.</summary>
-    public static bool Follows(FollowVisit v) => v.Use == ApronUse.General || FlightRules.Hash("follow " + v.Flight) % 8 == 0;
+    public static bool Follows(string flight, ApronUse use) => use == ApronUse.General || FlightRules.Hash("follow " + flight) % 8 == 0;
 
-    public ServicePlan Follow(IEnumerable<FollowVisit> visits)
+    /// <summary>How one of the cars leads an aircraft; null where that cannot be.</summary>
+    public Escort? Lead(TaxiTrack track, int car)
     {
-        var plan = new ServicePlan();
-        int cars = Math.Min(Cars - 1, Posts.Count);
-        var free = new double[Math.Max(0, cars)];
-        Array.Fill(free, double.NegativeInfinity);
-        foreach (var v in visits.Where(Follows).OrderBy(v => v.Track.T[0]).ThenBy(v => v.Flight, StringComparer.Ordinal))
-            for (int c = 0; c < cars; c++)
-            {
-                if (Led(plan, v, c, free[c]) is not { } run) continue;
-                plan.Runs.Add(run);
-                free[c] = run.Ends + 20;
-                break;
-            }
-        return plan;
-    }
-
-    private ServiceRun? Led(ServicePlan plan, FollowVisit v, int car, double free)
-    {
-        var track = v.Track;
+        if (car >= Math.Min(Cars - 1, Posts.Count)) return null;
         // out of the runway's strip it waits for it
         float join = -1;
         for (float s = 0; s < track.Length - 150; s += 10)
-            if (!_roads.Strips(track.At(s).At).Any() && !_roads.Strips(track.At(s + Lead).At).Any()) { join = s + Lead; break; }
+            if (!_roads.Strips(track.At(s).At).Any() && !_roads.Strips(track.At(s + Ahead).At).Any()) { join = s + Ahead; break; }
         if (join < 0) return null;
         // it lets it go where it turns into its stand
         float last = track.Length - 35;
@@ -75,29 +63,8 @@ public sealed class AirfieldPatrol
         foreach (float ends in new[] { last, last - 20, last - 45, last - 70 })
         {
             if (ends < join + 60 || ServiceRoads.Follow(Car, track.Part(join, ends)) is not { } along) continue;
-            var (waits, leaves) = (along.Start, along.End);
-            if (_roads.Way(Car, Posts[car], waits, 5, 10, ServiceReach.Runway) is not { } out_) return null;
-            if (_roads.Way(Car, leaves, Posts[car], 4, 12, ServiceReach.Runway) is not { } home) continue;
-            // off when the aircraft has come up to it
-            double moves = track.When(join - Lead), arrives = moves - 40;
-            double go = arrives - out_.Seconds;
-            if (go < free) return null;
-            var at = new List<double> { 0 };
-            var far = new List<float> { 0 };
-            float scale = along.Length / MathF.Max(1, ends - join);
-            for (double t = moves + 1; ; t += 1)
-            {
-                float s = Math.Clamp((track.After(t) + Lead - join) * scale, 0, along.Length);
-                at.Add(t - moves);
-                far.Add(s);
-                if (s >= along.Length || t > track.T[^1] + 5) break;
-            }
-            if (far[^1] < along.Length - 0.5f) return null;
-            var run = new ServiceRun { Vehicle = RampVehicle.FollowMe, Number = car, For = v.Flight };
-            run.Legs.Add(new(go, out_, ServiceAct.Wait, ServiceAct.Lead));
-            run.Legs.Add(new(moves, along, ServiceAct.Lead, ServiceAct.Lead, new ServicePace([.. at], [.. far])));
-            run.Legs.Add(new(run.Ends, home, ServiceAct.Wait, ServiceAct.Wait));
-            return run;
+            if (_roads.Way(Car, Posts[car], along.Start, 5, 10, ServiceReach.Runway) is not { } there) return null;
+            if (_roads.Way(Car, along.End, Posts[car], 4, 12, ServiceReach.Runway) is { } home) return new Escort(track, there, along, home, join, ends);
         }
         return null;
     }

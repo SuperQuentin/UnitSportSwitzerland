@@ -46,6 +46,8 @@ public partial class AirTraffic : Node
 
     /// <summary>What a decision was, as it happens (the deciding peer only): the airport's code and the event. For the radio, the ramp, the bridges.</summary>
     public event Action<string, TrafficEvent>? Said;
+    /// <summary>The way of an arrival that is to be led to its stand or saluted (#3006), minutes before it lands and again whenever it is another (the deciding peer only).</summary>
+    public event Action<string, Ramp.TaxiCall>? Leads;
 
     /// <summary>Someone else to run the airports for, besides the players: the camera of a game that is its own server.</summary>
     public Func<GlobalPos?>? Eye { get; set; }

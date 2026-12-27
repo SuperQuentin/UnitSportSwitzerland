@@ -11,7 +11,7 @@
 KIND=passengerflight${OFF:+_off}${SOLO:+_solo${TO:-}}
 . "$(dirname "$0")/lib/twoclient.sh" "$KIND"
 PORT=${PORT:-7903}
-WORLD=(--world fixture --chunks fixture:airport --systems "airports,physics,network,interiors,sky,ui")
+WORLD=(--world fixture --chunks fixture:airport --systems "airports,physics,network,interiors,sky,ui,adventure")   # (adventure: the travel curtain)
 [ -n "${WHERE:-}" ] && read -ra WORLD <<< "$WHERE"
 WORLD+=(--traffic 0 --airtraffic 1 --date "${DATE:-2027-07-15}" --time "${TIME:-13.25}")
 if [ -n "${SOLO:-}" ]; then

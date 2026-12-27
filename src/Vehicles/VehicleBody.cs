@@ -84,6 +84,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
 
     /// <summary>Seconds since this became a wreck, on this peer — for despawning.</summary>
     public double WreckAge { get; private set; }
+    /// <summary>A wreck is cleared this long after it blew up, s; on an airfield later, for the fire engines have to get there (#3006, every peer for itself).</summary>
+    public double WreckStays { get; set; } = 90;
 
     /// <summary>Seconds with no player within range — for despawning.</summary>
     public double LonelyFor { get; set; }
@@ -786,9 +788,9 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             _engineSound.Set(spool, spool, Ride is Airliner ? Mathf.Clamp((spool - 0.3f) / 0.7f, 0f, 1f) : 0.5f, spool * 0.7f);
         }
 
-        // the fire burns out after half a minute; the smoke lingers until the wreck is cleared
-        if (_fire != null && WreckAge > 30) _fire.Emitting = false;
-        if (_smoke != null && WreckAge > 75) _smoke.Emitting = false;
+        // the fire burns out a minute before the wreck is cleared; the smoke lingers until the wreck is cleared
+        if (_fire != null && WreckAge > WreckStays - 60) _fire.Emitting = false;
+        if (_smoke != null && WreckAge > WreckStays - 15) _smoke.Emitting = false;
     }
 
     /// <summary>

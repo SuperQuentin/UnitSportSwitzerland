@@ -226,6 +226,7 @@ public partial class PassengerProbe
             return;
         }
         // (looked at only where they ended up, it hid a minute in the sky at 4800 m with the curtain open)
+        Expect(Adventure.Navigation.TravelCurtain.Instance != null, "this world has the travel curtain (system adventure)");
         double sky = 0;
         bool home = false;
         for (double end = GameClock.Now + 120, last = GameClock.Now; !home && GameClock.Now < end; last = GameClock.Now)

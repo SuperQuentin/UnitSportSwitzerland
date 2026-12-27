@@ -23,7 +23,7 @@ public static class HouseRows
     public static HouseRowRule.House[]?[]? For(BuildingTile tile, AddressTile? addresses)
     {
         if (Off || addresses?.Entrances is not { Length: > 0 } entrances) return null;
-        var rows = HouseRowRule.Rows(tile, entrances);
+        var rows = HouseRowRule.Rows(tile, entrances, estates: !TownBlocks.EstatesOff);
         foreach (var r in rows)
             if (r != null) return rows;
         return null;

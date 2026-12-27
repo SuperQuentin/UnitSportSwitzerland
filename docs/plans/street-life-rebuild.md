@@ -50,8 +50,13 @@ reference shots) does not get the pieces below.
 
 **E: free space.** It does not start, and stops before any step, while E: has less than 25 GB free (the staging takes about 4 GB).
 
-**Peaks.** It waits for the RAM a step needs: 8 GB for the leaf network (which grows to 11 GB when there is room), 2-6 GB for the rest. It
-logs each step's peak working set in `progress.log`.
+**Peaks.** It waits for the RAM a step needs: 12 GB for the leaf network (C4 grows to 11 GB when there is room; 12 so the PC
+never swaps, the user's ask), 2-6 GB for the rest. It logs each step's peak working set in `progress.log`.
+
+**C4 holds a test slot.** The leaf network takes one heavy-run slot of the machine's test guard (`guard_lock`, `tools/lib/guard.sh`)
+before its RAM wait, so other sessions' checks queue behind it instead of starting into its memory (`guard_run` is not used: its
+10,240 MB cap is below C4's peak). It lets the slot go when C4 ends, fails or waits out a game, and after 30 min in the slot
+without 12 GB free, then queues again. `bash tools/lib/guard.sh status` shows it as "street life rebuild C4".
 
 ## Where it is built
 
@@ -93,7 +98,7 @@ the step can run while the user games or other sessions work. The gaming guard p
 | F5 | building ages | `TP --building-years --gwr $GWR --out $NEW` (#2785, see below): exact years as today, periods beside them | 2 min (Dec 25) | 0.2 GB | yes |
 | C2 | leaf buildings, town blocks, classes | `TP --cube-buildings --cube-out $CNEW --buildings-gdb <90 zips> --gwr $GWR --settlement-tiles $NEW --temp E:/…/gdb --cube-box $BOX` | about 10 min (Nov 5: 253 s for 2,547 leaves) | 3.7 GB | yes |
 | C3 | leaf addresses (section 13) | `TP --cube-addresses --cube-out $CNEW --gwr $GWR --cube-box $BOX` | about 2 min | small | yes |
-| C4 | leaf network | `TP --cube-network --cube-out $CNEW --cube-temp $CNEWT --osm $NEWT --block 8 --blocks-parallel 4` (block 8: at Carouge block 4 changed Roads in 5 of 11 leaves, never mix block sizes in one build; the number at once changes no byte, #2905) | **36 min** (Dec 25, whole region, 4 blocks, other sessions on the PC; `main` before #2905, one block at a time on the same inputs: 78 min over the 12 frames, 5.9 GB; earlier rebuilds: 69 min to 8 h 13) | 11.0 GB at its peak; starts at 8 GB free, and starts fewer blocks at once when RAM is short | no: needs the RAM |
+| C4 | leaf network | `TP --cube-network --cube-out $CNEW --cube-temp $CNEWT --osm $NEWT --block 8 --blocks-parallel 4` (block 8: at Carouge block 4 changed Roads in 5 of 11 leaves, never mix block sizes in one build; the number at once changes no byte, #2905) | **36 min** (Dec 25, whole region, 4 blocks, other sessions on the PC; `main` before #2905, one block at a time on the same inputs: 78 min over the 12 frames, 5.9 GB; earlier rebuilds: 69 min to 8 h 13) | 11.0 GB at its peak; holds a heavy-run test slot and starts at 12 GB free (see "C4 holds a test slot"), and starts fewer blocks at once when RAM is short | no: needs the RAM |
 | C5 | leaf cover network | `TP --cube-cover-network --cube-out $CNEW` | 6 min | small | yes |
 | C6 | leaf trees | `TP --cube-trees --cube-out $CNEW --tlm $GPKG` | 2.5-20 min | 1.7 GB | yes |
 | X1 | the names were read | the `official street names` line in C4's log | seconds | small | yes |
