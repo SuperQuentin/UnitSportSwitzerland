@@ -2,6 +2,7 @@ using System.Reflection;
 using Godot;
 using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
+using UnitSport.Airports.Passenger;
 using UnitSport.Avatar;
 using UnitSport.Avatar.Fleet;
 using Xunit;
@@ -148,6 +149,35 @@ public class FleetTests(Xunit.Abstractions.ITestOutputHelper output)
         // the airlines of most of what the three airports see
         var by = Weeks.SelectMany(w => w.Rows).Select(r => r.Callsign.Length > 3 ? r.Callsign[..3] : "").ToArray();
         Assert.True(by.Count(AirlineSchemes.Known) > 0.8 * by.Length, $"{by.Count(AirlineSchemes.Known)} of {by.Length}");
+    }
+
+    /// <summary>The seats of a cabin are in it (#3275): none in the wall, in the aisle or beyond a door, and as many as its passengers' seat plan has.</summary>
+    [Theory]
+    [MemberData(nameof(Codes))]
+    public void Seats_are_between_the_walls_and_the_aisle(string code)
+    {
+        var t = T(code);
+        if (!t.Walkable) return;
+        Assert.Equal(0f, t.SillAft);   // level, or its deck would slope
+        var k = new FleetShape(t);
+        var c = FleetCabin.Of(t);
+        var plan = new SeatPlan(c.Rows, t.Abreast.Left, t.Abreast.Right);
+        Assert.Equal(plan.Across, c.SeatX.Length);
+        Assert.Equal(plan.Count, Enumerable.Range(SeatPlan.First, plan.Count).Select(plan.Name).Distinct().Count());
+        float front = c.RowZ(0), rear = c.RowZ(c.Rows - 1) - 0.6f, wall = float.MaxValue;
+        foreach (float x in c.SeatX)
+        {
+            Assert.True(Math.Abs(x - c.AisleX) - FleetCabin.SeatWidth / 2 >= c.AisleHalf - 0.001f, $"{code}: a seat at {x:F2} is in the aisle");
+            // the cushion's and the back's outer edge, at every row's two ends
+            foreach (float z in new[] { front, rear })
+                foreach (float y in new[] { c.Floor + FleetCabin.SeatHeight, c.Floor + FleetCabin.BackHeight })
+                    wall = Math.Min(wall, k.InnerX(z, y) - Math.Abs(x) - FleetCabin.SeatWidth / 2);
+        }
+        output.WriteLine($"{code}: {c.Rows} rows of {plan.Across}, {plan.Count} seats, {wall * 100:F0} cm to the wall, aisle at {c.AisleX:F2}");
+        Assert.True(wall > -0.02f, $"{code}: a seat {-wall * 100:F0} cm in the wall");
+        foreach (var d in t.Doors) Assert.True(k.Z(d.FromNose) - t.DoorWidth / 2 > front || k.Z(d.FromNose) + t.DoorWidth / 2 < rear, $"{code}: seats at a door");
+        // the galleys leave the way into the aisle free
+        Assert.True(Math.Abs(c.AisleX) + c.AisleHalf <= FleetCabin.BlockIn + 0.001f, code);
     }
 
     /// <summary>Nothing of the outside is in a cabin (#3097): the fin's root came down through the ceiling at the back.</summary>
