@@ -194,6 +194,16 @@ internal sealed class HallGrid
         return i0 >= 0 && j0 >= 0 && i1 <= _w && j1 <= _d && Count(_taken, i0, j0, i1, j1) == 0;
     }
 
+    /// <summary>Whether something solid is on it; what is outside the hall is not.</summary>
+    public bool Holds(Rect r)
+    {
+        var (i0, j0, i1, j1) = Cells(r);
+        for (int j = Math.Max(0, j0); j < Math.Min(_d, j1); j++)
+            for (int i = Math.Max(0, i0); i < Math.Min(_w, i1); i++)
+                if ((_c[j * _w + i] & Block) != 0) return true;
+        return false;
+    }
+
     /// <summary>Whether it is floor with nothing solid on it (it may be kept free).</summary>
     public bool Open(Rect r)
     {

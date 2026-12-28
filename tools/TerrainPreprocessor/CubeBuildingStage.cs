@@ -222,7 +222,7 @@ public static class CubeBuildingStage
         {
             double pct = extractor.Total == 0 ? 0 : 100.0 * extractor.Matched / extractor.Total;
             Console.WriteLine($"  cadastre matched: {extractor.Matched}/{extractor.Total} ({pct:F0}%), {extractor.SpokenFor} told by a larger building in them, {extractor.MadeOld} kept old by a house from before 1919 under them; re-seated on the leaf mesh: {extractor.Reseated}, max shift {extractor.MaxLift:F1} m; "
-                + $"stray faces dropped: {extractor.StrayFaces} from {extractor.StrayBuildings} buildings");
+                + $"stray faces dropped: {extractor.StrayFaces} from {extractor.StrayBuildings} buildings; solids read twice dropped: {extractor.Twins}");
         }
         if (franceBox != null)
             Console.WriteLine($"  French: {franceStats.Built} built ({franceStats.Pitched} pitched, {franceStats.Flat} flat), {franceStats.NoHeight} with no usable height, {franceStats.Skipped} skipped, {franceStats.Reversed} rings turned round in their tile's frame");
