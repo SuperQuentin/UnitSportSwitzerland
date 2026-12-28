@@ -216,6 +216,7 @@
     <Compile Include="..\..\src\Concert\StagePlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ScreenFx.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\RecordPlan.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Core\FrameCapPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioLoudness.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioFocus.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ConcertAcoustics.cs" Link="Game\%(Filename)%(Extension)" />
@@ -555,6 +556,7 @@
     <Compile Include="..\..\src\Adventure\Navigation\TravelNetwork.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Navigation\NavMath.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Ui\CompassMath.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Ui\SongBadgeFacts.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\WaveSpectrum.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\SeaStateCommand.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\WaterLayer.cs" Link="Game\%(Filename)%(Extension)" />
@@ -650,6 +652,11 @@
     <Compile Include="..\..\src\Player\ShuttleFlight.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\CockpitInstruments.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Build\BuildGrid.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Build\BuildPick.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Build\BuildWheelLogic.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Build\BuildGhostLogic.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Build\BuildAimLogic.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Build\TakeBackLogic.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\BattleRoyale\BrPrefabs.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- site detection (#497) and landmark detection (#501): pure functions of a tile's
          bytes, Godot maths only -->

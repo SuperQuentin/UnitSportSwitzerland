@@ -97,11 +97,13 @@ public partial class TerminalBuilding : Node3D
             node._shuttles.Add(shuttle);
             node.AddChild(shuttle);
         }
-        foreach (var d in shape.Plan.Doors)
-            if (d is { Kind: DoorKind.Apron, To: TerminalDoor.Outside })
+        for (int i = 0; i < shape.Plan.Doors.Count; i++)
+            if (shape.Opens(i))
             {
+                var d = shape.Plan.Doors[i];
                 if (!solidOnly) node._liftLook ??= Lit(TerminalLights.Even, -1000);
                 var gate = BusGate.Create(d, shape.Y(d.Level), solidOnly, node._liftLook);
+                if (d.Kind == DoorKind.Gate) gate.Its = [.. shape.Plan.Gates.Where(g => g.Door == i).Select(g => g.Stand)];
                 node._busGates.Add(gate);
                 node.AddChild(gate);
             }
@@ -146,7 +148,11 @@ public partial class TerminalBuilding : Node3D
     public static (TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell) Prepare(TerminalPlan plan, TerminalPlace? place = null,
         IReadOnlyList<UnitSport.Airports.Bridges.SiteBridges.Built>? bridges = null)
     {
-        var shape = new TerminalShape(plan) { Bridges = bridges ?? [] };
+        var shape = new TerminalShape(plan) 
+        {
+            Bridges = bridges ?? [],
+            Ways = place == null ? new Dictionary<string, UnitSport.Airports.People.GateWay>() : UnitSport.Airports.People.ApronWays.Of(place, plan, (bridges ?? []).Select(b => b.Bridge.Door).ToHashSet()),
+        };
         var shell = InteriorMeshBuilder.TerminalShell(shape);
         if (place != null && shell.Slab.Vertices.Length > 0)
         {

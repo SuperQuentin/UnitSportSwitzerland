@@ -106,6 +106,48 @@ public class RampLiveTests(ITestOutputHelper log)
         Assert.InRange(pace.Lag, 60, RampPace.Patience + 1);
     }
 
+    /// <summary>Two peers of different frame rates, a lorry on each, and an aircraft that crosses its way: they look at the same moments, so they decide the same more often.</summary>
+    [Fact]
+    public void APassingAircraftHoldsALorryAlikeOnEveryPeer()
+    {
+        var z = RampKit.Of(RampVehicle.Water);
+        var way = new RampWay(new RampPose(Vector2.Zero, 0), [new(120, 0, 1)], z.Speed);
+        var rnd = new Random(3);
+        const int goes = 2000, seconds = 58;
+        int apart = 0;
+        for (int go = 0; go < goes; go++)
+        {
+            double begins = rnd.NextDouble(), meets = rnd.NextDouble() * 12, speed = 1 + rnd.NextDouble() * 2;
+            var seen = new float[2, seconds + 1];
+            for (int who = 0; who < 2; who++)
+            {
+                var pace = new RampPace();
+                var ahead = new List<RampHurdle>();
+                double t = begins, at = t;
+                long tick = -1;
+                bool blocked = false;
+                while (t < begins + seconds)
+                {
+                    double dt = (who == 0 ? 1 / 60.0 : 1 / 35.0) * (0.7 + 0.6 * rnd.NextDouble());
+                    t += dt;
+                    if (RampPace.Due(t, ref tick))
+                    {
+                        var (s, v) = way.After((float)(at - begins));
+                        ahead.Clear();
+                        for (int k = 0; k <= 8; k += 2) ahead.Add(new RampHurdle(new Vector2((float)(-60 + speed * (t - begins + meets + k)), 70), 20, true));
+                        blocked = RampPace.Blocked(way, s, v, z, ahead);
+                    }
+                    at = pace.Step(t, dt, at - begins < way.Seconds, blocked);
+                    seen[who, Math.Min(seconds, (int)(t - begins))] = way.After((float)(at - begins)).S;
+                }
+            }
+            for (int i = 0; i < seconds; i++) if (Math.Abs(seen[0, i] - seen[1, i]) > 2) apart++;
+        }
+        log.WriteLine($"{apart} of {goes * seconds} seconds more than 2 m apart");
+        // each looking when it liked: 1075 to 1366 of them, by the seed; so 626 to 691
+        Assert.True(apart < 900, $"{apart}");
+    }
+
     [Fact]
     public void OnlyWhoStandsInTheWayHoldsAVehicle()
     {

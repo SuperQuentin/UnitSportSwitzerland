@@ -2077,6 +2077,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         {
             // in a vehicle with a stereo R is the radio's (RadioPanel, same key): never both panels
             if (LocalPlayer is { StereoOwner: not null }) return;
+            // the hammer in hand: R is its key, even where ItemController stood aside for a menu (the build wheel's focus, #2448).
+            // The menus' own Travel entries send an action event, not a key, and still open it
+            if (@event is InputEventKey && _items is { HammerOut: true }) return;
             _rides?.Open();
             return;
         }
@@ -2087,6 +2090,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // nothing to act on. A keyboard player is told where it went instead of being
             // surprised by a menu one step too far from a car.
             if (@event is InputEventJoypadButton) _rides?.Open();
+            // the hammer in hand and nothing to act on: the key holds the build wheel open (#3092); reviving a
+            // downed team-mate is a held E of its own
+            else if (_onFoot && @event is InputEventKey or InputEventMouseButton && LocalPlayer is { } builder
+                     && _items is { HammerOut: true } && BattleRoyale.BrManager.Instance?.DownedMateAtHand(builder) != true
+                     && _items.BuildTool.Wheel.Open(PlayerInput.InteractMount))
+                GetViewport().SetInputAsHandled();
             else if (_onFoot) _items?.Ui.Toast(InputHints.Format("Nothing to interact with here. {ride_menu} opens the travel menu."));
             return;
         }
@@ -2192,7 +2201,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
     /// Short on purpose — the loot, door and gather prompts are already centred on screen, and
     /// the whole list is one F1 away.
     /// </summary>
-    private IEnumerable<(string, string)> Prompts()
+    internal IEnumerable<(string, string)> Prompts()
     {
         if (MenuOpen?.Invoke() == true || _gpx is { Active: true } || _rides is { IsOpen: true }) yield break;
         // stepped up to bowl (#1353): its own steps label the phone's keys
@@ -2441,7 +2450,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     yield return (PlayerInput.InteractMount, at.Action);
                     if (at is { HasDoor: true, DoorOpen: true }) yield return (PlayerInput.CarDoor, "Close the door");
                 }
-                if (!Permissions.InMatch) yield return (PlayerInput.RideMenu, "Travel");
+                // R turns the hammer's piece, so it is not "Travel" while one is in hand (#2448)
+                if (!Permissions.InMatch && Items.ItemController.Instance is not { HammerOut: true }) yield return (PlayerInput.RideMenu, "Travel");
                 yield return (PlayerInput.Inventory, "Inventory");
                 yield return (PlayerInput.Teleport, "Map");
                 if (!Permissions.InMatch)

@@ -16,7 +16,8 @@ One node beside `AirTraffic` on every peer. It reads the traffic's aircraft (`Fi
   on its way in is planned from the timetable, and its crew's clock runs by its distance (`RampLive.Coming`), so chocks never go under a rolling wheel.
 - **The push** is the traffic's: the tug and the headset man follow the aircraft (`RampPush.Tug`, `RampLive.Escort`), and when it rests again the way home is
   planned from there (`RampTurn.Home`). Who joins after the push does not see that tug.
-- **Giving way** (`RampPace`): each vehicle has its own clock, behind the turn's while somebody is in its way, and catching up after. Players, vehicles
+- **Giving way** (`RampPace`): looked at ten times a second at the same moments of the clock on every peer (`Due`), else a lorry waits on one and gets by on another; it still
+  happens, half as often. each vehicle has its own clock, behind the turn's while somebody is in its way, and catching up after. Players, vehicles
   and aircraft that taxi are looked for ten times a second within 350 m. Each peer does this by itself, so a held-up vehicle can be some metres off
   another peer's for a moment.
 - **Bridges** (`SiteBridges`): a stand's bridge takes the front door and brings power (`RampStand`); its column and its cab's way are shut in the yard's ground.

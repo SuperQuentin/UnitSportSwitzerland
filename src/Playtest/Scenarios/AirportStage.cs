@@ -357,18 +357,25 @@ internal sealed class AirportStage
     public async Task AtABusGate()
     {
         await Until(() => AirRamp.Instance?.Planned(Site.Code) == true, 240, "the buses are not planned");
-        bool Bus(Flight f) => AirRamp.Instance!.BusesOf(Site.Code, f.Id) is { } b && b.Trips.Exists(t => t.In.To > AirTraffic.Clock + 240);
-        // (such a gate may be in any of the airport's buildings)
+        var f = await AtAnyGate(f => AirRamp.Instance!.BusesOf(Site.Code, f.Id) is { } b && b.Trips.Exists(t => t.In.To > AirTraffic.Clock + 240));
+        var bus = AirRamp.Instance!.BusesOf(Site.Code, f.Id)!.Trips.Find(t => t.In.To > AirTraffic.Clock + 60);
+        if (bus != null) await HurryTo(AirTraffic.At(bus.In.From - 60));
+    }
+
+    /// <summary>At a gate from which one walks over the apron to the stairs (#3102).</summary>
+    public Task AtAGateOnFoot() => AtAnyGate(f => AirportTerminals.Instance!.WayTo(Site.Code, f.Stand!).Way == UnitSport.Airports.People.ApronWay.Foot);
+
+    /// <summary><see cref="AtTheGate"/> in whichever of the airport's buildings has such a gate, this one first.</summary>
+    private async Task<Flight> AtAnyGate(Func<Flight, bool> fits)
+    {
         var (place, building) = (Place, Building);
         foreach (var t in AirportTerminals.Known.Where(t => t.Site.Code == place.Site.Code).OrderBy(t => t.Key == place.Key ? 0 : 1).ThenBy(t => t.Key, StringComparer.Ordinal))
         {
             if (AirportTerminals.Instance?.Standing.TryGetValue(t.Key, out var there) != true) continue;
             (Place, Building) = (t, there!);
-            if (Find(Bus, 6) != null) break;
+            if (Find(fits, 6) != null) break;
             (Place, Building) = (place, building);
         }
-        var f = await AtTheGate(Bus, 6);
-        var bus = AirRamp.Instance!.BusesOf(Site.Code, f.Id)!.Trips.Find(t => t.In.To > AirTraffic.Clock + 60);
-        if (bus != null) await HurryTo(AirTraffic.At(bus.In.From - 60));
+        return await AtTheGate(fits, 6);
     }
 }

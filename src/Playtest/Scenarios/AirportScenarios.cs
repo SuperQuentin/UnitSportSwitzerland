@@ -140,6 +140,13 @@ public static class AirportScenarios
          "Do the other passengers walk sensibly between door, bus and stairs?"],
         ["src/Airports/Ramp/**", "src/Airports/Passenger/**"], (_, s) => s.AtABusGate());
 
+    [PlaytestScenario("airport2-075-on-foot", "On foot to the aircraft", Category)]
+    private static PlaytestScenario OnFoot() => Step(
+        $"This gate has no bridge: one walks to the aircraft. Have the pass read ({Use}), go out by the glass doors, walk with the others to the stairs and up to your seat.",
+        ["Is it clear where to walk?",
+         "Do the other passengers walk sensibly round the aircraft and up the stairs?"],
+        ["src/Airports/People/**", "src/Airports/Building/**"], (_, s) => s.AtAGateOnFoot());
+
     [PlaytestScenario("airport2-080-bridge-leaves", "In the bridge as it leaves", Category)]
     private static PlaytestScenario BridgeLeaves() => Step(
         $"Your flight closes in a few minutes. Have the pass read ({Use}), walk into the bridge, and stay in it instead of boarding until it drives back. In a hurry: \"/speed 4\", then \"/speed 1\". Then stand in its doorway as it wants to go.",
