@@ -68,7 +68,8 @@ public sealed class ForecourtShape
 
         foreach (var p in court.Parks)
         {
-            var lot = ParkingPlanner.Plan([.. p.Area.Outer.Select(q => (q.X, q.Y))], [], new ParkGround(this, p.Upper, walls, houses));
+            var lot = ParkingPlanner.Plan([.. p.Area.Outer.Select(q => (q.X, q.Y))], [], new ParkGround(this, p.Upper, walls, houses),
+                options: new() { MinBays = 2 }); // (the streets through it leave few)
             if (lot.Rejected == null) Lots.Add((lot, p.Upper));
             else Unmarked.Add(lot.Rejected);
         }

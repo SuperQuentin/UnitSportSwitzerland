@@ -131,7 +131,7 @@ Where such a street lies on a covered forecourt (below) these railings and parap
 A survey seen from above has an upper street's roof, its deck and what is below as **one closed solid** (Geneva's Terminal 1, EGID 295520916): both
 streets ran through its walls. `Forecourts` (plain maths, `ForecourtTests`) says which solid within 60 m of a terminal is one, for any airport:
 
-- the map has a roof there (`building=roof`) over 60 % of it, or
+- the map has a roof there (`building=roof`, up to 120 m from a terminal) over 60 % of it, or
 - streets of an upper layer (a bridge, `layer` 1 and more) run through it at least 3.5 m over a lower one, and its roof is one storey (2.2 to 7.5 m) over them for 80 % of it.
 - **It stays a house** where the map has a house (car park houses too) on half of it, where the register knows it as more than an annex, or where it is higher than that storey. A mapped
   house in a forecourt (Geneva's lift tower) stays, closed, at its own height.
@@ -140,10 +140,17 @@ streets ran through its walls. `Forecourts` (plain maths, `ForecourtTests`) says
 has none**: then the deck is as large as the solid. The forecourts are found as the region is read (`ForecourtLeaves.Find`, after the lanes) and kept in `SiteLandside.Forecourts`.
 
 `ForecourtShape` (engine-free) builds it: the deck 0.08 m over one smooth surface through the upper streets (`Forecourts.Level`), ending at the terminal's wall, on columns that keep out of
-the lower streets; a parapet along its edges but for 2.5 m before a wall and where a street comes on; the solid's own upper faces as a roof on posts. `ForecourtLeaves`
+the lower streets; a parapet along its edges but for 2.5 m before a wall and where a street comes on or lies at the deck's height (a street along the edge lies on it whole); the solid's own upper faces as a roof
+on posts, each face at least 3.5 m over the streets under it (Zurich's is drawn down to the street), low ledges 2.5 m under the middle left out. `ForecourtLeaves`
 puts it into the leaf as a building that is all `Lining` (masonry, no windows, doors or rooms), so mesh, collision and far view have it on the server and on every client. The upper
 streets are cut at the deck's edge and lie on it with `RoadSegment.OnDeck`: a bridge for the traffic and the ground, without slab, piers and parapets. The ground under the deck,
 which a survey draws up to the upper street, comes down to the lower streets' level within 30 m of one.
+
+**Car parks**: one with at least 25 % of its area on or under the forecourt has its bays from `ParkingPlanner`, on the deck where its `layer` is above 0 (`SiteCarPark.Layer`), else below. Columns
+and posts stand in no aisle; a bay with one in it is left out.
+
+Found (Dec 2026): Geneva one (a deck of 19,400 m2, 80 posts, 337 columns), Zurich one mapped roof by the car parks (65 posts, no deck), London, Ontario one canopy of 4 posts. No car park house, hotel or
+office of the three is one.
 
 **The kerbs**: the lower one is the arrivals' and stays as #2970 lays it. `SiteKerb.Up` is an upper kerb's own street height (`Ground` is the terrain under it): the door there is on the floor nearest to it (#3177).
 
