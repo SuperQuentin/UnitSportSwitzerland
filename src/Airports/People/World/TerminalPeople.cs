@@ -246,7 +246,7 @@ public partial class TerminalPeople : Node3D
         var kinds = Enum.GetValues<LuggageKind>();
         _luggage = new CrowdBatch[kinds.Length];
         foreach (var k in kinds)
-            _batches.Add(_luggage[(int)k] = new CrowdBatch(this, $"Luggage{k}", LuggageModel.Mesh(k), plain, _reach, tinted: k is not (LuggageKind.Cart or LuggageKind.Tray), 32));
+            _batches.Add(_luggage[(int)k] = new CrowdBatch(this, $"Luggage{k}", LuggageModel.Mesh(k), plain, _reach, tinted: k is not (LuggageKind.Cart or LuggageKind.Tray or >= LuggageKind.BoardA), 32));
     }
 
     private int LevelOf(float y)
@@ -605,6 +605,7 @@ public partial class TerminalPeople : Node3D
             case CrowdCarry.Case: Thing(LuggageKind.Case).Add(a.At * local, Tint(id)); break;
             case CrowdCarry.Cabin: Thing(LuggageKind.Cabin).Add(a.At * local, Tint(id + 1)); break;
             case CrowdCarry.Cart: Thing(LuggageKind.Cart).Add(a.At * local); break;
+            case CrowdCarry.Board: Thing(LuggageKind.BoardA + (int)(id % (ulong)LuggageModel.Names.Length)).Add(a.At * local); break;
             case CrowdCarry.LoadedCart:
                 Thing(LuggageKind.Cart).Add(a.At * local);
                 Thing(LuggageKind.CaseFlat).Add(a.At * local * OnDeck, Tint(id));

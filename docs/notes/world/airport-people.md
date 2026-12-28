@@ -27,6 +27,10 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 - **Rooms on another floor** (#3228): `Way` cannot walk back over stairs, so a gallery or the hall below had no visitor, without a word. `Aside` tries the
   flow, then one of up to 8 flows into such floors (`Comes` makes them, only where one can walk there). `Unvisited()` names the rooms left out;
   `AirportPlacesReachedTests` lets none pass but those only who lands goes by. Trolleys are put back at the stands on the street's floor.
+- **The arrivals hall** (#3251): 16 parties in a hundred that land are met (`Meeter`). Who meets them comes from the street 3 to 10 min before the flight's first bag, stands at one of
+  up to 20 places before the door out of customs (`Meetings`: facing it, 1.3 m off every way from there to the street, room for a party in front), three in ten with a name board;
+  who comes first waits for the others, then all go out together. A party that was out sooner does not wait. 18 in a hundred of the others use a toilet, a shop or food their
+  way passes (`WayVisits`: at most 70 m further than straight out, else the nearest of each kind), not with a trolley.
 - **A place at a thing is on its side of the wall** (`SameSide`, `TerminalWalk.Walled`: a door is a gap). A bench or stand at a wall has its back row in the room
   behind; free floor there is not enough: they went through the wall to sit, and brought trolleys into a bar. Only a picture showed it.
 - **When a counter has somebody is `StaffHours`**, from plan and flights alone, so a server, which has no crowd, asks the same for its guards: a gate's
