@@ -122,7 +122,7 @@ public partial class TerminalInfo : Node3D
         nameof(ZoneKind.Toilets) => InfoWord.Toilets, nameof(ZoneKind.Shop) or nameof(ZoneKind.DutyFree) => InfoWord.Shop, nameof(ZoneKind.Food) => InfoWord.Food,
         nameof(ZoneKind.Lounge) => InfoWord.Lounge, nameof(ZoneKind.Prayer) => InfoWord.Prayer, nameof(ZoneKind.KidsArea) => InfoWord.Kids, nameof(ZoneKind.Observation) => InfoWord.Observation,
         nameof(ZoneKind.TicketOffice) => InfoWord.Tickets, nameof(ZoneKind.CarRental) => InfoWord.CarRental, nameof(ZoneKind.Customs) => InfoWord.Customs,
-        nameof(ZoneKind.Security) => InfoWord.Security, nameof(ZoneKind.Pier) or nameof(ZoneKind.GateLounge) or nameof(ZoneKind.BusGate) => InfoWord.Gates,
+        nameof(ZoneKind.Security) => InfoWord.Security, nameof(ZoneKind.WayOut) => InfoWord.Exit, nameof(ZoneKind.Pier) or nameof(ZoneKind.GateLounge) or nameof(ZoneKind.BusGate) => InfoWord.Gates,
         nameof(ZoneKind.Staff) or nameof(ZoneKind.BaggageHall) => InfoWord.Staff, _ => null,
     };
 

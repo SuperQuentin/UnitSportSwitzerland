@@ -7,6 +7,8 @@ public enum ZoneKind
 {
     Kerb, CheckIn, TicketOffice, Security, DutyFree, Shop, Food, Lounge, PassportOut, PassportIn, GateLounge, BusGate, Pier,
     Reclaim, Customs, ArrivalsHall, CarRental, Toilets, Prayer, KidsArea, Observation, Staff, BaggageHall, Circulation,
+    /// <summary>The way of who lands under the gates, to the border or a cabin (#3177); one gets into it from above only.</summary>
+    WayOut,
 }
 
 /// <summary>Who may be somewhere: what security, the border and customs separate.</summary>

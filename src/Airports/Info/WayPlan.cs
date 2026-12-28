@@ -50,7 +50,7 @@ public sealed class WayPlan
         // where only a lift goes, the signs lead to the lift
         if (!AllReached()) Walk = new TerminalWalk(plan, lifts: true, rides: false);
         Sight = new BoardSight(plan, Walk);
-        foreach (var t in Targets) _ways.Add(Walk.Toward(t.Marks.Select(m => (m.Level, m.At))));
+        foreach (var t in Targets) _ways.Add(Walk.Toward(t.Marks.Select(m => (m.Level, m.At)), lands: t.Kind is WayKind.Exit or WayKind.Reclaim));
         var wc = plan.Zones.Where(z => z.Kind == ZoneKind.Toilets).SelectMany(z => plan.Doors.Where(d => d.To == z.Id && d.Kind == DoorKind.Room)).Select(d => (d.Level, d.At - d.Out * 0.8f)).ToList();
         if (wc.Count > 0) _toilets = Walk.Toward(wc);
 

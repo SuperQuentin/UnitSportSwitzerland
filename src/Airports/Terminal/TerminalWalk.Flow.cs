@@ -34,9 +34,15 @@ public sealed partial class TerminalWalk
         private int Next(int k) => Step[k] switch { 0 => k + 1, 1 => k - 1, 2 => k + Walk._w, 3 => k - Walk._w, var j => Walk._jump[k][j - 4].To };
     }
 
+    /// <summary>By zone: the halls of who departs, four times as far for who lands; null where these have no way of their own.</summary>
+    private bool[]? Lounges() => !_plan.Zones.Exists(z => z.Kind == ZoneKind.WayOut) ? null
+        : [.. _plan.Zones.Select(z => z.Access is Access.Airside or Access.International && z.Kind is not (ZoneKind.WayOut or ZoneKind.PassportIn) && z.Level > _plan.ApronLevel)];
+
     /// <summary>The way to a place from everywhere. Every price is a whole number of half metres, so nothing depends on how a machine rounds.</summary>
-    public Flow Into(int level, Vector2 at)
+    /// <param name="lands">For who lands: by the corridors made for them where there are any, not through the lounges.</param>
+    public Flow Into(int level, Vector2 at, bool lands = false)
     {
+        var waits = lands ? Lounges() : null;
         var from = new Dictionary<int, List<(int Cell, int Units, byte Step)>>();
         foreach (var (k, l) in _jump)
             for (int i = 0; i < l.Count; i++)
@@ -71,7 +77,7 @@ public sealed partial class TerminalWalk
 
                 void Come(int k, int units, byte by)
                 {
-                    int cost = now + Math.Min(ring - 1, units + enter);
+                    int cost = now + Math.Min(ring - 1, units + enter + (waits != null && by < 4 && _zone[k] >= 0 && waits[_zone[k]] ? 3 : 0));
                     if (_solid[k] || _zone[k] < 0 || price[k] <= cost || by < 4 && _zone[k] != _zone[to] && !Passes(k, to, staff: false)) return;
                     (price[k], step[k]) = (cost, by);
                     due[cost % ring].Add(k);

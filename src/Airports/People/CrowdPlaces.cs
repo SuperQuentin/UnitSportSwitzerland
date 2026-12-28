@@ -221,7 +221,7 @@ public sealed class CrowdPlaces
         var hall = plan.Doors.FirstOrDefault(d => d.Ref == "arrivals" && Mine(d.From));
         var from = hall?.At ?? (plan.Outline.Min + plan.Outline.Max) / 2;
         Exits = [.. Doors.OrderBy(d => (hall != null && d.Item1.Level != hall.Level ? 1000 : 0) + d.Item1.At.DistanceTo(from)).ThenBy(d => d.Item1.Id).Take(3)
-            .Select(d => (d.Item1, d.Item2, Flow(d.Item1)))];
+            .Select(d => (d.Item1, d.Item2, Flow(d.Item1, lands: true)))];
 
         Kiosks = [.. All(AnchorKind.Kiosk).Select(a => Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.42f)), a.Yaw + MathF.PI)).Where(s => ToSecurity >= 0 && Reaches(ToSecurity, s))];
         var rooms = plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0 && Mine(d.To)).Select(Visit).Where(v => v.Spots.Length > 0).ToList();
@@ -417,7 +417,7 @@ public sealed class CrowdPlaces
         if (servers.Length == 0) return -1;
         var lines = servers.Select(s => s.Line).Distinct().ToList();
         var tail = lines[lines.Count / 2].Mouth;
-        int flow = Flow(tail);
+        int flow = Flow(tail, lands: servers == BoothsIn);
         var spots = new List<CrowdSpot>();
         for (int j = -14; j <= 14; j++)
             for (int i = -14; i <= 14; i++)
@@ -431,7 +431,7 @@ public sealed class CrowdPlaces
         return flow;
     }
 
-    private int Flow(CrowdSpot to) { _flows.Add(Walk.Into(to.Level, to.At)); return _flows.Count - 1; }
+    private int Flow(CrowdSpot to, bool lands = false) { _flows.Add(Walk.Into(to.Level, to.At, lands)); return _flows.Count - 1; }
 
     public bool Reaches(int flow, CrowdSpot s) => _flows[flow]!.Reaches(s.Level, s.At);
 
@@ -556,7 +556,7 @@ public sealed class CrowdPlaces
         float into = Turn.Facing(d.Out);
         CrowdSpot At(float x, float z, float yaw) => Spot(d.Level, f.Out(new Vector2(x, z)), yaw);
         var front = At(0, 1.1f, into);
-        var c = new CrowdCabin { Way = s.Way, Front = front, FlowId = Flow(front), Sill = At(0, -0.3f, into) };
+        var c = new CrowdCabin { Way = s.Way, Front = front, FlowId = Flow(front, lands: true), Sill = At(0, -0.3f, into) };
         var waits = new List<CrowdSpot>();
         // to both sides of its doors, those who get out go through the middle
         for (int j = 0; j < 5; j++)

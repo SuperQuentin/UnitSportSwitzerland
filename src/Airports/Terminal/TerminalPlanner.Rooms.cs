@@ -66,7 +66,7 @@ public static partial class TerminalPlanner
             CheckInDesks();
             Lanes();
             if (_passOut >= 0) Booths(_passOut, new Vector2(1, 0));
-            if (_passIn >= 0) Booths(_passIn, ClaimFirst ? new Vector2(0, -1) : new Vector2(-1, 0));
+            if (_passIn >= 0) Booths(_passIn, ClaimFirst || _landed >= 0 ? new Vector2(0, -1) : new Vector2(-1, 0));
             Belts();
             if (_customs >= 0)
             {
@@ -612,7 +612,7 @@ public static partial class TerminalPlanner
                 if (!Programme(poi.Kind, out float w, out float d)) continue;
                 var at = _frame.In(poi.At);
                 if (_mirror) at = Flip(at);
-                var hall = _zones.Where(z => z.IsHall && z.Access is Access.Landside or Access.Airside or Access.International && !Control(z.Kind))
+                var hall = _zones.Where(z => z.IsHall && z.Access is Access.Landside or Access.Airside or Access.International && !Control(z.Kind) && (z.Kind != ZoneKind.WayOut || poi.Kind == ZoneKind.Toilets))
                     .Where(z => poi.Level is not { } l || z.Level == Math.Clamp((int)MathF.Round(l), 0, _top))
                     .FirstOrDefault(z => z.Holds(at));
                 if (hall == null || poi.Kind == ZoneKind.Toilets && _washed.Exists(o => o.Level == hall.Level && o.At.DistanceTo(at) < 25)) continue;
@@ -659,7 +659,7 @@ public static partial class TerminalPlanner
                 if (area > 4000) Add(ZoneKind.Prayer);
             }
             if (z.Id == _abroad && area > 900) Add(ZoneKind.DutyFree, Math.Clamp(area / 4000, 0.45f, 1.2f));
-            ZoneKind[] cycle = z.Access switch
+            ZoneKind[] cycle = z.Kind == ZoneKind.WayOut ? [] : z.Access switch
             {
                 Access.Staff => [ZoneKind.Staff],
                 Access.Arrived => [],
@@ -727,7 +727,7 @@ public static partial class TerminalPlanner
             foreach (var z in _zones.Where(z => z.IsHall && z.Access is Access.Landside or Access.Airside or Access.International && !Control(z.Kind)).ToList())
             {
                 var g = Grid(z.Id);
-                int n = Math.Clamp((int)(z.Area / (z.Access == Access.Landside ? 350 : 160)), 0, 60);
+                int n = Math.Clamp((int)(z.Area / (z.Access == Access.Landside || z.Kind == ZoneKind.WayOut ? 350 : 160)), 0, 60);
                 g.Scatter(4.8f, 1.5f, n, 0, at =>
                 {
                     Anchor(AnchorKind.Seat, z.Id, at.Origin, at.Yaw, 4.8f, 1.4f, solid: true);
