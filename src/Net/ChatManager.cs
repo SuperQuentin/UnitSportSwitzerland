@@ -1156,6 +1156,8 @@ public partial class ChatManager : Node
             return;
         }
         if (PlayerReplication.IsBotId(peerId)) return;   // a bot reads no chat, and has no peer to send to
+        // who asked may have left (0 is everyone, and this game is its own peer)
+        if (peerId > 0 && peerId != Multiplayer.GetUniqueId() && Array.IndexOf(Multiplayer.GetPeers(), (int)peerId) < 0) return;
 
         RpcId(peerId, MethodName.Deliver, line, (int)kind);
     }

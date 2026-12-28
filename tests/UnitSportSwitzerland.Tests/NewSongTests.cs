@@ -74,6 +74,7 @@ public class NewSongTests
     [InlineData("Tracking 37 %: finding the singer", BurnProgress.Kind.Tracking, 0.37f)]
     [InlineData("Tracking the video: this takes a few minutes.", BurnProgress.Kind.Tracking, 0f)]
     [InlineData("Tracking failed: no Python", BurnProgress.Kind.Failed, 0f)]
+    [InlineData("Tracking waits: another video is being tracked first.", BurnProgress.Kind.Tracking, 0f)]
     [InlineData("Tracked \"A song\": dance 80 %", BurnProgress.Kind.Tracked, 1f)]
     [InlineData("Download failed (is yt-dlp installed?)", BurnProgress.Kind.Failed, 0f)]
     public void A_status_line_moves_the_bar(string line, BurnProgress.Kind kind, float share)
@@ -81,5 +82,19 @@ public class NewSongTests
         var (k, s) = BurnProgress.Of(line);
         Assert.Equal(kind, k);
         Assert.Equal(share, s, 3);
+    }
+
+    [Fact]
+    public void TrackingStartsBesideASeparationOnlyWithMemoryForBoth()
+    {
+        Assert.True(NewSong.TrackNow(false, false, null));
+        Assert.True(NewSong.TrackNow(false, true, NewSong.TrackBesideSeparation));
+        Assert.False(NewSong.TrackNow(false, true, NewSong.TrackBesideSeparation - 1));
+        Assert.False(NewSong.TrackNow(false, true, null));
+        Assert.False(NewSong.TrackNow(true, false, long.MaxValue));
+        foreach (bool tracking in new[] { false, true })
+            Assert.Equal((BurnProgress.Kind.Tracking, 0f), BurnProgress.Of(NewSong.TrackWaits(tracking)));
+        Assert.Equal(10L << 30, NewSong.MemAvailable(new[] { "MemTotal:       16384000 kB", "MemAvailable:   10485760 kB" }));
+        Assert.Null(NewSong.MemAvailable(new[] { "MemTotal: 1 kB" }));
     }
 }
