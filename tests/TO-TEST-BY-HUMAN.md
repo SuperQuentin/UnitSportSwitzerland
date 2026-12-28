@@ -2843,6 +2843,11 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] Walk through a few flats of a block in town, into the WC, the bathroom and the box room → they feel the size of real ones, the short niche of the hall in front of some of them reads as a hall, and nothing blocks a door
 - [ ] Look at a tall flat-roofed block from the street, then go up to its top floor → as many floors inside as rows of windows outside, and the top row is not cut by the roof
 
+## Airports: more aircraft to board ([#3275](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3275))
+
+- [ ] Board an A321, an A220 and an Embraer 195 by the bridge and by stairs, find the seat on the pass, sit, look out of the window: does each feel its size, is the A220's aisle beside the middle right?
+- [ ] At Zurich with many aircraft about: does the frame rate stay as before while walking along the gates?
+
 ## Airport vehicles one can drive ([#3163](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3163), PR [#3168](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3168))
 
 - [ ] At Geneva, find the four spare vehicles by the fire station, get into each and drive → each feels its size: the tender heavy but quick, the tractor slow and nimble, the car a car

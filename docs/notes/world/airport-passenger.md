@@ -86,7 +86,7 @@ Where the aircraft is, is air traffic's (`world/airport-flight`); this is who is
 
 - Any counter before security sells and checks in, so a small terminal with one desk has everything there; bags need a staffed one.
 - Check-in stays open until the gate closes, not only for the timetable's two hours: soft, and nobody waits for a desk.
-- Only aircraft one can walk into are sold (A320, E175, 737-800 and what is drawn as them); the others stand on the list as sold out. A gate in a dock counts as walked to when the dock has a cabin (#2977). Who lands at a dock is sent to the cabin first (`ArrivalStop.Cabin`): border, belt and street are in the terminal.
+- Only aircraft one can walk into are sold (the A320 family, the 737, the A220, the Embraers and what is drawn as them, `airport-fleet`); the others stand on the list as sold out. A gate in a dock counts as walked to when the dock has a cabin (#2977). Who lands at a dock is sent to the cabin first (`ArrivalStop.Cabin`): border, belt and street are in the terminal.
 - The dropped bag is the bag worn, with what is in its rows. Weapons in it go with it, unseen by security.
 - Weapons are guns, blades, their ammunition, the flare gun, smoke and fireworks.
 - Knocked out airside, weapons come back at once: better armed in the lounge than disarmed for good.
