@@ -582,7 +582,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
     public const int PoseStride = 0, PoseAir = 1, PoseTucked = 2;
     /// <summary>Hanging from a zipline; climbing a ladder, <c>Anim.X</c> = which half of the step (#359).</summary>
-    public const int PoseHang = 4, PoseClimb = 5;
+    public const int PoseHang = 13, PoseClimb = 5;   // 13, not 4: that is PoseSwim, and a hanger was drawn swimming (#3293)
     /// <summary>Falling from height (#1154): the arms windmill, each peer on its own clock.</summary>
     public const int PoseFall = 7;
 

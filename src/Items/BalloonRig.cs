@@ -155,7 +155,7 @@ public partial class BalloonRig : Node3D
         const float half = 0.34f;
         s.Tube(new Vector3(-half, HandsAt, 0.02f), new Vector3(half, HandsAt, 0.02f), 0.019f, Wood, 8);
         foreach (float x in new[] { -half, half })
-            s.Tube(new Vector3(x, HandsAt, 0.02f), new Vector3(0, KnotAt, 0), 0.008f, Cord, 5);
+            s.Tube(new Vector3(x, HandsAt, 0.02f), new Vector3(0, KnotAt, 0), 0.012f, Cord, 5);
         return _line = s.Build();
     }
 

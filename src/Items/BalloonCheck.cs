@@ -56,7 +56,7 @@ public partial class BalloonCheck : ChatProbe
         if (Shots) { me.LookPitch = 0.15f; await Seconds(0.4); Shot("inflating"); }
         Expect(await Until(() => me.BalloonState == FootPlayer.BalloonRising, 3), "yanked");
         Expect(await Until(() => Up(me) > 60, 8), $"rising ({Up(me):F0} m)");
-        if (Shots) Shot("rising");
+        if (Shots) { me.LookPitch = 0.1f; await Seconds(0.1); Shot("rising"); me.LookPitch = 0.9f; await Seconds(0.3); Shot("rising_up"); me.LookPitch = 0.1f; }
         if (Shots) { await Until(() => Up(me) > 600, 30); me.LookPitch = -0.35f; await Seconds(0.3); Shot("high"); me.LookPitch = 0.1f; }
         float top = 0;
         Expect(await Until(() => { top = Mathf.Max(top, Up(me)); return me.BalloonState == FootPlayer.BalloonNone; }, 40), "it popped");
@@ -115,7 +115,7 @@ public partial class BalloonCheck : ChatProbe
         float floor = bot.Body.GlobalPosition.Y;
         _items.UseSlot(me, Give());
         Expect(bot.Body.BalloonState != 0 && me.BalloonState == 0, $"tied to the bot, not to me ({balloons.LastAnswer})");
-        if (Shots) { me.LookPitch = 0.1f; await Seconds(1.6); Shot("bot_inflating"); me.LookPitch = 0.45f; await Seconds(1.6); Shot("bot_rising"); }
+        if (Shots) { me.LookPitch = 0.1f; await Seconds(1.6); Shot("bot_inflating"); me.LookPitch = 0.75f; await Seconds(1.1); Shot("bot_rising"); }
         Expect(await Until(() => bot.Body.GlobalPosition.Y - floor > 40, 10), "the bot rises");
         bot.Body.CutBalloon();
         float best = bot.Body.Health;
