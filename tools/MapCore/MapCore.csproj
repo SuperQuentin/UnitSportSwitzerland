@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <!-- optimized in Debug too, as the game is (#2813) -->
+    <Optimize>true</Optimize>
     <RootNamespace>UnitSport.Map</RootNamespace>
     <AssemblyName>MapCore</AssemblyName>
     <!-- French locale machine: never let the current culture near a float. -->

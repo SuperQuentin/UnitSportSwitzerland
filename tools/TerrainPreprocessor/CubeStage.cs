@@ -129,6 +129,7 @@ public static class CubeStage
         var resampler = new CubeResampler(src);
         var features = new CubeFeatures(src, o.Level);
         var writer = new LeafWriter(o.Out, o.Bundle, new[] { LeafKind.Heights }, new[] { LatticeKind.Heights });
+        var surfaces = new LeafStore(LeafStore.SurfaceDir(o.Out.TrimEnd('/', '\\') + "_temp"), o.Bundle);
         long bytes = 0, roads = 0, buildings = 0, seamSamples = 0, seamCopied = 0, seamAcross = 0;
         double heightSeconds = 0, featureSeconds = 0, writeSeconds = 0, worstFrame = 0;
         long frameMemory = 0;
@@ -180,6 +181,7 @@ public static class CubeStage
 
             var ws = Stopwatch.StartNew();
             var seams = writer.WriteFrame(plan, new Dictionary<CubeKey, List<LeafSection>>(sections));
+            surfaces.Drop(plan.Cell, plan.Core.ToHashSet());
             writeSeconds += ws.Elapsed.TotalSeconds;
             foreach (var st in seams)
             {

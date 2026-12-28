@@ -44,8 +44,20 @@ public sealed record CastMember(string Id, string Name, CastKind Kind, string Ro
     /// <summary>What the look is, in words (the model viewer's and the notes' line).</summary>
     public string Look { get; init; } = "";
 
+    /// <summary>What the story calls them before it tells their name (#2662), as inside a sentence ("the old woman"). Empty: the name is no secret.</summary>
+    public string Unknown { get; init; } = "";
+    /// <summary>The player's story flag that tells the name (a later chapter sets it).</summary>
+    public string KnownBy { get; init; } = "";
+
+    public bool Known(Func<string, string?>? flag) => Unknown.Length == 0 || flag?.Invoke(KnownBy) != null;
+
+    /// <summary>The name over a line they say: whole, or what they are called until it is told.</summary>
+    public string Shown(Func<string, string?>? flag) => Known(flag) ? Name : char.ToUpperInvariant(Unknown[0]) + Unknown[1..];
+
     public string VoiceId => Voice.Length > 0 ? Voice : Id;
     public bool IsProp => Kind == CastKind.Prop;
+    /// <summary>Seen only where a cutscene shows it, never standing at its place.</summary>
+    public bool FilmOnly { get; init; }
 }
 
 /// <summary>
@@ -96,27 +108,32 @@ public static class StoryCast
     // ---- the prologue's missions, by the ids step 6 gives them (a place keyed to one not yet written never holds "after")
     public const string P1 = "story-p1", P2 = "story-p2", P3 = "story-p3";
 
+    /// <summary>The flag of the chapter that tells the old woman's name (#2662); nothing sets it yet.</summary>
+    public const string AnnaKnown = "story.anna";
+
     /// <summary>A circling prop's circle: radius and height over its place, metres; one turn in <see cref="CircleSeconds"/>.</summary>
     public const float CircleRadiusM = 220, CircleHeightM = 160, CircleSeconds = 70;
 
     // the places, from the map (WGS84 → LV95, to be checked in game with the region built; docs/notes/adventure/story-cast.md)
-    public static readonly AreaTarget BeizTerrace = new("Beiz Aletschblick, Bettmeralp", 2648041, 1137895, 1);
-    public static readonly AreaTarget BeizDoor = new("Beiz Aletschblick door", 2648052, 1137887, 1);
+    public static readonly AreaTarget BeizTerrace = new("Beiz Aletschblick, Bettmeralp", 2648058, 1137936, 1);
+    public static readonly AreaTarget BeizDoor = new("Beiz Aletschblick door", 2648067.5, 1137942.5, 1);
     public static readonly AreaTarget ErnenSquare = new("Ernen, the village square", 2654378, 1138871, 1);
-    public static readonly AreaTarget ErnenHouse = new("Anna's house, Ernen", 2654338, 1138905, 1);
-    public static readonly AreaTarget BettmeralpGuides = new("Bettmeralp, the guides' bench", 2648105, 1137950, 1);
-    public static readonly AreaTarget Bettmerhorn = new("Bettmerhorn", 2648823, 1140046, 1);
-    public static readonly AreaTarget BrigPolice = new("Kantonspolizei Wallis, Brig", 2642260, 1129980, 1);
-    public static readonly AreaTarget BrigFilmLab = new("Fotolabor, Brig", 2642390, 1129870, 1);
+    /// <summary>Beside the door, at the way in.</summary>
+    public static readonly AreaTarget BeizBoard = new("Beiz Aletschblick, the board", 2648066.4, 1137941.0, 1);
+    public static readonly AreaTarget ErnenHouse = new("a house in Ernen", 2654348, 1138900, 1);
+    public static readonly AreaTarget BettmeralpGuides = new("Bettmeralp, the guides' bench", 2648114, 1138063, 1);
+    public static readonly AreaTarget Bettmerhorn = new("Bettmerhorn", 2649322, 1140558, 1);
+    public static readonly AreaTarget BrigPolice = new("Kantonspolizei Wallis, Brig", 2642388, 1129860.5, 1);
+    public static readonly AreaTarget BrigFilmLab = new("Fotolabor, Brig", 2642320, 1129854, 1);
     public static readonly AreaTarget SionHeliport = new("Ruppen Heli, Sion", 2591887, 1118900, 1);
     public static readonly AreaTarget Jungfraujoch = new("Jungfraujoch research station", 2641927, 1155291, 1);
     public static readonly AreaTarget GotthardFortress = new("Gotthard fortress museum", 2686450, 1156722, 1);
-    public static readonly AreaTarget MeltwaterChannel = new("Aletsch glacier's edge, meltwater channel", 2648600, 1140700, 1);
+    public static readonly AreaTarget MeltwaterChannel = new("Aletsch glacier's edge, meltwater channel", 2648518, 1141962, 1);
 
     public static readonly CastMember[] All =
     {
-        new("anna", "Anna Imboden", CastKind.Person, "the old woman with the jackdaws; the heart of the story", "Ernen", CastIdle.Sit)
-            { Age = 92, Look = "92, white hair in a bun, a dark cardigan and a long skirt, sturdy shoes; jackdaws at her feet" },
+        new("anna", "Anna Imboden", CastKind.Person, "the old woman with the choughs; the heart of the story", "Ernen", CastIdle.Sit)
+            { Age = 92, Look = "92, white hair in a bun, a dark cardigan and a long skirt, sturdy shoes; choughs at her feet", Unknown = "the old woman", KnownBy = AnnaKnown },
         new("edith", "Edith Zumthurm", CastKind.Person, "runs the Beiz Aletschblick, hires the newcomer", "Bettmeralp", CastIdle.Stand)
             { Age = 55, Look = "mid-fifties, auburn bob, the Beiz's edelweiss blouse and a long dark skirt" },
         new("sepp", "Sepp Kalbermatten", CastKind.Person, "the village guide; leads chapter A", "Bettmeralp", CastIdle.Stand)
@@ -138,6 +155,18 @@ public static class StoryCast
             { Look = "a light helicopter in red and white, RUPPEN on the boom" },
         new("tin", "The aluminium tin", CastKind.Prop, "the 1957 tin the ice gives back, \"A.I. · 1957\" on the lid", "the Aletsch glacier", CastIdle.Still)
             { Look = "a dented aluminium tin, a hand long, scratched lid" },
+        new("train", "The red train", CastKind.Prop, "the train that brings the newcomer and goes on to Brig", "Betten Talstation", CastIdle.Still)
+            { Look = "a red metre-gauge train of two cars" },
+        new("stake", "The old measuring stake", CastKind.Prop, "last year's stake on the ice, its red mark at chest height", "the Aletsch glacier", CastIdle.Still)
+            { Look = "a pale pole with a red ring, a cairn at its foot" },
+        new("bench", "The empty bench", CastKind.Prop, "the terrace without the old woman, her choughs still waiting", "Bettmeralp", CastIdle.Still)
+            { Look = "a wooden bench, five choughs before it" },
+        new("board", "The Beiz's board", CastKind.Prop, "Edith's chalkboard before the door: whose house it is, and what there is to eat", "Bettmeralp", CastIdle.Still)
+            { Look = "a wooden folding board, chalk: Beiz Aletschblick, barley soup" },
+        new("cabin", "The cable car's cabin", CastKind.Prop, "the cabin that comes down as the newcomer looks up", "Betten Talstation", CastIdle.Still)
+            { Look = "the cable car's red cabin, hanging from its grip", FilmOnly = true },
+        new("pigeon", "The pigeon", CastKind.Prop, "walks past the film lab, in no hurry", "Brig", CastIdle.Still)
+            { Look = "a grey town pigeon, its head going with its steps", FilmOnly = true },
     };
 
     private static readonly Dictionary<string, CastMember> ById = Index();
@@ -154,18 +183,18 @@ public static class StoryCast
 
     /// <summary>
     /// Where the cast is between missions, in order (the first row of a cast member that holds wins). The prologue's: Anna on
-    /// the Beiz's terrace in the afternoon until P3 is done (met as "the old woman with the jackdaws"), at home in Ernen
+    /// the Beiz's terrace in the afternoon until P3 is done (met as "the old woman", her name told by a later chapter), at home in Ernen
     /// otherwise; Edith at her Beiz by day; Sepp on the guides' bench; Corinne at the Brig post by day; the film lab's man in
     /// his shop by day; Remo at his heliport. Mirjam, Gisler and Lina come with their chapters (step 6 and later).
     /// </summary>
     public static readonly CastPlace[] Places =
     {
-        new("anna", BeizTerrace, 200) { Before = P3, Hours = new HourWindow(13, 18) },
-        new("anna", ErnenHouse, 160) { Hours = new HourWindow(7, 21) },
-        new("edith", BeizDoor, 200) { Hours = new HourWindow(7, 23) },
-        new("sepp", BettmeralpGuides, 180) { Hours = new HourWindow(6, 20) },
-        new("corinne", BrigPolice, 90) { Hours = new HourWindow(7, 18) },
-        new("filmlab", BrigFilmLab, 0) { Hours = new HourWindow(8, 18) },
+        new("anna", BeizTerrace, 150) { Before = P3, Hours = new HourWindow(13, 18) },
+        new("anna", ErnenHouse, 140) { Hours = new HourWindow(7, 21) },
+        new("edith", BeizDoor, 160) { Hours = new HourWindow(7, 23) },
+        new("sepp", BettmeralpGuides, 300) { Hours = new HourWindow(6, 20) },
+        new("corinne", BrigPolice, 0) { Hours = new HourWindow(7, 18) },
+        new("filmlab", BrigFilmLab, 90) { Hours = new HourWindow(8, 18) },
         new("remo", SionHeliport, 270) { Hours = new HourWindow(7, 19) },
     };
 
@@ -194,6 +223,7 @@ public static class StoryCast
         {
             if (!seen.Add(c.Id)) bad.Add($"{c.Id}: twice");
             if (string.IsNullOrWhiteSpace(c.Name)) bad.Add($"{c.Id}: no name");
+            if (c.Unknown.Length > 0 != c.KnownBy.Length > 0) bad.Add($"{c.Id}: a hidden name and the flag that tells it go together");
             if (c.Id.Contains('/')) bad.Add($"{c.Id}: '/' is the phasing key's separator");
             if (c.IsProp != (c.Idle is CastIdle.Still or CastIdle.Circle)) bad.Add($"{c.Id}: a {c.Kind} idles {c.Idle}");
         }

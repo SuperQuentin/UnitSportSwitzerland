@@ -62,7 +62,7 @@ public sealed partial class TerminalWalk
                 int to = l[q];
                 waiting--;
                 if (price[to] != now) continue;
-                int enter = _scrape[to] ? 12 : _tight[to] ? 2 : 0, i = to % _n % _w, j = to % _n / _w;
+                int enter = _scrape[to] || _wall[to] ? 12 : _tight[to] ? 2 : 0, i = to % _n % _w, j = to % _n / _w;
                 if (i > 0) Come(to - 1, 1, 0);
                 if (i < _w - 1) Come(to + 1, 1, 1);
                 if (j > 0) Come(to - _w, 1, 2);

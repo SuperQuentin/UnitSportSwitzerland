@@ -53,7 +53,7 @@ public partial class OccasionAmbience : Node
 {
     private const int PoolSize = 6;
 
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private readonly WorldOrigin _origin;
     private readonly Func<Node3D?> _listener;
     private readonly AudioStreamPlayer3D[] _pool = new AudioStreamPlayer3D[PoolSize];
@@ -62,10 +62,10 @@ public partial class OccasionAmbience : Node
     private readonly OccasionAudio _audio;
     private double _now;
 
-    public OccasionAmbience(ChunkManager chunks, WorldOrigin origin, Func<Node3D?> listener)
+    public OccasionAmbience(IWorldGround ground, WorldOrigin origin, Func<Node3D?> listener)
     {
         Name = "OccasionAmbience";
-        _chunks = chunks;
+        _ground = ground;
         _origin = origin;
         _listener = listener;
         _audio = new OccasionAudio(this);
@@ -143,8 +143,8 @@ public partial class OccasionAmbience : Node
         {
             float a = (float)rng.NextDouble() * Mathf.Tau, d = min + (float)rng.NextDouble() * (max - min);
             var p = ears + new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
-            if (accept != null && (!_chunks.Ground.TryGetCover(p, out var c) || !accept(c))) continue;
-            if (_chunks.Ground.TryGetHeight(p, out float y)) return p with { Y = y };
+            if (accept != null && (!_ground.TryGetCover(p, out var c) || !accept(c))) continue;
+            if (_ground.TryGetHeight(p, out float y)) return p with { Y = y };
         }
         return null;
     }
@@ -155,7 +155,7 @@ public partial class OccasionAmbience : Node
         foreach (var t in OccasionTowns.Near(e, n, within))
         {
             var p = _origin.ToWorld(t.E, t.N, 0);
-            return p with { Y = _chunks.Ground.TryGetHeight(p, out float y) ? y : ears.Y };
+            return p with { Y = _ground.TryGetHeight(p, out float y) ? y : ears.Y };
         }
         return null;
     }

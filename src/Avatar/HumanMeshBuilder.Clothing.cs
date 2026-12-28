@@ -86,6 +86,13 @@ public static partial class HumanMeshBuilder
     private static void AppendRig(MeshScratch scratch, HumanPalette palette, Rig rig,
         bool includeLegs, bool helmet, Headwear hat = Headwear.None, bool body = true, bool head = true, bool fullFace = false)
     {
+        if (_real == null && scratch.Weigher == null && RealTier(palette, RealFigures) != RealNone)
+        {
+            AppendRealStill(scratch, new FigureLook(palette, includeLegs, helmet, hat, body, head, fullFace, rig.PointDirR != Vector3.Zero, Grip: rig.Grip)
+                // alone in its mesh (a portrait, a preview, a sleeper) as fine as anyone, with its levels; in another's (a bike, a bus) light
+                { Smooth = true, Real = scratch.TriangleCount == 0 ? RealTier(palette, RealFigures) : RealLight }, rig, palette.Wind);
+            return;
+        }
         // the figure only: a vehicle drawn into the same scratch keeps its own look
         using var smoothing = scratch.Smoothing(SmoothFigures);
         var s = scratch;
@@ -97,13 +104,10 @@ public static partial class HumanMeshBuilder
         var headwear = o[WearSlot.Head];
         // head clothes replace an occasion hat; a helmet replaces both
         if (helmet || fullFace || headwear != null) hat = Headwear.None;
-        var cover = fullFace || hat is Headwear.PumpkinHead or Headwear.SpaceHelmet || hat is >= Headwear.LarveWaggis and <= Headwear.LarveUeli ? HairCover.Head
-            : helmet || hat is Headwear.WitchHat or Headwear.SantaHat or Headwear.PropellerCap or Headwear.CandleHat || headwear?.Shape is GarmentShape.Beanie or GarmentShape.HardHat or GarmentShape.FeltHat ? HairCover.Hat
-            : hat != Headwear.None || headwear != null ? HairCover.Worn
-            : HairCover.None;
+        var cover = CoverOf(o, helmet, fullFace, hat);
 
         var look = Dress(palette, o, top, bottom);
-        var fit = AppendBody(s, look, rig, includeLegs, body, head, cover);
+        var fit = _real is { } real ? AppendReal(s, look, rig, real, body, head, cover) : AppendBody(s, look, rig, includeLegs, body, head, cover);
         var r = rig;
         // a digitigrade suit's leg garments follow the fur leg's own curve (#2178)
         _legFur = LegFurOf(palette.Fursuit, fit.Side);
@@ -152,7 +156,11 @@ public static partial class HumanMeshBuilder
             using (s.Resting(TrunkRest(r) with { Part = PartCollar }))
                 AppendNeckwear(s, fit, neck);
         using var headRest = s.Resting(HeadRest(r));
-        if (fullFace)
+        if ((fullFace || helmet) && h.IsReal)
+        {
+            // the realistic figure comes with its helmet on (RealBody.Helmet)
+        }
+        else if (fullFace)
         {
             // a full-face helmet round the whole head, dark visor at the front
             var centre = h.Centre(0.108f);
@@ -180,6 +188,17 @@ public static partial class HumanMeshBuilder
         if (o[WearSlot.Face] is { } mask) AppendMask(s, mask, h);
         if (o[WearSlot.Eyes] is { } eyes) AppendGlasses(s, eyes, h);
         if (o[WearSlot.Ears] is { } ears) AppendPiercings(s, ears, h);
+    }
+
+    /// <summary>What sits on the head in these clothes, so the hair goes under it.</summary>
+    private static HairCover CoverOf(Outfit o, bool helmet, bool fullFace, Headwear hat)
+    {
+        var headwear = o[WearSlot.Head];
+        if (helmet || fullFace || headwear != null) hat = Headwear.None;
+        return fullFace || hat is Headwear.PumpkinHead or Headwear.SpaceHelmet || hat is >= Headwear.LarveWaggis and <= Headwear.LarveUeli ? HairCover.Head
+            : helmet || hat is Headwear.WitchHat or Headwear.SantaHat or Headwear.PropellerCap or Headwear.CandleHat || headwear?.Shape is GarmentShape.Beanie or GarmentShape.HardHat or GarmentShape.FeltHat ? HairCover.Hat
+            : hat != Headwear.None || headwear != null ? HairCover.Worn
+            : HairCover.None;
     }
 
     /// <summary>
@@ -335,6 +354,8 @@ public static partial class HumanMeshBuilder
     {
         var c = Cols.Of(top);
         var t = fit.Torso;
+        // the realistic figure has its collar or its hood already (RealBody.Collar)
+        bool drawn = fit.Shape.Form == null;
         switch (top.Shape)
         {
             case GarmentShape.PrintTee:
@@ -349,7 +370,15 @@ public static partial class HumanMeshBuilder
 
             case GarmentShape.Polo:
                 // collar round the neck, the button placket, the small emblem on the chest
-                t.Band(s, 3.8f, 4f, c.C, 0.008f);
+                if (drawn) t.Band(s, 3.8f, 4f, c.C, 0.008f);
+                if (!drawn)
+                {
+                    // a real one is two layers of the shirt's own cloth and two small buttons: nothing on it stands out
+                    s.Box(t.Front(3.38f, 0.001f), new Vector3(0.026f, 0.10f, 0.005f), Shade(c.A, 0.93f), TrunkBasis(fit, 3.38f));
+                    foreach (float sp in stackalloc[] { 3.30f, 3.50f })
+                        s.Box(t.Front(sp, 0.003f), new Vector3(0.008f, 0.008f, 0.004f), Shade(c.A, 0.7f), TrunkBasis(fit, sp));
+                    break;
+                }
                 s.Box(t.Front(3.38f, 0.006f), new Vector3(0.028f, 0.10f, 0.012f), c.C, TrunkBasis(fit, 3.38f));
                 foreach (float sp in stackalloc[] { 3.30f, 3.50f })
                     s.Box(t.Front(sp, 0.012f), new Vector3(0.012f, 0.012f, 0.008f), c.B, TrunkBasis(fit, sp));
@@ -399,7 +428,9 @@ public static partial class HumanMeshBuilder
                 break;
 
             case GarmentShape.Longsleeve:
-                t.Stripes(s, 1.75f, 3.8f, 8, c.B);
+                // (round a real neck the last stripe would come out over the shoulders)
+                if (drawn) t.Stripes(s, 1.75f, 3.8f, 8, c.B);
+                else t.Stripes(s, 1.75f, 3.54f, 7, c.B);
                 break;
 
             case GarmentShape.Hoodie:
@@ -407,9 +438,9 @@ public static partial class HumanMeshBuilder
                 // the hood lying behind the neck, the pocket, the drawstrings
                 var (side, up, fwd) = t.Frame(3.9f);
                 var basis = new Basis(side, up, fwd);
-                s.Box(t.At(4f) - fwd * (fit.Shape.Neck + 0.05f) + up * 0.005f, new Vector3(0.20f, 0.12f, 0.09f), Shade(c.A, 0.9f), basis);
-                s.Box(t.Front(2.22f, 0.004f), new Vector3(Mathf.Min(0.18f, FrontWidth(fit, 2.22f) * 1.1f), 0.08f, 0.014f), Shade(c.A, 0.85f), TrunkBasis(fit, 2.22f));
-                foreach (float x in stackalloc[] { -0.03f, 0.03f })
+                if (drawn) s.Box(t.At(4f) - fwd * (fit.Shape.Neck + 0.05f) + up * 0.005f, new Vector3(0.20f, 0.12f, 0.09f), Shade(c.A, 0.9f), basis);
+                s.Box(t.Front(2.22f, drawn ? 0.004f : 0.001f), new Vector3(Mathf.Min(0.18f, FrontWidth(fit, 2.22f) * 1.1f), 0.08f, drawn ? 0.014f : 0.006f), Shade(c.A, drawn ? 0.85f : 0.95f), TrunkBasis(fit, 2.22f));
+                if (drawn) foreach (float x in stackalloc[] { -0.03f, 0.03f })
                     s.Box(t.Front(3.55f, 0.010f) + side * x - up * 0.045f, new Vector3(0.008f, 0.08f, 0.008f), c.B, basis);
                 break;
             }
@@ -420,12 +451,17 @@ public static partial class HumanMeshBuilder
                 // (the body's own colour stops at 3.55: bare collarbones and shoulder tops) with a ribbed edge, a ribbed hem; then
                 // the rose on the wearer's left chest, flat shapes laid on it
                 var rib = Shade(c.A, 1.6f);
-                t.Band(s, 1.20f, 3.50f, c.A, 0.032f);
-                t.Band(s, 1.20f, 1.36f, rib, 0.044f);
-                t.Band(s, 3.50f, 3.58f, rib, 0.038f);
+                float off = 0f;   // (the realistic one's cloth is that loose itself)
+                if (fit.Shape.Form == null)
+                {
+                    t.Band(s, 1.20f, 3.50f, c.A, 0.032f);
+                    t.Band(s, 1.20f, 1.36f, rib, 0.044f);
+                    t.Band(s, 3.50f, 3.58f, rib, 0.038f);
+                }
+                else off = 0.044f;
                 var f = FrameAt(fit, 2.95f);
                 float k = Mathf.Min(1f, FrontWidth(fit, 2.95f) / 0.22f);
-                Vector3 At(float x, float y, float lift) => t.Front(2.95f, lift) + f.Side * x * k + f.Up * y * k;
+                Vector3 At(float x, float y, float lift) => t.Front(2.95f, lift - off) + f.Side * x * k + f.Up * y * k;
                 void Disc(float x, float y, float r, float lift, Color col) =>
                     s.Tube(At(x, y, lift), At(x, y, lift + 0.006f), r * k, col, 12);
                 const float X = -0.05f, Y = 0.03f;
@@ -452,12 +488,12 @@ public static partial class HumanMeshBuilder
                 // the army's field jacket (#716): a stand collar, the zip down the front, a flapped pocket
                 // on each breast, a band at the hem
                 var (side, _, _) = t.Frame(3.15f);
-                t.Band(s, 3.80f, 4f, c.B, 0.008f);
+                if (drawn) t.Band(s, 3.80f, 4f, c.B, 0.008f);
                 t.Band(s, 1.55f, 1.66f, c.B, 0.006f);
                 s.Box(t.Front(2.75f, 0.006f), new Vector3(0.012f, 0.42f, 0.008f), c.C, TrunkBasis(fit, 2.75f));
                 foreach (float x in stackalloc[] { -0.068f, 0.068f })
                 {
-                    s.Box(t.Front(3.12f, 0.006f) + side * x, new Vector3(0.062f, 0.058f, 0.012f), c.A, TrunkBasis(fit, 3.12f));
+                    s.Box(t.Front(3.12f, 0.006f) + side * x, new Vector3(0.062f, 0.058f, drawn ? 0.012f : 0.008f), c.A, TrunkBasis(fit, 3.12f));
                     s.Box(t.Front(3.25f, 0.007f) + side * x, new Vector3(0.066f, 0.022f, 0.014f), c.B, TrunkBasis(fit, 3.25f));
                 }
                 break;
@@ -505,7 +541,7 @@ public static partial class HumanMeshBuilder
 
             case GarmentShape.Dress:
                 // a white collar, a bow at the chest
-                t.Band(s, 3.8f, 4f, c.B, 0.008f);
+                if (drawn) t.Band(s, 3.8f, 4f, c.B, 0.008f);
                 AppendBow(s, t.Front(3.25f, 0.012f), FrameAt(fit, 3.25f), 0.7f, c.C, c.C);
                 break;
 
@@ -516,7 +552,7 @@ public static partial class HumanMeshBuilder
                 // #947: the collar and belt stand 1.8 / 1.2 cm proud, the badge's glow 1 cm in front of its disc:
                 // closer, the bands' flat facets come within the 8 mm of the suit's that z-fight (general/zfight)
                 // (ending 1 cm under the suit's own neckline: on one plane the two z-fight)
-                t.Band(s, 3.74f, 3.94f, c.B, 0.018f);
+                if (drawn) t.Band(s, 3.74f, 3.94f, c.B, 0.018f);
                 t.Band(s, 1.90f, 2.06f, c.B, 0.012f);
                 var basis = TrunkBasis(fit, 1.98f);
                 s.Box(t.Front(1.98f, 0.018f), new Vector3(0.040f, 0.030f, 0.010f), glow, basis);
@@ -595,6 +631,8 @@ public static partial class HumanMeshBuilder
                 case GarmentShape.Hoodie:
                     LimbBand(s, shoulder, elbow, wrist, 1.86f, 2f, p, arm: true, 0.006f, c.B);
                     break;
+                case GarmentShape.Sweatshirt when p.Form != null:
+                    break;   // the realistic one's sleeve is wide itself, gathered at the wrist
                 case GarmentShape.Sweatshirt:
                     // #2555: wide sleeves (4 cm off the arm at the shoulder, 3 below the elbow) narrowing to a ribbed cuff at the
                     // wrist, in one colour: no seams, no bands
@@ -668,7 +706,7 @@ public static partial class HumanMeshBuilder
             var fl = Frame.Along(knee - hip);
             var o = (outward - fl.Up * outward.Dot(fl.Up)).Normalized();
             var at = hip.Lerp(knee, 0.5f);
-            float rad = LegRadius(p, 0.5f);
+            float rad = p.Form == null ? LegRadius(p, 0.5f) : Mathf.Lerp(p.ThighMid, p.Knee, 1f / 6f);
             if (_legFur is { } fur)
             {
                 // on a digitigrade thigh: its fatter, forward-shifted station
@@ -699,7 +737,8 @@ public static partial class HumanMeshBuilder
                     break;
             }
         }
-        if (feet == null) return;
+        // (a realistic shoe has its own collar, cuff and strap; only the platform boot's buckles are laid on it)
+        if (feet == null || p.Form != null && feet.Shape != GarmentShape.PlatformBoots) return;
         var b = Cols.Of(feet);
         switch (feet.Shape)
         {
@@ -808,7 +847,7 @@ public static partial class HumanMeshBuilder
         for (float sp = 0f; sp < band - 0.05f; sp += 0.25f)
             for (int k = 0; k < 10; k++)
             {
-                var q = t.Surface(sp, Mathf.Tau * k / 10f, 0.010f);
+                var q = t.Surface(sp, Mathf.Tau * k / 10f, TrunkClear(fit.Shape));
                 body[n++] = new Vector4(q.X, q.Y, q.Z, 0f);
             }
         for (int leg = 0; leg < 2; leg++)
@@ -818,7 +857,7 @@ public static partial class HumanMeshBuilder
             {
                 float lt = j / 7f;
                 var q = Along(hip, knee, ankle, lt);
-                body[n++] = new Vector4(q.X, q.Y, q.Z, LegRadius(fit.Shape, lt) + 0.014f);
+                body[n++] = new Vector4(q.X, q.Y, q.Z, LegClear(fit.Shape, lt));
             }
         }
         body = body[..n];
@@ -848,8 +887,8 @@ public static partial class HumanMeshBuilder
                 foreach (var b in body)
                 {
                     var q = new Vector3(b.X, b.Y, b.Z) - c;
-                    if (Mathf.Abs(q.Dot(axis)) > reach) continue;
-                    need = Mathf.Max(need, q.Dot(d) + b.W);
+                    float round = Clearance(fit.Shape, b.W, Mathf.Abs(q.Dot(axis)) - reach);
+                    if (round >= 0f) need = Mathf.Max(need, q.Dot(d) + round);
                 }
                 radius[k] = need;   // never in again below
                 var p = c + d * need;
@@ -1046,7 +1085,7 @@ public static partial class HumanMeshBuilder
             }
             case GarmentShape.BellCollar:
             {
-                s.Tube(lo, hi, neck + 0.011f, c.A, 8);
+                s.Tube(lo, hi, neck + (fit.Shape.Form == null ? 0.011f : 0.008f), c.A, 8);
                 var bell = mid + f.Fwd * (neck + 0.018f) - f.Up * 0.03f;
                 s.Tube(bell - f.Up * 0.02f, bell + f.Up * 0.01f, 0.022f, 0.012f, c.B, 8);
                 s.Box(bell - f.Up * 0.012f + f.Fwd * 0.02f, new Vector3(0.014f, 0.004f, 0.006f), new Color("3a2a10"), f.Basis);
@@ -1080,6 +1119,8 @@ public static partial class HumanMeshBuilder
         var f = new Frame(side, up, fwd);
         var top = head.Top(hair);
         float hw = head.HalfWidth(hair);
+        // a real head is a good deal deeper than wide: what goes all round it is as wide as its forehead asks
+        if (g.Shape is GarmentShape.FeltHat or GarmentShape.Beanie or GarmentShape.HardHat) hw = Mathf.Max(hw, head.Reach);
         float rx = hw / 0.075f;   // the old box head was 0.150 wide: offsets authored on it scale with this
         var centre = head.Centre(0.11f);
         var ears = head.Centre(0.095f);   // the cups' height (a local: the local functions cannot capture an in parameter)
@@ -1231,7 +1272,7 @@ public static partial class HumanMeshBuilder
             {
                 // #1227: the mountain guide's felt hat: a pinched crown, a brim turned down at the front, its band and the edelweiss pin
                 var from = head.Centre(0.12f);
-                float r = hw + 0.025f;
+                float r = hw + (head.IsReal ? 0.02f : 0.025f);
                 // a low crown that narrows, its top pinched in a ridge front to back
                 s.Tube(from + up * 0.005f, top + up * 0.012f, r + 0.006f, (r + 0.006f) * 0.9f, c.A, 10);
                 s.Box(top + up * 0.016f, new Vector3(r * 0.8f, 0.016f, r * 1.4f), c.A, f.Basis);
@@ -1273,6 +1314,8 @@ public static partial class HumanMeshBuilder
                 {
                     var at = eyes + f.Side * sgn * apart;
                     s.Ring(at, f.Fwd, 0.022f, 0.029f, 0.006f, c.A, 10);
+                    // clear glasses on a real face: nothing but the frame
+                    if (head.IsReal && g.Shape == GarmentShape.RoundGlasses) continue;
                     s.Tube(at - f.Fwd * 0.002f, at + f.Fwd * 0.001f, 0.023f, c.B, 10);
                 }
                 s.Tube(eyes + f.Side * (apart - 0.026f), eyes - f.Side * (apart - 0.026f), 0.004f, c.A, 4);

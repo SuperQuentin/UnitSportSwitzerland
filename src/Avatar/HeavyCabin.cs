@@ -44,6 +44,8 @@ public sealed record CabFrame
     public float InnerHalf { get; init; }
     /// <summary>The bulkhead the pedals hang in front of, metres behind the face.</summary>
     public float Nose { get; init; }
+    /// <summary>A realistic body's nose is rounded at its corners (#2967): the dash stops short of them.</summary>
+    public bool RoundedNose { get; init; }
     /// <summary>The driver's hip across the cab: + is the left (left-hand drive).</summary>
     public float DriverX { get; init; }
     /// <summary>The hip above the floor: an air-suspended truck seat sits higher than a car's.</summary>
@@ -188,8 +190,8 @@ public static class HeavyCabin
         float dashTop = f.DashTop + 0.03f;
         float dashBottom = Mathf.Min(Mathf.Max(f.DashTop - 0.42f, seat.Hip.Y + 0.3f), dashTop - 0.1f);
         float dashRear = dialZ + 0.08f;
-        float dashFront = f.Front - 0.06f;
-        float x0 = f.InnerHalf, x1 = Mathf.Max(-f.InnerHalf, f.DashToX);
+        float dashFront = f.Front - (f.RoundedNose ? 0.2f : 0.06f);
+        float x0 = f.InnerHalf - (f.RoundedNose ? 0.05f : 0f), x1 = Mathf.Max(-x0, f.DashToX);
         if (dashFront > dashRear)
             m.Box(new Vector3((x0 + x1) * 0.5f, (dashTop + dashBottom) * 0.5f, (dashRear + dashFront) * 0.5f),
                 new Vector3(x0 - x1, dashTop - dashBottom, dashFront - dashRear), Dash);
@@ -249,15 +251,15 @@ public static class HeavyCabin
         var tilt = new Basis(Vector3.Right, -recline);
         float cushion = hip.Y - 0.09f;
         float width = coach ? 0.46f : 0.43f;
-        m.Box(new Vector3(hip.X, cushion - 0.04f, hip.Z + 0.13f), new Vector3(width, 0.08f, 0.44f), colour);
+        m.RoundedBox(new Vector3(hip.X, cushion - 0.04f, hip.Z + 0.13f), new Vector3(width, 0.08f, 0.44f), colour, null, 4, 12);
         m.Box(new Vector3(hip.X, (cushion - 0.08f + floor) * 0.5f, hip.Z + 0.13f), new Vector3(0.08f, cushion - 0.08f - floor, 0.3f), Trim);
         float height = coach ? 0.8f : 0.6f;
-        m.Box(hip + back * (height * 0.5f) - ahead * 0.15f, new Vector3(width, height, 0.07f), colour, tilt);
+        m.RoundedBox(hip + back * (height * 0.5f) - ahead * 0.15f, new Vector3(width, height, 0.07f), colour, tilt, 6, 12);
         if (!coach)
             m.Box(hip + back * (height + 0.02f) - ahead * 0.15f, new Vector3(0.16f, 0.04f, 0.05f), Steel, tilt);
         else
             // a coach's headrest
-            m.Box(hip + back * (height + 0.06f) - ahead * 0.15f, new Vector3(0.3f, 0.12f, 0.09f), colour.Darkened(0.2f), tilt);
+            m.RoundedBox(hip + back * (height + 0.06f) - ahead * 0.15f, new Vector3(0.3f, 0.12f, 0.09f), colour.Darkened(0.2f), tilt, 4, 10);
         return recline;
     }
 }

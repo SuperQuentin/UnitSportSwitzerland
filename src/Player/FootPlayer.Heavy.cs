@@ -79,8 +79,8 @@ public partial class FootPlayer
             var rig = truck.SectionRig(k);
             rig.Name = "Visual";
             body.AddChild(rig);
-            // the same two hull boxes as the cab's: measured from this section's own mesh
-            var (lower, upper) = Avatar.MeshBounds.Split(rig, HullCut);
+            // the same two hull boxes as the cab's: measured from this section's own body
+            var (lower, upper) = truck.SectionBoxes(k);
             foreach (var box in new[] { truck.Solid(lower, k), truck.Solid(upper, k) })
             {
                 float bottom = Mathf.Max(box.Position.Y, truck.HullLift);
@@ -314,7 +314,8 @@ public partial class FootPlayer
             _shifter.Took(took);
             if (retry && !took) truck.Box.Event = null;
         }
-        SenseSoil(truck);
+        Farm.SenseSoil(truck);
+        WorkWater(truck);
     }
 
     /// <summary>What the step decided that the player hears about: a stall, a grind, the air, a rollover.</summary>
@@ -377,8 +378,14 @@ public partial class FootPlayer
             truck.Tipped = !truck.Tipped;
             return true;
         }
-        // a tractor's implement, a combine's header and tank (#494, FootPlayer.Farm.cs)
-        if (truck.Spec.Farm) return HandleFarmInput(e, truck);
+        // the airport's (#3163): a plough's blade down or up, on the move too; a fire engine's water is held (WorkWater)
+        if (truck.WorksMoving && (e.IsActionPressed(PlayerInput.Destination) || e.IsActionPressed(PlayerInput.CarDoor)))
+        {
+            if (truck.Spec.Body == TruckBody.Blade) truck.Tipped = !truck.Tipped;
+            return true;
+        }
+        // a tractor's implement, a combine's header and tank (#494, PlayerFarmwork)
+        if (truck.Spec.Farm) return Farm.HandleInput(e, truck);
         if (!truck.IsBus) return false;
         bool stopped = GroundSpeed < 1f;
         if (e.IsActionPressed(PlayerInput.CarDoor) && truck.DoorCount > 0)
@@ -643,4 +650,25 @@ public partial class FootPlayer
 
     /// <summary>A picker's load choice for the next truck or bus: its cargo or its passengers, 0..1.</summary>
     public float NextLoad { get; set; } = 0.5f;
+
+    /// <summary>The tipping trailer's bin section as drawn on this peer (its node's frame: on the ground under its centre of mass, facing −Z), or null.</summary>
+    public Transform3D? TipperBinFrame()
+    {
+        if (RideModel is not Truck { Trailer.TankItems: > 0 } t) return null;
+        int k = t.SectionCount - 1;
+        return k >= 1 && _sections.Count >= k ? _sections[k - 1].GlobalTransform : null;
+    }
+
+    /// <summary>Whether <paramref name="point"/> is over the bin of the tipping trailer this player tows (within <paramref name="margin"/> m).</summary>
+    public bool TipperBinHas(Vector3 point, float margin)
+    {
+        if (RideModel is not Truck { Spec.TankItems: 0, Trailer.TankItems: > 0 } t) return false;
+        int k = t.SectionCount - 1;
+        if (k < 1 || _sections.Count < k) return false;
+        var body = t.Train.Bodies[k];
+        var local = _sections[k - 1].GlobalTransform.AffineInverse() * point;
+        float hw = body.Spec.Width * 0.5f + margin;
+        return Mathf.Abs(local.X) <= hw && local.Z >= -body.CgAt - margin && local.Z <= body.Spec.Length - body.CgAt + margin
+            && local.Y > -1f && local.Y < 5f;
+    }
 }

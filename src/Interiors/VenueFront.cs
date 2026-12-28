@@ -100,7 +100,12 @@ public static class VenueFront
     /// </summary>
     public static Color Tint(DoorSpot d)
     {
-        if (d.Venue <= 0) return d.Front == ShopFrontKind.Vacant ? new Color(0.55f, 0.55f, 0.58f, 0f) : new Color(1.0f, 0.98f, 0.92f, 0f);
+        if (d.Venue <= 0) return d.Front switch
+        {
+            ShopFrontKind.Vacant => new Color(0.55f, 0.55f, 0.58f, 0f),
+            ShopFrontKind.Office => new Color(0.80f, 0.85f, 0.90f, 0f),   // frosted, cool (#2715)
+            _ => new Color(1.0f, 0.98f, 0.92f, 0f),
+        };
         return InteriorGenerator.DiningRoomOf(Venues.At(d.Venue - 1)) switch
         {
             RoomType.Gaststube => new Color(1.0f, 0.78f, 0.52f),
@@ -277,7 +282,7 @@ public static class VenueFront
     private static ShaderMaterial? _glass;
 
     /// <summary>The panes' material, one for every front: the room behind is in the vertices.</summary>
-    public static ShaderMaterial GlassMaterial() => _glass ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/shop_glass.gdshader") };
+    public static ShaderMaterial GlassMaterial() => _glass ??= Styles.StyleKit.Material(Styles.MaterialRole.ShopGlass);
 }
 
 /// <summary>
@@ -288,13 +293,13 @@ public partial class VenueFronts : Node
 {
     private const string NodeName = "VenueFronts";
 
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private ShaderMaterial _prop = null!;
 
-    public VenueFronts(ChunkManager chunks)
+    public VenueFronts(IWorldGround ground)
     {
         Name = "VenueFronts";
-        _chunks = chunks;
+        _ground = ground;
     }
 
     public VenueFronts() : this(null!) { }
@@ -305,8 +310,8 @@ public partial class VenueFronts : Node
         _prop.SetShaderParameter("flicker", 0f);
         FogUniforms.Apply(_prop);
         GameSettings.Changed += ApplyFog;
-        _chunks.Ground.TileFurnished += OnFurnished;
-        _chunks.Ground.TileUnfurnished += OnUnfurnished;
+        _ground.TileFurnished += OnFurnished;
+        _ground.TileUnfurnished += OnUnfurnished;
     }
 
     private void ApplyFog() => FogUniforms.Apply(_prop);
@@ -314,9 +319,9 @@ public partial class VenueFronts : Node
     public override void _ExitTree()
     {
         GameSettings.Changed -= ApplyFog;
-        if (_chunks == null) return;
-        _chunks.Ground.TileFurnished -= OnFurnished;
-        _chunks.Ground.TileUnfurnished -= OnUnfurnished;
+        if (_ground == null) return;
+        _ground.TileFurnished -= OnFurnished;
+        _ground.TileUnfurnished -= OnUnfurnished;
     }
 
     private static void OnUnfurnished(GroundTile tile, ChunkNode node) => node.GetNodeOrNull(NodeName)?.QueueFree();

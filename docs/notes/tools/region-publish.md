@@ -45,22 +45,87 @@ online too. The landing map before the world ("Where do you want to start?") is 
 ## Building and publishing
 
 ```
-tools/build-london.sh OUT [FROM=<stage>]           every cube stage, MapSetup's order, ~40 min, peak ~4.5 GB
-tools/publish-region.sh OUT LEAF_ROOT london [--dry-run]
+tools/build-london.sh OUT [FROM=<stage>] [TO=<stage>]   every cube stage, MapSetup's order, 72 min with YXU on a busy PC (network 44), peak ~7 GB
+tools/publish-region.sh OUT LEAF_ROOT london --dry-run | --owner-said-yes
+tools/publish-region.sh --undo LEAF_ROOT london --dry-run | --owner-said-yes
 ```
 
-- `build-london.sh`: heights (HRDEM DTM), profiles (Ontario boundary), roads (OSM), buildings (ODB + OSM + DSM), network
-  (P5a's junction control), cover (OLC + OSM + OHN), water, paving (`--cube-cover-network`), trees (DSM canopy), fields
-  (ACI), P7a's living (`--cube-living`: names, venues, shops), counts (`--cube-counts`: the city's and MTO's AADT) and
-  gtfs (`--cube-gtfs`: LTC's buses), and `--cube-check-only`. Sources under
+- `build-london.sh`: heights (HRDEM DTM), profiles (Ontario boundary), roads (OSM), buildings (ODB + OSM + DSM), gtfs
+  (`--cube-gtfs`: LTC's buses), network (P5a's junction control), cover (OLC + OSM + OHN), water, paving
+  (`--cube-cover-network`), trees (DSM canopy), fields (ACI), P7a's living (`--cube-living`: names, venues, shops), counts
+  (`--cube-counts`: the city's and MTO's AADT), airports (`--airport-sites`, `world/airports`) and `--cube-check-only`.
+  **gtfs comes before network** (#3178): the network reads `transit_lines.json` for the stops' totems, benches, shelters
+  and bins; with gtfs after it, every fresh build (#2600's, 98f1c963a's) had no bus stop at all. The network log says
+  `cube network: bus stops N totems`, warns when the region has no `transit_lines.json`, and the script fails on 0
+  totems when the file has lines. Sources under
   `E:/UnitSportSwitzerland/data/ontario` (each overridable by environment); the preprocessor is built into `OUT.bin`, the
   logs in `OUT.logs`, the temp in `OUT_temp`.
+- **The box** reaches the airport, YXU, since #2580 (42.9243,-81.311,43.065,-81.115; before 42.925,-81.31,43.035,-81.19): its leaves share a level-9
+  bundle with London's, so it could not be a region of its own. The sources cut to a box are in `BOX_SOURCES`
+  (`data/ontario/london-yxu`); for another box, before the build:
+
+  ```
+  MapSetup --hrdem S,W,N,E --hrdem-out BOX_SOURCES                                    DTM and DSM, 3.5 GB here (it says so first)
+  python tools/ontario_sources.py S,W,N,E BOX_SOURCES --odb-zip ODB_v3_ON_3.zip       ODB, OLC, ACI, OHN: a few MB
+  ```
+  A new folder for each box: MapSetup names its files after the source tile and would overwrite another box's. The Ontario Hydro
+  Network's server cuts pages short without saying so (435 of 1,282 streams came), so the script asks by id and counts.
+- **Compare the leaf lists before publishing** (`tiles` in both `cube_manifest.json`): leaves are chosen by probes every 50 m from
+  the clip's own corner, so a leaf that only touches the box's edge can drop out when the clip changes (F4/L14/2778_1961 did, #2580).
+- **Never restart a finished store from profiles to water** (#2656): the water stage carves the beds into the ground it
+  finds, so on a store whose water already ran (a published copy) it carves them twice: levels ~2 m lower, and the
+  check's mesh against the DEM fails (1.2 m). Rebuild from heights in an empty folder, or start at paving or later. The
+  script refuses such a FROM when `cube_manifest.json` already lists `(WaterBed)`.
 - `publish-region.sh`: checks first and changes nothing on a failure (the manifest, the bundles, a plain lower-case name,
   no bundle already in the leaf folder or another region), copies into `regions/NAME.incoming`, compares every file's
   SHA-256, then swaps, keeping the replaced copy as `NAME.pre-<stamp>`. The game reads it at its next start; an earth
   server once restarted.
+- **The published map is the owner's** (#3187): without `--owner-said-yes` nothing changes (exit 3), for an undo too. `--undo` puts the
+  newest `NAME.pre-<stamp>` back, or none when there was none before, and keeps what it takes out as `NAME.undone-<stamp>`. A
+  publish needs its size and 5 GB more free.
 - `deploy-linux.sh --leaves`: after the leaf folder's own files, each region in `REGIONS_SRC` (default `LEAVES_SRC/regions`)
   is synced to `DEPLOY_LEAVES_DIR/regions/<name>`, `cube_manifest.json` last. The leaf folder may hold regions alone.
+
+## Geneva and Zurich, prepared, not published (#3187)
+
+- **D: has no Swiss leaves where the game looks.** `D:/UnitSportSwitzerland/terrain_chunks_cube` holds `regions/london` alone. A
+  normal launch is the Earth world (`terrain/earth-world`), which reads leaves only: Switzerland is generated ground there, whatever LV95 tiles
+  `terrain_chunks` holds. The built Swiss leaves are in `test_b3/b4/terrain_chunks_cube`, which the checks name by hand.
+- **What an airport needs**: its leaves (ground, streets, pavement, bays, buildings, all inside the `.cubl`) and one file beside them,
+  `airport_site_<ICAO>.json` (runways, taxiways, stands, gates, terminals, car parks). B4's leaves lack only that file.
+  From a region folder the game reads `airport_site_*`, `places.json`, `transit_lines.json` and P7a's files; not `airports.json` (the parked
+  aircraft anyone may take), `landings.json`, `pois.bin` or `ropeways.json`: those come from the chunk folder and the leaf folder alone.
+- **Geneva**: B4 is three islands (Geneva to Nyon, Lausanne, Riddes). `tools/cut-region.py` takes the first, 6 bundles, 1,253 leaves, 345 MB
+  with the network, each bundle the source's to the byte:
+
+  ```
+  TerrainPreprocessor --airport-sites --cube-out <B4> --osm-pbf PBF --cube-temp T --sites-out SITE      1 min, writes SITE only
+  python tools/cut-region.py <B4> OUT --bundles F0_L9_249_254,F0_L9_249_255,F0_L9_249_256,F0_L9_250_254,F0_L9_250_255,F0_L9_250_256 \
+      --with SITE/airport_site_LSGG.json
+  tools/publish-region.sh OUT D:/UnitSportSwitzerland/terrain_chunks_cube geneva --dry-run
+  ```
+- **After new leaves, both steps again**, the airport's after `--cube-buildings`: without `--sites-out` it also stores buildings under
+  construction beside aircraft as finished (`AirsideYards`), so run it so on the cut copy, never on the source. On Geneva's cut of
+  B4 it changed no bundle.
+- **Zurich** (`swiss-region`) is a region already, 2 bundles, 76 MB: the same script, name `zurich`.
+- **Elsewhere nothing changes**: generated ground changes within 3 km of a real edge (`LeafBlend.Band`), no further.
+- **Publish to the server too, or the maps differ**: a copy's own leaves are read before the server's (`net/leaf-streaming`), so a player
+  with another build than the server's stands on other ground than the others see. The player is told (`World/MapNotice`, below).
+  On the server the Swiss leaves are the leaf folder's own (`LEAVES_SRC`), so `regions/geneva` cannot go beside them (the same bundles twice):
+  there `LEAVES_SRC` has to be B4's build with `airport_site_LSGG.json` in it. Zurich goes as a region (`REGIONS_SRC`). Not tried on a server.
+
+## When the map here is not the server's (#3187)
+
+| | Ground | Airport |
+|---|---|---|
+| The server has it, this copy does not | streamed, no word needed | its network comes on join (#2580): all works |
+| This copy has it, the server does not | this copy's own, the server on generated ground: told | the terminal stands, no flights: told |
+| Both, from two builds | this copy's own: told | the server's network is used |
+
+- `World/MapNotice`, a toast, once a join for each thing, only when standing there: `LeafStore.DifferenceFrom` (the entry's length and its
+  bundle's stamp) for the ground, 3 km round an airport. The log has the count at join (`[mapnotice]`). Nothing is said when the server did not answer.
+- `tools/mapnoticecheck.sh` (net): an airport only the client has, a client with nothing; with `LEAVES=`/`SERVER_LEAVES=` also the ground.
+- Not done: taking the server's leaf where the two differ, which would end the difference instead of telling it (about 2 MB a leaf in a town).
 
 ## Checks
 

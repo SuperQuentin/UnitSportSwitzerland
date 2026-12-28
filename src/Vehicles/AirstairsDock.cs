@@ -28,10 +28,11 @@ public static class AirstairsDock
         {
             if (box.Part != DeckPart.DoorStep || box.Door != door) continue;
             var top = box.Centre + box.Basis.Y * (box.Size.Y * 0.5f);
-            // out of the cabin, measured against its size: a door well forward in a long fuselage is
-            // still out through its side (the cabin's short axis), not out through its nose
+            // out through the cabin's nearest wall, in metres: a door by the end of a long cabin is still in its
+            // side, also where the fuselage has narrowed and its step begins inside the cabin's box (#2637)
             var off = (top - middle) with { Y = 0 };
-            var away = new Vector3(off.X / Mathf.Max(half.X, 0.1f), 0, off.Z / Mathf.Max(half.Z, 0.1f));
+            var away = half.X - Mathf.Abs(off.X) <= half.Z - Mathf.Abs(off.Z)
+                ? new Vector3(off.X < 0f ? -1f : 1f, 0, 0) : new Vector3(0, 0, off.Z < 0f ? -1f : 1f);
             // the box's level axis that points most out of the cabin
             var ax = box.Basis.X with { Y = 0 };
             var az = box.Basis.Z with { Y = 0 };

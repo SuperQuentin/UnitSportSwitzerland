@@ -59,6 +59,9 @@ public abstract record Step
     /// <summary>Seconds the step may take before the attempt fails (a story mission's; 0: no limit).</summary>
     public int LimitSeconds { get; init; }
 
+    /// <summary>Seconds after its start before its place is marked (story): something to notice first (#2659).</summary>
+    public double UnmarkedSeconds { get; init; }
+
     public virtual TargetRef? Target => null;
 
     /// <summary>The Adventure plan whose system raises this step's events; null when this plan's own service does.</summary>
@@ -69,6 +72,10 @@ public abstract record Step
     public virtual string? Distinct(AdventureEvent e) => null;
     public abstract string Describe();
     public string Line => Text.Length > 0 ? Text : Describe();
+
+    /// <summary>The line as a player reads it: someone whose name their story has not told yet goes without it (#2662).</summary>
+    public string LineFor(Func<string, string?>? flag) => Text.Length > 0 ? Text : Describe(flag);
+    protected virtual string Describe(Func<string, string?>? flag) => Describe();
 
     protected static bool Is(string? filter, string value) => filter == null || string.Equals(filter, value, StringComparison.OrdinalIgnoreCase);
 }

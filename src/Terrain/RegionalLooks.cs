@@ -82,6 +82,17 @@ public static class RegionalLooks
     public static RegionalLook Pick(string canton, float altitude, SettlementClass place, Building b, bool pitched, uint seed, out RegionalLook village,
         bool engadin = false, BuildingTile? tile = null, int index = -1)
     {
+        var look = PickBuilt(canton, altitude, place, b, pitched, seed, out village, engadin, tile, index);
+        // an old look on a building of no exact year: its period may say it is newer (#2775)
+        if (look == RegionalLook.None || b.YearBuilt != 0 || tile?.Periods == null || index < 0) return look;
+        ushort year = BuildingAges.YearOf(tile, index, look);
+        return year == 0 ? look : PickBuilt(canton, altitude, place, BuildingAges.Built(b, year), pitched, seed, out village, engadin, tile, index);
+    }
+
+    /// <summary><see cref="Pick"/> by the building's own year alone (none: old).</summary>
+    private static RegionalLook PickBuilt(string canton, float altitude, SettlementClass place, Building b, bool pitched, uint seed, out RegionalLook village,
+        bool engadin, BuildingTile? tile, int index)
+    {
         village = canton.Length == 0 ? RegionalLook.None : MountainVillage(canton, altitude, place);
         // the Engadin (#2533): its masonry houses, never a log chalet; a farm building on its own keeps S11's barn
         if (engadin && canton.Equals("GR", StringComparison.OrdinalIgnoreCase) && !EngadinHouses.Off)
@@ -116,10 +127,13 @@ public static class RegionalLooks
     /// </summary>
     public static bool Dressed(RegionalLook look) => look >= RegionalLook.VaudFarm;
 
-    /// <summary>S1's settlement class at a building's footprint middle (the tile's map, computed once per tile).</summary>
+    /// <summary>
+    /// S1's settlement class at a building's footprint middle (the tile's map, computed once per tile); a wing of a building in
+    /// several solids reads it at its largest wing's (<see cref="BuildingPlace.LeaderOf"/>, #3161).
+    /// </summary>
     public static SettlementClass PlaceOf(BuildingTile tile, Building b)
     {
-        var (x, z, _) = SettlementMap.Footprint(b);
+        var (x, z, _) = SettlementMap.Footprint(BuildingPlace.LeaderOf(tile, b));
         return SettlementMap.For(tile, tile.Id).At(x, z);
     }
 
@@ -198,7 +212,7 @@ public static class RegionalLooks
     {
         float area = 0f;
         var t = b.Triangles;
-        for (int i = 0; i + 8 < t.Length; i += 9)
+        for (int i = 0; i < b.ShellCount * 9; i += 9)
         {
             float ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], uz = t[i + 5] - t[i + 2];
             float vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1], vz = t[i + 8] - t[i + 2];

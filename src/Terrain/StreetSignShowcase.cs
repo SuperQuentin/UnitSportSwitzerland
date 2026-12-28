@@ -22,6 +22,9 @@ public static class StreetSignShowcase
         yield return ("Geneva corner, two streets and numbers", () => Corner("GE", "Rue de la Navigation", "Rue de Berne", "12", "14bis"));
         yield return ("Vaud corner, a long name", () => Corner("VD", "Avenue de la Confédération", "Chemin des Bruyères", "3", "5"));
         yield return ("Zürich corner", () => Corner("ZH", "Seefeldstrasse", "Kreuzstrasse", "41", "43"));
+        // #2771: two official languages, and a name too long for one line
+        yield return ("Biel/Bienne corner, both languages", () => Corner("BE", "Salzhausstrasse / Rue de la Gabelle", "Fischerweg / Chemin des Pêcheurs", "7", "9"));
+        yield return ("Lausanne corner, the longest name", () => Corner("VD", "Chemin Général Charles-Jules-Guiguer-de-Prangins", "Chemin des Bruyères", "2", "4"));
         yield return ("One-way street starts, another ends", OneWays);
         // the zone signs (#2523): each panel, then a junction where a side street enters a zone
         yield return ("Zone panels, German", () => Panels(""));

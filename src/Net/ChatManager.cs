@@ -1155,6 +1155,9 @@ public partial class ChatManager : Node
             RemoteLine?.Invoke(peerId, line);
             return;
         }
+        if (PlayerReplication.IsBotId(peerId)) return;   // a bot reads no chat, and has no peer to send to
+        // who asked may have left (0 is everyone, and this game is its own peer)
+        if (peerId > 0 && peerId != Multiplayer.GetUniqueId() && Array.IndexOf(Multiplayer.GetPeers(), (int)peerId) < 0) return;
 
         RpcId(peerId, MethodName.Deliver, line, (int)kind);
     }
@@ -2207,11 +2210,17 @@ public partial class ChatManager : Node
             return;
         }
 
+        SetWorldSpeed(scale);
+        GD.Print($"[admin] {NameOf(sender)} set the simulation to {Core.SimClock.Describe(scale)}");
+        Broadcast($"{NameOf(sender)} set the simulation to {Core.SimClock.Describe(scale)}", ChatKind.Admin);
+    }
+
+    /// <summary>Server: the simulation's pace from a moment on, on every peer.</summary>
+    public void SetWorldSpeed(double scale)
+    {
         double applyAt = ClockSync.ServerNow + SpeedApplyDelay;
         Core.SimClock.Schedule(scale, applyAt);
         Rpc(MethodName.WorldSpeed, Core.SimClock.Sim0, Core.SimClock.Epoch, Core.SimClock.Scale, scale, applyAt);
-        GD.Print($"[admin] {NameOf(sender)} set the simulation to {Core.SimClock.Describe(scale)}");
-        Broadcast($"{NameOf(sender)} set the simulation to {Core.SimClock.Describe(scale)}", ChatKind.Admin);
     }
 
     /// <summary>

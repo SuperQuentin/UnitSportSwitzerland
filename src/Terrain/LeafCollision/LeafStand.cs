@@ -21,6 +21,14 @@ public sealed class LeafStand
     /// <summary>The bare ground (not blended to the roads, as a tile's grid), 1 m, quantised.</summary>
     public required ChunkGrid Grid { get; init; }
 
+    /// <summary>
+    /// The grid the buildings were planned on (floor lift, doors, shop units): the leaf's ground before the town paving's grade
+    /// (#2673), the same as <see cref="Grid"/> where the grade moved nothing. What plans a building again by its tile name (an
+    /// interior's entrances, a bot's doors) reads this one, so it finds the leaf's own doors.
+    /// </summary>
+    public ChunkGrid PlanGrid { get => _planGrid ?? Grid; init => _planGrid = value; }
+    private readonly ChunkGrid? _planGrid;
+
     /// <summary>Each 2 m sample's nearest lattice vertex (−1 off the leaf): the water layer reads the leaf's water through it.</summary>
     public required int[] Nearest { get; init; }
 
@@ -49,6 +57,12 @@ public sealed class LeafStand
     /// <summary>The doors of the buildings (in the tile's frame), as <c>BuildingFootprint.ComputeDoors</c> gives a tile's; null without buildings.</summary>
     public DoorSpot[]? Doors { get; init; }
 
+    /// <summary>
+    /// Each solid's houses where it is a row of them (#2711, <see cref="HouseRows"/>), from the leaf's own address section
+    /// (#2708) in the tile's frame; null without one, so a leaf built before that section draws its solids whole.
+    /// </summary>
+    public HouseRowRule.House[]?[]? Rows { get; init; }
+
     /// <summary>The street lights (#2252, <see cref="StreetLightPlan"/>) in the tile's frame; null with none.</summary>
     public List<StreetLight>? StreetLights { get; init; }
 
@@ -56,6 +70,15 @@ public sealed class LeafStand
     public List<StreetTree>? StreetTrees { get; init; }
     /// <summary>The sidewalk clutter (#2297, <see cref="StreetClutterPlan"/>) in the tile's frame; null with none.</summary>
     public List<ClutterItem>? Clutter { get; init; }
+
+    /// <summary>The village dressing and the vineyards (#2676), in the tile's frame, planned as a flat tile's; null with none.</summary>
+    public TileDressing? Dressing { get; init; }
+
+    /// <summary>
+    /// The land cover as drawn and walked on, on the leaf's lattice: a village's town paving as yards and verges (#2388,
+    /// <see cref="VillageGround.OnLeaf"/>). The leaf's own cover where that changes nothing.
+    /// </summary>
+    public byte[]? Cover { get; init; }
 
     /// <summary>
     /// What collides with the buildings besides their shells, in the tile's frame: the site offices' walls, garage links
@@ -80,12 +103,28 @@ public sealed class LeafStand
     /// sites' areas are graded into <paramref name="vertices"/> first (<see cref="Pads"/>), so the grid and all that is
     /// planned on it stand on the graded ground.
     /// </summary>
-    public static LeafStand Make(CubeLeafContent leaf, float[] bare, int side, Action<float[]>? blend = null)
+    /// <param name="drawn">Whether it will be drawn too: a server's leaves plan no vine rows (they do not collide).</param>
+    /// <summary>Stopwatch ticks spent on the plan's own grid (<c>planBare</c>, #2673), for the grade's cost line.</summary>
+    public static long PlanTicks;
+
+    public static LeafStand Make(CubeLeafContent leaf, float[] bare, int side, Action<float[]>? blend = null, bool drawn = true,
+        float[]? planBare = null)
     {
         var id = LeafStandIn.Id(leaf.Key);
         var nearest = new int[WaterTile.Size * WaterTile.Size];
         var roads = leaf.Roads is { Segments.Count: > 0 } r ? LeafStandIn.Roads(r, id) : null;
         var buildings = leaf.Buildings is { Buildings.Count: > 0 } b ? LeafStandIn.Buildings(b, id) : null;
+        // town blocks filed as sheds, garages or works read as buildings (#2385), as a tile's are where it loads (#2672): before
+        // the sites, the doors and the facades read the kinds, on every peer alike. Its blocks of houses (#2672) by the leaf's
+        // own address section (#2837): part of the leaf, so the server and every client have the same answer at once. A leaf
+        // without one keeps what the leaf build read (never a wait for the LV95 files here: the ground stands on this)
+        var addresses = buildings != null && leaf.Addresses is { } section ? AddressesOnLeaf.OfSection(leaf.Key, section) : null;
+        if (buildings != null) TownBlocks.Apply(buildings, addresses);
+        // a terminal or a hangar by its apron stays a hall (#3036), by the leaf's cover on the stand-in's grid
+        if (buildings != null && leaf.Cover is { } leafCover && TownWorks.WantsCover(buildings))
+            TownWorks.NoteCover(buildings, LeafStandIn.Cover(leafCover, LeafFrames.Swiss.TransformOf(leaf.Key), side));
+        // its rows of houses (#2711), before the doors: a shop front stops at the house next door (#2715)
+        if (buildings != null && addresses != null) buildings.Houses = HouseRows.For(buildings, addresses);
         var planned = buildings != null && SitePlans.HasSite(buildings) ? SitePlans.For(buildings, roads) : new List<ConstructionSite>();
         // the roads blended first, then the sites graded over it: a site's area keeps off the carriageway, and a road's blend
         // reaching into it (a raised road beside a yard) left a step a machine could not climb
@@ -93,7 +132,32 @@ public sealed class LeafStand
         blend?.Invoke(vertices);
         var pads = PadsOf(planned, vertices);
         SitePads.Apply(vertices, pads);
-        var grid = LeafStandIn.Grid(id, vertices, side, nearest);
+        bool planned0 = planBare != null && buildings != null;
+        var grid = LeafStandIn.Grid(id, vertices, side, nearest, out var rastered, keep: planned0);
+        // each ground floor lifted to the street walk in front of it (#2271), as the flat chain lifts a tile's (#3031): before
+        // the doors, sites, rows and the mesh read the floors, on every peer alike; under it the plinth and cellar vents (#2423)
+        // the town paving's grade (#2673) never changes a building's plan: the floors and the doors are read off the ground as
+        // the leaf had it (planBare), so a forecourt graded a few metres out moves no door, unit or floor. The facade's foot keeps
+        // its height (PavingGrade.FootM), so a sill still meets the ground it stands on
+        var planGrid = grid;
+        if (planBare != null && buildings != null)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var plan = (float[])planBare.Clone();
+            blend?.Invoke(plan);
+            SitePads.Apply(plan, pads);
+            // the same grid as one built from the plan's vertices: only where the grade moved a point (#3169)
+            var moved = new bool[side * side];
+            bool any = false;
+            for (int k = 0; k < moved.Length; k++)
+            {
+                float p = plan[k * 3 + 1], w = vertices[k * 3 + 1];
+                if (p != w && !(float.IsNaN(p) && float.IsNaN(w))) moved[k] = any = true;
+            }
+            if (any) planGrid = LeafStandIn.Patched(id, rastered!, plan, side, moved);
+            Interlocked.Add(ref PlanTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
+        }
+        if (buildings != null) FloorLift.Apply(buildings, planGrid, roads);
 
         var sites = new List<ConstructionSite>();
         DoorSpot[]? doors = null;
@@ -119,7 +183,7 @@ public sealed class LeafStand
                 }
             }
             // a door its plan has no doorway for is not there (#1766)
-            var rawDoors = BuildingFootprint.ComputeDoors(buildings, roads, grid, sites);
+            var rawDoors = BuildingFootprint.ComputeDoors(buildings, roads, planGrid, sites);
             doors = DoorWarden.Openable(buildings, rawDoors);
             // the street lights (#2252), from the doors before the warden's filter: their poles collide like a building
             // and the street trees (#2289) on the same slots, their trunks in pits colliding too
@@ -150,12 +214,22 @@ public sealed class LeafStand
             extra.AddRange(BuildingMeshBuilder.StoopFaces(doors));
             extra.AddRange(BuildingMeshBuilder.PorchFaces(buildings, doors));
         }
+        // the village dressing (#2267) and the vineyards (#2530), as the flat world's chunk build plans them (#2676): their solid
+        // pieces with the ground, both ways round like the sites' (a door's steps are a ramp, a patch collides front faces only)
+        var vineCover = Vineyard.VineyardBuilder.HasVineyard(leaf.Cover)
+            ? LeafStandIn.Cover(leaf.Cover!, LeafFrames.Swiss.TransformOf(leaf.Key), side) : null;
+        var dressing = TileDressing.Plan(id, grid, buildings, roads, doors, vineCover, drawn);
+        if (dressing != null) siteFaces.AddRange(BothWindings(dressing.Faces()));
         // the placed Ontario cobra heads lit, with or without buildings (#2470): lenses and pools, their poles the furniture's
         if (OntarioFurniture.Lights(roads) is { Count: > 0 } cobras) lights = [.. lights ?? [], .. cobras];
         return new LeafStand
         {
-            Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,
-            Sites = sites, Pits = pits, Doors = doors, StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
+            Leaf = leaf.Key, Id = id, Grid = grid, PlanGrid = planGrid, Nearest = nearest, Roads = roads, Buildings = buildings,
+            Sites = sites, Pits = pits, Doors = doors,
+            Rows = buildings?.Houses,
+            StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, Dressing = dressing,
+            Cover = ChunkManager.GroundByClass ? VillageGround.OnLeaf(leaf.Cover, buildings, leaf.Key, id, bare, side) : leaf.Cover,
+            ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };
     }
 

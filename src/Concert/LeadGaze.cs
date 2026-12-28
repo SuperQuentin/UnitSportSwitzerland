@@ -58,16 +58,17 @@ public sealed class LeadGaze
 
     /// <summary>
     /// One frame. <paramref name="bearing"/> from the lead's rest facing to the guest; <paramref name="attention"/> 0..1
-    /// (<see cref="StageGuest.Attention"/>); <paramref name="t"/> the shared clock; <paramref name="seed"/> the lead's own number.
+    /// (<see cref="StageGuest.Attention"/>); <paramref name="t"/> the shared clock; <paramref name="seed"/> the lead's own number;
+    /// <paramref name="glances"/> off to hold the look without glancing back to the crowd.
     /// </summary>
-    public void Step(float dt, float bearing, float attention, double t, uint seed)
+    public void Step(float dt, float bearing, float attention, double t, uint seed, bool glances = true)
     {
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f;
         if (!float.IsFinite(bearing)) bearing = 0f;
         float a = Math.Clamp(attention, 0f, 1f);
         // each part of the turn arrives at its own level of attention: the eyes first, the body last
         float eyeAmt = Stage(a, 0.04f, 0.3f), headAmt = Stage(a, 0.2f, 0.65f), bodyAmt = Stage(a, 0.45f, 0.95f);
-        float want = Staring(t, seed) ? Math.Clamp(bearing, -3.1f, 3.1f) : 0f;
+        float want = !glances || Staring(t, seed) ? Math.Clamp(bearing, -3.1f, 3.1f) : 0f;
         float sign = want < 0f ? -1f : 1f;
         float excess = Math.Max(0f, MathF.Abs(want) - HeadEasy) * sign;
         float bodyT = Math.Clamp(bodyAmt * (0.5f * want + 0.5f * excess), -BodyMax, BodyMax);
@@ -78,6 +79,26 @@ public sealed class LeadGaze
         float residual = want * eyeAmt - (Body + Head);
         Eyes = Math.Clamp(Eyes + (Math.Clamp(residual / EyeReach, -1f, 1f) - Eyes) * (1f - MathF.Exp(-dt / EyeTau)), -1f, 1f);
     }
+
+    /// <summary>
+    /// One frame of a duet (#2888): turned to the other dancer at <paramref name="bearing"/> by <paramref name="face"/> (the body) and
+    /// <paramref name="look"/> (head and eyes), both planned on the beat (<see cref="StageDuet"/>), so followed quickly and alike by both.
+    /// <paramref name="twist"/> is how far the move itself has the head turned (the figure's pose), which the neck takes back.
+    /// </summary>
+    public void Duet(float dt, float bearing, float face, float look, float twist = 0f)
+    {
+        dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f;
+        if (!float.IsFinite(bearing)) bearing = 0f;
+        var (body, head) = StageDuet.Turn(bearing, face, look);
+        head = Math.Clamp(head - (float.IsFinite(twist) ? twist * look : 0f), -HeadMax, HeadMax);
+        Body = Follow(Body, body, DuetTau, DuetRate, dt);
+        Head = Follow(Head, head, DuetTau, HeadRate * 2f, dt);
+        float residual = bearing * Math.Max(face, look) - (Body + Head);
+        Eyes = Math.Clamp(Eyes + (Math.Clamp(residual / EyeReach, -1f, 1f) - Eyes) * (1f - MathF.Exp(-dt / EyeTau)), -1f, 1f);
+    }
+
+    /// <summary>How a duet's body and head follow: the time constant, s, and the body's fastest turn, rad/s.</summary>
+    private const float DuetTau = 0.12f, DuetRate = 3.5f;
 
     private static float Follow(float x, float target, float tau, float rate, float dt)
     {

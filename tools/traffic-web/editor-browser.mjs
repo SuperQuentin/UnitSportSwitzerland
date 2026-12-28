@@ -208,13 +208,24 @@ try {
   // a starting point one click away (#2109): Start from > Geneva Rive (an OSM fixture with lights), imported, built whole, traffic
   await clickSel("#starts");
   ok(await evaluate("!document.getElementById('startmenu').hidden"), "Start from opens its menu");
+  // #2760: what the build's bar shows while it builds: read live, so a bar told only at the end would show nothing
+  await evaluate(`(() => { const p = document.getElementById("progress"); window.barSeen = [];
+    new MutationObserver(() => { if (!p.hidden) barSeen.push([p.querySelector("progress").value, p.querySelector("span").textContent]); })
+      .observe(p, { subtree: true, childList: true, characterData: true, attributes: true }); })()`);
   await clickSel('#startmenu button[data-fixture="geneva-rive"]');
+  await until("barSeen.some(b => b[0] > 0.2)", "the build's bar");
+  await shot("5-progress.png");
   const imported = await until("editor.design.roads.length > 100 && editor.built && !editor.running && editor.state === 'built'", "the Geneva fixture's build");
   await evaluate("editor.setSpeed(10), true");
   const g0 = await evaluate(SAMPLE);
   const osm = g0 ? await runTraffic(g0.t + 60) : null;
   console.log(`[browser] Geneva Rive from Start from: ${await evaluate("editor.design.roads.length")} roads, built ${imported.toFixed(1)} s after the click; ` +
     (osm ? `${osm.generators} generators, after a minute ${osm.cars} cars, ${osm.spawned} started, ${osm.arrived} arrived, ${osm.redRuns} red runs, ${osm.overlaps} overlapping pairs` : "no traffic"));
+  const bar = await evaluate("({ seen: barSeen, hidden: document.getElementById('progress').hidden })");
+  const stages = new Set(bar.seen.map(b => b[1].split(":")[0]));
+  console.log(`[browser] the bar: ${bar.seen.length} changes, ${stages.size} stages (${[...stages].join(", ")}), up to ${bar.seen.at(-1)?.[1]}`);
+  ok(stages.size >= 5 && bar.seen.every((b, i) => i === 0 || b[0] >= bar.seen[i - 1][0]), "the bar names the build's stages and never goes back");
+  ok(bar.hidden, "and is gone once built");
   ok(await evaluate("!document.getElementById('attribution').hidden"), "the OSM place shows its map data credit");
   ok(!!osm && osm.generators > 0 && osm.spawned > 0, "and traffic runs on it");
   // undo takes the last edit back

@@ -75,7 +75,7 @@ public partial class TrialRunner : Node3D
         for (int i = 0; i < t.Gates.Length; i++)
         {
             var g = t.Gates[i];
-            var at = origin.ToWorld(g.E, g.N, g.Alt) - GlobalPosition;
+            var at = ToLocal(origin.ToWorld(g.E, g.N, g.Alt));
             var prev = i == 0 ? (Trials.Resolve(t.Id, Places.PoiCatalogueHost.Current) is { } d ? (d.StartE, d.StartN) : (g.E, g.N)) : (t.Gates[i - 1].E, t.Gates[i - 1].N);
             float yaw = (float)Math.Atan2(-(g.E - prev.Item1), (g.N - prev.Item2));
             var gate = new MeshInstance3D
@@ -124,6 +124,16 @@ public partial class TrialRunner : Node3D
         GetParent().AddChild(_ghost);
         _ghostStart = RewardService.Instance!.Trial!.Since;
         GD.Print($"[rewards] racing a ghost of {id} ({samples.Count} samples)");
+    }
+
+    /// <summary>For the checks: how far the worst gate is from the height the trial gives it.</summary>
+    internal (int Gates, float WorstM) GatesOff()
+    {
+        float worst = 0;
+        if (_origin() is { } origin && RewardService.Instance?.Trial is { } t)
+            for (int i = 0; i < _gates.Count; i++)
+                worst = Mathf.Max(worst, _gates[i].GlobalPosition.DistanceTo(origin.ToWorld(t.Gates[i].E, t.Gates[i].N, t.Gates[i].Alt + (_glide ? 0 : 0.3))));
+        return (_gates.Count, worst);
     }
 
     private void Clear()

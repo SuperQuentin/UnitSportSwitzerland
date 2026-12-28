@@ -259,17 +259,18 @@ public class TerminalPlanTests
     /// take the new ones from that tool, on both. A difference between two machines is a bug (<see cref="PlanMath"/>).
     /// </summary>
     [Theory]
-    [InlineData("yxu", 0x5bbe4aa7f9c81885)]
-    [InlineData("gva-east", 0x6a5401569e861381)]
-    [InlineData("gva-sat30", 0xb0c2b405d819b4fd)]
-    [InlineData("zrh-asc", 0x03156ae01fc24c4c)]
-    [InlineData("zrh-e", 0x3be1b9fc8ed66e5d)]
+    [InlineData("yxu", 0xd35557620e54477a)]
+    [InlineData("gva-east", 0x7ccaf40e038f8001)]
+    [InlineData("gva-sat30", 0x0107fe4a0dca42d3)]
+    [InlineData("zrh-asc", 0x81a62d75cbdbe6db)]
+    [InlineData("zrh-e", 0x8171ec8f3e2af09b)]
     public void EveryMachineMakesTheSamePlan(string name, ulong fingerprint)
     {
         ulong is_ = Plan(Real(name)).Fingerprint();
         Assert.True(is_ == fingerprint, $"{name}: {is_:x16}");
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ItsAnglesAreItsOwn()
     {

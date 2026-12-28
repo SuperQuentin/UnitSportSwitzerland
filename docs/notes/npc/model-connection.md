@@ -10,7 +10,7 @@ Code: `src/Npc/Model/` (plain C#, tier 0: `NpcModelTests`, against a small serve
 
 ## The setting
 
-`npcModel` in `settings.json`, or `--npc-model <v>` for one run. The row of the opt-in download is in the Data tab, shown since #2345 (the errand givers talk through the model): see *The model file* below.
+`npcModel` in `settings.json`, or `--npc-model <v>` for one run. The row of the opt-in download is in the Data tab, hidden until the conversations are better (#2649): see *The model file* below.
 
 | Value | What answers |
 |---|---|
@@ -29,7 +29,7 @@ Players are never given the 5 GB file unasked. A row in Settings > Data (`NpcMod
 - **Where:** `user://models/npc/<name>` (`NpcModelHost.ModelDir`). `NpcModelFile.Resolve`: `npcModelFile` set = that file, else the downloaded file when it has its exact size, else none.
 - **`NpcModelDownload`** (plain C#): `<name>.part`, then size and sha256 checked off the main thread, then renamed; a wrong size or hash deletes the part and says so. A broken download keeps its part and resumes with a `Range` request when asked again (a server that ignores Range restarts the file); Cancel removes the part (as the updater does), quitting the game keeps it and nothing resumes until the player asks. Free disk is checked first (file + 64 MB). https only; a redirect only to https; each hop is a new request carrying only `Range` and a fixed `User-Agent`. 60 s without a byte is a failure. The tests run a local http server (the test-only `allowHttp`), see `NpcModelDownloadTests`.
 - **Finished download:** `npcModel` becomes `local`. The toggle off returns to `server`; Delete does the same, stops the llama-server (it holds the file) and removes file and part.
-- **Shown** since #2345 (`NpcModelHost.Offered = true`); `--npc-model-row` still forces it for checks, `--npc-model-row downloading|checking|ready|failed` draws that state with no download (screenshots: `--uishot <png> 6 --settings data --npc-model-row <state>`, scratch `APPDATA`). Shown only on a desktop that has a llama-server program (setting or `bin/llama`), never on a phone, never on an Intel Mac. `NpcTalk` asks through `NpcModelHost.Current` and the written lines speak while the model loads or is not there.
+- **Hidden** until the conversations are better (#2649, `NpcModelHost.Offered = false`); `--npc-model-row` forces it for checks and human tests, `--npc-model-row downloading|checking|ready|failed` draws that state with no download (screenshots: `--uishot <png> 6 --settings data --npc-model-row <state>`, scratch `APPDATA`). When offered, shown only on a desktop that has a llama-server program (setting or `bin/llama`), never on a phone, never on an Intel Mac. `NpcTalk` asks through `NpcModelHost.Current` and the written lines speak while the model loads or is not there.
 - **Real check:** `tools/npc-local-check.sh` case `h`: a hard link of the model in a scratch profile's `user://models/npc`, `npcModelFile` empty, the model answers; no file: `local: no model file`. A real 5 GB download from Hugging Face was not run (`tests/TO-TEST-BY-HUMAN.md`).
 
 ### Apple Silicon (not tested on a Mac; the macOS PR measures it)

@@ -9,6 +9,14 @@ public sealed class LandsideData
     /// <summary>The buildings' footprints, as rings.</summary>
     public List<SitePoint[]> Buildings { get; } = [];
     public List<SitePoint> Trees { get; } = [];
+    /// <summary>Walls, fences, rails, poles, shelters, street clutter: what else stops somebody on foot (<see cref="SolidGround"/>), as lines.</summary>
+    public List<(SitePoint A, SitePoint B)> Solids { get; } = [];
+    /// <summary>Where the ground is too steep to walk (<see cref="SolidGround.Steep"/>), a point a metre.</summary>
+    public List<SitePoint> Steep { get; } = [];
+    /// <summary>The ways on foot over bridges and through underpasses, at their own height.</summary>
+    public List<AccessDeck> Decks { get; } = [];
+    /// <summary>The bays painted in the car parks (#3076).</summary>
+    public List<AccessBay> CarBays { get; } = [];
     /// <summary>Car park surfaces, sidewalk patches and painted crossings of the road tiles, as triangles.</summary>
     public List<(SitePoint[] Ring, AccessSurface Surface)> Patches { get; } = [];
 }
@@ -20,30 +28,69 @@ public sealed class LandsideData
 public sealed class LandsidePlan
 {
     /// <summary>A car park smaller than this is no passenger's, and only so many are signed; the furthest one walks from, metres.</summary>
-    private const int MinPlaces = 40, MostParks = 6;
+    private const int MinPlaces = 40, MostParks = 8;
     private const double Furthest = 700;
+    /// <summary>A stop this far from every street door is no way to the terminal where a nearer one of its kind is, metres.</summary>
+    private const double StopFurthest = 400;
+
+    /// <summary>A cell whose middle is this near something solid is not walked, metres.</summary>
+    private const double Clear = 0.6;
 
     public required AccessGround Ground { get; init; }
     public required AccessWalks Walks { get; init; }
     public required List<KerbBay> Bays { get; init; }
+    /// <summary>The bridges the walks may go over: what <see cref="AccessWalk.Over"/> counts.</summary>
+    public required IReadOnlyList<AccessDeck> Decks { get; init; }
+    public required IReadOnlyList<AccessRoad> Roads { get; init; }
+
+    /// <summary>
+    /// The passenger car parks of an airport, each with the terminal it belongs to (the nearest with a street) and the label every sign gives
+    /// it, on foot and on the road: its own number, or the next one nobody has.
+    /// </summary>
+    public static List<(SiteCarPark Park, SiteTerminal Terminal, string Label)> CarParksOf(AirportSite site)
+    {
+        var streets = Terminal.TerminalPlace.Arrivals(site);
+        // an airport that numbers its car parks means those: what has neither number nor name beside them is somebody else's
+        var numbers = site.Landside.CarParks.Select(Label).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        bool Passengers(SiteCarPark p) => !p.Private && !SaysPrivate(p.Name) && (numbers.Count < 3 || p.Name.Length > 0 || Label(p) != null);
+        double Wall(SiteTerminal t, SitePoint p) => SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance;
+        var own = site.Landside.CarParks.Where(p => Passengers(p) && !p.Underground && p.Capacity >= MinPlaces && p.Area.Outer.Count >= 3)
+            .Select(p => (Park: p, At: SiteGeometry.Centroid(p.Area.Outer)))
+            .Select(p => (p.Park, p.At, Terminal: streets.MinBy(t => Wall(t, p.At))))
+            // (near any of its buildings: one beside a pier is walked from to the check-in)
+            .Where(p => p.Terminal != null && site.Terminals.Min(t => Wall(t, p.At)) < Furthest)
+            .GroupBy(p => p.Terminal!).SelectMany(g => g.OrderByDescending(p => p.Park.Capacity).ThenBy(p => p.Park.Id, StringComparer.Ordinal).Take(MostParks)).ToList();
+        // of two that claim one number the larger has it
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var p in own.OrderByDescending(p => p.Park.Capacity).ThenBy(p => p.Park.Id, StringComparer.Ordinal))
+            if (Label(p.Park) is { } label && !labels.ContainsValue(label)) labels[p.Park.Id] = label;
+        int n = 0;
+        var list = new List<(SiteCarPark, SiteTerminal, string)>();
+        foreach (var t in streets)
+            foreach (var p in own.Where(p => p.Terminal == t).OrderBy(p => Wall(t, p.At)))
+            {
+                if (!labels.TryGetValue(p.Park.Id, out var label))
+                {
+                    do label = $"P{++n}"; while (numbers.Contains(label) || labels.ContainsValue(label));
+                    labels[p.Park.Id] = label;
+                }
+                list.Add((p.Park, t, label));
+            }
+        return list;
+    }
 
     /// <summary>The places people walk from: public car parks, stops and the station of this terminal.</summary>
-    public static List<AccessPlace> PlacesOf(AirportSite site, SiteTerminal terminal)
+    /// <param name="led">Whether the public streets lead to a stop (<see cref="StreetReach.Leads"/>): one behind the fence, for the shuttles
+    /// between the piers and the buses to the aircraft, is nobody's way in. Null: the roads are not known yet, every stop.</param>
+    public static List<AccessPlace> PlacesOf(AirportSite site, SiteTerminal terminal, Func<AccessPlaceKind, SitePoint, bool>? led = null)
     {
         var places = new List<AccessPlace>();
         double Wall(SitePoint p) => SiteGeometry.NearestOnRing(terminal.Outline.Outer, p).Distance;
-        // each car park and stop belongs to the nearest terminal with a street
-        var streets = site.Terminals.Where(t => t == terminal || site.Landside.Kerbs.Any(k => k.Terminal == t.Id)).ToList();
+        // each car park and stop belongs to the nearest terminal with a street and a check-in
+        var streets = Terminal.TerminalPlace.Arrivals(site);
         bool Ours(SitePoint p) => streets.All(t => t == terminal || SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance >= Wall(p));
-        int n = 0;
-        foreach (var (p, at) in site.Landside.CarParks.Where(p => !p.Private && !p.Underground && p.Capacity >= MinPlaces && p.Area.Outer.Count >= 3)
-                     .Select(p => (Park: p, At: SiteGeometry.Centroid(p.Area.Outer))).Where(p => Wall(p.At) < Furthest && Ours(p.At))
-                     .OrderByDescending(p => p.Park.Capacity).ThenBy(p => p.Park.Id, StringComparer.Ordinal).Take(MostParks).OrderBy(p => Wall(p.At)))
-        {
-            string label = Label(p) ?? $"P{++n}";
-            while (places.Any(o => o.Label == label)) label = $"P{++n}";
-            places.Add(new AccessPlace(p.Id, AccessPlaceKind.CarPark, label, at, p.Provenance));
-        }
+        foreach (var (p, _, label) in CarParksOf(site).Where(p => p.Terminal == terminal))
+            places.Add(new AccessPlace(p.Id, AccessPlaceKind.CarPark, label, SiteGeometry.Centroid(p.Area.Outer), p.Provenance) { Edge = p.Area.Outer });
         foreach (var s in site.Landside.Stops.Where(s => Wall(s.At) < Furthest && Ours(s.At)).OrderBy(s => s.Id, StringComparer.Ordinal))
         {
             var kind = s.Kind switch
@@ -52,6 +99,7 @@ public sealed class LandsidePlan
                 _ => AccessPlaceKind.Station,
             };
             // a station is walked to by its entrance; its own point may lie on the tracks, or under the ground
+            if (led?.Invoke(kind, s.At) == false) continue;
             if (s.Kind == LandsideStopKind.Station && site.Landside.Stops.Any(o => o.Kind == LandsideStopKind.StationEntrance && Ours(o.At) && o.At.DistanceTo(s.At) < 400)) continue;
             // poles of one stop, entrances of one station: signed once
             if (places.Any(o => o.Kind == kind && o.At.DistanceTo(s.At) < 40)) continue;
@@ -74,10 +122,17 @@ public sealed class LandsidePlan
         return h;
     }
 
-    /// <summary>A car park's own number, when it is one a sign can carry: "P3", "P31-32".</summary>
-    private static string? Label(SiteCarPark p)
+    /// <summary>A car park whose name keeps passengers out ("P45 (privé)"), where no tag does.</summary>
+    private static bool SaysPrivate(string name) => new[] { "privé", "private", "privat", "staff", "personnel", "personal", "employees" }.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A car park's own number, when it is one a sign can carry: "P3", "P31-32", "Parking 3".</summary>
+    private static string? Label(SiteCarPark p) => Label(p.Ref ?? "", p.Name);
+
+    public static string? Label(string reference, string name)
     {
-        foreach (string s in new[] { p.Ref ?? "", p.Name })
+        // (a number said in words is what its signs show; a code beside it is the building's)
+        if (name.Split(' ') is [var word, var number] && word.StartsWith("Park", StringComparison.OrdinalIgnoreCase) && number.Length <= 3 && number.All(char.IsAsciiDigit)) return $"P{number}";
+        foreach (string s in new[] { reference, name })
         {
             string first = s.Split(' ', ',', '(')[0];
             if (first.Length is > 1 and <= 6 && first[0] == 'P' && char.IsAsciiDigit(first[1])) return first;
@@ -88,10 +143,15 @@ public sealed class LandsidePlan
     /// <param name="doors">Just outside the terminal's street doors.</param>
     public static LandsidePlan Of(AirportSite site, SiteTerminal terminal, IReadOnlyList<SitePoint> doors, LandsideData data)
     {
-        var places = PlacesOf(site, terminal);
-        var all = places.Select(p => p.At).Concat(doors).Concat(terminal.Outline.Outer).ToList();
+        double Walk(AccessPlace p) => doors.Min(d => d.DistanceTo(p.At));
+        List<AccessPlace> Near(List<AccessPlace> of) => of.FindAll(p => p.Kind == AccessPlaceKind.CarPark || Walk(p) < StopFurthest || !of.Exists(o => o.Kind == p.Kind && Walk(o) < Walk(p)));
+        var places = Near(PlacesOf(site, terminal, new StreetReach(site, data.Roads).Leads));
+        // (those behind the fence too: the way from another may go round by the ground they lie on)
+        var all = Near(PlacesOf(site, terminal)).Concat(places).Select(p => p.At).Concat(doors).Concat(terminal.Outline.Outer).ToList();
         const double margin = 60;
         var ground = new AccessGround(new(all.Min(p => p.X) - margin, all.Min(p => p.Y) - margin), new(all.Max(p => p.X) + margin, all.Max(p => p.Y) + margin));
+        // (a street, a path or a sidewalk up the bank is one all the same)
+        foreach (var p in data.Steep) ground.Dot(p, 0.6, AccessSurface.Bank);
         foreach (var p in site.Landside.CarParks) if (!p.Underground) ground.Fill(p.Area.Outer, AccessSurface.Parking, p.Area.Holes);
         foreach (var (ring, s) in data.Patches) if (s is AccessSurface.Parking or AccessSurface.Sidewalk) ground.Fill(ring, s);
         ground.Lay(data.Roads);
@@ -102,15 +162,19 @@ public sealed class LandsidePlan
         foreach (var e in site.Taxi.Edges) ground.Band([site.Taxi.Nodes[e.A].At, .. e.Via ?? [], site.Taxi.Nodes[e.B].At], -15, 15, AccessSurface.Blocked);
         foreach (var b in data.Buildings) ground.Fill(b, AccessSurface.Blocked);
         foreach (var t in data.Trees) ground.Dot(t, 0.6, AccessSurface.Blocked);
+        foreach (var (a, b) in data.Solids)
+            if (a.DistanceTo(b) < 0.5) ground.Dot((a + b) * 0.5, Clear, AccessSurface.Blocked); else ground.Band([a, b], -Clear, Clear, AccessSurface.Blocked);
         foreach (var t in site.Terminals) ground.Fill(t.Outline.Outer, AccessSurface.Blocked, t.Outline.Holes);
         // (a door's own step is always free: the raster may have closed it)
         foreach (var d in doors) if (ground.At(d) == AccessSurface.Blocked) ground.Dot(d, 1, AccessSurface.Open);
+        ground.Lay(data.CarBays);
+        ground.Lay(data.Decks);
 
         var walks = new AccessWalks(ground, doors, places);
         var bays = new List<KerbBay>();
         // the ground floor's kerb; a ramp to the upper floor has the drop-off alone and no post of ours yet
         if (site.Landside.Kerbs.Where(k => k.Terminal == terminal.Id).OrderBy(k => k.Layer).ThenByDescending(k => SiteGeometry.Length(k.Line)).FirstOrDefault() is { Layer: 0 } kerb)
             bays = KerbPlan.Of(kerb, terminal, doors, site.Landside.Stops, data.Roads, walks.Crossings.Select(c => (c.From + c.To) * 0.5).ToList());
-        return new LandsidePlan { Ground = ground, Walks = walks, Bays = bays };
+        return new LandsidePlan { Ground = ground, Walks = walks, Bays = bays, Decks = data.Decks, Roads = data.Roads };
     }
 }

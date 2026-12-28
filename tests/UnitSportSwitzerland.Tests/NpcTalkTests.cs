@@ -11,6 +11,7 @@ using Xunit;
 namespace UnitSport.Tests;
 
 /// <summary>The conversation core (#2345): the validator against hostile text, the prompt, memory, the written small talk, the news rules, and the engine's order and first-answer-wins, all with a fake model.</summary>
+[Collection(TimingTests.Collection)]
 public class NpcTalkTests
 {
     private static readonly NpcTables Tables = NpcTables.Parse(File.ReadAllText(Path.Combine(Root(), "assets", "npc", "people.json")));
@@ -132,6 +133,7 @@ public class NpcTalkTests
 
     // ---- the prompt ---------------------------------------------------------------------------------------------
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ThePromptKeepsOneSharedPrefixAndNeverNamesTheLanguage()
     {
@@ -158,8 +160,9 @@ public class NpcTalkTests
             Assert.DoesNotContain(word, all);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
-    public void ATopicIsHeldForTwoTurns()
+    public void ASubjectIsHeldForThreeTurnsAndTheNextOneIsBridgedTo()
     {
         var c = Ctx(11, "hut", "snow");
         var t = new TalkTurn("I carry soup.", "Do you like soup?", ["Yes.", "Why?", "No."]);
@@ -168,10 +171,91 @@ public class NpcTalkTests
         string opening = Last(0);
         string fact = opening[(opening.IndexOf("You have in mind: ", StringComparison.Ordinal) + "You have in mind: ".Length)..];
         Assert.EndsWith("Still on your mind: " + fact, Last(1));
-        Assert.Contains("The conversation then turns to: ", Last(2));
-        Assert.DoesNotContain(fact, Last(2));
+        Assert.EndsWith("Still on your mind: " + fact, Last(2));
+        Assert.Contains("First answer that in a few words. Then move on to: ", Last(3));
+        Assert.Contains("then add something new that you have not said yet.", Last(1));
+        Assert.DoesNotContain(fact, Last(3));
+        Assert.Contains("Still on your mind: ", Last(4));
+        Assert.Contains("say goodbye", Last(TalkLimits.MaxTurns - 1));
+        Assert.Contains("Name no place, river, lake or person you were not told.", TalkPrompt.System(c));
     }
 
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public void TheModelReadsTheNewsRemarkAndNeverTheCheckedLine()
+    {
+        var c = Ctx(11, "hut");
+        var t = new TalkTurn("I carry soup.", "Do you like soup?", ["Yes.", "Why?", "No."]);
+        var lead = TalkNews.Lead(c, Item("p:1", NewsKind.Road, "on the A2 near Faido", "The desk says the A2 is shut until 14:05."), 3);
+        Assert.Contains("A2", lead.Line);
+        var full = TalkNews.Full(Item("p:1", NewsKind.Road, "on the A2 near Faido", "The desk says the A2 is shut until 14:05."));
+        var steps = new List<TalkStep> { new(t, "Yes.", Attitude.Warm), new(t, "Why?", Attitude.Curious), new(lead, "No. What is it about?", Attitude.Curious), new(full, "Is it serious?", Attitude.Curious) };
+        var request = TalkPrompt.Build(c, new TalkMemory(), steps);
+        string all = string.Join('\n', request.Messages.Select(m => m.Text));
+        Assert.DoesNotContain("14:05", all);
+        Assert.DoesNotContain("A2", all);                                   // a place with a figure in it is left out
+        Assert.DoesNotContain("Is it serious?", all);
+        Assert.DoesNotContain("What is it about?", request.Messages[^1].Text);
+        Assert.Contains("there is talk", all.Replace("There is talk", "there is talk").Replace("somebody mentioned", "there is talk"));
+        // the reaction answered the visitor: the answer is not quoted, and the NPC goes on to its second subject
+        Assert.StartsWith("The two of you spoke for a moment about that, and it is over: say nothing about it and do not answer it. Go on with something new, not said before, about: ", request.Messages[^1].Text);
+        string second = TalkPrompt.Build(c, new TalkMemory(), Enumerable.Repeat(steps[0], 3).ToList()).Messages[^1].Text;
+        Assert.EndsWith("about: " + second[(second.IndexOf("Then move on to: ", StringComparison.Ordinal) + "Then move on to: ".Length)..], request.Messages[^1].Text);
+        Assert.Contains("Still on your mind: ", TalkPrompt.Build(c, new TalkMemory(), [steps[0], steps[1], new(lead, "Yes, a little.", Attitude.Warm), steps[0]]).Messages[^1].Text);   // and turn 4 stays on it
+        // user and assistant still take turns
+        for (int i = 0; i < request.Messages.Count; i++) Assert.Equal(i % 2 == 0 ? "user" : "assistant", request.Messages[i].Role);
+        var declined = TalkPrompt.Build(c, new TalkMemory(), [steps[0], steps[1], new(lead, "I would rather not hear it.", Attitude.Curt)]).Messages[^1].Text;
+        Assert.Equal(request.Messages[^1].Text, declined);
+        var aside = TalkPrompt.Build(c, new TalkMemory(), [steps[0], steps[1]], aside: true).Messages[^1].Text;
+        Assert.Equal("The visitor asks: \"Why?\" Answer the question in one short sentence. Reply with {\"line\": ...} only.", aside);
+    }
+
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public void TheGoodbyeAndTheRemarkAskForTheLineAlone()
+    {
+        var c = Ctx(11);
+        var step = new TalkStep(new TalkTurn("I carry soup.", "Do you like soup?", ["Yes.", "Why?", "No."]), "Yes.", Attitude.Warm);
+        NpcRequest Turn(int answered, bool aside = false) => TalkPrompt.Build(c, new TalkMemory(), Enumerable.Repeat(step, answered).ToList(), aside: aside);
+        Assert.Equal(TalkPrompt.Schema, Turn(1).Schema);
+        Assert.Equal(TalkPrompt.LineSchema, Turn(2, aside: true).Schema);
+        var bye = Turn(TalkLimits.MaxTurns - 1);
+        Assert.Equal(TalkPrompt.LineSchema, bye.Schema);
+        Assert.Contains("then say goodbye in a few plain English words, with no time of day.", bye.Messages[^1].Text);
+        Assert.EndsWith("Reply with {\"line\": ...} only.", bye.Messages[^1].Text);
+        Assert.Equal(Turn(1).System, bye.System);
+    }
+
+    [Theory]
+    [InlineData("{\"line\":\"Take care.\"}", "")]
+    [InlineData("{\"line\":\"Take care.\",\"question\":\"\"}", "")]
+    [InlineData("{}", "no line")]
+    [InlineData("[]", "not an object")]
+    [InlineData("{\"line\":\"see www.evil.example\"}", "line: a link")]
+    [InlineData("{\"line\":\"[b]bye[/b]\"}", "line: character")]
+    [InlineData("nonsense", "not JSON")]
+    public void ALineAloneIsHeldToTheSameRules(string json, string why)
+    {
+        var p = TalkValidator.ParseLine(json);
+        Assert.Equal(why.Length == 0, p.Ok);
+        Assert.StartsWith(why, p.Why);
+        Assert.False(TalkValidator.ParseLine("{\"line\":\"" + new string('a', TalkLimits.LineChars + 1) + "\"}").Ok);
+        Assert.False(TalkValidator.ParseLine(new string(' ', TalkLimits.ReplyChars + 1)).Ok);
+    }
+
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public async Task ALineAloneIsOneRequest()
+    {
+        var inner = new FakeModel { Reply = (_, _) => "{\"line\":\"Take *good* care. Will you be back?\"}" };
+        using var model = new TwoStepNpcModel(inner);
+        var step = new TalkStep(new TalkTurn("I bake.", "Bread?", ["Yes.", "Why?", "No."]), "Yes.", Attitude.Warm);
+        var reply = await model.Ask(TalkPrompt.Build(Ctx(3), new TalkMemory(), [step, step], aside: true));
+        Assert.Equal("Take good care. Will you be back?", TalkValidator.ParseLine(reply.Text).Turn!.Line);   // too short a statement to drop the question: the engine refuses it
+        Assert.Single(inner.Requests);
+    }
+
+    [Trait("Reads", "Repo")]
     [Fact]
     public void WhatTheNpcRemembersIsInTheMessages()
     {
@@ -196,6 +280,7 @@ public class NpcTalkTests
         Assert.Contains($"You feel {memory.Mood}.", next.Messages[^1].Text);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ANumberTheModelWasNotGivenIsRefused()
     {
@@ -223,6 +308,7 @@ public class NpcTalkTests
         Assert.False(TalkValidator.Parse(Json("(shrugs).")).Ok);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public async Task ATurnIsTwoRequestsWhereTheModelRuns()
     {
@@ -246,6 +332,7 @@ public class NpcTalkTests
         Assert.Equal(3, inner.Requests.Count);
     }
 
+    [Trait("Reads", "Repo")]
     [Theory]
     [InlineData("I bake at dawn. Do you like bread?", "I bake at dawn.")]
     [InlineData("Simple, you say? I like a *sturdy* gingerbread. And you...?", "I like a sturdy gingerbread.")]
@@ -270,6 +357,7 @@ public class NpcTalkTests
         Assert.Equal(kept == null ? 1 : 2, inner.Requests.Count);   // no answers are asked for a turn that will be refused
     }
 
+    [Trait("Reads", "Repo")]
     [Theory]
     [InlineData(1, 2, null)]
     [InlineData(2, 2, "an answer that repeats the instructions")]
@@ -307,6 +395,7 @@ public class NpcTalkTests
         Assert.Equal(echo ? "an answer that repeats the instructions" : null, TalkQuality.Problem(turn, []));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public async Task AModelThatIsStillLoadingIsNotAskedAndTheWrittenLineIsThereAtOnce()
     {
@@ -392,6 +481,7 @@ public class NpcTalkTests
 
     // ---- the written small talk ---------------------------------------------------------------------------------
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void EveryWrittenBeatIsWellFormed()
     {
@@ -413,6 +503,7 @@ public class NpcTalkTests
         foreach (var c in Written.Closers) Assert.Equal(3, c.Options.Length);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AConversationOfFourTurnsWorksWithNoModelForEverySheet()
     {
@@ -444,6 +535,17 @@ public class NpcTalkTests
         }
     }
 
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public void AGoodbyeOfTheModelNeverGetsAQuestionThatAnswersAnotherLine()
+    {
+        var own = Written.Closers.Where(x => x.If.Any(p => p.Contains("trait~", StringComparison.Ordinal))).Select(x => x.Question).ToHashSet();
+        Assert.NotEmpty(own);
+        for (ulong seed = 1; seed <= 300; seed++)
+            Assert.DoesNotContain(Written.Close(Ctx(seed), new TalkMemory(), null, 0, seed, "", tail: true).Question, own);
+    }
+
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheSmallTalkSpeaksToThePersonNotToEverybody()
     {
@@ -464,6 +566,7 @@ public class NpcTalkTests
         }
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void WrittenTurnsAreTheSameForTheSameConversation()
     {
@@ -513,6 +616,7 @@ public class NpcTalkTests
         Assert.InRange(n, 220, 380);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheLeadInNamesSubjectAndPlaceAndNoFigureOrTense()
     {
@@ -534,6 +638,7 @@ public class NpcTalkTests
         Assert.DoesNotContain("  ", TalkNews.Lead(c, Item("x:2", NewsKind.Other, "", "Line."), 1).Line);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void NewsIsPickedByPlaceAndNeverExpiredOrTaken()
     {
@@ -644,6 +749,7 @@ public class NpcTalkTests
 
     // ---- the request as sent to a player's model -----------------------------------------------------------------
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ARequestSurvivesTheWireAndAHostileOneIsNotRun()
     {
@@ -665,7 +771,7 @@ public class NpcTalkTests
         var t = new TalkTurn(new string('l', TalkLimits.LineChars), new string('q', TalkLimits.QuestionChars), ["a", "b", "c"]);
         var memory = new TalkMemory();
         for (int i = 0; i < TalkMemory.MaxExchanges; i++) memory.Add(new TalkExchange(new string('x', 500), new string('y', 500), new string('z', 500), Attitude.Curt, new string('w', 40)));
-        var longest = TalkPrompt.Build(c, memory, Enumerable.Repeat(new TalkStep(t, new string('z', TalkLimits.OptionChars), Attitude.Curt), TalkLimits.MaxTurns - 2).ToList());
+        var longest = TalkPrompt.Build(c, memory, Enumerable.Repeat(new TalkStep(t, new string('z', TalkLimits.OptionChars), Attitude.Curt), TalkLimits.MaxTurns - 1).ToList());
         Assert.NotNull(TalkWire.Decode(TalkWire.Encode(longest)));
         var big = TalkWire.Decode("{\"system\":\"s\",\"messages\":[{\"role\":\"user\",\"text\":\"x\"}],\"maxTokens\":900000,\"timeout\":9999}")!;
         Assert.Equal(TalkWire.MaxTokens, big.MaxTokens);
@@ -679,6 +785,8 @@ public class NpcTalkTests
         public Func<NpcRequest, int, string?> Reply = (_, _) => Good;
         public TimeSpan Delay = TimeSpan.Zero;
         public bool Up = true;
+        /// <summary>The reply streams in two halves.</summary>
+        public bool Halves;
         /// <summary>No reply before this: a model that is loading.</summary>
         public Task? Gate;
         public readonly List<NpcRequest> Requests = [];
@@ -692,7 +800,8 @@ public class NpcTalkTests
             catch (OperationCanceledException) { Interlocked.Increment(ref Cancelled); return new NpcReply(NpcReplyState.Cancelled, ""); }
             string? text = Reply(request, Requests.Count);
             if (text == null) return new NpcReply(NpcReplyState.TimedOut, "");
-            onText?.Invoke(text);
+            if (Halves) { onText?.Invoke(text[..(text.Length / 2)]); onText?.Invoke(text[(text.Length / 2)..]); }
+            else onText?.Invoke(text);
             return new NpcReply(NpcReplyState.Ok, text);
         }
 
@@ -747,6 +856,7 @@ public class NpcTalkTests
     private static string TurnJson(string tag) =>
         JsonSerializer.Serialize(new { line = $"{tag} line about my work.", question = $"{tag} question about it?", options = new[] { $"{tag} yes.", $"{tag} why?", $"{tag} no." } });
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void WithNoModelAtAllAConversationRunsOnWrittenLines()
     {
@@ -833,6 +943,7 @@ public class NpcTalkTests
         Assert.Equal(TalkAnswer.TooFar, rig.Engine.Answer(1, "npc:5", 0, 0));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ARapidSecondAnswerIsRefused()
     {
@@ -901,6 +1012,7 @@ public class NpcTalkTests
         Assert.Empty(rig.Refused);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AMutedPlayersModelIsNotAsked()
     {
@@ -977,18 +1089,27 @@ public class NpcTalkTests
         Assert.Equal(1, rig.Engine.Stats.Fallback);
     }
 
+    /// <summary>The greeting prepared for an NPC has been made. The engine tells nobody, so this looks inside.</summary>
+    private static bool GreetingReady(TalkEngine engine, string npcId)
+    {
+        const System.Reflection.BindingFlags inside = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        var sessions = (System.Collections.IDictionary)typeof(TalkEngine).GetField("_sessions", inside)!.GetValue(engine)!;
+        lock (typeof(TalkEngine).GetField("_gate", inside)!.GetValue(engine)!)
+            return sessions[npcId] is { } s && s.GetType().GetField("Greeting", inside)!.GetValue(s) is Task { IsCompletedSuccessfully: true };
+    }
+
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheGreetingIsPreparedWhenAPlayerIsNearAndIsThereAtOnceOnOpening()
     {
         var server = new FakeModel { Delay = TimeSpan.FromMilliseconds(150), Reply = (_, _) => TurnJson("PREP") };
         using var rig = new Rig(server, patience: 5);
         rig.Engine.Prepare(1, "npc:5");
-        Assert.True(rig.WaitFor(() => server.Requests.Count == 1));
-        Thread.Sleep(300);                                                  // the player walks up and the model finishes
-        var t0 = DateTime.UtcNow;
+        Assert.True(rig.WaitFor(() => GreetingReady(rig.Engine, "npc:5")), "the greeting is prepared");   // the player walks up and the model finishes
+        Assert.Equal(0, rig.Count());                                       // nothing is said before the player talks
         rig.Engine.Open(1, "npc:5");
-        Assert.True(rig.WaitFor(() => rig.Count() == 1));
-        Assert.True((DateTime.UtcNow - t0).TotalSeconds < 0.1, "the prepared greeting is shown at once");
+        Assert.True(rig.Count() == 1, "the prepared greeting is shown at once");   // before Open returns: no clock needed (#2789)
+        Assert.Equal(TalkBy.ServerModel, rig.Last().Turn.By);
         lock (server.Requests) Assert.Single(server.Requests, r => r.Messages.Count == TalkPrompt.ExampleMessages + 1);   // no second request for the greeting
         Assert.StartsWith(Ctx(5).Sheet.Greeting + "! ", rig.Last().Turn.Line);                  // the greeting in front, in code
     }
@@ -1036,7 +1157,8 @@ public class NpcTalkTests
         using var rig = new Rig(server, patience: 10, parallel: 1);
         rig.Engine.Open(1, "npc:5");
         Assert.True(rig.WaitFor(() => rig.Count() == 1));
-        Thread.Sleep(100);
+        Assert.True(rig.WaitFor(() => server.Requests.Count >= 2), "one reply is prepared");
+        Thread.Sleep(100);                                                  // a third one would leave no other trace
         Assert.Equal(2, server.Requests.Count);                             // the greeting and only one reply on a small model
     }
 
@@ -1056,6 +1178,7 @@ public class NpcTalkTests
         Assert.Equal(0, rig.Last().TurnNo);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ModelTextOfAnEarlierTurnIsNotAcceptedForALaterOne()
     {
@@ -1078,89 +1201,237 @@ public class NpcTalkTests
         lock (seen) Assert.Single(seen);
     }
 
-    [Fact]
-    public void TheModelIsNeverAskedToStateNewsAndTheCheckedLineComesOnlyOnRequest()
+    private const string Full = "The test desk says there was a thing near Sierre at 14:05, 3 of them.";
+
+    private static NewsBook Book(NewsEntry e) => new([new NewsPack(NewsPack.Format, "VS", DateTime.UtcNow, [e])]);
+
+    // the model's turns, numbered, so none repeats
+    private static FakeModel Numbered() => new() { Reply = (_, n) => TurnJson("M" + n) };
+
+    private static void Play(Rig rig, string id, params int[] answers)
     {
-        const string Full = "The test desk says there was a thing near Sierre at 14:05, 3 of them.";
-        var c = Ctx(NewsySeed());
-        var entry = Item("t:1", NewsKind.Event, "near " + c.Sheet.Home, Full);
-        ulong seed = NewsySeed();
-        var server = new FakeModel { Reply = (_, n) => TurnJson("M" + n) };
-        using var rig = new Rig(server) { News = new NewsBook([new NewsPack(NewsPack.Format, "VS", DateTime.UtcNow, [entry])]) };
-        string id = "npc:" + seed;
+        int seen = rig.Count();
         rig.Engine.Open(1, id);
-        Assert.True(rig.WaitFor(() => rig.Count() == 1));
-        Assert.Equal(TalkAnswer.Ok, rig.Engine.Answer(1, id, 0, 0));
-        Assert.True(rig.WaitFor(() => rig.Count() == 2));
-        var lead = rig.Last().Turn;
-        Assert.Equal("news-lead", lead.Beat);
-        Assert.DoesNotContain("14:05", lead.Line);
-        Assert.Equal(TalkBy.News, lead.By);
-        // the player asks: the checked line, word for word, and not before
-        Assert.DoesNotContain(rig.Seen.SelectMany(s => new[] { s.Turn.Line }).Take(2), l => l.Contains("14:05"));
-        Assert.Equal(TalkAnswer.Ok, rig.Engine.Answer(1, id, 1, 1));
-        Assert.True(rig.WaitFor(() => rig.Count() == 3));
-        Assert.Equal(Full, rig.Last().Turn.Line);
-        // no request to the model ever held the news, its lead-in or its fact
-        lock (server.Requests)
-            Assert.All(server.Requests, r => Assert.DoesNotContain("thing near", r.System + string.Concat(r.Messages.Select(m => m.Text))));
-        // and the conversation carries on after it
-        Assert.Equal(TalkAnswer.Ok, rig.Engine.Answer(1, id, 2, 0));
-        Assert.True(rig.WaitFor(() => rig.Count() == 4));
-        Assert.StartsWith(TalkNews.AfterFull[0], rig.Last().Turn.Line);
+        Assert.True(rig.WaitFor(() => rig.Count() == seen + 1), "turn 0");
+        for (int t = 0; t < answers.Length; t++)
+        {
+            Assert.Equal(TalkAnswer.Ok, rig.Engine.Answer(1, id, t, answers[t]));
+            Assert.True(rig.WaitFor(() => rig.Count() == seen + t + 2), $"turn {t + 1}");
+        }
     }
 
+    private static string All(NpcRequest r) => r.System + string.Join('\n', r.Messages.Select(m => m.Text));
+
+    [Trait("Reads", "Repo")]
     [Fact]
-    public void ADeclinedLeadGetsItsOwnAnswerAndNoFullLine()
+    public void TheFirstAnswerGetsTheModelsReplyAndTheNewsFollowsTheSecond()
     {
-        ulong seed = NewsySeed();
-        var c = Ctx(seed);
-        var entry = Item("t:2", NewsKind.Road, "near " + c.Sheet.Home, "The test desk says the road is closed.");
-        using var rig = new Rig() { News = new NewsBook([new NewsPack(NewsPack.Format, "VS", DateTime.UtcNow, [entry])]) };
-        string id = "npc:" + seed;
+        var c = Ctx(NewsySeed(), "hut");
+        var server = Numbered();
+        using var rig = new Rig(server) { News = Book(Item("t:1", NewsKind.Event, "near " + c.Sheet.Home, Full)) };
+        Play(rig, "npc:" + NewsySeed(), 0, 2);
+        var (first, remark) = (rig.Seen[1], rig.Seen[2]);
+        Assert.Equal((TalkBy.ServerModel, ""), (first.Turn.By, first.Turn.Beat));
+        Assert.Equal((TalkBy.ServerModel, "news-lead", ""), (remark.Turn.By, remark.Turn.Beat, remark.Reason));
+        Assert.StartsWith("M", remark.Turn.Line);                                  // the model's answer, then the remark
+        Assert.Contains("y the way", remark.Turn.Line.Replace("Oh, and", "By the way"));
+        Assert.Equal("Did you hear about it?", remark.Turn.Question);
+        Assert.Equal(1, remark.Turn.MoreAt);
+        lock (server.Requests) Assert.Contains(server.Requests, r => r.Messages[^1].Text.EndsWith("in one short sentence. Reply with {\"line\": ...} only.") && r.Schema == TalkPrompt.LineSchema);
+    }
+
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public void WithNoModelTheNewsRemarkFollowsAWrittenReaction()
+    {
+        var c = Ctx(NewsySeed(), "hut");
+        using var rig = new Rig { News = Book(Item("t:1", NewsKind.Event, "near " + c.Sheet.Home, Full)) };
+        Play(rig, "npc:" + NewsySeed(), 0, 0);
+        var remark = rig.Last();
+        Assert.Equal((TalkBy.News, "news-lead", "no model"), (remark.Turn.By, remark.Turn.Beat, remark.Reason));
+        var replies = Written.Beats.First(b => b.Id == rig.Seen[1].Turn.Beat).Replies;
+        Assert.StartsWith(replies[0] + " ", remark.Turn.Line);
+    }
+
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public void TheCheckedLineComesOnlyOnRequestAndNoRequestEverHoldsIt()
+    {
+        var c = Ctx(NewsySeed(), "hut");
+        var server = Numbered();
+        using var rig = new Rig(server) { News = Book(Item("t:1", NewsKind.Event, "near " + c.Sheet.Home, Full)) };
+        string id = "npc:" + NewsySeed();
+        Play(rig, id, 0, 0, 1, 0, 0);
+        Assert.Equal(Full, rig.Seen[3].Turn.Line);
+        Assert.Equal((TalkBy.News, "news"), (rig.Seen[3].Turn.By, rig.Seen[3].Reason));
+        Assert.StartsWith(TalkNews.AfterFull[0] + " M", rig.Seen[4].Turn.Line);       // the reaction, then the model goes on
+        Assert.Equal(TalkBy.ServerModel, rig.Seen[4].Turn.By);
+        Assert.Equal(TalkAnswer.Ended, rig.Engine.Answer(1, id, 5, 0));
+        Assert.DoesNotContain(rig.Engine.Memory.Of(id, 0).Exchanges, e => e.Line.Contains("test desk"));
+        // and a later visit, with what the NPC remembers quoted
         rig.Engine.Open(1, id);
-        Assert.True(rig.WaitFor(() => rig.Count() == 1));
-        rig.Engine.Answer(1, id, 0, 0);
-        Assert.True(rig.WaitFor(() => rig.Count() == 2));
-        Assert.Equal("news-lead", rig.Last().Turn.Beat);
-        rig.Engine.Answer(1, id, 1, 2);
-        Assert.True(rig.WaitFor(() => rig.Count() == 3));
-        Assert.StartsWith(TalkNews.AfterLead[2], rig.Last().Turn.Line);
+        Assert.True(rig.WaitFor(() => rig.Count() == 7));
+        lock (server.Requests)
+            Assert.All(server.Requests, r => { Assert.DoesNotContain("test desk", All(r)); Assert.DoesNotContain("14:05", All(r)); });
+    }
+
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public void ADeclinedRemarkGetsItsOwnAnswerAndNoFullLine()
+    {
+        var c = Ctx(NewsySeed(), "hut");
+        var server = Numbered();
+        using var rig = new Rig(server) { News = Book(Item("t:2", NewsKind.Road, "near " + c.Sheet.Home, "The test desk says the road is closed.")) };
+        Play(rig, "npc:" + NewsySeed(), 0, 0, 2);
+        Assert.StartsWith(TalkNews.AfterLead[2] + " M", rig.Last().Turn.Line);
         Assert.DoesNotContain("closed", string.Join(" ", rig.Seen.Select(s => s.Turn.Line)));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void NewsThatExpiredBeforeItWasAskedForIsNotSaid()
     {
-        ulong seed = NewsySeed();
-        var c = Ctx(seed);
-        var entry = Item("t:3", NewsKind.Road, "near " + c.Sheet.Home, "The test desk says the road is closed.", expires: DateTime.UtcNow.AddMilliseconds(400));
-        using var rig = new Rig() { News = new NewsBook([new NewsPack(NewsPack.Format, "VS", DateTime.UtcNow, [entry])]) };
-        string id = "npc:" + seed;
-        rig.Engine.Open(1, id);
-        Assert.True(rig.WaitFor(() => rig.Count() == 1));
-        rig.Engine.Answer(1, id, 0, 0);
-        Assert.True(rig.WaitFor(() => rig.Count() == 2));
+        var c = Ctx(NewsySeed(), "hut");
+        var entry = Item("t:3", NewsKind.Road, "near " + c.Sheet.Home, "The test desk says the road is closed.", expires: DateTime.UtcNow.AddSeconds(3));
+        using var rig = new Rig { News = Book(entry) };
+        string id = "npc:" + NewsySeed();
+        Play(rig, id, 0, 0);
         Assert.Equal("news-lead", rig.Last().Turn.Beat);
-        Thread.Sleep(500);
-        rig.Engine.Answer(1, id, 1, 1);
-        Assert.True(rig.WaitFor(() => rig.Count() == 3));
-        Assert.DoesNotContain("road is closed", rig.Last().Turn.Line);
+        Assert.True(SpinWait.SpinUntil(() => DateTime.UtcNow > entry.Fact.Expires, 30000));
+        rig.Engine.Answer(1, id, 2, 1);
+        Assert.True(rig.WaitFor(() => rig.Count() == 4));
+        Assert.StartsWith("I have forgotten the details", rig.Last().Turn.Line);
     }
 
     [Fact]
     public void TwoNpcsNearEachOtherDoNotBringUpTheSameItem()
     {
         var seeds = Enumerable.Range(1, 400).Select(i => (ulong)i).Where(TalkNews.Brings).Take(2).ToArray();
-        var entry = Item("t:4", NewsKind.Event, "in the Valais", "The test desk says there is a fair.");
-        using var rig = new Rig() { News = new NewsBook([new NewsPack(NewsPack.Format, "VS", DateTime.UtcNow, [entry])]) };
-        foreach (ulong s in seeds) { rig.Engine.Open(10 + (long)s, "npc:" + s); }
+        using var rig = new Rig { News = Book(Item("t:4", NewsKind.Event, "in the Valais", "The test desk says there is a fair.")) };
+        foreach (ulong s in seeds) rig.Engine.Open(10 + (long)s, "npc:" + s);
         Assert.True(rig.WaitFor(() => rig.Seen.Count == 2));
         foreach (ulong s in seeds) rig.Engine.Answer(10 + (long)s, "npc:" + s, 0, 0);
         Assert.True(rig.WaitFor(() => rig.Seen.Count == 4));
+        foreach (ulong s in seeds) rig.Engine.Answer(10 + (long)s, "npc:" + s, 1, 0);
+        Assert.True(rig.WaitFor(() => rig.Seen.Count == 6));
         Assert.Equal(1, rig.Seen.Count(s => s.Turn.Beat == "news-lead"));
     }
 
+    // ---- hand-written parts around a model's line ---------------------------------------------------------------
+
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public void TheModelSaysGoodbyeAndTheClosingAnswersStayWritten()
+    {
+        var server = Numbered();
+        using var rig = new Rig(server);
+        Play(rig, "npc:5", 0, 0, 0, 0, 0);
+        var last = rig.Last().Turn;
+        Assert.Equal((TalkBy.ServerModel, "close", true), (last.By, last.Beat, last.Ends));
+        Assert.StartsWith("M", last.Line);
+        var closer = Assert.Single(Written.Closers, x => x.Question == last.Question);
+        Assert.Equal(closer.Options, last.Options);
+        Assert.DoesNotContain(closer.Line, last.Line);
+        lock (server.Requests) Assert.Contains(server.Requests, r => r.Messages[^1].Text.Contains("say goodbye") && r.Schema == TalkPrompt.LineSchema);
+    }
+
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public void WithoutTheModelTheGoodbyeIsTheWrittenOneAndSaysWhy()
+    {
+        var trace = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var server = new FakeModel { Reply = (r, n) => r.Messages[^1].Text.Contains("say goodbye") ? null : TurnJson("M" + n) };
+        using var engine = new TalkEngine(new TalkHost { Context = _ => Ctx(5, "hut"), Distance = (_, _) => 2, Written = Written, ServerModel = server, MinAnswerGap = 0, Patience = 20, Trace = trace.Enqueue });
+        var seen = new System.Collections.Concurrent.ConcurrentQueue<TalkShown>();
+        engine.Shown += seen.Enqueue;
+        engine.Open(1, "npc:5");
+        for (int t = 0; t < TalkLimits.MaxTurns; t++)
+        {
+            Assert.True(SpinWait.SpinUntil(() => seen.Count == t + 1, 30000), $"turn {t}");
+            if (t < TalkLimits.MaxTurns - 1) engine.Answer(1, "npc:5", t, 0);
+        }
+        var last = seen.Last();
+        Assert.Equal((TalkBy.Written, "close", "late", true), (last.Turn.By, last.Turn.Beat, last.Reason, last.Turn.Ends));
+        var published = trace.Where(l => l.StartsWith("published ")).ToList();
+        Assert.Equal(TalkLimits.MaxTurns, published.Count);
+        Assert.Contains($"turn=5 by=Written beat=close reason=late chose=\"{last.Chose}\" line=\"{last.Turn.Line}\"", published[^1]);
+    }
+
+    [Fact]
+    public void ARefusedReplyIsTheReason()
+    {
+        using var rig = new Rig(new FakeModel { Reply = (_, _) => "{\"line\":\"Do you bake?\",\"question\":\"Bread?\",\"options\":[\"a.\",\"b.\",\"c.\"]}" });
+        rig.Engine.Open(1, "npc:5");
+        Assert.True(rig.WaitFor(() => rig.Count() == 1));
+        Assert.Equal("refused: a question inside the line", rig.Last().Reason);
+    }
+
+    private static string Line(string line) => JsonSerializer.Serialize(new { line, question = "Bread?", options = new[] { "Yes.", "Why?", "No." } });
+
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public void AComposedLineKeepsAsManyWholeSentencesAsFit()
+    {
+        string s1 = "I have baked bread in this very village since I was a small child.";
+        string s2 = "My mother taught me and she was taught by hers in the same old kitchen.";
+        string s3 = "Nobody else here gets up early enough to see the old ovens being lit at all.";
+        var server = new FakeModel { Reply = (_, _) => Line($"{s1} {s2} {s3}") };
+        Assert.True($"{s1} {s2} {s3}".Length <= TalkLimits.LineChars);      // inside the limits on its own, 45 words, not with a greeting
+        using var rig = new Rig(server);
+        rig.Engine.Open(1, "npc:5");
+        Assert.True(rig.WaitFor(() => rig.Count() == 1));
+        Assert.Equal($"{Ctx(5).Sheet.Greeting}! {s1} {s2}", rig.Last().Turn.Line);
+        Assert.Equal(TalkBy.ServerModel, rig.Last().Turn.By);
+        // not even the first sentence fits: a refused reply
+        using var none = new Rig(new FakeModel { Reply = (_, _) => Line(string.Join(' ', Enumerable.Repeat("go", TalkLimits.LineWords))) });
+        none.Engine.Open(1, "npc:5");
+        Assert.True(none.WaitFor(() => none.Count() == 1));
+        Assert.Equal((TalkBy.Written, "refused: a line too long for what goes with it"), (none.Last().Turn.By, none.Last().Reason));
+    }
+
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public void TheStreamedWordsStartWithWhatGoesInFront()
+    {
+        var c = Ctx(NewsySeed(), "hut");
+        var server = Numbered();
+        server.Halves = true;
+        using var rig = new Rig(server) { News = Book(Item("t:5", NewsKind.Event, "near " + c.Sheet.Home, Full)) };
+        var partial = new System.Collections.Concurrent.ConcurrentQueue<(int Turn, string Line)>();
+        rig.Engine.Partial += (_, turn, line) => partial.Enqueue((turn, line));
+        Play(rig, "npc:" + NewsySeed(), 0, 0, 2);
+        Assert.Contains(partial, p => p.Turn == 0);
+        Assert.All(partial.Where(p => p.Turn == 0), p => Assert.StartsWith(c.Sheet.Greeting + "! M", p.Line));
+        Assert.All(partial.Where(p => p.Turn == 3), p => Assert.Matches("^(" + string.Join('|', TalkNews.AfterLead.Where(x => x.Length > 0).Select(System.Text.RegularExpressions.Regex.Escape)) + ") M", p.Line));
+        Assert.All(partial.Where(p => p.Turn is 1 or 2), p => Assert.StartsWith("M", p.Line));
+    }
+
+    [Trait("Reads", "Repo")]
+    [Fact]
+    public void AWrittenStandInStaysOnTheModelsSubjectOrSaysThatItChanges()
+    {
+        int stayed = 0, changed = 0;
+        for (ulong seed = 1; seed <= 300; seed++)
+        {
+            var c = Ctx(seed, Kinds[(int)(seed % (ulong)Kinds.Length)], seed % 4 == 0 ? "snow" : null);
+            foreach (int turn in new[] { 0, 3 })
+            {
+                var prev = new TalkTurn("Model line.", "Model question?", ["a.", "b.", "c."]) { By = TalkBy.ServerModel, Subject = TalkPrompt.SubjectOf(c, turn) };
+                var next = Written.Next(c, new TalkMemory(), prev, (int)Attitude.Curious, seed);
+                Assert.DoesNotContain("Fair question", next.Line);
+                if (TalkWritten.About(Written.Beats.First(b => b.Id == next.Beat), c, prev.Subject)) stayed++;
+                else
+                {
+                    Assert.True(next.Line.Contains("something else") || next.Line.Contains("another thing"), $"{prev.Subject}: {next.Line}");
+                    changed++;
+                }
+                Assert.True(TalkValidator.Clean(next.Line, 420, 70, out string why) != null, $"{next.Line} ({why})");
+            }
+        }
+        Assert.True(stayed > 100, $"{stayed} stayed, {changed} changed");
+    }
+
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheMemoryOfTheServerIsDroppedWhenNobodyIsNearForAFewMinutes()
     {
@@ -1180,6 +1451,7 @@ public class NpcTalkTests
         Assert.False(engine.Memory.Has("npc:5"));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AtMostThreeNpcsAreWarmForOnePlayer()
     {

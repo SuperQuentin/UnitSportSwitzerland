@@ -11,7 +11,7 @@ a line id once).
 |---|---|---|
 | `--cube-living --cube-out R --osm-pbf P --cube-geo-box S,W,N,E --temp T` | `venues.tsv.gz` (VenueStage rows + lat/lon), `shops.tsv.gz` (`ShopPointFormat`), `places.json` | `Venues.Region` (matched by leaf on a stand-in tile), `ShopPoints.Region` (an OSM shop sets a Commercial footprint's `OsmShop`, `ShopTables.TypeOfOsm`), places merged into the place search and `/city` |
 | `--cube-counts --cube-out R --counts "FILE\|AADT_FIELD\|SOURCE\|YEAR[\|ROAD_FIELD]" ...` | `traffic_counts.tsv` (`TrafficCountFormat`) | `LaneGraph.AssignCounts`: a lane whose 25/50/75 % points lie within 18 m of a parallel counted stretch takes its AADT; `CarWeight` becomes `TrafficCounts.Weight` (AADT / 60 000, 0.05..1) |
-| `--cube-gtfs --cube-out R --gtfs ZIP --agency NAME [--lines ..] [--date ..] [--hour 12]` | `transit_lines.json` (the Swiss `TransitLine` model) | the timetabled bus stack unchanged (#2064); a line outside Switzerland gets livery 1, not TPG's |
+| `--cube-gtfs --cube-out R --gtfs ZIP --agency NAME [--lines ..] [--date ..] [--hour 12]` | `transit_lines.json` (the Swiss `TransitLine` model) | the timetabled bus stack unchanged (#2064); a line outside Switzerland gets livery 1, not TPG's. Runs **before** `--cube-network`, which reads the file for the stops' totems and furniture (#3178) |
 
 ## Rules
 

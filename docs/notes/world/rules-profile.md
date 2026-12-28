@@ -30,6 +30,16 @@ come from `RulesProfile.Ontario.Speeds` (`RulesProfile.ImplicitSpeed`).
 Later: `AirportSigns` (#2608), the look of an airport's way signs (dark panels with yellow arrows / yellow panels with black
 words); read by `AirportInfoNode.SettingAt`, their words follow `LanguageAt`. Not exported to the web sim, which has no airports.
 
+`SolarRoofs` (#2778): how many large flat roofs (`BuildingMeshBuilder.SolarRoofArea`, 250 m2 and up) carry a solar field,
+`Out` in every `Of` by the mesh builder's per-building hash. Switzerland 7 in 10 (the mesh builder's old rule, unchanged),
+Ontario 1 in 20: no source gives an observed share, and 3,081 FIT contracts (Queen's Economics WP 1514) on roughly
+350 k Ontario roofs of that size put it under 1 %, so 5 % keeps panels rare but seen. Read by `BuildingMeshBuilder`.
+
+`SlabGuards` (#3019): junction cores kept from paving a block. A bend that no longer turns at the mouths sets no mouth (not at an
+apron, where all car arms are service roads), and a merged core paving more than 1.5x and 300 m2 beyond the cores it replaces is
+refused (a failing core's plain core paving as much is only counted, `[fallback-large]`). Ontario on (London's merged dual carriageways made 1,000-3,000 m2 slabs),
+Switzerland off: Geneva's test region changed in 4 tiles with it on. Read through `JunctionPlan.SlabGuards` (in `PlanReuse`'s key).
+
 ## Where it is stored
 
 - **Leaf**: head byte 10 (`CubeLeafCodec.ProfileOffset`), which was a reserved zero. Every old leaf reads as

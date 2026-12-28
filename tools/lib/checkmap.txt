@@ -18,13 +18,32 @@ src/Net/                 quick  --interestcheck
 src/Player/FootPlayer.cs  quick  --vrposecheck
 src/Player/FootPlayer.cs  quick  --slopewalk --at 2563500,1112500 --systems terrain,generated
 src/Player/SlopeWalkProbe quick  --slopewalk --at 2563500,1112500 --systems terrain,generated
+# #2817: the walk on foot (the slide, the wall jump, the mantle), what the water and the climb share with it
+src/Player/PlayerWalk     quick  --mantlecheck --world flat
+src/Player/MantleProbe    quick  --mantlecheck --world flat
+src/Player/PlayerWalk   quick  --stairscheck fleet --world fixture --traffic 0 --airliner arcade
+src/Player/PlayerWalk     quick  --slopewalk --at 2563500,1112500 --systems terrain,generated
+src/Player/PlayerWalk     quick  --creativecheck --world flat
+src/Player/PlayerWalk     quick  --swimcheck --chunks fixture:lake
+src/Player/PlayerWalk     quick  --climbcheck --chunks fixture:crag --systems ui,physics,adventure
 # #833: first person keeps your figure for the shadow and the mirrors
 src/Player/FootPlayer.cs  quick  --ownbodycheck --world flat
+src/Player/FootPlayer.cs  quick  --stairscheck fleet --world fixture --traffic 0 --airliner arcade
 # #1002: creative mode, no damage, the double-jump flight
 src/Player/FootPlayer.cs  quick  --creativecheck --world flat
 src/Player/FootPlayer.Creative quick --creativecheck --world flat
 src/Player/CreativeCheck  quick  --creativecheck --world flat
 src/Core/ClientWorld.cs   quick  --creativecheck --world flat
+# #2801: the tables that start the checks, one check each
+src/Core/Probes/QuickChecks quick --interestcheck
+src/Core/Probes/Standalone quick --ikeacheck --systems ui
+src/Core/Probes/WorldTools quick --worldgroundcheck --chunks fixture:lake
+src/Core/Probes/PlayerProbes quick --swimcheck --chunks fixture:lake
+src/Core/Probes/ProbeContext quick --worldgroundcheck --chunks fixture:lake
+src/Core/Probes/ProbeContext quick --swimcheck --chunks fixture:lake
+# #2812: what the game areas start from
+src/Core/ClientContext    quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Core/ClientContext    quick  --travelcheck --world fixture --systems ui,physics,adventure --pois fixture --adventure-travel network
 # #1131: the first-run welcome over the title (name, figure, account)
 src/Ui/Welcome            quick  --welcomecheck
 src/Ui/CharacterPage      quick  --welcomecheck
@@ -46,7 +65,7 @@ src/Core/SpectatorSwitchCheck quick --spectatorcheck --world fixture
 src/Player/SpectatorCamera quick --spectatorcheck --world fixture
 src/Player/SpectatorCamera quick --spectatorturncheck --frame earth --chunks fixture:straight
 src/Player/SpectatorTurnCheck quick --spectatorturncheck --frame earth --chunks fixture:straight
-src/Player/FootPlayer.Fight quick --ownbodycheck --world flat
+src/Player/PlayerFight quick --ownbodycheck --world flat
 src/Player/OwnBodyCheck   quick  --ownbodycheck --world flat
 src/Player/FaceMirror     quick  --ownbodycheck --world flat
 src/Player/FootPlayer.Face quick --ownbodycheck --world flat
@@ -159,6 +178,12 @@ src/Terrain/Stadiums/     quick --stadiumcheck --systems ui
 # #885: concerts: the generator's events, rigs, patches and stages, and the desk's DMX
 src/Concert/             quick --concertcheck --systems ui
 src/Concert/             quick --concertwalkcheck --world flat
+# #2597: the lead's footwork on the real rig
+src/Concert/StageFeet     quick --stagegaitcheck
+src/Avatar/HumanMeshBuilder.StageGait quick --stagegaitcheck
+# #2597 (windowed: the effects are drawn, so full): every screen effect draws, differs, repeats, does not flash, and what it costs
+src/Concert/ScreenFx      full  tools/screenfxcheck.sh
+shaders/concert/fx_       full  tools/screenfxcheck.sh
 # #2552: the lyric emoji over the crowd, a made-up timeline; windowed on the real tiles it also pictures and times them, run by hand
 src/Concert/ConcertEmoji quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22
 src/Concert/ConcertScreenEmoji quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22
@@ -173,11 +198,24 @@ src/Avatar/MicModel       quick --singcheck --world fixture
 src/Avatar/HumanMeshBuilder.Sing quick --singcheck --world fixture
 # #2501: two real peers at a stage: the singer's microphone, the guest, the follow spot and the lead's turn, a late joiner too
 src/Concert/SingNetProbe net tools/singnetcheck.sh
+src/Concert/StageDuet net tools/singnetcheck.sh
+src/Concert/ConcertPerformers.Duet net tools/singnetcheck.sh
+src/Player/FootPlayer.Duet net tools/singnetcheck.sh
 src/Concert/ConcertGuest net tools/singnetcheck.sh
 src/Concert/StageGuest net tools/singnetcheck.sh
 src/Concert/LeadGaze net tools/singnetcheck.sh
 src/Player/FootPlayer.Sing net tools/singnetcheck.sh
 src/Concert/             net   tools/concertnetcheck.sh
+# a CD's tracked performance: the lead on it, its gaps and switches; the file and the switches on the other peers
+src/Concert/ConcertPerformers quick --concertmotioncheck --systems ui
+src/Concert/ConcertMotion quick --concertmotioncheck --systems ui
+src/Concert/Tracked       quick --concertmotioncheck --systems ui
+src/Avatar/HumanMeshBuilder.Tracked quick --concertmotioncheck --systems ui
+src/Audio/Cd/Motion/      quick --concertmotioncheck --systems ui
+src/Audio/Cd/Motion/      net   tools/concertmotioncheck.sh
+src/Audio/Cd/CdLibrary.Motion net tools/concertmotioncheck.sh
+src/Concert/ConcertMotion net   tools/concertmotioncheck.sh
+src/Concert/ConcertService net  tools/concertmotioncheck.sh
 # #2127, #2126: the setlist the server holds, on a late joiner too; each peer's PA against its desk
 src/Concert/ConcertService net tools/concertsongcheck.sh
 src/Concert/ConcertMusic  net tools/concertsongcheck.sh
@@ -204,14 +242,18 @@ src/Items/PlacedObjects  quick  --campfirecheck --systems ui,physics
 src/Items/FlagGhost      quick  --campfirecheck --systems ui,physics
 src/Items/Placeables     quick  --campfirecheck --systems ui,physics
 src/Items/Telescope      quick  --telescopecheck --systems ui,physics,sky --sun real --date 2026-12-23 --time 23
-src/World/StarField      quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-src/World/SkyBodies      quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-src/World/SunDisc        quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-shaders/sun              quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-shaders/sky_point        quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-src/World/Satellites     quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-src/Core/Ephemeris       quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-src/Core/Sgp4            quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
+src/World/StarField      quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+src/World/Aurora/        quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+shaders/aurora           quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+shaders/common/aurora    quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+src/World/Aurora/Stargazers quick  --trafficcheck --chunks fixture:junction
+src/World/SkyBodies      quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+src/World/SunDisc        quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+shaders/sun              quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+shaders/sky_point        quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+src/World/Satellites     quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+src/Core/Ephemeris       quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+src/Core/Sgp4            quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
 src/World/MoonDisc       quick  --telescopecheck --systems ui,physics,sky --sun real --date 2026-12-23 --time 23
 src/World/MoonDisc       full   --moonlookcheck --frame earth --chunks fixture:straight --bodies E:/UnitSportSwitzerland/planets --time 22
 src/World/SkyBodies      full   --moonlookcheck --frame earth --chunks fixture:straight --bodies E:/UnitSportSwitzerland/planets --time 22
@@ -526,6 +568,8 @@ src/Player/FootPlayer.Wa quick  --watercheck --chunks fixture:lake
 src/Vehicles/VehicleBody quick  --watercheck --chunks fixture:lake
 # swimming (#301): walk in, swim, waves, dive, climb out, wade out, drown, a sunk car's driver, high dives, a wingsuit
 src/Player/FootPlayer.Sw quick  --swimcheck --chunks fixture:lake
+src/Player/PlayerSwim    quick  --swimcheck --chunks fixture:lake
+src/Player/WadeFx        quick  --swimcheck --chunks fixture:lake
 src/Player/FootPlayer.Wa quick  --swimcheck --chunks fixture:lake
 src/Player/FootPlayer.cs quick  --swimcheck --chunks fixture:lake
 src/Player/SwimCheck     quick  --swimcheck --chunks fixture:lake
@@ -551,6 +595,7 @@ src/Avatar/PickupMesh    quick  --boattrailercheck speedboat --chunks fixture:la
 src/Player/Steamer       quick  --steamercheck --chunks fixture:lake
 src/Player/FootPlayer.St quick  --steamercheck --chunks fixture:lake
 src/Player/FootPlayer.De quick  --steamercheck --chunks fixture:lake
+src/Player/PlayerDecks   quick  --steamercheck --chunks fixture:lake
 src/Player/Boat          quick  --steamercheck --chunks fixture:lake
 src/Avatar/SteamerMesh   quick  --steamercheck --chunks fixture:lake
 src/Avatar/VehicleDeck   quick  --steamercheck --chunks fixture:lake
@@ -613,6 +658,10 @@ src/Core/Permissions     net    tools/arrivalcheck.sh
 src/Core/PlaceSearchUi   net    tools/arrivalcheck.sh
 src/Net/HostedServer     net    tools/arrivalcheck.sh
 src/Net/HostedServer     net    tools/worldpicknetcheck.sh
+# #2679: a hosted server saves before it ends
+src/Net/HostedServer     net    tools/hostsavecheck.sh
+src/Net/HostedClock      net    tools/hostsavecheck.sh
+src/Core/GameShell       net    tools/hostsavecheck.sh
 src/Net/Arrival          net    tools/worldpicknetcheck.sh
 src/Core/WorldChoice     net    tools/worldpicknetcheck.sh
 src/Ui/WorldPick         net    tools/worldpicknetcheck.sh
@@ -724,7 +773,7 @@ tools/FlightService      net    tools/flightsnetcheck.sh
 src/Airports/Traffic     net    tools/airtrafficcheck.sh
 src/Vehicles/VehicleBody.Rail net tools/airtrafficcheck.sh
 tools/airtrafficcheck    net    tools/airtrafficcheck.sh
-src/Airports/Traffic     quick  --airtrafficcheck hour --minutes 20 --checkspeed 8 --world fixture --chunks fixture:airport --date 2027-07-15 --time 12
+src/Airports/Traffic     quick  --airtrafficcheck hour --minutes 25 --checkspeed 8 --world fixture --chunks fixture:airport --date 2027-07-15 --time 13
 # #2478: a dedicated server takes --time (and every GameSettings flag) from its command line
 src/Core/GameSettings    net    tools/servertimecheck.sh
 src/Core/Main.cs         net    tools/servertimecheck.sh
@@ -736,6 +785,7 @@ tools/TerrainFormat/SignalPlan net tools/signalnetcheck.sh
 src/Player/Steamer       net    tools/steamernetcheck.sh
 src/Player/FootPlayer.St net    tools/steamernetcheck.sh
 src/Player/FootPlayer.De net    tools/steamernetcheck.sh
+src/Player/PlayerDecks   net    tools/steamernetcheck.sh
 src/Avatar/SteamerMesh   net    tools/steamernetcheck.sh
 src/Avatar/VehicleDeck   net    tools/steamernetcheck.sh
 src/Vehicles/VehicleBody net    tools/steamernetcheck.sh
@@ -779,7 +829,20 @@ src/Net/                 full   tools/loadtest.sh 4 testsh 60
 src/Trailer/             full   tools/trailer.sh stills 2,3,9
 tools/lib/               quick  tools/lib/guard_selftest.sh
 tools/lib/               quick  tools/lib/guard_queue_test.sh
+tools/lib/               quick  tools/lib/guard_order_test.sh
+tools/lib/               quick  tools/lib/build_selftest.sh
+tools/lib/               quick  tools/lib/build_lanes_test.sh
+tools/lib/               quick  tools/lib/guard_copy_test.sh
+tools/lib/               quick  tools/lib/guard_small_test.sh
+tools/lib/               quick  tools/lib/guard_ram_test.sh
 tools/lib/               quick  tools/lib/guard_killtree_test.sh
+# #3189: the clean of finished worktrees, and the import cache they share
+tools/lib/               quick  tools/lib/disk_test.sh
+tools/disk.py            quick  tools/lib/disk_test.sh
+tools/lib/               quick  tools/lib/import_seed_test.sh
+# #2682: the hook that refuses blind waits, and tools/wait-for.sh
+tools/claude-hooks/      quick  tools/claude-hooks/selftest.sh
+tools/wait-for.sh        quick  tools/claude-hooks/selftest.sh
 src/Player/Pigeon        quick  --flycheck pigeon --world flat
 src/Player/FlightCheck   quick  --flycheck pigeon --world flat
 src/Player/Ufo           quick  --flycheck ufo --world flat
@@ -803,12 +866,16 @@ src/Player/ShuttleAboardCheck quick  --shuttleaboardcheck --world fixture --traf
 src/Player/FootPlayer.ZeroG quick  --shuttleaboardcheck --world fixture --traffic 0
 src/Avatar/ShuttleDeck   quick  --shuttleaboardcheck --world fixture --traffic 0
 src/Player/FootPlayer.De quick  --shuttleaboardcheck --world fixture --traffic 0
+src/Player/PlayerDecks   quick  --shuttleaboardcheck --world fixture --traffic 0
 src/Player/Airliner      quick  --cabincheck --world fixture --traffic 0
 src/Player/FootPlayer.De quick  --cabincheck --world fixture --traffic 0
+src/Player/PlayerDecks   quick  --cabincheck --world fixture --traffic 0
 src/Avatar/Airstairs     quick  --stairscheck --world fixture --traffic 0 --airliner arcade
 src/Player/Airstairs     quick  --stairscheck --world fixture --traffic 0 --airliner arcade
 src/Player/FootPlayer.Ai quick  --stairscheck --world fixture --traffic 0 --airliner arcade
 src/Vehicles/Airstairs   quick  --stairscheck --world fixture --traffic 0 --airliner arcade
+src/Airports/Fleet       quick  --stairscheck fleet --world fixture --traffic 0 --airliner arcade
+src/Avatar/Fleet         quick  --stairscheck fleet --world fixture --traffic 0 --airliner arcade
 src/Vehicles/VehicleBody.Ai quick  --stairscheck --world fixture --traffic 0 --airliner arcade
 src/Avatar/Forklift      quick  --forkliftcheck --world flat --systems physics,ui
 src/Player/Forklift      quick  --forkliftcheck --world flat --systems physics,ui
@@ -892,12 +959,46 @@ src/Player/StairsNet     net    tools/stairsnetcheck.sh
 src/Player/Airstairs     net    tools/stairsnetcheck.sh
 src/Avatar/Airstairs     net    tools/stairsnetcheck.sh
 src/Player/FootPlayer.De net    tools/stairsnetcheck.sh
+src/Player/PlayerDecks   net    tools/stairsnetcheck.sh
 # and in the world (#2579): the test world's terminal from its network, kerb to gate and back; online with two players and a bot
 src/Airports/             net    tools/terminalnetcheck.sh
 src/Bots/BotTerminalVisit net    tools/terminalnetcheck.sh
 tools/terminalnetcheck    net    tools/terminalnetcheck.sh
+src/Airports/Building/    net    tools/shuttleridecheck.sh
+src/Bots/BotTerminalVisit net    tools/shuttleridecheck.sh
+tools/shuttleridecheck    net    tools/shuttleridecheck.sh
+src/Airports/Building/    quick  --shuttleride solo --world fixture --chunks fixture:airport --airportdock --systems airports,physics,interiors --traffic 0
+src/Airports/Terminal/    quick  --shuttleride solo --world fixture --chunks fixture:airport --airportdock --systems airports,physics,interiors --traffic 0
 src/Airports/Building/    quick  --terminalnet solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
 src/World/AirportSites    quick  --terminalnet solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
+# jet bridges (#424): walked from the cabin to the lounge and back to a seat, and carried as they leave; online with a second player watching
+src/Airports/Bridges/     net    tools/jetbridgecheck.sh
+src/Airports/Building/JetBridge net tools/jetbridgecheck.sh
+src/Airports/Traffic/AirTraffic.Bridges net tools/jetbridgecheck.sh
+src/Player/FootPlayer.Carried net tools/jetbridgecheck.sh
+tools/jetbridgecheck      net    tools/jetbridgecheck.sh
+# a player as a passenger (#2935): ticket to seat with a second player watching, and what security holds given back after a restart
+src/Airports/Passenger/   net    tools/passengercheck.sh
+src/Airports/Passenger/   net    tools/airportstaycheck.sh
+# the apron buses ridden (#3010): from the gate up to the cabin and back to the terminal, two riders and a bot
+src/Airports/Ramp/        net    tools/apronbuscheck.sh
+src/Airports/Building/BusGate net tools/apronbuscheck.sh
+src/Bots/BotBusTrip       net    tools/apronbuscheck.sh
+src/Airports/Passenger/World/ApronBusProbe net tools/apronbuscheck.sh
+tools/apronbuscheck       net    tools/apronbuscheck.sh
+# a rental car, the guards and the arrival (#2935 part 2b), with a second player watching
+src/Airports/Rental/      net    tools/airportstaycheck.sh
+src/Airports/Guards/      net    tools/airportstaycheck.sh
+tools/airportstaycheck    net    tools/airportstaycheck.sh
+src/Vehicles/VehicleLedger net   tools/airportstaycheck.sh
+src/Bots/BotTerminalVisit net    tools/passengercheck.sh
+# the whole way from the road to the seat by the signs alone (#3025)
+src/Airports/Journey/     net    tools/airportjourney.sh
+src/Airports/Info/WayPlan net    tools/airportjourney.sh
+tools/airportjourney      net    tools/airportjourney.sh
+src/World/TransitService  net    tools/passengercheck.sh
+src/Player/FootPlayer.Deck net   tools/passengercheck.sh
+tools/passengercheck      net    tools/passengercheck.sh
 # from the car park to the check-in hall (#2633): the marked way walked offline; online with two players and a bot
 src/Airports/Landside/    quick  --landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
 src/Airports/Landside/    net    tools/landsidenetcheck.sh
@@ -910,6 +1011,13 @@ src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
 src/Airports/People/      quick  --airportpeople --world flat --systems airports,physics
 src/Airports/Terminal/TerminalWalk quick --airportpeople --world flat --systems airports,physics
 src/Avatar/HumanMeshBuilder.Luggage quick --airportpeople --world flat --systems airports,physics
+# the controllers' radio, the tower one can stand in (#2642)
+src/Airports/Radio       net    tools/airradiocheck.sh
+src/Airports/Airfield/Look/TowerCabs net tools/airradiocheck.sh
+tools/airradiocheck      net    tools/airradiocheck.sh
+# the ramp's turnarounds (#2818): what twenty stands cost a frame, nothing built while they are shown
+src/Airports/Ramp/        quick  --rampcheck
+src/Avatar/HumanMeshBuilder.Ramp quick --rampcheck
 # the airfield's paint, lights and signs (#2607)
 src/Airports/Airfield/ quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
 shaders/airfield_light quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
@@ -933,6 +1041,10 @@ src/World/AirportSites   net    tools/airportsitesnetcheck.sh
 src/Airports/Building/AirportTerminals net tools/airportsitesnetcheck.sh
 tools/TerrainFormat/Airports/AirportSite net tools/airportsitesnetcheck.sh
 tools/airportsitesnetche net    tools/airportsitesnetcheck.sh
+# a player whose map is not the server's is told so (#3187)
+src/World/MapNotice      net    tools/mapnoticecheck.sh
+src/Terrain/Leaves/MapDifference net tools/mapnoticecheck.sh
+tools/mapnoticecheck     net    tools/mapnoticecheck.sh
 src/Player/Airliner      net    tools/airlinernetcheck.sh
 src/Avatar/AirlinerRig   net    tools/airlinernetcheck.sh
 src/Avatar/A320Deck      net    tools/airlinernetcheck.sh
@@ -947,6 +1059,7 @@ src/Avatar/Freighter     quick  --freightercheck car --world fixture --traffic 0
 src/Player/FootPlayer.Hold quick --freightercheck car --world fixture --traffic 0
 src/Player/Airliner      quick  --freightercheck --world fixture --traffic 0
 src/Player/FootPlayer.De quick  --freightercheck --world fixture --traffic 0
+src/Player/PlayerDecks   quick  --freightercheck --world fixture --traffic 0
 src/Player/Airliner      net    tools/freighternetcheck.sh
 src/Player/FreighterNet  net    tools/freighternetcheck.sh
 src/Avatar/Freighter     net    tools/freighternetcheck.sh
@@ -961,6 +1074,7 @@ src/Player/Airliner      quick  --an124check --world fixture --traffic 0
 src/Avatar/AirlinerRig   quick  --an124check --world fixture --traffic 0
 src/Player/Flight.cs     quick  --an124check --world fixture --traffic 0
 src/Player/FootPlayer.De quick  --an124check --world fixture --traffic 0
+src/Player/PlayerDecks   quick  --an124check --world fixture --traffic 0
 src/Avatar/An124         quick  --an124check bus --world fixture --traffic 0
 src/Player/An124Check    quick  --an124check bus --world fixture --traffic 0
 src/Player/FootPlayer.Hold quick --an124check bus --world fixture --traffic 0
@@ -972,6 +1086,7 @@ src/Vehicles/VehicleManager net tools/an124netcheck.sh
 src/Player/FootPlayer.Hold quick --holdcheck --world fixture --traffic 0
 src/Player/HoldCheck     quick  --holdcheck --world fixture --traffic 0
 src/Player/FootPlayer.De quick  --holdcheck --world fixture --traffic 0
+src/Player/PlayerDecks   quick  --holdcheck --world fixture --traffic 0
 src/Vehicles/VehicleBody quick  --holdcheck --world fixture --traffic 0
 src/Vehicles/VehicleState quick --holdcheck --world fixture --traffic 0
 src/Vehicles/CargoFit    quick  --holdcheck --world fixture --traffic 0
@@ -1005,16 +1120,20 @@ src/Avatar/Face           net    tools/emotenetcheck.sh
 src/Player/FootPlayer.Face net   tools/emotenetcheck.sh
 shaders/body/face        quick  --outfitcheck
 src/Combat/Fight         net    tools/fightnetcheck.sh
-src/Player/FootPlayer.Fight net tools/fightnetcheck.sh
+src/Player/PlayerFight net tools/fightnetcheck.sh
 src/Avatar/HumanMeshBuilder.Fight net tools/fightnetcheck.sh
 # the sword (#1371): moves, hits, dummies and bots between two clients
 src/Combat/Sword         net    tools/swordnetcheck.sh
 src/Combat/TrainingDummy net    tools/swordnetcheck.sh
-src/Player/FootPlayer.Sword net tools/swordnetcheck.sh
+src/Player/PlayerSword    net tools/swordnetcheck.sh
 src/Bots/BotHands        net    tools/swordnetcheck.sh
 # aura battles (#907): plan, cut on the beat, the server grades
 src/Combat/Aura          net    tools/auranetcheck.sh
-src/Player/FootPlayer.Aura net  tools/auranetcheck.sh
+src/Player/PlayerAura net  tools/auranetcheck.sh
+src/Player/PlayerDuel    net    tools/fightnetcheck.sh
+src/Player/PlayerDuel    net    tools/auranetcheck.sh
+src/Player/PlayerDuel    net    tools/schwingnetcheck.sh
+src/Player/FootPlayer.Duels net tools/fightnetcheck.sh
 src/Player/AuraNetProbe  net    tools/auranetcheck.sh
 src/Avatar/HumanMeshBuilder.Aura net tools/auranetcheck.sh
 src/Player/FootPlayer.Hold net   tools/holdnetcheck.sh
@@ -1023,7 +1142,7 @@ src/Vehicles/VehicleBody.Hold net tools/holdnetcheck.sh
 src/Player/FootPlayer.Overlap net tools/holdnetcheck.sh
 src/Player/TractorCheck  quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/Truck.Farm    quick  --tractorcheck --chunks fixture:flat --traffic 0
-src/Player/FootPlayer.Fa quick  --tractorcheck --chunks fixture:flat --traffic 0
+src/Player/PlayerFarmwork quick --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/FootPlayer.He quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/HeavyTrain    quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/TrailerCatal  quick  --tractorcheck --chunks fixture:flat --traffic 0
@@ -1033,7 +1152,7 @@ src/Farming/MachineLoad  quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Terrain/Fixture/FixtureCourse quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/TractorNetPro net    tools/tractornetcheck.sh
 src/Player/Truck.Farm    net    tools/tractornetcheck.sh
-src/Player/FootPlayer.Fa net    tools/tractornetcheck.sh
+src/Player/PlayerFarmwork net   tools/tractornetcheck.sh
 src/Farming/             quick  --sellcheck --systems ui,physics,loot,farming --farmmonth 7 --selldir test_output/sellcheck_store
 src/Loot/Shop            quick  --sellcheck --systems ui,physics,loot,farming --farmmonth 7 --selldir test_output/sellcheck_store
 src/Items/Place          quick  --sellcheck --systems ui,physics,loot,farming --farmmonth 7 --selldir test_output/sellcheck_store
@@ -1058,6 +1177,15 @@ src/Avatar/HeavyRig       quick  --tippercheck mixer --world flat --systems phys
 src/Player/FootPlayer.Hea quick  --tippercheck tipper --world flat --systems physics,ui
 src/Player/Truck.cs       net    tools/excavatornetcheck.sh
 src/Avatar/HeavyRig       net    tools/excavatornetcheck.sh
+# #3163: the airport vehicles one drives: water, plough blade, wrecks put out (flat), and seen from a second peer
+src/Player/AirfieldVehicle quick --airfieldvehicles --world flat --systems physics,ui
+src/Player/FootPlayer.Air quick  --airfieldvehicles --world flat --systems physics,ui
+src/Airports/Ramp/World/Drive quick --airfieldvehicles --world flat --systems physics,ui
+src/Airports/Ramp/WaterAim quick --airfieldvehicles --world flat --systems physics,ui
+src/Player/AirfieldVehicle net   tools/airfieldvehiclenetcheck.sh
+src/Player/FootPlayer.Air net    tools/airfieldvehiclenetcheck.sh
+src/Airports/Ramp/World/Drive net tools/airfieldvehiclenetcheck.sh
+src/Airports/Ramp/World/AirRamp.Spares net tools/airfieldsparenetcheck.sh
 # #614: the telehandler: three steering modes and the boom (flat), and from a second peer (the excavator's script)
 src/Player/Telehandler    quick  --telehandlercheck --world flat --systems physics,ui
 src/Avatar/Telehandler    quick  --telehandlercheck --world flat --systems physics,ui
@@ -1143,6 +1271,7 @@ src/Interiors/Castles   quick  --collidecheck --world flat --targets castles/
 src/Playtest/            quick  --playtestcheck
 src/Playtest/            quick  --playtest --playtest-smoke --world fixture --chunks fixture:flat
 src/Player/FootPlayer.Deck quick --playtest --playtest-smoke --world fixture --chunks fixture:flat
+src/Player/PlayerDecks   quick  --playtest --playtest-smoke --world fixture --chunks fixture:flat
 src/Playtest/Scenarios/Adv3 quick --playtest --playtest-smoke --world fixture --chunks fixture:flat --festival test --systems terrain,npcs,birds,physics,audio,network,sky,interiors,loot,occasions,ui,build,airports,farming,containers,snow,lifts,adventure --pois fixture --givers fixture --crevasses on --adventure-dir res://test_output/playtest/adv3
 # the playtest recorder (#844): a 20 s recorded session read back (trace, note, report, top view)
 src/Playtest/            quick  --playtest --playtest-record test_output/playtest/recordcheck --playtest-recordcheck --playtest-nomovie --world fixture --chunks fixture:flat
@@ -1248,6 +1377,8 @@ src/Player/EBikeNetProbe  net    tools/ebikenetcheck.sh
 UnitSportSwitzerland.csproj  quick  tools/apksizecheck.sh
 tools/ci/export_presets.cfg  quick  tools/apksizecheck.sh
 tools/release.sh             quick  tools/apksizecheck.sh
+# #2880: a zip read without unzip (Git Bash)
+tools/lib/unzip              quick  tools/lib/unzip_test.sh
 tools/apksizecheck.sh        quick  tools/apksizecheck.sh
 # #1224 adventure places: the POI catalogue loads at boot (fixture POIs) and from a pois.bin through the chunk source
 src/Adventure/Places/     quick  --poischeck --world fixture --pois fixture
@@ -1295,8 +1426,13 @@ tools/adventurenetcheck.sh net  tools/adventurenetcheck.sh
 src/Adventure/Story/     quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Adventure/Quests/QuestEngine quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Ui/QuestTracker      quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
-src/Core/ClientWorld.Story quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Adventure/Story/     net    tools/storynetcheck.sh
+# #2639: the old photos: the ghost and then/now on the phone, the server's judge
+src/Adventure/Rewards/OldPhotos quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Phone/PhoneController.Rephoto quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Phone/PhoneScreens.Pair quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Phone/RephotoGhost   quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Adventure/Rewards/OldPhotos net tools/storynetcheck.sh
 # #2622: the shot camera is the cutscenes' and the trailer studio's
 src/Cinema/              quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Cinema/              full   tools/trailer.sh stills 2,3,9
@@ -1429,7 +1565,7 @@ src/Occasions/Festivals/    quick  --steincheck --festival test --date 2027-03-1
 src/Occasions/Festivals/    net    tools/steinnetcheck.sh
 tools/steinnetcheck.sh      net    tools/steinnetcheck.sh
 src/Combat/Schwing       net    tools/schwingnetcheck.sh
-src/Player/FootPlayer.Schwing net tools/schwingnetcheck.sh
+src/Player/PlayerSchwing net tools/schwingnetcheck.sh
 src/Avatar/HumanMeshBuilder.Schwing net tools/schwingnetcheck.sh
 
 # #1271: alcohol: the drink log, the curve, the effects on the intents, the climb gate, passing out, the two breathalyzers (offline quick probe; server + two clients)
@@ -1665,3 +1801,4 @@ tools/rangecheck.sh        net    tools/rangecheck.sh
 src/Bots/BotJunctions          full  tools/botjunctioncheck.sh
 src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
 # #2501 part C (windowed, needs a COPY of the cds folder, so run by hand): src/Concert/ConcertStageProbe: tools/probe.sh -- --chunks <main>/terrain_chunks --at 2498751,1114890 --origin 2498751,1114890 --concert 5 --concertstagecheck <cds copy> --stagecd 39 --style cartoon|ps1
+# #2888 (windowed, needs a COPY of the cds folder, so run by hand): src/Concert/StageDuetProbe: tools/probe.sh -- --chunks <main>/terrain_chunks --at 2498751,1114890 --origin 2498751,1114890 --concert 5 --time 22 --stageduetcheck <cds copy> --stagecd 39

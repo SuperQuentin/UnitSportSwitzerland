@@ -20,7 +20,7 @@ public partial class AirportVoice : Node3D
     private readonly Vector3[] _nearest = new Vector3[Speakers];
     // (by the plan: a newer network's terminal has the name of the one it replaces)
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<TerminalPlan, Announcer> _announcers = [];
-    private readonly Dictionary<string, Task<float[]>> _made = [];
+    private readonly Dictionary<string, Task<(float[] Sound, bool Spoken)>> _made = [];
     private AirportCaption _caption = null!;
     private Announcement? _on;
     private double _next;
@@ -30,6 +30,8 @@ public partial class AirportVoice : Node3D
     public Announcement? On => _on;
     public string Caption => _caption.Said;
     public int Played { get; private set; }
+    /// <summary>How many of them were the voice, not babble.</summary>
+    public int Spoken { get; private set; }
 
     public override void _Ready()
     {
@@ -42,7 +44,7 @@ public partial class AirportVoice : Node3D
 
     private Announcer Of(TerminalInfo info)
     {
-        if (!_announcers.TryGetValue(info.Plan, out var a)) _announcers.Add(info.Plan, a = new Announcer(info.Setting.Languages, info.Place));
+        if (!_announcers.TryGetValue(info.Plan, out var a)) _announcers.Add(info.Plan, a = new Announcer(info.Setting.Languages, info.Place, AirportSounds.Table));
         return a;
     }
 
@@ -73,7 +75,8 @@ public partial class AirportVoice : Node3D
             if (!_made.TryGetValue(say.Id, out var made) || !made.IsCompletedSuccessfully || say.Seconds - into < 1) { ShowLine(say, into); return; }
             _on = say;
             Played++;
-            var stream = Dsp.Encode(made.Result);
+            if (made.Result.Spoken) Spoken++;
+            var stream = Dsp.Encode(made.Result.Sound);
             foreach (var p in _players) { p.Stream = stream; p.Play((float)into); }
             foreach (string old in _made.Keys.Where(k => _made.Count > 8 && k != say.Id && _made[k].IsCompleted).ToList()) _made.Remove(old);
         }
@@ -87,7 +90,7 @@ public partial class AirportVoice : Node3D
         if (line < 0 && into > Announcer.Chime) return;
         if (line == _line && _on?.Id == a.Id) return;
         _line = line;
-        _caption.Show(line < 0 ? "" : a.Lines[line]);
+        _caption.Show(line < 0 ? "" : a.Lines[line].Text);
     }
 
     private void Hush()
@@ -149,7 +152,7 @@ public partial class AirportCaption : CanvasLayer
         _text.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
         _text.GrowHorizontal = Control.GrowDirection.Both;
         _text.GrowVertical = Control.GrowDirection.Begin;
-        _text.OffsetBottom = -150;
+        _text.OffsetBottom = -180;   // over the prompt and the word above it (InventoryUi, #2935): boarding called at the gate shows all three
         AddChild(_text);
         Visible = false;
     }

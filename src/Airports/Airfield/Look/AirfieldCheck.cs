@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Godot;
+using UnitSport.Airports.Terminal;
 using UnitSport.Core;
 using UnitSport.Net;
 using UnitSport.Terrain;
@@ -12,6 +13,7 @@ namespace UnitSport.Airports.Airfield;
 /// <c>--airfieldcheck [cost] --world fixture --chunks fixture:airport --frame earth</c> (#2607), offline: the airport's paint, lights
 /// and furniture stand, whole, in time; the paint lies on the ground drawn under it; the lights and signs are the plan's; a floodlight's
 /// mast is solid; a stop bar goes out and comes on again; the windsock stands in the world's wind; far away it all goes.
+/// <c>gate:B43</c>: only the paint by the terminals' walls, and windowed a picture of the ground before that gate's door.
 /// <c>cost</c> (windowed, real places too): the frame at five views with the airfield shown and hidden in turn. RESULT line at the end.
 /// </summary>
 public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldGround?> ground) : Node
@@ -44,11 +46,14 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
         AirfieldStanding? Near() => AirfieldLook.Instance?.GetChildren().OfType<AirfieldStanding>().FirstOrDefault(s => !s.IsQueuedForDeletion());
         var clock = Stopwatch.StartNew();
         // whole, on ground that was all there (the first may be built while the leaves still come)
-        bool stands = await Until(() => AirfieldLook.Instance is { Settled: true } && Near() is { Visible: true, Made.Missing: < 0.01 }, 150);
+        // (and its terminals, whose ground it lies on)
+        bool Built() => Near() is { } it && AirportTerminals.Instance?.Whole(it.Made.Site.Code) == true;
+        bool stands = await Until(() => Built() && AirfieldLook.Instance is { Settled: true } && Near() is { Visible: true, Made.Missing: < 0.01 }, 240);
         Expect(stands, $"the airfield stands whole after {clock.Elapsed.TotalSeconds:F0} s, {(Near()?.Made.Missing ?? 1) * 100:F1} % of its ground missing");
         if (Near() is { } field)
         {
             if (CmdArgs.Value("--airfieldcheck") == "cost") await Cost(field);
+            else if (CmdArgs.Value("--airfieldcheck") is { } what && what.StartsWith("gate:", StringComparison.Ordinal)) { Walls(field.Made); await Gate(what[5..]); }
             else await Look(field);
         }
         GD.Print(_failures == 0 ? "[airfieldcheck] RESULT: ok" : $"[airfieldcheck] RESULT: FAILED ({_failures})");
@@ -83,6 +88,8 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
             }
         Expect(on > 200 && off == 0, $"the paint lies on the ground: {on} points 2 to 60 mm over it, {off} not (at most {worst * 1000:F0} mm from its 20)");
 
+        Walls(made);
+
         // ---- lights, signs ----
         int points = (made.Lights?.Vertices.Length ?? 0) / 4;
         Expect(points >= plan.Lights.Count + plan.Papis.Sum(p => p.Units.Length) && plan.Papis.Count > 0, $"{points} lights drawn of {plan.Lights.Count} planned and {plan.Papis.Count} PAPIs");
@@ -113,10 +120,78 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
         }
 
         // ---- the wind ----
-        var wind = AirLift.WindOf(AirLiftField.Terrain.DayAt(ClockSync.SimNow));
+        var wind = AirLiftField.WindNow;
         bool blows = await Until(() => Mathf.IsEqualApprox(field.Wind.Speed, wind.Speed) && Mathf.IsEqualApprox(field.Wind.From, wind.FromBearingDeg), 5);
         Expect(made.Windsocks.Count > 0 && blows, $"{made.Windsocks.Count} windsocks in a wind from {wind.FromBearingDeg:F0} at {wind.Speed:F1} m/s");
+        // days of a minute at 8x: the wind's day is the sky's all along, and the windsocks turn with each (#2643)
+        double was = SimClock.Scale;
+        SimClock.Schedule(8, ClockSync.ServerNow);
+        await Until(() => SimClock.Scale == 8 && !SimClock.HasPending, 10);
+        WorldClock.Set(0, ClockSync.SimNow, 0, 1);
+        int right = 0, wrong = 0;
+        var turned = new HashSet<long>();
+        while (WorldClock.EnvNow < 3.5 * TimeCommand.DaySeconds)
+        {
+            double day = WorldClock.EnvNow / TimeCommand.DaySeconds;
+            // (they look at the wind now and then: not in the first moments of a day)
+            if (day % 1 is > 0.4 and < 0.98)
+            {
+                var air = AirLift.WindOf((long)day);
+                if (AirLiftField.WindNow == air && Mathf.IsEqualApprox(field.Wind.From, air.FromBearingDeg) && Mathf.IsEqualApprox(field.Wind.Speed, air.Speed)) right++;
+                else if (wrong++ == 0) GD.Print(FormattableString.Invariant($"[airfieldcheck] day {day:F2} of the sky: wind {air}, the air's {AirLiftField.WindNow}, the windsocks' {field.Wind}"));
+                turned.Add((long)day);
+            }
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        Expect(right > 100 && wrong == 0 && turned.Count == 4, $"at 8x through four days: the air's wind and the windsocks' the sky's own day {right} times, not {wrong} times, {turned.Select(AirLift.WindOf).Distinct().Count()} winds");
+        WorldClock.Reset();
+        SimClock.Schedule(was, ClockSync.ServerNow);
         Expect(made.Towers.Count > 0 && made.FireStations.Count > 0, $"{made.Towers.Count} tower, {made.FireStations.Count} fire station");
+    }
+
+    /// <summary>The paint on the ground the terminals laid, which come after it (#3062).</summary>
+    private void Walls(AirfieldMeshes made)
+    {
+        var known = AirportTerminals.Known.Where(t => t.Site.Code == made.Site.Code).ToList();
+        var (now, own) = (AirfieldLook.Instance!.SurveyOf(made.Site), made.Site.Frame());
+        var (on, off, worst) = (0, 0, 0f);
+        foreach (var cell in made.Paint)
+            foreach (var v in cell.Data.Vertices)
+            {
+                bool Beside(TerminalPlace t) => t.Frame.ToLocal(own.ToEcef(v.X, 0, v.Z)) is var q && new Vector2((float)q.X, (float)q.Z) is var at && t.Outline.EdgeDistance(at) < TerminalGround.Blend;
+                if (!known.Exists(Beside)) continue;
+                float over = v.Y - now.At(new SitePoint(v.X, -v.Z)).Y;
+                worst = Math.Max(worst, Math.Abs(over - 0.02f));
+                if (over is > 0.002f and < 0.06f) on++; else off++;
+            }
+        Expect(known.Count > 0 && on > 0 && off == 0, $"the paint lies on the ground of its {known.Count} terminal(s): {on} points within {TerminalGround.Blend:F0} m of the walls, {off} off it (at most {worst * 1000:F0} mm)");
+    }
+
+    /// <summary>A picture of the ground before a gate's door, from outside.</summary>
+    private async Task Gate(string gate)
+    {
+        if (DisplayServer.GetName() == "headless") return;
+        foreach (var building in AirportTerminals.Instance!.Standing.Values)
+        {
+            var plan = building.Shape.Plan;
+            if (plan.Gates.Find(g => g.Ref == gate) is not { Door: >= 0 } its) continue;
+            var door = plan.Doors[its.Door];
+            var side = new Vector2(-door.Out.Y, door.Out.X);
+            Vector3 At(Vector2 p, float up) => building.GlobalTransform * new Vector3(p.X, up, p.Y);
+            var cam = new Camera3D { Fov = 65, Near = 0.1f, Far = 8000 };
+            AddChild(cam);
+            for (double ready = RealClock.Now + 12; RealClock.Now < ready;)
+            {
+                cam.LookAtFromPosition(At(door.At + door.Out * 20 + side * 14, 3), At(door.At + door.Out * 5, 0), building.GlobalTransform.Basis.Y.Normalized());
+                if (!cam.Current) cam.MakeCurrent();
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
+            string file = $"{OS.GetUserDataDir()}/gate-{gate}.png";
+            GetViewport().GetTexture().GetImage().SavePng(file);
+            GD.Print($"[airfieldcheck] picture {file}");
+            return;
+        }
+        Expect(false, $"gate {gate} is there");
     }
 
     private async Task Cost(AirfieldStanding field)

@@ -35,6 +35,17 @@ public static partial class ItemIcons
             p.Rect(10, 4, 10, 13, 'n');
             p.Rect(6, 7, 9, 10, 'E');
         });
+        // four stakes tied twice, their tips red
+        d[ItemId.StakeBundle] = Round(p =>
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                p.Rect(3 + i * 3, 1, 4 + i * 3, 14, 't');
+                p.Rect(3 + i * 3, 1, 4 + i * 3, 3, 'r');
+            }
+            p.Rect(2, 6, 14, 6, 'n');
+            p.Rect(2, 11, 14, 11, 'n');
+        });
         // a card with a stamp and a wavy line
         d[ItemId.Postcard] = Round(p =>
         {

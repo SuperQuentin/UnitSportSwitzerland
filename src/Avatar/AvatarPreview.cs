@@ -120,6 +120,13 @@ public partial class AvatarPreview : Node3D
             return;
         }
 
+        // "--crowdbench [near,far]" (#309): street people walking, and what they cost
+        if (CmdArgs.Has("--crowdbench"))
+        {
+            BuildCrowd();
+            return;
+        }
+
         // "--bodies [builds|looks|faces|walk]" (#394): the refined figure next to the current one
         if (CmdArgs.Has("--bodies"))
         {
@@ -322,6 +329,12 @@ public partial class AvatarPreview : Node3D
             carCam.LookAt(new Vector3(0, 0.5f, 0), Vector3.Up);
             carCam.Current = true;
             _turntables.Clear();   // posed here, not turned side-on
+            return;
+        }
+
+        if (CmdArgs.Value("--stagesheet") is { } stage)
+        {
+            StageSheet(stage);
             return;
         }
 
@@ -1159,6 +1172,7 @@ public partial class AvatarPreview : Node3D
     public override void _Process(double delta)
     {
         _elapsed += delta;
+        StepCrowd((float)delta);
         if (_dance is { } dance) UpdateDance(dance.Style, dance.Move, (float)delta);
         // the riders' convoy rides to −X, the way they all face
         if (_convoy != null) _convoy.Position += Vector3.Left * _convoySpeed * (float)delta;

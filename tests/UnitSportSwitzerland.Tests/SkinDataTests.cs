@@ -16,6 +16,7 @@ public class SkinDataTests
         return Path.Combine(dir!.FullName, "assets", "skins");
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Every_shipped_skin_reads_and_names_every_role()
     {
@@ -30,6 +31,7 @@ public class SkinDataTests
         }
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_sport_skin_leans_and_fills()
     {

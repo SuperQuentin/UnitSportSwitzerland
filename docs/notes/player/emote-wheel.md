@@ -7,7 +7,7 @@
   stick). A tap (< 0.25 s, nothing aimed) stops the dance, or replays the last emote. Esc closes
   without a change. It registers with `UiFocus` while open, so the body does not walk. From the quick
   menu (#840) it opens **latched** (`Open(latched: true)`): no key is held, so a click or A picks.
-- **Not with the hammer in hand**: its D-pad up turns the piece. Nor mounted, swimming, sliding,
+- **Not with the hammer in hand**: the same hold opens the hammer's build wheel instead (`build/building`, #2414; on a pad a tap of D-pad up turns the piece). Nor mounted, swimming, sliding,
   knocked out or on a zipline/ladder (`FootPlayer.CanEmote`).
 - **Wire**: nothing new. `FootPlayer.DanceId` (already replicated) is 0 none, 1 the radio dance,
   `EmoteDanceBase` (2) + the catalog index for an emote. Every peer draws it the same way.
@@ -55,4 +55,4 @@
 
 ## Sing and the Show page (#2501)
 
-The wheel's pages are `HumanMeshBuilder.EmoteLayout` (slots per page by catalog index), no longer 10 per page in catalog order: Sing (emote 39, append only) takes the first page's last slot, Arm wave moved to the new page "Show" with Spin jump, Knee slide and Star jump (the specials of `concert/sing-along`). `--emotecheck` checks each emote is placed once.
+The wheel's pages are `HumanMeshBuilder.EmoteLayout` (slots per page by catalog index), no longer 10 per page in catalog order: Sing (emote 39, append only) takes the first page's last slot, Arm wave moved to the new page "Show" with Spin jump, Knee slide and Star jump (the specials of `concert/sing-along`). Duet (emote 43, #2888, `concert/stage-duet`) is on it too. `--emotecheck` checks each emote is placed once.

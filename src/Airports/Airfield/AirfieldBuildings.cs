@@ -1,3 +1,4 @@
+using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Airfield;
@@ -9,9 +10,9 @@ namespace UnitSport.Airports.Airfield;
 public static class AirfieldBuildings
 {
     /// <summary>A mapped tower no lower than this is a tower; a lower one is the building a shaft stands on.</summary>
-    public const double LowestTower = 12;
+    public const double LowestTower = TerminalTowers.Lowest;
     /// <summary>A cab goes round a mapped top no wider than this, else it stands on its roof.</summary>
-    public const double WidestCab = 14;
+    public const double WidestCab = TerminalTowers.WidestCab;
 
     public static void Add(AirfieldPlan plan, AirfieldGround ground)
     {
@@ -66,15 +67,13 @@ public static class AirfieldBuildings
 
     private static TowerPlan Tower(AirfieldGround ground, SiteBuilding b, int index)
     {
-        var at = SiteGeometry.Centroid(b.Outline.Outer);
-        double radius = b.Outline.Outer.Max(p => p.DistanceTo(at)), heading = at.HeadingTo(Middle(ground, at + new SitePoint(0, 1)));
-        if (b.Height >= LowestTower && radius <= WidestCab)
-            return new(at, heading, 0, b.Height, b.Height - 3.6, Math.Max(radius + 0.4, 3.5), index, b.Provenance);   // the glass goes round the mapped top
-        // a point surely over the building, not in the hollow of an L
-        if (!SiteGeometry.Contains(b.Outline, at)) at = b.Outline.Outer.Select(p => p + (at - p) * 0.05).FirstOrDefault(p => SiteGeometry.Contains(b.Outline, p), at);
-        double room = SiteGeometry.NearestOnRing(b.Outline.Outer, at).Distance;
-        double shaft = Math.Clamp(room * 0.7, 2.2, 3.5);
-        return new(at, heading, shaft, b.Height, Math.Max(b.Height + 5, EyeHeight(ground, at) - 1.5), shaft + 1.8, index, Provenance.Inferred);
+        var (at, radius, shaft) = TerminalTowers.Of(b);
+        double heading = at.HeadingTo(Middle(ground, at + new SitePoint(0, 1)));
+        if (shaft <= 0)
+            return new(at, heading, 0, b.Height, b.Height, Math.Max(radius + 0.4, 3.5), index, b.Provenance);   // on the mapped top: one can stand in it (#2642)
+        // the building under it gives way to a terminal: the shaft goes down to the ground (#2965)
+        double from = ground.Site.Terminals.Any(t => TerminalTowers.In(t, b)) ? 0 : b.Height;
+        return new(at, heading, shaft, from, Math.Max(b.Height + 5, EyeHeight(ground, at) - 1.5), shaft + 1.8, index, Provenance.Inferred);
     }
 
     // ---- the fire station ----

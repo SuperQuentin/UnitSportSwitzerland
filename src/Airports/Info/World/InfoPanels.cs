@@ -40,6 +40,7 @@ public sealed class InfoPanels
     private const float Most = 1.5f;
 
     private readonly List<InfoPanel> _hung = [];
+    private readonly BoardSight _sight;
     /// <summary>How far each sign hangs from its place in the plan.</summary>
     public Dictionary<int, Vector2> Moved { get; } = [];
     /// <summary>Panels that still cut into another, for the check.</summary>
@@ -48,9 +49,10 @@ public sealed class InfoPanels
     private static readonly Vector2[] Steps = [.. from x in new[] { 0f, 0.35f, -0.35f, 0.7f, -0.7f, 1, -1, 1.4f, -1.4f } from y in new[] { 0f, 0.3f, -0.3f, 0.6f, -0.6f, 1, -1, 1.4f, -1.4f }
         let v = new Vector2(x, y) where v.Length() <= Most orderby v.Length(), x, y select v];
 
-    public InfoPanels(WayPlan ways, StreetLanguage[] lang)
+    public InfoPanels(WayPlan ways, Func<int, Vector2, StreetLanguage[]> lang)
     {
         var plan = ways.Plan;
+        _sight = ways.Sight;
         foreach (var a in plan.Of(AnchorKind.Board))
         {
             float y = plan.Levels[a.Level].Y + a.Y;
@@ -59,9 +61,9 @@ public sealed class InfoPanels
         // (a sign over stairs has its place first)
         foreach (var s in ways.Signs.OrderBy(s => s.Link >= 0 || s.Behind >= 0 && ways.Signs[s.Behind].Link >= 0 ? 0 : 1).ThenBy(s => s.Id))
         {
-            if (Moved.ContainsKey(s.Id)) continue;
+            if (s.AtBorder || Moved.ContainsKey(s.Id)) continue;
             var behind = s.Behind >= 0 ? ways.Signs[s.Behind] : null;
-            var by = Hang(plan, InfoLayout.PanelOf(s, behind, plan.Levels[s.Level].Y, lang), behind != null, $"sign {s.Id}");
+            var by = Hang(plan, InfoLayout.PanelOf(s, behind, plan.Levels[s.Level].Y, lang(s.Level, s.At)), behind != null, $"sign {s.Id}");
             Moved[s.Id] = by;
             if (behind != null) Moved[behind.Id] = by;
         }
@@ -75,13 +77,16 @@ public sealed class InfoPanels
     {
         var across = new Vector2(-p.Faces.Y, p.Faces.X);
         int zone = plan.ZoneAt(p.Level, p.At, patches: false);
+        float Hidden(InfoPanel q) => _sight.Hidden(q.Level, q.At, q.Faces, q.W, q.Y0 - plan.Levels[q.Level].Y, q.Y1 - plan.Levels[q.Level].Y);
+        // no further before a board than the plan has it
+        float least = Math.Max(Hidden(p), BoardSight.Least);
         if (!Free(p))
             foreach (var step in Steps)
             {
                 var by = p.Faces * step.X + across * step.Y;
                 var q = p with { At = p.At + by };
                 var back = q with { Faces = -q.Faces };
-                if (!Free(q) || _hung.Exists(o => o.Hides(q) || q.Hides(o) || both && o.Hides(back))) continue;
+                if (!Free(q) || _hung.Exists(o => o.Hides(q) || q.Hides(o) || both && o.Hides(back)) || Hidden(q) > least) continue;
                 if (new[] { -0.5f, 0, 0.5f }.Any(x => plan.ZoneAt(q.Level, q.At + across * (x * q.W), patches: false) != zone)) continue;
                 _hung.Add(q);
                 return by;

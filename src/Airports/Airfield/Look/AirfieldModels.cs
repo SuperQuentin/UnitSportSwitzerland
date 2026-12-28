@@ -192,7 +192,7 @@ public static class AirfieldModels
         }
         b.Drum(new(0, floor, 0), 0.25f, radius + 0.9f, radius + 0.9f, White, sides, floor: true);
         b.Drum(new(0, floor + 0.25f, 0), 0.75f, radius, radius + 0.05f, White, sides, lid: false);
-        b.Drum(new(0, floor + 1f, 0), eaves - floor - 1f, radius + 0.05f, radius + 0.55f, Glass, sides, lid: false);
+        // (the glass: TowerGlass)
         for (int i = 0; i < sides; i++)
         {
             // the frames between the panes
@@ -218,6 +218,78 @@ public static class AirfieldModels
         b.Box(new(0, eaves + 1.3f, 0), new(0.4f, 0.3f, 0.4f), Paint(0.95f, 0.98f, 0.95f, 0.95f));
     }
 
+    /// <summary>The cab's panes, a mesh of their own: dark from outside, not drawn for who stands in the cab.</summary>
+    public static void TowerGlass(PropBuilder b, TowerPlan t) =>
+        b.Drum(new(0, (float)t.CabFloor + 1f, 0), 2.4f, (float)t.CabRadius + 0.05f, (float)t.CabRadius + 0.55f, Glass, 8, lid: false);
+
+    /// <summary>The cab's floor over its slab, m.</summary>
+    public const float CabSlab = 0.25f;
+    /// <summary>The desks run along six of the eight sides; the two behind have the lift.</summary>
+    public static readonly float[] CabDesks = [22.5f, -22.5f, 67.5f, -67.5f, 112.5f, -112.5f];
+    /// <summary>From the cab's middle to the middle of a side.</summary>
+    public static float CabSide(TowerPlan t) => (float)t.CabRadius * Mathf.Cos(Mathf.Pi / 8);
+    /// <summary>The lift's shaft in the back of the cab: its middle on the floor, its size.</summary>
+    public static (Vector3 At, Vector3 Size) CabLift(TowerPlan t) => (new(0, (float)t.CabFloor + CabSlab, (float)t.CabRadius - 1.0f), new(1.3f, 2.3f, 1.1f));
+    public static (Vector3 Middle, Vector3 Size, float Turn) CabDesk(TowerPlan t, float angle)
+    {
+        float turn = -Mathf.DegToRad(angle), wide = 2 * (float)t.CabRadius * Mathf.Sin(Mathf.Pi / 8) * 0.74f;
+        return (new Basis(Vector3.Up, turn) * new Vector3(0, 0, -(CabSide(t) - 0.42f)) + Vector3.Up * ((float)t.CabFloor + CabSlab + 0.37f), new(wide, 0.74f, 0.66f), turn);
+    }
+
+    /// <summary>What the controllers work with (#2642): desks under the windows, their screens, the lift that brings one up.</summary>
+    public static void TowerCab(PropBuilder b, TowerPlan t)
+    {
+        Color desk = Paint(0.42f, 0.44f, 0.47f), top = Paint(0.80f, 0.78f, 0.72f), carpet = Paint(0.24f, 0.30f, 0.36f), seat = Paint(0.16f, 0.22f, 0.34f);
+        Color radar = Paint(0.10f, 0.34f, 0.24f, 0.5f), strips = Paint(0.55f, 0.72f, 0.86f, 0.45f), clock = Paint(0.95f, 0.45f, 0.12f, 0.6f);
+        float floor = (float)t.CabFloor + CabSlab;
+        b.Drum(new(0, floor + 0.004f, 0), 0.006f, (float)t.CabRadius - 0.06f, (float)t.CabRadius - 0.06f, carpet, 8);
+        int n = 0;
+        foreach (float angle in CabDesks)
+        {
+            var (middle, size, turn) = CabDesk(t, angle);
+            b.Place = new(new Basis(Vector3.Up, turn), middle);
+            b.Box(new(0, -0.04f, -0.12f), size with { Y = 0.66f, Z = 0.36f }, desk);
+            b.Box(new(0, 0.33f, 0), size with { Y = 0.06f }, top, floor: true);
+            for (int i = 0; i < 2; i++, n++)
+            {
+                float x = size.X * (i == 0 ? -0.24f : 0.24f);
+                b.Box(new(x, 0.38f, -0.16f), new(0.18f, 0.05f, 0.14f), Dark);
+                b.Box(new(x, 0.55f, -0.18f), new(0.56f, 0.34f, 0.05f), Dark, floor: true);
+                b.Quad(new(x - 0.25f, 0.41f, -0.145f), new(x + 0.25f, 0.41f, -0.145f), new(x + 0.25f, 0.69f, -0.145f), new(x - 0.25f, 0.69f, -0.145f), n % 3 == 0 ? strips : radar);
+                b.Box(new(x, 0.37f, 0.10f), new(0.40f, 0.02f, 0.14f), Dark);
+            }
+            // a microphone on its stalk
+            b.Drum(new(0, 0.36f, 0.02f), 0.26f, 0.012f, 0.008f, Dark, 5);
+            b.Drum(new(0, 0.60f, 0.02f), 0.06f, 0.022f, 0.022f, Steel, 6);
+            // a chair, out of the way in front of it
+            if (Mathf.Abs(angle) < 100 && t.CabRadius > 4)
+            {
+                b.Drum(new(0.1f, -0.37f, 0.72f), 0.42f, 0.03f, 0.03f, Steel, 6);
+                b.Box(new(0.1f, 0.08f, 0.72f), new(0.46f, 0.08f, 0.44f), seat, floor: true);
+                b.Box(new(0.1f, 0.42f, 0.95f), new(0.44f, 0.5f, 0.07f), seat, floor: true);
+            }
+        }
+        b.Place = Transform3D.Identity;
+        var (lift, box) = CabLift(t);
+        b.Box(lift + Vector3.Up * (box.Y / 2), box, White);
+        float front = lift.Z - box.Z / 2;
+        b.Box(lift with { Y = lift.Y + 1.02f, Z = front - 0.01f }, new(0.96f, 2.04f, 0.04f), Steel);
+        b.Box(lift with { Y = lift.Y + 1.02f, Z = front - 0.035f }, new(0.02f, 2.02f, 0.01f), Dark);
+        b.Box(lift + new Vector3(0.57f, 1.15f, -box.Z / 2 - 0.02f), new(0.08f, 0.14f, 0.03f), clock);
+        b.Box(lift + new Vector3(0, 2.18f, -box.Z / 2 - 0.02f), new(0.5f, 0.14f, 0.03f), clock);
+    }
+
+    /// <summary>The door at a tower's foot, in the plane of its wall, looking toward <c>-Z</c>.</summary>
+    public static void TowerDoor(PropBuilder b)
+    {
+        b.Box(new(0, 1.15f, 0.2f), new(1.5f, 2.9f, 0.64f), White, floor: true);   // (deep: a shaft has a corner there)
+        b.Box(new(0, 1.02f, -0.11f), new(1.06f, 2.04f, 0.08f), Paint(0.18f, 0.32f, 0.46f), floor: true);
+        b.Box(new(-0.38f, 1.02f, -0.18f), new(0.05f, 0.24f, 0.06f), Steel, floor: true);
+        b.Box(new(0, 2.32f, -0.13f), new(1.3f, 0.34f, 0.04f), Paint(0.05f, 0.05f, 0.05f), floor: true);
+        b.Text("TOWER", new(0, 2.22f, -0.16f), 0.2f, 0.032f, Paint(1f, 0.80f, 0.05f, 0.4f));
+        b.Box(new(0, 2.66f, -0.45f), new(1.7f, 0.08f, 0.8f), RoofGrey, floor: true);
+    }
+
     /// <summary>The top of the beacon above the building's ground.</summary>
     public static float BeaconHeight(TowerPlan t) => (float)t.CabFloor + 3.4f + 1.35f;
 
@@ -227,23 +299,56 @@ public static class AirfieldModels
     public static void FireStation(PropBuilder b, FireStationPlan f)
     {
         float height = (float)f.Height, width = (float)f.Width;
+        var (bay, up) = Bay(f);
         if (f.Building < 0)
         {
             float deep = (float)f.Depth;
-            b.Box(new(0, height / 2 - 0.5f, deep / 2), new(width, height + 1f, deep), Brick);
+            foreach (var (middle, size) in Walls(f)) b.Box(middle, size, Brick);
             b.Box(new(0, height + 0.12f, deep / 2), new(width + 0.6f, 0.36f, deep + 0.6f), RoofGrey, floor: true);
             b.Box(new(width / 2 - 2.2f, height + 2.2f, deep - 2.2f), new(3.4f, 3.8f, 3.4f), Brick);   // the hose tower
         }
-        float bay = Math.Min(4.4f, (width - 1) / f.Bays - 0.6f), up = Math.Min(4.6f, height - 1.3f), pitch = (width - 1) / f.Bays;
+        // a mapped building's wall is drawn some decimetres before its outline here and there: its doors stand clear of it
+        var place = b.Place;
+        float frame = f.Building >= 0 ? 0.16f + MappedOut : 0.16f;
+        if (f.Building >= 0) b.Place = place * new Transform3D(Basis.Identity, new Vector3(0, 0, -MappedOut));
         for (int i = 0; i < f.Bays; i++)
         {
-            float x = (i - (f.Bays - 1) / 2f) * Math.Min(pitch, 5.6f);
-            b.Box(new(x, up / 2 + 0.1f, -0.04f), new(bay + 0.4f, up + 0.2f, 0.16f), White);
-            b.Box(new(x, up / 2, -0.14f), new(bay, up, 0.08f), Door);
-            b.Box(new(x, up * 0.62f, -0.18f), new(bay * 0.86f, 0.55f, 0.08f), Glass, floor: true);
+            float x = (i - (f.Bays - 1) / 2f) * (float)f.Pitch;
+            // round the opening, a little into it: not in one plane with the wall's own edge
+            foreach (int side in stackalloc[] { -1, 1 }) b.Box(new(x + side * (bay / 2 + 0.085f), up / 2 + 0.1f, -0.12f + frame / 2), new(0.2f, up + 0.2f, frame), White);
+            b.Box(new(x, up + 0.085f, -0.12f + frame / 2), new(bay - 0.03f, 0.2f, frame), White, floor: true);
+            // a mapped building has no inside: behind its open door it is dark
+            if (f.Building >= 0) b.Quad(new(x + bay / 2, 0, -0.03f), new(x - bay / 2, 0, -0.03f), new(x - bay / 2, up, -0.03f), new(x + bay / 2, up, -0.03f), Paint(0.035f, 0.035f, 0.04f));
+            // the door rolled up over it
+            b.Box(new(x, up - 0.22f, -0.05f), new(bay, 0.44f, 0.06f), Door, floor: true);
             b.Box(new(x, up + 0.45f, -0.18f), new(0.5f, 0.16f, 0.44f), Paint(1f, 0.93f, 0.8f, 0.95f), floor: true);
         }
         if (height - up > 1.2f) b.Text("FIRE", new(0, up + 0.7f, -0.025f), Math.Min(0.8f, height - up - 0.6f), 0.12f, Door);
+        b.Place = place;
+    }
+
+    private const float MappedOut = 0.45f;
+
+    /// <summary>How wide and how high a bay's opening is.</summary>
+    private static (float Wide, float High) Bay(FireStationPlan f) => (Math.Min(4.4f, (float)(f.Width - 1) / f.Bays - 0.6f), Math.Min(4.6f, (float)f.Height - 1.3f));
+
+    /// <summary>The walls of a station of the airport's own, to be drawn and to bump into: the engines stand in the hall between them.</summary>
+    public static IEnumerable<(Vector3 Middle, Vector3 Size)> Walls(FireStationPlan f)
+    {
+        const float thick = 0.3f, sunk = 1;
+        var (bay, up) = Bay(f);
+        float height = (float)f.Height, width = (float)f.Width, deep = (float)f.Depth, pitch = (float)f.Pitch, high = height + sunk, middle = (height - sunk) / 2;
+        foreach (int side in new[] { -1, 1 }) yield return (new(side * (width - thick) / 2, middle, deep / 2), new(thick, high, deep));
+        yield return (new(0, middle, deep - thick / 2), new(width - 2 * thick, high, thick));
+        yield return (new(0, (up + height) / 2, thick / 2), new(width - 2 * thick, height - up, thick));
+        // between the doors
+        float from = -width / 2 + thick;
+        for (int i = 0; i <= f.Bays; i++)
+        {
+            float to = i < f.Bays ? (i - (f.Bays - 1) / 2f) * pitch - bay / 2 : width / 2 - thick;
+            if (to - from > 0.05f) yield return (new((from + to) / 2, (up - sunk) / 2, thick / 2), new(to - from, up + sunk, thick));
+            from = to + bay;
+        }
     }
 
     // ---- the model viewer ----
@@ -277,8 +382,16 @@ public static class AirfieldModels
         yield return ("floodlight mast", () => Shown(b => Mast(b, 22)));
         yield return ("windsock, light wind", () => Windsock(3, Material()));
         yield return ("windsock, strong wind", () => Windsock(8, Material()));
-        yield return ("tower, whole", () => Shown(b => Tower(b, new(default, 0, 3.2, 0, 24, 5, -1, Provenance.Inferred))));
-        yield return ("tower, cab on a mapped one", () => Shown(b => Tower(b, new(default, 0, 0, 0, 4, 5.5, 0, Provenance.Mapped))));
+        TowerPlan whole = new(default, 0, 3.2, 0, 24, 5, -1, Provenance.Inferred), cab = new(default, 0, 0, 0, 0, 5.5, 0, Provenance.Mapped);
+        yield return ("tower, whole", () => Shown(b => { Tower(b, whole); TowerGlass(b, whole); }));
+        yield return ("tower, cab on a mapped one", () => Shown(b => { Tower(b, cab); TowerGlass(b, cab); }));
+        yield return ("tower, inside its cab", () => Shown(b => TowerCab(b, cab)));
+        yield return ("tower, its door", () => Shown(TowerDoor));
         yield return ("fire station", () => Shown(b => FireStation(b, new(default, 0, 4, 30, 16, 7.5, -1, Provenance.Inferred))));
+        yield return ("fire station's doors on a mapped building", () => Shown(b =>
+        {
+            b.Box(new(0, 3.5f, 6), new(24, 7, 12), Concrete);
+            FireStation(b, new(default, 0, 4, 24, 0, 7, 0, Provenance.Mapped));
+        }));
     }
 }

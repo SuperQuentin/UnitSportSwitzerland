@@ -162,8 +162,8 @@ secondary, 1.2 % sag, none over 60 m), columns for collision; blades double-side
 
 - Crossrides (Book 18 s. 4.4.2): at far-side lights a riders' crossing gets white elephant's feet 0.5 m squares in place of
   the yellow dashes and no coloured surface (`TileRewriter.BikeCrossWrite`).
-- #2323: at **every** junction of the Ontario profile, not only at far-side lights (`MarkingRules.Crossrides`): both junction
-  writers (`BikeCrossWrite`, the old layout's `TileRewriter.Bikes`) paint no surface across the junction and white feet edges.
+- #2323: at **every** junction of the Ontario profile, not only at far-side lights (`MarkingRules.Crossrides`): `BikeCrossWrite`
+  paints no surface across the junction and white feet edges.
 - #2323: green (`MarkingRules.BikeConflictRgba` = `ConflictGreen`, sRGB `4A9A3C`) where Ontario paints a surface: a bike
   lane's opening beside a right pocket (`TransitionPaint`, where the Swiss paint red) and a bike box (`ExteriorWrite`; the
   Swiss box has none, the user's Oct 17 rule). MUTCD 11th ed. s. 3H.06 para. 02 limits green to bike lanes, their extensions

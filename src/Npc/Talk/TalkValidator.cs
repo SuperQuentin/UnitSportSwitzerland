@@ -28,7 +28,15 @@ public static class TalkValidator
     // "Just make it. (quickly)": a model sometimes tells how an answer is said. The one thing repaired: the aside goes, the answer stays.
     private static readonly Regex StageDirection = new(@"\s*\([^()]*\)(?=[.!?]?\s*$)", RegexOptions.CultureInvariant);
 
-    public static TalkParse Parse(string? json)
+    public static TalkParse Parse(string? json) => Parse(json, lineOnly: false);
+
+    /// <summary>
+    /// The <c>{"line":"..."}</c> of a turn whose question and answers are written by hand, held to the same rules; anything else in the object
+    /// is not read. The turn has no question and no answers.
+    /// </summary>
+    public static TalkParse ParseLine(string? json) => Parse(json, lineOnly: true);
+
+    private static TalkParse Parse(string? json, bool lineOnly)
     {
         if (string.IsNullOrWhiteSpace(json)) return Bad("empty");
         if (json.Length > TalkLimits.ReplyChars) return Bad("too long");
@@ -38,9 +46,15 @@ public static class TalkValidator
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return Bad("not an object");
             if (!root.TryGetProperty("line", out var l) || l.ValueKind != JsonValueKind.String) return Bad("no line");
+            string why;
+            if (lineOnly)
+            {
+                return Clean(l.GetString(), TalkLimits.LineChars, TalkLimits.LineWords, out why) is { } text
+                    ? new TalkParse(new TalkTurn(text, "", []), "") : Bad("line: " + why);
+            }
             if (!root.TryGetProperty("question", out var q) || q.ValueKind != JsonValueKind.String) return Bad("no question");
             if (!root.TryGetProperty("options", out var o) || o.ValueKind != JsonValueKind.Array || o.GetArrayLength() != TalkLimits.Options) return Bad("not three options");
-            string? line = Clean(l.GetString(), TalkLimits.LineChars, TalkLimits.LineWords, out string why);
+            string? line = Clean(l.GetString(), TalkLimits.LineChars, TalkLimits.LineWords, out why);
             if (line == null) return Bad("line: " + why);
             string? question = Clean(q.GetString(), TalkLimits.QuestionChars, TalkLimits.QuestionWords, out why);
             if (question == null) return Bad("question: " + why);

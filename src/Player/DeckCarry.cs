@@ -3,7 +3,7 @@ using Godot;
 namespace UnitSport.Player;
 
 /// <summary>
-/// How a body aboard a moving deck is carried each frame (<c>FootPlayer.CarryOnDeck</c>), as pure maths.
+/// How a body aboard a moving deck is carried each frame (<see cref="PlayerDecks.Carry"/>), as pure maths.
 /// A walker is carried by the section's motion since the last frame (its own steps happen between frames, so its place in the
 /// deck's frame changes); a seated rider (#2235) is put back on its fixed spot in the frame instead: carried frame by frame,
 /// each step's float rounding at world coordinates hundreds of metres out stayed in its place, and the spot it published

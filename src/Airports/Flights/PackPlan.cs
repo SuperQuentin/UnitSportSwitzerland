@@ -33,6 +33,8 @@ public sealed class PackPlan
     private readonly Leg[] _turn;
     private readonly Dictionary<string, AirlineInfo> _airlines;
     private readonly Dictionary<string, AirportInfo> _airports;
+    /// <summary>What the gates' doors say, where that is not their own name.</summary>
+    private readonly Dictionary<string, string> _shown;
 
     /// <param name="desks">The pack the airline's rows are sized by: the recorded week, so that a live update never moves a desk.</param>
     /// <param name="pins">By <see cref="PinKey"/>.</param>
@@ -45,6 +47,7 @@ public sealed class PackPlan
         _desks = new DeskZones(desks ?? pack, site.Desks);
         _airlines = pack.Airlines.GroupBy(a => a.Icao).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         _airports = pack.Airports.GroupBy(a => a.Icao).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        _shown = site.Gates.Where(g => g.Shown != null && g.Shown != g.Ref).GroupBy(g => g.Ref, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Shown!, StringComparer.Ordinal);
         AllStays = Stays(pack, Cyclic);
         _placed = new Placement[pack.Rows.Count * pack.Days];
         _turn = Enumerable.Repeat(Leg.None, _placed.Length).ToArray();
@@ -98,7 +101,9 @@ public sealed class PackPlan
         bool Flies(int row, int day) => rows[row].Days[day] is { Cancelled: false };
         double At(int row, int day) => day * 1440 + rows[row].Scheduled + (rows[row].Days[day]!.Value.Delay ?? 0);
         string TypeOf(int row, int day) => rows[row].Days[day]!.Value.Type ?? rows[row].Type;
-        BorderSide Side(int row) => FlightRules.Border(pack.Airport.Country, pack.Airports.FirstOrDefault(a => a.Icao == rows[row].Other)?.Country ?? pack.Airport.Country);
+        var countries = pack.Airports.GroupBy(a => a.Icao).ToDictionary(g => g.Key, g => g.First().Country, StringComparer.Ordinal);
+        string Land(int row) => countries.GetValueOrDefault(rows[row].Other, pack.Airport.Country);
+        BorderSide Side(int row) => FlightRules.Border(pack.Airport.Country, Land(row));
         string Key(int row, int day) => $"{rows[row].Callsign}.{day}";
         StandJob Job(int row, int day, double from, double to, BorderSide? In, BorderSide? Out)
         {
@@ -116,7 +121,7 @@ public sealed class PackPlan
                 if (to < from + 10 || to > from + 2160) continue;   // no aircraft turns in ten minutes; a day and a half is a parked one
                 used.Add((l.Arrival, d));
                 used.Add((l.Departure, o));
-                stays.Add(new Stay(new Leg(l.Arrival, d), new Leg(l.Departure, o), Job(l.Arrival, d, from, to, Side(l.Arrival), Side(l.Departure))));
+                stays.Add(new Stay(new Leg(l.Arrival, d), new Leg(l.Departure, o), Job(l.Arrival, d, from, to, Side(l.Arrival), Side(l.Departure)) with { Comes = Land(l.Arrival), Goes = Land(l.Departure) }));
             }
         for (int r = 0; r < rows.Count; r++)
             for (int d = 0; d < days; d++)
@@ -124,8 +129,8 @@ public sealed class PackPlan
                 if (!Flies(r, d) || used.Contains((r, d))) continue;
                 double at = At(r, d), alone = AircraftKind.Of(TypeOf(r, d)).Turnaround + 10;
                 stays.Add(rows[r].Direction == FlightDirection.Arrival
-                    ? new Stay(new Leg(r, d), Leg.None, Job(r, d, at, at + alone, Side(r), null))
-                    : new Stay(Leg.None, new Leg(r, d), Job(r, d, at - alone, at, null, Side(r))));
+                    ? new Stay(new Leg(r, d), Leg.None, Job(r, d, at, at + alone, Side(r), null) with { Comes = Land(r) })
+                    : new Stay(Leg.None, new Leg(r, d), Job(r, d, at - alone, at, null, Side(r)) with { Goes = Land(r) }));
             }
         return stays;
     }
@@ -149,7 +154,7 @@ public sealed class PackPlan
             Other = other, Aircraft = AircraftKind.Of(day.Type ?? row.Type), Cargo = cargo, Border = FlightRules.Border(Pack.Airport.Country, other.Country),
             Source = Pack.Source, Scheduled = scheduled, LocalScheduled = new TimeOnly(row.Scheduled / 60, row.Scheduled % 60), Blocks = blocks,
             Taxi = arrives ? Pack.TaxiIn : Pack.TaxiOut, Cancelled = day.Cancelled,
-            Stand = day.Cancelled ? null : at.Stand, Gate = day.Cancelled ? null : at.Gate, FirstDesk = desks.First, Desks = desks.Count, Belt = at.Belt, Turn = turnId,
+            Stand = day.Cancelled ? null : at.Stand, Gate = day.Cancelled || at.Gate == null ? null : _shown.GetValueOrDefault(at.Gate, at.Gate), FirstDesk = desks.First, Desks = desks.Count, Belt = at.Belt, Turn = turnId,
         };
     }
 }

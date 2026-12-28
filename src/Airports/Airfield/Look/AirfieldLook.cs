@@ -20,6 +20,8 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
     /// <summary>Metres from the airport's edge: a runway's lights are looked for from an approach, a bot needs its masts only near.</summary>
     public const float StandM = 11000, DropM = 13000, SolidM = 1500;
     private const double CheckSeconds = 0.5, AgainSeconds = 12;
+    /// <summary>Ground that changed is waited for this long: an airport's terminals come one after the other.</summary>
+    private const double ChangedSeconds = 3;
     private const double BudgetSeconds = 0.0012;
 
     /// <summary>The world's own (a server has one more in every region).</summary>
@@ -35,6 +37,8 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
         public Task<AirfieldMeshes?>? Work;
         public AirfieldStanding? Standing, Next;
         public double Again;
+        /// <summary>Waiting to be built again, for ground that changed.</summary>
+        public bool Changed;
         /// <summary>The ground missing when it was last built: no less the next time, and it is ground nobody has (a data region's edge).</summary>
         public double Missed = 1;
     }
@@ -43,6 +47,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
     private readonly WorldOrigin _origin;
     private readonly Action<List<Vector3>> _eyes;
     private readonly Func<CubeKey, CubeTile?> _heights;
+    private readonly LeafChanges _changes;
     private readonly bool _solidOnly;
     private readonly List<Airfield> _known = [];
     private readonly ConcurrentQueue<IReadOnlyList<AirportSite>> _came = new();
@@ -56,13 +61,14 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
     /// <param name="ground">The world's ground, whose source's networks are read; null in a server's region, which hears of them from the world's own.</param>
     /// <param name="eyes">Adds where the bodies (and the camera) are that need the airfields, in this frame.</param>
     /// <param name="heights">A leaf's heights; asked on workers (<see cref="ILeafSource.HeightsOf"/>).</param>
-    public AirfieldLook(IWorldGround? ground, WorldOrigin origin, Func<CubeKey, CubeTile?> heights, Action<List<Vector3>> eyes, bool solidOnly)
+    /// <param name="changes">Which of those changed: an airfield on one is built again.</param>
+    public AirfieldLook(IWorldGround? ground, WorldOrigin origin, Func<CubeKey, CubeTile?> heights, LeafChanges changes, Action<List<Vector3>> eyes, bool solidOnly)
     {
         Name = "AirfieldLook";
-        (_ground, _origin, _heights, _eyes, _solidOnly) = (ground, origin, heights, eyes, solidOnly);
+        (_ground, _origin, _heights, _changes, _eyes, _solidOnly) = (ground, origin, heights, changes, eyes, solidOnly);
     }
 
-    public AirfieldLook() : this(null, null!, _ => null, _ => { }, true) { }
+    public AirfieldLook() : this(null, null!, _ => null, new(), _ => { }, true) { }
 
     // every frame of this copy of the game, and the networks it has: a server's region hears of them from the world's own
     private static readonly List<AirfieldLook> Frames = [];
@@ -141,6 +147,8 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
     {
         if (!_came.IsEmpty) Take();
         foreach (var a in _known) (a.Next ?? a.Standing)?.Go(BudgetSeconds);
+        if (!_solidOnly && GetViewport()?.GetCamera3D() is { } camera)
+            foreach (var a in _known) a.Standing?.Within(camera.GlobalPosition);
         if ((_wait -= delta) > 0 || _known.Count == 0) return;
         _wait = CheckSeconds;
         _at.Clear();
@@ -159,7 +167,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
         {
             a.Standing?.QueueFree();
             a.Next?.QueueFree();
-            (a.Standing, a.Next, a.Work, a.Again, a.Missed) = (null, null, null, 0, 1);
+            (a.Standing, a.Next, a.Work, a.Again, a.Missed, a.Changed) = (null, null, null, 0, 1, false);
             return;
         }
         if (a.Next is { Complete: true })
@@ -187,13 +195,16 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
         if (a.Work != null || a.Next != null || d > near) return;
         if (a.Standing != null)
         {
+            // over ground that has changed since (#3062): again, once no more is likely to; the ground missing then says nothing of now's
+            if (!a.Changed && a.Standing.Made.Read is { Outdated: true }) (a.Changed, a.Again, a.Missed) = (true, ChangedSeconds, 1);
             // built over ground that was not all there: again, now and then, until it is
             if (a.Again <= 0 || (a.Again -= CheckSeconds) > 0) return;
         }
-        var (site, heights, solid) = (a.Site, _heights, _solidOnly);
+        a.Changed = false;
+        var (site, heights, changes, solid) = (a.Site, _heights, _changes, _solidOnly);
         a.Work = Task.Run(() =>
         {
-            try { return AirfieldMeshes.Build(site, Plans.GetOrAdd(site, s => new(() => AirfieldPlan.Of(s))).Value, new AirfieldSurvey(site, heights), solid); }
+            try { return AirfieldMeshes.Build(site, Plans.GetOrAdd(site, s => new(() => AirfieldPlan.Of(s))).Value, new AirfieldSurvey(site, heights, changes), solid); }
             catch (Exception e) { GD.PushError($"[airfield] {site.Code}: {e}"); return null; }
         });
     }
@@ -202,7 +213,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
 
     private void Weather()
     {
-        long day = AirLiftField.Terrain.DayAt(ClockSync.SimNow);
+        long day = AirLiftField.DayNow;
         bool blow = day != _day;
         _day = day;
         var eye = GetViewport()?.GetCamera3D()?.GlobalPosition;
@@ -212,7 +223,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
             if (a.Standing is not { } s) continue;
             if (blow)
             {
-                var wind = AirLift.WindOf(day);
+                var wind = AirLiftField.WindNow;
                 s.Blow(wind.FromBearingDeg, wind.Speed);
                 a.Next?.Blow(wind.FromBearingDeg, wind.Speed);
             }
@@ -226,9 +237,24 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
     public static AirfieldPlan? PlanOf(AirportSite site) => Plans.TryGetValue(site, out var p) && p.IsValueCreated ? p.Value : null;
 
     /// <summary>Every airfield near stands as whole as its ground lets it.</summary>
-    public bool Settled => _known.Count > 0 && _known.All(a => a.Work == null && a.Next == null && a.Again <= 0 && a.Standing is null or { Complete: true });
+    public bool Settled => _known.Count > 0 && _known.All(a => a.Work == null && a.Next == null && a.Again <= 0 && a.Standing is null or { Complete: true, Made.Read: null or { Outdated: false } });
 
-    /// <summary>The airfield standing for a code, for the checks.</summary>
+    /// <summary>For the checks: the ground as it is now under an airfield's plan.</summary>
+    internal AirfieldSurvey SurveyOf(AirportSite site) => new(site, _heights, _changes);
+
+    /// <summary>The airfields that stand in a body's own world: a server has one node for each of its regions.</summary>
+    public static IEnumerable<(AirportSite Site, AirfieldStanding Standing)> Round(Node3D body)
+    {
+        AirfieldLook? its = null;
+        lock (Frames)
+            foreach (var f in Frames)
+                if (IsInstanceValid(f) && f.IsInsideTree() && f.GetWorld3D() == body.GetWorld3D()) its = f;
+        if (its == null) yield break;
+        foreach (var a in its._known) if (a.Standing is { Complete: true } s) yield return (a.Site, s);
+    }
+
+    /// <summary>The site, and the airfield standing, for a code: for the checks.</summary>
+    public AirportSite? SiteOf(string code) => _known.FirstOrDefault(k => k.Site.Code == code)?.Site;
     public AirfieldStanding? For(string code) => _known.FirstOrDefault(k => k.Site.Code == code)?.Standing;
 
     /// <summary>

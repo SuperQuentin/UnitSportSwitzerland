@@ -1,0 +1,121 @@
+// Check 1 of docs/plans/street-life-rebuild.md: today's leaves against the staging ones, per kind (the flat map is not rebuilt, #2905).
+//   compare <today cube> <staged cube>
+// Every section of every leaf is decoded. Exit 1 when one cannot be, a total drops by more than 1 %, a leaf's EGID set differs,
+// or a solid's geometry does (its triangle count, solid by solid: #3105 changes a merged solid's record, never its shape).
+using System.Collections.Concurrent;
+using UnitSport.Terrain.Format;
+
+string tc = args[0], sc = args[1];
+var bad = new ConcurrentBag<string>();
+
+// totals by name: [0] today, [1] staged
+var totals = new ConcurrentDictionary<string, long[]>();
+void Add(string name, int side, long n) => Interlocked.Add(ref totals.GetOrAdd(name, _ => new long[2])[side], n);
+
+// the signalised junctions of each side in LV95, to name the ones gone and new (a count alone said 647 -> 642)
+var signals = new[] { new ConcurrentBag<(double E, double N, CubeKey Leaf)>(), new ConcurrentBag<(double E, double N, CubeKey Leaf)>() };
+
+// leaves: the section kinds, the buildings and their EGIDs, per leaf
+var leafEgids = new ConcurrentDictionary<CubeKey, HashSet<uint>[]>();
+// each leaf's solids in order: EGID, triangle floats, kind, storeys, year
+var leafSolids = new ConcurrentDictionary<CubeKey, List<(uint Egid, int Tris, int Kind, int Floors, int Year)>[]>();
+for (int side = 0; side < 2; side++)
+{
+    string dir = side == 0 ? tc : sc;
+    int sd = side;
+    Parallel.ForEach(Directory.GetFiles(dir, "*.cubl"), path =>
+    {
+        foreach (var (key, bytes) in CubeBundle.ReadAllEntries(path))
+        {
+            Add("leaves", sd, 1);
+            // every kind through the game's own reader
+            if (sd == 1)
+                try { CubeLeafContent.Decode(bytes); }
+                catch (Exception e) { bad.Add($"leaf {key}: not readable, {e.GetType().Name}: {e.Message}"); continue; }
+            var (_, table) = CubeLeafCodec.ReadTable(bytes);
+            foreach (var e in table) Add($"leaves with {e.Kind}", sd, 1);
+            var set = leafEgids.GetOrAdd(key, _ => new[] { new HashSet<uint>(), new HashSet<uint>() })[sd];
+            if (CubeLeafCodec.ReadSection(bytes, LeafKind.Buildings) is { } bs)
+            {
+                var b = LeafBuildings.Decode(bs);
+                Add("leaf buildings", sd, b.Buildings.Count);
+                Add("leaf buildings with an exact year (Swiss)", sd, b.Buildings.Count(x => x.Egid != 0 && x.YearBuilt != 0));
+                Add("leaf buildings with a period", sd, b.Periods?.Count ?? 0);
+                lock (set) foreach (var x in b.Buildings) if (x.Egid != 0) set.Add(x.Egid);
+                leafSolids.GetOrAdd(key, _ => new List<(uint, int, int, int, int)>[2])[sd] =
+                    b.Buildings.Select(x => (x.Egid, x.Triangles.Length, (int)x.Kind, (int)x.Floors, (int)x.YearBuilt)).ToList();
+            }
+            if (CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is { } rs)
+            {
+                var t = LeafRoads.Decode(rs);
+                Add("road segments", sd, t.Segments.Count);
+                Add("road segments in a signed zone", sd, t.Segments.Count(g => g.Attributes.Zone != RoadZone.None));
+                Add("road segments with a posted limit", sd, t.Segments.Count(g => g.Attributes.SpeedForward != 0 || g.Attributes.SpeedBackward != 0));
+                Add("road segments with OSM paving", sd, t.Segments.Count(g => g.Attributes.Paving != RoadPaving.Unknown));
+                Add("road segments with an official name", sd, t.Segments.Count(g => g.Attributes.Name != null));
+                Add("junctions", sd, t.Junctions.Count);
+                Add("signals", sd, t.Signals.Count);
+                foreach (var g in t.Signals)
+                {
+                    var (e, n, _) = SwissGeodesy.FromEcef(key.Anchor.ToEcef(g.X, g.Y, g.Z));
+                    signals[sd].Add((e, n, key));
+                }
+                Add("parking bays", sd, t.Parking.Count);
+                Add("leaves with names looked up", sd, (t.Flags & RoadTileFlags.StreetNames) != 0 ? 1 : 0);
+            }
+            if (CubeLeafCodec.ReadSection(bytes, LeafKind.Addresses) is { } ads) Add("entrances", sd, LeafAddresses.Decode(ads).Entrances.Length);
+        }
+    });
+}
+foreach (var (key, s) in leafEgids)
+    if (!s[0].SetEquals(s[1])) bad.Add($"leaf {key}: EGIDs differ ({s[0].Except(s[1]).Count()} gone, {s[1].Except(s[0]).Count()} new)");
+foreach (var name in new[] { "solids with another kind", "solids with other storeys", "solids with another year", "solids with another kind, storeys or year", "leaves with their solids in another order" })
+    Add(name, 1, 0); // shown even when none
+// solid by solid, in the leaf's order: the same EGID and triangle count (a stop otherwise), and what of its record changed
+foreach (var (key, s) in leafSolids)
+{
+    if (s[0] == null || s[1] == null) continue;
+    if (s[0].Count != s[1].Count) { bad.Add($"leaf {key}: {s[0].Count} solids -> {s[1].Count}"); continue; }
+    // a leaf whose solids came out in another order is matched by EGID and size instead (a stop only if those differ)
+    if (!s[0].Select(x => (x.Egid, x.Tris)).SequenceEqual(s[1].Select(x => (x.Egid, x.Tris))))
+    {
+        Add("leaves with their solids in another order", 1, 1);
+        for (int side = 0; side < 2; side++) s[side] = s[side].OrderBy(x => x.Egid).ThenBy(x => x.Tris).ThenBy(x => x.Kind).ThenBy(x => x.Floors).ThenBy(x => x.Year).ToList();
+    }
+    for (int i = 0; i < s[0].Count; i++)
+    {
+        var (a, b) = (s[0][i], s[1][i]);
+        if (a.Egid != b.Egid || a.Tris != b.Tris) { bad.Add($"leaf {key} solid {i}: EGID {a.Egid} -> {b.Egid}, triangle floats {a.Tris} -> {b.Tris}"); continue; }
+        bool kind = a.Kind != b.Kind, floors = a.Floors != b.Floors, year = a.Year != b.Year;
+        if (kind) Add("solids with another kind", 1, 1);
+        if (floors) Add("solids with other storeys", 1, 1);
+        if (year) Add("solids with another year", 1, 1);
+        if (kind || floors || year) Add("solids with another kind, storeys or year", 1, 1);
+    }
+}
+
+// a junction counts as kept when the other side has one within 15 m (a rebuilt junction's centre moves a little)
+for (int side = 0; side < 2; side++)
+{
+    var other = signals[1 - side].ToList();
+    var lone = signals[side].Where(a => !other.Any(b => (a.E - b.E) * (a.E - b.E) + (a.N - b.N) * (a.N - b.N) < 15 * 15))
+        .OrderBy(a => a.E).ThenBy(a => a.N).ToList();
+    foreach (var a in lone.Take(30))
+    {
+        // the nearest on the other side: a few metres more than 15 is a junction laid out again, far is one gone or new
+        double near = other.Count == 0 ? double.NaN : other.Min(b => Math.Sqrt((a.E - b.E) * (a.E - b.E) + (a.N - b.N) * (a.N - b.N)));
+        Console.WriteLine($"[compare] signalised junction {(side == 0 ? "gone" : "new")}: LV95 {a.E:F0},{a.N:F0} (leaf {a.Leaf}), the other side's nearest {near:F0} m away");
+    }
+    if (lone.Count > 30) Console.WriteLine($"[compare] ... {lone.Count - 30} more {(side == 0 ? "gone" : "new")}");
+}
+
+Console.WriteLine($"{"",-48} {"today",12} {"staged",12} {"change",9}");
+foreach (var (name, v) in totals.OrderBy(kv => kv.Key))
+{
+    string ch = v[0] == 0 ? (v[1] == 0 ? "" : "new") : $"{100.0 * (v[1] - v[0]) / v[0]:+0.0;-0.0;0.0} %";
+    Console.WriteLine($"{name,-48} {v[0],12:N0} {v[1],12:N0} {ch,9}");
+    if (v[0] > 0 && v[1] < v[0] * 0.99) bad.Add($"{name} dropped by more than 1 %: {v[0]:N0} -> {v[1]:N0}");
+}
+foreach (var b in bad.OrderBy(x => x).Take(40)) Console.WriteLine("[compare] " + b);
+Console.WriteLine(bad.IsEmpty ? "[compare] RESULT pass" : $"[compare] RESULT FAIL: {bad.Count} findings");
+return bad.IsEmpty ? 0 : 1;

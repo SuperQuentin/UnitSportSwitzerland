@@ -48,28 +48,33 @@ public static class TalkNews
 
     private static readonly Dictionary<NewsKind, string[]> Leads = new()
     {
-        [NewsKind.Weather] = ["By the way, people are talking about the weather{where}.", "The weather{where} has everybody talking, did you notice?"],
-        [NewsKind.Avalanche] = ["By the way, there is talk of avalanches{where}.", "Somebody mentioned the avalanche situation{where}."],
-        [NewsKind.Quake] = ["By the way, people mention an earthquake{where}.", "There is talk of an earthquake{where}, did you hear?"],
-        [NewsKind.Rail] = ["By the way, I heard something about the trains{where}.", "Somebody mentioned the trains{where}."],
-        [NewsKind.Road] = ["By the way, there is talk about the roads{where}.", "Somebody mentioned the roads{where}."],
-        [NewsKind.Fire] = ["By the way, there is talk of a fire{where}.", "Somebody mentioned a fire{where}."],
-        [NewsKind.Accident] = ["By the way, people are talking about an accident{where}.", "Somebody mentioned an accident{where}."],
-        [NewsKind.Police] = ["By the way, people are talking about something the police said{where}.", "Somebody mentioned a police report{where}."],
-        [NewsKind.Event] = ["By the way, people are talking about something that is on{where}.", "Somebody mentioned an event{where}."],
-        [NewsKind.Politics] = ["By the way, people are talking politics{where}, as ever.", "Somebody mentioned politics{where}."],
-        [NewsKind.Other] = ["By the way, there is some news going round{where}.", "Somebody mentioned some news{where}."],
+        [NewsKind.Weather] = ["By the way, people are talking about the weather{where}.", "Oh, and the weather{where} has everybody talking."],
+        [NewsKind.Avalanche] = ["By the way, there is talk of avalanches{where}.", "Oh, and somebody mentioned the avalanche situation{where}."],
+        [NewsKind.Quake] = ["By the way, people mention an earthquake{where}.", "Oh, and there is talk of an earthquake{where}."],
+        [NewsKind.Rail] = ["By the way, I heard something about the trains{where}.", "Oh, and somebody mentioned the trains{where}."],
+        [NewsKind.Road] = ["By the way, there is talk about the roads{where}.", "Oh, and somebody mentioned the roads{where}."],
+        [NewsKind.Fire] = ["By the way, there is talk of a fire{where}.", "Oh, and somebody mentioned a fire{where}."],
+        [NewsKind.Accident] = ["By the way, people are talking about an accident{where}.", "Oh, and somebody mentioned an accident{where}."],
+        [NewsKind.Police] = ["By the way, people are talking about something the police said{where}.", "Oh, and somebody mentioned a police report{where}."],
+        [NewsKind.Event] = ["By the way, people are talking about something that is on{where}.", "Oh, and somebody mentioned an event{where}."],
+        [NewsKind.Politics] = ["By the way, people are talking politics{where}, as ever.", "Oh, and somebody mentioned politics{where}."],
+        [NewsKind.Other] = ["By the way, there is some news going round{where}.", "Oh, and somebody mentioned some news{where}."],
     };
 
-    /// <summary>The lead-in turn: subject and place by hand, the question, and the answer that asks for more at <see cref="TalkTurn.MoreAt"/>.</summary>
+    /// <summary>
+    /// The news remark: subject and place by hand, the question, and the answer that asks for more at <see cref="TalkTurn.MoreAt"/>. A place
+    /// with a figure in it is left out of what a model reads back (<see cref="TalkTurn.Told"/>).
+    /// </summary>
     public static TalkTurn Lead(TalkContext c, NewsEntry e, ulong salt)
     {
         var pool = Leads.GetValueOrDefault(e.Fact.Kind) ?? Leads[NewsKind.Other];
         string where = e.Fact.Where.Length > 0 ? " " + e.Fact.Where : "";
-        string line = pool[(int)(ErrandHash.Mix(salt) % (ulong)pool.Length)].Replace("{where}", where, StringComparison.Ordinal);
+        string text = pool[(int)(ErrandHash.Mix(salt) % (ulong)pool.Length)];
+        string line = text.Replace("{where}", where, StringComparison.Ordinal);
         return new TalkTurn(line, "Did you hear about it?", ["Yes, a little.", "No. What is it about?", "I would rather not hear it."])
         {
             By = TalkBy.News, MoreAt = 1, More = e.Line, NewsId = e.Fact.Id, Beat = "news-lead", Topic = "news",
+            Told = where.Any(char.IsDigit) ? text.Replace("{where}", "", StringComparison.Ordinal) : "",
         };
     }
 

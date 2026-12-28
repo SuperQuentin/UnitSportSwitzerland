@@ -99,6 +99,7 @@ public partial class ConcertRig : Node3D
     private ConcertMusic _music = null!;
     private ConcertPa _pa = null!;
     private ConcertCameras _cameras = null!;
+    private int _stadium = -1;
     private ConcertPerformers _performers = null!;
     private ConcertCrew _crew = null!;
     private MeshInstance3D[] _feeds = Array.Empty<MeshInstance3D>();
@@ -125,6 +126,7 @@ public partial class ConcertRig : Node3D
     private float[] _reach = Array.Empty<float>();
 
     /// <summary>The fastest strobe running now (Hz, 0 when none is fast), its duty, its clock, and what the screens do with it.</summary>
+    internal float StrobeHz => _strobeHz;
     private float _strobeHz, _strobeDuty = 0.1f, _strobeT, _feedLevel = 1f, _screenFlash = -1f;
 
     /// <summary>
@@ -142,6 +144,8 @@ public partial class ConcertRig : Node3D
     {
         Event = e;
         Name = "Concert";
+        // before the players: a duet player draws the lead's move of this frame (#2888)
+        ProcessPriority = -1;
     }
 
     public ConcertRig() : this(ConcertPlanner.Plan(StadiumCatalog.Geneva, 1)) { }
@@ -177,6 +181,7 @@ public partial class ConcertRig : Node3D
         BuildRig();
         // the artists, and the cameras that film them for the screens, this screen and NDI
         _performers = new ConcertPerformers(_plan, _desk);
+        _stadium = StadiumCatalog.All.ToList().IndexOf(Event.Stadium);
         AddChild(_performers);
         _guest = new ConcertGuest(_plan);
         // on the floor the crowd stands on: a stadium's protection floor, an arena's, an open air's slope (#2059)
@@ -333,7 +338,8 @@ public partial class ConcertRig : Node3D
             _feeds[s] = new MeshInstance3D
             {
                 Name = $"Feed{s}", Position = f.Position, Basis = Facing(-f.Home), Visible = false,
-                Mesh = new QuadMesh { Size = new Vector2(f.ScreenSize.X, f.ScreenSize.Y) }, MaterialOverride = feed,
+                // 16:9 as the camera films: a wider wall keeps dark sides rather than stretch the singer (#2597)
+                Mesh = new QuadMesh { Size = new Vector2(Math.Min(f.ScreenSize.X, f.ScreenSize.Y * 16f / 9f), f.ScreenSize.Y) }, MaterialOverride = feed,
             };
             AddChild(_feeds[s]);
             if (s < videoRows.Length && ConcertScreenVideo.For(videoRows[s], f) is { } video)
@@ -373,6 +379,66 @@ public partial class ConcertRig : Node3D
     }
 
     private static int CellsOf(Fixture f) => f.Type.Cells;
+
+    // ---- the video mixer's effects on the camera picture (#2597) -----------------------------------
+
+    private ScreenFxPipeline? _fx;
+    private Texture2D? _feedTexture, _clean;
+    private Audio.Cd.CdInfo? _titled;
+    private int _strobeBar = int.MinValue;
+    private string _title = "";
+
+    /// <summary>The operator's cue for the screens' effect (<see cref="ScreenFx.PickAuto"/>), the same on every peer.</summary>
+    public int ScreenPick { get; set; }
+    /// <summary>The effect on the screens now (a check's and the desk's).</summary>
+    public ScreenFxFrame ScreenEffectNow { get; private set; }
+
+    /// <summary>Which effect the music asks for now (<see cref="ScreenFx"/>), drawn and put on the camera feeds; the program and NDI stay clean.</summary>
+    private void DriveScreenFx(bool onScreens)
+    {
+        // a strobe burst holds the picture clean to the end of its bar (photosensitivity): never back on between its flashes
+        int bar = (int)MathF.Floor(_desk.Beat / 4f);
+        if (_strobeHz > 0f) _strobeBar = bar;
+        if (!onScreens)
+        {
+            ScreenEffectNow = default;
+            _fx?.Idle();
+            // the effect's viewport is gone with its texture: the feeds go back to the camera
+            ShowOnFeeds(null);
+            return;
+        }
+        var song = _music.Song;
+        var input = _desk.FxInput with
+        {
+            Level = (ScreenFxLevel)Core.GameSettings.Current.ConcertScreenFx, Pick = ScreenPick, FaceClose = _cameras.SingerLed,
+            ScreenInShot = _cameras.ScreenInFrame(), Strobe = bar == _strobeBar,
+        };
+        ScreenEffectNow = ScreenFx.At(input);
+        if (_fx == null)
+        {
+            if (ScreenEffectNow.Effect == ScreenEffect.None) return;
+            AddChild(_fx = new ScreenFxPipeline { Name = "ScreenFx", ColourA = Event.Palette[^1], ColourB = Event.Palette[0] });
+        }
+        // the title's words, built when the song changes: the artist and the song by turns
+        if (song != _titled || _title.Length == 0)
+        {
+            _titled = song;
+            _title = song == null ? Event.Artist : $"{Event.Artist} \u00b7 {song.Title}";
+        }
+        var clean = _clean ??= _cameras.ImagTexture;
+        int wide = ConcertCameras.ImagWidth;
+        var show = _fx.Step(clean, new Vector2I(wide, wide * 9 / 16), ScreenEffectNow, input.Beat, _title);
+        ShowOnFeeds(show == clean ? null : show);
+    }
+
+    /// <summary>The effect's picture on the camera feeds, or (null) the camera's own.</summary>
+    private void ShowOnFeeds(Texture2D? want)
+    {
+        if (ReferenceEquals(want, _feedTexture)) return;
+        _feedTexture = want;
+        foreach (var feed in _feeds)
+            if (feed.MaterialOverride is StandardMaterial3D fm) fm.AlbedoTexture = want ?? _cameras.ImagTexture;
+    }
 
     /// <summary>A basis whose −Z looks along <paramref name="dir"/> (what a screen or a cell faces).</summary>
     private static Basis Facing(Vector3 dir)
@@ -427,6 +493,26 @@ public partial class ConcertRig : Node3D
     /// </summary>
     internal double HeardSongTime() => _music.SongTime < 0 ? -1 : Avatar.HeardClock.Time(_music.SongTime, _music.HeardDelay);
 
+    /// <summary>
+    /// The artists whose lead a duet at <paramref name="world"/> can dance with (#2888): a playing stage with that place on its deck.
+    /// Null anywhere else, in a blackout, and at a jazz quartet.
+    /// </summary>
+    internal static ConcertPerformers? DuetAt(Vector3 world)
+    {
+        foreach (var rig in Live.Values)
+            if (rig._performers is { LeadDanceNow: not null } artists && rig.IsInsideTree() && rig.OnDeck(world))
+                return artists;
+        return null;
+    }
+
+    private bool OnDeck(Vector3 world)
+    {
+        var local = ToLocal(world);
+        var d = new Vector2(local.X, local.Z) - _plan.Origin;
+        var fwd = _plan.Forward;
+        return _guest.Deck.Contains(d.Dot(new Vector2(-fwd.Y, fwd.X)), d.Dot(fwd), local.Y - Event.DeckHeight, 0.7f);
+    }
+
     public override void _Process(double delta)
     {
         double now = Net.ClockSync.ServerNow;
@@ -434,7 +520,13 @@ public partial class ConcertRig : Node3D
         _desk.Music = _music.Step(now, ShowOn());
         if (ExternalLive)
             for (int u = 0; u < _external.Length; u++) _external[u].CopyTo(p.Universes[u], 0);
-        else _desk.Write(ShowOn() ? now % 86400.0 : -1.0);
+        else
+        {
+            // what the screens' source reads; an outside console's own clip channel stands (above)
+            _desk.Feel = _music.Song is { } sung && _music.SongTime >= 0 ? Audio.Cd.SongMoodReader.SectionFeel(sung, _music.SongTime) : Audio.Cd.SongFeel.Neutral;
+            _desk.ScreenHeld = ScreenFx.HeldShows(ScreenPick, (ScreenFxLevel)Core.GameSettings.Current.ConcertScreenFx);
+            _desk.Write(ShowOn() ? now % 86400.0 : -1.0);
+        }
         // the song's loudness rides the master: a quiet bridge dims the rig a little
         float master = Math.Clamp(_desk.Master, 0f, 1f) * (_desk.Music is { } song ? 0.6f + 0.4f * song.Level : 1f);
         _sfx.Step(now);
@@ -454,8 +546,10 @@ public partial class ConcertRig : Node3D
         else _motorsSet = false;   // back in range the motors start from the DMX, not from where they stopped
         _strobeT = t;
         bool flash = _strobeHz > 0f && (t * _strobeHz) % 1f < _strobeDuty;
-        // the screens under a strobe: dim between the flashes, washed out on each (the camera feeds too)
-        float feedLevel = _strobeHz <= 0f ? 1f : flash ? 1.6f : 0.3f;
+        // the screens under a strobe: dim between the flashes, washed out on each (the camera feeds too); steady for a player
+        // who turned the screen effects down (photosensitivity)
+        bool steady = Core.GameSettings.Current.ConcertScreenFx != (int)ScreenFxLevel.Full;
+        float feedLevel = _strobeHz <= 0f || steady ? 1f : flash ? 1.6f : 0.3f;
         if (MathF.Abs(feedLevel - _feedLevel) > 0.01f)
         {
             _feedLevel = feedLevel;
@@ -475,7 +569,7 @@ public partial class ConcertRig : Node3D
             if (_feeds[s].Visible != camera)
             {
                 _feeds[s].Visible = camera;
-                if (camera && _feeds[s].MaterialOverride is StandardMaterial3D m) m.AlbedoTexture = _cameras.ImagTexture;
+                if (camera && _feeds[s].MaterialOverride is StandardMaterial3D m) m.AlbedoTexture = _feedTexture ?? _cameras.ImagTexture;
             }
             if (_pixelNodes[s].Visible != (!camera && !video)) _pixelNodes[s].Visible = !camera && !video;
             imag |= camera;
@@ -491,17 +585,25 @@ public partial class ConcertRig : Node3D
             _guest.Step(this, voiceOf != null && voiceT >= 0 && VocalMaps.For(voiceOf).SungAt(voiceT), dt);
             _desk.GuestAt = _cameras.GuestAt = _performers.GuestAt = _guest.At;
             _desk.GuestAttention = _cameras.GuestAttention = _performers.GuestAttention = _guest.Attention;
+            _cameras.GuestPeer = _guest.Peer;
+            _performers.GuestId = _guest.Active ? (ulong)_guest.Id : 0;
+            _performers.Use = ConcertMotion.UseAt(_stadium);
             _performers.Step(_strobeHz, _strobeT, CrowdSong?.Song ?? _music.Song, CrowdSong?.Time ?? HeardSongTime(), dt);
+            _desk.LeadAt = _performers.LeadAt;   // the desk aims its key where the lead now stands
         }
-        else if (_guest.Active || _desk.GuestAt != null)
+        else if (_guest.Active || _desk.GuestAt != null || _desk.LeadAt != null || _performers.LeadDanceNow != null)
         {
+            _desk.LeadAt = null;
+            _performers.EndDuet();
             // out of range or the show over: nobody is picked out, and the desk, the cameras and the lead stop reading the last guest
             _guest.Reset();
             _desk.GuestAt = _cameras.GuestAt = _performers.GuestAt = null;
             _desk.GuestAttention = _cameras.GuestAttention = _performers.GuestAttention = 0f;
         }
         _cameras.ImagWanted = imag && near;
+        _cameras.Watched = near || ConcertCameras.ProgramWanted > 0;
         _cameras.Step(now % 86400.0);
+        DriveScreenFx(imag && near);
         if (near) _crew.Step(ShowOn() || ExternalLive, dt);
         // the PA bounces on the kick
         if (near)

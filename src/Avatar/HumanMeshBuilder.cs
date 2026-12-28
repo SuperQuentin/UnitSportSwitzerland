@@ -158,6 +158,10 @@ public sealed record HumanPalette(
             Helmet = Color.FromHsv(hue, 0.25f, 0.95f),
         }).With(Appearance.For(index)) with { Fursuit = FursuitRegistry.For(index) };
     }
+
+    /// <summary>Somebody no player is (a guest, a shopkeeper): <see cref="ForRider"/>, in everyday colours in the realistic styles.</summary>
+    public static HumanPalette ForStranger(int index) =>
+        HumanMeshBuilder.RealFigures == HumanMeshBuilder.RealNone ? ForRider(index) : ForRider(index) with { Jersey = StreetPeople.RealTop(index) };
 }
 
 /// <summary>
@@ -213,12 +217,20 @@ public enum Headwear
 /// <para>
 /// Singing along (#2501): <paramref name="Mic"/> (0..1) lays the figure's right hand, with the microphone, over
 /// whatever the move does with it, up at the mouth; <paramref name="MicLow"/> (0..1) lowers it a little to the
-/// chest between sung phrases, and the free hand gestures. 0 leaves the move's own arms.
+/// chest between sung phrases, and the free hand gestures. 0 leaves the move's own arms. <paramref name="MicOther"/>
+/// puts it in the rig's right hand, <paramref name="MicPass"/> (0..1) brings both hands to it in front of the chest to
+/// change it over, <paramref name="MicSeen"/> has a tracked pose's own arm carry it (#3058).
+/// </para>
+///
+/// <para>
+/// The bounce on the beat (#2597): <paramref name="Bounce"/> is how far down the body is now, m, the feet where they
+/// are and the knees giving. It applies at any <paramref name="Weight"/>.
 /// </para>
 /// </summary>
 public readonly record struct DanceParams(Audio.Cd.MusicStyle Style, int Move, float BeatPhase, float BarPhase, int Bar, float Weight,
     int PrevMove = -1, float MoveBlend = 1f, float Level = 0.8f, float Kick = 0f, int Section = 1, float Bpm = 0f,
-    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f, Vector3 MicAt = default);
+    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f, Vector3 MicAt = default, float Bounce = 0f, bool TwoHands = false,
+    bool MicOther = false, float MicPass = 0f, bool MicSeen = false);
 
 /// <summary>
 /// A low-poly human, built from tubes and boxes at roughly 1.78 m.
@@ -289,7 +301,7 @@ public static partial class HumanMeshBuilder
         // a skirt with no measured wind still feels the stride's own (#251)
         if (palette.Wind == Vector3.Zero && speed > 0.05f && Flutters(palette.Outfit))
             palette = palette with { Wind = new Vector3(0, 0, -speed) };
-        AppendRig(scratch, palette, ApplyPoint(ApplyVr(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), vr), point),
+        AppendRig(scratch, palette, ApplyPoint(ApplyVr(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), vr), point, PointReach(RealTier(palette, RealFigures))),
             includeLegs: true, helmet, hat);
         return into == null ? scratch.Build() : scratch.BuildInto(into);
     }
@@ -306,13 +318,13 @@ public static partial class HumanMeshBuilder
     /// along that way and the hand bends at it, so the finger comes in from in front of the screen
     /// rather than along the forearm from the shoulder, behind it.
     /// </summary>
-    private static Rig ApplyPoint(Rig rig, Pointing? point)
+    private static Rig ApplyPoint(Rig rig, Pointing? point, float finger = FingerReach)
     {
         if (point is not { } p || p.Dir.LengthSquared() < 1e-6f) return rig;
         var tip = Author(p.Tip);
         var along = Author(p.Dir).Normalized();
         float reach = (UpperArmLength + ForearmLength) * 0.98f;
-        var wrist = Reach(rig.ShoulderR, tip - along * FingerReach, reach);
+        var wrist = Reach(rig.ShoulderR, tip - along * finger, reach);
         var elbow = Limb.Solve(rig.ShoulderR, wrist, UpperArmLength, ForearmLength, new Vector3(0.6f, -0.6f, -0.2f));
         return rig with { ElbowR = elbow, WristR = wrist, PointDirR = along };
     }
@@ -550,8 +562,9 @@ public static partial class HumanMeshBuilder
     /// </para>
     /// </summary>
     public static GaitMounts MountsFor(float speed, float phase,
-        ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, DanceParams? dance = null, VrArms? vr = null, HandHold? hold = null, float breath = 0f) =>
-        MountsForRig(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend, breath), hold), vr));
+        ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, DanceParams? dance = null, VrArms? vr = null, HandHold? hold = null, InstrumentPlay? instrument = null,
+        StageStep? step = null, float breath = 0f, TrackedPose? tracked = null) =>
+        MountsForRig(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance, step, tracked), arm, armBlend, breath), hold), instrument), vr));
 
     /// <summary>
     /// Mounts for a fixed (non-gait) pose — a cyclist, who does not run, still needs a head to
@@ -1700,6 +1713,17 @@ public static partial class HumanMeshBuilder
     public static ShaderMaterial FigureMaterial() =>
         _figureMaterial ??= Styles.StyleKit.Material(Styles.MaterialRole.Figure);
 
+    /// <summary>
+    /// The bodies of vehicles, their parts and machines (never who sits in them: that is <see cref="FigureMaterial"/>). The
+    /// figures' shader in PS1 and Cartoon; lacquer, metal, rubber and panes told apart in the realistic styles (#2733).
+    /// <paramref name="plain"/>: what wore <see cref="Material"/> before, and looks the same there in PS1 and Cartoon.
+    /// </summary>
+    public static ShaderMaterial VehicleMaterial(bool plain = false) => plain
+        ? _vehiclePlain ??= Styles.StyleKit.Material(Styles.MaterialRole.VehiclePlain)
+        : _vehicleMaterial ??= Styles.StyleKit.Material(Styles.MaterialRole.Vehicle);
+
+    private static ShaderMaterial? _vehicleMaterial, _vehiclePlain;
+
     // =====================================================================================
     // Dance layer. The spec (conventions, every move's joint formulas, moving variants) is
     // docs/notes/avatar/dance-moves.md; this is its implementation, written so a frame costs
@@ -1730,6 +1754,10 @@ public static partial class HumanMeshBuilder
         BodyRoll, Charleston, Skank, AirDrums, Shuffle, Wop,
         // #2501: singing along, and the special moves of a new best (HumanMeshBuilder.Sing.cs)
         Sing, SpinJump, KneeSlide, StarJump,
+        // #2597: a performer's stage moves (HumanMeshBuilder.StageMoves.cs), in StageMove's order
+        StageStrut, StageNod, StagePointOut, StageReachUp, StageArmSweep, StageHandToHeart, StageOverheadWave, StageOverheadClap,
+        StageMicToCrowd, StageConduct, StageLookToBand, StageStepTouch, StageGrapevine, StageLean, StageCrouch, StageKneel, StageSpin,
+        StageJump, StageBow,
         // #495: fist fights (HumanMeshBuilder.Fight.cs); keep them last, Channels skips the groove from FightStand on
         FightStand, FightGuardHigh, FightCrouch, FightGuardLow, FightAir, FightHit, FightDazed, FightVictory,
         FightBlockStun, FightJab, FightKick, FightLowJab, FightSweep, FightJumpKick, FightUppercut,
@@ -1851,12 +1879,16 @@ public static partial class HumanMeshBuilder
     // ---- the pipeline ------------------------------------------------------------------
 
     /// <summary>The rig after the gait, before the item arms: the gait rig plus the beat-driven dance.</summary>
-    private static Rig GaitWithDance(float speed, float phase, in DanceParams? dance)
+    private static Rig GaitWithDance(float speed, float phase, in DanceParams? dance, in StageStep? step = null, TrackedPose? tracked = null)
     {
-        var rig = GaitRig(speed, phase);
+        // a performer's steps on a stage (#2597) take the place of the walk: the feet where the music put them
+        var rig = step is { } s ? StageGaitRig(s) : GaitRig(speed, phase);
         if (dance is { } d && d.Weight > 0.001f)
-            rig = ApplyDance(rig, d, Mathf.Clamp(Mathf.Max(0f, speed) / 0.6f, 0f, 1f));
-        return rig;
+            rig = ApplyDance(rig, d, step?.Moving ?? Mathf.Clamp(Mathf.Max(0f, speed) / 0.6f, 0f, 1f));
+        // a singer's bounce on the beat (#2597), under whatever the walk and the move do
+        if (dance is { Bounce: > 0f } b) rig = Bounced(rig, b.Bounce);
+        // a tracked performance over all of it, as much as was seen
+        return ApplyTracked(rig, tracked, dance);
     }
 
     /// <summary>
@@ -1906,6 +1938,7 @@ public static partial class HumanMeshBuilder
     {
         if (index == GroupPogo) return DanceMove.Pogo;
         if (index == GroupJump) return DanceMove.JumpTogether;
+        if (index >= StageMoves) return StageResolve((Concert.StageMove)(index - StageMoves));
         if (index >= SwordMoves) return DanceMove.SwordPose;
         if (index >= SchwingMoves) return SchwingResolve(index - SchwingMoves);
         if (index >= AuraMoves) return AuraResolve(index - AuraMoves);
@@ -1920,8 +1953,9 @@ public static partial class HumanMeshBuilder
     {
         var ch = Channels(move, t, mv, d.Bpm);
         if (flow < 1f) ch = Mix(Channels(prev, t, mv, d.Bpm), ch, flow);
+        if (d.TwoHands) BothHands(ref ch, move, t);
         Feel(ref ch, d);
-        ch.Mic = d.Mic; ch.MicLow = d.MicLow; ch.MicAt = d.MicAt; ch.Wave = t.D;
+        ch.Mic = d.Mic; ch.MicLow = d.MicLow; ch.MicAt = d.MicAt; ch.MicOther = d.MicOther; ch.MicPass = d.MicPass; ch.Wave = t.D;
         return Compose(rig, ch, we, mv);
     }
 
@@ -2043,9 +2077,15 @@ public static partial class HumanMeshBuilder
         public float Theta, Phi, Psi, ThN, PhH, ShL, ShR;
         public float ArmBlend;
         /// <summary>The microphone laid over the item hand (<see cref="DanceParams.Mic"/>, #2501), its lowering, and the free hand's wave.</summary>
-        public float Mic, MicLow, Wave;
+        public float Mic, MicLow, MicPass, Wave;
+        public bool MicOther;
         /// <summary>Where the grille is held from the human mouth for the head worn (<see cref="HumanMeshBuilder.MicAtFor"/>); zero is the default aim.</summary>
         public Vector3 MicAt;
+        /// <summary>A stage move's own place for the microphone (#2597): how far it has gone there, and where the grille goes from its shoulder.</summary>
+        public float MicOut;
+        public Vector3 MicTo;
+        /// <summary>The free hand is the move's: no gesture laid over it while the microphone is down.</summary>
+        public float OwnHand;
         public ArmAim ArmL, ArmR;
         public Vector3 AnkleL, AnkleR, ToeL, ToeR;
     }
@@ -2059,7 +2099,10 @@ public static partial class HumanMeshBuilder
         r.Psi = Mathf.Lerp(a.Psi, b.Psi, t); r.ThN = Mathf.Lerp(a.ThN, b.ThN, t);
         r.PhH = Mathf.Lerp(a.PhH, b.PhH, t); r.ShL = Mathf.Lerp(a.ShL, b.ShL, t);
         r.ShR = Mathf.Lerp(a.ShR, b.ShR, t); r.ArmBlend = Mathf.Lerp(a.ArmBlend, b.ArmBlend, t);
-        r.MicAt = b.MicAt; r.Mic = Mathf.Lerp(a.Mic, b.Mic, t); r.MicLow = Mathf.Lerp(a.MicLow, b.MicLow, t); r.Wave = Mathf.Lerp(a.Wave, b.Wave, t);
+        r.MicAt = b.MicAt; r.MicOther = b.MicOther; r.MicPass = Mathf.Lerp(a.MicPass, b.MicPass, t); r.Mic = Mathf.Lerp(a.Mic, b.Mic, t); r.MicLow = Mathf.Lerp(a.MicLow, b.MicLow, t); r.Wave = Mathf.Lerp(a.Wave, b.Wave, t);
+        r.MicOut = Mathf.Lerp(a.MicOut, b.MicOut, t); r.OwnHand = Mathf.Lerp(a.OwnHand, b.OwnHand, t);
+        // one side may have no place of its own: keep the other's rather than passing through the shoulder
+        r.MicTo = a.MicOut <= 0f ? b.MicTo : b.MicOut <= 0f ? a.MicTo : a.MicTo.Lerp(b.MicTo, t);
         r.ArmL = MixArm(a.ArmL, b.ArmL, t); r.ArmR = MixArm(a.ArmR, b.ArmR, t);
         r.AnkleL = a.AnkleL.Lerp(b.AnkleL, t); r.AnkleR = a.AnkleR.Lerp(b.AnkleR, t);
         r.ToeL = a.ToeL.Lerp(b.ToeL, t); r.ToeR = a.ToeR.Lerp(b.ToeR, t);
@@ -2256,7 +2299,8 @@ public static partial class HumanMeshBuilder
         SolveArm(ch.ArmR, 1f, sp, shoulderR, kneeR, hip, neck, headBase, headTop,
             rig.ShoulderR, rig.ElbowR, rig.WristR, bl, out var elbowR, out var wristR);
 
-        if (ch.Mic > 0.001f) MicArms(ch.Mic * we, ch.MicLow, ch.MicAt, ch.Wave, sp, shoulderL, shoulderR, hip, neck, chest, headBase, headTop, ref elbowL, ref wristL, ref elbowR, ref wristR);
+        if (ch.Mic > 0.001f) MicArms(ch.Mic * we, ch.MicLow, ch.MicAt, ch.Wave, sp, shoulderL, shoulderR, hip, neck, chest, headBase, headTop, ref elbowL, ref wristL, ref elbowR, ref wristR,
+            ch.MicOut * we, ch.MicTo, ch.OwnHand, ch.MicOther, ch.MicPass);
 
         return new Rig(
             HeadTop: headTop, HeadBase: headBase, Neck: neck,
@@ -2447,6 +2491,7 @@ public static partial class HumanMeshBuilder
             case DanceMove.SpinJump: SpinJump(ref ch, t, mv); break;
             case DanceMove.KneeSlide: KneeSlide(ref ch, t, mv); break;
             case DanceMove.StarJump: StarJump(ref ch, t, mv); break;
+            case >= DanceMove.StageStrut and <= DanceMove.StageBow: EvalStage(move, t, mv, ref ch); break;
             // a floor move's channels (only asked for when walking, or mixing): its toprock
             case DanceMove.Toprock or DanceMove.BreakDown or DanceMove.BreakWindmill or DanceMove.BreakHeadspin:
                 Toprock(ref ch, t, mv); break;

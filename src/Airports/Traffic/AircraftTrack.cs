@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using UnitSport.Airports.Bridges;
 using System.Linq;
 
 namespace UnitSport.Airports.Traffic;
@@ -50,8 +51,48 @@ public sealed class AircraftTrack
     /// <summary>What it has for later than <paramref name="t"/>.</summary>
     public IEnumerable<AircraftSample> After(double t) => _s.Where(s => s.T > t);
 
+    /// <summary>Counts what was new in the samples: the same said again is not.</summary>
+    public int Changes { get; private set; }
+
+    /// <summary>It stands at <paramref name="t"/>, and will until <see cref="Changes"/> says otherwise.</summary>
+    public bool Rests(double t)
+    {
+        if (_s.Count == 0 || t < _s[0].T) return false;
+        // the last one said by then: those before it, from when it still moved, may be here yet
+        int at = 0;
+        while (at + 1 < _s.Count && _s[at + 1].T <= t) at++;
+        if (_s[at] is not { Vx: 0, Vy: 0, Vz: 0 }) return false;
+        for (int i = at + 1; i < _s.Count; i++)
+            if (!_s[i].SameAs(_s[at])) return false;
+        return true;
+    }
+
+    /// <summary>The first sample of where it last came to rest: its time is when. Null before it did.</summary>
+    public AircraftSample? Rest { get; private set; }
+    /// <summary>When it left there; infinite while it has not.</summary>
+    public double Left { get; private set; } = double.PositiveInfinity;
+
+    /// <summary>Since when it stands where it stands at <paramref name="t"/>; null: it is on the move.</summary>
+    public double? StoodSince(double t) => Rest is { } r && t >= r.T && t < Left ? r.T : null;
+
+    private void Rested(in AircraftSample s)
+    {
+        if (s is not { Vx: 0, Vy: 0, Vz: 0 })
+        {
+            if (Rest is { } from && s.T > from.T && s.T < Left) Left = s.T;
+            return;
+        }
+        if (Rest is not { } r) { Rest = s; return; }
+        bool same = Math.Abs(r.X - s.X) < 0.05f && Math.Abs(r.Y - s.Y) < 0.05f;
+        // (they come out of order: one from before it left is no new stop)
+        if (same && s.T < Left) { if (s.T < r.T) Rest = s; }
+        else if (s.T > r.T && s.T > Left || !same && s.T > r.T) (Rest, Left) = (s, double.PositiveInfinity);
+    }
+
     public void Add(in AircraftSample s)
     {
+        Rested(s);
+        if (_s.Count == 0 || !s.SameAs(_s[^1])) Changes++;
         int i = _s.Count;
         while (i > 0 && _s[i - 1].T > s.T) i--;
         if (i > 0 && _s[i - 1].T == s.T) { _s[i - 1] = s; return; }
@@ -95,8 +136,15 @@ public sealed class AircraftTrack
     }
 }
 
-/// <summary>What an aircraft is, told once: its number at the airport, how large it is drawn, and whose it is.</summary>
-public readonly record struct AircraftCard(ushort Number, float Scale, string Type, string Airline, string Callsign);
+/// <summary>
+/// What an aircraft is, told once: its number at the airport, the type that flies, whose colours it has, its flight. And what its stand's
+/// jet bridge was last told (#424), for which the card is told again: with the clock that is where the bridge is, also for who comes in the
+/// middle of it.
+/// </summary>
+/// <param name="Type">ICAO designator; <c>AircraftTypes.For</c> says what it is drawn as.</param>
+/// <param name="Body">The body it came in from another airport (#2935), empty for one that has none yet.</param>
+/// <param name="Airline"><c>AirlineSchemes.CodeOf</c>: empty for one with no colours of its own here.</param>
+public readonly record struct AircraftCard(ushort Number, string Type, string Airline, string Callsign, BridgeOrder? Bridge = null, string Body = "");
 
 /// <summary>The bytes of <c>World/AirTraffic</c> (#2606). Little endian; positions in the site's plane, times on the flights' clock.</summary>
 public static class AircraftWire
@@ -106,6 +154,14 @@ public static class AircraftWire
     private const int Header = 1 + 1 + 8 + 1;
     /// <summary>What still goes in one unreliable packet.</summary>
     public const int MostInPacket = (1200 - Header) / SampleBytes;
+
+    /// <summary>How many of the samples go in one packet: as many as fit, and whose times are within what it can say after its first.</summary>
+    public static int Together(IReadOnlyList<(ushort Number, AircraftSample S)> samples, int from)
+    {
+        int n = 1;
+        while (n < MostInPacket && from + n < samples.Count && samples[from + n].S.T - samples[from].S.T is >= 0 and < 1000) n++;
+        return n;
+    }
 
     /// <param name="airport">Its index in the server's list.</param>
     /// <param name="epoch">Counts the times the airport started anew: numbers of another epoch are other aircraft.</param>
@@ -173,7 +229,7 @@ public static class AircraftWire
     {
         var sb = new System.Text.StringBuilder();
         foreach (var c in cards)
-            sb.Append(FormattableString.Invariant($"{c.Number}\t{c.Scale}\t{Plain(c.Type)}\t{Plain(c.Airline)}\t{Plain(c.Callsign)}\n"));
+            sb.Append(FormattableString.Invariant($"{c.Number}\t{Plain(c.Type)}\t{Plain(c.Airline)}\t{Plain(c.Callsign)}\t{(c.Bridge is { } b ? $"{(b.Out ? '+' : '-')}{b.At:R}" : "")}\t{Plain(c.Body)}\n"));
         return sb.ToString();
         static string Plain(string s) => s.Replace('\t', ' ').Replace('\n', ' ');
     }
@@ -183,9 +239,9 @@ public static class AircraftWire
         var l = new List<AircraftCard>();
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            if (line.Split('\t') is { Length: 5 } c && ushort.TryParse(c[0], System.Globalization.NumberStyles.None, inv, out var n)
-                && float.TryParse(c[1], System.Globalization.NumberStyles.Float, inv, out float scale) && scale is > 0.05f and < 5f)
-                l.Add(new AircraftCard(n, scale, c[2], c[3], c[4]));
+            if (line.Split('\t') is { Length: 6 } c && ushort.TryParse(c[0], System.Globalization.NumberStyles.None, inv, out var n))
+                l.Add(new AircraftCard(n, c[1], c[2], c[3],
+                    c[4].Length > 1 && double.TryParse(c[4].AsSpan(1), System.Globalization.NumberStyles.Float, inv, out double at) && double.IsFinite(at) ? new BridgeOrder(at, c[4][0] == '+') : null, c[5]));
         return l;
     }
 }

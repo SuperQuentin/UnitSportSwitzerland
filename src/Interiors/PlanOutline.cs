@@ -33,6 +33,89 @@ public static class PlanOutline
     public static List<RectPlan>? Wings(Building b, Vector2 center, Vector2 axisU, float width, float depth) =>
         Grid(b, center, axisU, width, depth, Cell) is { } grid ? Peel(grid, width, depth) : null;
 
+    /// <summary>The most wings looked at for one on a street (#3024), and the widest gap in the solid a wing is lengthened across to meet one, m.</summary>
+    public const int MaxStreetWings = 7;
+    public const float Bridge = 12f;
+    /// <summary>What became of each small wing, for the survey's <c>--why</c>; null: not asked.</summary>
+    [ThreadStatic] internal static List<string>? StreetWingNotes;
+
+    /// <summary>
+    /// <see cref="Wings"/> with the smaller ones past <see cref="MaxWings"/> that <paramref name="onStreet"/> says stand on a street (#3024),
+    /// or null when there is none. With four, the 10 x 42 m of one of Rue des Eaux-Vives' blocks (150 x 90 m) that stand on that
+    /// street were planned as nothing, and no shop could be behind their wall. A wing no other touches is met by one whose end
+    /// faces it across solid building; one that cannot be met is left out.
+    /// </summary>
+    public static List<RectPlan>? StreetWings(Building b, Vector2 center, Vector2 axisU, float width, float depth, Func<RectPlan, bool> onStreet)
+    {
+        if (Grid(b, center, axisU, width, depth, Cell) is not { } grid || Peel(grid, width, depth, MaxStreetWings, MinWing, 0.1f) is not { } all || all.Count <= MaxWings) return null;
+        var wings = all.Take(MaxWings).ToList();
+        foreach (var w in all.Skip(MaxWings))
+        {
+            bool street = onStreet(w), met = street && (wings.Any(o => Touch(o, w)) || Meet(grid, wings, w, width, depth));
+            if (met) wings.Add(w);
+            StreetWingNotes?.Add(FormattableString.Invariant($"{w.X1 - w.X0:F1}x{w.Z1 - w.Z0:F1} at {w.X0:F1},{w.Z0:F1}: {(met ? "added" : street ? "nothing to join it to" : "on no street")}"));
+        }
+        return wings.Count > MaxWings ? wings : null;
+    }
+
+    private const float Joint = 3.5f;   // the least two wings share for a way between them
+
+    private static bool Touch(RectPlan a, RectPlan b)
+    {
+        float x = Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0), z = Math.Min(a.Z1, b.Z1) - Math.Max(a.Z0, b.Z0);
+        return Math.Abs(x) < 0.05f && z >= Joint || Math.Abs(z) < 0.05f && x >= Joint;
+    }
+
+    /// <summary>Lengthens the nearest wing whose whole end faces <paramref name="to"/> up to it, where the roof covers most of the gap (the rooms are cut to the outline after).</summary>
+    private static bool Meet(bool[,] grid, List<RectPlan> wings, RectPlan to, float width, float depth)
+    {
+        int best = -1;
+        float nearest = Bridge;
+        RectPlan grown = to;
+        for (int k = 0; k < wings.Count; k++)
+        {
+            var w = wings[k];
+            RectPlan gap, longer;
+            float d;
+            if (Math.Min(w.Z1, to.Z1) - Math.Max(w.Z0, to.Z0) is var sz && sz >= Joint && sz >= 0.8f * (w.Z1 - w.Z0))
+            {
+                bool left = to.X1 <= w.X0;
+                if (!left && to.X0 < w.X1) continue;
+                d = left ? w.X0 - to.X1 : to.X0 - w.X1;
+                gap = left ? new RectPlan(to.X1, w.Z0, w.X0, w.Z1) : new RectPlan(w.X1, w.Z0, to.X0, w.Z1);
+                longer = left ? new RectPlan(to.X1, w.Z0, w.X1, w.Z1) : new RectPlan(w.X0, w.Z0, to.X0, w.Z1);
+            }
+            else if (Math.Min(w.X1, to.X1) - Math.Max(w.X0, to.X0) is var sx && sx >= Joint && sx >= 0.8f * (w.X1 - w.X0))
+            {
+                bool before = to.Z1 <= w.Z0;
+                if (!before && to.Z0 < w.Z1) continue;
+                d = before ? w.Z0 - to.Z1 : to.Z0 - w.Z1;
+                gap = before ? new RectPlan(w.X0, to.Z1, w.X1, w.Z0) : new RectPlan(w.X0, w.Z1, w.X1, to.Z0);
+                longer = before ? new RectPlan(w.X0, to.Z1, w.X1, w.Z1) : new RectPlan(w.X0, w.Z0, w.X1, to.Z0);
+            }
+            else continue;
+            float covered = Covered(grid, gap, width, depth);
+            StreetWingNotes?.Add(FormattableString.Invariant($"wing {(char)('A' + k)} is {d:F1} m from the next, {covered:P0} of it solid"));
+            if (d >= nearest || covered < 0.7f) continue;
+            if (wings.Where((_, i) => i != k).Any(o => o.X0 < gap.X1 - 0.01f && gap.X0 < o.X1 - 0.01f && o.Z0 < gap.Z1 - 0.01f && gap.Z0 < o.Z1 - 0.01f)) continue;
+            (nearest, best, grown) = (d, k, longer);
+        }
+        if (best < 0) return false;
+        wings[best] = grown;
+        return true;
+    }
+
+    private static float Covered(bool[,] grid, RectPlan r, float width, float depth)
+    {
+        int i0 = Math.Max(0, (int)MathF.Round((r.X0 + width / 2) / Cell)), i1 = Math.Min(grid.GetLength(0), (int)MathF.Round((r.X1 + width / 2) / Cell));
+        int j0 = Math.Max(0, (int)MathF.Round((r.Z0 + depth / 2) / Cell)), j1 = Math.Min(grid.GetLength(1), (int)MathF.Round((r.Z1 + depth / 2) / Cell));
+        int n = 0;
+        for (int i = i0; i < i1; i++)
+            for (int j = j0; j < j1; j++)
+                if (grid[i, j]) n++;
+        return n / (float)Math.Max(1, (i1 - i0) * (j1 - j0));
+    }
+
     /// <summary>Cells of the fine grid the outline is traced on (#1290).</summary>
     public const float FineCell = 0.25f;
     /// <summary>How far a traced edge may stray from the cells' staircase: an angled facade is one edge again.</summary>
@@ -261,21 +344,21 @@ public static class PlanOutline
     {
         int nx = g.GetLength(0), nz = g.GetLength(1);
         var height = new int[nx];
+        var stack = new int[nx + 1];   // one array for every row (#2844)
         (int, int, int, int)? best = null;
         int bestArea = 0;
         for (int j = 0; j < nz; j++)
         {
             for (int i = 0; i < nx; i++) height[i] = g[i, j] ? height[i] + 1 : 0;
             // every run of columns at least as tall as each one, by a stack
-            var stack = new Stack<int>();
+            int held = 0;
             for (int i = 0; i <= nx; i++)
             {
                 int hgt = i == nx ? 0 : height[i];
-                while (stack.Count > 0 && height[stack.Peek()] >= hgt)
+                while (held > 0 && height[stack[held - 1]] >= hgt)
                 {
-                    int top = stack.Pop();
-                    int h = height[top];
-                    int i0 = stack.Count == 0 ? 0 : stack.Peek() + 1;
+                    int h = height[stack[--held]];
+                    int i0 = held == 0 ? 0 : stack[held - 1] + 1;
                     int w = i - i0;
                     if (h >= min && w >= min && h * w > bestArea)
                     {
@@ -283,7 +366,7 @@ public static class PlanOutline
                         best = (i0, j - h + 1, i, j + 1);
                     }
                 }
-                stack.Push(i);
+                stack[held++] = i;
             }
         }
         return best;

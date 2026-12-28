@@ -228,6 +228,20 @@ public static class LeafRoads
         LeafPack.CheckKind(s, LeafKind.Roads, Version);
         return RoadCodec.DecodeBody(LeafPack.Unpack(s.Payload), s.Version, (RoadTileFlags)s.Flags);
     }
+
+    /// <summary>A copy to change, with what no file has: the leaf's profile and how thick a bridge's deck may be (<see cref="RoadSegment.Slab"/>).</summary>
+    public static RoadTile Copy(RoadTile tile)
+    {
+        var copy = Decode(Encode(tile));
+        copy.Profile = tile.Profile;
+        for (int i = 0; i < copy.Segments.Count; i++)
+            if (tile.Segments[i].Slab != 0)
+            {
+                var s = copy.Segments[i];
+                copy.Segments[i] = new() { Class = s.Class, Surface = s.Surface, Flags = s.Flags, Width = s.Width, Points = s.Points, Attributes = s.Attributes, Rail = s.Rail, Slab = tile.Segments[i].Slab };
+            }
+        return copy;
+    }
 }
 
 /// <summary>Buildings: <see cref="BuildingCodec.EncodeBody"/>, Brotli; triangles in the anchor frame.</summary>
@@ -303,6 +317,33 @@ public static class LeafFields
 }
 
 /// <summary>
+/// Addresses (#2707): the building entrances of <see cref="AddressFormat"/> (street names once each, then EGID, street, number,
+/// point), Brotli, the points (x, z) in the anchor frame. A leaf holds every entrance on it and up to <see cref="MarginM"/> past
+/// it: a street that leaves the leaf is named by the houses along it. The tile's name is none (<c>default</c>).
+/// </summary>
+public static class LeafAddresses
+{
+    /// <summary>The address layout's own version (<see cref="AddressFormat.Version"/>), so a section is read by the version that wrote it.</summary>
+    public const ushort Version = AddressFormat.Version;
+
+    /// <summary>How far past the leaf entrances are kept: a street sign reads 60 m along a street and 28 m aside (<c>StreetSignPlan</c>).</summary>
+    public const double MarginM = 100;
+
+    public static LeafSection Encode(AddressTile addresses) => new(LeafKind.Addresses, Version, 0, LeafPack.Pack(s =>
+    {
+        using var w = new BinaryWriter(s, System.Text.Encoding.UTF8, leaveOpen: true);
+        AddressFormat.WriteBody(w, addresses);
+    }));
+
+    public static AddressTile Decode(LeafSection s)
+    {
+        LeafPack.CheckKind(s, LeafKind.Addresses, Version);
+        using var r = new BinaryReader(LeafPack.Unpack(s.Payload), System.Text.Encoding.UTF8);
+        return AddressFormat.ReadBody(r, default, s.Version);
+    }
+}
+
+/// <summary>
 /// A leaf's aerial photo: an encoded image over the leaf's (u, v) square, rows from the south-west
 /// like the heights (image row 0 is the leaf's south edge, so a viewer shows it upside down, as
 /// <see cref="CubeAlbedo"/>), pixel (px, py) covering u in [U0 + px·s, U0 + (px+1)·s] with s the
@@ -364,6 +405,8 @@ public sealed class CubeLeafContent
 
     public CubeTile? Heights { get; set; }
     public byte[]? Cover { get; set; }
+    /// <summary>The lattice points under a floor the game itself lays there (a generated terminal's, #2970): no road lifts them. Never in a file.</summary>
+    public bool[]? Floored { get; set; }
     /// <summary>Hole quads, sorted (<see cref="LeafHoles.Quad"/>).</summary>
     public int[]? Holes { get; set; }
     public CubeWater? Water { get; set; }
@@ -373,11 +416,22 @@ public sealed class CubeLeafContent
     public PisteTile? Pistes { get; set; }
     public List<FieldPolygon>? Fields { get; set; }
     public CubePhoto? Photo { get; set; }
+    /// <summary>The entrances on the leaf and round it, in the anchor frame (#2707); null in a leaf built before them.</summary>
+    public AddressTile? Addresses { get; set; }
+
+    /// <summary>The flat world's classes over the stand-in square (<see cref="LeafSettlement"/>), also handed to <see cref="Buildings"/>.</summary>
+    public SettlementClass[]? Settlement { get; set; }
 
     /// <summary>Sections <see cref="Decode"/> left out: unknown kinds, or codec versions newer than this build reads.</summary>
     public List<LeafKind> Skipped { get; } = new();
 
     public int Bits => CubeKey.LatticeBits(Key.Level);
+
+    /// <summary>
+    /// This leaf again, every section the same object (#3316): the way to make a changed leaf out of a held one, setting what
+    /// changes on the copy. Built field by field instead, a merged leaf forgot each section added since.
+    /// </summary>
+    public CubeLeafContent Copy() => (CubeLeafContent)MemberwiseClone();
 
     /// <summary>The highest codec version this build reads, per kind it knows.</summary>
     public static ushort? ReadsUpTo(LeafKind kind) => kind switch
@@ -392,6 +446,8 @@ public sealed class CubeLeafContent
         LeafKind.Pistes => LeafPistes.Version,
         LeafKind.Fields => LeafFields.Version,
         LeafKind.Photo => LeafPhoto.Version,
+        LeafKind.Addresses => LeafAddresses.Version,
+        LeafKind.Settlement => LeafSettlement.Version,
         _ => null,
     };
 
@@ -419,11 +475,15 @@ public sealed class CubeLeafContent
                 case LeafKind.Pistes: c.Pistes = LeafPistes.Decode(s); break;
                 case LeafKind.Fields: c.Fields = LeafFields.Decode(s); break;
                 case LeafKind.Photo: c.Photo = LeafPhoto.Decode(s); break;
+                case LeafKind.Addresses: c.Addresses = LeafAddresses.Decode(s); break;
+                case LeafKind.Settlement: c.Settlement = LeafSettlement.Decode(s); break;
             }
         }
         // the leaf's profile on what is read from it (#2216): the traffic and the builders see it there
         if (c.Roads != null) c.Roads.Profile = leaf.Profile;
         if (c.Buildings != null) c.Buildings.Profile = leaf.Profile;
+        // the flat classes ride with the buildings (#2697), so every stand-in made from them reads them
+        if (c.Buildings != null) c.Buildings.Settlement = c.Settlement;
         return c;
     }
 
@@ -449,6 +509,8 @@ public sealed class CubeLeafContent
         if (Pistes is { } pistes) list.Add(LeafPistes.Encode(pistes, Bits));
         if (Fields is { } fields) list.Add(LeafFields.Encode(fields));
         if (Photo is { } photo) list.Add(LeafPhoto.Encode(photo));
+        if (Addresses is { } addresses) list.Add(LeafAddresses.Encode(addresses));
+        if (Settlement is { } settlement) list.Add(LeafSettlement.Encode(settlement));
         return list;
     }
 

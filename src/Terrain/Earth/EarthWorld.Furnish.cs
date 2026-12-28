@@ -39,6 +39,7 @@ public sealed partial class EarthWorld
         public ArrayMesh?[]? BuildingCells, Proxies, StreetLightCells, ClutterCells;
         public Vector3[]? OccluderVertices;
         public int[]? OccluderIndices;
+        public TileDressing.Meshes? Dressing;
         public ArrayMesh? Sites;
         public Construction.CraneRig[]? Cranes;
         public ChunkNode.TreeMeshes? Trees;
@@ -51,7 +52,8 @@ public sealed partial class EarthWorld
     public Transform3D StandInToWorld(CubeKey leaf) => LeafToWorld(leaf.Anchor) * LeafStand.TileInAnchor;
 
     /// <summary>A leaf's furniture, on a worker: as the flat world's chunk build makes a near tile's.</summary>
-    private Furniture? Furnish(LeafStand stand, CubeLeafContent content, int side)
+    /// <param name="drawn">The leaf's drawn vertices (anchor frame), which a village's paths are laid on.</param>
+    private Furniture? Furnish(LeafStand stand, CubeLeafContent content, int side, float[] drawn, Dictionary<int, float>? pavingLift = null)
     {
         var flat = Flat;
         if (flat == null || _gone) return null;
@@ -69,6 +71,9 @@ public sealed partial class EarthWorld
             // the street ground's old town from the stand-in tile's buildings (S1's map, #2296)
             if (RoadMeshBuilder.Build(roads, grid, detail, places: SettlementMap.For(stand.Buildings, stand.Id)) is { } roadData)
             {
+                // the ground beside its paths, for the realistic styles' overgrown edges (#2732)
+                if (content.Cover is { } cells && cells.Length >= side * side)
+                    PathBeside.Bake(roadData.Vertices, roadData.Colors, cells, side, LeafFrames.Swiss.TransformOf(content.Key), LeafStand.TileInAnchor.Origin);
                 var paint = RoadPaintBuilder.Build(roads);
                 if (_gone) return null;
                 if (roadCells)
@@ -104,7 +109,14 @@ public sealed partial class EarthWorld
             f.ClutterCells = clutterData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, clutterProp) : null).ToArray();
         // what the street's stationary people read (#2318)
         if (stand.Buildings is { } standBuildings)
-            f.StreetLife = new StreetLife(stand.Clutter, SettlementMap.For(standBuildings, stand.Id), stand.Roads);
+            f.StreetLife = new StreetLife(stand.Clutter, SettlementMap.For(standBuildings, stand.Id), stand.Roads, stand.Dressing?.VillageItems);
+
+        // the village dressing (#2267) and the vineyards (#2530), planned with the stand-in (#2676)
+        if (stand.Dressing is { } dressing && m.Prop is { } dressProp)
+        {
+            try { f.Dressing = dressing.Draw(dressProp, () => { if (_gone) throw new OperationCanceledException(); }, new LeafSurface(drawn, side).At); }
+            catch (OperationCanceledException) { return null; }
+        }
 
         List<Construction.PitCut>? pits = null;
         if (stand.Buildings is { } buildings)
@@ -119,17 +131,18 @@ public sealed partial class EarthWorld
                 if (shells.Cranes.Count > 0) f.Cranes = shells.Cranes.Select(c => Construction.CraneRig.Make(c, prop)).ToArray();
             }
             if (m.Building is { } buildingMaterial
-                && BuildingMeshBuilder.Build(buildings, f.Doors, detail, grid, 1) is { } buildingData)
+                && BuildingMeshBuilder.Build(buildings, f.Doors, detail, grid, 1, stand.Rows) is { } buildingData)
             {
                 if (_gone) return null;
-                var parts = BuildingOcclusion.SplitByCell(buildingData);
+                var owners = BuildingOcclusion.OwnersOf(buildings);
+                var parts = BuildingOcclusion.SplitByCell(buildingData, owners);
                 f.BuildingCells = new ArrayMesh?[parts.Length];
                 for (int c = 0; c < parts.Length; c++)
                     if (parts[c] is { } part) f.BuildingCells[c] = ChunkNode.ToArrayMesh(part, buildingMaterial, pattern);
                 if (BuildingOcclusion.Occluders(buildings) is var (ov, oi)) (f.OccluderVertices, f.OccluderIndices) = (ov, oi);
                 if (BuildingMeshBuilder.BuildProxies(buildings) is { } proxyData)
                 {
-                    var proxyParts = BuildingOcclusion.SplitByCell(proxyData);
+                    var proxyParts = BuildingOcclusion.SplitByCell(proxyData, owners);
                     f.Proxies = new ArrayMesh?[proxyParts.Length];
                     for (int c = 0; c < proxyParts.Length; c++)
                         if (proxyParts[c] is { } part) f.Proxies[c] = ChunkNode.ToArrayMesh(part, buildingMaterial, pattern);
@@ -155,9 +168,11 @@ public sealed partial class EarthWorld
             else ChunkNode.WithPiers(f.Sites, decks, pierProp);
         }
 
-        if (content.Trees is { Count: > 0 } leafTrees && m.Tree is { } treeMaterial)
+        if ((content.Trees is { Count: > 0 } || f.Dressing?.Trees != null) && m.Tree is { } treeMaterial)
         {
-            var trees = LeafStandIn.Trees(leafTrees);
+            var trees = content.Trees is { } leafTrees
+                ? LeafStandIn.Trees(pavingLift != null ? OnGradedPaving(leafTrees, content.Key, side, pavingLift) : leafTrees) : [];
+            if (f.Dressing?.Trees is { } garden) trees.AddRange(garden);
             // the street trees the plan draws (#2289)
             if (stand.StreetTrees is { } streetTrees)
                 foreach (var t in streetTrees)
@@ -179,11 +194,12 @@ public sealed partial class EarthWorld
         // the still water and the streams riding in the roads, on the stand-in's 2 m layer
         if (m.Water is { } waterMaterial && content.Water is { } water)
         {
-            var layer = LeafStandIn.Water(water, LeafFrames.Swiss.TransformOf(content.Key), side, stand.Nearest, grid);
+            var transform = LeafFrames.Swiss.TransformOf(content.Key);
+            var layer = LeafStandIn.Water(water, transform, side, stand.Nearest, grid);
             // the still water cut at the leaf's edges, where the neighbour's takes over (#1632); the streams in the roads as they are
             var lake = WaterMeshBuilder.Build(layer, null, 1, detail) is { } still
                 && LeafWaterClip.Clip(still.Vertices, still.Uvs, still.Indices, LeafWaterClip.EdgePlanes(content.Key)) is { } cut
-                ? new WaterMeshBuilder.MeshData(cut.Vertices, cut.Uvs, cut.Indices) : null;
+                ? Told(cut, stand.Roads, transform) : null;
             var streams = stand.Roads != null ? WaterMeshBuilder.Build(layer, stand.Roads, 1, detail, channelsOnly: true) : null;
             if (Merge(lake, streams) is { } waterData && !_gone)
                 f.Water = ChunkNode.ToArrayMesh(waterData, waterMaterial, pattern);
@@ -199,7 +215,17 @@ public sealed partial class EarthWorld
         if (a == null || b == null) return a ?? b;
         int n = a.Vertices.Length;
         return new WaterMeshBuilder.MeshData([.. a.Vertices, .. b.Vertices], [.. a.Uvs, .. b.Uvs],
-            [.. a.Indices, .. b.Indices.Select(i => i + n)]);
+            [.. a.Indices, .. b.Indices.Select(i => i + n)],
+            a.Flows != null && b.Flows != null ? [.. a.Flows, .. b.Flows] : null,
+            a.Bodies != null && b.Bodies != null ? [.. a.Bodies, .. b.Bodies] : null);
+    }
+
+    /// <summary>The cut still water with its currents, read again at its new vertices (<see cref="WaterCurrents"/>).</summary>
+    private static WaterMeshBuilder.MeshData Told((Vector3[] Vertices, Vector2[] Uvs, int[] Indices) cut, RoadTile? roads, LeafTransform at)
+    {
+        var (e, n) = at.LatticeToPlane(at.Cells / 2.0, at.Cells / 2.0);
+        var (flows, bodies) = WaterCurrents.Tell(cut.Vertices, roads, (float)at.UndulationAt(0, 0), WaterCurrents.RiverBody(e, n));
+        return new WaterMeshBuilder.MeshData(cut.Vertices, cut.Uvs, cut.Indices, flows, bodies);
     }
 
     /// <summary>A leaf's furniture into its node, on the main thread, as the flat world commits a tile's tail.</summary>
@@ -222,10 +248,10 @@ public sealed partial class EarthWorld
         if (f.Sites != null) node.SetSites(f.Sites, f.Cranes, flat?.PierMaterial);
         if (f.StreetLightCells != null) node.SetStreetLights(f.StreetLightCells, flat?.Lod.StreetLightsToM ?? 350f);
         if (f.ClutterCells != null) node.SetStreetClutter(f.ClutterCells, flat?.Lod.StreetClutterToM ?? 200f);
+        f.Dressing?.Commit(node, flat?.PierMaterial);
         node.StreetLife = f.StreetLife;
         DoorIndex.SetTile(f.Id, node.Transform, f.Doors);
         TileFurnished?.Invoke(GroundTile.FromLeaf(key), node, f.Doors);
-        flat?.RaiseFurnished(GroundTile.FromLeaf(key), node, f.Doors);
         if (f.Trees != null)
         {
             node.SetTrees(f.Trees);
@@ -240,7 +266,6 @@ public sealed partial class EarthWorld
     private void Unfurnish(CubeKey key, ChunkNode node)
     {
         TileUnfurnished?.Invoke(GroundTile.FromLeaf(key), node);
-        Flat?.RaiseUnfurnished(GroundTile.FromLeaf(key), node);
         DoorIndex.ClearTile(LeafStandIn.Id(key));
         node.QueueFree();
         FurnishedCount--;
@@ -251,6 +276,39 @@ public sealed partial class EarthWorld
 
     /// <summary>The leaf's stand-in, prepared with its collision (kept for the last few leaves).</summary>
     public LeafStand? StandOf(CubeKey leaf) => _collisionSource.Prepared(leaf)?.Stand;
+
+    /// <summary>
+    /// What the town paving's grade (#2673) moved the ground under an Earth place: 0 off graded paving; null while its leaf is
+    /// not here (a streamed one not come yet, or none), for the caller to ask again. The leaf prepared as its collision is, so
+    /// the server and every client answer alike. Any thread.
+    /// </summary>
+    public float? PavingLiftAt(Core.GlobalPos place)
+    {
+        var ecef = place.Ecef;
+        var key = CubeKey.FromEcef(ecef, LeafFrames.LeafLevel);
+        if (_collisionSource.Prepared(key) is not { } prepared) return null;
+        if (prepared.PavingLift is not { Count: > 0 } lift) return 0f;
+        var (x, y, z) = key.Anchor.ToLocal(ecef);
+        var (i, j, _) = LeafFrames.Swiss.TransformOf(key).LocalToLattice(x, y, z);
+        return PavingGrade.LiftAt(lift, prepared.Side, i, j);
+    }
+
+    /// <summary>
+    /// The graded bare ground under an Earth place, in its leaf's anchor frame (only differences between near points mean
+    /// anything), and what the town paving's grade (#2673) moved it there; null while its leaf is not here. For a parked
+    /// vehicle's rest (<see cref="PavingGrade.SlotRise"/>). Any thread.
+    /// </summary>
+    public (float Ground, float Lift)? PavingAt(Core.GlobalPos place)
+    {
+        var ecef = place.Ecef;
+        var key = CubeKey.FromEcef(ecef, LeafFrames.LeafLevel);
+        if (_collisionSource.Prepared(key) is not { } prepared) return null;
+        var (x, y, z) = key.Anchor.ToLocal(ecef);
+        var (i, j, _) = LeafFrames.Swiss.TransformOf(key).LocalToLattice(x, y, z);
+        float ground = PavingGrade.HeightAt(prepared.Bare, prepared.Side, i, j);
+        if (float.IsNaN(ground)) return null;
+        return (ground, PavingGrade.LiftAt(prepared.PavingLift, prepared.Side, i, j));
+    }
 
     /// <summary>A chunk source answering the leaves' stand-in tiles too, over <paramref name="inner"/>.</summary>
     public StandInChunkSource Source(IChunkSource inner) => new(inner, StandOf, Leaves.Get);
@@ -275,4 +333,22 @@ public sealed partial class EarthWorld
     }
 
     private bool ResolveAliases(string key) => LeafStandIn.RegisterAliases(key, leaf => Leaves.Get(leaf)?.Buildings);
+
+    /// <summary>
+    /// The leaf's trees, which stand on its own heights, moved with the ground where the paving grade moved it (#2673): by
+    /// the lift of the lattice vertex nearest each.
+    /// </summary>
+    private static IReadOnlyList<TreeInstance> OnGradedPaving(IReadOnlyList<TreeInstance> trees, CubeKey key, int side, Dictionary<int, float> lift)
+    {
+        var t = LeafFrames.Swiss.TransformOf(key);
+        double k = (side - 1) / (double)t.Cells;
+        var list = new List<TreeInstance>(trees.Count);
+        foreach (var tree in trees)
+        {
+            var (i, j) = t.LocalToLatticeGuess(tree.X, tree.Z);
+            int ci = (int)Math.Round(i * k), cj = (int)Math.Round(j * k);
+            list.Add((uint)ci < (uint)side && (uint)cj < (uint)side && lift.TryGetValue(cj * side + ci, out float dy) ? tree with { Y = tree.Y + dy } : tree);
+        }
+        return list;
+    }
 }

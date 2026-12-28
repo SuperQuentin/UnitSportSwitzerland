@@ -4,7 +4,8 @@ using UnitSport.Tools.RoadGen.Rewrite;
 namespace UnitSport.Tools.Preprocessor;
 
 /// <summary>
-/// Pulls the car park polygons out of swissTLM3D (and the hand-traced overrides) so the network
+/// Pulls the car park polygons out of swissTLM3D (and the hand-traced overrides), or OpenStreetMap's where there is none
+/// (<see cref="ExtractOsm"/>, #2650), so the network
 /// stage can lay them out (#499). Runs in the road stage, which already holds the GeoPackage open,
 /// and writes <see cref="RawParking"/> files beside the raw roads — the reasons are on that class.
 ///
@@ -18,7 +19,7 @@ namespace UnitSport.Tools.Preprocessor;
 /// How far round the written tiles rings are read: a lot is kept by its centroid's tile, which a concave ring need not
 /// touch (the LV95 build reads none round its 1 km tiles; a frame's ~600 m leaves want some).
 /// </param>
-public sealed class ParkingAreaExtractor<TTile>(string gpkgPath, IRoadSpace<TTile> space, double readMarginM = 0) where TTile : struct, IEquatable<TTile>
+public sealed class ParkingAreaExtractor<TTile>(string? gpkgPath, IRoadSpace<TTile> space, double readMarginM = 0) where TTile : struct, IEquatable<TTile>
 {
     /// <summary>Lots by the tile holding their centroid, which is the tile that lays them out; rings on the space's plane.</summary>
     public Dictionary<TTile, List<RawParking.Lot>> Lots { get; } = new();
@@ -34,7 +35,7 @@ public sealed class ParkingAreaExtractor<TTile>(string gpkgPath, IRoadSpace<TTil
 
     public void Extract(string? overridesPath)
     {
-        if (space.Tiles.Count == 0) return;
+        if (space.Tiles.Count == 0 || gpkgPath == null) return;
         using var conn = GeoPackageReader.Open(gpkgPath);
         foreach (var reader in GeoPackageReader.TileRows(conn, "tlm_areale_verkehrsareal", new[] { "objektart" }, space.Lv95Region(readMarginM)))
         {
@@ -49,6 +50,17 @@ public sealed class ParkingAreaExtractor<TTile>(string gpkgPath, IRoadSpace<TTil
         // the hand-traced rings (#84: the rows at Riddes house 15, which TLM does not map at all)
         // come through the same path, so they get real bays like any car park
         if (overridesPath != null && File.Exists(overridesPath)) AddOverrides(overridesPath);
+    }
+
+    /// <summary>OpenStreetMap's surface lots (<see cref="OsmParking.SurfaceLots"/>), a lot's holes cut into its ring.</summary>
+    public void ExtractOsm(IEnumerable<OsmAreas.Area> lots)
+    {
+        foreach (var a in lots)
+        {
+            var ring = OsmParking.OneRing(a.Rings.Select(r => r.Select(p => space.FromLatLon(p.Lat, p.Lon)).ToList()).ToList());
+            if (ring.Count < 3) { Skipped++; continue; }
+            Keep(ring.SelectMany(p => new[] { p.X, p.Y }).ToArray(), CoverClass.ParkingPublic, "osm");
+        }
     }
 
     private void AddOverrides(string path)
@@ -94,7 +106,13 @@ public sealed class ParkingAreaExtractor<TTile>(string gpkgPath, IRoadSpace<TTil
             if (h == 0 && space.Ground.Sample(x, y) is { } g) (x, y) = space.FromLv95(e, n, g);
             (ring[i * 2], ring[i * 2 + 1]) = (x, y);
         }
+        Keep(ring, cover, source);
+    }
 
+    /// <summary>Files a plane ring, not closed, on the tile holding its area centroid, unless it is too small.</summary>
+    private void Keep(double[] ring, CoverClass cover, string source)
+    {
+        int count = ring.Length / 2;
         double area = 0, ce = 0, cn = 0;
         for (int i = 0; i < count; i++)
         {

@@ -12,7 +12,7 @@ namespace UnitSport.Player;
 /// <item>The spray thrown up: from the shins to the knees it splashes most, at the waist the legs
 /// push a bow of water instead (less spray), and only while moving.</item>
 /// </list>
-/// Deeper than <c>SwimEnter</c> (1.35 m) the body swims (<c>FootPlayer.Swim</c>).
+/// Deeper than <c>SwimEnter</c> (1.35 m) the body swims (<see cref="PlayerSwim"/>).
 /// </summary>
 public static class Wading
 {

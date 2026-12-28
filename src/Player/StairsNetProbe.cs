@@ -145,7 +145,7 @@ public partial class StairsNetProbe : ChatProbe
         // the stairs' hull, was shoved out over the platform's front and fell, and the deck that came
         // a few frames later caught it above the floor or under it (#1006)
         me.PlaceAt(FrameOf(a) * new Vector3(3f, 0.3f, -3f), a.Rotation.Y);
-        if (!await Until(() => me.HasDeckOf(a), 10)) { Say("fell off"); Fail("A's stairs' deck never came"); return; }
+        if (!await Until(() => me.Decks.HasDeckOf(a), 10)) { Say("fell off"); Fail("A's stairs' deck never came"); return; }
         bool aboard = false;
         for (int i = 0; i < 300 && !aboard; i++)
         {
@@ -181,7 +181,7 @@ public partial class StairsNetProbe : ChatProbe
                 if (worst < 99f)
                 {
                     var l = FrameOf(a).AffineInverse() * me.GlobalPosition;
-                    GD.Print($"{Log} off the deck at frame {i}: local {l}, platform {ride.Height:F3} (deck {ride.DeckHeight:F3}), at door {ride.AtDoor}, decks {me.DeckSetsBuilt}, floor {me.IsOnFloor()}, v {me.Velocity}, {me.WalkState}");
+                    GD.Print($"{Log} off the deck at frame {i}: local {l}, platform {ride.Height:F3} (deck {ride.DeckHeight:F3}), at door {ride.AtDoor}, decks {me.Decks.SetsBuilt}, floor {me.IsOnFloor()}, v {me.Velocity}, {me.WalkState}");
                 }
                 worst = 99f;
             }

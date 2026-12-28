@@ -1,0 +1,300 @@
+using Godot;
+using UnitSport.Airports.Landside;
+using UnitSport.Airports.Passenger;
+using UnitSport.Airports.Terminal;
+using UnitSport.Core;
+using UnitSport.Player;
+using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
+using UnitSport.Vehicles;
+
+namespace UnitSport.Airports.Journey;
+
+/// <summary>The street side of the journey: in by the road signs, the car park, the fingerposts.</summary>
+public partial class AirportJourneyProbe
+{
+    /// <summary>No faster than this by car, m/s; and how far right of a road's middle.</summary>
+    private const float Fast = 50 / 3.6f, Lane = 1.7f;
+
+    private SignedRoad? _road;
+    /// <summary>The road signs lead to the car park itself; else to the kerb.</summary>
+    private bool _signedPark;
+    private List<SitePoint> _drive = [];
+    /// <summary>How high the road is at each point of <see cref="_drive"/>, over the airport's plane.</summary>
+    private double[] _driveUp = [];
+    private AccessWalk? _walk;
+
+    private LandsideReady Street => LandsideStore.Of(_place, Plan)!;
+
+    /// <summary>A place on the street side in this world, on what one stands on there.</summary>
+    private Vector3 World(SitePoint p, float up = 0)
+    {
+        var at = Me!.Origin!.ToWorld(GlobalPos.FromEcef(Site.ToGeo(p, Site.Origin.H).ToEcef()));
+        return Me.Terrain?.TryGetSurface(at, out float y) == true ? at with { Y = y + up } : at + Vector3.Up * up;
+    }
+
+    private SitePoint Here => Me!.Global.Geodetic is var g ? Site.FromGeo(g.LatDeg, g.LonDeg) : default;
+
+    /// <summary>A point of the plan's ground floor on the airport's plane.</summary>
+    private SitePoint OnSite(Vector2 plan)
+    {
+        var f = TerminalPlace.Stand(Plan) * new Vector3(plan.X, 0, plan.Y);
+        var g = GlobalPos.FromEcef(_place.Frame.ToEcef(f.X, 0, f.Z)).Geodetic;
+        return Site.FromGeo(g.LatDeg, g.LonDeg);
+    }
+
+    private SitePoint OnSiteOf(Vector3 world) => Me!.Origin!.ToGlobal(world).Geodetic is var g ? Site.FromGeo(g.LatDeg, g.LonDeg) : default;
+
+    private static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
+
+    /// <summary>In a car where the signed way in begins.</summary>
+    private async Task<bool> ToTheRoad()
+    {
+        var walks = Street.Plan.Walks;
+        var parks = walks.Walks.Where(w => walks.Places[w.Place].Kind == AccessPlaceKind.CarPark).OrderBy(w => SiteGeometry.Length(walks.Whole(w))).ToList();
+        _walk = parks.FirstOrDefault();
+        var kerb = Site.Landside.Kerbs.Where(k => k.Terminal == _place.Terminal.Id && k.Layer == 0 && k.Line.Count > 1).MaxBy(k => SiteGeometry.Length(k.Line));
+        var roadsOf = Bots.BotDriving.LeafRoads;
+        Expect(kerb != null && roadsOf != null, "a kerb on the ground, and the world's roads");
+        if (kerb == null || roadsOf == null) return false;
+        bool stand = await Until(() => AirportLandside.Instance?.RoadSigns(Site) != null, 200);
+        Expect(stand, "its road signs are planned");
+        if (!stand) return false;
+        var notes = new List<string>();
+        // to the nearest car park that signs lead to; to the kerb where there is none
+        var (road, park, count) = await Task.Run(() =>
+        {
+            if (AirportRoadSigns.Plan(Site, roadsOf, _ => { }) is not { } routes) return (new SignedRoad([], [], "no road signs"), null, 0);
+            foreach (var w in parks)
+                if (SignedRoad.ToPark(routes, walks.Places[w.Place].Label, notes) is { Why: "" } to) return (to, w, routes.Signs.Count);
+                else notes.Add($"{walks.Places[w.Place].Label}: no road signs to it");
+            return (SignedRoad.Of(routes, kerb, notes), (AccessWalk?)null, routes.Signs.Count);
+        });
+        foreach (string n in notes) GD.Print($"{Log} {n}");
+        Expect(!notes.Exists(n => n.StartsWith("lost", StringComparison.Ordinal)), "nobody is lost who follows the signs");
+        int drawn = AirportLandside.Instance!.RoadSigns(Site)!.Count;
+        Expect(drawn == count, $"the signs read here are those that stand ({count}, {drawn})");
+        _signedPark = park != null;
+        _walk = park ?? _walk;
+        Expect(road.Why.Length == 0, $"a way in to drive {road.Why}");
+        if (road.Why.Length > 0) return false;
+        _road = road;
+        _drive = SignedRoad.Driven(road.Line, Lane);
+        _driveUp = await Task.Run(() => RoadUp(_drive, roadsOf));
+        GD.Print(F($"{Log} in from {road.Line[0]}, {SiteGeometry.Length(road.Line):0} m past {road.Signs.Count} signs"));
+        Me!.DebugLaunch(World(_drive[0], 1.5f), Vector3.Zero);
+        await Until(() => Me.Terrain?.TryGetSurface(Me.GlobalPosition, out _) == true, 120);
+        Me.DebugLaunch(World(_drive[0], 0.6f), Vector3.Zero);
+        await Until(() => Me.IsOnFloor(), 20);
+        await Seconds(1);
+        Face(World(_drive[Math.Min(5, _drive.Count - 1)]));
+        bool rides = Me.SetRide((RideKind)CarCatalog.First) && await Until(() => Me.Vehicle is Car, 5);
+        Expect(rides, "in a car at the start of it");
+        if (rides) Face(World(_drive[Math.Min(5, _drive.Count - 1)]));
+        return rides;
+    }
+
+    /// <summary>
+    /// The heights of a line on the roads, from their own data: the ground is loaded only round the car, and a route with a cliff where that
+    /// ends is braked for; over a bridge the ground is not the road.
+    /// </summary>
+    private double[] RoadUp(List<SitePoint> line, Func<CubeKey, RoadTile?> roadsOf)
+    {
+        var plane = Site.Frame();
+        var keys = new HashSet<CubeKey>();
+        foreach (var p in line.Where((_, i) => i % 5 == 0)) { var g = Site.ToGeo(p); keys.Add(Terrain.Leaves.LeafFrames.LeafAt(g.Lat, g.Lon)); }
+        var legs = new List<(SitePoint A, SitePoint B, double UpA, double UpB)>();
+        foreach (var key in keys)
+            foreach (var s in roadsOf(key)?.Segments ?? [])
+            {
+                if (s.Class > RoadClass.Square || s.Class is RoadClass.Railway or RoadClass.Path or RoadClass.Track) continue;
+                (SitePoint At, double Up)? last = null;
+                for (int i = 0; i < s.PointCount; i++)
+                {
+                    var (x, y, z) = plane.ToLocal(key.Anchor.ToEcef(s.Points[3 * i], s.Points[3 * i + 1], s.Points[3 * i + 2]));
+                    var at = new SitePoint(x, -z);
+                    if (last is var (from, up)) legs.Add((from, at, up, y));
+                    last = (at, y);
+                }
+            }
+        var ups = new double[line.Count];
+        for (int i = 0; i < line.Count; i++)
+        {
+            ups[i] = double.NaN;
+            var (p, best) = (line[i], 6.0);
+            var d = line[Math.Min(line.Count - 1, i + 1)] - line[Math.Max(0, i - 1)];
+            double was = i > 0 ? ups[i - 1] : double.NaN;
+            foreach (var l in legs)
+            {
+                if (Math.Min(l.A.X, l.B.X) > p.X + 6 || Math.Max(l.A.X, l.B.X) < p.X - 6 || Math.Min(l.A.Y, l.B.Y) > p.Y + 6 || Math.Max(l.A.Y, l.B.Y) < p.Y - 6) continue;
+                var (on, t) = SiteGeometry.Project(p, l.A, l.B);
+                double up = l.UpA + (l.UpB - l.UpA) * Math.Clamp(t, 0, 1), far = on.DistanceTo(p);
+                // the road one is on: along it, and not the one over or under it
+                var way = l.B - l.A;
+                if (way.Length > 0.1 && d.Length > 0.1 && Math.Abs(SiteGeometry.Dot(way, d)) < 0.8 * way.Length * d.Length) far += 3;
+                if (!double.IsNaN(was)) far += Math.Max(0, Math.Abs(up - was) - 0.5) * 3;
+                if (far < best) (best, ups[i]) = (far, up);
+            }
+        }
+        // (a junction's middle has no road line: from the one before it to the one after)
+        for (int i = 0, had = -1; i <= ups.Length; i++)
+        {
+            if (i < ups.Length && double.IsNaN(ups[i])) continue;
+            for (int k = had + 1; k < i; k++)
+                ups[k] = had < 0 ? i < ups.Length ? ups[i] : 0 : i == ups.Length ? ups[had] : ups[had] + (ups[i] - ups[had]) * (k - had) / (i - had);
+            had = i;
+        }
+        return ups;
+    }
+
+    private void Face(Vector3 to)
+    {
+        var d = to - Me!.GlobalPosition;
+        Me.Rotation = new Vector3(0, MathF.Atan2(-d.X, -d.Z), 0);
+    }
+
+    private async Task<string?> DriveIn(JourneyPart part)
+    {
+        var plane = Site.Frame();
+        var route = RaceRoute.FromPoints([.. _drive.Select((p, i) => Me!.Origin!.ToWorld(GlobalPos.FromEcef(plane.ToEcef(p.X, _driveUp[i], -p.Y))))], Enumerable.Repeat(3.6f, _drive.Count).ToList(), RoadClass.Road, Me!.Origin!.Frame);
+        if (AutoPilot.For(route, Me) is not { } pilot) return "nobody can drive this car";
+        pilot.MaxSpeed = Fast;
+        Me.RideControls = () => pilot.Drive((float)Me.GetPhysicsProcessDeltaTime(), true, []);
+        var first = _road!.Signs.OrderBy(s => KerbPlan.Project(_road.Line, s.OnRoad, out _)).FirstOrDefault();
+        double nearest = double.MaxValue, since = GameClock.Now, left = 0, at = 0;
+        bool Stands()
+        {
+            at = SignedRoad.Ahead(_drive, Here, at);
+            left = SiteGeometry.Length(_drive) - at;
+            if (left < nearest - 1) (nearest, since) = (left, GameClock.Now);
+            return GameClock.Now - since > 12;
+        }
+        await Timed(part, async () =>
+        {
+            if (first != null)
+            {
+                await Until(() => Stands() || Flat(World(first.At) - Me.GlobalPosition) < 24, 600);
+                await Look(part, "j1_road_sign");
+            }
+            await Until(() => Stands() || left < 14, 900);
+            pilot.Finished = true;
+            await Until(() => Me.RideSpeed < 0.6f, 15);
+        });
+        part.Metres = SiteGeometry.Length(_road.Line) - Math.Max(0, left);
+        await Picture(_signedPark ? "j2_car_park" : "j2_kerb");
+        if (left >= 14) return F($"stands at {Me.Global.Geodetic}, {left:0} m before the {(_signedPark ? "car park" : "kerb")}, against {Against()}");
+        if (pilot.Resets > 0) return $"the car had to be put back on the road {pilot.Resets} times";
+        KerbPlan.Project(_road.Line, Here, out double off);
+        return off > 8 ? F($"{off:0} m off the road at its end") : null;
+    }
+
+    private async Task AtTheKerb()
+    {
+        Me!.DebugLaunch(World(_drive[^1], 0.8f), Vector3.Zero);
+        Face(World(_drive[^1] + (_drive[^1] - _drive[^4])));
+        await Seconds(2);
+    }
+
+    /// <summary>Where the car stands and which way it looks, once left.</summary>
+    private (SitePoint At, SitePoint Ahead)? _parked;
+
+    private List<SitePoint> ParkedCars() => _walk == null ? [] : DormantVehicles.Instance?.Slots().Where(s => !DormantVehicles.Instance.IsAwake(s))
+        .Select(s => DormantVehicles.PlaceOf(s).Geodetic).Select(g => Site.FromGeo(g.LatDeg, g.LonDeg)).Where(p => p.DistanceTo(_walk.Line[0]) < 300).ToList() ?? [];
+
+    /// <summary>Whether a car's middle may be at a point: clear of walls, trees and the cars that are parked.</summary>
+    private Func<SitePoint, bool> OpenToCars()
+    {
+        const double car = 2.9, solid = 1.4, pole = 1.8;
+        var cars = ParkedCars();
+        var ground = Street.Plan.Ground;
+        // (what the plan of the street side put up itself is not in its ground)
+        List<SitePoint> poles = [.. Street.Plan.Walks.Posts.Select(p => p.At), .. AirportLandside.Instance?.RoadSigns(Site)?.Select(s => s.Sign.At) ?? [], .. Street.StopPoles, .. Street.Plan.Bays.Select(b => b.Post)];
+        return p =>
+        {
+            if (cars.Exists(c => c.DistanceTo(p) < car) || poles.Exists(c => c.DistanceTo(p) < pole)) return false;
+            for (int i = 0; i < 8; i++) if (ground.At(p + SitePoint.Dir(i * 45) * solid) == AccessSurface.Blocked) return false;
+            return true;
+        };
+    }
+
+    private async Task<string?> ParkTheCar(JourneyPart part)
+    {
+        if (_walk == null) return "no car park has a marked way to the door";
+        var place = Street.Plan.Walks.Places[_walk.Place];
+        part.Notes.Add(_signedPark ? $"the road signs lead to {place.Label}" : $"no road sign leads to a car park with a marked way: driven from the kerb over open ground to {place.Label}");
+        var park = Site.Landside.CarParks.Find(c => c.Id == place.Id);
+        var open = OpenToCars();
+        var from = Here;
+        var found = await Task.Run(() => LotWay.ToFree(from, _walk.Line[0], open, p => (park == null || SiteGeometry.InRing(park.Area.Outer, p)) && SiteGeometry.NearestOnLine(_walk.Line, p).Distance > 3));
+        if (found is not var (bay, way)) return $"no free place to be driven to in {place.Label}";
+        double at = 0, best = 0, since = GameClock.Now, back = 0, len = SiteGeometry.Length(way);
+        int backed = 0;
+        var was = Me!.GlobalPosition;
+        double gone = 0;
+        float Far() => Flat(World(bay) - Me.GlobalPosition);
+        Me.RideControls = () =>
+        {
+            gone += Math.Min(2, Flat(Me.GlobalPosition - was));
+            was = Me.GlobalPosition;
+            at = Math.Max(at, KerbPlan.Project(way, Here, out double off) is var s && off < 6 ? Math.Min(s, at + 3) : at);
+            var to = (World(AccessWalks.Along(way, Math.Min(len, at + 5)).At) - Me.GlobalPosition) with { Y = 0 };
+            var ahead = (-Me.GlobalBasis.Z with { Y = 0 }).Normalized();
+            float turn = ahead.SignedAngleTo(to, Vector3.Up), v = Me.RideSpeed;   // + it is to the left
+            double now = GameClock.Now;
+            if (at > best + 0.5) (best, since) = (at, now);
+            // against something: back out of it, the wheels the other way
+            else if (now - since > 4) { (back, since) = (now + 2.5, now + 2.5); backed++; }
+            if (now < back) return new RideInput(0, 0.5f, Math.Clamp(turn * 1.6f, -1, 1), false);
+            float want = Far() < 2.5f ? 0 : Math.Min(5, 1 + Far() * 0.25f) * Mathf.Lerp(1, 0.4f, Math.Min(1, Math.Abs(turn) / 1.2f));
+            return new RideInput(v < want ? Math.Clamp((want - v) * 0.5f + 0.2f, 0, 1) : 0, v > want + 0.5f ? Math.Clamp((v - want) * 0.4f, 0.1f, 1) : 0, Math.Clamp(-turn * 1.6f, -1, 1), false);
+        };
+        await Timed(part, () => Until(() => Far() < 2.5f || backed > 6, 240));
+        Me.RideControls = () => new RideInput(0, 0, 0, false, Handbrake: true);
+        await Until(() => Me.RideSpeed < 0.3f, 10);
+        part.Metres = gone;
+        float left = Far();
+        if (backed > 0) part.Notes.Add($"had to back out {backed} times");
+        if (left > 5) return F($"stands at {Me.Global.Geodetic}, {left:0} m from the place, against {Against()}");
+        await Picture("j3_parked");
+        var nose = OnSiteOf(Me.ToGlobal(new Vector3(0, 0, -5))) - Here;
+        _parked = (Here, nose * (1 / nose.Length));
+        Me.ExitVehicle();
+        return await Until(() => Me.Ride == RideKind.OnFoot && Me.IsOnFloor(), 10) ? null : "cannot get out of the car";
+    }
+
+    private async Task OnFootInThePark()
+    {
+        if (Me!.Ride != RideKind.OnFoot) Me.ExitVehicle();
+        await Until(() => Me.Ride == RideKind.OnFoot, 5);
+        if (_walk != null) Me.DebugLaunch(World(_walk.Line[0], 0.5f), Vector3.Zero);
+        await Until(() => Me.IsOnFloor(), 20);
+    }
+
+    /// <summary>The street door used: the one the posts led to.</summary>
+    private TerminalDoor _door = null!;
+
+    private async Task<string?> ToTheDoor(JourneyPart part)
+    {
+        int ground = Plan.Doors.Where(d => d.Kind == DoorKind.Entrance).Min(d => d.Level);
+        var doors = Plan.Doors.Where(d => d.Kind == DoorKind.Entrance && d.Level == ground).Select(d => (Door: d, At: OnSite(d.At + d.Out * 1.6f))).ToList();
+        _door = doors[0].Door;
+        var walks = Street.Plan.Walks;
+        var trip = PostReader.ToTerminal(walks.Posts, doors.ConvertAll(d => d.At), Here);
+        part.Promised = trip.Minutes;
+        GD.Print($"{Log} {trip.Posts} fingerposts, the first says {trip.Minutes} min {trip.Why}");
+        if (!trip.Found) return trip.Why;
+        _door = doors.MinBy(d => d.At.DistanceTo(trip.Way[^1])).Door;
+        var way = _walk == null ? trip.Way : PostReader.Along(walks.Whole(_walk), trip);
+        // round the cars to the first post
+        var cars = ParkedCars();
+        var round = LotWay.Find(Here, way[1], p => cars.TrueForAll(c => c.DistanceTo(p) > 2.6)
+            && (_parked is not var (at, ahead) || Math.Abs(SiteGeometry.Dot(p - at, ahead)) > 2.8 || Math.Abs(SiteGeometry.Dot(p - at, new SitePoint(ahead.Y, -ahead.X))) > 1.4), 20, 0.8);
+        if (round.Count > 1) way = [.. round, .. way.Skip(2)];
+        List<Func<Vector3>> points = [.. way.Skip(1).Select(p => (Func<Vector3>)(() => World(p))), () => _building.ToGlobal(AirportTerminals.At3(Plan, _door.Level, _door.At - _door.Out * 1.5f))];
+        if (await OnFoot(part, points, "j4_fingerpost") is { } why) return why;
+        await Picture("j5_hall");
+        return AirportTerminals.Inside(Me!.GlobalPosition) ? null : "not in the hall";
+    }
+
+    private Task InTheHall() => Put(_door.Level, _door.At - _door.Out * 1.5f);
+}

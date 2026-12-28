@@ -43,6 +43,37 @@ public static partial class VillagePieces
         public bool Mesh = true, Collision = true;
         public Transform3D T = Transform3D.Identity;
 
+        /// <summary>
+        /// The drawn ground's height at a tile-local point (x, z), when the pieces are drawn on a tile (#2570): a path, a forecourt
+        /// and a door's steps follow it instead of lying as flat slabs. Null in the model viewer and the collision targets.
+        /// </summary>
+        public Func<Vector2, float>? Ground;
+
+        /// <summary>Set by the realistic styles (#2885): stone and leaves go there, under materials of their own. Null in the others and in the collision pass.</summary>
+        public RealGeo? Real;
+
+        /// <summary>A face of a stone block: cut stone in the realistic styles, a <see cref="Quad"/> in the others.</summary>
+        public void Block(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col)
+        {
+            if (Real != null && Mesh) Real.Quad(T, a, b, c, d, RealGeo.Cement, RealGeo.Kind.Slab);
+            else Quad(a, b, c, d, col);
+        }
+
+        /// <summary>A stone block standing in the ground: cut stone in the realistic styles, a <see cref="Box"/> in the others.</summary>
+        public void Block(Vector3 centre, Vector3 size, Color col)
+        {
+            if (Real != null && Mesh) Real.Box(T, centre, size, RealGeo.Cement, RealGeo.Kind.Slab);
+            else Box(centre, size, col);
+        }
+
+        /// <summary>The ground under a point of the piece's frame, in that frame's height (NaN without <see cref="Ground"/>).</summary>
+        public float GroundAt(float x, float z)
+        {
+            if (Ground == null) return float.NaN;
+            var w = T * new Vector3(x, 0, z);
+            return Ground(new Vector2(w.X, w.Z)) - T.Origin.Y;
+        }
+
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col)
         {
             if (!Mesh) return;
@@ -52,6 +83,29 @@ public static partial class VillagePieces
             // the prop material is cull_disabled: one winding does
             Indices.Add(i0); Indices.Add(i0 + 1); Indices.Add(i0 + 2);
             Indices.Add(i0); Indices.Add(i0 + 2); Indices.Add(i0 + 3);
+        }
+
+        /// <summary>
+        /// A grid of <paramref name="nx"/> by <paramref name="nz"/> quads in one colour sharing their corners (a draped slab's top,
+        /// #2570): (nx + 1)(nz + 1) vertices, not four a cell. <paramref name="at"/> gives corner (i, j) in the piece's frame.
+        /// </summary>
+        public void Lattice(int nx, int nz, Func<int, int, Vector3> at, Color col)
+        {
+            if (!Mesh) return;
+            int i0 = Vertices.Count;
+            for (int j = 0; j <= nz; j++)
+                for (int i = 0; i <= nx; i++)
+                {
+                    Vertices.Add(T * at(i, j));
+                    Colors.Add(col);
+                }
+            for (int j = 0; j < nz; j++)
+                for (int i = 0; i < nx; i++)
+                {
+                    int a = i0 + j * (nx + 1) + i, b = a + 1, d = a + nx + 1, c = d + 1;
+                    Indices.Add(a); Indices.Add(b); Indices.Add(c);
+                    Indices.Add(a); Indices.Add(c); Indices.Add(d);
+                }
         }
 
         public void Tri(Vector3 a, Vector3 b, Vector3 c, Color col)
@@ -155,6 +209,17 @@ public static partial class VillagePieces
             }
         }
 
+        /// <summary>A collision quad in the piece's frame, both windings (a ramp walked on from above).</summary>
+        public void Surface(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            if (!Collision) return;
+            Vector3 A = T * a, B = T * b, C = T * c, D = T * d;
+            Faces.Add(A); Faces.Add(B); Faces.Add(C);
+            Faces.Add(A); Faces.Add(C); Faces.Add(D);
+            Faces.Add(A); Faces.Add(C); Faces.Add(B);
+            Faces.Add(A); Faces.Add(D); Faces.Add(C);
+        }
+
         /// <summary>A solid box for collision, in the piece's frame: a fence's, a wall's, a woodpile's whole block.</summary>
         public void Solid(Vector3 centre, Vector3 size)
         {
@@ -163,8 +228,8 @@ public static partial class VillagePieces
             Vector3 P(float x, float y, float z) => T * (centre + new Vector3(x * h.X, y * h.Y, z * h.Z));
             foreach (var (a, b, c, d) in (ReadOnlySpan<(Vector3, Vector3, Vector3, Vector3)>)
             [
+                // no bottom face (#2570): every solid reaches the ground or below it (Sink), nothing meets it from underneath
                 (P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1)),
-                (P(-1, -1, -1), P(-1, -1, 1), P(1, -1, 1), P(1, -1, -1)),
                 (P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1)),
                 (P(1, -1, -1), P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1)),
                 (P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1)),
@@ -181,6 +246,11 @@ public static partial class VillagePieces
     public static void Emit(Geo g, DressItem it, string? canton)
     {
         g.T = new Transform3D(new Basis(Vector3.Up, it.Yaw), new Vector3(it.At.X, it.Y, it.At.Y));
+        if (g.Real is { } real && g.Mesh && EmitReal(g, real, it))
+        {
+            g.T = Transform3D.Identity;
+            return;
+        }
         switch (it.Kind)
         {
             case DressKind.Hedge: Hedge(g, it.Length, it.Variant); break;
@@ -200,7 +270,7 @@ public static partial class VillagePieces
             case DressKind.HayBales: Bales(g, (int)it.Length, it.Variant); break;
             case DressKind.Fountain: Fountain(g); break;
             case DressKind.Linden: Linden(g); break;
-            case DressKind.Steps: Steps(g, it.Length, (it.Variant & 4095) / 100f, (it.Variant >> 12) / 100f); break;
+            case DressKind.Steps: Steps(g, it.Length, (it.Variant & 4095) / 100f, (it.Variant >> 12 & 1023) / 100f, (it.Variant & VillagePlan.StepsRamp) != 0); break;
             case DressKind.RetainingWall: RetainingWall(g, it.Length, (it.Variant & 4095) / 100f, ((it.Variant >> 12) - 2048) / 100f); break;
             case DressKind.Drive: Drive(g, it.Length, it.Variant); break;
             case DressKind.Letterbox: Letterbox(g, it.Variant); break;
@@ -257,9 +327,17 @@ public static partial class VillagePieces
     /// reach 5 cm under the ramp. Only treads and risers, no sides: never a box standing on the path. 4 triangles a step. Not
     /// collided: a walker climbs the ramp under them, at most a riser (15 cm at most on a 45 % path) under the nose.
     /// </summary>
-    private static void Steps(Geo g, float len, float rise, float width)
+    private static void Steps(Geo g, float len, float rise, float width, bool ramp = false)
     {
-        if (!g.Mesh) return;   // nothing collided: the collision pass skips the treads (#2405)
+        // a footpath's steps are not collided (its ramp under them is); a door's steps (#2570) collide as their ramp, the treads'
+        // noses, so a walker climbs them and a car is not stopped by a tread
+        if (ramp && g.Collision)
+        {
+            float h = len * 0.5f, w = width * 0.5f;
+            g.Surface(new Vector3(-h, 0, -w), new Vector3(h, rise, -w), new Vector3(h, rise, w), new Vector3(-h, 0, w));
+        }
+        if (!g.Mesh) return;   // nothing else collided: the collision pass skips the treads (#2405)
+        if (ramp && g.Ground != null && SteppedBlocks(g, len, rise, width)) return;
         int n = Math.Clamp((int)MathF.Round(len / 0.32f), 1, 64);
         float run = len / n, step = rise / n, hw = width * 0.5f, x0 = -len * 0.5f;
         for (int k = 0; k < n; k++)
@@ -267,9 +345,48 @@ public static partial class VillagePieces
             float xa = x0 + k * run, xb = xa + run;
             float top = (k + 1) * step, foot = k * step - 0.05f;
             var col = (k & 1) == 0 ? StoneValais : Shade(StoneValais, 1.08f);
-            g.Quad(new Vector3(xa, top, -hw), new Vector3(xa, top, hw), new Vector3(xb, top, hw), new Vector3(xb, top, -hw), Shade(col, 1.12f));
-            g.Quad(new Vector3(xa, foot, hw), new Vector3(xa, top, hw), new Vector3(xa, top, -hw), new Vector3(xa, foot, -hw), Shade(col, 0.7f));
+            g.Block(new Vector3(xa, top, -hw), new Vector3(xa, top, hw), new Vector3(xb, top, hw), new Vector3(xb, top, -hw), Shade(col, 1.12f));
+            g.Block(new Vector3(xa, foot, hw), new Vector3(xa, top, hw), new Vector3(xa, top, -hw), new Vector3(xa, foot, -hw), Shade(col, 0.7f));
         }
+    }
+
+    /// <summary>
+    /// A door's steps on the drawn ground (#2570): each tread a stone block whose top stays above the ground over its whole width
+    /// (raised where the bank under it bulges or falls across, never lower than the tread below) and whose front and sides go
+    /// down into the ground, so a flight across a bank stands on it as cut stone instead of sinking into it or leaving gaps.
+    /// </summary>
+    private static bool SteppedBlocks(Geo g, float len, float rise, float width)
+    {
+        int n = Math.Clamp((int)MathF.Round(len / 0.32f), 1, 64);
+        float run = len / n, step = rise / n, hw = width * 0.5f, x0 = -len * 0.5f;
+        const float clear = 0.04f, foot = 0.12f;
+        float last = float.MinValue;
+        for (int k = 0; k < n; k++)
+        {
+            float xa = x0 + k * run, xb = xa + run;
+            // the ground's highest point under the tread, across and along it
+            float hi = float.MinValue;
+            float loA = float.MaxValue, loL = float.MaxValue, loR = float.MaxValue;
+            for (int s = 0; s <= 2; s++)
+            {
+                float z = -hw + hw * s;
+                float ga = g.GroundAt(xa, z), gb = g.GroundAt(xb, z);
+                if (float.IsNaN(ga) || float.IsNaN(gb)) return false;
+                hi = MathF.Max(hi, MathF.Max(ga, gb));
+                loA = MathF.Min(loA, ga);
+            }
+            loL = MathF.Min(g.GroundAt(xa, -hw), g.GroundAt(xb, -hw));
+            loR = MathF.Min(g.GroundAt(xa, hw), g.GroundAt(xb, hw));
+            float top = MathF.Max(MathF.Max((k + 1) * step, hi + clear), last);
+            last = top;
+            var col = (k & 1) == 0 ? StoneValais : Shade(StoneValais, 1.08f);
+            g.Block(new Vector3(xa, top, -hw), new Vector3(xa, top, hw), new Vector3(xb, top, hw), new Vector3(xb, top, -hw), Shade(col, 1.12f));
+            // the riser, and both cheeks, down into the ground
+            g.Block(new Vector3(xa, loA - foot, hw), new Vector3(xa, top, hw), new Vector3(xa, top, -hw), new Vector3(xa, loA - foot, -hw), Shade(col, 0.7f));
+            g.Block(new Vector3(xa, loL - foot, -hw), new Vector3(xb, loL - foot, -hw), new Vector3(xb, top, -hw), new Vector3(xa, top, -hw), Shade(col, 0.82f));
+            g.Block(new Vector3(xa, loR - foot, hw), new Vector3(xb, loR - foot, hw), new Vector3(xb, top, hw), new Vector3(xa, top, hw), Shade(col, 0.82f));
+        }
+        return true;
     }
 
     /// <summary>
@@ -360,7 +477,7 @@ public static partial class VillagePieces
     private static void WallFence(Geo g, float len)
     {
         float half = len * 0.5f;
-        g.Box(new Vector3(0, (0.45f - Sink) * 0.5f, 0), new Vector3(len + 0.02f, 0.45f + Sink, 0.25f), Concrete);
+        g.Block(new Vector3(0, (0.45f - Sink) * 0.5f, 0), new Vector3(len + 0.02f, 0.45f + Sink, 0.25f), Concrete);
         g.Slat(new Vector3(0, 1.08f, 0), new Vector3(len, 0.05f, 0.05f), Railing);
         int n = Math.Max(1, (int)(len / 0.3f));
         for (int i = 0; i < n; i++)
@@ -386,7 +503,8 @@ public static partial class VillagePieces
         float h = front is DressKind.StoneWall or DressKind.WallFence ? 1.15f : 1.25f;
         foreach (float x in (ReadOnlySpan<float>)[-gap * 0.5f - s * 0.5f, gap * 0.5f + s * 0.5f])
         {
-            g.Box(new Vector3(x, (h - Sink) * 0.5f, 0), new Vector3(s, h + Sink, s), col);
+            if (front is DressKind.StoneWall or DressKind.WallFence) g.Block(new Vector3(x, (h - Sink) * 0.5f, 0), new Vector3(s, h + Sink, s), col);
+            else g.Box(new Vector3(x, (h - Sink) * 0.5f, 0), new Vector3(s, h + Sink, s), col);
             g.Solid(new Vector3(x, (h - Sink) * 0.5f, 0), new Vector3(s, h + Sink, s));
         }
     }
@@ -415,18 +533,56 @@ public static partial class VillagePieces
         }
     }
 
-    /// <summary>A fruit tree (apple, pear, plum, cherry by <paramref name="variant"/>): a 1.6 m trunk, a round crown, fruit in it.</summary>
+    // The crown every fruit tree is drawn with (FruitTree's Blob): its centre, radii and sides, which FruitSpots hangs the fruit on.
+    private static readonly Vector3 FruitCrownAt = new(0, 2.7f, 0), FruitCrownR = new(1.7f, 1.3f, 1.7f);
+    private const int FruitCrownSides = 6;
+
+    /// <summary>The fruit by variant (red apple, pear, green apple, plum, the colours of <see cref="Fruit"/>): half its width and height, m, and how many a tree bears (#3232).</summary>
+    private static readonly (float W, float H, int Count)[] FruitKind = [(0.04f, 0.04f, 24), (0.035f, 0.05f, 18), (0.04f, 0.04f, 24), (0.025f, 0.028f, 32)];
+
+    /// <summary>Half the width and height of a fruit of <paramref name="variant"/>, m.</summary>
+    internal static (float W, float H) FruitSize(int variant) => (FruitKind[variant & 3].W, FruitKind[variant & 3].H);
+
+    /// <summary>A fruit tree (red apple, pear, green apple, plum by <paramref name="variant"/>): a 1.6 m trunk, a round crown, fruit on it.</summary>
     private static void FruitTree(Geo g, int variant)
     {
         g.Prism(new Vector3(0, -Sink, 0), 0.13f, 0.10f, 1.8f + Sink, 4, Bark, cap: false);
-        g.Blob(new Vector3(0, 2.7f, 0), new Vector3(1.7f, 1.3f, 1.7f), Crown, CrownLight, sides: 6);
+        g.Blob(FruitCrownAt, FruitCrownR, Crown, CrownLight, sides: FruitCrownSides);
         var fruit = Fruit[variant & 3];
-        for (int k = 0; k < 4; k++)
-        {
-            float a = k * 2.399f, r = 1.45f + 0.15f * (k % 2);
-            g.Cross(new Vector3(Mathf.Cos(a) * r, 2.3f + (k % 3) * 0.4f, Mathf.Sin(a) * r), 0.08f, 0.08f, fruit);
-        }
+        var (w, h) = FruitSize(variant);
+        foreach (var at in FruitSpots(variant)) g.Cross(at, w, h, fruit);
         g.Solid(new Vector3(0, 1.0f, 0), new Vector3(0.28f, 2.0f + Sink, 0.28f));
+    }
+
+    /// <summary>
+    /// Where a fruit tree's fruit hang (#3232): on the crown's own surface, never off it. Most on the lower two thirds of its
+    /// side band, the rest on the outer half of its underside a little below it. Each centre 0.4 of its width out from the
+    /// face (not the corner: a flat of the six-sided crown is cos 30° of the corner radius out): the fruit sits on the crown
+    /// and shows whole, where a centre inside left the quad facing the eye behind the leaves. A golden-angle spiral spreads them
+    /// round the tree and up it.
+    /// </summary>
+    internal static List<Vector3> FruitSpots(int variant)
+    {
+        var (w, h, n) = FruitKind[variant & 3];
+        var spots = new List<Vector3>(n);
+        float cy = FruitCrownAt.Y, R = FruitCrownR.X, ry = FruitCrownR.Y;
+        // Blob's rings: the lower one at -0.35 ry and 0.95 R, the upper one at +0.45 ry and 0.85 R, the bottom point at -ry
+        float yLow = cy - ry * 0.35f, yUp = cy + ry * 0.45f, yBottom = cy - ry;
+        float seg = Mathf.Tau / FruitCrownSides;
+        for (int k = 0; k < n; k++)
+        {
+            // a golden-angle spiral up the crown: the height by order, so it is never tied to the angle
+            float a = k * 2.39996f + variant * 0.7f;
+            float v = ((k + 0.5f) / n + variant * 0.29f) % 1f;
+            bool under = v >= 0.65f;
+            float y, corner; // the height and the crown's corner radius there
+            if (!under) { float f = v / 0.65f * 0.66f; y = yLow + (yUp - yLow) * f; corner = R * (0.95f - 0.10f * f); }
+            else { float s = (v - 0.65f) / 0.35f * 0.5f; y = yLow + (yBottom - yLow) * s; corner = R * 0.95f * (1 - s); }
+            float off = a - (Mathf.Floor(a / seg) + 0.5f) * seg;
+            float r = corner * Mathf.Cos(seg * 0.5f) / Mathf.Cos(off) + w * 0.4f;
+            spots.Add(new Vector3(Mathf.Cos(a) * r, under ? y - h * 0.4f : y, Mathf.Sin(a) * r));
+        }
+        return spots;
     }
 
     /// <summary>A laundry line: two T posts <paramref name="len"/> apart, three lines, washing pegged on them.</summary>

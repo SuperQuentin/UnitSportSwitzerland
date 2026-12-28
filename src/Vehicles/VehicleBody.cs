@@ -84,6 +84,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
 
     /// <summary>Seconds since this became a wreck, on this peer — for despawning.</summary>
     public double WreckAge { get; private set; }
+    /// <summary>A wreck is cleared this long after it blew up, s; on an airfield later, for the fire engines have to get there (#3006, every peer for itself).</summary>
+    public double WreckStays { get; set; } = 90;
 
     /// <summary>Seconds with no player within range — for despawning.</summary>
     public double LonelyFor { get; set; }
@@ -197,7 +199,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             Owner = state.Owner,
         };
         if (v.Ride is IBed { HasBed: true } bed) v.BedLoad = bed.BedLoad;
-        if (v.Ride is Airliner own) own.Tail = RailTail(state.Name);
+        if (v.Ride is Airliner own) own.Scheme = RailScheme(state.Name);
         if (state.Owner > 0) v.SetMultiplayerAuthority((int)state.Owner);
         return v;
     }
@@ -309,8 +311,10 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             else if (_visual.FindChildren("*", "", true, false).OfType<Items.IBeatReactive>().FirstOrDefault() is { } inner)
                 Items.BeatField.Add(inner, _visual);
             // (a train's cars are top-level sections, posed on the track: no one box round the frame)
-            if (Ride is not Train) Hurtbox.Fit(_visual);
-            if (Ride is Helicopter or Plane or Airliner or IEngined)
+            if (OnRails && Airliner.TypeOf(Ride.Kind) is { } type && Avatar.Fleet.FleetModels.Bounds(type) is { } hull) Hurtbox.Of(_visual, hull);
+            else if (Ride is not Train) Hurtbox.Fit(_visual, AlikeOf(Ride), Ride);
+            // (one on rails gets its engines' sound once they run, VehicleBody.Rail.cs)
+            if (!OnRails && Ride is Helicopter or Plane or Airliner or IEngined)
             {
                 var profile = Ride is IEngined parked ? parked.Sound
                     : Ride is Helicopter ? EngineProfile.Turboshaft : Ride is Airliner parkedJet ? parkedJet.Sound : EngineProfile.PistonAero;
@@ -456,6 +460,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     }
 
     private readonly HashSet<FootPlayer> _guests = new();
+    private PhysicsBody3D[]? _self;
+    private Func<int, Node3D?>? _frameOf;
 
     /// <summary>
     /// Too high to wait for the ground (#1741): more than <see cref="CollisionReach.AirGapM"/> over it, where no world
@@ -474,7 +480,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     {
         // a parked bus: people walking in it or up to its doors do not shove it (#162)
         // (a parked train's cars are kinematic and never shoved: nothing to watch, #2135)
-        if (Ride.Walkable && Ride is not Train) FootPlayer.WatchGuests(this, Ride, _guests, new PhysicsBody3D[] { this }, k => k == 0 ? Visual ?? this : Visual?.GetNodeOrNull<Node3D>($"Section{k}"));
+        if (Ride.Walkable && Ride is not Train) FootPlayer.WatchGuests(this, Ride, _guests, _self ??= new PhysicsBody3D[] { this }, _frameOf ??= k => k == 0 ? Visual ?? this : Visual?.GetNodeOrNull<Node3D>($"Section{k}"));
         float dt = (float)delta;
         _life += dt;
         ReleaseIgnored();
@@ -681,7 +687,11 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             // sunk (#299): a wreck on the bed, neither burnt nor blown up under water
             if (!Drowned) { Char(); Detonate(); }
         }
-        if (Wrecked) WreckAge += delta;
+        if (Wrecked)
+        {
+            WreckAge += delta;
+            Hosed(dt);
+        }
         if (!IsMultiplayerAuthority())
         {
             _life += dt;
@@ -692,6 +702,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         // in a hold (#418): where the carrier is drawn now, before anything is drawn from it
         if (_inHold && !Wrecked) FollowCarrier(dt);
         if (RestingFar()) return;
+        if (OnRails) { RailDraw(dt); return; }
         // a parked train's cars on the track (#2135), on change only
         if (Ride is Train) StandTrain(dt);
 
@@ -781,9 +792,9 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             _engineSound.Set(spool, spool, Ride is Airliner ? Mathf.Clamp((spool - 0.3f) / 0.7f, 0f, 1f) : 0.5f, spool * 0.7f);
         }
 
-        // the fire burns out after half a minute; the smoke lingers until the wreck is cleared
-        if (_fire != null && WreckAge > 30) _fire.Emitting = false;
-        if (_smoke != null && WreckAge > 75) _smoke.Emitting = false;
+        // the fire burns out a minute before the wreck is cleared; the smoke lingers until the wreck is cleared
+        if (_fire != null && WreckAge > WreckStays - 60) _fire.Emitting = false;
+        if (_smoke != null && WreckAge > WreckStays - 15) _smoke.Emitting = false;
     }
 
     /// <summary>
@@ -968,6 +979,27 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         foreach (var mesh in visual.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Append(visual as MeshInstance3D))
             if (mesh != null) mesh.MaterialOverride = Soot;
         return visual;
+    }
+
+    /// <summary>How near the water must come down, m, and how long it takes to put a wreck out, s (#3163).</summary>
+    public const float WaterReaches = 7f, WaterTakes = 6f;
+    private float _wet, _look;
+
+    /// <summary>
+    /// A fire engine somebody drives puts the wreck out: the water comes down on it for some seconds, and it burns no more and is cleared a minute later.
+    /// Each peer sees it for itself from the engine's pose, as the server does, which clears it.
+    /// </summary>
+    private void Hosed(float dt)
+    {
+        if (WreckAge >= WreckStays - 60 || (_look += dt) < 0.5f) return;
+        foreach (var node in GetTree().GetNodesInGroup(FootPlayer.Group))
+            if (node is FootPlayer { WaterFalls: { } at } && new Vector2(at.X - GlobalPosition.X, at.Z - GlobalPosition.Z).Length() < WaterReaches + Ride.ParkedBox.Size.Z * 0.3f)
+            {
+                _wet += _look;
+                break;
+            }
+        _look = 0f;
+        if (_wet >= WaterTakes) WreckStays = WreckAge + 60;
     }
 
     /// <summary>Burnt: the paint goes to soot, and the fire and smoke start.</summary>

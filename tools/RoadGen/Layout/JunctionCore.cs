@@ -56,6 +56,14 @@ public sealed class Connector
     /// <summary>Its edges, left and right as seen travelling along it.</summary>
     public List<Vec2> Left { get; set; } = new();
     public List<Vec2> Right { get; set; } = new();
+
+    /// <summary>The same path, its point lists as <paramref name="points"/> copies them (<see cref="JunctionCore.Copy"/>).</summary>
+    internal Connector Copy(Func<List<Vec2>, List<Vec2>> points)
+    {
+        var copy = (Connector)MemberwiseClone();
+        (copy.Centre, copy.Left, copy.Right) = (points(Centre), points(Left), points(Right));
+        return copy;
+    }
 }
 
 /// <summary>How a corner of the core's outline is shaped between one arm's right kerb and the next arm's left kerb.</summary>
@@ -95,13 +103,25 @@ public sealed class CoreCorner
     public double StationB { get; set; }
     /// <summary>The kerb from arm A's straight edge to arm B's (an arc, a vertex, or nothing for a chord).</summary>
     public List<Vec2> Kerb { get; } = new();
+
+    internal CoreCorner Copy(Func<Connector, Connector> path)
+    {
+        var copy = new CoreCorner
+        {
+            ArmA = ArmA, ArmB = ArmB, Shape = Shape, Angle = Angle, Meet = Meet, Radius = Radius, Floor = Floor, RoomClipped = RoomClipped,
+            Bound = Bound is null ? null : path(Bound), StationA = StationA, StationB = StationB,
+        };
+        copy.Kerb.AddRange(Kerb);
+        return copy;
+    }
 }
 
 /// <summary>An arm's mouth (#818): the line across its carriageway at a station; out from it the arm's, in from it the core's.</summary>
 public sealed record CoreMouth(int Arm, double Station, Vec2 Left, Vec2 Right);
 
 /// <summary>A line painted through the core, along a connector's edge (<see cref="CorePlanner"/>'s rules choose which).</summary>
-public sealed record CoreLine(string Kind, List<Vec2> Points, bool Dashed, SignalMoves Move = SignalMoves.None);
+/// <param name="SingleLeft">(#2930) A left-turn guide for a single left lane (counted for the region report).</param>
+public sealed record CoreLine(string Kind, List<Vec2> Points, bool Dashed, SignalMoves Move = SignalMoves.None, bool SingleLeft = false);
 
 /// <summary>
 /// A junction's core (#818, step 2 of <c>docs/plans/junction-layout.md</c>): the mouths, the connectors for every allowed
@@ -140,6 +160,12 @@ public sealed class JunctionCore
     public int MouthsAtReach { get; set; }
     /// <summary>The arms whose mouth was held at half their street (another junction at its far end): there the two cores would overlap.</summary>
     public HashSet<int> ArmsAtReach { get; } = new();
+    /// <summary>The arms whose mouth stopped at the marked crossing OSM maps on them (#2930, Ontario's <c>MouthsAtMappedCrossings</c>).</summary>
+    public HashSet<int> HeldAtCrossing { get; } = new();
+    /// <summary>The arms whose mapped crossing lies inside a neighbouring road's kerb line: the mouth stopped at the kerb instead (#2930).</summary>
+    public HashSet<int> KerbWins { get; } = new();
+    /// <summary>Per arm with a mapped crossing (#2930): where it would hold the mouth, the kerb line's floor, what the turns needed.</summary>
+    public Dictionary<int, (double Hold, double Floor, double Need)> CrossingFloors { get; } = new();
     /// <summary>
     /// The plain core written where the planned one failed its checks (#854, the user, Oct 20): the same mouths and connectors,
     /// straight kerbs between the mouths pushed out to pave the connectors (<see cref="CorePlanner.Fallback"/>).
@@ -154,8 +180,44 @@ public sealed class JunctionCore
     public bool IsCap { get; set; }
     /// <summary>Written as laid though it fails a check (a roundabout's core, #854): its checks no longer hold it back.</summary>
     public bool AsLaid { get; set; }
+    /// <summary>Laid by <see cref="RoundaboutCore"/>: a roundabout's ring, its arms' fillets and islands (not another planner's core for a ring's nodes).</summary>
+    public bool IsRing { get; set; }
     /// <summary>A merged junction's core laid member by member (<see cref="MergedCore"/>, #854), not as one node's.</summary>
     public bool ByMembers { get; set; }
     /// <summary>How far out each arm's mouth would go unheld (its turns and kerbs, before its reach held it; #854).</summary>
     public Dictionary<int, double> Needs { get; } = new();
+
+    /// <summary>
+    /// The same core apart from this one (#2980, <see cref="PlanReuse"/>): what is written on either after leaves the other as it is. A
+    /// list two of its parts share (a painted line is its connector's edge, <c>CorePlanner.IslandGuides</c>) is one list in the copy too.
+    /// </summary>
+    public JunctionCore Copy()
+    {
+        var lists = new Dictionary<List<Vec2>, List<Vec2>>(ReferenceEqualityComparer.Instance);
+        List<Vec2> Points(List<Vec2> of) => lists.TryGetValue(of, out var made) ? made : lists[of] = new List<Vec2>(of);
+        var made = new Dictionary<Connector, Connector>(ReferenceEqualityComparer.Instance);
+        Connector Path(Connector c) => made.TryGetValue(c, out var m) ? m : made[c] = c.Copy(Points);
+        var copy = new JunctionCore
+        {
+            Area = Area, SteepestGrade = SteepestGrade, Simple = Simple, Refused = Refused, KerbsNotTangent = KerbsNotTangent, ConnectorsOutside = ConnectorsOutside,
+            MouthsAtMost = MouthsAtMost, TrucksAsCars = TrucksAsCars, MouthsAtReach = MouthsAtReach, IsFallback = IsFallback, MouthEndsCut = MouthEndsCut,
+            IsCap = IsCap, AsLaid = AsLaid, IsRing = IsRing, ByMembers = ByMembers,
+        };
+        copy.Mouths.AddRange(Mouths);
+        copy.Connectors.AddRange(Connectors.Select(Path));
+        copy.Corners.AddRange(Corners.Select(c => c.Copy(Path)));
+        copy.Outline.AddRange(Outline);
+        copy.Lines.AddRange(Lines.Select(l => l with { Points = Points(l.Points) }));
+        copy.Islands.AddRange(Islands.Select(Points));
+        copy.Teeth.AddRange(Teeth);
+        copy.Triangles.AddRange(Triangles);
+        copy.Heights.AddRange(Heights);
+        copy.ArmsAtReach.UnionWith(ArmsAtReach);
+        foreach (var (arm, need) in Needs) copy.Needs[arm] = need;
+        // (#2930) the mouths held at a mapped crossing, those a kerb line held nearer, and the floors they were held against
+        copy.HeldAtCrossing.UnionWith(HeldAtCrossing);
+        copy.KerbWins.UnionWith(KerbWins);
+        foreach (var (arm, floor) in CrossingFloors) copy.CrossingFloors[arm] = floor;
+        return copy;
+    }
 }

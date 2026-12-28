@@ -14,6 +14,7 @@
   | open (on the last app) | Up | D-pad ↑ | the free hand swings the front half open by its loose edge; X (fold again: X) |
   | back / put away | Esc, Backspace, mouse button 4 (open: back, then fold; ↓ folded), hold Esc, a sprint start | B, hold B | B, or a swipe right; let go at the pocket (anywhere else it flies home) |
   | camera app: shoot / selfie / zoom | click, Enter / F / wheel | RT / Y / LB RB | the holding hand's trigger / turn the phone's back to your face / the zoom chips on the glass (1×, 2×, 5×) |
+  | camera app, near an old photo of the story (#2639, `adventure/rephotography`): hold it up whole; then and now: move the line / flip | right mouse button held; Left Right / Enter | LT held; D-pad / A | the "Old photo" button on the glass; a tap on the picture |
   | travel / answer a call | automatic / cover › Answer | same | raise the phone to your eyes (a blink after 3 s) / to your ear |
 
   No pad button is free on foot (D-pad ↑ is the emote wheel), so the pad takes it out from the quick
@@ -117,7 +118,7 @@
   finger comes up from below the glass instead (`PhoneFingerWay(graze: true)`: straight in it is a fist in the middle of the page),
   and the shots put the cursor at the right end of a list row: only the fingertip is on the row, the names stay
   in view (`branch_open_contacts_*`).
-- **Views** (until #1825: now no app goes square on, see the end of this note): folded, high over the shoulder; open on an app, the same a third closer onto the open
+- **Views** (until #1825: now no app goes square on but then and now (#2639), a picture to look at, the world still round it; see the end of this note): folded, high over the shoulder; open on an app, the same a third closer onto the open
   phone, the hand working it in view; **only the map** (and Travelling) went square on: the lens closes
   in first (`PhoneCover`), then the world fades to black behind it over 0.4 s (`PhoneBackdrop` set only
   once the cover is 1); a held teleport waits for the black. The **camera app** puts the lens behind the

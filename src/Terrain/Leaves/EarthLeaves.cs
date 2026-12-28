@@ -58,9 +58,12 @@ public sealed class EarthLeaves : ILeafSource
             _generated = next;
             _made.Clear();
             _heightsMade.Clear();
+            Changes.MarkAll();
         }
         _awaitingPyramid = false;
     }
+    /// <summary>Which leaves changed since somebody read them (#3062).</summary>
+    public LeafChanges Changes { get; } = new();
     private readonly GeneratedLeafRoads? _roads;
     private readonly Func<bool> _fillOn;
     private readonly Func<CubeKey, bool>? _fixtureHas;
@@ -75,7 +78,14 @@ public sealed class EarthLeaves : ILeafSource
         Real = real;
         // the data inside a stadium's facade goes as a region's leaf is read (#1723), as an LV95 tile's (StadiumClip)
 #if GODOT // the offline tools (BlendCheck) build without Godot and without stadiums
-        real.Dress ??= Dress;
+        real.Dress ??= leaf =>
+        {
+            Dress(leaf);
+            StreetPassageLeaves.Open(leaf, real.RoadsOf);   // #3056, after what takes buildings away
+        };
+        var rails = new RailTunnelDepth(real.RawRoadsOf, real.HeightsOf);   // #3090
+        real.DressRoads ??= (key, tile) => rails.Lay(key,
+            Airports.Landside.ForecourtLeaves.Roads(key, Airports.Landside.LaneGround.Roads(key, Airports.Terminal.TerminalGround.Roads(key, tile, real.RawRoadsOf))));
 #endif
         _generated = generated;
         _roads = roads;
@@ -92,6 +102,8 @@ public sealed class EarthLeaves : ILeafSource
     {
         Stadiums.StadiumLeaves.Clip(leaf);
         Airports.Terminal.TerminalGround.Dress(leaf);
+        Airports.Landside.LaneGround.Dress(leaf);
+        Airports.Landside.ForecourtLeaves.Dress(leaf);   // #3192
     }
 #endif
 
@@ -118,6 +130,7 @@ public sealed class EarthLeaves : ILeafSource
             var grown = d.WithReal(changed.Where(Real.Has));
             Interlocked.CompareExchange(ref _domain, grown, d);
         }
+        Changes.Mark(changed);
     }
 
     /// <summary>
@@ -172,6 +185,16 @@ public sealed class EarthLeaves : ILeafSource
 
     public bool IsReal(CubeKey key) => Real.Has(key);
 
+    /// <summary>
+    /// Whether a place stands on the region's own data, not the generated fill: a real leaf, or a fixture
+    /// course's own (the course is the region, as its tile is on the flat world: #1683).
+    /// </summary>
+    public bool InRegion(EcefPos at)
+    {
+        var key = CubeKey.FromEcef(at, LeafFrames.LeafLevel);
+        return IsReal(key) || (IsFixture && Has(key));
+    }
+
     public CubeLeafContent? Get(CubeKey key)
     {
         if (Real.Has(key))
@@ -198,6 +221,25 @@ public sealed class EarthLeaves : ILeafSource
         if (Real.Has(key)) return Real.RoadsOf(key);
         if (_fixtureHas?.Invoke(key) == true) return Get(key)?.Roads;
         return Filled(key) ? Cached(key)?.Roads : null;
+    }
+
+    /// <summary>
+    /// (#2709) A leaf's roads as <see cref="RoadsOf"/> gives them, and its buildings, from the same read: the walkers' settlement
+    /// classes and footprints on the earth world.
+    /// </summary>
+    public (RoadTile? Roads, BuildingTile? Buildings) StreetOf(CubeKey key)
+    {
+        if (Real.Has(key) && !Filled(key)) return Real.StreetOf(key);
+        if (Real.Has(key) || _fixtureHas?.Invoke(key) == true)
+        {
+            // merged with the fill (the region's roads, the merged buildings) or a fixture course's: the made leaf
+            var made = Real.Has(key) ? Cached(key) : Get(key);
+            if (made != null) return (made.Roads, made.Buildings);
+            // not made yet (the walk graph is built before the leaves round a launch's spot are): the region's own street,
+            // whose buildings give the classes the merge keeps; a read without buildings would make the whole leaf open country
+            return Real.Has(key) ? Real.StreetOf(key) : (null, null);
+        }
+        return Filled(key) && Cached(key) is { } fill ? (fill.Roads, fill.Buildings) : (null, null);
     }
 
     /// <summary>

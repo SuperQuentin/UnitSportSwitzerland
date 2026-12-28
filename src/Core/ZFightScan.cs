@@ -19,6 +19,8 @@ public static class ZFightScan
         public readonly List<ZFight.Tri> Tris = new();
         public readonly List<string> Parts = new();
         public bool Truncated;
+        /// <summary>Instances read at their MultiMesh's origin: the headless renderer keeps no place that was set one by one (#3131).</summary>
+        public int Unplaced;
 
         public string Between(ZFight.Hit hit)
         {
@@ -78,11 +80,16 @@ public static class ZFightScan
                 int part = Part(scene, root, node);
                 var baseXf = space * mmi.GlobalTransform;
                 int count = multi.VisibleInstanceCount >= 0 ? multi.VisibleInstanceCount : multi.InstanceCount;
+                // headless there is no renderer to ask for one instance: only a buffer sent whole (MultiMeshPack) can be read back
+                float[] sent = Headless ? multi.Buffer : [];
+                int stride = MultiMeshPack.Stride(multi);
+                bool read = sent.Length >= count * stride && count > 0;
+                if (Headless && !read) scene.Unplaced += count;
                 for (int k = 0; k < count && !scene.Truncated; k++)
                 {
-                    var xf = baseXf * multi.GetInstanceTransform(k);
+                    var xf = baseXf * (read ? MultiMeshPack.Transform(sent, k * stride) : multi.GetInstanceTransform(k));
                     if (within is { } box && !box.Intersects(xf * instanced.GetAabb())) continue;
-                    var tint = multi.UseColors ? multi.GetInstanceColor(k) : Colors.White;
+                    var tint = !multi.UseColors ? Colors.White : read ? MultiMeshPack.Color(sent, k * stride + 12) : multi.GetInstanceColor(k);
                     for (int s = 0; s < surfaces.Length; s++)
                         Add(scene, surfaces[s], xf, part, KindOf(mmi.MaterialOverride ?? instanced.SurfaceGetMaterial(s), kinds), tint, within, maxTris);
                 }
@@ -90,6 +97,8 @@ public static class ZFightScan
         }
         return scene;
     }
+
+    private static readonly bool Headless = DisplayServer.GetName() == "headless";
 
     private static int Part(Scene scene, Node root, Node node)
     {
@@ -125,7 +134,8 @@ public static class ZFightScan
     /// <summary>
     /// What a material does to depth and culling: a road shader pulls the road (class 1) and its
     /// paint (class 2, <c>UV2.x</c> 6) toward the eye; <c>cull_disabled</c> draws both sides; a
-    /// blended or alpha one (glass) hides nothing behind it.
+    /// blended or alpha one (glass) hides nothing behind it. <c>blend_mix</c> alone is Godot's default, opaque: read as glass, it
+    /// made every hidden face of a parked motorbike count (#2954).
     /// </summary>
     private static (int Id, int Depth, bool TwoSided, bool Opaque) KindOf(Material? material, Dictionary<Material, (int, int, bool, bool)> known)
     {
@@ -136,13 +146,24 @@ public static class ZFightScan
             ShaderMaterial { Shader: { } shader } => (known.Count + 1,
                 shader.Code.Contains("road.gdshaderinc", StringComparison.Ordinal) ? 1 : 0,
                 shader.Code.Contains("cull_disabled", StringComparison.Ordinal),
-                !shader.Code.Contains("blend_", StringComparison.Ordinal) && !shader.Code.Contains("ALPHA", StringComparison.Ordinal)),
+                !Blended(shader.Code)),
             BaseMaterial3D b => (known.Count + 1, 0, b.CullMode == BaseMaterial3D.CullModeEnum.Disabled,
                 b.Transparency == BaseMaterial3D.TransparencyEnum.Disabled),
             _ => (known.Count + 1, 0, false, true),
         };
         known[material] = kind;
         return kind;
+    }
+
+    /// <summary>Whether a shader lets what is behind it through. One that says <c>blend_mix</c> does only if it, or what it includes, writes an alpha.</summary>
+    private static bool Blended(string code)
+    {
+        if (code.Contains("ALPHA", StringComparison.Ordinal) || code.Replace("blend_mix", "", StringComparison.Ordinal).Contains("blend_", StringComparison.Ordinal)) return true;
+        if (!code.Contains("blend_mix", StringComparison.Ordinal)) return false;
+        foreach (string line in code.Split('\n'))
+            if (line.TrimStart().StartsWith("#include", StringComparison.Ordinal) && line.Split('"') is { Length: > 1 } path
+                && GD.Load<ShaderInclude>(path[1]) is { } include && include.Code.Contains("ALPHA", StringComparison.Ordinal)) return true;
+        return false;
     }
 
     private static void Add(Scene scene, Surface surface, Transform3D xf, int part, (int Id, int Depth, bool TwoSided, bool Opaque) kind,

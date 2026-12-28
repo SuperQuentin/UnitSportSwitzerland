@@ -16,7 +16,8 @@ namespace UnitSport.Npc.Talk;
 /// A turn in two requests (#2345): a conversation request (<see cref="TalkPrompt.Schema"/>) asks the model for the line and the question,
 /// then for the three answers, and gives back one reply with all three, the shape <see cref="TalkValidator"/> reads. It wraps the model
 /// on the machine that has it, so a player's PC is asked once over the network. The line streams through while the first request writes it,
-/// and both stay inside the request's timeout. Any other request (news, warm-up, the model check) passes through.
+/// and both stay inside the request's timeout. A line alone (<see cref="TalkPrompt.LineSchema"/>) is one request, its line tidied the same
+/// way. Any other request (news, warm-up, the model check) passes through.
 /// </summary>
 public sealed class TwoStepNpcModel(INpcModel inner) : INpcModel
 {
@@ -26,22 +27,24 @@ public sealed class TwoStepNpcModel(INpcModel inner) : INpcModel
 
     public async Task<NpcReply> Ask(NpcRequest request, Action<string>? onText = null, CancellationToken cancel = default)
     {
-        if (request.Schema != TalkPrompt.Schema) return await inner.Ask(request, onText, cancel).ConfigureAwait(false);
+        bool lineOnly = request.Schema == TalkPrompt.LineSchema;
+        if (request.Schema != TalkPrompt.Schema && !lineOnly) return await inner.Ask(request, onText, cancel).ConfigureAwait(false);
         var clock = Stopwatch.StartNew();
         var first = await inner.Ask(request, onText, cancel).ConfigureAwait(false);
         if (!first.Ok) return first;
-        string line, question;
+        string line, question = "";
         try
         {
             using var doc = JsonDocument.Parse(first.Text);
             line = doc.RootElement.GetProperty("line").GetString() ?? "";
-            question = doc.RootElement.GetProperty("question").GetString() ?? "";
+            if (!lineOnly) question = doc.RootElement.GetProperty("question").GetString() ?? "";
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException)
         {
             return new(NpcReplyState.BadReply, first.Text, "not a line and a question: " + e.Message);
         }
         line = Statements(line.Replace("*", ""));
+        if (lineOnly) return new(NpcReplyState.Ok, JsonSerializer.Serialize(new { line }));
         question = question.Replace("*", "");
         // no answers for a turn that will be refused: the stand-ins make it a whole reply, so the engine refuses it for the line and asks again
         if (line.Contains('?')) return new(NpcReplyState.Ok, JsonSerializer.Serialize(new { line, question, options = new[] { "Yes.", "Why?", "No." } }));
@@ -73,7 +76,7 @@ public sealed class TwoStepNpcModel(INpcModel inner) : INpcModel
     }
 
     // a sentence ends at its marks (and closing quotes) before a capital or the end, so a quoted question in mid-sentence stays whole
-    private static readonly Regex SentenceEnd = new(@"(?<=[.!?…][""'”’»]*)(?<!\b(?:Mr|Mrs|Ms|Dr|St|Mt)\.)\s+(?=[""'“‘«]*\p{Lu})", RegexOptions.CultureInvariant);
+    internal static readonly Regex SentenceEnd = new(@"(?<=[.!?…][""'”’»]*)(?<!\b(?:Mr|Mrs|Ms|Dr|St|Mt)\.)\s+(?=[""'“‘«]*\p{Lu})", RegexOptions.CultureInvariant);
     private static readonly Regex Asks = new(@"\?[.!?…""'”’»]*$", RegexOptions.CultureInvariant);
 
     /// <summary>

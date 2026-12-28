@@ -48,7 +48,7 @@ public static class MergedCore
         foreach (int node in nodes)
         {
             if (!alone.TryGetValue(node, out var p) || p.Merged is not null) return null;
-            members[node] = new Member { Alone = new JunctionPlan { Node = node, Centre = p.Centre, Lights = jp.Lights } };
+            members[node] = new Member { Alone = new JunctionPlan { Node = node, Centre = p.Centre, Lights = jp.Lights, SlabGuards = jp.SlabGuards } };
         }
         var byEnd = new Dictionary<(int Link, bool AtEnd), (Member M, ArmPlan A)>();
         foreach (int node in nodes)
@@ -214,6 +214,11 @@ public static class MergedCore
             var m = ownerOf[a.Arm];
             if (m.Core.Needs.TryGetValue(a.Arm, out double need)) core.Needs[a.Arm] = need;
             if (m.Core.ArmsAtReach.Contains(a.Arm)) core.ArmsAtReach.Add(a.Arm);
+            // (#2944) its mouths held at a mapped crossing, by the merged plan's arm ids (the members' copies keep them): without
+            // them a merged core that failed held never let a hold go
+            if (m.Core.HeldAtCrossing.Contains(a.Arm)) core.HeldAtCrossing.Add(a.Arm);
+            if (m.Core.KerbWins.Contains(a.Arm)) core.KerbWins.Add(a.Arm);
+            if (m.Core.CrossingFloors.TryGetValue(a.Arm, out var floor)) core.CrossingFloors[a.Arm] = floor;
         }
         core.MouthsAtReach = core.ArmsAtReach.Count;
         core.MouthsAtMost = core.Mouths.Count(m => m.Station >= CorePlanner.MostMouth - 0.02);
@@ -302,6 +307,7 @@ public static class MergedCore
     {
         Arm = id, LinkId = a.LinkId, AtEnd = a.AtEnd, Heading = a.Heading, Normal = a.Normal, Wants = a.Wants, Wanted = mouth, Mouth = mouth, Base = mouth,
         Axis = a.Axis, Reach = reach, Major = a.Major, Room = a.Room, Length = a.Length, StreetLength = a.StreetLength,
+        CrossingHold = a.CrossingHold, ReleaseHold = a.ReleaseHold,
     };
 
     /// <summary>

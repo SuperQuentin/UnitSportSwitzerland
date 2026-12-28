@@ -36,6 +36,7 @@
 
 - **Story (#2445)**: `--storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure` (quick, offline);
   `tools/storynetcheck.sh` (net, port 7945; party co-op, credit, the opt-in invite, the window with `/time set`).
+  `--rephotocheck <id>` (offline, real terrain): one real old photo from its stand (`rephotography`).
 
 ## Places (#1224)
 

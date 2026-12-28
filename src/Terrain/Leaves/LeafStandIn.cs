@@ -46,7 +46,13 @@ public static class LeafStandIn
     public static ChunkGrid Grid(TileId id, float[] vertices, int side) => Grid(id, vertices, side, null);
 
     /// <summary>As <see cref="Grid(TileId, float[], int)"/>; also, at every 2 m sample, the lattice vertex nearest it (−1 off the leaf).</summary>
-    public static ChunkGrid Grid(TileId id, float[] vertices, int side, int[]? nearestVertex)
+    public static ChunkGrid Grid(TileId id, float[] vertices, int side, int[]? nearestVertex) => Grid(id, vertices, side, nearestVertex, out _, keep: false);
+
+    /// <summary>
+    /// As <see cref="Grid(TileId, float[], int, int[])"/>; with <paramref name="keep"/>, also the heights as the triangles left them,
+    /// before the gaps were filled: what <see cref="Patched"/> starts from.
+    /// </summary>
+    public static ChunkGrid Grid(TileId id, float[] vertices, int side, int[]? nearestVertex, out float[]? rastered, bool keep)
     {
         var h = new float[N * N];
         Array.Fill(h, float.NaN);
@@ -59,6 +65,34 @@ public static class LeafStandIn
                 Raster(vertices, a, b, d, h, nearestVertex);
                 Raster(vertices, a, d, c, h, nearestVertex);
             }
+        rastered = keep ? (float[])h.Clone() : null;
+        return Finish(id, h);
+    }
+
+    /// <summary>
+    /// The grid of <paramref name="vertices"/>, which are those a grid was built from (<paramref name="rastered"/>, its heights
+    /// before the gaps were filled) but at the lattice points <paramref name="moved"/>: only the triangles touching one are rastered
+    /// again, in the same order, and a grid vertex is written only where a moved point weighs in it. The same grid, value for value,
+    /// as <see cref="Grid(TileId, float[], int)"/> of those vertices (the positions in plan the same, heights moved only), at the
+    /// cost of the triangles that changed (#3169: the plan's ground under the town paving's grade, #2673).
+    /// </summary>
+    public static ChunkGrid Patched(TileId id, float[] rastered, float[] vertices, int side, bool[] moved)
+    {
+        var h = (float[])rastered.Clone();
+        for (int j = 0; j + 1 < side; j++)
+            for (int i = 0; i + 1 < side; i++)
+            {
+                int a = j * side + i, b = a + 1, c = a + side, d = c + 1;
+                if (!(moved[a] || moved[b] || moved[c] || moved[d])) continue;
+                Raster(vertices, a, b, d, h, null, moved);
+                Raster(vertices, a, d, c, h, null, moved);
+            }
+        return Finish(id, h);
+    }
+
+    /// <summary>The rastered heights' gaps filled and quantised into a grid.</summary>
+    private static ChunkGrid Finish(TileId id, float[] h)
+    {
         Fill(h);
 
         float min = float.MaxValue, max = float.MinValue;
@@ -74,8 +108,10 @@ public static class LeafStandIn
     }
 
     /// <summary>One triangle's grid vertices: barycentric in the plan (x + offset, z + offset).</summary>
-    private static void Raster(float[] v, int ka, int kb, int kc, float[] h, int[]? nearest)
+    private static void Raster(float[] v, int ka, int kb, int kc, float[] h, int[]? nearest, bool[]? moved = null)
     {
+        // patching (Patched): a grid vertex on the edge between two points that did not move keeps the value it has
+        bool ma = moved?[ka] ?? true, mb = moved?[kb] ?? true, mc = moved?[kc] ?? true;
         double ax = v[3 * ka] + Offset, ay = v[3 * ka + 1], az = v[3 * ka + 2] + Offset;
         double bx = v[3 * kb] + Offset, by = v[3 * kb + 1], bz = v[3 * kb + 2] + Offset;
         double cx = v[3 * kc] + Offset, cy = v[3 * kc + 1], cz = v[3 * kc + 2] + Offset;
@@ -93,6 +129,7 @@ public static class LeafStandIn
                 double wb = ((cz - az) * (c - cx) + (ax - cx) * (r - cz)) / det;
                 double wc = 1 - wa - wb;
                 if (wa < -1e-9 || wb < -1e-9 || wc < -1e-9) continue;
+                if (moved != null && !(ma && wa > 1e-9 || mb && wb > 1e-9 || mc && wc > 1e-9)) continue;
                 int k = r * N + c;
                 h[k] = (float)(wa * ay + wb * by + wc * cy);
                 if (nearest != null && (c & 1) == 0 && (r & 1) == 0)
@@ -145,7 +182,7 @@ public static class LeafStandIn
     /// <summary>A leaf's roads in its stand-in tile (a copy).</summary>
     public static RoadTile Roads(RoadTile leafRoads, TileId id)
     {
-        var copy = LeafRoads.Decode(LeafRoads.Encode(leafRoads));
+        var copy = LeafRoads.Copy(leafRoads);
         LeafRecords.Map(copy, new Shift());
         return copy.WithId(id);
     }
@@ -186,9 +223,30 @@ public static class LeafStandIn
                 t[k] += (float)Offset;
                 t[k + 2] += (float)Offset;
             }
-            list.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t });
+            list.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t, Shaft = b.Shaft, Lining = b.Lining });
         }
-        return new BuildingTile { Id = id, Buildings = list, Profile = leafBuildings.Profile };
+        return leafBuildings.With(list, id);
+    }
+
+    /// <summary>
+    /// A leaf's land cover on its stand-in tile's 1 m grid (row 0 north, #2676): each point takes the class of the lattice
+    /// vertex nearest it, open ground off the leaf. The affine lattice guess is within a fraction of a metre, under a cell.
+    /// </summary>
+    public static byte[] Cover(byte[] leafCover, LeafTransform t, int side)
+    {
+        var cover = new byte[N * N];
+        Array.Fill(cover, (byte)CoverClass.Open);
+        if (leafCover.Length != side * side) return cover;
+        // the leaf's lattice may be stored coarser or finer than the transform's
+        double k = (side - 1) / (double)t.Cells;
+        for (int r = 0; r < N; r++)
+            for (int c = 0; c < N; c++)
+            {
+                var (i, j) = t.LocalToLatticeGuess(c - Offset, r - Offset);
+                int ci = (int)Math.Round(i * k), cj = (int)Math.Round(j * k);
+                if ((uint)ci < (uint)side && (uint)cj < (uint)side) cover[r * N + c] = leafCover[cj * side + ci];
+            }
+        return cover;
     }
 
     /// <summary>A leaf's trees in its stand-in tile.</summary>

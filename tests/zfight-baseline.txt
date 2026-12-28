@@ -12,6 +12,48 @@
 2388.8	Aircraft / Space shuttle, re-entry
 38.4	Aircraft / UFO
 96.1	Aircraft / UFO, flying (legs up, beam on, shortened)
+3195.6	Airport / Airport staff at their posts
+15439.3	Airport / Apron bus with a flight's people
+1893.4	Airport / Cabin crew
+1425.9	Airport / Cabin passengers in their seats
+107.1	Airport / Driven: crash tender's water
+163.1	Airport / Driven: plough's blade down
+476	Airport / Pushing a trolley
+476	Airport / Pushing a trolley, walking
+1741.1	Airport / Ramp crew: Beckon
+1741.1	Airport / Ramp crew: Cross
+1673.5	Airport / Ramp crew: Headset
+1643.6	Airport / Ramp crew: Load
+1729	Airport / Ramp crew: Low
+1706.5	Airport / Ramp crew: Operate
+1720.5	Airport / Ramp crew: Reach
+1702.4	Airport / Ramp crew: Seat
+1718.4	Airport / Ramp crew: Stand
+1793.4	Airport / Ramp crew: Walk
+1706.5	Airport / Ramp crew: Work
+1788.9	Airport / Ramp crew: with a trolley
+7155.4	Airport / Ramp: a stand at work
+1698.8	Airport / Ramp: a stand before pushback
+5708.3	Airport / Ramp: a stand with a bridge at work
+1765.8	Airport / Ramp: a stand, chocks on
+1731.5	Airport / Ramp: a stand, waiting for the aircraft
+6388.6	Airport / Ramp: a wide aircraft's stand at work
+458.3	Airport / Rolling a case
+476	Airport / Rolling a case, walking
+3610.9	Airport / Travellers waiting
+4591	Airport / Travellers walking
+1299.9	Airport / Waiting with a name board
+55.7	Airport fleet / A319 Airbus A319, at its stairs
+55.7	Airport fleet / A321 Airbus A321, at its stairs
+55.7	Airport fleet / A333 Airbus A330-300, at its stairs
+55.7	Airport fleet / A343 Airbus A340-300, at its stairs
+55.7	Airport fleet / A359 Airbus A350-900, at its stairs
+55.7	Airport fleet / A388 Airbus A380-800, at its stairs
+55.7	Airport fleet / B763 Boeing 767-300ER, at its stairs
+55.7	Airport fleet / B77W Boeing 777-300ER, at its stairs
+55.7	Airport fleet / BCS3 Airbus A220-300, at its stairs
+55.7	Airport fleet / E195 Embraer 195, at its stairs
+55.7	Airport fleet / E295 Embraer 195-E2, at its stairs
 382.9	Aura / Move - Arms crossed
 96.1	Aura / Move - Cut the rope
 115.2	Aura / Move - Dab
@@ -532,6 +574,7 @@
 96.1	Emotes / Chicken dance
 2.8	Emotes / Clap
 96.1	Emotes / Dab
+115.4	Emotes / Duet
 3.6	Emotes / Disco point
 403.1	Emotes / Fist pump
 403.1	Emotes / Floss
@@ -581,6 +624,10 @@
 115.4	Figures / Hair - Spiky
 115.4	Figures / Hair - Twintails
 5.9	Figures / Hair - PunkBeehive
+382.9	Figures / Hands that open and close - Fist
+382.9	Figures / Hands that open and close - Half open
+382.9	Figures / Hands that open and close - Hanging
+382.9	Figures / Hands that open and close - Open
 3.9	Figures / Hat - BalloonHat
 322.1	Figures / Hat - BirthdayCrown
 2.8	Figures / Hat - CakeHat
@@ -1447,9 +1494,66 @@
 37.5	Traffic / Bus, Yellow
 37.5	Traffic / Bus, signs: 8 Grand-Saconnex, Palexpo
 37.5	Traffic / Bus, signs: 8 Veyrier, douane
+146.7	Traffic / Cyclist - 0
+1143.1	Traffic / Cyclist - 0 far
+74.4	Traffic / Cyclist - 0 mid
+474.1	Traffic / Cyclist - 1
+396.5	Traffic / Cyclist - 1 far
+291.8	Traffic / Cyclist - 1 mid
+374.7	Traffic / Cyclist - 10
+295.2	Traffic / Cyclist - 11
+2645.1	Traffic / Cyclist - 2
+647.5	Traffic / Cyclist - 2 far
+2047.9	Traffic / Cyclist - 2 mid
+196.2	Traffic / Cyclist - 3
+413.2	Traffic / Cyclist - 4
+339.6	Traffic / Cyclist - 5
+501.4	Traffic / Cyclist - 6
+177.3	Traffic / Cyclist - 7
+2620.8	Traffic / Cyclist - 8
+22	Traffic / Cyclist - 9
+4306.4	Traffic / Street bags, builds
+3445.1	Traffic / Street bags, worn
 1694.5	Traffic / Street children
 5992.5	Traffic / Street people
 4321	Traffic / Street people, more
+337.8	Traffic / Traffic car - 350Z near
+17.7	Traffic / Traffic car - Civic EG mid
+421.6	Traffic / Traffic car - Civic EG near
+70.5	Traffic / Traffic car - Civic EK mid
+85	Traffic / Traffic car - Civic EK near
+67.2	Traffic / Traffic car - Corolla coupe mid
+315.9	Traffic / Traffic car - Corolla coupe near
+34.3	Traffic / Traffic car - F-150 mid
+128.5	Traffic / Traffic car - F-150 near
+28.4	Traffic / Traffic car - G-Class mid
+236.6	Traffic / Traffic car - G-Class near
+74.4	Traffic / Traffic car - GT86 mid
+112.5	Traffic / Traffic car - GT86 near
+780.1	Traffic / Traffic car - Impreza mid
+1208.4	Traffic / Traffic car - Impreza near
+244.4	Traffic / Traffic car - Integra near
+773.3	Traffic / Traffic car - Lancer CE mid
+1076.3	Traffic / Traffic car - Lancer CE near
+864.5	Traffic / Traffic car - Lancer CT mid
+1076.3	Traffic / Traffic car - Lancer CT near
+319.6	Traffic / Traffic car - MR2 near
+652.6	Traffic / Traffic car - Prius II mid
+961.2	Traffic / Traffic car - Prius II near
+644.3	Traffic / Traffic car - Prius III mid
+759.5	Traffic / Traffic car - Prius III near
+85.9	Traffic / Traffic car - RX-7 mid
+334.3	Traffic / Traffic car - RX-7 near
+12.2	Traffic / Traffic car - Roadster mid
+254.4	Traffic / Traffic car - Roadster near
+70.2	Traffic / Traffic car - Silvia mid
+108.3	Traffic / Traffic car - Silvia near
+71.7	Traffic / Traffic car - Skyline mid
+431.8	Traffic / Traffic car - Skyline near
+19.1	Traffic / Traffic car - Supra mid
+297.8	Traffic / Traffic car - Supra near
+599.9	Traffic / Traffic car - Yaris mid
+835.3	Traffic / Traffic car - Yaris near
 42281.1	Trailer / Drognens dormitory
 376587	Trains / EW IV Bt control car
 335598	Trains / EW IV coach
@@ -1470,10 +1574,14 @@
 1885671	Trains / SBB InterCity (Re 460 and EW IV)
 1071058	Trains / SBB regional (RABe 523 FLIRT)
 560215.1	Trains / Sgns container flat
+407.3	Trucks and buses / Airport crash tender 6x6
+107.1	Trucks and buses / Airport crash tender 6x6 (parked)
 322	Trucks and buses / Arocs 3240 8x4 mixer
 67.9	Trucks and buses / Arocs 3240 8x4 mixer (parked)
 66.9	Trucks and buses / Arocs 3245 8x4 tipper
 67.9	Trucks and buses / Arocs 3245 8x4 tipper (parked)
+612	Trucks and buses / Baggage tractor
+224.5	Trucks and buses / Baggage tractor (parked)
 257	Trucks and buses / Citaro G articulated
 376	Trucks and buses / Citaro G articulated (parked)
 268.9	Trucks and buses / Citaro city bus
@@ -1485,6 +1593,8 @@
 125.4	Trucks and buses / Fendt 724 Vario + Disc mower 3 m
 125.4	Trucks and buses / Fendt 724 Vario + Reversible plough
 119.3	Trucks and buses / Fendt 724 Vario + Seed drill 3 m
+163.6	Trucks and buses / Follow-me car
+131.2	Trucks and buses / Follow-me car (parked)
 435.8	Trucks and buses / Ford F-150 Raptor
 125	Trucks and buses / Ford F-150 Raptor (parked)
 146	Trucks and buses / Iveco Trakker 6x6 lorry
@@ -1499,6 +1609,8 @@
 113.9	Trucks and buses / Mercedes-Benz G 300 CDI (parked)
 874.7	Trucks and buses / Mowag Duro II 4x4
 848.9	Trucks and buses / Mowag Duro II 4x4 (parked)
+199	Trucks and buses / Runway plough 6x6
+163.1	Trucks and buses / Runway plough 6x6 (parked)
 93.9	Trucks and buses / Scania R 450 tractor
 75.2	Trucks and buses / Scania R 450 tractor (parked)
 75.2	Trucks and buses / Scania R 450 tractor + Curtainsider 13.6 m
@@ -1600,7 +1712,7 @@
 5.4	Fursuits / Ears - Hooked
 # #2548 models merged without a line. The story cast are shared skinned figures: their own face bands and hair caps (5-7 mm, accepted kinds),
 # and the clothes' accepted layers (Striped long-sleeve 2633, Jeans 518, Quiff hair 502 above), nothing of their own: not reworked here.
-# Anna's also hold her five jackdaws (the birds' own Western Jackdaw mesh, 25 cm² each, accepted at 103 above); her bench is clean now.
+# Anna's also hold her five choughs (the birds' own Alpine Chough mesh, accepted at 56 above; the counts below are from its jackdaws); her bench is clean now.
 2447.3	Story cast / Anna Imboden (92)
 2682.3	Story cast / Anna Imboden standing
 2463.5	Story cast / Bruno Eyer (67)
@@ -1611,9 +1723,14 @@
 169.6	Story cast / Lina Imboden (33)
 725.3	Story cast / Remo Ruppen (35)
 420.3	Story cast / Sepp Kalbermatten (64)
-# The tin's dented corner: a 3 cm box 3 mm proud of the tin's own faces, 11 cm² in all on a hand-long tin
-11.3	Story cast / The aluminium tin
-11.3	Unlisted / StoryCastLooks.BuildTin
+# The prologue's (#2661, #3127), nothing of their own: the bench's five choughs (the Alpine Chough's body), the town pigeon (the body of
+# Rides / Pigeon, the same 75.6), the train's two end cars (223277.4 each in Trains: the far version of a car over its near one, never drawn
+# together), and the boots, which are Combat boots in other colours (the same 190.4 and 3.4)
+178.1	Story cast / The empty bench
+75.6	Story cast / The pigeon
+436214.4	Story cast / The red train
+190.4	Clothes / Mountain boots
+3.4	Items / MountainBoots
 # The Ontario poles under the cobra heads: their own bottoms (pole and collar or base) share the ground plane, buried 0.3 m in the world; the same
 # faces as the accepted Ontario furniture - LightSingle and WoodPoleLight lines
 390.1	World / Street lights - CobraSteel
@@ -1623,3 +1740,9 @@
 439.8	World / Coaster - Front car with riders
 70.9	World / Coaster - Front car
 70.9	World / Coaster - Last car
+# #2560: the band's instruments and the people playing them
+98.9	Concert / Bassist playing
+2.8	Concert / Drummer playing
+14.9	Concert / Electric bass
+21.5	Concert / Electric guitar
+69.9	Concert / Guitarist playing

@@ -71,6 +71,30 @@ public static class Settlement
         return high ? SettlementClass.MountainVillage : SettlementClass.Village;
     }
 
+    /// <summary>
+    /// A place with fewer of the register's dwellings than this within <see cref="PlaceRadiusM"/> is a village, however dense
+    /// its core (#3141): <see cref="Classify"/> reads only what stands round a point, so a compact core of three-storey houses
+    /// (Saillon, Riddes, St-Cergue) met the city rules. Chosen on B4's flat maps (the PR of #3141): St-Cergue, Saillon,
+    /// Riddes, Chamoson, Ovronnaz, Cully, Epesses and Coppet have 400 to 2,000 dwellings round their cores and lose every city
+    /// cell; Lutry's core has 3,469 (Pully's quarters next to it keep theirs); of the towns only Nyon (105 of 2,291 city cells)
+    /// and Meyrin (45 of 679) lose some, at their edges, and Geneva, Carouge, Lancy, Onex, Lausanne and Renens none.
+    /// </summary>
+    public const int TownFromDwellings = 3500;
+
+    /// <summary>How far round a point the place's dwellings are counted (#3141), metres.</summary>
+    public const float PlaceRadiusM = 1000f;
+
+    /// <summary>
+    /// The class given the size of the place (#3141): a city class (<see cref="SettlementClass.CityCentre"/>,
+    /// <see cref="SettlementClass.CityResidential"/>) where fewer than <paramref name="townFrom"/> dwellings stand within
+    /// <see cref="PlaceRadiusM"/> is a village, a mountain one from <see cref="MountainFromM"/>. An old town stays (a small
+    /// place's medieval core is one), and every other class stays as it is.
+    /// </summary>
+    public static SettlementClass OfPlaceSize(SettlementClass c, int dwellings, float altitude, int townFrom = TownFromDwellings) =>
+        c is SettlementClass.CityCentre or SettlementClass.CityResidential && dwellings < townFrom
+            ? altitude >= MountainFromM ? SettlementClass.MountainVillage : SettlementClass.Village
+            : c;
+
     /// <summary>Whether the class is a town's (lamps on poles along kerbs, walkers by day and night).</summary>
     public static bool IsTown(SettlementClass c) => c is SettlementClass.Suburb or SettlementClass.CityResidential
         or SettlementClass.CityCentre or SettlementClass.OldTown;
@@ -204,6 +228,8 @@ public sealed class SettlementMap
     /// </summary>
     public static SettlementMap Of(BuildingTile? tile, TileId id = default)
     {
+        // a leaf's classes sampled from the flat world (#2697): its town's edge and its altitude as there
+        if (tile?.Settlement is { Length: Side * Side } given) return FromCells(tile.Id, given);
         if (tile == null || tile.Buildings.Count == 0) return Uniform(tile?.Id ?? id, SettlementClass.OpenCountry);
         var sums = new Sums(tile);
         var cells = new SettlementClass[Side * Side];
@@ -211,6 +237,32 @@ public sealed class SettlementMap
             for (int c = 0; c < Side; c++)
                 cells[r * Side + c] = sums.Empty(r, c) ? SettlementClass.OpenCountry : Settlement.Classify(sums.Sample(r, c));
         return new SettlementMap(tile.Id, cells);
+    }
+
+    /// <summary>
+    /// This map given the size of the place round each cell (#3141, <see cref="Settlement.OfPlaceSize"/>): its city cells
+    /// where <paramref name="dwellingsAt"/> (row, column: the register's dwellings within <see cref="Settlement.PlaceRadiusM"/>
+    /// of the cell's middle) is under <paramref name="townFrom"/> become villages, at the altitude of
+    /// <paramref name="tile"/>'s buildings round the cell. The leaf build applies it to the classes it bakes into the leaves;
+    /// the flat game's own map (<see cref="Of"/>) is left as it is. <paramref name="changed"/>: how many cells it changed.
+    /// </summary>
+    public SettlementMap OfPlaceSize(BuildingTile tile, Func<int, int, int> dwellingsAt, out int changed, int townFrom = Settlement.TownFromDwellings)
+    {
+        changed = 0;
+        SettlementClass[]? cells = null;
+        Sums? sums = null;
+        for (int r = 0; r < Side; r++)
+            for (int c = 0; c < Side; c++)
+            {
+                var k = _cells[r * Side + c];
+                if (k is not (SettlementClass.CityCentre or SettlementClass.CityResidential)) continue;
+                int d = dwellingsAt(r, c);
+                if (d >= townFrom) continue;
+                sums ??= new Sums(tile);
+                (cells ??= (SettlementClass[])_cells.Clone())[r * Side + c] = Settlement.OfPlaceSize(k, d, sums.Sample(r, c).Altitude, townFrom);
+                changed++;
+            }
+        return cells == null ? this : new SettlementMap(Tile, cells);
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BuildingTile, SettlementMap> Cache = new();

@@ -129,6 +129,17 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     private double _sincePool = PoolEvery;
 
     /// <param name="ground">The world's ground, flat or leaves (#1684): its anchors, collision and tile files (<see cref="IWorldGround.Content"/>).</param>
+    /// <summary>
+    /// Under the earth frame: the graded ground and what the town paving's grade (#2673) moved it under a place (null:
+    /// its leaf not here yet, the tile asked again; <see cref="PavingGrade.SlotRise"/>). A slot's height is the tile's ground, so a car on graded paving rises
+    /// (or sinks) with it, on the server and every client alike. Null in the flat world, which is not graded.
+    /// </summary>
+    public Func<GlobalPos, (float Ground, float Lift)?>? PavingLift { get; init; }
+
+    /// <summary>The fills a tile waited for its leaves (<see cref="PavingLift"/>); past <see cref="LiftTries"/> it goes on ungraded.</summary>
+    private readonly Dictionary<TileId, int> _liftTries = new();
+    private const int LiftTries = 30;
+
     public DormantVehicles(IWorldGround ground, WorldOrigin origin)
     {
         Name = "DormantVehicles";
@@ -337,6 +348,8 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     public bool TryResleep(VehicleBody vehicle)
     {
         if (!Decides || _awakeInfo.Count == 0 || vehicle.Wrecked || vehicle.InHold) return false;
+        // a rented car stays that car until it is given back, in whichever bay it stands (#3226)
+        if (Airports.Rental.RentalDesks.Instance?.Rented(vehicle.Name) == true) return false;
         var s = vehicle.Capture();
         bool pristine = s.Health >= vehicle.Ride.MaxHealth - 0.01f && s.Tuning == 0 && s.Setup == 0
             && (s.DoorsOpen & 15) == 0 && s.Cd == "" && s.Radio == 0 && !s.EngineOn;
@@ -706,6 +719,8 @@ public partial class DormantVehicles : Node3D, IOriginContainer
                 // has no bay list at all — it derives its standing positions from the building's
                 // plan box and the cover around it — and joins by adding one call here.
                 var ct = _leaving.Token;
+                var paving = PavingLift;
+                bool giveUp = _liftTries.TryGetValue(id, out int tries) && tries >= LiftTries;
                 int ways = Airports.Landside.LandsideStore.Version;
                 var terminals = Airports.Terminal.AirportTerminals.Known;
                 var (slots, pallets) = await Task.Run(() =>
@@ -727,6 +742,8 @@ public partial class DormantVehicles : Node3D, IOriginContainer
                     list.RemoveAll(v => Terrain.Stadiums.StadiumClip.InsideAny(v.E, v.N));
                     // nor before an airport's terminal or on its marked ways (#2633)
                     list.RemoveAll(v => InTheWay(clear, id, v));
+                    // on the graded paving's ground (#2673): null when a leaf is not here yet
+                    if (paving != null && !Graded(list, paving, giveUp)) return ((List<VehicleSlot>?)null, stacks);
                     return (list, stacks);
                 }, ct);
                 // the world may have been left (and this node freed) while the worker read
@@ -735,6 +752,9 @@ public partial class DormantVehicles : Node3D, IOriginContainer
                 if (!Within(id, KeepRings)) continue;
                 // an airport came in while it was read
                 if (ways != Airports.Landside.LandsideStore.Version || terminals != Airports.Terminal.AirportTerminals.Known) { _pending.Add(id); continue; }
+                // a leaf under it not come yet: asked again after the others
+                if (slots == null) { _liftTries[id] = tries + 1; _pending.Add(id); continue; }
+                _liftTries.Remove(id);
 
                 Watch();
                 _slots[id] = slots;
@@ -884,13 +904,43 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     /// where a box set down on a slope comes to rest; for a goods vehicle, the ground at its origin
     /// (its sections are posed on the ground axle by axle, <see cref="Poses"/>).
     /// </summary>
+    private static bool IsHeavy(VehicleSlot s) =>
+        s.Train != 0 || s.KindId == (int)RideKind.Trailer || HeavyCatalog.For((RideKind)s.KindId) != null;
+
+    /// <summary>
+    /// The slots raised (or lowered) with the graded paving under them (#2673, <see cref="PavingLift"/>), as the ground they
+    /// stand on was: false, and nothing changed, while a leaf under one is not here yet (unless <paramref name="anyway"/>, then
+    /// that slot keeps its height). Worker thread.
+    /// </summary>
+    private static bool Graded(List<VehicleSlot> slots, Func<GlobalPos, (float Ground, float Lift)?> paving, bool anyway)
+    {
+        var lifts = new float[slots.Count];
+        for (int k = 0; k < slots.Count; k++)
+        {
+            var s = slots[k];
+            bool missing = false;
+            var place = PlaceOf(s);
+            float lift = PavingGrade.SlotRise((east, north) =>
+            {
+                if (paving(east == 0 && north == 0 ? place : place.Moved(east, north)) is { } at) return at;
+                missing = true;
+                return (0f, 0f);
+            }, s.Yaw, IsHeavy(s));
+            if (missing && !anyway) return false;
+            lifts[k] = lift;
+        }
+        for (int k = 0; k < slots.Count; k++)
+            if (lifts[k] != 0) slots[k] = slots[k] with { Height = slots[k].Height + lifts[k] };
+        return true;
+    }
+
     private static double GroundUnder(ChunkGrid grid, VehicleSlot s, bool heavy)
     {
         double ground = grid.SampleMeshHeight(s.E, s.N);
         if (heavy) return ground;
         // yaw 0 = -Z = north: forward is (-sin, cos) in LV95 (east, north), right is (cos, sin)
         double fe = -Math.Sin(s.Yaw), fn = Math.Cos(s.Yaw), re = Math.Cos(s.Yaw), rn = Math.Sin(s.Yaw);
-        const double halfLength = 2.2, halfWidth = 0.9;
+        const double halfLength = PavingGrade.CarHalfLength, halfWidth = PavingGrade.CarHalfWidth;
         for (int a = -1; a <= 1; a += 2)
             for (int b = -1; b <= 1; b += 2)
                 ground = Math.Max(ground, grid.SampleMeshHeight(
@@ -1292,7 +1342,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     }
 
     /// <summary>A slot's place on the Earth (its tile's frame: LV95, or an earth leaf's stand-in, #1704).</summary>
-    private static GlobalPos PlaceOf(VehicleSlot s) => GlobalPos.FromLv95(s.E, s.N, s.Height);
+    public static GlobalPos PlaceOf(VehicleSlot s) => GlobalPos.FromLv95(s.E, s.N, s.Height);
 
     /// <summary>Every slot worked out round the anchors, woken or not: what a check picks one from.</summary>
     public IEnumerable<VehicleSlot> Slots()

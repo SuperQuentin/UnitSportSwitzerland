@@ -43,6 +43,8 @@ public enum AnchorKind
 {
     Desk, BagDrop, Kiosk, Lane, Queue, Seat, GateDesk, GateReader, BridgeDoor, BusDoor, Belt, PassportBooth, EGate, Board, Sign, Speaker,
     TicketDesk, RentalDesk, InfoDesk, Trolleys, CustomsBench,
+    /// <summary>The cabin to another building of the airport (<see cref="TerminalPassage"/>), its doors at the front.</summary>
+    Shuttle,
 }
 
 public enum LinkKind { EscalatorUp, EscalatorDown, Stairs, Lift, Travelator }
@@ -68,8 +70,19 @@ public sealed class TerminalZone
     public Turn Frame { get; init; }
     /// <summary>A room's or a patch's rectangle in <see cref="Frame"/>; its front is +z.</summary>
     public Rect? Room { get; init; }
-    /// <summary>Headroom, metres.</summary>
+    /// <summary>Headroom, metres; lower in its <see cref="Arms"/>.</summary>
     public float Clear { get; internal set; }
+    /// <summary>What sticks out of a high hall and is one storey high, and the hall's floor without it.</summary>
+    public List<TerminalArm> Arms { get; internal set; } = [];
+    public List<Region> Body { get => Arms.Count == 0 ? Pieces : _body; internal set => _body = value; }
+    private List<Region> _body = [];
+    public float ClearAt(Vector2 p)
+    {
+        foreach (var a in Arms) if (a.Floor.Contains(p)) return Math.Min(Clear, TerminalArm.Clear);
+        return Clear;
+    }
+    /// <summary>The second country whose sector it is in (<see cref="TerminalPlan.Second"/>), null for the airport's own.</summary>
+    public string? Land { get; internal set; }
     public string? Name { get; init; }
     public bool Mapped { get; init; }
 
@@ -115,6 +128,9 @@ public sealed record TerminalLink(LinkKind Kind, int LowerLevel, int UpperLevel,
 /// <summary>A gate: its number, the stand, its door and where its lounge is.</summary>
 public sealed record TerminalGate(string Ref, string Stand, bool Contact, Access Side, int Zone, int Door, int Seats, bool Mapped, float Displaced);
 
+/// <summary>Where a <see cref="TerminalPassage"/> begins: the opening of its cabin (<see cref="AnchorKind.Shuttle"/>), behind it.</summary>
+public sealed record TerminalStation(TerminalPassage Way, int Door);
+
 /// <summary>
 /// A terminal's plan, and the only copy of where anything in it is: levels, zones, doors, links and anchors in the plan's
 /// frame (x along the street front, z from the street to the apron). Built by <see cref="TerminalPlanner"/>, a pure
@@ -130,16 +146,47 @@ public sealed class TerminalPlan
     public float BaseY { get; init; }
     public float Height { get; init; }
     public BorderRule Border { get; init; }
+    /// <summary>The other country with a sector here, its zones marked (<see cref="TerminalZone.Land"/>); null for none.</summary>
+    public SecondCountry? Second { get; init; }
+    /// <summary>The name of the doors in the wall between the two countries (<see cref="TerminalDoor.Ref"/>); they lead from the airport's own side to the other.</summary>
+    public const string Between = "sector";
+    /// <summary>The side whose ground the upper floor is on (<see cref="TerminalInput.Uphill"/>).</summary>
+    public UphillSide Uphill { get; init; }
+    /// <summary>The level that is on the apron's ground: the street's own, or the one over it where the apron is a storey higher.</summary>
+    public int ApronLevel => Uphill == UphillSide.Apron ? Math.Min(1, Levels.Count - 1) : 0;
+    /// <summary>The ground round the outline (<see cref="TerminalApron"/>).</summary>
+    public IReadOnlyList<TerminalRim> Rim { get; init; } = [];
+    public IReadOnlyList<Region> Beside { get; init; } = [];
+    /// <summary>What the outline leaves out for a control tower (<see cref="TerminalInput.Towers"/>).</summary>
+    public IReadOnlyList<Region> Towers { get; init; } = [];
+    /// <summary>Whether a wall at a point has a control tower behind it, not the open.</summary>
+    public bool AtTower(Vector2 wall, Vector2 outward)
+    {
+        foreach (var t in Towers) if (t.Contains(wall + outward * 0.25f)) return true;
+        return false;
+    }
     public List<TerminalLevel> Levels { get; init; } = [];
     public List<TerminalZone> Zones { get; init; } = [];
     public List<TerminalDoor> Doors { get; init; } = [];
     public List<TerminalLink> Links { get; init; } = [];
     public List<TerminalAnchor> Anchors { get; init; } = [];
     public List<TerminalGate> Gates { get; init; } = [];
+    /// <summary>The cabins to the airport's other buildings.</summary>
+    public List<TerminalStation> Stations { get; init; } = [];
     /// <summary>Peak hour's departing passengers the plan was sized for.</summary>
     public float PeakPassengers { get; init; }
     /// <summary>What a rule could not do, in words: for the check and the debug view.</summary>
     public List<string> Notes { get; init; } = [];
+
+    /// <summary>A storey of the building as it looks from outside, metres: over the hall's own ceiling the walls go on in such storeys.</summary>
+    public float Storey { get; init; } = 6;
+
+    /// <summary>Headroom at a point of a zone, the hall's where it is a patch of one.</summary>
+    public float ClearAt(int zone, Vector2 p)
+    {
+        while (Zones[zone].Patch && Zones[zone].Parent >= 0) zone = Zones[zone].Parent;
+        return Zones[zone].ClearAt(p);
+    }
 
     /// <summary>The zone standing at a point of a level: its room or patch before its hall; -1 outside.</summary>
     public int ZoneAt(int level, Vector2 p, bool patches = true)
@@ -172,13 +219,15 @@ public sealed class TerminalPlan
         foreach (var l in Levels) { I(l.Index); F(l.Y); }
         foreach (var z in Zones)
         {
-            I((int)z.Kind); I((int)z.Access); I(z.Level); I(z.Parent); T(z.Frame); F(z.Clear);
+            I((int)z.Kind); I((int)z.Access); I(z.Level); I(z.Parent); T(z.Frame); F(z.Clear); if (z.Land != null) S(z.Land);
             foreach (var p in z.Pieces) R(p);
+            foreach (var a in z.Arms) R(a.Floor);
             if (z.Room is { } r) { F(r.X0); F(r.Z0); F(r.X1); F(r.Z1); }
         }
         foreach (var d in Doors) { I((int)d.Kind); I(d.Level); I(d.From); I(d.To); V(d.At); V(d.Out); F(d.Width); F(d.Height); I(d.OneWay ? 1 : 0); S(d.Ref); }
         foreach (var l in Links) { I((int)l.Kind); I(l.LowerLevel); I(l.UpperLevel); T(l.Frame); F(l.Width); F(l.Run); F(l.Rise); I(l.Forward ? 1 : 0); }
         foreach (var a in Anchors) { I((int)a.Kind); I(a.Zone); I(a.Level); V(a.At); F(a.Yaw); F(a.W); F(a.D); F(a.Y); S(a.Ref); I(a.Solid ? 1 : 0); }
+        foreach (var r in Rim) { V(r.At); F(r.Y); }
         foreach (var g in Gates) { S(g.Ref); S(g.Stand); I(g.Zone); I(g.Door); I(g.Seats); }
         return h;
     }

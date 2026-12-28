@@ -72,6 +72,7 @@ public sealed class BusLaneProfileTests
         Assert.DoesNotContain(DesignValidator.Validate(Small(BusStreet())), e => e.Severity == DesignSeverity.Error);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_bus_lane_example_validates_and_is_written_as_RoadGen_writes_it()
     {
@@ -81,6 +82,7 @@ public sealed class BusLaneProfileTests
         Assert.DoesNotContain(DesignValidator.Validate(design), e => e.Severity == DesignSeverity.Error);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_example_is_exported_with_bus_lanes_paths_and_endpoints()
     {

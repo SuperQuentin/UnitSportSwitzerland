@@ -154,7 +154,7 @@ public static class ItemDefs
         Bag(ItemId.HikingPack, "Hiking backpack", "#c8602a", "HK", 36, 150),
 
         // building (#274): pieces cost materials straight from the pack
-        new(ItemId.Hammer, "Hammer", "{use_item} builds the piece shown where you look, from wood, stone, metal or sandbags in your pack. {aim_item} + wheel (D-pad right on a pad) picks the piece, {build_turn} turns it, {aim_item} + {build_turn} the material. {aim_item} + {use_item} takes your own piece back.",
+        new(ItemId.Hammer, "Hammer", "{use_item} builds the piece shown where you look, from wood, stone, metal or sandbags in your pack. The hammer stays in your hand until you put it away. A piece faces from where you stand. Hold {emote_wheel}, the middle mouse button, or {interact_mount} when there is nothing to use, for the build wheel: aim at a piece, change the material with the wheel, Q / E (Q alone when E holds it open) or the D-pad left / right, let go to pick, Esc cancels. The mouse wheel or {build_turn} turns the piece (a tap of D-pad up on a pad); zoom is on = and - meanwhile. {aim_item} + wheel (D-pad right on a pad) picks the piece and {aim_item} + {build_turn} (D-pad left on a pad) the material; the travel menu waits until the hammer is put away. Take back, the wheel's fifth choice, is a mode: no ghost, the piece you look at is outlined with what comes back (and what falls with it), {use_item} takes it back, and putting the hammer away ends it. {aim_item} + {use_item} takes your own piece back the same way without the mode.",
             ItemUse.Build, 1, new Color(0.45f, 0.30f, 0.18f), "HM", 0, ItemCategory.Gear, 12f),
         new(ItemId.TrafficTool, "Traffic tool", "An admin's (#971). Held, the traffic generators show; {use_item} on a road places one, on a placed one opens it: whether it makes cars and how many, whether it is a destination, where its cars go, which way it faces.",
             ItemUse.TrafficTool, 1, new Color(0.95f, 0.5f, 0.1f), "TG", 0, ItemCategory.Gear, 0f),
@@ -266,6 +266,7 @@ public static class ItemDefs
         Cargo(ItemId.MailSack, "Mail sack", "PostBus mail, for a village stop. Hand it over there; the errand takes it back if it expires.", "#c8a050", "MS"),
         Cargo(ItemId.FerryCrate, "Ferry crate", "A crate for another landing on the lake. Hand it over there.", "#8a6a40", "FC"),
         Cargo(ItemId.SupplyPack, "Supply pack", "Provisions for a mountain hut. Hand it over there.", "#6a8a48", "SP"),
+        Cargo(ItemId.StakeBundle, "Measuring stakes", "A bundle of stakes for the glacier people. They drill them into the ice and come back to see how much is left standing in the air.", "#c8a878", "ST"),
         Cargo(ItemId.Postcard, "Postcard", "A blank postcard, stamped. Nothing to do with it but keep it.", "#e8e0c8", "PO"),
         Eat(ItemId.RacletteCheese, "Raclette cheese", 5, "#f0d878", "RK", 30, ItemCategory.Food, 14),
         Eat(ItemId.BaslerLaeckerli, "Basler Läckerli", 10, "#b8783c", "LK", 18, ItemCategory.Food, 10),
@@ -338,6 +339,10 @@ public static class ItemDefs
             ItemUse.Place, 1, new Color("#d29462"), "CK", 0, ItemCategory.Food, 0f),
         new(ItemId.BirthdayRocket, "Birthday rocket", "{use_item} lights a minute of fireworks of your own where you stand, on your birthday. Everyone near sees it.",
             ItemUse.Firework, 3, new Color("#3f8ceb"), "BR", 0, ItemCategory.Gear, 0f),
+        new(ItemId.BoardingPass, "Boarding pass", "{use_item} reads it: the flight, the gate and your seat. Lost it? Any check-in desk or kiosk prints another.",
+            ItemUse.Read, 1, new Color("#e8ecf0"), "BP", 0, ItemCategory.Gear, 0f),
+        new(ItemId.CarKey, "Rental car key", "{use_item} says where your rental car stands, and the compass leads there. Lost it? Any airport's rental desk has another.",
+            ItemUse.Read, 1, new Color("#3a3d44"), "RK", 0, ItemCategory.Gear, 0f),
         // Montreux Jazz (#1394): the festival wristband, given on the first song heard
         new(ItemId.JazzPass, "Jazz pass", "The Montreux Jazz wristband, given for the first song you heard at the lake stage. Worth nothing but the look in the hand.",
             ItemUse.Material, 1, new Color("#e0a030"), "JP", 0, ItemCategory.Cosmetic, 2f),
@@ -551,6 +556,14 @@ public static class ItemDefs
     /// </summary>
     public static Material? HandMaterial(ItemId id, string? data) =>
         id == ItemId.Photo ? PhotoVisuals.Material(data) : null;
+
+    /// <summary>Where an item with a grip of its own sits in the item hand's bone frame (<c>FootPlayer.ItemBoneLocal</c>); null for those held at the wrist's socket.</summary>
+    public static Transform3D? InHand(ItemId id) => id switch
+    {
+        ItemId.BoardingPass => Airports.Passenger.PassMesh.InHand,
+        ItemId.CarKey => Airports.Rental.CarKeyMesh.InHand,
+        _ => null,
+    };
 
     /// <summary>
     /// The item as held: origin at the grip, pointing forward (−Z once built, like every
@@ -844,6 +857,12 @@ public static class ItemDefs
                 s.Tube(new Vector3(-0.1f, 0, 0), new Vector3(0.1f, 0, 0), 0.032f, 0.032f, new Color(0.69f, 0.31f, 0.18f), 8);
                 s.Box(new Vector3(0.0f, 0.032f, 0.0f), new Vector3(0.12f, 0.006f, 0.02f), new Color(0.3f, 0.12f, 0.07f));   // the char of the grill
                 s.Tube(new Vector3(0.1f, 0, 0), new Vector3(0.2f, 0.03f, 0), 0.008f, 0.008f, new Color(0.45f, 0.32f, 0.2f), 5);   // the stick
+                break;
+            case ItemId.BoardingPass:
+                Airports.Passenger.PassMesh.Append(s);
+                break;
+            case ItemId.CarKey:
+                Airports.Rental.CarKeyMesh.Append(s);
                 break;
             case ItemId.JazzPass:
                 // a wristband: an amber loop with a dark clasp and a stripe of the festival's blue

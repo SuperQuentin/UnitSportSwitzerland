@@ -75,6 +75,8 @@ public static class LandsideReader
 {
     /// <summary>The leaves are found by a sample this often, metres (a level-14 leaf is ~610 m a side).</summary>
     private const double Step = 200;
+    /// <summary>A bridge or underpass no wider than this has one lane, which walkers share, metres.</summary>
+    private const float SharedLane = 4;
 
     /// <summary>The roads of the leaves within some metres of a point, for the road signs: with their junctions, and where signs and poles stand.</summary>
     /// <param name="roadsOf">A leaf's roads alone (<see cref="EarthLeaves.RoadsOf"/>): with all else a leaf holds, London's took minutes.</param>
@@ -134,10 +136,30 @@ public static class LandsideReader
             if (c.VertexCount == 0) continue;
             var ring = Enumerable.Range(0, c.VertexCount).Select(k => P(c.Vertices[3 * k], c.Vertices[3 * k + 1], c.Vertices[3 * k + 2])).ToList();
             var middle = new SitePoint(ring.Average(p => p.X), ring.Average(p => p.Y));
-            junctions.Add(new AccessJunction(middle, ring.Max(p => p.DistanceTo(middle)), c.Layer));
+            var paving = new List<SitePoint[]>(c.Indices.Length / 3);
+            for (int k = 0; k + 2 < c.Indices.Length; k += 3) paving.Add([ring[c.Indices[k]], ring[c.Indices[k + 1]], ring[c.Indices[k + 2]]]);
+            junctions.Add(new AccessJunction(middle, ring.Max(p => p.DistanceTo(middle)), c.Layer, paving));
         }
         foreach (var p in tile.PointProps) posts.Add(P(p.X, p.Y, p.Z));
         foreach (var m in tile.MotorwaySigns) posts.Add(P(m.X, m.Y, m.Z));
+    }
+
+    /// <summary>
+    /// All that collides on a leaf but its ground, its buildings' shells, as <see cref="LeafCollision.Prepare"/>
+    /// puts it together, in the stand-in tile's frame.
+    /// </summary>
+    private static List<Vector3> Solid(LeafStand stand)
+    {
+        var faces = new List<Vector3>([.. stand.ExtraFaces, .. stand.SiteFaces]);
+        if (stand.Roads is { } roads)
+        {
+            // a bridge's end is near the ground: its parapet and the open edge of its slab stop who comes past (#2999)
+            faces.AddRange(RoadMeshBuilder.BuildBridgeCollisionFaces(roads));
+            faces.AddRange([.. RoadWallBuilder.BuildCollisionFaces(roads), .. RailingBuilder.BuildCollisionFaces(roads), .. IslandBuilder.BuildCollisionFaces(roads), .. RoadSignBuilder.BuildCollisionFaces(roads),
+                .. CatenaryBuilder.BuildCollisionFaces(roads), .. ParkingBuilder.BuildCollisionFaces(roads), .. StopBuilder.BuildCollisionFaces(roads),
+                .. SignalBuilder.BuildCollisionFaces(roads), .. RoadStreetBuilder.BuildCollisionFaces(roads)]);
+        }
+        return faces;
     }
 
     public static async Task<(LandsideData Data, LandsideHeights Heights, List<SitePoint> StopPoles)> ReadAsync(Terminal.TerminalPlace place, IChunkSource source)
@@ -170,6 +192,9 @@ public static class LandsideReader
             if (roads != null)
             {
                 foreach (var s in roads.Segments) Road(s);
+                // (the grid as the leaf's stand has it: what a bridge's end lies on)
+                if (source is StandInChunkSource leaf && await leaf.StandAsync(id) is { } under)
+                    foreach (var s in roads.Segments) Deck(s, (x, z) => { var (e, n) = under.Id.Global(x, z); return under.Grid.SampleMeshHeight(e, n); });
                 foreach (var j in roads.Junctions)
                     if (j.Layer == 0) Surface(j.Vertices, j.Indices, 0, 2, AccessSurface.Carriageway);
                 foreach (var a in roads.AreaProps)
@@ -180,6 +205,14 @@ public static class LandsideReader
                         case AreaPropType.Sidewalk: Surface(a.Vertices, a.Indices, a.Height, 3, AccessSurface.Sidewalk); break;
                         case AreaPropType.ParkingIsland: Surface(a.Vertices, a.Indices, a.Height, 3, AccessSurface.Blocked); break;
                     }
+                foreach (var b in roads.Parking)
+                {
+                    // (a street's bays are on its carriageway)
+                    if ((b.Flags & ParkingBayFlags.Kerbside) != 0) continue;
+                    double dx = -Math.Sin(b.Heading) * b.Depth / 2, dz = -Math.Cos(b.Heading) * b.Depth / 2;
+                    if (P(E(b.X - dx, b.Y, b.Z - dz)) is var tail && Near(tail))
+                        data.CarBays.Add(new AccessBay(tail, P(E(b.X + dx, b.Y, b.Z + dz)), b.Width / 2, (b.Flags & (ParkingBayFlags.Disabled | ParkingBayFlags.Blocked)) == 0));
+                }
                 // a crossing painted already: solid yellow bars by the profile's own colour
                 foreach (var p in roads.Paint)
                     if (p.Shape == PaintShape.Triangles && p.Type == PaintType.YellowSolid)
@@ -191,16 +224,36 @@ public static class LandsideReader
                 foreach (var p in roads.PointProps)
                     if (p.Type is PointPropType.BusStop or PointPropType.TramStop) poles.Add(P(E(p.X, p.Y, p.Z)));
             }
+            var standing = source is StandInChunkSource all ? await all.StandAsync(id) : null;
+            float Floor(float x, float z) { var (e, n) = standing!.Id.Global(x, z); return (float)standing.Grid.SampleMeshHeight(e, n); }
+            // a deck on columns (all of it a lining, #3240) is walked under: what stands of it is in the way, and what hangs too low
+            var open = new List<Vector3>();
             foreach (var b in buildings?.Buildings ?? [])
             {
                 var t = b.Triangles;
+                bool deck = standing != null && b.TriangleCount > 0 && b.Lining >= b.TriangleCount;
+                for (int k = 0; deck && k + 2 < t.Length; k += 3) open.Add(new(t[k], t[k + 1], t[k + 2]));
                 for (int k = 0; k + 8 < t.Length; k += 9)
                 {
                     float area = (t[k + 3] - t[k]) * (t[k + 8] - t[k + 2]) - (t[k + 5] - t[k + 2]) * (t[k + 6] - t[k]);
                     if (MathF.Abs(area) < 0.05f) continue;   // a wall, edge-on from above
+                    if (deck && Math.Min(t[k + 1], Math.Min(t[k + 4], t[k + 7])) - Floor((t[k] + t[k + 3] + t[k + 6]) / 3, (t[k + 2] + t[k + 5] + t[k + 8]) / 3) > SolidGround.Head) continue;
                     SitePoint[] ring = [P(E(t[k], t[k + 1], t[k + 2])), P(E(t[k + 3], t[k + 4], t[k + 5])), P(E(t[k + 6], t[k + 7], t[k + 8]))];
                     if (Near(ring[0])) data.Buildings.Add(ring);
                 }
+            }
+            if (standing is { } stand)
+            {
+                foreach (var (a, b) in SolidGround.Lines([.. Solid(stand), .. open], p => Floor(p.X, p.Z)))
+                    if (P(E(a.X, a.Y, a.Z)) is var from && Near(from)) data.Solids.Add((from, P(E(b.X, b.Y, b.Z))));
+                // (the tile is larger than its leaf: past the leaf's edge its grid is level)
+                for (int z = 0; z < ChunkFormat.GridSize - 1; z++)
+                    for (int x = 0; x < ChunkFormat.GridSize - 1; x++)
+                    {
+                        double h = stand.Grid.HeightMetersAt(x, z), dx = stand.Grid.HeightMetersAt(x + 1, z) - h, dz = stand.Grid.HeightMetersAt(x, z + 1) - h;
+                        if (dx * dx + dz * dz <= SolidGround.Steep * SolidGround.Steep) continue;
+                        if (P(E(x + 0.5, h, z + 0.5)) is var bank && Near(bank)) data.Steep.Add(bank);
+                    }
             }
             foreach (var t in trees ?? [])
                 if (P(E(t.X, t.Y, t.Z)) is var at && Near(at)) data.Trees.Add(at);
@@ -226,6 +279,44 @@ public static class LandsideReader
                 heights.Band(tall, -half, half, 0, 2);
                 if (road.WalkLeft > 0) heights.Band(tall, -half - a.Left.Reach, -half, a.Left.KerbCm / 100f, 1);
                 if (road.WalkRight > 0) heights.Band(tall, half, half + a.Right.Reach, a.Right.KerbCm / 100f, 1);
+            }
+
+            // over a bridge or through an underpass on foot: a path's middle, a road's sidewalks, and a lane that has none where it is so
+            // narrow that whoever drives there drives behind who walks
+            void Deck(RoadSegment s, Func<double, double, double> ground)
+            {
+                var a = s.Attributes;
+                if (a.Layer == 0 && (s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) == 0 || s.PointCount < 2) return;
+                float walk = s.Width / 2;
+                if (s.Class is RoadClass.Path or RoadClass.Track) Side(0);
+                else if (s.Class is not (RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp or RoadClass.Railway))
+                {
+                    // (a built deck ends with its roadway: its sidewalk is the roadway's edge, inside the parapet)
+                    bool built = (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0;
+                    if (a.Left.SidewalkDm > 0) Side(built ? 0.6f - walk : -walk - a.Left.SidewalkDm / 20f);
+                    if (a.Right.SidewalkDm > 0) Side(built ? walk - 0.6f : walk + a.Right.SidewalkDm / 20f);
+                    if (a.Left.SidewalkDm == 0 && a.Right.SidewalkDm == 0 && s.Width <= SharedLane) Side(0, shared: true);
+                }
+
+                void Side(float off, bool shared = false)
+                {
+                    var points = new List<Vector3>();
+                    for (int i = 0; i < s.PointCount; i++) points.Add(new(s.Points[3 * i], s.Points[3 * i + 1], s.Points[3 * i + 2]));
+                    var moved = points.Select((p, i) =>
+                    {
+                        var d = points[Math.Min(points.Count - 1, i + 1)] - points[Math.Max(0, i - 1)];
+                        var flat = new Vector2(d.X, d.Z).Normalized();
+                        return p + new Vector3(-flat.Y, 0, flat.X) * off;
+                    }).ToList();
+                    var line = moved.ConvertAll(p => P(E(p.X, p.Y, p.Z)));
+                    if (!line.Any(Near)) return;
+                    double Drop(int end, int before)
+                    {
+                        var on = moved[end] + (moved[end] - moved[before]).Normalized();
+                        return Math.Round(moved[end].Y + ((s.Flags & RoadFlags.Bridge) != 0 ? RoadMeshBuilder.BridgeLift : 0) - ground(on.X, on.Z), 2);
+                    }
+                    data.Decks.Add(new AccessDeck(line, moved.ConvertAll(p => Math.Round(L(E(p.X, p.Y, p.Z)).Y, 2)), Drop(0, 1), Drop(moved.Count - 1, moved.Count - 2), Math.Abs(off), shared));
+                }
             }
 
             void Surface(float[] v, ushort[] index, float up, int rank, AccessSurface kind)

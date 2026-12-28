@@ -17,6 +17,8 @@ public sealed record StoryMission(string Chain, string Place, TargetRef StartAt)
     /// <summary>The plan a story mission needs: <see cref="QuestEngine.Playable"/> refuses every one while the server's <c>--story off</c>.</summary>
     public const string Plan = "story";
 
+    /// <summary>The town or region a player would look for on a map that lacks it; <see cref="Place"/> when empty.</summary>
+    public string Around { get; init; } = "";
     /// <summary>The start waits for these local hours (Swiss time; the shared clock, never changed by the story). Null: any hour.</summary>
     public HourWindow? Window { get; init; }
     /// <summary>The area the attempt stays in: leaving it ends the attempt, and the start marker comes back. Null: no limit.</summary>
@@ -27,6 +29,14 @@ public sealed record StoryMission(string Chain, string Place, TargetRef StartAt)
     public StoryActor[] Actors { get; init; } = [];
     /// <summary>The phone rings once with this line when the mission before it ends (the plan's 3.3); null: no call.</summary>
     public StoryCall? Call { get; init; }
+    /// <summary>What is said on the way, in order (#2662).</summary>
+    public BanterLine[] Banter { get; init; } = [];
+    /// <summary>What the host carries on some steps: lent, and taken back (#2662).</summary>
+    public StoryLoad[] Loads { get; init; } = [];
+    /// <summary>What it gives the host to keep on the way (#2659): once ever for a player.</summary>
+    public StoryPresent[] Presents { get; init; } = [];
+    /// <summary>Who the host is roped to on some steps (#2662).</summary>
+    public StoryRope[] Ropes { get; init; } = [];
     /// <summary>
     /// What a co-op helper earns who is past this mission or not there yet (plan 3.4): cash and reputation. Null: the default
     /// (<see cref="StoryRules.HelpedRewards"/>: CHF 60 and 5 reputation in the mission's canton).
@@ -88,6 +98,31 @@ public sealed record StoryActor(string Id, string Cast, TargetRef At, int FromSt
     public bool On(int step) => step >= FromStep && step <= ToStep;
 }
 
+/// <summary>
+/// An item the host carries while on steps <see cref="FromStep"/>..<see cref="ToStep"/> (#2662): the mission lends it and takes it
+/// back, also when the attempt fails, ends or is left.
+/// </summary>
+public sealed record StoryLoad(Items.ItemId Item, int FromStep, int ToStep, int Count = 1)
+{
+    public bool On(int step) => step >= FromStep && step <= ToStep;
+}
+
+/// <summary>A thing the mission gives its host for good once step <see cref="FromStep"/> is on (#2659).</summary>
+public sealed record StoryPresent(Items.ItemId Item, int FromStep)
+{
+    /// <summary>The line that tells the player who gave it ("Sepp gave you ..."); empty: none.</summary>
+    public string Says { get; init; } = "";
+}
+
+/// <summary>
+/// The host is on a cast member's rope while on steps <see cref="FromStep"/>..<see cref="ToStep"/> (#2662): drawn between them. The
+/// guide finds the way, so no hidden crevasse opens under a player on it.
+/// </summary>
+public sealed record StoryRope(string Cast, int FromStep, int ToStep)
+{
+    public bool On(int step) => step >= FromStep && step <= ToStep;
+}
+
 /// <summary>The once-ringing phone call that points at the next mission (plan 3.3): who calls and the one line. It starts nothing.</summary>
 public sealed record StoryCall(string Cast, string Line);
 
@@ -95,7 +130,29 @@ public sealed record StoryCall(string Cast, string Line);
 /// An ending of a chain (#2445): it holds when its condition does and the chain has no next mission (the prologue's "Hand it
 /// in and forget it"). <see cref="Resume"/> is the flag a "Start the story anyway" sets to go on.
 /// </summary>
-public sealed record StoryEnding(string Id, string Title, FlagCond When, (string Flag, string Value)? Resume = null);
+public sealed record StoryEnding(string Id, string Title, FlagCond When, (string Flag, string Value)? Resume = null)
+{
+    /// <summary>The Journal's line at this ending ("The story is over. You handed it in."); empty: its title.</summary>
+    public string Line { get; init; } = "";
+    /// <summary>
+    /// The mission "Start the story anyway" opens again (#2662): no longer done, its rewards not given a second time, and
+    /// <see cref="AgainFlag"/> set, so its steps can greet the player as someone who was here before.
+    /// </summary>
+    public string? Reopens { get; init; }
+
+    /// <summary>Set to "1" when a mission was opened again: a step's or a line's <see cref="FlagCond"/> reads it.</summary>
+    public static string AgainFlag(string mission) => mission + ".again";
+}
+
+/// <summary>
+/// A player's own attempt while they go on with a friend's at the same mission (#2949): kept as it stood, saved with their progress,
+/// and theirs again when the friend's ends without the mission done (<see cref="QuestEngine.TakeUp"/>).
+/// </summary>
+public sealed class StoryAside
+{
+    public string Mission { get; set; } = "";
+    public QuestState State { get; set; } = new();
+}
 
 /// <summary>
 /// The story mission a player helps a host with (#2445, co-op), as the server mirrors it into the helper's <c>quests</c>

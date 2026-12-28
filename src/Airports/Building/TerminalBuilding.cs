@@ -43,6 +43,8 @@ public partial class TerminalBuilding : Node3D
     private readonly List<Vector3> _eyes = [];
     private readonly List<(StaticBody3D Body, Vector3 Velocity)> _stairs = [];
     private readonly List<TerminalLift> _lifts = [];
+    private readonly List<TerminalShuttle> _shuttles = [];
+    private readonly List<BusGate> _busGates = [];
     private ShaderMaterial? _liftLook;
     private int _next;
 
@@ -53,17 +55,24 @@ public partial class TerminalBuilding : Node3D
 
     public TerminalShape Shape => _shape;
     public IReadOnlyList<TerminalLift> Lifts => _lifts;
+    /// <summary>The cabins to the airport's other buildings, as the plan's <see cref="TerminalPlan.Stations"/>.</summary>
+    public IReadOnlyList<TerminalShuttle> Shuttles => _shuttles;
+    public JetBridges Bridges { get; } = new();
+    /// <summary>The doors to the apron buses (#3010).</summary>
+    public IReadOnlyList<BusGate> BusGates => _busGates;
     public int Drawn { get; private set; }
     public int Working { get; private set; }
 
     /// <param name="shell">Made with the shape off the main thread (<see cref="Prepare"/>).</param>
-    public static TerminalBuilding Create(TerminalShape shape, InteriorMeshBuilder.TerminalShellMesh shell, bool solidOnly = false)
+    /// <param name="ground">What the ground beside it is drawn with; null: the style's own.</param>
+    public static TerminalBuilding Create(TerminalShape shape, InteriorMeshBuilder.TerminalShellMesh shell, bool solidOnly = false, Material? ground = null)
     {
         var node = new TerminalBuilding { Name = "Terminal", _shape = shape, SolidOnly = solidOnly };
         foreach (var t in shape.Tiles) node._sections[t] = new Section();
         if (!solidOnly)
         {
             node.AddChild(new MeshInstance3D { Name = "Shell", Mesh = InteriorNode.BuildMesh(shell.Outside, Avatar.HumanMeshBuilder.Material()) });
+            if (shell.Slab.Vertices.Length > 0) node.AddChild(Slab(shell, ground ?? Terrain.Earth.EarthWorld.NewGroundMaterial()));
             foreach (var (t, b) in shell.Blinds)
             {
                 var pane = new MeshInstance3D { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Name = $"Blind{t.Level}_{t.I}_{t.J}", Mesh = InteriorNode.BuildMesh(b, Avatar.HumanMeshBuilder.Material()) };
@@ -71,7 +80,7 @@ public partial class TerminalBuilding : Node3D
                 node._blinds[t] = pane;
             }
         }
-        node.AddChild(Body("ShellBody", shell.Outside.Collision));
+        node.AddChild(Body("ShellBody", [.. shell.Outside.Collision, .. shell.Slab.Collision]));
         // the lifts are always there: a few nodes, and a cabin that is somewhere whether anybody looks or not
         if (!solidOnly && shape.Plan.Links.Any(l => l.Kind == LinkKind.Lift)) node._liftLook = Lit(TerminalLights.Even, -1000);
         foreach (var l in shape.Plan.Links)
@@ -81,8 +90,50 @@ public partial class TerminalBuilding : Node3D
                 node._lifts.Add(lift);
                 node.AddChild(lift);
             }
+        foreach (var s in shape.Plan.Stations)
+        {
+            if (!solidOnly) node._liftLook ??= Lit(TerminalLights.Even, -1000);
+            var shuttle = TerminalShuttle.Create(shape, s, solidOnly, node._liftLook);
+            node._shuttles.Add(shuttle);
+            node.AddChild(shuttle);
+        }
+        for (int i = 0; i < shape.Plan.Doors.Count; i++)
+            if (shape.Opens(i))
+            {
+                var d = shape.Plan.Doors[i];
+                if (!solidOnly) node._liftLook ??= Lit(TerminalLights.Even, -1000);
+                var gate = BusGate.Create(d, shape.Y(d.Level), solidOnly, node._liftLook);
+                if (d.Kind == DoorKind.Gate) gate.Its = [.. shape.Plan.Gates.Where(g => g.Door == i).Select(g => g.Stand)];
+                node._busGates.Add(gate);
+                node.AddChild(gate);
+            }
+        if (!solidOnly && shape.Bridges.Count + shape.Stairs.Count > 0) node._liftLook ??= Lit(TerminalLights.Even, -1000);
+        node.AddChild(node.Bridges);
+        node._toStairs = new Queue<UnitSport.Airports.Bridges.BridgePlan>(shape.Stairs);
+        node._toBridge = new Queue<UnitSport.Airports.Bridges.SiteBridges.Built>(shape.Bridges);
         node.SetNotifyTransform(true);
         return node;
+    }
+
+    /// <summary>The slab at the walls, a piece of the ground: its material, its colour and its patterns, which run on across the edge.</summary>
+    private static MeshInstance3D Slab(InteriorMeshBuilder.TerminalShellMesh shell, Material ground)
+    {
+        var mesh = new ArrayMesh();
+        using var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = shell.Slab.Vertices;
+        arrays[(int)Mesh.ArrayType.Color] = shell.Slab.Colors;
+        // (up all over: its edge dips a little and is not to be seen)
+        var up = new Vector3[shell.Slab.Vertices.Length];
+        Array.Fill(up, Vector3.Up);
+        arrays[(int)Mesh.ArrayType.Normal] = up;
+        if (shell.SlabPattern is var (c1, c2))
+        {
+            arrays[(int)Mesh.ArrayType.Custom1] = c1;
+            arrays[(int)Mesh.ArrayType.Custom2] = c2;
+        }
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: shell.SlabPattern != null ? Terrain.Earth.LeafPattern.Flags : 0);
+        return new MeshInstance3D { Name = "Slab", Mesh = mesh, MaterialOverride = ground, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
 
     private static readonly Lazy<Terrain.BuildScheduler> Threads = new(() => new Terrain.BuildScheduler(2));
@@ -95,11 +146,41 @@ public partial class TerminalBuilding : Node3D
         : Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Threads.Value);
 
     /// <summary>The plan made ready and its outside meshed: a second or so, for a worker thread.</summary>
-    public static (TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell) Prepare(TerminalPlan plan)
+    public static (TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell) Prepare(TerminalPlan plan, TerminalPlace? place = null,
+        IReadOnlyList<UnitSport.Airports.Bridges.SiteBridges.Built>? bridges = null)
     {
-        var shape = new TerminalShape(plan);
-        return (shape, InteriorMeshBuilder.TerminalShell(shape));
+        var stairs = place == null ? [] : UnitSport.Airports.Bridges.BridgeRule.Stairs(place, plan, (bridges ?? []).Select(b => b.Bridge));
+        var shape = new TerminalShape(plan) 
+        {
+            Bridges = bridges ?? [], Stairs = stairs,
+            Ways = place == null ? new Dictionary<string, UnitSport.Airports.People.GateWay>() : UnitSport.Airports.People.ApronWays.Of(place, plan, (bridges ?? []).Select(b => b.Bridge.Door).ToHashSet(), stairs),
+        };
+        var shell = InteriorMeshBuilder.TerminalShell(shape);
+        if (place != null && shell.Slab.Vertices.Length > 0)
+        {
+            // the pattern of the leaf under its middle, carried on over its neighbours: two leaves' differ by whole periods
+            var leaf = Terrain.Format.CubeKey.FromEcef(place.Frame.Origin, Terrain.Leaves.LeafFrames.LeafLevel);
+            var (anchor, stand) = (leaf.Anchor, TerminalPlace.Stand(plan));
+            float shift = (float)Terrain.Leaves.LeafStandIn.Offset;
+            shell = shell with
+            {
+                SlabPattern = Terrain.Earth.LeafPattern.For(leaf).Bake(Array.ConvertAll(shell.Slab.Vertices, v =>
+                {
+                    var p = stand * v;
+                    var (x, y, z) = anchor.ToLocal(place.Frame.ToEcef(p.X, p.Y, p.Z));
+                    return new Vector3((float)x + shift, (float)y, (float)z + shift);
+                })),
+            };
+        }
+        return (shape, shell);
     }
+
+    private Queue<UnitSport.Airports.Bridges.BridgePlan> _toStairs = [];
+    // its bridges still to stand, one a frame
+    private Queue<UnitSport.Airports.Bridges.SiteBridges.Built> _toBridge = [];
+
+    /// <summary>The look of what moves inside a terminal, lit evenly: a cabin's, a bridge's.</summary>
+    internal static ShaderMaterial EvenLook() => Lit(TerminalLights.Even, -1000);
 
     private static ShaderMaterial Lit(float[] lights, float floor)
     {
@@ -151,6 +232,9 @@ public partial class TerminalBuilding : Node3D
         float moved = _eyes[0].DistanceTo(_lastEye);
         bool fast = !SolidOnly && moved > FastMs * (float)delta;
         _lastEye = _eyes[0];
+        if (_toStairs.TryDequeue(out var stairs)) AddChild(GateStairs.Create(stairs, _liftLook, SolidOnly));
+        else if (_toBridge.TryDequeue(out var bridge)) Bridges.Add(JetBridge.Create(bridge, null, _liftLook, SolidOnly));
+        Bridges.Near(_eyes);
         // what is ready is made in pieces while the frame's budget lasts, one at least; at most two sections on the workers,
         // the nearest first
         _clock.Restart();
@@ -242,6 +326,17 @@ public partial class TerminalBuilding : Node3D
             if (d < within && (!s.Drawn || d < SolidM - 1 && !s.IsSolid)) return false;
         }
         return true;
+    }
+
+    /// <summary>How many sections within a distance of a point (the node's frame) are not drawn yet; one that failed never is, and does not count.</summary>
+    public int Undrawn(Vector3 at, float within)
+    {
+        _eyes.Clear();
+        _eyes.Add(at);
+        int n = 0;
+        foreach (var (t, s) in _sections)
+            if (!s.Drawn && !s.Failed && Distance(t) < within) n++;
+        return n;
     }
 
     private void Make(TerminalTile t, Section s)

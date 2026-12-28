@@ -77,6 +77,10 @@ public partial class PlayerInput : Node
     public const string RadioPrev = "radio_prev";
     /// <summary>In a car, truck or bus (driver or passenger): the radio panel, stations and CDs (#211).</summary>
     public const string RadioPanel = "radio_panel";
+    /// <summary>In an aircraft or a control tower (#2642): the panel of the airport's frequencies and requests (U steps through the frequencies).</summary>
+    public const string AirRadioPanel = "air_radio_panel";
+    /// <summary>At an aircraft's controls: ask the controller for what comes next.</summary>
+    public const string AirRadioAsk = "air_radio_ask";
     // --- trucks and buses (#70) ---
     /// <summary>Couple or uncouple a trailer (<see cref="Player.Truck.Couple"/>).</summary>
     public const string Couple = "couple";
@@ -178,6 +182,8 @@ public partial class PlayerInput : Node
     public const string Teleport = "teleport";
     /// <summary>Battle Royale squads (#469): mark the point under the crosshair for your team-mates.</summary>
     public const string Ping = "ping";
+    /// <summary>With the hammer in hand: hold for the build wheel (#3092), beside <see cref="EmoteWheel"/>'s key.</summary>
+    public const string BuildWheel = "build_wheel";
     public const string Menu = "menu";
     /// <summary>In a stopped car at a garage: open the tuning menu (<see cref="Vehicles.GarageUi"/>).</summary>
     public const string Tune = "tune";
@@ -696,6 +702,10 @@ public partial class PlayerInput : Node
         // R, shared with the travel picker: in a vehicle with a stereo R is the radio (RadioUi takes it
         // first and ClientWorld leaves it alone), on foot it is the picker. Keyboard only, like U / P.
         Bind(RadioPanel, Keys(Key.R));
+        // an aircraft's radio (#2642): U is its next frequency (no car radio there), O asks; on a pad and in VR both are in the
+        // panel, which the quick menu's "Radio" opens
+        Bind(AirRadioPanel, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.U, ShiftPressed = true } });
+        Bind(AirRadioAsk, Keys(Key.O));
         // A truck has no tricks, boost or hop: its shift paddles take the shoulders (and Shift / Ctrl,
         // which only mean tuck and slide elsewhere), the clutch takes C / B, and the H-pattern's
         // gates the number keys, which only pick hotbar slots on foot.
@@ -791,6 +801,9 @@ public partial class PlayerInput : Node
         Bind(Teleport, Keys(Key.M));
         // mouse only: a pad has no button left that is free in a match
         Bind(Ping, Mouse(MouseButton.Middle));
+        // the middle button with the hammer in hand is the build wheel's (#3092), taken before the shoulder swap and
+        // the ping; a pad and VR keep D-pad up (held)
+        Bind(BuildWheel, Mouse(MouseButton.Middle));
         Bind(Menu, Keys(Key.Escape), Button(JoyButton.Start));
         // Both share a key with something that cannot happen at the same moment: T drops to the
         // fly camera except in a stopped car at a garage, and G / X gathers only as a HOLD, where
@@ -861,7 +874,7 @@ public partial class PlayerInput : Node
         Bind(FightBlock, Keys(Key.Shift, Key.L), Button(JoyButton.B));
         // the sword (#1371): its own context while it is in the hand. The dodge shares Shift (it is also the sprint: a press
         // dodges, holding on runs) and the pad's B (VR's B too; the pad's crouch gives way to it); the lock shares the middle
-        // button and R3 (the sword in hand takes them first, FootPlayer.Sword) and Z, free on foot
+        // button and R3 (the sword in hand takes them first, PlayerSword) and Z, free on foot
         Bind(SwordDodge, Keys(Key.Shift), Button(JoyButton.B));
         Bind(SwordLock, Mouse(MouseButton.Middle), Keys(Key.Z), Button(JoyButton.RightStick));
         // an aura battle (#907): its own context too, the walk locked and the items off, so Next is

@@ -105,7 +105,7 @@ internal sealed partial class XrCabControls : Node3D
         {
             Truck t when p.InCockpit => (t.EffectiveMode is HeavyShift.HPattern or HeavyShift.HPatternSplitter ? "truck-h" : "truck-seq")
                                         // a farm machine (#494) has the bus's two pokes: kneel lowers its implement, destination its auger or delivery
-                                        + (t.IsBus || t.Spec.Farm ? "-bus" : "") + (t.Spec.Body is TruckBody.Tipper or TruckBody.Mixer ? "-work" : ""),
+                                        + (t.IsBus || t.Spec.Farm ? "-bus" : "") + (t.Spec.Body is TruckBody.Tipper or TruckBody.Mixer or TruckBody.Blade ? "-work" : t.Spec.Body == TruckBody.Monitor ? "-water" : ""),
             Car when p.InCockpit => "car",
             // a train's cab (#71): the controller lever, the reverser, the emergency button, the doors and the horn on the desk
             Train when p.InCockpit => "train",
@@ -143,6 +143,9 @@ internal sealed partial class XrCabControls : Node3D
             // a tipper's body or a mixer's discharge (#613): the destination poke, where a bus has it
             if (context.EndsWith("-work"))
                 Add(Kind.Poke, new(-0.18f, -0.32f, -0.5f), plus: PlayerInput.Destination);
+            // a fire engine's monitor stick (#3163) on the console right of the seat: gripped and pulled back it sprays, where the head looks
+            if (context.EndsWith("-water"))
+                Add(Kind.Hold, new(0.42f, -0.42f, -0.4f), Vector3.Back, PlayerInput.Destination, null);
             if (context.EndsWith("-bus"))
             {
                 Add(Kind.Poke, new(-0.28f, -0.32f, -0.5f), plus: PlayerInput.Kneel);
@@ -167,6 +170,8 @@ internal sealed partial class XrCabControls : Node3D
             Add(Kind.Spring, new(0.05f, -0.14f, -0.6f), Vector3.Up, PlayerInput.CarDoor, PlayerInput.CarDoor, 0.06f);
             Add(Kind.Poke, new(0.14f, -0.4f, -0.22f), plus: PlayerInput.ParkingBrake);
             Add(Kind.Poke, new(0f, -0.03f, -0.6f), plus: PlayerInput.Autopilot);
+            // the radio (#2642): the next frequency
+            Add(Kind.Poke, new(0.34f, -0.28f, -0.42f), plus: PlayerInput.RadioNext);
             // the trim wheel beside the seat: rolled forward, nose down; back, nose up
             Add(Kind.Hold, new(0.22f, -0.52f, -0.12f), Vector3.Forward, PlayerInput.TrimNoseDown, PlayerInput.TrimNoseUp);
             // the shuttle's cruise drive (#1492): the guarded switch on the centre console, where the model

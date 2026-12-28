@@ -27,6 +27,10 @@ public sealed record TalkTurn(string Line, string Question, IReadOnlyList<string
     public string Beat { get; init; } = "";
     /// <summary>The topic of the question, for the next written turn to carry on or change.</summary>
     public string Topic { get; init; } = "";
+    /// <summary>What a model turn was about ("job", "topic:...", "goal", "home", "place", "" unknown), for a written stand-in to stay on it.</summary>
+    public string Subject { get; init; } = "";
+    /// <summary>The line as a model may read it back, when that is not <see cref="Line"/> (a news remark whose place holds a figure); "" for the line.</summary>
+    public string Told { get; init; } = "";
 }
 
 public enum Attitude { Warm = 0, Curious = 1, Curt = 2 }

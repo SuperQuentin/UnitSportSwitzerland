@@ -58,6 +58,7 @@ public sealed record Flight
 
     /// <summary>Null: no free stand fits, it waits.</summary>
     public string? Stand { get; init; }
+    /// <summary>As its door says, for people to read: two gates of an airport may have one name.</summary>
     public string? Gate { get; init; }
     public int FirstDesk { get; init; }
     public int Desks { get; init; }
@@ -127,13 +128,15 @@ public sealed record Flight
     public FlightStatus StatusAt(DateTime now)
     {
         if (Cancelled) return FlightStatus.Cancelled;
-        bool Past(FlightEventKind k) => At(k) is { } t && now >= t;
+        // nobody is called to a gate that is not given out: such a flight waits for its stand
+        bool Past(FlightEventKind k) => (Gate != null || Arrives || k is not (FlightEventKind.GateShown or FlightEventKind.Boarding or FlightEventKind.FinalCall or FlightEventKind.GateClosed))
+            && At(k) is { } t && now >= t;
         if (Arrives)
             return Past(FlightEventKind.FirstBag) ? FlightStatus.Baggage : Past(FlightEventKind.OnBlocks) ? FlightStatus.Arrived
                 : Past(FlightEventKind.Landing) ? FlightStatus.Landed : EstimatedAt(now) != Scheduled ? FlightStatus.Expected : FlightStatus.Scheduled;
         return Past(FlightEventKind.TakeOff) ? FlightStatus.Airborne : Past(FlightEventKind.OffBlocks) ? FlightStatus.Departed
             : Past(FlightEventKind.GateClosed) ? FlightStatus.GateClosed : Past(FlightEventKind.FinalCall) ? FlightStatus.FinalCall
             : Past(FlightEventKind.Boarding) ? FlightStatus.Boarding : Past(FlightEventKind.GateShown) ? FlightStatus.GoToGate
-            : Past(FlightEventKind.CheckInOpens) ? FlightStatus.CheckIn : FlightStatus.Scheduled;
+            : Past(FlightEventKind.CheckInOpens) && !Past(FlightEventKind.CheckInCloses) ? FlightStatus.CheckIn : FlightStatus.Scheduled;
     }
 }

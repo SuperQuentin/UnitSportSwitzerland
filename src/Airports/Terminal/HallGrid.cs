@@ -109,6 +109,21 @@ internal sealed class HallGrid
         _dirty = true;
     }
 
+    /// <summary>Keeps floor free for a while: the cells that were not kept before, for <see cref="Release"/>.</summary>
+    public List<int> Hold(Rect r, Turn frame)
+    {
+        var held = Under(r, frame).Where(k => (_c[k] & Keep) == 0).Distinct().ToList();
+        foreach (int k in held) _c[k] |= Keep;
+        _dirty = true;
+        return held;
+    }
+
+    public void Release(List<int> held)
+    {
+        foreach (int k in held) _c[k] &= unchecked((byte)~Keep);
+        _dirty = true;
+    }
+
     /// <summary>Whether a turned rectangle is floor nothing stands on or is kept for.</summary>
     public bool Empty(Rect r, Turn frame)
     {
@@ -179,6 +194,16 @@ internal sealed class HallGrid
         return i0 >= 0 && j0 >= 0 && i1 <= _w && j1 <= _d && Count(_taken, i0, j0, i1, j1) == 0;
     }
 
+    /// <summary>Whether something solid is on it; what is outside the hall is not.</summary>
+    public bool Holds(Rect r)
+    {
+        var (i0, j0, i1, j1) = Cells(r);
+        for (int j = Math.Max(0, j0); j < Math.Min(_d, j1); j++)
+            for (int i = Math.Max(0, i0); i < Math.Min(_w, i1); i++)
+                if ((_c[j * _w + i] & Block) != 0) return true;
+        return false;
+    }
+
     /// <summary>Whether it is floor with nothing solid on it (it may be kept free).</summary>
     public bool Open(Rect r)
     {
@@ -190,32 +215,56 @@ internal sealed class HallGrid
     /// <summary>
     /// The best place for a room <paramref name="w"/> across its front and <paramref name="d"/> deep, or null: its frame (at
     /// its middle, front +z). <paramref name="near"/> pulls it, <paramref name="glass"/> is what standing in front of the
-    /// outside glass costs.
+    /// outside glass costs. It keeps away from <paramref name="apart"/>, and is never nearer to one than <paramref name="least"/>.
     /// </summary>
-    public Turn? Place(float w, float d, Vector2? near, float pull, float glass, IReadOnlyList<Vector2>? apart = null, float lean = 1)
+    public Turn? Place(float w, float d, Vector2? near, float pull, float glass, IReadOnlyList<Vector2>? apart = null, float lean = 1, float least = 0)
     {
-        var best = new List<(float Score, Rect R, int Quarter)>();
+        // the best sixteen in order: hundreds of thousands of places come by, most of them a hair better than the one beside
+        var best = new (float Score, Rect R, int Quarter, Vector2 Mid)[16];
+        int count = 0;
         Scan(w, d, near, pull, glass, apart, lean, (score, r, q) =>
         {
-            if (best.Count == 16 && score <= best[^1].Score) return;
+            if (count == 16 && score <= best[15].Score) return;
             // near copies of one place teach nothing: keep the better
-            int same = best.FindIndex(b => b.Quarter == q && b.R.Center.DistanceTo(r.Center) < 3);
-            if (same >= 0) { if (best[same].Score >= score) return; best.RemoveAt(same); }
-            int at = best.FindIndex(b => score > b.Score);
-            best.Insert(at < 0 ? best.Count : at, (score, r, q));
-            if (best.Count > 16) best.RemoveAt(16);
+            var mid = r.Center;
+            if (least > 0 && apart != null) foreach (var a in apart) if (mid.DistanceTo(a) < least) return;
+            int same = 0;
+            while (same < count && !(best[same].Quarter == q && best[same].Mid.DistanceTo(mid) < 3)) same++;
+            if (same < count && best[same].Score >= score) return;
+            // it takes the copy's place, or a new one (the last one's when all are taken), and moves up past the lesser ones
+            int at = same < count ? same : count < 16 ? count++ : 15;
+            for (; at > 0 && score > best[at - 1].Score; at--) best[at] = best[at - 1];
+            best[at] = (score, r, q, mid);
         });
         bool[]? main = null;
-        foreach (var (_, r, q) in best)
+        for (int n = 0; n < count; n++)
         {
-            if (!Joins(r)) continue;
+            var (_, r, q, _) = best[n];
+            if (!Joins(r) || !Passable(r)) continue;
             // and its own front is on the floor everything else is on
             main ??= Main();
             var front = r.Center + q switch { 0 => new Vector2(0, r.D / 2 + 1.6f), 1 => new(r.W / 2 + 1.6f, 0), 2 => new(0, -r.D / 2 - 1.6f), _ => new(-r.W / 2 - 1.6f, 0) };
-            if (main.Length > 0 && (Near(_way, front) is var k && (k < 0 || !main[k]))) continue;
+            if (main.Length > 0 && (Near(_way, front) is var k && (k < 0 || !main[k]) || !Leads(r, front))) continue;
             return new Turn(Frame.Out(r.Center), Frame.Yaw + q * MathF.PI / 2);
         }
         return null;
+    }
+
+    /// <summary>Whether one still gets from the points to join to a room's front once the room stands there: not to a pocket it closes itself.</summary>
+    private bool Leads(Rect r, Vector2 front)
+    {
+        var (i0, j0, i1, j1) = Cells(r.Grow(Way / 2 - Cell));
+        if (Harmless((i0, j0, i1, j1))) return true;
+        var pass = (bool[])_way.Clone();
+        for (int j = Math.Max(0, j0); j < Math.Min(_d, j1); j++)
+            for (int i = Math.Max(0, i0); i < Math.Min(_w, i1); i++) pass[j * _w + i] = false;
+        int at = Near(pass, front);
+        if (at < 0) return false;
+        var seen = new bool[pass.Length];
+        Flood(pass, seen, at);
+        for (int k = 0; k < Joined.Count; k++)
+            if (!_tight.Contains(k) && Near(pass, Joined[k]) is >= 0 and var p) return seen[p];
+        return true;
     }
 
     /// <summary>The wide floor the points to join are on; empty when there is nothing to join.</summary>
@@ -326,6 +375,34 @@ internal sealed class HallGrid
         for (int k = 0; k < points.Length; k++)
             if (!_tight.Contains(k) && (points[k] < 0 || !seen[points[k]])) return false;
         if (ex.Length == 0) _sound = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the points in narrow ends (<see cref="Settle"/>) are still come to with a rectangle taken: no room closes a narrow pier, nor leaves a
+    /// slit beside itself for a way. (What is joined by wide floor is <see cref="Joins"/>'s.)
+    /// </summary>
+    private bool Passable(Rect r)
+    {
+        if (_tight.Count == 0) return true;
+        Sum();
+        var (i0, j0, i1, j1) = Cells(r.Grow(Cell));
+        var narrow = new bool[_c.Length];
+        for (int j = 0; j < _d; j++)
+            for (int i = 0; i < _w; i++) narrow[j * _w + i] = (_c[j * _w + i] & (Outside | Block)) == 0 && Count(_solid, i - 1, j - 1, i + 2, j + 2) == 0;
+        var left = (bool[])narrow.Clone();
+        for (int j = Math.Max(0, j0); j < Math.Min(_d, j1); j++)
+            for (int i = Math.Max(0, i0); i < Math.Min(_w, i1); i++) left[j * _w + i] = false;
+        // joined now, joined then
+        int from = Enumerable.Range(0, Joined.Count).FirstOrDefault(k => !_tight.Contains(k) && Near(narrow, Joined[k]) >= 0, _tight.Min());
+        int now = Near(narrow, Joined[from]), then = Near(left, Joined[from]);
+        if (now < 0) return true;
+        if (then < 0) return false;
+        var (before, after) = (new bool[_c.Length], new bool[_c.Length]);
+        Flood(narrow, before, now);
+        Flood(left, after, then);
+        foreach (int k in _tight)
+            if (Near(narrow, Joined[k]) is >= 0 and var a && before[a] && !(Near(left, Joined[k]) is >= 0 and var b && after[b])) return false;
         return true;
     }
 

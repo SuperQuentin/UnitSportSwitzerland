@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Build the Linux x64 dedicated server and deploy it to a Debian/Ubuntu host over SSH.
-# Usage: tools/deploy-linux.sh [--check] [--setup] [--build] [--chunks] [--leaves] [--nakama] [--news] [--restart] [--no-chunks] [--no-leaves] [--dry-run] [--checksum] [--prune] [--smtp-check <to>]
+# Usage: tools/deploy-linux.sh [--check] [--setup] [--build] [--chunks] [--leaves] [--nakama] [--layouts] [--news] [--restart] [--no-chunks] [--no-leaves] [--dry-run] [--checksum] [--prune] [--smtp-check <to>]
 #   no step flag = everything: setup, build + upload, chunk sync, leaf sync (when LEAVES_SRC has leaves), Nakama (when NAKAMA=1), restart.
 #   --check = report only.  --leaves = the earth world's L14 leaves (LEAVES_SRC -> DEPLOY_LEAVES_DIR); FRAME=earth|flat pins --frame.
 #   --news = the news worker alone (#2347): the game server keeps running, only its start script and the Caddyfile gain a line.
+#   --layouts = the house layout service alone (#1186): the game server keeps running.
 #   --smtp-check <to> = a step of its own: the layout service sends a test mail to <to> with the host's SMTP settings.
 # Config: tools/deploy.env (copy tools/deploy.env.example); env vars override it. Details: docs/notes/general/linux-deploy.md
 # Needs (local, Git Bash or Linux): ssh with key auth to the host, tar, dotnet SDK, Godot mono + Linux export templates.
@@ -11,19 +12,19 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
-S_SETUP=0 S_BUILD=0 S_CHUNKS=0 S_LEAVES=0 S_NAKAMA=0 S_NEWS=0 S_RESTART=0 CHECK=0 DRY=0 CHECKSUM=0 PRUNE=0 NOCHUNKS=0 NOLEAVES=0 S_SMTP=0 SMTP_TO=
+S_SETUP=0 S_BUILD=0 S_CHUNKS=0 S_LEAVES=0 S_NAKAMA=0 S_LAYOUTS=0 S_NEWS=0 S_RESTART=0 CHECK=0 DRY=0 CHECKSUM=0 PRUNE=0 NOCHUNKS=0 NOLEAVES=0 S_SMTP=0 SMTP_TO=
 while [ $# -gt 0 ]; do
   a=$1; shift
   case $a in
     --smtp-check) [ $# -gt 0 ] && [ "${1#-}" = "$1" ] || { echo "--smtp-check needs an address"; usage 1; }; S_SMTP=1 SMTP_TO=$1; shift ;;
     --check) CHECK=1 DRY=1 S_SETUP=1 S_CHUNKS=1 S_LEAVES=2 ;;
-    --setup) S_SETUP=1 ;; --build) S_BUILD=1 ;; --chunks) S_CHUNKS=1 ;; --leaves) S_LEAVES=1 ;; --nakama) S_NAKAMA=1 ;; --news) S_NEWS=1 ;; --restart) S_RESTART=1 ;;
+    --setup) S_SETUP=1 ;; --build) S_BUILD=1 ;; --chunks) S_CHUNKS=1 ;; --leaves) S_LEAVES=1 ;; --nakama) S_NAKAMA=1 ;; --layouts) S_LAYOUTS=1 ;; --news) S_NEWS=1 ;; --restart) S_RESTART=1 ;;
     --no-chunks) NOCHUNKS=1 ;; --no-leaves) NOLEAVES=1 ;; --dry-run) DRY=1 ;; --checksum) CHECKSUM=1 ;; --prune) PRUNE=1 ;;
     -h|--help) usage ;; *) echo "Unknown option $a"; usage 1 ;;
   esac
 done
 # S_LEAVES=2: part of everything (and of --check), skipped (not fatal) when LEAVES_SRC holds no leaves
-[ $((S_SETUP + S_BUILD + S_CHUNKS + S_LEAVES + S_NAKAMA + S_NEWS + S_RESTART + S_SMTP)) = 0 ] && S_SETUP=1 S_BUILD=1 S_CHUNKS=1 S_LEAVES=2 S_NAKAMA=2 S_RESTART=1
+[ $((S_SETUP + S_BUILD + S_CHUNKS + S_LEAVES + S_NAKAMA + S_LAYOUTS + S_NEWS + S_RESTART + S_SMTP)) = 0 ] && S_SETUP=1 S_BUILD=1 S_CHUNKS=1 S_LEAVES=2 S_NAKAMA=2 S_RESTART=1
 [ $NOCHUNKS = 1 ] && S_CHUNKS=0
 [ $NOLEAVES = 1 ] && S_LEAVES=0
 
@@ -55,6 +56,7 @@ WEB_ANTENNAS=${WEB_ANTENNAS:-test_output/web-antennas/antennas-4g.json}   # the 
 LAYOUTS=$([ -n "$WEB" ] && echo "${LAYOUTS:-1}" || echo 0) LAYOUTS_PORT=${LAYOUTS_PORT:-5080} LAYOUTS_DIR=$DEPLOY_DIR/layouts
 LAYOUTS_PUBLIC_URL=${LAYOUTS_PUBLIC_URL:-$([ -n "$TILES_DOMAIN" ] && echo "https://$TILES_DOMAIN" || echo "${TILES_URL%/tiles/}")}
 LBUILD=build/layouts
+[ $S_LAYOUTS = 0 ] || [ "$LAYOUTS" = 1 ] || { echo "ERROR: --layouts needs LAYOUTS=1 and TILES=1 (tools/deploy.env)" >&2; exit 1; }
 # the news worker (#2347, npc/news-service): off by default; fetches Swiss open data and writes the packs Caddy serves at /news/
 NEWS=$([ -n "$WEB" ] && echo "${NEWS:-0}" || echo 0) NEWS_DIR=$DEPLOY_DIR/news-service
 NBUILD=build/news
@@ -93,9 +95,11 @@ human(){ awk -v b="$1" 'BEGIN{split("B KB MB GB TB",u);i=1;while(b>=1024&&i<5){b
 # --- 1. preflight ---------------------------------------------------------------
 say "Preflight (local)"
 for t in ssh tar find awk sort comm; do command -v $t >/dev/null || die "'$t' not found"; done
-if [ $S_BUILD = 1 ]; then
+if [ $((S_BUILD + S_LAYOUTS)) != 0 ]; then
   dotnet --list-sdks 2>/dev/null | grep -q "^$DOTNET_MAJOR\." || die ".NET $DOTNET_MAJOR SDK not installed (csproj targets net$DOTNET_MAJOR.0)"
   echo "  dotnet SDK $DOTNET_MAJOR    OK"
+fi
+if [ $S_BUILD = 1 ]; then
   [ -x "$GODOT" ] || command -v "$GODOT" >/dev/null || die "Godot not found at '$GODOT' (set GODOT=, see docs/notes/general/godot-exe.md)"
   gv=$("$GODOT" --version 2>/dev/null | tr -d '\r')
   case $gv in "$GODOT_VER".stable.mono*) echo "  Godot $gv    OK" ;; *) die "Godot is '$gv', the project needs $GODOT_VER.stable.mono" ;; esac
@@ -172,11 +176,12 @@ if [ $S_BUILD = 1 ]; then
   "$GODOT" --headless --path . --export-release "Linux Server" "$BUILD/$BIN"
   [ -f "$BUILD/$BIN" ] || die "export failed, no $BUILD/$BIN"
   echo "  $BUILD: $(human "$(du -sb "$BUILD" | cut -f1)")"
-  if [ "$LAYOUTS" = 1 ]; then
-    rm -rf "$LBUILD"
-    dotnet publish tools/LayoutService -c Release -r linux-x64 --self-contained -v q -nologo -o "$LBUILD" >/dev/null || die "layout service publish failed"
-    echo "  $LBUILD: $(human "$(du -sb "$LBUILD" | cut -f1)") (house layouts, #1186)"
-  fi
+fi
+if [ "$LAYOUTS" = 1 ] && [ $((S_BUILD + S_LAYOUTS)) != 0 ]; then
+  say "Build the house layout service"
+  rm -rf "$LBUILD"
+  dotnet publish tools/LayoutService -c Release -r linux-x64 --self-contained -v q -nologo -o "$LBUILD" >/dev/null || die "layout service publish failed"
+  echo "  $LBUILD: $(human "$(du -sb "$LBUILD" | cut -f1)") (house layouts, #1186)"
 fi
 if [ "$NEWS" = 1 ] && [ $((S_BUILD + S_NEWS)) != 0 ]; then
   say "Build the news worker"
@@ -195,12 +200,12 @@ fi
 # --- 3. host setup: packages, .NET, dirs, mDNS, firewall, cron -----------------------------
 if [ $S_SETUP = 1 ]; then
   say "Host setup$([ $DRY = 1 ] && echo ' (report only)')"
-  rdir=$(tar -C tools/deploy -cf - remote-setup.sh get-vocal-model.sh get-lyric-models.sh unitsport.service.xml Caddyfile | rq 'd=$(mktemp -d) && tar -xf - -C "$d" && echo "$d"')
+  rdir=$(tar -C tools/deploy -cf - remote-setup.sh get-vocal-model.sh get-lyric-models.sh get-video-tracker.sh unitsport.service.xml Caddyfile -C .. video-track.py video-look.py video_track | rq 'd=$(mktemp -d) && tar -xf - -C "$d" && echo "$d"')
   envs="DRY=$DRY TARGET_USER=\$(id -un) DEPLOY_DIR=$(qd "$DEPLOY_DIR") CHUNKS_DIR=$(qd "$CHUNKS_DIR") GAME_PORT=$GAME_PORT"
   envs+=" SSH_PORT=$DEPLOY_PORT_SSH WEB_PORTS=$(qd "$WEB_PORTS") MDNS_NAME=$(qd "$MDNS_NAME") VERSION=$(qd "$VERSION")"
   envs+=" DOTNET_MAJOR=$DOTNET_MAJOR NEED_DOTNET=$NEED_DOTNET HERE=$rdir"
   envs+=" TILES=$TILES TILES_SITE=$(qd "$TILES_SITE") TILES_PRECOMPRESS=$TILES_PRECOMPRESS"
-  envs+=" LAYOUTS_PORT=$LAYOUTS_PORT LAYOUTS_TRUSTED_PROXIES=$(qd "${LAYOUTS_TRUSTED_PROXIES:-}") NAKAMA_PORT=$NAKAMA_PORT ADMIN_HTTP_PORT=$ADMIN_HTTP_PORT"
+  envs+=" LAYOUTS_PORT=$LAYOUTS_PORT LAYOUTS_TRUSTED_PROXIES=$(qd "${LAYOUTS_TRUSTED_PROXIES:-}") NAKAMA_PORT=$NAKAMA_PORT ADMIN_HTTP_PORT=$ADMIN_HTTP_PORT TRACKER=${TRACKER:-0}"
   set +e
   "${SSH[@]}" "${SUDO_TTY[@]}" "$DEPLOY_HOST" "$SUDO env $envs bash $rdir/remote-setup.sh; rc=\$?; rm -rf $rdir; exit \$rc"
   rc=$?; set -e
@@ -217,6 +222,8 @@ web_accounts() {
   rq "cat > $(qd "$WEB/admin.html")" < tools/deploy/web/admin.html
   rq "cat > $(qd "$WEB/reset.html")" < tools/deploy/web/reset.html
   rq "cat > $(qd "$WEB/account.html")" < tools/deploy/web/account.html
+  # a host set up before these pages: its Caddyfile's allow list answers 404 for them
+  "${SSH[@]}" "${SUDO_TTY[@]}" "$DEPLOY_HOST" "SUDO=$SUDO; $(cat tools/deploy/add-pages.sh)" || die "account.html and reset.html could not be added to the Caddyfile on the host"
 }
 install_start() { # start-server.sh with this config baked in; cron and every restart run it
   sed -e "s|@DEPLOY_DIR@|$DEPLOY_DIR|; s|@CHUNKS_DIR@|$CHUNKS_DIR|; s|@GAME_PORT@|$GAME_PORT|" tools/deploy/start-server.sh \
@@ -315,6 +322,21 @@ if [ $S_NEWS = 1 ]; then
   else
     "${SSH[@]}" "${SUDO_TTY[@]}" "$DEPLOY_HOST" "S=$(qd "$DEPLOY_DIR/start-server.sh") SUDO=$SUDO; $(cat tools/deploy/add-news.sh)" || die "the news lines could not be added on the host"
     rq "$(qd "$DEPLOY_DIR/start-news.sh")"
+  fi
+fi
+
+# --- 4c. the house layout service alone (--layouts): the running game server is left as it is ------------------
+if [ $S_LAYOUTS = 1 ]; then
+  say "House layout service ($LAYOUTS_DIR)"
+  [ $DRY = 1 ] || install_layouts
+  [ $S_BUILD = 1 ] || upload_layouts
+  if [ $DRY = 1 ]; then echo "  [dry] write the settings, houses.html and start-layouts.sh, restart the layout service"
+  else
+    # kill it even after --build's upload (the new layouts.env) and wait for the port: the check below must not see the old one
+    rq "tmux kill-session -t =unitsport-layouts 2>/dev/null; for i in \$(seq 60); do ss -Hltn 'sport = :$LAYOUTS_PORT' | grep -q . || break; sleep 0.5; done; ! ss -Hltn 'sport = :$LAYOUTS_PORT' | grep -q . && $(qd "$DEPLOY_DIR/start-layouts.sh")" \
+      || die "the layout service did not restart (is port $LAYOUTS_PORT still in use? see $LAYOUTS_DIR/layouts.log)"
+    rq "for i in \$(seq 60); do case \$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$LAYOUTS_PORT/api/me) in 200|401) exit 0 ;; esac; sleep 0.5; done; exit 1" \
+      && echo "  answers on port $LAYOUTS_PORT    OK" || die "the layout service does not answer on port $LAYOUTS_PORT (see $LAYOUTS_DIR/layouts.log)"
   fi
 fi
 
@@ -444,14 +466,15 @@ if [ $S_NAKAMA = 1 ]; then
     rq "$SUDO -n docker compose version" >/dev/null 2>&1 || "${SSH[@]}" "${SUDO_TTY[@]}" "$DEPLOY_HOST" "$SUDO docker compose version" >/dev/null 2>&1       || die "no 'docker compose' (v2) on $DEPLOY_HOST after apt: install Docker's own packages (https://docs.docker.com/engine/install/), then run --nakama again"
   fi
   if [ $DRY = 1 ]; then
-    echo "  [dry] upload tools/nakama/ (without .env) -> $NAKAMA_DIR, up.sh up on $NAKAMA_BIND:$NAKAMA_PORT, $([ "$NAKAMA_BIND" = 127.0.0.1 ] && echo "ufw closes $NAKAMA_PORT/tcp; Caddy serves $NAKAMA_URL" || echo "ufw allow $NAKAMA_PORT/tcp")"
+    echo "  [dry] upload tools/nakama/ (without .env) -> $NAKAMA_DIR, up.sh up on $NAKAMA_BIND:$NAKAMA_PORT, restart the nakama container, $([ "$NAKAMA_BIND" = 127.0.0.1 ] && echo "ufw closes $NAKAMA_PORT/tcp; Caddy serves $NAKAMA_URL" || echo "ufw allow $NAKAMA_PORT/tcp")"
     rq "test -f $(qd "$NAKAMA_DIR/.env")" 2>/dev/null && echo "  .env    present (kept)" || echo "  .env    none yet (up.sh makes one with new keys)"
     rq "cd $(qd "$NAKAMA_DIR") 2>/dev/null && $SUDO -n docker compose ps --format '{{.Service}} {{.Status}}'" 2>/dev/null | sed 's/^/  | /' || true
   else
     tar -C tools/nakama --exclude=.env -cf - docker-compose.yml local.yml .env.example up.sh modules       | rq "mkdir -p $(qd "$NAKAMA_DIR") && tar -xf - -C $(qd "$NAKAMA_DIR")"
     # the port and the bind in .env (up.sh writes .env from .env.example the first time); .env is root's, mode 600
+    # restart after up: compose sees no change when only a mounted file (modules/, local.yml) differs
     "${SSH[@]}" "${SUDO_TTY[@]}" "$DEPLOY_HOST" "cd $(qd "$NAKAMA_DIR") && sed -i 's/^NAKAMA_PORT=.*/NAKAMA_PORT=$NAKAMA_PORT/; s/^NAKAMA_BIND=.*/NAKAMA_BIND=$NAKAMA_BIND/' .env.example \
-      && { [ ! -f .env ] || { $SUDO sed -i 's/^NAKAMA_PORT=.*/NAKAMA_PORT=$NAKAMA_PORT/' .env; $SUDO grep -q '^NAKAMA_BIND=' .env         && $SUDO sed -i 's/^NAKAMA_BIND=.*/NAKAMA_BIND=$NAKAMA_BIND/' .env || echo 'NAKAMA_BIND=$NAKAMA_BIND' | $SUDO tee -a .env >/dev/null; }; }       && { [ ! -f .env ] || { $SUDO grep -q '^NAKAMA_ADMIN_EMAILS=' .env && $SUDO sed -i 's/^NAKAMA_ADMIN_EMAILS=.*/NAKAMA_ADMIN_EMAILS=$NAKAMA_ADMIN_EMAILS/' .env         || echo 'NAKAMA_ADMIN_EMAILS=$NAKAMA_ADMIN_EMAILS' | $SUDO tee -a .env >/dev/null; }; }       && sed -i 's/^NAKAMA_ADMIN_EMAILS=.*/NAKAMA_ADMIN_EMAILS=$NAKAMA_ADMIN_EMAILS/' .env.example       && $SUDO bash up.sh up" | sed 's/^/  | /'
+      && { [ ! -f .env ] || { $SUDO sed -i 's/^NAKAMA_PORT=.*/NAKAMA_PORT=$NAKAMA_PORT/' .env; $SUDO grep -q '^NAKAMA_BIND=' .env         && $SUDO sed -i 's/^NAKAMA_BIND=.*/NAKAMA_BIND=$NAKAMA_BIND/' .env || echo 'NAKAMA_BIND=$NAKAMA_BIND' | $SUDO tee -a .env >/dev/null; }; }       && { [ ! -f .env ] || { $SUDO grep -q '^NAKAMA_ADMIN_EMAILS=' .env && $SUDO sed -i 's/^NAKAMA_ADMIN_EMAILS=.*/NAKAMA_ADMIN_EMAILS=$NAKAMA_ADMIN_EMAILS/' .env         || echo 'NAKAMA_ADMIN_EMAILS=$NAKAMA_ADMIN_EMAILS' | $SUDO tee -a .env >/dev/null; }; }       && sed -i 's/^NAKAMA_ADMIN_EMAILS=.*/NAKAMA_ADMIN_EMAILS=$NAKAMA_ADMIN_EMAILS/' .env.example       && $SUDO bash up.sh up && $SUDO docker compose restart nakama && $SUDO docker compose up -d --wait" | sed 's/^/  | /'
     rq "$SUDO -n chmod 600 $(qd "$NAKAMA_DIR/.env") 2>/dev/null || chmod 600 $(qd "$NAKAMA_DIR/.env")" || true
     # behind Caddy the port stays closed (and is closed again if an older deploy opened it); without Caddy it is opened
     if [ "$NAKAMA_BIND" = 127.0.0.1 ]; then

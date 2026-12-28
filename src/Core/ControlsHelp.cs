@@ -88,6 +88,7 @@ public partial class ControlsHelp : CanvasLayer
             new("Put the item in hand away / take it out (also the number of the slot in hand; it goes away by itself after 8 s idle: Settings › Gameplay)", Keys: "{holster_item}", Pad: "{next_item} (hold)"),
             new("Quick wheel (hold)", PlayerInput.QuickWheel),
             new("Emote wheel: dances, gestures and faces (hold; tap: stop / again)", PlayerInput.EmoteWheel),
+            new("On a concert's stage near the artist: dance with them (also Duet on the emote wheel)", PlayerInput.InteractMount),
             new("Inventory", PlayerInput.Inventory, Pad: "{inventory} (tap)"),
             new("Gather stone, water, wood (hold)", PlayerInput.Gather),
             new("Journal: quests, birds, fish (tabs: Q / E)", PlayerInput.BirdJournal, Pad: "{quick_menu} (hold) › Journal; LB / RB for the tabs"),
@@ -233,10 +234,13 @@ public partial class ControlsHelp : CanvasLayer
         ("Building (hammer in hand)", new Row[]
         {
             new("Build the piece shown", PlayerInput.UseItem),
-            new("Take back your own piece", Keys: "{aim_item} + {use_item}", Pad: "{aim_item} + {use_item}"),
-            new("Next piece", Keys: "{aim_item} + wheel", Pad: "{aim_item} + {next_item}"),
-            new("Turn the piece", PlayerInput.BuildTurn),
-            new("Change the material", Keys: "{aim_item} + {build_turn}", Pad: "{aim_item} + {build_turn}"),
+            new("Take back your own piece, outlined (shortcut while Aim is held)", Keys: "{aim_item} + {use_item}", Pad: "{aim_item} + {use_item}"),
+            new("Build wheel: pick the piece and the material (hold, aim, let go; wheel / Q E / D-pad left right: material, or Take back mode: then Use takes back the piece outlined)", PlayerInput.EmoteWheel),
+            new("Build wheel on the mouse (hold; a quick click still pings in a match)", Keys: "{build_wheel}", Pad: "hold {emote_wheel}"),
+            new("Build wheel on the use key, with nothing to use in front of you (hold; {build_wheel} and the emote-wheel key work too)", Keys: "{interact_mount}", Pad: "hold {emote_wheel}"),
+            new("Next piece (shortcut)", Keys: "{aim_item} + wheel", Pad: "{aim_item} + {next_item}"),
+            new("Turn the piece, either way with the mouse wheel (the camera zooms with = and - while the hammer is out)", Keys: "wheel / {build_turn}", Pad: "{build_turn} (tap)"),
+            new("Change the material (shortcut)", Keys: "{aim_item} + {build_turn}", Pad: "{aim_item} + {quick_wheel}"),
         }),
         ("Riding and driving", new Row[]
         {
@@ -257,6 +261,9 @@ public partial class ControlsHelp : CanvasLayer
             new("Car radio: next station", PlayerInput.RadioNext),
             new("Car radio: previous station", PlayerInput.RadioPrev),
             new("Car radio: stations and CDs (passengers too)", PlayerInput.RadioPanel),
+            new("Aircraft, control tower: next radio frequency", PlayerInput.RadioNext),
+            new("Aircraft, control tower: frequencies and requests", Keys: "{air_radio_panel}", Pad: "{quick_menu}: Radio"),
+            new("Aircraft: ask the controller (start-up, taxi, take-off, landing)", Keys: "{air_radio_ask}", Pad: "{quick_menu}: Radio"),
             new("Car: fold the soft top / pump the hydraulics (Yaris)", PlayerInput.RoofToggle),
             new("At a car door: open it, then get in", PlayerInput.InteractMount),
             new("Open / shut the car door you are at", PlayerInput.CarDoor),
@@ -304,6 +311,8 @@ public partial class ControlsHelp : CanvasLayer
             new("Bus: destination display", PlayerInput.Destination),
             new("Tipper: tip the body up / down (stopped)", PlayerInput.Destination),
             new("Mixer: discharge / stop (stopped; the drum turns while the engine runs)", PlayerInput.Destination),
+            new("Airport crash tender: spray where you look (hold)", Keys: "{destination}", Pad: "{car_door}"),
+            new("Runway plough: blade down / up", Keys: "{destination}", Pad: "{car_door}"),
         }),
         ("Farm machines", new Row[]
         {
@@ -399,6 +408,11 @@ public partial class ControlsHelp : CanvasLayer
             new("Walk aboard by an open door at its stop; E at a seat sits, E again stands", PlayerInput.InteractMount),
             new("Ask for the next stop, seated (standing: E or G at a pole's button)", PlayerInput.RequestStop),
             new("A door's button reopens it during the stop", PlayerInput.CarDoor),
+        }),
+        ("Aboard an airline flight (#2935)", new Row[]
+        {
+            new("Walk about; E at a row sits, E again stands", PlayerInput.InteractMount),
+            new("To the destination now, from your seat (asked once more)", PlayerInput.RequestStop),
         }),
         ("Paddle steamer", new Row[]
         {

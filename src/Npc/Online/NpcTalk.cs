@@ -151,6 +151,7 @@ public partial class NpcTalk : Node
             Kind = GiverCatalogue.Tag(giver.Kind),
             Moment = NpcPeople.Now,
             Weather = WeatherNow(),
+            Aurora = UnitSport.World.Aurora.AuroraNights.SeenAt(giver.Pos),
         };
         _contexts[npcId] = (ctx, Now());
         return ctx;
@@ -368,7 +369,7 @@ public partial class NpcTalk : Node
 
     private void OnShown(TalkShown s)
     {
-        GD.Print($"[npc-talk] turn {s.TurnNo} of {s.NpcId} by {s.Turn.By}{(s.Writer != 0 ? " (" + _nameOf(s.Writer) + ")" : "")} to {s.Viewers.Count}");
+        GD.Print($"[npc-talk] turn {s.TurnNo} of {s.NpcId} by {s.Turn.By}{(s.Writer != 0 ? " (" + _nameOf(s.Writer) + ")" : "")} to {s.Viewers.Count}{(s.Reason.Length > 0 ? ", " + s.Reason : "")}");
         string writer = s.Writer != 0 ? _nameOf(s.Writer) : "";
         foreach (long peer in s.Viewers)
         {

@@ -10,7 +10,7 @@ namespace UnitSport.Airports.People;
 /// and the staff's uniforms, each look's skins built once and kept, and still meshes of its poses for who is far off. Both are
 /// made a piece at a time (<see cref="Bake"/>), so nobody's coming costs a frame.
 /// </summary>
-public static class CrowdLooks
+public static partial class CrowdLooks
 {
     public const int Travellers = CrowdPlan.Looks, Uniforms = 4, UniformBuilds = 2, Count = Travellers + Uniforms * UniformBuilds;
     /// <summary>The still poses of a look.</summary>
@@ -25,6 +25,25 @@ public static class CrowdLooks
     private static Vector3[]? _joints;
     private static int _next;
 
+    private static int _detail = -1;
+
+    /// <summary>Forgets every look when the style draws figures differently now; true when it did, and what was drawn from them is stale.</summary>
+    public static bool Restyled(ref int seen)
+    {
+        if (_detail != HumanMeshBuilder.FigureDetail)
+        {
+            _detail = HumanMeshBuilder.FigureDetail;
+            Array.Clear(People);
+            Array.Clear(Skins);
+            Array.Clear(Stills);
+            Array.Clear(CabinStills);
+            _next = 0;
+        }
+        if (seen == _detail) return false;
+        seen = _detail;
+        return true;
+    }
+
     /// <summary>All the still poses are made.</summary>
     public static bool Ready => _next >= Stills.Length;
 
@@ -32,27 +51,32 @@ public static class CrowdLooks
     public static int Of(CrowdPerson p) => p.Role != CrowdRole.Staff ? p.Look
         : Travellers + UniformBuilds * (p.Post switch { ServerKind.Lane => 1, ServerKind.Booth or ServerKind.EGate => 2, null => 3, _ => 0 }) + (int)(p.Track.Id % UniformBuilds);
 
-    public static StreetPerson Person(int look) => People[look] ??= look < Travellers ? StreetPeople.Adult(look * 3 + 1) : Uniform((look - Travellers) / UniformBuilds, (look - Travellers) % UniformBuilds);
+    public static StreetPerson Person(int look) => People[look] ??= look < Travellers ? StreetPeople.Unbagged(StreetPeople.Adult(look * 3 + 1)) : Uniform((look - Travellers) / UniformBuilds, (look - Travellers) % UniformBuilds);
 
     /// <summary>
     /// A uniform of no company's, one a trade: navy with a light scarf at the desks and gates, a dark vest with light bands over a grey
-    /// shirt at security, dark green at the border, teal in the shops, at tickets, rentals and information.
+    /// shirt at security, dark green at the border, teal in the shops, at tickets, rentals and information. Nobody wears a hat: they work indoors.
     /// </summary>
     private static StreetPerson Uniform(int kind, int build)
     {
-        var a = Appearance.ForSeed(kind * 31 + build * 7 + 5) with { Build = build == 0 ? BodyBuild.Slim : BodyBuild.Broad };
+        // hair as one wears it at work, dark: a crew cut or a bun in a light colour looks like a woolly hat from in front (#3097)
+        var a = Appearance.ForSeed(kind * 31 + build * 7 + 5) with
+        {
+            Build = build == 0 ? BodyBuild.Slim : BodyBuild.Broad, HairColour = (kind + build) % 3,
+            Hair = build == 0 ? (kind % 2 == 0 ? HairStyle.Ponytail : HairStyle.Bob) : kind % 2 == 0 ? HairStyle.Quiff : HairStyle.SideSwept,
+        };
         var (top, bottom, items) = kind switch
         {
             0 => (new Color("22355f"), new Color("1a2440"), new[] { ItemId.NavyPolo, ItemId.Jeans, ItemId.GletscherScarf }),
             1 => (new Color("1b2233"), new Color("15181f"), new[] { ItemId.HiVisVest, ItemId.Jeans }),
-            2 => (new Color("3c5140"), new Color("222a24"), new[] { ItemId.NavyPolo, ItemId.Jeans, ItemId.BlackBeanie }),
+            2 => (new Color("3c5140"), new Color("222a24"), new[] { ItemId.NavyPolo, ItemId.Jeans }),
             _ => (new Color("1f7d78"), new Color("d9d2c0"), new[] { ItemId.NavyPolo, ItemId.Jeans }),
         };
         var palette = (HumanPalette.Default with
         {
-            Jersey = top, Shorts = bottom, Shoes = new Color("1a1a1a"), TopTint = top, BottomTint = bottom, HatTint = new Color("2b3a2f"), Outfit = Outfit.Of(items),
+            Jersey = top, Shorts = bottom, Shoes = new Color("1a1a1a"), TopTint = top, BottomTint = bottom, Outfit = Outfit.Of(items),
         }).With(a);
-        return new StreetPerson(new FigureLook(palette), build == 0 ? 0.97f : 1.02f, 1, StreetBag.None, Colors.White, false);
+        return new StreetPerson(new FigureLook(palette) { Finest = HumanMeshBuilder.RealLight }.InStyle(), build == 0 ? 0.97f : 1.02f, 1, false);
     }
 
     /// <summary>The skin of a look with those fists; a few milliseconds the first time.</summary>
@@ -124,7 +148,10 @@ public static class CrowdLooks
             case ClerkSits: p.Act = CrowdAct.ClerkSits; break;
             case ClerkStands: p.Act = CrowdAct.ClerkStands; break;
         }
-        _model!.Show(Skin(look, TerminalPoser.GripOf(p)));
+        // (a still copy has one mesh: a realistic figure's coarsest)
+        var grip = TerminalPoser.GripOf(p);
+        var who = Person(look).Look;
+        _model!.Show(who.Real != HumanMeshBuilder.RealNone ? HumanMeshBuilder.Skin(who with { Grip = grip, Real = HumanMeshBuilder.RealFar }) : Skin(look, grip));
         LuggageAt[pose] = TerminalPoser.Pose(_model, p, phase, look * 53, 3, 1, _joints!);
         return _model.Baked();
     }
@@ -148,7 +175,7 @@ public static class CrowdLooks
                 one.Position = new Vector3((i - (n - 1) / 2f) * 1.1f, 0, 0);
                 if (p.Carry != CrowdCarry.None)
                 {
-                    var thing = ModelViewer.Shaded(LuggageModel.Mesh(p.Carry switch { CrowdCarry.Case => LuggageKind.Case, CrowdCarry.Cabin => LuggageKind.Cabin, _ => LuggageKind.Cart }));
+                    var thing = ModelViewer.Shaded(LuggageModel.Mesh(p.Carry switch { CrowdCarry.Case => LuggageKind.Case, CrowdCarry.Cabin => LuggageKind.Cabin, CrowdCarry.Board => LuggageModel.BoardOf(i), _ => LuggageKind.Cart }));
                     thing.Transform = at;
                     one.AddChild(thing);
                 }
@@ -159,5 +186,6 @@ public static class CrowdLooks
         yield return ("Airport staff at their posts", () => Row(Travellers, Uniforms * UniformBuilds, i => new CrowdPose { Act = i % 2 == 0 ? CrowdAct.ClerkSits : CrowdAct.ClerkStands }));
         yield return ("Travellers walking", () => Row(0, 6, i => new CrowdPose { Act = CrowdAct.Walk, Speed = 1.3f, Carry = (CrowdCarry)(i % 4) }));
         yield return ("Travellers waiting", () => Row(6, 6, i => new CrowdPose { Act = i % 2 == 0 ? CrowdAct.Sit : CrowdAct.Queue, Carry = (CrowdCarry)(i % 3) }));
+        yield return ("Waiting with a name board", () => Row(3, 4, _ => new CrowdPose { Act = CrowdAct.Stand, Carry = CrowdCarry.Board }));
     }
 }

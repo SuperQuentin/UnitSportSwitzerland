@@ -191,5 +191,6 @@ traffic reading the paint.
 - **An exit taking a through lane, an entrance adding one** (the carriageway's lane count changing at the ramp's node):
   such ramps get the same added lane as the others. Where the carriageway's pieces end at the node instead, the ramp gets
   a fork gore (#2244).
+- Planners keep nothing in plain static collections: test regions are built side by side in one process (`LaneDrops` did, #2703).
 - **Lane drops** of three or more lanes at once, and on ordinary roads, are left as they were.
 - **Bridges and tunnels:** interchanges on a bridge or in a tunnel get nothing.

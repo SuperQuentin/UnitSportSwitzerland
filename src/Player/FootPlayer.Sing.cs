@@ -44,7 +44,7 @@ public partial class FootPlayer
     }
 
     /// <summary>The hands are the show's, not an item's: a held item is not drawn while singing along or through a special move (#2501).</summary>
-    public bool HandsOnShow => SingingAlong || ShowMoveOn;
+    public bool HandsOnShow => SingingAlong || DancingDuet || ShowMoveOn;
 
     /// <summary>The microphone's node on the figure's hand while it is out, for the lights and the probes (null before it was first taken out).</summary>
     public Node3D? MicNode => _micNode is { } m && IsInstanceValid(m) ? m : null;
@@ -137,7 +137,7 @@ public partial class FootPlayer
     private Vector3 _micAim = HumanMeshBuilder.MicAtMouth;
 
     /// <summary>The grip the figure's hands are built closed on: a sword's, the microphone's, or none.</summary>
-    internal GripId HeldGrip => SwordDrawn ? GripId.Sword : MicDrawn ? GripId.Microphone : GripId.None;
+    internal GripId HeldGrip => Sword.Drawn ? GripId.Sword : MicDrawn ? GripId.Microphone : GripId.None;
 
     /// <summary>
     /// The extra layer the figure is drawn on while the face mirror shows it from third person (#2501), so the mirror's camera

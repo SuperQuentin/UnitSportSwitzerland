@@ -119,6 +119,7 @@ reclaim, customs, arrivals), on one level for a small airport and several for a 
 replaced by a **generated shell with real glass and openings**, its rooms **in place** through the normal interiors system, in sections built and dropped by
 distance (that is how it passes the 120 m clamp). Escalators, travelators, tall halls. Terminal furniture: desks, belts, security lanes, gates, carousels, booths. Server collision for bots.
 *Done when*: you walk from the kerb to a gate, and from a gate to the kerb, in the test world and at YXU, and see the apron through the glass.
+Contact gates stand a storey over the apron where the building has the height and the size (#3177): the bridges leave nearly level, buses, bags and staff are below.
 
 **3. The flights** (#2581, built: `docs/notes/world/airport-flights.md`; the live worker is not deployed). `FlightPlanBook` and its sources: `tools/FlightService` (NewsService's pattern) polls adsb.lol within its free limits,
 turns movements into flights and publishes a pack per airport; a recorded week per airport ships with the game; a rule-made schedule when
@@ -142,21 +143,27 @@ runway controller per airport: runway in use from the wind, separation, occupanc
 
 **9. The passenger.** Ticket (office, kiosk or phone), check-in, pass, bag drop, security holding weapons, gate, seat; the flight in real time with the **teleport button**; arrival, belt, customs, car rental that rents a car. Border control for crossings. Guards who react. Keyboard, pad and VR; what a bot needs.
 
-**10. The ramp.** The turnaround as a timed play round each aircraft: chocks, power, belt loaders and dollies, catering, fuel, cleaners, tug and pushback, marshaller. Vehicles one can drive. Fire service with its drills, follow-me car, bird control, de-icing and snow ploughs in winter.
+**10. The ramp.** The turnaround as a timed play round each aircraft: chocks, power, belt loaders and dollies, catering, fuel, cleaners, tug and pushback, marshaller. Vehicles one can drive (#3163: `docs/notes/vehicles/airfield-vehicles.md`). Fire service with its drills, follow-me car, bird control, de-icing and snow ploughs in winter.
 
-**11. ATC.** Calls written by templates from the controller's real decisions (phase 4), heard as radio babble with subtitles on the tuned frequency, in every cockpit and in the walkable tower. A player who flies may ask for start, taxi, take-off and landing, and is given a slot.
+**11. ATC.** (#2642, PR 2646, in review: `docs/notes/world/airport-radio.md`.) Calls written by templates from the controller's real decisions (phase 4), heard as radio babble with subtitles on the tuned frequency, in every cockpit and in the walkable tower. A player who flies may ask for start, taxi, take-off and landing, and is given a slot.
 
-**12. Aircraft and airlines.** Airline colours by code, plain name; more types by what the schedules really fly (a turboprop and a regional jet for YXU, A220, A321, 737, a widebody).
+**12. Aircraft and airlines** (#2637, PR 2638: `docs/notes/world/airport-fleet.md`). Airline colours by code, plain name; more types by what the schedules really fly (a turboprop and a regional jet for YXU, A220, A321, 737, a widebody).
+#2637: 18 types from one builder, colours for the airlines the recorded weeks see (`docs/notes/world/airport-fleet.md`).
 
 **13. Getting there.** The airport symbol and name on motorway and town signs, terminal kerb and drop-off, car parks and the walk from them, taxi rank, bus stops, the station and its way into the terminal. Trains into Geneva airport's tunnel.
 
 ### Wave 4: the big ones
 
-**14. Geneva.** The generator at GVA: several terminals and satellites, underground links, the border inside the building, the French sector. Fix rules, not the airport.
+**14. Geneva.** The generator at GVA: several terminals and satellites, underground links, the border inside the building, the French sector. Fix rules, not the airport. The way there by road and on foot is built (#2937, #2999: signs to every terminal with a check-in and to the car parks, walks over footbridges and through underpasses).
+Status after #3007 (14b, the ways outside: #2999). Stands: Terminal 1 with its three levels and its border inside; Aile Est as its pier and the four satellites, reached from it; Aile Est and
+Satellites 30 and 40 (gates C and B) past the passports, as in reality. Differs: the ways to the satellites are cabins where Geneva has underground walkways; Terminal 2 is
+a dock without a way (really the winter charters' check-in, with buses to Terminal 1's piers); part of the gates D is for flights abroad in reality, none here.
+Missing: **the French sector** (gates F, with a check-in, security and belt of its own and the customs road from Ferney). No map says which rooms are whose; it needs a rule for a
+terminal of two countries, and the road's end from #3001.
 
 **15. Zurich.** Its ground data first (not on the development PC today), then docks, the Skymetro, three runways and their hours.
 
-**16. Spoken announcements.** Words rendered once with an open-licence voice, stitched as real airports do, replacing the babble.
+**16. Spoken announcements.** (#3026: everything but the voice, `docs/notes/world/airport-voice.md`; the owner chooses it.) Words rendered once with an open-licence voice, stitched as real airports do, replacing the babble.
 
 **17. Audit.** The whole journey played at each airport, with a stopwatch, shots and frame times; what is wrong becomes an issue.
 

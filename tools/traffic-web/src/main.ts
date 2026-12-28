@@ -4,7 +4,8 @@
 
 import type { Aspect, Region, Signal } from "./region.ts";
 import { aspectColour, cycleTime, stateAt } from "./signals.ts";
-import { buildLayers, buildLit, drawLayers, drawLit, type Layer, type Lit } from "./plan.ts";
+import { StaticPicture } from "./picture.ts";
+import { buildLayers, buildLit, drawLit, type Layer, type Lit } from "./plan.ts";
 import { attributionHtml } from "./import/osm-dialog.ts";
 import { Traffic } from "./traffic-view.ts";
 import { BUS, CAR, RIDER, TRAM, WALKER } from "./sim/graph.ts";
@@ -104,6 +105,7 @@ function escapeHtml(s: string) {
 
 let layers: Layer[] = [];
 let lit: Lit[] = [];
+const picture = new StaticPicture();
 
 // ---- drawing ----
 
@@ -123,10 +125,11 @@ function draw() {
   if (!region) return;
   const s = view.scale * dpr;
   ctx.setTransform(s, 0, 0, s, canvas.width / 2 - view.x * s, canvas.height / 2 + view.y * s);
-  drawLayers(ctx, layers, s);
-  drawLit(ctx, region, lit, t, selected, s);
   const hw = canvas.width / s / 2 + 10, hh = canvas.height / s / 2 + 10;
-  traffic.draw(ctx, s, { x0: view.x - hw, x1: view.x + hw, y0: view.y - hh, y1: view.y + hh });
+  const box = { x0: view.x - hw, x1: view.x + hw, y0: view.y - hh, y1: view.y + hh };
+  picture.draw(ctx, layers, view.x, view.y, s, canvas.width, canvas.height);
+  drawLit(ctx, region, lit, t, selected, s, box);
+  traffic.draw(ctx, s, box);
   // poles and names
   for (let k = 0; k < region.signals.length; k++) {
     const sg = region.signals[k];

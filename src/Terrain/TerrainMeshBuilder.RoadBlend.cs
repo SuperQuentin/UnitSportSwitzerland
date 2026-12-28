@@ -42,6 +42,9 @@ public static partial class TerrainMeshBuilder
     /// <summary>The walked height of blend cell <paramref name="k"/> over <paramref name="ground"/>: the collision floor's (clearance 0).</summary>
     internal static float WalkHeight(float ground, RoadBlend blend, int k) => BlendedHeight(ground, blend, k, 0.0);
 
+    /// <summary>The height of blend cell <paramref name="k"/> over <paramref name="ground"/> at a clearance: the drawn mesh's at <see cref="VisualBlendClearance"/>.</summary>
+    internal static float ClearedHeight(float ground, RoadBlend blend, int k, double clearance) => BlendedHeight(ground, blend, k, clearance);
+
     /// <summary>Applies a blend to a full-resolution height map in place.</summary>
     public static void ApplyRoadBlend(float[] map, RoadBlend blend, double clearance)
     {
@@ -108,7 +111,8 @@ public static partial class TerrainMeshBuilder
     /// about once per piece rather than once per 1 m stamp of a disc around it.
     /// </para>
     /// </summary>
-    public static RoadBlend ComputeRoadBlend(RoadTile roadTile)
+    /// <param name="roofs">False: without the ground raised over tunnels (<see cref="OverBore"/>).</param>
+    public static RoadBlend ComputeRoadBlend(RoadTile roadTile, bool roofs = true)
     {
         int n = ChunkFormat.GridSize;
         var floats = System.Buffers.ArrayPool<float>.Shared;
@@ -176,7 +180,7 @@ public static partial class TerrainMeshBuilder
             // tunnels (#119): the ground over a bore never lies under its crown, so a mouth always has
             // a roof and a shallow tunnel never shows its tube (the hole is the mouth only). Last,
             // so no wall frees it again
-            foreach (var (pts, count, half, height) in RoadTunnels.Bores(roadTile))
+            if (roofs) foreach (var (pts, count, half, height) in RoadTunnels.Bores(roadTile))
                 OverBore(scratch, pts, count, half, height);
 
             var cells = new List<int>(touched.Count);

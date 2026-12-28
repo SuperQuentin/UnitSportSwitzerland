@@ -95,6 +95,23 @@ public class LeafStreamTests
     }
 
     [Fact]
+    public void Heights_alone_are_those_of_the_whole_leaf_with_what_the_game_laid_on_it()
+    {
+        // #3062: an airfield far off read the region's own ground, one near the ground its terminal had laid
+        var bytes = Entry(A, 700f);
+        var store = LeafStore.None();
+        store.UseRemote(new LeafIndex(new Dictionary<CubeKey, LeafIndex.Entry> { [A] = new(bytes.Length, 1) }), (_, _, section) => section is { } k ? LeafStore.OneSection(bytes, k) : bytes);
+        float laid = 0;
+        store.Dress = leaf => leaf.Heights = new CubeTile { Key = leaf.Key, Bits = 9, Heights = [.. leaf.Heights!.Heights.Select(h => h + laid)] };
+        Assert.Equal(700f, store.HeightsOf(A)!.Heights[5]);
+        laid = -0.3f;
+        Assert.Equal(699.7f, store.HeightsOf(A)!.Heights[5], 3);
+        Assert.Equal(store.HeightsOf(A)!.Heights, store.Get(A)!.Heights!.Heights);
+        Assert.NotNull(store.Cached(A));
+        Assert.Equal(699.7f, store.HeightsOf(A)!.Heights[5], 3);
+    }
+
+    [Fact]
     public void Heights_and_roads_alone_ask_for_their_section_only()
     {
         var bytes = Entry(A, 700f);
@@ -144,6 +161,50 @@ public class LeafStreamTests
             // a folder without regions reads as before
             Assert.Equal(new[] { londonDir }, RegionFolders.Dirs(londonDir).Take(1));
             Assert.Empty(RegionFolders.Extra(londonDir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_leaf_of_this_copy_is_held_against_the_servers()
+    {
+        // #3187: this copy's own leaf is read whatever the server has, so the player is told where they differ
+        string dir = Path.Combine(Path.GetTempPath(), "leafdifference_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            CubeBundle.Write(Path.Combine(dir, CubeBundle.LeafFileName(A.AncestorAt(9))), A.AncestorAt(9), [(A, Entry(A, 400f))], CubeBundle.LeafMagic);
+            var store = LeafStore.Open(dir);
+            var same = LeafIndex.Of(store);
+            Assert.Equal(MapDifference.None, store.DifferenceFrom(same, A));
+            Assert.Equal(MapDifference.OnlyHere, store.DifferenceFrom(null, A));
+            Assert.Equal(MapDifference.OnlyHere, store.DifferenceFrom(new LeafIndex(new Dictionary<CubeKey, LeafIndex.Entry> { [B] = new(5, 1) }), A));
+            var e = same.Leaves[A];
+            Assert.Equal(MapDifference.OtherBuild, store.DifferenceFrom(new LeafIndex(new Dictionary<CubeKey, LeafIndex.Entry> { [A] = e with { Stamp = e.Stamp + 1 } }), A));
+            // what this copy lacks comes from the server: no difference
+            Assert.Equal(MapDifference.None, store.DifferenceFrom(new LeafIndex(new Dictionary<CubeKey, LeafIndex.Entry> { [B] = new(5, 1) }), B));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_bundle_a_download_wrote_again_is_read_at_its_new_places()
+    {
+        // #2680: a download puts a leaf before the ones an open world has indexed, so every later one moves
+        string dir = Path.Combine(Path.GetTempPath(), "leafmoved_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var bundle = A.AncestorAt(9);
+            string path = Path.Combine(dir, CubeBundle.LeafFileName(bundle));
+            CubeBundle.Write(path, bundle, [(B, Entry(B, 1f))], CubeBundle.LeafMagic);
+            var open = LeafStore.Open(dir);
+            CubeBundle.Write(path, bundle, [(A, Entry(A, 100f)), (B, Entry(B, 2f))], CubeBundle.LeafMagic);
+            Assert.Equal(Entry(B, 2f), open.LocalEntry(B));
+            // the region's leaves stay as the world opened with them; one that is gone reads as none
+            Assert.Null(open.LocalEntry(A));
+            CubeBundle.Write(path, bundle, [(A, Entry(A, 100f))], CubeBundle.LeafMagic);
+            Assert.Null(open.LocalEntry(B));
         }
         finally { Directory.Delete(dir, true); }
     }

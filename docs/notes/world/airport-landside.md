@@ -13,13 +13,38 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   outside) and what the leaves hold there (`LandsideReader`: roads with sidewalks, junctions, car park pads, crossings already
   painted, buildings, trees).
 - **Places** (`LandsidePlan.PlacesOf`): public car parks of 40 places and more within 700 m, at most six, with the number mapped
-  ("P3") or the next free one; bus and tram stops, the station (by its entrance where one is mapped), a taxi rank. A place belongs to the nearest terminal with a street.
+  ("P3") or the next free one, never a number another there has. Where at least three have numbers, one with neither number nor name is
+  somebody else's; so is one whose name says private ("P45 (privé)"). A stop over 400 m from every door counts only where none of its kind is nearer; bus and tram stops, the station (by its entrance where one is mapped), a taxi rank. A place belongs to the nearest terminal with a street.
 - **Ground** (`AccessGround`): a raster of square metres saying what each is to somebody on foot. Costs are whole numbers, so
   the ways are the same on every machine. A carriageway is dear: it is crossed square, not walked along. Beside something solid
   costs three times as much.
+- **A stop behind the fence is no way in** (`StreetReach`, #3134): Zurich maps its shuttles between the piers and the bus stands of its gates as stops, and its airside
+  service roads as main roads, with nothing that says closed. But they are a network of their own: a stop counts only where the street nearest to it is joined, road end to
+  road, to one by a kerb or a car park (a tunnel under the front is not at it); a bus or taxi with no street within 40 m is inside. The ground searched stays as wide as with them. A stop on the public network that no way on foot reaches is still a fault. `LandsidePlan.PlacesOf` without roads gives every stop; the site keeps them all.
+- **Whatever collides blocks a walk** (`SolidGround`, #2937): every upright face from a step (0.2 m) to 1.8 m over the ground, from the same
+  builders a leaf's collision is made of (`LandsideReader.Solid`: walls, fences, rails, signs, shelters, lamp posts, street trees, clutter).
+  Kerbs lie under that band, bridges over it; a sidewalk's side where the ground beside it lies 0.3 m lower does not, a body stops there.
+  So does it at the edge of a slab hanging that high, side or no side (a sidewalk's collision is a sheet), unless another slab goes on there.
+  Open ground steeper than 40 degrees (a bridge's bank) is dear, not closed. With `--landside` the log says how many ways the solid things close. A new kind of solid thing on a leaf joins `LeafCollision.Prepare` **and** `Solid`.
 - **Walks** (`AccessWalks`): one tree towards the doors; the longest first, the others run into it. Pulled straight as far as
   that costs no more. A post stands where a way starts, turns more than 30 degrees, meets another, and every 60 m at most;
   its fingers point to the terminal and to up to four places back, with minutes at 1.2 m/s.
+- **Bridges and underpasses** (`AccessDeck`, #2999): a footbridge, a path's underpass, a deck with a sidewalk is a way at its own height. It is
+  joined to the ground, or to the next piece, only at its ends and only where both are within 0.6 m in height; under or over its middle nobody
+  gets on. A lane of 4 m or less without a sidewalk is one too, at a carriageway's price (`Shared`). `AccessWalk.Over` says which deck each
+  point is on; paving, crossings, posts and `ClearGround` use `OnGround()` alone. Posts stand at a bridge's ends. The world builds no sidewalk on
+  a bridge, so a deck's sidewalk way runs on the edge of its roadway.
+- **A bridge's end stops who comes past it** (`LandsideReader.Solid`): its parapet and the open edge of its slab, 0.3 m up. The planner left them out, and the way from Geneva's P1 crossed one.
+- **A bridge's free end slopes into the ground** (`BridgeBuilder.EndSlopes`, collision only, every bridge): a deck lies 0.15 m over its road, and
+  with a few centimetres of the data that is more than a foot climbs (0.19 m).
+- **No sign within 12 m after a tight turn** (`AccessRoutes.SwingOut`): a car swings wide there and hit the post. For a
+  destination that would have no signs otherwise it stands there 1.5 m further off. A sign further up the same way counts; it is not put again for the next way in.
+- **Car park bays** (`AccessBay`, #3076): the tiles' own bay list, not a street's kerbside bays. A metre beside a bay costs a little more than
+  the middle of an aisle, along or askew in one five times as much: a way keeps to the aisles and leads through a row square and in the middle
+  of a bay, never a disabled one. It starts in an aisle; posts stand where the bays begin. A car is left out only when it stands itself in the
+  way (`ClearGround`, its own sides), so the row beside it stays full. `AccessWalks.OverBays` measures it, in the tests and in `--landsideplans`.
+- **A parking house is left at its wall** (`AccessPlace.Edge`) when its middle is over 40 m from anything one can walk on.
+- **One number a car park at the whole airport** (`LandsidePlan.CarParksOf`), the same on fingerposts and road signs; "Parking 3" is P3.
 - **Kerb** (`KerbPlan`): mapped bus stops and taxi ranks first, then a drop-off by the doors and taxis after it, clear of the
   crossings. A road under 5.4 m gives no bay away: posts only. Only a kerb on the ground floor so far.
 - **The proof**: the test walks as somebody who follows nothing but the fingers, there and back.
@@ -52,6 +77,21 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 - `AccessRoutes` (pure): a graph of the leaves' roads (ends joined in the junctions' paving, or within 1.6 m; a road ending on another
   cuts it), searched backwards from the kerb by driving time, one-way streets kept. Ways in start where a large road (motorway,
   expressway, `Major`) is left for a smaller one: the nearest four motorway exits and six main road turns, within 150 s of the best.
+- **A road belongs to the junction whose paving it ends at** (`AccessJunction.Misfit`), not to whichever round it lies in: at Geneva the rounds of
+  neighbours overlap, roads hung on the wrong one, and not one large road reached the kerb (#2937).
+- **A one-way street is driven as the leaves have it**, whichever way the kerb over it was drawn; the kerb's bays face the same way.
+- **Junctions with under 15 m of road between them are one** (`RouteSign.Span`): one sign before the first, its arrow the way out of the last.
+- An arrow is read as the way that lies most as it points (`Read`); where that is another than meant, the next best arrow is taken.
+  A turn sharper than 155 degrees is signed left or right where that is read right: an arrow down over a road means its lane.
+- A sign stands behind the place where other ways in join, else those would not pass it; before it only where there is no room.
+- Signs go to the longest ground kerb of the airport; another is tried only when no road leads there.
+- **Other destinations** (`RouteGoal`, #2999): every other terminal with a ground kerb and a check-in of its own (`TerminalPlace.Arrivals`: a pier such as Geneva's Aile Est is not signed, its car parks and stops lead to its terminal), and every signed car park. One search each; their
+  signs start where their way leaves the airport's (`Part`), and `DriveBySigns(route, goal)` follows the airport's until the first that names it.
+  Signs that do not prove are taken down again, after five tries with less and less room between them (`_room`, `_close`).
+- **A car park's entrance** (`SearchArea`): the road that goes in; else the mouth of its own closed lanes; else a road that ends at it; else the
+  road beside it within 4, 12, 25 m. Region data often has no more than the last.
+- **Boards share a post** (`Beside`): car parks the same way share a board (three at most, by number alone), anything else hangs over it (`RouteSign.Over`).
+- **No way leads through a building** (`AccessRoutes.Walled`), unless there is no other at all.
 - A sign stands where the way in is not the straightest way on, at the first turn, at a motorway exit (400 m and 60 m before), at every
   crossing of a large road, and after 900 m without one. Right of the road, clear of other signs, posts, roads, bridges and tunnels.
 - **The proof**: `DriveBySigns` drives each way as somebody who follows only the signs, straight on where there is none. The log says how
@@ -62,6 +102,74 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   road (white on blue, white with black on minor ones, green towards a motorway), Ontario green.
 - Trains into Geneva airport's tunnel: `docs/plans/airport-rail-tunnel.md`, a proposal.
 
+## A street through a terminal's corner (#2999)
+
+Geneva's one lane to Terminal 1's kerb runs under a wing's tip that stands on posts. Our terminals stand on the ground all round: the wall
+closed the only way in, and the 1.2 m "step" there was the ground floor inside. `SitePassages.Cut` takes a corner of up to 3 % of the building off
+beside a public street on the ground, as the network is read (`AirportSites.WithLevels`, so everybody has the same outline and a client its
+server's), and the ground at the new wall is read again. A street through the middle changes nothing and stays closed to signs.
+
+**A false hump on the way there** (`StreetGrades`, `LaneGround`): a survey sees no ground under a deck, so that lane went up 4 m in 5 and down again.
+`KerbRoads` (#2970) brings roads down only near the kerb and leaves a 2:3 bank at its reach. So where the streets up to 120 m from a ground kerb have a
+cliff (over 25 %), the whole hump is laid on the lowest line no steeper than 12 %, never higher than it was; a street that meets a bridge up there stays.
+The lanes are found with the network (`SiteLandside.Lanes`) and laid as a leaf is read, roads and the ground beside them, after `TerminalGround`.
+
+**Another building over that lane** (a region's solid, closed at 1.2 m): opened by `terrain/street-passages` (#3056).
+
+**A street that crossed the lane there** (#3112): in the data both met at one junction, on that false slope. The lane takes the junction down (at Terminal 1 it is `KerbRoads` that does, not `LaneGround`: the finder compares
+every street as the region has it with what both leave), and Geneva's
+forecourt street (class Square, layer 1) was left in two halves 5 m up, 9 m apart, their banks over the lane. `LaneDecks` (plain maths, `LaneDecksTests`)
+finds two ends that face each other over a junction that came down, with room for 4.5 m under a slab of 0.4 to 0.9 m, and the pieces whose
+bank would reach the lane; found with the lanes, kept beside them (`SiteLandside.Decks`). `LaneDeckRoads` lays them as a leaf is read, last: those pieces become
+bridges (no bank, abutments and parapets by `BridgeBuilder`), one more joins them, `RoadSegment.Slab` holds them thin, the junction's traffic paths to the
+lane below go. **A bridge's parapet is drawn only**: a railing with collision stands inside each of these,
+both facing the street: a leaf's collision is one-sided, and the first one that faced outwards let a runner through.
+Where such a street lies on a covered forecourt (below) these railings and parapets go: the deck has its own.
+
+## Two streets on top of each other (#3192)
+
+A survey seen from above has an upper street's roof, its deck and what is below as **one closed solid** (Geneva's Terminal 1, EGID 295520916): both
+streets ran through its walls. `Forecourts` (plain maths, `ForecourtTests`) says which solid within 60 m of a terminal is one, for any airport:
+
+- the map has a roof there (`building=roof`, up to 120 m from a terminal) over 60 % of it, or
+- streets of an upper layer (a bridge, `layer` 1 and more) run through it at least 3.5 m over a lower one, and its roof is one storey (2.2 to 7.5 m) over them for 80 % of it.
+- **It stays a house** where the map has a house (car park houses too) on half of it, where the register knows it as more than an annex, or where it is higher than that storey. A mapped
+  house in a forecourt (Geneva's lift tower) stays, closed, at its own height.
+
+`SiteLandside.Covers` holds the mapped decks (`man_made=bridge`), roofs and houses within 120 m of a terminal: written by the `--airport-sites` pass. **A map from before
+has none**: then the deck is as large as the solid. The forecourts are found as the region is read (`ForecourtLeaves.Find`, after the lanes) and kept in `SiteLandside.Forecourts`.
+
+`ForecourtShape` (engine-free) builds it: the deck 0.08 m over one smooth surface through the upper streets (`Forecourts.Level`), ending at the terminal's wall, on columns that keep out of
+the lower streets; a parapet along its edges but for 2.5 m before a wall and where a street comes on or lies at the deck's height (a street along the edge lies on it whole); the solid's own upper faces as a roof
+on posts, each face at least 3.5 m over the streets under it (Zurich's is drawn down to the street), low ledges 2.5 m under the middle left out. `ForecourtLeaves`
+puts it into the leaf as a building that is all `Lining` (masonry, no windows, doors or rooms), so mesh, collision and far view have it on the server and on every client. The upper
+streets are cut at the deck's edge and lie on it with `RoadSegment.OnDeck`: a bridge for the traffic and the ground, without slab, piers and parapets. The ground under the deck,
+which a survey draws up to the upper street, comes down to the lower streets' level within 30 m of one.
+A step past the deck's edge it rises again as a 45 degree bank; with no lower street near it stays just under the slab. A street the map has on the ground but at the deck's height
+(±0.6 m) counts as on the deck, else the road blend lifts the ground through it.
+
+**`RoadSegment.Slab` is in no file.** Copy a leaf's roads with `LeafRoads.Copy`, never `Decode(Encode(x))`: that lost the mark and the drawn deck had bridge parapets along every street.
+
+**Without a roof (#3240)**: a mapped deck (`man_made=bridge`) that carries more than half of an upper kerb (one with a street's height, `SiteKerb.Up`) before a terminal is a forecourt too,
+`SiteForecourt.Open`: the same deck, columns and parapets, nothing above. No solid of the survey gives way, and each leaf has the faces that lie in it. An upper street that passes 3.5 m under
+another on the deck counts as a lower one. A house in it (`Houses` with `Up` NaN) stays the survey's; the deck goes round it. Zurich has one (way/1039284704, 9,100 m2 before terminals A and B;
+where it runs through terminal A's own outline the streets stay bridges). No deck in the map, as at B15: nothing is built.
+
+**What lies on a deck**: where a street mapped on the ground lies on the deck within 1.2 m of its height (a ramp that comes up to it), that part is one of the deck's (`Settle`), else the lower level
+seems to lie there and the ground is not lowered: Geneva's grey mound. The ground under a deck is paved and has no trees, and so is green left within 6 m of both the deck and a street below. A ramp on an upper layer beside or under the deck is a bridge.
+Beside a deck, ground thinner than 8 m that stands more than 0.3 m out of what lies round it is what the survey had of the deck's edge, and goes (`ForecourtShape.Opened`; a street's own dam stays): the
+2.4 m spike at Geneva's corner. **Under a deck one walks**: a building that is all `Lining` blocks a way on foot only where it hangs lower than 1.8 m, its columns as walls (`LandsideReader`); before that
+Zurich's deck closed 17 of 19 ways.
+A wide junction on an upper layer is a deck for `KerbRoads` too: Geneva's ramp ends at the rim of one, 14 m from any bridge's line, and came down under the deck.
+
+**Car parks**: one with at least 25 % of its area on or under the forecourt has its bays from `ParkingPlanner`, on the deck where its `layer` is above 0 (`SiteCarPark.Layer`), else below. Columns
+and posts stand in no aisle; a bay with one in it is left out.
+
+Found (Dec 2026): Geneva one (a deck of 19,400 m2, 80 posts, 337 columns), Zurich one mapped roof by the car parks (65 posts, no deck), London, Ontario one canopy of 4 posts. No car park house, hotel or
+office of the three is one.
+
+**The kerbs**: the lower one is the arrivals' and stays as #2970 lays it. `SiteKerb.Up` is an upper kerb's own street height (`Ground` is the terrain under it): the door there is on the floor nearest to it (#3177).
+
 ## Bots
 
 `BotTerminalVisit`: a bot within 25 m of a marked way takes it to the door, then visits the terminal as before (#2579).
@@ -69,9 +177,15 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 
 ## Checks
 
+- **`--landsideitems walk:ID:P1,drive:ID,look:ID:P1:bridge+kerb,signs:ID`** (with `--landside solo|look`, ID a terminal's): one after the other, each with its own
+  7 minutes and result, so a fault costs one item. `drive` takes a real car down the last 250 m of each way in to the kerb.
+- **`--landsideplans DIR[,DIR]`** (headless, a region folder, no world, about 30 s an airport): ways on foot from every place, ways in by road, and each
+  terminal and car park by its signs. Run it first; a drive or a walk in the world only after.
 - `--landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0`: a body walks from the
   car park into the hall.
 - `tools/landsidenetcheck.sh`: the same online, seen by a second client, with one of the server's bots; the ways must be the same on all three.
+- At a real airport: `--landside solo --landsideterminal way/14363362 --landsidefrom "P2,Bus E,Station"` walks from each of those into the hall.
+- `--airtrafficbusy DIR --arrive road` drives every signed way in: steps in the road, what stands on it, a picture at each sign (`airport-traffic-cost`).
 - Pictures: `--landside look --landsideshots DIR` in a window: each post as one comes up to it, the crossing, the kerb, from above.
 
 ## Reading the roads, parked vehicles, what the driver sees

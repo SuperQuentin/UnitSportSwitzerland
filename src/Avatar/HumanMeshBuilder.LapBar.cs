@@ -36,7 +36,9 @@ public static partial class HumanMeshBuilder
         static Transform3D Handle(Vector3 elbow, Vector3 wrist, float side)
         {
             var h = HandFrameOf(elbow, wrist, side, 1f);
-            var frame = GripFrame(HandGrip.LapBar, wrist, new Basis(h.Thumb, h.Along, h.Inward));
+            // (GripFrame takes the bone's basis, whose Z is the palm's inside on the rig's left hand and its opposite on the right)
+            var frame = GripFrame(HandGrip.LapBar, wrist, new Basis(h.Thumb, h.Along, -side * h.Inward), side);
+            if (frame.Basis.Determinant() < 0f) frame.Basis = new Basis(-frame.Basis.X, frame.Basis.Y, frame.Basis.Z);   // the handle's mesh is never mirrored
             return new Transform3D(new Basis(AircraftMeshBuilder.Flip(frame.Basis.X), AircraftMeshBuilder.Flip(frame.Basis.Y), AircraftMeshBuilder.Flip(frame.Basis.Z)), AircraftMeshBuilder.Flip(frame.Origin));
         }
     }

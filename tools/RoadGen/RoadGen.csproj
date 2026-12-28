@@ -12,8 +12,8 @@
     <!-- optimized in Debug too (#1716): the unit tests build the signal test region with it, 175 s unoptimized against
          29 s; Debug keeps its DEBUG asserts and full PDBs. Its commands already run with -c Release. -->
     <Optimize>true</Optimize>
-    <!-- #2088: trim-safe for the browser's RoadGen (tools/RoadGenWasm): a trim warning here is a bug there (analyzer only) -->
-    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <!-- #2088: trim-safe for the browser's RoadGen (tools/RoadGenWasm): a trim warning is a bug there. Its analyzer runs in that
+         build only (tools/traffic-web/build.sh, or -p:EnableTrimAnalyzer=true), as every game build compiles this too -->
   </PropertyGroup>
 
   <ItemGroup>

@@ -293,11 +293,11 @@ public partial class SteamerNetProbe : ChatProbe
         Say("aboard");
 
         if (!await Heard("A", "sample go", 120)) { Fail("A never sampled"); return; }
-        me.MaxDeckTilt = 0f;
+        me.Decks.MaxTilt = 0f;
         var s = await Sample(() => Ship() is { } f ? (f, me.GlobalPosition, me.Aboard) : null, 12);
         Say(Line("sample", s));
         Expect(s.Off == 0 && Mathf.Abs(s.Mean.Y - u) < 0.15f, F($"B rides standing on the upper deck under way ({s.N} frames, {s.Off} off, {s.Mean.Y:F2} m over the keel)"));
-        GD.Print(F($"{Log} the deck under B tilted up to {Mathf.RadToDeg(me.MaxDeckTilt):F2}°, stumble {me.Stumble.Length():F2} m/s"));
+        GD.Print(F($"{Log} the deck under B tilted up to {Mathf.RadToDeg(me.Decks.MaxTilt):F2}°, stumble {me.Decks.Stumble.Length():F2} m/s"));
         if (await Until(() => Heard3("A", "sample") != null, 20) && Heard3("A", "sample") is { } a0)
         {
             float dist = a0.DistanceTo(s.Mean);
@@ -322,7 +322,7 @@ public partial class SteamerNetProbe : ChatProbe
         if (Ship() is { } h)
         {
             var by = Point(h, SteamerMeshBuilder.LadderX + 1.0f, SteamerMeshBuilder.LadderFoot + 0.7f, SteamerMeshBuilder.LadderAt);
-            me.StartSwimmingAtSurface(by);
+            me.Swim.StartAtSurface(by);
             bool on = me.TryInteract() && me.OnShipLadder;
             Expect(on, $"B swimming by the hull's ladder gets onto it ({me.GlobalPosition})");
             if (on)

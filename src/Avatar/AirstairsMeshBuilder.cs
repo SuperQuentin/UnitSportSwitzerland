@@ -2,68 +2,8 @@ using Godot;
 
 namespace UnitSport.Avatar;
 
-/// <summary>
-/// The mobile airstairs truck (#417): a low forward-control cab on a short chassis, the stair flight
-/// running up from the ground behind it to a platform over the cab, raised to a door's sill. One set
-/// of numbers for the drawn model, its hull and the walkable deck. AUTHORED frame like every avatar
-/// mesh: +Z forward, +X the left side, origin on the ground in the middle of the wheelbase. Metres,
-/// after the common self-propelled stairs (TLD/Mallaghan class: 2.4-5.6 m platform, ~9 m long).
-/// </summary>
-public static class AirstairsLayout
-{
-    /// <summary>Chassis: rear end, front bumper, half width; frame rails between these heights.</summary>
-    public const float ChassisRear = -4.4f, Bumper = 3.4f, HalfWidth = 1.15f, FrameLow = 0.55f, FrameTop = 0.85f;
-    /// <summary>Wheels: radius, width, axles, half track. The front axle is under the cab's back (forward control).</summary>
-    public const float WheelRadius = 0.45f, TyreWidth = 0.3f, FrontAxle = 1.35f, RearAxle = -2.4f, Track = 0.92f;
-    public const float Wheelbase = FrontAxle - RearAxle;
-    /// <summary>
-    /// The cab, hollow (#417 review): from its back wall to the bumper, its floor, roof and windows.
-    /// Low enough for the platform to pass over it (<see cref="MinHeight"/> − the slab), so the floor
-    /// sits low, ahead of the front axle.
-    /// </summary>
-    public const float CabRear = 1.8f, CabTop = 2.2f, CabFloor = 0.7f, CabWall = 0.06f, WinLow = 1.38f, WinHigh = 2.04f;
-
-    /// <summary>The platform: from the flight's top to its front edge; its half width; its slab.</summary>
-    public const float PlatformRear = 2.0f, PlatformFront = 4.0f, PlatformHalfWidth = 0.75f, PlatformThick = 0.15f;
-    /// <summary>
-    /// The bridge plate in front of the platform, sloping down onto a sill: its lip and how far it
-    /// drops. Docked, the lip lies <see cref="SillOverlap"/> inside the sill's outer edge, and the
-    /// platform <see cref="DockAbove"/> over the sill: the plate's slope then crosses the sill's top
-    /// just inside its edge, so neither way has a lip to stop the walk (the walk has no step-up).
-    /// </summary>
-    public const float LipZ = 4.35f, PlateDrop = 0.07f, SillOverlap = 0.2f, DockAbove = 0.04f;
-    /// <summary>The flight: its foot on the ground behind the chassis, its inner half width, the rails' height.</summary>
-    public const float FootZ = -4.7f, FlightHalfWidth = 0.6f, RailX = 0.66f, RailHeight = 1.0f;
-    /// <summary>The ramp's slab, under its walking face.</summary>
-    public const float RampThick = 0.1f;
-    /// <summary>The platform's range (its underside clears the cab), and where it rides when driven.</summary>
-    public const float MinHeight = 2.4f, MaxHeight = 5.6f, TravelHeight = 2.5f;
-    /// <summary>Lift columns either side of the cab, outside its walls.</summary>
-    public const float ColumnZ = 2.1f, ColumnX = 1.24f;
-    /// <summary>The canopy over the platform: its underside over the platform floor.</summary>
-    public const float CanopyOver = 2.2f;
-
-    /// <summary>The cab's door (left, a left-hand-drive cab), where E gets in.</summary>
-    public static readonly Vector3 CabDoor = new(HalfWidth + 0.15f, 0f, 2.5f);
-
-    public static float Clamp(float h) => Mathf.Clamp(h, MinHeight, MaxHeight);
-
-    /// <summary>
-    /// The walking surface at authored station <paramref name="z"/> with the platform at
-    /// <paramref name="h"/>: the flight's ramp behind the platform, the platform over it. What a
-    /// walker standing there rises or sinks by when the platform moves.
-    /// </summary>
-    public static float FloorAt(float h, float z)
-    {
-        h = Clamp(h);
-        if (z >= PlatformRear) return h;
-        float t = Mathf.Clamp((z - FootZ) / (PlatformRear - FootZ), 0f, 1f);
-        return -0.04f + (h + 0.04f) * t;
-    }
-}
-
-/// <summary>Builds the airstairs' meshes and walkable deck (#417) for a platform height.</summary>
-public static class AirstairsMeshBuilder
+/// <summary>Builds the airstairs' meshes and walkable deck (#417) for a platform height; their numbers are <see cref="AirstairsLayout"/>.</summary>
+public static partial class AirstairsMeshBuilder
 {
     private static readonly Color Cab = new(0.95f, 0.74f, 0.12f);       // airside yellow
     private static readonly Color Chassis = new(0.18f, 0.18f, 0.2f);
@@ -210,6 +150,8 @@ public static class AirstairsMeshBuilder
         return _wheel = s.Build();
     }
 
+    private static HeavyParts? _parts;
+
     /// <summary>
     /// The drawn airstairs: a heavy rig (cockpit, driver, wheels, lamps, mirrors: everything a truck's
     /// first person has) with the stairs as its child node "Stairs".
@@ -217,12 +159,32 @@ public static class AirstairsMeshBuilder
     /// <param name="driver">The figure at the wheel; null parked.</param>
     public static HeavyRig CreateRig(float height, HumanPalette? driver)
     {
-        var rig = HeavyRig.Create(Parts(), driver);
+        // measured at each door's height (Hurtbox.Fit): not read back from the renderer each time (#2645)
+        using var kept = MeshBounds.Keep(always: true);
+        var rig = HeavyRig.Create(_parts ??= Parts(), driver);
         rig.Name = "Airstairs";
         // the small gauge is the platform's: no low-air lamp
         rig.AirLowAt = -1f;
         rig.AddChild(AirstairsStairs.Create(height));
         return rig;
+    }
+
+    /// <summary>
+    /// Airstairs nobody drives or takes away (#3154), those at an aircraft that is not walked into: truck, wheels and stairs added to one mesh,
+    /// solid surfaces to <paramref name="body"/>, panes to <paramref name="glass"/>. Any thread, with the renderer's gate held.
+    /// </summary>
+    public static void AddWhole(SurfaceTool body, SurfaceTool glass, Transform3D at, float height)
+    {
+        var parts = _parts ??= Parts();
+        void Add(ArrayMesh mesh, Transform3D to)
+        {
+            for (int i = 0; i < mesh.GetSurfaceCount(); i++) (mesh.SurfaceGetName(i) == MeshScratch.GlassSurface ? glass : body).AppendFrom(mesh, i, to);
+        }
+        foreach (var m in new[] { parts.Body, parts.Head, parts.Tail, parts.Reverse }) Add(m, at);
+        foreach (var w in parts.Wheels) Add(w.Mesh, at * new Transform3D(Basis.Identity, w.Hub));
+        var s = new MeshScratch();
+        Stairs(s, height);
+        Add(s.Build(), at);
     }
 
     /// <summary>The stairs node of a drawn airstairs, or null (headless: nothing drawn).</summary>
@@ -347,82 +309,6 @@ public static class AirstairsMeshBuilder
         float under = AirstairsLayout.FloorAt(h, StrutZ) - AirstairsLayout.RampThick - 0.15f;
         return under > AirstairsLayout.FrameTop + 0.1f ? under : null;
     }
-
-    /// <summary>
-    /// The walkable deck at platform height <paramref name="h"/>, the drawn truck's node frame (one
-    /// section, 0). <paramref name="atDoor"/>: docked, the platform's front is open onto the plate;
-    /// otherwise a gate closes it. Always the same boxes in the same order for a given
-    /// <paramref name="atDoor"/>, so a deck built round a walker is moved box by box as it rises.
-    /// </summary>
-    public static VehicleDeck Deck(float h, bool atDoor)
-    {
-        h = AirstairsLayout.Clamp(h);
-        // stations behind the origin: a DeckBuilder's z = cg − station, cg 0
-        static float At(float z) => -z;
-        var dk = new DeckBuilder(0f);
-        float pr = AirstairsLayout.PlatformRear, pf = AirstairsLayout.PlatformFront, pw = AirstairsLayout.PlatformHalfWidth;
-        const float W = AirstairsLayout.HalfWidth;
-        // the flight: one ramp from a little under the ground at its foot to the platform's back edge,
-        // flush with the platform's floor (the walk has no step-up: every change of height is a ramp)
-        dk.RampAlong(At(AirstairsLayout.FootZ), -0.04f, At(pr), h, AirstairsLayout.FlightHalfWidth * 2f + 0.12f);
-        // the platform and the bridge plate down onto a sill
-        dk.Along(At(pf), At(pr), h - AirstairsLayout.PlatformThick, h, pw * 2f);
-        dk.RampAlong(At(AirstairsLayout.LipZ), h - AirstairsLayout.PlateDrop, At(pf), h, 1.2f);
-        // the platform's side rails, solid to the rail's height
-        foreach (int side in new[] { 1, -1 })
-            dk.Along(At(pf), At(pr), h, h + AirstairsLayout.RailHeight, 0.06f, side * (pw + 0.03f));
-        // not at a door: a gate across the platform's front
-        if (!atDoor) dk.Along(At(pf), At(pf - 0.06f), h, h + AirstairsLayout.RailHeight, pw * 2f);
-        // the truck itself, solid to a walker (its hull is not: a deck's vehicle ignores its walkers):
-        // the cab under the platform, the bed under the flight where the ramp is above it, and the bed
-        // either side of the flight's low end
-        dk.Along(At(AirstairsLayout.Bumper + 0.1f), At(AirstairsLayout.CabRear), 0.4f, AirstairsLayout.CabTop, W * 2f);
-        float bed = AirstairsLayout.FrameTop + 0.1f;
-        float clear = AirstairsLayout.FootZ + (bed + RampUnder + 0.04f) / (h + 0.04f) * (pr - AirstairsLayout.FootZ);
-        dk.Along(At(AirstairsLayout.CabRear), At(clear), 0.4f, bed, W * 2f);
-        foreach (int side in new[] { 1, -1 })
-            dk.Along(At(clear), At(AirstairsLayout.ChassisRear), 0.4f, bed, W - AirstairsLayout.RailX - 0.06f,
-                side * (W + AirstairsLayout.RailX + 0.06f) * 0.5f);
-        // holds: the rails' tops, on the plan, as a bus's poles
-        foreach (int side in new[] { 1, -1 })
-            for (float z = AirstairsLayout.FootZ + 0.5f; z <= pf; z += 1f)
-                dk.Hold(side * (z < pr ? AirstairsLayout.RailX : pw), At(z));
-        // aboard: between the rails from where the ramp is off the ground to the lip: standing there,
-        // a walker is carried with the truck (driven, docking, rising) and only the decks hold them
-        float from = AirstairsLayout.FootZ + 0.3f;
-        dk.PlanAt(AirstairsLayout.RailX - 0.03f, At(from));
-        dk.PlanAt(AirstairsLayout.RailX - 0.03f, At(pr));
-        dk.PlanAt(pw, At(pr));
-        dk.PlanAt(pw, At(AirstairsLayout.LipZ));
-        dk.PlanAt(-pw, At(AirstairsLayout.LipZ));
-        dk.PlanAt(-pw, At(pr));
-        dk.PlanAt(-(AirstairsLayout.RailX - 0.03f), At(pr));
-        dk.PlanAt(-(AirstairsLayout.RailX - 0.03f), At(from));
-        var deck = dk.Build(0, new Aabb(new Vector3(-pw, -0.3f, from), new Vector3(pw * 2f, h + 2.5f, AirstairsLayout.LipZ - from)));
-        // the flight's rails, tilted with it: panels from the treads to the handrail
-        var foot = Node(new Vector3(0, -0.04f, AirstairsLayout.FootZ));
-        var topN = Node(new Vector3(0, h, pr));
-        var run = topN - foot;
-        float length = run.Length();
-        var along = run / length;
-        var up = along.Cross(Vector3.Right).Normalized();
-        if (up.Y < 0f) up = -up;
-        // right-handed: x across (to the node's left), y out of the slope, z up it
-        var basis = new Basis(Vector3.Left, up, along).Orthonormalized();
-        var rails = new DeckBox[2];
-        for (int i = 0; i < 2; i++)
-        {
-            float x = (i == 0 ? 1 : -1) * (AirstairsLayout.RailX + 0.03f);
-            var centre = (foot + topN) * 0.5f + up * (AirstairsLayout.RailHeight * 0.5f) + new Vector3(x, 0, 0);
-            rails[i] = new DeckBox(centre, new Vector3(0.06f, AirstairsLayout.RailHeight, length), basis);
-        }
-        return deck with { Boxes = deck.Boxes.Concat(rails).ToArray() };
-    }
-
-    /// <summary>The ramp's underside below its face, vertically, at the steepest the flight goes (a margin over the slab).</summary>
-    private const float RampUnder = 0.15f;
-
-    private static Vector3 Node(Vector3 authored) => new(-authored.X, authored.Y, -authored.Z);
 }
 
 /// <summary>
@@ -484,7 +370,7 @@ public partial class AirstairsStairs : Node3D
 
     public static AirstairsStairs Create(float height)
     {
-        var material = HumanMeshBuilder.FigureMaterial();
+        var material = HumanMeshBuilder.VehicleMaterial();
         var node = new AirstairsStairs { Name = "Stairs" };
         MeshInstance3D Part(string name, ArrayMesh? mesh)
         {

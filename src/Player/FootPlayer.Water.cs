@@ -33,6 +33,9 @@ public partial class FootPlayer
         Truck { Spec.Class: HeavyClass.Pickup } => 0.8f,
         // the army's G 300 CDI fords 600 mm by its data sheet (#714)
         Truck { Spec.Class: HeavyClass.Offroader } => 0.6f,
+        // the airport's low ones (#3163): a baggage tractor's deck, a pickup's sills
+        Truck { Kind: HeavyCatalog.BaggageTractor } => 0.3f,
+        Truck { Kind: HeavyCatalog.FollowMeCar } => 0.6f,
         // a tractor or a combine to its axles' seals and the cab's step (#494)
         Truck { Spec.Farm: true } => 0.8f,
         Truck => 1.0f,
@@ -47,7 +50,7 @@ public partial class FootPlayer
     /// </summary>
     private bool WaterPhysics(float dt)
     {
-        if (RideIntoWater()) return true;   // a bike or skis: off and swimming (#301)
+        if (Swim.RideInto()) return true;   // a bike or skis: off and swimming (#301)
         if (_ride is not (Car or Motorbike or Truck)) { Sinking = 0; return false; }
         if (!WaterField.TryLevelAt(GlobalPosition, out float level)) { Sinking = 0; return false; }
         float depth = level - GlobalPosition.Y;
@@ -87,7 +90,7 @@ public partial class FootPlayer
         ApplyRide(RideKind.OnFoot, Vector3.Up * 1.5f);
         var at = Origin!.ToWorld(state.Position);
         // out at the surface, swimming (#301)
-        if (!StartSwimmingAtSurface(at)) GlobalPosition = at with { Y = Mathf.Max(at.Y, level - 0.2f) };
+        if (!Swim.StartAtSurface(at)) GlobalPosition = at with { Y = Mathf.Max(at.Y, level - 0.2f) };
         // everyone aboard goes out with the driver
         if (OnlineSeats && (SeatIndex > 0 || Riders.Any())) PassengerService.Instance!.Wrecked(Vector3.Zero);
         SeatIndex = 0;

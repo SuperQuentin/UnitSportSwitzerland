@@ -76,13 +76,14 @@ public partial class StorySpeech : Node3D
     /// Starts a line by a cast member, the player (<see cref="StoryScene.You"/>) or a narrator (empty: typed, silent). A speaker
     /// not in this player's phase (on the phone, off the map) is heard flat, without a place.
     /// </summary>
-    public void Say(string speaker, string text)
+    /// <param name="flat">Heard without a place even when the speaker stands somewhere near: on the phone.</param>
+    public void Say(string speaker, string text, bool flat = false)
     {
         Quiet();
         var voice = StoryVoices.Of(speaker);
         _line = BabbleLine.Plan(text, voice);
         _bank = voice != null ? BankOf(voice) : null;
-        _speaker = speaker == StoryScene.You ? _you() : voice != null ? CastNode(speaker) : null;
+        _speaker = flat ? null : speaker == StoryScene.You ? _you() : voice != null ? CastNode(speaker) : null;
         _figure = _speaker?.GetNodeOrNull<SkinnedFigure>("Figure");
         _face.Reset();
         _from = GameClock.Now;

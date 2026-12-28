@@ -4,17 +4,6 @@ using UnitSport.Core;
 
 namespace UnitSport.Styles;
 
-/// <summary>How the world looks (docs/plans/visual-styles.md). Client-only: never on the wire.</summary>
-public enum VisualStyle
-{
-    Ps1,
-    Cartoon,
-    /// <summary>Textures and lit materials on the Mobile renderer.</summary>
-    RealisticLow,
-    /// <summary>Realistic− plus Forward+ effects; needs the Forward+ renderer.</summary>
-    RealisticHigh,
-}
-
 /// <summary>
 /// How finely the mesh builders work for a style: rounder tubes, more segments, overhangs. Tile
 /// builds carry it to their builders, which only implement <see cref="Low"/> so far.
@@ -49,6 +38,12 @@ public enum MaterialRole
     /// shaded like <see cref="StyleKit.Figure"/>'s plain ones.
     /// </summary>
     Figure,
+    /// <summary>The panes of a shop's or a venue's glazed front (<c>Interiors/VenueFront</c>).</summary>
+    ShopGlass,
+    /// <summary>Vehicles' bodies (<c>Avatar/HumanMeshBuilder.VehicleMaterial</c>): the figures' shaders until a style has its own.</summary>
+    Vehicle,
+    /// <summary>The vehicles that wear the plain material in PS1 and Cartoon (traffic, trains, helicopters): <c>VehicleMaterial(plain: true)</c>.</summary>
+    VehiclePlain,
 }
 
 /// <summary>
@@ -61,7 +56,7 @@ public enum MaterialRole
 /// styles borrow it until they get their own. <c>--style-report</c> lists what each style borrows.
 /// </para>
 /// </summary>
-public static class StyleKit
+public static partial class StyleKit
 {
     /// <summary>
     /// The style the player chose: the setting, or <c>/style</c>'s choice for this session. The
@@ -92,16 +87,15 @@ public static class StyleKit
     public static void ChooseSetting(VisualStyle style)
     {
         _session = null;
-        GameSettings.Current.VisualStyle = style;
+        var s = GameSettings.Current;
+        // Realistic+ is on trial until it is kept in a game that runs on Forward+ (#2940)
+        s.StyleTrial = StyleTrial.AfterChoice(s.StyleTrial, s.VisualStyle, style, OnForwardPlus);
+        s.VisualStyle = style;
     }
 
     /// <summary>The styles the settings menu offers: those with a look of their own so far.</summary>
     public static readonly VisualStyle[] MenuStyles =
         [VisualStyle.Ps1, VisualStyle.Cartoon, VisualStyle.RealisticLow, VisualStyle.RealisticHigh];
-
-    /// <summary>Styles the settings menu lists greyed out: still in development (Realistic+ can render nothing).
-    /// <c>--style</c> still picks them.</summary>
-    public static bool InDevelopment(VisualStyle style) => style == VisualStyle.RealisticHigh;
 
     /// <summary>Whether a style needs the Forward+ renderer, which Godot only picks at startup.</summary>
     public static bool NeedsForwardPlus(VisualStyle style) => Pick(style, l => l.Effects).Value;
@@ -144,6 +138,9 @@ public static class StyleKit
     public static VisualStyle Applied => _applied ??= Style;
 
     private static VisualStyle? _applied;
+
+    /// <summary>For a check on the main thread: what is built from now on is built as in this style; no material changes.</summary>
+    internal static void Pretend(VisualStyle style) => _applied = style;
     private static bool _appliedLean;
     private static int _appliedSplits;
 
@@ -173,6 +170,8 @@ public static class StyleKit
             [MaterialRole.Interior] = "res://shaders/ps1_interior.gdshader",
             [MaterialRole.Path] = "res://shaders/ps1_path.gdshader",
             [MaterialRole.Figure] = "res://shaders/avatar.gdshader",
+            [MaterialRole.Vehicle] = "res://shaders/avatar.gdshader",
+            [MaterialRole.VehiclePlain] = "res://shaders/ps1_vehicle_plain.gdshader",
         },
         // interiors are unshaded in every style (rooms float in the dark under the terrain, out of
         // the sun) but lit by the hour and finished like the style (#388); the snow is unshaded
@@ -190,8 +189,11 @@ public static class StyleKit
             [MaterialRole.Prop] = "res://shaders/cartoon_prop.gdshader",
             [MaterialRole.Path] = "res://shaders/cartoon_path.gdshader",
             [MaterialRole.Figure] = "res://shaders/cartoon_avatar.gdshader",
+            [MaterialRole.Vehicle] = "res://shaders/cartoon_avatar.gdshader",
+            [MaterialRole.VehiclePlain] = "res://shaders/cartoon_vehicle_plain.gdshader",
+            [MaterialRole.ShopGlass] = "res://shaders/shop_glass.gdshader",   // PS1's too
         },
-        // prop, path and snowfall are Cartoon's
+        // path and snowfall are Cartoon's
         [VisualStyle.RealisticLow] = new()
         {
             [MaterialRole.Interior] = "res://shaders/real_interior.gdshader",
@@ -202,6 +204,10 @@ public static class StyleKit
             [MaterialRole.TreeFar] = "res://shaders/real_treefar.gdshader",
             [MaterialRole.Water] = "res://shaders/real_water.gdshader",
             [MaterialRole.Figure] = "res://shaders/real_avatar.gdshader",
+            [MaterialRole.Vehicle] = "res://shaders/real_vehicle.gdshader",
+            [MaterialRole.VehiclePlain] = "res://shaders/real_vehicle.gdshader",
+            [MaterialRole.Prop] = "res://shaders/real_prop.gdshader",
+            [MaterialRole.ShopGlass] = "res://shaders/real_shop_glass.gdshader",
         },
         [VisualStyle.RealisticHigh] = new(),
     };
@@ -303,6 +309,11 @@ public static class StyleKit
                 if (weak.TryGetTarget(out var m))
                     Shade(m, plain);
         }
+        lock (Panes)
+            foreach (var weak in Panes)
+                if (weak.TryGetTarget(out var m))
+                    Mirror(m);
+        Avatar.SkinnedFigure.Restyled();
         return true;
     }
 
@@ -354,6 +365,26 @@ public static class StyleKit
         return m;
     }
 
+    /// <summary>
+    /// A vehicle's see-through glass: as built in every style, with what the pane mirrors added over it in the realistic
+    /// ones (#2733). Kept and restyled live like a figure. Any thread.
+    /// </summary>
+    public static StandardMaterial3D Glass(StandardMaterial3D m)
+    {
+        lock (Panes)
+        {
+            Panes.RemoveAll(p => !p.TryGetTarget(out _));
+            Panes.Add(new System.WeakReference<StandardMaterial3D>(m));
+        }
+        Mirror(m);
+        return m;
+    }
+
+    private static readonly List<System.WeakReference<StandardMaterial3D>> Panes = new();
+    private static readonly System.Lazy<ShaderMaterial> Sheen = new(() => new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/real_glass_sheen.gdshader") });
+
+    private static void Mirror(StandardMaterial3D m) => m.NextPass = StyleFinish == Finish.Realistic ? Sheen.Value : null;
+
     private static void Shade(StandardMaterial3D m, PlainFigure plain)
     {
         if (plain.Solid)
@@ -403,6 +434,9 @@ public static class StyleKit
         if (role == MaterialRole.Terrain && Core.CmdArgs.Has("--litterrain")) path = "res://shaders/debug_lit_terrain.gdshader";
         if (role == MaterialRole.Terrain && Core.CmdArgs.Int("--terrainvariant") is int tv) path = $"res://shaders/debug_terrain_variant_{tv}.gdshader";
         var shader = GD.Load<Shader>(path);
+#if DEBUG
+        shader = LookLab.Override(path) ?? shader;
+#endif
         if (m.Shader != shader) m.Shader = shader;
         // PS1's finish (shaders/common/retro.gdshaderinc) belongs to PS1: off wherever another
         // style draws with a PS1 body, borrowed or wrapped
@@ -418,9 +452,12 @@ public static class StyleKit
             case MaterialRole.Tree:
                 m.SetShaderParameter("tree_lod", TreeLod);
                 m.SetShaderParameter("tree_near", TreeNear);
+                m.SetShaderParameter("tree_fade", TreeFade);
+                if (HasUniform(shader, "mid_near")) TreeLevels(m);
                 break;
             case MaterialRole.TreeFar:
                 m.SetShaderParameter("tree_near", TreeNear);
+                m.SetShaderParameter("tree_fade", TreeFade);
                 break;
             // rooms light themselves; the lit styles' street is lit by Godot's sun and ambient,
             // brighter than albedo at noon, so a room keeps up with it (#388)
@@ -429,17 +466,51 @@ public static class StyleKit
                 break;
             // the water's own screen-space reflections (#299): where the style has Forward+'s effects
             case MaterialRole.Water when HasUniform(shader, "ssr_steps"):
-                m.SetShaderParameter("ssr_steps", Pick(style, l => l.Effects).Value && OnForwardPlus ? 24 : 0);
+                m.SetShaderParameter("ssr_steps", EffectsOn && GameSettings.Current.RealReflections ? WaterSteps : 0);
+                m.SetShaderParameter("sky_drawn", WaterSky);
                 break;
         }
         // the realistic shaders' textures, wherever they are drawn (Realistic+ borrows them)
         if (from == VisualStyle.RealisticLow)
             foreach (var (name, file) in RealTextures(role))
                 if (ResourceLoader.Exists(file))
-                    m.SetShaderParameter(name, GD.Load<Texture2D>(file));
+                    m.SetShaderParameter(name, GD.Load<Texture>(file));
+        if (from == VisualStyle.RealisticLow && role == MaterialRole.Figure) Avatar.Real.RealPeople.Apply(m, half: !EffectsOn);
+        // the ground's materials, in two arrays; the light version at half size
+        if (from == VisualStyle.RealisticLow && role == MaterialRole.Terrain) RealGround.Apply(m, half: !EffectsOn);
+        // the streets' and buildings' materials, in two arrays; the light version at half size
+        if (from == VisualStyle.RealisticLow && role is (MaterialRole.Road or MaterialRole.Building)) RealTowns.Apply(m, half: !EffectsOn);
+#if DEBUG
+        LookLab.Apply(m, role);
+#endif
         // last, so the style's parameters are set and kept for when the override goes
         if (_debugShader != null) m.Shader = _debugShader;
     }
+
+#if DEBUG
+    /// <summary>Every live material set up again for the applied style: <see cref="LookLab"/> changed something. Main thread.</summary>
+    internal static void Reconfigure()
+    {
+        lock (Live)
+            foreach (var (weak, role) in Live)
+                if (weak.TryGetTarget(out var m))
+                    Configure(m, role, Applied);
+        ReconfigureOwned();
+    }
+
+    /// <summary><c>/style reload [folder]</c>: the live materials' shaders, read again from disk (<see cref="LookLab"/>).</summary>
+    internal static string ReloadShaders(string? root, string? only)
+    {
+        var paths = new List<string>();
+        foreach (var role in System.Enum.GetValues<MaterialRole>()) paths.Add(Resolve(Applied, role).Path);
+        if (StyleFinish == Finish.Realistic) paths.AddRange(["res://shaders/real_sky.gdshader", "res://shaders/real_sky_low.gdshader"]);
+        lock (Owned) foreach (var (_, path) in Owned) paths.Add(path);
+        string said = LookLab.Reload(paths, root, only);
+        Reconfigure();
+        if (_realSky != null) _realSky.Shader = SkyShader();
+        return said;
+    }
+#endif
 
     private static Shader? _debugShader;
 
@@ -469,58 +540,6 @@ public static class StyleKit
         }
     }
 
-    private const string RealTex = "res://assets/realistic/textures/";
-    private const string RealTrees = "res://assets/realistic/trees/";
-
-    /// <summary>The CC0 sets the realistic shaders sample, by role (assets/ASSETS.md).</summary>
-    private static (string Uniform, string File)[] RealTextures(MaterialRole role) => role switch
-    {
-        MaterialRole.Terrain =>
-        [
-            ("tex_grass", RealTex + "Grass004_1K-JPG_Color.jpg"), ("nrm_grass", RealTex + "Grass004_1K-JPG_NormalGL.jpg"),
-            ("tex_forest", RealTex + "Ground078_1K-JPG_Color.jpg"), ("nrm_forest", RealTex + "Ground078_1K-JPG_NormalGL.jpg"),
-            ("tex_gravel", RealTex + "Gravel023_1K-JPG_Color.jpg"), ("nrm_gravel", RealTex + "Gravel023_1K-JPG_NormalGL.jpg"),
-            ("tex_rock", RealTex + "Rock058_1K-JPG_Color.jpg"), ("tex_snow", RealTex + "Snow006_1K-JPG_Color.jpg"),
-        ],
-        MaterialRole.Road => [("tex_asphalt", RealTex + "Asphalt031_1K-JPG_Color.jpg"), ("tex_gravel", RealTex + "Gravel023_1K-JPG_Color.jpg")],
-        MaterialRole.Building => [("tex_plaster", RealTex + "Plaster001_1K-JPG_Color.jpg"), ("tex_roof", RealTex + "RoofingTiles006_1K-JPG_Color.jpg")],
-        MaterialRole.Interior => [("tex_plaster", RealTex + "Plaster001_1K-JPG_Color.jpg")],
-        MaterialRole.TreeFar =>
-        [
-            ("impostor_side_conifer", RealTrees + "conifer_side.png"), ("impostor_top_conifer", RealTrees + "conifer_top.png"),
-            ("impostor_side_broadleaf", RealTrees + "broadleaf_side.png"), ("impostor_top_broadleaf", RealTrees + "broadleaf_top.png"),
-        ],
-        _ => [],
-    };
-
-    /// <summary>
-    /// A material for one surface of a catalogue tree (<see cref="ModelCatalog"/>): its bark, or
-    /// its leaf cards, as the applied style's <see cref="MaterialRole.Tree"/> material with that
-    /// surface's textures. Restyled like every other material.
-    /// </summary>
-    public static ShaderMaterial TreeSurface(string id, bool leaves)
-    {
-        var m = Material(MaterialRole.Tree);
-        bool conifer = id == ModelCatalog.TreeConifer;
-        string bark = conifer ? "pine" : "oak";
-        m.SetShaderParameter("leaves", leaves);
-        // the instance colours vary around the kind's mean (ChunkNode.Pack)
-        if (conifer) m.SetShaderParameter("tint_ref", new Color(0.165f, 0.285f, 0.145f));
-        if (leaves)
-        {
-            m.SetShaderParameter("albedo_tex", GD.Load<Texture2D>(RealTrees + (conifer ? "leaves_pine.png" : "leaves_ash.png")));
-        }
-        else
-        {
-            m.SetShaderParameter("albedo_tex", GD.Load<Texture2D>(RealTrees + $"bark_{bark}_color.jpg"));
-            m.SetShaderParameter("normal_tex", GD.Load<Texture2D>(RealTrees + $"bark_{bark}_normal.jpg"));
-            m.SetShaderParameter("use_normal_map", true);
-            // the unit tree is squashed sideways: the bark tiles round the trunk, not along it
-            m.SetShaderParameter("uv_scale", conifer ? new Vector2(1f, 1f) : new Vector2(0.5f, 5f));
-        }
-        return m;
-    }
-
     private static bool HasUniform(Shader shader, string name)
     {
         foreach (var u in shader.GetShaderUniformList())
@@ -535,7 +554,7 @@ public static class StyleKit
 
     /// <summary>A style's look beyond its shaders; null borrows the parent's.</summary>
     private sealed record Look(MeshDetail? Detail = null, int? FinestStride = null, bool? Sun = null, Finish? Finish = null,
-        float? TreeNear = null, bool? Effects = null, bool? Photos = null);
+        float? TreeNear = null, bool? Effects = null, bool? Photos = null, float? GroundErrorPx = null);
 
     /// <summary>
     /// A style's finish outside its shaders: how its sky, ambient light and haze are made and
@@ -547,21 +566,22 @@ public static class StyleKit
         Flat,
         /// <summary>A gradient sky, filmic tonemap, cool blue shade, strong aerial haze; toon figures.</summary>
         Cartoon,
-        /// <summary>A procedural sky lighting the scene, ACES tonemap, light haze, glow; PBR figures.</summary>
+        /// <summary>A sky that scatters the sun's light and lights the scene (#2731), haze, glow; PBR figures.</summary>
         Realistic,
     }
 
     private static readonly Dictionary<VisualStyle, Look> Looks = new()
     {
-        [VisualStyle.Ps1] = new(MeshDetail.Low, Sun: false, Finish: Finish.Flat),
+        [VisualStyle.Ps1] = new(MeshDetail.Low, Sun: false, Finish: Finish.Flat, GroundErrorPx: 0f),
         [VisualStyle.Cartoon] = new(MeshDetail.High, FinestStride: 1, Sun: true, Finish: Finish.Cartoon, TreeNear: 220f,
-            Effects: false, Photos: false),
+            Effects: false, Photos: false, GroundErrorPx: 1f),
         // Textures carry the surface detail, so 2 m quads underfoot rather than 1 m: the
         // prototype's biggest geometry lever (Realistic-, Riddes, M1 Pro: ~25 -> 11-20 ms)
-        // ...and 3D trees to 80 m only: an EZ-Tree is ~3k triangles against Cartoon's 50-120
-        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 80f),
+        // ...and 3D trees to 45 m only: one is 3-6k triangles against Cartoon's 50-120, drawn again for the shadows,
+        // and the far ones are pictures of the same trees
+        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 45f, GroundErrorPx: 1f),
         // Realistic- plus Forward+'s effects and the SWISSIMAGE drape
-        [VisualStyle.RealisticHigh] = new(Effects: true, Photos: true),
+        [VisualStyle.RealisticHigh] = new(TreeNear: 95f, Effects: true, Photos: true, GroundErrorPx: 0.5f),
     };
 
     /// <summary>An item of <paramref name="style"/>'s look, and the style it comes from.</summary>
@@ -582,6 +602,14 @@ public static class StyleKit
     /// </summary>
     public static int FinestStride => Pick(Applied, l => l.FinestStride).Value;
 
+    /// <summary>
+    /// How far off, in pixels of the picture, the applied style may draw the Earth's near ground to save triangles
+    /// (<see cref="Terrain.Earth.LeafLods"/>, #2732); 0: every leaf whole at any distance. A phone keeps Cartoon at 0: it has
+    /// its own older levels and the jittered colours (#3115).
+    /// </summary>
+    public static float GroundErrorPx => Pick(Applied, l => l.GroundErrorPx) is var (px, from)
+        && from == VisualStyle.Cartoon && Core.Platform.IsMobile ? 0f : px;
+
     /// <summary>Whether the applied style lights the world with a real sun (a shadowed <see cref="DirectionalLight3D"/>).</summary>
     public static bool HasSun => Pick(Applied, l => l.Sun).Value;
 
@@ -595,216 +623,10 @@ public static class StyleKit
     /// </summary>
     public static bool EffectsOn => Pick(Applied, l => l.Effects).Value && OnForwardPlus && !XR.XrSession.Active;
 
-    /// <summary>"--sdfgi": global illumination in Realistic+, off until measured on a gaming laptop.</summary>
+    /// <summary>"--sdfgi": global illumination in Realistic+, to look into it only: it turns shade black (docs/notes/styles/realistic-plus.md).</summary>
     private static readonly bool Sdfgi = CmdArgs.Has("--sdfgi");
 
     private static Finish StyleFinish => Pick(Applied, l => l.Finish).Value;
-
-    /// <summary>
-    /// A new environment for the applied style; <see cref="DriveEnvironment"/> sets its colours
-    /// every frame. PS1: a flat sky colour and no tonemapping, ambient light for the avatars and
-    /// vehicles (the world shaders are unshaded). Cartoon: a gradient sky, a filmic tonemap and
-    /// the aerial haze that is half the look, ridges going blue and then pale with distance.
-    /// </summary>
-    public static Godot.Environment NewEnvironment()
-    {
-        var env = new Godot.Environment
-        {
-            BackgroundMode = Godot.Environment.BGMode.Color,
-            BackgroundColor = new Color(0.72f, 0.78f, 0.86f),
-        };
-        if (StyleFinish == Finish.Realistic)
-        {
-            env.BackgroundMode = Godot.Environment.BGMode.Sky;
-            env.Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial() };
-            env.TonemapMode = Godot.Environment.ToneMapper.Aces;
-            env.TonemapExposure = 0.8f;
-            env.AdjustmentEnabled = true;
-            env.AdjustmentContrast = 1.05f;
-            env.AmbientLightSource = Godot.Environment.AmbientSource.Sky;
-            env.ReflectedLightSource = Godot.Environment.ReflectionSource.Sky;
-            env.FogEnabled = true;
-            env.FogMode = Godot.Environment.FogModeEnum.Exponential;
-            env.FogDensity = 0.00004f;
-            env.FogAerialPerspective = 0.8f;
-            env.FogSkyAffect = 0f;
-            env.GlowEnabled = true;
-            env.GlowIntensity = 0.4f;
-            env.GlowHdrThreshold = 1.2f;
-            if (EffectsOn)
-            {
-                // Realistic+ on Forward+: contact shadows, reflections on water and glass, and
-                // light in the air. SDFGI only with --sdfgi (~15-20 ms on the M1 Pro).
-                env.SsaoEnabled = true;
-                env.SsaoRadius = 1.5f;
-                env.SsaoIntensity = 1.6f;
-                env.SsrEnabled = true;
-                env.VolumetricFogEnabled = true;
-                env.VolumetricFogDensity = 0.0004f;
-                env.VolumetricFogLength = 200f;
-                env.SdfgiEnabled = Sdfgi;
-                env.SdfgiUseOcclusion = true;
-                env.SdfgiCascades = 6;
-                env.SdfgiMinCellSize = 0.4f;
-            }
-        }
-        if (StyleFinish == Finish.Cartoon)
-        {
-            // "--nosky": the flat background colour, to measure what the sky costs a headset (#1112)
-            if (!Core.CmdArgs.Has("--nosky")) env.BackgroundMode = Godot.Environment.BGMode.Sky;
-            env.Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial { SunAngleMax = 20f, SkyCurve = 0.12f } };
-            env.TonemapMode = Godot.Environment.ToneMapper.Filmic;
-            env.TonemapExposure = 1.05f;
-            env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
-            env.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
-            env.FogEnabled = true;
-            env.FogMode = Godot.Environment.FogModeEnum.Exponential;
-            env.FogDensity = 0.00011f;
-            env.FogAerialPerspective = 0.35f;
-            env.FogSkyAffect = 0f;
-        }
-        return env;
-    }
-
-    /// <summary>
-    /// Every frame, from <c>World/DayNight</c>: the sun (null when the style has none) for the
-    /// hour, and the environment's colours when <paramref name="paletteMoved"/> (the palette,
-    /// night or <see cref="Dusk"/> changed, or the environment is new: #221 writes nothing
-    /// unchanged). <paramref name="shade"/> is the direction the shaders light from (the sun, or
-    /// the moon at night), <paramref name="tint"/> and <paramref name="sky"/> the palette's light
-    /// and sky colours as seen (sRGB).
-    /// </summary>
-    public static void DriveEnvironment(Godot.Environment env, DirectionalLight3D? sun, Vector3 shade,
-        Color tint, Color sky, float night, float sunElevationDeg, bool paletteMoved)
-    {
-        if (sun != null)
-        {
-            // it shines along -shade, as the shaders light; the light's own -Z is where it shines
-            var down = -shade.Normalized();
-            sun.Basis = Basis.LookingAt(down, Mathf.Abs(down.Y) > 0.999f ? Vector3.Forward : Vector3.Up);
-            sun.LightColor = tint;
-            // Realistic's sun is the scene's main light, the sky only fills
-            sun.LightEnergy = Mathf.Lerp(StyleFinish == Finish.Realistic ? 1.6f : 1.0f, 0.3f, night);
-        }
-        if (!paletteMoved) return;
-        if (StyleFinish == Finish.Cartoon && env.Sky?.SkyMaterial is ProceduralSkyMaterial gradient)
-        {
-            // a clear day sky, sliding into the palette's own at dusk and night
-            float dusk = Dusk(sunElevationDeg);
-            gradient.SkyTopColor = new Color(0.24f, 0.47f, 0.85f).Lerp(sky.Darkened(0.2f), dusk);
-            gradient.SkyHorizonColor = new Color(0.72f, 0.84f, 0.95f).Lerp(sky.Lightened(0.2f), dusk);
-            gradient.GroundHorizonColor = gradient.SkyHorizonColor;
-            gradient.GroundBottomColor = gradient.SkyHorizonColor.Darkened(0.3f);
-            env.FogLightColor = new Color(0.68f, 0.79f, 0.93f).Lerp(sky.Lightened(0.15f), dusk);
-            // BotW's shade is bright and cool: the shadow side is the sky's blue, not black
-            // At golden hour (#2336) the shade warms toward the palette's peach sky: a fixed blue under the low sun's warm
-            // light added up to lilac, red and blue with no green between. The same above 20°.
-            env.AmbientLightColor = new Color(0.50f, 0.60f, 0.92f).Lerp(sky, 0.2f + DuskWarmth * dusk * Mathf.Clamp((sunElevationDeg + 2f) / 4f, 0f, 1f));
-            env.AmbientLightEnergy = Mathf.Lerp(0.8f, 0.4f, night);
-            // the buildings' shade takes part of this hue out (shaders/common/style.gdshaderinc, #2460); its grey alone
-            // takes nothing out, the shade of before S22 for --no-facadecolours
-            var ambient = env.AmbientLightColor.SrgbToLinear() * env.AmbientLightEnergy;
-            var lit = new Vector3(ambient.R, ambient.G, ambient.B);
-            if (Terrain.FacadeColours.Off) lit = Vector3.One * lit.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
-            RenderingServer.GlobalShaderParameterSet(WorldAmbient, lit);
-            env.BackgroundColor = sky;
-            return;
-        }
-        if (StyleFinish == Finish.Realistic && env.Sky?.SkyMaterial is ProceduralSkyMaterial real)
-        {
-            // a clear sky by day, the palette's own at dusk and night; it lights the scene
-            float dusk = Dusk(sunElevationDeg);
-            real.SkyTopColor = new Color(0.20f, 0.38f, 0.70f).Lerp(sky.Darkened(0.2f), dusk);
-            real.SkyHorizonColor = new Color(0.66f, 0.76f, 0.88f).Lerp(sky.Lightened(0.2f), dusk);
-            real.GroundHorizonColor = real.SkyHorizonColor;
-            real.GroundBottomColor = real.SkyHorizonColor.Darkened(0.4f);
-            // the palette's night sky is dark already: scaling it down as well gave a black screen
-            real.SkyEnergyMultiplier = 1f;
-            env.FogLightColor = new Color(0.66f, 0.76f, 0.88f).Lerp(sky.Lightened(0.15f), dusk);
-            env.AmbientLightSkyContribution = 1f;
-            env.AmbientLightEnergy = Mathf.Lerp(1.0f, 0.7f, night);
-            return;
-        }
-        env.BackgroundColor = sky;
-        env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
-        env.AmbientLightColor = sky.Lerp(new Color(tint.R, tint.G, tint.B), 0.5f);
-        env.AmbientLightEnergy = Mathf.Lerp(1.0f, 0.55f, night);
-    }
-
-    /// <summary>
-    /// The style's light at a clear midday, whatever the hour where the camera is (#1845): the ambient (colour by
-    /// energy) and the sun's colour by energy that <see cref="DriveEnvironment"/> gives with the sun 60° up. The globe
-    /// lights the whole Earth's day side by it: from space it is the sun's, not the camera's evening's (its night
-    /// ambient dimmed the day side, and a night under the camera left the sun's colour at its first value).
-    /// </summary>
-    public static (Vector3 Ambient, Vector3 Sun) Daylight(Godot.Environment env)
-    {
-        var (tint, sky) = World.DayNight.Midday;
-        Color ambient;
-        float energy;
-        if (StyleFinish == Finish.Cartoon && env.Sky?.SkyMaterial is ProceduralSkyMaterial)
-            (ambient, energy) = (new Color(0.50f, 0.60f, 0.92f).Lerp(sky, 0.2f), 0.8f);
-        else if (StyleFinish == Finish.Realistic && env.Sky?.SkyMaterial is ProceduralSkyMaterial)
-            (ambient, energy) = (env.AmbientLightColor, 1.0f);
-        else
-            (ambient, energy) = (sky.Lerp(new Color(tint.R, tint.G, tint.B), 0.5f), 1.0f);
-        float sun = StyleFinish == Finish.Realistic ? 1.6f : 1.0f;
-        return (new Vector3(ambient.R, ambient.G, ambient.B) * energy, new Vector3(tint.R, tint.G, tint.B) * sun);
-    }
-
-    /// <summary>How much more of the palette's sky Cartoon's shade takes at golden hour (#2336): by <see cref="Dusk"/>, gone
-    /// again as the sun sets (from 2° to -2° up), so the blue hour and the night keep their cool shade.</summary>
-    private const float DuskWarmth = 0.45f;
-
-    /// <summary>
-    /// How far a style's own clear day sky has slid into the palette's: 0 with the sun above 20°,
-    /// 1 below 2°. Flat most of the day, so <c>DayNight</c> keys its environment writes on it.
-    /// </summary>
-    public static float Dusk(float sunElevationDeg) => Mathf.Clamp(1f - (sunElevationDeg - 2f) / 18f, 0f, 1f);
-
-    /// <summary>
-    /// The sun's shadow cascades by the Detail preset (#1216): 4, 2 on Low, 1 over the near ground on Very low (where
-    /// a shadow reads, a Quest's since #1112); <c>--shadows off|1|2|4</c> to measure their cost.
-    /// </summary>
-    private static int ShadowSplits => Core.CmdArgs.Value("--shadows") switch
-    {
-        "off" or "0" => 0, "1" => 1, "2" => 2, "4" => 4,
-        _ => GameSettings.Lean ? 1 : GameSettings.Cheap ? 2 : 4,
-    };
-
-    /// <summary>
-    /// The applied style's sun, or null when it has none (PS1: the shaders light themselves from
-    /// <c>world_sun_dir</c>). <c>World/DayNight</c> points and colours it every frame.
-    /// </summary>
-    public static DirectionalLight3D? NewSun() => HasSun
-        ? new DirectionalLight3D
-        {
-            Name = "Sun",
-            ShadowEnabled = ShadowSplits > 0,
-            // about the 3D trees' reach (the billboards beyond cast none), in cascades of 10, 40,
-            // 140 and 400 m: the default 40 m first one left a sawtooth on every near shadow
-            DirectionalShadowMode = ShadowSplits switch
-            {
-                1 => DirectionalLight3D.ShadowMode.Orthogonal,
-                2 => DirectionalLight3D.ShadowMode.Parallel2Splits,
-                _ => DirectionalLight3D.ShadowMode.Parallel4Splits,
-            },
-            DirectionalShadowMaxDistance = Core.CmdArgs.Float("--shadowdist") ?? (ShadowSplits == 1 ? 120f : 400f),
-            DirectionalShadowSplit1 = 0.025f,
-            DirectionalShadowSplit2 = 0.1f,
-            DirectionalShadowSplit3 = 0.35f,
-            // filtered, not hard: the sun moves with the clock, and a hard edge's stair-steps crawled
-            // across the shadow map's texels, flickering along every shadow (#809). Real: 3; cartoon
-            // 2, its cel band still drawing a crisp edge (no hatching at the default filter quality).
-            // In texels, so a bigger atlas makes it sharper and shimmer again.
-            ShadowBlur = Applied is VisualStyle.Cartoon ? 2f : 3f,
-            // the cel light reads attenuation as a hard band: any acne becomes stripes on the crowns
-            ShadowBias = 0.2f,
-            ShadowNormalBias = 4f,
-            // an angular size (PCSS) washed the shadows out entirely in the prototype
-            LightAngularDistance = 0f,
-        }
-        : null;
 
     // --- names ---------------------------------------------------------------------------------
 
@@ -843,9 +665,12 @@ public static class StyleKit
 
     /// <summary>
     /// Where the 3D trees hand over to billboards in the applied style, in metres (PS1 and Cartoon
-    /// 220, the realistic styles 80). "--tree-near m" overrides it in every style.
+    /// 220, the realistic styles their setting's, <see cref="RealTreeNear"/>). "--tree-near m" overrides it in every style.
     /// </summary>
-    public static float TreeNear => TreeNearArg ?? Pick(Applied, l => l.TreeNear).Value;
+    public static float TreeNear => TreeNearArg ?? (StyleFinish == Finish.Realistic ? RealTreeNear : Pick(Applied, l => l.TreeNear).Value);
+
+    /// <summary>Whether the trees are Realistic−'s cheap ones: also for a Realistic+ choice drawn without its effects (<see cref="EffectsOn"/>).</summary>
+    private static bool LightTrees => StyleFinish == Finish.Realistic && !EffectsOn;
 
     private static readonly float? TreeNearArg = CmdArgs.Float("--tree-near");
 
@@ -857,8 +682,8 @@ public static class StyleKit
     /// </summary>
     public static float TreeNearRange(Aabb bounds) => TreeNear + TreeFade + bounds.Size.Length() * 0.5f;
 
-    /// <summary>The crossfade's width, as in the tree shaders' <c>tree_fade</c>.</summary>
-    private const float TreeFade = 40f;
+    /// <summary>The crossfade's width, the tree shaders' <c>tree_fade</c>: short where the far trees are pictures of the near ones (#2734).</summary>
+    private static float TreeFade => StyleFinish == Finish.Realistic ? TreeNear * 0.17f : 40f;
 
     /// <summary>How far any 3D tree can show: the handover plus its crossfade (<c>Terrain/NearTrees</c>).</summary>
     public static float TreeReach => TreeNear + TreeFade;
@@ -881,7 +706,7 @@ public static class StyleKit
     {
         int failures = 0;
         if (Looks[Base] is not { Detail: not null, FinestStride: not null, Sun: not null, Finish: not null, TreeNear: not null,
-            Effects: not null, Photos: not null })
+            Effects: not null, Photos: not null, GroundErrorPx: not null })
         {
             GD.PrintErr($"[style-report] FAIL: the base style {Base} has an incomplete look");
             failures++;

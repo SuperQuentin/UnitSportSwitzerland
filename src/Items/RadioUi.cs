@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Audio.Cd;
+using UnitSport.Audio.Cd.Lyrics;
 using UnitSport.Audio.Live;
 using UnitSport.Core;
 using UnitSport.Net;
@@ -812,37 +813,25 @@ public partial class RadioUi : CanvasLayer
         Callable.From(() =>
         {
             if (!IsInstanceValid(this)) return;
-            // the steps of a burn, an upload's first (#736): how far along the bar is at each
-            float at = line.StartsWith("Uploading") ? 0.05f + 0.3f * UploadShare(line)
-                : line.StartsWith("Scanning") ? 0.4f
-                : line.StartsWith("Downloading") ? 0.2f
-                : line.StartsWith("Analysing") ? 0.6f
-                : line.StartsWith("Encoding") ? 0.85f : -1f;
-            if (at >= 0f)
+            var (kind, at) = BurnProgress.Of(line);
+            switch (kind)
             {
-                _burning = true;
-                ShowStatus($"Burning: {line}", UiTheme.Text, 0, progress: at);
-            }
-            else if (line.StartsWith("Burnt"))
-            {
-                _burning = false;
-                ShowStatus(line, UiTheme.Good, 8, progress: 1f);
-            }
-            else
-            {
-                _burning = false;
-                ShowStatus(line, UiTheme.Warn, 10);
+                case BurnProgress.Kind.Working:
+                    _burning = true;
+                    ShowStatus($"Burning: {line}", UiTheme.Text, 0, progress: at);
+                    break;
+                case BurnProgress.Kind.Done:
+                    _burning = false;
+                    ShowStatus(line, UiTheme.Good, 8, progress: 1f);
+                    break;
+                case BurnProgress.Kind.Tracking or BurnProgress.Kind.Tracked:
+                    break;   // a video being tracked is the concert desk's to show (#3000)
+                default:
+                    _burning = false;
+                    ShowStatus(line, UiTheme.Warn, 10);
+                    break;
             }
         }).CallDeferred();
-    }
-
-    /// <summary>"Uploading… 45 %" as 0.45; 0 before the first percentage.</summary>
-    private static float UploadShare(string line)
-    {
-        int pct = line.IndexOf('%');
-        if (pct < 0) return 0f;
-        int start = line.LastIndexOf(' ', Math.Max(0, pct - 2)) + 1;
-        return int.TryParse(line.AsSpan(start, pct - start).Trim(), out int n) ? Mathf.Clamp(n / 100f, 0f, 1f) : 0f;
     }
 
     /// <summary>A line under the burn box; <paramref name="seconds"/> 0 keeps it, <paramref name="progress"/> &lt; 0 animates the bar, NaN hides it.</summary>
@@ -923,11 +912,21 @@ public partial class RadioUi : CanvasLayer
         return true;
     }
 
-    private void AddCd(CdInfo cd, bool locked, bool removable)
+    /// <summary>For --radiopanelcheck: these rows in place of the list until it is next rebuilt; the library is not touched.</summary>
+    internal void ShowSamples(IEnumerable<CdInfo> cds, int lyricsVersion)
+    {
+        foreach (var child in _rows.GetChildren()) { _rows.RemoveChild(child); child.QueueFree(); }
+        _cdRows.Clear();
+        _stationRows.Clear();
+        foreach (var cd in cds) AddCd(cd, locked: false, removable: false, lyricsVersion);
+    }
+
+    private void AddCd(CdInfo cd, bool locked, bool removable, int lyricsVersion = LyricGate.Current)
     {
         int id = cd.Id;
         string meta = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{cd.Bpm:F0} bpm · {cd.Style} · {Clock(cd.Duration)}");
-        _cdRows[id] = Row(cd.Title, meta, locked, () => PlayCd(id), removable ? () => RemoveCd(id) : null);
+        var badges = SongBadges.Make(cd, lyricsVersion);
+        _cdRows[id] = Row(cd.Title, meta, locked, () => PlayCd(id), removable ? () => RemoveCd(id) : null, badges);
     }
 
     private static Control Heading(string title, int count, string hint)
@@ -946,7 +945,7 @@ public partial class RadioUi : CanvasLayer
     private static readonly StyleBoxFlat RowFocus = UiTheme.Flat(new Color(UiTheme.Amber, 0.16f), 6, 10, 4, UiTheme.AmberDim, 1);
 
     /// <summary>One entry: the title as a button (Enter / A plays it), its details on the right, an optional bin.</summary>
-    private Button Row(string title, string meta, bool locked, Action press, Action? remove)
+    private Button Row(string title, string meta, bool locked, Action press, Action? remove, Control? badges = null)
     {
         var line = UiKit.HBox(6);
         var b = new Button
@@ -972,8 +971,16 @@ public partial class RadioUi : CanvasLayer
         b.AddThemeColorOverride("icon_pressed_color", UiTheme.Amber);
         b.Pressed += press;
         line.AddChild(b);
+        // a CD's badges stand between the title and the details; its words go in the row's tooltip too
+        if (badges != null)
+        {
+            b.TooltipText += "\n" + badges.TooltipText;
+            line.AddChild(badges);
+        }
         var details = UiKit.Text(meta, UiTheme.FontSmall, UiTheme.TextFaint, align: HorizontalAlignment.Right);
         details.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        // the badges line up only if what is right of them is one width
+        if (badges != null) details.CustomMinimumSize = new Vector2(190, 0);
         line.AddChild(details);
         if (remove != null)
         {

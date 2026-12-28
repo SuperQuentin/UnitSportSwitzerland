@@ -82,8 +82,9 @@ public static class InfoLayout
     /// <summary>A line's words: the place's own, those in English, the minutes.</summary>
     private static (string First, string Second, string Minutes) Words(WayRow r, StreetLanguage[] lang)
     {
-        var word = r.Kind switch { WayKind.CheckIn => InfoWord.CheckIn, WayKind.Reclaim => InfoWord.Reclaim, WayKind.Exit => InfoWord.Exit, _ => r.All ? InfoWord.AllGates : r.Gates!.Contains(',') || r.Gates.Contains('–') ? InfoWord.Gates : InfoWord.Gate };
+        var word = r.Kind switch { WayKind.CheckIn => InfoWord.CheckIn, WayKind.Reclaim => InfoWord.Reclaim, WayKind.Exit => InfoWord.Exit, WayKind.Rental => InfoWord.CarRental, _ => r.All ? InfoWord.AllGates : r.Gates!.Contains(',') || r.Gates.Contains('–') || TerminalNames.Split(r.Gates).Number < 0 ? InfoWord.Gates : InfoWord.Gate };
         string first = InfoWords.Of(word, lang[0]), second = lang.Length > 1 ? InfoWords.Of(word, lang[1]) : "";
+        if (r.Sector is { } land) (first, second) = (InfoWords.Sector(land, lang[0]), lang.Length > 1 ? InfoWords.Sector(land, lang[1]) : "");
         if (second == first) second = "";
         if (r.Kind == WayKind.Gate && !r.All) (first, second) = ($"{first} {r.Gates}", second);
         return (first, second, FormattableString.Invariant($"{r.Minutes} min"));
@@ -172,7 +173,7 @@ public static class InfoLayout
         }
     }
 
-    private const float NameHeight = 0.34f;
+    private const float NameHeight = NameSigns.High;
 
     /// <summary>How a name fits: the English when there is room, the letters' scale, the words' width, the panel's.</summary>
     private static (string Second, float K, float Words, float W) Size(string first, string second, float room, bool mark)

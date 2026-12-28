@@ -188,10 +188,13 @@ Then it runs every step below in order:
 1. download (via `tools/swiss_data.py`)
 2. unpack TLM and GWR
 3. route keys from the ASTRA FileGDBs
-4. terrain build
-5. feature extraction for the selected tiles only
-6. RoadGen junctions
-7. place index
+4. the Earth leaves, one stage after another: heights, roads, buildings, junctions, land cover,
+   water, trees, fields
+5. the region's files (places, airports, ropeways) beside them
+
+The result is `terrain_chunks_cube/`, the world the game opens by default. The LV95 tiles of
+`--frame flat` are built only when asked for: `--layers all,lv95` for both, `lv95-only` for
+those alone.
 
 Each step is skipped when its output already exists, so running it again after adding a
 valley only does the new part. Logs are written to `terrain_chunks_temp/mapsetup_logs/`.
@@ -203,6 +206,7 @@ Without the map:
 dotnet run --project tools/MapSetup -- --town Zermatt --radius 4 --layers terrain,roads --yes
 dotnet run --project tools/MapSetup -- --canton GE --plan-only      # estimate only
 dotnet run --project tools/MapSetup -- --bbox 2580,1110,2585,1115 --layers all
+dotnet run --project tools/MapSetup -- --town Zermatt --layers all,lv95   # the LV95 tiles as well
 ```
 
 The map, tile sizes, cantons and place names come from the committed
@@ -210,7 +214,7 @@ The map, tile sizes, cantons and place names come from the committed
 `--bake` rebuilds that file from swisstopo. It is slow (about 40k HEAD requests) and only
 needed when swisstopo publishes new surveys.
 
-The sections below are the same pipeline by hand.
+The sections below are the LV95 pipeline by hand, for `--frame flat`.
 
 ### 1. Work out which tiles you need
 

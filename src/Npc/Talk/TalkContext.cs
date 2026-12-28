@@ -18,6 +18,8 @@ public sealed record TalkContext
     public NpcMoment Moment { get; init; }
     /// <summary>"clear", "cloudy", "overcast", "snow", "rain" or null when the game has none.</summary>
     public string? Weather { get; init; }
+    /// <summary>Northern lights stand in the sky there tonight (#2945).</summary>
+    public bool Aurora { get; init; }
     /// <summary>The tags the written lines match on: the sheet, the day, the weather, the kind of giver.</summary>
     public IReadOnlyList<string> Tags => _tags ??= BuildTags();
     private IReadOnlyList<string>? _tags;
@@ -34,6 +36,7 @@ public sealed record TalkContext
         if (Canton.Length > 0) t.Add("canton:" + Canton);
         if (Kind.Length > 0) t.Add("giver:" + Kind);
         if (Weather != null) t.Add("weather:" + Weather);
+        if (Aurora) t.Add("sky:aurora");
         return t;
     }
 
@@ -46,6 +49,7 @@ public sealed record TalkContext
             "clear" => " The sky is clear.", "cloudy" => " It is cloudy.", "overcast" => " It is grey and overcast.",
             "snow" => " It is snowing.", "rain" => " It is raining.", _ => "",
         };
+        if (Aurora) weather += " Northern lights are glowing in the sky.";
         return string.Create(CultureInfo.InvariantCulture, $"Place: {place}, Switzerland. It is {Moment.DayPart} on {Moment.Date:d MMMM} ({Moment.Season}).{weather}");
     }
 }

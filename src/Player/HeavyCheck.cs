@@ -18,7 +18,8 @@ namespace UnitSport.Player;
 /// <item>the air: pumping the brakes with the engine off lets the spring brakes on;</item>
 /// <item>rollover: a full tanker thrown into a bend too fast;</item>
 /// <item>the pickup and the boat trailers (#463): what takes a ball trailer, the nose weight on the
-/// ball, launching and winching the boat, the server's count of what is driven.</item>
+/// ball, launching and winching the boat, the server's count of what is driven;</item>
+/// <item>what one hits, the same in every style (<see cref="StyleBoxCheck"/>).</item>
 /// </list>
 /// </summary>
 public static class HeavyCheck
@@ -60,6 +61,7 @@ public static class HeavyCheck
         Roads();
         BoatTrailers();
         Army();
+        StyleBoxCheck.Run(Check);
 
         settings.RideProfile = was;
         GD.Print(_failures == 0 ? "[truck] RESULT: ok" : $"[truck] RESULT: FAILED ({_failures})");
@@ -172,6 +174,14 @@ public static class HeavyCheck
             for (int i = 0; i < 90 * 60 && float.IsNaN(solo); i++) { alone.Step(new RideInput(1f, 0f, 0f, false)); if (alone.U >= to / 3.6f) solo = alone.Time; }
             Check(spec.Class == HeavyClass.Combine ? solo is > 18f and < 40f : solo is > 12f and < 24f,
                 $"alone 0-{F(to, "F0")} km/h in {F(solo)} s at {alone.T.Train.Mass / 1000f:F1} t");
+        }
+        else if (spec.Class == HeavyClass.Airfield)
+        {
+            // the airport's (#3163): a 39 t tender must be at 80 in under 40 s, a pickup is a pickup, a tow tractor sees 25 km/h
+            if (spec.Kind == HeavyCatalog.FireEngine) Check(t80 is > 15f and < 40f, $"0-80 km/h at {mass:F0} t in {F(t80)} s (a big 6x6 crash tender: under 40 s)");
+            else if (spec.Kind == HeavyCatalog.PloughLorry) Check(t80 is > 15f and < 50f, $"0-80 km/h at {mass:F0} t in {F(t80)} s (a 428 hp lorry of 23 t: ~25-35 s)");
+            else if (spec.Kind == HeavyCatalog.FollowMeCar) Check(t50 is > 2f and < 7f && t80 < 14f, $"0-50 km/h in {F(t50)} s, 0-80 in {F(t80)} s (a 204 hp pickup: ~4 and ~8 s)");
+            else Check(r.Time > 0f && top is > 22f and < 27f, $"{F(top, "F0")} km/h at {mass:F1} t (a baggage tractor: 25)");
         }
         else if (spec.Class == HeavyClass.Offroader)
             Check(t50 is > 2.5f and < 9f, $"0-50 km/h in {F(t50)} s at {mass:F1} t (a G 300 CDI ~4-5 s)");
@@ -606,8 +616,7 @@ public static class HeavyCheck
             "a boat trailer's load is the boat or nothing");
 
         // the boat is a boat of its own in the trailer's cradle: the train counts as a truck and a trailer
-        var at = new GlobalPos();
-        int Units(RideKind kind, int train) => new Vehicles.VehicleState(kind, at, 0f, Vector3.Zero, 100f, false, false, 0f, 0, Train: train).Units;
+        int Units(RideKind kind, int train) => Vehicles.VehicleLedger.Pieces(kind, train).Count();
         int full = TrailerCatalog.Code(speedboat, 1f);
         Check(Units(raptor.Kind, full) == 2 && Units(RideKind.Trailer, full) == 1 && Units(RideKind.Speedboat, 0) == 1,
             "units: pickup + trailer 2, a lone trailer 1, its boat 1 of its own");

@@ -291,6 +291,10 @@ public sealed class SiteTerminal : SiteRecord
     public double Base { get; set; } = double.NaN;
     /// <summary>The roof above <see cref="Base"/>, m.</summary>
     public double Height { get; set; }
+    /// <summary>
+    /// The ground round the outline, m above the origin's height, at each of <see cref="SiteLevels.Points"/>; empty unknown.
+    /// </summary>
+    public List<double> Round { get; set; } = new();
     /// <summary>Floors above ground.</summary>
     public int Levels { get; set; } = 1;
     /// <summary>Floors below ground.</summary>
@@ -330,6 +334,10 @@ public sealed class SiteKerb : SiteRecord
     public string Terminal { get; set; } = "";
     /// <summary>0 on the ground, 1 on a departures ramp above it.</summary>
     public int Layer { get; set; }
+    /// <summary>The ground under it (its middle height), m above the origin's; NaN unknown.</summary>
+    public double Ground { get; set; } = double.NaN;
+    /// <summary>The street itself where it is an upper one, m above the origin's, found as the region is read; NaN where no street lies there on a deck.</summary>
+    public double Up { get; set; } = double.NaN;
 }
 
 public sealed class SiteCarPark : SiteRecord
@@ -341,6 +349,8 @@ public sealed class SiteCarPark : SiteRecord
     /// <summary>Floors: 1 for an open surface.</summary>
     public int Levels { get; set; } = 1;
     public bool Underground { get; set; }
+    /// <summary>1 and more: on a deck or a roof, over what is below.</summary>
+    public int Layer { get; set; }
     /// <summary>For staff or permit holders, not passengers.</summary>
     public bool Private { get; set; }
 }
@@ -355,9 +365,38 @@ public sealed class SiteStop : SiteRecord
     public SitePoint At { get; set; }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<SiteCoverKind>))]
+public enum SiteCoverKind
+{
+    /// <summary>A deck that carries streets.</summary>
+    Deck,
+    /// <summary>A roof on posts, nothing under it but what is mapped there.</summary>
+    Roof,
+    /// <summary>A real building that stands in a deck or a roof.</summary>
+    House,
+}
+
+/// <summary>What is mapped over or in the streets before a terminal (#3192): a survey has it all as one closed building. <see cref="Forecourts"/> reads it.</summary>
+public sealed class SiteCover : SiteRecord
+{
+    public SiteCoverKind Kind { get; set; }
+    public SiteArea Area { get; set; } = new();
+    public int Layer { get; set; }
+    /// <summary>Its top over the ground as mapped, m; NaN unknown.</summary>
+    public double Top { get; set; } = double.NaN;
+}
+
 public sealed class SiteLandside
 {
     public List<SiteKerb> Kerbs { get; set; } = new();
     public List<SiteCarPark> CarParks { get; set; } = new();
     public List<SiteStop> Stops { get; set; } = new();
+    /// <summary>Decks, canopies and the houses in them (#3192); empty in a file from before.</summary>
+    public List<SiteCover> Covers { get; set; } = new();
+    /// <summary>Streets to the kerb laid lower than the roads have them, found as the region is read (<see cref="StreetGrades"/>).</summary>
+    public List<SiteLane> Lanes { get; set; } = new();
+    /// <summary>Streets carried over those (<see cref="LaneDecks"/>).</summary>
+    public List<SiteDeck> Decks { get; set; } = new();
+    /// <summary>Two streets on top of each other before a terminal, found as the region is read (<see cref="Forecourts"/>).</summary>
+    public List<SiteForecourt> Forecourts { get; set; } = new();
 }

@@ -48,7 +48,7 @@ public static class StadiumClip
                 }
             }
         }
-        return clipped == null ? tile : new BuildingTile { Id = tile.Id, Buildings = clipped };
+        return clipped == null ? tile : tile.With(clipped);
     }
 
     /// <summary>The building without its triangles inside <paramref name="outline"/>, or null when it has none there.</summary>
@@ -75,7 +75,7 @@ public static class StadiumClip
         return new Building
         {
             Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
-            MinY = b.MinY, MaxY = b.MaxY, Triangles = kept.ToArray(),
+            MinY = b.MinY, MaxY = b.MaxY, Triangles = kept.ToArray(), Shaft = b.Shaft,
         };
     }
 

@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Audio.Cd;
 
 namespace UnitSport.Concert;
 
@@ -39,6 +40,8 @@ public sealed class LightDesk
     // the moment being written, for the delegates below
     private int _beatN;
     private int _n;
+    /// <summary>A lone centre wall films this moment (<see cref="ScreenFx.WallOnCamera"/>); and whether some screen films a big moment now.</summary>
+    private bool _wallMoment, _bigMoment;
 
     // made once (perf-no-per-frame-allocations): each reads the moment from the fields above
     private readonly Func<int, Color> _walkInWash, _walkInPixels, _calmWash, _calmPixels, _grooveWash, _groovePixels,
@@ -78,6 +81,8 @@ public sealed class LightDesk
         _groups = new Fixture[groups][];
         for (int g = 0; g < groups; g++)
             _groups[g] = plan.Patch.Fixtures.Where(f => (int)f.Group == g).ToArray();
+        var screens = _groups[(int)RigGroup.Screens];
+        WallOnly = screens.Length > 0 && screens.All(f => !IsSideScreen(f));
         var walkIn = _pal[0].Lerp(new Color(0.15f, 0.25f, 1f), 0.6f);
         _walkInWash = i => walkIn;
         _walkInPixels = i => _pal[0] * 0.25f;
@@ -121,6 +126,11 @@ public sealed class LightDesk
     public int Camera { get; set; } = -1;
     /// <summary>The song playing (<see cref="ConcertMusic"/>), or null: the desk then makes its songs up.</summary>
     public MusicMoment? Music { get; set; }
+    /// <summary>The mood of the song's section now (the rig reads it), and whether an operator's held effect is drawn here: what the screens' source reads.</summary>
+    public SongFeel Feel { get; set; }
+    public bool ScreenHeld { get; set; }
+    /// <summary>The stage's only screens are a centre wall.</summary>
+    public bool WallOnly { get; }
     public bool Blackout { get; set; }
     public float Master { get; set; } = 1f;
     private float? _bpm;
@@ -166,16 +176,26 @@ public sealed class LightDesk
             LastSection = Jazz.LastSection;
             return Jazz.Section;
         }
-        int songBars = SongForm.Length * BarsPerSection + 1;
-        int inSong = bar % songBars;
-        _finale = (bar / songBars) % 4 == 3;
-        if (inSong == songBars - 1) return ShowSection.Blackout;
-        SectionBar = inSong % BarsPerSection;
-        LastSection = inSong / BarsPerSection == SongForm.Length - 1;
+        int inSong = bar % SongBars;
+        _finale = (bar / SongBars) % 4 == 3;
+        if (inSong != SongBars - 1)
+        {
+            SectionBar = inSong % BarsPerSection;
+            LastSection = inSong / BarsPerSection == SongForm.Length - 1;
+        }
+        return FormSection(_e.Seed, bar / SongBars, inSong);
+    }
+
+    /// <summary>The bars of a made-up song, its blackout bar included.</summary>
+    public static int SongBars => SongForm.Length * BarsPerSection + 1;
+
+    /// <summary>The section of bar <paramref name="inSong"/> of made-up song <paramref name="song"/> for the show's seed: read ahead by the lead's blocking (#2597).</summary>
+    public static ShowSection FormSection(int seed, int song, int inSong)
+    {
+        if (inSong == SongBars - 1) return ShowSection.Blackout;
         // each song shuffles its form a little, from the seed
-        int song = bar / songBars;
         int k = inSong / BarsPerSection;
-        if (((_e.Seed >> (song % 16)) & 1) == 1 && k is 1 or 3) k = 4 - k;   // groove and chorus swap places
+        if (((seed >> (song % 16)) & 1) == 1 && k is 1 or 3) k = 4 - k;   // groove and chorus swap places
         return SongForm[k];
     }
 
@@ -206,6 +226,9 @@ public sealed class LightDesk
         bool syncUp = Section == ShowSection.Chorus && SectionBar < 2 || Music is { Build: > 0f } || Music is { SinceDrop: < 4f };
         _phrase = syncUp || Section == ShowSection.Calm || _e.Genre == Genre.Jazz ? Phrase.Sync : (Phrase)(ph32 % 8);
         _kick = kick;
+        _wallMoment = WallOnly && _e.Genre != Genre.Jazz && ScreenFx.WallOnCamera(FxInput);
+        // side screens film every big moment (a lone wall the ones it takes)
+        _bigMoment = WallOnly ? _wallMoment : G(RigGroup.Screens).Length > 0 && _e.Genre != Genre.Jazz && ScreenFx.InBigMoment(FxInput);
         _pump = Section switch
         {
             ShowSection.Calm => 0.2f, ShowSection.Groove => 0.65f, ShowSection.Chorus => 0.4f, ShowSection.Peak => 0.8f, _ => 0f,
@@ -220,7 +243,11 @@ public sealed class LightDesk
             p.Set01(f, Attr.Fan, 0.5f);
         }
 
-        if (_e.Genre == Genre.Jazz && Section is ShowSection.Calm or ShowSection.Groove or ShowSection.Chorus or ShowSection.Peak) JazzLook(beat, bar);
+        if (_e.Genre == Genre.Jazz && Section is ShowSection.Calm or ShowSection.Groove or ShowSection.Chorus or ShowSection.Peak)
+        {
+            JazzLook(beat, bar);
+            Screens(clip: 0, speed: 0.1f, _pal[0], _pal[1], 0.6f, auto: false);   // the walk-in's picture, the camera only under a held effect
+        }
         else switch (Section)
         {
             case ShowSection.WalkIn:
@@ -432,21 +459,39 @@ public sealed class LightDesk
         return new Vector3(p.X, 1.3f + Math.Max(0f, d - front) * 0.6f, p.Y);
     }
 
-    /// <summary>An IR head on, aimed at a point, in a colour code, its beam <paramref name="zoom"/> open.</summary>
-    private void IrSpot(Fixture f, Vector3 target, Color c, float zoom)
+    /// <summary>Where <see cref="AimAt"/> last turned each head (degrees), and when.</summary>
+    private readonly Dictionary<int, (float Pan, float Tilt, double At)> _aimed = new();
+    /// <summary>
+    /// How long a head's last aim counts, s: longer than a game that freezes for a moment, or the lit key would take the other way to aim at the
+    /// singer and swing half a turn (#2597: a 0.6 s freeze did it).
+    /// </summary>
+    private const double AimHeld = 3.0;
+
+    /// <summary>
+    /// A head turned onto a point of the stadium frame, on from where it was last aimed. Not from its DMX: the section's look has written its own
+    /// place there earlier in the frame, and a singer behind the yoke had the key go a whole turn round as that place moved (#2597).
+    /// </summary>
+    private void AimAt(Fixture f, Vector3 target)
     {
         var d = (target - f.Position).Normalized();
         var up = f.Up;
         var fwd = f.Home - up * f.Home.Dot(up);
         fwd = fwd.LengthSquared() < 1e-6f ? up.Cross(Vector3.Right).Normalized() : fwd.Normalized();
         var right = up.Cross(fwd);
-        // the inverse of ConcertRig.Direction; the pan the turn nearest to where the yoke is, never the long way round
+        // the inverse of ConcertRig.Direction
         float tilt = Mathf.RadToDeg(MathF.Acos(Math.Clamp(d.Dot(up), -1f, 1f)));
         float pan = Mathf.RadToDeg(MathF.Atan2(d.Dot(right), d.Dot(fwd)));
-        float was = (_plan.Patch.Get16(f, Attr.Pan, Attr.PanFine) - 0.5f) * f.Type.PanRange;
-        pan += 360f * MathF.Round((was - pan) / 360f);
-        if (MathF.Abs(pan) > f.Type.PanRange / 2f) pan -= 360f * MathF.Sign(pan);
-        Aim(f, pan, Math.Min(tilt, f.Type.TiltRange / 2f));
+        // let go for a while, or the clock set elsewhere: from the middle again
+        bool on = _aimed.TryGetValue(f.Id, out var was) && Math.Abs(_now - was.At) < AimHeld;
+        (pan, tilt) = f.Type.Turn(pan, tilt, on ? (was.Pan, was.Tilt) : (0f, 0f));
+        _aimed[f.Id] = (pan, tilt, _now);
+        Aim(f, pan, tilt);
+    }
+
+    /// <summary>An IR head on, aimed at a point, in a colour code, its beam <paramref name="zoom"/> open.</summary>
+    private void IrSpot(Fixture f, Vector3 target, Color c, float zoom)
+    {
+        AimAt(f, target);
         Paint(f, c);
         _plan.Patch.Set01(f, Attr.Dimmer, 1f);
         _plan.Patch.Set01(f, Attr.Zoom, zoom);
@@ -483,7 +528,8 @@ public sealed class LightDesk
             Pixels(_buildPixels);
             Off(RigGroup.Blinders);
         }
-        else if (Section != ShowSection.Peak && m.Snare > 0.45f)
+        // not while the screens are meant to show an effect: a pop holds them clean to the end of its bar, and a song's snare lands in most bars
+        else if (Section != ShowSection.Peak && m.Snare > 0.45f && !ScreenHeld && !_bigMoment)
             Strobes(m.Snare, rate: 1f);
         if (m.SinceDrop < 2.5f)
             Blinders(MathF.Exp(-m.SinceDrop * 1.5f));
@@ -499,7 +545,7 @@ public sealed class LightDesk
     public bool OnSinger { get; private set; }
 
     /// <summary>
-    /// The front spots find the singer (centre stage): through a long note, full and narrow; as the
+    /// The front spots find the singer (where they stand, <see cref="LeadAt"/>): through a long note, full and narrow; as the
     /// voice comes back after a break, snapped on and fading over four seconds.
     /// </summary>
     private void Singer(in MelodyMoment m, float beat)
@@ -518,6 +564,14 @@ public sealed class LightDesk
     /// </summary>
     public Vector3? GuestAt { get; set; }
     public float GuestAttention { get; set; }
+    /// <summary>
+    /// Where the lead stands (#2597), stadium frame, their feet: the performers' (<see cref="ConcertPerformers.LeadAt"/>), so the key, the spots
+    /// on the singer and the follow spot's start walk with them. Null: their mark at centre stage.
+    /// </summary>
+    public Vector3? LeadAt { get; set; }
+
+    /// <summary>The chest the spots aim at, the lead's own or their mark's.</summary>
+    private Vector3 LeadChest => (LeadAt ?? _plan.StagePoint(0f, _e.DeckHeight, _plan.Round ? 0f : -_e.Depth * 0.35f)) + new Vector3(0f, 1.25f, 0f);
 
     /// <summary>
     /// The front-truss spot that keys the lead while they sing: the lead's face lit as a singer's is, through the desk and the rig's real
@@ -530,6 +584,8 @@ public sealed class LightDesk
     /// <summary>How much the guest's spot is on, 0..1.</summary>
     public float GuestLevel { get; private set; }
     private double _keyAt = double.NaN;
+    /// <summary>The key's level on a lead who is not singing, in a live section: the follow spot a show keeps on its artist (#2597).</summary>
+    private const float KeyStandby = 0.4f;
     /// <summary>The key light off, as the desk was before it (a check's before and after, <c>--concertstagecheck</c>).</summary>
     internal static bool NoKey;
 
@@ -537,8 +593,9 @@ public sealed class LightDesk
     private static readonly Color KeyColour = new(1f, 0.93f, 0.82f), FollowColour = new(0.9f, 0.95f, 1f);
 
     /// <summary>
-    /// While the lead sings (the vocal lane over its gate, held 1.5 s past the last syllable) one front spot is on their chest and head, full
-    /// and narrow, whatever the section's look does with the rest: the face a camera frames is a lit one. A guest the show has picked out gets
+    /// In a live section one front spot is on the lead's chest and head, narrow, wherever they walk and whatever the section's look does with
+    /// the rest: full while they sing (the vocal lane over its gate), falling over 1.5 s to <see cref="KeyStandby"/> after the last syllable,
+    /// so the face a camera frames is a lit one. A guest the show has picked out gets
     /// another, sliding to them from the lead as the attention rises and fading in over its first half; the lead's stays.
     /// </summary>
     private void Follows()
@@ -550,8 +607,10 @@ public sealed class LightDesk
         _keyAt = _now;
         bool live = Section is not (ShowSection.Blackout or ShowSection.WalkIn);
         bool sung = live && !NoKey && Music is { Melody: { Has: true, Vocal: > 0.1f } };
-        KeyLevel = Math.Clamp(KeyLevel + (sung ? (float)dt * 4f : -(float)dt / 1.5f), 0f, 1f);
-        var lead = _plan.StagePoint(0f, _e.DeckHeight + 1.25f, _plan.Round ? 0f : -_e.Depth * 0.35f);
+        float level = sung ? 1f : !NoKey ? KeyStandby : 0f;
+        KeyLevel = !live ? 0f   // a blackout is a cut, the key with it
+            : KeyLevel < level ? Math.Min(level, KeyLevel + (float)dt * 4f) : Math.Max(level, KeyLevel - (float)dt / 1.5f);
+        var lead = LeadChest;
         if (KeyHead is { } key && KeyLevel > 0f)
         {
             IrSpot(key, lead, KeyColour, 0.22f);
@@ -778,14 +837,16 @@ public sealed class LightDesk
         {
             float off = g.Length <= 1 ? 0 : (i / (float)(g.Length - 1) - 0.5f);
             // a hung head over the deck's front: tilting back aims onto the stage
-            if (aimCentre) Aim(g[i], -off * 50f, -30f);
+            if (aimCentre && LeadAt != null) AimAt(g[i], LeadChest);
+            else if (aimCentre) Aim(g[i], -off * 50f, -30f);
             else
             {
                 float w = (beat - Lag(i, g.Length)) * MathF.PI / 2f;
                 Aim(g[i], off * 60f + MathF.Sin(w) * 14f * Mirror(i, g.Length), 30f + MathF.Cos(w * 0.5f) * 15f);
             }
             Paint(g[i], color);
-            Open(g[i], aimCentre ? dim : dim * Mask(i, g.Length) * Rhythm(i, g.Length, 0.8f), zoom);
+            // cones converging on the lead add up to a white-out in a camera looking through them: together as bright as one (#2597)
+            Open(g[i], !aimCentre ? dim * Mask(i, g.Length) * Rhythm(i, g.Length, 0.8f) : LeadAt == null ? dim : dim / g.Length, zoom);
         }
     }
 
@@ -906,15 +967,24 @@ public sealed class LightDesk
     /// <summary>The media-server clip that shows the program camera (IMAG).</summary>
     public const int CameraClip = 5;
 
-    private void Screens(int clip, float speed, Color a, Color b, float dim)
+    private static bool IsSideScreen(Fixture f) => f.ScreenSize.X < 15f;
+
+    /// <summary>The screens' effect director's view of this moment; the rig adds the player's setting and what only it sees.</summary>
+    public ScreenFxInput FxInput => new(Beat, _e.Seed, Section, Feel, _e.Genre is Genre.Ballad or Genre.Jazz, SectionBar, Music?.Build ?? 0f,
+        Music is { } m ? m.SinceDrop * (m.Bpm > 0f ? m.Bpm : _e.Bpm) / 60f : float.PositiveInfinity,
+        ScreenFxLevel.Full, ScreenFx.PickAuto, false, SectionStartBar: Music?.SectionStartBar ?? int.MinValue);
+
+    private void Screens(int clip, float speed, Color a, Color b, float dim, bool auto = true)
     {
         var p = _plan.Patch;
+        bool held = ScreenHeld && Section != ShowSection.WalkIn;
         foreach (var f in G(RigGroup.Screens))
         {
             p.Set01(f, Attr.Dimmer, dim);
-            // the side screens show the cameras (IMAG) through verse, groove and chorus; the centre wall in a calm verse
-            bool side = f.ScreenSize.X < 15f;
-            bool imag = Section is ShowSection.Calm || side && Section is ShowSection.Groove or ShowSection.Chorus;
+            // the side screens show the cameras (IMAG) through verse, groove, chorus and drop; the centre wall in a calm verse, and where it is the
+            // only screen in some big moments (ScreenFx.WallOnCamera); a held effect takes every screen (#2597)
+            bool imag = held || auto && _wallMoment
+                || auto && (Section is ShowSection.Calm || IsSideScreen(f) && Section is ShowSection.Groove or ShowSection.Chorus or ShowSection.Peak);
             p.Set(f, f.Type.Offset(Attr.Clip), (byte)((imag ? CameraClip : clip) * 32 + 4));
             p.Set01(f, Attr.ClipSpeed, Math.Clamp(speed / 4f, 0f, 1f));
             p.Set01(f, Attr.Red, a.R); p.Set01(f, Attr.Green, a.G); p.Set01(f, Attr.Blue, a.B);

@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using Godot;
+using UnitSport.Adventure.Rewards;
 using UnitSport.Core;
 using UnitSport.Items;
 using UnitSport.Player;
@@ -19,8 +20,11 @@ namespace UnitSport.Adventure.Story;
 /// phase: Corinne and the tin at C.</item>
 /// <item>Tom hosts Arrival, Lea joins: she is past it, so "helped" (CHF 60), her story unchanged; the cutscene (#2622) starts at the same moment for both,
 /// Lea skips it, and the mission waits for Tom to see it.</item>
-/// <item>Lea sets the clock to 21:30 (admin); Night walk is next for both: Tom walks in, Lea joins, both on the same mission:
-/// full credit for Lea (done, CHF 30); her next is Drive.</item>
+/// <item>Both stand on Night walk's start at noon; Lea sets the clock to 21:30 (admin) and it opens for the two in one pass of the server:
+/// one hosts, the other joins (#2659). Out of the party each runs one, and in it again Tom, who is no further, is asked to go on together (#2949):
+/// no changes nothing, yes puts him on Lea's. Then Tom hosts and Lea joins, both on the same mission:
+/// the old photo (#2639) refused to Tom from the wrong place, framing and lens, taken from Lea, the helper, who leaves the party at once: it counts; back in it, full credit for
+/// Lea (done, CHF 30); her next is Drive.</item>
 /// </list>
 /// </summary>
 public partial class StoryNetProbe : ChatProbe
@@ -37,6 +41,8 @@ public partial class StoryNetProbe : ChatProbe
     private double _e0, _n0;
     /// <summary>The scene messages this player was sent (#2564): a stranger none.</summary>
     private int _scenes;
+    /// <summary>What was said on the way (#2662).</summary>
+    private readonly List<string> _said = new();
     private static StoryDialogue Panel => StoryDialogue.Instance!;
 
     public override async void _Ready()
@@ -51,6 +57,7 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Arrival, 10), $"the next point is Arrival ({Story.Next?.Line})");
         Story.SceneMoved += (_, _, _, _) => _scenes++;
         Story.SceneAnswered += (_, _, _, _) => _scenes++;
+        Story.Overheard += l => _said.Add(l.Text);
         if (_role == "LEAD") await Lead();
         else await Follow();
         await Finish(5);
@@ -146,22 +153,146 @@ public partial class StoryNetProbe : ChatProbe
 
         // 4. Night walk together: full credit for both
         if (!await LogIn(Password)) return;
+        // both on its start before its hour: the clock opens it for the two in one and the same pass of the server (#2659)
+        Chat.Send("/time set 12:00");
+        await Until(() => false, 1);
+        await GoTo(StoryTestChain.T3(_e0, _n0), -2);
+        Say("noon");
+        Expect(await Heard("FOLLOW", "waits-t3", 30), "Tom waits on Night walk's start too");
+        Expect(!Q.Active.ContainsKey(StoryTestChain.Night), "at noon it does not start");
         Chat.Send("/time set 21:30");
-        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night, 10), "Night walk is next");
+        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night || Plays(), 10), "Night walk is next");
+        await OneNight("FOLLOW");
+        await LeadsTogether();
         await GoTo(StoryTestChain.T3(_e0, _n0), 0, 15);
+        // from here on it is Tom's
+        Svc.AskAbandon(StoryTestChain.Night);
+        Expect(await Until(() => !Q.Active.ContainsKey(StoryTestChain.Night), 10), "she gives hers up");
+        _said.Clear();
         Say("near-t3");
         Expect(await Until(() => Q.Joined?.Mission == StoryTestChain.Night, 20), "Lea joins Tom's Night walk");
         Expect(await Until(() => Has("story-test-3/sepp"), 10), $"Tom's Sepp, in his phase, for Lea too ({Keys})");
+        // what is said on the way reaches both (#2662); the pack and the rope are his alone
+        Expect(await Until(() => _said.Contains("Take the pack. And the rope."), 15), $"she hears Sepp too ({string.Join(" | ", _said)})");
+        Expect(Story.Rope is { Host: not 0, Cast: "sepp" } && !Story.Guided && await Until(() => GetParent().GetNodeOrNull<StoryRopeLine>("StoryRope") is { Drawn: true }, 5),
+            $"she sees Tom on Sepp's rope, not herself ({Story.Rope})");
+        Expect(Svc.Pack?.CountPlain(Items.ItemId.StakeBundle) == 0, "she carries nothing");
+        Say("heard");
         int seppMoves = Story.Shown.TryGetValue("story-test-3/sepp", out var sp) ? sp.Moves : 0;
         balance = Bank.Instance?.Balance ?? 0;
         Expect(await Heard("FOLLOW", "at-d", 20), "Tom brings Sepp to D");
         Expect(await Until(() => Story.Shown.TryGetValue("story-test-3/sepp", out var s) && s.Moves > seppMoves + 2, 15),
             "the server walks Sepp after Tom: his moves reach Lea");
         await GoTo(StoryTestChain.D(_e0, _n0), 0, 5);
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 20), "full credit: Night walk done for Lea too");
+        // the old photo: Tom's wrong shots are refused, hers, the helper's, is the one that counts
+        var old = StoryTestChain.Photo(_e0, _n0);
+        Expect(await Until(() => Story.WantedPhoto?.Id == old.Id, 25), "helping, the old photo is asked of her too");
+        Expect(await Heard("FOLLOW", "photo-refused", 40), "Tom's shots were refused");
+        await GoTo(new AreaTarget("the stand", old.StandE, old.StandN, 1), 1, 1);
+        var said = await Judged(old, old.Heading + 2, old.Fov);
+        Expect(said == PhotoVerdict.Taken, $"on the stand, lined up: the server takes it ({said})");
+        // gone during her then and now: the accepted photo is the attempt's, not hers
+        Chat.Send("/party leave");
+        Expect(await Until(() => Q.Joined == null, 6), "out of the party, she is off the mission before its step is done");
+        Say("photo-left");
+        Expect(await Heard("FOLLOW", "photo-counts", 30), "her photo counts for Tom all the same");
+        Chat.Send("/party invite Tom");
+        Expect(await Until(() => Q.Joined?.Mission == StoryTestChain.Night && Q.Joined.Step == 3, 30), "in a party again she helps on the last step");
+        Say("photo-back");
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 30), "full credit: Night walk done for Lea too");
         Expect(await Until(() => Bank.Instance?.Balance >= balance + 30, 10), "with its CHF 30");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Drive || Q.Active.ContainsKey(StoryTestChain.Drive), 10),
             "her next is Drive (standing at its start, it may have started)");
+    }
+
+    /// <summary>
+    /// Go on together (#2949): out of the party each runs Night walk alone, Lea a step further; in it again Tom, who is no further, is
+    /// asked. His no changes nothing; on Lea's next attempt he says yes, and is on hers.
+    /// </summary>
+    private async Task LeadsTogether()
+    {
+        foreach (string answer in new[] { "no", "yes" })
+        {
+            Chat!.Send("/party leave");
+            Expect(await Heard("FOLLOW", "alone-" + answer, 30), "Tom runs one of his own");
+            if (answer == "yes")
+            {
+                Svc.AskAbandon(StoryTestChain.Night);
+                Expect(await Until(() => !Q.Active.ContainsKey(StoryTestChain.Night), 10), "Lea begins again");
+            }
+            await GoTo(StoryTestChain.T3(_e0, _n0), -2);
+            Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 15), "Lea runs one of her own");
+            await GoTo(StoryTestChain.D(_e0, _n0), 0, 5);
+            Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Night, out var s) && s.Step >= 1, 40), "she brings Sepp to D: a step further than Tom");
+            Chat.Send("/party invite Tom");
+            Expect(await Heard("FOLLOW", "together-" + answer, 40), $"Tom says {answer}");
+            Expect(Q.Active.ContainsKey(StoryTestChain.Night) && Q.Joined == null, "hers is hers either way");
+            Expect(Net.InviteService.Client?.Incoming.Any(v => v.Kind == StoryService.TogetherKind) != true, "she, the further one, is not asked");
+        }
+    }
+
+    private async Task IsAskedTogether()
+    {
+        foreach (string answer in new[] { "no", "yes" })
+        {
+            var invites = Net.InviteService.Client!;
+            Expect(await Until(() => Q.Joined == null && Q.Active.ContainsKey(StoryTestChain.Night), 20), "out of the party, Tom runs Night walk himself");
+            Say("alone-" + answer);
+            Expect(await Until(() => invites.Incoming.Any(v => v.Kind == "party"), 90), "Lea asks him into a party again");
+            invites.Accept(invites.Incoming.First(v => v.Kind == "party").Id);
+            Expect(await Until(() => invites.Incoming.Any(v => v.Kind == StoryService.TogetherKind), 20), "no further than Lea, he is asked to go on together");
+            if (invites.Incoming.FirstOrDefault(v => v.Kind == StoryService.TogetherKind) is not { } ask) return;
+            Expect(ask.Title.Contains("Lea") && ask.Title.Contains("Night walk"), $"with whom, on what ({ask.Title})");
+            await Until(() => false, 1.5);
+            Expect(Q.Active.ContainsKey(StoryTestChain.Night) && Q.Joined == null, "nothing changes before his answer");
+            if (answer == "no")
+            {
+                invites.Decline(ask.Id);
+                await Until(() => false, 3);
+                Expect(Q.Active.ContainsKey(StoryTestChain.Night) && Q.Joined == null, "no: he plays his own on");
+                Expect(!invites.Incoming.Any(v => v.Kind == StoryService.TogetherKind), "and is not asked again");
+            }
+            else
+            {
+                Expect(ask.Detail.Contains("with their choices"), $"and that Lea's choices become his ({ask.Detail})");
+                _aside = Q.Active[StoryTestChain.Night].Started;
+                invites.Accept(ask.Id);
+                Expect(await Until(() => Q.Joined is { Mission: StoryTestChain.Night, Step: >= 1 } && !Q.Active.ContainsKey(StoryTestChain.Night), 10),
+                    $"yes: his own is put aside, he is on Lea's step ({Q.Joined?.Step})");
+                _said.Clear();
+            }
+            Say("together-" + answer);
+        }
+    }
+
+    /// <summary>When Tom began the attempt he put aside.</summary>
+    private long _aside;
+
+    private static bool Plays() => Q.Active.ContainsKey(StoryTestChain.Night) || Q.Joined?.Mission == StoryTestChain.Night;
+
+    /// <summary>Two of a party on a start as it opens: one hosts, the other is in it, never one each. True when this one hosts.</summary>
+    private async Task<bool> OneNight(string other)
+    {
+        Expect(await Until(Plays, 15), "Night walk starts for the two of them");
+        await Until(() => false, 1.5);   // a few of the server's passes
+        bool hosts = Q.Active.ContainsKey(StoryTestChain.Night);
+        Say(hosts ? "night hosts" : "night helps");
+        string wanted = hosts ? "night helps" : "night hosts";
+        string? theirs = await HeardStarting(other, "night", 20);
+        Expect(theirs?.EndsWith(wanted) == true, $"one mission for both, not one each (this one {(hosts ? "hosts" : "helps")}, the other: {theirs})");
+        return hosts;
+    }
+
+    /// <summary>Asks the server about a shot of the old photo and waits for its word.</summary>
+    private async Task<PhotoVerdict?> Judged(OldPhoto photo, float yaw, float fov)
+    {
+        PhotoVerdict? said = null;
+        void Hear(OldPhoto p, PhotoVerdict v) => said = v;
+        Story.RephotoJudged += Hear;
+        Story.AskRephoto(photo.Id, yaw, photo.Pitch, fov);
+        await Until(() => said != null, 15);
+        Story.RephotoJudged -= Hear;
+        return said;
     }
 
     private bool _watchedTom;
@@ -266,16 +397,47 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 30), "seen to its end: Arrival done");
         ExpectBack();
 
-        // 4. Night walk: Tom hosts, Lea on the same mission
+        // 4. Night walk: both on its start as it opens, one of them hosts; then Tom does, Lea on the same mission
+        Expect(await Heard("LEAD", "noon", 40), "Lea waits on Night walk's start at noon");
+        await GoTo(StoryTestChain.T3(_e0, _n0), 3);
+        Say("waits-t3");
+        await OneNight("LEAD");
+        await IsAskedTogether();
         Expect(await Heard("LEAD", "near-t3", 40), "Lea set the clock and waits by the third start");
-        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night, 10), "Night walk is Tom's next too");
-        await GoTo(StoryTestChain.T3(_e0, _n0));
-        Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 15), "at 21:30 it starts");
+        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night || Plays(), 10), "Night walk is Tom's next too");
+        await GoTo(StoryTestChain.T3(_e0, _n0), 3);
+        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Night, out var s) && s.Started == _aside && s.Tries > 0 && Q.Aside == null, 15),
+            "Lea gave hers up: his own, put aside, goes on from its checkpoint (#2949)");
         Expect(await Until(() => Story.Shown.TryGetValue("story-test-3/sepp", out var s) && s.Follows, 10), "Sepp follows Tom");
+        Expect(await Until(() => Svc.Pack?.CountPlain(Items.ItemId.StakeBundle) == 1, 10) && Story.Guided, "Tom has Sepp's pack and is on his rope (#2662)");
+        Expect(await Until(() => _said.Contains("Take the pack. And the rope."), 15), "and hears what he says on the way");
+        Expect(await Heard("LEAD", "heard", 20), "as Lea does");
         await GoTo(StoryTestChain.D(_e0, _n0));
         Say("at-d");
         Expect(await StoryTalkDriver.Play(this), "Sepp's talk at D");
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 20), "Sepp walked to D by the server, the talk: Night walk done");
+        Expect(await Until(() => Svc.Pack?.CountPlain(Items.ItemId.StakeBundle) == 0 && !Story.Guided, 10), "the pack goes back, the rope comes off");
+        // the old photo (#2639): the server judges from where it has him, whatever his client says
+        var old = StoryTestChain.Photo(_e0, _n0);
+        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Night, out var s) && s.Step == 2 && Story.WantedPhoto?.Id == old.Id, 20), "Sepp walked to D by the server, the talk: the old photo is asked for");
+        await GoTo(new AreaTarget("off the stand", old.StandE + 40, old.StandN, 1));
+        var said = await Judged(old, old.Heading, old.Fov);
+        Expect(said == PhotoVerdict.NotThere, $"the right framing 40 m off the stand: the server refuses it ({said})");
+        await GoTo(new AreaTarget("the stand", old.StandE, old.StandN, 1));
+        said = await Judged(old, old.Heading + 30, old.Fov);
+        Expect(said == PhotoVerdict.OffTarget, $"on the stand, looking beside it: refused ({said})");
+        said = await Judged(old, old.Heading, OldPhoto.FovOf(1));
+        Expect(said == PhotoVerdict.OffZoom, $"with another lens: refused ({said})");
+        await Until(() => false, 1);
+        Expect(Q.Active[StoryTestChain.Night].Step == 2, "the step waits");
+        Say("photo-refused");
+        Expect(await Heard("LEAD", "photo-left", 40), "Lea took it and left the party at once");
+        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Night, out var s) && s.Step == 3, 20), "her shot still counts for him: the step is done");
+        Say("photo-counts");
+        Expect(await Until(() => Net.InviteService.Client?.Incoming.Any(v => v.Kind == "party") == true, 30), "Lea asks him into a party again");
+        Net.InviteService.Client!.Accept(Net.InviteService.Client.Incoming.First(v => v.Kind == "party").Id);
+        Expect(await Heard("LEAD", "photo-back", 30), "she is back on the mission");
+        await GoTo(StoryTestChain.T3(_e0, _n0));
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 20), "back at the start: Night walk done");
     }
 
     private static bool Has(string key) => Story.Shown.ContainsKey(key);

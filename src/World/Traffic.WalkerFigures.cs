@@ -21,8 +21,8 @@ public partial class Traffic
     /// <summary>Within this (m) a skinned figure is posed every tick; past it at <see cref="MidPoseHz"/>.</summary>
     private const float SmoothRange = 15f;
     private const float MidPoseHz = 12f;
-    /// <summary>People are drawn to this (m); bags to <see cref="BagRange"/>.</summary>
-    private const float PeopleDrawn = 180f, BagRange = 70f;
+    /// <summary>People are drawn to this (m).</summary>
+    private const float PeopleDrawn = 180f;
 
     /// <summary>The near range now (m): <see cref="SkinnedRange"/>, less while more than <see cref="SkinnedMost"/> are within it.</summary>
     private float _skinnedRange = SkinnedRange;
@@ -31,14 +31,16 @@ public partial class Traffic
     /// <summary>The frame a new look's skin or frames were last built in: at most one a frame (a crowd filling never stalls a frame).</summary>
     private static ulong _builtFrame = ulong.MaxValue;
 
-    /// <summary>One person of a walker: its node (scaled to its height, set beside its partner), its skinned figure, its far mesh, its bag.</summary>
+    /// <summary>One person of a walker: its node (scaled to its height, set beside its partner), its skinned figure, its far mesh (a bag is in both).</summary>
     private sealed class Person
     {
         public readonly Node3D Root = new() { Name = "Person" };
         public readonly SkinnedFigure Figure;
         public readonly MeshInstance3D Far;
-        public readonly MeshInstance3D Bag;
         public StreetPerson Look;
+        /// <summary>Its look's index among <see cref="StreetPeople.Adult"/> or <see cref="StreetPeople.Child"/> (#2665: neighbours differ).</summary>
+        public int LookIndex = -1;
+        public bool LookChild;
         public float Phase;
         /// <summary>The far frame shown, -1 none; whether the skinned figure is shown; when it was last posed (the traffic's clock).</summary>
         public int Frame = -1;
@@ -46,14 +48,12 @@ public partial class Traffic
         public double PosedAt = double.NegativeInfinity;
         public bool StoodPosed;
 
-        public Person(Material figure, Material plain)
+        public Person(Material figure)
         {
             Figure = new SkinnedFigure { Name = "Figure", MaterialOverride = figure, Visible = false };
             Far = new MeshInstance3D { Name = "Far", MaterialOverride = figure, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            Bag = new MeshInstance3D { Name = "Bag", MaterialOverride = plain, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             Root.AddChild(Figure);
             Root.AddChild(Far);
-            Root.AddChild(Bag);
         }
     }
 
@@ -79,7 +79,7 @@ public partial class Traffic
         var g = new WalkerGroup();
         for (int i = 0; i < g.People.Length; i++)
         {
-            g.People[i] = new Person(_peopleMaterial, HumanMeshBuilder.Material());
+            g.People[i] = new Person(_peopleMaterial);
             g.People[i].Root.Visible = false;
             body.AddChild(g.People[i].Root);
         }
@@ -96,20 +96,22 @@ public partial class Traffic
         if (m.Visual is not WalkerGroup g) return;
         uint h = m.Habit * 2654435761u;
         int Roll(int n) { h = h * 1103515245u + 12345u; return (int)((h >> 16) % (uint)n); }
+        LooksAround(m);
         int firstAt = PickLook(Roll(StreetPeople.Adults), adult: true, avoid: -1);
         var first = StreetPeople.Adult(firstAt);
+        WalkerPairs.Wears(_adultNear, firstAt, 0f);
         int roll = Roll(100);
         int pairs = 10 + (int)(15 * busy);   // 10 % in a village, a quarter in a centre
         // two grown-ups never share a look (#2331): the partner's is any other, and stands in by any other
         StreetPerson? second = roll < pairs
-                ? StreetPeople.Adult(PickLook(WalkerPairs.Partner(firstAt, Roll(StreetPeople.Adults - 1), StreetPeople.Adults), adult: true, avoid: firstAt))
-            : roll < pairs + 7 ? StreetPeople.Child(PickLook(Roll(StreetPeople.Children), adult: false, avoid: -1)) : null;
+                ? StreetPeople.Adult(_secondAt = PickLook(WalkerPairs.Partner(firstAt, Roll(StreetPeople.Adults - 1), StreetPeople.Adults), adult: true, avoid: firstAt))
+            : roll < pairs + 7 ? StreetPeople.Child(_secondAt = PickLook(Roll(StreetPeople.Children), adult: false, avoid: -1)) : null;
         g.Count = second is null ? 1 : 2;
         float pace = first.Pace;
-        Place(g.People[0], first);
+        Place(g.People[0], first, firstAt);
         if (second is { } s)
         {
-            Place(g.People[1], s);
+            Place(g.People[1], s, _secondAt);
             pace = Mathf.Min(pace, s.Child ? 0.85f : s.Pace);
         }
         else g.People[1].Root.Visible = false;
@@ -129,32 +131,68 @@ public partial class Traffic
     /// </summary>
     private int PickLook(int want, bool adult, int avoid)
     {
-        StreetPerson Look(int i) => adult ? StreetPeople.Adult(i) : StreetPeople.Child(i);
-        if (StreetPeople.HasSkin(Look(want))) return want;
+        int n = adult ? StreetPeople.Adults : StreetPeople.Children;
+        var near = adult ? _adultNear : _childNear;
+        // (#2665) none worn round here, else the one worn farthest away
+        want = WalkerPairs.Spread(want, near, n, LookClear, avoid);
+        var look = adult ? StreetPeople.Adult(want) : StreetPeople.Child(want);
+        if (StreetPeople.HasSkin(look)) return want;
         ulong frame = Engine.GetProcessFrames();
         if (_builtFrame != frame)
         {
             _builtFrame = frame;
-            StreetPeople.Skin(Look(want));
+            StreetPeople.Skin(look);
             return want;
         }
-        // another of its kind already built (the first few spawns of a session build their looks one a frame)
-        int n = adult ? StreetPeople.Adults : StreetPeople.Children;
-        int stand = WalkerPairs.StandIn(_rng.Next(n), n, i => StreetPeople.HasSkin(Look(i)), avoid);
+        // another of its kind already built (the first few spawns of a session build their looks one a frame), by the same rule
+        int stand = WalkerPairs.Spread(want, near, n, LookClear, avoid, adult ? AdultBuilt : ChildBuilt);
         if (stand >= 0) return stand;
-        StreetPeople.Skin(Look(want));
+        StreetPeople.Skin(look);
         return want;
     }
 
-    private void Place(Person p, in StreetPerson look)
+    /// <summary>(#2665) How far a look must be worn from a new walker for it to take that look (m): about a street's view.</summary>
+    private const float LookClear = 40f;
+
+    /// <summary>Each look's nearest wearer round the walker being dressed (m), filled by <see cref="LooksAround"/>: kept, never per spawn.</summary>
+    private readonly float[] _adultNear = new float[StreetPeople.Adults], _childNear = new float[StreetPeople.Children];
+    private int _secondAt;
+
+    private static readonly System.Func<int, bool> AdultBuilt = i => StreetPeople.HasSkin(StreetPeople.Adult(i));
+    private static readonly System.Func<int, bool> ChildBuilt = i => StreetPeople.HasSkin(StreetPeople.Child(i));
+
+    /// <summary>
+    /// (#2665) The looks worn within <see cref="LookClear"/> of <paramref name="m"/>, by the other walkers (both of a pair) and the street
+    /// dwellers: once a spawn, over the walkers and the dwellers shown, nothing kept per frame.
+    /// </summary>
+    private void LooksAround(SlowMover m)
+    {
+        System.Array.Fill(_adultNear, float.MaxValue);
+        System.Array.Fill(_childNear, float.MaxValue);
+        foreach (var o in _walkers)
+        {
+            if (o == m || o.Visual is not WalkerGroup g) continue;
+            float d = MathX.FlatDistance(o.Head, m.Head);
+            if (d >= LookClear) continue;
+            for (int i = 0; i < g.Count; i++)
+            {
+                var p = g.People[i];
+                WalkerPairs.Wears(p.LookChild ? _childNear : _adultNear, p.LookIndex, d);
+            }
+        }
+        StreetDwellers.LooksWithin(m.Head, LookClear, _adultNear);
+    }
+
+    private void Place(Person p, in StreetPerson look, int index)
     {
         p.Look = look;
+        p.LookIndex = index;
+        p.LookChild = look.Child;
         p.Root.Scale = Vector3.One * look.Scale;
         p.Figure.Show(StreetPeople.Skin(look));
-        p.Bag.Mesh = StreetPeople.Bag(look.Bag, look.BagColour);
         p.Frame = -1;
         p.Skinned = false;
-        p.Figure.Visible = p.Far.Visible = p.Bag.Visible = false;
+        p.Figure.Visible = p.Far.Visible = false;
         p.PosedAt = double.NegativeInfinity;
         p.StoodPosed = false;
         p.Phase = (float)_rng.NextDouble();
@@ -213,7 +251,7 @@ public partial class Traffic
                 Ease(g.People[1].Root, g.Want1, dt);
             }
             for (int i = 0; i < g.Count; i++)
-                if (DrawPerson(g.People[i], m.Speed, d, dt)) skinned++;
+                if (DrawPerson(g.People[i], m.Speed, d, dt, m.Gazing)) skinned++;
         }
         _skinnedCount = skinned;
         if (WalkerLog && _now - _walkerLogAt > 5.0) LogWalkers(eye, camera);
@@ -262,8 +300,10 @@ public partial class Traffic
     }
 
     /// <summary>One person this tick (see <see cref="DrawWalkers"/>): true when it is skinned.</summary>
-    private bool DrawPerson(Person p, float speed, float d, float dt)
+    private bool DrawPerson(Person p, float speed, float d, float dt, bool gazing = false)
     {
+        // dressed under another style (its mesh is that style's): the same person again in this one's
+        if (p.Look.Detail != HumanMeshBuilder.FigureDetail) Place(p, p.Look.InStyle(), p.LookIndex);
         var look = p.Look;
         // its own legs' speed: a small figure's stride is shorter (no-slip at the walker's pace)
         float legs = speed / look.Scale;
@@ -271,8 +311,6 @@ public partial class Traffic
         bool shown = d < PeopleDrawn;
         if (p.Root.Visible != shown) p.Root.Visible = shown;
         if (!shown) return false;
-        bool bag = look.Bag != StreetBag.None && d < BagRange;
-        if (p.Bag.Visible != bag) p.Bag.Visible = bag;
         // near (with a margin either way, so one at the edge does not flicker), or far with no frames baked yet
         bool near = d < (p.Skinned ? _skinnedRange + 3f : _skinnedRange);
         if (!near && !StreetPeople.HasFrames(look))
@@ -297,11 +335,13 @@ public partial class Traffic
                 p.StoodPosed = false;
             }
             bool standing = legs < HumanMeshBuilder.StandingSpeed;
+            // a walker that stopped for the northern lights looks up at them (#2945); its head comes down as it walks on
+            Aurora.Stargazers.LookUp(p.Figure, gazing ? 1f - legs / 0.8f : 0f, dt);
             if (standing)
             {
                 if (!p.StoodPosed)
                 {
-                    HumanMeshBuilder.PoseStride(p.Figure, 0f, 0f);
+                    HumanMeshBuilder.PoseStride(p.Figure, 0f, 0f, bearing: look.Bearing);
                     p.StoodPosed = true;
                 }
                 return true;
@@ -310,7 +350,7 @@ public partial class Traffic
             // within SmoothRange every tick; further a few times a second
             if (d > SmoothRange && _now - p.PosedAt < 1.0 / MidPoseHz) return true;
             p.PosedAt = _now;
-            HumanMeshBuilder.PoseStride(p.Figure, legs, p.Phase);
+            HumanMeshBuilder.PoseStride(p.Figure, legs, p.Phase, bearing: look.Bearing);
             return true;
         }
         if (p.Skinned)

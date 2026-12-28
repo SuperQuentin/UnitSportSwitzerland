@@ -139,4 +139,24 @@ public class BridgeBuilderTests
         float free = BridgeBuilder.DepthOf(Tile(deck), deck, Lift, (_, _) => 0f);
         Assert.True(free > depth);
     }
+
+    /// <summary>A deck lies a little over its road: its free ends slope into the ground, or nobody on foot gets onto a footbridge (#2999).</summary>
+    [Fact]
+    public void A_decks_free_ends_slope_down_and_one_that_goes_on_does_not()
+    {
+        Vector3 a = new(0, 5, 0), b = new(20, 5, 0), c = new(40, 5, 0), half = new(0, 0, 1.1f);
+        List<Vector3> Slopes(Vector3 from, Vector3 to, params Vector3[] ends)
+        {
+            var faces = new List<Vector3>();
+            BridgeBuilder.EndSlopes([from, to], [from - half, to - half], [from + half, to + half], ends, faces);
+            return faces;
+        }
+        var one = Slopes(a, b, a, b);
+        Assert.Equal(12, one.Count);
+        Assert.Equal(-BridgeBuilder.ApronLength, one.Min(v => v.X), 3);
+        Assert.Equal(20 + BridgeBuilder.ApronLength, one.Max(v => v.X), 3);
+        Assert.All(one, v => Assert.Equal(v.X is < -0.1f or > 20.1f ? 5 - BridgeBuilder.ApronDrop : 5, v.Y, 3));
+        // only at the end where the next deck does not go on
+        Assert.All(Slopes(a, b, a, b, b, c), v => Assert.True(v.X <= 0));
+    }
 }

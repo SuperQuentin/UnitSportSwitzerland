@@ -113,7 +113,7 @@ public partial class QuestTracker : CanvasLayer
         _title.Text = def.Title;
         _title.AddThemeColorOverride("font_color", def.Story != null ? UiTheme.Story : UiTheme.Amber);
         bool outside = def.Story != null && state.Outside;
-        _step.Text = outside ? "Back to the mission area, or it ends" : step.Count > 1 ? $"{step.Line}  {state.Count}/{step.Count}" : step.Line;
+        _step.Text = outside ? "Back to the mission area, or it ends" : step.Count > 1 ? $"{step.LineFor(Adventure.Story.StoryService.Knows)}  {state.Count}/{step.Count}" : step.LineFor(Adventure.Story.StoryService.Knows);
         _step.AddThemeColorOverride("font_color", outside ? UiTheme.Warn : UiTheme.Text);
         _farIn = 0;
     }
@@ -125,7 +125,7 @@ public partial class QuestTracker : CanvasLayer
         {
             var js = jd.Steps[joined.Step];
             _title.Text = joined.HostName.Length > 0 ? $"Helping {joined.HostName}: {jd.Title}" : $"Helping: {jd.Title}";
-            _step.Text = js.Count > 1 ? $"{js.Line}  {joined.Count}/{js.Count}" : js.Line;
+            _step.Text = js.Count > 1 ? $"{js.LineFor(Adventure.Story.StoryService.Knows)}  {joined.Count}/{js.Count}" : js.LineFor(Adventure.Story.StoryService.Knows);
         }
         else if (_story?.Next is { } next)
         {
@@ -141,10 +141,10 @@ public partial class QuestTracker : CanvasLayer
 
     public override void _Process(double delta)
     {
-        // the story's service comes after the tracker (ClientWorld.AddStory): bound once it is there
+        // the story's service comes after the tracker (AdventureClient): bound once it is there
         if (_story != Adventure.Story.StoryService.Instance) BindStory(Adventure.Story.StoryService.Instance);
         var me = _me();
-        bool busy = Permissions.InMatch || GameShell.Instance?.MenuOpen == true || Adventure.Story.StoryDialogue.Instance?.IsOpen == true || me is { Speed: > BusySpeed };
+        bool busy = Permissions.InMatch || GameShell.Instance?.MenuOpen == true || Adventure.Story.StoryDialogue.Instance is { IsOpen: true, Overhears: false } || Phone.PhoneController.PictureUp || me is { Speed: > BusySpeed };
         float want = _has && !busy ? 1f : 0f;
         var m = _panel.Modulate;
         if (!Mathf.IsEqualApprox(m.A, want))

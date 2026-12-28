@@ -16,6 +16,31 @@ namespace UnitSport.Terrain;
 /// </summary>
 public static class BridgeBuilder
 {
+    /// <summary>The slope that collides at a deck's free end, metres: as far as the end may hang over the ground and still be walked onto.</summary>
+    public const float ApronLength = 1.4f, ApronDrop = 0.6f;
+
+    /// <summary>
+    /// Where no other deck goes on, a slope down into the ground, for collision only: a deck's lift over its road and a few centimetres of the
+    /// data are more than a foot climbs (#2999).
+    /// </summary>
+    /// <param name="ends">Both ends of every deck of the tile, this one's too.</param>
+    public static void EndSlopes(IReadOnlyList<Vector3> line, Vector3[] left, Vector3[] right, IReadOnlyList<Vector3> ends, List<Vector3> faces)
+    {
+        int n = line.Count;
+        foreach (var (end, before) in new[] { (0, 1), (n - 1, n - 2) })
+        {
+            int met = 0;
+            foreach (var p in ends) if (p.DistanceSquaredTo(line[end]) < 0.25f) met++;
+            var away = line[end] - line[before];
+            away.Y = 0;
+            if (met > 1 || away.LengthSquared() < 1e-8f) continue;
+            var down = away.Normalized() * ApronLength + Vector3.Down * ApronDrop;
+            var (l, r) = (left[end], right[end]);
+            faces.Add(l); faces.Add(r); faces.Add(l + down);
+            faces.Add(r); faces.Add(r + down); faces.Add(l + down);
+        }
+    }
+
     /// <summary>Ground height at a tile-local (x, z), or null where none is known.</summary>
     public delegate float GroundAt(float x, float z);
 
@@ -119,7 +144,7 @@ public static class BridgeBuilder
         var decks = new List<Deck>();
         foreach (var seg in tile.Segments)
         {
-            if ((seg.Flags & RoadFlags.Bridge) == 0 || seg.PointCount < 2) continue;
+            if ((seg.Flags & RoadFlags.Bridge) == 0 || seg.PointCount < 2 || seg.Slab < 0) continue;
             var kind = KindOf(seg);
             if (kind == Kind.Plain) continue;
             decks.Add(MakeDeck(tile, seg, kind, lift));
@@ -296,6 +321,8 @@ public static class BridgeBuilder
                 if (Near(o, deck.Line[i], o.Half + 1f) is { } y)
                     clear = Math.Min(clear, deck.Line[i].Y - y);
         if (clear < float.MaxValue) depth = Math.Clamp(clear - Clearance, 0.6f, depth);
+        float edge = motorway ? EdgeDepthMotorway : EdgeDepthRoad;
+        if (deck.Seg.Slab > 0) (depth, edge) = (Math.Min(depth, deck.Seg.Slab), Math.Min(edge, deck.Seg.Slab));
 
         float beam = motorway ? EdgeBeamMotorway : EdgeBeamRoad;
         float half = deck.Seg.Width * 0.5f;
@@ -303,7 +330,7 @@ public static class BridgeBuilder
         // a box about half the deck's width under a wide deck; a narrow deck is all rib
         float boxTop = Math.Max(deckHalf * 0.5f, Math.Min(deckHalf - 0.6f, 1.6f));
         float boxBottom = Math.Max(boxTop * 0.6f, boxTop - depth * 0.25f);
-        return new Section(deck.S.Kind, half, beam, motorway ? EdgeDepthMotorway : EdgeDepthRoad, depth, boxTop, boxBottom, span);
+        return new Section(deck.S.Kind, half, beam, edge, depth, boxTop, boxBottom, span);
     }
 
     /// <summary>The height of an obstacle's line where it passes within <paramref name="reach"/> of p, in plan.</summary>

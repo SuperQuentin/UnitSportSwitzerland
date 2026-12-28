@@ -26,6 +26,8 @@ public partial class VehicleBody
     private readonly List<PhysicsBody3D> _carrierBodies = new();
     private float _carrierLook;
 
+    /// <summary>For checks: following its carrier now, not looking for it.</summary>
+    internal bool Hooked => _carrierHost != null;
     /// <summary>For checks: where it stands in its carrier's section frame.</summary>
     public Vector3 CarrierPos => _carrierPos;
     /// <summary>The carrier's section it stands in (a boat on the trailer behind a truck, #463).</summary>

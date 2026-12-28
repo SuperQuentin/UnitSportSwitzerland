@@ -322,6 +322,10 @@ public partial class RadioBody : RigidBody3D, IOriginShiftAware, IInterestEntity
     /// </summary>
     public Vector3 KeyPosition => GlobalTransform * new Vector3(-0.045f, 0.06f, -(BodyD * 0.5f + 0.012f));
 
+    /// <summary>The bar (as <see cref="BeatOf"/> counts them) a section starting at <paramref name="t"/> s begins on: the analyser snaps starts to bars.</summary>
+    public static int BarOf(Audio.Cd.CdInfo cd, float t) =>
+        (int)Math.Round(((t - cd.BeatOffset) * cd.Bpm / 60.0 - (cd.Analysis?.Downbeat ?? 0)) / 4.0);
+
     /// <summary>
     /// The CD's section at bar <paramref name="bar"/> (counted as <see cref="BeatOf"/> counts them),
     /// for picking dance moves (#728): its kind and number, whether it runs on through the two move
@@ -341,9 +345,8 @@ public partial class RadioBody : RigidBody3D, IOriginShiftAware, IInterestEntity
         if (cd.Analysis is not { SectionStarts.Length: > 0 } a) return new Avatar.DanceSlotMusic(1, 0, false, bpm, feel);
         var kind = CdAnalysisRuntime.SectionAt(cd, barTime, out int index);
         // the analyser snaps section starts to bar starts: round to the bar
-        int BarOf(float t) => (int)Math.Round(((t - cd.BeatOffset) / spb - down) / 4.0);
-        if (index > 0) sectionStart = BarOf(a.SectionStarts[index]);
-        int end = index + 1 < a.SectionStarts.Length ? BarOf(a.SectionStarts[index + 1]) : int.MaxValue;
+        if (index > 0) sectionStart = BarOf(cd, a.SectionStarts[index]);
+        int end = index + 1 < a.SectionStarts.Length ? BarOf(cd, a.SectionStarts[index + 1]) : int.MaxValue;
         bool fits = sectionStart <= slotStart && end - slotStart >= 2 * Avatar.HumanMeshBuilder.BarsPerMove;
         return new Avatar.DanceSlotMusic((int)kind, index, fits, bpm, feel);
     }

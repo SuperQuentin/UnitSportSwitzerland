@@ -14,13 +14,18 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
 
     private Task<LeafStand?> Stand(CubeKey leaf, CancellationToken ct) => Task.Run(() => stands(leaf), ct);
 
+    /// <summary>A leaf's whole stand-in by its name; null for a real tile, or a leaf that is not there.</summary>
+    public async Task<LeafStand?> StandAsync(TileId id, CancellationToken ct = default) => LeafStandIn.TryLeaf(id, out var leaf) ? await Stand(leaf, ct) : null;
+
     public Task<TerrainManifest> LoadManifestAsync(CancellationToken ct = default) => Inner.LoadManifestAsync(ct);
 
+    // the grid the leaf's buildings were planned on (LeafStand.PlanGrid, #2673): what loads a tile by its name plans its doors
+    // again, and finds the leaf's own; it differs from the walked ground only on paving the grade moved, never at a facade's foot
     public async Task<ChunkGrid?> LoadChunkAsync(TileId id, CancellationToken ct = default) =>
-        LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.Grid : await Inner.LoadChunkAsync(id, ct);
+        LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.PlanGrid : await Inner.LoadChunkAsync(id, ct);
 
     public async Task<ChunkGrid?> LoadCoarseChunkAsync(TileId id, CancellationToken ct = default) =>
-        LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.Grid.Decimate(ChunkFormat.CoarseStride) : await Inner.LoadCoarseChunkAsync(id, ct);
+        LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.PlanGrid.Decimate(ChunkFormat.CoarseStride) : await Inner.LoadCoarseChunkAsync(id, ct);
 
     public async Task<RoadTile?> LoadRoadsAsync(TileId id, CancellationToken ct = default) =>
         LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.Roads : await Inner.LoadRoadsAsync(id, ct);
@@ -52,8 +57,28 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
     public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) => Inner.LoadAirportsAsync(ct);
     public Task<IReadOnlyList<Format.Airports.AirportSite>> LoadAirportSitesAsync(CancellationToken ct = default) => Inner.LoadAirportSitesAsync(ct);
 
-    public Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default) =>
-        LeafStandIn.IsStandIn(id) ? Task.FromResult<AddressTile?>(null) : Inner.LoadAddressesAsync(id, ct);
+    /// <summary>A leaf's addresses (#2707, <see cref="AddressesOnLeaf"/>): its own section's, else the region's LV95 files' beneath; a real tile's from beneath.</summary>
+    public async Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default) =>
+        (await LeafAddressesAsync(id, definite: false, ct).ConfigureAwait(false)).Tile;
+
+    /// <summary>
+    /// The same as a definite answer (#2712): a leaf's own section is known; read from the LV95 files beneath, it is known
+    /// only when every one of them is, so an earth client never takes a lost fetch for a leaf without doors.
+    /// </summary>
+    public Task<AddressAnswer> LoadAddressesDefiniteAsync(TileId id, CancellationToken ct = default) =>
+        LeafAddressesAsync(id, definite: true, ct);
+
+    private async Task<AddressAnswer> LeafAddressesAsync(TileId id, bool definite, CancellationToken ct)
+    {
+        if (!LeafStandIn.TryLeaf(id, out var leaf))
+            return definite ? await Inner.LoadAddressesDefiniteAsync(id, ct).ConfigureAwait(false)
+                : new(await Inner.LoadAddressesAsync(id, ct).ConfigureAwait(false), true);
+        if ((await Task.Run(() => leaves(leaf), ct).ConfigureAwait(false))?.Addresses is { } own)
+            return new(AddressesOnLeaf.OfSection(leaf, own), true);
+        var on = await Task.Run(() => new SourceOnLeaf(LeafFrames.Swiss, leaf, Lv95Source.Instance), ct).ConfigureAwait(false);
+        return await AddressesOnLeaf.FromFilesAsync(on, async t => definite ? await Inner.LoadAddressesDefiniteAsync(t, ct).ConfigureAwait(false)
+            : new(await Inner.LoadAddressesAsync(t, ct).ConfigureAwait(false), true)).ConfigureAwait(false);
+    }
 
     public Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default) =>
         LeafStandIn.IsStandIn(id) ? Task.FromResult<List<FieldPolygon>?>(null) : Inner.LoadFieldsAsync(id, ct);

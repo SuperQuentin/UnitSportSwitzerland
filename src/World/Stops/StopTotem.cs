@@ -20,7 +20,7 @@ public partial class StopTotem : Node3D
     /// <summary>The name and badges read from this far (m); the paper timetable's small print from <see cref="PaperRange"/>.</summary>
     public const float TextRange = 60f, PaperRange = 25f;
 
-    private const float Face = Depth * 0.5f;
+    private const float Face = Depth * 0.5f, Layer = StopFurniture.Layer;
 
     private static readonly Color Column = new(0.90f, 0.90f, 0.88f), Base = new(0.30f, 0.31f, 0.33f),
         Frame = new(0.24f, 0.25f, 0.27f), Paper = new(0.97f, 0.97f, 0.94f), Ink = new(0.08f, 0.08f, 0.09f);
@@ -63,8 +63,8 @@ public partial class StopTotem : Node3D
         if (board.Platform.Length > 0)
         {
             // the platform's letter in a white square on the band's right
-            parts.Add(new(new Vector3(Width * 0.5f - 0.07f, 2.68f, Face + 0.008f), new Vector3(0.09f, 0.09f, 0.004f), Column));
-            labels.Add(Text(board.Platform, new Vector3(Width * 0.5f - 0.07f, 2.68f, Face + 0.012f), 0.07f, Ink, TextRange, bold: true));
+            parts.Add(new(new Vector3(Width * 0.5f - 0.07f, 2.68f, Face + 0.005f + Layer * 0.5f), new Vector3(0.09f, 0.09f, Layer), Column));
+            labels.Add(Text(board.Platform, new Vector3(Width * 0.5f - 0.07f, 2.68f, Face + 0.007f + Layer), 0.07f, Ink, TextRange, bold: true));
         }
 
         // the stop's name under the band, shrunk to fit the column
@@ -91,16 +91,16 @@ public partial class StopTotem : Node3D
         float caseTop = board.Display ? 1.62f : 2.12f, caseH = 0.66f;
         float cy = caseTop - caseH * 0.5f;
         parts.Add(new(new Vector3(0, cy, Face + 0.012f), new Vector3(0.40f, caseH, 0.024f), Frame));
-        parts.Add(new(new Vector3(0, cy, Face + 0.025f), new Vector3(0.36f, caseH - 0.04f, 0.003f), Paper));
-        float z = Face + 0.03f;
+        parts.Add(new(new Vector3(0, cy, Face + 0.024f + Layer * 0.5f), new Vector3(0.36f, caseH - 0.04f, Layer), Paper));
+        float z = Face + 0.026f + Layer;   // the print, 2 mm over the sheet
         labels.Add(Text("Abfahrt · Départ · Partenza", new Vector3(0, caseTop - 0.05f, z), 0.018f, Ink, PaperRange, bold: true));
         float rowH = Math.Min(0.07f, (caseH - 0.12f) / Math.Max(1, paper.Count));
         for (int i = 0; i < paper.Count; i++)
         {
             var (line, destination, minutes) = paper[i];
             float y = caseTop - 0.1f - rowH * (i + 0.5f);
-            parts.Add(new(new Vector3(-0.15f, y, z - 0.001f), new Vector3(0.04f, rowH * 0.6f, 0.003f), Hex(line.Colour, band)));
-            labels.Add(Text(line.Number, new Vector3(-0.15f, y, z + 0.002f), rowH * 0.36f, Hex(line.TextColour, Colors.White), PaperRange, bold: true));
+            parts.Add(new(new Vector3(-0.15f, y, z - 0.002f + Layer * 0.5f), new Vector3(0.04f, rowH * 0.6f, Layer), Hex(line.Colour, band)));
+            labels.Add(Text(line.Number, new Vector3(-0.15f, y, z + Layer), rowH * 0.36f, Hex(line.TextColour, Colors.White), PaperRange, bold: true));
             labels.Add(Text(destination, new Vector3(-0.12f, y + rowH * 0.16f, z), rowH * 0.28f, Ink, PaperRange, HorizontalAlignment.Left));
             labels.Add(Text(minutes, new Vector3(-0.12f, y - rowH * 0.18f, z), rowH * 0.24f, Ink, PaperRange, HorizontalAlignment.Left));
         }

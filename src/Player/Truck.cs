@@ -241,6 +241,12 @@ public sealed partial class Truck : Rideable, IEngined, IBed
         get => (DoorsOpen & TipBit) != 0;
         set => DoorsOpen = (byte)(value ? DoorsOpen | TipBit : DoorsOpen & ~TipBit);
     }
+    /// <summary>Its work goes on while it drives (#3163): the water, the blade.</summary>
+    public bool WorksMoving => Spec.Body is TruckBody.Monitor or TruckBody.Blade;
+    /// <summary>A fire engine's water is on, and where it goes (<see cref="Airports.Ramp.WaterAim"/>): in the pose where a tipper has its pallet.</summary>
+    public bool Sprays => Spec.Body == TruckBody.Monitor && Tipped;
+    public int Aim { get; set; }
+
     // ---- a pallet in a tipper's body (#615) -------------------------------------------------------
     public bool HasBed => Spec.Body == TruckBody.Tipper;
     /// <summary>A tipper's pallet: in its pose and parked flags where a bus keeps its destination (a tipper has none), two bits more above the throttle.</summary>
@@ -337,6 +343,11 @@ public sealed partial class Truck : Rideable, IEngined, IBed
                 var (ex, ey, eat) = Avatar.ArmyMeshBuilder.Eye(Spec);
                 return new Vector3(ex, ey, -(Train.Bodies[0].CgAt - eat));
             }
+            if (Spec.Class == HeavyClass.Airfield)
+            {
+                var (ex, ey, eat) = Airports.Ramp.RampModels.DriveEye(Kind);
+                return new Vector3(ex, ey, -(Train.Bodies[0].CgAt - eat));
+            }
             var (y, at) = Spec.Class switch
             {
                 HeavyClass.Tractor => (2.55f, 1.25f),
@@ -357,6 +368,7 @@ public sealed partial class Truck : Rideable, IEngined, IBed
     {
         HeavyClass.Pickup or HeavyClass.Offroader => 1.8f,
         HeavyClass.Transporter => 2.3f,
+        HeavyClass.Airfield => Airports.Ramp.RampModels.DriveEye(Kind).Y,
         HeavyClass.FarmTractor => Avatar.FarmMeshBuilder.TractorEyeY,
         HeavyClass.Combine => Avatar.FarmMeshBuilder.CombineEyeY,
         _ => 2.6f,
@@ -396,6 +408,14 @@ public sealed partial class Truck : Rideable, IEngined, IBed
         {
             if (Spec.Class == HeavyClass.Pickup) return PickupHull;
             if (Spec.Farm) return FarmHull;
+            if (Spec.Class == HeavyClass.Airfield)
+            {
+                if (Airports.Ramp.RampModels.DriveStep(Kind) is not { } step) return null;
+                var a = Spec.Sections[0];
+                float back = Train.Bodies[0].CgAt;
+                return (new Aabb(new Vector3(-a.Width * 0.5f, 0f, -back), new Vector3(a.Width, step.Low, a.Length)),
+                    new Aabb(new Vector3(-a.Width * 0.5f, step.Low, step.From - back), new Vector3(a.Width, step.High - step.Low, step.To - step.From)));
+            }
             if (Spec.Class != HeavyClass.Tractor) return null;
             var s = Spec.Sections[0];
             float cg = Train.Bodies[0].CgAt, cab = 2.35f;
@@ -436,6 +456,7 @@ public sealed partial class Truck : Rideable, IEngined, IBed
                 HeavyClass.Offroader or HeavyClass.Transporter => Avatar.ArmyMeshBuilder.DoorAt(Spec.Class),
                 HeavyClass.FarmTractor => Avatar.FarmMeshBuilder.TractorDoorAt,
                 HeavyClass.Combine => Avatar.FarmMeshBuilder.CombineDoorAt,
+                HeavyClass.Airfield => Airports.Ramp.RampModels.DriveDoor(Kind),
                 _ => 1.4f,
             };
             return new Vector3((IsBus ? 1f : -1f) * (s.Width * 0.5f + 0.4f), 0f, -(Train.Bodies[0].CgAt - at));
@@ -443,7 +464,7 @@ public sealed partial class Truck : Rideable, IEngined, IBed
     }
     public override bool ExitLeft => !IsBus;
 
-    public override (Vector3 Centre, Vector3 Size) ParkedBox => Solid(Measured((Kind, "s0"), _ => HeavyRig.Create(Spec, 0, 0.5f)), 0);
+    public override (Vector3 Centre, Vector3 Size) ParkedBox => Solid(Measured((Kind, "s0"), _ => HeavyRig.Create(Spec, 0, 0.5f, plain: true)), 0);
 
     /// <summary>What the body may stand out past its spec width (rubbing strips, wheel nuts), m.</summary>
     private const float BodyFlare = 0.05f;
@@ -473,14 +494,28 @@ public sealed partial class Truck : Rideable, IEngined, IBed
     }
 
     /// <summary>The rig of section <paramref name="k"/> of this train.</summary>
-    public HeavyRig SectionRig(int k) => k < OwnSections
-        ? HeavyRig.Create(Spec, k, Load)
-        : HeavyRig.CreateTrailer(Trailer!, k - OwnSections, TrailerCatalog.Load(TrailerCode));
+    public HeavyRig SectionRig(int k) => SectionRig(k, plain: false);
+
+    private HeavyRig SectionRig(int k, bool plain) => k < OwnSections
+        ? HeavyRig.Create(Spec, k, Load, plain: plain)
+        : HeavyRig.CreateTrailer(Trailer!, k - OwnSections, TrailerCatalog.Load(TrailerCode), plain: plain);
+
+    /// <summary>Section <paramref name="k"/>'s two hull boxes, as <see cref="HitBoxes"/>, in its <see cref="SectionRig"/>'s space.</summary>
+    public (Aabb Lower, Aabb Upper) SectionBoxes(int k) => k < OwnSections
+        ? Split((Kind, k, Load), () => SectionRig(k, plain: true))
+        : Split(("trailer", TrailerCatalog.Index(TrailerCode), k - OwnSections, TrailerCatalog.Load(TrailerCode)), () => SectionRig(k, plain: true));
+
+    protected override (object?, System.Func<Node3D>)? PlainBody(bool parked)
+    {
+        if (!parked) return ((Kind, "driven", Load), () => HeavyRig.Create(Spec, 0, Load, HumanPalette.Default, plain: true));
+        // a train stands at its own angles, a farm machine with its tools as they were left: measured each time
+        return Train.Count > 1 || Spec.Farm ? (null, () => Parked(plain: true)) : ((Kind, "parked", Load), () => Parked(plain: true));
+    }
 
     /// <summary>The bounds of section <paramref name="k"/>'s rig in its own node space, measured once.</summary>
     public (Vector3 Centre, Vector3 Size) SectionBox(int k) => k < OwnSections
-        ? Solid(Measured((Kind, k), _ => HeavyRig.Create(Spec, k, 0.5f)), k)
-        : Measured(("trailer", TrailerCatalog.Index(TrailerCode), k - OwnSections), _ => HeavyRig.CreateTrailer(Trailer!, k - OwnSections, 1f));
+        ? Solid(Measured((Kind, k), _ => HeavyRig.Create(Spec, k, 0.5f, plain: true)), k)
+        : Measured(("trailer", TrailerCatalog.Index(TrailerCode), k - OwnSections), _ => HeavyRig.CreateTrailer(Trailer!, k - OwnSections, 1f, plain: true));
 
     public override Node3D BuildVisual(int riderIndex, Avatar.Outfit outfit = default) => HeavyRig.Create(Spec, 0, Load, HumanPalette.ForRider(riderIndex) with { Outfit = outfit });
 
@@ -551,13 +586,15 @@ public sealed partial class Truck : Rideable, IEngined, IBed
     public override Vector3 SeatPosition(int i) => Seats[i].Section == 0 ? Seats[i].Hip : NodeLocal(Seats[i].Section) * Seats[i].Hip;
 
     /// <summary>Parked: every section, posed at the angles it was left at.</summary>
-    public override Node3D BuildParkedVisual(int riderIndex)
+    public override Node3D BuildParkedVisual(int riderIndex) => Parked(plain: false);
+
+    private Node3D Parked(bool plain)
     {
-        var root = HeavyRig.Create(Spec, 0, Load);
+        var root = HeavyRig.Create(Spec, 0, Load, plain: plain);
         DressFarm(root, 0);
         for (int k = 1; k < Train.Count; k++)
         {
-            var rig = SectionRig(k);
+            var rig = SectionRig(k, plain);
             rig.Name = $"Section{k}";
             rig.Transform = NodeLocal(k);
             DressFarm(rig, k);
@@ -574,6 +611,12 @@ public sealed partial class Truck : Rideable, IEngined, IBed
             float cg = Train.Bodies[0].CgAt, from = Avatar.FarmMeshBuilder.HeaderFrom, to = Avatar.FarmMeshBuilder.HeaderTo;
             yield return (Transform3D.Identity, new Vector3(0f, 1f, -cg + (from + to) * 0.5f),
                 new Vector3(Avatar.FarmMeshBuilder.HeaderWidth, 2f, to - from));
+        }
+        // a plough's blade across the front (#3163), carried or down
+        if (Spec.Body == TruckBody.Blade)
+        {
+            var (at, half, deep) = Airports.Ramp.RampModels.DriveBlade;
+            yield return (Transform3D.Identity, new Vector3(0f, 0.95f, -Train.Bodies[0].CgAt + at), new Vector3(half * 2f, 1.2f, deep * 2f));
         }
         for (int k = 1; k < Train.Count; k++)
         {
@@ -717,7 +760,8 @@ public sealed partial class Truck : Rideable, IEngined, IBed
         // that (a passenger's button, #162) stays open, at their own risk
         bool moving = motion.Speed > 1.5f;
         // a farm machine's kneel is its implement or header (#494): it works on the move
-        if (moving && !_pulledAway && !Spec.Farm) { DoorsOpen = 0; Kneeling = false; }
+        // a fire engine sprays and a plough ploughs on the move (#3163)
+        if (moving && !_pulledAway && !Spec.Farm && !WorksMoving) { DoorsOpen = 0; Kneeling = false; }
         _pulledAway = moving;
     }
 
@@ -751,10 +795,13 @@ public sealed partial class Truck : Rideable, IEngined, IBed
             Spec.Body == TruckBody.Mixer && !EngineRunning ? -1f : Rpm01, PackFlags());
 
     public int PackFlags() => (Braking ? PoseBrake : 0) | (Headlights ? PoseLights : 0) | (Reversing ? PoseReverse : 0)
-        | (Kneeling ? PoseKneel : 0) | ((DoorsOpen & 15) << PoseDoorShift) | (HasBed ? BedBits(BedLoad) : (Destination & 0xFF) << PoseDestShift)
+        | (Kneeling ? PoseKneel : 0) | ((DoorsOpen & 15) << PoseDoorShift) | (HasBed ? BedBits(BedLoad) : Spec.Body == TruckBody.Monitor ? BedBits(Aim) : (Destination & 0xFF) << PoseDestShift)
         | (Mathf.RoundToInt(Mathf.Clamp(ThrottlePedal, 0f, 1f) * PoseThrottleSteps) << PoseThrottleShift)
         // a combine's grain tank (#494), where a bus has its destination: sacks and crop
         | (Spec.TankItems > 0 ? Farming.MachineLoad.TankFlags(Tank) : 0);
+
+    /// <summary>What it is parked with: no brake and no reversing lamp; a fire engine's water stops with its driver gone (#3163).</summary>
+    public int ParkedFlags => PackFlags() & ~(PoseBrake | PoseReverse) & ~(Spec.Body == TruckBody.Monitor ? TipBit << PoseDoorShift : 0);
 
     /// <summary>Whether a truck's published pose has its work bit up: the tipper's body, the mixer's discharge (#613).</summary>
     public static bool TippedInPose(Vector4 pose) => ((Mathf.RoundToInt(pose.W) >> PoseDoorShift) & TipBit) != 0;
@@ -766,7 +813,8 @@ public sealed partial class Truck : Rideable, IEngined, IBed
         _remoteReverse = (flags & PoseReverse) != 0;
         Kneeling = (flags & PoseKneel) != 0;
         DoorsOpen = (byte)((flags >> PoseDoorShift) & 15);
-        Destination = HasBed || Spec.TankItems > 0 ? 0 : (flags >> PoseDestShift) & 0xFF;
+        Aim = Spec.Body == TruckBody.Monitor ? BedInFlags(flags) : 0;
+        Destination = HasBed || Spec.TankItems > 0 || Spec.Body == TruckBody.Monitor ? 0 : (flags >> PoseDestShift) & 0xFF;
         BedLoad = HasBed ? BedInFlags(flags) : 0;
         if (Spec.TankItems > 0) SetTank(Farming.MachineLoad.TankFromFlags(flags), keepPartial: true);
         ThrottlePedal = ((flags >> PoseThrottleShift) & PoseThrottleSteps) / (float)PoseThrottleSteps;
@@ -829,6 +877,7 @@ public sealed partial class Truck : Rideable, IEngined, IBed
         rig.DoorsOpen = DoorsOpen;
         rig.Kneeling = Kneeling;
         rig.Tipped = Tipped;
+        rig.Aim = Aim;
         if (k == 0) rig.BedLoad = BedLoad;
         rig.Discharging = Discharging;
         rig.Destination = DestinationText;

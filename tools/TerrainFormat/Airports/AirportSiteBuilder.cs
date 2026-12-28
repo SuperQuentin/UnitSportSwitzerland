@@ -155,6 +155,9 @@ public static class AirportSiteBuilder
             var others = site.Stands.Where(o => o.Apron == s.Apron && o.Apron != null && sized.GetValueOrDefault(o)).Select(o => o.Size).Order().ToList();
             s.Size = others.Count > 0 ? others[others.Count / 2] : Min(largest, AircraftCode.B);
         }
+        // sized beside them first: a neighbour does not grow into where a building stands
+        site.Stands.RemoveAll(s => StandRules.UnderBuilding(s, survey, site.Buildings));
+        StandRules.WidenMiddles(site.Stands, largest);
         ApronUses(site);
         SiteIds.Assign(site.Stands, "stand");
         StandRules.FindOverlaps(site.Stands);
@@ -163,6 +166,8 @@ public static class AirportSiteBuilder
         site.Landside.Kerbs = LandsideRules.Kerbs(features, site.Terminals, Airside);
         site.Landside.CarParks = LandsideRules.CarParks(features, site.Terminals, Airside);
         site.Landside.Stops = LandsideRules.Stops(features, site.Terminals);
+        site.Landside.Covers = Forecourts.Covers(features, site.Terminals, site.Landside.Kerbs);
+        if (survey.Ground is { } heights) SiteLevels.Fill(site, heights);
         site.Gates = StandRules.Gates(features.Where(AnyInside), site.Terminals, site.Stands, site.Landside.Kerbs);
         site.JetBridges = StandRules.JetBridges(features.Where(AnyInside), site.Terminals, site.Stands, site.Gates);
 

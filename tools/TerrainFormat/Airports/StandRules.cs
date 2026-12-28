@@ -113,11 +113,62 @@ public static class StandRules
         return room;
     }
 
+    /// <summary>
+    /// Lines painted in threes (#2987): two for an airliner of code C each, side by side, and between them one that overlaps both.
+    /// Beside those two it would add nothing for another C: it is there for one large aircraft instead of the two, and takes the largest
+    /// that stays within the room of the three and clear of the stands beyond them (half of either span and the clearance).
+    /// The sizes the rows gave come first; a stand is never made smaller, nor one whose size is tagged.
+    /// </summary>
+    public static void WidenMiddles(IReadOnlyList<SiteStand> stands, AircraftCode largest)
+    {
+        double own = Of(AircraftCode.C).Span + Of(AircraftCode.C).Clearance - Tolerance;
+        foreach (var s in stands)
+        {
+            if (s.Provenance != Provenance.Mapped || !s.IsInferred(nameof(SiteStand.Size))) continue;
+            var right = SitePoint.Dir(s.Heading + 90);
+            var ahead = SitePoint.Dir(s.Heading);
+            var row = new List<(double Side, SiteStand Stand)>();
+            foreach (var o in stands)
+            {
+                if (o == s || SiteGeometry.AngleBetween(s.Heading, o.Heading) > 45) continue;
+                var d = o.At - s.At;
+                if (Math.Abs(SiteGeometry.Dot(d, ahead)) <= 35) row.Add((SiteGeometry.Dot(d, right), o));
+            }
+            var near = row.Where(o => Math.Abs(o.Side) < own && o.Stand.Size >= AircraftCode.C).ToList();
+            // the pair: one to each side, with room for the two aircraft and not much more; within 8 m it is the same stand (Room)
+            double wide = (from l in near where l.Side <= -8 from r in near where r.Side >= 8 && r.Side - l.Side >= own && r.Side - l.Side < own * 1.5 select r.Side - l.Side).DefaultIfEmpty(0).Min();
+            if (wide <= 0) continue;
+            foreach (var c in Enum.GetValues<AircraftCode>())
+                if (c > s.Size && c <= largest && Of(c).Span <= wide + Of(AircraftCode.C).Span
+                    && row.All(o => Math.Abs(o.Side) < own || (Of(c).Span + Of(o.Stand.Size).Span) / 2 + Of(c).Clearance <= Math.Abs(o.Side) + Tolerance)) s.Size = c;
+        }
+    }
+
     /// <summary>A usual length for a code letter's largest aircraft, m.</summary>
     private static double LengthOf(AircraftCode code) => code switch
     {
         AircraftCode.A => 12, AircraftCode.B => 25, AircraftCode.C => 40, AircraftCode.D => 55, AircraftCode.E => 70, _ => 75,
     };
+
+    /// <summary>
+    /// Whether a measured building stands over the body of the aircraft a stand is for (#3068), so nothing can stand there today,
+    /// whatever is painted. The nose does not count (a finger or a canopy may reach over it), nor does a hangar: aircraft stand in those.
+    /// </summary>
+    public static bool UnderBuilding(SiteStand stand, SiteSurvey survey, IEnumerable<SiteBuilding> buildings)
+    {
+        if (survey.Roof == null || survey.Ground == null) return false;
+        double length = LengthOf(stand.Size);
+        var back = SitePoint.Dir(stand.Heading + 180);
+        var hangars = buildings.Where(b => b.Role == BuildingRole.Hangar).ToList();
+        int under = 0;
+        for (double d = length * 0.25; d <= length * 0.95; d += 2)
+        {
+            var p = stand.At + back * d;
+            // a roof lower than this is a kerb or a hut's edge; NaN (no roof, no ground) is no building
+            if (survey.Roof(p) - survey.Ground(p) > 2 && !hangars.Any(h => SiteGeometry.Contains(h.Outline, p))) under++;
+        }
+        return under >= 2;   // one sample is the raster's edge
+    }
 
     /// <summary>
     /// Fills <see cref="SiteStand.Excludes"/>: two stands whose aircraft would touch, body or wings, are never used together
@@ -227,7 +278,8 @@ public static class StandRules
         return walls.Count >= 3 ? walls : ring.ToList();
     }
 
-    private static List<SitePoint> Simplify(List<SitePoint> line, double tolerance)
+    /// <summary>A line without the points that lie on it to within a tolerance.</summary>
+    public static List<SitePoint> Simplify(List<SitePoint> line, double tolerance)
     {
         if (line.Count < 3) return line;
         int worst = 0;

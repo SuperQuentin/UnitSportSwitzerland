@@ -65,11 +65,29 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
 
     public AirportTerminals() : this(null, null!, _ => { }, true) { }
 
+    /// <summary>What this world's ground is drawn with: the slabs at the walls are a piece of it. A client's.</summary>
+    public Func<Material>? GroundMaterial { get; init; }
+
     /// <summary>Whether the networks were read.</summary>
     public static bool Loaded { get; private set; }
     /// <summary>Every terminal of the networks, planned or not.</summary>
     public static IReadOnlyList<TerminalPlace> Known { get; private set; } = [];
     public IReadOnlyDictionary<string, TerminalBuilding> Standing => _standing;
+
+    /// <summary>How the passengers of a stand get to its aircraft (#3102); through a bridge where nothing is known of it.</summary>
+    public UnitSport.Airports.People.GateWay WayTo(string airport, string stand)
+    {
+        foreach (var (key, b) in _standing) if (_stood[key].Site.Code == airport && b.Shape.Ways.TryGetValue(stand, out var way)) return way;
+        return UnitSport.Airports.People.GateWay.Bridged;
+    }
+    /// <summary>For the checks: every terminal of an airport stands, but for those no plan fits.</summary>
+    internal bool Whole(string code)
+    {
+        if (!Loaded) return false;
+        foreach (var p in Known)
+            if (p.Site.Code == code && !_standing.ContainsKey(p.Key) && !(Plans.TryGetValue(p, out var plan) && plan.IsCompletedSuccessfully && plan.Result == null)) return false;
+        return true;
+    }
 
     public override void _EnterTree()
     {
@@ -208,15 +226,17 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             if (stands) Leave(p.Key);
             if (plan.Result is not { } made) { TerminalGround.Remove(p.Key); continue; }
             // the data's own building goes as this one comes
-            TerminalGround.Add(p);
+            TerminalGround.Add(p, made.Shape.Plan);
             if (_laid.Add(p)) _changed?.Invoke(TerminalGround.Leaves(p, LeafFrames.LeafLevel));
-            var building = TerminalBuilding.Create(made.Shape, made.Shell, _solidOnly);
+            var building = TerminalBuilding.Create(made.Shape, made.Shell, _solidOnly, GroundMaterial?.Invoke());
             building.Name = p.Key;
-            building.Eyes = _eyes;
+            building.Eyes = EyesAcross;
+            building.Bridges.Frame = _origin;
+            foreach (var g in building.BusGates) g.Place = p;
             AddChild(building);
             building.GlobalTransform = Transform(p, made.Shape.Plan);
             (_standing[p.Key], _stood[p.Key]) = (building, p);
-            GD.Print($"[terminals] {p.Key} stands: {made.Shape.Plan.Outline.Area:F0} m2, {made.Shape.Plan.Gates.Count} gates, plan {made.Shape.Plan.Fingerprint():x16}{(_solidOnly ? ", solid only" : "")}");
+            GD.Print($"[terminals] {p.Key} stands: {made.Shape.Plan.Outline.Area:F0} m2, {made.Shape.Plan.Gates.Count} gates, {made.Shape.Bridges.Count} jet bridges, plan {made.Shape.Plan.Fingerprint():x16}{(_solidOnly ? ", solid only" : "")}");
         }
         // what a newer network no longer has, and the ground it had laid
         foreach (var key in _stood.Keys) if (!IsKnown(key)) Leave(key);
@@ -242,11 +262,55 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     {
         try
         {
-            if (TerminalPlanner.Plan(p.Input, out string why) is { } plan) return TerminalBuilding.Prepare(plan);
+            if (TerminalPlanner.Plan(p.Input, out string why) is { } plan) return TerminalBuilding.Prepare(plan, p, UnitSport.Airports.Bridges.SiteBridges.Of(p, plan));
             GD.Print($"[terminals] {p.Key} keeps its own building: {why}");
         }
         catch (Exception e) { GD.PushError($"[terminals] {p.Key}: {e}"); }
         return null;
+    }
+
+    /// <summary>
+    /// A terminal's plan whether it stands or not (a server stands them only round its bots), planned aside when first asked:
+    /// null until then. <paramref name="none"/>: no terminal fits its outline, there will never be one.
+    /// </summary>
+    public static TerminalPlan? PlanOf(TerminalPlace p, out bool none)
+    {
+        var plan = Plans.GetOrAdd(p, _ => TerminalBuilding.Aside(() => Planned(p)));
+        none = plan.IsCompleted && plan.Result == null;
+        return plan.IsCompleted ? plan.Result?.Shape.Plan : null;
+    }
+
+    // ---- pictures ----------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// How many rooms are still to be drawn round a camera (this world's): sections of the terminals within the distance they are
+    /// drawn at, and one for a terminal there that does not stand yet. Null when none is that near: a look at each airport's distance.
+    /// </summary>
+    public static int? RoomsMissing(Vector3 camera) => Instance?.Rooms(camera, null);
+
+    /// <summary>The same in words, for a log.</summary>
+    public static string RoomsStatus(Vector3 camera)
+    {
+        var words = new List<string>();
+        Instance?.Rooms(camera, words);
+        return string.Join(", ", words);
+    }
+
+    private int? Rooms(Vector3 camera, List<string>? words)
+    {
+        int? all = null;
+        foreach (var p in Known)
+        {
+            if (camera.DistanceTo(_origin.ToWorld(GlobalPos.FromEcef(p.Frame.Origin))) - p.Radius > TerminalBuilding.DrawM) continue;
+            int n;
+            if (_standing.TryGetValue(p.Key, out var building)) n = building.Undrawn(building.ToLocal(camera), TerminalBuilding.DrawM);
+            // (no terminal fits its outline: the data's own building stays)
+            else if (Plans.TryGetValue(p, out var plan) && plan.IsCompleted && plan.Result == null) continue;
+            else n = 1;
+            all = (all ?? 0) + n;
+            if (n > 0) words?.Add(building != null ? $"{p.Key} {n} sections to draw" : $"{p.Key} does not stand yet");
+        }
+        return all;
     }
 
     // ---- weather and sound -----------------------------------------------------------------------------------------------------
@@ -267,18 +331,21 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
 
     // ---- ways, for who walks by itself -----------------------------------------------------------------------------------------
 
-    /// <summary>The terminal a point (this world's) is in or within some metres of; null when none stands there.</summary>
+    /// <summary>The terminal a point (this world's) is in, else the nearest within some metres of it; null when none stands there.</summary>
     public (TerminalPlace Place, TerminalBuilding Building)? At(Vector3 world, float within = 0)
     {
+        string? best = null;
+        float near = float.MaxValue;
         foreach (var (key, b) in _standing)
         {
             var q = b.ToLocal(world);
             if (q.Y < -3 || q.Y > b.Shape.Plan.Height + 3) continue;
             var at = new Vector2(q.X, q.Z);
             var outline = b.Shape.Plan.Outline;
-            if (outline.Contains(at) || within > 0 && outline.EdgeDistance(at) <= within) return (_stood[key], b);
+            if (outline.Contains(at)) return (_stood[key], b);
+            if (within > 0 && outline.EdgeDistance(at) is var d && d <= within && d < near) (best, near) = (key, d);
         }
-        return null;
+        return best == null ? null : (_stood[best], _standing[best]);
     }
 
     /// <summary>
@@ -286,10 +353,13 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     /// travelators as anybody goes; empty when there is none. Some milliseconds to a tenth of a second: for a worker thread.
     /// </summary>
     public static List<(int Level, Vector2 At)> Way(TerminalPlan plan, int fromLevel, Vector2 from, int toLevel, Vector2 to) =>
-        Walks.GetValue(plan, p => new Lazy<TerminalWalk>(() => new TerminalWalk(p, lifts: false))).Value.From(fromLevel, from).Path(toLevel, to);
+        WalkOf(plan).From(fromLevel, from).Path(toLevel, to);
+
+    /// <summary>Where people walk in a plan, made once: a tenth of a second the first time, for a worker thread.</summary>
+    public static TerminalWalk WalkOf(TerminalPlan plan) => Walks.GetValue(plan, p => new Lazy<TerminalWalk>(() => new TerminalWalk(p, lifts: false))).Value;
 
     /// <summary>A way from the street to a gate and one from there to the street, points of the building's frame.</summary>
-    public sealed record GateTrip(string Gate, List<Vector3> In, List<Vector3> Out);
+    public sealed record GateTrip(string Gate, int Door, List<Vector3> In, List<Vector3> Out);
 
     /// <summary>
     /// In by the entrance nearest to a point of the plan, to one of the gates (<paramref name="pick"/> of them, round and round),
@@ -297,10 +367,15 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     /// </summary>
     public static GateTrip? TripToGate(TerminalPlan plan, Vector2 from, int pick)
     {
-        var street = plan.Doors.Where(d => d.Kind == DoorKind.Entrance).OrderBy(d => d.At.DistanceTo(from)).ToList();
-        if (street.Count == 0 || plan.Gates.Count == 0) return null;
+        if (plan.Gates.Count == 0) return null;
         var gate = plan.Gates[pick % plan.Gates.Count];
-        var door = plan.Doors[gate.Door];
+        return Trip(plan, plan.Doors.Where(d => d.Kind == DoorKind.Entrance), from, gate.Ref, gate.Door);
+    }
+
+    private static GateTrip? Trip(TerminalPlan plan, IEnumerable<TerminalDoor> entrances, Vector2 from, string name, int to)
+    {
+        var street = entrances.OrderBy(d => d.At.DistanceTo(from)).ToList();
+        var door = plan.Doors[to];
         static Vector2 Inside(TerminalDoor d) => d.At - d.Out * 1.1f;
         List<Vector3> Points(List<(int Level, Vector2 At)> way) => way.Select(p => At3(plan, p.Level, p.At)).ToList();
         foreach (var e in street)
@@ -311,7 +386,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             {
                 var back = Way(plan, door.Level, Inside(door), x.Level, Inside(x));
                 if (back.Count < 2) continue;
-                return new GateTrip(gate.Ref, [At3(plan, e.Level, e.At + e.Out * 2), .. Points(there)], [.. Points(back), At3(plan, x.Level, x.At + x.Out * 2)]);
+                return new GateTrip(name, to, [At3(plan, e.Level, e.At + e.Out * 2), .. Points(there)], [.. Points(back), At3(plan, x.Level, x.At + x.Out * 2)]);
             }
         }
         return null;

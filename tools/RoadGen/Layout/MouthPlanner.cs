@@ -34,6 +34,22 @@ public sealed record ArmWants(bool Lights, SignalMoves Can, SignalMoves Banned, 
 
     /// <summary>These wants without that pocket.</summary>
     public ArmWants Without(PocketRule rule) => rule == PocketRules.Left ? this with { LeftPocket = [] } : this with { RightPocket = [] };
+
+    /// <summary>
+    /// These wants on the street's own lanes alone (a bridge or a tunnel, #2934): no pocket and no bike lane added; the moves OSM gave
+    /// a pocket go to the own lane beside it.
+    /// </summary>
+    public ArmWants OwnLanesOnly()
+    {
+        var own = OwnMoves?.ToArray();
+        if (own is { Length: > 0 })
+        {
+            foreach (var m in LeftPocket) own[0] |= m;
+            foreach (var m in RightPocket) own[^1] |= m;
+        }
+        return this with { LeftPocket = [], RightPocket = [], OwnMoves = own, FromData = false, BikeBetween = false, LeftTurnBikeLane = false, ThroughBike = false,
+            RightTurnBike = false, ArrowsAlong = false };
+    }
 }
 
 /// <summary>
@@ -63,6 +79,42 @@ public readonly record struct DataLanes(SignalMoves[] Left, SignalMoves[] Own, S
         else
             for (int k = 0; k < n; k++) lanes[k] = middle[Math.Max(0, k - (n - middle.Length))];
         return new DataLanes(wish[..left], lanes, wish[(m - right)..], folded);
+    }
+
+    /// <summary>
+    /// OSM's lanes with the unmarked ones (<see cref="SignalMoves.None"/>: empty or <c>none</c>, or marked only for moves not
+    /// <paramref name="allowed"/>) given their moves. Under Switzerland's rule every allowed move. Under
+    /// <paramref name="leaveTurns"/> (Ontario, #2183) the turns no marked lane makes: a lane marked for a turn is that turn's,
+    /// so the unmarked lanes beside it go straight on; a turn no marked lane makes goes to the outer lane on its side alone, if
+    /// that lane is unmarked (#2821: left to the leftmost, right to the rightmost; the lanes between go straight on, and a turn
+    /// whose outer lane is marked for something else is no lane's, <paramref name="lostTurns"/>). Where there is no straight on
+    /// (a T's stem) every unmarked lane keeps the moves left, or every allowed move where nothing is left.
+    /// </summary>
+    public static SignalMoves[] Unmarked(SignalMoves[] marked, SignalMoves allowed, bool leaveTurns) => Unmarked(marked, allowed, leaveTurns, out _);
+
+    /// <inheritdoc cref="Unmarked(SignalMoves[], SignalMoves, bool)"/>
+    public static SignalMoves[] Unmarked(SignalMoves[] marked, SignalMoves allowed, bool leaveTurns, out SignalMoves lostTurns)
+    {
+        lostTurns = SignalMoves.None;
+        var served = SignalMoves.None;
+        foreach (var m in marked) served |= m & allowed;
+        var turns = SignalMoves.Left | SignalMoves.Right;
+        var rest = leaveTurns ? allowed & ~(served & turns) : allowed;
+        if (rest == SignalMoves.None) rest = allowed;
+        var lanes = marked.Select(m => (m & allowed) == SignalMoves.None ? rest : m & allowed).ToArray();
+        if (!leaveTurns || (rest & SignalMoves.Through) == 0 || lanes.Length == 0) return lanes;
+        // the turns no marked lane makes: the outer lane on their side only, the unmarked lanes between straight on (#2821)
+        bool Open(int i) => (marked[i] & allowed) == SignalMoves.None;
+        if (!Enumerable.Range(0, lanes.Length).Any(Open)) return lanes;   // all marked: as OSM has them, no turn was any lane's
+        for (int i = 0; i < lanes.Length; i++)
+            if (Open(i)) lanes[i] = rest & ~turns;
+        foreach (var (turn, outer) in new[] { (SignalMoves.Left, 0), (SignalMoves.Right, lanes.Length - 1) })
+        {
+            if ((rest & turn) == 0) continue;
+            if (Open(outer)) lanes[outer] |= turn;
+            else lostTurns |= turn;
+        }
+        return lanes;
     }
 
     /// <summary>
@@ -163,7 +215,7 @@ public static class MouthPlanner
         var strips = normal.Strips;
         var outSide = new List<Strip>();
         var inCars = new List<Strip>();
-        Strip? bikeIn = null, busIn = null, turnLane = null;
+        Strip? bikeIn = null, busIn = null, turnLane = null, island = null;
         var rightBands = new List<Strip>();
         var leftBands = new List<Strip>();
         // an arriving lane as wide as the street's own, between a full lane and LaneMax where lanes are added
@@ -193,6 +245,8 @@ public static class MouthPlanner
             else if (s.IsCarLane) inCars.Add(s);
             // a two-way left-turn lane (#2516): it becomes the arriving left pocket (below)
             else if (s.Kind == StripKind.TurnLane) turnLane = s;
+            // a merged dual carriageway's median (#2439): the left pocket is built in it (below, #2930)
+            else if (s.Kind == StripKind.Island && island is null) island = s;
             else if (s.Kind == StripKind.Parking)
             {
                 if (k < firstCar) parkLeft += s.Width;
@@ -230,6 +284,11 @@ public static class MouthPlanner
         if (turnLanePocket) pocket = [PocketRules.Left.Move];
         for (int k = 0; k < pocket.Length; k++)
             arriving.Add(new Strip(StripKind.CarLane, k == 0 && turnLane is { } tl ? tl.Width : laneIn, StripWay.In, pocket[k] & allowed, LeftPocketId + k));
+        // (#2930) a median's left pocket is built in the median: the island gives the pocket its lanes' width and keeps what is left
+        // beside it (TransitionPlanner opens the island as the pocket closes, the road's edge unmoved); where the median is narrower
+        // than the pocket the approach widens outward by the rest. Without a pocket the island runs on to the mouth as it is (dropped
+        // there, its width came back as hatches the transition's first section missed: Highbury Ave S left to the old layout)
+        var median = MedianLeft(island, turnLanePocket ? -1 : pocket.Length > 0 ? arriving.Sum(x => x.Width) : 0);
         if (pocket.Length > 0 && w.LeftTurnBikeLane)
             arriving.Add(new Strip(StripKind.BikeLane, LeftBikeLane, StripWay.In, SignalMoves.Left, LeftBikeId));
         // the through riders first (the user, Oct 13 2026): where they have neither a painted lane nor a path on this side and
@@ -279,11 +338,19 @@ public static class MouthPlanner
         var all = new List<Strip>(leftBands.Count + outSide.Count + arriving.Count + rightBands.Count);
         all.AddRange(leftBands);
         all.AddRange(outSide);
+        if (median is { } m) all.Add(m);
         all.AddRange(arriving);
         all.AddRange(tramRight);
         all.AddRange(rightBands);
         return new Section(all, carriagewayLeft) { KerbLeftCm = normal.KerbLeftCm, KerbRightCm = normal.KerbRightCm };
     }
+
+    /// <summary>
+    /// (#2930) What is left of a median <paramref name="island"/> at the mouth beside a left pocket <paramref name="pocket"/> metres
+    /// wide built in it (0: no pocket, the whole island; negative: none kept); null where nothing is left or there is no median.
+    /// </summary>
+    public static Strip? MedianLeft(Strip? island, double pocket) =>
+        island is { } i && pocket >= 0 && i.Width - pocket > 0.05 ? i.WithWidth(i.Width - pocket) : null;
 
     /// <summary>
     /// An arriving bus lane's moves (#1107): through and right (no turn tags exist for bus lanes, buses turning left leave it
@@ -422,6 +489,13 @@ public static class MouthPlanner
             if (sr > 1e-9) roomR = Math.Min(roomR, nr + Math.Max(0, room.FreeRight(k) - nr) / sr);
         }
         return (roomL, roomR);
+    }
+
+    /// <summary>The street's own section with the moves <paramref name="wanted"/> gives its lanes (#2934).</summary>
+    public static Section OnStreet(Section normal, Section wanted)
+    {
+        var strips = normal.Strips.Select(x => wanted.Strips.FirstOrDefault(w => w.Id == x.Id) is { Width: > 0 } w ? x with { Moves = w.Moves } : x).ToList();
+        return new Section(strips, normal.CarriagewayLeft) { KerbLeftCm = normal.KerbLeftCm, KerbRightCm = normal.KerbRightCm };
     }
 
     public static bool Same(Section a, Section b) =>
