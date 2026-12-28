@@ -132,12 +132,12 @@ public class TerminalAirportTests
         {
             string name = $"{code} {place.Terminal.Id}";
             Assert.NotNull(plan);
-            // nobody's building has no hall: one gets into each of them
-            Assert.True(plan.Gates.Count + plan.Stations.Count + plan.Doors.Count(d => d.Kind == DoorKind.Entrance) > 0, $"{name} has no way in");
+            // no furnished hall that nobody is ever in: a gate, a cabin, a street or a tower's lift
+            Assert.True(plan.Gates.Count + plan.Stations.Count + plan.Doors.Count(d => d.Kind == DoorKind.Entrance) > 0 || place.Site.Buildings.Any(b => TerminalTowers.In(place.Terminal, b)), $"{name} has no way in");
             Assert.False(TerminalPlanner.Dry(plan), $"{name}: a side without a toilet");
-            // toilets stand about, not beside one another (a small hall's second is as far as it goes)
-            foreach (var hall in plan.Zones.Where(z => z.Kind == ZoneKind.Toilets && z.Access != Access.Staff && !z.Mapped).GroupBy(z => z.Parent).Where(h => plan.Zones[h.Key].Area > 3000))
-                foreach (var z in hall) Assert.DoesNotContain(hall, o => o != z && o.Middle.DistanceTo(z.Middle) < 14);
+            // toilets stand about, not beside one another
+            foreach (var hall in plan.Zones.Where(z => z.Kind == ZoneKind.Toilets && z.Access != Access.Staff && !z.Mapped).GroupBy(z => z.Parent))
+                foreach (var z in hall) Assert.DoesNotContain(hall, o => o != z && o.Middle.DistanceTo(z.Middle) < 25);
             if (place.Input.Role != TerminalRole.Main) continue;
             var desks = plan.Anchors.Where(a => a.Kind is AnchorKind.Desk or AnchorKind.BagDrop).ToList();
             float served = plan.PeakPassengers * TerminalNorms.Originating, need = served * TerminalNorms.DeskShare / TerminalNorms.PerDesk;

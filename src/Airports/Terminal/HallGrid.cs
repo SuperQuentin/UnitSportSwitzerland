@@ -205,9 +205,9 @@ internal sealed class HallGrid
     /// <summary>
     /// The best place for a room <paramref name="w"/> across its front and <paramref name="d"/> deep, or null: its frame (at
     /// its middle, front +z). <paramref name="near"/> pulls it, <paramref name="glass"/> is what standing in front of the
-    /// outside glass costs.
+    /// outside glass costs. It keeps away from <paramref name="apart"/>, and is never nearer to one than <paramref name="least"/>.
     /// </summary>
-    public Turn? Place(float w, float d, Vector2? near, float pull, float glass, IReadOnlyList<Vector2>? apart = null, float lean = 1)
+    public Turn? Place(float w, float d, Vector2? near, float pull, float glass, IReadOnlyList<Vector2>? apart = null, float lean = 1, float least = 0)
     {
         // the best sixteen in order: hundreds of thousands of places come by, most of them a hair better than the one beside
         var best = new (float Score, Rect R, int Quarter, Vector2 Mid)[16];
@@ -217,6 +217,7 @@ internal sealed class HallGrid
             if (count == 16 && score <= best[15].Score) return;
             // near copies of one place teach nothing: keep the better
             var mid = r.Center;
+            if (least > 0 && apart != null) foreach (var a in apart) if (mid.DistanceTo(a) < least) return;
             int same = 0;
             while (same < count && !(best[same].Quarter == q && best[same].Mid.DistanceTo(mid) < 3)) same++;
             if (same < count && best[same].Score >= score) return;

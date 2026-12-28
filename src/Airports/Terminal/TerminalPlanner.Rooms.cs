@@ -458,9 +458,17 @@ public static partial class TerminalPlanner
         {
             var g = Grid(z.Id);
             var apart = _washed.Where(o => o.Level == z.Level && o.Access == z.Access).Select(o => g.Frame.In(o.At)).ToList();
+            // a hall's second one is worth its floor only where the first is a walk away
+            float far = _zones.Exists(o => o.Parent == z.Id && o.Kind == ZoneKind.Toilets) ? 25 : 0;
+            // not in the face of who comes through security: there they look for the way on
+            var held = _doors.Where(d => d.Kind == DoorKind.OneWay && d.To == z.Id).Select(d => g.Hold(new Rect(-d.Width / 2 - 4, 0.3f, d.Width / 2 + 4, 20), new Turn(d.At, Turn.Facing(d.Out)))).ToList();
+            Vector2? put = null;
             foreach (var (w, d) in new[] { (11f, 7f), (10, 5), (10, 4), (3, 3) })
-                if (w * d >= least && (w * d <= z.Area * 0.05f || w * d < 10) && Put(z.Id, new Want(ZoneKind.Toilets, w, d), apart) is { } at) { _washed.Add((z.Level, z.Access, at)); return true; }
-            return false;
+                if (w * d >= least && (w * d <= z.Area * 0.05f || w * d < 10) && (put = Put(z.Id, new Want(ZoneKind.Toilets, w, d), apart, far)) != null) break;
+            foreach (var h in held) g.Release(h);
+            if (put is not { } at) return false;
+            _washed.Add((z.Level, z.Access, at));
+            return true;
         }
 
         /// <summary>The wide floor nearest a door by foot, in its hall or the one a walkway leads to; null for a slit nobody walks out of.</summary>
@@ -677,12 +685,12 @@ public static partial class TerminalPlanner
         }
 
         /// <summary>A room put in a hall, its door in its front; where its middle is, or null when there is no place.</summary>
-        private Vector2? Put(int hall, Want want, IReadOnlyList<Vector2>? apart = null)
+        private Vector2? Put(int hall, Want want, IReadOnlyList<Vector2>? apart = null, float least = 0)
         {
             var z = _zones[hall];
             var g = Grid(hall);
             float glass = z.Access == Access.Staff ? 0 : 2.2f;
-            if (g.Place(want.W, want.D, want.Near, want.Pull, glass, apart) is not { } at) return null;
+            if (g.Place(want.W, want.D, want.Near, want.Pull, glass, apart, least: least) is not { } at) return null;
             var half = new Vector2(want.W / 2, want.D / 2);
             g.Take(Box(new Turn(g.Frame.In(at.Origin), at.Yaw - g.Frame.Yaw), new Rect(-half.X, -half.Y, half.X, half.Y)));
             int id = _zones.Count;

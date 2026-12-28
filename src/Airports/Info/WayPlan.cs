@@ -474,6 +474,9 @@ public sealed class WayPlan
         centre = p + across * (Math.Max(0, half - a) - Math.Max(0, half - b));
         if (tight) room = Math.Min(room, 2 * Math.Min(a, b) + 0.4f);
         if (room < (tight ? Narrowest : 2.2f) || Plan.ClearAt(zone, centre) < Under + 2 * RowHeight) return false;
+        // moved off a wall it may hang in a slit behind a room, where nobody gets to
+        var under = centre;
+        if (centre != p && !_ways.Exists(w => w != null && float.IsFinite(w.From(level, under)))) return false;
         foreach (var s in Signs)
             if (s.Level == level && s.At.DistanceTo(centre) < (tight ? 1.5f : s.Link >= 0 ? 3 : 5) && !(s.Faces.Dot(faces) < -0.9f && Math.Abs((s.At - centre).Dot(faces)) < 0.6f && Math.Abs((s.At - centre).Dot(across)) < 0.6f)) return false;
         if (BeforeCabin(level, centre, 2, null) || Hides(level, centre, faces, room, Under)) return false;

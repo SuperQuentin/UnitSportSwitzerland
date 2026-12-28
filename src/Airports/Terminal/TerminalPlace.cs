@@ -193,11 +193,12 @@ public sealed partial class TerminalPlace
     }
 
     /// <summary>
-    /// Whether nobody would ever be in a building the map calls a terminal (#3171): no street, no aircraft and no gate at it, and on nobody's way. It
-    /// stays the ordinary building it is, as one without room does; a furnished hall without a door would be seen through the glass only.
+    /// Whether nobody would ever be in a building the map calls a terminal (#3171): no street, no aircraft and no gate at it, no tower one goes up from
+    /// inside, and on nobody's way. It stays the ordinary building it is, as one without room does; a furnished hall without a door would be seen through the glass only.
     /// </summary>
     private static bool Idle(AirportSite site, SiteTerminal t, List<SiteTerminal> known) => KerbOf(site, t) == null && !OnTheWay(t, known)
-        && !site.Stands.Any(s => s.Terminal == t.Id && s.Use == ApronUse.Passenger) && !site.Gates.Any(g => g.Terminal == t.Id);
+        && !site.Stands.Any(s => s.Terminal == t.Id && s.Use == ApronUse.Passenger) && !site.Gates.Any(g => g.Terminal == t.Id)
+        && !site.Buildings.Any(b => TerminalTowers.In(t, b));
 
     private static bool OnTheWay(SiteTerminal t, List<SiteTerminal> known) => Math.Abs(Area(t.Outline.Outer)) >= Hub && known.Count(o => o != t && Apart(o, t) < Touching) >= 2;
 
