@@ -5,7 +5,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 T=$(mktemp -d) || exit 1
 export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
-export GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 BUILD_NEED_MB=1 BUILD_SMALL_MIN_GB=0 BUILD_SMALL_MB=1 BUILD_SMALL_FLOOR_MB=1
+export GUARD_GROW_S=0 GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 BUILD_NEED_MB=1 BUILD_SMALL_MIN_GB=0 BUILD_SMALL_MB=1 BUILD_SMALL_FLOOR_MB=1
 export GAMING_GUARD_DIR=/nonexistent NUMBER_OF_PROCESSORS=16
 unset DOTNET_PROCESSOR_COUNT DOTNET_TieredPGO RunAnalyzers EnableNETAnalyzers BUILD_CORES GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR BUILD_LANE UseSharedCompilation MSBUILDDISABLENODEREUSE
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; echo "$1" >> "$T/fails"; fi; }
@@ -55,13 +55,15 @@ echo done >> "$D/log"; exit 3
 S
 mkdir -p "$D/p/.godot/mono/temp/obj"; cd "$D/p" || exit 1; touch -d '1 hour ago' .godot/mono/temp/obj/old.dll
 chmod +x "$D/bin/dotnet"; export PATH=$D/bin:$PATH GUARD_MEM_EVERY=1 BUILD_FLOOR_MB=1000 BUILD_NEED_MB=3000
-guard_ram_cap_mb() { echo 0; }
+guard_ram_cap_mb() { echo 0; }; _guard_compiler_mb() { echo 5000; }
 _guard_free_into() { GUARD_FREE=$(cat "$D/free"); }   # free RAM is what the file says; the server's end gives it back
 way() { echo "$1" > "$D/short"; echo 5000 > "$D/free"; : > "$D/log"; shift; ( guard_build "$@" ) 2>> "$D/err"; echo "$? $(tr '\n' ' ' < "$D/log")"; }
 got=$(way 0 dotnet build x); check "a build with room runs once, its exit code kept ($got)" '[ "$got" = "3 start done " ]'
 got=$(way 1 dotnet build x); check "one that runs the RAM short is stopped and starts over, without what it left half written ($got)" '[ "$got" = "3 start server start done " ] && [ ! -s "$D/left" ] && [ -e .godot/mono/temp/obj/old.dll ] && grep -q "gives way" "$D/err"'
-got=$(GUARD_MIN_FREE_MB=0 way 9 guard_run 99 "$D/run.log" dotnet build x); check "twice at most, inside guard_run too ($got)" '[ "$got" = "3 start server start server start done " ]'
-got=$(way 9 dotnet publish x); check "another command is never run twice ($got)" '[ "$got" = "3 start done " ]' ) 2>/dev/null &
+got=$(GUARD_MIN_FREE_MB=0 way 9 guard_run 99 "$D/run.log" dotnet build x); check "twice at most, inside guard_run too ($got)" '[ "$got" = "3 start server start server start done server " ]'
+got=$(way 9 dotnet publish x); check "another command is never run twice; short of RAM, the compiler server goes after it ($got)" '[ "$got" = "3 start done server " ]'
+got=$(way 1 timeout 99 dotnet build x); check "one with a time limit in front gives way too ($got)" '[ "$got" = "3 start server start done " ]'
+got=$(way 9 dotnet publish x -p:UseSharedCompilation=false); check "one that used no compiler server ends none ($got)" '[ "$got" = "3 start done " ]' ) 2>/dev/null &
 
 ( part warm
 # 6. a build of the game that waits compiles its libraries meanwhile, in the small lane, never beside its own compile (#2896)
