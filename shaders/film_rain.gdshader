@@ -23,10 +23,12 @@ void vertex() {
         float len = mix(0.45 + 0.35 * INSTANCE_CUSTOM.z, 0.085, frozen);
         float wide = mix(0.022, 0.06, frozen);
         vec3 eye = CAMERA_POSITION_WORLD - place;
+        // a drop at the lens would fill the picture
+        float clear = smoothstep(1.5, 3.2, distance(CAMERA_POSITION_WORLD, place + vec3(0.0, y, 0.0)));
         vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), eye));
         vec3 local = (inverse(MODEL_MATRIX) * vec4(side, 0.0)).xyz;
         vec2 quad = VERTEX.xy;
-        VERTEX = local * quad.x * wide + vec3(0.0, quad.y * len + y, 0.0);
+        VERTEX = local * quad.x * wide * clear + vec3(0.0, quad.y * len * clear + y, 0.0);
         life = 0.0;
     }
 }

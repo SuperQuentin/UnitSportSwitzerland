@@ -56,6 +56,7 @@ public class MeshRebuildDisciplineTests
     private static readonly Dictionary<string, string> Allowed = new()
     {
         // ---- built when what it is changes ----
+        ["src/Trailer/SevenGates/StepLights.cs:Ring"] = "on change: the ring mesh once, from the constructor (the class name reads as a Step method); each frame only moves its instances (#3150)",
         ["src/World/Moon/ColonyLights.cs:Build"] = "on change: the colonies' lights once, the first frame the Moon's ground has its heights; the shader places and fades every point, never rebuilt (#1946)",
         ["src/Terrain/CubeHarness.cs:Commit"] = "on change: a streamed cube tile when it loads or its LOD step changes, one commit a frame at most (#1443 G1 harness)",
         ["src/Terrain/Earth/EarthWorld.Furnish.cs:Furnish"] = "on change: a leaf's roads, buildings, trees and water once, on the worker that loads it; never rebuilt, a shift only places its node again (#1510)",

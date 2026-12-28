@@ -122,12 +122,12 @@ public static class SevenGatesPart5
 
         S.Cut(11, "La montagne", 24, 3,
             [
-                Rift(-20), Giant(At(-9, 0f, 0f, 180f, Move.ClawRaise), At(0.2, 0f, 0f, 180f, Move.Hit, blend: 0.2f), At(0.6, 0f, 0f, 180f, Move.Burn, blend: 0.3f)),
-                S.On(0f, 0f, TitanZ + 8f, () => new RockSlide(-1.1, new Vector3(-50f, 130f, -20f), new Vector3(0f, 14f, 0f), 44f)),
-                S.All(() => new ImpactLines(0.5, 0.6)), Kai(5, At(-2, 0f, -3f, 0f, Move.Stand)), Shower(-2f),
+                Rift(-20), Giant(At(-9, 0f, 0f, 180f, Move.ClawRaise), At(0.9, 0f, 0f, 180f, Move.Hit, blend: 0.2f), At(1.2, 0f, 0f, 180f, Move.Burn, blend: 0.3f)),
+                S.On(0f, 0f, TitanZ + 8f, () => new RockSlide(0.6, new Vector3(-50f, 130f, -20f), new Vector3(0f, 14f, 0f), 44f)),
+                S.All(() => new ImpactLines(2.05, 0.6)), Kai(5, At(-2, 0f, -3f, 0f, Move.Stand)), Shower(-2f),
             ],
             new Key(0, W(0.9f, 1.2f, 2.6f), W(-3f, 40f, TitanZ), 22), new Key(4.5, W(0.8f, 1.6f, 3.6f), W(-2f, 34f, TitanZ), 22))
-            with { Captions = [new(1.0, 3.2, "La montagne tombe sur le géant !")], Shake = 1.6f },
+            with { Captions = [new(0.7, 3.4, "La montagne tombe sur le géant !")], Shake = 1.6f },
 
         S.Cut(12, "La cendre", 27, 2,
             [

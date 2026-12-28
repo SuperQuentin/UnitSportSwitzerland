@@ -800,7 +800,7 @@ public static partial class HumanMeshBuilder
         private readonly Mesh.ArrayFormat _format;
         private readonly Vector3[] _at;
         private readonly List<(int A, int B, int C)> _trunk = new(), _head = new(), _arms = new();
-        private readonly List<(Vector3 P, Vector3 N, Color C, int Source)> _verts = new();
+        private readonly List<(Vector3 P, Vector3 Normal, Color C, int Source)> _verts = new();
         private readonly List<int> _index = new();
 
         /// <summary>The height of the head's or hair's top over (x, z); null beside it.</summary>
@@ -975,7 +975,7 @@ public static partial class HumanMeshBuilder
                 };
             }
             arrays[(int)Godot.Mesh.ArrayType.Vertex] = _verts.Select(v => v.P).ToArray();
-            arrays[(int)Godot.Mesh.ArrayType.Normal] = _verts.Select(v => v.N).ToArray();
+            arrays[(int)Godot.Mesh.ArrayType.Normal] = _verts.Select(v => v.Normal).ToArray();
             arrays[(int)Godot.Mesh.ArrayType.Color] = _verts.Select(v => v.C with { A = _body[(int)Godot.Mesh.ArrayType.Color].AsColorArray()[v.Source].A }).ToArray();
             arrays[(int)Godot.Mesh.ArrayType.Index] = _index.ToArray();
             var format = _format & ~(Godot.Mesh.ArrayFormat)((1 << (int)Godot.Mesh.ArrayType.Max) - 1);

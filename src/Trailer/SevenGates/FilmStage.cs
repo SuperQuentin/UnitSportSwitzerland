@@ -25,7 +25,7 @@ public sealed partial class FilmStage(int part, Spot origin, float ahead, double
     public Spot W(float x, float y, float z)
     {
         var at = origin.Toward(ahead + 90f, x).Toward(ahead, -z);
-        return Deck is { } deck ? Spot.Alt(at.E, at.N, deck + y) : at.Up(y);
+        return Deck is { } deck ? at with { H = deck + y, Agl = false } : at.Up(y);
     }
 
     /// <summary>A piece at a place of the stage, its front to -Z, turned clockwise by <paramref name="turn"/>.</summary>
