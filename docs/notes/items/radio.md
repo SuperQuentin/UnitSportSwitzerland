@@ -72,8 +72,10 @@
   a pick-up keeps it.
 - **Playback is clock-driven, not streamed.** `RadioSpeaker` (an `AudioStreamPlayer3D`, world or hand)
   fetches the Ogg once (`CdCache`, through `ChunkStreamer` as `AssetKind.Cd` — a CD is a file the
-  client lacks, metered like a tile) and plays it from `ClockSync.ServerNow − StartedAt`, seeking
-  back into line when the heard position drifts by more than 80 ms. The server ends a CD when the
+  client lacks, metered like a tile) and plays it from `ClockSync.ServerNow − StartedAt` (plus the
+  output latency, so the ears hear the clock), pulling small errors away with `PitchScale` (15 ms
+  deadband, 3% at most) and seeking when the heard position is off by more than 80 ms. Check runs use
+  Godot's Dummy audio driver, whose clock is ~1.7 % slow: seeks alone never held `carcdcheck`'s 0.1 s. The server ends a CD when the
   replicated `Length` runs out (set with the CD: it may not know a personal CD's duration).
 - **Changing CD bug (#168).** The speaker kept one Ogg path for its whole life (`_oggPath`, set on the
   first load, never cleared) and a sticky `_fetchFailed`: a new CD loaded the *old* file on the new
@@ -122,7 +124,7 @@
 - **No error flood when the link drops (#211):** `ClientWorld.GetLocalNetPlayer` (behind every
   `LocalPlayer`, so `RadioManager.Players`, `WebRadio.Players`, `RadioUi`) and the per-frame
   `IsServer` checks go through `Net/NetLink`; see `docs/notes/net/netlink-dead-peer.md`.
-- **Check:** `tools/carcdcheck.sh` (`CHUNKS=<dir>`, port 7811): a headless driver works the panel (a
+- **Check:** `tools/carcdcheck.sh` (flat test world, port 7811): a headless driver works the panel (a
   station row, mode to "the list", CD A's row), A runs out and its changer puts on B, then it parks;
   a windowed watcher must hear A and B from the car and B from the parked car within 0.1 s.
   `<godot> --path . -- --carcdcheck shots` (offline, windowed) writes `test_output/radio_car.png`,
