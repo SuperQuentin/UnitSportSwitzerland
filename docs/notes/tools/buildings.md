@@ -17,6 +17,12 @@
   corner stays** (`SolidStrays`, #2938): distance alone cut the roofs of long buildings (Zurich airport's Dock A lost nearly all of
   it, its cargo hall 5,900 m2); over 103 sheets every real roof is joined and no stray face is. A whole solid that is
   consistently off (164 m in one Geneva batch) is not stray — re-seating is what fixes that.
+- **A solid read twice goes** (`SolidTwins`, #3249): the sheets overlap and every sheet touching a batch is read, so a building
+  on two sheets came out twice (16 of 90,592 solids on the street rebuild's 1,561 leaves, about 3,000 triangles: z-fighting
+  faces). A twin has a kept solid's EGID, plan within 1 m², height within 0.1 m and footprint centre within 0.5 m; its
+  triangles may differ (6 of the 16 were cut differently on their two sheets). One EGID's look-alikes metres apart stay, as do
+  solids without an EGID. The fuller record (year, storeys, a known kind) stays, then the finer mesh. Both building stages log
+  "solids read twice dropped".
 
 - **Which register building tells what a solid is** (`SolidRecord`, #3104): the record nearest the middle of the solid's box names
   it (its EGID, the key of custom interiors, homes and saved doors, does not change). Its kind, storeys, year and period are those of the
