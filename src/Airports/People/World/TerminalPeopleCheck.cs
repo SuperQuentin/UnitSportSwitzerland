@@ -106,6 +106,11 @@ public partial class TerminalPeopleCheck : Node3D
         foreach (var s in p.Kiosks) l.Add(new Place("machines", s.Level, s.At, 5, c => c.Act == CrowdAct.Busy));
         foreach (var t in p.Tickets) l.Add(new Place("tickets", t.Spots[0].Level, t.Spots[0].At, 2, c => c.Act is CrowdAct.Busy or CrowdAct.Stand));
         foreach (var seats in p.LandSeats.Values) foreach (var s in seats) l.Add(new Place("seats", s.Level, s.At, 6, c => c.Act == CrowdAct.Sit));
+        // the rooms of the top floor, and the stands for trolleys before security (#3228)
+        var rooms = p.LandVisits.Concat(p.MidVisits).Concat(p.Gates.SelectMany(g => g.Visits)).Concat(p.Cabins.SelectMany(c => c.Visits)).DistinctBy(v => v.Zone).ToList();
+        int top = rooms.Count > 0 ? rooms.Max(v => v.Spots[0].Level) : 0;
+        if (top > 0) foreach (var v in rooms.Where(v => v.Spots[0].Level == top)) l.Add(new Place("upstairs", top, v.Spots[0].At, 6, c => c.Act is CrowdAct.Busy or CrowdAct.Sit or CrowdAct.Stand));
+        foreach (var s in p.Trolleys.Where(s => _plan.Zones[p.Walk.ZoneIn(s.Level, s.At)].Access == Access.Landside)) l.Add(new Place("trolleys", s.Level, s.At, 2, c => c.Act == CrowdAct.Busy));
         foreach (var g in p.Gates.Where(g => g.Waits.Length > 0))
             l.Add(new Place("gate", g.Waits[0].Level, g.Waits[Math.Min(6, g.Waits.Length - 1)].At, 12, c => c.Act is CrowdAct.Sit or CrowdAct.Queue));
         // (a table of flights, seen over the heads in front of it)
