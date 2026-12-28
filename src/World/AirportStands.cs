@@ -263,10 +263,16 @@ public partial class AirportStands : Node
         return vehicles.Place(state, name) == null ? 0 : 1;
     }
 
-    /// <summary>Who sits in the aircraft that just went from where it stood.</summary>
+    /// <summary>
+    /// Who took the aircraft that just went from where it stood: whom the server's book has for its name, for they may be far off by now, or their copy here not yet be
+    /// known to sit in it. Offline, and for a bot, who sits in one like it nearby.
+    /// </summary>
     private FootPlayer? Taker(VehicleManager vehicles, AirportStand stand, GlobalPos at)
     {
         var kind = KindOf(stand.Use);
+        string name = NameOf(stand);
+        foreach (var node in vehicles.GetTree().GetNodesInGroup(FootPlayer.Group))
+            if (node is FootPlayer p && FootPlayer.NetId(p.Name) is { } peer && vehicles.Drives(peer, name)) return p;
         FootPlayer? best = null;
         // (it may have rolled a little since)
         double near = 400;
