@@ -139,7 +139,7 @@ public static partial class TileRewriter
                     KeepsStreet = deck,
                     Arm = i, LinkId = arm.LinkId, EdgeLines = Meshing.PaintEmitter.OneWayEdgeLines(so.Segment), AtEnd = atEnd, Heading = junction.Arms[i].OutwardHeading, Normal = normal, Wants = wants,
                     Wanted = wantedSection, Mouth = wantedSection, Length = SegmentLength(so.Segment), StreetLength = SegmentLength(so.Segment), Exit = need?.Exit ?? -1,
-                    Major = info.Class <= RoadClass.Major, Axis = AxisOf(net, arm.LinkId, atEnd, streetOn, junction.Arms[i].Trim + AxisFollowPast), OldTrim = junction.Arms[i].Trim,
+                    Major = info.Class <= RoadClass.Major, Axis = AxisOf(net, arm.LinkId, atEnd, streetOn, junction.Arms[i].Trim + AxisFollowPast, capOf.ContainsKey), OldTrim = junction.Arms[i].Trim,
                     // (the join hold on its own link's axis, as before #3159: the street run on is the mouth's, not where joins may reach)
                     Reach = Math.Min(ReachOf(net, net.Links[arm.LinkId], atEnd, out bool inner), JoinHold(net, AxisOf(net, arm.LinkId, atEnd), arm.LinkId, atEnd, capOf)),
                     // (none on a street inside the lights or to a junction under 30 m: their ends draw no crosswalk of their own)
@@ -907,7 +907,8 @@ public static partial class TileRewriter
     /// link alone, the axis ran on straight past a short first link where the street bends: a mouth past it stood off the street,
     /// a bare strip or wedge between the cap's edge and the street (London 42.9424,-81.2377: a 2.23 m link, the mouth at 8.97 m).
     /// </summary>
-    public static ArmAxis AxisOf(RoadNetwork net, int linkId, bool atEnd, IReadOnlyList<(int Link, bool AtEnd)>? streetOn = null, double follow = AxisMost)
+    public static ArmAxis AxisOf(RoadNetwork net, int linkId, bool atEnd, IReadOnlyList<(int Link, bool AtEnd)>? streetOn = null, double follow = AxisMost,
+        Func<int, bool>? junctionAt = null)
     {
         var points = new List<Vec2>();
         double length = 0, farthest = 0;
@@ -949,6 +950,9 @@ public static partial class TileRewriter
             // itself, and a street run on past it bent the axis of a mouth that never got there (London 43.0139,-81.2135: a 26 m link
             // into a 434 m street, two left pockets lost)
             if (length >= follow) break;
+            // (#3159) nor on past a node that is a junction of its own (a tiny link between two junction nodes, London 43.0138,-81.2132):
+            // the two junctions were planned as one, and their neighbours' mouths moved
+            if (junctionAt is not null && junctionAt(end ? l.StartNode : l.EndNode)) break;
         }
         return new ArmAxis(points);
     }
