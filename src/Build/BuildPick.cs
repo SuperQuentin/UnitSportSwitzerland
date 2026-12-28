@@ -237,9 +237,10 @@ public static class BuildPick
         bool touches = false;
         foreach (var other in grid)
         {
-            if (other.Slot == cand.Slot) return Holds.No;   // taken
-            if (touches || Math.Abs(other.Slot.X - cand.Slot.X) > 1 || Math.Abs(other.Slot.Y - cand.Slot.Y) > 1
-                || Math.Abs(other.Slot.Z - cand.Slot.Z) > 1) continue;
+            if (BuildGrid.Overlaps(other, cand)) return Holds.No;   // taken
+            // two corner stairs can touch three cells apart, anchor to anchor
+            if (touches || Math.Abs(other.Slot.X - cand.Slot.X) > 3 || Math.Abs(other.Slot.Y - cand.Slot.Y) > 1
+                || Math.Abs(other.Slot.Z - cand.Slot.Z) > 3) continue;
             foreach (var (p, _) in BuildGrid.Touches(other))
                 if (mine[..n].Contains(p)) { touches = true; break; }
         }
@@ -250,10 +251,16 @@ public static class BuildPick
     /// <summary>Whether some piece's middle is within <paramref name="join"/> metres of <paramref name="p"/>.</summary>
     private static bool NearPiece(IReadOnlyCollection<Piece> grid, Vector3 p, float join)
     {
+        Span<Slot> slots = stackalloc Slot[BuildGrid.MaxSlots];
         foreach (var piece in grid)
         {
-            float dx = (piece.Slot.X + 0.5f) * S - p.X, dy = (piece.Slot.Y + 0.5f) * H - p.Y, dz = (piece.Slot.Z + 0.5f) * S - p.Z;
-            if (dx * dx + dy * dy + dz * dz < join * join) return true;
+            int n = BuildGrid.Slots(piece, slots);
+            foreach (var at in slots[..n])
+            {
+                if (at.Class != piece.Slot.Class) continue;   // corner stairs: each of their cells, not the edges between
+                float dx = (at.X + 0.5f) * S - p.X, dy = (at.Y + 0.5f) * H - p.Y, dz = (at.Z + 0.5f) * S - p.Z;
+                if (dx * dx + dy * dy + dz * dz < join * join) return true;
+            }
         }
         return false;
     }

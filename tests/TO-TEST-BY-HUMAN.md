@@ -2903,6 +2903,13 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 - [ ] Watch a whole sung song, an instrumental one and a DJ night on the screens (`--concert 5`, `--concert 11`) → the crowd is on only when something happens there (a drop, the singer playing to them), never two such cuts running, and it does not feel missing
 - [ ] The drone and the far stand's wide in that program → they read as shots of the show, not as pictures of the crowd
 
+## Corner stairs (PR [#3111](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3111), [#3109](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3109))
+
+- [ ] Hammer: build Corner left and Corner right, walk and sprint up and down both → no catch at the joints, the turn feels right, "left" turns left
+- [ ] The same from a raised floor, at its edge and on it → they start at the floor's level
+- [ ] Aim one in a tight spot and turn it with the wheel → the ghost and its bent arrow tell where it goes before building
+- [ ] On a gamepad and in VR → both kinds can be picked on the 10-sector wheel and read
+
 ## Fences on banks (#3094)
 
 - [ ] Walk along a village or suburb street with banks beside it (Renens at LV95 2535188,1154775; a vineyard village above Lake Geneva) → fences and walls step down a bank in short pieces, each with its posts in the ground; none floats over a crest or sticks out of a bank, and no long gap looks odd where a piece was left out
