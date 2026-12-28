@@ -65,35 +65,41 @@ internal static class FleetTable
         },
         new()
         {
+            // the 195s stand 0.37 m nose down; drawn level, at the middle of the two sills, because one walks in them
             Code = "E195", Name = "Embraer 195", Size = C, Length = 38.67f, Span = 28.72f, Height = 10.55f, Width = 3.01f, Depth = 3.35f,
-            NoseGear = 4.13f, Wheelbase = 14.64f, Track = 5.94f, WheelRadius = 0.52f, Sill = 2.63f, SillAft = 3.00f,
+            NoseGear = 4.13f, Wheelbase = 14.64f, Track = 5.94f, WheelRadius = 0.52f, Sill = 2.815f,
             Doors = [new(5.14f, 1), new(4.65f, -1), new(30.40f, 1), new(30.40f, -1)], DoorWidth = 0.81f, DoorHeight = 1.85f, WindowPitch = 0.79f, Window = (0.29f, 0.42f),
             Mount = EngineMount.UnderWing, Engines = [new(4.52f, 0.5f, 12.9f, 1.95f, 4.1f)],
             WingAt = 15.1f, RootChord = 5.6f, TipChord = 1.4f, Sweep = 27f, Tip = WingTip.Winglet, TipHeight = 1.7f, TailSpan = 12.09f,
+            Walkable = true, Abreast = (2, 2),
         },
         new()
         {
             Code = "E295", Name = "Embraer 195-E2", Size = C, Length = 41.60f, Span = 35.12f, Height = 10.55f, Width = 3.01f, Depth = 3.35f,
-            NoseGear = 4.55f, Wheelbase = 15.71f, Track = 6.73f, WheelRadius = 0.52f, Sill = 2.63f, SillAft = 3.00f,
+            NoseGear = 4.55f, Wheelbase = 15.71f, Track = 6.73f, WheelRadius = 0.52f, Sill = 2.815f,
             Doors = [new(5.14f, 1), new(4.65f, -1), new(33.26f, 1), new(33.26f, -1)], DoorWidth = 0.81f, DoorHeight = 1.85f, WindowPitch = 0.79f, Window = (0.29f, 0.42f),
-            Mount = EngineMount.UnderWing, Engines = [new(5.0f, 0.5f, 13.7f, 2.2f, 4.3f)],
+            Mount = EngineMount.UnderWing, Engines = [new(5.0f, 0.46f, 13.7f, 2.2f, 4.3f)],
             WingAt = 16.4f, RootChord = 5.9f, TipChord = 1.1f, Sweep = 28f, TailSpan = 10.0f,
+            Walkable = true, Abreast = (2, 2),
         },
         // ---- single aisle ----
         new()
         {
+            // stands 0.18 m nose down, drawn level like all one walks in
             Code = "BCS3", Name = "Airbus A220-300", Size = C, Length = 38.69f, Span = 35.00f, Height = 11.65f, Width = 3.51f, Depth = 3.72f,
-            NoseGear = 3.40f, Wheelbase = 15.23f, Track = 6.73f, WheelRadius = 0.53f, Sill = 3.14f, SillAft = 3.32f, Doors = Pairs(5.23f, 29.85f), DoorWidth = 0.80f, DoorHeight = 1.88f,
+            NoseGear = 3.40f, Wheelbase = 15.23f, Track = 6.73f, WheelRadius = 0.53f, Sill = 3.23f, Doors = Pairs(5.23f, 29.85f), DoorWidth = 0.80f, DoorHeight = 1.88f,
             WindowPitch = 0.533f, Window = (0.28f, 0.41f),
             Mount = EngineMount.UnderWing, Engines = [new(5.44f, 0.62f, 12.17f, 2.3f, 4.1f)],
             WingAt = 14.1f, RootChord = 6.6f, TipChord = 1.4f, Sweep = 28f, Tip = WingTip.Winglet, TipHeight = 1.3f, TailSpan = 12.26f,
+            Walkable = true, Abreast = (2, 3),
         },
         new()
         {
+            // stands 0.20 m nose down, drawn level
             Code = "A319", Name = "Airbus A319", Size = C, Length = 33.84f, Span = 35.80f, Height = 12.0f, Width = 3.95f, Depth = 4.14f,
-            NoseGear = 5.07f, Wheelbase = 11.04f, Track = 7.59f, Sill = 3.43f, SillAft = 3.63f, Doors = Pairs(5.04f, 25.81f),
+            NoseGear = 5.07f, Wheelbase = 11.04f, Track = 7.59f, Sill = 3.53f, Doors = Pairs(5.04f, 25.81f),
             Mount = EngineMount.UnderWing, Engines = [new(5.75f, 0.70f, 9.59f, 2.1f, 4.2f)],
-            WingAt = 12.0f, RootChord = 7.2f, TipChord = 1.5f, Sweep = 27f, Tip = WingTip.Winglet, TipHeight = 2.4f, TailSpan = 12.45f,
+            WingAt = 12.0f, RootChord = 7.2f, TipChord = 1.5f, Sweep = 27f, Tip = WingTip.Winglet, TipHeight = 2.4f, TailSpan = 12.45f, Walkable = true,
         },
         new()
         {
@@ -105,10 +111,11 @@ internal static class FleetTable
         },
         new()
         {
+            // stands 0.19 m nose down, drawn level; its two middle pairs of doors stay shut
             Code = "A321", Name = "Airbus A321", Size = C, Length = 44.51f, Span = 35.80f, Height = 12.0f, Width = 3.95f, Depth = 4.14f,
-            NoseGear = 5.07f, Wheelbase = 16.90f, Track = 7.59f, Sill = 3.45f, SillAft = 3.64f, Doors = Pairs(5.02f, 13.84f, 24.79f, 36.58f),
+            NoseGear = 5.07f, Wheelbase = 16.90f, Track = 7.59f, Sill = 3.545f, Doors = Pairs(5.02f, 36.58f), Exits = [13.84f, 24.79f],
             Mount = EngineMount.UnderWing, Engines = [new(5.75f, 0.52f, 15.40f, 2.4f, 4.5f)],
-            WingAt = 17.85f, RootChord = 7.2f, TipChord = 1.5f, Sweep = 27f, Tip = WingTip.Winglet, TipHeight = 2.4f, TailSpan = 12.45f,
+            WingAt = 17.85f, RootChord = 7.2f, TipChord = 1.5f, Sweep = 27f, Tip = WingTip.Winglet, TipHeight = 2.4f, TailSpan = 12.45f, Walkable = true,
         },
         new()
         {
