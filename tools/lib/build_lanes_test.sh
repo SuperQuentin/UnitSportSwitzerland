@@ -67,6 +67,7 @@ got=$(way 9 dotnet publish x -p:UseSharedCompilation=false); check "one that use
 
 ( part warm
 # 6. a build of the game that waits compiles its libraries meanwhile, in the small lane, never beside its own compile (#2896)
+export BUILD_FLOOR_MB=1   # not the PC's real free RAM: a dip under 2 GB made the build give way and start over
 R=$PWD; mkdir -p "$D/bin" "$D/p/tools/MapCore" "$D/p/tools/RideLink/src/RideLink.Simulation" "$D/p/src"; cd "$D/p" || exit 1
 touch UnitSportSwitzerland.csproj src/a.cs tools/MapCore/a.cs tools/MapCore/MapCore.csproj
 cat > "$D/bin/dotnet" <<'S'
