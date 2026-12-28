@@ -282,6 +282,21 @@ public static partial class TileRewriter
             ringCore.AsLaid = true;
             no = null;
         }
+        // (#3201) every gore written where the profile guards against slabs, counted; one between a loop's two legs listed: no slip
+        // road or ramp is ever one
+        if (no is null && !jp.Beyond && jp.SlabGuards && jp.Core is { } written)
+            foreach (var c in written.Corners.Where(c => c.Shape == CornerShape.Gore))
+            {
+                Interlocked.Increment(ref GoresWritten);
+                if (jp.Arms.FirstOrDefault(a => a.Arm == c.ArmA)?.LoopPartner == c.ArmB)
+                {
+                    Interlocked.Increment(ref LoopGoresWritten);
+                    // (each leg's road class, one-way legs marked: a Ramp or Link class, or a one-way leg, here would be a slip road, not a loop)
+                    string Leg(int arm) => jp.Arms.FirstOrDefault(a => a.Arm == arm) is { } a && segmentOf.TryGetValue(a.LinkId, out var so)
+                        ? so.Segment.Class + (so.Segment.Attributes.OneWay != 0 ? " one-way" : "") : "?";
+                    Console.WriteLine(FormattableString.Invariant($"[loop-gore] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0} tile {Plane.TileAt(jp.Centre.X, jp.Centre.Y).E}_{Plane.TileAt(jp.Centre.X, jp.Centre.Y).N}: arms {c.ArmA} ({Leg(c.ArmA)}) and {c.ArmB} ({Leg(c.ArmB)}) {c.Angle * 180 / Math.PI:F0} deg apart, core {written.Area:F0} m² (today's {jp.OldAreaToMouths:F0} m² to its mouths)"));
+                }
+            }
         return no;
     }
 
