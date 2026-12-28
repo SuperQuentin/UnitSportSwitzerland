@@ -78,6 +78,18 @@ public class EstateRuleTests
     }
 
     [Fact]
+    public void A_blocks_print_changes_when_an_entrance_comes_goes_or_moves()
+    {
+        static string Of(params float[] at) => EstateRule.EntrancePrint(new Building { EntrancePoints = at });
+        string two = Of(10f, 1f, 30f, -1f);
+        Assert.Equal("", Of());
+        Assert.StartsWith("2:", two);
+        Assert.Equal(two, Of(10.01f, 1f, 30f, -1.01f));   // the same place to 10 cm
+        Assert.NotEqual(two, Of(10f, 1f));
+        Assert.NotEqual(two, Of(10f, 1f, 33f, -1f));
+    }
+
+    [Fact]
     public void Measure_reads_a_slab_and_its_doors()
     {
         // a 100 m by 14 m flat roof at 30 m (1,400 m2: too big for a tower), two triangles seen from above

@@ -30,8 +30,12 @@
   (`DoorSpot.PanelFrom`/`PanelTo`, read in `OwnDoors`).
 - **Checked by** `EstateEntranceFormTests` (what `EstateEntrance.Stairwells` keeps, the planner keeps; 16 spread; a shop's glass clear of
   the panel), `EstateRuleTests` (the points) and `--doorcheck` (`Estates`: whole blocks, plans and the same doors in any register order).
-- **A stored plan and a padlock know how many entrances the block had** (`InteriorLayout.FactsOf`): made before the tile had
-  addresses, they would name other doors.
+- **A stored plan knows the block's entrances** (`EstateRule.EntrancePrint` in `InteriorLayout.FactsOf`: their number and places): one
+  made before the tile had addresses, or before one moved, is planned again. So is the `DoorLocks` record, which is no player's
+  lock but the list of doors the plan gave no doorway.
+- **What a player loses when the plan changes:** nothing of their own. There are no player padlocks, homes or beds, and nothing can be
+  built indoors. Who logs out indoors wakes on the ground outside (`net/sleepers`). Loot and shop records of another plan
+  version are ignored (`LootService`, `ShopLedger`: full again). An item dropped indoors keeps its place, not its room.
 - **Letterboxes** hang outside or in the lobby, never both: `EntrancePlan.BoxesOutside`. `EntrancePlan.Glazed` glazes the live leaf.
 - **Near and far** (`EstateEntrances`, client only): one instance a door, drawn to 90 m and faded over the last 20
   (`--no-entrance-dress` leaves them out). The panes are in the building mesh with `StairGlassFlag` (UV2.y 1.3): from afar a row of
@@ -48,4 +52,4 @@
   register's entrances, the doors placed, why the others are missing. Address files of version 2 (with the building's class)
   are needed: without the class, merged city blocks count as estates. Dec 2026, 77 tiles: 498 blocks, 2,030 register
   entrances, 1,359 doors; 1,592 entrances are on their block's fullest side. `--plinthcost N` times the plinth: +0.90 %
-  triangles over three tiles.
+  triangles over three tiles. `--leaves DIR` counts on the cube leaves the game draws (#3216) instead of the LV95 tiles.

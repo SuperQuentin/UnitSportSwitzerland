@@ -6,6 +6,7 @@ using UnitSport.Core;
 using UnitSport.Styles;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Leaves;
 
 namespace UnitSport.Interiors;
 
@@ -15,6 +16,8 @@ namespace UnitSport.Interiors;
 /// number. <c>--addr DIR</c>: address files to read instead of the tiles' own (version 2: the entrances' class and year).
 /// <c>--plinthcost N</c>: on the tiles that hold one, the High mesh with and without the estate plinth
 /// (<see cref="BuildingMeshBuilder.PlinthOff"/>), triangles and the fastest of N builds each way, turn about.
+/// <c>--leaves DIR</c>: the same blocks on the cube leaves the game draws them from (#3216), prepared as the collision source does, with
+/// the leaves' own address sections; the tiles say where to look, and a block standing beside them is not counted.
 /// </summary>
 internal static class EstateDoorSurvey
 {
@@ -39,21 +42,27 @@ internal static class EstateDoorSurvey
         var built = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
         int shut = 0, shutUnits = 0, topSlot = 0, plain = 0, unseen = 0, unseenBlocks = 0;
         long triOff = 0, triOn = 0; double msOff = 0, msOn = 0;
-        // one tile at a time when it is timed
-        Parallel.ForEach(ids, new ParallelOptions { MaxDegreeOfParallelism = reps > 0 ? 1 : 4 }, id =>
+        Ground? OnTile(TileId id)
         {
-            var tile = src.LoadBuildingsAsync(id).GetAwaiter().GetResult();
-            if (tile == null) return;
+            if (src.LoadBuildingsAsync(id).GetAwaiter().GetResult() is not { } tile) return null;
             string? newer = addrDir == null ? null : Path.Combine(addrDir, AddressFormat.FileName(id));
             var addresses = newer != null && File.Exists(newer) ? AddressFormat.Read(newer) : src.LoadAddressesAsync(id).GetAwaiter().GetResult();
             TownBlocks.Apply(tile, addresses);
-            var estates = Enumerable.Range(0, tile.Buildings.Count).Where(i => tile.Buildings[i].Estate != EstateRule.Form.None).ToList();
-            if (estates.Count == 0) return;
-            Interlocked.Increment(ref tiles);
+            var estates = Estates(tile);
+            if (estates.Count == 0) return null;
             var roads = src.LoadRoadsAsync(id).GetAwaiter().GetResult();
             var grid = src.LoadChunkAsync(id).GetAwaiter().GetResult();
             HouseRows.Read(tile, addresses);
             FloorLift.Apply(tile, grid, roads);
+            return new(id, tile, roads, grid, addresses, estates);
+        }
+        var work = CmdArgs.Value("--leaves") is { } leafDir ? OnLeaves(leafDir, ids) : ids.Select(id => (Func<Ground?>)(() => OnTile(id))).ToList();
+        // one tile at a time when it is timed
+        Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = reps > 0 ? 1 : 4 }, load =>
+        {
+            if (load() is not { } ground) return;
+            var (id, tile, roads, grid, addresses, estates) = ground;
+            Interlocked.Increment(ref tiles);
             var entrances = addresses?.Entrances ?? [];
             var owners = TownBlockRule.DoorOwners(tile, entrances);
             foreach (int i in estates)
@@ -113,13 +122,13 @@ internal static class EstateDoorSurvey
                 float perimeter = fp == null ? 0f : 2 * (fp.Width + fp.Depth);
                 int budget = fp == null ? 0 : DoorBudget.Total(b.Kind, fp.Width, fp.Depth);
                 var (x, z, _) = SettlementMap.Footprint(b);
-                var (ge, gn) = id.Global(x, z);
+                var lv = GlobalPos.OfTile(id, x, 0, z).Lv95;   // a leaf's stand-in tile has no LV95 of its own
                 Interlocked.Increment(ref blocks); Interlocked.Add(ref register, reg.Count); Interlocked.Add(ref placed, mine.Count);
                 Interlocked.Add(ref units, all.Count - mine.Count); Interlocked.Add(ref matched, near);
                 if (mine.Count == 0) Interlocked.Increment(ref none);
                 if (mine.Count < reg.Count) { Interlocked.Increment(ref fewer); if (mine.Count >= budget) Interlocked.Increment(ref atBudget); }
                 lines.Add(string.Create(CultureInfo.InvariantCulture,
-                    $"{id}\t{i}\t{b.Egid}\t{b.Kind}\t{b.Estate}\t{b.Floors}\t{ge:F0}\t{gn:F0}\t{perimeter:F0}\t{reg.Count}\t{mine.Count}\t{all.Count - mine.Count}\t{near}\t{budget}\t{sides.Count}\t{front}\t{string.Join(", ", reg.Select(e => e.Number))}"));
+                    $"{id}\t{i}\t{b.Egid}\t{b.Kind}\t{b.Estate}\t{b.Floors}\t{lv.E:F0}\t{lv.N:F0}\t{perimeter:F0}\t{reg.Count}\t{mine.Count}\t{all.Count - mine.Count}\t{near}\t{budget}\t{sides.Count}\t{front}\t{string.Join(", ", reg.Select(e => e.Number))}"));
             }
             if (reps <= 0) return;
             var doors = BuildingFootprint.ComputeDoors(tile, roads, grid);
@@ -147,7 +156,8 @@ internal static class EstateDoorSurvey
         var sb = new StringBuilder("tile\tindex\tegid\tkind\tform\tfloors\tE\tN\tperimeter\tregister\tplaced\tunits\tmatched\tbudget\tonwall\toneside\tnumbers\n");
         foreach (var l in lines.OrderBy(l => l, StringComparer.Ordinal)) sb.Append(l).Append('\n');
         File.WriteAllText(outPath, sb.ToString());
-        GD.Print($"[estates] {tiles} tiles, {blocks} estate blocks: register entrances {register}, doors placed {placed} (shop units {units} more), entrances with a door within {Same:F0} m {matched}");
+        if (_noSection > 0) GD.Print($"[estates] {_noSection} leaves with estate blocks have no address section: no entrance is known on them");
+        GD.Print($"[estates] {tiles} {(CmdArgs.Has("--leaves") ? "leaves" : "tiles")}, {blocks} estate blocks: register entrances {register}, doors placed {placed} (shop units {units} more), entrances with a door within {Same:F0} m {matched}");
         GD.Print($"[estates] blocks with fewer doors than entrances {fewer}, of them at their door budget {atBudget}; blocks with no door {none}");
         GD.Print($"[estates]   entrances within {WallReach:F0} m of a wall {onWall}, on their block's fullest side {oneSide}");
         GD.Print($"[estates] doors as built: {string.Join(", ", built.OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value}"))}; blocks not planned at their entrances {plain}");
@@ -160,6 +170,50 @@ internal static class EstateDoorSurvey
                 $"[estates] plinth, all tiles: triangles {triOff} -> {triOn} (+{100.0 * (triOn - triOff) / Math.Max(1, triOff):F2} %), build {msOff:F0} -> {msOn:F0} ms ({100.0 * (msOn - msOff) / Math.Max(1, msOff):F2} %)"));
         GD.Print($"RESULT estates {(blocks > 0 ? "PASS" : "FAIL")}");
         return blocks > 0 ? 0 : 1;
+    }
+
+    /// <summary>Buildings as the game plans them, a tile's or a leaf's, and the estate blocks among them to count.</summary>
+    private sealed record Ground(TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid, AddressTile? Addresses, List<int> Estates);
+
+    private static List<int> Estates(BuildingTile tile) =>
+        Enumerable.Range(0, tile.Buildings.Count).Where(i => tile.Buildings[i].Estate != EstateRule.Form.None).ToList();
+
+    private static int _noSection;
+
+    /// <summary>The leaves over the tiles, each prepared when its turn comes; a block counts where its middle stands in one of the tiles.</summary>
+    private static List<Func<Ground?>> OnLeaves(string dir, TileId[] ids)
+    {
+        var store = LeafStore.Open(dir);
+        var keys = new Dictionary<string, CubeKey>();
+        // a leaf is some 300 m across: a point every 40 m meets them all
+        foreach (var id in ids)
+            for (int x = 0; x <= 1000; x += 40)
+                for (int z = 0; z <= 1000; z += 40)
+                {
+                    var (e, n) = id.Global(x, z);
+                    var key = CubeKey.FromEcef(SwissGeodesy.ToEcef(e, n, 500), LeafFrames.LeafLevel);
+                    keys[key.ToString()] = key;
+                }
+        GD.Print($"[estates] {keys.Count} leaves over {ids.Length} tiles, from {dir}");
+        var inside = ids.ToHashSet();
+        CubeLeafContent? Get(CubeKey key) { lock (store) return store.Get(key); }
+        return keys.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => (Func<Ground?>)(() =>
+        {
+            if (Get(k.Value) is not { Heights: not null, Buildings.Buildings.Count: > 0 } content) return null;
+            // town blocks, house rows and the floor lift are applied in there
+            var stand = LeafCollision.Prepare(content, n => Get(n)?.Roads, neighbours: Get).Stand;
+            if (stand.Buildings is not { } tile) return null;
+            var estates = Estates(tile).Where(i =>
+            {
+                var (x, z, _) = SettlementMap.Footprint(tile.Buildings[i]);
+                var at = GlobalPos.OfTile(tile.Id, x, 0, z).Lv95;
+                return inside.Contains(TileId.FromLv95(at.E, at.N));
+            }).ToList();
+            if (estates.Count == 0) return null;
+            var addresses = content.Addresses is { } section ? AddressesOnLeaf.OfSection(content.Key, section) : null;
+            if (addresses == null) Interlocked.Increment(ref _noSection);
+            return new Ground(tile.Id, tile, stand.Roads, stand.PlanGrid, addresses, estates);
+        })).ToList();
     }
 
     /// <summary>One entrance of a block's fullest side: the wall left to it, its place with the door moved for its windows and with the door

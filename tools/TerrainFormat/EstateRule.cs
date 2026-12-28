@@ -219,6 +219,22 @@ public static class EstateRule
         }
     }
 
+    /// <summary>
+    /// A block's entrances as one word, for what is stored about its doors: "" with none, else their number and a hash (FNV-1a) of where they
+    /// stand, to 10 cm. A rebuilt tile that gains, loses or moves one has other doors behind the same names.
+    /// </summary>
+    public static string EntrancePrint(Building b)
+    {
+        if (b.EntrancePoints.Length == 0) return "";
+        uint h = 2166136261;
+        foreach (float p in b.EntrancePoints)
+        {
+            int dm = (int)MathF.Round(p * 10f);
+            for (int k = 0; k < 4; k++) { h ^= (byte)(dm >> (8 * k)); h *= 16777619; }
+        }
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{b.EntrancePoints.Length / 2}:{h:x8}");
+    }
+
     /// <summary>The footprint as cells of <see cref="CellM"/>: a cell is in when its centre lies in one of the solid's triangles, seen from above.</summary>
     private static bool[] Cells(Building b, out int x0, out int z0, out int w, out int h)
     {
