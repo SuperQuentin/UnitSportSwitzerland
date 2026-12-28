@@ -49,6 +49,8 @@ internal static class ShopFrontReasons
     {
         public int Units, UnitDoors, Fronts, Second, Offices, Invented, MainFronts, Mapped, Shown, Locked, WrongRoom, Opened, Crossing, Outside, Late;
         public int WrongLevel, Small, StoopsHigh, MainOpen, MainShut, Repeats, RepeatsLeft, Invalid, VenuePlans, VenueInvalid, Joined;
+        /// <summary>Every door that is a building's own way in (as <c>EarthCheck</c> reads it: main, shop's, office's, venue's, a plain unit's): how many, and with no doorway.</summary>
+        public readonly Dictionary<string, (int All, int Shut)> Own = new();
         public readonly ConcurrentQueue<DoorSpot> Stripped = new();
         /// <summary>The mapped shops not shown by what stands in the way (#3024), a finer grouping than <see cref="Unshown"/>.</summary>
         public readonly Dictionary<string, int> Missing = new();
@@ -60,6 +62,7 @@ internal static class ShopFrontReasons
         public void Add(Tally o)
         {
             Units += o.Units; UnitDoors += o.UnitDoors; Fronts += o.Fronts; Second += o.Second; Offices += o.Offices; Invented += o.Invented; MainFronts += o.MainFronts;
+            foreach (var (k, v) in o.Own) Own[k] = (Own.GetValueOrDefault(k).All + v.All, Own.GetValueOrDefault(k).Shut + v.Shut);
             Mapped += o.Mapped; Shown += o.Shown; Locked += o.Locked; WrongRoom += o.WrongRoom; Opened += o.Opened; Crossing += o.Crossing; Outside += o.Outside; Late += o.Late;
             FrontM += o.FrontM; GlassM += o.GlassM; Ms += o.Ms;
             WrongLevel += o.WrongLevel; Invalid += o.Invalid; Joined += o.Joined; VenuePlans += o.VenuePlans; VenueInvalid += o.VenueInvalid; Small += o.Small; StoopsHigh += o.StoopsHigh; MainOpen += o.MainOpen; MainShut += o.MainShut; Repeats += o.Repeats; RepeatsLeft += o.RepeatsLeft;
@@ -82,6 +85,7 @@ internal static class ShopFrontReasons
             sb.AppendLine($"    unit fronts by place and street: {By(Streets)}");
             sb.AppendLine($"    shops the map does not name: {By(Signs)}");
             sb.AppendLine($"    fronts with another of their trade within {StreetShops.RepeatM:F0} m {Repeats}, showing its word too {RepeatsLeft}: {By(SameWord)}");
+            if (Own.Count > 0) sb.AppendLine($"    own doors with no doorway behind, of all: {string.Join(", ", Own.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value.Shut} of {k.Value.All}"))}");
             if (Opened + Locked > 0) sb.AppendLine($"    the rooms: {Small} too small, least {DepthLeast:F1} m deep and {AreaLeast:F0} m2; {WrongLevel} on another floor; {StoopsHigh} doors over 0.35 m off the main door's level; main-door fronts opening {MainOpen}, not {MainShut}: {By(Behind)}");
             if (Opened + Locked > 0) sb.AppendLine($"    behind the unit fronts: into a sales floor {Opened - WrongRoom}, another room {WrongRoom}, no doorway {Locked}; {Late} fitted late, {Crossing} crossing another opening, {Outside} outside the outline; the door warden takes the glass off {Stripped.Count}, {Stripped.Count(d => d.Front == ShopFrontKind.Office)} of them offices; {Invalid} plans of buildings with a front do not validate; of {VenuePlans} buildings holding a dining venue {VenueInvalid}");
         }
@@ -108,6 +112,7 @@ internal static class ShopFrontReasons
         }).ToArray();
         ids = tiles.Select(t => t.Id).ToArray();
         if (CmdArgs.Has("--cost")) return Cost(tiles, outPath);
+        if (CmdArgs.Has("--plandiff")) return ShopLeafPairs.PlanDiff(tiles, Beside, outPath);
         if (CmdArgs.Value("--plan") is { } plans) return ShopLeafPairs.Plans(tiles, plans.Split(','), outPath);
         var sb = new StringBuilder();
         var perTile = tiles.Select(_ => new StringBuilder()).ToArray();
@@ -427,13 +432,13 @@ internal static class ShopFrontReasons
             lines.Add($"  {pass}: venue plan {stem} #{i} {l.Kind} {l.Type} does not validate: {string.Join("; ", wrong.Take(3))} ({string.Join(", ", own)})");
         });
         var mainY = doors.Where(d => d.Slot == 0).GroupBy(d => d.Index).ToDictionary(g => g.Key, g => g.First().Position.Y);
-        Parallel.ForEach(doors.Where(ShopDress.Has).GroupBy(d => d.Index), g =>
+        Parallel.ForEach(doors.Where(d => d.Width > 0 && (d.Unit || d.Slot == 0)).GroupBy(d => d.Index), g =>
         {
             var why = InteriorGenerator.DoorWhy = [];
             var l = InteriorGenerator.Generate(tile, g.Key, roads, grid);
             InteriorGenerator.DoorWhy = null;
-            if (l == null) { lines.Add($"  {pass}: no plan for {stem} #{g.Key} {tile.Buildings[g.Key].Kind}, with a shop's front"); return; }
-            if (InteriorValidator.Validate(l) is { Count: > 0 } wrong)
+            if (l == null) { lines.Add($"  {pass}: no plan for {stem} #{g.Key} {tile.Buildings[g.Key].Kind}, with a door of its own"); return; }
+            if (g.Any(ShopDress.Has) && InteriorValidator.Validate(l) is { Count: > 0 } wrong)
             {
                 Interlocked.Increment(ref t.Invalid);
                 lines.Add($"  {pass}: plan {stem} #{g.Key} {l.Type} does not validate: {string.Join("; ", wrong.Take(2))}");
@@ -443,6 +448,11 @@ internal static class ShopFrontReasons
             foreach (var d in g)
             {
                 var e = l.EntranceOf(new DoorKey(building, d.Slot).ToString());
+                string kind = d.Venue > 0 ? d.Unit ? "a venue's" : "a venue's main" : !d.Unit ? "main" : !ShopDress.Has(d) ? "a plain unit's" : d.Front == ShopFrontKind.Office ? "an office's" : "a shop's";
+                lock (t) t.Own[kind] = (t.Own.GetValueOrDefault(kind).All + 1, t.Own.GetValueOrDefault(kind).Shut + (e == null ? 1 : 0));
+                if (e == null && !(d.Unit && ShopDress.Has(d)))
+                    lines.Add($"  {pass}: own door shut, {kind}: {stem} #{g.Key} door {d.Slot} front {d.Span:F1} m, plan {l.Type} [{why.GetValueOrDefault(new DoorKey(building, d.Slot).ToString(), "?")}]");
+                if (!ShopDress.Has(d)) continue;
                 int? behind = e == null ? null : InteriorGenerator.EntryRoom(l.GroundFloor.Rooms, e);
                 if (!d.Unit)
                 {

@@ -148,6 +148,10 @@ internal static class ShopLeafPairs
         foreach (var l in leaves)
             foreach (var (v, b) in Venues.Contained(l.Tile))
                 if (ids.Contains(Venues.TileOf(Venues.At(v), leaves: false)) || flatVenues.ContainsKey(v)) leafVenues.TryAdd(v, $"{LeafTileName.FileStem(l.Id)}_{b}");
+        // one venue in two solids, of neighbouring leaves or of one: shown twice in the game
+        var held = leaves.SelectMany(l => Venues.Contained(l.Tile).Select(c => (c.Venue, At: $"{LeafTileName.FileStem(l.Id)}_{c.Building}"))).ToLookup(x => x.Venue, x => x.At);
+        sb.AppendLine($"venues held by more than one solid of the {leaves.Length} leaves: {held.Count(g => g.Count() > 1)} of {held.Count}");
+        foreach (var g in held.Where(g => g.Count() > 1)) sb.AppendLine($"    {Venues.At(g.Key).Type} {Venues.NameOf(Venues.At(g.Key))} ({Venues.At(g.Key).Osm}): {string.Join(", ", g)}");
         sb.AppendLine($"venues in a solid, LV95 -> leaf: {flatVenues.Count} -> {leafVenues.Count}; {string.Join(", ", flatVenues.Keys.Union(leafVenues.Keys).GroupBy(v => Venues.At(v).Type).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count(flatVenues.ContainsKey)} -> {g.Count(leafVenues.ContainsKey)}"))}");
         foreach (int v in flatVenues.Keys.Union(leafVenues.Keys).Order())
             if (flatVenues.ContainsKey(v) != leafVenues.ContainsKey(v))
@@ -166,6 +170,49 @@ internal static class ShopLeafPairs
         GD.Print(string.Join("\n", sb.ToString().Split('\n').Take(one != null ? 200 : 9)));
         GD.Print("RESULT shopleafpairs PASS");
         return 0;
+    }
+
+    /// <summary>
+    /// <c>--plandiff</c>: what #3236's two rules for a guest room's cuts (<see cref="InteriorGenerator.KeepWays"/>) change: every
+    /// building holding a dining venue planned without and with them; and the buildings of the tiles that have no plan at all.
+    /// </summary>
+    internal static int PlanDiff((TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)[] tiles, HashSet<string> beside, string outPath)
+    {
+        var all = tiles.SelectMany(t => Enumerable.Range(0, t.Tile.Buildings.Count).Where(i => !beside.Contains($"{t.Id.E}_{t.Id.N}_{i}")).Select(i => (T: t, I: i))).ToArray();
+        (string? Json, string Wrong, bool Dining)[] Pass(bool rules)
+        {
+            InteriorGenerator.KeepWays = rules;
+            return all.AsParallel().AsOrdered().Select(x =>
+            {
+                bool dining = BuildingTypes.For(x.T.Tile).DiningOf(x.I).Count > 0;
+                if (!rules && !dining) return (null, "", false);
+                var l = InteriorGenerator.Generate(x.T.Tile, x.I, x.T.Roads, x.T.Grid);
+                return (l?.ToJson(), l == null ? "" : string.Join("; ", InteriorValidator.Validate(l) ?? []), dining);
+            }).ToArray();
+        }
+        var before = Pass(false);
+        var after = Pass(true);
+        var sb = new StringBuilder();
+        int changed = 0, broke = 0, mended = 0, wrong = 0;
+        for (int k = 0; k < all.Length; k++)
+        {
+            var (t, i) = all[k];
+            var b = t.Tile.Buildings[i];
+            string name = $"{t.Id.E}_{t.Id.N}_{i} EGID {b.Egid} {b.Kind}";
+            if (after[k].Json == null) { sb.AppendLine($"  no plan: {name}{(after[k].Dining ? ", holding a dining venue" : "")}, {b.MaxY - b.MinY:F1} m tall, {b.TriangleCount} triangles"); continue; }
+            if (!after[k].Dining) continue;
+            if (after[k].Wrong != "") { wrong++; sb.AppendLine($"  not valid: {name}: {after[k].Wrong}"); }
+            if (before[k].Json == after[k].Json) continue;
+            changed++;
+            if (before[k].Wrong == "" && after[k].Wrong != "") broke++;
+            if (before[k].Wrong != "" && after[k].Wrong == "") mended++;
+            sb.AppendLine($"  changed: {name}: {(before[k].Wrong == "" ? "was valid" : "was not: " + before[k].Wrong)}");
+        }
+        string sum = $"{all.Length} buildings, {after.Count(a => a.Dining)} holding a dining venue: {changed} plans changed by the cut rules, {mended} valid now that were not, {broke} not valid now that were, {wrong} not valid; {after.Count(a => a.Json == null)} buildings with no plan";
+        File.WriteAllText(outPath, sum + "\n" + sb);
+        GD.Print($"[plandiff] {sum}");
+        GD.Print($"RESULT plandiff {(broke == 0 ? "PASS" : "FAIL")}");
+        return broke == 0 ? 0 : 1;
     }
 
     /// <summary><c>--plan</c>: the named buildings' plans (<c>E_N_I</c> or an EGID), with the venues they hold and without: what does not validate, the doors, the rooms.</summary>
