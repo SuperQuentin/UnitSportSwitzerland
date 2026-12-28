@@ -102,6 +102,9 @@ public sealed class TerminalZone
 public sealed record TerminalDoor(DoorKind Kind, int Level, int From, int To, Vector2 At, Vector2 Out, float Width, float Height, bool OneWay = false, string? Ref = null)
 {
     public const int Outside = -1;
+    internal const string UpperRef = "upper ";
+    /// <summary>A street door at a deck's height (#3177): the ground is a storey under it, and the deck's builder lays the way to it.</summary>
+    public bool Upper => Kind == DoorKind.Entrance && Ref?.StartsWith(UpperRef, System.StringComparison.Ordinal) == true;
 }
 
 /// <summary>

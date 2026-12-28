@@ -196,7 +196,7 @@ public sealed class WayPlan
                 .Select(a => (a.Level, a.At + a.Frame.AxisZ * 2.5f, (Vector2?)null)), land);
             Add(WayKind.Reclaim, null, Access.Arrived, Plan.Anchors.Where(a => In(a.Zone) && a.Kind == AnchorKind.Board && a.Ref?.StartsWith("belt", StringComparison.Ordinal) == true)
                 .Select(a => (a.Level, Beside(a), (Vector2?)null)), land);
-            Add(WayKind.Exit, null, Access.Landside, Plan.Doors.Where(d => IsStreet(d) && In(d.From)).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)), land);
+            Add(WayKind.Exit, null, Access.Landside, Plan.Doors.Where(d => IsStreet(d) && !d.Upper && In(d.From)).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)), land);
             bool In(int zone) => Plan.Zones[zone].Land == land;
         }
         // (two doors with one number are one gate to whoever looks for it)

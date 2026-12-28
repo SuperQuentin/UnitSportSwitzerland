@@ -139,6 +139,14 @@ tickets and who may pass (9).
   26 m of pier beside the cabin's hall) keep it too: Geneva's satellites.
 - Lines cut the front corner of a lift by a hand's breadth: `TerminalWalk` marks the cells beside a lift as a tight squeeze.
 
+## Doors at a drop-off street on a deck (#3177)
+
+- **The rule** (`TerminalPlanner.Upper`): `TerminalInput.Upper` is the deck's line with its height over the ground floor. On the floor nearest that
+  height, a door every 45 m of the wall that looks at the deck, within 45 m of it and by a way of 5 % at most. `TerminalDoor.Upper` tells them.
+- **No known height, no door**: a kerb's layer alone is not enough, a door without a deck opens over a drop. `SiteKerb.Ground` is the terrain under
+  the deck, never its height. The way from the deck to the sill is the forecourt's (#3192), not the terminal's.
+- The ground is not raised to such a door (`TerminalApron`), and nobody who lands is sent out by it: signs and crowd use the lower street.
+
 ## Floors on a slope (#2653)
 
 - **`SiteTerminal.Base` is the lowest ground anywhere round the outline**: never put a floor there. Geneva's Terminal 1 has it

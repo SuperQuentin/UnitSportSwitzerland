@@ -220,7 +220,9 @@ public sealed class CrowdPlaces
         Doors = [.. streets.Select(d => (Spot(d.Level, d.At - d.Out * 1.3f), Spot(d.Level, d.At + d.Out * 2.6f)))];
         var hall = plan.Doors.FirstOrDefault(d => d.Ref == "arrivals" && Mine(d.From));
         var from = hall?.At ?? (plan.Outline.Min + plan.Outline.Max) / 2;
-        Exits = [.. Doors.OrderBy(d => (hall != null && d.Item1.Level != hall.Level ? 1000 : 0) + d.Item1.At.DistanceTo(from)).ThenBy(d => d.Item1.Id).Take(3)
+        // (the upper street is for who is set down)
+        var above = streets.Where(d => d.Upper).Select(d => d.Level).ToHashSet();
+        Exits = [.. Doors.Where(d => !above.Contains(d.Item1.Level)).OrderBy(d => (hall != null && d.Item1.Level != hall.Level ? 1000 : 0) + d.Item1.At.DistanceTo(from)).ThenBy(d => d.Item1.Id).Take(3)
             .Select(d => (d.Item1, d.Item2, Flow(d.Item1, lands: true)))];
 
         Kiosks = [.. All(AnchorKind.Kiosk).Select(a => Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.42f)), a.Yaw + MathF.PI)).Where(s => ToSecurity >= 0 && Reaches(ToSecurity, s))];

@@ -306,6 +306,39 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(own, with.Order(StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// A drop-off street on a deck (#3177): where its height is known, doors on the floor nearest to it, which look at it and are walked from to every gate;
+    /// the ground is not raised to them, the way out is still the lower street. Without a height, or with one no floor has, the plan is as before.
+    /// </summary>
+    [Theory]
+    [InlineData("LSGG", "way/14363362")]
+    [InlineData("LSZH", "B")]
+    public void AnUpperStreetHasItsDoors(string icao, string id)
+    {
+        var (p, made) = PlannedTerminals.Airport(icao).Terminals.First(t => t.Place.Terminal.Id == id);
+        var plan = made!;
+        Assert.DoesNotContain(plan.Doors, d => d.Upper);
+        var line = p.Site.Landside.Kerbs.Where(k => k.Terminal == id && k.Layer > 0).MaxBy(k => k.Line.Count)!.Line.Select(p.In).ToList();
+        TerminalPlan With(float y) => TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, y))] }, out _)!;
+
+        float floor = plan.Levels[1].Y;
+        var up = With(floor - 0.4f);
+        var doors = up.Doors.Where(d => d.Upper).ToList();
+        Assert.NotEmpty(doors);
+        Assert.All(doors, d => Assert.Equal(1, d.Level));
+        Assert.All(doors, d => Assert.Equal(Access.Landside, up.Zones[d.From].Access));
+        Assert.Equal(plan.Doors.Where(d => d.Kind == DoorKind.Entrance), up.Doors.Where(d => d.Kind == DoorKind.Entrance && !d.Upper));
+        Assert.Empty(TerminalCheck.Problems(up));
+        var walk = new TerminalWalk(up);
+        foreach (var d in doors)
+        {
+            var from = walk.From(d.Level, d.At - d.Out * 1.2f);
+            Assert.All(up.Gates.Select(g => up.Doors[g.Door]), g => Assert.True(float.IsFinite(from.To(g.Level, g.At - g.Out * 1.2f)), $"{g.Ref} from {d.Ref}"));
+        }
+
+        Assert.DoesNotContain(With(floor + 20).Doors, d => d.Upper);
+    }
+
     [Fact]
     public void GenevasMiddleFloorIsItsAprons()
     {

@@ -1,0 +1,78 @@
+using Godot;
+using N = UnitSport.Airports.Terminal.TerminalNorms;
+
+namespace UnitSport.Airports.Terminal;
+
+// The doors at a street on a deck before the building (#3177): who is set down up there walks in on that floor.
+public static partial class TerminalPlanner
+{
+    private sealed partial class Work
+    {
+        /// <summary>A deck farther than this from the wall is no way to a door, metres.</summary>
+        private const float UpperReach = 45;
+        /// <summary>What a way from the deck to the sill makes up: a sill's height, and this grade over its length.</summary>
+        private const float UpperSill = 0.15f, UpperGrade = 0.05f;
+        private const int UpperMost = 4;
+
+        /// <summary>
+        /// On the floor nearest the deck's height, where a hall everybody may enter looks at it: a door every 45 m of the wall that does, none where the way
+        /// there would be steeper than a wheelchair takes. No deck, no door: it would open over a drop.
+        /// </summary>
+        private void UpperEntrances()
+        {
+            if (_in.Upper.Count < 2) return;
+            var kerb = _in.Upper.Select(r => (At: _mirror ? Flip(_frame.In(r.At)) : _frame.In(r.At), r.Y)).ToList();
+            var found = new List<(int Zone, Vector2 At, Vector2 Out, float Width, float Gap)>();
+            foreach (var z in _zones.Where(z => z.IsHall && z.Access == Access.Landside && z.Level > 0 && !_doors.Exists(d => d.Kind == DoorKind.Entrance && d.Level == z.Level)).ToList())
+                foreach (var (a, b, o) in Facade(z.Id))
+                {
+                    float len = a.DistanceTo(b), wide = Math.Min(N.EntranceWidth, len - 1), m = wide / 2 + 0.5f;
+                    if (len < 3) continue;
+                    var d = (b - a) / len;
+                    int n = Math.Max(1, (int)((len - 2 * m) / 3) + 1);
+                    for (int i = 0; i < n; i++)
+                    {
+                        var p = a + d * (n == 1 ? len / 2 : m + (len - 2 * m) * i / (n - 1));
+                        if (Shut(p, o) || Before(p, o) is not { } deck) continue;
+                        float gap = Math.Abs(_levels[z.Level].Y - deck.Y);
+                        if (gap <= UpperSill + UpperGrade * deck.Far) found.Add((z.Id, p, o, wide, gap));
+                    }
+                }
+            if (found.Count == 0) { _notes.Add("a street on a deck before it, and no floor at its height"); return; }
+            // one floor has them, the one most of the wall says
+            int level = found.GroupBy(f => _zones[f.Zone].Level).OrderByDescending(g => g.Count()).ThenBy(g => g.Average(f => f.Gap)).First().Key;
+            found.RemoveAll(f => _zones[f.Zone].Level != level);
+            found.Sort((p, q) => (p.At.X, p.At.Y).CompareTo((q.At.X, q.At.Y)));
+            float x0 = found[0].At.X, x1 = found[^1].At.X;
+            int doors = Math.Clamp((int)MathF.Round((x1 - x0) / 45), 1, UpperMost);
+            var put = new List<Vector2>();
+            for (int i = 0; i < doors; i++)
+            {
+                float x = x0 + (x1 - x0) * (i + 0.5f) / doors;
+                var f = found.MinBy(q => Math.Abs(q.At.X - x) + (N.EntranceWidth - q.Width) * 5);
+                if (put.Any(p => p.DistanceTo(f.At) < 9)) continue;
+                put.Add(f.At);
+                _doors.Add(new TerminalDoor(DoorKind.Entrance, level, f.Zone, TerminalDoor.Outside, f.At, f.Out, f.Width, 2.6f, false, $"{TerminalDoor.UpperRef}{put.Count}"));
+                KeepFree(f.Zone, f.At, -f.Out, f.Width, 5);
+            }
+
+            // the deck straight before a place on the wall, with none of the building between
+            (float Far, float Y)? Before(Vector2 p, Vector2 way)
+            {
+                (float Far, float Y)? best = null;
+                for (int i = 1; i < kerb.Count; i++)
+                {
+                    var (a, b) = (kerb[i - 1], kerb[i]);
+                    float long2 = a.At.DistanceSquaredTo(b.At), t = long2 < 0.01f ? 0 : Math.Clamp((p - a.At).Dot(b.At - a.At) / long2, 0, 1);
+                    var q = a.At.Lerp(b.At, t);
+                    float far = p.DistanceTo(q);
+                    if (far > UpperReach || best is { } had && had.Far <= far || (q - p).Dot(way) < 0.7f * far) continue;
+                    best = (far, a.Y + (b.Y - a.Y) * t);
+                }
+                if (best is { } found)
+                    for (float s = 1; s < found.Far; s += 1) if (_outline.Contains(p + way * s)) return null;
+                return best;
+            }
+        }
+    }
+}
