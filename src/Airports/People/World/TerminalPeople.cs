@@ -505,7 +505,8 @@ public partial class TerminalPeople : Node3D
             var at = new Vector2(a.Pose.At.X + a.Aside.X, a.Pose.At.Z + a.Aside.Y);
             int level = LevelOf(a.Pose.At.Y);
             bool drawn = _building.Shows(level, at);
-            if (drawn && (a.Aside == Vector2.Zero || _places!.Walk.Free(level, at))) continue;
+            // (who sits down or steps up to a desk leaves the free floor by their own way: only a step aside can lead astray)
+            if (drawn && (a.Aside == Vector2.Zero || _places!.Walk.Free(level, at) || !_places.Walk.Free(level, new Vector2(a.Pose.At.X, a.Pose.At.Z)))) continue;
             if (n++ == 0) AstrayWho = $"{a.Person.Role} {a.Person.Track.Id}, {a.Pose.Act} at ({at.X:F1}, {at.Y:F1}) level {level}, {a.Aside.Length():F2} m aside, {(drawn ? "no floor there" : "its section not drawn")}, {a.Dist:F0} m off";
         }
         return n;

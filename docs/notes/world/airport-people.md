@@ -22,6 +22,10 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   beyond a one-way door it is null. By an exit's flow most belts had none, and over half of who landed at Geneva and Zurich left without their bag.
   So each belt has its own (`CrowdBelt.FlowId`; Geneva's 8: 6 MB, 0.1 s on the worker), and a third and fourth row (`Behind`) for a full one.
   `CrowdPlan.WithoutBag` counts who leaves without; `AirportBeltTests` keeps it at 0.
+- **Before security** (#3224): some go to a check-in machine, on another floor the nearest to where they come up (`Kiosk`); one party in twenty buys at the
+  ticket office (`Buy`: one at the desk, theirs beside); who is early sits (`LandSeats`, on their own floor: no way leads back down).
+- **When a counter has somebody is `StaffHours`**, from plan and flights alone, so a server, which has no crowd, asks the same for its guards: a gate's
+  desk from 18 min before boarding, one officer a customs hall while flights through the passports come in. Every ticket and rental desk has a clerk.
 - **`CrowdTrack`**: a person's or a bag's day as legs; `At(t, ref hint, out pose)` gives place, heading, act and what they carry, at any
   moment, without the moments before.
 - **Neighbours do not look alike** (`CrowdPerson.Look`, 18 of them; 5 pairs in 3 679, one in 18 by chance): a passenger takes other looks when they come
