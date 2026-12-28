@@ -44,7 +44,7 @@
   the hammer): hold `emote_wheel` (B; pad D-pad up; VR right stick up, which `XrPad` sends as D-pad up) with the hammer in a
   usable hand, or the **middle button** (#3092, `build_wheel`, rebindable): `BuildWheel._Input` takes its press first,
   so it is not the shoulder swap (H still is) or the match's ping; let go within 0.25 s with nothing aimed or changed
-  it is passed on as a ping (`BrManager.PingCrosshair`, nothing outside a match). Ring: the 8 `PieceKind`s in enum order, first at the top, each with a `PieceIcons` silhouette, its name and
+  it is passed on as a ping (`BrManager.PingCrosshair`, nothing outside a match). Ring: the 10 `PieceKind`s in `BuildWheelLogic.Order` (clockwise from the top: Roof, Window wall, Wall, Door wall, Half wall, Floor at the bottom, Stairs, Corner left, Corner right, Pillar), each with a `PieceIcons` silhouette, its name and
   `×N` (what the pack pays for in the shown material); one the material does not make (sandbags: walls only) or the pack
   cannot pay for is dimmed with the reason in words under its name, never removed (an unaffordable one can still be picked,
   the ghost then says what is missing; one the material does not make cannot). Middle: the aimed piece (else the current,
@@ -92,7 +92,7 @@
 - **Take back mode** (#2434; display `TakeBackMarks` + `BuildGhost.ShowTakeBack`, decisions `TakeBackLogic` and `BuildWheelLogic.Decide`,
   unit-tested in `TakeBackLogicTests` / `BuildWheelLogicTests`). Chosen as the wheel's fifth material-row choice (letting go enters it
   whatever is aimed, piece and material kept; the wheel opens on it while it is on; a material and letting go returns to
-  building; Esc changes nothing; Q / E, the wheel, D-pad and the left stick wrap round the five). While it is shown the 8 sectors
+  building; Esc changes nothing; Q / E, the wheel, D-pad and the left stick wrap round the five). While it is shown the sectors
   are dimmed and the middle says what it does. **In the mode** (`BuildTool.TakeBack`): no ghost, grid or arrow; the piece looked at
   (`Aim(pickUp: true)`, same ray as before) is outlined: a thick red frame round its box (unshaded, over everything, so it reads in
   Cartoon, PS1 and Realistic, day and night) and a red tint on its own mesh, with BuildGhost's world-space tag over it saying
@@ -122,6 +122,19 @@
   "Nothing holds it up". Walls, stairs, roofs, pillars keep their slot when valid; with nothing hit and no valid slot,
   the first attached slot walking back from the ray's end. Anything else is as before. A structure is skipped unless a
   piece lies within ray length + 4 m + 2 cells of the eye (no grid list per frame for far ones). Bots do not build.
+- **Corner stairs** (#3109; `PieceKind.CornerLeft` / `CornerRight`, mirrors, turning as a walker going up sees it): one
+  piece over an L of three cells, one storey high. Cell A (the piece's `Slot`, where the hammer aims) has a flight up half
+  a storey, climbing `Dir`; cell B, straight ahead, is a flat platform at half height; cell C beside B has the second
+  flight, climbing `BuildGrid.ExitDir` to the next storey's floor. The fourth cell stays free. One click, one cost (twice
+  plain stairs: 10 planks / 16 stone / 8 scrap + 4 screws; no sandbags), taken back or destroyed whole; HP 1.5x stairs (a
+  break takes the whole way up with it, so a bit less than twice). **Occupancy**: `BuildGrid.Slots(piece)` = the three
+  volumes and the inner edges A-B and B-C (a wall there would block the way); every "is it taken" goes through
+  `BuildGrid.Overlaps`, never `Slot ==`. `Piece.Slot` stays the piece's one key (`Structure.Pieces`, the collider's meta,
+  the wire, the save). **Support**: the entry edge and the platform cell's middle at the foot, the exit edge at the top.
+  **Ground**: legs under all three cells' corners; the server checks all three. Reach for taking back and hits is to the
+  nearest cell. Model: solid four-step flights and platform, smooth ramps meeting the platform flush; ghost arrow bent
+  along the way up; take-back frames the L, not the free cell. A floor built over it lowers the headroom as over plain
+  stairs. Protocol 130. An older build loading a save skips the kind it does not know.
 - **Rules are plain C#** (`src/Build/BuildGrid.cs`, unit-tested in `BuildGridTests`): 2.4 m cells and storeys;
   `Slot` = cell + class (floor, edge, volume); an edge is stored on its cell's −Z (0) or −X (3) side only
   (`Slot.Edge` normalises). Pieces: floor, wall, window wall, door wall (open doorway, no leaf), half wall,

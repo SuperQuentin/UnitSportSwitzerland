@@ -159,18 +159,19 @@ void fragment() {
     private static ArrayMesh FrameOf(PieceKind kind, BuildMaterial material, ArrayMesh mesh, bool thick)
     {
         if (Frames.TryGetValue((kind, material, thick), out var cached)) return cached;
-        return Frames[(kind, material, thick)] = BuildFrame(mesh.GetAabb(), thick ? 0.07f : 0.035f);
+        return Frames[(kind, material, thick)] = BuildFrame(StructureMeshes.Outline(kind) ?? new[] { mesh.GetAabb() }, thick ? 0.07f : 0.035f);
     }
 
-    /// <summary>The twelve edges of a box as bars: a dark band a little wider under a bright bar.</summary>
-    private static ArrayMesh BuildFrame(Aabb box, float t)
+    /// <summary>The twelve edges of each box as bars: a dark band a little wider under a bright bar (every band first).</summary>
+    private static ArrayMesh BuildFrame(Aabb[] boxes, float t)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-        var lo = box.Position;
-        var hi = box.End;
         foreach (var (w, red) in new[] { (t + 0.05f, 0f), (t, 1f) })
+        foreach (var box in boxes)
         {
+            var lo = box.Position;
+            var hi = box.End;
             float h = w / 2;
             var c = new Color(red, 0f, 0f);
             foreach (float y in new[] { lo.Y, hi.Y })

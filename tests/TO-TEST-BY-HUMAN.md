@@ -169,6 +169,14 @@ On the default Earth world, Realistic+ (`--style real+`, July):
 - [ ] Fly from Thun to Brienz → Brienz more turquoise than Thun, no line where near water meets far water
 - [ ] Realistic− in a headset, standing at a shore and with the head at the surface → both eyes agree, no swimming reflections, frame rate held
 
+## Town paving graded between street and facade ([#2673](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2673))
+
+- [ ] Walk the pavement in Renens (`--at 2535365,1154878`), Servette (`--at 2499506,1118630`) and Cully (`--at 2545561,1148901`) from the street to the shop doors → an even slope, no hump to climb, no grey bank at the street's edge, doors and steps where they were
+- [ ] Drive slowly onto a paved forecourt there, then online with a second player watching → the car rolls on the ground both see, no bump at a leaf's edge
+- [ ] The same walk with `--nopavinggrade` → the old humps come back (the switch works)
+- [ ] A parked car on a forecourt or yard there → stands on the paving, wheels neither in the air nor in the ground
+- [ ] A structure and a planted flag saved before this PR on town paving, loaded under the earth frame → they stand on the ground, and they do not move again on the next load
+
 ## Concerts: camera work, Steadicams, the singer's footwork, screen effects ([#2597](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2597))
 
 At a pop or rock concert with a CD that has a vocal analysis (`--concert 5 --time 22` on the real tiles):
@@ -2910,6 +2918,13 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 - [ ] The marmot suit in the PS1 and Realistic styles → still cute, no broken faces
 - [ ] The film `FILM=workshop` on a phone, in the app it is meant for → captions and face clear of the app's own buttons
 - [ ] Episode 1, `FILM=solar`, with the sound on, on a phone → every word is clear, the lips fit the voice, the board and the house's power lines read
+
+## Corner stairs (PR [#3111](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3111), [#3109](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3109))
+
+- [ ] Hammer: build Corner left and Corner right, walk and sprint up and down both → no catch at the joints, the turn feels right, "left" turns left
+- [ ] The same from a raised floor, at its edge and on it → they start at the floor's level
+- [ ] Aim one in a tight spot and turn it with the wheel → the ghost and its bent arrow tell where it goes before building
+- [ ] On a gamepad and in VR → both kinds can be picked on the 10-sector wheel and read
 
 ## Fences on banks (#3094)
 

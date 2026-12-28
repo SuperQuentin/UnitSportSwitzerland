@@ -45,8 +45,8 @@ public static class BuildWheelLogic
     /// </summary>
     public static readonly PieceKind[] Order =
     {
-        PieceKind.Roof, PieceKind.WindowWall, PieceKind.Wall, PieceKind.DoorWall,
-        PieceKind.Floor, PieceKind.HalfWall, PieceKind.Stairs, PieceKind.Pillar,
+        PieceKind.Roof, PieceKind.WindowWall, PieceKind.Wall, PieceKind.DoorWall, PieceKind.HalfWall,
+        PieceKind.Floor, PieceKind.Stairs, PieceKind.CornerLeft, PieceKind.CornerRight, PieceKind.Pillar,
     };
 
     /// <summary>The piece <paramref name="by"/> places on round the ring from <paramref name="kind"/>.</summary>

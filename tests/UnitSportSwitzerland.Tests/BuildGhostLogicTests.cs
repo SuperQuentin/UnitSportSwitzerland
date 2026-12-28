@@ -45,6 +45,8 @@ public class BuildGhostLogicTests
     {
         Assert.Equal(GhostArrow.Climb, BuildGhostLogic.Arrow(PieceKind.Stairs));
         Assert.Equal(GhostArrow.Ridge, BuildGhostLogic.Arrow(PieceKind.Roof));
+        Assert.Equal(GhostArrow.TurnLeft, BuildGhostLogic.Arrow(PieceKind.CornerLeft));
+        Assert.Equal(GhostArrow.TurnRight, BuildGhostLogic.Arrow(PieceKind.CornerRight));
         foreach (var k in new[] { PieceKind.Floor, PieceKind.Wall, PieceKind.WindowWall, PieceKind.DoorWall, PieceKind.HalfWall, PieceKind.Pillar })
             Assert.Equal(GhostArrow.None, BuildGhostLogic.Arrow(k));
     }

@@ -269,7 +269,7 @@ public partial class BuildWheel : CanvasLayer
             var centre = new Vector2(0f, Outer + 6f);
             var rows = _w._rows;
             int n = rows.Length, aimed = _w._aimed, current = Array.IndexOf(BuildWheelLogic.Order, _w._tool.Kind);
-            bool take = _w._takeShown;   // the eight sectors are dimmed: nothing is picked while "Take back" is shown
+            bool take = _w._takeShown;   // the sectors are dimmed: nothing is picked while "Take back" is shown
             int lit = !take && aimed >= 0 && rows[aimed].Pickable ? aimed : -1;
 
             Radial.Draw(this, centre, Inner, Outer, n, lit,
