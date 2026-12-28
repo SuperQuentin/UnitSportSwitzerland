@@ -49,7 +49,7 @@ public static class EstateShowcase
         var doors = new[]
         {
             new DoorSpot(0, at, new Vector3(0, 0, 1), entrance?.DoorWidth ?? 1.2f, entrance?.DoorHeight ?? 2.3f)
-                { Kind = kind, Hang = DoorBudget.HangFor(kind), Vehicle = DoorBudget.VehicleFor(kind) },
+                { Kind = kind, Hang = DoorBudget.HangFor(kind), Vehicle = DoorBudget.VehicleFor(kind), Entrance = entrance },
         };
         var material = StyleKit.Material(MaterialRole.Building);
         FogUniforms.Apply(material);
@@ -64,6 +64,15 @@ public static class EstateShowcase
             var dressing = EstateEntrance.Node(shape);
             dressing.Position = at - new Vector3(0f, Ground, 0f);
             node.AddChild(dressing);
+            var plates = StyleKit.Material(MaterialRole.Prop);
+            plates.SetShaderParameter("flicker", 0f);
+            FogUniforms.Apply(plates);
+            var number = StreetSignPlan.NumberClear(StreetSignBuilder.DoorOf(doors[0]), "24", [], []);
+            if (StreetSignBuilder.Build([], [number], [], PlateStyle.Of("GE"), plates, ShopSignAtlas.Material(node)) is { } signs)
+            {
+                signs.Position = new Vector3(0f, -Ground, 0f);
+                node.AddChild(signs);
+            }
         }
         return node;
     }

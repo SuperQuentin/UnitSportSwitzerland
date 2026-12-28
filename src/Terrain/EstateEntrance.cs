@@ -6,7 +6,7 @@ namespace UnitSport.Terrain;
 
 /// <summary>
 /// The dressing round the door of a housing-estate stairwell (#3145): fixed glass beside and over the door, a bell panel and
-/// the letterboxes, hung on the wall. The door itself, its step and its canopy are the building mesh's; this is drawn as shared
+/// the letterboxes, hung on the wall. The door itself (glazed, <see cref="Interiors.DoorSpot.Entrance"/>), its step, its canopy and the wall panel behind all this are the building mesh's; this is drawn as shared
 /// instances near the player only, has no collision and leaves the door's opening free. Origin at the middle of the door's sill
 /// on the wall, x along the wall, y up, <b>+Z out of the wall</b>. Built once per <see cref="Shape"/>, never per frame.
 ///
@@ -36,15 +36,19 @@ public static class EstateEntrance
     private const float Gap = 0.12f;
 
     /// <summary>The wall panel behind the bells and the letterboxes: how far past them it runs, and its thickness, m.</summary>
-    private const float PanelEdge = 0.12f, PanelOut = 0.02f;
+    public const float PanelEdge = 0.12f, PanelOut = 0.02f;
 
     /// <summary>The side glass's foot, a hair over the plinth's top, m.</summary>
     private const float Foot = BuildingMeshBuilder.PlinthOverFloor + 0.005f;
 
+    /// <summary>The metal frame and the dark glass (sRGB), the door leaf's too (<see cref="FrameLinear"/>): one unit from the street.</summary>
     private static readonly Color Frame = new(0.20f, 0.21f, 0.23f), Pane = new(0.16f, 0.22f, 0.27f),
         Metal = new(0.66f, 0.68f, 0.70f), Shade = new(0.30f, 0.31f, 0.33f), Slot = new(0.10f, 0.10f, 0.11f),
-        Steel = new(0.78f, 0.79f, 0.80f), Label = new(0.93f, 0.92f, 0.86f),
-        Panel = new(0.56f, 0.53f, 0.49f);
+        Steel = new(0.56f, 0.57f, 0.58f), Button = new(0.13f, 0.13f, 0.14f);
+
+    /// <summary>The glazed door's frame, glass and handle and the wall panel, linear: the building mesh and the live leaf draw these.</summary>
+    public static readonly Color FrameLinear = Frame.SrgbToLinear(), PaneLinear = Pane.SrgbToLinear(),
+        HandleLinear = new Color(0.66f, 0.68f, 0.70f).SrgbToLinear(), PanelLinear = new Color(0.56f, 0.53f, 0.49f).SrgbToLinear();
 
     /// <summary>The wall an entrance takes from the middle of its door to the end of the panel behind its letterboxes, m (0 boxes: to the jamb).</summary>
     public static float BoxesReach(float doorWidth, int boxes) =>
@@ -53,6 +57,29 @@ public static class EstateEntrance
     /// <summary>The wall it takes on the other side, to the end of the panel behind its bells, m.</summary>
     public static float GlassReach(float doorWidth, bool sideGlass) =>
         doorWidth / 2 + Jamb + (sideGlass ? GlassWidth : 0f) + Gap + BellWidth + PanelEdge;
+
+    /// <summary>The bar to pull the glazed leaf by: its lower and upper end over the sill, m.</summary>
+    public const float HandleLow = 0.85f, HandleHigh = 1.45f;
+
+    /// <summary>A glazed leaf's metal frame, along from its middle and up from its sill, m: two stiles, a top rail, a taller bottom one clear of the step.</summary>
+    public static (float A0, float A1, float U0, float U1)[] LeafFrame(float width, float height)
+    {
+        const float stile = 0.08f, foot = 0.13f, bottom = 0.30f;
+        float hw = width / 2;
+        return [(-hw, -hw + stile, foot, height), (hw - stile, hw, foot, height),
+            (-hw + stile, hw - stile, height - stile, height), (-hw + stile, hw - stile, foot, bottom)];
+    }
+
+    /// <summary>Where the house number's plate has its middle, along +X and up from the door's sill, m: over the bells.</summary>
+    public static Vector2 NumberAt(Shape s) =>
+        new((s.Mirrored ? -1f : 1f) * (GlassReach(s.DoorWidth, s.SideGlass) - PanelEdge - BellWidth / 2), BellMid + BellHeight / 2 + 0.17f);
+
+    /// <summary>The wall the panel covers at least, along +X from the door's middle, m (<see cref="BuildingMeshBuilder"/> takes in every window it touches).</summary>
+    public static (float From, float To) Reach(Shape s)
+    {
+        float boxes = BoxesReach(s.DoorWidth, s.Boxes), glass = GlassReach(s.DoorWidth, s.SideGlass);
+        return s.Mirrored ? (-glass, boxes) : (-boxes, glass);
+    }
 
     /// <summary>The boxes of a shape, each a <see cref="Part"/>.</summary>
     public static List<Part> Parts(Shape s)
@@ -75,16 +102,14 @@ public static class EstateEntrance
             Box(jamb + 0.005f, right, over - 0.06f, over + 0.005f, 0f, 0.06f, Frame);
             Box(right - 0.06f, right, Foot, over - 0.06f, 0f, 0.07f, Frame);
         }
-        // a plain wall panel behind the bells and the letterboxes, up to the canopy: the wall's windows keep their beat past a door
-        float head = over + TransomHeight + 0.05f;
-        Box(right, GlassReach(s.DoorWidth, s.SideGlass), Foot, head, 0f, PanelOut, Panel);
-        if (s.Boxes > 0) Box(-BoxesReach(s.DoorWidth, s.Boxes), -jamb, Foot, head, 0f, PanelOut, Panel);
-        // the bell panel: a steel plate, a speaker grille, two rows of names beside their buttons
+        // the bell panel: a brushed steel plate, a speaker grille, two rows of dark buttons; the house number's plate is the
+        // street signs' own, over it (NumberAt)
         float b0 = right + Gap, b1 = b0 + BellWidth, y0 = BellMid - BellHeight / 2;
         Box(b0, b1, y0, y0 + BellHeight, 0f, 0.03f, Steel);
         Box(b0 + 0.04f, b1 - 0.04f, y0 + BellHeight - 0.09f, y0 + BellHeight - 0.04f, 0.03f, 0.03f + StopFurniture.Layer, Slot);
-        Box(b0 + 0.025f, b0 + 0.095f, y0 + 0.03f, y0 + BellHeight - 0.12f, 0.03f, 0.03f + StopFurniture.Layer, Label);
-        Box(b0 + 0.11f, b0 + 0.135f, y0 + 0.03f, y0 + BellHeight - 0.12f, 0.03f, 0.042f, Shade);
+        for (int row = 0; row < 4; row++)
+            foreach (float x in (ReadOnlySpan<float>)[b0 + 0.05f, b1 - 0.05f])
+                Box(x - 0.018f, x + 0.018f, y0 + 0.035f + row * 0.058f, y0 + 0.067f + row * 0.058f, 0.03f, 0.042f, Button);
 
         // the letterboxes on the other side of the door: a dark carcass, a face each, the slots a dark line along each row
         int rows = (Math.Min(s.Boxes, MaxBoxes) + BoxColumns - 1) / BoxColumns;
@@ -127,5 +152,13 @@ public static class EstateEntrance
         yield return ("Mirrored, 6 letterboxes", () => EstateShowcase.Entrance(new Shape(1.0f, 2.1f, 6, true, true)));
         yield return ("Narrow wall: side glass, no letterboxes", () => EstateShowcase.Entrance(new Shape(1.0f, 2.1f, 0, true, false)));
         yield return ("Bells only", () => EstateShowcase.Entrance(new Shape(1.0f, 2.1f, 0, false, false)));
+        // the leaf that swings, half open, as its lobby has it
+        yield return ("Live leaf", () =>
+        {
+            var leaf = Interiors.DoorLeaf.Create("showcase", Transform3D.Identity, 1.0f, 2.1f, Format.BuildingKind.Apartment,
+                Styles.StyleKit.Solid(new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.85f }), glazed: true);
+            leaf.SetSwing(0.35f);
+            return leaf;
+        });
     }
 }

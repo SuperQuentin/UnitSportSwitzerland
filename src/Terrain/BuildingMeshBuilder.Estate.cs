@@ -51,7 +51,7 @@ public static partial class BuildingMeshBuilder
 
     /// <summary>The canopies over the doors of building <paramref name="index"/> and the plinth along its walls' foot.</summary>
     private static void AppendEstate(BuildingTile tile, Building b, int index, DoorSpot[]? doors, List<WallRun> runs,
-        HashSet<(float, float, float)>? semi, ChunkGrid? ground, FacadeSink sink)
+        HashSet<(float, float, float)>? semi, ChunkGrid? ground, float storey, float storeyCount, FacadeSink sink)
     {
         var slab = Balconies.Concrete;
         if (doors != null)
@@ -62,8 +62,71 @@ public static partial class BuildingMeshBuilder
                 var o = new Vector3(d.Outward.X, 0f, d.Outward.Z);
                 if (o.LengthSquared() < 1e-6f) continue;
                 AppendCanopy(d.Position, o.Normalized(), d.Width, d.Height, slab, sink);
+                if (d.Entrance is { } shape) AppendEntrancePanel(b, d, o.Normalized(), shape, runs, storey, storeyCount, sink);
             }
         if (!PlinthOff) AppendPlinth(tile, b, index, doors, runs, semi, ground, sink);
+    }
+
+    /// <summary>A window's opening in its column of the grid and with its folded shutters, as shares of the column, and its head as a
+    /// share of the storey: building.gdshaderinc's (wlo, whi, leaf_w). Blocks of more than five storeys have no shutters.</summary>
+    private const float GlassLo = 0.30f, GlassHi = 0.70f, ShutterLo = 0.10f, ShutterHi = 0.90f, WindowHead = 0.76f;
+
+    /// <summary>
+    /// The plain panel round an estate's entrance (#3145), 2 cm out of the wall: behind the bells, the letterboxes and the side
+    /// glass, up to the canopy. The window grid knows no doors, so the panel runs on past every window it touches, shutters
+    /// and all: none is cut in half. Always drawn, or a window would vanish as one walks up. 14 triangles at most.
+    /// </summary>
+    private static void AppendEntrancePanel(Building b, DoorSpot d, Vector3 out_, EstateEntrance.Shape shape, List<WallRun> runs,
+        float storey, float storeyCount, FacadeSink sink)
+    {
+        var along = new Vector3(out_.Z, 0f, -out_.X);
+        var (from, to) = EstateEntrance.Reach(shape);
+        float jamb = d.Width / 2f + EstateEntrance.Jamb, lintel = d.Height + EstateEntrance.Jamb;
+        float head = lintel + EstateEntrance.TransomHeight + 0.05f;
+        if (RunAt(b, d.Position, out_, runs) is { } run)
+        {
+            // the panel's ends in the run's grid (u stretched to whole columns), each moved out past the window it stands in
+            float sign = run.Tangent.Dot(along) >= 0f ? 1f : -1f;
+            float u0 = d.Position.X * run.Tangent.X + d.Position.Z * run.Tangent.Z - run.Start;
+            bool shutters = storeyCount < 5.5f && storey < 3.6f;
+            float lo = shutters ? ShutterLo : GlassLo, hi = shutters ? ShutterHi : GlassHi;
+            float Past(float x, float way)
+            {
+                float c = (u0 + sign * x) * run.Scale / WindowSpacing, col = Mathf.Floor(c), f = c - col;
+                if (f <= lo - 0.02f || f >= hi + 0.02f) return x;
+                float edge = sign * way > 0f ? hi : lo, u = (col + edge) * WindowSpacing / run.Scale + sign * way * 0.08f;
+                return sign * (Mathf.Clamp(u, 0f, run.Length) - u0);
+            }
+            from = Mathf.Min(from, Past(from, -1f));
+            to = Mathf.Max(to, Past(to, 1f));
+            float row = Mathf.Floor((d.Position.Y + d.Height / 2f - b.FloorY) / storey);
+            head = Mathf.Max(head, b.FloorY + (row + WindowHead) * storey + 0.12f - d.Position.Y);
+        }
+        Vector3 P(float a, float y, float o) => d.Position + along * a + Vector3.Up * y + out_ * o;
+        const float back = -0.05f, front = EstateEntrance.PanelOut;
+        var color = EstateEntrance.PanelLinear; color.A = 1f;
+        var side = color * 0.88f; side.A = 1f;
+        void Front(float a0, float a1, float y0) => Face(sink, P(a0, y0, front), P(a1, y0, front), P(a1, head, front), P(a0, head, front), out_, color, Plain);
+        if (from < -jamb) Front(from, -jamb, 0f);
+        if (to > jamb) Front(jamb, to, 0f);
+        Front(-jamb, jamb, lintel);
+        Face(sink, P(from, head, back), P(to, head, back), P(to, head, front), P(from, head, front), Vector3.Up, side, Plain);
+        Face(sink, P(from, 0f, back), P(from, 0f, front), P(from, head, front), P(from, head, back), -along, side, Plain);
+        Face(sink, P(to, 0f, back), P(to, 0f, front), P(to, head, front), P(to, head, back), along, side, Plain);
+    }
+
+    /// <summary>The wall run with a window grid that <paramref name="at"/> stands on, facing <paramref name="out_"/>; null when none does.</summary>
+    private static WallRun? RunAt(Building b, Vector3 at, Vector3 out_, List<WallRun> runs)
+    {
+        for (int t = 0; t < b.TriangleCount; t++)
+        {
+            var run = runs[t];
+            if (run.Scale <= 0f || Mathf.Abs(run.Tangent.Dot(out_)) > 0.1f) continue;
+            float u = at.X * run.Tangent.X + at.Z * run.Tangent.Z - run.Start;
+            if (u < 0f || u > run.Length || Mathf.Abs((b.Tri(t).Item1 - at).Dot(out_)) > 0.6f) continue;
+            return run;
+        }
+        return null;
     }
 
     /// <summary>A flat concrete canopy over a door at <paramref name="at"/> (its sill, on the wall) facing <paramref name="out_"/>: 10 triangles.</summary>

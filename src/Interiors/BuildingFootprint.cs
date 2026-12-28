@@ -16,6 +16,9 @@ public readonly record struct DoorSpot(int Index, Vector3 Position, Vector3 Outw
     /// <summary>The rise of each step of the stoop, metres (at most <see cref="BuildingFootprint.MaxStoopRise"/>).</summary>
     public float Rise { get; init; }
 
+    /// <summary>The form of a housing estate's stairwell entrance (#3145): its leaf is glazed, a panel and its dressing stand round it. Null on every other door.</summary>
+    public Terrain.EstateEntrance.Shape? Entrance { get; init; }
+
     /// <summary>Which of its building's doors this is: 0 the main one, 1 and up the extra ones (#498).</summary>
     public int Slot { get; init; }
 
