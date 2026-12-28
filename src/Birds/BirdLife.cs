@@ -93,7 +93,8 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
     public Action<List<Observer>>? Observers { get; set; }
     private readonly List<Observer> _who = new();
 
-    public readonly record struct Observer(Vector3 Position, Vector3 Velocity, bool Flying, long Peer = 1);
+    /// <summary><c>Look</c> is where the player looks and <c>OnFoot</c> whether it stands on its own feet: the coots' dance (#3290).</summary>
+    public readonly record struct Observer(Vector3 Position, Vector3 Velocity, bool Flying, long Peer = 1, Vector3 Look = default, bool OnFoot = false);
 
     /// <summary>The network side, set by <see cref="BirdNet"/>.</summary>
     public BirdNet? Net { get; set; }
@@ -228,7 +229,11 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
         float seen = cam.Fov < 20f ? 300f : SeenRange;
         _clock += delta;
         _localWho.Clear();
-        if (player != null && !UnitSport.Net.NetLink.Dropped(this)) _localWho.Add(new Observer(player.GlobalPosition, player.Velocity, player.IsFlying, Multiplayer.GetUniqueId()));
+        if (player != null && !UnitSport.Net.NetLink.Dropped(this)) _localWho.Add(new Observer(player.GlobalPosition, player.Velocity, player.IsFlying, Multiplayer.GetUniqueId(),
+            -cam.GlobalBasis.Z, player.Ride == RideKind.OnFoot && !player.RidingAlong));
+        if (authority) CheckDances(dt, _localWho);
+        Bird? dancer = null;
+        float dancerAt = TuneRange;
         for (int i = _birds.Count - 1; i >= 0; i--)
         {
             var b = _birds[i];
@@ -246,7 +251,9 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
                 b.Seen = true;
                 Journal.Seen(b.Species);
             }
+            if (b.Dancing && cam.GlobalPosition.DistanceTo(b.DanceCentre) is var far && far < dancerAt) (dancer, dancerAt) = (b, far);
         }
+        PlayTune(dancer, dt);
     }
 
     /// <summary>Takes a bird out without freeing its node (probes free their own).</summary>
@@ -274,6 +281,8 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
         _clock += dt;
         _forgetTimer -= dt;
         if (_forgetTimer <= 0) { _forgetTimer = 10; ForgetFarTiles(who); }
+        if (TestRaft is { } raft && who.Count > 0) SpawnTestRaft(raft, who);
+        CheckDances(dt, who);
         _spawnTimer -= dt;
         if (AutoSpawn && who.Count > 0 && _spawnTimer <= 0 && _birds.Count < MaxTotal)
         {
@@ -881,6 +890,148 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
     }
 
     // ------------------------------------------------------------------------------------
+    // the coots' dance (#3290): the authority decides, every peer poses it (Bird, CootDance)
+    // ------------------------------------------------------------------------------------
+
+    private static readonly BirdSpecies Coot = Named("Eurasian Coot");
+    private const double DanceCheck = 0.1;
+    private double _danceTimer;
+    private readonly Dictionary<int, CootDance.Watch> _watches = new();
+    private readonly Dictionary<int, (Vector3 Sum, int Count)> _rafts = new();
+    private readonly List<Bird> _dancers = new();
+
+    /// <summary>
+    /// A check's server (<c>--cootraft dx,dz</c>): a raft once, this far from where the first player appeared,
+    /// when someone comes within 35 m of it (a raft left alone for a minute drifts apart).
+    /// </summary>
+    public Vector3? TestRaft { get; set; }
+    private Vector3? _testRaftAt;
+
+    private void SpawnTestRaft(Vector3 offset, List<Observer> who)
+    {
+        var at = _testRaftAt ??= who[0].Position + offset;
+        foreach (var o in who)
+            if (Flat(o.Position - at) < 35f && SpawnRaft(at, 7)) { TestRaft = null; return; }
+    }
+
+    /// <summary>A flock of coots swimming at a point; false until the water there is loaded.</summary>
+    public bool SpawnRaft(Vector3 at, int count)
+    {
+        if (!IsWater(at)) return false;
+        int flock = ++_nextFlock;
+        for (int i = 0; i < count; i++)
+        {
+            var p = at + new Vector3((i % 3 - 1) * 1.2f, 0, (i / 3 - 1) * 1.2f);
+            p.Y = Ground(p);
+            Spawn(Coot, p, Bird.Mode.Swimming).Flock = flock;
+        }
+        return true;
+    }
+
+    private bool IsWater(Vector3 p) =>
+        _terrain.TryGetWaterLevel(p, out float still) && _terrain.TryGetHeight(p, out float bed) && still > bed + 0.05f
+        || CoverAt(p, out var cover) && cover == CoverClass.Water;
+
+    private static bool InRaft(Bird b) => b.Species == Coot && b.State == Bird.Mode.Swimming && b.Flock != 0 && !b.Dancing;
+
+    private void CheckDances(float dt, List<Observer> who)
+    {
+        _danceTimer += dt;
+        if (_danceTimer < DanceCheck) return;
+        float step = (float)_danceTimer;
+        _danceTimer = 0;
+        _rafts.Clear();
+        foreach (var b in _birds)
+        {
+            if (!InRaft(b)) continue;
+            _rafts.TryGetValue(b.Flock, out var r);
+            _rafts[b.Flock] = (r.Sum + b.Node.GlobalPosition, r.Count + 1);
+        }
+        double now = UnitSport.Net.ClockSync.SimNow;
+        foreach (var (flock, raft) in _rafts)
+        {
+            if (raft.Count < CootDance.MinRaft) continue;
+            var centre = raft.Sum / raft.Count;
+            bool faced = false;
+            foreach (var o in who)
+                faced |= o.OnFoot && CootDance.Faces(centre.X - o.Position.X, centre.Z - o.Position.Z, o.Look.X, o.Look.Z);
+            _watches.TryGetValue(flock, out var watch);
+            bool start = watch.Update(now, faced, step);
+            _watches[flock] = watch;
+            if (start) StartDance(flock, centre, now);
+        }
+    }
+
+    private void StartDance(int flock, Vector3 centre, double now)
+    {
+        _dancers.Clear();
+        foreach (var b in _birds)
+            if (InRaft(b) && b.Flock == flock && Flat(b.Node.GlobalPosition - centre) < CootDance.RaftRadius) _dancers.Add(b);
+        int n = _dancers.Count;
+        if (n < CootDance.MinRaft) return;
+        // round the ring in the order they already are, so nobody has to cross it
+        float Angle(Bird b) => Mathf.Atan2(b.Node.GlobalPosition.X - centre.X, b.Node.GlobalPosition.Z - centre.Z);
+        _dancers.Sort((a, b) => Angle(a).CompareTo(Angle(b)));
+        float radius = CootDance.RingRadius(n);
+        // every spot on water: a smaller ring, or none (each dances where it is)
+        for (int tries = 0; radius > 0f && !OnWater(centre, radius + 0.4f); tries++)
+            radius = tries < 2 ? radius * 0.7f : 0f;
+        float baseYaw = Angle(_dancers[0]);
+        for (int i = 0; i < n; i++)
+            _dancers[i].StartDance(now, radius > 0f ? centre : _dancers[i].Node.GlobalPosition, baseYaw, radius, i, n);
+        GD.Print($"[birds] coots dance: flock {flock}, {n} of them, ring {radius:F1} m");
+    }
+
+    private bool OnWater(Vector3 centre, float radius)
+    {
+        for (int k = 0; k < 8; k++)
+        {
+            float a = k * Mathf.Tau / 8f;
+            if (!IsWater(centre + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * radius)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>One dancer was shot, scared or walked up to: the dance ends and the whole raft flies.</summary>
+    internal void BreakDance(int flock, Vector3 from)
+    {
+        _watches.TryGetValue(flock, out var watch);
+        watch.Broken(UnitSport.Net.ClockSync.SimNow);
+        _watches[flock] = watch;
+        foreach (var b in _birds)
+            if (b.Dancing && b.Flock == flock) b.Flush(from, _rng);
+    }
+
+    /// <summary>The tune is heard about this far.</summary>
+    private const float TuneRange = 60f, TuneDb = -6f;
+    private AudioStreamPlayer3D? _tune;
+    private double _tuneStart;
+
+    // ponytail: one tune at a time, at the nearest dancing raft; a player each if two rafts 60 m apart ever matter
+    private void PlayTune(Bird? dancer, float dt)
+    {
+        if (dancer == null)
+        {
+            if (_tune is not { Playing: true }) return;
+            _tune.VolumeDb -= 30f * dt;
+            if (_tune.VolumeDb < -45f) _tune.Stop();
+            return;
+        }
+        if (_tune == null) AddChild(_tune = new AudioStreamPlayer3D { Name = "CootTune", Bus = SfxBus.Name, UnitSize = 9f, MaxDistance = TuneRange });
+        _tune.GlobalPosition = dancer.DanceCentre + Vector3.Up * 0.3f;
+        if (_tune.Playing && Math.Abs(_tuneStart - dancer.DanceStart) < 0.5 && _tune.VolumeDb >= TuneDb) return;
+        _tuneStart = dancer.DanceStart;
+        _tune.Stream = CootTune.Tune;
+        _tune.VolumeDb = TuneDb;
+        _tune.PitchScale = Mathf.Clamp((float)Core.SimClock.Scale, 0.25f, 4f);
+        double age = Math.Max(0, UnitSport.Net.ClockSync.SimNow - _tuneStart);
+        _tune.Play((float)(age % CootTune.Tune.GetLength()));
+    }
+
+    /// <summary>The tune is playing (probes read it).</summary>
+    public bool TunePlaying => _tune is { Playing: true };
+
+    // ------------------------------------------------------------------------------------
     // the hunt
     // ------------------------------------------------------------------------------------
 
@@ -1058,10 +1209,19 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
             var v = toAnchor.Direction(b.Vel);
             // flying birds every time; walking and swimming ones at a quarter of the rate (they amble);
             // perched and dead ones at an eighth: they only turn their heads (a town has dozens)
-            int every = b.State switch { Bird.Mode.Perched or Bird.Mode.Dead => 8, Bird.Mode.Ground or Bird.Mode.Swimming => 4, _ => 1 };
+            int every = b.Dancing ? 2 : b.State switch { Bird.Mode.Perched or Bird.Mode.Dead => 8, Bird.Mode.Ground or Bird.Mode.Swimming => 4, _ => 1 };
             if ((tick + b.Id) % every != 0) continue;
-            w.Write(b.Id); w.Write((ushort)b.Species.Index); w.Write((byte)((byte)b.State | (b.Town ? TownBit : 0)));
-            w.Write(p.X); w.Write(p.Y); w.Write(p.Z); w.Write(b.Yaw + toAnchor.Yaw);
+            float yaw = b.Yaw;
+            // a dancer (#3290) says its dance instead of where it is: the ring's centre and base yaw, then, in the
+            // velocity's place, the start (mod DanceWrap, s), the radius and its place in the ring
+            if (b.Dancing)
+            {
+                p = toAnchor.Point(b.DanceCentre);
+                yaw = b.DanceBaseYaw;
+                v = new Vector3((float)Mathf.PosMod(b.DanceStart, DanceWrap), b.DanceRadius, b.DanceIndex * 256 + b.DanceCount);
+            }
+            w.Write(b.Id); w.Write((ushort)b.Species.Index); w.Write((byte)((byte)b.State | (b.Town ? TownBit : 0) | (b.Dancing ? DanceBit : 0)));
+            w.Write(p.X); w.Write(p.Y); w.Write(p.Z); w.Write(yaw + toAnchor.Yaw);
             w.Write(v.X); w.Write(v.Y); w.Write(v.Z);
             if (++n == 32) { chunks.Add(ms.ToArray()); BeginSnapshot(anchor); n = 0; }
         }
@@ -1079,7 +1239,9 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
     }
 
     /// <summary>The state byte's top bit: a town bird (tame: it lets people come much closer).</summary>
-    private const int TownBit = 0x80;
+    private const int TownBit = 0x80, DanceBit = 0x40;
+    /// <summary>A dance's start crosses the wire modulo this, seconds: a float of the whole clock would lose the beat.</summary>
+    private const double DanceWrap = 1024;
 
     /// <summary>Client: the server's birds near us. A bird not seen before becomes a puppet.</summary>
     public void ApplySnapshot(byte[] data)
@@ -1091,10 +1253,12 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
             int id = r.ReadInt32();
             int species = r.ReadUInt16();
             byte bits = r.ReadByte();
-            var state = (Bird.Mode)(bits & ~TownBit);
+            var state = (Bird.Mode)(bits & ~(TownBit | DanceBit));
+            bool dancing = (bits & DanceBit) != 0;
             var p = here.Point(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
             float yaw = r.ReadSingle() + here.Yaw;
-            var v = here.Direction(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
+            var raw = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            var v = dancing ? Vector3.Zero : here.Direction(raw);
             if (!_byId.TryGetValue(id, out var b))
             {
                 var sp = BirdNet.Species(species);
@@ -1105,7 +1269,14 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
                 _birds.Add(b);
                 _byId[id] = b;
             }
-            b.ApplyNet(state, p, yaw, v);
+            if (!dancing) { b.ApplyNet(state, p, yaw, v); b.StopDance(); continue; }
+            // p is the ring's centre and yaw its base: the puppet stays where it is and dances from there
+            double now = UnitSport.Net.ClockSync.SimNow, age = Mathf.PosMod(now - raw.X, DanceWrap);
+            if (age > DanceWrap / 2) age -= DanceWrap;
+            int place = (int)raw.Z;
+            if (state == Bird.Mode.Swimming && (!b.Dancing || Math.Abs(b.DanceStart - (now - age)) > 0.5))
+                b.StartDance(now - age, p, yaw, raw.Y, place / 256, place % 256);
+            b.ApplyNet(state, b.Node.GlobalPosition, b.Yaw, Vector3.Zero);
         }
     }
 
@@ -1398,6 +1569,61 @@ public sealed class Bird
 
     public float Yaw => _yaw;
 
+    /// <summary>In the coots' dance (#3290): still <see cref="Mode.Swimming"/>, but posed by <see cref="CootDance"/>.</summary>
+    public bool Dancing { get; private set; }
+
+    /// <summary>When the dance began, on the shared clock (<c>ClockSync.SimNow</c>).</summary>
+    public double DanceStart { get; private set; }
+
+    public Vector3 DanceCentre => _danceCentre;
+    public float DanceBaseYaw => _danceYaw;
+    public float DanceRadius { get; private set; }
+    public int DanceIndex { get; private set; }
+    public int DanceCount { get; private set; }
+
+    private Vector3 _danceCentre, _danceFrom;
+    private float _danceYaw, _danceFromYaw, _pitch, _roll;
+    private bool _danceWings;
+
+    public void StartDance(double start, Vector3 centre, float baseYaw, float radius, int index, int count)
+    {
+        Dancing = true;
+        DanceStart = start;
+        _danceCentre = centre;
+        _danceYaw = baseYaw;
+        DanceRadius = radius;
+        DanceIndex = index;
+        DanceCount = count;
+        _danceFrom = Node.GlobalPosition;
+        _danceFromYaw = _yaw;
+    }
+
+    public void StopDance()
+    {
+        Dancing = false;
+        _pitch = _roll = 0f;
+        _danceWings = false;
+    }
+
+    /// <summary>Where the dance puts this bird now, easing in from where it was; returns the wings' flap. Ends the dance when it is over.</summary>
+    private float Dance(BirdLife life, ref Vector3 p)
+    {
+        float age = (float)(Net.ClockSync.SimNow - DanceStart);
+        if (age >= CootDance.Duration) { StopDance(); return 0f; }
+        var step = CootDance.Pose(age, DanceIndex, DanceCount, DanceRadius);
+        var spot = _danceCentre;
+        float ring = _danceYaw + step.Angle;
+        spot += new Vector3(Mathf.Sin(ring), 0, Mathf.Cos(ring)) * DanceRadius;
+        float blend = CootDance.Smooth(age / CootDance.Gather);
+        p = _danceFrom.Lerp(spot, blend);
+        p.Y = life.Ground(p) + 0.12f - _parts.SwimDepth + step.Hop * blend;
+        _yaw = Mathf.LerpAngle(_danceFromYaw, _danceYaw + step.Yaw, CootDance.Smooth(age / 1.5f));
+        _pitch = step.Pitch;
+        _roll = step.Roll;
+        _danceWings = step.Wings;
+        return step.Flap;
+    }
+
     /// <summary>Measured velocity (what the server sends so a puppet can carry on between snapshots).</summary>
     public Vector3 Vel { get; private set; }
 
@@ -1452,6 +1678,10 @@ public sealed class Bird
     public void Shift(Core.OriginShift shift)
     {
         _anchor = shift.Point(_anchor);
+        _danceCentre = shift.Point(_danceCentre);
+        _danceFrom = shift.Point(_danceFrom);
+        _danceYaw += shift.Yaw;
+        _danceFromYaw += shift.Yaw;
         _walkTo = shift.Point(_walkTo);
         _velocity = shift.Direction(_velocity);
         // a remote bird's last word from the server: followed until the next one (#185)
@@ -1467,7 +1697,7 @@ public sealed class Bird
     private float Cruise => Species.Flight == FlightStyle.Dart ? 12f + 6f * _seed : 5f + 9f * Mathf.Sqrt(Species.Length);
     private float FlapHz => 2.5f * Mathf.Pow(Mathf.Max(Species.Length, 0.08f), -0.7f);
     /// <summary>How close a person may come before it flies: town birds are used to people (a feral pigeon lets you within 4 m).</summary>
-    public float FlushDistance => Town ? 2f + 4f * Mathf.Sqrt(Species.Length) : 5f + 18f * Mathf.Sqrt(Species.Length);
+    public float FlushDistance => Dancing ? CootDance.FlushAt : Town ? 2f + 4f * Mathf.Sqrt(Species.Length) : 5f + 18f * Mathf.Sqrt(Species.Length);
 
     /// <summary>Lands at all, once calm again: not the swifts, soarers or hoverers, nor water birds (they fly on and are gone).</summary>
     private bool Lands => Species.Flight is not (FlightStyle.Dart or FlightStyle.Soar or FlightStyle.Hover)
@@ -1538,6 +1768,17 @@ public sealed class Bird
         _netAge += dt;
         // perched birds are sent once a second (unreliable): three lost in a row are not a departure
         if (_netAge > 4.5f) { Gone = true; return; }
+        _phase += Mathf.Tau * FlapHz * dt;
+        if (Dancing)
+        {
+            var at = Node.GlobalPosition;
+            float wingsAt = Dance(_life, ref at);
+            Node.GlobalPosition = at;
+            _netPos = at;   // the dance over, it swims on from here until the server says where
+            _netYaw = _yaw;
+            Pose(wingsAt);
+            return;
+        }
         float age = Mathf.Min(_netAge, 0.5f);
         var target = _netPos + _netVel * age;
         if (State == Mode.Falling) target += Vector3.Down * (0.5f * Rideable.Gravity * age * age);
@@ -1563,7 +1804,6 @@ public sealed class Bird
             Mode.Falling => Mathf.Sin(_phase * 0.5f) * 0.5f,
             _ => 0f,
         };
-        _phase += Mathf.Tau * FlapHz * dt;
         Node.GlobalPosition = p;
         Pose(flap);
     }
@@ -1572,6 +1812,8 @@ public sealed class Bird
     public void Flush(Vector3 from, Random rng)
     {
         if (State is Mode.Falling or Mode.Dead) return;
+        bool danced = Dancing;
+        StopDance();
         var away = (Node.GlobalPosition - from) with { Y = 0 };
         if (away.LengthSquared() < 0.01f) away = Vector3.Forward;
         away = away.Normalized().Rotated(Vector3.Up, (float)(rng.NextDouble() - 0.5) * 1.4f);
@@ -1582,10 +1824,14 @@ public sealed class Bird
         bool wasGrounded = !Airborne;
         State = Mode.Flying;
         if (wasGrounded) _life.Called(this);
+        if (danced && !Remote) _life.BreakDance(Flock, from);
     }
 
     public void Kill(Vector3 shot)
     {
+        bool danced = Dancing;
+        StopDance();
+        if (danced && !Remote) _life.BreakDance(Flock, Node.GlobalPosition);
         if (Remote) { _netVel = shot * 2f + Vector3.Up * 1.5f; _netPos = Node.GlobalPosition; _netAge = 0f; }
         State = Mode.Falling;
         _velocity = shot * 2f + Vector3.Up * 1.5f + (Airborne ? _velocity * 0.4f : Vector3.Zero);
@@ -1626,6 +1872,10 @@ public sealed class Bird
             case Mode.Perched:
                 _timer -= dt;
                 if (_timer < 0) { _timer = 2f + 4f * Hash(_yaw); _yaw += (Hash(_timer) - 0.5f) * 2f; }
+                break;
+            case Mode.Swimming when Dancing:
+                flap = Dance(life, ref p);
+                // over (CootDance.Duration): the plain swim below takes it on, facing out of the ring
                 break;
             case Mode.Swimming:
                 _timer -= dt;
@@ -1733,7 +1983,7 @@ public sealed class Bird
 
     private void Pose(float flap)
     {
-        bool wings = State is Mode.Flying or Mode.Soaring or Mode.Hovering or Mode.Falling;
+        bool wings = _danceWings || State is Mode.Flying or Mode.Soaring or Mode.Hovering or Mode.Falling;
         if (_wingA != null && _wingB != null)
         {
             _wingA.Visible = _wingB.Visible = wings;
@@ -1745,6 +1995,7 @@ public sealed class Bird
         var basis = new Basis(Vector3.Up, _yaw + Mathf.Pi);
         if (State == Mode.Soaring) basis *= new Basis(Vector3.Back, -0.35f);
         if (State == Mode.Dead) basis *= new Basis(Vector3.Back, Mathf.Pi * 0.5f);
+        if (Dancing) basis *= new Basis(Vector3.Right, _pitch) * new Basis(Vector3.Back, _roll);
         Node.Basis = basis;
     }
 

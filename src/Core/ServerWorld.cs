@@ -551,10 +551,17 @@ public partial class ServerWorld : Node3D, IOriginContainer
             {
                 for (int i = 0; i < _players!.GetChildCount(); i++)
                     if (_players.GetChild(i) is Player.FootPlayer { Npc: false } p)
+                    {
+                        float look = origin.Frame.WorldYaw(p.NetGlobal, p.NetLook * Mathf.Tau / Player.FootPlayer.LookSteps);
                         list.Add(new Birds.BirdLife.Observer(origin.ToWorld(p.Global), origin.Frame.WorldOfGrid(p.Global, p.GlobalVelocity), p.Ride is Player.RideKind.Plane or Player.RideKind.Helicopter
-                            or Player.RideKind.Paraglider or Player.RideKind.Parachute or Player.RideKind.Wingsuit, p.GetMultiplayerAuthority()));
+                            or Player.RideKind.Paraglider or Player.RideKind.Parachute or Player.RideKind.Wingsuit, p.GetMultiplayerAuthority(),
+                            new Vector3(-Mathf.Sin(look), 0, -Mathf.Cos(look)), p.Ride == Player.RideKind.OnFoot && !p.RidingAlong));
+                    }
             },
         };
+        // a check's raft of coots (#3290): "dx,dz" metres from the first player
+        if (CmdArgs.Value("--cootraft")?.Split(',') is [var dx, var dz])
+            birds.TestRaft = new Vector3(float.Parse(dx, System.Globalization.CultureInfo.InvariantCulture), 0, float.Parse(dz, System.Globalization.CultureInfo.InvariantCulture));
         AddChild(birds);
         Birds.BirdNet.Create(this, birds, server: true);
         // stuck Polaroids' images: uploaded by their owner, kept here, served to the others
