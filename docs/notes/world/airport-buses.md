@@ -46,6 +46,7 @@ A flight on a stand without a bridge is boarded and left by its own buses. Nothi
 - **Not there**: seats in the bus (one stands), a driver one can talk to, a stop on request.
 
 - **Comparing two peers' places in a bus** (`RideTrack`): riders stagger at up to 1 m/s and are seen late, by seconds where a busy PC's games stand still. Compare
-  by the bus's clock where the rider had stood still for 4 s, then to 0.1 m; one moment in mid ride was off by 0.55 m with nothing wrong.
+  by the bus's clock where the rider had stood still for 2 s, then to 0.1 m; one moment in mid ride was off by 0.55 m with nothing wrong. A moment in
+  which either game itself stood still (a gap of 0.5 s in its track) does not count: two clients beside other jobs halted 22 times in one ride, for up to 11 s.
 
 Checks: `BusTripTests`, `StairsWalkTests`, `RideTrackTests`; `tools/apronbuscheck.sh` (a server, two riders who must see each other in the bus, a bot; `SOLO=1 SHOTS=<dir>` for pictures).

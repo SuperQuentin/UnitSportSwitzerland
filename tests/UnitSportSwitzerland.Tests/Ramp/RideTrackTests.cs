@@ -26,7 +26,7 @@ public class RideTrackTests
     [Theory]
     [InlineData(0.1)]
     [InlineData(0.9)]
-    [InlineData(3)]
+    [InlineData(1.5)]
     public void SeenLateIsSeenInItsPlace(double late)
     {
         var still = Track(Stood).Still(6);
@@ -34,7 +34,7 @@ public class RideTrackTests
         var seen = Track(t => Stood(t - late));
         // (at one moment in the middle of the ride it was up to a whole stagger off)
         Assert.True(Stood(50.7).DistanceTo(Stood(50.7 - late)) > 0.07f);
-        var (times, off) = seen.Against(still);
+        var (times, off, _) = seen.Against(still);
         Assert.Equal(6, times);
         Assert.InRange(off, 0, 0.031f);
     }
@@ -54,5 +54,24 @@ public class RideTrackTests
         Assert.Empty(Track(t => new Vector2(0, (float)Math.Sin(t))).Still(6));
         Assert.Empty(new RideTrack().Still(6));
         Assert.Equal(0, new RideTrack().Against(Track(Stood).Still(6)).Seen);
+    }
+
+    /// <summary>What two clients on a PC short of memory gave: seen 6 s late just after this game had itself stood still, 0.14 m off.</summary>
+    [Fact]
+    public void AMomentAGameStoodStillThroughDoesNotCount()
+    {
+        static RideTrack Halting(Func<double, Vector2> at)
+        {
+            var made = new RideTrack();
+            for (double t = 0; t < 100; t += 1 / 60.0) if (t is < 50 or > 56) made.Add(t, at(t));
+            return made;
+        }
+        var still = Track(Stood).Still(30);
+        // back at 56 s, it still sees for 2 s where they stood before the stagger at 50 s
+        var (times, off, _) = Halting(t => Stood(t < 58 ? Math.Min(t, 49) : t)).Against(still);
+        Assert.InRange(times, 3, still.Count - 1);
+        Assert.InRange(off, 0, 0.031f);
+        // and one's own word is not given for such a moment either
+        Assert.DoesNotContain(Halting(Stood).Still(100), s => s.T is > 49 and < 59);
     }
 }

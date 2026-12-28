@@ -375,13 +375,13 @@ public partial class ApronBusProbe : PassengerProbe
         Expect(steps > 300 && falling == 0 && most < 0.15f, F($"carried by the bus: {steps} steps, {falling} not on its floor, {most * 100:F0} cm the most in one, {stop.DistanceTo(host.GlobalPosition):F0} m along"));
         Expect(_wall > 0.2f && _person > 0.45f, F($"room round the eye: {_wall:F2} m to the wall, {_person:F2} m to the middle of the nearest passenger, at least"));
         if (Solo) return;
-        Say($"stood {way} " + string.Join(' ', mine.Still(6).Select(m => F($"{m.T:F1} {m.At.X:F2} {m.At.Y:F2}"))));
+        Say($"stood {way} " + string.Join(' ', mine.Still(30).Select(m => F($"{m.T:F1} {m.At.X:F2} {m.At.Y:F2}"))));
         string? told = await HeardStarting(Other, $"stood {way}", 60);
         var n = (told ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(2).Select(w => float.Parse(w, CultureInfo.InvariantCulture)).ToArray();
         var still = Enumerable.Range(0, n.Length / 3).Select(i => new RideTrack.Spot(n[i * 3], new Vector2(n[i * 3 + 1], n[i * 3 + 2]))).ToList();
-        var (times, off) = theirs.Against(still);
+        var (times, off, when) = theirs.Against(still);
         Expect(seen > steps * 0.8 && hidden == 0, F($"the other one was seen in the bus {seen} of {steps} steps, {hidden} hidden"));
-        Expect(times >= 3 && off < 0.1f, F($"and where it stood: {off:F2} m off at most, at {times} of {still.Count} moments it stood still"));
+        Expect(times >= 3 && off < 0.1f, F($"and where it stood: {off:F2} m off at most (at {when:F0} s), at {times} of {still.Count} moments it stood still and both games ran on"));
     }
 
     // ---- from the aircraft ------------------------------------------------------------------------------------------------------
