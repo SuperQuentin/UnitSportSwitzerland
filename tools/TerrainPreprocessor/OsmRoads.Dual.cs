@@ -990,7 +990,11 @@ public static partial class OsmRoads
         bool In(Part p, int i) => nodeMap.ContainsKey(p.Refs[i]) || InMedian(p, i);
         foreach (var p in region.Roads)
         {
-            if (merged.Contains(p) || p.Cls > RoadClass.Lane || !p.Refs.Any(nodeMap.ContainsKey)) continue;
+            // a roundabout's ring, or any closed way, is no road across the median: its nodes next to a divided road's entry lie
+            // between the carriageways, and the first London build pulled 15 rings' pieces into one point (Beaverbrook Ave's,
+            // 17 nodes 37 m across, #3261)
+            if (merged.Contains(p) || p.Cls > RoadClass.Lane || !p.Refs.Any(nodeMap.ContainsKey) || p.Attr.Has(RoadAttrFlags.Roundabout)
+                || p.Refs.Length > 2 && p.Refs[0] == p.Refs[^1]) continue;
             for (int i = 0; i + 1 < p.Refs.Length; i++)
             {
                 if (!In(p, i) || !In(p, i + 1) || Math.Sqrt(Sq(p.E[i + 1] - p.E[i]) + Sq(p.N[i + 1] - p.N[i])) > MedianRunM) continue;

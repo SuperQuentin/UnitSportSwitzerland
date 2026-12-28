@@ -745,6 +745,8 @@ public static partial class OsmRoads
         // #3261: a street across both drawn as two ways that meet at a node in the median (London's Jalna Blvd and Dundalk Dr)
         var jalna = Way(41, T("highway", "residential", "name", "Jalna"), (5003, 225, 260), (5001, 225, 300), (5004, 226, 306));
         var dundalk = Way(42, T("highway", "residential", "name", "Dundalk"), (5004, 226, 306), (5002, 225, 315), (5005, 225, 360));
+        // ... but a roundabout's ring in the median keeps its points (#3261: London's Beaverbrook Ave ring, pulled into one)
+        var ring = Way(43, T("highway", "residential", "junction", "roundabout"), (34, 150, 300), (5021, 160, 305), (5022, 150, 310), (5023, 140, 305), (34, 150, 300));
         // a one-way pair of different names is no dual carriageway
         var couplet1 = Way(13, T("highway", "tertiary", "oneway", "yes", "name", "King"), (60, 0, 600), (61, 300, 600));
         var couplet2 = Way(14, T("highway", "tertiary", "oneway", "yes", "name", "Queens"), (62, 300, 612), (63, 0, 612));
@@ -829,8 +831,9 @@ public static partial class OsmRoads
         Expect(across.Refs.Length == 3 && Math.Abs(across.N[1] - 307.5) < 0.01 && Math.Abs(across.E[1] - 150) < 0.01,
             $"the street across crosses the middle at one point ({string.Join(" ", across.E.Zip(across.N))})");
         Expect(jalna.Refs.Length == 2 && dundalk.Refs.Length == 2 && Math.Abs(jalna.E[^1] - 225) < 0.01 && Math.Abs(jalna.N[^1] - 307.5) < 0.01
-            && jalna.E[^1] == dundalk.E[0] && jalna.N[^1] == dundalk.N[0] && region.Dual.MedianRuns == 1,
-            $"a street across drawn as two ways meeting in the median crosses the middle at one point (#3261: {string.Join(" ", jalna.E.Zip(jalna.N))} | {string.Join(" ", dundalk.E.Zip(dundalk.N))}, {region.Dual.MedianRuns} joined)");
+            && jalna.E[^1] == dundalk.E[0] && jalna.N[^1] == dundalk.N[0] && region.Dual.MedianRuns == 1
+            && ring.E.Zip(ring.N).Distinct().Count() >= 4,
+            $"a street across drawn as two ways meeting in the median crosses the middle at one point (#3261: {string.Join(" ", jalna.E.Zip(jalna.N))} | {string.Join(" ", dundalk.E.Zip(dundalk.N))}, {region.Dual.MedianRuns} joined; the ring {ring.E.Zip(ring.N).Distinct().Count()} points)");
         Expect(region.Roads.Contains(couplet1) && region.Roads.Contains(couplet2) && couplet1.Attr.OneWay == 1, "one-ways of two names stay apart");
         Expect(region.Dual.Roads == 7, $"seven dual carriageways merged ({region.Dual.Roads})");
         Expect(region.Roads.Contains(oakSouth) && !region.Roads.Contains(oak) && oakSouth.Attr.OneWay == 0
