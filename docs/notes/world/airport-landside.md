@@ -157,6 +157,7 @@ where it runs through terminal A's own outline the streets stay bridges). No dec
 
 **What lies on a deck**: where a street mapped on the ground lies on the deck within 1.2 m of its height (a ramp that comes up to it), that part is one of the deck's (`Settle`), else the lower level
 seems to lie there and the ground is not lowered: Geneva's grey mound. The ground under a deck is paved and has no trees. A ramp on an upper layer beside or under the deck is a bridge.
+A wide junction on an upper layer is a deck for `KerbRoads` too: Geneva's ramp ends at the rim of one, 14 m from any bridge's line, and came down under the deck.
 
 **Car parks**: one with at least 25 % of its area on or under the forecourt has its bays from `ParkingPlanner`, on the deck where its `layer` is above 0 (`SiteCarPark.Layer`), else below. Columns
 and posts stand in no aisle; a bay with one in it is left out.
