@@ -59,7 +59,15 @@ public static partial class TerminalPlanner
             _bags = Hall(t, Two ? ZoneKind.Staff : ZoneKind.BaggageHall, Access.Staff, new Rect(x0, _z1, _bag, _z2), low);
             _security = Hall(t, ZoneKind.Security, Access.Airside, new Rect(_bag, _z1, _sec, _z2), low);
             _offices = Hall(t, ZoneKind.Staff, Access.Staff, new Rect(_sec, _z1, _claim, _z2), low);
-            if (Two) _exit = Hall(t, ZoneKind.Circulation, Access.Arrived, new Rect(_claim, _z1, x1, _z2), low);
+            if (Two)
+            {
+                // the way down to the belts is as wide as its people need; the floor past it is for those who wait beside it (#3171)
+                float end = MathF.Round(_claim + ExitWidth + _pax / 600);
+                if (_cut is { } line) end = Math.Max(end, line + Strip);
+                if (ClaimFirst || x1 - end < CourtLeast) end = x1;
+                _exit = Hall(t, ZoneKind.Circulation, Access.Arrived, new Rect(_claim, _z1, end, _z2), low);
+                if (end < x1) _court = Hall(t, ZoneKind.Circulation, Border ? Access.International : Access.Airside, new Rect(end, _z1, x1, _z2), low);
+            }
             else
             {
                 float zc = _z1 + Math.Min(CustomsDepth, (_z2 - _z1) * 0.35f);
@@ -83,7 +91,8 @@ public static partial class TerminalPlanner
                 }
                 else
                 {
-                    float zm = MathF.Round(_z2 + depth * 0.5f);
+                    // (who lands comes by the hundred, who leaves one by one)
+                    float zm = MathF.Round(_z2 + depth * 0.6f);
                     _passIn = Hall(t, ZoneKind.PassportIn, Access.Airside, new Rect(cut, _z2, b, zm));
                     _passOut = Hall(t, ZoneKind.PassportOut, Access.International, new Rect(cut, zm, b, c.Z1));
                     _abroad = Hall(t, ZoneKind.Circulation, Access.International, new Rect(b, _z2, c.X1, c.Z1));
@@ -130,6 +139,8 @@ public static partial class TerminalPlanner
         }
 
         private bool _mezz;
+        private const float ExitWidth = 30, CourtLeast = 14;
+        private int _court = -1;                      // shops and tables beside the lounge, over the belts
 
         /// <summary>
         /// The floor over the controls band, open to the halls either side: a lounge over the security, a gallery to look down
@@ -380,7 +391,7 @@ public static partial class TerminalPlanner
             Door(_security, _offices, DoorKind.Staff, 1.2f, new Vector2(_sec, _z2), height: 2.2f);
         }
 
-        private static bool Control(ZoneKind k) => k is ZoneKind.Security or ZoneKind.PassportIn or ZoneKind.PassportOut or ZoneKind.Customs or ZoneKind.Reclaim;
+        public static bool Control(ZoneKind k) => k is ZoneKind.Security or ZoneKind.PassportIn or ZoneKind.PassportOut or ZoneKind.Customs or ZoneKind.Reclaim;
 
         /// <summary>The stretches of a hall's edge on the building's outside, each with the way out.</summary>
         private IEnumerable<(Vector2 A, Vector2 B, Vector2 Out)> Facade(int zone)

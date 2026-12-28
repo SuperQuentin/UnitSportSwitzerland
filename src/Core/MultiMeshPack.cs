@@ -29,6 +29,16 @@ public static class MultiMeshPack
         buffer[offset + 8] = t.Basis.X.Z; buffer[offset + 9] = t.Basis.Y.Z; buffer[offset + 10] = t.Basis.Z.Z; buffer[offset + 11] = t.Origin.Z;
     }
 
+    /// <summary>The transform written at <paramref name="offset"/>.</summary>
+    public static Transform3D Transform(ReadOnlySpan<float> b, int offset)
+    {
+        var f = b.Slice(offset, 12);
+        return new Transform3D(new Basis(new Vector3(f[0], f[4], f[8]), new Vector3(f[1], f[5], f[9]), new Vector3(f[2], f[6], f[10])), new Vector3(f[3], f[7], f[11]));
+    }
+
+    /// <summary>The colour written at <paramref name="offset"/>.</summary>
+    public static Color Color(ReadOnlySpan<float> b, int offset) => new(b[offset], b[offset + 1], b[offset + 2], b[offset + 3]);
+
     /// <summary>Four floats (a colour or custom data) at <paramref name="offset"/>.</summary>
     public static void Color(float[] buffer, int offset, Color c)
     {

@@ -70,16 +70,22 @@ public partial class ApronBusProbe : PassengerProbe
         if (_failures > 0) return;
         if (s_only.Contains("land", StringComparison.Ordinal)) await Land();
         if (s_only.Contains("leave", StringComparison.Ordinal)) await Leave();
-        if (s_only.Contains("foot", StringComparison.Ordinal)) await Foot();
+        if (s_only.Contains("foot", StringComparison.Ordinal))
+        {
+            await Foot("f", static t => t.Walkable);
+            // one that is not walked into: its stairs are drawn, its people end at the door; and one that brings its own steps, if it comes (#3154)
+            await Foot("g", static t => !t.Walkable && !t.OwnStairs);
+            await Foot("h", static t => t.OwnStairs, must: false);
+        }
         Say("done");
     }
 
     /// <summary>A flight whose people walk over the apron (#3102): out of the gate, round the aircraft, up its stairs.</summary>
-    private async Task Foot()
+    private async Task Foot(string shot, Func<global::UnitSport.Airports.Fleet.AircraftType, bool> kind, bool must = true)
     {
         var known = AirportTerminals.Known.Where(t => t.Site.Code == _airport).ToList();
         bool Walks(Flight f) => f is { Cancelled: false, Cargo: false, Arrives: false, Stand: { } s } && AirportTerminals.Instance!.WayTo(_airport, s).Way == People.ApronWay.Foot
-            && global::UnitSport.Airports.Fleet.AircraftDress.Of(f).Type.Walkable;   // (only those have stairs in the world)
+            && kind(global::UnitSport.Airports.Fleet.AircraftDress.Of(f).Type);
         Flight? flight = null;
         foreach (var place in known)
         {
@@ -94,10 +100,10 @@ public partial class ApronBusProbe : PassengerProbe
             (_building, flight) = (there, its);
             break;
         }
-        if (flight == null) { Expect(false, "a flight leaves from a gate one walks from"); return; }
+        if (flight == null) { if (must) Expect(false, $"a flight leaves from a gate one walks from ({shot})"); else GD.Print($"{Log} {shot}: none leaves from a gate one walks from"); return; }
         var gate = Plan.Gates.Find(g => g.Stand == flight.Stand)!;
         var door = Plan.Doors[gate.Door];
-        GD.Print($"{Log} {flight.Number} at {flight.Blocks:HH:mm} from stand {flight.Stand}, on foot from gate {gate.Ref}, {AirportTerminals.Instance!.WayTo(_airport, flight.Stand!)}");
+        GD.Print($"{Log} {flight.Number}, {flight.Aircraft}, at {flight.Blocks:HH:mm} from stand {flight.Stand}, on foot from gate {gate.Ref}, {AirportTerminals.Instance!.WayTo(_airport, flight.Stand!)}");
         await Pace(Fast);
         await Until(() => AirportFlights.Now > flight.At(FlightEventKind.Boarding)!.Value.AddMinutes(-1), 7200);
         await Pace(1);
@@ -106,23 +112,30 @@ public partial class ApronBusProbe : PassengerProbe
         await Pace(Fast);
         Expect(await Until(() => Ramp.StairsFrom(_airport, flight.Stand!) != null, 3600), "stairs stand at the aircraft");
         await Pace(1);
+        // the stairs' own frame: their foot at +Z
+        Transform3D? Up()
+        {
+            if (Ramp.StairsFrom(_airport, flight.Stand!) is not { } way) return null;
+            var back = ((way.Foot - way.Points[^1]) with { Y = 0 }).Normalized();
+            return new Transform3D(new Basis(Vector3.Up.Cross(back), Vector3.Up, back), way.Foot - back * 5.1f);
+        }
         People.TerminalPeople? Hall() => People.AirportPeople.Instance?.Standing.Values.FirstOrDefault(p => IsInstanceValid(p) && p.GetParent() == _building);
         Expect(await Until(() => Hall() is { InBridge: >= 4 }, 600), $"some are on foot between aircraft and gate ({Hall()?.InBridge}, {Hall()?.Boarding} of them board)");
-        if (Hall() is { Boarding: 0 } && Ramp.StairsAt(_airport, flight.Stand!) is { } down)
-            await Picture("f0_down_the_stairs", from: (down.ToGlobal(new Vector3(-6, 2.4f, 9)), down.ToGlobal(new Vector3(0, 2, 0))));
+        if (Hall() is { Boarding: 0 } && Up() is { } down)
+            await Picture(shot + "0_down_the_stairs", from: (down * new Vector3(-6, 2.4f, 9), down * new Vector3(0, 2, 0)));
         Expect(await Until(() => Hall() is { InBridge: 0 }, 1200), "all who came are in the hall before the first boards");
         if (Hall() is { } still) still.WorstMs = 0;
         await Until(() => Hall() is { Boarding: > 0 }, 2400);
         GD.Print(F($"{Log} worst step of the hall with nobody between gate and seat {Hall()?.WorstMs:0.00} ms"));
         Expect(await Until(() => Hall() is { Boarding: >= 4 }, 2400), $"they walk to the aircraft ({Hall()?.Boarding})");
-        if (Hall() is not { } hall || Ramp.StairsAt(_airport, flight.Stand!) is not { } stairs) return;
+        if (Hall() is not { } hall || Up() is not { } stairs) return;
         GD.Print(F($"{Log} {hall.InBridge} of {hall.People} people are on foot between gate and seat, step {hall.StepMs:0.00} ms"));
         hall.WorstMs = 0;
         var side = new Vector2(-door.Out.Y, door.Out.X);
-        await Picture("f1_out_of_the_gate", from: (At(door.Level, door.At + door.Out * 9 + side * 6, 2.2f), At(door.Level, door.At + door.Out * 2, 1)));
-        await Picture("f2_over_the_apron", from: (stairs.ToGlobal(new Vector3(-10, 7, 20)), stairs.ToGlobal(new Vector3(0, 0, 6)).Lerp(At(door.Level, door.At + door.Out * 2, 0), 0.4f)));
+        await Picture(shot + "1_out_of_the_gate", from: (At(door.Level, door.At + door.Out * 9 + side * 6, 2.2f), At(door.Level, door.At + door.Out * 2, 1)));
+        await Picture(shot + "2_over_the_apron", from: (stairs * new Vector3(-10, 7, 20), (stairs * new Vector3(0, 0, 6)).Lerp(At(door.Level, door.At + door.Out * 2, 0), 0.4f)));
         await Until(() => hall.Boarding >= 8, 400);   // (some go out three minutes before the first group)
-        await Picture("f3_up_the_stairs", from: (stairs.ToGlobal(new Vector3(-6, 2.4f, 9)), stairs.ToGlobal(new Vector3(0, 2, 0))));
+        await Picture(shot + "3_up_the_stairs", from: (stairs * new Vector3(-6, 2.4f, 9), stairs * new Vector3(0, 2, 0)));
         GD.Print(F($"{Log} {hall.Boarding} board, worst step of the hall since {hall.WorstMs:0.00} ms"));
     }
 

@@ -131,8 +131,9 @@ plastered dwelling with shuttered windows and a barn part with arched gates. Sti
 ### #3142 and #3153: the size of the place, and old houses under a merged roof (expected changes)
 
 - **#3142, classes:** a small place's dense core is a village's. C2 logs `place size (#3141): ... N of M city cells under 3,500
-  dwellings within 1000 m read as villages`, and `run.sh` sums it. Expected on the whole map: about **9,500 of 71,500 city
-  cells**. 0 means the register was not read (`--gwr` and `--settlement-tiles` must both be given).
+  dwellings within 1000 m read as villages`, and `run.sh` sums it. Expected on the whole map: **11,140 of 71,511 city
+  cells** (the rebuild of Dec 27 counted exactly that, on D:'s flat tiles and on the staged ones alike; #3142's 9,508 was
+  measured at 3,000 dwellings, before the threshold rose to 3,500). 0 means the register was not read (`--gwr` and `--settlement-tiles` must both be given).
 - **#3153, years:** a solid with standing dwellings from before 1919 under its roof, covering half of the register's footprint
   there (35 % in a small place), takes the old house's year and period 8011. C2 logs `N kept old by a house from before 1919
   under them`, and `run.sh` sums it. Over C's 13 r7 boxes, 157 of 18,973 solids (0.8 %): 76 in Valais, 49 in Geneva, 10 in

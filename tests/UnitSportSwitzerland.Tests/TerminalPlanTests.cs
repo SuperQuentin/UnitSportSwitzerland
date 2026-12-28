@@ -259,11 +259,11 @@ public class TerminalPlanTests
     /// take the new ones from that tool, on both. A difference between two machines is a bug (<see cref="PlanMath"/>).
     /// </summary>
     [Theory]
-    [InlineData("yxu", 0xee9d82c67f61024e)]
-    [InlineData("gva-east", 0xea5e09c3398d7931)]
-    [InlineData("gva-sat30", 0x05dfe5924afb9613)]
-    [InlineData("zrh-asc", 0x03156ae01fc24c4c)]
-    [InlineData("zrh-e", 0x1f06667d9c7832fc)]
+    [InlineData("yxu", 0xd35557620e54477a)]
+    [InlineData("gva-east", 0x7ccaf40e038f8001)]
+    [InlineData("gva-sat30", 0x0107fe4a0dca42d3)]
+    [InlineData("zrh-asc", 0x4641e523dc1d07a2)]
+    [InlineData("zrh-e", 0x9d0a6d60e3b1bac9)]
     public void EveryMachineMakesTheSamePlan(string name, ulong fingerprint)
     {
         ulong is_ = Plan(Real(name)).Fingerprint();

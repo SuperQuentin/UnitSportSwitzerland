@@ -19,9 +19,21 @@ public static partial class TerminalPlanner
     /// <summary>The plan, or null and why the building stays an ordinary one.</summary>
     public static TerminalPlan? Plan(TerminalInput input, out string why)
     {
+        var plan = Made(input, false, out why);
+        // the lounges took all the floor there was, and people wait here: once more with a toilet before them (#3171)
+        return plan != null && Dry(plan) ? Made(input, true, out why) : plan;
+    }
+
+    /// <summary>Whether one side of a building past security has a hall people wait in and no toilet at all.</summary>
+    internal static bool Dry(TerminalPlan plan) => plan.Zones
+        .Where(z => z.Access is Access.Airside or Access.International && !Work.Control(z.Kind)).GroupBy(z => (z.Access, z.Land))
+        .Any(side => side.Any(z => z.IsHall && z.Area > Work.Waiting) && !side.Any(z => z.Kind == ZoneKind.Toilets));
+
+    private static TerminalPlan? Made(TerminalInput input, bool toilets, out string why)
+    {
         string? alone = null;
-        if (input.Second != null && Two(input, out alone) is { } two) { why = ""; return two; }
-        var w = new Work(input);
+        if (input.Second != null && Two(input, toilets, out alone) is { } two) { why = ""; return two; }
+        var w = new Work(input) { ToiletsFirst = toilets };
         if (alone != null) w.Note($"no sector of {input.Second!.Country}: {alone}");
         why = w.Run() ?? "";
         return why.Length == 0 ? w.Finish() : null;
