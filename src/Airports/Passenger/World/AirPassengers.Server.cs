@@ -58,6 +58,14 @@ public partial class AirPassengers
     /// <summary>What a passenger holds, for bots and checks. The server's own: not to be changed.</summary>
     public PassengerRecord RecordOf(FootPlayer p) => RecordOf(KeyOf(PeerOf(p)));
 
+    /// <summary>The playtest's (<c>src/Playtest</c>), played alone: a journey set to the point it begins at.</summary>
+    internal void Set(FootPlayer p, Action<PassengerRecord> change)
+    {
+        var (peer, id) = (PeerOf(p), KeyOf(PeerOf(p)));
+        change(RecordOf(id));
+        Tell(peer, id);
+    }
+
     /// <summary>Whose a body is. Played alone, only the player's own is theirs: a bot beside them has its own record, or none.</summary>
     private long PeerOf(FootPlayer p) => _server ? FootPlayer.NetId(p.Name) ?? 0 : p == _me() ? Self : FootPlayer.NetId(p.Name) is { } id && id != Self ? id : 0;
 

@@ -834,6 +834,10 @@ tools/lib/               quick  tools/lib/build_lanes_test.sh
 tools/lib/               quick  tools/lib/guard_copy_test.sh
 tools/lib/               quick  tools/lib/guard_small_test.sh
 tools/lib/               quick  tools/lib/guard_killtree_test.sh
+# #3189: the clean of finished worktrees, and the import cache they share
+tools/lib/               quick  tools/lib/disk_test.sh
+tools/disk.py            quick  tools/lib/disk_test.sh
+tools/lib/               quick  tools/lib/import_seed_test.sh
 # #2682: the hook that refuses blind waits, and tools/wait-for.sh
 tools/claude-hooks/      quick  tools/claude-hooks/selftest.sh
 tools/wait-for.sh        quick  tools/claude-hooks/selftest.sh

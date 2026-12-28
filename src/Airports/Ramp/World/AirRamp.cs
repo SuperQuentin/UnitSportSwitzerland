@@ -793,12 +793,19 @@ public partial class AirRamp : Node3D
     /// <summary>Up the stairs at a stand's aircraft into its door, the front ones where there are two: in the frame <paramref name="into"/> leads to. Null: none stand at its door.</summary>
     private static StairsWay? Stairs(Place p, string stand, Transform3D into)
     {
-        if (StairsBody(p, stand) is not { Ride: Airstairs { AtDoor: true } up } stairs) return null;
+        if (At(p, stand) is not { } c) return null;
+        // (one that is not walked into: its stairs are drawn with it, or its own door is them, #3154)
+        if (c.Body == null) return AirTraffic.StairsOf(c) is { } its ? new StairsWay(Array.ConvertAll(its, q => into * q)) : null;
+        if (StairsBody(c) is not { Ride: Airstairs { AtDoor: true } up } stairs) return null;
+        return new StairsWay(Up(into * stairs.GlobalTransform, up.Height));
+    }
+
+    /// <summary>The way up the airport's stairs with their platform so high, in the frame <paramref name="to"/> leads to from theirs.</summary>
+    internal static Vector3[] Up(Transform3D to, float high)
+    {
         const float foot = -Avatar.AirstairsLayout.FootZ;
-        float high = up.Height;
-        var to = into * stairs.GlobalTransform;
-        return new StairsWay(to * new Vector3(0, 0, foot + 0.4f), to * new Vector3(0, 0, foot), to * new Vector3(0, high, -Avatar.AirstairsLayout.PlatformRear),
-            to * new Vector3(0, high, -Avatar.AirstairsLayout.PlatformFront), to * new Vector3(0, high - Avatar.AirstairsLayout.DockAbove, -Avatar.AirstairsLayout.LipZ - 0.8f));
+        return [to * new Vector3(0, 0, foot + 0.4f), to * new Vector3(0, 0, foot), to * new Vector3(0, high, -Avatar.AirstairsLayout.PlatformRear),
+            to * new Vector3(0, high, -Avatar.AirstairsLayout.PlatformFront), to * new Vector3(0, high - Avatar.AirstairsLayout.DockAbove, -Avatar.AirstairsLayout.LipZ - 0.8f)];
     }
 
     /// <summary>The same in the world, for who comes to it on foot (#3102).</summary>
@@ -828,7 +835,7 @@ public partial class AirRamp : Node3D
     /// <summary>The stairs at the aircraft on a stand, the front ones where there are two; null: none stand there now.</summary>
     public Vehicles.VehicleBody? StairsAt(string airport, string stand)
     {
-        foreach (var p in _places) if (p.Site.Code == airport) return StairsBody(p, stand);
+        foreach (var p in _places) if (p.Site.Code == airport) return At(p, stand) is { } c ? StairsBody(c) : null;
         return null;
     }
 
@@ -853,18 +860,30 @@ public partial class AirRamp : Node3D
         return null;
     }
 
-    private static Vehicles.VehicleBody? StairsBody(Place p, string stand)
+    /// <summary>The aircraft on a stand: the nearest to it, for the next stand may be 35 m away.</summary>
+    private static AirTraffic.Craft? At(Place p, string stand)
     {
-        if (p.Stands.Find(s => s.Yard.Stand.Id == stand) is not { } at || Vehicles.VehicleManager.Instance is not { } vehicles) return null;
+        if (p.Stands.Find(s => s.Yard.Stand.Id == stand) is not { } at) return null;
+        AirTraffic.Craft? best = null;
+        float nearest = 15;
         foreach (var c in p.Field.Craft.Values)
         {
-            if (c.Body is not { } body || !IsInstanceValid(body) || !body.Name.ToString().StartsWith(Vehicles.VehicleBody.RailPrefix, StringComparison.Ordinal)) continue;
-            var q = p.Back * body.GlobalPosition;
-            if (new Vector2(q.X, -q.Z).DistanceTo(at.Stop.At) > 60) continue;
-            foreach (int door in Vehicles.AirstairsDock.A320Doors)
-                if (vehicles.GetNodeOrNull<Vehicles.VehicleBody>($"{AirTraffic.StairsPrefix}{body.Name.ToString()[Vehicles.VehicleBody.RailPrefix.Length..]}_{door}") is { } stairs)
-                    return stairs;
+            if (!c.Track.Any) continue;
+            // (its main wheels' place; the stop is the nose wheel's)
+            var s = c.Track.Last;
+            float wheels = (float)c.Frame.Wheelbase, d = new Vector2(s.X + MathF.Sin(s.Heading) * wheels, s.Y + MathF.Cos(s.Heading) * wheels).DistanceTo(at.Stop.At);
+            if (d < nearest && (s.Look & TrafficLook.Airborne) == 0) (best, nearest) = (c, d);
         }
+        return best;
+    }
+
+    private static Vehicles.VehicleBody? StairsBody(AirTraffic.Craft c)
+    {
+        if (Vehicles.VehicleManager.Instance is not { } vehicles || c.Body is not { } body || !IsInstanceValid(body)) return null;
+        string name = body.Name.ToString();
+        if (!name.StartsWith(Vehicles.VehicleBody.RailPrefix, StringComparison.Ordinal)) return null;
+        foreach (int door in Vehicles.AirstairsDock.A320Doors)
+            if (vehicles.GetNodeOrNull<Vehicles.VehicleBody>($"{AirTraffic.StairsPrefix}{name[Vehicles.VehicleBody.RailPrefix.Length..]}_{door}") is { } stairs) return stairs;
         return null;
     }
 
