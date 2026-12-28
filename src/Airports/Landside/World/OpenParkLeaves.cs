@@ -183,7 +183,7 @@ public static class OpenParkLeaves
         foreach (var b in leaves.StreetOf(key).Buildings?.Buildings ?? [])
         {
             // (a deck's solid gave way to its shape)
-            if (b.TriangleCount == 0 || site.Landside.Forecourts.Any(c => c.Egid == b.Egid)) continue;
+            if (b.TriangleCount == 0 || site.Landside.Forecourts.Any(c => !c.Open && c.Egid == b.Egid)) continue;
             var t = Enumerable.Range(0, b.Triangles.Length / 3).Select(k => P(b.Triangles[k * 3], b.Triangles[k * 3 + 1], b.Triangles[k * 3 + 2])).ToList();
             double low = t.Min(q => q.Up);
             for (int k = 0; k + 2 < t.Count; k += 3) walls.Add((t[k].At, t[k + 1].At, t[k + 2].At, low));
