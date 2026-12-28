@@ -10,7 +10,7 @@ namespace UnitSport.Concert;
 /// <summary>
 /// The setlist by hand (#994, the desk's Music tab #2127): <c>/concert song</c> says what plays and what comes
 /// next, lists the set and the CDs that could join it, skips, goes back, plays a song by number or title, seeks,
-/// moves a song up or down, adds a CD of the server's library, burns a new one into it (<see cref="ServeNewSong"/>) or takes one out, shuffles, stops and starts the PA
+/// moves a song up or down or straight after the one playing, adds a CD of the server's library, burns a new one into it (<see cref="ServeNewSong"/>) or takes one out, shuffles, stops and starts the PA
 /// and sets its level. The server holds the set (<see cref="HeldSet"/>: the CDs in order, their lengths, the song
 /// cue on the shared clock, the PA level) once anyone moves it, and tells every peer and late joiner; every peer
 /// plays it from that (<see cref="ConcertMusic.Position"/>), so the song and the second are the same everywhere
@@ -55,7 +55,7 @@ public partial class ConcertService
 
     private static string TitleOf(int id) => CdLibrary.Instance?.Find(id)?.Title ?? $"CD {id}";
 
-    private const string SongUsage = "/concert song [list | library | next | prev | restart | seek <m:ss> | <n | title> | up <n> | down <n> | add <cd id | title> | new <link> [set] [track [links]] | remove <n> | shuffle | stop | play | pa <0..1> | auto]";
+    private const string SongUsage = "/concert song [list | library | next | prev | restart | seek <m:ss> | <n | title> | up <n> | down <n> | after <n | title | #cd id> | add <cd id | title> | new <link> [set] [track [links]] | remove <n> | shuffle | stop | play | pa <0..1> | auto]";
 
     /// <summary>
     /// Server (and offline): <c>/concert song ...</c> at a venue from <paramref name="sender"/>; returns the reply. The
@@ -111,6 +111,19 @@ public partial class ConcertService
                 if (!TryNumber(rest, n, out int at)) return $"'/concert song remove <n>': a song's number in the set, 1-{n}.";
                 SetSongs(stadium, set.Remove(at, now));
                 return $"{venue.Name}: \"{TitleOf(set.Ids[at])}\" left the set ({n - 1} songs).";
+            }
+            // #3126: straight after the one playing, moved there or added
+            case "after":
+            {
+                int at = SongInSet(set, rest);
+                CdInfo? pick = at < 0 ? FindCd(Addable(set), rest) : null;
+                if (at < 0 && pick == null) return $"'/concert song after <n | title | #cd id>': no song '{rest}' in the set or the server's library to add.";
+                if (at == index) return $"\"{TitleOf(set.Ids[at])}\" is the song playing: it cannot come after itself.";
+                if (at < 0 && n >= MaxSetSongs) return $"The set is full ({MaxSetSongs} songs); remove one first.";
+                int id = pick?.Id ?? set.Ids[at];
+                var moved = set.PlayNext(id, pick?.Duration ?? set.Lengths[at], now);
+                SetSongs(stadium, moved);
+                return $"{venue.Name}: \"{TitleOf(id)}\" plays next, {Array.IndexOf(moved.Ids, id) + 1}/{moved.Count}.";
             }
             case "add":
             {
@@ -178,6 +191,17 @@ public partial class ConcertService
         for (int i = 0; i < set.Count; i++)
             if (words.All(StadiumLookup.Fold(TitleOf(set.Ids[i])).Contains)) return i;
         return -1;
+    }
+
+    /// <summary>
+    /// A song of the set as <c>after</c> and <c>/concert track</c> take it; -1 none. <c>#id</c> is the CD's id and nothing else (what a button sends);
+    /// a bare number its number in the set, or past the set's end a CD's id; else the words of its title.
+    /// </summary>
+    private static int SongInSet(HeldSet set, string query)
+    {
+        bool byId = query.Trim().StartsWith('#');
+        int at = byId ? -1 : FindSong(set, query);
+        return at < 0 && int.TryParse(query.Trim().TrimStart('#'), NumberStyles.None, CultureInfo.InvariantCulture, out int id) ? Array.IndexOf(set.Ids, id) : at;
     }
 
     /// <summary>A CD of <paramref name="from"/> by its id, else by the words of its title.</summary>
