@@ -1023,6 +1023,7 @@ shaders/windsock quick  --airfieldcheck --world fixture --chunks fixture:airport
 src/Airports/Info/        quick  --airportinfo tests/UnitSportSwitzerland.Tests/fixtures/airports/gva-t1.txt --world flat --systems airports,physics,audio --date 2027-07-15 --time 12 --occasion off
 shaders/airport_info      quick  --airportinfo tests/UnitSportSwitzerland.Tests/fixtures/airports/gva-t1.txt --world flat --systems airports,physics,audio --date 2027-07-15 --time 12 --occasion off
 # aircraft at the airport stands (#422): the fixture airport planned like the real ones, stairs docked, refills
+src/World/AirportStands  net    tools/standaircraftnetcheck.sh
 src/World/AirportStands  quick  --airportcheck --chunks fixture:airport --traffic 0
 src/World/AirportSites   quick  --airportcheck --chunks fixture:airport --traffic 0
 src/World/AirportDebug   quick  --airportcheck --chunks fixture:airport --traffic 0

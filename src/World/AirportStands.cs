@@ -17,7 +17,9 @@ namespace UnitSport.World;
 /// stand's aircraft is put there when its tile comes into the rings; one taken away (flown off,
 /// wrecked, or cleared when nobody was near) is put back after <see cref="RespawnSeconds"/>, once
 /// nothing stands on it and nobody is within <see cref="ClearOfPlayers"/>: its stairs, wherever
-/// they were pushed, come back docked with it. A check every few seconds, nothing per frame. No AI
+/// they were pushed, come back docked with it. A stand stays empty while its aircraft is about (#3281): flown
+/// by who took it, or left elsewhere, where it keeps the stand's name and the usual clean-up takes it, never the
+/// object containers (<see cref="IsStands"/>). A check every few seconds, nothing per frame. No AI
 /// traffic. See <c>docs/notes/world/airports.md</c>.
 /// </summary>
 public partial class AirportStands : Node
@@ -44,7 +46,18 @@ public partial class AirportStands : Node
     private double _sinceCheck;
     private readonly List<Vector3> _players = new();
 
+    /// <summary>Who flies a stand's aircraft now.</summary>
+    private readonly Dictionary<string, FootPlayer> _away = new();
+    /// <summary>Where a stand's aircraft was when it was last seen parked.</summary>
+    private readonly Dictionary<string, GlobalPos> _last = new();
+
     public static AirportStands? Instance { get; private set; }
+
+    /// <summary>
+    /// A stand's aircraft or its stairs, wherever they are now: parked elsewhere it keeps its name. Not for the object containers, which never
+    /// let a vehicle go: its stand fills again, and there would be one more each time (#3281).
+    /// </summary>
+    public static bool IsStands(string name) => name.StartsWith(Prefix, StringComparison.Ordinal);
 
     /// <summary>The airports read at boot (empty, never null, before or without any).</summary>
     public AirportIndex Index => _index;
@@ -175,6 +188,8 @@ public partial class AirportStands : Node
             if (there is VehicleBody { Wrecked: false } plane)
             {
                 if (!double.IsNaN(empty)) _stands[id] = (stand, double.NaN);
+                _away.Remove(id);
+                _last[id] = plane.Global;
                 // an A320's stairs once it has settled on its gear (offline its body settles a few
                 // degrees round), docked where it stands; the dedicated server moves nothing at rest
                 if (_stairsDue.Contains(id) && (Net.NetworkManager.DedicatedServer || plane.Posed && plane.Velocity.LengthSquared() < 0.01f))
@@ -184,18 +199,33 @@ public partial class AirportStands : Node
                 }
                 continue;
             }
-            // taken (or wrecked, or cleared as lonely): from now on it waits its time
-            if (double.IsNaN(empty)) { _stands[id] = (stand, now); continue; }
+            var at = Flat(origin, stand);
+            if (double.IsNaN(empty))
+            {
+                _stairsDue.Remove(id);
+                // taken, wrecked or cleared away: from now on it waits its time; but one that was cleared as lonely with nobody about is as if it never was
+                if (_last.TryGetValue(id, out var last) && Taker(vehicles, stand, last) is { } taker) _away[id] = taker;
+                bool alone = !_away.ContainsKey(id) && vehicles.PlayerPositions != null && !_players.Any(p => MathX.FlatDistance(p, at) < VehicleManager.LonelyDistance);
+                _stands[id] = (stand, alone ? double.NegativeInfinity : now);
+                continue;
+            }
+            // its aircraft is in the air, or driven about: no second one meanwhile
+            if (_away.TryGetValue(id, out var pilot))
+            {
+                if (there == null && IsInstanceValid(pilot) && pilot.IsInsideTree() && pilot.Ride == KindOf(stand.Use)) { _stands[id] = (stand, now); continue; }
+                _away.Remove(id);
+            }
             // where there are flights they have the stands (#2606), all but a few
             if (Airports.Traffic.AirTraffic.Instance is { } air && !air.Leaves(stand)) continue;
             // a wreck still lying there keeps the name until the housekeeping clears it
             if (there != null) continue;
             if (!double.IsNegativeInfinity(empty) && now - empty < RespawnSeconds) continue;
-            var at = Flat(origin, stand);
-            if (_players.Count > 0 && !_players.Any(p => MathX.FlatDistance(p, at) < PlaceRadius)) continue;
+            if (vehicles.PlayerPositions != null && !_players.Any(p => MathX.FlatDistance(p, at) < PlaceRadius)) continue;
             if (!_ground.TryGetHeight(at, out float ground)) continue;
             var size = AirportPlanner.SizeOf(stand.Use);
-            if (!double.IsNegativeInfinity(empty) && !Clear(vehicles, at, name, (float)(size.Span / 2 + 3))) continue;
+            float room = (float)(size.Span / 2 + 3);
+            // the first time nobody minds seeing it come; but what stands there may have been left before the server was started again
+            if (!Clear(vehicles, at, name, room, double.IsNegativeInfinity(empty) ? 0 : ClearOfPlayers) || Asleep(origin, at, room)) continue;
             if (Fill(vehicles, origin, stand, at with { Y = ground }) == 0) continue;
             if (KindOf(stand.Use) == RideKind.A320) _stairsDue.Add(id);
             _stands[id] = (stand, double.NaN);
@@ -233,14 +263,35 @@ public partial class AirportStands : Node
         return vehicles.Place(state, name) == null ? 0 : 1;
     }
 
-    /// <summary>No other vehicle within <paramref name="radius"/> of the stand and nobody within <see cref="ClearOfPlayers"/>.</summary>
-    private bool Clear(VehicleManager vehicles, Vector3 at, string name, float radius)
+    /// <summary>Who sits in the aircraft that just went from where it stood.</summary>
+    private FootPlayer? Taker(VehicleManager vehicles, AirportStand stand, GlobalPos at)
+    {
+        var kind = KindOf(stand.Use);
+        FootPlayer? best = null;
+        // (it may have rolled a little since)
+        double near = 400;
+        foreach (var node in vehicles.GetTree().GetNodesInGroup(FootPlayer.Group))
+            if (node is FootPlayer p && p.Ride == kind && !_away.ContainsValue(p) && p.Global.Body == at.Body && p.Global.HorizontalDistanceTo(at) is var far && far < near) (best, near) = (p, far);
+        return best;
+    }
+
+    /// <summary>Whether the containers still hold something about a stand: until it wakes nobody knows what stands there.</summary>
+    private static bool Asleep(WorldOrigin origin, Vector3 at, float radius)
+    {
+        if (ObjectContainers.Instance is not { } containers) return false;
+        foreach (var (x, z) in new[] { (0, 0), (-1, -1), (-1, 1), (1, -1), (1, 1) })
+            if (containers.Asleep(origin.ToGlobal(at + new Vector3(x * radius, 0, z * radius)))) return true;
+        return false;
+    }
+
+    /// <summary>No other vehicle within <paramref name="radius"/> of the stand and nobody within <paramref name="players"/>.</summary>
+    private bool Clear(VehicleManager vehicles, Vector3 at, string name, float radius, float players)
     {
         foreach (var node in vehicles.GetChildren())
             if (node is VehicleBody v && !v.IsQueuedForDeletion() && !v.Name.ToString().StartsWith(name + "_", StringComparison.Ordinal)
                 && MathX.FlatDistance(v.GlobalPosition, at) < radius) return false;
         foreach (var p in _players)
-            if (MathX.FlatDistance(p, at) < ClearOfPlayers) return false;
+            if (MathX.FlatDistance(p, at) < players) return false;
         return true;
     }
 

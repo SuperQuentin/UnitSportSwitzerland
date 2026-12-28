@@ -69,8 +69,8 @@ No hard dead end was found on the way to the seat. The weak ends are few flights
 
 | # | Finding | Kind | Where | Size | Sure |
 |---|---|---|---|---|---|
-| 36 | **Parked aircraft pile up: #3168's fault in #422's aircraft.** A stand is filled again 5 min after its aircraft was taken, and the containers keep the one left elsewhere for ever; offline the clean-up takes it. #3168's rule fits ("stays empty while one is about") | server | `src/World/AirportStands.cs:188-199`, `src/World/ObjectContainers.cs:122` | S-M | read; run: `--standrespawn 10` with containers |
-| 37 | **After a restart a stand is filled without looking whether something stands there** | server | `src/World/AirportStands.cs:198` | S, with 36 | read; run: park on an empty stand, restart |
+| 36 | ~~**Parked aircraft pile up: #3168's fault in #422's aircraft.** A stand is filled again 5 min after its aircraft was taken, and the containers keep the one left elsewhere for ever; offline the clean-up takes it. #3168's rule fits ("stays empty while one is about")~~ done, #3281 | server | `src/World/AirportStands.cs:188-199`, `src/World/ObjectContainers.cs:122` | S-M | read; run: `--standrespawn 10` with containers |
+| 37 | ~~**After a restart a stand is filled without looking whether something stands there**~~ done, #3281 | server | `src/World/AirportStands.cs:198` | S, with 36 | read; run: park on an empty stand, restart |
 | 38 | **A dropped player's bag goes round the belt for everybody** until the server stops; the owner loses nothing | server | `Passenger/World/AirPassengers.Server.cs:145, 302, 314` | S | read |
 | 39 | **Who comes near after a follow-me car or salute was called does not see it**: `Led` goes to those near at that moment and to who joins | server | `Ramp/World/AirCalls.cs:183, 228` | S | read |
 | 40 | **A changed client can have its weapons back airside**: `Down` returns all without asking whether the player is down | server | `Passenger/World/AirPassengers.Server.cs:166-168` | S | read |
