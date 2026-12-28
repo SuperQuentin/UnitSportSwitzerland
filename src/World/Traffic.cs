@@ -748,9 +748,6 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         return (sorted.Average(), sorted[n / 2], sorted[Math.Min(n - 1, (int)(n * 0.99f))], n, _tickCars / (float)Math.Max(1, _ticks));
     }
 
-    /// <summary>A stuck car in a town's view is dropped after this (s) even in sight (#2717): before, only once out of sight.</summary>
-    private const float StuckInView = 90f;
-
     private void Cull(List<Vehicle> list, Vector3 focus, float range, int want)
     {
         for (int i = list.Count - 1; i >= 0; i--)
@@ -761,10 +758,10 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             float d = new Vector2(v.Head.X - focus.X, v.Head.Z - focus.Z).Length();
             for (int k = 1; k < _foci.Count; k++)
                 d = Mathf.Min(d, new Vector2(v.Head.X - _foci[k].X, v.Head.Z - _foci[k].Z).Length());
-            // too many: the far ones go; a stuck one too, in a town once out of sight (or after StuckInView s: it would stand in
-            // the way for good, #2717)
+            // too many: the far ones go; a stuck one too, in a town only once out of sight (#2717: one taken in view after 90 s
+            // was a car vanishing before the player's eyes; the queue count shows whether any stands for good)
             bool town = list == _cars && InTown;
-            bool stuck = v.Stuck > 20f && (!town || v.Stuck > StuckInView || Hidden(v.Head));
+            bool stuck = v.Stuck > 20f && (!town || Hidden(v.Head));
             // (a town thins its own, CullTown)
             if (d > range || stuck || (!town && list.Count > want && d > range * 0.6f))
             {

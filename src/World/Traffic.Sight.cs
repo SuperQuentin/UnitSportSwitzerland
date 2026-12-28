@@ -28,6 +28,13 @@ public partial class Traffic
     /// more often than one leading away (#2717).</summary>
     private const float HomingPull = 3f;
 
+    /// <summary>At a junction on the street a focus stands on, a town car takes a way along that street this much more often
+    /// (#2717: leaning only to the player, the cars gathered on the side streets round him and crossed his, which stayed empty).</summary>
+    private const float StreetPull = 6f;
+
+    /// <summary>How far (m) ahead and behind a focus its street pulls (<see cref="StreetPull"/>).</summary>
+    private const float StreetReach = 400f;
+
     /// <summary>In a town, the cars spawn on the road within this (m) of a focus as they would anywhere, and past it ever fewer
     /// (the square of the ratio), so the street the player stands on fills first (#2717).</summary>
     private const float TownNear = 150f;
@@ -126,6 +133,19 @@ public partial class Traffic
     private float Homing(Vector3 at, Vector3 far)
     {
         if (!InTown || _foci.Count == 0) return 1f;
+        var way = MathX.Flat(far - at);
+        if (way.LengthSquared() < 1f) return 1f;
+        way = way.Normalized();
+        // a junction on a player's street: the ways along it first
+        RefreshStreets();
+        var j = MathX.Flat(at);
+        foreach (var (sAt, sAlong) in _streets)
+        {
+            var off = j - sAt;
+            float ahead = off.Dot(sAlong);
+            if (Mathf.Abs(ahead) <= StreetReach && (off - sAlong * ahead).Length() <= 20f && Mathf.Abs(way.Dot(sAlong)) >= 0.8f)
+                return 1f + StreetPull;
+        }
         float d = float.MaxValue;
         Vector3 nearest = default;
         foreach (var f in _foci)
@@ -134,10 +154,47 @@ public partial class Traffic
             if (df < d) (d, nearest) = (df, f);
         }
         if (d <= TownNear) return 1f;
-        var way = MathX.Flat(far - at);
-        if (way.LengthSquared() < 1f) return 1f;
-        float toward = way.Normalized().Dot(MathX.Flat(nearest - at) / d);
+        float toward = way.Dot(MathX.Flat(nearest - at) / d);
         return 1f + HomingPull * Math.Max(0f, toward);
+    }
+
+    private readonly List<(Vector3 At, Vector3 Along)> _streets = new();
+    private double _streetsAt = double.MinValue;
+
+    /// <summary>The street each focus stands on (<see cref="StreetLine"/>), every 2 s.</summary>
+    private void RefreshStreets()
+    {
+        if (_now - _streetsAt < 2.0) return;
+        _streetsAt = _now;
+        _streets.Clear();
+        foreach (var f in _foci)
+            if (StreetLine(f, out var at, out var along)) _streets.Add((at, along));
+    }
+
+    /// <summary>
+    /// The street <paramref name="focus"/> stands on (#2717): the nearest point of a car road within 25 m, flat, and the road's
+    /// way there. False off any road.
+    /// </summary>
+    private bool StreetLine(Vector3 focus, out Vector3 at, out Vector3 along)
+    {
+        at = along = default;
+        if (_roads is null) return false;
+        var f = MathX.Flat(focus);
+        float best = 25f;
+        foreach (var e in _roads.Edges)
+        {
+            if (CarWeight(e) <= 0f || e.Path is not null) continue;
+            for (int k = 1; k < e.Points.Length; k++)
+            {
+                var a = MathX.Flat(e.Points[k - 1]); var b = MathX.Flat(e.Points[k]);
+                var ab = b - a; float len2 = ab.LengthSquared();
+                if (len2 < 0.01f || (a - f).Length() > 600f) continue;
+                float t = Mathf.Clamp((f - a).Dot(ab) / len2, 0f, 1f);
+                float d = (a + ab * t - f).Length();
+                if (d < best) (best, at, along) = (d, a + ab * t, ab.Normalized());
+            }
+        }
+        return best < 25f;
     }
 
     /// <summary>The far end of a way out of a junction (#2717, <see cref="Homing"/>): past a junction path, the road after it.</summary>

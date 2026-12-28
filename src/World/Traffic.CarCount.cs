@@ -42,24 +42,7 @@ public partial class Traffic
     /// </summary>
     private int OnStreet(Vector3 focus)
     {
-        if (_roads is null) return -1;
-        var f = MathX.Flat(focus);
-        float best = 25f;
-        Vector3 at = default, along = default;
-        foreach (var e in _roads.Edges)
-        {
-            if (CarWeight(e) <= 0f || e.Path is not null) continue;
-            for (int k = 1; k < e.Points.Length; k++)
-            {
-                var a = MathX.Flat(e.Points[k - 1]); var b = MathX.Flat(e.Points[k]);
-                var ab = b - a; float len2 = ab.LengthSquared();
-                if (len2 < 0.01f || (a - f).Length() > 600f) continue;
-                float t = Mathf.Clamp((f - a).Dot(ab) / len2, 0f, 1f);
-                float d = (a + ab * t - f).Length();
-                if (d < best) (best, at, along) = (d, a + ab * t, ab.Normalized());
-            }
-        }
-        if (best >= 25f) return -1;
+        if (!StreetLine(focus, out var at, out var along)) return -1;
         int n = 0;
         foreach (var v in _cars)
         {
