@@ -28,7 +28,7 @@ public partial class BalloonNetProbe : ChatProbe
             else await Late();
         }
         catch (Exception e) { Expect(false, $"threw: {e}"); }
-        await Finish(20);
+        await Finish(_role == "B" ? 0 : 20);   // B has to be gone: A checks what is left of its balloon
     }
 
     /// <summary>B's body as this peer sees it.</summary>
