@@ -254,8 +254,10 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
         float x0 = 0.32 * window_spacing, x1 = 0.68 * window_spacing;
         float y0 = 0.25, y1 = min(storey_h - 0.6, 1.75);   // its head just under the water table: most of it shows where a street meets the wall a metre down
         float sur = 0.12;
-        // StoreyFoot.OpeningStays: a cellar opening's lower edge over the ground at both corners
-        bool clear = drop < -50.0 || min(drop + (x0 - cu) * slope, drop + (x1 - cu) * slope) >= y1 + off;
+        // StoreyFoot.SemiWindowFoot (#2777): its sill and surround over the ground at both its corners, the window shortened
+        // to it where a street meets the wall less deep (a Geneva front, Lutry); left out where under 0.35 m of it would show
+        if (drop > -50.0) y1 = min(y1, min(drop + (x0 - cu) * slope, drop + (x1 - cu) * slope) - off - 0.15);
+        bool clear = y1 - y0 >= 0.35;
         if (clear && cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
             if (cu > x0 && cu < x1 && d > y0 && d < y1) {
                 bool lit = r > mix(0.86, 0.35 - 0.2 * world_lights, world_night * world_lamps);

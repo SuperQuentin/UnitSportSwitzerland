@@ -67,9 +67,11 @@ test in the shader's window grid and in `plinth_facade`):
 - a window of the grid keeps 0.8 m over the ground (`WindowClear`; a carried storey's 1.5 m of base already gives it). On
   an uphill side the ground rises over the floor and buried the ground storey's windows (Saillon), and a sloping pavement
   covered half a ground-storey window under a shop (Lutry; it had shutters before #3052, so it is the grid's);
-- a cellar opening (a semi-basement's window, a vent) keeps its lower edge over the ground. Semi-basement windows count as
-  cellar openings: #2423 puts their head just under the floor so most of one shows where a street meets the wall a metre
-  down, and 0.8 m would remove most of them.
+- a cellar vent keeps its lower edge over the ground;
+- a semi-basement window is shortened instead (`StoreyFoot.SemiWindowFoot`): #2423 draws it 1.5 m tall, its head under
+  the floor, so where a street meets the wall a metre down its lower half always stood under the pavement. Removing every
+  such window took a Geneva street front's whole row away (fs2, Dec 27); now its sill and surround stand 0.15 m over the
+  ground at both corners, and it is left out only where under 0.35 m of it would show. 0.8 m would remove most of them.
 
 It applies where the wall knows the ground's line: plain walls, dressed bases, semi-basement walls and town plinths. Not on
 a row house (its own mesh, `BuildingMeshBuilder.Rows`), a shop front, a castle, a garage or an Ontario front.

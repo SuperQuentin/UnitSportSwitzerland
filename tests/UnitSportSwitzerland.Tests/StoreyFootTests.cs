@@ -62,6 +62,14 @@ public class StoreyFootTests
     }
 
     [Fact]
+    public void A_semi_basement_window_is_shortened_to_stand_over_the_ground()
+    {
+        Assert.Equal(1.75f, StoreyFoot.SemiWindowFoot(3.3f, 11.7f), 3);   // bb1: the street far under it, #2423's window
+        Assert.Equal(1.05f, StoreyFoot.SemiWindowFoot(3f, 1.2f), 3);      // a Geneva front: the pavement 1.2 m under the floor
+        Assert.True(float.IsNaN(StoreyFoot.SemiWindowFoot(3f, 0.6f)));     // Lutry's high end: 0.2 m would show, none
+    }
+
+    [Fact]
     public void An_opening_the_ground_covers_at_either_corner_is_left_out()
     {
         // Lutry: a semi-basement's window band (its lower edge 1.75 m under the floor) where the pavement falls along the wall
