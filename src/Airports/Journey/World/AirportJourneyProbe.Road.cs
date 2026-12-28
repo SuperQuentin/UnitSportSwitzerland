@@ -165,6 +165,7 @@ public partial class AirportJourneyProbe
         var plane = Site.Frame();
         var route = RaceRoute.FromPoints([.. _drive.Select((p, i) => Me!.Origin!.ToWorld(GlobalPos.FromEcef(plane.ToEcef(p.X, _driveUp[i], -p.Y))))], Enumerable.Repeat(3.6f, _drive.Count).ToList(), RoadClass.Road, Me!.Origin!.Frame);
         if (AutoPilot.For(route, Me) is not { } pilot) return "nobody can drive this car";
+        RideInput pedals = default;
         pilot.MaxSpeed = Fast;
         pilot.Log = s => GD.Print($"{Log} {s}");
         // (what the driver itself is at: where on its line, how far beside it, how high over it, what it would drive, and its way out when stuck)
@@ -174,7 +175,6 @@ public partial class AirportJourneyProbe
             var by = Me!.GlobalPosition - on;
             return F($"the driver: at {pilot.Arc:0} m of its line, {new Vector2(by.X, by.Z).Length():0.0} m beside it and {by.Y:0.0} m over it, would drive {pilot.Profile[pilot.D.Near] * 3.6f:0} km/h, stuck {pilot.D.Stuck:0.0} s, backing {pilot.D.Reversing:0.0} s, lost {pilot.D.Lost:0.0} s, put back {pilot.Resets} times, off the road {pilot.D.Recovering}, pedals {pedals}; {Touches()}");
         }
-        RideInput pedals = default;
         Me.RideControls = () => pedals = pilot.Drive((float)Me.GetPhysicsProcessDeltaTime(), true, []);
         var first = _road!.Signs.OrderBy(s => KerbPlan.Project(_road.Line, s.OnRoad, out _)).FirstOrDefault();
         double nearest = double.MaxValue, since = GameClock.Now, left = 0, at = 0, said = 0;
