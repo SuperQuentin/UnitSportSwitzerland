@@ -220,7 +220,12 @@ public partial class LandsideNetProbe : ChatProbe
                 Expect(line.Count > 8, $"a {name} street of {line.Count * 2} m on the forecourt");
                 if (line.Count <= 8) continue;
                 Me!.DebugLaunch(World(place, place.In(line[0]), Up(line[0], level(line[0])) + 1), Vector3.Zero);
-                await Seconds(3);
+                // the ground is solid before the buildings are, and the deck is one: only then onto it
+                double asked = GameClock.Now;
+                bool solid = await Until(() => Solid(World(place, place.In(line[0]), Up(line[0], level(line[0])))), 60);
+                Expect(solid, string.Create(CultureInfo.InvariantCulture, $"the {name} street is solid {GameClock.Now - asked:F1} s after somebody came there"));
+                Me!.DebugLaunch(World(place, place.In(line[0]), Up(line[0], level(line[0])) + 1), Vector3.Zero);
+                await Seconds(1);
                 await Until(() => Me is { } me && me.IsOnFloor(), 30);
                 int leg = 1;
                 float off = 0;
@@ -269,6 +274,14 @@ public partial class LandsideNetProbe : ChatProbe
             if (low.Count > 8) await Along("lower", low, shape.Low);
 
             Vector3 At(SitePoint p, double up) => World(place, place.In(p), Up(p, up));
+
+            // something to stand on within half a metre of a height
+            bool Solid(Vector3 at)
+            {
+                var ray = PhysicsRayQueryParameters3D.Create(at + Vector3.Up * 0.5f, at + Vector3.Down * 0.5f);
+                if (Me is { } me) ray.Exclude = [me.GetRid()];
+                return GetViewport().World3D.DirectSpaceState.IntersectRay(ray).Count > 0;
+            }
 
             async Task Along(string name, List<SitePoint> line, Func<SitePoint, double> level)
             {

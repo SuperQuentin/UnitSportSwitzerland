@@ -145,6 +145,10 @@ on posts, each face at least 3.5 m over the streets under it (Zurich's is drawn 
 puts it into the leaf as a building that is all `Lining` (masonry, no windows, doors or rooms), so mesh, collision and far view have it on the server and on every client. The upper
 streets are cut at the deck's edge and lie on it with `RoadSegment.OnDeck`: a bridge for the traffic and the ground, without slab, piers and parapets. The ground under the deck,
 which a survey draws up to the upper street, comes down to the lower streets' level within 30 m of one.
+A step past the deck's edge it rises again as a 45 degree bank; with no lower street near it stays just under the slab. A street the map has on the ground but at the deck's height
+(±0.6 m) counts as on the deck, else the road blend lifts the ground through it.
+
+**`RoadSegment.Slab` is in no file.** Copy a leaf's roads with `LeafRoads.Copy`, never `Decode(Encode(x))`: that lost the mark and the drawn deck had bridge parapets along every street.
 
 **Car parks**: one with at least 25 % of its area on or under the forecourt has its bays from `ParkingPlanner`, on the deck where its `layer` is above 0 (`SiteCarPark.Layer`), else below. Columns
 and posts stand in no aisle; a bay with one in it is left out.
