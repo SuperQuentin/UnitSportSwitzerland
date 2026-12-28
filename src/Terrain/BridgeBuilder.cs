@@ -144,7 +144,7 @@ public static class BridgeBuilder
         var decks = new List<Deck>();
         foreach (var seg in tile.Segments)
         {
-            if ((seg.Flags & RoadFlags.Bridge) == 0 || seg.PointCount < 2) continue;
+            if ((seg.Flags & RoadFlags.Bridge) == 0 || seg.PointCount < 2 || seg.Slab < 0) continue;
             var kind = KindOf(seg);
             if (kind == Kind.Plain) continue;
             decks.Add(MakeDeck(tile, seg, kind, lift));

@@ -1,0 +1,286 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace UnitSport.Terrain.Format.Airports;
+
+/// <summary>
+/// Two streets on top of each other before a terminal (#3192). A survey seen from above has the upper street's roof, its deck and what is
+/// below as one closed solid, in which both streets run through walls. It is a covered forecourt where the map says it is a roof, or where
+/// streets of an upper layer run through it over others: the solid goes, and a deck, a roof on posts and an open lower level are built.
+/// </summary>
+public static class Forecourts
+{
+    /// <summary>How near a terminal such a solid stands, and how far the map is read for it, metres.</summary>
+    public const double Near = 60, Mapped = 120;
+    /// <summary>The free height a lower street has under an upper one's surface at least, and the most a roof stands over the upper street: a storey, not a building.</summary>
+    public const double Under = 3.5, Storey = 7.5, Head = 2.2;
+    /// <summary>The share of a solid a mapped roof covers, the share of it one storey over the upper street, and the share of a mapped house that makes it one.</summary>
+    public const double RoofShare = 0.6, StoreyShare = 0.8, HouseShare = 0.5;
+    /// <summary>How far to its side a street's height counts, and how much upper street runs through a solid at least, metres.</summary>
+    public const double Beside = 30, Through = 15;
+    /// <summary>The highest solid a mapped roof is taken for.</summary>
+    public const double Tallest = 18;
+    private const double Step = 2;
+
+    /// <param name="Faces">Its faces seen from above, three corners each, with their heights over the airport's plane.</param>
+    /// <param name="House">The register or the survey knows it as a house of its own: a hotel, offices, a garage.</param>
+    public sealed record Solid(uint Egid, SitePoint At, double Base, double Top, IReadOnlyList<(SitePoint P, double Up)> Faces, bool House);
+
+    /// <param name="Layer">0 on the ground, 1 and more over it.</param>
+    public sealed record Street(IReadOnlyList<SitePoint> Line, IReadOnlyList<double> Up, double Half, bool Upper);
+
+    // ---- the map ---------------------------------------------------------------------------------
+
+    /// <summary>The decks, roofs and houses mapped near the terminals.</summary>
+    public static List<SiteCover> Covers(IReadOnlyList<AirportFeature> features, IReadOnlyList<SiteTerminal> terminals, IReadOnlyList<SiteKerb> kerbs)
+    {
+        var covers = new List<SiteCover>();
+        // only a terminal with a street before it has a forecourt
+        var with = terminals.Where(t => t.Outline.Outer.Count >= 3 && kerbs.Any(k => k.Terminal == t.Id)).ToList();
+        foreach (var f in features.Where(f => f.IsArea).OrderBy(f => f.Source, StringComparer.Ordinal))
+        {
+            if (Kind(f) is not { } kind || terminals.Any(t => t.Source == f.Source)) continue;
+            if (!with.Any(t => f.Points.Any(p => Off(t.Outline.Outer, p) < Mapped))) continue;
+            covers.Add(new()
+            {
+                Source = f.Source, Ref = f.Tag("name"), Kind = kind, Area = SiteGeometry.Area(f.Points, f.Holes),
+                Layer = int.TryParse(f.Tag("layer"), out int l) ? l : 0, Top = Metres(f.Tag("height")),
+            });
+        }
+        SiteIds.Assign(covers, "cover");
+        return covers;
+    }
+
+    private static SiteCoverKind? Kind(AirportFeature f)
+    {
+        string b = f.Tag("building");
+        if (b is "roof" or "carport" || f.Is("man_made", "canopy")) return SiteCoverKind.Roof;
+        if (f.Is("man_made", "bridge")) return SiteCoverKind.Deck;
+        return b is "" or "no" ? null : SiteCoverKind.House;
+    }
+
+    private static double Metres(string s) =>
+        double.TryParse(s.Replace("m", "").Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) && v > 0 ? v : double.NaN;
+
+    private static double Off(IReadOnlyList<SitePoint> ring, SitePoint p) => SiteGeometry.InRing(ring, p) ? 0 : SiteGeometry.NearestOnRing(ring, p).Distance;
+
+    // ---- the rule --------------------------------------------------------------------------------
+
+    public static List<SiteForecourt> Of(IEnumerable<Solid> solids, IReadOnlyList<Street> streets, IReadOnlyList<SiteCover> covers, IReadOnlyList<SiteTerminal> terminals)
+    {
+        var found = solids.Select(s => Of(s, streets, covers, terminals)).OfType<SiteForecourt>().ToList();
+        SiteIds.Assign(found, "forecourt");
+        return found;
+    }
+
+    /// <summary>What a solid is: a covered forecourt, or null for a house that stays one.</summary>
+    public static SiteForecourt? Of(Solid solid, IReadOnlyList<Street> streets, IReadOnlyList<SiteCover> covers, IReadOnlyList<SiteTerminal> terminals)
+    {
+        var plan = Samples(solid);
+        if (plan.Count == 0) return null;
+        var outlines = terminals.Where(t => t.Outline.Outer.Count >= 3).Select(t => t.Outline).ToList();
+        if (!plan.Any(s => outlines.Any(o => Off(o.Outer, s.At) < Near))) return null;
+        // (a terminal's own solid goes with the terminal)
+        if (Share(plan, s => outlines.Any(o => SiteGeometry.Contains(o, s.At))) > HouseShare) return null;
+        bool In(SiteCoverKind kind, SitePoint p) => covers.Any(c => c.Kind == kind && SiteGeometry.Contains(c.Area, p));
+        if (Share(plan, s => In(SiteCoverKind.House, s.At)) >= HouseShare) return null;
+        var open = plan.Where(s => !In(SiteCoverKind.House, s.At)).ToList();
+
+        var upper = streets.Where(s => s.Upper && s.Line.Count > 1).ToList();
+        var lower = streets.Where(s => !s.Upper && s.Line.Count > 1).ToList();
+        bool roof = Share(plan, s => In(SiteCoverKind.Roof, s.At)) >= RoofShare && solid.Top - solid.Base < Tallest;
+        var over = Over(solid, open, upper, lower);
+        if (!roof && (over == null || solid.House)) return null;
+
+        double mid = open.Select(s => s.Up).Order().ElementAt(open.Count / 2);
+        var court = new SiteForecourt
+        {
+            Source = solid.Egid == 0 ? null : $"egid/{solid.Egid}", Egid = solid.Egid, At = solid.At, Base = Round(solid.Base), Top = Round(solid.Top),
+            Mapped = roof, Roof = [.. solid.Faces.Select(f => new SiteHeight { At = Round(f.P), Up = Round(f.Up) })],
+        };
+        var box = Box(solid.Faces.Select(f => f.P));
+        foreach (var c in covers)
+        {
+            bool touches = plan.Any(s => SiteGeometry.Contains(c.Area, s.At));
+            if (c.Kind == SiteCoverKind.House && touches)
+            {
+                var on = plan.Where(s => SiteGeometry.Contains(c.Area, s.At)).Select(s => s.Up).Order().ToList();
+                court.Houses.Add(new() { Area = c.Area, Up = Round(on[on.Count / 2]) });
+            }
+            else if (c.Kind == SiteCoverKind.Deck && over != null && touches) court.Decks.Add(c.Area);
+        }
+        if (over != null)
+        {
+            // no deck mapped: as far as the solid reaches
+            if (court.Decks.Count == 0) court.Decks.Add(SiteGeometry.Area(Hull([.. solid.Faces.Select(f => f.P)])));
+            bool OnDeck(SitePoint p) => court.Decks.Any(d => SiteGeometry.Contains(d, p) || SiteGeometry.NearestOnRing(d.Outer, p).Distance < Beside);
+            court.Upper = [.. upper.Where(s => Points(s).Any(q => OnDeck(q.At))).Select(Lane)];
+            court.Lower = [.. lower.Where(s => Points(s).Any(q => OnDeck(q.At))).Select(Lane)];
+            // the canopies over the same deck beside it, under which the solid of the terminal itself reached
+            foreach (var c in covers.Where(c => c.Kind == SiteCoverKind.Roof))
+            {
+                var ring = c.Area.Outer;
+                if (plan.Any(s => SiteGeometry.Contains(c.Area, s.At)) || !ring.Any(p => court.Decks.Any(d => SiteGeometry.Contains(d, p)))) continue;
+                court.Canopies.Add(new() { Area = c.Area, Up = Round(mid) });
+            }
+        }
+        else court.Lower = [.. lower.Where(s => Points(s).Any(q => Within(box, q.At, 5))).Select(Lane)];
+        return court;
+    }
+
+    /// <summary>Whether upper streets run through a solid over a lower one, and its roof is one storey over them.</summary>
+    private static object? Over(Solid solid, List<(SitePoint At, double Up)> open, List<Street> upper, List<Street> lower)
+    {
+        var box = Box(solid.Faces.Select(f => f.P));
+        List<(SitePoint At, double Up)> Inside(List<Street> of) =>
+            [.. of.SelectMany(Points).Where(q => Within(box, q.At, 0) && open.Any(s => s.At.DistanceTo(q.At) < Cell))];
+        var (high, low) = (Inside(upper), Inside(lower));
+        if (high.Count * Step < Through || low.Count == 0) return null;
+        // one crosses under the other, or lies beside it on the lower level
+        if (!low.Any(l => high.Any(h => h.Up - l.Up >= Under && h.At.DistanceTo(l.At) < Beside))) return null;
+        double storey = Share(open, s => high.MinBy(h => h.At.DistanceTo(s.At)) is var h && s.Up - h.Up is > Head and < Storey);
+        return storey >= StoreyShare ? high : null;
+    }
+
+    private const double Cell = 3;
+
+    /// <summary>A solid's plan every few metres with its roof's height there.</summary>
+    private static List<(SitePoint At, double Up)> Samples(Solid solid)
+    {
+        var at = new Dictionary<(int, int), double>();
+        for (int i = 0; i + 2 < solid.Faces.Count; i += 3)
+        {
+            var (a, b, c) = (solid.Faces[i], solid.Faces[i + 1], solid.Faces[i + 2]);
+            double area = SiteGeometry.Cross(b.P - a.P, c.P - a.P);
+            if (Math.Abs(area) < 1e-3) continue;
+            var (x0, y0, x1, y1) = Box([a.P, b.P, c.P]);
+            for (int y = (int)Math.Ceiling(y0 / Cell); y <= y1 / Cell; y++)
+                for (int x = (int)Math.Ceiling(x0 / Cell); x <= x1 / Cell; x++)
+                {
+                    var p = new SitePoint(x * Cell, y * Cell);
+                    double u = SiteGeometry.Cross(b.P - p, c.P - p) / area, v = SiteGeometry.Cross(c.P - p, a.P - p) / area, w = 1 - u - v;
+                    if (u < -1e-9 || v < -1e-9 || w < -1e-9) continue;
+                    double up = a.Up * u + b.Up * v + c.Up * w;
+                    if (!at.TryGetValue((x, y), out double had) || up > had) at[(x, y)] = up;
+                }
+        }
+        return [.. at.OrderBy(e => e.Key).Select(e => (new SitePoint(e.Key.Item1 * Cell, e.Key.Item2 * Cell), e.Value))];
+    }
+
+    private static double Share<T>(List<T> of, Func<T, bool> where) => of.Count == 0 ? 0 : (double)of.Count(where) / of.Count;
+
+    /// <summary>A street's middle every two metres.</summary>
+    public static IEnumerable<(SitePoint At, double Up)> Points(Street s) => Points(s.Line, s.Up);
+
+    public static IEnumerable<(SitePoint At, double Up)> Points(IReadOnlyList<SitePoint> line, IReadOnlyList<double> up)
+    {
+        for (int i = 1; i < line.Count; i++)
+        {
+            int n = Math.Max(1, (int)Math.Ceiling(line[i - 1].DistanceTo(line[i]) / Step));
+            for (int k = i == 1 ? 0 : 1; k <= n; k++) yield return (line[i - 1] + (line[i] - line[i - 1]) * ((double)k / n), up[i - 1] + (up[i] - up[i - 1]) * k / n);
+        }
+    }
+
+    private static SiteLane Lane(Street s) => new() { Line = [.. s.Line.Select(Round)], Up = [.. s.Up.Select(Round)], Was = [.. s.Up.Select(Round)], Half = s.Half };
+
+    private static (double X0, double Y0, double X1, double Y1) Box(IEnumerable<SitePoint> points)
+    {
+        var (x0, y0, x1, y1) = (double.MaxValue, double.MaxValue, double.MinValue, double.MinValue);
+        foreach (var p in points) (x0, y0, x1, y1) = (Math.Min(x0, p.X), Math.Min(y0, p.Y), Math.Max(x1, p.X), Math.Max(y1, p.Y));
+        return (x0, y0, x1, y1);
+    }
+
+    private static bool Within((double X0, double Y0, double X1, double Y1) b, SitePoint p, double by) => p.X > b.X0 - by && p.X < b.X1 + by && p.Y > b.Y0 - by && p.Y < b.Y1 + by;
+
+    /// <summary>The convex hull, anticlockwise.</summary>
+    public static List<SitePoint> Hull(List<SitePoint> points)
+    {
+        var p = points.Distinct().OrderBy(q => q.X).ThenBy(q => q.Y).ToList();
+        if (p.Count < 3) return p;
+        var hull = new List<SitePoint>();
+        foreach (var pass in new[] { p, p.AsEnumerable().Reverse().ToList() })
+        {
+            int from = hull.Count;
+            foreach (var q in pass)
+            {
+                while (hull.Count >= from + 2 && SiteGeometry.Cross(hull[^1] - hull[^2], q - hull[^1]) <= 0) hull.RemoveAt(hull.Count - 1);
+                hull.Add(q);
+            }
+            hull.RemoveAt(hull.Count - 1);
+        }
+        return hull;
+    }
+
+    private static double Round(double v) => Math.Round(v, 2);
+    private static SitePoint Round(SitePoint p) => new(Math.Round(p.X, 2), Math.Round(p.Y, 2));
+
+    // ---- heights ---------------------------------------------------------------------------------
+
+    /// <summary>One smooth surface through streets that lie on one level: at a point, their heights by how near they are.</summary>
+    public sealed class Level
+    {
+        private const double Wide = 5;
+        private readonly (SitePoint At, double Up)[] _points;
+
+        public Level(IEnumerable<SiteLane> streets) => _points = [.. streets.SelectMany(l => Points(l.Line, l.Up))];
+
+        public bool Empty => _points.Length == 0;
+
+        public double At(SitePoint p)
+        {
+            double near = double.MaxValue;
+            foreach (var q in _points) near = Math.Min(near, q.At.DistanceTo(p));
+            // (measured from the nearest one: far from all of them the weights would vanish)
+            double sum = 0, all = 0;
+            foreach (var q in _points)
+            {
+                double d = q.At.DistanceTo(p), w = Math.Exp((near * near - d * d) / (2 * Wide * Wide));
+                sum += w * q.Up;
+                all += w;
+            }
+            return sum / all;
+        }
+
+        public double Far(SitePoint p)
+        {
+            double near = double.MaxValue;
+            foreach (var q in _points) near = Math.Min(near, q.At.DistanceTo(p));
+            return near;
+        }
+    }
+}
+
+/// <summary>A covered forecourt in the place of a solid of the survey (<see cref="Forecourts"/>). Heights are over the airport's plane, m.</summary>
+public sealed class SiteForecourt : SiteRecord
+{
+    /// <summary>The solid it takes the place of: its number, the middle of its box, its lowest and highest point.</summary>
+    public uint Egid { get; set; }
+    public SitePoint At { get; set; }
+    public double Base { get; set; }
+    public double Top { get; set; }
+    /// <summary>The map has it as a roof; else its streets say so.</summary>
+    public bool Mapped { get; set; }
+    /// <summary>The solid's own faces from above, three corners each: the roof.</summary>
+    public List<SiteHeight> Roof { get; set; } = new();
+    /// <summary>What the upper streets lie on; none under a roof alone.</summary>
+    public List<SiteArea> Decks { get; set; } = new();
+    /// <summary>Mapped roofs beside the solid over the same deck.</summary>
+    public List<SiteLevelArea> Canopies { get; set; } = new();
+    /// <summary>Real houses that stand in it, up to their own top.</summary>
+    public List<SiteLevelArea> Houses { get; set; } = new();
+    public List<SiteLane> Upper { get; set; } = new();
+    public List<SiteLane> Lower { get; set; } = new();
+}
+
+public sealed class SiteHeight
+{
+    public SitePoint At { get; set; }
+    public double Up { get; set; }
+}
+
+public sealed class SiteLevelArea
+{
+    public SiteArea Area { get; set; } = new();
+    public double Up { get; set; }
+}

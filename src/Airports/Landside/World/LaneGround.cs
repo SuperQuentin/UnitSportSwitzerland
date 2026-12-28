@@ -89,6 +89,18 @@ public static class LaneGround
         return (lanes, Decks(site, leaves, kerbs, lanes));
     }
 
+    /// <summary>A leaf's streets as the game lays them for this airport, before its terminals stand.</summary>
+    public static Func<CubeKey, RoadTile?> Laid(AirportSite site, LeafStore leaves)
+    {
+        var before = TerminalPlace.Streets(site);
+        return key =>
+        {
+            if (leaves.RawRoadsOf(key) is not { } tile) return null;
+            foreach (var (place, street) in before) tile = KerbRoads.Lowered(key, tile, place, street, leaves.RawRoadsOf);
+            return Roads(key, tile, site);
+        };
+    }
+
     /// <summary>The streets that what is laid lower for the kerbs cut in two, by <see cref="KerbRoads"/> or by these lanes.</summary>
     private static List<SiteDeck> Decks(AirportSite site, LeafStore leaves, IReadOnlyList<SiteKerb> kerbs, List<SiteLane> lanes)
     {

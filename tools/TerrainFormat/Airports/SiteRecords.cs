@@ -361,13 +361,38 @@ public sealed class SiteStop : SiteRecord
     public SitePoint At { get; set; }
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<SiteCoverKind>))]
+public enum SiteCoverKind
+{
+    /// <summary>A deck that carries streets.</summary>
+    Deck,
+    /// <summary>A roof on posts, nothing under it but what is mapped there.</summary>
+    Roof,
+    /// <summary>A real building that stands in a deck or a roof.</summary>
+    House,
+}
+
+/// <summary>What is mapped over or in the streets before a terminal (#3192): a survey has it all as one closed building. <see cref="Forecourts"/> reads it.</summary>
+public sealed class SiteCover : SiteRecord
+{
+    public SiteCoverKind Kind { get; set; }
+    public SiteArea Area { get; set; } = new();
+    public int Layer { get; set; }
+    /// <summary>Its top over the ground as mapped, m; NaN unknown.</summary>
+    public double Top { get; set; } = double.NaN;
+}
+
 public sealed class SiteLandside
 {
     public List<SiteKerb> Kerbs { get; set; } = new();
     public List<SiteCarPark> CarParks { get; set; } = new();
     public List<SiteStop> Stops { get; set; } = new();
+    /// <summary>Decks, canopies and the houses in them (#3192); empty in a file from before.</summary>
+    public List<SiteCover> Covers { get; set; } = new();
     /// <summary>Streets to the kerb laid lower than the roads have them, found as the region is read (<see cref="StreetGrades"/>).</summary>
     public List<SiteLane> Lanes { get; set; } = new();
     /// <summary>Streets carried over those (<see cref="LaneDecks"/>).</summary>
     public List<SiteDeck> Decks { get; set; } = new();
+    /// <summary>Two streets on top of each other before a terminal, found as the region is read (<see cref="Forecourts"/>).</summary>
+    public List<SiteForecourt> Forecourts { get; set; } = new();
 }

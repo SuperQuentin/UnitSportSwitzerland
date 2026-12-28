@@ -94,6 +94,9 @@ public static class AirportSites
                 foreach (var t in site.Terminals)
                     t.Round = [.. t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => Math.Round(StreetGrades.Most(site.Landside.Lanes, r.Second.Off, r.First), 2))];
             }
+            site.Landside.Forecourts = ForecourtLeaves.Find(site, leaves, LaneGround.Laid(site, leaves));
+            foreach (var c in site.Landside.Forecourts)
+                GD.Print($"[airports] {site.Code}: {c.Source} is a covered forecourt ({(c.Mapped ? "mapped as a roof" : "streets over streets")}): {c.Decks.Count} decks, {c.Upper.Count} upper and {c.Lower.Count} lower streets, {c.Houses.Count} houses in it, {c.Canopies.Count} canopies beside it");
             return site.ToJson();
         })).Value;
         return filled.Length > 0 ? AirportSite.FromJson(filled) : site;
