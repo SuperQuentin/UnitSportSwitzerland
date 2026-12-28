@@ -28,6 +28,10 @@
 - **Entrances first, shops share the rest:** `Footprint.RegisterDoors` lets the planner keep every stairwell (one shop or flat
   between two is enough, 12 m elsewhere in a mixed block); the units fill what is left, and their glass ends before the panel
   (`DoorSpot.PanelFrom`/`PanelTo`, read in `OwnDoors`).
+- **Checked by** `EstateEntranceFormTests` (what `EstateEntrance.Stairwells` keeps, the planner keeps; 16 spread; a shop's glass clear of
+  the panel), `EstateRuleTests` (the points) and `--doorcheck` (`Estates`: whole blocks, plans and the same doors in any register order).
+- **A stored plan and a padlock know how many entrances the block had** (`InteriorLayout.FactsOf`): made before the tile had
+  addresses, they would name other doors.
 - **Letterboxes** hang outside or in the lobby, never both: `EntrancePlan.BoxesOutside`. `EntrancePlan.Glazed` glazes the live leaf.
 - **Near and far** (`EstateEntrances`, client only): one instance a door, drawn to 90 m and faded over the last 20
   (`--no-entrance-dress` leaves them out). The panes are in the building mesh with `StairGlassFlag` (UV2.y 1.3): from afar a row of

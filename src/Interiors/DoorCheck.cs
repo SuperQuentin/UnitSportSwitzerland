@@ -221,6 +221,7 @@ public static class DoorCheck
         }
 
         failures += Garages();
+        failures += Estates();
         failures += FacedDoors();
         failures += RaisedDoors();
         failures += StackedDoors();
@@ -580,6 +581,83 @@ public static class DoorCheck
                 Expect(layout.Floors[layout.Below - 1].Rooms.Any(r => r.Type == RoomType.CarPark && ramp.Bottom.X > r.X0 && ramp.Bottom.X < r.X1),
                     $"along the facade: building {g.Index}: the ramp's foot is in the car park");
             }
+        }
+        return failures;
+    }
+
+    /// <summary>
+    /// Estate blocks with register entrances (#3145): a door at each on the side with the most of them, 16 at most and a stairwell and a
+    /// flat apart, each with a glazed doorway in a lobby; the shops of a mixed block keep a doorway and their glass clear of
+    /// every panel; and the same doors whatever order the register's entrances come in, as on every peer. Outside the golden digest.
+    /// </summary>
+    private static int Estates()
+    {
+        int failures = 0;
+        void Expect(bool ok, string what)
+        {
+            if (!ok) failures++;
+            GD.Print($"[doorcheck] {(ok ? "ok  " : "FAIL")} {what}");
+        }
+        (string What, BuildingKind Kind, float Width, float[] At, int Doors)[] cases =
+        [
+            ("an estate slab, 5 entrances", BuildingKind.Apartment, 100f, [-40f, -20f, 0f, 20f, 40f], 5),
+            ("an estate slab, two entrances 5 m apart", BuildingKind.Apartment, 100f, [-20f, 0f, 5f, 25f], 3),
+            ("an estate slab of 190 m, 19 entrances", BuildingKind.Apartment, 190f, Enumerable.Range(0, 19).Select(i => -90f + 10f * i).ToArray(), Terrain.EstateEntrance.MaxDoors),
+            ("an estate slab over shops", BuildingKind.Commercial, 100f, [-40f, -20f, 0f, 20f, 40f], 5),
+        ];
+        const float z0 = 60f, depth = 14f;
+        foreach (var (what, kind, width, at, want) in cases)
+        {
+            BuildingTile Tile(bool turned)
+            {
+                // copies enough for a commercial block to roll shops under its flats
+                var tile = new BuildingTile
+                {
+                    Id = new TileId(2583, 1113),
+                    Buildings = Enumerable.Range(0, kind == BuildingKind.Commercial ? 8 : 1)
+                        .Select(i => Solid(new Box(what, kind, width, depth, 30, 1, Terrain.EstateEntrance.MaxDoors), 110f * i + z0)).ToList(),
+                };
+                for (int i = 0; i < tile.Buildings.Count; i++)
+                {
+                    var b = tile.Buildings[i];
+                    b.Estate = EstateRule.Form.Slab;
+                    const float x = 500f;   // Solid's middle
+                    // a hand inside the south wall, as the register's points are; one more at the back, which has no stairwell
+                    var points = at.Select(a => (X: x + a, Z: 110f * i + z0 + depth / 2 - 0.5f)).Append((X: x, Z: 110f * i + z0 - depth / 2 + 0.5f)).ToList();
+                    if (turned) points.Reverse();
+                    b.EntrancePoints = points.SelectMany(p => new[] { p.X, p.Z }).ToArray();
+                }
+                return tile;
+            }
+            var tile = Tile(false);
+            var doors = BuildingFootprint.ComputeDoors(tile, null, null).Where(d => d.Width > 0).ToList();
+            var again = BuildingFootprint.ComputeDoors(Tile(true), null, null).Where(d => d.Width > 0).ToList();
+            Expect(doors.SequenceEqual(again), $"{what}: the same {doors.Count} doors with the register's entrances in another order");
+            int planned = 0;
+            for (int i = 0; i < tile.Buildings.Count; i++)
+            {
+                var fp = BuildingFootprint.Compute(tile, i, null, null);
+                if (fp is not { RegisterDoors: true }) continue;   // an office block's plan has no stairwells to give
+                planned++;
+                var stairs = fp.Doors.Where(d => !d.Unit && !d.Vehicle).ToList();
+                Expect(stairs.Count == want, $"{what}: {stairs.Count} doors, wanted {want}");
+                Expect(stairs.All(d => d.Entrance != null && d.Outward.Z > 0.9f && BuildingFootprint.DoorOnWall(tile.Buildings[i], d)), $"{what}: every one an entrance on the street side's wall");
+                Expect(fp.Doors.Select(d => d.Slot).Distinct().Count() == fp.Doors.Count(), $"{what}: every door has a slot of its own");
+                var layout = InteriorGenerator.Generate(tile, i, null, null)!;
+                var problems = InteriorValidator.Validate(layout);
+                Expect(problems.Count == 0, $"{what}: the plan validates{(problems.Count > 0 ? " - " + string.Join("; ", problems.Take(3)) : "")}");
+                Expect(stairs.All(d => layout.EntranceOf(d.KeyIn(tile.Id).ToString()) is { Glazed: true } e && e.BoxesOutside == d.Entrance!.Value.Boxes > 0), $"{what}: a glazed doorway behind every entrance");
+                Expect(stairs.Any(d => d.Entrance!.Value.Boxes == 0) || !layout.Furniture.Any(f => f.Type == FurnitureType.Mailboxes), $"{what}: no letterboxes in the lobbies, they hang outside");
+                foreach (var u in fp.Doors.Where(d => d.Unit))
+                {
+                    Expect(layout.EntranceOf(u.KeyIn(tile.Id).ToString()) != null, $"{what}: a doorway behind the shop's door, slot {u.Slot}");
+                    if (u.Outward.Z < 0.9f) continue;
+                    // seen from the south, the entrance's +X is the world's
+                    float half = Math.Max(u.Span, u.Width) / 2;
+                    Expect(stairs.All(d => u.Position.X - half > d.Position.X + d.PanelTo || u.Position.X + half < d.Position.X + d.PanelFrom), $"{what}: the front at slot {u.Slot} is clear of every entrance's panel");
+                }
+            }
+            Expect(planned > 0, $"{what}: {planned} of {tile.Buildings.Count} planned at their entrances");
         }
         return failures;
     }

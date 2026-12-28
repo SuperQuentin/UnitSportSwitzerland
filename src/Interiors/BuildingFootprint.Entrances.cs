@@ -10,7 +10,7 @@ namespace UnitSport.Interiors;
 public static partial class BuildingFootprint
 {
     /// <summary>The most entrances one estate block gets, spread along it when the register has more: each is a stairwell in its plan.</summary>
-    public const int EstateMaxDoors = 16;
+    public const int EstateMaxDoors = EstateEntrance.MaxDoors;
 
     /// <summary>How far a register entrance may lie from the wall it is in, m.</summary>
     private const float EntranceWallReach = 4f;
@@ -48,7 +48,6 @@ public static partial class BuildingFootprint
     {
         var v = new Vector2(-u.Y, u.X);
         float side = SideMax(b), wellW = GarageRule.WellWidth(GarageRule.LiftIn(InteriorGenerator.Storeys(b).Count));
-        float gap = wellW + GarageRule.MinFlatSide + 0.35f;
         var wings = PlanOutline.Wings(b, center, u, w, d);
         var grids = BuildingMeshBuilder.WindowGrids(b);
         static void No(Vector2 at, string why) => ExtraTrace?.Add((at, why));
@@ -90,25 +89,22 @@ public static partial class BuildingFootprint
                 var r = wings[group.Key.Wing];
                 (lo, hi) = group.Key.Side < 2 ? (r.X0, r.X1) : (r.Z0, r.Z1);
             }
-            if (hi - lo < wellW) { foreach (var p in group) No(p.At, "a wing too narrow for a stairwell"); continue; }
-            // the middle of the stairwell behind a door: kept inside the plan as the planner does
-            float Well(float along) => Math.Clamp(along, lo + wellW / 2, hi - wellW / 2);
-
+            var wells = new EstateEntrance.Stairwells(lo, hi, wellW);
+            if (!wells.Fits) { foreach (var p in group) No(p.At, "a wing too narrow for a stairwell"); continue; }
             var line = group.OrderBy(p => p.Along).ToList();
-            float last = float.NegativeInfinity;
             (Cand Run, float S, float From, float To)? before = null;
             for (int i = 0; i < line.Count; i++)
             {
                 var p = line[i];
                 if (p.Along < lo - 0.5f || p.Along > hi + 0.5f) { No(p.At, "outside the plan"); continue; }
-                if (Well(p.Along) - last < gap) { No(p.At, "a stairwell too close"); continue; }
+                if (!wells.Takes(p.Along)) { No(p.At, "a stairwell too close"); continue; }
                 // the wall left to it: to the entrance before, and half way to the next one that will have a door
                 float from = p.Run.S0 + 0.1f, to = p.Run.S1 - 0.1f;
                 if (before is { } q && q.Run == p.Run)
                     if (q.S < p.S) from = Math.Max(from, q.To + 0.3f); else to = Math.Min(to, q.From - 0.3f);
                 foreach (var next in line.Skip(i + 1))
                 {
-                    if (next.Run != p.Run || Well(next.Along) - Well(p.Along) < gap) continue;
+                    if (next.Run != p.Run || !wells.Apart(p.Along, next.Along)) continue;
                     if (next.S > p.S) to = Math.Min(to, (p.S + next.S) / 2); else from = Math.Max(from, (p.S + next.S) / 2);
                     break;
                 }
@@ -120,13 +116,13 @@ public static partial class BuildingFootprint
                     var form = shift < 0f ? null : FormAt(grids, p.Run, p.S, from, to, shift);
                     if (form == null && shift >= 0f) continue;
                     float s = form?.S ?? p.S, along = p.Along + (s - p.S) * dirS;
-                    if (Well(along) - last < gap) { why = "a stairwell too close"; continue; }
+                    if (!wells.Takes(along)) { why = "a stairwell too close"; continue; }
                     if (stand(p.Run, OnRun(p.Run, s), out var spot) is { } cannot) { why = cannot; continue; }
                     spot = spot with { Run = p.Run.S1 - p.Run.S0 };
                     // the entrance's +X is the right seen from the street, against the run's own direction
                     if (form is { } f) spot = spot with { Entrance = f.Shape, PanelFrom = s - f.To, PanelTo = s - f.From };
                     placed.Add(new EstateDoor(p.Run, spot, front));
-                    last = Well(along);
+                    wells.Keep(along);
                     before = (p.Run, s, form?.From ?? s - 0.7f, form?.To ?? s + 0.7f);
                     why = "";
                     break;
@@ -143,7 +139,7 @@ public static partial class BuildingFootprint
         }
         if (placed.Count <= EstateMaxDoors) return placed;
         ExtraTrace?.Add((null, "budget spent"));
-        return Enumerable.Range(0, EstateMaxDoors).Select(i => placed[i * (placed.Count - 1) / (EstateMaxDoors - 1)]).ToList();
+        return EstateEntrance.Spread(placed.Count, EstateMaxDoors).Select(i => placed[i]).ToList();
     }
 
     private static Vector2 OnRun(Cand c, float s) => c.Normal * c.Offset + new Vector2(-c.Normal.Y, c.Normal.X) * s;

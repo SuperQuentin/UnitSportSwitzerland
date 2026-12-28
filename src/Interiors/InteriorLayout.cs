@@ -680,7 +680,9 @@ public sealed class InteriorLayout
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Facts { get; set; }
 
-    public static string FactsOf(Building b) => $"{b.Kind}|{b.Floors}";
+    /// <summary>An estate block's register entrances count too (#3145): its doors stand at them, and a plan made before the tile had
+    /// addresses would have others behind the same names.</summary>
+    public static string FactsOf(Building b) => b.EntrancePoints.Length == 0 ? $"{b.Kind}|{b.Floors}" : $"{b.Kind}|{b.Floors}|{b.EntrancePoints.Length / 2}";
 
     /// <summary>Whether a plan read back from the store is still this building's.</summary>
     public bool StillOf(Building b, string group) => Facts == FactsOf(b) && Matches(b, group);

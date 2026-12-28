@@ -120,4 +120,53 @@ public static partial class EstateEntrance
                 }
         return best;
     }
+
+    // ---- which entrances of a block get a door --------------------------------------------------------------------
+
+    /// <summary>The most entrances one block gets: each is a stairwell in its plan.</summary>
+    public const int MaxDoors = 16;
+
+    /// <summary>
+    /// One side of a block, from <see cref="Lo"/> to <see cref="Hi"/> along it, m, with a stairwell <see cref="WellW"/> wide behind each
+    /// door. Doors are asked in order along it; the interior planner keeps every one this line keeps.
+    /// </summary>
+    public struct Stairwells(float lo, float hi, float wellW)
+    {
+        private float _last = float.NegativeInfinity;
+        public readonly float Lo => lo;
+        public readonly float Hi => hi;
+        public readonly float WellW => wellW;
+
+        /// <summary>The least from one stairwell's middle to the next: a stairwell and one flat, or a shop, with the planner's walls and a hand of slack, m.</summary>
+        public readonly float Gap => wellW + Interiors.GarageRule.MinFlatSide + 0.35f;
+
+        /// <summary>Whether the side holds a stairwell at all.</summary>
+        public readonly bool Fits => hi - lo >= wellW;
+
+        /// <summary>The middle of the stairwell behind a door: inside the plan, as the planner moves it.</summary>
+        public readonly float Well(float along) => Math.Clamp(along, lo + wellW / 2, hi - wellW / 2);
+
+        /// <summary>Whether a door there is far enough from the last one kept.</summary>
+        public readonly bool Takes(float along) => Well(along) - _last >= Gap;
+
+        /// <summary>Whether a door at <paramref name="next"/> can be kept beside one at <paramref name="along"/>.</summary>
+        public readonly bool Apart(float along, float next) => Well(next) - Well(along) >= Gap;
+
+        public void Keep(float along) => _last = Well(along);
+    }
+
+    /// <summary>Which of <paramref name="count"/> doors in a row are kept when there are more than <paramref name="most"/>: spread along it, the first and the last among them.</summary>
+    public static IEnumerable<int> Spread(int count, int most) =>
+        count <= most ? Enumerable.Range(0, count) : Enumerable.Range(0, most).Select(i => i * (count - 1) / (most - 1));
+
+    /// <summary>
+    /// How far a shop's glass may reach from its door toward another door on its wall, m: short of that door, and of an entrance's
+    /// panel. <paramref name="from"/>: the shop's door from the other one, along the wall run (against the entrance's +X).
+    /// </summary>
+    public static float GlassRoom(float from, float doorWidth, float panelFrom, float panelTo)
+    {
+        float taken = doorWidth / 2 + 0.3f;
+        if (panelTo > panelFrom) taken = MathF.Max(taken, (from > 0f ? -panelFrom : panelTo) + 0.1f);
+        return MathF.Abs(from) - taken;
+    }
 }
