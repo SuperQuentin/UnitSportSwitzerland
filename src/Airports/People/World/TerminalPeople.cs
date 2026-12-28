@@ -376,10 +376,12 @@ public partial class TerminalPeople : Node3D
             if (f.Way == null)
             {
                 if (GameClock.Now < f.Again) continue;
-                var out_ = from + new Vector3(door.Out.X, 0, door.Out.Y) * 1.5f;
+                // out of the door, or down the stairs of a gate over the apron and a stride on
+                var stairs = _building.Shape.Stairs.FirstOrDefault(s => s.Door == f.Gate.Door);
+                var out_ = stairs == null ? from + new Vector3(door.Out.X, 0, door.Out.Y) * 1.5f : UnitSport.Airports.Bridges.BridgeParts.At(stairs.Rotunda + stairs.LinkOut * 1.5f, stairs.RotundaY);
                 f.Round ??= ramp.Round(_code, f.Gate.Stand, ToGlobal(out_), up.Foot);
                 if (f.Round is not { IsCompletedSuccessfully: true } round) { if (f.Round is null or { IsCompleted: true }) { f.Round = null; f.Again = GameClock.Now + 3; } continue; }
-                var points = new List<Vector3> { from, out_ };
+                List<Vector3> points = stairs == null ? [from, out_] : [.. UnitSport.Airports.Bridges.BridgeRule.Down(stairs), out_];
                 bool laid = true;
                 // (the ground comes up to a door that is a little over it: its height every few steps)
                 var was = ramp.InPlane(_code, ToGlobal(out_)) ?? round.Result[0];

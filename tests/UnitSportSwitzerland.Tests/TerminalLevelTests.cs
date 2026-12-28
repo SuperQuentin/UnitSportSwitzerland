@@ -232,17 +232,21 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
-    public void GenevasUpperFloorIsItsAprons()
+    public void GenevasMiddleFloorIsItsAprons()
     {
         var site = Site("LSGG");
         var (p, made) = PlannedTerminals.Airport("LSGG").Terminals.Single(t => t.Place.Terminal.Name == "Terminal 1");
         Assert.Equal(UphillSide.Apron, p.Input.Uphill);
         var plan = made!;
         Assert.All(plan.Doors.Where(d => d.Kind == DoorKind.Entrance), d => Assert.Equal(0, d.Level));
-        Assert.All(plan.Doors.Where(d => d.Kind is DoorKind.Gate or DoorKind.Apron), d => Assert.Equal(1, d.Level));
+        // the gates are a storey over it (#3177), the buses' doors on it
+        Assert.Equal(1, plan.ApronLevel);
+        Assert.All(plan.Doors.Where(d => d.Kind == DoorKind.Gate), d => Assert.Equal(2, d.Level));
+        Assert.Contains(plan.Doors, d => d.Kind == DoorKind.Apron);
+        Assert.All(plan.Doors.Where(d => d.Kind == DoorKind.Apron), d => Assert.Equal(1, d.Level));
         // at the airside wall the slab is the apron's height, while the ground under it is under the lower floor
         var apron = new TerminalApron(plan);
-        var gate = plan.Doors.First(d => d.Kind == DoorKind.Gate);
+        var gate = plan.Doors.First(d => d.Kind == DoorKind.Apron);
         Assert.InRange(apron.HeightAt(gate.At + gate.Out), plan.Levels[1].Y - 0.1f, plan.Levels[1].Y + 0.1f);
         Assert.True(apron.Covers(gate.At + gate.Out));
         Assert.False(apron.Covers(gate.At + gate.Out * 2.5f));

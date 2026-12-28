@@ -56,9 +56,12 @@ public sealed class SiteBridges
     /// <summary>The doors its terminals have to the buses (#3010). The first who asks plans the terminals that have such a door and no bridge: for a worker.</summary>
     public IReadOnlyList<Ramp.BusDoor> BusDoors => _busDoors.Value;
 
-    private SiteBridges(Dictionary<string, Built> all, AirportSite site)
+    /// <summary>The stairs of the gates no bridge reaches (<see cref="BridgeRule.Stairs"/>).</summary>
+    public IReadOnlyList<Built> Stairs { get; }
+
+    private SiteBridges(Dictionary<string, Built> all, AirportSite site, List<Built>? stairs = null)
     {
-        ByStand = all;
+        (ByStand, Stairs) = (all, stairs ?? []);
         _busDoors = new(() => Ramp.BusDoors.Of(site, all.Values.Select(b => (b.Place, b.Plan)).DistinctBy(b => b.Plan)));
         var posts = new List<Obstacle>();
         foreach (var b in all.Values)
@@ -68,6 +71,12 @@ public sealed class SiteBridges
                     var p = b.OnSite(b.Bridge.Rotunda + pose.Along * s);
                     posts.Add(new Obstacle(p.X, p.Y, BridgeSize.Drum, true));
                 }
+        foreach (var b in Stairs)
+            for (float s = 0; s <= b.Bridge.Run; s += 1.5f)
+            {
+                var p = b.OnSite(b.Bridge.Rotunda - b.Bridge.LinkOut * s);
+                posts.Add(new Obstacle(p.X, p.Y, BridgeSize.Walk + 0.2f, true));
+            }
         Posts = posts;
     }
 
@@ -76,23 +85,34 @@ public sealed class SiteBridges
     {
         var all = new Dictionary<string, Built>(StringComparer.Ordinal);
         if (site.JetBridges.Count == 0) return new SiteBridges(all, site);
+        var stairs = new List<Built>();
         foreach (var place in TerminalPlace.Of(site))
         {
             bool any = false;
             foreach (var s in place.Input.Stands) any |= s.Contact && site.JetBridges.Exists(b => b.Stand == s.Ref);
             if (!any || TerminalPlanner.Plan(place.Input, out _) is not { } plan) continue;
-            foreach (var b in Of(place, plan)) all.TryAdd(b.Stand.Id, b);
+            var its = Of(place, plan);
+            foreach (var b in its) all.TryAdd(b.Stand.Id, b);
+            foreach (var s in BridgeRule.Stairs(place, plan, its.Select(b => b.Bridge)))
+                if (site.Stands.Find(o => o.Id == s.Stand) is { } stand) stairs.Add(new Built(place, plan, s, stand));
         }
-        return new SiteBridges(all, site);
+        return new SiteBridges(all, site, stairs);
     }
 
     /// <summary>
     /// What the bridges take up on the apron, in the airport's plane: the rotunda's column, and where a cab with its wheels under it goes between its
-    /// waiting place and the door of the stand's usual aircraft.
+    /// waiting place and the door of the stand's usual aircraft; and the gates' stairs.
     /// </summary>
     public List<(SitePoint At, double Heading, float Half, float Across)> Standing()
     {
         var all = new List<(SitePoint, double, float, float)>();
+        foreach (var b in Stairs)
+            foreach (var s in BridgeRule.Foot(b.Bridge))
+            {
+                SitePoint from = b.OnSite(s.Middle - s.Along * s.Half), to = b.OnSite(s.Middle + s.Along * s.Half);
+                var d = to - from;
+                all.Add((from + d * 0.5, Math.Atan2(d.X, d.Y) * 180 / Math.PI, s.Half, s.Across));
+            }
         foreach (var b in ByStand.Values)
         {
             Vector2 Cab(in BridgePose p) => b.Bridge.Rotunda + p.Along * p.Length;

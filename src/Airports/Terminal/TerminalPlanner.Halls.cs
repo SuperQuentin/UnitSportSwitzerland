@@ -290,7 +290,7 @@ public static partial class TerminalPlanner
         {
             foreach (var z in _zones)
             {
-                if (!z.IsHall || z.Level != _top || z.Clear < TerminalArm.Clear + TerminalArm.Step) continue;
+                if (!z.IsHall || z.Level != _top || z.Clear < TerminalArm.Clear + 0.5f || _levels[_top].Y + TerminalArm.Roof + TerminalArm.Step > _in.RoofY - _in.BaseY) continue;
                 var body = new List<Region>();
                 foreach (var p in z.Pieces)
                 {

@@ -372,7 +372,7 @@ public static partial class InteriorMeshBuilder
             s.Box(f, new(-r, p.Ground - 0.3f, -r), new(r, up, r), BridgePanel);
             s.Box(f, new(-r - 0.25f, p.Ground - 0.4f, -r - 0.25f), new(r + 0.25f, p.Ground + 0.25f, r + 0.25f), BridgeSteel);
         }
-        Pillar(p.Rotunda, p.RotundaY - 0.42f, 0.38f);
+        if (!p.Ends) Pillar(p.Rotunda, p.RotundaY - 0.42f, 0.38f);
         float all = p.Run + p.Level;
         if (all > 7) Pillar(p.FlightAt + p.LinkOut * (all / 2), BridgeParts.FlightY(p, all / 2) - 0.32f, 0.2f);
         return s.Done();
@@ -397,12 +397,13 @@ public static partial class InteriorMeshBuilder
     /// <summary>A gate door's leaf, m wide.</summary>
     public const float GateLeaf = 0.86f;
 
-    /// <summary>The bridges as they wait and as they stand at a door: a level one straight out, one with steps up round a corner.</summary>
+    /// <summary>The bridges as they wait and as they stand at a door: a level one straight out, one with steps up round a corner. And a gate's stairs to the apron.</summary>
     [Showcase("Airport")]
     private static IEnumerable<(string Name, Func<Node3D> Make)> JetBridges()
     {
         foreach (var (name, plan) in new[] { ("Jet bridge", Airports.Terminal.JetBridge.Example(false)), ("Jet bridge, along the wall", Airports.Terminal.JetBridge.Example(true)) })
             foreach (bool docked in new[] { false, true })
                 yield return ($"{name}, {(docked ? "docked" : "waiting")}", () => Airports.Terminal.JetBridge.Shown(plan, docked));
+        yield return ("Gate stairs", Airports.Terminal.GateStairs.Shown);
     }
 }
