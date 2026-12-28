@@ -73,6 +73,7 @@ Phases are those of #837: 2 = `BrBrain` on foot, 3 = vehicles, 4 = squads.
 | training dummy (#1371) | none | `SwordService.Command` (`/dummy`); a bot's blows hit it through `ServerTrace` | `/bot swing` aims at it | none | n/a: a target, not a bot's business |
 | flare gun, binoculars, horn, smoke | — | — | — | — | gap: later, as a mode needs them |
 | hammer, structure pieces, gadgets | — | `Build/` (client RPCs) | — | `Build` | gap: phase 2+ (building is a follow-up issue) |
+| likes on gadgets (#3291): use one, thumbs-up | `GadgetTool` / the thumbs-up emote (`DanceId`) | `PlacedObjects.ServeLike(peer, id, thumb)` | `PlacedObjects.All`, `LikesOn` | — | n/a: bots may use gadgets and give no likes (the rules refuse a `bot:` id) |
 | corner stairs (#3109): walking up them | `WalkControls`, as plain stairs (ramps and a flat platform) | the structure's collision round a bot, as every piece | `Structures.All` | — | ok to walk (`--buildnet` walks a second client); building them: gap, as the hammer above |
 | thrown items (bonk) | — | `ItemEvents.RelayBonk` (client sender) | — | — | gap: later |
 | radio, camera, GPS, fishing, farm tools | — | — | — | — | n/a for a fighting bot (an ambient brain may want them) |

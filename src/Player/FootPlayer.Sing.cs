@@ -137,7 +137,12 @@ public partial class FootPlayer
     private Vector3 _micAim = HumanMeshBuilder.MicAtMouth;
 
     /// <summary>The grip the figure's hands are built closed on: a sword's, the microphone's, or none.</summary>
-    internal GripId HeldGrip => Sword.Drawn ? GripId.Sword : MicDrawn ? GripId.Microphone : GripId.None;
+    internal GripId HeldGrip => Sword.Drawn ? GripId.Sword : MicDrawn ? GripId.Microphone : ThumbDrawn ? GripId.ThumbsUp : GripId.None;
+
+    private static int _thumbEmote = -2;
+    /// <summary>The thumbs-up emote shows with an empty hand: its fist and thumb (#3291).</summary>
+    private bool ThumbDrawn => Emote >= 0 && HeldItemId == 0
+        && Emote == (_thumbEmote >= -1 ? _thumbEmote : _thumbEmote = HumanMeshBuilder.EmoteIndex(HumanMeshBuilder.ThumbsUpEmote));
 
     /// <summary>
     /// The extra layer the figure is drawn on while the face mirror shows it from third person (#2501), so the mirror's camera

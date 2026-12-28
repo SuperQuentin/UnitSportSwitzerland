@@ -344,6 +344,50 @@ public partial class GadgetTool : Node
         p.ShowWhileCarried = true;
         p.CarriedPose = mode switch { Mode.Zip => 1, Mode.Ladder => 2, _ => 0 };
         p.Carrier = () => Hold(p);
+        PlacedObjects.Instance?.ReportUse(o.Id);   // a ride is a use: the server says whether it is a like (#3291)
+    }
+
+    private const float HideSeconds = 3f, FireSeconds = 5f;
+    private long _dwellId;
+    private double _dwellSince, _nextDwell;
+    private int _dwellDay;
+    private readonly HashSet<long> _dwelt = new();
+
+    /// <summary>
+    /// The gadgets used by being there (#3291): under a camo net or in a hay hideout for 3 s, by a burning campfire for 5 s.
+    /// Looked at twice a second, told once a day per object.
+    /// </summary>
+    private void Dwell(FootPlayer p)
+    {
+        double now = Core.GameClock.Now;
+        if (now < _nextDwell || PlacedObjects.Instance is not { } placed) return;
+        _nextDwell = now + 0.5;
+        int day = DateTime.UtcNow.DayOfYear;
+        if (day != _dwellDay) { _dwellDay = day; _dwelt.Clear(); }
+        long at = 0;
+        float need = 0;
+        if (p.Ride == RideKind.OnFoot)
+            foreach (var o in placed.All.Values)
+            {
+                if (o.Kind is not (PlacedKind.CamoNet or PlacedKind.HayHideout or PlacedKind.Campfire) || _dwelt.Contains(o.Id)) continue;
+                var local = o.WorldTransform(placed.Origin).AffineInverse() * p.GlobalPosition;
+                if (o.Kind == PlacedKind.Campfire)
+                {
+                    if (local.Length() > 3f || !Crafting.CampfireClock.Burning(o.Payload, World.WorldClock.EnvNow)) continue;
+                    need = FireSeconds;
+                }
+                else
+                {
+                    if (!Gadgets.Inside(o.Kind, local)) continue;
+                    need = HideSeconds;
+                }
+                at = o.Id;
+                break;
+            }
+        if (at != _dwellId) { _dwellId = at; _dwellSince = now; return; }
+        if (at == 0 || now - _dwellSince < need) return;
+        _dwelt.Add(at);
+        placed.ReportUse(at);
     }
 
     /// <summary>The carrier: where the ride holds the body this physics tick. Also moves the ride along.</summary>
@@ -423,6 +467,7 @@ public partial class GadgetTool : Node
     public void Tick(FootPlayer? p)
     {
         if (p == null) return;
+        Dwell(p);
         if (Riding)
         {
             _hint.Text = _mode switch
@@ -453,6 +498,7 @@ public partial class GadgetTool : Node
         if (Flat(p.GlobalPosition - mat) > 1.1f || p.GlobalPosition.Y < mat.Y - 0.25f || p.GlobalPosition.Y > mat.Y + 0.4f || p.Velocity.Y > 0.5f) return;
         _nextBounceAt = Core.GameClock.Now + 0.6;
         Bounces++;
+        placed.ReportUse(t.Id);
         var flat = p.Velocity with { Y = 0 };
         p.Release(p.GlobalPosition + Vector3.Up * 0.15f, flat * 0.8f + Vector3.Up * BounceSpeed);
         p.SoftLanding = true;   // a bounce pad, not a cliff: coming down from it does not hurt

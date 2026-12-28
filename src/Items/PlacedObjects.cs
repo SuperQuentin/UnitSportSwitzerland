@@ -213,10 +213,11 @@ public partial class PlacedObjects : Node
 
     public override void _Ready()
     {
+        SetProcess(false);   // only while likes wait to be told (#3291)
         if (_server)
         {
             Load("user://placed/server.json");
-            if (PlayerIds.Server is { } ids) { _claimFrom = ids; ids.Identified += ClaimLegacy; }
+            if (PlayerIds.Server is { } ids) { _claimFrom = ids; ids.Identified += ClaimLegacy; ids.Identified += OnIdentified; }
             return;
         }
         // a client that is going to connect shows the server's list, not the offline one
@@ -246,7 +247,7 @@ public partial class PlacedObjects : Node
     public override void _ExitTree()
     {
         if (!_server) _origin.BodyChanged -= OnBodyChanged;
-        if (_claimFrom != null) _claimFrom.Identified -= ClaimLegacy;
+        if (_claimFrom != null) { _claimFrom.Identified -= ClaimLegacy; _claimFrom.Identified -= OnIdentified; }
         _claimFrom = null;
         if (Instance == this) Instance = null;
     }
@@ -322,9 +323,11 @@ public partial class PlacedObjects : Node
 
     /// <summary>The whole list, on joining: replaces whatever this client showed before.</summary>
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void Snapshot(long[] ids, int[] kinds, string[] owners, double[] pos, float[] rot, string[] payloads)
+    private void Snapshot(long[] ids, int[] kinds, string[] owners, double[] pos, float[] rot, string[] payloads, int[] likes)
     {
         foreach (long id in _objects.Keys.ToList()) Drop(id);
+        for (int i = 0; i < ids.Length; i++)
+            if (likes[i] > 0) _likes[ids[i]] = new LikeLedger { Total = likes[i] };
         for (int i = 0; i < ids.Length; i++)
         {
             // three ECEF doubles and a turn in the local east-up-south each (#1503): the Earth's until C3b (#1852)
@@ -365,6 +368,7 @@ public partial class PlacedObjects : Node
     private void Drop(long id)
     {
         if (!_objects.Remove(id, out var o)) return;
+        _likes.Remove(id);
         if (_lastRemoved.Count > 32) _lastRemoved.Clear();
         _lastRemoved[id] = o;
         if (_visuals.Remove(id, out var node)) Discard(node);
@@ -400,6 +404,7 @@ public partial class PlacedObjects : Node
         node.SetMeta(IdMeta, o.Id);
         node.AddToGroup(Group);
         node.Transform = o.WorldTransform(_origin);
+        AddLabels(o, node);
         AddChild(node);
         _visuals[o.Id] = node;
         // near music (#734) its meshes squash and hop on the beat; the body and its colliders stay
@@ -427,7 +432,8 @@ public partial class PlacedObjects : Node
             list.Select(o => OwnerShown(o.Owner)).ToArray(),
             list.SelectMany(o => { var (x, y, z) = o.At.ToWire(); return new[] { x, y, z }; }).ToArray(),
             list.SelectMany(o => { var q = WireTurn(o); return new[] { q.X, q.Y, q.Z, q.W }; }).ToArray(),
-            list.Select(WirePayload).ToArray());
+            list.Select(WirePayload).ToArray(),
+            list.Select(o => LikesOn(o.Id)).ToArray());
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -480,6 +486,8 @@ public partial class PlacedObjects : Node
     }
 
     private const string Unproven = "Your identity is not confirmed yet: try again in a moment.";
+
+    private void OnIdentified(long peer, string id, string name) => QueueAway(peer, id);
 
     /// <summary>Server: a player got its id; what is still kept under its name becomes its own, unless the id already owns something (#1359).</summary>
     private void ClaimLegacy(long peer, string id, string name)
@@ -695,9 +703,11 @@ public partial class PlacedObjects : Node
         public List<Entry> Objects { get; set; } = new();
         /// <summary>Owner id to the last name seen with it: only a fallback for an id that no longer resolves.</summary>
         public Dictionary<string, string> OwnerNames { get; set; } = new();
+        /// <summary>Owner id to the likes it has not been told of (#3291).</summary>
+        public Dictionary<string, AwayLikes> Away { get; set; } = new();
     }
 
-    private sealed class Entry
+    private sealed class Entry : SavedLikes
     {
         public long Id { get; set; }
         public string Kind { get; set; } = "";
@@ -738,7 +748,9 @@ public partial class PlacedObjects : Node
                 var rot = PlacedObject.RecordTurn(en.At, new Quaternion(t[0], t[1], t[2], t[3]));
                 Put(new PlacedObject(en.Id, kind, en.Owner, en.At, rot,
                     kind == PlacedKind.Zipline ? Core.EarthSaves.ZipFromEarth(en.Payload) : en.Payload));
+                if (en.Ledger() is { } ledger) _likes[en.Id] = ledger;
             }
+            _away = new(store.Away, StringComparer.Ordinal);
             foreach (var (id, name) in store.OwnerNames) _ownerNames[id] = name;
             _nextId = Math.Max(store.Next, _objects.Count > 0 ? _objects.Keys.Max() + 1 : 1);
             GD.Print($"[placed] loaded {_objects.Count} object(s) from {_storePath}{(migrated ? " (LV95: written back in Earth places)" : "")}");
@@ -762,10 +774,13 @@ public partial class PlacedObjects : Node
             {
                 Next = _nextId,
                 PavingGraded = _pavingGraded,
+                Away = _away.ToDictionary(a => a.Key, a => a.Value),
                 OwnerNames = _ownerNames.Where(n => _objects.Values.Any(o => o.Owner == n.Key)).ToDictionary(n => n.Key, n => n.Value),
-                Objects = _objects.Values.Where(o => o.Owner != MatchOwner).OrderBy(o => o.Id).Select(o => new Entry
+                Objects = _objects.Values.Where(o => o.Owner != MatchOwner).OrderBy(o => o.Id).Select(o =>
                 {
-                    Id = o.Id, Kind = o.Kind.ToString(), Owner = o.Owner, At = o.At, Turn = SavedTurn(o), Payload = WirePayload(o),
+                    var entry = new Entry { Id = o.Id, Kind = o.Kind.ToString(), Owner = o.Owner, At = o.At, Turn = SavedTurn(o), Payload = WirePayload(o) };
+                    entry.Keep(_likes.GetValueOrDefault(o.Id));
+                    return entry;
                 }).ToList(),
             };
             Core.JsonStore.SaveAsync(_storePath, store, Core.JsonStore.Indented, e => GD.PushError($"[placed] saving: {e.Message}"));

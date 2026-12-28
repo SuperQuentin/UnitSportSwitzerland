@@ -26,6 +26,8 @@ public enum GripId : byte
     Wand,
     /// <summary>The microphone in the rig's right hand: a tracked singer who holds it there (#3058).</summary>
     MicrophoneOther,
+    /// <summary>A thumbs-up (#3291): the item hand's fist round nothing, the thumb out. No object.</summary>
+    ThumbsUp,
 }
 
 /// <summary>The kinds of grip built so far (docs/notes/avatar/hand-object-rules.md, "Which grip"): add a kind to the table there, then here.</summary>
@@ -106,6 +108,9 @@ public readonly struct HandGrip
     /// <summary>A marshaller's wand (#2818), held like a torch by its dark handle: the origin at the fingers' middle, +Y towards the lit end.</summary>
     public static readonly HandGrip Wand = new(GripKind.Wrap, 0.015f, 50f, 0f);
 
+    /// <summary>A thumbs-up (#3291): a closed fist (a thin handle that is not there) with the thumb straight out on its thumb side.</summary>
+    public static readonly HandGrip ThumbsUp = new(GripKind.WrapThumbAlong, 0.003f, 0f, 0f);
+
     /// <summary>The grip a look's <see cref="GripId"/> stands for.</summary>
     public static HandGrip Of(GripId id) => id switch
     {
@@ -116,6 +121,7 @@ public readonly struct HandGrip
         GripId.Guitar => Guitar,
         GripId.Stick => Stick,
         GripId.Wand => Wand,
+        GripId.ThumbsUp => ThumbsUp,
         _ => Sword,
     };
 
@@ -124,7 +130,7 @@ public readonly struct HandGrip
     public static bool Closes(GripId id, bool left) => id switch
     {
         GripId.Sword or GripId.Cart or GripId.LapBar or GripId.Stick or GripId.Wand => true,
-        GripId.Microphone or GripId.Case => left,
+        GripId.Microphone or GripId.Case or GripId.ThumbsUp => left,
         GripId.Guitar or GripId.MicrophoneOther => !left,
         _ => false,
     };

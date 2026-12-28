@@ -2857,3 +2857,10 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] In the crash tender hold N (pad: X) and look around, then at a wreck → the water follows the look, sounds right near and far, and the wreck goes out after some seconds
 - [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
 - [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach
+
+## Likes on gadgets ([#3291](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3291))
+
+With two players on one server, one leaves a zipline and a trampoline, the other uses them:
+- [ ] Ride, bounce, then give a thumbs-up from the emote wheel ("Show" page) facing the gadget, with mouse/keyboard and with a pad -> the toast reads well, the name over the gadget is readable against snow and at night, and the thumbs-up looks like one from the front and the side
+- [ ] In VR: open the wheel (hold R stick up), pick "Thumbs up" turned to the gadget -> it counts, the hand looks right seen from the eye, the label is comfortable to read
+- [ ] Sit under a friend's camo net and by their campfire for a few seconds -> one like each, once a day

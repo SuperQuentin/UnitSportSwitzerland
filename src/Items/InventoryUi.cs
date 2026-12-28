@@ -692,10 +692,10 @@ public partial class InventoryUi : CanvasLayer
         RefreshDropHint();
     }
 
-    public void Toast(string text)
+    public void Toast(string text, float seconds = 2.6f)
     {
         _toast.Text = text;
-        _toastTimer = 2.6f;
+        _toastTimer = seconds;
     }
 
     public void Flash() { _flash.Visible = true; _flash.Color = new Color(1, 1, 1, 0.85f); }
