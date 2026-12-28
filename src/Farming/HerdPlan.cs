@@ -96,7 +96,7 @@ public static class HerdPlan
                         var d = new Vector2(e - ce, n - cn);
                         if (d.LengthSquared() <= Spread * Spread) near.Add(d);
                     }
-                    if (ground != null) near = ground.Keep(ce, ChunkFormat.TileSizeM - cn, near, MaxSpots);
+                    if (ground != null) near = ground.Keep(ce, (float)ChunkFormat.TileSizeM - cn, near, MaxSpots);
                 }
                 if (near.Count < MinSpots) continue;
                 // thinned evenly when there are many, so the spots spread over the whole patch
@@ -123,7 +123,7 @@ public static class HerdPlan
     {
         if (ground == null) return true;
         var (e, n) = FieldFormat.CellCentre(cell);
-        return ground.Free(e, ChunkFormat.TileSizeM - n);
+        return ground.Free(e, (float)ChunkFormat.TileSizeM - n);
     }
 
     /// <summary>A pasture always; a meadow one time in four (by its id).</summary>

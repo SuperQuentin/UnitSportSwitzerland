@@ -473,7 +473,7 @@ public partial class Herds : Node3D, IOriginContainer
                 GD.Print($"[herds] cow {_herd.Plan.Tile}/{_herd.Plan.Index}/{_index} lifted at LV95 {e:F1}/{n:F1}");
             }
             // the beam pulls in the world's axes; the record is on the LV95 grid, turned against them far from Switzerland
-            var pull = _owner._origin.Frame.GridOfWorld(_owner._origin.ToWorld(o.E, o.N, o.Alt), velocity);
+            var pull = _owner._origin.Frame.GridOfWorld(BeamPosition, velocity);
             o.E += pull.X * dt;
             o.N -= pull.Z * dt;
             o.Alt += velocity.Y * dt;

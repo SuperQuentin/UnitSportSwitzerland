@@ -190,7 +190,7 @@ public sealed class HerdGround
             list.Add(f with { Rings = f.Rings.Select(r =>
             {
                 var o = new float[r.Length];
-                for (int i = 0; i + 1 < r.Length; i += 2) { o[i] = r[i] + offset; o[i + 1] = ChunkFormat.TileSizeM - offset - r[i + 1]; }
+                for (int i = 0; i + 1 < r.Length; i += 2) { o[i] = r[i] + offset; o[i + 1] = (float)ChunkFormat.TileSizeM - offset - r[i + 1]; }
                 return o;
             }).ToArray() });
         return list;

@@ -8,7 +8,7 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.Terrain.Leaves;
 
 /// <summary>
-/// <c>--straycheck [--leaves dir] [--strayold] [--strayland dir] [--strayrows file]</c> (#3279, #3280): what stands on the road, over a
+/// <c>--straycheck [--leaves dir] [--strayold] [--strayland dir] [--strayrows file] [--straypart i/n]</c> (#3279, #3280): what stands on the road, over a
 /// whole store of earth leaves, without a world. Every leaf is prepared as the collision source does, and its cows and street
 /// furniture are held against the carriageways, junction cores and crosswalks of the leaf and of those next to it:
 /// the clutter piece by piece, each cow over an hour of its walk. Each find is printed with its latitude and longitude (the first
@@ -31,7 +31,7 @@ public static class StrayCheck
         string dir = CmdArgs.Value("--leaves") ?? "D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube";
         bool old = CmdArgs.Has("--strayold");
         StreetClutterPlan.OnRoadToo |= old;
-        var store = LeafStore.Open(dir, kept: 192);
+        var store = LeafStore.Open(dir, kept: 48);
         var judge = new Judge(store);
         var rows = new ConcurrentBag<Row>();
         var counts = new ConcurrentDictionary<string, int>();
@@ -39,7 +39,9 @@ public static class StrayCheck
         int failed = 0;
         // neighbours together, so the leaves kept are the ones asked for
         var keys = store.Keys.OrderBy(k => k.Face).ThenBy(k => k.X >> 2).ThenBy(k => k.Y >> 2).ThenBy(k => k.X).ThenBy(k => k.Y).ToList();
-        int workers = Math.Clamp(System.Environment.ProcessorCount / 3, 1, 5);
+        var all = keys;
+        keys = Part(keys);
+        int workers = Math.Clamp(System.Environment.ProcessorCount / 4, 1, 4);
 
         Parallel.ForEach(Partitioner.Create(keys, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = workers }, key =>
         {
@@ -86,7 +88,8 @@ public static class StrayCheck
         void Walk(Herd herd)
         {
             Count("herds");
-            var anchor = GlobalPos.FromLv95(herd.E, herd.N, 0);
+            var (_, _, he, hn, _, _, _, _) = herd;
+            var anchor = GlobalPos.FromLv95(he, hn, 0);
             for (int i = 0; i < herd.Count; i++)
             {
                 Count("cows");
@@ -95,7 +98,7 @@ public static class StrayCheck
                 {
                     var p = CowMotion.At(herd, i, t);
                     // before, a cow was drawn by its bare offsets in the world's axes, wherever the grid pointed
-                    var at = old ? anchor.Moved(p.Offset.X, p.Offset.Y) : GlobalPos.FromLv95(herd.E + p.Offset.X, herd.N + p.Offset.Y, 0);
+                    var at = old ? anchor.Moved(p.Offset.X, p.Offset.Y) : GlobalPos.FromLv95(he + p.Offset.X, hn + p.Offset.Y, 0);
                     if (judge.OnRoad(at)) { road = true; rows.Add(new Row("cow on road", "cow", at)); }
                     if (t == 0 && road) still = true;
                 }
@@ -111,11 +114,11 @@ public static class StrayCheck
             fill.SetReal(inner.LoadManifestAsync().Result.Tiles.Select(t => t.Id));
             var source = fill.Cached(128L * 1024 * 1024);
             var tiles = new HashSet<TileId>();
-            foreach (var key in keys)
+            foreach (var key in all)
                 foreach (var (x, z) in (ReadOnlySpan<(double, double)>)[(0, 0), (280, 280), (-280, 280), (280, -280), (-280, -280)])
                     tiles.Add(GlobalPos.OfTile(LeafStandIn.Id(key), x + LeafStandIn.Offset, 0, z + LeafStandIn.Offset).Tile);
             foreach (var id in tiles) fill.Reach(id);
-            var order = tiles.OrderBy(t => t.E).ThenBy(t => t.N).ToList();
+            var order = Part(tiles.Order(Comparer<TileId>.Create((a, b) => (a.ToString()).CompareTo(b.ToString()))).ToList());
             Parallel.ForEach(Partitioner.Create(order, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = workers }, id =>
             {
                 try
@@ -145,6 +148,14 @@ public static class StrayCheck
         bool ok = cowsOn == 0 && piecesOn == 0 && failed == 0 && counts.GetValueOrDefault("leaves") > 0;
         GD.Print($"[straycheck] RESULT {(ok ? "PASS" : "FAIL")} {cowsOn} cow(s) of {counts.GetValueOrDefault("cows")} and {piecesOn} piece(s) of {counts.GetValueOrDefault("pieces")} on the road");
         return ok ? 0 : 1;
+    }
+
+    /// <summary><c>--straypart i/n</c>: the i-th (from 1) of n stretches, so a store is counted in runs that stay small.</summary>
+    private static List<T> Part<T>(List<T> all)
+    {
+        if (CmdArgs.Value("--straypart")?.Split('/') is not [var a, var b]) return all;
+        int i = int.Parse(a, CultureInfo.InvariantCulture), n = int.Parse(b, CultureInfo.InvariantCulture);
+        return all.GetRange(all.Count * (i - 1) / n, all.Count * i / n - all.Count * (i - 1) / n);
     }
 
     private static string Line(Row r)

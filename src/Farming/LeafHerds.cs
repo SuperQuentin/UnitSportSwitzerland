@@ -47,13 +47,13 @@ public static class LeafHerds
     /// </summary>
     private static Herd InLv95(Herd plan)
     {
-        var at = GlobalPos.OfTileEn(plan.Tile, plan.E, plan.N, 0).Lv95;
-        var spots = new Vector2[plan.Spots.Length];
-        for (int i = 0; i < spots.Length; i++)
+        var (tile, _, e, n, on, _, _, _) = plan;
+        var (atE, atN, _) = GlobalPos.OfTileEn(tile, e, n, 0).Lv95;
+        var spots = Array.ConvertAll(on, s =>
         {
-            var s = GlobalPos.OfTileEn(plan.Tile, plan.E + plan.Spots[i].X, plan.N + plan.Spots[i].Y, 0).Lv95;
-            spots[i] = new Vector2((float)(s.E - at.E), (float)(s.N - at.N));
-        }
-        return plan with { E = at.E, N = at.N, Spots = spots };
+            var (se, sn, _) = GlobalPos.OfTileEn(tile, e + s.X, n + s.Y, 0).Lv95;
+            return new Vector2((float)(se - atE), (float)(sn - atN));
+        });
+        return plan with { E = atE, N = atN, Spots = spots };
     }
 }
