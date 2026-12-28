@@ -366,7 +366,7 @@ public static class ItemDefs
             ItemUse.Material, 2, new Color("#707a58"), "GA", 0, ItemCategory.Gear, 14f),
         // the cardboard box (#3294)
         new(ItemId.CardboardBox, "Cardboard box", "{use_item} gets under it, {use_item} again or {jump} comes out. Slow, hands full of nothing, and only your shoes show. Stand still and nobody looks twice.",
-            ItemUse.Box, 1, new Color("#ad824f"), "CB", 0, ItemCategory.Gear, 3f),
+            ItemUse.Box, 1, new Color("#ad824f"), "CB", 0, ItemCategory.Gear, 6f),
         // the travel network (#1226): the travelcards; the server keeps who holds one (TravelBook), the card is its picture
         new(ItemId.GaCard, "GA travelcard", "The Generalabonnement: trains, buses and ships free, cable cars half price, and travel from anywhere: the map, the Journal, the phone.",
             ItemUse.Material, 1, new Color("#c8102e"), "GA", 0, ItemCategory.Gear, 0f),

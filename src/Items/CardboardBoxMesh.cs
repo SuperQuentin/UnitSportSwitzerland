@@ -25,20 +25,20 @@ public static class CardboardBoxMesh
 
     private static ArrayMesh? _box, _foot;
 
-    public static ArrayMesh Box => _box ??= BuildBox();
-    public static ArrayMesh Foot => _foot ??= BuildFoot();
+    public static ArrayMesh Box => _box ??= BuildBox(new MeshScratch());
+    public static ArrayMesh Foot => _foot ??= BuildFoot(new MeshScratch());
 
-    private static ArrayMesh BuildBox()
+    // the builders take their scratch, so the model viewer lists the box once (Show), not under "Unlisted" too
+    private static ArrayMesh BuildBox(MeshScratch s)
     {
         const float w = CardboardBoxRules.Width, d = CardboardBoxRules.Depth, y0 = CardboardBoxRules.Bottom, y1 = CardboardBoxRules.Top;
         float h = y1 - y0, mid = (y0 + y1) * 0.5f, hw = w * 0.5f, hd = d * 0.5f;
-        var s = new MeshScratch();
         // a wall and its darker liner just inside it, so the eye inside sees card, not the sky
         void Panel(Vector3 at, Vector3 size, Vector3 inward)
         {
             s.Box(at, size, Kraft);
             var thin = new Vector3(inward.X != 0 ? 0.002f : size.X - Wall, size.Y, inward.Z != 0 ? 0.002f : size.Z - Wall);
-            s.Box(at + inward * (Wall * 0.5f + 0.0015f), thin, Inside);
+            s.Box(at + inward * (Wall * 0.5f + 0.013f), thin, Inside);
         }
         Panel(new Vector3(0, mid, -hd), new Vector3(w, h, Wall), Vector3.Back);
         Panel(new Vector3(-hw, mid, 0), new Vector3(Wall, h, d), Vector3.Right);
@@ -49,34 +49,35 @@ public static class CardboardBoxMesh
         Panel(new Vector3(0, (SlotHigh + y1) * 0.5f, hd), new Vector3(w, y1 - SlotHigh, Wall), Vector3.Forward);
         foreach (int k in new[] { -1, 1 })
             Panel(new Vector3(k * (hw - side * 0.5f), (SlotLow + SlotHigh) * 0.5f, hd), new Vector3(side, SlotHigh - SlotLow, Wall), Vector3.Forward);
-        // the lid: two flaps a little apart, the tape over the seam
+        // the lid: two flaps a little apart, the tape over the seam. Every face stands 1 cm or more off the next (zfight)
         foreach (int k in new[] { -1, 1 })
-            s.Box(new Vector3(k * w * 0.25f, y1 + 0.006f, 0), new Vector3(w * 0.5f - 0.004f, 0.012f, d + 0.012f), k < 0 ? Kraft : KraftDark);
-        s.Box(new Vector3(0, y1 + 0.014f, 0), new Vector3(0.09f, 0.004f, d + 0.02f), Tape);
+            s.Box(new Vector3(k * (w * 0.25f + 0.008f), y1 + 0.006f, 0), new Vector3(w * 0.5f + 0.012f, 0.012f, d + 0.040f), k < 0 ? Kraft : KraftDark);
+        s.Box(new Vector3(0, y1 + 0.020f, 0), new Vector3(0.09f, 0.008f, d + 0.064f), Tape);
+        const float Off = Wall * 0.5f;   // a wall's outer face over its centre plane
         foreach (int k in new[] { -1, 1 })
-            s.Box(new Vector3(0, y1 - 0.06f, k * (hd + 0.006f)), new Vector3(0.09f, 0.13f, 0.003f), Tape);
-        // worn edges, and "this side up" arrows on the flanks and a label at the back
+            s.Box(new Vector3(0, y1 - 0.06f, k * (hd + Off + 0.006f)), new Vector3(0.09f, 0.12f, 0.012f), Tape);
+        // worn edges, "this side up" arrows on the flanks and a label at the back
         foreach (int x in new[] { -1, 1 })
             foreach (int z in new[] { -1, 1 })
-                s.Box(new Vector3(x * hw, mid, z * hd), new Vector3(0.022f, h, 0.022f), KraftDark);
+                s.Box(new Vector3(x * hw, mid, z * hd), new Vector3(0.036f, h - 0.002f, 0.036f), KraftDark);
         foreach (int k in new[] { -1, 1 })
             foreach (float z in new[] { -0.12f, 0.12f })
             {
-                float x = k * (hw + Wall * 0.5f + 0.002f);
-                s.Box(new Vector3(x, 0.52f, z), new Vector3(0.003f, 0.20f, 0.035f), Ink);
+                float x = k * (hw + Off + 0.006f);
+                s.Box(new Vector3(x, 0.52f, z), new Vector3(0.012f, 0.20f, 0.035f), Ink);
                 foreach (int a in new[] { -1, 1 })
-                    s.Box(new Vector3(x, 0.60f, z + a * 0.033f), new Vector3(0.003f, 0.10f, 0.030f), Ink, new Basis(Vector3.Right, -a * 0.75f));
+                    s.Box(new Vector3(k * (hw + Off + 0.012f + (a < 0 ? 0f : 0.006f)), 0.60f, z + a * 0.033f),
+                        new Vector3(0.024f + (a < 0 ? 0f : 0.012f), 0.10f, 0.030f), Ink, new Basis(Vector3.Right, -a * 0.75f));
             }
-        s.Box(new Vector3(0, 0.66f, -(hd + Wall * 0.5f + 0.002f)), new Vector3(0.30f, 0.18f, 0.003f), new Color(0.93f, 0.91f, 0.85f));
+        s.Box(new Vector3(0, 0.66f, -(hd + Off + 0.006f)), new Vector3(0.30f, 0.18f, 0.012f), new Color(0.93f, 0.91f, 0.85f));
         for (int i = 0; i < 3; i++)
-            s.Box(new Vector3(-0.02f, 0.70f - i * 0.045f, -(hd + Wall * 0.5f + 0.004f)), new Vector3(0.22f - i * 0.04f, 0.012f, 0.002f), Ink);
+            s.Box(new Vector3(-0.02f, 0.70f - i * 0.045f, -(hd + Off + 0.012f)), new Vector3(0.22f - i * 0.04f, 0.012f, 0.024f), Ink);
         return s.Build();
     }
 
     /// <summary>A shoe with the ankle going up into the box, its sole on the ground, toe at authored +Z.</summary>
-    private static ArrayMesh BuildFoot()
+    private static ArrayMesh BuildFoot(MeshScratch s)
     {
-        var s = new MeshScratch();
         s.RoundedBox(new Vector3(0, 0.050f, 0.035f), new Vector3(0.12f, 0.10f, 0.25f), Shoe);
         s.Tube(new Vector3(0, 0.08f, -0.03f), new Vector3(0, CardboardBoxRules.Bottom + 0.06f, -0.03f), 0.050f, 0.058f, Sock, 8);
         return s.Build();
