@@ -36,7 +36,7 @@ LIMIT = float(os.environ.get('DISK_SECONDS', 60))   # of measuring; what is not 
 SCRIPT = {'.py', '.sh', '.ps1', '.cs', '.csproj', '.js', '.mjs', '.ts', '.gd', '.gdshader', '.go', '.rs', '.md'}
 SCRIPT_MAX = 256 << 10   # a bigger one is generated
 MADE = {'.godot', '.mono', 'bin', 'obj', 'test_output', 'terrain_chunks', 'terrain_chunks_temp', 'terrain_chunks_png', '__pycache__', 'node_modules',
-        'android', 'build', 'export', 'graphify-out', '.vs', '.idea', '.serena', '.venv', 'venv', 'site-packages', 'userdata'}
+        'android', 'build', 'export', 'graphify-out', '.vs', '.idea', '.serena', '.venv', 'venv', 'site-packages', 'userdata', 'app_userdata'}
 
 
 def git(tree, *args):
