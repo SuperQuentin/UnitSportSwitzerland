@@ -4,6 +4,7 @@ using Godot;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Info;
 using UnitSport.Airports.Terminal;
+using UnitSport.Avatar;
 using UnitSport.Core;
 using UnitSport.Terrain.Format;
 
@@ -67,6 +68,8 @@ public partial class TerminalPeopleCheck : Node3D
         for (int i = 0; i < 20000 && !_people.Ready; i++) await Frames(1);
         Expect(_people.Ready, $"the crowd is worked out: {_people.Crowd?.People.Length} people of two hours, still poses made");
         if (!_people.Ready) { Done(); return; }
+        Expect(LuggageModel.Names.Length == CrowdPlan.Boards && LuggageModel.BoardOf(CrowdPlan.Boards - 1) == Enum.GetValues<LuggageKind>()[^1], "a name for each board of the crowd's");
+        foreach (var carry in new[] { CrowdCarry.LoadedCart, CrowdCarry.Case }) Held(carry);
         string? shots = CmdArgs.Value("--airportpeopleshots", notFlag: true);
         if (shots != null)
         {
@@ -113,6 +116,15 @@ public partial class TerminalPeopleCheck : Node3D
         foreach (var s in p.Trolleys.Where(s => _plan.Zones[p.Walk.ZoneIn(s.Level, s.At)].Access == Access.Landside)) l.Add(new Place("trolleys", s.Level, s.At, 2, c => c.Act == CrowdAct.Busy));
         // who waits for those who land (#3251), and the first way out of customs
         if (p.Landed is { } landed && p.Meetings.Length > 0) l.Add(new Place("arrivals", landed.Level, p.Meetings[0].At.At, 7, c => c.Act == CrowdAct.Stand));
+        // and who stands longest there with a trolley (#3255), at that moment
+        var met = (Long: 0, T: 0, At: Vector2.Zero);
+        if (p.Landed is { } out1)
+            foreach (var k in _people.Crowd!.People.Where(q => q.Role == CrowdRole.Arrives).Select(q => q.Track.Keys))
+                for (int i = 0; i + 1 < k.Length; i++)
+                    if (k[i].Act == CrowdAct.Stand && k[i].Carry == CrowdCarry.LoadedCart && k[i + 1].T - k[i].T is var stood && stood > met.Long && new Vector2(k[i].X, k[i].Z) is var there
+                        && p.Meetings.Any(m => m.At.Level == out1.Level && m.Trolleys.Any(t => t.At.DistanceTo(there) < 0.05f)) && Math.Abs(k[i].Y - _plan.Levels[out1.Level].Y) < 0.5f)
+                        met = (stood, (k[i].T + k[i + 1].T) / 2, there);
+        if (met.Long > 0) l.Add(new Place("met", p.Landed!.Level, met.At, 3, _ => false) { T = met.T, Middle = met.At, Most = 1 });
         foreach (var g in p.Gates.Where(g => g.Waits.Length > 0))
             l.Add(new Place("gate", g.Waits[0].Level, g.Waits[Math.Min(6, g.Waits.Length - 1)].At, 12, c => c.Act is CrowdAct.Sit or CrowdAct.Queue));
         // (a table of flights, seen over the heads in front of it)
@@ -191,6 +203,19 @@ public partial class TerminalPeopleCheck : Node3D
         else if (best < 0) (p.From, p.To) = (At3(p.Level, p.Middle, eye + 2), to);
         _camera.LookAtFromPosition(p.From, p.To);
         for (int i = 0; i < 4000 && !_building.Ready(_building.ToLocal(p.From), 90); i++) await Frames(1);
+    }
+
+    /// <summary>The floor the crowd's plan keeps for what somebody holds, against the models as they are held.</summary>
+    private void Held(CrowdCarry carry)
+    {
+        bool cart = carry == CrowdCarry.LoadedCart;
+        var f = new SkinnedFigure();
+        f.Show(StreetPeople.Unbagged(StreetPeople.Adult(3)).Look with { Grip = cart ? GripId.Cart : GripId.Case });
+        var box = HumanMeshBuilder.PoseLuggage(f, 0, 0, cart) * LuggageModel.Mesh(cart ? LuggageKind.Cart : LuggageKind.Case).GetAabb();
+        f.Free();
+        // (a figure looks along -Z, its right is +X)
+        var its = new Rect2(box.Position.X, -box.End.Z, box.Size.X, box.Size.Z);
+        Expect(CrowdStand.Held(carry) is { } kept && kept.Grow(0.03f).Encloses(its), string.Create(CultureInfo.InvariantCulture, $"{carry}: held within the floor kept for it: {its} in {CrowdStand.Held(carry)}"));
     }
 
     /// <summary>The clock of the crowd let run from a place's moment, for so many seconds of it.</summary>
