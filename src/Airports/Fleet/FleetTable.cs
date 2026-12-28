@@ -78,7 +78,7 @@ internal static class FleetTable
             Code = "E295", Name = "Embraer 195-E2", Size = C, Length = 41.60f, Span = 35.12f, Height = 10.55f, Width = 3.01f, Depth = 3.35f,
             NoseGear = 4.55f, Wheelbase = 15.71f, Track = 6.73f, WheelRadius = 0.52f, Sill = 2.815f,
             Doors = [new(5.14f, 1), new(4.65f, -1), new(33.26f, 1), new(33.26f, -1)], DoorWidth = 0.81f, DoorHeight = 1.85f, WindowPitch = 0.79f, Window = (0.29f, 0.42f),
-            Mount = EngineMount.UnderWing, Engines = [new(5.0f, 0.5f, 13.7f, 2.2f, 4.3f)],
+            Mount = EngineMount.UnderWing, Engines = [new(5.0f, 0.46f, 13.7f, 2.2f, 4.3f)],
             WingAt = 16.4f, RootChord = 5.9f, TipChord = 1.1f, Sweep = 28f, TailSpan = 10.0f,
             Walkable = true, Abreast = (2, 2),
         },
