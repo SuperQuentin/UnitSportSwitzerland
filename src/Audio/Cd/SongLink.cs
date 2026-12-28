@@ -36,8 +36,21 @@ public static class SongLink
         else
             foreach (string part in uri.Query.TrimStart('?').Split('&'))
                 if (part.StartsWith("v=", StringComparison.Ordinal)) id = part[2..];
-        return IsId(id) ? "https://youtu.be/" + id : url;
+        return IsId(id) ? Page + id : url;
     }
+
+    private const string Page = "https://youtu.be/";
+
+    /// <summary>How a video is named where a line is bounded (#3126): 12 of them fit one chat line.</summary>
+    public const string ShortForm = "yt:";
+
+    /// <summary>A typed <c>yt:&lt;id&gt;</c> as its link; any other word as it is, so a wrong id is refused as not a link.</summary>
+    public static string Expand(string word) =>
+        word.StartsWith(ShortForm, StringComparison.Ordinal) && IsId(word[ShortForm.Length..]) ? Page + word[ShortForm.Length..] : word;
+
+    /// <summary>A <c>youtu.be</c> link as <c>yt:&lt;id&gt;</c>, to be sent; any other as it is.</summary>
+    public static string Wire(string url) =>
+        url.StartsWith(Page, StringComparison.Ordinal) && IsId(url[Page.Length..]) ? ShortForm + url[Page.Length..] : url;
 
     private static bool IsId(string id)
     {

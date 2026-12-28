@@ -18,8 +18,10 @@ playing. Files: `ConcertDeskUi.Track.cs` (the page), `TrackPage.cs` (its words a
   (`off #<id>`). Greyed with the reason as the server would refuse (`TrackPage.Refusal`), the reason also in the status line.
 - **Videos**: a draft list per song, kept while the desk is open, dropped once it equals the server's (`CdInfo.Videos`).
   Add checks `SongLink.Allowed`; 12 at most. Locked while waiting or running. After a run each says Used, or Not used and why.
-- **A server's chat line (240 characters) holds 7 links**: online the page refuses an eighth; alone, the game hands the
-  line to its own `ConcertService` and all 12 fit.
+- **12 fit a server's chat line (240 characters)**: the page sends `yt:<id>` for `https://youtu.be/<id>`
+  (`SongLink.Wire`; the server expands it where it reads the command, so only full links are stored or sent on). Only odd
+  links with no video id stay long, and the page refuses one that no longer fits. Alone, the line goes to the game's own
+  `ConcertService`, without a limit.
 - **Moves** (what a tracked song opens on): `MotionView` and `MotionStrip` under it (dance, lips, place, shares, playhead).
   The song playing: both follow the music, nothing to press. Another song of the set: play / pause previews it without
   sound, for this player only (a clock of the desk's own, nothing sent), and a click, drag or left / right on the timeline

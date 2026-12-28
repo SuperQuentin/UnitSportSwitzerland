@@ -37,10 +37,10 @@ public sealed record NewSong(string Source, bool ToSet, bool Track, string[] Vid
         {
             if (!track && w.Equals("set", StringComparison.OrdinalIgnoreCase)) set = true;
             else if (!track && w.Equals("track", StringComparison.OrdinalIgnoreCase)) track = true;
-            else if (track) videos.Add(w);
+            else if (track) videos.Add(SongLink.Expand(w));
             else { error = $"'{w}' is not understood. {Usage}"; return false; }
         }
-        string source = words[0].Equals(Upload, StringComparison.OrdinalIgnoreCase) ? Upload : words[0];
+        string source = words[0].Equals(Upload, StringComparison.OrdinalIgnoreCase) ? Upload : SongLink.Expand(words[0]);
         song = new NewSong(source, set, track, videos.ToArray());
         error = song.Fault(isFile) ?? "";
         return error.Length == 0;

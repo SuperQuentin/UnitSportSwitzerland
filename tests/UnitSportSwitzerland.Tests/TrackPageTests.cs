@@ -1,4 +1,5 @@
 using UnitSport.Audio.Cd;
+using UnitSport.Audio.Cd.Motion;
 using UnitSport.Concert;
 using Xunit;
 
@@ -42,15 +43,46 @@ public class TrackPageTests
     }
 
     [Fact]
-    public void TwelveAtMost_AndWhatAServerLineHolds()
+    public void TwelveFitAServersLine()
     {
         var list = new List<string>();
-        while (TrackPage.AddRefusal($"https://youtu.be/dddddddddd{(char)('a' + list.Count)}", 3, list, int.MaxValue, out string url) == null) list.Add(url);
+        while (TrackPage.AddRefusal($"https://youtu.be/dddddddddd{(char)('a' + list.Count)}", 99999, list, Line, out string url) == null) list.Add(url);
         Assert.Equal(CdLimits.TrackInputs, list.Count);
-        list.Clear();
-        while (TrackPage.AddRefusal($"https://youtu.be/dddddddddd{(char)('a' + list.Count)}", 3, list, Line, out string url) == null) list.Add(url);
-        Assert.Equal(7, list.Count);
-        Assert.True(TrackPage.Command(3, list).Length <= Line);
+        Assert.True(TrackPage.Command(99999, list).Length <= Line);
+    }
+
+    [Fact]
+    public void LinksWithNoIdStayLong_AndMayNotFit()
+    {
+        var list = new List<string>();
+        while (TrackPage.AddRefusal($"https://www.youtube.com/playlist?list=PLxxxxxxxxxxxxxxxx{list.Count}", 3, list, Line, out string url) == null) list.Add(url);
+        Assert.InRange(list.Count, 1, CdLimits.TrackInputs - 1);
+        Assert.Equal(TrackPage.Full, TrackPage.AddRefusal("https://www.youtube.com/playlist?list=" + new string('a', 200), 3, list, Line, out _));
+    }
+
+    [Fact]
+    public void ShortForm_RoundTrips_AndTheServerReadsItInFull()
+    {
+        const string link = "https://youtu.be/EK2w6qA5_-8";
+        Assert.Equal("yt:EK2w6qA5_-8", SongLink.Wire(link));
+        Assert.Equal(link, SongLink.Expand("yt:EK2w6qA5_-8"));
+        foreach (string bad in new[] { "yt:", "yt:short", "yt:twelve_chars", "yt:EK2w6qA5 zz", "yt:../../../etc", "yt:https://x.y", "YT:EK2w6qA5zz8" })
+        {
+            Assert.Equal(bad, SongLink.Expand(bad));
+            Assert.False(SongLink.Allowed(SongLink.Expand(bad)));
+        }
+        foreach (string long_ in new[] { "https://www.youtube.com/watch?v=EK2w6qA5zz8", link + "?t=1", "https://youtu.be/short" })
+            Assert.Equal(long_, SongLink.Wire(long_));
+
+        var read = CdMotion.ReadTrack($"#3 yt:EK2w6qA5_-8 {Two[0]}", null);
+        Assert.Equal("#3", read.Song);
+        Assert.Equal(new[] { link, Two[0] }, read.Inputs);
+        // a wrong id is a refused link, not a song's title
+        Assert.Equal(new[] { "yt:nope" }, CdMotion.ReadTrack("yt:nope", null).Inputs);
+        Assert.True(NewSong.TryParse("yt:EK2w6qA5_-8 track yt:EK2w6qA5_-8", null, out var song, out _));
+        Assert.Equal(link, song.Source);
+        Assert.Equal(new[] { link }, song.Videos);
+        Assert.False(NewSong.TryParse("yt:nope", null, out _, out _));
     }
 
     [Fact]
@@ -64,6 +96,6 @@ public class TrackPageTests
         Assert.Equal("37%", TrackPage.Row(Job(TrackState.Tracking)));
         Assert.Equal("waiting", TrackPage.Row(Job(TrackState.Waiting)));
         Assert.Equal("", TrackPage.Row(Job(TrackState.Stopped)));
-        Assert.Equal($"/concert track #3 {Two[0]} {Two[1]}", TrackPage.Command(3, Two));
+        Assert.Equal("/concert track #3 yt:aaaaaaaaaaa yt:bbbbbbbbbbb", TrackPage.Command(3, Two));
     }
 }

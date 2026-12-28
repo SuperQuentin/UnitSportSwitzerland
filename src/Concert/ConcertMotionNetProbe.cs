@@ -117,7 +117,7 @@ public partial class ConcertMotionNetProbe : ChatProbe
         Expect(await Until(done, seconds), $"'{command}': {what}");
     }
 
-    private const string Slow = "https://youtu.be/standin-slow", Good = "https://youtu.be/standin-good https://youtu.be/standin-more";
+    private const string Slow = "https://youtu.be/standin-slow", Good = "https://youtu.be/standin-good yt:standinmore";   // the second in the short form, stored in full
 
     private async Task Tracking()
     {
@@ -151,7 +151,7 @@ public partial class ConcertMotionNetProbe : ChatProbe
     private static bool Videos(int cd) => CdLibrary.Instance?.Find(cd)?.Videos is
     [
         { Url: "https://youtu.be/standin-good", Title: "Stand-in \"0\" é", Used: true, Why: "" },
-        { Url: "https://youtu.be/standin-more", Used: false, Why: "the singer was not found in it" },
+        { Url: "https://youtu.be/standinmore", Used: false, Why: "the singer was not found in it" },
     ];
 
     private async Task TrackingB()

@@ -6,7 +6,7 @@ joins the set ("Add to the set", on) and has its performance tracked ("Track dan
 
 - **Command**: `/concert song new <link> [set] [track [video links]]`, the same thing typed. No video link: the song's own video is tracked. An audio
   file has no picture, so tracking one needs a link. A file's path works offline and from the server's console only.
-- **Links** are cut to `https://youtu.be/<id>` by the desk: several must fit a chat line (240), and a playlist or start time goes.
+- **Links** are cut to `https://youtu.be/<id>` by the desk: several must fit a chat line (240), and a playlist or start time goes. `yt:<id>` is read as that link too (`SongLink.Expand`, as by `/concert track`, `desk-tracking`).
 - **A file online** is `/concert song new upload [set] [track <links>]`, then the ordinary upload (`CdUpload`: 20 MB, virus scan). No RPC was
   added: the server ties the player's uploads to the `upload`s they announced, in order; one refused or never come (10 minutes) is dropped (`CdLibrary.UploadFailed`). A clean upload now waits for the
   burner; it was refused and deleted when another CD was burning.

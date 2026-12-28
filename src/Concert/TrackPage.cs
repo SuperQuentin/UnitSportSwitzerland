@@ -49,8 +49,13 @@ public static class TrackPage
         return Command(cd, draft).Length > maxLine ? Full : null;
     }
 
-    public static string Command(int cd, IReadOnlyList<string> draft) =>
-        "/concert track #" + cd.ToString(CultureInfo.InvariantCulture) + " " + string.Join(' ', draft);
+    /// <summary>The line sent: links in their short form (<see cref="SongLink.Wire"/>), so the whole list fits a server's chat line.</summary>
+    public static string Command(int cd, IReadOnlyList<string> draft)
+    {
+        var line = new System.Text.StringBuilder("/concert track #").Append(cd.ToString(CultureInfo.InvariantCulture));
+        foreach (string url in draft) line.Append(' ').Append(SongLink.Wire(url));
+        return line.ToString();
+    }
 
     /// <summary>Why a link is not added to the list, or null with <paramref name="url"/> as it is kept.</summary>
     public static string? AddRefusal(string text, int cd, IReadOnlyList<string> draft, int maxLine, out string url)
@@ -62,7 +67,7 @@ public static class TrackPage
         foreach (string there in draft)
             if (there == url) return "That video is already in the list.";
         if (draft.Count >= CdLimits.TrackInputs) return $"{CdLimits.TrackInputs} videos at most: remove one first.";
-        return Command(cd, draft).Length + 1 + url.Length > maxLine ? Full : null;
+        return Command(cd, draft).Length + 1 + SongLink.Wire(url).Length > maxLine ? Full : null;
     }
 
     public static string Title(TrackJob? job, bool tracked) => job switch

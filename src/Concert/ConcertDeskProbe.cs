@@ -472,6 +472,12 @@ public partial class ConcertDeskProbe : Node
         Button Main() => Part<Button>("track_main")!;
         Control? Focused() => GetViewport().GuiGetFocusOwner();
 
+        // the clock may have the set between two songs here: put one on
+        if (rig.Music.Song == null)
+        {
+            ConcertService.RunLocal("/concert song 1");
+            for (int i = 0; i < 100 && rig.Music.Song == null; i++) await Wait(0.2);
+        }
         ui.SelectTab("tracking");
         await Wait(0.6);
         int playing = rig.Music.Song?.Id ?? 0;
@@ -534,7 +540,7 @@ public partial class ConcertDeskProbe : Node
         Check(Part<Button>("video_remove_1") != null, "the list is kept while the desk is open");
 
         await Tap("track_main", 0.3);
-        Check(sent.Count == 1 && sent[0] == $"/concert track #{id} {Video(0)} {Video(1)}", $"Start sends the list ({string.Join(" | ", sent)})");
+        Check(sent.Count == 1 && sent[0] == $"/concert track #{id} yt:probevideoa yt:probevideob", $"Start sends the list ({string.Join(" | ", sent)})");
         var percent = () => Part<Button>($"song_row_{n}")!.FindChildren("*", "Label", true, false).OfType<Label>().Where(l => l.Visible && (l.Text == "waiting" || l.Text.EndsWith('%'))).Select(l => l.Text).FirstOrDefault() ?? "";
         await State(TrackState.Waiting, ahead: 2);
         Check(Text("track_state") == "Waiting its turn" && Text("track_line") == "2 songs before it." && Main() is { Text: "Stop", Disabled: false } && percent() == "waiting",

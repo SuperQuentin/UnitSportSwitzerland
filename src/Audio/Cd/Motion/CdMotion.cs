@@ -95,14 +95,14 @@ public sealed record CdMotion(string Hash, int Bytes, float Dance, float Lips, f
     }
 
     /// <summary>
-    /// What follows <c>/concert track</c> (#3126): the words that are links (or, where <paramref name="isFile"/> says this asker may give files,
+    /// What follows <c>/concert track</c> (#3126): the words that are links, a <c>yt:&lt;id&gt;</c> among them given back in full (or, where <paramref name="isFile"/> says this asker may give files,
     /// files) are the videos, what comes before them names the song (none: the one playing). Without videos, <c>off</c> or <c>stop</c> first is that.
     /// </summary>
     public static TrackWords ReadTrack(string text, Func<string, bool>? isFile)
     {
         var words = SplitInputs(text);
         int first = Array.FindIndex(words, w => IsInput(w, isFile));
-        if (first >= 0) return new TrackWords(TrackVerb.Run, string.Join(' ', words[..first]), words[first..]);
+        if (first >= 0) return new TrackWords(TrackVerb.Run, string.Join(' ', words[..first]), words[first..].Select(SongLink.Expand).ToArray());
         var verb = words.Length == 0 ? TrackVerb.Run
             : words[0].Equals("off", StringComparison.OrdinalIgnoreCase) ? TrackVerb.Off
             : words[0].Equals("stop", StringComparison.OrdinalIgnoreCase) ? TrackVerb.Stop : TrackVerb.Run;
@@ -111,7 +111,7 @@ public sealed record CdMotion(string Hash, int Bytes, float Dance, float Lips, f
 
     // a path or a link without its scheme counts too, so it is refused as what it is, not looked up as a title
     private static bool IsInput(string w, Func<string, bool>? isFile) =>
-        w.Contains("://", StringComparison.Ordinal)
+        w.Contains("://", StringComparison.Ordinal) || w.StartsWith(SongLink.ShortForm, StringComparison.Ordinal)
         || w.StartsWith("www.", StringComparison.OrdinalIgnoreCase) || w.StartsWith("youtu.be/", StringComparison.OrdinalIgnoreCase)
         || w.StartsWith("youtube.com/", StringComparison.OrdinalIgnoreCase)
         || w.StartsWith('/') || w.StartsWith('\\') || w.StartsWith("./", StringComparison.Ordinal) || w.StartsWith("../", StringComparison.Ordinal)
