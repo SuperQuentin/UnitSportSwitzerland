@@ -111,7 +111,7 @@ or 41, nor the cabin's passengers and the road signs. Cheapest cover: `container
 | 52 | The whole journey was played at Geneva only (10 of 12 parts, #3025). Its drive and button were not replayed after the repairs; none found at YXU or Zurich | missing | `tools/airportjourney.sh` | M and its repairs | once |
 | 53 | "Any airport" holds for Canada and Switzerland: any code not beginning with C gets Swiss time, and only two time zones are known | weak | `Traffic/SiteFacilities.cs:88`, `Flights/FlightZones.cs:13` | S-M | once |
 | 54 | The view of mapped and inferred covers the network only, not terminals, paint, signs or tower | weak | `src/World/AirportDebug.cs:213-295` | S-M | once |
-| 56 | Zurich's passage between two buildings (`way/974071187`) has four shops, food and toilets and no passenger: without a gate or a desk nobody's way begins or ends there, and a crowd knows its own building only | unreached | `People/CrowdPlaces.cs` | S-M | run: `AirportPlacesReachedTests` lists it (#3228) |
+| 56 | ~~Zurich's passage between two buildings (`way/974071187`) has four shops, food and toilets and no passenger: without a gate or a desk nobody's way begins or ends there, and a crowd knows its own building only~~ done, #3337: it had no cabin to it, so no player could come in either; it is a hall of shops now | unreached | `People/CrowdPlaces.cs` | S-M | run: `AirportPlacesReachedTests` lists it (#3228) |
 | 55 | Bots do not walk out where they land, rent no car and never use the radio; fire engines, ploughs and guards' cars are unknown to them | missing | `bots/bot-capability-map`, `airport-services.md` | M | once |
 
 ## What only a run can tell

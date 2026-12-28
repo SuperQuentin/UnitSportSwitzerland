@@ -200,7 +200,7 @@ public sealed partial class TerminalPlace
         && !site.Stands.Any(s => s.Terminal == t.Id && s.Use == ApronUse.Passenger) && !site.Gates.Any(g => g.Terminal == t.Id)
         && !site.Buildings.Any(b => TerminalTowers.In(t, b));
 
-    private static bool OnTheWay(SiteTerminal t, List<SiteTerminal> known) => Math.Abs(Area(t.Outline.Outer)) >= Hub && known.Count(o => o != t && Apart(o, t) < Touching) >= 2;
+    private static bool OnTheWay(SiteTerminal t, List<SiteTerminal> known) => known.Count(o => o != t && Apart(o, t) < Touching) >= 2;
 
     /// <summary>
     /// The terminals people come to by road and on foot: those with a street and a check-in, no pier and no hut (#2999). Every one with a street
@@ -306,11 +306,10 @@ public sealed partial class TerminalPlace
     }
 
     /// <summary>
-    /// A dock without a stand of its own is on the way when it is this large, square metres, and lies between the others, at two of
-    /// them at least: a hall of shops. One by itself (a terminal of former times, open for a season) is an ordinary building (<see cref="Idle"/>).
+    /// Two buildings this near are one to who walks through them, metres. A dock without a stand of its own is on the way when it lies between the
+    /// others, at two of them at least: a hall of shops, however small (#3337). One by itself (a terminal of former times, open for a season) is an
+    /// ordinary building (<see cref="Idle"/>).
     /// </summary>
-    private const double Hub = 2500;
-    /// <summary>Two buildings this near are one to who walks through them, metres.</summary>
     private const double Touching = 5;
 
     /// <summary>
