@@ -99,7 +99,7 @@ public static class Forecourts
         var court = new SiteForecourt
         {
             Source = solid.Egid == 0 ? null : $"egid/{solid.Egid}", Egid = solid.Egid, At = solid.At, Base = Round(solid.Base), Top = Round(solid.Top),
-            Mapped = roof, Roof = [.. solid.Faces.Chunk(3).Where(f => f.Length == 3 && f.Average(p => p.Up) > mid - Lid).SelectMany(f => f).Select(f => new SiteHeight { At = Round(f.P), Up = Round(f.Up) })],
+            Mapped = roof, Roof = Raised([.. solid.Faces.Chunk(3).Where(f => f.Length == 3 && f.Average(p => p.Up) > mid - Lid)], streets),
         };
         var box = Box(solid.Faces.Select(f => f.P));
         foreach (var c in covers)
@@ -143,6 +143,45 @@ public static class Forecourts
         return court;
     }
 
+    /// <summary>The height a roof keeps over a street under it at least, with its slab, m.</summary>
+    private const double Roofed = 3.5;
+
+    /// <summary>A roof's faces, each as much higher as the streets under it need: a survey draws a roof's low edge down to the ground.</summary>
+    private static List<SiteHeight> Raised(List<(SitePoint P, double Up)[]> faces, IReadOnlyList<Street> streets)
+    {
+        static (long, long) Key(SitePoint p) => ((long)Math.Round(p.X * 10), (long)Math.Round(p.Y * 10));
+        var lift = new Dictionary<(long, long), double>();
+        var box = Box(faces.SelectMany(f => f).Select(f => f.P));
+        var under = new List<(SitePoint At, double Up)>();
+        foreach (var s in streets)
+        {
+            var line = Points(s).ToList();
+            for (int i = 0; i < line.Count; i++)
+            {
+                if (!Within(box, line[i].At, s.Half)) continue;
+                var d = line[Math.Min(i + 1, line.Count - 1)].At - line[Math.Max(i - 1, 0)].At;
+                var side = d.Length < 1e-6 ? new SitePoint(0, 0) : new SitePoint(-d.Y, d.X) * (s.Half / d.Length);
+                foreach (var p in new[] { line[i].At, line[i].At + side, line[i].At - side }) under.Add((p, line[i].Up));
+            }
+        }
+        foreach (var f in faces)
+        {
+            double most = 0;
+            foreach (var q in under) if (On(f[0], f[1], f[2], q.At) is var up && !double.IsNaN(up)) most = Math.Max(most, q.Up + Roofed - up);
+            if (most > 0) foreach (var (p, _) in f) lift[Key(p)] = Math.Max(lift.GetValueOrDefault(Key(p)), most);
+        }
+        return [.. faces.SelectMany(f => f).Select(f => new SiteHeight { At = Round(f.P), Up = Round(f.Up + lift.GetValueOrDefault(Key(f.P))) })];
+    }
+
+    /// <summary>A face's height at a point of the plan; NaN beside it.</summary>
+    private static double On((SitePoint P, double Up) a, (SitePoint P, double Up) b, (SitePoint P, double Up) c, SitePoint p)
+    {
+        double area = SiteGeometry.Cross(b.P - a.P, c.P - a.P);
+        if (Math.Abs(area) < 1e-3) return double.NaN;
+        double u = SiteGeometry.Cross(b.P - p, c.P - p) / area, v = SiteGeometry.Cross(c.P - p, a.P - p) / area, w = 1 - u - v;
+        return u < -1e-9 || v < -1e-9 || w < -1e-9 ? double.NaN : a.Up * u + b.Up * v + c.Up * w;
+    }
+
     private const double ParkShare = 0.25;
     /// <summary>A solid's faces this far under its roof are ledges and ramps, m.</summary>
     private const double Lid = 2.5;
@@ -170,16 +209,13 @@ public static class Forecourts
         for (int i = 0; i + 2 < solid.Faces.Count; i += 3)
         {
             var (a, b, c) = (solid.Faces[i], solid.Faces[i + 1], solid.Faces[i + 2]);
-            double area = SiteGeometry.Cross(b.P - a.P, c.P - a.P);
-            if (Math.Abs(area) < 1e-3) continue;
             var (x0, y0, x1, y1) = Box([a.P, b.P, c.P]);
             for (int y = (int)Math.Ceiling(y0 / Cell); y <= y1 / Cell; y++)
                 for (int x = (int)Math.Ceiling(x0 / Cell); x <= x1 / Cell; x++)
                 {
                     var p = new SitePoint(x * Cell, y * Cell);
-                    double u = SiteGeometry.Cross(b.P - p, c.P - p) / area, v = SiteGeometry.Cross(c.P - p, a.P - p) / area, w = 1 - u - v;
-                    if (u < -1e-9 || v < -1e-9 || w < -1e-9) continue;
-                    double up = a.Up * u + b.Up * v + c.Up * w;
+                    double up = On(a, b, c, p);
+                    if (double.IsNaN(up)) continue;
                     if (!at.TryGetValue((x, y), out double had) || up > had) at[(x, y)] = up;
                 }
         }

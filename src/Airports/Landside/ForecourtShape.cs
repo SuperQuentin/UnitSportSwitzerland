@@ -18,7 +18,7 @@ namespace UnitSport.Airports.Landside;
 public sealed class ForecourtShape
 {
     /// <summary>The deck's surface over its streets' own line (under their ribbons, which lie at <see cref="LaneDecks.Lift"/>), and its slab.</summary>
-    public const float Over = 0.08f, Slab = 0.6f;
+    public const float Over = 0.08f, Slab = 0.45f;
     public const float RoofSlab = 0.35f, Parapet = 1.05f, ParapetWide = 0.2f;
     private const float Cell = 6, Bay = 7.5f, Post = 0.35f, Column = 0.6f, Foot = 0.8f, Door = 2.5f, Free = 0.6f;
     /// <summary>Lower streets tell the lower level's height this far off, m; less than this between the two levels is an abutment.</summary>
@@ -34,6 +34,8 @@ public sealed class ForecourtShape
     public List<(ParkingPlanner.Lot Lot, bool Upper)> Lots { get; } = new();
     /// <summary>The parapets: where the middle of each piece is, and the way out over it.</summary>
     public List<(Vector2 At, Vector2 Out)> Parapets { get; } = new();
+    /// <summary>Why a car park has no bays.</summary>
+    public List<string> Unmarked { get; } = new();
     public int Posts { get; private set; }
     public int Columns { get; private set; }
 
@@ -64,6 +66,12 @@ public sealed class ForecourtShape
         foreach (var cut in walls.Concat(houses)) deck = Without(deck, cut);
         Deck = [.. deck.Where(d => d.Area > 1)];
 
+        foreach (var p in court.Parks)
+        {
+            var lot = ParkingPlanner.Plan([.. p.Area.Outer.Select(q => (q.X, q.Y))], [], new ParkGround(this, p.Upper, walls, houses));
+            if (lot.Rejected == null) Lots.Add((lot, p.Upper));
+            else Unmarked.Add(lot.Rejected);
+        }
         var along = Along();
         LayDeck(walls, houses);
         LayRoof(houses);
@@ -80,21 +88,19 @@ public sealed class ForecourtShape
             }
         }
         foreach (var (h, region) in court.Houses.Zip(houses)) Houses.Add(House(region, (float)court.Base, (float)h.Up));
-        foreach (var p in court.Parks)
-        {
-            var lot = ParkingPlanner.Plan([.. p.Area.Outer.Select(q => (q.X, q.Y))], [], new ParkGround(this, p.Upper, walls, houses));
-            // (the planner looks at a bay's corners and middle: a column may stand between them)
-            lot.Bays.RemoveAll(b => _standing.Any(c => c.Upper == p.Upper && InBay(b, c.At)));
-            if (lot.Rejected == null) Lots.Add((lot, p.Upper));
-        }
+        // columns and posts keep out of the aisles; the bays they stand in go (one on the line between two leaves both a car's width)
+        foreach (var (lot, upper) in Lots) lot.Bays.RemoveAll(b => _standing.Any(c => c.Upper == upper && InBay(b, c.At, Column / 2, 0)));
     }
 
-    private static bool InBay(ParkingPlanner.Bay b, Vector2 at)
+    private static bool InBay(ParkingPlanner.Bay b, Vector2 at, float ends, float sides)
     {
         var bay = new ParkingBay(0, 0, 0, 0, b.Kind, b.Flags);
         var (d, way) = (new SitePoint(at.X - b.E, -at.Y - b.N), new SitePoint(Math.Cos(b.HeadingRad), Math.Sin(b.HeadingRad)));
-        return Math.Abs(SiteGeometry.Dot(d, way)) < bay.Depth / 2 + Column / 2 && Math.Abs(SiteGeometry.Cross(way, d)) < bay.Width / 2 + Column / 2;
+        return Math.Abs(SiteGeometry.Dot(d, way)) < bay.Depth / 2 + ends && Math.Abs(SiteGeometry.Cross(way, d)) < bay.Width / 2 + sides;
     }
+
+    /// <summary>Whether somebody drives here between the bays.</summary>
+    private bool Aisle(Vector2 at, bool upper) => Lots.Any(l => l.Upper == upper && l.Lot.Areas.Any(a => a.Kind == ParkingPlanner.AreaKind.Pad && ParkingPlanner.Inside(a.Ring, at.X, -at.Y)) && !l.Lot.Bays.Any(b => InBay(b, at, -0.2f, 0.05f)));
 
     /// <summary>What the bays are laid on: a level of the forecourt, clear of its streets and of what stands there.</summary>
     private sealed class ParkGround(ForecourtShape shape, bool upper, List<Region> walls, List<Region> houses) : IParkingGround
@@ -109,8 +115,7 @@ public sealed class ForecourtShape
         {
             var (p, q) = (new SitePoint(e, n), new Vector2((float)e, (float)-n));
             return upper && !shape.Deck.Any(d => d.Contains(q) && d.EdgeDistance(q) > ParapetWide + 0.1f) || walls.Any(w => w.Contains(q)) || houses.Any(h => h.Contains(q))
-                || (upper ? shape._court.Upper : shape._court.Lower).Any(s => s.Near(p).Far < s.Half + 0.3)
-                || shape._standing.Any(s => s.Upper == upper && s.At.DistanceTo(q) < Post + 0.15f);
+                || (upper ? shape._court.Upper : shape._court.Lower).Any(s => s.Near(p).Far < s.Half + 0.3);
         }
     }
 
@@ -173,7 +178,7 @@ public sealed class ForecourtShape
             // its columns, where nothing drives below
             for (var (i, all) = (0, Grid(Along(), [d.Min, d.Max])); i < all.Count; i++)
             {
-                if (Clear(all[i], Column / 2, q => d.Contains(q) && d.EdgeDistance(q) > Column && !double.IsNaN(Low(Site(q))) && !walls.Any(w => w.EdgeDistance(q) < Door), _court.Lower) is not { } at) continue;
+                if (Clear(all[i], Column / 2, q => d.Contains(q) && d.EdgeDistance(q) > Column && !double.IsNaN(Low(Site(q))) && !walls.Any(w => w.EdgeDistance(q) < Door) && !Aisle(q, false), _court.Lower) is not { } at) continue;
                 Pillar(at, Column, (float)Low(Site(at)) - Foot, Top(at) - Slab);
                 _standing.Add((at, false));
                 Columns++;
@@ -194,7 +199,7 @@ public sealed class ForecourtShape
         {
             var mid = a + dir * (len * (i + 0.5f) / n);
             bool stands = i < n && !walls.Any(w => w.EdgeDistance(mid) < Door || w.Contains(mid)) && !houses.Any(h => h.EdgeDistance(mid) < 0.5f)
-                && !Deck.Any(o => o.Contains(mid - into * 2)) && !Crossed(mid, dir);
+                && !Deck.Any(o => o.Contains(mid - into * 2)) && !InStreet(mid) && !Crossed(mid, dir);
             if (stands && from < 0) from = i;
             if (stands || from < 0) continue;
             for (int k = from; k < i; k++)
@@ -205,6 +210,14 @@ public sealed class ForecourtShape
             }
             from = -1;
         }
+    }
+
+    /// <summary>Whether a parapet here would stand in a street of the deck's own height: one that leaves it slowly, or goes on beside it on the ground.</summary>
+    private bool InStreet(Vector2 at)
+    {
+        var p = Site(at);
+        double high = _high.At(p);
+        return _court.Upper.Concat(_court.Lower).Any(s => s.Near(p) is var (far, up, _) && far < s.Half + 0.15 && Math.Abs(up - high) < 1.5);
     }
 
     /// <summary>Whether a street leaves the deck here: it goes over the edge, not along it.</summary>
@@ -282,7 +295,7 @@ public sealed class ForecourtShape
         {
             if (!Under(g) && !Under(g + along * 2) && !Under(g - along * 2)) continue;
             bool deck = Deck.Any(d => d.Contains(g));
-            if (Clear(g, Post / 2, q => Under(q) && Deck.Any(d => d.Contains(q)) == deck, deck ? _court.Upper : _court.Lower) is not { } at) continue;
+            if (Clear(g, Post / 2, q => Under(q) && Deck.Any(d => d.Contains(q)) == deck && !Aisle(q, deck), deck ? _court.Upper : _court.Lower) is not { } at) continue;
             float foot = deck ? Top(at) - 0.02f : (_low.Empty || _low.Far(Site(at)) > Beside ? (float)_court.Base : (float)_low.At(Site(at))) - Foot;
             if (under(at) - foot < 2) continue;
             Pillar(at, Post, foot, under(at));

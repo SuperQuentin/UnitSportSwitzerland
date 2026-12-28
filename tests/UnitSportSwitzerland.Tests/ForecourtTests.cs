@@ -138,11 +138,21 @@ public class ForecourtTests
         Assert.NotEmpty(shape.Lots);
         foreach (var (lot, upper) in shape.Lots)
         {
-            Assert.True(lot.Bays.Count >= 6);
+            // (columns stand in the rows, never in an aisle: they take some)
+            Assert.InRange(lot.Bays.Count, 3, 40);
             Assert.All(lot.Bays, b => Assert.Equal(upper ? 5 + ForecourtShape.Over : 0, b.Y, 1));
             // no column stands in one
-            Assert.All(lot.Bays, b => Assert.DoesNotContain(Faces(shape.Faces), f => f.Min(p => p.Y) < b.Y + 1 && f.Max(p => p.Y) > b.Y + 1.5 && f.Any(p => new SitePoint(p.X, -p.Z).DistanceTo(new(b.E, b.N)) < 1)));
+            Assert.All(lot.Bays, b => Assert.DoesNotContain(Faces(shape.Faces), f => f.Min(p => p.Y) < b.Y + 1 && f.Max(p => p.Y) > b.Y + 1.5 && f.Any(p => new SitePoint(p.X, -p.Z).DistanceTo(new(b.E, b.N)) < 0.9)));
         }
+    }
+
+    [Fact]
+    public void A_low_roof_leaves_a_car_its_height()
+    {
+        var low = Of(Solid(top: 7.4), Both)!;
+        Assert.All(low.Roof, p => Assert.Equal(8.5, p.Up));
+        // one its streets have room under stays as it is
+        Assert.All(Of(Solid(), Both)!.Roof, p => Assert.Equal(9, p.Up));
     }
 
     [Fact]
