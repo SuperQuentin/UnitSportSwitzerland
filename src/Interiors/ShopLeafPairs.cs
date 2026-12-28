@@ -11,8 +11,8 @@ namespace UnitSport.Interiors;
 /// The shop counts on the ground the game draws (#3216). <c>--shopfrontsurvey[,out] --reasons --leaves dir [--tiles E_N,...]</c>
 /// counts the buildings standing in those LV95 tiles on their cube leaves, prepared as the collision source does; with
 /// <c>--pairs</c> each LV95 building is set beside its leaf's (same EGID, nearest centre) instead: their storeys, floor, plan box and
-/// doors, once with the leaf's own seeds and once with the LV95 building's, so a difference that goes with the seeds is a
-/// different roll of the dice and one that stays is the ground's or the frame's. <c>--pair E_N_I</c> lists one building's doors.
+/// doors, with the leaf's own seeds, with the LV95 building's, and with those and the flat map's settlement classes, so a
+/// difference that goes is the seeds' or the classes', and one that stays is the ground's, the frame's or the map data's. <c>--pair E_N_I</c> lists one building's doors.
 /// </summary>
 internal static class ShopLeafPairs
 {
@@ -38,13 +38,14 @@ internal static class ShopLeafPairs
                 }
         var inside = ids.ToHashSet();
         var all = new List<(TileId, BuildingTile, RoadTile?, ChunkGrid?)>();
-        int missing = 0, kept = 0;
+        int missing = 0, kept = 0, classed = 0;
         foreach (var key in keys.Values)
         {
             if (store.Get(key) is not { Heights: not null, Buildings.Buildings.Count: > 0 } content) { missing++; continue; }
             var stand = LeafCollision.Prepare(content, k => store.Get(k)?.Roads, neighbours: k => store.Get(k)).Stand;
             if (stand.Buildings is not { } tile) continue;
-            string stem = LeafTileName.FileStem(tile.Id);
+            if (tile.Settlement != null) classed++;
+            string stem = $"{tile.Id.E}_{tile.Id.N}";
             for (int i = 0; i < tile.Buildings.Count; i++)
             {
                 var c = Centre(tile.Buildings[i]);
@@ -53,7 +54,7 @@ internal static class ShopLeafPairs
             }
             all.Add((tile.Id, tile, stand.Roads, stand.PlanGrid));
         }
-        GD.Print($"[leaves] {dir}: {all.Count} leaves with buildings over {ids.Length} tiles, {missing} without; {kept} buildings in the tiles, {beside.Count} beside them");
+        GD.Print($"[leaves] {dir}: {all.Count} leaves with buildings over {ids.Length} tiles, {missing} without; {classed} carry the settlement classes the build gave them, the others read their own buildings; {kept} buildings in the tiles, {beside.Count} beside them");
         if (all.Count == 0) throw new InvalidOperationException($"{dir}: no leaf with buildings over {string.Join(", ", ids)}");
         return all.ToArray();
     }
@@ -73,6 +74,7 @@ internal static class ShopLeafPairs
     private sealed record Side(TileId Id, Building Solid, Footprint Print, string Rule)
     {
         public List<DoorSpot> Doors => Print.Extra.Prepend(Print.Door).ToList();
+        public int Dining { get; init; }
         public int Units => Doors.Count(d => d.Unit);
         public int Fronts => Doors.Count(d => d.Unit && ShopDress.Has(d));
         public float Glass => Doors.Sum(d => d.Span);
@@ -88,6 +90,8 @@ internal static class ShopLeafPairs
         var byEgid = leaves.SelectMany((l, k) => l.Tile.Buildings.Select((b, i) => (Leaf: k, Index: i, b.Egid, At: Lv95(l.Id, Centre(b).X, Centre(b).Y)))).ToLookup(x => x.Egid);
         var pairs = new List<(string Key, Side Flat, int Leaf, int Index)>();
         int alone = 0;
+        var classes = new Dictionary<TileId, SettlementMap>();
+        var flatVenues = new Dictionary<int, string>();
         foreach (var id in ids)
         {
             var roads = src.LoadRoadsAsync(id).GetAwaiter().GetResult();
@@ -97,6 +101,8 @@ internal static class ShopLeafPairs
             TownBlocks.Apply(tile, addresses);
             HouseRows.Read(tile, addresses);
             FloorLift.Apply(tile, grid, roads);
+            classes[id] = SettlementMap.For(tile, id);
+            foreach (var (v, b) in Venues.Contained(tile)) flatVenues.TryAdd(v, $"{id.E}_{id.N}_{b}");
             foreach (var (i, side) in Sides(id, tile, roads, grid))
             {
                 var c = Centre(tile.Buildings[i]);
@@ -109,15 +115,18 @@ internal static class ShopLeafPairs
         var own = leaves.Select(l => Sides(l.Id, l.Tile, l.Roads, l.Grid)).ToArray();
         // again on fresh tiles (what is cached is cached on the tile), each building's seeds named as its LV95 twin's
         foreach (var p in pairs) Fnv.Alias($"{leaves[p.Leaf].Id.E}_{leaves[p.Leaf].Id.N}_{p.Index}", p.Key);
-        var seeded = leaves.Select(l =>
+        Dictionary<int, Side>[] Again(bool flatClasses) => leaves.Select(l =>
         {
             var copy = l.Tile.With(l.Tile.Buildings, l.Id);
             copy.Houses = l.Tile.Houses;
+            if (flatClasses) copy.Settlement = FlatClasses(l.Id, SettlementMap.For(l.Tile, l.Id), classes);
             return Sides(l.Id, copy, l.Roads, l.Grid);
         }).ToArray();
+        var seeded = Again(false);
+        var classed = Again(true);
 
         var sb = new StringBuilder();
-        foreach (var (name, sides) in new[] { ("the leaf's own seeds", own), ("the LV95 building's seeds", seeded) })
+        foreach (var (name, sides) in new[] { ("the leaf's own seeds", own), ("the LV95 building's seeds", seeded), ("its seeds and the flat map's classes", classed) })
         {
             int same = 0, shops = 0, units0 = 0, units1 = 0, fronts0 = 0, fronts1 = 0;
             float glass0 = 0, glass1 = 0;
@@ -134,6 +143,15 @@ internal static class ShopLeafPairs
             sb.AppendLine(FormattableString.Invariant($"{name}: {shops} buildings with shop units on either side, {same} with the same units, fronts and glass; LV95 -> leaf: units {units0} -> {units1}, fronts {fronts0} -> {fronts1}, glass {glass0:F0} -> {glass1:F0} m"));
             sb.AppendLine($"    what else differs in the {shops - same}: {string.Join("; ", causes.OrderByDescending(c => c.Value).Select(c => $"{c.Key} {c.Value}"))}");
         }
+        // the venues each side's solids hold (#3236): the same rows, whatever building of the leaf stands on the point
+        var leafVenues = new Dictionary<int, string>();
+        foreach (var l in leaves)
+            foreach (var (v, b) in Venues.Contained(l.Tile))
+                if (ids.Contains(Venues.TileOf(Venues.At(v), leaves: false)) || flatVenues.ContainsKey(v)) leafVenues.TryAdd(v, $"{LeafTileName.FileStem(l.Id)}_{b}");
+        sb.AppendLine($"venues in a solid, LV95 -> leaf: {flatVenues.Count} -> {leafVenues.Count}; {string.Join(", ", flatVenues.Keys.Union(leafVenues.Keys).GroupBy(v => Venues.At(v).Type).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count(flatVenues.ContainsKey)} -> {g.Count(leafVenues.ContainsKey)}"))}");
+        foreach (int v in flatVenues.Keys.Union(leafVenues.Keys).Order())
+            if (flatVenues.ContainsKey(v) != leafVenues.ContainsKey(v))
+                sb.AppendLine($"    {Venues.At(v).Type} {Venues.NameOf(Venues.At(v))} ({Venues.At(v).Osm}) at {Venues.At(v).E:F0},{Venues.At(v).N:F0}: {(flatVenues.TryGetValue(v, out var f) ? $"in {f} on LV95 only" : $"in {leafVenues[v]} on the leaf only")}");
         sb.AppendLine($"{pairs.Count} buildings paired; {alone} with shop units on LV95 have no twin on the leaves");
         foreach (var p in pairs)
         {
@@ -141,10 +159,11 @@ internal static class ShopLeafPairs
             Tell(sb, $"{p.Key} on LV95", p.Flat, one != null);
             if (own[p.Leaf].TryGetValue(p.Index, out var a)) Tell(sb, $"  leaf {LeafTileName.FileStem(leaves[p.Leaf].Id)}_{p.Index}, own seeds", a, one != null);
             if (seeded[p.Leaf].TryGetValue(p.Index, out var b)) Tell(sb, $"  leaf {LeafTileName.FileStem(leaves[p.Leaf].Id)}_{p.Index}, LV95 seeds", b, one != null);
+            if (classed[p.Leaf].TryGetValue(p.Index, out var c)) Tell(sb, $"  leaf {LeafTileName.FileStem(leaves[p.Leaf].Id)}_{p.Index}, LV95 seeds and classes", c, one != null);
         }
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
         File.WriteAllText(outPath, sb.ToString());
-        GD.Print(string.Join("\n", sb.ToString().Split('\n').Take(one != null ? 200 : 6)));
+        GD.Print(string.Join("\n", sb.ToString().Split('\n').Take(one != null ? 200 : 9)));
         GD.Print("RESULT shopleafpairs PASS");
         return 0;
     }
@@ -156,8 +175,26 @@ internal static class ShopLeafPairs
         var prints = BuildingFootprint.Compute(tile, Enumerable.Range(0, tile.Buildings.Count).ToArray(), roads, grid);
         var why = StreetShops.Why;
         StreetShops.Why = null;
-        string stem = LeafTileName.FileStem(id);
-        return prints.Where(fp => fp != null).ToDictionary(fp => fp!.Key.Index, fp => new Side(id, tile.Buildings[fp!.Key.Index], fp, why.GetValueOrDefault($"{stem}_{fp.Key.Index}", "no rule ran")));
+        string stem = $"{id.E}_{id.N}";
+        var map = BuildingTypes.For(tile);
+        return prints.Where(fp => fp != null).ToDictionary(fp => fp!.Key.Index, fp => new Side(id, tile.Buildings[fp!.Key.Index], fp, why.GetValueOrDefault($"{stem}_{fp.Key.Index}", "no rule ran"))
+            { Dining = map.DiningOf(fp.Key.Index).Count });
+    }
+
+    /// <summary>The flat tiles' settlement classes laid on a leaf's stand-in, cell by cell; its own where no tile read covers it.</summary>
+    private static SettlementClass[] FlatClasses(TileId leaf, SettlementMap own, Dictionary<TileId, SettlementMap> flat)
+    {
+        var cells = new SettlementClass[SettlementMap.Side * SettlementMap.Side];
+        for (int r = 0; r < SettlementMap.Side; r++)
+            for (int c = 0; c < SettlementMap.Side; c++)
+            {
+                float x = (c + 0.5f) * SettlementMap.CellM, z = (r + 0.5f) * SettlementMap.CellM;
+                var (e, n) = Lv95(leaf, x, z);
+                var id = TileId.FromLv95(e, n);
+                var (lx, lz) = id.Local(e, n);
+                cells[r * SettlementMap.Side + c] = flat.TryGetValue(id, out var map) ? map.At((float)lx, (float)lz) : own.At(x, z);
+            }
+        return cells;
     }
 
     /// <summary>What two plans of one building differ in, before the doors.</summary>
@@ -170,12 +207,13 @@ internal static class ShopLeafPairs
         if (Math.Abs(a.Print.Width - b.Print.Width) + Math.Abs(a.Print.Depth - b.Print.Depth) > 0.5f) { any = true; yield return "the plan's box"; }
         if (Math.Abs(a.Main.E - b.Main.E) + Math.Abs(a.Main.N - b.Main.N) > 1) { any = true; yield return "the main door's place"; }
         if (Math.Abs(a.Solid.FloorY - a.Solid.MinY - (b.Solid.FloorY - b.Solid.MinY)) > 0.05f) { any = true; yield return "the ground floor's level"; }
+        if (a.Dining != b.Dining) { any = true; yield return "the dining places held"; }
         if (!any) yield return "none of these";
     }
 
     private static void Tell(StringBuilder sb, string name, Side s, bool doors)
     {
-        sb.AppendLine(FormattableString.Invariant($"{name}: EGID {s.Solid.Egid} {s.Solid.Kind}, {s.Storeys.Count} storeys of {s.Storeys.Height:F2} m, floor {s.Solid.FloorY - s.Solid.MinY:F2} m over its base, plan {s.Print.Width:F1} x {s.Print.Depth:F1}, main door at {s.Main.E:F1},{s.Main.N:F1}, {s.Doors.Count} doors, {s.Units} units, {s.Fronts} fronts, glass {s.Glass:F1} m: {s.Rule}"));
+        sb.AppendLine(FormattableString.Invariant($"{name}: EGID {s.Solid.Egid} {s.Solid.Kind}, {s.Storeys.Count} storeys of {s.Storeys.Height:F2} m, floor {s.Solid.FloorY - s.Solid.MinY:F2} m over its base, plan {s.Print.Width:F1} x {s.Print.Depth:F1}, main door at {s.Main.E:F1},{s.Main.N:F1}, {s.Doors.Count} doors, {s.Units} units, {s.Fronts} fronts, {s.Dining} dining, glass {s.Glass:F1} m: {s.Rule}"));
         if (!doors) return;
         foreach (var d in s.Doors)
         {

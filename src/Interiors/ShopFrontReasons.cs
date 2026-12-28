@@ -124,7 +124,7 @@ internal static class ShopFrontReasons
         for (int i = 0; i < tiles.Length; i++)
         {
             var (id, tile, _, _) = tiles[i];
-            string stem = Terrain.Leaves.LeafTileName.FileStem(id);
+            string stem = $"{id.E}_{id.N}"; // as BuildingKey writes it, a leaf's stand-in too
             var map = BuildingTypes.For(tile);
             var prints = Prints(tiles[i], Enumerable.Range(0, tile.Buildings.Count).ToList());
             var unplaced = BuildingFootprint.UnplacedWhy.Keys.Select(k => k[..k.IndexOf('|')]).ToHashSet();
@@ -220,7 +220,7 @@ internal static class ShopFrontReasons
         var (id, tile, _, _) = at;
         var b = tile.Buildings[i];
         var map = BuildingTypes.For(tile);
-        string key = $"{Terrain.Leaves.LeafTileName.FileStem(id)}_{i}";
+        string key = $"{id.E}_{id.N}_{i}";
         string rule = StreetShops.Why?.GetValueOrDefault(key) ?? "no rule ran";
         var runs = streetFronts.GetValueOrDefault(key) ?? [];
         var left = fronts.ToList();
@@ -263,7 +263,7 @@ internal static class ShopFrontReasons
     {
         int i = fp.Key.Index;
         var b = at.Tile.Buildings[i];
-        string key = $"{Terrain.Leaves.LeafTileName.FileStem(at.Id)}_{i}";
+        string key = $"{at.Id.E}_{at.Id.N}_{i}";
         if (!doors.Any(d => d.Unit) || !streetFronts.TryGetValue(key, out var runs)) return;
         bool dining = map.DiningOf(i).Count > 0;
         var flats = InteriorGenerator.ApartmentTypeFor(fp, b.Kind, InteriorGenerator.Storeys(b).Count, false);
@@ -316,7 +316,7 @@ internal static class ShopFrontReasons
         })).ToArray();
         t.Ms = sw.Elapsed.TotalMilliseconds;
         var street = BuildingFootprint.StreetInFront(roads);
-        string stem = Terrain.Leaves.LeafTileName.FileStem(id);
+        string stem = $"{id.E}_{id.N}"; // as BuildingKey writes it, a leaf's stand-in too
         foreach (var d in doors)
         {
             if (d.Width <= 0) continue;
