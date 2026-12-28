@@ -87,7 +87,7 @@ public static class PlacesRules
 /// <param name="Agl">Height above the ground, metres; NaN when the ground there is unknown.</param>
 /// <param name="RideKind">The effective ride: the host's for a passenger, <see cref="PlacesRules.Aboard"/> on a deck or lift.</param>
 /// <param name="Out">Knocked out, dead or otherwise not counting (a Battle Royale round is the service's <c>Active</c>).</param>
-public readonly record struct PlacesBody(double E, double N, double Alt, float Agl, int RideKind, bool Out = false);
+public readonly record struct PlacesBody(double E, double N, double Alt, float Agl, int RideKind, bool Out = false, bool Boxed = false);
 
 /// <summary>One peer's discovery state between ticks: where it was, the jump anchor, the POIs in range last tick.</summary>
 public sealed class DiscoveryTracker

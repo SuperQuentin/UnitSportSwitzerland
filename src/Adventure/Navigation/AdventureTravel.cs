@@ -248,7 +248,7 @@ public partial class AdventureTravel : Node
         bool admin = IsAdmin?.Invoke(peer) ?? false;
         return new TravelAsk(Mode, admin, _adventure.Active(peer), _adventure.InMatch?.Invoke(peer) ?? false,
             body is { Out: true }, body is { } b && !TravelNetwork.MayTravelAs(b.RideKind), Racing?.Invoke(peer) ?? false,
-            p.Get(TravelBook.Section), to, sign, body?.E ?? double.NaN, body?.N ?? double.NaN, Now, Bank.Instance?.BalanceOf(peer) ?? 0);
+            p.Get(TravelBook.Section), to, sign, body?.E ?? double.NaN, body?.N ?? double.NaN, Now, Bank.Instance?.BalanceOf(peer) ?? 0, body?.Boxed ?? false);
     }
 
     /// <summary>
@@ -495,9 +495,12 @@ public partial class AdventureTravel : Node
     public (TravelRefusal Why, Fare Fare) Preview(Poi to, Poi? sign, GlobalPos at, bool down, bool driving)
     {
         var ask = new TravelAsk(Mode, Permissions.IsAdmin && Permissions.Online, AdventureLog.Adventuring, Permissions.InMatch,
-            down, driving, false, MyBook, to, sign, at.Lv95.E, at.Lv95.N, Now, Bank.Instance?.Balance ?? 0);
+            down, driving, false, MyBook, to, sign, at.Lv95.E, at.Lv95.N, Now, Bank.Instance?.Balance ?? 0, MyBox);
         return TravelNetwork.MayTravel(ask, Rules);
     }
+
+    /// <summary>Client: whether the local player is under a cardboard box (#3294), for the board's parcel fares.</summary>
+    public static bool MyBox => PlacesService.Instance?.BodyOf?.Invoke(Permissions.Online ? PlacesService.Instance.Multiplayer.GetUniqueId() : AdventureService.LocalPeer) is { Boxed: true };
 
     // ---- RPCs: client -> server ----------------------------------------------------------------------
 
