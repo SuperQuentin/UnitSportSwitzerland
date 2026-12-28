@@ -11,7 +11,11 @@ public static class CootTune
     public static AudioStreamWav Tune => _tune ??= Build();
     private static AudioStreamWav? _tune;
 
-    private static AudioStreamWav Build()
+    /// <summary>The same loop with its tune an octave up, for the soloist (<see cref="CootDance.SoloStart"/>).</summary>
+    public static AudioStreamWav Solo => _solo ??= Build(12);
+    private static AudioStreamWav? _solo;
+
+    private static AudioStreamWav Build(int up = 0)
     {
         // (MIDI note, beats): a bouncing tune over an oom-pah bass; -1 rests
         float[] lead =
@@ -28,6 +32,8 @@ public static class CootTune
             48, .5f, 55, .5f, 48, .5f, 55, .5f, 43, .5f, 50, .5f, 43, .5f, 50, .5f,
             43, .5f, 50, .5f, 43, .5f, 50, .5f, 48, .5f, 55, .5f, 48, .5f, -1, .5f,
         };
+        for (int i = 0; i < lead.Length; i += 2)
+            if (lead[i] >= 0) lead[i] += up;
         var mix = ChipTune.Render(Notes(lead), Notes(bass), Bpm);
         // cut the renderer's tail: the loop is exactly its sixteen beats
         Array.Resize(ref mix, (int)(16 * CootDance.Beat * Dsp.Rate));

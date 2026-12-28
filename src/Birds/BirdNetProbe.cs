@@ -266,7 +266,7 @@ public partial class BirdNetProbe : ChatProbe
 
     /// <summary>What makes two peers' dance one: each dancer's id, place in the ring and start.</summary>
     private static string Dance(BirdLife life) => string.Join(";", Dancers(life).Select(b =>
-        string.Create(CultureInfo.InvariantCulture, $"{b.Id}:{b.DanceIndex}/{b.DanceCount}:{b.DanceStart % 1024:F1}")));
+        string.Create(CultureInfo.InvariantCulture, $"{b.Id}{(b.DanceIndex == b.DanceSoloist ? "*" : "")}:{b.DanceIndex}/{b.DanceCount}:{b.DanceStart % 1024:F1}")));
 
     private static bool SameDance(string a, string b)
     {
@@ -283,6 +283,24 @@ public partial class BirdNetProbe : ChatProbe
 
     private static bool OnRing(BirdLife life) => Dancers(life).All(b =>
         Mathf.Abs(new Vector2(b.Node.GlobalPosition.X - b.DanceCentre.X, b.Node.GlobalPosition.Z - b.DanceCentre.Z).Length() - b.DanceRadius) < 0.3f);
+
+    /// <summary>Waits for the solo and checks it here: exactly one soloist, in the middle; returns its bird's id (0: none).</summary>
+    private async Task<int> WatchSolo(BirdLife life)
+    {
+        double Age() => Dancers(life).Count > 0 ? Net.ClockSync.SimNow - Dancers(life)[0].DanceStart : -1;
+        bool there = await Until(() => Age() >= CootDance.SoloStart + 3, 45);
+        var solo = Dancers(life).Where(b => b.DanceIndex == b.DanceSoloist).ToList();
+        bool middle = solo.Count == 1 && new Vector2(solo[0].Node.GlobalPosition.X - solo[0].DanceCentre.X, solo[0].Node.GlobalPosition.Z - solo[0].DanceCentre.Z).Length() < 0.4f;
+        Expect(there && middle, $"one soloist, alone in the middle ({solo.Count}, #{(solo.Count > 0 ? solo[0].Id : 0)}, {Age():F1} s in)");
+        return solo.Count == 1 ? solo[0].Id : 0;
+    }
+
+    /// <summary>After the solo, in the chase: every dancer, the soloist too, on the ring.</summary>
+    private async Task BackOnRing(BirdLife life)
+    {
+        double Age() => Dancers(life).Count > 0 ? Net.ClockSync.SimNow - Dancers(life)[0].DanceStart : -1;
+        Expect(await Until(() => Age() >= CootDance.SoloEnd + 0.5, 20) && OnRing(life), $"back on the ring for the chase ({Age():F1} s in)");
+    }
 
     /// <summary>Stands on the lake's beach, 28 m east of the course's start (the water begins at 40), looking east or west.</summary>
     private async Task Beach(FootPlayer me, BirdLife life, float north, bool east)
@@ -311,6 +329,10 @@ public partial class BirdNetProbe : ChatProbe
         Say("dance " + Dance(life));
         if (Dancers(life).FirstOrDefault() is { } first) await Snap(me, "coots", () => first.DanceCentre, 8f);
         if (!await Heard("B", "back", 40)) { Fail("B never came back"); return; }
+        int soloist = await WatchSolo(life);
+        Say("solo " + soloist);
+        await BackOnRing(life);
+        await Heard("B", "chase", 20);
         var dancers = Dancers(life);
         int gun = Enumerable.Range(0, Inventory.Size).FirstOrDefault(i => _items.Inventory[i].Id == ItemId.Shotgun, -1);
         if (gun < 0) { Fail("no shotgun"); return; }
@@ -348,6 +370,12 @@ public partial class BirdNetProbe : ChatProbe
         if (Dancers(life).FirstOrDefault() is { } first) await Snap(me, "coots", () => first.DanceCentre, 8f);
         var dancers = Dancers(life);
         Say("back");
+        int soloist = await WatchSolo(life);
+        Expect(await Heard("A", "solo", 30) && (_heard.LastOrDefault(l => l.Contains("PN A solo")) ?? "").Split(' ').Last() == soloist.ToString(CultureInfo.InvariantCulture),
+            $"the same soloist as A's (#{soloist})");
+        await BackOnRing(life);
+        Say("chase");
+        dancers = Dancers(life);
         Expect(await Heard("A", "fired", 30), "A fired");
         Expect(dancers.Count > 0 && await Until(() => dancers.All(b => !b.Dancing && b.State == Bird.Mode.Flying), 5), "the shot ended it here too and they fly");
         Say("done");

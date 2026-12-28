@@ -51,6 +51,34 @@ public partial class CootProbe : Node
 
     private Task Wait(double seconds) => Until(() => false, seconds);
 
+    /// <summary>
+    /// How far <paramref name="birds"/>' water lines are from the drawn water over <paramref name="seconds"/>, at worst,
+    /// hops left out; infinite when nothing could be measured.
+    /// </summary>
+    private async Task<float> OffWater(List<Bird> birds, double seconds)
+    {
+        float worst = 0f;
+        int seen = 0;
+        for (double t = 0; t < seconds; t += GetProcessDeltaTime())
+        {
+            await Frame();
+            foreach (var b in birds)
+            {
+                if (b.State != Bird.Mode.Swimming) continue;
+                if (b.Dancing)
+                {
+                    float age = (float)(Net.ClockSync.SimNow - b.DanceStart);
+                    float Hop(float at) => CootDance.Pose(at, b.DanceIndex, b.DanceCount, b.DanceRadius, b.DanceSoloist).Hop;
+                    if (Hop(age) > 0.003f || Hop(age - 0.05f) > 0.003f) continue;
+                }
+                if (!World.WaterField.TryLevelAt(b.Node.GlobalPosition, out float level)) return float.PositiveInfinity;
+                worst = Mathf.Max(worst, Mathf.Abs(b.WaterLine - level));
+                seen++;
+            }
+        }
+        return seen > 0 ? worst : float.PositiveInfinity;
+    }
+
     private List<Bird> Dancers() => _birds.Birds.Where(b => b.Dancing).ToList();
 
     public override async void _Ready()
@@ -83,6 +111,9 @@ public partial class CootProbe : Node
         Check(_birds.SpawnRaft(raft, 7), "a raft of 7 coots on the water");
         await Wait(3);
         Check(Dancers().Count == 0, "looking away, they only swim");
+        float off = await OffWater(_birds.Birds.ToList(), 1);
+        Check(off < 0.02f, $"swimming, their water lines are on the water (off by {off * 100:F1} cm)");
+        await Picture(_birds.Birds.Aggregate(Vector3.Zero, (sum, b) => sum + b.Node.GlobalPosition) / _birds.Birds.Count(), "swim");
 
         player.LookYaw = east;
         Check(await Until(() => Dancers().Count >= CootDance.MinRaft, 3), $"looking at them, they dance ({Dancers().Count})");
@@ -94,14 +125,29 @@ public partial class CootProbe : Node
             float Age() => (float)(Net.ClockSync.SimNow - began);
             Check(dancers.Count == 7 && first.DanceRadius > 0f, $"all seven, in a ring of {first.DanceRadius:F1} m");
             Check(await Until(() => _birds.TunePlaying, 1), "the tune plays");
-            foreach (var (age, name) in new[] { (9f, "bob"), (24.6f, "wings"), (31.5f, "chase"), (37.3f, "finale") })
+            float Out(Bird b) => new Vector2(b.Node.GlobalPosition.X - b.DanceCentre.X, b.Node.GlobalPosition.Z - b.DanceCentre.Z).Length();
+            var solos = dancers.Where(b => b.DanceIndex == b.DanceSoloist).ToList();
+            Check(solos.Count == 1 && dancers.All(b => b.DanceSoloist == first.DanceSoloist), $"one soloist (place {first.DanceSoloist})");
+            foreach (var (age, name) in new[] { (9f, "bob"), (24.6f, "wings"), (0f, "solo"), (39.5f, "chase"), (45.3f, "finale") })
             {
-                await Until(() => Age() >= age, 45);
-                float worst = dancers.Max(b => Mathf.Abs(new Vector2(b.Node.GlobalPosition.X - b.DanceCentre.X, b.Node.GlobalPosition.Z - b.DanceCentre.Z).Length() - b.DanceRadius));
+                if (name == "solo")
+                {
+                    if (solos.Count == 1) await Solo(player, solos[0], dancers, Age, Out);
+                    continue;
+                }
+                await Until(() => Age() >= age, 55);
+                float worst = dancers.Max(b => Mathf.Abs(Out(b) - b.DanceRadius));
                 Check(dancers.All(b => b.Dancing && b.State == Bird.Mode.Swimming) && worst < 0.1f, $"at {age:F0} s all on the ring (off by {worst:F2} m)");
+                // the finale is one hop after another: nothing to measure there
+                if (name != "finale")
+                {
+                    off = await OffWater(dancers, 0.6);
+                    Check(off < 0.02f, $"and on the water (off by {off * 100:F1} cm)");
+                }
                 await Picture(first.DanceCentre, name);
+                if (name == "wings") await FromTheBeach(player, first.DanceCentre);
             }
-            Check(await Until(() => Dancers().Count == 0, 10) && Age() is > 39.5f and < 41f, $"the dance ends after {Age():F1} s");
+            Check(await Until(() => Dancers().Count == 0, 10) && Age() is > CootDance.Duration - 0.5f and < CootDance.Duration + 1f, $"the dance ends after {Age():F1} s");
             Check(dancers.All(b => b.State == Bird.Mode.Swimming), "and they swim on");
             await Wait(5);
             Check(Dancers().Count == 0, "still looked at, they rest");
@@ -134,28 +180,97 @@ public partial class CootProbe : Node
             Check(await Until(() => dancers.All(b => !b.Dancing && b.State == Bird.Mode.Flying), 2), "walked up to, the whole raft flies");
         }
 
+        await Until(() => !ClipRecorder.Busy, 300);
         GD.Print(_ok ? "[coots] RESULT: ok" : "[coots] RESULT: FAILED");
         if (_ground.HasAnchor(player)) _ground.RemoveAnchor(player);
         GetTree().Quit(_ok ? 0 : 1);
     }
 
-    /// <summary>Windowed with a folder: the raft from a few metres, no HUD.</summary>
-    private async Task Picture(Vector3 centre, string name)
+    /// <summary>The solo: the soloist alone in the middle, the others still on the ring; a close-up of each of its four figures.</summary>
+    private async Task Solo(FootPlayer player, Bird soloist, List<Bird> dancers, Func<float> age, Func<Bird, float> fromCentre)
+    {
+        float face = soloist.DanceBaseYaw + CootDance.SoloFace(soloist.DanceCount);
+        // close, low and a little to the side of where it looks, inside the ring
+        Vector3 Eye(float side) => soloist.DanceCentre + new Vector3(Mathf.Sin(face + side), 0, Mathf.Cos(face + side)) * 0.95f;
+        var filming = _shots != null && DisplayServer.GetName() != "headless";
+        Camera3D? cam = null;
+        var hidden = new List<CanvasLayer>();
+        var was = GetViewport().GetCamera3D();
+        var water = soloist.DanceCentre;
+        void Look(float side)
+        {
+            if (cam == null) return;
+            cam.GlobalPosition = Eye(side) with { Y = water.Y + 0.3f };
+            cam.LookAt(water + Vector3.Up * 0.12f);
+        }
+        if (filming)
+        {
+            await Until(() => age() >= CootDance.SoloStart - 0.2f, 45);
+            cam = new Camera3D { Fov = 33f, Near = 0.02f, Attributes = new CameraAttributesPractical { DofBlurFarEnabled = true, DofBlurFarDistance = 1.5f, DofBlurFarTransition = 1.5f, DofBlurAmount = 0.06f } };
+            AddChild(cam);
+            water = soloist.DanceCentre;
+            if (World.WaterField.TryLevelAt(water, out float level)) water.Y = level;
+            Look(0.65f);
+            cam.MakeCurrent();
+            hidden = GetTree().Root.FindChildren("*", "CanvasLayer", true, false).OfType<CanvasLayer>().Where(l => l.Visible).ToList();
+            foreach (var l in hidden) l.Visible = false;
+            ClipRecorder.Film(GetTree(), "coot-solo");
+        }
+        foreach (var (at, name, side) in new[] { (30.25f, "shuffle", 0.65f), (32.35f, "pirouette", 0.65f), (33.75f, "run", 0.65f), (35.9f, "bow", 1.25f) })
+        {
+            await Until(() => age() >= at, 45);
+            await Frame();   // the birds posed at this age, not at the frame before a hitch
+            Check(soloist.Dancing && fromCentre(soloist) < 0.3f && dancers.All(b => b == soloist || Mathf.Abs(fromCentre(b) - b.DanceRadius) < 0.1f),
+                $"solo, {name}: the soloist in the middle ({fromCentre(soloist):F2} m), the others on the ring");
+            if (cam == null) continue;
+            // still pictures may move the camera; the film keeps one view after the last
+            Look(side);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            Save($"solo_{name}");
+            Look(0.65f);
+        }
+        float off = await OffWater(dancers, 0.2);
+        Check(off < 0.02f, $"and on the water (off by {off * 100:F1} cm)");
+        await Until(() => age() >= CootDance.SoloEnd + 0.3f, 45);
+        await Frame();
+        Check(dancers.All(b => Mathf.Abs(fromCentre(b) - b.DanceRadius) < 0.1f), "the soloist is back on the ring for the chase");
+        if (cam == null) return;
+        ClipRecorder.Cut();   // it encodes in the background; waited for before quitting
+        foreach (var l in hidden) l.Visible = true;
+        was?.MakeCurrent();
+        cam.QueueFree();
+    }
+
+    private void Save(string name)
+    {
+        var dir = ProjectSettings.GlobalizePath("res://" + _shots);
+        System.IO.Directory.CreateDirectory(dir);
+        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, $"coots_{name}.png"));
+    }
+
+    /// <summary>The raft as the player on the beach sees it, about 25 m off: their eye, the game's field of view.</summary>
+    private async Task FromTheBeach(FootPlayer player, Vector3 centre)
+    {
+        player.Visible = false;   // the camera is at its eyes: not inside its own head
+        await Picture(centre, "beach", player.GlobalPosition + Vector3.Up * 1.65f, 75f);
+        player.Visible = true;
+    }
+
+    /// <summary>Windowed with a folder: the raft, no HUD; from a few metres, or from <paramref name="eye"/>.</summary>
+    private async Task Picture(Vector3 centre, string name, Vector3? eye = null, float fov = 35f)
     {
         if (_shots == null || DisplayServer.GetName() == "headless") return;
         var was = GetViewport().GetCamera3D();
-        var cam = new Camera3D { Fov = 35f };
+        var cam = new Camera3D { Fov = fov };
         AddChild(cam);
-        cam.GlobalPosition = centre + new Vector3(-5.5f, 2.3f, 1.5f);
+        cam.GlobalPosition = eye ?? centre + new Vector3(-3.5f, 1.3f, 1f);
         cam.LookAt(centre + Vector3.Up * 0.2f);
         cam.MakeCurrent();
         var layers = GetTree().Root.FindChildren("*", "CanvasLayer", true, false).OfType<CanvasLayer>().Where(l => l.Visible).ToList();
         foreach (var l in layers) l.Visible = false;
         await Wait(0.15);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        var dir = ProjectSettings.GlobalizePath("res://" + _shots);
-        System.IO.Directory.CreateDirectory(dir);
-        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, $"coots_{name}.png"));
+        Save(name);
         foreach (var l in layers) l.Visible = true;
         was?.MakeCurrent();
         cam.QueueFree();

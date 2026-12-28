@@ -953,16 +953,18 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
             if (raft.Count < CootDance.MinRaft) continue;
             var centre = raft.Sum / raft.Count;
             bool faced = false;
+            var watcher = centre;
             foreach (var o in who)
-                faced |= o.OnFoot && CootDance.Faces(centre.X - o.Position.X, centre.Z - o.Position.Z, o.Look.X, o.Look.Z);
+                if (o.OnFoot && CootDance.Faces(centre.X - o.Position.X, centre.Z - o.Position.Z, o.Look.X, o.Look.Z))
+                    (faced, watcher) = (true, o.Position);
             _watches.TryGetValue(flock, out var watch);
             bool start = watch.Update(now, faced, step);
             _watches[flock] = watch;
-            if (start) StartDance(flock, centre, now);
+            if (start) StartDance(flock, centre, watcher, now);
         }
     }
 
-    private void StartDance(int flock, Vector3 centre, double now)
+    private void StartDance(int flock, Vector3 centre, Vector3 watcher, double now)
     {
         _dancers.Clear();
         foreach (var b in _birds)
@@ -976,9 +978,17 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
         // every spot on water: a smaller ring, or none (each dances where it is)
         for (int tries = 0; radius > 0f && !OnWater(centre, radius + 0.4f); tries++)
             radius = tries < 2 ? radius * 0.7f : 0f;
-        float baseYaw = Angle(_dancers[0]);
+        // a gap in the ring toward whoever looked, for the soloist to dance to them (CootDance.SoloFace); the
+        // dancers keep their order, the one nearest the first spot taking it
+        float baseYaw = Mathf.Atan2(watcher.X - centre.X, watcher.Z - centre.Z) - CootDance.SoloFace(n);
+        int first = 0;
+        for (int i = 1; i < n; i++)
+            if (Mathf.Abs(Mathf.AngleDifference(Angle(_dancers[i]), baseYaw)) < Mathf.Abs(Mathf.AngleDifference(Angle(_dancers[first]), baseYaw))) first = i;
         for (int i = 0; i < n; i++)
-            _dancers[i].StartDance(now, radius > 0f ? centre : _dancers[i].Node.GlobalPosition, baseYaw, radius, i, n);
+        {
+            var b = _dancers[(first + i) % n];
+            b.StartDance(now, radius > 0f ? centre : b.Node.GlobalPosition, baseYaw, radius, i, n);
+        }
         GD.Print($"[birds] coots dance: flock {flock}, {n} of them, ring {radius:F1} m");
     }
 
@@ -1019,13 +1029,14 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
         }
         if (_tune == null) AddChild(_tune = new AudioStreamPlayer3D { Name = "CootTune", Bus = SfxBus.Name, UnitSize = 9f, MaxDistance = TuneRange });
         _tune.GlobalPosition = dancer.DanceCentre + Vector3.Up * 0.3f;
-        if (_tune.Playing && Math.Abs(_tuneStart - dancer.DanceStart) < 0.5 && _tune.VolumeDb >= TuneDb) return;
+        double age = Math.Max(0, UnitSport.Net.ClockSync.SimNow - dancer.DanceStart);
+        var loop = age is >= CootDance.SoloStart and < CootDance.SoloEnd ? CootTune.Solo : CootTune.Tune;
+        if (_tune.Playing && _tune.Stream == loop && Math.Abs(_tuneStart - dancer.DanceStart) < 0.5 && _tune.VolumeDb >= TuneDb) return;
         _tuneStart = dancer.DanceStart;
-        _tune.Stream = CootTune.Tune;
+        _tune.Stream = loop;
         _tune.VolumeDb = TuneDb;
         _tune.PitchScale = Mathf.Clamp((float)Core.SimClock.Scale, 0.25f, 4f);
-        double age = Math.Max(0, UnitSport.Net.ClockSync.SimNow - _tuneStart);
-        _tune.Play((float)(age % CootTune.Tune.GetLength()));
+        _tune.Play((float)(age % loop.GetLength()));
     }
 
     /// <summary>The tune is playing (probes read it).</summary>
@@ -1241,7 +1252,7 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
     /// <summary>The state byte's top bit: a town bird (tame: it lets people come much closer).</summary>
     private const int TownBit = 0x80, DanceBit = 0x40;
     /// <summary>A dance's start crosses the wire modulo this, seconds: a float of the whole clock would lose the beat.</summary>
-    private const double DanceWrap = 1024;
+    internal const double DanceWrap = 1024;
 
     /// <summary>Client: the server's birds near us. A bird not seen before becomes a puppet.</summary>
     public void ApplySnapshot(byte[] data)
@@ -1275,7 +1286,7 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
             if (age > DanceWrap / 2) age -= DanceWrap;
             int place = (int)raw.Z;
             if (state == Bird.Mode.Swimming && (!b.Dancing || Math.Abs(b.DanceStart - (now - age)) > 0.5))
-                b.StartDance(now - age, p, yaw, raw.Y, place / 256, place % 256);
+                b.StartDance(now - age, p, yaw, raw.Y, place / 256, place % 256, raw.X);
             b.ApplyNet(state, b.Node.GlobalPosition, b.Yaw, Vector3.Zero);
         }
     }
@@ -1580,12 +1591,15 @@ public sealed class Bird
     public float DanceRadius { get; private set; }
     public int DanceIndex { get; private set; }
     public int DanceCount { get; private set; }
+    /// <summary>The place in the ring of this dance's soloist (the same for all its dancers, on every peer).</summary>
+    public int DanceSoloist { get; private set; }
 
     private Vector3 _danceCentre, _danceFrom;
     private float _danceYaw, _danceFromYaw, _pitch, _roll;
     private bool _danceWings;
 
-    public void StartDance(double start, Vector3 centre, float baseYaw, float radius, int index, int count)
+    /// <param name="startKey">On a client, the start as the snapshot carried it; null on the authority.</param>
+    public void StartDance(double start, Vector3 centre, float baseYaw, float radius, int index, int count, float? startKey = null)
     {
         Dancing = true;
         DanceStart = start;
@@ -1594,6 +1608,8 @@ public sealed class Bird
         DanceRadius = radius;
         DanceIndex = index;
         DanceCount = count;
+        // the start exactly as BirdNet's snapshot writes it: the same float on the server and every client
+        DanceSoloist = CootDance.Soloist(startKey ?? (float)Mathf.PosMod(start, BirdLife.DanceWrap), count);
         _danceFrom = Node.GlobalPosition;
         _danceFromYaw = _yaw;
     }
@@ -1603,6 +1619,7 @@ public sealed class Bird
         Dancing = false;
         _pitch = _roll = 0f;
         _danceWings = false;
+        _lifted = false;
     }
 
     /// <summary>Where the dance puts this bird now, easing in from where it was; returns the wings' flap. Ends the dance when it is over.</summary>
@@ -1610,13 +1627,16 @@ public sealed class Bird
     {
         float age = (float)(Net.ClockSync.SimNow - DanceStart);
         if (age >= CootDance.Duration) { StopDance(); return 0f; }
-        var step = CootDance.Pose(age, DanceIndex, DanceCount, DanceRadius);
+        var step = CootDance.Pose(age, DanceIndex, DanceCount, DanceRadius, DanceSoloist);
         var spot = _danceCentre;
         float ring = _danceYaw + step.Angle;
-        spot += new Vector3(Mathf.Sin(ring), 0, Mathf.Cos(ring)) * DanceRadius;
+        float face = _danceYaw + CootDance.SoloFace(DanceCount);
+        spot += new Vector3(Mathf.Sin(ring), 0, Mathf.Cos(ring)) * (DanceRadius * step.Reach)
+            + new Vector3(Mathf.Cos(face), 0, -Mathf.Sin(face)) * step.Side;
         float blend = CootDance.Smooth(age / CootDance.Gather);
         p = _danceFrom.Lerp(spot, blend);
-        p.Y = life.Ground(p) + 0.12f - _parts.SwimDepth + step.Hop * blend;
+        p.Y = SwimY(life, p) + step.Hop * blend;
+        _lifted = step.Hop * blend > 0.04f;   // clear of the water: its feet show
         _yaw = Mathf.LerpAngle(_danceFromYaw, _danceYaw + step.Yaw, CootDance.Smooth(age / 1.5f));
         _pitch = step.Pitch;
         _roll = step.Roll;
@@ -1648,6 +1668,19 @@ public sealed class Bird
     private Vector3 _velocity, _anchor, _walkTo;
     private float _phase, _timer, _flee, _yaw, _angle, _radius, _spin, _seed;
     private BirdLife _life = null!;
+    private readonly MeshInstance3D? _body;
+    private bool _afloat, _lifted;
+
+    /// <summary>
+    /// Where a swimmer's origin goes (#3290): its water line, <see cref="BirdMesh.Parts.SwimDepth"/> up, on the water.
+    /// Drawn: on the waves as they are now. A headless server's bird: the still level (<see cref="BirdLife.Ground"/>),
+    /// which is all a bird nobody sees needs, and cheap for hundreds of them.
+    /// </summary>
+    private float SwimY(BirdLife life, Vector3 p) =>
+        (!life.Headless && World.WaterField.TryLevelAt(p, out float level) ? level : life.Ground(p)) - _parts.SwimDepth;
+
+    /// <summary>The altitude of the water line on the model, now (probes).</summary>
+    public float WaterLine => Node.GlobalPosition.Y + _parts.SwimDepth;
 
     /// <param name="visual">False on the dedicated server: a bare node, no meshes to keep in step.</param>
     public Bird(BirdSpecies species, float seed, bool visual = true)
@@ -1657,7 +1690,7 @@ public sealed class Bird
         _parts = BirdMesh.Get(species);
         Node = new Node3D { Name = "Bird" };
         if (!visual) return;
-        Node.AddChild(new MeshInstance3D { Mesh = _parts.Body, MaterialOverride = BirdMesh.Material });
+        Node.AddChild(_body = new MeshInstance3D { Mesh = _parts.Body, MaterialOverride = BirdMesh.Material });
         _wingA = Wing(_parts.WingA, out _signA);
         _wingB = Wing(_parts.WingB, out _signB);
     }
@@ -1732,7 +1765,7 @@ public sealed class Bird
                 _velocity = new Vector3(Mathf.Sin(_yaw), 0, Mathf.Cos(_yaw)) * Cruise;
                 break;
             case Mode.Swimming:
-                at.Y += 0.12f - _parts.SwimDepth;
+                at.Y = SwimY(life, at);
                 break;
         }
         _walkTo = at;
@@ -1788,7 +1821,6 @@ public sealed class Bird
         target.Y = State switch
         {
             Mode.Ground or Mode.Dead => ground,
-            Mode.Swimming => ground + 0.12f - _parts.SwimDepth,
             Mode.Falling => Mathf.Max(target.Y, ground),
             _ => target.Y,
         };
@@ -1804,6 +1836,7 @@ public sealed class Bird
             Mode.Falling => Mathf.Sin(_phase * 0.5f) * 0.5f,
             _ => 0f,
         };
+        if (State == Mode.Swimming) p.Y = SwimY(_life, p);   // on this client's waves, not smoothed behind them
         Node.GlobalPosition = p;
         Pose(flap);
     }
@@ -1881,7 +1914,7 @@ public sealed class Bird
                 _timer -= dt;
                 if (_timer < 0) { _timer = 4f + 6f * Hash(p.X); _yaw += (Hash(p.Z) - 0.5f) * 1.5f; }
                 p += new Vector3(Mathf.Sin(_yaw), 0, Mathf.Cos(_yaw)) * 0.3f * dt;
-                p.Y = life.Ground(p) + 0.12f - _parts.SwimDepth;
+                p.Y = SwimY(life, p);
                 break;
             case Mode.Flying:
             {
@@ -1983,6 +2016,8 @@ public sealed class Bird
 
     private void Pose(float flap)
     {
+        bool afloat = State == Mode.Swimming && !_lifted;
+        if (afloat != _afloat && _body != null) _body.Mesh = (_afloat = afloat) ? _parts.Afloat : _parts.Body;
         bool wings = _danceWings || State is Mode.Flying or Mode.Soaring or Mode.Hovering or Mode.Falling;
         if (_wingA != null && _wingB != null)
         {
@@ -1995,8 +2030,17 @@ public sealed class Bird
         var basis = new Basis(Vector3.Up, _yaw + Mathf.Pi);
         if (State == Mode.Soaring) basis *= new Basis(Vector3.Back, -0.35f);
         if (State == Mode.Dead) basis *= new Basis(Vector3.Back, Mathf.Pi * 0.5f);
-        if (Dancing) basis *= new Basis(Vector3.Right, _pitch) * new Basis(Vector3.Back, _roll);
-        Node.Basis = basis;
+        var tilt = Basis.Identity;
+        if (Dancing) tilt = new Basis(Vector3.Right, _pitch) * new Basis(Vector3.Back, _roll);
+        Node.Basis = basis * tilt;
+        // a dancer dips and rocks about its water line, not about its feet, which would push its front under
+        if (_body != null && _wingA != null && _wingB != null)
+        {
+            var water = new Vector3(0, _parts.SwimDepth, 0);
+            var shift = tilt.Transposed() * water - water;
+            _body.Position = shift;
+            _wingA.Position = _wingB.Position = _parts.Shoulder + shift;
+        }
     }
 
     private float Hash(float x) => Mathf.PosMod(Mathf.Sin(x * 12.9898f + _seed * 78.233f) * 43758.547f, 1f);

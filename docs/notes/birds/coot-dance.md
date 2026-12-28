@@ -2,7 +2,7 @@
 
 - **Trigger (authority: dedicated server, or the game offline; `BirdLife.CheckDances`, 10 Hz)**: a player on
   foot within 45 m horizontally, looking within 35 degrees of a raft (3+ Eurasian Coots of one flock, `Swimming`,
-  within 15 m of their middle) for 0.6 s. 40 s of dance, then 3 minutes' rest for that flock (also from the moment
+  within 15 m of their middle) for 0.6 s. 48 s of dance, then 3 minutes' rest for that flock (also from the moment
   one is broken off). The numbers and rules are in `CootDance` (plain C#, `CootDanceTests`).
 - **Look**: offline the camera's direction. Online `FootPlayer.NetLook` (the camera's heading in 64ths, on
   change): in third person the body keeps its heading while the view turns, so `NetYaw` would not do.
@@ -13,6 +13,14 @@
 - **Choreography** (`CootDance.Pose(age, index, count, radius)`, 120 bpm): swim in 5 s, head-low rocking, pivots,
   wings arched and beating in turns, a chase round the ring, a finale with raised wings and hops, then turned
   outward to swim on. Only the body and wing nodes move (`Bird.Dance`/`Pose`): no mesh rebuild, no allocation.
+- **The solo** (29-37 s, one loop of the tune): one dancer glides to the middle and does four figures of three
+  beats each (side-to-side shuffle with looks, double pirouette wings high, a reared-up run on the water, a held
+  bow), then back for the chase; the others stay on the ring, wings folded, bobbing. Who: `CootDance.Soloist`
+  hashes the start exactly as the snapshot carries it (the same float bits everywhere) with the count, so no extra
+  wire. The ring is turned at the start so that a gap faces whoever looked: the soloist dances to them.
+- **Swimmers' waterline** (every swimming bird, `Bird.SwimY`): origin = water - `SwimDepth`; drawn birds ride the
+  waves (`WaterField.TryLevelAt`), a headless server's stay on the still level. The old `+ 0.12` dated from before
+  the water layer (water was paint on the terrain) and lifted every swimmer clear of it.
 - **Bolder while dancing**: flush at 5 m (16 m swimming). A flush or a kill of one dancer flushes the whole raft
   (`BreakDance`).
 - **Wire** (protocol 132): the snapshot's state byte bit 0x40 says dancing; such a bird's position, yaw and
@@ -21,5 +29,5 @@
 - **Tune** (`CootTune`, original 8 s chip loop, in the sound player by itself): one positional player, at the
   nearest dancing raft within 60 m, started at the dance's age, faded out after.
 - **Checks**: `--cootcheck[,dir] --world fixture --chunks fixture:lake` (offline; windowed with a folder saves
-  pictures); `tools/cootnetcheck.sh` (server + two clients on the lake fixture, server flag `--cootraft dx,dz`:
+  pictures and close-ups of the solo; add `--clip-hq` and the engine flag `--fixed-fps 30` for a GIF of it in `test_output/clips/coot-solo.gif`); `tools/cootnetcheck.sh` (server + two clients on the lake fixture, server flag `--cootraft dx,dz`:
   same dance on both, a client back mid-dance, a shot).

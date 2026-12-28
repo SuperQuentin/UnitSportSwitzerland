@@ -76,6 +76,44 @@ public class CootDanceTests
         }
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(7)]
+    [InlineData(20)]
+    public void One_dancer_solos_in_the_middle_and_is_back_for_the_chase(int count)
+    {
+        int solo = CootDance.Soloist(517.25f, count);
+        Assert.InRange(solo, 0, count - 1);
+        Assert.Equal(solo, CootDance.Soloist(517.25f, count));
+        float radius = CootDance.RingRadius(count);
+        for (int i = 0; i < count; i++)
+        {
+            var mid = CootDance.Pose(CootDance.SoloStart + 3f, i, count, radius, solo);
+            Assert.Equal(i == solo ? 0f : 1f, mid.Reach, 3);
+            if (i != solo) Assert.False(mid.Wings);
+            Assert.Equal(1f, CootDance.Pose(CootDance.SoloEnd, i, count, radius, solo).Reach, 3);
+        }
+    }
+
+    [Fact]
+    public void Different_dances_pick_different_soloists() =>
+        Assert.True(Enumerable.Range(0, 40).Select(i => CootDance.Soloist(i * 25.3f, 7)).Distinct().Count() > 3);
+
+    [Fact]
+    public void The_soloist_moves_without_jumps()
+    {
+        const float dt = 1f / 60f;
+        var before = CootDance.Pose(CootDance.SoloStart, 0, 7, 1f, 0);
+        for (float t = CootDance.SoloStart + dt; t <= CootDance.SoloEnd; t += dt)
+        {
+            var now = CootDance.Pose(t, 0, 7, 1f, 0);
+            Assert.True(MathF.Abs(now.Reach - before.Reach) < 0.04f, $"reach at {t}");
+            Assert.True(MathF.Abs(now.Side - before.Side) < 0.04f, $"side at {t}");
+            Assert.True(MathF.Abs(now.Hop - before.Hop) < 0.04f, $"hop at {t}");
+            before = now;
+        }
+    }
+
     [Fact]
     public void The_same_moment_is_the_same_pose() => Assert.Equal(CootDance.Pose(23.7f, 3, 7, 1.2f), CootDance.Pose(23.7f, 3, 7, 1.2f));
 }

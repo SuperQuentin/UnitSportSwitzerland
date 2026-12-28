@@ -8,7 +8,9 @@ namespace UnitSport.Birds;
 /// </summary>
 public static class CootDance
 {
-    public const float Duration = 40f, Cooldown = 180f;
+    public const float Duration = 48f, Cooldown = 180f;
+    /// <summary>Between the wings and the chase one dancer dances alone in the middle: one loop of the tune.</summary>
+    public const float SoloStart = 29f, SoloEnd = 37f;
     /// <summary>A person on foot this close (horizontally) and facing the raft sets it off.</summary>
     public const float Range = 45f;
     /// <summary>cos 35°: how far off the look direction the raft may be.</summary>
@@ -59,16 +61,28 @@ public static class CootDance
     /// <summary>
     /// One dancer at one moment. <see cref="Angle"/> is where on the ring it is and <see cref="Yaw"/> where it looks
     /// (both relative to the ring's base yaw); pitch below zero is head down; wings show only when <see cref="Wings"/>,
-    /// raised by <see cref="Flap"/> radians.
+    /// raised by <see cref="Flap"/> radians. <see cref="Reach"/> is how far out from the centre it is, in ring radii, and
+    /// <see cref="Side"/> a step to its side, metres (the soloist's, across <see cref="SoloFace"/>).
     /// </summary>
-    public readonly record struct Step(float Angle, float Yaw, float Pitch, float Roll, float Hop, bool Wings, float Flap);
+    public readonly record struct Step(float Angle, float Yaw, float Pitch, float Roll, float Hop, bool Wings, float Flap,
+        float Reach = 1f, float Side = 0f);
 
-    public static Step Pose(float t, int index, int count, float radius)
+    /// <summary>
+    /// Which dancer is the soloist, from the dance's start exactly as the snapshot carries it (a float, so every peer
+    /// gets the same bits) and the number of dancers: nothing more on the wire.
+    /// </summary>
+    public static int Soloist(float startKey, int count) =>
+        count > 0 ? (int)((unchecked((uint)BitConverter.SingleToInt32Bits(startKey) * 2654435761u) >> 16) % (uint)count) : 0;
+
+    /// <summary>Where the soloist looks (relative to the ring's base yaw): out through the gap between two dancers.</summary>
+    public static float SoloFace(int count) => -MathF.PI / Math.Max(count, 1);
+
+    public static Step Pose(float t, int index, int count, float radius, int soloist = -1)
     {
         t = Math.Clamp(t, 0f, Duration);
         float slot = Tau * index / Math.Max(count, 1);
         // the ring makes one turn in the chase, and is back on its spots after it
-        float turn = Tau * Smooth((t - 29f) / 6f);
+        float turn = Tau * Smooth((t - SoloEnd) / 6f);
         float angle = radius > 0f ? slot + turn : slot;
         float inward = angle + MathF.PI;
         float beats = t / Beat;
@@ -104,7 +118,13 @@ public static class CootDance
             pitch = mine ? 0.15f * bob : -0.35f;
             hop = mine ? 0.05f * bob : 0f;
         }
-        else if (t < 35f)
+        else if (t < SoloEnd)
+        {
+            if (index == soloist) return Solo(t - SoloStart, angle, inward, SoloFace(count));
+            // the audience: looking at it, bobbing softly, wings folded
+            pitch = -0.1f * bob;
+        }
+        else if (t < 43f)
         {
             // the chase round the ring, wings arched, head low
             yaw = angle + MathF.PI * 0.5f;
@@ -124,6 +144,65 @@ public static class CootDance
             yaw = inward + MathF.PI * (1f - settle);   // turns out of the ring, to swim on
         }
         return new Step(angle, yaw, pitch, roll, hop, wings, flap);
+    }
+
+    /// <summary>
+    /// The soloist, <paramref name="s"/> seconds into its eight: a second to the middle, four figures of three beats
+    /// (shuffle, double pirouette, a run on the water, a bow), a second back to its spot.
+    /// </summary>
+    private static Step Solo(float s, float angle, float inward, float face)
+    {
+        float yaw = face, pitch = 0f, roll = 0f, hop = 0f, flap = 0f, reach = 0f, side = 0f;
+        bool wings = false;
+        if (s < 1f)
+        {
+            float k = Smooth(s);
+            reach = 1f - k;
+            yaw = inward + MathF.IEEERemainder(face - inward, Tau) * k;
+            pitch = -0.2f * k;
+        }
+        else if (s < 2.5f)
+        {
+            // side to side, a beat each way, head low, with a sharp look to the side it goes
+            float swing = MathF.Sin((s - 1f) / Beat * MathF.PI);
+            side = 0.18f * swing;
+            yaw = face + 0.9f * Math.Clamp(3f * swing, -1f, 1f);
+            pitch = -0.35f;
+            roll = -0.2f * swing;
+        }
+        else if (s < 4f)
+        {
+            // two full turns, wings held high
+            float u = (s - 2.5f) / 1.5f;
+            yaw = face + 2f * Tau * Smooth(u);
+            wings = true;
+            flap = 1.1f;
+            pitch = 0.15f * MathF.Sin(u * MathF.PI);
+            hop = 0.02f * MathF.Sin(u * MathF.PI);
+        }
+        else if (s < 5.5f)
+        {
+            // reared up and pattering across the water, wings racing: a coot's run
+            float u = (s - 4f) / 1.5f, up = Smooth(MathF.Min(u, 1f - u) * 5f);
+            wings = true;
+            flap = 0.55f + 0.7f * MathF.Sin(s * Tau * 5f);
+            pitch = 0.95f * up;
+            hop = (0.05f + 0.015f * MathF.Abs(MathF.Sin(s * Tau * 4f))) * up;
+            roll = 0.14f * MathF.Sin(s * Tau * 4f) * up;
+            side = 0.05f * MathF.Sin(s * Tau * 2f) * up;
+        }
+        else
+        {
+            // a deep bow with wings spread, held; then back out to its spot, up again on the way
+            float down = Smooth((s - 5.5f) / 0.5f), back = Smooth(s - 7f);
+            pitch = -0.6f * down * (1f - back);
+            hop = 0.03f * down * (1f - back);
+            wings = s < 7.4f;
+            flap = 0.45f;
+            reach = back;
+            yaw = face + MathF.IEEERemainder(inward - face, Tau) * back;
+        }
+        return new Step(angle, yaw, pitch, roll, hop, wings, flap, reach, side);
     }
 
     /// <summary>Smoothstep over 0..1.</summary>

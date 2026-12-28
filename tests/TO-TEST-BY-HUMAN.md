@@ -17,6 +17,7 @@ On a real lake with coots (or `--world fixture --chunks fixture:lake`), on foot 
 - [ ] VR headset: looking at them with your head sets it off; no nausea or odd scale
 - [ ] A real-size region (Léman, Zurichsee): natural flocks are tight enough to count as a raft, and the ring stays off piers, boats and the shore
 - [ ] Two players on a real server: both see the same moves at the same moment
+- [ ] Watch from the shore to the end → about 30 s in one coot dances alone in the middle (shuffle, double spin, a run on the water, a bow), facing you: readable at 20 m? The tune brightens with it
 
 ## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
 
