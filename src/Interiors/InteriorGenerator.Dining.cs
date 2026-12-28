@@ -210,7 +210,8 @@ public static partial class InteriorGenerator
 
     /// <summary>
     /// Walls up guest room <paramref name="gi"/>'s doors and arches into rooms not its venue's (<paramref name="ours"/>
-    /// false), both sides and the leaf, where that room is still reached without the guest room.
+    /// false), both sides and the leaf, where that room is still reached without the guest room, and the guest room without
+    /// that door: once a big one is cut, its street doorway may be in another part (#3236).
     /// </summary>
     private static void SealOff(InteriorLayout l, List<RoomPlan> rooms, int gi, Func<int, bool> ours)
     {
@@ -222,7 +223,7 @@ public static partial class InteriorGenerator
             var back = rooms[other].Openings.FirstOrDefault(b => b.Other == gi && b.Side == Opposite(o.Side) && Math.Abs(b.Center - o.Center) < 0.01f);
             rooms[gi].Openings.Remove(o);
             if (back != null) rooms[other].Openings.Remove(back);
-            if (ReachedWithout(rooms, other, gi))
+            if (ReachedWithout(rooms, other, gi) && ReachedWithout(rooms, gi, -1))
             {
                 l.InnerDoors.RemoveAll(d => d.Floor == f && Math.Abs(d.Center - o.Center) < 0.01f
                     && (d.Room == gi && d.Side == o.Side || d.Room == other && d.Side == Opposite(o.Side)));
@@ -574,7 +575,7 @@ public static partial class InteriorGenerator
     /// Walls a strip <paramref name="deep"/> m off room <paramref name="ri"/>'s wall <paramref name="side"/> into
     /// a new room of <paramref name="type"/>: the openings on that wall and on the side walls past the cut
     /// go with it (and what they open onto points at it), windows the cut crosses go. Returns the new
-    /// room's index, or −1 (and nothing changed) when the cut would cross a door. The two are not joined:
+    /// room's index, or −1 (and nothing changed) when the cut would cross a door or a stair. The two are not joined:
     /// the caller opens the doors it wants.
     /// </summary>
     private static int Carve(InteriorLayout l, List<RoomPlan> rooms, int ri, Side side, float deep, RoomType type)
@@ -595,6 +596,10 @@ public static partial class InteriorGenerator
             if (o.Side == side || o.Side == Opposite(side)) continue;
             if (o.Center - o.Width / 2 - 0.15f < cut && o.Center + o.Width / 2 + 0.15f > cut && o.Kind != OpeningKind.Window) return -1;
         }
+        // nor through a stair standing in the room, or the opening one comes up by (a house's hall made the guest room, #3236)
+        bool Crossed(RectPlan a) => a.X1 > r.X0 + 0.01f && a.X0 < r.X1 - 0.01f && a.Z1 > r.Z0 + 0.01f && a.Z0 < r.Z1 - 0.01f
+            && (side is Side.Front or Side.Back ? a.Z0 < cut - 0.01f && a.Z1 > cut + 0.01f : a.X0 < cut - 0.01f && a.X1 > cut + 0.01f);
+        if (floor >= 0 && (l.Floors[floor].AllFlights().Any(f => Crossed(f.Area())) || l.Floors[floor].Holes.Any(Crossed))) return -1;
         var k = new RoomPlan { Type = type, Unit = r.Unit, Span = r.Span, Clear = r.Clear };
         (k.X0, k.Z0, k.X1, k.Z1) = (r.X0, r.Z0, r.X1, r.Z1);
         switch (side)
