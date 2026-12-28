@@ -146,6 +146,9 @@ public static class CubeBuildingStage
         var writer = new LeafWriter(dir, manifest.BundleLevel, LeafKinds.BuildingsStage);
         // the size of the place from the register (#3141): a small place's dense core is a village's on the leaves
         var placeSize = settlementTiles != null && gwr != null ? PlaceSize.Load(gwr) : null;
+        // the place's size also sets how much of a merged roof old houses need to keep it old (#3151)
+        if (extractor != null && placeSize != null)
+            extractor.SmallPlace = (e, n) => placeSize.Within(e, n) < Settlement.TownFromDwellings;
         var settlement = settlementTiles != null ? new FlatSettlement(settlementTiles, placeSize) : null;
         Console.WriteLine($"cube buildings: {wanted.Count} leaves in {driver.Frames.Count} frames, margin {margin} m; setup {sw.Elapsed.TotalSeconds:F1} s");
 

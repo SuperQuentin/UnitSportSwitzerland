@@ -101,6 +101,13 @@ public static class SolidRecord
     public const double OldShare = 0.5;
 
     /// <summary>
+    /// And in a small place (fewer dwellings within <see cref="Settlement.PlaceRadiusM"/> than <see cref="Settlement.TownFromDwellings"/>,
+    /// #3142), where a village's merged rows hold an old house in a third of them: Saillon's old town (0.36), Riddes (0.38), and no
+    /// more town blocks than at a half over the r7 boxes.
+    /// </summary>
+    public const double OldShareSmallPlace = 0.35;
+
+    /// <summary>
     /// The oldest standing dwelling from before 1919 under the solid's roof (#3151), of <paramref name="near"/>; null where none
     /// is. <paramref name="share"/> is what such dwellings cover of the footprint area of every standing record under the roof
     /// (by count where no record has an area). swisstopo merges a row into one solid and one record speaks for it

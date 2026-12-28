@@ -35,8 +35,8 @@ public sealed class BuildingExtractor
     /// <summary>The solids a house from before 1919 under their roof made old (#3151; the log).</summary>
     public int MadeOld { get; private set; }
 
-    /// <summary>The share of the roof's register footprint old houses cover at least to make it old (<see cref="SolidRecord.OldShare"/>).</summary>
-    public double OldShare { get; init; } = SolidRecord.OldShare;
+    /// <summary>Whether an LV95 point is in a small place (<see cref="SolidRecord.OldShareSmallPlace"/>); null: every place is a town's.</summary>
+    public Func<double, double, bool>? SmallPlace { get; set; }
 
     /// <summary>Where each solid with an old house under it is written, one CSV row (solid, record, old house, E, N, share, box area, year, period, made old); null: nowhere.</summary>
     public TextWriter? OldUnderLog { get; set; }
@@ -300,7 +300,7 @@ public sealed class BuildingExtractor
         bool saysOld = year is > 1 and < SolidRecord.OldBefore || year is null or 0 && _periods.GetValueOrDefault(says?.Egid ?? 0) == SolidRecord.OldPeriod;
         if (match != null && !saysOld && SolidRecord.OldestUnder(rings.ConvertAll(r => r.Xyz), near, egid => _periods.GetValueOrDefault(egid), out var share) is { } old)
         {
-            bool made = share >= OldShare;   // the property: SolidRecord.OldShare unless set
+            bool made = share >= (SmallPlace?.Invoke(cE, cN) == true ? SolidRecord.OldShareSmallPlace : SolidRecord.OldShare);
             OldUnderLog?.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"{match.Egid},{says?.Egid},{old.Egid},{cE:F0},{cN:F0},{share:F3},{(maxE - minE) * (maxN - minN):F0},{says?.Year},{_periods.GetValueOrDefault(says?.Egid ?? 0)},{(made ? 1 : 0)}"));
             if (made)
