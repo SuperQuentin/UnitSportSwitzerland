@@ -25,6 +25,10 @@ public static class OpenParkLeaves
     private const double Head = 3;
     /// <summary>Kept free beside a street, a wall, a post and a trunk.</summary>
     private const double Kerb = 0.3, Wall = 0.3, Post = 0.4, Trunk = 0.8;
+    /// <summary>A place with its share of the aisles, m2, and how much of a car park has to be marked to be left as it is.</summary>
+    private const double Each = 28, Enough = 0.5;
+    /// <summary>The aisle before a bay.</summary>
+    private const float Aisle = 6;
 
     // ---- as a leaf is read -----------------------------------------------------------------------
 
@@ -111,7 +115,7 @@ public static class OpenParkLeaves
 
     // ---- found as a region is read ---------------------------------------------------------------
 
-    /// <summary>The rows of a region folder's airport: of every open car park no bay is in yet.</summary>
+    /// <summary>The rows of a region folder's airport: of every open car park nobody marked, or only a corner of.</summary>
     /// <param name="laid">A leaf's streets as the lanes to the kerbs leave them.</param>
     public static List<SiteParkLot> Find(AirportSite site, LeafStore leaves, Func<CubeKey, RoadTile?> laid)
     {
@@ -147,7 +151,16 @@ public static class OpenParkLeaves
         var (bays, bars, walls) = (new List<SitePoint>(), new List<Bar>(), new List<(SitePoint, SitePoint, SitePoint, double)>());
         if (laid(key) is { } tile)
         {
-            bays.AddRange(tile.Parking.Select(b => P(b.X, b.Y, b.Z).At));
+            foreach (var b in tile.Parking)
+            {
+                // it keeps its place, and one of a lot its aisle, which it stands with its nose to
+                bool kerb = (b.Flags & ParkingBayFlags.Kerbside) != 0;
+                var nose = new Vector3(-MathF.Sin(b.Heading), 0, -MathF.Cos(b.Heading));
+                var (at, half) = (new Vector3(b.X, b.Y, b.Z), b.Width / 2);
+                var (tail, front) = (at - nose * (b.Depth / 2 - half), at + nose * (b.Depth / 2 - half + (kerb ? 0 : Aisle)));
+                bars.Add(new(P(tail.X, tail.Y, tail.Z).At, P(front.X, front.Y, front.Z).At, half, P(b.X, b.Y, b.Z).Up, false));
+                if (!kerb) bays.Add(P(b.X, b.Y, b.Z).At);
+            }
             foreach (var s in tile.Segments)
             {
                 if ((s.Flags & RoadFlags.Tunnel) != 0) continue;
@@ -188,7 +201,7 @@ public static class OpenParkLeaves
         private readonly List<(SitePoint A, SitePoint B, SitePoint C, double Low)> _walls;
         private readonly List<ForecourtShape> _decks;
 
-        /// <summary>Somebody painted its bays already.</summary>
+        /// <summary>Somebody painted its bays already, most of them.</summary>
         public bool Marked { get; }
 
         public Place(AirportSite site, LeafStore leaves, Func<CubeKey, RoadTile?> laid, Dictionary<CubeKey, Leaf> held, SiteArea area)
@@ -200,7 +213,7 @@ public static class OpenParkLeaves
                 for (double y = y0; y < y1 + Reach; y += Reach) keys.Add(KeyAt(new(Math.Min(x, x1), Math.Min(y, y1))));
             foreach (var key in keys) if (!held.ContainsKey(key)) held[key] = Read(site, leaves, laid, key);
             bool In(params SitePoint[] p) => p.Max(q => q.X) > x0 && p.Min(q => q.X) < x1 && p.Max(q => q.Y) > y0 && p.Min(q => q.Y) < y1;
-            Marked = keys.Any(k => held[k].Bays.Any(b => SiteGeometry.Contains(area, b)));
+            Marked = keys.Sum(k => held[k].Bays.Count(b => SiteGeometry.Contains(area, b))) > SiteGeometry.AreaOf(area) / Each * Enough;
             _bars = [.. keys.SelectMany(k => held[k].Bars).Where(b => In(b.A, b.B))];
             _walls = [.. keys.SelectMany(k => held[k].Walls).Where(w => In(w.A, w.B, w.C))];
             _decks = [.. site.Landside.Forecourts.Select(c => ForecourtLeaves.ShapeOf(site, c))];
