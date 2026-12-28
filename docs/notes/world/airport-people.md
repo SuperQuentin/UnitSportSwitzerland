@@ -45,6 +45,10 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   solved to the handle (`GripId.Case`, `GripId.Cart`, `--gripcheck`).
 - **Stepping aside is each copy's own** and moves nobody's day: walkers keep right of who comes, all make room for a player, and who
   sits on a seat a player takes is not drawn.
+- **Bags on a belt** (#3210): they come by the cart (`Sim.Comes`: 70 s each, spread from the flight's first bag to its last), 35 % of owners miss theirs the first
+  time round, one to three a flight stay on 4 to 11 min after the last and go in again under the hood. Each has its own 0.9 m of the slats while it is there
+  (`Sim.Lay`), so none lie on each other. 15 July 2027, flights of 100 seats and more, the fullest moment, middle flight: Geneva 5 before, 10 now; Zurich 4, 5, 5 and now
+  10, 12, 14 (`LSZH-A`'s belts of 15 m have 16 places); London 6, 11. `AirportBeltTests` holds 8 to 20, no two in one place, nobody without theirs.
 - **Who flies from a dock** (#2977) is in two crowds: in the terminal (`CrowdFlight.Cabin`) they check in, drop the bag, are searched and
   ride away by the cabin `CrowdFlight.Across` (15 min) before they would be called; in the dock (`CrowdPlaces.Away`) they come out of it. Arrivals the
   other way round, the belt is in the terminal. The two are not the same persons one by one, only the same flights.
@@ -58,4 +62,7 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   where they can stand, under the cap, the same crowd worked out twice. `--airportpeopleshots DIR` takes pictures,
   `--airportpeoplebuses SITE.json.gz` adds the day's buses of that airport's flights at the moment most of their people walk (#3154, headless too: our own work, not the drawing).
   `--airportpeopleperf` measures what they add to a frame, in turns with and without (use `--gcquiet play`).
-- Zurich, 27 Dec 2026, headless (our own work, no drawing): 97 flights by bus, 171 trips; most on their feet at once 62 (31 on stairs), median 0.14 ms a frame; the fullest place of the hall 0.31 ms. The means and the 95 % of the hall (up to 7.5 ms) held the waits of a loaded PC: compare medians.
+- **It judges the thread's own CPU time** (`CpuClock`, `StepCost`, #3196), not the wall clock, which also counts what the thread waited for a core: middle frame
+  and 95 % at most 3 ms (hall and buses together), any single one 8. Slow frames are listed with both clocks, the collections since the frame before and the step's parts;
+  who stands astray is named. 28 Dec 2026, headless, loaded PC: the fullest places of Zurich and Geneva 0.20 to 0.34 ms, 95 % up to 1.03, worst 3.09, while the wall clock
+  read up to 675 ms; no collection in a slow frame. Zurich's buses (97 flights, 171 trips, 62 on their feet at once, 31 on stairs) 0.13 ms; with the hall 0.40, 95 % 1.19.

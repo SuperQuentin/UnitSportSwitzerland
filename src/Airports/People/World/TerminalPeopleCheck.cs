@@ -34,8 +34,8 @@ public partial class TerminalPeopleCheck : Node3D
     private Camera3D _camera = null!;
     private DateTime _day;
     private int _failures;
-    /// <summary>What the people took a frame at the fullest of the places, ms: the middle one of its frames, a loaded machine's waits are not the people's.</summary>
-    private double _hall;
+    /// <summary>What the people took of the thread's own time a frame at the fullest of the places, ms: the middle frame, the 95 % and the worst.</summary>
+    private (double Middle, double Most, double Worst) _hall;
 
     private static void Say(string s) => GD.Print("[airportpeople] " + s);
     private void Expect(bool ok, string what) { if (!ok) _failures++; Say($"{(ok ? "ok  " : "FAIL")} {what}"); }
@@ -130,16 +130,17 @@ public partial class TerminalPeopleCheck : Node3D
                 var sum = Vector2.Zero;
                 foreach (var c in now)
                     if (place.Counts(c) && Math.Abs(c.At.Y - y) < 1 && new Vector2(c.At.X, c.At.Z) is var at && at.DistanceTo(place.At) < place.Radius) { n++; sum += at; }
+                var middle = n > 0 ? sum / n : place.At;
                 // (a belt with its bags on it)
                 if (place.Name == "belt" && n > 0) n += 3 * bags.Count(b => Math.Abs(b.Y - y) < 1.5f && new Vector2(b.X, b.Z).DistanceTo(place.At) < place.Radius);
-                if (n > place.Most) (place.Most, place.T, place.Middle) = (n, t, n > 0 ? sum / n : place.At);
+                if (n > place.Most) (place.Most, place.T, place.Middle) = (n, t, place.Name == "belt" ? place.At : middle);
             }
         }
         // the fullest of each kind
         foreach (var kind in all.GroupBy(p => p.Name).ToList())
         {
             var best = kind.MaxBy(p => p.Most)!;
-            all.RemoveAll(p => p.Name == kind.Key && p != best);
+            all.RemoveAll(p => p.Name == kind.Key && !ReferenceEquals(p, best));   // (two gates can share their seats: equal as records)
             Say($"     {best.Name}: {best.Most} people (a bag on a belt counts three) at {_day.AddMilliseconds(best.T):HH:mm} UTC");
         }
     }
@@ -203,19 +204,20 @@ public partial class TerminalPeopleCheck : Node3D
             await View(p, 9, 2.1f);
             await Run(p, 3);
             int most = 0, figures = 0, things = 0, bad = 0;
-            _people.WorstMs = 0;
-            var took = new List<double>();
+            var strays = new Dictionary<string, int>();
+            var cost = new StepCost();
             await Run(p, 6, () =>
             {
                 (most, figures, things) = (Math.Max(most, _people.People), Math.Max(figures, _people.Skinned), Math.Max(things, _people.Things));
-                bad += _people.Astray();
-                took.Add(_people.StepMs);
+                if (_people.Astray() is > 0 and var n) { bad += n; strays[_people.AstrayWho] = strays.GetValueOrDefault(_people.AstrayWho) + 1; }
+                cost.Add(_people.StepMs, _people.OwnMs, _people.Parts);
             });
-            took.Sort();
-            double middle = took[took.Count / 2];
-            _hall = Math.Max(_hall, middle);
+            var own = cost.Own;
+            _hall = (Math.Max(_hall.Middle, own.Middle), Math.Max(_hall.Most, own.Most), Math.Max(_hall.Worst, own.Worst));
             Expect(most > 0 && most <= TerminalPeople.Cap && figures > 0 && figures <= 24 && bad == 0,
-                string.Create(CultureInfo.InvariantCulture, $"{p.Name}: {most} shown, {figures} figures, {things} bags and trays, {bad} astray; {middle:F2} ms a frame here, 95 % {took[took.Count * 95 / 100]:F2}, mean {took.Average():F2}, {_people.WorstMs:F2} at worst, {took.Count} frames"));
+                string.Create(CultureInfo.InvariantCulture, $"{p.Name}: {most} shown, {figures} figures, {things} bags and trays, {bad} astray"));
+            foreach (var (who, times) in strays.OrderByDescending(s => s.Value).Take(4)) Say($"     astray for {times} frames: {who}");
+            Judge(p.Name, cost);
         }
         // the same hours again, from nothing
         ulong first = _people.Crowd!.Fingerprint();
@@ -236,7 +238,8 @@ public partial class TerminalPeopleCheck : Node3D
         foreach (var p in places)
             foreach (var (name, far, eye) in new[] { ("", 9f, 2.3f), ("-near", 4.5f, 1.65f) })
             {
-                await View(p, far, eye);
+                // (a belt from higher up: its bags over the heads of who waits)
+                await View(p, far, p.Name == "belt" ? eye + 1.5f : eye);
                 await Run(p, 3);
                 // (the boards in sight get their words one at a time)
                 for (int i = 0; i < 1200 && _info!.Waits(_camera.GlobalPosition, TerminalInfo.FreshM); i++) await Run(p, 0.05);
