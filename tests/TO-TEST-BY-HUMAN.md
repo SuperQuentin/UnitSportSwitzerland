@@ -2847,6 +2847,7 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 
 - [ ] Board an A321, an A220 and an Embraer 195 by the bridge and by stairs, find the seat on the pass, sit, look out of the window: does each feel its size, is the A220's aisle beside the middle right?
 - [ ] At Zurich with many aircraft about: does the frame rate stay as before while walking along the gates?
+- [ ] Walk down a cabin at noon and at night, with a pass in hand ([#3344](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3344)): are the seats and the row numbers easy to read, is the light strip pleasant, not glaring?
 
 ## Airports: what the passenger is told and shown ([#3231](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3231))
 
