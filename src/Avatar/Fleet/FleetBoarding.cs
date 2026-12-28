@@ -61,7 +61,7 @@ public sealed partial class FleetMeshBuilder
             var (z, sg) = _k.Door(i);
             float half = _t.DoorWidth / 2;
             // the dark of the cabin over the shut door and its little window, then the leaf, swung out and forward past the platform's rail
-            Plate(m, z - half + 0.05f, z + half - 0.05f, sg, 0.005f, 0.035f, _ => Dark);
+            Plate(m, z - half + 0.05f, z + half - 0.05f, sg, -0.03f, 0.035f, _ => Dark);
             float ahead = z + AirstairsLayout.PlatformHalfWidth + 0.12f;
             Plate(m, ahead, ahead + _t.DoorWidth, sg, 0.07f, 0.15f, RowColour);
         }
@@ -75,7 +75,10 @@ public sealed partial class FleetMeshBuilder
         Vector3 At(float z, int level, float o)
         {
             var p = _k.Out(z, _k.H[first + level], sg);
-            return p + new Vector3(p.X, p.Y - _k.Section(z).Cy, 0f).Normalized() * o;
+            var outward = new Vector3(p.X, p.Y - _k.Section(z).Cy, 0f).Normalized();
+            // a finger over the door's joint above and below, whose edges would lie in its own
+            float past = level == 0 ? -0.015f : level == n - 1 ? 0.015f : 0f;
+            return p + outward * o + new Vector3(-outward.Y * sg, outward.X * sg, 0f) * past;
         }
         Vector3[] Ring(float z)
         {
@@ -85,6 +88,6 @@ public sealed partial class FleetMeshBuilder
         }
         var edges = new Color[n * 2];
         for (int j = 0; j < edges.Length; j++) edges[j] = j < n - 1 ? colour(first + j) : colour(first) == Dark ? Dark : Grey;
-        m.Loft([Ring(z0), Ring(z1)], edges, edges[^1], band: true);
+        m.Loft(_k.Between(z0, z1).ConvertAll(Ring), edges, edges[^1], band: true);
     }
 }
