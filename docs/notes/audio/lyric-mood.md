@@ -124,6 +124,9 @@ song's own mean is deliberately not subtracted. mpnet (not fetched here) is wort
   <= 0.45 (`music` in the config); no analysis drops both. `--lyrictable` on a CD with its `<id>.json` beside it shows
   what it drops.
 - `keepTranscript: false` deletes the words once scored (a rescore listens again).
+- **Version people see** (#3126): `LyricGate.Current`, stored as `LyricTimeline.Version` and sent as `v` (missing or
+  outside 1..9999 reads 1). Raise it by hand when the config or the gate changes: `LyricVersionTests` pins
+  `LyricGate.Fingerprint` to it. It re-reads nothing (`ConfigHash` does). Song rows show it (`Ui/SongBadges`).
 - `/cd lyrics [stale | all | <id>]` (admin), counts in `/cd analysis`. A player's machine runs whisper-cli below normal.
 - **Check**: `tools/lyricnetcheck.sh`, a fake transcript and scorer (`--lyricfake <go file>`: no export, fixture CDs only).
 - **Linux**: `tools/deploy/remote-setup.sh` runs `get-lyric-models.sh` (about 1 GB, once; a failed download only warns).

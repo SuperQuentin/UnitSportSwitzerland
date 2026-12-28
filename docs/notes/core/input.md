@@ -22,7 +22,10 @@
   mouse click would otherwise swallow A and the D-pad.
   **Trucks and buses (#70)**: `couple` H / D-pad ←, `kneel` K / L3 (a farm machine's implement or header too, #494), `destination` N (a combine's auger or the co-op delivery; X on a pad, `farming/machines`), `shift_up` / `shift_down` Shift / Ctrl and RB / LB (a truck has no tricks, boost or hop), `clutch` C / B (held), `gear_1`..`gear_6` the number keys (only hotbar slots on foot), `gear_r` `  `, `gear_n` 0, `retarder_up` / `retarder_down` ' / ;. Space is the spring brake, G the bus doors.
   **Keyboard layout (issue #32)**: E only interacts (get in/out, search, door) — it used to fall
-  back to the travel picker, which then popped up one step too far from a car; the picker is **R**.
+  back to the travel picker, which then popped up one step too far from a car; the picker is **R**. With the hammer in a usable hand R is the hammer's turn, not the picker (#2448): `ItemController` takes it first, `ClientWorld` ignores a *key* R then (the build wheel's focus makes `ItemController` stand aside), and the corner list drops its "Travel" row (`ItemController.HammerOut`). The menus' Travel entries (quick menu, VR wrist, touch More) send an `InputEventAction`, never a key, so they open the picker with the hammer out. Pad, hammer + Aim: D-pad up stays turn / wheel, D-pad left is the next material (`ItemController.HammerAimPad`, `InventoryUi` yields its quick wheel); VR's hip-grip quick wheel is an action, so it is untouched.
   Inventory **I / Tab**, place search **M**, engine **Z**, controls **F1**. `PlayerInput.DeviceChanged`
   fires when the player switches between keyboard and pad. Never type a key into a UI string: see
   the `key-hints` note.
+- **E with the hammer out** acts on what is in front first; only when nothing takes it does `ClientWorld` open the build wheel
+  with it (#3092, keyboard only; pad Y still opens the travel picker).
+- **The middle button** is shared by context, in this order (#3092): the hammer's build wheel (`build_wheel`, taken in `_Input`), the drawn sword's lock, the shoulder swap (also H), the match's ping (a quick hammer click is passed on to it). **The mouse wheel** with the hammer out turns the piece, not the camera.

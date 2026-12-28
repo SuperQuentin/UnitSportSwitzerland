@@ -77,7 +77,6 @@ public class MeshRebuildDisciplineTests
         ["src/Avatar/MotorbikeMeshBuilder.cs:Assemble"] = "on change: the motorbike when the visual style changes to, from or between the realistic ones (#2864)",
         // ---- a few steps, each built once ----
         ["src/Avatar/Cyclist.cs:UpdateLegs"] = "cache: a crank step (128 a turn), built once per bike look and shared",
-        ["src/Build/BuildTool.cs:Step"] = "cache: the placing ghost shows a piece's mesh, built once per piece and material (StructureMeshes)",
         ["src/World/Snow/SlopeMarkers.cs:MeshOf"] = "cache: a marker per difficulty and side, built once",
         // ---- tools and debug views ----
         ["src/Avatar/AvatarPreview.cs:_Process"] = "tool: the avatar preview",
