@@ -373,7 +373,7 @@ public static class CorePlanner
         // its asphalt and paves less than the plain one (whose kerbs run straight between the mouths: a slab where they lie far out)
         if (!jp.SlabGuards) return Plain(jp, failed, limit);
         // (the planned radii first: each laying below sets them again, the connectors are shared)
-        var planned = failed.Connectors.ToDictionary(c => c, c => c.Radius, ReferenceEqualityComparer.Instance);
+        var planned = failed.Connectors.ToDictionary<Connector, Connector, double>(c => c, c => c.Radius, ReferenceEqualityComparer.Instance);
         var plain = Plain(jp, failed, limit);
         if (plain.Refused is not null) return plain;
         double plainArea = plain.Area;
