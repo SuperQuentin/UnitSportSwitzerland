@@ -276,6 +276,7 @@ public partial class TerminalNetProbe : ChatProbe
         Expect(off < 0.7f, string.Create(CultureInfo.InvariantCulture, $"on a seat of that bench ({off:F2} m from the one asked for)"));
         var ahead = building.GlobalBasis * new Vector3(MathF.Sin(seat.Yaw), 0, MathF.Cos(seat.Yaw));
         Expect((-Me.GlobalBasis.Z).Dot(ahead) > 0.98f, "facing as the seat does");
+        await Picture(building, seat, ahead);
         Say("sits");
         if (!Solo) Expect(await Until(() => _heard.Any(l => l.Contains("TN B saw", StringComparison.Ordinal)), 60), "B looked at A on the seat");
         var way = ahead;
@@ -285,6 +286,23 @@ public partial class TerminalNetProbe : ChatProbe
         Me.WalkControls = () => (way, false);
         Expect(await Until(() => !Me.Sitting, 3), "walking off stands up");
         Me.WalkControls = null;
+    }
+
+    /// <summary>Who sits there among the crowd, from in front (windowed, <c>--terminalshots DIR</c>).</summary>
+    private async Task Picture(TerminalBuilding building, TerminalSeat seat, Vector3 ahead)
+    {
+        if (CmdArgs.Value("--terminalshots", notFlag: true) is not { } dir || DisplayServer.GetName() == "headless") return;
+        Directory.CreateDirectory(dir);
+        var hip = AirportTerminals.Hip(building, seat);
+        var was = GetViewport().GetCamera3D();
+        var camera = new Camera3D { Fov = 60 };
+        GetTree().Root.AddChild(camera);
+        camera.LookAtFromPosition(hip + ahead * 2.6f + Vector3.Up * 1.1f + ahead.Cross(Vector3.Up) * 1.2f, hip + Vector3.Up * 0.2f);
+        camera.MakeCurrent();
+        await Seconds(6);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "seated.png"));
+        was?.MakeCurrent();
+        camera.QueueFree();
     }
 
     private async Task SawSit(TerminalBuilding building)
