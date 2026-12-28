@@ -290,7 +290,7 @@ public static partial class InteriorMeshBuilder
     {
         var s = new Scratch();
         s.Box(new Vector3(0.01f, 0, 0), new Vector3(width - 0.01f, height - 0.01f, thickness), Terrain.EstateEntrance.PaneLinear, false);
-        foreach (var (a0, a1, u0, u1) in Terrain.EstateEntrance.LeafFrame(width - 0.02f, height - 0.01f))
+        foreach (var (a0, a1, u0, u1) in Terrain.EstateEntrance.LeafFrame(width - 0.02f, height - 0.01f, 0f))
         {
             float x0 = width / 2 + a0, x1 = width / 2 + a1;
             s.Box(new Vector3(x0, u0, thickness), new Vector3(x1, u1, thickness + 0.01f), Terrain.EstateEntrance.FrameLinear, false);

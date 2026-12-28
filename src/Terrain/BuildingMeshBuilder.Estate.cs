@@ -82,7 +82,7 @@ public static partial class BuildingMeshBuilder
         var along = new Vector3(out_.Z, 0f, -out_.X);
         var (from, to) = EstateEntrance.Reach(shape);
         float jamb = d.Width / 2f + EstateEntrance.Jamb, lintel = d.Height + EstateEntrance.Jamb;
-        float head = lintel + EstateEntrance.TransomHeight + 0.05f;
+        float head = lintel + EstateEntrance.TransomHeight + 0.03f;   // 2 cm under the top of the glass's frame
         if (RunAt(b, d.Position, out_, runs) is { } run)
         {
             // the panel's ends in the run's grid (u stretched to whole columns), each moved out past the window it stands in

@@ -162,7 +162,7 @@ public static partial class BuildingMeshBuilder
 
         bool glazed = d.Entrance != null;   // an estate's stairwell (#3145)
         var frame = glazed ? EstateEntrance.FrameLinear : BuildingFootprint.DoorFrameColor;
-        var leaf = glazed ? EstateEntrance.PaneLinear : BuildingFootprint.DoorLeafColorFor(kind);
+        var leaf = glazed ? EstateEntrance.PaneOnBuilding : BuildingFootprint.DoorLeafColorFor(kind);
         var step = new Color(0.62f, 0.61f, 0.58f).SrgbToLinear();
 
         Box(-hw - 0.12f, -hw, 0, h + 0.12f, 0, 0.08f, frame);
@@ -201,7 +201,7 @@ public static partial class BuildingMeshBuilder
         else if (glazed)
         {
             // the glass's metal frame, 1 cm over it and clear of the step, and a bar to pull (InteriorMeshBuilder.GlazedLeaf)
-            foreach (var (a0, a1, u0, u1) in EstateEntrance.LeafFrame(d.Width, h))
+            foreach (var (a0, a1, u0, u1) in EstateEntrance.LeafFrame(d.Width, h, 0.13f))
                 Quad(P(a0, u0, 0.04f), P(a1, u0, 0.04f), P(a1, u1, 0.04f), P(a0, u1, 0.04f), frame);
             float bx = -hw * 0.7f;
             Box(bx - 0.015f, bx + 0.015f, EstateEntrance.HandleLow, EstateEntrance.HandleHigh, 0.045f, 0.08f, EstateEntrance.HandleLinear);

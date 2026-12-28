@@ -50,6 +50,9 @@ public static class EstateEntrance
     public static readonly Color FrameLinear = Frame.SrgbToLinear(), PaneLinear = Pane.SrgbToLinear(),
         HandleLinear = new Color(0.66f, 0.68f, 0.70f).SrgbToLinear(), PanelLinear = new Color(0.56f, 0.53f, 0.49f).SrgbToLinear();
 
+    /// <summary>The glass for the building's material, which warms and greens it: measured in Cartoon to match the side glass beside it.</summary>
+    public static readonly Color PaneOnBuilding = new(PaneLinear.R * 0.64f, PaneLinear.G * 0.83f, PaneLinear.B * 1.08f);
+
     /// <summary>The wall an entrance takes from the middle of its door to the end of the panel behind its letterboxes, m (0 boxes: to the jamb).</summary>
     public static float BoxesReach(float doorWidth, int boxes) =>
         doorWidth / 2 + Jamb + (boxes > 0 ? Gap + BoxColumns * BoxWidth + PanelEdge : 0f);
@@ -61,10 +64,11 @@ public static class EstateEntrance
     /// <summary>The bar to pull the glazed leaf by: its lower and upper end over the sill, m.</summary>
     public const float HandleLow = 0.85f, HandleHigh = 1.45f;
 
-    /// <summary>A glazed leaf's metal frame, along from its middle and up from its sill, m: two stiles, a top rail, a taller bottom one clear of the step.</summary>
-    public static (float A0, float A1, float U0, float U1)[] LeafFrame(float width, float height)
+    /// <summary>A glazed leaf's metal frame, along from its middle and up from its sill, m: two stiles, a top rail, a taller
+    /// bottom one; from <paramref name="foot"/> up (on the facade, clear of the step).</summary>
+    public static (float A0, float A1, float U0, float U1)[] LeafFrame(float width, float height, float foot)
     {
-        const float stile = 0.08f, foot = 0.13f, bottom = 0.30f;
+        const float stile = 0.08f, bottom = 0.30f;
         float hw = width / 2;
         return [(-hw, -hw + stile, foot, height), (hw - stile, hw, foot, height),
             (-hw + stile, hw - stile, height - stile, height), (-hw + stile, hw - stile, foot, bottom)];
