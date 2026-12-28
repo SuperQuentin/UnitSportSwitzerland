@@ -40,7 +40,7 @@ tickets and who may pass (9).
   with a street are sized for the passengers of their docks too (`TerminalInput.Through`).
 - **Docks and their terminal** (`TerminalPlace.Ways`, #2977): every building without a street belongs to one terminal with one, the
   nearest of those with a third of the largest one's floor; one farther than `TerminalNorms.FarDock` (150 m) from all goes where the
-  most room is left. A building without gates takes part where it touches two others, however small (#3337): a hall of shops between
+  most room is left. A building without gates takes part from 2,500 m2 where it touches two others, or smaller with a control tower in it (#3337: that one cannot stay ordinary, and was sealed): a hall of shops between
   the docks (Zurich's Airside Center); one by itself is an ordinary building (`TerminalPlace.Idle`, #3171: no street,
   stand, gate or tower in it; Geneva's Terminal 2). Both get a `TerminalPassage`, the plan a `TerminalStation`: a cabin
   (`AnchorKind.Shuttle`, 6 x 6 m) past security, all of a terminal's side by side.
