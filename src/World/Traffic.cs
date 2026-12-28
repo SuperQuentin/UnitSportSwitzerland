@@ -687,7 +687,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _modeUs[(int)MoverKind.Train] += Core.CpuClock.Us(Core.CpuClock.Now() - tickCpu);   // (#2062: the car and train steps in CPU time)
 
         Cull(_cars, _foci[0], CarDespawn, GeneratorsOnly ? int.MaxValue : wantCars);
-        CullTown();   // #2717: a town's cars stay round the players
+        CullTown(wantCars);   // #2717: a town's cars thinned only well over the want, the far ones first
         // the timetabled buses (#2064): spawned where their trips run, dropped at the terminus
         StepBuses(focus);   // (and the timetabled trams, #2070: each mode only with its maps or vehicles)
         // the modes beyond cars and trains (#1060): walkers, riders, trams, each on its own graph
@@ -761,12 +761,14 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             float d = new Vector2(v.Head.X - focus.X, v.Head.Z - focus.Z).Length();
             for (int k = 1; k < _foci.Count; k++)
                 d = Mathf.Min(d, new Vector2(v.Head.X - _foci[k].X, v.Head.Z - _foci[k].Z).Length());
-            // too many: the far ones go, in a town only where nobody sees them (#2717); a stuck one too, in a town once
-            // out of sight (or after StuckInView s: it would stand in the way for good)
+            // too many: the far ones go; a stuck one too, in a town once out of sight (or after StuckInView s: it would stand in
+            // the way for good, #2717)
             bool town = list == _cars && InTown;
             bool stuck = v.Stuck > 20f && (!town || v.Stuck > StuckInView || Hidden(v.Head));
-            if (d > range || stuck || (list.Count > want && d > range * 0.6f && (!town || Hidden(v.Head))))
+            // (a town thins its own, CullTown)
+            if (d > range || stuck || (!town && list.Count > want && d > range * 0.6f))
             {
+                if (list == _cars) Removed[(int)(d > range ? RemoveWhy.Range : stuck ? RemoveWhy.Stuck : RemoveWhy.TooMany)]++;
                 if (v.Stuck > 20f)
                 {
                     int kind = list == _trams ? (int)MoverKind.Tram : list == _trains ? (int)MoverKind.Train : (int)MoverKind.Car;
@@ -868,6 +870,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         };
         (v.Look, v.Drawn) = (look, drawn);
         v.Trail = new Vector3[24];
+        v.Born = _now;
         AddVehicle(v);
         _cars.Add(v);
         if (CarCountOn && InTown && !_refill && !Hidden(v.Head)) AppearedInView++;   // #2717: should stay 0 in a town
@@ -3057,14 +3060,19 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 && options.Where(o => o.Edge.Path!.Move == want).ToList() is { Count: > 0 } wanted)
                 options = wanted;
             var exits = options.GroupBy(o => o.Edge.KeyEnd).Select(g => g.ToList()).ToList();
-            float ExitWeight(List<(LaneEdge Edge, bool)> g) => Mathf.Abs((int)ExitClass(g[0].Edge) - (int)leg.Edge.Class) <= 1 ? 4f : 1f;
+            var junction = leg.Forward ? leg.Edge.Points[^1] : leg.Edge.Points[0];
+            bool home = car is not null && InTown;   // #2717: a town's cars lean to the players
+            float ExitWeight(List<(LaneEdge Edge, bool)> g) => (Mathf.Abs((int)ExitClass(g[0].Edge) - (int)leg.Edge.Class) <= 1 ? 4f : 1f)
+                * (home ? Homing(junction, FarEnd(g[0])) : 1f);
             float sum = exits.Sum(ExitWeight), at = (float)_rng.NextDouble() * sum;
             var exit = exits[^1];
             foreach (var g in exits) { at -= ExitWeight(g); if (at <= 0) { exit = g; break; } }
             return PickLane(exit, car, leg);
         }
+        var turnAt = leg.Forward ? leg.Edge.Points[^1] : leg.Edge.Points[0];
+        bool homing = car is not null && InTown;   // #2717
         float Weight((LaneEdge Edge, bool) o) =>
-            Mathf.Abs((int)o.Edge.Class - (int)leg.Edge.Class) <= 1 ? 4f : 1f;
+            (Mathf.Abs((int)o.Edge.Class - (int)leg.Edge.Class) <= 1 ? 4f : 1f) * (homing ? Homing(turnAt, FarEnd(o)) : 1f);
         float total = options.Sum(Weight), pick = (float)_rng.NextDouble() * total;
         foreach (var o in options)
         {
@@ -3490,6 +3498,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public readonly Node3D[] Units;
         public float Speed;
         public float Stuck;
+        /// <summary>When it was placed (the traffic's clock): a town thins no young car (#2717).</summary>
+        public double Born;
         public bool GivingWay;
         /// <summary>Stopping for a red light (#353), clearing a yellow, has stopped for this red; waited to turn left across oncoming traffic, waited for room past the junction.</summary>
         public bool AtRed, ClearingAmber, WasAtRed, WaitedPermissive, WaitedRoom;

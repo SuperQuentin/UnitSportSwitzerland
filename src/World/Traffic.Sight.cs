@@ -10,9 +10,23 @@ public partial class Traffic
     /// <summary>A place whose roads carry this share of the setting or more is a town (#2717): Carouge 2.5, Hermance 1.0, Ovronnaz 1.5.</summary>
     private const float TownFactor = 2f;
 
-    /// <summary>In a town, a car this far (m) from every focus and out of sight of each is taken away: round a corner, behind
-    /// the houses. Along a long straight street it drives on to <see cref="CarDespawn"/>, past the drawn range (#2717).</summary>
+    /// <summary>In a town the cars spawn within this (m) of a focus (#2717); they drive on from there, and leaning to the
+    /// players at junctions (<see cref="Homing"/>) they mostly stay round them.</summary>
     private const float TownReach = 380f;
+
+    /// <summary>A town's cars are thinned only once they are this share over the want (#2717: thinned at once, 6 a second left,
+    /// and a car from a side street was gone before it reached the player's).</summary>
+    private const float TownOver = 1.15f;
+
+    /// <summary>No town car younger than this (s) is thinned (#2717).</summary>
+    private const float TownMinAge = 30f;
+
+    /// <summary>No town car this near a focus (m) and heading to it is thinned (#2717): it is on its way into the player's street.</summary>
+    private const float TownKeepToward = 200f;
+
+    /// <summary>At a junction past <see cref="TownNear"/> a town car takes a way leading to the nearest focus up to this much
+    /// more often than one leading away (#2717).</summary>
+    private const float HomingPull = 3f;
 
     /// <summary>In a town, the cars spawn on the road within this (m) of a focus as they would anywhere, and past it ever fewer
     /// (the square of the ratio), so the street the player stands on fills first (#2717).</summary>
@@ -58,27 +72,81 @@ public partial class Traffic
     private static float TownWeight(bool town, float near) => !town || near <= TownNear ? 1f : MathF.Max(0.08f, TownNear * TownNear / (near * near));
 
     /// <summary>
-    /// In a town, every <see cref="TownCullEvery"/> s, takes away the cars past <see cref="TownReach"/> that no focus sees
-    /// (#2717): the cars stay round the players, and go where nobody watches.
+    /// In a town, every <see cref="TownCullEvery"/> s, once the cars are <see cref="TownOver"/> over <paramref name="want"/>:
+    /// the farthest hidden ones go, down to the want (#2717). Never one younger than <see cref="TownMinAge"/>, nor one within
+    /// <see cref="TownKeepToward"/> heading to a focus. Past <see cref="CarDespawn"/> and stuck: <see cref="Cull"/>.
     /// </summary>
-    private void CullTown()
+    private void CullTown(int want)
     {
         if (!InTown || GeneratorsOnly || _now < _townCullAt) return;
         _townCullAt = _now + TownCullEvery;
-        for (int i = _cars.Count - 1; i >= 0; i--)
+        if (_cars.Count <= want * TownOver) return;
+        _thin.Clear();
+        foreach (var v in _cars)
         {
-            var v = _cars[i];
-            if (v.Bus is not null || v.FromEndpoint || v.Guest) continue;
+            if (v.Bus is not null || v.FromEndpoint || v.Guest || _now - v.Born < TownMinAge) continue;
+            var (head, dir) = v.Route.At(0);
             float d = float.MaxValue;
-            foreach (var f in _foci) d = Math.Min(d, MathX.Flat(v.Head - f).Length());
-            if (d <= TownReach || !Hidden(v.Head)) continue;
+            Vector3 nearest = default;
+            foreach (var f in _foci)
+            {
+                float df = MathX.Flat(head - f).Length();
+                if (df < d) (d, nearest) = (df, f);
+            }
+            if (d < TownKeepToward && MathX.Flat(nearest - head).Dot(MathX.Flat(dir)) > 0f) continue;
+            if (!Hidden(head)) continue;
+            _thin.Add((d, v));
+        }
+        _thin.Sort((a, b) => b.D.CompareTo(a.D));
+        foreach (var (_, v) in _thin)
+        {
+            if (_cars.Count <= want) break;
             foreach (var u in v.Units) _byBody.Remove(u.GetInstanceId());
             v.Free();
-            _cars.RemoveAt(i);
+            _cars.Remove(v);
             TownCulled++;
+            Removed[(int)RemoveWhy.TooMany]++;
         }
     }
 
-    /// <summary>Cars taken away round a corner in a town since start (#2717, the car count's).</summary>
+    private readonly System.Collections.Generic.List<(float D, Vehicle V)> _thin = new();
+
+    /// <summary>Town cars thinned since start (#2717, the car count's).</summary>
     public int TownCulled { get; private set; }
+
+    /// <summary>Why cars were taken away (#2717: logged per minute with <c>--carcount</c>).</summary>
+    private enum RemoveWhy { Range, Stuck, TooMany }
+
+    private readonly int[] Removed = new int[3];
+
+    /// <summary>
+    /// How much more often a town car takes the way leading from <paramref name="at"/> to <paramref name="far"/> (#2717):
+    /// 1 within <see cref="TownNear"/> of a focus or outside a town, up to 1 + <see cref="HomingPull"/> straight at the nearest.
+    /// </summary>
+    private float Homing(Vector3 at, Vector3 far)
+    {
+        if (!InTown || _foci.Count == 0) return 1f;
+        float d = float.MaxValue;
+        Vector3 nearest = default;
+        foreach (var f in _foci)
+        {
+            float df = MathX.Flat(at - f).Length();
+            if (df < d) (d, nearest) = (df, f);
+        }
+        if (d <= TownNear) return 1f;
+        var way = MathX.Flat(far - at);
+        if (way.LengthSquared() < 1f) return 1f;
+        float toward = way.Normalized().Dot(MathX.Flat(nearest - at) / d);
+        return 1f + HomingPull * Math.Max(0f, toward);
+    }
+
+    /// <summary>The far end of a way out of a junction (#2717, <see cref="Homing"/>): past a junction path, the road after it.</summary>
+    private Vector3 FarEnd((LaneEdge Edge, bool Forward) o)
+    {
+        var e = o.Edge;
+        if (e.Path is not null)
+            foreach (var (next, fwd) in _roads!.Leaving(e.KeyEnd))
+                if (next.Path is null && !next.Connector) return fwd ? next.Points[^1] : next.Points[0];
+        return o.Forward ? e.Points[^1] : e.Points[0];
+    }
 }
