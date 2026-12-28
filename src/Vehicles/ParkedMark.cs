@@ -2,7 +2,6 @@ using Godot;
 using UnitSport.Adventure.Navigation;
 using UnitSport.Adventure.Places;
 using UnitSport.Core;
-using UnitSport.Player;
 using UnitSport.Ui;
 
 namespace UnitSport.Vehicles;
@@ -35,11 +34,7 @@ public sealed class ParkedMark : IMapOverlay
     }
 
     /// <summary>The local player got out and left it standing there.</summary>
-    public static void Leave(RideKind kind, GlobalPos at)
-    {
-        string name = Adventure.Story.StoryRides.Name(kind);
-        Left = ($"Your {name[(name.IndexOf('/') + 1)..]}", at);
-    }
+    public static void Leave(string label, GlobalPos at) => Left = ($"Your {label}", at);
 
     /// <summary>The local player got into a vehicle that stood there.</summary>
     public static void Enter(GlobalPos at)

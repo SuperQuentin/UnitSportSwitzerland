@@ -72,14 +72,15 @@ public partial class PassengerProbe
         GD.Print(F($"{Log} {flight.Number} to {flight.Other.City} ({flight.Other.Icao}), {craft.Card.Type}, off blocks {flight.Blocks:HH:mm:ss}, now {AirportFlights.Now:HH:mm:ss}"));
         Desk.Request(PassengerAsk.Buy, field.Code, flight.Id);
         if (await Until(() => Desk.Record.Step == PassengerStep.Ticket, 8)) { Desk.Request(PassengerAsk.CheckIn); await Until(() => Desk.Record.HasPass, 8); }
-        if (s_to != null && Desk.Record.HasPass)
+        // (the fixture's world brings one back to the airport, where a bag is Back's to look at)
+        if ((s_to != null || !CmdArgs.Has("--world")) && Desk.Record.HasPass)
         {
             Pack.Clear();
             Pack.Add(ItemId.HikingPack, 1);
             Pack.WearBag(Enumerable.Range(0, Pack.Capacity).First(i => Pack[i].Id == ItemId.HikingPack));
             Pack.Put(Inventory.HotbarSize + Inventory.BasePack, new ItemStack(ItemId.Camera, 1));
             Desk.DropBag();
-            Expect(await Until(() => Desk.Record.BagDropped && Pack.Bag.IsEmpty, 10), "a bag with a camera in it dropped, to have there");
+            Expect(_dropped = await Until(() => Desk.Record.BagDropped && Pack.Bag.IsEmpty, 10), "a bag with a camera in it dropped, to have there");
         }
         GD.Print($"{Log} {(Desk.Record.HasPass ? $"with a pass, seat {Desk.Record.SeatName}" : "without a pass")}");
         var seats = PassengerPlaces.FlightOf("v:" + craft.Body!.Name)!.Value.Seats;
@@ -260,6 +261,8 @@ public partial class PassengerProbe
     }
 
     /// <summary>After the button: on one's feet where it said.</summary>
+    private bool _dropped;
+
     private async Task Landed(Flight flight)
     {
         Expect(await Until(() => !Me!.Aboard, 20), "out of the aircraft");
@@ -284,6 +287,8 @@ public partial class PassengerProbe
             // (there, and not brought back to an airport for want of ground: that passed for it once)
             double Home() => Air!.Fields.Min(f => Me!.Global.HorizontalDistanceTo(f.At));
             Expect(await Until(OnGround, 240) && Home() > 50_000, F($"on the ground near {city} (height {Me!.GlobalPosition.Y:0}, {Home() / 1000:0} km from an airport of this world)"));
+            // (it came up to 90 s later, #3231)
+            if (_dropped) Expect(await Until(() => Count(ItemId.Camera) == 1 && Desk.Record.Held.Count == 0, 12), "and the bag is back at once");
             return;
         }
         // (looked at only where they ended up, it hid a minute in the sky at 4800 m with the curtain open)

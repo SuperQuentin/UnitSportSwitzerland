@@ -3419,7 +3419,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (OnlineSeats && (SeatIndex > 0 || Riders.Any())) PassengerService.Instance!.HostLeaving(state);
         else Vehicles?.Park(state);
         // (jumped out of in the air it is not where it was left; a match's vehicles are nobody's)
-        if (FtpRider && !Permissions.InMatch && (grounded || vehicle is Boat)) ParkedMark.Leave(Ride, state.Position);
+        if (FtpRider && !Permissions.InMatch && (grounded || vehicle is Boat)) ParkedMark.Leave(vehicle.Label, state.Position);
         SeatIndex = 0;
         // out of the hold's frame (#418): the parked vehicle stays carried, the driver walks
         if (InHoldRide && Aboard) LeaveHold();
