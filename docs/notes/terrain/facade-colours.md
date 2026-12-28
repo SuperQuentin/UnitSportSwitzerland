@@ -59,6 +59,35 @@ Servette 17, Eaux-Vives' Rue de l'Avenir 10, Jonction's Rue Michel-Simon 7, Char
 Sainte-Clotilde, Boulevard Helvétique. One more is the old instrument works at Rue des Vieux-Grenadiers 10, now offices and
 the contemporary art museum.
 
+## One look for the wings of one building (#3161)
+
+swissBUILDINGS3D can cut one building into several solids that all carry its EGID: a block in two wings, a tower over
+its podium. Each solid used to be seeded from its own place, so two wings of one facade could draw two renders.
+Example: Geneva's Avenue de Champel 9-17 (2037603), two wings of 54 and 47 m in two greys.
+
+`BuildingPlace.Leaders` groups a tile's solids that share a nonzero EGID when they touch or stand within 1 m of each
+other, and when their records agree in era. A record with no year agrees with any. Each solid of the group takes the
+largest solid's seed, and `RegionalLooks.PlaceOf` reads the largest solid's settlement class. "Largest" is footprint area
+to the square metre, then the place to the decimetre, so load order plays no part. Everything that reads the seed or the
+class follows: colour, era, dress, balconies, roof colour, the house number in the colour bytes (#3091), near and far
+meshes (#3081), flat and Earth.
+
+What stays each solid's own:
+- kind, storeys and estate (#3105): a garage beside its block stays a garage;
+- a detached annex;
+- a wing of another era. Nyon's Rue de la Gare 35bis (813285) is a 1905 house beside a part told Modern by another
+  building under its roof, so the two keep two looks.
+
+Wings in two tiles are left alone: 9 of B4's 87,465 EGIDs, because the build never cuts a solid. `--no-wings` turns
+the rule off.
+
+The r7 box store (1,561 leaves, 90,592 solids):
+- 168 solids follow a larger wing (0.19 %), and 19 of them change wall colour;
+- near against far: 0 seeds, 0 places and 0 colours differ.
+
+Many followers are exact duplicates: two solids of the same EGID with the same plan and height, such as 2034898
+(8,186 m², twice).
+
 ## The shade (Cartoon)
 
 Cartoon lights a wall in shade with the ambient alone, a strong blue in linear (R/B about 0.26), so a pale render in

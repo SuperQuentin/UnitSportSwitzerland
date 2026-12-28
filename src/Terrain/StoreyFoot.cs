@@ -63,10 +63,16 @@ public static class StoreyFoot
 
     /// <summary>
     /// The whole storeys a base carries down where the ground lies <paramref name="drop"/> under the floor: a dressed base's
-    /// from the floor, a semi-basement wall's (<paramref name="semi"/>) under its row of semi-basement windows, which stays.
+    /// from the floor while <see cref="BaseMin"/> is left under them. A semi-basement wall's (<paramref name="semi"/>) count
+    /// under its row of semi-basement windows; where any follow, the row is one of them, an ordinary storey (#3191, bb1), and
+    /// without them it stays the row of windows (0).
     /// </summary>
-    public static int Carried(float drop, float storey, bool semi = false) =>
-        storey <= 0f ? 0 : Math.Max(0, (int)MathF.Floor(((semi ? drop - storey : drop) - BaseMin) / storey));
+    public static int Carried(float drop, float storey, bool semi = false)
+    {
+        if (storey <= 0f) return 0;
+        int n = Math.Max(0, (int)MathF.Floor(((semi ? drop - storey : drop) - BaseMin) / storey));
+        return semi && n > 0 ? n + 1 : n;
+    }
 
     /// <summary>
     /// A plain wall's UV2.x at one vertex (a dressed base's, a semi-basement wall's too): its wall's storey count, whole, and
@@ -96,16 +102,12 @@ public static class StoreyFoot
     public const float WindowClear = 0.8f;
 
     /// <summary>
-    /// A faced footing piece's colour (#2777, #3091): its wall triangle's own in the main mesh (<paramref name="colours"/>,
-    /// the solid's first vertex <paramref name="first"/>, -1 not drawn there), taken as it is, never worked out again or
-    /// shaded: the house's number rides in its bytes (<see cref="FacadeColours.Own"/>), and the storeys the footing carries
-    /// down get the wall's shutters and lights. Null where there is none.
+    /// A faced footing piece's colour (#2777, #3091): its wall triangle's own in the main mesh (<paramref name="colours"/>, the
+    /// triangle's first vertex <paramref name="at"/>, -1 not drawn there), taken as it is, never worked out again or shaded:
+    /// the house's number rides in its bytes (<see cref="FacadeColours.Own"/>), and the storeys the footing carries down get
+    /// the wall's shutters and lights. Null where there is none.
     /// </summary>
-    public static Color? WallColour(Color[] colours, int first, int triangle)
-    {
-        int at = first + triangle * 3;
-        return first < 0 || at < 0 || at >= colours.Length ? null : colours[at];
-    }
+    public static Color? WallColour(Color[] colours, int at) => at < 0 || at >= colours.Length ? null : colours[at];
 
     /// <summary>Metres of a semi-basement window that must show for it to be drawn (#2777).</summary>
     public const float SemiWindowMin = 0.35f;
