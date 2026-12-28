@@ -132,7 +132,8 @@ public sealed class LeafStand
         blend?.Invoke(vertices);
         var pads = PadsOf(planned, vertices);
         SitePads.Apply(vertices, pads);
-        var grid = LeafStandIn.Grid(id, vertices, side, nearest);
+        bool planned0 = planBare != null && buildings != null;
+        var grid = LeafStandIn.Grid(id, vertices, side, nearest, out var rastered, keep: planned0);
         // each ground floor lifted to the street walk in front of it (#2271), as the flat chain lifts a tile's (#3031): before
         // the doors, sites, rows and the mesh read the floors, on every peer alike; under it the plinth and cellar vents (#2423)
         // the town paving's grade (#2673) never changes a building's plan: the floors and the doors are read off the ground as
@@ -145,7 +146,15 @@ public sealed class LeafStand
             var plan = (float[])planBare.Clone();
             blend?.Invoke(plan);
             SitePads.Apply(plan, pads);
-            planGrid = LeafStandIn.Grid(id, plan, side, new int[nearest.Length]);
+            // the same grid as one built from the plan's vertices: only where the grade moved a point (#3169)
+            var moved = new bool[side * side];
+            bool any = false;
+            for (int k = 0; k < moved.Length; k++)
+            {
+                float p = plan[k * 3 + 1], w = vertices[k * 3 + 1];
+                if (p != w && !(float.IsNaN(p) && float.IsNaN(w))) moved[k] = any = true;
+            }
+            if (any) planGrid = LeafStandIn.Patched(id, rastered!, plan, side, moved);
             Interlocked.Add(ref PlanTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
         }
         if (buildings != null) FloorLift.Apply(buildings, planGrid, roads);
