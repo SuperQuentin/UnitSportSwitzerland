@@ -292,7 +292,7 @@ public partial class AirTrafficCheck : Node
     private AirTraffic.Craft? _ride;
 
     /// <summary>The flight an aircraft on its stand leaves as: its own, or the one after the flight it came as.</summary>
-    private static Flight? Leaves(AirTraffic.Field f, AirTraffic.Craft c, double now)
+    internal static Flight? Leaves(AirTraffic.Field f, AirTraffic.Craft c, double now)
     {
         if (AirportFlights.Book(f.Code) is not { } book) return null;
         var at = AirTraffic.At(now);

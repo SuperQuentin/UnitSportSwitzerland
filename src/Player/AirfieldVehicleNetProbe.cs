@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Airports.Ramp;
+using UnitSport.Airports.Traffic;
 using UnitSport.Avatar;
 using UnitSport.Core;
 using UnitSport.Items;
@@ -13,7 +14,7 @@ namespace UnitSport.Player;
 
 /// <summary>
 /// <c>--airfieldvehiclenet A|B</c> with <c>--connect</c> (<c>tools/airfieldvehiclenetcheck.sh</c>, #3163): a crash tender's water and a plough's blade as another player
-/// has them; and with S, W and R (<c>tools/airfieldsparenetcheck.sh</c>) what becomes of an airport's spare one that is driven away. A sprays, B sees the water come down where A has it; A gets out, and B's parked one is dry. A lowers a plough's blade and parks it, and B's keeps it down.
+/// has them; and with S, W, L, R, P and Q (<c>tools/airfieldsparenetcheck.sh</c>) what becomes of an airport's spare one that is driven away. A sprays, B sees the water come down where A has it; A gets out, and B's parked one is dry. A lowers a plough's blade and parks it, and B's keeps it down.
 /// </summary>
 public partial class AirfieldVehicleNetProbe : ChatProbe
 {
@@ -28,7 +29,7 @@ public partial class AirfieldVehicleNetProbe : ChatProbe
     {
         _role = Role ?? "A";
         if (!await Joined(150)) { await Finish(0); return; }
-        await (_role switch { "A" => RunA(Me!), "S" => RunS(Me!), "W" => RunW(Me!), "R" => RunR(Me!), _ => RunB(Me!) });
+        await (_role switch { "A" => RunA(Me!), "S" => RunS(Me!), "W" => RunW(Me!), "R" => RunR(Me!), "L" => RunL(), "P" => RunP(Me!), "Q" => RunQ(Me!), _ => RunB(Me!) });
         await Finish(2.0);
     }
 
@@ -61,13 +62,34 @@ public partial class AirfieldVehicleNetProbe : ChatProbe
         bool away = await Until(() => me.GlobalPosition.DistanceTo(place) > 70, 40);
         me.RideControls = () => new RideInput(0, 1, 0, false);
         Expect(away && await Until(() => me.GroundSpeed < 0.3f, 20), $"S drives it {me.GlobalPosition.DistanceTo(place):F0} m away");
-        Say("sits");
+        me.WaterControls = () => (true, 0.5f, 35);
+        if (!await Until(() => me.WaterFalls != null, 3)) { Fail("S does not spray"); return; }
+        await Seconds(1);
+        var falls = me.ToLocal(me.WaterFalls!.Value);
+        Say($"sits {F(falls.X)} {F(falls.Z)}");
         if (!await Heard("W", "none", 60)) { Fail("W never looked while S sat in it"); return; }
+        me.WaterControls = null;
         me.RideControls = null;
         me.ExitVehicle();
         if (!await Until(() => me.Ride == RideKind.OnFoot && Parked(HeavyCatalog.FireEngine) != null, 10)) { Fail("the tender is not parked"); return; }
         Say("left");
-        if (!await Heard("W", "single", 60)) Fail("W never looked at the one that was left");
+        if (!await Heard("W", "single", 60)) { Fail("W never looked at the one that was left"); return; }
+
+        if (Parked(HeavyCatalog.PloughLorry) is not { } plough) { Fail("no plough"); return; }
+        me.PlaceAt(plough.GlobalPosition + plough.GlobalBasis * new Vector3(0, 0.5f, -9), me.Rotation.Y);
+        await Seconds(2);
+        took = false;
+        VehicleManager.Instance!.Claim(plough, state => { me.TakeVehicle(state, 0); took = true; });
+        if (!await Until(() => took && me.Heavy != null, 10)) { Fail("S does not get the plough"); return; }
+        await Seconds(1);
+        XrPad.Press(PlayerInput.Destination, true);
+        await Seconds(0.1);
+        XrPad.Press(PlayerInput.Destination, false);
+        Expect(await Until(() => me.Heavy is { Tipped: true }, 3), "S lowers the plough's blade");
+        Say("blade");
+        if (!await Heard("W", "bladed", 40)) { Fail("W never saw the blade"); return; }
+        me.ExitVehicle();
+        Expect(await Until(() => me.Ride == RideKind.OnFoot && Parked(HeavyCatalog.PloughLorry) != null, 10), "S leaves the plough");
     }
 
     /// <summary>Watches: no second tender while S sits in it, nor once it is left; and S gone, the one left is still there.</summary>
@@ -80,7 +102,12 @@ public partial class AirfieldVehicleNetProbe : ChatProbe
         // out of the way and of sight of the place, or that alone would keep it empty
         me.PlaceAt(tender.GlobalPosition + tender.GlobalBasis * new Vector3(60, 0.5f, 0), me.Rotation.Y);
         Say("ready");
-        if (!await Heard("S", "sits", 120)) { Fail("S never sat in it"); return; }
+        if (await HeardStarting("S", "sits", 120) is not { } line) { Fail("S never sat in it"); return; }
+        var parts = line.Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
+        int k = System.Array.IndexOf(parts, "sits");
+        var want = new Vector2(float.Parse(parts[k + 1], CultureInfo.InvariantCulture), float.Parse(parts[k + 2], CultureInfo.InvariantCulture));
+        Expect(await Until(() => Other(me) is { WaterFalls: { } w } s && s.ToLocal(w) is var l && new Vector2(l.X, l.Z).DistanceTo(want) < 1.5f
+            && s.Visual is HeavyRig { Fitting: WaterMonitor { Sprays: true } }, 10), $"W sees S's water come down at {want}");
         await Seconds(12);   // its place would fill again after 4 s
         Expect(Airfield().Count == 3 && Parked(HeavyCatalog.FireEngine) == null, $"no second tender while S sits in the first: {Names()}");
         Say("none");
@@ -88,9 +115,96 @@ public partial class AirfieldVehicleNetProbe : ChatProbe
         await Seconds(12);
         Expect(Airfield().Count == 4 && Parked(HeavyCatalog.FireEngine) is { } left && !AtItsPlace(left), $"no second tender beside the one left: {Names()}");
         Say("single");
+        if (!await Heard("S", "blade", 60)) { Fail("S never lowered the blade"); return; }
+        Expect(await Until(() => Other(me) is { Visual: HeavyRig { Fitting: PloughFitting { Down: > 0.95f } } }, 10), "W sees S's blade down");
+        Say("bladed");
         if (!await Until(() => Other(me) == null, 60)) { Fail("S is still in the game"); return; }
         await Seconds(12);
         Expect(Airfield().Count == 4 && Parked(HeavyCatalog.FireEngine) is { } still && !AtItsPlace(still), $"S gone, the one it left stands there with W near: {Names()}");
+        Say("alone");   // (the script lets L come now)
+        if (!await Heard("L", "seen", 300)) Fail("L never came");
+    }
+
+    /// <summary>Comes last, with one of the four driven away and left: it has the same four.</summary>
+    private async Task RunL()
+    {
+        await Until(() => Airfield().Count == 4, 60);
+        await Seconds(3);
+        Expect(Airfield().Count == 4 && Airfield().Select(v => v.Kind).Distinct().Count() == 4 && Parked(HeavyCatalog.FireEngine) is { } left && !AtItsPlace(left),
+            $"who comes late has the same four: {Names()}");
+        Say("seen");
+    }
+
+    // ---- who gives way to a driven one: the ramp's lorries on every peer, an aircraft on the server -------------------
+
+    private static bool Beside(FootPlayer me)
+    {
+        if (AirRamp.Instance is not { } ramp || (ramp.Find(AirRamp.Sight.Bridge) ?? ramp.Find(AirRamp.Sight.Remote)) is not { } at) return false;
+        me.PlaceAt(at.At + at.Ahead * 45 + Vector3.Up * 0.5f, me.Rotation.Y);
+        return true;
+    }
+
+    /// <summary>At the wheel of a crash tender in the way of one of the ramp's lorries, then behind an aircraft that is to be pushed back.</summary>
+    private async Task RunP(FootPlayer me)
+    {
+        if (!await LogIn("test")) return;
+        bool ready = false;
+        for (int i = 0; i < 60 && !ready; i++) { Say("hello"); ready = await Heard("Q", "ready", 3); }
+        if (!ready) { Fail("Q never got ready"); return; }
+        if (!await Until(() => Beside(me), 240)) { Fail("no aircraft is served"); return; }
+        await Until(() => me.IsOnFloor(), 10);
+        if (!me.SetRide(HeavyCatalog.FireEngine)) { Fail("P does not get a tender"); return; }
+        (Vector3 At, Vector3 Ahead, float Reach, string What)? drives = null;
+        if (!await Until(() => (drives = AirRamp.Instance!.Find(AirRamp.Sight.Driving)) != null, 400)) { Fail("no lorry drives there"); return; }
+        me.PlaceAt(drives!.Value.At + Vector3.Up * 0.2f, me.Rotation.Y);
+        Expect(await Until(() => AirRamp.Instance!.Counts.Held > 0, 12), $"P has the lorry wait: {drives.Value.What}");
+        Say("stands");
+        bool seen = await Heard("Q", "held", 60);
+        me.SetRide(RideKind.OnFoot);
+        me.PlaceAt(me.GlobalPosition + new Vector3(0, 0.5f, 160), me.Rotation.Y);
+        Say("gone");
+        if (!seen || !await Heard("Q", "drives", 60)) { Fail("Q never saw it wait and go on"); return; }
+
+        // the next one to leave: behind its tail, until a minute and a half after its time
+        if (AirTraffic.Instance is not { } air || VehicleManager.Instance?.Origin is not { } origin) { Fail("no traffic"); return; }
+        var f = air.Fields.First(x => x.Craft.Count > 0);
+        double now = AirTraffic.Clock;
+        var next = f.Craft.Values.Where(c => c.Track.Any && c.Track.StoodSince(now) != null).Select(c => (C: c, D: AirTrafficCheck.Leaves(f, c, now)))
+            .Where(x => x.D is { } d && d.Blocks > AirTraffic.At(now).AddMinutes(0.5)).OrderBy(x => x.D!.Blocks).FirstOrDefault();
+        if (next.C == null) { Fail("no aircraft is to leave"); return; }
+        var stood = air.PlaceNow(f, next.C, now);
+        float h = next.C.Track.At(now).Heading;
+        var ahead = origin.Frame.WorldOfEnu(stood, new Vector3(Mathf.Sin(h), 0, -Mathf.Cos(h)));
+        GD.Print($"{Log} behind {next.C.Card.Callsign}, which leaves at {next.D!.Blocks:HH:mm}");
+        await Until(() => me.IsOnFloor(), 10);
+        if (!me.SetRide(HeavyCatalog.FireEngine)) { Fail("P gets no second tender"); return; }
+        me.PlaceAt(stood - ahead * (next.C.Dress.Type.Length * 0.6f + 14) + Vector3.Up * 0.3f, me.Rotation.Y);
+        float Went() => air.PlaceNow(f, next.C, AirTraffic.Clock).DistanceTo(stood);
+        await Until(() => Went() > 3 || AirTraffic.At(AirTraffic.Clock) > next.D.Blocks.AddMinutes(1.5), 1500);
+        float then = Went();
+        var tender = me.GlobalPosition;
+        me.SetRide(RideKind.OnFoot);
+        me.PlaceAt(me.GlobalPosition + origin.Frame.WorldOfEnu(stood, new Vector3(Mathf.Cos(h), 0, Mathf.Sin(h))) * 120 + Vector3.Up * 0.5f, me.Rotation.Y);
+        double free = AirTraffic.Clock;
+        bool left = await Until(() => Went() > 5, 400);
+        Expect(then < 3 && left, $"the aircraft stands {then:F1} m from its place while the tender is behind it, and {(left ? $"goes {AirTraffic.Clock - free:F0} s after" : "never goes after")}");
+        Expect(tender.DistanceTo(stood) > next.C.Dress.Type.Length * 0.5f, "the tender was not pushed away");
+    }
+
+    private async Task RunQ(FootPlayer me)
+    {
+        if (!await LogIn("test")) return;
+        if (!await Heard("P", "hello", 200)) { Fail("P never came"); return; }
+        await Until(() => Beside(me), 120);
+        Say("ready");
+        if (!await Heard("P", "stands", 900)) { Fail("P never stood in the way"); return; }
+        if (Other(me) is not { } p) { Fail("no P"); return; }
+        me.PlaceAt(p.GlobalPosition + p.GlobalBasis * new Vector3(22, 0.5f, 0), me.Rotation.Y);
+        Expect(await Until(() => AirRamp.Instance!.Counts.Held > 0, 30), "Q has the lorry wait for P's tender too");
+        Say("held");
+        if (!await Heard("P", "gone", 40)) { Fail("P never went"); return; }
+        Expect(await Until(() => AirRamp.Instance!.Counts.Held == 0, 30), "and go on once it is gone");
+        Say("drives");
     }
 
     /// <summary>After the server's restart: each of the four once, at its place; and the place of one that is gone for good fills again.</summary>

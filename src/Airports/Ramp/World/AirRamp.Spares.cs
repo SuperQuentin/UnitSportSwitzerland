@@ -72,7 +72,8 @@ public partial class AirRamp
         foreach (var f in air.Fields)
         {
             var here = origin.ToWorld(f.At);
-            if (f.Craft.Count == 0 || !_people.Exists(e => new Vector2(e.X - here.X, e.Z - here.Z).Length() < Wake)) continue;
+            // (with no aircraft there too: at night, or before its flights have begun)
+            if (!_people.Exists(e => new Vector2(e.X - here.X, e.Z - here.Z).Length() < Wake)) continue;
             if (!_spares.TryGetValue(f.Code, out var p) || p.Field != f)
             {
                 if (sites.FirstOrDefault(s => s.Code == f.Code) is not { } site) continue;
@@ -81,6 +82,7 @@ public partial class AirRamp
                     var bridges = SiteBridges.Of(site);
                     return RampPool.Of(new ServiceRoads(site), [], 0, s => Gives(bridges, s), bridges.Standing(), new ApronBuses(new ServiceRoads(site), bridges.BusDoors)).Spare;
                 }) };
+                p.Planning.ContinueWith(t => GD.PushError($"[airramp] {site.Code}: no places for the vehicles anybody may drive: {t.Exception?.GetBaseException()}"), TaskContinuationOptions.OnlyOnFaulted);
             }
             if (p.Planning.IsCompletedSuccessfully) Fill(p, new Transform3D(new Basis(origin.WorldTurn(here, Quaternion.Identity)), here), vehicles, origin, now);
         }
