@@ -108,6 +108,8 @@ tools/publish-region.sh --undo LEAF_ROOT london --dry-run | --owner-said-yes
 - **Elsewhere nothing changes**: generated ground changes within 3 km of a real edge (`LeafBlend.Band`), no further.
 - **Publish to the server too, or the maps differ**: a copy's own leaves are read before the server's (`net/leaf-streaming`), so a player
   with another build than the server's stands on other ground than the others see. The player is told (`World/MapNotice`, below).
+  On the server the Swiss leaves are the leaf folder's own (`LEAVES_SRC`), so `regions/geneva` cannot go beside them (the same bundles twice):
+  there `LEAVES_SRC` has to be B4's build with `airport_site_LSGG.json` in it. Zurich goes as a region (`REGIONS_SRC`). Not tried on a server.
 
 ## When the map here is not the server's (#3187)
 
