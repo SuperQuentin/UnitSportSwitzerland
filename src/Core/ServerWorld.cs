@@ -100,8 +100,9 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // is asked to serve a generated world, which is then all there is (and says so). Under --frame earth built leaves
         // are terrain enough (#1655): they are what it serves, and the wire carries Earth positions, not its origin.
         // The frame is the settings' (GameSettings.LoadServer, #2478): the last --frame on the command line, as the world is built
-        bool earthLeaves = GameSettings.Current.Frame == WorldFrame.Earth && Directory.Exists(TerrainPaths.FindLeafDir())
-            && Directory.EnumerateFiles(TerrainPaths.FindLeafDir(), "*.cubl").Any();
+        // They may all be in regions beside the leaf folder's own (regions/<name>, #2236)
+        bool earthLeaves = GameSettings.Current.Frame == WorldFrame.Earth
+            && TerrainPaths.FindRegionDirs().Any(d => Directory.Exists(d) && Directory.EnumerateFiles(d, "*.cubl").Any());
         if (manifest.Tiles.Count == 0 && !generatedWorld && !earthLeaves)
         {
             GD.PushError(

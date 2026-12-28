@@ -62,8 +62,18 @@ public sealed partial class ClientTerrainSync : Node
     /// <summary>The server's leaf index arrived (#1655); fired on the sync task's thread: listeners defer to the main thread.</summary>
     public event Action<Terrain.Leaves.LeafIndex>? LeafIndexReceived;
 
-    private Task SyncLeafIndexAsync(CancellationToken ct) =>
-        SyncFileAsync(AssetKind.LeafIndex, Terrain.Leaves.LeafIndex.FileName, "leaf index", "the server holds no leaves", ct,
+    /// <summary>
+    /// What the server has of the map is known (#3187): its leaf index, or null when it holds none, and its airports' networks
+    /// (<see cref="World.AirportSites.Served"/>). Not raised when it did not answer. On the sync task's thread, once a join.
+    /// </summary>
+    public event Action<Terrain.Leaves.LeafIndex?>? MapKnown;
+
+    private Terrain.Leaves.LeafIndex? _serverLeaves;
+    // whether the server said what it has: a file that came, or "none"
+    private volatile bool _leavesAnswered, _airportsAnswered;
+
+    private async Task SyncLeafIndexAsync(CancellationToken ct) =>
+        _leavesAnswered = await SyncFileAsync(AssetKind.LeafIndex, Terrain.Leaves.LeafIndex.FileName, "leaf index", "the server holds no leaves", ct,
             bytes =>
             {
                 if (Terrain.Leaves.LeafIndex.FromBytes(bytes) is not { } index)
@@ -72,8 +82,9 @@ public sealed partial class ClientTerrainSync : Node
                     return;
                 }
                 GD.Print($"[stream] leaf index received: {index.Count} leaves, {bytes.Length / 1024} KB");
+                _serverLeaves = index;
                 LeafIndexReceived?.Invoke(index);
-            });
+            }).ConfigureAwait(false) is { } sent && (!sent || _serverLeaves != null);
 
     /// <summary>
     /// Under <c>--frame earth</c> (#1656): ask for the server's <see cref="Terrain.Leaves.PyramidIndex"/> on join, and raise
@@ -188,6 +199,7 @@ public sealed partial class ClientTerrainSync : Node
         await http.ConfigureAwait(false);
         await airports.ConfigureAwait(false);
         await leaves.ConfigureAwait(false);
+        if (WantsLeaves && _leavesAnswered && _airportsAnswered) MapKnown?.Invoke(_serverLeaves);
         await pyramid.ConfigureAwait(false);
         await bodies.ConfigureAwait(false);
         if (!merged) return;
@@ -407,8 +419,8 @@ public sealed partial class ClientTerrainSync : Node
     /// Pulls the networks of the server's airports (#2580): a client without the region's files plans the terminals the server's
     /// bots walk through. They reach the world through <see cref="World.AirportSites.Came"/>.
     /// </summary>
-    private Task SyncAirportSitesAsync(AssetDigest? digest, CancellationToken ct) =>
-        SyncFileAsync(AssetKind.AirportSites, AirportSitePack.FileName, "airport networks",
+    private async Task SyncAirportSitesAsync(AssetDigest? digest, CancellationToken ct) =>
+        _airportsAnswered = await SyncFileAsync(AssetKind.AirportSites, AirportSitePack.FileName, "airport networks",
             "server has no airport networks; only this client's own", ct, bytes =>
             {
                 List<AirportSite> sites;
@@ -420,7 +432,7 @@ public sealed partial class ClientTerrainSync : Node
                 }
                 GD.Print($"[stream] airport networks received: {sites.Count} ({string.Join(", ", sites.Select(s => s.Code))}), {bytes.Length / 1024} KB");
                 World.AirportSites.Use(sites);
-            }, digest);
+            }, digest).ConfigureAwait(false) != null;
 
     /// <summary>Left the server: its airports' networks go with it.</summary>
     public override void _ExitTree() => World.AirportSites.Forget();
@@ -463,7 +475,8 @@ public sealed partial class ClientTerrainSync : Node
     /// it, unless <paramref name="readAtBoot"/>: the world read that file when it started), and a file the
     /// digest does not list is not asked for.
     /// </summary>
-    private async Task SyncFileAsync(AssetKind kind, string fileName, string what, string missingMsg,
+    /// <returns>True when the file came, false when the server has none, null when that is not known (no answer, or it could not be kept).</returns>
+    private async Task<bool?> SyncFileAsync(AssetKind kind, string fileName, string what, string missingMsg,
         CancellationToken ct, Action<byte[]> onDone, AssetDigest? digest = null, bool readAtBoot = false, TileId tile = default)
     {
         string dir = Core.TerrainPaths.FindCacheDir();
@@ -474,7 +487,7 @@ public sealed partial class ClientTerrainSync : Node
             if (!digest.Files.TryGetValue(fileName, out string? hash))
             {
                 GD.Print($"[stream] {missingMsg}");
-                return;
+                return false;
             }
             if (await Task.Run(() => JoinCache.FileHasHash(path, hash), ct).ConfigureAwait(false))
             {
@@ -485,9 +498,10 @@ public sealed partial class ClientTerrainSync : Node
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                     {
                         GD.PushWarning($"[stream] could not read the cached {what}: {e.Message}");
+                        return null;
                     }
                 }
-                return;
+                return true;
             }
         }
 
@@ -505,7 +519,7 @@ public sealed partial class ClientTerrainSync : Node
         if (bytes is null)
         {
             GD.Print($"[stream] {missingMsg}");
-            return;
+            return result.PermanentlyMissing ? false : null;
         }
 
         try
@@ -516,10 +530,11 @@ public sealed partial class ClientTerrainSync : Node
         catch (Exception e)
         {
             GD.PushWarning($"[stream] could not cache the {what}: {e.Message}");
-            return;
+            return null;
         }
 
         onDone(bytes);
+        return true;
     }
 
     /// <summary>Filename of the cached copy of the server's index.</summary>
