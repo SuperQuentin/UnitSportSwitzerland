@@ -24,6 +24,12 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     public sealed record MeshData(Vector3[] Vertices, Color[] Colors, Vector2[] Uvs, Vector2[] Uv2s, float[] Frames)
     {
+        /// <summary>
+        /// Each vertex's building's use and seed for its night windows (#3284, <see cref="NightWindows.Code"/>), CUSTOM1; null: the
+        /// shader's old rule throughout.
+        /// </summary>
+        public float[]? Uses { get; init; }
+
         /// <summary>Each solid's first triangle in <see cref="TriangleStarts"/> (-1: not drawn in the solids' pass).</summary>
         public int[]? SolidAt { get; init; }
 
@@ -286,6 +292,8 @@ public static partial class BuildingMeshBuilder
         var uv2s = new List<Vector2>();
         var frames = new List<float>();
         var edges = new Dictionary<(long, long), (Vector3 A, Vector3 B, Vector2 Inside, int Count)>();
+        // each building's night windows (#3284): its use and seed for the vertices from its first on
+        var uses = new List<float>();
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             var b = tile.Buildings[bi];
@@ -329,11 +337,14 @@ public static partial class BuildingMeshBuilder
             bool swissPlain = ontario == null && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0;
             var (farPlan, farFlat) = swissPlain ? RoofAreas(b) : default;
             bool gravel = swissPlain && LargeBuildings.Gravel(kind, farFlat);
-            if (swissPlain && StyleOf(LargeBuildings.Of(LargeKind(tile, b, kind), b.YearBuilt, b.Floors, b.MaxY - b.MinY, farPlan, farFlat)) is var office and not OntarioStyle.None)
+            var farLarge = swissPlain ? LargeBuildings.Of(LargeKind(tile, b, kind), b.YearBuilt, b.Floors, b.MaxY - b.MinY, farPlan, farFlat) : LargeLook.None;
+            if (swissPlain && StyleOf(farLarge) is var office and not OntarioStyle.None)
             {
                 (storey, storeyCount) = Storeys(b);
                 if (storeyCount > 0) wall.A = OntarioHouses.Alpha(office);
             }
+            float farUse = types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0 && type == BuildingType.None
+                ? NightWindows.Code(NightWindows.Of(kind, farLarge), NightWindows.Seed(b)) : 0f;
             float bottom = b.MinY;
             // the roof: every triangle with an area seen from above that is not the floor
             edges.Clear();
@@ -372,9 +383,10 @@ public static partial class BuildingMeshBuilder
                     frames.Add(0f);
                 }
             }
+            while (uses.Count < verts.Count) uses.Add(farUse);
         }
         if (verts.Count == 0) return null;
-        return new MeshData(verts.ToArray(), colors.ToArray(), uvs.ToArray(), uv2s.ToArray(), frames.ToArray());
+        return new MeshData(verts.ToArray(), colors.ToArray(), uvs.ToArray(), uv2s.ToArray(), frames.ToArray()) { Uses = uses.ToArray() };
     }
 
     /// <summary>A far stand-in's vertices with no window grid (UV.y &lt; 0, no storeys, no frame).</summary>
@@ -471,6 +483,8 @@ public static partial class BuildingMeshBuilder
         bool regional = ontario == null && !StreetDressOff, townDress = ontario == null;
 
         int benchBi = -1; long benchAt = 0;
+        // each building's night windows (#3284): its first vertex in the solids and in the overhangs, its use and seed
+        var useMarks = new List<(int V, int Sink, float Code)>();
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             if (BenchTicks != null)
@@ -484,6 +498,7 @@ public static partial class BuildingMeshBuilder
             carry.Clear();
             solidAt[bi] = triangleAt;
             triangleAt += b.TriangleCount;
+            useMarks.Add((v, overhangs?.V.Count ?? 0, 0f));
             string canton = regional ? BuildingPlace.Canton(tile, bi) : "";
             bool engadin = canton.Length > 0 && BuildingPlace.Engadin(tile, bi);
             string townCanton = townDress ? (regional ? canton : BuildingPlace.Canton(tile, bi)) : "";
@@ -522,6 +537,9 @@ public static partial class BuildingMeshBuilder
                 style = StyleOf(large);
                 if (style != OntarioStyle.None) wall.A = OntarioHouses.Alpha(style);
             }
+            // a church, a castle and a typed building keep their own windows' rule
+            if (!castle && part == BuildingPart.None && type == BuildingType.None)
+                useMarks[^1] = useMarks[^1] with { Code = NightWindows.Code(NightWindows.Of(kind, large), NightWindows.Seed(b)) };
             // a town building's render by its region and era (#2460, S22)
             if (!castle && style == OntarioStyle.None && part == BuildingPart.None && TownWall(tile, b, kind, type, townCanton) is { } town)
                 wall = town.SrgbToLinear();
@@ -871,7 +889,7 @@ public static partial class BuildingMeshBuilder
             Array.Resize(ref uv2s, v); Array.Resize(ref frames, v * 4);
         }
         if (overhangs == null || overhangs.V.Count == 0)
-            return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts };
+            return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts, Uses = UsesOf(useMarks, v, 0, 0) };
         int n = vertices.Length, extra = overhangs.V.Count;
         Array.Resize(ref vertices, n + extra);
         Array.Resize(ref colors, n + extra);
@@ -883,7 +901,24 @@ public static partial class BuildingMeshBuilder
         overhangs.Uv.CopyTo(uvs, n);
         overhangs.Uv2.CopyTo(uv2s, n);
         overhangs.Frames.CopyTo(frames, n * 4);
-        return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts };
+        return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts, Uses = UsesOf(useMarks, n, n, extra) };
+    }
+
+    /// <summary>
+    /// Each vertex's night-window code (#3284) from the buildings' marks: the solids' <paramref name="solids"/> vertices, then
+    /// <paramref name="extra"/> overhang vertices from <paramref name="at"/>.
+    /// </summary>
+    private static float[] UsesOf(List<(int V, int Sink, float Code)> marks, int solids, int at, int extra)
+    {
+        var uses = new float[at + extra > solids ? at + extra : solids];
+        for (int m = 0; m < marks.Count; m++)
+        {
+            int end = m + 1 < marks.Count ? marks[m + 1].V : solids;
+            Array.Fill(uses, marks[m].Code, marks[m].V, end - marks[m].V);
+            int sinkEnd = m + 1 < marks.Count ? marks[m + 1].Sink : extra;
+            if (extra > 0) Array.Fill(uses, marks[m].Code, at + marks[m].Sink, sinkEnd - marks[m].Sink);
+        }
+        return uses;
     }
 
     // roof or wall by the triangle's slope; a spire's faces above the eave are roof however steep
