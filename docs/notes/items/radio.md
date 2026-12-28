@@ -122,7 +122,7 @@
 - **No error flood when the link drops (#211):** `ClientWorld.GetLocalNetPlayer` (behind every
   `LocalPlayer`, so `RadioManager.Players`, `WebRadio.Players`, `RadioUi`) and the per-frame
   `IsServer` checks go through `Net/NetLink`; see `docs/notes/net/netlink-dead-peer.md`.
-- **Check:** `tools/carcdcheck.sh` (`CHUNKS=<dir>`, port 7811): a headless driver works the panel (a
+- **Check:** `tools/carcdcheck.sh` (flat test world, port 7811): a headless driver works the panel (a
   station row, mode to "the list", CD A's row), A runs out and its changer puts on B, then it parks;
   a windowed watcher must hear A and B from the car and B from the parked car within 0.1 s.
   `<godot> --path . -- --carcdcheck shots` (offline, windowed) writes `test_output/radio_car.png`,

@@ -260,6 +260,7 @@ public partial class RadioUi : CanvasLayer
                 Interiors.ChurchRadios.Instance?.Play(_churchPlan, id, cd.Duration);
                 break;
         }
+        UpdateNow();   // at once, not at the next tick: "At the end" comes with the song
     }
 
     private void Tune(int station)
@@ -267,6 +268,7 @@ public partial class RadioUi : CanvasLayer
         if (_target != Target.Car || Refuse() || Stereo() is not { } me) return;
         me.CarCd = "";
         me.CarRadio = station;
+        UpdateNow();
     }
 
     /// <summary>
