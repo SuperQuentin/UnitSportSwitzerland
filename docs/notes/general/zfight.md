@@ -17,7 +17,11 @@ Flickering faces have two causes, and each test catches what the other cannot.
   glass, the plain vehicle shader of #2733 turned 57 parked motorbikes and 16 trains red, with nothing changed in them.
 - `src/Core/ZFightScan.cs` reads the triangles of every visible `MeshInstance3D` /
   `MultiMeshInstance3D` under a node (headless works: the dummy renderer keeps the arrays).
-  **But not a MultiMesh's instance transforms**: headless, every instance reads as identity, so a
+  **A MultiMesh's instances only when they were sent whole** (#3131): headless, `GetInstanceTransform` answers
+  identity for each, but a `Buffer` set in one piece (`MultiMeshPack`) reads back, and the scan places from it: the
+  apron bus with its people read 455,949 cm² headless with them set one by one, 15,439 sent whole, 15,469 in a
+  window. So a new showcase fills its instances by buffer. Set one by one (`SetInstanceTransform`) they are not placed,
+  the line ends in `(N instances set one by one: read at the origin)`, and a
   model's instanced parts stack at its origin and fight each other there (a traffic light's
   `SignalLamps/@MultiMeshInstance3D... / ...` pairs, 0 mm apart near (0, 0, 0): ~5100 of its
   ~6400 cm²). The baseline is headless, so those lines are in it; windowed, the same lights score

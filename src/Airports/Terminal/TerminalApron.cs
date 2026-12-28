@@ -47,6 +47,21 @@ public sealed class TerminalApron
         foreach (var d in _doors) _highest = Math.Max(_highest, d.Y);
     }
 
+    /// <summary>Whether a door leads out onto the apron itself: a gate of the floor that is on its ground, or so near that the ground comes up to it.</summary>
+    public static bool WalksOut(TerminalPlan plan, int door)
+    {
+        var d = plan.Doors[door];
+        return d.To == TerminalDoor.Outside && d.Kind is (DoorKind.Gate or DoorKind.Apron) && MathF.Abs(plan.Levels[d.Level].Y - Before(plan, door)) < OnFoot;
+    }
+
+    /// <summary>The apron before a door, over the ground floor, m.</summary>
+    public static float Before(TerminalPlan plan, int door)
+    {
+        float ground = plan.Levels[plan.ApronLevel].Y, best = 20;
+        foreach (var r in plan.Rim) if (r.At.DistanceTo(plan.Doors[door].At) is var off && off < best) (best, ground) = (off, r.Y);
+        return ground;
+    }
+
     /// <summary>The ground outside, by the nearest stretch of wall; 0 in a courtyard and where nobody knows it.</summary>
     private float Own(Vector2 p)
     {

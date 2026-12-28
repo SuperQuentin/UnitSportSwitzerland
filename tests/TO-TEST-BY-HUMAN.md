@@ -77,12 +77,6 @@ In a window (`--world fixture`), hammer in hand with 60+ planks, a raised platfo
 - [ ] Mouse: with a wall, stairs, roof or pillar in hand look at the sky from the platform → nothing odd (a wall on the edge of the last floor, or red); aim at a wall you built → unchanged
 - [ ] Pad: the same with the right stick and the D-pad (right: piece, up: turn) → the same cells, no jitter from the stick's small drift
 - [ ] VR: the same by head or controller aim → the ghost follows without jumping between storeys
-## A flight with a player aboard ([#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935), PR [#2973](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2973))
-
-- [ ] In the cruise, seated at a window and standing in the aisle → the ground and the clouds outside look right, nothing shakes, the walk is as on the ground
-- [ ] Gamepad: X aboard once the doors are shut, then the stick and A → the question opens on "Stay aboard" and both answers work; the prompt names the pad's buttons
-- [ ] VR: reach out and grip while seated aboard, or the phone's Flights page → the same question on the panel; the jump is no discomfort
-
 ## Concerts: the lead as in a video (branch feat/motion-play)
 
 At a concert with a real CD playing, Python and the models of `tools/video-track.py` installed (`concert/tracked-performance`):
@@ -226,14 +220,6 @@ On a copy without that region (`--chunks` and `--data` on an empty folder):
 - [ ] Title › map, Small around a village, Download → the bar runs through "Cube heights" to "Cube region files", then the marker says real terrain is ready; start a world there without closing the game → the real village
 - [ ] Start a download beside a region you are standing in and keep playing → the world around you stays whole, no holes or wrong ground
 - [ ] Stop a download half way, open the map again → its tiles are not called ready; Download again → it finishes them
-
-## The airfield's paint, lights and signs (PR [#2617](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2617), [#2607](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2607))
-
-At an airport of the round world (London's YXU once its leaves are published, or `--world fixture --chunks fixture:airport --frame earth`):
-- [ ] Fly a 3 degree approach by day and at night (`/time set 23:00`) → two red and two white on the PAPI; low: more red; high: more white; the change from red to white is a short pink, not a flicker
-- [ ] Taxi out behind the yellow lines to the runway → the signs name the taxiway you are on and the runway ahead, the holding lines come before the runway, their red lights in the ground read as a bar
-- [ ] Headset, at night: the points of light are the same size in both eyes and do not swim when the head turns; signs are read at about 60 m
-- [ ] The windsock turns and lifts with the wind the gliders feel; walk into a floodlight mast → solid
 
 ## The phone's hologram map (PR [#2553](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2553), [#1827](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1827))
 
@@ -419,6 +405,12 @@ In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at t
 - [ ] Servette (`--at 2499415,1118558`) with two players: one opens a shop's door, walks in, out and shuts it, the other watches from the street → both see the door move and the player go in and come out
 - [ ] Carouge's side streets on foot → they look mostly residential, with a shop window here and there, not a row of shops
 - [ ] Walk 200 m along a main street you have not visited → a shop window may turn plain a few seconds after you come near (no shop behind it); say if you notice it
+
+## Shops on all sides of city blocks (PR [#3039](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3039), [#3024](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3024))
+
+- [ ] Rue des Eaux-Vives (`--at 2501264,1117823`), walk into a corner shop at the end of the long yellow block and out again → a shop inside, and you come out on the street you came from
+- [ ] A vacant shop where the facade steps back (`--at 2501369,1117436`), in by its glazed door and out again → you get in and come out at that door, not stuck in a wall (its doorway inside is 6.7 m in front of the door)
+- [ ] Inside the same block, take the main door and the stairs → the hall, stairs and flats upstairs are all reachable
 
 ## Narrow shopfronts and crooked old-town rows (PR [#2452](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2452), [#2432](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2432))
 
@@ -2653,120 +2645,64 @@ In a window, Cartoon, `--date 2027-07-15 --time 13`, the test region's Ontario z
 - [ ] Drive toward the lights in it → it becomes the left-turn pocket with no hatched lead-in and no jog in the kerbs; a left arrow in the pocket
 - [ ] Watch traffic at ON-J34 with `--traffic 150` → cars turning left wait in the pocket and turn; nobody drives through along the centre lane mid-block
 
-## From the ticket to the seat (PR [#2936](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2936), [#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935))
+## The airport playtest at Geneva ([#3137](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3137), PR [#3138](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3138))
 
-At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1 --time 13.25`), then Geneva or London:
-- [ ] Buy a ticket, check in, take another seat and drop a bag at a desk with the mouse, then a pad, then the laser in VR → every button is reached, the focus never gets lost, Escape / B closes
-- [ ] The same on the phone (Activities › Flights) → the same flight and seat as at the desk
-- [ ] Hold the boarding pass, on foot in third person and in VR → it lies between the fingers, readable, and sinks into nothing
-- [ ] Go through security with a rifle and a sword, then out by the arrivals door → a beep that is not painful, both back in the street
-- [ ] Follow only the words and the signs from the desk to the seat, without knowing the airport → no moment where you do not know where to go
-- [ ] Two players on one flight → two seats, side by side if both take "Another seat" often enough
+A guided walk through the airport, one question at a time, mouse and keyboard, alone. It needs the test leaves with Geneva's airport (the launcher names them); the published Switzerland has none yet (`docs/notes/general/playtest.md`, "The airport set"). The airport lines a person alone can judge moved into it; what is left is in the next section.
+- [ ] `tools/playtest.sh airport short`, about 15 minutes: road signs, car park, check-in, security, the way to the gate, boarding, arrival → every `airport1-*` scenario has a verdict in `tests/playtests/`; send Claude the session's `report.md`
+- [ ] `tools/playtest.sh airport long`, in as many sittings as you like (`airport long retest` goes on with what is due): the footbridge, a rental car, the guard, the French sector, lifts and the cabin, the bus, the bridge, a take-off, the ramp, the runway, the fire engines, the tower, a cockpit, the night, the winter → the same for `airport2-*`
 
-## A car, a guard, a bag on the belt (PR [#2972](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2972), [#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935))
+## Airports: with a pad, a headset, a second player, or elsewhere than Geneva
 
-At the test airport, then Geneva or London:
-- [ ] Rent a car with the mouse, a pad and the laser in VR, find it with the key alone, drive away, give it back at another airport → every button is reached, the car is where the key says
-- [ ] Stand at security with a pistol in the hand, then put it away → the guard is polite, walks naturally, and does not get in the way
-- [ ] Walk past security without a ticket and follow the guard, then again and do not → you are led to the street; nobody blocks or pushes you
-- [ ] Hold the key, in third person and in VR → between thumb and finger, the tag hanging free
+What the playtest above leaves out, one line for each thing (from PRs [#2591](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2591), [#2616](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2616), [#2617](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2617), [#2618](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2618), [#2627](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2627), [#2634](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2634), [#2638](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2638), [#2646](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2646), [#2647](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2647), [#2667](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2667), [#2936](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2936), [#2942](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2942), [#2972](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2972), [#2973](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2973), [#2981](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2981), [#3001](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3001), [#3011](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3011), [#3012](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3012), [#3013](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3013)). The test airport is `--world fixture --chunks fixture:airport --frame earth --airtraffic 1 --date 2027-07-15 --time 13.25`; Geneva starts with `tools/playtest.sh airport`.
 
-## Airport passengers and staff (PR [#2627](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2627), [#2609](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2609))
+With a pad:
+- [ ] The desk (ticket, check in, another seat, bag), the phone's Flights page and the rental counter → every control is reached, the focus never gets lost, B closes
+- [ ] X aboard once the doors are shut, then the stick and A → the question opens on "Stay aboard", both answers work, the prompt names the pad's buttons
+- [ ] The radio: hold Back, Radio, D-pad and A → the frequency changes, B leaves
 
-In Geneva's or Zurich's terminal, in the morning by the sun; checked in still pictures and headless only.
-- [ ] Walk through a check-in queue, security and a lounge → people step round you, nobody pops in or out near you, figures do not visibly change as you come within 15 m
-- [ ] Follow one passenger from the door to the gate → the walk is smooth, the case stays in the hand, turns and stops look natural
-- [ ] Watch a belt after a landing → bags come round, people step up, take theirs and leave with it
-- [ ] In VR, stand next to somebody walking with a case or a trolley → the hands hold the handle, the size is right
+In a headset:
+- [ ] The same desk, phone and rental counter with the laser → every button is reached; the boarding pass and the car key lie between the fingers, the pass readable
+- [ ] Seated aboard, reach out and grip, or the phone's Flights page → the question on the panel; the jump, the taxi turns and the take-off are no discomfort, hands stay on the seat
+- [ ] Escalator, travelator, lift, the cabin between buildings, a jet bridge that leaves, the apron bus (by stick and on your own feet) → comfortable, the floor stays under the feet, no jolt as one sets off
+- [ ] Boards, signs, a fingerpost from 5 m, the caption of an announcement, the words over the follow-me car → readable at the distance you would stop at, no shimmer
+- [ ] At night on the airfield → the points of light are the same size in both eyes and do not swim when the head turns; taxiway signs are read at about 60 m
+- [ ] Stand next to somebody with a case or a trolley → the hands hold the handle, the size is right; walk into a parked and a passing ramp vehicle → solid, you are not thrown
+- [ ] The radio by the quick menu in the tower and in a cockpit, and the poke right of the flap lever in an airliner → reachable, not pressed by accident
 
-## Airport terminals (PR [#2591](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2591), [#2579](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2579))
+One player on a server, over real ground (it passes on the test airport only; the playtest runs offline, where nobody keeps the flight). In Git Bash, `G="--frame earth --leaves E:/UnitSportSwitzerland/scratch/2606/geneva --chunks test_output/playtest/airport-nochunks --globe D:/UnitSportSwitzerland/cube_global --date 2027-07-15 --time 11 --occasion none --airtraffic 1"`, then `<godot> --headless --path . -- --server --admin-password test $G` and `<godot> --path . -- --connect 127.0.0.1 $G --at 46.2352,6.1075`:
+- [ ] Buy a ticket, board, sit until the aircraft is off the ground, leave the game, wait 10 s or more, join again as the same player → the curtain stays shut while the world loads, never open sky, never a fall. That map has no second airport: you stand on open ground at the destination, or, where no ground comes, back at the airport you left; no sleeping figure of you stays behind. (On a map with the destination's airport: 2.5 m inside a gate, or outside on the ground if the building is not solid after 75 s)
+- [ ] The same, but leave the game while the aircraft still taxies → you come back in the street of the airport you were leaving from
 
-A two-storey terminal (Geneva), by day; checked headless with a walked capsule and in still pictures only.
-- [ ] Step on an escalator and stand still, up and down, then walk on it → carried smoothly, no jolt at either comb, the camera does not shake
-- [ ] A travelator, standing and running, and stepping off its side end → no slide, no push once off it
-- [ ] Ride the lift between floors, alone and with a second player → doors, cabin and body move together; nobody falls through or is left behind
-- [ ] In VR: the same three → comfortable, the floor under the feet stays under them
-- [ ] Look out at the apron and in from the apron through the glass, at noon and at night → aircraft clear from inside, the halls lit from outside, no flicker
+Two players on a server:
+- [ ] One flight → two seats, side by side if both take "Another seat" often enough
+- [ ] One lift, one cabin, one bus (one player with a slow connection) → doors, cabin and bodies move together, each stands still for the other, nobody is left behind; seen from the hall, the doors do not shut on anybody badly
+- [ ] One jet bridge (`--at 46.2352,6.1075 --date 2027-07-15 --time 10.95`, Terminal 1, gate A2, an arrival at 11:11 local), one inside as it leaves, one on the apron → both see it at the same place, the walker inside it
+- [ ] One stand → the same vehicles at the same jobs
 
-## Cabins between an airport's buildings (PR [#2981](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2981), [#2977](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2977))
+At Zurich, once a map with its airport is at hand:
+- [ ] Follow only the signs from the street past Terminal 2's security to a gate E by the cabin, and the row of cabins at Dock A → no moment where you do not know where to go, every board is read whole
+- [ ] The people in the cabin half way, and in the Airside Center's shops → how much it shows that those in the cabin are other people from there on; some go back to the cabin
+- [ ] The ramp on its sloping apron (Geneva's south too) → wheels on the ground, nothing floating
 
-At Zurich, Terminal 2 past security, the cabin to gates E; ridden headless by a body that reads no keys, and seen in still pictures.
-- [ ] Follow only the signs from the street to a gate E, by the cabin → no moment where you do not know where to go, the board over the cabin's doors reads well
-- [ ] Ride it standing still, then walking about inside → you do not notice the moment you change buildings: no hop, no turn of the view, no flash of light
-- [ ] Ride it with a second player, and watch one leave from the hall → the doors do not shut on anybody badly; the other arrives where you do
-- [ ] Look at the people in the cabin half way → how much it shows that they are other people from there on
-- [ ] In VR: the ride → comfortable, the lamps going by do not make you sick
+At London (YXU), once a map with its airport is at hand:
+- [ ] Drive in by the airport's signs, then by the green **P** boards, and walk in by the white lines and the fingerposts → you end where they say, each sign read in time
 
-## Terminals: loose ends (PR [#3011](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3011), [#3007](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3007))
-
-At Zurich's Terminal 2 and Geneva's Terminal 1, in the morning; checked by unit tests and the sound player's check only, nobody has heard it.
-- [ ] Wait for a cabin, ride it, then a lift → doors, chime and ride fit what you see and are neither too loud nor lost in the hall; the ring before the doors shut comes in time
-- [ ] Take the cabin to the Airside Center → people in the shops and on the seats, some of them going back to the cabin
-- [ ] Past security at Dock A, and walking past a row of cabins → every board is read whole, and the small sign over a cabin's corner is still noticed
-- [ ] At Geneva, follow the signs to a gate C or B → through the passports, then the cabin
-
-## Jet bridges (PR [#2647](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2647), [#424](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/424))
-
-At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1`), Geneva or London; walked headless by a body that reads no keys, and seen in still pictures.
-- [ ] Walk from the lounge through a docked bridge into the cabin and to a seat, then back out after a landing → no snag, no hop, the light and the colours do not jump at the joints
-- [ ] Stand in the tunnel, then in the cab, while it swings to an aircraft and while it leaves → you go with it, the view turns with it, the picture does not shake; walking meanwhile feels normal
-- [ ] The same in a headset → comfortable; the floor stays under the feet
-- [ ] Stand in the doorway as it is due to leave → it waits a while, then leads you back in and closes; you never fall
-- [ ] Watch one dock and leave from the apron, and stand in its wheels' way → it reads as a real one, and the wheels never push you
-- [ ] At Geneva with a second player (`--at 46.2352,6.1075 --date 2027-07-15 --time 10.95`, Terminal 1, gate A2, an arrival at 11:11 local): one walks through the bridge and rides it as it leaves, the other watches from the apron → both see the bridge at the same place, and the walker inside it, never beside or under it
+Longer or rarer than a playtest step:
+- [ ] Drive the lane to Geneva Terminal 1's kerb → the car fits past the building's corner (wait for [#3119](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3119), which carries the street over the lane)
+- [ ] Go through security with a rifle and a sword, then out by the arrivals door → both back in the street; rent a car at one airport and give it back at another
+- [ ] Miss the last bus → it is said, with the stand and the distance, and you can still walk there; stay in a bus until it is back in its park → it opens its doors there
+- [ ] Stay on a taxiway for five minutes with a car across it (#2916) → after two and a half minutes the aircraft swings round on the pavement or stays put, the ones behind take other taxiways; the swing looks like steering, not sliding. Step out right before a nose → tumbled aside ("WATCH OUT!"), your health stays
+- [ ] A walk up the stairs into an A320, an Embraer 175 and a 737-800, down the aisle and out by the rear door → no step or gap at the sills, the flight deck's door stays shut
+- [ ] A small aircraft behind the follow-me car, seen from its side → a sensible distance, no jump as it is let go
+- [ ] Drive a car across a loader's way, into a road sign's post and a fingerpost → the loader stops short, the posts stop the car
+- [ ] The windsock with the wind the gliders feel; a floodlight mast → solid
+- [ ] At real size (PR [#2667](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2667)): fly or drive to Geneva from more than 40 km away, by day, on a PC with nothing else to do → no hitch as its aircraft appear (about 30 km off) nor at the first ones close by; behind the loading screen 1 to 3 frames took 8 to 32 ms, on the way in it was never measured
 
 ## Every door reaches its street (#2570, PR #2575)
 
 - [ ] Saillon or Chamoson on foot: walk up and down a door's stone steps → smooth, no snag on a tread, no floating above the path; then drive a car over a forecourt and a path → no bump
 - [ ] In multiplayer, a second player walks up the same door steps → same height on both screens (the steps collide on the server too)
 
-
-## Getting to an airport (PR [#2634](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2634), [#2633](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2633))
-
-With an airport's network in the region (London YXU, Geneva), Cartoon, by day:
-- [ ] Drive from the nearest large road without the map, following only the airport signs → you end at the terminal's kerb; each sign reads in time at the road's speed
-- [ ] Drive into a signposted car park, park, walk by the yellow (Ontario: white) lines and the fingerposts → you reach the check-in hall; from the hall's street door the fingers lead back to the same car park
-- [ ] Walk into a fingerpost and a kerb post → you stop; the car is stopped by a road sign's post
-- [ ] In the headset, stand 5 m from a fingerpost → its words read
-- [ ] Drive to London YXU or Geneva and follow only the blue (green in Ontario) **P** boards for one car park, e.g. "P 3" → you arrive at its entrance; where a P board hangs over the airport's, both are read in time (PR [#3001](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3001))
-- [ ] At Geneva, drive the lane to Terminal 1's kerb → the car fits past the building's corner; then park at "Parking des Ailes" and walk the marked way over the footbridge to the check-in hall
-
-## Air traffic at the airports (PR [#2618](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2618), [#2606](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2606))
-
-In the test world (`--world fixture --chunks fixture:airport --date 2027-07-15 --time 14`) or at YXU, `/speed 4` to wait less.
-- [ ] Stand by the runway for a landing and a take-off, sound on → the engines come from the aircraft, swell as it passes and fade; no click when it changes from the far model to the near one, no jump in the picture
-- [ ] Walk up the stairs into an aircraft on its stand and stay for the pushback and the take-off → you ride along without shaking or sliding, the doors shut, the stairs leave; it flies on until you get out (the parachute works)
-- [ ] The same in a headset → no sickness from the taxi turns, hands stay on the seat
-- [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; step out right before its nose → you are tumbled aside ("WATCH OUT!"), your health stays
-- [ ] Stay on a taxiway for five minutes at Geneva, then again with a car across it (#2916) → the aircraft brakes, stands, after two and a half minutes swings round you on the pavement or stays put; the ones behind take other taxiways; it goes on when you leave. The swing looks like steering, not sliding
-- [ ] At dusk → beacon, strobes, landing and taxi lights come on and go off as the aircraft starts, takes off and parks
-- [ ] At real size (PR [#2667](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2667)): fly or drive to Geneva from more than 40 km away, by day, on a PC with nothing else to do → no hitch as its aircraft appear (about 30 km off) nor at the first ones close by; behind the loading screen 1 to 3 frames took 8 to 32 ms, on the way in it was never measured
-
-## Air traffic control on the radio (PR [#2646](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2646), [#2642](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2642))
-
-At `--world fixture --chunks fixture:airport --frame earth --date 2027-07-15 --time 13.2` or at YXU.
-- [ ] In the control tower (E at the door marked TOWER) → the babble sounds like a radio, one can tell pilot from controller, never too loud
-- [ ] Follow one landing and one departure from the tower by ear and subtitles → each call fits what the aircraft does just then
-- [ ] In a cockpit with the engines running → the radio is heard over them, the subtitles are clear of the instruments
-- [ ] U through the frequencies, Shift+U and pick with the mouse; on a pad hold Back, Radio, D-pad and A → the same, and Esc / B leaves
-- [ ] Fly the light aeroplane: ask for start-up, taxi and take-off with O, take off when cleared, come back and ask to land → you are given a gap between the flights, and the others wait for you
-- [ ] VR: quick menu, Radio, in the tower and in a cockpit; the poke in an airliner's cockpit right of the flap lever → reachable, not pressed by accident
-
-## Airport boards, signs and announcements (PR [#2616](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2616), [#2608](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2608))
-
-Checked headless, by a walker that reads only the signs, and in still pictures.
-- [ ] Geneva or London, from the street, pick a flight on the departures board and walk to its gate by the signs alone → you never have to guess; the minutes feel right
-- [ ] From that gate, follow Exit to the street → the same
-- [ ] Wait in the gate hall for an announcement → chime and babble from the ceiling, loud enough but not over a talk or music; the caption is readable and gone when the voice stops
-- [ ] Walk from the check-in hall through security during an announcement → it changes to the other hall's without a click
-- [ ] In VR: boards, signs and the caption → readable at the distance you would stop at, no shimmer
-
-## Geneva's French sector (PR [#3028](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3028), [#3027](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3027))
-
-At Geneva, on foot, summer daytime:
-- [ ] In the check-in hall of Terminal 1, pick a flight to Paris or Nice on the board and follow the signs → through the door marked France to its own desks, security and gate F, without guessing
-- [ ] Past security, walk through the open border door to the Swiss lounge and back → nobody stops you, the signs on both sides name the country you walk into
-- [ ] Wait in the French lounge for an announcement → French first, then English, and it names the sector
 
 ## Doors along town ground floors (PR [#2582](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2582), [#2573](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2573))
 
@@ -2775,14 +2711,6 @@ On foot in Carouge (`--at 2499851,1115696`), Geneva's old town, Lausanne Flon an
 - [ ] Open a few of the new doors: a shop's side door on a side street, a back door of a shop running through to the back street → each opens into that shop's sales floor (the same shop as its front), none into a flat, a stairwell or a wall
 - [ ] A shop on a low storey (2.7-2.9 m, Carouge) → its glass front with the fascia under the first floor's windows, nothing overlapping them
 - [ ] A restaurant or café in a block → only its own front door; its WCs and kitchen still reachable inside
-
-## The airports' aircraft (PR [#2638](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2638), [#2637](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2637))
-
-At Geneva, Zurich and London (Ontario), daytime, standing at the stands of an airport with flights:
-- [ ] Walk up the stairs into an airline's A320, an Embraer 175 and a 737-800, down the aisle, sit, stand, out by the rear door → no step or gap at the sills, nothing to get caught on, the flight deck's door stays shut
-- [ ] Look at an aircraft while walking away from it to about 500 m and back → the change to its simple model is hard to see (same outline, same colours; the name goes)
-- [ ] Stand by the runway and at the gates, sound on, for a turboprop (Dash 8, Saab) and a jet → each has its own engine sound; the turboprop's own steps fold down on its stand
-- [ ] Do the airlines you know look right at a glance (colours of the tail, the fuselage, the engines), and is no name misspelt?
 
 ## Story cutscenes (PR [#2623](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2623), [#2622](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2622))
 
@@ -2848,40 +2776,9 @@ On the default Earth world with real leaves (none of this was looked at or liste
 - [ ] Open the movie studio, move a camera low over a slope, then export a short clip → the camera keeps above the ground, in the clip too
 - [ ] Glide with thermals and ride a cable car → thermal cues over the slopes, cables and masts at the stations
 
-## The ramp at work (PR [#2942](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2942), [#2818](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2818))
-
-- [ ] Stand on a gate's apron as an aircraft comes in and stay until it is pushed back → chocks, trains, trucks and people come and go in a sensible order, nobody jumps
-- [ ] Walk in front of a baggage train, then drive a car across a loader's way → they stop short of you and go on when you leave
-- [ ] Walk into a parked and into a passing vehicle, on foot, in a car and in VR → solid, you are not thrown or trapped
-- [ ] Walk from 300 m towards a busy stand → no visible jump where the vehicles become whole (40 to 130 m)
-- [ ] The same on an airport with a sloping apron (LSZH, LSGG south) → wheels on the ground, nothing floating
-- [ ] Two clients at one stand on a server → the same vehicles at the same jobs
-
-## Boarding by bus (PR [#3012](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3012), [#3010](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3010))
-
-At Geneva or Zurich, a ticket for a flight whose gate has no bridge (the phone's flights: the stand is far from the terminal):
-- [ ] Have the pass read, wait inside, walk out when the bus stands there, ride and go up to the seat → each message comes in time and says where to go
-- [ ] In the bus walk about while it turns and brakes, in first and third person → you are carried, never through a wall or a closed door
-- [ ] Stay in the bus at the aircraft until it is back in its park → it opens its doors there and you can walk away
-- [ ] Miss the last bus → it is said, with the stand and the distance, and you can still walk there
-- [ ] Look at the other passengers between door, bus and stairs → they walk in a line, none through the wall or on the spot
-- [ ] In VR: in, a ride and out, by stick and on your own feet → no jolt when the bus sets off, the floor at your feet
-- [ ] Two players and one bus on a server, one of them with a slow connection → each stands still in the bus for the other
-
-## Fire service, follow-me car, airside guard (PR [#3013](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3013), [#3006](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3006))
-
-- [ ] Stand on a taxiway at a large airport until an aircraft waits for you → after about a minute a yellow car comes, its driver asks you to leave, thanks you when you go, and never blocks you
-- [ ] The same, but stay → asked three times, then the car leaves and the traffic goes another way
-- [ ] Wreck a car on a taxiway → two engines come with siren and blue lamps, spray it, and drive home when it is gone; the siren is not annoying near or far
-- [ ] The same as the only VR player → the words over the car can be read
-- [ ] Walk into the fire station's open hall, round and into an engine → solid, not trapped, nothing flickers
-- [ ] Watch a small aircraft taxi in behind the follow-me car, from the car's side → a sensible distance, no jump as it lets the aircraft go
-
 ## Winter and birds at an airport ([#3006](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3006))
 
-At Geneva or Zurich; `/weather fall 60` brings the snow at once, in summer too, `--airfieldoften` the birds.
-- [ ] Stand near the runway when the ploughs come → a row of lorries askew behind each other with lamps on and snow flying to the side, no aircraft near them, all gone before the next one lands
-- [ ] Watch an aircraft before it leaves in the snow → de-icers on both sides, baskets up at the wings, away before it is pushed back
+At Geneva or Zurich; `/weather fall 60` brings the snow at once, in summer too, `--airfieldoften` the birds. The ploughs and the de-icers are steps of `tools/playtest.sh airport long`.
 - [ ] Stand beside the runway among birds when the white bird control car stops there → three crackers, not too loud near or far, the birds fly off, none dies
 - [ ] The same date without snow or frost → no de-icers, the ploughs stay in their row
 - [ ] Ask to land in a small aircraft while the ploughs are out → told to go on and wait, cleared once they are gone
@@ -2944,7 +2841,29 @@ At a concert, a song of the set opened, then Tracking.
 - [ ] In VR: open a radio → the panel is readable and every button and row can be pointed at
 - [ ] In a car, at the wheel and riding along, with a station and a song → check what the panel hides (speed, map) while you drive; a passenger sees "Only the driver changes the music." and can still add a song
 
+## Terminals: gates a storey over the apron ([#3177](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3177), PR [#3185](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3185))
+
+At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine contact gates):
+- [ ] Go through the gate and down the covered stairs to the apron, then back up → the door opens by itself, no step snags, the stairs feel wide enough, and the way to the aircraft is clear
+- [ ] The same in a headset → the stairs are comfortable going down, nothing clips the view
+- [ ] Look from the gate's window at the apron → it reads as one floor up, and the bridge beside it leaves almost level
+
 ## Flats: WC and bathroom sizes, floors at the window rows ([#3128](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3128), PR [#3132](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3132))
 
 - [ ] Walk through a few flats of a block in town, into the WC, the bathroom and the box room → they feel the size of real ones, the short niche of the hall in front of some of them reads as a hall, and nothing blocks a door
 - [ ] Look at a tall flat-roofed block from the street, then go up to its top floor → as many floors inside as rows of windows outside, and the top row is not cut by the roof
+
+## Airports: what the passenger is told and shown ([#3231](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3231))
+
+- [ ] At a check-in desk choose a flight far down the list, with mouse wheel, arrow keys and pad: does the list follow, is it still easy to read?
+- [ ] Park a car, walk away, open the map (also the phone's): the car sign is there; click it and press Track: the compass leads back. Is the sign clear at a glance?
+- [ ] Land at an airport with a car rental and follow the signs from customs to it
+- [ ] With a ticket for a flight that gets late: the new time comes as one message, and reading the pass shows both times
+- [ ] Not proven by a check: drop a bag at the desk, fly as a passenger to a place without an airport on the map, and get out there → the bag is back at once, not after up to 90 s
+
+## Airport vehicles one can drive ([#3163](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3163), PR [#3168](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3168))
+
+- [ ] At Geneva, find the four spare vehicles by the fire station, get into each and drive → each feels its size: the tender heavy but quick, the tractor slow and nimble, the car a car
+- [ ] In the crash tender hold N (pad: X) and look around, then at a wreck → the water follows the look, sounds right near and far, and the wreck goes out after some seconds
+- [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
+- [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach

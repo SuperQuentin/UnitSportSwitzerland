@@ -172,7 +172,7 @@ public static class LeafRoadBlend
     /// <summary>A copy of a leaf's roads in <paramref name="to"/>'s anchor frame (from <paramref name="from"/>'s; null: the same), shifted onto the grid.</summary>
     private static RoadTile Shifted(RoadTile tile, EnuFrame? from, EnuFrame to)
     {
-        var copy = LeafRoads.Decode(LeafRoads.Encode(tile));
+        var copy = LeafRoads.Copy(tile);
         LeafRecords.Map(copy, new Move(from, to));
         return copy;
     }

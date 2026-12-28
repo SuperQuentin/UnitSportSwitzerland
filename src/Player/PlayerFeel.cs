@@ -1281,6 +1281,10 @@ public partial class PlayerFeel : Node3D
                     ? sales.DeliveryHint(Farming.FarmTables.YieldOf(load.Crop), load.Items, _player.GlobalPosition, tip: farm.Spec.TankItems <= 0)
                     : InputHints.Format(InputHints.Pad ? "{car_door}  DELIVER the load" : "{destination}  DELIVER the load");
                 break;
+            case var _ when _player.Heavy is { WorksMoving: true } works && _player.SeatIndex == 0 && _player.GroundSpeed < 1.5f && !works.Tipped:
+                // the airport's (#3163): what the key does, while it stands and does nothing
+                text = InputHints.Format((InputHints.Pad ? "{car_door}" : "{destination}") + (works.Spec.Body == TruckBody.Monitor ? "  hold: SPRAY where you look" : "  the BLADE down"));
+                break;
             case var _ when _player.Heavy is { Trailer.Boat: not 0 } truck && _player.GroundSpeed < 1.5f
                 && (_player.CanLaunchBoat(truck) || _player.BoatToWinch(truck) != null):
                 // the boat trailer's stern is in the water with its boat on, or a boat floats behind it (#463)

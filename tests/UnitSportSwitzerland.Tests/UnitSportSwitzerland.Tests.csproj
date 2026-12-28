@@ -61,6 +61,9 @@
     <Compile Include="..\..\src\Avatar\A320Layout.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <!-- the ramp (#2818): who stands where round an aircraft, when, and how it gets there; the nodes are in Ramp\World -->
     <Compile Include="..\..\src\Airports\Ramp\*.cs" Link="Game\Ramp\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\AirstairsLayout.cs" Link="Game\Ramp\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\AirstairsMeshBuilder.Deck.cs" Link="Game\Ramp\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\VehicleDeck.cs" Link="Game\Ramp\%(Filename)%(Extension)" />
     <!-- air traffic (#2606): rails and the controller; the nodes that draw and send it stay out -->
     <Compile Include="..\..\src\Airports\Traffic\*.cs" Exclude="..\..\src\Airports\Traffic\AirTraffic*.cs" Link="Game\Traffic\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\tools\FlightService\airports.csv" LogicalName="airports.csv" />
@@ -274,6 +277,7 @@
     <Compile Include="..\..\src\Terrain\Biomes\*.cs" Link="Game\Biomes\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\Terrain\Biomes\photo_stats.bin.gz" LogicalName="photo_stats.bin.gz" WithCulture="false" />
     <!-- #2879: which leaf draws an OSM street tree (the embedded list is the game's; the tests hand their own) -->
+    <Compile Include="..\..\src\Terrain\BoxFaces.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetTrees.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Leaves\*.cs" Exclude="..\..\src\Terrain\Leaves\Generated*.cs;..\..\src\Terrain\Leaves\EarthLeaves.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
     <!-- #1511 G2 C2: the collision patch provider (the patches themselves need the road builders: the harness checks them) -->
@@ -673,6 +677,7 @@
     <Compile Include="..\..\src\Terrain\VillageHouses.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\EngadinHouses.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildingPlace.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\StoreyFoot.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildingAges.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\FacadeColours.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\TownBlocks.cs" Link="Game\%(Filename)%(Extension)" />
@@ -744,6 +749,8 @@
     <!-- the far faces of a building solid (#2938): pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\SolidStrays.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\SolidRecord.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <!-- a solid read twice from overlapping sheets: pure -->
+    <Compile Include="..\..\tools\TerrainPreprocessor\SolidTwins.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- which source features a set of tiles needs (#678): pure, over TerrainFormat -->
     <Compile Include="..\..\tools\TerrainPreprocessor\TileRegion.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the cube-native build's frames, leaf regions and leaf writer with its seam pass (#1507): pure, over TerrainFormat -->
