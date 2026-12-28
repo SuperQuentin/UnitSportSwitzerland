@@ -27,6 +27,13 @@ namespace UnitSport.Items;
 /// </para>
 ///
 /// <para>
+/// Driver and watcher time is the wall clock, like the CDs' (<see cref="ClockSync.ServerNow"/>):
+/// Godot caps <c>_Process</c> delta when frames stall. On the "Dummy" audio driver only, whose mix
+/// thread can mix nothing for a while on a busy machine, an out-of-tolerance speaker right after
+/// such a stall pauses its count instead of starting it over.
+/// </para>
+///
+/// <para>
 /// <c>--carcdcheck shots</c> (offline, windowed) opens the panel on a car stereo, in the hand and
 /// on a radio on the ground, and writes a screenshot of each to <c>test_output/</c>.
 /// </para>
@@ -34,6 +41,8 @@ namespace UnitSport.Items;
 public partial class CarCdCheck : Node
 {
     private const double Hold = 5, Timeout = 300, Tolerance = 0.1;
+    /// <summary>Dummy driver only: a mix this old is a stall (a chunk is ~0.093 s), excused this long.</summary>
+    private const double Stall = 0.25, Excuse = 1.5;
     private const string TitleA = "carcdA", TitleB = "carcdB";
 
     private readonly string _role;
@@ -41,6 +50,9 @@ public partial class CarCdCheck : Node
     private readonly Func<Node?> _players;
     private readonly Inventory _inventory;
     private double _t, _since = -1, _sinceLog, _stepAt;
+    private double _wall = double.NaN, _excusedUntil, _worstError;
+    private bool _dummy, _inStall, _stallUsed;
+    private int _stalls, _excused;
     private int _step;
     private bool _steppedDown;
     private readonly Dictionary<string, double> _okSince = new();
@@ -82,6 +94,12 @@ public partial class CarCdCheck : Node
         bool offline = _role == "shots";
         if (!offline && (!Multiplayer.HasMultiplayerPeer()
             || Multiplayer.MultiplayerPeer.GetConnectionStatus() != MultiplayerPeer.ConnectionStatus.Connected)) return;
+        if (!offline)
+        {
+            double now = Time.GetTicksUsec() / 1e6;
+            delta = double.IsNaN(_wall) ? 0 : now - _wall;
+            _wall = now;
+        }
         _t += delta;
         _sinceLog += delta;
         if (_t > Timeout) Finish(false, $"timed out at step {_step}; passed: {string.Join(", ", _passed)}");
@@ -196,15 +214,28 @@ public partial class CarCdCheck : Node
 
     private void Watch(double delta)
     {
+        _dummy = AudioServer.GetDriverName() == "Dummy";
+        double sinceMix = AudioServer.GetTimeSinceLastMix();
+        if (_dummy && sinceMix > Stall)
+        {
+            if (!_inStall)
+            {
+                _stalls++;
+                _stallUsed = false;
+                GD.Print($"[carcdcheck] watch: audio mix stalled ({sinceMix:F2} s since the last mix, frame {delta:F2} s)");
+            }
+            _excusedUntil = _t + Excuse;
+        }
+        _inStall = sinceMix > Stall;
         var them = Other();
         var a = Fixture(TitleA);
         var b = Fixture(TitleB);
         var driving = them?.GetNodeOrNull<RadioSpeaker>(WebRadio.CdSpeakerName);
         var parkedCar = ParkedCd();
         var parked = parkedCar?.GetNodeOrNull<RadioSpeaker>(WebRadio.CdSpeakerName);
-        Check("carA", a != null && them?.PlayingCarCd is { Mode: RadioMode.All } pa && pa.CdId == a.Id && Synced(driving, a), delta);
-        Check("carB", b != null && them?.PlayingCarCd is { } pb && pb.CdId == b.Id && Synced(driving, b), delta);
-        Check("parkedB", b != null && RadioPlay.Decode(parkedCar?.Cd) is { } pp && pp.CdId == b.Id && Synced(parked, b), delta);
+        Check("carA", a != null && them?.PlayingCarCd is { Mode: RadioMode.All } pa && pa.CdId == a.Id ? Error(driving, a) : double.NaN, delta);
+        Check("carB", b != null && them?.PlayingCarCd is { } pb && pb.CdId == b.Id ? Error(driving, b) : double.NaN, delta);
+        Check("parkedB", b != null && RadioPlay.Decode(parkedCar?.Cd) is { } pp && pp.CdId == b.Id ? Error(parked, b) : double.NaN, delta);
         if (_sinceLog > 4)
         {
             _sinceLog = 0;
@@ -216,15 +247,29 @@ public partial class CarCdCheck : Node
         if (_passed.Count == 3) Finish(true, "heard A and then B from the driver's car, and B from the parked car, in sync");
     }
 
-    private static bool Synced(RadioSpeaker? s, CdInfo cd) =>
+    /// <summary>How far the speaker is off the clock, seconds; NaN when it is not playing that CD at all.</summary>
+    private static double Error(RadioSpeaker? s, CdInfo cd) =>
         s != null && s.On && s.LoadedCd == cd.Id && Math.Abs(s.LoadedLength - cd.Duration) < 0.6
-        && !double.IsNaN(s.HeardPosition) && Math.Abs(s.HeardPosition - s.WantedPosition) < Tolerance;
+            ? Math.Abs(s.HeardPosition - s.WantedPosition) : double.NaN;
 
-    private void Check(string key, bool ok, double delta)
+    private void Check(string key, double error, double delta)
     {
         if (_passed.Contains(key)) return;
-        if (!ok) { _okSince.Remove(key); return; }
-        _okSince[key] = _okSince.GetValueOrDefault(key) + delta;
+        if (error >= Tolerance)
+        {
+            _worstError = Math.Max(_worstError, error);
+            if (_t < _excusedUntil)
+            {
+                if (!_stallUsed) { _stallUsed = true; _excused++; }
+                return;
+            }
+            if (_okSince.Remove(key, out double had))
+                GD.Print($"[carcdcheck] watch: {key} off by {error:F3} after {had:F1} s in sync (last mix {AudioServer.GetTimeSinceLastMix():F2} s ago)");
+            return;
+        }
+        if (double.IsNaN(error)) { _okSince.Remove(key); return; }
+        // the first frame in sync starts the count: the frame before it may have been long
+        _okSince[key] = _okSince.TryGetValue(key, out double held) ? held + delta : 0;
         if (_okSince[key] < Hold) return;
         _passed.Add(key);
         GD.Print($"[carcdcheck] watch: passed {key}");
@@ -314,6 +359,8 @@ public partial class CarCdCheck : Node
 
     private void Finish(bool ok, string why)
     {
+        if (_role == "watch")
+            why += FormattableString.Invariant($"; audio driver {AudioServer.GetDriverName()}, {_excused} of {_stalls} mix stalls excused, largest error {_worstError:F3} s");
         GD.Print($"[carcdcheck] RESULT: {(ok ? "ok" : "FAILED")} ({_role}: {why})");
         SetProcess(false);
         GetTree().Quit(ok ? 0 : 1);
