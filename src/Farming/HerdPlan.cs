@@ -203,7 +203,12 @@ public static class HerdPlan
                 {
                     int pick = (int)((Hash(cellSeed, 3) + (uint)tries * 7u) % 25u);
                     int x = cx * LandCell + 25 + pick % 5 * 50, z = cz * LandCell + 25 + pick / 5 * 50;
-                    if (on != null && !on(x, z)) break;
+                    // the first pick says whose cell it is, so a cell over a leaf's edge counts once among the leaves; the others only look elsewhere
+                    if (on != null && !on(x, z))
+                    {
+                        if (tries == 0) break;
+                        continue;
+                    }
                     if (blocked[z / Block * Blocks + x / Block]) continue;
                     bool open = true;
                     for (int dz = -28; dz <= 28 && open; dz += 7)

@@ -99,6 +99,22 @@ public class UfoSightingTests
     public void A_small_pasture_gets_none() => Assert.Empty(HerdPlan.For(Pasture(size: 40f)));
 
     [Fact]
+    public void ALeafHasAsManyHerdsToTheAreaAsATile()
+    {
+        // 610 m of a 1 km stand-in, over cells of 250 m that straddle its edge: each counts once among the leaves
+        var open = new byte[ChunkFormat.GridSize * ChunkFormat.GridSize];
+        Array.Fill(open, (byte)CoverClass.Open);
+        int tiles = 0, leaves = 0;
+        for (int k = 0; k < 60; k++)
+        {
+            var id = new TileId(2600 + k, 1200);
+            tiles += HerdPlan.FromLand(id, open, null, null, null).Count;
+            leaves += HerdPlan.FromLand(id, open, null, null, null, on: (x, z) => x is >= 195 and <= 805 && z is >= 195 and <= 805).Count;
+        }
+        Assert.InRange(leaves / (0.61 * 0.61) / tiles, 0.8, 1.2);
+    }
+
+    [Fact]
     public void Open_land_gets_herds_where_there_is_no_farm_layer()
     {
         const int Side = ChunkFormat.GridSize;
