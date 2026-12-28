@@ -8,9 +8,11 @@ using UnitSport.Terrain.Leaves;
 namespace UnitSport.Interiors;
 
 /// <summary>
-/// The places the code lists by LV95 points, on the real map (#3269): <c>--houselayoutcheck places --chunks dir --leaves dir</c> plans
-/// every castle and IKEA store standing on both the flat tiles and the leaves, and compares the plans floor by floor; the Africa
-/// Twin's parking bays are searched on both. A place with no leaf is left out and counted.
+/// The places the code lists by LV95 points, on the real map (#3269): <c>--houselayoutcheck places --chunks dir --leaves dir</c> finds
+/// every castle and IKEA store standing on both the flat tiles and the leaves: a castle must be the same solid by its box, a store
+/// must get the same rooms floor by floor; the Africa Twin's parking bays are searched on both. A castle's rooms are not compared: a
+/// generated plan is drawn by the building's key, which names its tile, so any building gets other rooms on a leaf. A place with no
+/// leaf is left out and counted.
 /// </summary>
 public partial class HouseLayoutCheck
 {
@@ -46,15 +48,19 @@ public partial class HouseLayoutCheck
         }
 
         var (compared, off) = (new Dictionary<string, int>(), 0);
-        void Compare(string kind, string name, double e, double n, Func<BuildingTile, int> find)
+        void Compare(string kind, string name, double e, double n, Func<BuildingTile, int> find, bool plan)
         {
             if (store.Get(Leaf(e, n)) is not { Heights: not null }) { off++; return; }
+            stands.Clear();   // a prepared leaf is big, and the places stand far apart
             var flat = OnFlat(e, n, find);
             var leaf = OnLeaf(e, n, find);
             if (flat == null) { GD.Print($"[houselayout] {kind} {name}: not on the flat tiles either"); return; }
             if (leaf == null) { Check(false, $"{kind} {name}: on the flat tile, not found on the leaf"); return; }
-            var (a, b) = (PlanText(flat), PlanText(leaf));
             compared[kind] = compared.GetValueOrDefault(kind) + 1;
+            var (here, there) = (BoxOf(flat), BoxOf(leaf));
+            Check(Math.Abs(here.Long - there.Long) < 0.3 && Math.Abs(here.Short - there.Short) < 0.3, $"{kind} {name}: another solid, {BoxText(here)} on the flat tile, {BoxText(there)} on the leaf");
+            if (!plan) { GD.Print($"[houselayout] {kind} {name}: found, {BoxText(here)} on the flat tile, {BoxText(there)} on the leaf"); return; }
+            var (a, b) = (PlanText(flat), PlanText(leaf));
             Check(a.Rooms == b.Rooms, $"{kind} {name}: another plan\n    flat {a.Size}: {a.Rooms}\n    leaf {b.Size}: {b.Rooms}");
             GD.Print($"[houselayout] {kind} {name}: {(a.Rooms == b.Rooms ? "same rooms" : "OTHER ROOMS")}, {a.Size} on the flat tile, {b.Size} on the leaf");
         }
@@ -71,7 +77,7 @@ public partial class HouseLayoutCheck
                     if (Castles.Match(t) is not { } held) return -1;
                     var (x, z) = GlobalPos.Lv95In(t.Id, e, n);
                     return Enumerable.Range(0, held.Length).Where(i => held[i] == castle && t.Buildings[i].Covers((float)x, (float)z)).DefaultIfEmpty(-1).First();
-                });
+                }, plan: false);
             }
         }
         foreach (var (name, _, _, _, e, n) in Landmarks.All)
@@ -79,7 +85,7 @@ public partial class HouseLayoutCheck
             {
                 var map = BuildingTypes.For(t);
                 return Enumerable.Range(0, t.Buildings.Count).Where(i => map.TypeOf(i) == BuildingType.Ikea).DefaultIfEmpty(-1).First();
-            });
+            }, plan: true);
         foreach (string kind in new[] { "castle", "IKEA" })
             Check(compared.GetValueOrDefault(kind) > 0, $"no {kind} stands on both maps here");
 
@@ -108,6 +114,11 @@ public partial class HouseLayoutCheck
         double x = a.Ecef.X - b.Ecef.X, y = a.Ecef.Y - b.Ecef.Y, z = a.Ecef.Z - b.Ecef.Z;
         return Math.Sqrt(x * x + y * y + z * z);
     }
+
+    private static (double Long, double Short) BoxOf(PlaceOn at) => BuildingTypes.For(at.Tile).Boxes[at.Index] is { } b
+        ? (Math.Max(b.Width, b.Depth), Math.Min(b.Width, b.Depth)) : (0, 0);
+
+    private static string BoxText((double Long, double Short) b) => string.Create(CultureInfo.InvariantCulture, $"{b.Long:F1} x {b.Short:F1} m");
 
     /// <summary>A plan as text: each floor's rooms by type, and the building's box.</summary>
     private static (string Rooms, string Size) PlanText(PlaceOn at)

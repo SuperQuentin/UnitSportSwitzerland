@@ -79,7 +79,7 @@
     - `--houselayoutcheck leaves --chunks <dir> --leaves <dir> --tiles E_N,...` does that with real L-shaped houses, three a tile;
     - `--houselayoutcheck lost --chunks <dir> --leaves <dir>` lists the EGIDs with a solid on the flat tiles and none on the leaves
       (`test_output/houselayout/lost.csv`);
-    - `--houselayoutcheck places --chunks <dir> --leaves <dir>` plans every castle and IKEA store that stands on both maps and compares the rooms, and looks for the Africa Twin's bays on both;
+    - `--houselayoutcheck places --chunks <dir> --leaves <dir>` finds every castle (same solid) and IKEA store (same rooms) that stands on both maps, and looks for the Africa Twin's bays on both. A generated plan is seeded by the building's key, which names its tile: any generated building gets other rooms on a leaf;
     - `--houselayoutcheck <export> --chunks <dir>` plans an export on its real buildings. The plans are written as SVG to `test_output/houselayout/`.
   - `tools/layoutservicecheck.sh [chunks] [db]`: login by the logged link, lookup, claim, a second claim refused, save, plan upload (HTML refused, private), submit, the owner cannot approve, the admin approves, the export, withdraw. It ran on SQLite and on a `postgres:16-alpine` container (`postgres://postgres:test@127.0.0.1:55432/layouts`).
 - **Local look:** the service with `LAYOUTS_WEB=tools/deploy/web` serves the page too. For example: `LAYOUTS_CHUNKS=<main>/terrain_chunks ADMIN_EMAILS=a@b.ch COOKIE_SECURE=0
