@@ -171,7 +171,7 @@ public static partial class InteriorMeshBuilder
             }
             case FurnitureType.Gondola:
                 // a spine with shelves of goods on both sides
-                B(-w + 0.02f, 0, -0.025f, w - 0.02f, H, 0.025f, steel);
+                B(-w + 0.04f, 0, -0.025f, w - 0.04f, H, 0.025f, steel);
                 B(-w, 0, -d, w, 0.12f, d, dark);
                 Shelves(-d + inset, -0.025f + sink, 0.12f - sink, H, H > 1.6f ? 4 : 3, 11);
                 Shelves(0.025f - sink, d - inset, 0.12f - sink, H, H > 1.6f ? 4 : 3, 61);
@@ -188,10 +188,10 @@ public static partial class InteriorMeshBuilder
                     break;
                 }
                 B(-w, 0, -d, w, H, -d + 0.05f, steel);
-                B(-w, 0, -d + 0.05f - sink, w, 0.35f, d - 0.02f, white);
-                B(-w + inset, H - 0.18f, -d + 0.05f - sink, w - inset, H - inset, d - 0.02f, white);
-                B(-w + 0.06f, H - 0.2f, d - 0.1f, w - 0.06f, H - 0.18f + sink, d - 0.04f, Lit(0.85f, 0.95f, 1.0f));
-                foreach (float x in new[] { -w, w - 0.04f }) B(x, 0.35f - sink, -d + 0.05f - sink, x + 0.04f, H - 0.18f + sink, d - 0.02f, steel);
+                B(-w + 0.03f, 0, -d + 0.05f - sink, w - 0.03f, 0.35f, d - 0.02f, white);
+                B(-w + 0.06f, H - 0.18f, -d + 0.05f - sink, w - 0.06f, H - inset, d - 0.02f, white);
+                B(-w + 0.1f, H - 0.2f, d - 0.1f, w - 0.1f, H - 0.18f + sink, d - 0.04f, Lit(0.85f, 0.95f, 1.0f));
+                foreach (float x in new[] { -w + 0.045f, w - 0.085f }) B(x, 0.35f - 2 * sink, -d + 0.05f - sink, x + 0.04f, H - 0.18f + sink, d - 0.035f, steel);
                 Shelves(-d + 0.05f - sink, d - 0.08f, 0.35f - sink, H - 0.2f, 4, 23, 0.45f);
                 break;
             case FurnitureType.ProduceTable:
@@ -246,7 +246,7 @@ public static partial class InteriorMeshBuilder
                 B(-w, 0, -d, w, H, -d + 0.05f, panel);
                 B(-w, 0, -d + 0.05f - sink, -w + 0.05f, H - inset, d, panel);
                 B(w - 0.05f, 0, -d + 0.05f - sink, w, H - inset, d, panel);
-                B(-w + 0.04f, H - 0.08f, d - 0.05f, w - 0.04f, H - 0.04f, d - 0.02f, steel);
+                B(-w + 0.04f, H - 0.08f, d - 0.075f, w - 0.04f, H - 0.04f, d - 0.045f, steel);
                 for (float x = -w + 0.06f; x < w * 0.45f; x += 0.14f)
                     B(x, 0.15f, d - 0.055f + 0.012f * ((int)((x + w) * 20) % 2), x + 0.135f, H - 0.07f, d - 0.025f, curtain);
                 break;
@@ -299,8 +299,6 @@ public static partial class InteriorMeshBuilder
                 }
                 B(-w + inset, H - 0.02f, -d + 0.05f - sink, w - inset, H - 0.005f, d - inset, Glass);
                 B(-w + inset, basis0 - sink, d - 0.03f, w - inset, H - 0.02f + sink, d - inset, Glass);
-                foreach (float x in new[] { -w, w - 0.025f })
-                    B(x, basis0 - sink, d - 0.035f, x + 0.025f, H, d - 0.008f, steel);
                 break;
             }
             case FurnitureType.SalonChair:
@@ -312,7 +310,7 @@ public static partial class InteriorMeshBuilder
                 B(-0.24f, 0.52f - sink, -d + 0.04f, 0.24f, H, -0.2f, pad);
                 foreach (float x in new[] { -w + 0.04f, w - 0.1f })
                 {
-                    B(x, 0.52f - sink, -0.18f, x + 0.06f, 0.66f, -0.12f, steel);
+                    B(x + 0.015f, 0.52f - sink, -0.165f, x + 0.045f, 0.66f, -0.135f, steel);
                     B(x, 0.66f - sink, -0.22f, x + 0.06f, 0.70f, 0.22f, pad);
                 }
                 B(-0.15f, 0.18f, d - 0.1f, 0.15f, 0.21f, d - 0.02f, steel);
@@ -354,17 +352,17 @@ public static partial class InteriorMeshBuilder
                         foreach (int sy in new[] { -1, 1 })
                         {
                             float x = cx + sx * 0.22f, y = axle + sy * 0.22f;
-                            B(x - 0.07f, y - 0.07f, -0.018f, x + 0.07f, y + 0.07f, 0.018f, dark);
+                            B(x - 0.07f, y - 0.07f, -0.007f, x + 0.07f, y + 0.07f, 0.007f, dark);
                         }
-                    B(cx - 0.035f, axle - 0.035f, -0.03f, cx + 0.035f, axle + 0.035f, 0.03f, steel);
-                    B(cx - 0.02f, axle, -0.015f, cx + 0.02f, 0.78f, 0.015f, paint);                 // fork and seat stay
+                    B(cx - 0.035f, axle - 0.035f, -0.092f, cx + 0.035f, axle + 0.035f, 0.092f, steel);
+                    B(cx - 0.02f, axle, -0.033f, cx + 0.02f, 0.79f, 0.033f, paint);                 // fork and seat stay
                 }
-                B(-wx, 0.72f, -0.022f, wx, 0.77f, 0.022f, paint);                                   // the top tube
-                B(-wx, axle - 0.025f, -0.025f, 0.05f, axle + 0.025f, 0.025f, paint);                 // the chain stay
-                B(-0.03f, axle - 0.05f, -0.028f, 0.03f, 0.74f, 0.028f, paint);                       // the seat tube
+                B(-wx, 0.72f, -0.048f, wx, 0.765f, 0.048f, paint);                                   // the top tube
+                B(-wx, axle - 0.025f, -0.062f, 0.05f, axle + 0.025f, 0.062f, paint);                 // the chain stay
+                B(-0.03f, axle - 0.05f, -0.076f, 0.03f, 0.74f, 0.076f, paint);                       // the seat tube
                 B(-0.13f, 0.86f, -0.05f, 0.07f, 0.9f, 0.05f, dark);                                  // the saddle
                 B(-0.02f, 0.74f, -0.012f, 0.02f, 0.87f, 0.012f, steel);
-                B(wx - 0.02f, 0.76f, -0.014f, wx + 0.02f, H - 0.08f, 0.014f, steel);
+                B(wx - 0.008f, 0.74f, -0.014f, wx + 0.008f, H - 0.08f, 0.014f, steel);
                 B(wx - 0.03f, H - 0.1f, -d + 0.08f, wx + 0.03f, H - 0.06f, d - 0.08f, dark);         // the handlebar
                 B(-wx - 0.06f, 0, -d + 0.08f, -wx + 0.06f, 0.05f, d - 0.08f, steel);                 // the stand's foot
                 break;
@@ -388,7 +386,7 @@ public static partial class InteriorMeshBuilder
             {
                 // stepped ledges of covers
                 B(-w, 0, -d, w, H, -d + 0.04f, wood * 0.8f);
-                foreach (float x in new[] { -w, w - 0.03f }) B(x, 0, -d + 0.04f - sink, x + 0.03f, H - inset, -d + 0.14f, wood);
+                foreach (float x in new[] { -w + 0.03f, w - 0.06f }) B(x, 0, -d + 0.04f - sink, x + 0.03f, H - inset, -d + 0.14f, wood);
                 const int tiers = 4;
                 for (int i = 0; i < tiers; i++)
                 {

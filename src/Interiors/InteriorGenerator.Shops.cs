@@ -338,6 +338,11 @@ public static partial class InteriorGenerator
             var dir = Dir(face);
             var rect = new RectPlan(c.X - 0.27f, c.Y - 0.27f, c.X + 0.27f, c.Y + 0.27f);
             if (InWindow(rect) || _blocked.Any(b => b.Overlaps(rect))) return;
+            // its own thin footprint: nothing is placed where it hangs, and it hangs behind nothing
+            float hx = dir.X != 0 ? 0.0125f : 0.27f, hz = dir.X != 0 ? 0.27f : 0.0125f;
+            var thin = new RectPlan(c.X - hx, c.Y - hz, c.X + hx, c.Y + hz);
+            if (_placed.Any(x => x.Overlaps(thin))) return;
+            _placed.Add(thin);
             _l.Furniture.Add(new FurniturePlan
             {
                 Type = FurnitureType.Mirror, Floor = _f, X = c.X, Z = c.Y, W = 0.54f, D = 0.025f, H = 0.64f, Lift = 1.1f,

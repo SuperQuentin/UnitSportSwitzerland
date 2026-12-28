@@ -1745,3 +1745,36 @@
 14.9	Concert / Electric bass
 21.5	Concert / Electric guitar
 69.9	Concert / Guitarist playing
+13906.6	Interiors / Bank - Advice
+15684.5	Interiors / Bank - CounterHall
+7887.5	Interiors / Bank - Village
+9357.4	Interiors / Shop - Bakery
+9267.8	Interiors / Shop - Bank
+9267.8	Interiors / Shop - Beauty
+9336.4	Interiors / Shop - Bicycle
+20554.3	Interiors / Shop - Books
+9336.4	Interiors / Shop - Boutique
+9267.8	Interiors / Shop - Butcher
+10367.6	Interiors / Shop - Deli
+9267.8	Interiors / Shop - Drugstore
+19832.4	Interiors / Shop - Electronics
+9336.4	Interiors / Shop - Florist
+9267.8	Interiors / Shop - Grocery
+9267.8	Interiors / Shop - Hairdresser
+9267.8	Interiors / Shop - Hardware
+9336.4	Interiors / Shop - Interior
+9336.4	Interiors / Shop - Jeweller
+9267.8	Interiors / Shop - Kiosk
+9447.8	Interiors / Shop - Laundry
+9267.8	Interiors / Shop - Office
+10805.7	Interiors / Shop - Optician
+9267.8	Interiors / Shop - Pharmacy
+9336.4	Interiors / Shop - Post
+9336.4	Interiors / Shop - Shoes
+9267.8	Interiors / Shop - Souvenir
+9410.8	Interiors / Shop - Sport
+9410.8	Interiors / Shop - SportRental
+17267.8	Interiors / Shop - Toys
+10632.5	Interiors / Shop - Travel
+9267.8	Interiors / Shop - Vacant
+9267.8	Interiors / Shop - VillageShop
