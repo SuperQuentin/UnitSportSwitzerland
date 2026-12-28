@@ -86,6 +86,7 @@ public partial class CootProbe : Node
         _birds.AutoSpawn = false;
         var (e, n) = SpawnPoint.ParseTarget();
         var start = _origin.ToWorld(e, n, 0);
+        Core.GameSettings.Current.ThirdPerson = false;   // the pictures from where the player stands are from its eyes
         var player = new FootPlayer { Name = "CootProbe", Terrain = _ground };
         AddChild(player);
         _ground.AddAnchor(player, collision: true);
@@ -160,6 +161,7 @@ public partial class CootProbe : Node
         await Stand(beach, east - 0.45f);
         Check(_birds.SpawnRaft(second, 5) && await Until(() => Dancers().Count == 5, 3), $"a second raft dances ({Dancers().Count})");
         dancers = Dancers();
+        if (dancers.Count > 0) await Zoom(player, dancers[0], Stand, east);
         _birds.Shoot(player.GlobalPosition + Vector3.Up * 1.6f, Vector3.Up, player);
         Check(dancers.Count > 0 && dancers.All(b => !b.Dancing && b.State == Bird.Mode.Flying), "a shot ends it and they all fly");
 
@@ -239,6 +241,43 @@ public partial class CootProbe : Node
         foreach (var l in hidden) l.Visible = true;
         was?.MakeCurrent();
         cam.QueueFree();
+    }
+
+    /// <summary>
+    /// The player's own view, 20 m from a raft: it narrows on the solo, a key press ends it and it does not come back.
+    /// </summary>
+    private async Task Zoom(FootPlayer player, Bird dancer, Func<Vector3, float, Task> stand, float east)
+    {
+        await stand(dancer.DanceCentre + Vector3.Left * 20f, east);
+        double began = dancer.DanceStart;
+        float Age() => (float)(Net.ClockSync.SimNow - began);
+        var cam = player.Camera;
+        cam.MakeCurrent();
+        await Until(() => Age() >= CootDance.SoloStart - 0.3f, 45);
+        Check(Mathf.Abs(cam.Fov - FootPlayer.BaseFov) < 0.05f, $"20 m off, before the solo: the player's own view ({cam.Fov:F1} deg)");
+        await View("zoom_before");
+        float narrow = FootPlayer.BaseFov * SoloZoom.Narrow;
+        Check(await Until(() => cam.Fov < narrow + 0.3f, 4), $"the solo narrows it ({cam.Fov:F1} deg)");
+        await View("zoom_full");
+        foreach (bool pressed in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = Key.F24, PhysicalKeycode = Key.F24, Pressed = pressed });
+            await Frame();
+        }
+        Check(await Until(() => Mathf.Abs(cam.Fov - FootPlayer.BaseFov) < 0.05f, 3), $"a key press ends it ({cam.Fov:F1} deg)");
+        await Wait(1);
+        Check(Age() < CootDance.SoloEnd && Mathf.Abs(cam.Fov - FootPlayer.BaseFov) < 0.05f && dancer.Dancing, "and it stays so for the rest of the solo, the dance going on");
+    }
+
+    /// <summary>Windowed with a folder: what is on screen, no HUD.</summary>
+    private async Task View(string name)
+    {
+        if (_shots == null || DisplayServer.GetName() == "headless") return;
+        var layers = GetTree().Root.FindChildren("*", "CanvasLayer", true, false).OfType<CanvasLayer>().Where(l => l.Visible).ToList();
+        foreach (var l in layers) l.Visible = false;
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        Save(name);
+        foreach (var l in layers) l.Visible = true;
     }
 
     private void Save(string name)

@@ -21,6 +21,16 @@
 - **Swimmers' waterline** (every swimming bird, `Bird.SwimY`): origin = water - `SwimDepth`; drawn birds ride the
   waves (`WaterField.TryLevelAt`), a headless server's stay on the still level. The old `+ 0.12` dated from before
   the water layer (water was paint on the terrain) and lifted every swimmer clear of it.
+- **No geometry just under the surface**: the water draws shore foam over anything a few centimetres below it,
+  which read as a white belly. A swimmer not lifted by a hop wears `Parts.Afloat` (everything under the water line
+  folded up to just over it, legs included), and a tilted dancer rides up by what its ends would go under.
+  Hops and the reared-up run show the whole body and legs.
+- **The zoom** (`SoloZoom`, pure, `SoloZoomTests`; fed by `BirdLife.Zoom`): each client's own, nothing on the wire.
+  On foot, within 45 m, the soloist well inside the middle of the view and 2 s of solo left: `FootPlayer.SceneZoom`
+  eases the field of view to 0.6 over 1.5 s and back over 1 s. No aim drift, so `NetLook` is never touched. Any
+  press, stick or key past its dead zone, a turned view or a hit ends it for that solo; also no zoom with a menu
+  up, a `FovOverride`, gun or throw aim, a range posture, riding, another camera (photo, movie, spectator), in VR,
+  or with the setting off (Gameplay, "Zoom on scenes").
 - **Bolder while dancing**: flush at 5 m (16 m swimming). A flush or a kill of one dancer flushes the whole raft
   (`BreakDance`).
 - **Wire** (protocol 132): the snapshot's state byte bit 0x40 says dancing; such a bird's position, yaw and
@@ -29,5 +39,5 @@
 - **Tune** (`CootTune`, original 8 s chip loop, in the sound player by itself): one positional player, at the
   nearest dancing raft within 60 m, started at the dance's age, faded out after.
 - **Checks**: `--cootcheck[,dir] --world fixture --chunks fixture:lake` (offline; windowed with a folder saves
-  pictures and close-ups of the solo; add `--clip-hq` and the engine flag `--fixed-fps 30` for a GIF of it in `test_output/clips/coot-solo.gif`); `tools/cootnetcheck.sh` (server + two clients on the lake fixture, server flag `--cootraft dx,dz`:
+  pictures close-ups of the solo and the player's view before and at full zoom; add `--clip-hq` and the engine flag `--fixed-fps 30` for a GIF of it in `test_output/clips/coot-solo.gif`); `tools/cootnetcheck.sh` (server + two clients on the lake fixture, server flag `--cootraft dx,dz`:
   same dance on both, a client back mid-dance, a shot).

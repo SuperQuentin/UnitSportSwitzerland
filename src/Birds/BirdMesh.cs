@@ -38,7 +38,7 @@ public static class BirdMesh
     /// The meshes of one species. <see cref="Shoulder"/> is where the wing nodes go, in node space;
     /// <see cref="SwimDepth"/> is how far below the origin the water line sits on a swimmer.
     /// </summary>
-    public sealed record Parts(ArrayMesh Body, ArrayMesh Afloat, ArrayMesh WingA, ArrayMesh WingB, Vector3 Shoulder, float SwimDepth);
+    public sealed record Parts(ArrayMesh Body, ArrayMesh Afloat, ArrayMesh WingA, ArrayMesh WingB, Vector3 Shoulder, float SwimDepth, Vector2 Keel);
 
     private static readonly Dictionary<int, Parts> Cache = new();
     private static StandardMaterial3D? _material;
@@ -94,9 +94,10 @@ public static class BirdMesh
             b.Box(head + new Vector3(0, hr * 0.4f, hr * 1.05f), new Vector3(hr * 0.9f, hr * 1.2f, hr * 0.25f), s.Accent);
         else
             b.Box(head + new Vector3(0, hr * 0.8f, 0), new Vector3(hr * 1.95f, hr * 0.5f, hr * 2.15f), s.Accent);
-        float bill = Mathf.Max(p.Bill * L, 0.006f);
+        bool coot = s.Latin == "Fulica atra";   // a short stout ivory bill, not the duck plan's long one
+        float bill = Mathf.Max(p.Bill * L * (coot ? 0.6f : 1f), 0.006f);
         b.Tube(head + new Vector3(0, -hr * 0.1f, hr), head + new Vector3(0, -hr * 0.25f, hr + bill),
-            hr * 0.35f, hr * 0.08f, p.AccentBill ? s.Accent : dark, 4);
+            hr * (coot ? 0.45f : 0.35f), hr * 0.08f, p.AccentBill ? s.Accent : dark, 4);
 
         // tail: a flat fan behind the body
         float tl = p.Tail * L;
@@ -111,21 +112,22 @@ public static class BirdMesh
         var parts = new Parts(body, Afloat(body, water), Wing(s, p, r, +1), Wing(s, p, r, -1),
             // node space: MeshScratch.Build turns +Z into −Z, so the shoulder's z flips
             new Vector3(0, cy + r * 0.5f, -bodyLen * 0.12f),
-            water);
+            water,
+            new Vector2(r * 0.75f, bodyLen * 0.5f));   // the hull's half width and length
         Cache[s.Index] = parts;
         return parts;
     }
 
     /// <summary>
-    /// The body as it sits on water (#3290): nothing further than a few millimetres under the water line, the legs and
-    /// belly folded up to it. The water is see-through in the shallows and draws foam over whatever lies just under it,
-    /// which on a bird this small was a white belly and two legs.
+    /// The body as it sits on water (#3290): nothing under the water line, the legs and belly folded up to just over
+    /// it. The water draws its shore foam over anything lying a few centimetres under its surface, which on a bird
+    /// this small read as a white belly.
     /// </summary>
     private static ArrayMesh Afloat(ArrayMesh body, float water)
     {
         var arrays = body.SurfaceGetArrays(0);
         var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-        for (int i = 0; i < vertices.Length; i++) vertices[i].Y = Mathf.Max(vertices[i].Y, water - 0.006f);
+        for (int i = 0; i < vertices.Length; i++) vertices[i].Y = Mathf.Max(vertices[i].Y, water + 0.008f);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices;
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);

@@ -232,8 +232,8 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
         if (player != null && !UnitSport.Net.NetLink.Dropped(this)) _localWho.Add(new Observer(player.GlobalPosition, player.Velocity, player.IsFlying, Multiplayer.GetUniqueId(),
             -cam.GlobalBasis.Z, player.Ride == RideKind.OnFoot && !player.RidingAlong));
         if (authority) CheckDances(dt, _localWho);
-        Bird? dancer = null;
-        float dancerAt = TuneRange;
+        Bird? dancer = null, soloist = null;
+        float dancerAt = TuneRange, soloistAt = float.MaxValue;
         for (int i = _birds.Count - 1; i >= 0; i--)
         {
             var b = _birds[i];
@@ -252,8 +252,12 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
                 Journal.Seen(b.Species);
             }
             if (b.Dancing && cam.GlobalPosition.DistanceTo(b.DanceCentre) is var far && far < dancerAt) (dancer, dancerAt) = (b, far);
+            if (b.Dancing && b.DanceIndex == b.DanceSoloist && cam.GlobalPosition.DistanceTo(p) is var near && near < soloistAt
+                && UnitSport.Net.ClockSync.SimNow - b.DanceStart is >= CootDance.SoloStart and < CootDance.SoloEnd)
+                (soloist, soloistAt) = (b, near);
         }
         PlayTune(dancer, dt);
+        if (player != null) ZoomSolo(player, cam, soloist, dt);
     }
 
     /// <summary>Takes a bird out without freeing its node (probes free their own).</summary>
@@ -2038,6 +2042,8 @@ public sealed class Bird
         {
             var water = new Vector3(0, _parts.SwimDepth, 0);
             var shift = tilt.Transposed() * water - water;
+            // and rides up by what its ends would go under, so no foam is painted on its belly
+            if (Dancing) shift += tilt.Transposed() * Vector3.Up * (Mathf.Abs(_pitch) * _parts.Keel.Y + Mathf.Abs(_roll) * _parts.Keel.X);
             _body.Position = shift;
             _wingA.Position = _wingB.Position = _parts.Shoulder + shift;
         }
