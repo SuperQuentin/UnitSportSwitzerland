@@ -105,7 +105,7 @@ public static partial class BuildingMeshBuilder
             at0 += bb.TriangleCount * 3;
         }
         AppendFootings(tile, types, FootingsForRing(tile, ground, ringStride), v, c, f,
-            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced, new WallFrames(data.Frames, firsts));
+            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced, new WallFrames(data.Frames, data.Colors, firsts));
 
         FootingTicks += System.Diagnostics.Stopwatch.GetTimestamp() - benchFoot;
         // the faced footings join the ruins: both carry facade frames of their own

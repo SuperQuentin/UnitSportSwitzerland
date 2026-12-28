@@ -239,11 +239,15 @@ public static partial class BuildingMeshBuilder
     }
 
     /// <summary>
-    /// The main mesh's frames and each solid's first vertex in it (-1: not drawn there), so a faced footing piece takes its
-    /// wall triangle's dress channel (frame w, #2777).
+    /// The main mesh's frames and colours and each solid's first vertex in it (-1: not drawn there), so a faced footing piece
+    /// takes its wall triangle's dress channel (frame w, #2777) and its colour, byte for byte: the house's own number rides in
+    /// those bytes (<see cref="FacadeColours.Own"/>, #3091), and the storeys a footing carries down get the wall's shutters.
     /// </summary>
-    private sealed record WallFrames(float[] Frames, int[] Firsts)
+    internal sealed record WallFrames(float[] Frames, Color[] Colors, int[] Firsts)
     {
+        /// <summary>The wall triangle's colour in the main mesh, or null where the solid is not drawn there.</summary>
+        public Color? Colour(int building, int triangle) => StoreyFoot.WallColour(Colors, Firsts[building], triangle);
+
         public float Dress(int building, int triangle)
         {
             int first = Firsts[building];
@@ -336,13 +340,15 @@ public static partial class BuildingMeshBuilder
                 xA = StoreyFoot.Carry(front.Count, Mathf.Lerp(du, dw, Along(ft.A)));
                 xB = StoreyFoot.Carry(front.Count, Mathf.Lerp(du, dw, Along(ft.B)));
             }
+            // the wall triangle's own colour, its house number in its bytes (#3091); worked out again only without the main mesh
+            var wallColour = walls?.Colour(ft.Building, t) ?? front.Wall;
             // as Quad: both windings, a footing seen from either side
             ReadOnlySpan<Vector3> quad = [p0, p1, ft.B, p0, ft.B, ft.A, p0, ft.B, p1, p0, ft.A, ft.B];
             for (int i = 0; i < quad.Length; i++)
             {
                 var p = quad[i];
                 sink.V.Add(p);
-                sink.C.Add(front.Wall);
+                sink.C.Add(wallColour);
                 sink.Uv.Add(FacadeUv(p, run, front.Base, front.Storey));
                 // p0 and ft.A stand at the footing's A end, p1 and ft.B at its B end
                 bool atA = p == p0 || p == ft.A;

@@ -62,6 +62,26 @@ public class StoreyFootTests
     }
 
     [Fact]
+    public void A_footing_piece_takes_its_walls_colour_bytes()
+    {
+        // #3091: the house's own number rides in the wall colour's bytes (each modulo 5); a footing piece under its wall
+        // triangle takes that colour as it is, so the storeys it carries down get the wall's shutters and lights
+        var wall = FacadeColours.Own(new Godot.Color(0.62f, 0.55f, 0.47f, 0.8f), 123456789u);
+        var colours = new Godot.Color[12];
+        for (int i = 0; i < colours.Length; i++) colours[i] = new Godot.Color(0.3f, 0.2f, 0.1f);
+        colours[6] = colours[7] = colours[8] = wall;   // the solid from vertex 3: its triangle 1
+        var piece = StoreyFoot.WallColour(colours, first: 3, triangle: 1);
+        Assert.NotNull(piece);
+        static int Byte(float c) => (int)System.MathF.Round(c * 255f);
+        Assert.Equal(Byte(wall.R), Byte(piece!.Value.R));
+        Assert.Equal(Byte(wall.G), Byte(piece.Value.G));
+        Assert.Equal(Byte(wall.B), Byte(piece.Value.B));
+        Assert.Equal(wall.A, piece.Value.A);
+        Assert.Null(StoreyFoot.WallColour(colours, first: -1, triangle: 0));   // a solid not in the main mesh
+        Assert.Null(StoreyFoot.WallColour(colours, first: 3, triangle: 3));    // past its end
+    }
+
+    [Fact]
     public void A_semi_basement_window_is_shortened_to_stand_over_the_ground()
     {
         Assert.Equal(1.75f, StoreyFoot.SemiWindowFoot(3.3f, 11.7f), 3);   // bb1: the street far under it, #2423's window

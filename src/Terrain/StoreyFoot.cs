@@ -1,4 +1,5 @@
 using System;
+using Godot;
 
 namespace UnitSport.Terrain;
 
@@ -93,6 +94,18 @@ public static class StoreyFoot
 
     /// <summary>Metres a window's lower edge keeps over the ground at both its corners at the least (#2777).</summary>
     public const float WindowClear = 0.8f;
+
+    /// <summary>
+    /// A faced footing piece's colour (#2777, #3091): its wall triangle's own in the main mesh (<paramref name="colours"/>,
+    /// the solid's first vertex <paramref name="first"/>, -1 not drawn there), taken as it is, never worked out again or
+    /// shaded: the house's number rides in its bytes (<see cref="FacadeColours.Own"/>), and the storeys the footing carries
+    /// down get the wall's shutters and lights. Null where there is none.
+    /// </summary>
+    public static Color? WallColour(Color[] colours, int first, int triangle)
+    {
+        int at = first + triangle * 3;
+        return first < 0 || at < 0 || at >= colours.Length ? null : colours[at];
+    }
 
     /// <summary>Metres of a semi-basement window that must show for it to be drawn (#2777).</summary>
     public const float SemiWindowMin = 0.35f;
