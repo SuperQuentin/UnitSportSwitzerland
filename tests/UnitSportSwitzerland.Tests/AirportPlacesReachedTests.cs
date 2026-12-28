@@ -46,10 +46,16 @@ public class AirportPlacesReachedTests(ITestOutputHelper log)
                 string what = $"{z.Kind} {z.Id} on {z.Level} ({z.Access})";
                 if (landing || passage || z.Access == Access.Staff) log.WriteLine($"{name}: {what}, not for who leaves"); else bad.Add(what);
             }
+            // nobody goes through a wall to sit down or to a trolley stand
+            foreach (var s in places.LandSeats.Values.SelectMany(l => l).Concat(places.Gates.SelectMany(g => g.Waits)).DistinctBy(p => p.Id))
+                if (s.Seat is { } seat && places.Walk.Walled(s.Level, seat, s.At)) bad.Add($"the seat at {seat} but through a wall");
+            foreach (var s in places.Trolleys)
+                if (!plan.Of(AnchorKind.Trolleys).Any(a => a.Level == s.Level && a.At.DistanceTo(s.At) < a.D / 2 + 0.6f && places.SameSide(a, s.At))) bad.Add($"the trolleys at {s.At} but through a wall");
             int machines = plan.Of(AnchorKind.Kiosk).Count(a => places.Mine(a.Zone)), desks = plan.Of(AnchorKind.TicketDesk).Count(a => places.Mine(a.Zone)), rentals = plan.Of(AnchorKind.RentalDesk).Count(a => places.Mine(a.Zone));
             if (places.Kiosks.Length < machines) bad.Add($"{machines - places.Kiosks.Length} of {machines} check-in machines");
             if (places.Tickets.Length < desks) bad.Add($"{desks - places.Tickets.Length} of {desks} ticket desks");
             if (places.Rentals.Length < rentals) bad.Add($"{rentals - places.Rentals.Length} of {rentals} rental desks");
+            log.WriteLine($"{name}: {places.Gates.SelectMany(g => g.Waits).DistinctBy(p => p.Id).Count()} seats at gates, {places.LandSeats.Values.Sum(l => l.Length)} before security");
             log.WriteLine($"{name}: {rooms} rooms, {machines} machines, {desks} ticket and {rentals} rental desks");
         }
         Assert.True(bad.Count == 0, $"{name}: nobody can come to {string.Join(", ", bad)}");

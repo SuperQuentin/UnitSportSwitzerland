@@ -260,8 +260,8 @@ public sealed class CrowdPlaces
         Rentals = [.. All(AnchorKind.RentalDesk).Select(a => new CrowdVisit(ZoneKind.CarRental, [Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.45f)), a.Yaw + MathF.PI)]))
             .Where(v => Exits.Any(e => Reaches(e.Flow, v.Spots[0])))];
         Tickets = [.. All(AnchorKind.TicketDesk).Select(Office).Where(v => ToSecurity >= 0 && Reaches(ToSecurity, v.Spots[0]))];
-        Trolleys = [.. All(AnchorKind.Trolleys).SelectMany(a => new[] { 1, -1 }.Select(s => Spot(a.Level, a.Frame.Out(new Vector2(0, s * (a.D / 2 + 0.5f))), a.Yaw + (s > 0 ? MathF.PI : 0))))
-            .Where(s => Walk.Free(s.Level, s.At))];
+        Trolleys = [.. All(AnchorKind.Trolleys).SelectMany(a => new[] { 1, -1 }.Select(s => (Side: s, At: a.Frame.Out(new Vector2(0, s * (a.D / 2 + 0.5f)))))
+            .Where(s => Walk.Free(a.Level, s.At) && SameSide(a, s.At)).Select(s => Spot(a.Level, s.At, a.Yaw + (s.Side > 0 ? MathF.PI : 0))))];
 
         var seats = plan.Of(AnchorKind.Seat).Where(a => Mine(a.Zone)).Select(a => (a.Zone, Places: Seats(a))).ToList();
         LandSeats = Before(seats);
@@ -524,6 +524,9 @@ public sealed class CrowdPlaces
             .GroupBy(s => s.Level).ToDictionary(g => g.Key, g => g.OrderBy(s => (int)(s.At.DistanceTo(near) * 4)).ThenBy(s => s.Id).Take(120).ToArray());
     }
 
+    /// <summary>Whether a place at a thing is on its side of the walls: behind one that stands at a wall is another room.</summary>
+    internal bool SameSide(TerminalAnchor a, Vector2 at) => !Walk.Walled(a.Level, a.Frame.Out(new Vector2(a.Frame.In(at).X, 0)), at);
+
     private CrowdSpot[] Seats(TerminalAnchor a)
     {
         var l = new List<CrowdSpot>();
@@ -533,7 +536,7 @@ public sealed class CrowdPlaces
             {
                 float x = (i - (n - 1) / 2f) * a.W / n;
                 var at = a.Frame.Out(new Vector2(x, side * (a.D / 2 + 0.42f)));
-                if (!Walk.Free(a.Level, at)) continue;
+                if (!Walk.Free(a.Level, at) || !SameSide(a, at)) continue;
                 var seat = Spot(a.Level, at, a.Yaw + (side > 0 ? 0 : MathF.PI)) with { Seat = a.Frame.Out(new Vector2(x, side * (a.D > 1 ? 0.31f : 0))) };
                 // (beside whom one is: from where one sits, back to back too)
                 _spots[seat.Id] = (a.Level, seat.Seat.Value);
