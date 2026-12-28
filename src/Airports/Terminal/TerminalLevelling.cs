@@ -16,7 +16,7 @@ public static class TerminalLevelling
     /// <summary>The upper floor over the lower one, metres.</summary>
     public const float MinStorey = 4.4f, MaxStorey = 6.5f;
     /// <summary>A mapped storey lower than this is none: its building's height is wrong.</summary>
-    private const float LeastStorey = 2.5f;
+    public const float LeastStorey = 2.5f;
 
     /// <summary>The ground floor (m above the airport's origin), the roof over it, and the storey the ground's step makes.</summary>
     public readonly record struct Levels(double Floor, float Roof, UphillSide Uphill, float Storey);

@@ -107,7 +107,7 @@ public partial class TerminalBuilding : Node3D
                 node._busGates.Add(gate);
                 node.AddChild(gate);
             }
-        if (!solidOnly && shape.Bridges.Count > 0) node._liftLook ??= Lit(TerminalLights.Even, -1000);
+        if (!solidOnly && shape.Bridges.Count + shape.Stairs.Count > 0) node._liftLook ??= Lit(TerminalLights.Even, -1000);
         node.AddChild(node.Bridges);
         node._toStairs = new Queue<UnitSport.Airports.Bridges.BridgePlan>(shape.Stairs);
         node._toBridge = new Queue<UnitSport.Airports.Bridges.SiteBridges.Built>(shape.Bridges);

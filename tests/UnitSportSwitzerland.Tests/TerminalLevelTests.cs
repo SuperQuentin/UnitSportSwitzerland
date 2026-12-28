@@ -231,6 +231,27 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
+    /// <summary>Gates a storey over the apron where the building has the height and the bridges (#3177); buses, bags and staff under them.</summary>
+    [Theory]
+    [InlineData("LSZH", "A20", "B20", "M1")]    // (its two terminals have no stands at their own walls)
+    [InlineData("LSGG", "way/14363362", "way/14363411", "way/26163558")]
+    [InlineData("CYXU")]    // one floor, for its size
+    public void GatesStandAStoreyOverTheApron(string icao, params string[] raised)
+    {
+        var up = new List<string>();
+        foreach (var (p, made) in PlannedTerminals.Airport(icao).Terminals)
+        {
+            if (made is not { } plan) continue;
+            var gates = plan.Gates.Where(g => g.Contact).Select(g => plan.Doors[g.Door]).Where(d => d.Kind == DoorKind.Gate).ToList();
+            float apron = plan.Levels[plan.ApronLevel].Y;
+            Assert.All(plan.Doors.Where(d => d.Kind == DoorKind.Apron), d => Assert.True(Math.Abs(plan.Levels[d.Level].Y - apron) < 0.01f, $"{p.Terminal.Id}: {d.Ref} is not on the apron"));
+            if (!plan.Levels.Skip(plan.ApronLevel + 1).Any() || gates.Count == 0) { Assert.All(gates, d => Assert.Equal(plan.ApronLevel, d.Level)); continue; }
+            up.Add(p.Terminal.Id);
+            Assert.All(gates, d => Assert.InRange(plan.Levels[d.Level].Y - apron, TerminalLevelling.LeastStorey, TerminalLevelling.MaxStorey + 1.5f));
+        }
+        Assert.Equal(raised, up.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void GenevasMiddleFloorIsItsAprons()
     {
