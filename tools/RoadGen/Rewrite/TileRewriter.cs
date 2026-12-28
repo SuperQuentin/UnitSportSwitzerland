@@ -1169,7 +1169,7 @@ public static partial class TileRewriter
             var keyOrder = keyed.OrderBy(k => k.E).ThenBy(k => k.N).ToList();
             var allCaps = caps.Where(kv => kv.Key != BlockFrame.Band).OrderBy(kv => kv.Key.E).ThenBy(kv => kv.Key.N).SelectMany(kv => kv.Value).ToList();
             // the caps on the heights of the pieces that end on them, what lies on them with them (#3244), before the corners read them
-            CapSeams.Close(allSegments, allCaps, [.. paint.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value)], allIslands, netStats.CapSeams);
+            CapSeams.Close(allSegments, allCaps, [.. paint.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value)], allIslands, allTransitions, netStats.CapSeams);
             // the sidewalk corners first (they read nothing the props change): with the islands, the parks' islands and walks, the
             // raised ground the last step leaves a prop on
             var cornersOf = new Dictionary<TileId, List<RoadAreaProp>>();

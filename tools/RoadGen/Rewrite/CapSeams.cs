@@ -12,7 +12,8 @@ using UnitSport.Terrain.Format;
 /// (Servette's tram street, 15-19 cm at the cap's corners).
 ///
 /// <para>So, last, before the sidewalk corners are planned from the caps: every cap vertex on a ground-level piece's end line,
-/// within its half width, takes the piece's height there; nothing is added, only heights move. The change spreads over the cap
+/// within its ribbon as the game draws it (<see cref="SegmentSections"/>: a transition's carriageway, else the piece's width),
+/// takes the piece's height there; nothing is added, only heights move. The change spreads over the cap
 /// by its own triangles (barycentric), and whatever lies on the cap (its paint, its refuges and islands) moves with it, so a
 /// crosswalk or a line through the core stays on the surface. A change of more than <see cref="MaxStep"/> is left alone: that is
 /// not the same surface (a piece passing over or under).</para>
@@ -44,30 +45,39 @@ public static class CapSeams
         s.PointCount >= 2 && s.Width > 0 && s.Class != RoadClass.Railway && !RoadFormat.IsWatercourse(s.Class) && !RoadFormat.IsAerial(s.Class)
         && !RoadFormat.IsWall(s.Class) && (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0;
 
-    /// <summary>Closes the seams of <paramref name="caps"/> (ground-level ones) against <paramref name="segments"/>, all in one frame.</summary>
+    /// <summary>
+    /// Closes the seams of <paramref name="caps"/> (ground-level ones) against <paramref name="segments"/>, all in one frame; a
+    /// piece's ribbon is as wide as the game draws it (<see cref="SegmentSections"/>, from its transition where one covers it).
+    /// </summary>
     public static void Close(IReadOnlyList<RoadSegment> segments, IReadOnlyList<RoadJunction> caps, IReadOnlyList<RoadPaint> paint,
-        IReadOnlyList<RoadAreaProp> areas, Stats? total = null)
+        IReadOnlyList<RoadAreaProp> areas, IReadOnlyList<RoadTransition>? transitions = null, Stats? total = null)
     {
         var stats = new Stats();
-        try { CloseInto(segments, caps, paint, areas, stats); }
+        try { CloseInto(segments, caps, paint, areas, transitions ?? [], stats); }
         finally { total?.Add(stats); }
     }
 
     private static void CloseInto(IReadOnlyList<RoadSegment> segments, IReadOnlyList<RoadJunction> caps, IReadOnlyList<RoadPaint> paint,
-        IReadOnlyList<RoadAreaProp> areas, Stats stats)
+        IReadOnlyList<RoadAreaProp> areas, IReadOnlyList<RoadTransition> transitions, Stats stats)
     {
-        // each drawn piece's two ends: point, direction outward, half width, height
-        var ends = new List<(float X, float Z, float Fx, float Fz, float Half, float Y)>();
+        var transitionOf = new Dictionary<RoadSegment, RoadTransition>(ReferenceEqualityComparer.Instance);
+        foreach (var t in transitions) transitionOf.TryAdd(t.Segment, t);
+        // each drawn piece's two ends: point, direction outward, the ribbon's edges across it (outward's left negative), height
+        var ends = new List<(float X, float Z, float Fx, float Fz, float Lo, float Hi, float Y)>();
         foreach (var s in segments)
         {
             if (!Drawn(s)) continue;
             var p = s.Points; int n = s.PointCount;
+            var sections = SegmentSections.Of(s, transitionOf.GetValueOrDefault(s));
             foreach (bool start in new[] { true, false })
             {
                 int k = start ? 0 : n - 1, k2 = start ? 1 : n - 2;
                 float fx = p[k * 3] - p[k2 * 3], fz = p[k * 3 + 2] - p[k2 * 3 + 2], l = MathF.Sqrt(fx * fx + fz * fz);
                 if (l < 1e-4f) continue;
-                ends.Add((p[k * 3], p[k * 3 + 2], fx / l, fz / l, s.Width * 0.5f, p[k * 3 + 1]));
+                // the sections' offsets are right of the drawing direction; at the start the outward direction is the other way
+                float left = sections.RibbonLeft[k], right = sections.RibbonRight[k];
+                var (lo, hi) = start ? (-right, -left) : (left, right);
+                ends.Add((p[k * 3], p[k * 3 + 2], fx / l, fz / l, lo, hi, p[k * 3 + 1]));
             }
         }
         if (ends.Count == 0) return;
@@ -102,8 +112,9 @@ public static class CapSeams
                         {
                             var end = ends[e];
                             float dx = x - end.X, dz = z - end.Z;
+                            // across: right of the outward direction (x east, z south: right of (fx, fz) is (-fz, fx))
                             float along = dx * end.Fx + dz * end.Fz, across = -dx * end.Fz + dz * end.Fx;
-                            if (MathF.Abs(along) > best || MathF.Abs(across) > end.Half + PastEdge) continue;
+                            if (MathF.Abs(along) > best || across < end.Lo - PastEdge || across > end.Hi + PastEdge) continue;
                             best = MathF.Abs(along); target = end.Y; which = e;
                         }
                     }

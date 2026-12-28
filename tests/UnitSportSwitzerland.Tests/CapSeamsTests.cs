@@ -28,7 +28,7 @@ public class CapSeamsTests
     {
         var cap = Cap();
         var stats = new CapSeams.Stats();
-        CapSeams.Close([Street()], [cap], [], [], stats);
+        CapSeams.Close([Street()], [cap], [], [], null, stats);
         // the three vertices on the end line: on the piece
         Assert.Equal(1.00f, cap.Vertices[1 * 3 + 1], 4);
         Assert.Equal(1.00f, cap.Vertices[2 * 3 + 1], 4);
@@ -88,5 +88,32 @@ public class CapSeamsTests
         cap = Cap();
         CapSeams.Close([new RoadSegment { Class = RoadClass.Major, Width = 10, Surface = RoadSurface.Paved, Points = [11, 1, 5, 40, 1.6f, 5] }], [cap], [], [], null);
         Assert.Equal(0.96f, cap.Vertices[2 * 3 + 1], 4);
+    }
+
+    [Fact]
+    public void A_transition_piece_is_as_wide_as_its_strips_not_its_nominal_width()
+    {
+        // drawn west from x 40 to the cap's mouth at x 10 (so the mouth is its last point), 10 m nominal; its two car lanes are
+        // 3 m each at the mouth and 3.5 m at its far end: the ribbon reaches 3 m either side at the cap, short of its corners
+        var seg = new RoadSegment
+        {
+            Class = RoadClass.Major, Width = 10, Surface = RoadSurface.Paved, Points = [40, 1.6f, 5, 10, 1, 5],
+            Attributes = new RoadAttributes(Flags: RoadAttrFlags.InTransition),
+        };
+        var t = new RoadTransition
+        {
+            Segment = seg, Stations = [0, 30], Centre = [0, 0], Anchor = 1,
+            Strips = [new RoadTransitionStrip { Kind = StripKind.CarLane, Travel = -1, Widths = [3.5f, 3] },
+                new RoadTransitionStrip { Kind = StripKind.CarLane, Travel = 1, Widths = [3.5f, 3] }],
+        };
+        var cap = Cap();
+        CapSeams.Close([seg], [cap], [], [], [t], null);
+        Assert.Equal(1.00f, cap.Vertices[2 * 3 + 1], 4);
+        Assert.Equal(0.80f, cap.Vertices[1 * 3 + 1], 4);
+        Assert.Equal(0.80f, cap.Vertices[3 * 3 + 1], 4);
+        // without its transition the same piece reads 10 m wide and takes the corners too
+        cap = Cap();
+        CapSeams.Close([seg], [cap], [], [], null, null);
+        Assert.Equal(1.00f, cap.Vertices[1 * 3 + 1], 4);
     }
 }
