@@ -88,7 +88,7 @@ public sealed class ForecourtShape
                 Stand(along, [part.Min, part.Max], p => part.Contains(p) && part.EdgeDistance(p) > Post ? (float)c.Up - RoofSlab : float.NaN, walls);
             }
         }
-        foreach (var (h, region) in court.Houses.Zip(houses)) Houses.Add(House(region, (float)court.Base, (float)h.Up));
+        foreach (var (h, region) in court.Houses.Zip(houses)) if (double.IsFinite(h.Up)) Houses.Add(House(region, (float)court.Base, (float)h.Up));
         // columns and posts keep out of the aisles; the bays they stand in go (one on the line between two leaves both a car's width)
         foreach (var (lot, upper) in Lots) lot.Bays.RemoveAll(b => _standing.Any(c => c.Upper == upper && InBay(b, c.At, Column / 2, 0)));
     }
@@ -314,10 +314,12 @@ public sealed class ForecourtShape
 
     // ---- where things stand ----------------------------------------------------------------------
 
-    /// <summary>The way the solid's longest edge runs.</summary>
+    /// <summary>The way the solid's longest edge runs, the deck's where there is none.</summary>
     private Vector2 Along()
     {
         var (best, far) = (new Vector2(1, 0), 0f);
+        if (_court.Roof.Count == 0)
+            foreach (var (a, b) in Deck.SelectMany(d => d.Edges())) if (a.DistanceSquaredTo(b) > far) (best, far) = (b - a, a.DistanceSquaredTo(b));
         for (int i = 0; i < _court.Roof.Count; i++)
         {
             var d = Flat(_court.Roof[i - i % 3 + (i + 1) % 3].At) - Flat(_court.Roof[i].At);

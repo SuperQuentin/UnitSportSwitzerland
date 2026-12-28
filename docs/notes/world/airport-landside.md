@@ -150,6 +150,14 @@ A step past the deck's edge it rises again as a 45 degree bank; with no lower st
 
 **`RoadSegment.Slab` is in no file.** Copy a leaf's roads with `LeafRoads.Copy`, never `Decode(Encode(x))`: that lost the mark and the drawn deck had bridge parapets along every street.
 
+**Without a roof (#3240)**: a mapped deck (`man_made=bridge`) that carries more than half of an upper kerb (one with a street's height, `SiteKerb.Up`) before a terminal is a forecourt too,
+`SiteForecourt.Open`: the same deck, columns and parapets, nothing above. No solid of the survey gives way, and each leaf has the faces that lie in it. An upper street that passes 3.5 m under
+another on the deck counts as a lower one. A house in it (`Houses` with `Up` NaN) stays the survey's; the deck goes round it. Zurich has one (way/1039284704, 9,100 m2 before terminals A and B;
+where it runs through terminal A's own outline the streets stay bridges). No deck in the map, as at B15: nothing is built.
+
+**What lies on a deck**: where a street mapped on the ground lies on the deck within 1.2 m of its height (a ramp that comes up to it), that part is one of the deck's (`Settle`), else the lower level
+seems to lie there and the ground is not lowered: Geneva's grey mound. The ground under a deck is paved and has no trees. A ramp on an upper layer beside or under the deck is a bridge.
+
 **Car parks**: one with at least 25 % of its area on or under the forecourt has its bays from `ParkingPlanner`, on the deck where its `layer` is above 0 (`SiteCarPark.Layer`), else below. Columns
 and posts stand in no aisle; a bay with one in it is left out.
 
