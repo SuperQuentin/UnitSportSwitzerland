@@ -68,12 +68,73 @@ public static class Forecourts
     // ---- the rule --------------------------------------------------------------------------------
 
     public static List<SiteForecourt> Of(IEnumerable<Solid> solids, IReadOnlyList<Street> streets, IReadOnlyList<SiteCover> covers, IReadOnlyList<SiteTerminal> terminals,
-        IReadOnlyList<SiteCarPark> parks)
+        IReadOnlyList<SiteCarPark> parks, IReadOnlyList<SiteKerb>? kerbs = null)
     {
         var found = solids.Select(s => Of(s, streets, covers, terminals, parks)).OfType<SiteForecourt>().ToList();
+        // the decks of upper kerbs that no solid stands on
+        foreach (var c in covers.Where(c => c.Kind == SiteCoverKind.Deck && !found.Any(f => f.Decks.Contains(c.Area))))
+            if (Open(c, streets, covers, terminals, kerbs ?? []) is { } open) found.Add(open);
         SiteIds.Assign(found, "forecourt");
         return found;
     }
+
+    /// <summary>A mapped deck that carries an upper kerb before a terminal, with no roof (#3240); null for any other bridge.</summary>
+    /// <param name="kerbs">With their streets' heights (<see cref="Raise"/>).</param>
+    public static SiteForecourt? Open(SiteCover deck, IReadOnlyList<Street> streets, IReadOnlyList<SiteCover> covers, IReadOnlyList<SiteTerminal> terminals, IReadOnlyList<SiteKerb> kerbs)
+    {
+        if (deck.Area.Outer.Count < 3) return null;
+        bool On(SitePoint p) => SiteGeometry.Contains(deck.Area, p);
+        bool Carries(SiteKerb k) => double.IsFinite(k.Up) && k.Line.Count > 1 && Share(LandsideRules.Every(k.Line, 4).ToList(), p => On(p) || Off(deck.Area.Outer, p) < AtKerb) > 0.5
+            && terminals.Any(t => t.Id == k.Terminal && t.Outline.Outer.Count >= 3 && (deck.Area.Outer.Any(p => Off(t.Outline.Outer, p) < Near) || t.Outline.Outer.Any(p => Off(deck.Area.Outer, p) < Near)));
+        if (!kerbs.Any(Carries)) return null;
+        var near = streets.Where(s => s.Line.Count > 1).Select(s => (Street: s, On: Points(s).Where(q => On(q.At)).ToList(), Near: Points(s).Any(q => On(q.At) || Off(deck.Area.Outer, q.At) < Beside))).Where(s => s.Near).ToList();
+        var over = near.Where(s => s.Street.Upper).SelectMany(s => s.On).ToList();
+        // a bridge that passes under another street of the deck is of the lower level
+        bool Under(List<(SitePoint At, double Up)> on) => Share(on, q => over.Any(o => o.Up - q.Up >= Forecourts.Under && o.At.DistanceTo(q.At) < Across)) > 0.5;
+        var upper = near.Where(s => s.Street.Upper && s.On.Count > 0 && !Under(s.On)).Select(s => s.Street).ToList();
+        if (upper.Count == 0) return null;
+        var (x0, y0, x1, y1) = Box(deck.Area.Outer);
+        var court = new SiteForecourt
+        {
+            Source = deck.Source, Open = true, At = Round(new SitePoint((x0 + x1) / 2, (y0 + y1) / 2)), Decks = [deck.Area],
+            Upper = [.. upper.Select(Lane)], Lower = [.. near.Where(s => !s.Street.Upper || s.On.Count > 0 && Under(s.On)).Select(s => Lane(s.Street))],
+        };
+        Settle(court);
+        // a house in it stands in the survey as it is: the deck goes round it
+        foreach (var c in covers.Where(c => c.Kind == SiteCoverKind.House && (c.Area.Outer.Any(On) || deck.Area.Outer.Any(p => SiteGeometry.Contains(c.Area, p)))))
+            court.Houses.Add(new() { Area = c.Area, Up = double.NaN });
+        return court;
+    }
+
+    /// <summary>Where a street the map has on the ground lies on the deck, at its height, it is one of the deck's: a ramp that comes up to it, a link between two bridges.</summary>
+    private static void Settle(SiteForecourt court)
+    {
+        var level = new Level(court.Upper);
+        if (level.Empty) return;
+        var (below, on) = (new List<SiteLane>(), new List<SiteLane>());
+        foreach (var s in court.Lower)
+        {
+            var line = Points(s.Line, s.Up).ToList();
+            var lies = line.Select(q => court.Decks.Any(d => SiteGeometry.Contains(d, q.At)) && Math.Abs(level.At(q.At) - q.Up) < AtDeck).ToList();
+            if (!lies.Contains(true)) { below.Add(s); continue; }
+            for (int from = 0, i = 1; i <= line.Count; i++)
+            {
+                if (i < line.Count && lies[i] == lies[from]) continue;
+                // (the two parts share the point where the deck begins)
+                var part = line.GetRange(from, Math.Min(i + 1, line.Count) - from);
+                if (part.Count > 1)
+                    (lies[from] ? on : below).Add(new() { Line = [.. part.Select(q => Round(q.At))], Up = [.. part.Select(q => Round(q.Up))], Was = [.. part.Select(q => Round(q.Up))], Half = s.Half });
+                from = i;
+            }
+        }
+        court.Lower = below;
+        court.Upper.AddRange(on);
+    }
+
+    private const double AtDeck = 1.2;
+
+    /// <summary>A street this far to the side is over or under another, metres.</summary>
+    private const double Across = 12;
 
     /// <summary>What a solid is: a covered forecourt, or null for a house that stays one.</summary>
     /// <param name="parks">The car parks nothing marks the bays of.</param>
@@ -119,6 +180,7 @@ public static class Forecourts
             bool OnDeck(SitePoint p) => court.Decks.Any(d => SiteGeometry.Contains(d, p) || SiteGeometry.NearestOnRing(d.Outer, p).Distance < Beside);
             court.Upper = [.. upper.Where(s => Points(s).Any(q => OnDeck(q.At))).Select(Lane)];
             court.Lower = [.. lower.Where(s => Points(s).Any(q => OnDeck(q.At))).Select(Lane)];
+            Settle(court);
             // the canopies over the same deck beside it, under which the solid of the terminal itself reached
             foreach (var c in covers.Where(c => c.Kind == SiteCoverKind.Roof))
             {
@@ -331,13 +393,15 @@ public sealed class SiteForecourt : SiteRecord
     public double Top { get; set; }
     /// <summary>The map has it as a roof; else its streets say so.</summary>
     public bool Mapped { get; set; }
+    /// <summary>A mapped deck without a solid or a roof (#3240): nothing of the survey gives way to it.</summary>
+    public bool Open { get; set; }
     /// <summary>The solid's own faces from above, three corners each: the roof.</summary>
     public List<SiteHeight> Roof { get; set; } = new();
     /// <summary>What the upper streets lie on; none under a roof alone.</summary>
     public List<SiteArea> Decks { get; set; } = new();
     /// <summary>Mapped roofs beside the solid over the same deck.</summary>
     public List<SiteLevelArea> Canopies { get; set; } = new();
-    /// <summary>Real houses that stand in it, up to their own top.</summary>
+    /// <summary>Real houses that stand in it, up to their own top; NaN: the survey has it, the deck only goes round it.</summary>
     public List<SiteLevelArea> Houses { get; set; } = new();
     /// <summary>Car parks whose bays nothing marks yet, on the deck or below.</summary>
     public List<SiteParkArea> Parks { get; set; } = new();

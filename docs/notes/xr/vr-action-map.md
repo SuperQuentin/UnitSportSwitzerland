@@ -31,7 +31,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | interact_mount | E / Y | ok: Y; grip a door, an item, a radio, or reach out and grip what E would act on (#437) | keep |
 | concert pogo QTE (#1150): dancing at a concert, jump on the beat | Space / A | ok: the pad's A (`jump`); the ring is a CanvasLayer like the other HUDs | keep |
 | sit on a stand's seat / stand up (#885) | E / Y on a stadium row; again, or walk off | ok: Y, or reach out and grip (`TryInteract(byHand)` sits before the dance); the stick stands up | keep |
-| sit on a chair, stool, sofa, bench or terrace seat / stand up (#1385) | E / Y within 1.1 m of a seat; again, or walk off; at a restaurant's table E is the fondue and Space / A (jump) stands up | ok: Y, or reach out and grip (the same `TrySit`); the stick or the jump stands up | keep |
+| sit on a chair, stool, sofa, bench or terrace seat, an airport terminal's too (#3255) / stand up (#1385) | E / Y within 1.1 m of a seat; again, or walk off; at a restaurant's table E is the fondue and Space / A (jump) stands up | ok: Y, or reach out and grip (the same `TrySit`); the stick or the jump stands up | keep |
 | export or import a concert rig as MVR (#941) | the desk's MVR row (Export MVR, the file picker, Import, Own rig, Folder) or `/concert export`, `/concert import <file>` | ok: the desk is a CanvasLayer on the VR panel (`XrUi`), the ray clicks the picker and the buttons | keep |
 | run a concert camera (#885) | `/concert camera take <n>` or the desk's Cameras tab (Operate on a card); WASD / left stick along the rails, fly up/down rises, mouse / right stick looks, = - wheel / shoulders zoom, Enter / X cuts to it, Esc leaves | ok: the sticks and shoulders through `XrPad`; the viewfinder is a CanvasLayer, on the VR panel (`XrUi`) | new: a hand-held steadicam, gripped and aimed by the hand |
 | a concert's setlist and sound (#2127) | the desk's Music tab (Play, Up, Down, Remove on a row; Previous, Next, Restart, Stop PA, Shuffle, Tonight's set; Add a CD; the PA level and My volume faders), or `/concert song ...`, `/concert volume <0..1>`; pad: LB / RB to the tab, D-pad and A | ok: the desk on the VR panel (`XrUi`), the ray clicks the rows and drags the faders; a focused row button shows its bubble as the other tabs' do | keep |
@@ -234,6 +234,8 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | farm: set up / pack up a farm stand (#494) | LMB / RB with the stand in hand, empty hand to pack up | ok: R trigger (`use_item`) | keep |
 | mini dumper: tip the skip (#614; the destination action, stopped) | N / — | ok: the **skip's button** on the console right of the wheel (`XrCabControls` "minidumper", `Kind.Poke`) | keep |
 | tipper: tip the body / mixer: discharge (#613; the destination action, stopped) | N / — | ok: the destination dash poke (`XrCabControls` "-work") | grip a tipping valve lever |
+| airport crash tender: spray where you look (#3163; hold) | N / X | ok: grip the **monitor stick** on the console right of the seat and pull it back (`XrCabControls` "-water", `Kind.Hold`); the water goes where the head looks | keep |
+| runway plough: blade down / up (#3163; on the move too) | N / X | ok: the destination dash poke (`XrCabControls` "-work"), or X | keep |
 | steamer whistle | H / D-pad ← | ok: R stick ←, or pull the cord (#438) | keep |
 | look_behind | B / wheel button | ok: turn your head; held on a keyboard or wheel the view turns round (#436) | keep |
 

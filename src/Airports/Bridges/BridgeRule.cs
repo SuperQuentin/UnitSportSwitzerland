@@ -88,10 +88,7 @@ public static class BridgeRule
         var taken = new List<Slab[]>();
         var wanted = place.Site.JetBridges.Select(b => b.Stand).ToHashSet(StringComparer.Ordinal);
         if (wanted.Count == 0) return made;
-        var middle = plan.Outline.Min + (plan.Outline.Max - plan.Outline.Min) / 2;
-        float reach = (plan.Outline.Max - plan.Outline.Min).Length() / 2 + 120;
-        var near = place.Site.Stands.OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => On(place, plan, s, AirFrame.For(s.Size)))
-            .Where(s => s.Sill.Edge.DistanceTo(middle) < reach).ToList();
+        var near = Near(place, plan);
         var apron = new TerminalApron(plan);
         for (int g = 0; g < plan.Gates.Count; g++)
         {
@@ -112,10 +109,85 @@ public static class BridgeRule
         return made;
     }
 
+    private static List<Parked> Near(TerminalPlace place, TerminalPlan plan)
+    {
+        var middle = plan.Outline.Min + (plan.Outline.Max - plan.Outline.Min) / 2;
+        float reach = (plan.Outline.Max - plan.Outline.Min).Length() / 2 + 120;
+        return [.. place.Site.Stands.OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => On(place, plan, s, AirFrame.For(s.Size))).Where(s => s.Sill.Edge.DistanceTo(middle) < reach)];
+    }
+
+    /// <summary>
+    /// The gates of a floor over the apron that no bridge reaches have stairs down to it (#3177), as real docks have: covered, along the wall
+    /// where there is room, clear of aircraft, bridges and the doors below. None for a gate where they do not go: its door stays shut.
+    /// </summary>
+    /// <param name="bridges">The terminal's (<see cref="Of(TerminalPlace, TerminalPlan)"/>).</param>
+    public static List<BridgePlan> Stairs(TerminalPlace place, TerminalPlan plan, IEnumerable<BridgePlan> bridges)
+    {
+        var made = new List<BridgePlan>();
+        var has = bridges.ToList();
+        var bridged = has.Select(b => b.Door).ToHashSet();
+        bool Without(TerminalGate g) => g.Contact && plan.Doors[g.Door] is { Kind: DoorKind.Gate, To: TerminalDoor.Outside } && !bridged.Contains(g.Door) && !TerminalApron.WalksOut(plan, g.Door);
+        if (!plan.Gates.Exists(Without)) return made;
+        var near = Near(place, plan);
+        var apron = new TerminalApron(plan);
+        var taken = has.SelectMany(b => Link(b).Append(Whole(b, b.Parked)).Concat(Enumerable.Range(0, 9).Select(i => Whole(b, BridgeMotion.Between(b.Parked, b.Usual.Off, i / 8f)))).Append(Tunnel(b, b.Usual.At))).ToList();
+        for (int g = 0; g < plan.Gates.Count; g++)
+        {
+            var gate = plan.Gates[g];
+            if (!Without(gate) || made.Exists(m => m.Door == gate.Door) || near.Find(s => s.Stand.Id == gate.Stand) is not { } own) continue;
+            var door = plan.Doors[gate.Door];
+            float y0 = plan.Levels[door.Level].Y;
+            foreach (var (turn, off) in Offs.SelectMany(o => new[] { (-1, o), (1, o) }).Append((0, 0f)))
+            {
+                var p = new BridgePlan
+                {
+                    Stand = gate.Stand, Gate = g, Door = gate.Door, DoorAt = door.At, DoorOut = door.Out, DoorY = y0, Turn = turn, Off = off, Run = y0 / BridgeSize.Steps, Level = 0,
+                    Rotunda = default, RotundaY = 0, Ground = 0, Tunnels = 0, Tunnel = 0, Parked = default, Usual = default,
+                };
+                // as long as the ground at its foot is under the floor, which is known where the foot is
+                for (int i = 0; i < 3; i++)
+                {
+                    float ground = apron.Top(p.FlightAt + p.LinkOut * (p.Run + 0.2f), own.Ground);
+                    p = p with { Run = Math.Max(0, y0 - ground) / BridgeSize.Steps, RotundaY = ground, Ground = ground };
+                }
+                if (p.Rise > -TerminalApron.OnFoot) continue;
+                p = p with { Rotunda = p.FlightAt + p.LinkOut * p.Run };
+                // the steps, and the floor before the lowest
+                var room = Foot(p);
+                if (room.Any(s => s.Touches(plan.Outline) || near.Any(o => Hits(s, o, 0.8f)) || taken.Any(t => t.Touches(s, 0.3f)) || plan.Beside.Any(s.Touches))) continue;
+                if (plan.Doors.Exists(d => d != door && d.To == TerminalDoor.Outside && plan.Levels[d.Level].Y < y0 - 1 && Slab.Between(d.At, d.At + d.Out * 3, d.Width / 2) is var before && room.Any(s => s.Touches(before, 0.2f)))) continue;
+                made.Add(p);
+                taken.AddRange(room);
+                break;
+            }
+        }
+        return made;
+    }
+
+    /// <summary>The way down a gate's stairs, from the door to the lowest step.</summary>
+    public static List<Vector3> Down(BridgePlan p)
+    {
+        var way = new List<Vector3> { BridgeParts.At(p.DoorAt, p.DoorY) };
+        if (p.Turn != 0) way.Add(BridgeParts.At(p.DoorAt + p.DoorOut * p.Off, p.DoorY));
+        way.Add(BridgeParts.At(p.FlightAt, p.DoorY));
+        way.Add(BridgeParts.At(p.Rotunda, p.RotundaY));
+        return way;
+    }
+
+    /// <summary>What a gate's stairs take of the apron: before the door, along the flight and a stride on from its foot.</summary>
+    internal static Slab[] Foot(BridgePlan p)
+    {
+        const float across = BridgeSize.Walk + 0.2f;
+        var flight = Slab.Between(p.Turn == 0 ? p.DoorAt + p.DoorOut * 0.3f : p.FlightAt, p.Rotunda + p.LinkOut * 1.5f, across);
+        return p.Turn == 0 ? [flight] : [Slab.Between(p.DoorAt + p.DoorOut * 0.3f, p.DoorAt + p.DoorOut * (p.Off + across), across), flight];
+    }
+
     private static (BridgePlan Plan, Slab[] Room)? Best(TerminalPlan plan, TerminalApron apron, int g, Parked own, BridgeSill[] also, List<Parked> near, List<Slab[]> taken, ref string reason)
     {
         var door = plan.Doors[plan.Gates[g].Door];
         float y0 = plan.Levels[door.Level].Y, top = own.Sill.Y + BridgeSize.AboveSill;
+        // from a floor over them (#3177) it may go down as far as the lowest door it is for
+        if (y0 > top) foreach (var other in also) top = MathF.Min(top, other.Y + BridgeSize.AboveSill);
         var tries = new List<(float Cost, BridgePlan Plan)>();
         foreach (var (turn, off) in Offs.SelectMany(o => new[] { (-1, o), (1, o) }).Prepend((0, 0f)))
             for (int k = 0; k <= 10; k++)

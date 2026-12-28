@@ -348,6 +348,8 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     public bool TryResleep(VehicleBody vehicle)
     {
         if (!Decides || _awakeInfo.Count == 0 || vehicle.Wrecked || vehicle.InHold) return false;
+        // a rented car stays that car until it is given back, in whichever bay it stands (#3226)
+        if (Airports.Rental.RentalDesks.Instance?.Rented(vehicle.Name) == true) return false;
         var s = vehicle.Capture();
         bool pristine = s.Health >= vehicle.Ride.MaxHealth - 0.01f && s.Tuning == 0 && s.Setup == 0
             && (s.DoorsOpen & 15) == 0 && s.Cd == "" && s.Radio == 0 && !s.EngineOn;

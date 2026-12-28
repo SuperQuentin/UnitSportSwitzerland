@@ -111,6 +111,16 @@ public sealed class LeafStore : ILeafSource
         return changed;
     }
 
+    /// <summary>
+    /// How a leaf on this copy's disk stands to the server's <paramref name="index"/> (null: it holds none), #3187. This copy's own is
+    /// read whatever the server has (<see cref="UseRemote"/>), so a difference is ground two players do not share. Told by the entry's
+    /// length and its bundle's stamp: a leaf that is the same in a bundle that is not counts as another build.
+    /// </summary>
+    public MapDifference DifferenceFrom(LeafIndex? index, CubeKey key) =>
+        !_index.TryGetValue(key, out var at) ? MapDifference.None
+        : index == null || !index.Leaves.TryGetValue(key, out var e) ? MapDifference.OnlyHere
+        : e.Length != at.Length || e.Stamp != Stamp(key) ? MapDifference.OtherBuild : MapDifference.None;
+
     /// <summary>The leaves the region holds: on this copy's disk, then the server's.</summary>
     public IReadOnlyCollection<CubeKey> Keys => _remote is { } r ? [.. _index.Keys, .. r.Index.Keys] : _index.Keys;
 

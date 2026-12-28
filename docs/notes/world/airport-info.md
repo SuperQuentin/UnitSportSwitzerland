@@ -15,7 +15,8 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
   under it always agree; desks and belts beyond what stands here are counted round again.
 - **`WayPlan`**: signs from the walk grid. From every street door, every gate and the desks (one start for 8 m of a row, #3025), a walker who only reads signs is led to every
   target; a sign is hung where they would lose the way (`Reach` 25 m apart at most, read from 30 m, `WayReader`). Signs that look
-  opposite ways and hang close become the two sides of one panel (`PairUp`), unless somebody would then get lost.
+  opposite ways and hang close become the two sides of one panel (`PairUp`), unless somebody would then get lost. From customs on, signs
+  also lead to the car rental (`WayKind.Rental`, #3231); before it they do not name it. Tickets, information, lounge and shops have no arrow yet.
 - **`Announcer`**: boarding, final call, gate change, delay (15 min and more) and belt, one at a time in each of three areas
   (before security, behind it, the reclaim), each in the place's languages. The queue depends on the moment alone, so who walks in
   late hears the rest of the sentence.

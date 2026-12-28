@@ -14,14 +14,16 @@ public static partial class TerminalPlanner
     private const float BorderDoor = 4, BorderDoorHigh = 2.8f;
 
     /// <summary>The plan of both parts, or null and why the building stays one country's.</summary>
-    private static TerminalPlan? Two(TerminalInput input, bool toilets, out string? why)
+    private static TerminalPlan? Two(TerminalInput input, bool toilets, out string? why, bool flat = false)
     {
-        var whole = new Work(input);
+        var whole = new Work(input) { Flat = flat };
         why = whole.Halve(out var ours, out var theirs);
         if (why != null) return null;
-        var (a, b) = (new Work(ours!) { ToiletsFirst = toilets }, new Work(theirs!) { ToiletsFirst = toilets });
+        var (a, b) = (new Work(ours!) { ToiletsFirst = toilets, Flat = flat }, new Work(theirs!) { ToiletsFirst = toilets, Flat = flat });
         if ((a.Begin() ?? b.Begin() ?? Work.Join(a, b)) is { } bad) { why = bad; return null; }
-        return whole.Together(a, b, input.Second!);
+        var both = whole.Together(a, b, input.Second!);
+        // (both parts have the same floors: what one has no way up to, neither has)
+        return !flat && (a.CutOff || b.CutOff) ? Two(input, toilets, out why, flat: true) : both;
     }
 
     private sealed partial class Work
@@ -107,7 +109,7 @@ public static partial class TerminalPlanner
                 BusWalls = [.. _in.BusWalls.Select(w => new TerminalBusWall(_frame.In(w.At), _frame.In(w.At + w.Out) - _frame.In(w.At)))],
                 Kerb = _in.Kerb is { } k ? _frame.In(k) : null, Station = _in.Station is { } st && !second ? _frame.In(st) : null, Landside = new Vector2(0, -1),
                 Pois = [.. _in.Pois.Select(o => o with { At = _frame.In(o.At) }).Where(o => mine.Contains(o.At))],
-                Levels = floors, Turned = true, Second = null, Through = second ? 0 : _in.Through, Ways = second ? [] : _in.Ways,
+                Levels = floors, Raised = _in.Uphill == UphillSide.Apron && Raises(_in.Storey, 4.2f), Turned = true, Second = null, Through = second ? 0 : _in.Through, Ways = second ? [] : _in.Ways,
                 Country = second ? _in.Country with { Border = BorderRule.None } : _in.Country,
             };
         }

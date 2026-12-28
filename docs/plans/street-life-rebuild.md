@@ -269,8 +269,13 @@ All of them run on the staging folders, with this build, at below-normal priorit
 
 `compare` against today's B4 leaves: `RESULT FAIL: 112 findings` (it prints only the first 40; the full list was printed by a copy,
 `E:/UnitSportSwitzerland/scratch/3181/full/compare-all.txt`). The coordinator accepted every one for the swap:
-- **Signals 647 -> 640** (the one total down over 1 %): proven no loss. By position (25 m) every live signal has a staged one and
-  the other way round; the seven fewer are split pairs merged. #2374's five signals are all kept, within 0-1 m.
+- **Signals 647 -> 640** (the one total down over 1 %): **not** "no loss". **Match signals within 10 m, never 25:** at 25 m every
+  live signal has a staged one, but a signal that moved onto the next junction still matches. Live signals with no staged one
+  within 5 / 10 / 15 / 25 m: 22 / 5 / 4 / 0. The five over 10 m are main crossings that lost their light to a neighbour's signal
+  (Acacias, Geneva: 19.4 m; #3262, counted per approach there: 15 of 1,998 approaches lose their light, 3 at Acacias). Within the
+  coordinator's rule for this swap (at most 10); fixed with #3209 before the second road build: a signal merges into another only
+  if every approach it served has a head there. #2374's five signals are all kept, within 0-1 m.
+- **Red bike-crossing bands crossing inside a junction core:** 51 places live, 52 staged (#3318, an old fault).
 - **257 more solids in 9 leaves, 2 more leaves with new EGIDs, none lost:**
   - South Geneva (Troinex/Bardonnex, 80 solids): **proven** from `swissbuildings3d_..._1301-33`, downloaded Dec 12, after B4's
     buildings; every new solid lies in that file's extent and in no older file's (the files carry no EGID: C2 joins them from the

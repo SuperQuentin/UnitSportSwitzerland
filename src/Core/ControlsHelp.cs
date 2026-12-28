@@ -311,6 +311,8 @@ public partial class ControlsHelp : CanvasLayer
             new("Bus: destination display", PlayerInput.Destination),
             new("Tipper: tip the body up / down (stopped)", PlayerInput.Destination),
             new("Mixer: discharge / stop (stopped; the drum turns while the engine runs)", PlayerInput.Destination),
+            new("Airport crash tender: spray where you look (hold)", Keys: "{destination}", Pad: "{car_door}"),
+            new("Runway plough: blade down / up", Keys: "{destination}", Pad: "{car_door}"),
         }),
         ("Farm machines", new Row[]
         {
@@ -410,7 +412,7 @@ public partial class ControlsHelp : CanvasLayer
         ("Aboard an airline flight (#2935)", new Row[]
         {
             new("Walk about; E at a row sits, E again stands", PlayerInput.InteractMount),
-            new("To the destination now, once the doors are shut (asked once more)", PlayerInput.RequestStop),
+            new("To the destination now, from your seat (asked once more)", PlayerInput.RequestStop),
         }),
         ("Paddle steamer", new Row[]
         {

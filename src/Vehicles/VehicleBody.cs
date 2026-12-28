@@ -687,7 +687,11 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             // sunk (#299): a wreck on the bed, neither burnt nor blown up under water
             if (!Drowned) { Char(); Detonate(); }
         }
-        if (Wrecked) WreckAge += delta;
+        if (Wrecked)
+        {
+            WreckAge += delta;
+            Hosed(dt);
+        }
         if (!IsMultiplayerAuthority())
         {
             _life += dt;
@@ -975,6 +979,27 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         foreach (var mesh in visual.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Append(visual as MeshInstance3D))
             if (mesh != null) mesh.MaterialOverride = Soot;
         return visual;
+    }
+
+    /// <summary>How near the water must come down, m, and how long it takes to put a wreck out, s (#3163).</summary>
+    public const float WaterReaches = 7f, WaterTakes = 6f;
+    private float _wet, _look;
+
+    /// <summary>
+    /// A fire engine somebody drives puts the wreck out: the water comes down on it for some seconds, and it burns no more and is cleared a minute later.
+    /// Each peer sees it for itself from the engine's pose, as the server does, which clears it.
+    /// </summary>
+    private void Hosed(float dt)
+    {
+        if (WreckAge >= WreckStays - 60 || (_look += dt) < 0.5f) return;
+        foreach (var node in GetTree().GetNodesInGroup(FootPlayer.Group))
+            if (node is FootPlayer { WaterFalls: { } at } && new Vector2(at.X - GlobalPosition.X, at.Z - GlobalPosition.Z).Length() < WaterReaches + Ride.ParkedBox.Size.Z * 0.3f)
+            {
+                _wet += _look;
+                break;
+            }
+        _look = 0f;
+        if (_wet >= WaterTakes) WreckStays = WreckAge + 60;
     }
 
     /// <summary>Burnt: the paint goes to soot, and the fire and smoke start.</summary>

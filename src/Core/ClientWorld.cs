@@ -1726,6 +1726,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     earthWorld.Refresh(changed);
                     if (changed.Count > 0) GetNodeOrNull<World.Globe>("Globe")?.RefreshLeaves();
                 }).CallDeferred();
+            // where this copy's own map is not the server's, the player is told (#3187)
+            _terrainSync.MapKnown += index =>
+                Callable.From(() =>
+                {
+                    if (IsInstanceValid(earthWorld)) AddChild(new World.MapNotice(earthWorld.Store, index, () => LocalPlayer, Toast));
+                }).CallDeferred();
         }
         // and its globe's pyramid (#1656): every level the globe draws, by quadtree request through the tile cache; the fill
         // stands on the server's own pyramid (or on the generator, as the server's, when it has none), so it waits for it
