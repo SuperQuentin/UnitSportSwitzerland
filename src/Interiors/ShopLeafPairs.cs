@@ -92,6 +92,8 @@ internal static class ShopLeafPairs
         int alone = 0;
         var classes = new Dictionary<TileId, SettlementMap>();
         var flatVenues = new Dictionary<int, string>();
+        var register = new List<(uint Egid, double E, double N, string Name)>();
+        var flatTiles = new List<(TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)>();
         foreach (var id in ids)
         {
             var roads = src.LoadRoadsAsync(id).GetAwaiter().GetResult();
@@ -102,6 +104,9 @@ internal static class ShopLeafPairs
             HouseRows.Read(tile, addresses);
             FloorLift.Apply(tile, grid, roads);
             classes[id] = SettlementMap.For(tile, id);
+            flatTiles.Add((id, tile, roads, grid));
+            if (addresses != null)
+                foreach (var x in addresses.Entrances) { var (xe, xn) = id.Global(x.X, x.Z); register.Add(((uint)x.Egid, xe, xn, addresses.StreetOf(x))); }
             foreach (var (v, b) in Venues.Contained(tile)) flatVenues.TryAdd(v, $"{id.E}_{id.N}_{b}");
             foreach (var (i, side) in Sides(id, tile, roads, grid))
             {
@@ -143,6 +148,8 @@ internal static class ShopLeafPairs
             sb.AppendLine(FormattableString.Invariant($"{name}: {shops} buildings with shop units on either side, {same} with the same units, fronts and glass; LV95 -> leaf: units {units0} -> {units1}, fronts {fronts0} -> {fronts1}, glass {glass0:F0} -> {glass1:F0} m"));
             sb.AppendLine($"    what else differs in the {shops - same}: {string.Join("; ", causes.OrderByDescending(c => c.Value).Select(c => $"{c.Key} {c.Value}"))}");
         }
+        DoorAims(sb, flatTiles.ToArray(), leaves, pairs.Select(p => (p.Key, p.Flat.Solid, p.Leaf, p.Index)).ToList(), register.ToLookup(r => r.Egid));
+        Cost(sb, leaves);
         // the venues each side's solids hold (#3236): the same rows, whatever building of the leaf stands on the point
         var leafVenues = new Dictionary<int, string>();
         foreach (var l in leaves)
@@ -167,9 +174,124 @@ internal static class ShopLeafPairs
         }
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
         File.WriteAllText(outPath, sb.ToString());
-        GD.Print(string.Join("\n", sb.ToString().Split('\n').Take(one != null ? 200 : 9)));
+        GD.Print(string.Join("\n", sb.ToString().Split('\n').Take(one != null ? 200 : 26)));
         GD.Print("RESULT shopleafpairs PASS");
         return 0;
+    }
+
+    /// <summary>What the venues of a leaf cost (#3236): finding them, and its doors with and without them; each on a fresh tile, the first leaf twice.</summary>
+    private static void Cost(StringBuilder sb, (TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)[] leaves)
+    {
+        var find = new List<double>();
+        foreach (var l in leaves.Prepend(leaves[0]))
+        {
+            var fresh = l.Tile.With(l.Tile.Buildings, l.Id);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            _ = Venues.Contained(fresh);
+            find.Add(clock.Elapsed.TotalMilliseconds);
+        }
+        sb.AppendLine(FormattableString.Invariant($"finding a leaf's venues, {leaves.Length} leaves: {find.Skip(1).Average():F2} ms on average, {find.Skip(1).Max():F2} ms at most (the first ever {find[0]:F1} ms, the list read)"));
+    }
+
+    /// <summary>
+    /// The main doors against the building register's entrances (#3216), aimed three ways: at the nearest vertex of a street (today),
+    /// at the nearest point along one (<see cref="BuildingFootprint.DenseAim"/>), at the register's own entrance
+    /// (<see cref="BuildingFootprint.RegisterAim"/>, along the street where there is none); on the LV95 tiles and on the leaves.
+    /// </summary>
+    private static void DoorAims(StringBuilder sb, (TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)[] flat,
+        (TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)[] leaves, List<(string Key, Building Solid, int Leaf, int Index)> pairs,
+        ILookup<uint, (uint Egid, double E, double N, string Name)> register)
+    {
+        IReadOnlyList<Vector2> Local(BuildingTile tile, int i) => register[(uint)tile.Buildings[i].Egid].Select(r =>
+        {
+            var (x, z) = Terrain.Leaves.LeafStandIn.IsStandIn(tile.Id) ? OnLeaf(tile.Id, r.E, r.N) : tile.Id.Local(r.E, r.N);
+            return new Vector2((float)x, (float)z);
+        }).ToList();
+        var flatAt = flat.Select((t, k) => (t.Id, k)).ToDictionary(x => x.Id, x => x.k);
+        string[] aims = ["the nearest vertex (today)", "along the street", "the register's entrance"];
+        Dictionary<int, Side>[][][] at = new Dictionary<int, Side>[3][][];
+        for (int a = 0; a < 3; a++)
+        {
+            BuildingFootprint.DenseAim = a > 0;
+            BuildingFootprint.RegisterAim = a == 2 ? Local : null;
+            at[a] = [flat.Select(t => Sides(t.Id, t.Tile, t.Roads, t.Grid)).ToArray(), leaves.Select(t => Sides(t.Id, t.Tile, t.Roads, t.Grid)).ToArray()];
+        }
+        BuildingFootprint.DenseAim = false;
+        BuildingFootprint.RegisterAim = null;
+
+        static double Between((double E, double N) a, (double E, double N) b) => Math.Sqrt((a.E - b.E) * (a.E - b.E) + (a.N - b.N) * (a.N - b.N));
+        // the door on a wall that faces the street of the address: a point of that street within 40 m, less than 60 degrees off the wall's normal; null when no road of that name is near
+        bool? Faces((TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid) t, Side side, string street)
+        {
+            if (t.Roads == null || street.Length == 0) return null;
+            var p = new Vector2(side.Print.Door.Position.X, side.Print.Door.Position.Z);
+            var o = new Vector2(side.Print.Door.Outward.X, side.Print.Door.Outward.Z);
+            bool near = false;
+            foreach (var s in t.Roads.Segments)
+            {
+                if (!string.Equals(s.Attributes.Name, street, StringComparison.OrdinalIgnoreCase)) continue;
+                for (int k = 1; k < s.PointCount; k++)
+                {
+                    var a = new Vector2(s.Points[k * 3 - 3], s.Points[k * 3 - 1]);
+                    var b = new Vector2(s.Points[k * 3], s.Points[k * 3 + 2]);
+                    int n = Math.Max(1, (int)(a.DistanceTo(b) / 2));
+                    for (int m = 0; m <= n; m++)
+                    {
+                        var to = a.Lerp(b, m / (float)n) - p;
+                        if (to.Length() > 40) continue;
+                        near = true;
+                        if (to.Dot(o) > to.Length() * 0.5f) return true;
+                    }
+                }
+            }
+            return near ? false : null;
+        }
+
+        var rows = new List<(string Key, uint Egid, string Name, bool Shops, (double E, double N)[,] Door, double[,] Off, bool?[,] Faces)>();
+        foreach (var p in pairs)
+        {
+            uint egid = (uint)p.Solid.Egid;
+            if (egid == 0 || !register.Contains(egid)) continue;
+            var cut = p.Key.Split('_');
+            int f = flatAt[new TileId(int.Parse(cut[0]), int.Parse(cut[1]))], fi = int.Parse(cut[2]);
+            var door = new (double E, double N)[3, 2];
+            var off = new double[3, 2];
+            var faces = new bool?[3, 2];
+            bool whole = true, shops = false;
+            for (int a = 0; a < 3 && whole; a++)
+                for (int w = 0; w < 2 && whole; w++)
+                {
+                    if (!(w == 0 ? at[a][0][f].TryGetValue(fi, out var side) : at[a][1][p.Leaf].TryGetValue(p.Index, out side)) || side!.Print.Door.Width <= 0) { whole = false; break; }
+                    shops |= side.Units > 0;
+                    door[a, w] = side.Main;
+                    var entry = register[egid].MinBy(r => Between((r.E, r.N), side.Main));
+                    off[a, w] = Between((entry.E, entry.N), side.Main);
+                    faces[a, w] = Faces(w == 0 ? flat[f] : leaves[p.Leaf], side, entry.Name);
+                }
+            if (whole) rows.Add((p.Key, egid, register[egid].First().Name, shops, door, off, faces));
+        }
+        sb.AppendLine($"main doors of {rows.Count} paired buildings with a register entrance, by what the door is aimed at:");
+        for (int a = 0; a < 3; a++)
+            for (int w = 0; w < 2; w++)
+            {
+                var o = rows.Select(r => r.Off[a, w]).Order().ToArray();
+                if (o.Length == 0) continue;
+                int named = rows.Count(r => r.Faces[a, w] != null), facing = rows.Count(r => r.Faces[a, w] == true);
+                sb.AppendLine(FormattableString.Invariant($"    {aims[a]}, {(w == 0 ? "LV95" : "leaf")}: to the entrance median {o[o.Length / 2]:F1} m, 90 % within {o[(int)(o.Length * 0.9)]:F1} m; facing the street of the address {facing} of {named} with it within 40 m; moved over 5 m against today {rows.Count(r => Between(r.Door[a, w], r.Door[0, w]) > 5)}; fronts {at[a][w].Sum(t => t.Values.Sum(s => s.Fronts))}"));
+            }
+        for (int a = 0; a < 3; a++)
+            sb.AppendLine($"    {aims[a]}: LV95 and leaf door over 1 m apart {rows.Count(r => Between(r.Door[a, 0], r.Door[a, 1]) > 1)}, over 5 m {rows.Count(r => Between(r.Door[a, 0], r.Door[a, 1]) > 5)}");
+        var moved = rows.Where(r => Between(r.Door[0, 0], r.Door[0, 1]) > 1).ToList();
+        sb.AppendLine($"    of the {moved.Count} that stand over 1 m apart today, nearer their entrance by over 1 m: LV95 {moved.Count(r => r.Off[0, 0] < r.Off[0, 1] - 1)}, leaf {moved.Count(r => r.Off[0, 1] < r.Off[0, 0] - 1)}");
+        foreach (var r in moved.OrderByDescending(r => Between(r.Door[0, 0], r.Door[0, 1])).Take(40))
+            sb.AppendLine(FormattableString.Invariant($"    door {r.Key} EGID {r.Egid} {r.Name}: {Between(r.Door[0, 0], r.Door[0, 1]):F0} m apart; off the entrance LV95 {r.Off[0, 0]:F1}, leaf {r.Off[0, 1]:F1}; along the street {r.Off[1, 0]:F1}, {r.Off[1, 1]:F1}; by the register {r.Off[2, 0]:F1}, {r.Off[2, 1]:F1}"));
+    }
+
+    /// <summary>An LV95 place in a leaf's stand-in frame.</summary>
+    private static (double X, double Z) OnLeaf(TileId id, double e, double n)
+    {
+        var (x, _, z) = GlobalPos.FromLv95(e, n, 0).InTile(id);
+        return (x, z);
     }
 
     /// <summary>
