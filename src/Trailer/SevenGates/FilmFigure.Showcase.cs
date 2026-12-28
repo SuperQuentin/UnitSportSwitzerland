@@ -13,13 +13,13 @@ namespace UnitSport.Trailer;
 public sealed partial class FilmFigure
 {
     /// <summary><paramref name="n"/> varied passers-by in ordinary clothes (the street's own looks), for the caller to give beats.</summary>
-    internal static FilmFigure[] Crowd(int n, int seed = 0)
+    internal static FilmFigure[] Crowd(int n, int seed = 0, int white = 0)
     {
         var crowd = new FilmFigure[n];
         for (int i = 0; i < n; i++)
         {
             var p = StreetPeople.Adult(seed * 31 + i * 7 + 3);
-            crowd[i] = new FilmFigure(p.Look with { Bag = default }, p.Scale);
+            crowd[i] = new FilmFigure(p.Look with { Bag = default }, p.Scale, white);
         }
         return crowd;
     }

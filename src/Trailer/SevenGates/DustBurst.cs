@@ -18,18 +18,20 @@ public sealed partial class DustBurst : Node3D, IFilmPiece
 
     public Func<Vector3, float>? Floor { set { } }
 
-    public DustBurst(double at, float size)
+    /// <param name="straw">The wheat field's dust, with straw in it; false: grey dust and stones.</param>
+    public DustBurst(double at, float size, bool straw = true)
     {
         (_at, _size) = (at, size);
         var puff = new FilmMesh();
-        puff.Ball(Vector3.Zero, Vector3.One, new Color("d9bd8a"), 9, 6, lumps: 0.22f, seed: 3);
-        var straw = new FilmMesh();
-        straw.Box(Vector3.Zero, new Vector3(0.075f, 0.8f, 0.04f), new Color("e6b94a"));
+        puff.Ball(Vector3.Zero, Vector3.One, new Color(straw ? "d9bd8a" : "b9aea6"), 9, 6, lumps: 0.22f, seed: 3);
+        var stalk = new FilmMesh();
+        stalk.Box(Vector3.Zero, new Vector3(0.075f, 0.8f, 0.04f), new Color("e6b94a"));
         var clod = new FilmMesh();
-        clod.Ball(Vector3.Zero, new Vector3(1f, 0.7f, 0.85f), new Color("6a4a30"), 6, 4, lumps: 0.35f, seed: 9);
+        clod.Ball(Vector3.Zero, new Vector3(1f, 0.7f, 0.85f), new Color(straw ? "6a4a30" : "5c5350"), 6, 4, lumps: 0.35f, seed: 9);
         _puffs = Many(puff, Puffs);
-        _straws = Many(straw, Straws);
+        _straws = Many(stalk, Straws);
         _clods = Many(clod, Clods);
+        _straws.Visible = straw;
     }
 
     public void Show(double t)

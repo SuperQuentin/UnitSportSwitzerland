@@ -25,13 +25,17 @@ public sealed partial class LedgerPage : Node3D, IFilmPiece
     private ShaderMaterial? _ink;
     private float _travel;
     private int _letters;
+    private ShaderMaterial? _devilInk;
+    private float _devilTravel;
+    private int _devilLetters;
+    private List<(Label3D Label, Vector3 At)>? _flying;
 
     /// <summary>When the last line starts writing itself (seconds of the shot).</summary>
     public double WritesAt { get; init; }
 
     /// <summary>
-    /// Lines a child wrote by hand under the printed ones, which then stand higher ("\n" between them). Only the letters
-    /// of <see cref="ChildHand"/>.
+    /// Lines a child wrote by hand under the printed ones, which then stand higher ("\n" between them), fitted to the
+    /// page. Only the letters of <see cref="ChildHand"/>.
     /// </summary>
     public string? Margin
     {
@@ -45,9 +49,9 @@ public sealed partial class LedgerPage : Node3D, IFilmPiece
             {
                 var (label, _, panel) = _printed[i];
                 label.PixelSize *= 0.9f;
-                Place(label, Uncreased(0.49f - i * 0.46f / Math.Max(_printed.Count - 1, 1)), panel);
+                Place(label, Uncreased(0.445f - i * 0.42f / Math.Max(_printed.Count - 1, 1)), panel);
             }
-            var mesh = ChildHand.Write(value.Split('\n'), 0.052f, 0.74f, 0.145f, out float travel);
+            var mesh = ChildHand.Write(value.Split('\n'), 0.052f, 0.70f, 0.145f, out float travel);
             _ink = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/film_ink.gdshader"), RenderPriority = 2 };
             _travel = travel;
             _letters = value.Length;
@@ -64,6 +68,32 @@ public sealed partial class LedgerPage : Node3D, IFilmPiece
     public double MarginAt { get; init; }
 
     public float MarginLettersPerSecond { get; init; } = 11f;
+
+    /// <summary>One large line in red ink, a grown slanted hand, across the middle of a page without printed lines.</summary>
+    public string? DevilWrites
+    {
+        init
+        {
+            if (value == null) return;
+            var mesh = ChildHand.Write([value], 0.12f, 0.66f, 0.2f, out _devilTravel, ink: 0.07f, fair: true);
+            _devilInk = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/film_ink.gdshader"), RenderPriority = 2 };
+            _devilInk.SetShaderParameter("ink", new Color("8f060c"));
+            _devilLetters = value.Length;
+            _sheet.AddChild(new MeshInstance3D
+            {
+                Mesh = mesh, MaterialOverride = _devilInk, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Position = new Vector3(0f, -0.05f, -0.011f),
+            });
+        }
+    }
+
+    /// <summary>When <see cref="DevilWrites"/> starts (seconds of the shot).</summary>
+    public double DevilAt { get; init; }
+
+    public float DevilLettersPerSecond { get; init; } = 6f;
+
+    /// <summary>When the letters of the last printed line lift off the page and fly away.</summary>
+    public double? LettersFly { get; init; }
 
     public Func<Vector3, float>? Floor { set { } }
 
@@ -134,11 +164,54 @@ public sealed partial class LedgerPage : Node3D, IFilmPiece
 
         _ink?.SetShaderParameter(DrawnParam, _travel * Mathf.Clamp((float)(t - MarginAt) * MarginLettersPerSecond / _letters, 0f, 1f));
 
+        _devilInk?.SetShaderParameter(DrawnParam, _devilTravel * Mathf.Clamp((float)(t - DevilAt) * DevilLettersPerSecond / _devilLetters, 0f, 1f));
+
         if (_written == null) return;
+        if (LettersFly is { } fly) Fly((float)(t - fly));
         int letters = Mathf.Clamp((int)((t - WritesAt) * LettersPerSecond), 0, _prefixes.Length - 1);
         if (letters == _shown) return;
         _shown = letters;
         _written.Text = _prefixes[letters];
+    }
+
+    // the line becomes its letters, each leaving on its own way
+    private void Fly(float since)
+    {
+        if (_flying == null)
+        {
+            // one label a letter, where the whole line has it
+            var text = _prefixes[^1];
+            var line = _written!;
+            var panel = (Node3D)line.GetParent();
+            var start = line.Position + (panel == _sheet ? Vector3.Zero : panel.Position with { Z = 0f });
+            _flying = [];
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] == ' ') continue;
+                float before = line.Font.GetStringSize(text[..i], HorizontalAlignment.Left, -1, FontPixels).X * line.PixelSize;
+                var letter = (Label3D)line.Duplicate();
+                letter.Text = text[i].ToString();
+                var at = start + new Vector3(-before, 0f, -0.004f);
+                // turned about its own middle, not its left edge
+                float half = line.Font.GetStringSize(letter.Text, HorizontalAlignment.Left, -1, FontPixels).X * line.PixelSize / 2f;
+                letter.HorizontalAlignment = HorizontalAlignment.Center;
+                _sheet.AddChild(letter);
+                _flying.Add((letter, at with { X = at.X - half }));
+            }
+        }
+        _written!.Visible = since < 0f;
+        for (int i = 0; i < _flying.Count; i++)
+        {
+            var (letter, at) = _flying[i];
+            letter.Visible = since >= 0f;
+            if (since < 0f) continue;
+            float k = Mathf.Max(since - 0.09f * i * FilmMesh.Noise(i * 3 + 1) - 0.03f * i, 0f);
+            float drift = FilmMesh.Noise(i * 3 + 2) - 0.5f;
+            // lifts off the paper, then is taken up and away
+            letter.Position = at + new Vector3(drift * 0.35f * k * k + Mathf.Sin(k * 5f + i) * 0.02f * k, 0.12f * k + 0.45f * k * k,
+                -Mathf.Min(k, 0.25f) * 0.3f);
+            letter.Rotation = new Vector3(Mathf.Sin(k * 4f + i) * 0.5f * Mathf.Min(k * 3f, 1f), Mathf.Pi, drift * 5f * k);
+        }
     }
 
     // no line across a crease

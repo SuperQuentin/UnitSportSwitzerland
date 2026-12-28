@@ -39,7 +39,7 @@ public sealed partial class SlippingHands : Node3D, IFilmPiece
     }
 
     // knuckles at 'knuckle', fingers toward 'along' on the common slope, the palm turned 'roll' from 'palm' away from or to us
-    private static void Place(FilmHand hand, Node3D parent, Vector3 along, Vector3 palm, float roll, Vector3 knuckle, float scale)
+    internal static void Place(FilmHand hand, Node3D parent, Vector3 along, Vector3 palm, float roll, Vector3 knuckle, float scale)
     {
         var z = -along;
         var y = palm * Mathf.Cos(roll) + Vector3.Back * (palm.Y > 0f ? 1f : -1f) * Mathf.Sin(roll);

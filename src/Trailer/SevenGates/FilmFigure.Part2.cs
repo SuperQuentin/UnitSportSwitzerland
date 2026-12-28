@@ -24,7 +24,9 @@ public sealed partial class FilmFigure
     {
         int w = left ? 11 : 8;
         var wrist = Flip(_joints[w]);
-        return Transform * (_body.Transform * (wrist + (wrist - Flip(_joints[w - 1])).Normalized() * 0.07f));
+        var aim = left ? _aimL : _aimR;
+        var along = aim != Vector3.Zero ? Flip(aim).Normalized() : (wrist - Flip(_joints[w - 1])).Normalized();
+        return Transform * (_body.Transform * (wrist + along * 0.07f));
     }
 
     /// <summary>The chest: X the figure's right, Y up the spine, -Z out of the breast bone; unscaled (see <see cref="Size"/>).</summary>

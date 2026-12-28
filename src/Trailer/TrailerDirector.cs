@@ -97,6 +97,7 @@ public partial class TrailerDirector : Node
     private readonly Queue<(double T, string Path)> _stills = new();
     private int _failures;
     private readonly int _defaultTraffic = GameSettings.Current.TrafficCars;
+    private readonly int _defaultWalkers = GameSettings.Current.TrafficWalkers;
     private List<CanvasLayer>? _hud;
 
     /// <summary>
@@ -172,6 +173,10 @@ public partial class TrailerDirector : Node
         "london" => LondonScript.Shots,
         "sevengates" => SevenGatesScript.Shots,
         "sevengates2" => SevenGatesPart2.Shots,
+        "sevengates3" => SevenGatesPart3.Shots,
+        "sevengates4" => SevenGatesPart4.Shots,
+        "sevengates5" => SevenGatesPart5.Shots,
+        "sevengates6" => SevenGatesPart6.Shots,
         _ => StoryScript.Shots,
     };
 
@@ -244,6 +249,7 @@ public partial class TrailerDirector : Node
         RunSeeds.End();
         if (_hud != null) GetTree().NodeAdded -= OnNodeAdded;
         GameSettings.Current.TrafficCars = _defaultTraffic;
+        GameSettings.Current.TrafficWalkers = _defaultWalkers;
     }
 
     private void LoadSong(string path)
@@ -338,6 +344,8 @@ public partial class TrailerDirector : Node
         _sea = sea;
         SetOccasions(shot.Occasion);
         GameSettings.Current.TrafficCars = shot.Traffic ?? _defaultTraffic;
+        // a staged film without traffic has no strangers either (#3150)
+        GameSettings.Current.TrafficWalkers = shot is { Traffic: 0, Pieces.Count: > 0 } ? 0 : _defaultWalkers;
         World.Traffic.Current?.Forget();
         HoldClock(shot.Hour);
 
