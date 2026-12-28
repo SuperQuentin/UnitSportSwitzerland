@@ -125,6 +125,12 @@ public static class CubeNetworkStage
         // every frame is written at the end, in the driver's order: a written bundle's entries move, and the other frames read
         // their margins' heights from it meanwhile
         var done = new Dictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
+        // a stopped run's finished frames, from its temp folder (#3219): those frames are not worked again, only written
+        var resume = new NetworkResume(temp, NetworkResume.StampOf(args, [rawDir, Beside("osm_overlay.tsv"), Beside("osm_nodes.tsv")]));
+        foreach (var plan in driver.Frames)
+            if (resume.Load(plan.Cell) is { } kept) done[plan.Cell] = kept;
+        if (done.Count > 0)
+            Console.WriteLine($"  resumed (#3219): {done.Count} of {driver.Frames.Count} frames taken from a stopped run's {Path.Combine(temp, NetworkResume.FolderName)}; their counts are not in the totals below");
         TileRewriter.LoopWork WorkOf(FramePlan plan)
         {
             var fs = new Stopwatch();
@@ -156,18 +162,20 @@ public static class CubeNetworkStage
                 {
                     var loop = (FrameTileLoop)made;
                     done[plan.Cell] = loop.Sections;
+                    resume.Save(plan.Cell, loop.Sections);
                     if (loop.Inputs.CrossingSpans is { } spans) Console.WriteLine($"  frame {plan.Cell.Describe()}:{spans}");
                     Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves in {loop.Blocks.Count} blocks, {loop.Sections.Count(e => e.Value.Count > 0)} with roads, "
                         + $"{junctions:N0} junctions, {loop.Frame.Signals} signals, {fs.Elapsed.TotalSeconds:F1} s, "
                         + $"working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB; {sw.Elapsed.TotalSeconds:F0} s");
                 });
         }
-        TileRewriter.RunSideBySide(driver.Frames.Select(WorkOf).ToList(), options, blocksParallel, new BlockRoom().Has);
+        TileRewriter.RunSideBySide(driver.Frames.Where(p => !done.ContainsKey(p.Cell)).Select(WorkOf).ToList(), options, blocksParallel, new BlockRoom().Has);
         foreach (var plan in driver.Frames)
         {
             writer.WriteFrame(plan, done[plan.Cell]);
             heights.Reload(plan.Cell);
         }
+        resume.Clear();
 
         var manifestPath = Path.Combine(region, CubeManifest.FileName);
         var sources = File.Exists(manifestPath) ? CubeManifest.FromJson(File.ReadAllText(manifestPath)).Sources : new List<string>();
