@@ -111,8 +111,26 @@ public sealed record SignedRoad(List<SitePoint> Line, List<RouteSign> Signs, str
             for (int k = i - n; k <= i + n; k++) sum += dense[k];
             round.Add(sum * (1.0 / (2 * n + 1)));
         }
-        return [.. round.Select((p, i) => p + SitePoint.Dir(round[Math.Max(0, i - 1)].HeadingTo(round[Math.Min(round.Count - 1, i + 1)]) + 90) * right)];
+        return Beside(round, [.. round.Select(_ => right)]);
     }
+
+    /// <summary>A line moved to its right, each point by its own metres; a step in them is taken over some points.</summary>
+    public static List<SitePoint> Beside(IReadOnlyList<SitePoint> line, IReadOnlyList<double> right)
+    {
+        const int half = 4;
+        return [.. line.Select((p, i) =>
+        {
+            int from = Math.Max(0, i - half), to = Math.Min(line.Count - 1, i + half);
+            double r = Enumerable.Range(from, to - from + 1).Average(k => right[k]);
+            return p + SitePoint.Dir(line[Math.Max(0, i - 1)].HeadingTo(line[Math.Min(line.Count - 1, i + 1)]) + 90) * r;
+        })];
+    }
+
+    /// <summary>
+    /// How far right of a road's middle a car drives: a one-way carriageway's middle is its lane, and on a narrow road one keeps on it
+    /// (1.7 m right of a 2.2 m way was in the trench beside it, Geneva).
+    /// </summary>
+    public static double KeepsRight(double width, bool oneWay, double lane) => oneWay ? 0 : Math.Clamp(width / 4, 0, lane);
 
     /// <summary>Points at most so far apart, the turns kept.</summary>
     public static List<SitePoint> Dense(IReadOnlyList<SitePoint> line, double step)

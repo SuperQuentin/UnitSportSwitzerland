@@ -112,6 +112,20 @@ public class AirportJourneyTests
     }
 
     [Fact]
+    public void A_car_stays_on_a_narrow_road_and_in_a_one_way_carriageway()
+    {
+        Assert.Equal(1.7, SignedRoad.KeepsRight(7, false, 1.7), 0.01);
+        Assert.Equal(0, SignedRoad.KeepsRight(5, true, 1.7), 0.01);
+        foreach (double width in (double[])[2.2, 3, 4, 6]) Assert.InRange(SignedRoad.KeepsRight(width, false, 1.7), 0, width / 4);
+        // from a road of two lanes into a one-way one: over some metres, not at once
+        var middle = SignedRoad.Driven([P(0, 0), P(100, 0)], 0);
+        var beside = SignedRoad.Beside(middle, [.. middle.Select(p => p.X < 50 ? 1.7 : 0)]);
+        Assert.Equal(-1.7, beside[5].Y, 0.01);
+        Assert.Equal(0, beside[^3].Y, 0.01);
+        for (int i = 1; i < beside.Count; i++) Assert.InRange(Math.Abs(beside[i].Y - beside[i - 1].Y), 0, 0.3);
+    }
+
+    [Fact]
     public void A_way_to_a_car_park_ends_some_metres_into_it_or_beside_it()
     {
         SitePoint[] ring = [P(50, -10), P(90, -10), P(90, 10), P(50, 10)];

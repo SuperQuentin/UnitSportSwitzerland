@@ -25,7 +25,10 @@ frame times; `WHERE="--frame earth --leaves <dir> --at <lat>,<lon>"` is a real a
   home (right, and checked), and the way out is a second game that has just landed (`--journeyback --passengerlands`; `LEG=there|back`; `LEG=road` ends at the door).
   With `WHERE` and a destination in that world it follows in the first game, through whichever gate the button leads to.
 - **With traffic** (`TRAFFIC=<cars>`, `traffic` in `SYSTEMS`): a car that makes no way says every 10 s what is before it, the solid thing in
-  its lane and the traffic within 40 m, and waits 90 s, not 12, before the drive has failed. With `SHOTS`, a picture where the road goes under a deck.
+  its lane and the traffic within 40 m, and waits 90 s, not 12, before the drive has failed. With `SHOTS`, a picture where the road goes under a deck,
+  and of a place on the way with `LOOKAT=<lat>,<lon>`. It also says what its driver is at (its line, pedals, backing out) and what the car touches.
+- **The car keeps to its lane** (`SignedRoad.KeepsRight`, `Beside`): right of the middle on a road of two ways, a quarter of its width at most;
+  on a one-way carriageway its middle. 1.7 m everywhere put it into the trench of an underpass at Geneva.
 - Off the ground is a sample: 20 s of taxiing and 10 s of the climb are measured, the rest runs at `--checkspeed`.
 - The first game takes 3.2 GB: not a small job for the guard. The second is one.
 - A new part: a method that returns null or why not, one line in `Go`, and how to set the player at its end.
