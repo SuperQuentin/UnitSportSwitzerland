@@ -31,6 +31,7 @@ internal static class NavigationClient
         w.Add(new TravelSigns(w.ActivePlayer, () => w.Origin, w.GroundAt));
         DepartureBoard.Register();
         NavMapOverlay.Register();
+        Vehicles.ParkedMark.Register();   // #3231
         // the point the chat's Map button shows (#1277)
         World.Locate.LocateMapPin.Register();
         w.Add(NavCheck.Requested, () => new NavCheck(w.Items, w.Player));

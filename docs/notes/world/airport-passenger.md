@@ -24,7 +24,8 @@ stops a body**: without a pass the gate says so and lets one by.
 
 From `Arrived` on the words follow the zone one is in: the border (only if the flight crosses one and the terminal has it), the bag's
 belt, customs, the exit. In the street the journey ends. Whom the button sent to a gate has arrived at once but is there only seconds
-later: until then (90 s at most, `SentAway`) where they are ends nothing and gives nothing back.
+later: until then (90 s at most, `SentAway`) where they are ends nothing and gives nothing back. Put on the ground at a place without an
+airport, the client says so (`PassengerAsk.Landed`, #3231) and all that is held comes back at once.
 
 - **One's own bag goes round on a reclaim belt**, for everybody to see: `BeltBag` (token, terminal, belt, item, a phase), sent by
   `OnBelts` when the list changes; where it is follows from the flights' clock, so nothing is sent as it moves. The belt is the
@@ -96,6 +97,11 @@ Where the aircraft is, is air traffic's (`world/airport-flight`); this is who is
 - **At a counter**: E opens `PassengerUi` (flights, check in, another seat, bag, give up); the phone's Activities › Flights is
   the same sheet (`PassengerSheet`) without the bag. At the gate E reads the pass. Where to go next is one line on the sheet
   and in the toast after each step (`PassengerRules.Next`): the names on it are those of the signs and boards.
+- **What is offered** (`PassengerRules.Offers`): up to 24 departures one can have; one that cannot be had stands on the list, with why, only when
+  it is among the next 8. The counter shows 8 lines and scrolls with the focus.
+- **News of one's flight** (`PassengerNews`, #3231): another time (5 minutes and more, once it is known) or another gate (once the boards show
+  one) is told once, in a toast. Each client works it out from the book, nothing is sent. Reading an old pass says what is printed and
+  what counts now ("gate A2 (now B4)"); the sheet has the new time too.
 - **In the hand** the pass is pinched by its stub (`PassMesh.InHand`, in the item hand's bone frame: `ItemDefs.InHand`, `FootPlayer.ItemBoneLocal`;
   `--gripcheck "Boarding pass"` measures it there): on the finger pads, the thumb on its corner, printed on the wearer's side.
 - A desk board without a flight of its own says "All flights" while one can still be had, for any counter serves any flight (`InfoBoards.Desks`).

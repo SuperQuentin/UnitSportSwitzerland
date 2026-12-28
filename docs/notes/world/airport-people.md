@@ -29,9 +29,12 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   `AirportPlacesReachedTests` lets none pass but those only who lands goes by. Trolleys are put back at the stands on the street's floor.
 - **The toilets on the way of who lands** (#3177, `OutVisits`): one in eleven stops there, by the way they leave (cabin, border or doors); a building without that way draws no dice for it.
 - **The arrivals hall** (#3251): 16 parties in a hundred that land are met (`Meeter`). Who meets them comes from the street 3 to 10 min before the flight's first bag, stands at one of
-  up to 20 places before the door out of customs (`Meetings`: facing it, 1.3 m off every way from there to the street, room for a party in front), three in ten with a name board;
+  up to 20 places before the door out of customs (`Meetings`: facing it, 1.3 m off every way from there to the street, room for a party in front), three in ten with a name board (16 names, none twice at a time: `CrowdPerson.Board`);
   who comes first waits for the others, then all go out together. A party that was out sooner does not wait. 18 in a hundred of the others use a toilet, a shop or food their
   way passes (`WayVisits`: at most 70 m further than straight out, else the nearest of each kind), not with a trolley.
+- **Who stands in that hall keeps their floor clear** (#3255): `CrowdStand` is a body and what it holds, a trolley's 1.5 m ahead or the case at the right hand; who waits and who is met take a
+  place only where no two of them cross. With a trolley they stop 2 m before who waits, or beside them (`CrowdMeeting.Trolleys`). Only while they stand: walking past one another is not looked at.
+  `--airportpeople` compares the kept floor with the models.
 - **A place at a thing is on its side of the wall** (`SameSide`, `TerminalWalk.Walled`: a door is a gap). A bench or stand at a wall has its back row in the room
   behind; free floor there is not enough: they went through the wall to sit, and brought trolleys into a bar. Only a picture showed it.
 - **When a counter has somebody is `StaffHours`**, from plan and flights alone, so a server, which has no crowd, asks the same for its guards: a gate's
@@ -57,6 +60,8 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 - **Luggage** (`LuggageModel`) is batches tinted per bag: a case keeps its colour from the hand to the belt (`CrowdProp.Id` is its owner's, +1 the cabin bag).
 - **How they hold themselves**: `TerminalPoser`, over the patrons' idle moves (`world/venue-patrons`) and `HumanMeshBuilder.PoseLuggage`, whose arm is
   solved to the handle (`GripId.Case`, `GripId.Cart`, `--gripcheck`).
+- **A player on somebody's seat** (#3255, `TerminalPeople.Seats`): whoever of the crowd has it, or will within 3 s, is shown on another free one of that side of the
+  bench, at most five places on, until they get up; their track stays as it is. With none free they are not drawn.
 - **Stepping aside is each copy's own** and moves nobody's day: walkers keep right of who comes, all make room for a player, and who
   sits on a seat a player takes is not drawn.
 - **Bags on a belt** (#3210): they come by the cart (`Sim.Comes`: 70 s each, spread from the flight's first bag to its last), 35 % of owners miss theirs the first
