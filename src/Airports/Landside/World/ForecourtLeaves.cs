@@ -129,7 +129,12 @@ public static class ForecourtLeaves
             var p = new SitePoint(x, -z);
             if (shape.Past(p, Bank) is not { } past) continue;
             if (past == 0 && cover != null && cover[k] is not ((byte)CoverClass.Water or (byte)CoverClass.PavedArea or (byte)CoverClass.Runway)) (paved ??= [.. cover])[k] = (byte)CoverClass.PavedArea;
-            if (past > 0) beside.Add((k, p));
+            if (past > 0)
+            {
+                beside.Add((k, p));
+                // the strip of green left between the deck and a street below
+                if (cover != null && cover[k] == (byte)CoverClass.Open && court.Lower.Any(l => l.Near(p).Far < l.Half + Bank)) (paved ??= [.. cover])[k] = (byte)CoverClass.PavedArea;
+            }
             double low = shape.Low(p);
             // no lower street near, or a deck that lies on the ground: the ground stays under its slab
             if (double.IsNaN(low)) { if (past > 0) continue; low = shape.High(p) - ForecourtShape.Slab - 0.1; }

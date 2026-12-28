@@ -156,7 +156,7 @@ another on the deck counts as a lower one. A house in it (`Houses` with `Up` NaN
 where it runs through terminal A's own outline the streets stay bridges). No deck in the map, as at B15: nothing is built.
 
 **What lies on a deck**: where a street mapped on the ground lies on the deck within 1.2 m of its height (a ramp that comes up to it), that part is one of the deck's (`Settle`), else the lower level
-seems to lie there and the ground is not lowered: Geneva's grey mound. The ground under a deck is paved and has no trees. A ramp on an upper layer beside or under the deck is a bridge.
+seems to lie there and the ground is not lowered: Geneva's grey mound. The ground under a deck is paved and has no trees, and so is green left within 6 m of both the deck and a street below. A ramp on an upper layer beside or under the deck is a bridge.
 Beside a deck, ground thinner than 8 m that stands more than 0.3 m out of what lies round it is what the survey had of the deck's edge, and goes (`ForecourtShape.Opened`; a street's own dam stays): the
 2.4 m spike at Geneva's corner. **Under a deck one walks**: a building that is all `Lining` blocks a way on foot only where it hangs lower than 1.8 m, its columns as walls (`LandsideReader`); before that
 Zurich's deck closed 17 of 19 ways.
