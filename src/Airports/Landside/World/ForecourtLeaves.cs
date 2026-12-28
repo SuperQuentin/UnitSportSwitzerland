@@ -123,7 +123,7 @@ public static class ForecourtLeaves
         RoadTile? copy = null;
         foreach (var (site, court, shape) in Near(leaf))
         {
-            if (shape.Deck.Count == 0) continue;
+            if (shape.Deck.Count == 0 && shape.Lots.Count == 0) continue;
             if (copy == null)
             {
                 copy = LeafRoads.Decode(LeafRoads.Encode(roads));
@@ -132,6 +132,7 @@ public static class ForecourtLeaves
                 for (int i = 0; i < copy.Segments.Count; i++) if (roads.Segments[i].Slab != 0) copy.Segments[i] = With(copy.Segments[i], copy.Segments[i].Points, copy.Segments[i].Flags, roads.Segments[i].Slab);
             }
             Lay(copy, leaf.Anchor, site.Frame(), court, shape);
+            Mark(copy, leaf, site.Frame(), shape);
         }
         return copy ?? roads;
     }
@@ -153,6 +154,38 @@ public static class ForecourtLeaves
         // the deck has its own parapet, where one could fall
         roads.LinearProps.RemoveAll(l => l.Type is LinearPropType.Fence or LinearPropType.Guardrail && l.Points.Length >= 8
             && Enumerable.Range(0, l.Points.Length / 4).All(k => { var (p, up) = Site([l.Points[k * 4], l.Points[k * 4 + 1], l.Points[k * 4 + 2]], 0); return shape.OnDeck(p, 1) && Math.Abs(shape.High(p) - up) < Same; }));
+    }
+
+    /// <summary>The bays of the car parks on the deck and below, each in the leaf it lies in.</summary>
+    private static void Mark(RoadTile roads, CubeKey leaf, EnuFrame plane, ForecourtShape shape)
+    {
+        var anchor = leaf.Anchor;
+        bool Mine(double e, double n) => CubeKey.FromEcef(plane.ToEcef(e, 0, -n), leaf.Level) == leaf;
+        Vector3 At(double e, double n, double up) { var (x, y, z) = anchor.ToLocal(plane.ToEcef(e, up, -n)); return new((float)x, (float)y, (float)z); }
+        foreach (var (lot, upper) in shape.Lots)
+        {
+            foreach (var b in lot.Bays)
+                if (Mine(b.E, b.N) && At(b.E, b.N, b.Y) is var p) roads.Parking.Add(new ParkingBay(p.X, p.Y, p.Z, (float)ParkingPlanner.ToGodotHeading(b.HeadingRad), b.Kind, b.Flags));
+            foreach (var m in lot.Marks)
+            {
+                if (m.Line.Length < 4 || !Mine((m.Line[0] + m.Line[^2]) / 2, (m.Line[1] + m.Line[^1]) / 2)) continue;
+                roads.Paint.Add(new RoadPaint
+                {
+                    Shape = PaintShape.Polyline, Type = m.Type, Rgba = UnitSport.Tools.RoadGen.Meshing.PaintEmitter.White, Width = (float)m.Width, Indices = [],
+                    Vertices = [.. Enumerable.Range(0, m.Line.Length / 2).Select(i => At(m.Line[i * 2], m.Line[i * 2 + 1], m.Y)).SelectMany(q => new[] { q.X, q.Y, q.Z })],
+                });
+            }
+            // (on the deck its own slab is the surface)
+            foreach (var a in upper ? [] : lot.Areas.Where(a => a.Kind == ParkingPlanner.AreaKind.Pad))
+            {
+                if (a.Ring.Length != 8 || !Mine((a.Ring[0] + a.Ring[4]) / 2, (a.Ring[1] + a.Ring[5]) / 2)) continue;
+                roads.AreaProps.Add(new RoadAreaProp
+                {
+                    Type = AreaPropType.ParkingPad, Indices = [0, 1, 2, 0, 2, 3],
+                    Vertices = [.. Enumerable.Range(0, 4).Select(i => At(a.Ring[i * 2], a.Ring[i * 2 + 1], a.Y)).SelectMany(q => new[] { q.X, q.Y, q.Z })],
+                });
+            }
+        }
     }
 
     /// <summary>A street of an upper layer: a bridge, or mapped over the ground.</summary>
@@ -218,7 +251,7 @@ public static class ForecourtLeaves
 
     // ---- found as a region is read ---------------------------------------------------------------
 
-    /// <summary>The covered forecourts of a region folder's airport, from its own solids and its streets as they are laid.</summary>
+    /// <summary>The covered forecourts of a region folder's airport, from its own solids and its streets as they are laid; its upper kerbs get their streets' height.</summary>
     /// <param name="laid">A leaf's streets as the lanes to the kerbs leave them.</param>
     public static List<SiteForecourt> Find(AirportSite site, LeafStore leaves, Func<CubeKey, RoadTile?> laid)
     {
@@ -229,11 +262,13 @@ public static class ForecourtLeaves
             for (int j = -2; j <= 2; j++)
                 for (int i = -2; i <= 2; i++) { var g = site.ToGeo(p + new SitePoint(i, j) * (Forecourts.Mapped / 2)); keys.Add(LeafFrames.LeafAt(g.Lat, g.Lon)); }
         var plane = site.Frame();
-        var (streets, solids) = (new List<Forecourts.Street>(), new List<Forecourts.Solid>());
+        var (streets, solids, bays) = (new List<Forecourts.Street>(), new List<Forecourts.Solid>(), new List<SitePoint>());
         foreach (var key in keys.OrderBy(k => (k.Face, k.X, k.Y)))
         {
             var anchor = key.Anchor;
-            foreach (var s in laid(key)?.Segments ?? [])
+            var tile = laid(key);
+            foreach (var b in tile?.Parking ?? []) { var (x, _, z) = plane.ToLocal(anchor.ToEcef(b.X, b.Y, b.Z)); bays.Add(new(x, -z)); }
+            foreach (var s in tile?.Segments ?? [])
             {
                 if (s.PointCount < 2 || s.Class > RoadClass.Square || s.Class is RoadClass.Railway or RoadClass.Path or RoadClass.Track || (s.Flags & RoadFlags.Tunnel) != 0) continue;
                 var at = Enumerable.Range(0, s.PointCount).Select(i => plane.ToLocal(anchor.ToEcef(s.Points[i * 3], s.Points[i * 3 + 1], s.Points[i * 3 + 2]))).ToList();
@@ -258,6 +293,8 @@ public static class ForecourtLeaves
                 solids.Add(new(b.Egid, middle, t.Min(q => q.Y), t.Max(q => q.Y), faces, b.Kind is not (BuildingKind.Annex or BuildingKind.Other)));
             }
         }
-        return Forecourts.Of(solids, streets, site.Landside.Covers, site.Terminals);
+        Forecourts.Raise(site.Landside.Kerbs, streets);
+        return Forecourts.Of(solids, streets, site.Landside.Covers, site.Terminals,
+            [.. site.Landside.CarParks.Where(p => !bays.Any(b => SiteGeometry.Contains(p.Area, b)))]);
     }
 }

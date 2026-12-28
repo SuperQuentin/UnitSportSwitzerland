@@ -67,20 +67,21 @@ public static class Forecourts
 
     // ---- the rule --------------------------------------------------------------------------------
 
-    public static List<SiteForecourt> Of(IEnumerable<Solid> solids, IReadOnlyList<Street> streets, IReadOnlyList<SiteCover> covers, IReadOnlyList<SiteTerminal> terminals)
+    public static List<SiteForecourt> Of(IEnumerable<Solid> solids, IReadOnlyList<Street> streets, IReadOnlyList<SiteCover> covers, IReadOnlyList<SiteTerminal> terminals,
+        IReadOnlyList<SiteCarPark> parks)
     {
-        var found = solids.Select(s => Of(s, streets, covers, terminals)).OfType<SiteForecourt>().ToList();
+        var found = solids.Select(s => Of(s, streets, covers, terminals, parks)).OfType<SiteForecourt>().ToList();
         SiteIds.Assign(found, "forecourt");
         return found;
     }
 
     /// <summary>What a solid is: a covered forecourt, or null for a house that stays one.</summary>
-    public static SiteForecourt? Of(Solid solid, IReadOnlyList<Street> streets, IReadOnlyList<SiteCover> covers, IReadOnlyList<SiteTerminal> terminals)
+    /// <param name="parks">The car parks nothing marks the bays of.</param>
+    public static SiteForecourt? Of(Solid solid, IReadOnlyList<Street> streets, IReadOnlyList<SiteCover> covers, IReadOnlyList<SiteTerminal> terminals, IReadOnlyList<SiteCarPark>? parks = null)
     {
         var plan = Samples(solid);
         if (plan.Count == 0) return null;
         var outlines = terminals.Where(t => t.Outline.Outer.Count >= 3).Select(t => t.Outline).ToList();
-        if (!plan.Any(s => outlines.Any(o => Off(o.Outer, s.At) < Near))) return null;
         // (a terminal's own solid goes with the terminal)
         if (Share(plan, s => outlines.Any(o => SiteGeometry.Contains(o, s.At))) > HouseShare) return null;
         bool In(SiteCoverKind kind, SitePoint p) => covers.Any(c => c.Kind == kind && SiteGeometry.Contains(c.Area, p));
@@ -90,6 +91,7 @@ public static class Forecourts
         var upper = streets.Where(s => s.Upper && s.Line.Count > 1).ToList();
         var lower = streets.Where(s => !s.Upper && s.Line.Count > 1).ToList();
         bool roof = Share(plan, s => In(SiteCoverKind.Roof, s.At)) >= RoofShare && solid.Top - solid.Base < Tallest;
+        if (!plan.Any(s => outlines.Any(o => Off(o.Outer, s.At) < (roof ? Mapped : Near)))) return null;
         var over = Over(solid, open, upper, lower);
         if (!roof && (over == null || solid.House)) return null;
 
@@ -97,7 +99,7 @@ public static class Forecourts
         var court = new SiteForecourt
         {
             Source = solid.Egid == 0 ? null : $"egid/{solid.Egid}", Egid = solid.Egid, At = solid.At, Base = Round(solid.Base), Top = Round(solid.Top),
-            Mapped = roof, Roof = [.. solid.Faces.Select(f => new SiteHeight { At = Round(f.P), Up = Round(f.Up) })],
+            Mapped = roof, Roof = [.. solid.Faces.Chunk(3).Where(f => f.Length == 3 && f.Average(p => p.Up) > mid - Lid).SelectMany(f => f).Select(f => new SiteHeight { At = Round(f.P), Up = Round(f.Up) })],
         };
         var box = Box(solid.Faces.Select(f => f.P));
         foreach (var c in covers)
@@ -126,8 +128,24 @@ public static class Forecourts
             }
         }
         else court.Lower = [.. lower.Where(s => Points(s).Any(q => Within(box, q.At, 5))).Select(Lane)];
+        foreach (var p in parks ?? [])
+        {
+            if (p.Levels > 1 || p.Underground || p.Area.Outer.Count < 3) continue;
+            // a good part of it on or under this one: the rest of it lies before it
+            var (x0, y0, x1, y1) = Box(p.Area.Outer);
+            var places = new List<SitePoint>();
+            for (double y = y0; y <= y1; y += Cell)
+                for (double x = x0; x <= x1; x += Cell)
+                    if (new SitePoint(x, y) is var q && SiteGeometry.Contains(p.Area, q)) places.Add(q);
+            if (Share(places, q => court.Decks.Any(d => SiteGeometry.Contains(d, q)) || plan.Any(s => s.At.DistanceTo(q) < Cell)) >= ParkShare)
+                court.Parks.Add(new() { Area = p.Area, Upper = p.Layer > 0 && court.Decks.Count > 0 });
+        }
         return court;
     }
+
+    private const double ParkShare = 0.25;
+    /// <summary>A solid's faces this far under its roof are ledges and ramps, m.</summary>
+    private const double Lid = 2.5;
 
     /// <summary>Whether upper streets run through a solid over a lower one, and its roof is one storey over them.</summary>
     private static object? Over(Solid solid, List<(SitePoint At, double Up)> open, List<Street> upper, List<Street> lower)
@@ -215,6 +233,22 @@ public static class Forecourts
     private static double Round(double v) => Math.Round(v, 2);
     private static SitePoint Round(SitePoint p) => new(Math.Round(p.X, 2), Math.Round(p.Y, 2));
 
+    /// <summary>The height of the upper kerbs' own streets, where the region has them over the ground (#3192): a door there is on the floor nearest to it.</summary>
+    public static void Raise(IEnumerable<SiteKerb> kerbs, IReadOnlyList<Street> streets)
+    {
+        var upper = streets.Where(s => s.Upper && s.Line.Count > 1).SelectMany(Points).ToList();
+        foreach (var k in kerbs)
+        {
+            if (k.Layer <= 0 || k.Line.Count < 2) continue;
+            var on = LandsideRules.Every(k.Line, 4).Select(p => upper.Where(u => u.At.DistanceTo(p) < AtKerb).OrderBy(u => u.At.DistanceTo(p)).Select(u => (double?)u.Up).FirstOrDefault()).ToList();
+            var up = on.OfType<double>().Order().ToList();
+            // (most of it, or it is another street that passes)
+            k.Up = up.Count * 2 > on.Count ? Round(up[up.Count / 2]) : double.NaN;
+        }
+    }
+
+    private const double AtKerb = 5;
+
     // ---- heights ---------------------------------------------------------------------------------
 
     /// <summary>One smooth surface through streets that lie on one level: at a point, their heights by how near they are.</summary>
@@ -269,6 +303,8 @@ public sealed class SiteForecourt : SiteRecord
     public List<SiteLevelArea> Canopies { get; set; } = new();
     /// <summary>Real houses that stand in it, up to their own top.</summary>
     public List<SiteLevelArea> Houses { get; set; } = new();
+    /// <summary>Car parks whose bays nothing marks yet, on the deck or below.</summary>
+    public List<SiteParkArea> Parks { get; set; } = new();
     public List<SiteLane> Upper { get; set; } = new();
     public List<SiteLane> Lower { get; set; } = new();
 }
@@ -277,6 +313,12 @@ public sealed class SiteHeight
 {
     public SitePoint At { get; set; }
     public double Up { get; set; }
+}
+
+public sealed class SiteParkArea
+{
+    public SiteArea Area { get; set; } = new();
+    public bool Upper { get; set; }
 }
 
 public sealed class SiteLevelArea

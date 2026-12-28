@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using UnitSport.Airports.Terminal;
+using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Landside;
@@ -29,10 +30,16 @@ public sealed class ForecourtShape
     public List<List<Vector3>> Houses { get; } = new();
     /// <summary>What the deck covers.</summary>
     public IReadOnlyList<Region> Deck { get; }
+    /// <summary>The car parks' bays and lines, x east and y north, at their level's surface.</summary>
+    public List<(ParkingPlanner.Lot Lot, bool Upper)> Lots { get; } = new();
+    /// <summary>The parapets: where the middle of each piece is, and the way out over it.</summary>
+    public List<(Vector2 At, Vector2 Out)> Parapets { get; } = new();
     public int Posts { get; private set; }
     public int Columns { get; private set; }
 
     private readonly SiteForecourt _court;
+    /// <summary>What stands on a level, by its middle.</summary>
+    private readonly List<(Vector2 At, bool Upper)> _standing = new();
     private readonly Forecourts.Level _high, _low;
 
     /// <param name="terminals">The outlines of the terminals, which the deck ends at.</param>
@@ -43,8 +50,19 @@ public sealed class ForecourtShape
         var walls = terminals.Where(t => t.Outer.Count >= 3).Select(t => new Region(Plan(t.Outer))).ToList();
         var houses = court.Houses.Select(h => new Region(Plan(h.Area.Outer))).ToList();
         var deck = _high.Empty ? [] : court.Decks.Select(d => new Region(Plan(d.Outer), d.Holes.Select(h => (IReadOnlyList<Vector2>)Plan(h)))).ToList();
+        // a street along the deck's edge lies on it whole
+        var strips = new List<Region>();
+        if (deck.Count > 0)
+            foreach (var s in court.Upper)
+                foreach (var strip in Strips(s, p => deck.Any(d => d.Contains(p))))
+                {
+                    var left = new List<Region> { strip };
+                    foreach (var d in deck.Concat(strips.ToList())) left = Without(left, d, keep: false);
+                    strips.AddRange(left.Where(r => r.Area > 1));
+                }
+        deck.AddRange(strips);
         foreach (var cut in walls.Concat(houses)) deck = Without(deck, cut);
-        Deck = [.. deck.Where(d => d.Area > 4)];
+        Deck = [.. deck.Where(d => d.Area > 1)];
 
         var along = Along();
         LayDeck(walls, houses);
@@ -62,6 +80,62 @@ public sealed class ForecourtShape
             }
         }
         foreach (var (h, region) in court.Houses.Zip(houses)) Houses.Add(House(region, (float)court.Base, (float)h.Up));
+        foreach (var p in court.Parks)
+        {
+            var lot = ParkingPlanner.Plan([.. p.Area.Outer.Select(q => (q.X, q.Y))], [], new ParkGround(this, p.Upper, walls, houses));
+            // (the planner looks at a bay's corners and middle: a column may stand between them)
+            lot.Bays.RemoveAll(b => _standing.Any(c => c.Upper == p.Upper && InBay(b, c.At)));
+            if (lot.Rejected == null) Lots.Add((lot, p.Upper));
+        }
+    }
+
+    private static bool InBay(ParkingPlanner.Bay b, Vector2 at)
+    {
+        var bay = new ParkingBay(0, 0, 0, 0, b.Kind, b.Flags);
+        var (d, way) = (new SitePoint(at.X - b.E, -at.Y - b.N), new SitePoint(Math.Cos(b.HeadingRad), Math.Sin(b.HeadingRad)));
+        return Math.Abs(SiteGeometry.Dot(d, way)) < bay.Depth / 2 + Column / 2 && Math.Abs(SiteGeometry.Cross(way, d)) < bay.Width / 2 + Column / 2;
+    }
+
+    /// <summary>What the bays are laid on: a level of the forecourt, clear of its streets and of what stands there.</summary>
+    private sealed class ParkGround(ForecourtShape shape, bool upper, List<Region> walls, List<Region> houses) : IParkingGround
+    {
+        public double Ground(double e, double n)
+        {
+            var p = new SitePoint(e, n);
+            return upper ? shape._high.At(p) + Over : shape._low.Empty || shape._low.Far(p) > Beside ? double.NaN : shape._low.At(p);
+        }
+
+        public bool Occupied(double e, double n)
+        {
+            var (p, q) = (new SitePoint(e, n), new Vector2((float)e, (float)-n));
+            return upper && !shape.Deck.Any(d => d.Contains(q) && d.EdgeDistance(q) > ParapetWide + 0.1f) || walls.Any(w => w.Contains(q)) || houses.Any(h => h.Contains(q))
+                || (upper ? shape._court.Upper : shape._court.Lower).Any(s => s.Near(p).Far < s.Half + 0.3)
+                || shape._standing.Any(s => s.Upper == upper && s.At.DistanceTo(q) < Post + 0.15f);
+        }
+    }
+
+    /// <summary>The stretches of a street whose middle is on the deck, as wide as the street and its kerb.</summary>
+    private static IEnumerable<Region> Strips(SiteLane s, Func<Vector2, bool> on)
+    {
+        var run = new List<Vector2>();
+        foreach (var p in Forecourts.Points(s.Line, s.Up).Select(q => Flat(q.At)).Append(new Vector2(float.NaN, 0)))
+        {
+            if (!float.IsNaN(p.X) && on(p)) { if (run.Count == 0 || run[^1].DistanceTo(p) > 0.5f) run.Add(p); continue; }
+            if (run.Count > 1)
+            {
+                var (left, right) = (new List<Vector2>(), new List<Vector2>());
+                for (int i = 0; i < run.Count; i++)
+                {
+                    var d = (run[Math.Min(i + 1, run.Count - 1)] - run[Math.Max(i - 1, 0)]).Normalized();
+                    var side = new Vector2(-d.Y, d.X) * ((float)s.Half + ParapetWide + 0.1f);
+                    left.Add(run[i] + side);
+                    right.Add(run[i] - side);
+                }
+                right.Reverse();
+                yield return new Region([.. left, .. right]);
+            }
+            run.Clear();
+        }
     }
 
     private static Vector2 Flat(SitePoint p) => new((float)p.X, (float)-p.Y);
@@ -101,6 +175,7 @@ public sealed class ForecourtShape
             {
                 if (Clear(all[i], Column / 2, q => d.Contains(q) && d.EdgeDistance(q) > Column && !double.IsNaN(Low(Site(q))) && !walls.Any(w => w.EdgeDistance(q) < Door), _court.Lower) is not { } at) continue;
                 Pillar(at, Column, (float)Low(Site(at)) - Foot, Top(at) - Slab);
+                _standing.Add((at, false));
                 Columns++;
             }
         }
@@ -119,16 +194,36 @@ public sealed class ForecourtShape
         {
             var mid = a + dir * (len * (i + 0.5f) / n);
             bool stands = i < n && !walls.Any(w => w.EdgeDistance(mid) < Door || w.Contains(mid)) && !houses.Any(h => h.EdgeDistance(mid) < 0.5f)
-                && !Deck.Any(o => o.Contains(mid - into * 2)) && !_court.Upper.Any(u => u.Near(Site(mid)).Far < u.Half + Free);
+                && !Deck.Any(o => o.Contains(mid - into * 2)) && !Crossed(mid, dir);
             if (stands && from < 0) from = i;
             if (stands || from < 0) continue;
             for (int k = from; k < i; k++)
             {
                 var (p, q) = (a + dir * (len * k / n), a + dir * (len * (k + 1) / n));
+                Parapets.Add(((p + q) / 2, -into / ParapetWide));
                 Wall([p, q, q + into, p + into], c => Top(c) - 0.02f, c => Top(c) + Parapet, k == from, k == i - 1);
             }
             from = -1;
         }
+    }
+
+    /// <summary>Whether a street leaves the deck here: it goes over the edge, not along it.</summary>
+    private bool Crossed(Vector2 at, Vector2 dir)
+    {
+        foreach (var u in _court.Upper)
+            for (int i = 1; i < u.Line.Count; i++)
+            {
+                var (a, b) = (Flat(u.Line[i - 1]), Flat(u.Line[i]));
+                float len = a.DistanceTo(b);
+                if (len < 0.01f) continue;
+                var way = (b - a) / len;
+                float sin = way.Cross(dir);
+                if (MathF.Abs(sin) < 0.3f) continue;
+                // where the two lines meet: along the street from its first point, along the edge from here
+                float t = (at - a).Cross(dir) / sin, e = (at - a).Cross(way) / sin;
+                if (t > -2 && t < len + 2 && MathF.Abs(e) < ((float)u.Half + 0.1f) / MathF.Abs(sin) + 0.75f) return true;
+            }
+        return false;
     }
 
     /// <summary>The solid's own faces from above, with an underside and an edge all round.</summary>
@@ -191,6 +286,7 @@ public sealed class ForecourtShape
             float foot = deck ? Top(at) - 0.02f : (_low.Empty || _low.Far(Site(at)) > Beside ? (float)_court.Base : (float)_low.At(Site(at))) - Foot;
             if (under(at) - foot < 2) continue;
             Pillar(at, Post, foot, under(at));
+            _standing.Add((at, deck));
             Posts++;
         }
     }
@@ -233,7 +329,8 @@ public sealed class ForecourtShape
         return null;
     }
 
-    private static List<Region> Without(List<Region> of, Region cut)
+    /// <param name="keep">What cannot be cut stays whole; else it goes.</param>
+    private static List<Region> Without(List<Region> of, Region cut, bool keep = true)
     {
         var left = new List<Region>();
         foreach (var r in of)
@@ -241,7 +338,7 @@ public sealed class ForecourtShape
             List<Region>? parts = null;
             // (two that share an edge or a corner: the cut a few millimetres off)
             for (int i = 0; parts == null && i < 6; i++) { var by = new Vector2(0.0031f * i, 0.0047f * i * (i % 2 == 0 ? 1 : -1)); parts = r.Minus(i == 0 ? cut : cut.Map(p => p + by)); }
-            left.AddRange(parts ?? [r]);
+            left.AddRange(parts ?? (keep ? [r] : []));
         }
         return left;
     }

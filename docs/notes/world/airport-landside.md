@@ -123,8 +123,29 @@ finds two ends that face each other over a junction that came down, with room fo
 bank would reach the lane; found with the lanes, kept beside them (`SiteLandside.Decks`). `LaneDeckRoads` lays them as a leaf is read, last: those pieces become
 bridges (no bank, abutments and parapets by `BridgeBuilder`), one more joins them, `RoadSegment.Slab` holds them thin, the junction's traffic paths to the
 lane below go. **A bridge's parapet is drawn only**: a railing with collision stands inside each of these,
-both facing the street: a leaf's collision is one-sided, and the first one that faced outwards let a runner through. **Open**: that street runs through a
-closed solid (EGID 295520916, 1.2 to 8.5 m, a slab from 7.3 m over the lane): walls across the deck, as across the street before. `StreetPassages` opens nothing more than 3 m over a building's base.
+both facing the street: a leaf's collision is one-sided, and the first one that faced outwards let a runner through.
+Where such a street lies on a covered forecourt (below) these railings and parapets go: the deck has its own.
+
+## Two streets on top of each other (#3192)
+
+A survey seen from above has an upper street's roof, its deck and what is below as **one closed solid** (Geneva's Terminal 1, EGID 295520916): both
+streets ran through its walls. `Forecourts` (plain maths, `ForecourtTests`) says which solid within 60 m of a terminal is one, for any airport:
+
+- the map has a roof there (`building=roof`) over 60 % of it, or
+- streets of an upper layer (a bridge, `layer` 1 and more) run through it at least 3.5 m over a lower one, and its roof is one storey (2.2 to 7.5 m) over them for 80 % of it.
+- **It stays a house** where the map has a house (car park houses too) on half of it, where the register knows it as more than an annex, or where it is higher than that storey. A mapped
+  house in a forecourt (Geneva's lift tower) stays, closed, at its own height.
+
+`SiteLandside.Covers` holds the mapped decks (`man_made=bridge`), roofs and houses within 120 m of a terminal: written by the `--airport-sites` pass. **A map from before
+has none**: then the deck is as large as the solid. The forecourts are found as the region is read (`ForecourtLeaves.Find`, after the lanes) and kept in `SiteLandside.Forecourts`.
+
+`ForecourtShape` (engine-free) builds it: the deck 0.08 m over one smooth surface through the upper streets (`Forecourts.Level`), ending at the terminal's wall, on columns that keep out of
+the lower streets; a parapet along its edges but for 2.5 m before a wall and where a street comes on; the solid's own upper faces as a roof on posts. `ForecourtLeaves`
+puts it into the leaf as a building that is all `Lining` (masonry, no windows, doors or rooms), so mesh, collision and far view have it on the server and on every client. The upper
+streets are cut at the deck's edge and lie on it with `RoadSegment.OnDeck`: a bridge for the traffic and the ground, without slab, piers and parapets. The ground under the deck,
+which a survey draws up to the upper street, comes down to the lower streets' level within 30 m of one.
+
+**The kerbs**: the lower one is the arrivals' and stays as #2970 lays it. `SiteKerb.Up` is an upper kerb's own street height (`Ground` is the terrain under it): the door there is on the floor nearest to it (#3177).
 
 ## Bots
 

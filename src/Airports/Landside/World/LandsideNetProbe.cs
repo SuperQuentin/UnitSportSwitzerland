@@ -89,6 +89,7 @@ public partial class LandsideNetProbe : ChatProbe
                 case "signs": await Signs(place); break;
                 case "under": await Under(place); break;
                 case "deck": await Across(place); break;
+                case "court": await Court(place); break;
                 default: Expect(false, $"{item[0]} is an item"); break;
             }
         }
@@ -183,6 +184,109 @@ public partial class LandsideNetProbe : ChatProbe
             }
         }
         Expect(n > 0, $"{n} streets over a lane");
+    }
+
+    /// <summary>
+    /// The covered forecourts (#3192): on foot along the upper street and along a street below it, against the parapets, and pictures from both
+    /// levels, from inside the terminal and from above.
+    /// </summary>
+    private async Task Court(TerminalPlace place)
+    {
+        string dir = Path.Combine(CmdArgs.Value("--landsideshots", notFlag: true) ?? "test_output/landside", place.Terminal.Id.Replace('/', '-'));
+        Directory.CreateDirectory(dir);
+        var site = place.Site;
+        Expect(site.Landside.Forecourts.Count > 0, $"{site.Landside.Forecourts.Count} covered forecourts");
+        foreach (var (court, n) in site.Landside.Forecourts.Select((c, i) => (c, i)))
+        {
+            var shape = ForecourtLeaves.ShapeOf(site, court);
+            if (shape.Deck.Count == 0) continue;
+            float Up(SitePoint p, double up) => Local(place, Me!.Origin!.ToWorld(GlobalPos.FromEcef(site.Frame().ToEcef(p.X, up, -p.Y)))).Y;
+            // the longest stretch of each level's streets under the deck or on it, the one through the solid first
+            List<SitePoint> Longest(List<SiteLane> of)
+            {
+                var best = new List<SitePoint>();
+                double most = -1;
+                foreach (var l in of)
+                {
+                    var on = Forecourts.Points(l.Line, l.Up).Select(q => q.At).Where(q => shape.OnDeck(q) && !double.IsNaN(shape.Low(q))).ToList();
+                    double score = on.Count - (on.Count == 0 ? 0 : on.Min(q => q.DistanceTo(court.At)) * 2);
+                    if (on.Count > 8 && (best.Count == 0 || score > most)) (best, most) = (on, score);
+                }
+                return best.Take(50).ToList();
+            }
+            var (high, low) = (Longest(court.Upper), Longest(court.Lower));
+            foreach (var (name, line, level) in new[] { ("upper", high, (Func<SitePoint, double>)(p => shape.High(p) + ForecourtShape.Over)), ("lower", low, shape.Low) })
+            {
+                Expect(line.Count > 8, $"a {name} street of {line.Count * 2} m on the forecourt");
+                if (line.Count <= 8) continue;
+                Me!.DebugLaunch(World(place, place.In(line[0]), Up(line[0], level(line[0])) + 1), Vector3.Zero);
+                await Seconds(3);
+                await Until(() => Me is { } me && me.IsOnFloor(), 30);
+                int leg = 1;
+                float off = 0;
+                Me.WalkControls = () =>
+                {
+                    if (leg >= line.Count) return (Vector3.Zero, false);
+                    var way = World(place, place.In(line[leg])) - Me.GlobalPosition;
+                    way.Y = 0;
+                    if (way.Length() < 0.5f) leg++;
+                    off = Math.Max(off, Math.Abs(Local(place, Me.GlobalPosition).Y - Up(line[leg - 1], level(line[leg - 1]))));
+                    return (way.Normalized(), false);
+                };
+                await Until(() => leg >= line.Count, 100);
+                Me.WalkControls = null;
+                Expect(leg >= line.Count && off < 1.2f, string.Create(CultureInfo.InvariantCulture, $"walked the {name} street, point {leg} of {line.Count}, never more than {off:F2} m off its height, at {Local(place, Me.GlobalPosition)}"));
+            }
+            // against a parapet, over a drop: the ones nearest to the solid and farthest from it
+            var rails = shape.Parapets.Where(r => !double.IsNaN(shape.Low(new(r.At.X - r.Out.X * 2, -(r.At.Y - r.Out.Y * 2))))).OrderBy(r => new SitePoint(r.At.X, -r.At.Y).DistanceTo(court.At)).ToList();
+            foreach (var r in rails.Count == 0 ? [] : new[] { rails[0], rails[rails.Count / 2], rails[^1] })
+            {
+                var (at, back) = (new SitePoint(r.At.X, -r.At.Y), new SitePoint(r.At.X - r.Out.X * 3, -(r.At.Y - r.Out.Y * 3)));
+                float top = Up(back, shape.High(back) + ForecourtShape.Over);
+                var to = place.In(at);
+                Me!.DebugLaunch(World(place, place.In(back), top + 0.6f), Vector3.Zero);
+                await Until(() => Me is { } me && me.IsOnFloor(), 10);
+                Me.WalkControls = () => { var way = World(place, to + (to - place.In(back)) * 3) - Me.GlobalPosition; way.Y = 0; return (way.Normalized(), true); };
+                await Seconds(4);
+                Me.WalkControls = null;
+                float now = Local(place, Me.GlobalPosition).Y;
+                Expect(now > top - 0.6f, string.Create(CultureInfo.InvariantCulture, $"the parapet at {at.X:F0},{at.Y:F0} holds who runs at it, {now - top:F2} m to the deck"));
+            }
+            var camera = _camera?.Own ?? Camera();
+            if (high.Count > 8)
+            {
+                await Along("upper", high, p => shape.High(p) + ForecourtShape.Over);
+                // out of the hall: from inside the wall nearest to the upper street, at its height
+                var mid = high.MinBy(p => SiteGeometry.NearestOnRing(place.Terminal.Outline.Outer, p).Distance);
+                var wall = SiteGeometry.NearestOnRing(place.Terminal.Outline.Outer, mid).At;
+                var out1 = (mid - wall) * (1 / Math.Max(0.1, mid.DistanceTo(wall)));
+                double floor = shape.High(mid);
+                await Picture($"court{n}_hall", At(wall - out1 * 7, floor + 1.7), At(court.At, floor + 1));
+                await Picture($"court{n}_door", At(wall + out1 * 1.5, floor + 1.7), At(court.At, floor + 1));
+                await Picture($"court{n}_above", At(court.At + out1 * 55, floor + 38), At(court.At, floor));
+                await Picture($"court{n}_above2", At(wall + out1 * 4 + (court.At - wall) * 2.2, floor + 16), At(court.At, floor));
+            }
+            if (low.Count > 8) await Along("lower", low, shape.Low);
+
+            Vector3 At(SitePoint p, double up) => World(place, place.In(p), Up(p, up));
+
+            async Task Along(string name, List<SitePoint> line, Func<SitePoint, double> level)
+            {
+                foreach (var (from, to, k) in new[] { (0, line.Count / 2, 0), (line.Count - 1, line.Count / 2, 1), (line.Count / 2, 0, 2) })
+                    await Picture($"court{n}_{name}{k}", At(line[from], level(line[from]) + 1.75), At(line[to], level(line[to]) + 1.6));
+            }
+
+            async Task Picture(string name, Vector3 eye, Vector3 target)
+            {
+                Me!.DebugLaunch(eye + (eye - target).Normalized() * 4 + Vector3.Up, Vector3.Zero);
+                await Seconds(3);
+                await Until(() => AirportLandside.Instance!.Settled(camera.GlobalPosition), 40);
+                camera.LookAtFromPosition(eye, target);
+                await Seconds(2);
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
+                GD.Print($"{Log} wrote {name}.png");
+            }
+        }
     }
 
     /// <summary>Goes to a terminal, and waits until it stands and its street side is planned; null where that does not come.</summary>

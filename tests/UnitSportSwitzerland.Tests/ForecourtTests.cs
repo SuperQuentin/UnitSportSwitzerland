@@ -27,6 +27,8 @@ public class ForecourtTests
 
     private static SiteForecourt? Of(Forecourts.Solid solid, Forecourts.Street[] streets, params SiteCover[] covers) => Forecourts.Of(solid, streets, covers, [Terminal]);
 
+    private static SiteCarPark Park(double x0, double y0, double x1, double y1, int layer = 0, int levels = 1) => new() { Area = Box(x0, y0, x1, y1), Layer = layer, Levels = levels };
+
     [Fact]
     public void Upper_streets_through_a_solid_over_lower_ones_make_it_a_forecourt()
     {
@@ -101,14 +103,54 @@ public class ForecourtTests
     {
         var court = Of(Solid(), Both, Cover(SiteCoverKind.Deck, Box(-60, -45, 60, 0)))!;
         var shape = new ForecourtShape(court, [Terminal.Outline]);
-        // (over the deck's surface and under a rail's top)
-        bool Rail(double x, double y) => Faces(shape.Faces).Any(f => f.Min(p => p.Y) > 5.04f && f.Max(p => p.Y) < 6.3f && f.Max(p => p.Y) > 6
-            && f.Min(p => p.X) <= x + 0.3 && f.Max(p => p.X) >= x - 0.3 && f.Min(p => -p.Z) <= y + 0.3 && f.Max(p => -p.Z) >= y - 0.3);
-        Assert.True(Rail(0, -45));
-        Assert.True(Rail(-60, -21));
-        Assert.False(Rail(-60, -12));
-        Assert.False(Rail(60, -30));
-        Assert.False(Rail(0, 0));
+        Assert.True(Rail(shape, 0, -45));
+        Assert.True(Rail(shape, -60, -21));
+        Assert.False(Rail(shape, -60, -12));
+        Assert.False(Rail(shape, 60, -30));
+        Assert.False(Rail(shape, 0, 0));
+    }
+
+    /// <summary>A face over the deck's surface and under a rail's top.</summary>
+    private static bool Rail(ForecourtShape shape, double x, double y) => Faces(shape.Faces).Any(f => f.Min(p => p.Y) > 5.04f && f.Max(p => p.Y) < 6.3f && f.Max(p => p.Y) > 6
+        && f.Min(p => p.X) <= x + 0.3 && f.Max(p => p.X) >= x - 0.3 && f.Min(p => -p.Z) <= y + 0.3 && f.Max(p => -p.Z) >= y - 0.3);
+
+    [Fact]
+    public void A_street_along_the_edge_lies_on_the_deck_whole_and_has_a_parapet()
+    {
+        // its middle 1 m inside the edge, half of it outside
+        var court = Of(Solid(), [.. Both, Street(-44, 5, true)], Cover(SiteCoverKind.Deck, Box(-60, -45, 60, 0)))!;
+        var shape = new ForecourtShape(court, [Terminal.Outline]);
+        Assert.True(shape.OnDeck(new(0, -47)));
+        Assert.False(shape.OnDeck(new(0, -48)));
+        Assert.True(Rail(shape, 0, -47.2));
+        Assert.False(Rail(shape, 0, -45));
+        // and the street itself is free where it leaves the deck
+        Assert.False(Rail(shape, -60, -44));
+    }
+
+    [Fact]
+    public void A_mapped_car_park_has_its_bays_on_its_own_level()
+    {
+        SiteCarPark[] parks = [Park(-28, -29, 28, -18), Park(-28, -40, 28, -33.2, layer: 1), Park(-20, -29, 20, -18, levels: 3)];
+        var court = Forecourts.Of(Solid(), Both, [Cover(SiteCoverKind.Deck, Box(-60, -45, 60, 0))], [Terminal], parks)!;
+        Assert.Equal([false, true], court.Parks.Select(p => p.Upper));
+        var shape = new ForecourtShape(court, [Terminal.Outline]);
+        Assert.NotEmpty(shape.Lots);
+        foreach (var (lot, upper) in shape.Lots)
+        {
+            Assert.True(lot.Bays.Count >= 6);
+            Assert.All(lot.Bays, b => Assert.Equal(upper ? 5 + ForecourtShape.Over : 0, b.Y, 1));
+            // no column stands in one
+            Assert.All(lot.Bays, b => Assert.DoesNotContain(Faces(shape.Faces), f => f.Min(p => p.Y) < b.Y + 1 && f.Max(p => p.Y) > b.Y + 1.5 && f.Any(p => new SitePoint(p.X, -p.Z).DistanceTo(new(b.E, b.N)) < 1)));
+        }
+    }
+
+    [Fact]
+    public void A_ledge_low_on_the_solid_is_no_roof()
+    {
+        var solid = Solid();
+        var ledge = solid with { Faces = [.. solid.Faces, (new(30, -40), 1), (new(34, -40), 1), (new(34, -30), 1)] };
+        Assert.All(Of(ledge, Both)!.Roof, p => Assert.Equal(9, p.Up));
     }
 
     [Fact]
@@ -135,6 +177,17 @@ public class ForecourtTests
         var covers = Forecourts.Covers(features, [Terminal], [new SiteKerb { Terminal = "T", Line = [new(0, -5), new(10, -5)] }]);
         Assert.Equal([("way/2", SiteCoverKind.Deck, 1), ("way/3", SiteCoverKind.Roof, 2), ("way/4", SiteCoverKind.House, 0)], covers.Select(c => (c.Source!, c.Kind, c.Layer)));
         Assert.Empty(Forecourts.Covers(features, [Terminal], []));
+    }
+
+    [Fact]
+    public void An_upper_kerb_has_its_streets_height()
+    {
+        SiteKerb Kerb(int layer, double y) => new() { Terminal = "T", Layer = layer, Line = [new(-20, y), new(20, y)] };
+        SiteKerb[] kerbs = [Kerb(1, -13), Kerb(0, -14), Kerb(1, -70)];
+        Forecourts.Raise(kerbs, Both);
+        Assert.Equal(5, kerbs[0].Up);
+        Assert.True(double.IsNaN(kerbs[1].Up));
+        Assert.True(double.IsNaN(kerbs[2].Up));
     }
 
     private static IEnumerable<Vector3[]> Faces(List<Vector3> soup) => soup.Chunk(3);

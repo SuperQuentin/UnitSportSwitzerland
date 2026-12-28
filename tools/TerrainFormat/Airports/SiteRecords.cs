@@ -336,6 +336,8 @@ public sealed class SiteKerb : SiteRecord
     public int Layer { get; set; }
     /// <summary>The ground under it (its middle height), m above the origin's; NaN unknown.</summary>
     public double Ground { get; set; } = double.NaN;
+    /// <summary>The street itself where it is an upper one, m above the origin's, found as the region is read; NaN where no street lies there on a deck.</summary>
+    public double Up { get; set; } = double.NaN;
 }
 
 public sealed class SiteCarPark : SiteRecord
@@ -347,6 +349,8 @@ public sealed class SiteCarPark : SiteRecord
     /// <summary>Floors: 1 for an open surface.</summary>
     public int Levels { get; set; } = 1;
     public bool Underground { get; set; }
+    /// <summary>1 and more: on a deck or a roof, over what is below.</summary>
+    public int Layer { get; set; }
     /// <summary>For staff or permit holders, not passengers.</summary>
     public bool Private { get; set; }
 }
