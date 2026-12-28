@@ -347,6 +347,23 @@ public static class CorePlanner
     /// (#3220) The planned core's kerb from arm <paramref name="a"/>'s right kerb to arm <paramref name="b"/>'s left: its return arc,
     /// or the point where the two kerbs meet, where both lie inside the two mouths; nothing (a straight kerb) otherwise.
     /// </summary>
+    private static List<CoreMouth>? RingOrder(JunctionCore failed, List<CoreMouth> mouths)
+    {
+        var next = new Dictionary<int, int>();
+        foreach (var c in failed.Corners)
+            if (!next.TryAdd(c.ArmA, c.ArmB)) return null;
+        var byArm = mouths.ToDictionary(m => m.Arm);
+        var ring = new List<CoreMouth>();
+        int arm = mouths[0].Arm;
+        for (int k = 0; k < mouths.Count; k++)
+        {
+            if (!byArm.TryGetValue(arm, out var m) || ring.Contains(m)) return null;
+            ring.Add(m);
+            if (!next.TryGetValue(arm, out arm)) return null;
+        }
+        return arm == mouths[0].Arm ? ring : null;
+    }
+
     private static IEnumerable<Vec2> PlannedKerb(JunctionCore failed, CoreMouth a, CoreMouth b)
     {
         var corner = failed.Corners.FirstOrDefault(c => c.ArmA == a.Arm && c.ArmB == b.Arm);
@@ -378,8 +395,11 @@ public static class CorePlanner
         if (plain.Refused is not null) return plain;
         double plainArea = plain.Area;
         int plainOff = Off(plain);
+        int plainCut = plain.MouthEndsCut;
         var inward = FallbackAt(jp, failed, limit, out _, inward: planned);
-        if (Whole(inward) && inward.ConnectorsOutside == 0 && Off(inward) <= plainOff && inward.Area < plainArea)
+        // (no more of its mouths cut away than the plain one: a mouth whose arm ends inside the paving there stays a residue here)
+        if (inward is { Simple: true, Refused: null } && inward.MouthEndsCut <= plainCut && inward.ConnectorsOutside == 0
+            && Off(inward) <= plainOff && inward.Area < plainArea)
         {
             inward.PlainArea = plainArea;
             return inward;
@@ -480,6 +500,9 @@ public static class CorePlanner
             {
                 var centre = new Vec2(core.Mouths.Average(m => (m.Left.X + m.Right.X) * 0.5), core.Mouths.Average(m => (m.Left.Y + m.Right.Y) * 0.5));
                 var order = core.Mouths.OrderBy(m => ((m.Left + m.Right) * 0.5 - centre).Heading).ToList();
+                // (#3220) inward: the arms in the planned core's ring, each corner's two arms side by side as the planner had them
+                // (round the mouths' centre, a divided road's halves 40 m out can change places with their neighbours)
+                if (inward is not null && RingOrder(failed, order) is { } ring) order = ring;
                 core.Mouths.Clear();
                 core.Mouths.AddRange(order);
             }
@@ -489,7 +512,16 @@ public static class CorePlanner
                 CoreMouth a = core.Mouths[k], b = core.Mouths[(k + 1) % n];
                 outline.Add(a.Left);
                 outline.Add(a.Right);
-                if (inward is not null) outline.AddRange(PlannedKerb(failed, a, b));
+                if (inward is not null)
+                {
+                    var kerb = PlannedKerb(failed, a, b).ToList();
+                    outline.AddRange(kerb);
+                    if (Environment.GetEnvironmentVariable("FALLBACKDBG") is not null)
+                    {
+                        var cc = failed.Corners.FirstOrDefault(x => x.ArmA == a.Arm && x.ArmB == b.Arm);
+                        Console.WriteLine(FormattableString.Invariant($"[inward] {jp.Centre.X:F0},{jp.Centre.Y:F0} corner {a.Arm}-{b.Arm}: mouths {a.Station:F1}/{b.Station:F1}, planned {(cc is null ? "none" : $"{cc.Shape} kerb from {cc.StationA:F1}/{cc.StationB:F1} r {cc.Radius:F1}, {cc.Kerb.Count} pts")}, used {kerb.Count}"));
+                    }
+                }
                 else if (!star) outline.AddRange(InLineKerb(a.Right, -U(a), b.Left, U(b), core.Connectors));
                 else if (follow)
                 {
@@ -535,7 +567,7 @@ public static class CorePlanner
         if (core.MouthEndsCut > 0 && jp.Merged?.Members is { Count: > 1 })
             core.Refused = "a merged fallback cut a mouth away";
         if (Environment.GetEnvironmentVariable("FALLBACKDBG") is not null)
-            Console.WriteLine(FormattableString.Invariant($"[fallback] {jp.Centre.X:F0},{jp.Centre.Y:F0} area {Math.Abs(SignedArea(outline)):F0} members {jp.Merged?.Members?.Count ?? 1} refused {core.Refused is not null} star {starred} simple {Simple(outline)} mouths {ends.Count(outline.Contains)}/{ends.Count} centre points out {core.Connectors.Sum(c => c.Centre.Count(p => Outside(outline, p) > 0.05))} (most {core.Connectors.SelectMany(c => c.Centre).Select(p => Outside(outline, p)).DefaultIfEmpty(0).Max():F2})"));
+            Console.WriteLine(FormattableString.Invariant($"[fallback] {jp.Centre.X:F0},{jp.Centre.Y:F0} area {Math.Abs(SignedArea(outline)):F0} members {jp.Merged?.Members?.Count ?? 1} refused {core.Refused is not null} star {starred}{(inward is not null ? " inward" : "")} simple {Simple(outline)} mouths {ends.Count(outline.Contains)}/{ends.Count} centre points out {core.Connectors.Sum(c => c.Centre.Count(p => Outside(outline, p) > 0.05))} (most {core.Connectors.SelectMany(c => c.Centre).Select(p => Outside(outline, p)).DefaultIfEmpty(0).Max():F2}), paths with an edge out {core.Connectors.Count(c => c.Left.Concat(c.Right).Any(p => Outside(outline, p) > OutsideTolerance))} (most {core.Connectors.SelectMany(c => c.Left.Concat(c.Right)).Select(p => Outside(outline, p)).DefaultIfEmpty(0).Max():F2})"));
         var at = core.Mouths.Select(m => (L: outline.IndexOf(m.Left), R: outline.IndexOf(m.Right))).ToList();
         for (int k = 0; k < n; k++)
         {
