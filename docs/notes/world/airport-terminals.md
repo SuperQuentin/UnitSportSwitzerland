@@ -133,6 +133,8 @@ tickets and who may pass (9).
   under its piers meet the hall before it. Who comes from this side of the border keeps the way out upstairs, about 20 m from the cabins.
 - **Down only**: `TerminalWalk` lets nobody come up out of a `WayOut`, or the shortest way to a gate goes through it (it did). Toilets on it are for who
   lands alone, in the signs and in the crowd. Who changes from abroad goes through security again.
+- **Signed and furnished for them only**: at the foot of its stairs hangs "No entry" (`TerminalPlan.NoEntry`), never what lies above; no arrow in it leads to a
+  gate. It is walked through: at most five single rows of seats, backs to a wall (`WallSeats`), where gate benches stood in the middle at first.
 - **Who lands is sent there by price**: `Toward`/`Into(..., lands: true)` count a metre of the departures' floor four times. Without it the
   way through the lounge is shorter from most gates. Metres told to a player stay real ones.
 - **No room for a single way down**: the plan is made again with one hall for both (`Work.Mixed`, `NoWayDown`). Small round docks (under two gates or

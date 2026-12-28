@@ -11,6 +11,7 @@ namespace UnitSport.Airports.Terminal;
 /// <c>--terminalgroundcheck DIR[,DIR]</c> (#2970), headless, no world: over a region folder's own leaves, prepared as a body stands
 /// on them (dressed by the terminals, then blended to the roads), no ground comes through a terminal's floor, and from every street
 /// door the ground leads to the kerb without a step. A road once raised the ground again inside Zurich's Terminal 1.
+/// <c>--sitesout DIR</c> writes each airport's network as the game has it there, levels, kerbs and decks filled in: what a test needs to plan the same terminals.
 /// </summary>
 public static class TerminalGroundCheck
 {
@@ -25,7 +26,11 @@ public static class TerminalGroundCheck
     {
         bool ok = true;
         foreach (string dir in CmdArgs.Value("--terminalgroundcheck")!.Split(','))
-            foreach (var site in AirportSites.Read(dir)) ok &= Check(dir, site);
+            foreach (var site in AirportSites.Read(dir))
+            {
+                if (CmdArgs.Value("--sitesout") is { } to) File.WriteAllText(Path.Combine(to, $"airport_settled_{site.Code}.json"), site.ToJson());
+                ok &= Check(dir, site);
+            }
         GD.Print($"[terminalground] RESULT: {(ok ? "ok" : "FAILED")}");
         return ok ? 0 : 1;
     }
