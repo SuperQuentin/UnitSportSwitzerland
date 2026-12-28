@@ -129,11 +129,20 @@ public static class StoreyFoot
         {
             float f = at[i];
             worst = MathF.Max(worst, d0 + (d1 - d0) * f - drop[i]);
-            if (f > 0f) b1 = MathF.Min(b1, (drop[i] - d0 * (1f - f)) / f);
-            if (f < 1f) b0 = MathF.Min(b0, (drop[i] - d1 * f) / (1f - f));
+            // past an end (a share under 0 or over 1, #3238: a window across the seam with the next triangle) lowering the
+            // other end lifts the line there: those samples only check the candidate below
+            if (f > 1e-4f) b1 = MathF.Min(b1, (drop[i] - d0 * (1f - f)) / f);
+            if (f < 1f - 1e-4f) b0 = MathF.Min(b0, (drop[i] - d1 * f) / (1f - f));
         }
         if (worst <= 0f) return (d0, d1);
-        float keep0 = d0 + b1, keep1 = b0 + d1, both = d0 + d1 - 2f * worst;
+        static bool Clear(float e0, float e1, ReadOnlySpan<float> at, ReadOnlySpan<float> drop)
+        {
+            for (int i = 0; i < at.Length; i++)
+                if (e0 + (e1 - e0) * at[i] > drop[i] + 1e-4f) return false;
+            return true;
+        }
+        float both = d0 + d1 - 2f * worst;
+        float keep0 = Clear(d0, b1, at, drop) ? d0 + b1 : float.NegativeInfinity, keep1 = Clear(b0, d1, at, drop) ? b0 + d1 : float.NegativeInfinity;
         // on a tie both lowered alike: a bump in the middle keeps the line's slope
         if (both >= MathF.Max(keep0, keep1) - 1e-4f) return (d0 - worst, d1 - worst);
         return keep0 >= keep1 ? (d0, b1) : (b0, d1);

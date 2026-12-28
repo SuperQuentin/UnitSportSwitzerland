@@ -101,7 +101,16 @@ public static class BareWallAudit
                     }
             }
             var walk = new FloorLift.Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null);
-            if (coveredCheck) CountCovered(id, tile, mesh, walk, new FloorLift.Walk(grid, null), cover);
+            if (coveredCheck)
+            {
+                // the same tile as before #3238: its ground line on the terrain, straight between each wall's corners
+                bool wl = BuildingMeshBuilder.WalkedLineOff, sp = BuildingMeshBuilder.SpanOff;
+                BuildingMeshBuilder.WalkedLineOff = BuildingMeshBuilder.SpanOff = true;
+                var before = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors, grid, roads: roads);
+                BuildingMeshBuilder.WalkedLineOff = wl; BuildingMeshBuilder.SpanOff = sp;
+                CountCovered(id, tile, mesh, walk, new FloorLift.Walk(grid, null), cover,
+                    before != null && before.Uv2s.Length == mesh.Uv2s.Length ? before : null);
+            }
             var types = BuildingTypes.For(tile);
             var tops = TopIndex(tile);
             for (int bi = 0; bi < tile.Buildings.Count; bi++)
@@ -202,6 +211,7 @@ public static class BareWallAudit
             for (int c = 0; c < CoverKinds.Length; c++)
                 GD.Print(string.Create(inv, $"[covered] {CoverKinds[c],-12} {cover.Openings[c],8} openings on {cover.Solids[c],6} solids: {cover.Buried[c],6} with the walked ground over their lower edge ({cover.BuriedSolids[c]} solids), {cover.Near[c],6} with it less than 0.8 m under it"));
             GD.Print(string.Create(inv, $"[covered] semi windows with under a third of their drawn height over the walked ground: {cover.Thirds} on {cover.ThirdSolids} solids"));
+            GD.Print(string.Create(inv, $"[covered] semi windows drawn otherwise than before #3238: {cover.Changed} on {cover.ChangedSolids} solids, {cover.ChangedUncovered} of them not covered before"));
             string coverPath = System.IO.Path.Combine(outDir, "covered.csv");
             System.IO.File.WriteAllText(coverPath, "kind,tile,bi,egid,openings,buried,near,deepest_m,x,z\n" + cover.List);
             GD.Print($"[covered] solids with a buried opening: {coverPath}");
@@ -274,6 +284,10 @@ public static class BareWallAudit
         // semi-basement windows with less than a third of their full drawn height over the walked ground, and their solids
         public long Thirds;
         public int ThirdSolids;
+        // #3238 against the mesh without it (the terrain's line, straight between the corners): semi-basement windows drawn
+        // otherwise, and of them those the walked ground covered neither way before (sill under it, or under a third showing)
+        public long Changed, ChangedUncovered;
+        public int ChangedSolids;
         public readonly StringBuilder List = new();
     }
 
@@ -286,18 +300,18 @@ public static class BareWallAudit
     /// near where it stands less than 0.8 m under it. A solid's own facade frame, one column every 3.2 m (a castle's 2.9).
     /// </summary>
     private static void CountCovered(TileId id, BuildingTile tile, BuildingMeshBuilder.MeshData mesh, FloorLift.Walk walk,
-        FloorLift.Walk terrain, CoverCount count)
+        FloorLift.Walk terrain, CoverCount count, BuildingMeshBuilder.MeshData? before = null)
     {
         var inv = CultureInfo.InvariantCulture;
         int kinds = CoverKinds.Length;
         var open = new int[kinds]; var buried = new int[kinds]; var near = new int[kinds]; var deepest = new float[kinds];
-        int thirds = 0;
+        int thirds = 0, changed = 0, changedUncovered = 0;
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             var b = tile.Buildings[bi];
             if (!BuildingMeshBuilder.Drawn(b) || mesh.TriangleAt(bi, 0) < 0) continue;
             Array.Clear(open); Array.Clear(buried); Array.Clear(near); Array.Clear(deepest);
-            thirds = 0;
+            thirds = 0; changed = 0; changedUncovered = 0;
             var mid = Vector3.Zero;
             for (int t = 0; t < b.TriangleCount; t++) { var (p0, p1, p2) = b.Tri(t); mid += p0 + p1 + p2; }
             mid /= Math.Max(1, b.TriangleCount * 3);
@@ -353,25 +367,44 @@ public static class BareWallAudit
                         // interpolated over the triangle as the shader gets it): 0.25 m under the floor down to 1.75 (less in a
                         // low storey), shortened to 0.15 m over the ground at its higher side, left out where under a third of
                         // it shows; a row with storeys carried under it is an ordinary storey (#3198), not counted here
-                        float full = MathF.Min(storey - 0.6f, 1.75f), bottom = full;
-                        float da = StoreyFoot.DropOf(mesh.Uv2s[k].X), dc = StoreyFoot.DropOf(mesh.Uv2s[k + 1].X),
-                            dd = StoreyFoot.DropOf(mesh.Uv2s[k + 2].X);
-                        if (!float.IsNaN(da) && !float.IsNaN(dc) && !float.IsNaN(dd))
+                        float full = MathF.Min(storey - 0.6f, 1.75f);
+                        // the window's lower edge under the floor in one mesh: NaN left out, +inf a storey carried under it
+                        float Bottom(BuildingMeshBuilder.MeshData m)
                         {
-                            float dmin = float.MaxValue;
-                            foreach (float side in stackalloc float[] { u - half, u + half })
+                            float bottom = full;
+                            float da = StoreyFoot.DropOf(m.Uv2s[k].X), dc = StoreyFoot.DropOf(m.Uv2s[k + 1].X),
+                                dd = StoreyFoot.DropOf(m.Uv2s[k + 2].X);
+                            if (!float.IsNaN(da) && !float.IsNaN(dc) && !float.IsNaN(dd))
                             {
-                                Bary(a, c, d, ua, uc, ud, side, baseY + 0.05f, out float s, out float r);
-                                dmin = MathF.Min(dmin, da + (dc - da) * s + (dd - da) * r);
+                                float dmin = float.MaxValue;
+                                foreach (float side in stackalloc float[] { u - half, u + half })
+                                {
+                                    Bary(a, c, d, ua, uc, ud, side, baseY + 0.05f, out float s, out float r);
+                                    dmin = MathF.Min(dmin, da + (dc - da) * s + (dd - da) * r);
+                                }
+                                if (StoreyFoot.Carried(dmin, storey, semi: true) > 0) return float.PositiveInfinity;
+                                bottom = MathF.Min(full, dmin - 0.15f);
                             }
-                            if (StoreyFoot.Carried(dmin, storey, semi: true) > 0) continue;
-                            bottom = MathF.Min(full, dmin - 0.15f);
+                            return bottom - 0.25f < StoreyFoot.SemiWindowShare * (full - 0.25f) ? float.NaN : bottom;
                         }
-                        if (bottom - 0.25f < StoreyFoot.SemiWindowShare * (full - 0.25f)) continue;
-                        lo = baseY - bottom;
                         // what shows over the walked ground at the window's higher side, of the 1.5 m #2423 draws
-                        float shows = baseY - 0.25f - MathF.Max(lo, gMax);
-                        if (shows < (full - 0.25f) / 3f) thirds++;
+                        float Shows(float bottom) => baseY - 0.25f - MathF.Max(baseY - bottom, gMax);
+                        float now = Bottom(mesh);
+                        if (before != null)
+                        {
+                            float was = Bottom(before);
+                            bool drawnWas = float.IsFinite(was), drawnNow = float.IsFinite(now);
+                            if (drawnWas != drawnNow || drawnWas && MathF.Abs(was - now) > 0.01f
+                                || float.IsInfinity(was) != float.IsInfinity(now))
+                            {
+                                changed++;
+                                bool coveredWas = drawnWas && (gMax > baseY - was || Shows(was) < (full - 0.25f) / 3f);
+                                if (drawnWas && !coveredWas) changedUncovered++;
+                            }
+                        }
+                        if (!float.IsFinite(now)) continue;
+                        lo = baseY - now;
+                        if (Shows(now) < (full - 0.25f) / 3f) thirds++;
                     }
                     open[kind]++;
                     if (gMax > lo) { buried[kind]++; deepest[kind] = MathF.Max(deepest[kind], gMax - lo); }
@@ -379,6 +412,7 @@ public static class BareWallAudit
                 }
             }
             if (thirds > 0) { count.Thirds += thirds; count.ThirdSolids++; }
+            if (changed > 0) { count.Changed += changed; count.ChangedUncovered += changedUncovered; count.ChangedSolids++; }
             for (int q = 0; q < kinds; q++)
             {
                 if (open[q] == 0) continue;

@@ -164,4 +164,18 @@ public class StoreyFootTests
         Assert.True(d0 + (d1 - d0) * 0.1f <= 1.5f + 1e-4f);
         Assert.Equal(1.3f / 0.9f, d0, 3);
     }
+    [Fact]
+    public void The_ground_line_stays_clear_a_window_past_its_triangles_ends()
+    {
+        // #3238: the shader carries a triangle's line on to a window's far side across the seam with the next triangle;
+        // a pavement rising past the far end (share 1.2) lowers the line there, and the samples inside stay clear
+        float[] at = { 0.5f, 1.2f }, drop = { 1.0f, 0.4f };
+        var (d0, d1) = StoreyFoot.RaiseLine(1.0f, 1.0f, at, drop);
+        for (int i = 0; i < at.Length; i++) Assert.True(d0 + (d1 - d0) * at[i] <= drop[i] + 1e-3f, $"sample {i} under the line");
+        Assert.True(d0 + d1 > 1.0f, "kept more than both lowered alike");
+        // past the near end (share -0.2) too
+        (d0, d1) = StoreyFoot.RaiseLine(1.0f, 1.0f, new[] { -0.2f, 0.5f }, new[] { 0.4f, 1.0f });
+        Assert.True(d0 + (d1 - d0) * -0.2f <= 0.4f + 1e-3f);
+        Assert.True(d0 + (d1 - d0) * 0.5f <= 1.0f + 1e-3f);
+    }
 }

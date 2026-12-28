@@ -130,6 +130,9 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     internal const float SpanStep = 0.6f;
 
+    /// <summary>How far past a wall triangle's ends along its run its line is kept clear of the ground, m: a window's width.</summary>
+    internal const float SpanReach = 1.2f;
+
     /// <summary>What the straight line between a wall's corners may lie under the ground before it is raised, m.</summary>
     internal const float SpanSlack = 0.05f;
 
@@ -150,8 +153,9 @@ public static partial class BuildingMeshBuilder
         }
     }
 
-    private static GroundSpan SpanOf(BuildingTile tile, GroundLine line, Building b, Vector3 a, Vector3 c, Vector3 d, Vector3 tangent)
+    private static GroundSpan SpanOf(BuildingTile tile, GroundLine line, Building b, Vector3 a, Vector3 c, Vector3 d, WallRun run)
     {
+        var tangent = run.Tangent;
         static float U(Vector3 p, Vector3 t) => p.X * t.X + p.Z * t.Z;
         float ua = U(a, tangent), uc = U(c, tangent), ud = U(d, tangent);
         var p0 = ua <= uc && ua <= ud ? a : uc <= ud ? c : d;
@@ -159,14 +163,23 @@ public static partial class BuildingMeshBuilder
         float u0 = U(p0, tangent), u1 = U(p1, tangent);
         float d0 = DropOut(tile, line, b, p0, tangent), d1 = DropOut(tile, line, b, p1, tangent);
         float len = u1 - u0;
-        if (len <= SpanStep || float.IsNaN(d0) || float.IsNaN(d1) || SpanOff) return new GroundSpan(u0, u1, d0, d1);
+        if (len < 0.01f || float.IsNaN(d0) || float.IsNaN(d1) || SpanOff) return new GroundSpan(u0, u1, d0, d1);
+        // the samples: inside the triangle every SpanStep, and on along its run up to SpanReach past each end, where a
+        // window straddling the seam with the next triangle takes this one's line on to its far side (the shader extends
+        // the fragment's own line to both the window's sides)
+        float lo = run.Length > 0f ? MathF.Max(run.Start, u0 - SpanReach) : u0;
+        float hi = run.Length > 0f ? MathF.Min(run.Start + run.Length, u1 + SpanReach) : u1;
         int n = (int)MathF.Ceiling(len / SpanStep);
-        Span<float> s = stackalloc float[Math.Min(n - 1, 256)], t = stackalloc float[s.Length];
+        Span<float> at = stackalloc float[256], s = stackalloc float[256], t = stackalloc float[256];
+        int k = 0;
+        for (int i = 1; i < n && k < 256; i++) at[k++] = (float)i / n;
+        for (float u = u0 - SpanStep; u >= lo - 1e-3f && k < 256; u -= SpanStep) at[k++] = (u - u0) / len;
+        for (float u = u1 + SpanStep; u <= hi + 1e-3f && k < 256; u += SpanStep) at[k++] = (u - u0) / len;
         int m = 0;
         float worst = 0f;
-        for (int i = 1; i < n && m < s.Length; i++)
+        for (int i = 0; i < k; i++)
         {
-            float f = (float)i / n;
+            float f = at[i];
             float di = DropOut(tile, line, b, p0.Lerp(p1, f), tangent);
             if (float.IsNaN(di)) continue;
             s[m] = f; t[m++] = di;
