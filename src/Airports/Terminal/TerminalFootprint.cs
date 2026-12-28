@@ -75,6 +75,8 @@ public static class TerminalFootprint
     /// that a way on half-metre cells always has one a body clears both sides from.
     /// </summary>
     public const float ArchHalf = 0.6f;
+    /// <summary>The middle of the way past a passport booth or through an e-gate, in its frame.</summary>
+    public static float PassX(TerminalAnchor booth) => booth.Kind == AnchorKind.EGate ? 0 : booth.W / 2 - ArchHalf;
     /// <summary>The middle of a lane's arch, in its frame.</summary>
     public static float ArchX(TerminalAnchor lane) => -lane.W / 2 + 1.5f + (lane.W - 1.5f) / 2;
 }
