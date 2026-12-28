@@ -28,21 +28,27 @@ public sealed class BridgeCrowd
     /// <summary>Between two who go through one after the other, ms.</summary>
     public const int Apart = 1000;
     /// <summary>The longest any way takes, ms.</summary>
-    public const int Longest = 120_000;
+    public const int Longest = 180_000;
 
     private readonly Vector3[] _way;
     private readonly int[] _ms;
     /// <summary>From the gate's door to the aircraft's, ms.</summary>
     public int Takes => _ms[^1];
 
-    /// <param name="way">From the gate's door to the aircraft's (<see cref="Bridges.BridgeWay.Aboard"/> without the end).</param>
+    /// <param name="way">From the gate's door to the aircraft's (<see cref="Bridges.BridgeWay.Aboard"/> without the end, or over the apron and up the stairs).</param>
     public BridgeCrowd(IReadOnlyList<Vector3> way)
     {
         var l = new List<Vector3> { way[0] };
         for (int i = 1; i < way.Count; i++) if (Flat(way[i] - l[^1]) > 0.05f) l.Add(way[i]);
         _way = [.. l];
         _ms = new int[_way.Length];
-        for (int i = 1; i < _way.Length; i++) _ms[i] = _ms[i - 1] + Math.Max(1, (int)(Flat(_way[i] - _way[i - 1]) / Speed * 1000));
+        for (int i = 1; i < _way.Length; i++)
+        {
+            float flat = Flat(_way[i] - _way[i - 1]);
+            // (no bridge nor ground is as steep as stairs)
+            bool climbs = MathF.Abs(_way[i].Y - _way[i - 1].Y) > flat * 0.33f;
+            _ms[i] = _ms[i - 1] + Math.Max(1, (int)(flat / (climbs ? StairsWay.Speed : Speed) * 1000));
+        }
     }
 
     private static float Flat(Vector3 v) => MathF.Sqrt(v.X * v.X + v.Z * v.Z);

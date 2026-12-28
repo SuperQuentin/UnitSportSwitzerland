@@ -80,7 +80,7 @@ public sealed class ApronBuses
         return [.. site.Terminals.Where(t => !small.Contains(t.Id))];
     }
 
-    private static bool NeedsBus(AirportSite site, List<SiteTerminal> terminals, SiteStand s)
+    internal static bool NeedsBus(AirportSite site, List<SiteTerminal> terminals, SiteStand s)
     {
         if (s.Use != ApronUse.Passenger || s.Kind != StandKind.Remote || terminals.Count == 0) return false;
         if (site.JetBridges.Any(b => b.Stand == s.Id) || site.Gates.Any(g => g.Stand == s.Id)) return false;

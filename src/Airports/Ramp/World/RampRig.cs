@@ -24,11 +24,11 @@ public partial class RampRig : Node3D
     public readonly List<Node3D> Carts = [];
     private readonly List<(MeshInstance3D Node, RampWheel Wheel, int Side)> _wheels = [];
     private readonly List<MeshInstance3D> _cartWheels = [], _loads = [], _bags = [];
-    private MeshInstance3D? _boom, _basket, _jet, _nozzle, _blade, _brush;
+    private MeshInstance3D? _boom, _basket, _jet, _nozzle, _blade, _brush, _snow;
     private MeshInstance3D? _belt, _box, _plate, _deck, _bridge, _arms, _arms2, _ride;
     private float _length;
     private static Material? _look;
-    private static Material Look => _look ??= HumanMeshBuilder.Material();
+    internal static Material Look => _look ??= HumanMeshBuilder.Material();
 
     private static MeshInstance3D Part(Node3D to, Mesh mesh, Vector3 at = default)
     {
@@ -92,20 +92,21 @@ public partial class RampRig : Node3D
                 break;
             case RampVehicle.FireEngine:
                 r._nozzle = Part(r, RampModels.Nozzle(), Node(RampModels.Monitor));
-                r._jet = Part(r, RampModels.Jet(false), Node(RampModels.Monitor + new Vector3(0, 0.33f, 0.68f)));
+                r._jet = Part(r, RampModels.Jet(), Node(RampModels.Monitor + new Vector3(0, 0.33f, 0.68f)));
                 break;
             case RampVehicle.Deicer:
                 r._boom = Part(r, RampModels.Boom(), Node(RampModels.BoomFoot));
                 r._basket = Part(r, RampModels.Basket());
-                r._jet = Part(r._basket, RampModels.Jet(true), Node(new Vector3(0.3f, -0.1f, 1.6f)));
-                r._jet.Scale = new Vector3(0.6f, 0.5f, 7);
+                r._jet = Part(r._basket, RampModels.Spray(), Node(new Vector3(0.3f, -0.1f, 1.6f)));
                 break;
             case RampVehicle.Plough:
                 r._blade = Part(r, RampModels.PloughBlade());
                 r._blade.Rotation = new Vector3(0, RampModels.Askew, 0);
                 r._brush = Part(r, RampModels.PloughBrush());
+                r._snow = Small(Part(r, RampModels.PloughSnow()));
                 break;
         }
+        if (RampDoing.Moves(v) != (r._belt ?? r._deck ?? r._box ?? r._boom ?? r._nozzle ?? r._blade) is { }) GD.PushError($"[airramp] {v}: RampDoing does not know what it moves");
         var size = RampKit.Of(v);
         bool container = v == RampVehicle.ContainerTrain;
         for (int i = 0; i < size.Carts; i++)
@@ -220,13 +221,21 @@ public partial class RampRig : Node3D
             float angle = MathF.Asin(Mathf.Clamp(rise / RampModels.BoomLength, 0, 0.95f));
             _boom.Rotation = new Vector3(angle, 0, 0);
             _basket!.Position = Node(RampModels.BoomFoot) + new Vector3(0, MathF.Sin(angle), -MathF.Cos(angle)) * RampModels.BoomLength;
-            if (a.Works) _basket.Rotation = new Vector3(-0.12f, 0.5f * MathF.Sin((float)(t % 14 / 14) * MathF.Tau), 0);
+            if (a.Works) _basket.Rotation = new Vector3(-0.25f, 0.5f * MathF.Sin((float)(t % 14 / 14) * MathF.Tau), 0);
             else _basket.Rotation = Vector3.Zero;
         }
         if (_blade != null)
         {
             _blade.Position = Node(RampModels.Blade) + new Vector3(0, a.Works ? 0 : 0.3f, 0);
             _brush!.Position = Node(RampModels.Brush) + new Vector3(0, a.Works ? 0 : 0.12f, 0);
+            // behind its trailing end, and never twice the same
+            if (_snow!.Visible != a.Works) _snow.Visible = a.Works;
+            if (a.Works)
+            {
+                float k = (float)(t * 3.1 % 1);
+                _snow.Position = Node(RampModels.Blade + new Vector3(2.5f, 0, -1.1f));
+                _snow.Basis = Basis.FromScale(new Vector3(0.85f + 0.15f * MathF.Sin(k * MathF.Tau), 0.9f + 0.2f * MathF.Cos(k * MathF.Tau), 1));
+            }
             _brush.Basis = new Basis(Vector3.Up, RampModels.Askew * 0.6f) * new Basis(Vector3.Right, a.Works ? (float)(t % 1) * MathF.Tau : 0);
         }
         (_was, _shown) = (a, true);
@@ -264,6 +273,7 @@ public partial class RampRig : Node3D
                     return r;
                 });
         }
+        yield return ("Ramp: smoke of a bird control cracker", () => { var root = new Node3D(); Part(root, RampModels.Puff(), new Vector3(0, 1, 0)); return root; });
         yield return ("Ramp: towbar, chocks and cones", () =>
         {
             var root = new Node3D();

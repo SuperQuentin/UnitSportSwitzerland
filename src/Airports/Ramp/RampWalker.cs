@@ -122,6 +122,19 @@ public sealed class RampWalker
         return way;
     }
 
+    /// <summary>The same from somewhere that may be off the squares: straight to where they begin, and on from there.</summary>
+    public List<Vector2> From(Vector2 a, Vector2 b, double t)
+    {
+        if (At(a) >= 0 || At(b) < 0) return Find(a, b, t);
+        // (to the centimetre)
+        var (off, on) = (0f, 1f);
+        for (int i = 0; i < 14; i++) { float m = (off + on) / 2; if (At(a.Lerp(b, m)) >= 0) on = m; else off = m; }
+        var edge = a.Lerp(b, on);
+        var way = Find(edge, b, t);
+        way.Insert(0, edge);
+        return way;
+    }
+
     private bool Sees(Vector2 a, Vector2 b)
     {
         int n = Math.Max(1, (int)MathF.Ceiling(a.DistanceTo(b) / 0.2f));

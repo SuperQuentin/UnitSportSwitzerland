@@ -19,8 +19,45 @@
 - **How**: `BuildingMeshBuilder.TownWall` puts it in the wall's vertex colour once, when the tile's mesh is built. The
   shader is unchanged and nothing runs per frame. The far stand-in (`BuildProxies`) takes the same colour.
 - **Off**: `--no-facadecolours`, for before/after shots.
+- **The house's own number** (#3089): `FacadeColours.Own` moves every windowed wall's colour by at most 2 of 255 steps a channel, by
+  `BuildingPlace.Seed`. The Cartoon shader's `own_number(COLOR.rgb)` reads it back (each byte
+  modulo 5, so a colour aged by another year keeps its number): shutters or none and their paint, festive
+  lights. It is the same on the flat map and on Earth. The storey height it used before differs by centimetres between the
+  two builds, and a village's houses otherwise share one colour. A new per-house choice in the shader hashes this number.
 - Not yet: shutter colours by region (the shader's shutters keep their own paint); painted corner quoins and window
   surrounds; Engadin sgraffito.
+
+## Works and warehouses in town blocks (#3036)
+
+`TownWorks` renders a solid filed as a works (Industrial) or re-read as `Other` (#2385) as a Commercial one: the kind
+`TownWall` hands `FacadeColours`. It does so when the solid is in a town class, has at least 4 storeys or 12 m of wall,
+and stands in a row (another solid within 1.5 m) or among homes (one within 25 m).
+
+The storeys come from the wall where the record disagrees (`StoreysOf`, as `Storeys` does). Eaux-Vives' 295097771 is
+a whole 10,000 m² block drawn as one solid under a works record of 2 floors.
+
+It stays plain when it is:
+- a chimney (more than 3 times as tall as its narrow side);
+- a big plan with few storeys (1500 m², under 4 storeys);
+- in an industrial zone (more low works than homes within 80 m);
+- a solid whose register entrances are known and are all works, sheds or garages.
+
+The register entrances are the ones `TownBlocks.Apply` is handed, within 1.5 m of the roof outline. The test uses the
+classes of version 2 address files and leaves. Where any of them is a home, shop, office or public building (126x), the
+solid is a town block, and the zone and row tests are not asked.
+
+A flat-roofed hall keeps `LargeBuildings`' look. There are no balconies: the register says works. `TownWorks.WhyPlain`
+says why a solid stays plain. `--no-townworks` turns the rule off.
+
+On the six Geneva tiles 2499-2501 / 1117-1118:
+- flat (D:'s tiles, no classes): 118 of 204 works or `Other` solids rendered. The rest are 67 low ones, 11 outside a town,
+  4 in a zone, 2 chimneys, 1 big plan and 1 alone.
+- earth (a box of leaves rebuilt with main, classes known): 112 of 186 rendered, and 12 kept plain by the register.
+
+Ten checked by hand against the GWR were all town blocks with flats, offices or shops on them: Pâquis' Rue du Môle 36,
+Servette 17, Eaux-Vives' Rue de l'Avenir 10, Jonction's Rue Michel-Simon 7, Charmilles, Rue de Zurich and Rue De-Monthoux,
+Sainte-Clotilde, Boulevard Helvétique. One more is the old instrument works at Rue des Vieux-Grenadiers 10, now offices and
+the contemporary art museum.
 
 ## The shade (Cartoon)
 

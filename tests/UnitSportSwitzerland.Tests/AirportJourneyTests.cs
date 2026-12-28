@@ -47,6 +47,21 @@ public class AirportJourneyTests
         Assert.True(JourneySheet.Good([good]));
     }
 
+    [Fact]
+    public void A_way_in_that_passes_its_own_later_part_is_driven_in_its_order()
+    {
+        // out along a motorway, round a loop and back 4 m beside it, across the first stretch
+        var line = SignedRoad.Dense([P(0, 0), P(640, 0), P(690, 40), P(640, 80), P(580, 80), P(540, 4), P(300, 4), P(300, -100)], 2);
+        double at = 0, whole = SiteGeometry.Length(line);
+        for (double s = 0; s <= whole; s += 0.25)
+        {
+            var on = AccessWalks.Along(line, s);
+            // 2.5 m to the left: nearer to the way back than to the way out
+            at = SignedRoad.Ahead(line, on.At + SitePoint.Dir(on.Heading - 90) * 2.5, at);
+            Assert.InRange(at, s - 10, s + 10);   // (the inside of a corner is cut)
+        }
+    }
+
     private static AccessPost Post(SitePoint on, SitePoint to, int minutes) => new(on + P(1.8, 0), on, [new AccessFinger(-1, on.HeadingTo(to), minutes)]);
 
     [Fact]
