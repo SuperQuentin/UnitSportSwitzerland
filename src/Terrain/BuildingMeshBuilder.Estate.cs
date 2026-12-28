@@ -6,7 +6,7 @@ using UnitSport.Terrain.Format;
 
 namespace UnitSport.Terrain;
 
-// A housing-estate block's street level (#2675, S39): a concrete canopy over each of its doors, and a plinth along the foot
+// A housing-estate block's street level (#2675, S39): a concrete canopy over each of its entrances (not its shops), and a plinth along the foot
 // of its walls, broken at the doors. Appended to the building's own mesh at High detail (no draw call of its own, no
 // material of its own), built once with the tile or leaf, never per frame. Its balcony bands and loggias are a facade dress
 // the shader draws (FacadeDress.EstateBand, EstateLoggia: building.gdshaderinc town_dress), no triangle of their own: as
@@ -57,7 +57,8 @@ public static partial class BuildingMeshBuilder
         if (doors != null)
             foreach (var d in doors)
             {
-                if (d.Index != index) continue;
+                // a shop or a venue has its own front, awning and sign over its door: the slab would cut through them (#3160)
+                if (d.Index != index || d.Unit || d.Span > 0 || d.Venue > 0) continue;
                 var o = new Vector3(d.Outward.X, 0f, d.Outward.Z);
                 if (o.LengthSquared() < 1e-6f) continue;
                 AppendCanopy(d.Position, o.Normalized(), d.Width, d.Height, slab, sink);
