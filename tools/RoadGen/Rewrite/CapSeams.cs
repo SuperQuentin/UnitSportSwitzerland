@@ -1,0 +1,180 @@
+namespace UnitSport.Tools.RoadGen.Rewrite;
+
+using UnitSport.Terrain.Format;
+
+/// <summary>
+/// The step where a street piece meets a junction cap (#3244). A core's heights are its mouths' (<c>CorePlanner.Lift</c>): exact
+/// on each mouth line, every other outline point blended from all of them. But the piece the game draws there is flat across its
+/// whole width at its end's height, and that width reaches past the mouth line: the cap's outline points on the piece's end line
+/// outside it took the other arms' heights, and on a sloping street a mouth's own height came from the line the junction was
+/// planned on rather than the piece's. Over the street rebuild's leaves 58 % of the piece ends on a cap stood more than 1 cm off
+/// it, a fifth more than 5 cm: a slot between the two through which the ground shows, read as a light stroke across the street
+/// (Servette's tram street, 15-19 cm at the cap's corners).
+///
+/// <para>So, last, before the sidewalk corners are planned from the caps: every cap vertex on a ground-level piece's end line,
+/// within its half width, takes the piece's height there; nothing is added, only heights move. The change spreads over the cap
+/// by its own triangles (barycentric), and whatever lies on the cap (its paint, its refuges and islands) moves with it, so a
+/// crosswalk or a line through the core stays on the surface. A change of more than <see cref="MaxStep"/> is left alone: that is
+/// not the same surface (a piece passing over or under).</para>
+/// </summary>
+public static class CapSeams
+{
+    /// <summary>How far off its end line, along the piece, a cap vertex may be (m).</summary>
+    public const float OnLine = 0.05f;
+    /// <summary>How far past the piece's half width, across it, a cap vertex may be (m).</summary>
+    public const float PastEdge = 0.05f;
+    /// <summary>The largest change made (m); past it the cap and the piece are not one surface.</summary>
+    public const float MaxStep = 0.6f;
+
+    public sealed class Stats
+    {
+        public int Caps, Vertices, Ends, Paint, Areas;
+        public float Worst;
+        /// <summary>Adds another block's numbers (blocks run in parallel).</summary>
+        public void Add(Stats o)
+        {
+            lock (this) { Caps += o.Caps; Vertices += o.Vertices; Ends += o.Ends; Paint += o.Paint; Areas += o.Areas; Worst = Math.Max(Worst, o.Worst); }
+        }
+        public string Format() => FormattableString.Invariant(
+            $"cap seams (#3244): {Vertices:N0} cap vertices put on {Ends:N0} piece ends in {Caps:N0} caps (largest change {Worst * 100:F1} cm), {Paint:N0} paint and {Areas:N0} area vertices with them");
+    }
+
+    /// <summary>Whether a segment's ends are a ribbon the game draws on the ground.</summary>
+    public static bool Drawn(RoadSegment s) =>
+        s.PointCount >= 2 && s.Width > 0 && s.Class != RoadClass.Railway && !RoadFormat.IsWatercourse(s.Class) && !RoadFormat.IsAerial(s.Class)
+        && !RoadFormat.IsWall(s.Class) && (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0;
+
+    /// <summary>Closes the seams of <paramref name="caps"/> (ground-level ones) against <paramref name="segments"/>, all in one frame.</summary>
+    public static void Close(IReadOnlyList<RoadSegment> segments, IReadOnlyList<RoadJunction> caps, IReadOnlyList<RoadPaint> paint,
+        IReadOnlyList<RoadAreaProp> areas, Stats? total = null)
+    {
+        var stats = new Stats();
+        try { CloseInto(segments, caps, paint, areas, stats); }
+        finally { total?.Add(stats); }
+    }
+
+    private static void CloseInto(IReadOnlyList<RoadSegment> segments, IReadOnlyList<RoadJunction> caps, IReadOnlyList<RoadPaint> paint,
+        IReadOnlyList<RoadAreaProp> areas, Stats stats)
+    {
+        // each drawn piece's two ends: point, direction outward, half width, height
+        var ends = new List<(float X, float Z, float Fx, float Fz, float Half, float Y)>();
+        foreach (var s in segments)
+        {
+            if (!Drawn(s)) continue;
+            var p = s.Points; int n = s.PointCount;
+            foreach (bool start in new[] { true, false })
+            {
+                int k = start ? 0 : n - 1, k2 = start ? 1 : n - 2;
+                float fx = p[k * 3] - p[k2 * 3], fz = p[k * 3 + 2] - p[k2 * 3 + 2], l = MathF.Sqrt(fx * fx + fz * fz);
+                if (l < 1e-4f) continue;
+                ends.Add((p[k * 3], p[k * 3 + 2], fx / l, fz / l, s.Width * 0.5f, p[k * 3 + 1]));
+            }
+        }
+        if (ends.Count == 0) return;
+        // the ends in a coarse grid, so each cap looks only at those near it
+        const float Cell = 8f;
+        var grid = new Dictionary<(int, int), List<int>>();
+        for (int i = 0; i < ends.Count; i++)
+        {
+            var key = ((int)MathF.Floor(ends[i].X / Cell), (int)MathF.Floor(ends[i].Z / Cell));
+            if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<int>();
+            l.Add(i);
+        }
+        var changed = new List<(RoadJunction Cap, float[] Delta)>();
+        foreach (var cap in caps)
+        {
+            if (cap.Layer != 0 || cap.VertexCount < 3) continue;
+            var v = cap.Vertices; int n = cap.VertexCount;
+            float[]? delta = null;
+            var touched = new HashSet<int>();
+            for (int i = 0; i < n; i++)
+            {
+                float x = v[i * 3], z = v[i * 3 + 2];
+                // the end whose line the vertex lies on, nearest along; a corner between two arms takes the nearer line
+                float best = OnLine, target = 0; int which = -1;
+                int cx = (int)MathF.Floor(x / Cell), cz = (int)MathF.Floor(z / Cell);
+                int reach = 1 + (int)MathF.Ceiling(15f / Cell);
+                for (int gx = cx - reach; gx <= cx + reach; gx++)
+                    for (int gz = cz - reach; gz <= cz + reach; gz++)
+                    {
+                        if (!grid.TryGetValue((gx, gz), out var list)) continue;
+                        foreach (int e in list)
+                        {
+                            var end = ends[e];
+                            float dx = x - end.X, dz = z - end.Z;
+                            float along = dx * end.Fx + dz * end.Fz, across = -dx * end.Fz + dz * end.Fx;
+                            if (MathF.Abs(along) > best || MathF.Abs(across) > end.Half + PastEdge) continue;
+                            best = MathF.Abs(along); target = end.Y; which = e;
+                        }
+                    }
+                if (which < 0) continue;
+                float d = target - v[i * 3 + 1];
+                if (MathF.Abs(d) > MaxStep || MathF.Abs(d) < 1e-4f) continue;
+                delta ??= new float[n];
+                delta[i] = d;
+                touched.Add(which);
+            }
+            if (delta is null) continue;
+            changed.Add((cap, delta));
+            {
+                stats.Caps++; stats.Ends += touched.Count;
+                foreach (float d in delta) if (d != 0) { stats.Vertices++; stats.Worst = Math.Max(stats.Worst, MathF.Abs(d)); }
+            }
+        }
+        if (changed.Count == 0) return;
+        // what lies on a cap first, by the cap's triangles as they were, then the caps themselves
+        // (a point over two caps that overlap moves once, by the first)
+        foreach (var pt in paint)
+        {
+            int moved = Carry(changed, pt.Vertices);
+            stats.Paint += moved;
+        }
+        foreach (var a in areas)
+        {
+            int moved = Carry(changed, a.Vertices);
+            stats.Areas += moved;
+        }
+        foreach (var (cap, delta) in changed)
+            for (int i = 0; i < cap.VertexCount; i++) cap.Vertices[i * 3 + 1] += delta[i];
+    }
+
+    /// <summary>Moves every point of <paramref name="points"/> (xyz triples) lying on a changed cap by the change there; how many moved.</summary>
+    private static int Carry(List<(RoadJunction Cap, float[] Delta)> changed, float[] points)
+    {
+        int moved = 0;
+        for (int p = 0; p + 2 < points.Length; p += 3)
+            foreach (var (cap, delta) in changed)
+                if (On(cap, points[p], points[p + 1], points[p + 2]) is { } w)
+                {
+                    var ix = cap.Indices;
+                    float d = w.A * delta[ix[w.T]] + w.B * delta[ix[w.T + 1]] + w.C * delta[ix[w.T + 2]];
+                    if (d != 0) { points[p + 1] += d; moved++; }
+                    break;
+                }
+        return moved;
+    }
+
+    /// <summary>The cap's triangle under a point and its weights, when the point lies on the surface (within 25 cm: paint a few
+    /// millimetres over it, not a pole's head); null otherwise.</summary>
+    private static (int T, float A, float B, float C)? On(RoadJunction cap, float x, float y, float z)
+    {
+        var v = cap.Vertices; var ix = cap.Indices;
+        for (int t = 0; t + 2 < ix.Length; t += 3)
+        {
+            int a = ix[t], b = ix[t + 1], c = ix[t + 2];
+            float ax = v[a * 3], az = v[a * 3 + 2], bx = v[b * 3], bz = v[b * 3 + 2], cx = v[c * 3], cz = v[c * 3 + 2];
+            if (x < MathF.Min(ax, MathF.Min(bx, cx)) - 0.01f || x > MathF.Max(ax, MathF.Max(bx, cx)) + 0.01f
+                || z < MathF.Min(az, MathF.Min(bz, cz)) - 0.01f || z > MathF.Max(az, MathF.Max(bz, cz)) + 0.01f) continue;
+            float den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+            if (MathF.Abs(den) < 1e-9f) continue;
+            float wa = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / den;
+            float wb = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / den;
+            float wc = 1 - wa - wb;
+            const float Eps = -1e-3f;
+            if (wa < Eps || wb < Eps || wc < Eps) continue;
+            float surface = wa * v[a * 3 + 1] + wb * v[b * 3 + 1] + wc * v[c * 3 + 1];
+            return MathF.Abs(y - surface) <= 0.25f ? (t, wa, wb, wc) : null;
+        }
+        return null;
+    }
+}
