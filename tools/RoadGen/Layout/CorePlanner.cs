@@ -964,11 +964,6 @@ public static class CorePlanner
     // ------------------------------------------------------------------ corners
 
     /// <summary>
-    /// Every corner between one arm's right kerb and the next arm's left kerb (counter-clockwise), shaped round the connectors
-    /// laid. With <paramref name="mouthCap"/> (the mouths settled) the turns passing a corner are narrowed until its kerb starts
-    /// inside both mouths and keeps off the buildings, and each corner's kerb is drawn.
-    /// </summary>
-    /// <summary>
     /// (#3201) A gore between the two legs of one loop (<see cref="ArmPlan.LoopPartner"/>), where the profile guards against slabs:
     /// it pushes their mouths out no farther than the junction's other corners do. Out at its nose (a drive's two legs leaving 7
     /// degrees apart: 39 m) the core paved the space between the legs and the street arm with them, 1,106 m² where today's caps
@@ -977,6 +972,11 @@ public static class CorePlanner
     private static bool LoopGore(JunctionPlan jp, List<ArmPlan> arms, Dictionary<int, int> index, CoreCorner corner) =>
         jp.SlabGuards && corner.Shape == CornerShape.Gore && arms[index[corner.ArmA]].LoopPartner == corner.ArmB;
 
+    /// <summary>
+    /// Every corner between one arm's right kerb and the next arm's left kerb (counter-clockwise), shaped round the connectors
+    /// laid. With <paramref name="mouthCap"/> (the mouths settled) the turns passing a corner are narrowed until its kerb starts
+    /// inside both mouths and keeps off the buildings, and each corner's kerb is drawn.
+    /// </summary>
     private static List<CoreCorner> Corners(List<ArmPlan> arms, Frame[] frames, List<Connector> connectors, Dictionary<int, int> index,
         Func<Vec2, bool>? blocked, bool mouthCap, bool narrow = true, Func<int, bool>? held = null)
     {
