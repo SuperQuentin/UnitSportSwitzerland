@@ -134,18 +134,23 @@ public static class CubeNetworkStage
         TileRewriter.LoopWork WorkOf(FramePlan plan)
         {
             var fs = new Stopwatch();
-            int junctions = 0;
+            int junctions = 0, blocksDone = 0;
+            var weights = FrameTileLoop.BlocksOf(plan, block).Select(leaves => leaves.Sum(k => (long)raw.EntryBytes(k))).ToList();
             return new TileRewriter.LoopWork(
                 () =>
                 {
                     fs.Start();
                     if (debugAt is { } dj) TileRewriter.DebugJunction = plan.Frame.Plane.ToPlane(dj.Lat, dj.Lon);
                     return new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground, FrameBuildings.Cached * Math.Min(blocksParallel, 4)); },
-                FrameTileLoop.BlocksOf(plan, block).Select(leaves => leaves.Sum(k => (long)raw.EntryBytes(k))).ToList(),
+                weights,
                 stats =>
                 {
                     var net = stats.Network;
                     junctions += stats.Junctions;
+                    // #3219: progress inside a frame, whose own line comes only once all its blocks are done
+                    int b = Interlocked.Increment(ref blocksDone);
+                    Console.WriteLine($"  frame {plan.Cell.Describe()}: block {b} of {weights.Count} done, {fs.Elapsed.TotalSeconds:F0} s, "
+                        + $"working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB; {sw.Elapsed.TotalSeconds:F0} s");
                     controls.Add(net.Priority.Controls); look.Add(net.StreetLook); lane.Add(net.LaneFurniture);
                     cutPlaces += net.Priority.SharedVerticesNoded; sharedStretches += net.Priority.SharedStretchVertices;
                     shortestPiece = Math.Min(shortestPiece, net.Priority.ShortestSharedPiece);
