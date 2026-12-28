@@ -1281,6 +1281,8 @@ public partial class ChatUi : CanvasLayer
 
         if (!_panel.Visible)
         {
+            // Enter answers a dialog that is up (the realistic pack's can open in a world, #3299), it does not open the chat
+            if (Ui.Modal.Current != null) return;
             // Enter opens the box; slash opens it pre-filled, the way most games do it.
             if (key.PhysicalKeycode is Key.Enter or Key.KpEnter)
             {

@@ -128,6 +128,7 @@ public partial class FileDownload : Node
             if (Modal.Current == null && IsInstanceValid(_host)) Show();
             return;
         }
+        _modal.KeepFocus();
         if (_request == null) return;
         long got = _doneBytes + _request.GetDownloadedBytes();
         _bar!.Value = _totalBytes > 0 ? (double)got / _totalBytes : 0;
