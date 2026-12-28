@@ -262,8 +262,8 @@ public partial class GadgetTool : Node
             if (!kind(o.Kind)) continue;
             float d = o.WorldTransform(placed.Origin).Origin.DistanceTo(at);
             // a zipline is taken back from either post
-            if (o.Kind == PlacedKind.Zipline && Gadgets.ZipStart(o.Payload) is { } s)
-                d = Mathf.Min(d, placed.Origin.ToWorld(s.E, s.N, s.Alt).DistanceTo(at));
+            if (o.Kind == PlacedKind.Zipline && Gadgets.ZipTop(o.Payload) is { } top)
+                d = Mathf.Min(d, placed.Origin.ToWorld(top).DistanceTo(at));
             if (d < bestD) { bestD = d; best = o; }
         }
         return best;
@@ -274,9 +274,9 @@ public partial class GadgetTool : Node
     /// <summary>A zipline's high and low cable points in world space (where the hands go).</summary>
     private static (Vector3 High, Vector3 Low)? Cable(PlacedObject o)
     {
-        if (PlacedObjects.Instance is not { } placed || Gadgets.ZipStart(o.Payload) is not { } s) return null;
+        if (PlacedObjects.Instance is not { } placed || Gadgets.ZipTop(o.Payload) is not { } top) return null;
         var up = Vector3.Up * Gadgets.PostHeight;
-        return (placed.Origin.ToWorld(s.E, s.N, s.Alt) + up, o.WorldTransform(placed.Origin).Origin + up);
+        return (placed.Origin.ToWorld(top) + up, o.WorldTransform(placed.Origin).Origin + up);
     }
 
     /// <summary>What <see cref="InteractMount"/> would start here, for the prompt and for <see cref="TryInteract"/>.</summary>
@@ -362,7 +362,7 @@ public partial class GadgetTool : Node
         double now = Core.GameClock.Now;
         if (now < _nextDwell || PlacedObjects.Instance is not { } placed) return;
         _nextDwell = now + 0.5;
-        int day = DateTime.UtcNow.DayOfYear;
+        int day = LikeRules.Today();
         if (day != _dwellDay) { _dwellDay = day; _dwelt.Clear(); }
         long at = 0;
         float need = 0;

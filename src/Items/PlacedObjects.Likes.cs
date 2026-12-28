@@ -58,7 +58,7 @@ public partial class PlacedObjects
             return me.HorizontalDistanceTo(o.At) <= reach && me.Alt <= o.At.Alt + 2
                 && me.Alt >= o.At.Alt - (Build.Gadgets.LadderLength(o.Payload) ?? Build.Gadgets.LadderMax) - 2;
         return me.DistanceTo(o.At) <= reach
-            || o.Kind == PlacedKind.Zipline && Build.Gadgets.ZipStart(o.Payload) is { } s && me.DistanceTo(GlobalPos.FromLv95(s.E, s.N, s.Alt)) <= reach;
+            || o.Kind == PlacedKind.Zipline && Build.Gadgets.ZipTop(o.Payload) is { } top && me.DistanceTo(top) <= reach;
     }
 
     /// <summary>How near the object a body using it is, the published position's lag included.</summary>
@@ -95,8 +95,8 @@ public partial class PlacedObjects
             if (GadgetName(o.Kind) == null || o.Owner == MatchOwner) continue;
             var to = o.WorldTransform(_origin).Origin - player.GlobalPosition;
             Consider(to, o.Id);
-            if (o.Kind == PlacedKind.Zipline && Build.Gadgets.ZipStart(o.Payload) is { } s)
-                Consider(_origin.ToWorld(s.E, s.N, s.Alt) - player.GlobalPosition, o.Id);
+            if (o.Kind == PlacedKind.Zipline && Build.Gadgets.ZipTop(o.Payload) is { } top)
+                Consider(_origin.ToWorld(top) - player.GlobalPosition, o.Id);
         }
         if (best == 0) return;
         GetTree().CreateTimer(0.4).Timeout += () =>
@@ -155,17 +155,22 @@ public partial class PlacedObjects
             _ => 1.5f,
         };
         node.AddChild(Label(LikeLabel, new Vector3(0, height, 0)));
-        if (o.Kind == PlacedKind.Zipline && Build.Gadgets.ZipStart(o.Payload) is { } s)
-            node.AddChild(Label(LikeLabel + "High", node.Transform.AffineInverse() * (_origin.ToWorld(s.E, s.N, s.Alt) + Vector3.Up * height)));
+        if (o.Kind == PlacedKind.Zipline && Build.Gadgets.ZipTop(o.Payload) is { } top)
+            node.AddChild(Label(LikeLabel + "High", node.Transform.AffineInverse() * (_origin.ToWorld(top) + Vector3.Up * height)));
         ShowLikes(o.Id, node);
     }
 
-    private static Label3D Label(string name, Vector3 at) => new()
+    private static Label3D Label(string name, Vector3 at)
     {
-        Name = name, Position = at, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.004f,
-        Font = Ui.UiTheme.Bold, FontSize = 40, OutlineSize = 12, Modulate = Ui.UiTheme.Text, OutlineModulate = new Color(0, 0, 0, 0.75f),
+        var label = new Label3D
+        {
+        Name = name, Position = at, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, PixelSize = 0.006f,
+        Font = Ui.UiTheme.Bold, FontSize = 48, OutlineSize = 16, Modulate = Ui.UiTheme.Text, OutlineModulate = new Color(0, 0, 0, 0.75f),
         VisibilityRangeEnd = 12f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-    };
+        };
+        Styles.ZoomRanges.Track(label);
+        return label;
+    }
 
     private void ShowLikes(long id, Node3D? node = null)
     {
@@ -209,7 +214,7 @@ public partial class PlacedObjects
         if (o.Kind == PlacedKind.Campfire && !Crafting.CampfireClock.Burning(o.Payload, World.WorldClock.EnvNow)) return "The fire is out.";
 
         if (!_likes.TryGetValue(id, out var ledger)) _likes[id] = ledger = new LikeLedger();
-        int day = Adventure.Together.Zurich.DayAndWeek(DateTime.UtcNow).Day;
+        int day = LikeRules.Today();
         if (!ledger.TryLike(LikeRules.Person(user), day, thumb)) { return thumb ? LimitReached : "Already liked today."; }
 
         string who = ids.NameOf(peer) is { Length: > 0 } name ? name : "Someone";
@@ -221,7 +226,6 @@ public partial class PlacedObjects
         long owner = ids.PeerOf(o.Owner);
         if (owner != 0)
         {
-            AddProgress(owner, s => s.Receive(1, gadget, place, ledger.Total));
             if (!_batches.TryGetValue(o.Owner, out var b)) _batches[o.Owner] = b = (new LikeBatch(), new AwayLikes(), GameClock.Now + GroupSeconds);
             b.Batch.Add(who, gadget, thumb);
             b.Kept.Add(id, gadget, place, ledger.Total);
@@ -246,7 +250,7 @@ public partial class PlacedObjects
         var forward = -new Basis(Vector3.Up, body.WorldYaw).Z;
         var from = _origin.ToWorld(body.Global);
         if (Faces(_origin.ToWorld(o.At) - from)) return true;
-        return o.Kind == PlacedKind.Zipline && Build.Gadgets.ZipStart(o.Payload) is { } s && Faces(_origin.ToWorld(s.E, s.N, s.Alt) - from);
+        return o.Kind == PlacedKind.Zipline && Build.Gadgets.ZipTop(o.Payload) is { } top && Faces(_origin.ToWorld(top) - from);
 
         bool Faces(Vector3 to)
         {
@@ -254,6 +258,12 @@ public partial class PlacedObjects
             return flat.Length() < 1f || flat.Normalized().Dot(forward) > FacingCos;
         }
     }
+
+    /// <summary>The owner's totals, counted once: when it is told (online or at its next join).</summary>
+    private static void Receive(long peer, AwayLikes likes) => AddProgress(peer, s =>
+    {
+        foreach (var t in likes.Objects.Values) s.Receive(t.Count, t.Gadget, t.Place, t.Total);
+    });
 
     private static void AddProgress(long peer, Action<StrandProgress> change)
     {
@@ -273,11 +283,8 @@ public partial class PlacedObjects
     {
         if (PlayerIds.Server?.IdOf(peer) != id || !_away.Remove(id, out var away) || away.Count == 0) return;
         string text = away.Text();
-        AddProgress(peer, s =>
-        {
-            foreach (var t in away.Objects.Values) s.Receive(t.Count, t.Gadget, t.Place, t.Total);
-            s.Away = text;
-        });
+        Receive(peer, away);
+        AddProgress(peer, s => s.Away = text);
         RpcId(peer, MethodName.LikeTold, text);
         Save();
     }
@@ -298,10 +305,14 @@ public partial class PlacedObjects
         if (due != null && _batches.Remove(due, out var batch))
         {
             long peer = PlayerIds.Server?.PeerOf(due) ?? 0;
-            if (peer != 0) RpcId(peer, MethodName.LikeTold, batch.Batch.Text());
+            if (peer != 0)
+            {
+                Receive(peer, batch.Kept);
+                RpcId(peer, MethodName.LikeTold, batch.Batch.Text());
+            }
             else
             {
-                // it left before hearing: the summary at the next join says it (the totals are already in)
+                // it left before hearing: the summary at the next join says it, and counts it then
                 var away = AwayOf(due);
                 foreach (var (key, t) in batch.Kept.Objects)
                     for (int i = 0; i < t.Count; i++) away.Add(long.Parse(key, System.Globalization.CultureInfo.InvariantCulture), t.Gadget, t.Place, t.Total);

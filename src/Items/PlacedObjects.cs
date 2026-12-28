@@ -642,7 +642,7 @@ public partial class PlacedObjects : Node
     /// <summary>Within reach of the object; a zipline has two ends, standing by either one will do.</summary>
     private bool InReachOfEnd(long peer, PlacedKind kind, GlobalPos at, string payload) =>
         InReach(peer, at)
-        || (kind == PlacedKind.Zipline && Build.Gadgets.ZipStart(payload) is { } s && InReach(peer, GlobalPos.FromLv95(s.E, s.N, s.Alt)));
+        || (kind == PlacedKind.Zipline && Build.Gadgets.ZipTop(payload) is { } top && InReach(peer, top));
 
     /// <summary>Within reach of the requester's body; offline there is nobody to doubt.</summary>
     private bool InReach(long peer, GlobalPos at, float reach = Reach)

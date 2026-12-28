@@ -49,6 +49,9 @@ public static class Gadgets
             ? (e, n, a) : null;
     }
 
+    /// <summary>A zipline's high post's foot as a place, null for a payload that says none.</summary>
+    public static GlobalPos? ZipTop(string payload) => ZipStart(payload) is { } s ? GlobalPos.FromLv95(s.E, s.N, s.Alt) : null;
+
     public static string LadderPayload(float length) => length.ToString("F2", CultureInfo.InvariantCulture);
 
     public static float? LadderLength(string payload) =>
@@ -98,8 +101,8 @@ public static class Gadgets
         {
             case PlacedKind.Zipline:
             {
-                if (ZipStart(o.Payload) is not { } s) return "Where does it start?";
-                return ZipProblem(origin.ToWorld(s.E, s.N, s.Alt), origin.ToWorld(o.E, o.N, o.Altitude));
+                if (ZipTop(o.Payload) is not { } top) return "Where does it start?";
+                return ZipProblem(origin.ToWorld(top), origin.ToWorld(o.At));
             }
             case PlacedKind.RopeLadder:
                 return LadderLength(o.Payload) is { } l && l >= LadderMin - 0.01f && l <= LadderMax + 0.01f ? null : "A ladder is 1.5 to 8 m long.";

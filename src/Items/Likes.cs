@@ -15,6 +15,9 @@ public static class LikeRules
 {
     public const int UsesPerDay = 1, ThumbsPerDay = 5;
 
+    /// <summary>The day the limits count in: the Swiss calendar date, yyyymmdd.</summary>
+    public static int Today() => Adventure.Together.Zurich.DayAndWeek(DateTime.UtcNow).Day;
+
     /// <summary>The person behind a player id: a second window on one install is <c>KEY:2</c>, still the same person.</summary>
     public static string Person(string id)
     {

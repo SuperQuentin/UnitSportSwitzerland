@@ -106,8 +106,7 @@ public partial class StrandNetProbe : Node
         Say("ready");
 
         var o = Placed.All[zip];
-        var s = Build.Gadgets.ZipStart(o.Payload)!.Value;
-        await Ride(me, Placed.Origin.ToWorld(s.E, s.N, s.Alt));
+        await Ride(me, Placed.Origin.ToWorld(Build.Gadgets.ZipTop(o.Payload)!.Value));
         Expect(await Until(() => Placed.LikesOn(zip) == 1, 10), $"the ride counted: {Placed.LikesOn(zip)}");
         Say("rode");
         await Heard("A", "told", 30);
@@ -186,8 +185,9 @@ public partial class StrandNetProbe : Node
     /// <summary>Boards the zipline at its top and waits for the bottom.</summary>
     private async Task Ride(FootPlayer me, Vector3 high)
     {
+        // held at the post's top (nothing to stand on up there): the server judges reach from the body it last heard of
+        await Until(() => { me.GlobalPosition = high + Vector3.Up * 0.2f; me.Velocity = Vector3.Zero; return false; }, 1.0);
         me.GlobalPosition = high + Vector3.Up * 0.2f;
-        await Seconds(1.0);   // the server judges reach from the body it last heard of
         _items.GadgetTool.Board(me, PlacedKind.Zipline);
         Expect(_items.GadgetTool.Riding, "on the zipline");
         await Until(() => !_items.GadgetTool.Riding, 20);
