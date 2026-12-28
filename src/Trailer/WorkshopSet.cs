@@ -48,6 +48,8 @@ public static class WorkshopSet
 
     public static readonly CameraSetup Close = new(Mark + new Vector3(-0.14f, 1.83f, 2.8f), Mark + new Vector3(-0.14f, 1.63f, 0f), 39.9f);
     public static readonly CameraSetup TableTop = new(new Vector3(0f, 1.9f, 4.9f), new Vector3(0f, 0.8f, 0f), 44f);
+    /// <summary>Close on a model on the table (0.95 m fills two thirds of the frame), the host's head and the board's middle above it.</summary>
+    public static readonly CameraSetup TableClose = new(new Vector3(0f, 1.55f, 4.2f), new Vector3(0f, 1.0f, 0f), 40f);
     public static readonly CameraSetup BoardView = new(new Vector3(0.09f, 1.75f, 4.9f), new Vector3(0.09f, 1.6f, -2.4f), 42f);
     public static readonly CameraSetup Wide = new(new Vector3(0f, 2.3f, 6.8f), new Vector3(0f, 0.95f, -0.6f), 47f);
 
@@ -69,11 +71,12 @@ public static class WorkshopSet
     private static Node3D Showcase() => Build(cutaway: true, table: true);
 
     /// <summary>
-    /// The room, its lamps, lights and collision. <paramref name="night"/>: blue light, the lamps low.
+    /// The room, its lamps, lights and collision. <paramref name="night"/>: blue light, the lamps low (at <paramref name="nightLight"/> of the studio's).
     /// <paramref name="table"/> stands the demo table, <paramref name="onTable"/> what is on it (origin at its foot).
     /// <paramref name="board"/> is drawn on the board at <see cref="BoardPixels"/>, again only when it redraws; null: the studio's title.
     /// </summary>
-    public static Node3D Build(bool night = false, bool table = false, Func<Node3D>? onTable = null, Control? board = null, bool cutaway = false)
+    public static Node3D Build(bool night = false, bool table = false, Func<Node3D>? onTable = null, Control? board = null, bool cutaway = false,
+        float nightLight = 1f)
     {
         var root = new Node3D { Name = "WorkshopSet" };
         var s = new MeshScratch();
@@ -95,7 +98,7 @@ public static class WorkshopSet
             root.AddChild(thing);
         }
         AddBoard(root, board ?? Title());
-        Lights(root, night);
+        Lights(root, night, nightLight);
         root.AddChild(Collision(table));
         return root;
     }
@@ -217,7 +220,7 @@ public static class WorkshopSet
         return head;
     }
 
-    private static void Lights(Node3D root, bool night)
+    private static void Lights(Node3D root, bool night, float level)
     {
         void Omni(Vector3 at, Color colour, float energy, float range) => root.AddChild(new OmniLight3D
         {
@@ -226,10 +229,10 @@ public static class WorkshopSet
         if (night)
         {
             var blue = new Color(0.35f, 0.47f, 0.95f);
-            Omni(new Vector3(0, 3.2f, 0.6f), blue, 0.7f, 6.5f);
-            Omni(new Vector3(-2.0f, 2.1f, -0.7f), new Color(1f, 0.75f, 0.5f), 0.35f, 4f);
-            Omni(KeyLamp + new Vector3(-0.05f, -0.15f, 0.55f), new Color(1f, 0.7f, 0.4f), 1.4f, 2.6f);
-            Omni(new Vector3(0, 1.9f, 2.0f), new Color(0.75f, 0.8f, 1f), 0.25f, 4.5f);
+            Omni(new Vector3(0, 3.2f, 0.6f), blue, 0.7f * level, 6.5f);
+            Omni(new Vector3(-2.0f, 2.1f, -0.7f), new Color(1f, 0.75f, 0.5f), 0.35f * level, 4f);
+            Omni(KeyLamp + new Vector3(-0.05f, -0.15f, 0.55f), new Color(1f, 0.7f, 0.4f), 1.4f * level, 2.6f);
+            Omni(new Vector3(0, 1.9f, 2.0f), new Color(0.75f, 0.8f, 1f), 0.25f * level, 4.5f);
         }
         else
         {

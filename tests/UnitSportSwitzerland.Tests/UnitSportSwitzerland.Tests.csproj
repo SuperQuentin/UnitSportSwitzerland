@@ -814,6 +814,7 @@
     <Compile Include="..\..\src\Trailer\Song.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Trailer\FilmCoverage.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Trailer\CaptionLayout.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Trailer\SpeechTiming.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- speech bubbles and subtitle tracks (#862): bubble geometry and placement, cues to SRT -->
     <Compile Include="..\..\src\Ui\Bubbles\BubbleGeometry.cs;..\..\src\Ui\Bubbles\BubbleLayout.cs;..\..\src\Trailer\SubtitleTrack.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- lyric mood (#2552): transcript, config, projection, smoothing, events and whisper JSON -->

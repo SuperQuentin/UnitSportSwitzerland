@@ -22,4 +22,19 @@ public class CaptionLayoutTests
         Assert.Equal(a.Text, taller.Text);
         Assert.Equal(2340 * CaptionLayout.BottomSafe, taller.Bottom);
     }
+
+    [Theory]
+    [InlineData("The battery takes over: lamp, fridge, TV.", 2 + 1)]
+    [InlineData("About half a day of use.", 2)]
+    [InlineData("The battery keeps some.", 2)]
+    [InlineData("Four parts.", 1)]
+    public void A_wrapped_caption_has_no_lone_short_last_line(string text, int lines)
+    {
+        // a letter a unit, 20 to a line
+        var set = CaptionLayout.Balance(text, 20, s => s.Length).Split('\n');
+        Assert.Equal(lines, set.Length);
+        Assert.Equal(text, string.Join(' ', set));
+        Assert.All(set, l => Assert.True(l.Length <= 20));
+        if (set.Length > 1) Assert.Contains(' ', set[^1]);
+    }
 }

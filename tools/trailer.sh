@@ -7,7 +7,8 @@
 # FILM=tourist ("The Alien Tourist", docs/trailer/tourist.md, TouristScript.cs, #865) and
 # FILM=invasion ("Invasion, Swiss Style", docs/trailer/invasion.md, InvasionScript.cs, #866) and
 # FILM=workshop (the explainer studio, docs/trailer/workshop.md, #3123: vertical 1080x1920, no music, its host's voice
-# recorded by `voice`, nothing downloaded),
+# recorded by `voice`, nothing downloaded), FILM=solar (its episode 1, "How does a solar home work at night?",
+# SolarScript.cs; the same studio and voice),
 # FILM=london (London, Ontario on its cube leaves, docs/trailer/london.md, LondonScript.cs, #2294: under
 # --frame earth on LEAVES, the region folder, with CHUNKS an empty folder beside a cube_global junction;
 # defaults: the published region D:/UnitSportSwitzerland/terrain_chunks_cube/regions/london, what players get,
@@ -67,7 +68,10 @@ mode=${1:-preview}
 shots=${2:-all}
 GODOT=${GODOT:-godot}
 FILM=${FILM:-story}
-[ "$FILM" = workshop ] && SIZE=${SIZE:-1080x1920}
+# the explainer films (#3123, the Workshop): vertical, a silent clock for a song, a set under the ground and no terrain
+explainer=
+case $FILM in workshop|solar) explainer=1 ;; esac
+[ -n "$explainer" ] && SIZE=${SIZE:-1080x1920}
 SIZE=${SIZE:-1920x1080}
 main="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 TRAILERS=${TRAILERS:-$main/test_output/trailer}
@@ -79,7 +83,7 @@ case $FILM in
   fondue) title="Hep Cats" ;;
   tourist) title="Mighty Like Us" ;;
   invasion) title="Space 1990" ;;
-  workshop) title="Workshop silence" ;;
+  workshop|solar) title="Workshop silence" ;;
   *) title="Voxel Revolution" ;;
 esac
 song=$TRAILERS/$(echo "$title" | tr 'A-Z ' 'a-z_').mp3
@@ -97,7 +101,7 @@ if [ "$FILM" = london ]; then
   film=(--frame earth --leaves "$LEAVES" --sun real --weather clear --trailer-stage-timeout 600)
 fi
 # the set stands under the ground, which must have streamed in (its coarse tiles fill the frame); slow on a loaded machine
-[ "$FILM" = workshop ] && film=(--trailer-stage-timeout 600)
+[ -n "$explainer" ] && film=(--trailer-stage-timeout 600)
 if [ -z "${CHUNKS:-}" ]; then
   if [ -f terrain_chunks/manifest.json ]; then CHUNKS=terrain_chunks
   elif [ -n "$(located terrain_location.json)" ]; then CHUNKS=$(located terrain_location.json)
@@ -114,7 +118,7 @@ esac
 
 # the song only for what plays or cuts it
 if [ "$mode" != stills ] && [ "$mode" != lines ] && [ "$mode" != voice ] && [ ! -f "$song" ]; then
-  if [ "$FILM" = workshop ]; then
+  if [ -n "$explainer" ]; then
     ffmpeg -y -loglevel error -f lavfi -i anullsrc=r=44100:cl=stereo -t 600 "$song"
   else
     curl -fsSL -o "$song" "https://incompetech.com/music/royalty-free/mp3-royaltyfree/${title// /%20}.mp3"
@@ -218,10 +222,22 @@ cut_film() {
       -c:a pcm_f32le "$out/shots/mix.wav"
     gain=$(ffmpeg -hide_banner -nostats -i "$out/shots/mix.wav" -af ebur128=peak=true -f null - 2>&1 |
       awk '/Summary:/ { s = 1 } s && $1 == "I:" { i = $2 } s && $1 == "Peak:" { p = $2 }
-        END { g = -16 - i; if (g > -2 - p) g = -2 - p; printf "%.2f", g }')
-    echo "voice mix: gain $gain dB"
+        END { g = -16 - i; if (g > -2 - p) g = -2 - p; printf "%.2f %.2f", g, -16 - i }')
+    local want=${gain#* } chain
+    gain=${gain% *}
+    chain="volume=${gain}dB"
+    # an episode (#3123) whose peaks would hold it under -16 LUFS: the full gain through a look-ahead limiter at -2.5 dBFS
+    # (the AAC encode adds to the peaks), then a second pass for what the limiter took
+    if [ "$FILM" = solar ] && [ "$want" != "$gain" ]; then
+      local limit="alimiter=limit=0.75:attack=5:release=60:level=disabled:latency=1" short
+      short=$(ffmpeg -hide_banner -nostats -i "$out/shots/mix.wav" -af "volume=${want}dB,$limit,ebur128" -f null - 2>&1 |
+        awk '/Summary:/ { s = 1 } s && $1 == "I:" { printf "%.2f", -16 - $2 }')
+      gain=$(awk -v a="$want" -v b="$short" 'BEGIN { printf "%.2f", a + b }')
+      chain="volume=${gain}dB,$limit"
+    fi
+    echo "voice mix: gain $gain dB${chain#volume=*dB}"
     sound=(-i "$out/shots/mix.wav")
-    if [ ${#fade[@]} -gt 0 ]; then fade=(-af "volume=${gain}dB,${fade[1]}"); else fade=(-af "volume=${gain}dB"); fi
+    if [ ${#fade[@]} -gt 0 ]; then fade=(-af "$chain,${fade[1]}"); else fade=(-af "$chain"); fi
   fi
   ffmpeg -y -loglevel error -f concat -safe 0 -i "$out/shots/list.txt" "${sound[@]}" \
     -map 0:v -map 1:a -c:v copy ${fade[@]+"${fade[@]}"} -c:a aac -b:a 192k -shortest -movflags +faststart "$out/trailer.mp4"
@@ -365,7 +381,7 @@ case $mode in
     cut_film "$films/v$version"
     ;;
   *)
-    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo|workshop] tools/trailer.sh preview|stills|render [shots] | cut | lines | voice" >&2
+    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo|workshop|solar] tools/trailer.sh preview|stills|render [shots] | cut | lines | voice" >&2
     exit 2
     ;;
 esac

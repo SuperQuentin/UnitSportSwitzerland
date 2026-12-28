@@ -2909,6 +2909,7 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 - [ ] The emote wheel's last page: "Present" and "Point up", with the mouse, a pad and in VR → the pose is held until stopped; "Wave" still reads as a wave on a bare figure
 - [ ] The marmot suit in the PS1 and Realistic styles → still cute, no broken faces
 - [ ] The film `FILM=workshop` on a phone, in the app it is meant for → captions and face clear of the app's own buttons
+- [ ] Episode 1, `FILM=solar`, with the sound on, on a phone → every word is clear, the lips fit the voice, the board and the house's power lines read
 
 ## Fences on banks (#3094)
 

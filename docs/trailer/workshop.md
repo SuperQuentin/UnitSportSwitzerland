@@ -18,12 +18,19 @@ director. The host, the room, the cameras and the six beats never change; an epi
 
 ## Filming an episode
 
-Copy `src/Trailer/WorkshopScript.cs`. Each shot builds the set, `WorkshopSet.Build(night, table, onTable, board)`, takes its
+What the episodes share is `src/Trailer/Explainer.cs` (the host, the shot, the board, `SetDriver`); copy
+`WorkshopScript.cs` for single shots, `SolarScript.cs` for an episode. Each shot builds the set, `WorkshopSet.Build(night, table, onTable, board)`, takes its
 camera keys from `WorkshopSet.Close`, `TableTop`, `BoardView` or `Wide` (`.Keys(length, push)`), and stands the host
 (`Cast.InSet`) on `Mark`, `TableHost` or `BoardHost`, facing the camera (`Heading = 180`). `Cues` sets its face and emote
 over time. `board` is any `Control` drawn at 1300x850; it is rendered again only when it redraws.
 `Cast.Lines` gives the host a caption's text and time. Those lines are what gets recorded, and what the lips are drawn from;
 the seconds there (about 14 characters a second) only matter without a recording.
+
+An episode places its events by its sentences. `SpeechTiming.Lay` puts them one after another (0.3 s before the first,
+0.3 s between, at least 0.45 s after the last) with the recordings' lengths, or 14 characters a second without any,
+and the shot is as long as that. Each sentence is one caption and one `SpokenLine`. `TimedLine.At("word")` is when a
+word is said (inside its phrase's span of the recording, shared out by letters). The set's moving parts, flows and
+board are a function of the film time, in a `SetDriver` node of the set that the director calls each frame.
 
 ## The voice
 
@@ -33,13 +40,16 @@ hand (a venv and the model under `~/.cache/supertonic/`; `VOICE_PYTHON` and `SUP
     FILM=workshop tools/trailer.sh voice    # records the script's lines into <trailers>/workshop/voice/
     FILM=workshop tools/trailer.sh render   # lips on the recording's pauses, the voice in trailer.mp4
 
-`voice` reads the whole script in one take (a short line on its own comes out rushed or with words missing), tries six,
-keeps the one whose phrases best fit their letters and cuts it at the pauses into a clip a line; it fails if none fits.
-Changing any line records the whole script again, and a render stops on a line with no recording. Listen to each new clip;
+`voice` reads the script in takes of whole lines up to 300 characters (a short line on its own comes out rushed or with
+words missing), tries six of each, keeps the one whose phrases best fit their letters and cuts it at the pauses into a
+clip a line. When no take has a pause at every punctuation (a comma read through), it shares the pauses out to whole
+lines by their pace, and such a line keeps one span; it fails if no line fits either. Changing any line records the
+whole script again, and a render stops on a line with no recording. Listen to each new clip;
 delete one (or `manifest.json`) and run `voice` for a new take. A clip longer than its shot is reported in `render.log`:
 shorten the line, do not speed the voice up. Without any recording the film is silent, as before.
 
-The cut brings the sound to -16 LUFS with one plain gain (less where the true peak would pass -1.5 dBFS).
+The cut brings the sound to -16 LUFS with one plain gain (less where the true peak would pass -2 dBFS). An explainer
+episode whose peaks would hold it under takes the full gain through a look-ahead limiter (`alimiter`, -2.5 dBFS) instead.
 
 **Disclosure:** the model's licence (OpenRAIL-M) asks that machine-made speech is said to be so. The text of every post
 that carries the film needs a short "AI voice" note; nothing is burnt into the picture.
@@ -64,8 +74,9 @@ that carries the film needs a short "AI voice" note; nothing is burnt into the p
 
 - `FILM=workshop`: the host introduces the studio, the format's first test (15 s, one shot per camera, his voice):
   `FILM=workshop tools/trailer.sh stills` or `render` (1080x1920; needs no terrain).
-- Next: episode 1, "How does a solar home work at night?". Its parts have to be made as game objects first: solar module, inverter,
-  home battery, meter, charger, the cutaway house and its flow lines. Battery power reaches the lamp **through the inverter**; the
+- `FILM=solar`: episode 1, "How does a solar home work at night?" (about 36 s, six shots, `SolarScript.cs`, boards in
+  `SolarBoards.cs`). `FILM=solar tools/trailer.sh voice`, then `render`. Its parts are the game objects of
+  `src/World/Energy` (`docs/notes/world/solar-home.md`). Battery power reaches the lamp **through the inverter**; the
   grid line stays off until the battery is empty.
 
 ### Episode 1's lines

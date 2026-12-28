@@ -72,7 +72,7 @@ public sealed partial class SolarHouse : Node3D
             _shade.AlbedoColor = new Color("b9ad93").Lerp(new Color("fff0b8"), lights);
             _screen.AlbedoColor = new Color("1d252f").Lerp(new Color("86cdf6"), lights);
             _lamp.Visible = lights > 0f;
-            _lamp.LightEnergy = 0.65f * lights;
+            _lamp.LightEnergy = 0.45f * lights;
         }
         float sun = Mathf.Clamp(state.Sun, 0f, 1f);
         if (sun != _sun)

@@ -264,6 +264,7 @@ public partial class Captions : CanvasLayer
                 else low = c;
             }
         Put(low, _text, _sub, t);
+        if (tall is { } narrow && low != null) Wrap(_text, narrow, w);
         Put(mid, _title, _titleSub, t);
 
         ShowSuper(shot, t, w, h);
@@ -275,6 +276,23 @@ public partial class Captions : CanvasLayer
         if (shot.FadeIn > 0 && t < shot.FadeIn) black = 1f - (float)(t / shot.FadeIn);
         if (shot.FadeOut > 0 && t > length - shot.FadeOut) black = Mathf.Max(black, (float)((t - (length - shot.FadeOut)) / shot.FadeOut));
         _veil.Color = new Color(0, 0, 0, Mathf.Clamp(black, 0f, 1f));
+    }
+
+    /// <summary>The captions of a tall frame as <see cref="CaptionLayout.Balance"/> breaks them, set once each.</summary>
+    private readonly Dictionary<string, string> _wrapped = new();
+
+    private void Wrap(Label label, TallCaptions tall, float frameWidth)
+    {
+        if (!label.Visible) return;
+        string text = label.Text;
+        // Put has set the plain line again: the broken one is looked up, built at its first frame
+        if (!_wrapped.TryGetValue(text, out var set))
+        {
+            var settings = label.LabelSettings;
+            _wrapped[text] = set = CaptionLayout.Balance(text, frameWidth - 2 * tall.Side - settings.OutlineSize,
+                s => settings.Font.GetStringSize(s, HorizontalAlignment.Left, -1, settings.FontSize).X);
+        }
+        label.Text = set;
     }
 
     /// <summary>

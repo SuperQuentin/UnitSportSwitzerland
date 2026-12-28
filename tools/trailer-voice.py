@@ -5,7 +5,7 @@
 LINES.json is the film's own lines ([{"id", "lang", "text"}]), written by the game from its script.
 OUT_DIR gets <id>.wav and manifest.json: per line its text, length and one span of speech a phrase.
 
-The whole script is read in one take and then cut: a short line on its own comes out rushed, or with words
+The script is read in takes of up to 300 characters (whole lines) and then cut: a short line on its own comes out rushed, or with words
 missing ("Hi! I'm Murmel." lost all but "Hi"). The take is split at its pauses into as many spans as the text
 has phrases; the lines are cut apart in the middle of the gap between them. Nothing is recorded again while
 the script and the settings are unchanged.
@@ -22,6 +22,7 @@ import sys
 
 VOICE, STEPS, SPEED = "F2", 8, 1.15
 TAKES = 6
+SENTENCE_PAUSE = 0.2  # a line usually ends on at least this much, s
 CHUNK = 300  # the engine cuts a longer text into pieces of its own: a take holds whole lines up to this
 # speech is above this share of the take's active level (the pauses), or this many dB under it (a line's quiet ends);
 # a gap shorter than MIN_PAUSE is part of a word
@@ -105,6 +106,38 @@ def fit(found, weights):
     return found, [(b - a) * sum(weights) / (total * w) for (a, b), w in zip(found, weights)]
 
 
+def fit_lines(raw, lines):
+    """For a take that ran some phrases together (a comma read without a pause): the spans shared out to whole lines,
+    at the gaps that best give each line its pace, with a pause between two counting for more than none. A line whose
+    own phrases are found keeps them, any other one span. None when a line cannot get its share."""
+    weights = [sum(phrases(line["text"])) for line in lines]
+    if len(raw) < len(lines):
+        return None
+    rate = sum(b - a for a, b in raw) / sum(weights)
+
+    def cost(i, j, k):
+        pause = raw[i][0] - raw[i - 1][1] if i else SENTENCE_PAUSE
+        return np.log((raw[j - 1][1] - raw[i][0]) / (rate * weights[k])) ** 2 + 2 * max(0.0, SENTENCE_PAUSE - pause)
+
+    best = {0: (0.0, [])}  # spans used -> (cost, each line's end)
+    for k in range(len(lines)):
+        best = {j: min((c + cost(i, j, k), ends + [j]) for i, (c, ends) in best.items() if i < j)
+                for j in range(k + 1, len(raw) - (len(lines) - k - 1) + 1)}
+    ends = best[len(raw)][1]
+
+    own, ratios, joined, i = [], [], 0, 0
+    for line, weight, j in zip(lines, weights, ends):
+        ratios.append((raw[j - 1][1] - raw[i][0]) / (rate * weight))
+        found, fits = fit(raw[i:j], phrases(line["text"]))
+        if not fits or min(fits) < SHORTEST or max(fits) > LONGEST:
+            found, joined = [[raw[i][0], raw[j - 1][1]]], joined + 1
+        own.append(found)
+        i = j
+    if min(ratios) < SHORTEST or max(ratios) > LONGEST:
+        return None
+    return joined, ratios, own
+
+
 def record(tts, sr, lines):
     """One take of these lines, cut: (clip, speech spans) for each."""
     text = " ".join(line["text"] for line in lines)
@@ -120,23 +153,33 @@ def record(tts, sr, lines):
         found, ratios = fit(raw, weights)
         fits = bool(ratios) and SHORTEST <= min(ratios) and max(ratios) <= LONGEST
         # a take with one span a phrase of its own beats a joined one, then the closest pace
-        rank = (len(raw) != len(weights), max(abs(np.log(ratios)))) if fits else None
         print(f"[voice] take {take}: {len(x) / sr:.2f} s, {len(raw)} span(s) for {len(weights)} phrase(s), "
               + (f"pace {min(ratios):.2f}-{max(ratios):.2f}{'' if fits else ', rejected'}" if ratios else "rejected"))
-        if fits and (best is None or rank < best[0]):
-            best = (rank, x, found)
+        if fits:
+            rank = (0, len(raw) != len(weights), max(abs(np.log(ratios))))
+            own, first = [], 0
+            for n in counts:
+                own.append(found[first:first + n])
+                first += n
+        else:
+            by_line = fit_lines(raw, lines)
+            if by_line is None:
+                continue
+            joined, ratios, own = by_line
+            rank = (1, joined, max(abs(np.log(ratios))))
+            print(f"[voice]         by line: pace {min(ratios):.2f}-{max(ratios):.2f}, {joined} line(s) without their pauses")
+        if best is None or rank < best[0]:
+            best = (rank, x, own)
     if best is None:
-        fail(f"none of {TAKES} takes reads every phrase at a believable pace: run again, or reword: {text}")
+        fail(f"none of {TAKES} takes reads every line at a believable pace: run again, or reword: {text}")
 
-    _, x, found = best
+    _, x, per_line = best
     floor = active(x) * 10 ** (FLOOR_DB / 20)
-    cut, first = [], 0
-    for k, n in enumerate(counts):
-        own = found[first:first + n]
-        first += n
+    cut = []
+    for k, own in enumerate(per_line):
         # the middle of the gaps to the neighbouring lines
-        start = (found[first - n - 1][1] + own[0][0]) / 2 if k else 0.0
-        end = (own[-1][1] + found[first][0]) / 2 if first < len(found) else len(x) / sr
+        start = (per_line[k - 1][-1][1] + own[0][0]) / 2 if k else 0.0
+        end = (own[-1][1] + per_line[k + 1][0][0]) / 2 if k + 1 < len(per_line) else len(x) / sr
         part = x[int(start * sr):int(end * sr)]
         quiet = spans(part, sr, floor)
         begin = max(0.0, quiet[0][0] - LEAD)

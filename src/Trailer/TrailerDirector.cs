@@ -70,6 +70,8 @@ public partial class TrailerDirector : Node
     private readonly List<Node3D> _props = new();
     /// <summary>The shot's film set (<see cref="Shot.Set"/>), freed with the props.</summary>
     private Node3D? _set;
+    /// <summary>What moves in the set on the film clock, if it has any.</summary>
+    private SetDriver? _driver;
     /// <summary>
     /// How high a set is put, above the sea, m: under every Swiss ground (the lowest, Lake Maggiore,
     /// is at 193 m) and far above the interiors' floor (<c>InteriorBaseY</c>, −3000).
@@ -173,6 +175,7 @@ public partial class TrailerDirector : Node
         "tourist" => TouristScript.Shots,
         "london" => LondonScript.Shots,
         "workshop" => WorkshopScript.Shots,
+        "solar" => SolarScript.Shots,
         _ => StoryScript.Shots,
     };
 
@@ -390,10 +393,14 @@ public partial class TrailerDirector : Node
         OriginShifter.Instance?.ShiftTo(focus.E, focus.N);
         _camera.GlobalPosition = _origin.ToWorld(focus.E, focus.N, 0) with { Y = 3000f };
         _set = null;
+        _driver = null;
         if (shot.Set != null)
         {
             _set = shot.Set();
             AddChild(_set);
+            // as at its first frame from now on: the board is drawn before the roll
+            _driver = _set.GetNodeOrNull<SetDriver>(SetDriver.NodeName);
+            _driver?.Drive(0);
             _set.GlobalPosition = _origin.ToWorld(shot.SetAt.E, shot.SetAt.N, SetAltitude);
             _props.Add(_set);
         }
@@ -917,6 +924,7 @@ public partial class TrailerDirector : Node
         _captions.ShowBubbles(_t, shot.Length, _headOnScreen ??= HeadOnScreen);
         PlayCues(shot);
         foreach (var a in _actors) a.Speak(_t);
+        _driver?.Drive(_t);
         int screen = -1;
         for (int i = 0; i < shot.Screens.Count; i++)
             if (_t >= shot.Screens[i].T && _t < shot.Screens[i].T + shot.Screens[i].Seconds) screen = i;
