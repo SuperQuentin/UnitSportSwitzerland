@@ -231,7 +231,7 @@ public static class CubeNetworkStage
             // (#3298) mouths past their arm's link, on the street beyond: how many, how far from the old clamped height
             var d = moved.Select(kv => (kv.Key, Abs: Math.Abs(kv.Value), kv.Value)).OrderByDescending(x => x.Abs).ToList();
             Console.WriteLine(FormattableString.Invariant(
-                $"    mouth heights (#3298): {d.Count:N0} mouths past their arm's link took the street beyond; changed under 3 cm {d.Count(x => x.Abs < 0.03)}, 3-10 cm {d.Count(x => x.Abs is >= 0.03 and < 0.10)}, 10-20 cm {d.Count(x => x.Abs is >= 0.10 and < 0.20)}, 20-40 cm {d.Count(x => x.Abs is >= 0.20 and < 0.40)}, 40 cm or more {d.Count(x => x.Abs >= 0.40)}"));
+                $"    mouth heights (#3298): {UnitSport.Tools.RoadGen.Rewrite.TileRewriter.MouthsShared:N0} pairs of mouths meeting across a short street share one height; {d.Count:N0} mouths read another height than their own line's (the street beyond, or shared); changed under 3 cm {d.Count(x => x.Abs < 0.03)}, 3-10 cm {d.Count(x => x.Abs is >= 0.03 and < 0.10)}, 10-20 cm {d.Count(x => x.Abs is >= 0.10 and < 0.20)}, 20-40 cm {d.Count(x => x.Abs is >= 0.20 and < 0.40)}, 40 cm or more {d.Count(x => x.Abs >= 0.40)}"));
             foreach (var x in d.Take(10))
                 Console.WriteLine(FormattableString.Invariant($"      {x.Value * 100:+0;-0} cm at LV95 {x.Key.E / 10.0:F1},{x.Key.N / 10.0:F1}"));
         }
