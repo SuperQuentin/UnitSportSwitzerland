@@ -1566,7 +1566,7 @@ public static partial class BuildingFootprint
             {
                 var qp = new Vector2(q.Position.X, q.Position.Z);
                 if (Math.Abs(c.Normal.Dot(qp) - c.Offset) > 0.5f || new Vector2(q.Outward.X, q.Outward.Z).Dot(c.Normal) < 0.9f) continue;
-                span = Math.Min(span, 2 * EstateEntrance.GlassRoom(s - t.Dot(qp), q.Width, q.PanelFrom, q.PanelTo));   // an estate entrance's panel too (#3145)
+                span = Math.Min(span, 2 * Terrain.EstateEntrance.GlassRoom(s - t.Dot(qp), q.Width, q.PanelFrom, q.PanelTo));   // an estate entrance's panel too (#3145)
             }
             var spot = new DoorSpot(index, new Vector3(xz.X + c.Normal.X * 0.03f, baseY, xz.Y + c.Normal.Y * 0.03f),
                 new Vector3(c.Normal.X, 0, c.Normal.Y), w, h)
