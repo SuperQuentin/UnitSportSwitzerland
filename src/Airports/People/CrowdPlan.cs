@@ -31,6 +31,8 @@ public sealed record CrowdPerson(CrowdRole Role, CrowdTrack Track, string Flight
     public ServerKind? Post { get; init; }
     /// <summary>A passenger's looks, one of <see cref="CrowdPlan.Looks"/>: who waits or sits side by side does not share them.</summary>
     public int Look { get; init; }
+    /// <summary>The number of the name on their board, below <see cref="CrowdPlan.Boards"/>; -1 without one. No two have the same at a time.</summary>
+    public int Board { get; init; } = -1;
 }
 
 /// <summary>
@@ -43,6 +45,8 @@ public sealed class CrowdPlan
 {
     /// <summary>How long one part of a day is, and how long before the day the building is empty, ms.</summary>
     public const int Length = 2 * 60 * CrowdFlight.Minute, WarmUp = 3 * 60 * CrowdFlight.Minute;
+    /// <summary>How many names there are for the boards of who waits in an arrivals hall: as many as <c>LuggageModel</c> has.</summary>
+    public const int Boards = 16;
     /// <summary>Flights are asked for by their blocks from this many hours before the day to this many after the part's end.</summary>
     public const int HoursBefore = 5, HoursAfter = 6;
 
@@ -100,7 +104,7 @@ public sealed class CrowdPlan
                 B(float.IsNaN(k.Yaw) ? 1 : BitConverter.SingleToUInt32Bits(k.Yaw)); B((uint)k.Act << 8 | (uint)k.Carry);
             }
         }
-        foreach (var p in People) { Track(p.Track); B((uint)p.Look); }
+        foreach (var p in People) { Track(p.Track); B((uint)p.Look); B((uint)p.Board); }
         foreach (var p in Props) Track(p.Track);
         _print = h;
         return h;
@@ -134,6 +138,8 @@ public sealed class CrowdPlan
         public ulong PartyId;
         /// <summary>Came for a party of the flight, not with it.</summary>
         public bool Meets;
+        /// <summary>The name on their board, by its number.</summary>
+        public int Board = -1;
     }
 
     /// <summary>Somebody waits for a party that lands (#3251). Who comes first waits for the others, then all go out together.</summary>
@@ -175,6 +181,17 @@ public sealed class CrowdPlan
         private readonly Dictionary<int, List<(int From, int To)>[]> _slats = [];
         private readonly HashSet<string> _leftOver = [];
         private readonly Dictionary<ulong, Meeting> _meet = [];
+        /// <summary>The floor taken in the arrivals hall by those who wait and those who are met, and the names on boards there.</summary>
+        private readonly List<(Person Who, CrowdStand Stand)> _stands = [];
+        private uint _names;
+
+        private bool Clear(in CrowdStand s)
+        {
+            foreach (var o in _stands) if (!s.Clear(o.Stand)) return false;
+            return true;
+        }
+
+        private void Leaves(Person p) => _stands.RemoveAll(s => s.Who == p);
 
         public Sim(CrowdPlaces places, IEnumerable<CrowdFlight> flights, int from, int to)
         {
@@ -217,7 +234,7 @@ public sealed class CrowdPlan
                 // whoever is still at it when the chunk ends stays as they are
                 if (!p.Done) { if (p.T < _end) Key(p, _end, p.Keys[^1].Act, p.Keys[^1].Yaw); }
                 if (p.T <= _from || p.Keys.Count < 2) continue;
-                people.Add(new CrowdPerson(p.Meets ? CrowdRole.Meets : p.Flight.Arrives ? CrowdRole.Arrives : CrowdRole.Departs, new CrowdTrack { Id = p.Id, Keys = Cut(p.Keys) }, p.Flight.Id) { Done = p.Done, Until = p.Until, Look = p.Look });
+                people.Add(new CrowdPerson(p.Meets ? CrowdRole.Meets : p.Flight.Arrives ? CrowdRole.Arrives : CrowdRole.Departs, new CrowdTrack { Id = p.Id, Keys = Cut(p.Keys) }, p.Flight.Id) { Done = p.Done, Until = p.Until, Look = p.Look, Board = p.Board });
             }
             Staff(people);
             return new CrowdPlan { People = [.. people], Props = [.. _props.Where(p => p.Track.To > _from && p.Track.From < _end)], Walkers = Walkers(), Claims = _claims, WithoutBag = _without };
@@ -1137,11 +1154,14 @@ public sealed class CrowdPlan
                 else
                 {
                     var place = meets.Place!;
-                    var before = place.Theirs[meets.There % place.Theirs.Length];
                     var met = _p.Exits[place.Exit];
-                    bool there = _p.Way(met.Flow, p.Here, before) != null;
+                    // the first place where neither they nor what they bring stand in anybody; without one they do not stop
+                    var stops = p.Carry is CrowdCarry.Cart or CrowdCarry.LoadedCart ? place.Trolleys : place.Theirs;
+                    var before = Array.Find(stops, s => Clear(new CrowdStand(s.At, s.Yaw, p.Carry)) && _p.Way(met.Flow, p.Here, s) != null);
+                    bool there = before != null;
                     if (there)
                     {
+                        _stands.Add((p, new CrowdStand(before!.At, before.Yaw, p.Carry)));
                         Go(p, met.Flow, before);
                         Stay(p, CrowdAct.Stand, before.Yaw);
                         yield return p.T;
@@ -1152,8 +1172,9 @@ public sealed class CrowdPlan
                     {
                         if (!meets.Here || meets.There < meets.Size) { meets.Waits.Add(p); yield return Never; }
                         // a word, then after who came for them, one behind the other
-                        Stay(p, CrowdAct.Stand, before.Yaw, 3500 + ++meets.Went * 900);
+                        Stay(p, CrowdAct.Stand, before!.Yaw, 3500 + ++meets.Went * 900);
                         yield return p.T;
+                        Leaves(p);
                         exit = met;
                         Go(p, exit.Flow, exit.In);
                         Step(p, exit.Out);
@@ -1197,12 +1218,15 @@ public sealed class CrowdPlan
             CrowdMeeting? place = null;
             int first = p.Dice.Next(Math.Min(4, _p.Meetings.Length));
             for (int i = 0; i < _p.Meetings.Length && place == null; i++)
-                if (_p.Meetings[(first + i) % _p.Meetings.Length] is var o && !_taken[o.At.Id]) place = o;
+                if (_p.Meetings[(first + i) % _p.Meetings.Length] is var o && !_taken[o.At.Id] && Clear(new CrowdStand(o.At.At, o.At.Yaw, CrowdCarry.None))) place = o;
             if (place == null) { m.Off = true; yield break; }
             var exit = _p.Exits[place.Exit];
             (m.Begun, m.Place) = (true, place);
             Take(place.At, p);
-            if (p.Dice.Chance(30)) p.Carry = CrowdCarry.Board;
+            _stands.Add((p, new CrowdStand(place.At.At, place.At.Yaw, CrowdCarry.None)));
+            if (p.Dice.Chance(30))
+                for (int i = 0, n = (int)(p.Id % Boards); i < Boards && p.Board < 0; i++, n = (n + 1) % Boards)
+                    if ((_names & 1u << n) == 0) { p.Board = n; _names |= 1u << n; p.Carry = CrowdCarry.Board; }
             Begin(p, exit.Out);
             Step(p, exit.In);
             Go(p, exit.Flow, place.At);
@@ -1214,10 +1238,15 @@ public sealed class CrowdPlan
             Stay(p, CrowdAct.Stand, place.At.Yaw, 3500);
             yield return p.T;
             _taken[place.At.Id] = false;
+            Leaves(p);
             Go(p, exit.Flow, exit.In);
             Step(p, exit.Out);
             p.Done = true;
             p.Until = p.T;
+            if (p.Board < 0) yield break;
+            // the name is free once it is out of the building
+            yield return p.T;
+            _names &= ~(1u << p.Board);
         }
 
         /// <summary>A free place at a trolley stand of the halls before security, the nearest to a place on its floor; null without a way there.</summary>

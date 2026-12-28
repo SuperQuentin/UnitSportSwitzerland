@@ -623,7 +623,7 @@ public partial class TerminalPeople : Node3D
             case CrowdCarry.Case: Thing(LuggageKind.Case).Add(a.At * local, Tint(id)); break;
             case CrowdCarry.Cabin: Thing(LuggageKind.Cabin).Add(a.At * local, Tint(id + 1)); break;
             case CrowdCarry.Cart: Thing(LuggageKind.Cart).Add(a.At * local); break;
-            case CrowdCarry.Board: Thing(LuggageModel.BoardOf(id)).Add(a.At * local); break;
+            case CrowdCarry.Board: Thing(LuggageModel.BoardOf(a.Person.Board)).Add(a.At * local); break;
             case CrowdCarry.LoadedCart:
                 Thing(LuggageKind.Cart).Add(a.At * local);
                 Thing(LuggageKind.CaseFlat).Add(a.At * local * OnDeck, Tint(id));

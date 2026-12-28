@@ -4,6 +4,7 @@ using Godot;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Info;
 using UnitSport.Airports.Terminal;
+using UnitSport.Avatar;
 using UnitSport.Core;
 using UnitSport.Terrain.Format;
 
@@ -67,6 +68,8 @@ public partial class TerminalPeopleCheck : Node3D
         for (int i = 0; i < 20000 && !_people.Ready; i++) await Frames(1);
         Expect(_people.Ready, $"the crowd is worked out: {_people.Crowd?.People.Length} people of two hours, still poses made");
         if (!_people.Ready) { Done(); return; }
+        Expect(LuggageModel.Names.Length == CrowdPlan.Boards && LuggageModel.BoardOf(CrowdPlan.Boards - 1) == Enum.GetValues<LuggageKind>()[^1], "a name for each board of the crowd's");
+        foreach (var carry in new[] { CrowdCarry.LoadedCart, CrowdCarry.Case }) Held(carry);
         string? shots = CmdArgs.Value("--airportpeopleshots", notFlag: true);
         if (shots != null)
         {
@@ -191,6 +194,19 @@ public partial class TerminalPeopleCheck : Node3D
         else if (best < 0) (p.From, p.To) = (At3(p.Level, p.Middle, eye + 2), to);
         _camera.LookAtFromPosition(p.From, p.To);
         for (int i = 0; i < 4000 && !_building.Ready(_building.ToLocal(p.From), 90); i++) await Frames(1);
+    }
+
+    /// <summary>The floor the crowd's plan keeps for what somebody holds, against the models as they are held.</summary>
+    private void Held(CrowdCarry carry)
+    {
+        bool cart = carry == CrowdCarry.LoadedCart;
+        var f = new SkinnedFigure();
+        f.Show(StreetPeople.Unbagged(StreetPeople.Adult(3)).Look with { Grip = cart ? GripId.Cart : GripId.Case });
+        var box = HumanMeshBuilder.PoseLuggage(f, 0, 0, cart) * LuggageModel.Mesh(cart ? LuggageKind.Cart : LuggageKind.Case).GetAabb();
+        f.Free();
+        // (a figure looks along -Z, its right is +X)
+        var its = new Rect2(box.Position.X, -box.End.Z, box.Size.X, box.Size.Z);
+        Expect(CrowdStand.Held(carry) is { } kept && kept.Grow(0.03f).Encloses(its), string.Create(CultureInfo.InvariantCulture, $"{carry}: held within the floor kept for it: {its} in {CrowdStand.Held(carry)}"));
     }
 
     /// <summary>The clock of the crowd let run from a place's moment, for so many seconds of it.</summary>

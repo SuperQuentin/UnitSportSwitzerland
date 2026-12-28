@@ -16,7 +16,7 @@ public sealed record CrowdSpot(int Id, int Level, Vector2 At, float Yaw)
 
 /// <summary>A place to wait for who lands (#3251), looking at the way out of customs, with room before it for a party that is met.</summary>
 /// <param name="Exit">The way out they go by together, of <see cref="CrowdPlaces.Exits"/>.</param>
-public sealed record CrowdMeeting(CrowdSpot At, CrowdSpot[] Theirs, int Exit);
+public sealed record CrowdMeeting(CrowdSpot At, CrowdSpot[] Theirs, CrowdSpot[] Trolleys, int Exit);
 
 public enum ServerKind : byte { Desk, BagDrop, Lane, Booth, EGate, Reader }
 
@@ -589,13 +589,26 @@ public sealed class CrowdPlaces
             if (!Room(p, 1.3f) || had.Exists(o => o.DistanceTo(p) < 0.9f)) continue;
             var to = (landed.At - p).Normalized();
             var side = new Vector2(-to.Y, to.X);
-            var before = new[] { to * 0.95f + side * 0.38f, to * 0.95f - side * 0.38f, to * 0.4f + side * 0.85f, to * 0.4f - side * 0.85f }.Select(o => p + o).Where(o => Room(o, 0.7f)).ToList();
+            var before = new[] { to * 0.95f + side * 0.38f, to * 0.95f - side * 0.38f, to * 0.4f + side * 0.85f, to * 0.4f - side * 0.85f, to * 1.6f, to * 1.5f + side * 0.75f, to * 1.5f - side * 0.75f }.Select(o => p + o).Where(o => Room(o, 0.7f)).ToList();
             if (before.Count < 2) continue;
             var wait = new CrowdSpot(-1, landed.Level, p, Turn.Facing(to));
             int exit = Array.FindIndex(Exits, e => Reaches(e.Flow, wait) && Walk.Between(_flows[e.Flow]!, e.In.Level, e.In.At, wait.Level, p) != null
                 && before.All(o => Walk.Between(_flows[e.Flow]!, landed.Level, landed.At, landed.Level, o) != null));
             if (exit < 0) continue;
-            l.Add(new CrowdMeeting(Spot(landed.Level, p, Turn.Facing(to)), [.. before.Select(o => Spot(landed.Level, o, Turn.Facing((p - o).Normalized())))], exit));
+            // with a trolley: further off, its front before who waits, or beside them with the trolley past them
+            var trolleys = new List<CrowdStand>();
+            foreach (var (r, deg) in new[] { (2f, 0), (2f, 25), (2f, -25) }) Trolley(p + new Turn(default, deg * MathF.PI / 180).Out(to) * r, p);
+            foreach (float x in new[] { 0.95f, -0.95f }) Trolley(p + to * 0.5f + side * x, p + side * x);
+            foreach (var (r, deg) in new[] { (2f, 50), (2f, -50), (2.4f, 0), (2.4f, 25), (2.4f, -25), (2f, 75), (2f, -75), (2.4f, 50), (2.4f, -50) }) Trolley(p + new Turn(default, deg * MathF.PI / 180).Out(to) * r, p);
+            l.Add(new CrowdMeeting(Spot(landed.Level, p, Turn.Facing(to)), [.. before.Select(o => Spot(landed.Level, o, Turn.Facing((p - o).Normalized())))],
+                [.. trolleys.Select(t => Spot(landed.Level, t.At, t.Yaw))], exit));
+
+            void Trolley(Vector2 o, Vector2 toward)
+            {
+                var stand = new CrowdStand(o, Turn.Facing((toward - o).Normalized()), CrowdCarry.LoadedCart);
+                if (Room(o, 0.7f) && stand.Corners().All(c => Room(c, 0.6f)) && !had.Exists(h => stand.Off(h) < CrowdStand.Body)
+                    && Walk.Between(_flows[Exits[exit].Flow]!, landed.Level, landed.At, landed.Level, o) != null) trolleys.Add(stand);
+            }
         }
         return [.. l];
     }

@@ -15,7 +15,7 @@ public enum LuggageKind : byte
     Tray, Coat,
     /// <summary>Boards with a name (<see cref="LuggageModel.Names"/>) of who waits in an arrivals hall (#3251), the origin on the floor between the two uprights the hands
     /// close round, as at the trolley.</summary>
-    BoardA, BoardB, BoardC, BoardD,
+    BoardA, BoardB, BoardC, BoardD, BoardE, BoardF, BoardG, BoardH, BoardI, BoardJ, BoardK, BoardL, BoardM, BoardN, BoardO, BoardP,
 }
 
 /// <summary>
@@ -32,11 +32,12 @@ public static class LuggageModel
     /// <summary>How far a rib or a base plate stands out of the shell, m: under 8 mm the two faces flicker (<c>--zfightcheck</c>).</summary>
     private const float Rib = 0.011f;
 
-    /// <summary>What the name boards say: names as many people have.</summary>
-    public static readonly string[] Names = ["MARTIN", "KELLER", "ROSSI", "SMITH"];
+    /// <summary>What the name boards say: names many people have in the countries of the airports and those next to them, one for each of the crowd's boards.</summary>
+    public static readonly string[] Names =
+        ["MARTIN", "KELLER", "ROSSI", "SMITH", "FAVRE", "WEBER", "BIANCHI", "TREMBLAY", "DUBOIS", "MEIER", "WILSON", "ROCHAT", "FISCHER", "LEROY", "BROWN", "FONTANA"];
 
-    /// <summary>Somebody's name board, by a number of theirs.</summary>
-    public static LuggageKind BoardOf(ulong id) => (LuggageKind)((byte)LuggageKind.BoardA + (byte)(id % (ulong)Names.Length));
+    /// <summary>A name board by its number.</summary>
+    public static LuggageKind BoardOf(int number) => (LuggageKind)((byte)LuggageKind.BoardA + (byte)(number % Names.Length));
 
     public static readonly Color[] Colours =
     [
