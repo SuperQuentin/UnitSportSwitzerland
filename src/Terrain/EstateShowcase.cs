@@ -26,7 +26,8 @@ public static class EstateShowcase
         yield return ("Tower, loggias", () => Block(FacadeDress.EstateLoggia, EstateRule.Form.Tower, 22f, 20f, 14, 1975));
     }
 
-    private static Node3D Block(FacadeDress want, EstateRule.Form form, float w, float d, int floors, ushort year)
+    private static Node3D Block(FacadeDress want, EstateRule.Form form, float w, float d, int floors, ushort year,
+        EstateEntrance.Shape? entrance = null)
     {
         float height = floors * 2.8f;
         var solid = BalconyShowcase.Solid(0f, Ground, w, d, height, height, false);
@@ -44,9 +45,10 @@ public static class EstateShowcase
         // set by hand: the viewer has no register doors for EstateRule to read the block from
         tile.Buildings[0].Estate = form;
         var kind = tile.Buildings[0].Kind;
+        var at = new Vector3(entrance == null ? -w / 4 : 0f, Ground, d / 2 + 0.03f);
         var doors = new[]
         {
-            new DoorSpot(0, new Vector3(-w / 4, Ground, d / 2 + 0.03f), new Vector3(0, 0, 1), 1.2f, 2.3f)
+            new DoorSpot(0, at, new Vector3(0, 0, 1), entrance?.DoorWidth ?? 1.2f, entrance?.DoorHeight ?? 2.3f)
                 { Kind = kind, Hang = DoorBudget.HangFor(kind), Vehicle = DoorBudget.VehicleFor(kind) },
         };
         var material = StyleKit.Material(MaterialRole.Building);
@@ -57,6 +59,16 @@ public static class EstateShowcase
             Mesh = ChunkNode.ToArrayMesh(BuildingMeshBuilder.Build(tile, doors, StyleKit.Detail)!, material),
             Position = new Vector3(0f, -Ground, 0f),
         });
+        if (entrance is { } shape)
+        {
+            var dressing = EstateEntrance.Node(shape);
+            dressing.Position = at - new Vector3(0f, Ground, 0f);
+            node.AddChild(dressing);
+        }
         return node;
     }
+
+    /// <summary>One entrance (#3145) at the middle of a two-storey piece of an estate's wall, with its door, canopy and plinth.</summary>
+    public static Node3D Entrance(EstateEntrance.Shape shape) =>
+        Block(FacadeDress.EstateBand, EstateRule.Form.Slab, 8f, 3f, 2, 1966, shape);
 }
