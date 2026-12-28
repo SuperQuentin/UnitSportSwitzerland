@@ -108,7 +108,7 @@ public static partial class HumanMeshBuilder
                 Foot(ref ch, -1f, right, AnkleHeight + (k is 0 or 3 ? up : 0f), 0f, 0.12f, k is 0 or 3 ? up * 5f : 0f);
                 Foot(ref ch, 1f, left, AnkleHeight + (k is 1 or 2 ? up : 0f), 0f, 0.12f, k is 1 or 2 ? up * 5f : 0f);
                 ch.Px = (right + left) * 0.5f; ch.Py = -0.03f - 0.02f * hit; ch.Phi = 0.02f * t.D;
-                Aim(ref ch, 1f, 0.22f, -0.22f + 0.08f * hit, 0.24f, HLow(1f));
+                FreeArm(ref ch, 1f, beats, StepTouchHand);
                 break;
             }
             case DanceMove.StageGrapevine:
@@ -124,7 +124,7 @@ public static partial class HumanMeshBuilder
                 Foot(ref ch, -1f, r.X, AnkleHeight + (rightMoves ? up : 0f), r.Y, 0.1f, rightMoves ? up * 4f : 0f);
                 Foot(ref ch, 1f, l.X, AnkleHeight + (leftMoves ? up : 0f), l.Y, 0.1f, leftMoves ? up * 4f : 0f);
                 ch.Px = (r.X + l.X) * 0.5f; ch.Pz = (r.Y + l.Y) * 0.4f; ch.Py = -0.05f - 0.02f * hit;
-                Aim(ref ch, 1f, 0.28f, -0.20f + 0.06f * hit, 0.16f, HOut(1f));
+                FreeArm(ref ch, 1f, beats, GrapevineHand);
                 break;
             }
             case DanceMove.StageLean:
@@ -221,13 +221,41 @@ public static partial class HumanMeshBuilder
             case DanceMove.StageOverheadWave:
                 Aim(ref ch, -1f, 0.12f - 0.24f * t.D, 0.44f - 0.06f * Mathf.Abs(t.D), 0.06f, HOut(-1f));
                 break;
-            case DanceMove.StageStepTouch or DanceMove.StageGrapevine or DanceMove.StageNod or DanceMove.StageReachUp
-                or DanceMove.StageSpin or DanceMove.StageJump:
+            // the two hands of the walking moves take turns: one is up while the other swings low
+            case DanceMove.StageStepTouch or DanceMove.StageGrapevine:
+                FreeArm(ref ch, -1f, t.Bar * 4f + t.C + 4f, move == DanceMove.StageStepTouch ? StepTouchHand : GrapevineHand);
+                break;
+            case DanceMove.StageNod or DanceMove.StageReachUp or DanceMove.StageSpin or DanceMove.StageJump:
                 ch.ArmL = ch.ArmR;
                 ch.ArmL.Off.X = -ch.ArmL.Off.X;
                 ch.ArmL.Hint.X = -ch.ArmL.Hint.X;
                 break;
         }
+    }
+
+    // Where a walking move has the free hand on each of its eight beats, as Aim's (outward, up, forward) from the shoulder.
+    // Step touch: swung low with the step, then up and over on the way back.
+    private static readonly Vector3[] StepTouchHand =
+    {
+        new(0.16f, -0.34f, 0.14f), new(0.32f, -0.22f, 0.20f), new(0.14f, -0.22f, 0.30f), new(0.30f, 0.02f, 0.30f),
+        new(0.38f, 0.24f, 0.14f), new(0.20f, 0.43f, 0.10f), new(0.40f, 0.26f, 0.08f), new(0.34f, -0.06f, 0.22f),
+    };
+
+    // Grapevine: out to the side, offered to the front, then waved high on the way home.
+    private static readonly Vector3[] GrapevineHand =
+    {
+        new(0.20f, -0.30f, 0.16f), new(0.42f, -0.10f, 0.14f), new(0.22f, -0.20f, 0.32f), new(0.24f, -0.02f, 0.40f),
+        new(0.18f, 0.36f, 0.24f), new(0.40f, 0.30f, 0.08f), new(0.10f, 0.44f, 0.14f), new(0.36f, 0.16f, 0.16f),
+    };
+
+    /// <summary>A hand flowing through its eight places, each reached on its beat, round and round with no corner.</summary>
+    private static void FreeArm(ref DanceCh ch, float s, float beats, Vector3[] keys)
+    {
+        float b = Mathf.PosMod(beats, 8f);
+        int k = (int)b % 8;
+        var at = keys[k].CubicInterpolate(keys[(k + 1) % 8], keys[(k + 7) % 8], keys[(k + 2) % 8], b - (int)b);
+        // the elbow hangs under a low hand and goes out beside a high one
+        Aim(ref ch, s, at.X, at.Y, at.Z, HLow(s).Lerp(HOut(s), DSm((at.Y + 0.2f) / 0.4f)));
     }
 
     private static Vector3 ConductPoint(int beat) => beat switch

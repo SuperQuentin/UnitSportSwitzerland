@@ -67,6 +67,8 @@ direction of the force and the thumb's place.
 
 ## In the code
 
+- **The microphone in the rig's right hand** (#3058, a tracked singer): `GripId.MicrophoneOther`, the same `HandGrip.Microphone` mirrored by
+  `HandMap`; `MicArms(other:)`, `MicNodeAt(m, other)`.
 - **`HandGrip`** (`src/Avatar/HandGrip.cs`, plain C#, no Godot): a grip is a value. `GripKind` (`Wrap`, `WrapThumbAlong`), the handle's radius, the
   axis' angle across the palm, `AtHandle` (where on the object the fingers sit, from its origin along the axis) and the thumb. Everything is in
   the hand's own coordinates (thumb side, along the forearm, towards the palm); `RingPoints` and `ThumbPoints` are the fist's fingers and thumb.

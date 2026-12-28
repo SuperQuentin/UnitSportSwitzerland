@@ -55,7 +55,7 @@ public class KerbGroundTests
         var b = a + new Vector3(12, 0, 0);
         var tile = new RoadTile { Segments = [new RoadSegment { Class = RoadClass.Minor, Width = 4, Points = Line(a, b) }] };
         if (deck) tile.Segments.Add(new RoadSegment { Class = RoadClass.Minor, Width = 4, Flags = RoadFlags.Bridge, Points = Line(b, b + new Vector3(30, 0, 0)) });
-        var low = KerbRoads.Lowered(leaf, tile, p, street, _ => null);
+        var low = KerbRoads.Lowered(leaf, tile, p.Frame, street, _ => null);
         if (deck) { Assert.Same(tile, low); return; }
         Assert.Equal(up, p.Frame.ToLocal(leaf.Anchor.ToEcef(tile.Segments[0].Points[0], tile.Segments[0].Points[1], tile.Segments[0].Points[2])).Y, 1); // the tile given is not touched
         var s = low.Segments[0].Points;
@@ -82,10 +82,33 @@ public class KerbGroundTests
         float[] Line(params Vector3[] points) => points.SelectMany(q => { var (x, y, z) = leaf.Anchor.ToLocal(p.Frame.ToEcef(q.X, q.Y, q.Z)); return new[] { (float)x, (float)y, (float)z }; }).ToArray();
         var a = new Vector3(at.X, line - dip, at.Y);
         var tile = new RoadTile { Segments = [new RoadSegment { Class = RoadClass.Minor, Width = 4, Points = Line(a, a + new Vector3(4, 0, 0)) }] };
-        var laid = KerbRoads.Lowered(leaf, tile, p, street, _ => null);
+        var laid = KerbRoads.Lowered(leaf, tile, p.Frame, street, _ => null);
         if (!filled) { Assert.Same(tile, laid); return; }
         var s = laid.Segments[0].Points;
         Assert.Equal(line, p.Frame.ToLocal(leaf.Anchor.ToEcef(s[0], s[1], s[2])).Y, 1);
+    }
+
+    /// <summary>A junction a lowered lane crosses is no tent over it (#3056), but for the mouth of a road that stays up.</summary>
+    [Fact]
+    public void AJunctionComesDownWithTheLaneAcrossIt()
+    {
+        RoadTile Tile(float lane) => new()
+        {
+            Segments =
+            [
+                new RoadSegment { Class = RoadClass.Minor, Width = 2, Points = [-20, lane, 0, -5, lane, 0] },
+                new RoadSegment { Class = RoadClass.Lane, Width = 3, Points = [0, 5, 6, 0, 5, 20] },
+                new RoadSegment { Class = RoadClass.Square, Width = 6, Points = [0, 5, -6, 0, 5, -20] },
+            ],
+            // its middle, its rim at the lane on both sides, at the square, at the other road
+            Junctions = [new RoadJunction { Vertices = [0, 5, 0, -5, lane, -1, 5, lane, 1, -3, 5, -6, 3, 5, -6, 0, 5, 6], Indices = [0, 1, 2] }],
+        };
+        var after = Tile(0.5f);
+        KerbRoads.WholeCaps(Tile(5), after);
+        Assert.Equal([0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 5f], after.Junctions[0].Vertices.Where((_, i) => i % 3 == 1));
+        var same = Tile(5);
+        KerbRoads.WholeCaps(Tile(5), same);
+        Assert.All(same.Junctions[0].Vertices.Where((_, i) => i % 3 == 1), y => Assert.Equal(5, y));
     }
 
     /// <summary>No road lifts the ground under a floor; it may still cut it.</summary>

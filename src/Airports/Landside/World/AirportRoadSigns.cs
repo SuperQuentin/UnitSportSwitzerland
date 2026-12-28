@@ -15,8 +15,6 @@ namespace UnitSport.Airports.Landside;
 public partial class AirportRoadSigns : Node3D, IOriginContainer
 {
     private const float PlanM = 9000, Near = 700, Drop = 850;
-    /// <summary>How far round the kerb the roads are read: the second only when no motorway came within the first, metres.</summary>
-    private const double Reach = 3000, Further = 5500;
 
     private sealed record Standing(AirportSite Site, RouteSign Sign, GlobalPos At, GlobalPos Ahead)
     {
@@ -89,9 +87,13 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
     {
         var look = LandsideLook.Of(PlaceRules.At(s.At), PlaceRules.LanguageAt(s.At));
         var node = LandsideMesh.RoadSign(s.Sign, look.Word(s.Site, s.Sign), look);
-        var body = new StaticBody3D { Name = "Solid", CollisionLayer = UnitSport.World.TreeColliders.Layer, CollisionMask = 0 };
-        body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.08f, Height = 3 }, Position = Vector3.Up * 1.5f });
-        node.AddChild(body);
+        // (a board over others: their post is the solid one)
+        if (s.Sign.Over == 0)
+        {
+            var body = new StaticBody3D { Name = "Solid", CollisionLayer = UnitSport.World.TreeColliders.Layer, CollisionMask = 0 };
+            body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.08f, Height = 3 }, Position = Vector3.Up * 1.5f });
+            node.AddChild(body);
+        }
         AddChild(node);
         // its face to who comes
         var ahead = _origin.ToWorld(s.Ahead) - _origin.ToWorld(s.At);
@@ -104,36 +106,33 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
     {
         try
         {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            // the longest kerb, one on the ground before one above it; another only where no road leads to that
-            var kerbs = site.Landside.Kerbs.Where(k => k.Line.Count > 1).OrderBy(k => Math.Abs(k.Layer)).ThenByDescending(k => SiteGeometry.Length(k.Line)).Take(4).ToList();
-            if (kerbs.Count == 0) return new([], []);
-            var kerb = kerbs[0];
-            var middle = AccessWalks.Along(kerb.Line, SiteGeometry.Length(kerb.Line) / 2).At;
-            var read = new HashSet<CubeKey>();
-            var (roads, junctions, posts) = await Task.Run(() => LandsideReader.ReadRoads(site, middle, Reach, roadsOf, read)).ConfigureAwait(false);
-            long came = clock.ElapsedMilliseconds;
-            var routes = await TerminalBuilding.Aside(() => new AccessRoutes(roads, junctions, kerb, posts)).ConfigureAwait(false);
-            foreach (var other in kerbs.Skip(1))
-            {
-                if (routes.Routes.Count > 0) break;
-                var next = await TerminalBuilding.Aside(() => new AccessRoutes(roads, junctions, other, posts)).ConfigureAwait(false);
-                if (next.Routes.Count > 0) (kerb, routes) = (other, next);
-            }
-            if (!routes.Signs.Any(s => s.Motorway))
-            {
-                var (r, j, p) = await Task.Run(() => LandsideReader.Follow(site, middle, Further, roadsOf, read, roads)).ConfigureAwait(false);
-                if (r.Any(x => x.Class is RoadClass.Motorway or RoadClass.Expressway))
-                    routes = await TerminalBuilding.Aside(() => new AccessRoutes([.. roads, .. r], [.. junctions, .. j], kerb, [.. posts, .. p])).ConfigureAwait(false);
-            }
-            var lost = Enumerable.Range(0, routes.Routes.Count).Where(i => routes.DriveBySigns(i) > 0).ToList();
-            GD.Print($"[roadsigns] {site.Code}: {routes.Signs.Count} signs on {routes.Routes.Count} ways in from {read.Count} leaves ({roads.Count} roads), {routes.Signs.Count(s => s.Motorway)} on motorways, "
-                + $"{lost.Count} ways lost by the signs alone, {clock.ElapsedMilliseconds} ms, the first {came} of them reading");
-            foreach (string note in routes.Notes) GD.Print($"[roadsigns] {site.Code}: {note}");
-            foreach (int i in lost) GD.Print($"[roadsigns] {site.Code}: lost from {routes.Routes[i][0]}, {SiteGeometry.Length(routes.Routes[i]):F0} m");
+            var routes = await PlanAsync(site, roadsOf, work => TerminalBuilding.Aside(work), s => GD.Print(s)).ConfigureAwait(false);
+            if (routes == null) return new([], []);
             GlobalPos At(SitePoint p) { var g = site.ToGeo(p, site.Origin.H); return GlobalPos.FromEcef(g.ToEcef()); }
             return new(routes.Signs.ConvertAll(s => new Standing(site, s, At(s.At), At(s.At + SitePoint.Dir(s.Drives) * 10))), routes.Routes.ConvertAll(r => r.ConvertAll(At)));
         }
         catch (Exception e) { GD.PushError($"[roadsigns] {site.Code}: {e}"); return new([], []); }
+    }
+
+    /// <summary>The same at once, on this thread, without the engine: for <see cref="LandsideCheck"/>.</summary>
+    public static AccessRoutes? Plan(AirportSite site, Func<CubeKey, RoadTile?> roadsOf, Action<string> say) =>
+        PlanAsync(site, roadsOf, work => Task.FromResult(work()), say).GetAwaiter().GetResult();
+
+    private static async Task<AccessRoutes?> PlanAsync(AirportSite site, Func<CubeKey, RoadTile?> roadsOf, Func<Func<AccessRoutes>, Task<AccessRoutes>> aside, Action<string> say)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var read = new HashSet<CubeKey>();
+        long reading = 0;
+        Task<AccessNetwork> Read(Func<(List<AccessRoad>, List<AccessJunction>, List<SitePoint>)> from) => Task.Run(() =>
+        {
+            long began = clock.ElapsedMilliseconds;
+            var (r, j, p) = from();
+            reading += clock.ElapsedMilliseconds - began;
+            return new AccessNetwork(r, j, p);
+        });
+        var routes = await RoadSignPlan.OfAsync(site, at => Read(() => LandsideReader.ReadRoads(site, at, RoadSignPlan.Reach, roadsOf, read)),
+            (at, known) => Read(() => LandsideReader.Follow(site, at, RoadSignPlan.Further, roadsOf, read, known)), aside, s => say($"[roadsigns] {site.Code}: {s}")).ConfigureAwait(false);
+        say($"[roadsigns] {site.Code}: {clock.ElapsedMilliseconds} ms, {reading} of them reading {read.Count} leaves");
+        return routes;
     }
 }

@@ -69,6 +69,22 @@ public static class TerminalCheck
             var home = walk.From(street.Level, start, shut: z => z.Kind == ZoneKind.PassportOut);
             foreach (var z in abroad) if (home.Reaches(z.Id)) o.Add($"{Name(z.Id)} is reached round the border");
         }
+        // of two countries: each has all a terminal has, and one goes over only by the doors between them (#3027)
+        if (p.Second is { } two)
+        {
+            foreach (string? land in new[] { null, two.Country })
+            {
+                bool Its(int zone) => p.Zones[zone].Land == land;
+                string name = land ?? two.Home;
+                if (!p.Doors.Exists(d => d.Kind == DoorKind.Entrance && Its(d.From))) o.Add($"{name}: no entrance");
+                foreach (var kind in new[] { AnchorKind.Desk, AnchorKind.Lane, AnchorKind.Belt }) if (!p.Anchors.Exists(a => a.Kind == kind && Its(a.Zone))) o.Add($"{name}: no {kind}");
+                if (!p.Gates.Exists(g => Its(g.Zone))) o.Add($"{name}: no gate");
+            }
+            foreach (var d in p.Doors.Where(d => d.From >= 0 && d.To >= 0 && p.Zones[d.From].Land != p.Zones[d.To].Land))
+                if (d.Ref != TerminalPlan.Between) o.Add($"{Name(d.From)} opens on {Name(d.To)} of another country");
+            foreach (var side in new[] { Access.Landside, Access.Airside })
+                if (!p.Doors.Exists(d => d.Ref == TerminalPlan.Between && p.Zones[d.From].Access == side && p.Zones[d.To].Access == side)) o.Add($"no door between the countries {(side == Access.Landside ? "before" : "past")} security");
+        }
         return o;
     }
 

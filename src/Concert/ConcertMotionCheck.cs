@@ -229,6 +229,45 @@ public static class ConcertMotionCheck
         on.Free();
         without.Free();
 
+        // a hand microphone seen in the video: in that hand, no headset, both arms the track's, its head at the lips where the hand is near them
+        var held = new Show(sung, ConcertMotion.Give(bare with { Id = 990002 }, MotionTrack.Synth(Seconds, mic: true))) { Use = ConcertMotion.All };
+        float atLips = 0f, otherArm = 0f, offFist = 0f, micLeap = 0f, micWrist = 0f;
+        int frames = 0, headsets = 0, wrongHand = 0;
+        var micWas = Vector3.Zero;
+        Look before = default;
+        for (int i = 0; i < (int)(70 / Dt); i++)
+        {
+            double t = i * Dt;
+            var now = held.At(t);
+            var artists = held.Artists;
+            if (artists.HeadsetOn) headsets++;
+            if (artists.MicNow is not { } mic || artists.LeadDrawn is not { } drawn) continue;
+            var head = mic * new Vector3(0f, MicModel.HeadAt, 0f);
+            var m = HumanMeshBuilder.MountsFor(0f, 0f, ItemArmPose.None, 0f, drawn, step: artists.StepNow, tracked: artists.PoseNow);
+            var hand = drawn.MicOther ? m.HandR : m.HandL;
+            offFist = MathF.Max(offFist, mic.Origin.DistanceTo(hand));
+            if (i > 30) micLeap = MathF.Max(micLeap, head.DistanceTo(micWas) / Dt);
+            if (i > 30) micWrist = MathF.Max(micWrist, MathF.Max((now.WristR - before.WristR).Length(), (now.WristL - before.WristL).Length()) / Dt);
+            micWas = head;
+            before = now;
+            // clear of the start, the change of hands half way and the gaps
+            double c = t % 20.0;
+            if (t <= 6 || Math.Abs(t - Seconds / 2) < 1 || c is >= 9.5 and <= 12.6) continue;
+            frames++;
+            if (drawn.MicOther != t > Seconds / 2) wrongHand++;
+            if (drawn.MicLow < 0.01f) atLips = MathF.Max(atLips, head.DistanceTo(HumanMeshBuilder.MouthMount(m) + drawn.MicAt));
+            // the free arm (the rig's R while the L holds it) is the track's
+            if (track.SampleBody(t, joints) < 1f) continue;
+            var free = drawn.MicOther ? MotionJoint.WristL : MotionJoint.WristR;
+            var want = new Vector3(joints[(int)free * 3], joints[(int)free * 3 + 1], joints[(int)free * 3 + 2]) - new Vector3(0f, joints[(int)MotionJoint.Pelvis * 3 + 1], 0f);
+            otherArm = MathF.Max(otherArm, ((drawn.MicOther ? now.WristL : now.WristR) - now.Hip - want).Length());
+        }
+        Expect(headsets == 0 && frames > 1500 && wrongHand == 0, $"a hand microphone in the video: no headset, in the hand it was seen in ({frames} frames, {wrongHand} in the other, {headsets} with a headset)");
+        Expect(offFist < 0.16f && otherArm < 0.08f, $"it stays in the fist and the free arm is the track's (at most {offFist * 100:F1} cm from the wrist, {otherArm * 100:F1} cm off)");
+        Expect(atLips < 0.04f, $"a hand by the chin while the song is sung has its head at the lips (at most {atLips * 100:F1} cm off)");
+        Expect(micWrist < 14f && micLeap < 14f, $"through gaps and the change of hands nothing jumps (hand {micWrist:F1} m/s, microphone {micLeap:F1} m/s)");
+        held.Free();
+
         // a DJ: the dance only, posed again as they were when it is over
         var dj = new Show(decks, cd) { Use = ConcertMotion.All };
         for (int i = 0; i < 300; i++) dj.At(i * Dt);

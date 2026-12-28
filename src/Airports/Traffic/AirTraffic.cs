@@ -46,6 +46,10 @@ public partial class AirTraffic : Node
 
     /// <summary>What a decision was, as it happens (the deciding peer only): the airport's code and the event. For the radio, the ramp, the bridges.</summary>
     public event Action<string, TrafficEvent>? Said;
+    /// <summary>The way of an arrival that is to be led to its stand or saluted (#3006), minutes before it lands and again whenever it is another (the deciding peer only).</summary>
+    public event Action<string, Ramp.TaxiCall>? Leads;
+    /// <summary>The deciding peer: a runway is lent to the ploughs or the bird control (#3006).</summary>
+    public event Action<string, RunwayWork>? Lends;
 
     /// <summary>Someone else to run the airports for, besides the players: the camera of a game that is its own server.</summary>
     public Func<GlobalPos?>? Eye { get; set; }
@@ -70,6 +74,7 @@ public partial class AirTraffic : Node
         _docked = null;
         Avatar.Fleet.FleetModels.Clear();
         if (VehicleManager.Instance is { } v) v.ChildEnteredTree -= OnVehicle;
+        if (_server && Multiplayer != null) Multiplayer.PeerDisconnected -= OnPeerGone;
     }
 
     // ---- an airport --------------------------------------------------------------------------------
@@ -110,6 +115,10 @@ public partial class AirTraffic : Node
         internal bool Sloped;
         internal AnimatableBody3D? Solid;
         internal Transform3D? SolidAt;
+        /// <summary>The airport's stairs stand at it, one that is not walked into (#3154); what of them is solid; what is drawn, once made.</summary>
+        internal bool StairsUp;
+        internal List<CollisionShape3D>? SolidStairs;
+        internal Node3D? StairsDrawn;
         /// <summary>Taken off this peer's list.</summary>
         internal bool Gone;
         internal string? BodyName;
@@ -231,6 +240,10 @@ public partial class AirTraffic : Node
     private void Find(VehicleBody v)
     {
         string name = v.Name;
+        foreach (var e in _enRoute.Values) if (e.Body == name) e.Plane = v;
+        foreach (var f in _fields)
+            foreach (var c in f.Craft.Values)
+                if (c.BodyName == name) { c.Body = v; return; }
         if (name[VehicleBody.RailPrefix.Length..].Split('_') is not { Length: 3 } p || !ushort.TryParse(p[1], out ushort number)) return;
         foreach (var f in _fields)
             if (f.Code == p[0] && f.Craft.TryGetValue(number, out var c)) c.Body = v;
@@ -284,6 +297,7 @@ public partial class AirTraffic : Node
                 {
                     if (c.Body == null) continue;
                     if (!IsInstanceValid(c.Body) || c.Body.IsQueuedForDeletion()) { c.Body = null; continue; }
+                    if (_enRoute.Count > 0 && Flown(c.Body, now)) continue;
                     if (!c.Track.Any || !c.Body.IsNodeReady()) continue;
                     var s = c.Track.At(now);
                     var (at, attitude) = Place(f, c, s, origin, (float)delta);
@@ -291,6 +305,7 @@ public partial class AirTraffic : Node
                     c.Body.RailMove(at, attitude, origin.WorldOfEnu(at, new Vector3(s.Vx, s.Vz, -s.Vy)), Parts(s));
                 }
             }
+        if (_enRoute.Count > 0 && _ground.Origin is { } here) MoveEnRoute(here, now);
         Took("moving them", t1);
         t1 = System.Diagnostics.Stopwatch.GetTimestamp();
         Hear(now, delta);
@@ -309,7 +324,15 @@ public partial class AirTraffic : Node
             typeof(Radio.RadioDesk), typeof(Radio.RadioStation), typeof(Radio.RadioWords),
             // and what an aircraft to walk into runs
             typeof(VehicleManager), typeof(VehicleBody), typeof(VehicleState), typeof(Airliner), typeof(Avatar.AirlinerRig), typeof(Net.NetPlace), typeof(Net.EntityNet), typeof(Hurtbox)));
+        if (_server) Multiplayer.PeerDisconnected += OnPeerGone;
         if (Decides) Load();
+    }
+
+    /// <summary>A peer has left: nothing more goes to it, from this moment on (#3050).</summary>
+    private void OnPeerGone(long peer)
+    {
+        _told.Remove(peer);
+        foreach (var f in _fields) f.Host?.Peers.Remove(peer);
     }
 
     // ---- what it costs ----------------------------------------------------------------------------------
@@ -440,6 +463,7 @@ public partial class AirTraffic : Node
     {
         _told.Add(peer);
         if (_ready) RpcId(peer, MethodName.AirportsAre, Airports());
+        foreach (var e in _enRoute.Values) Tell(e, peer);
     }
 
     private byte[] Airports() => FlightPack.Zip(JsonSerializer.SerializeToUtf8Bytes(_fields.Select(f => f.Wire).ToArray()));
@@ -503,7 +527,7 @@ public partial class AirTraffic : Node
             if (_fields[airport].Craft.TryGetValue(n, out var c)) c.Track.Add(s);
     }
 
-    private static Craft Of(AircraftCard card) => new() { Card = card, Dress = AircraftDress.Of(card.Type, card.Airline), Bridge = card.Bridge };
+    private static Craft Of(AircraftCard card) => new() { Card = card, Dress = AircraftDress.Of(card.Type, card.Airline), Bridge = card.Bridge, BodyName = card.Body.Length > 0 ? card.Body : null };
 
     private void Drop(Field f, ushort number)
     {
@@ -514,6 +538,7 @@ public partial class AirTraffic : Node
         if (c.Solid != null && IsInstanceValid(c.Solid)) c.Solid.QueueFree();
         c.Solid = null;
         if (Headless) return;
+        foreach (var e in _enRoute.Values) if (e.Dress == c.Dress) return;
         foreach (var other in _fields)
             foreach (var o in other.Craft.Values)
                 if (o.Dress.Type.Code == c.Dress.Type.Code && o.Dress.Scheme.Code == c.Dress.Scheme.Code) return;

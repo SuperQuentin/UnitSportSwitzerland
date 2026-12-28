@@ -78,6 +78,7 @@ public partial class AirTrafficCheck : Node
             _started = now;
             Log($"{field.Code} at {AirTraffic.At(now):yyyy-MM-dd HH:mm:ss} UTC: {field.Craft.Count} aircraft");
             if (_role == "hour") Begin(air, field);
+            if (_done) return;
         }
         if (_role == "hour") Hour(air, field, now);
         else Peer(air, field, now);
@@ -105,6 +106,14 @@ public partial class AirTrafficCheck : Node
     private void Begin(AirTraffic air, AirTraffic.Field field)
     {
         _minutes = Arg("--minutes", 60);
+        // a small airport has hours without a flight, and without --date they follow the real clock, nights too: said at once, not as "0 came, 0 left" (#3148)
+        DateTime from = AirTraffic.At(_started), to = from.AddMinutes(_minutes);
+        if (AirportFlights.Book(field.Code)?.Between(from, to).Exists(x => x.Blocks >= from && x.Blocks < to && x is { Stand: not null, Cancelled: false }) != true)
+        {
+            string clock = Core.Calendar.Pinned == null ? "the real clock: give --date and --time, as HOUR=1 tools/airtrafficcheck.sh does" : "the given date and time";
+            Finish(false, $"no flights to check at {field.Code} from {from:yyyy-MM-dd HH:mm} to {to:HH:mm} UTC, by {clock}");
+            return;
+        }
         if (CmdArgs.Double("--checkspeed") is { } speed) SimClock.Schedule(speed, ClockSync.ServerNow);
         air.Said += (code, e) =>
         {
@@ -226,13 +235,25 @@ public partial class AirTrafficCheck : Node
                 _lines.Append(string.Create(CultureInfo.InvariantCulture, $"[airtrafficcheck {_role}] at {now:F3} {n} {e.X:F3} {e.Y:F3} {e.Z:F3} {v.X:F3} {v.Y:F3} {v.Z:F3} {s.Heading:F4} {(int)s.Look} {(c.Body != null ? 1 : 0)}\n"));
             }
             if (Ramp.AirRamp.Instance is { } ramp) foreach (string l in ramp.Lines()) _lines.Append(CultureInfo.InvariantCulture, $"[airtrafficcheck {_role}] ramp {now:F3} {l}\n");
+            if (Ramp.AirRamp.Instance is { } services) foreach (string l in services.ServiceLines()) _lines.Append(CultureInfo.InvariantCulture, $"[airtrafficcheck {_role}] airside {now:F3} {l}\n");
             if (_lines.Length > 0) { _lines.Length--; GD.Print(_lines.ToString()); _lines.Clear(); _written++; }
         }
+        if (_role == "server") Calls(f, now);
         if (_role == "a") Ride(air, f, now);
         if (_role == "b") Watch(f, now);
         if (_role != "server" && now > _started + Arg("--seconds", 200))
             Finish(_written > 60 && (_role != "a" || _stage == 3) && (_role != "b" || _seenAboard > 20 && _seenOff == 0),
                 $"{_written} moments written, {air.BytesIn / 1024.0 / Math.Max(1, now - _started):0.00} KiB/s received{(_role == "a" ? $", aboard stage {_stage}, carried {_carried:0} m" : $", A seen aboard {_seenAboard} times, {_seenOff} out of place")}");
+    }
+
+    private int _called;
+
+    /// <summary>The server: a taxiway closed, and a car that burns on it, once both clients are there (#3006); each works the drives out by itself.</summary>
+    private void Calls(AirTraffic.Field f, double now)
+    {
+        if (_called > 1 || now < _started + (_called == 0 ? Arg("--callsat", 420) : Arg("--callsat", 420) + 200) || Ramp.AirCalls.Instance is not { } calls || calls.Taxiway(f.Code) is not { } at) return;
+        if (_called++ == 0) calls.Raise(f.Code, Ramp.AirCallKind.Blocked, at);
+        else Log($"a car burns: {calls.Wreck(f.Code, at)}");
     }
 
     /// <summary>A: into an aircraft whose doors are open, and off with it.</summary>

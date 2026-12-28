@@ -44,6 +44,7 @@ public partial class TerminalBuilding : Node3D
     private readonly List<(StaticBody3D Body, Vector3 Velocity)> _stairs = [];
     private readonly List<TerminalLift> _lifts = [];
     private readonly List<TerminalShuttle> _shuttles = [];
+    private readonly List<BusGate> _busGates = [];
     private ShaderMaterial? _liftLook;
     private int _next;
 
@@ -57,6 +58,8 @@ public partial class TerminalBuilding : Node3D
     /// <summary>The cabins to the airport's other buildings, as the plan's <see cref="TerminalPlan.Stations"/>.</summary>
     public IReadOnlyList<TerminalShuttle> Shuttles => _shuttles;
     public JetBridges Bridges { get; } = new();
+    /// <summary>The doors to the apron buses (#3010).</summary>
+    public IReadOnlyList<BusGate> BusGates => _busGates;
     public int Drawn { get; private set; }
     public int Working { get; private set; }
 
@@ -94,6 +97,16 @@ public partial class TerminalBuilding : Node3D
             node._shuttles.Add(shuttle);
             node.AddChild(shuttle);
         }
+        for (int i = 0; i < shape.Plan.Doors.Count; i++)
+            if (shape.Opens(i))
+            {
+                var d = shape.Plan.Doors[i];
+                if (!solidOnly) node._liftLook ??= Lit(TerminalLights.Even, -1000);
+                var gate = BusGate.Create(d, shape.Y(d.Level), solidOnly, node._liftLook);
+                if (d.Kind == DoorKind.Gate) gate.Its = [.. shape.Plan.Gates.Where(g => g.Door == i).Select(g => g.Stand)];
+                node._busGates.Add(gate);
+                node.AddChild(gate);
+            }
         if (!solidOnly && shape.Bridges.Count > 0) node._liftLook ??= Lit(TerminalLights.Even, -1000);
         node.AddChild(node.Bridges);
         node._toBridge = new Queue<UnitSport.Airports.Bridges.SiteBridges.Built>(shape.Bridges);
@@ -135,7 +148,11 @@ public partial class TerminalBuilding : Node3D
     public static (TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell) Prepare(TerminalPlan plan, TerminalPlace? place = null,
         IReadOnlyList<UnitSport.Airports.Bridges.SiteBridges.Built>? bridges = null)
     {
-        var shape = new TerminalShape(plan) { Bridges = bridges ?? [] };
+        var shape = new TerminalShape(plan) 
+        {
+            Bridges = bridges ?? [],
+            Ways = place == null ? new Dictionary<string, UnitSport.Airports.People.GateWay>() : UnitSport.Airports.People.ApronWays.Of(place, plan, (bridges ?? []).Select(b => b.Bridge.Door).ToHashSet()),
+        };
         var shell = InteriorMeshBuilder.TerminalShell(shape);
         if (place != null && shell.Slab.Vertices.Length > 0)
         {
@@ -305,6 +322,17 @@ public partial class TerminalBuilding : Node3D
             if (d < within && (!s.Drawn || d < SolidM - 1 && !s.IsSolid)) return false;
         }
         return true;
+    }
+
+    /// <summary>How many sections within a distance of a point (the node's frame) are not drawn yet; one that failed never is, and does not count.</summary>
+    public int Undrawn(Vector3 at, float within)
+    {
+        _eyes.Clear();
+        _eyes.Add(at);
+        int n = 0;
+        foreach (var (t, s) in _sections)
+            if (!s.Drawn && !s.Failed && Distance(t) < within) n++;
+        return n;
     }
 
     private void Make(TerminalTile t, Section s)

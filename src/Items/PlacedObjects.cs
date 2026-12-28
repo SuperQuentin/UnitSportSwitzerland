@@ -194,9 +194,18 @@ public partial class PlacedObjects : Node
     private readonly Dictionary<int, Action<PlacedResult>> _pending = new();
     private int _nextRequest = 1;
 
-    public static PlacedObjects Create(Node world, WorldOrigin origin, bool server, bool networked = false)
+    /// <summary>
+    /// What the town paving's grade (#2673) moved the ground under a place (null: no leaf there, nothing moved); null in the
+    /// flat world. A save from before the grade is moved with it once, on load.
+    /// </summary>
+    private Func<GlobalPos, float?>? _pavingLift;
+
+    /// <summary>Whether the objects as held stand on the graded paving (#2673): saved, so a save is moved with it once.</summary>
+    private bool _pavingGraded;
+
+    public static PlacedObjects Create(Node world, WorldOrigin origin, bool server, bool networked = false, Func<GlobalPos, float?>? pavingLift = null)
     {
-        var p = new PlacedObjects { Name = NodeName, _server = server, _origin = origin, _networked = networked };
+        var p = new PlacedObjects { Name = NodeName, _server = server, _origin = origin, _networked = networked, _pavingLift = pavingLift, _pavingGraded = Core.PavingSaves.GradedAfter(false, pavingLift != null) };
         world.AddChild(p);
         if (!server) Instance = p;
         return p;
@@ -681,6 +690,8 @@ public partial class PlacedObjects : Node
     {
         [System.Text.Json.Serialization.JsonPropertyName("version")] public int Version { get; set; } = Core.EarthSaves.Current;
         public long Next { get; set; } = 1;
+        /// <summary>The objects stand on the graded town paving (#2673); false in a file from before it.</summary>
+        [System.Text.Json.Serialization.JsonPropertyName("pavingGraded")] public bool PavingGraded { get; set; }
         public List<Entry> Objects { get; set; } = new();
         /// <summary>Owner id to the last name seen with it: only a fallback for an id that no longer resolves.</summary>
         public Dictionary<string, string> OwnerNames { get; set; } = new();
@@ -706,8 +717,21 @@ public partial class PlacedObjects : Node
             // a file from before G2 A2b (LV95, grid axes): converted in place, written back below (#1503)
             bool migrated = Core.EarthSaves.Placed(root);
             var store = JsonSerializer.Deserialize<Store>(root) ?? new Store();
+            // a save from before the town paving's grade (#2673), under the earth frame: each object moved with the ground under it, once
+            // (the untouched file kept as .pregrade first; no copy, no move; never in a check on a copy)
+            bool follow = !PlacedSaveCheck.Requested && Core.PavingSaves.MustFollow(store.PavingGraded, _pavingLift != null)
+                && Core.PavingSaves.KeepOriginal(_storePath);
+            _pavingGraded = follow || store.PavingGraded;
+            int moved = 0;
+            float most = 0;
             foreach (var en in store.Objects)
             {
+                if (follow && _pavingLift!(en.At) is { } dy && dy != 0)
+                {
+                    en.At = en.At.WithAlt(en.At.Alt + dy);
+                    moved++;
+                    most = Math.Max(most, Math.Abs(dy));
+                }
                 // by name, so a reordered enum does not turn flags into photos
                 // the turn as saved is the place's east-up-south: a record keeps the grid's on the Earth (#1995)
                 if (!Enum.TryParse<PlacedKind>(en.Kind, out var kind) || en.Turn is not { Length: 4 } t || !t.All(float.IsFinite)) continue;
@@ -718,13 +742,14 @@ public partial class PlacedObjects : Node
             foreach (var (id, name) in store.OwnerNames) _ownerNames[id] = name;
             _nextId = Math.Max(store.Next, _objects.Count > 0 ? _objects.Keys.Max() + 1 : 1);
             GD.Print($"[placed] loaded {_objects.Count} object(s) from {_storePath}{(migrated ? " (LV95: written back in Earth places)" : "")}");
+            if (follow) GD.Print($"[placed] {Core.PavingSaves.Report("object(s)", moved, store.Objects.Count, most, true, _storePath)}");
             if (PlacedSaveCheck.Requested)
             {
                 // a check on a copy (#1995): nothing written back
                 Callable.From(() => PlacedSaveCheck.Report(this, _storePath, _objects.Count)).CallDeferred();
                 return;
             }
-            if (migrated) Save();
+            if (migrated || follow) Save();
         });
     }
 
@@ -736,6 +761,7 @@ public partial class PlacedObjects : Node
             var store = new Store
             {
                 Next = _nextId,
+                PavingGraded = _pavingGraded,
                 OwnerNames = _ownerNames.Where(n => _objects.Values.Any(o => o.Owner == n.Key)).ToDictionary(n => n.Key, n => n.Value),
                 Objects = _objects.Values.Where(o => o.Owner != MatchOwner).OrderBy(o => o.Id).Select(o => new Entry
                 {

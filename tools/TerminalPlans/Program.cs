@@ -42,6 +42,8 @@ Parallel.For(0, inputs.Count, new ParallelOptions { MaxDegreeOfParallelism = Mat
     o.Append($"{input.Key}: {plan.Outline.Area:F0} m2, {plan.Levels.Count} level(s), {plan.PeakPassengers:F0} pax/h, {plan.Zones.Count} zones, {plan.Gates.Count} gates, {plan.Anchors.Count} anchors, used {TerminalCheck.Used(plan):P0}, {ms:F0} ms, {problems.Count} problem(s), {plan.Fingerprint():x16}\n");
     foreach (string s in problems.Take(12)) o.Append("   ! " + s + "\n");
     foreach (string s in plan.Notes) o.Append("   - " + s + "\n");
+    // PLANS_SURVEY=1: rooms and counters, empty floor, dead ends, walks
+    if (Environment.GetEnvironmentVariable("PLANS_SURVEY") != null) o.Append(Survey.Of(plan, input));
     // PLANS_SIGNS=1: the hanging signs, and every trip walked by somebody who only reads them (=2: each sign's text)
     if (Environment.GetEnvironmentVariable("PLANS_SIGNS") is { } signs)
     {
@@ -50,7 +52,7 @@ Parallel.For(0, inputs.Count, new ParallelOptions { MaxDegreeOfParallelism = Mat
         double took = clock.Elapsed.TotalMilliseconds;
         int trips = 0, lost = 0;
         foreach (var (level, at, from) in ways.Starts())
-            foreach (var t in ways.Targets.Where(t => WayPlan.Wanted(from, t)))
+            foreach (var t in ways.Targets.Where(t => WayPlan.Wanted(from, t, ways.LandAt(level, at))))
             {
                 trips++;
                 var trip = WayReader.Find(ways, level, at, t.Id);
@@ -62,11 +64,11 @@ Parallel.For(0, inputs.Count, new ParallelOptions { MaxDegreeOfParallelism = Mat
             if (ways.Sight.Worst(q.Level, q.At, q.Faces, q.Room, q.Y, q.Y + q.Rows.Count * WayPlan.RowHeight) is { Part: > BoardSight.Least } hid)
                 o.Append($"   ! sign {q.Id} at {q.At} faces {q.Faces} room {q.Room:F1} hides {hid.Part:P0} of {hid.Board} from {hid.From}\n");
         foreach (var n in NameSigns.Of(ways).Where(n => NameSigns.Hides(ways, n))) o.Append($"   ! name {n.Ref} at {n.At} hides a board\n");
-        if (signs == "2") foreach (var q in ways.Signs) o.Append($"   s {q.Id} level {q.Level} at {q.At} reads {q.Reads} room {q.Room:F1}{(q.Link >= 0 ? $" link {q.Link}" : "")}: {string.Join(" | ", q.Rows.Select(r => $"{r.Arrow} {r.Kind} {(r.All ? "ALL " : "")}{r.Gates} {r.Minutes}'{(r.Toilets ? " wc" : "")}"))}\n");
+        if (signs == "2") foreach (var q in ways.Signs) o.Append($"   s {q.Id} level {q.Level} at {q.At} reads {q.Reads} room {q.Room:F1}{(q.Link >= 0 ? $" link {q.Link}" : "")}{(q.AtBorder ? " (the border says it)" : "")}: {string.Join(" | ", q.Rows.Select(r => $"{r.Arrow} {r.Sector}{(r.Sector != null ? ":" : "")}{r.Kind} {(r.All ? "ALL " : "")}{r.Gates} {r.Minutes}'{(r.Toilets ? " wc" : "")}"))}\n");
     }
     if (Environment.GetEnvironmentVariable("PLANS_DUMP") != null)
     {
-        foreach (var z in plan.Zones) o.Append($"   z {z.Id} {z.Kind} {z.Access} level {z.Level} in {z.Parent}: {(z.IsHall ? string.Join(" ", z.Pieces.Select(p => $"[{p.Min}..{p.Max} {p.Area:F0}]")) : z.Room)}\n");
+        foreach (var z in plan.Zones) o.Append($"   z {z.Id} {z.Land}{(z.Land != null ? " " : "")}{z.Kind} {z.Access} level {z.Level} in {z.Parent}: {(z.IsHall ? string.Join(" ", z.Pieces.Select(p => $"[{p.Min}..{p.Max} {p.Area:F0}]")) : z.Room)}\n");
         foreach (var d in plan.Doors) o.Append($"   d {d.Kind} {d.Ref} {d.From} > {d.To} at {d.At} w {d.Width:F1}\n");
         foreach (var a in plan.Anchors) o.Append($"   a {a.Kind} {a.Ref} in {a.Zone} level {a.Level} at {a.At} yaw {a.Yaw:F2} {a.W:F1} x {a.D:F1} up {a.Y:F1}{(a.Solid ? " solid" : "")}\n");
     }

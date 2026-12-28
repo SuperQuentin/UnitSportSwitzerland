@@ -73,7 +73,8 @@ public readonly record struct PlanBox(Vector2 Center, Vector2 AxisU, float Width
     {
         var pts = new List<Vector2>();
         var tops = new List<float>();
-        for (int t = 0; t < b.TriangleCount; t++)
+        // (a street's passage through it is no wall under an eave: ShellCount, #3056)
+        for (int t = 0; t < b.ShellCount; t++)
         {
             var (a, c, d) = b.Tri(t);
             var n = (c - a).Cross(d - a);

@@ -23,11 +23,24 @@ public sealed class BuildingExtractor
     private readonly Dictionary<(int, int), List<GwrPoint>> _gwrGrid = new();
     private const double GwrCellSize = 100.0;
 
-    private sealed record GwrPoint(uint Egid, double E, double N, int? Gklas, int? Year,
-        int? Floors, int? Dwellings);
-
     /// <summary>The register's raw periods (GBAUP) by EGID (#2775), beside the exact years; never folded into them.</summary>
     private readonly Dictionary<uint, ushort> _periods = new();
+
+    /// <summary>The solids another record speaks for (<see cref="SolidRecord"/>, #3104): the EGID they carry to that record's.</summary>
+    private readonly Dictionary<uint, uint> _spokenFor = new();
+
+    /// <summary>The solids an old house stands under (<see cref="SolidRecord.OldestUnder"/>, #3151): their period is the first one.</summary>
+    private readonly HashSet<uint> _oldUnder = new();
+
+    /// <summary>The solids a house from before 1919 under their roof made old (#3151; the log).</summary>
+    public int MadeOld { get; private set; }
+
+    /// <summary>Whether an LV95 point is in a small place (<see cref="SolidRecord.OldShareSmallPlace"/>); null: every place is a town's.</summary>
+    public Func<double, double, bool>? SmallPlace { get; set; }
+
+    /// <summary>Where each solid with an old house under it is written, one CSV row (solid, record, old house, E, N, share, box area, year, period, made old); null: nowhere.</summary>
+    public TextWriter? OldUnderLog { get; set; }
+    public int SpokenFor { get; private set; }
 
     /// <summary>
     /// Depth of the building base below our terrain after normalisation. The source
@@ -153,7 +166,7 @@ public sealed class BuildingExtractor
 
     /// <summary>The periods of <paramref name="buildings"/> (#2775, <see cref="BuildingTile.Periods"/>); null without the GWR.</summary>
     public Dictionary<uint, ushort>? PeriodsOf(IEnumerable<Building> buildings) =>
-        RegisterYears ? BuildingYears.PeriodsOf(buildings, egid => _periods.GetValueOrDefault(egid)) : null;
+        RegisterYears ? BuildingYears.PeriodsOf(buildings, egid => _oldUnder.Contains(egid) ? SolidRecord.OldPeriod : _periods.GetValueOrDefault(_spokenFor.GetValueOrDefault(egid, egid))) : null;
     public int Matched { get; private set; }
     public int Total { get; private set; }
 
@@ -162,7 +175,7 @@ public sealed class BuildingExtractor
         using var conn = GeoPackageReader.Open(path);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            select EGID, GKODE, GKODN, GKLAS, GBAUJ, GASTW, GANZWHG, GBAUP
+            select EGID, GKODE, GKODN, GKLAS, GBAUJ, GASTW, GANZWHG, GBAUP, GAREA, GSTAT
             from building where GKODE is not null and GKODN is not null
             """;
         using var r = cmd.ExecuteReader();
@@ -173,7 +186,8 @@ public sealed class BuildingExtractor
                 r.IsDBNull(3) ? null : r.GetInt32(3),
                 r.IsDBNull(4) ? null : r.GetInt32(4),
                 r.IsDBNull(5) ? null : r.GetInt32(5),
-                r.IsDBNull(6) ? null : r.GetInt32(6));
+                r.IsDBNull(6) ? null : r.GetInt32(6),
+                r.IsDBNull(8) ? null : r.GetInt32(8), r.IsDBNull(9) || r.GetInt32(9) == 1004);
             _gwr.Add(p);
             if (!r.IsDBNull(7) && RegisterAge.Of(null, r.GetInt32(7)).Period is var period and not 0) _periods[p.Egid] = period;
             var key = ((int)(p.E / GwrCellSize), (int)(p.N / GwrCellSize));
@@ -271,7 +285,30 @@ public sealed class BuildingExtractor
         if (!space.TryOwner(ox, oy, out var tile)) return;
         var bucket = result[tile];
 
-        var match = FindCadastre(minE, minN, maxE, maxN, cE, cN);
+        var near = new List<GwrPoint>();
+        var match = FindCadastre(minE, minN, maxE, maxN, cE, cN, near);
+        // the nearest record names the solid; what it is comes from the largest building under its roof (#3104)
+        var says = SolidRecord.Of(rings.ConvertAll(r => r.Xyz), match, near, objektart);
+        if (says != match && match != null && says != null)
+        {
+            SpokenFor++;
+            _spokenFor[match.Egid] = says.Egid;
+        }
+        // an old house under the roof keeps the solid old (#3151): its year (or none) and the first period, whatever newer record
+        // speaks for the solid's kind and storeys
+        int? year = says?.Year;
+        bool saysOld = year is > 1 and < SolidRecord.OldBefore || year is null or 0 && _periods.GetValueOrDefault(says?.Egid ?? 0) == SolidRecord.OldPeriod;
+        if (match != null && !saysOld && SolidRecord.OldestUnder(rings.ConvertAll(r => r.Xyz), near, egid => _periods.GetValueOrDefault(egid), out var share) is { } old)
+        {
+            bool made = share >= (SmallPlace?.Invoke(cE, cN) == true ? SolidRecord.OldShareSmallPlace : SolidRecord.OldShare);
+            OldUnderLog?.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{match.Egid},{says?.Egid},{old.Egid},{cE:F0},{cN:F0},{share:F3},{(maxE - minE) * (maxN - minN):F0},{says?.Year},{_periods.GetValueOrDefault(says?.Egid ?? 0)},{(made ? 1 : 0)}"));
+            if (made)
+            {
+                year = old.Year is > 1 ? old.Year : null;
+                if (_oldUnder.Add(match.Egid)) MadeOld++;
+            }
+        }
         // counted here, not per query row: the batch bbox also returns buildings owned by
         // tiles in other batches, which are skipped above and must not dilute the match rate
         Total++;
@@ -338,10 +375,10 @@ public sealed class BuildingExtractor
 
         bucket.Add(new Building
         {
-            Kind = BuildingFormat.Classify(objektart, match?.Gklas, match?.Dwellings),
+            Kind = BuildingFormat.Classify(objektart, says?.Gklas, says?.Dwellings),
             Egid = match?.Egid ?? 0,
-            YearBuilt = (ushort)Math.Clamp(match?.Year ?? 0, 0, ushort.MaxValue),
-            Floors = (byte)Math.Clamp(match?.Floors ?? 0, 0, 255),
+            YearBuilt = (ushort)Math.Clamp(year ?? 0, 0, ushort.MaxValue),
+            Floors = (byte)Math.Clamp(says?.Floors ?? 0, 0, 255),
             MinY = lowY,
             MaxY = highY,
             Triangles = tris,
@@ -355,9 +392,9 @@ public sealed class BuildingExtractor
         tris[w++] = local[index * 3 + 2];
     }
 
-    /// <summary>Nearest GWR point whose coordinates fall inside the building footprint.</summary>
+    /// <summary>The GWR point nearest the middle of the solid's box, of those in it, which are added to <paramref name="near"/>.</summary>
     private GwrPoint? FindCadastre(double minE, double minN, double maxE, double maxN,
-        double cE, double cN)
+        double cE, double cN, List<GwrPoint> near)
     {
         GwrPoint? best = null;
         double bestD2 = double.MaxValue;
@@ -371,6 +408,7 @@ public sealed class BuildingExtractor
                 foreach (var p in list)
                 {
                     if (p.E < minE - 1 || p.E > maxE + 1 || p.N < minN - 1 || p.N > maxN + 1) continue;
+                    near.Add(p);
                     double d2 = (p.E - cE) * (p.E - cE) + (p.N - cN) * (p.N - cN);
                     if (d2 < bestD2) { bestD2 = d2; best = p; }
                 }

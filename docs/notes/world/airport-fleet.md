@@ -24,7 +24,12 @@
   the skin, not plates on it, for the same reason.
 - **Boarding**: `Walkable` types have a cabin (`FleetCabin`: model, deck and seats from one layout) and a `RideKind`
   (`Airliner.KindOf(type)`): the A320 (`AirlineA320`, also for the A20N), the Embraer 175 and the 737-800. Their flight deck is a
-  shut wall and they are not in the vehicle picker. All the others keep their doors shut.
+  shut wall and they are not in the vehicle picker. All the others
+  cannot be entered; the airport's stairs stand at two of their doors, drawn open (`Boarding`, #3154).
+- **Nothing of the outside is in a cabin** (#3097): the fin, the tailplane, the wing's box and the belly's bulge are lofts of
+  `FleetShape.Outside`, drawn by the mesh builder and measured by `FleetTests` against the cabin's room (`Cabin`, `InCabin`). The fin's
+  root goes down into the tail behind the cabin's rear wall only; over the cabin it ends between ceiling and skin. A new walkable
+  type is measured by itself; a new outer part near the cabin goes in `Outside`.
 - **The A320 players fly (`RideKind.A320`, `A320Layout`, its live cockpit) is untouched**: an airline's is this builder's, so that it has
   titles and colours like the others. `FleetTests` holds its row to `A320Layout`'s numbers.
 

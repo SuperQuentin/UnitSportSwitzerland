@@ -3,13 +3,37 @@ using UnitSport.Airports.Terminal;
 
 namespace UnitSport.Airports.People;
 
+/// <summary>How a gate's passengers get to the aircraft and from it.</summary>
+public enum ApronWay : byte
+{
+    /// <summary>Through its bridge; or not at all where a gate without one is shut.</summary>
+    Bridge,
+    /// <summary>Over the apron and up the stairs.</summary>
+    Foot,
+    Bus,
+}
+
+/// <summary>A gate's way with the time it takes.</summary>
+/// <param name="Walk">From the seat to the gate's door on foot, ms.</param>
+public readonly record struct GateWay(ApronWay Way, int Walk)
+{
+    /// <summary>
+    /// How much later than through a bridge an arrival's passengers are at the gate, ms: on foot from the stairs, and by bus, which waits until it is
+    /// full and drives. By rule, for the hall's day is planned before the buses' is; without it the hall had them inside while they still stood in the bus.
+    /// </summary>
+    public int Later => Way switch { ApronWay.Foot => Math.Max(0, Walk - CabinTimes.Walk / 2), ApronWay.Bus => 11 * CrowdFlight.Minute / 2, _ => 0 };
+    public static readonly GateWay Bridged = new(ApronWay.Bridge, CabinTimes.Walk);
+}
+
 /// <summary>One flight as the crowd needs it: its gate in this terminal and its times, milliseconds from the day's start (<see cref="CrowdPlan.When"/>).</summary>
 public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, bool Border)
 {
     /// <summary>What a crowd shows of a flight's passengers: two in five, few enough to draw and enough to fill a gate.</summary>
     public const int SharePercent = 40, Fewest = 4, Most = 90;
 
-    public int People => Math.Clamp(Seats * 85 / 100 * SharePercent / 100, Fewest, Most);
+    public int People => PeopleOf(Seats);
+    /// <summary>How many of an aircraft's passengers are shown, in the terminal and in its cabin alike.</summary>
+    public static int PeopleOf(int seats) => Math.Clamp(seats * 85 / 100 * SharePercent / 100, Fewest, Most);
 
     // departures
     /// <summary>The earlier of the timetable and the truth: what passengers come for.</summary>
@@ -27,6 +51,8 @@ public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, b
     public int FirstBag { get; init; }
     public int LastBag { get; init; }
     public int Belt { get; init; }
+    /// <summary>Its passengers use the second country's part of the terminal (#3027): a departure inside that country, an arrival at a gate there.</summary>
+    public bool Second { get; init; }
     /// <summary>It flies from another building (#2977): the cabin there, of the plan's <see cref="TerminalPlan.Stations"/>; -1 for a flight of this one's own gates (else <see cref="Gate"/> is -1).</summary>
     public int Cabin { get; init; } = -1;
     /// <summary>What the way over there takes a passenger, from the cabin's door here to the gate there.</summary>
@@ -46,7 +72,9 @@ public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, b
     /// The flight in a terminal, by the same rule the boards use: the gate whose stand is the flight's; for one of a dock its passengers
     /// check in for here, the cabin there; else the gate of its name. Null when it is another terminal's, carries no passengers or is cancelled.
     /// </summary>
-    public static CrowdFlight? Of(Flight f, TerminalPlan plan, DateTime start)
+    /// <param name="later">How much later than its doors open an arrival's first passenger can be at a gate (<see cref="GateWay.Later"/>), by the plan's gate; null: at once.</param>
+    /// <param name="came">The flight a departure's aircraft comes as, if its passengers use the same way (<see cref="CabinTimes.Called"/>).</param>
+    public static CrowdFlight? Of(Flight f, TerminalPlan plan, DateTime start, Func<int, int>? later = null, Flight? came = null)
     {
         if (f.Cargo || f.Cancelled) return null;
         if (plan is { Role: TerminalRole.Satellite, Gates.Count: 0, Stations: [{ Way: var over }, ..] })
@@ -64,9 +92,12 @@ public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, b
         {
             Meant = Ms(f.Scheduled < f.Blocks ? f.Scheduled : f.Blocks),
             CheckInOpens = At(FlightEventKind.CheckInOpens), CheckInCloses = At(FlightEventKind.CheckInCloses), GateShown = At(FlightEventKind.GateShown),
-            Boarding = At(FlightEventKind.Boarding), GateClosed = At(FlightEventKind.GateClosed), OffBlocks = At(FlightEventKind.OffBlocks),
+            Boarding = !f.Arrives && gate >= 0 && f.At(FlightEventKind.Boarding) is { } boards && f.At(FlightEventKind.GateClosed) is { } closed
+                ? Ms(CabinTimes.Called(boards, closed, came, later?.Invoke(gate) ?? 0)) : At(FlightEventKind.Boarding),
+            GateClosed = At(FlightEventKind.GateClosed), OffBlocks = At(FlightEventKind.OffBlocks),
             FirstDesk = f.FirstDesk, Desks = f.Desks, Cabin = cabin,
-            DoorsOpen = At(FlightEventKind.DoorsOpen), FirstBag = At(FlightEventKind.FirstBag), LastBag = At(FlightEventKind.LastBag), Belt = f.Belt,
+            DoorsOpen = At(FlightEventKind.DoorsOpen) + (f.Arrives && gate >= 0 ? later?.Invoke(gate) ?? 0 : 0), FirstBag = At(FlightEventKind.FirstBag), LastBag = At(FlightEventKind.LastBag), Belt = f.Belt,
+            Second = f.Arrives ? gate >= 0 && plan.Zones[plan.Gates[gate].Zone].Land != null : plan.Second?.Takes(f.Other.Country) == true,
         };
         int Ms(DateTime at) => (int)Math.Clamp((at - start).TotalMilliseconds, -1e9, 1e9);
         int At(FlightEventKind k) => f.At(k) is { } t ? Ms(t) : 0;

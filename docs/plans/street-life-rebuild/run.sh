@@ -41,7 +41,9 @@ playing() {
 }
 # C4, the leaf network (11 GB at its peak), holds one heavy-run slot of the machine's test guard (tools/lib/guard.sh) while it runs,
 # so no other session's run starts into its memory: guard_lock, not guard_run (whose 10,240 MB cap is below that peak). The slot
-# is taken before the RAM wait and let go when the step ends, stops or waits for a game.
+# is taken before the RAM wait and let go when the step ends, stops or waits for a game, and after 30 min of waiting for RAM
+# within it (then queued for again, behind the others): an idle slot is kept from everyone, and past its 4 h hold the guard
+# would give it away while C4 still thought it held it.
 HEAVY=" C4 "
 source "$W/tools/lib/guard.sh"
 trap guard_unlock EXIT
@@ -57,6 +59,8 @@ sheets() {
 }
 
 ORDER=(F1 C1 F2 F3 F4 F5 C2 C3 C4 C5 C6 X1)
+# SELFTEST=1 (with S= a scratch folder and GAMING_GUARD_DIR= a fake guard): one step, T1, that only waits, to test the stops
+[ -n "${SELFTEST:-}" ] && ORDER=(T1)
 [ -n "${SHORT:-}" ] && ORDER=(F1 C1 F4 F5 C2 C3)
 if [ -n "${FROM:-}" ]; then
   hit=0; for s in "${ORDER[@]}"; do [ "$s" = "$FROM" ] && hit=1; [ $hit = 1 ] && rm -f "$LOGS/$s.done"; done
@@ -65,7 +69,7 @@ fi
 
 # step <name> <GB of free RAM it needs> <command...>
 step() {
-  local name=$1 need=$2 held=0; shift 2
+  local name=$1 need=$2 held=0 since=0; shift 2
   [ -f "$LOGS/$name.done" ] && { say "$name: done earlier"; return 0; }
   [ "$(e_free_gb)" -ge 25 ] || { say "$name: STOPPED, E: has $(e_free_gb) GB free (25 GB needed); free space and rerun"; exit 1; }
   while :; do
@@ -79,14 +83,19 @@ step() {
       say "$name: waiting for a heavy-run slot (bash $W/tools/lib/guard.sh status)"
       GUARD_WHAT="street life rebuild $name, the leaf network (~40 min, 11 GB peak)" guard_lock 43200 14400 \
         || { say "$name: STOPPED, no heavy-run slot within 12 h; rerun"; exit 1; }
-      held=1; say "$name: holds heavy-run slot $GUARD_SLOT"
+      held=1 since=$(date +%s); say "$name: holds heavy-run slot $GUARD_SLOT"
       continue
     fi
     local free; free=$(free_gb)
     [ "${free:-0}" -ge "$need" ] && break
+    if [ $held = 1 ] && [ $(( $(date +%s) - since )) -ge 1800 ]; then
+      say "$name: still not $need GB of free RAM ($free GB) after 30 min in the slot: slot given back, queueing again"
+      guard_unlock; held=0
+      continue
+    fi
     say "$name: waiting for $need GB of free RAM ($free GB free)"; sleep 60
   done
-  say "$name start: $*"
+  say "$name start (E: $(e_free_gb) GB free): $*"
   bash -c "$*" > "$LOGS/$name.log" 2>&1 &
   local pid=$! winpid peak=0 m rc
   winpid=$(cat /proc/$pid/winpid 2>/dev/null)
@@ -105,8 +114,18 @@ step() {
     sleep 10
   done
   wait $pid; rc=$?
+  # a game starting caps project work at 6 GB at once, and a step above that can end before the loop above looks
+  if [ $rc != 0 ]; then
+    sleep 2
+    if playing; then
+      guard_unlock
+      say "$name: ended by a video game's memory limit (exit $rc; nothing marked done)"
+      [ -n "${AUTO_RESUME:-}" ] || exit 75
+      bash "$W/tools/gaming-guard/wait.sh" > /dev/null; step "$name" "$need" "$@"; return
+    fi
+  fi
   guard_unlock
-  say "$name exit $rc, peak ${peak} MB"
+  say "$name exit $rc, peak ${peak} MB, E: $(e_free_gb) GB free"
   [ $rc = 0 ] || { say "STOPPED at $name (exit $rc): read $LOGS/$name.log, fix, rerun"; exit $rc; }
   touch "$LOGS/$name.done"
 }
@@ -129,12 +148,20 @@ for s in "${ORDER[@]}"; do
     F5) step F5 2 "$TP --building-years --gwr '$GWR' --out '$NEW'" ;;
     C2) step C2 6 "$TP --cube-buildings --cube-out '$CNEW' $(sheets) --gwr '$GWR' --settlement-tiles '$NEW' --temp '$GDB' --cube-box $BOX" ;;
     C3) step C3 2 "$TP --cube-addresses --cube-out '$CNEW' --gwr '$GWR' --cube-box $BOX" ;;
-    C4) step C4 12 "$TP --cube-network --cube-out '$CNEW' --cube-temp '$CNEWT' --osm '$NEWT' --block 8 --blocks-parallel ${BLOCKS:-4}" ;;
+    # read when C4's turn comes, so they can be set while the run goes on (bash must not have this file changed under it):
+    # $S/c4.hold (wait while it exists: a check that must pass first), $S/c4.need (GB of free RAM, else 12), $S/c4.env
+    # (environment for the tool, e.g. DOTNET_gcServer=0 DOTNET_GCConserveMemory=7), $S/c4.blocks (else BLOCKS or 4)
+    C4) told=0; while [ -e "$S/c4.hold" ]; do [ $told = 1 ] || say "C4: held until $S/c4.hold is removed ($(cat "$S/c4.hold"))"; told=1; sleep 30; done
+        step C4 "$(cat "$S/c4.need" 2>/dev/null || echo 12)" "$(cat "$S/c4.env" 2>/dev/null) $TP --cube-network --cube-out '$CNEW' --cube-temp '$CNEWT' --osm '$NEWT' --block 8 --blocks-parallel $(cat "$S/c4.blocks" 2>/dev/null || echo ${BLOCKS:-4})" ;;
     C5) step C5 4 "$TP --cube-cover-network --cube-out '$CNEW'" ;;
     C6) step C6 4 "$TP --cube-trees --cube-out '$CNEW' --tlm '$GPKG'" ;;
     # the names read by the road stage ("no street_names.tsv" would mean guessed names again); every section of every leaf is
     # read back by the runbook's compare
+    T1) step T1 0 "${T1CMD:-sleep 600}" ;;
     X1) step X1 2 "grep 'official street names (#2771): [0-9,]* named lines' '$LOGS/C4.log'" ;;
   esac
 done
+# #3105: the merged solids told by the largest building in them (0 for a town would mean the record rule did not run)
+[ -f "$LOGS/C2.log" ] && say "C2: $(grep -o '[0-9]* told by a larger building in them' "$LOGS/C2.log" | awk '{n += $1} END {print n + 0}') solids told by a larger building in them ($(grep -c 'told by a larger building' "$LOGS/C2.log") lines)"
+[ -f "$LOGS/C2.log" ] && say "C2: $(grep -o '[0-9,]* kept old by a house from before 1919' "$LOGS/C2.log" | tr -d , | awk '{n += $1} END {print n + 0}') solids kept old by a house from before 1919 under them (#3151); place size: $(grep -o '[0-9,]* of [0-9,]* city cells under' "$LOGS/C2.log" | tr -d , | awk '{a += $1; b += $3} END {print a + 0 " of " b + 0}') city cells in small places read as villages (#3141)"
 say "ALL DONE${SHORT:+ (short)}: next, compare, check-release.sh and the other checks of the runbook, then swap.sh after the user's yes"

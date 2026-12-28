@@ -379,10 +379,11 @@ public static partial class InteriorMeshBuilder
     }
 
     /// <summary>One leaf of the gate's door to a bridge, from its shut edge at x 0 outward: glass in a frame.</summary>
-    public static BridgeMesh BridgeGateLeaf()
+    public static BridgeMesh BridgeGateLeaf(float w = GateLeaf, float tall = BridgeSize.Room + 0.03f)
     {
         var s = new BridgeScratch();
-        const float w = GateLeaf, h = BridgeSize.Room + 0.03f, t = 0.02f;
+        const float t = 0.02f;
+        float h = tall;
         void Bar(float x0, float y0, float x1, float y1) => s.Box(Transform3D.Identity, new(x0, y0, -t), new(x1, y1, t), TermFrame * 1.3f);
         Bar(0.004f, 0.01f, 0.06f, h);
         Bar(w - 0.06f, 0.01f, w, h);

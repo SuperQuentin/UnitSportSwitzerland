@@ -400,21 +400,23 @@ public partial class BrManager
 
     private void OnLocalDowned(long attacker) => RpcId(1, MethodName.ReportDowned, attacker);
 
-    /// <summary>Holding Interact over a downed team-mate: after <see cref="ReviveSeconds"/>, ask the server.</summary>
-    private void ReviveTick(FootPlayer? me, double delta)
+    /// <summary>A downed team-mate within reach, whom holding Interact would revive.</summary>
+    public bool DownedMateAtHand(FootPlayer me) => DownedMate(me).Peer != 0;
+
+    private (long Peer, string Name) DownedMate(FootPlayer me)
     {
-        long target = 0;
-        string name = "";
-        if (InMatch && MeAlive && me is { Downed: false } && _state.Phase == BrPhase.Playing
-            && (ForceInteract || PlayerInput.Held(PlayerInput.InteractMount)))
+        if (InMatch && MeAlive && me is { Downed: false } && _state.Phase == BrPhase.Playing)
             foreach (var m in _state.MatesOf(Me))
                 if (m is { Alive: true, Downed: true } && GetNodeOrNull<FootPlayer>("../Players/" + PlayerReplication.NodeName(m.Peer)) is { } body
                     && body.GlobalPosition.DistanceTo(me.GlobalPosition) <= ReviveReach)
-                {
-                    target = m.Peer;
-                    name = m.Name;
-                    break;
-                }
+                    return (m.Peer, m.Name);
+        return (0, "");
+    }
+
+    /// <summary>Holding Interact over a downed team-mate: after <see cref="ReviveSeconds"/>, ask the server.</summary>
+    private void ReviveTick(FootPlayer? me, double delta)
+    {
+        var (target, name) = me != null && (ForceInteract || PlayerInput.Held(PlayerInput.InteractMount)) ? DownedMate(me) : (0L, "");
         if (target == 0 || target != _reviveTarget)
         {
             _reviveTarget = target;

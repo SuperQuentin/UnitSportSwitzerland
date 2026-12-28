@@ -329,17 +329,31 @@ public sealed class ServiceRoads
     /// <param name="half">How wide the forecourt is to either side.</param>
     public void Join(RampPose from, float half, float most = 160)
     {
+        if (Joins(from, half, most)) Clearances();
+    }
+
+    /// <summary>The same for many at once, which costs as much as for one.</summary>
+    public void Join(IReadOnlyList<RampPose> from, float half, float most = 160)
+    {
+        bool any = false;
+        foreach (var f in from) any |= Joins(f, half, most);
+        if (any) Clearances();
+    }
+
+    private bool Joins(RampPose from, float half, float most)
+    {
         // straight out first, then to the nearest pavement
         var at = from.Move(24).At;
         int best = -1;
         float near = most * most;
-        for (int i = 0; i < _kind.Length; i++)
-            if (_kind[i] is Apron or Taxiway && !_shut[i] && Middle(i).DistanceSquaredTo(at) is var d && d < near) (best, near) = (i, d);
-        if (best < 0) return;
+        for (int y = Math.Max(0, Y(at.Y - most)); y <= Math.Min(_h - 1, Y(at.Y + most)); y++)
+            for (int x = Math.Max(0, X(at.X - most)), i = y * _w + x; x <= Math.Min(_w - 1, X(at.X + most)); x++, i++)
+                if (_kind[i] is Apron or Taxiway && !_shut[i] && Middle(i).DistanceSquaredTo(at) is var d && d < near) (best, near) = (i, d);
+        if (best < 0) return false;
         void Open(Vector2 a, Vector2 b, float wide) => Along(new SitePoint(a.X, a.Y), new SitePoint(b.X, b.Y), wide, c => { if (_kind[c] == None) _kind[c] = Apron; });
         for (float x = -half; x <= half + 0.1f; x += MathF.Max(1, half / 3)) Open(from.Move(0, x).At, from.Move(24, x).At, 5);
         Open(at, Middle(best), 9);
-        Clearances();
+        return true;
     }
 
     /// <summary>What a vehicle would stand in or pass through; null: nothing. <paramref name="but"/>: a stand whose aircraft is looked at by who asks.</summary>
@@ -629,12 +643,12 @@ public sealed class ServiceRoads
             var (y, x) = Math.DivRem(i, _w);
             int gone = steps[i].Cost;
             if (f > gone + Left(x, y)) continue;
-            for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++)
+            int x0 = x == 0 ? 0 : -1, x1 = x == _w - 1 ? 0 : 1, y1 = y == _h - 1 ? 0 : 1;
+            for (int dy = y == 0 ? 0 : -1; dy <= y1; dy++)
+                for (int dx = x0, row = i + dy * _w; dx <= x1; dx++)
                 {
-                    if (dx == 0 && dy == 0 || x + dx < 0 || y + dy < 0 || x + dx >= _w || y + dy >= _h) continue;
-                    int j = i + dy * _w + dx, price = prices[j];
-                    if (price == 0) continue;
+                    int j = row + dx, price = prices[j];
+                    if (price == 0 || j == i) continue;
                     int cost = gone + (dx != 0 && dy != 0 ? price * 14 / 10 : price);
                     ref var step = ref steps[j];
                     if (step.Seen == _round && step.Cost <= cost) continue;
@@ -850,14 +864,15 @@ public sealed class ServiceRoads
             return least == int.MaxValue ? float.MaxValue : least * Cell / 10;
         }
         if (Round(from.At) == float.MaxValue) return null;
-        bool Passes(RampPose p, Vector2 ahead, RampArc a)
+        bool Passes(in RampPose p, Vector2 ahead, in RampArc a)
         {
             int k = Math.Max(1, (int)MathF.Ceiling(a.Length / 1.5f));
             for (int i = 1; i <= k; i++) if (!free(p.Drive(a.Length * i / k, a.Bend, ahead, out var there), there)) return false;
             return true;
         }
         var nodes = new List<(RampPose Pose, float Cost, int From, RampArc Arc)> { (from, 0, -1, default) };
-        var best = new Dictionary<(int, int, int), float>();
+        // (a place of 2 m and a heading of 15 degrees in one number)
+        var best = new Dictionary<long, float>(1024);
         _open.Clear();
         _open.Add(0, 0);
         ReadOnlySpan<float> bends = [0, 1 / size.Turn, -1 / size.Turn, 0.4f / size.Turn, -0.4f / size.Turn];
@@ -881,10 +896,10 @@ public sealed class ServiceRoads
             foreach (float bend in bends)
             {
                 var arc = new RampArc(step, bend, 1);
-                var p = n.Pose.Drive(step, bend, ahead, out _);
+                var p = n.Pose.Drive(step, bend, ahead, out var there);
                 float cost = n.Cost + step + (bend != n.Arc.Bend ? 1 : 0);
-                var key = ((int)MathF.Floor(p.At.X / 2), (int)MathF.Floor(p.At.Y / 2), (int)MathF.Floor((p.Heading / MathF.Tau + 1) * 24 + 0.5f) % 24);
-                if (best.TryGetValue(key, out float had) && had <= cost + 0.1f || !Passes(n.Pose, ahead, arc)) continue;
+                long key = ((long)(int)MathF.Floor(p.At.X / 2) << 32 | (uint)(int)MathF.Floor(p.At.Y / 2)) * 24 + (int)MathF.Floor((p.Heading / MathF.Tau + 1) * 24 + 0.5f) % 24;
+                if (best.TryGetValue(key, out float had) && had <= cost + 0.1f || !free(n.Pose.Drive(step / 2, bend, ahead, out var half1), half1) || !free(p, there)) continue;
                 best[key] = cost;
                 nodes.Add((p, cost, at, arc));
                 float round = Round(p.At);

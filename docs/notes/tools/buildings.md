@@ -17,3 +17,19 @@
   corner stays** (`SolidStrays`, #2938): distance alone cut the roofs of long buildings (Zurich airport's Dock A lost nearly all of
   it, its cargo hall 5,900 m2); over 103 sheets every real roof is joined and no stray face is. A whole solid that is
   consistently off (164 m in one Geneva batch) is not stray — re-seating is what fixes that.
+
+- **Which register building tells what a solid is** (`SolidRecord`, #3104): the record nearest the middle of the solid's box names
+  it (its EGID, the key of custom interiors, homes and saved doors, does not change). Its kind, storeys, year and period are those of the
+  largest standing record (GAREA x the roof's height over its point) under the solid's own roof, where that is at least 1.5 times
+  the naming one, a quarter of the solid's plan, and its storeys fit the wall (2.2-5 m each); storeys over 6.5 m of the whole solid (a tower, a street down a slope) are left at 0 for the game to count. A garage, an annex or a barn never
+  speaks for a block, nor a works for one with windows. A naming record that is not under the roof (a box is not a footprint), or
+  not standing (GSTAT), gives way to whoever is, but a solid with windows only to a works or a barn that covers 60 % of its plan (never to a garage built where the house still drawn stood). What the source names itself (churches, tanks, glasshouses) stays. On the built
+  map's 86,520 solids 2,648 are told by another, 923 of them blank or a hall before. So **a solid's EGID need not be the building
+  its kind and storeys come from**. `--building-years` (the flat tiles' refresh) goes by the EGID and puts the naming record's year back.
+- **An old house under a merged roof keeps the solid old** (`SolidRecord.OldestUnder`, #3151): where standing dwellings from before
+  1919 (GBAUJ, or GBAUP 8011; no garage, annex, barn or works) cover at least half of the register footprint (GAREA) of every standing
+  record under the solid's roof, or 35 % in a small place (under `Settlement.TownFromDwellings` within 1 km, #3142), the solid takes
+  the oldest one's year (or none) and period 8011; its kind and storeys stay #3104's. Otherwise the old house left no trace on the
+  leaf: the game's 60 m old-core guard (`BuildingAges`) never saw it, and the register's periods dated Saillon's, Riddes' and
+  Hermance's old rows newer. The C2 log counts them ("kept old by a house from before 1919 under them");
+  `UNITSPORT_OLDUNDER_CSV=<file>` writes every candidate with its share.

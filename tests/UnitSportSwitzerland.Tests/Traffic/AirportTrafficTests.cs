@@ -1,4 +1,5 @@
 using System.Reflection;
+using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Airfield;
 using UnitSport.Airports.Bridges;
@@ -6,6 +7,7 @@ using UnitSport.Airports.Traffic;
 using UnitSport.Terrain.Fixture;
 using UnitSport.Terrain.Format.Airports;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace UnitSportSwitzerland.Tests.Traffic;
 
@@ -13,7 +15,7 @@ namespace UnitSportSwitzerland.Tests.Traffic;
 /// Air traffic's core (#2606), replayed without the engine on the test world's airport and on London (YXU)'s real network: nobody
 /// touches anybody, nobody is stuck, flights keep their times, and what stands in the way is waited for.
 /// </summary>
-public class AirportTrafficTests
+public partial class AirportTrafficTests(ITestOutputHelper log)
 {
     private static readonly List<Obstacle> Nothing = [];
 
@@ -40,7 +42,7 @@ public class AirportTrafficTests
         var fac = SiteFacilities.Of(site, lib.Airports.FirstOrDefault(a => a.Icao == site.Code))!;
         lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
         var book = lib.Book(fac.Airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(start), []))!;
-        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Standing = fac.Standing, Wind = wind, BridgeTime = Bridged(icao).Seconds, Posts = Bridged(icao).Posts };
+        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Standing = fac.Standing, Wind = wind, BridgeTime = Bridged(icao).Seconds, StairsRoom = Bridged(icao).RoomForStairs, Posts = Bridged(icao).Posts };
         if (reset) t.Reset(start);
         return new Field { Facilities = fac, Book = book, Traffic = t };
     }
@@ -48,7 +50,7 @@ public class AirportTrafficTests
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<SiteBridges>> Bridges = new();
     private static SiteBridges Bridged(string icao) => Bridges.GetOrAdd(icao, i => new Lazy<SiteBridges>(() => SiteBridges.Of(Site(i)))).Value;
 
-    private static DateTime At(int hour, int minute = 0) => new(2027, 7, 15, hour, minute, 0, DateTimeKind.Utc);
+    private static DateTime At(int hour, int minute = 0, int second = 0) => new(2027, 7, 15, hour, minute, second, DateTimeKind.Utc);
 
     /// <summary>Runs on, checking at every second what must always hold; returns what was said.</summary>
     private static List<TrafficEvent> Run(Field f, double minutes, Func<DateTime, IReadOnlyList<Obstacle>>? obstacles = null, double longestStop = 600)
@@ -71,6 +73,9 @@ public class AirportTrafficTests
                     if (a.Phase != TrafficPhase.Parked) Assert.True(bridge.Away(clock, takes), $"{now:HH:mm:ss} #{a.Number} {a.Phase} with the bridge of stand {a.Stand.Id} still out");
                     Assert.Equal(a.Phase == TrafficPhase.Parked && bridge.Docked(clock, takes), (a.Look(now) & TrafficLook.FrontDoor) != 0);
                 }
+                // no bridge reaches it: people use both doors (#3154)
+                else if (a.Phase == TrafficPhase.Parked && a.Look(now) is var look && (look & TrafficLook.DoorsOpen) != 0)
+                    Assert.Equal(Bridged(f.Facilities.Airport.Icao) is var its && its.Seconds(a.Stand.Id, a.Frame) == null && its.RoomForStairs(a.Stand.Id, a.Frame), (look & TrafficLook.FrontDoor) != 0);
                 if (had.TryGetValue(a.Number, out var q))
                 {
                     double moved = Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.H - q.H) * (p.H - q.H));
@@ -271,6 +276,27 @@ public class AirportTrafficTests
         var late = Open("LSXX", a.Traffic.Now);
         string[] Moving(Field f) => [.. f.Traffic.Aircraft.Where(x => x.Rail != null && x.Phase != TrafficPhase.Climb).Select(x => x.Flight!.Id).Order()];
         Assert.Equal(Moving(a), Moving(late));
+    }
+
+    /// <summary>A full airport: whoever finds its stand taken and no other free waits or does without, and all the others go on.</summary>
+    [Theory]
+    [InlineData("LSXX", 6, 14)]
+    [InlineData("LSGG", 5, 8)]
+    public void With_no_other_stand_free_it_still_runs(string icao, int from, int hours)
+    {
+        var open = Open(icao, At(from), reset: false);
+        var t = new AirportTraffic(open.Facilities.Map, new BookSource(open.Book))
+            { Usable = new HashSet<string>(), Standing = open.Facilities.Standing, BridgeTime = Bridged(icao).Seconds, StairsRoom = Bridged(icao).RoomForStairs, Posts = Bridged(icao).Posts };
+        t.Reset(At(from));
+        int gone = 0;
+        // somebody stands in the way of one that taxies for a while, so that stands stay taken
+        for (var end = At(from + hours); t.Now < end;)
+        {
+            var now = t.Now.AddSeconds(0.5);
+            t.Step(now, now.Minute < 25 && t.Aircraft.FirstOrDefault(a => a.Phase == TrafficPhase.TaxiOut) is { } a ? [new Obstacle(a.Pose.X + Math.Sin(a.Pose.Heading) * 40, a.Pose.Y + Math.Cos(a.Pose.Heading) * 40, 1, true)] : Nothing);
+            gone += t.Drain().Count(e => e.Kind == TrafficEventKind.Airborne);
+        }
+        Assert.True(gone > 0);
     }
 
     [Fact]
@@ -731,4 +757,119 @@ public class AirportTrafficTests
         }
         Assert.True(most > 4, "never blows");
     }
+
+    // ---- one that comes from elsewhere with a player aboard (#2935) -----------------------------------
+
+    [Theory]
+    [InlineData("LSXX")]
+    [InlineData("CYXU")]
+    public void One_that_comes_with_somebody_aboard_is_given_a_landing_and_a_stand(string icao)
+    {
+        var f = Open(icao, At(14));
+        var kind = AircraftKind.Of("A320");
+        var its = f.Book.Between(At(14), At(14).AddHours(20)).First(x => x is { Arrives: true, Cancelled: false, Stand: not null } && !x.Cargo && x.Blocks > At(14, 40)) with { Aircraft = kind };
+        // it can be there half an hour from now at the soonest
+        var reach = At(14, 30);
+        var coming = new Expected(7, kind, its, (_, _, _) => reach, At(14, 5));
+        int? number = null;
+        Slot slot = default;
+        for (var t = At(14); t < At(14, 28); t = t.AddSeconds(30))
+        {
+            f.Traffic.Expect([coming]);
+            Run(f, 0.5);
+            if (f.Traffic.Slots() is not { Count: > 0 } given) continue;
+            Assert.Null(number);
+            Assert.True(t >= At(14, 4, 30), "too early");
+            slot = Assert.Single(given);
+            number = slot.Number;
+        }
+        Assert.NotNull(number);
+        Assert.Equal(7, slot.Id);
+        Assert.InRange((slot.At - reach).TotalMinutes, 1, 20);
+        // held there for it, unseen, until it comes; and then it lands, taxies in and stands there
+        var a = f.Traffic.Aircraft.Single(x => x.Number == number);
+        Assert.Equal(slot.Pose, a.Pose);
+        while (f.Traffic.Now < slot.At) { f.Traffic.Expect([coming]); f.Traffic.Step(f.Traffic.Now.AddSeconds(0.5), Nothing); Assert.True(a.S < 60); }
+        Assert.Equal(slot.At, f.Traffic.Now);
+        Assert.Equal(0, a.S, 6);
+        f.Traffic.Expect([]);
+        var said = Run(f, 25);
+        Assert.Equal(TrafficPhase.Parked, a.Phase);
+        Assert.Single(said, e => e.Kind == TrafficEventKind.OnBlocks && e.Aircraft == number);
+        // the plan's own never came
+        Assert.Single(f.Traffic.Aircraft, x => x.Arrival?.Id == its.Id);
+    }
+
+    [Fact]
+    public void One_that_cannot_make_it_gets_another_landing_and_one_that_no_longer_comes_none()
+    {
+        var f = Open("CYXU", At(14));
+        var kind = AircraftKind.Of("A320");
+        var its = f.Book.Between(At(14), At(14).AddHours(20)).First(x => x is { Arrives: true, Cancelled: false, Stand: not null } && x.Blocks > At(14, 40)) with { Aircraft = kind };
+        var coming = new Expected(1, kind, its, (_, _, _) => At(14, 20), At(14));
+        f.Traffic.Expect([coming]);
+        Run(f, 1);
+        var first = Assert.Single(f.Traffic.Slots());
+        f.Traffic.Expect([coming with { NotBefore = first.At.AddMinutes(4) }]);
+        Run(f, 1);
+        var second = Assert.Single(f.Traffic.Slots());
+        Assert.True(second.At >= first.At.AddMinutes(4));
+        Assert.DoesNotContain(f.Traffic.Aircraft, a => a.Number == first.Number);
+        f.Traffic.Expect([]);
+        Assert.DoesNotContain(f.Traffic.Aircraft, a => a.Number == second.Number);
+    }
+
+    /// <summary>
+    /// The quick tier's hour check wants a flight in, a pushback, a take-off and, near the player (who starts on the course's own start), an
+    /// aircraft one can walk into: only those get a body. From 12:00 for twenty minutes it had none of them, on any PC (#3148): the test airport is quiet then. Set up here as the game does
+    /// it, with what stays parked there: that takes four of its stands and changes its timetable.
+    /// </summary>
+    [Theory]
+    [Trait("Reads", "Repo")]
+    [InlineData(90)]
+    [InlineData(270)]
+    public void The_quick_check_has_flights_to_look_at(double windFrom)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
+        string row = File.ReadLines(Path.Combine(dir!.FullName, "tools", "lib", "checkmap.txt")).Single(l => l.Contains("--airtrafficcheck hour"));
+        double Arg(string name) => double.Parse(row.Split(name + " ")[1].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains("--date 2027-07-15", row);
+        DateTime start = At(0).AddHours(Arg("--time") - 2), end = start.AddMinutes(Arg("--minutes"));   // Swiss summer time
+
+        var place = CoursePlace.Flat(2583250, 1113250);   // SpawnPoint's
+        var site = FixtureAirport.Site(place);
+        var all = FixtureAirport.Plan(place).Airports.Single().Stands;
+        var stay = all.Where(s => s.Use != UnitSport.Terrain.Format.StandUse.Airliner).Concat(all.Where(s => s.Use == UnitSport.Terrain.Format.StandUse.Airliner).Take(1)).ToList();
+        var bridges = SiteBridges.Of(site);
+        var fac = SiteFacilities.Of(site, null, new ParkedAircraft(site, stay, bridges.ByStand.Keys.ToHashSet()), bridges)!;
+        Assert.Equal(7, fac.Usable.Count);   // what the game says as it loads it
+        var lib = new FlightLibrary(FlightLibrary.Recorded(Assembly.GetExecutingAssembly()));
+        lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
+        var book = lib.Book(fac.Airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(start), []))!;
+        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Standing = fac.Standing, Wind = _ => (windFrom, 8), BridgeTime = bridges.Seconds, Posts = bridges.Posts };
+        t.Reset(start);
+        log.WriteLine($"{t.Aircraft.Count} aircraft at {start:HH:mm} UTC");
+        var spawn = site.FromGeo(all[0].Place.LatDeg, all[0].Place.LonDeg);   // (metres east and north: the start is as far from this stand as its notation says)
+        spawn = new SitePoint(spawn.X + place.StartE - all[0].E, spawn.Y + place.StartN - all[0].N);
+        var said = new List<TrafficEvent>();
+        bool near = false;
+        while (t.Now < end)
+        {
+            t.Step(t.Now.AddSeconds(0.5), Nothing);
+            said.AddRange(t.Drain());
+            near |= t.Aircraft.Any(a => a.V < 1 && a.Pose.H < 1 && new SitePoint(a.Pose.X, a.Pose.Y).DistanceTo(spawn) < 130 && WalkedInto(a));   // (a body is there within 150 m)
+        }
+        foreach (var e in said) log.WriteLine($"{e}");
+        foreach (var kind in new[] { TrafficEventKind.OnBlocks, TrafficEventKind.Pushback, TrafficEventKind.Airborne }) Assert.Contains(said, e => e.Kind == kind);
+        Assert.True(near, "nothing near the player that one can walk into");
+        // the check's own question: whoever is due till a quarter of an hour before its end has come or left
+        DateTime from = start.AddMinutes(1), to = end.AddMinutes(-15);
+        var due = book.Between(from, to).Where(x => x.Blocks > from && x.Blocks < to && x is { Stand: not null, Cancelled: false }).ToList();
+        Assert.NotEmpty(due);
+        foreach (var x in due) Assert.Contains(said, e => e.Flight == x.Id && e.Kind == (x.Direction == FlightDirection.Arrival ? TrafficEventKind.OnBlocks : TrafficEventKind.Pushback));
+    }
+
+    /// <summary>The types with a cabin (<c>Airliner.KindOf</c>, which needs the engine).</summary>
+    private static bool WalkedInto(TrafficAircraft a) => AircraftTypes.For(a.Kind).Code is "A320" or "E75S" or "B738";
 }

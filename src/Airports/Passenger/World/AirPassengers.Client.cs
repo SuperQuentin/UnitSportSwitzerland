@@ -30,7 +30,7 @@ public partial class AirPassengers
     private readonly Dictionary<string, (HeldKind Kind, List<HeldStack> Stacks)> _handed = [];
     private List<string> _got = [];
     private double _look;
-    private bool _down, _told, _print;
+    private bool _down, _told, _print, _flies;
     // the last step in a terminal, to see it go through an arch
     private TerminalPlan? _stepIn;
     private (int Level, Vector2 At) _step;
@@ -40,6 +40,7 @@ public partial class AirPassengers
     {
         if (!Bank.Scratch) JsonStore.Read(GotFile, json => _got = System.Text.Json.JsonSerializer.Deserialize<List<string>>(json) ?? []);
         AddChild(_ui = new PassengerUi(this) { Name = "PassengerUi" });
+        AddChild(_travel = new PassengerTravelUi(this) { Name = "PassengerTravelUi" });
     }
 
     private void StepClient(double delta)
@@ -50,6 +51,7 @@ public partial class AirPassengers
         if ((_look -= delta) > 0) return;
         _look = 0.25;
         At = PassengerPlaces.Of(p);
+        _bound = p.Sitting && Record.Step is not (PassengerStep.Flying or PassengerStep.Arrived) ? BoundFor(p) : null;
         bool down = p.KnockedOut;
         if (down && !_down && Record.Held.Count > 0) Request(PassengerAsk.Down);
         _down = down;
@@ -65,23 +67,26 @@ public partial class AirPassengers
     /// <summary>What comes next, said once when it changes; and a word to who goes out to the aircraft without a pass read.</summary>
     private void Look(FootPlayer p)
     {
-        if (At.Place is PassengerPlace.Apron or PassengerPlace.Aboard && _was == PassengerPlace.Airside && Record.Step != PassengerStep.Boarded)
+        if (At.Place is PassengerPlace.Apron or PassengerPlace.Aboard && _was == PassengerPlace.Airside && Record.Step < PassengerStep.Boarded)
             ItemController.Instance?.Toast(Record.HasPass ? "The gate has not read your boarding pass." : "You have no boarding pass. Nobody stops you.");
         if (At.Place != PassengerPlace.Unknown) _was = At.Place;
         var f = Flight;
         var next = Record.Travels && Record.Step != PassengerStep.Arrived && AirportFlights.Book(Record.Airport) == null ? Next
             : PassengerRules.Next(Record, f, At.Place, AtGate(f), p.Sitting && At.Place == PassengerPlace.Aboard, AirportFlights.Now);
-        bool changed = next != Next || !_told;
+        bool off = Record.Step == PassengerStep.Flying && !_flies;
+        _flies = Record.Step == PassengerStep.Flying;
+        bool changed = next != Next || !_told || off;
         var stop = StopOf();
         if (stop != _stop) { (_stopWas, _stop) = (_stop, stop); changed = true; }
+        changed |= BusLook(p, next);
         (Next, _told) = (next, true);
         if (changed) { _guide = true; Changed?.Invoke(); }
         // one line for both: an answer (what security keeps) is read before the way on is said
         if (!_guide || GameClock.Now < _wordUntil) return;
         _guide = false;
-        if (!Record.Travels || next is PassengerNext.Missed or PassengerNext.Fly) return;
+        if (!Record.Travels || next is PassengerNext.Missed || next == PassengerNext.Fly && !_flies) return;
         _guidedAt = GameClock.Now;
-        ItemController.Instance?.Toast(NextText);
+        ItemController.Instance?.Toast(_flies ? $"The doors are shut. {NextText}" : NextText);
     }
 
     public Flight? Flight => FlightOf(Record);
@@ -113,8 +118,10 @@ public partial class AirPassengers
                 PassengerNext.GoToGate => $"Follow the signs to gate {gate}. Boarding {Local(FlightEventKind.Boarding)}.",
                 PassengerNext.WaitAtGate => $"This is your gate. Boarding is called at {Local(FlightEventKind.Boarding)}.",
                 PassengerNext.ShowPass => $"Boarding: show your pass at the reader of gate {gate}.",
+                PassengerNext.GoAboard or PassengerNext.GoOut when _busWord.Length > 0 => _busWord,
                 PassengerNext.GoAboard => $"Go through the gate to the aircraft. Your seat is {Record.SeatName}.",
                 PassengerNext.Sit => $"Find your seat, {Record.SeatName}: {(Record.SeatName.Length > 0 ? $"row {Record.SeatName[..^1]} from the front" : "any free one")}.",
+                PassengerNext.Fly when Record.Step == PassengerStep.Flying => $"To {Record.City}{LandsText}.",
                 PassengerNext.Fly => "Seated. Have a good flight.",
                 PassengerNext.GoOut => ArrivalRules.Say(_stop, _stopWas, Record.City, BeltNumber),
                 _ => "The gate has closed. Another ticket is free.",
@@ -133,6 +140,7 @@ public partial class AirPassengers
             PassengerAsk.CheckIn or PassengerAsk.AnotherSeat => $"Checked in: seat {r.SeatName}.",
             PassengerAsk.ReadPass => $"Welcome aboard. Seat {r.SeatName}.",
             PassengerAsk.GiveUp => "The ticket is given back.",
+            PassengerAsk.NoGround => "This game has no ground at the destination: back at the airport you left from.",
             PassengerAsk.TakeBag => "",   // (what comes back is said as it comes)
             _ => "",
         },
@@ -184,6 +192,7 @@ public partial class AirPassengers
     private void TakeAnswer(PassengerAsk what, PassengerAnswer answer)
     {
         if (what == PassengerAsk.Down) return;
+        if (what == PassengerAsk.NoGround && answer != PassengerAnswer.Ok) _noGround = false;
         if (answer == PassengerAnswer.Ok && _print && what is PassengerAsk.CheckIn or PassengerAsk.AnotherSeat && answer == PassengerAnswer.Ok) Print();
         if (what != PassengerAsk.Buy) _print = false;
         Tell(Say(what, answer, Record));
@@ -259,11 +268,12 @@ public partial class AirPassengers
         if (!PassengerPlaces.AboardAircraft(p.DeckOn)) return false;
         if (Instance is not { } me) return false;
         if (TransitService.Instance?.IsTransit(p.DeckOn) != true) { PassengerService.Say("One moment."); return true; }
-        if (PassengerPlaces.FlightOf(p.DeckOn) is not var (_, flight, seats)) return false;
+        if (PassengerPlaces.CabinOf(p.DeckOn) is not var (crowd, seats)) return false;
         if (seat < SeatPlan.First) { PassengerService.Say("That is the crew's place."); return true; }
         var r = me._me() == p ? me.Record : me.Authority ? me.RecordOf(p) : new PassengerRecord();
         int row = seats.Row(seat);
-        if (r.HasPass && r.Flight == flight.Id && seats.Has(r.Seat))
+        // (on the way no airport has the flight: the pass is still for the seat in it)
+        if (r.HasPass && (r.Step == PassengerStep.Flying || PassengerPlaces.FlightOf(p.DeckOn) is var (_, flight, _) && r.Flight == flight.Id) && seats.Has(r.Seat))
         {
             int own = seats.Row(r.Seat);
             if (own == row) { seat = r.Seat; return false; }
@@ -271,8 +281,11 @@ public partial class AirPassengers
             return true;
         }
         // no pass for this flight: any seat of the row that is nobody's
-        seat = SeatPlan.First + row * seats.Across + Random.Shared.Next(seats.Across);
-        return false;
+        int first = SeatPlan.First + row * seats.Across, from = Random.Shared.Next(seats.Across);
+        for (int k = 0; k < seats.Across; k++)
+            if (first + (from + k) % seats.Across is var s && !crowd.Has(s)) { seat = s; return false; }
+        PassengerService.Say("This row is full.");
+        return true;
     }
 
     /// <summary>What E at a seat says aboard an airport's aircraft; null elsewhere.</summary>

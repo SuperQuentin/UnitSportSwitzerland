@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Before any swap: an older release loads the staged files (docs/plans/street-life-rebuild.md, check 5).
 #   REL=<unzipped release folder> bash check-release.sh
-# v0.294.0 (Dec 24, has #2726's v2 addresses) must load the staged flat tiles and leaves without an error: it skips the
+# v0.294.0 (Dec 24, has #2726's v2 addresses) must load the staged leaves (and today's flat tiles) without an error: it skips the
 # leaf sections 13 and 14 and the road tiles' SNAM. v0.293.0 and older refuse the v2 .adr files, as #2726 says: run it
 # with REL=<v0.293.0> EXPECT=refuse to see that refusal in the log, and tell the user.
 # Get the release (a 280 MB download: only with the user's OK):
@@ -35,7 +35,9 @@ run() {
   guard_run 900 "$log" "$EXE" --resolution 640x360 --audio-driver Dummy "${PATHARG[@]}" -- --chunks "$D/terrain_chunks" --at "$at" --origin "$at" "$@" \
     --date 2027-07-15 --time 11 --occasion none --weather clear --traffic 0 --walkers 0 --shot-queue "$q" < /dev/null
   local rc=$? bad
-  bad=$(grep -icE "error|exception|unsupported|unknown version|refus" "$log")
+  # Godot's own leak report at quit (RIDs, shaders, pages, resources "at exit") and the NPC talk tally ("refused 0") are not load errors
+  bad=$(grep -iE "error|exception|unsupported|unknown version|refus" "$log" | grep -vicE "at exit|never freed|^\[npc-talk\]")
+  [ $rc = 137 ] && grep -q "^\[guard\] only .* free" "$log" && echo "[release] $name: the guard stopped it for lack of RAM: rerun it when more is free"
   if [ "$EXPECT" = load ]; then
     if [ $rc = 0 ] && [ -f "$O/$name.png" ] && [ "$bad" = 0 ]; then echo "[release] $name: PASS"
     else echo "[release] $name: FAIL (rc $rc, picture $( [ -f "$O/$name.png" ] && echo yes || echo no ), $bad error lines in $log)"; fail=1; fi

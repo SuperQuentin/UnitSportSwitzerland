@@ -83,7 +83,7 @@ def preview(t, path, sound=None):
 
 
 def parts(has):
-    return " ".join(n for b, n in ((1, "body"), (8, "body made up"), (2, "lips"), (4, "stage")) if has & b) or "nothing kept"
+    return " ".join(n for b, n in ((1, "body"), (8, "body made up"), (2, "lips"), (4, "stage"), (16, "microphone L"), (32, "microphone R")) if has & b) or "nothing kept"
 
 
 def sheet(t, path):
@@ -98,7 +98,7 @@ def sheet(t, path):
             d.rectangle((X(a), 8 + r * 20, max(X(a) + 1, X(b) - 1), 22 + r * 20), colour)
     for i in np.flatnonzero(np.diff(t["shot"])):
         d.line((X(i + 1), 66, X(i + 1), 72), (150, 150, 150))
-    kept = np.flatnonzero(t["has"])
+    kept = np.flatnonzero(t["has"] & 15)
     if not len(kept):
         img.save(path, quality=88)
         return

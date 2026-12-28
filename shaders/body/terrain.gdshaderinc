@@ -121,7 +121,7 @@ instance uniform float facet_m = 1.0;
 // eye stood still and shimmering as it moved. Where a triangle is smaller than a pixel these are what the pixel shows.
 varying flat vec4 flat_colour;
 varying flat vec3 flat_smooth_n;
-#ifdef STYLE_REAL
+#if defined(STYLE_REAL) || defined(STYLE_CARTOON)
 varying flat vec3 flat_pos;   // the corner those two are from (#2732)
 #endif
 #if defined(STANDALONE) && defined(STYLE_CARTOON)
@@ -161,8 +161,10 @@ void vertex() {
     smooth_n = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
     flat_colour = COLOR;
     flat_smooth_n = smooth_n;
-#ifdef STYLE_REAL
+#if defined(STYLE_REAL) || defined(STYLE_CARTOON)
     flat_pos = world_pos;
+#endif
+#ifdef STYLE_REAL
     ice_relief = UV;
 #endif
 #ifdef STYLE_REAL
@@ -203,7 +205,7 @@ void fragment() {
     float cells = max(length(dFdx(world_pos)), length(dFdy(world_pos))) / max(facet_m, 0.5);
     // past a quarter of a facet a pixel, the varyings that MSAA would extrapolate are read flat
     float sub_pixel = smoothstep(0.25, 0.5, cells);
-#ifdef STYLE_REAL
+#if defined(STYLE_REAL) || defined(STYLE_CARTOON)
     // the far levels' triangles are larger than facet_m says (Terrain/Earth/LeafLods): read flat they stood there as a
     // checkerboard. Only a triangle smaller than a pixel has every point within a pixel or two of the corner
     sub_pixel *= 1.0 - smoothstep(1.5, 3.0, length(world_pos - flat_pos) / max(max(length(dFdx(world_pos)), length(dFdy(world_pos))), 1e-4));

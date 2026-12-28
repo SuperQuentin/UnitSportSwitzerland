@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using UnitSport.Airports.Terminal;
 using UnitSport.Airports.Traffic;
@@ -50,9 +51,15 @@ public sealed class SiteBridges
     /// <summary>Where they stand, waiting and at an aircraft's door, as a row of posts in the site's plane: what an aircraft off its usual way keeps clear of.</summary>
     public IReadOnlyList<Obstacle> Posts { get; }
 
-    private SiteBridges(Dictionary<string, Built> all)
+    private readonly Lazy<IReadOnlyList<Ramp.BusDoor>> _busDoors;
+
+    /// <summary>The doors its terminals have to the buses (#3010). The first who asks plans the terminals that have such a door and no bridge: for a worker.</summary>
+    public IReadOnlyList<Ramp.BusDoor> BusDoors => _busDoors.Value;
+
+    private SiteBridges(Dictionary<string, Built> all, AirportSite site)
     {
         ByStand = all;
+        _busDoors = new(() => Ramp.BusDoors.Of(site, all.Values.Select(b => (b.Place, b.Plan)).DistinctBy(b => b.Plan)));
         var posts = new List<Obstacle>();
         foreach (var b in all.Values)
             foreach (var pose in new[] { b.Bridge.Parked, b.Bridge.Usual.At })
@@ -68,7 +75,7 @@ public sealed class SiteBridges
     public static SiteBridges Of(AirportSite site)
     {
         var all = new Dictionary<string, Built>(StringComparer.Ordinal);
-        if (site.JetBridges.Count == 0) return new SiteBridges(all);
+        if (site.JetBridges.Count == 0) return new SiteBridges(all, site);
         foreach (var place in TerminalPlace.Of(site))
         {
             bool any = false;
@@ -76,7 +83,7 @@ public sealed class SiteBridges
             if (!any || TerminalPlanner.Plan(place.Input, out _) is not { } plan) continue;
             foreach (var b in Of(place, plan)) all.TryAdd(b.Stand.Id, b);
         }
-        return new SiteBridges(all);
+        return new SiteBridges(all, site);
     }
 
     /// <summary>
@@ -110,4 +117,26 @@ public sealed class SiteBridges
     /// <summary>How long the bridge of a stand takes to an aircraft's door, s; null when there is none, or it cannot reach it.</summary>
     public float? Seconds(string stand, AirFrame frame) =>
         ByStand.TryGetValue(stand, out var b) && b.Dock(frame) != null ? BridgeMotion.Seconds(b.Bridge) : null;
+
+    /// <summary>
+    /// Whether stairs have room at an aircraft's front door (#3154): a bridge that cannot reach it waits by the building, at a wide stand with a small
+    /// aircraft often just there.
+    /// </summary>
+    public bool RoomForStairs(string stand, AirFrame frame)
+    {
+        if (!ByStand.TryGetValue(stand, out var b)) return true;
+        double h = b.Stand.Heading * Math.PI / 180, sin = Math.Sin(h), cos = Math.Cos(h);
+        var (ahead, left, _) = frame.Door;
+        for (float s = 0; s <= b.Bridge.Parked.Length + 0.5f; s += 0.5f)
+        {
+            var p = b.OnSite(b.Bridge.Rotunda + b.Bridge.Parked.Along * Math.Min(s, b.Bridge.Parked.Length));
+            double dx = p.X - b.Stand.At.X, dy = p.Y - b.Stand.At.Y;
+            double along = dx * sin + dy * cos + frame.Wheelbase - ahead, aside = dy * sin - dx * cos - left;
+            if (Math.Abs(along) < StairsHalf + BridgeSize.Drum && aside > -BridgeSize.Drum && aside < StairsLong + BridgeSize.Drum) return false;
+        }
+        return true;
+    }
+
+    /// <summary>What the airport's stairs take up from a door out, and to either side of it, m (<see cref="Ramp.RampLayout.StairsRoom"/>).</summary>
+    private const double StairsLong = 9.6, StairsHalf = 1.35;
 }

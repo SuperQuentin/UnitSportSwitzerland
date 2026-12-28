@@ -5,7 +5,7 @@ Fixed street-level spots, shot after every street-life phase so that one look ca
 
 ## Rerun
 
-`tools/streetlook.sh <out_dir> [spot ...]` shoots the 17 spots:
+`tools/streetlook.sh <out_dir> [spot ...]` shoots the 19 spots (Servette and Eaux-Vives, two shop streets, since #2715):
 - Cartoon, 2027-07-15 at 11:00 and 21:30, occasion none, clear weather, `--rings 3`;
 - eye height 1.7 m, plus 4.5 m (a first floor) at three spots;
 - the player settings: 120 walkers, 35 cars, detail high, full render scale, FXAA. The guard's test profile turns
@@ -14,7 +14,7 @@ Fixed street-level spots, shot after every street-life phase so that one look ca
 It runs through the guard in turns of 6 spots (`GUARD_NEED_MB`, default 5000), **one launch per turn** that travels from
 spot to spot (the queue's `at E,N` lines, #2716, `core/commands`); `PER_SPOT=1` starts the game at each spot instead
 (same pictures: at most 0.07 % of the pixels differ, over three spots up to 90 km apart; 14 s more a spot on an idle machine,
-minutes when starting is slow). All 17 spots take 9 min; `SETTLE=4` (7.5 min) is enough without walkers and traffic:
+minutes when starting is slow). 17 spots take 9 min; `SETTLE=4` (7.5 min) is enough without walkers and traffic:
 - an exit of 75 (no RAM) requeues the turn's spots; a launch that ends early keeps the spots it finished, and the one it
   stopped at goes again after a first 137 (the RAM floor);
 - spots with a night shot already are skipped, so rerunning into the same folder completes it;
@@ -91,6 +91,9 @@ Spots (20):
 - 5 cities and towns from the table;
 - 7 Geneva, Vaud and Lavaux villages: hermance, jussy, plus Gy, Coinsins, Grens, Grandvaux and Epesses;
 - 6 Valais villages: iserables, ovronnaz-chalets, plus Saillon, Chamoson, Riddes and La Tzoumaz;
+  (the `ovronnaz` and `ovronnaz-chalets` spots, at 2584_1110, are La Tzoumaz's centre in Riddes, not Ovronnaz: the register
+  puts them in Riddes and real Ovronnaz in Leytron at 2579-2580/1116; the names are kept for this table's history, r7 adds
+  real Ovronnaz on Route des Bains);
 - Guarda (GR) and Trub (BE).
 
 The new spots were picked from GWR entrances: the densest 100 m cell of the locality and its main street there.
@@ -202,3 +205,37 @@ The round 5 spots were reshot on earth (B4 leaves, 2027-07-15 11:00). The per-sp
 - **Servette (r6):** still grey and white, with no stone plinth band and only thin balcony tabs.
 - **Walkers on earth:** none stand at S1's walker places at any spot, although earth has about as many places as flat.
 - **Traffic on earth:** 35 cars per focus gives 1.2-1.7 cars per km in a Geneva disc, too few for a city (S42).
+
+## Why Servette and Eaux-Vives looked plain on earth (Dec 27 2026, #3031, #3036)
+
+The cause was traced block by block. The game's look rules were run on the 18 solids ahead of the two cameras (within
+160 m) from three sources:
+- D:'s flat tiles;
+- D:'s B4 leaves;
+- 21 leaves rebuilt headless with main over a Servette/Eaux-Vives box.
+
+The rules are `BuildingPlace`, `RegionalLooks.PlaceOf`/`Pick`, `FacadeColours.Of`/`EraOf`, `TownBlocks.DressOf` and
+`Balconies.StyleOf`, after `TownBlocks.Apply`. The box was rebuilt with `--cube-buildings ... --settlement-tiles
+D:/UnitSportSwitzerland/terrain_chunks`, then `--cube-addresses`. Each solid's class, canton, colour, era, dress, look
+and balconies were printed and compared.
+
+**Colour, era, dress and balconies: data, cured by the rebuild.** On B4's leaves 13 of 18 solids read CityResidential
+where the tile reads CityCentre: those leaves predate #2786's settlement section. The class picks an undated block's
+era, so Servette's 1011327 is Postwar grey on flat and Modern terracotta on B4. On the rebuilt box, all 18 match the tile.
+
+The r5 flat picture's terracotta and cream were seed draws from before #2721, which seeds each building from its Earth
+id. They do not come back. Earth after the rebuild matches today's flat.
+
+`TownBlocksOnLeafTests.A_leaf_with_its_settlement_section_picks_the_same_look_as_its_tile` keeps this on a small
+fixture, and fails for a leaf without the section.
+
+**The plinth band and cellar windows: code.** `FloorLift.Apply` never ran on leaf stand-ins. #3031 lifts them in
+`LeafStand.Make`, and `--leafliftcheck` measures it:
+- Lausanne: 1379 of 1688 buildings lifted, 0.19 % of 5942 doors worse;
+- Geneva: 1638 of 1983 lifted, 0.18 % of 11,614 doors worse;
+- the lift itself costs about 110 ms a leaf.
+
+**Eaux-Vives' plain blocks on the right: the register.** They are filed as works or warehouses (GKLAS 1251/1252), and
+`FacadeColours` rendered only homes, shops and public buildings. #3036's `TownWorks` renders such a block in a town row
+or among homes. The long yellow block on the left (1013562) already had its yellow, interwar dress and sills; they do not
+read at 100 m.

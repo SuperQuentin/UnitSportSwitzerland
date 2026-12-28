@@ -113,6 +113,11 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     private readonly List<CubeKey> _drop = new();
     /// <summary>Loaded leaves to read again (<see cref="Refresh"/>): each stays until its new read replaces it.</summary>
     private readonly HashSet<CubeKey> _stale = new();
+    /// <summary>
+    /// Leaves whose furniture changed (<see cref="RefreshFurniture"/>) while a read of them was under way: that read has the
+    /// old one, and is dropped as it lands and asked again (#2715: doors found locked meanwhile stayed drawn). Main thread.
+    /// </summary>
+    private readonly HashSet<CubeKey> _outdated = new();
     /// <summary>Bumped by each <see cref="Refresh"/>: a read begun before it is dropped as it lands.</summary>
     private volatile int _generation;
     private double _nextPlan;
@@ -199,6 +204,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         _collisionSource.Forget(set);
         foreach (var key in _near.Keys)
             if (set.Contains(key)) _stale.Add(key);
+        foreach (var key in _loading)
+            if (set.Contains(key)) _outdated.Add(key);
         _patches.Rebuild(p => set.Contains(LeafCollision.Split(p).Leaf));
         _nextPlan = 0;
     }
@@ -353,14 +360,15 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     public string Status => $"{_loading.Count} leaves loading ({_cancelled.Count} skipped), {_ready.Count} to add, {_near.Count} loaded, "
         + $"{_anchors.Count} anchors, collision {(_patches.Busy ? "busy" : "idle")}, {_raising.Count} patches standing up";
 
-    private float _errorPx = LeafLods.ErrorPx;
+    private (float Px, bool Realistic) _built = (LeafLods.ErrorPx, Styles.StyleKit.Realistic);
 
     public override void _Process(double delta)
     {
-        // another style, another error allowed: the leaves built for the last one are built again, each drawn until its new one lands
-        if (LeafLods.ErrorPx is var errorPx && errorPx != _errorPx)
+        // another style, another error allowed or ground dressed otherwise (#3115): the leaves built for the last one are built
+        // again, each drawn until its new one lands
+        if ((LeafLods.ErrorPx, Styles.StyleKit.Realistic) is var built && built != _built)
         {
-            _errorPx = errorPx;
+            _built = built;
             if (_near.Count > 0) RebuildVisuals();
         }
         var clock = Stopwatch.StartNew();
@@ -368,6 +376,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         while (_abandoned.TryDequeue(out var gone))
         {
             _loading.Remove(gone);
+            _outdated.Remove(gone);
             _cancelled.TryRemove(gone, out _);
             // a leaf to load again that the region no longer holds (the server's index dropped it): its old one goes
             if (_stale.Contains(gone) && !Leaves.Has(gone)) Remove(gone);
@@ -532,8 +541,10 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             try
             {
                 if (_cancelled.TryRemove(key, out _)) return;
+                long t = Stopwatch.GetTimestamp();
                 if (Load(key) is { } leaf)
                 {
+                    if (LeafTiming) Console.WriteLine($"[leaftime] {key} {Ms(t):F1} ms");
                     leaf.Generation = generation;
                     _ready.Enqueue(leaf);
                     built = true;
@@ -552,6 +563,12 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             }
         });
     }
+
+    /// <summary>
+    /// <c>--leaf-timing</c> (#2879): each leaf's load on its worker (read, prepared, meshed, furnished) logged as
+    /// <c>[leaftime] key ms</c>, to compare two builds on the same view. Off by default: one line a leaf.
+    /// </summary>
+    private static readonly bool LeafTiming = CmdArgs.Has("--leaf-timing");
 
     /// <summary>A leaf read, its blended mesh made and meshed for drawing: on a worker.</summary>
     private Near? Load(CubeKey key)
@@ -581,7 +598,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             Arrays = arrays,
             Lods = lods,
             Caster = caster,
-            Furniture = BuildMeshes ? Furnish(prepared.Stand, content, side, drawn) : null,
+            Furniture = BuildMeshes ? Furnish(prepared.Stand, content, side, drawn, prepared.PavingLift) : null,
             Bores = content.Roads is { } roads ? RoadTunnels.Bores(roads) : null,
             Lattice = LeafFrames.Swiss.TransformOf(key),
             World = this,
@@ -594,8 +611,11 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         _loading.Remove(leaf.Key);
         // cancelled while it was being built: it is here now, and the next plan drops it if nothing wants it
         _cancelled.TryRemove(leaf.Key, out _);
+        bool outdated = _outdated.Remove(leaf.Key);
         // read before a Refresh: from the old view, asked again by the next plan
         if (leaf.Generation != _generation) return;
+        // read before its furniture changed: the old one stays, still stale, until the next plan's read lands
+        if (outdated) { _nextPlan = 0; return; }
         if (_near.ContainsKey(leaf.Key))
         {
             // a leaf loaded again in place (#1655): the old one goes as the new one comes, so the ground never gaps
@@ -633,7 +653,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
                 var shade = new ArrayMesh();
                 shade.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, casts);
                 // a child: it is hidden, moved and freed with the ground
-                leaf.Mesh.AddChild(new MeshInstance3D { Name = "Casts", Mesh = shade, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
+                leaf.Mesh.AddChild(new MeshInstance3D { Name = "Casts", Mesh = shade, Layers = LeafLods.GroundShadowLayer,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
                 leaf.Caster = null;
             }
             AddChild(leaf.Mesh);
@@ -944,11 +965,12 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         // the anchor is on the ellipsoid: a height in its frame less the geoid is an altitude (the palette bands by it)
         float geoid = (float)-SwissGeodesy.FromEcef(content.Key.Anchor.Origin).H;
         // the palette's jitter is by the vertex: a far level keeps every eighth, and grain became blotches (#2732). The styles
-        // with such levels have their variety from their materials
+        // with such levels do without it; the dressing below is the realistic styles' alone (#3115)
         bool even = Styles.StyleKit.GroundErrorPx > 0;
-        if (even) cover = BathingGround.Dress(cover, n, content.Profile);
-        var ice = even ? IceDebris.Distances(cover, n) : null;
-        var woods = even ? WoodEdge.Shares(cover, n) : null;
+        bool real = even && Styles.StyleKit.Realistic;
+        if (real) cover = BathingGround.Dress(cover, n, content.Profile);
+        var ice = real ? IceDebris.Distances(cover, n) : null;
+        var woods = real ? WoodEdge.Shares(cover, n) : null;
         // no cover past Switzerland (#2195): the globe's photo there, as the ground round the leaf is painted
         var photo = cover == null && n == (1 << content.Bits) + 1 ? PhotoOf(content.Key, content.Bits) : null;
         for (int j = 0; j < n; j++)
@@ -1020,7 +1042,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         arrays[(int)Godot.Mesh.ArrayType.Custom1] = custom1;
         arrays[(int)Godot.Mesh.ArrayType.Custom2] = custom2;
         arrays[(int)Godot.Mesh.ArrayType.Index] = index;
-        if (even && pos.Length == n * n && IceRelief.Of(pos, cover, n) is { } relief) arrays[(int)Godot.Mesh.ArrayType.TexUV] = relief;
+        if (real && pos.Length == n * n && IceRelief.Of(pos, cover, n) is { } relief) arrays[(int)Godot.Mesh.ArrayType.TexUV] = relief;
         return arrays;
     }
 

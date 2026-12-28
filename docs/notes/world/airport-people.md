@@ -23,7 +23,8 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 - **Neighbours do not look alike** (`CrowdPerson.Look`, 18 of them; 5 pairs in 3 679, one in 18 by chance): a passenger takes other looks when they come
   to wait or sit beside a double, or another seat once a part of the day has shown them (nobody changes clothes at a part's edge).
 - **Staff wear one uniform a trade** (`CrowdLooks.Uniform`, the catalogue's garments in plain colours): navy with a light scarf at desks and gates, a
-  dark vest over grey at security, green with a cap at the border, teal for shops (one keeper each), tickets, rentals and information.
+  dark vest over grey at security, green at the border, teal for shops (one keeper each), tickets, rentals and information.
+  No hats, they work indoors, and dark hair in cuts that show: a grey bun or a blonde crew cut looked like a woolly hat (#3097).
 - **Tested for a whole day** at the seven real outlines (ZRH's Dock E: 568 flights, 26 000 people): nobody stuck, left behind, through a
   thing, on another's seat or place in the line, or back airside.
 
@@ -51,4 +52,6 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 
 - `--world flat --systems airports,physics --airportpeople [outline.txt]`: the fullest check-in line, security line, lounge and belt of a morning; everybody
   where they can stand, under the cap, the same crowd worked out twice. `--airportpeopleshots DIR` takes pictures,
+  `--airportpeoplebuses SITE.json.gz` adds the day's buses of that airport's flights at the moment most of their people walk (#3154, headless too: our own work, not the drawing).
   `--airportpeopleperf` measures what they add to a frame, in turns with and without (use `--gcquiet play`).
+- Zurich, 27 Dec 2026, headless (our own work, no drawing): 97 flights by bus, 171 trips; most on their feet at once 62 (31 on stairs), median 0.14 ms a frame; the fullest place of the hall 0.31 ms. The means and the 95 % of the hall (up to 7.5 ms) held the waits of a loaded PC: compare medians.

@@ -30,7 +30,21 @@ public sealed class PassengerSheet
         {
             s.Holds = $"{r.Number}   {r.City}   {r.Time}{(r.HasPass ? $"   Seat {r.SeatName}" : "")}{(me.Flight is { } own && PassengerPlaces.GateOf(r.Airport, own, out _) is { } gate ? $"   Gate {gate}" : "")}";
             s.Next = me.NextText;
-            if (!choosing)
+            // under way: nothing to change but to be there at once, asked once more
+            if (r.Step == PassengerStep.Flying)
+            {
+                if (me.DestinationText is { } to)
+                {
+                    if (choosing) s.Next = me.DestinationQuestion;
+                    if (choosing) s.Presses.Add(new("Stay aboard", () => choose(false), true));
+                    s.Presses.Add(choosing ? new("Go there now", () => { choose(false); me.Request(PassengerAsk.ToDestination); }) : new(to, () => choose(true)));
+                }
+            }
+            else if (r.Step == PassengerStep.Arrived)
+            {
+                s.Presses.Add(choosing ? new("Back", () => choose(false)) : new("Another flight", () => choose(true)));
+            }
+            else if (!choosing)
             {
                 if (!r.HasPass) s.Presses.Add(new("Check in", () => me.Request(PassengerAsk.CheckIn, atCounter: counter), true));
                 else if (r.Step == PassengerStep.CheckedIn)
@@ -44,7 +58,7 @@ public sealed class PassengerSheet
             }
             else s.Presses.Add(new("Keep my ticket", () => choose(false)));
         }
-        if (!r.Travels || choosing)
+        if (!r.Travels || choosing && r.Step != PassengerStep.Flying)
         {
             if (AirportFlights.Book(airport) is { } book)
                 foreach (var (f, no) in PassengerRules.Offers(book, AirportFlights.Now, Lines, f => PassengerPlaces.SeatsOf(airport, f)))

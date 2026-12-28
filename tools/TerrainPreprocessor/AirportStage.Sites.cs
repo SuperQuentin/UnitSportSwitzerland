@@ -71,6 +71,8 @@ public static partial class AirportStage
             if (line.Contains("CUT OFF", StringComparison.Ordinal)) cut++;
             if (!written.Add(AirportSite.FileNameFor(site.Code))) { Console.Error.WriteLine($"  two airports called {site.Code}: the second is left out"); continue; }
             site.Save(folder);
+            if (ground is SiteGround.Leaves && AirsideYards.Finish(folder, site) is var yards and > 0)
+                Console.WriteLine($"    {yards} buildings under construction beside its stands and taxiways stored as finished (#3033)");
         }
         foreach (var old in AirportSite.FilesIn(folder))
             if (!written.Contains(Path.GetFileName(old))) File.Delete(old);

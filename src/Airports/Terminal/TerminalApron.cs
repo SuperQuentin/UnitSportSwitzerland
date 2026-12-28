@@ -22,8 +22,8 @@ public sealed class TerminalApron
     public const float Under = 0.05f;
     /// <summary>A step the ground takes up by itself.</summary>
     private const float Level = 0.5f;
-    /// <summary>A gate this far over or under the ground outside is a bridge's.</summary>
-    private const float OnFoot = 2.5f;
+    /// <summary>A gate this far over or under the ground outside is a bridge's; before one nearer to it the ground is laid level with its floor.</summary>
+    internal const float OnFoot = 2.5f;
 
     /// <summary>A stretch of slab, or of wall going down to lower ground: the wall's two ends, outward, and the heights there.</summary>
     public readonly record struct Strip(Vector2 A, Vector2 B, Vector2 OutA, Vector2 OutB);

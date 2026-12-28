@@ -26,7 +26,7 @@ public static class NameSigns
             var faces = a.Frame.AxisZ;
             bool gate = plan.Gates.Exists(g => g.Ref == a.Ref);
             // an arrow hangs there already
-            if (!gate && ways.Signs.Exists(s => s.Level == a.Level && s.At.DistanceTo(a.At) < (Math.Abs(s.Faces.Dot(faces)) > 0.7f ? 1.6f : 2.2f))) continue;
+            if (!gate && ways.Signs.Exists(s => !s.AtBorder && s.Level == a.Level && s.At.DistanceTo(a.At) < (Math.Abs(s.Faces.Dot(faces)) > 0.7f ? 1.6f : 2.2f))) continue;
             // one name for the doors and the stairs side by side
             if (all.Exists(n => n.Level == a.Level && n.Ref == a.Ref && n.Faces.Dot(faces) > 0.7f && n.At.DistanceTo(a.At) < 6)) continue;
             Add(new NameSign(a.Level, a.At, faces, a.Y, Math.Max(a.W, 1.4f) + 0.6f, plan.ClearAt(a.Zone, a.At), a.Ref, gate));

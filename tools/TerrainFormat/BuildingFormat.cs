@@ -41,13 +41,28 @@ public sealed class Building
     /// </summary>
     public float FloorLift { get; set; }
 
+    /// <summary>
+    /// Whether it is a housing-estate block and its form (#2675, <see cref="EstateRule"/>): set once as the tile or leaf is
+    /// loaded, from its record and the register doors on it, on every peer alike; never stored in a file.
+    /// </summary>
+    public EstateRule.Form Estate { get; set; }
+
     /// <summary>What is left of it is a control tower's shaft (#2965): the lift's door is its way in, it has no front door. Not in the tile.</summary>
     public bool Shaft { get; init; }
+
+    /// <summary>A street runs through it (#3056, <see cref="StreetPassages"/>): it is open there, and has no door and no rooms.</summary>
+    public bool Passage => Lining > 0;
+
+    /// <summary>How many of its triangles, the last ones, are such a passage's side walls and ceiling. Not in the tile: every copy hands it on.</summary>
+    public int Lining { get; init; }
 
     /// <summary>The ground floor's level: <see cref="MinY"/> plus <see cref="FloorLift"/>.</summary>
     public float FloorY => MinY + FloorLift;
 
     public int TriangleCount => Triangles.Length / 9;
+
+    /// <summary>Its own solid's triangles, the first ones, without a passage's <see cref="Lining"/>: what reads roofs and eaves stops here, or takes the passage's ceiling for one.</summary>
+    public int ShellCount => TriangleCount - Lining;
 
     /// <summary>
     /// Whether the plan point (tile-local X east, Z south) lies on the solid's real footprint, not
@@ -103,6 +118,23 @@ public sealed class BuildingTile
     /// takes them over the tile's own buildings; null (an LV95 tile, a leaf built before them) computes the map as before.
     /// </summary>
     public SettlementClass[]? Settlement { get; set; }
+
+    /// <summary>
+    /// Each solid's houses where it is a row of them (#2711, <see cref="HouseRowRule.Rows"/>): not in the tile's bytes, read from
+    /// the register's entrances where every peer loads the tile, so a shop front ends short of the house next door on all of
+    /// them alike (#2715). Null without a row or without addresses.
+    /// </summary>
+    public HouseRowRule.House[]?[]? Houses { get; set; }
+
+    /// <summary>
+    /// This tile with other buildings (clipped, or shifted into another frame under <paramref name="id"/>) and everything else it
+    /// knows (#3080): the one way to copy a tile, so a copy never forgets its settlement classes, its periods or its rules
+    /// profile. Not <see cref="Houses"/>, which go by the buildings' indices: they are read again from the addresses.
+    /// </summary>
+    public BuildingTile With(List<Building> buildings, TileId? id = null) => new()
+    {
+        Id = id ?? Id, Buildings = buildings, Profile = Profile, RegisterYears = RegisterYears, Periods = Periods, Settlement = Settlement,
+    };
 }
 
 public static class BuildingFormat

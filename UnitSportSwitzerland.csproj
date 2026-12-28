@@ -49,6 +49,16 @@
     </ItemGroup>
   </Target>
 
+  <!-- A Debug build runs on the PC that made it: it leaves out the libraries its packages carry for the other systems
+       (#3189: ONNX Runtime and SDL for iOS, Android, macOS and Linux, ~330 MB in every worktree). Exports keep them all -->
+  <Target Name="DropOtherPlatformsNatives" AfterTargets="ResolvePackageAssets" Condition=" '$(Configuration)' == 'Debug' and '$(RuntimeIdentifier)' == '' and '$(NETCoreSdkRuntimeIdentifier)' != '' ">
+    <ItemGroup>
+      <_OtherPlatform Include="@(RuntimeTargetsCopyLocalItems)" Condition=" !$(NETCoreSdkRuntimeIdentifier.StartsWith('%(RuntimeIdentifier)'))
+        and '%(RuntimeIdentifier)' != 'any' and !('%(RuntimeIdentifier)' == 'unix' and !$([MSBuild]::IsOSPlatform('Windows'))) " />
+      <RuntimeTargetsCopyLocalItems Remove="@(_OtherPlatform)" />
+    </ItemGroup>
+  </Target>
+
   <!-- Source generators nothing here uses (#2877): the SDKs hand them to every compile, and each looks through every source
        file. Using [LibraryImport], [GeneratedComInterface], [JSImport] or [LoggerMessage] in the game needs its line gone. Exports keep them all -->
   <Target Name="DropUnusedGenerators" BeforeTargets="CoreCompile" Condition=" '$(Configuration)' == 'Debug' ">
@@ -101,6 +111,8 @@
     <EmbeddedResource Include="src/Npc/Areas/npc_areas.tsv.gz" LogicalName="npc_areas.tsv.gz" WithCulture="false" Condition="Exists('src/Npc/Areas/npc_areas.tsv.gz')" />
     <!-- a recorded week of flights per airport (#2581, tools/FlightService): adsb.lol's data, ODbL -->
     <EmbeddedResource Include="src/Airports/Flights/Data/*.json.gz" LogicalName="flights.%(Filename)%(Extension)" WithCulture="false" />
+    <!-- how long each clip of the speakers' voice is (#3026, tools/AirportVoice); left out until a voice has been chosen. The sounds never ship in the game -->
+    <EmbeddedResource Include="src/Airports/Info/airport_voice.tsv" LogicalName="airport_voice.tsv" WithCulture="false" Condition="Exists('src/Airports/Info/airport_voice.tsv')" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.30.0" />
     <!-- the lyric scorer's tokenizer (#2552, Audio/Cd/Lyrics): managed only, so the APK rule above needs nothing -->
     <PackageReference Include="Microsoft.ML.Tokenizers" Version="3.0.0" />

@@ -70,6 +70,9 @@ public partial class AirTraffic
             foreach (var f in _fields) StopBars(f, now);
             Took("stop bars", t1);
         }
+        long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
+        foreach (var f in _fields) ShowStairs(f);
+        Took("their stairs", t2);
         Cost(ref _drawMs, t0);
     }
 
@@ -297,6 +300,7 @@ public partial class AirTraffic
         {
             if (!c.Track.Any) continue;
             bool near = false;
+            StairsStand(c);
             if (c.Body == null)
             {
                 var last = c.Track.Last;
@@ -309,7 +313,7 @@ public partial class AirTraffic
             }
             if (!near)
             {
-                if (c.Solid != null) { if (IsInstanceValid(c.Solid)) c.Solid.QueueFree(); (c.Solid, c.SolidAt) = (null, null); }
+                if (c.Solid != null) { if (IsInstanceValid(c.Solid)) c.Solid.QueueFree(); (c.Solid, c.SolidAt, c.SolidStairs) = (null, null, null); }
                 continue;
             }
             // (drawn and moved from the same samples; on a server nothing else works out where it is)
@@ -325,6 +329,7 @@ public partial class AirTraffic
             }
             var there = new Transform3D(attitude, at);
             if (c.SolidAt != there) (c.Solid.GlobalTransform, c.SolidAt) = (there, there);
+            SolidStairs(c);
         }
     }
 
