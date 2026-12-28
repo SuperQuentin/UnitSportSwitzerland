@@ -124,6 +124,65 @@ public class UfoSightingTests
             Assert.DoesNotContain(herds, o => Math.Abs(o.E - h.E) < 1 && Math.Abs(o.N - h.N) < 1);
     }
 
+    // ---- off the road (#3279) -------------------------------------------------------------------
+
+    private static RoadSegment Way(RoadClass cls, float width, params float[] xz)
+    {
+        var p = new float[xz.Length / 2 * 3];
+        for (int i = 0; i < xz.Length / 2; i++) (p[i * 3], p[i * 3 + 2]) = (xz[i * 2], xz[i * 2 + 1]);
+        return new RoadSegment { Class = cls, Surface = RoadSurface.Paved, Width = width, Points = p };
+    }
+
+    [Theory]
+    [InlineData(RoadClass.Road, 14f)]
+    [InlineData(RoadClass.Path, 2f)]
+    public void No_cow_ever_walks_on_a_road_through_its_pasture(RoadClass cls, float width)
+    {
+        // the pasture is 100-300 m east and north of the south-west corner: z 700-900; two ways cross in it
+        var roads = new RoadTile { Segments = [Way(cls, width, 200, 600, 200, 950), Way(cls, width, 0, 790, 400, 810)] };
+        var tile = Pasture();
+        var herds = HerdPlan.For(tile, new HerdGround(roads, null, null));
+        Assert.NotEmpty(herds);
+        foreach (var h in herds)
+            for (int cow = 0; cow < h.Count; cow++)
+                for (int t = 0; t < 3600; t += 3)
+                {
+                    var o = CowMotion.At(h, cow, t).Offset;
+                    double x = h.E + o.X - tile.Id.MinE, z = tile.Id.MaxN - h.N - o.Y;
+                    Assert.True(Math.Abs(x - 200) > width / 2 + 1, $"cow {cow} at {x:F1},{z:F1} on the way north");
+                    Assert.True(Math.Abs(z - (790 + x * 0.05)) > width / 2 + 1, $"cow {cow} at {x:F1},{z:F1} on the way east");
+                }
+    }
+
+    [Fact]
+    public void A_pasture_all_paved_or_off_its_leaf_has_no_herd()
+    {
+        const int Side = ChunkFormat.GridSize;
+        var paved = Enumerable.Repeat((byte)CoverClass.PavedArea, Side * Side).ToArray();
+        Assert.Empty(HerdPlan.For(Pasture(), new HerdGround(null, null, paved)));
+        Assert.Empty(HerdPlan.For(Pasture(), new HerdGround(null, null, null, on: (_, _) => false)));
+        Assert.NotEmpty(HerdPlan.For(Pasture(), new HerdGround(null, null, new byte[Side * Side], on: (_, _) => true)));
+    }
+
+    [Fact]
+    public void A_leafs_field_lies_where_its_stand_in_has_it()
+    {
+        // a ring east and south of the anchor (x, z), as a leaf keeps it, on the stand-in's square (the anchor at 500, 500)
+        var leaf = new FieldPolygon(7, CropKind.Pasture, FieldSource.Osm, 0, [new float[] { 10, 20, 110, 20, 110, 220, 10, 220 }]);
+        var ring = Assert.Single(Assert.Single(HerdGround.OnStandIn([leaf], 500)).Rings);
+        Assert.Equal(new float[] { 510, 480, 610, 480, 610, 280, 510, 280 }, ring);
+    }
+
+    [Fact]
+    public void A_leafs_cows_have_keys_that_cross_the_wire()
+    {
+        var leaves = new[] { new CubeKey(0, 14, 0, 0), new CubeKey(5, 14, 16383, 16383), new CubeKey(4, 14, 9000, 12000), new CubeKey(4, 14, 9001, 12000) };
+        foreach (var leaf in leaves) Assert.True(UnitSport.Terrain.Leaves.LeafTileName.TryLeaf(UnitSport.Terrain.Leaves.LeafTileName.Id(leaf), out var back) && back == leaf);
+        var keys = leaves.SelectMany(l => new[] { (0, 0), (0, 1), (1, 0) }.Select(c => HerdPlan.Key(UnitSport.Terrain.Leaves.LeafTileName.Id(l), c.Item1, c.Item2))).ToList();
+        Assert.All(keys, k => Assert.True(k >= 0));
+        Assert.Equal(keys.Count, keys.Distinct().Count());
+    }
+
     // ---- a cow ----------------------------------------------------------------------------------
 
     private static Herd Herd() => HerdPlan.For(Pasture())[0];

@@ -204,7 +204,7 @@ public sealed class LeafStand
                 }
             }
             // the sidewalk clutter (#2297): its solid pieces collide like the poles
-            if (StreetClutterPlan.For(roads, buildings, rawDoors, ownTrees) is { } placed)
+            if (StreetClutterPlan.For(roads, buildings, rawDoors, ownTrees, StreetLightPlan.Swiss(leaf.Profile)) is { } placed)
             {
                 clutter = placed;
                 extra.AddRange(StreetClutterPlan.CollisionFaces(placed));

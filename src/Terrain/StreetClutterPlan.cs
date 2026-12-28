@@ -19,6 +19,9 @@ public static class StreetClutterPlan
     /// <summary><c>--clutterlog</c>: each tile's clutter by kind, and every piece's place and facing (aiming shots, checking density).</summary>
     private static readonly bool Log = Core.CmdArgs.Has("--clutterlog");
 
+    /// <summary><c>--clutteronroad</c>: as before #3280, the pieces placed without asking the road as drawn (the check's before).</summary>
+    public static bool OnRoadToo = Core.CmdArgs.Has("--clutteronroad");
+
     private sealed record Cached(RoadTile Roads, int TreeCount, List<ClutterItem>? Items);
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Cached> Cache = new();
 
@@ -27,21 +30,22 @@ public static class StreetClutterPlan
     /// collision builds of a tile, and every rebuild, ask for it.
     /// </summary>
     public static List<ClutterItem>? For(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors,
-        IReadOnlyList<TreeInstance>? trees)
+        IReadOnlyList<TreeInstance>? trees, bool swiss = true)
     {
         if (roads == null || !Enabled) return null;
         object key = (object?)buildings ?? roads;
         int treeCount = trees?.Count ?? -1;
         lock (Cache)
             if (Cache.TryGetValue(key, out var hit) && ReferenceEquals(hit.Roads, roads) && hit.TreeCount == treeCount) return hit.Items;
-        var items = Plan(roads, buildings, doors, trees);
+        var items = Plan(roads, buildings, doors, trees, swiss);
         lock (Cache) Cache.AddOrUpdate(key, new Cached(roads, treeCount, items));
         return items;
     }
 
     /// <summary>The tile's clutter; <paramref name="doors"/> every door before the warden's filter (the same on every peer). Null: none.</summary>
+    /// <param name="swiss">False on another country's leaf (<see cref="StreetLightPlan.Swiss"/>): no Robidog.</param>
     public static List<ClutterItem>? Plan(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors,
-        IReadOnlyList<TreeInstance>? trees = null)
+        IReadOnlyList<TreeInstance>? trees = null, bool swiss = true)
     {
         if (roads == null || roads.Segments.Count == 0 || buildings == null || buildings.Buildings.Count == 0) return null;
         var map = SettlementMap.For(buildings, roads.Id);
@@ -66,7 +70,8 @@ public static class StreetClutterPlan
             foreach (var t in lights.Trees)
                 slots.Block(t.X, t.Z, StreetTreeLayout.PitSize * 0.72f);
         }
-        var items = StreetClutter.Place(slots, map, roads);
+        var items = OnRoadToo ? StreetClutter.Place(slots, map, roads)
+            : StreetClutter.Place(slots, map, roads, new RoadSurfaces(roads), swiss);
         // the bike corrals in their bays (#2374): racks and bikes where RoadGen gave a kerbside bay to bicycles
         BikeCorrals.AddTo(items, roads);
         if (Log) LogTile(roads.Id, items);
