@@ -1554,9 +1554,11 @@ public static partial class InteriorGenerator
                 if (r.Type == RoomType.Cellar && apt) { Compartments(l, f, r, placed, blocked, rng); continue; }
                 if (apt && AptPieces(r.Type) is { } own)
                 {
-                    // a lobby whose letterboxes hang outside beside its door (#3145) has none in it
-                    bool boxes = r.Type == RoomType.Lobby && f == l.Below && l.Entrances.Any(e => e.BoxesOutside
-                        && e.X + e.InX * 0.3f is var ex && e.Z + e.InZ * 0.3f is var ez && ex > r.X0 && ex < r.X1 && ez > r.Z0 && ez < r.Z1);
+                    // a lobby whose letterboxes hang outside beside its door (#3145) has none in it, nor in its other half before the lift
+                    bool Hung(RoomPlan q) => l.Entrances.Any(e => e.BoxesOutside
+                        && e.X + e.InX * 0.3f is var ex && e.Z + e.InZ * 0.3f is var ez && ex > q.X0 && ex < q.X1 && ez > q.Z0 && ez < q.Z1);
+                    bool boxes = r.Type == RoomType.Lobby && f == l.Below && (Hung(r) || r.Openings.Any(o => o.Kind == OpeningKind.Arch
+                        && o.Other >= 0 && o.Other < floor.Rooms.Count && floor.Rooms[o.Other] is { Type: RoomType.Lobby } half && Hung(half)));
                     foreach (var p in own)
                         if (!boxes || p.Type != FurnitureType.Mailboxes) TryPlace(l, f, r, p, placed, blocked, rng);
                     continue;

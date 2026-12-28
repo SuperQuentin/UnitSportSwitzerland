@@ -128,7 +128,7 @@ internal static class EstateDoorSurvey
                 if (mine.Count == 0) Interlocked.Increment(ref none);
                 if (mine.Count < reg.Count) { Interlocked.Increment(ref fewer); if (mine.Count >= budget) Interlocked.Increment(ref atBudget); }
                 lines.Add(string.Create(CultureInfo.InvariantCulture,
-                    $"{id}\t{i}\t{b.Egid}\t{b.Kind}\t{b.Estate}\t{b.Floors}\t{lv.E:F0}\t{lv.N:F0}\t{perimeter:F0}\t{reg.Count}\t{mine.Count}\t{all.Count - mine.Count}\t{near}\t{budget}\t{sides.Count}\t{front}\t{string.Join(", ", reg.Select(e => e.Number))}"));
+                    $"{id}\t{i}\t{b.Egid}\t{b.Kind}\t{b.Estate}\t{b.Floors}\t{lv.E:F0}\t{lv.N:F0}\t{perimeter:F0}\t{reg.Count}\t{mine.Count}\t{all.Count - mine.Count}\t{near}\t{budget}\t{sides.Count}\t{front}\t{string.Join(", ", reg.Select(e => e.Number))}\t{string.Join(' ', mine.Select(d => Stands(id, d)))}"));
             }
             if (reps <= 0) return;
             var doors = BuildingFootprint.ComputeDoors(tile, roads, grid);
@@ -153,7 +153,7 @@ internal static class EstateDoorSurvey
         });
         BuildingMeshBuilder.PlinthOff = false;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
-        var sb = new StringBuilder("tile\tindex\tegid\tkind\tform\tfloors\tE\tN\tperimeter\tregister\tplaced\tunits\tmatched\tbudget\tonwall\toneside\tnumbers\n");
+        var sb = new StringBuilder("tile\tindex\tegid\tkind\tform\tfloors\tE\tN\tperimeter\tregister\tplaced\tunits\tmatched\tbudget\tonwall\toneside\tnumbers\tdoors\n");
         foreach (var l in lines.OrderBy(l => l, StringComparer.Ordinal)) sb.Append(l).Append('\n');
         File.WriteAllText(outPath, sb.ToString());
         if (_noSection > 0) GD.Print($"[estates] {_noSection} leaves with estate blocks have no address section: no entrance is known on them");
@@ -170,6 +170,13 @@ internal static class EstateDoorSurvey
                 $"[estates] plinth, all tiles: triangles {triOff} -> {triOn} (+{100.0 * (triOn - triOff) / Math.Max(1, triOff):F2} %), build {msOff:F0} -> {msOn:F0} ms ({100.0 * (msOn - msOff) / Math.Max(1, msOff):F2} %)"));
         GD.Print($"RESULT estates {(blocks > 0 ? "PASS" : "FAIL")}");
         return blocks > 0 ? 0 : 1;
+    }
+
+    /// <summary>A door as <c>slot@E,N/bearing</c>: a metre in front of it, in LV95, to walk or look there.</summary>
+    private static string Stands(TileId id, DoorSpot d)
+    {
+        var p = GlobalPos.OfTile(id, d.Position.X + d.Outward.X, 0, d.Position.Z + d.Outward.Z).Lv95;
+        return string.Create(CultureInfo.InvariantCulture, $"{d.Slot}@{p.E:F1},{p.N:F1}/{(Mathf.RadToDeg(Mathf.Atan2(d.Outward.X, -d.Outward.Z)) + 360) % 360:F0}");
     }
 
     /// <summary>Buildings as the game plans them, a tile's or a leaf's, and the estate blocks among them to count.</summary>

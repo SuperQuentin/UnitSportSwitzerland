@@ -80,7 +80,7 @@ public class EstateRuleTests
     [Fact]
     public void A_blocks_print_changes_when_an_entrance_comes_goes_or_moves()
     {
-        static string Of(params float[] at) => EstateRule.EntrancePrint(new Building { EntrancePoints = at });
+        static string Of(params float[] at) => EstateRule.EntrancePrint(new Building { Triangles = [], EntrancePoints = at });
         string two = Of(10f, 1f, 30f, -1f);
         Assert.Equal("", Of());
         Assert.StartsWith("2:", two);
