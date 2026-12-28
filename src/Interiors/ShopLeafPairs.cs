@@ -168,6 +168,43 @@ internal static class ShopLeafPairs
         return 0;
     }
 
+    /// <summary><c>--plan</c>: the named buildings' plans (<c>E_N_I</c> or an EGID), with the venues they hold and without: what does not validate, the doors, the rooms.</summary>
+    internal static int Plans((TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)[] tiles, string[] names, string outPath)
+    {
+        var sb = new StringBuilder();
+        foreach (var (id, tile, roads, grid) in tiles)
+            for (int i = 0; i < tile.Buildings.Count; i++)
+            {
+                var b = tile.Buildings[i];
+                if (!names.Contains($"{id.E}_{id.N}_{i}") && !names.Contains($"{b.Egid}")) continue;
+                var fp = BuildingFootprint.Compute(tile, i, roads, grid);
+                var dining = BuildingTypes.For(tile).DiningOf(i);
+                sb.AppendLine(FormattableString.Invariant($"{id.E}_{id.N}_{i}: EGID {b.Egid} {b.Kind}, {InteriorGenerator.Storeys(b).Count} storeys, box {fp?.Width:F1} x {fp?.Depth:F1}, {dining.Count} dining: {string.Join(", ", dining.Select(v => $"{v + 1} {Venues.At(v).Type} {Venues.NameOf(Venues.At(v))}"))}"));
+                foreach (var d in fp?.Doors ?? [])
+                    sb.AppendLine(FormattableString.Invariant($"  door {d.Slot} at {(new Vector2(d.Position.X, d.Position.Z) - fp!.Center).Dot(fp.AxisU):F1},{(new Vector2(d.Position.X, d.Position.Z) - fp.Center).Dot(fp.AxisV):F1} facing {new Vector2(d.Outward.X, d.Outward.Z).Dot(fp.AxisU):F2},{new Vector2(d.Outward.X, d.Outward.Z).Dot(fp.AxisV):F2}{(d.Unit ? " unit" : "")} venue {d.Venue} front {d.Span:F1} {d.Front}, sill {d.Position.Y - b.FloorY:F2}"));
+                Dump(sb, "with its venues", InteriorGenerator.Generate(tile, i, roads, grid));
+                if (fp != null && dining.Count > 0) Dump(sb, "without them", InteriorGenerator.Generate(fp, b, Loot.ShopTables.IsRural(tile.Buildings.Count)));
+            }
+        File.WriteAllText(outPath, sb.ToString());
+        GD.Print(sb.ToString());
+        GD.Print("RESULT shopplans PASS");
+        return 0;
+    }
+
+    private static void Dump(StringBuilder sb, string name, InteriorLayout? l)
+    {
+        if (l == null) { sb.AppendLine($"  {name}: no plan"); return; }
+        sb.AppendLine($"  {name}: {l.Type}, {l.Floors.Count} floors, {l.Below} below; does not validate: {string.Join("; ", InteriorValidator.Validate(l) ?? [])}");
+        foreach (var e in l.Entrances) sb.AppendLine(FormattableString.Invariant($"    entrance {e.Door} at {e.X:F1},{e.Z:F1} level {e.Level}"));
+        for (int f = 0; f < Math.Min(l.Floors.Count, l.Below + 2); f++)
+        {
+            foreach (var s in l.Floors[f].AllFlights()) sb.AppendLine(FormattableString.Invariant($"    floor {f} flight x {s.X0:F2}..{s.X1:F2}, foot {s.Bottom.X:F2},{s.Bottom.Z:F2}, top {s.TopEnd.X:F2},{s.TopEnd.Z:F2}"));
+            for (int r = 0; r < l.Floors[f].Rooms.Count; r++)
+                if (l.Floors[f].Rooms[r] is var m)
+                    sb.AppendLine(FormattableString.Invariant($"    floor {f} room {r} {m.Type} unit {m.Unit} {m.X0:F2},{m.Z0:F2}..{m.X1:F2},{m.Z1:F2}{(m.Shape != null ? " shaped" : "")}: {string.Join(" ", m.Openings.Where(o => o.Kind != OpeningKind.Window).Select(o => $"{o.Kind}>{o.Other}@{o.Side}{o.Center:F1}"))}"));
+        }
+    }
+
     /// <summary>Every building of a tile as the doors are placed, with the rule that gave its ground floor shops or not.</summary>
     private static Dictionary<int, Side> Sides(TileId id, BuildingTile tile, RoadTile? roads, ChunkGrid? grid)
     {

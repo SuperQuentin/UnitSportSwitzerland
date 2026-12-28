@@ -108,6 +108,7 @@ internal static class ShopFrontReasons
         }).ToArray();
         ids = tiles.Select(t => t.Id).ToArray();
         if (CmdArgs.Has("--cost")) return Cost(tiles, outPath);
+        if (CmdArgs.Value("--plan") is { } plans) return ShopLeafPairs.Plans(tiles, plans.Split(','), outPath);
         var sb = new StringBuilder();
         var perTile = tiles.Select(_ => new StringBuilder()).ToArray();
         var lines = new ConcurrentBag<string>();
@@ -419,6 +420,7 @@ internal static class ShopFrontReasons
         {
             Interlocked.Increment(ref t.VenuePlans);
             var l = InteriorGenerator.Generate(tile, i, roads, grid);
+            if (l == null) { lines.Add($"  {pass}: no plan for {stem} #{i} {tile.Buildings[i].Kind}, holding a dining venue"); return; }
             if (InteriorValidator.Validate(l) is not { Count: > 0 } wrong) return;
             Interlocked.Increment(ref t.VenueInvalid);
             var own = doors.Where(d => d.Index == i && d.Venue > 0).Select(d => $"door {d.Slot} venue {d.Venue} span {d.Span:F1}");
@@ -430,6 +432,7 @@ internal static class ShopFrontReasons
             var why = InteriorGenerator.DoorWhy = [];
             var l = InteriorGenerator.Generate(tile, g.Key, roads, grid);
             InteriorGenerator.DoorWhy = null;
+            if (l == null) { lines.Add($"  {pass}: no plan for {stem} #{g.Key} {tile.Buildings[g.Key].Kind}, with a shop's front"); return; }
             if (InteriorValidator.Validate(l) is { Count: > 0 } wrong)
             {
                 Interlocked.Increment(ref t.Invalid);
