@@ -12,9 +12,6 @@ public static partial class BuildingFootprint
     /// <summary>The most entrances one estate block gets, spread along it when the register has more: each is a stairwell in its plan.</summary>
     public const int EstateMaxDoors = EstateEntrance.MaxDoors;
 
-    /// <summary>How far a register entrance may lie from the wall it is in, m.</summary>
-    private const float EntranceWallReach = 4f;
-
     /// <summary>How far an estate's facade may stand out from its wing, m: the plan's wings are simplified, and balconies or a step
     /// put the wall 2 to 4 m in front of one. <see cref="InteriorGenerator"/> gives an estate's doors to their wings by the same reach.</summary>
     internal const float EstateWingReach = 4f;
@@ -63,23 +60,16 @@ public static partial class BuildingFootprint
         static void No(Vector2 at, string why) => ExtraTrace?.Add((at, why));
 
         // each entrance on the wall nearest to it: which wing and which of its four sides, and where along that side
+        var walls = runs.Select(c => new FacadeRuns.Run(c.Normal, c.Offset, c.S0, c.S1)).ToList();
         var points = new List<(Vector2 At, Cand Run, float S, int Wing, int Side, float Along)>();
         for (int k = 0; k + 1 < b.EntrancePoints.Length; k += 2)
         {
             var at = new Vector2(b.EntrancePoints[k], b.EntrancePoints[k + 1]);
-            Cand? best = null;
-            float off = EntranceWallReach, s = 0f;
-            foreach (var c in runs)
-            {
-                float dist = Math.Abs(at.Dot(c.Normal) - c.Offset), along = at.Dot(new Vector2(-c.Normal.Y, c.Normal.X));
-                if (c.S1 - c.S0 < DoorBudget.ServiceWidth + 0.8f || dist >= off || along < c.S0 - 1f || along > c.S1 + 1f) continue;
-                (best, off, s) = (c, dist, along);
-            }
-            if (best == null) { No(at, "no wall within 4 m"); continue; }
+            if (FacadeRuns.WallOf(walls, at, DoorBudget.ServiceWidth) is not { } wall) { No(at, "no wall within 4 m"); continue; }
+            var (best, s) = (runs[wall.Run], wall.S);
             var n = best.Normal;
             float nx = n.Dot(u), nz = n.Dot(v);
             if (Math.Max(Math.Abs(nx), Math.Abs(nz)) <= 0.8f) { No(at, "a slanted wall"); continue; }
-            s = Math.Clamp(s, best.S0 + DoorBudget.ServiceWidth / 2 + 0.35f, best.S1 - DoorBudget.ServiceWidth / 2 - 0.35f);
             var q = OnRun(best, s) - center;
             int wing = WingAt(wings, q, n, u, v, EstateWingReach);
             if (wing < 0) { No(at, "on no wing"); continue; }
@@ -172,6 +162,25 @@ public static partial class BuildingFootprint
             extras = kept.Select((d, i) => d with { Slot = i + 1 }).ToList();   // slots without gaps: the shops' own doors follow them
         }
         return extras;
+    }
+
+    /// <summary>Time spent planning estate blocks for <see cref="OpenShops"/>, Stopwatch ticks, and how many (<c>--estatedoors</c>).</summary>
+    internal static long OpenShopsTicks, OpenShopsBlocks;
+
+    /// <summary>
+    /// An estate block without the shop doors its finished plan has no doorway for (#3145): the rooms' fit to the outline comes last, and between
+    /// the stairwells a unit can be left with no wall that takes one. A plain wall there, rather than a shop front to nothing. A venue keeps its door.
+    /// </summary>
+    private static Footprint OpenShops(BuildingTile tile, int index, BuildingTypeMap map, Footprint fp)
+    {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var dining = map.DiningOf(index);
+        var plan = InteriorGenerator.Shell(fp, tile.Buildings[index], Loot.ShopTables.IsRural(tile.Buildings.Count),
+            dining.Count > 0 ? dining.Select(Venues.At).ToList() : null);
+        Interlocked.Add(ref OpenShopsTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
+        Interlocked.Increment(ref OpenShopsBlocks);
+        bool Shut(DoorSpot d) => d.Unit && d.Venue == 0 && plan.EntranceOf(d.KeyIn(fp.Key.Tile).ToString()) == null;
+        return fp.Extra.Any(Shut) ? fp with { Extra = fp.Extra.Where(d => !Shut(d)).ToList() } : fp;
     }
 
     private static Vector2 OnRun(Cand c, float s) => c.Normal * c.Offset + new Vector2(-c.Normal.Y, c.Normal.X) * s;

@@ -25,6 +25,17 @@ internal static class EstateDoorSurvey
     /// <summary>How far a placed door may stand from a register entrance and still be it, m.</summary>
     private const float Same = 6f;
 
+    /// <summary>A tile's addresses: <c>--addr DIR</c>'s when it has them, else the tile's own.</summary>
+    internal static AddressTile? Addresses(LocalChunkSource src, TileId id) =>
+        CmdArgs.Value("--addr") is { } dir && Path.Combine(dir, AddressFormat.FileName(id)) is var newer && File.Exists(newer)
+            ? AddressFormat.Read(newer) : src.LoadAddressesAsync(id).GetAwaiter().GetResult();
+
+    /// <summary><c>--no-entrances</c>: the tile's doors as they were before #3145.</summary>
+    internal static void WithoutEntrances(BuildingTile tile)
+    {
+        if (CmdArgs.Has("--no-entrances")) foreach (var b in tile.Buildings) b.EntrancePoints = [];
+    }
+
     public static int Run(string outPath)
     {
         string dir = CmdArgs.Value("--chunks") ?? "terrain_chunks";
@@ -32,7 +43,6 @@ internal static class EstateDoorSurvey
                 ?? Directory.GetFiles(dir, "buildings_*.bldg").Select(f => Path.GetFileNameWithoutExtension(f)[10..]).OrderBy(n => n, StringComparer.Ordinal).ToArray())
             .Select(n => n.Split('_')).Select(p => new TileId(int.Parse(p[0]), int.Parse(p[1]))).ToArray();
         int reps = CmdArgs.Value("--plinthcost") is { } r ? int.Parse(r, CultureInfo.InvariantCulture) : 0;
-        string? addrDir = CmdArgs.Value("--addr");
         var src = new LocalChunkSource(dir);
         int onWall = 0, oneSide = 0;
         var lines = new System.Collections.Concurrent.ConcurrentBag<string>();
@@ -46,8 +56,7 @@ internal static class EstateDoorSurvey
         Ground? OnTile(TileId id)
         {
             if (src.LoadBuildingsAsync(id).GetAwaiter().GetResult() is not { } tile) return null;
-            string? newer = addrDir == null ? null : Path.Combine(addrDir, AddressFormat.FileName(id));
-            var addresses = newer != null && File.Exists(newer) ? AddressFormat.Read(newer) : src.LoadAddressesAsync(id).GetAwaiter().GetResult();
+            var addresses = Addresses(src, id);
             TownBlocks.Apply(tile, addresses);
             var estates = Estates(tile);
             if (estates.Count == 0) return null;
@@ -63,7 +72,7 @@ internal static class EstateDoorSurvey
         {
             if (load() is not { } ground) return;
             var (id, tile, roads, grid, addresses, estates) = ground;
-            if (CmdArgs.Has("--no-entrances")) foreach (int i in estates) tile.Buildings[i].EntrancePoints = [];
+            WithoutEntrances(tile);
             Interlocked.Increment(ref tiles);
             var entrances = addresses?.Entrances ?? [];
             var owners = TownBlockRule.DoorOwners(tile, entrances);
@@ -174,6 +183,7 @@ internal static class EstateDoorSurvey
         GD.Print($"[estates] doors as built: {string.Join(", ", built.OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value}"))}; blocks not planned at their entrances {plain}");
         GD.Print($"[estates] doors with no doorway behind: stairwells {shut}, shops {shutUnits}; highest door slot {topSlot} (a wing's links start at 60)");
         GD.Print($"[estates] entrances a street is in front of and no door stands at: {unseen}, on {unseenBlocks} blocks");
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[estates] shop doors checked against the finished plan: {BuildingFootprint.OpenShopsBlocks} blocks, {Stopwatch.GetElapsedTime(0, BuildingFootprint.OpenShopsTicks).TotalMilliseconds / Math.Max(1, BuildingFootprint.OpenShopsBlocks):F1} ms each"));
         ReportForms(forms, Path.ChangeExtension(outPath, ".forms.tsv"));
         foreach (var (why, n) in whys.OrderByDescending(p => p.Value)) GD.Print($"[estates]   no door at {n} entrances: {why}");
         if (reps > 0)

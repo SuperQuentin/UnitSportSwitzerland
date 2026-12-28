@@ -887,7 +887,7 @@ public static partial class BuildingFootprint
             var first = doors.Where(d => d.Front == 0).MinBy(d => Flat(d.Door).DistanceSquaredTo(at));
             (main, door) = (first!.Run, first.Door);
         }
-        if (found && door.Width > 0 && main != null && b.EntrancePoints.Length > 0 && site == BuildingType.None
+        if (found && door.Width > 0 && main != null && b.Estate != EstateRule.Form.None && b.EntrancePoints.Length > 0 && site == BuildingType.None
             && map.TypeOf(index) == BuildingType.None && Venues.HallOf(map, index) == VenueType.None
             && !IsBank(key.ToString(), kind, Mathf.Clamp(w, MinSide, SideMax(b)), Mathf.Clamp(dpt, MinSide, SideMax(b)))
             && GarageRule.BlockType(key.ToString(), w * dpt, kind, InteriorGenerator.Storeys(b).Count, false) != BuildingType.None)
@@ -1211,7 +1211,7 @@ public static partial class BuildingFootprint
         // every venue behind a door of its own: the main door is free to be a shop's (a venue left on it keeps it)
         if (venueFirst && main != null && map.DiningOf(index).All(v => own.Any(d => d.Venue == v + 1)))
             built = ShopGround(tile, index, map, built, main, built.Extra, roads.Streets, roads.Paths, WallOf());
-        return built;
+        return built.RegisterDoors && own.Any(d => d.Venue == 0) ? OpenShops(tile, index, map, built) : built;
     }
 
     /// <summary>
