@@ -80,4 +80,49 @@ public sealed class MouthLineupTests
         Assert.All(core.Mouths, m => Assert.True(m.Station < 17, Show()));
         Assert.True(core.Area < straight.Area * 1.1, Show());
     }
+
+    /// <summary>
+    /// A drive meeting a street arm (north) and leaving as the two legs of one narrow loop, 7 degrees apart (#3201: London's
+    /// 42.981909,-81.244805). <paramref name="partners"/>: the legs know each other as one loop; else they stand for any two arms
+    /// leaving together (a slip road beside its street).
+    /// </summary>
+    private static JunctionPlan Loop(bool guards, bool partners)
+    {
+        var centre = new Vec2(2600000, 1200000);
+        var jp = new JunctionPlan { Node = 1, Centre = centre, Lights = false, SlabGuards = guards };
+        var drive = new RoadAttributes(LanesForward: 1, LanesBackward: 1, WidthCm: 660);
+        var headings = new[] { Math.PI / 2, Math.PI * 1.5 - 3.5 * Math.PI / 180, Math.PI * 1.5 + 3.5 * Math.PI / 180 };
+        for (int i = 0; i < 3; i++)
+        {
+            var normal = Section.Normal(drive, 6.6f, junctionAtEnd: true);
+            var moves = i == 0 ? SignalMoves.Through | SignalMoves.Left : SignalMoves.Through;
+            var wants = new ArmWants(false, moves, SignalMoves.None, [], null, [], false, false);
+            var mouth = MouthPlanner.Wanted(normal, wants);
+            var arm = new ArmPlan { Arm = i, LinkId = i, Heading = headings[i], Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth, Axis = ArmAxis.Straight(centre, headings[i]) };
+            if (i == 0) { arm.Toward[SignalMoves.Through] = 1; arm.Toward[SignalMoves.Left] = 2; }
+            else arm.Toward[SignalMoves.Through] = 0;
+            if (partners && i > 0) arm.LoopPartner = 3 - i;
+            jp.Arms.Add(arm);
+        }
+        return jp;
+    }
+
+    /// <summary>
+    /// #3201: the gore between a loop's two legs pushed their mouths out to its nose (40 m), the street arm after them, and the
+    /// core paved between the legs. Between a loop's legs, where the profile guards against slabs, it no longer does; any other
+    /// gore (the same arms not known as one loop) and a Swiss junction (no guards) keep their nose.
+    /// </summary>
+    [Fact]
+    public void The_gore_between_a_loops_two_legs_pushes_no_mouth_out()
+    {
+        var nose = CorePlanner.Plan(Loop(guards: true, partners: false));
+        var swiss = CorePlanner.Plan(Loop(guards: false, partners: true));
+        var loop = CorePlanner.Plan(Loop(guards: true, partners: true));
+        static double Legs(JunctionCore c) => c.Mouths.Where(m => m.Arm > 0).Max(m => m.Station);
+        string Show() => $"loop {loop.Area:0} m², legs to {Legs(loop):0.0} m; any gore {nose.Area:0} m², legs to {Legs(nose):0.0} m; Swiss {swiss.Area:0} m²";
+        Assert.True(Legs(nose) > 25, Show());
+        Assert.Equal(nose.Area, swiss.Area, 1);
+        Assert.True(Legs(loop) < Legs(nose) / 2, Show());
+        Assert.True(loop.Area < nose.Area * 0.6, Show());
+    }
 }

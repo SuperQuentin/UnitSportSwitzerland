@@ -114,6 +114,11 @@ public sealed class ArmPlan
     public bool Internal { get; init; }
     /// <summary>Its street joins another lit node closer than 30 m: inside one set of lights (#348), no stop line, no approach.</summary>
     public bool InsideLights { get; init; }
+    /// <summary>
+    /// (#3201) The other arm of the same junction its street comes back as, through nodes where only it runs on: the two legs of
+    /// one loop (a drive coming back onto itself, #3116). -1 where there is none.
+    /// </summary>
+    public int LoopPartner { get; set; } = -1;
     /// <summary>On a merged core (#818 phase 5c): the direction it leaves the core in, seen from the core's centre (radians, as <see cref="Heading"/>); null at one node.</summary>
     public double? Ring { get; init; }
     /// <summary>Where the arm lies round its core: <see cref="Ring"/>, else its heading.</summary>
@@ -386,7 +391,7 @@ public sealed class JunctionPlan
         sb.Append(inv, $"[junction] node {Node} at LV95 {Centre.X:F1},{Centre.Y:F1}{(Lights ? ", lights" : "")}\n");
         foreach (var a in Arms)
         {
-            sb.Append(inv, $"  arm {a.Arm} {Compass(a.Heading)} (link {a.LinkId}, {a.Length:F0} m, exit arm {a.Exit}), room L {Fmt(a.Room.Left)} R {Fmt(a.Room.Right)}\n");
+            sb.Append(inv, $"  arm {a.Arm} {Compass(a.Heading)} (link {a.LinkId}, {a.Length:F0} m, exit arm {a.Exit}{(a.LoopPartner >= 0 ? $", loop with arm {a.LoopPartner}" : "")}), room L {Fmt(a.Room.Left)} R {Fmt(a.Room.Right)}\n");
             if (a.Room.Stations.Length > 1)
                 sb.Append("    room    ").Append(string.Join(" ", a.Room.Stations.Select((s, k) =>
                     string.Create(inv, $"{s:F0}:{Fmt(a.Room.FreeLeft(k))}/{Fmt(a.Room.FreeRight(k))}")))).Append(" (m out from the mouth: left/right, less the street's sidewalk)\n");

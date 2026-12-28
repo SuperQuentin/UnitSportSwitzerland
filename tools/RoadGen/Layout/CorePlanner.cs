@@ -170,7 +170,7 @@ public static class CorePlanner
                 LayArc(frames, a, b, c, c.MinRadius, full: false);
             }
             foreach (var corner in Corners(arms, frames, core.Connectors, index, blocked, mouthCap: false))
-                if (corner.Shape is CornerShape.Arc or CornerShape.Gore && !double.IsNaN(corner.StationA))
+                if (corner.Shape is CornerShape.Arc or CornerShape.Gore && !double.IsNaN(corner.StationA) && !LoopGore(jp, arms, index, corner))
                 {
                     need[index[corner.ArmA]] = Math.Max(need[index[corner.ArmA]], corner.StationA);
                     need[index[corner.ArmB]] = Math.Max(need[index[corner.ArmB]], corner.StationB);
@@ -872,6 +872,15 @@ public static class CorePlanner
     /// laid. With <paramref name="mouthCap"/> (the mouths settled) the turns passing a corner are narrowed until its kerb starts
     /// inside both mouths and keeps off the buildings, and each corner's kerb is drawn.
     /// </summary>
+    /// <summary>
+    /// (#3201) A gore between the two legs of one loop (<see cref="ArmPlan.LoopPartner"/>), where the profile guards against slabs:
+    /// it pushes their mouths out no farther than the junction's other corners do. Out at its nose (a drive's two legs leaving 7
+    /// degrees apart: 39 m) the core paved the space between the legs and the street arm with them, 1,106 m² where today's caps
+    /// paved 635. A gore between any other two arms (a slip road, a ramp) keeps its nose.
+    /// </summary>
+    private static bool LoopGore(JunctionPlan jp, List<ArmPlan> arms, Dictionary<int, int> index, CoreCorner corner) =>
+        jp.SlabGuards && corner.Shape == CornerShape.Gore && arms[index[corner.ArmA]].LoopPartner == corner.ArmB;
+
     private static List<CoreCorner> Corners(List<ArmPlan> arms, Frame[] frames, List<Connector> connectors, Dictionary<int, int> index,
         Func<Vec2, bool>? blocked, bool mouthCap, bool narrow = true, Func<int, bool>? held = null)
     {
