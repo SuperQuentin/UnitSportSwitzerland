@@ -10,7 +10,9 @@ Rules of `clean`:
              DISK_ARCHIVE (without the scratch user:// folders) and is deleted after DISK_ARCHIVE_DAYS (30).
              The same after DISK_BUILD_DAYS (4) for a copy of main to compare with: no commit of its own, nothing uncommitted.
   idle       any other worktree without a change for DISK_BUILD_DAYS (4): its build output goes, one build brings it back.
-Never touched: the main checkout, the worktrees the Claude app made (.claude/worktrees: Settings > Storage clears those),
+  scripts    before anything goes, every script and note in the scratch folders and in a finished worktree's test_output is
+             copied to DISK_SCRIPTS, for good: a tool nobody committed is a few KB, and is still there when it is missed.
+Never touched: a worktree with files git ignores that no build makes (a GPX ride, export_presets.cfg), the main checkout, the worktrees the Claude app made (.claude/worktrees: Settings > Storage clears those),
 a worktree that `git worktree lock` protects, and whatever lies behind a junction (map data on another drive).
 """
 import concurrent.futures as futures
@@ -26,9 +28,15 @@ IDLE = float(os.environ.get('DISK_IDLE_DAYS', 2)) * DAY
 BUILD = float(os.environ.get('DISK_BUILD_DAYS', 4)) * DAY
 KEEP = float(os.environ.get('DISK_ARCHIVE_DAYS', 30)) * DAY
 ARCHIVE = os.environ.get('DISK_ARCHIVE', 'E:/UnitSportSwitzerland/archive/worktrees')
+SCRIPTS = os.environ.get('DISK_SCRIPTS', 'E:/UnitSportSwitzerland/archive/scripts')
 SCRATCH = os.environ.get('DISK_SCRATCH', 'E:/UnitSportSwitzerland/scratch')
 STATE = os.environ.get('DISK_STATE', os.path.expanduser('~/.unitsport-disk'))
 LIMIT = float(os.environ.get('DISK_SECONDS', 60))   # of measuring; what is not measured by then says so
+
+SCRIPT = {'.py', '.sh', '.ps1', '.cs', '.csproj', '.js', '.mjs', '.ts', '.gd', '.gdshader', '.go', '.rs', '.md'}
+SCRIPT_MAX = 256 << 10   # a bigger one is generated
+MADE = {'.godot', '.mono', 'bin', 'obj', 'test_output', 'terrain_chunks', 'terrain_chunks_temp', 'terrain_chunks_png', '__pycache__', 'node_modules',
+        'android', 'build', 'export', 'graphify-out', '.vs', '.idea', '.serena', '.venv', 'venv', 'site-packages', 'userdata'}
 
 
 def git(tree, *args):
@@ -135,6 +143,16 @@ def last_change(w):
     return max(times, default=time.time())
 
 
+def personal(path):
+    """The first file git ignores that no build or run makes: `git status` does not show it, and GitHub does not have it."""
+    for f in git(path, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory').split('\0'):
+        parts = f.rstrip('/').split('/')
+        if f and not MADE.intersection(parts) and parts[-1] != 'terrain_location.json' \
+                and not f.endswith(('.log', '.tmp', '.pyc', '.translation', '.swp')) and not link_at(os.path.join(path, f.rstrip('/'))):
+            return f
+    return ''
+
+
 def judge(w, heads, used, now):
     """finished, idle or in work, and why."""
     try:
@@ -145,7 +163,7 @@ def judge(w, heads, used, now):
         age = now - last_change(w)
         why = 'its pull request is not merged' if w['branch'] not in heads else ''
         if why and age > BUILD and not git(w['path'], 'rev-list', '-1', 'HEAD', '--not', 'origin/main').strip() \
-                and not git(w['path'], 'status', '--porcelain').strip():
+                and not git(w['path'], 'status', '--porcelain').strip() and not personal(w['path']):
             return 'finished', f'holds nothing main lacks, last change {age / DAY:.0f} days ago'
         if not why and age < IDLE:
             why = f'changed {age / 3600:.0f} h ago'
@@ -153,6 +171,8 @@ def judge(w, heads, used, now):
             why = 'uncommitted files'
         if not why and w['head'] not in heads[w['branch']] and git(w['path'], 'rev-list', '-1', 'HEAD', '--not', '--remotes').strip():
             why = 'commits GitHub does not have'
+        if not why and personal(w['path']):
+            why = f'{personal(w["path"])} is ignored by git and only here'
         if not why:
             return 'finished', f'merged, last change {age / DAY:.0f} days ago'
         return ('idle', f'{why}, last change {age / DAY:.0f} days ago') if age > BUILD else ('kept', why)
@@ -193,10 +213,44 @@ def remove_folder(path):
     os.rmdir(path)
 
 
+def save_scripts(folder, name):
+    """Copies the scripts and notes under a folder to DISK_SCRIPTS/<name>, the new and the changed ones; how many."""
+    n = 0
+    for at, names, files in os.walk(folder):
+        if '.git' in files or '.git' in names or 'project.godot' in files:   # a worktree, a clone or an exported copy
+            names[:] = []
+            continue
+        names[:] = [x for x in names if x not in MADE and not link_at(os.path.join(at, x))]
+        for f in files:
+            if os.path.splitext(f)[1].lower() not in SCRIPT:
+                continue
+            source = os.path.join(at, f)
+            target = os.path.join(SCRIPTS, name, os.path.relpath(source, folder))
+            st = os.stat(source)
+            if st.st_size > SCRIPT_MAX or os.path.exists(target) and int(os.stat(target).st_mtime) == int(st.st_mtime):
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copy2(source, target)
+            n += 1
+    return n
+
+
+def save_scratch():
+    n = 0
+    for e in list(os.scandir(SCRATCH)) if os.path.isdir(SCRATCH) else []:
+        try:
+            if e.is_dir(follow_symlinks=False) and not is_link(e):
+                n += save_scripts(e.path, e.name)
+        except OSError as x:   # its session is at work in it: the next clean gets the rest
+            print(f'[disk] scripts of {e.path}: stopped, {x}', flush=True)
+    print(f'[disk] {n} new or changed scratch scripts saved in {SCRIPTS}', flush=True)
+
+
 def archive(w):
     out = os.path.join(w['path'], 'test_output')
     if not os.path.isdir(out) or link_at(out):
         return
+    save_scripts(out, os.path.basename(w['path']))
     to = os.path.join(ARCHIVE, time.strftime('%Y-%m-%d ') + os.path.basename(w['path']))
     n = 0
     for folder, names, files in os.walk(out):
@@ -220,6 +274,7 @@ def drives(trees):
 
 def clean(root, trees, verdicts, used):
     before = {d: free(d) for d in drives(trees)}
+    save_scratch()
     for w, (kind, why) in zip(trees, verdicts):
         try:
             if kind == 'finished':
