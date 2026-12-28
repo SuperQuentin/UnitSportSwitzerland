@@ -73,6 +73,21 @@ public sealed class NetworkBuilder
     public int NearEndsJoined { get; private set; }
 
     /// <summary>
+    /// A link whose two ends are on one node and that is drawn shorter than <see cref="ShortLoopM"/> is no arm of it (#3261):
+    /// the snap chains (ends each within <see cref="SnapTolerance"/> of a third one become one node), so a piece of a street a
+    /// metre or two long can have both its ends on one junction, where it came out as two arms and the core's outline bent round
+    /// them and crossed itself (London's Wharncliffe Rd S at Stanley St: 1.4 m, a 1,108 m² plain core for 369 m²). It keeps its
+    /// centreline, under the core. A real loop back to its own node is at least <see cref="LeastOwnLoop"/> long. Null = off.
+    /// </summary>
+    public Func<RoadLink, bool>? DropShortLoops { get; init; }
+
+    /// <summary>A link of <see cref="DropShortLoops"/> drawn shorter than this (m), its two ends on one node, is no arm.</summary>
+    public const double ShortLoopM = 3.0;
+
+    /// <summary>Links taken out of the graph by <see cref="DropShortLoops"/> in the last build.</summary>
+    public int ShortLoopsDropped { get; private set; }
+
+    /// <summary>
     /// Footpaths and car roads (#711, the user's rule: a footpath joining a junction broke it; it simply connects to the
     /// sidewalk and is ignored): a footpath never splits a car road, never joins its flank and never shares its node, and an
     /// end left on a carriageway is trimmed back to its edge (under the sidewalk). Null = every link nodes with every other.
@@ -206,7 +221,10 @@ public sealed class NetworkBuilder
         FindCrossingEnds(net);
         FindNearJunction(net);
         int splits = SplitAtTJunctions ? SplitLinks(net) : 0;
+        // measured before the nodes: a link shorter than the snap has both its ends moved onto its node there
+        var lengths = DropShortLoops is null ? null : net.Links.Select(l => l.Centreline.Count < 2 ? 0 : Polyline.Length(l.Centreline)).ToArray();
         int merged = BuildNodes(net);
+        ShortLoopsDropped = lengths is null ? 0 : DropShort(net, lengths);
         TrimFootpathEnds(net);
         return new Stats(net.Nodes.Count, net.Nodes.Count(n => n.IsJunction), net.Links.Count,
             splits, crossings, merged);
@@ -625,6 +643,21 @@ public sealed class NetworkBuilder
     }
 
     // ---------------------------------------------------------------- nodes
+
+    /// <summary><see cref="DropShortLoops"/>: such a link's approaches leave its node. <paramref name="lengths"/>: each link's, as drawn.</summary>
+    private int DropShort(RoadNetwork net, double[] lengths)
+    {
+        int dropped = 0;
+        foreach (var link in net.Links)
+        {
+            if (link.Centreline.Count < 2 || link.StartNode < 0 || link.StartNode != link.EndNode || lengths[link.Id] >= ShortLoopM
+                || !DropShortLoops!(link)) continue;
+            net.Nodes[link.StartNode].Approaches.RemoveAll(ap => ap.LinkId == link.Id);
+            link.StartNode = link.EndNode = -1;
+            dropped++;
+        }
+        return dropped;
+    }
 
     private int BuildNodes(RoadNetwork net)
     {

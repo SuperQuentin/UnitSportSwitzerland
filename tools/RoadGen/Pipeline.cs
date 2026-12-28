@@ -30,7 +30,9 @@ public sealed record PipelineOptions(
     /// <summary>Links cut where they cross through a vertex they share (<see cref="NetworkBuilder.NodeSharedVertices"/>, #2835); null = never.</summary>
     Func<RoadLink, bool>? NodeSharedVertices = null,
     /// <summary>Links cut where their own end lands on their own middle (<see cref="NetworkBuilder.SplitAtOwnFlank"/>, #3116); null = never.</summary>
-    Func<RoadLink, bool>? SplitAtOwnFlank = null);
+    Func<RoadLink, bool>? SplitAtOwnFlank = null,
+    /// <summary>Links under 3 m with both ends on one node are no arm of it (<see cref="NetworkBuilder.DropShortLoops"/>, #3261); null = never.</summary>
+    Func<RoadLink, bool>? DropShortLoops = null);
 
 public sealed class RoadGenResult
 {
@@ -41,6 +43,8 @@ public sealed class RoadGenResult
     public required QualityReport Report { get; init; }
     public required NetworkBuilder.Stats GraphStats { get; init; }
     public int NearEndsJoined { get; init; }
+    /// <summary>Short links with both ends on one node taken out of it (<see cref="NetworkBuilder.DropShortLoops"/>, #3261).</summary>
+    public int ShortLoopsDropped { get; init; }
     /// <summary>Crossroads cut through a shared vertex (<see cref="NetworkBuilder.SharedVerticesNoded"/>, #2835).</summary>
     public int SharedVerticesNoded { get; init; }
     public int SharedStretchVertices { get; init; }
@@ -73,6 +77,7 @@ public static class Pipeline
             IsCarRoad = opts.IsCarRoad,
             NodeSharedVertices = opts.NodeSharedVertices,
             SplitAtOwnFlank = opts.SplitAtOwnFlank,
+            DropShortLoops = opts.DropShortLoops,
         };
         var graphStats = builder.Build(net);
 
@@ -129,6 +134,7 @@ public static class Pipeline
             Report = report,
             GraphStats = graphStats,
             NearEndsJoined = builder.NearEndsJoined,
+            ShortLoopsDropped = builder.ShortLoopsDropped,
             SharedVerticesNoded = builder.SharedVerticesNoded,
             SharedStretchVertices = builder.SharedStretchVertices,
             ShortestSharedPiece = builder.ShortestSharedPiece,
