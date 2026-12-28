@@ -35,20 +35,24 @@ public static class EstateEntrance
 
     private const float Gap = 0.12f;
 
+    /// <summary>The wall panel behind the bells and the letterboxes: how far past them it runs, and its thickness, m.</summary>
+    private const float PanelEdge = 0.12f, PanelOut = 0.02f;
+
     /// <summary>The side glass's foot, a hair over the plinth's top, m.</summary>
     private const float Foot = BuildingMeshBuilder.PlinthOverFloor + 0.005f;
 
     private static readonly Color Frame = new(0.20f, 0.21f, 0.23f), Pane = new(0.16f, 0.22f, 0.27f),
         Metal = new(0.66f, 0.68f, 0.70f), Shade = new(0.30f, 0.31f, 0.33f), Slot = new(0.10f, 0.10f, 0.11f),
-        Steel = new(0.78f, 0.79f, 0.80f), Label = new(0.93f, 0.92f, 0.86f);
+        Steel = new(0.78f, 0.79f, 0.80f), Label = new(0.93f, 0.92f, 0.86f),
+        Panel = new(0.56f, 0.53f, 0.49f);
 
-    /// <summary>The wall an entrance takes from the middle of its door to the end of its letterboxes, m (0 boxes: to the jamb).</summary>
+    /// <summary>The wall an entrance takes from the middle of its door to the end of the panel behind its letterboxes, m (0 boxes: to the jamb).</summary>
     public static float BoxesReach(float doorWidth, int boxes) =>
-        doorWidth / 2 + Jamb + (boxes > 0 ? Gap + BoxColumns * BoxWidth + 0.04f : 0f);
+        doorWidth / 2 + Jamb + (boxes > 0 ? Gap + BoxColumns * BoxWidth + PanelEdge : 0f);
 
-    /// <summary>The wall it takes on the other side, to the end of the side glass and the bell panel, m.</summary>
+    /// <summary>The wall it takes on the other side, to the end of the panel behind its bells, m.</summary>
     public static float GlassReach(float doorWidth, bool sideGlass) =>
-        doorWidth / 2 + Jamb + (sideGlass ? GlassWidth : 0f) + Gap + BellWidth;
+        doorWidth / 2 + Jamb + (sideGlass ? GlassWidth : 0f) + Gap + BellWidth + PanelEdge;
 
     /// <summary>The boxes of a shape, each a <see cref="Part"/>.</summary>
     public static List<Part> Parts(Shape s)
@@ -71,12 +75,16 @@ public static class EstateEntrance
             Box(jamb + 0.005f, right, over - 0.06f, over + 0.005f, 0f, 0.06f, Frame);
             Box(right - 0.06f, right, Foot, over - 0.06f, 0f, 0.07f, Frame);
         }
+        // a plain wall panel behind the bells and the letterboxes, up to the canopy: the wall's windows keep their beat past a door
+        float head = over + TransomHeight + 0.05f;
+        Box(right, GlassReach(s.DoorWidth, s.SideGlass), Foot, head, 0f, PanelOut, Panel);
+        if (s.Boxes > 0) Box(-BoxesReach(s.DoorWidth, s.Boxes), -jamb, Foot, head, 0f, PanelOut, Panel);
         // the bell panel: a steel plate, a speaker grille, two rows of names beside their buttons
         float b0 = right + Gap, b1 = b0 + BellWidth, y0 = BellMid - BellHeight / 2;
         Box(b0, b1, y0, y0 + BellHeight, 0f, 0.03f, Steel);
-        Box(b0 + 0.04f, b1 - 0.04f, y0 + BellHeight - 0.09f, y0 + BellHeight - 0.04f, 0.031f, 0.036f, Slot);
-        Box(b0 + 0.025f, b0 + 0.095f, y0 + 0.03f, y0 + BellHeight - 0.12f, 0.031f, 0.036f, Label);
-        Box(b0 + 0.11f, b0 + 0.135f, y0 + 0.03f, y0 + BellHeight - 0.12f, 0.031f, 0.042f, Shade);
+        Box(b0 + 0.04f, b1 - 0.04f, y0 + BellHeight - 0.09f, y0 + BellHeight - 0.04f, 0.03f, 0.03f + StopFurniture.Layer, Slot);
+        Box(b0 + 0.025f, b0 + 0.095f, y0 + 0.03f, y0 + BellHeight - 0.12f, 0.03f, 0.03f + StopFurniture.Layer, Label);
+        Box(b0 + 0.11f, b0 + 0.135f, y0 + 0.03f, y0 + BellHeight - 0.12f, 0.03f, 0.042f, Shade);
 
         // the letterboxes on the other side of the door: a dark carcass, a face each, the slots a dark line along each row
         int rows = (Math.Min(s.Boxes, MaxBoxes) + BoxColumns - 1) / BoxColumns;
@@ -90,7 +98,7 @@ public static class EstateEntrance
                 for (int c = 0; c < BoxColumns; c++)
                     Box(x0 + c * BoxWidth + 0.012f, x0 + (c + 1) * BoxWidth - 0.012f, top - BoxHeight + 0.012f, top - 0.012f,
                         BoxDepth + 0.001f, BoxDepth + 0.018f, Metal);
-                Box(x0 + 0.04f, x1 - 0.04f, top - 0.085f, top - 0.055f, BoxDepth + 0.0185f, BoxDepth + 0.024f, Slot);
+                Box(x0 + 0.04f, x1 - 0.04f, top - 0.085f, top - 0.055f, BoxDepth + 0.018f, BoxDepth + 0.018f + StopFurniture.Layer, Slot);
             }
         }
         return p;
