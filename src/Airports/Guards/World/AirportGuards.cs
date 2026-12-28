@@ -83,11 +83,12 @@ public partial class AirportGuards : Node
             if (!IsInstanceValid(p) || p.Bot || p.Npc) continue;
             if (!_watched.TryGetValue(p, out var w)) _watched[p] = w = new Watch { Player = p };
             var at = w.Spot = PassengerPlaces.Of(p);
-            if (p.Vehicle is Flyer) w.Crew = true;
+            // (what is replicated: a server's copy of a player has no vehicle and is never knocked out, #3226)
+            if (Flies(p.Ride)) w.Crew = true;
             else if (at.Place is PassengerPlace.Landside or PassengerPlace.Away) w.Crew = false;
             w.Reason = ReasonOf(p, at, w.Crew);
             if (w.Guard != null) continue;
-            if (w.Reason == GuardReason.None || now < w.QuietUntil || p.Vehicle != null || at is not { Terminal: { } t, Plan: { } plan }) { w.Noticed = 0; w.Way = null; continue; }
+            if (w.Reason == GuardReason.None || now < w.QuietUntil || p.Ride != RideKind.OnFoot || at is not { Terminal: { } t, Plan: { } plan }) { w.Noticed = 0; w.Way = null; continue; }
             w.Walk = w.Plan == plan && w.Walk != null ? w.Walk : Task.Run(() => AirportTerminals.WalkOf(plan));
             (w.Terminal, w.Plan) = (t, plan);
             if (!w.Walk.IsCompletedSuccessfully) continue;
@@ -111,9 +112,13 @@ public partial class AirportGuards : Node
         }
     }
 
+    private static readonly Dictionary<RideKind, bool> s_flies = [];
+    private static bool Flies(RideKind kind) =>
+        s_flies.TryGetValue(kind, out bool flies) ? flies : s_flies[kind] = kind != RideKind.OnFoot && Rideable.Create(kind) is Flyer;
+
     private static GuardReason ReasonOf(FootPlayer p, in PassengerPlaces.Spot at, bool crew)
     {
-        if (at.Plan is not { } plan || p.KnockedOut || p.Downed) return GuardReason.None;
+        if (at.Plan is not { } plan || p.KnockedOut || p.Down != 0) return GuardReason.None;
         if (FootPlayer.NetId(p.Name) is { } peer ? Adventure.AdventureService.Instance?.InMatch?.Invoke(peer) == true : Permissions.InMatch) return GuardReason.None;
         var r = AirPassengers.Instance?.RecordOf(p);
         return GuardRules.Reason(new GuardSubject(at.Place, at.Place == PassengerPlace.Apron || plan.Outline.Contains(at.At), s_drawn.Contains((ItemId)p.HeldItemId),

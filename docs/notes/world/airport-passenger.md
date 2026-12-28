@@ -31,7 +31,7 @@ later: until then (90 s at most, `SentAway`) where they are ends nothing and giv
   board's (`Trip.Belt`; the first when the terminal has fewer). It comes with the flight's first bags, or 20 s after its owner is in
   the hall.
 - E anywhere along that belt takes it (`PassengerAsk.TakeBag`; the server checks the place), and it comes back by `Back` like
-  everything held. **Left behind, or no belt: it is given back in the street.**
+  everything held. Who leaves the game takes it off the belt; back in the hall it comes again (#3226). **Left behind, or no belt: it is given back in the street.**
 
 ## What the server keeps
 

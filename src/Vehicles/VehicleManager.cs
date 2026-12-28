@@ -93,12 +93,14 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     /// <summary>
     /// Server: brings a vehicle back from a container (#689), or hands a leaving player's vehicle
     /// to the server: exactly where it stood, asleep, the server its authority, its oid kept. Under
-    /// its own name unless something holds that name now. Returns the name it got.
+    /// its own name unless something holds that name now; the body it stood as until this moment does not. Returns the name it got.
     /// </summary>
     public string? Restore(VehicleState state)
     {
         if (!Multiplayer.IsServer() || _spawner == null) return null;
         string name = state.Name;
+        // (freed, it would keep its name to the end of the frame, and a rented car is known by nothing else, #3226)
+        if (!string.IsNullOrEmpty(name) && GetNodeOrNull(name) is { } old && old.IsQueuedForDeletion()) RemoveChild(old);
         if (string.IsNullOrEmpty(name) || HasNode(name)) name = $"veh_r_{++_counter}";
         Spawn(state with { Owner = 0, Name = name }, keepOid: true);
         return name;
@@ -370,14 +372,38 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     public void ParkFor(long owner, VehicleState parked)
     {
         if (!Multiplayer.IsServer() || _spawner == null) return;
-        Spawn(parked with { Owner = owner, Name = $"veh_{owner}_{++_counter}", SpawnedAt = VehicleState.Now });
+        Spawn(parked with { Owner = owner, Name = Kept(parked.Name) ?? $"veh_{owner}_{++_counter}", SpawnedAt = VehicleState.Now });
     }
 
     /// <summary>
     /// Server: a vehicle being driven moved to another player (a passenger who goes on with it, #158),
     /// its last one having given it up (<see cref="GiveUp"/>): the right to put it back into the world goes with it.
     /// </summary>
-    public void HandDriving(long to, VehicleState state) => _driving.Add(to, state.Kind, state.Train);
+    public void HandDriving(long to, VehicleState state) => _driving.Add(to, state.Kind, state.Train, state.Name);
+
+    /// <summary>Server: whether the peer is at the wheel of the vehicle that had this name in the world. Its copy of the driver does not know the name.</summary>
+    public bool Drives(long peer, string name) => _driving.Drives(peer, name);
+
+    /// <summary>
+    /// Server: the vehicle a player who has just gone was driving, as its copy last had it (<see cref="Player.FootPlayer.VehicleStateOfCopy"/>), under
+    /// the name it had in the world.
+    /// </summary>
+    public VehicleState Named(long peer, VehicleState state) => state with { Name = _driving.NameOf(peer, state.Kind) };
+
+    /// <summary>
+    /// Server: whether a vehicle whose driver has dropped out alone stands on where it was (#3226): one taken out of the world, so it goes back
+    /// into it. Not one in the air, that would hang there; nor a train, whose place on the track only its driver knew.
+    /// </summary>
+    public bool StaysBehind(long peer, VehicleState state)
+    {
+        if (state.Kind == Player.RideKind.Train || !_driving.Holds(peer, state.Kind, state.Train)) return false;
+        if (Player.Rideable.Create(state.Kind) is not Player.Flyer) return true;
+        var at = Origin.ToWorld(state.Position);
+        return Terrain != null && Terrain.TryGetHeight(at, out float ground) && at.Y - ground < OnTheGround;
+    }
+
+    /// <summary>An aircraft whose origin is no higher over the ground than this stands on it, m.</summary>
+    private const float OnTheGround = 3;
 
     /// <summary>How near a parked vehicle's hull a driver may be to take another one behind theirs (a trailer, a boat): a train's length, m.</summary>
     private const float TrainReach = 30f;
@@ -429,7 +455,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         TrainTaken(vehicle, World.TransitService.Instance?.KeyOfPeer(sender));
         vehicle.QueueFree();   // the spawner removes it on every client
         _claimed.Remove(name);
-        _driving.Add(sender, state.Kind, state.Train);
+        _driving.Add(sender, state.Kind, state.Train, state.Name);
         RpcId(sender, MethodName.ClaimGranted, state.ToDict());
     }
 

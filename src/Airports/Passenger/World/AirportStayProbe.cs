@@ -30,6 +30,7 @@ public partial class AirportStayProbe : PassengerProbe
     private protected override async Task Play()
     {
         if (_role == "B") { await See(); return; }
+        if (Leaving() is { } other) { await other; Say("done"); return; }
         string only = CmdArgs.Value("--airportstayonly", notFlag: true) ?? "rent,guards,land";
         if (only.Contains("rent", StringComparison.Ordinal)) await Rent();
         if (only.Contains("guards", StringComparison.Ordinal)) await Guarded();
@@ -41,12 +42,13 @@ public partial class AirportStayProbe : PassengerProbe
 
     // ---- a car ------------------------------------------------------------------------------------------------------------------
 
-    private async Task Rent()
+    /// <param name="keep">Rented, driven and parked, and that is all: its name.</param>
+    private async Task<string?> Rent(bool keep = false)
     {
         Pack.Clear();
         var desk = Plan.Anchors.Find(a => a.Kind == AnchorKind.RentalDesk);
         Expect(desk != null, "the terminal has a rental desk");
-        if (desk == null) return;
+        if (desk == null) return null;
         await Put(desk.Level, desk.Frame.Out(new Vector2(0, desk.D / 2 + 0.6f)));
         await Seconds(0.5);
         Expect(RentalDesks.InteractionFor(Me!)?.Text.Contains("Rent a car", StringComparison.Ordinal) == true, $"it offers cars ({RentalDesks.InteractionFor(Me!)?.Text})");
@@ -60,7 +62,7 @@ public partial class AirportStayProbe : PassengerProbe
         }
         Expect(ui.IsOpen && Rental.OfferList is { Count: > 0 }, $"its screen lists {Rental.OfferList?.Count ?? 0} cars: {string.Join(", ", Rental.OfferList?.Select(o => $"{o.Label} {o.Park} {o.Metres} m") ?? [])}");
         await Picture("r1_offers");
-        if (!ui.PressFirst()) return;
+        if (!ui.PressFirst()) return null;
         Expect(await Until(() => Rental.Record.Rents && CountOf(ItemId.CarKey) == 1, 10), $"rented: {Rental.Record.Label} in {Rental.Record.Park}, with its key");
         await Picture("r2_rented");
         ui.Close();
@@ -70,7 +72,7 @@ public partial class AirportStayProbe : PassengerProbe
         Expect(where.Contains(" m to the ", StringComparison.Ordinal), $"the key says where: {where}");
         VehicleBody? Car() => VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(name);
         Expect(await Until(() => Car() != null, 20), $"the car stands there ({name})");
-        if (Car() is not { } car) return;
+        if (Car() is not { } car) return null;
         Me!.DebugLaunch(car.GlobalPosition + car.GlobalBasis.X * -2.2f + Vector3.Up * 0.6f, Vector3.Zero);
         await Until(() => Me.IsOnFloor(), 5);
         await Seconds(1);
@@ -78,27 +80,22 @@ public partial class AirportStayProbe : PassengerProbe
         await Picture("r3b_key", hand: (0.05f, 0.32f, 0.06f));
         await Picture("r3c_key", hand: (0.05f, -0.3f, 0.12f));
         await Picture("r4_car", from: (car.GlobalPosition + car.GlobalBasis * new Vector3(-4.5f, 2.2f, -5.5f), car.GlobalPosition + Vector3.Up * 0.6f));
-        if (!Solo)
+        if (!Solo && !keep)
         {
             Say($"car {name}");
             Expect(await Heard("B", "refused", 120), "B may not drive it");
         }
-        // (E once at a time: the door opens, then in)
-        for (int i = 0; i < 8 && Me.RideName != name; i++)
-        {
-            Me.DebugLaunch(car.GlobalPosition + car.GlobalBasis.X * (i % 4 < 2 ? -2 : 2) + car.GlobalBasis.Z * (i % 2 == 0 ? 0.8f : 0) + Vector3.Up * 0.6f, Vector3.Zero);
-            await Until(() => Me.IsOnFloor(), 3);
-            for (int k = 0; k < 2 && Me.RideName != name; k++) { Me.TryGetIn(); await Until(() => Me.RideName == name, 2); }
-        }
-        Expect(Me.RideName == name, $"A gets in ({Me.Ride}, {VehicleReach.Find(Me)?.Vehicle?.Name ?? "nothing in reach"})");
+        await GetIn(name);
         Expect(RentalDesks.UseKey(Me).StartsWith("You are driving", StringComparison.Ordinal), "and the key knows");
         await Seconds(1);
         Me.ExitVehicle();
         Expect(await Until(() => Car() != null && Me.Ride == RideKind.OnFoot, 10), "parked, it is still the same car");
+        if (keep) return name;
         await Put(desk.Level, desk.Frame.Out(new Vector2(0, desk.D / 2 + 0.6f)));
         Rental.Request(RentalAsk.GiveBack);
         Expect(await Until(() => !Rental.Record.Rents && CountOf(ItemId.CarKey) == 0, 10), $"given back, the key too ({Rental.Word})");
         Say("gave back");
+        return name;
     }
 
     // ---- the guards -------------------------------------------------------------------------------------------------------------
@@ -169,7 +166,8 @@ public partial class AirportStayProbe : PassengerProbe
 
     // ---- landing ----------------------------------------------------------------------------------------------------------------
 
-    private async Task Land()
+    /// <param name="leave">Only until the bag goes round.</param>
+    private async Task Land(bool leave = false)
     {
         var belt = Plan.Anchors.Find(a => a.Kind == AnchorKind.Belt);
         Expect(belt != null, "the terminal has a belt");
@@ -205,6 +203,7 @@ public partial class AirportStayProbe : PassengerProbe
         Expect(await Until(() => Desk.Stop == ArrivalStop.BagWaits, 10), $"in the reclaim hall: {Desk.NextText}");
         Say("at the belt");
         Expect(await Until(() => Desk.Stop == ArrivalStop.BagIsHere && Desk.BagsSeen == 1, 60), $"{Desk.NextText}");
+        if (leave) return;
         await Seconds(6);
         await Picture("a3_belt");
         await Picture("a3b_bag", from: BagView());

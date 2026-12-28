@@ -14,7 +14,8 @@ part, `RentalUi` the desk's screen, `CarKeyMesh` the key.
 - **Only the renter drives it** (`RentalDesks.MayDrive`, asked by `VehicleManager`'s claim, on the server too); anybody rides along.
 - **The key** (`ItemId.CarKey`) says where the car is when used. The record counts, not the key: any desk prints a lost one again.
 - **Afterwards** it is an ordinary car where it stands: given back at any airport's desk, not driven for a day, or wrecked.
-- The server does not follow it while a client drives; its place is written when it is parked.
+- **It keeps its name whoever parks it** (#3226): its driver, its last passenger (`ParkFor`), or nobody, when the driver drops out: `VehicleLedger` has the name
+  of what each peer drives, so the server follows it on the road too, and `VehicleManager.Restore` takes the old body out first.
 
 RPCs of `World/RentalDesks`: `Ask(what, car)`; to the owner `Mine(record)`, `Said(answer)`, `Offered(list)`.
 Check: `tools/airportstaycheck.sh`. Bots: `bots/bot-capability-map`.
