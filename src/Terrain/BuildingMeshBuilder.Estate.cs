@@ -67,10 +67,6 @@ public static partial class BuildingMeshBuilder
         if (!PlinthOff) AppendPlinth(tile, b, index, doors, runs, semi, ground, sink);
     }
 
-    /// <summary>A window's opening in its column of the grid and with its folded shutters, as shares of the column, and its head as a
-    /// share of the storey: building.gdshaderinc's (wlo, whi, leaf_w). Blocks of more than five storeys have no shutters.</summary>
-    private const float GlassLo = 0.30f, GlassHi = 0.70f, ShutterLo = 0.10f, ShutterHi = 0.90f, WindowHead = 0.76f;
-
     /// <summary>
     /// The plain panel round an estate's entrance (#3145), 2 cm out of the wall: behind the bells, the letterboxes and the side
     /// glass, up to the canopy. The window grid knows no doors, so the panel runs on past every window it touches, shutters
@@ -88,19 +84,11 @@ public static partial class BuildingMeshBuilder
             // the panel's ends in the run's grid (u stretched to whole columns), each moved out past the window it stands in
             float sign = run.Tangent.Dot(along) >= 0f ? 1f : -1f;
             float u0 = d.Position.X * run.Tangent.X + d.Position.Z * run.Tangent.Z - run.Start;
-            bool shutters = storeyCount < 5.5f && storey < 3.6f;
-            float lo = shutters ? ShutterLo : GlassLo, hi = shutters ? ShutterHi : GlassHi;
-            float Past(float x, float way)
-            {
-                float c = (u0 + sign * x) * run.Scale / WindowSpacing, col = Mathf.Floor(c), f = c - col;
-                if (f <= lo - 0.02f || f >= hi + 0.02f) return x;
-                float edge = sign * way > 0f ? hi : lo, u = (col + edge) * WindowSpacing / run.Scale + sign * way * 0.08f;
-                return sign * (Mathf.Clamp(u, 0f, run.Length) - u0);
-            }
-            from = Mathf.Min(from, Past(from, -1f));
-            to = Mathf.Max(to, Past(to, 1f));
+            var wall = new EstateEntrance.Wall(run.Length, run.Scale, EstateEntrance.MayHaveShutters(storeyCount, storey));
+            var (p0, p1) = EstateEntrance.PanelSpan(wall, u0 + (sign > 0f ? from : -to), u0 + (sign > 0f ? to : -from));
+            (from, to) = sign > 0f ? (p0 - u0, p1 - u0) : (u0 - p1, u0 - p0);
             float row = Mathf.Floor((d.Position.Y + d.Height / 2f - b.FloorY) / storey);
-            head = Mathf.Max(head, b.FloorY + (row + WindowHead) * storey + 0.12f - d.Position.Y);
+            head = Mathf.Max(head, b.FloorY + (row + EstateEntrance.WindowHead) * storey + 0.12f - d.Position.Y);
         }
         Vector3 P(float a, float y, float o) => d.Position + along * a + Vector3.Up * y + out_ * o;
         const float back = -0.05f, front = EstateEntrance.PanelOut;

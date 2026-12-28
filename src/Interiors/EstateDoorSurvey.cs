@@ -34,6 +34,7 @@ internal static class EstateDoorSurvey
         var lines = new System.Collections.Concurrent.ConcurrentBag<string>();
         var whys = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
         int tiles = 0, blocks = 0, register = 0, placed = 0, units = 0, matched = 0, atBudget = 0, fewer = 0, none = 0;
+        var forms = new System.Collections.Concurrent.ConcurrentBag<FormRow>();
         long triOff = 0, triOn = 0; double msOff = 0, msOn = 0;
         // one tile at a time when it is timed
         Parallel.ForEach(ids, new ParallelOptions { MaxDegreeOfParallelism = reps > 0 ? 1 : 4 }, id =>
@@ -82,6 +83,7 @@ internal static class EstateDoorSurvey
                     if (WallAt(b, new Vector2(e.X, e.Z)) is { } n) sides.Add(n);
                 int front = sides.Count == 0 ? 0 : sides.Max(n => sides.Count(m => m.Dot(n) > 0.8f));
                 Interlocked.Add(ref onWall, sides.Count); Interlocked.Add(ref oneSide, front);
+                Forms(b, reg.Select(e => new Vector2(e.X, e.Z)).ToList(), all.Where(d => d.Unit).ToList(), $"{id}\t{i}", forms);
                 float perimeter = fp == null ? 0f : 2 * (fp.Width + fp.Depth);
                 int budget = fp == null ? 0 : DoorBudget.Total(b.Kind, fp.Width, fp.Depth);
                 var (x, z, _) = SettlementMap.Footprint(b);
@@ -122,12 +124,94 @@ internal static class EstateDoorSurvey
         GD.Print($"[estates] {tiles} tiles, {blocks} estate blocks: register entrances {register}, doors placed {placed} (shop units {units} more), entrances with a door within {Same:F0} m {matched}");
         GD.Print($"[estates] blocks with fewer doors than entrances {fewer}, of them at their door budget {atBudget}; blocks with no door {none}");
         GD.Print($"[estates]   entrances within {WallReach:F0} m of a wall {onWall}, on their block's fullest side {oneSide}");
+        ReportForms(forms, Path.ChangeExtension(outPath, ".forms.tsv"));
         foreach (var (why, n) in whys.OrderByDescending(p => p.Value)) GD.Print($"[estates]   no door at {n} entrances: {why}");
         if (reps > 0)
             GD.Print(string.Create(CultureInfo.InvariantCulture,
                 $"[estates] plinth, all tiles: triangles {triOff} -> {triOn} (+{100.0 * (triOn - triOff) / Math.Max(1, triOff):F2} %), build {msOff:F0} -> {msOn:F0} ms ({100.0 * (msOn - msOff) / Math.Max(1, msOff):F2} %)"));
         GD.Print($"RESULT estates {(blocks > 0 ? "PASS" : "FAIL")}");
         return blocks > 0 ? 0 : 1;
+    }
+
+    /// <summary>One entrance of a block's fullest side: the wall left to it, its place with the door moved for its windows and with the door
+    /// where the register has it (null: no form fits), the door in front of it and the block's storeys.</summary>
+    private readonly record struct FormRow(string Block, int Storeys, float Room, float Next, bool InShop, EstateEntrance.Place? Moved, EstateEntrance.Place? Still);
+
+    /// <summary>
+    /// The form <see cref="EstateEntrance.Choose"/> gives every register entrance on the block's fullest side: each on the wall run
+    /// it is nearest to, with the wall up to half way to the next entrance, to the run's end or to a shop's front.
+    /// </summary>
+    private static void Forms(Building b, List<Vector2> entrances, List<DoorSpot> shops, string block, System.Collections.Concurrent.ConcurrentBag<FormRow> into)
+    {
+        var grids = BuildingMeshBuilder.WindowGrids(b);
+        var on = new List<(int Grid, Vector2 Normal, float U)>();
+        foreach (var at in entrances)
+        {
+            if (WallAt(b, at) is not { } n) continue;
+            int best = -1; float off = WallReach;
+            for (int g = 0; g < grids.Count; g++)
+            {
+                var r = grids[g];
+                float u = at.Dot(r.Tangent) - r.Start, d = MathF.Abs(at.Dot(n) - r.Offset);
+                if (MathF.Abs(r.Tangent.Dot(n)) > 0.1f || u < -1f || u > r.Length + 1f || d >= off) continue;
+                (best, off) = (g, d);
+            }
+            if (best >= 0) on.Add((best, n, Math.Clamp(at.Dot(grids[best].Tangent) - grids[best].Start, 0f, grids[best].Length)));
+        }
+        if (on.Count == 0) return;
+        var front = on.MaxBy(e => on.Count(o => o.Normal.Dot(e.Normal) > 0.8f)).Normal;
+        foreach (var run in on.Where(e => e.Normal.Dot(front) > 0.8f).GroupBy(e => e.Grid))
+        {
+            var r = grids[run.Key];
+            var wall = new EstateEntrance.Wall(r.Length, r.Scale, EstateEntrance.MayHaveShutters(r.Count, r.Storey));
+            var us = run.Select(e => e.U).Order().ToList();
+            float sign = r.Tangent.Dot(new Vector2(front.Y, -front.X)) >= 0f ? 1f : -1f;
+            // the shops' fronts on this wall
+            var taken = shops.Where(d => new Vector2(d.Outward.X, d.Outward.Z).Dot(front) > 0.8f && MathF.Abs(new Vector2(d.Position.X, d.Position.Z).Dot(front) - r.Offset) < 1f)
+                .Select(d => (U: new Vector2(d.Position.X, d.Position.Z).Dot(r.Tangent) - r.Start, Half: MathF.Max(d.Span, d.Width) / 2)).ToList();
+            for (int k = 0; k < us.Count; k++)
+            {
+                float u = us[k];
+                float from = k > 0 ? (us[k - 1] + u) / 2 : 0.1f, to = k + 1 < us.Count ? (u + us[k + 1]) / 2 : r.Length - 0.1f;
+                bool inShop = false;
+                foreach (var (s, half) in taken)
+                    if (MathF.Abs(s - u) < half) inShop = true;
+                    else if (s < u) from = MathF.Max(from, s + half);
+                    else to = MathF.Min(to, s - half);
+                EstateEntrance.Place? At(float shift) => inShop ? null : EstateEntrance.Choose(wall, (from, to), u, sign,
+                    DoorBudget.ServiceWidth, DoorBudget.ServiceHeight, EstateEntrance.BoxesFor(r.Count), shift);
+                into.Add(new FormRow(block, r.Count, to - from, k + 1 < us.Count ? us[k + 1] - u : 0f, inShop, At(EstateEntrance.MaxShift), At(0f)));
+            }
+        }
+    }
+
+    private static string FormName(EstateEntrance.Place? p) => p is not { } q ? "none"
+        : q.Shape.Boxes > 0 ? $"{q.Shape.Boxes} letterboxes" : q.Shape.SideGlass ? "side glass" : "bells only";
+
+    private static void ReportForms(IReadOnlyCollection<FormRow> rows, string path)
+    {
+        void Say(string what, Func<FormRow, EstateEntrance.Place?> of)
+        {
+            GD.Print($"[forms] {what}: {rows.Count} entrances on their block's fullest side");
+            foreach (var g in rows.GroupBy(r => FormName(of(r))).OrderByDescending(g => g.Count()))
+            {
+                var fit = g.Select(of).OfType<EstateEntrance.Place>().ToList();
+                string wall = fit.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture,
+                    $"; panel {fit.Average(p => p.To - p.From):F1} m on average, widest {fit.Max(p => p.To - p.From):F1}; windows taken 0/1/2/3+: {fit.Count(p => p.Windows == 0)}/{fit.Count(p => p.Windows == 1)}/{fit.Count(p => p.Windows == 2)}/{fit.Count(p => p.Windows > 2)}");
+                GD.Print(string.Create(CultureInfo.InvariantCulture, $"[forms]   {g.Key}: {g.Count()} ({100.0 * g.Count() / rows.Count:F1} %){wall}"));
+            }
+        }
+        if (rows.Count == 0) return;
+        Say("door where the register has it", r => r.Still);
+        Say($"door moved up to {EstateEntrance.MaxShift} m", r => r.Moved);
+        GD.Print($"[forms] in a shop's front {rows.Count(r => r.InShop)}; blocks {rows.Select(r => r.Block).Distinct().Count()}");
+        var next = rows.Where(r => r.Next > 0f).Select(r => r.Next).Order().ToList();
+        if (next.Count > 0) GD.Print(string.Create(CultureInfo.InvariantCulture, $"[forms] from one entrance to the next on a wall: median {next[next.Count / 2]:F1} m, tenth {next[next.Count / 10]:F1} m"));
+        var sb = new StringBuilder("tile\tindex\tstoreys\troom\tnext\tinshop\tstill\tstillwin\tmoved\tmovedwin\tfrom\tto\tat\n");
+        foreach (var r in rows.OrderBy(r => r.Block, StringComparer.Ordinal))
+            sb.Append(string.Create(CultureInfo.InvariantCulture,
+                $"{r.Block}\t{r.Storeys}\t{r.Room:F1}\t{r.Next:F1}\t{(r.InShop ? 1 : 0)}\t{FormName(r.Still)}\t{r.Still?.Windows}\t{FormName(r.Moved)}\t{r.Moved?.Windows}\t{r.Moved?.From:F1}\t{r.Moved?.To:F1}\t{r.Moved?.At:F1}\n"));
+        File.WriteAllText(path, sb.ToString());
     }
 
     /// <summary>How far a register entrance may be from the wall it is in, m.</summary>

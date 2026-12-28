@@ -12,6 +12,14 @@
   at the very worst). Its window sizes (`GlassLo`, `ShutterLo`, `WindowHead`) are copies of building.gdshaderinc's `wlo`, `whi`.
 - **The door's glass is tinted for the building's material** (`PaneOnBuilding`), which draws the same colour greener than the
   dressing's; measured in Cartoon by day.
+- **Which form** (`EstateEntrance.Form.cs`, pure, `EstateEntranceFormTests`): `Choose` takes the fullest form that fits the wall left
+  between the neighbours, the wall's ends and shop fronts, then the fewest windows taken, then the least shift. It may move the
+  door up to 1.5 m from the register's point: the panel is 3.9 m wide and a grid column 3.2 m, so a door placed blindly takes two
+  windows two times in three, one moved about 1 m takes one. Letterboxes: two flats a landing (the tiles do not hold the
+  number of flats), 12 at most; every estate block has over five storeys, so all get 12.
+- **Counted** (`--estatedoors` writes `<out>.forms.tsv`; 77 tiles, Dec 2026, 1,494 of the 1,592 front entrances, 98 matched no wall
+  run of the window grid): whole form 76.4 % where the register has the door, 86.3 % with the move; side glass 5.1 %, bells 0.9 %,
+  none 7.6 % (100 of 114 stand in a shop's front). Two windows taken: 784 -> 121 entrances. Next entrance on a wall: median 15.8 m.
 - **Not placed in the world yet**: it is in the model viewer only (Terrain > Estate entrance). Placing it is the next step of #3145.
 - **Shapes:** letterboxes on one side of the door, side glass and bells on the other, mirrored or not; without room for the
   letterboxes they stay in the lobby (`Boxes` 0), without room for the glass the bells stand beside the door.

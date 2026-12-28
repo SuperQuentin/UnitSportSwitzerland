@@ -15,29 +15,8 @@ namespace UnitSport.Terrain;
 /// part); the rest is estimated. Notes: <c>docs/notes/terrain/estate-entrances.md</c>.
 /// </para>
 /// </summary>
-public static class EstateEntrance
+public static partial class EstateEntrance
 {
-    /// <summary>
-    /// One entrance's form: the door it stands round, how many flats have a letterbox (0: no room outside, they stay in the
-    /// lobby), whether there is wall for the side glass, and which side it is on (letterboxes always on the other).
-    /// </summary>
-    public readonly record struct Shape(float DoorWidth, float DoorHeight, int Boxes, bool SideGlass, bool Mirrored);
-
-    /// <summary>The door frame's width (the building mesh draws it), the side glass's and the glass over the door's height, m.</summary>
-    public const float Jamb = 0.12f, GlassWidth = 0.9f, TransomHeight = 0.17f;
-
-    /// <summary>One letterbox's face and depth, the most of them outside, and the height of the top row's upper edge, m.</summary>
-    public const float BoxWidth = 0.36f, BoxHeight = 0.30f, BoxDepth = 0.28f, BoxTop = 1.78f;
-    public const int BoxColumns = 3, MaxBoxes = 12;
-
-    /// <summary>The bell panel's face and the height of its middle, m.</summary>
-    public const float BellWidth = 0.16f, BellHeight = 0.38f, BellMid = 1.4f;
-
-    private const float Gap = 0.12f;
-
-    /// <summary>The wall panel behind the bells and the letterboxes: how far past them it runs, and its thickness, m.</summary>
-    public const float PanelEdge = 0.12f, PanelOut = 0.02f;
-
     /// <summary>The side glass's foot, a hair over the plinth's top, m.</summary>
     private const float Foot = BuildingMeshBuilder.PlinthOverFloor + 0.005f;
 
@@ -52,14 +31,6 @@ public static class EstateEntrance
 
     /// <summary>The glass for the building's material, which warms and greens it: measured in Cartoon to match the side glass beside it.</summary>
     public static readonly Color PaneOnBuilding = new(PaneLinear.R * 0.64f, PaneLinear.G * 0.83f, PaneLinear.B * 1.08f);
-
-    /// <summary>The wall an entrance takes from the middle of its door to the end of the panel behind its letterboxes, m (0 boxes: to the jamb).</summary>
-    public static float BoxesReach(float doorWidth, int boxes) =>
-        doorWidth / 2 + Jamb + (boxes > 0 ? Gap + BoxColumns * BoxWidth + PanelEdge : 0f);
-
-    /// <summary>The wall it takes on the other side, to the end of the panel behind its bells, m.</summary>
-    public static float GlassReach(float doorWidth, bool sideGlass) =>
-        doorWidth / 2 + Jamb + (sideGlass ? GlassWidth : 0f) + Gap + BellWidth + PanelEdge;
 
     /// <summary>The bar to pull the glazed leaf by: its lower and upper end over the sill, m.</summary>
     public const float HandleLow = 0.85f, HandleHigh = 1.45f;
@@ -77,13 +48,6 @@ public static class EstateEntrance
     /// <summary>Where the house number's plate has its middle, along +X and up from the door's sill, m: over the bells.</summary>
     public static Vector2 NumberAt(Shape s) =>
         new((s.Mirrored ? -1f : 1f) * (GlassReach(s.DoorWidth, s.SideGlass) - PanelEdge - BellWidth / 2), BellMid + BellHeight / 2 + 0.17f);
-
-    /// <summary>The wall the panel covers at least, along +X from the door's middle, m (<see cref="BuildingMeshBuilder"/> takes in every window it touches).</summary>
-    public static (float From, float To) Reach(Shape s)
-    {
-        float boxes = BoxesReach(s.DoorWidth, s.Boxes), glass = GlassReach(s.DoorWidth, s.SideGlass);
-        return s.Mirrored ? (-glass, boxes) : (-boxes, glass);
-    }
 
     /// <summary>The boxes of a shape, each a <see cref="Part"/>.</summary>
     public static List<Part> Parts(Shape s)
