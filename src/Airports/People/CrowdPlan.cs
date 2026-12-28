@@ -651,9 +651,12 @@ public sealed class CrowdPlan
                 Begin(p, outside);
                 Step(p, inside);
                 int land = _p.ToSecurity, desk = _p.ToDesks >= 0 && _p.Reaches(_p.ToDesks, inside) ? _p.ToDesks : land;
+                // a few still have to buy their ticket
+                if (_p.Tickets.Length > 0 && p.Shared.Chance(5) && call - _now > 45 * Minute)
+                    foreach (int t in Buy(p, desk)) yield return t;
                 if (p.Drops ? p.Shared.Chance(25) : p.Shared.Chance(30))
                 {
-                    if (Nearest(_p.Kiosks, p) is { } kiosk && _p.Way(desk, p.Here, kiosk) != null)
+                    if (Kiosk(p, desk) is { } kiosk && _p.Way(desk, p.Here, kiosk) != null)
                     {
                         Take(kiosk, p);
                         Go(p, desk, kiosk);
@@ -681,6 +684,16 @@ public sealed class CrowdPlan
                 // time for a coffee before security, for a few
                 if (_p.LandVisits.Length > 0 && p.Shared.Chance(14) && call - _now > 55 * Minute)
                     foreach (int t in Visit(p, land, _p.LandVisits[p.Shared.Next(_p.LandVisits.Length)])) yield return t;
+                // and a seat for some who are early
+                if (_p.LandSeats.TryGetValue(p.Here.Level, out var seats) && call - _now > 55 * Minute && p.Shared.Chance(40) && Rest(p, seats, land) is { } early)
+                {
+                    Take(early, p);
+                    Go(p, land, early);
+                    Sit(p, early, Math.Max(p.T + 20000, Math.Min(call - 45 * Minute, p.T + p.Shared.Between(6, 18) * Minute)));
+                    yield return p.T;
+                    _taken[early.Id] = false;
+                    Rise(p, early);
+                }
                 foreach (int t in Queue(p, land, _p.Lanes)) yield return t;
                 foreach (int t in Lane(p)) yield return t;
                 int calm = 0;
@@ -830,13 +843,41 @@ public sealed class CrowdPlan
             return k < Math.Clamp(f.Desks, 1, _p.DeskCount) && IsOpen(s, _now);
         }
 
-        private CrowdSpot? Nearest(CrowdSpot[] spots, Person p)
+        /// <summary>The nearest free check-in machine; where the floor they came in on has none, the nearest to where they come up to them.</summary>
+        private CrowdSpot? Kiosk(Person p, int flow)
         {
+            var (level, from) = (p.Here.Level, p.Here.At);
+            if (!Array.Exists(_p.Kiosks, k => k.Level == level))
+                foreach (var k in _p.Kiosks)
+                {
+                    if (_p.Way(flow, p.Here, k) is not { } way) continue;
+                    level = k.Level;
+                    for (int i = 1; i < way.Count; i++) if (way[i - 1].Ride != null) from = way[i].At;
+                    break;
+                }
             CrowdSpot? best = null;
             float near = float.MaxValue;
-            foreach (var s in spots)
-                if (!_taken[s.Id] && s.Level == p.Here.Level && s.At.DistanceTo(p.Here.At) is var d && d < near) (near, best) = (d, s);
+            foreach (var s in _p.Kiosks)
+                if (!_taken[s.Id] && s.Level == level && s.At.DistanceTo(from) is var d && d < near) (near, best) = (d, s);
             return best;
+        }
+
+        /// <summary>To a desk of the ticket office nobody else is at: one buys, those with them wait beside.</summary>
+        private IEnumerable<int> Buy(Person p, int flow)
+        {
+            int first = p.Shared.Next(_p.Tickets.Length), ms = p.Shared.Between(90, 240) * 1000;
+            for (int i = 0; i < _p.Tickets.Length; i++)
+            {
+                var spots = _p.Tickets[(first + i) % _p.Tickets.Length].Spots;
+                if (_taken[spots[0].Id] && _on[spots[0].Id]?.PartyId != p.PartyId) continue;
+                if (Array.Find(spots, s => !_taken[s.Id]) is not { } at || _p.Way(flow, p.Here, at) is not { } way) continue;
+                Take(at, p);
+                Go(p, way, at);
+                Stay(p, at == spots[0] ? CrowdAct.Busy : CrowdAct.Stand, at.Yaw, ms);
+                yield return p.T;
+                _taken[at.Id] = false;
+                yield break;
+            }
         }
 
         private CrowdVisit? Choose(Person p, CrowdVisit[] all, int flow, int round)
@@ -1139,11 +1180,14 @@ public sealed class CrowdPlan
             }
             foreach (var a in _p.Plan.Anchors.Where(a => _p.Mine(a.Zone)))
             {
-                if (a.Kind is AnchorKind.TicketDesk or AnchorKind.RentalDesk && a.Ref is "1" or "3") Post(null, a, 0, -a.D / 2 - 0.32f, 0, CrowdAct.ClerkStands, -WarmUp, _end);
+                if (a.Kind is AnchorKind.TicketDesk or AnchorKind.RentalDesk) Post(null, a, 0, -a.D / 2 - 0.32f, 0, CrowdAct.ClerkStands, -WarmUp, _end);
                 if (a.Kind == AnchorKind.InfoDesk) Post(null, a, 0, -0.1f, 0, CrowdAct.ClerkSits, -WarmUp, _end);
                 if (a.Kind == AnchorKind.GateDesk)
-                    foreach (var (from, to) in Merged([.. _p.Gates.Where(g => g.Gate.Zone == a.Zone).SelectMany(g => _open[g.Line.Servers[0].Id]).Distinct()]))
-                        Post(ServerKind.Reader, a, -0.3f, -a.D / 2 - 0.3f, 0, CrowdAct.ClerkStands, from - 14 * Minute, to - 3 * Minute);
+                    foreach (var (from, to) in Merged([.. _flights.Where(f => !f.Arrives && f.Gate >= 0 && _p.Gates[f.Gate].Gate.Zone == a.Zone).Select(StaffHours.Gate).Distinct()]))
+                        Post(ServerKind.Reader, a, -0.3f, -a.D / 2 - 0.3f, 0, CrowdAct.ClerkStands, from, to);
+                if (a.Kind == AnchorKind.CustomsBench && StaffHours.HasOfficer(_p.Plan, a))
+                    foreach (var (from, to) in Merged([.. _flights.Select(StaffHours.Customs).OfType<(int, int)>()]))
+                        Post(ServerKind.Booth, a, 0, -a.D / 2 - 0.35f, 0, CrowdAct.ClerkStands, from, to);
             }
 
             foreach (var k in _p.Keepers) At(null, k.Level, k.At, k.Yaw, CrowdAct.ClerkStands, -WarmUp, _end, 7);

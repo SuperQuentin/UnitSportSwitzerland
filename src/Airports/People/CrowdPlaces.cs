@@ -170,6 +170,10 @@ public sealed class CrowdPlaces
     public CrowdVisit[] LandVisits { get; }
     public CrowdVisit[] MidVisits { get; }
     public CrowdVisit[] Rentals { get; }
+    /// <summary>The desks of the ticket offices: first who is served, then room for who came with them.</summary>
+    public CrowdVisit[] Tickets { get; }
+    /// <summary>Seats before security by floor, those near it first: nobody goes back down for one.</summary>
+    public IReadOnlyDictionary<int, CrowdSpot[]> LandSeats { get; }
     public CrowdSpot[] MidSeats { get; }
     public CrowdSpot[] Trolleys { get; }
     /// <summary>Desks and belts as the plan numbers them.</summary>
@@ -235,10 +239,12 @@ public sealed class CrowdPlaces
         LandVisits = [.. rooms.Where(v => v.Kind is not (ZoneKind.CarRental or ZoneKind.Lounge) && ToSecurity >= 0 && Reaches(ToSecurity, v.Spots[0]))];
         Rentals = [.. All(AnchorKind.RentalDesk).Select(a => new CrowdVisit(ZoneKind.CarRental, [Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.45f)), a.Yaw + MathF.PI)]))
             .Where(v => Exits.Any(e => Reaches(e.Flow, v.Spots[0])))];
+        Tickets = [.. All(AnchorKind.TicketDesk).Select(Office).Where(v => ToSecurity >= 0 && Reaches(ToSecurity, v.Spots[0]))];
         Trolleys = [.. All(AnchorKind.Trolleys).SelectMany(a => new[] { 1, -1 }.Select(s => Spot(a.Level, a.Frame.Out(new Vector2(0, s * (a.D / 2 + 0.5f))), a.Yaw + (s > 0 ? MathF.PI : 0))))
             .Where(s => Walk.Free(s.Level, s.At))];
 
         var seats = plan.Of(AnchorKind.Seat).Where(a => Mine(a.Zone)).Select(a => (a.Zone, Places: Seats(a))).ToList();
+        LandSeats = Before(seats);
         var after = Lanes.Length > 0 ? Lanes[Lanes.Length / 2].Out : null;
         var home = after ?? (Doors.Length > 0 ? Doors[0].In : null);
         var beyond = BoothsOut.Length > 0 ? BoothsOut[BoothsOut.Length / 2].Out : null;
@@ -475,6 +481,26 @@ public sealed class CrowdPlaces
             break;
         }
         return new CrowdVisit(kind, [.. spots]);
+    }
+
+    /// <summary>Before a ticket desk: one who buys, and behind them on both sides those they travel with.</summary>
+    private CrowdVisit Office(TerminalAnchor a)
+    {
+        var spots = new List<CrowdSpot> { Spot(a, 0, a.D / 2 + 0.45f, MathF.PI) };
+        foreach (float x in new[] { 0.75f, -0.75f })
+        {
+            var at = a.Frame.Out(new Vector2(x, a.D / 2 + 1.15f));
+            if (Walk.Free(a.Level, at) && Plan.ZoneAt(a.Level, at, false) == a.Zone) spots.Add(Spot(a.Level, at, a.Yaw + MathF.PI));
+        }
+        return new CrowdVisit(ZoneKind.TicketOffice, [.. spots]);
+    }
+
+    private Dictionary<int, CrowdSpot[]> Before(List<(int Zone, CrowdSpot[] Places)> seats)
+    {
+        if (ToSecurity < 0) return [];
+        var near = Lanes[Lanes.Length / 2].Line.Mouth.At;
+        return seats.Where(s => s.Zone >= 0 && Plan.Zones[s.Zone].Access == Access.Landside).SelectMany(s => s.Places).Where(s => Reaches(ToSecurity, s))
+            .GroupBy(s => s.Level).ToDictionary(g => g.Key, g => g.OrderBy(s => (int)(s.At.DistanceTo(near) * 4)).ThenBy(s => s.Id).Take(120).ToArray());
     }
 
     private CrowdSpot[] Seats(TerminalAnchor a)
