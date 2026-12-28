@@ -223,7 +223,7 @@ public static partial class InteriorGenerator
             var back = rooms[other].Openings.FirstOrDefault(b => b.Other == gi && b.Side == Opposite(o.Side) && Math.Abs(b.Center - o.Center) < 0.01f);
             rooms[gi].Openings.Remove(o);
             if (back != null) rooms[other].Openings.Remove(back);
-            if (ReachedWithout(rooms, other, gi) && ReachedWithout(rooms, gi, -1))
+            if (ReachedWithout(rooms, other, gi) && (!KeepWays || ReachedWithout(rooms, gi, -1)))
             {
                 l.InnerDoors.RemoveAll(d => d.Floor == f && Math.Abs(d.Center - o.Center) < 0.01f
                     && (d.Room == gi && d.Side == o.Side || d.Room == other && d.Side == Opposite(o.Side)));
@@ -234,6 +234,9 @@ public static partial class InteriorGenerator
             if (back != null) rooms[other].Openings.Add(back);
         }
     }
+
+    /// <summary>Off for the shop probe only: the cuts as they were before #3236, through a stair and closing a guest room's last way in.</summary>
+    internal static bool KeepWays = true;
 
     /// <summary>A part walled off a guest room must be at least this wide to be a room of its own, m; less stays the venue's.</summary>
     private const float SpanRest = 2.2f;
@@ -599,7 +602,7 @@ public static partial class InteriorGenerator
         // nor through a stair standing in the room, or the opening one comes up by (a house's hall made the guest room, #3236)
         bool Crossed(RectPlan a) => a.X1 > r.X0 + 0.01f && a.X0 < r.X1 - 0.01f && a.Z1 > r.Z0 + 0.01f && a.Z0 < r.Z1 - 0.01f
             && (side is Side.Front or Side.Back ? a.Z0 < cut - 0.01f && a.Z1 > cut + 0.01f : a.X0 < cut - 0.01f && a.X1 > cut + 0.01f);
-        if (floor >= 0 && (l.Floors[floor].AllFlights().Any(f => Crossed(f.Area())) || l.Floors[floor].Holes.Any(Crossed))) return -1;
+        if (KeepWays && floor >= 0 && (l.Floors[floor].AllFlights().Any(f => Crossed(f.Area())) || l.Floors[floor].Holes.Any(Crossed))) return -1;
         var k = new RoomPlan { Type = type, Unit = r.Unit, Span = r.Span, Clear = r.Clear };
         (k.X0, k.Z0, k.X1, k.Z1) = (r.X0, r.Z0, r.X1, r.Z1);
         switch (side)
