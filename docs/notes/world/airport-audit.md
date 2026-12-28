@@ -37,13 +37,13 @@ No hard dead end was found on the way to the seat. The weak ends are few flights
 
 | # | Finding | Kind | Where | Size | Sure |
 |---|---|---|---|---|---|
-| 14 | **Root of the empty places on other floors**: the way to a place and back to the flow is walked backwards along the second flow, and any link (stairs, escalator, travelator) or one-way door makes it null. Every such place is dropped without a word. Begin with a test that lists each room nobody can visit | unreached | `Terminal/TerminalWalk.Flow.cs:89-107`, `People/CrowdPlaces.cs:588`, `People/CrowdPlan.cs:859` | M | read |
-| 15 | So **the galleries over tall halls** have shops, food, seats and a keeper, and no passenger | unreached | `Terminal/TerminalPlanner.Halls.cs:149-172` | with 14 | read; run: count at Zurich |
-| 16 | So **the landside coffee or shop is often skipped** in a building with two storeys: one place is drawn for 14 % of the travellers, and if there is no way there is no second try | unreached | `People/CrowdPlan.cs:682-683` | S | read; run: the share |
+| 14 | ~~**Root of the empty places on other floors**: the way to a place and back to the flow is walked backwards along the second flow, and any link (stairs, escalator, travelator) or one-way door makes it null. Every such place is dropped without a word. Begin with a test that lists each room nobody can visit~~ done, #3228 | unreached | `Terminal/TerminalWalk.Flow.cs:89-107`, `People/CrowdPlaces.cs:588`, `People/CrowdPlan.cs:859` | M | read |
+| 15 | ~~So **the galleries over tall halls** have shops, food, seats and a keeper, and no passenger~~ done, #3228 | unreached | `Terminal/TerminalPlanner.Halls.cs:149-172` | with 14 | read; run: count at Zurich |
+| 16 | ~~So **the landside coffee or shop is often skipped** in a building with two storeys: one place is drawn for 14 % of the travellers, and if there is no way there is no second try~~ done, #3228 | unreached | `People/CrowdPlan.cs:682-683` | S | read; run: the share |
 | 17 | **Who lands uses trolley, belt and rental only**: no toilet, shop or food, and nobody waits for them in the arrivals hall | missing | `People/CrowdPlan.cs:969-1035` | M | once |
 | 18 | **The information desk has a clerk, no visitor and no action** | unreached | `People/CrowdPlan.cs:1143`, `Passenger/PassengerRules.cs:237-245` | S crowd, M player | read |
 | 19 | ~~**Rental desks other than 1 and 3 serve a player with nobody behind them**~~ done, #3224 | weak | `People/CrowdPlan.cs:1142` | S | read |
-| 20 | **Trolley stands outside the reclaim hall are never used**, none is at the kerb, none is brought back | unreached | `Terminal/TerminalPlanner.Rooms.cs:724`, `People/CrowdPlan.cs:969-1035` | S-M | once |
+| 20 | ~~**Trolley stands outside the reclaim hall are never used**, none is at the kerb, none is brought back~~ done but for the kerb, #3228 | unreached | `Terminal/TerminalPlanner.Rooms.cs:724`, `People/CrowdPlan.cs:969-1035` | S-M | once |
 | 21 | ~~**Customs benches are scenery without staff, and call the guards all the same**, as closed desks do~~ done, #3224 | unreached | `Terminal/TerminalPlanner.Rooms.cs:71-81`, `Guards/GuardRules.cs:68-69` | S | read |
 | 22 | **Nobody rides a lift**: the crowd's ways leave them out, signs name one only when nothing else leads there, galleries have none, and there is no call button. A player can ride by the clock | unreached | `People/CrowdPlaces.cs:206`, `Info/WayPlan.cs:46-49`, `Building/TerminalLift.cs` | M | once |
 | 23 | **Prayer rooms are empty rooms** (large terminals only) | missing | `src/Interiors/InteriorGenerator.Terminal.cs:79` | S | read |
@@ -111,6 +111,7 @@ or 41, nor the cabin's passengers and the road signs. Cheapest cover: `container
 | 52 | The whole journey was played at Geneva only (10 of 12 parts, #3025). Its drive and button were not replayed after the repairs; none found at YXU or Zurich | missing | `tools/airportjourney.sh` | M and its repairs | once |
 | 53 | "Any airport" holds for Canada and Switzerland: any code not beginning with C gets Swiss time, and only two time zones are known | weak | `Traffic/SiteFacilities.cs:88`, `Flights/FlightZones.cs:13` | S-M | once |
 | 54 | The view of mapped and inferred covers the network only, not terminals, paint, signs or tower | weak | `src/World/AirportDebug.cs:213-295` | S-M | once |
+| 56 | Zurich's passage between two buildings (`way/974071187`) has four shops, food and toilets and no passenger: without a gate or a desk nobody's way begins or ends there, and a crowd knows its own building only | unreached | `People/CrowdPlaces.cs` | S-M | run: `AirportPlacesReachedTests` lists it (#3228) |
 | 55 | Bots do not walk out where they land, rent no car and never use the radio; fire engines, ploughs and guards' cars are unknown to them | missing | `bots/bot-capability-map`, `airport-services.md` | M | once |
 
 ## What only a run can tell
