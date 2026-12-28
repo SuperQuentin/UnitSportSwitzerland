@@ -97,9 +97,9 @@ public sealed class PassengerSheet
             if ((me.Next == PassengerNext.Security ? DeskTopic.Security : me.Next == PassengerNext.CheckIn ? DeskTopic.CheckIn : (DeskTopic?)null) is { } first && talk?.To(first) is not null) mine += " " + talk.Say(first, outside);
         }
         s.Next = asked is { } a ? talk?.Say(a, outside, me.BagWord) ?? "" : mine;
-        if (flies) s.Presses.Add(new("My flight", () => ask(null), true));
-        if (talk != null) foreach (var t in talk.Topics(outside)) s.Presses.Add(new(DeskTalk.Name(t), () => ask(t)));
-        s.Shape = $"{s.Holds}|{s.Next}|{string.Join(',', s.Presses.Select(p => p.Text))}";
+        if (flies) s.Presses.Add(new("My flight", () => ask(null), asked == null));
+        if (talk != null) foreach (var t in talk.Topics(outside)) s.Presses.Add(new(DeskTalk.Name(t), () => ask(t), asked == t));
+        s.Shape = $"{s.Holds}|{s.Next}|{string.Join(',', s.Presses.Select(p => p.Primary ? p.Text + "*" : p.Text))}";
         return s;
     }
 

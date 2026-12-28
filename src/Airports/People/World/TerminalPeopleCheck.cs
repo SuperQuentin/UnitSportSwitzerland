@@ -79,6 +79,7 @@ public partial class TerminalPeopleCheck : Node3D
             _building.AddChild(_info);
         }
         var places = Places();
+        if (CmdArgs.Value("--airportpeopleplaces", notFlag: true) is { } only) places.RemoveAll(p => !only.Split(',').Contains(p.Name));
         Scan(places, 4 * hour + 2 * CrowdFlight.Minute, 6 * hour - 2 * CrowdFlight.Minute);
         if (shots != null) await Shots(places, shots);
         else if (CmdArgs.Has("--airportpeopleperf")) await Measure(places);

@@ -119,7 +119,7 @@ public partial class PassengerUi(AirPassengers me) : CanvasLayer
             _presses.AddChild(press);
         }
         var all = _presses.GetChildren().Concat(_flights.GetChildren()).OfType<Button>().Where(x => !x.Disabled).ToList();
-        (all.Find(x => x.Text == had) ?? all.FirstOrDefault())?.GrabFocus();
+        (all.Find(x => x.Text == had) ?? (info ? all.Find(x => sheet.Presses.Exists(p => p.Primary && p.Text == x.Text)) : null) ?? all.FirstOrDefault())?.GrabFocus();
     }
 
     /// <summary>One flight as a line of the board: columns, so the eye runs down them.</summary>
