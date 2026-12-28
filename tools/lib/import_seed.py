@@ -124,10 +124,14 @@ def share_folders(folders):
     twins, saved, links, busy = {}, 0, 0, 0
     for folder in folders:
         # results before their note: a worktree that imports right now is left alone, those of the last minutes too
-        if time.time() - os.path.getmtime(folder) < QUIET:
+        try:
+            if time.time() - os.path.getmtime(folder) < QUIET:
+                continue
+            entries = list(os.scandir(folder))
+        except OSError:
             continue
         results_of = {}
-        for e in os.scandir(folder):
+        for e in entries:
             m = re.match(r'(.*-[0-9a-f]{32})\.', e.name)
             if m and not e.name.endswith(('.md5', '.part')):
                 results_of.setdefault(m.group(1), []).append((e.name, e.stat().st_size))
@@ -141,7 +145,8 @@ def share_folders(folders):
             if 'dest_md5' in note:
                 notes.setdefault(note, []).append([os.path.join(folder, n) for n, _ in names])
         for note, paths in notes.items():
-            stats = [[os.stat(p) for p in ps] for ps in paths]
+            alive = [(ps, sts) for ps in paths if (sts := stats_of(ps))]   # a worktree may be removed meanwhile
+            paths, stats = [ps for ps, _ in alive], [sts for _, sts in alive]
             if all(st.st_ino == first.st_ino for sts in stats for st, first in zip(sts, stats[0])):
                 continue
             # the one the others take is read: its bytes must be what its note says, whatever order Godot noted them in.
@@ -164,6 +169,13 @@ def share_folders(folders):
                             os.remove(part)
     print(f'[import] {os.path.splitdrive(os.path.abspath(folders[0]))[0]} {links} files now shared, {saved / 1e9:.1f} GB freed'
           + (f', {busy} in use left as they are' if busy else ''), flush=True)
+
+
+def stats_of(paths):
+    try:
+        return [os.stat(p) for p in paths]
+    except OSError:
+        return None
 
 
 def sound(paths, note):
