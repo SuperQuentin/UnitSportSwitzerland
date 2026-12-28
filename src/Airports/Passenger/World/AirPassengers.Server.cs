@@ -161,6 +161,12 @@ public partial class AirPassengers
                 return DecideToDestination(peer, r);
             case PassengerAsk.NoGround:
                 return DecideNoGround(peer);
+            case PassengerAsk.Landed:
+                // there: what is held comes back now, not when the wait is over
+                string landed = KeyOf(peer);
+                _leftFrom.Remove(landed);
+                _sent.Remove(landed);
+                return PassengerAnswer.Ok;
             case PassengerAsk.GiveUp:
                 r.EndJourney();
                 return PassengerAnswer.Ok;

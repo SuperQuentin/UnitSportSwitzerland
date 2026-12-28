@@ -10,7 +10,8 @@ public sealed class PassengerSheet
     /// <summary>A flight on offer: <see cref="Do"/> is null for one that cannot be had.</summary>
     public readonly record struct Row(string Time, string Number, string City, string Note, Action? Do);
 
-    public const int Lines = 8;
+    /// <summary>The most flights to choose from.</summary>
+    public const int Lines = 24;
 
     public required string Title { get; init; }
     /// <summary>The ticket or the pass, "" without one.</summary>
@@ -28,7 +29,7 @@ public sealed class PassengerSheet
         var s = new PassengerSheet { Title = name };
         if (r.Travels)
         {
-            s.Holds = $"{r.Number}   {r.City}   {r.Time}{(r.HasPass ? $"   Seat {r.SeatName}" : "")}{(me.Flight is { } own && PassengerPlaces.GateOf(r.Airport, own, out _) is { } gate ? $"   Gate {gate}" : "")}";
+            s.Holds = $"{r.Number}   {r.City}   {r.Time}{(r.Step < PassengerStep.Flying && me.Flight is { } late && PassengerNews.NewTime(late, AirportFlights.Now) is { Length: > 0 } now ? $" (now {now})" : "")}{(r.HasPass ? $"   Seat {r.SeatName}" : "")}{(me.Flight is { } own && PassengerPlaces.GateOf(r.Airport, own, out _) is { } gate ? $"   Gate {gate}" : "")}";
             s.Next = me.NextText;
             // under way: nothing to change but to be there at once, asked once more
             if (r.Step == PassengerStep.Flying)

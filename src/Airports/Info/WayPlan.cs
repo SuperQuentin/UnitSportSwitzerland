@@ -141,6 +141,9 @@ public sealed class WayPlan
             if (IsStreet(d)) yield return (d.Level, d.At - d.Out * 1.2f, WayKind.Exit);
         foreach (var g in Plan.Gates)
             if (g.Door >= 0) yield return (Plan.Doors[g.Door].Level, Plan.Doors[g.Door].At - Plan.Doors[g.Door].Out * 1.2f, WayKind.Gate);
+        // out of customs: where one looks for the car one has booked (#3231)
+        foreach (var d in Plan.Doors)
+            if (d.To >= 0 && Plan.Zones[d.From].Access == Access.Arrived && Plan.Zones[d.To].Access == Access.Landside) yield return (d.Level, d.At + d.Out * 1.2f, WayKind.Reclaim);
         // (one for some metres of a row: the next desk sees the same sign)
         var desks = new List<(int Level, Vector2 At, Vector2 Out)>();
         foreach (var a in Plan.Anchors)
@@ -161,6 +164,7 @@ public sealed class WayPlan
     {
         WayKind.Gate => t.Kind is WayKind.Exit or WayKind.Reclaim && t.Land == land,
         WayKind.CheckIn => t.Kind == WayKind.Gate && t.Land == land,
+        WayKind.Reclaim => t.Kind == WayKind.Rental && t.Land == land,
         _ => t.Kind is WayKind.Gate or WayKind.CheckIn,
     };
 
@@ -170,10 +174,11 @@ public sealed class WayPlan
     {
         var way = Walk.Toward(Targets.Where(t => t.Kind == WayKind.Exit).SelectMany(t => t.Marks).Select(m => (m.Level, m.At)));
         if (Starts().Any(s => !float.IsFinite(way.From(s.Level, s.At)))) return false;
+        // (a rental up a lift alone does not send everybody else to the lift)
         var streets = Starts().Where(s => s.From == WayKind.Exit).ToList();
         if (streets.Count == 0) return true;
         var from = Walk.From(streets[0].Level, streets[0].At);
-        return Targets.All(t => t.Marks.Any(m => float.IsFinite(from.To(m.Level, m.At))));
+        return Targets.Where(t => t.Kind != WayKind.Rental).All(t => t.Marks.Any(m => float.IsFinite(from.To(m.Level, m.At))));
     }
 
     private void FindTargets()
@@ -191,6 +196,9 @@ public sealed class WayPlan
             Add(WayKind.Reclaim, null, Access.Arrived, Plan.Anchors.Where(a => In(a.Zone) && a.Kind == AnchorKind.Board && a.Ref?.StartsWith("belt", StringComparison.Ordinal) == true)
                 .Select(a => (a.Level, Beside(a), (Vector2?)null)), land);
             Add(WayKind.Exit, null, Access.Landside, Plan.Doors.Where(d => IsStreet(d) && In(d.From)).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)), land);
+            // the car rentals' fronts, as one place
+            Add(WayKind.Rental, null, Access.Landside, Plan.Zones.Where(z => z.Kind == ZoneKind.CarRental && z.Access == Access.Landside && z.Land == land)
+                .SelectMany(z => Plan.Doors.Where(d => d.To == z.Id).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out))), land);
             bool In(int zone) => Plan.Zones[zone].Land == land;
         }
         // (two doors with one number are one gate to whoever looks for it)
