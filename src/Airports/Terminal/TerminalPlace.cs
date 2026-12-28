@@ -103,6 +103,7 @@ public sealed partial class TerminalPlace
                 ? stops.Select(w => new TerminalBusWall(P(w.At), (P(w.At + SitePoint.Dir(w.Facing) * 10) - P(w.At)).Normalized())).ToList() : [];
             var station = site.Landside.Stops.Where(s => s.Kind is LandsideStopKind.Station or LandsideStopKind.StationEntrance)
                 .OrderBy(s => s.At.DistanceTo(middle)).FirstOrDefault(s => s.At.DistanceTo(middle) < 400);
+            var (upper, decks) = Above(site, t, levels.Floor, P);
             var input = new TerminalInput
             {
                 Key = $"{site.Code}-{t.Id}", Role = main ? TerminalRole.Main : TerminalRole.Satellite, Outline = region.Outer, Holes = region.Holes,
@@ -112,7 +113,7 @@ public sealed partial class TerminalPlace
                 Rim = t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => new TerminalRim(P(r.Second.Wall), Rim(r.First, r.Second.Off))).ToList(),
                 Beside = stand.Where(o => o != t && Near(o.Outline.Outer, t.Outline.Outer)).Select(o => new Region(o.Outline.Outer.Select(P).ToList())).ToList(),
                  Levels = t.IsInferred(nameof(SiteTerminal.Levels)) ? null : t.Levels, Storeys = t.IsInferred(nameof(SiteTerminal.Levels)) ? null : t.Levels,
-                Stands = served, BusWalls = buswalls, Kerb = kerb == null ? null : P(Along(kerb.Line)), Station = station == null ? null : P(station.At),
+                Stands = served, BusWalls = buswalls, Kerb = kerb == null ? null : P(Along(kerb.Line)), Upper = upper, UpperDecks = decks, Station = station == null ? null : P(station.At),
                 Country = Country(site.Code), Second = served.Exists(s => s.Second) ? SecondCountry.At(site.Code) : null, Pois = t.Pois.Select(p => Poi(p, P(p.At))).OfType<TerminalPoi>().ToList(),
             };
             all.Add(new TerminalPlace { Site = site, Terminal = t, Input = input, Frame = frame, Outline = region, Whole = whole, Towers = towers, Strip = ApronStrip.Of(site, t, region, P), Street = shell.Street(t), Radius = whole.Outer.Max(p => p.Length()), Floor = shell.Floor });
@@ -173,6 +174,24 @@ public sealed partial class TerminalPlace
     {
         var (known, mains) = Buildings(site);
         return [.. Shells(site, known, mains).Select(s => (s.Frame, Street: s.Street(s.Terminal))).Where(s => s.Street != null).Select(s => (s.Frame, s.Street!))];
+    }
+
+    /// <summary>What one walks on up there lies this far over the street's own height, metres: <c>ForecourtShape.Over</c>, which the plans' tool is built without.</summary>
+    public const float DeckOver = 0.08f;
+
+    /// <summary>
+    /// Its street on a deck, by its height over the ground floor, and what is built up there: the decks of the forecourt that carries it (#3192, #3240) without the houses
+    /// in them; another terminal's deck has a height of its own. Nothing where the region's roads have no street at such a height (<see cref="SiteKerb.Up"/>): a mapped layer alone builds no deck.
+    /// </summary>
+    private static (List<TerminalRim> Street, List<Region> Decks) Above(AirportSite site, SiteTerminal t, double floor, Func<SitePoint, Vector2> P)
+    {
+        var kerb = site.Landside.Kerbs.Where(k => k.Terminal == t.Id && k.Layer > 0 && k.Line.Count > 1 && double.IsFinite(k.Up))
+            .OrderByDescending(k => (int)k.Line.Zip(k.Line.Skip(1)).Sum(p => p.First.DistanceTo(p.Second))).ThenBy(k => k.Id, StringComparer.Ordinal).FirstOrDefault();
+        if (kerb == null) return ([], []);
+        List<Vector2> Ring(IEnumerable<SitePoint> r) => [.. r.Select(P)];
+        float y = (float)Math.Round(kerb.Up + DeckOver - floor, 2);
+        return ([.. kerb.Line.Select(p => new TerminalRim(P(p), y))],
+            [.. site.Landside.Forecourts.Where(c => c.Decks.Any(d => kerb.Line.Any(p => SiteGeometry.Contains(d, p) || SiteGeometry.NearestOnRing(d.Outer, p).Distance < 3))).SelectMany(c => c.Decks.Select(d => new Region(Ring(d.Outer), d.Holes.Concat(c.Houses.Select(h => h.Area.Outer)).Select(h => (IReadOnlyList<Vector2>)Ring(h)))))]);
     }
 
     /// <summary>The street before a terminal, the lowest and longest where there are several; null for one without.</summary>

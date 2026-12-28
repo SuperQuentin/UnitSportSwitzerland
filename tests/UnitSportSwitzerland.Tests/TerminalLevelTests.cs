@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Airports.Landside;
 using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format.Airports;
 using Xunit;
@@ -355,6 +356,48 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
 
         Assert.DoesNotContain(With(floor + 20, end).Doors, d => d.Upper);
         Assert.Equal(plan.Fingerprint(), With(floor - 0.4f).Fingerprint());
+    }
+
+    /// <summary>The street a region's roads put on a deck, and the deck that carries it, reach the plan (<see cref="SiteKerb.Up"/>); another building's do not.</summary>
+    [Fact]
+    public void TheDeckOfTheNetworkIsWhatThePlanGets()
+    {
+        const string code = "LSGG";
+        var bare = PlannedTerminals.Airport(code);
+        var site = PlannedTerminals.OwnSite(code);
+        var kerb = site.Landside.Kerbs.Where(k => k.Layer > 0 && k.Terminal != "").MaxBy(k => k.Line.Zip(k.Line.Skip(1)).Sum(p => p.First.DistanceTo(p.Second)))!;
+        double x0 = kerb.Line.Min(p => p.X) - 60, x1 = kerb.Line.Max(p => p.X) + 60, y0 = kerb.Line.Min(p => p.Y) - 60, y1 = kerb.Line.Max(p => p.Y) + 60;
+        SiteArea Box(double a, double b, double c, double d) => new() { Outer = [new(a, b), new(c, b), new(c, d), new(a, d)] };
+        var middle = kerb.Line[kerb.Line.Count / 2];
+        site.Landside.Forecourts =
+        [
+            new SiteForecourt { Id = "far", Decks = [Box(x1 + 500, y0, x1 + 600, y1)] },
+            new SiteForecourt { Id = "own", Open = true, Decks = [Box(x0, y0, x1, y1)], Houses = [new() { Area = Box(middle.X - 2, middle.Y - 2, middle.X + 2, middle.Y + 2), Up = double.NaN }] },
+        ];
+
+        // a mapped layer without a street up there says nothing yet
+        Assert.All(TerminalPlace.Of(site), p => Assert.Empty(p.Input.Upper));
+
+        kerb.Up = kerb.Ground + 4.6;
+        var places = TerminalPlace.Of(site);
+        foreach (var other in places.Where(p => p.Terminal.Id != kerb.Terminal))
+        {
+            Assert.Empty(other.Input.Upper);
+            Assert.Empty(other.Input.UpperDecks);
+        }
+        var place = places.Single(p => p.Terminal.Id == kerb.Terminal);
+        Assert.Equal(kerb.Line.Count, place.Input.Upper.Count);
+        Assert.Equal(kerb.Up + ForecourtShape.Over, place.Floor - site.Origin.H + place.Input.Upper[0].Y, 0.3);
+        Assert.Equal(ForecourtShape.Over, TerminalPlace.DeckOver);
+        var deck = Assert.Single(place.Input.UpperDecks);
+        Assert.False(deck.Contains(place.In(middle)), "a house in the deck is no way to a door");
+        Assert.True(deck.Contains(place.In(new SitePoint(middle.X + 4, middle.Y))));
+
+        var plan = TerminalPlanner.Plan(place.Input, out string why);
+        Assert.True(plan != null, why);
+        Assert.NotEmpty(plan!.Doors.Where(d => d.Upper));
+        Assert.All(plan.Doors.Where(d => d.Upper), d => Assert.Equal(1, d.Level));
+        Assert.DoesNotContain(bare.Terminals.Where(t => t.Plan != null).SelectMany(t => t.Plan!.Doors), d => d.Upper);
     }
 
     [Fact]
