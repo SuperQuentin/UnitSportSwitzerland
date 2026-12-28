@@ -680,6 +680,8 @@ public sealed class CrowdPlaces
                     l.Add(Spot(d.Level, p, f.Yaw + (i % 3 - 1) * 0.8f));
                 }
             waits = [.. l.Where(s => Reaches(flow, s))];
+            // a lounge a walkway away from its door: the way to the door rides there and nobody rides back to the line, which has a way of its own then
+            if (waits.Append(home).Append(beyond).OfType<CrowdSpot>().Any(s => Reaches(flow, s) && Walk.Between(_flows[flow]!, s.Level, s.At, line.Level, line.Mouth.At) == null)) _toLine[flow] = Flow(line.Mouth);
             Holds[flow] = waits;
         }
         var o = new CrowdGate { Gate = g, Line = line, Door = door, Flow = _flows[flow]!, FlowId = flow, Waits = waits };
@@ -814,11 +816,15 @@ public sealed class CrowdPlaces
 
     // ---- ways -----------------------------------------------------------------------------------------------------------
 
+    /// <summary>By a gate's flow: the flow to its line, where one does not come to it on the way to the door.</summary>
+    private readonly Dictionary<int, int> _toLine = [];
+
     /// <summary>The way from one place to another by a flow, its ends the places themselves; null when there is none.</summary>
     public List<TerminalWalk.WayPoint>? Way(int flow, CrowdSpot from, CrowdSpot to)
     {
         if (_ways.TryGetValue((flow, from.Id, to.Id), out var had)) return had;
         var w = Walk.Between(_flows[flow]!, from.Level, from.At, to.Level, to.At);
+        if (w == null && _toLine.TryGetValue(flow, out int line)) w = Walk.Between(_flows[line]!, from.Level, from.At, to.Level, to.At);
         if (w != null)
         {
             var (a, b) = (Point(from), Point(to));
