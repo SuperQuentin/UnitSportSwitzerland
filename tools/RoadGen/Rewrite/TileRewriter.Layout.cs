@@ -139,8 +139,8 @@ public static partial class TileRewriter
                     KeepsStreet = deck,
                     Arm = i, LinkId = arm.LinkId, EdgeLines = Meshing.PaintEmitter.OneWayEdgeLines(so.Segment), AtEnd = atEnd, Heading = junction.Arms[i].OutwardHeading, Normal = normal, Wants = wants,
                     Wanted = wantedSection, Mouth = wantedSection, Length = SegmentLength(so.Segment), StreetLength = SegmentLength(so.Segment), Exit = need?.Exit ?? -1,
-                    Major = info.Class <= RoadClass.Major, Axis = AxisOf(net.Links[arm.LinkId], atEnd), OldTrim = junction.Arms[i].Trim,
-                    Reach = Math.Min(ReachOf(net, net.Links[arm.LinkId], atEnd, out bool inner), JoinHold(net, AxisOf(net.Links[arm.LinkId], atEnd), arm.LinkId, atEnd, capOf)),
+                    Major = info.Class <= RoadClass.Major, Axis = AxisOf(net, arm.LinkId, atEnd, streetOn), OldTrim = junction.Arms[i].Trim,
+                    Reach = Math.Min(ReachOf(net, net.Links[arm.LinkId], atEnd, out bool inner), JoinHold(net, AxisOf(net, arm.LinkId, atEnd, streetOn), arm.LinkId, atEnd, capOf)),
                     // (none on a street inside the lights or to a junction under 30 m: their ends draw no crosswalk of their own)
                     CrossingHold = inner || Internal(net.Links[arm.LinkId], junction, signalNodes) ? double.MaxValue : CrossingHold(junction, i, net, crossings, atCrossings),
                     Internal = inner, StreetOn = streetOn, Beyond = beyondSection,
@@ -839,27 +839,59 @@ public static partial class TileRewriter
         return sum;
     }
 
-    /// <summary>An arm's axis from its node outward (#818): its link's alignment (its drawing where it has none), a point a metre.</summary>
-    private static ArmAxis AxisOf(RoadLink link, bool atEnd)
+    /// <summary>
+    /// An arm's axis from its node outward (#818): its link's alignment (its drawing where it has none), a point a metre, then on
+    /// along the links its street runs on through (<paramref name="streetOn"/>), up to <see cref="AxisMost"/> m. (#3159) Its own
+    /// link alone, the axis ran on straight past a short first link where the street bends: a mouth past it stood off the street,
+    /// a bare strip or wedge between the cap's edge and the street (London 42.9424,-81.2377: a 2.23 m link, the mouth at 8.97 m).
+    /// </summary>
+    public static ArmAxis AxisOf(RoadNetwork net, int linkId, bool atEnd, IReadOnlyList<(int Link, bool AtEnd)>? streetOn = null)
     {
         var points = new List<Vec2>();
-        if (link.Alignment is { IsEmpty: false } al)
+        double length = 0, farthest = 0;
+        foreach (var (link, end) in (streetOn ?? []).Prepend((linkId, atEnd)))
         {
-            double length = al.Length;
-            for (double s = 0; ; s += 1)
+            var l = net.Links[link];
+            var line = new List<Vec2>();
+            if (l.Alignment is { IsEmpty: false } al)
             {
-                double at = Math.Min(s, length);
-                points.Add(al.PointAt(atEnd ? length - at : at));
-                if (at >= length || s >= 150) break;
+                double ln = al.Length;
+                for (double s = 0; ; s += 1)
+                {
+                    double at = Math.Min(s, ln);
+                    line.Add(al.PointAt(end ? ln - at : at));
+                    if (at >= ln || s >= AxisMost) break;
+                }
             }
-        }
-        else
-        {
-            points.AddRange(link.Centreline);
-            if (atEnd) points.Reverse();
+            else
+            {
+                line.AddRange(l.Centreline);
+                if (end) line.Reverse();
+            }
+            // (the next link begins where this one ends: its first point once)
+            bool own = points.Count == 0;
+            foreach (var q in line)
+            {
+                if (points.Count > 0 && q.DistanceTo(points[^1]) < 0.01) continue;
+                // a street run on that turns back toward the node (a loop of two short links into the same node, London
+                // 42.9420,-81.2437) is no axis: it ends where the street began to turn back, and runs on straight from there
+                double r = points.Count == 0 ? 0 : q.DistanceTo(points[0]);
+                if (!own && r < farthest - TurnsBack) { length = AxisMost; break; }
+                farthest = Math.Max(farthest, r);
+                if (points.Count > 0) length += q.DistanceTo(points[^1]);
+                points.Add(q);
+                if (length >= AxisMost) break;
+            }
+            if (length >= AxisMost) break;
         }
         return new ArmAxis(points);
     }
+
+    /// <summary>How far an arm's axis follows its street (m); past it the axis runs on straight.</summary>
+    private const double AxisMost = 150;
+
+    /// <summary>How much nearer the node a street run on may come back before the axis stops following it (m).</summary>
+    private const double TurnsBack = 0.5;
 
     /// <summary>The planner's step naming an arm whose lone bike lane serves every riders' move into a box (#1184).</summary>
     internal const string LoneBikeStep = "4 lone bike lane: all moves, into a box";
