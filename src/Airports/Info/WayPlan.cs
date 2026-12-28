@@ -16,6 +16,8 @@ public sealed class WayPlan
     private const float Narrowest = 0.95f;
     /// <summary>So far before a cabin's board no sign hangs, metres, where there is another place.</summary>
     private const float BoardFree = 9;
+    /// <summary>From a sign at a cabin's corner to its doors, at most.</summary>
+    private const float Corner = 5.5f;
     private const float DeskEvery = 8;
     /// <summary>From how far the sign over the door to the other country's part is enough, m.</summary>
     private const float BorderRead = 9;
@@ -328,8 +330,8 @@ public sealed class WayPlan
     /// <summary>A sign out from the corner of the cabin to a target, for who comes along its front; null when it is not seen from there.</summary>
     private WaySign? Flag(WaySign? from, WayArrow? arrow, int level, Vector2 at, int target)
     {
-        if (Targets[target].Kind != WayKind.Gate) return null;
-        int n = Plan.Stations.FindIndex(s => s.Way.Gates == Targets[target].Ref && Plan.Doors[s.Door].Level == level);
+        // (the gates of a dock from the terminal, and out of a dock everything that is not in it)
+        int n = Plan.Stations.FindIndex(s => Plan.Doors[s.Door] is var d && d.Level == level && Targets[target].Marks.Exists(m => m.Level == level && m.At.DistanceTo(d.At) < 1.5f));
         if (n < 0 || Plan.Anchors.FirstOrDefault(a => a.Kind == AnchorKind.Board && a.Ref == $"cabin {n + 1}") is not { } board) return null;
         int side = board.Frame.In(at).X < 0 ? -1 : 1;
         var faces = board.Frame.AxisX * side;
@@ -337,6 +339,9 @@ public sealed class WayPlan
         float over = board.Y + TerminalFootprint.BoardHeight(board.W) + 0.05f;
         foreach (var (corner, y) in new[] { (side, Under), (side, over), (-side, Under), (-side, over) })
             if (FlagAt(from, arrow, level, at, board, board.Frame.Out(new Vector2(corner * (board.W / 2 + 0.8f), 1.3f)), faces, y) is { } flag) return flag;
+        // under a low ceiling: beside the cabin, as far back from its front as who comes still reads it
+        foreach (float back in new[] { 1.4f, 1, 0.6f, 0.2f })
+            if (FlagAt(from, arrow, level, at, board, board.Frame.Out(new Vector2(side * (TerminalNorms.Station / 2 + 0.7f), -back)), faces, Under) is { } flag) return flag;
         return null;
     }
 
@@ -414,7 +419,9 @@ public sealed class WayPlan
         && WayReader.Faces(s.At, s.Faces, at, s.Link >= 0) && InCone(from, arrow, at, s.At) && Walk.Sees(level, at, s.At);
 
     internal bool SeesMark(WaySign? from, WayArrow? arrow, int level, Vector2 at, WayTarget t) => t.Marks.Any(m => m.Level == level && (m.At.DistanceTo(at) < 2 || m.At.DistanceTo(at) <= Read
-        && (m.Faces is not { } f || WayReader.Faces(m.At, f, at, true)) && InCone(from, arrow, at, m.At) && Walk.Sees(level, at, m.At)));
+        && (m.Faces is not { } f || WayReader.Faces(m.At, f, at, true)) && InCone(from, arrow, at, m.At) && Walk.Sees(level, at, m.At)
+        // sent round the corner of a cabin one stands at, one is at its doors
+        || from != null && m.At.DistanceTo(at) < Corner && Plan.Stations.Exists(s => Plan.Doors[s.Door].At.DistanceTo(m.At) < 1.5f) && InCone(from, arrow, at, m.At)));
 
     private static bool NearPath(List<(int Level, Vector2 At)> path, int end, Vector2 p)
     {

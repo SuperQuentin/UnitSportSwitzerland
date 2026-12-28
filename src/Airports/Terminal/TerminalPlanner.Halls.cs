@@ -621,7 +621,9 @@ public static partial class TerminalPlanner
                             var body = Box(f, new Rect(-width / 2, 0, width / 2, run));
                             if (!gl.Free(body) || !gu.Free(body)) continue;
                             var (foot, head) = Ends(f, land);
-                            if (gl.Open(foot) && gu.Open(head)) places.Add((f.Origin.DistanceTo(near) + pass * 3, f));
+                            if (!gl.Open(foot) || !gu.Open(head)) continue;
+                            // (a lift stands right against something or a way apart: who squeezes by in between brushes its corner)
+                            places.Add((f.Origin.DistanceTo(near) + pass * 3 + (lift && (Slit(gl, body) || Slit(gu, body)) ? 12 : 0), f));
                         }
                 }
                 places.Sort((p, q) => p.Cost.CompareTo(q.Cost));
@@ -643,6 +645,8 @@ public static partial class TerminalPlanner
             }
             _notes.Add($"no room for {string.Join(" + ", kinds)} from {_zones[lower].Kind} to {_zones[upper].Kind}");
             return false;
+
+            static bool Slit(HallGrid g, Rect body) => g.Holds(body.Grow(1)) && !g.Holds(body.Grow(0.4f));
 
             (Rect Foot, Rect Head) Ends(Turn f, float land)
             {
@@ -815,14 +819,30 @@ public static partial class TerminalPlanner
                 _lounge = Add(1, ZoneKind.Pier, side, [_outline], yaw);
                 Arms();
                 int below = Add(0, ZoneKind.Circulation, side, [hall], yaw);
-                BusHall(below, rest, side, yaw);
+                if (_stands.Exists(s => !s.Contact))
+                {
+                    BusHall(below, rest, side, yaw);
+                    // (a small dock has the one hall for both, and where there are two, the buses come to either)
+                    if (Out(hall) >= 14) (_bus, _alsoBus) = _bus < 0 ? (below, -1) : (_bus, below);
+                }
                 foreach (var r in rest) Add(0, ZoneKind.Staff, Access.Staff, [r], MainYaw(r));
-                if (_bus >= 0) OpenBetween(below, _bus);
+                if (_alsoBus >= 0) OpenBetween(below, _bus);
                 var middle = Grid(below).Frame.Out(Grid(below).Bounds.Center);
                 // the way under the apron comes up on the ground, and the gates are over it
-                CutOff = !Station(below, middle, way, "link") || !Machines(below, _lounge, UpDown, middle, quarter: [0, 2, 1, 3]);
-                if (_pax > SecondStairs) Machines(below, _lounge, UpDown, middle, quarter: [0, 2, 1, 3]);
-                Machines(below, _lounge, [LinkKind.Lift], middle, quarter: [0, 2, 1, 3]);
+                CutOff = !Station(below, middle, way, "link");
+                // nothing between the board over its doors and who comes towards it
+                if (_anchors.Find(a => a.Kind == AnchorKind.Shuttle) is { } cabin) Grid(below).Mark(new Rect(-3, cabin.D / 2, 3, cabin.D / 2 + N.StationFront + 2), cabin.Frame, solid: false);
+                // the stairs begin where one comes out of the cabin, beside it and rising back past it, else away from it
+                int[] quarter = [0, 2, 1, 3];
+                if (_anchors.Find(a => a.Kind == AnchorKind.Shuttle) is { } its)
+                {
+                    middle = its.Frame.Out(new Vector2(0, its.D / 2 + 3));
+                    int back = Enumerable.Range(0, 4).MinBy(q => new Turn(Vector2.Zero, Grid(below).Frame.Yaw + q * MathF.PI / 2).AxisZ.Dot(its.Frame.AxisZ));
+                    quarter = [back, (back + 2) % 4, (back + 1) % 4, (back + 3) % 4];
+                }
+                CutOff |= !Machines(below, _lounge, UpDown, middle, quarter);
+                if (_pax > SecondStairs) Machines(below, _lounge, UpDown, middle, quarter);
+                Machines(below, _lounge, [LinkKind.Lift], middle, quarter);
                 StaffDoors();
             }
             else
@@ -839,6 +859,8 @@ public static partial class TerminalPlanner
             Rooms();
             Fittings();
         }
+
+        private int _alsoBus = -1;
 
         /// <summary>Passengers an hour one pair of escalators in a dock is enough for.</summary>
         private const float SecondStairs = 1500;
@@ -887,11 +909,10 @@ public static partial class TerminalPlanner
             return false;
         }
 
-        /// <summary>The bus gates' hall, beside the hall below: from the neighbour with the most wall as much as its doors need. None where every stand has a gate.</summary>
+        /// <summary>The bus gates' hall, beside the hall below: from the neighbour with the most places a bus gets to, or the most wall, as much as its doors need.</summary>
         private void BusHall(int below, List<Region> rest, Access side, float yaw)
         {
             int remote = _stands.Count(s => !s.Contact);
-            if (remote == 0) return;
             var f = new Turn(Vector2.Zero, yaw);
             var hall = _zones[below].Pieces[0];
             var next = rest.Where(r => Region.Shared(r, hall, out _, out _) >= 4).OrderByDescending(Stops).ThenByDescending(Out).FirstOrDefault();
