@@ -203,6 +203,8 @@ public static class CubeNetworkStage
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"    WARNING: junction planner (#2991): still not written: {still.Count:N0}, at {string.Join("; ", still.At.Select(p => $"{p.X:F0},{p.Y:F0}"))}{(still.Count > still.At.Count ? "; ..." : "")} (the roads stage's cap and plain paint there)"));
         Console.WriteLine($"    cores failing their checks, written (#3019): {TileRewriter.FailingWritten:N0}");
+        if (TileRewriter.FallbacksGuarded > 0)
+            Console.WriteLine($"    plain cores built from the arms inward (#3220): {TileRewriter.FallbacksInward:N0} of {TileRewriter.FallbacksGuarded:N0} written, {TileRewriter.InwardM2:N0} m² where kerbs straight between the mouths paved {TileRewriter.InwardPlainM2:N0}; larger than that: {TileRewriter.InwardLarger:N0}; fallbacks with a path off their asphalt: {TileRewriter.FallbackPathsOff:N0}");
         if (TileRewriter.GoresWritten > 0)
             Console.WriteLine($"    gores in written cores (#3201): {TileRewriter.GoresWritten:N0}, of them between a loop's two legs (no mouth pushed out): {TileRewriter.LoopGoresWritten:N0} ([loop-gore] lines: where)");
         if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksLarge + TileRewriter.MergesWrittenTooLarge > 0)

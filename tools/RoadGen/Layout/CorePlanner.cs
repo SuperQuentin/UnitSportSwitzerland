@@ -301,6 +301,65 @@ public static class CorePlanner
         return core;
     }
 
+    /// <summary>The least turn laid along its lanes into an arc (#3220): straighter moves, and U-turns, keep one curve between the mouths.</summary>
+    private const double LaneArcLeast = 20 * Math.PI / 180;
+
+    /// <summary>
+    /// (#3220) A turn from <paramref name="p"/> (its lane at its mouth, heading <paramref name="din"/> into the junction) to
+    /// <paramref name="q"/> (the exit lane at its mouth, heading <paramref name="dout"/> out): straight along the lane in, an arc
+    /// of <paramref name="radius"/> tangent to both lanes, straight out along the exit's lane. Tighter where the lanes meet
+    /// nearer their mouths than the arc needs, down to <paramref name="least"/> (its vehicle's); null where even that does not fit,
+    /// the lanes never meet ahead of both mouths, or the move barely turns.
+    /// </summary>
+    public static (List<Vec2> Points, double Radius, double In, double Out)? LaneArc(Vec2 p, Vec2 din, Vec2 q, Vec2 dout, double radius, double least)
+    {
+        double cross = din.Cross(dout), turn = Math.Acos(Math.Clamp(din.Dot(dout), -1, 1));
+        if (turn < LaneArcLeast || turn > Math.PI - LaneArcLeast || Math.Abs(cross) < 1e-6) return null;
+        var pq = q - p;
+        // (where the two lane lines meet: u along the lane in from p, v back along the exit's lane from q)
+        double u = pq.Cross(dout) / cross, v = din.Cross(pq) / cross;
+        if (u <= 0 || v <= 0) return null;
+        double tan = Math.Tan(turn / 2), t = Math.Min(radius * tan, Math.Min(u, v));
+        if (t / tan < least - 1e-6) return null;
+        Vec2 meet = p + din * u, t1 = meet - din * t, t2 = meet + dout * t;
+        var pts = new List<Vec2>();
+        void Run(Vec2 from, Vec2 to)
+        {
+            int steps = Math.Max(1, (int)Math.Ceiling(from.DistanceTo(to) / 2.0));
+            for (int k = 0; k < steps; k++) pts.Add(from + (to - from) * ((double)k / steps));
+        }
+        Run(p, t1);
+        // (the arc as a cubic: handles along each lane, sized for a circle's quarter-turn fit)
+        double handle = t1.DistanceTo(t2) * 2.0 / 3 * Math.Tan(turn / 4) / Math.Sin(turn / 2);
+        Vec2 c1 = t1 + din * handle, c2 = t2 - dout * handle;
+        int arcSteps = Math.Max(8, (int)Math.Ceiling(t * turn / Chord));
+        for (int k = 0; k < arcSteps; k++)
+        {
+            double s = (double)k / arcSteps, ms = 1 - s;
+            pts.Add(t1 * (ms * ms * ms) + c1 * (3 * ms * ms * s) + c2 * (3 * ms * s * s) + t2 * (s * s * s));
+        }
+        Run(t2, q);
+        pts.Add(q);
+        return (pts, t / tan, u - t, v - t);
+    }
+
+    /// <summary>
+    /// (#3220) The planned core's kerb from arm <paramref name="a"/>'s right kerb to arm <paramref name="b"/>'s left: its return arc,
+    /// or the point where the two kerbs meet, where both lie inside the two mouths; nothing (a straight kerb) otherwise.
+    /// </summary>
+    private static IEnumerable<Vec2> PlannedKerb(JunctionCore failed, CoreMouth a, CoreMouth b)
+    {
+        var corner = failed.Corners.FirstOrDefault(c => c.ArmA == a.Arm && c.ArmB == b.Arm);
+        if (corner is null || double.IsNaN(corner.StationA) || double.IsNaN(corner.StationB)
+            || corner.StationA > a.Station + 0.01 || corner.StationB > b.Station + 0.01) return [];
+        return corner.Shape switch
+        {
+            CornerShape.Arc when corner.Kerb.Count > 0 => corner.Kerb,
+            CornerShape.Vertex => [corner.Meet],
+            _ => [],
+        };
+    }
+
     /// <summary>
     /// A plain core where the planned one fails its checks (#854, the user, Oct 20): its mouths and
     /// connectors, and between each mouth and the next a straight kerb, eased where the arms do not line up and pushed out wherever
@@ -310,13 +369,35 @@ public static class CorePlanner
     /// <param name="limit">How far out each arm's mouth may stand (short of the next node where anything joins its street).</param>
     public static JunctionCore Fallback(JunctionPlan jp, JunctionCore failed, Func<ArmPlan, double>? limit = null)
     {
+        // (#3220) where the profile guards against slabs: the core built from the arms inward, when it is whole, leaves no path off
+        // its asphalt and paves less than the plain one (whose kerbs run straight between the mouths: a slab where they lie far out)
+        if (!jp.SlabGuards) return Plain(jp, failed, limit);
+        // (the planned radii first: each laying below sets them again, the connectors are shared)
+        var planned = failed.Connectors.ToDictionary(c => c, c => c.Radius, ReferenceEqualityComparer.Instance);
+        var plain = Plain(jp, failed, limit);
+        if (plain.Refused is not null) return plain;
+        double plainArea = plain.Area;
+        int plainOff = Off(plain);
+        var inward = FallbackAt(jp, failed, limit, out _, inward: planned);
+        if (Whole(inward) && inward.ConnectorsOutside == 0 && Off(inward) <= plainOff && inward.Area < plainArea)
+        {
+            inward.PlainArea = plainArea;
+            return inward;
+        }
+        plain = Plain(jp, failed, limit);
+        return plain;
+    }
+
+    // (counted as each is laid: the connectors are shared, the next laying moves them)
+    private static int Off(JunctionCore c) => c.Connectors.Sum(x => x.Centre.Count(p => Outside(c.Outline, p) > 0.05));
+    private static bool Whole(JunctionCore c) => c is { Simple: true, Refused: null, MouthEndsCut: 0 };
+
+    private static JunctionCore Plain(JunctionPlan jp, JunctionCore failed, Func<ArmPlan, double>? limit)
+    {
         var core = FallbackAt(jp, failed, limit, out bool starred);
         // the mouths joined round their centre with one far out (two arms side by side, their gore's nose tens of metres off): the straight
         // kerbs pave the whole field between them (#2759: 1,170 m2 at Sion 2910773,1320621, 35 m out along two living streets). Held nearer,
         // or along the arms' kerbs: the smallest that keeps every mouth and leaves no more points of its paths unpaved
-        static bool Whole(JunctionCore c) => c is { Simple: true, Refused: null, MouthEndsCut: 0 };
-        // (counted as each is laid: the connectors are shared, the next laying moves them)
-        static int Off(JunctionCore c) => c.Connectors.Sum(x => x.Centre.Count(p => Outside(c.Outline, p) > 0.05));
         if (!starred || !Whole(core) || !failed.Mouths.Any(m => m.Station > LocalMostMouth)) return core;
         int off = Off(core);
         (double Most, bool Follow) best = (double.MaxValue, false);
@@ -333,7 +414,12 @@ public static class CorePlanner
     }
 
     /// <param name="follow">Where the mouths are joined round their centre: along both arms' kerbs in to where they meet, not straight across.</param>
-    private static JunctionCore FallbackAt(JunctionPlan jp, JunctionCore failed, Func<ArmPlan, double>? limit, out bool starred, bool follow = false)
+    /// <param name="inward">
+    /// (#3220) Built from the arms inward: each arm's kerbs in from its mouth to the planned core's kerb return with the next arm,
+    /// and each turn along its lane in to an arc of its planned radius (these, by connector), not one curve from mouth to mouth.
+    /// </param>
+    private static JunctionCore FallbackAt(JunctionPlan jp, JunctionCore failed, Func<ArmPlan, double>? limit, out bool starred, bool follow = false,
+        IReadOnlyDictionary<Connector, double>? inward = null)
     {
         var core = new JunctionCore { IsFallback = true };
         foreach (var m in failed.Mouths)
@@ -353,6 +439,12 @@ public static class CorePlanner
             var to = jp.Arms.FirstOrDefault(a => a.Arm == c.ToArm);
             if (from?.Axis is null || to?.Axis is null || !stationOf.TryGetValue(c.FromArm, out double sf) || !stationOf.TryGetValue(c.ToArm, out double st)) continue;
             Vec2 p = from.Axis.At(sf, c.FromOffset), q = to.Axis.At(st, c.ToOffset), din = -from.Axis.DirAt(sf), dout = to.Axis.DirAt(st);
+            if (inward is not null && LaneArc(p, din, q, dout, Math.Max(c.MinRadius, inward.GetValueOrDefault(c)), c.MinRadius) is { } lane)
+            {
+                c.Radius = lane.Radius;
+                Set(c, lane.Points, lane.In, lane.Out);
+                continue;
+            }
             double turn = Math.Min(Math.Acos(Math.Clamp(din.Dot(dout), -1, 1)), 170 * Math.PI / 180);
             double handle = p.DistanceTo(q) * (turn < 1e-6 ? 1.0 / 3 : 2.0 / 3 * Math.Tan(turn / 4) / Math.Sin(turn / 2));
             Vec2 c1 = p + din * handle, c2 = q - dout * handle;
@@ -397,7 +489,8 @@ public static class CorePlanner
                 CoreMouth a = core.Mouths[k], b = core.Mouths[(k + 1) % n];
                 outline.Add(a.Left);
                 outline.Add(a.Right);
-                if (!star) outline.AddRange(InLineKerb(a.Right, -U(a), b.Left, U(b), core.Connectors));
+                if (inward is not null) outline.AddRange(PlannedKerb(failed, a, b));
+                else if (!star) outline.AddRange(InLineKerb(a.Right, -U(a), b.Left, U(b), core.Connectors));
                 else if (follow)
                 {
                     Vec2 da = -U(a), db = -U(b), ab = b.Left - a.Right;
@@ -424,10 +517,10 @@ public static class CorePlanner
             return outline;
         }
         int Out(List<Vec2> ring) => paved.Count(p => Outside(ring, p) > OutsideTolerance);
-        var outline = Build(star: false);
-        starred = false;
+        var outline = Build(star: inward is not null);
+        starred = inward is not null;
         // (the mouths joined round their centre where the kerbs cross)
-        if (!Simple(outline) || !ends.All(outline.Contains))
+        if (inward is null && (!Simple(outline) || !ends.All(outline.Contains)))
         {
             var mouths = core.Mouths.ToList();
             var round = Build(star: true);
@@ -515,7 +608,7 @@ public static class CorePlanner
             outline[r] = mouth.Right;
         }
         stub.Connectors.AddRange(moves);
-        var core = Fallback(jp, stub);
+        var core = Plain(jp, stub, null);
         core.IsCap = true;
         if (SignedArea(outline) < 0) outline.Reverse();
         var ends = core.Mouths.SelectMany(m => new[] { m.Left, m.Right }).ToHashSet();

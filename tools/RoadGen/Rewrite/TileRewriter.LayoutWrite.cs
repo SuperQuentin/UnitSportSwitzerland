@@ -212,6 +212,19 @@ public static partial class TileRewriter
                         Console.WriteLine(FormattableString.Invariant($"[fallback-large] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0}: {plain.Area:F0} m² for today's {jp.OldAreaToMouths:F0} m² to its mouths{(slabMerge ? ", taken apart" : "")}"));
                     }
                 }
+                // (#3220) where the profile guards against slabs: how many were built from the arms inward, and how much they paved
+                if (!jp.Beyond && jp.SlabGuards && !slabMerge)
+                {
+                    Interlocked.Increment(ref FallbacksGuarded);
+                    if (plain.ConnectorsOutside > 0) Interlocked.Increment(ref FallbackPathsOff);
+                    if (plain.PlainArea > 0)
+                    {
+                        Interlocked.Increment(ref FallbacksInward);
+                        Interlocked.Add(ref InwardPlainM2, (long)Math.Round(plain.PlainArea));
+                        Interlocked.Add(ref InwardM2, (long)Math.Round(plain.Area));
+                        if (plain.Area > plain.PlainArea) Interlocked.Increment(ref InwardLarger);
+                    }
+                }
                 Lay(plain);
             }
         }

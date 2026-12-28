@@ -589,6 +589,12 @@ public static partial class TileRewriter
     public static int GoresWritten, LoopGoresWritten;
     /// <summary>Cores failing their checks when written (a ring as laid, any other plain or as today's cap): a count (#3019).</summary>
     public static int FailingWritten;
+    /// <summary>
+    /// (#3220) Failing cores written as a fallback where the profile guards against slabs; of them those built from the arms inward,
+    /// their area and what the plain ones would have paved (m²), any larger than the plain one; and fallbacks with a path off their asphalt.
+    /// </summary>
+    public static int FallbacksGuarded, FallbacksInward, InwardLarger, FallbackPathsOff;
+    public static long InwardM2, InwardPlainM2;
 
     /// <summary>
     /// Transitions written over less street than they were planned for, by more than <see cref="Layout.TransitionPlanner.MouthTolerance"/>

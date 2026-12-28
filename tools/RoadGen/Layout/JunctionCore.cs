@@ -172,6 +172,11 @@ public sealed class JunctionCore
     /// </summary>
     public bool IsFallback { get; set; }
     /// <summary>
+    /// (#3220) A fallback built from the arms inward (<see cref="CorePlanner.Fallback"/>): the area the plain one, its kerbs straight
+    /// between the mouths, would have paved instead. 0 for any other core.
+    /// </summary>
+    public double PlainArea { get; set; }
+    /// <summary>
     /// A fallback's mouth ends its outline's clean-up cut away (their arms end inside the paving). On a merged group's
     /// fallback any is a refusal (<see cref="Refused"/>): the outline swallowed the streets between the members.
     /// </summary>
@@ -200,7 +205,7 @@ public sealed class JunctionCore
         var copy = new JunctionCore
         {
             Area = Area, SteepestGrade = SteepestGrade, Simple = Simple, Refused = Refused, KerbsNotTangent = KerbsNotTangent, ConnectorsOutside = ConnectorsOutside,
-            MouthsAtMost = MouthsAtMost, TrucksAsCars = TrucksAsCars, MouthsAtReach = MouthsAtReach, IsFallback = IsFallback, MouthEndsCut = MouthEndsCut,
+            MouthsAtMost = MouthsAtMost, TrucksAsCars = TrucksAsCars, MouthsAtReach = MouthsAtReach, IsFallback = IsFallback, PlainArea = PlainArea, MouthEndsCut = MouthEndsCut,
             IsCap = IsCap, AsLaid = AsLaid, IsRing = IsRing, ByMembers = ByMembers,
         };
         copy.Mouths.AddRange(Mouths);
