@@ -139,8 +139,9 @@ public static partial class TileRewriter
                     KeepsStreet = deck,
                     Arm = i, LinkId = arm.LinkId, EdgeLines = Meshing.PaintEmitter.OneWayEdgeLines(so.Segment), AtEnd = atEnd, Heading = junction.Arms[i].OutwardHeading, Normal = normal, Wants = wants,
                     Wanted = wantedSection, Mouth = wantedSection, Length = SegmentLength(so.Segment), StreetLength = SegmentLength(so.Segment), Exit = need?.Exit ?? -1,
-                    Major = info.Class <= RoadClass.Major, Axis = AxisOf(net, arm.LinkId, atEnd, streetOn), OldTrim = junction.Arms[i].Trim,
-                    Reach = Math.Min(ReachOf(net, net.Links[arm.LinkId], atEnd, out bool inner), JoinHold(net, AxisOf(net, arm.LinkId, atEnd, streetOn), arm.LinkId, atEnd, capOf)),
+                    Major = info.Class <= RoadClass.Major, Axis = AxisOf(net, arm.LinkId, atEnd, streetOn, junction.Arms[i].Trim + AxisFollowPast), OldTrim = junction.Arms[i].Trim,
+                    // (the join hold on its own link's axis, as before #3159: the street run on is the mouth's, not where joins may reach)
+                    Reach = Math.Min(ReachOf(net, net.Links[arm.LinkId], atEnd, out bool inner), JoinHold(net, AxisOf(net, arm.LinkId, atEnd), arm.LinkId, atEnd, capOf)),
                     // (none on a street inside the lights or to a junction under 30 m: their ends draw no crosswalk of their own)
                     CrossingHold = inner || Internal(net.Links[arm.LinkId], junction, signalNodes) ? double.MaxValue : CrossingHold(junction, i, net, crossings, atCrossings),
                     Internal = inner, StreetOn = streetOn, Beyond = beyondSection,
@@ -845,7 +846,7 @@ public static partial class TileRewriter
     /// link alone, the axis ran on straight past a short first link where the street bends: a mouth past it stood off the street,
     /// a bare strip or wedge between the cap's edge and the street (London 42.9424,-81.2377: a 2.23 m link, the mouth at 8.97 m).
     /// </summary>
-    public static ArmAxis AxisOf(RoadNetwork net, int linkId, bool atEnd, IReadOnlyList<(int Link, bool AtEnd)>? streetOn = null)
+    public static ArmAxis AxisOf(RoadNetwork net, int linkId, bool atEnd, IReadOnlyList<(int Link, bool AtEnd)>? streetOn = null, double follow = AxisMost)
     {
         var points = new List<Vec2>();
         double length = 0, farthest = 0;
@@ -883,12 +884,19 @@ public static partial class TileRewriter
                 if (length >= AxisMost) break;
             }
             if (length >= AxisMost) break;
+            // (#3159) the street is followed only as far as the arm's own mouth reaches: a link longer than that holds its mouth
+            // itself, and a street run on past it bent the axis of a mouth that never got there (London 43.0139,-81.2135: a 26 m link
+            // into a 434 m street, two left pockets lost)
+            if (length >= follow) break;
         }
         return new ArmAxis(points);
     }
 
     /// <summary>How far an arm's axis follows its street (m); past it the axis runs on straight.</summary>
     private const double AxisMost = 150;
+
+    /// <summary>(#3159) How far past its old trim an arm's mouth may come (m): its axis follows the street on to there.</summary>
+    private const double AxisFollowPast = 12;
 
     /// <summary>How much nearer the node a street run on may come back before the axis stops following it (m).</summary>
     private const double TurnsBack = 0.5;

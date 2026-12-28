@@ -39,6 +39,15 @@ public sealed class ArmAxisStreetOnTests
     }
 
     [Fact]
+    public void A_first_link_longer_than_the_mouth_reaches_keeps_the_axis_its_own()
+    {
+        // (London 43.0139,-81.2135: a 26 m link into a 434 m street; followed on, the bent axis cost two left pockets)
+        var (net, first, next) = Street();
+        var axis = TileRewriter.AxisOf(net, first, atEnd: false, [(next, false)], follow: 2);
+        Assert.Equal(2.23, axis.Length, 2);
+    }
+
+    [Fact]
     public void An_arm_whose_street_does_not_run_on_keeps_its_own_link_and_runs_on_straight()
     {
         var (net, first, _) = Street();
