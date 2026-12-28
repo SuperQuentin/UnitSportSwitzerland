@@ -175,7 +175,7 @@ public static partial class CrowdLooks
                 one.Position = new Vector3((i - (n - 1) / 2f) * 1.1f, 0, 0);
                 if (p.Carry != CrowdCarry.None)
                 {
-                    var thing = ModelViewer.Shaded(LuggageModel.Mesh(p.Carry switch { CrowdCarry.Case => LuggageKind.Case, CrowdCarry.Cabin => LuggageKind.Cabin, CrowdCarry.Board => LuggageKind.BoardA + i % LuggageModel.Names.Length, _ => LuggageKind.Cart }));
+                    var thing = ModelViewer.Shaded(LuggageModel.Mesh(p.Carry switch { CrowdCarry.Case => LuggageKind.Case, CrowdCarry.Cabin => LuggageKind.Cabin, CrowdCarry.Board => LuggageModel.BoardOf((ulong)i), _ => LuggageKind.Cart }));
                     thing.Transform = at;
                     one.AddChild(thing);
                 }

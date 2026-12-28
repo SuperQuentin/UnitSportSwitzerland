@@ -35,6 +35,9 @@ public static class LuggageModel
     /// <summary>What the name boards say: names as many people have.</summary>
     public static readonly string[] Names = ["MARTIN", "KELLER", "ROSSI", "SMITH"];
 
+    /// <summary>Somebody's name board, by a number of theirs.</summary>
+    public static LuggageKind BoardOf(ulong id) => (LuggageKind)((byte)LuggageKind.BoardA + (byte)(id % (ulong)Names.Length));
+
     public static readonly Color[] Colours =
     [
         new("1f2a44"), new("2a2c30"), new("8a1f2b"), new("35586e"), new("6d7278"), new("c9a227"), new("2f5a44"), new("b9bec4"), new("d0603a"), new("57406b"), new("1c1c1e"), new("7fa8c4"),
