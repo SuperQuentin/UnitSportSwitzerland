@@ -39,6 +39,7 @@ public partial class ConcertService
         bool here = !Online || sender == ChatManager.ConsolePeerId;
         FollowTracker(cds);
         if (!cds.TryTrack(!Online ? 0 : sender, cd.Id, CdMotion.SplitInputs(text), here, out string refusal)) return refusal;
+        _newSongs.RemoveAll(w => w.Cd?.Id == cd.Id);   // a new song still waiting for this: done by hand now
         return $"\"{cd.Title}\": tracking its lead from the video, the show goes on meanwhile.";
     }
 

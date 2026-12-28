@@ -38,6 +38,13 @@ public sealed class NetworkBuilder
     /// </summary>
     public Func<RoadLink, bool>? NodeSharedVertices { get; init; }
 
+    /// <summary>
+    /// Links cut where one of their own ends lands on their own middle (#3116): an OSM way that ends on itself (a crescent closing
+    /// on its own street, a loop with a tail) is one link there, and the T pass, which cuts a link only for another link's end,
+    /// left that node two arms and no junction. Null = off (swissTLM3D ends its lines at every junction).
+    /// </summary>
+    public Func<RoadLink, bool>? SplitAtOwnFlank { get; init; }
+
     /// <summary>Places where <see cref="NodeSharedVertices"/> cut two or more links in the last build.</summary>
     public int SharedVerticesNoded { get; private set; }
 
@@ -434,7 +441,11 @@ public sealed class NetworkBuilder
                 if (JoinNearEnds is not null && TryJoinNearEnd(net, index, link, atStart, cuts)) continue;
                 foreach (int otherId in index.Near(end, SnapTolerance))
                 {
-                    if (otherId == link.Id) continue;
+                    if (otherId == link.Id)
+                    {
+                        if (SplitAtOwnFlank?.Invoke(link) == true) CutAtOwnFlank(link, atStart, cuts);
+                        continue;
+                    }
                     var other = net.Links[otherId];
 
                     // A road crossing over another is not a junction with it. Merging by
@@ -457,6 +468,46 @@ public sealed class NetworkBuilder
 
         return ApplyCuts(net, cuts);
     }
+
+    /// <summary>
+    /// <see cref="SplitAtOwnFlank"/> for one end (#3116): where it lands on its own centreline farther than
+    /// <see cref="LeastOwnLoop"/> along it, the link is cut there, and the loop between once more at its middle so that no link
+    /// runs from a junction back to itself. A ring whose two ends meet has none of its flank near an end: left alone.
+    /// </summary>
+    private void CutAtOwnFlank(RoadLink link, bool atStart, Dictionary<int, List<double>> cuts)
+    {
+        var pts = link.Centreline;
+        if (pts.Count < 3) return;
+        var end = atStart ? pts[0] : pts[^1];
+        double total = Polyline.Length(pts);
+        // the stretch the end may land on: past the loop's least length from it, and short of the other end by twice the snap
+        // tolerance (a ring's two ends meet: its flank there lies farther from the end than the tolerance)
+        double from = atStart ? LeastOwnLoop : 2 * SnapTolerance, to = atStart ? total - 2 * SnapTolerance : total - LeastOwnLoop;
+        if (to <= from) return;
+        double best = double.MaxValue, at = 0, travelled = 0;
+        for (int i = 1; i < pts.Count; i++)
+        {
+            var a = pts[i - 1];
+            var ab = pts[i] - a;
+            double len = ab.Length;
+            if (len > 1e-9 && travelled + len > from && travelled < to)
+            {
+                double t = Math.Clamp((end - a).Dot(ab) / (len * len), Math.Max(0, (from - travelled) / len), Math.Min(1, (to - travelled) / len));
+                double d = end.DistanceTo(a + ab * t);
+                if (d < best) (best, at) = (d, travelled + t * len);
+            }
+            travelled += len;
+        }
+        if (best > SnapTolerance) return;
+        AddCut(cuts, link.Id, at, total);
+        AddCut(cuts, link.Id, atStart ? at * 0.5 : (at + total) * 0.5, total);
+    }
+
+    /// <summary>
+    /// The shortest loop <see cref="SplitAtOwnFlank"/> makes a junction of (m, #3116): under two mouths of a small junction a loop is
+    /// a turning circle the junction would swallow whole, left as it is. London's shortest street loop is 77 m, service loop 50 m.
+    /// </summary>
+    public const double LeastOwnLoop = 40;
 
     /// <summary>
     /// <see cref="JoinNearEnds"/> for one end: only a real dead end (no other end, no flank within

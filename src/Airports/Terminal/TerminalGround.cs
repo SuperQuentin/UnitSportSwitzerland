@@ -93,7 +93,7 @@ public static class TerminalGround
     public static RoadTile Roads(CubeKey leaf, RoadTile roads, Func<CubeKey, RoadTile?> raw)
     {
         foreach (var p in _places)
-            if (p.Street is { } street && !Far(leaf.Anchor, p, street.Max.DistanceTo(street.Min))) roads = KerbRoads.Lowered(leaf, roads, p, street, raw);
+            if (p.Street is { } street && !Far(leaf.Anchor, p, street.Max.DistanceTo(street.Min))) roads = KerbRoads.Lowered(leaf, roads, p.Frame, street, raw);
         return roads;
     }
 

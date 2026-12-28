@@ -622,7 +622,9 @@ public static partial class TileRewriter
                     // a gap in the track at every switch, under a cap of ballast)
                     ThroughNode: l => l.Tag is Source { Segment.Class: RoadClass.Railway },
                     // OSM's crossroads on a point of both ways (#2835); a 3 m road (OSM service) and paths stay as they were
-                    NodeSharedVertices: l => l.Tag is Source s && PriorityPlanner.IsCarRoad(s.Segment.Class) && s.Segment.Class != RoadClass.Lane));
+                    NodeSharedVertices: l => l.Tag is Source s && PriorityPlanner.IsCarRoad(s.Segment.Class) && s.Segment.Class != RoadClass.Lane,
+                    // a car road whose end lands on its own middle (#3116: OSM's crescents and loops with a tail), service roads too
+                    SplitAtOwnFlank: l => l.Tag is Source s && PriorityPlanner.IsCarRoad(s.Segment.Class)));
                 netStats.Priority.NearEndsJoined += result.NearEndsJoined;
                 netStats.Priority.SharedVerticesNoded += result.SharedVerticesNoded;
                 netStats.Priority.SharedStretchVertices += result.SharedStretchVertices;

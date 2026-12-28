@@ -92,9 +92,22 @@ public static partial class BuildingMeshBuilder
         if (castles) AppendCastles(tile, types, v, c, f, ruins);
         // a base a little above the ground carried down to it; under a lifted wall, its facade's plinth (#2423)
         var faced = new FacadeSink();
+        long benchFoot = System.Diagnostics.Stopwatch.GetTimestamp();
+        // each drawn solid's first vertex in the main mesh (its triangles in order, rebuilt ruins left out), so a faced
+        // footing piece takes its wall triangle's dress channel (#2777)
+        var firsts = new int[tile.Buildings.Count];
+        for (int bi = 0, at0 = 0; bi < tile.Buildings.Count; bi++)
+        {
+            var bb = tile.Buildings[bi];
+            firsts[bi] = -1;
+            if (!Drawn(bb) || castles && RebuiltRuin(tile, types, bi)) continue;
+            firsts[bi] = at0;
+            at0 += bb.TriangleCount * 3;
+        }
         AppendFootings(tile, types, FootingsForRing(tile, ground, ringStride), v, c, f,
-            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced);
+            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced, new WallFrames(data.Frames, data.Colors, firsts));
 
+        FootingTicks += System.Diagnostics.Stopwatch.GetTimestamp() - benchFoot;
         // the faced footings join the ruins: both carry facade frames of their own
         ruins.V.AddRange(faced.V); ruins.C.AddRange(faced.C); ruins.Uv.AddRange(faced.Uv);
         ruins.Uv2.AddRange(faced.Uv2); ruins.Frames.AddRange(faced.Frames);
@@ -433,6 +446,8 @@ public static partial class BuildingMeshBuilder
         // each pitched roof plane's lowest and highest point up its slope (eave and ridge, metres)
         var roofSpans = new Dictionary<(int, int, int, int), (float Min, float Max)>();
         var runs = new List<WallRun>();
+        // the ground under each dressed wall's corners (#2777), a solid's at a time
+        var carry = new Dictionary<(int, int), float>();
         int v = 0;
         // High: the overhangs, appended after the solids; the tile's roofs from above, built on first need
         var overhangs = detail == Styles.MeshDetail.High ? new FacadeSink() : null;
@@ -441,10 +456,18 @@ public static partial class BuildingMeshBuilder
         // own place (#2697: a leaf's stand-in tile says nothing of it)
         bool regional = ontario == null && !StreetDressOff, townDress = ontario == null;
 
+        int benchBi = -1; long benchAt = 0;
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
+            if (BenchTicks != null)
+            {
+                long now = System.Diagnostics.Stopwatch.GetTimestamp();
+                if (benchBi >= 0) BenchTicks[benchBi] += now - benchAt;
+                benchBi = bi; benchAt = now;
+            }
             var b = tile.Buildings[bi];
             if (!Drawn(b) || rebuilt[bi]) continue;
+            carry.Clear();
             string canton = regional ? BuildingPlace.Canton(tile, bi) : "";
             bool engadin = canton.Length > 0 && BuildingPlace.Engadin(tile, bi);
             string townCanton = townDress ? (regional ? canton : BuildingPlace.Canton(tile, bi)) : "";
@@ -522,7 +545,11 @@ public static partial class BuildingMeshBuilder
             // a sloped town street's semi-basements (#2423): the wall runs whose foot falls far under the lifted floor
             var semi = storey > 0f && !castle && uv2.Y == 0f && ground != null && b.FloorLift > 0f && part == BuildingPart.None
                 && TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))
-                ? SemiBasements(tile, b, spireFrom, runs, ground) : null;
+                ? SemiBasements(tile, b, spireFrom, runs, ground, b.FloorY, SemiBasementDrop) : null;
+            // a dressed base (#2777): outside a town where the ground falls 3 m under the floor, the wall's own material; never
+            // under a solid's own semi-basement windows, which stay as they are
+            bool plainFacade = !castle && part == BuildingPart.None && type == BuildingType.None && ontario == null && uv2.Y == 0f;
+            bool dressedFoot = storey > 0f && ground != null && plainFacade && DressFoot(tile, b, spireFrom, runs, ground, semi != null);
             // a town block's dress by its era (#2459): the shader's string course, surrounds and quoins, the cornice
             var relief = !ReliefOff && storey > 0f && !castle && uv2.Y == 0f && part == BuildingPart.None && type == BuildingType.None
                 && style == OntarioStyle.None && storeyCount >= 2 && b.Kind != BuildingKind.Garage
@@ -613,6 +640,9 @@ public static partial class BuildingMeshBuilder
                 roof = (lowland ? RegionalLooks.LowlandRoof(seed) : RegionalLooks.Roof(look, b.YearBuilt)).SrgbToLinear();
                 roof.A = !lowland && RegionalLooks.StoneRoof(look, b.YearBuilt) ? RegionalLooks.StoneRoofAlpha : 1f;
             }
+            // a house with windows carries its own number in its colour (#3089); an Ontario one's colour is its own already
+            if (storey > 0f && storeyCount > 0 && !castle && style == OntarioStyle.None && type != BuildingType.Ikea)
+                wall = FacadeColours.Own(wall, BuildingPlace.Seed(tile, bi));
             // a row of houses drawn as one solid (#2711): its street walls a stretch per house; a plain town or village wall only
             var row = rows != null && bi < rows.Length && rows[bi] is { } houses && storey > 0f && !castle && part == BuildingPart.None
                 && type == BuildingType.None && style == OntarioStyle.None && look == RegionalLook.None && uv2.Y == 0f
@@ -665,7 +695,7 @@ public static partial class BuildingMeshBuilder
             if (overhangs != null && OrielOf(look, b.YearBuilt, bi, seed, doors) is var (orielAt, orielOut))
                 AppendOriel(orielAt, orielOut, storey > 1.5f ? storey : 2.9f, wall, roof, overhangs);
             // High: a housing-estate block's canopies over its doors and its plinth (#2675)
-            if (overhangs != null && estate && storey > 0f) AppendEstate(b, bi, doors, wall, overhangs);
+            if (overhangs != null && estate && storey > 0f) AppendEstate(tile, b, bi, doors, runs, semi, ground, overhangs);
             // the flat roof's extent in the axis frame (along, across); the profile's share of large flat
             // roofs have panels (most in Switzerland, few in Ontario: #2778), a church never
             var across = new Vector3(-axis.Z, 0f, axis.X);
@@ -772,6 +802,7 @@ public static partial class BuildingMeshBuilder
                     // too short for one window: the wall's bands and plinth, no glass
                     else if (run.Scale == 0f && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, BlankWallFlag);
                     else if (semi != null && semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start))) triUv2 = new Vector2(uv2.X, SemiBasementFlag);
+                    else if (dressedFoot && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, DressedFootFlag);
                 }
                 // a row house's stretch of it (#2711): the triangle cut at the houses' joints, each piece its house's look
                 if (row != null && !isRoof && storey > 0f && AppendRowPieces(row, runs[t], a, c, d, b.FloorY, storey, triUv2, wall,
@@ -798,12 +829,25 @@ public static partial class BuildingMeshBuilder
                 if (bluntEnds != null && dressed != 0f && triUv2.Y is 0f or SemiBasementFlag && bluntEnds.TryGetValue((runs[t].Tangent.X, runs[t].Tangent.Z, runs[t].Start), out int blunt))
                     triUv2.Y += BluntEndStep * blunt;
 
-                vertices[v] = a; colors[v] = color; uvs[v] = uvA; uv2s[v++] = triUv2;
-                vertices[v] = c; colors[v] = color; uvs[v] = uvB; uv2s[v++] = triUv2;
-                vertices[v] = d; colors[v] = color; uvs[v] = uvC; uv2s[v++] = triUv2;
+                // a plain wall, a dressed base and a semi-basement wall (#2777): each corner's UV2.x carries the ground's depth
+                // under the floor there, so the shader leaves out a window or an opening the ground covers and carries the
+                // storeys down through a dressed or semi-basement base column by column
+                Vector2 u2A = triUv2, u2B = triUv2, u2C = triUv2;
+                if ((triUv2.Y == 0f || triUv2.Y == DressedFootFlag || Semi(triUv2.Y)) && storey > 0f && !isRoof && ground != null && !CarryOff && !StoreyFootOff)
+                {
+                    var along = runs[t].Tangent;
+                    int count = (int)triUv2.X;
+                    u2A.X = StoreyFoot.Carry(count, DropOut(tile, ground, b, a, along, carry));
+                    u2B.X = StoreyFoot.Carry(count, DropOut(tile, ground, b, c, along, carry));
+                    u2C.X = StoreyFoot.Carry(count, DropOut(tile, ground, b, d, along, carry));
+                }
+                vertices[v] = a; colors[v] = color; uvs[v] = uvA; uv2s[v++] = u2A;
+                vertices[v] = c; colors[v] = color; uvs[v] = uvB; uv2s[v++] = u2B;
+                vertices[v] = d; colors[v] = color; uvs[v] = uvC; uv2s[v++] = u2C;
             }
         }
 
+        if (BenchTicks != null && benchBi >= 0) BenchTicks[benchBi] += System.Diagnostics.Stopwatch.GetTimestamp() - benchAt;
         if (v != vertices.Length)
         {
             Array.Resize(ref vertices, v); Array.Resize(ref colors, v); Array.Resize(ref uvs, v);
@@ -876,20 +920,33 @@ public static partial class BuildingMeshBuilder
     /// </remarks>
     /// <summary>
     /// The wall runs of a lifted building with a semi-basement (#2423), by their frame (tangent, start): those along
-    /// whose foot the ground, a metre out from the wall, lies <see cref="SemiBasementDrop"/> or more under the ground
-    /// floor somewhere. The whole run gets it: up the slope its windows go into the ground, as a semi-basement's do.
+    /// whose foot the ground, a metre out from the wall, lies <paramref name="drop"/> or more under <paramref name="floor"/>
+    /// (the lifted ground floor and <see cref="SemiBasementDrop"/>) somewhere. The whole run gets it: up the slope its windows
+    /// go into the ground, as a semi-basement's do.
     /// </summary>
     private static HashSet<(float, float, float)>? SemiBasements(BuildingTile tile, Building b, float spireFrom,
-        List<WallRun> runs, ChunkGrid ground)
+        List<WallRun> runs, ChunkGrid ground, float floor, float drop)
     {
         HashSet<(float, float, float)>? semi = null;
-        float floor = b.FloorY;
+        if (RunDrops(tile, b, spireFrom, runs, ground, floor) is { } drops)
+            foreach (var (key, d) in drops)
+                if (d.Max >= drop) (semi ??= new()).Add(key);
+        return semi;
+    }
+
+    /// <summary>
+    /// How far the ground falls under <paramref name="floor"/> along each wall run's foot, least and most, a metre out from the
+    /// wall, by the run's frame (tangent, start); null when no run has a window grid. #2423's semi-basements and #2777's footings.
+    /// </summary>
+    private static Dictionary<(float, float, float), (float Min, float Max)>? RunDrops(BuildingTile tile, Building b, float spireFrom,
+        List<WallRun> runs, ChunkGrid ground, float floor)
+    {
+        Dictionary<(float, float, float), (float Min, float Max)>? drops = null;
         for (int t = 0; t < b.TriangleCount; t++)
         {
             var run = runs[t];
             if (run.Scale == 0f) continue;
             var key = (run.Tangent.X, run.Tangent.Z, run.Start);
-            if (semi != null && semi.Contains(key)) continue;
             var (a, c, d) = b.Tri(t);
             if (IsRoof(a, c, d, spireFrom)) continue;
             // out of the wall: the run's tangent turned a quarter (WallRuns turns it away from the plan's centre)
@@ -901,13 +958,12 @@ public static partial class BuildingMeshBuilder
                 if (k < 3 && p.Y > b.MinY + 0.3f) continue;
                 if (k == 3 && Mathf.Min(a.Y, Mathf.Min(c.Y, d.Y)) > b.MinY + 0.3f) continue;
                 var q = p + o * 1f;
-                var (e, n) = tile.Id.Global(q.X, q.Z);
-                if (floor - (float)ground.SampleMeshHeight(e, n) < SemiBasementDrop) continue;
-                (semi ??= new()).Add(key);
-                break;
+                float drop = floor - GroundAt(tile, ground, q.X, q.Z);
+                drops ??= new();
+                drops[key] = drops.TryGetValue(key, out var was) ? (Mathf.Min(was.Min, drop), Mathf.Max(was.Max, drop)) : (drop, drop);
             }
         }
-        return semi;
+        return drops;
     }
 
     /// <summary>
@@ -1134,7 +1190,36 @@ public static partial class BuildingMeshBuilder
     /// <summary>The share of a lifted ground floor's wall (#2271) its storeys may fill: the rest is the roof's band.</summary>
     public const float RoofFree = 0.9f;
 
+    /// <summary>The lowest storey drawn, m: a player walks under it, and facade and inside read one height (#3128).</summary>
+    public const float MinStorey = 2.7f;
+
+    /// <summary>The share of a flat roof's wall the storeys raised to <see cref="MinStorey"/> may fill: it has no roof's band.</summary>
+    private const float FlatRoofFree = 0.99f;
+
+    /// <summary>A building that loses a floor to <see cref="MinStorey"/> gets storeys no taller than this, where it fits, m.</summary>
+    private const float MaxRaisedStorey = 3.6f;
+
     public static (float Height, int Count) Storeys(Building b)
+    {
+        var (height, count) = SquatStoreys(b);
+        return count > 0 && height < MinStorey ? Raised(b, height, count) : (height, count);
+    }
+
+    /// <summary>
+    /// Storeys under <see cref="MinStorey"/> raised to it: all of them where they fit above the ground floor, else as many as
+    /// do. A solid too low even for one keeps its squat storey (the inside raises its own).
+    /// </summary>
+    private static (float Height, int Count) Raised(Building b, float height, int count)
+    {
+        var (plan, flat) = RoofAreas(b);
+        float room = (b.MaxY - b.FloorY) * (flat > plan / 2 ? FlatRoofFree : RoofFree);
+        if (count * MinStorey <= room) return (MinStorey, count);
+        int fit = (int)(room / MinStorey);
+        if (fit < 1) return (height, count);
+        return (Math.Clamp(Math.Min(height * count, room) / fit, MinStorey, MaxRaisedStorey), fit);
+    }
+
+    private static (float Height, int Count) SquatStoreys(Building b)
     {
         // a housing-estate block (#2675): flats under a flat roof, whatever kind its record says; a merged solid's register
         // storeys are its naming record's (the Lignon snake's 1), so its height counts them

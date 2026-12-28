@@ -1282,6 +1282,24 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
         return null;
     }
 
+    /// <summary>
+    /// Something loud at a place scares every bird near it away and hurts none (#3006, an airport's bird control). Every peer hears it by itself; a client
+    /// says whom it saw flee, as when it flies at them.
+    /// </summary>
+    public int Scare(Vector3 from)
+    {
+        const float near = 75;   // the server believes 80
+        int fled = 0;
+        foreach (var b in _birds)
+        {
+            if (b.State is Bird.Mode.Falling or Bird.Mode.Dead || b.Reported || !Authority && !b.Remote || b.Centre.DistanceTo(from) > near) continue;
+            fled++;
+            if (Authority) b.Flush(from, _rng);
+            else { Net!.Report(BirdNet.ReportFlush, b.Id, from, Vector3.Down); b.MarkReported(); }
+        }
+        return fled;
+    }
+
     /// <summary>A bird took off near the player: let it call, if it is the calling kind.</summary>
     internal void Called(Bird b)
     {

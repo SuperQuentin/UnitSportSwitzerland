@@ -116,10 +116,9 @@ public static partial class RampModels
     /// A jet as it hangs in the air, from a nozzle at the origin out along +Z: a hard core that opens and breaks into drops. Its length and its height are
     /// one, its node stretches them to what is asked; thin when it is stretched, for its breadth is in metres.
     /// </summary>
-    public static ArrayMesh Jet(bool fluid) => Once(fluid ? "fluid jet" : "water jet", s =>
+    public static ArrayMesh Jet() => Once("water jet", s =>
     {
         const int n = 16;
-        var c = fluid ? Fluid : Water;
         static V3 On(float t) => new(0, 4 * t * (1 - t), t);
         // round in the air once stretched: the pieces are flat boxes across the arc
         for (int i = 0; i < n; i++)
@@ -132,8 +131,28 @@ public static partial class RampModels
                 float from = t + (lane & 1) * 0.3f / n, to = from + whole / n;
                 var (a, b) = (On(from), On(MathF.Min(1, to)));
                 float half = t < 0.25f ? wide * 0.5f : 0.035f + 0.05f * t, thick = 0.006f + t * 0.006f;
-                Slab(s, [new(a.Z, a.Y - thick), new(b.Z, b.Y - thick), new(b.Z, b.Y + thick), new(a.Z, a.Y + thick)], half, c, lane * wide * 0.5f);
+                Slab(s, [new(a.Z, a.Y - thick), new(b.Z, b.Y - thick), new(b.Z, b.Y + thick), new(a.Z, a.Y + thick)], half, Water, lane * wide * 0.5f);
             }
+        }
+    });
+
+    /// <summary>How far a de-icer's fluid goes from its nozzle, m.</summary>
+    public const float SprayLength = 7;
+
+    /// <summary>A de-icer's fluid, from the nozzle at the origin out along +Z, m: a cone of long drops, as thick from the front as from above.</summary>
+    public static ArrayMesh Spray() => Once("fluid spray", s =>
+    {
+        s.Tube(new V3(0, 0, 0), new V3(0, 0, 1.1f), 0.035f, 0.07f, Fluid, 6);
+        const int n = 70;
+        for (int i = 0; i < n; i++)
+        {
+            float t = (i + 0.5f) / n, turn = i * 2.4f, z = 0.9f + t * (SprayLength - 0.9f), off = z * 0.13f * MathF.Sqrt((i * 0.618f) % 1);
+            var at = new V3(MathF.Cos(turn) * off, MathF.Sin(turn) * off, z);
+            // each along its own way from the nozzle
+            var way = at.Normalized();
+            var side = V3.Up.Cross(way).Normalized();
+            float thick = 0.05f + 0.05f * t;
+            s.Box(at, new V3(thick, thick, 0.75f - 0.4f * t), Fluid, new Basis(side, way.Cross(side), way) * new Basis(V3.Back, turn));
         }
     });
 
@@ -287,6 +306,29 @@ public static partial class RampModels
             s.Box(new V3(sg * 2.85f, 1.7f, 0.18f), new V3(0.06f, 0.14f, 0.2f), Orange);
         }
         Block(s, -0.7f, 0.7f, 0.5f, 0.7f, -0.38f, -0.14f, Dark);
+    });
+
+    /// <summary>The smoke of one of the bird control's crackers in the air, about its middle.</summary>
+    public static ArrayMesh Puff() => Once("cracker smoke", s =>
+    {
+        for (int i = 0; i < 14; i++)
+        {
+            float turn = i * 2.4f, up = 1 - (i + 0.5f) / 7, round = MathF.Sqrt(1 - up * up);
+            float size = 0.55f - 0.02f * i;
+            s.Box(new V3(MathF.Cos(turn) * round, up, MathF.Sin(turn) * round) * 0.55f, new V3(size, size * 0.8f, size), i % 3 == 0 ? White.Darkened(0.2f) : White, new Basis(new V3(0.5f, 0.7f, 0.5f).Normalized(), turn));
+        }
+    });
+
+    /// <summary>The snow a blade throws to the side it is turned to, from its low edge at the origin out along +X, m: lumps that fall apart as they fly.</summary>
+    public static ArrayMesh PloughSnow() => Once("thrown snow", s =>
+    {
+        for (int i = 0; i < 46; i++)
+        {
+            float t = (i + 0.5f) / 46, turn = i * 2.4f, wide = 0.25f + t * 0.8f;
+            var at = new V3(t * 5.2f + MathF.Sin(turn) * 0.2f, 0.25f + 3.4f * t * (1 - t) + MathF.Cos(turn * 1.7f) * wide * 0.35f, MathF.Sin(turn * 1.3f) * wide - t * 1.6f);
+            float size = 0.42f - 0.26f * t;
+            s.Box(at, new V3(size, size * 0.8f, size), White, new Basis(new V3(0.5f, 0.7f, 0.5f).Normalized(), turn));
+        }
     });
 
     /// <summary>The brush across behind the blade, about its axle.</summary>

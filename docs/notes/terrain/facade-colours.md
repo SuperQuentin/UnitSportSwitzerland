@@ -19,6 +19,11 @@
 - **How**: `BuildingMeshBuilder.TownWall` puts it in the wall's vertex colour once, when the tile's mesh is built. The
   shader is unchanged and nothing runs per frame. The far stand-in (`BuildProxies`) takes the same colour.
 - **Off**: `--no-facadecolours`, for before/after shots.
+- **The house's own number** (#3089): `FacadeColours.Own` moves every windowed wall's colour by at most 2 of 255 steps a channel, by
+  `BuildingPlace.Seed`. The Cartoon shader's `own_number(COLOR.rgb)` reads it back (each byte
+  modulo 5, so a colour aged by another year keeps its number): shutters or none and their paint, festive
+  lights. It is the same on the flat map and on Earth. The storey height it used before differs by centimetres between the
+  two builds, and a village's houses otherwise share one colour. A new per-house choice in the shader hashes this number.
 - Not yet: shutter colours by region (the shader's shutters keep their own paint); painted corner quoins and window
   surrounds; Engadin sgraffito.
 

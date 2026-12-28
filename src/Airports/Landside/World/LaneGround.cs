@@ -92,14 +92,14 @@ public static class LaneGround
     /// <summary>The streets that what is laid lower for the kerbs cut in two, by <see cref="KerbRoads"/> or by these lanes.</summary>
     private static List<SiteDeck> Decks(AirportSite site, LeafStore leaves, IReadOnlyList<SiteKerb> kerbs, List<SiteLane> lanes)
     {
-        var places = TerminalPlace.Of(site);
+        var before = TerminalPlace.Streets(site);
         var plane = site.Frame();
         var (streets, meetings) = (new List<LaneDecks.Street>(), new List<StreetGrades.Meeting>());
         foreach (var key in Keys(site, kerbs))
         {
             if (leaves.RawRoadsOf(key) is not { } raw) continue;
             var tile = raw;
-            foreach (var p in places) if (p.Street is { } street) tile = KerbRoads.Lowered(key, tile, p, street, leaves.RawRoadsOf);
+            foreach (var (place, street) in before) tile = KerbRoads.Lowered(key, tile, place, street, leaves.RawRoadsOf);
             if (Near(key, site, lanes) is { Count: > 0 } near)
             {
                 tile = LeafRoads.Decode(LeafRoads.Encode(tile));
@@ -152,13 +152,13 @@ public static class LaneGround
     /// <summary>The streets round the kerbs, as <see cref="KerbRoads"/> leaves them.</summary>
     public static (List<StreetGrades.Street> Streets, List<StreetGrades.Meeting> Meetings) Streets(AirportSite site, LeafStore leaves, IReadOnlyList<SiteKerb> kerbs)
     {
-        var places = TerminalPlace.Of(site);
+        var before = TerminalPlace.Streets(site);
         var plane = site.Frame();
         var (streets, meetings) = (new List<StreetGrades.Street>(), new List<StreetGrades.Meeting>());
         foreach (var key in Keys(site, kerbs))
         {
             if (leaves.RawRoadsOf(key) is not { } tile) continue;
-            foreach (var p in places) if (p.Street is { } street) tile = KerbRoads.Lowered(key, tile, p, street, leaves.RawRoadsOf);
+            foreach (var (place, street) in before) tile = KerbRoads.Lowered(key, tile, place, street, leaves.RawRoadsOf);
             foreach (var s in tile.Segments)
             {
                 if (!Street(s)) continue;
