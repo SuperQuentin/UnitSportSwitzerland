@@ -43,8 +43,14 @@ public static partial class InteriorGenerator
         extra = new();
         drawnFloors = new();
         // the layout's axes in tile-local metres (X east, Z south): x is yaw from east, z a quarter clockwise of it
-        double a = h.YawDeg * Math.PI / 180;
-        var (ux, uz) = ((Math.Cos(a), -Math.Sin(a)), (Math.Sin(a), Math.Cos(a)));
+        // read off two places of the drawing: a leaf's frame is turned against LV95 by the convergence of the meridians (#3269)
+        var (atE, atN) = h.ToLv95(0, 0);
+        var (hx, hz) = Core.GlobalPos.Lv95In(tile, atE, atN);
+        var (alongE, alongN) = h.ToLv95(10, 0);
+        var (alongX, alongZ) = Core.GlobalPos.Lv95In(tile, alongE, alongN);
+        double run = Math.Sqrt((alongX - hx) * (alongX - hx) + (alongZ - hz) * (alongZ - hz));
+        var ux = ((alongX - hx) / run, (alongZ - hz) / run);
+        var uz = (-ux.Item2, ux.Item1);
         double Ux = fp.AxisU.X, Uz = fp.AxisU.Y, n = Math.Sqrt(Ux * Ux + Uz * Uz);
         Ux /= n; Uz /= n;
         (double X, double Z) V = (-Uz, Ux);
@@ -60,7 +66,6 @@ public static partial class InteriorGenerator
             2 => ((-1, 0), (0, -1)),
             _ => ((0, -1), (1, 0)),
         };
-        var (hx, hz) = Core.GlobalPos.Lv95In(tile, h.E, h.N);
         double cx = hx - fp.Center.X, cz = hz - fp.Center.Y;
         double tx = cx * Ux + cz * Uz, tz = cx * V.X + cz * V.Z;
         (double X, double Z) P(double x, double z) => (ex.Item1 * x + ez.Item1 * z + tx, ex.Item2 * x + ez.Item2 * z + tz);

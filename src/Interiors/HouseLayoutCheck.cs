@@ -27,13 +27,20 @@ public partial class HouseLayoutCheck : Node
     public override void _Ready()
     {
         HouseLayouts.Warn = m => { _warned.Add(m); GD.Print("[houselayout] warned: " + m); };
-        if (CmdArgs.Value("--houselayoutcheck", notFlag: true) is { } file) Files(file, CmdArgs.Value("--chunks", notFlag: true) ?? "terrain_chunks");
+        string? ask = CmdArgs.Value("--houselayoutcheck", notFlag: true), leaves = CmdArgs.Value("--leaves", notFlag: true);
+        if (ask is "leaves" or "lost" && leaves != null)
+        {
+            string chunks = CmdArgs.Value("--chunks", notFlag: true) ?? "terrain_chunks";
+            if (ask == "lost") Lost(chunks, leaves); else RealOnLeaves(chunks, leaves);
+        }
+        else if (ask is { } file) Files(file, CmdArgs.Value("--chunks", notFlag: true) ?? "terrain_chunks");
         else
         {
             foreach (float turn in new[] { 0f, 30f, 90f })
                 House(turn);
             Angled();
             Custom();
+            OnLeaves();
         }
         HouseLayouts.Set([]);
         HouseLayouts.SetCustom([]);
@@ -81,6 +88,38 @@ public partial class HouseLayoutCheck : Node
         catch (Exception ex) { Check(false, $"{at}: the mesh builder threw {ex.GetType().Name}: {ex.Message}"); }
         Check(l.Matches(b, l.Group), $"{at}: the stored plan is stale at once");
         Svg($"box_turned_{turnDeg:F0}", l);
+
+        // a restaurant OSM has in the building takes no room of it (#3269)
+        var inn = new VenueRecord("n1", VenueType.Restaurant, o.CenterE, o.CenterN, VenueFix.Inside, VenueFlags.None, 0, "", "Inn");
+        var held = InteriorGenerator.Generate(BuildingFootprint.Compute(tile, 0, null, null)!, b, dining: [inn]);
+        Check(held.House == layout.Hash() && held.Floors[0].Rooms.Select(r => r.Type).SequenceEqual(l.Floors[0].Rooms.Select(r => r.Type)),
+            $"{at}: a restaurant took rooms of the drawn house: {string.Join(" ", held.Floors[0].Rooms.Select(r => r.Type))}");
+
+        // its own street door and its sign go too; with a room drawn for it (a custom interior) they stay, the door into that room. The same for a shop
+        var plainFp = BuildingFootprint.Compute(tile, 0, null, null)!;
+        DoorSpot Behind(int slot) => plainFp.Door with
+        {
+            Slot = slot, Unit = true, Span = 3f, FrontTop = 2.6f, Outward = -plainFp.Door.Outward,
+            Position = new Vector3(2 * plainFp.Center.X - plainFp.Door.Position.X, plainFp.Door.Position.Y, 2 * plainFp.Center.Y - plainFp.Door.Position.Z),
+        };
+        foreach (bool venue in new[] { true, false })
+        {
+            string unit = venue ? "restaurant" : "shop";
+            var own = venue ? Behind(1) with { Venue = 1 } : Behind(1);
+            var with1 = plainFp with { Extra = [own] };
+            string key = new DoorKey(with1.Key, 1).ToString();
+            Check(DrawnDoors.Of(layout, with1.Doors) is [{ Slot: 0 }], $"{at}: the {unit}'s own door stays on the drawn house");
+            Check(DrawnDoors.Of(layout, [plainFp.Door with { Venue = venue ? 1 : 0, Span = 3f, FrontTop = 2.6f }]) is [{ Venue: 0, Span: 0f }], $"{at}: the {unit}'s front stays on the drawn house's main door");
+            Check(InteriorGenerator.Generate(with1, b, dining: venue ? [inn] : null).EntranceOf(key) == null, $"{at}: the {unit}'s door opens into the drawn home");
+            var room = Layout(o);
+            room.Floors[0].Rooms[0].Type = venue ? "Gaststube" : "Shop";
+            HouseLayouts.SetCustom([room]);
+            Check(DrawnDoors.Of(room, with1.Doors).Count == 2, $"{at}: the {unit} loses its door although a room is drawn for it");
+            var into = InteriorGenerator.Generate(with1, b, dining: venue ? [inn] : null);
+            Check(into.House == HouseLayouts.PlanHash(room) && into.EntranceOf(key) is { } way && InteriorGenerator.EntryRoom(into.GroundFloor.Rooms, way) is int ri
+                && into.GroundFloor.Rooms[ri].Type.ToString() == room.Floors[0].Rooms[0].Type, $"{at}: the {unit}'s door does not open into the room drawn for it");
+            HouseLayouts.SetCustom([]);
+        }
 
         // withdrawn: the stored plan no longer matches, so the building is planned again, generated
         HouseLayouts.Set([]);
