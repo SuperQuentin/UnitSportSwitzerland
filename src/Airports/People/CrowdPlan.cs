@@ -1001,7 +1001,7 @@ public sealed class CrowdPlan
                     Stay(p, CrowdAct.Busy, p.Here.Yaw, 3500);
                     p.Carry = CrowdCarry.Cart;
                 }
-                if (Free(belt.Spots, p.Shared.Next(belt.Spots.Length), p) is { } at && _p.Way(belt.FlowId, p.Here, at) is { } to)
+                if ((Free(belt.Spots, p.Shared.Next(belt.Spots.Length), p) ?? Free(belt.Behind, 0, p)) is { } at && _p.Way(belt.FlowId, p.Here, at) is { } to)
                 {
                     Take(at, p);
                     Go(p, to, at);
@@ -1013,7 +1013,7 @@ public sealed class CrowdPlan
                     var (on, _) = belt.Point(at.Along);
                     if (on.DistanceTo(at.At) > 1.35f)
                     {
-                        // from the second row up to the belt
+                        // from a row behind up to the belt
                         var near = on + (at.At - on) * (1.0f / on.DistanceTo(at.At));
                         Move(p, near.X, p.Keys[^1].Y, near.Y, 1.1f);
                     }
