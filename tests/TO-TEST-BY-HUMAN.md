@@ -7,7 +7,7 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
-## Coots dance when you look at them ([#3290](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3290))
+## Coots dance when you look at them ([#3307](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3307))
 
 On a real lake with coots (or `--world fixture --chunks fixture:lake`), on foot near the shore:
 - [ ] Walk up and look at a raft of 3+ coots, third and first person → they gather and dance within a second; is it easy to find out by chance, and is the dance cute and readable from the shore (20-45 m)?
