@@ -104,6 +104,9 @@ tools/publish-region.sh --undo LEAF_ROOT london --dry-run | --owner-said-yes
       --with SITE/airport_site_LSGG.json
   tools/publish-region.sh OUT D:/UnitSportSwitzerland/terrain_chunks_cube geneva --dry-run
   ```
+- **After new leaves, both steps again**, the airport's after `--cube-buildings`: without `--sites-out` it also stores buildings under
+  construction beside aircraft as finished (`AirsideYards`), so run it so on the cut copy, never on the source. On Geneva's cut of
+  B4 it changed no bundle.
 - **Zurich** (`swiss-region`) is a region already, 2 bundles, 76 MB: the same script, name `zurich`.
 - **Elsewhere nothing changes**: generated ground changes within 3 km of a real edge (`LeafBlend.Band`), no further.
 - **Publish to the server too, or the maps differ**: a copy's own leaves are read before the server's (`net/leaf-streaming`), so a player
