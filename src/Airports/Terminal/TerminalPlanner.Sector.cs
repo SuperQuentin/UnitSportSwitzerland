@@ -14,12 +14,12 @@ public static partial class TerminalPlanner
     private const float BorderDoor = 4, BorderDoorHigh = 2.8f;
 
     /// <summary>The plan of both parts, or null and why the building stays one country's.</summary>
-    private static TerminalPlan? Two(TerminalInput input, out string? why)
+    private static TerminalPlan? Two(TerminalInput input, bool toilets, out string? why)
     {
         var whole = new Work(input);
         why = whole.Halve(out var ours, out var theirs);
         if (why != null) return null;
-        var (a, b) = (new Work(ours!), new Work(theirs!));
+        var (a, b) = (new Work(ours!) { ToiletsFirst = toilets }, new Work(theirs!) { ToiletsFirst = toilets });
         if ((a.Begin() ?? b.Begin() ?? Work.Join(a, b)) is { } bad) { why = bad; return null; }
         return whole.Together(a, b, input.Second!);
     }

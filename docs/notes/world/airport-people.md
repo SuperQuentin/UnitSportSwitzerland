@@ -18,6 +18,10 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 - **`CrowdPlaces`**: the plan's queues, servers, seats, shops, belts and flows, once per terminal. A **flow** is a distance field over
   `TerminalWalk`'s grid to one goal, through the plan's one-way doors, so a passenger who landed cannot cross back airside. Queueing people
   use the desks' own flow (`ToDesks`): the others go round the lines.
+- **A way to a place needs a flow into it** (#3196). `Way(flow, from, to)` joins two ways along one flow and walks the second one back; if they only meet
+  beyond a one-way door it is null. By an exit's flow most belts had none, and over half of who landed at Geneva and Zurich left without their bag.
+  So each belt has its own (`CrowdBelt.FlowId`; Geneva's 8: 6 MB, 0.1 s on the worker), and a third and fourth row (`Behind`) for a full one.
+  `CrowdPlan.WithoutBag` counts who leaves without; `AirportBeltTests` keeps it at 0.
 - **`CrowdTrack`**: a person's or a bag's day as legs; `At(t, ref hint, out pose)` gives place, heading, act and what they carry, at any
   moment, without the moments before.
 - **Neighbours do not look alike** (`CrowdPerson.Look`, 18 of them; 5 pairs in 3 679, one in 18 by chance): a passenger takes other looks when they come
@@ -41,6 +45,10 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   solved to the handle (`GripId.Case`, `GripId.Cart`, `--gripcheck`).
 - **Stepping aside is each copy's own** and moves nobody's day: walkers keep right of who comes, all make room for a player, and who
   sits on a seat a player takes is not drawn.
+- **Bags on a belt** (#3210): they come by the cart (`Sim.Comes`: 70 s each, spread from the flight's first bag to its last), 35 % of owners miss theirs the first
+  time round, one to three a flight stay on 4 to 11 min after the last and go in again under the hood. Each has its own 0.9 m of the slats while it is there
+  (`Sim.Lay`), so none lie on each other. 15 July 2027, flights of 100 seats and more, the fullest moment, middle flight: Geneva 5 before, 10 now; Zurich 4, 5, 5 and now
+  10, 12, 14 (`LSZH-A`'s belts of 15 m have 16 places); London 6, 11. `AirportBeltTests` holds 8 to 20, no two in one place, nobody without theirs.
 - **Who flies from a dock** (#2977) is in two crowds: in the terminal (`CrowdFlight.Cabin`) they check in, drop the bag, are searched and
   ride away by the cabin `CrowdFlight.Across` (15 min) before they would be called; in the dock (`CrowdPlaces.Away`) they come out of it. Arrivals the
   other way round, the belt is in the terminal. The two are not the same persons one by one, only the same flights.
@@ -52,4 +60,9 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 
 - `--world flat --systems airports,physics --airportpeople [outline.txt]`: the fullest check-in line, security line, lounge and belt of a morning; everybody
   where they can stand, under the cap, the same crowd worked out twice. `--airportpeopleshots DIR` takes pictures,
+  `--airportpeoplebuses SITE.json.gz` adds the day's buses of that airport's flights at the moment most of their people walk (#3154, headless too: our own work, not the drawing).
   `--airportpeopleperf` measures what they add to a frame, in turns with and without (use `--gcquiet play`).
+- **It judges the thread's own CPU time** (`CpuClock`, `StepCost`, #3196), not the wall clock, which also counts what the thread waited for a core: middle frame
+  and 95 % at most 3 ms (hall and buses together), any single one 8. Slow frames are listed with both clocks, the collections since the frame before and the step's parts;
+  who stands astray is named. 28 Dec 2026, headless, loaded PC: the fullest places of Zurich and Geneva 0.20 to 0.34 ms, 95 % up to 1.03, worst 3.09, while the wall clock
+  read up to 675 ms; no collection in a slow frame. Zurich's buses (97 flights, 171 trips, 62 on their feet at once, 31 on stairs) 0.13 ms; with the hall 0.40, 95 % 1.19.

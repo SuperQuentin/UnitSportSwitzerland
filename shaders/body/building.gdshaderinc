@@ -1630,16 +1630,21 @@ void fragment() {
         float c0 = floor(facade.x / window_spacing) * window_spacing;
         float dmin = base_drop + min((c0 - facade.x) * carry_slope, (c0 + window_spacing - facade.x) * carry_slope);
         float carried = max(floor((dmin - row0 * h - 1.5) / h), 0.0);
+        int look = regional_look(COLOR.a);
+        // an estate's bands or loggias (#2675) go on down a carried storey; where they cannot (a regional look, too few
+        // storeys for a banded one), no storey is carried: the plain base, never single windows under the bands (#3191)
+        if (relief_dress > 3.5 && relief_dress < 5.5 && (look != 0 || storey_count < 2.5)) carried = 0.0;
+        // storeys carried under a semi-basement row: the row is one of them, an ordinary storey in the wall's render with
+        // its windows; stone and bars only in the base under them (#3191, bb1). Without them the row stays as it is
+        if (carried > 0.0) { carried += row0; row0 = 0.0; }
         if (facade.y >= -row0) {
             // the floor's own row: a semi-basement's windows, as they are
         } else if (facade.y >= -row0 - carried) {
-            int look = regional_look(COLOR.a);
             float row = look == 1 || look == 2 || look == 5 || storey_count < 2.5 ? 0.0
                 : 1.0 + mod(floor(-facade.y) + 1.0, max(storey_count - 2.0, 1.0));
             facade.y = row + fract(facade.y);
         } else if (carried > 0.0) {
-            // the base under the carried storeys: metres under its own top, its ledge and a few openings (a semi-basement
-            // wall's too, its row of windows above them)
+            // the base under the carried storeys: metres under its own top, its ledge and a few openings
             float shift = carried + row0;
             facade.y += shift;
             carry_off = shift * h;

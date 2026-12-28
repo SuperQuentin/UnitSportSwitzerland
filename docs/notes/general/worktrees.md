@@ -25,10 +25,14 @@
   lists what can go, `clean` clears it: worktrees whose PR is merged, 2 days unchanged, clean and pushed (their test_output
   goes to `E:/UnitSportSwitzerland/archive/worktrees` for 30 days), copies of main 4 days unchanged, the build output of any
   other 4 days unchanged. With `disk.py auto on` the build queue runs it twice a day (`~/.unitsport-disk/clean.log`).
-  To keep a worktree: `git worktree lock <path>`. Sizes count a shared file for its share only.
+  To keep a worktree: `git worktree lock <path>`. One with a file git ignores that no build makes (a GPX ride) stays. Sizes count a shared file for its share only.
 - Remove a worktree by hand only when it holds no junction (`terrain_chunks`, `test_output` on another drive): git may
   delete what is behind one. `disk.py clean` unlinks them first.
 - Name what a comparison run writes under `scratch/<issue#>/` and delete it when the issue closes: nothing else does.
+- **A script you run for a second task, or that a note, plan or other session names, is a tool: commit it** under `tools/`
+  with your PR, with a line on how to run it in the area's note. One-off edits and run wrappers stay in scratch. The net below
+  that: `disk.py clean` copies the scripts and notes of every scratch folder and finished worktree to
+  `E:/UnitSportSwitzerland/archive/scripts/<folder>/`, kept for good; look there for a tool that is gone.
 - `git worktree list` shows what exists. To play a worktree's build: VS Code task `run: game from worktree`
   (`tools/run-worktree.ps1`, `.sh` on macOS/Linux) lists them, builds the one you pick and runs it.
 - Checking a worktree by hand (Windows): `tools/wt.ps1 list` prints every worktree with its PR (number,

@@ -181,15 +181,26 @@ public sealed partial class TerminalPlace
 
     private static bool Stands(SiteTerminal t) => t.Outline.Outer.Count >= 3 && double.IsFinite(t.Base);
 
-    /// <summary>The buildings whose ground is known and that have room for a plan (<see cref="TerminalFit"/>), and those of them with a street; at least the largest counts as one.</summary>
+    /// <summary>The buildings whose ground is known, that have room for a plan (<see cref="TerminalFit"/>) and somebody in them (<see cref="Idle"/>), and those of them with a street; at least the largest counts as one.</summary>
     private static (List<SiteTerminal> Known, List<SiteTerminal> Mains) Buildings(AirportSite site)
     {
         var small = TerminalFit.Small(site);
         var known = site.Terminals.Where(t => Stands(t) && !small.Contains(t.Id)).OrderBy(t => t.Id, StringComparer.Ordinal).ToList();
+        if (known.Where(t => !Idle(site, t, known)).ToList() is { Count: > 0 } used) known = used;
         var mains = known.Where(t => KerbOf(site, t) != null && !Pier(site, t, known)).ToList();
         if (mains.Count == 0 && known.Count > 0) mains.Add(known.MaxBy(t => Math.Abs(Area(t.Outline.Outer)))!);
         return (known, mains);
     }
+
+    /// <summary>
+    /// Whether nobody would ever be in a building the map calls a terminal (#3171): no street, no aircraft and no gate at it, no tower one goes up from
+    /// inside, and on nobody's way. It stays the ordinary building it is, as one without room does; a furnished hall without a door would be seen through the glass only.
+    /// </summary>
+    private static bool Idle(AirportSite site, SiteTerminal t, List<SiteTerminal> known) => KerbOf(site, t) == null && !OnTheWay(t, known)
+        && !site.Stands.Any(s => s.Terminal == t.Id && s.Use == ApronUse.Passenger) && !site.Gates.Any(g => g.Terminal == t.Id)
+        && !site.Buildings.Any(b => TerminalTowers.In(t, b));
+
+    private static bool OnTheWay(SiteTerminal t, List<SiteTerminal> known) => Math.Abs(Area(t.Outline.Outer)) >= Hub && known.Count(o => o != t && Apart(o, t) < Touching) >= 2;
 
     /// <summary>
     /// The terminals people come to by road and on foot: those with a street and a check-in, no pier and no hut (#2999). Every one with a street
@@ -296,7 +307,7 @@ public sealed partial class TerminalPlace
 
     /// <summary>
     /// A dock without a stand of its own is on the way when it is this large, square metres, and lies between the others, at two of
-    /// them at least: a hall of shops. One by itself (a terminal of former times, open for a season) has no way (#3007).
+    /// them at least: a hall of shops. One by itself (a terminal of former times, open for a season) is an ordinary building (<see cref="Idle"/>).
     /// </summary>
     private const double Hub = 2500;
     /// <summary>Two buildings this near are one to who walks through them, metres.</summary>
@@ -333,7 +344,7 @@ public sealed partial class TerminalPlace
         float Load(string terminal) => its[terminal].Sum(s => (float)Seats(s.Size));
         var load = large.ToDictionary(m => m.Id, m => Load(m.Id), StringComparer.Ordinal);
         var docks = new List<(SiteTerminal Dock, SiteTerminal Main)>();
-        foreach (var (d, near) in known.Except(mains).Where(d => its.Contains(d.Id) || Floor(d) >= Hub && known.Count(o => o != d && Apart(o, d) < Touching) >= 2)
+        foreach (var (d, near) in known.Except(mains).Where(d => its.Contains(d.Id) || OnTheWay(d, known))
             .Select(d => (Dock: d, Near: large.OrderBy(m => Apart(m, d)).ThenBy(m => m.Id, StringComparer.Ordinal).First()))
             .OrderBy(d => Apart(d.Near, d.Dock) > TerminalNorms.FarDock).ThenByDescending(d => Load(d.Dock.Id)).ThenBy(d => d.Dock.Id, StringComparer.Ordinal))
         {

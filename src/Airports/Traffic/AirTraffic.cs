@@ -115,6 +115,10 @@ public partial class AirTraffic : Node
         internal bool Sloped;
         internal AnimatableBody3D? Solid;
         internal Transform3D? SolidAt;
+        /// <summary>The airport's stairs stand at it, one that is not walked into (#3154); what of them is solid; what is drawn, once made.</summary>
+        internal bool StairsUp;
+        internal List<CollisionShape3D>? SolidStairs;
+        internal Node3D? StairsDrawn;
         /// <summary>Taken off this peer's list.</summary>
         internal bool Gone;
         internal string? BodyName;
