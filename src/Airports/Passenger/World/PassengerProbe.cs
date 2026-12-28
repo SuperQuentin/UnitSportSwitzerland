@@ -19,6 +19,7 @@ namespace UnitSport.Airports.Passenger;
 /// <item><b>C</b> is A come back in another run: what was held is given to it.</item>
 /// <item><b>FLY</b>, <b>SEE</b> and <b>FLYSOLO</b>: the flight (<c>PassengerProbe.Flight.cs</c>, <c>tools/passengerflightcheck.sh</c>).</item>
 /// <item><b>ARRIVALS</b> watches the others of a flight that lands get off, through the bridge into the hall (#3049).</item>
+/// <item><b>HELP</b> asks at the information desk and goes through passport control (#3296).</item>
 /// <item><c>--passengershots DIR</c> (windowed): a picture of each new thing.</item>
 /// </list>
 /// </summary>
@@ -34,7 +35,7 @@ public partial class PassengerProbe : ChatProbe
     /// <summary>What is done once a terminal stands.</summary>
     private protected virtual Task Play() => _role == "B" ? Watch() : Go();
 
-    private protected bool Solo => _role is "SOLO" or "FLYSOLO" or "ARRIVALS" or "VIEW";
+    private protected bool Solo => _role is "SOLO" or "FLYSOLO" or "ARRIVALS" or "VIEW" or "HELP";
     private protected readonly string? _dir = CmdArgs.Value("--passengershots", notFlag: true);
     private static readonly double Fast = CmdArgs.Double("--checkspeed") ?? 8;
     private protected TerminalBuilding _building = null!;
@@ -85,6 +86,7 @@ public partial class PassengerProbe : ChatProbe
         if (_building == null) { await Finish(0); return; }
         Expect(await Until(() => AirportFlights.Book(Desk.At.Airport) != null, 60), "and its flights are known");
         if (_role == "ARRIVALS") await OthersArrive();
+        else if (_role == "HELP") await Help();
         else await Play();
         await Finish(5);
     }

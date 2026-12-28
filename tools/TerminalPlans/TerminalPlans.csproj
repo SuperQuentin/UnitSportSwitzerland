@@ -20,6 +20,7 @@
     <Compile Include="..\..\src\Interiors\RoomShapes.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- a door to the buses is where a bus gets to (#3082): the ramp's roads, and what they are made of -->
     <Compile Include="..\..\src\Airports\Ramp\*.cs" Exclude="..\..\src\Airports\Ramp\WinterService.cs;..\..\src\Airports\Ramp\AirfieldWinter.cs" Link="Game\Ramp\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\AirstairsLayout.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Fleet\*.cs;..\..\src\Avatar\Fleet\FleetShape*.cs;..\..\src\Avatar\A320Layout.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Flights\*.cs" Exclude="..\..\src\Airports\Flights\AirportFlights.cs;..\..\src\Airports\Flights\FlightsNetProbe.cs" Link="Game\Flights\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Traffic\*.cs" Exclude="..\..\src\Airports\Traffic\AirTraffic*.cs" Link="Game\Traffic\%(Filename)%(Extension)" />
