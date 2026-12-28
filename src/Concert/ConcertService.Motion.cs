@@ -8,15 +8,6 @@ using UnitSport.Terrain.Stadiums;
 
 namespace UnitSport.Concert;
 
-/// <summary>A tracking job of a CD, for everyone at a desk (#3126): waiting its turn, running, or how its last run ended.</summary>
-public enum TrackState : byte { Waiting, Tracking, Stopped, Failed }
-
-/// <summary>
-/// A CD's tracking job as this peer knows it: how far (percent and the tracker's words), how many jobs are before it while it waits,
-/// why it failed, and whether this player asked for it. "Tracked" and "not tracked" are the CD's own (<see cref="CdInfo.Motion"/>).
-/// </summary>
-public readonly record struct TrackJob(int CdId, TrackState State, int Percent, string Step, int Ahead, string Why, bool Mine);
-
 /// <summary>
 /// <c>/concert track [song] &lt;link...&gt;</c>, <c>off [song]</c> and <c>stop [song]</c>: the tracked performance of a song of the set (without one,
 /// the song playing), made from a video or several clips of it by the CD library of the server (<see cref="CdLibrary.TryTrack"/>), taken off again,

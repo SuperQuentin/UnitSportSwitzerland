@@ -292,7 +292,8 @@ The frame itself stayed at 12-15 ms there: with the ground gone from the GPU's b
     opens in place (its facts in words, Play now, Play next = `/concert song after <n>`, up, down, remove). Shuffle, Reset.
   - **Live**: Next section, Follow song / Calm / Groove / Chorus / Peak, the five effects, master and blackout, the big
     screens' effect (eight, or all of `ScreenEffect` by family), lyric emoji; the camera switcher (below).
-  - **Setup**: The show (new random, run / give back), Singer's moves (`desk-tracking`), Stage rig (MVR, MVR-xchange),
+  - **Setup**: The show (new random, run / give back), Singer's moves (the switches; the videos, the picture and the
+    timeline are a song's tracking page on Songs, `desk-tracking`), Stage rig (MVR, MVR-xchange),
     Lighting programs (Art-Net, sACN, OSC, patch), Video out (NDI, recordings), Timing (tap tempo, the beat window).
 - **Music bar**: previous, Play / Stop, next, the song and the one after (or: PA stopped, between songs, outside show
   hours, empty set, on its way), seek, **Everyone** (the PA level) and **Only me** (my volume), **Mix** (Voice, Band).
@@ -306,7 +307,7 @@ The frame itself stayed at 12-15 ms there: with the ground gone from the GPU's b
   greyed (`Gate`, the server's rules read, never changed) with the reason and the command in its tooltip. No info
   bubbles: a plain name, or a line under it. Rows are rebuilt only when the library, the set, the search or the
   permission changes, keeping the scroll and the focus. Esc / pad B shuts what was opened (mix, New song, a song,
-  all effects) and then the desk. A CanvasLayer, so VR shows it on its panel.
+  all effects, a tracking page) and then the desk. A CanvasLayer, so VR shows it on its panel.
 - Check: `--concertdeskcheck` on the real tiles (`--chunks <tiles>/terrain_chunks --at 2498751,1114890
   --concert 11 --time 22`, windowed for `test_output/concert/desk_*.png`): the not-running view, the bar, the cameras,
   the set's rows, the old tab ids, every page at 1280x720, 800x600, 1920x1080 and one column, `/concert desk` from afar.

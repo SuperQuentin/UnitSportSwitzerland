@@ -16,7 +16,7 @@ public partial class ConcertDeskUi
     private BoxContainer _songColumns = null!;
     private HBoxContainer _sideSwitch = null!;
     private Button _showLibrary = null!, _showSet = null!;
-    /// <summary>The left column, and the library in it: a page of its own (a song's tracking, later) swaps the library out.</summary>
+    /// <summary>The left column, and the library in it: a song's tracking page (<c>.Track.cs</c>) swaps the library out.</summary>
     private VBoxContainer _left = null!, _library = null!, _right = null!;
     private LineEdit _search = null!;
     private ScrollContainer _libScroll = null!, _setScroll = null!;
@@ -27,9 +27,13 @@ public partial class ConcertDeskUi
     {
         public int Cd;
         public PanelContainer Box = null!;
-        public Button Row = null!;
+        public Button Row = null!, Track = null!;
         public Label Number = null!;
         public Control Detail = null!;
+        /// <summary>The row's percent while its song is tracked, among the badges; what it shows (-2 nothing, -1 waiting).</summary>
+        public Label Percent = null!;
+        public HBoxContainer Details = null!;
+        public int Shown = -2;
     }
 
     private readonly List<SetRow> _setList = new();
@@ -80,6 +84,7 @@ public partial class ConcertDeskUi
         _library.AddChild(_search);
         (_libScroll, _libRows) = List(_library, "lib_scroll");
         _library.AddChild(Legend());
+        BuildTrack(_left);
 
         var setHead = UiKit.HBox(8);
         _right.AddChild(setHead);
@@ -144,11 +149,17 @@ public partial class ConcertDeskUi
     private void NarrowSongs()
     {
         _sideSwitch.Visible = _narrow;
+        NarrowTrack();
         ShowSide(set: _narrow && _showSet.ButtonPressed);
     }
 
     private bool BackSongs()
     {
+        if (_trackCd != 0)
+        {
+            CloseTrack(focus: true);
+            return true;
+        }
         if (_newToggle.ButtonPressed)
         {
             _newToggle.ButtonPressed = false;
@@ -194,6 +205,8 @@ public partial class ConcertDeskUi
             _playingRow = playing;
             for (int i = 0; i < _setList.Count; i++) Paint(i, i == playing);
         }
+        RefreshRowTracks();
+        RefreshTrack();
 
         static void Add(ref HashCode h, CdInfo cd)
         {
@@ -307,7 +320,13 @@ public partial class ConcertDeskUi
         var badges = SongBadges.Make(cd);
         string words = badges.TooltipText;
         r.Row.TooltipText = $"{cd.Title}\n{words}";
-        SongBadges.Details(r.Row, badges, Clock(cd.Duration));
+        r.Details = SongBadges.Details(r.Row, badges, Clock(cd.Duration));
+        r.Percent = UiKit.Text("", UiTheme.FontSmall, UiTheme.Amber, align: HorizontalAlignment.Right);
+        r.Percent.CustomMinimumSize = new Vector2(PercentWidth, 0);
+        r.Percent.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        r.Percent.Visible = false;
+        r.Details.AddChild(r.Percent);
+        r.Details.MoveChild(r.Percent, r.Details.GetChildCount() - 2);   // before the length
         r.Number = UiKit.Text("", UiTheme.FontSmall, UiTheme.TextDim, align: HorizontalAlignment.Center);
         r.Number.VerticalAlignment = VerticalAlignment.Center;
         r.Number.SetAnchorsPreset(Control.LayoutPreset.LeftWide);
@@ -321,16 +340,28 @@ public partial class ConcertDeskUi
         r.Detail = UiKit.Margin(detail, 8, 0, 8, 8);
         col.AddChild(r.Detail);
         detail.AddChild(UiKit.Text(words, UiTheme.FontSmall, UiTheme.TextDim, wrap: true));
-        var keys = UiKit.HBox(8);
+        // wraps in a narrow set column: the order keys then take a line of their own
+        var keys = new HFlowContainer();
+        keys.AddThemeConstantOverride("h_separation", 8);
+        keys.AddThemeConstantOverride("v_separation", 8);
         detail.AddChild(keys);
         var play = Key("play", "Play now", $"Play \"{cd.Title}\" now, from its start.", $"/concert song {n}");
         play.ThemeTypeVariation = UnitSport.Ui.Skins.SkinTheme.Primary;
         foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed", "disabled", "focus" }) play.RemoveThemeStyleboxOverride(state);
         var next = Key("next", "Play next", $"Play \"{cd.Title}\" after the song playing.", $"/concert song after {n}");
-        keys.AddChild(UiKit.Spacer(expand: true));
+        r.Track = Btn(keys, $"song_track_{n}", "Tracking", $"The singer's dance, lips and place in \"{cd.Title}\", from real videos.", null, () => ToggleTrack(id), toggle: true);
+        r.Track.SizeFlagsHorizontal = Control.SizeFlags.Fill;
+        r.Track.CustomMinimumSize = new Vector2(88, UiKit.Touch(44, 48));
+        r.Track.SetPressedNoSignal(id == _trackCd);
+        Meta(r.Track, "track");
+        var order = UiKit.HBox(8);
+        order.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        order.Alignment = BoxContainer.AlignmentMode.End;
         var up = Key("up", "", "Move it one place earlier in the set.", $"/concert song up {n}", Icons.Up);
         var down = Key("down", "", "Move it one place later in the set.", $"/concert song down {n}", Icons.Down);
         var remove = Key("remove", "", "Take it out of the set (the CD stays in the server's library).", $"/concert song remove {n}", Icons.Close);
+        keys.AddChild(order);
+        foreach (var key in new[] { up, down, remove }) key.Reparent(order, false);
         Gate(play, Need.Songs, into: _rowGates);
         Gate(next, Need.Songs, () => _playingRow == index ? "It is playing now." : null, _rowGates);
         Gate(up, Need.Songs, () => index == 0 ? "It is already first." : null, _rowGates);
@@ -378,7 +409,7 @@ public partial class ConcertDeskUi
     private void Paint(int index, bool on)
     {
         var r = _setList[index];
-        SongBadges.Paint(r.Row, on, 40);
+        SongBadges.Paint(r.Row, on, 40, r.Shown == -2 ? 0 : PercentWidth + 8);
         r.Box.AddThemeStyleboxOverride("panel", UiTheme.Flat(r.Cd == _openCd ? new Color(1, 1, 1, 0.045f) : Colors.Transparent, 8, 0, 0));
         r.Number.Text = on ? "▶" : (index + 1).ToString(CultureInfo.InvariantCulture);
         r.Number.AddThemeColorOverride("font_color", on ? UiTheme.Amber : UiTheme.TextDim);

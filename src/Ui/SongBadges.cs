@@ -19,7 +19,7 @@ public static class SongBadges
     private const float TimeWidth = 40;
 
     /// <summary>The badges and length over a song row's button, its right end; the row's <see cref="Paint"/> keeps the title clear of them.</summary>
-    public static void Details(Button row, Control? badges, string length)
+    public static HBoxContainer Details(Button row, Control? badges, string length)
     {
         var details = UiKit.HBox(8);
         details.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -37,16 +37,17 @@ public static class SongBadges
         time.CustomMinimumSize = new Vector2(TimeWidth, 0);
         details.AddChild(time);
         row.AddChild(details);
+        return details;
     }
 
     /// <summary>A song row's look: plain, or amber while it plays; <paramref name="left"/> px kept before the title.</summary>
-    public static void Paint(Button b, bool on, int left = 8)
+    public static void Paint(Button b, bool on, int left = 8, int right = 0)
     {
         StyleBoxFlat Row(Color bg, Color? border = null, int width = 0)
         {
             var box = UiKit.Box(bg, border, width);
             box.ContentMarginLeft = left;
-            box.ContentMarginRight = RowDetails + 16;   // the title is clipped before the badges and the length
+            box.ContentMarginRight = RowDetails + 16 + right;   // the title is clipped before the badges and the length
             return box;
         }
         var rest = on ? Row(new Color(UiTheme.Amber, 0.16f), UiTheme.Amber, 1) : Row(Colors.Transparent);

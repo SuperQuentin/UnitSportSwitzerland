@@ -2921,6 +2921,17 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 - [ ] `/concert record` a minute of a song with nothing else running → the MP4 is smooth and the sound is on the picture
 - [ ] Play, click on another window, click back → 30 fps while it is behind (`--bgfps 0`: no cap), the full rate at once after; not capped while recording a concert
 
+## Concert desk: tracking a song ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
+
+At a concert, a song of the set opened, then Tracking.
+
+- [ ] With the real tracker installed: paste two YouTube links of the song, Start tracking → the percent, step and bar move, the row in the set says the same, then Tracked with Used / Not used for each, and the picture plays
+- [ ] Stop a running job, and track a link that fails → Stopped / Failed with a readable reason, the song keeps its old performance
+- [ ] On a server with a second player at the desk: they see the same status; a player who does not run the show cannot remove or replace
+- [ ] A song that is not playing: play and pause, click and drag on the timeline → the picture follows, nothing changes on the stage and nothing is heard
+- [ ] Pad only: every button, video row and the timeline (left / right) reachable, B goes back with the focus on Tracking
+- [ ] Phone (or `--mobile`) and VR: the page is readable, the timeline easy to hit, Paste works without typing
+
 ## Song badges on the radio list ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
 
 - [ ] On a server with read and tracked songs, open the radio panel on the desktop, a phone and in VR, and hover a row → the lyrics, dance and lips icons are told apart at a glance, crossed out ones too, and the tooltip says the same

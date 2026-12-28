@@ -12,7 +12,8 @@ namespace UnitSport.Concert;
 /// close then). A header (artist and tour, who runs the show, the tabs, Close), a banner while this player does not run it,
 /// three tabs and a music bar that is always there (<c>.Bar.cs</c>):
 /// <b>Songs</b> (the server's library beside tonight's set, a new song; <c>.Songs.cs</c>, <c>.NewSong.cs</c>), <b>Live</b>
-/// (mood, effects, lights, the big screens, the cameras; <c>.Live.cs</c>) and <b>Setup</b> (the show, the singer's moves, the
+/// (mood, effects, lights, the big screens, the cameras; <c>.Live.cs</c>), a song's tracking page in place of the library
+/// (<c>.Track.cs</c>) and <b>Setup</b> (the show, the singer's moves, the
 /// stage rig, lighting programs, video out, timing; <c>.Setup.cs</c>, <c>.Tracking.cs</c>).
 /// Every button is a <c>/concert</c> command through the chat, so the server decides who may, online or off; what this
 /// player may not use is greyed, with the reason and the command in its tooltip. A CanvasLayer, so VR shows it on its
@@ -364,10 +365,14 @@ public partial class ConcertDeskUi : CanvasLayer
         b.AddThemeColorOverride("font_disabled_color", on ? UiTheme.Amber : UiTheme.TextFaint);
     }
 
+    /// <summary>For <c>--concertdeskcheck</c>: set, the desk's commands land here and nothing is sent.</summary>
+    internal List<string>? Captured;
+
     /// <summary>A button, or Run's next refresh sees a state at once.</summary>
     private void Run(string command)
     {
-        _chat()?.Send(command);
+        if (Captured != null) Captured.Add(command);
+        else _chat()?.Send(command);
         _statusAt = 0;
     }
 
@@ -462,6 +467,7 @@ public partial class ConcertDeskUi : CanvasLayer
         _film.SetPressedNoSignal(false);
         _mix.SetPressedNoSignal(false);
         _mixPanel.Visible = false;
+        ResetTrack();
         Fit();
         RefreshRigs();
         FollowLibrary();
@@ -476,6 +482,7 @@ public partial class ConcertDeskUi : CanvasLayer
     {
         if (!IsOpen) return;
         HoldProgram(false);
+        ResetTrack();
         _root.Visible = false;
         UiFocus.Set(this, false);
         MouseCapture.Capture();
@@ -548,7 +555,7 @@ public partial class ConcertDeskUi : CanvasLayer
         if (_hint.Visible) Put(_hint, InputHints.Format("{ui_accept} press · {ui_cancel} back") + (InputHints.Pad ? " · LB / RB tabs" : ""));
     }
 
-    /// <summary>Back from what was opened on the page (the mix, New song, an open song, all effects); false when nothing is.</summary>
+    /// <summary>Back from what was opened on the page (the mix, a tracking page, New song, an open song, all effects); false when nothing is.</summary>
     private bool Back()
     {
         if (_mixPanel.Visible)

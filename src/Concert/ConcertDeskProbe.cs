@@ -410,84 +410,254 @@ public partial class ConcertDeskProbe : Node
     }
 
     /// <summary>
-    /// Setup, Singer's moves on a made-up track (<see cref="Audio.Cd.Motion.MotionTrack.Synth"/>, nothing seen from 10 to 12 s): a song
-    /// without one, then seen, fading and unseen moments, the switches, the strip, and the page at a small window's size.
+    /// Setup, Singer's moves on a made-up track (<see cref="Audio.Cd.Motion.MotionTrack.Synth"/>): a song without one, the switches, and the
+    /// way to the tracking page; then that page (<see cref="TrackPage"/>).
     /// </summary>
     private async Task Tracking()
     {
         var ui = ConcertDeskUi.Instance!;
         var show = new ConcertDeskUi.TrackingPreview { Title = "Probe song", Duration = 60 };
-        bool windowed = DisplayServer.GetName() != "headless";
-        var before = DisplayServer.WindowGetSize();
-        async Task At(double t)
-        {
-            show.Time = t;
-            ui.SelectTab("tracking");
-            await Wait(0.4);
-        }
         try
         {
             ui.SelectTab("tracking");
             await Wait(0.4);
-            Check(ui.TrackingText.Contains("/concert track <link>"), $"the page on the show's own song says how to get a track ({ui.TrackingText})");
+            Check(ui.TrackingText.Contains("See the tracking"), $"the section on the show's own song says how to get a track ({ui.TrackingText})");
             ConcertDeskUi.Preview = show;
-            await At(5);
-            Check(ui.TrackingText.Contains("No tracked performance") && ui.TrackingText.Contains("/concert track <link>"), $"a song without a track says so ({ui.TrackingText})");
+            await Wait(0.4);
+            Check(ui.TrackingText.Contains("No tracked performance"), $"a song without a track says so ({ui.TrackingText})");
             Check(Enumerable.Range(0, 3).All(i => ui.Switch(i).Disabled && ui.Switch(i).Text == "Off" && ui.PartInfo(i).Contains("no track")), $"its switches are off, with the reason ({ui.PartInfo(0)})");
-            Shot("desk_tracking_none.png");
 
             show.Track = Audio.Cd.Motion.MotionTrack.Read(Audio.Cd.Motion.MotionTrack.Synth(40));
-            await At(5);
+            await Wait(0.4);
             Check(Enumerable.Range(0, 3).All(i => !ui.Switch(i).Disabled && ui.Switch(i).Text == "Off"), "with a track the three switches can be used, off");
             Check(ui.PartInfo(0) == "Seen in 60% of the song", $"the share is of the song, not of the track: 36 of 60 s ({ui.PartInfo(0)})");
-            Check(ui.Motion.StateText(0) == "Tracked, switched off", $"a part seen but switched off says both ({ui.Motion.StateText(0)})");
             for (int i = 0; i < 3; i++) ui.Switch(i).ButtonPressed = true;
             await Wait(0.4);
             Check(show.Use == (MotionUse.Dance | MotionUse.Lips | MotionUse.Stage) && ui.Switch(1).Text == "On", $"the switches ask for each part ({show.Use})");
-            foreach (var (t, state, words) in new[] { (5.0, MotionState.Tracked, "Tracked"), (9.9, MotionState.Fading, "Fading"), (11.0, MotionState.Unseen, "Default (not seen here)") })
-            {
-                await At(t);
-                if (windowed) Check(Enumerable.Range(0, 3).All(i => ui.Motion.StateOf(i) == state && ui.Motion.StateText(i) == words), $"at {t} s every part is {state} ({ui.Motion.StateText(0)})");
-                Check(ui.TrackingText.Contains($"shot {(int)(t / 4) + 1} ") && ui.TrackingText.Contains("3 cameras"), $"at {t} s the shot is told ({ui.TrackingText})");
-                Check(MathF.Abs(ui.Strip.Playhead - (float)t / 60f) < 0.01f, $"at {t} s the playhead is there ({ui.Strip.Playhead:F3})");
-                Shot(FormattableString.Invariant($"desk_tracking_{t:F0}{(state == MotionState.Fading ? "_fading" : "")}.png"));
-            }
-            Check(ui.Strip.Runs(0).Count == 3 && ui.Strip.Runs(0)[0] == (0f, 10f) && ui.Strip.Runs(0)[1] == (12f, 30f) && ui.Strip.Cuts.Count == 9, $"the strip has the spans seen and the cuts ({string.Join(" ", ui.Strip.Runs(0))}, {ui.Strip.Cuts.Count} cuts)");
             ui.Switch(1).ButtonPressed = false;
             await Wait(0.4);
             Check(show.Use == (MotionUse.Dance | MotionUse.Stage) && ui.Switch(1).Text == "Off", $"a switch turns its part back to the game's own ({show.Use})");
             Check(ui.Switch(3).Disabled && ui.PartInfo(3) == "This track has none.", $"a track with nothing made up says so ({ui.PartInfo(3)})");
             show.Track = Audio.Cd.Motion.MotionTrack.Read(Audio.Cd.Motion.MotionTrack.Synth(40, guess: true));
-            await At(11);
+            await Wait(0.4);
             Check(!ui.Switch(3).Disabled && ui.PartInfo(3) == "Made up for 7% more of the song" && ui.PartInfo(0) == "Seen in 60% of the song", $"what is made up is told apart from what was seen ({ui.PartInfo(3)}, {ui.PartInfo(0)})");
-            if (windowed) Check(ui.Motion.StateText(0) == "Made up, switched off", $"made up moves say they are, switched off ({ui.Motion.StateText(0)})");
             ui.Switch(3).ButtonPressed = true;
             await Wait(0.4);
             Check((show.Use & MotionUse.Extend) != 0 && ui.Switch(3).Text == "On", $"the switch extends the moves to the gaps ({show.Use})");
-            if (windowed) Check(ui.Motion.StateText(0) == "Extended (made up)", $"and switched on ({ui.Motion.StateText(0)})");
-            Shot("desk_tracking_extended.png");
-            if (windowed) Check(ui.Motion.StateOf(2) == MotionState.Unseen, $"a singer who roams is on the game's plan in a gap ({ui.Motion.StateText(2)})");
-            show.Track = Audio.Cd.Motion.MotionTrack.Read(Audio.Cd.Motion.MotionTrack.Synth(40, still: true));
-            await At(11);
-            if (windowed) Check(ui.Motion.StateText(2) == "Held (they hardly move)" && ui.Motion.StateOf(0) == MotionState.Unseen, $"one who stays put is held there ({ui.Motion.StateText(2)})");
-            Check(ui.PartInfo(2) == "Seen in 60% of the song", $"a held place is not counted as seen ({ui.PartInfo(2)})");
-            Shot("desk_tracking_held.png");
-            if (!windowed) return;
-            foreach (var size in new[] { new Vector2I(1280, 720), new Vector2I(800, 600), new Vector2I(1920, 1080) })
-            {
-                DisplayServer.WindowSetSize(size);
-                await Wait(1.0);
-                await At(3.2);
-                var r = ui.PanelRect;
-                Check(r.Position.X >= 0 && r.End.X <= ui.ViewSize.X + 0.5f && r.End.Y <= ui.ViewSize.Y + 0.5f && ui.Motion.GetGlobalRect().End.X <= r.End.X, $"tracking at {size.X}x{size.Y}: the panel fits ({r.Size} in {ui.ViewSize}), scrolls: {ui.Scrolls}");
-                Shot($"desk_tracking_{size.X}x{size.Y}.png");
-            }
+            Shot("desk_tracking_switches.png");
+            await TrackingPage(show);
         }
         finally
         {
             ConcertDeskUi.Preview = null;
-            if (windowed) DisplayServer.WindowSetSize(before);
+            ui.FakeCd = null;
+            ui.FakeJob = null;
+            ui.Captured = null;
         }
+    }
+
+    /// <summary>
+    /// The tracking page of a song of the set, on made-up jobs and performances: every state, the draft list of videos, what Start,
+    /// Stop and Remove send (nothing reaches the server), the preview and the timeline, Back and the focus, one column.
+    /// </summary>
+    private async Task TrackingPage(ConcertDeskUi.TrackingPreview show)
+    {
+        var ui = ConcertDeskUi.Instance!;
+        var rig = ConcertRig.Live.Values.First();
+        bool windowed = DisplayServer.GetName() != "headless";
+        var before = DisplayServer.WindowGetSize();
+        if (windowed) DisplayServer.WindowSetSize(new Vector2I(1280, 720));
+        var sent = ui.Captured = new List<string>();
+        string Text(string name) => Part<Label>(name)?.Text ?? "";
+        Button Main() => Part<Button>("track_main")!;
+        Control? Focused() => GetViewport().GuiGetFocusOwner();
+
+        ui.SelectTab("tracking");
+        await Wait(0.6);
+        int playing = rig.Music.Song?.Id ?? 0;
+        Check(playing != 0, $"a song is playing ({rig.Music.Song?.Title})");
+        await Tap("see_tracking");
+        Check(ui.CurrentTab == "songs" && ui.TrackOpen == playing, $"'See the tracking' opens the playing song's page ({ui.CurrentTab}, CD {ui.TrackOpen})");
+        Check(!ui.Strip.CanPick && !Part<Button>("track_play")!.IsVisibleInTree(), "the playing song has no preview: the music bar moves it");
+        await Press("ui_cancel");
+        await Wait(0.3);
+
+        // the PA stopped: the song looked at must not start playing under the check (the fixtures are short)
+        ConcertService.RunLocal("/concert song stop");
+        await Wait(0.6);
+        var set = rig.Music.Setlist;
+        int at = 0;
+        while (at < set.Count - 1 && set[at].Id == playing) at++;
+        int n = at + 1, id = set[at].Id;
+        float length = 60;
+        var plain = set[at] with { Motion = null, Videos = null, Duration = length };
+        var cd = plain;
+        TrackJob? job = null;
+        ui.FakeCd = c => c.Id == id ? cd : c;
+        ui.FakeJob = c => c == id ? job : null;
+        async Task State(TrackState state, int percent = 0, string step = "", int ahead = 0, string why = "")
+        {
+            job = new TrackJob(id, state, percent, step, ahead, why, true);
+            await Wait(0.5);
+        }
+
+        await Tap($"song_row_{n}", 0.3);
+        await Tap($"song_track_{n}");
+        Check(ui.TrackOpen == id && Part<Control>("track_page")!.IsVisibleInTree() && !Part<LineEdit>("search")!.IsVisibleInTree(), "'Tracking' shows the page in place of the library");
+        Check(Part<Button>("shuffle")!.IsVisibleInTree() && Part<Button>($"song_track_{n}") is { ButtonPressed: true }, "the set stays in sight, the button lit");
+        Check(Text("track_state") == "Not tracked" && Main() is { Text: "Start tracking", Disabled: true } && !Part<Button>("track_remove")!.IsVisibleInTree() && !Part<Button>("track_moves")!.IsVisibleInTree(),
+            $"a song without videos: not tracked, nothing to start, on Videos ({Text("track_state")}: {Text("track_line")})");
+        var link = Part<LineEdit>("track_link")!;
+        async Task Add(string url)
+        {
+            link.Text = url;
+            await Tap("track_add", 0.3);
+        }
+        static string Video(int i) => $"https://youtu.be/probevideo{(char)('a' + i)}";
+        await Add("");
+        Check(Text("track_note") == "Paste a YouTube link first.", $"an empty field says what to do ({Text("track_note")})");
+        await Add("https://example.com/watch?v=probevideo1");
+        Check(Text("track_note").StartsWith("That is not a YouTube link") && link.Text.Length > 0, $"another site's link is refused, and kept to correct ({Text("track_note")})");
+        await Add(Video(0));
+        await Add(Video(0));
+        Check(Text("track_note") == "That video is already in the list.", $"the same video once ({Text("track_note")})");
+        for (int i = 1; i < Audio.Cd.CdLimits.TrackInputs; i++) await Add(Video(i));
+        await Add(Video(20));
+        Check(Text("track_note").StartsWith("12 videos at most") && Part<Button>("video_remove_11") != null && Part<Button>("video_remove_12") == null, $"twelve videos at most ({Text("track_note")})");
+        Shot("desk_track_full.png");
+        for (int i = Audio.Cd.CdLimits.TrackInputs - 1; i >= 2; i--) await Tap($"video_remove_{i}", 0.1);
+        await Wait(0.4);
+        Check(Part<Button>("video_remove_1") != null && Part<Button>("video_remove_2") == null && !Main().Disabled, "removed down to two, ready to start");
+        Shot("desk_track_start.png");
+        await Tap("track_back", 0.3);
+        await Tap($"song_track_{n}");
+        Check(Part<Button>("video_remove_1") != null, "the list is kept while the desk is open");
+
+        await Tap("track_main", 0.3);
+        Check(sent.Count == 1 && sent[0] == $"/concert track #{id} {Video(0)} {Video(1)}", $"Start sends the list ({string.Join(" | ", sent)})");
+        var percent = () => Part<Button>($"song_row_{n}")!.FindChildren("*", "Label", true, false).OfType<Label>().Where(l => l.Visible && (l.Text == "waiting" || l.Text.EndsWith('%'))).Select(l => l.Text).FirstOrDefault() ?? "";
+        await State(TrackState.Waiting, ahead: 2);
+        Check(Text("track_state") == "Waiting its turn" && Text("track_line") == "2 songs before it." && Main() is { Text: "Stop", Disabled: false } && percent() == "waiting",
+            $"waiting: the place in the line, Stop, the row says so ({Text("track_state")}: {Text("track_line")}, row '{percent()}')");
+        Check(Part<Button>("track_add") is { Disabled: true } && !link.Editable && Part<Button>("video_remove_0") is { Disabled: true }, "and the list is locked");
+        Shot("desk_track_waiting.png");
+        await State(TrackState.Tracking, 37, "Finding the singer in video 1 of 2.");
+        Check(Text("track_state") == "Tracking, 37%" && Part<ProgressBar>("track_bar") is { Visible: true, Value: 37 } && percent() == "37%",
+            $"running: percent, step, bar, and the row's ({Text("track_state")}: {Text("track_line")}, row '{percent()}')");
+        Shot("desk_track_running.png");
+        sent.Clear();
+        await Tap("track_main", 0.3);
+        Check(sent.Count == 1 && sent[0] == $"/concert track stop #{id}", $"Stop sends stop ({string.Join(" | ", sent)})");
+        await State(TrackState.Stopped);
+        Check(Text("track_state") == "Stopped" && Main() is { Text: "Start tracking", Disabled: false } && Part<Button>("video_remove_1") != null && percent() == "",
+            $"stopped: the list is kept and can be started again ({Text("track_line")})");
+        Shot("desk_track_stopped.png");
+        await State(TrackState.Failed, why: "No video could be downloaded");
+        Check(Text("track_state") == "Failed" && Text("track_line").StartsWith("No video could be downloaded.") && !Main().Disabled, $"failed: the reason ({Text("track_line")})");
+        Shot("desk_track_failed.png");
+
+        // the run ends well: the CD's own list is the player's again, one video left out
+        var file = Audio.Cd.Motion.MotionTrack.Synth(40);
+        cd = ConcertMotion.Give(plain, file) with { Videos = new Audio.Cd.TrackVideo[] { new(Video(0), "Live at the arena", true, ""), new(Video(1), "Fan video", false, "the sound is not this song") } };
+        job = null;
+        await Wait(0.5);
+        Check(Text("track_state") == "Tracked" && Text("track_line").StartsWith("From 1 of 2 videos.") && Main() is { Text: "Track again", Disabled: true } && Part<Button>("track_remove")!.IsVisibleInTree(),
+            $"tracked: what was used, 'Track again' waits for a change ({Text("track_line")})");
+        Check(Part<Button>("track_moves")!.IsVisibleInTree() && Part<Button>("video_remove_0")!.IsVisibleInTree(), "both views, still on Videos");
+        Shot("desk_track_videos.png");
+        await Add(Video(2));
+        Check(Main() is { Disabled: false, Text: "Track again" }, "a changed list can be tracked again");
+        await Tap("video_remove_2", 0.5);
+        Check(Main().Disabled, "and back to the tracked one it cannot");
+
+        ui.Guest = true;
+        await Wait(0.5);
+        Check(Part<Button>("track_remove") is { Disabled: true } && Main().Disabled && Main().TooltipText.StartsWith("Only who runs the show"), $"not this player's show: both greyed with the reason ({Main().TooltipText})");
+        ui.Guest = false;
+        await Wait(0.5);
+        sent.Clear();
+        await Tap("track_remove", 0.4);
+        Check(Ui.Modal.Current != null && sent.Count == 0, "Remove tracking asks first");
+        Shot("desk_track_remove.png");
+        ButtonNamed(Ui.Modal.Current!, "Keep")?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Wait(0.4);
+        Check(sent.Count == 0 && ui.TrackOpen == id, "Keep keeps it");
+        await Tap("track_remove", 0.4);
+        ButtonNamed(Ui.Modal.Current!, "Remove")?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Wait(0.4);
+        Check(sent.Count == 1 && sent[0] == $"/concert track off #{id}", $"Remove sends off ({string.Join(" | ", sent)})");
+
+        sent.Clear();
+        await Tap("track_back", 0.3);
+        await Tap($"song_track_{n}");
+        Check(ui.Motion.IsVisibleInTree() && Part<Button>("track_moves") is { ButtonPressed: true }, "a tracked song opens on Moves");
+        show.Use = MotionUse.Dance | MotionUse.Lips | MotionUse.Stage;
+        Check(ui.Strip.CanPick && ui.Strip.Runs(0).Count == 3 && ui.Strip.Runs(0)[0] == (0f, 10f) && ui.Strip.Runs(0)[1] == (12f, 30f) && ui.Strip.ShareText(0) == "60%",
+            $"the timeline has the spans seen and the share ({string.Join(" ", ui.Strip.Runs(0))}, {ui.Strip.ShareText(0)})");
+        foreach (var (t, state, words) in new[] { (5.0, MotionState.Tracked, "Tracked"), (9.9, MotionState.Fading, "Fading"), (11.0, MotionState.Unseen, "Default (not seen here)") })
+        {
+            ui.Strip.Pick(t);
+            await Wait(0.4);
+            if (windowed) Check(Enumerable.Range(0, 3).All(i => ui.Motion.StateOf(i) == state && ui.Motion.StateText(i) == words), $"at {t} s every part is {state} ({ui.Motion.StateText(0)})");
+            Check(MathF.Abs(ui.Strip.Playhead - (float)t / length) < 0.01f, $"at {t} s the playhead is there ({ui.Strip.Playhead:F3})");
+        }
+        // a click where the picture's own middle of the timeline is
+        ui.Strip._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = new Vector2(52 + (ui.Strip.Size.X - 96) * 0.25f, 10) });
+        await Wait(0.3);
+        Check(MathF.Abs(ui.Strip.Playhead - 0.25f) < 0.01f, $"a click on the timeline picks the moment ({ui.Strip.Playhead:F3})");
+        Shot("desk_track_moves.png");
+        await Tap("track_play", 1.0);
+        float played = ui.Strip.Playhead;
+        Check(played > 0.255f, $"Play previews it: the playhead runs ({played:F3})");
+        await Tap("track_play", 0.4);
+        float held = ui.Strip.Playhead;
+        await Wait(0.5);
+        Check(MathF.Abs(ui.Strip.Playhead - held) < 0.001f && sent.Count == 0, $"Pause holds it, and nothing was sent ({sent.Count})");
+        cd = ConcertMotion.Give(plain, Audio.Cd.Motion.MotionTrack.Synth(40, guess: true));
+        show.Use |= MotionUse.Extend;
+        await Wait(0.5);
+        ui.Strip.Pick(11);
+        await Wait(0.4);
+        if (windowed) Check(ui.Motion.StateText(0) == "Extended (made up)", $"made up moves say so ({ui.Motion.StateText(0)})");
+        cd = ConcertMotion.Give(plain, Audio.Cd.Motion.MotionTrack.Synth(40, still: true));
+        await Wait(0.5);
+        if (windowed) Check(ui.Motion.StateText(2) == "Held (they hardly move)", $"one who stays put is held there ({ui.Motion.StateText(2)})");
+
+        await Press("ui_cancel");
+        await Wait(0.3);
+        Check(ui.IsOpen && ui.TrackOpen == 0 && Part<LineEdit>("search")!.IsVisibleInTree() && Focused() == Part<Button>($"song_track_{n}"), $"Esc goes back to the library, the focus on Tracking ({Focused()?.Name})");
+
+        ui.WidthLimit = 600;
+        await Wait(0.3);
+        Part<Button>("show_set")!.EmitSignal(BaseButton.SignalName.Pressed);
+        await Wait(0.3);
+        await Tap($"song_track_{n}");
+        Check(Part<Control>("track_page")!.IsVisibleInTree() && !Part<Button>("shuffle")!.IsVisibleInTree(), "one column: the page takes it");
+        Fits("tracking", "one column");
+        Shot("desk_track_narrow.png");
+        await Press("ui_cancel");
+        await Wait(0.3);
+        Check(ui.TrackOpen == 0 && Part<Button>("shuffle")!.IsVisibleInTree() && Focused() == Part<Button>($"song_track_{n}"), $"and back to the set, the focus on Tracking ({Focused()?.Name})");
+        ui.WidthLimit = 1120;
+        await Wait(0.3);
+
+        foreach (var size in windowed ? new[] { new Vector2I(800, 600), new Vector2I(1920, 1080) } : Array.Empty<Vector2I>())
+        {
+            DisplayServer.WindowSetSize(size);
+            await Wait(1.0);
+            await Tap($"song_track_{n}");
+            Fits("tracking", $"{size.X}x{size.Y}");
+            Shot($"desk_track_{size.X}x{size.Y}.png");
+            await Press("ui_cancel");
+            await Wait(0.3);
+        }
+        if (windowed) DisplayServer.WindowSetSize(before);
+
+        await Tap($"song_track_{n}");
+        ui.Captured = null;   // this one is real
+        await Tap($"song_remove_{n}", 0.8);
+        Check(ui.TrackOpen == 0 && Part<LineEdit>("search")!.IsVisibleInTree(), "a song taken out of the set closes its page");
+        ConcertService.RunLocal("/concert song auto");
     }
 
     /// <summary>
