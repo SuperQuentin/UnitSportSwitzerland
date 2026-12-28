@@ -49,6 +49,16 @@
     </ItemGroup>
   </Target>
 
+  <!-- A Debug build runs on the PC that made it: it leaves out the libraries its packages carry for the other systems
+       (#3189: ONNX Runtime and SDL for iOS, Android, macOS and Linux, ~330 MB in every worktree). Exports keep them all -->
+  <Target Name="DropOtherPlatformsNatives" AfterTargets="ResolvePackageAssets" Condition=" '$(Configuration)' == 'Debug' and '$(RuntimeIdentifier)' == '' and '$(NETCoreSdkRuntimeIdentifier)' != '' ">
+    <ItemGroup>
+      <_OtherPlatform Include="@(RuntimeTargetsCopyLocalItems)" Condition=" !$(NETCoreSdkRuntimeIdentifier.StartsWith('%(RuntimeIdentifier)'))
+        and '%(RuntimeIdentifier)' != 'any' and !('%(RuntimeIdentifier)' == 'unix' and !$([MSBuild]::IsOSPlatform('Windows'))) " />
+      <RuntimeTargetsCopyLocalItems Remove="@(_OtherPlatform)" />
+    </ItemGroup>
+  </Target>
+
   <!-- Source generators nothing here uses (#2877): the SDKs hand them to every compile, and each looks through every source
        file. Using [LibraryImport], [GeneratedComInterface], [JSImport] or [LoggerMessage] in the game needs its line gone. Exports keep them all -->
   <Target Name="DropUnusedGenerators" BeforeTargets="CoreCompile" Condition=" '$(Configuration)' == 'Debug' ">

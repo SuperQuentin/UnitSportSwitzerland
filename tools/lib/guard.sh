@@ -1387,9 +1387,28 @@ _guard_build_warm_end() { # <mark> <its pid>
   wait "$2" 2>/dev/null
   rm -f "$1.turn" "$1.libs"
 }
+# The disks (#3189): a build says when its drive is nearly full, and with `tools/disk.py auto on` the first one in half a day
+# starts the clean of finished worktrees, beside it and at low priority. Its log: ~/.unitsport-disk/clean.log
+_guard_disk() {
+  local state=${DISK_STATE:-$HOME/.unitsport-disk} low=${GUARD_DISK_GB:-15} free tool=${BASH_SOURCE[0]%/*}/../disk.py py common
+  free=$(df -Pk . 2>/dev/null | awk 'NR == 2 { print int($4 / 1048576) }')
+  [ "${free:-$low}" -lt "$low" ] && echo "[guard] only $free GB free on this drive: python tools/disk.py lists what can go" >&2
+  [ -e "$state/auto" ] || return 0
+  # the main checkout's, which no clean removes; this guard.sh may be the copy of main's that an older worktree borrows
+  common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && [ -f "$common/../tools/disk.py" ] && tool=$common/../tools/disk.py
+  [ -f "$tool" ] || return 0
+  [ -n "$(find "$state/started" -mmin "-${DISK_EVERY_MIN:-720}" 2>/dev/null)" ] && return 0
+  rm -f "$state/started"; ( set -C; : > "$state/started" ) 2>/dev/null || return 0   # one of the builds that start now
+  for py in python3 python ''; do [ -n "$py" ] && "$py" -c 'import psutil' 2>/dev/null && break; done
+  [ -n "$py" ] || return 0
+  ( trap - EXIT INT TERM; DISK_LOW=1 nohup "$py" -u "$tool" clean > "$state/clean.log" 2>&1 < /dev/null & )
+  echo "[guard] the clean of finished worktrees has started beside this build ($state/clean.log)" >&2
+}
+
 guard_build() (
   # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
   _guard_game_wait tool || exit 75
+  _guard_disk
   _guard_build_lane_into "$@"
   other=game; [ "$_guard_lane" = game ] && other=small
   # a build inside one of the other lane goes on under it: waiting for a turn here, it could wait on itself
