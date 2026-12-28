@@ -12,7 +12,7 @@ public partial class Traffic
     /// <summary>Town cars placed, or taken away, where a focus could see them (#2717: both should stay 0).</summary>
     private int AppearedInView, VanishedInView;
 
-    /// <summary>The longest spawn step (ms) since start (#2717: a town's burst must not make a tick jump).</summary>
+    /// <summary>The longest spawn step (ms) since the last count (#2717: a town's burst must not make a tick jump).</summary>
     private double SpawnStepMs;
 
     private void PrintCarCount(Vector3 focus)
@@ -27,6 +27,6 @@ public partial class Traffic
             if (d <= 150f) { near150++; if (v.Speed > 1f) moving150++; }
             if (d <= 300f) mid++;
         }
-        GD.Print($"[traffic] cars round the view at {GameClock.Now:F0} s: {near} within 100 m, {near150} within 150 m ({moving150} moving), {mid} within 300 m, {_cars.Count} in all, x{PlaceFactor:F2}{(InTown ? $", town, {TownCulled} taken away round a corner, {AppearedInView} appeared and {VanishedInView} vanished in view" : "")}, longest spawn step {SpawnStepMs:F2} ms");
+        GD.Print($"[traffic] cars round the view at {GameClock.Now:F0} s: {near} within 100 m, {near150} within 150 m ({moving150} moving), {mid} within 300 m, {_cars.Count} in all, x{PlaceFactor:F2}{(InTown ? $", town, {TownCulled} taken away round a corner, {AppearedInView} appeared and {VanishedInView} vanished in view" : "")}, longest spawn step {SpawnStepMs:F2} ms"); SpawnStepMs = 0;
     }
 }
