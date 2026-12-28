@@ -1,4 +1,5 @@
 using UnitSport.Adventure.Together;
+using UnitSport.Core;
 using UnitSport.Player;
 
 namespace UnitSport.Items;
@@ -72,9 +73,9 @@ public static class TerrainScan
         for (long i = i0 - reach; i <= i0 + reach; i++)
         for (long j = j0 - reach; j <= j0 + reach; j++)
         {
-            double de = i * NearStep - e, dn = j * NearStep - n, d = Math.Sqrt(de * de + dn * dn);
+            double pe = i * NearStep, pn = j * NearStep, d = GlobalPos.HorizontalDistance(pe, pn, e, n);
             if (d < Inner || d > Radius || d > NearRadius && (i % every != 0 || j % every != 0)) continue;
-            points.Add(new((float)de, (float)dn, (float)d, false, 0));
+            points.Add(new((float)(pe - e), (float)(pn - n), (float)d, false, 0));
         }
 
         const double half = 9;   // past a 12 m cell's diagonal from its crevasse's centre
@@ -83,14 +84,15 @@ public static class TerrainScan
         {
             double me = (ce + 0.5) * Crevasses.Cell, mn = (cn + 0.5) * Crevasses.Cell;
             if (Crevasses.InCell(me, mn) is not { } c) continue;
-            var (he, hn) = Crevasses.Heading(c.Angle);
+            var (lineE, lineN, angle) = c;
+            var (he, hn) = Crevasses.Heading(angle);
             long cell = Crevasses.CellKey(me, mn);
             for (double t = -half; t <= half; t += StripStep)
             {
-                double pe = c.E + he * t, pn = c.N + hn * t, de = pe - e, dn = pn - n, d = Math.Sqrt(de * de + dn * dn);
+                double pe = lineE + he * t, pn = lineN + hn * t, d = GlobalPos.HorizontalDistance(pe, pn, e, n);
                 // the strip is clipped to its cell, as At is
                 if (d > Radius || Crevasses.CellKey(pe, pn) != cell) continue;
-                points.Add(new((float)de, (float)dn, (float)d, true, (float)c.Angle));
+                points.Add(new((float)(pe - e), (float)(pn - n), (float)d, true, (float)angle));
             }
         }
         points.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));

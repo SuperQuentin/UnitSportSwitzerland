@@ -46,9 +46,9 @@ public partial class TogetherService
     /// </summary>
     public bool CrevasseCanOpen(Core.GlobalPos at)
     {
-        var lv = at.Lv95;
+        var (e, n, _) = at.Lv95;
         return Permissions.CrevassesOn && Story.StoryService.Instance is not { Guided: true }
-            && Crevasses.At(lv.E, lv.N) && !_broken.Contains(Crevasses.CellKey(lv.E, lv.N)) && OnGlacier(at);
+            && Crevasses.At(e, n) && !_broken.Contains(Crevasses.CellKey(e, n)) && OnGlacier(at);
     }
 
     /// <summary>Per physics step, the own body: on foot on a glacier a crevasse's bridge under it breaks; down a slot it climbs out.</summary>
