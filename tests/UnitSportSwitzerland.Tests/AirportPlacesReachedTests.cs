@@ -30,17 +30,21 @@ public class AirportPlacesReachedTests(ITestOutputHelper log)
 
     private void Check(string name, TerminalPlan plan)
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var all = new CrowdPlaces(plan);
+        log.WriteLine($"{name}: places in {clock.ElapsedMilliseconds} ms, {all.Flows.Aside} flows of {all.Flows.All} for rooms aside, {all.Flows.Bytes / 1024} KB in all");
         var bad = new List<string>();
         foreach (var places in new[] { all, all.Other }.OfType<CrowdPlaces>())
         {
             int rooms = plan.Doors.Count(d => d.Kind == DoorKind.Room && d.To >= 0 && places.Mine(d.To));
+            // a house between two others, without a gate or a desk, has no passengers of its own
+            bool passage = places.Gates.Length == 0 && places.Cabins.Length == 0 && places.DeskCount == 0;
             foreach (var z in places.Unvisited())
             {
                 // who lands goes straight to the belt and out, so what lies on that way alone has nobody yet
                 bool landing = z.Access == Access.Arrived || z.Parent >= 0 && plan.Zones[z.Parent].Access == Access.Arrived;
                 string what = $"{z.Kind} {z.Id} on {z.Level} ({z.Access})";
-                if (landing || z.Kind is ZoneKind.Staff or ZoneKind.BaggageHall) log.WriteLine($"{name}: {what}, not a departure's"); else bad.Add(what);
+                if (landing || passage || z.Access == Access.Staff) log.WriteLine($"{name}: {what}, not for who leaves"); else bad.Add(what);
             }
             int machines = plan.Of(AnchorKind.Kiosk).Count(a => places.Mine(a.Zone)), desks = plan.Of(AnchorKind.TicketDesk).Count(a => places.Mine(a.Zone)), rentals = plan.Of(AnchorKind.RentalDesk).Count(a => places.Mine(a.Zone));
             if (places.Kiosks.Length < machines) bad.Add($"{machines - places.Kiosks.Length} of {machines} check-in machines");

@@ -663,6 +663,9 @@ public sealed class CrowdPlaces
         return Way(_asides[^1], from, to) != null;
     }
 
+    /// <summary>For the tests: how many flows there are, those for rooms aside, and what all take.</summary>
+    internal (int All, int Aside, long Bytes) Flows => (_flows.Count, _asides.Count, _flows.Sum(f => (long)(f?.Step.Length ?? 0)));
+
     /// <summary>The rooms of this part that no passenger ever comes to: for the tests.</summary>
     public IEnumerable<TerminalZone> Unvisited()
     {
