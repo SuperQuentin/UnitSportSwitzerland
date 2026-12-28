@@ -24,7 +24,7 @@ public class CapSeamsTests
     };
 
     [Fact]
-    public void The_cap_edge_on_a_piece_end_takes_its_height_and_nothing_else_moves()
+    public void The_cap_edge_on_a_piece_end_takes_its_height_and_the_cap_behind_it_follows_and_fades()
     {
         var cap = Cap();
         var stats = new CapSeams.Stats();
@@ -33,12 +33,13 @@ public class CapSeamsTests
         Assert.Equal(1.00f, cap.Vertices[1 * 3 + 1], 4);
         Assert.Equal(1.00f, cap.Vertices[2 * 3 + 1], 4);
         Assert.Equal(1.00f, cap.Vertices[3 * 3 + 1], 4);
-        // the far side and the middle unchanged; no vertex added
+        // the middle, 5 m in: the mouth's corrections by inverse square distance (0.12), faded by 5 of 6 m (0.02);
+        // the far side, 10 m in, past the fade: unchanged; no vertex added
+        Assert.Equal(0.87f, cap.Vertices[5 * 3 + 1], 4);
         Assert.Equal(0.80f, cap.Vertices[0 * 3 + 1], 4);
         Assert.Equal(0.80f, cap.Vertices[4 * 3 + 1], 4);
-        Assert.Equal(0.85f, cap.Vertices[5 * 3 + 1], 4);
         Assert.Equal(6, cap.VertexCount);
-        Assert.Equal(3, stats.Vertices);
+        Assert.Equal(4, stats.Vertices);
         Assert.Equal(1, stats.Ends);
         Assert.Equal(0.20f, stats.Worst, 3);
     }
@@ -53,11 +54,11 @@ public class CapSeamsTests
         var refuge = new RoadAreaProp { Vertices = [9, before, 5], Indices = [] };
         var pole = new RoadAreaProp { Vertices = [9, before + 3, 5], Indices = [] };
         CapSeams.Close([Street()], [cap], [line], [refuge, pole], null);
-        // at (9, 5) the change is 0.8 of the middle vertex's 0.04 m (the other two of its triangle unchanged)
-        Assert.Equal(before + 0.032f, line.Vertices[1], 3);
-        Assert.Equal(before + 0.032f, refuge.Vertices[1], 3);
-        // the far end of the line, on unchanged vertices, stays; a thing 3 m over the cap is not on it
-        Assert.Equal(0.80f + 0.002f + 0.0005f, line.Vertices[4], 4);
+        // at (9, 5) the change is 0.8 of the mouth's middle vertex's 0.04 m and 0.2 of the cap's middle's 0.02 m
+        Assert.Equal(before + 0.036f, line.Vertices[1], 3);
+        Assert.Equal(before + 0.036f, refuge.Vertices[1], 3);
+        // the far end of the line, 4 m short of the far side, takes only 0.2 of the cap's middle's 0.02 m; a thing 3 m over the cap is not on it
+        Assert.Equal(0.80f + 0.002f + 0.0005f + 0.004f, line.Vertices[4], 4);
         Assert.Equal(before + 3, pole.Vertices[1], 4);
     }
 
@@ -75,15 +76,16 @@ public class CapSeamsTests
     }
 
     [Fact]
-    public void A_vertex_past_the_piece_edge_or_off_its_end_line_stays()
+    public void A_vertex_past_the_piece_edge_or_off_its_end_line_is_not_put_on_the_piece()
     {
         // a 6 m piece: the cap's corners at z 0 and 10 lie 5 m off its axis, past its 3 m half width
         var cap = Cap();
         var narrow = new RoadSegment { Class = RoadClass.Minor, Width = 6, Surface = RoadSurface.Paved, Points = [10, 1, 5, 40, 1.6f, 5] };
         CapSeams.Close([narrow], [cap], [], [], null);
         Assert.Equal(1.00f, cap.Vertices[2 * 3 + 1], 4);
-        Assert.Equal(0.80f, cap.Vertices[1 * 3 + 1], 4);
-        Assert.Equal(0.80f, cap.Vertices[3 * 3 + 1], 4);
+        // the corners only follow the middle's 0.04 m, faded over the 5 m between: 0.04 / 6
+        Assert.Equal(0.80f + 0.04f / 6, cap.Vertices[1 * 3 + 1], 4);
+        Assert.Equal(0.80f + 0.04f / 6, cap.Vertices[3 * 3 + 1], 4);
         // a piece ending 1 m short of the cap: no vertex on its end line
         cap = Cap();
         CapSeams.Close([new RoadSegment { Class = RoadClass.Major, Width = 10, Surface = RoadSurface.Paved, Points = [11, 1, 5, 40, 1.6f, 5] }], [cap], [], [], null);
@@ -109,8 +111,8 @@ public class CapSeamsTests
         var cap = Cap();
         CapSeams.Close([seg], [cap], [], [], [t], null);
         Assert.Equal(1.00f, cap.Vertices[2 * 3 + 1], 4);
-        Assert.Equal(0.80f, cap.Vertices[1 * 3 + 1], 4);
-        Assert.Equal(0.80f, cap.Vertices[3 * 3 + 1], 4);
+        Assert.Equal(0.80f + 0.04f / 6, cap.Vertices[1 * 3 + 1], 4);
+        Assert.Equal(0.80f + 0.04f / 6, cap.Vertices[3 * 3 + 1], 4);
         // without its transition the same piece reads 10 m wide and takes the corners too
         cap = Cap();
         CapSeams.Close([seg], [cap], [], [], null, null);

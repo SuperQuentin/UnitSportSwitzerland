@@ -97,6 +97,8 @@ public static class CapSeams
             var v = cap.Vertices; int n = cap.VertexCount;
             float[]? delta = null;
             var touched = new HashSet<int>();
+            // the vertices on an end line, changed or not: the correction is pinned there and blended in between (#3244)
+            var anchored = new bool[n];
             for (int i = 0; i < n; i++)
             {
                 float x = v[i * 3], z = v[i * 3 + 2];
@@ -119,6 +121,7 @@ public static class CapSeams
                         }
                     }
                 if (which < 0) continue;
+                anchored[i] = true;
                 float d = target - v[i * 3 + 1];
                 if (MathF.Abs(d) > MaxStep || MathF.Abs(d) < 1e-4f) continue;
                 delta ??= new float[n];
@@ -126,6 +129,7 @@ public static class CapSeams
                 touched.Add(which);
             }
             if (delta is null) continue;
+            Spread(v, n, anchored, delta);
             changed.Add((cap, delta));
             {
                 stats.Caps++; stats.Ends += touched.Count;
@@ -147,6 +151,34 @@ public static class CapSeams
         }
         foreach (var (cap, delta) in changed)
             for (int i = 0; i < cap.VertexCount; i++) cap.Vertices[i * 3 + 1] += delta[i];
+    }
+
+    /// <summary>
+    /// The correction carried into the cap from its mouth lines, as <c>CorePlanner.Lift</c> blended the heights there: every vertex
+    /// off an end line takes the anchors' corrections by inverse square distance, fading to none <see cref="Fade"/> from the nearest
+    /// anchor, so the triangles behind a mouth tilt with it rather than one row of them folding (the London cut: kinks over 5 degrees
+    /// 53 to 196 with only the mouth row moved), and a cap with one mouth corrected does not rise whole.
+    /// </summary>
+    /// <summary>How far into a cap a mouth's correction reaches (m).</summary>
+    public const float Fade = 6f;
+
+    internal static void Spread(float[] v, int n, bool[] anchored, float[] delta)
+    {
+        var free = new List<int>();
+        var anchors = new List<int>();
+        for (int i = 0; i < n; i++) (anchored[i] ? anchors : free).Add(i);
+        if (anchors.Count == 0) return;
+        foreach (int i in free)
+        {
+            double sw = 0, sd = 0, near = double.MaxValue;
+            foreach (int a in anchors)
+            {
+                float dx = v[i * 3] - v[a * 3], dz = v[i * 3 + 2] - v[a * 3 + 2];
+                double d2 = dx * dx + dz * dz, w = 1.0 / Math.Max(d2, 1e-4);
+                sw += w; sd += w * delta[a]; near = Math.Min(near, d2);
+            }
+            delta[i] = (float)(sd / sw * Math.Max(0, 1 - Math.Sqrt(near) / Fade));
+        }
     }
 
     /// <summary>Moves every point of <paramref name="points"/> (xyz triples) lying on a changed cap by the change there; how many moved.</summary>
