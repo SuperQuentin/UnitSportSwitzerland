@@ -44,6 +44,7 @@ public static class KitBShowcase
         {
             Hits = [(new(-2f, 1.4f), 1.9), (new(1.6f, 2.8f), 1.75), (new(0.2f, 0.9f), 1.6)],
         };
+        yield return ("White cross", () => At(new SwissCross(0, 6f), 1.0));
         yield return ("Light wall rising", () => At(Wall(), 0.08));
         yield return ("Light wall hit", () => At(Wall(), 2.0));
         static Horde Crowd() => new(300, new Vector2(16f, 30f), 3) { Speed = 5f, BurnFrom = 2.0 };
