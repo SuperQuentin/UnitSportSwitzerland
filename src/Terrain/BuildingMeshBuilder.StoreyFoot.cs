@@ -124,8 +124,11 @@ public static partial class BuildingMeshBuilder
         return b.FloorY - g;
     }
 
-    /// <summary>Metres between the ground line's samples along a wall (#3238): under a third of a window's width.</summary>
-    internal const float SpanStep = 1.2f;
+    /// <summary>
+    /// Metres between the ground line's samples along a wall (#3238): about half a window's width. 1.2 m left 78 windows
+    /// in the region with a bump between two samples over their sill.
+    /// </summary>
+    internal const float SpanStep = 0.6f;
 
     /// <summary>What the straight line between a wall's corners may lie under the ground before it is raised, m.</summary>
     internal const float SpanSlack = 0.05f;
@@ -170,18 +173,8 @@ public static partial class BuildingMeshBuilder
             worst = MathF.Max(worst, d0 + (d1 - d0) * f - di);
         }
         if (worst <= SpanSlack) return new GroundSpan(u0, u1, d0, d1);
-        // the lowest line over every sample: one end kept and the other lowered to clear them, or both lowered alike;
-        // the one that keeps the most
-        float b1 = d1, b0 = d0;
-        for (int i = 0; i < m; i++)
-        {
-            b1 = MathF.Min(b1, (t[i] - d0 * (1f - s[i])) / s[i]);
-            b0 = MathF.Min(b0, (t[i] - d1 * s[i]) / (1f - s[i]));
-        }
-        float keep0 = d0 + b1, keep1 = b0 + d1, both = d0 + d1 - 2f * worst;
-        return keep0 >= keep1 && keep0 >= both ? new GroundSpan(u0, u1, d0, b1)
-            : keep1 >= both ? new GroundSpan(u0, u1, b0, d1)
-            : new GroundSpan(u0, u1, d0 - worst, d1 - worst);
+        var (r0, r1) = StoreyFoot.RaiseLine(d0, d1, s[..m], t[..m]);
+        return new GroundSpan(u0, u1, r0, r1);
     }
 
     /// <summary><c>--no-span-line</c>: the ground line straight between a wall's corners, as before #3238's raising.</summary>

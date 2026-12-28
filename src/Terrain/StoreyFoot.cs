@@ -116,6 +116,30 @@ public static class StoreyFoot
     public const float SemiWindowShare = 1f / 3f;
 
     /// <summary>
+    /// The ground line between a wall's two ends raised over the ground between them (#3238): the drops under the floor
+    /// <paramref name="d0"/> and <paramref name="d1"/> at its ends, and the drops <paramref name="drop"/> at shares
+    /// <paramref name="at"/> (0-1, exclusive) of the way. The line drawn straight between the ends must lie nowhere deeper
+    /// than the ground: the result is the line clearing every sample that keeps the most of the two ends' depth, one end
+    /// kept and the other lowered, or both lowered alike. A line already clear comes back as it was.
+    /// </summary>
+    public static (float D0, float D1) RaiseLine(float d0, float d1, ReadOnlySpan<float> at, ReadOnlySpan<float> drop)
+    {
+        float worst = 0f, b0 = d0, b1 = d1;
+        for (int i = 0; i < at.Length; i++)
+        {
+            float f = at[i];
+            worst = MathF.Max(worst, d0 + (d1 - d0) * f - drop[i]);
+            if (f > 0f) b1 = MathF.Min(b1, (drop[i] - d0 * (1f - f)) / f);
+            if (f < 1f) b0 = MathF.Min(b0, (drop[i] - d1 * f) / (1f - f));
+        }
+        if (worst <= 0f) return (d0, d1);
+        float keep0 = d0 + b1, keep1 = b0 + d1, both = d0 + d1 - 2f * worst;
+        // on a tie both lowered alike: a bump in the middle keeps the line's slope
+        if (both >= MathF.Max(keep0, keep1) - 1e-4f) return (d0 - worst, d1 - worst);
+        return keep0 >= keep1 ? (d0, b1) : (b0, d1);
+    }
+
+    /// <summary>
     /// A semi-basement window's lower edge, metres under the floor (#2423, #2777), where the ground lies
     /// <paramref name="groundDepth"/> under the floor at the lower of its corners: #2423's 1.75 m (or 0.6 m under the storey's
     /// height), raised to keep its sill and stone surround 0.15 m over the ground, so a street that meets the wall less deep
