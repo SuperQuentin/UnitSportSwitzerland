@@ -558,6 +558,8 @@ public static partial class TileRewriter
     public static int MergesTooLarge;
     /// <summary>Failing cores whose plain core paves far more than today's caps to the same mouths: written, counted (#3019).</summary>
     public static int FallbacksLarge;
+    /// <summary>Gores in written cores where the profile guards against slabs, and of them those between a loop's two legs (#3201).</summary>
+    public static int GoresWritten, LoopGoresWritten;
     /// <summary>Cores failing their checks when written (a ring as laid, any other plain or as today's cap): a count (#3019).</summary>
     public static int FailingWritten;
 

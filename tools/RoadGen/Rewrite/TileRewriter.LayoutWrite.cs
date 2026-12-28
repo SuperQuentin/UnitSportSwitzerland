@@ -275,6 +275,18 @@ public static partial class TileRewriter
             ringCore.AsLaid = true;
             no = null;
         }
+        // (#3201) every gore written where the profile guards against slabs, counted; one between a loop's two legs listed: no slip
+        // road or ramp is ever one
+        if (no is null && !jp.Beyond && jp.SlabGuards && jp.Core is { } written)
+            foreach (var c in written.Corners.Where(c => c.Shape == CornerShape.Gore))
+            {
+                Interlocked.Increment(ref GoresWritten);
+                if (jp.Arms.FirstOrDefault(a => a.Arm == c.ArmA)?.LoopPartner == c.ArmB)
+                {
+                    Interlocked.Increment(ref LoopGoresWritten);
+                    Console.WriteLine(FormattableString.Invariant($"[loop-gore] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0}: arms {c.ArmA} and {c.ArmB} {c.Angle * 180 / Math.PI:F0} deg apart, core {written.Area:F0} m² (today's {jp.OldAreaToMouths:F0} m² to its mouths)"));
+                }
+            }
         return no;
     }
 
