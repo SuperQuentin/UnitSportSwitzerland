@@ -153,6 +153,12 @@ A step past the deck's edge it rises again as a 45 degree bank; with no lower st
 **Car parks**: one with at least 25 % of its area on or under the forecourt has its bays from `ParkingPlanner`, on the deck where its `layer` is above 0 (`SiteCarPark.Layer`), else below. Columns
 and posts stand in no aisle; a bay with one in it is left out.
 
+**Open car parks** (#3266, `OpenParks`, `OpenParkLeaves`): every mapped car park of one floor on the ground (layer 0, not underground) with no bay in it yet gets rows from
+`ParkingPlanner`, unless the forecourt's rule above took it. `AirportSites` plans them once as the region is read, between its streets (not one 3 m over the ground), fences, posts, trees,
+houses, decks and the holes the map cuts out, square to the street past it or to its own shape, whichever holds more bays. The site keeps rows, not bays (`SiteParkLot`), so a
+client has its server's. Bays and lines take their heights from the leaf's own ground as each leaf is read, so a long row follows a slope (`Options.RowTolerance`), and the ground
+of the car park is `ParkingPaved`. No planters, booms or signs are made.
+
 Found (Dec 2026): Geneva one (a deck of 19,400 m2, 80 posts, 337 columns), Zurich one mapped roof by the car parks (65 posts, no deck), London, Ontario one canopy of 4 posts. No car park house, hotel or
 office of the three is one.
 
