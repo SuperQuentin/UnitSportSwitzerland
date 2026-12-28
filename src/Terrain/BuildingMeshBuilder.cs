@@ -32,6 +32,9 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     public const float SignFlag = 1f, GarageWallFlag = 2f, BlankWallFlag = 3f;
 
+    /// <summary>An estate stairwell's glass (#3145): its own colour by day, lit at night as the windows are.</summary>
+    public const float StairGlassFlag = 1.3f;
+
     /// <summary>
     /// UV2.y of a building whose ground storey is a hall venue's (#1250: a cinema or bowling centre in a
     /// mall or under offices): plain everywhere, but no windows in its first storey.
@@ -155,13 +158,13 @@ public static partial class BuildingMeshBuilder
         float hw = d.Width / 2, h = d.Height;
 
         Vector3 P(float along, float up, float out_) => at + t * along + Vector3.Up * up + o * out_;
-        void Quad(Vector3 a, Vector3 b, Vector3 cc, Vector3 dd, Color col)
+        void Quad(Vector3 a, Vector3 b, Vector3 cc, Vector3 dd, Color col, float flag = 0f)
         {
             // both windings: the building shader culls back faces and a door is seen from outside
             v.Add(a); v.Add(b); v.Add(cc); v.Add(a); v.Add(cc); v.Add(dd);
             v.Add(a); v.Add(cc); v.Add(b); v.Add(a); v.Add(dd); v.Add(cc);
             for (int i = 0; i < 12; i++) c.Add(col);
-            for (int i = 0; i < 12; i++) f.Add(0f);
+            for (int i = 0; i < 12; i++) f.Add(flag);
         }
         void Box(float a0, float a1, float u0, float u1, float o0, float o1, Color col)
         {
@@ -203,7 +206,7 @@ public static partial class BuildingMeshBuilder
             if (d.Link.Any) AppendLink(v, c, f, d);
             return;
         }
-        Quad(P(-hw, 0, 0.03f), P(hw, 0, 0.03f), P(hw, h, 0.03f), P(-hw, h, 0.03f), leaf);
+        Quad(P(-hw, 0, 0.03f), P(hw, 0, 0.03f), P(hw, h, 0.03f), P(-hw, h, 0.03f), leaf, glazed ? StairGlassFlag : 0f);
         if (Interiors.DoorLeaf.SwingsOut(hang))
         {
             // a pair (DoorLeaf.CreateOutward): the seam where they meet, a handle each beside it

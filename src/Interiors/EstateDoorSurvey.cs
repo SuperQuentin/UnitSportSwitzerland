@@ -35,6 +35,9 @@ internal static class EstateDoorSurvey
         var whys = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
         int tiles = 0, blocks = 0, register = 0, placed = 0, units = 0, matched = 0, atBudget = 0, fewer = 0, none = 0;
         var forms = new System.Collections.Concurrent.ConcurrentBag<FormRow>();
+        // the entrances as placed (#3145): their forms, the ones with no stairwell planned behind, the highest door slot, blocks not planned as flats
+        var built = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+        int shut = 0, shutUnits = 0, topSlot = 0, plain = 0, unseen = 0, unseenBlocks = 0;
         long triOff = 0, triOn = 0; double msOff = 0, msOn = 0;
         // one tile at a time when it is timed
         Parallel.ForEach(ids, new ParallelOptions { MaxDegreeOfParallelism = reps > 0 ? 1 : 4 }, id =>
@@ -66,6 +69,29 @@ internal static class EstateDoorSurvey
                 var all = fp == null ? [] : fp.Doors.Where(d => d.Width > 0 && !d.Vehicle).ToList();
                 var mine = all.Where(d => !d.Unit).ToList();
                 bool spent = trace.Any(t => t.At == null);
+                foreach (var d in mine)
+                    built.AddOrUpdate(d.Entrance is not { } s ? fp!.RegisterDoors ? "no form fits" : "an ordinary door" : s.Boxes > 0 ? "whole" : s.SideGlass ? "side glass" : "bells only", 1, (_, n) => n + 1);
+                if (fp is { RegisterDoors: true })
+                {
+                    lock (built) topSlot = Math.Max(topSlot, all.Max(d => d.Slot));
+                    if (InteriorGenerator.Generate(tile, i, roads, grid) is { } plan)
+                        foreach (var d in all)
+                            if (plan.EntranceOf(d.KeyIn(id).ToString()) == null)
+                            {
+                                if (d.Unit) Interlocked.Increment(ref shutUnits); else Interlocked.Increment(ref shut);
+                                GD.Print($"[estates]   no doorway behind {d.KeyIn(id)}{(d.Unit ? " (a shop's)" : "")}");
+                            }
+                }
+                else if (fp != null && reg.Count > 0) Interlocked.Increment(ref plain);
+                // entrances with no door though one sees them from a street: its nearest point is out in front of their wall
+                int dark = reg.Count(e =>
+                {
+                    var at = new Vector2(e.X, e.Z);
+                    return !mine.Any(d => new Vector2(d.Position.X, d.Position.Z).DistanceTo(at) <= Same) && WallAt(b, at) is { } n
+                        && BuildingFootprint.StreetNear(roads, at) is { } st && st.DistanceTo(at) < 40f && (st - at).Normalized().Dot(n) > 0.5f;
+                });
+                Interlocked.Add(ref unseen, dark);
+                if (dark > 0) Interlocked.Increment(ref unseenBlocks);
                 int near = 0;
                 foreach (var e in reg)
                 {
@@ -124,6 +150,9 @@ internal static class EstateDoorSurvey
         GD.Print($"[estates] {tiles} tiles, {blocks} estate blocks: register entrances {register}, doors placed {placed} (shop units {units} more), entrances with a door within {Same:F0} m {matched}");
         GD.Print($"[estates] blocks with fewer doors than entrances {fewer}, of them at their door budget {atBudget}; blocks with no door {none}");
         GD.Print($"[estates]   entrances within {WallReach:F0} m of a wall {onWall}, on their block's fullest side {oneSide}");
+        GD.Print($"[estates] doors as built: {string.Join(", ", built.OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value}"))}; blocks not planned at their entrances {plain}");
+        GD.Print($"[estates] doors with no doorway behind: stairwells {shut}, shops {shutUnits}; highest door slot {topSlot} (a wing's links start at 60)");
+        GD.Print($"[estates] entrances a street is in front of and no door stands at: {unseen}, on {unseenBlocks} blocks");
         ReportForms(forms, Path.ChangeExtension(outPath, ".forms.tsv"));
         foreach (var (why, n) in whys.OrderByDescending(p => p.Value)) GD.Print($"[estates]   no door at {n} entrances: {why}");
         if (reps > 0)

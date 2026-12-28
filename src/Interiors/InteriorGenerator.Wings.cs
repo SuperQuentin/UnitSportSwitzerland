@@ -407,6 +407,7 @@ public static partial class InteriorGenerator
             var sub = new Footprint(fp.Key, fp.Kind, new Vector2(c.X, c.Z), u, w.W, w.D, main)
             {
                 Extra = extra, StreetBack = Street(w, Side.Back), StreetLeft = Street(w, Side.Left), StreetRight = Street(w, Side.Right),
+                RegisterDoors = fp.RegisterDoors,
             };
             var sl = new InteriorLayout
             {
@@ -625,6 +626,7 @@ public static partial class InteriorGenerator
                 Door = e.Door, X = x, Z = z, InX = ix, InZ = iz, Width = e.Width,
                 DoorX = e.DoorX, DoorY = e.DoorY, DoorZ = e.DoorZ, DoorOutX = e.DoorOutX, DoorOutZ = e.DoorOutZ,
                 DoorWidth = e.DoorWidth, DoorHeight = e.DoorHeight, Hang = e.Hang, Vehicle = e.Vehicle, Level = e.Level,
+                Glazed = e.Glazed, BoxesOutside = e.BoxesOutside,
             });
         }
     }

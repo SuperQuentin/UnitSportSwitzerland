@@ -1,7 +1,7 @@
 # Entrances of housing estates (#3145)
 
-- **The dressing** (`src/Terrain/EstateEntrance.cs`): fixed glass beside and over a stairwell's door, a bell panel, letterboxes.
-  The door, its step, the canopy and the plinth stay in the building mesh (`BuildingMeshBuilder.Estate.cs`); this is a shared
+- **The dressing** (`src/Terrain/EstateEntrance.cs`): the metal round the glass beside and over a stairwell's door, a bell panel, letterboxes.
+  The door, the panes, its step, the canopy and the plinth stay in the building mesh (`BuildingMeshBuilder.Estate.cs`); this is a shared
   mesh per `Shape` (`StopFurniture.Part` boxes), with no collision, that leaves the door's opening free.
 - **One property switches it all on:** `DoorSpot.Entrance` (a `Shape`, null on every other door). It glazes the shut leaf in the
   mesh (`AppendDoor`), adds the wall panel, and moves the house number over the bells (`StreetSignBuilder.DoorOf`,
@@ -20,7 +20,18 @@
 - **Counted** (`--estatedoors` writes `<out>.forms.tsv`; 77 tiles, Dec 2026, 1,494 of the 1,592 front entrances, 98 matched no wall
   run of the window grid): whole form 76.4 % where the register has the door, 86.3 % with the move; side glass 5.1 %, bells 0.9 %,
   none 7.6 % (100 of 114 stand in a shop's front). Two windows taken: 784 -> 121 entrances. Next entrance on a wall: median 15.8 m.
-- **Not placed in the world yet**: it is in the model viewer only (Terrain > Estate entrance). Placing it is the next step of #3145.
+- **Where they stand** (`BuildingFootprint.Entrances.cs`): `EstateRule.Mark` hands each block its register entrances
+  (`Building.EntrancePoints`: street doors, one a number, no secondary buildings; every copy of a `Building` made after it must
+  hand them on). `EstateDoors` puts a door at each, on the wall within 4 m, on the side of the wing with the most of them (a wing's
+  stairwells all face one side), at least a stairwell and a flat apart (9.4 m), 16 a block at most, spread along it. They replace
+  the generic doors and the main door is one of them, all 1.0 x 2.1 m; a garage's lane keeps its place and the entrances in it go.
+- **Entrances first, shops share the rest:** `Footprint.RegisterDoors` lets the planner keep every stairwell (one shop or flat
+  between two is enough, 12 m elsewhere in a mixed block); the units fill what is left, and their glass ends before the panel
+  (`DoorSpot.PanelFrom`/`PanelTo`, read in `OwnDoors`).
+- **Letterboxes** hang outside or in the lobby, never both: `EntrancePlan.BoxesOutside`. `EntrancePlan.Glazed` glazes the live leaf.
+- **Near and far** (`EstateEntrances`, client only): one instance a door, drawn to 90 m and faded over the last 20
+  (`--no-entrance-dress` leaves them out). The panes are in the building mesh with `StairGlassFlag` (UV2.y 1.3): from afar a row of
+  entrances still reads, and at night they are lit as the windows are, with no light source.
 - **Shapes:** letterboxes on one side of the door, side glass and bells on the other, mirrored or not; without room for the
   letterboxes they stay in the lobby (`Boxes` 0), without room for the glass the bells stand beside the door.
   `BoxesReach` and `GlassReach` say how much wall each side takes.

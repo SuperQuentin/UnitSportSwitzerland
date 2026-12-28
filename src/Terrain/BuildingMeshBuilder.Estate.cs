@@ -70,7 +70,7 @@ public static partial class BuildingMeshBuilder
     /// <summary>
     /// The plain panel round an estate's entrance (#3145), 2 cm out of the wall: behind the bells, the letterboxes and the side
     /// glass, up to the canopy. The window grid knows no doors, so the panel runs on past every window it touches, shutters
-    /// and all: none is cut in half. Always drawn, or a window would vanish as one walks up. 14 triangles at most.
+    /// and all: none is cut in half. Always drawn, or a window would vanish as one walks up. 18 triangles at most.
     /// </summary>
     private static void AppendEntrancePanel(Building b, DoorSpot d, Vector3 out_, EstateEntrance.Shape shape, List<WallRun> runs,
         float storey, float storeyCount, FacadeSink sink)
@@ -98,10 +98,16 @@ public static partial class BuildingMeshBuilder
         if (from < -jamb) Front(from, -jamb, 0f);
         if (to > jamb) Front(jamb, to, 0f);
         Front(-jamb, jamb, lintel);
+        // the glass beside and over the door: here and not in the dressing, so a row of entrances reads from afar and is lit at night
+        // as the windows are; its metal frame is the dressing's
+        foreach (var (a0, a1, y0, y1) in EstateEntrance.Panes(shape))
+            Face(sink, P(a0, y0, 0.03f), P(a1, y0, 0.03f), P(a1, y1, 0.03f), P(a0, y1, 0.03f), out_, EstateEntrance.PaneOnBuilding with { A = 1f }, StairGlass);
         Face(sink, P(from, head, back), P(to, head, back), P(to, head, front), P(from, head, front), Vector3.Up, side, Plain);
         Face(sink, P(from, 0f, back), P(from, 0f, front), P(from, head, front), P(from, head, back), -along, side, Plain);
         Face(sink, P(to, 0f, back), P(to, 0f, front), P(to, head, front), P(to, head, back), along, side, Plain);
     }
+
+    private static (Vector2 Uv, Vector2 Uv2, Vector4 Frame) StairGlass(Vector3 p) => (new Vector2(0f, -1f), new Vector2(0f, StairGlassFlag), Vector4.Zero);
 
     /// <summary>The wall run with a window grid that <paramref name="at"/> stands on, facing <paramref name="out_"/>; null when none does.</summary>
     private static WallRun? RunAt(Building b, Vector3 at, Vector3 out_, List<WallRun> runs)
@@ -147,7 +153,7 @@ public static partial class BuildingMeshBuilder
     {
         float baseY = b.MinY, topY = b.FloorY + PlinthOverFloor;
         if (topY <= baseY + 0.2f) return;
-        Span<(float A0, float A1)> keep = stackalloc (float, float)[8];
+        Span<(float A0, float A1)> keep = stackalloc (float, float)[Interiors.BuildingFootprint.EstateMaxDoors + 8];
         var feet = new List<(int T, Vector3 A, Vector3 C, Vector3 Out)>();
         for (int t = 0; t < b.TriangleCount; t++)
         {

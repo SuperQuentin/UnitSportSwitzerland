@@ -248,7 +248,8 @@ public static partial class InteriorGenerator
             if (d.Unit) continue;   // a shop's or a venue's own door opens into its unit (#1292)
             cands.Add((rel.Dot(fp.AxisU), d.Slot));
         }
-        float spacing = wellW + (mixed ? 12f : 2 * MinFlatSide + 0.6f);
+        // at an estate's register entrances (#3145) every door is a stairwell people live behind: one flat, or a shop, between two is enough
+        float spacing = wellW + (fp.RegisterDoors ? MinFlatSide + 0.3f : mixed ? 12f : 2 * MinFlatSide + 0.6f);
         var kept = new List<(float X, int Slot)> { cands[0] };
         // where the next wing joins this one's front (#598) a stairwell is a must, not a nicety:
         // one flat between it and the next is enough
@@ -2190,11 +2191,12 @@ public static partial class InteriorGenerator
                 DoorX = d.Position.X, DoorY = d.Position.Y, DoorZ = d.Position.Z,
                 DoorOutX = d.Outward.X, DoorOutZ = d.Outward.Z,
                 DoorWidth = d.Width, DoorHeight = d.Height, Hang = d.Hang, Vehicle = d.Vehicle,
+                Glazed = d.Entrance != null, BoxesOutside = d.Entrance is { Boxes: > 0 },
             });
         }
         // one door is the plan's single front door: AllEntrances builds it from the fields above
         // (a wing of a bigger building keeps it: its door may be a link, #577)
-        if (l.Entrances.Count == 1 && fp.Extra.Count == 0 && fp.Door.Slot == 0) l.Entrances.Clear();
+        if (l.Entrances.Count == 1 && fp.Extra.Count == 0 && fp.Door is { Slot: 0, Entrance: null }) l.Entrances.Clear();
     }
 
     /// <summary>Which rooms a unit's own street door may open into (#1292): a shop's sales floor only.</summary>

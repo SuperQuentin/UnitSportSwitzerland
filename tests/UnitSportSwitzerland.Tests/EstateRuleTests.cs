@@ -58,6 +58,26 @@ public class EstateRuleTests
     }
 
     [Fact]
+    public void A_block_is_handed_its_street_entrances_once_each()
+    {
+        float[] Slab(float z) => [0, 30, z, 100, 30, z, 100, 30, z + 14, 0, 30, z, 100, 30, z + 14, 0, 30, z + 14];
+        Building Block(uint egid, float z) => new() { Kind = BuildingKind.Apartment, Egid = egid, Floors = 10, MinY = 0f, MaxY = 30f, Triangles = Slab(z) };
+        var low = new Building { Kind = BuildingKind.House, Egid = 9, Floors = 2, MinY = 0f, MaxY = 6f, Triangles = [0, 6, 15, 20, 6, 15, 20, 6, 25] };
+        var blocks = new List<Building> { Block(1, 0f), Block(2, 40f), low };
+        Entrance At(uint egid, string number, float x, float z) => new(egid, 1, number, x, z, 1965, 1122);
+        var doors = new[]
+        {
+            At(1, "1", 10f, 1f), At(1, "3", 30f, -1f), At(1, "3", 31f, 1f),   // the third is 3 again
+            At(1, "3.1", 50f, 1f), At(0, "5", 60f, 1f),                         // a secondary building's, and one of no building
+            At(2, "7", 10f, 41f), At(9, "9", 18f, 15.5f),                       // the last stands in the house beside the first block
+        };
+        Assert.Equal(2, EstateRule.Mark(blocks, doors));
+        Assert.Equal(new[] { 10f, 1f, 30f, -1f }, blocks[0].EntrancePoints);
+        Assert.Equal(new[] { 10f, 41f }, blocks[1].EntrancePoints);
+        Assert.Empty(low.EntrancePoints);
+    }
+
+    [Fact]
     public void Measure_reads_a_slab_and_its_doors()
     {
         // a 100 m by 14 m flat roof at 30 m (1,400 m2: too big for a tower), two triangles seen from above

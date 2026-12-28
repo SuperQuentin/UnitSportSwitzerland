@@ -47,6 +47,12 @@ public sealed class Building
     /// </summary>
     public EstateRule.Form Estate { get; set; }
 
+    /// <summary>
+    /// An estate block's street entrances in the register (#3145), each its x and z in the solid's own frame, one a house number:
+    /// where its stairwells' doors go. Set with <see cref="Estate"/>, empty on every other building; never stored in a file.
+    /// </summary>
+    public float[] EntrancePoints { get; set; } = [];
+
     /// <summary>What is left of it is a control tower's shaft (#2965): the lift's door is its way in, it has no front door. Not in the tile.</summary>
     public bool Shaft { get; init; }
 
