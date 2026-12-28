@@ -221,7 +221,7 @@ public partial class TerminalPeopleCheck : Node3D
             {
                 (most, figures, things) = (Math.Max(most, _people.People), Math.Max(figures, _people.Skinned), Math.Max(things, _people.Things));
                 if (_people.Astray() is > 0 and var n) { bad += n; strays[_people.AstrayWho] = strays.GetValueOrDefault(_people.AstrayWho) + 1; }
-                cost.Add(_people.StepMs, _people.OwnMs, _people.Parts);
+                cost.Add(_people.StepMs, _people.OwnMs, _people.Parts, _people.Drawing);
             });
             var own = cost.Own;
             _hall = (Math.Max(_hall.Middle, own.Middle), Math.Max(_hall.Most, own.Most), Math.Max(_hall.Worst, own.Worst));
