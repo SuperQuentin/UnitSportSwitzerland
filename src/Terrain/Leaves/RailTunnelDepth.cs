@@ -119,14 +119,11 @@ public sealed class RailTunnelDepth(Func<CubeKey, RoadTile?> roads, Func<CubeKey
             var cell = CubeKey.FromEcef(p, tile.Key.Level + tile.Bits);
             int i = (int)((long)cell.X - ((long)tile.Key.X << tile.Bits)), j = (int)((long)cell.Y - ((long)tile.Key.Y << tile.Bits));
             if (cell.Face != tile.Key.Face || i < 0 || j < 0 || i + 1 >= tile.Side || j + 1 >= tile.Side) return null;
-            var v = _vertices ??= CubeGeometry.Vertices(tile.Key, tile.Bits, tile.Heights);
             double low = double.PositiveInfinity;
-            foreach (int k in new[] { j * tile.Side + i, j * tile.Side + i + 1, (j + 1) * tile.Side + i, (j + 1) * tile.Side + i + 1 })
-                if (!float.IsNaN(tile.Heights[k])) low = Math.Min(low, v[k * 3 + 1]);
-            return double.IsInfinity(low) ? null : low;
+            for (int k = 0; k < 4; k++)
+                if (tile.HeightAt(i + k % 2, j + k / 2) is var h && !float.IsNaN(h)) low = Math.Min(low, h);
+            return double.IsInfinity(low) ? null : CubeGeometry.Exact(tile.Key, tile.Bits, i, j, low).Y;
         }
-
-        private float[]? _vertices;
     }
 
     /// <summary>How much lower things lie round one leaf.</summary>
@@ -135,7 +132,8 @@ public sealed class RailTunnelDepth(Func<CubeKey, RoadTile?> roads, Func<CubeKey
         private readonly EnuFrame _leaf;
         private readonly List<(double X, double Z, double Down)> _needs = [];
         private readonly List<(double X, double Z)> _mouths = [];
-        private readonly List<(double Ax, double Ay, double Az, double Bx, double By, double Bz)> _tracks = [];
+        /// <summary>The tracks beside each cell of the plan.</summary>
+        private readonly Dictionary<(int, int), List<(double Ax, double Ay, double Az, double Bx, double By, double Bz)>> _tracks = [];
         private readonly List<(List<(double X, double Y, double Z)> Ring, double Down)> _platforms = [];
 
         public bool Any => _needs.Count > 0;
@@ -143,25 +141,61 @@ public sealed class RailTunnelDepth(Func<CubeKey, RoadTile?> roads, Func<CubeKey
         public Field(EnuFrame leaf, List<Part> parts)
         {
             _leaf = leaf;
-            foreach (var n in parts.SelectMany(p => p.Needs)) { var (x, _, z) = leaf.ToLocal(n.At); _needs.Add((x, z, n.Down)); }
+            // the deepest first: a place another one's slope already covers adds nothing
+            foreach (var n in parts.SelectMany(p => p.Needs).OrderByDescending(n => n.Down))
+            {
+                var (x, _, z) = leaf.ToLocal(n.At);
+                if (n.Down > Slope(x, z)) _needs.Add((x, z, n.Down));
+            }
             if (_needs.Count == 0) return;
             foreach (var t in parts.SelectMany(p => p.Tracks))
             {
                 var (a, b) = (leaf.ToLocal(t.A), leaf.ToLocal(t.B));
-                _tracks.Add((a.X, a.Y, a.Z, b.X, b.Y, b.Z));
+                for (int i = Cell(Math.Min(a.X, b.X) - Beside); i <= Cell(Math.Max(a.X, b.X) + Beside); i++)
+                    for (int j = Cell(Math.Min(a.Z, b.Z) - Beside); j <= Cell(Math.Max(a.Z, b.Z) + Beside); j++)
+                    {
+                        if (!_tracks.TryGetValue((i, j), out var here)) _tracks[(i, j)] = here = [];
+                        here.Add((a.X, a.Y, a.Z, b.X, b.Y, b.Z));
+                    }
             }
             var outside = parts.SelectMany(p => p.Outside).Select(leaf.ToLocal).ToList();
             foreach (var e in parts.SelectMany(p => p.Ends).Select(leaf.ToLocal))
                 if (outside.Exists(o => Math.Abs(o.X - e.X) < Touch && Math.Abs(o.Y - e.Y) < Touch && Math.Abs(o.Z - e.Z) < Touch)) _mouths.Add((e.X, e.Z));
-            // a platform as deep as the deepest place along it, and the track beside it all along too
-            foreach (var ring in parts.SelectMany(p => p.Platforms))
+            // a platform as deep as the deepest place along it, with the track beside it; two that share a track agree
+            var rings = parts.SelectMany(p => p.Platforms).Select(r => Dense(r.Select(leaf.ToLocal).ToList())).Where(r => r.Exists(q => OnTrack(q.X, q.Y, q.Z))).ToList();
+            for (int pass = 0; pass < 6; pass++)
             {
-                var at = ring.Select(leaf.ToLocal).ToList();
-                if (!at.Exists(q => OnTrack(q.X, q.Y, q.Z))) continue;
-                double down = Math.Min(at.Max(q => Slope(q.X, q.Z)), at.Min(q => Mouth(q.X, q.Z)));
-                if (down > 0) _platforms.Add((at, down));
+                var next = rings.Select(r => (r, Math.Min(r.Max(q => Slope(q.X, q.Z)) + (pass == 0 ? Grade * Beside : 0), r.Min(q => Mouth(q.X, q.Z))))).ToList();
+                bool same = _platforms.Count == next.Count && next.Zip(_platforms).All(n => Math.Abs(n.First.Item2 - n.Second.Down) < 1e-3);
+                _platforms.Clear();
+                _platforms.AddRange(next);
+                if (same) break;
             }
         }
+
+        /// <summary>A ring with a point every 2 m at least.</summary>
+        private static List<(double X, double Y, double Z)> Dense(List<(double X, double Y, double Z)> ring)
+        {
+            var all = new List<(double X, double Y, double Z)>();
+            for (int i = 0; i + 1 < ring.Count; i++)
+            {
+                var (a, b) = (ring[i], ring[i + 1]);
+                int n = Math.Max(1, (int)Math.Ceiling(Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Z - a.Z) * (b.Z - a.Z)) / 2));
+                for (int k = 0; k < n; k++) all.Add((a.X + (b.X - a.X) * k / n, a.Y + (b.Y - a.Y) * k / n, a.Z + (b.Z - a.Z) * k / n));
+            }
+            all.Add(ring[^1]);
+            return all;
+        }
+
+        /// <summary>How much lower a point on or beside a track lies.</summary>
+        private double Down(double x, double z)
+        {
+            double down = Math.Min(Slope(x, z), Mouth(x, z));
+            foreach (var (ring, most) in _platforms) down = Math.Min(down, most + Grade * Math.Max(0, To(ring, x, z) - Beside));
+            return Math.Max(0, down);
+        }
+
+        private static int Cell(double v) => (int)Math.Floor(v / 16);
 
         private double Slope(double x, double z)
         {
@@ -197,13 +231,14 @@ public sealed class RailTunnelDepth(Func<CubeKey, RoadTile?> roads, Func<CubeKey
         /// <summary>Whether a point lies on or beside a track in a tunnel, at its height.</summary>
         private bool OnTrack(double x, double y, double z)
         {
-            foreach (var (ax, ay, az, bx, by, bz) in _tracks)
+            if (!_tracks.TryGetValue((Cell(x), Cell(z)), out var here)) return false;
+            foreach (var (ax, ay, az, bx, by, bz) in here)
                 if (Foot(ax, az, bx, bz, x, z) is var (far, t) && far < Beside && y - (ay + (by - ay) * t) is > -Under and < Over) return true;
             return false;
         }
 
         public (float X, float Y, float Z) Point(float x, float y, float z) =>
-            OnTrack(x, y, z) ? (x, (float)(y - Math.Min(Slope(x, z), Mouth(x, z))), z) : (x, y, z);
+            OnTrack(x, y, z) ? (x, (float)(y - Down(x, z)), z) : (x, y, z);
 
         public float Godot(float heading, float x, float y, float z) => heading;
         float LeafRecords.IMap.Math(float angle, float x, float y, float z) => angle;
