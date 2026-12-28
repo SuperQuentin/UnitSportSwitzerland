@@ -69,16 +69,16 @@ public class StoreyFootTests
         var wall = FacadeColours.Own(new Godot.Color(0.62f, 0.55f, 0.47f, 0.8f), 123456789u);
         var colours = new Godot.Color[12];
         for (int i = 0; i < colours.Length; i++) colours[i] = new Godot.Color(0.3f, 0.2f, 0.1f);
-        colours[6] = colours[7] = colours[8] = wall;   // the solid from vertex 3: its triangle 1
-        var piece = StoreyFoot.WallColour(colours, first: 3, triangle: 1);
+        colours[6] = colours[7] = colours[8] = wall;   // its wall triangle, from vertex 6
+        var piece = StoreyFoot.WallColour(colours, at: 6);
         Assert.NotNull(piece);
         static int Byte(float c) => (int)System.MathF.Round(c * 255f);
         Assert.Equal(Byte(wall.R), Byte(piece!.Value.R));
         Assert.Equal(Byte(wall.G), Byte(piece.Value.G));
         Assert.Equal(Byte(wall.B), Byte(piece.Value.B));
         Assert.Equal(wall.A, piece.Value.A);
-        Assert.Null(StoreyFoot.WallColour(colours, first: -1, triangle: 0));   // a solid not in the main mesh
-        Assert.Null(StoreyFoot.WallColour(colours, first: 3, triangle: 3));    // past its end
+        Assert.Null(StoreyFoot.WallColour(colours, at: -1));   // a solid not in the main mesh
+        Assert.Null(StoreyFoot.WallColour(colours, at: 12));   // past its end
     }
 
     [Fact]
