@@ -870,7 +870,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         };
         (v.Look, v.Drawn) = (look, drawn);
         v.Trail = new Vector3[24];
-        v.Born = _now;
+        v.SpawnedAt = _now;
         AddVehicle(v);
         _cars.Add(v);
         if (CarCountOn && InTown && !_refill && !Hidden(v.Head)) AppearedInView++;   // #2717: should stay 0 in a town
@@ -3499,7 +3499,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public float Speed;
         public float Stuck;
         /// <summary>When it was placed (the traffic's clock): a town thins no young car (#2717).</summary>
-        public double Born;
+        public double SpawnedAt;
         public bool GivingWay;
         /// <summary>Stopping for a red light (#353), clearing a yellow, has stopped for this red; waited to turn left across oncoming traffic, waited for room past the junction.</summary>
         public bool AtRed, ClearingAmber, WasAtRed, WaitedPermissive, WaitedRoom;

@@ -84,7 +84,7 @@ public partial class Traffic
         _thin.Clear();
         foreach (var v in _cars)
         {
-            if (v.Bus is not null || v.FromEndpoint || v.Guest || _now - v.Born < TownMinAge) continue;
+            if (v.Bus is not null || v.FromEndpoint || v.Guest || _now - v.SpawnedAt < TownMinAge) continue;
             var (head, dir) = v.Route.At(0);
             float d = float.MaxValue;
             Vector3 nearest = default;
