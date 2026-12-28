@@ -30,6 +30,31 @@ public sealed class MouthLineupTests
         Assert.Equal(refused, UnitSport.Tools.RoadGen.Rewrite.TileRewriter.PavesFarMore(area, before));
 
     /// <summary>
+    /// #3197: a failing merged junction whose plain core paves far more than today's caps to its mouths is taken apart, not
+    /// written. London's slab across a block (2,900 m² over a 93 m drive for today's 604), the others of that build's log (709 for
+    /// 216, 3,480 for 2,254); a merge growing less stays one (700 for 600). A single node is never taken apart (its members are
+    /// itself), nor anything where the profile has no slab guards (Switzerland: Geneva unchanged).
+    /// </summary>
+    [Theory]
+    [InlineData(2900, 604, true, true, true)]
+    [InlineData(709, 216, true, true, true)]
+    [InlineData(3480, 2254, true, true, true)]
+    [InlineData(700, 600, true, true, false)]
+    [InlineData(2900, 604, false, true, false)]
+    [InlineData(2900, 604, true, false, false)]
+    public void A_failing_merge_whose_plain_core_is_a_slab_is_taken_apart(double plain, double today, bool merged, bool guards, bool apart)
+    {
+        var centre = new Vec2(2600000, 1200000);
+        var jp = new JunctionPlan
+        {
+            Node = 1, Centre = centre, Lights = false, SlabGuards = guards, OldArea = today,
+            Merged = merged ? new UnitSport.Tools.RoadGen.Junctions.Junction { NodeId = 1, Centre = centre, Layer = 0, Members = new HashSet<int> { 1, 2 } } : null,
+        };
+        Assert.Equal(apart, UnitSport.Tools.RoadGen.Rewrite.TileRewriter.TakenApart(jp, plain));
+        Assert.Equal(guards && plain > 1.5 * today && plain > today + 300, UnitSport.Tools.RoadGen.Rewrite.TileRewriter.PlainSlab(jp, plain));
+    }
+
+    /// <summary>
     /// A T on a four-lane street whose east arm leaves the node over a 2 m stub turned <paramref name="kink"/> degrees off its
     /// line, then runs on <paramref name="after"/> degrees off the west arm's line (#3019's #5: London's link 1819 at 42.9395,-81.2745).
     /// </summary>
