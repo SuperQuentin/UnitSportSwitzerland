@@ -63,10 +63,16 @@ public static class StoreyFoot
 
     /// <summary>
     /// The whole storeys a base carries down where the ground lies <paramref name="drop"/> under the floor: a dressed base's
-    /// from the floor, a semi-basement wall's (<paramref name="semi"/>) under its row of semi-basement windows, which stays.
+    /// from the floor while <see cref="BaseMin"/> is left under them. A semi-basement wall's (<paramref name="semi"/>) count
+    /// under its row of semi-basement windows; where any follow, the row is one of them, an ordinary storey (#3191, bb1), and
+    /// without them it stays the row of windows (0).
     /// </summary>
-    public static int Carried(float drop, float storey, bool semi = false) =>
-        storey <= 0f ? 0 : Math.Max(0, (int)MathF.Floor(((semi ? drop - storey : drop) - BaseMin) / storey));
+    public static int Carried(float drop, float storey, bool semi = false)
+    {
+        if (storey <= 0f) return 0;
+        int n = Math.Max(0, (int)MathF.Floor(((semi ? drop - storey : drop) - BaseMin) / storey));
+        return semi && n > 0 ? n + 1 : n;
+    }
 
     /// <summary>
     /// A plain wall's UV2.x at one vertex (a dressed base's, a semi-basement wall's too): its wall's storey count, whole, and

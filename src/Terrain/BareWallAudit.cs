@@ -249,7 +249,7 @@ public static class BareWallAudit
             if (float.IsNaN(d)) return default;
             drop += MathF.Max(d, 0f) / 3f;
         }
-        return (semi ? storey : 0f, StoreyFoot.Carried(drop, storey, semi) * storey);
+        return (0f, StoreyFoot.Carried(drop, storey, semi) * storey);   // a semi-basement row carried with them is one of them
     }
 
     // a solid's main wall triangles carrying a semi-basement's flag (#2423, with its blunt ends: 0.05 to 0.065)

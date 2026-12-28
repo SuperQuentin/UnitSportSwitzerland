@@ -51,13 +51,13 @@ public class StoreyFootTests
     }
 
     [Fact]
-    public void A_semi_basement_wall_keeps_its_row_and_carries_storeys_under_it()
+    public void A_semi_basement_row_stays_alone_and_becomes_a_storey_when_storeys_follow_under_it()
     {
         // bb1's tall plinth (2538_1152 #210): its row of semi-basement windows stays the floor's first storey down, the
         // storeys carried under it, 1.5 m of base at the least
-        Assert.Equal(0, StoreyFoot.Carried(4.5f, 3f, semi: true));   // the row and 1.5 m: nothing to carry
-        Assert.Equal(1, StoreyFoot.Carried(7.5f, 3f, semi: true));
-        Assert.Equal(2, StoreyFoot.Carried(11.7f, 3.3f, semi: true));
+        Assert.Equal(0, StoreyFoot.Carried(4.5f, 3f, semi: true));   // the row and 1.5 m: nothing to carry, the row stays
+        Assert.Equal(2, StoreyFoot.Carried(7.5f, 3f, semi: true));   // one storey under it: the row becomes a storey too (#3191)
+        Assert.Equal(3, StoreyFoot.Carried(11.7f, 3.3f, semi: true));   // bb1: the row and two under it, ordinary storeys
         Assert.Equal(3, StoreyFoot.Carried(11.7f, 3.3f));            // a dressed base has no row to keep
     }
 
