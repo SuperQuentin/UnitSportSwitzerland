@@ -17,7 +17,7 @@ namespace UnitSport.Concert;
 public readonly record struct SongCue(int Index, double At, bool Off);
 
 /// <summary>
-/// A venue's setlist as the server holds it (#2127, the desk's Music tab and <c>/concert song</c>): the CDs
+/// A venue's setlist as the server holds it (#2127, the desk's Songs tab and <c>/concert song</c>): the CDs
 /// in their order (<see cref="Ids"/>, with the server's <see cref="Lengths"/> so every peer times the set
 /// alike whatever its copy of the library holds yet), the song cue on the shared clock and the PA's level
 /// (<see cref="Pa"/>, 0..1, everyone's). Sent to every peer and late joiner. Null on a <see cref="ConcertMusic"/>:

@@ -1,7 +1,7 @@
 # Recording the program to an MP4 (#2833)
 
-`/concert record [start [name] [720|1080] | stop | folder]` (alone it toggles), or the desk's Cameras tab: Record /
-"Stop · 1:23" and Recordings. Client only, nothing on the wire, so bots have nothing to do with it (an operator's own
+`/concert record [start [name] [720|1080] | stop | folder]` (alone it toggles), or the desk's Live tab: Record /
+"Stop · 1:23"; the folder is in Setup, Video out. Client only, nothing on the wire, so bots have nothing to do with it (an operator's own
 files). Keyboard: the command and the desk; pad and VR: the desk's buttons. `ConcertRecorder` (owned by
 `ConcertBroadcast`), its sums in `RecordPlan` (unit tested).
 

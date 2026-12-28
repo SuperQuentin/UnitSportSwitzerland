@@ -1,7 +1,7 @@
 # New songs from the desk (#3000)
 
-The Music tab's **New song for the server**: a YouTube link or an audio file of this computer becomes a CD of the server's library,
-joins the set ("Add to the set", on) and has its performance tracked ("Track the performance", off). Files:
+The Songs tab's **New song**: a YouTube link or an audio file of this computer becomes a CD of the server's library,
+joins the set ("Add to the set", on) and has its performance tracked ("Track dance and lips", off). Files:
 `ConcertDeskUi.NewSong.cs` (the fields), `ConcertService.NewSongs.cs` (the server's queue), `Audio/Cd/NewSong.cs` and `SongLink.cs` (pure: the request, its faults, links).
 
 - **Command**: `/concert song new <link> [set] [track [video links]]`, the same thing typed. No video link: the song's own video is tracked. An audio
@@ -15,7 +15,7 @@ joins the set ("Add to the set", on) and has its performance tracked ("Track the
 - **Who**: burning is anyone's who may burn (`MayBurn`); `set` is the operator's or an admin's, asked again when the burn ends (the show may have changed hands).
 - **What is said**: the burner's, the upload's and the tracker's lines go to who asked (`CdLibrary.BurnStatus`), read by `BurnProgress` for the
   desk's bar and the radio's; the chat says what became of the song.
-- **Tracked is not switched on**: the dance, lips and place are the Tracking tab's switches (`tracked-performance`).
+- **Tracked is not switched on**: the dance, lips and place are the switches of Setup, Singer's moves (`tracked-performance`).
 
 ## The tracker on a server
 

@@ -369,10 +369,10 @@ public partial class ConcertEmojiProbe : Node
         if (hosted != null && ConcertDeskUi.Instance is { } desk)
         {
             desk.Open(hosted, true);
-            desk.SelectTab("lights");
+            desk.SelectTab("live");
             await Wait(0.6);
             var fader = desk.FindChild("emoji", true, false) as HSlider;
-            Check(fader is { FocusMode: Control.FocusModeEnum.All }, $"the desk's Lights page has the fader, focusable for the pad");
+            Check(fader is { FocusMode: Control.FocusModeEnum.All }, $"the desk's Live tab has the fader, focusable for the pad");
             if (fader != null)
             {
                 fader.Value = 0.5;

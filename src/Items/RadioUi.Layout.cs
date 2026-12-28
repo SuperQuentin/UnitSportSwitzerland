@@ -15,8 +15,6 @@ namespace UnitSport.Items;
 public partial class RadioUi
 {
     private const float PanelWidth = 408, Gutter = 16;
-    /// <summary>A row's badges (104) and duration (40), over the row's right end so they line up.</summary>
-    private const float RowDetails = 152, TimeWidth = 40;
     private const int FilterAll = 0, FilterShared = 1, FilterMine = 2, FilterStations = 3;
 
     private PanelContainer _panel = null!;
@@ -44,11 +42,6 @@ public partial class RadioUi
 
     private static readonly StyleBoxEmpty NoBox = new();
 
-    private static StyleBoxFlat Box(Color bg, Color? border = null, int width = 0, int h = 8) => UiTheme.Flat(bg, 8, h, 8, border, width);
-
-    private static StyleBoxFlat SelectedBox => Box(new Color(UiTheme.Amber, 0.16f), UiTheme.Amber, 1, 4);
-    private static StyleBoxFlat PlainBox => Box(new Color(1, 1, 1, 0.045f), h: 4);
-
     // ---- building ---------------------------------------------------------------------------
 
     private void Build()
@@ -67,7 +60,7 @@ public partial class RadioUi
         box.AddChild(_card = SongCard());
 
         var banner = new PanelContainer { Visible = false };
-        banner.AddThemeStyleboxOverride("panel", Box(new Color(UiTheme.Story, 0.16f)));
+        banner.AddThemeStyleboxOverride("panel", UiKit.Box(new Color(UiTheme.Story, 0.16f)));
         banner.AddChild(UiKit.Text("Only the driver changes the music.", wrap: true));
         box.AddChild(_banner = banner);
 
@@ -86,14 +79,14 @@ public partial class RadioUi
         _search.TextChanged += _ => { _scroll.ScrollVertical = 0; Rebuild(); };
         _search.TextSubmitted += _ => PressFirstRow();
         search.AddChild(_search);
-        _add = Toggle("add_song", "Song", "Add a song from a link or a file of yours", UiTheme.FontBody);
+        _add = UiKit.Chip("add_song", "Song", "Add a song from a link or a file of yours", UiTheme.FontBody);
         _add.Icon = Icons.Plus;
         _add.SizeFlagsHorizontal = Control.SizeFlags.Fill;
         _add.CustomMinimumSize = new Vector2(0, UiKit.Touch(44, 48));   // as wide as its icon and word
-        _add.AddThemeStyleboxOverride("normal", Box(new Color(1, 1, 1, 0.045f), h: 16));
-        _add.AddThemeStyleboxOverride("hover", Box(new Color(1, 1, 1, 0.09f), h: 16));
+        _add.AddThemeStyleboxOverride("normal", UiKit.Box(new Color(1, 1, 1, 0.045f), h: 16));
+        _add.AddThemeStyleboxOverride("hover", UiKit.Box(new Color(1, 1, 1, 0.09f), h: 16));
         foreach (string state in new[] { "pressed", "hover_pressed" })
-            _add.AddThemeStyleboxOverride(state, Box(new Color(UiTheme.Amber, 0.16f), UiTheme.Amber, 1, 16));
+            _add.AddThemeStyleboxOverride(state, UiKit.Box(new Color(UiTheme.Amber, 0.16f), UiTheme.Amber, 1, 16));
         _add.Toggled += on => _addForm.Visible = on;
         search.AddChild(_add);
 
@@ -108,7 +101,7 @@ public partial class RadioUi
         for (int i = 0; i < names.Length; i++)
         {
             int filter = i;
-            var b = Toggle("filter_" + names[i].ToLowerInvariant(), names[i], tips[i]);
+            var b = UiKit.Chip("filter_" + names[i].ToLowerInvariant(), names[i], tips[i]);
             b.ButtonGroup = group;
             b.Pressed += () => { if (_filter == filter) return; _filter = filter; _scroll.ScrollVertical = 0; Rebuild(); };   // before: Rebuild puts the scroll back
             filters.AddChild(_filters[i] = b);
@@ -171,7 +164,7 @@ public partial class RadioUi
 
         var seek = UiKit.HBox(8);
         card.AddChild(_seekRow = seek);
-        _bar = Fader("seek", "Drag to move through the song", 0.001);
+        _bar = UiKit.Fader("seek", "Drag to move through the song", 0.001);
         _bar.DragStarted += () => _scrubbing = true;
         _bar.DragEnded += changed => { _scrubbing = false; if (changed) Scrub((float)_bar.Value); };
         _bar.ValueChanged += v => { if (!_scrubbing) Scrub((float)v); };
@@ -182,18 +175,13 @@ public partial class RadioUi
 
         var keys = UiKit.HBox(8);
         card.AddChild(keys);
-        _prev = IconKey("prev", Icons.SkipBack, "Previous song or station");
+        _prev = UiKit.IconKey("prev", Icons.SkipBack, "Previous song or station");
         _prev.Pressed += () => Skip(-1);
         keys.AddChild(_prev);
-        _playStop = IconKey("play_stop", Icons.Play, "Play");
-        foreach (var (state, bg) in new[] { ("normal", UiTheme.Amber), ("hover", UiTheme.Amber.Lightened(0.12f)), ("pressed", UiTheme.Amber.Darkened(0.1f)), ("disabled", new Color(UiTheme.Amber, 0.35f)) })
-            _playStop.AddThemeStyleboxOverride(state, Box(bg));
-        _playStop.AddThemeStyleboxOverride("focus", Box(Colors.Transparent, Colors.White, 2));
-        foreach (string c in new[] { "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" })
-            _playStop.AddThemeColorOverride(c, new Color(UiTheme.Glass, 1));
+        _playStop = UiKit.PlayKey("play_stop");
         _playStop.Pressed += PlayStop;
         keys.AddChild(_playStop);
-        _next = IconKey("next", Icons.SkipForward, "Next song or station");
+        _next = UiKit.IconKey("next", Icons.SkipForward, "Next song or station");
         _next.Pressed += () => Skip(1);
         keys.AddChild(_next);
 
@@ -201,14 +189,14 @@ public partial class RadioUi
         _volumeLabel = UiKit.Text("Volume", UiTheme.FontSmall, UiTheme.TextDim);
         _volumeLabel.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         keys.AddChild(_volumeLabel);
-        _volume = Fader("volume", "", 0.05);
+        _volume = UiKit.Fader("volume", "", 0.05);
         _volume.ValueChanged += v => { SetRadioVolume((float)v); VolumeTip((float)v); };
         keys.AddChild(_volume);
         _fixedVolume = UiKit.Text("Fixed volume in the church", UiTheme.FontSmall, UiTheme.TextDim);
         _fixedVolume.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         _fixedVolume.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         keys.AddChild(_fixedVolume);
-        _mix = Toggle("mix", "Mix", "", UiTheme.FontBody);
+        _mix = UiKit.Chip("mix", "Mix", "", UiTheme.FontBody);
         _mix.SizeFlagsHorizontal = Control.SizeFlags.Fill;
         _mix.CustomMinimumSize = new Vector2(UiKit.Touch(44, 48), UiKit.Touch(44, 48));
         _mix.Toggled += _ => UpdateMix();
@@ -218,9 +206,9 @@ public partial class RadioUi
         var mix = UiKit.HBox(8);
         card.AddChild(_mixRow = mix);
         mix.AddChild(Centred("Voice"));
-        mix.AddChild(_voice = Fader("voice", "", 0.05));
+        mix.AddChild(_voice = UiKit.Fader("voice", "", 0.05));
         mix.AddChild(Centred("Band"));
-        mix.AddChild(_music = Fader("band", "", 0.05));
+        mix.AddChild(_music = UiKit.Fader("band", "", 0.05));
         _voice.ValueChanged += _ => SetMix();
         _music.ValueChanged += _ => SetMix();
 
@@ -233,7 +221,7 @@ public partial class RadioUi
         for (int i = 0; i < words.Length; i++)
         {
             var mode = (RadioMode)i;
-            var b = Toggle(ModeButton(mode), words[i], "At the end of a song: " + RadioQueue.Label(mode));
+            var b = UiKit.Chip(ModeButton(mode), words[i], "At the end of a song: " + RadioQueue.Label(mode));
             b.Pressed += () => { SetMode(mode); UpdateNow(); };
             modes.AddChild(_modes[i] = b);
         }
@@ -274,8 +262,8 @@ public partial class RadioUi
         var who = UiKit.HBox(8);
         form.AddChild(who);
         var group = new ButtonGroup();
-        _everyone = Toggle("everyone", "Everyone", "Add it to the server's songs", UiTheme.FontBody);
-        _mine = Toggle("only_me", "Only me", "Keep it on this computer, in your own list", UiTheme.FontBody);
+        _everyone = UiKit.Chip("everyone", "Everyone", "Add it to the server's songs", UiTheme.FontBody);
+        _mine = UiKit.Chip("only_me", "Only me", "Keep it on this computer, in your own list", UiTheme.FontBody);
         foreach (var b in new[] { _everyone, _mine })
         {
             b.ButtonGroup = group;
@@ -314,52 +302,6 @@ public partial class RadioUi
         card.Visible = false;
         return card;
     }
-
-    /// <summary>A button that stays pressed while it is the choice: amber, as the theme marks a selection.</summary>
-    private static Button Toggle(string name, string text, string tip, int size = UiTheme.FontSmall)
-    {
-        var b = UiKit.Button(text);
-        b.Name = name;
-        b.ToggleMode = true;
-        b.TooltipText = tip;
-        b.CustomMinimumSize = new Vector2(0, UiKit.Touch(44, 48));
-        b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        b.AddThemeFontSizeOverride("font_size", UiTheme.Px(size));
-        b.AddThemeStyleboxOverride("normal", PlainBox);
-        b.AddThemeStyleboxOverride("hover", Box(new Color(1, 1, 1, 0.09f), h: 4));
-        b.AddThemeStyleboxOverride("pressed", SelectedBox);
-        b.AddThemeStyleboxOverride("hover_pressed", SelectedBox);
-        b.AddThemeStyleboxOverride("disabled", Box(new Color(1, 1, 1, 0.02f), h: 4));
-        b.AddThemeStyleboxOverride("focus", Box(Colors.Transparent, Colors.White, 2, 4));
-        return b;
-    }
-
-    private static Button IconKey(string name, Texture2D icon, string tip)
-    {
-        var b = UiKit.Button("");
-        b.Name = name;
-        b.Icon = icon;
-        b.IconAlignment = HorizontalAlignment.Center;
-        b.TooltipText = tip;
-        b.CustomMinimumSize = new Vector2(UiKit.Touch(44, 48), UiKit.Touch(44, 48));
-        b.AddThemeStyleboxOverride("normal", PlainBox);
-        b.AddThemeStyleboxOverride("disabled", Box(new Color(1, 1, 1, 0.02f), h: 4));
-        b.AddThemeStyleboxOverride("hover", Box(new Color(1, 1, 1, 0.09f), h: 4));
-        b.AddThemeStyleboxOverride("pressed", Box(new Color(1, 1, 1, 0.13f), h: 4));
-        b.AddThemeStyleboxOverride("focus", Box(Colors.Transparent, UiTheme.Amber, 1, 4));
-        return b;
-    }
-
-    private static HSlider Fader(string name, string tip, double step) => new()
-    {
-        Name = name,
-        MinValue = 0, MaxValue = 1, Step = step,
-        SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-        SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-        CustomMinimumSize = new Vector2(0, UiKit.Touch(22, 40)),
-        FocusMode = Control.FocusModeEnum.All,
-        TooltipText = tip,
-    };
 
     private static Label Centred(string text)
     {
@@ -431,11 +373,11 @@ public partial class RadioUi
             if (_filter is FilterAll or FilterMine)
                 cds.AddRange(library.Personal.Values.OrderBy(cd => cd.Title, StringComparer.OrdinalIgnoreCase).Select(cd => (cd, true)));
         }
-        cds.RemoveAll(c => !Matches(q, c.Cd.Title));
+        cds.RemoveAll(c => !UiKit.Matches(q, c.Cd.Title));
         bool bins = cds.Any(c => c.Mine);
         foreach (var (cd, mine) in cds) AddCd(cd, mine, bins);
         if (_target == Target.Car && _filter is FilterAll or FilterStations)
-            foreach (var s in Stations.All.Where(s => Matches(q, s.Name)))
+            foreach (var s in Stations.All.Where(s => UiKit.Matches(q, s.Name)))
             {
                 int id = s.Id;
                 _stationRows[id] = Row($"station_{id}", s.Name, "Live station", null, "LIVE", () => Tune(id), null, bins);
@@ -464,14 +406,6 @@ public partial class RadioUi
         foreach (var child in _rows.GetChildren()) { _rows.RemoveChild(child); child.QueueFree(); }
         _cdRows.Clear();
         _stationRows.Clear();
-    }
-
-    private static bool Matches(string query, string title)
-    {
-        if (query.Length == 0) return true;
-        foreach (string word in query.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            if (!title.Contains(word, StringComparison.OrdinalIgnoreCase)) return false;
-        return true;
     }
 
     /// <summary>For --radiopanelcheck: these rows in place of the list until it is next rebuilt; the library is not touched.</summary>
@@ -524,22 +458,7 @@ public partial class RadioUi
         b.Pressed += press;
         line.AddChild(b);
 
-        var details = UiKit.HBox(8);
-        details.MouseFilter = Control.MouseFilterEnum.Ignore;
-        details.Alignment = BoxContainer.AlignmentMode.End;
-        details.SetAnchorsPreset(Control.LayoutPreset.RightWide);
-        details.OffsetLeft = -RowDetails - 8;
-        details.OffsetRight = -8;
-        if (badges != null)
-        {
-            badges.MouseFilter = Control.MouseFilterEnum.Ignore;   // the row's tooltip says it
-            details.AddChild(badges);
-        }
-        var time = Centred(length);
-        time.HorizontalAlignment = HorizontalAlignment.Right;
-        time.CustomMinimumSize = new Vector2(TimeWidth, 0);
-        details.AddChild(time);
-        b.AddChild(details);
+        SongBadges.Details(b, badges, length);
 
         if (remove != null)
         {
@@ -566,19 +485,7 @@ public partial class RadioUi
             b.Disabled = locked;
             b.FocusMode = locked ? Control.FocusModeEnum.None : Control.FocusModeEnum.All;
             b.TooltipText = locked ? "Only the driver changes the music\n" + b.GetMeta("tip").AsString()[5..] : b.GetMeta("tip").AsString();
-            var rest = on ? Box(new Color(UiTheme.Amber, 0.16f), UiTheme.Amber, 1) : Box(Colors.Transparent);
-            var hover = on ? rest : Box(new Color(1, 1, 1, 0.06f));
-            // the title is clipped before the badges and the length
-            foreach (var box in new[] { rest, hover }) box.ContentMarginRight = RowDetails + 16;
-            b.AddThemeStyleboxOverride("normal", rest);
-            b.AddThemeStyleboxOverride("disabled", rest);
-            foreach (string s in new[] { "hover", "pressed", "hover_pressed" }) b.AddThemeStyleboxOverride(s, hover);
-            var focus = Box(Colors.Transparent, UiTheme.Amber, 2);
-            focus.ContentMarginRight = RowDetails + 16;
-            b.AddThemeStyleboxOverride("focus", focus);
-            foreach (string c in new[] { "font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
-                b.AddThemeColorOverride(c, on ? UiTheme.Amber : c == "font_color" ? UiTheme.Text : Colors.White);
-            b.AddThemeColorOverride("font_disabled_color", on ? UiTheme.Amber : UiTheme.TextFaint);
+            SongBadges.Paint(b, on);
             b.GetChild<Control>(0).Modulate = locked ? new Color(1, 1, 1, 0.5f) : Colors.White;
             b.Icon = on ? Icons.Play : null;
         }
@@ -601,13 +508,6 @@ public partial class RadioUi
 
     // ---- what is shown ------------------------------------------------------------------------
 
-    /// <summary>A disabled control is not a stop for the pad either.</summary>
-    private static void Usable(Button b, bool usable)
-    {
-        b.Disabled = !usable;
-        b.FocusMode = usable ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
-    }
-
     /// <summary>The faders work on a CD burnt with its stems, for the player whose mix it is; otherwise Mix says why not.</summary>
     private void UpdateMix()
     {
@@ -618,7 +518,7 @@ public partial class RadioUi
             : now.Station > 0 ? "A live station has no voice and band to mix"
             : now.Cd == 0 ? "Nothing is playing"
             : !stems ? "This song has no voice and band stems yet (/cd reanalyse)" : "";
-        Usable(_mix, why.Length == 0);
+        UiKit.Usable(_mix, why.Length == 0);
         _mix.TooltipText = why.Length > 0 ? why : "Mix the singer and the band";
         _mixRow.Visible = why.Length == 0 && _mix.ButtonPressed && _mix.Visible;
         _voice.TooltipText = "The singer's level, for everyone: down for karaoke";
@@ -686,16 +586,16 @@ public partial class RadioUi
             bool on = (int)now.Mode == i;
             var b = _modes[i];
             b.SetPressedNoSignal(on);
-            Usable(b, !locked);
+            UiKit.Usable(b, !locked);
             // a passenger still sees which one it is
-            b.AddThemeStyleboxOverride("disabled", on ? SelectedBox : Box(new Color(1, 1, 1, 0.02f), h: 4));
+            b.AddThemeStyleboxOverride("disabled", on ? UiKit.SelectedBox : UiKit.Box(new Color(1, 1, 1, 0.02f), h: 4));
             b.AddThemeColorOverride("font_disabled_color", on ? UiTheme.Amber : UiTheme.TextFaint);
         }
         _playStop.Icon = playing ? Icons.Stop : Icons.Play;
         _playStop.TooltipText = playing ? "Stop" : "Play";
-        Usable(_prev, !locked);
-        Usable(_playStop, !locked);
-        Usable(_next, !locked);
+        UiKit.Usable(_prev, !locked);
+        UiKit.Usable(_playStop, !locked);
+        UiKit.Usable(_next, !locked);
         _volume.Editable = !locked && _target != Target.Church;
         _volume.FocusMode = locked ? Control.FocusModeEnum.None : Control.FocusModeEnum.All;
         _card.Modulate = locked ? new Color(1, 1, 1, 0.55f) : Colors.White;

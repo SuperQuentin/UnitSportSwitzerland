@@ -470,6 +470,8 @@ public partial class ConcertBroadcast : CanvasLayer
 
     /// <summary>The full-screen picture is on this screen now (the program or a viewfinder).</summary>
     public bool Showing => _view.Visible;
+    /// <summary>The program goes out as an NDI source (the desk's Video out switch).</summary>
+    public bool NdiSending => _ndi != null;
 
     public ConcertBroadcast()
     {
