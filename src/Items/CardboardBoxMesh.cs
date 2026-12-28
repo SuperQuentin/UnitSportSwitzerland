@@ -37,7 +37,7 @@ public static class CardboardBoxMesh
         void Panel(Vector3 at, Vector3 size, Vector3 inward)
         {
             s.Box(at, size, Kraft);
-            var thin = new Vector3(inward.X != 0 ? 0.002f : size.X - Wall, size.Y, inward.Z != 0 ? 0.002f : size.Z - Wall);
+            var thin = new Vector3(inward.X != 0 ? 0.002f : size.X - 0.06f, size.Y - 0.03f, inward.Z != 0 ? 0.002f : size.Z - 0.06f);
             s.Box(at + inward * (Wall * 0.5f + 0.013f), thin, Inside);
         }
         Panel(new Vector3(0, mid, -hd), new Vector3(w, h, Wall), Vector3.Back);
@@ -59,7 +59,7 @@ public static class CardboardBoxMesh
         // worn edges, "this side up" arrows on the flanks and a label at the back
         foreach (int x in new[] { -1, 1 })
             foreach (int z in new[] { -1, 1 })
-                s.Box(new Vector3(x * hw, mid, z * hd), new Vector3(0.036f, h - 0.002f, 0.036f), KraftDark);
+                s.Box(new Vector3(x * hw, mid, z * hd), new Vector3(0.036f, h - 0.04f, 0.036f), KraftDark);
         foreach (int k in new[] { -1, 1 })
             foreach (float z in new[] { -0.12f, 0.12f })
             {
@@ -87,9 +87,9 @@ public static class CardboardBoxMesh
     public static void AppendHeld(MeshScratch s)
     {
         s.Box(new Vector3(0, -0.14f, 0), new Vector3(0.34f, 0.30f, 0.03f), Kraft);
-        s.Box(new Vector3(0, -0.14f, 0.017f), new Vector3(0.05f, 0.30f, 0.003f), Tape);
-        s.Box(new Vector3(0, 0.02f, 0), new Vector3(0.34f, 0.04f, 0.022f), KraftDark);
-        s.Box(new Vector3(-0.09f, -0.16f, 0.017f), new Vector3(0.015f, 0.10f, 0.002f), Ink);
+        s.Box(new Vector3(0, -0.14f, 0.021f), new Vector3(0.05f, 0.30f, 0.012f), Tape);
+        s.Box(new Vector3(0, 0.03f, 0), new Vector3(0.34f, 0.04f, 0.030f), KraftDark);
+        s.Box(new Vector3(-0.09f, -0.16f, 0.021f), new Vector3(0.015f, 0.10f, 0.012f), Ink);
     }
 
     [Showcase("Items", "Cardboard box, over a player")]
