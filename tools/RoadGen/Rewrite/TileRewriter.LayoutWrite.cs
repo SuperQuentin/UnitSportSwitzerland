@@ -179,6 +179,7 @@ public static partial class TileRewriter
         IReadOnlyDictionary<int, Junctions.Junction> junctions)
     {
         string? no = null;
+        bool slabMerge = false;
         // the core that stands for the planned one, its surface on the arms' heights at the mouths
         void Lay(JunctionCore core)
         {
@@ -201,10 +202,15 @@ public static partial class TileRewriter
                 // instead was tried and left out: where the mouths sit inside today's cap its area to them is negative, and caps
                 // were laid over straight road)
                 var plain = CorePlanner.Fallback(jp, failing, a => JoinLimit(result, a));
-                if (jp.SlabGuards && !jp.Beyond && jp.OldAreaToMouths > 0 && PavesFarMore(plain.Area, jp.OldAreaToMouths))
+                if (PlainSlab(jp, plain.Area))
                 {
-                    Interlocked.Increment(ref FallbacksLarge);
-                    Console.WriteLine(FormattableString.Invariant($"[fallback-large] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0}: {plain.Area:F0} m² for today's {jp.OldAreaToMouths:F0} m² to its mouths"));
+                    slabMerge = TakenApart(jp, plain.Area);
+                    if (!jp.Beyond)
+                    {
+                        if (slabMerge) Interlocked.Increment(ref MergesWrittenTooLarge);
+                        else Interlocked.Increment(ref FallbacksLarge);
+                        Console.WriteLine(FormattableString.Invariant($"[fallback-large] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0}: {plain.Area:F0} m² for today's {jp.OldAreaToMouths:F0} m² to its mouths{(slabMerge ? ", taken apart" : "")}"));
+                    }
                 }
                 Lay(plain);
             }
@@ -262,6 +268,7 @@ public static partial class TileRewriter
                     else if ((so.Segment.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0 && a.Transition is not null) no ??= "a bridge or tunnel";
         // what no plain core can hold (a road joining right at the node, a path's stub meeting it; #2934: a planner that threw, an
         // outline still crossing itself): today's cap, written by the planner (#854, the user, Oct 20)
+        if (slabMerge) no ??= MergedSlab;
         if (no is not (null or "a transition misses its mouth" or "a street beyond the block" or "a bridge or tunnel") && jp.Merged is null
             && junctions.GetValueOrDefault(jp.Node) is { } today)
         {
