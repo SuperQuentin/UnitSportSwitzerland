@@ -31,8 +31,8 @@ public partial class BalloonHint : CanvasLayer
         else if (player != null && usable && held == ItemId.SkyBalloon)
         {
             // who is in front is looked up a few times a second, not every frame
-            if (Time.GetTicksMsec() / 1000.0 < _next) return;
-            _next = Time.GetTicksMsec() / 1000.0 + 0.25;
+            if (GameClock.Now < _next) return;
+            _next = GameClock.Now + 0.25;
             want = Balloons.Target(player).Body != null ? 2 : 3;
         }
         if (want == _shown) return;

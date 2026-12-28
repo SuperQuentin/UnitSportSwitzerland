@@ -73,7 +73,7 @@ public partial class BalloonNetProbe : ChatProbe
         Expect(await Until(() => b.BalloonState == 0, 15), "B cut the line: no balloon on B");
         Expect(await Until(() => !Rigged(b), 10), "the loose balloon floated off");
 
-        if (!await Heard("B", "again", 60)) { Fail("B did not go up again"); return; }
+        if (!await Heard("B", "again", BalloonRules.Cooldown + 60)) { Fail("B did not go up again"); return; }
         Expect(await Until(() => b.BalloonState != 0 && Rigged(b), 10), "B's second balloon");
         Say("leave");
         Expect(await Until(() => GetTree().GetNodesInGroup(BalloonRig.Group).Count == 0, 20), "B left: no balloon stays behind");
