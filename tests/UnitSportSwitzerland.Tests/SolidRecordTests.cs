@@ -83,4 +83,30 @@ public class SolidRecordTests
         // of the same kind as the one that names it, it has nothing to add
         Assert.Same(shop, SolidRecord.Of(street, shop, [shop, house with { Gklas = 1230, Dwellings = null }]));
     }
+    // #3151: an old house under a merged solid's roof keeps the solid old
+    private static readonly List<double[]> Row = [.. Box(0, 0, 60, 12, 500, 512)];
+
+    [Fact]
+    public void The_oldest_dwelling_from_before_1919_under_the_roof_is_found()
+    {
+        var newer = new GwrPoint(1, 40, 6, 1110, 1940, 4, 1, 300);
+        var dated = new GwrPoint(2, 10, 6, 1110, 1850, 2, 1, 80);
+        var byPeriod = new GwrPoint(3, 20, 6, 1110, null, 2, 1, 80);
+        var outside = new GwrPoint(4, 10, 30, 1110, 1700, 2, 1, 80);
+        var barn = new GwrPoint(5, 50, 6, 1271, 1800, null, null, 100);
+        var gone = new GwrPoint(6, 30, 6, 1110, 1750, 2, 1, 80, Standing: false);
+        ushort Periods(uint egid) => egid == 3 ? SolidRecord.OldPeriod : (ushort)0;
+        Assert.Same(dated, SolidRecord.OldestUnder(Row, [newer, byPeriod, dated, outside, barn, gone], Periods, out _));
+        Assert.Same(byPeriod, SolidRecord.OldestUnder(Row, [newer, byPeriod, outside, barn, gone], Periods, out _));
+        // only a newer house, a house outside the roof, a barn and a house that is gone: none
+        Assert.Null(SolidRecord.OldestUnder(Row, [newer, outside, barn, gone], Periods, out _));
+        // a period that is not the first one is no old house
+        Assert.Null(SolidRecord.OldestUnder(Row, [newer, byPeriod], _ => 8014, out _));
+        // the share: the old houses' footprint of all under the roof (300 + 80 + 80, the barn's 100 and nothing of the gone one)
+        SolidRecord.OldestUnder(Row, [newer, dated, byPeriod, barn, gone], Periods, out var share);
+        Assert.Equal(160.0 / 560, share, 3);
+        // no areas: by count
+        SolidRecord.OldestUnder(Row, [newer with { Area = null }, dated with { Area = null }], Periods, out share);
+        Assert.Equal(0.5, share, 3);
+    }
 }

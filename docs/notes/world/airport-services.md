@@ -38,6 +38,7 @@ Every airport has them by rule from its data; none is named. `src/Airports/Ramp/
   altitude. An admin's `/weather` (snow, temp) counts at any time, an occasion's snow too. The flights' clock and the world's run at different paces:
   `AirfieldSky.At(field, t)` turns a flight's moment into an hour of the world, in steps of ten minutes, or two peers would not agree.
 - **De-icing**: `RampStay.Ice` in `AirRamp.Look`, each peer by itself; at most 35 % of the time on the stand, so off blocks stays where it was.
+  Whether a kind's belt, deck, box, basket or fluid is at work is `RampDoing.Of`, engine-free: a new kind with a moving part goes into `RampDoing.Moves`, or `RampRig` says so.
 - **A runway is lent** (`AirportTraffic.Work.cs`): only the controller knows who comes, and a plan from the timetable met aircraft that were late. It picks a time after
   those on the approach and says it 4 minutes ahead (birds 2.5): nobody lands, lines up or crosses from `From` to `Until` (9 and 4 minutes). Then a pause, and none
   while anybody is 7 minutes late. `World/AirCalls.Lent` sends it (protocol 129), once.
