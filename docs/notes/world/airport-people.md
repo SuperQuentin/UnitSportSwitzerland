@@ -24,6 +24,9 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   `CrowdPlan.WithoutBag` counts who leaves without; `AirportBeltTests` keeps it at 0.
 - **Before security** (#3224): some go to a check-in machine, on another floor the nearest to where they come up (`Kiosk`); one party in twenty buys at the
   ticket office (`Buy`: one at the desk, theirs beside); who is early sits (`LandSeats`, on their own floor: no way leads back down).
+- **Rooms on another floor** (#3228): `Way` cannot walk back over stairs, so a gallery or the hall below had no visitor, without a word. `Aside` tries the
+  flow, then one of up to 8 flows into such floors (`Comes` makes them, only where one can walk there). `Unvisited()` names the rooms left out;
+  `AirportPlacesReachedTests` lets none pass but those only who lands goes by. Trolleys are put back at the stands on the street's floor.
 - **When a counter has somebody is `StaffHours`**, from plan and flights alone, so a server, which has no crowd, asks the same for its guards: a gate's
   desk from 18 min before boarding, one officer a customs hall while flights through the passports come in. Every ticket and rental desk has a clerk.
 - **`CrowdTrack`**: a person's or a bag's day as legs; `At(t, ref hint, out pose)` gives place, heading, act and what they carry, at any

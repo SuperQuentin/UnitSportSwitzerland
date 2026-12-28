@@ -80,7 +80,11 @@ public sealed class CrowdCabin
 }
 
 /// <summary>A shop, a counter or a room somebody goes to, with the places taken in it.</summary>
-public sealed record CrowdVisit(ZoneKind Kind, CrowdSpot[] Spots);
+public sealed record CrowdVisit(ZoneKind Kind, CrowdSpot[] Spots)
+{
+    /// <summary>The room, by the plan's zones; -1 for a counter.</summary>
+    public int Zone { get; init; } = -1;
+}
 
 public sealed record CrowdBelt(int Number, TerminalAnchor Anchor, CrowdSpot[] Spots)
 {
@@ -235,8 +239,11 @@ public sealed class CrowdPlaces
             .Select(d => (d.Item1, d.Item2, Flow(d.Item1)))];
 
         Kiosks = [.. All(AnchorKind.Kiosk).Select(a => Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.42f)), a.Yaw + MathF.PI)).Where(s => ToSecurity >= 0 && Reaches(ToSecurity, s))];
-        var rooms = plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0 && Mine(d.To)).Select(Visit).Where(v => v.Spots.Length > 0).ToList();
-        LandVisits = [.. rooms.Where(v => v.Kind is not (ZoneKind.CarRental or ZoneKind.Lounge) && ToSecurity >= 0 && Reaches(ToSecurity, v.Spots[0]))];
+        var rooms = plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0 && Mine(d.To)).Select(d => Visit(d) with { Zone = d.To }).Where(v => v.Spots.Length > 0).ToList();
+        // from the desks, and from the street for who has nothing to drop
+        var lands = new[] { Desks.Length > 0 ? Desks[Desks.Length / 2].Way[0] : null, Doors.Select(d => d.In).FirstOrDefault(s => ToSecurity >= 0 && Reaches(ToSecurity, s)) }
+            .OfType<CrowdSpot>().Where(s => ToSecurity >= 0).ToList();
+        LandVisits = [.. rooms.Where(v => v.Kind is not (ZoneKind.CarRental or ZoneKind.Lounge) && lands.Any(s => Comes(ToSecurity, s, v.Spots[0])))];
         Rentals = [.. All(AnchorKind.RentalDesk).Select(a => new CrowdVisit(ZoneKind.CarRental, [Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.45f)), a.Yaw + MathF.PI)]))
             .Where(v => Exits.Any(e => Reaches(e.Flow, v.Spots[0])))];
         Tickets = [.. All(AnchorKind.TicketDesk).Select(Office).Where(v => ToSecurity >= 0 && Reaches(ToSecurity, v.Spots[0]))];
@@ -255,16 +262,17 @@ public sealed class CrowdPlaces
         {
             // a hall of shops: all of it is for who comes over
             var c = Cabins[0];
-            MidVisits = [.. rooms.Where(v => Ways(c.FlowId, c.Front, v.Spots[0]))];
+            MidVisits = [.. rooms.Where(v => Comes(c.FlowId, c.Front, v.Spots[0]))];
             MidSeats = [.. seats.SelectMany(s => s.Places).Where(s => Ways(c.FlowId, c.Front, s))];
         }
         else
         {
-            MidVisits = ToBorderOut < 0 ? [] : [.. rooms.Where(v => after != null && Ways(ToBorderOut, after, v.Spots[0]))];
+            MidVisits = ToBorderOut < 0 ? [] : [.. rooms.Where(v => after != null && Comes(ToBorderOut, after, v.Spots[0]))];
             MidSeats = after == null ? [] : [.. seats.SelectMany(s => s.Places).Where(s => s.Level == after.Level && s.At.DistanceTo(after.At) < 90)
                 .Where(s => ToBorderOut >= 0 && Ways(ToBorderOut, after, s) || Gates.Any(g => !g.Abroad && g.Reached && Reaches(g.FlowId, s) && Way(g.FlowId, after, s) != null)
                     || Cabins.Any(c => c.Reached && Ways(c.FlowId, after, s))).Take(160)];
         }
+        _from.Clear();
         // (numbered within the part, as the schedule's numbers are counted round there)
         Belts = [.. All(AnchorKind.Belt).Select((a, i) => (A: a, Number: int.TryParse(a.Ref, out int n) ? n : i + 1)).OrderBy(b => b.Number).Select((b, i) => Belt(b.A, plan.Second == null ? b.Number : i + 1))];
         // (once all belts have their own places: two stand close)
@@ -573,7 +581,7 @@ public sealed class CrowdPlaces
         if (Exits.Length > 0) { o.ArrivesAbroad = !Reaches(Exits[0].Flow, door); o.Leaves = !o.ArrivesAbroad || ToBorderIn >= 0 && Reaches(ToBorderIn, door) && Reaches(Exits[0].Flow, BoothsIn[0].Out); }
         if (o.Reached)
         {
-            o.Visits = same != null ? same.Visits : [.. rooms.Where(v => Ways(flow, start!, v.Spots[0]))];
+            o.Visits = same != null ? same.Visits : [.. rooms.Where(v => Comes(flow, start!, v.Spots[0]))];
             o.Waits = same != null ? same.Waits : [.. waits.Where(s => Ways(flow, start!, s))];
         }
         _gates.Add(o);
@@ -605,8 +613,49 @@ public sealed class CrowdPlaces
         c.Reached = home == null || start != null && Reaches(c.FlowId, start);
         c.ArrivesAbroad = home != null && Exits.Length > 0 && !Exits.Any(e => Reaches(e.Flow, front));
         c.Leaves = c.ArrivesAbroad ? ToBorderIn >= 0 && Reaches(ToBorderIn, front) && Reaches(Exits[0].Flow, BoothsIn[0].Out) : Exits.Any(e => Reaches(e.Flow, front));
-        if (c.Reached && start != null) c.Visits = [.. rooms.Where(v => Ways(c.FlowId, start, v.Spots[0]))];
+        if (c.Reached && start != null) c.Visits = [.. rooms.Where(v => Comes(c.FlowId, start, v.Spots[0]))];
         return c;
+    }
+
+    // ---- rooms the flows do not lead by (#3228) --------------------------------------------------------------------------
+
+    /// <summary>
+    /// Flows into places on other floors: <see cref="Way"/> cannot walk back over stairs, so a gallery, or the hall below, had none by the
+    /// flow to a gate. One serves all rooms of its floor; more than so many are not worth their memory (about 0.7 MB each).
+    /// </summary>
+    private readonly List<int> _asides = [];
+    private const int MostAsides = 8;
+    private readonly Dictionary<int, TerminalWalk.Field> _from = [];
+
+    /// <summary>The way to a place from which a flow goes on: along that flow, else by one into the place's floor; null when there is none.</summary>
+    public List<TerminalWalk.WayPoint>? Aside(int flow, CrowdSpot from, CrowdSpot to)
+    {
+        if (!Reaches(flow, to)) return null;
+        if (Way(flow, from, to) is { } way) return way;
+        List<TerminalWalk.WayPoint>? best = null;
+        foreach (int f in _asides)
+            if (Reaches(f, to) && Way(f, from, to) is { } w && (best == null || Length(w) < Length(best))) best = w;
+        return best;
+    }
+
+    /// <summary>Whether one gets there from a place and on by a flow; a flow into its floor is made where that takes one.</summary>
+    private bool Comes(int flow, CrowdSpot from, CrowdSpot to)
+    {
+        if (!Reaches(flow, to)) return false;
+        if (Aside(flow, from, to) != null) return true;
+        if (_asides.Count >= MostAsides) return false;
+        if (!_from.TryGetValue(from.Id, out var field)) _from[from.Id] = field = Walk.From(from.Level, from.At);
+        if (!float.IsFinite(field.To(to.Level, to.At))) return false;
+        _asides.Add(Flow(to));
+        return Way(_asides[^1], from, to) != null;
+    }
+
+    /// <summary>The rooms of this part that no passenger ever comes to: for the tests.</summary>
+    public IEnumerable<TerminalZone> Unvisited()
+    {
+        var seen = LandVisits.Concat(MidVisits).Concat(Gates.SelectMany(g => g.Visits)).Concat(Cabins.SelectMany(c => c.Visits)).Select(v => v.Zone).ToHashSet();
+        foreach (var v in Tickets.Concat(Rentals)) seen.Add(Walk.ZoneIn(v.Spots[0].Level, v.Spots[0].At));
+        return Plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0 && Mine(d.To)).Select(d => Plan.Zones[d.To]).DistinctBy(z => z.Id).Where(z => !seen.Contains(z.Id));
     }
 
     /// <summary>Whether one gets from the first to the second by a flow, and on from there.</summary>
