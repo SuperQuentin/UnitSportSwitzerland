@@ -78,7 +78,8 @@ without 12 GB free, then queues again. `bash tools/lib/guard.sh status` shows it
   the pictures, and `compare` rebuilt against its TerrainFormat. Main's later commits up to `3a96c05fb` touch no tool (#3079,
   #3100: the game only). A later merge that touches `tools/TerrainPreprocessor`, `tools/RoadGen` or `tools/TerrainFormat`
   means a `git checkout --detach origin/main` and a rebuild there (#3105, merged solids taking the largest building's record,
-  would be one). **Moved Dec 27 to `4c86a7c7f` (#3105 in), rebuilt.** The script runs at below-normal priority, waits for 6 GB of
+  would be one). **Moved Dec 27 to `4c86a7c7f` (#3105 in), then to `99ca12454` (#3142, #3153 in), rebuilt; `compare` self-test on B4
+  passes.** The script runs at below-normal priority, waits for 6 GB of
   free RAM before each step, and keeps `<step>.done` markers so that a restart resumes, as `rebuild2374/run.sh` does.
 - **Peak memory:** each step's peak working set is logged. Today's runs logged it only for the leaf stages; the script samples
   the step's process every 10 s.
@@ -126,6 +127,22 @@ With the addresses in (C3), and #3105's better records, they get windows, doors 
 **Check 4's picture at Gy:** 2508630/1122842 looking south. The long building in front is EGID 295078896 (Route de Bellebouche
 115.1, filed as a garage, holding the doors of 115 and 117): a boarded barn without windows before, a **farmhouse row** after, a
 plastered dwelling with shuttered windows and a barn part with arched gates. Still a plain barn there: the addresses are missing.
+
+### #3142 and #3153: the size of the place, and old houses under a merged roof (expected changes)
+
+- **#3142, classes:** a small place's dense core is a village's. C2 logs `place size (#3141): ... N of M city cells under 3,500
+  dwellings within 1000 m read as villages`, and `run.sh` sums it. Expected on the whole map: about **9,500 of 71,500 city
+  cells**. 0 means the register was not read (`--gwr` and `--settlement-tiles` must both be given).
+- **#3153, years:** a solid with standing dwellings from before 1919 under its roof, covering half of the register's footprint
+  there (35 % in a small place), takes the old house's year and period 8011. C2 logs `N kept old by a house from before 1919
+  under them`, and `run.sh` sums it. Over C's 13 r7 boxes, 157 of 18,973 solids (0.8 %): 76 in Valais, 49 in Geneva, 10 in
+  Hermance. Expected on the whole map: **several hundred, about 0.8 % of the solids**. 0 in Valais means the rule did not run.
+- **Looks, measured over those boxes' 312 leaves with the game at `99ca12454`:**
+  - #3153 against main: **0 lost, 44 gained**.
+  - B4 against the staged leaves: **about 2,400 regional looks lost**, and about 100 gained. That is wanted: the leaves now carry
+    the register's periods (#2775, #3042), and a house the register dates 1919 or later loses its old look.
+  - A game PR will keep periods of 1919-1945 old in villages. It changes the game, not the leaves, so the rebuild does not wait
+    for it. Check 4's Saillon and Gy pictures may show plainer houses than today: expected.
 
 ### The five signals (647 against 642)
 

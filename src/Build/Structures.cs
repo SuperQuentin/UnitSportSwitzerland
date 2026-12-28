@@ -27,7 +27,27 @@ public sealed class Structure
     /// <summary>Where its corner is, as a place: what is saved and sent (#1503).</summary>
     public GlobalPos At => GlobalPos.FromLv95(E, N, Altitude);
 
-    public IReadOnlyCollection<Piece> Grid => Pieces.Values.Select(p => p.Piece).ToList();
+    /// <summary>
+    /// Changes (to a number nobody else has) whenever a piece is added or taken: what a cache of anything computed
+    /// from the pieces keys on (the hammer's ghost, #2429). Only <c>Structures</c> changes <see cref="Pieces"/>.
+    /// </summary>
+    public int Rev { get; private set; } = Fresh();
+    private static int _rev;
+    private static int Fresh() => System.Threading.Interlocked.Increment(ref _rev);
+    public void Touch() => Rev = Fresh();
+
+    private IReadOnlyCollection<Piece>? _grid;
+    private int _gridRev = -1;
+
+    /// <summary>The pieces as a list, built again only when they changed (aim reads it every frame).</summary>
+    public IReadOnlyCollection<Piece> Grid
+    {
+        get
+        {
+            if (_gridRev != Rev || _grid == null) { _grid = Pieces.Values.Select(p => p.Piece).ToList(); _gridRev = Rev; }
+            return _grid;
+        }
+    }
 }
 
 /// <summary>A piece as placed: who built it, the damage it has taken, and when (server clock) it went up.</summary>
@@ -83,7 +103,18 @@ public partial class Structures : Node
     public Action<Vector3, List<ItemStack>>? Rubble { get; set; }
     public const float RubbleShare = 0.4f;
 
+    /// <summary>
+    /// Client: the name the server calls this player, which is what the pieces carry as their owner (the server deduplicates and
+    /// sanitises the name asked for), or "local" offline, where every piece is. Null while it is not known yet: take-back mode (#2434)
+    /// then leaves the decision to the server.
+    /// </summary>
+    public string? MyName =>
+        !Online ? "local" : GetParent()?.GetNodeOrNull<ChatManager>(ChatManager.NodeName) is { } chat
+        && chat.TagNames.TryGetValue(Multiplayer.GetUniqueId(), out var name) ? name : null;
+
     public IReadOnlyDictionary<long, Structure> All => _structures;
+    /// <summary>What is drawn of them (null on a server).</summary>
+    public StructureVisuals? Visuals => _visuals;
     public WorldOrigin Origin => _origin;
 
     /// <summary>A piece went up, came down or changed (client): the build tool redraws its ghost from this.</summary>
@@ -171,12 +202,34 @@ public partial class Structures : Node
         s.WorldTransform(_origin) * (LocalTransform(p) * new Vector3(0, BuildGrid.Storey * 0.5f, 0));
 
     /// <summary>
+    /// How far <paramref name="from"/> is from the nearest of a piece's cells, in this peer's world: corner stairs are three
+    /// cells, any of which may be the one looked at.
+    /// </summary>
+    public float DistanceTo(Structure s, Piece p, Vector3 from)
+    {
+        var frame = s.WorldTransform(_origin);
+        float best = (frame * (LocalTransform(p) * new Vector3(0, BuildGrid.Storey * 0.5f, 0))).DistanceTo(from);
+        if (!BuildGrid.IsCorner(p.Kind)) return best;
+        Span<Slot> slots = stackalloc Slot[BuildGrid.MaxSlots];
+        BuildGrid.Slots(p, slots);
+        for (int i = 1; i < 3; i++) best = Mathf.Min(best, (frame * CellMiddle(slots[i])).DistanceTo(from));
+        return best;
+    }
+
+    /// <summary>The middle of a cell in its structure's own space.</summary>
+    private static Vector3 CellMiddle(Slot c) =>
+        new((c.X + 0.5f) * BuildGrid.Cell, (c.Y + 0.5f) * BuildGrid.Storey, (c.Z + 0.5f) * BuildGrid.Cell);
+
+    /// <summary>
     /// The middle of a piece in LV95: what the server measures reach to, against the position the
     /// player published (#185: the server's own world floats mean little far from its origin).
     /// </summary>
-    public static GlobalPos CentreGlobal(Structure s, Piece p)
+    public static GlobalPos CentreGlobal(Structure s, Piece p) =>
+        Global(s, LocalTransform(p) * new Vector3(0, BuildGrid.Storey * 0.5f, 0));
+
+    private static GlobalPos Global(Structure s, Vector3 inStructure)
     {
-        var local = new Basis(Vector3.Up, s.Yaw) * (LocalTransform(p) * new Vector3(0, BuildGrid.Storey * 0.5f, 0));
+        var local = new Basis(Vector3.Up, s.Yaw) * inStructure;
         return GlobalPos.FromLv95(s.E + local.X, s.N - local.Z, s.Altitude + local.Y);   // world Z points south
     }
 
@@ -330,9 +383,14 @@ public partial class Structures : Node
         _visuals?.AddStructure(s);
     }
 
+    /// <summary>Client: counts every piece that went up or came down here (the hammer's held aim is dropped on a change).</summary>
+    public int Revision { get; private set; }
+
     private void PutPiece(Structure s, Placed p, bool live)
     {
         s.Pieces[p.Piece.Slot] = p;
+        s.Touch();
+        Revision++;
         _visuals?.AddPiece(s, p, live);
         Changed?.Invoke();
     }
@@ -340,6 +398,8 @@ public partial class Structures : Node
     private void DropPiece(Structure s, Slot slot, bool broken)
     {
         if (!s.Pieces.Remove(slot, out var p)) return;
+        s.Touch();
+        Revision++;
         _visuals?.RemovePiece(s, p, broken);
     }
 
@@ -544,7 +604,7 @@ public partial class Structures : Node
         Structure? s = null;
         string? refused =
             piece is not { } p ? "Unknown piece."
-            : Math.Abs(p.Slot.X) > MaxCells || Math.Abs(p.Slot.Z) > MaxCells || p.Slot.Y < MinStorey || p.Slot.Y > MaxStorey ? "Too far from the rest of it."
+            : OutOfGrid(p) ? "Too far from the rest of it."
             : structure != 0 && !_structures.TryGetValue(structure, out s) ? "That structure is gone."
             : structure == 0 && (!double.IsFinite(e) || !double.IsFinite(n) || !double.IsFinite(alt) || !float.IsFinite(yaw)) ? "Bad position."
             : s != null && s.Match != match ? (match ? "Not on something built outside the match." : "Not on something built in a match.")
@@ -591,7 +651,7 @@ public partial class Structures : Node
         string? refused = !_structures.TryGetValue(structure, out var s) || !s.Pieces.TryGetValue(slot, out p) ? "It is not there any more."
             : OwnerId(peer) is not { } me ? UnprovenMessage
             : p.Owner != me ? "That is not yours."
-            : !InReach(peer, CentreGlobal(s, p.Piece)) ? "Too far away."
+            : !InReach(peer, s, p.Piece) ? "Too far away."
             : null;
         if (refused != null)
         {
@@ -610,7 +670,7 @@ public partial class Structures : Node
         if (def == null || !float.IsFinite(damage) || damage <= 0 || damage > def.MaxHit) return;
         // offline there is no match: whoever plays alone may break a match structure (the prefab probe)
         bool may = s.Match ? !Online || PeerInMatch(peer) : (OwnerId(peer) is { } me && p.Owner == me) || Combat.PvpRules.Enabled;
-        if (!may || !InReach(peer, CentreGlobal(s, p.Piece), def.Range + 8f)) return;
+        if (!may || !InReach(peer, s, p.Piece, def.Range + 8f)) return;
 
         p.Damage += damage;
         if (p.Hp(Now) > 0)
@@ -659,10 +719,31 @@ public partial class Structures : Node
         GD.Print($"[build] {(pickedUp ? "picked up" : "broke")} {slot} on #{s.Id}, {fallen.Count} fell");
     }
 
+    /// <summary>Any cell of the piece past the grid's limits: every one it takes, not only its own.</summary>
+    private static bool OutOfGrid(Piece p)
+    {
+        Span<Slot> slots = stackalloc Slot[BuildGrid.MaxSlots];
+        int n = BuildGrid.Slots(p, slots);
+        foreach (var c in slots[..n])
+            if (Math.Abs(c.X) > MaxCells || Math.Abs(c.Z) > MaxCells || c.Y < MinStorey || c.Y > MaxStorey) return true;
+        return false;
+    }
+
     /// <summary>A grounded piece's foot is near the terrain, where this server has it; elsewhere the builder is trusted.</summary>
     private bool GroundOk(Structure s, Piece p)
     {
-        var foot = s.WorldTransform(_origin) * LocalTransform(p).Origin;
+        var frame = s.WorldTransform(_origin);
+        if (!FootOk(frame * LocalTransform(p).Origin)) return false;
+        if (!BuildGrid.IsCorner(p.Kind)) return true;
+        Span<Slot> slots = stackalloc Slot[BuildGrid.MaxSlots];
+        BuildGrid.Slots(p, slots);
+        for (int i = 1; i < 3; i++)
+            if (!FootOk(frame * (CellMiddle(slots[i]) - new Vector3(0, BuildGrid.Storey * 0.5f, 0)))) return false;
+        return true;
+    }
+
+    private bool FootOk(Vector3 foot)
+    {
         if (GroundAt?.Invoke(foot) is not { } ground) return true;
         float gap = foot.Y - ground;
         return gap > -BuildGrid.Storey && gap < BuildGrid.StiltMax + 1f;
@@ -679,6 +760,16 @@ public partial class Structures : Node
         if (!Online) return true;
         if (GetNodeOrNull<Player.FootPlayer>("../Players/" + peer) is not { } body) return false;
         return body.Global.DistanceTo(at) <= reach;
+    }
+
+    /// <summary>Within reach of the nearest cell of a piece that stands (taking it back, hitting it).</summary>
+    private bool InReach(long peer, Structure s, Piece p, float reach = Reach)
+    {
+        if (InReach(peer, CentreGlobal(s, p), reach)) return true;
+        if (!BuildGrid.IsCorner(p.Kind)) return false;
+        Span<Slot> slots = stackalloc Slot[BuildGrid.MaxSlots];
+        BuildGrid.Slots(p, slots);
+        return InReach(peer, Global(s, CellMiddle(slots[1])), reach) || InReach(peer, Global(s, CellMiddle(slots[2])), reach);
     }
 
     // ---- persistence (free roam only) -----------------------------------------------------------
@@ -721,6 +812,7 @@ public partial class Structures : Node
     private void Load(string path)
     {
         _storePath = ProjectSettings.GlobalizePath(Core.WorldChoice.SavePath(path));
+        SaveQueue.Flush();   // a world left and loaded again in one run: its last save first
         JsonStore.Read(_storePath, json =>
         {
             var root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new System.Text.Json.JsonException("not an object");
@@ -804,7 +896,8 @@ public partial class Structures : Node
                     }).ToList(),
                 }).ToList(),
             };
-            JsonStore.Save(_storePath, store, JsonStore.Indented);
+            // written by the background writer: a busy disk held a frame for seconds (#3110). Flushed on quit (Main).
+            JsonStore.SaveAsync(_storePath, store, JsonStore.Indented, e => GD.PushError($"[build] saving: {e.Message}"));
         }
         catch (Exception ex) { GD.PushError($"[build] saving: {ex.Message}"); }
     }
