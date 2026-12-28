@@ -3,6 +3,15 @@
 - **The dressing** (`src/Terrain/EstateEntrance.cs`): fixed glass beside and over a stairwell's door, a bell panel, letterboxes.
   The door, its step, the canopy and the plinth stay in the building mesh (`BuildingMeshBuilder.Estate.cs`); this is a shared
   mesh per `Shape` (`StopFurniture.Part` boxes), with no collision, that leaves the door's opening free.
+- **One property switches it all on:** `DoorSpot.Entrance` (a `Shape`, null on every other door). It glazes the shut leaf in the
+  mesh (`AppendDoor`), adds the wall panel, and moves the house number over the bells (`StreetSignBuilder.DoorOf`,
+  `SignDoor.NumberAt`). The leaf that swings is `DoorLeaf.Create(..., glazed: true)`: the ordinary leaf's size, hinge and
+  collision, only its mesh differs. Placing must pass it through the layout's entrance to `InteriorManager`.
+- **The wall panel** (`AppendEntrancePanel`, in the building mesh, so no window vanishes as one walks up): the shader's window
+  grid knows no doors, so the panel runs on past every window it touches, folded shutters included (usually one or two, three
+  at the very worst). Its window sizes (`GlassLo`, `ShutterLo`, `WindowHead`) are copies of building.gdshaderinc's `wlo`, `whi`.
+- **The door's glass is tinted for the building's material** (`PaneOnBuilding`), which draws the same colour greener than the
+  dressing's; measured in Cartoon by day.
 - **Not placed in the world yet**: it is in the model viewer only (Terrain > Estate entrance). Placing it is the next step of #3145.
 - **Shapes:** letterboxes on one side of the door, side glass and bells on the other, mirrored or not; without room for the
   letterboxes they stay in the lobby (`Boxes` 0), without room for the glass the bells stand beside the door.
