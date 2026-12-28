@@ -880,9 +880,12 @@ public static class CorePlanner
     /// it pushes their mouths out no farther than the junction's other corners do. Out at its nose (a drive's two legs leaving 7
     /// degrees apart: 39 m) the core paved the space between the legs and the street arm with them, 1,106 m² where today's caps
     /// paved 635. A gore between any other two arms (a slip road, a ramp) keeps its nose.
+    /// (#3241) The same where either side is a service lane or a drive aisle (<see cref="ArmPlan.Lane"/>): one beside an arterial
+    /// pushed every mouth of Wharncliffe Rd S x Southdale Rd out to 40 m, the crosswalks with them. It joins like a driveway.
     /// </summary>
     private static bool LoopGore(JunctionPlan jp, List<ArmPlan> arms, Dictionary<int, int> index, CoreCorner corner) =>
-        jp.SlabGuards && corner.Shape == CornerShape.Gore && arms[index[corner.ArmA]].LoopPartner == corner.ArmB;
+        jp.SlabGuards && corner.Shape == CornerShape.Gore
+        && (arms[index[corner.ArmA]].LoopPartner == corner.ArmB || arms[index[corner.ArmA]].Lane || arms[index[corner.ArmB]].Lane);
 
     private static List<CoreCorner> Corners(List<ArmPlan> arms, Frame[] frames, List<Connector> connectors, Dictionary<int, int> index,
         Func<Vec2, bool>? blocked, bool mouthCap, bool narrow = true, Func<int, bool>? held = null)

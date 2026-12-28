@@ -139,7 +139,7 @@ public static partial class TileRewriter
                     KeepsStreet = deck,
                     Arm = i, LinkId = arm.LinkId, EdgeLines = Meshing.PaintEmitter.OneWayEdgeLines(so.Segment), AtEnd = atEnd, Heading = junction.Arms[i].OutwardHeading, Normal = normal, Wants = wants,
                     Wanted = wantedSection, Mouth = wantedSection, Length = SegmentLength(so.Segment), StreetLength = SegmentLength(so.Segment), Exit = need?.Exit ?? -1,
-                    Major = info.Class <= RoadClass.Major, Axis = AxisOf(net.Links[arm.LinkId], atEnd), OldTrim = junction.Arms[i].Trim,
+                    Major = info.Class <= RoadClass.Major, Lane = info.Class == RoadClass.Lane, Axis = AxisOf(net.Links[arm.LinkId], atEnd), OldTrim = junction.Arms[i].Trim,
                     Reach = Math.Min(ReachOf(net, net.Links[arm.LinkId], atEnd, out bool inner), JoinHold(net, AxisOf(net.Links[arm.LinkId], atEnd), arm.LinkId, atEnd, capOf)),
                     // (none on a street inside the lights or to a junction under 30 m: their ends draw no crosswalk of their own)
                     CrossingHold = inner || Internal(net.Links[arm.LinkId], junction, signalNodes) ? double.MaxValue : CrossingHold(junction, i, net, crossings, atCrossings),
@@ -586,7 +586,7 @@ public static partial class TileRewriter
     public static bool TakenApart(JunctionPlan jp, double plainArea) => jp.Merged is { Ring: null } && PlainSlab(jp, plainArea);
 
     /// <summary>Gores in written cores where the profile guards against slabs, and of them those between a loop's two legs (#3201).</summary>
-    public static int GoresWritten, LoopGoresWritten;
+    public static int GoresWritten, LoopGoresWritten, LaneGoresWritten;
     /// <summary>Cores failing their checks when written (a ring as laid, any other plain or as today's cap): a count (#3019).</summary>
     public static int FailingWritten;
 

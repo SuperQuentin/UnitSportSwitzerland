@@ -288,6 +288,7 @@ public static partial class TileRewriter
             foreach (var c in written.Corners.Where(c => c.Shape == CornerShape.Gore))
             {
                 Interlocked.Increment(ref GoresWritten);
+                if (jp.Arms.Any(a => (a.Arm == c.ArmA || a.Arm == c.ArmB) && a.Lane)) Interlocked.Increment(ref LaneGoresWritten);
                 if (jp.Arms.FirstOrDefault(a => a.Arm == c.ArmA)?.LoopPartner == c.ArmB)
                 {
                     Interlocked.Increment(ref LoopGoresWritten);

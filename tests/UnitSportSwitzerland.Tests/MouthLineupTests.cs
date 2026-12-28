@@ -111,7 +111,7 @@ public sealed class MouthLineupTests
     /// 42.981909,-81.244805). <paramref name="partners"/>: the legs know each other as one loop; else they stand for any two arms
     /// leaving together (a slip road beside its street).
     /// </summary>
-    private static JunctionPlan Loop(bool guards, bool partners, double apart = 7, bool round = false)
+    private static JunctionPlan Loop(bool guards, bool partners, double apart = 7, bool round = false, bool lane = false)
     {
         var centre = new Vec2(2600000, 1200000);
         var jp = new JunctionPlan { Node = 1, Centre = centre, Lights = false, SlabGuards = guards };
@@ -123,7 +123,7 @@ public sealed class MouthLineupTests
             var moves = i == 0 ? SignalMoves.Through | SignalMoves.Left : SignalMoves.Through | (round ? (i == 1 ? SignalMoves.Left : SignalMoves.Right) : SignalMoves.None);
             var wants = new ArmWants(false, moves, SignalMoves.None, [], null, [], false, false);
             var mouth = MouthPlanner.Wanted(normal, wants);
-            var arm = new ArmPlan { Arm = i, LinkId = i, Heading = headings[i], Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth, Axis = ArmAxis.Straight(centre, headings[i]) };
+            var arm = new ArmPlan { Arm = i, LinkId = i, Heading = headings[i], Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth, Axis = ArmAxis.Straight(centre, headings[i]), Lane = lane && i == 2 };
             if (i == 0) { arm.Toward[SignalMoves.Through] = 1; arm.Toward[SignalMoves.Left] = 2; }
             else arm.Toward[SignalMoves.Through] = 0;
             // (a turn from one leg into the other: round the loop and back)
@@ -170,5 +170,25 @@ public sealed class MouthLineupTests
         Assert.True(Round(any), Show());
         Assert.False(Round(loop), Show());
         Assert.True(Legs(loop) < Legs(any), Show());
+    }
+
+    /// <summary>
+    /// #3241: a service lane leaving beside an arterial, a few degrees off it (London's Wharncliffe Rd S x Southdale Rd: one into
+    /// each corner lot). The gore between them pushed both mouths out to <c>MostMouth</c>, every other arm's after them, and the
+    /// crosswalks with them. Beside a service lane, where the profile guards against slabs, it pushes no mouth out; a Swiss
+    /// junction keeps it.
+    /// </summary>
+    [Fact]
+    public void The_gore_beside_a_service_lane_pushes_no_mouth_out()
+    {
+        var nose = CorePlanner.Plan(Loop(guards: true, partners: false));
+        var swiss = CorePlanner.Plan(Loop(guards: false, partners: false, lane: true));
+        var lane = CorePlanner.Plan(Loop(guards: true, partners: false, lane: true));
+        static double Out(JunctionCore c) => c.Mouths.Where(m => m.Arm > 0).Max(m => m.Station);
+        string Show() => $"lane {lane.Area:0} m², mouths to {Out(lane):0.0} m; any gore {nose.Area:0} m², to {Out(nose):0.0} m; Swiss {swiss.Area:0} m²";
+        Assert.True(Out(nose) > 25, Show());
+        Assert.Equal(nose.Area, swiss.Area, 1);
+        Assert.True(Out(lane) < Out(nose) / 2, Show());
+        Assert.True(lane.Area < nose.Area * 0.6, Show());
     }
 }

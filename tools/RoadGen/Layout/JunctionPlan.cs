@@ -131,6 +131,11 @@ public sealed class ArmPlan
     public bool ReleaseHold { get; set; }
     /// <summary>A Major road (or bigger): a turn between two of them is laid for a truck (<see cref="CorePlanner.TruckInner"/>) where it fits untouched.</summary>
     public bool Major { get; init; }
+    /// <summary>
+    /// (#3241) Its road is a service lane or a drive aisle (<see cref="RoadClass.Lane"/>): it joins the junction like a driveway,
+    /// and a gore beside it pushes no mouth out (<c>CorePlanner.LoopGore</c>).
+    /// </summary>
+    public bool Lane { get; init; }
     /// <summary>Its transition from the mouth out (step 4), shared with the arm at the street's far end where both are one; null where nothing changes.</summary>
     public Transition? Transition { get; set; }
     /// <summary>
