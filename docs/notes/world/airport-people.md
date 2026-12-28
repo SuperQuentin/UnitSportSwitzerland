@@ -81,4 +81,4 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   and 95 % at most 3 ms (hall and buses together), any single one 8. Slow frames are listed with both clocks, the collections since the frame before and the step's parts;
   who stands astray is named. 28 Dec 2026, headless, loaded PC: the fullest places of Zurich and Geneva 0.20 to 0.34 ms, 95 % up to 1.03, worst 3.09, while the wall clock
   read up to 675 ms; no collection in a slow frame. Taking up the next two hours was one of 8.9 ms
-  at Geneva, 15 min before they begin: its flights are gathered over some frames, and the fingerprint is summed on the worker (#3251). Zurich's buses (97 flights, 171 trips, 62 on their feet at once, 31 on stairs) 0.13 ms; with the hall 0.40, 95 % 1.19.
+  at Geneva, 15 min before they begin: the flights, from a book of the worker's own (`AirportFlights.Maker`), and the fingerprint are worked out aside too (#3251). Zurich's buses (97 flights, 171 trips, 62 on their feet at once, 31 on stairs) 0.13 ms; with the hall 0.40, 95 % 1.19.

@@ -210,7 +210,6 @@ public partial class TerminalPeople : Node3D
             _select = 0;
             GD.Print($"[airport people] {_plan.Key} {day:yyyy-MM-dd} part {part}: {_crowd.People.Length} people, {_crowd.Props.Length} things, crowd {_crowd.Fingerprint():x16}");
         }
-        if (_gathering != null) { Gather(0.5); return; }
         if (_job != null) return;
         // this part first, then the one after it
         if (_crowd == null || _key != want) Make(want);
@@ -221,44 +220,24 @@ public partial class TerminalPeople : Node3D
         }
     }
 
-    /// <summary>What a part of the day is made from, gathered over some frames (#3251): the book is this thread's, and in one go a big airport's took 8 ms.</summary>
-    private sealed class Gathered
+    /// <summary>A part of the day, wholly aside (#3251): its flights too, from a book of the worker's own. A big airport's in one go was a frame of 9 to 33 ms.</summary>
+    private void Make((DateTime Day, int Part, FlightPlanBook Book) key)
     {
-        public List<Flight> All = [];
-        public Dictionary<string, Flight> By = [];
-        public int Next = -1;
-        public readonly List<CrowdFlight> Mine = [];
-    }
-    private Gathered? _gathering;
-
-    private void Make((DateTime Day, int Part, FlightPlanBook Book) key) => (_making, _gathering) = (key, new Gathered());
-
-    private void Gather(double budgetMs)
-    {
-        var (key, g) = (_making, _gathering!);
+        if (AirportFlights.Maker(key.Book.Airport.Icao) is not { } own) return;
+        _making = key;
+        var (places, plan, ways, day) = (_places!, _plan, _building.Shape.Ways, key.Day);
         int from = key.Part * CrowdPlan.Length, to = from + CrowdPlan.Length;
-        if (g.Next < 0)
-        {
-            g.All = key.Book.Between(key.Day.AddHours(-CrowdPlan.HoursBefore), key.Day.AddMilliseconds(to).AddHours(CrowdPlan.HoursAfter));
-            foreach (var f in g.All) g.By[f.Id] = f;
-            g.Next = 0;
-            return;
-        }
-        long began = Stopwatch.GetTimestamp();
-        while (g.Next < g.All.Count)
-        {
-            var f = g.All[g.Next++];
-            // (who goes by bus goes when the bus does)
-            var came = !f.Arrives && f.Turn is { } turn && !(f.Stand is { } at && _building.Shape.Ways.TryGetValue(at, out var its) && its.Way == ApronWay.Bus)
-                ? g.By.GetValueOrDefault(turn) ?? key.Book.Find(turn, f.Blocks) : null;
-            if (CrowdFlight.Of(f, _plan, key.Day, gate => _building.Shape.Ways.TryGetValue(_plan.Gates[gate].Stand, out var way) ? way.Later : 0, came) is { } mine) g.Mine.Add(mine);
-            if (Stopwatch.GetElapsedTime(began).TotalMilliseconds > budgetMs) return;
-        }
-        _gathering = null;
-        var places = _places!;
         _job = TerminalBuilding.Aside(() =>
         {
-            var made = CrowdPlan.Of(places, g.Mine, from, to);
+            var book = own();
+            var flights = new List<CrowdFlight>();
+            foreach (var f in book.Between(day.AddHours(-CrowdPlan.HoursBefore), day.AddMilliseconds(to).AddHours(CrowdPlan.HoursAfter)))
+            {
+                // (who goes by bus goes when the bus does)
+                var came = !f.Arrives && f.Turn is { } turn && !(f.Stand is { } at && ways.TryGetValue(at, out var its) && its.Way == ApronWay.Bus) ? book.Find(turn, f.Blocks) : null;
+                if (CrowdFlight.Of(f, plan, day, g => ways.TryGetValue(plan.Gates[g].Stand, out var way) ? way.Later : 0, came) is { } mine) flights.Add(mine);
+            }
+            var made = CrowdPlan.Of(places, flights, from, to);
             made.Fingerprint();   // summed up here, not where it is shown
             return made;
         });
