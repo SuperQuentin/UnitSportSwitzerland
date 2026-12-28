@@ -1038,6 +1038,10 @@ src/World/AirportSites   net    tools/airportsitesnetcheck.sh
 src/Airports/Building/AirportTerminals net tools/airportsitesnetcheck.sh
 tools/TerrainFormat/Airports/AirportSite net tools/airportsitesnetcheck.sh
 tools/airportsitesnetche net    tools/airportsitesnetcheck.sh
+# a player whose map is not the server's is told so (#3187)
+src/World/MapNotice      net    tools/mapnoticecheck.sh
+src/Terrain/Leaves/MapDifference net tools/mapnoticecheck.sh
+tools/mapnoticecheck     net    tools/mapnoticecheck.sh
 src/Player/Airliner      net    tools/airlinernetcheck.sh
 src/Avatar/AirlinerRig   net    tools/airlinernetcheck.sh
 src/Avatar/A320Deck      net    tools/airlinernetcheck.sh
@@ -1170,6 +1174,15 @@ src/Avatar/HeavyRig       quick  --tippercheck mixer --world flat --systems phys
 src/Player/FootPlayer.Hea quick  --tippercheck tipper --world flat --systems physics,ui
 src/Player/Truck.cs       net    tools/excavatornetcheck.sh
 src/Avatar/HeavyRig       net    tools/excavatornetcheck.sh
+# #3163: the airport vehicles one drives: water, plough blade, wrecks put out (flat), and seen from a second peer
+src/Player/AirfieldVehicle quick --airfieldvehicles --world flat --systems physics,ui
+src/Player/FootPlayer.Air quick  --airfieldvehicles --world flat --systems physics,ui
+src/Airports/Ramp/World/Drive quick --airfieldvehicles --world flat --systems physics,ui
+src/Airports/Ramp/WaterAim quick --airfieldvehicles --world flat --systems physics,ui
+src/Player/AirfieldVehicle net   tools/airfieldvehiclenetcheck.sh
+src/Player/FootPlayer.Air net    tools/airfieldvehiclenetcheck.sh
+src/Airports/Ramp/World/Drive net tools/airfieldvehiclenetcheck.sh
+src/Airports/Ramp/World/AirRamp.Spares net tools/airfieldsparenetcheck.sh
 # #614: the telehandler: three steering modes and the boom (flat), and from a second peer (the excavator's script)
 src/Player/Telehandler    quick  --telehandlercheck --world flat --systems physics,ui
 src/Avatar/Telehandler    quick  --telehandlercheck --world flat --systems physics,ui

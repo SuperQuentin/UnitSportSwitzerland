@@ -119,7 +119,8 @@ public partial class ObjectContainers : Node
         }
         GD.Print($"[containers] {filed} asleep in {_book.FiledTiles.Count} tiles ({_dir})");
 
-        _vehicles.Keeps = v => v.Oid != 0 && !v.OnRails && !v.Name.ToString().StartsWith(Airports.Traffic.AirTraffic.StairsPrefix, StringComparison.Ordinal) && !v.Name.ToString().StartsWith(BattleRoyale.BrLoot.VehiclePrefix, StringComparison.Ordinal);
+        _vehicles.Keeps = v => v.Oid != 0 && !v.OnRails && !v.Name.ToString().StartsWith(Airports.Traffic.AirTraffic.StairsPrefix, StringComparison.Ordinal) && !v.Name.ToString().StartsWith(BattleRoyale.BrLoot.VehiclePrefix, StringComparison.Ordinal)
+            && !Airports.Ramp.AirRamp.LeftSpare(v.Kind, v.Name);
         _vehicles.Filed = _book.IsFiled;
         _vehicles.Removing = v => Removed(v.Oid, v.Name);
         _items.Keeps = i => i.Oid != 0 && !i.Proxy;

@@ -2842,3 +2842,10 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 - [ ] Park a car, walk away, open the map (also the phone's): the car sign is there; click it and press Track: the compass leads back. Is the sign clear at a glance?
 - [ ] Land at an airport with a car rental and follow the signs from customs to it
 - [ ] With a ticket for a flight that gets late: the new time comes as one message, and reading the pass shows both times
+
+## Airport vehicles one can drive ([#3163](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3163), PR [#3168](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3168))
+
+- [ ] At Geneva, find the four spare vehicles by the fire station, get into each and drive → each feels its size: the tender heavy but quick, the tractor slow and nimble, the car a car
+- [ ] In the crash tender hold N (pad: X) and look around, then at a wreck → the water follows the look, sounds right near and far, and the wreck goes out after some seconds
+- [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
+- [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach

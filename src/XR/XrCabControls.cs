@@ -105,7 +105,7 @@ internal sealed partial class XrCabControls : Node3D
         {
             Truck t when p.InCockpit => (t.EffectiveMode is HeavyShift.HPattern or HeavyShift.HPatternSplitter ? "truck-h" : "truck-seq")
                                         // a farm machine (#494) has the bus's two pokes: kneel lowers its implement, destination its auger or delivery
-                                        + (t.IsBus || t.Spec.Farm ? "-bus" : "") + (t.Spec.Body is TruckBody.Tipper or TruckBody.Mixer ? "-work" : ""),
+                                        + (t.IsBus || t.Spec.Farm ? "-bus" : "") + (t.Spec.Body is TruckBody.Tipper or TruckBody.Mixer or TruckBody.Blade ? "-work" : t.Spec.Body == TruckBody.Monitor ? "-water" : ""),
             Car when p.InCockpit => "car",
             // a train's cab (#71): the controller lever, the reverser, the emergency button, the doors and the horn on the desk
             Train when p.InCockpit => "train",
@@ -143,6 +143,9 @@ internal sealed partial class XrCabControls : Node3D
             // a tipper's body or a mixer's discharge (#613): the destination poke, where a bus has it
             if (context.EndsWith("-work"))
                 Add(Kind.Poke, new(-0.18f, -0.32f, -0.5f), plus: PlayerInput.Destination);
+            // a fire engine's monitor stick (#3163) on the console right of the seat: gripped and pulled back it sprays, where the head looks
+            if (context.EndsWith("-water"))
+                Add(Kind.Hold, new(0.42f, -0.42f, -0.4f), Vector3.Back, PlayerInput.Destination, null);
             if (context.EndsWith("-bus"))
             {
                 Add(Kind.Poke, new(-0.28f, -0.32f, -0.5f), plus: PlayerInput.Kneel);

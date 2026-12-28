@@ -514,6 +514,26 @@ public class JunctionPlannerTests(JunctionPlannerFixture region) : IClassFixture
         Assert.Equal(mouthB.CarriagewayWidth, t.At(60).CarriagewayWidth, 3);
     }
 
+    [Theory]
+    [InlineData(64, new double[] { 40, 30, 20 })]
+    [InlineData(44, new double[] { 24, 20 })]
+    public void A_pocket_merged_with_the_exit_beyond_tries_the_shorter_storages_too(double length, double[] storages)
+    {
+        // #3157: a merged pocket (#325) had one size, the longest the street allows; where the room narrowed short of it the fit
+        // could not shorten it and dropped it. Now the rule's shorter storages follow, longest first.
+        var a = PocketArm(taper: 0, storage: 0);
+        a.Openings.Clear();
+        var normalB = Section.Normal(Street(), 9f, junctionAtEnd: false);
+        var wantsB = new ArmWants(false, AllMoves, SignalMoves.None, [], null, [], false, false);
+        var mouthB = MouthPlanner.WithExitHatch(normalB, a.Mouth.Strips.Where(x => x.Id == MouthPlanner.LeftPocketId).Sum(x => x.Width));
+        var b = new ArmPlan { Arm = 0, LinkId = 1, AtEnd = false, Heading = Math.PI, Normal = normalB, Wants = wantsB, Wanted = mouthB, Mouth = mouthB, Length = length };
+        a.Length = length;
+        UnitSport.Tools.RoadGen.Rewrite.TileRewriter.Lengths(new JunctionPlan { Node = 1, Centre = default, Lights = false, Arms = { a } }, x => x == a ? b : null);
+        Assert.Same(b, a.MergedWith);
+        Assert.Equal(storages, a.Sizes.Select(z => z.Single(o => o.Id == MouthPlanner.LeftPocketId).Storage));
+        Assert.All(a.Sizes, z => Assert.All(z, o => Assert.Equal(0, o.Taper)));
+    }
+
     [Fact]
     public void An_ordinary_segment_has_one_section_all_along_and_a_transition_its_strips_at_every_point()
     {

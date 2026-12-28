@@ -311,6 +311,8 @@ public partial class ControlsHelp : CanvasLayer
             new("Bus: destination display", PlayerInput.Destination),
             new("Tipper: tip the body up / down (stopped)", PlayerInput.Destination),
             new("Mixer: discharge / stop (stopped; the drum turns while the engine runs)", PlayerInput.Destination),
+            new("Airport crash tender: spray where you look (hold)", Keys: "{destination}", Pad: "{car_door}"),
+            new("Runway plough: blade down / up", Keys: "{destination}", Pad: "{car_door}"),
         }),
         ("Farm machines", new Row[]
         {
