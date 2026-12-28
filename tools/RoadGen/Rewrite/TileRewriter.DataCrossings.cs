@@ -22,6 +22,9 @@ public static partial class TileRewriter
     /// where two merged dual carriageways cross, the node is the middle of their median (#2492), well inside the junction.
     /// </summary>
     private const double CrossingReach = 30.0;
+    /// <summary>The deepest mouth a far junction may have on a street (a lit core's let go past its crossing: about 38 m), for how
+    /// far an arm reads its street to see the junction at its far end (#3313).</summary>
+    private const double FarMouthMost = 40.0;
     /// <summary>A crossing whose node lies within this of the mouth is drawn at the kerb ends; further out, where the node is.</summary>
     private const double CrossingAtKerb = 6.0;
 
@@ -206,7 +209,11 @@ public static partial class TileRewriter
             // the arm's street (#2876): its link, then on through the plain nodes where only two links meet (an OSM way split where
             // nothing joins: a way's end, a tag changing) to the next junction. London's signals spread over several nodes left an
             // arm a link of a few metres, and its crossing lay on the next one, which no junction read
-            var street = Street(net, a.LinkId, nearEnd, near.Mouth + CrossingReach);
+            // read on as far as the far end's own reach can meet this one's (#3313), so that both ends read the same street and their
+            // tests mirror: read only to this end's reach, a street running on through a plain node looked open, nobody at its far end
+            // (Wellington Rd, London: the unlit junction 61 m out drew the lights' signalled crossing, 30 m from its mouth, inside
+            // the lights' core); the crossings themselves still count only within CrossingReach of this mouth
+            var street = Street(net, a.LinkId, nearEnd, near.Mouth + 2 * CrossingReach + FarMouthMost);
             double total = street[^1].Offset + LinkLength(net.Links[street[^1].LinkId]);
             var (lastId, lastNear, _) = street[^1];
             var lastFar = lastNear == LinkEnd.End ? LinkEnd.Start : LinkEnd.End;
