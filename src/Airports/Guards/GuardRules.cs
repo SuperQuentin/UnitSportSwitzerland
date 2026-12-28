@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Airports.Passenger;
+using UnitSport.Airports.People;
 using UnitSport.Airports.Terminal;
 
 namespace UnitSport.Airports.Guards;
@@ -64,15 +65,19 @@ public static class GuardRules
 
     // ---- who sees, and the ways -------------------------------------------------------------------------------------------------
 
-    /// <summary>Where staff stands that calls a guard: desks, lanes, booths and gates.</summary>
-    public static IEnumerable<TerminalAnchor> Eyes(TerminalPlan plan) => plan.Anchors.Where(a => a.Kind is AnchorKind.Lane or AnchorKind.PassportBooth
-        or AnchorKind.GateDesk or AnchorKind.InfoDesk or AnchorKind.Desk or AnchorKind.TicketDesk or AnchorKind.RentalDesk or AnchorKind.CustomsBench);
+    /// <summary>
+    /// Where staff stands that calls a guard at a moment, by the clock the flights' times are in: a counter without anybody sees nothing (#3224).
+    /// Without a timetable the controls and the counters open all day.
+    /// </summary>
+    public static IEnumerable<TerminalAnchor> Eyes(TerminalPlan plan, IReadOnlyList<CrowdFlight>? flights, int t = 0) => plan.Anchors.Where(a => flights != null
+        ? StaffHours.There(plan, a, flights, t)
+        : a.Kind is AnchorKind.Lane or AnchorKind.PassportBooth or AnchorKind.InfoDesk or AnchorKind.TicketDesk or AnchorKind.RentalDesk);
 
     /// <summary>Whether any staff sees a place: in the building by a free line, on the apron from the doors to it.</summary>
-    public static bool Seen(TerminalPlan plan, TerminalWalk walk, int level, Vector2 at, bool outside)
+    public static bool Seen(TerminalPlan plan, TerminalWalk walk, IEnumerable<TerminalAnchor> eyes, int level, Vector2 at, bool outside)
     {
         if (outside) return ApronDoor(plan, at) is { } d && d.At.DistanceTo(at) < ApronSightM;
-        foreach (var e in Eyes(plan))
+        foreach (var e in eyes)
             if (e.Level == level && e.At.DistanceSquaredTo(at) < SightM * SightM && walk.Sees(level, e.Frame.Out(new Vector2(0, e.D / 2 + 0.6f)), at)) return true;
         return false;
     }

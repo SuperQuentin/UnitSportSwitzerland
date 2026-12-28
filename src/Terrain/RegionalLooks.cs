@@ -127,10 +127,13 @@ public static class RegionalLooks
     /// </summary>
     public static bool Dressed(RegionalLook look) => look >= RegionalLook.VaudFarm;
 
-    /// <summary>S1's settlement class at a building's footprint middle (the tile's map, computed once per tile).</summary>
+    /// <summary>
+    /// S1's settlement class at a building's footprint middle (the tile's map, computed once per tile); a wing of a building in
+    /// several solids reads it at its largest wing's (<see cref="BuildingPlace.LeaderOf"/>, #3161).
+    /// </summary>
     public static SettlementClass PlaceOf(BuildingTile tile, Building b)
     {
-        var (x, z, _) = SettlementMap.Footprint(b);
+        var (x, z, _) = SettlementMap.Footprint(BuildingPlace.LeaderOf(tile, b));
         return SettlementMap.For(tile, tile.Id).At(x, z);
     }
 

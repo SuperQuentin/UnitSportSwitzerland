@@ -94,8 +94,8 @@ public partial class RampFirstProbe : Node
                     var (storeyH, above) = InteriorGenerator.Storeys(b);
                     string key = fp.Key.ToString();
                     var type = GarageRule.BlockType(key, box.Width * box.Depth, fp.Kind, above, false);
-                    if (BuildingFootprint.IsBank(key, fp.Kind, Mathf.Clamp(box.Width, BuildingFootprint.MinSide, BuildingFootprint.MaxSide),
-                        Mathf.Clamp(box.Depth, BuildingFootprint.MinSide, BuildingFootprint.MaxSide))) type = BuildingType.None;
+                    if (BuildingFootprint.IsBank(key, fp.Kind, Mathf.Clamp(box.Width, BuildingFootprint.MinSide, BuildingFootprint.SideMax(b)),
+                        Mathf.Clamp(box.Depth, BuildingFootprint.MinSide, BuildingFootprint.SideMax(b)))) type = BuildingType.None;
                     if (type is not (BuildingType.Apartments or BuildingType.MixedUse)) continue;
                     var r = new Row { Key = key, Type = type.ToString(), W = fp.Width, D = fp.Depth, H = storeyH, Above = above, Tile = id, Index = i };
                     r.FrontDoors = Math.Min(DoorBudget.AlongRun(fp.Width, DoorBudget.ServiceWidth, DoorBudget.MaxPerWall).Length, DoorBudget.Total(fp.Kind, box.Width, box.Depth) - 1);

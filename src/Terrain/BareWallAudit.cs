@@ -85,14 +85,11 @@ public static class BareWallAudit
                 var plain = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors, grid);
                 BuildingMeshBuilder.StoreyFootOff = was;
                 if (plain != null)
-                    for (int bi = 0, at = 0; bi < tile.Buildings.Count; bi++)
+                    for (int bi = 0; bi < tile.Buildings.Count; bi++)
                     {
                         var sb = tile.Buildings[bi];
                         if (!BuildingMeshBuilder.Drawn(sb)) continue;
-                        int first = at;
-                        at += sb.TriangleCount * 3;
-                        if (at > mesh.Vertices.Length || at > plain.Vertices.Length) break;
-                        int off = SemiWalls(plain, first, sb.TriangleCount), on = SemiWalls(mesh, first, sb.TriangleCount);
+                        int off = SemiWalls(plain, bi, sb.TriangleCount), on = SemiWalls(mesh, bi, sb.TriangleCount);
                         if (off == 0) continue;
                         semiSolids++;
                         if (on >= off) continue;
@@ -103,14 +100,10 @@ public static class BareWallAudit
             var walk = new FloorLift.Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null);
             var types = BuildingTypes.For(tile);
             var tops = TopIndex(tile);
-            int v = 0;
             for (int bi = 0; bi < tile.Buildings.Count; bi++)
             {
                 var b = tile.Buildings[bi];
-                if (!BuildingMeshBuilder.Drawn(b)) continue;
-                int first = v;
-                v += b.TriangleCount * 3;
-                if (v > mesh.Vertices.Length) break;
+                if (!BuildingMeshBuilder.Drawn(b) || mesh.TriangleAt(bi, 0) < 0) continue;
                 var (storeys, line) = StoreysHeight(b, walk);
                 if (float.IsNaN(line)) continue;
                 var foot = new double[Reasons.Length];
@@ -124,7 +117,8 @@ public static class BareWallAudit
                 Vector2 deepOut = Vector2.Zero;
                 for (int t = 0; t < b.TriangleCount; t++)
                 {
-                    int k = first + t * 3;
+                    int k = mesh.TriangleAt(bi, t);
+                    if (k < 0) continue;
                     Vector3 a = mesh.Vertices[k], c = mesh.Vertices[k + 1], d = mesh.Vertices[k + 2];
                     var normal = (c - a).Cross(d - a);
                     if (normal.Length() < 0.1f) continue;
@@ -255,16 +249,18 @@ public static class BareWallAudit
             if (float.IsNaN(d)) return default;
             drop += MathF.Max(d, 0f) / 3f;
         }
-        return (semi ? storey : 0f, StoreyFoot.Carried(drop, storey, semi) * storey);
+        return (0f, StoreyFoot.Carried(drop, storey, semi) * storey);   // a semi-basement row carried with them is one of them
     }
 
     // a solid's main wall triangles carrying a semi-basement's flag (#2423, with its blunt ends: 0.05 to 0.065)
-    private static int SemiWalls(BuildingMeshBuilder.MeshData mesh, int first, int triangles)
+    private static int SemiWalls(BuildingMeshBuilder.MeshData mesh, int building, int triangles)
     {
         int n = 0;
         for (int t = 0; t < triangles; t++)
         {
-            float flag = mesh.Uv2s[first + t * 3].Y;
+            int k = mesh.TriangleAt(building, t);
+            if (k < 0) continue;
+            float flag = mesh.Uv2s[k].Y;
             if (flag > 0.025f && flag < 0.07f) n++;
         }
         return n;

@@ -233,6 +233,7 @@ public static class LandsideRules
                 Source = f.Source, Ref = f.Tag("ref"), Name = f.Tag("name"), Area = SiteGeometry.Area(f.Points, f.Holes),
                 Underground = f.Is("parking", "underground"), Private = f.Tag("access") is "private" or "no" or "permit",
                 Levels = Math.Max(1, Int(f.Tag("building:levels"))), Capacity = Int(f.Tag("capacity")),
+                Layer = Math.Max(Int(f.Tag("layer")), f.Tag("location") is "bridge" or "roof" or "rooftop" ? 1 : 0),
             };
             if (p.Levels == 1 && f.Is("parking", "multi-storey") && f.Tag("building:levels").Length == 0) { p.Levels = 4; p.MarkInferred(nameof(SiteCarPark.Levels)); }
             // 28 m² a place with its share of the aisle
