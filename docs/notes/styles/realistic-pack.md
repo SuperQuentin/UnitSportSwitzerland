@@ -12,6 +12,11 @@ once, when Realistic− or Realistic+ is first picked.
 - **Name**: `realistic-materials-s3tc-<hash>.zip`, the hash of the folder's `git ls-files -s` (sources and `.import`
   settings). Unchanged materials keep their name. `release.sh` never rebuilds a published pack: it takes that asset's
   size and SHA-256. If `realistic_pack.gd` changes what it writes, bump the `s3tc 1` literal in `release.sh`.
+- **A new pack needs the LFS files**: the materials' images are Git LFS. From pointers, `realistic_pack.gd` fails
+  ("no s3tc texture") and `release.sh` stops before publishing anything. `.github/workflows/release.yml` checks out
+  without LFS, so a CI release stops there whenever the pack is new: publish that one by hand (`tools/release.sh`).
+- **A failed `gh release view`** (network) cannot replace a published asset: the pack is built again, the upload
+  without `--clobber` is refused, and the run stops before the game release.
 - **Stamp**: `config/realistic_pack="name|size|sha256"` under `config/version` in `project.godot`, by `release.sh`.
   No stamp, no pack (a hand export then has no textures: stamp it, or keep the folder).
 - **Release**: tag `realistic-pack`, prerelease, never latest, no `v`; uploaded before the game release, only when the
