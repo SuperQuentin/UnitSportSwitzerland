@@ -252,6 +252,57 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(raised, up.Order(StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// Who lands has a way of their own (#3177): where a building has one, everyone who comes off a bridge or out of a cabin and may use it goes down to it before long, no
+    /// longer than by the lounge's stairs, and nobody who departs has to go through it, nor gets into it but from above or its end.
+    /// </summary>
+    [Theory]
+    [InlineData("LSZH", "A20", "B", "B20", "M1")]
+    [InlineData("LSGG", "way/14363362")]    // (its round satellites are small: one pair of stairs for both)
+    [InlineData("CYXU")]
+    public void WhoLandsHasTheirOwnWay(string icao, params string[] own)
+    {
+        var with = new List<string>();
+        foreach (var (p, made) in PlannedTerminals.Airport(icao).Terminals)
+        {
+            if (made is not { } plan || !plan.Zones.Exists(z => z.Kind == ZoneKind.WayOut)) continue;
+            string id = p.Terminal.Id;
+            with.Add(id);
+            bool dock = plan.Role == TerminalRole.Satellite;
+            var walk = new TerminalWalk(plan, lifts: false);
+            var ends = plan.Doors.Where(d => dock ? d.Ref == "link" : d.Kind == DoorKind.Entrance).ToList();
+            var lands = walk.Toward(ends.Select(d => (d.Level, d.At - d.Out * 1.2f)), lands: true);
+            Assert.All(plan.Zones.Where(z => z.Kind == ZoneKind.WayOut), z => Assert.Equal(plan.ApronLevel, z.Level));
+            // nobody gets in but by the moving stairs and the stairs beside them, or from one stretch to the next
+            Assert.All(plan.Links.Where(l => l.LowerLevel == plan.ApronLevel && walk.ZoneOf(l.LowerLevel, l.Lower) is >= 0 and var z && plan.Zones[z].Kind == ZoneKind.WayOut), l => Assert.Contains(l.Kind, new[] { LinkKind.EscalatorDown, LinkKind.Stairs, LinkKind.Lift }));
+            foreach (var g in plan.Gates.Select(g => plan.Doors[g.Door]).Where(d => d.Level > plan.ApronLevel).Distinct())
+            {
+                var at = g.At - g.Out * 1.2f;
+                Assert.True(float.IsFinite(lands.From(g.Level, at)), $"{id} {g.Ref}: no way out");
+                float waiting = 0;
+                bool below = false;
+                foreach (var s in lands.Path(g.Level, at))
+                {
+                    int z = walk.ZoneOf(s.Level, s.At);
+                    if (z < 0) continue;
+                    below |= plan.Zones[z].Kind == ZoneKind.WayOut;
+                    if (s.Level == g.Level && plan.Zones[z].Access is Access.Airside or Access.International) waiting += 0.5f;
+                }
+                // (a dock's gates near its middle have its stairs; those of this side of the border go straight to the belts)
+                Assert.True(waiting <= 90, $"{id} {g.Ref}: {waiting:F0} m between who waits");
+                if (!dock && plan.Zones[g.From].Access == Access.International) Assert.True(below, $"{id} {g.Ref}: not by the way out");
+                // and there without it
+                var there = walk.Toward((IEnumerable<(int, Vector2)>)[(g.Level, at)]);
+                foreach (var e in ends)
+                {
+                    Assert.True(float.IsFinite(there.From(e.Level, e.At - e.Out * 1.2f)), $"{id} {g.Ref}: no way in");
+                    Assert.DoesNotContain(there.Path(e.Level, e.At - e.Out * 1.2f), s => walk.ZoneOf(s.Level, s.At) is >= 0 and var z && plan.Zones[z].Kind == ZoneKind.WayOut);
+                }
+            }
+        }
+        Assert.Equal(own, with.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void GenevasMiddleFloorIsItsAprons()
     {

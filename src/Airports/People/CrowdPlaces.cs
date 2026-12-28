@@ -224,7 +224,7 @@ public sealed class CrowdPlaces
             .Select(d => (d.Item1, d.Item2, Flow(d.Item1, lands: true)))];
 
         Kiosks = [.. All(AnchorKind.Kiosk).Select(a => Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.42f)), a.Yaw + MathF.PI)).Where(s => ToSecurity >= 0 && Reaches(ToSecurity, s))];
-        var rooms = plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0 && Mine(d.To)).Select(Visit).Where(v => v.Spots.Length > 0).ToList();
+        var rooms = plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0 && Mine(d.To) && !(d.From >= 0 && plan.Zones[d.From].Kind == ZoneKind.WayOut)).Select(Visit).Where(v => v.Spots.Length > 0).ToList();
         LandVisits = [.. rooms.Where(v => v.Kind is not (ZoneKind.CarRental or ZoneKind.Lounge) && ToSecurity >= 0 && Reaches(ToSecurity, v.Spots[0]))];
         Rentals = [.. All(AnchorKind.RentalDesk).Select(a => new CrowdVisit(ZoneKind.CarRental, [Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.45f)), a.Yaw + MathF.PI)]))
             .Where(v => Exits.Any(e => Reaches(e.Flow, v.Spots[0])))];

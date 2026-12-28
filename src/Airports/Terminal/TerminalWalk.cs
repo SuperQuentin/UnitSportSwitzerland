@@ -61,6 +61,15 @@ public sealed partial class TerminalWalk
             var body = new Rect(-l.Width / 2, 0, l.Width / 2, l.Run);
             Paint(l.LowerLevel, l.Frame, body, k => _solid[k] = true);
             if (l.Hole) Paint(l.UpperLevel, l.Frame, body, k => _solid[k] = true);
+            if (l.Kind != LinkKind.Lift) continue;
+            // round the corners of a lift with room for a body
+            foreach (int side in new[] { -1, 1 })
+            {
+                float a = side * (l.Width / 2 - 0.3f), b = side * (l.Width / 2 + Body);
+                var beside = new Rect(Math.Min(a, b), -Body, Math.Max(a, b), l.Run + Body);
+                Paint(l.LowerLevel, l.Frame, beside, k => _scrape[k] = true);
+                if (l.Hole) Paint(l.UpperLevel, l.Frame, beside, k => _scrape[k] = true);
+            }
         }
         foreach (var l in plan.Links)
         {
@@ -68,7 +77,8 @@ public sealed partial class TerminalWalk
             int a = Near(l.LowerLevel, l.Lower), b = Near(l.UpperLevel, l.Upper);
             if (a < 0 || b < 0) continue;
             float cost = l.Kind switch { LinkKind.Lift => 20, LinkKind.Travelator => l.Run * 0.7f, _ => l.Run + l.Rise };
-            if (l.CarriesUp) Jump(a, b, cost);
+            // (down to the way of who lands, and nobody comes up out of it)
+            if (l.CarriesUp && !(_zone[a] >= 0 && plan.Zones[_zone[a]].Kind == ZoneKind.WayOut)) Jump(a, b, cost);
             if (l.CarriesDown) Jump(b, a, cost);
         }
         _wall = new bool[_zone.Length];

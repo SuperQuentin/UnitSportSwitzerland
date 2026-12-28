@@ -100,9 +100,10 @@ public class TerminalPlanTests
         var london = Plan(Real("yxu"));
         Assert.Equal(BorderRule.ControlThenLounge, geneva.Border);
         Assert.Equal(BorderRule.ClaimFirst, london.Border);
-        // Schengen: from the passport check into the common lounge; North America: straight to reclaim
+        // Schengen: from the passport check into the common lounge, or, where who lands has a floor of their own (#3177), on down to the belts; North America: straight
+        // to reclaim
         var back = geneva.Doors.Single(d => d.OneWay && geneva.Zones[d.From].Kind == ZoneKind.PassportIn);
-        Assert.Equal(AccessTo.Airside, geneva.Zones[back.To].Access);
+        Assert.Equal(geneva.Zones.Exists(z => z.Kind == ZoneKind.WayOut) ? AccessTo.Arrived : AccessTo.Airside, geneva.Zones[back.To].Access);
         var claim = london.Doors.Single(d => d.OneWay && london.Zones[d.From].Kind == ZoneKind.PassportIn);
         Assert.Equal(ZoneKind.Reclaim, london.Zones[claim.To].Kind);
     }
@@ -263,7 +264,7 @@ public class TerminalPlanTests
     [InlineData("gva-east", 0x7ccaf40e038f8001)]
     [InlineData("gva-sat30", 0x0107fe4a0dca42d3)]
     [InlineData("zrh-asc", 0x81a62d75cbdbe6db)]
-    [InlineData("zrh-e", 0x8171ec8f3e2af09b)]
+    [InlineData("zrh-e", 0xf88b39339b988df4)]
     public void EveryMachineMakesTheSamePlan(string name, ulong fingerprint)
     {
         ulong is_ = Plan(Real(name)).Fingerprint();

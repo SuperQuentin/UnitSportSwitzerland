@@ -61,7 +61,7 @@ public static partial class TerminalPlanner
             float tall = ClearAt(t);
             bool mezz = tall >= 7.8f && c.W >= 50 && _z2 - _z1 >= 12;
             // the belts' hall, on the floor of the arrivals
-            float wr = Math.Clamp(_pax * N.ReclaimArea * 1.6f / (_z2 - _z1), 24, 0.7f * c.W), xl = MathF.Round(Math.Min(_claim, c.X1 - wr));
+            float wr = Math.Clamp(_pax * N.ReclaimArea * 1.6f / (_z2 - _z1), 24, Math.Max(24, 0.7f * c.W)), xl = MathF.Round(Math.Min(_claim, c.X1 - wr));
             bool below = Below(xl, out var booths);
             float low = mezz ? 4.0f : tall;
 
