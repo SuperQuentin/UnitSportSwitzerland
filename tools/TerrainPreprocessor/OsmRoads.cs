@@ -737,11 +737,14 @@ public static partial class OsmRoads
         Way(10, T("highway", "residential"), (2, 100, 0), (3, 200, 0));
         var south = Way(2, T("highway", "residential"), (4, 100, -100), (2, 100, 0));
         Way(3, T("highway", "footway", "footway", "sidewalk"), (20, 0, 8), (21, 200, 8));
-        var east = Way(4, T("highway", "secondary", "oneway", "yes", "lanes", "2", "sidewalk", "right"), (30, 0, 300), (34, 150, 300), (31, 300, 300));
+        var east = Way(4, T("highway", "secondary", "oneway", "yes", "lanes", "2", "sidewalk", "right"), (30, 0, 300), (34, 150, 300), (5001, 225, 300), (31, 300, 300));
         var westbound = Way(5, T("highway", "secondary", "oneway", "yes", "lanes", "3", "turn:lanes", "left||", "cycleway:right", "lane"),
-            (32, 300, 315), (35, 150, 315), (33, 0, 315));
+            (32, 300, 315), (5002, 225, 315), (35, 150, 315), (33, 0, 315));
         // a two-way street across both carriageways (#2439): its two nodes on them become one on the merged road's middle
         var across = Way(12, T("highway", "residential"), (50, 150, 250), (34, 150, 300), (35, 150, 315), (51, 150, 380));
+        // #3261: a street across both drawn as two ways that meet at a node in the median (London's Jalna Blvd and Dundalk Dr)
+        var jalna = Way(41, T("highway", "residential", "name", "Jalna"), (5003, 225, 260), (5001, 225, 300), (5004, 226, 306));
+        var dundalk = Way(42, T("highway", "residential", "name", "Dundalk"), (5004, 226, 306), (5002, 225, 315), (5005, 225, 360));
         // a one-way pair of different names is no dual carriageway
         var couplet1 = Way(13, T("highway", "tertiary", "oneway", "yes", "name", "King"), (60, 0, 600), (61, 300, 600));
         var couplet2 = Way(14, T("highway", "tertiary", "oneway", "yes", "name", "Queens"), (62, 300, 612), (63, 0, 612));
@@ -819,6 +822,9 @@ public static partial class OsmRoads
         Expect(Math.Abs(east.Width - x.CarriagewayWidth) < 0.01, $"the merged road is its section's width ({east.Width})");
         Expect(across.Refs.Length == 3 && Math.Abs(across.N[1] - 307.5) < 0.01 && Math.Abs(across.E[1] - 150) < 0.01,
             $"the street across crosses the middle at one point ({string.Join(" ", across.E.Zip(across.N))})");
+        Expect(jalna.Refs.Length == 2 && dundalk.Refs.Length == 2 && Math.Abs(jalna.E[^1] - 225) < 0.01 && Math.Abs(jalna.N[^1] - 307.5) < 0.01
+            && jalna.E[^1] == dundalk.E[0] && jalna.N[^1] == dundalk.N[0] && region.Dual.MedianRuns == 1,
+            $"a street across drawn as two ways meeting in the median crosses the middle at one point (#3261: {string.Join(" ", jalna.E.Zip(jalna.N))} | {string.Join(" ", dundalk.E.Zip(dundalk.N))}, {region.Dual.MedianRuns} joined)");
         Expect(region.Roads.Contains(couplet1) && region.Roads.Contains(couplet2) && couplet1.Attr.OneWay == 1, "one-ways of two names stay apart");
         Expect(region.Dual.Roads == 7, $"seven dual carriageways merged ({region.Dual.Roads})");
         Expect(region.Roads.Contains(oakSouth) && !region.Roads.Contains(oak) && oakSouth.Attr.OneWay == 0

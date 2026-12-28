@@ -73,20 +73,6 @@ public sealed class NetworkBuilder
     public int NearEndsJoined { get; private set; }
 
     /// <summary>
-    /// Links shorter than <see cref="ShortLinkM"/> leave the graph (#3261): their two nodes become one and they are no arm of it.
-    /// OSM's crossing roads of a merged dual carriageway (#2439) leave pieces of a few centimetres between the halves, which
-    /// came out as arms of 0 m, two of them a loop at their own node, and the core's outline bent round them and crossed itself.
-    /// The link keeps its centreline, under the core. Null = off (swissTLM3D has no such pieces).
-    /// </summary>
-    public Func<RoadLink, bool>? JoinShortLinks { get; init; }
-
-    /// <summary>A link of <see cref="JoinShortLinks"/> shorter than this (m) leaves the graph.</summary>
-    public const double ShortLinkM = 0.5;
-
-    /// <summary>Links taken out of the graph by <see cref="JoinShortLinks"/> in the last build.</summary>
-    public int ShortLinksJoined { get; private set; }
-
-    /// <summary>
     /// Footpaths and car roads (#711, the user's rule: a footpath joining a junction broke it; it simply connects to the
     /// sidewalk and is ignored): a footpath never splits a car road, never joins its flank and never shares its node, and an
     /// end left on a carriageway is trimmed back to its edge (under the sidewalk). Null = every link nodes with every other.
@@ -220,10 +206,7 @@ public sealed class NetworkBuilder
         FindCrossingEnds(net);
         FindNearJunction(net);
         int splits = SplitAtTJunctions ? SplitLinks(net) : 0;
-        // measured before the nodes: a link shorter than the snap has both its ends moved onto its node there
-        var lengths = JoinShortLinks is null ? null : net.Links.Select(l => l.Centreline.Count < 2 ? 0 : Polyline.Length(l.Centreline)).ToArray();
         int merged = BuildNodes(net);
-        ShortLinksJoined = lengths is null ? 0 : JoinShort(net, lengths);
         TrimFootpathEnds(net);
         return new Stats(net.Nodes.Count, net.Nodes.Count(n => n.IsJunction), net.Links.Count,
             splits, crossings, merged);
@@ -642,38 +625,6 @@ public sealed class NetworkBuilder
     }
 
     // ---------------------------------------------------------------- nodes
-
-    /// <summary>
-    /// <see cref="JoinShortLinks"/>: each short link's approaches leave its nodes and its two nodes become one, at the midpoint,
-    /// every other end moved onto it; the link is left with no node. <paramref name="lengths"/>: each link's, as drawn.
-    /// </summary>
-    private int JoinShort(RoadNetwork net, double[] lengths)
-    {
-        int joined = 0;
-        foreach (var link in net.Links)
-        {
-            if (link.Centreline.Count < 2 || link.StartNode < 0 || link.EndNode < 0 || !JoinShortLinks!(link)
-                || lengths[link.Id] >= ShortLinkM) continue;
-            var a = net.Nodes[link.StartNode];
-            var b = net.Nodes[link.EndNode];
-            a.Approaches.RemoveAll(ap => ap.LinkId == link.Id);
-            b.Approaches.RemoveAll(ap => ap.LinkId == link.Id);
-            link.StartNode = link.EndNode = -1;
-            joined++;
-            if (a == b) continue;
-            var p = (a.Position + b.Position) * 0.5;
-            a.Approaches.AddRange(b.Approaches);
-            b.Approaches.Clear();
-            a.Position = p;
-            foreach (var ap in a.Approaches)
-            {
-                var other = net.Links[ap.LinkId];
-                if (ap.End == LinkEnd.Start) { other.StartNode = a.Id; other.Centreline[0] = p; }
-                else { other.EndNode = a.Id; other.Centreline[^1] = p; }
-            }
-        }
-        return joined;
-    }
 
     private int BuildNodes(RoadNetwork net)
     {

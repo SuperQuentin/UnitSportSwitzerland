@@ -624,12 +624,8 @@ public static partial class TileRewriter
                     // OSM's crossroads on a point of both ways (#2835); a 3 m road (OSM service) and paths stay as they were
                     NodeSharedVertices: l => l.Tag is Source s && PriorityPlanner.IsCarRoad(s.Segment.Class) && s.Segment.Class != RoadClass.Lane,
                     // a car road whose end lands on its own middle (#3116: OSM's crescents and loops with a tail), service roads too
-                    SplitAtOwnFlank: l => l.Tag is Source s && PriorityPlanner.IsCarRoad(s.Segment.Class),
-                    // car links under half a metre (#3261: what a merged road's crossings leave between its halves) out of the graph,
-                    // where the profile guards against slabs (Ontario's OSM)
-                    JoinShortLinks: Plane.Rules(BlockFrame.Lines).SlabGuards ? l => l.Tag is Source s && PriorityPlanner.IsCarRoad(s.Segment.Class) : null));
+                    SplitAtOwnFlank: l => l.Tag is Source s && PriorityPlanner.IsCarRoad(s.Segment.Class)));
                 netStats.Priority.NearEndsJoined += result.NearEndsJoined;
-                netStats.Priority.ShortLinksJoined += result.ShortLinksJoined;
                 netStats.Priority.SharedVerticesNoded += result.SharedVerticesNoded;
                 netStats.Priority.SharedStretchVertices += result.SharedStretchVertices;
                 netStats.Priority.ShortestSharedPiece = Math.Min(netStats.Priority.ShortestSharedPiece, result.ShortestSharedPiece);
