@@ -186,6 +186,8 @@ public sealed class CrowdPlaces
     /// <summary>Before security, and between it and the border; in a hall of shops everything there.</summary>
     public CrowdVisit[] LandVisits { get; }
     public CrowdVisit[] MidVisits { get; }
+    /// <summary>What lies on the way of who lands alone (<see cref="ZoneKind.WayOut"/>): nobody else gets back up from there.</summary>
+    public CrowdVisit[] OutVisits { get; }
     public CrowdVisit[] Rentals { get; }
     /// <summary>The desks of the ticket offices: first who is served, then room for who came with them.</summary>
     public CrowdVisit[] Tickets { get; }
@@ -290,6 +292,12 @@ public sealed class CrowdPlaces
         Belts = [.. All(AnchorKind.Belt).Select((a, i) => (A: a, Number: int.TryParse(a.Ref, out int n) ? n : i + 1)).OrderBy(b => b.Number).Select((b, i) => Belt(b.A, plan.Second == null ? b.Number : i + 1))];
         // (once all belts have their own places: two stand close)
         for (int i = 0; i < Belts.Length; i++) Belts[i] = Belts[i] with { Behind = Behind(Belts[i]) };
+        // from a gate or a cabin by the way they leave: a cabin, the border, else the doors
+        List<int> leaving = Away ? [Cabins[0].FlowId] : [.. Exits.Select(e => e.Flow).Prepend(ToBorderIn).Where(f => f >= 0)];
+        List<CrowdSpot> come = [.. Gates.Select(g => g.Door), .. Away ? [] : Cabins.Select(c => c.Front)];
+        OutVisits = [.. plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0 && Mine(d.To) && d.From >= 0 && plan.Zones[d.From].Kind == ZoneKind.WayOut)
+            .Select(d => Visit(d) with { Zone = d.To }).Where(v => v.Spots.Length > 0 && leaving.Exists(f => come.Exists(s => Comes(f, s, v.Spots[0]))))];
+        _from.Clear();
     }
 
     // ---- places ---------------------------------------------------------------------------------------------------------
@@ -674,7 +682,7 @@ public sealed class CrowdPlaces
     /// <summary>The rooms of this part that no passenger ever comes to: for the tests.</summary>
     public IEnumerable<TerminalZone> Unvisited()
     {
-        var seen = LandVisits.Concat(MidVisits).Concat(Gates.SelectMany(g => g.Visits)).Concat(Cabins.SelectMany(c => c.Visits)).Select(v => v.Zone).ToHashSet();
+        var seen = LandVisits.Concat(MidVisits).Concat(OutVisits).Concat(Gates.SelectMany(g => g.Visits)).Concat(Cabins.SelectMany(c => c.Visits)).Select(v => v.Zone).ToHashSet();
         foreach (var v in Tickets.Concat(Rentals)) seen.Add(Walk.ZoneIn(v.Spots[0].Level, v.Spots[0].At));
         return Plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0 && Mine(d.To)).Select(d => Plan.Zones[d.To]).DistinctBy(z => z.Id).Where(z => !seen.Contains(z.Id));
     }

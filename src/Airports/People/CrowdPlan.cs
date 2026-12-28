@@ -1039,18 +1039,21 @@ public sealed class CrowdPlan
                 Step(p, g.Door);
                 if (_p.Away)
                 {
+                    foreach (int t in OnTheWayOut(p, _p.Cabins[0].FlowId)) yield return t;
                     foreach (int t in Ride(p, _p.Cabins[0])) yield return t;
                     yield break;
                 }
             }
             if (InBy(f))
             {
+                foreach (int t in OnTheWayOut(p, _p.ToBorderIn)) yield return t;
                 foreach (int t in Queue(p, _p.ToBorderIn, _p.BoothsIn)) yield return t;
                 foreach (int t in Border(p)) yield return t;
             }
             var ways = _p.Exits.Where(e => _p.Way(e.Flow, p.Here, e.In) != null).ToArray();
             if (ways.Length == 0) ways = _p.Exits;
             var exit = ways[p.Shared.Next(ways.Length)];
+            if (!InBy(f)) foreach (int t in OnTheWayOut(p, exit.Flow)) yield return t;
             if (p.Bag && _p.Belts.Length > 0 && f.Belt > 0 && _p.Belts.FirstOrDefault(b => b.Number == (f.Belt - 1) % _p.Belts.Length + 1) is { } belt && belt.Spots.Length > 0)
             {
                 bool counts = p.T >= _from;
@@ -1095,6 +1098,14 @@ public sealed class CrowdPlan
             Step(p, exit.Out);
             p.Done = true;
             p.Until = p.T;
+        }
+
+        /// <summary>One in eleven stops at one of the rooms along the way of who lands, any they can go to and leave from as they would have.</summary>
+        private IEnumerable<int> OnTheWayOut(Person p, int flow)
+        {
+            if (_p.OutVisits.Length == 0 || !p.Dice.Chance(9)) yield break;
+            var pass = _p.OutVisits.Where(v => _p.Aside(flow, p.Here, v.Spots[0]) != null).ToArray();
+            if (pass.Length > 0) foreach (int t in Visit(p, flow, pass[p.Dice.Next(pass.Length)])) yield return t;
         }
 
         /// <summary>A free place at a trolley stand of the halls before security, the nearest to a place on its floor; null without a way there.</summary>
