@@ -21,6 +21,14 @@ public sealed class LeafStand
     /// <summary>The bare ground (not blended to the roads, as a tile's grid), 1 m, quantised.</summary>
     public required ChunkGrid Grid { get; init; }
 
+    /// <summary>
+    /// The grid the buildings were planned on (floor lift, doors, shop units): the leaf's ground before the town paving's grade
+    /// (#2673), the same as <see cref="Grid"/> where the grade moved nothing. What plans a building again by its tile name (an
+    /// interior's entrances, a bot's doors) reads this one, so it finds the leaf's own doors.
+    /// </summary>
+    public ChunkGrid PlanGrid { get => _planGrid ?? Grid; init => _planGrid = value; }
+    private readonly ChunkGrid? _planGrid;
+
     /// <summary>Each 2 m sample's nearest lattice vertex (−1 off the leaf): the water layer reads the leaf's water through it.</summary>
     public required int[] Nearest { get; init; }
 
@@ -207,7 +215,7 @@ public sealed class LeafStand
         if (OntarioFurniture.Lights(roads) is { Count: > 0 } cobras) lights = [.. lights ?? [], .. cobras];
         return new LeafStand
         {
-            Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,
+            Leaf = leaf.Key, Id = id, Grid = grid, PlanGrid = planGrid, Nearest = nearest, Roads = roads, Buildings = buildings,
             Sites = sites, Pits = pits, Doors = doors,
             Rows = buildings?.Houses,
             StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, Dressing = dressing,
