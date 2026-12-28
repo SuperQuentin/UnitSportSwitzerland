@@ -100,7 +100,7 @@ public static partial class HumanMeshBuilder
             case Headwear.BalloonHat:
             {
                 // a headband with three balloons on bent wires
-                s.Tube(top - up * 0.01f, top + up * 0.015f, 0.113f * k, 0.113f * k, PartyWhite, 10);
+                s.Tube(top - up * 0.01f, top + up * 0.015f, 0.123f * k, 0.123f * k, PartyWhite, 10);
                 Color[] balloons = [PartyPink, PartyBlue, PartyYellow];
                 for (int i = 0; i < 3; i++)
                 {

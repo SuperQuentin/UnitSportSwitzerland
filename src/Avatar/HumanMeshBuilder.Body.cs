@@ -1798,9 +1798,9 @@ public static partial class HumanMeshBuilder
                         at[3] = Around(end, a, flare + dome + proud);
                         continue;
                     }
-                    // the front edge behind the ear, then behind the neck
-                    at[2] = Around(0.085f, a, 0.114f + dome + proud, -0.018f + proud);
-                    at[3] = Around(0.025f, a, 0.112f + dome + proud, -0.052f + proud);
+                    // the front edge over the ear, clear of it (or the two z-fight), then behind the neck
+                    at[2] = Around(0.085f, a, 0.118f + dome + proud, -0.018f + proud);
+                    at[3] = Around(0.025f, a, 0.114f + dome + proud, -0.052f + proud);
                     at[4] = Drape(-0.045f, t, 0.104f + dome, face, 0.7f, a);
                     at[5] = Drape(-0.105f, t, 0.104f + dome, face, 1f, a);
                     at[6] = Drape(end, t, 0.114f + dome, face, 1f, a);

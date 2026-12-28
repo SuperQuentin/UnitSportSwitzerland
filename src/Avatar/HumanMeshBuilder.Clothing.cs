@@ -674,7 +674,8 @@ public static partial class HumanMeshBuilder
                 for (int i = 1; i < 5; i += 2) LimbBand(s, shoulder, elbow, wrist, 1.05f + i * 0.19f, 1.05f + (i + 1) * 0.19f, p, arm: true, 0.006f, h.B);
                 break;
             case GarmentShape.Fingerless:
-                LimbBand(s, shoulder, elbow, wrist, 1.70f, 1.78f, p, arm: true, 0.008f, h.B);
+                // (over 8 mm proud on the facets too, or it z-fights the glove under it)
+                LimbBand(s, shoulder, elbow, wrist, 1.70f, 1.78f, p, arm: true, 0.0095f, h.B);
                 break;
             case GarmentShape.Paws when grip != GripId.None:
                 // closed on a handle (#2546): the paw is a fist round it, as a suit's is, not a box that swallows the handle
@@ -1058,6 +1059,8 @@ public static partial class HumanMeshBuilder
         var hi = r.Neck.Lerp(fit.Head.NeckTop, 0.62f);
         var mid = (lo + hi) * 0.5f;
         float neck = fit.Shape.Neck;
+        // a bandana's and a bell collar's lower end, inside the trunk: level with the neck's own cap the two z-fight
+        var deep = fit.Shape.Form == null ? r.Neck.Lerp(fit.Head.NeckTop, 0.15f) : lo;
         switch (g.Shape)
         {
             case GarmentShape.SpikedChoker:
@@ -1076,7 +1079,7 @@ public static partial class HumanMeshBuilder
             case GarmentShape.Bandana:
             {
                 // #1227: a red bandana knotted round the neck, its point on the chest, a white cross on it
-                s.Tube(lo, hi, neck + 0.01f, c.A, 8);
+                s.Tube(deep, hi, neck + 0.01f, c.A, 8);
                 var point = mid + f.Fwd * (neck + 0.02f) - f.Up * 0.05f;
                 s.Box(point, new Vector3(0.07f, 0.06f, 0.012f), c.C, f.Basis);
                 s.Box(point + f.Fwd * 0.007f, new Vector3(0.03f, 0.008f, 0.004f), c.B, f.Basis);
@@ -1085,7 +1088,7 @@ public static partial class HumanMeshBuilder
             }
             case GarmentShape.BellCollar:
             {
-                s.Tube(lo, hi, neck + (fit.Shape.Form == null ? 0.011f : 0.008f), c.A, 8);
+                s.Tube(deep, hi, neck + (fit.Shape.Form == null ? 0.011f : 0.008f), c.A, 8);
                 var bell = mid + f.Fwd * (neck + 0.018f) - f.Up * 0.03f;
                 s.Tube(bell - f.Up * 0.02f, bell + f.Up * 0.01f, 0.022f, 0.012f, c.B, 8);
                 s.Box(bell - f.Up * 0.012f + f.Fwd * 0.02f, new Vector3(0.014f, 0.004f, 0.006f), new Color("3a2a10"), f.Basis);
@@ -1133,7 +1136,7 @@ public static partial class HumanMeshBuilder
                 var root = top - up * 0.014f + side * sgn * hw * 0.62f + fwd * 0.005f;
                 var tip = root + up * height + side * sgn * 0.016f;
                 s.Tube(root, tip, 0.036f, 0.003f, outer, 3);
-                s.Tube(root + fwd * 0.012f + up * 0.006f, tip + fwd * 0.006f - up * 0.016f, 0.020f, 0.002f, inner, 3);
+                s.Tube(root + fwd * 0.019f + up * 0.006f, tip + fwd * 0.011f - up * 0.016f, 0.020f, 0.002f, inner, 3);
             }
         }
 

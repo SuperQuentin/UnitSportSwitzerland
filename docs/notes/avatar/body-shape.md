@@ -30,8 +30,9 @@
   on it (hats, glasses, masks, piercings).
 - **Face**: `procedural-faces`. **Hair** (`HairStyle`, replicated, append only): a slanted cap (just
   above the face band on the brow, low at the nape, so short hair is not a beanie) closed in a low dome
-  up to `HairCrown`, a fringe (locks, spiky, blunt cut, swept), falls (`Fall`: short beside the face,
-  full length only behind, sweeping back below the chin so nothing crosses the shoulders), strands
+  up to `HairCrown`, a fringe (locks, spiky, blunt cut, swept), falls (`Fall`: short beside the face;
+  a long one is a curtain with a level hem behind the neck and back (`Drape`), its front edge over
+  the ear and behind the neck, so nothing crosses the shoulders), side locks along the cheek (`SideLock`), strands
   (`Strand`: locks, spikes, the quiff's wave, tails; roots start inside the cap, so no flat end shows),
   the Mohawk's `Crest`, tails gathered out of the cap, a bun. `PunkBeehive` (13, #2555; the Appearance
   code has 4 bits, 15 max): a fat cap, a blunt fringe, a short fall open over the ears, and a teased
@@ -60,3 +61,6 @@
   the head is round, so a band rests where it is as wide as the band. `Head.HatScale` scales the
   hats' radii (authored for a ~0.11 m band). The cycling helmet is a shell from the same seat.
   Check with `--avatars 2 <png> --hats --close` (every hat, then the helmet, heads only).
+- **Clearances** (`--zfightcheck`, 8 mm): a layer that ends inside another starts deeper (bandana and
+  bell collar reach into the trunk), one that lies on a facet sits more than 8 mm proud of it (the
+  fingerless glove band).
