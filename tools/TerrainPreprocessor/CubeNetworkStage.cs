@@ -205,8 +205,8 @@ public static class CubeNetworkStage
         Console.WriteLine($"    cores failing their checks, written (#3019): {TileRewriter.FailingWritten:N0}");
         if (TileRewriter.GoresWritten > 0)
             Console.WriteLine($"    gores in written cores (#3201): {TileRewriter.GoresWritten:N0}, of them between a loop's two legs (no mouth pushed out): {TileRewriter.LoopGoresWritten:N0} ([loop-gore] lines: where)");
-        if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksLarge > 0)
-            Console.WriteLine($"    slabs held off (#3019): {TileRewriter.MergesTooLarge:N0} merged cores refused for paving far more than their members ([merge-refused] lines: where); {TileRewriter.FallbacksLarge:N0} failing cores' plain cores paving as much, written ([fallback-large])");
+        if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksLarge + TileRewriter.MergesWrittenTooLarge > 0)
+            Console.WriteLine($"    slabs held off (#3019): {TileRewriter.MergesTooLarge:N0} merged cores refused for paving far more than their members ([merge-refused] lines: where); {TileRewriter.MergesWrittenTooLarge:N0} failing merged cores whose plain core would pave as much, taken apart (#3197, [fallback-large] ... taken apart); {TileRewriter.FallbacksLarge:N0} failing cores' plain cores paving as much, written ([fallback-large])");
         if (TileRewriter.HeldSeamsShort > 0)
             Console.WriteLine($"    WARNING: layout write (#2944): {TileRewriter.HeldSeamsShort:N0} held transitions end more than 2 m before their link's end; see the [WARN] lines");
         if (TileRewriter.TransitionsWrittenShort > 0)
