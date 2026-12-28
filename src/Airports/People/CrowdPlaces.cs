@@ -195,6 +195,9 @@ public sealed class CrowdPlaces
     public CrowdVisit[] Rentals { get; }
     /// <summary>The desks of the ticket offices: first who is served, then room for who came with them.</summary>
     public CrowdVisit[] Tickets { get; }
+    /// <summary>The information desks (#3296), as the ticket offices' are: those on the way to a flight, and those of who lands.</summary>
+    public CrowdVisit[] AsksOut { get; }
+    public CrowdVisit[] AsksIn { get; } = [];
     /// <summary>Seats before security by floor, those near it first: nobody goes back down for one.</summary>
     public IReadOnlyDictionary<int, CrowdSpot[]> LandSeats { get; }
     public CrowdSpot[] MidSeats { get; }
@@ -272,10 +275,14 @@ public sealed class CrowdPlaces
         Rentals = [.. All(AnchorKind.RentalDesk).Select(a => new CrowdVisit(ZoneKind.CarRental, [Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.45f)), a.Yaw + MathF.PI)]))
             .Where(v => Exits.Any(e => Reaches(e.Flow, v.Spots[0])))];
         Tickets = [.. All(AnchorKind.TicketDesk).Select(Office).Where(v => ToSecurity >= 0 && Reaches(ToSecurity, v.Spots[0]))];
+        var asked = All(AnchorKind.InfoDesk).Select(a => Office(a) with { Kind = ZoneKind.Circulation }).ToList();
+        AsksOut = [.. asked.Where(v => ToSecurity >= 0 && Reaches(ToSecurity, v.Spots[0]))];
+        AsksIn = [.. asked.Where(v => hall != null && v.Spots[0].Level == hall.Level && Exits.Any(e => Reaches(e.Flow, v.Spots[0])))];
         Trolleys = [.. All(AnchorKind.Trolleys).SelectMany(a => new[] { 1, -1 }.Select(s => (Side: s, At: a.Frame.Out(new Vector2(0, s * (a.D / 2 + 0.5f)))))
             .Where(s => Walk.Free(a.Level, s.At) && SameSide(a, s.At)).Select(s => Spot(a.Level, s.At, a.Yaw + (s.Side > 0 ? MathF.PI : 0))))];
 
-        var seats = plan.Of(AnchorKind.Seat).Where(a => Mine(a.Zone)).Select(a => (a.Zone, Places: Seats(a))).ToList();
+        // (nobody waits for a flight in a room for prayer)
+        var seats = plan.Of(AnchorKind.Seat).Where(a => Mine(a.Zone) && plan.Zones[a.Zone].Kind != ZoneKind.Prayer).Select(a => (a.Zone, Places: Seats(a))).ToList();
         LandSeats = Before(seats);
         if (hall != null)
         {
@@ -528,7 +535,7 @@ public sealed class CrowdPlaces
         return new CrowdVisit(kind, [.. spots]);
     }
 
-    /// <summary>Before a ticket desk: one who buys, and behind them on both sides those they travel with.</summary>
+    /// <summary>Before a ticket or an information desk: one who is served, and behind them on both sides those they travel with.</summary>
     private CrowdVisit Office(TerminalAnchor a)
     {
         var spots = new List<CrowdSpot> { Spot(a, 0, a.D / 2 + 0.45f, MathF.PI) };

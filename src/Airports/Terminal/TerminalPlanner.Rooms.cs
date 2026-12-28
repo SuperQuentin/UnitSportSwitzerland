@@ -716,11 +716,19 @@ public static partial class TerminalPlanner
                 for (int i = 0; i < n; i++)
                     Anchor(z.Kind == ZoneKind.CarRental ? AnchorKind.RentalDesk : AnchorKind.TicketDesk, z.Id, z.Frame.Out(new Vector2((i - (n - 1) / 2f) * 2.4f, r.Z0 + 2)), z.Frame.Yaw, 2.2f, 0.8f, name: $"{i + 1}", solid: true);
             }
+            // a row of seats along the left wall of a room for prayer, clear of its door; its mats and its shelf are the interior's (#3296)
+            foreach (var z in _zones.Where(z => z.Kind == ZoneKind.Prayer && z.Room is { W: >= 4.5f, D: >= 4 }).ToList())
+                Anchor(AnchorKind.Seat, z.Id, z.Frame.Out(new Vector2(z.Room!.Value.X0 + 0.55f, z.Room.Value.Z0 + 1.75f)), z.Frame.Yaw + MathF.PI / 2, 4 * N.SeatPitch, 0.7f, solid: true);
             foreach (int hall in new[] { _checkIn, _arrivals })
             {
                 if (hall < 0) continue;
                 var g = Grid(hall);
-                if (g.Place(4, 2, null, 0, 1.5f) is { } at) Anchor(AnchorKind.InfoDesk, hall, at.Origin, at.Yaw, 3.6f, 1.6f, solid: true);
+                if (g.Place(4, 2, null, 0, 1.5f) is { } at)
+                {
+                    Anchor(AnchorKind.InfoDesk, hall, at.Origin, at.Yaw, 3.6f, 1.6f, solid: true);
+                    // who asks there stands before it: no trolleys or seats (#3296)
+                    g.Mark(new Rect(-2, 0.8f, 2, 3), at, solid: false);
+                }
                 if (g.Place(4, 1.2f, null, 0, 0.2f) is { } t) Anchor(AnchorKind.Trolleys, hall, t.Origin, t.Yaw, 4, 1, solid: true);
             }
             // seats on the floor that is left, in blocks of two back-to-back rows
