@@ -760,7 +760,7 @@ public static partial class OsmRoads
         var dualTags = (string name) => T("highway", "secondary", "oneway", "yes", "lanes", "2", "name", name);
         Way(15, dualTags("Wonder"), (710, 800, 993), (755, 830, 993), (752, 850, 993), (753, 855, 993), (750, 900, 993), (701, 993, 993), (702, 1007, 993), (740, 1030, 993), (711, 1200, 993));
         Way(16, dualTags("Wonder"), (712, 1200, 1007), (704, 1007, 1007), (703, 993, 1007), (751, 906, 1007), (754, 830, 1007), (713, 800, 1007));
-        Way(17, dualTags("South"), (720, 993, 800), (724, 993, 900), (701, 993, 993), (703, 993, 1007), (721, 993, 1200));
+        Way(17, T("highway", "secondary", "oneway", "yes", "lanes", "2", "name", "South", "destination:lanes", "London|Hamilton"), (720, 993, 800), (724, 993, 900), (701, 993, 993), (703, 993, 1007), (721, 993, 1200));
         Way(18, dualTags("South"), (722, 1007, 1200), (730, 1007, 1100), (704, 1007, 1007), (702, 1007, 993), (723, 1007, 800));
         // (#2629) a left turn from South's southbound carriageway into Wonder's eastbound one, mapped as its own links in South's median
         // (London's Wellington Rd at Exeter Rd), with a crossing on it: part of South, its crossing on South's middle
@@ -869,6 +869,8 @@ public static partial class OsmRoads
             "a turn link between the carriageways up to the crossing on the far one is part of the road (#3022)");
         var northbound = southRd.SelectMany(q => q.Merged!.Select(sp => sp.Backward).Prepend(q)).First(q => Array.IndexOf(q.Refs, 724L) is var k && k >= 0 && k + 1 < q.Refs.Length);
         var nbTags = southRd.Contains(northbound) ? northbound.OwnTags! : northbound.Tags;
+        Expect(nbTags.GetValueOrDefault("destination:lanes") == "|London|Hamilton",
+            $"its other per-lane tags still count its lanes, the new one empty on the left (#3022: {nbTags.GetValueOrDefault("destination:lanes")})");
         Expect(nbTags.GetValueOrDefault("turn:lanes") == "left||" && nbTags.GetValueOrDefault("lanes") == "3",
             $"its lane is the northbound carriageway's left turn lane, a pocket at the crossing (#3022: {nbTags.GetValueOrDefault("turn:lanes")} on {nbTags.GetValueOrDefault("lanes")})");
         Expect(!region.Roads.Contains(uTurn) && region.Dual.InnerLanes == 2,

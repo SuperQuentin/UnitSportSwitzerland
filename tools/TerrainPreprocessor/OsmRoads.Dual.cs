@@ -899,15 +899,17 @@ public static partial class OsmRoads
         foreach (var (id, q) in place) nodeMap[id] = q;
     }
 
+    /// <summary>What a turn link absorbed in the median did to its carriageway (<see cref="TurnLinkLane"/>).</summary>
+    private enum TurnLink { None, HadLeft, Gained }
+
     /// <summary>
     /// (#3022) A turn mapped as its own one-way link in the median, from a node of one carriageway to the crossing on the other (London's
     /// trunk link 1409941527 at Huron St x Veterans Memorial Pkwy, the northbound left turn), carries a lane the carriageway does not map:
     /// absorbed, the lane went with it, and the arm lost its left pocket. The carriageway part it leaves from, running on from that node
     /// its way, gains it as a turn lane on its near side (the link's own <c>turn:lanes</c>, else <c>left</c>), unless it maps a left
-    /// lane already; the junction planner builds it as a pocket, as one tagged on the carriageway. Returns whether one was added.
+    /// lane already; the junction planner builds it as a pocket, as one tagged on the carriageway. Returns what it did. The
+    /// carriageway's other per-lane tags gain an empty entry on their left per lane added, so they still count its lanes.
     /// </summary>
-    private enum TurnLink { None, HadLeft, Gained }
-
     private static TurnLink TurnLinkLane(Part link, Dictionary<long, List<Part>> sides, HashSet<Part> merged, Dictionary<long, HashSet<string>> namesAt)
     {
         const TurnLink no = TurnLink.None;
@@ -947,6 +949,11 @@ public static partial class OsmRoads
         foreach (var key in (string[])["turn:lanes", "turn:lanes:forward", "turn:lanes:backward", "lanes:forward", "lanes:backward"]) tags.Remove(key);
         tags["turn:lanes"] = string.Join("|", add.Concat(each));
         tags["lanes"] = (lanes + n).ToString(CultureInfo.InvariantCulture);
+        // the other per-lane tags (bicycle:lanes, destination:lanes, change:lanes, ...) listed for the old lanes: an empty entry
+        // on their left per lane added (a merged carriageway has no bus lane: those stay apart, HasBusLane)
+        foreach (var key in tags.Keys.Where(k => k.Contains(":lanes", StringComparison.Ordinal) && !k.StartsWith("turn:lanes", StringComparison.Ordinal)).ToList())
+            if (tags[key].Split('|') is { } parts && parts.Length == lanes)
+                tags[key] = string.Join("|", Enumerable.Repeat("", n).Concat(parts));
         // the merged road's own tags, made in step 2 from the carriageways', follow (the overlay's rows read the carriageways' again)
         foreach (var k in merged)
             if (k.Merged is { Count: > 0 } spans && k.OwnTags is not null && (k == side || spans.Any(sp => sp.Backward == side)))
