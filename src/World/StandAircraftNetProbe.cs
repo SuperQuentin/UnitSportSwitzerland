@@ -78,6 +78,9 @@ public partial class StandAircraftNetProbe : ChatProbe
     {
         if (!await LogIn("test")) return;
         if (!await Until(() => Of(Lorry).Count == 1 && Of(RideKind.A320).Count >= 5, 120)) { Fail($"no lorry and aircraft after the restart: {Of(Lorry).Count}, {Names()}"); return; }
+        // (this client was started in January, the server in July)
+        Expect(Calendar.Today.Month == 1 && Airports.Flights.AirportFlights.Day.Month == 7 && !Airports.Ramp.AirfieldSky.Season(46.9),
+            $"it is summer at the airport, as on the server: {Airports.Flights.AirportFlights.Day:yyyy-MM-dd} there, {Calendar.Today:yyyy-MM-dd} here");
         await Seconds(Refill);
         var lorry = Of(Lorry)[0];
         var at = lorry.GlobalPosition;

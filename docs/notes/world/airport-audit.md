@@ -76,7 +76,7 @@ No hard dead end was found on the way to the seat. The weak ends are few flights
 | 40 | **A changed client can have its weapons back airside**: `Down` returns all without asking whether the player is down | server | `Passenger/World/AirPassengers.Server.cs:166-168` | S | read |
 | 41 | **An airport in a second server region is half there for bots**: traffic, ramp and street side exist once, in the main frame | server | `src/Core/ServerWorld.cs:225, 232, 350` | M-L | once; run: `--bots` at two far airports |
 | 42 | **"Airport flights: real / game time" does nothing in a hosted or joined game**, and says nothing | server | `src/Ui/SettingsScreen.cs:297`, `src/Net/HostedServer.cs:78` | S | once |
-| 43 | **Each machine works out the winter season from its own date** | server | `Ramp/World/AirfieldSky.cs:30` | S | once |
+| 43 | ~~**Each machine works out the winter season from its own date**~~ done, #3281 | server | `Ramp/World/AirfieldSky.cs:30` | S | once |
 
 **Why 36 and 37 were never seen**: `airportstaycheck`, `passengercheck` and `airtrafficcheck` run without `containers`. No check with a server and two clients covers 3, 4, 5, 36 to 39
 or 41, nor the cabin's passengers and the road signs. Cheapest cover: `containers` in `airportstaycheck`, and a logout and a restart as two more steps.

@@ -9,9 +9,10 @@ PORT=${PORT:-7996}
 STORE="$(pwd)/$OUT/standaircraft_store"
 rm -rf "$STORE"
 win() { if command -v cygpath > /dev/null; then cygpath -w "$1"; else echo "$1"; fi; }
-WORLD=(--world fixture --chunks fixture:airport --traffic 0 --date 2027-07-15 --time 13.5 --occasion off)
-SRV=(--server --port $PORT "${WORLD[@]}" --admin-password test --standrespawn 4 --containers-dir "$(win "$STORE")" --containers-quick)
-client() { tc_client 500 "$OUT/standaircraft_$1.log" --connect 127.0.0.1:$PORT --name "Stand$1" "${WORLD[@]}" --standaircraft "$1"; }
+WORLD=(--world fixture --chunks fixture:airport --traffic 0 --time 13.5 --occasion off)
+SRV=(--server --port $PORT "${WORLD[@]}" --date 2027-07-15 --admin-password test --standrespawn 4 --containers-dir "$(win "$STORE")" --containers-quick)
+# the clients live in another month: the season at an airport is the server's
+client() { tc_client 500 "$OUT/standaircraft_$1.log" --connect 127.0.0.1:$PORT --name "Stand$1" "${WORLD[@]}" --date 2027-01-15 --standaircraft "$1"; }
 tc_server 700 200 "$OUT/standaircraft_server1.log" "${SRV[@]}" || { echo "[standaircraftnetcheck] RESULT: FAILED (server 1 did not start)"; exit 1; }
 client T
 tc_stop
