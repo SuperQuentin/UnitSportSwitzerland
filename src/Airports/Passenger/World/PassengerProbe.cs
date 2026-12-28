@@ -35,7 +35,7 @@ public partial class PassengerProbe : ChatProbe
     private protected virtual Task Play() => _role == "B" ? Watch() : Go();
 
     private protected bool Solo => _role is "SOLO" or "FLYSOLO" or "ARRIVALS" or "VIEW";
-    private readonly string? _dir = CmdArgs.Value("--passengershots", notFlag: true);
+    private protected readonly string? _dir = CmdArgs.Value("--passengershots", notFlag: true);
     private static readonly double Fast = CmdArgs.Double("--checkspeed") ?? 8;
     private protected TerminalBuilding _building = null!;
     private double _pressed, _wait;

@@ -161,13 +161,17 @@ public partial class AirportJourneyProbe
         pilot.MaxSpeed = Fast;
         Me.RideControls = () => pilot.Drive((float)Me.GetPhysicsProcessDeltaTime(), true, []);
         var first = _road!.Signs.OrderBy(s => KerbPlan.Project(_road.Line, s.OnRoad, out _)).FirstOrDefault();
-        double nearest = double.MaxValue, since = GameClock.Now, left = 0, at = 0;
+        double nearest = double.MaxValue, since = GameClock.Now, left = 0, at = 0, said = 0;
         bool Stands()
         {
             at = SignedRoad.Ahead(_drive, Here, at);
             left = SiteGeometry.Length(_drive) - at;
             if (left < nearest - 1) (nearest, since) = (left, GameClock.Now);
-            return GameClock.Now - since > 12;
+            double stood = GameClock.Now - since;
+            if (stood < 2) said = 0;
+            if (stood > 4 && stood > said + 10) { said = stood; GD.Print(F($"{Log} no way made for {stood:0} s at {Me!.Global.Geodetic}, {left:0} m to go, {Me.RideSpeed * 3.6f:0} km/h: {Before()}")); }
+            // (in traffic one waits at a red, or behind who does)
+            return stood > (UnitSport.World.Traffic.Current != null ? 90 : 12);
         }
         await Timed(part, async () =>
         {
@@ -176,16 +180,48 @@ public partial class AirportJourneyProbe
                 await Until(() => Stands() || Flat(World(first.At) - Me.GlobalPosition) < 24, 600);
                 await Look(part, "j1_road_sign");
             }
+            if (_dir != null)
+            {
+                await Until(() => Stands() || left < 14 || left < 400 && UnderADeck(), 900);
+                if (left >= 14 && UnderADeck()) await Look(part, "j1_under_the_deck");
+                since = GameClock.Now;
+            }
             await Until(() => Stands() || left < 14, 900);
             pilot.Finished = true;
             await Until(() => Me.RideSpeed < 0.6f, 15);
         });
         part.Metres = SiteGeometry.Length(_road.Line) - Math.Max(0, left);
         await Picture(_signedPark ? "j2_car_park" : "j2_kerb");
-        if (left >= 14) return F($"stands at {Me.Global.Geodetic}, {left:0} m before the {(_signedPark ? "car park" : "kerb")}, against {Against()}");
+        if (left >= 14) return F($"stands at {Me.Global.Geodetic}, {left:0} m before the {(_signedPark ? "car park" : "kerb")}, against {Against()}; {Before()}");
         if (pilot.Resets > 0) return $"the car had to be put back on the road {pilot.Resets} times";
         KerbPlan.Project(_road.Line, Here, out double off);
         return off > 8 ? F($"{off:0} m off the road at its end") : null;
+    }
+
+    /// <summary>What a driver sees before them: the nearest solid thing in the lane, and the traffic round the car (metres ahead, metres to the right, km/h).</summary>
+    private string Before()
+    {
+        var (from, ahead, right) = (Me!.GlobalPosition, -Me.GlobalBasis.Z, Me.GlobalBasis.X);
+        var words = new List<string>();
+        foreach (float up in (ReadOnlySpan<float>)[0.4f, 1.2f])
+        {
+            var ray = PhysicsRayQueryParameters3D.Create(from + Vector3.Up * up, from + Vector3.Up * up + ahead * 40);
+            ray.Exclude = [Me.GetRid()];
+            var hit = Me.GetWorld3D().DirectSpaceState.IntersectRay(ray);
+            if (hit.Count > 0 && hit["collider"].AsGodotObject() is Node n) words.Add(F($"{n.GetParent()?.Name}/{n.Name} {from.DistanceTo((Vector3)hit["position"]):0.0} m ahead at {up} m"));
+        }
+        if (words.Count == 0) words.Add("nothing solid for 40 m ahead");
+        foreach (var c in (UnitSport.World.Traffic.Current?.CarsNear(from, 40) ?? []).OrderBy(c => c.Pos.DistanceSquaredTo(from)).Take(6))
+            words.Add(F($"traffic {(c.Pos - from).Dot(ahead):0} m ahead {(c.Pos - from).Dot(right):0} m right {c.Vel.Length() * 3.6f:0} km/h{(c.Holding ? " waiting" : "")}"));
+        return string.Join("; ", words);
+    }
+
+    private bool UnderADeck()
+    {
+        var from = Me!.GlobalPosition + Vector3.Up * 2.5f;
+        var ray = PhysicsRayQueryParameters3D.Create(from, from + Vector3.Up * 8);
+        ray.Exclude = [Me.GetRid()];
+        return Me.GetWorld3D().DirectSpaceState.IntersectRay(ray).Count > 0;
     }
 
     private async Task AtTheKerb()
