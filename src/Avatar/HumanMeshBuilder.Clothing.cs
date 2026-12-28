@@ -99,6 +99,7 @@ public static partial class HumanMeshBuilder
         if (helmet || fullFace || headwear != null) hat = Headwear.None;
         var cover = fullFace || hat is Headwear.PumpkinHead or Headwear.SpaceHelmet || hat is >= Headwear.LarveWaggis and <= Headwear.LarveUeli ? HairCover.Head
             : helmet || hat is Headwear.WitchHat or Headwear.SantaHat or Headwear.PropellerCap or Headwear.CandleHat || headwear?.Shape is GarmentShape.Beanie or GarmentShape.HardHat or GarmentShape.FeltHat ? HairCover.Hat
+            : hat != Headwear.None || headwear != null ? HairCover.Worn
             : HairCover.None;
 
         var look = Dress(palette, o, top, bottom);
@@ -118,6 +119,7 @@ public static partial class HumanMeshBuilder
             {
                 bool left = side < 0;
                 var (shoulder, elbow, wrist) = left ? (r.ShoulderL, r.ElbowL, r.WristL) : (r.ShoulderR, r.ElbowR, r.WristR);
+                _armLean = -side * DeltoidLean;
                 using (s.Resting(ArmRest(r, left)))
                     ArmDetail(s, fit.Shape, fit.Side * side, shoulder, elbow, wrist, side, top, o[WearSlot.Hands], HandGrip.Closes(r.Grip, left) ? r.Grip : GripId.None);
                 if (includeLegs)
@@ -513,7 +515,8 @@ public static partial class HumanMeshBuilder
                 var glow = Garments.Fx(top.C, Finish.Neon);
                 // #947: the collar and belt stand 1.8 / 1.2 cm proud, the badge's glow 1 cm in front of its disc:
                 // closer, the bands' flat facets come within the 8 mm of the suit's that z-fight (general/zfight)
-                t.Band(s, 3.78f, 4f, c.B, 0.018f);
+                // (ending 1 cm under the suit's own neckline: on one plane the two z-fight)
+                t.Band(s, 3.74f, 3.94f, c.B, 0.018f);
                 t.Band(s, 1.90f, 2.06f, c.B, 0.012f);
                 var basis = TrunkBasis(fit, 1.98f);
                 s.Box(t.Front(1.98f, 0.018f), new Vector3(0.040f, 0.030f, 0.010f), glow, basis);
@@ -584,7 +587,7 @@ public static partial class HumanMeshBuilder
                 case GarmentShape.Dress:
                     // a short puffed sleeve with a band round its hem
                     s.Tube(shoulder - down * 0.03f - outward * 0.005f, shoulder.Lerp(elbow, 0.42f), p.Deltoid + 0.014f, p.UpperArm + 0.016f, c.A, 8);
-                    LimbBand(s, shoulder, elbow, wrist, 0.38f, 0.46f, p, arm: true, 0.020f, c.B, 8);
+                    LimbBand(s, shoulder, elbow, wrist, 0.38f, 0.46f, p, arm: true, 0.020f, c.B);
                     break;
                 case GarmentShape.Longsleeve:
                     for (int i = 1; i < 6; i += 2) LimbBand(s, shoulder, elbow, wrist, i / 3f, (i + 1) / 3f, p, arm: true, 0.004f, c.B);
@@ -671,8 +674,8 @@ public static partial class HumanMeshBuilder
                 // on a digitigrade thigh: its fatter, forward-shifted station
                 Span<Vector3> keys = stackalloc Vector3[DigiKeyCount];
                 DigiKeys(keys, p, fur.Pad, Mathf.Max(hip.DistanceTo(knee), 0.05f));
-                Span<Vector3> smooth = stackalloc Vector3[(DigiKeyCount - 1) * 3 + 1];
-                var st = DigiAt(smooth[..Smoothed(keys, smooth, 3)], 0.5f);
+                Span<Vector3> smooth = stackalloc Vector3[(DigiKeyCount - 1) * 2 + 1];
+                var st = StationAt(smooth[..Smoothed(keys, smooth, s.Smooth)], 0.5f);
                 var side = (fur.Side - fl.Up * fur.Side.Dot(fl.Up)).Normalized();
                 at += fl.Up.Cross(side) * st.Z;
                 rad = st.Y + 0.006f;
@@ -874,7 +877,7 @@ public static partial class HumanMeshBuilder
         var knees = (r.KneeL + r.KneeR) * 0.5f;
         var ankles = (r.AnkleL + r.AnkleR) * 0.5f;
         // hips wider than the old figure's (a curvy build) widen every hem with them
-        float extra = Mathf.Max(0f, fit.Torso.Width(1f) - 0.135f);
+        float extra = Mathf.Max(0f, fit.Torso.HipWidth - 0.135f);
 
         // full streaming by ~50 km/h; a walk barely stirs it
         float speed = wind.Length();
@@ -1043,7 +1046,7 @@ public static partial class HumanMeshBuilder
             }
             case GarmentShape.BellCollar:
             {
-                s.Tube(lo, hi, neck + 0.008f, c.A, 8);
+                s.Tube(lo, hi, neck + 0.011f, c.A, 8);
                 var bell = mid + f.Fwd * (neck + 0.018f) - f.Up * 0.03f;
                 s.Tube(bell - f.Up * 0.02f, bell + f.Up * 0.01f, 0.022f, 0.012f, c.B, 8);
                 s.Box(bell - f.Up * 0.012f + f.Fwd * 0.02f, new Vector3(0.014f, 0.004f, 0.006f), new Color("3a2a10"), f.Basis);
@@ -1228,7 +1231,7 @@ public static partial class HumanMeshBuilder
             {
                 // #1227: the mountain guide's felt hat: a pinched crown, a brim turned down at the front, its band and the edelweiss pin
                 var from = head.Centre(0.12f);
-                float r = hw + 0.02f;
+                float r = hw + 0.025f;
                 // a low crown that narrows, its top pinched in a ridge front to back
                 s.Tube(from + up * 0.005f, top + up * 0.012f, r + 0.006f, (r + 0.006f) * 0.9f, c.A, 10);
                 s.Box(top + up * 0.016f, new Vector3(r * 0.8f, 0.016f, r * 1.4f), c.A, f.Basis);

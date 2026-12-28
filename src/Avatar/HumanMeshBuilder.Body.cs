@@ -316,8 +316,10 @@ public readonly record struct BodyLook(BodyBuild Build, Color Skin)
 /// <summary>What sits on the head, so the hair goes under it (#394).</summary>
 public enum HairCover
 {
-    /// <summary>Nothing, or something that sits on the hair (cat ears, a bow).</summary>
+    /// <summary>Nothing on the head.</summary>
     None,
+    /// <summary>Something that sits on the hair (cat ears, a party hat): the whole style, its cap a little thicker.</summary>
+    Worn,
     /// <summary>A hat or helmet: no spikes, crest, quiff, bun or tails through it; fringe and long hair still show.</summary>
     Hat,
     /// <summary>Something over the whole head (a pumpkin): no hair, no face.</summary>
@@ -478,6 +480,7 @@ public static partial class HumanMeshBuilder
         // the patterns ride in the colours' alpha, as the clothes' finishes do
         look = Patterned(look);
         var fit = new Fit(r, Physique.Of(look));
+        _bandSide = fit.Side;
         // the patterns stay on the cloth however the figure moves (#724): the trunk unless a part says otherwise
         using var trunkRest = s.Resting(TrunkRest(r));
         var shape = fit.Shape;
@@ -497,6 +500,8 @@ public static partial class HumanMeshBuilder
             if (look.Belt is { } belt) torso.Band(s, band - 0.13f, band, belt, inflate: 0.007f);
 
             var armZones = new Zones(look.SleeveTo, 9f, look.GloveFrom, look.Top, look.Skin, look.Skin, look.Gloves ?? look.Skin, 0.003f);
+            Span<Vector3> armKeys = stackalloc Vector3[ArmKeyCount];
+            Span<Vector3> armStations = stackalloc Vector3[(ArmKeyCount - 1) * 2 + 1];
             foreach (float side in stackalloc[] { -1f, 1f })
             {
                 bool left = side < 0;
@@ -507,26 +512,14 @@ public static partial class HumanMeshBuilder
                 }
 
                 var (shoulder, elbow, wrist) = left ? (r.ShoulderL, r.ElbowL, r.WristL) : (r.ShoulderR, r.ElbowR, r.WristR);
-                // one skin from the shoulder's round (the deltoid, a dome over the joint) down to the
-                // wrist, mitred at the elbow, so no seam opens where the parts meet
-                float upper = Mathf.Max(shoulder.DistanceTo(elbow), 0.05f);
-                Span<Vector2> arm =
-                [
-                    new(-0.032f / upper, shape.Deltoid * 0.45f), new(-0.016f / upper, shape.Deltoid * 0.85f),
-                    new(0.022f / upper, shape.Deltoid), new(0.12f / upper, shape.UpperArm), new(0.5f, shape.UpperArm * 0.93f),
-                    new(1f, shape.Elbow), new(1.3f, shape.Forearm), new(2f, shape.Wrist),
-                ];
+                // one skin from the shoulder's round (the deltoid, a dome leaning in over the joint to meet the
+                // trunk's slope) down into the palm, smooth through its stations and mitred at the elbow
+                ArmKeys(armKeys, shape, Mathf.Max(shoulder.DistanceTo(elbow), 0.05f));
+                int stations = Smoothed(armKeys, armStations, s.Smooth);
+                _armLean = -side * DeltoidLean;
                 using var armRest = s.Resting(ArmRest(r, left));
                 using var armFur = FurOf(s, look, FursuitRegion.Arms);
-                if (look.Suit != null)
-                {
-                    // plush: smooth through its stations
-                    Span<Vector3> keys = stackalloc Vector3[arm.Length];
-                    for (int i = 0; i < keys.Length; i++) keys[i] = new Vector3(arm[i].X, arm[i].Y, 0f);
-                    Span<Vector3> smooth = stackalloc Vector3[(keys.Length - 1) * 2 + 1];
-                    LimbLoft(s, shoulder, elbow, wrist, smooth[..Smoothed(keys, smooth, 2)], armZones, fit.Side);
-                }
-                else LimbLoft(s, shoulder, elbow, wrist, arm, armZones, fit.Side);
+                LimbLoft(s, shoulder, elbow, wrist, armStations[..stations], armZones, fit.Side, _armLean);
                 var palm = look.Gloves ?? look.Skin;
                 var fingers = look.Gloves is { } gloves && !look.Fingerless ? gloves : look.Skin;
                 // pointing (#889), the hand bends at the wrist along its own way: it is drawn as from an
@@ -590,28 +583,28 @@ public static partial class HumanMeshBuilder
     {
         using var legRest = s.Resting(LegRest(hip, knee, ankle, sideAxis, left));
         using var legFur = FurOf(s, look, FursuitRegion.Legs);
+        _bandSide = sideAxis;
         var legwear = look.Legwear is { } w && !look.LegwearOver ? w : look.Skin;
         var zones = new Zones(look.LegTo, look.LegwearFrom, look.BootFrom, look.Bottom, look.Skin, legwear, look.Shoes, 0.012f);
-        // one skin from a little inside the pelvis (so no seam opens when it swings) to the ankle, mitred at the knee
+        // one skin from a dome inside the pelvis (so no seam opens when it swings) to the ankle, mitred at the knee
         float thigh = Mathf.Max(hip.DistanceTo(knee), 0.05f);
-        ReadOnlySpan<Vector3> plain =
-        [
-            new(-0.035f / thigh, shape.ThighTop, 0f), new(0.4f, shape.ThighMid, 0f), new(1f, shape.Knee, 0f),
-            new(1.3f, shape.Calf, 0f), new(2f, shape.Ankle, 0f),
-        ];
-        if (look.Suit is { } suit)
+        // a digitigrade fur leg (#2178) bulges the thigh forward and the calf back high up, a slim shin below it,
+        // all inside the one loft (no pads, no seams), on the same bones
+        float pad = look.Suit is { Legs: FursuitLegs.Digitigrade } suit ? suit.Factor(Fursuit.Tune.DigiPad, 0.5f) : 0f;
+        if (pad > 0f)
         {
-            // a fursuit leg (#2178): smooth stations; digitigrade bulges the thigh forward and the calf back high up, a slim
-            // shin below it, all inside the one loft (no pads, no seams), on the same bones
-            float pad = suit.Legs == FursuitLegs.Digitigrade ? suit.Factor(Fursuit.Tune.DigiPad, 0.5f) : 0f;
-            float th = shape.ThighMid, ca = shape.Calf;
-            Span<Vector3> digi = stackalloc Vector3[DigiKeyCount];
-            DigiKeys(digi, shape, pad, thigh);
-            ReadOnlySpan<Vector3> keys = pad > 0f ? digi : plain;
-            Span<Vector3> smooth = stackalloc Vector3[(keys.Length - 1) * 3 + 1];
-            LimbLoft(s, hip, knee, ankle, smooth[..Smoothed(keys, smooth, 3)], zones, sideAxis);
+            Span<Vector3> keys = stackalloc Vector3[DigiKeyCount];
+            DigiKeys(keys, shape, pad, thigh);
+            Span<Vector3> smooth = stackalloc Vector3[(DigiKeyCount - 1) * 2 + 1];
+            LimbLoft(s, hip, knee, ankle, smooth[..Smoothed(keys, smooth, s.Smooth)], zones, sideAxis);
         }
-        else LimbLoft(s, hip, knee, ankle, plain, zones, sideAxis);
+        else
+        {
+            Span<Vector3> keys = stackalloc Vector3[LegKeyCount];
+            LegKeys(keys, shape, thigh);
+            Span<Vector3> smooth = stackalloc Vector3[(LegKeyCount - 1) * 2 + 1];
+            LimbLoft(s, hip, knee, ankle, smooth[..Smoothed(keys, smooth, s.Smooth)], zones, sideAxis);
+        }
         // a net over the bare leg, a few mm proud, from where it starts to the boot
         if (look.LegwearOver && look.Legwear is { } over)
         {
@@ -630,20 +623,22 @@ public static partial class HumanMeshBuilder
     }
 
     /// <summary>The digitigrade fur leg's smooth stations (limb parameter, radius, shift): <see cref="DigiKeyCount"/> keys from the pelvis to the ankle.</summary>
-    private const int DigiKeyCount = 9;
+    private const int DigiKeyCount = 11;
 
     private static void DigiKeys(Span<Vector3> k, Physique shape, float pad, float thigh)
     {
-        float th = shape.ThighMid, ca = shape.Calf;
-        k[0] = new(-0.035f / thigh, shape.ThighTop, 0f);
-        k[1] = new(0.25f, th * (1f + 0.22f * pad), th * 0.42f * pad);
-        k[2] = new(0.55f, th * (1f + 0.28f * pad), th * 0.60f * pad);
-        k[3] = new(0.85f, shape.Knee * (1f + 0.12f * pad), th * 0.42f * pad);
-        k[4] = new(1f, shape.Knee * 0.95f, th * 0.24f * pad);
-        k[5] = new(1.13f, ca * (1f + 0.35f * pad), -ca * 1.05f * pad);
-        k[6] = new(1.38f, ca * (1f + 0.20f * pad), -ca * 1.25f * pad);
-        k[7] = new(1.7f, shape.Ankle * 1.0f, -ca * 0.40f * pad);
-        k[8] = new(2f, shape.Ankle * 0.95f, 0f);
+        float th = shape.ThighMid, ca = shape.Calf, top = shape.ThighTop;
+        k[0] = new(-0.060f / thigh, top * 0.35f, 0f);
+        k[1] = new(-0.045f / thigh, top * 0.62f, 0f);
+        k[2] = new(-0.020f / thigh, top * 0.86f, 0f);
+        k[3] = new(0.25f, th * (1f + 0.22f * pad), th * 0.42f * pad);
+        k[4] = new(0.55f, th * (1f + 0.28f * pad), th * 0.60f * pad);
+        k[5] = new(0.85f, shape.Knee * (1f + 0.12f * pad), th * 0.42f * pad);
+        k[6] = new(1f, shape.Knee * 0.95f, th * 0.24f * pad);
+        k[7] = new(1.13f, ca * (1f + 0.35f * pad), -ca * 1.05f * pad);
+        k[8] = new(1.38f, ca * (1f + 0.20f * pad), -ca * 1.25f * pad);
+        k[9] = new(1.7f, shape.Ankle * 1.0f, -ca * 0.40f * pad);
+        k[10] = new(2f, shape.Ankle * 0.95f, 0f);
     }
 
     /// <summary>A digitigrade suit's leg while its garments are laid on it: how padded it is, and the side its rings are carried from.</summary>
@@ -663,24 +658,30 @@ public static partial class HumanMeshBuilder
         float thigh = Mathf.Max(hip.DistanceTo(knee), 0.05f);
         Span<Vector3> keys = stackalloc Vector3[DigiKeyCount];
         DigiKeys(keys, shape, fur.Pad, thigh);
-        Span<Vector3> smooth = stackalloc Vector3[(DigiKeyCount - 1) * 3 + 1];
-        int n = Smoothed(keys, smooth, 3);
-        t0 = Mathf.Max(t0, smooth[0].X);
-        if (t1 - t0 < 1e-3f) return;
-        Span<Vector3> st = stackalloc Vector3[n + 2];
-        int c = 0;
-        st[c++] = DigiAt(smooth[..n], t0);
-        for (int i = 0; i < n; i++)
-            if (smooth[i].X > t0 + 1e-3f && smooth[i].X < t1 - 1e-3f) st[c++] = smooth[i];
-        st[c++] = DigiAt(smooth[..n], t1);
+        Span<Vector3> smooth = stackalloc Vector3[(DigiKeyCount - 1) * 2 + 1];
+        int n = Smoothed(keys, smooth, s.Smooth);
         // a hand's breadth over the fur: closer than 8 mm and the two shells fight for the pixels (zfight)
-        proud = Mathf.Max(proud + 0.008f, 0.012f);
-        for (int i = 0; i < c; i++) st[i] = new Vector3(st[i].X, st[i].Y + proud, st[i].Z);
-        LimbLoft(s, hip, knee, ankle, st[..c], new Zones(-1f, 99f, 99f, colour, colour, colour, colour, 0f), fur.Side);
+        CutBand(s, hip, knee, ankle, smooth[..n], t0, t1, Mathf.Max(proud + 0.008f, 0.012f), colour, fur.Side);
     }
 
-    /// <summary>The smoothed stations' (t, radius, shift) at <paramref name="t"/>.</summary>
-    private static Vector3 DigiAt(ReadOnlySpan<Vector3> smooth, float t)
+    /// <summary>The smoothed stations cut to <paramref name="t0"/>..<paramref name="t1"/>, <paramref name="proud"/> over them, as one loft.</summary>
+    private static void CutBand(MeshScratch s, Vector3 root, Vector3 joint, Vector3 end, ReadOnlySpan<Vector3> smooth, float t0, float t1, float proud, Color colour, Vector3 side, float lean = 0f)
+    {
+        t0 = Mathf.Max(t0, smooth[0].X);
+        t1 = Mathf.Min(t1, smooth[^1].X);
+        if (t1 - t0 < 1e-3f) return;
+        Span<Vector3> st = stackalloc Vector3[smooth.Length + 2];
+        int c = 0;
+        st[c++] = StationAt(smooth, t0);
+        for (int i = 0; i < smooth.Length; i++)
+            if (smooth[i].X > t0 + 1e-3f && smooth[i].X < t1 - 1e-3f) st[c++] = smooth[i];
+        st[c++] = StationAt(smooth, t1);
+        for (int i = 0; i < c; i++) st[i] = new Vector3(st[i].X, st[i].Y + proud, st[i].Z);
+        LimbLoft(s, root, joint, end, st[..c], new Zones(-1f, 99f, 99f, colour, colour, colour, colour, 0f), side, lean);
+    }
+
+    /// <summary>The smoothed stations' (t, radius, shift) at <paramref name="t"/>, straight between two of them as drawn.</summary>
+    private static Vector3 StationAt(ReadOnlySpan<Vector3> smooth, float t)
     {
         int i = 0;
         while (i + 2 < smooth.Length && smooth[i + 1].X < t) i++;
@@ -689,27 +690,74 @@ public static partial class HumanMeshBuilder
         return new Vector3(t, Mathf.Lerp(a.Y, b.Y, u), Mathf.Lerp(a.Z, b.Z, u));
     }
 
-    /// <summary>The arm's radius at arm parameter <paramref name="t"/> (shoulder 0, elbow 1, wrist 2), as the body draws it.</summary>
-    private static float ArmRadius(Physique p, float t) => t switch
-    {
-        <= 0.5f => Mathf.Lerp(p.UpperArm, p.UpperArm * 0.93f, t / 0.5f),
-        <= 1f => Mathf.Lerp(p.UpperArm * 0.93f, p.Elbow, (t - 0.5f) / 0.5f),
-        <= 1.3f => Mathf.Lerp(p.Elbow, p.Forearm, (t - 1f) / 0.3f),
-        _ => Mathf.Lerp(p.Forearm, p.Wrist, (t - 1.3f) / 0.7f),
-    };
+    /// <summary>How far (m) the forearm's skin runs past the wrist: into the palm, which closes the slit and hides its end.</summary>
+    private const float WristStub = 0.0095f;
 
-    /// <summary>The leg's radius at leg parameter <paramref name="t"/> (hip 0, knee 1, ankle 2).</summary>
-    private static float LegRadius(Physique p, float t) => t switch
+    private const int ArmKeyCount = 10, LegKeyCount = 12, LimbSides = 10;
+
+    /// <summary>How far in toward the neck the deltoid's dome leans, metres, along the side the arm's rings are carried from.</summary>
+    private const float DeltoidLean = 0.036f;
+
+    /// <summary>The arm being drawn: its dome's lean, signed (the body's side axis points to the figure's right), for the bands over it.</summary>
+    [ThreadStatic] private static float _armLean;
+
+    /// <summary>The arm's stations (limb parameter, radius, shift): the deltoid's dome, down into the palm.</summary>
+    private static void ArmKeys(Span<Vector3> k, Physique p, float upper)
     {
-        <= 0.4f => Mathf.Lerp(p.ThighTop, p.ThighMid, t / 0.4f),
-        <= 1f => Mathf.Lerp(p.ThighMid, p.Knee, (t - 0.4f) / 0.6f),
-        <= 1.3f => Mathf.Lerp(p.Knee, p.Calf, (t - 1f) / 0.3f),
-        _ => Mathf.Lerp(p.Calf, p.Ankle, (t - 1.3f) / 0.7f),
-    };
+        float d = Mathf.Lerp(p.UpperArm, p.Deltoid, 0.65f);
+        k[0] = new(-0.030f / upper, d * 0.30f, 0f);
+        k[1] = new(-0.020f / upper, d * 0.62f, 0f);
+        k[2] = new(0f, d * 0.88f, 0f);
+        k[3] = new(0.040f / upper, d, 0f);
+        k[4] = new(0.34f, p.UpperArm, 0f);
+        k[5] = new(0.65f, p.UpperArm * 0.91f, 0f);
+        k[6] = new(1f, p.Elbow, 0f);
+        k[7] = new(1.3f, p.Forearm, 0f);
+        k[8] = new(2f, p.Wrist, 0f);
+        // into the palm, which starts 6 mm past the wrist, narrowing (on the forearm's bone: WristStub)
+        k[9] = new(2f + WristStub / ForearmLength, p.Wrist * 0.75f, 0f);
+    }
+
+    /// <summary>The leg's stations: a dome inside the pelvis, the calf high and to the back.</summary>
+    private static void LegKeys(Span<Vector3> k, Physique p, float thigh)
+    {
+        float t = p.ThighTop;
+        k[0] = new(-0.060f / thigh, t * 0.35f, 0f);
+        k[1] = new(-0.045f / thigh, t * 0.62f, 0f);
+        k[2] = new(-0.025f / thigh, t * 0.80f, 0.003f);
+        k[3] = new(0f, t * 0.90f, 0.004f);
+        k[4] = new(0.15f, t * 0.98f, 0.005f);
+        k[5] = new(0.45f, p.ThighMid, 0.004f);
+        k[6] = new(0.82f, p.Knee * 1.02f, 0f);
+        k[7] = new(1f, p.Knee, 0f);
+        k[8] = new(1.15f, p.Calf * 0.98f, -0.002f);
+        k[9] = new(1.36f, p.Calf, -0.004f);
+        k[10] = new(1.68f, Mathf.Lerp(p.Calf, p.Ankle, 0.62f), -0.001f);
+        k[11] = new(2f, p.Ankle, 0f);
+    }
+
+    /// <summary>The arm's radius at arm parameter <paramref name="t"/> (shoulder 0, elbow 1, wrist 2), as the body draws it.</summary>
+    private static float ArmRadius(Physique p, float t)
+    {
+        Span<Vector3> keys = stackalloc Vector3[ArmKeyCount];
+        ArmKeys(keys, p, UpperArmLength);
+        return SmoothedAt(keys, t).Y;
+    }
+
+    /// <summary>The leg's radius at leg parameter <paramref name="t"/> (hip 0, knee 1, ankle 2), as the body draws it.</summary>
+    private static float LegRadius(Physique p, float t)
+    {
+        Span<Vector3> keys = stackalloc Vector3[LegKeyCount];
+        LegKeys(keys, p, ThighLength);
+        return SmoothedAt(keys, t).Y;
+    }
 
     /// <summary>A point on a limb at parameter <paramref name="t"/> (root 0, middle joint 1, end 2).</summary>
     private static Vector3 Along(Vector3 root, Vector3 joint, Vector3 end, float t) =>
         t <= 1f ? root.Lerp(joint, Mathf.Max(t, 0f)) : joint.Lerp(end, Mathf.Min(t - 1f, 1f));
+
+    /// <summary>The body's own side hint, so a band's facets lie over the limb's.</summary>
+    [ThreadStatic] private static Vector3 _bandSide;
 
     /// <summary>
     /// A band of colour round a limb (an arm, or a leg) from <paramref name="t0"/> to
@@ -718,21 +766,20 @@ public static partial class HumanMeshBuilder
     /// and the bend of the joint.
     /// </summary>
     private static void LimbBand(MeshScratch s, Vector3 root, Vector3 joint, Vector3 end, float t0, float t1,
-        Physique shape, bool arm, float proud, Color colour, int sides = 7)
+        Physique shape, bool arm, float proud, Color colour)
     {
         if (!arm && _legFur is { } fur)
         {
             FurLegBand(s, fur, root, joint, end, shape, t0, t1, proud, colour);
             return;
         }
-        ReadOnlySpan<float> stations = arm ? [0f, 0.5f, 1f, 1.3f, 2f] : [0f, 0.4f, 1f, 1.3f, 2f];
-        for (int i = 0; i + 1 < stations.Length; i++)
-        {
-            float a = Mathf.Max(t0, stations[i]), b = Mathf.Min(t1, stations[i + 1]);
-            if (b - a < 1e-3f) continue;
-            float ra = arm ? ArmRadius(shape, a) : LegRadius(shape, a), rb = arm ? ArmRadius(shape, b) : LegRadius(shape, b);
-            s.Tube(Along(root, joint, end, a), Along(root, joint, end, b), ra + proud, rb + proud, colour, sides);
-        }
+        Span<Vector3> buffer = stackalloc Vector3[LegKeyCount];
+        var keys = buffer[..(arm ? ArmKeyCount : LegKeyCount)];
+        float upper = Mathf.Max(root.DistanceTo(joint), 0.05f);
+        if (arm) ArmKeys(keys, shape, upper);
+        else LegKeys(keys, shape, upper);
+        Span<Vector3> smooth = stackalloc Vector3[(LegKeyCount - 1) * 2 + 1];
+        CutBand(s, root, joint, end, smooth[..Smoothed(keys, smooth, s.Smooth)], Mathf.Max(t0, 0f), t1, proud, colour, _bandSide, arm ? _armLean : 0f);
     }
 
     /// <summary>
@@ -748,53 +795,60 @@ public static partial class HumanMeshBuilder
     }
 
     /// <summary>
-    /// A whole limb as one loft through <paramref name="stations"/> (limb parameter, radius; root 0,
-    /// joint 1, end 2, below 0 back past the root), cut where its colour changes. Every ring is
-    /// square to the limb, the joint's on the bisector and stretched across the bend, like a mitre,
-    /// so the skin runs through the elbow or knee with no seam, gap or overlap. The rings are
-    /// carried along without twisting from <paramref name="sideHint"/>.
+    /// Smooth stations (#2178): <paramref name="keys"/> (limb parameter, radius, shift) with, where <paramref name="smooth"/>
+    /// (not PS1), a station halfway wherever the cubic Hermite curve through them leaves the straight line by more
+    /// than <see cref="Straight"/>, so a limb has no crease at its stations. Returns how many it wrote.
     /// </summary>
-    private static void LimbLoft(MeshScratch s, Vector3 root, Vector3 joint, Vector3 end, ReadOnlySpan<Vector2> stations, Zones z, Vector3 sideHint)
-    {
-        Span<Vector3> st = stackalloc Vector3[stations.Length];
-        for (int i = 0; i < st.Length; i++) st[i] = new Vector3(stations[i].X, stations[i].Y, 0f);
-        LimbLoft(s, root, joint, end, st, z, sideHint);
-    }
-
-    /// <summary>
-    /// Smooth stations (#2178): <paramref name="keys"/> (limb parameter, radius, shift) resampled <paramref name="per"/> times between
-    /// each pair through cubic Hermite curves, so a plush limb has no crease at its stations. Returns how many it wrote.
-    /// </summary>
-    private static int Smoothed(ReadOnlySpan<Vector3> keys, Span<Vector3> o, int per)
+    private static int Smoothed(ReadOnlySpan<Vector3> keys, Span<Vector3> o, bool smooth)
     {
         int n = 0;
         for (int i = 0; i + 1 < keys.Length; i++)
         {
-            var a = keys[i];
-            var b = keys[i + 1];
-            var before = keys[Math.Max(i - 1, 0)];
-            var after = keys[Math.Min(i + 2, keys.Length - 1)];
-            float h = b.X - a.X;
-            var m0 = i == 0 ? (b - a) / h : (b - before) / Mathf.Max(b.X - before.X, 1e-4f);
-            var m1 = i + 2 >= keys.Length ? (b - a) / h : (after - a) / Mathf.Max(after.X - a.X, 1e-4f);
-            for (int k = 0; k < per; k++)
-            {
-                float u = (float)k / per, u2 = u * u, u3 = u2 * u;
-                float h00 = 2f * u3 - 3f * u2 + 1f, h10 = u3 - 2f * u2 + u, h01 = -2f * u3 + 3f * u2, h11 = u3 - u2;
-                float r = h00 * a.Y + h10 * h * m0.Y + h01 * b.Y + h11 * h * m1.Y;
-                float sh = h00 * a.Z + h10 * h * m0.Z + h01 * b.Z + h11 * h * m1.Z;
-                o[n++] = new Vector3(a.X + u * h, r, sh);
-            }
+            o[n++] = keys[i];
+            if (smooth && Bends(keys, i, out var mid)) o[n++] = mid;
         }
         o[n++] = keys[^1];
         return n;
     }
 
+    /// <summary>A station only where it shows: the curve this far (m) off the chord.</summary>
+    private const float Straight = 0.0013f;
+
+    /// <summary>What <see cref="Smoothed"/>'s stations give at <paramref name="t"/>, without writing them all out.</summary>
+    private static Vector3 SmoothedAt(ReadOnlySpan<Vector3> keys, float t)
+    {
+        int i = 0;
+        while (i + 2 < keys.Length && keys[i + 1].X < t) i++;
+        var (a, b) = (keys[i], keys[i + 1]);
+        if (Bends(keys, i, out var mid)) (a, b) = t < mid.X ? (a, mid) : (mid, b);
+        float u = Mathf.Clamp((t - a.X) / (b.X - a.X), 0f, 1f);
+        return new Vector3(t, Mathf.Lerp(a.Y, b.Y, u), Mathf.Lerp(a.Z, b.Z, u));
+    }
+
+    /// <summary>Whether the curve between keys <paramref name="i"/> and the next needs its middle station.</summary>
+    private static bool Bends(ReadOnlySpan<Vector3> keys, int i, out Vector3 mid)
+    {
+        var a = keys[i];
+        var b = keys[i + 1];
+        var before = keys[Math.Max(i - 1, 0)];
+        var after = keys[Math.Min(i + 2, keys.Length - 1)];
+        float h = b.X - a.X;
+        var m0 = i == 0 ? (b - a) / h : (b - before) / Mathf.Max(b.X - before.X, 1e-4f);
+        var m1 = i + 2 >= keys.Length ? (b - a) / h : (after - a) / Mathf.Max(after.X - a.X, 1e-4f);
+        var v = (a + b) * 0.5f + (m0 - m1) * (h * 0.125f);
+        mid = new Vector3(a.X + h * 0.5f, v.Y, v.Z);
+        return Mathf.Abs(v.Y - (a.Y + b.Y) * 0.5f) + Mathf.Abs(v.Z - (a.Z + b.Z) * 0.5f) > Straight;
+    }
+
     /// <summary>
-    /// A whole limb as one loft, its stations (limb parameter, radius, <b>shift</b>): the shift moves a ring's centre along the
-    /// limb's forward side (a digitigrade leg's bulges), carried with the bone like the ring itself.
+    /// A whole limb as one loft through <paramref name="stations"/> (limb parameter, radius, <b>shift</b>; root 0, joint 1,
+    /// end 2, below 0 back past the root), cut where its colour changes. Every ring is square to the limb, the joint's on the
+    /// bisector and stretched across the bend, like a mitre, so the skin runs through the elbow or knee with no seam, gap or
+    /// overlap. The rings are carried along without twisting from <paramref name="sideHint"/>. The shift moves a ring's
+    /// centre along the limb's forward side (a calf, a digitigrade leg's bulges), <paramref name="lean"/> the rings at the
+    /// root along the carried side (the deltoid's dome, in toward the neck); both go with the bone like the ring itself.
     /// </summary>
-    private static void LimbLoft(MeshScratch s, Vector3 root, Vector3 joint, Vector3 end, ReadOnlySpan<Vector3> stations, Zones z, Vector3 sideHint)
+    private static void LimbLoft(MeshScratch s, Vector3 root, Vector3 joint, Vector3 end, ReadOnlySpan<Vector3> stations, Zones z, Vector3 sideHint, float lean = 0f)
     {
         // the stations, with a cut at every colour change
         Span<Vector3> at = stackalloc Vector3[stations.Length + 3];
@@ -833,7 +887,7 @@ public static partial class HumanMeshBuilder
             sides[i] = u = u.Normalized();
         }
 
-        int m = s.Smooth ? MeshScratch.SmoothSides : 7;
+        int m = s.Smooth ? LimbSides : 7;
         var pool = Rings;
         // one loft per run of bands in the same colour; neighbouring runs share their ring
         int start = 0;
@@ -849,16 +903,17 @@ public static partial class HumanMeshBuilder
                 var v = dirs[i].Cross(sides[i]);
                 bool atJoint = Mathf.Abs(at[i].X - 1f) < 1e-4f;
                 float r = at[i].Y + inflate;
+                var inward = sides[i] * (lean * (1f - Mathf.SmoothStep(-0.05f, 0.45f, at[i].X)));
                 for (int k = 0; k < m; k++)
                 {
                     float a = Mathf.Tau * k / m;
                     var off = (sides[i] * Mathf.Cos(a) + v * Mathf.Sin(a)) * r;
                     if (atJoint) off += across * off.Dot(across) * stretch;
-                    ring[k] = centres[i] + off + v * at[i].Z;
+                    ring[k] = centres[i] + off + v * at[i].Z + inward;
                 }
                 pool.Sections.Add(ring);
             }
-            s.Loft(pool.Sections, pool.Fill(colour), colour);
+            s.Loft(pool.Sections, pool.Fill(colour), colour, averaged: true);
             start = stop;
         }
     }
@@ -1083,36 +1138,27 @@ public static partial class HumanMeshBuilder
     private readonly struct Torso
     {
         private readonly Vector3 _crotch, _hip, _waist, _chest, _neck, _hipSide, _shoulderSide;
-        private readonly Physique _b;
-        private const int Sides = 10;
-
-        // (spine position, half width, front depth, back depth, forward offset)
-        private Vector4 Key(int i, out float s) => i switch
-        {
-            0 => Key(0f, _b.Crotch, 0.062f * _b.Fat, _b.HipBack * 0.78f, 0f, out s),
-            1 => Key(1f, _b.Hip, 0.080f * _b.Fat, _b.HipBack, -0.006f, out s),
-            2 => Key(2f, _b.Waist, 0.072f * _b.Fat, 0.070f * _b.Fat, 0f, out s),
-            3 => Key(2.5f, _b.UnderBust, 0.077f * _b.Fat, 0.074f * _b.Fat, 0f, out s),
-            4 => Key(3f, _b.Chest, _b.ChestFront, _b.ChestBack, 0f, out s),
-            5 => Key(3.55f, _b.Shoulder, 0.064f, 0.072f, -0.004f, out s),
-            _ => Key(4f, _b.Neck + 0.026f, _b.Neck + 0.006f, _b.Neck + 0.012f, 0f, out s),
-        };
-
-        private const int Keys = 7;
-
-        private static Vector4 Key(float at, float w, float df, float db, float dz, out float s)
-        {
-            s = at;
-            return new Vector4(w, df, db, dz);
-        }
+        /// <summary>(half width, front depth, back depth, forward offset) of the drawn rings, at <see cref="Levels"/>.</summary>
+        private readonly Vector4[] _rings;
+        private const int Sides = 14;
+        /// <summary>The spine positions of the drawn rings: every key, and the quarters between where the trunk curves.</summary>
+        private static readonly float[] Levels = { 0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 3f, 3.25f, 3.5f, 3.75f, 4f };
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Physique, Vector4[]> Profiles = new();
 
         public Torso(Rig r, Physique b)
         {
+            HipWidth = b.Hip;
             _hip = r.Hip; _waist = r.Waist; _chest = r.Chest; _neck = r.Neck;
             _crotch = r.Hip - (r.Waist - r.Hip).Normalized() * 0.085f;
             _hipSide = (r.HipR - r.HipL).Normalized();
             _shoulderSide = (r.ShoulderR - r.ShoulderL).Normalized();
-            _b = b;
+            // worked out once a physique: a pose asks for the profile hundreds of times
+            _rings = Profiles.GetOrAdd(b, static physique =>
+            {
+                var rings = new Vector4[Levels.Length];
+                for (int i = 0; i < rings.Length; i++) rings[i] = Curve(physique, Levels[i]);
+                return rings;
+            });
         }
 
         /// <summary>The spine at <paramref name="s"/>.</summary>
@@ -1140,16 +1186,70 @@ public static partial class HumanMeshBuilder
         /// <summary>(half width, front depth, back depth, forward offset) at <paramref name="s"/>.</summary>
         public Vector4 Profile(float s)
         {
-            Key(0, out float prev);
-            var last = Key(0, out _);
-            for (int i = 1; i < Keys; i++)
+            // straight between the drawn rings, so Surface is the facet drawn
+            s = Mathf.Clamp(s, 0f, 4f);
+            int k = 0;
+            while (k + 2 < Levels.Length && s > Levels[k + 1]) k++;
+            return _rings[k].Lerp(_rings[k + 1], (s - Levels[k]) / (Levels[k + 1] - Levels[k]));
+        }
+
+        // (spine position, half width, front depth, back depth, forward offset)
+        private static Vector4 Key(in Physique b, int i, out float s)
+        {
+            // the pelvis as wide as the thighs under it, at least as deep as their dome (or its round prints
+            // through the front); the shoulder ring ends inside the deltoid's dome
+            float hips = Mathf.Max(b.Hip, 0.092f + b.ThighTop);
+            float pelvis = Mathf.Max(0.080f * b.Fat, b.ThighTop + 0.008f);
+            float shoulders = Mathf.Max(b.Shoulder, 0.6f * b.Shoulder + 0.062f);
+            float neck = b.Neck + 0.026f;
+            return i switch
             {
-                var next = Key(i, out float at);
-                if (s <= at) return last.Lerp(next, Mathf.Clamp((s - prev) / (at - prev), 0f, 1f));
-                last = next;
-                prev = at;
+                0 => Key(0f, b.Crotch, 0.062f * b.Fat, b.HipBack * 0.78f, 0f, out s),
+                1 => Key(0.5f, hips * 0.98f, pelvis, b.HipBack * 0.94f, -0.006f, out s),
+                2 => Key(1f, hips, pelvis, b.HipBack, -0.006f, out s),
+                3 => Key(2f, b.Waist, 0.072f * b.Fat, 0.070f * b.Fat, 0f, out s),
+                4 => Key(2.5f, b.UnderBust, 0.077f * b.Fat, 0.074f * b.Fat, 0f, out s),
+                5 => Key(3f, b.Chest, b.ChestFront, b.ChestBack, 0f, out s),
+                6 => Key(3.5f, shoulders, 0.066f, 0.074f, -0.004f, out s),
+                7 => Key(3.75f, Mathf.Lerp(neck, shoulders, 0.68f), Mathf.Lerp(b.Neck + 0.006f, 0.062f, 0.45f), Mathf.Lerp(b.Neck + 0.012f, 0.070f, 0.45f), -0.002f, out s),
+                _ => Key(4f, neck, b.Neck + 0.006f, b.Neck + 0.012f, 0f, out s),
+            };
+        }
+
+        private const int Keys = 9;
+
+        private static Vector4 Key(float at, float w, float df, float db, float dz, out float s)
+        {
+            s = at;
+            return new Vector4(w, df, db, dz);
+        }
+
+        /// <summary>A monotone cubic through the keys (Fritsch-Carlson): round, never past a key.</summary>
+        private static Vector4 Curve(in Physique b, float s)
+        {
+            int i = 0;
+            while (i + 2 < Keys) { Key(b, i + 1, out float at); if (s <= at) break; i++; }
+            var p1 = Key(b, i, out float s1);
+            var p2 = Key(b, i + 1, out float s2);
+            var p0 = Key(b, Math.Max(i - 1, 0), out float s0);
+            var p3 = Key(b, Math.Min(i + 2, Keys - 1), out float s3);
+            float h = s2 - s1, u = Mathf.Clamp((s - s1) / h, 0f, 1f), u2 = u * u, u3 = u2 * u;
+            Vector4 o = default;
+            for (int c = 0; c < 4; c++)
+            {
+                float d = (p2[c] - p1[c]) / h;
+                float m1 = i == 0 ? d : Slope((p1[c] - p0[c]) / (s1 - s0), s1 - s0, d, h);
+                float m2 = i + 2 >= Keys ? d : Slope(d, h, (p3[c] - p2[c]) / (s3 - s2), s3 - s2);
+                o[c] = (2f * u3 - 3f * u2 + 1f) * p1[c] + (u3 - 2f * u2 + u) * h * m1 + (-2f * u3 + 3f * u2) * p2[c] + (u3 - u2) * h * m2;
             }
-            return last;
+            return o;
+        }
+
+        private static float Slope(float d0, float h0, float d1, float h1)
+        {
+            if (d0 * d1 <= 0f) return 0f;
+            float w0 = 2f * h1 + h0, w1 = h1 + 2f * h0;
+            return (w0 + w1) / (w0 / d0 + w1 / d1);
         }
 
         /// <summary>
@@ -1175,7 +1275,10 @@ public static partial class HumanMeshBuilder
         /// <summary>The front of the trunk at <paramref name="s"/>, <paramref name="proud"/> off it.</summary>
         public Vector3 Front(float s, float proud = 0f) => Surface(s, Mathf.Pi / 2f, proud);
 
-        /// <summary>The trunk's half width at <paramref name="s"/>.</summary>
+        /// <summary>The build's own half width at the hips, what hems flare from (the drawn pelvis is wider, to cover the thighs).</summary>
+        public float HipWidth { get; }
+
+        /// <summary>The drawn trunk's half width at <paramref name="s"/>.</summary>
         public float Width(float s) => Profile(s).X;
 
         private Vector3 Centre(float s)
@@ -1210,13 +1313,10 @@ public static partial class HumanMeshBuilder
             var pool = Rings;
             pool.Begin();
             pool.Sections.Add(Ring(pool, s0, inflate));
-            for (int i = 0; i < Keys; i++)
-            {
-                Key(i, out float at);
+            foreach (float at in Levels)
                 if (at > s0 + 0.01f && at < s1 - 0.01f) pool.Sections.Add(Ring(pool, at, inflate));
-            }
             pool.Sections.Add(Ring(pool, s1, inflate));
-            s.Loft(pool.Sections, pool.Fill(colour), colour);
+            s.Loft(pool.Sections, pool.Fill(colour), colour, averaged: true);
         }
 
         /// <summary>Alternating bands of <paramref name="colour"/> over the trunk from <paramref name="s0"/> to <paramref name="s1"/>, every other one of <paramref name="count"/>, a few mm proud.</summary>
@@ -1458,54 +1558,187 @@ public static partial class HumanMeshBuilder
 
         private const float Deg = Mathf.Pi / 180f;
 
-        /// <summary>A lock of hair: a four-sided tube tapering to a point, from the scalp out to <paramref name="lift"/> off it.</summary>
-        private void Lock(MeshScratch s, Color colour, float y0, float a0, float y1, float a1, float lift, float r) =>
-            s.Tube(Point(y0, a0 * Deg, 0.010f), Point(y1, a1 * Deg, lift), r * K, 0.003f * K, colour, 4);
+        /// <summary>
+        /// A strand of hair through <paramref name="points"/> (position, radius), one loft, tapering where it starts so
+        /// its end stays under the cap: six sides in the lit styles and four in PS1.
+        /// </summary>
+        private static void Strand(MeshScratch s, Color colour, ReadOnlySpan<Vector4> points)
+        {
+            var pool = Rings;
+            pool.Begin();
+            int sides = s.Smooth ? 6 : 4;
+            var u = Vector3.Zero;
+            for (int i = 0; i < points.Length; i++)
+            {
+                var at = new Vector3(points[i].X, points[i].Y, points[i].Z);
+                var next = points[Math.Min(i + 1, points.Length - 1)];
+                var before = points[Math.Max(i - 1, 0)];
+                var along = new Vector3(next.X - before.X, next.Y - before.Y, next.Z - before.Z).Normalized();
+                // carried along the strand without twisting
+                u = u == Vector3.Zero ? along.Cross(Mathf.Abs(along.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized()
+                    : (u - along * u.Dot(along)).Normalized();
+                var v = along.Cross(u);
+                var ring = pool.Ring(sides);
+                for (int k = 0; k < sides; k++)
+                {
+                    float t = Mathf.Tau * k / sides;
+                    ring[k] = at + (u * Mathf.Cos(t) + v * Mathf.Sin(t)) * points[i].W;
+                }
+                pool.Sections.Add(ring);
+            }
+            s.Loft(pool.Sections, pool.Fill(colour), colour, averaged: true);
+        }
+
+        private static void Strand(MeshScratch s, Color colour, Vector3 a, float ra, Vector3 b, float rb, Vector3 c, float rc)
+        {
+            ReadOnlySpan<Vector4> points = [Knot(a, ra), Knot(b, rb), Knot(c, rc)];
+            Strand(s, colour, points);
+        }
+
+        private static Vector4 Knot(Vector3 at, float radius) => new(at.X, at.Y, at.Z, radius);
+
+        /// <summary>A lock of hair from the scalp out to <paramref name="lift"/> off it, rooted thin inside the cap and pointed.</summary>
+        private void Lock(MeshScratch s, Color colour, float y0, float a0, float y1, float a1, float lift, float r)
+        {
+            var root = Point(y0, a0 * Deg, 0.002f);
+            var tip = Point(y1, a1 * Deg, lift);
+            var middle = Point(Mathf.Lerp(y0, y1, 0.4f), Mathf.Lerp(a0, a1, 0.4f) * Deg, Mathf.Lerp(0.010f, lift, 0.5f) + 0.004f);
+            Strand(s, colour, root, r * 0.25f * K, middle, r * 0.9f * K, tip, 0.003f * K);
+        }
 
         /// <summary>A spike off the scalp along the head's outward normal there, tilted up by <paramref name="rise"/>.</summary>
         private void Spike(MeshScratch s, Color colour, float y, float a, float length, float rise, float r)
         {
-            var root = Point(y, a * Deg, 0.006f);
+            var root = Point(y, a * Deg, 0f);
             var outward = (root - Centre(y)).Normalized();
-            s.Tube(root, root + (outward * (1f - rise) + UpAxis * rise).Normalized() * length * K, r * K, 0.003f * K, colour, 4);
+            var way = (outward * (1f - rise) + UpAxis * rise).Normalized();
+            Strand(s, colour, root, r * 0.55f * K, root + way * length * 0.3f * K, r * 0.8f * K, root + way * length * K, 0.003f * K);
         }
 
-        /// <summary>The hair as a cap over the crown <paramref name="inflate"/> off the scalp, from <paramref name="low"/> up.</summary>
-        private void Cap(MeshScratch s, Color colour, float inflate = 0.013f, float low = 0.160f)
+        /// <summary>A Mohawk's crest: one ridge over the midline, brow to nape, and a spike standing on each of its points.</summary>
+        private void Crest(MeshScratch s, Color colour)
         {
+            // (height, forward offset from the head's axis), front to back over the dome
+            ReadOnlySpan<Vector2> line =
+            [
+                new(0.212f, 0.066f), new(0.242f, 0.048f), new(0.262f, 0.016f), new(0.264f, -0.024f),
+                new(0.250f, -0.062f), new(0.222f, -0.086f), new(0.180f, -0.100f),
+            ];
             var pool = Rings;
             pool.Begin();
-            // the hairline slants: high on the brow, down over the ears, low at the nape, so short
-            // hair does not sit on the head like a beanie
-            var hairline = pool.Ring(Sides);
-            for (int k = 0; k < Sides; k++)
+            var middle = _base + UpAxis * 0.160f * K * _vs - Fwd * 0.010f * K;
+            for (int i = 0; i < line.Length; i++)
             {
-                float front = (Mathf.Sin(Mathf.Tau * k / Sides) + 1f) * 0.5f;
-                // over the brow the hairline comes down onto the face band's top row: stand it 1.2 cm
-                // proud of the band there, or the two z-fight (#947)
-                float over = Mathf.Lerp(inflate, Mathf.Max(inflate, FaceLift + 0.012f), Mathf.SmoothStep(0.7f, 0.93f, front));
-                hairline[k] = Vertex(Mathf.Lerp(0.060f, low + 0.012f, front), k, over);
+                var at = Ridge(line[i]);
+                var outward = (at - middle).Normalized();
+                var ring = pool.Ring(3);
+                ring[0] = at - outward * 0.012f * K - Side * 0.020f * K;
+                ring[1] = at + outward * 0.028f * K;
+                ring[2] = at - outward * 0.012f * K + Side * 0.020f * K;
+                pool.Sections.Add(ring);
             }
-            pool.Sections.Add(hairline);
-            pool.Sections.Add(Ring(pool, 0.200f, inflate));
-            // over the crown's dome (#671). The scalp is nearly flat up there (flatter still on the
-            // aliens' dome), so a ring pushed out sideways sits only a few mm over it: raise these two
-            // as well, or the cap's top z-fights the scalp (#947)
-            float rise = inflate * 0.5f;
-            pool.Sections.Add(Ring(pool, 0.238f, inflate, rise));
-            pool.Sections.Add(Ring(pool, Crown, inflate, rise));
-            pool.Sections.Add(Ring(pool, Crown + inflate * 2f, inflate - 0.013f));   // the top profile, raised over the scalp
             s.Loft(pool.Sections, pool.Fill(colour), colour);
+            foreach (var point in line)
+            {
+                var at = Ridge(point);
+                var way = ((at - middle).Normalized() * 0.4f + UpAxis * 0.6f).Normalized();
+                Strand(s, colour, at, 0.022f * K, at + way * 0.035f * K, 0.017f * K, at + way * 0.11f * K, 0.002f * K);
+            }
         }
 
-        /// <summary>Hair hanging round the back and sides down to <paramref name="end"/>, open over the face.</summary>
+        // a point of the Mohawk's midline: on the cap, which follows the head's own depth
+        private Vector3 Ridge(Vector2 point)
+        {
+            var p = Profile(point.X);
+            float z = point.Y - p.W;
+            float depth = z >= 0 ? p.Y : p.Z;
+            z = Mathf.Clamp(z, -depth - 0.006f, depth + 0.006f);
+            return _base + (UpAxis * point.X * _vs + Fwd * (p.W + z)) * K;
+        }
+
+        /// <summary>
+        /// The hair as a cap over the crown <paramref name="inflate"/> off the scalp, closed in a low dome. The hairline
+        /// slants: just above the face band across the brow (the same band, #947: they never overlap), down over the
+        /// ears, low at the nape, so short hair does not sit on the head like a beanie.
+        /// </summary>
+        private void Cap(MeshScratch s, Color colour, float inflate = 0.013f, HairCover cover = HairCover.None)
+        {
+            // a little further out under what sits on the hair (a party hat), or their faces lie within a few mm
+            // and z-fight
+            if (cover == HairCover.Worn) inflate += 0.003f;
+            var pool = Rings;
+            pool.Begin();
+            // a ring at every height the scalp bends at (above the hairline), so no chord of the cap cuts into it
+            ReadOnlySpan<float> levels = [0f, 0.105f, 0.160f, 0.212f, 0.238f, Crown];
+            foreach (float level in levels)
+            {
+                var ring = pool.Ring(Sides);
+                for (int k = 0; k < Sides; k++)
+                {
+                    float line = Mathf.Lerp(0.060f, BrowLine, Mathf.SmoothStep(-0.6f, 0.45f, Mathf.Sin(Mathf.Tau * k / Sides)));
+                    // over the crown's dome (#671) the scalp is nearly flat: raise the top two, or they z-fight it (#947)
+                    ring[k] = Vertex(Mathf.Max(level, line), k, inflate) + UpAxis * (level >= 0.238f ? inflate * 0.5f : 0f) * K;
+                }
+                pool.Sections.Add(ring);
+            }
+            // closed in a dome up to HairCrown's height (for a cap of the usual thickness), no flat lid
+            ReadOnlySpan<Vector2> dome = [new(0.72f, 1.35f), new(0.40f, 1.82f), new(0.04f, 2f)];
+            var centre = Centre(Crown);
+            foreach (var step in dome)
+            {
+                var ring = pool.Ring(Sides);
+                for (int k = 0; k < Sides; k++) ring[k] = centre.Lerp(Vertex(Crown, k, inflate), step.X) + UpAxis * step.Y * inflate * K;
+                pool.Sections.Add(ring);
+            }
+            s.Loft(pool.Sections, pool.Fill(colour), colour, averaged: true);
+        }
+
+        /// <summary>The front hairline: clear of the face band's top row (0.178).</summary>
+        private const float BrowLine = 0.182f;
+
+        /// <summary>
+        /// Hair hanging round the back and sides down to <paramref name="end"/> (profile height, below 0 past the chin),
+        /// open over the face: one closed sheet that leaves the cap from under it, flares to <paramref name="flare"/>, and
+        /// below the chin sweeps back behind the shoulders.
+        /// </summary>
         private void Fall(MeshScratch s, Color colour, float end, float flare, float gapAngle = 1.05f)
         {
-            var top = Centre(0.19f) - Fwd * 0.01f * K;
-            var bottom = _base + (UpAxis * end - Fwd * Mathf.Lerp(0.012f, 0.03f, Mathf.Clamp(-end * 5f, 0f, 1f))) * K;
-            // the aliens' dome is wider: start outside its cap (#947: inside, the cap and the fall z-fought)
-            float dome = 0.018f * _dome;
-            s.Skirt(top, bottom, (0.100f + dome) * K, (flare + dome) * K, colour, 12, gap: Fwd, gapAngle: gapAngle);
+            const int columns = 9;
+            float dome = 0.018f * _dome;   // the aliens' head is wider
+            var pool = Rings;
+            pool.Begin();
+            for (int i = 0; i < columns; i++)
+            {
+                // round the back from one side of the face to the other
+                float a = Mathf.Pi / 2f + gapAngle + (Mathf.Tau - 2f * gapAngle) * i / (columns - 1f);
+                // short beside the face, its full length only behind: nothing crosses the shoulders
+                float hemAt = Mathf.Lerp(Mathf.Max(end, -0.035f), end, Mathf.SmoothStep(0.55f, -0.45f, Mathf.Sin(a)));
+                float low = Mathf.Max(hemAt * 0.5f + 0.04f, -0.015f);
+                var ring = pool.Ring(8);
+                for (int face = 0; face < 2; face++)
+                {
+                    float proud = face == 0 ? 0f : -0.011f;   // the sheet's inner face, under the outer
+                    var top = Point(0.200f, a, 0.009f + proud * 0.5f);
+                    var upper = Point(0.130f, a, 0.024f + proud);
+                    var lower = Hang(low, a, Mathf.Lerp(0.100f, flare, 0.5f) + dome + proud);
+                    var hem = Hang(hemAt, a, flare + dome + proud);
+                    if (face == 0) { ring[0] = top; ring[1] = upper; ring[2] = lower; ring[3] = hem; }
+                    else { ring[4] = hem; ring[5] = lower; ring[6] = upper; ring[7] = top; }
+                }
+                pool.Sections.Add(ring);
+            }
+            s.Loft(pool.Sections, pool.Fill(colour), colour, averaged: true);
+        }
+
+        // a point of a fall at height y: round the head's axis, and under the chin behind the back and the shoulders
+        private Vector3 Hang(float y, float a, float radius)
+        {
+            float c = Mathf.Cos(a), sn = Mathf.Sin(a);
+            float behind = Mathf.SmoothStep(-0.005f, -0.085f, y);
+            float z = radius * sn - 0.012f;
+            z = Mathf.Lerp(z, Mathf.Min(z, -0.115f - 0.02f * Mathf.Abs(sn)), behind);
+            float x = radius * c * Mathf.Lerp(1f, 0.92f, behind);
+            return _base + (UpAxis * y * _vs + Side * x + Fwd * z) * K;
         }
 
         private enum Fringe { None, Short, Locks, Spiky, Blunt, Swept }
@@ -1525,10 +1758,21 @@ public static partial class HumanMeshBuilder
                     break;
                 case Fringe.Blunt:
                 {
-                    // cut straight across just above the brows: a band round the front of the head
-                    var top = Centre(0.212f);
-                    var bottom = Centre(0.150f) + Fwd * 0.004f * K;
-                    s.Skirt(top, bottom, 0.097f * K, 0.100f * K, colour, 16, gap: -Fwd, gapAngle: 2.0f);
+                    // cut straight across just above the brows: a sheet round the front of the head, out from under the cap
+                    const int columns = 7;
+                    var pool = Rings;
+                    pool.Begin();
+                    for (int i = 0; i < columns; i++)
+                    {
+                        float a = Mathf.DegToRad(Mathf.Lerp(34f, 146f, i / (columns - 1f)));
+                        var ring = pool.Ring(4);
+                        ring[0] = Point(0.214f, a, 0.008f);
+                        ring[1] = Point(0.180f, a, 0.019f);
+                        ring[2] = Point(0.150f, a, 0.018f);
+                        ring[3] = Point(0.150f, a, FaceLift + 0.003f);
+                        pool.Sections.Add(ring);
+                    }
+                    s.Loft(pool.Sections, pool.Fill(colour), colour);
                     break;
                 }
                 case Fringe.Swept:
@@ -1552,7 +1796,7 @@ public static partial class HumanMeshBuilder
                     return;
 
                 case HairStyle.Spiky:
-                    Cap(s, colour);
+                    Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Spiky);
                     if (hat) break;
                     // spikes off the crown, out and up, longer at the back
@@ -1569,17 +1813,17 @@ public static partial class HumanMeshBuilder
                 case HairStyle.Long:
                 {
                     bool longHair = style == HairStyle.Long;
-                    Cap(s, colour);
+                    Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Locks);
                     Fall(s, colour, longHair ? -0.20f : 0.005f, longHair ? 0.125f : 0.108f);
-                    Lock(s, colour, 0.19f, 25f, longHair ? -0.10f : 0.02f, 22f, 0.03f, 0.032f);
-                    Lock(s, colour, 0.19f, 155f, longHair ? -0.10f : 0.02f, 158f, 0.03f, 0.032f);
+                    Lock(s, colour, 0.19f, 25f, longHair ? -0.045f : 0.02f, 22f, 0.04f, 0.032f);
+                    Lock(s, colour, 0.19f, 155f, longHair ? -0.045f : 0.02f, 158f, 0.04f, 0.032f);
                     break;
                 }
 
                 case HairStyle.Ponytail:
                 {
-                    Cap(s, colour);
+                    Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Locks);
                     Tail(s, colour, Point(0.170f, -90f * Deg, 0.012f), -Fwd, (-UpAxis * 0.9f - Fwd * 0.35f).Normalized(), 0.26f);
                     // long strands in front of the ears
@@ -1589,25 +1833,30 @@ public static partial class HumanMeshBuilder
                 }
 
                 case HairStyle.Short:
-                    Cap(s, colour, 0.009f, 0.150f);
+                    Cap(s, colour, 0.0105f, cover);
                     Bangs(s, colour, Fringe.Short);
                     break;
 
                 case HairStyle.Quiff:
-                    Cap(s, colour, 0.008f, 0.150f);
+                    Cap(s, colour, 0.010f, cover);
                     if (hat) break;
                     // the front swept up and forward over the brow, tallest in the middle
                     foreach (float a in stackalloc[] { 58f, 74f, 90f, 106f, 122f })
                     {
-                        var root = Point(0.200f, a * Deg, 0.008f);
                         float tall = 1f - Mathf.Abs(a - 90f) / 110f;
-                        var tip = Point(0.255f, a * Deg, 0.065f * tall) + UpAxis * 0.05f * tall * K;
-                        s.Tube(root, tip, 0.042f * K, 0.014f * K, colour, 5);
+                        ReadOnlySpan<Vector4> wave =
+                        [
+                            Knot(Point(0.198f, a * Deg, -0.004f), 0.026f * K),
+                            Knot(Point(0.228f, a * Deg, 0.020f + 0.022f * tall) + UpAxis * 0.016f * tall * K, 0.036f * K),
+                            Knot(Point(0.252f, a * Deg, 0.018f + 0.024f * tall) + UpAxis * 0.040f * tall * K, 0.028f * K),
+                            Knot(Point(0.268f, a * Deg, 0.006f) + UpAxis * 0.028f * tall * K, 0.008f * K),
+                        ];
+                        Strand(s, colour, wave);
                     }
                     break;
 
                 case HairStyle.Shaggy:
-                    Cap(s, colour);
+                    Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Locks);
                     // short locks falling all round the sides and the back, over the ears
                     for (int i = 0; i < 9; i++)
@@ -1621,15 +1870,14 @@ public static partial class HumanMeshBuilder
                 case HairStyle.Mohawk:
                 {
                     // the sides shaved: a scalp just darker than the skin, then a crest front to back
-                    Cap(s, skin.Lerp(colour, 0.35f), 0.007f, 0.150f);
+                    Cap(s, skin.Lerp(colour, 0.35f), 0.0098f);
                     if (hat) break;
-                    ReadOnlySpan<Vector2> crest = [new(0.215f, 90f), new(0.245f, 90f), new(0.262f, 90f), new(0.262f, 270f), new(0.245f, 270f), new(0.215f, 270f), new(0.180f, 270f)];
-                    foreach (var c in crest) Spike(s, colour, c.X, c.Y, 0.11f, 0.88f, 0.026f);
+                    Crest(s, colour);
                     break;
                 }
 
                 case HairStyle.BluntBangs:
-                    Cap(s, colour);
+                    Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Blunt);
                     Fall(s, colour, -0.22f, 0.118f);
                     // the straight side locks of a hime cut, cut at the jaw
@@ -1638,13 +1886,13 @@ public static partial class HumanMeshBuilder
                     break;
 
                 case HairStyle.SideSwept:
-                    Cap(s, colour);
+                    Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Swept);
                     Fall(s, colour, 0.0f, 0.110f);
                     break;
 
                 case HairStyle.Twintails:
-                    Cap(s, colour);
+                    Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Locks);
                     if (hat) break;
                     foreach (float a in stackalloc[] { 15f, 165f })
@@ -1658,7 +1906,7 @@ public static partial class HumanMeshBuilder
                 {
                     // #2555: a cap wider than the skull (teased), a heavy blunt fringe over the whole forehead whose lower edge is chunky
                     // and uneven, side locks framing the face down to the jaw (the ears' hoops hang below them), the nape short
-                    Cap(s, colour, 0.028f, 0.150f);
+                    Cap(s, colour, 0.028f, cover);
                     Bangs(s, colour, Fringe.Blunt);
                     // the fringe's chunks: blunt tubes reaching to the brows, each its own length
                     ReadOnlySpan<float> chunkAt = [52f, 66f, 80f, 94f, 108f, 122f, 136f];
@@ -1708,7 +1956,7 @@ public static partial class HumanMeshBuilder
 
                 case HairStyle.Bun:
                 {
-                    Cap(s, colour);
+                    Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Short);
                     if (hat) break;
                     var root = Point(0.225f, -90f * Deg, 0.010f);
@@ -1720,14 +1968,22 @@ public static partial class HumanMeshBuilder
             }
         }
 
-        /// <summary>A tail of hair: a tie at <paramref name="root"/>, out along <paramref name="outward"/>, then hanging along <paramref name="hang"/>.</summary>
+        /// <summary>
+        /// A tail of hair: gathered out of the cap at <paramref name="root"/>, a band round it, out along
+        /// <paramref name="outward"/>, then hanging along <paramref name="hang"/>.
+        /// </summary>
         private void Tail(MeshScratch s, Color colour, Vector3 root, Vector3 outward, Vector3 hang, float length)
         {
-            var tie = root + outward * 0.025f * K;
-            s.Tube(root, tie, 0.022f * K, colour.Darkened(0.4f), 6);
-            var bend = tie + (hang * 0.4f + outward * 0.6f).Normalized() * 0.04f * K;
-            s.Tube(tie, bend, 0.030f * K, 0.038f * K, colour, 6);
-            s.Tube(bend, bend + hang * length * K, 0.038f * K, 0.008f * K, colour, 6);
+            var tie = root + outward * 0.022f * K;
+            var bend = tie + (hang * 0.4f + outward * 0.6f).Normalized() * 0.045f * K;
+            Strand(s, colour, root - outward * 0.030f * K, 0.052f * K, root, 0.040f * K, tie, 0.022f * K);
+            s.Tube(tie - outward * 0.006f * K, tie + outward * 0.008f * K, 0.027f * K, 0.027f * K, colour.Darkened(0.4f), 6);
+            ReadOnlySpan<Vector4> fall =
+            [
+                Knot(tie, 0.022f * K), Knot(bend, 0.040f * K), Knot(bend + hang * length * 0.45f * K, 0.033f * K),
+                Knot(bend + hang * length * 0.75f * K, 0.022f * K), Knot(bend + hang * length * K, 0.004f * K),
+            ];
+            Strand(s, colour, fall);
         }
     }
 }

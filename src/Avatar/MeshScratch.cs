@@ -605,6 +605,9 @@ public sealed class MeshScratch
         }
     }
 
+    // the averaged lofts' face normals summed per ring point, kept so a figure's rebuild allocates nothing
+    private Vector3[] _faceSums = Array.Empty<Vector3>();
+
     /// <summary>
     /// A closed solid through <paramref name="sections"/>: rings of the same number of points, in
     /// order along the solid (a hull's stations, transom to stem), joined face to face, the first
@@ -681,7 +684,10 @@ public sealed class MeshScratch
             if (averaged)
             {
                 // each ring point's faces, weighted by their area (a degenerate face adds nothing)
-                var sum = new Vector3[sections.Count * m];
+                int points = sections.Count * m;
+                if (_faceSums.Length < points) _faceSums = new Vector3[Math.Max(points, 2 * _faceSums.Length)];
+                var sum = _faceSums;
+                Array.Clear(sum, 0, points);
                 for (int k = 0; k + 1 < sections.Count; k++)
                     for (int i = 0; i < m; i++)
                     {
