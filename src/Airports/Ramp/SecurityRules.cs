@@ -81,7 +81,6 @@ public static class SecurityRules
     private static readonly RampSize Car = RampKit.Of(RampVehicle.SecurityCar);
 
     /// <summary>To a place beside somebody, looking the way they do where that may be; null where none is near.</summary>
-    /// <param name="onRunway">They are on one: it goes there too, else it keeps off them.</param>
     public static RampWay? Beside(ServiceRoads roads, RampPose from, RampPose them)
     {
         var tries = new List<(float Worth, RampPose At)>();
@@ -104,9 +103,13 @@ public static class SecurityRules
         return null;
     }
 
-    /// <summary>The way out: to the pavement's edge by which they came in, or by the terminal's kerb when nobody saw that.</summary>
-    public static RampWay? Out(ServiceRoads roads, RampPose from, Vector2? cameIn)
+    /// <summary>The way out: to the pavement's edge by which they came in, or by the terminal's kerb when nobody saw that. It stops where it can drive
+    /// home from: it only goes forwards.</summary>
+    public static RampWay? Out(ServiceRoads roads, RampPose from, Vector2? cameIn, RampPose post)
     {
+        RampWay? stuck = null;
+        // a corner one does not turn round in: not another place in the same one
+        var corners = new List<Vector2>();
         var goals = new List<Vector2>();
         if (cameIn is { } c) goals.Add(c);
         goals.AddRange(roads.Site.Landside.Kerbs.Where(k => k.Line.Count > 0).Select(k => k.Line[k.Line.Count / 2]).Select(p => new Vector2((float)p.X, (float)p.Y)).OrderBy(p => p.DistanceSquaredTo(from.At)));
@@ -114,27 +117,36 @@ public static class SecurityRules
         {
             // the pavement nearest to it that is no runway: a ring at a time
             int tried = 0;
-            for (float r = 0; r <= 400 && tried < 8; r += 8)
-                for (int k = 0; k < (r == 0 ? 1 : 16) && tried < 8; k++)
+            for (float r = 0; r <= 400 && tried < 30; r += 8)
+                for (int k = 0; k < (r == 0 ? 1 : 16) && tried < 30; k++)
                 {
                     var at = goal + new Vector2(MathF.Sin(k * MathF.Tau / 16), MathF.Cos(k * MathF.Tau / 16)) * r;
-                    if (!roads.Paved(at) || RunwayAt(roads.Site, at) != null) continue;
+                    if (!roads.Paved(at) || RunwayAt(roads.Site, at) != null || corners.Exists(c => c.DistanceTo(at) < 25)) continue;
                     var d = goal - at;
-                    // it stops looking out there, or along the edge
+                    // it stops looking out there, or along the edge, or turned round already
                     float heading = d.LengthSquared() > 1 ? PlanMath.Atan2(d.X, d.Y) : from.Heading;
-                    bool any = false;
-                    foreach (float turn in new[] { 0, MathF.PI / 2, -MathF.PI / 2 })
+                    bool any = false, got = false;
+                    foreach (float turn in new[] { 0, MathF.PI / 2, -MathF.PI / 2, MathF.PI })
                     {
                         var to = new RampPose(at, RampPose.Wrap(heading + turn));
                         if (!OffRoad.Free(roads, Car, to)) continue;
                         any = true;
-                        if (roads.Way(Car, from, to, 2, 3, ServiceReach.Runway) is { } way) return way;
+                        if (roads.Way(Car, from, to, 2, 3, ServiceReach.Runway) is not { } way) continue;
+                        if (Home(roads, to, post) != null) return way;
+                        (stuck, got) = (stuck ?? way, true);
                     }
+                    if (got) corners.Add(at);
                     if (any) tried++;
                 }
         }
-        return null;
+        return stuck;
     }
 
-    public static RampWay? Home(ServiceRoads roads, RampPose from, RampPose post) => roads.Way(Car, from, post, 2, 8, ServiceReach.Runway);
+    /// <summary>Into its place from behind, as straight as its row was found to have room for (<see cref="RampRows"/>).</summary>
+    public static RampWay? Home(ServiceRoads roads, RampPose from, RampPose post)
+    {
+        foreach (float straight in new[] { Car.Front + Car.Rear, (Car.Front + Car.Rear) * 0.6f })
+            if (roads.Way(Car, from, post, 2, straight, ServiceReach.Runway) is { } way) return way;
+        return null;
+    }
 }

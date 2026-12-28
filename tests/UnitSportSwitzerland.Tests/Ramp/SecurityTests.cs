@@ -32,11 +32,12 @@ public class SecurityTests(ITestOutputHelper log)
     {
         public readonly List<SecurityLine> Said = [];
         public readonly List<SecurityAct> Did = [];
-        public double Seconds, Came = double.NaN;
+        public double Seconds, Longest, Came = double.NaN;
         public float Jump, Fastest;
         public SecurityCar Car = null!;
         public Vector2 Them;
         public int Asked, None;
+        public Vector2? Led;
     }
 
     /// <param name="heeds">Whether they drive behind the car once it leads, and leave the field where it stops.</param>
@@ -54,8 +55,11 @@ public class SecurityTests(ITestOutputHelper log)
             {
                 due.Remove(d);
                 o.Asked++;
-                var way = d.What switch { SecurityWay.ToThem => SecurityRules.Beside(roads, d.From, new RampPose(o.Them, 0)), SecurityWay.Out => SecurityRules.Out(roads, d.From, cameIn), _ => SecurityRules.Home(roads, d.From, post) };
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var way = d.What switch { SecurityWay.ToThem => SecurityRules.Beside(roads, d.From, new RampPose(o.Them, 0)), SecurityWay.Out => SecurityRules.Out(roads, d.From, cameIn, post), _ => SecurityRules.Home(roads, d.From, post) };
+                o.Longest = Math.Max(o.Longest, watch.Elapsed.TotalSeconds);
                 if (way == null) o.None++;
+                else if (d.What == SecurityWay.Out) o.Led = way.End.At;
                 o.Car.Take(d.What, way);
             }
             if (o.Did.Count == 0 || o.Did[^1] != o.Car.Act) o.Did.Add(o.Car.Act);
@@ -90,22 +94,25 @@ public class SecurityTests(ITestOutputHelper log)
     {
         var (roads, post) = RampPoolTests.Security(icao);
         var plan = AirfieldPlan.Of(roads.Site);
-        int came = 0, led = 0;
+        int came = 0, led = 0, fetched = 0;
         const int all = 8;
         foreach (var at in Places(roads, all))
         {
             var o = Drive(roads, post, at, known: false, heeds: true, cameIn: null);
-            log.WriteLine($"{icao} {at}: there after {o.Came:0} s, home after {o.Seconds:0}, {string.Join(" ", o.Did)}; {string.Join(" ", o.Said)}; {o.Asked} ways, {o.None} not found; {o.Fastest:0.0} m/s; seen {SecurityRules.Seen(roads.Site, plan, at, false)}");
+            log.WriteLine($"{icao} {at}: there after {o.Came:0} s, home after {o.Seconds:0}, {string.Join(" ", o.Did)}; {string.Join(" ", o.Said)}; {o.Asked} ways, {o.None} not found, the longest search {o.Longest:0.0} s; {o.Fastest:0.0} m/s; led to {(o.Led is { } l ? $"{l.X:0},{l.Y:0}" : "-")}; seen {SecurityRules.Seen(roads.Site, plan, at, false)}");
             Assert.False(o.Car.Out);
             Assert.True(o.Car.Pose.At.DistanceTo(post.At) < 1, "it is not home");
             // nobody sees it jump, but where it was shut in and is fetched
-            if (o.None == 0) Assert.True(o.Jump < 23 * 0.05f + 0.1f, $"a jump of {o.Jump:0.0} m");
+            if (o.None > 0) fetched++;
+            else Assert.True(o.Jump < 23 * 0.05f + 0.1f, $"a jump of {o.Jump:0.0} m");
             if (double.IsNaN(o.Came)) continue;
             came++;
             Assert.Equal(SecurityLine.Apron, o.Said[0]);
             if (o.Said.Contains(SecurityLine.Out)) led++;
+            Assert.True(o.Said.Count(l => l == SecurityLine.Out) <= 1);
         }
         Assert.True(came >= all - 2, $"it came to {came} of {all}");
+        Assert.True(fetched <= 1, $"it could not drive all its ways {fetched} times of {all}");
         Assert.True(led >= came - 2, $"it led {led} of {came} out");
     }
 
@@ -134,7 +141,7 @@ public class SecurityTests(ITestOutputHelper log)
         {
             // off the pavement beside another place
             var came = Places(roads, 9)[^1] + new Vector2(0, 60);
-            var way = SecurityRules.Out(roads, post, came);
+            var way = SecurityRules.Out(roads, post, came, post);
             if (way == null) continue;
             Assert.Null(SecurityRules.RunwayAt(roads.Site, way.End.At));
             if (way.End.At.DistanceTo(came) < 90) near++;

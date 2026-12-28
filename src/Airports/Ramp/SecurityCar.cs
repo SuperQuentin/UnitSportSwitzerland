@@ -48,13 +48,15 @@ public sealed class SecurityCar(RampPose post)
     private double _in, _waits, _toldAt;
     private int _asks, _missed, _back;
     private bool _follow, _heeded;
+    /// <summary>It has said that this is the way out.</summary>
+    private bool _shown;
 
     public bool Out => Act != SecurityAct.Home;
 
     /// <summary>Somebody drives where they may not.</summary>
     public void Send(bool known)
     {
-        (Known, Spoke, GaveUp, _asks, _missed, _back, _follow, _heeded) = (known, false, false, 0, 0, 0, false, false);
+        (Known, Spoke, GaveUp, _asks, _missed, _back, _follow, _heeded, _shown) = (known, false, false, 0, 0, 0, false, false, false);
         Enter(SecurityAct.Comes);
         // (on its way home it turns round where it is)
         Want(SecurityWay.ToThem);
@@ -111,7 +113,7 @@ public sealed class SecurityCar(RampPose post)
         Want(SecurityWay.Home);
     }
 
-    private void Say(SecurityLine l) { Spoke = true; Says(l); }
+    private void Say(SecurityLine l) { Spoke = true; _shown |= l == SecurityLine.Out; Says(l); }
 
     /// <param name="them">Null: they are gone, or out of their vehicle.</param>
     /// <param name="held">Something is right before it, or an aircraft is about to pass.</param>
@@ -123,7 +125,7 @@ public sealed class SecurityCar(RampPose post)
         if (Act is SecurityAct.Comes or SecurityAct.Tells or SecurityAct.Leads && (them == null || them.Value.Reason == DriveReason.None))
         {
             _heeded = true;
-            if (Spoke && them != null && off < 90) Say(Act == SecurityAct.Leads && Rest < 25 ? SecurityLine.Out : Known ? SecurityLine.ThanksAgain : SecurityLine.Thanks);
+            if (Spoke && !_shown && them != null && off < 90) Say(Act == SecurityAct.Leads && Rest < 25 ? SecurityLine.Out : Known ? SecurityLine.ThanksAgain : SecurityLine.Thanks);
             GoHome();
         }
         switch (Act)

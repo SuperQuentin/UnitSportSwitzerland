@@ -164,8 +164,8 @@ public partial class ApronSecurity : Node3D
         // under it in a tunnel, or over it
         if (_ground.TryGetHeight(w.Player.GlobalPosition, out float g) && w.Player.GlobalPosition.Y - g is < -2.5f or > 6) { w.Reason = DriveReason.None; return; }
         if (RoadsOf(post, now) is not { } roads) return;
-        bool paved;
-        lock (roads) paved = roads.Paved(w.At.At, ServiceReach.Runway);
+        // (what is paved is never written again: no waiting for a way that is being looked for)
+        bool paved = roads.Paved(w.At.At, ServiceReach.Runway);
         bool runway = SecurityRules.RunwayAt(post.Site, w.At.At) != null;
         bool called = AirCalls.Instance?.Of(post.Field.Code).Calls.Exists(c => c.Open && c.Kind is AirCallKind.Crash or AirCallKind.Trouble) == true;
         var reason = SecurityRules.Reason(paved || runway, runway, w.Belongs, called);
@@ -214,7 +214,7 @@ public partial class ApronSecurity : Node3D
             try
             {
                 var r = roads.Result;
-                lock (r) way = what switch { SecurityWay.ToThem => SecurityRules.Beside(r, from, them), SecurityWay.Out => SecurityRules.Out(r, from, came), _ => SecurityRules.Home(r, from, home) };
+                lock (r) way = what switch { SecurityWay.ToThem => SecurityRules.Beside(r, from, them), SecurityWay.Out => SecurityRules.Out(r, from, came, home), _ => SecurityRules.Home(r, from, home) };
             }
             catch (Exception e) { GD.PushError($"[security] {post.Field.Code}, a way: {e.GetBaseException()}"); }
             lock (post.Found) post.Found.Enqueue(() => post.Car.Take(what, way));
