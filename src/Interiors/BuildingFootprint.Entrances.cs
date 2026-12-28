@@ -164,25 +164,6 @@ public static partial class BuildingFootprint
         return extras;
     }
 
-    /// <summary>Time spent planning estate blocks for <see cref="OpenShops"/>, Stopwatch ticks, and how many (<c>--estatedoors</c>).</summary>
-    internal static long OpenShopsTicks, OpenShopsBlocks;
-
-    /// <summary>
-    /// An estate block without the shop doors its finished plan has no doorway for (#3145): the rooms' fit to the outline comes last, and between
-    /// the stairwells a unit can be left with no wall that takes one. A plain wall there, rather than a shop front to nothing. A venue keeps its door.
-    /// </summary>
-    private static Footprint OpenShops(BuildingTile tile, int index, BuildingTypeMap map, Footprint fp)
-    {
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        var dining = map.DiningOf(index);
-        var plan = InteriorGenerator.Shell(fp, tile.Buildings[index], Loot.ShopTables.IsRural(tile.Buildings.Count),
-            dining.Count > 0 ? dining.Select(Venues.At).ToList() : null);
-        Interlocked.Add(ref OpenShopsTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
-        Interlocked.Increment(ref OpenShopsBlocks);
-        bool Shut(DoorSpot d) => d.Unit && d.Venue == 0 && plan.EntranceOf(d.KeyIn(fp.Key.Tile).ToString()) == null;
-        return fp.Extra.Any(Shut) ? fp with { Extra = fp.Extra.Where(d => !Shut(d)).ToList() } : fp;
-    }
-
     private static Vector2 OnRun(Cand c, float s) => c.Normal * c.Offset + new Vector2(-c.Normal.Y, c.Normal.X) * s;
 
     /// <summary>The form <see cref="EstateEntrance.Choose"/> gives an entrance at <paramref name="s"/> along a wall run with the stretch

@@ -83,15 +83,6 @@ public static partial class InteriorGenerator
         return plan;
     }
 
-    /// <summary>
-    /// A block of flats as <see cref="Generate(Footprint, Building, bool, BuildingType, VenueRecord?, IReadOnlyList{VenueRecord}?)"/> plans it, its
-    /// rooms fitted to the outline and its doorways where they stay, without the furniture (most of the time a block takes): for the street doors
-    /// (#3145). An owner's own layout, or a block that plans no flats, comes as the whole plan: which plan is taken depends on all of it.
-    /// </summary>
-    internal static InteriorLayout Shell(Footprint fp, Building b, bool rural, IReadOnlyList<VenueRecord>? dining) =>
-        (HouseLayouts.For(b.Egid) == null ? Generate(fp, b, rural, BuildingType.None, null, null, dining, out _, shell: true) : null)
-        ?? Generate(fp, b, rural, dining: dining);
-
     /// <summary>Off only for <c>--outlinesurvey --no-wings</c>: no building but flats planned wing by wing, to compare (#1304).</summary>
     internal static bool PlanWings = true;
 
@@ -108,7 +99,7 @@ public static partial class InteriorGenerator
     [ThreadStatic] private static bool _onCore;
 
     private static InteriorLayout? Generate(Footprint fp, Building b, bool rural, BuildingType type, HouseLayout? house,
-        VenueRecord? venue, IReadOnlyList<VenueRecord>? dining, out string why, bool core = true, bool wings = false, bool shell = false)
+        VenueRecord? venue, IReadOnlyList<VenueRecord>? dining, out string why, bool core = true, bool wings = false)
     {
         _onCore = false;
         why = "";
@@ -203,7 +194,6 @@ public static partial class InteriorGenerator
         try { flatsPlanned = flats != BuildingType.None && TryApartments(layout, fp, b, b.Kind, n, flats, rng); }
         finally { DiningShops = false; }
         planned |= flatsPlanned;
-        if (shell && !flatsPlanned) return null;
         // the building's real outline (#1290) as its roof on a grid, null when it is its box
         var outline = FollowOutlines ? OutlineOf(fp, b) : null;
         bool onCore = false;
@@ -233,7 +223,6 @@ public static partial class InteriorGenerator
 
         DiningUnits(layout, fp, dining);
         FitRooms(layout, fp, outline);
-        if (shell) return layout;
         _onCore = onCore;
         FrontWindows(layout, fp);
 

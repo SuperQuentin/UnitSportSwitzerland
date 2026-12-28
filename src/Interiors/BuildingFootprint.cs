@@ -1211,7 +1211,7 @@ public static partial class BuildingFootprint
         // every venue behind a door of its own: the main door is free to be a shop's (a venue left on it keeps it)
         if (venueFirst && main != null && map.DiningOf(index).All(v => own.Any(d => d.Venue == v + 1)))
             built = ShopGround(tile, index, map, built, main, built.Extra, roads.Streets, roads.Paths, WallOf());
-        return built.RegisterDoors && own.Any(d => d.Venue == 0) ? OpenShops(tile, index, map, built) : built;
+        return built;
     }
 
     /// <summary>

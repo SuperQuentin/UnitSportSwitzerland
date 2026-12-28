@@ -181,9 +181,8 @@ internal static class EstateDoorSurvey
         GD.Print($"[estates] blocks with fewer doors than entrances {fewer}, of them at their door budget {atBudget}; blocks with no door {none}");
         GD.Print($"[estates]   entrances within {WallReach:F0} m of a wall {onWall}, on their block's fullest side {oneSide}");
         GD.Print($"[estates] doors as built: {string.Join(", ", built.OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value}"))}; blocks not planned at their entrances {plain}");
-        GD.Print($"[estates] doors with no doorway behind: stairwells {shut}, shops {shutUnits}; highest door slot {topSlot} (a wing's links start at 60)");
+        GD.Print($"[estates] doors with no doorway behind: stairwells {shut}, shops {shutUnits} (not drawn once DoorWarden has planned the block); highest door slot {topSlot} (a wing's links start at 60)");
         GD.Print($"[estates] entrances a street is in front of and no door stands at: {unseen}, on {unseenBlocks} blocks");
-        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[estates] shop doors checked against the finished plan: {BuildingFootprint.OpenShopsBlocks} blocks, {Stopwatch.GetElapsedTime(0, BuildingFootprint.OpenShopsTicks).TotalMilliseconds / Math.Max(1, BuildingFootprint.OpenShopsBlocks):F1} ms each"));
         ReportForms(forms, Path.ChangeExtension(outPath, ".forms.tsv"));
         foreach (var (why, n) in whys.OrderByDescending(p => p.Value)) GD.Print($"[estates]   no door at {n} entrances: {why}");
         if (reps > 0)
