@@ -13,22 +13,24 @@ public static partial class TerminalPlanner
         /// <summary>What a way from the deck to the sill makes up: a sill's height, and this grade over its length.</summary>
         private const float UpperSill = 0.15f, UpperGrade = 0.05f;
         private const int UpperMost = 4;
+        /// <summary>The deck lies this far before the door, over its whole width, metres.</summary>
+        private const float UpperLanding = 1.5f;
 
         /// <summary>The deck's middle height where it is a storey's: a floor whose height nobody mapped is level with the street before it.</summary>
         private float? Deck()
         {
-            if (_in.Upper.Count < 2) return null;
+            if (_in.Upper.Count < 2 || _in.UpperDecks.Count == 0) return null;
             float y = _in.Upper.Select(r => r.Y).Order().ElementAt(_in.Upper.Count / 2);
             return y is >= 3.5f and <= 9 ? y : null;
         }
 
         /// <summary>
         /// On the floor nearest the deck's height, where a hall everybody may enter looks at it: a door every 45 m of the wall that does, none where the way
-        /// there would be steeper than a wheelchair takes. No deck, no door: it would open over a drop.
+        /// there would be steeper than a wheelchair takes. No deck before the wall itself, no door: it would open over a drop.
         /// </summary>
         private void UpperEntrances()
         {
-            if (_in.Upper.Count < 2) return;
+            if (_in.Upper.Count < 2 || _in.UpperDecks.Count == 0) return;
             var kerb = _in.Upper.Select(r => (At: _mirror ? Flip(_frame.In(r.At)) : _frame.In(r.At), r.Y)).ToList();
             var found = new List<(int Zone, Vector2 At, Vector2 Out, float Width, float Gap)>();
             foreach (var z in _zones.Where(z => z.IsHall && z.Access == Access.Landside && z.Level > 0 && !_doors.Exists(d => d.Kind == DoorKind.Entrance && d.Level == z.Level)).ToList())
@@ -41,7 +43,7 @@ public static partial class TerminalPlanner
                     for (int i = 0; i < n; i++)
                     {
                         var p = a + d * (n == 1 ? len / 2 : m + (len - 2 * m) * i / (n - 1));
-                        if (Shut(p, o) || Before(p, o) is not { } deck) continue;
+                        if (Shut(p, o) || !Lies(p, o, d * (wide / 2)) || Before(p, o) is not { } deck) continue;
                         float gap = Math.Abs(_levels[z.Level].Y - deck.Y);
                         if (gap <= UpperSill + UpperGrade * deck.Far) found.Add((z.Id, p, o, wide, gap));
                     }
@@ -64,7 +66,14 @@ public static partial class TerminalPlanner
                 KeepFree(f.Zone, f.At, -f.Out, f.Width, 5);
             }
 
-            // the deck straight before a place on the wall, with none of the building between
+            bool Lies(Vector2 p, Vector2 way, Vector2 half)
+            {
+                foreach (var q in new[] { p - half, p, p + half })
+                    if (_frame.Out(_mirror ? Flip(q + way * UpperLanding) : q + way * UpperLanding) is var at && !_in.UpperDecks.Any(r => r.Contains(at))) return false;
+                return true;
+            }
+
+            // the street straight before a place on the wall, with none of the building between
             (float Far, float Y)? Before(Vector2 p, Vector2 way)
             {
                 (float Far, float Y)? best = null;

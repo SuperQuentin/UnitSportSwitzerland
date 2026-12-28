@@ -106,6 +106,8 @@ public sealed record TerminalInput
     public Vector2? Station { get; init; }
     /// <summary>The drop-off street on a deck before the building, along it, and how high it is over the ground floor; empty: none is built.</summary>
     public IReadOnlyList<TerminalRim> Upper { get; init; } = [];
+    /// <summary>What is built at that height: only where it comes up to the wall is there a door to it.</summary>
+    public IReadOnlyList<Region> UpperDecks { get; init; } = [];
     public TerminalCountry Country { get; init; } = TerminalCountry.Schengen;
     /// <summary>The other country whose sector is in this building, at the end its stands (<see cref="TerminalStand.Second"/>) are at.</summary>
     public SecondCountry? Second { get; init; }

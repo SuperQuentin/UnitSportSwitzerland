@@ -320,15 +320,21 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         var plan = made!;
         Assert.DoesNotContain(plan.Doors, d => d.Upper);
         var line = p.Site.Landside.Kerbs.Where(k => k.Terminal == id && k.Layer > 0).MaxBy(k => k.Line.Count)!.Line.Select(p.In).ToList();
-        TerminalPlan With(float y) => TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, y))] }, out _)!;
+        // a deck from the wall to past the street, but for its last third
+        var stand = TerminalPlace.Stand(plan);
+        var sorted = line.OrderBy(q => q.X).ToList();
+        float x0 = sorted[0].X - 60, x1 = sorted[^1].X + 60, z0 = line.Min(q => q.Y) - 60, z1 = line.Max(q => q.Y) + 60, end = x0 + (x1 - x0) * 2 / 3;
+        Region Deck(float to) => new([new Vector2(x0, z0), new Vector2(to, z0), new Vector2(to, z1), new Vector2(x0, z1)]);
+        TerminalPlan With(float y, float? to = null) => TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, y))], UpperDecks = to is { } t ? [Deck(t)] : [] }, out _)!;
 
         float floor = plan.Levels[1].Y;
-        var up = With(floor - 0.4f);
+        var up = With(floor - 0.4f, end);
         var doors = up.Doors.Where(d => d.Upper).ToList();
         Assert.NotEmpty(doors);
         // (the floor is level with the deck where nothing else says how high it is)
         Assert.Equal(p.Input.Uphill == UphillSide.None ? floor - 0.4f : floor, up.Levels[1].Y, 0.01f);
         Assert.All(doors, d => Assert.Equal(1, d.Level));
+        Assert.All(doors, d => Assert.True((stand * new Vector3(d.At.X, 0, d.At.Y)).X < end, $"{d.Ref} opens over a drop"));
         Assert.All(doors, d => Assert.Equal(Access.Landside, up.Zones[d.From].Access));
         // (the lower doors keep their places and numbers)
         Assert.Equal(plan.Doors.Where(d => d.Kind == DoorKind.Entrance).Select(d => (d.Ref, d.Level, d.At)), up.Doors.Where(d => d.Kind == DoorKind.Entrance && !d.Upper).Select(d => (d.Ref, d.Level, d.At)));
@@ -347,7 +353,8 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.NotEmpty(crowd.Exits);
         Assert.All(crowd.Exits, e => Assert.Equal(0, e.In.Level));
 
-        Assert.DoesNotContain(With(floor + 20).Doors, d => d.Upper);
+        Assert.DoesNotContain(With(floor + 20, end).Doors, d => d.Upper);
+        Assert.Equal(plan.Fingerprint(), With(floor - 0.4f).Fingerprint());
     }
 
     [Fact]
