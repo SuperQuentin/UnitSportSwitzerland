@@ -111,6 +111,7 @@ public partial class ItemController : Node
     public Build.GadgetTool GadgetTool => _gadgets;
     private Build.GadgetTool _gadgets = null!;
     private TrafficTool _trafficTool = null!;
+    private BalloonHint _balloonHint = null!;
     public InventoryUi Ui => _ui;
 
     /// <summary>Every item, for the offline player or an admin (#262).</summary>
@@ -166,6 +167,8 @@ public partial class ItemController : Node
         AddChild(_build);
         _gadgets = new Build.GadgetTool(this) { Name = "GadgetTool" };
         AddChild(_gadgets);
+        _balloonHint = new BalloonHint { Name = "BalloonHint" };
+        AddChild(_balloonHint);
         _trafficTool = new TrafficTool(_origin) { Name = "TrafficTool" };
         AddChild(_trafficTool);
         Instance = this;
@@ -333,6 +336,7 @@ public partial class ItemController : Node
             PlayerInput.Held(PlayerInput.AimItem) || _forceAim);
         _gadgets.Step(usable && !UiFocus.TextEntryActive ? player : null, _inventory.HeldId, PlayerInput.Held(PlayerInput.AimItem) || _forceAim);
         _gadgets.Tick(usable ? player : null);
+        _balloonHint.Step(player, usable && !_ui.IsOpen && !UiFocus.TextEntryActive, _inventory.HeldId);
         _trafficTool.Step(player, usable && !UiFocus.TextEntryActive && _inventory.HeldId == ItemId.TrafficTool);
         if (visual != null)
         {
@@ -376,6 +380,7 @@ public partial class ItemController : Node
         ShowGhost(null);
         _build.Step(null, false, false);
         _gadgets.Step(null, ItemId.None, false);
+        _balloonHint.Step(null, false, ItemId.None);
         _trafficTool.Step(null, false);
         Highlight.Point(null);
         Vehicles.VehicleReach.Point(null);
@@ -723,6 +728,10 @@ public partial class ItemController : Node
 
             case ItemUse.Build:
                 _build.Use(player, PlayerInput.Held(PlayerInput.AimItem) || _forceAim);
+                break;
+
+            case ItemUse.Balloon:
+                Balloons.Instance?.Use(player, this, slot);
                 break;
 
             case ItemUse.Gadget:

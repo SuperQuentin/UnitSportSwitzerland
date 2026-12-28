@@ -524,6 +524,9 @@ public sealed class GameSettings : RealSettings
     /// <summary>List the dedicated servers found on the LAN over mDNS in the main menu (<see cref="Net.LanDiscovery"/>).</summary>
     public bool LanDiscovery { get; set; } = true;
 
+    /// <summary>Others may tie a sky balloon to me (#3293): published by the body, held and checked by the server.</summary>
+    public bool BalloonOk { get; set; } = true;
+
     /// <summary>
     /// Minutes of everyone's movement the replay buffer keeps for the movie studio (#638), 0 = off.
     /// About 1.4 MB a minute per player in view.

@@ -1,0 +1,131 @@
+using Godot;
+using UnitSport.Core;
+using UnitSport.Player;
+
+namespace UnitSport.Items;
+
+/// <summary>
+/// <c>--ballooncheck [shots]</c> (#3293, offline, flat fixture): through the real item path, a balloon on oneself all the way up
+/// (the pop, a landing with nothing pressed), the cooldown, a cut with Jump and the parachute, a teleport and a death in mid
+/// flight, and a bot lifted and let go. <c>shots</c> saves pictures to <c>test_output/balloon_*.png</c>.
+/// </summary>
+public partial class BalloonCheck : ChatProbe
+{
+    public static bool Requested => Array.IndexOf(OS.GetCmdlineUserArgs(), "--ballooncheck") >= 0;
+    private static bool Shots => OS.GetCmdlineUserArgs().Contains("shots");
+
+    public BalloonCheck(ItemController items) : base(items, "ballooncheck", shots: "balloon_") { }
+    public BalloonCheck() : this(null!) { }
+
+    public override async void _Ready()
+    {
+        await Seconds(2);
+        if (Me == null) GetParent<ClientWorld>().ToggleMode();
+        if (!await Until(() => Me is { } m && m.IsOnFloor() && Balloons.Instance != null, 120)) { Fail("no player on the ground"); return; }
+        await Seconds(1);
+        try { await Run(Me!, Balloons.Instance!); }
+        catch (Exception e) { Expect(false, $"threw: {e}"); }
+        await Finish(0.3);
+    }
+
+    private int Give()
+    {
+        if (SlotOf(ItemId.SkyBalloon) < 0) _items.Give(new ItemStack(ItemId.SkyBalloon, 1));
+        int slot = SlotOf(ItemId.SkyBalloon);
+        _items.Inventory.Select(slot);
+        return slot;
+    }
+
+    private async Task Run(FootPlayer me, Balloons balloons)
+    {
+        _items.Inventory.Put(0, new ItemStack(ItemId.SkyBalloon, 1));
+        float ground = me.GlobalPosition.Y, health = me.Health;
+        float Up(FootPlayer p) => p.GlobalPosition.Y - ground;
+
+        // ---- on oneself, to the top ---------------------------------------------------------------
+        int slot = Give();
+        await Seconds(0.3);
+        _items.UseSlot(me, slot);
+        Expect(me.BalloonState == FootPlayer.BalloonFilling && CountOf(ItemId.SkyBalloon) == 0, $"tied to myself, the item spent ({balloons.LastAnswer})");
+        await Seconds(1.2);
+        Expect(Up(me) is > 0.05f and < 1f, $"filling: the feet just off the ground ({Up(me):F2} m)");
+        Expect(me.GetNodeOrNull<BalloonRig>(BalloonRig.NodeName) != null && me.PoseKind == FootPlayer.PoseHang, "hanging under a balloon");
+        if (Shots) { me.LookPitch = 0.15f; await Seconds(0.4); Shot("inflating"); }
+        Expect(await Until(() => me.BalloonState == FootPlayer.BalloonRising, 3), "yanked");
+        Expect(await Until(() => Up(me) > 60, 8), $"rising ({Up(me):F0} m)");
+        if (Shots) Shot("rising");
+        if (Shots) { await Until(() => Up(me) > 600, 30); me.LookPitch = -0.35f; await Seconds(0.3); Shot("high"); me.LookPitch = 0.1f; }
+        float top = 0;
+        Expect(await Until(() => { top = Mathf.Max(top, Up(me)); return me.BalloonState == FootPlayer.BalloonNone; }, 40), "it popped");
+        Expect(top > BalloonRules.TopM - 5, $"at the top: {top:F0} m");
+        if (Shots) { await Seconds(0.15); Shot("pop"); }
+        Expect(await Until(() => me.IsOnFloor() && me.Velocity.Y > -1f, 60), $"down again ({Up(me):F1} m)");
+        await Seconds(0.5);
+        Expect(!me.KnockedOut && me.Health >= health - 0.01f, $"landed alive with nothing pressed ({health:F0} -> {me.Health:F0})");
+        Expect(await Until(() => !me.HasNode(BalloonRig.NodeName), 6), "the balloon is gone");
+
+        // ---- not again so soon ----------------------------------------------------------------------
+        slot = Give();
+        _items.UseSlot(me, slot);
+        Expect(balloons.LastAnswer == BalloonRefusal.Cooldown && CountOf(ItemId.SkyBalloon) == 1 && me.BalloonState == 0,
+            $"refused for the cooldown, the item kept ({balloons.LastAnswer})");
+
+        // ---- cut with Jump, then the base jump ----------------------------------------------------
+        balloons.ForgetCooldown(1);
+        _items.UseSlot(me, slot);
+        Expect(await Until(() => Up(me) > 120, 12), "up again");
+        await Press(PlayerInput.Jump);
+        Expect(me.BalloonState == 0, "Jump cut the line");
+        float cut = Up(me);
+        await Seconds(1.5);
+        Expect(Up(me) < cut, $"falling after the cut ({cut:F0} -> {Up(me):F0} m)");
+        await Press(PlayerInput.Jump);
+        Expect(await Until(() => me.Ride != RideKind.OnFoot, 3), $"Jump again: the base jump opens ({me.Ride})");
+        Expect(await Until(() => me.Ride == RideKind.OnFoot && me.IsOnFloor(), 90), $"down from the base jump ({Up(me):F1} m)");
+        Expect(!me.KnockedOut && me.Health >= health - 0.01f, $"that landing did not hurt either ({me.Health:F0})");
+
+        // ---- moved away, and dying, in mid flight ----------------------------------------------------
+        balloons.ForgetCooldown(1);
+        _items.UseSlot(me, Give());
+        await Until(() => Up(me) > 30, 10);
+        me.GlobalPosition = new Vector3(me.GlobalPosition.X + 200, ground + 2, me.GlobalPosition.Z);
+        Expect(await Until(() => me.BalloonState == 0, 1), "a teleport takes the balloon off");
+        Expect(await Until(() => me.IsOnFloor(), 10), "standing where the teleport put me");
+
+        balloons.ForgetCooldown(1);
+        _items.UseSlot(me, Give());
+        await Until(() => Up(me) > 30, 10);
+        me.TakeDamage(1000, 0, DamageCause.Crash);
+        Expect(await Until(() => me.BalloonState == 0, 1), "death takes the balloon off");
+        Expect(await Until(() => !me.KnockedOut && me.IsOnFloor(), 30), "back on my feet");
+
+        // ---- a bot ------------------------------------------------------------------------------------
+        if (Bots.BotDirector.Instance is not { } director) { Expect(false, "no bot director offline"); return; }
+        await Seconds(1);
+        var ahead = (-me.Camera.GlobalTransform.Basis.Z with { Y = 0 }).Normalized();
+        var spot = me.Origin!.ToGlobal(me.GlobalPosition + ahead * 2f);
+        var bot = director.Add(spot, me.Rotation.Y, Bots.BotProfile.Roll(3293, Bots.BotDifficulty.Normal));
+        if (bot == null || !await Until(() => bot.Body.IsOnFloor(), 20)) { Expect(false, "no bot on the ground"); return; }
+        bot.Body.GlobalPosition = me.GlobalPosition + ahead * 2f;
+        await Seconds(0.3);
+        Expect(Balloons.Target(me).Body == bot.Body, "the bot in front is who it would go to");
+        float floor = bot.Body.GlobalPosition.Y;
+        _items.UseSlot(me, Give());
+        Expect(bot.Body.BalloonState != 0 && me.BalloonState == 0, $"tied to the bot, not to me ({balloons.LastAnswer})");
+        if (Shots) { me.LookPitch = 0.1f; await Seconds(1.6); Shot("bot_inflating"); me.LookPitch = 0.45f; await Seconds(1.6); Shot("bot_rising"); }
+        Expect(await Until(() => bot.Body.GlobalPosition.Y - floor > 40, 10), "the bot rises");
+        bot.Body.CutBalloon();
+        float best = bot.Body.Health;
+        Expect(await Until(() => bot.Body.IsOnFloor(), 30), "the bot comes down");
+        await Seconds(0.3);
+        Expect(!bot.Body.KnockedOut && bot.Body.Health >= best - 0.01f, $"the bot lands alive ({bot.Body.Health:F0})");
+    }
+
+    private async Task Press(StringName action)
+    {
+        Input.ActionPress(action);
+        await Seconds(0.15);
+        Input.ActionRelease(action);
+        await Seconds(0.15);
+    }
+}

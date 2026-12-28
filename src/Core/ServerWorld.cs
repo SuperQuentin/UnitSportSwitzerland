@@ -539,6 +539,11 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // held-item events (a shot, a flash) are relayed through here; placed objects (planted
         // flags, stuck photos) are owned, checked and saved here
         Items.ItemEvents.Create(this, origin, server: true);
+        // sky balloons (#3293): who may be taken up is decided here
+        var balloons = Items.Balloons.Create(this, server: true, networked: true);
+        balloons.BodyOf = peer => _players?.GetNodeOrNull<Player.FootPlayer>(Net.PlayerReplication.NodeName(peer));
+        balloons.IndoorsOf = peer => (_interiors?.SpaceOf(peer) ?? "") != "";
+        balloons.RacingOf = peer => race.RaceOf(peer) != 0;
         Combat.SwordService.Create(this, origin, server: true);   // #1371
         ShootingRange.RangeService.Create(this, server: true);   // who holds a lane, the series, the scores (#2407)
 

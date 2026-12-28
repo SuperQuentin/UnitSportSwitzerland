@@ -1,0 +1,17 @@
+# Sky balloon (#3293)
+
+- **Item** `SkyBalloon` (681, `ItemUse.Balloon`, bench: 3 rubber + 2 rope + duct tape). Use ties it to the person
+  within 2.5 m in front (player or bot, `Balloons.Target`), else to yourself. Spent on success only.
+- **Server decides** (`Balloons` at `World/Balloons`, offline the client): `ServeTie(requester, target)`, callable for
+  and on bots; rules and cooldown (60 s per target) in the pure `BalloonRules` (`BalloonRulesTests`). A player's own
+  machine is then ordered (`Order` -> `Took`): only it knows the roof overhead, the lift, the climb.
+- **Consent**: `GameSettings.BalloonOk` -> replicated `FootPlayer.BalloonConsent`, checked by the server, and again by
+  the target's machine. Tying yourself always works.
+- **Flight** (`FootPlayer.Balloon.cs`): `Carrier` + `PoseHang`; 2 s filling, a yank, up to 40 m/s, 1000 m above the
+  start, drifting with `AirLiftField.WindNow`; pop (`ItemEventKind.BalloonPop` 14). Jump cuts. After a cut or a pop
+  `SoftLanding` holds until the feet touch something: no fall or wingsuit-crash damage. Teleport, respawn or death
+  end it (the body moved more than 25 m, or is down); a disconnect puts the sleeper on the ground (`Sleepers`).
+- **Seen by all**: `BalloonRig`, a child of each peer's copy of the body, drawn from the replicated `BalloonState`
+  (late joiners included); meshes built once, filling is a scale.
+- **Checks**: `--ballooncheck [shots]` (offline fixture), `tools/balloonnetcheck.sh`. `--balloontop m` sets the height
+  on the tied one's machine (long flights in checks).

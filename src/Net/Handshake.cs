@@ -185,7 +185,8 @@ public partial class Handshake : Node
     /// 129 (#3006): World/AirCalls.Lent (a runway lent to the ploughs or the bird control, from when until when).
     /// 130 (#3109): two more PieceKinds, the corner stairs, which an older build would misread.
     /// 131 (#3163): four more vehicle kinds, 109 to 112 (the airport vehicles one drives), which an older build has none for; a crash tender's aim in a truck pose's bed bits.
-    public const int Protocol = 131;
+    /// 132 (#3293): sky balloons. World/Balloons (Ask, Order, Took, Answer), bodies publish BalloonState and BalloonConsent, ItemEventKind 14.
+    public const int Protocol = 132;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests

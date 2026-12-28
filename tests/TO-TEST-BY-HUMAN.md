@@ -2857,3 +2857,9 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] In the crash tender hold N (pad: X) and look around, then at a wreck → the water follows the look, sounds right near and far, and the wreck goes out after some seconds
 - [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
 - [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach
+
+## Sky balloon ([#3293](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3293))
+
+- [ ] Tie one to yourself and to a friend in the real world, in town and in the mountains: is the ride up smooth, the balloon and the sounds (filling, yank, pop) good?
+- [ ] On a pad: RB ties it, A cuts the line, A again opens the parachute. In VR: trigger and jump, and is the view on the way up comfortable?
+- [ ] With a friend over the internet: their body and balloon look right from the ground at several hundred metres

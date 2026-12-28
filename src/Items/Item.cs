@@ -170,6 +170,8 @@ public static class ItemDefs
             ItemUse.Gust, 5, new Color(0.70f, 0.88f, 1.0f), "BG", 0, ItemCategory.Gear, 40f),
 
         // gadgets (#275): set down with Use, taken back with Aim + Use
+        new(ItemId.SkyBalloon, "Sky balloon", "{use_item} ties it to the player in front of you, or to yourself with nobody there: up to a kilometre high, then it pops. {jump} cuts the line on the way up and opens the parachute on the way down.",
+            ItemUse.Balloon, 3, new Color(0.90f, 0.36f, 0.14f), "BL", 0, ItemCategory.Gear, 40f),
         Gadget(ItemId.Zipline, "Zipline", "{use_item} at the top sets its start, {use_item} again at the bottom (downhill, 8 to 150 m) strings the cable. {interact_mount} at the top post rides it; {jump} lets go.", "#8a8e94", "ZL", 30),
         Gadget(ItemId.RopeLadder, "Rope ladder", "{use_item} on the top of a wall or a ledge hangs it down, up to 8 m. {interact_mount} at its foot climbs it: forward up, back down, {jump} lets go.", "#c8b078", "LD", 15),
         Gadget(ItemId.Trampoline, "Tyre trampoline", "{use_item} sets it on the ground. Land on it, or walk onto it: about 12 m up.", "#26282c", "TR", 70),
@@ -894,6 +896,9 @@ public static class ItemDefs
                 break;
             case ItemId.BirthdayRocket:
                 Occasions.Birthdays.BirthdayMeshes.AppendRocket(s);
+                break;
+            case ItemId.SkyBalloon:
+                BalloonRig.AppendHeld(s);
                 break;
             case ItemId.FireworkBox:
                 s.Box(new Vector3(0, 0, 0), new Vector3(0.22f, 0.12f, 0.14f), new Color(0.75f, 0.17f, 0.15f));

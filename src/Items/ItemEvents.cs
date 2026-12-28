@@ -43,6 +43,8 @@ public enum ItemEventKind
     /// every peer near (<c>Occasions.Birthdays.BirthdayFx.OnWish</c>); a wish is the server's (<c>BirthdayService.ServeWish</c>), a gift the owner's.
     /// </summary>
     BirthdayWish = 13,
+    /// <summary>A sky balloon burst (#3293). Position = the balloon; no direction (<see cref="Balloons.OnPop"/>).</summary>
+    BalloonPop = 14,
 }
 
 /// <summary>
@@ -100,6 +102,7 @@ public partial class ItemEvents : Node
         [ItemEventKind.Gust] = Adventure.Rewards.GustFx.OnGust,
         [ItemEventKind.Confetti] = Occasions.Festivals.Fasnacht.RaeppliFx.OnConfetti,
         [ItemEventKind.BirthdayWish] = Occasions.Birthdays.BirthdayFx.OnWish,
+        [ItemEventKind.BalloonPop] = Balloons.OnPop,
     };
 
     /// <summary>
