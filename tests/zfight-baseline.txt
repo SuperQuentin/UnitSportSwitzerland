@@ -37,6 +37,17 @@
 476	Airport / Rolling a case, walking
 3610.9	Airport / Travellers waiting
 4591	Airport / Travellers walking
+55.7	Airport fleet / A319 Airbus A319, at its stairs
+55.7	Airport fleet / A321 Airbus A321, at its stairs
+55.7	Airport fleet / A333 Airbus A330-300, at its stairs
+55.7	Airport fleet / A343 Airbus A340-300, at its stairs
+55.7	Airport fleet / A359 Airbus A350-900, at its stairs
+55.7	Airport fleet / A388 Airbus A380-800, at its stairs
+55.7	Airport fleet / B763 Boeing 767-300ER, at its stairs
+55.7	Airport fleet / B77W Boeing 777-300ER, at its stairs
+55.7	Airport fleet / BCS3 Airbus A220-300, at its stairs
+55.7	Airport fleet / E195 Embraer 195, at its stairs
+55.7	Airport fleet / E295 Embraer 195-E2, at its stairs
 382.9	Aura / Move - Arms crossed
 96.1	Aura / Move - Cut the rope
 115.2	Aura / Move - Dab

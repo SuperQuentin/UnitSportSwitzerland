@@ -54,3 +54,4 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   where they can stand, under the cap, the same crowd worked out twice. `--airportpeopleshots DIR` takes pictures,
   `--airportpeoplebuses SITE.json.gz` adds the day's buses of that airport's flights at the moment most of their people walk (#3154, headless too: our own work, not the drawing).
   `--airportpeopleperf` measures what they add to a frame, in turns with and without (use `--gcquiet play`).
+- Zurich, 27 Dec 2026, headless (our own work, no drawing): 97 flights by bus, 171 trips; most on their feet at once 62 (31 on stairs), median 0.14 ms a frame; the fullest place of the hall 0.31 ms. The means and the 95 % of the hall (up to 7.5 ms) held the waits of a loaded PC: compare medians.
