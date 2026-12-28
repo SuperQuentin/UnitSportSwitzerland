@@ -31,9 +31,10 @@ public sealed record TerminalCountry(BorderRule Border, float InternationalShare
 
 /// <summary>
 /// A stand this terminal serves. <paramref name="Door"/> is the point its door is wanted near (a jet bridge's root, or
-/// the aircraft's front door), in the input's frame; <paramref name="Second"/>: it is the second country's (<see cref="SecondCountry"/>).
+/// the aircraft's front door), in the input's frame; <paramref name="Second"/>: it is the second country's (<see cref="SecondCountry"/>);
+/// <paramref name="Walked"/>: no bridge is known there, so one goes out onto the apron.
 /// </summary>
-public sealed record TerminalStand(string Ref, Vector2 Door, int Seats, bool Contact, string? Gate = null, bool? International = null, bool Second = false);
+public sealed record TerminalStand(string Ref, Vector2 Door, int Seats, bool Contact, string? Gate = null, bool? International = null, bool Second = false, bool Walked = false);
 
 /// <summary>
 /// The way from this terminal to another building of its airport, past security in both (#2977): a cabin that runs between them
@@ -106,6 +107,8 @@ public sealed record TerminalInput
     public TerminalCountry Country { get; init; } = TerminalCountry.Schengen;
     /// <summary>The other country whose sector is in this building, at the end its stands (<see cref="TerminalStand.Second"/>) are at.</summary>
     public SecondCountry? Second { get; init; }
+    /// <summary>Whether the contact gates are a storey over the apron, when that was decided for the whole building this is a part of (#3177).</summary>
+    internal bool? Raised { get; init; }
     /// <summary>Everything is given in the plan's frame already: a part of a building that was turned as a whole.</summary>
     internal bool Turned { get; init; }
     public IReadOnlyList<TerminalPoi> Pois { get; init; } = [];
