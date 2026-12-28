@@ -670,6 +670,7 @@
     <Compile Include="..\..\src\Terrain\VillageHouses.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\EngadinHouses.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildingPlace.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\StoreyFoot.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildingAges.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\FacadeColours.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\TownBlocks.cs" Link="Game\%(Filename)%(Extension)" />
