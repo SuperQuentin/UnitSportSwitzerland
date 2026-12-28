@@ -44,6 +44,7 @@ public static class VillageShowcase
         yield return ("Vegetable patch", () => M(I(DressKind.VegetablePatch, 0, 3)));
         yield return ("Fruit tree (apple)", () => M(I(DressKind.FruitTree)));
         yield return ("Fruit tree (pear)", () => M(I(DressKind.FruitTree, 0, 1)));
+        yield return ("Fruit tree (plum)", () => M(I(DressKind.FruitTree, 0, 3)));
         yield return ("Laundry line", () => M(I(DressKind.LaundryLine, 4f, 2)));
         yield return ("Woodpile", () => M(I(DressKind.Woodpile, 3f)));
         yield return ("Woodpile (roofed)", () => M(I(DressKind.Woodpile, 3f, 1)));
