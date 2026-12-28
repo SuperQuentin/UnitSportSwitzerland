@@ -35,6 +35,8 @@ wait "$A"; wait "$B"
 fi
 if [ "${PART:-leave}" = leave ]; then
   one c E & E=$!
+  # one after the other: two games that load at once need 5 GB for a moment, and stand for seconds
+  for _ in $(seq 1 300); do grep -aq "flights are known" "$OUT/airportstay_E.log" 2>/dev/null && break; kill -0 "$E" 2>/dev/null || break; guard_nap 1; done
   one d D; one d F; wait "$E"
   CAR=$(grep -aho "say car [^ ]*" "$OUT/airportstay_D.log" | tail -1 | cut -d' ' -f3 | tr -d '\r')
   tc_stop; cp "$OUT/airportstay_server.log" "$OUT/airportstay_server1.log"

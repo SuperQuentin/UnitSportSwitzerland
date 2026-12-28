@@ -16,6 +16,7 @@ part, `RentalUi` the desk's screen, `CarKeyMesh` the key.
 - **Afterwards** it is an ordinary car where it stands: given back at any airport's desk, not driven for a day, or wrecked.
 - **It keeps its name whoever parks it** (#3226): its driver, its last passenger (`ParkFor`), or nobody, when the driver drops out: `VehicleLedger` has the name
   of what each peer drives, so the server follows it on the road too, and `VehicleManager.Restore` takes the old body out first.
+  Parked in a bay it does not become that bay's scenery (`DormantVehicles.TryResleep`): it sleeps in its container until it is given back.
 
 RPCs of `World/RentalDesks`: `Ask(what, car)`; to the owner `Mine(record)`, `Said(answer)`, `Offered(list)`.
 Check: `tools/airportstaycheck.sh`. Bots: `bots/bot-capability-map`.

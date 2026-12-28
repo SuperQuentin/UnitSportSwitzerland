@@ -42,7 +42,15 @@ public partial class AirportStayProbe
     {
         Pack.Clear();
         Pack.Add(ItemId.Pistol, 1);
-        Expect(await ThroughSecurity() && await Until(() => Count(ItemId.Pistol) == 0 && Desk.Record.Held.Count == 1, 15), "through security without the pistol");
+        // (right after joining: the server may not know yet who this is, and holds nothing of a stranger)
+        bool taken = false;
+        for (int i = 0; i < 4 && !taken; i++)
+        {
+            if (i > 0) await Outside();
+            taken = await ThroughSecurity() && await Until(() => Count(ItemId.Pistol) == 0 && Desk.Record.Held.Count == 1, 15);
+        }
+        Expect(taken, "through security without the pistol");
+        if (!taken) return;
         await Seconds(3);
         Desk.Request(PassengerAsk.Down);
         await Seconds(9);
