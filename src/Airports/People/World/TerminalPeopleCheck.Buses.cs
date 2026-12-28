@@ -15,14 +15,11 @@ namespace UnitSport.Airports.People;
 
 public partial class TerminalPeopleCheck
 {
-    /// <summary>What all the people of an airport may take of a frame together, ms.</summary>
-    private const double MostMs = 3;
-
     /// <summary>
     /// <c>--airportpeoplebuses [site.json.gz]</c> (#3154): the day's buses of an airport's flights, and what their people cost at the moment most of them
     /// are on their feet: all of the airport's at once, as if one stood near each. Headless too: our own work, not the drawing.
     /// </summary>
-    private async Task Buses(string file, double hall)
+    private async Task Buses(string file, (double Middle, double Most, double Worst) hall)
     {
         AirportSite site;
         await using (var gz = new GZipStream(File.OpenRead(ProjectSettings.GlobalizePath("res://" + file)), CompressionMode.Decompress))
@@ -68,9 +65,9 @@ public partial class TerminalPeopleCheck
         var crowd = new BusCrowd(root, _ => 0);
         var players = new List<Vector2>();
         int now = 0;
-        double Walk(double t)
+        (double Wall, double Own) Walk(double t)
         {
-            long from = Stopwatch.GetTimestamp();
+            long from = Stopwatch.GetTimestamp(), own = CpuClock.Now();
             crowd.Begin();
             now = 0;
             foreach (var w in walks)
@@ -80,7 +77,7 @@ public partial class TerminalPeopleCheck
                 crowd.Walk(w.Bus, w.Side, w.End, w.Into, w.People, w.At, t, now * 5, players, w.Up);
             }
             crowd.End();
-            return Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+            return (Stopwatch.GetElapsedTime(from).TotalMilliseconds, CpuClock.Us(CpuClock.Now() - own) / 1000);
         }
         double best = day;
         int most = -1, stops = 0, climb = 0;
@@ -90,11 +87,14 @@ public partial class TerminalPeopleCheck
             if (crowd.Shown <= most) continue;
             (best, most, stops, climb) = (t, crowd.Shown, now, crowd.OnStairs);
         }
-        var took = new List<double>();
-        for (int i = 0; i < 600; i++) { await Frames(1); took.Add(Walk(best + i / 60.0)); }
-        took.Sort();
-        Say(string.Create(CultureInfo.InvariantCulture, $"{site.Code}: {visits.Select(v => v.Flight).Distinct().Count()} flights by bus, {buses.Trips.Count} trips; most on their feet at {AirTraffic.At(best):HH:mm:ss} UTC: {most} at {stops} stops, {climb} of them on stairs: {took[300]:F2} ms a frame, 95 % {took[570]:F2}, worst {took[^1]:F2}"));
-        Expect(most > 0 && hall + took[300] < MostMs, string.Create(CultureInfo.InvariantCulture, $"with the fullest place of the hall ({hall:F2} ms) {hall + took[300]:F2} ms a frame, at most {MostMs:F0}"));
+        var cost = new StepCost();
+        for (int i = 0; i < 600; i++) { await Frames(1); var (wall, its) = Walk(best + i / 60.0); cost.Add(wall, its, default); }
+        var own = cost.Own;
+        Say(string.Create(CultureInfo.InvariantCulture, $"{site.Code}: {visits.Select(v => v.Flight).Distinct().Count()} flights by bus, {buses.Trips.Count} trips; most on their feet at {AirTraffic.At(best):HH:mm:ss} UTC: {most} at {stops} stops, {climb} of them on stairs"));
+        Expect(most > 0, "somebody walks to a bus");
+        Judge("the buses' people", cost);
+        var (middle, slow) = (hall.Middle + own.Middle, hall.Most + own.Most);
+        Expect(middle <= StepCost.UsualMs && slow <= StepCost.UsualMs, string.Create(CultureInfo.InvariantCulture, $"with the fullest place of the hall: middle {middle:F2} ms of the thread's own time a frame, 95 % {slow:F2}, at most {StepCost.UsualMs:F0}"));
         crowd.Free();
     }
 }
