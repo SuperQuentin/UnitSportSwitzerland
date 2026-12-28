@@ -148,8 +148,8 @@ public static class CubeNetworkStage
                     var net = stats.Network;
                     junctions += stats.Junctions;
                     // #3219: progress inside a frame, whose own line comes only once all its blocks are done
-                    int b = Interlocked.Increment(ref blocksDone);
-                    Console.WriteLine($"  frame {plan.Cell.Describe()}: block {b} of {weights.Count} done, {fs.Elapsed.TotalSeconds:F0} s, "
+                    int blocksNow = Interlocked.Increment(ref blocksDone);
+                    Console.WriteLine($"  frame {plan.Cell.Describe()}: block {blocksNow} of {weights.Count} done, {fs.Elapsed.TotalSeconds:F0} s, "
                         + $"working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB; {sw.Elapsed.TotalSeconds:F0} s");
                     controls.Add(net.Priority.Controls); look.Add(net.StreetLook); lane.Add(net.LaneFurniture);
                     cutPlaces += net.Priority.SharedVerticesNoded; sharedStretches += net.Priority.SharedStretchVertices;
