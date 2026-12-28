@@ -24,7 +24,7 @@ public static class ForecourtLeaves
     /// <summary>What lies this near a street's height is that street's, metres.</summary>
     private const double Same = 1.2, LeafReach = 600, Same0 = 1;
     /// <summary>An upper street's stretch on or off a deck is this long at least.</summary>
-    private const float Stretch = 4, Edge = 0.3f;
+    private const float Stretch = 4, Edge = 0.3f, Bank = 6, Level = 0.6f;
 
     private sealed record Built(ForecourtShape Shape, SitePoint Middle, double Radius);
     private static readonly ConditionalWeakTable<SiteForecourt, Built> Shapes = new();
@@ -109,8 +109,13 @@ public static class ForecourtLeaves
             if (float.IsNaN(ground.Heights[k])) continue;
             var (x, y, z) = plane.ToLocal(anchor.ToEcef(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]));
             var p = new SitePoint(x, -z);
-            if (!shape.OnDeck(p) || shape.Low(p) is not (var low and > double.MinValue) || y <= low) continue;
-            (heights ??= [.. ground.Heights])[k] += (float)(low - y);
+            if (shape.Past(p, Bank) is not { } past) continue;
+            double low = shape.Low(p);
+            // no lower street near, or a deck that lies on the ground: the ground stays under its slab
+            if (double.IsNaN(low)) { if (past > 0) continue; low = shape.High(p) - ForecourtShape.Slab - 0.1; }
+            // beside it a bank, from a step off its edge: the survey has the deck's height there too
+            double to = low + Math.Max(0, past - 1);
+            if (y > to) (heights ??= [.. ground.Heights])[k] += (float)(to - y);
         }
         if (heights != null) leaf.Heights = new CubeTile { Key = ground.Key, Bits = ground.Bits, Heights = heights, Quantum = ground.Quantum, Roads = ground.Roads, Buildings = ground.Buildings };
     }
@@ -124,13 +129,7 @@ public static class ForecourtLeaves
         foreach (var (site, court, shape) in Near(leaf))
         {
             if (shape.Deck.Count == 0 && shape.Lots.Count == 0) continue;
-            if (copy == null)
-            {
-                copy = LeafRoads.Decode(LeafRoads.Encode(roads));
-                copy.Profile = roads.Profile;
-                // (what no file has: how thick a deck may be)
-                for (int i = 0; i < copy.Segments.Count; i++) if (roads.Segments[i].Slab != 0) copy.Segments[i] = With(copy.Segments[i], copy.Segments[i].Points, copy.Segments[i].Flags, roads.Segments[i].Slab);
-            }
+            copy ??= LeafRoads.Copy(roads);
             Lay(copy, leaf.Anchor, site.Frame(), court, shape);
             Mark(copy, leaf, site.Frame(), shape);
         }
@@ -146,8 +145,10 @@ public static class ForecourtLeaves
         var segments = new List<RoadSegment>();
         foreach (var s in roads.Segments)
         {
-            if (!Upper(s)) { segments.Add(s); continue; }
-            segments.AddRange(Cut(s, k => { var (p, up) = Site(k, 0); return On(p, up); }));
+            if (s.PointCount < 2 || (s.Flags & RoadFlags.Tunnel) != 0) { segments.Add(s); continue; }
+            // (one mapped on the ground at the deck's own height lies on it too: the ground would come up through the deck to it)
+            bool upper = Upper(s);
+            segments.AddRange(Cut(s, k => { var (p, up) = Site(k, 0); return On(p, up) && (upper || Math.Abs(shape.High(p) - up) < Level); }));
         }
         roads.Segments.Clear();
         roads.Segments.AddRange(segments);

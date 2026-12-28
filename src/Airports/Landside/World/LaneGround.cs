@@ -36,8 +36,7 @@ public static class LaneGround
     {
         var lanes = Near(leaf, site);
         if (lanes.Count == 0 && !LaneDeckRoads.Any(leaf, site)) return roads;
-        var copy = LeafRoads.Decode(LeafRoads.Encode(roads));
-        copy.Profile = roads.Profile;
+        var copy = LeafRoads.Copy(roads);
         if (lanes.Count > 0)
         {
             LeafRecords.Map(copy, new Lay(leaf.Anchor, site.Frame(), lanes));

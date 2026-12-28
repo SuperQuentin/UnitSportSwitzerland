@@ -145,7 +145,7 @@ public static class LeafStandIn
     /// <summary>A leaf's roads in its stand-in tile (a copy).</summary>
     public static RoadTile Roads(RoadTile leafRoads, TileId id)
     {
-        var copy = LeafRoads.Decode(LeafRoads.Encode(leafRoads));
+        var copy = LeafRoads.Copy(leafRoads);
         LeafRecords.Map(copy, new Shift());
         return copy.WithId(id);
     }

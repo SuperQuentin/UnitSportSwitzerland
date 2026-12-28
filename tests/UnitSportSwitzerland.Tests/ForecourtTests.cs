@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using UnitSport.Airports.Landside;
+using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Format.Airports;
 using Xunit;
 
@@ -153,6 +154,13 @@ public class ForecourtTests
         Assert.All(low.Roof, p => Assert.Equal(8.5, p.Up));
         // one its streets have room under stays as it is
         Assert.All(Of(Solid(), Both)!.Roof, p => Assert.Equal(9, p.Up));
+    }
+
+    [Fact]
+    public void A_copy_of_a_leafs_roads_keeps_what_lies_on_a_deck()
+    {
+        var tile = new RoadTile { Id = default, Segments = [new() { Class = RoadClass.Road, Flags = RoadFlags.Bridge, Width = 6, Points = [0, 5, 0, 10, 5, 0], Slab = RoadSegment.OnDeck }] };
+        Assert.Equal(RoadSegment.OnDeck, LeafRoads.Copy(tile).Segments[0].Slab);
     }
 
     [Fact]

@@ -155,6 +155,13 @@ public sealed class ForecourtShape
         return Deck.Any(d => d.Contains(q) || near > 0 && q.X > d.Min.X - near && q.Y > d.Min.Y - near && q.X < d.Max.X + near && q.Y < d.Max.Y + near && d.EdgeDistance(q) < near);
     }
 
+    /// <summary>How far past the deck's edge a point lies, 0 on it; null further than <paramref name="most"/>.</summary>
+    public double? Past(SitePoint p, float most)
+    {
+        if (OnDeck(p)) return 0;
+        return OnDeck(p, most) ? Deck.Min(d => d.EdgeDistance(Flat(p))) : null;
+    }
+
     /// <summary>The line the upper streets lie on at a point; the deck's surface is <see cref="Over"/> higher.</summary>
     public double High(SitePoint p) => _high.At(p);
 
