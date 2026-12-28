@@ -34,6 +34,8 @@ public partial class TerminalPeopleCheck : Node3D
     private Camera3D _camera = null!;
     private DateTime _day;
     private int _failures;
+    /// <summary>What the people took a frame at the fullest of the places, ms: the middle one of its frames, a loaded machine's waits are not the people's.</summary>
+    private double _hall;
 
     private static void Say(string s) => GD.Print("[airportpeople] " + s);
     private void Expect(bool ok, string what) { if (!ok) _failures++; Say($"{(ok ? "ok  " : "FAIL")} {what}"); }
@@ -78,6 +80,7 @@ public partial class TerminalPeopleCheck : Node3D
         if (shots != null) await Shots(places, shots);
         else if (CmdArgs.Has("--airportpeopleperf")) await Measure(places);
         else await Check(places);
+        if (CmdArgs.Value("--airportpeoplebuses", notFlag: true) is { } site) await Buses(site, _hall);
         Done();
     }
 
@@ -201,17 +204,18 @@ public partial class TerminalPeopleCheck : Node3D
             await Run(p, 3);
             int most = 0, figures = 0, things = 0, bad = 0;
             _people.WorstMs = 0;
-            double sum = 0;
-            int frames = 0;
+            var took = new List<double>();
             await Run(p, 6, () =>
             {
                 (most, figures, things) = (Math.Max(most, _people.People), Math.Max(figures, _people.Skinned), Math.Max(things, _people.Things));
                 bad += _people.Astray();
-                sum += _people.StepMs;
-                frames++;
+                took.Add(_people.StepMs);
             });
+            took.Sort();
+            double middle = took[took.Count / 2];
+            _hall = Math.Max(_hall, middle);
             Expect(most > 0 && most <= TerminalPeople.Cap && figures > 0 && figures <= 24 && bad == 0,
-                string.Create(CultureInfo.InvariantCulture, $"{p.Name}: {most} shown, {figures} figures, {things} bags and trays, {bad} astray; {sum / Math.Max(1, frames):F2} ms a frame here, {_people.WorstMs:F2} at worst"));
+                string.Create(CultureInfo.InvariantCulture, $"{p.Name}: {most} shown, {figures} figures, {things} bags and trays, {bad} astray; {middle:F2} ms a frame here, 95 % {took[took.Count * 95 / 100]:F2}, mean {took.Average():F2}, {_people.WorstMs:F2} at worst, {took.Count} frames"));
         }
         // the same hours again, from nothing
         ulong first = _people.Crowd!.Fingerprint();

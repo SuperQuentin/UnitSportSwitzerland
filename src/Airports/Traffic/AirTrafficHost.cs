@@ -348,7 +348,7 @@ public partial class AirTraffic
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var work = new Work { Fresh = fresh };
         var bridges = h.Bridges ??= SiteBridges.Of(h.Site.Map.Site);
-        if (h.Traffic == null) h.Traffic = new AirportTraffic(h.Site.Map, new BookSource(book!())) { Usable = h.Site.Usable, Standing = h.Site.Standing, Wind = _ => h.Wind, BridgeTime = bridges.Seconds, Posts = bridges.Posts, Numbered = h.Numbered };
+        if (h.Traffic == null) h.Traffic = new AirportTraffic(h.Site.Map, new BookSource(book!())) { Usable = h.Site.Usable, Standing = h.Site.Standing, Wind = _ => h.Wind, BridgeTime = bridges.Seconds, StairsRoom = bridges.RoomForStairs, Posts = bridges.Posts, Numbered = h.Numbered };
         else if (book != null) h.Traffic.Flights = new BookSource(book());
         var traffic = h.Traffic;
         (traffic.SnowDue, traffic.Daylight, traffic.Hasty) = (h.Sky.Snow, h.Sky.Day, Ramp.AirfieldSky.Often);

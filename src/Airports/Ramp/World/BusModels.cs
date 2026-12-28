@@ -52,6 +52,7 @@ public static partial class RampModels
             s.Tube(new V3(sg * 0.62f, 2.12f, r + 0.25f), new V3(sg * 0.62f, 2.12f, BusCab - 0.1f), 0.017f, Pole, 6);
             for (float z = r + 0.55f; z < BusCab - 0.2f; z += 0.62f)
             {
+                if (Array.Exists(BusPoles, p => MathF.Abs(p - z) < 0.09f)) continue;   // (a pole is held there)
                 s.Box(new V3(sg * 0.62f, 2.02f, z), new V3(0.012f, 0.19f, 0.03f), Dark);
                 s.Box(new V3(sg * 0.62f, 1.91f, z), new V3(0.02f, 0.03f, 0.12f), Dark);
             }
@@ -107,7 +108,8 @@ public static partial class RampModels
             foreach (int e in stackalloc[] { -1, 1 }) s.Box(new V3(x, (low + top) / 2, z + e * (half - bar / 2)), new V3(0.045f, top - low, bar), Dark);
             foreach (float y in stackalloc[] { low + bar, 1.15f, top - bar / 2 }) s.Box(new V3(x, y, z), new V3(0.043f, y < 1 ? 2 * bar : bar, 2 * half - bar), Dark);
             // a grip by the edge where the two meet
-            s.Tube(new V3(x - side * 0.05f, 1.0f, z - ahead * (half - 0.09f)), new V3(x - side * 0.05f, 1.5f, z - ahead * (half - 0.09f)), 0.013f, Pole, 5);
+            // (an open leaf hangs 5 cm off the wall: so near that the grip is not in it)
+            s.Tube(new V3(x - side * 0.033f, 1.0f, z - ahead * (half - 0.09f)), new V3(x - side * 0.033f, 1.5f, z - ahead * (half - 0.09f)), 0.013f, Pole, 5);
             s.Pane([new(x, low, z - half), new(x, low, z + half), new(x, top, z + half), new(x, top, z - half)], BusPane);
         }
     });
