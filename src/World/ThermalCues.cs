@@ -9,8 +9,8 @@ namespace UnitSport.World;
 /// pollen-dust specks rising in each visible thermal within 1.5 km of the camera (at most
 /// <see cref="Max"/>), and a cumulus puff at the top of a strong one. Asked every 5 s; emitters are moved
 /// on change and never rebuilt (<c>no-mesh-rebuild-per-frame</c>): the motion is the particle shader's.
-/// The realistic styles show them to a pilot only (#2731): real air shows nothing, and from the ground they were white
-/// dots in the sky and a pale disc before a long lens.
+/// Shown to a pilot only, in every style (#2731 for the realistic ones, #2671 for all): from the ground they were cream
+/// dots gathering in a clear sky and a pale disc, nothing a walker could tell for pollen or a cloud.
 /// Client only; nothing at night, in a match or with <c>--lift off</c> (<see cref="AirLiftField"/> answers none).
 /// </summary>
 public partial class ThermalCues : Node3D
@@ -106,7 +106,7 @@ public partial class ThermalCues : Node3D
         _next = now + Every;
         var cam = GetViewport().GetCamera3D();
         int n = 0;
-        if (cam != null && ThermalCueRule.Shown(Styles.StyleKit.Style, _flying()))
+        if (cam != null && ThermalCueRule.Shown(_flying()))
         {
             AirLiftField.Use(_ground, _origin);
             n = AirLiftField.ThermalsNear(cam.GlobalPosition, Reach, _found);
