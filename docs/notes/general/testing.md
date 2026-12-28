@@ -236,6 +236,11 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   it were stopped at theirs (small jobs 2.5 GB free, long runs 1.5) after hours in the queue. Under `BUILD_FLOOR_MB` (a sixteenth of the RAM,
   2 GB of 32; at 2.7 a build that started with just its 6 GB was stopped twice) a plain `dotnet build` in the game's lane is stopped, waits for its 6 GB with its turn kept and starts over, twice at most
   (`BUILD_GIVE_WAY`). The compiler server is not a leak: 5.5 GB for most of a minute after a build, then 1.5-2.5.
+- **Jobs that start together do not count the same free RAM (#3282, Dec 28 2026: 186 runs killed at the floor by 10:45)**: long runs, small jobs
+  and builds start only when the free RAM also covers what those let in during the last 5 min (`GUARD_GROW_S`) said they need and do not
+  use yet; "N of it for jobs that just started" in the log is that. A long run promises its `GUARD_NEED_MB` (4000): **say the real peak when
+  it is more**, the next job then leaves room for it. A build through a script of its own never gives way (only `dotnet build`, also behind
+  `timeout N`): prefer `tools/build.sh`. After a game build with under 6 GB free the compiler server is ended at once. `tools/lib/guard_ram_test.sh`.
 - **The game compiles without the source generators nothing uses (#2877)**: `DropUnusedGenerators` in the csproj (WinRT, Windows Forms, COM,
   JavaScript, logging, LibraryImport): 320 -> 300 s of CPU, the assembly byte-identical. Using one of them means taking its line out.
   Tried and dropped: a 256 MB gen0 budget and no concurrent GC for the compiler (313 s each, within the noise).
@@ -282,9 +287,16 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   0.8-2.3 s under load): keep `$(...)`, `date`, `cat` and `stat` out of it (`_guard_slot_held`, `_guard_seen_live`). A waiter keeps the guard.sh it started with: to load a
   newer one, `git fetch && git checkout origin/main -- tools/lib/guard.sh`, start the run again with
   `GUARD_KEEP_PLACE=<PID of its ticket>` (its place in the queue stays), then stop the old one. In `test.sh` a compile may take `TEST_BUILD_TIMEOUT` (2400) s.
-- **Fair queue (#2280, Dec 13 2026)**: `guard_lock` and the auto lock wait in a first-come, first-served queue.
+- **Short runs first in the long queue (Dec 28 2026)**: over 36 h, runs that said 5 min or less had waited as long as those over
+  40 min (37 and 38 min in the middle). The order is now the time a run queued plus **twice the time it says it takes**, so
+  **write it in `GUARD_WHAT`: "... (~8 min, 5 GB)"**, the whole hold, never "~4 min a place" (that counts as not said).
+  Not said = 20 min, over 60 counts as 60: a long run is passed only by what queues within 2 h of it. Simulated with those
+  36 h: a quarter less waiting on average, two thirds less under 10 min, about twice as much over 40 min; a heavier weight
+  starves the map builds. Say the true time: a run that says 5 and holds 60 delays everyone. The build lanes stay first come, first served, and a waiter on a guard.sh from before goes by its age.
+  `tools/lib/guard_order_test.sh`.
+- **Fair queue (#2280, Dec 13 2026)**: `guard_lock` and the auto lock wait in a queue, first come, first served but for the line above.
   A waiter drops a ticket in `$TEMP/unitsport-heavy.queue/<ns time>-<pid>` and takes a free slot only when fewer
-  live tickets are older than its own than there are free slots, so a loop that releases and retakes at once gets
+  live tickets are before its own than there are free slots, so a loop that releases and retakes at once gets
   a new ticket behind everyone waiting (one such loop once won three releases in a row from a waiter of 4 h). A
   ticket whose PID is gone or that no poll touched for `GUARD_STALE` s is removed by the next waiter. Code sourced
   before the change leaves no ticket and races as before. **Re-entrant**: a slot held by this process or a parent

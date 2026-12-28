@@ -2848,6 +2848,14 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] Board an A321, an A220 and an Embraer 195 by the bridge and by stairs, find the seat on the pass, sit, look out of the window: does each feel its size, is the A220's aisle beside the middle right?
 - [ ] At Zurich with many aircraft about: does the frame rate stay as before while walking along the gates?
 
+## Airports: what the passenger is told and shown ([#3231](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3231))
+
+- [ ] At a check-in desk choose a flight far down the list, with mouse wheel, arrow keys and pad: does the list follow, is it still easy to read?
+- [ ] Park a car, walk away, open the map (also the phone's): the car sign is there; click it and press Track: the compass leads back. Is the sign clear at a glance?
+- [ ] Land at an airport with a car rental and follow the signs from customs to it
+- [ ] With a ticket for a flight that gets late: the new time comes as one message, and reading the pass shows both times
+- [ ] Not proven by a check: drop a bag at the desk, fly as a passenger to a place without an airport on the map, and get out there → the bag is back at once, not after up to 90 s
+
 ## Airport vehicles one can drive ([#3163](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3163), PR [#3168](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3168))
 
 - [ ] At Geneva, find the four spare vehicles by the fire station, get into each and drive → each feels its size: the tender heavy but quick, the tractor slow and nimble, the car a car

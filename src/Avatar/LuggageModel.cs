@@ -15,7 +15,7 @@ public enum LuggageKind : byte
     Tray, Coat,
     /// <summary>Boards with a name (<see cref="LuggageModel.Names"/>) of who waits in an arrivals hall (#3251), the origin on the floor between the two uprights the hands
     /// close round, as at the trolley.</summary>
-    BoardA, BoardB, BoardC, BoardD,
+    BoardA, BoardB, BoardC, BoardD, BoardE, BoardF, BoardG, BoardH, BoardI, BoardJ, BoardK, BoardL, BoardM, BoardN, BoardO, BoardP,
 }
 
 /// <summary>
@@ -32,11 +32,12 @@ public static class LuggageModel
     /// <summary>How far a rib or a base plate stands out of the shell, m: under 8 mm the two faces flicker (<c>--zfightcheck</c>).</summary>
     private const float Rib = 0.011f;
 
-    /// <summary>What the name boards say: names as many people have.</summary>
-    public static readonly string[] Names = ["MARTIN", "KELLER", "ROSSI", "SMITH"];
+    /// <summary>What the name boards say: names many people have in the countries of the airports and those next to them, one for each of the crowd's boards.</summary>
+    public static readonly string[] Names =
+        ["MARTIN", "KELLER", "ROSSI", "SMITH", "FAVRE", "WEBER", "BIANCHI", "TREMBLAY", "DUBOIS", "MEIER", "WILSON", "ROCHAT", "FISCHER", "LEROY", "BROWN", "FONTANA"];
 
-    /// <summary>Somebody's name board, by a number of theirs.</summary>
-    public static LuggageKind BoardOf(ulong id) => (LuggageKind)((byte)LuggageKind.BoardA + (byte)(id % (ulong)Names.Length));
+    /// <summary>A name board by its number.</summary>
+    public static LuggageKind BoardOf(int number) => (LuggageKind)((byte)LuggageKind.BoardA + (byte)(number % Names.Length));
 
     public static readonly Color[] Colours =
     [
@@ -82,12 +83,14 @@ public static class LuggageModel
         float z = HandGrip.Cart.HandleRadius + thick / 2;
         s.Box(new Vector3(0, y, z), new Vector3(w, h, thick), Shell);
         const float high = 0.11f, stroke = 0.016f;
+        // the strokes stand out by a rib and end 5 mm inside: their backs over 8 mm from the board's back, which flickered (#3255)
+        const float sunk = 0.005f;
         float wide = Math.Min(0.07f, 0.48f / name.Length - 0.016f);
         foreach (var (x0, y0, x1, y1, width) in Airports.Airfield.PaintFont.Lay(name, high, wide, 0.018, stroke, stroke))
         {
             var (a, b) = (new Vector2((float)x0, (float)y0), new Vector2((float)x1, (float)y1));
             var mid = (a + b) / 2;
-            s.Box(new Vector3(mid.X, y - high / 2 + mid.Y, z + thick / 2), new Vector3(a.DistanceTo(b), (float)width, 2 * Rib), Dark, new Basis(Vector3.Back, MathF.Atan2(b.Y - a.Y, b.X - a.X)));
+            s.Box(new Vector3(mid.X, y - high / 2 + mid.Y, z + thick / 2 + (Rib - sunk) / 2), new Vector3(a.DistanceTo(b), (float)width, Rib + sunk), Dark, new Basis(Vector3.Back, MathF.Atan2(b.Y - a.Y, b.X - a.X)));
         }
     }
 

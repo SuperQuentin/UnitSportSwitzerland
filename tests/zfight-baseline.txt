@@ -42,6 +42,7 @@
 476	Airport / Rolling a case, walking
 3610.9	Airport / Travellers waiting
 4591	Airport / Travellers walking
+1299.9	Airport / Waiting with a name board
 55.7	Airport fleet / A333 Airbus A330-300, at its stairs
 55.7	Airport fleet / A343 Airbus A340-300, at its stairs
 55.7	Airport fleet / A359 Airbus A350-900, at its stairs

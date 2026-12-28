@@ -14,3 +14,7 @@ control characters out), six icons (`PinIcon`, drawn by `Ui/NavIcons`: flag, sta
   a change and on every party change (`Parties.StateSent`); never written into their books; leaving empties it.
 - **Shown**: on the map (party pins outlined, with the owner's name) and on the compass (icon, distance). Tracking a
   pin is `AdventureService.TrackPlace` (the plan's `NavTracking` was not needed). On the phone's hologram too (#1827, `IMapOverlay.Markers`).
+
+- **The vehicle one got out of last** is on the map too (`Vehicles/ParkedMark`, #3231, an overlay of its own, the phone's map as well): a
+  car sign with its name, Track on its card. This client only, for the session; a train, a jump out in the air and a match leave none. It
+  goes when one gets into it again or stands where it was and it is not there. `--navcheck` looks at it.

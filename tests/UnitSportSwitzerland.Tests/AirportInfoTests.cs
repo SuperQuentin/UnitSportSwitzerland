@@ -40,6 +40,9 @@ public class AirportInfoTests
         Assert.Equal(ways.Plan.Gates.Where(g => g.Door >= 0).Select(g => g.Ref).Distinct().Count(), ways.Targets.Count(t => t.Kind == WayKind.Gate));
         Assert.Single(ways.Targets, t => t.Kind == WayKind.Exit);
         Assert.True(trips >= streets * ways.Targets.Count(t => t.Kind == WayKind.Gate) + doors);
+        // and a car rental from customs, where there is one (#3231)
+        if (ways.Plan.Zones.Exists(z => z.Kind == ZoneKind.CarRental)) Assert.Contains(ways.Targets, t => t.Kind == WayKind.Rental);
+        if (ways.Targets.Exists(t => t.Kind == WayKind.Rental)) Assert.Contains(ways.Starts(), s => s.From == WayKind.Reclaim);
         foreach (var s in ways.Signs)
         {
             Assert.InRange(s.Rows.Count, 1, WayPlan.MaxRows);

@@ -256,6 +256,26 @@ public class HouseLayoutTests
         Assert.True(HouseLayout.InsideOutline(Footprint, 0, 0));
     }
 
+    // the game's start (#1186): a path is set, and the first look must read the file at once
+    [Fact]
+    public void An_approved_layout_is_read_from_the_export_at_the_first_look()
+    {
+        string dir = TempDir(), file = Path.Combine(dir, "house-layouts.json");
+        var l = Good();
+        try
+        {
+            File.WriteAllText(file, $"{{\"layouts\":[{l.ToJson()}]}}");
+            HouseLayouts.Path = file;
+            Assert.Equal(l.Hash(), HouseLayouts.For(l.Egid)?.Hash());
+            Assert.Equal(l.Hash(), HouseLayouts.HashFor(l.Egid));
+        }
+        finally
+        {
+            HouseLayouts.Set([]);
+            Directory.Delete(dir, true);
+        }
+    }
+
     // custom interiors (#2486): assets/custom_interiors/<egid>.json, before the approved layouts
 
     private static string TempDir()
