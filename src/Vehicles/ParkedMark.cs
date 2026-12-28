@@ -64,7 +64,7 @@ public sealed class ParkedMark : IMapOverlay
         _drawn = null;
         Look();
         if (Left is not var (label, pos)) return;
-        var at = view.ToScreen(pos.Lv95.E, pos.Lv95.N);
+        var at = view.ToScreen(pos);
         if (at.X < -20 || at.Y < -20 || at.X > view.Size.X + 20 || at.Y > view.Size.Y + 20) return;
         _drawn = at;
         // a car from the side on a dark disc
@@ -85,9 +85,24 @@ public sealed class ParkedMark : IMapOverlay
         var col = UiKit.VBox(8);
         col.AddChild(UiKit.Text(label, UiTheme.FontHeading, UiTheme.Text, bold: true));
         col.AddChild(UiKit.Text("Where you left it.", UiTheme.FontSmall, UiTheme.TextDim));
-        col.AddChild(NavMapOverlay.TrackButton(label, pos.Lv95.E, pos.Lv95.N));
+        col.AddChild(Track(label, pos));
         map.ShowCard(col);
         return true;
+    }
+
+    private static Button Track(string label, GlobalPos pos)
+    {
+        bool On() => AdventureService()?.TrackedPlace?.Label == label;
+        var track = UiKit.Button(On() ? "Untrack" : "Track", primary: !On());
+        track.Name = "Track";
+        track.Pressed += () =>
+        {
+            if (AdventureService() is not { } svc) return;
+            if (On()) svc.UntrackPlace();
+            else svc.TrackPlace(label, pos, 0);
+            track.Text = On() ? "Untrack" : "Track";
+        };
+        return track;
     }
 
     public void Markers(List<MapMarker> into)
