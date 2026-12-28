@@ -63,7 +63,7 @@ public partial class ArrivalCheck : ChatProbe
         await WalkTo(foot + 200);
         Expect(music.Started == 0, $"a walk on the flat: nothing ({music.Started})");
         await WalkTo(top);
-        Expect(await Until(() => music.Started == 1, 6), $"walked up to the top: the music starts ({music.Started}, climbed {music.Trigger.Climbed:F0} m)");
+        Expect(await Until(() => music.Started == 1, 6), $"walked up to the top: the music starts ({music.Started})");
         Expect(await Until(() => music.Sounding, 60), $"it is heard ({music.Current?.Title})");
         Expect(music.TitleText.EndsWith(" m"), $"the title gives the height ({music.TitleText})");
         if (DisplayServer.GetName() != "headless")
