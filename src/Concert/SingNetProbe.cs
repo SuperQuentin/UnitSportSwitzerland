@@ -514,9 +514,14 @@ public partial class SingNetProbe : ChatProbe
                 both++;
                 diffs.Add(new Vector2(Mathf.Lerp(x[2], y[2], q) - theirs[2], Mathf.Lerp(x[3], y[3], q) - theirs[3]).Length());
                 if (MathF.Abs(theirs[4]) + MathF.Abs(theirs[5]) < 0.05f) continue;
+                if (y[0] - x[0] > 0.25f) continue;   // this machine stood still: a curve is not read off the line between its two ends
                 canon++;
                 // a canon eases at up to 0.8 beats a beat: a frame's difference of it
-                if (MathF.Abs(Mathf.Lerp(x[4], y[4], q) - theirs[4]) > 0.1f || MathF.Abs(Mathf.Lerp(x[5], y[5], q) - theirs[5]) > 0.1f) unequal++;
+                if (MathF.Abs(Mathf.Lerp(x[4], y[4], q) - theirs[4]) > 0.1f || MathF.Abs(Mathf.Lerp(x[5], y[5], q) - theirs[5]) > 0.1f)
+                {
+                    unequal++;
+                    GD.Print($"[singnet] canon: here {x[4]:F2}/{x[5]:F2} to {y[4]:F2}/{y[5]:F2} over {y[0] - x[0]:F2} s, A's {theirs[4]:F2}/{theirs[5]:F2}");
+                }
             }
         }
         var sorted = diffs.OrderBy(d => d).ToArray();
