@@ -77,6 +77,17 @@ public class StreetClutterTests
         Assert.Equal(Place(Street(), SettlementClass.CityCentre), PlaceOff(Street(), SettlementClass.CityCentre));
 
     [Fact]
+    public void NothingStandsAtItsLeafsEdge()
+    {
+        // the leaf ends at x 600: what road runs just past it only the next leaf knows
+        var roads = Street();
+        var map = SettlementMap.Uniform(Tile, SettlementClass.CityCentre);
+        var items = StreetClutter.Place(KerbSlots.FromTile(roads, map), map, roads, new RoadSurfaces(roads), on: (x, _) => x <= 600);
+        Assert.NotEmpty(items);
+        Assert.All(items, i => Assert.True(i.Foot.X <= 600 - StreetClutter.EdgeClear + 0.01f, $"{i.Kind} at {i.Foot}"));
+    }
+
+    [Fact]
     public void NoRobidogAbroad()
     {
         Assert.True(Count(PlaceOff(Street(), SettlementClass.Suburb), ClutterKind.Robidog) > 0);

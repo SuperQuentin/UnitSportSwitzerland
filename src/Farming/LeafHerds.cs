@@ -19,11 +19,7 @@ public static class LeafHerds
     {
         var id = stand.Id;
         var t = LeafFrames.Swiss.TransformOf(leaf.Key);
-        bool On(float x, float z)
-        {
-            var (i, j) = t.LocalToLatticeGuess(x - LeafStandIn.Offset, z - LeafStandIn.Offset);
-            return i >= 0 && j >= 0 && i <= t.Cells && j <= t.Cells;
-        }
+        var On = LeafStand.OnLeaf(leaf.Key);
         bool fields = leaf.Fields is { Count: > 0 };
         if (!fields && !StreetLightPlan.Swiss(leaf.Profile)) return [];
         int side = leaf.Heights is { } h ? (1 << h.Bits) + 1 : 0;

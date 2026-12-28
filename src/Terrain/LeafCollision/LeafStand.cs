@@ -98,6 +98,17 @@ public sealed class LeafStand
     /// <summary>The leaf's vertices as walked on (anchor frame): the bare lattice, the roads blended at clearance 0, its sites graded.</summary>
     public float[] Walked { get; init; } = [];
 
+    /// <summary>Whether a point of a leaf's stand-in square is on the leaf itself.</summary>
+    public static Func<float, float, bool> OnLeaf(CubeKey key)
+    {
+        var t = LeafFrames.Swiss.TransformOf(key);
+        return (x, z) =>
+        {
+            var (i, j) = t.LocalToLatticeGuess(x - LeafStandIn.Offset, z - LeafStandIn.Offset);
+            return i >= 0 && j >= 0 && i <= t.Cells && j <= t.Cells;
+        };
+    }
+
     /// <summary>
     /// The leaf's stand-in from its content and its vertices (anchor frame; the collision's, blended to the roads). The
     /// sites' areas are graded into <paramref name="vertices"/> first (<see cref="Pads"/>), so the grid and all that is
@@ -204,7 +215,7 @@ public sealed class LeafStand
                 }
             }
             // the sidewalk clutter (#2297): its solid pieces collide like the poles
-            if (StreetClutterPlan.For(roads, buildings, rawDoors, ownTrees, StreetLightPlan.Swiss(leaf.Profile)) is { } placed)
+            if (StreetClutterPlan.For(roads, buildings, rawDoors, ownTrees, StreetLightPlan.Swiss(leaf.Profile), OnLeaf(leaf.Key)) is { } placed)
             {
                 clutter = placed;
                 extra.AddRange(StreetClutterPlan.CollisionFaces(placed));

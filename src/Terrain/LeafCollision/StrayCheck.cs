@@ -115,7 +115,7 @@ public static class StrayCheck
         {
             IChunkSource inner = CmdArgs.Value("--strayland") is { } land ? new LocalChunkSource(land) : EmptyChunkSource.Instance;
             var fill = new FallbackChunkSource(inner, new ProceduralWorld(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N), SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N);
-            fill.SetReal(inner.LoadManifestAsync().Result.Tiles.Select(t => t.Id));
+            fill.SetReal(System.Threading.Tasks.Task.Run(() => inner.LoadManifestAsync()).Result.Tiles.Select(t => t.Id));
             var source = fill.Cached(128L * 1024 * 1024);
             var tiles = new HashSet<TileId>();
             foreach (var key in all)

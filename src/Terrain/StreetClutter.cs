@@ -163,10 +163,12 @@ public static class StreetClutter
     /// </summary>
     /// <param name="surfaces">The road as drawn (#3280): no piece stands on it or on a crosswalk, it slides along the kerb or is left out. Null: not asked.</param>
     /// <param name="swiss">False on another country's streets: no Robidog there.</param>
-    public static List<ClutterItem> Place(KerbSlots slots, SettlementMap map, RoadTile roads, RoadSurfaces? surfaces = null, bool swiss = true)
+    /// <param name="on">Whether a point is on the ground these roads are known for (a leaf in its stand-in); null: all of it. Asked with <paramref name="surfaces"/>.</param>
+    public static List<ClutterItem> Place(KerbSlots slots, SettlementMap map, RoadTile roads, RoadSurfaces? surfaces = null, bool swiss = true,
+        Func<float, float, bool>? on = null)
     {
         var items = new List<ClutterItem>();
-        Bollards(slots, map, roads, items, surfaces);
+        Bollards(slots, map, roads, items, surfaces, on);
         // an old town's chain narrower than a street is a lane: nothing on it (its squares are served below)
         var lane = new bool[slots.Chains.Count];
         for (int c = 0; c < lane.Length; c++)
@@ -179,7 +181,7 @@ public static class StreetClutter
         {
             var k = kind;
             if (k == ClutterKind.Robidog && !swiss) continue;
-            Func<KerbSlots.KerbLine, KerbSlot, bool>? offRoad = surfaces == null ? null : (_, s) => OffRoad(surfaces, Item(k, s));
+            Func<KerbSlots.KerbLine, KerbSlot, bool>? offRoad = surfaces == null ? null : (_, s) => OffRoad(surfaces, Item(k, s), on);
             var street = new SlotRequest(SlotKind.Other, 100f)
             {
                 SpacingFor = c => Spacing(k, c == SettlementClass.OldTown ? SettlementClass.CityCentre : c),
@@ -219,6 +221,9 @@ public static class StreetClutter
     /// <summary>How far a piece keeps off the carriageway, and off a crosswalk where people wait to cross (m).</summary>
     public const float RoadClear = 0.25f, CrosswalkClear = 1f;
 
+    /// <summary>And its foot off its leaf's edge (m): a road just past it is the next leaf's, not known here.</summary>
+    public const float EdgeClear = 2f;
+
     /// <summary>Half a piece's size along the kerb and across it (m), as <see cref="Emit"/> draws it, for what it may not stand on.</summary>
     public static (float Along, float Across) HalfSize(ClutterKind k) => k switch
     {
@@ -235,9 +240,13 @@ public static class StreetClutter
     /// <summary>
     /// Whether the whole piece stands off every carriageway, junction core and crosswalk. A rack's place at the kerb is its own
     /// (its front wheels reach the edge), and a zebra's bollards stand at the zebra: those two keep off the road itself only.
+    /// With <paramref name="on"/>, also <see cref="EdgeClear"/> inside its leaf.
     /// </summary>
-    public static bool OffRoad(RoadSurfaces surfaces, in ClutterItem it)
+    public static bool OffRoad(RoadSurfaces surfaces, in ClutterItem it, Func<float, float, bool>? on = null)
     {
+        if (on != null)
+            for (int k = 0; k < 4; k++)
+                if (!on(it.Foot.X + ((k & 1) * 2 - 1) * EdgeClear, it.Foot.Z + ((k >> 1) * 2 - 1) * EdgeClear)) return false;
         bool atEdge = AtKerb(it.Kind) || it.Kind == ClutterKind.Bollard;
         return !Touches(it, (x, z) => surfaces.OnRoad(x, z, atEdge ? 0 : RoadClear) || !atEdge && surfaces.OnCrosswalk(x, z, CrosswalkClear));
     }
@@ -286,7 +295,7 @@ public static class StreetClutter
     /// A bollard either side of each zebra's ramp, on the sidewalk at both ends: what keeps a car off the lowered kerb. The
     /// zebra is found as the allocator finds it (yellow bars side by side); its axis is its bars' long spread.
     /// </summary>
-    private static void Bollards(KerbSlots slots, SettlementMap map, RoadTile roads, List<ClutterItem> items, RoadSurfaces? surfaces)
+    private static void Bollards(KerbSlots slots, SettlementMap map, RoadTile roads, List<ClutterItem> items, RoadSurfaces? surfaces, Func<float, float, bool>? on)
     {
         foreach (var p in roads.Paint)
         {
@@ -328,7 +337,7 @@ public static class StreetClutter
                     float x = bx + alx * s * (side + 0.5f), z = bz + alz * s * (side + 0.5f);
                     int variant = (int)(Hash(x, z) & 0xFFFF);
                     var bollard = new ClutterItem(ClutterKind.Bollard, new Vector3(x, k.CY + k.WalkHeight, z), new Vector3(-k.AX, 0, -k.AZ), variant);
-                    if (surfaces != null && !OffRoad(surfaces, bollard)) continue;
+                    if (surfaces != null && !OffRoad(surfaces, bollard, on)) continue;
                     items.Add(bollard);
                     slots.Block(x, z, Radius(ClutterKind.Bollard) + 0.3f);
                 }

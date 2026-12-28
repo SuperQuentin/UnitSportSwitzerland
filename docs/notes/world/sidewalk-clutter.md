@@ -46,7 +46,8 @@ Pure on every peer: the doors are the ones from before `DoorWarden`, as for the 
   pocket, a merged median) or a core reaches further, a slot could lie on the asphalt: a Robidog stood on a lane in London. Every piece's
   foot (`StreetClutter.HalfSize`, 9 points) is asked against `RoadSurfaces` (RoadGen's own `CarriagewayIndex` and the
   crosswalks, yellow or white): 0.25 m off the road, 1 m off a crosswalk. A slot refused slides along the kerb, else is
-  left out. A rack at the kerb and a zebra's bollards keep off the road alone; corrals stand in their bays.
+  left out. On an earth leaf a piece also keeps 2 m inside the leaf (`EdgeClear`): a road just past the edge is the next leaf's, and
+  the plan reads its own leaf only, so every peer places the same. A rack at the kerb and a zebra's bollards keep off the road alone; corrals stand in their bays.
 - **No Robidog abroad**: `StreetLightPlan.Swiss(profile)` false leaves it out; the plain bins stand there as before.
 - **Count**: `--straycheck --leaves <store>` (`docs/notes/farming/cows.md`); `--clutteronroad` places as before.
 
