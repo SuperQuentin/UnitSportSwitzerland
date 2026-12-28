@@ -8,6 +8,8 @@ public enum CrowdPropKind : byte { Case, Tray }
 /// <summary>Luggage on its own way: on a scale, through the X-ray, round a belt.</summary>
 public sealed record CrowdProp(CrowdPropKind Kind, CrowdTrack Track)
 {
+    /// <summary>The reclaim belt it goes round on, by its number, 0 for none.</summary>
+    public int Belt { get; init; }
     /// <summary>A cabin case, not a checked one.</summary>
     public bool Small { get; init; }
 }
@@ -147,6 +149,9 @@ public sealed class CrowdPlan
         private readonly Dictionary<ulong, (CrowdLine Line, int T)> _partyLine = [];
         private readonly List<CrowdProp> _props = [];
         private int _now, _claims, _without;
+        // what lies where on each belt, by its number: a bag keeps its place on the slats while it goes round
+        private readonly Dictionary<int, List<(int From, int To)>[]> _slats = [];
+        private readonly HashSet<string> _leftOver = [];
 
         public Sim(CrowdPlaces places, IEnumerable<CrowdFlight> flights, int from, int to)
         {
@@ -1061,8 +1066,8 @@ public sealed class CrowdPlan
                     Take(at, p);
                     Go(p, to, at);
                     // its bag goes round until it is taken
-                    int comes = f.FirstBag + p.Dice.Next(Math.Max(1, f.LastBag - f.FirstBag));
-                    int taken = Bag(p, belt, at, comes, p.T + 1500);
+                    if (_leftOver.Add(f.Id)) LeftOver(f, belt);
+                    int taken = Bag(p, belt, at, Comes(f, ref p.Dice), p.T + 1500);
                     Stay(p, CrowdAct.Stand, at.Yaw, taken - 900 - p.T);
                     yield return taken - 900;
                     var (on, _) = belt.Point(at.Along);
@@ -1124,7 +1129,7 @@ public sealed class CrowdPlan
             public CrowdTrack Done => new() { Id = id, Keys = [.. _k] };
         }
 
-        private void Add(CrowdPropKind kind, Track t, bool small = false) { if (t.T > _from) _props.Add(new CrowdProp(kind, t.Done) { Small = small }); }
+        private void Add(CrowdPropKind kind, Track t, bool small = false, int belt = 0) { if (t.T > _from) _props.Add(new CrowdProp(kind, t.Done) { Small = small, Belt = belt }); }
 
         /// <summary>A checked bag: on the scale, back over the belt behind it and away along the row.</summary>
         private void OnScale(Person p, CrowdServer s, int from, int to)
@@ -1165,24 +1170,88 @@ public sealed class CrowdPlan
             }
         }
 
-        /// <summary>A bag round the belt: out of the hood at <paramref name="comes"/>, taken when it passes who waits for it. When that is.</summary>
+        /// <summary>When a bag of a flight's comes: with one of its carts, which are emptied one after the other, the last by its last bag.</summary>
+        private static int Comes(CrowdFlight f, ref CrowdDice dice)
+        {
+            int all = Math.Max(1, f.LastBag - f.FirstBag), cart = Math.Min(CrowdBelt.CartMs, all), carts = Math.Clamp(1 + f.Seats / 55, 2, 5);
+            return f.FirstBag + (int)((long)(all - cart) * dice.Next(carts) / (carts - 1)) + dice.Next(cart);
+        }
+
+        /// <summary>A bag round the belt: out of the hood at about <paramref name="comes"/>, taken when it passes who waits for it. When that is.</summary>
         private int Bag(Person p, CrowdBelt belt, CrowdSpot at, int comes, int ready)
         {
-            float y = _p.Plan.Levels[belt.Anchor.Level].Y, round = belt.Round;
+            float along = belt.Mouth.Along, round = belt.Round, to = at.Along - along;
+            while (to < 0) to += round;
+            // (some see it only as it goes by)
+            bool misses = p.Dice.Chance(CrowdBelt.Missed);
+            float Way(int start)
+            {
+                float way = to;
+                while (Reached(start, way) < ready) way += round;
+                return misses ? way + round : way;
+            }
+            int from = Lay(belt, comes, p.Flight.FirstBag, p.Flight.LastBag, start => Reached(start, Way(start)));
+            return Math.Max(GoRound(p.Id, belt, from, Way(from), false), ready);
+        }
+
+        /// <summary>Bags nobody has come for yet: they go round a while after the last, and in again under the hood.</summary>
+        private void LeftOver(CrowdFlight f, CrowdBelt belt)
+        {
+            var dice = new CrowdDice(CrowdDice.Seed(f.Id, 77001));
+            int n = f.Seats < 60 ? dice.Next(2) : 1 + dice.Next(3);
+            for (int i = 0; i < n; i++)
+            {
+                ulong id = dice.Roll();
+                int until = f.LastBag + dice.Between(4, 11) * Minute;
+                float Way(int start) => belt.Round * Math.Max(1, (int)((until - start) / 1000f * CrowdBelt.Speed / belt.Round));
+                int from = Lay(belt, Comes(f, ref dice), f.FirstBag, f.LastBag, start => Reached(start, Way(start)));
+                GoRound(id, belt, from, Way(from), true);
+            }
+        }
+
+        private static int Reached(int start, float way) => start + (int)(way / CrowdBelt.Speed * 1000);
+
+        /// <summary>
+        /// The moment a bag comes down on the belt: about when it is wanted, where none lies while it is there. The belt's places go by the hood
+        /// one after the other, each the same slats all day.
+        /// </summary>
+        /// <param name="leaves">When it is off the belt again if it comes down then.</param>
+        private int Lay(CrowdBelt belt, int comes, int first, int last, Func<int, int> leaves)
+        {
+            int places = Math.Max(1, (int)(belt.Round / CrowdBelt.Pitch));
+            if (!_slats.TryGetValue(belt.Number, out var slats)) _slats[belt.Number] = slats = [.. Enumerable.Range(0, places).Select(_ => new List<(int, int)>())];
+            // a place every so many ms; the n-th since the day began is place n mod all of them
+            double every = belt.Round / places / CrowdBelt.Speed * 1000;
+            long want = (long)Math.Ceiling((comes + CrowdBelt.DownMs) / every), lo = (long)Math.Ceiling((first + CrowdBelt.DownMs) / every), hi = Math.Max(lo, (long)Math.Floor((last + CrowdBelt.DownMs) / every));
+            want = Math.Clamp(want, lo, hi);
+            for (int k = 0; k <= 2 * (hi - lo); k++)
+            {
+                // the next ones first, by turns with those before
+                long n = want + (k % 2 == 1 ? (k + 1) / 2 : -k / 2);
+                if (n < lo || n > hi) continue;
+                int at = (int)Math.Round(n * every), off = leaves(at);
+                var here = slats[(int)((n % places + places) % places)];
+                if (here.Exists(h => at < h.To + 500 && off + 500 > h.From)) continue;
+                here.Add((at, off));
+                return at;
+            }
+            // (a belt with no place left: on top of another)
+            return (int)Math.Round(want * every);
+        }
+
+        /// <summary>Its track: out of the hood, down on the belt at <paramref name="start"/>, so many metres round, and back under the hood or in a hand.</summary>
+        private int GoRound(ulong id, CrowdBelt belt, int start, float way, bool under)
+        {
+            float y = _p.Plan.Levels[belt.Anchor.Level].Y;
             var (hatch, along) = belt.Mouth;
-            var t = new Track(p.Id);
-            t.Put(comes, hatch, y + 0.76f, belt.Point(along).Yaw);
-            t.Put(comes + 1800, belt.Point(along).At, y + CrowdBelt.High, belt.Point(along).Yaw);
-            int start = t.T;
-            float way = at.Along - along;
-            while (way < 0) way += round;
-            int Reached(float m) => start + (int)(m / CrowdBelt.Speed * 1000);
-            while (Reached(way) < ready) way += round;
-            const float step = 0.55f;
-            for (float m = step; m < way; m += step) t.Put(Reached(m), belt.Point(along + m).At, y + CrowdBelt.High, belt.Point(along + m).Yaw);
-            t.Put(Reached(way), belt.Point(at.Along).At, y + CrowdBelt.High, belt.Point(at.Along).Yaw);
-            Add(CrowdPropKind.Case, t);
-            return Math.Max(t.T, ready);
+            var t = new Track(id);
+            t.Put(start - CrowdBelt.DownMs, hatch, y + 0.76f, belt.Point(along).Yaw);
+            t.Put(start, belt.Point(along).At, y + CrowdBelt.High, belt.Point(along).Yaw);
+            for (float m = belt.Next(along); m < way; m += belt.Next(along + m)) t.Put(Reached(start, m), belt.Point(along + m).At, y + CrowdBelt.High, belt.Point(along + m).Yaw);
+            t.Put(Reached(start, way), belt.Point(along + way).At, y + CrowdBelt.High, belt.Point(along + way).Yaw);
+            if (under) t.Put(t.T + CrowdBelt.DownMs, hatch, y + 0.76f, belt.Point(along).Yaw);
+            Add(CrowdPropKind.Case, t, belt: belt.Number);
+            return t.T;
         }
 
         // ---- who works here -----------------------------------------------------------------------------------------------
