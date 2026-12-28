@@ -71,6 +71,7 @@ public sealed partial class FleetMeshBuilder
     {
         Models.TryRemove((type.Code, scheme.Code), out _);
         FarModels.TryRemove((type.Code, scheme.Code), out _);
+        Doorways.TryRemove((type.Code, scheme.Code), out _);
     }
 
     /// <summary>What these models' meshes take in the renderer, bytes.</summary>

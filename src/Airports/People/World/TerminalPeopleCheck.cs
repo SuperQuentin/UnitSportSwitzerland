@@ -34,6 +34,8 @@ public partial class TerminalPeopleCheck : Node3D
     private Camera3D _camera = null!;
     private DateTime _day;
     private int _failures;
+    /// <summary>What the people took a frame at the fullest of the places, ms.</summary>
+    private double _hall;
 
     private static void Say(string s) => GD.Print("[airportpeople] " + s);
     private void Expect(bool ok, string what) { if (!ok) _failures++; Say($"{(ok ? "ok  " : "FAIL")} {what}"); }
@@ -78,6 +80,7 @@ public partial class TerminalPeopleCheck : Node3D
         if (shots != null) await Shots(places, shots);
         else if (CmdArgs.Has("--airportpeopleperf")) await Measure(places);
         else await Check(places);
+        if (CmdArgs.Value("--airportpeoplebuses", notFlag: true) is { } site) await Buses(site, _hall);
         Done();
     }
 
@@ -210,6 +213,7 @@ public partial class TerminalPeopleCheck : Node3D
                 sum += _people.StepMs;
                 frames++;
             });
+            _hall = Math.Max(_hall, sum / Math.Max(1, frames));
             Expect(most > 0 && most <= TerminalPeople.Cap && figures > 0 && figures <= 24 && bad == 0,
                 string.Create(CultureInfo.InvariantCulture, $"{p.Name}: {most} shown, {figures} figures, {things} bags and trays, {bad} astray; {sum / Math.Max(1, frames):F2} ms a frame here, {_people.WorstMs:F2} at worst"));
         }

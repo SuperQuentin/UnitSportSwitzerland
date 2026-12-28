@@ -52,4 +52,5 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 
 - `--world flat --systems airports,physics --airportpeople [outline.txt]`: the fullest check-in line, security line, lounge and belt of a morning; everybody
   where they can stand, under the cap, the same crowd worked out twice. `--airportpeopleshots DIR` takes pictures,
+  `--airportpeoplebuses SITE.json.gz` adds the day's buses of that airport's flights at the moment most of their people walk (#3154, headless too: our own work, not the drawing).
   `--airportpeopleperf` measures what they add to a frame, in turns with and without (use `--gcquiet play`).
