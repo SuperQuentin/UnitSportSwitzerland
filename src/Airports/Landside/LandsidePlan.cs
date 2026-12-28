@@ -107,12 +107,14 @@ public sealed class LandsidePlan
         // each car park and stop belongs to the nearest terminal with a street and a check-in
         var streets = Terminal.TerminalPlace.Arrivals(site);
         bool Ours(SitePoint p) => streets.All(t => t == terminal || SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance >= Wall(p));
+        double Nearest(SitePoint p) => streets.Append(terminal).Min(t => SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance);
         foreach (var (p, _, label) in CarParksOf(site).Where(p => p.Terminal == terminal))
             places.Add(new AccessPlace(p.Id, AccessPlaceKind.CarPark, label, SiteGeometry.Centroid(p.Area.Outer), p.Provenance) { Edge = p.Area.Outer });
-        // one station serves the airport: every terminal near enough leads to the nearest there is, whichever terminal is nearer to it (#3322)
+        // one station serves the terminals round it: of those near enough, the one nearest to any check-in, not to this one's (a map built
+        // before #3322 has people mover stops among them, and between buildings one of those may be nearer)
         var trains = site.Landside.Stops.Where(s => s.Kind is LandsideStopKind.Station or LandsideStopKind.StationEntrance && Wall(s.At) < (Ours(s.At) ? Furthest : StopFurthest)
             && led?.Invoke(AccessPlaceKind.Station, s.At) != false).ToList();
-        if (led != null && trains.Where(s => s.Kind == LandsideStopKind.Station).OrderBy(s => Wall(s.At)).ThenBy(s => s.Id, StringComparer.Ordinal).FirstOrDefault() is { } station)
+        if (led != null && trains.Where(s => s.Kind == LandsideStopKind.Station).OrderBy(s => Nearest(s.At)).ThenBy(s => s.Id, StringComparer.Ordinal).FirstOrDefault() is { } station)
             trains.RemoveAll(s => s != station && (s.Kind == LandsideStopKind.Station || s.At.DistanceTo(station.At) >= EntranceReach));
         foreach (var s in site.Landside.Stops.Where(s => trains.Contains(s) || s.Kind is not (LandsideStopKind.Station or LandsideStopKind.StationEntrance) && Wall(s.At) < Furthest && Ours(s.At))
             .OrderBy(s => s.Id, StringComparer.Ordinal))

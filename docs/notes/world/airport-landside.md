@@ -19,7 +19,7 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   so neither a road sign nor a post names it; its number stays its own, no other car park takes it. `PublicParks` still counts the houses: they show which streets are public (`StreetReach`).
   Zurich: P38 and P16 (its four houses gone, and the lots beside the general aviation, over 1 km from any check-in). Geneva: all but P31-32 and P51. London: as before.
 - **The station is a railway's** (#3322): a people mover's stop is mapped as a station too, with `station=funicular` or `monorail`; `LandsideRules.Stops` leaves those out. A map built before has
-  them: so every terminal leads to the nearest station the streets lead to, within 400 m even where that is nearer to another terminal (`AccessPlace.Shared`: that one puts the board up).
+  them: so every terminal leads to one station the streets lead to, of those near enough the one nearest to any check-in, within 400 m even where that is another terminal's (`AccessPlace.Shared`: that one puts the board up).
   Posts and board carry its name, a finger with a train beside it. Where an airport has several check-ins a finger says which terminal.
 - **Ground** (`AccessGround`): a raster of square metres saying what each is to somebody on foot. Costs are whole numbers, so
   the ways are the same on every machine. A carriageway is dear: it is crossed square, not walked along. Beside something solid
