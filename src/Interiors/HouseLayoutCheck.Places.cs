@@ -32,18 +32,24 @@ public partial class HouseLayoutCheck
         // a solid belongs to the tile or leaf holding its middle, which a big one's point need not: the ones around are asked too
         IEnumerable<T> Around<T>(double e, double n, Func<double, double, T> of) =>
             (from de in new[] { 0, -200, 200 } from dn in new[] { 0, -200, 200 } select of(e + de, n + dn)).Distinct();
-        PlaceOn? OnFlat(double e, double n, Func<BuildingTile, int> find)
+        // the roads and the ground are read for a plan only: preparing a leaf takes seconds
+        PlaceOn? OnFlat(double e, double n, Func<BuildingTile, int> find, bool plan)
         {
             foreach (var id in Around(e, n, TileId.FromLv95))
                 if (src.LoadBuildingsAsync(id).GetAwaiter().GetResult() is { } t && find(t) is >= 0 and var i)
-                    return new(t, i, src.LoadRoadsAsync(id).GetAwaiter().GetResult(), src.LoadChunkAsync(id).GetAwaiter().GetResult());
+                    return !plan ? new(t, i, null, null) : new(t, i, src.LoadRoadsAsync(id).GetAwaiter().GetResult(), src.LoadChunkAsync(id).GetAwaiter().GetResult());
             return null;
         }
-        PlaceOn? OnLeaf(double e, double n, Func<BuildingTile, int> find)
+        PlaceOn? OnLeaf(double e, double n, Func<BuildingTile, int> find, bool plan)
         {
             foreach (var key in Around(e, n, Leaf))
-                if (Stand(key) is { Buildings: { } t } s && find(t) is >= 0 and var i)
-                    return new(t, i, s.Roads, s.PlanGrid);
+            {
+                if (store.Sections(key, LeafKind.Buildings)?.Buildings is not { Buildings.Count: > 0 } raw) continue;
+                var t = LeafStandIn.Buildings(raw, LeafStandIn.Id(key));
+                if (find(t) is not (>= 0 and var i)) continue;
+                if (!plan) return new(t, i, null, null);
+                if (Stand(key) is { Buildings: { } standing } s && find(standing) is >= 0 and var j) return new(standing, j, s.Roads, s.PlanGrid);
+            }
             return null;
         }
 
@@ -52,8 +58,8 @@ public partial class HouseLayoutCheck
         {
             if (store.Get(Leaf(e, n)) is not { Heights: not null }) { off++; return; }
             stands.Clear();   // a prepared leaf is big, and the places stand far apart
-            var flat = OnFlat(e, n, find);
-            var leaf = OnLeaf(e, n, find);
+            var flat = OnFlat(e, n, find, plan);
+            var leaf = OnLeaf(e, n, find, plan);
             if (flat == null) { GD.Print($"[houselayout] {kind} {name}: not on the flat tiles either"); return; }
             if (leaf == null) { Check(false, $"{kind} {name}: on the flat tile, not found on the leaf"); return; }
             compared[kind] = compared.GetValueOrDefault(kind) + 1;
@@ -91,8 +97,10 @@ public partial class HouseLayoutCheck
 
         var (ee, en) = SwissGeodesy.ToLv95(World.AfricaTwinEgg.Lat, World.AfricaTwinEgg.Lon);
         var egg = Leaf(ee, en);
-        var onFlat = World.AfricaTwinEgg.FindSlots(src, TileId.FromLv95(ee, en), ee, en);
-        var onLeaf = World.AfricaTwinEgg.FindSlots(new StandInChunkSource(src, Stand, store.Get), LeafStandIn.Id(egg), ee, en);
+        // on a worker, as the game does: the leaf's source comes back to the thread that asked, which would wait for itself
+        List<World.AfricaTwinEgg.Slot> Slots(IChunkSource from, TileId id) => Task.Run(() => World.AfricaTwinEgg.FindSlots(from, id, ee, en)).GetAwaiter().GetResult();
+        var onFlat = Slots(src, TileId.FromLv95(ee, en));
+        var onLeaf = Slots(new StandInChunkSource(src, Stand, store.Get), LeafStandIn.Id(egg));
         Check(onLeaf.Count > 0, $"the Africa Twin has no bay on leaf {egg}, {onFlat.Count} on the flat tile");
         // how far a leaf's bay stands from the point the egg is searched round
         double FromPlace(World.AfricaTwinEgg.Slot s)
