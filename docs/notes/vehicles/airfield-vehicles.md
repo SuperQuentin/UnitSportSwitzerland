@@ -19,7 +19,11 @@ new figures. The planned ones on the ramp (`world/airport-ramp`, `world/airport-
 - **Where they stand**: `RampPool.Spare`, one of each at every airport with a ramp, by a fire station that has an apron near it, else among the stands: laid before the rows of the planned ones and without a look at
   the flights, so the same every day; the rows, the buses and the services' ways go round them. `AirRamp.Spares.cs` (server, or offline) puts `veh_airfield_<code>_<n>`
   there and again 300 s after one is gone, with nobody within 300 m.
+- **One left elsewhere does not pile up**: driven away it has another name than its place's (`AirRamp.LeftSpare`), so the object containers do not store it:
+  the usual clean-up takes it after 5 min with nobody within 3 km, also when who left it has left the game (`ForgetOwner` hands it to the server). While one of its
+  kind is driven or left within 3 km its place stays empty. A restart of the server drops the one left and fills its place. In their places they sleep in the
+  containers as any vehicle does.
 - **Left out**: an apron bus (its saloon needs a deck to walk on), carts behind the tractor (no such trailer in `TrailerCatalog`).
 - **Figures**: size and power after published ones (Panther 6x6, TLD JST); what is assumed is in the catalogue's comments.
-- **Checks**: `--airfieldvehicles[ shots] --world flat --systems physics,ui`, `tools/airfieldvehiclenetcheck.sh`, `--truckcheck`, `--cockpitcheck`,
+- **Checks**: `--airfieldvehicles[ shots] --world flat --systems physics,ui`, `tools/airfieldvehiclenetcheck.sh`, `tools/airfieldsparenetcheck.sh`, `--truckcheck`, `--cockpitcheck`,
   `RampPoolTests.SpareVehiclesStandWhereNobodyPlansAnything`, `WaterAimTests`. Viewer: under trucks and buses, and `Driven: …`.

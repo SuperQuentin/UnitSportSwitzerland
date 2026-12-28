@@ -17,8 +17,8 @@ public partial class AirRamp
     public const string SparePrefix = "veh_airfield_";
     /// <summary>How long a place stays empty, s; a check shortens it.</summary>
     private static readonly double SpareAgain = CmdArgs.Value("--standrespawn") is { } s && double.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out double t) ? t : 300;
-    /// <summary>One comes back with nobody so near, m.</summary>
-    private const float SpareUnseen = 300;
+    /// <summary>One comes back with nobody so near, m; nearer in a check that shortens the wait.</summary>
+    private static readonly float SpareUnseen = CmdArgs.Has("--standrespawn") ? 40 : 300;
 
     /// <summary>What stands in a place that has the room of a kind.</summary>
     internal static RideKind SpareOf(RampVehicle room) => room switch
@@ -28,6 +28,13 @@ public partial class AirRamp
         RampVehicle.FollowMe => HeavyCatalog.FollowMeCar,
         _ => HeavyCatalog.BaggageTractor,
     };
+
+    /// <summary>
+    /// A spare that was driven away and left: parked, it has another name than its place's. The object containers do not keep it (they never let a
+    /// vehicle go, and its place fills again), so the usual clean-up takes it once nobody has been near for a while.
+    /// </summary>
+    internal static bool LeftSpare(RideKind kind, string name) => !name.StartsWith(SparePrefix, StringComparison.Ordinal)
+        && (kind == HeavyCatalog.FireEngine || kind == HeavyCatalog.PloughLorry || kind == HeavyCatalog.FollowMeCar || kind == HeavyCatalog.BaggageTractor);
 
     private static string SpareName(Place p, int i) => FormattableString.Invariant($"{SparePrefix}{p.Site.Code}_{i}");
 
@@ -53,7 +60,10 @@ public partial class AirRamp
             if (High(p, at.At) is not { } high) continue;
             var there = p.At * new Vector3(at.At.X, high, -at.At.Y);
             if (!double.IsNegativeInfinity(empty) && (_at.Any(e => e.DistanceTo(there) < SpareUnseen)
-                || vehicles.GetChildren().OfType<VehicleBody>().Any(v => !v.IsQueuedForDeletion() && v.GlobalPosition.DistanceTo(there) < 7))) continue;
+                || GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().Any(r => r.Ride == spec.Kind && r.GlobalPosition.DistanceTo(there) < VehicleManager.LonelyDistance)
+                || vehicles.GetChildren().OfType<VehicleBody>().Any(v => !v.IsQueuedForDeletion() && v.GlobalPosition.DistanceTo(there) is var far
+                    // the one that was taken is still about, driven (above) or left where players near it keep the clean-up away: no second one
+                    && (far < 7 || far < VehicleManager.LonelyDistance && LeftSpare(v.Kind, v.Name) && v.Kind == spec.Kind)))) continue;
             var ahead = p.At.Basis * new Vector3(at.Ahead.X, 0, -at.Ahead.Y);
             var ride = new Truck(spec);
             var state = new VehicleState(spec.Kind, origin.ToGlobal(there), origin.Frame.GridYawOf(there, MathF.Atan2(-ahead.X, -ahead.Z)), Vector3.Zero, ride.MaxHealth,

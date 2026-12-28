@@ -13,7 +13,7 @@ namespace UnitSport.Player;
 
 /// <summary>
 /// <c>--airfieldvehiclenet A|B</c> with <c>--connect</c> (<c>tools/airfieldvehiclenetcheck.sh</c>, #3163): a crash tender's water and a plough's blade as another player
-/// has them. A sprays, B sees the water come down where A has it; A gets out, and B's parked one is dry. A lowers a plough's blade and parks it, and B's keeps it down.
+/// has them; and with S, W and R (<c>tools/airfieldsparenetcheck.sh</c>) what becomes of an airport's spare one that is driven away. A sprays, B sees the water come down where A has it; A gets out, and B's parked one is dry. A lowers a plough's blade and parks it, and B's keeps it down.
 /// </summary>
 public partial class AirfieldVehicleNetProbe : ChatProbe
 {
@@ -28,7 +28,7 @@ public partial class AirfieldVehicleNetProbe : ChatProbe
     {
         _role = Role ?? "A";
         if (!await Joined(150)) { await Finish(0); return; }
-        if (_role == "A") await RunA(Me!); else await RunB(Me!);
+        await (_role switch { "A" => RunA(Me!), "S" => RunS(Me!), "W" => RunW(Me!), "R" => RunR(), _ => RunB(Me!) });
         await Finish(2.0);
     }
 
@@ -36,12 +36,86 @@ public partial class AirfieldVehicleNetProbe : ChatProbe
     private static VehicleBody? Parked(RideKind kind) => VehicleManager.Instance?.GetChildren().OfType<VehicleBody>().FirstOrDefault(v => v.Kind == kind && !v.IsQueuedForDeletion());
     private static string F(float v) => v.ToString("F2", CultureInfo.InvariantCulture);
 
+    private static System.Collections.Generic.List<VehicleBody> Airfield() => VehicleManager.Instance is not { } all ? [] :
+        [.. all.GetChildren().OfType<VehicleBody>().Where(v => !v.IsQueuedForDeletion() && (int)v.Kind is >= 109 and <= 112)];
+    private static bool AtItsPlace(VehicleBody v) => v.Name.ToString().StartsWith(AirRamp.SparePrefix, System.StringComparison.Ordinal);
+    private static string Names() => string.Join(", ", Airfield().Select(v => $"{(int)v.Kind} {v.Name}"));
+
+    /// <summary>Takes the airport's crash tender, sits in it away from its place, leaves it there and leaves the game.</summary>
+    private async Task RunS(FootPlayer me)
+    {
+        if (!await LogIn("test")) return;
+        bool ready = false;
+        for (int i = 0; i < 40 && !ready; i++) { Say("hello"); ready = await Heard("W", "ready", 3); }
+        if (!ready) { Fail("W never got ready"); return; }
+        if (!await Until(() => Airfield().Count(AtItsPlace) == 4, 90)) { Fail($"no four spare vehicles: {Names()}"); return; }
+        var tender = Parked(HeavyCatalog.FireEngine)!;
+        var place = tender.GlobalPosition;
+        me.PlaceAt(place + tender.GlobalBasis * new Vector3(-3.2f, 0.5f, -2), me.Rotation.Y);
+        await Seconds(2);
+        bool took = false;
+        VehicleManager.Instance!.Claim(tender, state => { me.TakeVehicle(state, 0); took = true; });
+        if (!await Until(() => took && me.Heavy != null, 10)) { Fail("S does not get the tender"); return; }
+        me.Heavy!.ShiftOverride = HeavyShift.Automatic;
+        me.RideControls = () => new RideInput(1, 0, 0, false);
+        bool away = await Until(() => me.GlobalPosition.DistanceTo(place) > 70, 40);
+        me.RideControls = () => new RideInput(0, 1, 0, false);
+        Expect(away && await Until(() => me.GroundSpeed < 0.3f, 20), $"S drives it {me.GlobalPosition.DistanceTo(place):F0} m away");
+        Say("sits");
+        if (!await Heard("W", "none", 60)) { Fail("W never looked while S sat in it"); return; }
+        me.RideControls = null;
+        me.ExitVehicle();
+        if (!await Until(() => me.Ride == RideKind.OnFoot && Parked(HeavyCatalog.FireEngine) != null, 10)) { Fail("the tender is not parked"); return; }
+        Say("left");
+        if (!await Heard("W", "single", 60)) Fail("W never looked at the one that was left");
+    }
+
+    /// <summary>Watches: no second tender while S sits in it, nor once it is left; and S gone, the one left is still there.</summary>
+    private async Task RunW(FootPlayer me)
+    {
+        if (!await LogIn("test")) return;
+        if (!await Heard("S", "hello", 200)) { Fail("S never came"); return; }
+        if (!await Until(() => Airfield().Count(AtItsPlace) == 4, 90)) { Fail($"no four spare vehicles: {Names()}"); return; }
+        var tender = Parked(HeavyCatalog.FireEngine)!;
+        // out of the way and of sight of the place, or that alone would keep it empty
+        me.PlaceAt(tender.GlobalPosition + tender.GlobalBasis * new Vector3(60, 0.5f, 0), me.Rotation.Y);
+        Say("ready");
+        if (!await Heard("S", "sits", 120)) { Fail("S never sat in it"); return; }
+        await Seconds(12);   // its place would fill again after 4 s
+        Expect(Airfield().Count == 3 && Parked(HeavyCatalog.FireEngine) == null, $"no second tender while S sits in the first: {Names()}");
+        Say("none");
+        if (!await Heard("S", "left", 60)) { Fail("S never left it"); return; }
+        await Seconds(12);
+        Expect(Airfield().Count == 4 && Parked(HeavyCatalog.FireEngine) is { } left && !AtItsPlace(left), $"no second tender beside the one left: {Names()}");
+        Say("single");
+        if (!await Until(() => Other(me) == null, 60)) { Fail("S is still in the game"); return; }
+        await Seconds(12);
+        Expect(Airfield().Count == 4 && Parked(HeavyCatalog.FireEngine) is { } still && !AtItsPlace(still), $"S gone, the one it left stands there with W near: {Names()}");
+    }
+
+    /// <summary>After the server's restart: each of the four once, at its place.</summary>
+    private async Task RunR()
+    {
+        if (!await LogIn("test")) return;
+        await Until(() => Airfield().Count(AtItsPlace) == 4, 90);
+        await Seconds(12);
+        Expect(Airfield().Count == 4 && Airfield().All(AtItsPlace) && Airfield().Select(v => v.Kind).Distinct().Count() == 4, $"after the restart each stands once, at its place: {Names()}");
+    }
+
     private async Task RunA(FootPlayer me)
     {
         if (!await LogIn("test")) return;
         bool ready = false;
         for (int i = 0; i < 40 && !ready; i++) { Say("hello"); ready = await Heard("B", "ready", 3); }
         if (!ready) { Fail("B never got ready"); return; }
+
+        // an ordinary lorry left beside them: what the server's containers do keep (the script looks at their store at the end)
+        me.SetRide((RideKind)104);
+        await Seconds(1);
+        me.ExitVehicle();
+        if (!await Until(() => me.Ride == RideKind.OnFoot && Parked((RideKind)104) != null, 10)) { Fail("the tipper is not parked"); return; }
+        me.PlaceAt(me.GlobalPosition + new Vector3(-16, 0.5f, 0), me.Rotation.Y);
+        await Seconds(1);
 
         Expect(me.SetRide(HeavyCatalog.FireEngine) && me.Heavy != null, "A takes a crash tender");
         await Seconds(1.5);

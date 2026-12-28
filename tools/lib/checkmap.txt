@@ -1174,6 +1174,7 @@ src/Airports/Ramp/WaterAim quick --airfieldvehicles --world flat --systems physi
 src/Player/AirfieldVehicle net   tools/airfieldvehiclenetcheck.sh
 src/Player/FootPlayer.Air net    tools/airfieldvehiclenetcheck.sh
 src/Airports/Ramp/World/Drive net tools/airfieldvehiclenetcheck.sh
+src/Airports/Ramp/World/AirRamp.Spares net tools/airfieldsparenetcheck.sh
 # #614: the telehandler: three steering modes and the boom (flat), and from a second peer (the excavator's script)
 src/Player/Telehandler    quick  --telehandlercheck --world flat --systems physics,ui
 src/Avatar/Telehandler    quick  --telehandlercheck --world flat --systems physics,ui
