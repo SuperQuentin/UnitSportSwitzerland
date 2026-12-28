@@ -152,7 +152,7 @@ public static class Venues
         var id = tile.Id;
         var found = new List<(int, int)>();
         var near = new List<(int Venue, float X, float Z)>();
-        // a leaf's stand-in (#2229): the rows by latitude and longitude on the leaf and round it, in the stand-in's frame
+        // a leaf's stand-in (#2229, #3236): the rows on the leaf and round it, Swiss and a region's alike, in the stand-in's frame
         if (Terrain.Leaves.LeafStandIn.TryLeaf(id, out var leaf))
         {
             foreach (var key in leaf.Neighbours().Prepend(leaf))
@@ -160,7 +160,7 @@ public static class Venues
                 if (!index.ByLeaf.TryGetValue(key, out var cell)) continue;
                 foreach (int v in cell)
                 {
-                    var (x, _, z) = Core.GlobalPos.FromEcef(index.Rows[v].Geo!.Value.ToEcef()).InTile(id);
+                    var (x, _, z) = PlaceOf(index.Rows[v]).InTile(id);
                     if (x < -Reach || x > ChunkFormat.TileSizeM + Reach || z < -Reach || z > ChunkFormat.TileSizeM + Reach) continue;
                     near.Add((v, (float)x, (float)z));
                 }
@@ -259,23 +259,31 @@ public static class Venues
     /// <summary>The venue in a tile's own frame (x east, z south), an LV95 tile or a leaf's stand-in.</summary>
     public static (double X, double Z) LocalIn(VenueRecord v, TileId tile)
     {
-        if (v.Geo is not { } g) return tile.Local(v.E, v.N);
-        var (x, _, z) = Core.GlobalPos.FromEcef(g.ToEcef()).InTile(tile);
+        // a Swiss row on a flat tile stays the plain LV95 difference; on a leaf (#3236) it goes through the Earth
+        if (v.Geo == null && !Terrain.Leaves.LeafStandIn.IsStandIn(tile)) return tile.Local(v.E, v.N);
+        var (x, _, z) = PlaceOf(v).InTile(tile);
         return (x, z);
     }
 
-    /// <summary>The tile whose buildings hold the venue: its LV95 tile, or for a region's row its leaf's stand-in.</summary>
-    public static TileId TileOf(VenueRecord v) => v.Geo is { } g
-        ? Terrain.Leaves.LeafStandIn.Id(CubeKey.FromLatLon(g.Lat, g.Lon, Core.CelestialBody.EarthLeafLevel))
-        : TileId.FromLv95(v.E, v.N);
+    /// <summary>
+    /// The tile whose buildings hold the venue: its leaf's stand-in on the Earth's leaves (<paramref name="leaves"/>) and for a
+    /// region's row, which has no other; else its LV95 tile.
+    /// </summary>
+    public static TileId TileOf(VenueRecord v, bool leaves) =>
+        leaves || v.Geo != null ? Terrain.Leaves.LeafStandIn.Id(LeafOf(v)) : TileId.FromLv95(v.E, v.N);
+
+    /// <summary>The Earth leaf holding the venue's point.</summary>
+    private static CubeKey LeafOf(VenueRecord v) => v.Geo is { } g
+        ? CubeKey.FromLatLon(g.Lat, g.Lon, Core.CelestialBody.EarthLeafLevel)
+        : CubeKey.FromEcef(PlaceOf(v).Ecef, Core.CelestialBody.EarthLeafLevel);
 
     private sealed class Index
     {
         public readonly List<VenueRecord> Rows;
-        /// <summary>Venue indices by the kilometre tile holding their point.</summary>
+        /// <summary>Venue indices by the kilometre tile holding their point (the Swiss rows).</summary>
         public readonly Dictionary<(int E, int N), int[]> ByTile;
 
-        /// <summary>The rows by latitude and longitude (a region's, #2229), by the leaf holding their point.</summary>
+        /// <summary>Every row by the Earth leaf holding its point: a region's (#2229) and the Swiss ones (#3236).</summary>
         public readonly Dictionary<CubeKey, int[]> ByLeaf;
 
         public Index(List<VenueRecord> rows)
@@ -284,8 +292,8 @@ public static class Venues
             ByTile = Enumerable.Range(0, rows.Count).Where(i => rows[i].Geo == null)
                 .GroupBy(i => { var t = TileId.FromLv95(rows[i].E, rows[i].N); return (t.E, t.N); })
                 .ToDictionary(g => g.Key, g => g.ToArray());
-            ByLeaf = Enumerable.Range(0, rows.Count).Where(i => rows[i].Geo != null)
-                .GroupBy(i => CubeKey.FromLatLon(rows[i].Geo!.Value.Lat, rows[i].Geo!.Value.Lon, Core.CelestialBody.EarthLeafLevel))
+            ByLeaf = Enumerable.Range(0, rows.Count)
+                .GroupBy(i => LeafOf(rows[i]))
                 .ToDictionary(g => g.Key, g => g.ToArray());
         }
     }
