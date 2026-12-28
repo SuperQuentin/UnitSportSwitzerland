@@ -182,6 +182,8 @@ public partial class PlayerInput : Node
     public const string Teleport = "teleport";
     /// <summary>Battle Royale squads (#469): mark the point under the crosshair for your team-mates.</summary>
     public const string Ping = "ping";
+    /// <summary>With the hammer in hand: hold for the build wheel (#3092), beside <see cref="EmoteWheel"/>'s key.</summary>
+    public const string BuildWheel = "build_wheel";
     public const string Menu = "menu";
     /// <summary>In a stopped car at a garage: open the tuning menu (<see cref="Vehicles.GarageUi"/>).</summary>
     public const string Tune = "tune";
@@ -799,6 +801,9 @@ public partial class PlayerInput : Node
         Bind(Teleport, Keys(Key.M));
         // mouse only: a pad has no button left that is free in a match
         Bind(Ping, Mouse(MouseButton.Middle));
+        // the middle button with the hammer in hand is the build wheel's (#3092), taken before the shoulder swap and
+        // the ping; a pad and VR keep D-pad up (held)
+        Bind(BuildWheel, Mouse(MouseButton.Middle));
         Bind(Menu, Keys(Key.Escape), Button(JoyButton.Start));
         // Both share a key with something that cannot happen at the same moment: T drops to the
         // fly camera except in a stopped car at a garage, and G / X gathers only as a HOLD, where

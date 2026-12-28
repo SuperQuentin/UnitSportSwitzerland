@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Airports.Flights;
 using UnitSport.Airports.Passenger;
 using UnitSport.Airports.People;
 using UnitSport.Airports.Terminal;
@@ -95,7 +96,7 @@ public partial class AirportGuards : Node
             bool outside = at.Place == PassengerPlace.Apron;
             if (w.Way == null)
             {
-                if (!GuardRules.Seen(plan, walk, at.Level, at.At, outside)) { w.Noticed = 0; continue; }
+                if (!GuardRules.Seen(plan, walk, EyesOf(t, plan), at.Level, at.At, outside)) { w.Noticed = 0; continue; }
                 if ((w.Noticed += LookSeconds) < GuardRules.NoticeSeconds || _watched.Values.Count(o => o.Guard != null) >= Most) continue;
                 var to = PassengerPlaces.Local(t, plan, p.Global);
                 w.Way = Task.Run(() => GuardRules.Coming(plan, walk, at.Level, to, outside));
@@ -109,6 +110,25 @@ public partial class AirportGuards : Node
             GD.Print($"[guards] one comes to {p.Name}: {w.Reason}, {GuardRules.Length(way):F0} m of way");
             w.Guard = new Guard(w.Reason, way) { Ask = o => AskWay(w, o), Says = l => Say(w, l) };
         }
+    }
+
+    private readonly Dictionary<TerminalPlan, (double Until, TerminalAnchor[] Eyes)> _eyes = [];
+    /// <summary>Who is at their place is asked this often, seconds; and so long before and after now a flight can have staff there, hours.</summary>
+    private const double EyesSeconds = 30, HoursBack = 3, HoursOn = 5;
+
+    /// <summary>The staff at their places in a terminal now.</summary>
+    private TerminalAnchor[] EyesOf(TerminalPlace t, TerminalPlan plan)
+    {
+        double now = GameClock.Now;
+        if (_eyes.TryGetValue(plan, out var had) && now < had.Until) return had.Eyes;
+        List<CrowdFlight>? flights = null;
+        var at = AirportFlights.Now;
+        if (AirportFlights.Book(t.Site.Code) is { } book)
+            flights = [.. book.Between(at.AddHours(-HoursBack), at.AddHours(HoursOn)).Select(f => CrowdFlight.Of(f, plan, at)).OfType<CrowdFlight>()];
+        TerminalAnchor[] eyes = [.. GuardRules.Eyes(plan, flights)];
+        if (_eyes.Count > 8) _eyes.Clear();
+        _eyes[plan] = (now + EyesSeconds, eyes);
+        return eyes;
     }
 
     private static GuardReason ReasonOf(FootPlayer p, in PassengerPlaces.Spot at, bool crew)

@@ -177,6 +177,11 @@ public static class CubeNetworkStage
         Console.WriteLine($"cube network: {totals.Tiles:N0} leaves with roads, {totals.Segments:N0} segments, {totals.Junctions:N0} junction records, "
             + $"{totals.Signals:N0} signals, {totals.Approaches:N0} approaches, {totals.Paint:N0} paint; {sw.Elapsed.TotalSeconds:F0} s, "
             + $"peak {Process.GetCurrentProcess().PeakWorkingSet64 / 1e9:F1} GB");
+        // #3178: tools/build-london.sh reads this line, and fails on 0 totems when the region has its timetable
+        Console.WriteLine($"cube network: bus stops {totals.BusStops:N0} totems, {totals.StopFurniture:N0} benches, shelters and bins");
+        if (!File.Exists(options.TransitLines))
+            Console.WriteLine($"    WARNING: bus stops (#3178): no {TransitLineFile.FileName} in {region}, so no timetabled stop gets its totem; "
+                + "a region with a timetable runs its GTFS stage (--cube-gtfs) before this one");
         Console.Write(controls.Format());
         if (cutPlaces + sharedStretches > 0)
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"      crossroads on a shared vertex (#2835): {cutPlaces:N0} cut (blocks and halos count a place more than once), "
@@ -198,8 +203,10 @@ public static class CubeNetworkStage
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"    WARNING: junction planner (#2991): still not written: {still.Count:N0}, at {string.Join("; ", still.At.Select(p => $"{p.X:F0},{p.Y:F0}"))}{(still.Count > still.At.Count ? "; ..." : "")} (the roads stage's cap and plain paint there)"));
         Console.WriteLine($"    cores failing their checks, written (#3019): {TileRewriter.FailingWritten:N0}");
-        if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksLarge > 0)
-            Console.WriteLine($"    slabs held off (#3019): {TileRewriter.MergesTooLarge:N0} merged cores refused for paving far more than their members ([merge-refused] lines: where); {TileRewriter.FallbacksLarge:N0} failing cores' plain cores paving as much, written ([fallback-large])");
+        if (TileRewriter.GoresWritten > 0)
+            Console.WriteLine($"    gores in written cores (#3201): {TileRewriter.GoresWritten:N0}, of them between a loop's two legs (no mouth pushed out): {TileRewriter.LoopGoresWritten:N0} ([loop-gore] lines: where)");
+        if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksLarge + TileRewriter.MergesWrittenTooLarge > 0)
+            Console.WriteLine($"    slabs held off (#3019): {TileRewriter.MergesTooLarge:N0} merged cores refused for paving far more than their members ([merge-refused] lines: where); {TileRewriter.MergesWrittenTooLarge:N0} failing merged cores whose plain core would pave as much, taken apart (#3197, [fallback-large] ... taken apart); {TileRewriter.FallbacksLarge:N0} failing cores' plain cores paving as much, written ([fallback-large])");
         if (TileRewriter.HeldSeamsShort > 0)
             Console.WriteLine($"    WARNING: layout write (#2944): {TileRewriter.HeldSeamsShort:N0} held transitions end more than 2 m before their link's end; see the [WARN] lines");
         if (TileRewriter.TransitionsWrittenShort > 0)
@@ -260,6 +267,8 @@ public sealed class FrameTileLoop : ITileLoop
     public sealed class Counts
     {
         public long Tiles, Segments, Junctions, Signals, Approaches, Paint;
+        /// <summary>The timetabled stops' totems and their benches, shelters and bins written (#3178).</summary>
+        public long BusStops, StopFurniture;
     }
 
     private readonly FrameUnits _units;
@@ -393,6 +402,9 @@ public sealed class FrameTileLoop : ITileLoop
             c.Signals += tile.Signals.Count;
             c.Approaches += tile.Approaches.Count;
             c.Paint += tile.Paint.Count;
+            foreach (var p in tile.PointProps)
+                if (p.Type == PointPropType.BusStop) c.BusStops++;
+                else if (p.Type == PointPropType.StopFurniture) c.StopFurniture++;
         }
         LeafRecords.ToLeaf(tile, _units);
         List<LeafSection> section = [LeafRoads.Encode(tile)];

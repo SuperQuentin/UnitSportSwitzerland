@@ -1,6 +1,8 @@
 using Godot;
+using UnitSport.Airports.Landside;
 using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
 using UnitSport.Terrain.Leaves;
 using Xunit;
 
@@ -55,7 +57,7 @@ public class KerbGroundTests
         var b = a + new Vector3(12, 0, 0);
         var tile = new RoadTile { Segments = [new RoadSegment { Class = RoadClass.Minor, Width = 4, Points = Line(a, b) }] };
         if (deck) tile.Segments.Add(new RoadSegment { Class = RoadClass.Minor, Width = 4, Flags = RoadFlags.Bridge, Points = Line(b, b + new Vector3(30, 0, 0)) });
-        var low = KerbRoads.Lowered(leaf, tile, p, street, _ => null);
+        var low = KerbRoads.Lowered(leaf, tile, p.Frame, street, _ => null);
         if (deck) { Assert.Same(tile, low); return; }
         Assert.Equal(up, p.Frame.ToLocal(leaf.Anchor.ToEcef(tile.Segments[0].Points[0], tile.Segments[0].Points[1], tile.Segments[0].Points[2])).Y, 1); // the tile given is not touched
         var s = low.Segments[0].Points;
@@ -82,7 +84,7 @@ public class KerbGroundTests
         float[] Line(params Vector3[] points) => points.SelectMany(q => { var (x, y, z) = leaf.Anchor.ToLocal(p.Frame.ToEcef(q.X, q.Y, q.Z)); return new[] { (float)x, (float)y, (float)z }; }).ToArray();
         var a = new Vector3(at.X, line - dip, at.Y);
         var tile = new RoadTile { Segments = [new RoadSegment { Class = RoadClass.Minor, Width = 4, Points = Line(a, a + new Vector3(4, 0, 0)) }] };
-        var laid = KerbRoads.Lowered(leaf, tile, p, street, _ => null);
+        var laid = KerbRoads.Lowered(leaf, tile, p.Frame, street, _ => null);
         if (!filled) { Assert.Same(tile, laid); return; }
         var s = laid.Segments[0].Points;
         Assert.Equal(line, p.Frame.ToLocal(leaf.Anchor.ToEcef(s[0], s[1], s[2])).Y, 1);
@@ -109,6 +111,23 @@ public class KerbGroundTests
         var same = Tile(5);
         KerbRoads.WholeCaps(Tile(5), same);
         Assert.All(same.Junctions[0].Vertices.Where((_, i) => i % 3 == 1), y => Assert.Equal(5, y));
+    }
+
+    /// <summary>A car comes to a bridge along the street that meets it from the side, over the pieces it is cut into (#3084).</summary>
+    [Fact]
+    public void ACarComesToABridgeAlongItsStreet()
+    {
+        var deck = new SitePoint[] { new(0, 0), new(0, 20) };
+        AccessRoad street = new([new(5, 0), new(1, 0)], RoadClass.Square, 6), on = new([new(5, 0), new(40, 0)], RoadClass.Square, 6);
+        AccessRoad bridge = new(deck, RoadClass.Lane, 3, Bridge: true), path = new([new(0, 0), new(0, -30)], RoadClass.Path, 1), other = new([new(5, 0), new(5, 30)], RoadClass.Lane, 3);
+        var way = AccessRoad.Onto([bridge, path, other, street, on], deck)!;
+        Assert.Equal(deck[0], way[^1]);
+        Assert.True(way[0].DistanceTo(new(10, 0)) < 0.01, $"it starts at {way[0]}");
+        Assert.All(way, q => Assert.Equal(0, q.Y, 3));
+        Assert.Null(AccessRoad.Onto([bridge, path], deck));
+        // the street goes on as a deck over a lane (#3112): still along it, not beside it
+        way = AccessRoad.Onto([bridge, path, other, street, on with { Bridge = true }], deck)!;
+        Assert.True(way[0].DistanceTo(new(10, 0)) < 0.01, $"it starts at {way[0]}");
     }
 
     /// <summary>No road lifts the ground under a floor; it may still cut it.</summary>

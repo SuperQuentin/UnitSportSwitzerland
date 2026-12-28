@@ -431,7 +431,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the cars already standing in the car parks (#499); the server promotes one when it is
         // touched, every peer works the fleet out for itself from the tile and nothing is sent
         if (Systems.On(Systems.Dormant) && _chunks.Origin is { } dormantOrigin)
-            AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin));
+            AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin) { PavingLift = PavingLift() });
         // the paddle steamer at the Nyon landing (#303): likewise
         AddChild(new World.SteamerBerth(Ground));
         // the timetabled CGN steamers (#379): offline the game runs them, online the server
@@ -947,7 +947,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         AddChild(new ShootingRange.RangeSession(() => _onFoot ? LocalPlayer : null, origin, Ground!));
         // the images of stuck Polaroids, fetched from the server by hash (before the list draws them)
         Items.PhotoTransfer.Create(this, server: false);
-        Items.PlacedObjects.Create(this, origin, server: false, networked: Launch.Networked);
+        Items.PlacedObjects.Create(this, origin, server: false, networked: Launch.Networked, pavingLift: PavingLiftOfPlace());
         // who looks through which set-up telescope (#1440), same path as the server's
         Items.Telescopes.Create(this, server: false);
         // the players out of this client's interest, from the server once a second (#1852), same path as the server's
@@ -975,7 +975,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // built structures (#274): the server owns them, offline this client does
         if (Systems.On(Systems.Build))
         {
-            var structures = Build.Structures.Create(this, origin, server: false, networked: Launch.Networked);
+            var structures = Build.Structures.Create(this, origin, server: false, networked: Launch.Networked, pavingLift: PavingLiftOfPlace());
             structures.GroundAt = p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null;
         }
 
@@ -1725,6 +1725,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     earthWorld.Refresh(changed);
                     if (changed.Count > 0) GetNodeOrNull<World.Globe>("Globe")?.RefreshLeaves();
                 }).CallDeferred();
+            // where this copy's own map is not the server's, the player is told (#3187)
+            _terrainSync.MapKnown += index =>
+                Callable.From(() =>
+                {
+                    if (IsInstanceValid(earthWorld)) AddChild(new World.MapNotice(earthWorld.Store, index, () => LocalPlayer, Toast));
+                }).CallDeferred();
         }
         // and its globe's pyramid (#1656): every level the globe draws, by quadtree request through the tile cache; the fill
         // stands on the server's own pyramid (or on the generator, as the server's, when it has none), so it waits for it
@@ -2077,6 +2083,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         {
             // in a vehicle with a stereo R is the radio's (RadioPanel, same key): never both panels
             if (LocalPlayer is { StereoOwner: not null }) return;
+            // the hammer in hand: R is its key, even where ItemController stood aside for a menu (the build wheel's focus, #2448).
+            // The menus' own Travel entries send an action event, not a key, and still open it
+            if (@event is InputEventKey && _items is { HammerOut: true }) return;
             _rides?.Open();
             return;
         }
@@ -2087,6 +2096,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // nothing to act on. A keyboard player is told where it went instead of being
             // surprised by a menu one step too far from a car.
             if (@event is InputEventJoypadButton) _rides?.Open();
+            // the hammer in hand and nothing to act on: the key holds the build wheel open (#3092); reviving a
+            // downed team-mate is a held E of its own
+            else if (_onFoot && @event is InputEventKey or InputEventMouseButton && LocalPlayer is { } builder
+                     && _items is { HammerOut: true } && BattleRoyale.BrManager.Instance?.DownedMateAtHand(builder) != true
+                     && _items.BuildTool.Wheel.Open(PlayerInput.InteractMount))
+                GetViewport().SetInputAsHandled();
             else if (_onFoot) _items?.Ui.Toast(InputHints.Format("Nothing to interact with here. {ride_menu} opens the travel menu."));
             return;
         }
@@ -2192,7 +2207,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
     /// Short on purpose — the loot, door and gather prompts are already centred on screen, and
     /// the whole list is one F1 away.
     /// </summary>
-    private IEnumerable<(string, string)> Prompts()
+    internal IEnumerable<(string, string)> Prompts()
     {
         if (MenuOpen?.Invoke() == true || _gpx is { Active: true } || _rides is { IsOpen: true }) yield break;
         // stepped up to bowl (#1353): its own steps label the phone's keys
@@ -2441,7 +2456,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     yield return (PlayerInput.InteractMount, at.Action);
                     if (at is { HasDoor: true, DoorOpen: true }) yield return (PlayerInput.CarDoor, "Close the door");
                 }
-                if (!Permissions.InMatch) yield return (PlayerInput.RideMenu, "Travel");
+                // R turns the hammer's piece, so it is not "Travel" while one is in hand (#2448)
+                if (!Permissions.InMatch && Items.ItemController.Instance is not { HammerOut: true }) yield return (PlayerInput.RideMenu, "Travel");
                 yield return (PlayerInput.Inventory, "Inventory");
                 yield return (PlayerInput.Teleport, "Map");
                 if (!Permissions.InMatch)
@@ -2764,4 +2780,16 @@ public partial class ClientWorld : Node3D, IOriginContainer
     }
 
     private void OnCarRadioTuned(string station) => _items?.Ui.Toast($"Radio: {station}");
+
+    /// <summary>The parked cars on the graded town paving (#2673): under the earth frame, the leaves' grade; null in the flat world.</summary>
+    private Func<GlobalPos, (float Ground, float Lift)?>? PavingLift() =>
+        GameSettings.Current.Frame == WorldFrame.Earth ? place => _earth?.PavingAt(place) : null;
+
+    /// <summary>
+    /// What the town paving's grade (#2673) moved the ground under a place, for the saves made before it; null in the flat
+    /// world and with <c>--nopavinggrade</c>, so a save loaded there is neither moved nor marked graded.
+    /// </summary>
+    private Func<GlobalPos, float?>? PavingLiftOfPlace() =>
+        GameSettings.Current.Frame == WorldFrame.Earth && !Terrain.Leaves.LeafCollision.NoPavingGrade ? place =>
+            (place.Body == BodyId.Earth ? _earth?.PavingLiftAt(place) : null) : null;
 }

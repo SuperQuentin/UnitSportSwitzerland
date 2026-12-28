@@ -767,8 +767,8 @@ public static partial class InteriorGenerator
         UnitDoorways(l, fp, gf, ref before);
     }
 
-    /// <summary>How far a shop's own door may stand from the wall its doorway is cut in, and from its place along it, m (#3095).</summary>
-    private const float UnitReach = 6f, UnitSlide = 1.5f;
+    /// <summary>How far a shop's own door may stand from the wall its doorway is cut in, a shop unit's depth (#3024), and from its place along it, m (#3095).</summary>
+    private const float UnitReach = 7.5f, UnitSlide = 1.5f;
 
     /// <summary>
     /// A doorway for every shop's or venue's own door still without one (#3095). A room is drawn out to the roof's outline,
@@ -845,7 +845,7 @@ public static partial class InteriorGenerator
         var dir = (wb - wa) / len;
         // the recess's two sides, the one nearer the wall's start first
         var (i0, i1) = t.Dot(dir) > 0 ? (at - t * half, at + t * half) : (at + t * half, at - t * half);
-        if (LineHit(i0, outward, wa, wb) is not { } h0 || LineHit(i1, outward, wa, wb) is not { } h1 || h0 < 0.05f || h1 < 0.05f || Math.Max(h0, h1) > UnitReach + 2) return false;
+        if (LineHit(i0, outward, wa, wb) is not { } h0 || LineHit(i1, outward, wa, wb) is not { } h1 || h0 < 0.05f || h1 < 0.05f || Math.Max(h0, h1) > UnitReach + 0.5f) return false;
         float s0 = (i0 + outward * h0 - wa).Dot(dir), s1 = (i1 + outward * h1 - wa).Dot(dir);
         if (s0 < 0.15f || s1 > len - 0.15f || s1 - s0 < 0.3f) return false;
         var ring = new List<Vector2>();

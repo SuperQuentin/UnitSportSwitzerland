@@ -34,11 +34,28 @@ public readonly record struct PieceRow(PieceKind Kind, BuildMaterial Material, P
     public bool Pickable => Status != PieceStatus.NotAllowed;
 }
 
-/// <summary>What closing the wheel leaves selected.</summary>
-public readonly record struct WheelPick(PieceKind Kind, BuildMaterial Material);
+/// <summary>What closing the wheel leaves selected; <see cref="TakeBack"/>: the hammer takes pieces back instead of building (#2434).</summary>
+public readonly record struct WheelPick(PieceKind Kind, BuildMaterial Material, bool TakeBack = false);
 
 public static class BuildWheelLogic
 {
+    /// <summary>
+    /// The ring clockwise from the top (#3092): roof up, floor at the bottom, walls to the right. The wheel's sectors and
+    /// Aim + wheel go by this; <see cref="BuildGrid.Kinds"/> keeps the saved and sent order.
+    /// </summary>
+    public static readonly PieceKind[] Order =
+    {
+        PieceKind.Roof, PieceKind.WindowWall, PieceKind.Wall, PieceKind.DoorWall, PieceKind.HalfWall,
+        PieceKind.Floor, PieceKind.Stairs, PieceKind.CornerLeft, PieceKind.CornerRight, PieceKind.Pillar,
+    };
+
+    /// <summary>The piece <paramref name="by"/> places on round the ring from <paramref name="kind"/>.</summary>
+    public static PieceKind StepKind(PieceKind kind, int by)
+    {
+        int n = Order.Length;
+        return Order[(Array.IndexOf(Order, kind) + by % n + n) % n];
+    }
+
     /// <summary>The pad's tap and hold are told apart by this long (the project's <c>ItemController.PadHolsterHold</c>).</summary>
     public const double HoldSeconds = 0.45;
 
@@ -92,14 +109,33 @@ public static class BuildWheelLogic
     /// </summary>
     public static WheelPick Resolve(int aimed, PieceKind current, BuildMaterial currentMaterial, BuildMaterial shown)
     {
-        if (aimed >= 0 && aimed < BuildGrid.Kinds.Length && BuildGrid.Allowed(BuildGrid.Kinds[aimed], shown))
-            return new WheelPick(BuildGrid.Kinds[aimed], shown);
+        if (aimed >= 0 && aimed < Order.Length && BuildGrid.Allowed(Order[aimed], shown))
+            return new WheelPick(Order[aimed], shown);
         return new WheelPick(current, BuildGrid.Allowed(current, shown) ? shown : currentMaterial);
     }
 
     /// <summary>What closing applies: a cancel leaves the selection as it was, letting go picks (<see cref="Resolve"/>).</summary>
     public static WheelPick Close(bool choose, int aimed, PieceKind current, BuildMaterial currentMaterial, BuildMaterial shown) =>
         choose ? Resolve(aimed, current, currentMaterial, shown) : new WheelPick(current, currentMaterial);
+
+    /// <summary>The choices of the row under the ring: the four materials, then take back (#2434).</summary>
+    public const int Choices = 5, TakeBackChoice = 4;
+
+    /// <summary>The next (<paramref name="by"/> 1) or previous (−1) choice, round the row of five.</summary>
+    public static int StepChoice(int choice, int by) => (choice + by % Choices + Choices) % Choices;
+
+    /// <summary>The choice the row shows: take back, or the index of the material.</summary>
+    public static int Choice(BuildMaterial shown, bool takeBack) => takeBack ? TakeBackChoice : (int)shown;
+
+    /// <summary>
+    /// What closing applies. A cancel leaves everything as it was, take-back mode too; letting go on "Take back" turns the mode
+    /// on whatever is aimed (piece and material kept); on a material it picks as <see cref="Resolve"/> does and turns the mode off.
+    /// </summary>
+    public static WheelPick Decide(bool choose, bool takeBackShown, bool takeBackNow, int aimed, PieceKind current, BuildMaterial currentMaterial, BuildMaterial shown)
+    {
+        if (!choose) return new WheelPick(current, currentMaterial, takeBackNow);
+        return takeBackShown ? new WheelPick(current, currentMaterial, true) : Resolve(aimed, current, currentMaterial, shown);
+    }
 
     /// <summary>The wheel stays open only while the hammer is in hand and the body can use it.</summary>
     public static bool StaysOpen(bool hammerInHand, bool bodyUsable) => hammerInHand && bodyUsable;

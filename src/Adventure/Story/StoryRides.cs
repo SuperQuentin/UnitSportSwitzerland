@@ -37,6 +37,7 @@ public static class StoryRides
                 HeavyClass.CityBus or HeavyClass.ArticulatedBus or HeavyClass.Coach => "bus",
                 HeavyClass.FarmTractor or HeavyClass.Combine => "tractor",
                 HeavyClass.Pickup => "car",
+                HeavyClass.Airfield when kind == HeavyCatalog.FollowMeCar => "car",
                 _ => "truck",
             }) + "/" + heavy.Label;
         if (MotorbikeCatalog.For(kind) != null) return "moto/" + name;

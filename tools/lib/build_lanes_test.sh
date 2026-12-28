@@ -71,7 +71,7 @@ cat > "$D/bin/dotnet" <<'S'
 #!/usr/bin/env bash
 n=${2##*/}; echo "+${n%%.*}" >> "$D/log"; echo "${RunAnalyzers:-}/${EnableNETAnalyzers:-}" >> "$D/set"; sleep "$(cat "$D/slow")"; echo "-${n%%.*}" >> "$D/log"
 S
-chmod +x "$D/bin/dotnet"; export PATH=$D/bin:$PATH
+chmod +x "$D/bin/dotnet"; export PATH=$D/bin:$PATH; mkdir -p "$D/tmp"; export TMPDIR=$D/tmp   # not the real builds' files
 run() { # <how long the lane is held> <how long a library takes>
   : > "$D/log"; echo "$2" > "$D/slow"; bash "$R/tools/build.sh" -- sleep "$1" 2>/dev/null & until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
   bash "$R/tools/build.sh" 2>/dev/null; wait; tr '\n' ' ' < "$D/log"; }

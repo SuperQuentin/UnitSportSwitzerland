@@ -4,7 +4,7 @@
 #
 #   tools/build-london.sh OUT [FROM=<stage>] [TO=<stage>]      e.g. tools/build-london.sh E:/UnitSportSwitzerland/scratch/london
 #
-# Stages: heights profiles roads buildings network cover water paving trees fields living counts gtfs airports check. FROM= starts at one
+# Stages: heights profiles roads buildings gtfs network cover water paving trees fields living counts airports check. FROM= starts at one
 # (the folder keeps what the earlier ones wrote), TO= stops after one, so a long stage can have a queue slot of its own. Each stage's log is OUT.logs/<stage>.log; the temp is OUT_temp.
 # Sources (override any by environment): ONTARIO=E:/UnitSportSwitzerland/data/ontario, its HRDEM DTM and DSM, the
 # Ontario OSM extract, ODB, OLC, ACI, OHN (these five over the box: $BOX_SOURCES, by MapSetup --hrdem and tools/ontario_sources.py), the Ontario boundary, the traffic counts and LTC's GTFS. TP= a built TerrainPreprocessor (default: built here
@@ -47,7 +47,7 @@ if [ -z "${TP:-}" ]; then
 fi
 mkdir -p "$OUT" "$TEMP" "$LOGS"
 
-STAGES=(heights profiles roads buildings network cover water paving trees fields living counts gtfs airports check)
+STAGES=(heights profiles roads buildings gtfs network cover water paving trees fields living counts airports check)
 started=0
 run() {  # run <stage> <args...>: skipped before FROM, logged, stops the build on a failure
   local stage=$1; shift
@@ -63,7 +63,7 @@ printf '%s\n' "${STAGES[@]}" | grep -qx "$FROM" || { echo "unknown stage $FROM (
 printf '%s\n' "${STAGES[@]}" | sed -n "/^$FROM\$/,\$p" | grep -qx "$TO" || { echo "no stage $TO from $FROM on (${STAGES[*]})" >&2; exit 2; }
 # A finished store's ground is already carved by the water stage: rerunning it from profiles..water carves the beds twice
 # (#2656: London's levels ~2 m lower, the check's mesh against the DEM off by 1.2 m). Heights rewrites the ground first.
-case $FROM in profiles|roads|buildings|network|cover|water)
+case $FROM in profiles|roads|buildings|gtfs|network|cover|water)
   if grep -q '(WaterBed)' "$OUT/cube_manifest.json" 2>/dev/null; then
     echo "[london] $OUT already has carved water beds: FROM=$FROM would carve them twice. Start from heights in an empty folder, or FROM=paving or later (#2656)" >&2
     exit 2
@@ -76,6 +76,8 @@ run profiles  --cube-profiles "$OUT" --rules-boundary "$BOUNDARY"
 run roads     --cube-roads --cube-out "$OUT" --cube-osm "$PBF" --cube-geo-box "$BOX" --cube-temp "$TEMP" --jobs "$JOBS"
 run buildings --cube-buildings --cube-out "$OUT" --temp "$TEMP" --odb "$ODB" --osm-pbf "$PBF" --geo-dsm "$DSM" --geo-dtm "$DTM" \
   --cube-geo-box "$BOX" --jobs "$JOBS"
+# LTC's buses (#2229) before the network: it reads transit_lines.json for the stops' totems and furniture (#3178); gtfs reads only the GTFS and the ground
+run gtfs      --cube-gtfs --cube-out "$OUT" --gtfs "$GTFS" --agency "London Transit"
 run network   --cube-network --cube-out "$OUT" --cube-temp "$TEMP"
 run cover     --cube-cover --cube-out "$OUT" --cube-geo-box "$BOX" --osm-pbf "$PBF" --cube-temp "$TEMP" --land-cover "$OLC" \
   --ohn-water "$OHN_WATER" --ohn-courses "$OHN_COURSES" --geo-dtm "$DTM"
@@ -83,13 +85,18 @@ run water     --cube-water --cube-out "$OUT" --water-max-depth 2.0
 run paving    --cube-cover-network --cube-out "$OUT"
 run trees     --cube-trees --cube-out "$OUT" --cube-temp "$TEMP" --geo-dsm "$DSM" --geo-dtm "$DTM" --land-cover "$OLC"
 run fields    --cube-fields --cube-out "$OUT" --cube-geo-box "$BOX" --osm-pbf "$PBF" --cube-temp "$TEMP" --crops "$ACI"
-# P7a's living city (#2229, docs/notes/tools/geo-living.md): names, venues and shops; AADT counts; LTC's buses
+# P7a's living city (#2229, docs/notes/tools/geo-living.md): names, venues and shops; AADT counts (LTC's buses: before the network)
 run living    --cube-living --cube-out "$OUT" --osm-pbf "$PBF" --cube-geo-box "$BOX" --temp "$TEMP"
 run counts    --cube-counts --cube-out "$OUT" --cube-geo-box "$BOX" \
   --counts "$COUNTS_CITY1|VolumeCount|london|2023|StreetName" --counts "$COUNTS_CITY2|VolumeCount|london|2023|StreetName" \
   --counts "$COUNTS_MTO|AADT19|mto|2019|HIGHWAY"
-run gtfs      --cube-gtfs --cube-out "$OUT" --gtfs "$GTFS" --agency "London Transit"
 # the airports' networks (#2580, docs/notes/world/airports.md): airport_site_CYXU.json
 run airports  --airport-sites --cube-out "$OUT" --osm-pbf "$PBF" --cube-temp "$TEMP" --jobs "$JOBS"
 run check     --cube --cube-check-only --cube-out "$OUT" --geo-dem "$DTM"
+# #3178: a timetable with lines and no totems in the network is a city without bus stops (the network read no transit_lines.json)
+if [ -s "$OUT/transit_lines.json" ] && grep -q '"stops"' "$OUT/transit_lines.json" && [ -f "$LOGS/network.log" ]; then
+  totems=$(grep -a -o 'cube network: bus stops [0-9,]* totems' "$LOGS/network.log" | tail -1 | tr -dc 0-9)
+  [ "${totems:-0}" -gt 0 ] || { echo "[london] FAILED: $OUT/transit_lines.json has lines but the network wrote ${totems:-no} bus-stop totems (#3178): rerun from gtfs in an empty folder" >&2; exit 1; }
+  echo "[london] bus stops: $totems totems"
+fi
 echo "[london] built: $OUT ($(du -sh "$OUT" | cut -f1), $(ls "$OUT"/*.cubl | wc -l) bundles); logs in $LOGS"

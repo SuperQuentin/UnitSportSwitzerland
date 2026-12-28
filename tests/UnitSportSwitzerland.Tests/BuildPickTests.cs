@@ -141,4 +141,52 @@ public class BuildPickTests
         Assert.Equal(Slot.Volume(0, 0, 0), roof);
         Assert.Equal(3, dir);
     }
+
+    // ---- the storey one stands on (#3092) ----
+
+    private static Vector3? Stood(List<Piece> grid, float feetX, Vector3 at, PieceKind kind = PieceKind.Stairs, int level = 1)
+    {
+        var feet = new Vector3(feetX, level * H, 1.2f);
+        return BuildPick.OnStorey(grid, From(feetX, 1.2f, level, at - (feet + new Vector3(0, 1.6f, 0))), feet, level, 9f, kind, Wood);
+    }
+
+    private static (int X, int Level)? Cell(Vector3? p) =>
+        p is { } v ? ((int)MathF.Floor(v.X / S), (int)MathF.Round(v.Y / H)) : null;
+
+    [Fact]
+    public void Standing_is_the_storey_of_the_floor_under_the_feet()
+    {
+        Assert.Equal(1, BuildPick.Standing(Platform(), new Vector3(1.2f, H, 1.2f)));
+        Assert.Equal(1, BuildPick.Standing(Platform(), new Vector3(2 * S + 0.2f, H + 0.05f, 1.2f)));   // toes over the edge
+        Assert.Null(BuildPick.Standing(Platform(), new Vector3(1.2f, 0f, 1.2f)));                      // under it
+        Assert.Null(BuildPick.Standing(Platform(), new Vector3(2 * S + 1f, H, 1.2f)));                 // beside it
+    }
+
+    [Theory]
+    [InlineData(PieceKind.Stairs)]
+    [InlineData(PieceKind.Roof)]
+    [InlineData(PieceKind.Wall)]
+    [InlineData(PieceKind.Pillar)]
+    public void Past_the_edge_and_level_into_the_air_stay_on_the_storey_stood_on(PieceKind kind)
+    {
+        var past = Stood(Platform(), 3.6f, new Vector3(2 * S + 0.5f, H, 1.2f), kind);
+        Assert.Equal(1, Cell(past)?.Level);
+        Assert.Equal(1, Cell(Stood(Platform(), 3.6f, new Vector3(20f, H + 1.6f, 1.2f), kind))?.Level);
+    }
+
+    [Fact]
+    public void Stairs_past_the_edge_take_the_free_cell_beyond()
+    {
+        Assert.Equal((2, 1), Cell(Stood(Platform(), 3.6f, new Vector3(2 * S + 0.5f, H, 1.2f))));
+        Assert.Equal((2, 1), Cell(Stood(Platform(), 3.6f, new Vector3(20f, H + 1.6f, 1.2f))));
+        Assert.Equal((1, 1), Cell(Stood(Platform(), 1.2f, new Vector3(3.6f, H, 1.2f))));   // the floor looked at
+    }
+
+    [Fact]
+    public void Below_is_meant_by_a_steep_look_past_the_edge_and_a_look_up_is_not_this_rule()
+    {
+        Assert.Null(Stood(Platform(), 2 * S - 0.25f, new Vector3(2 * S + 0.6f, 0f, 1.2f)));
+        Assert.Null(Stood(Platform(), 3.6f, new Vector3(6f, H + 5f, 1.2f)));
+        Assert.Null(Stood(Platform(), 3.6f, new Vector3(2 * S + 0.5f, H, 1.2f), PieceKind.Floor));
+    }
 }
