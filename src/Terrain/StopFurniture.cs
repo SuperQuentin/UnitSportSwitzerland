@@ -523,9 +523,9 @@ public static class StopFurniture
         Vector3 MapDir(Vector3 v) => (right * v.X + Vector3.Up * v.Y + front * v.Z).Normalized();
         ReadOnlySpan<(Vector3 N, Vector3 U, Vector3 V)> faces =
         [
-            (Vector3.Right, Vector3.Back, Vector3.Up), (Vector3.Left, Vector3.Forward, Vector3.Up),
+            (Vector3.Right, Vector3.Forward, Vector3.Up), (Vector3.Left, Vector3.Back, Vector3.Up),
             (Vector3.Up, Vector3.Right, Vector3.Forward), (Vector3.Down, Vector3.Right, Vector3.Back),
-            (Vector3.Back, Vector3.Left, Vector3.Up), (Vector3.Forward, Vector3.Right, Vector3.Up),
+            (Vector3.Back, Vector3.Right, Vector3.Up), (Vector3.Forward, Vector3.Left, Vector3.Up),
         ];
         foreach (var (n, u, v) in faces)
         {

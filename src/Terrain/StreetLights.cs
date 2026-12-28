@@ -450,7 +450,7 @@ public static class StreetLights
             if (!t.Collides || float.IsNaN(t.Y)) continue;
             float side = Math.Clamp(t.Height * 0.03f, 0.25f, 0.6f);
             StopFurniture.CollisionBox(new Part(new Vector3(0, 1.5f, 0), new Vector3(side, 3f, side), Colors.White),
-                new Vector3(t.X, t.Y, t.Z), Vector3.Forward, Vector3.Right, sink, faces);
+                new Vector3(t.X, t.Y, t.Z), Vector3.Back, Vector3.Right, sink, faces);
         }
         return faces.ToArray();
     }
@@ -494,9 +494,9 @@ public static class StreetLights
         Vector3 Map(Vector3 q) => foot + right * q.X + Vector3.Up * q.Y + front * q.Z;
         ReadOnlySpan<(Vector3 N, Vector3 U, Vector3 V)> faces =
         [
-            (Vector3.Right, Vector3.Back, Vector3.Up), (Vector3.Left, Vector3.Forward, Vector3.Up),
+            (Vector3.Right, Vector3.Forward, Vector3.Up), (Vector3.Left, Vector3.Back, Vector3.Up),
             (Vector3.Up, Vector3.Right, Vector3.Forward), (Vector3.Down, Vector3.Right, Vector3.Back),
-            (Vector3.Back, Vector3.Left, Vector3.Up), (Vector3.Forward, Vector3.Right, Vector3.Up),
+            (Vector3.Back, Vector3.Right, Vector3.Up), (Vector3.Forward, Vector3.Left, Vector3.Up),
         ];
         foreach (var (n, u, w) in faces)
         {
