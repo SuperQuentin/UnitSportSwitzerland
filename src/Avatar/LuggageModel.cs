@@ -83,12 +83,14 @@ public static class LuggageModel
         float z = HandGrip.Cart.HandleRadius + thick / 2;
         s.Box(new Vector3(0, y, z), new Vector3(w, h, thick), Shell);
         const float high = 0.11f, stroke = 0.016f;
+        // the strokes stand out by a rib and end 5 mm inside: their backs over 8 mm from the board's back, which flickered (#3255)
+        const float sunk = 0.005f;
         float wide = Math.Min(0.07f, 0.48f / name.Length - 0.016f);
         foreach (var (x0, y0, x1, y1, width) in Airports.Airfield.PaintFont.Lay(name, high, wide, 0.018, stroke, stroke))
         {
             var (a, b) = (new Vector2((float)x0, (float)y0), new Vector2((float)x1, (float)y1));
             var mid = (a + b) / 2;
-            s.Box(new Vector3(mid.X, y - high / 2 + mid.Y, z + thick / 2), new Vector3(a.DistanceTo(b), (float)width, 2 * Rib), Dark, new Basis(Vector3.Back, MathF.Atan2(b.Y - a.Y, b.X - a.X)));
+            s.Box(new Vector3(mid.X, y - high / 2 + mid.Y, z + thick / 2 + (Rib - sunk) / 2), new Vector3(a.DistanceTo(b), (float)width, Rib + sunk), Dark, new Basis(Vector3.Back, MathF.Atan2(b.Y - a.Y, b.X - a.X)));
         }
     }
 

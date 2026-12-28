@@ -116,6 +116,15 @@ public partial class TerminalPeopleCheck : Node3D
         foreach (var s in p.Trolleys.Where(s => _plan.Zones[p.Walk.ZoneIn(s.Level, s.At)].Access == Access.Landside)) l.Add(new Place("trolleys", s.Level, s.At, 2, c => c.Act == CrowdAct.Busy));
         // who waits for those who land (#3251), and the first way out of customs
         if (p.Landed is { } landed && p.Meetings.Length > 0) l.Add(new Place("arrivals", landed.Level, p.Meetings[0].At.At, 7, c => c.Act == CrowdAct.Stand));
+        // and who stands longest there with a trolley (#3255), at that moment
+        var met = (Long: 0, T: 0, At: Vector2.Zero);
+        if (p.Landed is { } out1)
+            foreach (var k in _people.Crowd!.People.Where(q => q.Role == CrowdRole.Arrives).Select(q => q.Track.Keys))
+                for (int i = 0; i + 1 < k.Length; i++)
+                    if (k[i].Act == CrowdAct.Stand && k[i].Carry == CrowdCarry.LoadedCart && k[i + 1].T - k[i].T is var stood && stood > met.Long && new Vector2(k[i].X, k[i].Z) is var there
+                        && p.Meetings.Any(m => m.At.Level == out1.Level && m.Trolleys.Any(t => t.At.DistanceTo(there) < 0.05f)) && Math.Abs(k[i].Y - _plan.Levels[out1.Level].Y) < 0.5f)
+                        met = (stood, (k[i].T + k[i + 1].T) / 2, there);
+        if (met.Long > 0) l.Add(new Place("met", p.Landed!.Level, met.At, 3, _ => false) { T = met.T, Middle = met.At, Most = 1 });
         foreach (var g in p.Gates.Where(g => g.Waits.Length > 0))
             l.Add(new Place("gate", g.Waits[0].Level, g.Waits[Math.Min(6, g.Waits.Length - 1)].At, 12, c => c.Act is CrowdAct.Sit or CrowdAct.Queue));
         // (a table of flights, seen over the heads in front of it)
