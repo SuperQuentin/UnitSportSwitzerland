@@ -212,6 +212,10 @@ public static class BareWallAudit
                 GD.Print(string.Create(inv, $"[covered] {CoverKinds[c],-12} {cover.Openings[c],8} openings on {cover.Solids[c],6} solids: {cover.Buried[c],6} with the walked ground over their lower edge ({cover.BuriedSolids[c]} solids), {cover.Near[c],6} with it less than 0.8 m under it"));
             GD.Print(string.Create(inv, $"[covered] semi windows with under a third of their drawn height over the walked ground: {cover.Thirds} on {cover.ThirdSolids} solids"));
             GD.Print(string.Create(inv, $"[covered] semi windows drawn otherwise than before #3238: {cover.Changed} on {cover.ChangedSolids} solids, {cover.ChangedUncovered} of them not covered before; {cover.ChangedClearSolids} solids changed with none of their semi windows covered before"));
+            GD.Print(string.Create(inv, $"[covered] of those: {cover.ClearLost} windows drawn before left out, {cover.ClearGained} drawn and not before"));
+            cover.ClearList.Sort((p, q) => q.Move.CompareTo(p.Move));
+            GD.Print("[covered] clear solids changed most: tile,bi,egid,windows_changed,lost,gained,largest_move_m,x,z (tile-local)");
+            foreach (var (_, line) in cover.ClearList.Take(12)) GD.Print("[covered]   " + line);
             string coverPath = System.IO.Path.Combine(outDir, "covered.csv");
             System.IO.File.WriteAllText(coverPath, "kind,tile,bi,egid,openings,buried,near,deepest_m,x,z\n" + cover.List);
             GD.Print($"[covered] solids with a buried opening: {coverPath}");
@@ -288,6 +292,10 @@ public static class BareWallAudit
         // otherwise, and of them those the walked ground covered neither way before (sill under it, or under a third showing)
         public long Changed, ChangedUncovered;
         public int ChangedSolids, ChangedClearSolids;
+        // of the solids changed with none of their windows covered before: windows drawn before and left out now, windows
+        // drawn now and not before, and each solid's largest move of a window's lower edge (m), the largest listed
+        public long ClearLost, ClearGained;
+        public readonly List<(float Move, string Line)> ClearList = new();
         public readonly StringBuilder List = new();
     }
 
@@ -305,13 +313,14 @@ public static class BareWallAudit
         var inv = CultureInfo.InvariantCulture;
         int kinds = CoverKinds.Length;
         var open = new int[kinds]; var buried = new int[kinds]; var near = new int[kinds]; var deepest = new float[kinds];
-        int thirds = 0, changed = 0, changedUncovered = 0, coveredBefore = 0;
+        int thirds = 0, changed = 0, changedUncovered = 0, coveredBefore = 0, lostW = 0, gainedW = 0;
+        float moveMax = 0f; Vector3 moveAt = default;
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             var b = tile.Buildings[bi];
             if (!BuildingMeshBuilder.Drawn(b) || mesh.TriangleAt(bi, 0) < 0) continue;
             Array.Clear(open); Array.Clear(buried); Array.Clear(near); Array.Clear(deepest);
-            thirds = 0; changed = 0; changedUncovered = 0; coveredBefore = 0;
+            thirds = 0; changed = 0; changedUncovered = 0; coveredBefore = 0; lostW = 0; gainedW = 0; moveMax = 0f;
             var mid = Vector3.Zero;
             for (int t = 0; t < b.TriangleCount; t++) { var (p0, p1, p2) = b.Tri(t); mid += p0 + p1 + p2; }
             mid /= Math.Max(1, b.TriangleCount * 3);
@@ -409,6 +418,9 @@ public static class BareWallAudit
                                 || float.IsInfinity(was) != float.IsInfinity(now))
                             {
                                 changed++;
+                                if (drawnWas && !drawnNow) lostW++;
+                                else if (!drawnWas && drawnNow) gainedW++;
+                                else if (drawnWas && MathF.Abs(was - now) > moveMax) { moveMax = MathF.Abs(was - now); moveAt = a; }
                                 bool coveredWas = drawnWas && (gMax > baseY - was || Shows(was) < (full - 0.25f) / 3f);
                                 if (drawnWas && !coveredWas) changedUncovered++;
                             }
@@ -419,6 +431,15 @@ public static class BareWallAudit
                     }
                     open[kind]++;
                     if (gMax > lo) { buried[kind]++; deepest[kind] = MathF.Max(deepest[kind], gMax - lo); }
+                    if (kind == 3 && gMax > lo && CmdArgs.Has("--coveredwhy"))
+                    {
+                        // #3238: what a window still buried carries, to see why its line was not raised
+                        string D(BuildingMeshBuilder.MeshData? m) => m == null ? "-" : string.Create(inv,
+                            $"{StoreyFoot.DropOf(m.Uv2s[k].X):F2}/{StoreyFoot.DropOf(m.Uv2s[k + 1].X):F2}/{StoreyFoot.DropOf(m.Uv2s[k + 2].X):F2}");
+                        GD.Print(string.Create(inv, $"[covered-why] {id} bi {bi} t {t} u {u:F2} storey {storey:F2} sc {sc:F3} uv {ua:F2}/{uc:F2}/{ud:F2} "
+                            + $"y {a.Y - baseY:F2}/{c.Y - baseY:F2}/{d.Y - baseY:F2} drops now {D(mesh)} before {D(before)} ground drop {baseY - gMax:F2} "
+                            + $"terrain drop {baseY - tMax:F2} edge {baseY - lo:F2} flag {mesh.Uv2s[k].Y:F3} at {a.X:F1},{a.Z:F1}"));
+                    }
                     else if (gMax + 0.8f > lo && kind != 3) near[kind]++;
                 }
             }
@@ -426,7 +447,12 @@ public static class BareWallAudit
             if (changed > 0)
             {
                 count.Changed += changed; count.ChangedUncovered += changedUncovered; count.ChangedSolids++;
-                if (coveredBefore == 0) count.ChangedClearSolids++;
+                if (coveredBefore == 0)
+                {
+                    count.ChangedClearSolids++; count.ClearLost += lostW; count.ClearGained += gainedW;
+                    count.ClearList.Add((moveMax + 10f * lostW, string.Create(inv,
+                        $"{id},{bi},{b.Egid},{changed},{lostW},{gainedW},{moveMax:F2},{moveAt.X:F1},{moveAt.Z:F1}")));
+                }
             }
             for (int q = 0; q < kinds; q++)
             {

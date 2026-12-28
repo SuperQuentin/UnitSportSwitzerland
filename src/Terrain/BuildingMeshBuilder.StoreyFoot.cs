@@ -213,16 +213,20 @@ public static partial class BuildingMeshBuilder
         float f0 = (p0.X * run.Tangent.X + p0.Z * run.Tangent.Z - run.Start) * scale;
         float f1 = (p1.X * run.Tangent.X + p1.Z * run.Tangent.Z - run.Start) * scale;
         if (f1 - f0 < 1e-3f) return false;
-        const float Half = 0.18f * WindowSpacing + 0.05f, ReachSlack = 0.02f;
-        for (float u = (MathF.Floor((f0 - Half) / WindowSpacing) + 0.5f) * WindowSpacing; u - Half <= f1; u += WindowSpacing)
+        // a window's own half width decides whether it is drawn, as the shader and the count take it; the ground is tested
+        // there and 5 cm further out (#3238: reading the line 5 cm out left 0.75 m windows, just over a third, out of the
+        // test that the shader drew, buried up to 1.6 m)
+        const float Half = 0.18f * WindowSpacing, Wide = Half + 0.05f, ReachSlack = 0.02f;
+        for (float u = (MathF.Floor((f0 - Wide) / WindowSpacing) + 0.5f) * WindowSpacing; u - Wide <= f1; u += WindowSpacing)
         {
-            if (u + Half < f0) continue;
-            float s0 = (u - Half - f0) / (f1 - f0), s1 = (u + Half - f0) / (f1 - f0);
-            float l0 = e0 + (e1 - e0) * s0, l1 = e0 + (e1 - e0) * s1;
-            float foot = StoreyFoot.SemiWindowFoot(storey, MathF.Min(l0, l1));
-            if (float.IsNaN(foot) || StoreyFoot.Carried(MathF.Min(l0, l1), storey, semi: true) > 0) continue;
-            float w0 = DropOut(tile, line, b, p0.Lerp(p1, s0), run.Tangent), w1 = DropOut(tile, line, b, p0.Lerp(p1, s1), run.Tangent);
-            if (w0 < foot + ReachSlack || w1 < foot + ReachSlack) return true;
+            if (u + Wide < f0) continue;
+            float Share(float at) => (at - f0) / (f1 - f0);
+            float l0 = e0 + (e1 - e0) * Share(u - Half), l1 = e0 + (e1 - e0) * Share(u + Half);
+            // 1 cm deeper: a window on the edge of being drawn counts as drawn (the shader interpolates in its own floats)
+            float lmin = MathF.Min(l0, l1), foot = StoreyFoot.SemiWindowFoot(storey, lmin + 0.01f);
+            if (float.IsNaN(foot) || StoreyFoot.Carried(lmin, storey, semi: true) > 0) continue;
+            foreach (float side in stackalloc float[] { u - Half, u + Half, u - Wide, u + Wide })
+                if (DropOut(tile, line, b, p0.Lerp(p1, Share(side)), run.Tangent) < foot + ReachSlack) return true;
         }
         return false;
     }
