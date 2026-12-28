@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -20,17 +21,20 @@ internal sealed class BusReach
     private readonly ServiceRoads _roads;
     private readonly Dictionary<(RampPose, RampPose), bool> _ways = new();
     /// <summary>The stands on ground that hangs together, by the lanes behind them; and those of them that are asked for.</summary>
-    private readonly List<(Vector2 At, List<RampPose[]> Stands)> _grounds = [];
-    private readonly Dictionary<int, List<RampPose[]>> _asked = new();
+    private readonly List<(Vector2 At, List<RampPose[]> Stands)> _grounds;
+    private readonly ConcurrentDictionary<int, Lazy<List<RampPose[]>>> _asked;
 
     /// <param name="stands">Those that need a bus.</param>
     public BusReach(ServiceRoads roads, IEnumerable<SiteStand> stands)
     {
-        _roads = roads;
+        (_roads, _grounds, _asked) = (roads, [], new());
         foreach (var hubs in stands.Select(s => ApronBuses.Hubs(s).ToArray()))
             if (Ground(hubs[0].At) is >= 0 and var i) _grounds[i].Stands.Add(hubs);
             else _grounds.Add((hubs[0].At, [hubs]));
     }
+
+    /// <summary>The same for another worker, on a copy of the same roads: which stands are asked for is found once for all.</summary>
+    public BusReach(ServiceRoads copy, BusReach o) => (_roads, _grounds, _asked) = (copy, o._grounds, o._asked);
 
     private int Ground(Vector2 at) => _grounds.FindIndex(g => _roads.Line(g.At, at) != null);
 
@@ -41,16 +45,17 @@ internal sealed class BusReach
     }
     private bool Joined(RampPose p, RampPose[] hubs) => hubs.Any(h => Way(p, h)) && hubs.Any(h => Way(h, p));
 
-    /// <summary>Whether a bus that stands so gets to those stands and comes from them.</summary>
-    public bool Serves(RampPose p) => Ground(p.At) is >= 0 and var i && Asked(i) is { Count: > 0 } asked && asked.TrueForAll(h => Joined(p, h));
+    /// <summary>Whether a bus that stands so gets to those stands and comes from them. The nearest is asked first: it takes all of them, and a no is found soonest where the way is short.</summary>
+    public bool Serves(RampPose p) => Ground(p.At) is >= 0 and var i && Asked(i) is { Count: > 0 } asked && asked.OrderBy(h => h[0].At.DistanceSquaredTo(p.At)).All(h => Joined(p, h));
 
     /// <summary>One in the middle that others are joined with, and of those the furthest from all that were taken before.</summary>
-    private List<RampPose[]> Asked(int ground)
+    private List<RampPose[]> Asked(int ground) => _asked.GetOrAdd(ground, g => new(() => Choose(g))).Value;
+
+    private List<RampPose[]> Choose(int ground)
     {
-        if (_asked.TryGetValue(ground, out var had)) return had;
         var all = _grounds[ground].Stands;
         var middle = all.Aggregate(Vector2.Zero, (m, h) => m + h[0].At / all.Count);
-        if (all.Count == 1) return _asked[ground] = [.. all];
+        if (all.Count == 1) return [.. all];
         foreach (var first in all.OrderBy(h => (int)h[0].At.DistanceTo(middle)).Take(6))
         {
             var taken = new List<RampPose[]> { first };
@@ -61,8 +66,8 @@ internal sealed class BusReach
                 left.Remove(next);
                 if (first.Any(h => Joined(h, next))) taken.Add(next);
             }
-            if (taken.Count > 1) return _asked[ground] = taken;
+            if (taken.Count > 1) return taken;
         }
-        return _asked[ground] = [];
+        return [];
     }
 }

@@ -65,7 +65,7 @@ public static partial class RampModels
     /// <summary>Where the water leaves the engine's roof, and the de-icer's basket.</summary>
     public static readonly V3 Monitor = new(0, 3.62f, 7.9f), BoomFoot = new(0, 2.86f, -1.6f);
 
-    private static void Engine(MeshScratch s, RampSize k)
+    private static void Engine(MeshScratch s, RampSize k, bool cab = true)
     {
         float r = -k.Rear, f = k.Front, h = k.Width / 2 - 0.05f;
         Sides(s, 0.45f, 0.14f, 1.02f, 1.36f, r + 0.1f, 6.4f, Dark);
@@ -77,19 +77,19 @@ public static partial class RampModels
         for (int i = 0; i < 5; i++) Sides(s, h + 0.004f, 0.036f, 1.95f, 3.05f, -2.25f + i * 1.55f, -0.95f + i * 1.55f, Alu);
         Sides(s, h - 0.05f, 0.14f, 0.74f, 1.3f, 1.85f, 4.35f, Alu);
         // the cab, more glass than wall, low over the front wheels
-        Slab(s, [new(6.22f, 1.44f), new(f - 0.05f, 1.44f), new(f - 0.05f, 1.75f), new(f - 0.5f, 3.35f), new(5.82f, 3.35f), new(5.82f, 1.44f)], h, Fire);
+        if (cab) Slab(s, [new(6.22f, 1.44f), new(f - 0.05f, 1.44f), new(f - 0.05f, 1.75f), new(f - 0.5f, 3.35f), new(5.82f, 3.35f), new(5.82f, 1.44f)], h, Fire);
         Slab(s, [new(6.15f, 0.86f), new(f - 0.25f, 0.86f), new(f, 1.05f), new(f, 1.45f), new(6.15f, 1.45f)], h - 0.02f, Dark);
-        Slab(s, [new(6.0f, 1.86f), new(f - 0.2f, 1.86f), new(f - 0.55f, 3.12f), new(6.0f, 3.12f)], h + Proud, Glass);
-        Sides(s, h + 0.012f, 0.05f, 1.8f, 3.16f, 7.25f, 7.35f, Fire);
+        if (cab) Slab(s, [new(6.0f, 1.86f), new(f - 0.2f, 1.86f), new(f - 0.55f, 3.12f), new(6.0f, 3.12f)], h + Proud, Glass);
+        if (cab) Sides(s, h + 0.012f, 0.05f, 1.8f, 3.16f, 7.25f, 7.35f, Fire);
         var up = new V2(-0.45f, 1.6f).Normalized();
-        s.Box(new V3(0, 2.52f, f - 0.262f), new V3(h * 1.88f, 1.34f, 2 * Proud), Glass, new Basis(V3.Right, new V3(0, up.Y, up.X), new V3(0, -up.X, up.Y)).Orthonormalized());
+        if (cab) s.Box(new V3(0, 2.52f, f - 0.262f), new V3(h * 1.88f, 1.34f, 2 * Proud), Glass, new Basis(V3.Right, new V3(0, up.Y, up.X), new V3(0, -up.X, up.Y)).Orthonormalized());
         s.Box(new V3(0, 1.24f, f + 0.004f), new V3(1.5f, 0.24f, 0.04f), Lime);
         foreach (int sg in stackalloc[] { -1, 1 })
         {
             s.Box(new V3(sg * (h - 0.35f), 1.24f, f + 0.008f), new V3(0.42f, 0.2f, 0.05f), Lamp);
             s.Box(new V3(sg * (h - 0.25f), 1.62f, r - 0.006f), new V3(0.24f, 0.3f, 0.05f), Red);
-            s.Tube(new V3(sg * (h - 0.25f), 3.3f, f - 0.62f), new V3(sg * (h + 0.05f), 2.8f, f - 0.1f), 0.02f, Dark, 5);
-            s.Box(new V3(sg * (h + 0.04f), 2.55f, f - 0.08f), new V3(0.18f, 0.46f, 0.07f), Dark);
+            if (cab) s.Tube(new V3(sg * (h - 0.25f), 3.3f, f - 0.62f), new V3(sg * (h + 0.05f), 2.8f, f - 0.1f), 0.02f, Dark, 5);
+            if (cab) s.Box(new V3(sg * (h + 0.04f), 2.55f, f - 0.08f), new V3(0.18f, 0.46f, 0.07f), Dark);
             // blue lamps at the four corners
             foreach (float z in stackalloc[] { 6.1f, -2.2f })
             {
@@ -116,10 +116,9 @@ public static partial class RampModels
     /// A jet as it hangs in the air, from a nozzle at the origin out along +Z: a hard core that opens and breaks into drops. Its length and its height are
     /// one, its node stretches them to what is asked; thin when it is stretched, for its breadth is in metres.
     /// </summary>
-    public static ArrayMesh Jet(bool fluid) => Once(fluid ? "fluid jet" : "water jet", s =>
+    public static ArrayMesh Jet() => Once("water jet", s =>
     {
         const int n = 16;
-        var c = fluid ? Fluid : Water;
         static V3 On(float t) => new(0, 4 * t * (1 - t), t);
         // round in the air once stretched: the pieces are flat boxes across the arc
         for (int i = 0; i < n; i++)
@@ -132,23 +131,49 @@ public static partial class RampModels
                 float from = t + (lane & 1) * 0.3f / n, to = from + whole / n;
                 var (a, b) = (On(from), On(MathF.Min(1, to)));
                 float half = t < 0.25f ? wide * 0.5f : 0.035f + 0.05f * t, thick = 0.006f + t * 0.006f;
-                Slab(s, [new(a.Z, a.Y - thick), new(b.Z, b.Y - thick), new(b.Z, b.Y + thick), new(a.Z, a.Y + thick)], half, c, lane * wide * 0.5f);
+                Slab(s, [new(a.Z, a.Y - thick), new(b.Z, b.Y - thick), new(b.Z, b.Y + thick), new(a.Z, a.Y + thick)], half, Water, lane * wide * 0.5f);
             }
         }
     });
 
-    private static void Pickup(MeshScratch s, RampSize k, Color colour, Color band, bool leads)
+    /// <summary>How far a de-icer's fluid goes from its nozzle, m.</summary>
+    public const float SprayLength = 7;
+
+    /// <summary>A de-icer's fluid, from the nozzle at the origin out along +Z, m: a cone of long drops, as thick from the front as from above.</summary>
+    public static ArrayMesh Spray() => Once("fluid spray", s =>
+    {
+        s.Tube(new V3(0, 0, 0), new V3(0, 0, 1.1f), 0.035f, 0.07f, Fluid, 6);
+        const int n = 70;
+        for (int i = 0; i < n; i++)
+        {
+            float t = (i + 0.5f) / n, turn = i * 2.4f, z = 0.9f + t * (SprayLength - 0.9f), off = z * 0.13f * MathF.Sqrt((i * 0.618f) % 1);
+            var at = new V3(MathF.Cos(turn) * off, MathF.Sin(turn) * off, z);
+            // each along its own way from the nozzle
+            var way = at.Normalized();
+            var side = V3.Up.Cross(way).Normalized();
+            float thick = 0.05f + 0.05f * t;
+            s.Box(at, new V3(thick, thick, 0.75f - 0.4f * t), Fluid, new Basis(side, way.Cross(side), way) * new Basis(V3.Back, turn));
+        }
+    });
+
+    private static void Pickup(MeshScratch s, RampSize k, Color colour, Color band, bool leads, bool cab = true)
     {
         float r = -k.Rear, f = k.Front, h = k.Width / 2 - 0.05f;
         var v = leads ? RampVehicle.FollowMe : RampVehicle.BirdCar;
-        Slab(s, [new(r, 0.44f), new(f - 0.04f, 0.44f), new(f, 0.66f), new(f - 0.08f, 1.0f), new(2.75f, 1.1f), new(r, 1.1f)], h, colour);
-        Slab(s, [new(0.72f, 1.1f), new(2.85f, 1.1f), new(2.15f, 1.76f), new(0.82f, 1.76f)], h - 0.07f, colour);
+        if (cab) Slab(s, [new(r, 0.44f), new(f - 0.04f, 0.44f), new(f, 0.66f), new(f - 0.08f, 1.0f), new(2.75f, 1.1f), new(r, 1.1f)], h, colour);
+        else
+        {
+            // the bonnet and the bed: between them one sits
+            Slab(s, [new(CarCab.Face, 0.44f), new(f - 0.04f, 0.44f), new(f, 0.66f), new(f - 0.08f, 1.0f), new(CarCab.Face, 1.09f)], h, colour);
+            Slab(s, [new(r, 0.44f), new(CarCab.Back, 0.44f), new(CarCab.Back, 1.1f), new(r, 1.1f)], h, colour);
+        }
+        if (cab) Slab(s, [new(0.72f, 1.1f), new(2.85f, 1.1f), new(2.15f, 1.76f), new(0.82f, 1.76f)], h - 0.07f, colour);
         Arches(s, v, h, 0.47f);
-        Slab(s, [new(0.9f, 1.16f), new(2.62f, 1.16f), new(2.08f, 1.68f), new(0.94f, 1.68f)], h - 0.07f + Proud, Glass);
-        Sides(s, h - 0.06f, 0.05f, 1.12f, 1.72f, 1.62f, 1.7f, colour);
+        if (cab) Slab(s, [new(0.9f, 1.16f), new(2.62f, 1.16f), new(2.08f, 1.68f), new(0.94f, 1.68f)], h - 0.07f + Proud, Glass);
+        if (cab) Sides(s, h - 0.06f, 0.05f, 1.12f, 1.72f, 1.62f, 1.7f, colour);
         var up = new V2(-0.7f, 0.66f).Normalized();
-        s.Box(new V3(0, 1.43f, 2.5f), new V3(h * 1.7f, 0.82f, 2 * Proud), Glass, new Basis(V3.Right, new V3(0, up.Y, up.X), new V3(0, -up.X, up.Y)).Orthonormalized());
-        s.Box(new V3(0, 1.44f, 0.755f), new V3(h * 1.6f, 0.44f, 0.05f), Glass);
+        if (cab) s.Box(new V3(0, 1.43f, 2.5f), new V3(h * 1.7f, 0.82f, 2 * Proud), Glass, new Basis(V3.Right, new V3(0, up.Y, up.X), new V3(0, -up.X, up.Y)).Orthonormalized());
+        if (cab) s.Box(new V3(0, 1.44f, 0.755f), new V3(h * 1.6f, 0.44f, 0.05f), Glass);
         // the open bed
         Block(s, -h + 0.1f, h - 0.1f, 1.09f, 1.125f, r + 0.1f, 0.64f, Dark);
         Sides(s, h + 0.004f, 0.036f, 0.76f, 0.94f, r + 0.05f, f - 0.3f, band);
@@ -160,7 +185,7 @@ public static partial class RampModels
             s.Box(new V3(sg * (h - 0.24f), 0.8f, f - 0.03f), new V3(0.4f, 0.21f, 0.08f), Dark);
             s.Box(new V3(sg * (h - 0.24f), 0.8f, f - 0.012f), new V3(0.34f, 0.15f, 0.08f), Lamp);
             s.Box(new V3(sg * (h - 0.1f), 0.86f, r - 0.006f), new V3(0.16f, 0.3f, 0.05f), Red);
-            s.Box(new V3(sg * (h + 0.08f), 1.24f, 2.4f), new V3(0.16f, 0.18f, 0.1f), Dark);
+            if (cab) s.Box(new V3(sg * (h + 0.08f), 1.24f, 2.4f), new V3(0.16f, 0.18f, 0.1f), Dark);
         }
         if (!leads)
         {
@@ -251,12 +276,12 @@ public static partial class RampModels
     public static readonly V3 Blade = new(0, 0, 7.1f), Brush = new(0, 0.46f, 2.55f);
     public const float Askew = 0.44f;
 
-    private static void Plough(MeshScratch s, RampSize k)
+    private static void Plough(MeshScratch s, RampSize k, bool cab = true)
     {
         const float h = 1.27f;
         float r = -k.Rear;
         Frame(s, r, 5.7f, h, 1.05f, Wheels(RampVehicle.Plough));
-        Cab(s, 3.9f, 6.0f, h - 0.05f, 0.86f, 2.85f, Orange, White);
+        if (cab) Cab(s, 3.9f, 6.0f, h - 0.05f, 0.86f, 2.85f, Orange, White);
         // the hopper with its salt, the blower's engine behind the cab
         Along(s, [new(-0.6f, 1.06f), new(0.6f, 1.06f), new(h - 0.03f, 1.8f), new(h - 0.03f, 2.6f), new(-h + 0.03f, 2.6f), new(-h + 0.03f, 1.8f)], r + 0.3f, 2.3f, Orange);
         Block(s, -h + 0.12f, h - 0.12f, 2.59f, 2.66f, r + 0.4f, 2.2f, Dark);
@@ -289,7 +314,17 @@ public static partial class RampModels
         Block(s, -0.7f, 0.7f, 0.5f, 0.7f, -0.38f, -0.14f, Dark);
     });
 
-    /// <summary>The brush across behind the blade, about its axle.</summary>
+    /// <summary>The smoke of one of the bird control's crackers in the air, about its middle.</summary>
+    public static ArrayMesh Puff() => Once("cracker smoke", s =>
+    {
+        for (int i = 0; i < 14; i++)
+        {
+            float turn = i * 2.4f, up = 1 - (i + 0.5f) / 7, round = MathF.Sqrt(1 - up * up);
+            float size = 0.55f - 0.02f * i;
+            s.Box(new V3(MathF.Cos(turn) * round, up, MathF.Sin(turn) * round) * 0.55f, new V3(size, size * 0.8f, size), i % 3 == 0 ? White.Darkened(0.2f) : White, new Basis(new V3(0.5f, 0.7f, 0.5f).Normalized(), turn));
+        }
+    });
+
     /// <summary>The snow a blade throws to the side it is turned to, from its low edge at the origin out along +X, m: lumps that fall apart as they fly.</summary>
     public static ArrayMesh PloughSnow() => Once("thrown snow", s =>
     {
@@ -302,6 +337,7 @@ public static partial class RampModels
         }
     });
 
+    /// <summary>The brush across behind the blade, about its axle.</summary>
     public static ArrayMesh PloughBrush() => Once("brush", s =>
     {
         s.Tube(new V3(-1.9f, 0, 0), new V3(1.9f, 0, 0), 0.34f, Dark, 12);

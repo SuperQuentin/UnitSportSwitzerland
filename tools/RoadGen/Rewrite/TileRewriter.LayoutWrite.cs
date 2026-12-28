@@ -179,6 +179,7 @@ public static partial class TileRewriter
         IReadOnlyDictionary<int, Junctions.Junction> junctions)
     {
         string? no = null;
+        bool slabMerge = false;
         // the core that stands for the planned one, its surface on the arms' heights at the mouths
         void Lay(JunctionCore core)
         {
@@ -201,10 +202,15 @@ public static partial class TileRewriter
                 // instead was tried and left out: where the mouths sit inside today's cap its area to them is negative, and caps
                 // were laid over straight road)
                 var plain = CorePlanner.Fallback(jp, failing, a => JoinLimit(result, a));
-                if (jp.SlabGuards && !jp.Beyond && jp.OldAreaToMouths > 0 && PavesFarMore(plain.Area, jp.OldAreaToMouths))
+                if (PlainSlab(jp, plain.Area))
                 {
-                    Interlocked.Increment(ref FallbacksLarge);
-                    Console.WriteLine(FormattableString.Invariant($"[fallback-large] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0}: {plain.Area:F0} m² for today's {jp.OldAreaToMouths:F0} m² to its mouths"));
+                    slabMerge = TakenApart(jp, plain.Area);
+                    if (!jp.Beyond)
+                    {
+                        if (slabMerge) Interlocked.Increment(ref MergesWrittenTooLarge);
+                        else Interlocked.Increment(ref FallbacksLarge);
+                        Console.WriteLine(FormattableString.Invariant($"[fallback-large] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0}: {plain.Area:F0} m² for today's {jp.OldAreaToMouths:F0} m² to its mouths{(slabMerge ? ", taken apart" : "")}"));
+                    }
                 }
                 Lay(plain);
             }
@@ -262,6 +268,7 @@ public static partial class TileRewriter
                     else if ((so.Segment.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0 && a.Transition is not null) no ??= "a bridge or tunnel";
         // what no plain core can hold (a road joining right at the node, a path's stub meeting it; #2934: a planner that threw, an
         // outline still crossing itself): today's cap, written by the planner (#854, the user, Oct 20)
+        if (slabMerge) no ??= MergedSlab;
         if (no is not (null or "a transition misses its mouth" or "a street beyond the block" or "a bridge or tunnel") && jp.Merged is null
             && junctions.GetValueOrDefault(jp.Node) is { } today)
         {
@@ -275,6 +282,21 @@ public static partial class TileRewriter
             ringCore.AsLaid = true;
             no = null;
         }
+        // (#3201) every gore written where the profile guards against slabs, counted; one between a loop's two legs listed: no slip
+        // road or ramp is ever one
+        if (no is null && !jp.Beyond && jp.SlabGuards && jp.Core is { } written)
+            foreach (var c in written.Corners.Where(c => c.Shape == CornerShape.Gore))
+            {
+                Interlocked.Increment(ref GoresWritten);
+                if (jp.Arms.FirstOrDefault(a => a.Arm == c.ArmA)?.LoopPartner == c.ArmB)
+                {
+                    Interlocked.Increment(ref LoopGoresWritten);
+                    // (each leg's road class, one-way legs marked: a Ramp or Link class, or a one-way leg, here would be a slip road, not a loop)
+                    string Leg(int arm) => jp.Arms.FirstOrDefault(a => a.Arm == arm) is { } a && segmentOf.TryGetValue(a.LinkId, out var so)
+                        ? so.Segment.Class + (so.Segment.Attributes.OneWay != 0 ? " one-way" : "") : "?";
+                    Console.WriteLine(FormattableString.Invariant($"[loop-gore] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0} tile {Plane.TileAt(jp.Centre.X, jp.Centre.Y).E}_{Plane.TileAt(jp.Centre.X, jp.Centre.Y).N}: arms {c.ArmA} ({Leg(c.ArmA)}) and {c.ArmB} ({Leg(c.ArmB)}) {c.Angle * 180 / Math.PI:F0} deg apart, core {written.Area:F0} m² (today's {jp.OldAreaToMouths:F0} m² to its mouths)"));
+                }
+            }
         return no;
     }
 
@@ -652,7 +674,10 @@ public static partial class TileRewriter
             return back.ToArray();
         }
 
-        // 2. every arm's street trimmed to its mouth, or run on to it along the axis
+        // 2. every arm's street trimmed to its mouth, or run on to it along the axis: every run-on first (#2998: a short street's
+        // one piece, between one mouth and the far junction's old trim, went whole under the first mouth's trim before the far
+        // arm could run it on to its own, and the street between the two mouths was gone)
+        for (int phase = 0; phase < 2; phase++)
         foreach (var jp in mine)
             foreach (var a in jp.Arms)
             {
@@ -664,6 +689,7 @@ public static partial class TileRewriter
                 int endAt = first.TowardJunction ? p.Length - 3 : 0;
                 var end = new Vec2(Plane.West(first.Tile) + p[endAt], Plane.North(first.Tile) - p[endAt + 2]);
                 double delta = mouth - a.Axis!.StationPast(end);
+                if (phase == 0 ? delta >= -0.01 : delta <= 0.01) continue;
                 touched.Add(a.LinkId);
                 if (delta > 0.01)
                 {
@@ -817,6 +843,7 @@ public static partial class TileRewriter
                 for (int k = 0; k < m.Lines.Count; k++)
                     if (m.Lines[k].To >= old - 0.01) m.Lines[k] = m.Lines[k] with { To = own };
         }
+        double streetFound = 0;   // (#2998) the street Cover found last (m), its pieces' chords
         List<(StreetPiece Piece, double From, double To)> Cover(Transition t, bool cut)
         {
             var street = Street(t.Arm);
@@ -839,6 +866,12 @@ public static partial class TileRewriter
                 touched.Add(sp.Link);
                 d += len;
             }
+            // (#2998) a street that runs out a little before its transition does (its pieces' chords, a centimetre off the alignment
+            // on a bend): the transition's far end on the street's last piece, not just short of it. One much shorter than planned
+            // is a warning, its paint never squeezed onto what is there
+            if (!cut && d < length - 0.01 && length - d <= 0.5 && covered.Count > 0 && covered[^1].To >= d - 0.01)
+                covered[^1] = covered[^1] with { To = length };
+            streetFound = d;
             return covered;
         }
         BuildProgress.Enter(BuildProgress.Stage.Paint);
@@ -846,6 +879,18 @@ public static partial class TileRewriter
         foreach (var t in all)
         {
             var covered = Cover(t, cut: false);
+            // (#2998) the street written is the one planned: a transition over less of it ends in the street's middle
+            // (the street as its pieces' chords: on a bend a quarter percent shorter than the alignment the mouths stand on)
+            double got = covered.Count == 0 ? 0 : streetFound;
+            // (no street left between two mouths that meet: one junction, #3017)
+            if (got == 0 && t.Length <= Layout.TransitionPlanner.ShortestStreet + Layout.TransitionPlanner.MouthTolerance) Interlocked.Increment(ref MouthsMeeting);
+            else if (got < t.Length - Layout.TransitionPlanner.MouthTolerance - 0.0025 * t.Length)
+            {
+                Interlocked.Increment(ref TransitionsWrittenShort);
+                var at = t.Arm.Axis?.At(0, 0) ?? default;
+                Console.Error.WriteLine(FormattableString.Invariant(
+                    $"  [WARN] layout write (#2998): link {t.Arm.LinkId}'s {(t.Far is null ? "transition" : "joined transition")} is written over {got:F2} m of street, planned over {t.Length:F2} m, mouth at {at.X:F1},{at.Y:F1}"));
+            }
             var clear = ClearOf(t, mine);
             var clearRiders = ClearOf(t, mine, riders: true);
             foreach (var (sp, from, to) in covered)

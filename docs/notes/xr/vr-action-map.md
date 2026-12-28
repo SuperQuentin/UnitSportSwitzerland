@@ -101,8 +101,11 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | inventory | I, Tab / Back (tap; opens on the release) | ok: Menu hold | keep |
 | quick_menu (#840) | hold F2 / hold Back | ok: wrist menu Activities + Invites entries; a ring opened by Back is aimed by the right hand | a hold of Menu longer than the inventory's pulse |
 | invite_decline (#840) | Shift+F2 / — | ok: wrist menu › Invites › Decline (laser), or Menu tap › Activities | keep |
-| quick_wheel | X / D-pad ← | ok: hold a grip at the left hip, aim with the right hand, let go to pick (#489) | keep |
-| build_turn, next piece | R, aim+wheel / D-pad ↑, LB+D-pad → | gap | **twist the hand** while aiming; R stick ←/→ steps the piece |
+| quick_wheel | X / D-pad ← (hammer + Aim held on a pad: the next material, #2448) | ok: hold a grip at the left hip, aim with the right hand, let go to pick (#489); with the hammer + Aim, R stick ← is the next material (`XrPad` sends D-pad ←), the hip grip is unchanged (not verified in a headset) | keep |
+| build_turn (#2414) | mouse wheel (either way, #3092) or R / a tap of D-pad ↑ (turns on release) | ok: a tap of R stick ↑ (`XrPad` sends D-pad ↑; not verified in a headset) | **twist the hand** while aiming |
+| build wheel (#2414): pick the hammer's piece and material | hold B, the middle button (`build_wheel`) or E with nothing to use (#3092) / hold D-pad ↑, mouse / R stick aims, wheel Q E / D-pad ← → | ok: hold R stick ↑ with the hammer in hand, aim with the right hand, change the material with the L stick ←/→, let go to pick (the emote wheel's way; not verified in a headset) | keep |
+| take back mode (#2434): the hammer takes your own pieces back, outlined and tagged | the build wheel's fifth choice (Q / E, wheel or D-pad ← → round the five, let go), then Use; Aim + Use does it without the mode | ok: the same wheel (hold R stick ↑, L stick ←/→ to "Take back", let go), then the hammer's Use; the outline and tag are in the world, so a headset reads them (not verified in a headset); Aim + Use has no hand way of its own | keep: the mode is the VR way; **pull the piece toward you** is a later idea |
+| next piece | aim+wheel / LB+D-pad → | gap (the wheel above picks it) | R stick ←/→ steps the piece |
 | fishing rod: cast, strike, reel, wind in (#493) | hold LMB + let go, LMB, hold LMB, RMB / the same on RB, LB | ok: R trigger (hold, let go: cast; press: strike; hold: reel), L trigger winds in | gap: **flick the rod hand** to cast (release speed = distance), **crank the reel** with the left hand (R1, R4) |
 | bird_journal: the Journal (#1223: Quests, Birds, Fish and the Adventure plans' tabs; was the bird journal, #493) | J / quick menu › Journal, LB / RB tabs | ok: wrist menu › Journal, phone › Journal; tabs and buttons by pointer | keep |
 | quest: track / start / abandon (#1223) | buttons in the Journal / A on the button | ok: laser + trigger on the button | keep |
@@ -231,6 +234,8 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | farm: set up / pack up a farm stand (#494) | LMB / RB with the stand in hand, empty hand to pack up | ok: R trigger (`use_item`) | keep |
 | mini dumper: tip the skip (#614; the destination action, stopped) | N / — | ok: the **skip's button** on the console right of the wheel (`XrCabControls` "minidumper", `Kind.Poke`) | keep |
 | tipper: tip the body / mixer: discharge (#613; the destination action, stopped) | N / — | ok: the destination dash poke (`XrCabControls` "-work") | grip a tipping valve lever |
+| airport crash tender: spray where you look (#3163; hold) | N / X | ok: grip the **monitor stick** on the console right of the seat and pull it back (`XrCabControls` "-water", `Kind.Hold`); the water goes where the head looks | keep |
+| runway plough: blade down / up (#3163; on the move too) | N / X | ok: the destination dash poke (`XrCabControls` "-work"), or X | keep |
 | steamer whistle | H / D-pad ← | ok: R stick ←, or pull the cord (#438) | keep |
 | look_behind | B / wheel button | ok: turn your head; held on a keyboard or wheel the view turns round (#436) | keep |
 

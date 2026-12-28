@@ -229,6 +229,24 @@ public static class AirstairsMeshBuilder
         return rig;
     }
 
+    /// <summary>
+    /// Airstairs nobody drives or takes away (#3154), those at an aircraft that is not walked into: truck, wheels and stairs added to one mesh,
+    /// solid surfaces to <paramref name="body"/>, panes to <paramref name="glass"/>. Any thread, with the renderer's gate held.
+    /// </summary>
+    public static void AddWhole(SurfaceTool body, SurfaceTool glass, Transform3D at, float height)
+    {
+        var parts = _parts ??= Parts();
+        void Add(ArrayMesh mesh, Transform3D to)
+        {
+            for (int i = 0; i < mesh.GetSurfaceCount(); i++) (mesh.SurfaceGetName(i) == MeshScratch.GlassSurface ? glass : body).AppendFrom(mesh, i, to);
+        }
+        foreach (var m in new[] { parts.Body, parts.Head, parts.Tail, parts.Reverse }) Add(m, at);
+        foreach (var w in parts.Wheels) Add(w.Mesh, at * new Transform3D(Basis.Identity, w.Hub));
+        var s = new MeshScratch();
+        Stairs(s, height);
+        Add(s.Build(), at);
+    }
+
     /// <summary>The stairs node of a drawn airstairs, or null (headless: nothing drawn).</summary>
     public static AirstairsStairs? StairsOf(Node3D? visual) => visual?.GetNodeOrNull<AirstairsStairs>("Stairs");
 

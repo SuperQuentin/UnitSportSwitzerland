@@ -34,8 +34,10 @@
   it used to apply `/speed` once more (#2643).
 - **The wind for anything else** (windsocks, the airports' runway in use): `AirLiftField.WindNow` / `DayNow`, never worked out again.
 - **Cues**: the variometer (`Audio/Variometer`, `SfxSynth.VarioBank`, Settings > Audio); `World/ThermalCues`: rising specks and a
-  cumulus puff at up to four thermals within 1.5 km. The realistic styles show them only while the player flies (#2731): from the
-  ground they were white dots in the sky. The circling birds and campfire shimmer of the plan are not built yet.
+  cumulus puff at up to four thermals within 1.5 km. Every style shows them only while the player flies (`ThermalCueRule`; the
+  realistic ones since #2731, PS1 and Cartoon since #2671): from the ground they were cream dots gathering in a clear midday sky
+  over a minute or two as the thermals built, in about one street picture in four, and the strong thermals' puff a pale
+  angular disc. The circling birds and campfire shimmer of the plan are not built yet.
 
 ## Measured
 

@@ -44,6 +44,7 @@ public static class AirportSites
                 if (!all.Any(a => a.Code == site.Code)) all.Add(Airports.Terminal.TerminalFit.Settle(site));
         if (CmdArgs.Has("--airportdock")) for (int i = 0; i < all.Count; i++) all[i] = Airports.Terminal.ShuttleProbe.WithDock(all[i]);
         if (CmdArgs.Has("--airportbuses")) for (int i = 0; i < all.Count; i++) all[i] = Airports.Passenger.ApronBusProbe.ByBus(all[i]);
+        if (CmdArgs.Has("--airportfoot")) for (int i = 0; i < all.Count; i++) all[i] = Airports.Passenger.ApronBusProbe.ByFoot(all[i]);
         // a fixture world is its course alone
         if (Systems.FixtureCourse == null)
         {
@@ -85,7 +86,7 @@ public static class AirportSites
                 if (!held.TryGetValue(key, out var tile)) held[key] = tile = leaves.HeightsOf(key);
                 return tile == null ? double.NaN : SiteLevels.HeightOn(tile, u, v) - site.Origin.H;
             });
-            site.Landside.Lanes = LaneGround.Of(site, leaves);
+            (site.Landside.Lanes, site.Landside.Decks) = LaneGround.Of(site, leaves);
             if (site.Landside.Lanes.Count > 0)
             {
                 GD.Print($"[airports] {site.Code}: {site.Landside.Lanes.Sum(l => SiteGeometry.Length(l.Line)):0} m of street to the kerb laid up to {site.Landside.Lanes.Max(l => l.Was.Zip(l.Up).Max(h => h.First - h.Second)):0.0} m lower");
@@ -93,6 +94,10 @@ public static class AirportSites
                 foreach (var t in site.Terminals)
                     t.Round = [.. t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => Math.Round(StreetGrades.Most(site.Landside.Lanes, r.Second.Off, r.First), 2))];
             }
+            site.Landside.Forecourts = ForecourtLeaves.Find(site, leaves, LaneGround.Laid(site, leaves));
+            foreach (var c in site.Landside.Forecourts)
+                GD.Print($"[airports] {site.Code}: {c.Source} is a covered forecourt ({(c.Mapped ? "mapped as a roof" : "streets over streets")}): {c.Decks.Count} decks, {c.Upper.Count} upper and {c.Lower.Count} lower streets, {c.Houses.Count} houses in it, {c.Canopies.Count} canopies beside it, {c.Parks.Count} car parks");
+            foreach (var k in site.Landside.Kerbs.Where(k => double.IsFinite(k.Up))) GD.Print($"[airports] {site.Code}: the upper kerb of {k.Terminal} lies {k.Up - k.Ground:0.0} m over the ground");
             return site.ToJson();
         })).Value;
         return filled.Length > 0 ? AirportSite.FromJson(filled) : site;

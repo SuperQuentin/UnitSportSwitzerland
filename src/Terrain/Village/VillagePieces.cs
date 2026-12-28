@@ -533,18 +533,56 @@ public static partial class VillagePieces
         }
     }
 
-    /// <summary>A fruit tree (apple, pear, plum, cherry by <paramref name="variant"/>): a 1.6 m trunk, a round crown, fruit in it.</summary>
+    // The crown every fruit tree is drawn with (FruitTree's Blob): its centre, radii and sides, which FruitSpots hangs the fruit on.
+    private static readonly Vector3 FruitCrownAt = new(0, 2.7f, 0), FruitCrownR = new(1.7f, 1.3f, 1.7f);
+    private const int FruitCrownSides = 6;
+
+    /// <summary>The fruit by variant (red apple, pear, green apple, plum, the colours of <see cref="Fruit"/>): half its width and height, m, and how many a tree bears (#3232).</summary>
+    private static readonly (float W, float H, int Count)[] FruitKind = [(0.04f, 0.04f, 24), (0.035f, 0.05f, 18), (0.04f, 0.04f, 24), (0.025f, 0.028f, 32)];
+
+    /// <summary>Half the width and height of a fruit of <paramref name="variant"/>, m.</summary>
+    internal static (float W, float H) FruitSize(int variant) => (FruitKind[variant & 3].W, FruitKind[variant & 3].H);
+
+    /// <summary>A fruit tree (red apple, pear, green apple, plum by <paramref name="variant"/>): a 1.6 m trunk, a round crown, fruit on it.</summary>
     private static void FruitTree(Geo g, int variant)
     {
         g.Prism(new Vector3(0, -Sink, 0), 0.13f, 0.10f, 1.8f + Sink, 4, Bark, cap: false);
-        g.Blob(new Vector3(0, 2.7f, 0), new Vector3(1.7f, 1.3f, 1.7f), Crown, CrownLight, sides: 6);
+        g.Blob(FruitCrownAt, FruitCrownR, Crown, CrownLight, sides: FruitCrownSides);
         var fruit = Fruit[variant & 3];
-        for (int k = 0; k < 4; k++)
-        {
-            float a = k * 2.399f, r = 1.45f + 0.15f * (k % 2);
-            g.Cross(new Vector3(Mathf.Cos(a) * r, 2.3f + (k % 3) * 0.4f, Mathf.Sin(a) * r), 0.08f, 0.08f, fruit);
-        }
+        var (w, h) = FruitSize(variant);
+        foreach (var at in FruitSpots(variant)) g.Cross(at, w, h, fruit);
         g.Solid(new Vector3(0, 1.0f, 0), new Vector3(0.28f, 2.0f + Sink, 0.28f));
+    }
+
+    /// <summary>
+    /// Where a fruit tree's fruit hang (#3232): on the crown's own surface, never off it. Most on the lower two thirds of its
+    /// side band, the rest on the outer half of its underside a little below it. Each centre 0.4 of its width out from the
+    /// face (not the corner: a flat of the six-sided crown is cos 30° of the corner radius out): the fruit sits on the crown
+    /// and shows whole, where a centre inside left the quad facing the eye behind the leaves. A golden-angle spiral spreads them
+    /// round the tree and up it.
+    /// </summary>
+    internal static List<Vector3> FruitSpots(int variant)
+    {
+        var (w, h, n) = FruitKind[variant & 3];
+        var spots = new List<Vector3>(n);
+        float cy = FruitCrownAt.Y, R = FruitCrownR.X, ry = FruitCrownR.Y;
+        // Blob's rings: the lower one at -0.35 ry and 0.95 R, the upper one at +0.45 ry and 0.85 R, the bottom point at -ry
+        float yLow = cy - ry * 0.35f, yUp = cy + ry * 0.45f, yBottom = cy - ry;
+        float seg = Mathf.Tau / FruitCrownSides;
+        for (int k = 0; k < n; k++)
+        {
+            // a golden-angle spiral up the crown: the height by order, so it is never tied to the angle
+            float a = k * 2.39996f + variant * 0.7f;
+            float v = ((k + 0.5f) / n + variant * 0.29f) % 1f;
+            bool under = v >= 0.65f;
+            float y, corner; // the height and the crown's corner radius there
+            if (!under) { float f = v / 0.65f * 0.66f; y = yLow + (yUp - yLow) * f; corner = R * (0.95f - 0.10f * f); }
+            else { float s = (v - 0.65f) / 0.35f * 0.5f; y = yLow + (yBottom - yLow) * s; corner = R * 0.95f * (1 - s); }
+            float off = a - (Mathf.Floor(a / seg) + 0.5f) * seg;
+            float r = corner * Mathf.Cos(seg * 0.5f) / Mathf.Cos(off) + w * 0.4f;
+            spots.Add(new Vector3(Mathf.Cos(a) * r, under ? y - h * 0.4f : y, Mathf.Sin(a) * r));
+        }
+        return spots;
     }
 
     /// <summary>A laundry line: two T posts <paramref name="len"/> apart, three lines, washing pegged on them.</summary>

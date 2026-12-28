@@ -50,13 +50,22 @@ reference shots) does not get the pieces below.
 
 **E: free space.** It does not start, and stops before any step, while E: has less than 25 GB free (the staging takes about 4 GB).
 
-**Peaks.** It waits for the RAM a step needs: 12 GB for the leaf network (C4 grows to 11 GB when there is room; 12 so the PC
-never swaps, the user's ask), 2-6 GB for the rest. It logs each step's peak working set in `progress.log`.
+**Peaks.** It waits for the RAM a step needs: 8 GB for the leaf network, 2-6 GB for the rest. It logs each step's peak working
+set in `progress.log`.
 
-**C4 holds a test slot.** The leaf network takes one heavy-run slot of the machine's test guard (`guard_lock`, `tools/lib/guard.sh`)
-before its RAM wait, so other sessions' checks queue behind it instead of starting into its memory (`guard_run` is not used: its
-10,240 MB cap is below C4's peak). It lets the slot go when C4 ends, fails or waits out a game, and after 30 min in the slot
-without 12 GB free, then queues again. `bash tools/lib/guard.sh status` shows it as "street life rebuild C4".
+**C4: one block, workstation GC, both slots held (Dec 28).** Three tries were stopped by the RAM floor the night of Dec 28 (at
+2 blocks and server GC it reached 5-6.5 GB, and a 5-7 GB game took the other slot each time); the fourth took **34 min at
+4.2 GB peak**, the frames' working sets 1.2-2.5 GB. Run it this way, not with 11-12 GB and 4 blocks:
+- `--blocks-parallel 1` (`c4.blocks`): one block at a time was faster than any estimate for two.
+- Workstation GC through the environment (`c4.env`): `DOTNET_gcServer=0 DOTNET_gcConcurrent=0 DOTNET_GCConserveMemory=7`. The
+  environment wins over the `System.GC.Server: true` in the tool's runtimeconfig.json; check it by the thread count (server GC
+  starts one heap thread per core, C4 ran 9 threads on 16).
+- Under `ramstop.sh` (in `c4.env`, beside this runbook): it ends C4 before free RAM reaches the guard's floor (exit 76), and
+  run.sh then stops at C4; a rerun resumes there. C4 keeps nothing of a stopped run until #3219 is in.
+- **Both heavy slots held**: C4 takes one through run.sh (`guard_lock`, before its RAM wait; it lets go after 30 min in the slot
+  without the RAM, and queues again), and `holder.sh` (beside this runbook) takes the other *first*, so no game or check can start
+  into C4's memory. It lets go when `progress.log` shows C4's end, by hand (`touch hold4/release`), or at its deadline. Messages
+  asking the others to pause did not hold. `bash tools/lib/guard.sh status` shows both.
 
 ## Where it is built
 
@@ -78,7 +87,8 @@ without 12 GB free, then queues again. `bash tools/lib/guard.sh status` shows it
   the pictures, and `compare` rebuilt against its TerrainFormat. Main's later commits up to `3a96c05fb` touch no tool (#3079,
   #3100: the game only). A later merge that touches `tools/TerrainPreprocessor`, `tools/RoadGen` or `tools/TerrainFormat`
   means a `git checkout --detach origin/main` and a rebuild there (#3105, merged solids taking the largest building's record,
-  would be one). **Moved Dec 27 to `4c86a7c7f` (#3105 in), rebuilt.** The script runs at below-normal priority, waits for 6 GB of
+  would be one). **Moved Dec 27 to `4c86a7c7f` (#3105 in), then to `99ca12454` (#3142, #3153 in), rebuilt; `compare` self-test on B4
+  passes.** The script runs at below-normal priority, waits for 6 GB of
   free RAM before each step, and keeps `<step>.done` markers so that a restart resumes, as `rebuild2374/run.sh` does.
 - **Peak memory:** each step's peak working set is logged. Today's runs logged it only for the leaf stages; the script samples
   the step's process every 10 s.
@@ -127,6 +137,23 @@ With the addresses in (C3), and #3105's better records, they get windows, doors 
 115.1, filed as a garage, holding the doors of 115 and 117): a boarded barn without windows before, a **farmhouse row** after, a
 plastered dwelling with shuttered windows and a barn part with arched gates. Still a plain barn there: the addresses are missing.
 
+### #3142 and #3153: the size of the place, and old houses under a merged roof (expected changes)
+
+- **#3142, classes:** a small place's dense core is a village's. C2 logs `place size (#3141): ... N of M city cells under 3,500
+  dwellings within 1000 m read as villages`, and `run.sh` sums it. Expected on the whole map: **11,140 of 71,511 city
+  cells** (the rebuild of Dec 27 counted exactly that, on D:'s flat tiles and on the staged ones alike; #3142's 9,508 was
+  measured at 3,000 dwellings, before the threshold rose to 3,500). 0 means the register was not read (`--gwr` and `--settlement-tiles` must both be given).
+- **#3153, years:** a solid with standing dwellings from before 1919 under its roof, covering half of the register's footprint
+  there (35 % in a small place), takes the old house's year and period 8011. C2 logs `N kept old by a house from before 1919
+  under them`, and `run.sh` sums it. Over C's 13 r7 boxes, 157 of 18,973 solids (0.8 %): 76 in Valais, 49 in Geneva, 10 in
+  Hermance. Expected on the whole map: **several hundred, about 0.8 % of the solids**. 0 in Valais means the rule did not run.
+- **Looks, measured over those boxes' 312 leaves with the game at `99ca12454`:**
+  - #3153 against main: **0 lost, 44 gained**.
+  - B4 against the staged leaves: **about 2,400 regional looks lost**, and about 100 gained. That is wanted: the leaves now carry
+    the register's periods (#2775, #3042), and a house the register dates 1919 or later loses its old look.
+  - A game PR will keep periods of 1919-1945 old in villages. It changes the game, not the leaves, so the rebuild does not wait
+    for it. Check 4's Saillon and Gy pictures may show plainer houses than today: expected.
+
 ### The five signals (647 against 642)
 
 #2374's leaves gained five real OSM signals at 2496871/1119688, 2501839/1132906, 2509170/1142199, 2534857/1152770 and
@@ -163,7 +190,7 @@ the step can run while the user games or other sessions work. The gaming guard p
 | F5 | building ages | `TP --building-years --gwr $GWR --out $NEW` (#2785, see below): exact years as today, periods beside them | 2 min (Dec 25) | 0.2 GB | yes |
 | C2 | leaf buildings, town blocks, classes | `TP --cube-buildings --cube-out $CNEW --buildings-gdb <90 zips> --gwr $GWR --settlement-tiles $NEW --temp E:/…/gdb --cube-box $BOX` | about 10 min (Nov 5: 253 s for 2,547 leaves) | 3.7 GB | yes |
 | C3 | leaf addresses (section 13) | `TP --cube-addresses --cube-out $CNEW --gwr $GWR --cube-box $BOX` | about 2 min | small | yes |
-| C4 | leaf network | `TP --cube-network --cube-out $CNEW --cube-temp $CNEWT --osm $NEWT --block 8 --blocks-parallel 4` (block 8: at Carouge block 4 changed Roads in 5 of 11 leaves, never mix block sizes in one build; the number at once changes no byte, #2905) | **36 min** (Dec 25, whole region, 4 blocks, other sessions on the PC; `main` before #2905, one block at a time on the same inputs: 78 min over the 12 frames, 5.9 GB; earlier rebuilds: 69 min to 8 h 13) | 11.0 GB at its peak; holds a heavy-run test slot and starts at 12 GB free (see "C4 holds a test slot"), and starts fewer blocks at once when RAM is short | no: needs the RAM |
+| C4 | leaf network | `TP --cube-network --cube-out $CNEW --cube-temp $CNEWT --osm $NEWT --block 8 --blocks-parallel 1` (block 8: at Carouge block 4 changed Roads in 5 of 11 leaves, never mix block sizes in one build; the number at once changes no byte, #2905) | **34 min** (Dec 28, whole region, 1 block, workstation GC, both slots held; Dec 25, 4 blocks: 36 min; `main` before #2905, one block at a time on the same inputs: 78 min over the 12 frames, 5.9 GB; earlier rebuilds: 69 min to 8 h 13) | 4.2 GB at its peak (Dec 28; 11.0 GB at 4 blocks and server GC); holds both heavy-run test slots and starts at 8 GB free (see "C4: one block") | no: needs the RAM |
 | C5 | leaf cover network | `TP --cube-cover-network --cube-out $CNEW` | 6 min | small | yes |
 | C6 | leaf trees | `TP --cube-trees --cube-out $CNEW --tlm $GPKG` | 2.5-20 min | 1.7 GB | yes |
 | X1 | the names were read | the `official street names` line in C4's log | seconds | small | yes |
@@ -237,6 +264,28 @@ All of them run on the staging folders, with this build, at below-normal priorit
    - Without the download: `REL=E:/UnitSportSwitzerland/rebuild-street-v0294`, a worktree at the tag `v0.294.0` with the
      game built and imported (ready, Dec 25), run by Godot with `--path`. The same code; not the exported build.
    - **v0.294.0** (the latest, Dec 24) must load the new leaves: it skips sections 13 and 14 and SNAM.
+
+### The Dec 28 build against B4: what is proven and what is not
+
+`compare` against today's B4 leaves: `RESULT FAIL: 112 findings` (it prints only the first 40; the full list was printed by a copy,
+`E:/UnitSportSwitzerland/scratch/3181/full/compare-all.txt`). The coordinator accepted every one for the swap:
+- **Signals 647 -> 640** (the one total down over 1 %): proven no loss. By position (25 m) every live signal has a staged one and
+  the other way round; the seven fewer are split pairs merged. #2374's five signals are all kept, within 0-1 m.
+- **257 more solids in 9 leaves, 2 more leaves with new EGIDs, none lost:**
+  - South Geneva (Troinex/Bardonnex, 80 solids): **proven** from `swissbuildings3d_..._1301-33`, downloaded Dec 12, after B4's
+    buildings; every new solid lies in that file's extent and in no older file's (the files carry no EGID: C2 joins them from the
+    GWR by position, so the proof is by position).
+  - Ardon/Chamoson (144), north of Lausanne (13) and Valais 8096_8072 (2): **proven** box-edge leaves. Every new solid lies past
+    the box's line (E 2,588,000; N 1,163,000; N 1,108,000); B4's leaves were cut there, the staged ones are filled whole.
+- **4 EGIDs gone, 10 leaves with one or two solids of another size:** **proven no hole**: a solid of the same kind or height span stands
+  at each gone EGID's place (2.6-29 m off; Lausanne's annex 280020636 merged into its neighbour 300000595). **Not proven:** the
+  commit. Most likely #3105 (4c86a7c7f: GSTAT, the standing record a solid is told by) for the EGIDs; the small size changes were
+  not traced to a commit.
+- **Pedestrian phases 1,124 -> 1,222, crosswalk bars 5,441 -> 6,307:** 80 live pedestrian arms (with a stop line) and 205 live bars
+  have none within 10 m / 5 m on the staged side; not sorted by hand (#3205's class, no blocker).
+- **Name plates:** proven complete. 0 of today's 164,990 entrances (the region's `addr_*.adr`) are missing from the staged leaves'
+  own sections (178,598), by EGID, number and street name.
+- **Solids with another kind, storeys or year: 3,266** against about 2,400 expected: C2's 2,717 (#3105) and 441 (#3153), plus about 100.
 
 ## The swap and the way back
 

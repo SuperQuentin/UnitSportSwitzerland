@@ -102,7 +102,8 @@ public partial class LyricNetProbe : ChatProbe
         var raw = _raw.LastOrDefault();
         var lyrics = raw?["lyrics"].AsGodotDictionary();
         string keys = lyrics == null ? "" : string.Join(",", lyrics.Keys.Select(k => k.AsString()).Order(StringComparer.Ordinal));
-        Expect(keys == "kind,level,t0,t1", $"what arrived is the four arrays alone ({keys})");
+        Expect(keys == "kind,level,t0,t1,v", $"what arrived is the four arrays and the version ({keys})");
+        Expect(cd.Lyrics?.Version == LyricGate.Current, $"with the server's version ({cd.Lyrics?.Version})");
         Expect(raw != null && !Json.Stringify(raw).Contains(LyricCheck.Marker + "0"), "and no word");
         return line;
     }

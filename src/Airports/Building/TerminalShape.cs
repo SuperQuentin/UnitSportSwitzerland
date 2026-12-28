@@ -45,6 +45,19 @@ public sealed class TerminalShape
         return false;
     }
 
+    /// <summary>The stairs from its gates over the apron that have no bridge (#3177).</summary>
+    public IReadOnlyList<UnitSport.Airports.Bridges.BridgePlan> Stairs { get; init; } = [];
+
+    /// <summary>How the passengers of each stand's gate get there (#3102), by the stand's id; none where the plan stands by itself.</summary>
+    public IReadOnlyDictionary<string, UnitSport.Airports.People.GateWay> Ways { get; init; } = new Dictionary<string, UnitSport.Airports.People.GateWay>();
+    /// <summary>Whether one goes out onto the apron through a gate's door: it has leaves that slide aside, as the buses' doors have.</summary>
+    public bool Opens(int door)
+    {
+        if (Plan.Doors[door] is { Kind: DoorKind.Apron, To: TerminalDoor.Outside }) return true;
+        foreach (var g in Plan.Gates) if (g.Door == door && Ways.TryGetValue(g.Stand, out var way) && way.Way == UnitSport.Airports.People.ApronWay.Foot) return true;
+        return false;
+    }
+
     public IReadOnlyList<WallPiece> Walls { get; }
     public IReadOnlyList<TerminalTile> Tiles { get; }
     private readonly Dictionary<TerminalTile, List<WallPiece>> _wallsOf = [];

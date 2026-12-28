@@ -20,7 +20,12 @@ public enum CrowdAct : byte
 }
 
 /// <summary>What they have with them.</summary>
-public enum CrowdCarry : byte { None, Cabin, Case, Cart, LoadedCart }
+public enum CrowdCarry : byte
+{
+    None, Cabin, Case, Cart, LoadedCart,
+    /// <summary>A board with a name on it, held up by who waits for somebody (#3251).</summary>
+    Board,
+}
 
 /// <summary>From <see cref="T"/> until the next key somebody does this, moving straight to the next key's place.</summary>
 public struct CrowdKey

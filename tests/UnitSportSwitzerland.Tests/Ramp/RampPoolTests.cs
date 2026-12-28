@@ -95,6 +95,30 @@ public class RampPoolTests(ITestOutputHelper log)
         }
     }
 
+    /// <summary>The vehicles anybody may drive (#3163): at every airport, in nobody's way, and the same ones on a day without a flight.</summary>
+    [Theory, InlineData("LSGG"), InlineData("LSZH"), InlineData("CYXU"), InlineData("LSXX")]
+    public void SpareVehiclesStandWhereNobodyPlansAnything(string icao)
+    {
+        var a = Of(icao);
+        var spare = a.Pool.Spare;
+        log.WriteLine($"{icao}: {string.Join(", ", spare.Select(p => $"{p.Vehicle} {p.Pose.At.X:0} {p.Pose.At.Y:0} {p.Pose.Heading:0.00}"))}");
+        Assert.Equal(RampPool.SpareKinds.Order(), spare.Select(p => p.Vehicle).Order());
+        var kept = RampRows.Kept(a.Site);
+        var roads = new ServiceRoads(a.Site);
+        foreach (var p in spare)
+        {
+            foreach (var k in kept) Assert.False(k.Touches(p.Box, 0), $"{p} stands where aircraft are");
+            Assert.Null(roads.Hits(p.Box, RampKit.Of(p.Vehicle).Height, 0.5f));
+            Assert.True(roads.Quiet(p.Pose.At) && RampRows.Mapped(a.Site, p.Pose.At), $"{p} is off the apron");
+            foreach (var b in a.Buses.Parked.Concat(a.Pool.Places.Concat(spare.Where(o => o != p)).Select(o => o.Box))) Assert.False(b.Touches(p.Box, 0.5f), $"{p} in another");
+        }
+        // beside each other, not one here and one there
+        Assert.All(spare, p => Assert.Contains(spare, o => o != p && o.Pose.At.DistanceTo(p.Pose.At) < 12));
+        var quiet = RampPool.Of(new ServiceRoads(a.Site), [], a.Day, a.Gives, a.Bridges.Standing(), new ApronBuses(new ServiceRoads(a.Site), a.Bridges.BusDoors));
+        Assert.Equal(spare, quiet.Spare);
+        Assert.Empty(quiet.Places);
+    }
+
     [Theory, InlineData("LSGG"), InlineData("LSZH"), InlineData("CYXU"), InlineData("LSXX")]
     public void ThePoolFollowsTheBusiestHour(string icao)
     {
@@ -309,6 +333,40 @@ public class RampPoolTests(ITestOutputHelper log)
         Assert.True(could > 0 && have >= could * (icao == "LSXX" ? 0.75 : 0.85), $"{have} of {could}");
         Assert.True(near >= away.Count * 0.95, $"{near} of {away.Count}");
         Assert.True(could >= visits.Count * 0.75, $"{out_.Count} of {visits.Count} at stands no bus gets to");
+    }
+
+    /// <summary>Every system that loads the airports has its own copy of them: one search for them all (#3107), none for whoever lays the streets only, another for a network that differs.</summary>
+    [Fact]
+    public void TheWallsAreSearchedOnceForANetworksContent()
+    {
+        var site = FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000));
+        site.Name = "searched once";
+        string json = site.ToJson();
+        Assert.NotEmpty(TerminalPlace.Streets(AirportSite.FromJson(json)));
+        Assert.False(BusWalls.Asked(site));
+        var found = new IReadOnlyDictionary<string, List<BusWall>>[6];
+        Parallel.For(0, found.Length, i => found[i] = BusWalls.Of(AirportSite.FromJson(json)));
+        Assert.True(BusWalls.Asked(site));
+        Assert.All(found, f => Assert.Same(found[0], f));
+        site.Stands.RemoveAt(0);
+        Assert.NotSame(found[0], BusWalls.Of(site));
+    }
+
+    /// <summary>The streets that are laid while a network is read are those before the finished buildings.</summary>
+    [Theory, InlineData("LSZH"), InlineData("LSGG ground"), InlineData("CYXU ground")]
+    public void TheStreetsAreThoseOfTheBuildings(string icao)
+    {
+        AirportSite Own() => icao.EndsWith(" ground") ? PlannedTerminals.OwnSite(icao[..4]) : RampTests.Site(icao);
+        var all = TerminalPlace.Of(Own()).Where(p => p.Street != null).ToList();
+        var streets = TerminalPlace.Streets(Own());
+        Assert.NotEmpty(all);
+        Assert.Equal(all.Count, streets.Count);
+        foreach (var (p, (frame, street)) in all.Zip(streets))
+        {
+            Assert.Equal(p.Frame.Origin, frame.Origin);
+            Assert.Equal((p.Street!.Min, p.Street.Max), (street.Min, street.Max));
+            for (float t = 0; t <= 1; t += 0.1f) Assert.Equal(p.Street.Most(p.Street.Min.Lerp(p.Street.Max, t)), street.Most(p.Street.Min.Lerp(p.Street.Max, t)));
+        }
     }
 
     /// <summary>The walls buses get to are the same for everybody who asks, and an airport where nobody is driven has none.</summary>

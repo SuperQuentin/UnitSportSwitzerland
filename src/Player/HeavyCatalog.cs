@@ -15,7 +15,7 @@ namespace UnitSport.Player;
 /// numbered by their position here; <b>every later entry names its own</b> (<c>Kind = (RideKind)N</c>),
 /// so branches appending at the same time keep their numbers: 101 is the F-150 (#470), 102 and 103
 /// the farm tractor and the combine (#541), 104 the tipper and 105 the mixer (#613), 106 the Duro,
-/// 107 the G-Class and 108 the Trakker of the army (#714). A clash, or an unnamed entry past the
+/// 107 the G-Class and 108 the Trakker of the army (#714), 109 to 112 the airport's (#3163). A clash, or an unnamed entry past the
 /// fifth, throws at start-up.
 /// </para>
 ///
@@ -28,6 +28,9 @@ namespace UnitSport.Player;
 public static class HeavyCatalog
 {
     public const int First = 96, Last = 119;
+
+    /// <summary>The airport's own (#3163).</summary>
+    public const RideKind FireEngine = (RideKind)109, PloughLorry = (RideKind)110, BaggageTractor = (RideKind)111, FollowMeCar = (RideKind)112;
 
     // colours in sRGB, as every palette here
     private static readonly Color PostYellow = new(1.0f, 0.80f, 0.0f);
@@ -556,6 +559,142 @@ public static class HeavyCatalog
             Gears = new[] { 14.94f, 11.67f, 9.12f, 7.13f, 5.57f, 4.35f, 3.40f, 2.66f, 2.08f, 1.62f, 1.27f, 1.00f },
             Reverse = 13.0f, FinalDrive = 4.13f, ShiftTime = 0.5f,
             MaxSteer = 0.62f, Grip = 0.85f, LimiterKmh = 90f, Passengers = 12,
+        },
+
+        // ---- 109: an airport's crash tender (#3163) ----
+        new HeavySpec
+        {
+            Kind = FireEngine,
+            Label = "Airport crash tender 6x6",
+            Blurb = "6x6 crash tender, 700 hp, 39 t with 12,500 l of water aboard. Hold {destination} and the monitor on its roof sprays where you look: water puts a burning wreck out",
+            Class = HeavyClass.Airfield, Body = TruckBody.Monitor,
+            Look = new HeavyLook { Paint = new Color(0.8f, 0.1f, 0.08f) },
+            // after the big 6x6 tenders of the trade (Rosenbauer's Panther: 11.8 x 3.0 m, some 39 t, 120 km/h, 0-80 km/h in
+            // about half a minute). Assumed: 24.5 t empty and 14.5 t of water and foam, the centres of mass, the axles where the
+            // ramp's model has them, 475/90R20 for its 24R21, the 16 l diesel's torque curve, a six-speed converter box with
+            // the axle ratio that gives 120 km/h near the governor, an engine brake.
+            Sections = new[]
+            {
+                new SectionSpec
+                {
+                    Name = "tender", Length = 11.8f, Width = 2.9f, Height = 3.6f, Mass = 24500f, CgAt = 6.7f, CgHeight = 1.4f,
+                    Axles = new[]
+                    {
+                        new AxleSpec(3.5f, 0, Steer: 1f, Driven: true, Tyre: "475/90R20"),
+                        new AxleSpec(8.1f, 1, Driven: true, Tyre: "475/90R20"),
+                        new AxleSpec(9.7f, 1, Driven: true, Tyre: "475/90R20"),
+                    },
+                    DragArea = 7.4f, Track = 2.44f,
+                    PayloadMax = 14500f, PayloadAt = 7.4f, PayloadHeight = 2.1f,
+                },
+            },
+            PeakKw = 515f, PeakRpm = 1800f, IdleRpm = 600f, Redline = 2150f,
+            Torque = new (float, float)[] { (600f, 1500f), (900f, 2900f), (1100f, 3150f), (1500f, 3150f), (1800f, 2732f), (2000f, 2300f), (2150f, 1700f) },
+            EngineBrakeNm = 1400f, RetarderNm = 3000f, RetarderKw = 400f, StallRpm = 1800f,
+            Box = Transmission.TorqueConverter,
+            Gears = new[] { 4.70f, 2.21f, 1.53f, 1.00f, 0.76f, 0.67f },
+            Reverse = 5.55f, FinalDrive = 6.1f, ShiftTime = 0.3f,
+            MaxSteer = 0.62f, Grip = 0.85f, BrakeDecel = 6.5f, LimiterKmh = 120f, Passengers = 2,
+        },
+
+        // ---- 110: a runway plough (#3163) ----
+        new HeavySpec
+        {
+            Kind = PloughLorry,
+            Label = "Runway plough 6x6",
+            Blurb = "6x6 lorry with a 6 m blade, a brush behind it and salt in its hopper, 428 hp. {destination} puts the blade down and lifts it",
+            Class = HeavyClass.Airfield, Body = TruckBody.Blade,
+            Look = new HeavyLook { Paint = new Color(1f, 0.5f, 0.06f) },
+            // after a three-axle Mercedes-Benz Arocs with a runway blade: 315 kW and 2,100 N·m from 10.7 l, a 12-speed
+            // automated box. Assumed: 15 t empty with the blade (its 1.4 t hang out in front), 8 t of salt and brine, the
+            // centres of mass, the torque between the known points, the axle ratio.
+            Sections = new[]
+            {
+                new SectionSpec
+                {
+                    Name = "plough", Length = 8.8f, Width = 2.5f, Height = 2.95f, Mass = 15000f, CgAt = 3.9f, CgHeight = 1.25f,
+                    Axles = new[]
+                    {
+                        new AxleSpec(1.4f, 0, Steer: 1f, Driven: true, Tyre: "315/70R22.5"),
+                        new AxleSpec(5.35f, 1, Driven: true, Twin: true, Tyre: "315/70R22.5"),
+                        new AxleSpec(6.65f, 1, Driven: true, Twin: true, Tyre: "315/70R22.5"),
+                    },
+                    DragArea = 7.5f, Track = 2.05f,
+                    PayloadMax = 8000f, PayloadAt = 6.1f, PayloadHeight = 1.9f,
+                },
+            },
+            PeakKw = 315f, PeakRpm = 1600f, IdleRpm = 560f, Redline = 2100f,
+            Torque = new (float, float)[] { (560f, 1100f), (800f, 1800f), (1100f, 2100f), (1300f, 2080f), (1600f, 1880f), (1800f, 1600f), (2100f, 1000f) },
+            EngineBrakeNm = 1500f,
+            Gears = new[] { 14.93f, 11.64f, 9.02f, 7.04f, 5.64f, 4.40f, 3.39f, 2.65f, 2.05f, 1.60f, 1.28f, 1.00f },
+            Reverse = 13.2f, FinalDrive = 3.9f, ShiftTime = 0.45f,
+            MaxSteer = 0.7f, Grip = 0.85f, LimiterKmh = 89f, Passengers = 2,
+        },
+
+        // ---- 111: a baggage tractor (#3163) ----
+        new HeavySpec
+        {
+            Kind = BaggageTractor,
+            Label = "Baggage tractor",
+            Blurb = "Diesel tow tractor of the apron, 65 hp, 3.6 t of ballast on four small wheels, open under its roof, 25 km/h",
+            Class = HeavyClass.Airfield,
+            Look = new HeavyLook { Paint = White },
+            // after TLD's JST: a 3.3 l diesel of 48.5 kW at 2,600 rpm, some 25 kN at the drawbar, which its weight has to
+            // hold. Assumed: 3.6 t, a three-speed converter box, 25 km/h, the axles where the ramp's model has them.
+            Sections = new[]
+            {
+                new SectionSpec
+                {
+                    Name = "tractor", Length = 3.0f, Width = 1.6f, Height = 1.95f, Mass = 3600f, CgAt = 1.55f, CgHeight = 0.6f,
+                    Axles = new[]
+                    {
+                        new AxleSpec(0.68f, 0, Steer: 1f, Tyre: "180/75R13"),
+                        new AxleSpec(2.3f, 1, Driven: true, Tyre: "225/75R15"),
+                    },
+                    DragArea = 1.9f, Track = 1.26f,
+                    PayloadMax = 100f, PayloadAt = 1.7f, PayloadHeight = 0.9f,
+                },
+            },
+            PeakKw = 48.5f, PeakRpm = 2600f, IdleRpm = 800f, Redline = 2800f,
+            Torque = new (float, float)[] { (800f, 160f), (1200f, 200f), (1600f, 213f), (2000f, 203f), (2600f, 178f), (2800f, 130f) },
+            EngineBrakeNm = 60f, EngineInertia = 0.35f, StallRpm = 1900f, AirBrakes = false,
+            Box = Transmission.TorqueConverter,
+            Gears = new[] { 3.4f, 1.8f, 1.00f },
+            Reverse = 3.4f, FinalDrive = 13.0f, ShiftTime = 0.3f,
+            MaxSteer = 0.8f, Grip = 0.85f, BrakeDecel = 5.0f, LimiterKmh = 25f, Passengers = 2,
+        },
+
+        // ---- 112: a follow-me car (#3163) ----
+        new HeavySpec
+        {
+            Kind = FollowMeCar,
+            Label = "Follow-me car",
+            Blurb = "Yellow pickup of the marshallers, 2.8 l turbodiesel, 204 hp, 4x4, FOLLOW ME on the board over its bed",
+            Class = HeavyClass.Airfield,
+            Look = new HeavyLook { Paint = new Color(0.96f, 0.76f, 0.14f) },
+            // after a mid-size pickup (Toyota Hilux 2.8 D-4D: 150 kW at 3,000-3,400 rpm, 500 N·m at 1,600-2,800, a six-speed
+            // automatic 3.60..0.58, 175 km/h). Assumed: 2.2 t with the board, whose drag holds it to 160 km/h.
+            Sections = new[]
+            {
+                new SectionSpec
+                {
+                    Name = "pickup", Length = 5.2f, Width = 1.8f, Height = 2.15f, Mass = 2200f, CgAt = 2.3f, CgHeight = 0.72f,
+                    Axles = new[]
+                    {
+                        new AxleSpec(1.0f, 0, Steer: 1f, Driven: true, Tyre: "265/70R17"),
+                        new AxleSpec(4.0f, 1, Driven: true, Tyre: "265/70R17"),
+                    },
+                    DragArea = 1.9f, Track = 1.63f,
+                    PayloadMax = 600f, PayloadAt = 4.2f, PayloadHeight = 1.1f,
+                },
+            },
+            PeakKw = 150f, PeakRpm = 3000f, IdleRpm = 750f, Redline = 4400f,
+            Torque = new (float, float)[] { (750f, 200f), (1200f, 380f), (1600f, 500f), (2800f, 500f), (3400f, 421f), (4000f, 310f), (4400f, 220f) },
+            EngineBrakeNm = 80f, EngineInertia = 0.3f, StallRpm = 2100f, AirBrakes = false,
+            Box = Transmission.TorqueConverter,
+            Gears = new[] { 3.60f, 2.09f, 1.49f, 1.00f, 0.69f, 0.58f },
+            Reverse = 3.73f, FinalDrive = 3.9f, ShiftTime = 0.25f,
+            MaxSteer = 0.6f, Grip = 0.92f, BrakeDecel = 8.5f, LimiterKmh = 160f, Passengers = 2,
         },
     });
 

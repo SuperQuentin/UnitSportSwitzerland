@@ -162,6 +162,16 @@ public static partial class TileRewriter
                     && SignalPlan.Turn(armsHere, a.Arm, k) == turn, -1);
                 return jp.Arms.FirstOrDefault(x => x.Arm == k);
             }
+            // (#3201) the two legs of one loop: an arm whose street comes back to this junction as another of its arms, or whose
+            // street ends at the same node as another's (a drive joining the loop, or a loop with its own far end)
+            // (two-way streets only: a divided road's halves meeting again, a slip road, keep their gore)
+            var walks = jp.Arms.ToDictionary(a => a.Arm, a => net.Links[a.LinkId].Tag is Source { Segment: var seg }
+                && seg.Attributes.OneWay == 0 && (seg.Flags & RoadFlags.Divided) == 0 ? LoopsBackAs(net, junction, a.LinkId, a.AtEnd) : null);
+            foreach (var a in jp.Arms)
+                if (walks[a.Arm] is { } w
+                    && jp.Arms.FirstOrDefault(x => x.Arm != a.Arm && (w.Home ? x.LinkId == w.Link && x.AtEnd == w.AtEnd
+                        : walks[x.Arm] is { Home: false } v && v.Node == w.Node && v.Link != w.Link)) is { } partner)
+                    a.LoopPartner = partner.Arm;
             // an exit leaving within 30 degrees of the approach's own way out: its twin carriageway, back the way it came
             static bool UTurn(double approachOut, double exitOut) => Math.Abs(Math.IEEERemainder(exitOut - approachOut, 2 * Math.PI)) < Math.PI / 6;
             foreach (var a in jp.Arms)
@@ -335,6 +345,7 @@ public static partial class TileRewriter
                         if (na + nf + StreetSpare <= street) a.Reach = Math.Max(a.Reach, street - nf - StreetSpare * 0.5);
                     }
         }
+        double? FinalMouth(ArmPlan x) => planOf0.TryGetValue(x, out var px) ? px.Core?.Mouths.FirstOrDefault(m => m.Arm == x.Arm)?.Station : null;
         // 7. each arm's transition from its mouth out (step 4), one for both ends where the street between is too short for two;
         // the street runs on past nodes where only two car roads meet
         foreach (var a in plans.SelectMany(p => p.Arms))
@@ -343,7 +354,14 @@ public static partial class TileRewriter
             foreach (var (link, _) in a.StreetOn)
                 on += net.Links[link].Alignment is { IsEmpty: false } al ? al.Length : PolylineLength(net.Links[link].Centreline);
             a.FarArm = a.StreetOn.Count > 0 ? byEnd.GetValueOrDefault((a.StreetOn[^1].Link, !a.StreetOn[^1].AtEnd)) : Far(a);
-            a.TransitionRoom = Math.Max(0, a.Length + on - (a.StreetOn.Count > 0 ? a.FarArm?.MouthShift ?? 0 : 0));
+            // (#2998) the street between the final mouths, as the writer trims it to them: from the links' own length and each
+            // core's mouth station, not today's trims (where they overlap, the roads stage's piece is not what lies between them:
+            // London link 1614 was planned 20.80 m, its mouths 13.65 m apart), nor the second pass's mouths (the final core moves
+            // them: a street of 24 m between two lit crossroads was planned 3.92 m, written over 1.10 m)
+            double length = (net.Links[a.LinkId].Alignment is { IsEmpty: false } own ? own.Length : PolylineLength(net.Links[a.LinkId].Centreline)) + on;
+            a.TransitionRoom = FinalMouth(a) is { } mouthHere && a.FarArm is { } farArm && FinalMouth(farArm) is { } mouthThere
+                ? Math.Max(0, length - mouthHere - mouthThere)
+                : Math.Max(0, a.Length + on - (a.StreetOn.Count > 0 ? a.FarArm?.MouthShift ?? 0 : 0) - a.MouthDrift - (a.FarArm?.MouthDrift ?? 0));
         }
         TransitionPlanner.PlanAll(plans);
         if (capped is not null)
@@ -545,8 +563,41 @@ public static partial class TileRewriter
     public static int MergesTooLarge;
     /// <summary>Failing cores whose plain core paves far more than today's caps to the same mouths: written, counted (#3019).</summary>
     public static int FallbacksLarge;
+    /// <summary>
+    /// Merged junctions whose core failed its checks and whose plain core would pave far more than today's caps to the same mouths:
+    /// taken apart, their members planned alone (#3197).
+    /// </summary>
+    public static int MergesWrittenTooLarge;
+    /// <summary>Why such a merge is not written (#3197).</summary>
+    public const string MergedSlab = "its plain core paves far more than today's caps";
+
+    /// <summary>
+    /// Whether a failing core's plain core, run out to its mouths, paves far more than today's caps to the same mouths (#3019),
+    /// where the profile guards against slabs.
+    /// </summary>
+    public static bool PlainSlab(JunctionPlan jp, double plainArea) =>
+        jp.SlabGuards && jp.OldAreaToMouths > 0 && PavesFarMore(plainArea, jp.OldAreaToMouths);
+
+    /// <summary>
+    /// (#3197) Whether a failing junction with that plain core is taken apart instead of written: a merged one, not a ring. Rule 2
+    /// (<c>Oversized</c>) bounds the merged core as planned, and this one failed its checks: a slab across a London block,
+    /// 2,900 m² over a 93 m drive where today's caps paved 604. Its members are planned alone (<c>Refused</c>).
+    /// </summary>
+    public static bool TakenApart(JunctionPlan jp, double plainArea) => jp.Merged is { Ring: null } && PlainSlab(jp, plainArea);
+
+    /// <summary>Gores in written cores where the profile guards against slabs, and of them those between a loop's two legs (#3201).</summary>
+    public static int GoresWritten, LoopGoresWritten;
     /// <summary>Cores failing their checks when written (a ring as laid, any other plain or as today's cap): a count (#3019).</summary>
     public static int FailingWritten;
+
+    /// <summary>
+    /// Transitions written over less street than they were planned for, by more than <see cref="Layout.TransitionPlanner.MouthTolerance"/>
+    /// (#2998): their far end would lie in the street's middle, not on its mouth. Since the process started.
+    /// </summary>
+    public static int TransitionsWrittenShort;
+
+    /// <summary>Joined transitions with no street left between their two mouths (#2998): the mouths meet, one junction (#3017).</summary>
+    public static int MouthsMeeting;
 
     /// <summary>Arms held at their mapped crossing whose crosswalk was then drawn elsewhere (#2930): a check, none expected.</summary>
     public static int ClaimsMoved;
@@ -782,6 +833,33 @@ public static partial class TileRewriter
     }
 
     /// <summary>
+    /// (#3201) Where the street of the arm on <paramref name="linkId"/> (its junction end <paramref name="atEnd"/>) ends, through
+    /// nodes with two car roads only: the node, the link it arrives on and that link's end there as an arm would name it, and
+    /// whether the node is <paramref name="junction"/>'s own (the street came back). Null where it runs off the network.
+    /// </summary>
+    private static (int Node, int Link, bool AtEnd, bool Home)? LoopsBackAs(RoadNetwork net, Junctions.Junction junction, int linkId, bool atEnd)
+    {
+        var seen = new HashSet<int> { linkId };
+        int link = linkId;
+        bool end = atEnd;
+        for (int step = 0; step < 200; step++)
+        {
+            var l = net.Links[link];
+            int node = end ? l.StartNode : l.EndNode;
+            if (node < 0 || node >= net.Nodes.Count) return null;
+            if (junction.Holds(node)) return (node, link, !end, true);
+            var cars = net.Nodes[node].Approaches.Where(a => InfoOf(net.Links[a.LinkId]) is { } info && PriorityPlanner.IsCarRoad(info.Class)).ToList();
+            if (cars.Count != 2) return (node, link, !end, false);
+            var here = end ? LinkEnd.Start : LinkEnd.End;
+            var next = cars.FirstOrDefault(a => a.LinkId != link || a.End != here);
+            if (!seen.Add(next.LinkId)) return null;
+            link = next.LinkId;
+            end = next.End == LinkEnd.End;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// The links a street runs on past an arm's own link, junction side first (#818: a transition may run on there): on through
     /// every node where only two car roads meet (TLM splits a street wherever an attribute changes, or a path joins), up to
     /// <see cref="StreetOnMost"/> m, each with whether the junction side is its last point; and their length.
@@ -977,7 +1055,7 @@ public static partial class TileRewriter
     /// exit to this pocket, the pocket opening out of the hatch over <see cref="TurnEntry"/>. A pocket no size fits is dropped
     /// ("street too short"), unless OSM's lanes ask for it: then its shortest size, however long the street.
     /// </summary>
-    private static void Lengths(JunctionPlan jp, Func<ArmPlan, ArmPlan?> far)
+    public static void Lengths(JunctionPlan jp, Func<ArmPlan, ArmPlan?> far)
     {
         foreach (var a in jp.Arms)
         {
@@ -996,8 +1074,12 @@ public static partial class TileRewriter
                 double merged = Math.Min(inner.Sizes[0].Storage, a.Length - TurnEntry - TurnMinHatch);
                 if (inners.Count == 0 && exitBeyond && merged >= inner.Sizes[^1].Storage)
                 {
-                    // one strip mouth to mouth (2+1 kept): no taper, the pocket opens out of the exit's hatch
+                    // one strip mouth to mouth (2+1 kept): no taper, the pocket opens out of the exit's hatch; the rule's shorter
+                    // storages after it, so that the fit shortens it before it drops it (#3157: a street run on to 64 m wanted 40 m,
+                    // the room narrowed at 30 m, and with one size to try the pocket was dropped)
                     inners.Add((0, merged));
+                    foreach (var z in inner.Sizes)
+                        if (z.Storage < merged) inners.Add((0, z.Storage));
                     a.MergedWith = other;
                     a.Steps.Add(FormattableString.Invariant($"merged with the exit beyond (#325), storage {merged:F0} m"));
                 }

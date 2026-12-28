@@ -28,6 +28,18 @@ public sealed class BuildingExtractor
 
     /// <summary>The solids another record speaks for (<see cref="SolidRecord"/>, #3104): the EGID they carry to that record's.</summary>
     private readonly Dictionary<uint, uint> _spokenFor = new();
+
+    /// <summary>The solids an old house stands under (<see cref="SolidRecord.OldestUnder"/>, #3151): their period is the first one.</summary>
+    private readonly HashSet<uint> _oldUnder = new();
+
+    /// <summary>The solids a house from before 1919 under their roof made old (#3151; the log).</summary>
+    public int MadeOld { get; private set; }
+
+    /// <summary>Whether an LV95 point is in a small place (<see cref="SolidRecord.OldShareSmallPlace"/>); null: every place is a town's.</summary>
+    public Func<double, double, bool>? SmallPlace { get; set; }
+
+    /// <summary>Where each solid with an old house under it is written, one CSV row (solid, record, old house, E, N, share, box area, year, period, made old); null: nowhere.</summary>
+    public TextWriter? OldUnderLog { get; set; }
     public int SpokenFor { get; private set; }
 
     /// <summary>
@@ -154,7 +166,7 @@ public sealed class BuildingExtractor
 
     /// <summary>The periods of <paramref name="buildings"/> (#2775, <see cref="BuildingTile.Periods"/>); null without the GWR.</summary>
     public Dictionary<uint, ushort>? PeriodsOf(IEnumerable<Building> buildings) =>
-        RegisterYears ? BuildingYears.PeriodsOf(buildings, egid => _periods.GetValueOrDefault(_spokenFor.GetValueOrDefault(egid, egid))) : null;
+        RegisterYears ? BuildingYears.PeriodsOf(buildings, egid => _oldUnder.Contains(egid) ? SolidRecord.OldPeriod : _periods.GetValueOrDefault(_spokenFor.GetValueOrDefault(egid, egid))) : null;
     public int Matched { get; private set; }
     public int Total { get; private set; }
 
@@ -204,9 +216,14 @@ public sealed class BuildingExtractor
         foreach (var (objektart, rings) in _solids(minE, minN, maxE, maxN))
             if (rings.Count > 0)
                 AddBuilding(space, result, objektart, rings);
+        // a solid on two overlapping sheets came out twice (SolidTwins)
+        foreach (var list in result.Values) Twins += SolidTwins.Drop(list);
 
         return result;
     }
+
+    /// <summary>Solids dropped as another solid read again from an overlapping sheet (<see cref="SolidTwins"/>).</summary>
+    public int Twins { get; private set; }
 
     public int StrayFaces { get; private set; }
     public int StrayBuildings { get; private set; }
@@ -282,6 +299,21 @@ public sealed class BuildingExtractor
             SpokenFor++;
             _spokenFor[match.Egid] = says.Egid;
         }
+        // an old house under the roof keeps the solid old (#3151): its year (or none) and the first period, whatever newer record
+        // speaks for the solid's kind and storeys
+        int? year = says?.Year;
+        bool saysOld = year is > 1 and < SolidRecord.OldBefore || year is null or 0 && _periods.GetValueOrDefault(says?.Egid ?? 0) == SolidRecord.OldPeriod;
+        if (match != null && !saysOld && SolidRecord.OldestUnder(rings.ConvertAll(r => r.Xyz), near, egid => _periods.GetValueOrDefault(egid), out var share) is { } old)
+        {
+            bool made = share >= (SmallPlace?.Invoke(cE, cN) == true ? SolidRecord.OldShareSmallPlace : SolidRecord.OldShare);
+            OldUnderLog?.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{match.Egid},{says?.Egid},{old.Egid},{cE:F0},{cN:F0},{share:F3},{(maxE - minE) * (maxN - minN):F0},{says?.Year},{_periods.GetValueOrDefault(says?.Egid ?? 0)},{(made ? 1 : 0)}"));
+            if (made)
+            {
+                year = old.Year is > 1 ? old.Year : null;
+                if (_oldUnder.Add(match.Egid)) MadeOld++;
+            }
+        }
         // counted here, not per query row: the batch bbox also returns buildings owned by
         // tiles in other batches, which are skipped above and must not dilute the match rate
         Total++;
@@ -350,7 +382,7 @@ public sealed class BuildingExtractor
         {
             Kind = BuildingFormat.Classify(objektart, says?.Gklas, says?.Dwellings),
             Egid = match?.Egid ?? 0,
-            YearBuilt = (ushort)Math.Clamp(says?.Year ?? 0, 0, ushort.MaxValue),
+            YearBuilt = (ushort)Math.Clamp(year ?? 0, 0, ushort.MaxValue),
             Floors = (byte)Math.Clamp(says?.Floors ?? 0, 0, 255),
             MinY = lowY,
             MaxY = highY,

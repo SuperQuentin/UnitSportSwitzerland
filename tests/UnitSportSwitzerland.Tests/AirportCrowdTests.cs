@@ -22,10 +22,11 @@ public class AirportCrowdTests(ITestOutputHelper log)
 
     public static IEnumerable<object[]> Terminals() => Made.Keys.Select(n => new object[] { n });
 
-    private static FlightPlanBook Book(string name, TerminalPlan plan)
+    private static FlightPlanBook Book(string name, TerminalPlan plan, bool byRule = false)
     {
         var library = new FlightLibrary(FlightLibrary.Recorded(Assembly.GetExecutingAssembly()));
         var airport = library.FindAirport(name[..3])!;
+        if (byRule) airport = airport with { Icao = "LSXX", Iata = "XXX" };
         int desks = plan.Anchors.Count(a => a.Kind is AnchorKind.Desk or AnchorKind.BagDrop), belts = plan.Of(AnchorKind.Belt).Count();
         library.SetSite(airport, name == "yxu" ? "America/Toronto" : "Europe/Zurich", new AirportFacilities(
             [.. plan.Gates.Select(g => new StandSpot(g.Stand, g.Seats > 200 ? StandSize.E : StandSize.C, g.Contact, plan.Key, [g.Ref]))],
@@ -34,8 +35,9 @@ public class AirportCrowdTests(ITestOutputHelper log)
     }
 
     /// <summary>The flights a part of the day that ends then is worked out from.</summary>
-    private static List<CrowdFlight> Flights(FlightPlanBook book, TerminalPlan plan, int to) =>
-        [.. book.Between(Day.AddHours(-CrowdPlan.HoursBefore), Day.AddMilliseconds(to).AddHours(CrowdPlan.HoursAfter)).Select(f => CrowdFlight.Of(f, plan, Day)).OfType<CrowdFlight>()];
+    private static List<CrowdFlight> Flights(FlightPlanBook book, TerminalPlan plan, int to, int later = 0, bool waits = true) =>
+        [.. book.Between(Day.AddHours(-CrowdPlan.HoursBefore), Day.AddMilliseconds(to).AddHours(CrowdPlan.HoursAfter))
+            .Select(f => CrowdFlight.Of(f, plan, Day, _ => later, waits && f is { Arrives: false, Turn: { } t } ? book.Find(t, f.Blocks) : null)).OfType<CrowdFlight>()];
 
     private static CrowdPlan Crowd(string name, CrowdPlaces places, FlightPlanBook book, double from, double to) =>
         CrowdPlan.Of(places, Flights(book, Made[name].Value.Plan, (int)(to * Hour)), (int)(from * Hour), (int)(to * Hour));
@@ -44,6 +46,15 @@ public class AirportCrowdTests(ITestOutputHelper log)
     {
         var (plan, places) = Made[name].Value;
         return (plan, places, Crowd(name, places, Book(name, plan), from, to));
+    }
+
+    internal static List<CrowdFlight> FlightsOf(string name, double to) => Flights(Book(name, Made[name].Value.Plan), Made[name].Value.Plan, (int)(to * Hour));
+
+    /// <summary>Who goes through its gates if all are walked from (<see cref="GateWay.Later"/>), and if none waits for those who came. With flights made by rule: those turn round in as little as 35 min.</summary>
+    internal static BridgeWalker[] Afoot(string name, double from, double to, int later, bool waits)
+    {
+        var (plan, places) = Made[name].Value;
+        return CrowdPlan.Of(places, Flights(Book(name, plan, byRule: true), plan, (int)(to * Hour), later, waits), (int)(from * Hour), (int)(to * Hour)).Walkers;
     }
 
     [Theory]

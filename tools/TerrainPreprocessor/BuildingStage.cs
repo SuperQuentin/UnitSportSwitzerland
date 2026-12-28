@@ -77,9 +77,10 @@ public static class BuildingStage
         double pct = extractor.Total == 0 ? 0 : 100.0 * extractor.Matched / extractor.Total;
         Console.WriteLine($"Buildings written: {count} across {result.Count(kv => kv.Value.Count > 0)} tiles, " +
                           $"{totalTris:N0} triangles in {sw.Elapsed.TotalSeconds:F1}s");
-        Console.WriteLine($"  cadastre matched: {extractor.Matched}/{extractor.Total} ({pct:F0}%), {extractor.SpokenFor} told by a larger building in them, " +
+        Console.WriteLine($"  cadastre matched: {extractor.Matched}/{extractor.Total} ({pct:F0}%), {extractor.SpokenFor} told by a larger building in them, {extractor.MadeOld} kept old by a house from before 1919 under them, " +
                           $"year known {withYear}, floors known {withFloors}");
         Console.WriteLine($"  re-seated on terrain: {extractor.Reseated} buildings, max shift {extractor.MaxLift:F1} m");
+        Console.WriteLine($"  solids read twice (overlapping sheets) dropped: {extractor.Twins}");
         if (extractor.StrayBuildings > 0)
             Console.WriteLine($"  stray faces dropped: {extractor.StrayFaces} from {extractor.StrayBuildings} buildings");
         Console.WriteLine("  by kind: " + string.Join(", ", byKind.Select(kv => $"{kv.Key}={kv.Value}")));

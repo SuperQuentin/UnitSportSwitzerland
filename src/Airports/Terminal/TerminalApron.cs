@@ -22,8 +22,8 @@ public sealed class TerminalApron
     public const float Under = 0.05f;
     /// <summary>A step the ground takes up by itself.</summary>
     private const float Level = 0.5f;
-    /// <summary>A gate this far over or under the ground outside is a bridge's.</summary>
-    private const float OnFoot = 2.5f;
+    /// <summary>A gate this far over or under the ground outside is a bridge's; before one nearer to it the ground is laid level with its floor.</summary>
+    internal const float OnFoot = 2.5f;
 
     /// <summary>A stretch of slab, or of wall going down to lower ground: the wall's two ends, outward, and the heights there.</summary>
     public readonly record struct Strip(Vector2 A, Vector2 B, Vector2 OutA, Vector2 OutB);
@@ -45,6 +45,21 @@ public sealed class TerminalApron
         }
         foreach (var r in plan.Rim) _highest = Math.Max(_highest, r.Y);
         foreach (var d in _doors) _highest = Math.Max(_highest, d.Y);
+    }
+
+    /// <summary>Whether a door leads out onto the apron itself: a gate of the floor that is on its ground, or so near that the ground comes up to it.</summary>
+    public static bool WalksOut(TerminalPlan plan, int door)
+    {
+        var d = plan.Doors[door];
+        return d.To == TerminalDoor.Outside && d.Kind is (DoorKind.Gate or DoorKind.Apron) && MathF.Abs(plan.Levels[d.Level].Y - Before(plan, door)) < OnFoot;
+    }
+
+    /// <summary>The apron before a door, over the ground floor, m.</summary>
+    public static float Before(TerminalPlan plan, int door)
+    {
+        float ground = plan.Levels[plan.ApronLevel].Y, best = 20;
+        foreach (var r in plan.Rim) if (r.At.DistanceTo(plan.Doors[door].At) is var off && off < best) (best, ground) = (off, r.Y);
+        return ground;
     }
 
     /// <summary>The ground outside, by the nearest stretch of wall; 0 in a courtyard and where nobody knows it.</summary>

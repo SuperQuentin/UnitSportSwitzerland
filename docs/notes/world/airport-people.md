@@ -18,6 +18,23 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 - **`CrowdPlaces`**: the plan's queues, servers, seats, shops, belts and flows, once per terminal. A **flow** is a distance field over
   `TerminalWalk`'s grid to one goal, through the plan's one-way doors, so a passenger who landed cannot cross back airside. Queueing people
   use the desks' own flow (`ToDesks`): the others go round the lines.
+- **A way to a place needs a flow into it** (#3196). `Way(flow, from, to)` joins two ways along one flow and walks the second one back; if they only meet
+  beyond a one-way door it is null. By an exit's flow most belts had none, and over half of who landed at Geneva and Zurich left without their bag.
+  So each belt has its own (`CrowdBelt.FlowId`; Geneva's 8: 6 MB, 0.1 s on the worker), and a third and fourth row (`Behind`) for a full one.
+  `CrowdPlan.WithoutBag` counts who leaves without; `AirportBeltTests` keeps it at 0.
+- **Before security** (#3224): some go to a check-in machine, on another floor the nearest to where they come up (`Kiosk`); one party in twenty buys at the
+  ticket office (`Buy`: one at the desk, theirs beside); who is early sits (`LandSeats`, on their own floor: no way leads back down).
+- **Rooms on another floor** (#3228): `Way` cannot walk back over stairs, so a gallery or the hall below had no visitor, without a word. `Aside` tries the
+  flow, then one of up to 8 flows into such floors (`Comes` makes them, only where one can walk there). `Unvisited()` names the rooms left out;
+  `AirportPlacesReachedTests` lets none pass but those only who lands goes by. Trolleys are put back at the stands on the street's floor.
+- **The arrivals hall** (#3251): 16 parties in a hundred that land are met (`Meeter`). Who meets them comes from the street 3 to 10 min before the flight's first bag, stands at one of
+  up to 20 places before the door out of customs (`Meetings`: facing it, 1.3 m off every way from there to the street, room for a party in front), three in ten with a name board;
+  who comes first waits for the others, then all go out together. A party that was out sooner does not wait. 18 in a hundred of the others use a toilet, a shop or food their
+  way passes (`WayVisits`: at most 70 m further than straight out, else the nearest of each kind), not with a trolley.
+- **A place at a thing is on its side of the wall** (`SameSide`, `TerminalWalk.Walled`: a door is a gap). A bench or stand at a wall has its back row in the room
+  behind; free floor there is not enough: they went through the wall to sit, and brought trolleys into a bar. Only a picture showed it.
+- **When a counter has somebody is `StaffHours`**, from plan and flights alone, so a server, which has no crowd, asks the same for its guards: a gate's
+  desk from 18 min before boarding, one officer a customs hall while flights through the passports come in. Every ticket and rental desk has a clerk.
 - **`CrowdTrack`**: a person's or a bag's day as legs; `At(t, ref hint, out pose)` gives place, heading, act and what they carry, at any
   moment, without the moments before.
 - **Neighbours do not look alike** (`CrowdPerson.Look`, 18 of them; 5 pairs in 3 679, one in 18 by chance): a passenger takes other looks when they come
@@ -41,6 +58,10 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   solved to the handle (`GripId.Case`, `GripId.Cart`, `--gripcheck`).
 - **Stepping aside is each copy's own** and moves nobody's day: walkers keep right of who comes, all make room for a player, and who
   sits on a seat a player takes is not drawn.
+- **Bags on a belt** (#3210): they come by the cart (`Sim.Comes`: 70 s each, spread from the flight's first bag to its last), 35 % of owners miss theirs the first
+  time round, one to three a flight stay on 4 to 11 min after the last and go in again under the hood. Each has its own 0.9 m of the slats while it is there
+  (`Sim.Lay`), so none lie on each other. 15 July 2027, flights of 100 seats and more, the fullest moment, middle flight: Geneva 5 before, 10 now; Zurich 4, 5, 5 and now
+  10, 12, 14 (`LSZH-A`'s belts of 15 m have 16 places); London 6, 11. `AirportBeltTests` holds 8 to 20, no two in one place, nobody without theirs.
 - **Who flies from a dock** (#2977) is in two crowds: in the terminal (`CrowdFlight.Cabin`) they check in, drop the bag, are searched and
   ride away by the cabin `CrowdFlight.Across` (15 min) before they would be called; in the dock (`CrowdPlaces.Away`) they come out of it. Arrivals the
   other way round, the belt is in the terminal. The two are not the same persons one by one, only the same flights.
@@ -52,4 +73,10 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 
 - `--world flat --systems airports,physics --airportpeople [outline.txt]`: the fullest check-in line, security line, lounge and belt of a morning; everybody
   where they can stand, under the cap, the same crowd worked out twice. `--airportpeopleshots DIR` takes pictures,
+  `--airportpeoplebuses SITE.json.gz` adds the day's buses of that airport's flights at the moment most of their people walk (#3154, headless too: our own work, not the drawing).
   `--airportpeopleperf` measures what they add to a frame, in turns with and without (use `--gcquiet play`).
+- **It judges the thread's own CPU time** (`CpuClock`, `StepCost`, #3196), not the wall clock, which also counts what the thread waited for a core: middle frame
+  and 95 % at most 3 ms (hall and buses together), any single one 8. Slow frames are listed with both clocks, the collections since the frame before and the step's parts;
+  who stands astray is named. 28 Dec 2026, headless, loaded PC: the fullest places of Zurich and Geneva 0.20 to 0.34 ms, 95 % up to 1.03, worst 3.09, while the wall clock
+  read up to 675 ms; no collection in a slow frame. Taking up the next two hours was one of 8.9 ms
+  at Geneva, 15 min before they begin: the flights, from a book of the worker's own (`AirportFlights.Maker`), and the fingerprint are worked out aside too (#3251). Zurich's buses (97 flights, 171 trips, 62 on their feet at once, 31 on stairs) 0.13 ms; with the hall 0.40, 95 % 1.19.
