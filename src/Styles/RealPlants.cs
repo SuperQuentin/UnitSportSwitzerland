@@ -40,7 +40,7 @@ public static class RealPlants
     /// <summary>Loads what the applied style needs, and sets it for the renderer: nothing in Cartoon and PS1. Main thread.</summary>
     public static void Prepare()
     {
-        if (StyleKit.Applied is not (VisualStyle.RealisticLow or VisualStyle.RealisticHigh)) return;
+        if (StyleKit.Applied is not (VisualStyle.RealisticLow or VisualStyle.RealisticHigh) || RealisticPack.Missing) return;
         bool full = StyleKit.EffectsOn;
         if (Masonry != null && full == _full) return;
         _full = full;

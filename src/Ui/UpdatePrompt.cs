@@ -40,17 +40,9 @@ public partial class UpdatePrompt : Node
     /// (failed, cancelled, or a full archive saved to unpack by hand).</summary>
     public event Action? Stopped;
 
-    private sealed record Job(string Url, string Path, long Size);
-
     private TitleScreen _title = null!;
-    private HttpRequest? _download;
-    private readonly Queue<Job> _jobs = new();
-    private Job? _job;
-    private long _doneBytes, _totalBytes;
-    private Action? _jobsDone;
-    private Action<string>? _jobsFailed;
+    private FileDownload? _download;
     private Modal? _progress;
-    private ProgressBar? _bar;
     private Label? _status;
     private Task? _install;
     private UpdatePackage.Staging? _staging;
@@ -98,9 +90,6 @@ public partial class UpdatePrompt : Node
         };
         if (http.Request(CmdArgs.Value("--updatefeed") ?? UpdateInfo.ReleasesUrl, Headers) != Error.Ok) http.QueueFree();
     }
-
-    private static string Size(long bytes) =>
-        bytes < 1 << 20 ? $"{Math.Max(1, bytes / 1024)} KB" : $"{bytes / 1048576.0:0.#} MB";
 
     /// <summary>Where the game is installed: the executable's folder, the .app bundle on macOS.</summary>
     private static string InstallRoot()
@@ -160,87 +149,18 @@ public partial class UpdatePrompt : Node
         return true;
     }
 
-    // ---- downloads: a queue of files behind one progress modal
+    // ---- downloads
 
-    private void Fetch(string title, IEnumerable<Job> jobs, Action done, Action<string> failed)
-    {
-        _jobs.Clear();
-        foreach (var j in jobs) _jobs.Enqueue(j);
-        _doneBytes = 0;
-        _totalBytes = _jobs.Sum(j => j.Size);
-        _jobsDone = done; _jobsFailed = failed;
-        _progress = Modal.Progress(_title, title, null, () => { CancelAll(); Stopped?.Invoke(); }, out var bar, out var status);
-        _bar = bar; _status = status;
-        NextJob();
-    }
-
-    private void NextJob()
-    {
-        if (!_jobs.TryDequeue(out var job))
-        {
-            _progress?.CloseModal(); _progress = null;
-            _jobsDone?.Invoke();
-            return;
-        }
-        _job = job;
-        string part = job.Path + ".part";
-        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(job.Path)!);
-        _download = new HttpRequest { DownloadFile = part, DownloadChunkSize = 1 << 20, Timeout = 0 };
-        AddChild(_download);
-        _download.RequestCompleted += (result, code, _, _) =>
-        {
-            var http = _download; _download = null;
-            http?.QueueFree();
-            if (result == (long)HttpRequest.Result.Success && code == 200)
-            {
-                try
-                {
-                    System.IO.File.Move(part, job.Path, overwrite: true);
-                    _doneBytes += job.Size;
-                    NextJob();
-                    return;
-                }
-                catch (IOException e) { GD.PushWarning($"[update] {e.Message}"); }
-            }
-            System.IO.File.Delete(part);
-            JobsFailed(result != (long)HttpRequest.Result.Success ? $"Error {(HttpRequest.Result)result}." : $"HTTP {code}.");
-        };
-        if (_download.Request(job.Url, Headers) != Error.Ok)
-        {
-            _download.QueueFree(); _download = null;
-            JobsFailed("The request could not start.");
-        }
-    }
-
-    private void JobsFailed(string why)
-    {
-        _jobs.Clear();
-        _progress?.CloseModal(); _progress = null;
-        _jobsFailed?.Invoke(why);
-    }
-
-    private void CancelAll()
-    {
-        _progress = null;
-        _jobs.Clear();
-        if (_download == null) return;
-        _download.CancelRequest();
-        _download.QueueFree();
-        _download = null;
-        if (_job != null) System.IO.File.Delete(_job.Path + ".part");
-    }
+    private void Fetch(string title, IEnumerable<FileDownload.Job> jobs, Action done, Action<string> failed) =>
+        _download = FileDownload.Start(this, _title, title, jobs,
+            () => { _download = null; done(); },
+            why => { _download = null; failed(why); },
+            () => { _download = null; Stopped?.Invoke(); });
 
     public override void _Process(double delta)
     {
-        if (_bar == null || _status == null) return;
-        if (_download != null)
-        {
-            long got = _doneBytes + _download.GetDownloadedBytes();
-            _bar.Value = _totalBytes > 0 ? (double)got / _totalBytes : 0;
-            _status.Text = $"{Size(got)} / {Size(_totalBytes)}";
-        }
-        else if (_install != null && _staging != null)
-            _status.Text = $"{Size(_staging.Done)} written";
+        if (_install != null && _staging != null && _status != null)
+            _status.Text = $"{FileDownload.Size(_staging.Done)} written";
         if (_install is { IsCompleted: true } done) Installed(done);
     }
 
@@ -251,7 +171,7 @@ public partial class UpdatePrompt : Node
         string dir = OS.GetSystemDir(OS.SystemDir.Downloads);
         if (dir.Length == 0 || !DirAccess.DirExistsAbsolute(dir)) dir = OS.GetUserDataDir();
         string file = System.IO.Path.Combine(dir, asset.Name);
-        Fetch($"Downloading {release.Tag}", new[] { new Job(asset.Url, file, asset.Size) },
+        Fetch($"Downloading {release.Tag}", new[] { new FileDownload.Job(asset.Url, file, asset.Size) },
             () =>
             {
                 Stopped?.Invoke();
@@ -276,7 +196,7 @@ public partial class UpdatePrompt : Node
     {
         _target = latest; _full = full;
         _steps = chain.Select(c => (c.From, c.To, System.IO.Path.Combine(DeltaDir, c.Delta.Name))).ToList();
-        Fetch($"Downloading {latest.Tag}", chain.Select(c => new Job(c.Delta.Url, System.IO.Path.Combine(DeltaDir, c.Delta.Name), c.Delta.Size)),
+        Fetch($"Downloading {latest.Tag}", chain.Select(c => new FileDownload.Job(c.Delta.Url, System.IO.Path.Combine(DeltaDir, c.Delta.Name), c.Delta.Size)),
             Install, PatchFailed);
     }
 
@@ -285,7 +205,7 @@ public partial class UpdatePrompt : Node
         string root = InstallRoot();
         var steps = _steps;
         _progress = Modal.Progress(_title, $"Installing {_target!.Tag}", "Checking and staging the new files…", () => { }, out var bar, out var status);
-        _bar = bar; _status = status;
+        _status = status;
         bar.Visible = false;
         _install = Task.Run(() =>
         {
@@ -334,11 +254,9 @@ public partial class UpdatePrompt : Node
     {
         if (_target is not { } release) return;
         if (_full is { } full)
-            Fail("Update failed", $"{why} Download the full {release.Tag} instead ({Size(full.Size)})?",
+            Fail("Update failed", $"{why} Download the full {release.Tag} instead ({FileDownload.Size(full.Size)})?",
                 "Download", () => DownloadFull(release, full));
         else
             Fail("Update failed", why, "Open release page", () => OS.ShellOpen(release.PageUrl));
     }
-
-    public override void _ExitTree() => CancelAll();
 }

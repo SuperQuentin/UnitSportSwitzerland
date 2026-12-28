@@ -26,7 +26,8 @@ public static class RealTowns
     /// <summary>Gives a street's or a building's material the arrays. Main thread; nothing on a headless run, which draws nothing.</summary>
     internal static void Apply(ShaderMaterial m, bool half)
     {
-        if (DisplayServer.GetName() == "headless") return;
+        // not downloaded (#3299): nothing to load yet, and no failure to remember
+        if (DisplayServer.GetName() == "headless" || RealisticPack.Missing) return;
         if (!_tried || _halved != half)
         {
             _tried = true;

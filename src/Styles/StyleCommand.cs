@@ -50,6 +50,9 @@ public static class StyleCommand
         if (style == StyleKit.Applied) return $"Already {StyleKit.NameOf(style)}.";
 
         if (!StyleKit.HasWorld) return "No world to restyle.";
+        // its textures first, where this build does not carry them (#3299)
+        if (!Ui.RealisticPackPrompt.Ensure(style, () => StyleKit.Choose(style)))
+            return $"{StyleKit.NameOf(style)} needs its textures first.";
         StyleKit.Choose(style);
         var borrowed = System.Enum.GetValues<MaterialRole>().Count(r => StyleKit.Resolve(style, r).From != style);
         return $"Visual style: {StyleKit.NameOf(style)}, for this session"
