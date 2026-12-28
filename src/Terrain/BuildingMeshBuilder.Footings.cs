@@ -337,7 +337,7 @@ public static partial class BuildingMeshBuilder
             if ((flag == 0f || flag == DressedFootFlag || flag == DressedStoneFlag || Semi(flag)) && !CarryOff && !StoreyFootOff)
             {
                 // the wall triangle's own ground line (SpanOf), so the storeys it carries down meet the wall's
-                var span = SpanOf(tile, line, b, a, c, d, run);
+                var span = SpanOf(tile, line, b, a, c, d, run, front.Storey);
                 xA = StoreyFoot.Carry(front.Count, span.At(ft.A, run.Tangent));
                 xB = StoreyFoot.Carry(front.Count, span.At(ft.B, run.Tangent));
             }

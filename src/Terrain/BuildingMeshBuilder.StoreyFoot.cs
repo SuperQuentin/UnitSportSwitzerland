@@ -154,7 +154,8 @@ public static partial class BuildingMeshBuilder
         }
     }
 
-    private static GroundSpan SpanOf(BuildingTile tile, GroundLine line, Building b, Vector3 a, Vector3 c, Vector3 d, WallRun run)
+    private static GroundSpan SpanOf(BuildingTile tile, GroundLine line, Building b, Vector3 a, Vector3 c, Vector3 d, WallRun run,
+        float storey)
     {
         var tangent = run.Tangent;
         static float U(Vector3 p, Vector3 t) => p.X * t.X + p.Z * t.Z;
@@ -167,7 +168,9 @@ public static partial class BuildingMeshBuilder
         float d0 = DropOut(tile, line, b, p0, tangent), d1 = DropOut(tile, line, b, p1, tangent);
         float len = u1 - u0;
         if (float.IsNaN(d0) || float.IsNaN(d1) || SpanOff) return new GroundSpan(u0, u1, d0, d1);
-        if (len < 0.01f) return Reaches(e0, d0) || Reaches(e1, d1) ? new GroundSpan(u0, u1, d0, d1) : new GroundSpan(u0, u1, e0, e1);
+        if (len < 0.01f || float.IsNaN(e0) || float.IsNaN(e1)) return new GroundSpan(u0, u1, e0, e1);
+        // a facade nothing covered keeps the line as it was: only where the walked ground reaches a window drawn under it
+        if (!Reaches(tile, line, b, p0, p1, e0, e1, run, storey)) return new GroundSpan(u0, u1, e0, e1);
         // the samples: inside the triangle every SpanStep, and on along its run up to SpanReach past each end, where a
         // window straddling the seam with the next triangle takes this one's line on to its far side (the shader extends
         // the fragment's own line to both the window's sides)
@@ -181,7 +184,6 @@ public static partial class BuildingMeshBuilder
         for (float u = u1 + SpanStep; u <= hi + 1e-3f && k < 256; u += SpanStep) at[k++] = (u - u0) / len;
         int m = 0;
         float worst = 0f;
-        bool reached = Reaches(e0, d0) || Reaches(e1, d1);
         for (int i = 0; i < k; i++)
         {
             float f = at[i];
@@ -189,20 +191,40 @@ public static partial class BuildingMeshBuilder
             if (float.IsNaN(di)) continue;
             s[m] = f; t[m++] = di;
             worst = MathF.Max(worst, d0 + (d1 - d0) * f - di);
-            reached |= Reaches(e0 + (e1 - e0) * f, di);
         }
-        if (!reached && !float.IsNaN(e0) && !float.IsNaN(e1)) return new GroundSpan(u0, u1, e0, e1);
         if (worst <= SpanSlack) return new GroundSpan(u0, u1, d0, d1);
         var (r0, r1) = StoreyFoot.RaiseLine(d0, d1, s[..m], t[..m]);
         return new GroundSpan(u0, u1, r0, r1);
     }
 
     /// <summary>
-    /// Whether the walked ground <paramref name="walked"/> under the floor reaches a semi-basement window's lower edge under a
-    /// line <paramref name="line"/> under the floor (#3238): the edge 0.15 m over the line, never deeper than #2423's 1.75 m.
+    /// Whether the walked ground reaches a window drawn on a wall triangle under its line as before #3238 (#3238): the
+    /// terrain's, <paramref name="e0"/> and <paramref name="e1"/> under the floor at its ends <paramref name="p0"/> and
+    /// <paramref name="p1"/>. The windows are the grid's columns (<see cref="WindowSpacing"/> in facade u) that overlap the
+    /// triangle, each its 0.18 of a column wide either side of its middle (as <c>--coveredcheck</c> counts them); the shader
+    /// carries the triangle's line on to both their sides, and a window drawn there (<see cref="StoreyFoot.SemiWindowFoot"/>,
+    /// no storey carried under it) is reached where the walked ground at either side stands over its lower edge.
     /// </summary>
-    private static bool Reaches(float line, float walked) =>
-        !float.IsNaN(line) && !float.IsNaN(walked) && walked < MathF.Min(StoreyFoot.SemiWindowDeepest, line - StoreyFoot.SemiWindowSill) + 0.005f;
+    private static bool Reaches(BuildingTile tile, GroundLine line, Building b, Vector3 p0, Vector3 p1, float e0, float e1,
+        WallRun run, float storey)
+    {
+        float scale = run.Scale > 0f ? run.Scale : 1f;
+        float f0 = (p0.X * run.Tangent.X + p0.Z * run.Tangent.Z - run.Start) * scale;
+        float f1 = (p1.X * run.Tangent.X + p1.Z * run.Tangent.Z - run.Start) * scale;
+        if (f1 - f0 < 1e-3f) return false;
+        const float Half = 0.18f * WindowSpacing + 0.05f;
+        for (float u = (MathF.Floor((f0 - Half) / WindowSpacing) + 0.5f) * WindowSpacing; u - Half <= f1; u += WindowSpacing)
+        {
+            if (u + Half < f0) continue;
+            float s0 = (u - Half - f0) / (f1 - f0), s1 = (u + Half - f0) / (f1 - f0);
+            float l0 = e0 + (e1 - e0) * s0, l1 = e0 + (e1 - e0) * s1;
+            float foot = StoreyFoot.SemiWindowFoot(storey, MathF.Min(l0, l1));
+            if (float.IsNaN(foot) || StoreyFoot.Carried(MathF.Min(l0, l1), storey, semi: true) > 0) continue;
+            float w0 = DropOut(tile, line, b, p0.Lerp(p1, s0), run.Tangent), w1 = DropOut(tile, line, b, p0.Lerp(p1, s1), run.Tangent);
+            if (w0 < foot + 0.005f || w1 < foot + 0.005f) return true;
+        }
+        return false;
+    }
 
     /// <summary><c>--no-span-line</c>: the ground line straight between a wall's corners, as before #3238's raising.</summary>
     public static bool SpanOff = Core.CmdArgs.Has("--no-span-line");

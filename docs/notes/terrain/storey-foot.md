@@ -60,9 +60,12 @@ stays base:
   it lies over 5 cm (`SpanSlack`) under the ground at any sample, it is raised to the lowest straight line that clears
   them all, keeping one end where it can (`StoreyFoot.RaiseLine`, unit-tested). The wall's triangle and its footing
   pieces ask the same span. `--no-span-line` turns the raising off.
-- **Only where something was covered**: a triangle whose walked ground reaches no window's lower edge (0.15 m over the
-  line, at most 1.75 m deep: `Reaches`) under the line as before #3238 (the terrain's, straight) keeps that line exactly,
-  so a facade nothing covered is unchanged. Without this rule 14,521 windows nothing covered moved by a few cm.
+- **Only where something was covered**: a triangle keeps the line as before #3238 (the terrain's, straight) exactly
+  unless the walked ground stands over the lower edge of a window drawn under that line, at either side of one of the
+  grid's columns overlapping it (0.18 of a column either side of its middle, as the count takes them: `Reaches`), so a
+  facade nothing covered is unchanged. Moving the line wherever the walked ground differed moved 14,521 windows nothing
+  covered by a few cm; testing every 0.6 m instead of the windows' sides still changed 1,152 solids with nothing covered
+  and missed 22 windows.
   `--coveredcheck` builds each tile both ways and counts the windows and solids drawn otherwise.
 - The road blend is computed once per road tile and shared (`TerrainMeshBuilder.SharedRoadBlend`, a weak table), its
   cells sorted once per blend (`FloorLift.Walk`): the floor lift, the buildings' ground lines and the terrain read it.
