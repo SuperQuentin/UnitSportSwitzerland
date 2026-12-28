@@ -102,6 +102,10 @@ public partial class TerminalPeopleCheck : Node3D
         foreach (var line in p.Lines.Where(l => l.Slots.Length > 0))
             if (line.Servers[0].Kind is ServerKind.Desk or ServerKind.Lane)
                 l.Add(new Place(line.Servers[0].Kind == ServerKind.Desk ? "checkin" : "security", line.Level, line.Slots[Math.Min(3, line.Slots.Length - 1)].At, 8, Waits));
+        // before security (#3224)
+        foreach (var s in p.Kiosks) l.Add(new Place("machines", s.Level, s.At, 5, c => c.Act == CrowdAct.Busy));
+        foreach (var t in p.Tickets) l.Add(new Place("tickets", t.Spots[0].Level, t.Spots[0].At, 2, c => c.Act is CrowdAct.Busy or CrowdAct.Stand));
+        foreach (var seats in p.LandSeats.Values) foreach (var s in seats) l.Add(new Place("seats", s.Level, s.At, 6, c => c.Act == CrowdAct.Sit));
         foreach (var g in p.Gates.Where(g => g.Waits.Length > 0))
             l.Add(new Place("gate", g.Waits[0].Level, g.Waits[Math.Min(6, g.Waits.Length - 1)].At, 12, c => c.Act is CrowdAct.Sit or CrowdAct.Queue));
         // (a table of flights, seen over the heads in front of it)
