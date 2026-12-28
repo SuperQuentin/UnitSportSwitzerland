@@ -7,6 +7,14 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Cardboard box ([#3294](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3294))
+
+- [ ] With two people: hide and creep past each other; is 15 m / 4 s for the "!" fun, and is the sting right by ear?
+- [ ] From inside (first person): can you see enough through the slot, also looking up and down?
+- [ ] Pad and VR: use (pad button, VR trigger) gets in and out, jump comes out; in VR the box does not clip the head
+- [ ] Parcel post on a real region: the board at a station while boxed shows half fares and you arrive still boxed
+- [ ] Two under one box: E beside a standing box, walk around, leave with E or Jump
+
 ## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
 
 With sound on, hammer out, build something tall on one grounded piece (50 pieces or more), then take that piece back:

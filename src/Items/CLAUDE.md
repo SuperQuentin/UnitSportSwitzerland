@@ -40,6 +40,7 @@ touches its topic; search with `grep -ril <word> docs/notes/items`.
 
 - `vehicles/pallets` (in docs/notes/vehicles/) — `Pallets` (load byte, ids, fork rule), `PalletNode`, `PalletService` at World/Pallets (server-owned, session-only), `PalletCheck`, `PalletNetProbe` (#583)
 - `fass-90` — the Swiss army rifle in two versions and nine colours (18 items, `Fass90` table, one family helper, `Fass90Mesh`, muzzle reach, Aim pose, ids 554-570, no protocol bump) (#2489)
+- `cardboard-box` — hide under it (PoseKind 12), the "!" when seen moving, parcel post by train, two under one box (#3294)
 
 ## Commands
 

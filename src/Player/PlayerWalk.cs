@@ -73,6 +73,7 @@ public sealed class PlayerWalk(FootPlayer body)
     private const float DeployClearance = 12f;
 
     private float _slideTime;
+    private bool _jumpSpent;
     private float _slideCooldown;
 
     /// <summary>
@@ -128,7 +129,11 @@ public sealed class PlayerWalk(FootPlayer body)
         // a sword in hand: the pad's B is the dodge (#1371), so the pad's crouch and slide wait until it is put away
         if (keys && _body.Sword.Drawn && PlayerInput.LastDevice == InputDevice.Gamepad) crouchHeld = false;
         // a prop (#1268): walks at its cap, never runs, jumps or slides (the Sprint key is its burst, PropWalk's answer)
-        float? propWalk = FootPlayer.PropWalk?.Invoke(_body);
+        // under a box (#3294): Jump takes it off, and that press does nothing else
+        bool jumpKey = keys ? PlayerInput.Held(PlayerInput.Jump) : acts.Jump;
+        if (_body.Boxed && jumpKey && !JumpHeld) { _body.LeaveBox(); _jumpSpent = true; }
+        _jumpSpent &= jumpKey;
+        float? propWalk = FootPlayer.PropWalk?.Invoke(_body) ?? (_body.InBox ? Items.CardboardBoxRules.WalkSpeed : null);
         if (propWalk != null) running = _sprintLatch = crouchHeld = false;
 
         // Wall jumps and slide entries need the *edge*, not the state: the ground jump below
@@ -139,11 +144,11 @@ public sealed class PlayerWalk(FootPlayer body)
         // ends at ~2 m/s, the walk accelerates you back over the entry threshold in about a
         // second, and a held key starts the next one — so holding Ctrl became a permanent
         // 7 m/s crouch-run. A slide is one move; you re-press to take another.
-        bool spaceDown = (keys ? PlayerInput.Held(PlayerInput.Jump) : acts.Jump) && propWalk == null;
+        bool spaceDown = jumpKey && propWalk == null && !_jumpSpent;
         // the pad's A is the phone's while it is out (#1825): no jump (the keyboard's Space still jumps)
         if (keys && _body.PhoneState is FootPlayer.PhoneFoldedState or FootPlayer.PhoneOpenState && PlayerInput.LastDevice == InputDevice.Gamepad) spaceDown = false;
         bool jumpPressed = spaceDown && !JumpHeld;
-        JumpHeld = spaceDown;
+        JumpHeld = _body.InBox ? jumpKey : spaceDown;
         // downed (#475): a crawl, nothing more
         if (_body.Downed) running = crouchHeld = spaceDown = jumpPressed = _sprintLatch = false;
         // the concert pogo's beat (#1150): the press is the QTE's, the dance does the jumping
@@ -638,7 +643,7 @@ public sealed class PlayerWalk(FootPlayer body)
     /// Tests whether a standing capsule fits where the crouched one is. The radius is shaved
     /// slightly so resting against a wall mid-slide does not read as "blocked".
     /// </summary>
-    private bool HasHeadroom()
+    internal bool HasHeadroom()
     {
         if (_body.BodyHeight >= FootPlayer.StandHeight - 0.01f) return true;
 

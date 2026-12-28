@@ -2165,6 +2165,27 @@ public static partial class ItemIcons
         };
 
         // a bale hut with its dark doorway
+        // the taped carton with its arrow (#3294)
+        d[ItemId.CardboardBox] = new[]
+        {
+            "................",
+            "................",
+            "..kkkkkkkkkkkk..",
+            ".ktttttTTtttttk.",
+            ".knnnnnTTnnnnnk.",
+            ".kkkkkkkkkkkkkk.",
+            ".ktttttTTtttttk.",
+            ".kttNttTTtttttk.",
+            ".ktNNNttttttttk.",
+            ".kNtNtNtttttttk.",
+            ".kttNttttkkkktk.",
+            ".kttNtttttttttk.",
+            ".kttttttttttttk.",
+            ".kkkkkkkkkkkkkk.",
+            "................",
+            "................",
+        };
+
         d[ItemId.HayHideout] = new[]
         {
             "................",

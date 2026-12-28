@@ -271,6 +271,10 @@ src/Crafting/Recipes     quick  --handfarmcheck --systems ui,physics,loot,farmin
 src/Build/               quick  --buildcheck --systems ui,physics,build
 src/Build/               net    tools/buildnetcheck.sh
 src/Build/Gadget         quick  --gadgetcheck --systems ui,physics,build
+src/Items/CardboardBox   quick  --boxcheck --systems ui,physics
+src/Items/CardboardBox   net    tools/boxnetcheck.sh
+src/Player/FootPlayer.CardboardBox quick --boxcheck --systems ui,physics
+src/Player/FootPlayer.CardboardBox net tools/boxnetcheck.sh
 src/Build/Gadget         net    tools/gadgetnetcheck.sh
 src/BattleRoyale/BrPrefab quick  --prefabcheck --systems ui,physics,build
 src/BattleRoyale/BrStruct quick  --prefabcheck --systems ui,physics,build
