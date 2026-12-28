@@ -120,8 +120,8 @@ public readonly record struct SeatPlan(int Rows, int Left, int Right)
     public bool Window(int seat) => Column(seat) is 0 || Column(seat) == Across - 1;
     public bool Aisle(int seat) => Column(seat) == Left - 1 || Column(seat) == Left;
 
-    /// <summary>The letters airlines use: two and two are A C D F, the B and E of three and three left out.</summary>
-    private string Letters => (Left, Right) switch { (2, 2) => "ACDF", (1, 2) => "ACD", (3, 3) => "ABCDEF", _ => "ABCDEFGHJK" };
+    /// <summary>The letters airlines use: two and two are A C D F, the B and E of three and three left out; two and three A C D E F.</summary>
+    private string Letters => (Left, Right) switch { (2, 2) => "ACDF", (1, 2) => "ACD", (2, 3) => "ACDEF", (3, 3) => "ABCDEF", _ => "ABCDEFGHJK" };
 
     public string Name(int seat) => Has(seat) ? (Row(seat) + 1).ToString(CultureInfo.InvariantCulture) + Letters[Column(seat)] : "";
 }
