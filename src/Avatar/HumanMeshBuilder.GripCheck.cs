@@ -664,8 +664,8 @@ public static partial class HumanMeshBuilder
                     foreach (var (speed, phase) in new[] { (0f, 0f), (1.1f, 0.05f), (1.35f, 0.3f), (1.35f, 0.8f), (1.7f, 0.6f) })
                     {
                         var rig = LuggageRig(speed, phase, kind == GripId.Cart, out var at);
-                        // (the working part: the case itself, the trolley below its uprights, the board over the hands)
-                        var obj = ObjectAt(mesh, at, c => board ? c.Y > 1.22f : c.Y < 0.72f);
+                        // (the working part: the case itself, the trolley below its uprights, the board between its uprights)
+                        var obj = ObjectAt(mesh, at, c => board ? c.Y > 1.2f && Math.Abs(c.X) < 0.25f : c.Y < 0.72f);
                         var posed = PoseGripSkin(g, rig);
                         var body = BodyGrid(g, posed);
                         var near = new Aabb(posed[0], Vector3.Zero);
