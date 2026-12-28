@@ -22,6 +22,9 @@ public static class StreetClutterPlan
     /// <summary><c>--clutteronroad</c>: as before #3280, the pieces placed without asking the road as drawn (the check's before).</summary>
     public static bool OnRoadToo = Core.CmdArgs.Has("--clutteronroad");
 
+    /// <summary>Stopwatch ticks spent planning so far, on the tile workers together (<c>--straycheck</c>'s cost per leaf).</summary>
+    public static long Spent;
+
     private sealed record Cached(RoadTile Roads, int TreeCount, List<ClutterItem>? Items);
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Cached> Cache = new();
 
@@ -37,7 +40,9 @@ public static class StreetClutterPlan
         int treeCount = trees?.Count ?? -1;
         lock (Cache)
             if (Cache.TryGetValue(key, out var hit) && ReferenceEquals(hit.Roads, roads) && hit.TreeCount == treeCount) return hit.Items;
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
         var items = Plan(roads, buildings, doors, trees, swiss);
+        System.Threading.Interlocked.Add(ref Spent, System.Diagnostics.Stopwatch.GetTimestamp() - began);
         lock (Cache) Cache.AddOrUpdate(key, new Cached(roads, treeCount, items));
         return items;
     }

@@ -8,7 +8,8 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.Terrain.Leaves;
 
 /// <summary>
-/// <c>--straycheck [--leaves dir] [--strayold] [--strayland dir] [--strayrows file] [--straypart i/n]</c> (#3279, #3280): what stands on the road, over a
+/// <c>--straycheck [--leaves dir] [--strayold] [--strayland dir] [--strayrows file] [--straypart i/n]
+/// [--strayat lat,lon,metres]</c> (#3279, #3280): what stands on the road, over a
 /// whole store of earth leaves, without a world. Every leaf is prepared as the collision source does, and its cows and street
 /// furniture are held against the carriageways, junction cores and crosswalks of the leaf and of those next to it:
 /// the clutter piece by piece, each cow over an hour of its walk. Each find is printed with its latitude and longitude (the first
@@ -23,7 +24,7 @@ public static class StrayCheck
 {
     public static bool Requested => CmdArgs.Has("--straycheck");
 
-    private sealed record Row(string Kind, string Where, GlobalPos At);
+    private sealed record Row(string Kind, string Where, GlobalPos At, string Road = "");
 
     public static int Run()
     {
@@ -39,6 +40,7 @@ public static class StrayCheck
         int failed = 0;
         // neighbours together, so the leaves kept are the ones asked for
         var keys = store.Keys.OrderBy(k => k.Face).ThenBy(k => k.X >> 2).ThenBy(k => k.Y >> 2).ThenBy(k => k.X).ThenBy(k => k.Y).ToList();
+        if (CmdArgs.Value("--strayat")?.Split(',') is [var la, var lo, var ra]) keys = Around(keys, Num(la), Num(lo), Num(ra));
         var all = keys;
         keys = Part(keys);
         int workers = Math.Clamp(System.Environment.ProcessorCount / 4, 1, 4);
@@ -53,6 +55,7 @@ public static class StrayCheck
                 foreach (var it in stand.Clutter ?? [])
                 {
                     Count("pieces");
+                    Count($"[{it.Kind}]");
                     var piece = it;
                     // a corral's racks stand in their bay, on the street by design (#2374)
                     if (it.Kind == ClutterKind.BikeRack && stand.Roads!.Parking.Any(b => b.Kind == ParkingBayKind.Bicycle
@@ -75,7 +78,8 @@ public static class StrayCheck
                 }
                 if (!old) foreach (var herd in LeafHerds.For(content, stand)) Walk(herd);
 
-                void Add(string how, string what, Vector3 foot) => rows.Add(new Row(how, what, GlobalPos.OfTile(stand.Id, foot.X, foot.Y, foot.Z)));
+                void Add(string how, string what, Vector3 foot) =>
+                    rows.Add(new Row(how, what, GlobalPos.OfTile(stand.Id, foot.X, foot.Y, foot.Z), ClassAt(stand.Roads!, foot.X, foot.Z)));
             }
             catch (Exception e)
             {
@@ -142,8 +146,9 @@ public static class StrayCheck
             GD.Print($"[straycheck] {kind.Key}: {kind.Count()} ({string.Join(", ", kind.GroupBy(r => r.Where).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))})");
             foreach (var r in kind.OrderBy(Line).Take(40)) GD.Print($"[straycheck]   {Line(r)}");
         }
-        if (CmdArgs.Value("--strayrows") is { } file) System.IO.File.WriteAllLines(file, rows.OrderBy(r => r.Kind).ThenBy(Line).Select(r => $"{r.Kind};{Line(r)}"));
+        if (CmdArgs.Value("--strayrows") is { } file) System.IO.File.WriteAllLines(file, rows.OrderBy(r => r.Kind).ThenBy(Line).Select(r => $"{r.Kind};{Line(r)};{r.Road}"));
         GD.Print($"[straycheck] {dir}{(old ? " (as before)" : "")}: " + string.Join(", ", counts.OrderBy(c => c.Key).Select(c => $"{c.Value} {c.Key}")) + $", {failed} failed, {clock.Elapsed.TotalSeconds:F0} s");
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[straycheck] clutter planned in {System.Diagnostics.Stopwatch.GetElapsedTime(0, StreetClutterPlan.Spent).TotalMilliseconds / Math.Max(1, counts.GetValueOrDefault("leaves")):F1} ms a leaf"));
         int cowsOn = rows.Count(r => r.Kind == "cow on road"), piecesOn = rows.Count(r => r.Kind is "road" or "crosswalk");
         bool ok = cowsOn == 0 && piecesOn == 0 && failed == 0 && counts.GetValueOrDefault("leaves") > 0;
         GD.Print($"[straycheck] RESULT {(ok ? "PASS" : "FAIL")} {cowsOn} cow(s) of {counts.GetValueOrDefault("cows")} and {piecesOn} piece(s) of {counts.GetValueOrDefault("pieces")} on the road");
@@ -156,6 +161,34 @@ public static class StrayCheck
         if (CmdArgs.Value("--straypart")?.Split('/') is not [var a, var b]) return all;
         int i = int.Parse(a, CultureInfo.InvariantCulture), n = int.Parse(b, CultureInfo.InvariantCulture);
         return all.GetRange(all.Count * (i - 1) / n, all.Count * i / n - all.Count * (i - 1) / n);
+    }
+
+    private static double Num(string s) => double.Parse(s, CultureInfo.InvariantCulture);
+
+    /// <summary><c>--strayat</c>: the leaves whose middle is within <paramref name="metres"/> of a place.</summary>
+    private static List<CubeKey> Around(List<CubeKey> all, double lat, double lon, double metres) => all.FindAll(k =>
+    {
+        var g = GlobalPos.OfTile(LeafStandIn.Id(k), LeafStandIn.Offset, 0, LeafStandIn.Offset).Geodetic;
+        double north = (g.LatDeg - lat) * 111_200, east = (g.LonDeg - lon) * 111_200 * Math.Cos(lat * Math.PI / 180);
+        return Math.Sqrt(north * north + east * east) <= metres;
+    });
+
+    /// <summary>The class of the road whose middle line runs nearest: which street a piece stands on.</summary>
+    private static string ClassAt(RoadTile roads, float x, float z)
+    {
+        float best = float.MaxValue;
+        var name = "";
+        foreach (var s in roads.Segments)
+        {
+            if (s.Class is RoadClass.Path or RoadClass.Railway or >= RoadClass.Unknown || (s.Flags & RoadFlags.Tunnel) != 0) continue;
+            for (int i = 0; i + 5 < s.Points.Length; i += 3)
+            {
+                var near = Geometry2D.GetClosestPointToSegment(new Vector2(x, z), new Vector2(s.Points[i], s.Points[i + 2]), new Vector2(s.Points[i + 3], s.Points[i + 5]));
+                float d = near.DistanceSquaredTo(new Vector2(x, z));
+                if (d < best) (best, name) = (d, s.Class.ToString());
+            }
+        }
+        return name;
     }
 
     private static string Line(Row r)
