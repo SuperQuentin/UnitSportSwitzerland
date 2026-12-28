@@ -1766,47 +1766,80 @@ public static partial class HumanMeshBuilder
 
         /// <summary>
         /// Hair hanging round the back and sides down to <paramref name="end"/> (profile height, below 0 past the chin),
-        /// open over the face: one closed sheet that leaves the cap from under it, flares to <paramref name="flare"/>, and
-        /// below the chin sweeps back behind the shoulders.
+        /// open over the face: one closed sheet that leaves the cap from under it and flares to <paramref name="flare"/>.
+        /// A long one (past the chin) draws back behind the ears and hangs as a curtain down the back, between the
+        /// shoulders, to a level hem.
         /// </summary>
         private void Fall(MeshScratch s, Color colour, float end, float flare, float gapAngle = 1.05f)
         {
             const int columns = 9;
             float dome = 0.018f * _dome;   // the aliens' head is wider
+            bool curtain = end < -0.05f;
             var pool = Rings;
             pool.Begin();
+            Span<Vector3> outer = stackalloc Vector3[7];
+            Span<Vector3> inner = stackalloc Vector3[7];
             for (int i = 0; i < columns; i++)
             {
                 // round the back from one side of the face to the other
-                float a = Mathf.Pi / 2f + gapAngle + (Mathf.Tau - 2f * gapAngle) * i / (columns - 1f);
-                // short beside the face, its full length only behind: nothing crosses the shoulders
-                float hemAt = Mathf.Lerp(Mathf.Max(end, -0.035f), end, Mathf.SmoothStep(0.55f, -0.45f, Mathf.Sin(a)));
-                float low = Mathf.Max(hemAt * 0.5f + 0.04f, -0.015f);
-                var ring = pool.Ring(8);
+                float t = i / (columns - 1f);
+                float a = Mathf.Pi / 2f + gapAngle + (Mathf.Tau - 2f * gapAngle) * t;
+                int rows = curtain ? 7 : 4;
                 for (int face = 0; face < 2; face++)
                 {
                     float proud = face == 0 ? 0f : -0.011f;   // the sheet's inner face, under the outer
-                    var top = Point(0.200f, a, 0.009f + proud * 0.5f);
-                    var upper = Point(0.130f, a, 0.024f + proud);
-                    var lower = Hang(low, a, Mathf.Lerp(0.100f, flare, 0.5f) + dome + proud);
-                    var hem = Hang(hemAt, a, flare + dome + proud);
-                    if (face == 0) { ring[0] = top; ring[1] = upper; ring[2] = lower; ring[3] = hem; }
-                    else { ring[4] = hem; ring[5] = lower; ring[6] = upper; ring[7] = top; }
+                    Span<Vector3> at = face == 0 ? outer : inner;
+                    at[0] = Point(0.200f, a, 0.009f + proud * 0.5f);
+                    at[1] = Point(0.130f, a, 0.024f + proud);
+                    if (!curtain)
+                    {
+                        float low = Mathf.Max(end * 0.5f + 0.04f, -0.015f);
+                        at[2] = Around(low, a, Mathf.Lerp(0.100f, flare, 0.5f) + dome + proud);
+                        at[3] = Around(end, a, flare + dome + proud);
+                        continue;
+                    }
+                    // the front edge behind the ear, then behind the neck
+                    at[2] = Around(0.085f, a, 0.114f + dome + proud, -0.018f + proud);
+                    at[3] = Around(0.025f, a, 0.112f + dome + proud, -0.052f + proud);
+                    at[4] = Drape(-0.045f, t, 0.104f + dome, face, 0.7f, a);
+                    at[5] = Drape(-0.105f, t, 0.104f + dome, face, 1f, a);
+                    at[6] = Drape(end, t, 0.114f + dome, face, 1f, a);
                 }
+                var ring = pool.Ring(2 * rows);
+                for (int j = 0; j < rows; j++) { ring[j] = outer[j]; ring[2 * rows - 1 - j] = inner[j]; }
                 pool.Sections.Add(ring);
             }
             s.Loft(pool.Sections, pool.Fill(colour), colour, averaged: true);
         }
 
-        // a point of a fall at height y: round the head's axis, and under the chin behind the back and the shoulders
-        private Vector3 Hang(float y, float a, float radius)
+        // a point of a fall at height y round the head's axis, never further forward than front
+        private Vector3 Around(float y, float a, float radius, float front = 1f) =>
+            _base + (UpAxis * y * _vs + Side * radius * Mathf.Cos(a) + Fwd * Mathf.Min(radius * Mathf.Sin(a) - 0.012f, front)) * K;
+
+        // a point of a long fall's curtain below the jaw (t across it, 0 to 1): a shallow curve behind the back, its
+        // middle deepest, 2.5 cm thick, narrow enough to pass between the deltoids; blend 1 is the curtain alone
+        private Vector3 Drape(float y, float t, float half, int face, float blend, float a)
         {
-            float c = Mathf.Cos(a), sn = Mathf.Sin(a);
-            float behind = Mathf.SmoothStep(-0.005f, -0.085f, y);
-            float z = radius * sn - 0.012f;
-            z = Mathf.Lerp(z, Mathf.Min(z, -0.115f - 0.02f * Mathf.Abs(sn)), behind);
-            float x = radius * c * Mathf.Lerp(1f, 0.92f, behind);
-            return _base + (UpAxis * y * _vs + Side * x + Fwd * z) * K;
+            float u = (t - 0.5f) * 2f, mid = Mathf.Cos(u * Mathf.Pi / 2f);
+            // the columns run from one side to the other as the angles do: the first is at -X
+            float x = half * Mathf.Sin(u * Mathf.Pi / 2f);
+            float z = -0.112f - 0.040f * mid + (face == 0 ? 0f : 0.025f);
+            var from = new Vector2(0.112f * Mathf.Cos(a), Mathf.Min(0.112f * Mathf.Sin(a) - 0.012f, -0.07f));
+            var to = new Vector2(x, z);
+            var v = from.Lerp(to, blend);
+            return _base + (UpAxis * y * _vs + Side * v.X + Fwd * v.Y) * K;
+        }
+
+        /// <summary>A lock beside the face: along the temple and the cheek, then hanging straight below the jaw.</summary>
+        private void SideLock(MeshScratch s, Color colour, float a, float y1, float lift, float r)
+        {
+            float cheek = Mathf.Max(y1, 0.045f);
+            var root = Point(0.190f, a * Deg, 0.002f);
+            var temple = Point(Mathf.Lerp(0.190f, cheek, 0.45f), a * Deg, 0.010f);
+            var low = Point(cheek, a * Deg, lift * 0.3f + 0.004f);
+            var tip = low - UpAxis * Mathf.Max(cheek - y1, 0.02f) * _vs * K;
+            ReadOnlySpan<Vector4> lock_ = [Knot(root, r * 0.25f * K), Knot(temple, r * 0.85f * K), Knot(low, r * 0.6f * K), Knot(tip, 0.003f * K)];
+            Strand(s, colour, lock_);
         }
 
         private enum Fringe { None, Short, Locks, Spiky, Blunt, Swept }
@@ -1884,8 +1917,8 @@ public static partial class HumanMeshBuilder
                     Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Locks);
                     Fall(s, colour, longHair ? -0.20f : 0.005f, longHair ? 0.125f : 0.108f);
-                    Lock(s, colour, 0.19f, 25f, longHair ? -0.045f : 0.02f, 22f, 0.04f, 0.032f);
-                    Lock(s, colour, 0.19f, 155f, longHair ? -0.045f : 0.02f, 158f, 0.04f, 0.032f);
+                    SideLock(s, colour, 24f, longHair ? -0.045f : 0.02f, 0.04f, 0.032f);
+                    SideLock(s, colour, 156f, longHair ? -0.045f : 0.02f, 0.04f, 0.032f);
                     break;
                 }
 
@@ -1895,8 +1928,8 @@ public static partial class HumanMeshBuilder
                     Bangs(s, colour, Fringe.Locks);
                     Tail(s, colour, Point(0.170f, -90f * Deg, 0.012f), -Fwd, (-UpAxis * 0.9f - Fwd * 0.35f).Normalized(), 0.26f);
                     // long strands in front of the ears
-                    Lock(s, colour, 0.19f, 12f, -0.07f, 10f, 0.025f, 0.022f);
-                    Lock(s, colour, 0.19f, 168f, -0.07f, 170f, 0.025f, 0.022f);
+                    SideLock(s, colour, 12f, -0.07f, 0.025f, 0.022f);
+                    SideLock(s, colour, 168f, -0.07f, 0.025f, 0.022f);
                     break;
                 }
 
@@ -1950,7 +1983,7 @@ public static partial class HumanMeshBuilder
                     Fall(s, colour, -0.22f, 0.118f);
                     // the straight side locks of a hime cut, cut at the jaw
                     foreach (float a in stackalloc[] { 22f, 158f })
-                        Lock(s, colour, 0.19f, a, 0.0f, a, 0.028f, 0.034f);
+                        SideLock(s, colour, a, 0.0f, 0.028f, 0.034f);
                     break;
 
                 case HairStyle.SideSwept:

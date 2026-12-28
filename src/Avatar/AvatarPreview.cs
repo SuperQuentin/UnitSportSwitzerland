@@ -732,7 +732,7 @@ public partial class AvatarPreview : Node3D
 /// <c>lidded</c>: lidded moods on narrow almond eyes (#2168's eye fix); <c>calm</c>: the Calm face beside its neighbours (#2552); <c>stage</c>: the makeup preset and the stage expressions (#2556);
     /// <c>seeded</c>: sixteen faces made up from seeds (<see cref="FaceGenome.ForSeed"/>); <c>lipsync</c>: the mouth through a sung line (#1153); <c>heads</c>: the looks' heads and hair; <c>walk</c>: the builds mid-stride. Long lens, turned
     /// three-quarters (or by --view degrees). <c>--bodyfocus N [--bodypart hips|shoulders|hand|head|bust|knees]</c>:
-    /// figure N of the page alone, large. <c>--bodyhair name</c>: the builds page's figures all in that <see cref="HairStyle"/>.
+    /// figure N of the page alone, large. <c>--bodyhair name</c>: the builds and walk pages' figures all in that <see cref="HairStyle"/>.
     /// </summary>
     private void BuildBodies()
     {
@@ -993,6 +993,7 @@ public partial class AvatarPreview : Node3D
                 foreach (var b in Enum.GetValues<BodyBuild>())
                 {
                     var look = (b < BodyBuild.Broad ? looks[(int)b * 2] : guys[(int)b - 2]).Look;
+                    if (Enum.TryParse<HairStyle>(CmdArgs.Value("--bodyhair", notFlag: true), out var worn)) look = look with { HairStyle = worn };
                     figures.Add(($"{b}", () => HumanMeshBuilder.BuildBodyStride(look, 1.6f, 0.15f), null));
                 }
                 break;

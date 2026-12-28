@@ -54,7 +54,7 @@
   the hair cap has a ring there too, or the scalp shows through.
 - Preview: `<godot> --path . -- --avatars <s> <png> --bodies builds|crowd|looks|guys|faces|eyes|hair|hair2|heads|walk [--style ps1|cartoon|real-] [--view deg]`.
   With `--bodies`: `--bodyfocus N [--bodypart hips|shoulders|hand|head|bust|knees]` for one figure
-  close up, `--bodyhair <HairStyle>` on the builds page; that page is lit softer and antialiased.
+  close up, `--bodyhair <HairStyle>` on the builds and walk pages; that page is lit softer and antialiased.
   Check: `--outfitcheck` builds every build × hair plain, dressed, under a hat and a helmet.
 - Hats sit on `Head.Seat(hair)`, just above the brow (0.184, 0.192 over hair), not on the crown:
   the head is round, so a band rests where it is as wide as the band. `Head.HatScale` scales the
