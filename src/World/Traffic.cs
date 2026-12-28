@@ -600,7 +600,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public override void _PhysicsProcess(double delta)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        _tStep = _tCull = _tRest = 0;
         Tick(delta);
+        CostTick(t0);   // #2717 --carcount: the cost split
         // a server's sim (#2062): its step in the server's frame costs (--serverstats)
         if (!Drawn) Net.ServerStats.Ran("traffic sim", t0);
     }
@@ -665,6 +667,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var obstacles = _obstacles;
         obstacles.Clear();
         if (Obstacles?.Invoke() is { } seen) obstacles.AddRange(seen);
+        _tStep = CostNow();
         long tick = System.Diagnostics.Stopwatch.GetTimestamp(), tickCpu = Core.CpuClock.Now();
         PrepareBuses();
         _byX.Clear();
@@ -675,7 +678,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         CollectCrossers();
         DoubledNow = 0;
         _now += dt;
+        long carsAt = CostNow();
         foreach (var car in _cars) StepCar(car, dt, obstacles);
+        _costCars += CostNow() - carsAt;
         foreach (var bus in _buses) StepCar(bus, dt, obstacles);
         AuditTurns(dt);
         StepGuests(dt, obstacles);   // #2248: bots at the wheel, through the same junction step
@@ -686,8 +691,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _tickUs[_ticks++ % _tickUs.Length] = (float)((System.Diagnostics.Stopwatch.GetTimestamp() - tick) * 1e6 / System.Diagnostics.Stopwatch.Frequency);
         _modeUs[(int)MoverKind.Train] += Core.CpuClock.Us(Core.CpuClock.Now() - tickCpu);   // (#2062: the car and train steps in CPU time)
 
+        long cullAt = CostNow();
+        _tCull = cullAt;
         Cull(_cars, _foci[0], CarDespawn, GeneratorsOnly ? int.MaxValue : wantCars);
         CullTown(wantCars);   // #2717: a town's cars thinned only well over the want, the far ones first
+        _costCull += CostNow() - cullAt;
+        _tRest = CostNow();
         // the timetabled buses (#2064): spawned where their trips run, dropped at the terminus
         StepBuses(focus);   // (and the timetabled trams, #2070: each mode only with its maps or vehicles)
         // the modes beyond cars and trains (#1060): walkers, riders, trams, each on its own graph
@@ -1411,10 +1420,14 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (sideTaken == 0f || Mathf.Sign(aim - car.Lane) != sideTaken)
             car.Lane = Mathf.MoveToward(car.Lane, aim, 0.35f * car.Speed * dt);
         float lane = car.Lane;
+        long placeAt = CostNow();
         car.Place(e => Keep(car, e, car.Route.Forward) + pull + lane);
+        _costPlace += CostNow() - placeAt;
         car.Accel = dt > 0f ? Mathf.Lerp(car.Accel, (car.Speed - car.SpeedBefore) / dt, 0.4f) : 0f;
         car.SpeedBefore = car.Speed;
+        long driveAt = CostNow();
         car.Drawn?.Drive(car.Head, dt, car.Speed, car.Accel, Indicates(car));
+        _costDrive += CostNow() - driveAt;
         if (RecordBusLanes) BusLaneSample(car, pull + lane, dt);
         // (#2299) a body put down further from where it was than it drove: onto a car it never saw coming
         if (!first) (car.LastJump, car.LastFrom) = (MathX.Flat(car.Head - before).Length() - car.Speed * dt, legEdge.GetHashCode());
@@ -1462,6 +1475,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             car.LookIn = 0.2f;
             var query = PhysicsRayQueryParameters3D.Create(eye, at + Vector3.Up, ~(TreeColliders.Layer | Player.Hurtbox.Layer));
             var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
+            _costRays++;
             bool hidden = hit.Count > 0 && hit["collider"].AsGodotObject() is StaticBody3D and not AnimatableBody3D;
             if (!hidden) car.SawAgo = 0f;
         }

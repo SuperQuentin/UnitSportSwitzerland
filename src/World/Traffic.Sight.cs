@@ -161,11 +161,27 @@ public partial class Traffic
     private readonly List<(Vector3 At, Vector3 Along)> _streets = new();
     private double _streetsAt = double.MinValue;
 
-    /// <summary>The street each focus stands on (<see cref="StreetLine"/>), every 2 s.</summary>
+    private readonly List<Vector3> _streetsFoci = new();
+    private LaneGraph? _streetsGraph;
+
+    /// <summary>A focus moves this far before its street is looked for again (m).</summary>
+    private const float StreetsMoved = 5f;
+
+    /// <summary>
+    /// The street each focus stands on (<see cref="StreetLine"/>), at most every 2 s, and only once a focus moved
+    /// <see cref="StreetsMoved"/> m or the graph changed (#2717: it walks the whole graph, a step of tens of ms each time).
+    /// </summary>
     private void RefreshStreets()
     {
         if (_now - _streetsAt < 2.0) return;
         _streetsAt = _now;
+        bool moved = _streetsGraph != _roads || _streetsFoci.Count != _foci.Count;
+        for (int k = 0; !moved && k < _foci.Count; k++)
+            moved = MathX.Flat(_foci[k] - _streetsFoci[k]).Length() > StreetsMoved;
+        if (!moved) return;
+        _streetsGraph = _roads;
+        _streetsFoci.Clear();
+        _streetsFoci.AddRange(_foci);
         _streets.Clear();
         foreach (var f in _foci)
             if (StreetLine(f, out var at, out var along)) _streets.Add((at, along));

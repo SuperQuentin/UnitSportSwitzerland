@@ -34,7 +34,25 @@ public partial class Traffic
     private readonly List<Vehicle> _passGone = new();
     private int _circling;
     private const float PassNear = 40f;
+    /// <summary>A car has left only past this (#2717): one creeping in a queue across <see cref="PassNear"/> is not coming past again.</summary>
+    private const float PassLeft = 55f;
     private const double CircleWindow = 120.0;
+
+    private Vector3 _measuredFocus = new(float.NaN, 0f, 0f);
+    private object? _measuredGraph;
+    private (bool Found, Vector3 At, Vector3 Along) _measured;
+
+    /// <summary>The measure's street (#2717), looked for again only once the focus moved 5 m or the graph changed: it walks the whole graph.</summary>
+    private bool MeasuredStreet(Vector3 focus, out Vector3 at, out Vector3 along)
+    {
+        if (_measuredGraph != _roads || !(MathX.Flat(focus - _measuredFocus).Length() <= 5f))
+        {
+            bool found = StreetLine(focus, out var a, out var b);
+            (_measured, _measuredFocus, _measuredGraph) = ((found, a, b), focus, _roads);
+        }
+        (at, along) = (_measured.At, _measured.Along);
+        return _measured.Found;
+    }
 
     /// <summary>
     /// The cars on the street the focus stands on (#2717): within 150 m ahead or behind, at most 12 m off the line of the
@@ -42,7 +60,7 @@ public partial class Traffic
     /// </summary>
     private int OnStreet(Vector3 focus)
     {
-        if (!StreetLine(focus, out var at, out var along)) return -1;
+        if (!MeasuredStreet(focus, out var at, out var along)) return -1;
         int n = 0;
         foreach (var v in _cars)
         {
@@ -62,12 +80,18 @@ public partial class Traffic
         double now = GameClock.Now;
         foreach (var v in _cars)
         {
-            bool near = MathX.Flat(v.Head - focus).Length() <= PassNear;
+            float dist = MathX.Flat(v.Head - focus).Length();
             _passes.TryGetValue(v, out var p);
+            bool near = dist <= PassNear || (p.Near && dist <= PassLeft);
             if (near && !p.Near)
             {
                 // it comes past: a third time within the window is a car circling the block
-                if (p.First > 0 && p.Second > 0 && now - p.First <= CircleWindow) _circling++;
+                if (p.First > 0 && p.Second > 0 && now - p.First <= CircleWindow)
+                {
+                    _circling++;
+                    var off = MathX.Flat(v.Head - focus);
+                    GD.Print($"[traffic] circling: a car past a third time at {off.X:F0},{-off.Y:F0} m from the view, passes at {p.First:F0}, {p.Second:F0} and {now:F0} s, {v.Speed:F1} m/s, age {now - v.SpawnedAt:F0} s");
+                }
                 p = p.First <= 0 ? (true, now, 0.0) : p.Second <= 0 ? (true, p.First, now) : (true, p.Second, now);
             }
             p.Near = near;
