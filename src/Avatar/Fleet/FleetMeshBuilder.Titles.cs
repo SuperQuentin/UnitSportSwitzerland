@@ -54,8 +54,8 @@ public sealed partial class FleetMeshBuilder
         float front = Mathf.Min(_k.BarrelFront, _k.Door(0).Z - _t.DoorWidth / 2 - 0.45f);
         float size = Mathf.Min(Mathf.Min(0.25f * _t.Depth, room), 0.55f * (front - _k.BarrelRear) / word.Width);
         // over a second door, not across its joint
-        foreach (var d in _t.Doors)
-            if (_k.Z(d.FromNose) is var at && at < front && at > front - word.Width * size - 0.5f)
+        foreach (float d in _t.Doors.Select(d => d.FromNose).Concat(_t.Exits))
+            if (_k.Z(d) is var at && at < front && at > front - word.Width * size - 0.5f)
             {
                 foot = Mathf.Max(foot, _k.Levels[_k.DoorTo + 1] + 0.12f);
                 size = Mathf.Min(size, (_k.UpperRow > 0 ? _k.Levels[_k.UpperRow] - 0.15f : _k.CentreY + 0.84f * _k.HalfH) - foot);

@@ -2843,6 +2843,11 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] Walk through a few flats of a block in town, into the WC, the bathroom and the box room → they feel the size of real ones, the short niche of the hall in front of some of them reads as a hall, and nothing blocks a door
 - [ ] Look at a tall flat-roofed block from the street, then go up to its top floor → as many floors inside as rows of windows outside, and the top row is not cut by the roof
 
+## Airports: more aircraft to board ([#3275](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3275))
+
+- [ ] Board an A321, an A220 and an Embraer 195 by the bridge and by stairs, find the seat on the pass, sit, look out of the window: does each feel its size, is the A220's aisle beside the middle right?
+- [ ] At Zurich with many aircraft about: does the frame rate stay as before while walking along the gates?
+
 ## Airports: what the passenger is told and shown ([#3231](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3231))
 
 - [ ] At a check-in desk choose a flight far down the list, with mouse wheel, arrow keys and pad: does the list follow, is it still easy to read?
@@ -2866,3 +2871,9 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] In a VR headset: scan, look around → the marks are comfortable, the ring is in both eyes, no frame drop on the Quest
 - [ ] On a phone (mobile renderer): the ring shows and the frame rate holds
 - [ ] On a real glacier with crevasses on: the violet strips are where the bridge then breaks
+
+## Passport control, information desk, prayer room ([#3296](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3296), PR [#3297](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3297))
+
+- [ ] At Zurich or Geneva with a ticket for a flight beyond the border, walk past a passport booth, then through an e-gate → the officer looks up and stamps, the gate beeps, both light green; does the stamp sound like one?
+- [ ] At the information desk press E, then the same with a pad and in VR → the buttons are easy to go through, and following "to your left" really leads there
+- [ ] Find the room for prayer (large terminals, past security) → it looks calm and respectful; one can sit on its seats
