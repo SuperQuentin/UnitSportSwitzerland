@@ -287,7 +287,7 @@ public partial class SingNetProbe : ChatProbe
             if (a.DrawnDance is { } mine && artists.LeadDanceNow is { } theirs)
             {
                 frames++;
-                if (mine.Move == theirs.Move && MathF.Abs(mine.BeatPhase - theirs.BeatPhase) < 0.001f && mine.Bar == theirs.Bar) same++;
+                if (mine.Move == theirs.Move && StageDuetProbe.OffCanon(artists, mine, theirs) < 0.01f) same++;   // apart by their canon alone
             }
             held = artists.DuetNow.Eyes ? held + GetProcessDeltaTime() : 0;
             if (held < 0.4 || a.DrawnFigure is not { } figure) continue;
@@ -300,7 +300,7 @@ public partial class SingNetProbe : ChatProbe
             worst = MathF.Max(worst, error);
             if (error <= 15f) on++;
         }
-        Expect(frames > 100 && same >= frames * 0.99f, $"{who}: the dancer draws the lead's move at the lead's phase ({same}/{frames} frames)");
+        Expect(frames > 100 && same >= frames * 0.99f, $"{who}: the dancer draws the lead's move at the lead's phase, apart only by their canon ({same}/{frames} frames)");
         Expect(glance >= 30 && on >= glance * 0.9f, $"{who}: at the glances the two look at each other ({on}/{glance} frames within 15 deg, worst {worst:F0})");
     }
 
