@@ -25,16 +25,22 @@ public sealed partial class FleetMeshBuilder
         return (new Transform3D(new Basis(Vector3.Up, yaw), origin), high);
     }
 
-    /// <summary>Stairs and open doors, ready to hang on the aircraft. Their meshes are made here if they are not yet: <see cref="FleetModels.StairsReady"/>.</summary>
+    /// <summary>The meshes of <see cref="Boarding"/>, made if they are not yet. On any thread.</summary>
+    public static (ArrayMesh Stairs, ArrayMesh Doorways) BoardingMeshes(AircraftType t, AirlineScheme scheme) =>
+        (StairsOf.GetOrAdd(t.Code, static (_, t) => Whole(t), t),
+            Doorways.GetOrAdd((t.Code, scheme.Code), static (_, of) => new FleetMeshBuilder(of.t, of.scheme).OpenDoors(), (t, scheme)));
+
+    /// <summary>Stairs and open doors, ready to hang on the aircraft. Main thread (the zoom's list of ranges); the meshes come from <see cref="FleetModels.StairsReady"/>.</summary>
     public static Node3D Boarding(AircraftType t, AirlineScheme scheme)
     {
         var root = new Node3D { Name = "Boarding" };
-        var stairs = new MeshInstance3D { Name = "Stairs", Mesh = StairsOf.GetOrAdd(t.Code, static (_, t) => Whole(t), t), VisibilityRangeEnd = StairsSeen };
-        var doors = new MeshInstance3D { Name = "Doorways", Mesh = Doorways.GetOrAdd((t.Code, scheme.Code), static (_, of) => new FleetMeshBuilder(of.t, of.scheme).OpenDoors(), (t, scheme)), VisibilityRangeEnd = DoorwaySeen };
+        var (whole, open) = BoardingMeshes(t, scheme);
+        var stairs = new MeshInstance3D { Name = "Stairs", Mesh = whole, VisibilityRangeEnd = StairsSeen };
+        var doors = new MeshInstance3D { Name = "Doorways", Mesh = open, VisibilityRangeEnd = DoorwaySeen };
         foreach (var m in new[] { stairs, doors })
         {
             MeshScratch.Paint(m, HumanMeshBuilder.VehicleMaterial(), _glass ??= CarRig.GlassMaterial());
-            root.AddChild(m);
+            root.AddChild(Styles.ZoomRanges.Track(m));
         }
         return root;
     }

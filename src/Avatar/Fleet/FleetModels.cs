@@ -60,9 +60,7 @@ public static class FleetModels
         Stairs[(type.Code, scheme.Code)] = TerminalBuilding.Aside(() =>
         {
             using var gate = Core.RenderGate.Hold();
-            var once = FleetMeshBuilder.Boarding(type, scheme);
-            once.Free();
-            return once;
+            return FleetMeshBuilder.BoardingMeshes(type, scheme);
         });
         return false;
     }
