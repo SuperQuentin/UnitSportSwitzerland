@@ -600,7 +600,7 @@ public static partial class TileRewriter
     /// <summary>Gores in written cores where the profile guards against slabs, and of them those between a loop's two legs (#3201).</summary>
     public static int GoresWritten, LoopGoresWritten, LaneGoresWritten, TwinGoresWritten;
     /// <summary>Cores failing their checks when written (a ring as laid, any other plain or as today's cap): a count (#3019).</summary>
-    public static int FailingWritten;
+    public static int FailingWritten, FailingNotSimple, FailingTangentAndOutside, FailingTangentOnly, FailingOutsideOnly;
 
     /// <summary>
     /// Transitions written over less street than they were planned for, by more than <see cref="Layout.TransitionPlanner.MouthTolerance"/>
