@@ -3196,6 +3196,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // where the driver stood: a parked train is driven from the cab they got in at (#2135)
         var standing = GlobalPosition;
         _rideName = state.Name;
+        if (FtpRider) ParkedMark.Enter(state.Position);
         if (Walk.Sliding) Walk.EndSlide();
         // off the bus's deck and out of every deck now, not in the next _Process: a physics step in
         // between stood the bus just got into on its own parked deck, 0.7 m up, then on its roof (#323)
@@ -3417,6 +3418,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // with people aboard (or sat in it driverless) it is not parked: it rolls on with them (#158)
         if (OnlineSeats && (SeatIndex > 0 || Riders.Any())) PassengerService.Instance!.HostLeaving(state);
         else Vehicles?.Park(state);
+        // (jumped out of in the air it is not where it was left; a match's vehicles are nobody's)
+        if (FtpRider && !Permissions.InMatch && (grounded || vehicle is Boat)) ParkedMark.Leave(Ride, state.Position);
         SeatIndex = 0;
         // out of the hold's frame (#418): the parked vehicle stays carried, the driver walks
         if (InHoldRide && Aboard) LeaveHold();

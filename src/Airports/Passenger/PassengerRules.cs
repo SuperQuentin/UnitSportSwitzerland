@@ -60,9 +60,23 @@ public static class PassengerRules
         : seats == null || f.Stand == null ? PassengerAnswer.SoldOut
         : PassengerAnswer.Ok;
 
-    /// <summary>The next departures as the board has them, those one cannot have as well, with the reason.</summary>
+    /// <summary>Of so many next departures those one cannot have are listed too; and so many of the board are looked through.</summary>
+    public const int Near = 8, LookThrough = 60;
+
+    /// <summary>
+    /// The next departures one can have, <paramref name="lines"/> at most, in the board's order; among the first <see cref="Near"/> of the board those
+    /// one cannot have as well, with the reason (#3231: they took the place of flights to go with).
+    /// </summary>
     public static List<FlightOffer> Offers(FlightPlanBook book, DateTime now, int lines, Func<Flight, SeatPlan?> seats) =>
-        [.. book.Board(FlightDirection.Departure, now, lines, TimeSpan.Zero).Select(f => new FlightOffer(f, Offered(f, now, seats(f))))];
+        Choose(book.Board(FlightDirection.Departure, now, LookThrough, TimeSpan.Zero), now, lines, seats);
+
+    public static List<FlightOffer> Choose(IReadOnlyList<Flight> board, DateTime now, int lines, Func<Flight, SeatPlan?> seats)
+    {
+        var l = new List<FlightOffer>();
+        for (int i = 0; i < board.Count && l.Count < lines; i++)
+            if (Offered(board[i], now, seats(board[i])) is var no && (no == PassengerAnswer.Ok || i < Near)) l.Add(new FlightOffer(board[i], no));
+        return l;
+    }
 
     /// <summary>A ticket, in place of the one held: they cost nothing.</summary>
     public static void Buy(PassengerRecord r, string airport, Flight f)

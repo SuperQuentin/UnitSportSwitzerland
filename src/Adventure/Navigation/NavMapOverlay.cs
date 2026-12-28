@@ -152,7 +152,7 @@ public sealed partial class NavMapOverlay : IMapOverlay
     private static bool Tracking(double e, double n) =>
         AdventureService.Instance?.TrackedPlace is { } t && Math.Abs(t.E - e) < 1 && Math.Abs(t.N - n) < 1;
 
-    private static Button TrackButton(string label, double e, double n)
+    internal static Button TrackButton(string label, double e, double n)
     {
         bool tracked = Tracking(e, n);
         var track = UiKit.Button(tracked ? "Untrack" : "Track", primary: !tracked);
