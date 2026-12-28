@@ -26,17 +26,19 @@ STORE="$PWD/$OUT/airportstay_store"; rm -rf "$STORE"
 command -v cygpath > /dev/null && STORE=$(cygpath -w "$STORE")
 SRV=(--server --port $PORT "${WORLD[@]}" --serverstats --admin-password test --passengerlands --containers-dir "$STORE" --containers-quick)
 one() { ( tc_userdata "$PWD/$OUT/userdata_airportstay/$1"; tc_client "$S" "$OUT/airportstay_$2.log" --connect 127.0.0.1:$PORT --name "Stay$2" "${WORLD[@]}" --airportstay "$2" ${3:+--airportstaycar "$3"} ); }
+# the one who watches first, the other once it stands there: two games that load at once need 5 GB for a moment, and stand for seconds
+loaded() { for _ in $(seq 1 300); do grep -aq "flights are known" "$OUT/airportstay_$1.log" 2>/dev/null && return; kill -0 "$2" 2>/dev/null || return; guard_nap 1; done; }
 rm -f "$OUT"/airportstay_[A-H].log
 tc_server $((S + 200)) 200 "$OUT/airportstay_server.log" "${SRV[@]}"
 if [ "${PART:-stay}" = stay ]; then
-( tc_userdata "$PWD/$OUT/userdata_airportstay/a"; tc_client "$S" "$OUT/airportstay_A.log" --connect 127.0.0.1:$PORT --name StayA "${WORLD[@]}" --airportstay a ) & A=$!
 ( tc_userdata "$PWD/$OUT/userdata_airportstay/b"; tc_client "$S" "$OUT/airportstay_B.log" --connect 127.0.0.1:$PORT --name StayB "${WORLD[@]}" --airportstay b ) & B=$!
+loaded B "$B"
+( tc_userdata "$PWD/$OUT/userdata_airportstay/a"; tc_client "$S" "$OUT/airportstay_A.log" --connect 127.0.0.1:$PORT --name StayA "${WORLD[@]}" --airportstay a ) & A=$!
 wait "$A"; wait "$B"
 fi
 if [ "${PART:-leave}" = leave ]; then
   one c E & E=$!
-  # one after the other: two games that load at once need 5 GB for a moment, and stand for seconds
-  for _ in $(seq 1 300); do grep -aq "flights are known" "$OUT/airportstay_E.log" 2>/dev/null && break; kill -0 "$E" 2>/dev/null || break; guard_nap 1; done
+  loaded E "$E"
   one d D; one d F; wait "$E"
   CAR=$(grep -aho "say car [^ ]*" "$OUT/airportstay_D.log" | tail -1 | cut -d' ' -f3 | tr -d '\r')
   tc_stop; cp "$OUT/airportstay_server.log" "$OUT/airportstay_server1.log"
