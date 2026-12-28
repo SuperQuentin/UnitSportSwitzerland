@@ -19,9 +19,12 @@ public partial class BalloonCheck : ChatProbe
 
     public override async void _Ready()
     {
+        GD.Print($"{Log} start");
         await Seconds(2);
+        GD.Print($"{Log} on foot: {Me != null}");
         if (Me == null) GetParent<ClientWorld>().ToggleMode();
         if (!await Until(() => Me is { } m && m.IsOnFloor() && Balloons.Instance != null, 120)) { Fail("no player on the ground"); return; }
+        GD.Print($"{Log} standing");
         await Seconds(1);
         try { await Run(Me!, Balloons.Instance!); }
         catch (Exception e) { Expect(false, $"threw: {e}"); }
@@ -104,7 +107,7 @@ public partial class BalloonCheck : ChatProbe
         await Seconds(1);
         var ahead = (-me.Camera.GlobalTransform.Basis.Z with { Y = 0 }).Normalized();
         var spot = me.Origin!.ToGlobal(me.GlobalPosition + ahead * 2f);
-        var bot = director.Add(spot, me.Rotation.Y, Bots.BotProfile.Roll(3293, Bots.BotDifficulty.Normal));
+        var bot = director.Add(spot, me.Rotation.Y, Bots.BotProfile.For(3293, 0, Bots.BotDifficulty.Normal));
         if (bot == null || !await Until(() => bot.Body.IsOnFloor(), 20)) { Expect(false, "no bot on the ground"); return; }
         bot.Body.GlobalPosition = me.GlobalPosition + ahead * 2f;
         await Seconds(0.3);
