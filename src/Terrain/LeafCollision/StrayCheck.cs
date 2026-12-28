@@ -13,7 +13,7 @@ namespace UnitSport.Terrain.Leaves;
 /// whole store of earth leaves, without a world. Every leaf is prepared as the collision source does, and its cows and street
 /// furniture are held against the carriageways, junction cores and crosswalks of the leaf and of those next to it:
 /// the clutter piece by piece, each cow over an hour of its walk. Each find is printed with its latitude and longitude (the first
-/// 40 of a kind; all of them to <c>--strayrows</c>). Lamps and street trees are counted beside, not judged.
+/// 40 of a kind; all of them to <c>--strayrows</c>, with every piece and herd placed). Lamps and street trees are counted beside, not judged.
 /// <para>
 /// <c>--strayold</c> gives the counts from before the fixes: the clutter placed without asking the road as drawn, the herds planned on
 /// the LV95 tiles over the leaves, read from <c>--strayland</c>'s chunks and generated where it has none.
@@ -56,6 +56,7 @@ public static class StrayCheck
                 {
                     Count("pieces");
                     Count($"[{it.Kind}]");
+                    Add("piece", it.Kind.ToString(), it.Foot);
                     var piece = it;
                     // a corral's racks stand in their bay, on the street by design (#2374)
                     if (it.Kind == ClutterKind.BikeRack && stand.Roads!.Parking.Any(b => b.Kind == ParkingBayKind.Bicycle
@@ -76,7 +77,19 @@ public static class StrayCheck
                     var foot = new Vector3(t.X, 0, t.Z);
                     if (judge.OnRoad(GlobalPos.OfTile(stand.Id, t.X, 0, t.Z))) Add("tree on road", "tree", foot);
                 }
-                if (!old) foreach (var herd in LeafHerds.For(content, stand)) Walk(herd);
+                if (!old)
+                    foreach (var herd in LeafHerds.For(content, stand))
+                    {
+                        // where the herds stand: which settlement class, and whether the field data or the open cover put them there
+                        var (_, _, he, hn, _, _, _, _) = herd;
+                        var at = GlobalPos.FromLv95(he, hn, 0);
+                        var here = at.InTile(stand.Id);
+                        var cls = stand.Buildings is { Buildings.Count: > 0 } houses ? SettlementMap.For(houses, stand.Id).At((float)here.X, (float)here.Z) : SettlementClass.OpenCountry;
+                        Count($"herds in {cls}");
+                        Count(content.Fields is { Count: > 0 } ? "herds on fields" : "herds on open cover");
+                        rows.Add(new Row("herd", $"{herd.Count}", at, cls.ToString()));
+                        Walk(herd);
+                    }
 
                 void Add(string how, string what, Vector3 foot) =>
                     rows.Add(new Row(how, what, GlobalPos.OfTile(stand.Id, foot.X, foot.Y, foot.Z), ClassAt(stand.Roads!, foot.X, foot.Z)));
@@ -122,6 +135,8 @@ public static class StrayCheck
                 foreach (var (x, z) in (ReadOnlySpan<(double, double)>)[(0, 0), (280, 280), (-280, 280), (280, -280), (-280, -280)])
                     tiles.Add(GlobalPos.OfTile(LeafStandIn.Id(key), x + LeafStandIn.Offset, 0, z + LeafStandIn.Offset).Tile);
             foreach (var id in tiles) fill.Reach(id);
+            // only herds on the leaves counted here, so before and after are of the same ground
+            var counted = all.ToHashSet();
             var order = Part(tiles.Order(Comparer<TileId>.Create((a, b) => (a.ToString()).CompareTo(b.ToString()))).ToList());
             Parallel.ForEach(Partitioner.Create(order, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = workers }, id =>
             {
@@ -132,7 +147,7 @@ public static class StrayCheck
                     Count(fill.Covers(id) ? "LV95 tiles generated" : "LV95 tiles read");
                     var grid = source.LoadChunkAsync(id).Result;
                     foreach (var herd in HerdPlan.FromLand(id, cover, source.LoadBuildingsAsync(id).Result, source.LoadRoadsAsync(id).Result, grid is { Stride: 1 } ? grid : null))
-                        if (store.Has(CubeKey.FromEcef(GlobalPos.FromLv95(herd.E, herd.N, 0).Ecef, LeafFrames.LeafLevel))) Walk(herd);
+                        if (counted.Contains(CubeKey.FromEcef(GlobalPos.FromLv95(herd.E, herd.N, 0).Ecef, LeafFrames.LeafLevel))) Walk(herd);
                 }
                 catch (Exception e)
                 {
@@ -141,7 +156,7 @@ public static class StrayCheck
             });
         }
 
-        foreach (var kind in rows.GroupBy(r => r.Kind).OrderBy(g => g.Key))
+        foreach (var kind in rows.Where(r => r.Kind is not ("herd" or "piece")).GroupBy(r => r.Kind).OrderBy(g => g.Key))
         {
             GD.Print($"[straycheck] {kind.Key}: {kind.Count()} ({string.Join(", ", kind.GroupBy(r => r.Where).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))})");
             foreach (var r in kind.OrderBy(Line).Take(40)) GD.Print($"[straycheck]   {Line(r)}");

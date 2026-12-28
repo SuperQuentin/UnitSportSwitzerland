@@ -26,6 +26,8 @@
   kept in LV95 spot by spot; far from Switzerland that grid is turned and stretched, so `Pose` and a beam's pull go through it.
 - **Count them**: `--straycheck --leaves <store>` (headless, no world) walks every cow of a store for an hour and prints
   each one that steps on a road with its latitude and longitude; `--strayold` counts as before the fix.
+- **The same on every peer over real leaves**: `tools/herdnetcheck.sh` (a server, a client, a second client that joins late) compares
+  where each herd's first cow stands at the same second of the shared clock (`--herdlog`).
 - **When**: they are there all year, built on whichever peer holds the field tile
   (`FarmField.TileReady` / `TileGone`, fired beside the tile's data; the client holds tiles within
   700 m of the camera, the server those a client subscribed to). `Farming.Herds` at `World/Herds`

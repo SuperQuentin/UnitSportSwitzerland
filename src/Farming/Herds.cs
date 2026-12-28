@@ -519,9 +519,30 @@ public partial class Herds : Node3D, IOriginContainer
         return (x, y, z, Lv95Grid.TrueYaw(at, o.Yaw));
     }
 
+    // ---- --herdlog (tools/herdnetcheck.sh) ---------------------------------------------------------
+
+    /// <summary><c>--herdlog</c>: every 5 s of the shared clock, where the first cow of each herd held stands right now, to compare between peers.</summary>
+    private static readonly bool Log = CmdArgs.Has("--herdlog");
+    private long _logged;
+
+    private void LogHerds()
+    {
+        double now = Now;
+        long tick = (long)(now / 5);
+        if (tick == _logged) return;
+        _logged = tick;
+        foreach (var h in _all)
+        {
+            var (e, n, _, _, _, _) = Where(h, 0, now);
+            var g = GlobalPos.FromLv95(e, n, 0).Geodetic;
+            GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[herdlog] {tick * 5} {h.Cows[0].Key:X} {h.Cows.Length} {g.LatDeg:F7} {g.LonDeg:F7}"));
+        }
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         if (!_planned.IsEmpty) TakePlanned();
+        if (Log) LogHerds();
         // a cow back with its herd needs no override any more (both sides drop it by the same rule)
         if (_over.Count == 0) return;
         double now = Now;
