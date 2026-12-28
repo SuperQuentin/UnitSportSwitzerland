@@ -184,7 +184,7 @@ public partial class TerminalBuilding : Node3D
 
     private static ShaderMaterial Lit(float[] lights, float floor)
     {
-        var lit = Styles.StyleKit.Material(Styles.MaterialRole.Interior);
+        var lit = Styles.StyleKit.Material(Styles.MaterialRole.Terminal);
         lit.SetShaderParameter("room_lights", TerminalLights.Texture(lights));
         lit.SetShaderParameter("floor_base", floor);
         lit.SetShaderParameter("storey_height", 100000f);

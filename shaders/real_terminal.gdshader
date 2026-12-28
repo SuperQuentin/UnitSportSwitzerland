@@ -1,0 +1,245 @@
+// What stands in place in the world and is walked in, in the realistic styles (#3349): an airport terminal's sections, its
+// lifts, cabins and jet bridges. Houses float 3 km under the terrain and keep real_interior.
+//   diffuse      the room's own light from the table of Airports/Building/TerminalLights, in place of the sky's (IRRADIANCE)
+//   reflections  the reflected ray against the same table: the ceiling's lamps, the windows (RADIANCE); Godot's own on top
+//   the sun      Godot's, with its shadows, let in only where the ray toward it leaves through one of the table's windows:
+//                floors between two levels cast no shadow, so an upper hall's sun would reach the one below
+// Vertex alpha: < 0.2 glass drawn as the sky, 0.2 to 0.5 lights itself, as in body/interior.gdshaderinc. From 0.5 on that body
+// treats all alike, so here it carries the surface: byte 130 + 4 x number (SURFACE_*). Any other value: guessed from the face.
+shader_type spatial;
+render_mode cull_disabled;
+#define STYLE_LIT
+#define STYLE_REAL
+
+#include "res://shaders/common/world.gdshaderinc"
+#include "res://shaders/common/style.gdshaderinc"
+
+uniform sampler2D room_lights : filter_nearest;
+uniform mat4 interior_frame = mat4(1.0);
+uniform float floor_base = 0.0;
+uniform float storey_height = 3.0;
+uniform int floor_count = 0;
+uniform float light_gain = 1.0;
+uniform sampler2D tex_plaster : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+
+// the ceiling's lamps: neutral white, day and night; what they give a floor under them, and how bright one is to look at
+uniform vec3 lamp_white = vec3(1.0, 0.95, 0.87);
+uniform float lamp_light = 0.62;
+uniform float lamp_seen = 7.0;
+uniform float window_light = 0.75;
+uniform float bounce = 0.16;
+
+const int STONE = 1, CARPET = 2, PAINT = 3, CEILING = 4, METAL = 5, FRAME = 6, RUBBER = 7, PLASTIC = 8, FABRIC = 9, WOOD = 10,
+    TILE = 11, CONCRETE = 12, SCREEN = 13;
+// the lamps' lattice, as InteriorMeshBuilder.TerminalSection lays them: metres apart, and one lamp's size
+const float LAMP_PITCH = 5.0;
+const vec2 LAMP = vec2(2.4, 0.24);
+
+varying vec3 world_pos;
+varying vec3 local_pos;
+varying float sun_in;
+
+float hash21(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+float noise21(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + 1.0), f.x), f.y);
+}
+
+// how much of [-half, half] a blur of width w around x covers
+float covered(float x, float half_size, float w) {
+    return clamp((min(x + w, half_size) - max(x - w, -half_size)) / (2.0 * w), 0.0, 1.0);
+}
+
+// The table once: the light on p facing n, what a ray r blurred by `rough` sees, and whether the sun comes in here.
+void room(vec3 p, vec3 n, vec3 r, float rough, out vec3 diffuse, out vec3 mirrored, out float sunlit) {
+    vec3 sky = mix(world_tint, world_sky * 1.3, 0.35);
+    vec3 lamps = lamp_white * lamp_light;
+    // light off the floor and the walls: what no lamp or window faces is not black
+    diffuse = lamps * bounce + world_tint * 0.05;
+    mirrored = lamps * 0.45;
+    sunlit = 0.0;
+    if (floor_count <= 0) {
+        diffuse += lamps;
+        return;
+    }
+    vec4 range = texelFetch(room_lights, ivec2(0, 0), 0);
+    int first = int(range.x + 0.5), count = int(range.y + 0.5);
+    vec3 sun = normalize(mat3(interior_frame) * world_sun_dir);
+    bool indoors = false;
+    float glazing = 0.0, pane = 0.0;
+    for (int i = 0; i < 256; i++) {
+        if (i >= count) {
+            break;
+        }
+        int x = (first + i) * 4;
+        vec4 rect = texelFetch(room_lights, ivec2(x + 2, 1), 0);
+        if (p.x < rect.x || p.x > rect.z || p.z < rect.y || p.z > rect.w) {
+            continue;
+        }
+        vec4 ys = texelFetch(room_lights, ivec2(x + 3, 1), 0);
+        if (p.y < ys.x || p.y > ys.y) {
+            continue;
+        }
+        vec4 c = texelFetch(room_lights, ivec2(x, 1), 0);
+        vec4 a = texelFetch(room_lights, ivec2(x + 1, 1), 0);
+        vec3 to = c.xyz - p;
+        if (c.w > 3.5) {
+            // a room standing in the hall: the hall's windows stay out
+            vec2 q = vec2(dot(-to.xz, vec2(a.x, -a.y)), dot(-to.xz, vec2(a.y, a.x)));
+            indoors = indoors || (abs(q.x) < a.z && abs(q.y) < a.w);
+            continue;
+        }
+        if (c.w > 1.5 && c.w < 2.5) {
+            // the ceiling's rows of lamps: one even light on what looks up
+            diffuse += lamps * (0.56 + 0.44 * n.y);
+            float up = a.y - p.y;
+            if (a.y > 0.0 && up > 0.05 && r.y > 0.02) {
+                // where the ray meets the ceiling, blurred by the roughness and the way there
+                float t = up / r.y;
+                vec2 at = p.xz + r.xz * t;
+                vec2 off = at - floor(at / LAMP_PITCH + 0.5) * LAMP_PITCH;
+                float w = max(rough * rough * 1.4 * t, 0.02);
+                vec2 blur = vec2(w / max(sqrt(r.y), 0.2), w);
+                float even = LAMP.x * LAMP.y / (LAMP_PITCH * LAMP_PITCH);
+                float lamp = covered(off.x, LAMP.x * 0.5, blur.x) * covered(off.y, LAMP.y * 0.5, blur.y);
+                lamp = mix(lamp, even, smoothstep(LAMP_PITCH * 0.25, LAMP_PITCH * 0.5, w));
+                mirrored += lamp_white * lamp_seen * lamp * (1.0 - smoothstep(60.0, 110.0, t));
+            }
+            continue;
+        }
+        float d = max(length(to), 0.05);
+        if (c.w < 2.5 && c.w > 0.5) {
+            continue;    // a lamp of a house's room: no terminal has one
+        }
+        vec3 inward = vec3(a.x, 0.0, a.y);
+        vec3 side = vec3(-a.y, 0.0, a.x);
+        // seen in the floor from far beyond its daylight's reach
+        float into = -dot(r, inward);
+        if (!indoors && into > 0.01) {
+            float t = dot(-to, inward) / into;
+            if (t > 0.0) {
+                vec3 hit = p + r * t - c.xyz;
+                float w = max(rough * rough * 1.4 * t, 0.02);
+                pane += covered(dot(hit, side), a.z, w) * covered(hit.y, a.w, w);
+            }
+        }
+        if (indoors || d > ys.z) {
+            continue;
+        }
+        vec3 dir = to / d;
+        float area = 4.0 * a.z * a.w;
+        glazing += min(area / (4.0 + 0.6 * d * d), 0.8) * clamp(dot(n, dir) * 0.6 + 0.4, 0.0, 1.0) * (1.0 - smoothstep(0.3, 1.0, d / ys.z));
+        float s_out = -dot(sun, inward);
+        if (s_out > 0.05) {
+            float t = dot(-to, inward) / s_out;
+            vec3 rel = p + sun * t - c.xyz;
+            if (t > 0.0 && abs(dot(rel, side)) < a.z && abs(rel.y) < a.w) {
+                sunlit = 1.0;
+            }
+        }
+    }
+    // a wall of glass is many windows: together they never pass one's daylight
+    diffuse += sky * window_light * (1.0 - exp(-glazing));
+    mirrored = mix(mirrored, world_sky * 1.6, clamp(pane, 0.0, 1.0));
+}
+
+void vertex() {
+    world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    local_pos = VERTEX;
+}
+
+void fragment() {
+    vec3 c = cross(dFdy(VERTEX), dFdx(VERTEX));
+    vec3 nv = length(c) > 1e-12 ? normalize(c) : vec3(0.0, 0.0, 1.0);
+    // seen from inside, whichever way a face was wound
+    nv = dot(nv, VERTEX) > 0.0 ? -nv : nv;
+    NORMAL = nv;
+    sun_in = 0.0;
+    if (COLOR.a < 0.5) {
+        ALBEDO = vec3(0.0);
+        ROUGHNESS = 1.0;
+        SPECULAR = 0.0;
+        IRRADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
+        RADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
+        // a lamp or a lit board is brighter than the white wall beside it; glass is the sky outside
+        EMISSION = COLOR.a >= 0.2 ? COLOR.rgb * 1.7 : min(world_sky * 1.3 + vec3(0.012, 0.016, 0.045) * world_night, vec3(1.0));
+    } else {
+        mat3 to_room = mat3(interior_frame) * mat3(INV_VIEW_MATRIX);
+        vec3 n = normalize(to_room * nv);
+        vec3 r = normalize(to_room * reflect(-VIEW, nv));
+        vec3 p = (interior_frame * vec4(world_pos, 1.0)).xyz;
+        vec3 col = COLOR.rgb;
+        float code = (COLOR.a * 255.0 - 130.0) / 4.0;
+        int what = int(floor(code + 0.5));
+        if (what < 1 || what > 13 || abs(code - float(what)) > 0.13) {
+            // no number: a floor (warm or blue ones are carpet), a ceiling, or paint
+            what = n.y > 0.7 ? (max(col.r, col.b) > min(col.r, col.b) * 1.35 ? CARPET : STONE) : n.y < -0.7 ? CEILING : PAINT;
+        }
+        vec3 ln = normalize(transpose(mat3(MODEL_MATRIX)) * (mat3(INV_VIEW_MATRIX) * nv));
+        vec2 uv = abs(ln.y) > 0.7 ? local_pos.xz : vec2(abs(ln.x) > abs(ln.z) ? local_pos.z : local_pos.x, local_pos.y);
+        float rough = 0.6, metal = 0.0, shine = 0.5;
+        float px = length(fwidth(uv));
+        if (what == STONE) {
+            // terrazzo, polished and walked on: chips up close, wear in patches
+            float chips = (hash21(floor(uv * 140.0)) - 0.5) * (1.0 - smoothstep(0.003, 0.012, px));
+            col *= 1.0 + 0.16 * chips + 0.05 * (noise21(uv * 0.7) - 0.5);
+            rough = 0.16 + 0.12 * noise21(uv * 1.3) + 0.05 * noise21(uv * 9.0);
+        } else if (what == CARPET || what == FABRIC) {
+            float pile = (hash21(floor(uv * (what == CARPET ? 220.0 : 500.0))) - 0.5) * (1.0 - smoothstep(0.002, 0.008, px));
+            col *= 1.0 + 0.35 * pile + 0.06 * (noise21(uv * 3.0) - 0.5);
+            rough = 0.95; shine = 0.2;
+        } else if (what == METAL) {
+            rough = 0.32 + 0.1 * noise21(uv * vec2(2.0, 260.0)); metal = 0.9;
+        } else if (what == FRAME) {
+            rough = 0.42;
+        } else if (what == RUBBER) {
+            rough = 0.75;
+        } else if (what == PLASTIC) {
+            rough = 0.38;
+        } else if (what == WOOD) {
+            col *= 0.9 + 0.2 * noise21(uv * vec2(3.0, 40.0)); rough = 0.45;
+        } else if (what == TILE) {
+            rough = 0.2;
+        } else if (what == CONCRETE) {
+            col *= 0.92 + 0.16 * noise21(uv * 1.7); rough = 0.8;
+        } else if (what == SCREEN) {
+            rough = 0.12;
+        } else {
+            col = style_tinted(tex_plaster, uv / 3.0, col, 0.06);
+            rough = what == CEILING ? 0.9 : 0.62;
+        }
+        vec3 diffuse, mirrored;
+        float sunlit;
+        room(p, n, r, rough, diffuse, mirrored, sunlit);
+        sun_in = sunlit;
+        ALBEDO = col;
+        ROUGHNESS = rough;
+        METALLIC = metal;
+        SPECULAR = shine;
+        IRRADIANCE = vec4(diffuse * light_gain, 1.0);
+        RADIANCE = vec4(mirrored * light_gain, 1.0);
+    }
+}
+
+void light() {
+    float in_here = LIGHT_IS_DIRECTIONAL ? sun_in : 1.0;
+    float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+    vec3 got = LIGHT_COLOR * ATTENUATION * ndl * in_here;
+    DIFFUSE_LIGHT += got / PI * (1.0 - METALLIC);
+    // GGX, for the glint of a sunlit floor
+    vec3 h = normalize(LIGHT + VIEW);
+    float a = max(ROUGHNESS * ROUGHNESS, 0.01), a2 = a * a;
+    float ndh = clamp(dot(NORMAL, h), 0.0, 1.0), ndv = max(dot(NORMAL, VIEW), 1e-3);
+    float den = ndh * ndh * (a2 - 1.0) + 1.0;
+    float k = a * 0.5;
+    float vis = 0.25 / ((ndl * (1.0 - k) + k) * (ndv * (1.0 - k) + k));
+    float fres = pow(1.0 - clamp(dot(h, VIEW), 0.0, 1.0), 5.0);
+    vec3 f0 = mix(vec3(0.04), ALBEDO, METALLIC);
+    SPECULAR_LIGHT += got * SPECULAR_AMOUNT * (a2 / (PI * den * den)) * vis * mix(f0, vec3(1.0), fres);
+}
