@@ -466,6 +466,7 @@ public static partial class TileRewriter
         var mid = (m.Left + m.Right) * 0.5;
         Source best = own;
         double bestOff = Off(own, mid);
+        string stop = "";
         if (bestOff > PastOwnLine)
         {
             // the street on from the arm's far end, through nodes that only continue it, as far as the mouth can reach
@@ -473,13 +474,18 @@ public static partial class TileRewriter
             for (double walked = Length(link); walked < m.Station + PastOwnLine && node >= 0; )
             {
                 var n = net.Nodes[node];
-                if (n.Degree != 2 || n.Layer != link.Layer) break;   // a real junction (or a level change) ends the street
+                if (n.Degree != 2 || n.Layer != link.Layer) { stop = $"node {node} degree {n.Degree} layer {n.Layer}"; break; }   // a real junction (or a level change) ends the street
                 var nextId = n.Approaches[0].LinkId == at.Id ? n.Approaches[1].LinkId : n.Approaches[0].LinkId;
-                if (nextId == at.Id) break;
+                if (nextId == at.Id) { stop = $"node {node} loops"; break; }
                 at = net.Links[nextId];
-                // the same street on: same class, one-way or not as the arm (the rewrite has no street names)
-                if (at.Tag is not Source s || s.Segment.Class != own.Segment.Class
-                    || (s.Segment.Attributes.OneWay != 0) != (own.Segment.Attributes.OneWay != 0)) break;
+                // the same carriageway on: one-way or not as the arm. Not its class: through a node that only continues it the
+                // asphalt is one, and a class can change there with the lane count (Sarnia Rd: Major on, Road beyond); the
+                // rewrite has no street names for OSM rows
+                if (at.Tag is not Source s || (s.Segment.Attributes.OneWay != 0) != (own.Segment.Attributes.OneWay != 0))
+                {
+                    stop = at.Tag is Source t ? $"link {at.Id} one-way {t.Segment.Attributes.OneWay} against {own.Segment.Attributes.OneWay}" : $"link {at.Id} has no source";
+                    break;
+                }
                 if (Off(s, mid) is var off && off < bestOff - PastOwnLine) { best = s; bestOff = off; }
                 walked += Length(at);
                 node = at.StartNode == node ? at.EndNode : at.StartNode;
@@ -490,7 +496,7 @@ public static partial class TileRewriter
             MouthsMoved[((long)Math.Round(mid.X * 10), (long)Math.Round(mid.Y * 10))] = h - own.SampleHeight(mid);
         if (DebugJunction is { } dj && Math.Abs(dj.E - jp.Centre.X) < 30 && Math.Abs(dj.N - jp.Centre.Y) < 30)
             Console.WriteLine(FormattableString.Invariant(
-                $"  mouth height (#3298) node {jp.Node} arm {m.Arm} link {link.Id} ({link.StartNode}->{link.EndNode}, {Length(link):F1} m): mouth {m.Station:F1} m out at {mid.X:F1},{mid.Y:F1}, its own line {Off(own, mid):F1} m off (h {own.SampleHeight(mid):F2}){(ReferenceEquals(best, own) ? "" : $", the street beyond {bestOff:F1} m off")} -> h {h:F2}"));
+                $"  mouth height (#3298) node {jp.Node} arm {m.Arm} link {link.Id} ({link.StartNode}->{link.EndNode}, {Length(link):F1} m): mouth {m.Station:F1} m out at {mid.X:F1},{mid.Y:F1}, its own line {Off(own, mid):F1} m off (h {own.SampleHeight(mid):F2}){(ReferenceEquals(best, own) ? "" : $", the street beyond {bestOff:F1} m off")}{(stop.Length > 0 ? $", walk stopped: {stop}" : "")} -> h {h:F2}"));
         return h;
 
         static double Length(RoadLink l)
