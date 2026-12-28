@@ -95,6 +95,9 @@ public sealed record CrowdBelt(int Number, TerminalAnchor Anchor, CrowdSpot[] Sp
     private float Half => (Math.Max(Anchor.W, Anchor.D) - Math.Min(Anchor.W, Anchor.D)) / 2;
     public float Round => 4 * Half + 2 * MathF.PI * R;
     public const float Speed = 0.45f, High = 0.43f;
+    /// <summary>A bag's room along it, m; from the hood down on it, and a cart emptied, ms; who misses theirs as it first comes by, of a hundred (#3210).</summary>
+    public const float Pitch = 0.9f;
+    public const int DownMs = 1800, CartMs = 70000, Missed = 35;
 
     private Vector2 Out(float a, float b) => Anchor.Frame.Out(Anchor.W > Anchor.D ? new Vector2(b, -a) : new Vector2(a, b));
 
@@ -110,6 +113,16 @@ public sealed record CrowdBelt(int Number, TerminalAnchor Anchor, CrowdSpot[] Sp
         else { float t = MathF.PI + (s - straight) / R; (p, d) = (new Vector2(R * PlanMath.Cos(t), -Half + R * PlanMath.Sin(t)), new Vector2(-PlanMath.Sin(t), PlanMath.Cos(t))); }
         var at = Out(p.X, p.Y);
         return (at, Turn.Facing(Out(p.X + d.X, p.Y + d.Y) - at));
+    }
+
+    /// <summary>How far from there it runs as one piece: to the end of a straight, a short step round a bend.</summary>
+    public float Next(float along)
+    {
+        const float step = 0.55f, end = 0.001f;
+        float s = along % Round, straight = 2 * Half, arc = MathF.PI * R;
+        if (s < 0) s += Round;
+        if (s >= straight + arc) s -= straight + arc;
+        return s < straight - end ? straight - s : Math.Min(step, Math.Max(end, straight + arc - s));
     }
 
     /// <summary>How far along the belt is nearest a point.</summary>

@@ -25,7 +25,7 @@ public partial class TerminalPeople : Node3D
     /// <summary>A person is a figure with bones within the first and stays one to the second.</summary>
     private const float FigureM = 15, FigureDropM = 19;
     private const double SelectSeconds = 0.25;
-    private const int Figures = 24, MostProps = 140;
+    private const int Figures = 24, MostProps = 240;
     /// <summary>Joints set a frame: more than this wait their turn, the nearest first.</summary>
     private const int PosesPerFrame = 5;
 
