@@ -485,7 +485,8 @@ public static class HouseLayouts
     private static Dictionary<uint, (HouseLayout Layout, string Hash)> _byEgid = new();
     private static string? _path;
     private static DateTime _stamp;
-    private static long _checked = long.MinValue;
+    // null: not looked at yet (long.MinValue overflowed in the age test below, and the file was never read)
+    private static long? _checked;
     // custom interiors are opened by name on lookup, misses included, so a packed build needs no folder listing
     private static string? _customDir;
     private static Dictionary<uint, Custom> _custom = new();
@@ -503,7 +504,7 @@ public static class HouseLayouts
     public static string? Path
     {
         get => _path;
-        set { lock (Gate) { _path = value; _stamp = default; _checked = long.MinValue; _byEgid = new(); _unused.Clear(); } }
+        set { lock (Gate) { _path = value; _stamp = default; _checked = null; _byEgid = new(); _unused.Clear(); } }
     }
 
     /// <summary>The folder of custom interiors (<c>&lt;egid&gt;.json</c> each); null for none. The game sets <c>res://assets/custom_interiors</c>.</summary>
