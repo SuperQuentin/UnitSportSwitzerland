@@ -162,6 +162,16 @@ public static partial class TileRewriter
                     && SignalPlan.Turn(armsHere, a.Arm, k) == turn, -1);
                 return jp.Arms.FirstOrDefault(x => x.Arm == k);
             }
+            // (#3201) the two legs of one loop: an arm whose street comes back to this junction as another of its arms, or whose
+            // street ends at the same node as another's (a drive joining the loop, or a loop with its own far end)
+            // (two-way streets only: a divided road's halves meeting again, a slip road, keep their gore)
+            var walks = jp.Arms.ToDictionary(a => a.Arm, a => net.Links[a.LinkId].Tag is Source { Segment: var seg }
+                && seg.Attributes.OneWay == 0 && (seg.Flags & RoadFlags.Divided) == 0 ? LoopsBackAs(net, junction, a.LinkId, a.AtEnd) : null);
+            foreach (var a in jp.Arms)
+                if (walks[a.Arm] is { } w
+                    && jp.Arms.FirstOrDefault(x => x.Arm != a.Arm && (w.Home ? x.LinkId == w.Link && x.AtEnd == w.AtEnd
+                        : walks[x.Arm] is { Home: false } v && v.Node == w.Node && v.Link != w.Link)) is { } partner)
+                    a.LoopPartner = partner.Arm;
             // an exit leaving within 30 degrees of the approach's own way out: its twin carriageway, back the way it came
             static bool UTurn(double approachOut, double exitOut) => Math.Abs(Math.IEEERemainder(exitOut - approachOut, 2 * Math.PI)) < Math.PI / 6;
             foreach (var a in jp.Arms)
@@ -553,6 +563,30 @@ public static partial class TileRewriter
     public static int MergesTooLarge;
     /// <summary>Failing cores whose plain core paves far more than today's caps to the same mouths: written, counted (#3019).</summary>
     public static int FallbacksLarge;
+    /// <summary>
+    /// Merged junctions whose core failed its checks and whose plain core would pave far more than today's caps to the same mouths:
+    /// taken apart, their members planned alone (#3197).
+    /// </summary>
+    public static int MergesWrittenTooLarge;
+    /// <summary>Why such a merge is not written (#3197).</summary>
+    public const string MergedSlab = "its plain core paves far more than today's caps";
+
+    /// <summary>
+    /// Whether a failing core's plain core, run out to its mouths, paves far more than today's caps to the same mouths (#3019),
+    /// where the profile guards against slabs.
+    /// </summary>
+    public static bool PlainSlab(JunctionPlan jp, double plainArea) =>
+        jp.SlabGuards && jp.OldAreaToMouths > 0 && PavesFarMore(plainArea, jp.OldAreaToMouths);
+
+    /// <summary>
+    /// (#3197) Whether a failing junction with that plain core is taken apart instead of written: a merged one, not a ring. Rule 2
+    /// (<c>Oversized</c>) bounds the merged core as planned, and this one failed its checks: a slab across a London block,
+    /// 2,900 m² over a 93 m drive where today's caps paved 604. Its members are planned alone (<c>Refused</c>).
+    /// </summary>
+    public static bool TakenApart(JunctionPlan jp, double plainArea) => jp.Merged is { Ring: null } && PlainSlab(jp, plainArea);
+
+    /// <summary>Gores in written cores where the profile guards against slabs, and of them those between a loop's two legs (#3201).</summary>
+    public static int GoresWritten, LoopGoresWritten;
     /// <summary>Cores failing their checks when written (a ring as laid, any other plain or as today's cap): a count (#3019).</summary>
     public static int FailingWritten;
 
@@ -796,6 +830,33 @@ public static partial class TileRewriter
         }
         links.RemoveWhere(l => net.Links[l].Tag is not Source s || s.Line.Write);
         return (links, near);
+    }
+
+    /// <summary>
+    /// (#3201) Where the street of the arm on <paramref name="linkId"/> (its junction end <paramref name="atEnd"/>) ends, through
+    /// nodes with two car roads only: the node, the link it arrives on and that link's end there as an arm would name it, and
+    /// whether the node is <paramref name="junction"/>'s own (the street came back). Null where it runs off the network.
+    /// </summary>
+    private static (int Node, int Link, bool AtEnd, bool Home)? LoopsBackAs(RoadNetwork net, Junctions.Junction junction, int linkId, bool atEnd)
+    {
+        var seen = new HashSet<int> { linkId };
+        int link = linkId;
+        bool end = atEnd;
+        for (int step = 0; step < 200; step++)
+        {
+            var l = net.Links[link];
+            int node = end ? l.StartNode : l.EndNode;
+            if (node < 0 || node >= net.Nodes.Count) return null;
+            if (junction.Holds(node)) return (node, link, !end, true);
+            var cars = net.Nodes[node].Approaches.Where(a => InfoOf(net.Links[a.LinkId]) is { } info && PriorityPlanner.IsCarRoad(info.Class)).ToList();
+            if (cars.Count != 2) return (node, link, !end, false);
+            var here = end ? LinkEnd.Start : LinkEnd.End;
+            var next = cars.FirstOrDefault(a => a.LinkId != link || a.End != here);
+            if (!seen.Add(next.LinkId)) return null;
+            link = next.LinkId;
+            end = next.End == LinkEnd.End;
+        }
+        return null;
     }
 
     /// <summary>
