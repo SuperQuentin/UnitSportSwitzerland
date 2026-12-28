@@ -409,6 +409,7 @@ In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at t
 ## Shops on all sides of city blocks (PR [#3039](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3039), [#3024](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3024))
 
 - [ ] Rue des Eaux-Vives (`--at 2501264,1117823`), walk into a corner shop at the end of the long yellow block and out again → a shop inside, and you come out on the street you came from
+- [ ] A vacant shop where the facade steps back (`--at 2501369,1117436`), in by its glazed door and out again → you get in and come out at that door, not stuck in a wall (its doorway inside is 6.7 m in front of the door)
 - [ ] Inside the same block, take the main door and the stairs → the hall, stairs and flats upstairs are all reachable
 
 ## Narrow shopfronts and crooked old-town rows (PR [#2452](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2452), [#2432](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2432))
