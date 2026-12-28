@@ -88,6 +88,7 @@ public sealed class CrowdPlan
     /// <summary>A number for every key of everybody: two peers with the same one see the same people.</summary>
     public ulong Fingerprint()
     {
+        if (_print is { } known) return known;
         ulong h = 14695981039346656037;
         void B(uint v) => h = (h ^ v) * 1099511628211;
         void Track(CrowdTrack t)
@@ -101,8 +102,10 @@ public sealed class CrowdPlan
         }
         foreach (var p in People) { Track(p.Track); B((uint)p.Look); }
         foreach (var p in Props) Track(p.Track);
+        _print = h;
         return h;
     }
+    private ulong? _print;
 
     private sealed class Person
     {
