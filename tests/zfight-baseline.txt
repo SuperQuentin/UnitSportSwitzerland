@@ -12,7 +12,10 @@
 2388.8	Aircraft / Space shuttle, re-entry
 38.4	Aircraft / UFO
 96.1	Aircraft / UFO, flying (legs up, beam on, shortened)
-3523.4	Airport / Airport staff at their posts
+3195.6	Airport / Airport staff at their posts
+15439.3	Airport / Apron bus with a flight's people
+1893.4	Airport / Cabin crew
+1425.9	Airport / Cabin passengers in their seats
 476	Airport / Pushing a trolley
 476	Airport / Pushing a trolley, walking
 1741.1	Airport / Ramp crew: Beckon
@@ -28,11 +31,11 @@
 1706.5	Airport / Ramp crew: Work
 1788.9	Airport / Ramp crew: with a trolley
 7155.4	Airport / Ramp: a stand at work
-3123.5	Airport / Ramp: a stand before pushback
+1698.8	Airport / Ramp: a stand before pushback
 5708.3	Airport / Ramp: a stand with a bridge at work
-3190.6	Airport / Ramp: a stand, chocks on
-3156.3	Airport / Ramp: a stand, waiting for the aircraft
-7813.4	Airport / Ramp: a wide aircraft's stand at work
+1765.8	Airport / Ramp: a stand, chocks on
+1731.5	Airport / Ramp: a stand, waiting for the aircraft
+6388.6	Airport / Ramp: a wide aircraft's stand at work
 458.3	Airport / Rolling a case
 476	Airport / Rolling a case, walking
 3610.9	Airport / Travellers waiting
