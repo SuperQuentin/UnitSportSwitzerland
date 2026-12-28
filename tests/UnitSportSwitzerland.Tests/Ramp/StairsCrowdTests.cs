@@ -33,6 +33,7 @@ public class StairsCrowdTests(ITestOutputHelper log)
             var bridges = BridgeRule.Of(place, plan);
             var bridged = bridges.Select(b => b.Door).ToHashSet();
             var stairs = BridgeRule.Stairs(place, plan, bridges);
+            log.WriteLine($"{code} {place.Terminal.Name}: {plan.Gates.Count} gates, {bridges.Count} bridges, {stairs.Count} stairs");
             foreach (var s in stairs) log.WriteLine($"{code} {place.Terminal.Name} gate {plan.Gates[s.Gate].Ref}: stairs {s.DoorY:0.0} to {s.RotundaY:0.0}, turn {s.Turn}, {s.Off:0.0} m off the wall");
             foreach (var (stand, way) in ApronWays.Of(place, plan, bridged, stairs))
             {

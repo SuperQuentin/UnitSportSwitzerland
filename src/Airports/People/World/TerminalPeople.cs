@@ -25,7 +25,7 @@ public partial class TerminalPeople : Node3D
     /// <summary>A person is a figure with bones within the first and stays one to the second.</summary>
     private const float FigureM = 15, FigureDropM = 19;
     private const double SelectSeconds = 0.25;
-    private const int Figures = 24, MostProps = 140;
+    private const int Figures = 24, MostProps = 240;
     /// <summary>Joints set a frame: more than this wait their turn, the nearest first.</summary>
     private const int PosesPerFrame = 5;
 
@@ -106,6 +106,12 @@ public partial class TerminalPeople : Node3D
     /// <summary>Those of them who go to their aircraft.</summary>
     public int Boarding => _shown.Count(a => a.Seen && Bridged(a.Person) && a.Person.Role == CrowdRole.Departs);
     public double StepMs { get; private set; }
+    /// <summary>The same step in this thread's own CPU time, ms (#3196): without what it waited for a core.</summary>
+    public double OwnMs { get; private set; }
+    /// <summary>Of <see cref="OwnMs"/>: the day's plan taken over, the look at who is near, and placing them.</summary>
+    public (double Plan, double Select, double Draw) Parts { get; private set; }
+    /// <summary>Of its Draw: where everybody is, the joints of a few, and filling the batches.</summary>
+    public (double Place, double Pose, double Fill) Drawing { get; private set; }
     public double WorstMs { get; set; }
     public CrowdPlan? Crowd => _crowd;
     public CrowdPlaces? Places => _places;
@@ -129,8 +135,10 @@ public partial class TerminalPeople : Node3D
 
     public override void _Process(double delta)
     {
-        long from = Stopwatch.GetTimestamp();
+        long from = Stopwatch.GetTimestamp(), own = CpuClock.Now();
+        Parts = default;
         Step((float)Math.Min(delta, 0.1));
+        OwnMs = CpuClock.Us(CpuClock.Now() - own) / 1000;
         StepMs = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         WorstMs = Math.Max(WorstMs, StepMs);
     }
@@ -147,7 +155,10 @@ public partial class TerminalPeople : Node3D
         var now = At ?? AirportFlights.Now;
         var (day, part) = CrowdPlan.When(now, _longitude);
         int t = (int)(now - day).TotalMilliseconds;
+        long planned = CpuClock.Now();
         Plan(day, part, t);
+        long selects = CpuClock.Now();
+        Parts = (CpuClock.Us(selects - planned) / 1000, 0, 0);
         if (_crowd == null || _key.Day != day) { if (_shown.Count > 0) Clear(); return; }
         if (_luggage.Length == 0) Prepare();
         if (GameClock.Now >= _select || eye.DistanceSquaredTo(_lastEye) > 25)
@@ -159,7 +170,9 @@ public partial class TerminalPeople : Node3D
             Select(t, eye, camera);
             _fresh = false;
         }
+        long draws = CpuClock.Now();
         Draw(t, delta, eye);
+        Parts = (Parts.Plan, CpuClock.Us(draws - selects) / 1000, CpuClock.Us(CpuClock.Now() - draws) / 1000);
     }
 
     // ---- the day, worked out aside -----------------------------------------------------------------------------------------------
@@ -204,20 +217,27 @@ public partial class TerminalPeople : Node3D
         }
     }
 
+    /// <summary>A part of the day, wholly aside (#3251): its flights too, from a book of the worker's own. A big airport's in one go was a frame of 9 to 33 ms.</summary>
     private void Make((DateTime Day, int Part, FlightPlanBook Book) key)
     {
+        if (AirportFlights.Maker(key.Book.Airport.Icao) is not { } own) return;
         _making = key;
+        var (places, plan, ways, day) = (_places!, _plan, _building.Shape.Ways, key.Day);
         int from = key.Part * CrowdPlan.Length, to = from + CrowdPlan.Length;
-        // (the book is this thread's)
-        var flights = new List<CrowdFlight>();
-        foreach (var f in key.Book.Between(key.Day.AddHours(-CrowdPlan.HoursBefore), key.Day.AddMilliseconds(to).AddHours(CrowdPlan.HoursAfter)))
+        _job = TerminalBuilding.Aside(() =>
         {
-            // (who goes by bus goes when the bus does)
-            var came = !f.Arrives && f.Turn is { } turn && !(f.Stand is { } at && _building.Shape.Ways.TryGetValue(at, out var its) && its.Way == ApronWay.Bus) ? key.Book.Find(turn, f.Blocks) : null;
-            if (CrowdFlight.Of(f, _plan, key.Day, g => _building.Shape.Ways.TryGetValue(_plan.Gates[g].Stand, out var way) ? way.Later : 0, came) is { } mine) flights.Add(mine);
-        }
-        var places = _places!;
-        _job = TerminalBuilding.Aside(() => CrowdPlan.Of(places, flights, from, to));
+            var book = own();
+            var flights = new List<CrowdFlight>();
+            foreach (var f in book.Between(day.AddHours(-CrowdPlan.HoursBefore), day.AddMilliseconds(to).AddHours(CrowdPlan.HoursAfter)))
+            {
+                // (who goes by bus goes when the bus does)
+                var came = !f.Arrives && f.Turn is { } turn && !(f.Stand is { } at && ways.TryGetValue(at, out var its) && its.Way == ApronWay.Bus) ? book.Find(turn, f.Blocks) : null;
+                if (CrowdFlight.Of(f, plan, day, g => ways.TryGetValue(plan.Gates[g].Stand, out var way) ? way.Later : 0, came) is { } mine) flights.Add(mine);
+            }
+            var made = CrowdPlan.Of(places, flights, from, to);
+            made.Fingerprint();   // summed up here, not where it is shown
+            return made;
+        });
     }
 
     private void Fail(Exception e)
@@ -235,7 +255,7 @@ public partial class TerminalPeople : Node3D
         var kinds = Enum.GetValues<LuggageKind>();
         _luggage = new CrowdBatch[kinds.Length];
         foreach (var k in kinds)
-            _batches.Add(_luggage[(int)k] = new CrowdBatch(this, $"Luggage{k}", LuggageModel.Mesh(k), plain, _reach, tinted: k is not (LuggageKind.Cart or LuggageKind.Tray), 32));
+            _batches.Add(_luggage[(int)k] = new CrowdBatch(this, $"Luggage{k}", LuggageModel.Mesh(k), plain, _reach, tinted: k is not (LuggageKind.Cart or LuggageKind.Tray or >= LuggageKind.BoardA), 32));
     }
 
     private int LevelOf(float y)
@@ -483,6 +503,9 @@ public partial class TerminalPeople : Node3D
         }
     }
 
+    /// <summary>For the checks: the last one <see cref="Astray"/> found, and why.</summary>
+    public string AstrayWho { get; private set; } = "";
+
     /// <summary>For the checks: how many of those shown stand where nobody can, or in a section that is not drawn.</summary>
     public int Astray()
     {
@@ -492,7 +515,10 @@ public partial class TerminalPeople : Node3D
             if (!a.Seen || Bridged(a.Person)) continue;
             var at = new Vector2(a.Pose.At.X + a.Aside.X, a.Pose.At.Z + a.Aside.Y);
             int level = LevelOf(a.Pose.At.Y);
-            if (!_building.Shows(level, at) || a.Aside != Vector2.Zero && !_places!.Walk.Free(level, at)) n++;
+            bool drawn = _building.Shows(level, at);
+            // (who sits down or steps up to a desk leaves the free floor by their own way: only a step aside can lead astray)
+            if (drawn && (a.Aside == Vector2.Zero || _places!.Walk.Free(level, at) || !_places.Walk.Free(level, new Vector2(a.Pose.At.X, a.Pose.At.Z)))) continue;
+            if (n++ == 0) AstrayWho = $"{a.Person.Role} {a.Person.Track.Id}, {a.Pose.Act} at ({at.X:F1}, {at.Y:F1}) level {level}, {a.Aside.Length():F2} m aside, {(drawn ? "no floor there" : "its section not drawn")}, {a.Dist:F0} m off";
         }
         return n;
     }
@@ -502,6 +528,7 @@ public partial class TerminalPeople : Node3D
     private void Draw(int t, float delta, Vector3 eye)
     {
         double clock = GameClock.Now;
+        long began = CpuClock.Now();
         foreach (var b in _batches) b.Begin();
         foreach (var a in _shown)
         {
@@ -533,6 +560,7 @@ public partial class TerminalPeople : Node3D
             }
             people++;
         }
+        long moved = CpuClock.Now();
         for (int i = 0; i < _pose.Length; i++)
         {
             if (_pose[i] is not { } a) continue;
@@ -543,6 +571,7 @@ public partial class TerminalPeople : Node3D
             a.PosedAt = clock;
             f.Visible = true;
         }
+        long posed = CpuClock.Now();
         foreach (var a in _shown)
         {
             if (!a.Seen) continue;
@@ -571,6 +600,7 @@ public partial class TerminalPeople : Node3D
         }
         foreach (var b in _batches) b.End();
         (People, Skinned, Things) = (people, skinned, _propAt.Count);
+        Drawing = (CpuClock.Us(moved - began) / 1000, CpuClock.Us(posed - moved) / 1000, CpuClock.Us(CpuClock.Now() - posed) / 1000);
     }
 
     private CrowdBatch Thing(LuggageKind kind) => _luggage[(int)kind];
@@ -590,6 +620,7 @@ public partial class TerminalPeople : Node3D
             case CrowdCarry.Case: Thing(LuggageKind.Case).Add(a.At * local, Tint(id)); break;
             case CrowdCarry.Cabin: Thing(LuggageKind.Cabin).Add(a.At * local, Tint(id + 1)); break;
             case CrowdCarry.Cart: Thing(LuggageKind.Cart).Add(a.At * local); break;
+            case CrowdCarry.Board: Thing(LuggageModel.BoardOf(id)).Add(a.At * local); break;
             case CrowdCarry.LoadedCart:
                 Thing(LuggageKind.Cart).Add(a.At * local);
                 Thing(LuggageKind.CaseFlat).Add(a.At * local * OnDeck, Tint(id));
