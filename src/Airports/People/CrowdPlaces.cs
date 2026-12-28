@@ -84,6 +84,11 @@ public sealed record CrowdVisit(ZoneKind Kind, CrowdSpot[] Spots);
 
 public sealed record CrowdBelt(int Number, TerminalAnchor Anchor, CrowdSpot[] Spots)
 {
+    /// <summary>
+    /// The flow to it (#3196). Not an exit's: the ways of a gate and of a place at the belt may only meet beyond the customs' one-way door,
+    /// and nobody walks back through that. -1: it has no places.
+    /// </summary>
+    public int FlowId { get; init; } = -1;
     private float R => Math.Min(Anchor.W, Anchor.D) / 2 - 0.5f;
     private float Half => (Math.Max(Anchor.W, Anchor.D) - Math.Min(Anchor.W, Anchor.D)) / 2;
     public float Round => 4 * Half + 2 * MathF.PI * R;
@@ -598,7 +603,7 @@ public sealed class CrowdPlaces
             if (!Walk.Free(a.Level, at) || Exits.Length == 0 || !Reaches(Exits[0].Flow, new CrowdSpot(0, a.Level, at, 0))) return;
             l.Add(Spot(a.Level, at, Turn.Facing(a.Frame.Out(p + look) - at)) with { Along = belt.Nearest(at) });
         }
-        return belt with { Spots = [.. l] };
+        return belt with { Spots = [.. l], FlowId = l.Count > 0 ? Flow(l[0]) : -1 };
     }
 
     // ---- ways -----------------------------------------------------------------------------------------------------------
