@@ -119,6 +119,7 @@ reclaim, customs, arrivals), on one level for a small airport and several for a 
 replaced by a **generated shell with real glass and openings**, its rooms **in place** through the normal interiors system, in sections built and dropped by
 distance (that is how it passes the 120 m clamp). Escalators, travelators, tall halls. Terminal furniture: desks, belts, security lanes, gates, carousels, booths. Server collision for bots.
 *Done when*: you walk from the kerb to a gate, and from a gate to the kerb, in the test world and at YXU, and see the apron through the glass.
+Contact gates stand a storey over the apron where the building has the height and the size (#3177): the bridges leave nearly level, buses, bags and staff are below.
 
 **3. The flights** (#2581, built: `docs/notes/world/airport-flights.md`; the live worker is not deployed). `FlightPlanBook` and its sources: `tools/FlightService` (NewsService's pattern) polls adsb.lol within its free limits,
 turns movements into flights and publishes a pack per airport; a recorded week per airport ships with the game; a rule-made schedule when

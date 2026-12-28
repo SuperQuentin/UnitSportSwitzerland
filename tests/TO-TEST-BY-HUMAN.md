@@ -2825,6 +2825,13 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 
 - [ ] On a server with read and tracked songs, open the radio library on the desktop, a phone and in VR, and hover a row → the lyrics, dance and lips icons are told apart at a glance, crossed out ones too, and the tooltip says the same
 
+## Terminals: gates a storey over the apron ([#3177](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3177), PR [#3185](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3185))
+
+At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine contact gates):
+- [ ] Go through the gate and down the covered stairs to the apron, then back up → the door opens by itself, no step snags, the stairs feel wide enough, and the way to the aircraft is clear
+- [ ] The same in a headset → the stairs are comfortable going down, nothing clips the view
+- [ ] Look from the gate's window at the apron → it reads as one floor up, and the bridge beside it leaves almost level
+
 ## Flats: WC and bathroom sizes, floors at the window rows ([#3128](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3128), PR [#3132](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3132))
 
 - [ ] Walk through a few flats of a block in town, into the WC, the bathroom and the box room → they feel the size of real ones, the short niche of the hall in front of some of them reads as a hall, and nothing blocks a door
