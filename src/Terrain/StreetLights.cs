@@ -492,13 +492,7 @@ public static class StreetLights
         var turn = part.Turn;
         var colour = part.Colour.SrgbToLinear() with { A = part.Colour.A };
         Vector3 Map(Vector3 q) => foot + right * q.X + Vector3.Up * q.Y + front * q.Z;
-        ReadOnlySpan<(Vector3 N, Vector3 U, Vector3 V)> faces =
-        [
-            (Vector3.Right, Vector3.Forward, Vector3.Up), (Vector3.Left, Vector3.Back, Vector3.Up),
-            (Vector3.Up, Vector3.Right, Vector3.Forward), (Vector3.Down, Vector3.Right, Vector3.Back),
-            (Vector3.Back, Vector3.Right, Vector3.Up), (Vector3.Forward, Vector3.Left, Vector3.Up),
-        ];
-        foreach (var (n, u, w) in faces)
+        foreach (var (n, u, w) in BoxFaces.All)
         {
             float hn = Mathf.Abs(n.Dot(h)), hu = Mathf.Abs(u.Dot(h)), hv = Mathf.Abs(w.Dot(h));
             var c = n * hn;
