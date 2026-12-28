@@ -415,7 +415,7 @@ public static partial class RampModels
         s.Tube(new V3(-out_, 0.5f, 0), new V3(out_, 0.5f, 0), 0.04f, Dark, 6);
     });
 
-    private static void Tractor(MeshScratch s, RampSize k)
+    private static void Tractor(MeshScratch s, RampSize k, bool seats = true)
     {
         float h = k.Width / 2, r = -k.Rear, f = k.Front;
         Slab(s, [new(1.25f, 0.3f), new(f, 0.36f), new(f, 0.86f), new(f - 0.12f, 1.0f), new(1.25f, 1.06f)], h - 0.02f, White);
@@ -432,13 +432,13 @@ public static partial class RampModels
         }
         s.Box(new V3(0, 1.9f, 0.6f), new V3(k.Width - 0.02f, 0.07f, 1.35f), White);
         // two seats, the wheel, the hitch
-        foreach (int sg in stackalloc[] { -1, 1 })
+        if (seats) foreach (int sg in stackalloc[] { -1, 1 })
         {
             s.Box(new V3(sg * 0.36f, 0.86f, 0.34f), new V3(0.44f, 0.1f, 0.44f), Dark);
             s.Box(new V3(sg * 0.36f, 1.12f, 0.09f), new V3(0.42f, 0.46f, 0.08f), Dark);
         }
-        s.Box(new V3(0, 1.09f, 1.3f), new V3(h * 1.8f, 0.09f, 0.14f), Dark);
-        SteeringWheel(s, TractorSeat, new V3(0.36f, 0, 0.34f), 0.5f);
+        if (seats) s.Box(new V3(0, 1.09f, 1.3f), new V3(h * 1.8f, 0.09f, 0.14f), Dark);
+        if (seats) SteeringWheel(s, TractorSeat, new V3(0.36f, 0, 0.34f), 0.5f);
         s.Box(new V3(0, 0.5f, r - 0.06f), new V3(0.18f, 0.08f, 0.14f), Dark);
         Beacon(s, -0.4f, 1.93f, 0.2f);
     }
