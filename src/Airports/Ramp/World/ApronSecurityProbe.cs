@@ -18,7 +18,7 @@ public partial class ApronSecurityProbe : ChatProbe
 {
     public static string? Role => RoleArg("--apronsecurity");
 
-    public ApronSecurityProbe(ItemController items) : base(items, "apronsec", "AS") { }
+    public ApronSecurityProbe(ItemController items) : base(items, "apronsec", "AS", "apronsecurity_") { }
     public ApronSecurityProbe() : this(null!) { }
 
     protected override void Fail(string why) => Expect(false, why);
@@ -38,6 +38,24 @@ public partial class ApronSecurityProbe : ChatProbe
 
     private static bool Told(SecurityLine l) => ApronSecurity.Instance!.LastTold == l;
     private static void Put(FootPlayer me, Vector2 at) { if (AirCalls.Instance!.Place(Field!.Code, at) is { } p) me.PlaceAt(p + Vector3.Up * 0.6f, me.Rotation.Y); }
+
+    /// <summary>With a window (<c>WINDOWED=1</c>): the car and the player from the car's side, <paramref name="far"/> metres off.</summary>
+    private async Task Picture(FootPlayer me, string name, float far, float side = 0.8f)
+    {
+        if (DisplayServer.GetName() == "headless" || ApronSecurity.Instance?.Cars.Select(c => c.Rig).FirstOrDefault() is not { } rig || !rig.Visible) return;
+        var had = GetViewport().GetCamera3D();
+        var camera = new Camera3D { Fov = 45, Far = 9000 };
+        AddChild(camera);
+        var ahead = -rig.GlobalBasis.Z;
+        var mid = me.GlobalPosition.DistanceTo(rig.GlobalPosition) < 30 ? (rig.GlobalPosition + me.GlobalPosition) / 2 : rig.GlobalPosition;
+        camera.GlobalPosition = mid + (rig.GlobalBasis.X * side + ahead * (1 - side)).Normalized() * far + Vector3.Up * far * 0.28f;
+        camera.LookAt(mid + Vector3.Up * 1.2f);
+        camera.MakeCurrent();
+        await Seconds(0.6);
+        GD.Print($"{Log} wrote {Shot(name)}: {Now}");
+        if (IsInstanceValid(had)) had!.MakeCurrent();
+        camera.QueueFree();
+    }
 
     private async Task RunA(FootPlayer me)
     {
@@ -60,6 +78,8 @@ public partial class ApronSecurityProbe : ChatProbe
         await Seconds(1);
         me.SetRide(car);
         Expect(await Until(() => Told(SecurityLine.Apron), 90), $"A is told off: {Now}");
+        await Picture(me, "told", 17);
+        await Picture(me, "near", 7.5f, 0.55f);
         Expect(await Until(() => Told(SecurityLine.Follow), 15), $"and shown the way: {Now}");
         Say($"car {F(Car!.Value.At.X)} {F(Car.Value.At.Y)}");
         if (!await Heard("B", "same", 30)) { Fail("B never saw it"); return; }
@@ -69,6 +89,7 @@ public partial class ApronSecurityProbe : ChatProbe
         {
             if (AirCalls.Instance!.Place(Field!.Code, c.At) is { } p && me.GlobalPosition.DistanceTo(p) > 20) Put(me, c.At + (spot - c.At).Normalized() * 14);
             await Seconds(0.7);
+            if (i == 14) await Picture(me, "leads", 20, 0.65f);
         }
         Expect(Told(SecurityLine.Out) && Car!.Value.At.DistanceTo(led) > 20, $"A is led {Car!.Value.At.DistanceTo(led):F0} m to the way out: {Now}");
         Put(me, away);
