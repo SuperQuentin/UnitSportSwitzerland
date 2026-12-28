@@ -91,7 +91,7 @@ public sealed partial class CastleTower : Node3D, IFilmPiece
             }
         }
         // arrow slits, a stone surround round each
-        foreach (var (a, y) in new[] { (-1.57f, 3.4f), (-1.0f, 7.2f), (-2.15f, 9.6f), (-1.57f, 13.2f), (-0.35f, 11f), (-2.8f, 5f), (1.2f, 8f) })
+        foreach (var (a, y) in new[] { (-1.57f, 3.4f), (-1.0f, 7.2f), (-2.15f, 9.6f), (-1.57f, 13.2f), (-0.35f, 11f), (-2.8f, 6f), (1.2f, 8f) })
         {
             var basis = new Basis(Vector3.Up, -a + Mathf.Pi / 2f);
             var at = Round(a, Radius + 0.01f, y);
@@ -123,7 +123,7 @@ public sealed partial class CastleTower : Node3D, IFilmPiece
     private static void Wall(FilmMesh m)
     {
         const float x0 = 2.9f, x1 = 17.2f, height = 9f, half = 0.6f, over = 0.9f, low = 8.85f, ridge = 10.7f;
-        m.Block(x0, x1, 0f, height, -half + 0.04f, half, Dark * 1.1f);
+        m.Block(x0, x1, 0f, height - 0.03f, -half + 0.04f, half, Dark * 1.1f);
         const int courses = 18;
         for (int r = 0; r < courses; r++)
         {
@@ -132,7 +132,7 @@ public sealed partial class CastleTower : Node3D, IFilmPiece
             {
                 float w = FilmMesh.Noise(r * 53 + i, 0.55f, 1.05f), end = Mathf.Min(x + w, x1);
                 var colour = (r == 9 ? Dark : Stone) * FilmMesh.Noise(r * 89 + i, 0.84f, 1.12f);
-                m.Block(x + 0.015f, end - 0.015f, r * height / courses + 0.02f, (r + 1) * height / courses - 0.02f, -half - (r == 9 ? 0.06f : 0f), -half + 0.1f, colour);
+                m.Block(x + 0.015f, end - 0.015f, r * height / courses + 0.035f, (r + 1) * height / courses - 0.005f, -half - (r == 9 ? 0.06f : 0f), -half + 0.1f, colour);
                 x = end;
             }
         }
@@ -151,12 +151,14 @@ public sealed partial class CastleTower : Node3D, IFilmPiece
             for (int r = 0; r < rows; r++)
                 for (float x = x0; x < x1; x += 0.42f)
                 {
-                    var at = new Vector3(x + 0.21f, 0f, 0f) + new Vector3(0f, low, side * over).Lerp(new Vector3(0f, ridge, 0f), (r + 0.5f) / rows);
+                    // the last one stops at the gable, lapping rows 3 cm apart there so their ends do not fight
+                    float wide = Mathf.Min(0.405f, x1 + 0.1f + (r % 2) * 0.03f - x);
+                    var at = new Vector3(x + wide / 2f, 0f, 0f) + new Vector3(0f, low, side * over).Lerp(new Vector3(0f, ridge, 0f), (r + 0.5f) / rows);
                     var basis = new Basis(Vector3.Right, normal, Vector3.Right.Cross(normal)).Rotated(Vector3.Right, side * -0.08f);
-                    m.Box(at, new Vector3(0.405f, 0.08f, length / rows + 0.07f), Tile * FilmMesh.Noise((int)(x * 40f) + r * 17, 0.78f, 1.2f), basis);
+                    m.Box(at, new Vector3(wide, 0.08f, length / rows + 0.07f), Tile * FilmMesh.Noise((int)(x * 40f) + r * 17, 0.78f, 1.2f), basis);
                 }
         }
-        m.Cone(new Vector3(x0, ridge + 0.05f, 0f), new Vector3(x1 + 0.1f, ridge + 0.05f, 0f), 0.13f, 0.13f, Tile * 0.7f);
+        m.Cone(new Vector3(x0, ridge + 0.05f, 0f), new Vector3(x1 + 0.17f, ridge + 0.05f, 0f), 0.13f, 0.13f, Tile * 0.7f);
         m.Tri(new(x1, height, -half), new(x1, height, half), new(x1, ridge - 0.1f, 0f), Stone, Vector3.Right);
     }
 }

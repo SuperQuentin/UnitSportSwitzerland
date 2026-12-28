@@ -20,7 +20,7 @@ public static partial class EffectsShowcase
     {
         var path = RedChain.Join(new Vector3[] { new(-7f, 1.2f, -3f), new(-4f, 2.2f, -2.8f) },
             RedChain.Coil(new Transform3D(Basis.Identity, new Vector3(0f, 4.2f, 0f)), 2.2f, 3.5f, 3f, 60));
-        return new RedChain(500, 0.12f)
+        return new RedChain(220, 0.12f)
         {
             Path = _ => path, Size = s => Mathf.Lerp(1f, 3.5f, Mathf.Clamp(s / 6f, 0f, 1f)),
             Grown = t => Mathf.Clamp((float)t / 1.2f, 0f, 1f), ShattersAt = shatters > 0 ? shatters : double.PositiveInfinity,
@@ -43,7 +43,7 @@ public static partial class EffectsShowcase
     {
         var both = new Node3D();
         var house = new BakeryFront();
-        var shadow = new GiantShadow(new Vector2(6f, 5f), 0, 1.5) { Proud = 0.12f, Position = new Vector3(0f, 0f, -3f) };
+        var shadow = new GiantShadow(new Vector2(6f, 5f), 0, 1.5) { Proud = 0.14f, Position = new Vector3(0f, 0f, -3f) };
         both.AddChild(house);
         both.AddChild(shadow);
         return new Pair(both, house, shadow);

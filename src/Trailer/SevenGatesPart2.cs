@@ -212,7 +212,8 @@ public static class SevenGatesPart2
                 On(Mark.X + 0.32f, 1.95f, Mark.Y - 1.4f, () => new LedgerPage(Offer, 0.2) { WritesAt = 1.4 }, 180f),
             ],
             new Key(0, M(-0.9f, 1.5f, -0.2f), M(0.1f, 1.72f, -3.9f), 26), new Key(2, M(-0.75f, 1.6f, -0.7f), M(0.1f, 1.8f, -3.9f), 27),
-            new Key(4.5, M(-0.35f, 1.85f, -1.75f), M(0.1f, 1.9f, -3.9f), 28)),
+            new Key(4.5, M(-0.35f, 1.85f, -1.75f), M(0.1f, 1.9f, -3.9f), 28))
+            with { Captions = [new(0.05, 2.35, "Le Diable me propose un nouveau pouvoir.")] },
 
         Cut(8, "J’accepte", 22, 1,
             [Alone(() => Kai(1, At(-2, Mark.X, Mark.Y, 0f, Move.KneelLookUp, FaceExpression.Sad), At(0.55, Mark.X, Mark.Y, 0f, Move.KneelLookUp, FaceExpression.Determined)))],
@@ -259,27 +260,28 @@ public static class SevenGatesPart2
             new Key(0, W(5f, 1.3f, 2.2f), W(5f, 10f, -40f), 24), new Key(1.4, W(5f, 1.4f, 2.6f), W(4.6f, 6.5f, -36f), 24), new Key(3, W(5.1f, 1.7f, 3.2f), W(4.4f, 4.4f, -32f), 24))
             with { Shake = 1.3f },
 
-        Cut(12, "Mon fils", 29, 3,
+        Cut(12, "Mon fils", 29, 2,
             [
                 Bakery(), Castle(), Wheat(Trodden(-9), Fallen(-9)), Ash(110, -6f),
-                Alone(() => Kai(2, At(-2, 0f, -6f, 300f, Move.Stand, FaceExpression.Calm), At(1.45, 0f, -6f, 278f, Move.Hugged, FaceExpression.Surprised))),
-                Figure("Mother", At(-1.0, -5.6f, -6.8f, 98f, Move.Run, FaceExpression.Crying), At(1.3, -0.337f, -6.047f, 98f, Move.Hug, FaceExpression.Crying)),
+                Alone(() => Kai(2, At(-2, 0f, -6f, 300f, Move.Stand, FaceExpression.Calm), At(1.05, 0f, -6f, 278f, Move.Hugged, FaceExpression.Surprised))),
+                Figure("Mother", At(-1.2, -5.6f, -6.8f, 98f, Move.Run, FaceExpression.Crying), At(0.9, -0.337f, -6.047f, 98f, Move.Hug, FaceExpression.Crying)),
             ],
-            new Key(0, W(-0.5f, 1.35f, -1.0f), W(-0.7f, 1.2f, -6f), 27), new Key(1.6, W(-0.5f, 1.4f, -1.8f), W(-0.3f, 1.25f, -6f), 26), new Key(4.5, W(-1.6f, 1.5f, -3.2f), W(-0.1f, 1.38f, -6f), 25))
-            with { Captions = [new(0.9, 3.0, "« Kai, mon fils ! »")] },
+            new Key(0, W(-0.5f, 1.35f, -1.0f), W(-0.7f, 1.2f, -6f), 27), new Key(1.2, W(-0.5f, 1.4f, -1.8f), W(-0.3f, 1.25f, -6f), 27), new Key(3, W(-1.1f, 1.5f, -3.4f), W(-0.15f, 1.38f, -6f), 28))
+            with { Captions = [new(0.6, 2.3, "« Kai, mon fils ! »")] },
 
-        Cut(13, "On se connaît ?", 32, 2,
+        Cut(13, "On se connaît ?", 31, 2,
             [
                 Castle(), Wheat(Trodden(-9), Fallen(-9)), Ash(90, -6f),
-                Alone(() => Kai(2, At(-2, 0f, -6f, 278f, Move.Stand, FaceExpression.Neutral), At(0.1, 0f, -6f, 278f, Move.StepBack, FaceExpression.Neutral))),
+                Alone(() => Kai(2, At(-2, 0f, -6f, 278f, Move.Stand, FaceExpression.Neutral), At(0.9, 0f, -6f, 278f, Move.StepBack, FaceExpression.Neutral))),
                 Figure("Mother", At(-2, -0.85f, -5.88f, 98f, Move.Stand, FaceExpression.Shocked)),
                 Figure("Noe", At(-2, 2.5f, -7.6f, 300f, Move.Write, FaceExpression.Sad)),
             ],
             new Key(0, W(-1.75f, 1.62f, -5.15f), W(0.1f, 1.45f, -6.15f), 30), new Key(3, W(-1.6f, 1.6f, -5.2f), W(0.1f, 1.47f, -6.15f), 27))
-            with { Captions = [new(0.35, 2.5, "« Pardon, madame. On se connaît ? »")] },
+            with { Captions = [new(1.0, 1.95, "« Pardon, madame. On se connaît ? »")] },
 
-        Cut(14, "Dans la marge", 34, 1,
-            [Wheat(), On(0f, 1.5f, -6f, () => new LedgerPage(Offer, -9) { WritesAt = -9, Margin = "N’accepte pas\nle prochain marché.", MarginAt = -2.3 }, 180f)],
-            new Key(0, W(0.02f, 1.46f, -3.75f), W(0f, 1.44f, -6f), 30), new Key(1.5, W(0f, 1.4f, -4.0f), W(0f, 1.4f, -6f), 30)),
+        Cut(14, "Dans la marge", 33, 2,
+            [Wheat(), On(0f, 1.5f, -6f, () => new LedgerPage(Offer, -9) { WritesAt = -9, Margin = "N’écoute pas\nle Diable !", MarginAt = 0.1 }, 180f)],
+            new Key(0, W(0.02f, 1.3f, -3.6f), W(0f, 1.3f, -6f), 30), new Key(3, W(0f, 1.3f, -3.9f), W(0f, 1.3f, -6f), 30))
+            with { Captions = [new(0.9, 2.05, "Qui écrit dans le contrat du Diable ?")] },
     ];
 }

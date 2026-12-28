@@ -1,6 +1,6 @@
 shader_type spatial;
 // The shadow of the goat-skulled giant on a wall (GiantShadow.cs): drawn from distances, soft edged, dark red.
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform float rise = 1.0;
 uniform float aspect = 1.0;

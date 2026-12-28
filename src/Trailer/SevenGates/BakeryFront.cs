@@ -60,8 +60,8 @@ public sealed partial class BakeryFront : Node3D, IFilmPiece
         float fall = s < 0f ? 0f : Mathf.Min(s / 0.45f, 1f);
         fall *= fall;
         float bounce = s > 0.45f ? 0.14f * Mathf.Exp(-(s - 0.45f) * 5f) * Mathf.Abs(Mathf.Sin((s - 0.45f) * 14f)) : 0f;
-        _awning.Rotation = new Vector3(-(1.35f * fall - bounce), 0f, -0.14f * fall);
-        _awning.Position = new Vector3(-0.25f * fall, 2.72f - 0.4f * fall, Front - 0.06f * fall);
+        _awning.Rotation = new Vector3(-(1.2f * fall - bounce), 0f, -0.14f * fall);
+        _awning.Position = new Vector3(-0.25f * fall, 2.72f - 0.4f * fall, Front - 0.14f * fall);
         if (!_tiles.Visible) return;
         var multi = _tiles.Multimesh;
         for (int i = 0; i < Flying; i++)
@@ -140,7 +140,7 @@ public sealed partial class BakeryFront : Node3D, IFilmPiece
                     m.Box(at, new Vector3(w - 0.015f, 0.055f, length / rows + 0.06f), Tile * FilmMesh.Noise(n, 0.8f, 1.18f), lap);
                 }
         }
-        m.Cone(new Vector3(-halfSpan, Ridge + 0.09f, 0f), new Vector3(halfSpan, Ridge + 0.09f, 0f), 0.12f, 0.12f, Tile * 0.75f, 8);
+        m.Cone(new Vector3(-halfSpan - 0.07f, Ridge + 0.09f, 0f), new Vector3(halfSpan + 0.07f, Ridge + 0.09f, 0f), 0.12f, 0.12f, Tile * 0.75f, 8);
     }
 
     private static void Upstairs(FilmMesh m)
@@ -285,7 +285,8 @@ public sealed partial class BakeryFront : Node3D, IFilmPiece
     private static void SignBoard(FilmMesh m)
     {
         m.Block(-1.9f, 2.9f, 2.84f, 3.42f, Front - 0.07f, Front, Wood * 0.8f);
-        foreach (float y in new[] { 2.84f, 3.37f }) m.Block(-1.93f, 2.93f, y, y + 0.05f, Front - 0.09f, Front, Gold);
+        // the gilt edges stand a little over the board, or their faces fight with its own
+        foreach (float y in new[] { 2.825f, 3.385f }) m.Block(-1.93f, 2.93f, y, y + 0.05f, Front - 0.09f, Front, Gold);
         // the hanging pretzel on its bracket
         const float x = -3.35f, z = Front - 0.6f;
         m.Block(x - 0.03f, x + 0.03f, 3.62f, 3.68f, z - 0.15f, Front, Wood * 0.5f);

@@ -20,7 +20,7 @@ public static class PropsShowcase
         yield return ("Bakery breaking", () => At(new BakeryFront { BreaksAt = 0 }, 0.55));
         yield return ("Castle tower", () => At(new CastleTower(), 0));
         yield return ("Castle tower shaking", () => At(new CastleTower { ShakesAt = 0 }, 0.8));
-        yield return ("Wheat", () => At(new WheatField(new Vector2(6f, 6f), 1), 0.5));
+        yield return ("Wheat", () => At(new WheatField(new Vector2(3f, 3f), 1), 0.5));
         yield return ("Wheat flattened", () => At(new WheatField(new Vector2(10f, 10f), 1)
         {
             FlattenAt = [new WheatField.Flattening(0, new Vector2(0f, 0f), new Vector2(2.2f, 3.8f), 90f, 0.6f)],

@@ -55,7 +55,7 @@ public sealed partial class LedgerPage : Node3D, IFilmPiece
             _bottom.AddChild(new MeshInstance3D
             {
                 Mesh = mesh, MaterialOverride = _ink, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                Position = new Vector3(0f, -0.385f - _bottom.Position.Y, -0.004f),
+                Position = new Vector3(0f, -0.385f - _bottom.Position.Y, -0.011f),
             });
         }
     }
