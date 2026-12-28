@@ -144,6 +144,13 @@ public sealed record Footprint(
     /// </summary>
     public bool StreetBack { get; init; }
 
+    /// <summary>
+    /// Whether a street or lane runs along the plan's left (-U) or right (+U) end wall too (#3024): a deep block's shop units go
+    /// along it (<see cref="InteriorGenerator.EndDepth"/>).
+    /// </summary>
+    public bool StreetLeft { get; init; }
+    public bool StreetRight { get; init; }
+
     /// <summary>Every door of the building, the main one first.</summary>
     public IEnumerable<DoorSpot> Doors => Extra.Count == 0 ? [Door] : Extra.Prepend(Door);
 
@@ -204,6 +211,16 @@ public static class BuildingFootprint
 
     /// <summary>Beyond this the interior is clamped — a 300 m warehouse is one hall either way.</summary>
     public const float MaxSide = 120f;
+
+    /// <summary>
+    /// The longest side of a city block's plan, m (#3024): Geneva's blocks drawn as one solid run past <see cref="MaxSide"/>, and a plan
+    /// cut short at both ends stood its end walls metres inside the street's, with no shop or doorway on them.
+    /// </summary>
+    public const float BlockMaxSide = 200f;
+
+    /// <summary>The longest side this building's plan may have: a block of flats' or an unknown use's of three storeys or more, or any other's.</summary>
+    internal static float SideMax(Building b) =>
+        EndShops && (b.Kind is BuildingKind.Apartment or BuildingKind.Other) && InteriorGenerator.Storeys(b).Count >= 3 ? BlockMaxSide : MaxSide;
 
     /// <summary>A landmark store's entrance (#501): the glass front, as wide as a trolley crowd.</summary>
     public const float StoreDoorWidth = 7.0f, StoreDoorHeight = 3.4f;
@@ -877,7 +894,7 @@ public static class BuildingFootprint
             var (storeyH, above) = InteriorGenerator.Storeys(b);
             var type = GarageRule.BlockType(key.ToString(), w * dpt, kind, above, false);
             // the generator plans a bank as a bank, never as a block with a car park behind a ramp
-            if (IsBank(key.ToString(), kind, Mathf.Clamp(w, MinSide, MaxSide), Mathf.Clamp(dpt, MinSide, MaxSide))) type = BuildingType.None;
+            if (IsBank(key.ToString(), kind, Mathf.Clamp(w, MinSide, SideMax(b)), Mathf.Clamp(dpt, MinSide, SideMax(b)))) type = BuildingType.None;
             var frontOut = new Vector2(door.Outward.X, door.Outward.Z);
             // the plan's own frame: the box edge the main door is on is its front wall
             // the box, or the one wing of an outline that is no box (#694): the garage is planned in it, its centre the frame's
@@ -1095,7 +1112,7 @@ public static class BuildingFootprint
         float width2 = alongU ? w : dpt, depth2 = alongU ? dpt : w;
 
         var built = new Footprint(key, kind, center, axisU,
-            Mathf.Clamp(width2, MinSide, MaxSide), Mathf.Clamp(depth2, MinSide, MaxSide), door)
+            Mathf.Clamp(width2, MinSide, SideMax(b)), Mathf.Clamp(depth2, MinSide, SideMax(b)), door)
         {
             Extra = extras,
             OsmShop = map.OsmShopOf(index),
@@ -1110,6 +1127,17 @@ public static class BuildingFootprint
             built = built with { StreetBack = true };
             break;
         }
+        // a whole city block drawn as one solid (#3024): the streets along its two ends
+        if (EndShops)
+            foreach (var c in ranked)
+            {
+                float turn = c.Normal.Dot(built.AxisU);
+                if (Math.Abs(turn) < 0.95f || c.S1 - c.S0 < 3f || (turn > 0 ? built.StreetRight : built.StreetLeft)
+                    || c.Offset - c.Normal.Dot(center) < built.Width * 0.25f) continue;
+                var mid = c.Normal * c.Offset + new Vector2(-c.Normal.Y, c.Normal.X) * ((c.S0 + c.S1) / 2);
+                if (Covered(mid) || Courtyard(mid, c.Normal) || StreetAhead(roads.Streets, roads.Paths, mid, c.Normal) > StreetShops.FacingM) continue;
+                built = turn > 0 ? built with { StreetRight = true } : built with { StreetLeft = true };
+            }
 
         // --shopfrontsurvey (#2573): the wall runs a street or lane faces, to measure the ground floor's doorless stretches
         if (StreetFronts != null)
@@ -1126,6 +1154,9 @@ public static class BuildingFootprint
             }
             StreetFronts[key.ToString()] = fronts;
         }
+
+        // a tall town house or an office block the map puts shops in (#3024): its ground floor is theirs, as under a block of flats
+        if (EndShops && found && door.Width > 0 && HoldsShops(tile, index, map, built)) built = built with { GroundShops = true };
 
         // ---- shops on the ground floor (#2261): shop units under flats, or a glazed front round a shop's main door ----------
         // a building holding a dining venue: the venue's own door and front first, the shop beside it takes the wall left (#2715)
@@ -1144,6 +1175,23 @@ public static class BuildingFootprint
         if (venueFirst && main != null && map.DiningOf(index).All(v => own.Any(d => d.Venue == v + 1)))
             built = ShopGround(tile, index, map, built, main, built.Extra, roads.Streets, roads.Paths, WallOf());
         return built;
+    }
+
+    /// <summary>
+    /// Whether a house or a commercial block of three storeys or more in a town, planned with no shop units, holds more shops than its
+    /// main door can show (#3024): two the map names, or one and a dining venue. Not a bank, a landmark or a hall.
+    /// </summary>
+    private static bool HoldsShops(BuildingTile tile, int index, BuildingTypeMap map, Footprint fp)
+    {
+        var b = tile.Buildings[index];
+        if (StreetShops.Off || b.Kind is not (BuildingKind.House or BuildingKind.Commercial) || fp.Width * fp.Depth < 200f || IsBank(fp)
+            || map.TypeOf(index) != BuildingType.None || Venues.HallOf(map, index) != VenueType.None) return false;
+        int storeys = InteriorGenerator.Storeys(b).Count, held = StreetShops.HeldBy(tile, index).Count(h => h.Kind != ShopFrontKind.None);
+        if (storeys < 3 || held == 0 || held + map.DiningOf(index).Count < 2
+            || GarageRule.BlockType(fp.Key.ToString(), fp.Width * fp.Depth, b.Kind, storeys, false) != BuildingType.None
+            || !UnitSport.Terrain.TownBlocks.Town(StreetShops.PlaceAt(tile, fp.Door.Position.X, fp.Door.Position.Z))) return false;
+        if (StreetShops.Why != null) StreetShops.Tell(fp.Key.ToString(), $"{b.Kind}, {storeys} storeys in a town, holding {held} mapped shops: shop units", true);
+        return true;
     }
 
     /// <summary>
@@ -1166,6 +1214,7 @@ public static class BuildingFootprint
             if (StreetShops.Why != null) StreetShops.Tell(fp.Key.ToString(), $"{b.Kind}, typed {map.TypeOf(index)}, venue {map.VenueOf(index)}: not a shop candidate", false);
             return fp;
         }
+        if (fp.GroundShops) return fp;   // its shops have their units (HoldsShops, #3024)
         var d = fp.Door;
         var at = new Vector2(d.Position.X, d.Position.Z);
         var street = streets.NearestStreet(at, 40f);
@@ -1254,6 +1303,9 @@ public static class BuildingFootprint
     /// the outline. Past <see cref="UnitAhead"/> the wall must face a street or lane.
     /// </summary>
     public const float UnitForward = 3.5f, UnitAhead = 1.5f;
+
+    /// <summary>What a wall facing no street loses in the choice of a unit's front, more than facing the main door's way is worth (#3024).</summary>
+    private const float OffStreet = 300f;
 
     /// <summary>How far a unit's street facade may turn off its side of the plan box (#2432): cos 35°, a crooked old-town row's bend.</summary>
     public const float UnitTurn = 0.82f;
@@ -1346,6 +1398,17 @@ public static class BuildingFootprint
 
     /// <summary>Also #2715's: side streets show a share of their unnamed shops (<see cref="StreetShops.UnnamedShare"/>).</summary>
     internal static bool QuietSides = !PlainUnits;
+
+    /// <summary>#3024: shop units along every street wall of a deep block, its ends and its wings' too.</summary>
+    internal static bool EndShops = !PlainUnits && !OneSideShops;
+
+    /// <summary><c>--one-side-shops</c>: #3024's rules alone off, #2715's on: the before half of a pair from one build.</summary>
+    private static bool OneSideShops =>
+#if GODOT
+        Core.CmdArgs.Has("--one-side-shops");
+#else
+        false;
+#endif
 
     /// <summary><see cref="PlainWhy"/>'s mark on a shop's second front, for the counts.</summary>
     internal const string SecondFront = "a shop's second front";
@@ -1616,6 +1679,14 @@ public static class BuildingFootprint
                         options.Add((c, t.Dot(p), lo, hi, dir.Dot(mainOut) * 100f + (hi - lo) - Math.Max(0f, recess), edge));
                     }
                 }
+                // a unit running through from the street to a courtyard shows its shop to the street (#3024)
+                if (EndShops && options.Count > 1)
+                    for (int k = 0; k < options.Count; k++)
+                    {
+                        var o = options[k];
+                        var along = new Vector2(-o.C.Normal.Y, o.C.Normal.X);
+                        if (streetAhead(o.C.Normal * o.C.Offset + along * ((o.Lo + o.Hi) / 2), o.C.Normal) > StreetShops.FacingM) options[k] = o with { Rank = o.Rank - OffStreet };
+                    }
                 bool done = false;
                 foreach (var (c, s, lo, hi, _, _) in options.OrderByDescending(o => GlassSlides && o.Side >= 0).ThenByDescending(o => o.Rank))
                 {
@@ -1985,7 +2056,7 @@ public static class BuildingFootprint
         var back = -edge;
         var axisU = new Vector2(back.Y, -back.X);
         bool alongU = Mathf.Abs(axisU.Dot(u)) > 0.5f;
-        float width = Mathf.Clamp(alongU ? w : dpt, MinSide, MaxSide), depth = Mathf.Clamp(alongU ? dpt : w, MinSide, MaxSide);
+        float width = Mathf.Clamp(alongU ? w : dpt, MinSide, SideMax(b)), depth = Mathf.Clamp(alongU ? dpt : w, MinSide, SideMax(b));
         var wings = PlanOutline.Wings(b, center, axisU, width, depth);
         if (wings is not { Count: >= 1 }) return new RectPlan(-width / 2, -depth / 2, width / 2, depth / 2);
         // the wing on the door's wall: its front edge at the facade, the door along it
@@ -2010,7 +2081,7 @@ public static class BuildingFootprint
         var axisU = new Vector2(back.Y, -back.X);
         bool alongU = Mathf.Abs(axisU.Dot(u)) > 0.5f;
         float width = alongU ? w : dpt, depth = alongU ? dpt : w;
-        return PlanOutline.Wings(b, center, axisU, Mathf.Clamp(width, MinSide, MaxSide), Mathf.Clamp(depth, MinSide, MaxSide)) is not { Count: >= 1 };
+        return PlanOutline.Wings(b, center, axisU, Mathf.Clamp(width, MinSide, SideMax(b)), Mathf.Clamp(depth, MinSide, SideMax(b))) is not { Count: >= 1 };
     }
 
     /// <summary>

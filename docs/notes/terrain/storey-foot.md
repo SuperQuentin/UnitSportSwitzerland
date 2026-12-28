@@ -50,9 +50,13 @@ stays base:
   between that triangle's corners, so the two meet without a step.
 - The shader (`fragment`, before the style branches) splits them, takes the depth at the lower of the window column's two
   edges (its slope along u from derivatives taken outside any branch) and carries `floor((drop - 1.5) / storey)` storeys
-  (`StoreyFoot.Carried`, `BaseMin`). A semi-basement wall keeps its row of semi-basement windows, as #2423 draws it, the
-  floor's first storey down, and carries the storeys under it: `floor((drop - storey - 1.5) / storey)` (bb1, a Lausanne
-  block with 11.7 m of plinth over its street). A carried storey is drawn as one of the building's upper storeys (the grid, the
+  (`StoreyFoot.Carried`, `BaseMin`). A semi-basement wall carries the storeys under its row of semi-basement windows:
+  `floor((drop - storey - 1.5) / storey)`; where any follow, the row is one of them, an ordinary storey in the wall's
+  render with its windows, and stone and bars stay in the base under them (bb1, a Lausanne block with 11.7 m of plinth over
+  its street: #2841 kept the row as stone over two storeys of flats, a band halfway up the facade; #3191). Without carried
+  storeys the row stays as #2423 draws it (`--semicheck` still counts it kept: its triangles keep their flag). On an
+  estate's banded or loggia wall (#2675) a carried storey takes the bands; where it cannot (a regional look, under 2.5
+  storeys) none is carried, so no single windows stand under the bands (Le Lignon). A carried storey is drawn as one of the building's upper storeys (the grid, the
   estate bands, a regional look's stone with its windows); under a chalet's, a granary's or a barn's look it is the
   masonry ground storey. The base under them is `plinth_facade`, its ledge at its new top. `detail` stays on the wall's
   own coordinate, so the far fade does not seam.
@@ -82,6 +86,12 @@ a row house (its own mesh, `BuildingMeshBuilder.Rows`), a shop front, a castle, 
 only, so long walls' footings stayed the plain dark plinth, in towns too. `BottomEdges` now hands back each edge's wall
 triangle and `Footing.Triangle` carries it: the match is one look-up, and a Geneva tile's footing pass fell from 304 ms
 (scanning every triangle per piece) to 93.
+
+A faced piece then reads its wall triangle in the main mesh: its dress channel (frame w) and its colour, byte for byte
+(`StoreyFoot.WallColour`; #3091's house number rides in those bytes, so the storeys it carries down get the wall's
+shutters). It finds the triangle where the solids' pass wrote it (`MeshData.TriangleAt`), never at its count's offset: a
+row of houses (#2711) writes more vertices than its triangles, and every solid after one read another triangle (#3191).
+The bare-wall audit and `WallWhy` read the mesh the same way.
 
 ## Checks
 

@@ -57,6 +57,9 @@ public sealed class CrowdPlan
     public required CrowdProp[] Props { get; init; }
     /// <summary>Who goes out of a gate's door to an aircraft, or comes in, in this part or so near it that they are on their way then (#3049).</summary>
     public BridgeWalker[] Walkers { get; init; } = [];
+    /// <summary>Who came for a bag from a belt in this part, and of them who found no way or no place there and left without it (#3196).</summary>
+    public int Claims { get; init; }
+    public int WithoutBag { get; init; }
 
     /// <param name="flights">Their times from the day's start on (<see cref="When"/>), in any order; the outcome does not depend on it.</param>
     /// <param name="from">The part wanted, ms of the day.</param>
@@ -71,7 +74,7 @@ public sealed class CrowdPlan
             // (one whose gate is not reached from there, behind the passports, goes with the others)
             bool There(CrowdFlight f) => f.Second && other.Serves(f);
             var (a, b) = (new Sim(places, all.Where(f => !There(f)), from, to).Run(), new Sim(other, all.Where(There), from, to).Run());
-            return new CrowdPlan { People = [.. a.People, .. b.People], Props = [.. a.Props, .. b.Props] };
+            return new CrowdPlan { People = [.. a.People, .. b.People], Props = [.. a.Props, .. b.Props], Claims = a.Claims + b.Claims, WithoutBag = a.WithoutBag + b.WithoutBag };
         }
     }
 
@@ -143,7 +146,7 @@ public sealed class CrowdPlan
         private readonly List<(int From, int To)>[] _open;
         private readonly Dictionary<ulong, (CrowdLine Line, int T)> _partyLine = [];
         private readonly List<CrowdProp> _props = [];
-        private int _now;
+        private int _now, _claims, _without;
 
         public Sim(CrowdPlaces places, IEnumerable<CrowdFlight> flights, int from, int to)
         {
@@ -189,7 +192,7 @@ public sealed class CrowdPlan
                 people.Add(new CrowdPerson(p.Flight.Arrives ? CrowdRole.Arrives : CrowdRole.Departs, new CrowdTrack { Id = p.Id, Keys = Cut(p.Keys) }, p.Flight.Id) { Done = p.Done, Until = p.Until, Look = p.Look });
             }
             Staff(people);
-            return new CrowdPlan { People = [.. people], Props = [.. _props.Where(p => p.Track.To > _from && p.Track.From < _end)], Walkers = Walkers() };
+            return new CrowdPlan { People = [.. people], Props = [.. _props.Where(p => p.Track.To > _from && p.Track.From < _end)], Walkers = Walkers(), Claims = _claims, WithoutBag = _without };
         }
 
         private BridgeWalker[] Walkers()
@@ -990,13 +993,15 @@ public sealed class CrowdPlan
             var exit = ways[p.Shared.Next(ways.Length)];
             if (p.Bag && _p.Belts.Length > 0 && f.Belt > 0 && _p.Belts.FirstOrDefault(b => b.Number == (f.Belt - 1) % _p.Belts.Length + 1) is { } belt && belt.Spots.Length > 0)
             {
+                bool counts = p.T >= _from;
+                if (counts) _claims++;
                 bool cart = p.Shared.Chance(22);
-                if (cart && _p.Trolleys.Where(t => _p.Plan.Zones[ZoneOf(t)].Kind == ZoneKind.Reclaim).ToArray() is { Length: > 0 } stands && Go(p, exit.Flow, stands[p.Dice.Next(stands.Length)]))
+                if (cart && _p.Trolleys.Where(t => _p.Plan.Zones[ZoneOf(t)].Kind == ZoneKind.Reclaim).ToArray() is { Length: > 0 } stands && Go(p, belt.FlowId, stands[p.Dice.Next(stands.Length)]))
                 {
                     Stay(p, CrowdAct.Busy, p.Here.Yaw, 3500);
                     p.Carry = CrowdCarry.Cart;
                 }
-                if (Free(belt.Spots, p.Shared.Next(belt.Spots.Length), p) is { } at && _p.Way(exit.Flow, p.Here, at) is { } to)
+                if ((Free(belt.Spots, p.Shared.Next(belt.Spots.Length), p) ?? Free(belt.Behind, 0, p)) is { } at && _p.Way(belt.FlowId, p.Here, at) is { } to)
                 {
                     Take(at, p);
                     Go(p, to, at);
@@ -1008,7 +1013,7 @@ public sealed class CrowdPlan
                     var (on, _) = belt.Point(at.Along);
                     if (on.DistanceTo(at.At) > 1.35f)
                     {
-                        // from the second row up to the belt
+                        // from a row behind up to the belt
                         var near = on + (at.At - on) * (1.0f / on.DistanceTo(at.At));
                         Move(p, near.X, p.Keys[^1].Y, near.Y, 1.1f);
                     }
@@ -1019,6 +1024,7 @@ public sealed class CrowdPlan
                     _taken[at.Id] = false;
                     Step(p, at);
                 }
+                else if (counts) _without++;
             }
             if (_p.Rentals.Length > 0 && p.Shared.Chance(8) && _p.Rentals[p.Shared.Next(_p.Rentals.Length)] is var rent)
                 foreach (int t in Visit(p, exit.Flow, rent)) yield return t;

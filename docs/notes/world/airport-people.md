@@ -18,6 +18,10 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 - **`CrowdPlaces`**: the plan's queues, servers, seats, shops, belts and flows, once per terminal. A **flow** is a distance field over
   `TerminalWalk`'s grid to one goal, through the plan's one-way doors, so a passenger who landed cannot cross back airside. Queueing people
   use the desks' own flow (`ToDesks`): the others go round the lines.
+- **A way to a place needs a flow into it** (#3196). `Way(flow, from, to)` joins two ways along one flow and walks the second one back; if they only meet
+  beyond a one-way door it is null. By an exit's flow most belts had none, and over half of who landed at Geneva and Zurich left without their bag.
+  So each belt has its own (`CrowdBelt.FlowId`; Geneva's 8: 6 MB, 0.1 s on the worker), and a third and fourth row (`Behind`) for a full one.
+  `CrowdPlan.WithoutBag` counts who leaves without; `AirportBeltTests` keeps it at 0.
 - **`CrowdTrack`**: a person's or a bag's day as legs; `At(t, ref hint, out pose)` gives place, heading, act and what they carry, at any
   moment, without the moments before.
 - **Neighbours do not look alike** (`CrowdPerson.Look`, 18 of them; 5 pairs in 3 679, one in 18 by chance): a passenger takes other looks when they come
@@ -52,4 +56,6 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 
 - `--world flat --systems airports,physics --airportpeople [outline.txt]`: the fullest check-in line, security line, lounge and belt of a morning; everybody
   where they can stand, under the cap, the same crowd worked out twice. `--airportpeopleshots DIR` takes pictures,
+  `--airportpeoplebuses SITE.json.gz` adds the day's buses of that airport's flights at the moment most of their people walk (#3154, headless too: our own work, not the drawing).
   `--airportpeopleperf` measures what they add to a frame, in turns with and without (use `--gcquiet play`).
+- Zurich, 27 Dec 2026, headless (our own work, no drawing): 97 flights by bus, 171 trips; most on their feet at once 62 (31 on stairs), median 0.14 ms a frame; the fullest place of the hall 0.31 ms. The means and the 95 % of the hall (up to 7.5 ms) held the waits of a loaded PC: compare medians.
