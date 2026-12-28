@@ -27,7 +27,27 @@ public sealed class Structure
     /// <summary>Where its corner is, as a place: what is saved and sent (#1503).</summary>
     public GlobalPos At => GlobalPos.FromLv95(E, N, Altitude);
 
-    public IReadOnlyCollection<Piece> Grid => Pieces.Values.Select(p => p.Piece).ToList();
+    /// <summary>
+    /// Changes (to a number nobody else has) whenever a piece is added or taken: what a cache of anything computed
+    /// from the pieces keys on (the hammer's ghost, #2429). Only <c>Structures</c> changes <see cref="Pieces"/>.
+    /// </summary>
+    public int Rev { get; private set; } = Fresh();
+    private static int _rev;
+    private static int Fresh() => System.Threading.Interlocked.Increment(ref _rev);
+    public void Touch() => Rev = Fresh();
+
+    private IReadOnlyCollection<Piece>? _grid;
+    private int _gridRev = -1;
+
+    /// <summary>The pieces as a list, built again only when they changed (aim reads it every frame).</summary>
+    public IReadOnlyCollection<Piece> Grid
+    {
+        get
+        {
+            if (_gridRev != Rev || _grid == null) { _grid = Pieces.Values.Select(p => p.Piece).ToList(); _gridRev = Rev; }
+            return _grid;
+        }
+    }
 }
 
 /// <summary>A piece as placed: who built it, the damage it has taken, and when (server clock) it went up.</summary>
@@ -83,7 +103,18 @@ public partial class Structures : Node
     public Action<Vector3, List<ItemStack>>? Rubble { get; set; }
     public const float RubbleShare = 0.4f;
 
+    /// <summary>
+    /// Client: the name the server calls this player, which is what the pieces carry as their owner (the server deduplicates and
+    /// sanitises the name asked for), or "local" offline, where every piece is. Null while it is not known yet: take-back mode (#2434)
+    /// then leaves the decision to the server.
+    /// </summary>
+    public string? MyName =>
+        !Online ? "local" : GetParent()?.GetNodeOrNull<ChatManager>(ChatManager.NodeName) is { } chat
+        && chat.TagNames.TryGetValue(Multiplayer.GetUniqueId(), out var name) ? name : null;
+
     public IReadOnlyDictionary<long, Structure> All => _structures;
+    /// <summary>What is drawn of them (null on a server).</summary>
+    public StructureVisuals? Visuals => _visuals;
     public WorldOrigin Origin => _origin;
 
     /// <summary>A piece went up, came down or changed (client): the build tool redraws its ghost from this.</summary>
@@ -321,9 +352,14 @@ public partial class Structures : Node
         _visuals?.AddStructure(s);
     }
 
+    /// <summary>Client: counts every piece that went up or came down here (the hammer's held aim is dropped on a change).</summary>
+    public int Revision { get; private set; }
+
     private void PutPiece(Structure s, Placed p, bool live)
     {
         s.Pieces[p.Piece.Slot] = p;
+        s.Touch();
+        Revision++;
         _visuals?.AddPiece(s, p, live);
         Changed?.Invoke();
     }
@@ -331,6 +367,8 @@ public partial class Structures : Node
     private void DropPiece(Structure s, Slot slot, bool broken)
     {
         if (!s.Pieces.Remove(slot, out var p)) return;
+        s.Touch();
+        Revision++;
         _visuals?.RemovePiece(s, p, broken);
     }
 
@@ -710,6 +748,7 @@ public partial class Structures : Node
     private void Load(string path)
     {
         _storePath = ProjectSettings.GlobalizePath(Core.WorldChoice.SavePath(path));
+        SaveQueue.Flush();   // a world left and loaded again in one run: its last save first
         JsonStore.Read(_storePath, json =>
         {
             var root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new System.Text.Json.JsonException("not an object");
@@ -757,7 +796,8 @@ public partial class Structures : Node
                     }).ToList(),
                 }).ToList(),
             };
-            JsonStore.Save(_storePath, store, JsonStore.Indented);
+            // written by the background writer: a busy disk held a frame for seconds (#3110). Flushed on quit (Main).
+            JsonStore.SaveAsync(_storePath, store, JsonStore.Indented, e => GD.PushError($"[build] saving: {e.Message}"));
         }
         catch (Exception ex) { GD.PushError($"[build] saving: {ex.Message}"); }
     }

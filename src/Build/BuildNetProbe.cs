@@ -12,7 +12,8 @@ namespace UnitSport.Build;
 /// them. B joins only after that, so it must get them from the join snapshot; with PvP off it may
 /// neither damage A's wall nor take it, so the wall's damage stays 0 everywhere. A then breaks its own
 /// wall: B must see it go, and the upper floor fall with it (its other wall still holds it: only the
-/// broken one goes). A takes everything down at the end; B must see the structure gone.
+/// broken one goes). A then heaps more on the upper floor and takes the other wall back: B must see the whole collapse, with
+/// bounded bursts and crashes (#3110). A takes everything down at the end; B must see the structure gone.
 /// Both use scratch inventories (<see cref="BuildProbe.Stock"/>).
 /// </summary>
 public partial class BuildNetProbe : Node
@@ -39,7 +40,14 @@ public partial class BuildNetProbe : Node
     private FootPlayer? Me => GetViewport().GetCamera3D()?.GetParent() as FootPlayer;
 
     private static readonly Slot Floor0 = Slot.Floor(0, 0, 0), WallA = Slot.Edge(0, 0, 0, 0), WallB = Slot.Edge(0, 0, 0, 2),
-        Upper = Slot.Floor(0, 1, 0);
+        Upper = Slot.Floor(0, 1, 0), Late = Slot.Edge(0, 1, 0, 2);
+
+    private static readonly Slot[] Heap =
+    {
+        Slot.Floor(1, 1, 0), Slot.Floor(-1, 1, 0), Slot.Floor(0, 1, -1), Slot.Floor(0, 1, 1),
+        Slot.Edge(0, 1, 0, 0), Slot.Edge(0, 1, 0, 1), Slot.Edge(0, 1, 0, 3), Slot.Floor(0, 2, 0),
+        Slot.Floor(1, 1, -1), Slot.Floor(-1, 1, -1), Slot.Edge(1, 1, 0, 0), Slot.Edge(-1, 1, 0, 0),
+    };
 
     public override async void _Ready()
     {
@@ -77,6 +85,7 @@ public partial class BuildNetProbe : Node
         me.LookPitch = -0.45f;
         tool.Select(PieceKind.Floor, BuildMaterial.Wood);
         Expect(await Until(() => tool.Last.Valid, 10), $"the ghost is valid ({tool.Last.Reason})");
+        await Seconds(1.0);   // the server needs to have where we landed, or it answers "Too far away"
         _items.UseSlot(me, Inventory.HotbarSize - 1);
         Expect(await Until(() => structures.All.Keys.Any(k => !before.Contains(k)), 5), "the server built the floor");
         var s = structures.All.Values.First(x => !before.Contains(x.Id));
@@ -84,6 +93,9 @@ public partial class BuildNetProbe : Node
         await Build(structures, s, new Piece(WallB, PieceKind.Wall, 0, BuildMaterial.Stone, true));
         await Build(structures, s, new Piece(Upper, PieceKind.Floor, 0, BuildMaterial.Wood, false));
         Expect(s.Pieces.Count == 4, $"4 pieces here ({s.Pieces.Count})");
+        // take-back mode (#2434) tells yours from another's by the owner name the server sends against this player's name
+        Expect(await Until(() => structures.MyName != null, 10) && s.Pieces.Values.All(p => TakeBackLogic.Mine(p.Owner, structures.MyName)),
+            $"take back: the server's name for me is on my own pieces, so they are mine ({structures.MyName} / {string.Join(",", s.Pieces.Values.Select(p => p.Owner).Distinct())})");
         // chat is not replayed to a late joiner: say it until B answers
         for (int i = 0; i < 60 && !_heard.Any(l => l.Contains("BN B seen")); i++)
         {
@@ -91,6 +103,12 @@ public partial class BuildNetProbe : Node
             await Heard("B", "seen", 2.5);
         }
         if (!_heard.Any(l => l.Contains("BN B seen"))) { Fail("B never reported"); return; }
+        // one more while B looks on: it pops in here and there (#3092)
+        int pops = structures.Visuals!.PopsStarted;
+        await Build(structures, s, new Piece(Late, PieceKind.HalfWall, 0, BuildMaterial.Wood, false));
+        Expect(structures.Visuals.PopsStarted == pops + 1, $"my new piece pops in ({structures.Visuals.PopsStarted - pops})");
+        Say("late");
+        await Heard("B", "popped", 30);
         Expect(s.Pieces.TryGetValue(WallA, out var w) && w.Damage == 0, "B's shot did nothing to my wall (PvP off)");
 
         // break my own metal wall: 5 shotgun hits of 120 once grown
@@ -107,6 +125,16 @@ public partial class BuildNetProbe : Node
         Say("broke");
         await Heard("B", "done", 60);
 
+        // a collapse (#3110): more on the upper floor, then the one wall it all hangs on is taken back
+        foreach (var slot in Heap)
+            await Build(structures, s, new Piece(slot, slot.Class == SlotClass.Floor ? PieceKind.Floor : PieceKind.Wall, 0, BuildMaterial.Wood, false));
+        Say("heap");
+        await Heard("B", "ready", 30);
+        structures.RequestRemove(s.Id, WallB, _ => { });
+        Expect(await Until(() => s.Pieces.Count == 1, 5), $"taking the wall back brought everything on it down ({s.Pieces.Count} left)");
+        Say("fell");
+        await Heard("B", "collapsed", 30);
+
         foreach (var slot in s.Pieces.Keys.ToList()) structures.RequestRemove(s.Id, slot, _ => { });
         Expect(await Until(() => !structures.All.ContainsKey(s.Id), 5), "all taken down");
         Say("clean");
@@ -121,6 +149,8 @@ public partial class BuildNetProbe : Node
         if (!structures.All.TryGetValue(id, out var s)) { Fail("no structure"); return; }
         Expect(GetTree().Root.FindChild($"S{id}", true, false) is Node3D root && root.GetChildCount() == 4, "drawn: 4 piece bodies");
 
+        Expect(await Until(() => structures.MyName != null, 10) && s.Pieces.Values.All(p => !TakeBackLogic.Mine(p.Owner, structures.MyName)),
+            $"take back: A's pieces are not mine here, so the mode refuses them ({structures.MyName} / {string.Join(",", s.Pieces.Values.Select(p => p.Owner).Distinct())})");
         // not mine, and PvP is off: a hit is ignored, a take is refused
         structures.SendHit(id, WallA, 100f, ItemId.Shotgun);
         string? refused = "waiting";
@@ -142,12 +172,31 @@ public partial class BuildNetProbe : Node
             s = structures.All[id];
             await Until(() => me.IsOnFloor(), 5);
         }
+        // the join snapshot and the piece sent whole again pop nothing; one built while looking on does (#3092)
+        var visuals = structures.Visuals!;
+        Expect(visuals.PopsStarted == 0, $"nothing popped on joining or coming back into range ({visuals.PopsStarted})");
         Say("seen");
+        if (!await Heard("A", "late", 30)) { Fail("A never built the late piece"); return; }
+        Expect(await Until(() => s.Pieces.ContainsKey(Late) && visuals.PopsStarted == 1, 5), $"A's new piece pops in here too ({visuals.PopsStarted})");
+        Say("popped");
 
         if (!await Heard("A", "broke", 60)) { Fail("A never broke its wall"); return; }
         Expect(await Until(() => !s.Pieces.ContainsKey(WallA), 5), "A's broken wall is gone here too");
         Expect(s.Pieces.ContainsKey(Upper), "the upper floor still stands here");
         Say("done");
+
+        if (!await Heard("A", "heap", 60)) { Fail("A never built the heap"); return; }
+        Expect(await Until(() => Heap.All(s.Pieces.ContainsKey), 5), "the heap is here");
+        int bursts = visuals.BurstsStarted, crashes = visuals.CrashesStarted, fall = s.Pieces.Count - 2;   // all but the ground floor and the wall taken
+        Say("ready");
+        if (!await Heard("A", "fell", 30)) { Fail("A never took the wall back"); return; }
+        Expect(await Until(() => s.Pieces.Count == 1 && s.Pieces.ContainsKey(Floor0), 5), $"the whole collapse is here too ({s.Pieces.Count} left)");
+        await Seconds(1.0);
+        Expect(GetTree().Root.FindChild($"S{id}", true, false) is Node3D left && left.GetChildCount() == 1, "drawn: only the ground floor's body");
+        Expect(fall > StructureVisuals.MaxBursts && visuals.BurstsStarted - bursts == StructureVisuals.MaxBursts
+            && visuals.CrashesStarted - crashes == StructureVisuals.MaxCrashes,
+            $"{fall} fell: {visuals.BurstsStarted - bursts} bursts and {visuals.CrashesStarted - crashes} crashes");
+        Say("collapsed");
 
         if (!await Heard("A", "clean", 60)) { Fail("A never cleaned up"); return; }
         Expect(await Until(() => !structures.All.ContainsKey(id), 5), "the structure is gone here too");

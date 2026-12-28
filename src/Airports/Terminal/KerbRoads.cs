@@ -29,7 +29,7 @@ public static class KerbRoads
 
     /// <summary>A leaf's roads with those of this street brought down, a copy; the same tile where there are none.</summary>
     /// <param name="raw">A leaf's roads as the region has them.</param>
-    public static RoadTile Lowered(CubeKey leaf, RoadTile roads, TerminalPlace p, KerbGround street, Func<CubeKey, RoadTile?> raw)
+    public static RoadTile Lowered(CubeKey leaf, RoadTile roads, EnuFrame place, KerbGround street, Func<CubeKey, RoadTile?> raw)
     {
         var ways = new List<Way>();
         Gather(leaf, roads, own: true);
@@ -45,7 +45,7 @@ public static class KerbRoads
             var s = copy.Segments[i];
             copy.Segments[i] = new RoadSegment { Class = s.Class, Surface = s.Surface, Flags = s.Flags | RoadFlags.Bridge, Width = s.Width, Points = s.Points, Attributes = s.Attributes, Rail = s.Rail };
         }
-        if (low.Count > 0 || sunk.Count > 0) LeafRecords.Map(copy, new Settle(leaf.Anchor, p.Frame, street, low, sunk));
+        if (low.Count > 0 || sunk.Count > 0) LeafRecords.Map(copy, new Settle(leaf.Anchor, place, street, low, sunk));
         WholeCaps(roads, copy);
         return copy;
 
@@ -58,7 +58,7 @@ public static class KerbRoads
                 bool near = false;
                 for (int i = 0; i < at.Length; i++)
                 {
-                    var (x, y, z) = p.Frame.ToLocal(key.Anchor.ToEcef(s.Points[i * 3], s.Points[i * 3 + 1], s.Points[i * 3 + 2]));
+                    var (x, y, z) = place.ToLocal(key.Anchor.ToEcef(s.Points[i * 3], s.Points[i * 3 + 1], s.Points[i * 3 + 2]));
                     at[i] = new Vector3((float)x, (float)y, (float)z);
                     near |= street.Governs(new Vector2(at[i].X, at[i].Z));
                 }

@@ -122,7 +122,7 @@ public partial class GameShell : Node
         string[] harmless =
         {
             "--name", "--chunks", "--landings", "--cache", "--title", "--nocapture", "--rings", "--horizon", "--fog", "--grass", "--detail", "--data",
-            "--generated", "--generated-roads", "--no-fill-roads", "--earthbare", "--builds", "--commit", "--profile", "--vsync", "--perf", "--view", "--shoulder", "--voice", "--time", "--daylength",
+            "--generated", "--generated-roads", "--no-fill-roads", "--earthbare", "--builds", "--commit", "--profile", "--vsync", "--bgfps", "--perf", "--view", "--shoulder", "--voice", "--time", "--daylength",
             // (not --at: a spawn point on the command line means "put me there", straight into the world, the user;
             // PlayAt sends that run through the loading screen, #1296)
             "--traffic", "--streetlights", "--mirrors", "--tyrewear", "--brakewear", "--gearbox", "--airliner", "--perflog",
@@ -151,6 +151,9 @@ public partial class GameShell : Node
     // (a playtest at a spawn point, #1292: the suite's own flags do not make it a tool run; without --at a playtest
     // still boots straight into its fixture course, so they stay off the harmless list)
 
+    /// <summary>A person plays: the title, a spawn point or a server to join, no probe's or tool's flag.</summary>
+    private static bool Played(string[] args) => PlayAt(args) || UseTitle(args.Where(a => a != "--connect").ToArray());
+
     public override void _Ready()
     {
         Instance = this;
@@ -170,6 +173,9 @@ public partial class GameShell : Node
         RenderCensus.Install(this);
         AddChild(new DisplaySettings { Name = "Display" });
         AddChild(new DataWatch { Name = "DataWatch" });
+        // a played game without the focus is slowed (#3115): never a test's window, a probe or a tool
+        if (!GameSettings.TestRun && DisplayServer.GetName() != "headless" && Played(CmdArgs.All))
+            AddChild(new FrameCap { Name = "FrameCap" });
 
         // F1 over everything, menus included (layer 42)
         _help = ControlsHelp.Create();

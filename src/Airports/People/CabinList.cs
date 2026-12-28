@@ -112,6 +112,24 @@ public static class CabinTimes
     }
 
     /// <summary>
+    /// When a flight's passengers are let out to it: at its boarding, but not before the last of those who came with the aircraft is through the
+    /// gate's door, for a bridge and stairs are too narrow for both ways at once (#3102). Ten minutes before the gate shuts at the latest.
+    /// </summary>
+    /// <param name="came">The flight it came as, on the same way; null: none, or they go by bus, which has its own times.</param>
+    /// <param name="later"><see cref="GateWay.Later"/>.</param>
+    public static DateTime Called(DateTime boards, DateTime closed, Flights.Flight? came, int later)
+    {
+        if (came is not { Arrives: true, Cargo: false, Cancelled: false } || came.At(Flights.FlightEventKind.DoorsOpen) is not { } open) return boards;
+        var clear = open.AddMilliseconds(later + Leave(came.Id, CrowdFlight.PeopleOf(came.Aircraft.Seats))[^1] + Clear);
+        var last = closed.AddMinutes(-10);
+        if (clear > last) clear = last;
+        return clear > boards ? clear : boards;
+    }
+
+    /// <summary>After the last who comes in: some of a first group go out a little before it is called.</summary>
+    private const int Clear = 3 * CrowdFlight.Minute;
+
+    /// <summary>
     /// After boarding begins: when each is seated, for <see cref="CabinList.All"/>. Called in four groups and read one by one, as at the
     /// gate; not the very persons of the terminal, but as many in the same minutes, and worked out without the terminal's day.
     /// </summary>

@@ -31,7 +31,21 @@ no longer flies alone. Nothing is sent: all of it follows from the flights, the 
   speed; arrivals the other way round, so that they are at the gate when the hall's day has them there.
 - Only while the bridge is docked, and only for a camera in it, at its gate or in the aircraft's doorway. They make room for a player by a hand's
   width, have no collision and never stop, so none of them stands in a doorway.
-- **By the stairs** of a remote stand nobody walks: there the hall's crowd still ends at the gate.
+
+## By the stairs (#3102)
+
+- `ApronWays.Of(place, plan, bridged)`: each gate's way (`GateWay`), from the site alone: `Bridge`, `Bus` (`ApronBuses.NeedsBus`) or `Foot`: no bridge, a door on
+  the apron's own ground (`OnApron`), 135 m at most. A gate one walks from has sliding leaves (`BusGate`, `TerminalShape.Opens`), else its door is
+  drawn shut and nobody goes through. In `TerminalShape.Ways`; `AirportTerminals.WayTo` for who has only a stand.
+- **On foot** (`TerminalPeople.Afoot`): the persons of the hall, as in the bridge, over the apron round the aircraft and its vehicles (`AirRamp.Round`, a
+  `RampWalker` search on a worker), up `StairsWay` and a step inside the door. Only while stairs are docked at the aircraft (`AirRamp.StairsFrom`); found anew when they move.
+- **By bus** the stairs belong to the bus's crowd (`airport-buses`), and the hall's persons end at the gate: one stream each, nobody in both. The hall's arrivals are later by
+  a rule (`GateWay.Later`), for its day is planned before the buses': about when the first bus lets them out, not to the second.
+- **In file**: everybody climbs at `StairsWay.Speed`, so the distance at the foot is kept; a player on the stairs is passed by a hand's width, never stopped.
+- **The seats** follow (`CabinStay.Who`): with a bus by `BusSeats` (each person's moment at the bus's door ± 45 s, a held-up bus's lag included), on foot by `GateWay.Walk`.
+- **Never both ways at once** (`CabinTimes.Called`): in a short turn the boarding time comes before the last of those who came are off. Hall and seats let nobody out until
+  they are through the gate and 3 min more, at the latest 10 min before the gate shuts (then a few may still meet). Buses keep their own plan.
+- **Not there**: aircraft one cannot walk into (`AircraftType.Walkable`: they have no body, so no stairs come to them), and gates over the apron without a bridge (nobody is seen beyond the door).
 
 ## Checks
 

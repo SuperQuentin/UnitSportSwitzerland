@@ -7,6 +7,76 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
+
+With sound on, hammer out, build something tall on one grounded piece (50 pieces or more), then take that piece back:
+- [ ] No freeze, also on a second and third big collapse, and also in your playtest setup (`--playtest-record`); if one happens, keep the `[stall]` line of the log
+- [ ] 12 bursts of debris and 4 crashes a moment apart: does it still read and sound like a collapse, or too thin?
+- [ ] Break one wall (shoot or cut it): debris and crash as before
+- [ ] A second player sees and hears the same collapse
+
+## Hammer: playtest fixes ([#3092](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3092))
+
+In a window, hammer in hand with planks and stone (`--world fixture`), third and first person, then on real terrain with slopes:
+- [ ] Walk, strafe and look around with nothing built near: the ghost stays put and steps cleanly from spot to spot, no sliding, shimmering or flipping; is the half-cell step (1.2 m) and the 15 degree turn too coarse or too fine?
+- [ ] Quick flick of the view: the ghost does not lag behind; slow small moves at a border never flicker
+- [ ] On slopes and uneven ground the new floor sits sensibly (its height is the ground's at the snapped spot)
+- [ ] Stairs and roofs face away from you, a wall aimed at the middle of a cell faces you, aimed near an edge takes that edge; walk round a cell: nothing seems to spin by itself. Is it what you expect?
+- [ ] Mouse wheel turns the piece one step a notch (also with your mouse's free-spin and a trackpad); = and - zoom; Aim + wheel picks the piece; Alt + wheel the hotbar
+- [ ] Stand still, sprint, jump for minutes: the hammer stays in your hand
+- [ ] Hold the middle button: the build wheel; scroll while holding; let go picks. A quick click does nothing outside a match and pings in a Battle Royale match; H still swaps the shoulder
+- [ ] Rebind `build_wheel` in the controls screen if offered: the hint follows
+- [ ] Placing: the piece drops into place with a small overshoot and a puff of dust, never a gap where you stand; many quickly in a row stay readable; Cartoon, PS1, Realistic; with "Reduce motion" on there is none; a second player sees it too, and nothing animates when joining or walking back to a base
+- [ ] Wheel: floor at the bottom, roof on top; E holds it open with nothing to use, and doors, vehicles, loot still come first (indoors too)
+- [ ] In a match with the hammer out: holding E over a downed team-mate revives, no wheel
+- [ ] On a raised floor, stairs and walls are offered at that floor's height past its edge; looking steeply down still offers below; first and third person, no flicker at the edge
+- [ ] Is the lost "grows over its build time" look missed (a metal wall is still weak for its first seconds)?
+- [ ] First person: the hammer's jolt goes with the placement. In third person and on other players there is no swing (none exists): is one wanted?
+
+## Hammer: the ghost explains itself ([#2429](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2429))
+
+In a window (`--world fixture`), hammer in hand with 60+ planks, some stone and metal, third person and first person:
+- [ ] Mouse: look at the ground → a faint grid of cells round the ghost, fading out, the aimed cell's border a little stronger; it is calm, the ghost stays the main thing, on grass and on snow (`--date 2027-01-20`), by day and at night (`--time 23`)
+- [ ] Stairs: turn with R → the white arrow on the cell's floor turns with the climb direction and points up the stairs; roof: a double-headed arrow along the ridge; wall, window wall, door wall, half wall, floor, pillar: no arrow, and R still does what it did
+- [ ] On a raised platform chain floors out (as the entry below): the ghost is green "Solid" with a nearly full bar for the first three, yellow "Weak" for the next two, orange "Last one" with a sliver of bar, then red hatched with a cross and "Nothing holds it up" at the ghost; the centre line does not repeat the reason
+- [ ] Stone (span 4) and sandbags (span 2) walls and metal (span 10) floors: Last one comes after about their own span, not wood's
+- [ ] Refused for another reason (too far away, into the ground, too few planks) → the reason is at the ghost with the cross, the ghost hatched; look at the sky → no ghost, the reason is on the centre line as before
+- [ ] Hold Aim over a piece you built (take back) → grid, arrow and ghost vanish, the take-back outline and tag take their place (see the take-back entry below)
+- [ ] Read it without colour in mind (a colour-blind person, or the screen in greyscale): the word, the bar length and the hatching say the same thing
+- [ ] Cartoon, PS1 and Realistic: the grid, arrow and tag read and look right in each
+- [ ] Phone (portrait, `--mobile` layout): the tag is legible and does not cover the ghost or the buttons
+- [ ] Pad: the same with the right stick; VR: the tag and grid are in the world, readable at 2 m and 6 m with the head moving, the grid does not flicker, the centre line is on the VR panel as before
+
+## Hammer: R, travel and the pad's material key ([#2448](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2448))
+
+- [ ] Keyboard, hammer in hand: the bottom-right key list has no "Travel R" row; R turns the piece; put the hammer away (or holster it) → "Travel R" is back and R opens the picker
+- [ ] Hammer in hand: quick menu › Vehicles, and on a phone More › Travel, open the travel picker; R in the open picker closes it
+- [ ] Pad, hammer in hand: Aim (LT) + D-pad left changes the material (no quick wheel opens); Aim + D-pad up taps to turn and holds to open the build wheel; D-pad left alone is still the quick wheel; the centre line with Aim held names D-pad left for the material
+- [ ] VR: hammer in hand, grip-aim + R stick left changes the material, the hip-grip quick wheel still opens without the hammer Aim; the wrist menu's Travel opens the picker
+- [ ] Phone: the key list shows no Travel pill with the hammer in hand, and More › Travel still works
+
+## Hammer: take back mode ([#2434](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2434))
+
+In a window (`--world fixture`), hammer in hand with planks, a few pieces built (a wall with floors on it), third person and first person:
+- [ ] Mouse: hold B, wheel or Q / E to the fifth choice "Take back" (set apart from the four materials, with its turning-back arrow) → the 8 sectors dim and the middle says what it does; let go → the ghost goes, the piece you look at gets a red frame and tint with "Take back" and "+5 Wood planks" over it; the centre line says TAKE BACK MODE and how to build again
+- [ ] Look at a wall that carries floors → the floors get thin orange frames and the tag says "2 pieces will fall, lost"; in a Battle Royale match it says what share is left as rubble
+- [ ] Use → the piece is gone, the planks come back (the fallen floors give nothing); look at nothing → Use does nothing, builds nothing; R does nothing
+- [ ] Look at someone else's piece (two players) or from too far → a thin grey, hatched frame with a cross and "That is not yours." / "Too far away."; Use takes nothing
+- [ ] Open the wheel in the mode → it opens on "Take back"; choose a material and let go → the ghost is back, same piece; Esc in the wheel leaves the mode as it was
+- [ ] Put the hammer away (another slot, holster) and take it out again → building as normal, no mode; leave it idle in the mode for 10 s → the hammer stays out
+- [ ] Aim + Use still takes back your own piece, now with the same outline and tag while Aim is held; Aim + wheel and Aim + R still pick the piece and material
+- [ ] Pad: hold D-pad up, D-pad right to "Take back", let go, A / Use → as above; VR: hold R stick up, L stick right to Take back, the outline and tag in the world are readable at 2 m and 6 m
+- [ ] Phone (portrait, `--mobile`): the wheel fits (five choices), the tag is readable; the Aim + Use shortcut is the phone's way if the material row cannot be stepped by touch (not verified)
+- [ ] Cartoon, PS1, Realistic, day and night: the red frame reads on grass, snow and against walls, the orange frames and grey hatched one look different from it; in third person the tag does not hide the character's head
+
+## Hammer: floors chain out in the air ([#2398](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2398))
+
+In a window (`--world fixture`), hammer in hand with 60+ planks, a raised platform (two pillars on the ground, two floors on them), standing on it:
+- [ ] Mouse: at the platform's edge look level, then down past the edge, then at the last floor near its edge; press Use each time and walk forward → the green ghost sits on the next cell each time and Use builds it; after 6 floors it turns red ("Nothing holds it up") and the ghost stays on the next cell, not somewhere odd; the ghost does not flicker between cells while you turn your head slowly
+- [ ] Mouse: look steeply down past the edge → the cell beside the platform on its storey, not a floor on the ground far below; look at the ground well away from any structure → a new grounded floor as before
+- [ ] Mouse: with a wall, stairs, roof or pillar in hand look at the sky from the platform → nothing odd (a wall on the edge of the last floor, or red); aim at a wall you built → unchanged
+- [ ] Pad: the same with the right stick and the D-pad (right: piece, up: turn) → the same cells, no jitter from the stick's small drift
+- [ ] VR: the same by head or controller aim → the ghost follows without jumping between storeys
 ## A flight with a player aboard ([#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935), PR [#2973](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2973))
 
 - [ ] In the cruise, seated at a window and standing in the aisle → the ground and the clouds outside look right, nothing shakes, the walk is as on the ground
@@ -2382,6 +2452,13 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
 
+## Build wheel ([#2414](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2414))
+
+- [ ] Mouse: hammer in hand, hold B, aim with the mouse: the sector under the pointer lights up, the middle shows its cost; the wheel or Q / E changes the material and the counts follow; let go to pick; a quick tap of B changes nothing; Esc cancels. Does the ring feel fast enough, is the dead zone right, is the text readable over snow and over a dark scene?
+- [ ] Pad: a quick tap of D-pad up turns the piece on release; a hold (about half a second) opens the wheel and does not turn; right stick aims, D-pad or left stick left / right changes the material, B cancels; Aim + D-pad up still changes the material at once. Does the half second feel right, or is a tap ever read as a hold?
+- [ ] VR (Quest): hold the right stick up, aim with the right hand, left stick left / right for the material, let go to pick; a tap of the right stick up turns the piece. Is the ring big and far enough, are the names and counts readable, does anything cover the view?
+- [ ] Touch (phone): the Emotes button with the hammer in hand opens the build wheel (not verified): can a finger aim at the 8 sectors and the 4 materials, and does the ring fit above the thumbs?
+- [ ] A sector that is dimmed says why in words (walls only in sandbags; "Need 3 Stone"), and one the pack cannot pay for can still be picked.
 ## Phone and eyes: a real reflection, blinks, breathing hands, the trip's black (PR [#2419](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2419), [#2400](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2400))
 
 In a fursuit with big round or pie eyes (fox, dog, bear, bunny), by day, desktop:
@@ -2832,6 +2909,17 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 - [ ] The emote wheel's last page: "Present" and "Point up", with the mouse, a pad and in VR → the pose is held until stopped; "Wave" still reads as a wave on a bare figure
 - [ ] The marmot suit in the PS1 and Realistic styles → still cute, no broken faces
 - [ ] The film `FILM=workshop` on a phone, in the app it is meant for → captions and face clear of the app's own buttons
+
+## Fences on banks (#3094)
+
+- [ ] Walk along a village or suburb street with banks beside it (Renens at LV95 2535188,1154775; a vineyard village above Lake Geneva) → fences and walls step down a bank in short pieces, each with its posts in the ground; none floats over a crest or sticks out of a bank, and no long gap looks odd where a piece was left out
+
+## Concert frame rate, camera feeds and the frame cap ([#3115](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3115))
+
+- [ ] Walk and drive in meadows and on steep ground in Cartoon → the plainer ground (no grain by the vertex) is acceptable, nothing pops or cracks as you approach
+- [ ] `/concert view on` through a song, and an open-air concert → the ground's missing shadow is not noticed on any camera; the program and the LED screens move smoothly
+- [ ] `/concert record` a minute of a song with nothing else running → the MP4 is smooth and the sound is on the picture
+- [ ] Play, click on another window, click back → 30 fps while it is behind (`--bgfps 0`: no cap), the full rate at once after; not capped while recording a concert
 
 ## Song badges on the radio list ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
 
