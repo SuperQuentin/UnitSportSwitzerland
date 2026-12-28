@@ -1197,6 +1197,8 @@ public static partial class BuildingFootprint
         // a building holding a dining venue: the venue's own door and front first, the shop beside it takes the wall left (#2715)
         bool venueFirst = VenueShares && map.DiningOf(index).Count > 0 && Venues.HallOf(map, index) == VenueType.None;
         if (found && door.Width > 0 && main != null && !venueFirst) built = ShopGround(tile, index, map, built, main, extras, roads.Streets, roads.Paths, WallOf());
+        // an estate's stairwell doors, now that the plan's kind is settled: only the ones it has a doorway behind (#3145)
+        if (estate.Count > 0) built = built with { Extra = extras = Opening(built, b, extras, map.DiningOf(index).Count > 0) };
 
         // ---- doors of their own (#1292): each shop unit's and each dining venue's -------------------
         if (!found || door.Width <= 0) return built;

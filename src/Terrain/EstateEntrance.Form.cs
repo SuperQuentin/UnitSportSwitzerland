@@ -140,8 +140,14 @@ public static partial class EstateEntrance
         /// <summary>The least from one stairwell's middle to the next: a stairwell and one flat, or a shop, with the planner's walls and a hand of slack, m.</summary>
         public readonly float Gap => wellW + Interiors.GarageRule.MinFlatSide + 0.35f;
 
-        /// <summary>Whether the side holds a stairwell at all.</summary>
-        public readonly bool Fits => hi - lo >= wellW;
+        /// <summary>
+        /// Whether the wing holds a stairwell behind this side at all, <paramref name="deep"/> m from it to the back, as the planner decides:
+        /// the stairwell (without its passage in a narrow wing) and a flat beside it, and two flights with their landings behind each other.
+        /// </summary>
+        public readonly bool Fits(float deep, float storeyHeight) =>
+            hi - lo >= wellW - Interiors.GarageRule.WalkWidth + Interiors.GarageRule.MinFlatSide
+            && deep >= Interiors.GarageRule.FrontLanding + Interiors.GarageRule.MidLanding + Interiors.GarageRule.CorridorWidth
+                + 0.22f * MathF.Ceiling(storeyHeight / 2 / Interiors.GarageRule.StairRiser);
 
         /// <summary>The middle of the stairwell behind a door: inside the plan, as the planner moves it.</summary>
         public readonly float Well(float along) => Math.Clamp(along, lo + wellW / 2, hi - wellW / 2);

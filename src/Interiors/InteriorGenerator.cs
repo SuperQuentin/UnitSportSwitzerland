@@ -237,8 +237,8 @@ public static partial class InteriorGenerator
     private static void FitRooms(InteriorLayout layout, Footprint fp, bool[,]? outline)
     {
         if (outline == null) return;
-        // a shop's or a venue's own door is never locked by the fit (#1292)
-        UnitDoors = fp.Doors.Where(d => d.Unit).Select(d => new DoorKey(fp.Key, d.Slot).ToString()).ToHashSet();
+        // a shop's or a venue's own door is never locked by the fit (#1292), nor an estate's stairwell door (#3145): the only way up to its flats
+        UnitDoors = fp.Doors.Where(d => d.Unit || fp.RegisterDoors && !d.Vehicle).Select(d => new DoorKey(fp.Key, d.Slot).ToString()).ToHashSet();
         try
         {
             FitOutline(layout, outline);
@@ -318,7 +318,14 @@ public static partial class InteriorGenerator
     /// as far as the flats, as <see cref="PlansGarageRamp"/> runs it, so the units and their doors agree: a unit's door
     /// (<see cref="DoorSpot.Unit"/>) changes nothing in the plan but the doorway it opens. Empty when the block plans no shops.
     /// </summary>
-    internal static List<RectPlan> StreetUnits(Footprint fp, Building b, BuildingType flats, bool dining)
+    internal static List<RectPlan> StreetUnits(Footprint fp, Building b, BuildingType flats, bool dining) =>
+        GroundPlan(fp, b, flats, dining)?.GroundFloor.Rooms.Where(r => r.Type == RoomType.Shop).Select(r => new RectPlan(r.X0, r.Z0, r.X1, r.Z1)).ToList() ?? [];
+
+    /// <summary>The doors a block of flats has a doorway behind (#3145), by <see cref="DoorKey"/>, as <see cref="StreetUnits"/> plans it; null when it does not plan.</summary>
+    internal static HashSet<string>? Doorways(Footprint fp, Building b, BuildingType flats, bool dining) =>
+        GroundPlan(fp, b, flats, dining)?.AllEntrances().Select(e => e.Door).ToHashSet();
+
+    private static InteriorLayout? GroundPlan(Footprint fp, Building b, BuildingType flats, bool dining)
     {
         var (h, n) = Storeys(b);
         var layout = new InteriorLayout
@@ -333,10 +340,9 @@ public static partial class InteriorGenerator
         GroundOnly = true;
         try
         {
-            if (!TryApartments(layout, fp, b, b.Kind, n, flats, rng)) return [];
+            return TryApartments(layout, fp, b, b.Kind, n, flats, rng) ? layout : null;
         }
         finally { DiningShops = GroundOnly = false; }
-        return layout.GroundFloor.Rooms.Where(r => r.Type == RoomType.Shop).Select(r => new RectPlan(r.X0, r.Z0, r.X1, r.Z1)).ToList();
     }
 
     /// <summary>The least room behind a shop window, m in from its door and m² (#2715): less is a cupboard, and the front gets no glass.</summary>

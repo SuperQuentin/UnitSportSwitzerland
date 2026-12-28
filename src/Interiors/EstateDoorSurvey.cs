@@ -83,12 +83,19 @@ internal static class EstateDoorSurvey
                 if (fp is { RegisterDoors: true })
                 {
                     lock (built) topSlot = Math.Max(topSlot, all.Max(d => d.Slot));
-                    if (InteriorGenerator.Generate(tile, i, roads, grid) is { } plan)
+                    var wells = InteriorGenerator.WellTrace = [];
+                    var late = InteriorGenerator.DoorWhy = [];
+                    var plan = InteriorGenerator.Generate(tile, i, roads, grid);
+                    InteriorGenerator.WellTrace = null;
+                    InteriorGenerator.DoorWhy = null;
+                    if (plan != null && all.Any(d => plan.EntranceOf(d.KeyIn(id).ToString()) == null))
+                        GD.Print($"[estates]   {id}_{i}: {b.Kind}, plan {plan.Type}, wings {InteriorGenerator.WingFailure ?? "planned"}, {fp.Width:F0} x {fp.Depth:F0} m; {string.Join("; ", wells.Distinct())}");
+                    if (plan != null)
                         foreach (var d in all)
                             if (plan.EntranceOf(d.KeyIn(id).ToString()) == null)
                             {
                                 if (d.Unit) Interlocked.Increment(ref shutUnits); else Interlocked.Increment(ref shut);
-                                GD.Print($"[estates]   no doorway behind {d.KeyIn(id)}{(d.Unit ? " (a shop's)" : "")}");
+                                GD.Print($"[estates]   no doorway behind {d.KeyIn(id)}{(d.Unit ? $" (a shop's{(d.Venue > 0 ? ", a venue" : "")})" : "")}: {late.GetValueOrDefault(d.KeyIn(id).ToString(), "never tried")}");
                             }
                 }
                 else if (fp != null && reg.Count > 0) Interlocked.Increment(ref plain);

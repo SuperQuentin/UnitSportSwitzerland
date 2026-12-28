@@ -69,7 +69,9 @@ public class EstateEntranceFormTests
     {
         float wellW = UnitSport.Interiors.GarageRule.WellWidth(true), flat = UnitSport.Interiors.GarageRule.MinFlatSide;
         Assert.InRange(new Stairwells(-50f, 50f, wellW).Gap, 9.35f, 9.45f);
-        Assert.False(new Stairwells(0f, wellW - 0.1f, wellW).Fits);
+        Assert.False(new Stairwells(0f, wellW + 2f, wellW).Fits(12f, 2.7f));   // no flat beside the stairwell
+        Assert.False(new Stairwells(0f, 40f, wellW).Fits(6.5f, 2.7f));          // too shallow for the stair
+        Assert.True(new Stairwells(0f, 10f, wellW).Fits(8f, 2.7f));
         var random = new Random(3145);
         for (int round = 0; round < 200; round++)
         {

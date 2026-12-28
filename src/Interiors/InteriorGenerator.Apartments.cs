@@ -75,6 +75,9 @@ public static partial class InteriorGenerator
     /// <summary>Set while <see cref="StreetUnits"/> plans a block: its floors up to the ground floor only. Per thread.</summary>
     [ThreadStatic] private static bool GroundOnly;
 
+    /// <summary>Set to have the planner say, on this thread, which front doors it gives no stairwell and why (<see cref="EstateDoorSurvey"/>).</summary>
+    [ThreadStatic] internal static List<string>? WellTrace;
+
     /// <summary>A way into a region: a stretch of a circulation room's wall it may open a door in.</summary>
     private sealed record Way(int Room, float Lo, float Hi);
 
@@ -255,11 +258,16 @@ public static partial class InteriorGenerator
         // one flat between it and the next is enough
         foreach (var c in cands.Skip(1).OrderBy(c => Math.Abs(c.X - cands[0].X)))
             if (kept.All(k => Math.Abs(k.X - c.X) >= (c.Slot >= LinkSlot ? wellW + MinFlatSide + 0.3f : spacing))) kept.Add(c);
+            else WellTrace?.Add(FormattableString.Invariant($"slot {c.Slot} at {c.X:F1} of {W:F1} too near {string.Join(", ", kept.Select(k => FormattableString.Invariant($"{k.Slot} at {k.X:F1}")))}, spacing {spacing:F1}"));
         foreach (var (x, slot) in kept.OrderBy(k => k.X))
         {
             float cx = Fit(x, -hw + wellW / 2, hw - wellW / 2);
             var w = new Well { X0 = cx - wellW / 2, X1 = cx + wellW / 2, DoorX = x, Slot = slot };
-            if (a.Wells.Count > 0 && w.X0 < a.Wells[^1].X1 + MinFlatSide) continue;
+            if (a.Wells.Count > 0 && w.X0 < a.Wells[^1].X1 + MinFlatSide)
+            {
+                WellTrace?.Add(FormattableString.Invariant($"slot {slot} at {x:F1} of {W:F1} leaves no flat after {a.Wells[^1].Slot} at {a.Wells[^1].DoorX:F1}"));
+                continue;
+            }
             a.Wells.Add(w);
         }
         if (a.Wells.All(w => w.Slot != fp.Door.Slot)) return false;
@@ -2169,7 +2177,11 @@ public static partial class InteriorGenerator
                     r.Openings.Add(new OpeningPlan { Side = s, Center = c, Width = width, Top = height, Kind = OpeningKind.Entry });
                     break;
                 }
-                if (room == null) continue;
+                if (room == null)
+                {
+                    WellTrace?.Add(FormattableString.Invariant($"slot {d.Slot} at {at.X:F1},{at.Y:F1} facing {faces.X:F1},{faces.Y:F1} opens into no room of {l.Width:F1} x {l.Depth:F1}, wells {string.Join(" ", a.Wells.Select(w => FormattableString.Invariant($"{w.Slot}:{w.X0:F1}..{w.X1:F1}")))}"));
+                    continue;
+                }
             }
             var (fx, fz) = Facing(side);
             var line = side switch

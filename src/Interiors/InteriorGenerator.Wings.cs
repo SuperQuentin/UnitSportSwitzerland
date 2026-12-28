@@ -117,6 +117,16 @@ public static partial class InteriorGenerator
                     Reset();
                 }
                 if (TryWings(l, fp, type, wings, flats)) return true;
+                WellTrace?.Add($"{wings.Count} wings did not plan: {WingFailure}");
+                // an estate's stairwells (#3145) are worth more than its smallest piece: planned again without the wing no stairwell
+                // fits in, which is left out of the inside as one nothing reaches is
+                for (var rest = wings; fp.RegisterDoors && rest.Count >= 2 && WingUnplanned is >= 0 and var no && no < rest.Count;)
+                {
+                    rest = rest.Where((_, i) => i != no).ToList();
+                    Reset();
+                    if (TryWings(l, fp, type, rest, flats)) return true;
+                    WellTrace?.Add($"{rest.Count} wings did not plan either: {WingFailure}");
+                }
             }
             finally { GroundOnly = groundOnly; }
             Reset();
@@ -234,6 +244,9 @@ public static partial class InteriorGenerator
     /// </summary>
     [ThreadStatic] internal static string? WingFailure;
 
+    /// <summary>The wing that stopped the last plan on this thread because it does not plan by itself, -1 for another reason.</summary>
+    [ThreadStatic] private static int WingUnplanned;
+
     private static bool Fail(string why)
     {
         WingFailure = why;
@@ -243,6 +256,7 @@ public static partial class InteriorGenerator
     private static bool TryWings(InteriorLayout l, Footprint fp, BuildingType type, List<RectPlan> rects, WingPlanner planner)
     {
         WingFailure = null;
+        WingUnplanned = -1;
         var axisU = fp.AxisU;
         var axisV = fp.AxisV;
         (float X, float Z) Local(Vector3 p)
@@ -280,7 +294,8 @@ public static partial class InteriorGenerator
             // slanted walls it stands: the wing's own wall facing the same way is its doorway
             bool lone = wings.Count == 1;
             // the garage door (#694) is on the facade's own wall, which a stepped facade can leave up to 4 m off the wing's simplified edge
-            float bestD = lone ? float.MaxValue : d.Vehicle && d.Link.Any ? 4.0f : planner.Loose && d.Slot == fp.Door.Slot ? LooseDoor : 2.0f;
+            float bestD = lone ? float.MaxValue : d.Vehicle && d.Link.Any ? 4.0f : planner.Loose && d.Slot == fp.Door.Slot ? LooseDoor
+                : fp.RegisterDoors && !d.Unit ? BuildingFootprint.EstateWingReach + 0.1f : 2.0f;
             foreach (var w in wings)
             {
                 var R = w.R;
@@ -291,7 +306,11 @@ public static partial class InteriorGenerator
                 float dist = Math.Abs(edge - across);
                 if (dist < bestD) { bestD = dist; best = w; }
             }
-            if (best == null) continue;
+            if (best == null)
+            {
+                WellTrace?.Add(FormattableString.Invariant($"slot {d.Slot} at {x:F1},{z:F1} facing {side} on none of the wings {string.Join(" ", wings.Select(w => FormattableString.Invariant($"[{w.R.X0:F1},{w.R.Z0:F1}..{w.R.X1:F1},{w.R.Z1:F1}]")))}"));
+                continue;
+            }
             best.Doors.Add(d);
             // a shop's or a venue's own door (#1292) is no wing's front door: the wing is planned as without it
             if (d.Unit) continue;
@@ -459,7 +478,11 @@ public static partial class InteriorGenerator
             // the wall that faces out is what the next wing does not stand against
             opts.Free = (s, lo, hi) =>
                 hi - lo - blocked.Where(x => x.Side == s).Sum(x => Math.Max(0, Math.Min(hi, x.Hi) - Math.Max(lo, x.Lo)));
-            if (!planner.Plan(sl, sub, opts, new Random(StableHash(l.Key + "|wing" + w.Index)))) return Fail($"wing {w.Index} ({w.W:F1} x {w.D:F1}, front {w.Front}) does not plan");
+            if (!planner.Plan(sl, sub, opts, new Random(StableHash(l.Key + "|wing" + w.Index))))
+            {
+                WingUnplanned = w.Index;
+                return Fail($"wing {w.Index} ({w.W:F1} x {w.D:F1}, front {w.Front}) does not plan");
+            }
             w.Sub = sl;
         }
         if (planner.Loose) Even(wings);
