@@ -132,6 +132,17 @@ public partial class TerminalNetProbe : ChatProbe
         views.Add(("apron_far", P(0, g.At + g.Out * 130 + g.Out.Orthogonal() * 60, 12), P(0, g.At, 4)));
         views.Add(("kerb", P(0, plan.Doors.First(d => d.Kind == DoorKind.Entrance) is var e ? e.At + e.Out * 40 + e.Out.Orthogonal() * 20 : default, 4), P(0, plan.Doors.First(d => d.Kind == DoorKind.Entrance).At, 4)));
 
+        // from anywhere in the plan (tools/TerminalPlans says where things are): NAME:LEVEL:X:Z:X:Z,... from one point to another, pictures only
+        bool spots = CmdArgs.Value("--terminalspots", notFlag: true) is not null;
+        if (spots)
+        {
+            views.Clear();
+            foreach (string[] s in CmdArgs.Value("--terminalspots", notFlag: true)!.Split(',').Select(v => v.Split(':')))
+            {
+                float F(int i) => float.Parse(s[i], CultureInfo.InvariantCulture);
+                views.Add((s[0], P((int)F(1), new Vector2(F(2), F(3)), 1.9f), P((int)F(1), new Vector2(F(4), F(5)), 1.4f)));
+            }
+        }
         if (CmdArgs.Value("--terminalviews", notFlag: true) is { } only) views.RemoveAll(v => !only.Split(',').Contains(v.Name));
 
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
@@ -150,6 +161,7 @@ public partial class TerminalNetProbe : ChatProbe
             await Until(() => building.Ready(from, 160), 60);
             await Seconds(2);
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
+            if (spots) { GD.Print($"{Log} {name}"); continue; }
             GD.Print($"{Log} {name,-12} {await Compare(rid, building)}");
             // and without the sun's shadows
             var suns = GetTree().Root.FindChildren("*", nameof(DirectionalLight3D), true, false).Cast<DirectionalLight3D>().Where(l => l.ShadowEnabled).ToList();
@@ -157,7 +169,7 @@ public partial class TerminalNetProbe : ChatProbe
             if (suns.Count > 0) GD.Print($"{Log} {"",-5}no shadows {await Compare(rid, building)}");
             foreach (var l in suns) l.ShadowEnabled = true;
         }
-        if (CmdArgs.Value("--terminalviews", notFlag: true) != null) return;
+        if (spots || CmdArgs.Value("--terminalviews", notFlag: true) != null) return;
         // a landing roll past the glass, twice: with it and without
         var side = g.Out.Orthogonal();
         for (int pass = 0; pass < 3; pass++)

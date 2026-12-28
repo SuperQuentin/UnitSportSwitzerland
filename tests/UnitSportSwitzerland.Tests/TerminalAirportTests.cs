@@ -4,6 +4,7 @@ using UnitSport.Airports.Info;
 using UnitSport.Airports.People;
 using UnitSport.Airports.Terminal;
 using UnitSport.Airports.Traffic;
+using UnitSport.Terrain.Fixture;
 using UnitSport.Terrain.Format.Airports;
 using Xunit;
 
@@ -111,11 +112,45 @@ public class TerminalAirportTests
             Assert.Equal(s.Way.Abroad ? Access.International : Access.Airside, home.Zones[home.Doors[s.Door].From].Access);
         Assert.Equal(3, home.Stations.Count(s => s.Way.Abroad));
         Assert.Contains(home.Stations, s => s.Way.To == east && s.Way.Abroad);
-        // the terminal of former times has no gate and lies between no docks: nobody is sent there
+        // the terminal of former times has no gate and lies between no docks: nobody is sent there, and it is a building like any other
         Assert.DoesNotContain(home.Stations, s => s.Way.To == old);
-        Assert.Empty(made.Single(t => t.Place.Terminal.Id == old).Plan!.Stations);
+        Assert.DoesNotContain(made, t => t.Place.Terminal.Id == old);
         // at Zurich every terminal with a street stays one
         Assert.Equal(["A", "B", "B15"], PlannedTerminals.Airport("LSZH").Terminals.Where(t => t.Place.Input.Role == TerminalRole.Main).Select(t => t.Place.Terminal.Id));
+    }
+
+    /// <summary>What people wait at and wait beside is there for as many as come (#3171): by one rule at every airport, whatever its buildings look like.</summary>
+    [Theory]
+    [InlineData("LSGG")]
+    [InlineData("LSZH")]
+    [InlineData("CYXU")]
+    [InlineData("LSXX")]
+    public void The_halls_have_what_their_passengers_need(string code)
+    {
+        var made = code == "LSXX" ? TerminalPlace.Of(FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000))).Select(p => (Place: p, Plan: TerminalPlanner.Plan(p.Input, out _))).ToList() : PlannedTerminals.Airport(code).Terminals;
+        foreach (var (place, plan) in made)
+        {
+            string name = $"{code} {place.Terminal.Id}";
+            Assert.NotNull(plan);
+            // nobody's building has no hall: one gets into each of them
+            Assert.True(plan.Gates.Count + plan.Stations.Count + plan.Doors.Count(d => d.Kind == DoorKind.Entrance) > 0, $"{name} has no way in");
+            Assert.False(TerminalPlanner.Dry(plan), $"{name}: a side without a toilet");
+            // toilets stand about, not beside one another (a small hall's second is as far as it goes)
+            foreach (var hall in plan.Zones.Where(z => z.Kind == ZoneKind.Toilets && z.Access != Access.Staff && !z.Mapped).GroupBy(z => z.Parent).Where(h => plan.Zones[h.Key].Area > 3000))
+                foreach (var z in hall) Assert.DoesNotContain(hall, o => o != z && o.Middle.DistanceTo(z.Middle) < 14);
+            if (place.Input.Role != TerminalRole.Main) continue;
+            var desks = plan.Anchors.Where(a => a.Kind is AnchorKind.Desk or AnchorKind.BagDrop).ToList();
+            float served = plan.PeakPassengers * TerminalNorms.Originating, need = served * TerminalNorms.DeskShare / TerminalNorms.PerDesk;
+            Assert.True(desks.Count >= 0.75f * need, $"{name}: {desks.Count} desks, {need:F0} needed");
+            Assert.True(plan.Of(AnchorKind.Kiosk).Count() >= Math.Min(40, served * TerminalNorms.KioskShare / TerminalNorms.PerKiosk) - 0.5f, $"{name}: {plan.Of(AnchorKind.Kiosk).Count()} kiosks");
+            Assert.Contains(plan.Zones, z => z.Kind == ZoneKind.TicketOffice);
+            // a board over every desk, and each stands before its own line
+            var boards = plan.Of(AnchorKind.Board).Where(b => b.Ref!.StartsWith("desks ", StringComparison.Ordinal)).Select(b => b.Ref!.Split(' ', '-')).ToList();
+            Assert.Equal(desks.Select(d => int.Parse(d.Ref!)).Order(), boards.SelectMany(b => Enumerable.Range(int.Parse(b[1]), int.Parse(b[2]) - int.Parse(b[1]) + 1)).Order());
+            var crowd = new UnitSport.Airports.People.CrowdPlaces(plan);
+            foreach (var d in crowd.Desks)
+                Assert.True((d.Line.Slots[0].At - d.Way[0].At).Dot(d.Anchor.Frame.AxisZ) > 0, $"{name}: desk {d.Anchor.Ref} has the line behind it");
+        }
     }
 
     /// <summary>Who drives or walks to the airport is led to a check-in (#2999): not to the side door of a pier, nor to a hut.</summary>

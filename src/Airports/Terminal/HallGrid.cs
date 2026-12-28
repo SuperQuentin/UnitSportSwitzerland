@@ -229,14 +229,31 @@ internal sealed class HallGrid
         for (int n = 0; n < count; n++)
         {
             var (_, r, q, _) = best[n];
-            if (!Joins(r)) continue;
+            if (!Joins(r) || !Passable(r)) continue;
             // and its own front is on the floor everything else is on
             main ??= Main();
             var front = r.Center + q switch { 0 => new Vector2(0, r.D / 2 + 1.6f), 1 => new(r.W / 2 + 1.6f, 0), 2 => new(0, -r.D / 2 - 1.6f), _ => new(-r.W / 2 - 1.6f, 0) };
-            if (main.Length > 0 && (Near(_way, front) is var k && (k < 0 || !main[k]))) continue;
+            if (main.Length > 0 && (Near(_way, front) is var k && (k < 0 || !main[k]) || !Leads(r, front))) continue;
             return new Turn(Frame.Out(r.Center), Frame.Yaw + q * MathF.PI / 2);
         }
         return null;
+    }
+
+    /// <summary>Whether one still gets from the points to join to a room's front once the room stands there: not to a pocket it closes itself.</summary>
+    private bool Leads(Rect r, Vector2 front)
+    {
+        var (i0, j0, i1, j1) = Cells(r.Grow(Way / 2 - Cell));
+        if (Harmless((i0, j0, i1, j1))) return true;
+        var pass = (bool[])_way.Clone();
+        for (int j = Math.Max(0, j0); j < Math.Min(_d, j1); j++)
+            for (int i = Math.Max(0, i0); i < Math.Min(_w, i1); i++) pass[j * _w + i] = false;
+        int at = Near(pass, front);
+        if (at < 0) return false;
+        var seen = new bool[pass.Length];
+        Flood(pass, seen, at);
+        for (int k = 0; k < Joined.Count; k++)
+            if (!_tight.Contains(k) && Near(pass, Joined[k]) is >= 0 and var p) return seen[p];
+        return true;
     }
 
     /// <summary>The wide floor the points to join are on; empty when there is nothing to join.</summary>
@@ -347,6 +364,34 @@ internal sealed class HallGrid
         for (int k = 0; k < points.Length; k++)
             if (!_tight.Contains(k) && (points[k] < 0 || !seen[points[k]])) return false;
         if (ex.Length == 0) _sound = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the points in narrow ends (<see cref="Settle"/>) are still come to with a rectangle taken: no room closes a narrow pier, nor leaves a
+    /// slit beside itself for a way. (What is joined by wide floor is <see cref="Joins"/>'s.)
+    /// </summary>
+    private bool Passable(Rect r)
+    {
+        if (_tight.Count == 0) return true;
+        Sum();
+        var (i0, j0, i1, j1) = Cells(r.Grow(Cell));
+        var narrow = new bool[_c.Length];
+        for (int j = 0; j < _d; j++)
+            for (int i = 0; i < _w; i++) narrow[j * _w + i] = (_c[j * _w + i] & (Outside | Block)) == 0 && Count(_solid, i - 1, j - 1, i + 2, j + 2) == 0;
+        var left = (bool[])narrow.Clone();
+        for (int j = Math.Max(0, j0); j < Math.Min(_d, j1); j++)
+            for (int i = Math.Max(0, i0); i < Math.Min(_w, i1); i++) left[j * _w + i] = false;
+        // joined now, joined then
+        int from = Enumerable.Range(0, Joined.Count).FirstOrDefault(k => !_tight.Contains(k) && Near(narrow, Joined[k]) >= 0, _tight.Min());
+        int now = Near(narrow, Joined[from]), then = Near(left, Joined[from]);
+        if (now < 0) return true;
+        if (then < 0) return false;
+        var (before, after) = (new bool[_c.Length], new bool[_c.Length]);
+        Flood(narrow, before, now);
+        Flood(left, after, then);
+        foreach (int k in _tight)
+            if (Near(narrow, Joined[k]) is >= 0 and var a && before[a] && !(Near(left, Joined[k]) is >= 0 and var b && after[b])) return false;
         return true;
     }
 
