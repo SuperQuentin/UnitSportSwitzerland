@@ -174,8 +174,6 @@ public partial class AirRamp : Node3D
         public (int Ground, int Origin) Laid = (-1, -1);
         public Transform3D At, Back;
         /// <summary>When its spare vehicles are looked after next, and since when each place is empty (NaN: not empty).</summary>
-        public double SparesAt;
-        public double[] SpareEmpty = [];
         /// <summary>The vehicle, and after all of them the stand, to be put on its new ground next.</summary>
         public int Settle;
         public Func<Vector2, float> High = null!;
@@ -384,7 +382,7 @@ public partial class AirRamp : Node3D
                     if (v is { There: true, User: null } && Array.FindAll(p.Parked, o => o.User == null && o.Slot.At.DistanceTo(v.Slot.At) < 14).Length is >= 4 and var row)
                         Is(_at.Count > 0 ? World(v.Pose).Item1.DistanceTo(_at[0]) : 0, v.Pose, 16, $"{v.Kind} and {row - 1} more");
             // the first of those anybody may drive, once it is there
-            if (what == Sight.Spare && p.Pool is { Spare: { Count: > 0 } spare } && Vehicles.VehicleManager.Instance?.GetNodeOrNull(SpareName(p, 0)) != null) Is(0, spare[0].Pose, 14, $"{spare.Count} to drive");
+            if (what == Sight.Spare && p.Pool is { Spare: { Count: > 0 } spare } && Vehicles.VehicleManager.Instance?.GetNodeOrNull(SpareName(p.Site.Code, 0)) != null) Is(0, spare[0].Pose, 14, $"{spare.Count} to drive");
             if (what is >= Sight.Station and < Sight.Spare && Service(p, what) is { } own && own.Off < near) { near = own.Off; var (w, a) = World(own.At); best = (w, a, own.Reach, own.What); }
             if (what == Sight.Bus && p.Buses is { } buses)
                 for (int i = 0; i < buses.Count; i++)
@@ -428,6 +426,7 @@ public partial class AirRamp : Node3D
         long t0 = air.Begin();
         double now = AirTraffic.Clock;
         _frame++;
+        Spares(air, origin);
         _at.Clear();
         _eyes(_at);
         if (_at.Count > 0)
@@ -444,7 +443,7 @@ public partial class AirRamp : Node3D
                 Lay(p, origin);
                 p.Eyes.Clear();
                 foreach (var e in _at) { var q = p.Back * e; p.Eyes.Add(new Vector2(q.X, -q.Z)); }
-                if (look) { Look(p, now); Spares(p, origin); }
+                if (look) Look(p, now);
                 if (p.Bridges != null && hurdles) Hurdles(p, now);
                 air.Took("the ramp's look round", t1);
                 if (p.Bridges == null) continue;
@@ -489,12 +488,18 @@ public partial class AirRamp : Node3D
     /// <summary>Whether a piece of a model was made in this frame: one at a time.</summary>
     private bool _made;
 
-    /// <summary>Which airports have a ramp on this peer now.</summary>
-    private void Airports(AirTraffic air, WorldOrigin origin)
+    /// <summary>The airports of the ground there is; null while they are read.</summary>
+    private IReadOnlyList<AirportSite>? Sites()
     {
         if (_more) { _more = false; _sites = null; }
         _sites ??= AirportSites.LoadAsync(_ground.Content, _stop.Token);
-        if (!_sites.IsCompletedSuccessfully) return;
+        return _sites.IsCompletedSuccessfully ? _sites.Result : null;
+    }
+
+    /// <summary>Which airports have a ramp on this peer now.</summary>
+    private void Airports(AirTraffic air, WorldOrigin origin)
+    {
+        if (Sites() is not { } sites) return;
         for (int i = _places.Count - 1; i >= 0; i--)
         {
             var p = _places[i];
@@ -507,7 +512,7 @@ public partial class AirRamp : Node3D
         foreach (var f in air.Fields)
         {
             if (f.Craft.Count == 0 || Near(f, origin) > Wake || _places.Exists(p => p.Field == f)) continue;
-            if (Make(f, _sites.Result) is { } p) _places.Add(p);
+            if (Make(f, sites) is { } p) _places.Add(p);
         }
     }
 

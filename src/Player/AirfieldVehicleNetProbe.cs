@@ -28,7 +28,7 @@ public partial class AirfieldVehicleNetProbe : ChatProbe
     {
         _role = Role ?? "A";
         if (!await Joined(150)) { await Finish(0); return; }
-        await (_role switch { "A" => RunA(Me!), "S" => RunS(Me!), "W" => RunW(Me!), "R" => RunR(), _ => RunB(Me!) });
+        await (_role switch { "A" => RunA(Me!), "S" => RunS(Me!), "W" => RunW(Me!), "R" => RunR(Me!), _ => RunB(Me!) });
         await Finish(2.0);
     }
 
@@ -93,13 +93,26 @@ public partial class AirfieldVehicleNetProbe : ChatProbe
         Expect(Airfield().Count == 4 && Parked(HeavyCatalog.FireEngine) is { } still && !AtItsPlace(still), $"S gone, the one it left stands there with W near: {Names()}");
     }
 
-    /// <summary>After the server's restart: each of the four once, at its place.</summary>
-    private async Task RunR()
+    /// <summary>After the server's restart: each of the four once, at its place; and the place of one that is gone for good fills again.</summary>
+    private async Task RunR(FootPlayer me)
     {
         if (!await LogIn("test")) return;
         await Until(() => Airfield().Count(AtItsPlace) == 4, 90);
         await Seconds(12);
         Expect(Airfield().Count == 4 && Airfield().All(AtItsPlace) && Airfield().Select(v => v.Kind).Distinct().Count() == 4, $"after the restart each stands once, at its place: {Names()}");
+
+        if (Parked(HeavyCatalog.FollowMeCar) is not { } car) return;
+        var place = car.GlobalPosition;
+        me.PlaceAt(place + car.GlobalBasis * new Vector3(0, 0.5f, -5), me.Rotation.Y);
+        await Seconds(2);
+        bool took = false;
+        VehicleManager.Instance!.Claim(car, state => { me.TakeVehicle(state, 0); took = true; });
+        if (!await Until(() => took && me.Heavy != null, 10)) { Fail("R does not get the follow-me car"); return; }
+        await Seconds(1);
+        me.SetRide(RideKind.OnFoot);   // put away, not parked
+        if (!await Until(() => Airfield().Count == 3, 10)) { Fail($"the car is not gone: {Names()}"); return; }
+        me.PlaceAt(place + new Vector3(60, 0.5f, 0), me.Rotation.Y);
+        Expect(await Until(() => Airfield().Count == 4 && Airfield().All(AtItsPlace), 40), $"its place fills again, between the others: {Names()}");
     }
 
     private async Task RunA(FootPlayer me)

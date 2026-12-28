@@ -1,6 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
+using UnitSport.Airports.Bridges;
+using UnitSport.Airports.Traffic;
 using UnitSport.Avatar;
 using UnitSport.Core;
 using UnitSport.Player;
@@ -36,39 +40,81 @@ public partial class AirRamp
     internal static bool LeftSpare(RideKind kind, string name) => !name.StartsWith(SparePrefix, StringComparison.Ordinal)
         && (kind == HeavyCatalog.FireEngine || kind == HeavyCatalog.PloughLorry || kind == HeavyCatalog.FollowMeCar || kind == HeavyCatalog.BaggageTractor);
 
-    private static string SpareName(Place p, int i) => FormattableString.Invariant($"{SparePrefix}{p.Site.Code}_{i}");
+    private static string SpareName(string code, int i) => FormattableString.Invariant($"{SparePrefix}{code}_{i}");
 
-    /// <summary>Four times a second at most, for each airport: whether one is missing.</summary>
-    private void Spares(Place p, WorldOrigin origin)
+    /// <summary>An airport with players near it, for its spare vehicles alone.</summary>
+    private sealed class SpareField
     {
-        if (p.Pool is not { Spare: { Count: > 0 } spare } || VehicleManager.Instance is not { } vehicles) return;
-        if (!Net.NetworkManager.DedicatedServer && Multiplayer.MultiplayerPeer is not (null or OfflineMultiplayerPeer)) return;
+        public required AirTraffic.Field Field;
+        public required Task<IReadOnlyList<RampPlace>> Planning;
+        /// <summary>Since when each place is empty; NaN: it is not, -infinity: never filled.</summary>
+        public double[] Empty = [];
+    }
+    /// <summary>By their codes, and kept: a place that was emptied stays so for its time, whoever comes and goes.</summary>
+    private readonly Dictionary<string, SpareField> _spares = [];
+    private readonly List<Vector3> _people = [];
+    private double _sparesAt;
+
+    /// <summary>
+    /// Every three seconds: whether one is missing at an airport with a player near. Of the players, not of whom this copy plans the ramp for: a server
+    /// plans that only round its bots. The places need no flights (<see cref="RampPool.Spare"/>), so they are planned without any.
+    /// </summary>
+    private void Spares(AirTraffic air, WorldOrigin origin)
+    {
         double now = GameClock.Now;
-        if (now < p.SparesAt) return;
-        p.SparesAt = now + 3;
-        if (p.SpareEmpty.Length != spare.Count) { p.SpareEmpty = new double[spare.Count]; Array.Fill(p.SpareEmpty, double.NegativeInfinity); }
+        if (now < _sparesAt) return;
+        _sparesAt = now + 3;
+        if (VehicleManager.Instance is not { } vehicles) return;
+        if (!Net.NetworkManager.DedicatedServer && Multiplayer.MultiplayerPeer is not (null or OfflineMultiplayerPeer)) return;
+        _people.Clear();
+        foreach (var r in _players()) _people.Add(r.GlobalPosition);
+        if (_people.Count == 0 || Sites() is not { } sites) return;
+        foreach (var f in air.Fields)
+        {
+            var here = origin.ToWorld(f.At);
+            if (f.Craft.Count == 0 || !_people.Exists(e => new Vector2(e.X - here.X, e.Z - here.Z).Length() < Wake)) continue;
+            if (!_spares.TryGetValue(f.Code, out var p) || p.Field != f)
+            {
+                if (sites.FirstOrDefault(s => s.Code == f.Code) is not { } site) continue;
+                _spares[f.Code] = p = new SpareField { Field = f, Empty = p?.Empty ?? [], Planning = Aside(() =>
+                {
+                    var bridges = SiteBridges.Of(site);
+                    return RampPool.Of(new ServiceRoads(site), [], 0, s => Gives(bridges, s), bridges.Standing(), new ApronBuses(new ServiceRoads(site), bridges.BusDoors)).Spare;
+                }) };
+            }
+            if (p.Planning.IsCompletedSuccessfully) Fill(p, new Transform3D(new Basis(origin.WorldTurn(here, Quaternion.Identity)), here), vehicles, origin, now);
+        }
+    }
+
+    private void Fill(SpareField p, Transform3D plane, VehicleManager vehicles, WorldOrigin origin, double now)
+    {
+        var spare = p.Planning.Result;
+        if (p.Empty.Length != spare.Count) { p.Empty = new double[spare.Count]; Array.Fill(p.Empty, double.NegativeInfinity); }
         for (int i = 0; i < spare.Count; i++)
         {
-            string name = SpareName(p, i);
-            ref double empty = ref p.SpareEmpty[i];
+            string name = SpareName(p.Field.Code, i);
+            ref double empty = ref p.Empty[i];
             if (vehicles.GetNodeOrNull(name) != null) { empty = double.NaN; continue; }
             if (double.IsNaN(empty)) empty = now;
             if (now - empty < SpareAgain) continue;
             var spec = HeavyCatalog.For(SpareOf(spare[i].Vehicle))!;
             // its room's front is its bumper's place; a truck stands at the middle of its mass
             var at = spare[i].Pose.Move(RampModels.Bumper(spec.Kind) - HeavyMesh.Cg(spec.Sections[0], 0.5f));
-            if (High(p, at.At) is not { } high) continue;
-            var there = p.At * new Vector3(at.At.X, high, -at.At.Y);
-            if (!double.IsNegativeInfinity(empty) && (_at.Any(e => e.DistanceTo(there) < SpareUnseen)
-                || GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().Any(r => r.Ride == spec.Kind && r.GlobalPosition.DistanceTo(there) < VehicleManager.LonelyDistance)
-                || vehicles.GetChildren().OfType<VehicleBody>().Any(v => !v.IsQueuedForDeletion() && v.GlobalPosition.DistanceTo(there) is var far
-                    // the one that was taken is still about, driven (above) or left where players near it keep the clean-up away: no second one
-                    && (far < 7 || far < VehicleManager.LonelyDistance && LeftSpare(v.Kind, v.Name) && v.Kind == spec.Kind)))) continue;
-            var ahead = p.At.Basis * new Vector3(at.Ahead.X, 0, -at.Ahead.Y);
+            var there = plane * new Vector3(at.At.X, 0, -at.At.Y);
+            if (!_ground.TryGetHeight(there, out float high)) continue;
+            there.Y = high;
+            // the first time there is nothing to hide
+            if (!double.IsNegativeInfinity(empty) && _people.Exists(e => e.DistanceTo(there) < SpareUnseen)) continue;
+            // the one that was taken is still about, driven or left where players near it keep the clean-up away: no second one
+            if (_players().Any(r => r.Ride == spec.Kind && r.GlobalPosition.DistanceTo(there) < VehicleManager.LonelyDistance)) continue;
+            // (those beside it in the row are in nobody's way)
+            if (vehicles.GetChildren().OfType<VehicleBody>().Any(v => !v.IsQueuedForDeletion() && !v.Name.ToString().StartsWith(SparePrefix, StringComparison.Ordinal)
+                && v.GlobalPosition.DistanceTo(there) is var far && (far < 7 || far < VehicleManager.LonelyDistance && v.Kind == spec.Kind))) continue;
+            var ahead = plane.Basis * new Vector3(at.Ahead.X, 0, -at.Ahead.Y);
             var ride = new Truck(spec);
             var state = new VehicleState(spec.Kind, origin.ToGlobal(there), origin.Frame.GridYawOf(there, MathF.Atan2(-ahead.X, -ahead.Z)), Vector3.Zero, ride.MaxHealth,
                 EngineOn: false, Wrecked: false, Throttle: 0f, SpawnedAt: VehicleState.Now, Flags: ride.ParkedFlags, Load: 0.5f);
-            if (vehicles.Place(state, name) != null) { empty = double.NaN; GD.Print($"[airramp] {p.Site.Code}: a {spec.Label} for whoever wants to drive it"); }
+            if (vehicles.Place(state, name) != null) { empty = double.NaN; GD.Print($"[airramp] {p.Field.Code}: a {spec.Label} for whoever wants to drive it"); }
         }
     }
 }

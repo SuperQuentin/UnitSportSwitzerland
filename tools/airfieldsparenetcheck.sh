@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # What becomes of an airport's spare vehicle that is driven away (#3163, src/Airports/Ramp/World/AirRamp.Spares.cs, AirfieldVehicleNetProbe): a server and two
 # clients at the test airport, with places that fill again after 4 s. No second crash tender while S sits in the first, nor beside it once it is left; S gone,
-# it stands there with W near. Then the server is killed and started again on the same object containers: R finds each of the four once, at its place.
+# it stands there with W near. Then the server is killed and started again on the same object containers: R finds each of the four once, at its place,
+# and the place of one that is gone for good fills again.
 # No terrain data needed. Output in test_output/airfieldspare_*.log.
 #   GODOT=<exe> [PORT=] tools/airfieldsparenetcheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" airfieldspare

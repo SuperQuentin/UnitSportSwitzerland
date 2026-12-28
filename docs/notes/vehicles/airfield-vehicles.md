@@ -17,7 +17,8 @@ new figures. The planned ones on the ramp (`world/airport-ramp`, `world/airport-
   clears the wreck. Nothing else burns in the game that the airport's own engines put out.
 - **Blade**: a press, on the move too, unlike a tipper; it stays as it was when parked. It clears no snow.
 - **Where they stand**: `RampPool.Spare`, one of each at every airport with a ramp, by a fire station that has an apron near it, else among the stands: laid before the rows of the planned ones and without a look at
-  the flights, so the same every day; the rows, the buses and the services' ways go round them. `AirRamp.Spares.cs` (server, or offline) puts `veh_airfield_<code>_<n>`
+  the flights, so the same every day; the rows, the buses and the services' ways go round them. `AirRamp.Spares.cs` (server, or offline) plans them near any player, without flights and apart from the ramp,
+  which a server plans round its bots only, and puts `veh_airfield_<code>_<n>`
   there and again 300 s after one is gone, with nobody within 300 m.
 - **One left elsewhere does not pile up**: driven away it has another name than its place's (`AirRamp.LeftSpare`), so the object containers do not store it:
   the usual clean-up takes it after 5 min with nobody within 3 km, also when who left it has left the game (`ForgetOwner` hands it to the server). While one of its

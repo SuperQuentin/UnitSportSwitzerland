@@ -348,7 +348,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 IEnumerable<Player.FootPlayer> OnFoot() => airPlayers.GetChildren().OfType<Player.FootPlayer>();
                 _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: true);
                 _airCalls = Airports.Ramp.AirCalls.Create(this, _airTraffic, server: true);
-                // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves
+                // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves,
+                // and the spare vehicles for whoever wants to drive one (#3163), near any player
                 AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition); }, OnFoot));
             }
             if (_airTraffic is { } airTraffic) Airports.Radio.AirRadio.Create(this, airTraffic, () => null, server: true);   // and its radio (#2642)
