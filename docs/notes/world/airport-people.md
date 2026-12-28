@@ -27,6 +27,7 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 - **Rooms on another floor** (#3228): `Way` cannot walk back over stairs, so a gallery or the hall below had no visitor, without a word. `Aside` tries the
   flow, then one of up to 8 flows into such floors (`Comes` makes them, only where one can walk there). `Unvisited()` names the rooms left out;
   `AirportPlacesReachedTests` lets none pass but those only who lands goes by. Trolleys are put back at the stands on the street's floor.
+- **The toilets on the way of who lands** (#3177, `OutVisits`): one in eleven stops there, by the way they leave (cabin, border or doors); a building without that way draws no dice for it.
 - **A place at a thing is on its side of the wall** (`SameSide`, `TerminalWalk.Walled`: a door is a gap). A bench or stand at a wall has its back row in the room
   behind; free floor there is not enough: they went through the wall to sit, and brought trolleys into a bar. Only a picture showed it.
 - **When a counter has somebody is `StaffHours`**, from plan and flights alone, so a server, which has no crowd, asks the same for its guards: a gate's
