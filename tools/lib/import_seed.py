@@ -4,16 +4,24 @@ An imported asset depends on its file and its .import settings only, and most of
 So each one this worktree lacks is copied from a worktree that holds the same two files and imported them: the MD5 Godot
 noted is its file's, and the result is no older than its .import.
 
+On one drive the copy is a hard link (#3189): 924 MB of textures per worktree, held once. Godot writes a new file and
+renames it over the old one, so an import here never changes another worktree's file. The notes are real copies: their
+date says when this worktree's results were last known to be right.
+
     python tools/lib/import_seed.py [worktree]      exit 0: the cache is complete, 3: Godot has files left to import
+    python tools/lib/import_seed.py --share         every worktree's identical results become one file per drive
 """
 import hashlib
+import itertools
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 
 SCRIPTS = ('.cs', '.gd', '.gdshader', '.gdshaderinc')   # Godot writes a .uid beside each, as UidFilesTests asks
+QUIET = float(os.environ.get('SHARE_QUIET', 300))   # seconds
 CACHES = ('uid_cache.bin', 'global_script_class_cache.cfg', 'scene_groups_cache.cfg')
 
 
@@ -70,17 +78,92 @@ def same(donor, tree, path, files):
     raw = data(os.path.join(donor, source))
     if f'source_md5="{hashlib.md5(raw).hexdigest()}"' not in text(os.path.join(donor, files[-1])):
         return False
-    settings = os.path.getmtime(os.path.join(donor, path))
-    return content(raw) == content(data(os.path.join(tree, source))) and all(
-        os.path.getmtime(os.path.join(donor, f)) >= settings for f in files)
+    # the note, which Godot writes after the results: a linked result keeps the date of the import it comes from
+    return content(raw) == content(data(os.path.join(tree, source))) and \
+        os.path.getmtime(os.path.join(donor, files[-1])) >= os.path.getmtime(os.path.join(donor, path))
 
 
-def copy(donor, tree, name):
+def copy(donor, tree, name, link=False):
     to = os.path.join(tree, name)
     os.makedirs(os.path.dirname(to), exist_ok=True)
     part = f'{to}.{os.getpid()}.part'
-    shutil.copyfile(os.path.join(donor, name), part)
-    os.replace(part, to)
+    try:
+        if not link:
+            raise OSError
+        os.link(os.path.join(donor, name), part)
+    except OSError:   # another drive, or a file system without links
+        shutil.copyfile(os.path.join(donor, name), part)
+    try:
+        os.replace(part, to)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+
+
+def worktrees(tree):
+    return [w[len('worktree '):] for w in git(tree, 'worktree', 'list', '--porcelain').splitlines() if w.startswith('worktree ')]
+
+
+def drive(tree):
+    return os.stat(tree).st_dev
+
+
+def share(tree):
+    """Links the results that several worktrees of a drive hold: the same note, so the same file and the same result."""
+    groups, saved, links, busy = {}, 0, 0, 0
+    for w in worktrees(tree):
+        folder = os.path.join(w, '.godot/imported')
+        if not os.path.isdir(folder):
+            continue
+        # results before their note: a worktree that imports right now is left alone, those of the last minutes too
+        if time.time() - os.path.getmtime(folder) < QUIET:
+            continue
+        sizes = {e.name: e.stat().st_size for e in os.scandir(folder) if e.is_file()}
+        results_of = {}
+        for name in sizes:
+            if not name.endswith('.md5') and not name.endswith('.part'):
+                m = re.match(r'(.*-[0-9a-f]{32})\.', name)
+                if m:
+                    results_of.setdefault(m.group(1), []).append(name)
+        for stem, names in results_of.items():
+            note = text(os.path.join(folder, stem + '.md5'))
+            if 'dest_md5' in note:
+                key = (drive(w), stem, note, tuple(sorted((n, sizes[n]) for n in names)))
+                groups.setdefault(key, []).append(folder)
+    for (_, stem, note, names), folders in groups.items():
+        if len(folders) < 2 or sum(s for _, s in names) < 65536:
+            continue
+        paths = [[os.path.join(f, n) for n, _ in names] for f in folders]
+        ids = [[os.stat(p).st_ino for p in ps] for ps in paths]
+        if all(i == ids[0] for i in ids):
+            continue
+        # the one the others take is read: its bytes must be what its note says, whatever order Godot noted them in
+        good = next((i for i, ps in enumerate(paths) if sound(ps, note)), None)
+        if good is None:
+            continue
+        for i, ps in enumerate(paths):
+            for n, (p, mine) in enumerate(zip(ps, ids[i])):
+                if mine == ids[good][n]:
+                    continue
+                part = f'{p}.{os.getpid()}.part'
+                alone = os.stat(p).st_nlink == 1
+                try:
+                    os.link(paths[good][n], part)
+                    os.replace(part, p)
+                    links += 1
+                    saved += names[n][1] if alone else 0
+                except OSError:   # open in a running game, or as many links as the drive allows
+                    busy += 1
+                    if os.path.exists(part):
+                        os.remove(part)
+    print(f'[import] {links} files now shared, {saved / 1e9:.1f} GB freed' + (f', {busy} in use left as they are' if busy else ''))
+    return 0
+
+
+def sound(paths, note):
+    wanted = re.search(r'dest_md5="([0-9a-f]{32})"', note)
+    blobs = [data(p) for p in paths]
+    return bool(wanted) and any(hashlib.md5(b''.join(o)).hexdigest() == wanted.group(1) for o in itertools.permutations(blobs))
 
 
 def unseen(tree):
@@ -104,6 +187,8 @@ def unseen(tree):
 
 
 def main():
+    if sys.argv[1:2] == ['--share']:
+        return share(sys.argv[2] if len(sys.argv) > 2 else '.')
     tree = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '.')
     paths = git(tree, 'ls-files', '-z', '--', '*.import').split('\0')
     paths += git(tree, 'ls-files', '-z', '-o', '--exclude-standard', '--', 'assets').split('\0')
@@ -116,15 +201,15 @@ def main():
     if not missing and not new and complete(tree, ['.godot/' + name for name in CACHES]):
         print('[import] the import cache is complete')
         return 0
-    trees = [w[len('worktree '):] for w in git(tree, 'worktree', 'list', '--porcelain').splitlines() if w.startswith('worktree ')]
-    donors = [d for d in trees if os.path.isdir(os.path.join(d, '.godot/imported')) and not os.path.samefile(d, tree)]
+    donors = [d for d in worktrees(tree) if os.path.isdir(os.path.join(d, '.godot/imported')) and not os.path.samefile(d, tree)]
+    donors.sort(key=lambda d: drive(d) != drive(tree))
     copied, used = 0, []
     for donor in donors:
         if not missing:
             break
         for p in [p for p, files in missing.items() if complete(donor, files) and same(donor, tree, p, files)]:
             for f in missing.pop(p):
-                copy(donor, tree, f)
+                copy(donor, tree, f, link=not f.endswith('.md5'))
             copied += 1
             if donor not in used:
                 used.append(donor)
@@ -134,7 +219,7 @@ def main():
         have = [os.path.join(d, mine) for d in donors if os.path.isfile(os.path.join(d, mine))]
         if have and not os.path.isfile(os.path.join(tree, mine)):
             copy(max(have, key=os.path.getmtime)[:-len(mine)], tree, mine)
-    if copied:
+    if copied:   # guard.sh looks for the word "copied"
         print(f'[import] {copied} of {len(paths)} assets copied from {", ".join(used)}')
     if missing:
         print(f'[import] {len(missing)} left for Godot: {", ".join(sorted(missing)[:5])}{" ..." if len(missing) > 5 else ""}')
