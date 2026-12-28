@@ -111,7 +111,7 @@ public static class ForecourtLeaves
         leaf.Buildings = tile.With(list);
     }
 
-    private static SitePoint Middle(Building b, EnuFrame anchor, EnuFrame plane)
+    internal static SitePoint Middle(Building b, EnuFrame anchor, EnuFrame plane)
     {
         var (min, max) = StreetPassages.Box(b);
         var (x, _, z) = plane.ToLocal(anchor.ToEcef((min.X + max.X) / 2, b.MinY, (min.Y + max.Y) / 2));

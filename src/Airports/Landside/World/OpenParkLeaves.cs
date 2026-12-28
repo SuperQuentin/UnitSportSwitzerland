@@ -185,8 +185,7 @@ public static class OpenParkLeaves
             if (b.TriangleCount == 0) continue;
             var t = Enumerable.Range(0, b.Triangles.Length / 3).Select(k => P(b.Triangles[k * 3], b.Triangles[k * 3 + 1], b.Triangles[k * 3 + 2])).ToList();
             // (a deck's solid gave way to its shape; many have no number)
-            var middle = new SitePoint((t.Min(q => q.At.X) + t.Max(q => q.At.X)) / 2, (t.Min(q => q.At.Y) + t.Max(q => q.At.Y)) / 2);
-            if (site.Landside.Forecourts.Any(c => !c.Open && c.Egid == b.Egid && c.At.DistanceTo(middle) < 1)) continue;
+            if (site.Landside.Forecourts.Any(c => !c.Open && c.Egid == b.Egid && c.At.DistanceTo(ForecourtLeaves.Middle(b, anchor, plane)) < 1)) continue;
             double low = t.Min(q => q.Up);
             for (int k = 0; k + 2 < t.Count; k += 3) walls.Add((t[k].At, t[k + 1].At, t[k + 2].At, low));
         }
