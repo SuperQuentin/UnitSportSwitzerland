@@ -143,7 +143,7 @@ runway controller per airport: runway in use from the wind, separation, occupanc
 
 **9. The passenger.** Ticket (office, kiosk or phone), check-in, pass, bag drop, security holding weapons, gate, seat; the flight in real time with the **teleport button**; arrival, belt, customs, car rental that rents a car. Border control for crossings. Guards who react. Keyboard, pad and VR; what a bot needs.
 
-**10. The ramp.** The turnaround as a timed play round each aircraft: chocks, power, belt loaders and dollies, catering, fuel, cleaners, tug and pushback, marshaller. Vehicles one can drive. Fire service with its drills, follow-me car, bird control, de-icing and snow ploughs in winter.
+**10. The ramp.** The turnaround as a timed play round each aircraft: chocks, power, belt loaders and dollies, catering, fuel, cleaners, tug and pushback, marshaller. Vehicles one can drive (#3163: `docs/notes/vehicles/airfield-vehicles.md`). Fire service with its drills, follow-me car, bird control, de-icing and snow ploughs in winter.
 
 **11. ATC.** (#2642, PR 2646, in review: `docs/notes/world/airport-radio.md`.) Calls written by templates from the controller's real decisions (phase 4), heard as radio babble with subtitles on the tuned frequency, in every cockpit and in the walkable tower. A player who flies may ask for start, taxi, take-off and landing, and is given a slot.
 

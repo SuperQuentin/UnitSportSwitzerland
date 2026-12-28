@@ -743,6 +743,8 @@
     <!-- the far faces of a building solid (#2938): pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\SolidStrays.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\SolidRecord.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <!-- a solid read twice from overlapping sheets: pure -->
+    <Compile Include="..\..\tools\TerrainPreprocessor\SolidTwins.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- which source features a set of tiles needs (#678): pure, over TerrainFormat -->
     <Compile Include="..\..\tools\TerrainPreprocessor\TileRegion.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the cube-native build's frames, leaf regions and leaf writer with its seam pass (#1507): pure, over TerrainFormat -->

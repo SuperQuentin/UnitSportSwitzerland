@@ -504,7 +504,8 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
 
     /// <summary>
     /// Server: a player left, and nobody is simulating their vehicles any more. Where the object
-    /// containers keep them (#689) each stays where it stands, the server's now; else it goes.
+    /// containers keep them (#689) each stays where it stands, the server's now, and an airport's spare vehicle that was
+    /// driven away too (#3163: the clean-up takes it, once nobody is near); else it goes.
     /// </summary>
     public void ForgetOwner(long peer)
     {
@@ -513,7 +514,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         foreach (var node in GetChildren())
             if (node is VehicleBody v && v.Owner == peer)
             {
-                if (!v.Wrecked && Keeps?.Invoke(v) == true) handOver.Add(v.Capture());
+                if (!v.Wrecked && (Keeps?.Invoke(v) == true || Airports.Ramp.AirRamp.LeftSpare(v.Kind, v.Name))) handOver.Add(v.Capture());
                 v.QueueFree();
             }
         foreach (var state in handOver) Restore(state with { Velocity = Vector3.Zero, EngineOn = false });

@@ -222,4 +222,58 @@ public class BuildingPlaceTests
         var (_, earth) = One(2507835, 1128637, 375f);
         Assert.Equal("GE", BuildingPlace.TileCanton(earth));
     }
+
+    // #3161: the wings of one building in several solids wear one look
+
+    private static Building Wing(uint egid, double cx, double cz, float w, float d, float top, ushort year) =>
+        new() { Kind = BuildingKind.Apartment, Egid = egid, YearBuilt = year, Floors = 5, MinY = 400, MaxY = top, Triangles = Box(cx, cz, w, d, 400, top) };
+
+    private static BuildingTile Tile(params Building[] list) => new() { Id = new TileId(2507, 1137), Buildings = list.ToList(), Profile = RulesProfileId.Switzerland };
+
+    [Fact]
+    public void Touching_wings_of_one_egid_take_the_largest_wings_seed_and_place()
+    {
+        // a 40 m block and a 20 m wing against its east wall, and a detached annex 3 m off the block's west wall
+        var block = Wing(813285, 500, 500, 40, 20, 426, 0);
+        var wing = Wing(813285, 530, 500, 20, 20, 421, 1900);
+        var annex = Wing(813285, 476.5, 500, 4, 6, 404, 0);
+        var tile = Tile(wing, annex, block);
+        Assert.Equal(BuildingPlace.Seed(tile, 2), BuildingPlace.Seed(tile, 0));
+        Assert.Same(block, BuildingPlace.LeaderOf(tile, wing));
+        Assert.Equal(RegionalLooks.PlaceOf(tile, block), RegionalLooks.PlaceOf(tile, wing));
+        // the annex stands apart: its own seed
+        Assert.Same(annex, BuildingPlace.LeaderOf(tile, annex));
+        Assert.NotEqual(BuildingPlace.Seed(tile, 2), BuildingPlace.Seed(tile, 1));
+    }
+
+    [Fact]
+    public void A_wing_of_another_era_or_another_egid_keeps_its_own_look()
+    {
+        var block = Wing(1, 500, 500, 40, 20, 426, 1910);
+        var newer = Wing(1, 530, 500, 20, 20, 421, 1990);
+        var neighbour = Wing(2, 500, 520, 40, 20, 426, 1910);
+        var tile = Tile(block, newer, neighbour);
+        Assert.Same(newer, BuildingPlace.LeaderOf(tile, newer));
+        Assert.Same(neighbour, BuildingPlace.LeaderOf(tile, neighbour));
+        Assert.Equal(3, new[] { 0, 1, 2 }.Select(i => BuildingPlace.Seed(tile, i)).Distinct().Count());
+    }
+
+    [Fact]
+    public void The_leader_does_not_depend_on_the_order_the_solids_come_in()
+    {
+        // three touching wings, two of them the same size: the place breaks the tie
+        Building[] Make() => [Wing(7, 500, 500, 20, 20, 420, 0), Wing(7, 520, 500, 20, 20, 420, 0), Wing(7, 510, 515, 10, 10, 410, 0)];
+        var a = Make();
+        var b = Make();
+        var forward = Tile(a);
+        var backward = Tile(b.Reverse().ToArray());
+        for (int i = 0; i < 3; i++)
+        {
+            int ib = backward.Buildings.IndexOf(b[i]);
+            Assert.Equal(BuildingPlace.Seed(forward, i), BuildingPlace.Seed(backward, ib));
+            Assert.Equal(Array.IndexOf(a, BuildingPlace.LeaderOf(forward, a[i])), Array.IndexOf(b, BuildingPlace.LeaderOf(backward, b[i])));
+        }
+        // the westernmost of the two big ones leads
+        Assert.Same(a[0], BuildingPlace.LeaderOf(forward, a[2]));
+    }
 }

@@ -48,6 +48,8 @@ public class AirportCrowdTests(ITestOutputHelper log)
         return (plan, places, Crowd(name, places, Book(name, plan), from, to));
     }
 
+    internal static List<CrowdFlight> FlightsOf(string name, double to) => Flights(Book(name, Made[name].Value.Plan), Made[name].Value.Plan, (int)(to * Hour));
+
     /// <summary>Who goes through its gates if all are walked from (<see cref="GateWay.Later"/>), and if none waits for those who came. With flights made by rule: those turn round in as little as 35 min.</summary>
     internal static BridgeWalker[] Afoot(string name, double from, double to, int later, bool waits)
     {

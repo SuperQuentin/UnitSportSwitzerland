@@ -133,7 +133,7 @@ public class GuardTests
         var door = plan.Doors.First(d => d is { To: TerminalDoor.Outside, Level: 0, Kind: DoorKind.Apron or DoorKind.Gate });
         var at = door.At + door.Out * 25;
         var there = new Vector3(at.X, 0, at.Y);
-        Assert.True(GuardRules.Seen(plan, walk, 0, at, outside: true));
+        Assert.True(GuardRules.Seen(plan, walk, [], 0, at, outside: true));
         Assert.Equal(3, GuardRules.Coming(plan, walk, 0, there, outside: true).Count);
         Assert.True(GuardRules.Out(plan, walk, 0, there, outside: true).Count > 4);
     }
@@ -143,8 +143,9 @@ public class GuardTests
     {
         var plan = PlannedTerminals.Airport("LSGG").Terminals.First(t => t.Plan != null && t.Plan.Anchors.Exists(a => a.Kind == AnchorKind.Lane)).Plan!;
         var walk = new TerminalWalk(plan, lifts: false);
-        var desk = GuardRules.Eyes(plan).First(a => a.Kind != AnchorKind.Lane);
-        Assert.True(GuardRules.Seen(plan, walk, desk.Level, desk.Frame.Out(new Vector2(0, desk.D / 2 + 3)), outside: false));
+        var eyes = GuardRules.Eyes(plan, null).ToList();
+        var desk = eyes.First(a => a.Kind != AnchorKind.Lane);
+        Assert.True(GuardRules.Seen(plan, walk, eyes, desk.Level, desk.Frame.Out(new Vector2(0, desk.D / 2 + 3)), outside: false));
         // through the back walls of the rooms, where the hall goes on behind them
         int walls = 0;
         foreach (var room in plan.Zones.Where(z => z.Room != null && !z.Patch && z.Parent >= 0))
