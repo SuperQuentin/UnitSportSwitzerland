@@ -60,7 +60,7 @@ public static partial class InteriorGenerator
             2 => ((-1, 0), (0, -1)),
             _ => ((0, -1), (1, 0)),
         };
-        var (hx, hz) = tile.Local(h.E, h.N);
+        var (hx, hz) = Core.GlobalPos.Lv95In(tile, h.E, h.N);
         double cx = hx - fp.Center.X, cz = hz - fp.Center.Y;
         double tx = cx * Ux + cz * Uz, tz = cx * V.X + cz * V.Z;
         (double X, double Z) P(double x, double z) => (ex.Item1 * x + ez.Item1 * z + tx, ex.Item2 * x + ez.Item2 * z + tz);
