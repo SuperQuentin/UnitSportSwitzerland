@@ -111,6 +111,19 @@ public partial class ApronSecurityProbe : ChatProbe
         int told = ApronSecurity.Instance!.Told;
         await Seconds(75);   // longer than the quiet after the last time
         Expect(ApronSecurity.Instance.Told == told, $"nobody minds the follow-me car on a taxiway: {Now}");
+        // nor a pilot, whose aircraft the server's copy of them has not got (#3226)
+        Put(me, away);
+        me.SetRide(RideKind.OnFoot);
+        await Seconds(1);
+        Put(me, spot);
+        await Seconds(1);
+        me.SetRide(RideKind.A320);
+        await Seconds(25);
+        Expect(me.Ride == RideKind.A320 && ApronSecurity.Instance.Told == told && Car is { Act: SecurityAct.Home }, $"nor a pilot in an airliner: {Now}");
+        me.SetRide(RideKind.OnFoot);
+        await Seconds(1);
+        Put(me, spot);
+        me.SetRide(HeavyCatalog.FollowMeCar);
         var r = site.Runways[0];
         var mid = (r.A.At + r.B.At) * 0.5;
         Put(me, new Vector2((float)mid.X, (float)mid.Y));
