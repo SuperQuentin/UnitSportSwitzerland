@@ -51,6 +51,11 @@ public static class RampPlanner
     public const double ChevronStep = 6, ChevronStroke = 0.4;
     /// <summary>How far apart a carriageway's pieces may end across a junction cap and still be one carriageway, m; and how far off line.</summary>
     public const double ChainGap = 75, ChainOffLine = 3.0, ChainTurnDeg = 15;
+    /// <summary>
+    /// A ramp's end this near (m) the joint between two carriageway pieces lets them chain although their lanes differ by the
+    /// ramp's (#3341): the cap at the ramp's node lies between them.
+    /// </summary>
+    public const double RampNodeReach = 30;
     /// <summary>A ramp end attaches to a carriageway whose axis is at most this far beyond the two half widths, heading within this.</summary>
     public const double AttachReach = 4.0, AttachTurnDeg = 35;
     /// <summary>Stations along strips and lines, m; strips and hatch are cut into pieces this long (a record goes whole to the tile of its middle).</summary>
@@ -88,10 +93,25 @@ public static class RampPlanner
         public int LanePieces, PaintMoved, PathsMoved;
         /// <summary>Forks whose lanes do not add up (#2269): merges and splits given an added lane, and those too short for one.</summary>
         public int ForkMerges, ForkSplits, ForkShort;
+        /// <summary>
+        /// Carriageway pieces chained across a ramp's node although their lanes differ by the ramp's (#3341: OSM counts the added
+        /// lane as the carriageway's own up to the node).
+        /// </summary>
+        public int ChainedAcrossRamps;
         public double LaneM;
 
+        /// <summary>Another block's counts added in (#3341: the cube stage sums its blocks').</summary>
+        public void Add(Stats o)
+        {
+            Exits += o.Exits; Entrances += o.Entrances; Weaves += o.Weaves; LeftHand += o.LeftHand; Structure += o.Structure;
+            TwoLane += o.TwoLane; Unattached += o.Unattached; Blocked += o.Blocked; NoRoom += o.NoRoom; CapsCrossed += o.CapsCrossed;
+            Chevrons += o.Chevrons; Strips += o.Strips; LanePieces += o.LanePieces; PaintMoved += o.PaintMoved; PathsMoved += o.PathsMoved;
+            ForkMerges += o.ForkMerges; ForkSplits += o.ForkSplits; ForkShort += o.ForkShort; ChainedAcrossRamps += o.ChainedAcrossRamps;
+            LaneM += o.LaneM;
+        }
+
         public string Format() => string.Create(CultureInfo.InvariantCulture,
-            $"    motorway ramps (#2192): {Exits:N0} exits and {Entrances:N0} entrances with their lanes ({LaneM / 1000:F2} km of added lane, {Strips:N0} strip pieces), {Weaves:N0} joined into weaving lanes, {Chevrons:N0} gore chevrons, {CapsCrossed:N0} caps crossed by the carriageway's lines, {LanePieces:N0} carriageway pieces carrying their added lane (#2451, {PaintMoved:N0} lines moved onto them, {PathsMoved:N0} junction paths onto their lanes); left as they were: left-hand {LeftHand:N0}, at a bridge or tunnel {Structure:N0}, three lanes or more {TwoLane:N0}, over another road {Blocked:N0}, no room on the carriageway {NoRoom:N0}; ramp ends meeting no carriageway {Unattached:N0}\n"
+            $"    motorway ramps (#2192): {Exits:N0} exits and {Entrances:N0} entrances with their lanes ({LaneM / 1000:F2} km of added lane, {Strips:N0} strip pieces), {Weaves:N0} joined into weaving lanes, {Chevrons:N0} gore chevrons, {CapsCrossed:N0} caps crossed by the carriageway's lines, {LanePieces:N0} carriageway pieces carrying their added lane (#2451, {PaintMoved:N0} lines moved onto them, {PathsMoved:N0} junction paths onto their lanes); left as they were: left-hand {LeftHand:N0}, at a bridge or tunnel {Structure:N0}, three lanes or more {TwoLane:N0}, over another road {Blocked:N0}, no room on the carriageway {NoRoom:N0}; ramp ends meeting no carriageway {Unattached:N0}; carriageway pieces chained across a ramp's node where their lanes change by the ramp's (#3341) {ChainedAcrossRamps:N0}\n"
             + $"    merge and split lanes (#2269): {ForkMerges:N0} merges and {ForkSplits:N0} splits whose lanes do not add up given an added lane (counted with the entrances and exits above); too short for one {ForkShort:N0}\n");
     }
 
@@ -109,6 +129,24 @@ public static class RampPlanner
         public readonly List<(double From, double To)> PieceRange = new();
         public RoadClass Class;
         public double Half, LaneRight, Lane, Shoulder, EdgeWidth;
+        /// <summary>The through lanes: the fewest of its pieces' (#3341: a piece with the ramp's lane counted as its own has more).</summary>
+        public int Lanes;
+        /// <summary>
+        /// The stretch of pieces carrying more lanes than <see cref="Lanes"/> next to station <paramref name="s"/> (within
+        /// <paramref name="reach"/>), as from and to stations: OSM's added lane, mapped as the carriageway's own (#3341).
+        /// </summary>
+        public (double From, double To)? WiderRunAt(double s, double reach)
+        {
+            (double From, double To)? run = null, found = null;
+            for (int k = 0; k < Pieces.Count; k++)
+            {
+                if (Layout(Pieces[k]).Lanes <= Lanes) continue;
+                var (a, b) = PieceRange[k];
+                run = run is { } r && a - r.To <= ChainGap ? (r.From, Math.Max(r.To, b)) : (a, b);
+                if (s >= run.Value.From - reach && s <= run.Value.To + reach) found = run;
+            }
+            return found;
+        }
         /// <summary>The block's freeway lines (#2488, <see cref="MarkingRules.Freeway"/>); null: the Swiss ones.</summary>
         public FreewayMarkings? Fw;
         /// <summary>The added lanes' lengths along this carriageway.</summary>
@@ -213,6 +251,15 @@ public static class RampPlanner
     internal static double Dist((double X, double Y, double Z) a, (double X, double Y, double Z) b) =>
         Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 
+    /// <summary>A point's plan distance to the segment a-b.</summary>
+    internal static double DistToSegment((double X, double Y, double Z) p, (double X, double Y, double Z) a, (double X, double Y, double Z) b)
+    {
+        double dx = b.X - a.X, dz = b.Z - a.Z, l2 = dx * dx + dz * dz;
+        double u = l2 < 1e-12 ? 0 : Math.Clamp(((p.X - a.X) * dx + (p.Z - a.Z) * dz) / l2, 0, 1);
+        double x = a.X + u * dx - p.X, z = a.Z + u * dz - p.Z;
+        return Math.Sqrt(x * x + z * z);
+    }
+
     /// <summary>A one-way high-speed carriageway's lane block in its travel frame: the right lane's outer edge, the lane width.</summary>
     internal static (double Half, double LaneRight, double Lane, int Lanes) Layout(RoadSegment s)
     {
@@ -225,9 +272,25 @@ public static class RampPlanner
         return (half, left + block, lane, lanes);
     }
 
-    private static List<Chain> Chains(List<RoadSegment> carriageways)
+    private static List<Chain> Chains(List<RoadSegment> carriageways, List<RoadSegment> segments, Stats stats)
     {
         var pts = carriageways.Select(Travel).ToList();
+        // the ramps' ends with their lanes (#3341): where one lies at a joint, the pieces may chain across a change of lanes
+        var rampEnds = new List<((double X, double Y, double Z) P, int Lanes)>();
+        foreach (var r in segments)
+            if (r.Class == RoadClass.Ramp && r.Attributes.OneWay != 0 && r.PointCount >= 2 && r.Surface == RoadSurface.Paved)
+            {
+                var rp = Travel(r);
+                int rl = Layout(r).Lanes;
+                rampEnds.Add((rp[0], rl));
+                rampEnds.Add((rp[^1], rl));
+            }
+        bool RampAt((double X, double Y, double Z) a, (double X, double Y, double Z) b, int lanes)
+        {
+            foreach (var (p, l) in rampEnds)
+                if (l == lanes && DistToSegment(p, a, b) <= RampNodeReach) return true;
+            return false;
+        }
         int n = carriageways.Count;
         double cosTurn = Math.Cos(ChainTurnDeg * Math.PI / 180);
         // each piece's best successor: its travel start near this one's end, ahead, heading on, on line; mutual
@@ -244,9 +307,23 @@ public static class RampPlanner
             for (int j = 0; j < n; j++)
             {
                 if (j == i || carriageways[j].Class != carriageways[i].Class) continue;
-                if (Math.Abs(carriageways[j].Width - carriageways[i].Width) > 0.3) continue;
-                if (Layout(carriageways[j]).Lanes != Layout(carriageways[i]).Lanes) continue;
                 var st = pts[j][0];
+                int li = Layout(carriageways[i]).Lanes, lj = Layout(carriageways[j]).Lanes;
+                if (li == lj)
+                {
+                    if (Math.Abs(carriageways[j].Width - carriageways[i].Width) > 0.3) continue;
+                }
+                else
+                {
+                    // (#3341) OSM counts an exit's (entrance's) lane as the carriageway's own up to (from) the ramp's node: the
+                    // pieces chain across it when they differ by exactly the ramp's lanes, a lane's width each
+                    // a carriageway keeping one lane is a fork's branch (2 into 1 + 1: ForkPlanner's gore), not OSM's added lane
+                    int diff = Math.Abs(li - lj);
+                    if (Math.Min(li, lj) < 2) continue;
+                    double laneW = RoadCrossSection.LaneWidth(carriageways[i].Class);
+                    if (Math.Abs(Math.Abs(carriageways[j].Width - carriageways[i].Width) - diff * laneW) > 1.0) continue;
+                    if (!RampAt(end, st, diff)) continue;
+                }
                 double dx = st.X - end.X, dz = st.Z - end.Z, along = dx * fx + dz * fz, off = Math.Abs(dx * -fz + dz * fx);
                 double d = Math.Sqrt(dx * dx + dz * dz);
                 if (d > ChainGap || along < -1 || off > ChainOffLine + d * 0.05) continue;
@@ -263,6 +340,8 @@ public static class RampPlanner
                 if (prev[j] < 0 || bestDist[i] < bestDist[prev[j]]) prev[j] = i;
             }
         for (int i = 0; i < n; i++) if (next[i] >= 0 && prev[next[i]] != i) next[i] = -1;
+        for (int i = 0; i < n; i++)
+            if (next[i] >= 0 && Layout(carriageways[i]).Lanes != Layout(carriageways[next[i]]).Lanes) stats.ChainedAcrossRamps++;
 
         var chains = new List<Chain>();
         var seen = new bool[n];
@@ -277,7 +356,7 @@ public static class RampPlanner
                 pieces.Add(carriageways[k]);
                 lines.Add(pts[k]);
             }
-            if (Through(pieces, lines, carriageways[i]) is { } c) chains.Add(c);
+            if (Through(pieces, lines, pieces.MinBy(p => Layout(p).Lanes)!) is { } c) chains.Add(c);
         }
         return chains;
 
@@ -300,7 +379,8 @@ public static class RampPlanner
     private static Chain? Through(IReadOnlyList<RoadSegment> pieces, IReadOnlyList<List<(double X, double Y, double Z)>> pts, RoadSegment layout)
     {
         var c = new Chain();
-        var (half, laneRight, lane, _) = Layout(layout);
+        var (half, laneRight, lane, lanes) = Layout(layout);
+        c.Lanes = lanes;
         c.Class = layout.Class;
         c.Half = half;
         c.LaneRight = laneRight;
@@ -558,7 +638,8 @@ public static class RampPlanner
                 if (widths.All(w => w < 0.01)) continue;
 
                 // the travel frame's strips, left to right: left shoulder, the through lanes, the added lane, right shoulder
-                var (half, laneRight, lane, n) = Layout(piece);
+                // (#3341) a piece that counts the added lane as its own has the chain's through lanes here, the planner's lane beside
+                var (half, laneRight, lane, n) = Layout(piece).Lanes > c.Lanes ? (c.Half, c.LaneRight, c.Lane, c.Lanes) : Layout(piece);
                 double leftShoulder = Math.Max(0, half + laneRight - n * lane), rightShoulder = Math.Max(0, half - laneRight);
                 bool forward = piece.Attributes.OneWay >= 0;
                 int m = travel.Count;
@@ -682,7 +763,7 @@ public static class RampPlanner
     {
         var widening = new Widening();
         var carriageways = segments.Where(IsCarriageway).ToList();
-        var chains = Chains(carriageways);
+        var chains = Chains(carriageways, segments, stats);
         // a country's own freeway lines (#2488): its widths on the whole plan
         if (rules?.Freeway is { } fw)
             foreach (var c in chains) { c.Fw = fw; c.EdgeWidth = fw.Line; }
@@ -854,6 +935,12 @@ public static class RampPlanner
             a.Full = a.G;
             a.FullTo = a.G + c.L.EntryParallel;
             a.To = a.FullTo + c.L.EntryTaper;
+        }
+        // (#3341) where OSM maps the added lane as the carriageway's own for longer, it is full that far
+        if (c.WiderRunAt(a.End, RampNodeReach) is { } osm)
+        {
+            if (exit && osm.From < a.Full) { a.Full = osm.From; a.From = Math.Max(0, a.Full - c.L.ExitTaper); }
+            if (!exit && osm.To > a.FullTo) { a.FullTo = osm.To; a.To = Math.Min(c.Length, a.FullTo + c.L.EntryTaper); }
         }
         return a;
     }
@@ -1186,8 +1273,7 @@ public static class RampPlanner
     /// <summary>The carriageway's left Randlinie and Leitlinien across each junction cap between two stations (the gaps in its pieces).</summary>
     private static void CrossCaps(Chain c, double s0, double s1, List<RoadPaint> paint, Stats stats)
     {
-        var first = c.Pieces[0];
-        var (half, laneRight, lane, lanes) = Layout(first);
+        var (laneRight, lane, lanes) = (c.LaneRight, c.Lane, c.Lanes);   // the chain's through lanes (#3341: its pieces may differ)
         double laneLeft = laneRight - lanes * lane;
         float edgeW = (float)c.EdgeWidth;
         for (int e = 0; e < c.EdgeSeg.Count; e++)

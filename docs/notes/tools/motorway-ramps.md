@@ -55,6 +55,16 @@ What the main line still differs from ASTRA 11001 (left as #117 built it):
    - the gap is at most 75 m;
    - the next piece is less than 3 m off the line and within 15 degrees of its heading;
    - the link must be each piece's best, both ways.
+   - **Across a ramp's node (#3341).** OSM counts an exit's or entrance's lane as the carriageway's own up to or from the ramp's
+     node: 3 lanes then 2, or 2 then 3. Two pieces whose lanes differ still chain when all of these hold:
+     - a ramp of exactly that many lanes ends within `RampNodeReach` (30 m) of the joint;
+     - their widths differ by that many lane widths, ±1 m;
+     - the narrower piece keeps at least two lanes. A one-lane piece is a fork's branch (2 into 1 + 1): `ForkPlanner`'s gore.
+
+     The chain takes its fewest lanes as its through lanes (`Chain.Lanes`). The added lane is full as far as OSM's wider
+     pieces run (`WiderRunAt`), and those pieces carry it as a transition with the chain's through lanes beside it.
+     `Stats.ChainedAcrossRamps` counts such joints.
+   - The planner's counters reach the cube network log: each block's `Stats.Ramps` is summed in `CubeNetworkStage` (#3341).
 2. **Attaching ramps.** A ramp end attaches to a chain when it lies within the two half widths + 4 m of the axis, on the
    right, heading within 35 degrees.
    - Left-hand ramps, ramps on a bridge or in a tunnel, and ramps of three lanes or more are left as they were and counted.
