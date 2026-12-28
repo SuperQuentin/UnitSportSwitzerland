@@ -745,6 +745,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>An item asking for a narrower view (binoculars, a camera's viewfinder); null for the normal FOV.</summary>
     public float? FovOverride { get; set; }
 
+    /// <summary>A factor on the on-foot field of view for something worth a closer look (a coot's solo, #3290); 1 for none.</summary>
+    public float SceneZoom { get; set; } = 1f;
+
     /// <summary>
     /// Look from the eye even in third person, with the body hidden — raising binoculars to your
     /// face over a shoulder camera would otherwise zoom into the back of your own head.
@@ -5481,7 +5484,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // slight FOV widening while running reads as effort without inducing sickness;
         // a slide pushes it further, because the speed is the whole reward
         float targetFov = running && groundSpeed > WalkSpeed * 1.2f ? RunFov : BaseFov;
-        targetFov = Mathf.Lerp(targetFov, SlideFov, _slideBlend);
+        targetFov = Mathf.Lerp(targetFov, SlideFov, _slideBlend) * SceneZoom;
         // a held optic wins, and settles faster: a zoom that drifts in reads as lag
         if (FovOverride is { } zoom)
         {

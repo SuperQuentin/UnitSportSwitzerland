@@ -26,6 +26,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 |---|---|---|---|
 | move_* / sprint | WASD, L stick / Shift, L3 | ok: L stick head-relative, L3, or arc teleport (setting, #439) | room-scale walking |
 | look / turn | mouse, R stick | ok: head + snap 15/30/45° or smooth (setting, #439) | keep |
+| zoom on a coot's solo (#3290, automatic, no control) | none; any input ends it | never in VR: the field of view is the headset's | keep |
 | jump | Space / A | ok: A | keep |
 | crouch_slide | Ctrl, C / B | ok: B, or crouch for real (#437) | keep |
 | interact_mount | E / Y | ok: Y; grip a door, an item, a radio, or reach out and grip what E would act on (#437) | keep |

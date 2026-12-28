@@ -18,6 +18,9 @@ On a real lake with coots (or `--world fixture --chunks fixture:lake`), on foot 
 - [ ] A real-size region (Léman, Zurichsee): natural flocks are tight enough to count as a raft, and the ring stays off piers, boats and the shore
 - [ ] Two players on a real server: both see the same moves at the same moment
 - [ ] Watch from the shore to the end → about 30 s in one coot dances alone in the middle (shuffle, double spin, a run on the water, a bow), facing you: readable at 20 m? The tune brightens with it
+- [ ] Stand still on the shore about 20 m off and keep looking through the solo → the view closes in gently and opens again after it: does it feel kind, or does it take the view from you? Right strength and speed?
+- [ ] During the zoom touch the stick, a key or a button → it lets go at once and stays out; a worn pad's drift does not end it
+- [ ] VR: watch a solo → nothing about the view changes
 
 ## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
 
