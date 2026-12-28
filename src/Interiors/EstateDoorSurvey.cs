@@ -109,6 +109,7 @@ internal static class EstateDoorSurvey
                 Interlocked.Add(ref unseen, dark);
                 if (dark > 0) Interlocked.Increment(ref unseenBlocks);
                 int near = 0;
+                var refused = new List<string>();
                 foreach (var e in reg)
                 {
                     var at = new Vector2(e.X, e.Z);
@@ -118,6 +119,7 @@ internal static class EstateDoorSurvey
                     string why = tried ?? (mine.Any(d => new Vector2(d.Position.X, d.Position.Z).DistanceTo(at) <= DoorBudget.Spacing / 2)
                         ? "a door stands 6-11 m away" : spent ? "budget spent" : "no spot tried within 11 m");
                     whys.AddOrUpdate(why, 1, (_, n) => n + 1);
+                    refused.Add($"{e.Number} {why}");
                 }
                 // the wall each entrance is at, and the side of the block that holds the most of them
                 var sides = new List<Vector2>();
@@ -135,7 +137,7 @@ internal static class EstateDoorSurvey
                 if (mine.Count == 0) Interlocked.Increment(ref none);
                 if (mine.Count < reg.Count) { Interlocked.Increment(ref fewer); if (mine.Count >= budget) Interlocked.Increment(ref atBudget); }
                 lines.Add(string.Create(CultureInfo.InvariantCulture,
-                    $"{id}\t{i}\t{b.Egid}\t{b.Kind}\t{b.Estate}\t{b.Floors}\t{lv.E:F0}\t{lv.N:F0}\t{perimeter:F0}\t{reg.Count}\t{mine.Count}\t{all.Count - mine.Count}\t{near}\t{budget}\t{sides.Count}\t{front}\t{string.Join(", ", reg.Select(e => e.Number))}\t{string.Join(' ', mine.Select(d => Stands(id, d)))}"));
+                    $"{id}\t{i}\t{b.Egid}\t{b.Kind}\t{b.Estate}\t{b.Floors}\t{lv.E:F0}\t{lv.N:F0}\t{perimeter:F0}\t{reg.Count}\t{mine.Count}\t{all.Count - mine.Count}\t{near}\t{budget}\t{sides.Count}\t{front}\t{string.Join(", ", reg.Select(e => e.Number))}\t{string.Join(' ', mine.Select(d => Stands(id, d)))}\t{string.Join("; ", refused)}"));
             }
             if (reps <= 0) return;
             var doors = BuildingFootprint.ComputeDoors(tile, roads, grid);
@@ -160,7 +162,7 @@ internal static class EstateDoorSurvey
         });
         BuildingMeshBuilder.PlinthOff = false;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
-        var sb = new StringBuilder("tile\tindex\tegid\tkind\tform\tfloors\tE\tN\tperimeter\tregister\tplaced\tunits\tmatched\tbudget\tonwall\toneside\tnumbers\tdoors\n");
+        var sb = new StringBuilder("tile\tindex\tegid\tkind\tform\tfloors\tE\tN\tperimeter\tregister\tplaced\tunits\tmatched\tbudget\tonwall\toneside\tnumbers\tdoors\trefused\n");
         foreach (var l in lines.OrderBy(l => l, StringComparer.Ordinal)) sb.Append(l).Append('\n');
         File.WriteAllText(outPath, sb.ToString());
         if (_noSection > 0) GD.Print($"[estates] {_noSection} leaves with estate blocks have no address section: no entrance is known on them");

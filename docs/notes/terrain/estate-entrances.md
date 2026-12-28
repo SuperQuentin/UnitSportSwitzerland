@@ -25,11 +25,16 @@
   hand them on). `EstateDoors` puts a door at each, on the wall within 4 m, on the side of the wing with the most of them (a wing's
   stairwells all face one side), at least a stairwell and a flat apart (9.4 m), 16 a block at most, spread along it. They replace
   the generic doors and the main door is one of them, all 1.0 x 2.1 m; a garage's lane keeps its place and the entrances in it go.
+- **No door without a doorway behind it.** The first count had 52. Three things keep it at 0: a facade may stand 4 m out from its
+  simplified wing (`EstateWingReach`, the same in `EstateDoors` and `TryWings`; 2 m elsewhere), or a balcony wall lost the block its
+  whole plan; no entrance goes on a wing too small for a stair, and the block is planned again without such a wing; and the planner
+  is asked before a door is kept (`Opening`, as `StreetUnits` is for shops). The outline fit (`MoveEntries`) never locks one.
 - **Entrances first, shops share the rest:** `Footprint.RegisterDoors` lets the planner keep every stairwell (one shop or flat
   between two is enough, 12 m elsewhere in a mixed block); the units fill what is left, and their glass ends before the panel
   (`DoorSpot.PanelFrom`/`PanelTo`, read in `OwnDoors`).
 - **Checked by** `EstateEntranceFormTests` (what `EstateEntrance.Stairwells` keeps, the planner keeps; 16 spread; a shop's glass clear of
-  the panel), `EstateRuleTests` (the points) and `--doorcheck` (`Estates`: whole blocks, plans and the same doors in any register order).
+  the panel), `EstateRuleTests` (the points) and `--doorcheck` (`Estates`: whole blocks, plans and the same doors in any register order); `tools/estatedoornetcheck.sh`:
+  a client that streams its tiles walks in by a middle stairwell of a Meyrin slab, and both peers print the same entrances.
 - **A stored plan knows the block's entrances** (`EstateRule.EntrancePrint` in `InteriorLayout.FactsOf`: their number and places): one
   made before the tile had addresses, or before one moved, is planned again. So is the `DoorLocks` record, which is no player's
   lock but the list of doors the plan gave no doorway.
@@ -51,5 +56,5 @@
 - **Survey:** `--shopfrontsurvey,out.tsv --estatedoors --chunks DIR [--addr DIR]` (`EstateDoorSurvey`): per block, the
   register's entrances, the doors placed, why the others are missing. Address files of version 2 (with the building's class)
   are needed: without the class, merged city blocks count as estates. Dec 2026, 77 tiles: 498 blocks, 2,030 register
-  entrances, 1,359 doors; 1,592 entrances are on their block's fullest side. `--plinthcost N` times the plinth: +0.90 %
+  entrances, 1,359 doors before #3145 (410 entrances with a door within 6 m), 1,308 since (1,181); 1,592 entrances are on their block's fullest side. `--plinthcost N` times the plinth: +0.90 %
   triangles over three tiles. `--leaves DIR` counts on the cube leaves the game draws (#3216) instead of the LV95 tiles.
