@@ -194,7 +194,15 @@ public static partial class TileRewriter
         // (#854, the user, Oct 20)
         if (jp.Core is { Refused: null } failing && jp.CoreFails)
         {
-            if (!jp.Beyond) Interlocked.Increment(ref FailingWritten);
+            if (!jp.Beyond)
+            {
+                Interlocked.Increment(ref FailingWritten);
+                // (#3241) which checks it fails: an outline crossing itself, or only kerbs not tangent or connectors outside
+                if (!failing.Simple) Interlocked.Increment(ref FailingNotSimple);
+                else if (failing.KerbsNotTangent > 0 && failing.ConnectorsOutside > 0) Interlocked.Increment(ref FailingTangentAndOutside);
+                else if (failing.KerbsNotTangent > 0) Interlocked.Increment(ref FailingTangentOnly);
+                else Interlocked.Increment(ref FailingOutsideOnly);
+            }
             if (failing.IsRing) failing.AsLaid = true;
             else
             {
@@ -288,6 +296,8 @@ public static partial class TileRewriter
             foreach (var c in written.Corners.Where(c => c.Shape == CornerShape.Gore))
             {
                 Interlocked.Increment(ref GoresWritten);
+                if (jp.Arms.Any(a => (a.Arm == c.ArmA || a.Arm == c.ArmB) && a.Lane)) Interlocked.Increment(ref LaneGoresWritten);
+                if (jp.Arms.FirstOrDefault(a => a.Arm == c.ArmA)?.Twin == c.ArmB) Interlocked.Increment(ref TwinGoresWritten);
                 if (jp.Arms.FirstOrDefault(a => a.Arm == c.ArmA)?.LoopPartner == c.ArmB)
                 {
                     Interlocked.Increment(ref LoopGoresWritten);

@@ -101,7 +101,7 @@ public sealed class PlanReuseTests
             "JunctionPlan.HighSpeed", "JunctionPlan.MainArms", "JunctionPlan.Arms", "JunctionPlan.Merged", "JunctionPlan.SlabGuards", "JunctionPlan.Apron",
             "ArmPlan.Arm", "ArmPlan.LinkId", "ArmPlan.AtEnd", "ArmPlan.Heading", "ArmPlan.Major", "ArmPlan.Axis", "ArmPlan.Normal", "ArmPlan.Mouth", "ArmPlan.Reach",
             "ArmPlan.OldTrim", "ArmPlan.Ring", "ArmPlan.EdgeLines", "ArmPlan.Toward", "ArmPlan.TowardAll",
-            "ArmPlan.CrossingHold", "ArmPlan.ReleaseHold", "ArmPlan.LoopPartner",
+            "ArmPlan.CrossingHold", "ArmPlan.ReleaseHold", "ArmPlan.LoopPartner", "ArmPlan.Lane", "ArmPlan.Ramp", "ArmPlan.Twin",
         ];
         var all = new[] { typeof(JunctionPlan), typeof(ArmPlan) }.SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => t.Name + "." + p.Name));
         Assert.Equal(all.Order(StringComparer.Ordinal), inKey.Concat(PlanReuse.LeftOut).Order(StringComparer.Ordinal));

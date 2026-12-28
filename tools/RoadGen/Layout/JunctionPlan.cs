@@ -131,6 +131,22 @@ public sealed class ArmPlan
     public bool ReleaseHold { get; set; }
     /// <summary>A Major road (or bigger): a turn between two of them is laid for a truck (<see cref="CorePlanner.TruckInner"/>) where it fits untouched.</summary>
     public bool Major { get; init; }
+    /// <summary>
+    /// (#3241) Its road is a service lane or a drive aisle (<see cref="RoadClass.Lane"/>): it joins the junction like a driveway,
+    /// and a gore beside it pushes no mouth out (<c>CorePlanner.LoopGore</c>).
+    /// </summary>
+    public bool Lane { get; init; }
+    /// <summary>
+    /// (#3330) Its road is a motorway ramp (<see cref="RoadClass.Ramp"/>, OSM's <c>motorway_link</c>): a gore beside it pushes no
+    /// mouth out either (<c>CorePlanner.LoopGore</c>); the ramp planner paints the gore between the ribbons past the core.
+    /// </summary>
+    public bool Ramp { get; init; }
+    /// <summary>
+    /// (#3241) The other carriageway of the same divided road, where the merge (#2439) left the two apart: a one-way arm arriving and
+    /// one leaving, of one class (no ramp or link), both divided or of one name, within <see cref="CorePlanner.GoreAngle"/> of each
+    /// other. A gore between them pushes no mouth out. -1 where there is none.
+    /// </summary>
+    public int Twin { get; set; } = -1;
     /// <summary>Its transition from the mouth out (step 4), shared with the arm at the street's far end where both are one; null where nothing changes.</summary>
     public Transition? Transition { get; set; }
     /// <summary>
@@ -391,7 +407,7 @@ public sealed class JunctionPlan
         sb.Append(inv, $"[junction] node {Node} at LV95 {Centre.X:F1},{Centre.Y:F1}{(Lights ? ", lights" : "")}\n");
         foreach (var a in Arms)
         {
-            sb.Append(inv, $"  arm {a.Arm} {Compass(a.Heading)} (link {a.LinkId}, {a.Length:F0} m, exit arm {a.Exit}{(a.LoopPartner >= 0 ? $", loop with arm {a.LoopPartner}" : "")}), room L {Fmt(a.Room.Left)} R {Fmt(a.Room.Right)}\n");
+            sb.Append(inv, $"  arm {a.Arm} {Compass(a.Heading)} (link {a.LinkId}, {a.Length:F0} m, exit arm {a.Exit}{(a.Lane ? ", service lane" : "")}{(a.Ramp ? ", ramp" : "")}{(a.Twin >= 0 ? $", twin of arm {a.Twin}" : "")}{(a.LoopPartner >= 0 ? $", loop with arm {a.LoopPartner}" : "")}), room L {Fmt(a.Room.Left)} R {Fmt(a.Room.Right)}\n");
             if (a.Room.Stations.Length > 1)
                 sb.Append("    room    ").Append(string.Join(" ", a.Room.Stations.Select((s, k) =>
                     string.Create(inv, $"{s:F0}:{Fmt(a.Room.FreeLeft(k))}/{Fmt(a.Room.FreeRight(k))}")))).Append(" (m out from the mouth: left/right, less the street's sidewalk)\n");
@@ -408,7 +424,7 @@ public sealed class JunctionPlan
         }
         if (Core is { } core)
         {
-            sb.Append(inv, $"  core: area {core.Area:F0} m2 (today: cap {OldArea:F0} m2, with its ribbons to the new mouths {OldAreaToMouths:F0} m2), kerbs not tangent {core.KerbsNotTangent}, connectors outside {core.ConnectorsOutside}\n");
+            sb.Append(inv, $"  core: area {core.Area:F0} m2 (today: cap {OldArea:F0} m2, with its ribbons to the new mouths {OldAreaToMouths:F0} m2), kerbs not tangent {core.KerbsNotTangent}, connectors outside {core.ConnectorsOutside}, simple {core.Simple}{(core.Refused is { } why ? $", refused: {why}" : "")}{(core.AsLaid ? ", as laid" : "")}\n");
             foreach (var m in core.Mouths)
             {
                 sb.Append(inv, $"    mouth arm {m.Arm}: {m.Station:F1} m out{(Arms.First(a => a.Arm == m.Arm) is { } am ? (am.Internal && core.ArmsAtReach.Contains(am.Arm) ? " (internal: cores overlap)" : am.Reach < 1e9 ? $" (reach {am.Reach:F1} m)" : "") : "")}");
