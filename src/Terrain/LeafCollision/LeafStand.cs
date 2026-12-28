@@ -96,7 +96,9 @@ public sealed class LeafStand
     /// planned on it stand on the graded ground.
     /// </summary>
     /// <param name="drawn">Whether it will be drawn too: a server's leaves plan no vine rows (they do not collide).</param>
-    public static LeafStand Make(CubeLeafContent leaf, float[] bare, int side, Action<float[]>? blend = null, bool drawn = true)
+    /// <param name="grade">Graded after the sites' pads (a stadium's ground, #3144); the drawn mesh does the same.</param>
+    public static LeafStand Make(CubeLeafContent leaf, float[] bare, int side, Action<float[]>? blend = null, bool drawn = true,
+        Action<float[]>? grade = null)
     {
         var id = LeafStandIn.Id(leaf.Key);
         var nearest = new int[WaterTile.Size * WaterTile.Size];
@@ -120,6 +122,7 @@ public sealed class LeafStand
         blend?.Invoke(vertices);
         var pads = PadsOf(planned, vertices);
         SitePads.Apply(vertices, pads);
+        grade?.Invoke(vertices);
         var grid = LeafStandIn.Grid(id, vertices, side, nearest);
         // each ground floor lifted to the street walk in front of it (#2271), as the flat chain lifts a tile's (#3031): before
         // the doors, sites, rows and the mesh read the floors, on every peer alike; under it the plinth and cellar vents (#2423)

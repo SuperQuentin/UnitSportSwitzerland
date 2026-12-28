@@ -287,6 +287,8 @@
     <Compile Include="..\..\src\Terrain\Earth\IceRelief.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Earth\CoverDistance.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Earth\BathingGround.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
+    <!-- #3144: how a stadium meets the ground (Godot maths only) -->
+    <Compile Include="..\..\src\Terrain\Stadiums\StadiumGround.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\ItemId.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\Fass90.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\Weapons.cs" Link="Game\%(Filename)%(Extension)" />

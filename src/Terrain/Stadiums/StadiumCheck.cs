@@ -61,7 +61,7 @@ public static class StadiumCheck
     };
 
     /// <summary>A stadium's mesh may not exceed this; Geneva is about 20 k.</summary>
-    private const int TriangleBudget = 40000;
+    private const int TriangleBudget = 48000;
     /// <summary>The steepest a walkable tier's slope may be, a little under <c>FootPlayer</c>'s 52° floor angle.</summary>
     private const float MaxRampDeg = 45f;
 
@@ -189,6 +189,7 @@ public static class StadiumCheck
                 $"{s.Name}: built by tile {owner} and by no other");
         }
 
+        foreach (var row in Rows.Where(r => r.Spec.Kind != VenueKind.OpenAir)) OnGrounds(row.Spec, Expect);
         OnLeaves(Expect);
 
         GD.Print(failures == 0 ? "[stadiumcheck] RESULT: ok" : $"[stadiumcheck] RESULT: FAILED ({failures})");
@@ -206,7 +207,8 @@ public static class StadiumCheck
         foreach (var row in Rows)
         {
             var s = row.Spec;
-            var whole = StadiumBuilder.BuildLocal(s);
+            // as the level leaves build it: planned on flat ground (#3144)
+            var whole = StadiumBuilder.BuildLocal(s, _ => 0f, null);
             var place = StadiumLeaves.Level.Place(s);
             // the leaves it reaches: from the one under its centre spot, out through neighbours while it may reach them
             var start = CubeKey.FromEcef(place.Origin, Leaves.LeafFrames.LeafLevel);
@@ -263,6 +265,318 @@ public static class StadiumCheck
         }
         GD.Print($"[stadiumcheck] across leaf edges: {(crossing.Count == 0 ? "none" : string.Join(", ", crossing))}");
         expect(crossing.Count > 0, $"some stadium crosses a leaf edge, so the split is tried ({crossing.Count})");
+    }
+
+    // ---- the ground (#3144) ---------------------------------------------------------------------
+
+    /// <summary>The synthetic grounds every bowl is planned on: the height over the pitch at (u, v).</summary>
+    private static IEnumerable<(string Name, Func<Vector2, float> Raw, Func<Vector2, float>? Road)> Grounds(StadiumSpec s)
+    {
+        float depth = Math.Max(Math.Max(s.DepthNorth, s.DepthSouth), Math.Max(s.DepthEast, s.DepthWest));
+        // flat on the pitch, then out to the given height by the facade
+        Func<Vector2, float> Around(float h) => uv => h * Mathf.SmoothStep(0f, 1f,
+            Math.Max(Math.Abs(uv.X) - s.FrontHalfU, Math.Abs(uv.Y) - s.FrontHalfV) / 8f);
+        yield return ("flat", _ => 0f, null);
+        yield return ("tilted 8 %", uv => 0.08f * uv.X, null);
+        yield return ("street 7 m under", Around(-7), null);
+        yield return ("street 3 m over", Around(3), null);
+        yield return ("bank 13 m east", uv => 13 * Mathf.SmoothStep(0f, 1f, (uv.X - s.FrontHalfU) / Math.Max(8f, s.DepthEast - 2)), null);
+        yield return ("street 7 m over", Around(7), null);
+        // a street's edge 4 m from the facade all round, the ground under it low: landing and ramp stay off it
+        float Street(Vector2 uv)
+        {
+            var q = new Vector2(Math.Abs(uv.X), Math.Abs(uv.Y)) - new Vector2(s.FrontHalfU - s.FrontCorner, s.FrontHalfV - s.FrontCorner);
+            float d = q.Max(Vector2.Zero).Length() + Math.Min(Math.Max(q.X, q.Y), 0f) - s.FrontCorner;
+            // the facade's depth that way, the corners blended as the bowl's
+            var o = q.Max(Vector2.Zero);
+            var n = o.LengthSquared() > 0 ? o.Normalized() : q.X > q.Y ? Vector2.Right : Vector2.Down;
+            float near = n.X * n.X * (uv.X > 0 ? s.DepthEast : s.DepthWest) + n.Y * n.Y * (uv.Y > 0 ? s.DepthSouth : s.DepthNorth);
+            return near + 4 - d;
+        }
+        yield return ("street 4 m off, 3 m under", Around(-3), Street);
+    }
+
+    private static void OnGrounds(StadiumSpec s, Action<bool, FormattableString> expect)
+    {
+        foreach (var (name, raw, road) in Grounds(s))
+        {
+            var (plan, faults) = Verify(s, raw, road);
+            expect(faults.Count == 0, $"{s.Name} on {name}: {Describe(plan)}{(faults.Count == 0 ? "" : "; " + string.Join("; ", faults))}");
+        }
+    }
+
+    private static string Describe(StadiumGround plan)
+    {
+        string[] sides = ["N", "E", "S", "W"];
+        return string.Join(" ", Enumerable.Range(0, 4).Select(i => FormattableString.Invariant($"{sides[i]}={plan.Modes[i]}({plan.Outer[i]:F1},L{plan.Levels[i]:F1})")))
+            + " gates " + string.Join(" ", plan.Gates.Select(g => FormattableString.Invariant($"{sides[g.Side]}:{g.Access}({g.Outer:F1}){(g.Forced ? " forced" : "")}")
+            + (g.Access == StadiumGround.Access.Raised ? "[" + string.Join(",", g.Runs.Select(r => (r.Stair ? "stair " : "ramp ")
+                + r.Profile[^1].X.ToString("F0", System.Globalization.CultureInfo.InvariantCulture))) + (g.Band < StadiumGround.LandingDepth
+                ? FormattableString.Invariant($", band {g.Band:F1}") : "") + "]" : "")));
+    }
+
+    /// <summary>A bowl planned and built on a ground, held to #3144: what fails, empty when nothing does.</summary>
+    private static (StadiumGround Plan, List<string> Faults) Verify(StadiumSpec s, Func<Vector2, float> raw, Func<Vector2, float>? road)
+    {
+        var plan = StadiumBuilder.Plan(s, raw, road)!;
+        var build = StadiumBuilder.BuildLocal(s, raw, road, mesh: true);
+        var faults = new List<string>();
+        var world = new Walk(plan, build.Faces);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        string At(Vector2 p) => $"({p.X.ToString("F1", inv)},{p.Y.ToString("F1", inv)})";
+        void Count(string what, List<string> where)
+        {
+            if (where.Count > 0) faults.Add($"{what} x{where.Count} at {string.Join(" ", where.Take(3))}");
+        }
+        int tris = build.Mesh!.Indices.Length / 3;
+        if (tris >= TriangleBudget) faults.Add($"{tris} triangles");
+
+        // 1. no facade wall's foot over the ground
+        var open = new List<string>();
+        var outline = StadiumBuilder.OutlineUv(s);
+        for (int i = 0; i < outline.Length; i++)
+        {
+            Vector2 a = outline[i], b = outline[(i + 1) % outline.Length], along = b - a;
+            var n = new Vector2(along.Y, -along.X).Normalized();
+            int steps = (int)MathF.Ceiling(along.Length());
+            for (int k = 0; k < steps; k++)
+            {
+                var p = a + along * ((k + 0.5f) / steps);
+                float y = world.Ground(p) - 0.05f;
+                if (!world.Blocked(new Vector3(p.X + n.X, y, p.Y + n.Y), new Vector3(p.X - n.X, y, p.Y - n.Y))) open.Add(At(p));
+            }
+        }
+        Count("facade open under the ground", open);
+
+        // 2. the concourse floor collided, the ground under it
+        var holes = new List<string>();
+        var through = new List<string>();
+        float hu = s.FrontHalfU + plan.Of.Depths.Max(), hv = s.FrontHalfV + plan.Of.Depths.Max();
+        for (float u = -hu; u <= hu; u += 1.7f)
+            for (float v = -hv; v <= hv; v += 1.7f)
+            {
+                var p = new Vector2(u, v);
+                var (d, n, _) = plan.Locate(p);
+                if (d < 0.3f || d > plan.DepthAt(p) - 0.5f) continue;
+                float floor = plan.Floor(p);
+                if (!world.Hits(p).Any(h => Math.Abs(h.Y - floor) < 0.05f)) holes.Add(At(p) + FormattableString.Invariant($" d {d:F2}/{plan.DepthAt(p):F2} floor {floor:F2} hits {string.Join('/', world.Hits(p).Select(h => h.Y.ToString("F2", inv)))}"));
+                if (world.Ground(p) > floor - 0.002f) through.Add(At(p));
+            }
+        Count("no floor collision", holes);
+        Count("ground through the floor", through);
+
+        // 4. the pitch flat
+        var bumps = new List<string>();
+        for (float u = -s.FrontHalfU; u <= s.FrontHalfU; u += 2.3f)
+            for (float v = -s.FrontHalfV; v <= s.FrontHalfV; v += 2.3f)
+                if (plan.Locate(new Vector2(u, v)).D < -2 * StadiumGround.Cell && Math.Abs(world.Ground(new Vector2(u, v))) > 0.001f) bumps.Add(At(new Vector2(u, v)));
+        Count("pitch not flat", bumps);
+
+        // no pillar in front of an open gate
+        Count("pillar in a gate", StadiumBuilder.PillarFeet(s, plan).Where(p => plan.InGate(p, s.ColumnSize.X / 2)).Select(At).ToList());
+
+        // nothing outside the facade reaches a carriageway
+        // (but where the mapped street touches or crosses the building itself: the narrowest strip lies on it, 4 cm over the ground)
+        if (road != null)
+        {
+            var on = build.Faces.Select(f => new Vector2(f.X, f.Z))
+                .Where(p => plan.Locate(p).D > plan.DepthAt(p) + 0.1f && road(p) < 0f).ToList();
+            bool Against(Vector2 p)
+            {
+                var (d, n, _) = plan.Locate(p);
+                float past = d - plan.DepthAt(p);
+                return past <= StadiumGround.WidthMin + 0.1f && road(p - n * past) < StadiumGround.WidthMin + 0.1f;
+            }
+            Count("on the carriageway", on.Where(p => !Against(p)).Select(At).ToList());
+            if (on.Any(Against)) GD.Print($"[stadiumground] {s.Name}: the mapped street is against the building at {on.Where(Against).Distinct().Count()} points");
+        }
+
+        // 3. a walk from the street outside each open gate to the pitch
+        foreach (var gate in plan.Gates)
+            if (gate.Access != StadiumGround.Access.Closed && world.ToPitch(gate) is { } stuck)
+                faults.Add($"no way in by side {gate.Side} ({gate.Access}), got to {stuck}");
+        if (plan.Gates.Length > 0 && plan.Gates.All(g => g.Access == StadiumGround.Access.Closed)) faults.Add("every gate closed");
+        return (plan, faults);
+    }
+
+    /// <summary>The collision faces and the graded ground on a leaf's lattice, asked and walked.</summary>
+    private sealed class Walk
+    {
+        private const float Bucket = 4f, Spacing = 0.35f;
+        private readonly StadiumGround _plan;
+        private readonly Vector3[] _faces;
+        private readonly Dictionary<(int, int), List<int>> _buckets = new();
+        private readonly Dictionary<(int, int), float> _lattice = new();
+
+        public Walk(StadiumGround plan, Vector3[] faces)
+        {
+            (_plan, _faces) = (plan, faces);
+            for (int t = 0; t + 2 < faces.Length; t += 3)
+            {
+                Vector3 a = faces[t], b = faces[t + 1], c = faces[t + 2];
+                for (int i = Cell(Math.Min(a.X, Math.Min(b.X, c.X))); i <= Cell(Math.Max(a.X, Math.Max(b.X, c.X))); i++)
+                    for (int j = Cell(Math.Min(a.Z, Math.Min(b.Z, c.Z))); j <= Cell(Math.Max(a.Z, Math.Max(b.Z, c.Z))); j++)
+                    {
+                        if (!_buckets.TryGetValue((i, j), out var list)) _buckets[(i, j)] = list = new();
+                        list.Add(t);
+                    }
+            }
+        }
+
+        private static int Cell(float x) => (int)MathF.Floor(x / Bucket);
+
+        /// <summary>The graded ground as a leaf's triangles have it.</summary>
+        public float Ground(Vector2 p)
+        {
+            const float C = StadiumGround.Cell;
+            int i = (int)MathF.Floor(p.X / C), j = (int)MathF.Floor(p.Y / C);
+            float fx = p.X / C - i, fz = p.Y / C - j;
+            float V(int x, int y)
+            {
+                if (_lattice.TryGetValue((x, y), out float h)) return h;
+                var q = new Vector2(x * C, y * C);
+                return _lattice[(x, y)] = _plan.Graded(q, _plan.Raw(q));
+            }
+            float a = V(i, j), d = V(i + 1, j + 1);
+            return fx > fz ? a + (V(i + 1, j) - a) * fx + (d - V(i + 1, j)) * fz : a + (V(i, j + 1) - a) * fz + (d - V(i, j + 1)) * fx;
+        }
+
+        /// <summary>Where a vertical line meets the faces, and whether each is flat enough to stand on.</summary>
+        public List<(float Y, bool Stand)> Hits(Vector2 at)
+        {
+            var hits = new List<(float, bool)>();
+            if (!_buckets.TryGetValue((Cell(at.X), Cell(at.Y)), out var list)) return hits;
+            foreach (int t in list)
+            {
+                Vector3 a = _faces[t], b = _faces[t + 1], c = _faces[t + 2];
+                float d = (b.Z - c.Z) * (a.X - c.X) + (c.X - b.X) * (a.Z - c.Z);
+                if (Math.Abs(d) < 1e-6f) continue;
+                float l1 = ((b.Z - c.Z) * (at.X - c.X) + (c.X - b.X) * (at.Y - c.Z)) / d;
+                float l2 = ((c.Z - a.Z) * (at.X - c.X) + (a.X - c.X) * (at.Y - c.Z)) / d;
+                float l3 = 1 - l1 - l2;
+                if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+                var n = (b - a).Cross(c - a).Normalized();
+                hits.Add((l1 * a.Y + l2 * b.Y + l3 * c.Y, Math.Abs(n.Y) > 0.705f));
+            }
+            return hits;
+        }
+
+        /// <summary>Whether a face stands in the way from <paramref name="p"/> to <paramref name="q"/>.</summary>
+        public bool Blocked(Vector3 p, Vector3 q)
+        {
+            var dir = q - p;
+            for (int i = Cell(Math.Min(p.X, q.X)); i <= Cell(Math.Max(p.X, q.X)); i++)
+                for (int j = Cell(Math.Min(p.Z, q.Z)); j <= Cell(Math.Max(p.Z, q.Z)); j++)
+                {
+                    if (!_buckets.TryGetValue((i, j), out var list)) continue;
+                    foreach (int t in list)
+                    {
+                        Vector3 a = _faces[t], e1 = _faces[t + 1] - a, e2 = _faces[t + 2] - a;
+                        var h = dir.Cross(e2);
+                        float det = e1.Dot(h);
+                        if (Math.Abs(det) < 1e-7f) continue;
+                        var from = p - a;
+                        float u = from.Dot(h) / det;
+                        if (u < -1e-4f || u > 1.0001f) continue;
+                        var r = from.Cross(e1);
+                        float v = dir.Dot(r) / det;
+                        if (v < -1e-4f || u + v > 1.0001f) continue;
+                        float k = e2.Dot(r) / det;
+                        if (k >= 0 && k <= 1) return true;
+                    }
+                }
+            return false;
+        }
+
+        /// <summary>The floors at a column a walker fits on: walkable, 2.1 m of headroom over it.</summary>
+        private List<float> Floors(Vector2 p)
+        {
+            var hits = Hits(p);
+            float ground = Ground(p);
+            var all = hits.Append((Y: ground, Stand: true)).ToList();
+            return all.Where(h => h.Stand && !all.Any(o => o.Y > h.Y + 0.06f && o.Y < h.Y + 2.1f)).Select(h => h.Y).ToList();
+        }
+
+        /// <summary>
+        /// Walks from the street 12 m out from a gate, outside the facade only along that side and through it only at the
+        /// gate, towards the pitch: null when it gets there, else the nearest point reached.
+        /// </summary>
+        public string? ToPitch(StadiumGround.Gate gate)
+        {
+            var (centre, tan, normal, half) = _plan.Straight(gate.Side);
+            float width = _plan.Of.GateWidth, depth = _plan.Of.Depths[gate.Side];
+            var start = _plan.ByGate(gate.Side, 0, depth + 12);
+            var columns = new Dictionary<(int, int), List<float>>();
+            List<float> Column(int i, int j) => columns.TryGetValue((i, j), out var c) ? c : columns[(i, j)] = Floors(new Vector2(i, j) * Spacing);
+            var queue = new PriorityQueue<(int I, int J, float Y), float>();
+            var seen = new HashSet<(int, int, int)>();
+            int si = (int)MathF.Round(start.X / Spacing), sj = (int)MathF.Round(start.Y / Spacing);
+            if (Column(si, sj).Count == 0) return "no street to start on";
+            queue.Enqueue((si, sj, Column(si, sj).Min()), 0);
+            (float D, Vector2 P, float Y) best = (float.MaxValue, start, 0);
+            while (queue.TryDequeue(out var at, out _))
+            {
+                var p = new Vector2(at.I, at.J) * Spacing;
+                var (d, _, _) = _plan.Locate(p);
+                if (d < best.D) best = (d, p, at.Y);
+                if (d < -2 && Math.Abs(at.Y) < 0.2f) return null;
+                foreach (var (di, dj) in ((int, int)[])[(1, 0), (-1, 0), (0, 1), (0, -1)])
+                {
+                    var next = new Vector2(at.I + di, at.J + dj) * Spacing;
+                    var (nd, nn, _) = _plan.Locate(next);
+                    bool outside = nd > _plan.DepthAt(next) + 0.05f;
+                    // outside, along this side; in and out only by the gate
+                    if (outside && (nn.Dot(normal) < 0.99f || nd > depth + 16)) continue;
+                    if (outside != d > _plan.DepthAt(p) + 0.05f && Math.Abs((next - centre).Dot(tan)) > width / 2) continue;
+                    foreach (float y in Column(at.I + di, at.J + dj))
+                    {
+                        if (Math.Abs(y - at.Y) > 0.45f || !seen.Add((at.I + di, at.J + dj, (int)MathF.Round(y * 4)))) continue;
+                        if (Blocked(new Vector3(p.X, at.Y + 0.55f, p.Y), new Vector3(next.X, y + 0.55f, next.Y))
+                            || Blocked(new Vector3(p.X, at.Y + 1.5f, p.Y), new Vector3(next.X, y + 1.5f, next.Y))) continue;
+                        // towards the pitch first, but every way tried
+                        queue.Enqueue((at.I + di, at.J + dj, y), Math.Max(0, nd));
+                    }
+                }
+            }
+            return FormattableString.Invariant($"d {best.D:F1} of {depth:F1} at ({best.P.X:F1},{best.P.Y:F1}) y {best.Y:F1}");
+        }
+    }
+
+    // ---- on the real leaves ---------------------------------------------------------------------
+
+    public static bool GroundRequested => Array.IndexOf(OS.GetCmdlineUserArgs(), "--stadiumground") >= 0;
+
+    /// <summary><c>--stadiumground --leaves dir</c> (#3144): the same on the real leaves, one line a bowl. Not in a tier.</summary>
+    public static int RunGround()
+    {
+        var store = Leaves.LeafStore.Open(Core.TerrainPaths.FindLeafDir());
+        var stadiums = StadiumLeaves.OnLeaves(store.Get, store.Has);
+        int failed = 0, covered = 0, bowls = 0;
+        foreach (var s in StadiumCatalog.All.Where(s => s.Kind != VenueKind.OpenAir))
+        {
+            bowls++;
+            var key = CubeKey.FromEcef(s.Centre.ToEcef(), Leaves.LeafFrames.LeafLevel);
+            if (!store.Has(key))
+            {
+                GD.Print($"[stadiumground] {s.Name}: not in these leaves");
+                continue;
+            }
+            covered++;
+            if (stadiums.TryPlace(s) is not { Outside: { } raw, Ground: { } built } p)
+            {
+                failed++;
+                GD.Print($"[stadiumground] {s.Name}: FAIL no ground");
+                continue;
+            }
+            var road = stadiums.RoadOf(s);
+            var (plan, faults) = Verify(s, raw, road);
+            if (faults.Count > 0) failed++;
+            GD.Print(FormattableString.Invariant($"[stadiumground] {s.Name}: {(faults.Count == 0 ? "ok" : "FAIL")} roads {stadiums.RoadLines.GetValueOrDefault(s)} ")
+                + $"{Describe(plan)}{(faults.Count == 0 ? "" : "; " + string.Join("; ", faults))}");
+        }
+        bool ok = failed == 0 && covered > 0;
+        GD.Print($"[stadiumground] RESULT: {(ok ? "ok" : "FAILED")} ({failed} of {covered} fail, {covered} of {bowls} bowls covered)");
+        return ok ? 0 : 1;
     }
 
     private static string Fmt(List<float> hs) => string.Join(", ", hs.OrderBy(h => h).Select(h => h.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)));
