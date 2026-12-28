@@ -48,6 +48,8 @@ public static class StopFurniture
     public const float PoleSide = 0.07f, PlateLower = 2.2f;
     /// <summary>The mode plate (square) and the name strip above it.</summary>
     public const float PlateSide = 0.42f, StripWidth = 0.66f, StripHeight = 0.15f, PlateDepth = 0.03f;
+    /// <summary>How far each flat mark stands proud of what it lies on: the z-fight check counts same-facing faces within 8 mm (#3180).</summary>
+    public const float Layer = 0.009f;
     /// <summary>The top of a stop pole's signs: its overall height.</summary>
     public const float PoleHeight = PlateLower + PlateSide + 0.03f + StripHeight;
 
@@ -67,10 +69,10 @@ public static class StopFurniture
         var p = new List<Part>();
         switch (piece)
         {
-            case StopPiece.BusPole: StopPole(p, BusPlate, White, Black); break;
-            case StopPiece.PostAutoPole: StopPole(p, PostAutoPlate, White, Black); break;
-            case StopPiece.TramPole: StopPole(p, TramPlate, White, Black); break;
-            case StopPiece.RailPole: StopPole(p, RailPlate, SbbBlue, White); break;
+            case StopPiece.BusPole: StopPole(p, BusPlate, StopGreen, White, Black); break;
+            case StopPiece.PostAutoPole: StopPole(p, PostAutoPlate, Yellow, White, Black); break;
+            case StopPiece.TramPole: StopPole(p, TramPlate, StopGreen, White, Black); break;
+            case StopPiece.RailPole: StopPole(p, RailPlate, Black, SbbBlue, White); break;
             case StopPiece.TimetableCase:
                 p.Add(new(new Vector3(-0.17f, 0.6f, 0), new Vector3(0.05f, 1.2f, 0.05f), Pole));
                 p.Add(new(new Vector3(0.17f, 0.6f, 0), new Vector3(0.05f, 1.2f, 0.05f), Pole));
@@ -91,11 +93,11 @@ public static class StopFurniture
     /// A stop pole: the pole up to <see cref="PlateLower"/>, the mode plate on its top, the name strip over it (its letters
     /// as bars, both faces), the timetable case on the road face at eye height.
     /// </summary>
-    private static void StopPole(List<Part> p, Action<List<Part>, Vector3, float> plate, Color strip, Color ink)
+    private static void StopPole(List<Part> p, Action<List<Part>, Vector3, float> plate, Color edge, Color strip, Color ink)
     {
         p.Add(new(new Vector3(0, PlateLower * 0.5f, 0), new Vector3(PoleSide, PlateLower, PoleSide), Pole));
         var centre = new Vector3(0, PlateLower + PlateSide * 0.5f, 0);
-        p.Add(new(centre, new Vector3(PlateSide, PlateSide, PlateDepth), Frame));   // the plate's body, its edge
+        p.Add(new(centre, new Vector3(PlateSide, PlateSide, PlateDepth), edge));   // the plate's body, its edge round the field
         foreach (float side in (ReadOnlySpan<float>)[1f, -1f]) plate(p, centre, side);
 
         // a short neck, then the name strip
@@ -113,72 +115,68 @@ public static class StopFurniture
         Case(p, new Vector3(0, 1.45f, PoleSide * 0.5f + 0.03f), facing: 1);
     }
 
-    /// <summary>A flat mark on a plate's face (<paramref name="side"/> +1 the road face, -1 the back), 4 mm proud of it.</summary>
+    /// <summary>A flat mark on a plate's face (<paramref name="side"/> +1 the road face, -1 the back), one <see cref="Layer"/> proud of it.</summary>
     private static Part Ink(Vector3 at, float w, float h, float side, Color c) =>
-        new(new Vector3(at.X * side, at.Y, side * (PlateDepth * 0.5f + 0.006f)), new Vector3(w, h, 0.004f), c);
+        new(new Vector3(at.X * side, at.Y, side * (PlateDepth * 0.5f + Layer * 0.5f)), new Vector3(w, h, Layer), c);
 
-    /// <summary>A mark one layer over <see cref="Ink"/> (a field on a field), 4 mm further out.</summary>
+    /// <summary>A mark one layer over <see cref="Ink"/> (a sign on its field).</summary>
     private static Part Ink2(Vector3 at, float w, float h, float side, Color c) =>
-        new(new Vector3(at.X * side, at.Y, side * (PlateDepth * 0.5f + 0.011f)), new Vector3(w, h, 0.004f), c);
+        new(new Vector3(at.X * side, at.Y, side * (PlateDepth * 0.5f + Layer * 1.5f)), new Vector3(w, h, Layer), c);
 
     private static Part Ink3(Vector3 at, float w, float h, float side, Color c) =>
-        new(new Vector3(at.X * side, at.Y, side * (PlateDepth * 0.5f + 0.016f)), new Vector3(w, h, 0.004f), c);
+        new(new Vector3(at.X * side, at.Y, side * (PlateDepth * 0.5f + Layer * 2.5f)), new Vector3(w, h, Layer), c);
 
     /// <summary>The town bus stop: a yellow field in a green edge, a green "H".</summary>
     private static void BusPlate(List<Part> p, Vector3 c, float side)
     {
-        p.Add(Ink(c, PlateSide - 0.01f, PlateSide - 0.01f, side, StopGreen));
-        p.Add(Ink2(c, PlateSide - 0.06f, PlateSide - 0.06f, side, Yellow));
-        p.Add(Ink3(c + new Vector3(-0.08f, 0, 0), 0.05f, 0.24f, side, StopGreen));
-        p.Add(Ink3(c + new Vector3(0.08f, 0, 0), 0.05f, 0.24f, side, StopGreen));
-        p.Add(Ink3(c, 0.11f, 0.045f, side, StopGreen));
+        p.Add(Ink(c, PlateSide - 0.06f, PlateSide - 0.06f, side, Yellow));
+        p.Add(Ink2(c + new Vector3(-0.08f, 0, 0), 0.05f, 0.24f, side, StopGreen));
+        p.Add(Ink2(c + new Vector3(0.08f, 0, 0), 0.05f, 0.24f, side, StopGreen));
+        p.Add(Ink2(c, 0.11f, 0.045f, side, StopGreen));
     }
 
     /// <summary>The PostAuto stop: a yellow field, the black post horn (its bell, the tube's loop, the mouthpiece).</summary>
     private static void PostAutoPlate(List<Part> p, Vector3 c, float side)
     {
-        p.Add(Ink(c, PlateSide - 0.01f, PlateSide - 0.01f, side, Yellow));
-        p.Add(Ink2(c + new Vector3(-0.07f, 0, 0), 0.17f, 0.04f, side, Black));    // the tube
-        p.Add(Ink2(c + new Vector3(0.045f, 0, 0), 0.05f, 0.13f, side, Black));    // the bell's throat
-        p.Add(Ink2(c + new Vector3(0.115f, 0, 0), 0.08f, 0.21f, side, Black));    // the bell's mouth
-        p.Add(Ink2(c + new Vector3(-0.07f, 0.06f, 0), 0.12f, 0.025f, side, Black)); // the loop over the tube
-        p.Add(Ink2(c + new Vector3(-0.145f, 0.03f, 0), 0.025f, 0.085f, side, Black));
+        p.Add(Ink(c + new Vector3(-0.07f, 0, 0), 0.17f, 0.04f, side, Black));    // the tube
+        p.Add(Ink(c + new Vector3(0.045f, 0, 0), 0.05f, 0.13f, side, Black));    // the bell's throat
+        p.Add(Ink(c + new Vector3(0.115f, 0, 0), 0.08f, 0.21f, side, Black));    // the bell's mouth
+        p.Add(Ink(c + new Vector3(-0.07f, 0.06f, 0), 0.12f, 0.025f, side, Black)); // the loop over the tube
+        p.Add(Ink(c + new Vector3(-0.145f, 0.03f, 0), 0.025f, 0.085f, side, Black));
     }
 
     /// <summary>The tram stop (#1057's plate): a white field in a green edge, a blue tram with its pantograph.</summary>
     private static void TramPlate(List<Part> p, Vector3 c, float side)
     {
-        p.Add(Ink(c, PlateSide - 0.01f, PlateSide - 0.01f, side, StopGreen));
-        p.Add(Ink2(c, PlateSide - 0.06f, PlateSide - 0.06f, side, White));
-        p.Add(Ink3(c + new Vector3(0, -0.02f, 0), 0.26f, 0.15f, side, TramBlue));    // the body
-        p.Add(Ink3(c + new Vector3(0, 0.08f, 0), 0.02f, 0.05f, side, TramBlue));     // the pantograph
-        p.Add(Ink3(c + new Vector3(0, 0.115f, 0), 0.14f, 0.02f, side, TramBlue));    // its bow
-        p.Add(Ink3(c + new Vector3(-0.08f, -0.115f, 0), 0.05f, 0.035f, side, TramBlue));
-        p.Add(Ink3(c + new Vector3(0.08f, -0.115f, 0), 0.05f, 0.035f, side, TramBlue));
+        p.Add(Ink(c, PlateSide - 0.06f, PlateSide - 0.06f, side, White));
+        p.Add(Ink2(c + new Vector3(0, -0.02f, 0), 0.26f, 0.15f, side, TramBlue));    // the body
+        p.Add(Ink2(c + new Vector3(0, 0.08f, 0), 0.02f, 0.05f, side, TramBlue));     // the pantograph
+        p.Add(Ink2(c + new Vector3(0, 0.115f, 0), 0.14f, 0.02f, side, TramBlue));    // its bow
+        p.Add(Ink2(c + new Vector3(-0.08f, -0.115f, 0), 0.05f, 0.035f, side, TramBlue));
+        p.Add(Ink2(c + new Vector3(0.08f, -0.115f, 0), 0.05f, 0.035f, side, TramBlue));
         foreach (float x in (ReadOnlySpan<float>)[-0.08f, 0f, 0.08f])                 // the windows, white over the blue
-            p.Add(new(new Vector3(x * side, c.Y + 0.01f, side * (PlateDepth * 0.5f + 0.021f)), new Vector3(0.05f, 0.05f, 0.004f), White));
+            p.Add(Ink3(c + new Vector3(x, 0.01f, 0), 0.05f, 0.05f, side, White));
     }
 
     /// <summary>A rail halt: a white field in a black edge, the black train's front (windscreen white).</summary>
     private static void RailPlate(List<Part> p, Vector3 c, float side)
     {
-        p.Add(Ink(c, PlateSide - 0.01f, PlateSide - 0.01f, side, Black));
-        p.Add(Ink2(c, PlateSide - 0.05f, PlateSide - 0.05f, side, White));
-        p.Add(Ink3(c + new Vector3(0, 0.01f, 0), 0.2f, 0.24f, side, Black));
-        p.Add(new(new Vector3(0, c.Y + 0.06f, side * (PlateDepth * 0.5f + 0.021f)), new Vector3(0.15f, 0.07f, 0.004f), White));
-        p.Add(Ink3(c + new Vector3(-0.06f, -0.14f, 0), 0.03f, 0.04f, side, Black));
-        p.Add(Ink3(c + new Vector3(0.06f, -0.14f, 0), 0.03f, 0.04f, side, Black));
+        p.Add(Ink(c, PlateSide - 0.05f, PlateSide - 0.05f, side, White));
+        p.Add(Ink2(c + new Vector3(0, 0.01f, 0), 0.2f, 0.24f, side, Black));
+        p.Add(Ink3(c + new Vector3(0, 0.06f, 0), 0.15f, 0.07f, side, White));
+        p.Add(Ink2(c + new Vector3(-0.06f, -0.14f, 0), 0.03f, 0.04f, side, Black));
+        p.Add(Ink2(c + new Vector3(0.06f, -0.14f, 0), 0.03f, 0.04f, side, Black));
     }
 
     /// <summary>The timetable case: a dark frame, the printed sheet behind its glass, facing +Z (or -Z with <paramref name="facing"/> -1).</summary>
     private static void Case(List<Part> p, Vector3 at, float facing)
     {
         p.Add(new(at, new Vector3(0.42f, 0.6f, 0.05f), Frame));
-        p.Add(new(at + new Vector3(0, 0, facing * 0.027f), new Vector3(0.36f, 0.52f, 0.004f), Paper));
+        p.Add(new(at + new Vector3(0, 0, facing * (0.025f + Layer * 0.5f)), new Vector3(0.36f, 0.52f, Layer), Paper));
         // the sheet's columns of times, and its header
-        p.Add(new(at + new Vector3(0, 0.2f, facing * 0.031f), new Vector3(0.30f, 0.05f, 0.004f), Black));
+        p.Add(new(at + new Vector3(0, 0.2f, facing * (0.025f + Layer * 1.5f)), new Vector3(0.30f, 0.05f, Layer), Black));
         foreach (float x in (ReadOnlySpan<float>)[-0.1f, 0f, 0.1f])
-            p.Add(new(at + new Vector3(x, -0.05f, facing * 0.031f), new Vector3(0.05f, 0.34f, 0.004f), Steel));
+            p.Add(new(at + new Vector3(x, -0.05f, facing * (0.025f + Layer * 1.5f)), new Vector3(0.05f, 0.34f, Layer), Steel));
     }
 
     // ---- shelters -------------------------------------------------------------------------------
@@ -207,11 +205,11 @@ public static class StopFurniture
         p.Add(new(new Vector3(0, h + 0.06f, 0.1f), new Vector3(w + 0.3f, 0.12f, d + 0.3f), Frame));
         p.Add(new(new Vector3(0, h + 0.13f, 0.1f), new Vector3(w + 0.2f, 0.02f, d + 0.2f), Steel));
 
-        // the walls: a sill and a head rail along each, the glass between them
+        // the walls: a sill and a head rail along each, 1 cm inside the posts' faces, the glass between them
         const float sill = 0.12f, pane0 = 0.15f;
         float pane1 = h - 0.08f;
-        Wall(p, new Vector3(0, 0, back + 0.03f), Vector3.Right, w - Post * 2, sill, pane0, pane1);
-        foreach (float x in (ReadOnlySpan<float>)[-w * 0.5f + 0.03f, w * 0.5f - 0.03f])
+        Wall(p, new Vector3(0, 0, back + 0.04f), Vector3.Right, w - Post * 2, sill, pane0, pane1);
+        foreach (float x in (ReadOnlySpan<float>)[-w * 0.5f + 0.04f, w * 0.5f - 0.04f])
             Wall(p, new Vector3(x, 0, back + d * 0.4f), Vector3.Back, d * 0.8f - Post, sill, pane0, pane1);
 
         // the bench along the back wall, the timetable on the inside of the left wall, facing in
@@ -221,7 +219,7 @@ public static class StopFurniture
             // a busy stop's map case on the back wall's middle bay, beside the bench
             p.Add(new(new Vector3(-w * 0.5f + 0.75f, 1.45f, back + 0.08f), new Vector3(1.0f, 1.3f, 0.05f), Frame));
         if (bays > 1)
-            p.Add(new(new Vector3(-w * 0.5f + 0.75f, 1.45f, back + 0.107f), new Vector3(0.92f, 1.2f, 0.004f), Paper));
+            p.Add(new(new Vector3(-w * 0.5f + 0.75f, 1.45f, back + 0.105f + Layer * 0.5f), new Vector3(0.92f, 1.2f, Layer), Paper));
     }
 
     /// <summary>A wall's sill and head rail along <paramref name="along"/> centred on <paramref name="at"/>, the pane between.</summary>
@@ -239,10 +237,10 @@ public static class StopFurniture
     {
         if (!sideways) { Case(p, at, facing); return; }
         p.Add(new(at, new Vector3(0.05f, 0.6f, 0.42f), Frame));
-        p.Add(new(at + new Vector3(facing * 0.027f, 0, 0), new Vector3(0.004f, 0.52f, 0.36f), Paper));
-        p.Add(new(at + new Vector3(facing * 0.031f, 0.2f, 0), new Vector3(0.004f, 0.05f, 0.30f), Black));
+        p.Add(new(at + new Vector3(facing * (0.025f + Layer * 0.5f), 0, 0), new Vector3(Layer, 0.52f, 0.36f), Paper));
+        p.Add(new(at + new Vector3(facing * (0.025f + Layer * 1.5f), 0.2f, 0), new Vector3(Layer, 0.05f, 0.30f), Black));
         foreach (float z in (ReadOnlySpan<float>)[-0.1f, 0f, 0.1f])
-            p.Add(new(at + new Vector3(facing * 0.031f, -0.05f, z), new Vector3(0.004f, 0.34f, 0.05f), Steel));
+            p.Add(new(at + new Vector3(facing * (0.025f + Layer * 1.5f), -0.05f, z), new Vector3(Layer, 0.34f, 0.05f), Steel));
     }
 
     private const float WoodWidth = 3.2f, WoodDepth = 1.8f, WoodFront = 2.45f, WoodBack = 2.1f;
@@ -254,7 +252,7 @@ public static class StopFurniture
     private static void WoodShelter(List<Part> p)
     {
         float w = WoodWidth, d = WoodDepth, back = -d * 0.5f, front = d * 0.5f;
-        p.Add(new(new Vector3(0, 0.04f, 0), new Vector3(w, 0.08f, d), Concrete));
+        p.Add(new(new Vector3(0, 0.04f, 0), new Vector3(w + 0.04f, 0.08f, d + 0.04f), Concrete));   // 2 cm past the posts' faces
         const float post = 0.12f;
         foreach (float x in (ReadOnlySpan<float>)[-w * 0.5f + post * 0.5f, w * 0.5f - post * 0.5f])
         {
@@ -310,7 +308,7 @@ public static class StopFurniture
         p.Add(new(new Vector3(0, 0.5f, -0.18f), new Vector3(0.06f, 1.0f, 0.06f), Pole));
         p.Add(new(new Vector3(0, 0.65f, 0), new Vector3(0.36f, 0.5f, 0.3f), BinGreen));
         p.Add(new(new Vector3(0, 0.915f, 0), new Vector3(0.38f, 0.03f, 0.32f), Steel));
-        p.Add(new(new Vector3(0, 0.82f, 0.152f), new Vector3(0.24f, 0.06f, 0.004f), Black));
+        p.Add(new(new Vector3(0, 0.82f, 0.15f + Layer * 0.5f), new Vector3(0.24f, 0.06f, Layer), Black));
     }
 
     // ---- the meshes -----------------------------------------------------------------------------
