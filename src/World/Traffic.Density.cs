@@ -51,7 +51,6 @@ public partial class Traffic
         double fill = 0, sight = 0, road = 0;
         float reach = CarSpawnMax + PieceLength;
         bool town = InTown;   // the last cut's factor: a place changes slowly
-        if (town) { _streetsAt = double.MinValue; RefreshStreets(); }
         foreach (var e in _roads.Edges)
         {
             float w = CarWeight(e);
@@ -71,7 +70,6 @@ public partial class Traffic
                 double weight = w * (b - a);
                 // in a town nothing spawns past TownReach: the cars gather round the players (#2717)
                 if (town && near > TownReach) continue;
-                if (town) weight *= StreetFeed(p);
                 fill += weight * TownWeight(town, near); _fillSum.Add(fill); _fillAt.Add(_pieces.Count - 1);
                 // out of sight: past CarSpawnMin in a village; in a town anywhere past arm's reach, the nearer the likelier,
                 // and each spot is checked hidden when drawn (PieceSpot)

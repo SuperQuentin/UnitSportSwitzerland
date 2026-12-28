@@ -78,6 +78,36 @@ public partial class Traffic
         foreach (var v in _passGone) _passes.Remove(v);
     }
 
+    private bool _dumped;
+    private readonly List<Vehicle> _standing = new();
+    private readonly HashSet<Vehicle> _atRed = new();
+    private int _noReasonMax;
+
+    /// <summary>Once, at 170 s (#2717, --carcount): the roads, the street line and every car within 150 m, relative to the focus
+    /// (east, north), for a plan of where the cars stand and why.</summary>
+    private void DumpRound(Vector3 focus)
+    {
+        if (_roads is null) return;
+        var f = MathX.Flat(focus);
+        var sb = new System.Text.StringBuilder();
+        foreach (var e in _roads.Edges)
+        {
+            if (!NearAny(e, 200f)) continue;
+            sb.Clear();
+            sb.Append($"[traffic-dump] road {e.Class} {(e.Path is null ? "way" : "path")} {CarWeight(e):F1}:");
+            foreach (var q in e.Points) sb.Append(System.FormattableString.Invariant($" {q.X - f.X:F1},{-(q.Z - f.Z):F1}"));
+            GD.Print(sb.ToString());
+        }
+        if (StreetLine(focus, out var at, out var along))
+            GD.Print(System.FormattableString.Invariant($"[traffic-dump] street {at.X - f.X:F1},{-(at.Z - f.Z):F1} along {along.X:F2},{-along.Z:F2}"));
+        foreach (var v in _cars)
+        {
+            var (head, dir) = v.Route.At(0);
+            if (MathX.Flat(head - focus).Length() > 150f) continue;
+            GD.Print(System.FormattableString.Invariant($"[traffic-dump] car {head.X - f.X:F1},{-(head.Z - f.Z):F1} dir {dir.X:F2},{-dir.Z:F2} speed {v.Speed:F1} stuck {v.Stuck:F0} {v.Route.Edge.Class} {(v.Route.Edge.Path is null ? "way" : "path")} red {v.AtRed} queued {v.Queued} gap {v.GapWaiting}/{v.GapHeld} room {v.RoomHeld} narrow {v.NarrowHeld} hold {v.Holding} yield {v.Yield} age {_now - v.SpawnedAt:F0}"));
+        }
+    }
+
     private void PrintCarCount(Vector3 focus)
     {
         if (!CarCountOn) return;
@@ -91,18 +121,40 @@ public partial class Traffic
             _onStreetAt = GameClock.Now + 2.0;
             int n = OnStreet(focus);
             if (n >= 0) _onStreet[_onStreetN++ % _onStreet.Length] = n;
-            int standing = 0;
+            // standing within 150 m, and of them the ones with no red light ahead (#2717: a queue at a red is right in a town;
+            // one for a gap, room or stuck is not): at a red, or queued within 15 m (head to head) behind one that is, back along the queue
+            _standing.Clear(); _atRed.Clear();
             foreach (var v in _cars)
-                if (v.Speed < 0.5f && MathX.Flat(v.Head - focus).Length() <= 150f) standing++;
+                if (v.Speed < 0.5f && MathX.Flat(v.Head - focus).Length() <= 150f)
+                {
+                    _standing.Add(v);
+                    if (v.AtRed || v.TurningOnRed) _atRed.Add(v);
+                }
+            for (bool grew = true; grew;)
+            {
+                grew = false;
+                foreach (var v in _standing)
+                {
+                    if (!v.Queued || _atRed.Contains(v)) continue;
+                    var (head, dir) = v.Route.At(0);
+                    foreach (var r in _atRed)
+                    {
+                        var off = MathX.Flat(r.Head - head);
+                        if (off.Length() <= 15f && off.Dot(MathX.Flat(dir)) > 0f) { _atRed.Add(v); grew = true; break; }
+                    }
+                }
+            }
+            int standing = _standing.Count, noReason = standing - _atRed.Count;
             _samples++;
-            if (standing > QueueCount) _queueSamples++;
+            if (noReason > QueueCount) _queueSamples++;
             _standingMax = Math.Max(_standingMax, standing);
+            _noReasonMax = Math.Max(_noReasonMax, noReason);
         }
         if (GameClock.Now >= _minuteAt)
         {
             if (_minuteAt > 0)
-                GD.Print($"[traffic] in the last minute: {CountMinute()}, {_queueSamples} of {_samples} looks with more than {QueueCount} cars standing within 150 m (at most {_standingMax}), {_circling} cars past a third time within {CircleWindow:F0} s");
-            _queueSamples = _samples = _standingMax = _circling = 0;
+                GD.Print($"[traffic] in the last minute: {CountMinute()}, {_queueSamples} of {_samples} looks with more than {QueueCount} cars standing within 150 m with no red ahead (at most {_noReasonMax}; standing at all at most {_standingMax}), {_circling} cars past a third time within {CircleWindow:F0} s");
+            _queueSamples = _samples = _standingMax = _noReasonMax = _circling = 0;
             _minuteAt = GameClock.Now + 60.0;
         }
         if (GameClock.Now < _carCountAt) return;
@@ -121,6 +173,7 @@ public partial class Traffic
             if (d <= 300f) mid++;
         }
         GD.Print($"[traffic] cars round the view at {GameClock.Now:F0} s: {near} within 100 m, {near150} within 150 m ({moving150} moving), {mid} within 300 m, {street} on the street (median {median} over {have * 2} s), {_cars.Count} in all{CountTown()}");
+        if (!_dumped && GameClock.Now >= 170.0) { _dumped = true; DumpRound(focus); }
     }
 
     // ---- the branch's own part (#2717): the base tree's copy has these two as stubs ----

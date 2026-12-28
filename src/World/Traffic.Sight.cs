@@ -158,26 +158,6 @@ public partial class Traffic
         return 1f + HomingPull * Math.Max(0f, toward);
     }
 
-    /// <summary>In a town a spawn spot this near (m) a player's street, beside it within <see cref="StreetReach"/>, weighs
-    /// <see cref="StreetFeedWeight"/> times more (#2717): a car starting there is a few seconds from the street, where
-    /// <see cref="StreetPull"/> turns it in.</summary>
-    private const float StreetFeedNear = 100f;
-
-    private const float StreetFeedWeight = 4f;
-
-    /// <summary>The spawn weight of a spot at <paramref name="p"/> for the players' streets (<see cref="StreetFeedNear"/>).</summary>
-    private float StreetFeed(Vector3 p)
-    {
-        var q = MathX.Flat(p);
-        foreach (var (sAt, sAlong) in _streets)
-        {
-            var off = q - sAt;
-            float ahead = off.Dot(sAlong);
-            if (Mathf.Abs(ahead) <= StreetReach && (off - sAlong * ahead).Length() <= StreetFeedNear) return StreetFeedWeight;
-        }
-        return 1f;
-    }
-
     private readonly List<(Vector3 At, Vector3 Along)> _streets = new();
     private double _streetsAt = double.MinValue;
 
@@ -192,18 +172,20 @@ public partial class Traffic
     }
 
     /// <summary>
-    /// The street <paramref name="focus"/> stands on (#2717): the nearest point of a car road within 25 m, flat, and the road's
-    /// way there. False off any road.
+    /// The street <paramref name="focus"/> stands on (#2717): of the car roads within 20 m, the one with the most road along its
+    /// line (within 12 m of it and 150 m ahead or behind), so at a junction the long street and not a side street or a turn
+    /// lane; its nearest point, flat, and its way there. False off any road.
     /// </summary>
     private bool StreetLine(Vector3 focus, out Vector3 at, out Vector3 along)
     {
         at = along = default;
         if (_roads is null) return false;
         var f = MathX.Flat(focus);
-        float best = 25f;
+        _lineCands.Clear();
         foreach (var e in _roads.Edges)
         {
             if (CarWeight(e) <= 0f || e.Path is not null) continue;
+            float best = 20f; Vector3 bAt = default, bAlong = default;
             for (int k = 1; k < e.Points.Length; k++)
             {
                 var a = MathX.Flat(e.Points[k - 1]); var b = MathX.Flat(e.Points[k]);
@@ -211,11 +193,33 @@ public partial class Traffic
                 if (len2 < 0.01f || (a - f).Length() > 600f) continue;
                 float t = Mathf.Clamp((f - a).Dot(ab) / len2, 0f, 1f);
                 float d = (a + ab * t - f).Length();
-                if (d < best) (best, at, along) = (d, a + ab * t, ab.Normalized());
+                if (d < best) (best, bAt, bAlong) = (d, a + ab * t, ab.Normalized());
             }
+            if (best < 20f) _lineCands.Add((bAt, bAlong));
         }
-        return best < 25f;
+        float most = -1f;
+        foreach (var (cAt, cAlong) in _lineCands)
+        {
+            float road = 0f;
+            foreach (var e in _roads.Edges)
+            {
+                if (CarWeight(e) <= 0f || e.Path is not null) continue;
+                for (int k = 1; k < e.Points.Length; k++)
+                {
+                    var a = MathX.Flat(e.Points[k - 1]); var b = MathX.Flat(e.Points[k]);
+                    var ab = b - a; float len = ab.Length();
+                    if (len < 0.1f || (a - cAt).Length() > 400f || Mathf.Abs(ab.Dot(cAlong)) < 0.9f * len) continue;
+                    var m = (a + b) * 0.5f - cAt;
+                    float ahead = m.Dot(cAlong);
+                    if (Mathf.Abs(ahead) <= 150f && (m - cAlong * ahead).Length() <= 12f) road += len;
+                }
+            }
+            if (road > most) (most, at, along) = (road, cAt, cAlong);
+        }
+        return most >= 0f;
     }
+
+    private readonly List<(Vector3 At, Vector3 Along)> _lineCands = new();
 
     /// <summary>The far end of a way out of a junction (#2717, <see cref="Homing"/>): past a junction path, the road after it.</summary>
     private Vector3 FarEnd((LaneEdge Edge, bool Forward) o)
