@@ -419,7 +419,7 @@ public sealed class JunctionPlan
         }
         if (Core is { } core)
         {
-            sb.Append(inv, $"  core: area {core.Area:F0} m2 (today: cap {OldArea:F0} m2, with its ribbons to the new mouths {OldAreaToMouths:F0} m2), kerbs not tangent {core.KerbsNotTangent}, connectors outside {core.ConnectorsOutside}\n");
+            sb.Append(inv, $"  core: area {core.Area:F0} m2 (today: cap {OldArea:F0} m2, with its ribbons to the new mouths {OldAreaToMouths:F0} m2), kerbs not tangent {core.KerbsNotTangent}, connectors outside {core.ConnectorsOutside}, simple {core.Simple}{(core.Refused is { } why ? $", refused: {why}" : "")}{(core.AsLaid ? ", as laid" : "")}\n");
             foreach (var m in core.Mouths)
             {
                 sb.Append(inv, $"    mouth arm {m.Arm}: {m.Station:F1} m out{(Arms.First(a => a.Arm == m.Arm) is { } am ? (am.Internal && core.ArmsAtReach.Contains(am.Arm) ? " (internal: cores overlap)" : am.Reach < 1e9 ? $" (reach {am.Reach:F1} m)" : "") : "")}");
