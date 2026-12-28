@@ -994,7 +994,7 @@ public static partial class TileRewriter
     /// exit to this pocket, the pocket opening out of the hatch over <see cref="TurnEntry"/>. A pocket no size fits is dropped
     /// ("street too short"), unless OSM's lanes ask for it: then its shortest size, however long the street.
     /// </summary>
-    private static void Lengths(JunctionPlan jp, Func<ArmPlan, ArmPlan?> far)
+    public static void Lengths(JunctionPlan jp, Func<ArmPlan, ArmPlan?> far)
     {
         foreach (var a in jp.Arms)
         {
@@ -1013,8 +1013,12 @@ public static partial class TileRewriter
                 double merged = Math.Min(inner.Sizes[0].Storage, a.Length - TurnEntry - TurnMinHatch);
                 if (inners.Count == 0 && exitBeyond && merged >= inner.Sizes[^1].Storage)
                 {
-                    // one strip mouth to mouth (2+1 kept): no taper, the pocket opens out of the exit's hatch
+                    // one strip mouth to mouth (2+1 kept): no taper, the pocket opens out of the exit's hatch; the rule's shorter
+                    // storages after it, so that the fit shortens it before it drops it (#3157: a street run on to 64 m wanted 40 m,
+                    // the room narrowed at 30 m, and with one size to try the pocket was dropped)
                     inners.Add((0, merged));
+                    foreach (var z in inner.Sizes)
+                        if (z.Storage < merged) inners.Add((0, z.Storage));
                     a.MergedWith = other;
                     a.Steps.Add(FormattableString.Invariant($"merged with the exit beyond (#325), storage {merged:F0} m"));
                 }
