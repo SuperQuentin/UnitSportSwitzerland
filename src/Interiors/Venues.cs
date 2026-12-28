@@ -300,6 +300,8 @@ public static class Venues
 
     private static Index Load()
     {
+        // --no-venues: the world without them, to compare pictures and frame times (#3236); server and clients alike
+        if (Core.CmdArgs.Has("--no-venues")) return new Index(new List<VenueRecord>());
         try
         {
             using var s = typeof(Venues).Assembly.GetManifestResourceStream(ResourceName);

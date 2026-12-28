@@ -7,6 +7,7 @@
 # world (TEST_WORLD=fun: Pixel Paradise's air hockey and claw machine, no real tiles):
 #   GODOT=<exe> CHUNKS=D:/UnitSportSwitzerland/terrain_chunks [GAME=DartBoard] [PORT=] tools/tablenetcheck.sh
 #   GODOT=<exe> CHUNKS=... GAME=TableFootball VENUE="Billard Bluff" ORIGIN=2501000,1117000 AT=2501440,1117640 tools/tablenetcheck.sh
+#   ... LEAVES=D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube ... the same on the Earth's leaves
 #   GODOT=<exe> TEST_WORLD=fun GAME=ClawMachine VENUE="Pixel Paradise" tools/tablenetcheck.sh    output in test_output/tablenet_*.log
 . "$(dirname "$0")/lib/twoclient.sh" tablenet
 PORT=${PORT:-7955}
@@ -20,7 +21,10 @@ else
   ORIGIN=${ORIGIN:-2510000,1140000}
   # BowlinGland's side door on the lanes' wall (its main door reads as one with no doorway)
   SERVER_ARGS=(--chunks "$CHUNKS" --origin "$ORIGIN")
-  WORLD=(--chunks "$CHUNKS" --origin "$ORIGIN" --traffic 0 --at "${AT:-2510427,1140980}" --tablegame "$GAME")
+  # LEAVES=<dir>: the same place on the Earth's leaves, server and clients (#3236)
+  EARTH=(); [ -n "${LEAVES:-}" ] && EARTH=(--frame earth --leaves "$LEAVES")
+  SERVER_ARGS+=(${EARTH[@]+"${EARTH[@]}"})
+  WORLD=(${EARTH[@]+"${EARTH[@]}"} --chunks "$CHUNKS" --origin "$ORIGIN" --traffic 0 --at "${AT:-2510427,1140980}" --tablegame "$GAME")
 fi
 rm -f "$OUT"/tablenet_A.log "$OUT"/tablenet_B.log
 tc_server 1200 150 "$OUT/tablenet_server.log" --server --port $PORT "${SERVER_ARGS[@]}"
