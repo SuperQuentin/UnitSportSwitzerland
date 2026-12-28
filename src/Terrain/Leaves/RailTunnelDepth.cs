@@ -26,7 +26,7 @@ public sealed class RailTunnelDepth(Func<CubeKey, RoadTile?> roads, Func<CubeKey
     public const double Most = 7;
     /// <summary>How far a place's need is felt, m.</summary>
     public const double Reach = Most / Grade;
-    private const double Step = 4, Beside = 5, Under = 1, Over = 1.5, Touch = 0.6;
+    private const double Step = 4, Beside = 5, Under = 1, Over = 1.5, WireOver = 9, Touch = 0.6;
 
     private readonly record struct Need(EcefPos At, double Down);
     private readonly record struct Track(EcefPos A, EcefPos B);
@@ -55,6 +55,17 @@ public sealed class RailTunnelDepth(Func<CubeKey, RoadTile?> roads, Func<CubeKey
         var copy = LeafRoads.Decode(LeafRoads.Encode(tile));
         copy.Profile = tile.Profile;
         LeafRecords.Map(copy, field);
+        // the wires hang higher over the track than what is known to be its own by its height
+        for (int i = 0; i < copy.CatenarySupports.Count; i++)
+        {
+            var (was, c) = (tile.CatenarySupports[i], copy.CatenarySupports[i]);
+            c.WireY = was.WireY - (float)field.Wire(was.AX, was.WireY, was.AZ);
+        }
+        for (int i = 0; i < copy.CatenaryWires.Count; i++)
+        {
+            var (was, now) = (tile.CatenaryWires[i].Points, copy.CatenaryWires[i].Points);
+            for (int k = 0; k + 2 < was.Length; k += 3) now[k + 1] = was[k + 1] - (float)field.Wire(was[k], was[k + 1], was[k + 2]);
+        }
         return copy;
     }
 
@@ -229,13 +240,16 @@ public sealed class RailTunnelDepth(Func<CubeKey, RoadTile?> roads, Func<CubeKey
         }
 
         /// <summary>Whether a point lies on or beside a track in a tunnel, at its height.</summary>
-        private bool OnTrack(double x, double y, double z)
+        private bool OnTrack(double x, double y, double z, double over = Over)
         {
             if (!_tracks.TryGetValue((Cell(x), Cell(z)), out var here)) return false;
             foreach (var (ax, ay, az, bx, by, bz) in here)
-                if (Foot(ax, az, bx, bz, x, z) is var (far, t) && far < Beside && y - (ay + (by - ay) * t) is > -Under and < Over) return true;
+                if (Foot(ax, az, bx, bz, x, z) is var (far, t) && far < Beside && y - (ay + (by - ay) * t) is var up && up > -Under && up < over) return true;
             return false;
         }
+
+        /// <summary>How much lower a wire over a tunnel's track hangs.</summary>
+        public double Wire(double x, double y, double z) => OnTrack(x, y, z, WireOver) ? Down(x, z) : 0;
 
         public (float X, float Y, float Z) Point(float x, float y, float z) =>
             OnTrack(x, y, z) ? (x, (float)(y - Down(x, z)), z) : (x, y, z);

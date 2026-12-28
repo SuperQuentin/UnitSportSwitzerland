@@ -43,7 +43,7 @@ public sealed class CatenarySupport
     public float BZ { get; init; }
     public bool BWall { get; init; }
     /// <summary>The contact wire's height (tile-local y) at this support.</summary>
-    public float WireY { get; init; }
+    public float WireY { get; set; }
     /// <summary>Where the contact wires pass, x and z per track.</summary>
     public required float[] Over { get; set; }
 }

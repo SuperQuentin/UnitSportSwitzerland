@@ -13,7 +13,8 @@ traffic's graph, stations, signals and masts all read those roads, on the server
   tunnel has to be loaded.
 - **A mouth** is a tunnel's end that meets a track outside. An end that meets nothing (a gap in the data) is none.
 - **A platform** goes down as a whole, as deep as the deepest place along it, with the track beside it; two that share a track agree. One at a mouth keeps its height.
-- What is within 5 m of a tunnel's track and at its height (1 m under to 1.5 m over) goes down with it; a street over it stays.
+- What is within 5 m of a tunnel's track and at its height (1 m under to 1.5 m over) goes down with it, and a contact wire up to 9 m over it; a street and its signs over it stay.
+  Counted at Geneva and Zurich: 60 signals, 13 stations, 46 switches and 235 platform points by a tunnel's track, none more than 6 cm apart from it after.
 
 Tube over the ground, before and after (each track counts, every 2 m, the ground without the roads' blend):
 
