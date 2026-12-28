@@ -226,7 +226,9 @@ public class TerminalPlanTests
         var belts = plan.Links.Where(l => l.Kind == LinkKind.Travelator).ToList();
         Assert.True(belts.Count >= 4);
         Assert.Equal(0, belts.Count % 2);
-        foreach (var pair in belts.Chunk(2)) Assert.True(pair[0].Frame.AxisZ.Dot(pair[1].Frame.AxisZ) < -0.99f);
+        // one each way, but under the gates, where everybody leaves
+        foreach (var pair in belts.Chunk(2)) Assert.Equal(plan.Zones[pair[0].LowerZone].Kind == ZoneKind.WayOut ? 1 : -1, pair[0].Frame.AxisZ.Dot(pair[1].Frame.AxisZ), 0.01f);
+        Assert.Contains(belts, l => plan.Zones[l.LowerZone].Kind == ZoneKind.WayOut);
         // a hall of a hundred metres and less is walked
         Assert.DoesNotContain(Plan(Real("gva-sat30")).Links, l => l.Kind == LinkKind.Travelator);
     }
@@ -264,7 +266,7 @@ public class TerminalPlanTests
     [InlineData("gva-east", 0x7ccaf40e038f8001)]
     [InlineData("gva-sat30", 0x0107fe4a0dca42d3)]
     [InlineData("zrh-asc", 0x81a62d75cbdbe6db)]
-    [InlineData("zrh-e", 0xf88b39339b988df4)]
+    [InlineData("zrh-e", 0xba23eb6e362b966e)]
     public void EveryMachineMakesTheSamePlan(string name, ulong fingerprint)
     {
         ulong is_ = Plan(Real(name)).Fingerprint();

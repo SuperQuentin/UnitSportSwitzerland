@@ -709,17 +709,18 @@ public static partial class TerminalPlanner
         }
 
         /// <summary>
-        /// Moving walkways down the middle of a long pier, one each way side by side, in stretches with a gap to step off at.
+        /// Moving walkways down the middle of a long pier, one each way side by side, in stretches with a gap to step off at; under it both go to the way out.
         /// Placed once the gates have their lounges and before any shop: they keep the way they lie in.
         /// </summary>
         private void Travelators()
         {
             const float pair = 2 * N.TravelatorWidth + 0.4f, gap = 9;
-            foreach (var z in _zones.Where(z => z.IsHall && z.Level == _top && z.Kind is ZoneKind.Pier or ZoneKind.Circulation && z.Access is Access.Airside or Access.International).ToList())
+            foreach (var z in _zones.Where(z => z.IsHall && (z.Kind == ZoneKind.WayOut || z.Level == _top && z.Kind is ZoneKind.Pier or ZoneKind.Circulation) && z.Access is Access.Airside or Access.International).ToList())
             {
                 var g = Grid(z.Id);
                 g.Settle();
                 var b = g.Bounds;
+                Vector2? to = z.Kind == ZoneKind.WayOut && _corridors.FindIndex(k => k.Zone == z.Id) is >= 0 and var own ? _corridors[own].To : null;
                 bool across = b.W > b.D;
                 float len = across ? b.W : b.D, wide = across ? b.D : b.W;
                 if (len < N.TravelatorPier) continue;
@@ -751,9 +752,11 @@ public static partial class TerminalPlanner
                     foreach (int way in new[] { 1, -1 })
                     {
                         // keep right: each runs the way of the people on its side
-                        float yaw = (across ? MathF.PI / 2 : 0) + (way > 0 ? 0 : MathF.PI);
+                        float yaw = (across ? MathF.PI / 2 : 0) + (way > 0 ? 0 : MathF.PI), aside = -1;
+                        // (nobody walks back in a way out)
+                        if (to is { } exit && (exit - g.Frame.Out(c)).Dot(new Turn(default, g.Frame.Yaw + yaw).AxisZ) < 0) (yaw, aside) = (yaw + MathF.PI, 1);
                         var f = new Turn(c, yaw);
-                        var at = f.Out(new Vector2(-(N.TravelatorWidth + 0.4f) / 2, -best.Run / 2));
+                        var at = f.Out(new Vector2(aside * (N.TravelatorWidth + 0.4f) / 2, -best.Run / 2));
                         _links.Add(new TerminalLink(LinkKind.Travelator, z.Level, z.Level, z.Id, z.Id, new Turn(g.Frame.Out(at), g.Frame.Yaw + yaw), N.TravelatorWidth, best.Run, 0, false));
                         KeepFree(z.Id, g.Frame.Out(f.Out(new Vector2(0, best.Run / 2))), new Turn(default, g.Frame.Yaw + yaw).AxisZ, pair, 4);
                     }

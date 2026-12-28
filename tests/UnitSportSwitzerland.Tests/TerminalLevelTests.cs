@@ -274,7 +274,10 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
             var lands = walk.Toward(ends.Select(d => (d.Level, d.At - d.Out * 1.2f)), lands: true);
             Assert.All(plan.Zones.Where(z => z.Kind == ZoneKind.WayOut), z => Assert.Equal(plan.ApronLevel, z.Level));
             // nobody gets in but by the moving stairs and the stairs beside them, or from one stretch to the next
-            Assert.All(plan.Links.Where(l => l.LowerLevel == plan.ApronLevel && walk.ZoneOf(l.LowerLevel, l.Lower) is >= 0 and var z && plan.Zones[z].Kind == ZoneKind.WayOut), l => Assert.Contains(l.Kind, new[] { LinkKind.EscalatorDown, LinkKind.Stairs, LinkKind.Lift }));
+            Assert.All(plan.Links.Where(l => l.LowerLevel == plan.ApronLevel && walk.ZoneOf(l.LowerLevel, l.Lower) is >= 0 and var z && plan.Zones[z].Kind == ZoneKind.WayOut), l => Assert.Contains(l.Kind, new[] { LinkKind.EscalatorDown, LinkKind.Stairs, LinkKind.Lift, LinkKind.Travelator }));
+            // (whose moving walkways take them on, not back)
+            Assert.All(plan.Links.Where(l => l.Kind == LinkKind.Travelator && plan.Zones[l.LowerZone].Kind == ZoneKind.WayOut),
+                l => Assert.True(lands.From(l.LowerLevel, l.Frame.Out(new Vector2(0, l.Run + 1.5f))) < lands.From(l.LowerLevel, l.Frame.Out(new Vector2(0, -1.5f))), $"{id}: a walkway leads back"));
             foreach (var g in plan.Gates.Select(g => plan.Doors[g.Door]).Where(d => d.Level > plan.ApronLevel).Distinct())
             {
                 var at = g.At - g.Out * 1.2f;
