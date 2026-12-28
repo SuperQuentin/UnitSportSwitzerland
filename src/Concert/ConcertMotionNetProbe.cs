@@ -129,7 +129,9 @@ public partial class ConcertMotionNetProbe : ChatProbe
         await Play(_p);
         await Command($"/concert track {Slow}", () => Job(_p) is { State: TrackState.Tracking, Percent: > 0, Mine: true }, "the song playing is being tracked, with a percent", 240);
         await Command($"/concert track {NumberOf(_q)} {Good}", () => Job(_q) is { State: TrackState.Waiting, Ahead: 1 }, "another song waits its turn");
-        await Refused($"/concert track {NumberOf(_q)} {Good}", "is being tracked or waits for it already");
+        await Refused($"/concert track {NumberOf(_p)} {Good}", "is being tracked or waits for it already");
+        await Refused($"/concert track {NumberOf(_q)} {Good}", "it waits its turn to be tracked (1 before it)");   // the waiting one gives its place
+        Expect(Job(_q) is { State: TrackState.Waiting, Ahead: 1 }, "asked again while it waits, it keeps its place");
         Say($"tracking {_p} {_q}");
         Expect(await Heard("B", "tracking ok", 60), "B sees both jobs and may touch neither");
         await Command($"/concert track stop {NumberOf(_q)}", () => Job(_q) is { State: TrackState.Stopped }, "the waiting one leaves the line");

@@ -6,7 +6,7 @@ the lead's **dance**, **lips** and **place**, each switched on its own; everythi
 
 ## Getting one
 
-- With a new song: "Track the performance" at the desk (`new-song`).
+- With a new song: "Track dance and lips" at the desk (`new-song`).
 - `/concert track [<n | title | #cd id>] <link> [more links]`: tracks a song of the set (without one, the song playing), several clips make one file.
   The first link starts the videos, what is before names the song (`CdMotion.ReadTrack`). YouTube links only (`SongLink.Allowed`, as a burn); a **file**
   (`"C:/my clips/a.mp4"`, quotes for spaces) only offline or from the server's console.

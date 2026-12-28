@@ -100,8 +100,12 @@ public partial class ConcertService
         // what another made is the show's operator's or an admin's to replace or drop, as its songs are
         if (cd.Motion != null && !MayMoveSongs(sender, stadium, admin)) return NotYours;
         if (!cds.CanTrack(peer, cd.Id, words.Inputs, here, out _, out string refusal)) return refusal;
-        if (JobOf(cd.Id) != null) return $"\"{cd.Title}\" is being tracked or waits for it already ('/concert track stop' takes it back).";
-        if (_newSongs.Count >= MaxNewSongs || _newSongs.Count(w => w.Peer == peer) >= MaxNewSongsEach)
+        // one still waiting (a new song's, too) gives its place to this one; a run is stopped first
+        int place = _newSongs.FindIndex(w => w.Ask.Track && w.Cd?.Id == cd.Id);
+        if (_running?.Cd?.Id == cd.Id || (place >= 0 && _newSongs[place].Peer != peer && !MayMoveSongs(sender, stadium, admin)))
+            return $"\"{cd.Title}\" is being tracked or waits for it already ('/concert track stop' takes it back).";
+        if (place >= 0) _newSongs.RemoveAt(place);
+        else if (_newSongs.Count >= MaxNewSongs || _newSongs.Count(w => w.Peer == peer) >= MaxNewSongsEach)
             return "Too many songs are waiting already; try again when one is done.";
         Follow(cds);
         var asked = new Waiting
@@ -109,7 +113,7 @@ public partial class ConcertService
             Peer = peer, Stadium = stadium, Admin = admin, Cd = cd, Local = here, Since = RealClock.Now,
             Ask = new NewSong("", false, true, words.Inputs),
         };
-        _newSongs.Add(asked);
+        _newSongs.Insert(place >= 0 ? place : _newSongs.Count, asked);
         _ended.Remove(cd.Id);
         _pumpedAt = double.NegativeInfinity;
         PumpNewSongs();
