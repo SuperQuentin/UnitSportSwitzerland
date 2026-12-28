@@ -166,7 +166,7 @@ public static class ForecourtLeaves
         foreach (var (lot, upper) in shape.Lots)
         {
             foreach (var b in lot.Bays)
-                if (Mine(b.E, b.N) && At(b.E, b.N, b.Y) is var p) roads.Parking.Add(new ParkingBay(p.X, p.Y, p.Z, (float)ParkingPlanner.ToGodotHeading(b.HeadingRad), b.Kind, b.Flags));
+                if (b.OnSite is var o && Mine(o.X, o.Y) && At(o.X, o.Y, b.Y) is var p) roads.Parking.Add(new ParkingBay(p.X, p.Y, p.Z, (float)ParkingPlanner.ToGodotHeading(b.HeadingRad), b.Kind, b.Flags));
             foreach (var m in lot.Marks)
             {
                 if (m.Line.Length < 4 || !Mine((m.Line[0] + m.Line[^2]) / 2, (m.Line[1] + m.Line[^1]) / 2)) continue;

@@ -157,6 +157,9 @@ public static class ParkingPlanner
     /// <summary>A bay before it is made tile-local: LV95 centre, heading as a compass bearing.</summary>
     public sealed record Bay(double E, double N, double Y, double HeadingRad, ParkingBayKind Kind, ParkingBayFlags Flags)
     {
+        /// <summary>Its middle on the plane of an airport's site, for a lot planned there (its metres are no map's coordinates).</summary>
+        public Airports.SitePoint OnSite => new(E, N);
+
         /// <summary>True where a vehicle may be left standing; the rule itself lives on <see cref="ParkingBay"/>.</summary>
         public bool Occupiable => new ParkingBay(0, 0, 0, 0, Kind, Flags).Occupiable;
     }

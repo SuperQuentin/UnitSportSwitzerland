@@ -96,7 +96,7 @@ public sealed class ForecourtShape
     private static bool InBay(ParkingPlanner.Bay b, Vector2 at, float ends, float sides)
     {
         var bay = new ParkingBay(0, 0, 0, 0, b.Kind, b.Flags);
-        var (d, way) = (new SitePoint(at.X - b.E, -at.Y - b.N), new SitePoint(Math.Cos(b.HeadingRad), Math.Sin(b.HeadingRad)));
+        var (d, way) = (new SitePoint(at.X, -at.Y) - b.OnSite, new SitePoint(Math.Cos(b.HeadingRad), Math.Sin(b.HeadingRad)));
         return Math.Abs(SiteGeometry.Dot(d, way)) < bay.Depth / 2 + ends && Math.Abs(SiteGeometry.Cross(way, d)) < bay.Width / 2 + sides;
     }
 
