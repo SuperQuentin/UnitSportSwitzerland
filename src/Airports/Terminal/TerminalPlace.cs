@@ -94,7 +94,7 @@ public sealed partial class TerminalPlace
                 // a bridge nobody drew leaves the building where it would reach the door: off the aircraft's left, by its nose (#424)
                 var door = !contact ? s.At : bridge == null ? gate?.At ?? s.At
                     : bridge.Line.Count > 1 ? bridge.Root : s.At + SitePoint.Dir(s.Heading - 90) * BridgeSide;
-                served.Add(new TerminalStand(s.Id, P(door), Seats(s.Size), contact, buses.TryGetValue(s.Id, out string? bus) ? bus : GateName(site, s), Second: sector.Contains(s.Id)));
+                served.Add(new TerminalStand(s.Id, P(door), Seats(s.Size), contact, buses.TryGetValue(s.Id, out string? bus) ? bus : GateName(site, s), Second: sector.Contains(s.Id), Walked: contact && bridge == null));
             }
             // the ground round its walls as every terminal's street leaves it, its neighbours' too
             var streets = known.Select(shell.Street).OfType<KerbGround>().ToList();

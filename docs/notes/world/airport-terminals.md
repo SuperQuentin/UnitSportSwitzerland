@@ -109,6 +109,21 @@ tickets and who may pass (9).
 - **A network is planned as its file gives it**: `SitePointConverter` rounds to the centimetre, so one built in memory and the same
   one sent plan two terminals. `FixtureChunkSource` hands out the read-back copy; anything else that makes a network must too.
 
+## Gates a storey over the apron (#3177)
+
+- **The rule** (`TerminalPlanner.Raises`): three bridge gates or more, 1,000 m² of floor and the height for two floors over the apron, unless
+  one level is mapped or most stands are walked to. Then who departs is upstairs and the buses, bags and staff are below. A slope adds its own
+  storey: Geneva T1 has street, apron, gates and a mezzanine at 0 / 5.0 / 9.4 / 14.0 m.
+- **`ApronLevel` is the floor on the apron, never 0 or 1 by hand**; bus and staff doors are on it, `DoorKind.Gate` on the gates' floor.
+- **A dock** (`Satellite`, `Ground`): the cabin and the bus gates below, joined by stairs, escalators and a lift beside the cabin; the rest of
+  that floor is staff's. A small dock's one hall is for both (`_alsoBus`), a large one has a `BusGate` hall. Halls low by nature: signs hang beside
+  the cabin where they do not hide its board, and a sign up to 5.5 m from a cabin's corner is enough to be sent round it (`WayPlan.Corner`).
+- **A gate no bridge reaches has covered stairs down** (`BridgeRule.Stairs`, `GateStairs`): the bridge's own link with its steps, along the wall,
+  clear of aircraft, bridges and the doors below. 13 at Geneva and Zurich. `ApronWays` sends its passengers on foot, `SiteBridges.Stairs` keeps the
+  apron's vehicles off. Without them the door stays shut, as it must over a drop.
+- **A height under 2.5 m for each mapped level is a wrong height** (`TerminalLevelling.LeastStorey`): the levels count then. Zurich T1, 4 levels
+  in 6.6 m, was one floor under a 5 m roof.
+
 ## Floors on a slope (#2653)
 
 - **`SiteTerminal.Base` is the lowest ground anywhere round the outline**: never put a floor there. Geneva's Terminal 1 has it
@@ -116,8 +131,8 @@ tickets and who may pass (9).
 - **`TerminalLevelling`**: K = the kerb's ground (`SiteKerb.Ground`), A = the median ground of the contact stands (without any,
   of the wall's far half from the kerb). Nearer to 0 than to a storey (4.4 to 6.5 m) apart: one floor half way between. Else the upper
   floor is the higher side's (`TerminalInput.Uphill`, `Storey`), if the building has 50 x 36 m and the height for it. Leftovers are
-  halved between both sides. Uphill apron: gates and bus gates on level 1, level 0 has no door to it. Uphill street: the
-  entrances are on level 1. Geneva T1: 4.96 m, so level 1 is the apron's.
+  halved between both sides. Uphill apron: bus gates on level 1, level 0 has no door to it. Uphill street: the
+  entrances are on level 1. Geneva T1: 4.96 m, so level 1 is the apron's (`TerminalPlan.ApronLevel`), and its gates are on level 2.
 - **A side is not one height**: entrances, bus doors and outside staff doors go where the ground at their own stretch of wall is within
   1.5 m of their floor (`OffGround`). By the side alone, two of Geneva's upstairs bus doors opened 5 m above a lower part of the apron.
 - **`SiteTerminal.Round`** (a height every 5 m of wall, 4.5 m out) and the kerbs' `Ground` are in the network. A file from before

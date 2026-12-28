@@ -152,6 +152,8 @@ public sealed class TerminalPlan
     public const string Between = "sector";
     /// <summary>The side whose ground the upper floor is on (<see cref="TerminalInput.Uphill"/>).</summary>
     public UphillSide Uphill { get; init; }
+    /// <summary>The level that is on the apron's ground: the street's own, or the one over it where the apron is a storey higher.</summary>
+    public int ApronLevel => Uphill == UphillSide.Apron ? Math.Min(1, Levels.Count - 1) : 0;
     /// <summary>The ground round the outline (<see cref="TerminalApron"/>).</summary>
     public IReadOnlyList<TerminalRim> Rim { get; init; } = [];
     public IReadOnlyList<Region> Beside { get; init; } = [];

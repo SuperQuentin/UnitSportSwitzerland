@@ -20,8 +20,9 @@ public static class ApronWays
     private const int Stairs = 40_000;
 
     /// <param name="bridged">The doors that lead into a bridge.</param>
+    /// <param name="stairs">The stairs from the gates over the apron down to it.</param>
     /// <returns>By the stand's id.</returns>
-    public static Dictionary<string, GateWay> Of(TerminalPlace place, TerminalPlan plan, IReadOnlySet<int> bridged)
+    public static Dictionary<string, GateWay> Of(TerminalPlace place, TerminalPlan plan, IReadOnlySet<int> bridged, IReadOnlyList<Bridges.BridgePlan>? stairs = null)
     {
         var all = new Dictionary<string, GateWay>(StringComparer.Ordinal);
         var terminals = ApronBuses.Terminals(place.Site);
@@ -31,8 +32,13 @@ public static class ApronWays
             if (!bridged.Contains(g.Door) && place.Site.Stands.Find(s => s.Id == g.Stand) is { } stand)
             {
                 if (ApronBuses.NeedsBus(place.Site, terminals, stand)) way = new(ApronWay.Bus, CabinTimes.Walk);
-                else if (OnApron(plan, g.Door) && Off(place, plan, plan.Doors[g.Door].At, stand) is < Far and var far)
-                    way = new(ApronWay.Foot, Math.Max(CabinTimes.Walk, Stairs + (int)(far / BridgeCrowd.Speed * 1000)));
+                else
+                {
+                    // out of the door, or from the foot of its stairs
+                    var down = stairs?.FirstOrDefault(s => s.Door == g.Door);
+                    if ((down != null || OnApron(plan, g.Door)) && Off(place, plan, down?.Rotunda ?? plan.Doors[g.Door].At, stand) is < Far and var far)
+                        way = new(ApronWay.Foot, Math.Max(CabinTimes.Walk, Stairs + (int)(far / BridgeCrowd.Speed * 1000) + (int)((down?.Run ?? 0) / StairsWay.Speed * 1000)));
+                }
             }
             all[g.Stand] = way;
         }
@@ -40,20 +46,10 @@ public static class ApronWays
     }
 
     /// <summary>Whether a door leads out onto the apron itself: a gate of the floor that is on its ground, or so near that the ground comes up to it.</summary>
-    public static bool OnApron(TerminalPlan plan, int door)
-    {
-        var d = plan.Doors[door];
-        if (d.To != TerminalDoor.Outside || d.Kind is not (DoorKind.Gate or DoorKind.Apron)) return false;
-        return MathF.Abs(plan.Levels[d.Level].Y - Ground(plan, door)) < TerminalApron.OnFoot;
-    }
+    public static bool OnApron(TerminalPlan plan, int door) => TerminalApron.WalksOut(plan, door);
 
     /// <summary>The apron before a door, over the ground floor, m.</summary>
-    internal static float Ground(TerminalPlan plan, int door)
-    {
-        float ground = plan.Uphill == UphillSide.Apron ? plan.Levels[^1].Y : 0, best = 20;
-        foreach (var r in plan.Rim) if (r.At.DistanceTo(plan.Doors[door].At) is var off && off < best) (best, ground) = (off, r.Y);
-        return ground;
-    }
+    internal static float Ground(TerminalPlan plan, int door) => TerminalApron.Before(plan, door);
 
     private static float Off(TerminalPlace place, TerminalPlan plan, Vector2 at, SiteStand stand)
     {

@@ -21,6 +21,7 @@ public sealed partial class TerminalWalk
     private readonly bool[] _scrape;    // so near a thing that a body there touches it: walked only when nothing else joins two places
     private readonly bool[] _wall;      // the same beside a wall, of a hall or of a room, out of the way through its doors: dear to walk, but one may stand there
     private readonly bool[] _tight;     // beside a wall or something solid: walked only when there is no other way
+    private readonly List<(int Level, Vector2 A, Vector2 B, List<(float From, float To)> Gaps)> _walls = [];
     private readonly Dictionary<(int, int), List<TerminalDoor>> _doors = [];
     private readonly Dictionary<int, List<(int To, float Cost)>> _jump = [];
 
@@ -121,6 +122,7 @@ public sealed partial class TerminalWalk
             foreach (var d in _plan.Doors)
                 if (d.Level == level && Math.Abs(d.Out.Dot(along)) < 0.3f && Math.Abs((d.At - a).Cross(along)) < 0.12f && (d.At - a).Dot(along) is var u && u > -d.Width / 2 && u < length + d.Width / 2)
                     gaps.Add((u - d.Width / 2, u + d.Width / 2));
+            _walls.Add((level, a, b, gaps));
             var (lo, hi) = (a.Min(b) - new Vector2(room, room) - _o, a.Max(b) + new Vector2(room, room) - _o);
             for (int j = Math.Max(0, (int)(lo.Y / Cell)); j <= Math.Min(_d - 1, (int)(hi.Y / Cell)); j++)
                 for (int i = Math.Max(0, (int)(lo.X / Cell)); i <= Math.Min(_w - 1, (int)(hi.X / Cell)); i++)
@@ -134,6 +136,26 @@ public sealed partial class TerminalWalk
                     if ((at - near) * (at - near) + off * off < room * room) _wall[k] = true;
                 }
         }
+    }
+
+    /// <summary>Whether a wall, of a hall or of a room, stands between two points of a floor; a door in it is a gap.</summary>
+    public bool Walled(int level, Vector2 a, Vector2 b)
+    {
+        var way = b - a;
+        foreach (var w in _walls)
+        {
+            if (w.Level != level) continue;
+            var along = w.B - w.A;
+            float cross = way.Cross(along);
+            if (Math.Abs(cross) < 1e-5f) continue;
+            float t = (w.A - a).Cross(along) / cross, u = (w.A - a).Cross(way) / cross;
+            if (t is < 0 or > 1 || u is < 0 or > 1) continue;
+            float at = u * along.Length();
+            bool door = false;
+            foreach (var (from, to) in w.Gaps) door |= at > from && at < to;
+            if (!door) return true;
+        }
+        return false;
     }
 
     private void Jump(int a, int b, float cost)

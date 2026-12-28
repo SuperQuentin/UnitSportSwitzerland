@@ -166,6 +166,28 @@ public class LeafStreamTests
     }
 
     [Fact]
+    public void A_leaf_of_this_copy_is_held_against_the_servers()
+    {
+        // #3187: this copy's own leaf is read whatever the server has, so the player is told where they differ
+        string dir = Path.Combine(Path.GetTempPath(), "leafdifference_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            CubeBundle.Write(Path.Combine(dir, CubeBundle.LeafFileName(A.AncestorAt(9))), A.AncestorAt(9), [(A, Entry(A, 400f))], CubeBundle.LeafMagic);
+            var store = LeafStore.Open(dir);
+            var same = LeafIndex.Of(store);
+            Assert.Equal(MapDifference.None, store.DifferenceFrom(same, A));
+            Assert.Equal(MapDifference.OnlyHere, store.DifferenceFrom(null, A));
+            Assert.Equal(MapDifference.OnlyHere, store.DifferenceFrom(new LeafIndex(new Dictionary<CubeKey, LeafIndex.Entry> { [B] = new(5, 1) }), A));
+            var e = same.Leaves[A];
+            Assert.Equal(MapDifference.OtherBuild, store.DifferenceFrom(new LeafIndex(new Dictionary<CubeKey, LeafIndex.Entry> { [A] = e with { Stamp = e.Stamp + 1 } }), A));
+            // what this copy lacks comes from the server: no difference
+            Assert.Equal(MapDifference.None, store.DifferenceFrom(new LeafIndex(new Dictionary<CubeKey, LeafIndex.Entry> { [B] = new(5, 1) }), B));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void A_bundle_a_download_wrote_again_is_read_at_its_new_places()
     {
         // #2680: a download puts a leaf before the ones an open world has indexed, so every later one moves

@@ -355,9 +355,11 @@ public static partial class InteriorMeshBuilder
                     // the treads' middles lie on the slope one walks on
                     float y = rise * (i + 0.5f), z = run * i;
                     Vector3 F(float x, float yy, float zz) => flight * new Vector3(x, yy, zz);
-                    s.In.Quad(F(-half, y, z), F(half, y, z), F(half, y, z + run), F(-half, y, z + run), BridgeFloor * (i % 2 == 0 ? 1 : 0.94f), false);
-                    float edge = rise > 0 ? z : z + run, into = rise > 0 ? 0.04f : -0.04f;
-                    s.In.Quad(F(-half, y + 0.002f, edge), F(half, y + 0.002f, edge), F(half, y + 0.002f, edge + into), F(-half, y + 0.002f, edge + into), TermYellow * 0.8f, false);
+                    // the yellow edge is a strip of the step itself, the tread begins behind it: one over the other flickers
+                    const float strip = 0.04f;
+                    float edge = rise > 0 ? z : z + run - strip, tread = rise > 0 ? z + strip : z;
+                    s.In.Quad(F(-half, y, tread), F(half, y, tread), F(half, y, tread + run - strip), F(-half, y, tread + run - strip), BridgeFloor * (i % 2 == 0 ? 1 : 0.94f), false);
+                    s.In.Quad(F(-half, y, edge), F(half, y, edge), F(half, y, edge + strip), F(-half, y, edge + strip), TermYellow * 0.8f, false);
                     s.In.Quad(F(-half, y - rise, z), F(half, y - rise, z), F(half, y, z), F(-half, y, z), BridgeFloor * 0.7f, false);
                 }
                 s.In.Quad(flight * new Vector3(-half, p.Rise - rise / 2, p.Run), flight * new Vector3(half, p.Rise - rise / 2, p.Run), flight * new Vector3(half, p.Rise, p.Run), flight * new Vector3(-half, p.Rise, p.Run), BridgeFloor * 0.7f, false);
@@ -372,7 +374,7 @@ public static partial class InteriorMeshBuilder
             s.Box(f, new(-r, p.Ground - 0.3f, -r), new(r, up, r), BridgePanel);
             s.Box(f, new(-r - 0.25f, p.Ground - 0.4f, -r - 0.25f), new(r + 0.25f, p.Ground + 0.25f, r + 0.25f), BridgeSteel);
         }
-        Pillar(p.Rotunda, p.RotundaY - 0.42f, 0.38f);
+        if (!p.Ends) Pillar(p.Rotunda, p.RotundaY - 0.42f, 0.38f);
         float all = p.Run + p.Level;
         if (all > 7) Pillar(p.FlightAt + p.LinkOut * (all / 2), BridgeParts.FlightY(p, all / 2) - 0.32f, 0.2f);
         return s.Done();
@@ -397,12 +399,13 @@ public static partial class InteriorMeshBuilder
     /// <summary>A gate door's leaf, m wide.</summary>
     public const float GateLeaf = 0.86f;
 
-    /// <summary>The bridges as they wait and as they stand at a door: a level one straight out, one with steps up round a corner.</summary>
+    /// <summary>The bridges as they wait and as they stand at a door: a level one straight out, one with steps up round a corner. And a gate's stairs to the apron.</summary>
     [Showcase("Airport")]
     private static IEnumerable<(string Name, Func<Node3D> Make)> JetBridges()
     {
         foreach (var (name, plan) in new[] { ("Jet bridge", Airports.Terminal.JetBridge.Example(false)), ("Jet bridge, along the wall", Airports.Terminal.JetBridge.Example(true)) })
             foreach (bool docked in new[] { false, true })
                 yield return ($"{name}, {(docked ? "docked" : "waiting")}", () => Airports.Terminal.JetBridge.Shown(plan, docked));
+        yield return ("Gate stairs", Airports.Terminal.GateStairs.Shown);
     }
 }
