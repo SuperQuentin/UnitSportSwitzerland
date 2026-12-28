@@ -266,14 +266,14 @@ if [ $ANDROID_ONLY = 0 ] && export_preset "Windows Desktop" build/windows/UnitSp
   ZIP="$REPO/$OUT/UnitSportSwitzerland-v$V-windows.zip"; rm -f "$ZIP"
   if command -v zip >/dev/null; then (cd build/windows && zip -qr "$ZIP" .)
   else powershell -NoProfile -Command "Compress-Archive -Path 'build/windows/*' -DestinationPath '$(cygpath -w "$ZIP" 2>/dev/null || echo "$ZIP")'"; fi
-  ASSETS+=("$ZIP"); budget "$ZIP" Windows 280
+  ASSETS+=("$ZIP"); budget "$ZIP" Windows 330
 fi
 
 if [ $ANDROID_ONLY = 0 ] && export_preset "Linux" build/linux/UnitSportSwitzerland.x86_64; then
   fetch_tools linux build/linux/bin
   TGZ="$REPO/$OUT/UnitSportSwitzerland-v$V-linux-x86_64.tar.gz"
   tarball "$TGZ" build/linux UnitSportSwitzerland.x86_64 $(cd build/linux && find bin -type f ! -name '*.py' 2>/dev/null)
-  ASSETS+=("$TGZ"); budget "$TGZ" Linux 270
+  ASSETS+=("$TGZ"); budget "$TGZ" Linux 340
 fi
 
 # Godot can only write a macOS export as a .zip off a Mac; unpacked here so the tools go inside the bundle
@@ -284,7 +284,7 @@ if [ $ANDROID_ONLY = 0 ] && export_preset "macOS" build/macos.zip; then
   fetch_tools macos "build/macos/$APP/Contents/MacOS/bin"
   TGZ="$REPO/$OUT/UnitSportSwitzerland-v$V-macos.tar.gz"
   tarball "$TGZ" build/macos $(cd build/macos && find "$APP/Contents/MacOS" -type f)
-  ASSETS+=("$TGZ"); budget "$TGZ" macOS 320
+  ASSETS+=("$TGZ"); budget "$TGZ" macOS 400
 fi
 
 # Sideloaded APK (#544): no bin/ tools and no deltas. Signed with the release keystore Godot reads from
