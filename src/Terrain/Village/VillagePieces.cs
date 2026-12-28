@@ -556,9 +556,10 @@ public static partial class VillagePieces
 
     /// <summary>
     /// Where a fruit tree's fruit hang (#3232): on the crown's own surface, never off it. Most on the lower two thirds of its
-    /// side band, the rest on the outer half of its underside a little below it. Each centre a third of its width inside the
-    /// face (not the corner: a flat of the six-sided crown is cos 30° of the corner radius out), so the fruit shows and
-    /// touches the crown. Golden-angle turns spread them round the tree.
+    /// side band, the rest on the outer half of its underside a little below it. Each centre 0.4 of its width out from the
+    /// face (not the corner: a flat of the six-sided crown is cos 30° of the corner radius out): the fruit sits on the crown
+    /// and shows whole, where a centre inside left the quad facing the eye behind the leaves. A golden-angle spiral spreads them
+    /// round the tree and up it.
     /// </summary>
     internal static List<Vector3> FruitSpots(int variant)
     {
@@ -570,14 +571,15 @@ public static partial class VillagePieces
         float seg = Mathf.Tau / FruitCrownSides;
         for (int k = 0; k < n; k++)
         {
+            // a golden-angle spiral up the crown: the height by order, so it is never tied to the angle
             float a = k * 2.39996f + variant * 0.7f;
-            float v = (k * 0.618034f + variant * 0.29f) % 1f;
+            float v = ((k + 0.5f) / n + variant * 0.29f) % 1f;
             bool under = v >= 0.65f;
             float y, corner; // the height and the crown's corner radius there
             if (!under) { float f = v / 0.65f * 0.66f; y = yLow + (yUp - yLow) * f; corner = R * (0.95f - 0.10f * f); }
             else { float s = (v - 0.65f) / 0.35f * 0.5f; y = yLow + (yBottom - yLow) * s; corner = R * 0.95f * (1 - s); }
             float off = a - (Mathf.Floor(a / seg) + 0.5f) * seg;
-            float r = corner * Mathf.Cos(seg * 0.5f) / Mathf.Cos(off) - w * 0.35f;
+            float r = corner * Mathf.Cos(seg * 0.5f) / Mathf.Cos(off) + w * 0.4f;
             spots.Add(new Vector3(Mathf.Cos(a) * r, under ? y - h * 0.4f : y, Mathf.Sin(a) * r));
         }
         return spots;

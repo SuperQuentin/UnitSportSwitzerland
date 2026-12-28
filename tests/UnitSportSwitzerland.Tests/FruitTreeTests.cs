@@ -44,11 +44,11 @@ public sealed class FruitTreeTests
         {
             float r = new Vector2(p.X, p.Z).Length(), a = Mathf.Atan2(p.Z, p.X);
             Assert.InRange(p.Y, Cy - Ry, Cy + Ry * 0.45f);   // the side band or the underside, not the top
-            // touching the crown and seen: the centre at most its own width inside the surface, and never out past it
-            // (on the underside, where the surface slopes, the fruit's top is at or inside the crown)
-            float inner = Surface(p.Y, a) - 2 * w;
-            float outer = p.Y >= Cy - Ry * 0.35f ? Surface(p.Y, a) : Surface(p.Y + h, a);
-            Assert.True(r >= inner - 0.01f && r <= outer + 0.01f, $"fruit at {p}: {r:F2} m out, the crown {inner + 2 * w:F2} m");
+            // on the crown: the centre within half its width of the surface, outside it so the fruit shows, never out past
+            // touching (on the underside, where the surface slopes, measured at the fruit's top)
+            float inner = Surface(p.Y, a);
+            float outer = (p.Y >= Cy - Ry * 0.35f ? Surface(p.Y, a) : Surface(p.Y + h, a)) + w * 0.5f;
+            Assert.True(r >= inner - 0.01f && r <= outer + 0.01f, $"fruit at {p}: {r:F2} m out, the crown {inner:F2} m");
         }
     }
 
