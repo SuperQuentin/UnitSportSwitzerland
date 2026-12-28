@@ -50,7 +50,7 @@ public static class ApronWays
     /// <summary>The apron before a door, over the ground floor, m.</summary>
     internal static float Ground(TerminalPlan plan, int door)
     {
-        float ground = plan.Uphill == UphillSide.Apron ? plan.Levels[^1].Y : 0, best = 20;
+        float ground = plan.Levels[plan.ApronLevel].Y, best = 20;
         foreach (var r in plan.Rim) if (r.At.DistanceTo(plan.Doors[door].At) is var off && off < best) (best, ground) = (off, r.Y);
         return ground;
     }

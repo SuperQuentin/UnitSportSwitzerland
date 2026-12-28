@@ -15,6 +15,8 @@ public static class TerminalLevelling
 {
     /// <summary>The upper floor over the lower one, metres.</summary>
     public const float MinStorey = 4.4f, MaxStorey = 6.5f;
+    /// <summary>A mapped storey lower than this is none: its building's height is wrong.</summary>
+    private const float LeastStorey = 2.5f;
 
     /// <summary>The ground floor (m above the airport's origin), the roof over it, and the storey the ground's step makes.</summary>
     public readonly record struct Levels(double Floor, float Roof, UphillSide Uphill, float Storey);
@@ -22,7 +24,9 @@ public static class TerminalLevelling
     public static Levels Of(AirportSite site, SiteTerminal t, SiteKerb? kerb, bool main)
     {
         double street = main && kerb != null ? kerb.Ground : double.NaN, apron = Apron(site, t, kerb);
-        float Roof(double floor) => (float)Math.Round(Math.Clamp(t.Base + t.Height - floor, 5, 45), 2);
+        // (a height its mapped storeys could not stand up in is a part's, a canopy's or a mistake: the storeys are what somebody counted, #3177)
+        double tall = !t.IsInferred(nameof(SiteTerminal.Levels)) && t.Height < t.Levels * LeastStorey ? t.Levels * MinStorey : t.Height;
+        float Roof(double floor) => (float)Math.Round(Math.Clamp(t.Base + tall - floor, 5, 45), 2);
         if (!double.IsFinite(street) || !double.IsFinite(apron))
         {
             double floor = double.IsFinite(apron) ? apron : double.IsFinite(street) ? street : t.Base;

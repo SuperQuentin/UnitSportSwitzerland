@@ -106,6 +106,8 @@ public sealed record TerminalInput
     public TerminalCountry Country { get; init; } = TerminalCountry.Schengen;
     /// <summary>The other country whose sector is in this building, at the end its stands (<see cref="TerminalStand.Second"/>) are at.</summary>
     public SecondCountry? Second { get; init; }
+    /// <summary>Whether the contact gates are a storey over the apron, when that was decided for the whole building this is a part of (#3177).</summary>
+    internal bool? Raised { get; init; }
     /// <summary>Everything is given in the plan's frame already: a part of a building that was turned as a whole.</summary>
     internal bool Turned { get; init; }
     public IReadOnlyList<TerminalPoi> Pois { get; init; } = [];
