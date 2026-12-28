@@ -66,10 +66,11 @@ public static partial class OsmRoads
                 double clearance = c.DeckZ - line, grade = Math.Abs(gb - ga) / (to - from);
                 bool ok = clearance >= KeptMinClearance && grade < KeptMaxGrade;
                 if (KeptLogged.TryAdd((low.P.Id, deck.P.Id), true))
+                {
+                    string verdict = ok ? "lowered" : clearance < KeptMinClearance ? "too low, left alone" : "too steep, left alone";
                     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                        $"  kept deck: {low.P.Uuid} ({low.P.Cls}) under {deck.P.Uuid} at {c.Lat:F5},{c.Lon:F5}: deck {c.DeckZ:F2}, ground {g:F2}, "
-                        + $"window {to - from:F0} m from {ga:F2} to {gb:F2}, clearance {clearance:F2} m, grade {grade * 100:F1} %"
-                        + (ok ? "" : clearance < KeptMinClearance ? ": too low, left alone" : ": too steep, left alone")));
+                        $"  kept deck: {low.P.Uuid} ({low.P.Cls}) under {deck.P.Uuid} at {c.Lat:F5},{c.Lon:F5}: deck {c.DeckZ:F2}, ground {g:F2}, window {to - from:F0} m from {ga:F2} to {gb:F2}, clearance {clearance:F2} m, grade {grade * 100:F1} %: {verdict}"));
+                }
                 if (ok) (found ??= new()).Add(new RoadExtractor.Notch(from, to, ga, gb));
             }
             if (found != null) result[k] = Merge(found);
