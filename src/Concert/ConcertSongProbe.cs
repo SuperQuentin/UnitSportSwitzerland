@@ -264,6 +264,7 @@ public partial class ConcertSongProbe : ChatProbe
         if (!await Heard("B", "ready", 60)) { Fail("B never got ready"); return; }
         Expect(await Until(() => Audio.Cd.CdLibrary.Instance?.All.Values.Count(ConcertService.Playable) >= 3, 120),
             $"the server's library has the fixture CDs ({Audio.Cd.CdLibrary.Instance?.All.Values.Count(ConcertService.Playable)} playable)");
+        if (!await ServerHasUsAt(Terrain.Stadiums.StadiumCatalog.Geneva.Name)) return;
         Chat?.Send($"/concert host {Seed}");
         Expect(await Until(() => Svc?.SeedFor(0) == Seed, 10), $"set {Seed} hosted");
         await Change("1", s => s is { Cue.Index: 0 }, "song 1 now, the set held by the server", "B");

@@ -417,6 +417,9 @@ The frame itself stayed at 12-15 ms there: with the ground gone from the GPU's b
   finishing after the server's list came wrote the server's CdInfo over its own at the same id and saved it as its
   `library.json`/`<id>.json`, beside its own `<id>.ogg`; #2128 stops it, a library already hit stays wrong on disk until
   re-burnt; the probe names such CDs.
+- **Hosting in a net check**: just after joining, the server may still have the player at its arrival point for seconds (ENet's
+  packet throttle drops the unreliable position while chat gets through), so `/concert host` takes the wrong stadium.
+  `concertsongcheck`, `concertmotioncheck` and `concertnetcheck` call `ChatProbe.ServerHasUsAt` first (`/concert status` once a second).
 - `/concert host <word>` is refused (it used to read the word as no seed and host a new random set each time:
   `/concert host status`). `--concertcheck` covers the position math, `concertnetcheck` the refusal and the reply.
 

@@ -63,6 +63,7 @@ public partial class ConcertMotionNetProbe : ChatProbe
         if (!await LogIn("test")) return;
         Say("hello");
         if (!await Heard("B", "ready", 60)) { Fail("B never got ready"); return; }
+        if (!await ServerHasUsAt(Terrain.Stadiums.StadiumCatalog.Geneva.Name)) return;
         Chat?.Send("/concert host 7");
         Expect(await Until(() => ConcertService.Instance?.SeedFor(0) == 7, 10), "set 7 hosted");
         // the bundled beat may be in the set too: the song is the fixture's
