@@ -1067,10 +1067,15 @@ public static partial class OsmRoads
             long id = JoinMiddle(region, at.Way, p.Refs[joint], at.E, at.N);
             nodeMap[p.Refs[joint]] = nodeMap[id] = (at.E, at.N);
             var keep = atEnd ? 0..(joint + 1) : joint..p.E.Length;
+            var gone = atEnd ? joint..p.E.Length : 0..(joint + 1);
+            double was = p.Length, inMedian = Length(p.E[gone], p.N[gone]);
             var refs = p.Refs[keep];
             refs[atEnd ? ^1 : 0] = id;
             SetPlan(region, p, p.E[keep], p.N[keep], refs);
             stats.InnerEnds++;
+            var (jlat, jlon) = region.Plane.ToLatLon(at.E, at.N);
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"  dual carriageways (#3022): way {p.Id} ({p.Tags.GetValueOrDefault("highway")} \"{p.Tags.GetValueOrDefault("name") ?? ""}\", {was:F1} m): its {(atEnd ? "end" : "start")} {inMedian:F1} m in the median of \"{NameOf(at.Way)}\" is the road's, {p.Length:F1} m left, joined at {jlat:F6},{jlon:F6}"));
         }
         foreach (var p in inner)
         {
