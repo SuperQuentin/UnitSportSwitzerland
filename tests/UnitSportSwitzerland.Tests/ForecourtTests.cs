@@ -55,6 +55,63 @@ public class ForecourtTests
     }
 
     [Fact]
+    public void A_street_mapped_on_the_ground_that_lies_on_the_deck_is_the_decks()
+    {
+        // half a metre under the others, all of it on the deck; the ground under it is the lower streets' all the same
+        Forecourts.Street link = new([new(-10, -22), new(10, -22)], [4.5, 4.5], 2, false);
+        var court = Of(Solid(), [.. Both, link])!;
+        Assert.Equal((3, 2), (court.Upper.Count, court.Lower.Count));
+        var shape = new ForecourtShape(court, [Terminal.Outline]);
+        Assert.InRange(shape.High(new(0, -22)), 4.4, 4.7);
+        Assert.InRange(shape.Low(new(0, -22)), -0.1, 0.1);
+        // a ramp up to it from outside: the part on the deck only
+        court = Of(Solid(), [.. Both, new([new(60, -20), new(10, -20)], [3.5, 4.8], 2, false)])!;
+        Assert.Equal((3, 3), (court.Upper.Count, court.Lower.Count));
+        Assert.All(court.Upper[^1].Line, q => Assert.InRange(q.X, 9, 31));
+    }
+
+    [Fact]
+    public void A_spike_goes_and_a_slope_or_a_wide_bank_stays()
+    {
+        const int side = 21;
+        float[] Of(Func<int, int, float> h) => [.. Enumerable.Range(0, side * side).Select(k => h(k % side, k / side))];
+        int mid = 10 * side + 10;
+        Assert.Equal(0.5f, ForecourtShape.Opened(Of((x, y) => x is 10 or 11 && y is 9 or 10 ? 2.9f : 0.5f), side, 2, mid), 3);
+        Assert.Equal(5f, ForecourtShape.Opened(Of((x, y) => x * 0.5f), side, 2, mid), 3);
+        Assert.Equal(3f, ForecourtShape.Opened(Of((x, y) => y > 8 ? 3 : 0), side, 2, mid), 3);
+        // a dip is not filled
+        Assert.Equal(-1f, ForecourtShape.Opened(Of((x, y) => x == 10 && y == 10 ? -1 : 0), side, 2, mid), 3);
+    }
+
+    [Fact]
+    public void A_mapped_deck_with_an_upper_kerb_is_one_without_a_roof()
+    {
+        var deck = Cover(SiteCoverKind.Deck, Box(-70, -40, 70, -2));
+        Forecourts.Street[] streets = [.. Both, Street(-36, 0.5, true)];
+        SiteKerb Kerb(double y) => new() { Terminal = "T", Layer = 2, Line = [new(-50, y), new(50, y)] };
+        List<SiteForecourt> Of(SiteKerb kerb, params SiteCover[] with)
+        {
+            Forecourts.Raise([kerb], streets);
+            return Forecourts.Of([], streets, [deck, .. with], [Terminal], [], [kerb]);
+        }
+        var court = Assert.Single(Of(Kerb(-12)));
+        Assert.True(court.Open);
+        Assert.Empty(court.Roof);
+        // the bridge under the other streets is one of the lower level
+        Assert.Equal((2, 3), (court.Upper.Count, court.Lower.Count));
+        var shape = new ForecourtShape(court, [Terminal.Outline]);
+        Assert.Equal((0, true, true), (shape.Posts, shape.Columns > 10, shape.Parapets.Count > 10));
+        Assert.True(shape.Faces.Max(f => f.Y) < 5 + ForecourtShape.Over + ForecourtShape.Parapet + 0.01f);
+        // a house in it stays the survey's, the deck goes round it
+        var round = new ForecourtShape(Assert.Single(Of(Kerb(-12), Cover(SiteCoverKind.House, Box(30, -30, 40, -20)))), [Terminal.Outline]);
+        Assert.Empty(round.Houses);
+        Assert.False(round.OnDeck(new(35, -25)));
+        // no kerb on it, or one of the ground's
+        Assert.Empty(Of(Kerb(-70)));
+        Assert.Empty(Forecourts.Of([], streets, [deck], [Terminal], [], [new() { Terminal = "T", Layer = 0, Line = [new(-50, -12), new(50, -12)] }]));
+    }
+
+    [Fact]
     public void A_real_building_over_a_street_stays_one()
     {
         // a hotel's storeys over the same streets

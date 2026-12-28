@@ -761,14 +761,20 @@ public static partial class OsmRoads
         var (lat0, lon0) = plane.ToLatLon(-50, -150);
         // two dual carriageways crossing (#2472), 14 m apart each way, sharing the four nodes where the carriageways cross
         var dualTags = (string name) => T("highway", "secondary", "oneway", "yes", "lanes", "2", "name", name);
-        Way(15, dualTags("Wonder"), (710, 800, 993), (752, 850, 993), (753, 855, 993), (750, 900, 993), (701, 993, 993), (702, 1007, 993), (740, 1030, 993), (711, 1200, 993));
-        Way(16, dualTags("Wonder"), (712, 1200, 1007), (704, 1007, 1007), (703, 993, 1007), (751, 906, 1007), (713, 800, 1007));
-        Way(17, dualTags("South"), (720, 993, 800), (701, 993, 993), (703, 993, 1007), (721, 993, 1200));
+        Way(15, dualTags("Wonder"), (710, 800, 993), (755, 830, 993), (752, 850, 993), (753, 855, 993), (750, 900, 993), (701, 993, 993), (702, 1007, 993), (740, 1030, 993), (711, 1200, 993));
+        Way(16, dualTags("Wonder"), (712, 1200, 1007), (704, 1007, 1007), (703, 993, 1007), (751, 906, 1007), (754, 830, 1007), (713, 800, 1007));
+        Way(17, T("highway", "secondary", "oneway", "yes", "lanes", "2", "name", "South", "destination:lanes", "London|Hamilton"), (720, 993, 800), (724, 993, 900), (701, 993, 993), (703, 993, 1007), (721, 993, 1200));
         Way(18, dualTags("South"), (722, 1007, 1200), (730, 1007, 1100), (704, 1007, 1007), (702, 1007, 993), (723, 1007, 800));
         // (#2629) a left turn from South's southbound carriageway into Wonder's eastbound one, mapped as its own links in South's median
         // (London's Wellington Rd at Exeter Rd), with a crossing on it: part of South, its crossing on South's middle
         var innerTurn = Way(23, T("highway", "secondary_link", "oneway", "yes"), (730, 1007, 1100), (731, 1004, 1080), (732, 1003, 1040), (736, 1003, 1020), (704, 1007, 1007));
         var innerOn = Way(24, T("highway", "secondary_link", "oneway", "yes"), (704, 1007, 1007), (737, 1010, 999), (740, 1030, 993));
+        // (#3022) South's northbound left turn mapped as its own link (London's trunk link at Huron St x Veterans Memorial Pkwy): off its
+        // carriageway at 724, in the median, on to the crossing on the far carriageway; its lane is South's northbound left pocket, as the
+        // southbound one's is its turn's (way 23)
+        var turnLink = Way(36, T("highway", "secondary_link", "oneway", "yes", "lanes", "1"), (724, 993, 900), (725, 998, 930), (726, 1000, 960), (727, 1000, 985), (704, 1007, 1007));
+        // a U-turn across Wonder's median, two carriageway nodes and no junction: no lane
+        var uTurn = Way(37, T("highway", "secondary_link", "oneway", "yes"), (754, 830, 1007), (755, 830, 993));
         var innerCrossing = new OsmNodes.Point(736, 1003, 1020, T("highway", "crossing", "crossing", "traffic_signals"));
         // (#2629) a crosswalk across Wonder at a slant, a node on each carriageway 6 m apart, and two on one carriageway 5 m apart
         var slant = new[] { new OsmNodes.Point(750, 900, 993, T("highway", "crossing", "crossing", "marked")), new OsmNodes.Point(751, 906, 1007, T("highway", "crossing", "crossing", "marked")) };
@@ -865,6 +871,16 @@ public static partial class OsmRoads
         Expect(new long[] { 701, 702, 703, 704 }.All(id => region.Nodes[id] == (1000, 1000)), "the four carriageway crossings' nodes are on the crossing");
         Expect(!region.Roads.Contains(innerTurn) && !region.Roads.Contains(innerOn),
             "a turn mapped as links between a merged road's carriageways is part of that road (#2629): no arm of its own, no loop at the crossing");
+        Expect(!region.Roads.Contains(turnLink) && !region.Roads.Any(q => q.Refs.Contains(725L) || q.Refs.Contains(727L)),
+            "a turn link between the carriageways up to the crossing on the far one is part of the road (#3022)");
+        var northbound = southRd.SelectMany(q => q.Merged!.Select(sp => sp.Backward).Prepend(q)).First(q => Array.IndexOf(q.Refs, 724L) is var k && k >= 0 && k + 1 < q.Refs.Length);
+        var nbTags = southRd.Contains(northbound) ? northbound.OwnTags! : northbound.Tags;
+        Expect(nbTags.GetValueOrDefault("destination:lanes") == "|London|Hamilton",
+            $"its other per-lane tags still count its lanes, the new one empty on the left (#3022: {nbTags.GetValueOrDefault("destination:lanes")})");
+        Expect(nbTags.GetValueOrDefault("turn:lanes") == "left||" && nbTags.GetValueOrDefault("lanes") == "3",
+            $"its lane is the northbound carriageway's left turn lane, a pocket at the crossing (#3022: {nbTags.GetValueOrDefault("turn:lanes")} on {nbTags.GetValueOrDefault("lanes")})");
+        Expect(!region.Roads.Contains(uTurn) && region.Dual.InnerLanes == 2,
+            $"a U-turn across a median is part of the road and adds no lane (#3022: {region.Dual.InnerLanes} lanes added, the two turns'; {region.Dual.InnerTurns} at a junction, {region.Dual.InnerHadLeft} with a left)");
         Expect(region.Points.First(q => q.Id == 736) is var ic && Math.Abs(ic.E - 1000) < 0.01 && Math.Abs(ic.N - 1020) < 0.5,
             $"its crossing is on the merged road's middle ({region.Points.First(q => q.Id == 736).E:F2}, {region.Points.First(q => q.Id == 736).N:F2})");
         (double E, double N) PointAt(long id) { var q = region.Points.First(x => x.Id == id); return (q.E, q.N); }

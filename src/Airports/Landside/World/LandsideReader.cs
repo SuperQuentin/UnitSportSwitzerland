@@ -224,21 +224,27 @@ public static class LandsideReader
                 foreach (var p in roads.PointProps)
                     if (p.Type is PointPropType.BusStop or PointPropType.TramStop) poles.Add(P(E(p.X, p.Y, p.Z)));
             }
+            var standing = source is StandInChunkSource all ? await all.StandAsync(id) : null;
+            float Floor(float x, float z) { var (e, n) = standing!.Id.Global(x, z); return (float)standing.Grid.SampleMeshHeight(e, n); }
+            // a deck on columns (all of it a lining, #3240) is walked under: what stands of it is in the way, and what hangs too low
+            var open = new List<Vector3>();
             foreach (var b in buildings?.Buildings ?? [])
             {
                 var t = b.Triangles;
+                bool deck = standing != null && b.TriangleCount > 0 && b.Lining >= b.TriangleCount;
+                for (int k = 0; deck && k + 2 < t.Length; k += 3) open.Add(new(t[k], t[k + 1], t[k + 2]));
                 for (int k = 0; k + 8 < t.Length; k += 9)
                 {
                     float area = (t[k + 3] - t[k]) * (t[k + 8] - t[k + 2]) - (t[k + 5] - t[k + 2]) * (t[k + 6] - t[k]);
                     if (MathF.Abs(area) < 0.05f) continue;   // a wall, edge-on from above
+                    if (deck && Math.Min(t[k + 1], Math.Min(t[k + 4], t[k + 7])) - Floor((t[k] + t[k + 3] + t[k + 6]) / 3, (t[k + 2] + t[k + 5] + t[k + 8]) / 3) > SolidGround.Head) continue;
                     SitePoint[] ring = [P(E(t[k], t[k + 1], t[k + 2])), P(E(t[k + 3], t[k + 4], t[k + 5])), P(E(t[k + 6], t[k + 7], t[k + 8]))];
                     if (Near(ring[0])) data.Buildings.Add(ring);
                 }
             }
-            if (source is StandInChunkSource stands && await stands.StandAsync(id) is { } stand)
+            if (standing is { } stand)
             {
-                float Ground(float x, float z) { var (e, n) = stand.Id.Global(x, z); return (float)stand.Grid.SampleMeshHeight(e, n); }
-                foreach (var (a, b) in SolidGround.Lines(Solid(stand), p => Ground(p.X, p.Z)))
+                foreach (var (a, b) in SolidGround.Lines([.. Solid(stand), .. open], p => Floor(p.X, p.Z)))
                     if (P(E(a.X, a.Y, a.Z)) is var from && Near(from)) data.Solids.Add((from, P(E(b.X, b.Y, b.Z))));
                 // (the tile is larger than its leaf: past the leaf's edge its grid is level)
                 for (int z = 0; z < ChunkFormat.GridSize - 1; z++)
