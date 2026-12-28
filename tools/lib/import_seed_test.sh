@@ -34,7 +34,7 @@ kept() { stat -c %h "$1"/.godot/imported/a.png-*."$2"; }
 ok "a result is shared, its note is not" "$(kept . ctex) $(kept . md5)" "2 1"
 f=$(cd "$D/w1" && ls .godot/imported/a.png-*.ctex); cp "$D/w1/$f" "$D/w1/$f.own"; mv "$D/w1/$f.own" "$D/w1/$f"
 ok "a new file here" "$(kept . ctex) $(cat "$f")" "1 made of a"
-share() { SHARE_QUIET=${1:-0} "$py" "$here/import_seed.py" --share . | sed 's/.*] \([0-9]*\) files.*/\1/'; }
+share() { SHARE_QUIET=${1:-0} "$py" "$here/import_seed.py" --share . | sed 's/.* \([0-9]*\) files.*/\1/'; }
 big() { head -c 70000 /dev/zero | tr '\0' "$1"; }   # smaller ones are not worth a link
 for w in . "$D/w1"; do big x > "$w/$f"; printf 'source_md5="s"\ndest_md5="%s"\n' "$(big x | md5sum | cut -d' ' -f1)" > "$w/${f%.ctex}.md5"; done
 ok "--share: a worktree importing just now is left alone" "$(share 300) $(kept . ctex)" "0 1"

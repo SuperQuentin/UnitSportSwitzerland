@@ -110,54 +110,60 @@ def drive(tree):
 
 def share(tree):
     """Links the results that several worktrees of a drive hold: the same note, so the same file and the same result."""
-    groups, saved, links, busy = {}, 0, 0, 0
+    drives = {}
     for w in worktrees(tree):
-        folder = os.path.join(w, '.godot/imported')
-        if not os.path.isdir(folder):
-            continue
+        if os.path.isdir(os.path.join(w, '.godot/imported')):
+            drives.setdefault(drive(w), []).append(os.path.join(w, '.godot/imported'))
+    mine = drive(tree)
+    for d in sorted(drives, key=lambda d: d != mine):
+        share_folders(drives[d])
+    return 0
+
+
+def share_folders(folders):
+    twins, saved, links, busy = {}, 0, 0, 0
+    for folder in folders:
         # results before their note: a worktree that imports right now is left alone, those of the last minutes too
         if time.time() - os.path.getmtime(folder) < QUIET:
             continue
-        sizes = {e.name: e.stat().st_size for e in os.scandir(folder) if e.is_file()}
         results_of = {}
-        for name in sizes:
-            if not name.endswith('.md5') and not name.endswith('.part'):
-                m = re.match(r'(.*-[0-9a-f]{32})\.', name)
-                if m:
-                    results_of.setdefault(m.group(1), []).append(name)
+        for e in os.scandir(folder):
+            m = re.match(r'(.*-[0-9a-f]{32})\.', e.name)
+            if m and not e.name.endswith(('.md5', '.part')):
+                results_of.setdefault(m.group(1), []).append((e.name, e.stat().st_size))
         for stem, names in results_of.items():
+            if sum(size for _, size in names) >= 65536:   # smaller ones are not worth a link
+                twins.setdefault((stem, tuple(sorted(names))), []).append(folder)
+    for (stem, names), same_size in twins.items():
+        notes = {}
+        for folder in same_size if len(same_size) > 1 else ():
             note = text(os.path.join(folder, stem + '.md5'))
             if 'dest_md5' in note:
-                key = (drive(w), stem, note, tuple(sorted((n, sizes[n]) for n in names)))
-                groups.setdefault(key, []).append(folder)
-    for (_, stem, note, names), folders in groups.items():
-        if len(folders) < 2 or sum(s for _, s in names) < 65536:
-            continue
-        paths = [[os.path.join(f, n) for n, _ in names] for f in folders]
-        ids = [[os.stat(p).st_ino for p in ps] for ps in paths]
-        if all(i == ids[0] for i in ids):
-            continue
-        # the one the others take is read: its bytes must be what its note says, whatever order Godot noted them in
-        good = next((i for i, ps in enumerate(paths) if sound(ps, note)), None)
-        if good is None:
-            continue
-        for i, ps in enumerate(paths):
-            for n, (p, mine) in enumerate(zip(ps, ids[i])):
-                if mine == ids[good][n]:
-                    continue
-                part = f'{p}.{os.getpid()}.part'
-                alone = os.stat(p).st_nlink == 1
-                try:
-                    os.link(paths[good][n], part)
-                    os.replace(part, p)
-                    links += 1
-                    saved += names[n][1] if alone else 0
-                except OSError:   # open in a running game, or as many links as the drive allows
-                    busy += 1
-                    if os.path.exists(part):
-                        os.remove(part)
-    print(f'[import] {links} files now shared, {saved / 1e9:.1f} GB freed' + (f', {busy} in use left as they are' if busy else ''))
-    return 0
+                notes.setdefault(note, []).append([os.path.join(folder, n) for n, _ in names])
+        for note, paths in notes.items():
+            stats = [[os.stat(p) for p in ps] for ps in paths]
+            if all(st.st_ino == first.st_ino for sts in stats for st, first in zip(sts, stats[0])):
+                continue
+            # the one the others take is read: its bytes must be what its note says, whatever order Godot noted them in.
+            # The most shared first, so that a new worktree joins the others
+            order = sorted(range(len(paths)), key=lambda i: -stats[i][0].st_nlink)
+            good = next((i for i in order if sound(paths[i], note)), None)
+            for i, ps in enumerate(paths if good is not None else ()):
+                for n, p in enumerate(ps):
+                    if stats[i][n].st_ino == stats[good][n].st_ino:
+                        continue
+                    part = f'{p}.{os.getpid()}.part'
+                    try:
+                        os.link(paths[good][n], part)
+                        os.replace(part, p)
+                        links += 1
+                        saved += stats[i][n].st_size if stats[i][n].st_nlink == 1 else 0
+                    except OSError:   # open in a running game, or as many links as the drive allows
+                        busy += 1
+                        if os.path.exists(part):
+                            os.remove(part)
+    print(f'[import] {os.path.splitdrive(os.path.abspath(folders[0]))[0]} {links} files now shared, {saved / 1e9:.1f} GB freed'
+          + (f', {busy} in use left as they are' if busy else ''), flush=True)
 
 
 def sound(paths, note):
