@@ -657,7 +657,7 @@ public static partial class BuildingMeshBuilder
                 roof.A = !lowland && RegionalLooks.StoneRoof(look, b.YearBuilt) ? RegionalLooks.StoneRoofAlpha : 1f;
             }
             // a Swiss block's or house's blinds since 1930 (#3253): a plain wall's, in its dress channel; the shader draws them
-            var blinds = canton.Length > 0 && storey > 0f && storeyCount > 0 && !castle && part == BuildingPart.None && type == BuildingType.None
+            var blinds = ontario == null && storey > 0f && storeyCount > 0 && !castle && part == BuildingPart.None && type == BuildingType.None
                 && style == OntarioStyle.None && look == RegionalLook.None && uv2.Y == 0f && b.Kind != BuildingKind.Garage
                 ? WindowBlinds.Of(b.YearBuilt, kind, RegionalLooks.PlaceOf(tile, b), estate) : WindowBlinds.From.None;
             // a house with windows carries its own number in its colour (#3089); an Ontario one's colour is its own already
