@@ -164,6 +164,9 @@ public static partial class RampModels
         };
     }
 
+    /// <summary>Where a driven fire engine's monitor turns, node space, its centre of mass <paramref name="cg"/> m behind the bumper.</summary>
+    public static V3 MonitorAt(float cg) => new(0, Monitor.Y, -(Monitor.Z - Bumper(HeavyCatalog.FireEngine) + cg));
+
     private static V3 Node(V3 p) => new(-p.X, p.Y, -p.Z);
 
     /// <summary>A cab's walls, pillars, roof and glass round an empty middle.</summary>
@@ -228,6 +231,7 @@ public partial class WaterMonitor : HeavyFitting
     private readonly MeshInstance3D _nozzle;
     private float _yaw, _far = WaterAim.Nearest;
     private bool _sprays;
+    private AudioStreamPlayer3D? _hiss;
 
     public WaterMonitor() : this(0) { }
 
@@ -251,7 +255,13 @@ public partial class WaterMonitor : HeavyFitting
         float k = snap ? 1 : 1 - MathF.Exp(-dt / Swing * 3);
         _yaw += (yaw - _yaw) * k;
         _far += (far - _far) * k;
-        if (_sprays != on) _jet.Visible = _sprays = on;
+        if (_sprays != on)
+        {
+            _jet.Visible = _sprays = on;
+            if (_hiss == null && on && DisplayServer.GetName() != "headless")
+                AddChild(_hiss = new AudioStreamPlayer3D { Stream = ServiceSounds.Water, MaxDistance = 220, UnitSize = 9, VolumeDb = -4, Bus = Audio.SfxBus.Name });
+            if (_hiss != null) _hiss.Playing = on;
+        }
         _turn.Rotation = new V3(0, _yaw, 0);
         // as steep as the water leaves it: it goes up by a tenth of its way
         float high = MathF.Max(0.8f, _far * 0.11f), down = MathF.Atan2(RampModels.Monitor.Y - 0.3f, _far), lift = on ? MathF.Atan2(4 * high, _far) - down : 0;
@@ -259,6 +269,24 @@ public partial class WaterMonitor : HeavyFitting
         _jet.Position = new V3(0, MathF.Sin(lift), -MathF.Cos(lift)) * 0.78f;
         _jet.Rotation = new V3(-down, 0, 0);
         _jet.Scale = new V3(1.6f, high, _far / MathF.Cos(down));
+    }
+}
+
+/// <summary>The driven ones at work, for the model viewer; as they stand they are among its trucks.</summary>
+internal static class DriveShowcase
+{
+    [Core.Showcase("Airport")]
+    private static IEnumerable<(string, Func<Node3D>)> Show()
+    {
+        Node3D At(RideKind kind, int aim)
+        {
+            var rig = HeavyRig.Create(HeavyCatalog.For(kind)!, 0, 0.5f);
+            (rig.Tipped, rig.Aim) = (true, aim);
+            rig.Fitting?.Work(true, aim, 1, true);
+            return rig;
+        }
+        yield return ("Driven: crash tender's water", () => At(HeavyCatalog.FireEngine, WaterAim.Pack(0.4f, 14)));
+        yield return ("Driven: plough's blade down", () => At(HeavyCatalog.PloughLorry, 0));
     }
 }
 

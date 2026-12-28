@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using UnitSport.Airports.Airfield;
 using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
 using UnitSport.Terrain.Format.Airports;
@@ -39,6 +40,15 @@ public sealed class RampPool
 
     public IReadOnlyList<RampPlace> Places => _places;
     private readonly List<RampPlace> _places = [];
+    /// <summary>
+    /// The places of the vehicles that nobody plans and anybody may drive (#3163), as the kinds whose room they take: the same every day, for they come before the rows.
+    /// A van's is the baggage tractor's, which stands there without its carts.
+    /// </summary>
+    public IReadOnlyList<RampPlace> Spare => _spare;
+    private readonly List<RampPlace> _spare = [];
+    public static readonly RampVehicle[] SpareKinds = [RampVehicle.FireEngine, RampVehicle.Plough, RampVehicle.FollowMe, RampVehicle.CrewVan];
+    /// <summary>What stands in rows, the planned ones and the spare ones.</summary>
+    public IEnumerable<RampBox> Boxes => _boxes;
     private readonly Dictionary<string, (Call Of, List<int> Places)> _given = new(StringComparer.Ordinal);
     /// <summary>Of each kind how many the flights need at one time, all parts added up, with the spare ones.</summary>
     public readonly SortedDictionary<RampVehicle, int> Wanted = [];
@@ -64,6 +74,18 @@ public sealed class RampPool
         buses?.Clear();
         var ground = buses?.Ground();
         if (ground is { } g) roads.Block(g.Parked);
+        var rows = new RampRows(roads, solid ?? [], ground?.Kept ?? [], buses);
+        // by a fire station, else where most aircraft stand, else at the edge of the aprons
+        if (roads.Site.Stands.Count > 0)
+        {
+            var left = SpareKinds.ToList();
+            foreach (var by in AirfieldPlan.Of(roads.Site).FireStations.Select(f => ServiceRoads.Pose(f.At, 0).At).Concat(Middle(roads.Site)))
+            {
+                if (left.Count == 0) break;
+                foreach (var p in rows.Lay([.. left], by)) { pool._spare.Add(p); left.Remove(p.Vehicle); }
+            }
+            pool._boxes.AddRange(pool._spare.Select(p => p.Box));
+        }
         var calls = CallsOf(roads.Site, flights, day, gives);
         if (calls.Count == 0) return pool;
         var areas = Areas(calls);
@@ -80,12 +102,20 @@ public sealed class RampPool
             }
             need.Add((a, kinds, areas[a]));
         }
-        var rows = new RampRows(roads, solid ?? [], ground?.Kept ?? [], buses);
         foreach (var (a, kinds, near) in need) foreach (var p in rows.Lay(kinds, near)) pool._places.Add(new RampPlace(p.Vehicle, p.Pose, a));
         pool.Tried = rows.Tried;
-        pool._boxes.AddRange(pool._places.Select(p => p.Box));
+        pool._boxes.InsertRange(0, pool._places.Select(p => p.Box));   // (by their numbers, then the spare ones)
         pool.Give(calls, areas);
         return pool;
+    }
+
+    /// <summary>The stand in the middle of them all, and the one furthest from there.</summary>
+    private static Vector2[] Middle(AirportSite site)
+    {
+        var all = site.Stands.Select(s => ServiceRoads.Pose(s.At, 0).At).ToList();
+        var mean = all.Aggregate(Vector2.Zero, (a, b) => a + b) / all.Count;
+        var by = all.OrderBy(a => (int)a.DistanceTo(mean)).ThenBy(a => a.X).ThenBy(a => a.Y).ToList();
+        return [by[0], by[^1]];
     }
 
     // ---- what the day needs ---------------------------------------------------------------------------
@@ -232,7 +262,7 @@ public sealed class RampPool
         arrives != null && _given.TryGetValue(arrives, out var a) ? a.Places : leaves != null && _given.TryGetValue(leaves, out var b) ? b.Places : null;
 
     /// <summary>Whether another day's plan has the same vehicles in the same places.</summary>
-    public bool Same(RampPool o) => _places.SequenceEqual(o._places);
+    public bool Same(RampPool o) => _places.SequenceEqual(o._places) && _spare.SequenceEqual(o._spare);
 
     // ---- from the rows to a stand ------------------------------------------------------------------------
 

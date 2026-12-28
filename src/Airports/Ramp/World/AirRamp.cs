@@ -173,6 +173,9 @@ public partial class AirRamp : Node3D
         public readonly List<Vehicle> Spares = [];
         public (int Ground, int Origin) Laid = (-1, -1);
         public Transform3D At, Back;
+        /// <summary>When its spare vehicles are looked after next, and since when each place is empty (NaN: not empty).</summary>
+        public double SparesAt;
+        public double[] SpareEmpty = [];
         /// <summary>The vehicle, and after all of them the stand, to be put on its new ground next.</summary>
         public int Settle;
         public Func<Vector2, float> High = null!;
@@ -244,7 +247,7 @@ public partial class AirRamp : Node3D
             var next = RampPool.Of(new ServiceRoads(site), flights, day, Of, bridges.Standing(), ground);
             double took = from.Elapsed.TotalSeconds;
             if (Serves && p.BusKept.Count == 0) { var (parked, kept) = ground.Ground(); p.BusKept = [.. parked, .. kept]; }
-            var yards = pool?.Same(next) == true ? null : RampYard.Of(site, Of, bridges.Standing(), [.. next.Places.Select(v => v.Box)]);
+            var yards = pool?.Same(next) == true ? null : RampYard.Of(site, Of, bridges.Standing(), [.. next.Boxes]);
             GD.Print(FormattableString.Invariant($"[airramp] {site.Code}: {next.Places.Count} vehicles in rows of {next.Wanted.Values.Sum()} for {next.Calls} stays, in {took:0.0} s; {yards?.Count ?? 0} stands' yards, in {from.Elapsed.TotalSeconds - took:0.0} s"));
             return (next, yards);
         });
@@ -337,7 +340,7 @@ public partial class AirRamp : Node3D
     }
 
     /// <summary>What <see cref="AirRampShots"/> looks for.</summary>
-    internal enum Sight { Rows, Coming, Bridge, Remote, Push, TugHome, Driving, Bus, Station, Engine, Escort, Guard, Wreck, Salute, Standby, Ice, Plough, Birds }
+    internal enum Sight { Rows, Coming, Bridge, Remote, Push, TugHome, Driving, Bus, Station, Engine, Escort, Guard, Wreck, Salute, Standby, Ice, Plough, Birds, Spare }
 
     internal bool Buses => _places.Exists(p => p.Buses is { Count: > 0 });
 
@@ -380,7 +383,9 @@ public partial class AirRamp : Node3D
                 foreach (var v in p.Parked)
                     if (v is { There: true, User: null } && Array.FindAll(p.Parked, o => o.User == null && o.Slot.At.DistanceTo(v.Slot.At) < 14).Length is >= 4 and var row)
                         Is(_at.Count > 0 ? World(v.Pose).Item1.DistanceTo(_at[0]) : 0, v.Pose, 16, $"{v.Kind} and {row - 1} more");
-            if (what >= Sight.Station && Service(p, what) is { } own && own.Off < near) { near = own.Off; var (w, a) = World(own.At); best = (w, a, own.Reach, own.What); }
+            // the first of those anybody may drive, once it is there
+            if (what == Sight.Spare && p.Pool is { Spare: { Count: > 0 } spare } && Vehicles.VehicleManager.Instance?.GetNodeOrNull(SpareName(p, 0)) != null) Is(0, spare[0].Pose, 14, $"{spare.Count} to drive");
+            if (what is >= Sight.Station and < Sight.Spare && Service(p, what) is { } own && own.Off < near) { near = own.Off; var (w, a) = World(own.At); best = (w, a, own.Reach, own.What); }
             if (what == Sight.Bus && p.Buses is { } buses)
                 for (int i = 0; i < buses.Count; i++)
                     if (buses[i] is { Drives: true } b)
@@ -439,7 +444,7 @@ public partial class AirRamp : Node3D
                 Lay(p, origin);
                 p.Eyes.Clear();
                 foreach (var e in _at) { var q = p.Back * e; p.Eyes.Add(new Vector2(q.X, -q.Z)); }
-                if (look) Look(p, now);
+                if (look) { Look(p, now); Spares(p, origin); }
                 if (p.Bridges != null && hurdles) Hurdles(p, now);
                 air.Took("the ramp's look round", t1);
                 if (p.Bridges == null) continue;
@@ -1142,8 +1147,18 @@ public partial class AirRamp : Node3D
             // whoever is over the apron, in a terminal or a jet bridge, is in nobody's way
             if (Near(at, LooksM + 100) && High(p, at) is { } h && up - h is > -2 and < 2.6f) p.Hurdles.Add(new RampHurdle(at, radius));
         }
+        // one driven or parked: along its length, as wide as it is; what is as wide as long, about its middle
+        void Whole(in Transform3D at, Vector3 size)
+        {
+            if (size.X > 6 || size.Z < size.X * 1.3f) { Add(at.Origin, Mathf.Clamp((size.X + size.Z) / 4, 0.5f, 6)); return; }
+            int n = Mathf.CeilToInt(size.Z / size.X);
+            for (int i = 0; i < n; i++) Add(at * new Vector3(0, 0, ((i + 0.5f) / n - 0.5f) * size.Z), size.X / 2);
+        }
         foreach (var f in _players())
-            if (IsInstanceValid(f) && f.IsInsideTree() && !f.Aboard && f.Global.Body == BodyId.Earth) Add(f.GlobalPosition, 0.4f);
+            if (IsInstanceValid(f) && f.IsInsideTree() && !f.Aboard && f.Global.Body == BodyId.Earth)
+            {
+                if (FootPlayer.RideOfHost(f) is { IsVehicle: true } ride) Whole(f.GlobalTransform, ride.ParkedBox.Size); else Add(f.GlobalPosition, 0.4f);
+            }
         if (_othersIn-- <= 0)
         {
             _othersIn = 10;
@@ -1153,7 +1168,7 @@ public partial class AirRamp : Node3D
                     if (n is Vehicles.VehicleBody { OnRails: false, InHold: false } v && !v.Name.ToString().StartsWith(AirTraffic.StairsPrefix, StringComparison.Ordinal) && Near(In(v.GlobalPosition, out _), LooksM + 100)) _others.Add(v);
         }
         foreach (var v in _others)
-            if (IsInstanceValid(v) && !v.IsQueuedForDeletion()) { var size = v.Ride.ParkedBox.Size; Add(v.GlobalPosition, Mathf.Clamp((size.X + size.Z) / 4, 0.5f, 6)); }
+            if (IsInstanceValid(v) && !v.IsQueuedForDeletion()) Whole(v.GlobalTransform, v.Ride.ParkedBox.Size);
         foreach (var c in p.Field.Craft.Values)
         {
             if (!c.Track.Any || c.Track.StoodSince(now) != null) continue;

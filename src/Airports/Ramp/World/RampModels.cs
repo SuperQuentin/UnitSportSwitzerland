@@ -417,10 +417,10 @@ public static partial class RampModels
 
     private static void Tractor(MeshScratch s, RampSize k, bool seats = true)
     {
-        float h = k.Width / 2, r = -k.Rear, f = k.Front;
+        float h = k.Width / 2, r = -k.Rear, f = k.Front, deck = seats ? 0.84f : 0.8f;   // (a game's seats stand on it themselves)
         Slab(s, [new(1.25f, 0.3f), new(f, 0.36f), new(f, 0.86f), new(f - 0.12f, 1.0f), new(1.25f, 1.06f)], h - 0.02f, White);
         Block(s, -h + 0.02f, h - 0.02f, 0.3f, 0.5f, 0.53f, 1.24f, Dark);
-        Slab(s, [new(r, 0.45f), new(0.52f, 0.45f), new(0.52f, 0.84f), new(r + 0.05f, 0.84f)], h - 0.3f, White);
+        Slab(s, [new(r, 0.45f), new(0.52f, 0.45f), new(0.52f, deck), new(r + 0.05f, deck)], h - 0.3f, White);
         Sides(s, h - 0.15f, 0.3f, 0.78f, 0.86f, r, 0.55f, Dark);
         s.Box(new V3(0, 0.68f, f + 0.006f), new V3(h * 1.1f, 0.22f, 0.04f), Dark);
         foreach (int sg in stackalloc[] { -1, 1 })

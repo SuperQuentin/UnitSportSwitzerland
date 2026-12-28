@@ -800,6 +800,9 @@ public sealed partial class Truck : Rideable, IEngined, IBed
         // a combine's grain tank (#494), where a bus has its destination: sacks and crop
         | (Spec.TankItems > 0 ? Farming.MachineLoad.TankFlags(Tank) : 0);
 
+    /// <summary>What it is parked with: no brake and no reversing lamp; a fire engine's water stops with its driver gone (#3163).</summary>
+    public int ParkedFlags => PackFlags() & ~(PoseBrake | PoseReverse) & ~(Spec.Body == TruckBody.Monitor ? TipBit << PoseDoorShift : 0);
+
     /// <summary>Whether a truck's published pose has its work bit up: the tipper's body, the mixer's discharge (#613).</summary>
     public static bool TippedInPose(Vector4 pose) => ((Mathf.RoundToInt(pose.W) >> PoseDoorShift) & TipBit) != 0;
 
