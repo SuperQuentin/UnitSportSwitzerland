@@ -87,6 +87,8 @@ public class StoreyFootTests
         Assert.Equal(1.75f, StoreyFoot.SemiWindowFoot(3.3f, 11.7f), 3);   // bb1: the street far under it, #2423's window
         Assert.Equal(1.05f, StoreyFoot.SemiWindowFoot(3f, 1.2f), 3);      // a Geneva front: the pavement 1.2 m under the floor
         Assert.True(float.IsNaN(StoreyFoot.SemiWindowFoot(3f, 0.6f)));     // Lutry's high end: 0.2 m would show, none
+        Assert.True(float.IsNaN(StoreyFoot.SemiWindowFoot(3f, 0.85f)));    // 0.45 m of its 1.5 m: under a third, a slot (#3238)
+        Assert.Equal(0.9f, StoreyFoot.SemiWindowFoot(3f, 1.05f), 3);       // 0.65 m: over a third, drawn
     }
 
     [Fact]

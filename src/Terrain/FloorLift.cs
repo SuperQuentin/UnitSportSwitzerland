@@ -24,7 +24,7 @@ public static class FloorLift
     public static void Apply(BuildingTile tile, ChunkGrid? grid, RoadTile? roads)
     {
         if (Off || grid == null || grid.Stride != 1) return;
-        var walk = new Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null);
+        var walk = new Walk(grid, roads != null ? TerrainMeshBuilder.SharedRoadBlend(roads) : null);
         foreach (var b in tile.Buildings) { b.FloorLift = 0f; b.FloorLift = LiftOf(b, walk); }
     }
 
@@ -105,6 +105,18 @@ public static class FloorLift
             int k = _cells.Length > 0 ? Array.BinarySearch(_cells, r * Size + c) : -1;
             return k < 0 ? h : _clearance == 0 ? TerrainMeshBuilder.WalkHeight(h, _blend!, _index[k])
                 : TerrainMeshBuilder.ClearedHeight(h, _blend!, _index[k], _clearance);
+        }
+
+        /// <summary>
+        /// Whether a road, its pavements or a sidewalk corner is blended into any of the four vertices round (x, z), tile-local
+        /// metres: where the walked ground is not the bare terrain.
+        /// </summary>
+        public bool OnRoad(float x, float z)
+        {
+            if (_cells.Length == 0 || x < 0 || z < 0 || x > Size - 1 || z > Size - 1) return false;
+            int c = (int)MathF.Min(x, Size - 2), r = (int)MathF.Min(z, Size - 2);
+            return Array.BinarySearch(_cells, r * Size + c) >= 0 || Array.BinarySearch(_cells, r * Size + c + 1) >= 0
+                || Array.BinarySearch(_cells, (r + 1) * Size + c) >= 0 || Array.BinarySearch(_cells, (r + 1) * Size + c + 1) >= 0;
         }
 
         /// <summary>Bilinear between the four vertices round (x, z), tile-local metres; NaN off the tile.</summary>

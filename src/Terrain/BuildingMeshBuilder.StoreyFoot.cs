@@ -78,16 +78,49 @@ public static partial class BuildingMeshBuilder
     internal static long FootingTicks;
     internal static long[]? BenchTicks;
 
+    /// <summary><c>--no-walked-line</c>: the ground line on the bare terrain, as before #3238 (the shots' before side).</summary>
+    public static bool WalkedLineOff { get; internal set; } = Core.CmdArgs.Has("--no-walked-line");
+
+    /// <summary>
+    /// The ground a wall's ground line is measured on (#2777): the drawn terrain, and where a road, its pavements or a sidewalk
+    /// corner are blended over it and stand higher, the walked surface (<see cref="FloorLift.Walk"/>, #3238). Lausanne's
+    /// streets stand up to 2 m over the terrain grid a metre out from a wall, and a semi-basement window ended under the
+    /// pavement. Off a road, or without a stride-1 grid and the tile's roads, it is the terrain alone, as before. Its cache
+    /// holds the corners asked for, a solid's at a time.
+    /// </summary>
+    internal sealed class GroundLine
+    {
+        public readonly ChunkGrid Ground;
+        public readonly FloorLift.Walk? Walk;
+        public readonly Dictionary<(int, int), float> Cache = new();
+
+        public GroundLine(ChunkGrid ground, RoadTile? roads)
+        {
+            Ground = ground;
+            Walk = roads != null && ground.Stride == 1 && !WalkedLineOff && !FloorLift.Off
+                ? new FloorLift.Walk(ground, TerrainMeshBuilder.SharedRoadBlend(roads)) : null;
+        }
+
+        /// <summary>The ground at a tile-local point: the terrain, or the walked surface where it stands higher.</summary>
+        public float At(BuildingTile tile, float x, float z)
+        {
+            float g = GroundAt(tile, Ground, x, z);
+            if (Walk != null && Walk.OnRoad(x, z) && Walk.Sample(x, z) is var w && w > g) g = w;
+            return g;
+        }
+    }
+
     /// <summary>
     /// Metres the ground lies under <paramref name="b"/>'s floor a metre out from wall point <paramref name="p"/>, along the
     /// outward axis of its run (<paramref name="tangent"/> turned a quarter, as <see cref="RunDrops"/>): what a dressed base
-    /// carries down there (#2777). The wall and its footing pieces ask it at the same corners, so they agree.
+    /// carries down there (#2777), the walked surface where it is higher (#3238). The wall and its footing pieces ask it at the
+    /// same corners, so they agree.
     /// </summary>
-    private static float DropOut(BuildingTile tile, ChunkGrid ground, Building b, Vector3 p, Vector3 tangent, Dictionary<(int, int), float> cache)
+    private static float DropOut(BuildingTile tile, GroundLine line, Building b, Vector3 p, Vector3 tangent)
     {
         float x = p.X + tangent.Z, z = p.Z - tangent.X;
         var key = (Mathf.RoundToInt(x * 100f), Mathf.RoundToInt(z * 100f));
-        if (!cache.TryGetValue(key, out float g)) cache[key] = g = GroundAt(tile, ground, x, z);
+        if (!line.Cache.TryGetValue(key, out float g)) line.Cache[key] = g = line.At(tile, x, z);
         return b.FloorY - g;
     }
 

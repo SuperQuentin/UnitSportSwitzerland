@@ -109,20 +109,25 @@ public static class StoreyFoot
     /// </summary>
     public static Color? WallColour(Color[] colours, int at) => at < 0 || at >= colours.Length ? null : colours[at];
 
-    /// <summary>Metres of a semi-basement window that must show for it to be drawn (#2777).</summary>
-    public const float SemiWindowMin = 0.35f;
+    /// <summary>
+    /// The share of its drawn height a semi-basement window must show to be drawn (#3238): a sliver of glass over the pavement
+    /// reads as a slot, not a window (#2777 kept 0.35 m: 1,322 solids showed one under a third).
+    /// </summary>
+    public const float SemiWindowShare = 1f / 3f;
 
     /// <summary>
     /// A semi-basement window's lower edge, metres under the floor (#2423, #2777), where the ground lies
     /// <paramref name="groundDepth"/> under the floor at the lower of its corners: #2423's 1.75 m (or 0.6 m under the storey's
     /// height), raised to keep its sill and stone surround 0.15 m over the ground, so a street that meets the wall less deep
-    /// shows a shorter window, none of it under the pavement (a Geneva street front, Lutry). NaN, left out, where under
-    /// <see cref="SemiWindowMin"/> of it would show between its head (0.25 m under the floor) and that sill.
+    /// shows a shorter window, none of it under the pavement (a Geneva street front, Lutry). The ground is the walked
+    /// surface where a road or pavement is blended over the terrain (#3238). NaN, left out, where under
+    /// <see cref="SemiWindowShare"/> of its full height would show between its head (0.25 m under the floor) and that sill.
     /// building.gdshaderinc's plinth_facade has the same numbers.
     /// </summary>
     public static float SemiWindowFoot(float storey, float groundDepth)
     {
-        float foot = MathF.Min(MathF.Min(storey - 0.6f, 1.75f), groundDepth - 0.15f);
-        return foot - 0.25f >= SemiWindowMin ? foot : float.NaN;
+        float full = MathF.Min(storey - 0.6f, 1.75f);
+        float foot = MathF.Min(full, groundDepth - 0.15f);
+        return foot - 0.25f >= SemiWindowShare * (full - 0.25f) ? foot : float.NaN;
     }
 }

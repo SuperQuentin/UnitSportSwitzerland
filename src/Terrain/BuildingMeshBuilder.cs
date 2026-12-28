@@ -85,11 +85,14 @@ public static partial class BuildingMeshBuilder
     /// <param name="ground">The tile's terrain: given, a base standing above it gets a footing or a plinth wall down to it.</param>
     /// <param name="ringStride">The stride the tile's ring draws the ground at: the footings follow that ground, not the finer grid <paramref name="ground"/> may be.</param>
     /// <param name="rows">The tile's rows of houses (#2711, <see cref="HouseRows.For"/>): each house of one its own stretch of street wall.</param>
+    /// <param name="roads">The tile's roads: the walls' ground line stands on the walked surface where a road or pavement is
+    /// blended over the terrain (#3238). Null: the terrain alone.</param>
     public static MeshData? Build(BuildingTile tile, Interiors.DoorSpot[]? doors,
-        Styles.MeshDetail detail = Styles.MeshDetail.Low, ChunkGrid? ground = null, int ringStride = 1, HouseRowRule.House[]?[]? rows = null)
+        Styles.MeshDetail detail = Styles.MeshDetail.Low, ChunkGrid? ground = null, int ringStride = 1, HouseRowRule.House[]?[]? rows = null,
+        RoadTile? roads = null)
     {
         Core.ShowcaseTrace.Mark();
-        var data = Build(tile, detail, doors, ground == null ? null : RingGround(ground, ringStride), rows);
+        var data = Build(tile, detail, doors, ground == null ? null : RingGround(ground, ringStride), rows, roads);
         if (data == null) return null;
         var types = BuildingTypes.For(tile);
         bool castles = types.HasCastles;
@@ -114,7 +117,7 @@ public static partial class BuildingMeshBuilder
         // a faced footing piece takes its wall triangle's dress channel and colour from the main mesh (#2777, #3091), where the
         // solids' pass says that triangle starts
         AppendFootings(tile, types, FootingsForRing(tile, ground, ringStride), v, c, f,
-            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced, new WallFrames(data));
+            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced, new WallFrames(data), roads);
 
         FootingTicks += System.Diagnostics.Stopwatch.GetTimestamp() - benchFoot;
         // the faced footings join the ruins: both carry facade frames of their own
@@ -427,7 +430,7 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     /// <param name="ground">The ground the ring draws: given, a sloped town street's wall runs get their semi-basements (#2423).</param>
     public static MeshData? Build(BuildingTile tile, Styles.MeshDetail detail = Styles.MeshDetail.Low, DoorSpot[]? doors = null,
-        ChunkGrid? ground = null, HouseRowRule.House[]?[]? rows = null)
+        ChunkGrid? ground = null, HouseRowRule.House[]?[]? rows = null, RoadTile? roads = null)
     {
         var types = BuildingTypes.For(tile);
         // Ontario's catalogue (#2226): each building's style, null outside it (Switzerland: nothing changes)
@@ -455,8 +458,8 @@ public static partial class BuildingMeshBuilder
         // each pitched roof plane's lowest and highest point up its slope (eave and ridge, metres)
         var roofSpans = new Dictionary<(int, int, int, int), (float Min, float Max)>();
         var runs = new List<WallRun>();
-        // the ground under each dressed wall's corners (#2777), a solid's at a time
-        var carry = new Dictionary<(int, int), float>();
+        // the ground under each dressed wall's corners (#2777), the walked surface where it is higher (#3238), a solid's at a time
+        var line = ground != null ? new GroundLine(ground, roads) : null;
         int v = 0;
         // where each solid's triangles start (#2777: a row's cut walls write more vertices than their triangles)
         var solidAt = new int[tile.Buildings.Count];
@@ -481,7 +484,7 @@ public static partial class BuildingMeshBuilder
             }
             var b = tile.Buildings[bi];
             if (!Drawn(b) || rebuilt[bi]) continue;
-            carry.Clear();
+            line?.Cache.Clear();
             solidAt[bi] = triangleAt;
             triangleAt += b.TriangleCount;
             string canton = regional ? BuildingPlace.Canton(tile, bi) : "";
@@ -850,13 +853,13 @@ public static partial class BuildingMeshBuilder
                 // under the floor there, so the shader leaves out a window or an opening the ground covers and carries the
                 // storeys down through a dressed or semi-basement base column by column
                 Vector2 u2A = triUv2, u2B = triUv2, u2C = triUv2;
-                if ((triUv2.Y == 0f || triUv2.Y == DressedFootFlag || Semi(triUv2.Y)) && storey > 0f && !isRoof && ground != null && !CarryOff && !StoreyFootOff)
+                if ((triUv2.Y == 0f || triUv2.Y == DressedFootFlag || Semi(triUv2.Y)) && storey > 0f && !isRoof && line != null && !CarryOff && !StoreyFootOff)
                 {
                     var along = runs[t].Tangent;
                     int count = (int)triUv2.X;
-                    u2A.X = StoreyFoot.Carry(count, DropOut(tile, ground, b, a, along, carry));
-                    u2B.X = StoreyFoot.Carry(count, DropOut(tile, ground, b, c, along, carry));
-                    u2C.X = StoreyFoot.Carry(count, DropOut(tile, ground, b, d, along, carry));
+                    u2A.X = StoreyFoot.Carry(count, DropOut(tile, line, b, a, along));
+                    u2B.X = StoreyFoot.Carry(count, DropOut(tile, line, b, c, along));
+                    u2C.X = StoreyFoot.Carry(count, DropOut(tile, line, b, d, along));
                 }
                 vertices[v] = a; colors[v] = color; uvs[v] = uvA; uv2s[v++] = u2A;
                 vertices[v] = c; colors[v] = color; uvs[v] = uvB; uv2s[v++] = u2B;

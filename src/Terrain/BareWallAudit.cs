@@ -78,7 +78,7 @@ public static class BareWallAudit
             TownBlocks.Apply(tile, addresses);
             FloorLift.Apply(tile, grid, roads);
             var doors = BuildingFootprint.ComputeDoors(tile, roads, grid);
-            var mesh = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors, grid);
+            var mesh = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors, grid, roads: roads);
             if (mesh == null) continue;
             tiles++;
             if (semiCheck)
@@ -349,12 +349,25 @@ public static class BareWallAudit
                     if (off) continue;
                     if (kind == 3)
                     {
-                        // the shader's semi-basement window: 0.25 m under the floor down to 1.75 (less in a low storey),
-                        // shortened to 0.15 m over the terrain at its higher corner (the shader's least depth), left out where
-                        // under 0.35 m of it shows
-                        float full = MathF.Min(storey - 0.6f, 1.75f);
-                        float bottom = MathF.Min(full, baseY - tMax - 0.15f);
-                        if (bottom - 0.25f < 0.35f) continue;
+                        // the shader's semi-basement window, from the ground line the mesh carries (StoreyFoot.Carry in UV2.x,
+                        // interpolated over the triangle as the shader gets it): 0.25 m under the floor down to 1.75 (less in a
+                        // low storey), shortened to 0.15 m over the ground at its higher side, left out where under a third of
+                        // it shows; a row with storeys carried under it is an ordinary storey (#3198), not counted here
+                        float full = MathF.Min(storey - 0.6f, 1.75f), bottom = full;
+                        float da = StoreyFoot.DropOf(mesh.Uv2s[k].X), dc = StoreyFoot.DropOf(mesh.Uv2s[k + 1].X),
+                            dd = StoreyFoot.DropOf(mesh.Uv2s[k + 2].X);
+                        if (!float.IsNaN(da) && !float.IsNaN(dc) && !float.IsNaN(dd))
+                        {
+                            float dmin = float.MaxValue;
+                            foreach (float side in stackalloc float[] { u - half, u + half })
+                            {
+                                Bary(a, c, d, ua, uc, ud, side, baseY + 0.05f, out float s, out float r);
+                                dmin = MathF.Min(dmin, da + (dc - da) * s + (dd - da) * r);
+                            }
+                            if (StoreyFoot.Carried(dmin, storey, semi: true) > 0) continue;
+                            bottom = MathF.Min(full, dmin - 0.15f);
+                        }
+                        if (bottom - 0.25f < StoreyFoot.SemiWindowShare * (full - 0.25f)) continue;
                         lo = baseY - bottom;
                         // what shows over the walked ground at the window's higher side, of the 1.5 m #2423 draws
                         float shows = baseY - 0.25f - MathF.Max(lo, gMax);
@@ -378,14 +391,21 @@ public static class BareWallAudit
     }
 
     // whether triangle (a, c, d) holds facade u at height y, through its (u, y) coordinates
-    private static bool Holds(Vector3 a, Vector3 c, Vector3 d, float ua, float uc, float ud, float u, float y)
+    private static bool Holds(Vector3 a, Vector3 c, Vector3 d, float ua, float uc, float ud, float u, float y) =>
+        Bary(a, c, d, ua, uc, ud, u, y, out float s, out float r) && s >= 0f && r >= 0f && s + r <= 1f;
+
+    // (u, y)'s weights on c and d in triangle (a, c, d), through its facade coordinates (outside it too: a value interpolated
+    // over the triangle carries on linearly, as the shader's slope does); false where the triangle is flat in them
+    private static bool Bary(Vector3 a, Vector3 c, Vector3 d, float ua, float uc, float ud, float u, float y, out float s, out float r)
     {
+        s = r = 0f;
         float x1 = uc - ua, y1 = c.Y - a.Y, x2 = ud - ua, y2 = d.Y - a.Y;
         float det = x1 * y2 - x2 * y1;
         if (MathF.Abs(det) < 1e-5f) return false;
         float px = u - ua, py = y - a.Y;
-        float s = (px * y2 - x2 * py) / det, r = (x1 * py - px * y1) / det;
-        return s >= 0f && r >= 0f && s + r <= 1f;
+        s = (px * y2 - x2 * py) / det;
+        r = (x1 * py - px * y1) / det;
+        return true;
     }
 
     // a solid's main wall triangles carrying a semi-basement's flag (#2423, with its blunt ends: 0.05 to 0.065)

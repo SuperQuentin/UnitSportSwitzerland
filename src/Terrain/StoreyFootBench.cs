@@ -44,15 +44,30 @@ public static class StoreyFootBench
             var bOff = new long[nb]; var bOn = new long[nb];
             Array.Fill(bOff, long.MaxValue); Array.Fill(bOn, long.MaxValue);
             long fOff = long.MaxValue, fOn = long.MaxValue;
+            // --walkedline (#3238): only the ground line on the walked surface switched, the roads passed both ways; and what one
+            // road blend costs when nothing shares it
+            bool walked = Core.CmdArgs.Has("--walkedline");
+            if (walked && roads != null)
+            {
+                double blendMs = double.MaxValue;
+                for (int r = 0; r < reps; r++)
+                {
+                    long b0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    TerrainMeshBuilder.ComputeRoadBlend(roads);
+                    blendMs = Math.Min(blendMs, (System.Diagnostics.Stopwatch.GetTimestamp() - b0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+                }
+                GD.Print($"[storeyfootbench] {id}: one road blend {blendMs:F1} ms (shared with the floor lift and the terrain when they hold the same road tile)");
+            }
             for (int r = 0; r < reps * 2; r++)
             {
                 bool with = r % 2 == 1;
-                BuildingMeshBuilder.StoreyFootOff = !with;
+                if (walked) BuildingMeshBuilder.WalkedLineOff = !with;
+                else BuildingMeshBuilder.StoreyFootOff = !with;
                 BuildingMeshBuilder.FootTicks = 0;
                 BuildingMeshBuilder.FootingTicks = 0;
                 BuildingMeshBuilder.BenchTicks = new long[nb];
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                var mesh = BuildingMeshBuilder.Build(tile, doors, Styles.MeshDetail.High, grid, 1);
+                var mesh = BuildingMeshBuilder.Build(tile, doors, Styles.MeshDetail.High, grid, 1, roads: walked ? roads : null);
                 double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 if (with) own = Math.Min(own, BuildingMeshBuilder.FootTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
                 if (with) { on = Math.Min(on, ms); vOn = mesh?.Vertices.Length ?? 0; }
@@ -83,6 +98,7 @@ public static class StoreyFootBench
             offSum += off; onSum += on; offVerts += vOff; onVerts += vOn;
         }
         BuildingMeshBuilder.StoreyFootOff = false;
+        BuildingMeshBuilder.WalkedLineOff = false;
         GD.Print($"[storeyfootbench] {ids.Count} tiles: mesh {offSum:F1} -> {onSum:F1} ms, the dress's own {ownSum:F1} ms ({(onSum > 0 ? ownSum / onSum * 100 : 0):F1}%)"
             + $" ({(offSum > 0 ? (onSum / offSum - 1) * 100 : 0):+0.0;-0.0}%), {offVerts} -> {onVerts} vertices");
         GD.Print("RESULT storeyfootbench PASS");
