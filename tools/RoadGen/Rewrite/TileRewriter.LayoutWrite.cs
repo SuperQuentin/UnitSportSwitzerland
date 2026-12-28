@@ -289,6 +289,7 @@ public static partial class TileRewriter
             {
                 Interlocked.Increment(ref GoresWritten);
                 if (jp.Arms.Any(a => (a.Arm == c.ArmA || a.Arm == c.ArmB) && a.Lane)) Interlocked.Increment(ref LaneGoresWritten);
+                if (jp.Arms.FirstOrDefault(a => a.Arm == c.ArmA)?.Twin == c.ArmB) Interlocked.Increment(ref TwinGoresWritten);
                 if (jp.Arms.FirstOrDefault(a => a.Arm == c.ArmA)?.LoopPartner == c.ArmB)
                 {
                     Interlocked.Increment(ref LoopGoresWritten);

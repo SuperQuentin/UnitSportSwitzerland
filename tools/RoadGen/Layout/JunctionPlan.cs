@@ -136,6 +136,12 @@ public sealed class ArmPlan
     /// and a gore beside it pushes no mouth out (<c>CorePlanner.LoopGore</c>).
     /// </summary>
     public bool Lane { get; init; }
+    /// <summary>
+    /// (#3241) The other carriageway of the same divided road, where the merge (#2439) left the two apart: a one-way arm arriving and
+    /// one leaving, of one class (no ramp or link), both divided or of one name, within <see cref="CorePlanner.GoreAngle"/> of each
+    /// other. A gore between them pushes no mouth out. -1 where there is none.
+    /// </summary>
+    public int Twin { get; set; } = -1;
     /// <summary>Its transition from the mouth out (step 4), shared with the arm at the street's far end where both are one; null where nothing changes.</summary>
     public Transition? Transition { get; set; }
     /// <summary>
@@ -396,7 +402,7 @@ public sealed class JunctionPlan
         sb.Append(inv, $"[junction] node {Node} at LV95 {Centre.X:F1},{Centre.Y:F1}{(Lights ? ", lights" : "")}\n");
         foreach (var a in Arms)
         {
-            sb.Append(inv, $"  arm {a.Arm} {Compass(a.Heading)} (link {a.LinkId}, {a.Length:F0} m, exit arm {a.Exit}{(a.LoopPartner >= 0 ? $", loop with arm {a.LoopPartner}" : "")}), room L {Fmt(a.Room.Left)} R {Fmt(a.Room.Right)}\n");
+            sb.Append(inv, $"  arm {a.Arm} {Compass(a.Heading)} (link {a.LinkId}, {a.Length:F0} m, exit arm {a.Exit}{(a.Lane ? ", service lane" : "")}{(a.Twin >= 0 ? $", twin of arm {a.Twin}" : "")}{(a.LoopPartner >= 0 ? $", loop with arm {a.LoopPartner}" : "")}), room L {Fmt(a.Room.Left)} R {Fmt(a.Room.Right)}\n");
             if (a.Room.Stations.Length > 1)
                 sb.Append("    room    ").Append(string.Join(" ", a.Room.Stations.Select((s, k) =>
                     string.Create(inv, $"{s:F0}:{Fmt(a.Room.FreeLeft(k))}/{Fmt(a.Room.FreeRight(k))}")))).Append(" (m out from the mouth: left/right, less the street's sidewalk)\n");

@@ -172,6 +172,18 @@ public static partial class TileRewriter
                     && jp.Arms.FirstOrDefault(x => x.Arm != a.Arm && (w.Home ? x.LinkId == w.Link && x.AtEnd == w.AtEnd
                         : walks[x.Arm] is { Home: false } v && v.Node == w.Node && v.Link != w.Link)) is { } partner)
                     a.LoopPartner = partner.Arm;
+            // (#3241) a divided road's two carriageways the merge left apart: a one-way arm arriving and one leaving, of one class (no
+            // ramp or link: a diamond's on- and off-ramp side by side keep their gore), both divided or of one name, a gore's angle apart
+            RoadSegment? SegOf(ArmPlan a) => net.Links[a.LinkId].Tag is Source { Segment: var seg } ? seg : null;
+            bool? Arriving(ArmPlan a) => SegOf(a) is { Attributes.OneWay: not 0 } seg && seg.Class is not (RoadClass.Ramp or RoadClass.Link)
+                ? seg.Attributes.OneWay > 0 == a.AtEnd : null;
+            static bool OneRoad(RoadSegment x, RoadSegment y) => x.Class == y.Class
+                && ((x.Flags & y.Flags & RoadFlags.Divided) != 0 || !string.IsNullOrEmpty(x.Attributes.Name) && x.Attributes.Name == y.Attributes.Name);
+            static double Apart(ArmPlan x, ArmPlan y) => Math.Abs(Math.IEEERemainder(x.Heading - y.Heading, 2 * Math.PI));
+            foreach (var a in jp.Arms.Where(a => Arriving(a) == true))
+                if (jp.Arms.Where(x => x.Twin < 0 && Arriving(x) == false && Apart(x, a) < CorePlanner.GoreAngle && OneRoad(SegOf(a)!, SegOf(x)!))
+                        .MinBy(x => Apart(x, a)) is { } twin)
+                    (a.Twin, twin.Twin) = (twin.Arm, a.Arm);
             // an exit leaving within 30 degrees of the approach's own way out: its twin carriageway, back the way it came
             static bool UTurn(double approachOut, double exitOut) => Math.Abs(Math.IEEERemainder(exitOut - approachOut, 2 * Math.PI)) < Math.PI / 6;
             foreach (var a in jp.Arms)
@@ -586,7 +598,7 @@ public static partial class TileRewriter
     public static bool TakenApart(JunctionPlan jp, double plainArea) => jp.Merged is { Ring: null } && PlainSlab(jp, plainArea);
 
     /// <summary>Gores in written cores where the profile guards against slabs, and of them those between a loop's two legs (#3201).</summary>
-    public static int GoresWritten, LoopGoresWritten, LaneGoresWritten;
+    public static int GoresWritten, LoopGoresWritten, LaneGoresWritten, TwinGoresWritten;
     /// <summary>Cores failing their checks when written (a ring as laid, any other plain or as today's cap): a count (#3019).</summary>
     public static int FailingWritten;
 

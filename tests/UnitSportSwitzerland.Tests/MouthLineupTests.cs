@@ -191,4 +191,27 @@ public sealed class MouthLineupTests
         Assert.True(Out(lane) < Out(nose) / 2, Show());
         Assert.True(lane.Area < nose.Area * 0.6, Show());
     }
+
+    /// <summary>
+    /// #3241: a divided road's two carriageways the merge left apart leave the junction side by side (Meadowgate Blvd). Their
+    /// kerbs never meet, and the gore between them pushed both mouths out to <c>MostMouth</c>. Between twins, where the profile
+    /// guards against slabs, it pushes no mouth out.
+    /// </summary>
+    [Fact]
+    public void The_gore_between_a_divided_roads_two_carriageways_pushes_no_mouth_out()
+    {
+        static JunctionPlan Twins(bool twins)
+        {
+            var jp = Loop(guards: true, partners: false, apart: 2);
+            if (twins) (jp.Arms[1].Twin, jp.Arms[2].Twin) = (2, 1);
+            return jp;
+        }
+        var nose = CorePlanner.Plan(Twins(false));
+        var twin = CorePlanner.Plan(Twins(true));
+        static double Halves(JunctionCore c) => c.Mouths.Where(m => m.Arm > 0).Max(m => m.Station);
+        string Show() => $"twins {twin.Area:0} m², halves to {Halves(twin):0.0} m; any gore {nose.Area:0} m², halves to {Halves(nose):0.0} m";
+        Assert.True(Halves(nose) > 25, Show());
+        Assert.True(Halves(twin) < Halves(nose) / 2, Show());
+        Assert.True(twin.Area < nose.Area * 0.6, Show());
+    }
 }
