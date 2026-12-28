@@ -39,6 +39,9 @@ public partial class ApronSecurityProbe : ChatProbe
     private static bool Told(SecurityLine l) => ApronSecurity.Instance!.LastTold == l;
     private static void Put(FootPlayer me, Vector2 at) { if (AirCalls.Instance!.Place(Field!.Code, at) is { } p) me.PlaceAt(p + Vector3.Up * 0.6f, me.Rotation.Y); }
 
+    /// <summary>Into a vehicle, or out of one, as soon as the feet are on the ground: refused before (a slow machine is still falling after a second).</summary>
+    private async Task Ride(FootPlayer me, RideKind kind) => Expect(await Until(() => me.SetRide(kind), 30), $"A gets {(kind == RideKind.OnFoot ? "out" : $"into {kind}")}");
+
     /// <summary>With a window (<c>WINDOWED=1</c>): the car and the player from the car's side, <paramref name="far"/> metres off.</summary>
     private async Task Picture(FootPlayer me, string name, float far, float side = 0.8f)
     {
@@ -76,7 +79,7 @@ public partial class ApronSecurityProbe : ChatProbe
         var car = CarCatalog.All[0].Kind;
         Put(me, spot);
         await Seconds(1);
-        me.SetRide(car);
+        await Ride(me, car);
         Expect(await Until(() => Told(SecurityLine.Apron), 90), $"A is told off: {Now}");
         await Picture(me, "told", 17);
         await Picture(me, "near", 7.5f, 0.55f);
@@ -103,27 +106,27 @@ public partial class ApronSecurityProbe : ChatProbe
         Expect(me.Ride == car && me.GlobalPosition.DistanceTo(AirCalls.Instance!.Place(Field!.Code, spot)!.Value) < 8, "A sits where A stopped: nobody moved them");
 
         // one of the airport's own
-        me.SetRide(RideKind.OnFoot);
+        await Ride(me, RideKind.OnFoot);
         await Seconds(1);
         Put(me, spot + new Vector2(6, 0));
         await Seconds(1);
-        me.SetRide(HeavyCatalog.FollowMeCar);
+        await Ride(me, HeavyCatalog.FollowMeCar);
         int told = ApronSecurity.Instance!.Told;
         await Seconds(75);   // longer than the quiet after the last time
         Expect(ApronSecurity.Instance.Told == told, $"nobody minds the follow-me car on a taxiway: {Now}");
         // nor a pilot, whose aircraft the server's copy of them has not got (#3226)
         Put(me, away);
-        me.SetRide(RideKind.OnFoot);
+        await Ride(me, RideKind.OnFoot);
         await Seconds(1);
         Put(me, spot);
         await Seconds(1);
-        me.SetRide(RideKind.A320);
+        await Ride(me, RideKind.A320);
         await Seconds(25);
         Expect(me.Ride == RideKind.A320 && ApronSecurity.Instance.Told == told && Car is { Act: SecurityAct.Home }, $"nor a pilot in an airliner: {Now}");
-        me.SetRide(RideKind.OnFoot);
+        await Ride(me, RideKind.OnFoot);
         await Seconds(1);
         Put(me, spot);
-        me.SetRide(HeavyCatalog.FollowMeCar);
+        await Ride(me, HeavyCatalog.FollowMeCar);
         var r = site.Runways[0];
         var mid = (r.A.At + r.B.At) * 0.5;
         Put(me, new Vector2((float)mid.X, (float)mid.Y));
