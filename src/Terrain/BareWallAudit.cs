@@ -65,6 +65,9 @@ public static class BareWallAudit
         bool semiCheck = CmdArgs.Has("--semicheck");
         int semiSolids = 0, semiLost = 0;
         var lost = new StringBuilder();
+        // --coveredcheck (#3191): the openings the walked ground covers on walls that carry no ground line
+        bool coveredCheck = CmdArgs.Has("--coveredcheck");
+        var cover = new CoverCount();
         foreach (var id in ids)
         {
             var tile = src.LoadBuildingsAsync(id).GetAwaiter().GetResult();
@@ -98,6 +101,7 @@ public static class BareWallAudit
                     }
             }
             var walk = new FloorLift.Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null);
+            if (coveredCheck) CountCovered(id, tile, mesh, walk, new FloorLift.Walk(grid, null), cover);
             var types = BuildingTypes.For(tile);
             var tops = TopIndex(tile);
             for (int bi = 0; bi < tile.Buildings.Count; bi++)
@@ -193,6 +197,14 @@ public static class BareWallAudit
             GD.Print(sb.ToString());
         }
         GD.Print($"[barewalls] solids with 3 m or more: {outPath}");
+        if (coveredCheck)
+        {
+            for (int c = 0; c < CoverKinds.Length; c++)
+                GD.Print(string.Create(inv, $"[covered] {CoverKinds[c],-12} {cover.Openings[c],8} openings on {cover.Solids[c],6} solids: {cover.Buried[c],6} with the walked ground over their lower edge ({cover.BuriedSolids[c]} solids), {cover.Near[c],6} with it less than 0.8 m under it"));
+            string coverPath = System.IO.Path.Combine(outDir, "covered.csv");
+            System.IO.File.WriteAllText(coverPath, "kind,tile,bi,egid,openings,buried,near,deepest_m,x,z\n" + cover.List);
+            GD.Print($"[covered] solids with a buried opening: {coverPath}");
+        }
         if (semiCheck)
         {
             GD.Print(string.Create(inv, $"[barewalls] semi-basements: {semiSolids} solids have them without the dress, {semiLost} lose some with it"));
@@ -250,6 +262,118 @@ public static class BareWallAudit
             drop += MathF.Max(d, 0f) / 3f;
         }
         return (0f, StoreyFoot.Carried(drop, storey, semi) * storey);   // a semi-basement row carried with them is one of them
+    }
+
+    private static readonly string[] CoverKinds = { "row house", "garage", "castle", "semi window" };
+
+    private sealed class CoverCount
+    {
+        public readonly long[] Openings = new long[CoverKinds.Length], Buried = new long[CoverKinds.Length], Near = new long[CoverKinds.Length];
+        public readonly int[] Solids = new int[CoverKinds.Length], BuriedSolids = new int[CoverKinds.Length];
+        public readonly StringBuilder List = new();
+    }
+
+    /// <summary>
+    /// The openings of a tile's walls with no ground line in the mesh (#3191): a row house's lowest windows (the grid's, its
+    /// lower edge 0.32 of a storey over the floor), a garage wall's doors (from its floor), a castle's lowest windows (1.1 m
+    /// over its wall's foot, the manor rows'), and a semi-basement's windows as the shader draws them after #2841 (1.5 m tall
+    /// under the floor, shortened to stand 0.15 m over the terrain a metre out). Each is counted buried where the walked
+    /// ground a metre out (the road and pavement blended in: what a player sees) stands over its lower edge at either side,
+    /// near where it stands less than 0.8 m under it. A solid's own facade frame, one column every 3.2 m (a castle's 2.9).
+    /// </summary>
+    private static void CountCovered(TileId id, BuildingTile tile, BuildingMeshBuilder.MeshData mesh, FloorLift.Walk walk,
+        FloorLift.Walk terrain, CoverCount count)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        int kinds = CoverKinds.Length;
+        var open = new int[kinds]; var buried = new int[kinds]; var near = new int[kinds]; var deepest = new float[kinds];
+        for (int bi = 0; bi < tile.Buildings.Count; bi++)
+        {
+            var b = tile.Buildings[bi];
+            if (!BuildingMeshBuilder.Drawn(b) || mesh.TriangleAt(bi, 0) < 0) continue;
+            Array.Clear(open); Array.Clear(buried); Array.Clear(near); Array.Clear(deepest);
+            var mid = Vector3.Zero;
+            for (int t = 0; t < b.TriangleCount; t++) { var (p0, p1, p2) = b.Tri(t); mid += p0 + p1 + p2; }
+            mid /= Math.Max(1, b.TriangleCount * 3);
+            for (int t = 0; t < b.TriangleCount; t++)
+            {
+                int k = mesh.TriangleAt(bi, t);
+                if (k < 0) continue;
+                var (a, c, d) = b.Tri(t);
+                var normal = (c - a).Cross(d - a);
+                if (normal.Length() < 0.1f) continue;
+                var nh = new Vector2(normal.X, normal.Z);
+                if (nh.Length() < 0.9f * normal.Length()) continue;   // a roof or a sloped face
+                float flag = mesh.Uv2s[k].Y, storey = mesh.Frames[k * 4 + 2];
+                int kind = flag > -0.5f && flag < -0.01f ? 0 : flag == BuildingMeshBuilder.GarageWallFlag ? 1
+                    : flag >= BuildingMeshBuilder.CastleWallFlag ? 2 : flag > 0.025f && flag < 0.07f ? 3 : -1;
+                if (kind < 0 || kind != 2 && storey <= 0f) continue;
+                var tangent = new Vector2(mesh.Frames[k * 4], mesh.Frames[k * 4 + 1]);
+                if (tangent.Length() < 0.5f) continue;
+                tangent = tangent.Normalized();
+                var vk = mesh.Vertices[k];
+                float uk = mesh.Uvs[k].X;
+                // the facade's foot: v = (y - base) / storey, a castle's v metres
+                float baseY = kind == 2 ? vk.Y - mesh.Uvs[k].Y : vk.Y - mesh.Uvs[k].Y * storey;
+                var outward = nh.Normalized();
+                if (outward.Dot(new Vector2(a.X + c.X + d.X, a.Z + c.Z + d.Z) / 3f - new Vector2(mid.X, mid.Z)) < 0f) outward = -outward;
+                float U(Vector3 p) => uk + new Vector2(p.X - vk.X, p.Z - vk.Z).Dot(tangent);
+                float ua = U(a), uc = U(c), ud = U(d);
+                float umin = MathF.Min(ua, MathF.Min(uc, ud)), umax = MathF.Max(ua, MathF.Max(uc, ud));
+                float spacing = kind == 2 ? 2.9f : 3.2f;
+                for (float u = (MathF.Floor(umin / spacing) + 0.5f) * spacing; u <= umax; u += spacing)
+                {
+                    if (u < umin) continue;
+                    // the opening's sides, its lower edge, and the ground a metre out under each side
+                    float half = kind == 1 ? 0.3f * spacing : 0.18f * spacing;
+                    float lo = kind switch { 0 => baseY + 0.32f * storey, 1 => baseY, 2 => baseY + 1.1f, _ => float.NaN };
+                    // the column belongs to the one triangle holding its test point: a quad's two both span its u (a garage's
+                    // and a semi-basement's just over the floor, the row's foot)
+                    if (!Holds(a, c, d, ua, uc, ud, u, kind is 1 or 3 ? baseY + 0.05f : lo)) continue;
+                    float gMin = float.MaxValue, gMax = float.MinValue, tMin = float.MaxValue;
+                    bool off = false;
+                    foreach (float side in stackalloc float[] { u - half, u + half })
+                    {
+                        // the wall is upright: its plan point is the facade's u along the run
+                        float ax = vk.X + tangent.X * (side - uk) + outward.X, az = vk.Z + tangent.Y * (side - uk) + outward.Y;
+                        float g = walk.Sample(ax, az), tg = terrain.Sample(ax, az);
+                        if (float.IsNaN(g) || float.IsNaN(tg)) { off = true; break; }
+                        gMin = MathF.Min(gMin, g); gMax = MathF.Max(gMax, g); tMin = MathF.Min(tMin, tg);
+                    }
+                    if (off) continue;
+                    if (kind == 3)
+                    {
+                        // the shader's semi-basement window: 0.25 m under the floor down to 1.75 (less in a low storey),
+                        // shortened to 0.15 m over the terrain, left out where under 0.35 m of it shows
+                        float bottom = MathF.Min(MathF.Min(storey - 0.6f, 1.75f), baseY - tMin - 0.15f);
+                        if (bottom - 0.25f < 0.35f) continue;
+                        lo = baseY - bottom;
+                    }
+                    open[kind]++;
+                    if (gMax > lo) { buried[kind]++; deepest[kind] = MathF.Max(deepest[kind], gMax - lo); }
+                    else if (gMax + 0.8f > lo && kind != 3) near[kind]++;
+                }
+            }
+            for (int q = 0; q < kinds; q++)
+            {
+                if (open[q] == 0) continue;
+                count.Openings[q] += open[q]; count.Buried[q] += buried[q]; count.Near[q] += near[q]; count.Solids[q]++;
+                if (buried[q] == 0) continue;
+                count.BuriedSolids[q]++;
+                count.List.Append(string.Create(inv, $"{CoverKinds[q].Replace(' ', '_')},{id},{bi},{b.Egid},{open[q]},{buried[q]},{near[q]},{deepest[q]:F2},{mid.X:F0},{mid.Z:F0}\n"));
+            }
+        }
+    }
+
+    // whether triangle (a, c, d) holds facade u at height y, through its (u, y) coordinates
+    private static bool Holds(Vector3 a, Vector3 c, Vector3 d, float ua, float uc, float ud, float u, float y)
+    {
+        float x1 = uc - ua, y1 = c.Y - a.Y, x2 = ud - ua, y2 = d.Y - a.Y;
+        float det = x1 * y2 - x2 * y1;
+        if (MathF.Abs(det) < 1e-5f) return false;
+        float px = u - ua, py = y - a.Y;
+        float s = (px * y2 - x2 * py) / det, r = (x1 * py - px * y1) / det;
+        return s >= 0f && r >= 0f && s + r <= 1f;
     }
 
     // a solid's main wall triangles carrying a semi-basement's flag (#2423, with its blunt ends: 0.05 to 0.065)
