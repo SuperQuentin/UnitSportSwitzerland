@@ -48,6 +48,7 @@ public static class LandsideCheck
                 }
             }
             var source = new StandInChunkSource(null!, Stand, leaves.Get);
+            var others = new List<SitePoint>();
             foreach (var (p, plan) in known)
             {
                 if (plan!.Doors.All(d => d.Kind != DoorKind.Entrance)) continue;
@@ -61,7 +62,7 @@ public static class LandsideCheck
                 foreach (var s in LandsidePlan.PlacesOf(site, p.Terminal).Where(s => s.Kind != AccessPlaceKind.CarPark && !reach.Leads(s.Kind, s.At)))
                     say($"[landsideplans]        airside, no way from the street: {s.Kind} \"{site.Landside.Stops.First(o => o.Id == s.Id).Name}\" {s.Id}");
                 foreach (var w in made.Walks.Walks)
-                    say($"[landsideplans]        {made.Walks.Places[w.Place].Kind} {made.Walks.Places[w.Place].Label} {made.Walks.Places[w.Place].Id}: {SiteGeometry.Length(made.Walks.Whole(w)):F0} m");
+                    say($"[landsideplans]        {made.Walks.Places[w.Place].Kind} {made.Walks.Places[w.Place].Label}{made.Walks.Places[w.Place].Name} {made.Walks.Places[w.Place].Id}: {SiteGeometry.Length(made.Walks.Whole(w)):F0} m");
                 if (data.CarBays.Count > 0 && made.Walks.OverBays(data.CarBays) is var (inBays, askew))
                 {
                     // through a row from end to end, never along one (a metre or two where a way turns)
@@ -69,6 +70,10 @@ public static class LandsideCheck
                     ok &= clear;
                     say($"[landsideplans] {(clear ? "ok  " : "FAIL")}   {data.CarBays.Count} bays in its car parks, {inBays:F0} m of the ways lead through one, {askew:F0} m of them askew");
                 }
+                // (two terminals lead to one station: their posts there must not stand in one another)
+                foreach (var post in made.Walks.Posts)
+                    if (others.Exists(o => o.DistanceTo(post.At) < 1)) say($"[landsideplans]      ! a post stands in another terminal's at {post.At}");
+                others.AddRange(made.Walks.Posts.Select(o => o.At));
                 foreach (string n in made.Walks.Notes) say($"[landsideplans]      ! {n}");
                 Planned?.Invoke(p, made, data);
             }

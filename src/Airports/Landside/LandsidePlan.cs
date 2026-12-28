@@ -27,11 +27,14 @@ public sealed class LandsideData
 /// </summary>
 public sealed class LandsidePlan
 {
-    /// <summary>A car park smaller than this is no passenger's, and only so many are signed; the furthest one walks from, metres.</summary>
+    /// <summary>A car park smaller than this is no passenger's, and only so many are signed.</summary>
     private const int MinPlaces = 40, MostParks = 8;
-    private const double Furthest = 700;
+    /// <summary>The furthest one walks from: a stop, and a car park to a terminal with a check-in (some 15 minutes), metres.</summary>
+    private const double Furthest = 700, ParkFurthest = 1000;
     /// <summary>A stop this far from every street door is no way to the terminal where a nearer one of its kind is, metres.</summary>
     private const double StopFurthest = 400;
+    /// <summary>An entrance is a station's this near to it, metres.</summary>
+    private const double EntranceReach = 400;
 
     /// <summary>A cell whose middle is this near something solid is not walked, metres.</summary>
     private const double Clear = 0.6;
@@ -44,26 +47,41 @@ public sealed class LandsidePlan
     public required IReadOnlyList<AccessRoad> Roads { get; init; }
 
     /// <summary>
-    /// The passenger car parks of an airport, each with the terminal it belongs to (the nearest with a street) and the label every sign gives
-    /// it, on foot and on the road: its own number, or the next one nobody has.
+    /// Whether one can park there (#3322): one floor on open ground, where the bays are (#3266). A parking house is a closed building in the
+    /// survey's data, without a way in for a car.
+    /// </summary>
+    public static bool CanPark(SiteCarPark p) => p is { Levels: 1, Layer: 0, Underground: false };
+
+    /// <summary>The passenger car parks of an airport, houses too, whether one can drive into them or not: the public streets lead to them.</summary>
+    public static List<SiteCarPark> PublicParks(AirportSite site)
+    {
+        // an airport that numbers its car parks means those: what has neither number nor name beside them is somebody else's
+        int numbers = Numbers(site).Count;
+        return site.Landside.CarParks.FindAll(p => !p.Private && !SaysPrivate(p.Name) && (numbers < 3 || p.Name.Length > 0 || Label(p) != null)
+            && !p.Underground && p.Capacity >= MinPlaces && p.Area.Outer.Count >= 3);
+    }
+
+    private static HashSet<string> Numbers(AirportSite site) => site.Landside.CarParks.Select(Label).OfType<string>().ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The car parks passengers are led to, each with the terminal it belongs to (the nearest with a street) and the label every sign gives
+    /// it, on foot and on the road: its own number, or the next one nobody has. Only those one can park in, and walk from to a check-in.
     /// </summary>
     public static List<(SiteCarPark Park, SiteTerminal Terminal, string Label)> CarParksOf(AirportSite site)
     {
         var streets = Terminal.TerminalPlace.Arrivals(site);
-        // an airport that numbers its car parks means those: what has neither number nor name beside them is somebody else's
-        var numbers = site.Landside.CarParks.Select(Label).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        bool Passengers(SiteCarPark p) => !p.Private && !SaysPrivate(p.Name) && (numbers.Count < 3 || p.Name.Length > 0 || Label(p) != null);
+        if (streets.Count == 0) return [];
         double Wall(SiteTerminal t, SitePoint p) => SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance;
-        var own = site.Landside.CarParks.Where(p => Passengers(p) && !p.Underground && p.Capacity >= MinPlaces && p.Area.Outer.Count >= 3)
-            .Select(p => (Park: p, At: SiteGeometry.Centroid(p.Area.Outer)))
-            .Select(p => (p.Park, p.At, Terminal: streets.MinBy(t => Wall(t, p.At))))
-            // (near any of its buildings: one beside a pier is walked from to the check-in)
-            .Where(p => p.Terminal != null && site.Terminals.Min(t => Wall(t, p.At)) < Furthest)
-            .GroupBy(p => p.Terminal!).SelectMany(g => g.OrderByDescending(p => p.Park.Capacity).ThenBy(p => p.Park.Id, StringComparer.Ordinal).Take(MostParks)).ToList();
-        // of two that claim one number the larger has it
+        var known = PublicParks(site).OrderByDescending(p => p.Capacity).ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
+        // of two that claim one number the larger has it, a house too: its number is on its wall
         var labels = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var p in own.OrderByDescending(p => p.Park.Capacity).ThenBy(p => p.Park.Id, StringComparer.Ordinal))
-            if (Label(p.Park) is { } label && !labels.ContainsValue(label)) labels[p.Park.Id] = label;
+        foreach (var p in known)
+            if (Label(p) is { } label && !labels.ContainsValue(label)) labels[p.Id] = label;
+        var own = known.Where(CanPark).Select(p => (Park: p, At: SiteGeometry.Centroid(p.Area.Outer)))
+            .Select(p => (p.Park, p.At, Terminal: streets.MinBy(t => Wall(t, p.At))!))
+            .Where(p => Wall(p.Terminal, p.At) < ParkFurthest)
+            .GroupBy(p => p.Terminal).SelectMany(g => g.Take(MostParks)).ToList();
+        var numbers = Numbers(site);
         int n = 0;
         var list = new List<(SiteCarPark, SiteTerminal, string)>();
         foreach (var t in streets)
@@ -91,19 +109,30 @@ public sealed class LandsidePlan
         bool Ours(SitePoint p) => streets.All(t => t == terminal || SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance >= Wall(p));
         foreach (var (p, _, label) in CarParksOf(site).Where(p => p.Terminal == terminal))
             places.Add(new AccessPlace(p.Id, AccessPlaceKind.CarPark, label, SiteGeometry.Centroid(p.Area.Outer), p.Provenance) { Edge = p.Area.Outer });
-        foreach (var s in site.Landside.Stops.Where(s => Wall(s.At) < Furthest && Ours(s.At)).OrderBy(s => s.Id, StringComparer.Ordinal))
+        // one station serves the airport: every terminal near enough leads to the nearest there is, whichever terminal is nearer to it (#3322)
+        var trains = site.Landside.Stops.Where(s => s.Kind is LandsideStopKind.Station or LandsideStopKind.StationEntrance && Wall(s.At) < (Ours(s.At) ? Furthest : StopFurthest)
+            && led?.Invoke(AccessPlaceKind.Station, s.At) != false).ToList();
+        if (led != null && trains.Where(s => s.Kind == LandsideStopKind.Station).OrderBy(s => Wall(s.At)).ThenBy(s => s.Id, StringComparer.Ordinal).FirstOrDefault() is { } station)
+            trains.RemoveAll(s => s != station && (s.Kind == LandsideStopKind.Station || s.At.DistanceTo(station.At) >= EntranceReach));
+        foreach (var s in site.Landside.Stops.Where(s => trains.Contains(s) || s.Kind is not (LandsideStopKind.Station or LandsideStopKind.StationEntrance) && Wall(s.At) < Furthest && Ours(s.At))
+            .OrderBy(s => s.Id, StringComparer.Ordinal))
         {
             var kind = s.Kind switch
             {
                 LandsideStopKind.Bus => AccessPlaceKind.Bus, LandsideStopKind.Tram => AccessPlaceKind.Tram, LandsideStopKind.TaxiRank => AccessPlaceKind.TaxiRank,
                 _ => AccessPlaceKind.Station,
             };
-            // a station is walked to by its entrance; its own point may lie on the tracks, or under the ground
             if (led?.Invoke(kind, s.At) == false) continue;
-            if (s.Kind == LandsideStopKind.Station && site.Landside.Stops.Any(o => o.Kind == LandsideStopKind.StationEntrance && Ours(o.At) && o.At.DistanceTo(s.At) < 400)) continue;
+            // a station is walked to by its entrance; its own point may lie on the tracks, or under the ground
+            if (s.Kind == LandsideStopKind.Station && trains.Any(o => o.Kind == LandsideStopKind.StationEntrance && o.At.DistanceTo(s.At) < EntranceReach)) continue;
             // poles of one stop, entrances of one station: signed once
             if (places.Any(o => o.Kind == kind && o.At.DistanceTo(s.At) < 40)) continue;
-            places.Add(new AccessPlace(s.Id, kind, kind == AccessPlaceKind.Bus && s.Ref is { Length: > 0 and <= 2 } r ? r : "", s.At, s.Provenance));
+            places.Add(new AccessPlace(s.Id, kind, kind == AccessPlaceKind.Bus && s.Ref is { Length: > 0 and <= 2 } r ? r : "", s.At, s.Provenance)
+            {
+                // (an entrance is called by its street, if at all: what it leads to has the name)
+                Name = kind != AccessPlaceKind.Station ? "" : trains.Where(o => o.Kind == LandsideStopKind.Station && o.At.DistanceTo(s.At) < EntranceReach).MinBy(o => o.At.DistanceTo(s.At))?.Name ?? s.Name,
+                Shared = kind == AccessPlaceKind.Station && !Ours(s.At),
+            });
         }
         return places;
     }

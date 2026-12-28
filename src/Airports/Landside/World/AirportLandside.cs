@@ -138,6 +138,7 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
         var here = GlobalPos.FromEcef(place.Frame.Origin);
         var look = LandsideLook.Of(PlaceRules.At(here), PlaceRules.LanguageAt(here));
         var plan = ready.Plan;
+        string terminal = look.Word(place.Site, place.Terminal);
         Patch At(Vector2 p)
         {
             var key = ((int)MathF.Floor(p.X / Cell), (int)MathF.Floor(p.Y / Cell));
@@ -213,7 +214,8 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
             {
                 var from = place.In(p.On);
                 var to = place.In(p.On + SitePoint.Dir(f.Heading) * 5) - from;
-                return new LandsideMesh.Finger($"{look.Word(f.Place < 0 ? null : plan.Walks.Places[f.Place])}  {f.Minutes} min", MathF.Atan2(-to.Y, to.X), f.Place < 0);
+                var back = f.Place < 0 ? null : plan.Walks.Places[f.Place];
+                return new LandsideMesh.Finger($"{(back == null ? terminal : look.Word(back))}  {f.Minutes} min", MathF.Atan2(-to.Y, to.X), back == null, back?.Kind == AccessPlaceKind.Station);
             });
             At(place.In(p.At)).Posts.Add(new Stand(place.In(p.At), () => LandsideMesh.Fingerpost(fingers, look), LandsideMesh.HeightOf(fingers.Count), 0));
         }
@@ -248,7 +250,7 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
         {
             var p = plan.Walks.Places[w.Place];
             bool station = p.Kind == AccessPlaceKind.Station;
-            if (!station && p.Kind is not (AccessPlaceKind.Bus or AccessPlaceKind.Tram)) continue;
+            if (p.Shared || !station && p.Kind is not (AccessPlaceKind.Bus or AccessPlaceKind.Tram)) continue;
             if (!station && (ready.StopPoles.Any(o => o.DistanceTo(p.At) < 25) || plan.Bays.Any(b => b.Use == KerbUse.Bus && b.Post.DistanceTo(p.At) < 25))) continue;
             // beside the way, clear of who walks it
             var line = plan.Walks.Whole(w);
