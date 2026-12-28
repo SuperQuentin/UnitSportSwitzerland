@@ -45,7 +45,7 @@ public partial class CountdownBoard : Node3D
         var body = new MeshInstance3D { Name = "Housing", Mesh = Mesh };
         StopFurniture.Paint(body);
         AddChild(body);
-        float z = Depth + 0.006f, left = -Width * 0.5f + 0.05f, top = Height * 0.5f - 0.05f;
+        float z = Depth + StopFurniture.Layer + 0.002f, left = -Width * 0.5f + 0.05f, top = Height * 0.5f - 0.05f;
         float row = (Height - 0.16f) / Rows;
         _lines = Led3D(new Vector3(left, top, z), row, HorizontalAlignment.Left);
         _destinations = Led3D(new Vector3(left + 0.07f, top, z), row, HorizontalAlignment.Left);
@@ -68,7 +68,7 @@ public partial class CountdownBoard : Node3D
     private static ArrayMesh Mesh => _mesh ??= StopFurniture.Build(new Part[]
     {
         new(new Vector3(0, 0, Depth * 0.5f), new Vector3(Width, Height, Depth), Housing),
-        new(new Vector3(0, -0.01f, Depth + 0.002f), new Vector3(Width - 0.06f, Height - 0.08f, 0.004f), Screen),
+        new(new Vector3(0, -0.01f, Depth + StopFurniture.Layer * 0.5f), new Vector3(Width - 0.06f, Height - 0.08f, StopFurniture.Layer), Screen),
     });
 
     private static Label3D Led3D(Vector3 at, float row, HorizontalAlignment align) => Styles.ZoomRanges.Track(new Label3D

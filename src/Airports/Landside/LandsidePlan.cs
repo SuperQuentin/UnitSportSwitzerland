@@ -79,7 +79,9 @@ public sealed class LandsidePlan
     }
 
     /// <summary>The places people walk from: public car parks, stops and the station of this terminal.</summary>
-    public static List<AccessPlace> PlacesOf(AirportSite site, SiteTerminal terminal)
+    /// <param name="led">Whether the public streets lead to a stop (<see cref="StreetReach.Leads"/>): one behind the fence, for the shuttles
+    /// between the piers and the buses to the aircraft, is nobody's way in. Null: the roads are not known yet, every stop.</param>
+    public static List<AccessPlace> PlacesOf(AirportSite site, SiteTerminal terminal, Func<AccessPlaceKind, SitePoint, bool>? led = null)
     {
         var places = new List<AccessPlace>();
         double Wall(SitePoint p) => SiteGeometry.NearestOnRing(terminal.Outline.Outer, p).Distance;
@@ -96,6 +98,7 @@ public sealed class LandsidePlan
                 _ => AccessPlaceKind.Station,
             };
             // a station is walked to by its entrance; its own point may lie on the tracks, or under the ground
+            if (led?.Invoke(kind, s.At) == false) continue;
             if (s.Kind == LandsideStopKind.Station && site.Landside.Stops.Any(o => o.Kind == LandsideStopKind.StationEntrance && Ours(o.At) && o.At.DistanceTo(s.At) < 400)) continue;
             // poles of one stop, entrances of one station: signed once
             if (places.Any(o => o.Kind == kind && o.At.DistanceTo(s.At) < 40)) continue;
@@ -139,10 +142,11 @@ public sealed class LandsidePlan
     /// <param name="doors">Just outside the terminal's street doors.</param>
     public static LandsidePlan Of(AirportSite site, SiteTerminal terminal, IReadOnlyList<SitePoint> doors, LandsideData data)
     {
-        var places = PlacesOf(site, terminal);
         double Walk(AccessPlace p) => doors.Min(d => d.DistanceTo(p.At));
-        places = places.Where(p => p.Kind == AccessPlaceKind.CarPark || Walk(p) < StopFurthest || !places.Any(o => o.Kind == p.Kind && Walk(o) < Walk(p))).ToList();
-        var all = places.Select(p => p.At).Concat(doors).Concat(terminal.Outline.Outer).ToList();
+        List<AccessPlace> Near(List<AccessPlace> of) => of.FindAll(p => p.Kind == AccessPlaceKind.CarPark || Walk(p) < StopFurthest || !of.Exists(o => o.Kind == p.Kind && Walk(o) < Walk(p)));
+        var places = Near(PlacesOf(site, terminal, new StreetReach(site, data.Roads).Leads));
+        // (those behind the fence too: the way from another may go round by the ground they lie on)
+        var all = Near(PlacesOf(site, terminal)).Concat(places).Select(p => p.At).Concat(doors).Concat(terminal.Outline.Outer).ToList();
         const double margin = 60;
         var ground = new AccessGround(new(all.Min(p => p.X) - margin, all.Min(p => p.Y) - margin), new(all.Max(p => p.X) + margin, all.Max(p => p.Y) + margin));
         // (a street, a path or a sidewalk up the bank is one all the same)

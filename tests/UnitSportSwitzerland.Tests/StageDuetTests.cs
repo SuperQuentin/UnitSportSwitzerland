@@ -38,10 +38,34 @@ public class StageDuetTests
             {
                 var move = duet.At(c * 8 + 1).Move;
                 Assert.NotEqual(last, move);
-                if (seed % 4 == 0) Assert.Contains(move, new[] { StageMove.StepTouch, StageMove.HeadNodGroove, StageMove.ArmSweep });
+                // (pointing out: only beside a walking cell, where a second sweep would repeat)
+                if (seed % 4 == 0) Assert.Contains(move, new[] { StageMove.StepTouch, StageMove.HeadNodGroove, StageMove.ArmSweep, StageMove.PointOut });
                 last = move;
             }
         }
+    }
+
+    [Fact]
+    public void AWalksNeighbourNeverNodsNorRepeats()
+    {
+        var chorus = new ShowSection[64];
+        Array.Fill(chorus, ShowSection.Chorus);
+        int walks = 0;
+        for (uint seed = 1; seed < 200; seed++)
+        {
+            // every cell from the big moves, which have no nod: one can only be the walk's doing
+            var duet = new StageDuet(new StageSong(128f, chorus, new float[64], Array.Empty<double>(), false, false, seed));
+            var last = StageMove.Dance;
+            for (int c = 0; c < duet.Cells; c++)
+            {
+                var move = duet.At(c * 8 + 1).Move;
+                Assert.NotEqual(StageMove.HeadNodGroove, move);
+                Assert.NotEqual(last, move);
+                if (duet.Travels(c)) walks++;
+                last = move;
+            }
+        }
+        Assert.True(walks > 1000, $"{walks} walking cells");
     }
 
     [Fact]
