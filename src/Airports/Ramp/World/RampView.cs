@@ -61,7 +61,7 @@ public partial class RampView : Node3D
     private RampRigs? _pool;
     private readonly List<int> _toMake = [];
     // when each hold's belt or deck runs, and whether out of the aircraft
-    private readonly List<(RampTask Hold, double From, double To, bool Out)> _runs = [];
+    private List<(RampTask Hold, double From, double To, bool Out)> _runs = [];
     private RampTurn _turn = null!;
     private MeshInstance3D? _bar, _head;
     private Vector3[] _joints = null!;
@@ -152,12 +152,8 @@ public partial class RampView : Node3D
             var c = turn.Cars[i];
             if (c.Legs.Count == 0 && c.Gate != null) continue;   // it never comes out
             v._toMake.Add(i);
-            foreach (var leg in c.Legs)
-            {
-                if (leg.Job is not { } j) continue;
-                if (j.Task is RampTask.TrainForward or RampTask.TrainAft) v._runs.Add((j.Task == RampTask.TrainForward ? RampTask.HoldForward : RampTask.HoldAft, Math.Max(j.Work, leg.To + 20), j.Done, j.Full.Goes));
-            }
         }
+        v._runs = RampDoing.Loads(turn);
         if (aside != null) v.Prepare(aside);
         return v;
     }
@@ -351,28 +347,10 @@ public partial class RampView : Node3D
         }
         (c.Leg, c.Still) = (leg, stands);
 
-        float up = 0, lift = 0;
-        bool works = false, outward = false;
-        int full = 0;
-        if (leg?.Job is { } job)
-        {
-            if (stands && leg.Stop is { } stop && stop.Vehicle is RampVehicle.BeltLoader or RampVehicle.ContainerLoader or RampVehicle.Catering)
-            {
-                (up, lift) = (c.It.Raised(t), leg.Stop!.Point.Y);
-                foreach (var r in _runs) if (r.Hold == job.Task && up >= 1 && t >= r.From && t < r.To) (works, outward) = (true, r.Out);
-            }
-            // cart after cart is loaded, or emptied
-            float done = (float)Math.Clamp((t - job.Work) / Math.Max(1, job.Done - job.Work), 0, 1);
-            full = job.Full.Goes ? (int)(done * size.Carts + 0.01f) : job.Full.Comes ? size.Carts - (int)(done * size.Carts + 0.01f) : 0;
-        }
-        else if (leg != null && size.Carts > 0)
-        {
-            int k = c.It.Legs.IndexOf(leg);
-            if (k > 0 && c.It.Legs[k - 1].Job is { Full.Goes: true }) full = size.Carts;
-        }
-        c.Up = up;
+        var doing = RampDoing.Of(c.It, t, _runs);
+        c.Up = doing.Up;
         if (!c.Whole) return;
-        c.Rig.Show(new RampShow(c.Rolled, c.Bend, lift, up, works, outward, full), t);
+        c.Rig.Show(new RampShow(c.Rolled, c.Bend, doing.Lift, doing.Up, doing.Works, doing.Out, doing.Full), t);
     }
 
     /// <summary>The bar lies at the nose wheel from when the tug sets out for it, and goes with the aircraft.</summary>

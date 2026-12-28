@@ -335,6 +335,7 @@ public static partial class TileRewriter
                         if (na + nf + StreetSpare <= street) a.Reach = Math.Max(a.Reach, street - nf - StreetSpare * 0.5);
                     }
         }
+        double? FinalMouth(ArmPlan x) => planOf0.TryGetValue(x, out var px) ? px.Core?.Mouths.FirstOrDefault(m => m.Arm == x.Arm)?.Station : null;
         // 7. each arm's transition from its mouth out (step 4), one for both ends where the street between is too short for two;
         // the street runs on past nodes where only two car roads meet
         foreach (var a in plans.SelectMany(p => p.Arms))
@@ -343,7 +344,14 @@ public static partial class TileRewriter
             foreach (var (link, _) in a.StreetOn)
                 on += net.Links[link].Alignment is { IsEmpty: false } al ? al.Length : PolylineLength(net.Links[link].Centreline);
             a.FarArm = a.StreetOn.Count > 0 ? byEnd.GetValueOrDefault((a.StreetOn[^1].Link, !a.StreetOn[^1].AtEnd)) : Far(a);
-            a.TransitionRoom = Math.Max(0, a.Length + on - (a.StreetOn.Count > 0 ? a.FarArm?.MouthShift ?? 0 : 0));
+            // (#2998) the street between the final mouths, as the writer trims it to them: from the links' own length and each
+            // core's mouth station, not today's trims (where they overlap, the roads stage's piece is not what lies between them:
+            // London link 1614 was planned 20.80 m, its mouths 13.65 m apart), nor the second pass's mouths (the final core moves
+            // them: a street of 24 m between two lit crossroads was planned 3.92 m, written over 1.10 m)
+            double length = (net.Links[a.LinkId].Alignment is { IsEmpty: false } own ? own.Length : PolylineLength(net.Links[a.LinkId].Centreline)) + on;
+            a.TransitionRoom = FinalMouth(a) is { } mouthHere && a.FarArm is { } farArm && FinalMouth(farArm) is { } mouthThere
+                ? Math.Max(0, length - mouthHere - mouthThere)
+                : Math.Max(0, a.Length + on - (a.StreetOn.Count > 0 ? a.FarArm?.MouthShift ?? 0 : 0) - a.MouthDrift - (a.FarArm?.MouthDrift ?? 0));
         }
         TransitionPlanner.PlanAll(plans);
         if (capped is not null)
@@ -547,6 +555,15 @@ public static partial class TileRewriter
     public static int FallbacksLarge;
     /// <summary>Cores failing their checks when written (a ring as laid, any other plain or as today's cap): a count (#3019).</summary>
     public static int FailingWritten;
+
+    /// <summary>
+    /// Transitions written over less street than they were planned for, by more than <see cref="Layout.TransitionPlanner.MouthTolerance"/>
+    /// (#2998): their far end would lie in the street's middle, not on its mouth. Since the process started.
+    /// </summary>
+    public static int TransitionsWrittenShort;
+
+    /// <summary>Joined transitions with no street left between their two mouths (#2998): the mouths meet, one junction (#3017).</summary>
+    public static int MouthsMeeting;
 
     /// <summary>Arms held at their mapped crossing whose crosswalk was then drawn elsewhere (#2930): a check, none expected.</summary>
     public static int ClaimsMoved;

@@ -360,14 +360,15 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     public string Status => $"{_loading.Count} leaves loading ({_cancelled.Count} skipped), {_ready.Count} to add, {_near.Count} loaded, "
         + $"{_anchors.Count} anchors, collision {(_patches.Busy ? "busy" : "idle")}, {_raising.Count} patches standing up";
 
-    private float _errorPx = LeafLods.ErrorPx;
+    private (float Px, bool Realistic) _built = (LeafLods.ErrorPx, Styles.StyleKit.Realistic);
 
     public override void _Process(double delta)
     {
-        // another style, another error allowed: the leaves built for the last one are built again, each drawn until its new one lands
-        if (LeafLods.ErrorPx is var errorPx && errorPx != _errorPx)
+        // another style, another error allowed or ground dressed otherwise (#3115): the leaves built for the last one are built
+        // again, each drawn until its new one lands
+        if ((LeafLods.ErrorPx, Styles.StyleKit.Realistic) is var built && built != _built)
         {
-            _errorPx = errorPx;
+            _built = built;
             if (_near.Count > 0) RebuildVisuals();
         }
         var clock = Stopwatch.StartNew();
@@ -597,7 +598,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             Arrays = arrays,
             Lods = lods,
             Caster = caster,
-            Furniture = BuildMeshes ? Furnish(prepared.Stand, content, side, drawn) : null,
+            Furniture = BuildMeshes ? Furnish(prepared.Stand, content, side, drawn, prepared.PavingLift) : null,
             Bores = content.Roads is { } roads ? RoadTunnels.Bores(roads) : null,
             Lattice = LeafFrames.Swiss.TransformOf(key),
             World = this,
@@ -652,7 +653,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
                 var shade = new ArrayMesh();
                 shade.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, casts);
                 // a child: it is hidden, moved and freed with the ground
-                leaf.Mesh.AddChild(new MeshInstance3D { Name = "Casts", Mesh = shade, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
+                leaf.Mesh.AddChild(new MeshInstance3D { Name = "Casts", Mesh = shade, Layers = LeafLods.GroundShadowLayer,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
                 leaf.Caster = null;
             }
             AddChild(leaf.Mesh);
@@ -963,11 +965,12 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         // the anchor is on the ellipsoid: a height in its frame less the geoid is an altitude (the palette bands by it)
         float geoid = (float)-SwissGeodesy.FromEcef(content.Key.Anchor.Origin).H;
         // the palette's jitter is by the vertex: a far level keeps every eighth, and grain became blotches (#2732). The styles
-        // with such levels have their variety from their materials
+        // with such levels do without it; the dressing below is the realistic styles' alone (#3115)
         bool even = Styles.StyleKit.GroundErrorPx > 0;
-        if (even) cover = BathingGround.Dress(cover, n, content.Profile);
-        var ice = even ? IceDebris.Distances(cover, n) : null;
-        var woods = even ? WoodEdge.Shares(cover, n) : null;
+        bool real = even && Styles.StyleKit.Realistic;
+        if (real) cover = BathingGround.Dress(cover, n, content.Profile);
+        var ice = real ? IceDebris.Distances(cover, n) : null;
+        var woods = real ? WoodEdge.Shares(cover, n) : null;
         // no cover past Switzerland (#2195): the globe's photo there, as the ground round the leaf is painted
         var photo = cover == null && n == (1 << content.Bits) + 1 ? PhotoOf(content.Key, content.Bits) : null;
         for (int j = 0; j < n; j++)
@@ -1039,7 +1042,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         arrays[(int)Godot.Mesh.ArrayType.Custom1] = custom1;
         arrays[(int)Godot.Mesh.ArrayType.Custom2] = custom2;
         arrays[(int)Godot.Mesh.ArrayType.Index] = index;
-        if (even && pos.Length == n * n && IceRelief.Of(pos, cover, n) is { } relief) arrays[(int)Godot.Mesh.ArrayType.TexUV] = relief;
+        if (real && pos.Length == n * n && IceRelief.Of(pos, cover, n) is { } relief) arrays[(int)Godot.Mesh.ArrayType.TexUV] = relief;
         return arrays;
     }
 

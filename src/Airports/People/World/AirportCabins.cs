@@ -99,7 +99,9 @@ public partial class AirportCabins : Node
         bool there = s.People is { } old && IsInstanceValid(old) && old.GetParent() == visual;
         if (!Shown || far > (there ? FarM : NearM)) { Drop(s); return; }
         var book = airport != null ? AirportFlights.Book(airport) : null;
-        bool crew = CabinStay.Who(craft with { Opened = s.Opened, Came = craft.Moves ? null : s.Came }, book, now, Passenger.PassengerPlaces.Cabin(type), _who);
+        var way = airport != null && !craft.Moves && CabinStay.Of(book, craft.Callsign, now)?.Stand is { } stand && Terminal.AirportTerminals.Instance is { } halls ? halls.WayTo(airport, stand) : GateWay.Bridged;
+        bool crew = CabinStay.Who(craft with { Opened = s.Opened, Came = craft.Moves ? null : s.Came, Walk = way.Walk, Later = way.Later }, book, now, Passenger.PassengerPlaces.Cabin(type), _who,
+            way.Way == ApronWay.Bus ? (f, n) => ByBus(airport!, f, n) : null);
         // (freight came: nobody is to get off)
         if (craft.Moves && _who.Count == 0) s.Came = null;
         if (!there)
@@ -110,6 +112,15 @@ public partial class AirportCabins : Node
             visual.AddChild(s.People);
         }
         s.People!.Show(_who, crew, stands: craft is { Open: true, Moves: false }, at);
+    }
+
+    /// <summary>When those a cabin shows of a flight sit down or get up: with their buses as they are on this peer (#3102).</summary>
+    private static DateTime[]? ByBus(string airport, Flight flight, int people)
+    {
+        if (Ramp.AirRamp.Instance is not { } ramp) return null;
+        double now = AirTraffic.Clock;
+        var l = BusSeats.Of(ramp.BusesOf(airport, flight.Id), people, t => ramp.Find(airport, t) is { } bus && now >= t.Run.Begins ? Math.Max(0, now - bus.Clock) : 0);
+        return l == null ? null : Array.ConvertAll(l, AirTraffic.At);
     }
 
     private static void Drop(Seen s)
