@@ -879,16 +879,20 @@ public static class CorePlanner
     /// (#3201) A gore between the two legs of one loop (<see cref="ArmPlan.LoopPartner"/>), where the profile guards against slabs:
     /// it pushes their mouths out no farther than the junction's other corners do. Out at its nose (a drive's two legs leaving 7
     /// degrees apart: 39 m) the core paved the space between the legs and the street arm with them, 1,106 m² where today's caps
-    /// paved 635. A gore between any other two arms (a slip road, a ramp) keeps its nose.
+    /// paved 635. A gore between any other two arms (a slip road) keeps its nose.
     /// (#3241) The same where either side is a service lane or a drive aisle (<see cref="ArmPlan.Lane"/>): one beside an arterial
     /// pushed every mouth of Wharncliffe Rd S x Southdale Rd out to 40 m, the crosswalks with them. It joins like a driveway. And
     /// between a divided road's two carriageways the merge left apart (<see cref="ArmPlan.Twin"/>, Meadowgate Blvd): their kerbs
     /// run side by side, and the median's nose stands at the core's edge.
+    /// (#3330) And beside a motorway ramp (<see cref="ArmPlan.Ramp"/>): a one-lane ramp leaving or joining its road at a node, the
+    /// two nearly parallel, pushed both mouths out to the nose (Highway 401 and Highbury Ave S in London: plain cores 2.5 to 3.2
+    /// times today's). The gore there is the road's own surface; the ramp planner paints it between the ribbons past the core.
     /// </summary>
     private static bool LoopGore(JunctionPlan jp, List<ArmPlan> arms, Dictionary<int, int> index, CoreCorner corner) =>
         jp.SlabGuards && corner.Shape == CornerShape.Gore
         && (arms[index[corner.ArmA]].LoopPartner == corner.ArmB || arms[index[corner.ArmA]].Twin == corner.ArmB
-            || arms[index[corner.ArmA]].Lane || arms[index[corner.ArmB]].Lane);
+            || arms[index[corner.ArmA]].Lane || arms[index[corner.ArmB]].Lane
+            || arms[index[corner.ArmA]].Ramp || arms[index[corner.ArmB]].Ramp);
 
     private static List<CoreCorner> Corners(List<ArmPlan> arms, Frame[] frames, List<Connector> connectors, Dictionary<int, int> index,
         Func<Vec2, bool>? blocked, bool mouthCap, bool narrow = true, Func<int, bool>? held = null)
