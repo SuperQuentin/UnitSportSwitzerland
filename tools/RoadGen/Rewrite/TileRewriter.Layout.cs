@@ -322,8 +322,7 @@ public static partial class TileRewriter
                 // 6. the core between the mouths (step 2): connectors, kerb corners, the outline
                 jp.Core = reuse?.Core(jp, alone, () => GuardedCore(jp, alone, buildings.Contains)) ?? GuardedCore(jp, alone, buildings.Contains);
             // its surface on the arms' heights at the mouths
-            CorePlanner.Lift(jp.Core, m => net.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
-                ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
+            CorePlanner.Lift(jp.Core, m => MouthHeight(net, jp, m));
             }
             // where each mouth stands against today's trim; the second pass keeps the first's (it planned the transitions from
             // it) and records how far the final core moved it
@@ -368,8 +367,7 @@ public static partial class TileRewriter
             foreach (var jp in plans.Where(p => capped.Contains(p.Node)))
             {
                 CapWithoutTransitions(jp, capOf[jp.Node], () => GuardedCore(jp, null, buildings.Contains).Connectors);
-                CorePlanner.Lift(jp.Core!, m => net.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
-                    ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
+                CorePlanner.Lift(jp.Core!, m => MouthHeight(net, jp, m));
             }
         var planOf = plans.SelectMany(p => p.Arms.Select(a => (a, p))).ToDictionary(x => x.a, x => x.p);
         // 8. each arm's exterior (phase 4): its stack of bars from the mouth out
@@ -444,6 +442,78 @@ public static partial class TileRewriter
             }
         return plans;
     }
+
+    /// <summary>Mouths counted by <see cref="MouthHeight"/> that stood past their arm's own line and took the street beyond (#3298).</summary>
+    public static int MouthsPastTheirLink => MouthsMoved.Count;
+
+    /// <summary>
+    /// Each mouth that took the street beyond (#3298), by where it stands (LV95, decimetres): its height there less the clamped
+    /// one of its own line, m. Printed by the network stage, the largest ten with their place.
+    /// </summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<(long E, long N), double> MouthsMoved = new();
+
+    /// <summary>
+    /// A core mouth's height (#3298): the street's original line where the mouth stands. A mouth can stand past its arm's own
+    /// link (a link of a few metres to a node that only continues the street, the mouth 18 m out): the height then comes from
+    /// the link beyond that the mouth stands on, followed through such nodes, not the arm's line clamped at its end. Two
+    /// junctions whose mouths meet on one short street so take one height there (Sarnia Rd x Castlegrove: 52 cm apart).
+    /// </summary>
+    private static double MouthHeight(RoadNetwork net, JunctionPlan jp, CoreMouth m)
+    {
+        var arm = jp.Arms.First(a => a.Arm == m.Arm);
+        var link = net.Links[arm.LinkId];
+        if (link.Tag is not Source own) return 0;
+        var mid = (m.Left + m.Right) * 0.5;
+        Source best = own;
+        double bestOff = Off(own, mid);
+        if (bestOff > PastOwnLine)
+        {
+            // the street on from the arm's far end, through nodes that only continue it, as far as the mouth can reach
+            var at = link; int node = link.StartNode == jp.Node ? link.EndNode : link.StartNode;
+            for (double walked = Length(link); walked < m.Station + PastOwnLine && node >= 0; )
+            {
+                var n = net.Nodes[node];
+                if (n.Degree != 2 || n.Layer != link.Layer) break;   // a real junction (or a level change) ends the street
+                var nextId = n.Approaches[0].LinkId == at.Id ? n.Approaches[1].LinkId : n.Approaches[0].LinkId;
+                if (nextId == at.Id) break;
+                at = net.Links[nextId];
+                // the same street on: same class, one-way or not as the arm (the rewrite has no street names)
+                if (at.Tag is not Source s || s.Segment.Class != own.Segment.Class
+                    || (s.Segment.Attributes.OneWay != 0) != (own.Segment.Attributes.OneWay != 0)) break;
+                if (Off(s, mid) is var off && off < bestOff - PastOwnLine) { best = s; bestOff = off; }
+                walked += Length(at);
+                node = at.StartNode == node ? at.EndNode : at.StartNode;
+            }
+        }
+        double h = best.SampleHeight(mid);
+        if (!ReferenceEquals(best, own))
+            MouthsMoved[((long)Math.Round(mid.X * 10), (long)Math.Round(mid.Y * 10))] = h - own.SampleHeight(mid);
+        if (DebugJunction is { } dj && Math.Abs(dj.E - jp.Centre.X) < 30 && Math.Abs(dj.N - jp.Centre.Y) < 30)
+            Console.WriteLine(FormattableString.Invariant(
+                $"  mouth height (#3298) node {jp.Node} arm {m.Arm} link {link.Id} ({link.StartNode}->{link.EndNode}, {Length(link):F1} m): mouth {m.Station:F1} m out at {mid.X:F1},{mid.Y:F1}, its own line {Off(own, mid):F1} m off (h {own.SampleHeight(mid):F2}){(ReferenceEquals(best, own) ? "" : $", the street beyond {bestOff:F1} m off")} -> h {h:F2}"));
+        return h;
+
+        static double Length(RoadLink l)
+        {
+            double sum = 0;
+            for (int k = 1; k < l.Centreline.Count; k++) sum += l.Centreline[k].DistanceTo(l.Centreline[k - 1]);
+            return sum;
+        }
+        static double Off(Source s, Vec2 p)
+        {
+            double off = s.Plan.Length == 1 ? s.Plan[0].DistanceTo(p) : double.MaxValue;
+            for (int k = 1; k < s.Plan.Length; k++)
+            {
+                var ab = s.Plan[k] - s.Plan[k - 1];
+                double t = ab.LengthSquared < 1e-12 ? 0 : Math.Clamp((p - s.Plan[k - 1]).Dot(ab) / ab.LengthSquared, 0, 1);
+                off = Math.Min(off, (s.Plan[k - 1] + ab * t).DistanceTo(p));
+            }
+            return off;
+        }
+    }
+
+    /// <summary>How far a mouth may stand off its arm's own line before the street beyond is asked (#3298), m.</summary>
+    private const double PastOwnLine = 1.0;
 
     /// <summary>
     /// A junction whose transition cannot be written (#2934): today's cap written by the planner, every arm on its street's own

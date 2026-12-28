@@ -184,8 +184,7 @@ public static partial class TileRewriter
         void Lay(JunctionCore core)
         {
             jp.Core = core;
-            CorePlanner.Lift(core, m => result.Network.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
-                ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
+            CorePlanner.Lift(core, m => MouthHeight(result.Network, jp, m));
         }
         // a ring its builder refuses (an arm running past it): laid as any junction instead (#854)
         if (jp.Core is { Refused: not null } && jp.Merged?.Ring is not null)
