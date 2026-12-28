@@ -1134,22 +1134,28 @@ public partial class PhoneProbe : Node
         double idle = GameClock.Now - t0;
         Check(inv.Holstered && idle is > 7.0 and < 10.0, $"left alone, it is holstered after about 8 s ({idle:F1} s)");
         Check(me.HeldItemId == 0, "and replicated as an empty hand");
-        // no item type is exempt: a hammer left alone goes away too
+        // the hammer alone is exempt (#3092): a base is built by walking about for a long while
         var keep = inv[slot];
         int hamSlot = (slot + 1) % Items.Inventory.HotbarSize;
         var keepHam = inv[hamSlot];
         inv.Put(hamSlot, new Items.ItemStack(Items.ItemId.Hammer, 1));
         inv.Select(hamSlot);
+        await Wait(9.5);
+        Check(!inv.Holstered, "a hammer left alone stays out");
+        Input.ActionPress(PlayerInput.MoveForward);
+        Input.ActionPress(PlayerInput.Sprint);
+        for (double w0 = GameClock.Now; !me.SprintIntent && GameClock.Now - w0 < 2;) await Wait(0.1);
         await Wait(0.3);
-        t0 = GameClock.Now;
-        while (!inv.Holstered && GameClock.Now - t0 < 12) await Wait(0.2);
-        idle = GameClock.Now - t0;
-        Check(inv.Holstered && idle is > 7.0 and < 10.0, $"a hammer (once exempt) is holstered after about 8 s too ({idle:F1} s)");
+        Check(me.SprintIntent && !inv.Holstered, "and through a sprint start");
+        Input.ActionRelease(PlayerInput.Sprint);
+        Input.ActionRelease(PlayerInput.MoveForward);
+        await Wait(0.3);
 
-        // a new sprint start holsters at once; drawing on the run stays out; the next sprint holsters again
+        // a new sprint start holsters any other item at once; drawing on the run stays out; the next sprint holsters again
+        inv.Put(hamSlot, new Items.ItemStack(Items.ItemId.Torch, 1));
         inv.Select(hamSlot);
         await Wait(0.3);
-        Check(!inv.Holstered, "hammer in hand before the sprint");
+        Check(!inv.Holstered, "a torch in hand before the sprint");
         Input.ActionPress(PlayerInput.MoveForward);
         Input.ActionPress(PlayerInput.Sprint);
         for (double w0 = GameClock.Now; !me.SprintIntent && GameClock.Now - w0 < 2;) await Wait(0.1);

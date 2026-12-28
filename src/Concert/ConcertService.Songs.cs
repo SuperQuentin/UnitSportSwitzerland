@@ -59,7 +59,7 @@ public partial class ConcertService
 
     /// <summary>
     /// Server (and offline): <c>/concert song ...</c> at a venue from <paramref name="sender"/>; returns the reply. The
-    /// server method a bot calls for every Music tab control (<c>bots/bot-capability-map</c>).
+    /// server method a bot calls for every Songs tab control (<c>bots/bot-capability-map</c>).
     /// </summary>
     public string ServeSong(long sender, int stadium, string[] args, bool admin)
     {

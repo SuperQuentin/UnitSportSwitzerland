@@ -8,7 +8,10 @@ A flight on a stand without a bridge is boarded and left by its own buses. Nothi
 - **The door is where a bus gets to** (#3082): `BusWalls.Of(site)` tries the mapped bus gates, then the walls near them; a place counts when a bus stands there and
   drives to stands all over the airport and back (`BusReach`: four, far apart). The plan puts its bus doors at those places (`TerminalInput.BusWalls`), has no more
   doors than they serve (one lounge for many stands), and a building with none leaves the remote stands to those that have one (`TerminalPlace.Homes`). Everything
-  that names the gate asks `TerminalPlace.BusGates`, so board, pass, sign, door, bus and bot follow. Once for a site, on a worker: Zurich 7 to 11 s on a busy PC, Geneva 2 to 3 s.
+  that names the gate asks `TerminalPlace.BusGates`, so board, pass, sign, door, bus and bot follow.
+- **The walls are searched once for a network's content in a process** (#3107), on a worker, for up to a third of the cores: every system that loads the airports has
+  its own copy of them. Zurich takes 4 to 5 s on a busy PC, Geneva 2 to 3 s, up to 12 s while a client starts beside its server (three searches, 40 s, before). Whoever only lays ground asks `TerminalPlace.Streets`, never `TerminalPlace.Of`: while a
+  network is read (`AirportSites.WithLevels`) everybody waits for it. Half the time was a hopeless place asked first for a way across the whole airport.
 - **A stop near the door says nothing about a bus**: with every door 6 m from a stop, no bus drove at all, for the buses' park had no way out. Count
   the flights with a bus (`RampPoolTests.ABusComesToTheDoorOfEveryFlightARoadLeadsTo`). The park is where the drives to the stands are shortest.
 - **When its doors are open**: `BusTrip` (one bus with a flight's people): `In`, `Out` (s of the clock), `Open(t)` the side (1 right, −1 left),
@@ -31,7 +34,9 @@ A flight on a stand without a bridge is boarded and left by its own buses. Nothi
 - **Words** (`BusWords`, engine-free; `AirPassengers.Bus.cs`): the bus comes in N min, stands outside, the last has left (then on foot, with the
   stand and how far), this bus is another flight's, get out here. Told, never enforced.
 - **The crowd**: who stands in a bus is `BusCabin.People`; those between bus and door or stairs are `BusCrowd` (still copies in four strides, batches,
-  no collision), where the door is within 40 m of the stop.
+  no collision), where the door is within 40 m of the stop. At the aircraft they go on up
+  its stairs or come down them (`BusRides.AtStairs`, #3102), also before the bus stands there and after it has left. All of a bus are at the foot the same time
+  before or after their moment at its door, whichever door it is, so the file on the stairs never closes up.
 - **Server**: plans the buses only once one of its bots asks (`AirRamp.BusesOf`), without a model (`ServiceView.Begin(bare: true)`).
 - **Bots**: `BotBusTrip`, from the reader to the seat.
 - **No bus**: stands beyond a runway (Zurich's W: no service vehicle crosses one), so flights get them only when every other is taken (`BusWalls.Cut`,

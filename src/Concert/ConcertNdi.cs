@@ -8,7 +8,7 @@ namespace UnitSport.Concert;
 /// The program camera out as an NDI source (#885), for OBS, TouchDesigner, vMix, Resolume: the NDI
 /// runtime (free, installed with NDI Tools; the game ships no NDI code) is loaded from
 /// <c>NDI_RUNTIME_DIR_V6</c> (or V5) when <c>/concert ndi on</c> asks; without it, a line says so and
-/// nothing else changes. The program render (1280 x 720) is read back at most 30 times a second and
+/// nothing else changes. The program render (1280 x 720, drawn 30 times a second) is read back once a picture and
 /// handed to a worker that sends it (RGBA, progressive, a synthesised timecode), so the frame never
 /// waits on the network.
 /// </summary>
@@ -511,6 +511,9 @@ public partial class ConcertBroadcast : CanvasLayer
         AddChild(_rec);
     }
 
+    /// <summary>A recording or NDI is taking the program: the game is not slowed in the background (#3115).</summary>
+    public bool Streaming => Recorder.Recording || _ndi != null;
+
     public override void _ExitTree()
     {
         _ndi?.Dispose();
@@ -734,10 +737,10 @@ public partial class ConcertBroadcast : CanvasLayer
             _rec.Visible = second >= 0;
             if (second >= 0) _recTime.Text = $"REC {second / 60}:{second % 60:00}";
         }
-        // NDI: the program read back at most 30 times a second
-        if (_ndi != null && cams != null && Core.RealClock.Now - _sentAt >= 1.0 / 30)
+        // NDI: each program picture once, as it is drawn, 30 a second (#3115)
+        if (_ndi != null && cams != null && cams.ProgramDrawnAt is >= 0 and var drawn && drawn != _sentAt)
         {
-            _sentAt = Core.RealClock.Now;
+            _sentAt = drawn;
             if (cams.ProgramTexture.GetImage() is { } image) _ndi.Offer(image);
         }
     }

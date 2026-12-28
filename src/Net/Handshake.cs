@@ -183,14 +183,15 @@ public partial class Handshake : Node
     /// 128 (#2935): a passenger's record says a flight under way and its arrival (Trip), and AirPassengers.Ask takes ToDestination and NoGround; World/AirTraffic flies on to
     /// the destination with whoever is aboard.
     /// 129 (#3006): World/AirCalls.Lent (a runway lent to the ploughs or the bird control, from when until when).
-    /// 130 (#3126): World/ConcertService.Tracks (the tracking jobs of CDs, for everyone at a desk).
-    public const int Protocol = 130;
+    /// 130 (#3109): two more PieceKinds, the corner stairs, which an older build would misread.
+    /// 131 (#3126): World/ConcertService.Tracks (the tracking jobs of CDs, for everyone at a desk).
+    public const int Protocol = 131;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "130:34bd3f9566de77b5";
+    public const string RpcFingerprint = "131:34bd3f9566de77b5";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

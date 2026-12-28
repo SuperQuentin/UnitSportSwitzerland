@@ -27,6 +27,12 @@ public static class LeafLods
     public static bool GroundCastsShadow { get; } = CmdArgs.Value("--groundshadow") is { } v ? v != "off" : !(Platform.IsMobile && !Platform.IsStandaloneVr);
 
     /// <summary>
+    /// The render layer (12) of the ground's shadow-only mesh (#3115): a camera that leaves it out of its cull mask has no ground
+    /// shadow (the concert's feeds). Inside the default 20 layers, so every other camera casts it.
+    /// </summary>
+    public const uint GroundShadowLayer = 1u << 11;
+
+    /// <summary>
     /// The levels of a style that allows an error (<c>StyleKit.GroundErrorPx</c>, #2732): the largest cell and how far a vertex may be
     /// from it, metres. Where a level comes in, that error is <c>GroundErrorPx</c> pixels, and a cell about 20 times as many.
     /// </summary>
