@@ -13,10 +13,8 @@ way out, and gives up on who does not follow. Keep it that way for every new rea
 | airside without a pass | who has checked in, flies or has just arrived; crew |
 | on the apron without a pass read at a gate | who has boarded or arrived; crew |
 
-Crew is who has flown an aircraft here since they were last in the street; who sits in any vehicle is not spoken to. Both by what is replicated (`Ride`, `Down`): a
-server's copy of a player has no `Vehicle` and is never `KnockedOut` (#3226).
-
-- *Crew* is who came in an aircraft of their own, until they are landside or away.
+- *Crew* is who came in an aircraft of their own, until they are landside or away. Who sits in any vehicle is not spoken to. Both by what is replicated (`Ride`, `Down`):
+  a server's copy of a player has no `Vehicle` and is never `KnockedOut` (#3226).
 - **Only when seen**: staff at its place with a free line on the walk grid (`TerminalWalk.Sees`), 25 m inside, 70 m across the
   apron, for 1.5 s. Sneaking past stays possible.
 - Comes → Tells → Leads (waits for who lags) → Leaves. Quiet for 45 s after, 240 s after giving up, 8 s when nothing was said. The way out is back through the nearest arch when that is shorter to landside; the guard keeps the pace of who follows. One guard a player.
