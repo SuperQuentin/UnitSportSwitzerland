@@ -36,10 +36,10 @@ public partial class AirTrafficShots : Node
         new("stand", s => (s.Look & TrafficLook.FrontDoor) != 0, (34, 34, 9), 60, 3f),
         new("gate", s => (s.Look & TrafficLook.DoorsOpen) != 0 && (s.Look & TrafficLook.FrontDoor) == 0, (-24, 46, 15), 58, 3f),
         new("pushback", s => Along(s) < -0.8f, (34, 32, 7), 58, 2f),
-        // its lamps (#2927), only when named with --airtrafficviews: from in front, the side and behind, from afar
-        new("lights_front", s => Up(s) && s.Vz < -1 && s.H is > 60 and < 220, (1300, 60, -20), 20, 2f, false) { Extra = true },
-        new("lights_side", s => Up(s) && s.Vz < -1 && s.H is > 60 and < 220, (0, 1300, -20), 20, 2f, false) { Extra = true },
-        new("lights_behind", s => Up(s) && s.Vz < -1 && s.H is > 60 and < 220, (-1300, 60, 20), 20, 2f, false) { Extra = true },
+        // its lamps (#2927), only when named with --airtrafficviews: from in front, the side and behind, from afar through a long lens
+        new("lights_front", s => Up(s) && s.Vz < -1 && s.H is > 60 and < 220, (1300, 60, -20), 5, 2f, false) { Extra = true },
+        new("lights_side", s => Up(s) && s.Vz < -1 && s.H is > 60 and < 220, (0, 1300, -20), 5, 2f, false) { Extra = true },
+        new("lights_behind", s => Up(s) && s.Vz < -1 && s.H is > 60 and < 220, (-1300, 60, 20), 5, 2f, false) { Extra = true },
         new("lights_near", s => Up(s) && s.Vz < -1 && s.H is > 40 and < 220, (260, 20, -8), 45, 3f, false) { Extra = true },
         new("takeoff", s => Up(s) && s.Vz > 2 && s.H is > 3 and < 40, (18, 78, 5), 50, 0.7f),
     ];
