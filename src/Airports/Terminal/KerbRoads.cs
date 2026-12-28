@@ -38,8 +38,7 @@ public static class KerbRoads
         var sunk = Sunk(ways, street);
         var decks = hung.Where(w => w.Own != null).Select(w => roads.Segments.IndexOf(w.Own!)).ToList();
         if (low.Count == 0 && decks.Count == 0 && sunk.Count == 0) return roads;
-        var copy = LeafRoads.Decode(LeafRoads.Encode(roads));
-        copy.Profile = roads.Profile;
+        var copy = LeafRoads.Copy(roads);
         foreach (int i in decks)
         {
             var s = copy.Segments[i];

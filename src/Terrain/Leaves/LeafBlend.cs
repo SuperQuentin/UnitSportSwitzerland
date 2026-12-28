@@ -634,7 +634,7 @@ public sealed class LeafBlend
             else
             {
                 // a copy: the store keeps its own
-                var copy = LeafRoads.Decode(LeafRoads.Encode(realRoads));
+                var copy = LeafRoads.Copy(realRoads);
                 LeafRecords.Map(copy, seat);
                 content.Roads = copy;
             }

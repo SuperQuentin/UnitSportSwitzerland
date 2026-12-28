@@ -52,8 +52,7 @@ public sealed class RailTunnelDepth(Func<CubeKey, RoadTile?> roads, Func<CubeKey
         if (near.Count == 0) return tile;
         var field = new Field(anchor, near);
         if (!field.Any) return tile;
-        var copy = LeafRoads.Decode(LeafRoads.Encode(tile));
-        copy.Profile = tile.Profile;
+        var copy = LeafRoads.Copy(tile);
         LeafRecords.Map(copy, field);
         // the wires hang higher over the track than what is known to be its own by its height
         for (int i = 0; i < copy.CatenarySupports.Count; i++)
