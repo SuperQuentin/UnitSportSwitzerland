@@ -112,6 +112,8 @@ public class RampPoolTests(ITestOutputHelper log)
             Assert.True(roads.Quiet(p.Pose.At) && RampRows.Mapped(a.Site, p.Pose.At), $"{p} is off the apron");
             foreach (var b in a.Buses.Parked.Concat(a.Pool.Places.Concat(spare.Where(o => o != p)).Select(o => o.Box))) Assert.False(b.Touches(p.Box, 0.5f), $"{p} in another");
         }
+        // beside each other, not one here and one there
+        Assert.All(spare, p => Assert.Contains(spare, o => o != p && o.Pose.At.DistanceTo(p.Pose.At) < 12));
         var quiet = RampPool.Of(new ServiceRoads(a.Site), [], a.Day, a.Gives, a.Bridges.Standing(), new ApronBuses(new ServiceRoads(a.Site), a.Bridges.BusDoors));
         Assert.Equal(spare, quiet.Spare);
         Assert.Empty(quiet.Places);

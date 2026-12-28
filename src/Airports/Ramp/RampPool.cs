@@ -493,7 +493,7 @@ public sealed class RampRows
         static int Order(RampVehicle v) => v switch
         {
             RampVehicle.Tug => 0, RampVehicle.Gpu => 1, RampVehicle.BeltLoader => 2, RampVehicle.ContainerLoader => 3, RampVehicle.Refueller => 4, RampVehicle.Dispenser => 5,
-            RampVehicle.Catering => 6, RampVehicle.Water => 7, RampVehicle.Lavatory => 8, RampVehicle.CrewVan => 9, RampVehicle.BagTrain => 20, _ => 21
+            RampVehicle.Catering => 6, RampVehicle.Water => 7, RampVehicle.Lavatory => 8, RampVehicle.CrewVan => 9, RampVehicle.FollowMe => 10, RampVehicle.FireEngine => 11, RampVehicle.Plough => 12, RampVehicle.BagTrain => 20, _ => 21
         };
         var spots = Spots(near);
         foreach (var part in new[] { kinds.Where(k => Order(k) < 20), kinds.Where(k => Order(k) >= 20) })
