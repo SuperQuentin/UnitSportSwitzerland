@@ -2857,3 +2857,13 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] In the crash tender hold N (pad: X) and look around, then at a wreck → the water follows the look, sounds right near and far, and the wreck goes out after some seconds
 - [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
 - [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach
+
+## Bank and shop layouts ([#3301](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3301), PR [#3304](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3304))
+
+In a town with banks and mapped shops, in Cartoon, then PS1:
+- [ ] Enter a large, a medium and a small bank → a counter hall, an advice bank, a village agency; each reads as a bank at a glance. Is the large hall too empty?
+- [ ] Enter shops of different kinds in one street (bakery, grocery, pharmacy, clothes, bicycles, hairdresser) → each is told by its furniture alone, and you walk from the door to the counter without getting stuck
+- [ ] Hairdresser and beauty, sport and sport rental share a look: good enough?
+- [ ] E (then the pad's use button) at a teller desk and at a cash machine → the deposit and withdraw screen opens, and the amounts are right after closing it
+- [ ] In a larger building with a bank unit: its desk and its cash machine work the same, online too
+- [ ] In VR: the desk and the cash machine can be reached and used, and the screen is readable
