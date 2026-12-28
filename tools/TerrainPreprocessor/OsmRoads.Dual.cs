@@ -918,6 +918,7 @@ public static partial class OsmRoads
     {
         if (middles.Empty || nodeMap.Count == 0) return;
         var parent = new Dictionary<long, long>();
+        var namesAt = new Dictionary<long, HashSet<string>>();   // each node's crossing roads, for the log
         long Find(long x) { while (parent.TryGetValue(x, out var y) && y != x) x = y; return x; }
         var inMedian = new Dictionary<long, bool>();
         bool InMedian(Part p, int i) => inMedian.TryGetValue(p.Refs[i], out var b) ? b : inMedian[p.Refs[i]] = middles.Between(p.E[i], p.N[i]) is not null;
@@ -928,6 +929,8 @@ public static partial class OsmRoads
             for (int i = 0; i + 1 < p.Refs.Length; i++)
             {
                 if (!In(p, i) || !In(p, i + 1) || Math.Sqrt(Sq(p.E[i + 1] - p.E[i]) + Sq(p.N[i + 1] - p.N[i])) > MedianRunM) continue;
+                foreach (long id in (long[])[p.Refs[i], p.Refs[i + 1]])
+                    (namesAt.TryGetValue(id, out var ns) ? ns : namesAt[id] = new()).Add($"w{p.Id} {p.Tags.GetValueOrDefault("name", "(no name)")}");
                 long a = Find(p.Refs[i]), b = Find(p.Refs[i + 1]);
                 if (a != b) parent[a] = b;
             }
@@ -938,6 +941,15 @@ public static partial class OsmRoads
             var onCarriageway = ids.Where(nodeMap.ContainsKey).ToList();
             if (onCarriageway.Count == 0 || onCarriageway.Count == ids.Count && onCarriageway.Select(id => nodeMap[id]).Distinct().Count() == 1) continue;
             var q = (E: onCarriageway.Average(id => nodeMap[id].E), N: onCarriageway.Average(id => nodeMap[id].N));
+            double across = 0;
+            foreach (long x in ids)
+                foreach (long y in ids)
+                    if (region.Nodes.TryGetValue(x, out var px) && region.Nodes.TryGetValue(y, out var py))
+                        across = Math.Max(across, Math.Sqrt(Sq(px.E - py.E) + Sq(px.N - py.N)));
+            var (lat, lon) = region.Plane.ToLatLon(q.E, q.N);
+            var names = ids.SelectMany(id => namesAt.GetValueOrDefault(id) ?? []).Distinct().Order(StringComparer.Ordinal);
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"[median-run] {lat:F6},{lon:F6}: {ids.Count} points ({onCarriageway.Count} on a carriageway), {across:F1} m across; {string.Join(" | ", names)}"));
             foreach (long id in ids) nodeMap[id] = q;
             stats.MedianRuns++;
         }
