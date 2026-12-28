@@ -26,13 +26,11 @@ public sealed class PlayerWalk(FootPlayer body)
     /// <summary>The jump and crouch keys as the last step saw them, whichever way of moving read them: a press is one step's.</summary>
     internal bool JumpHeld, CrouchHeld;
 
-    /// <summary>Ground speed is scaled down on steep ground — this is alpine terrain.</summary>
-    private const float MaxClimbSlowdown = 0.45f;
-
     // --- steep ground (#883) ---
+    // the numbers are WalkRules' (#3292: the terrain scanner reads the same ones)
     /// <summary>Ground steeper than this, averaged over ±<see cref="SteepReachM"/>, cannot be stood on: it carries you down.</summary>
-    internal const float StandMaxDeg = 52f;
-    private const float SteepReachM = 2f;
+    internal const float StandMaxDeg = WalkRules.StandMaxDeg;
+    private const float SteepReachM = WalkRules.SteepReachM;
     /// <summary>The fastest steep ground carries you down: a scramble down scree, slow enough for floor snapping to keep you on bumpy ground (at 9 m/s every crest launched you).</summary>
     private const float SteepSlideMax = 4.5f;
     private static readonly float SteepNormalY = Mathf.Cos(Mathf.DegToRad(StandMaxDeg));
@@ -323,7 +321,7 @@ public sealed class PlayerWalk(FootPlayer body)
                 var floorNormal = _body.GetFloorNormal();
                 float climb = -direction.Dot(new Vector3(floorNormal.X, 0, floorNormal.Z));
                 if (climb > 0)
-                    speed *= Mathf.Lerp(1f, MaxClimbSlowdown, Mathf.Clamp(climb * 1.6f, 0f, 1f));
+                    speed *= WalkRules.ClimbPace(climb);
             }
 
             var flat = new Vector3(velocity.X, 0, velocity.Z);

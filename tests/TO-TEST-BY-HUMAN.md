@@ -2857,3 +2857,12 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] In the crash tender hold N (pad: X) and look around, then at a wreck → the water follows the look, sounds right near and far, and the wreck goes out after some seconds
 - [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
 - [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach
+
+## Terrain scan with the smart binoculars ([#3292](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3292))
+
+- [ ] On foot in the mountains, smart binoculars in hand, Use (mouse, then a real pad) → a ring runs out and marks appear; can each shape be told apart while walking, also without the colours?
+- [ ] Walk to a red mark and a yellow one: does the ground behave as the mark said (slides you, slows you)?
+- [ ] The sound: pleasant after ten pulses, not too loud next to a friend who scans?
+- [ ] In a VR headset: scan, look around → the marks are comfortable, the ring is in both eyes, no frame drop on the Quest
+- [ ] On a phone (mobile renderer): the ring shows and the frame rate holds
+- [ ] On a real glacier with crevasses on: the violet strips are where the bridge then breaks

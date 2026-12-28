@@ -40,6 +40,17 @@ public partial class TogetherService
     /// <summary>The open slot of the own body's fall, or null (checks).</summary>
     public CrevasseNode? Slot => _slot;
 
+    /// <summary>
+    /// Whether a crevasse can really open for this client at a place (the terrain scanner's question, #3292): the setting
+    /// and the server allow it, it lies on a hidden strip on glacier cover, and that bridge has not broken yet.
+    /// </summary>
+    public bool CrevasseCanOpen(Core.GlobalPos at)
+    {
+        var lv = at.Lv95;
+        return Permissions.CrevassesOn && Story.StoryService.Instance is not { Guided: true }
+            && Crevasses.At(lv.E, lv.N) && !_broken.Contains(Crevasses.CellKey(lv.E, lv.N)) && OnGlacier(at);
+    }
+
     /// <summary>Per physics step, the own body: on foot on a glacier a crevasse's bridge under it breaks; down a slot it climbs out.</summary>
     private void StepCrevasses(float dt)
     {

@@ -88,7 +88,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// in the way as a wall (Godot stops a grounded body dead at one) or popped the body into the
     /// air. Whether the ground can be stood on is <see cref="PlayerWalk.StandMaxDeg"/>'s, over a few metres.
     /// </summary>
-    private const float FacetFloorDeg = 66f;
+    private const float FacetFloorDeg = WalkRules.FacetFloorDeg;
 
     // --- body dimensions ---
     internal const float StandHeight = 1.78f;
