@@ -323,12 +323,13 @@ float blind_down(vec2 cell, float house, float sun_on, bool lit) {
     return lit ? min(down, 0.5) : down;
 }
 
-// A house's blinds (one colour, one kind): aluminium, beige, brown, slate, off-white or an old roller's grey-green; a
-// third of the houses rollers (flat strips into a box in the lintel), the rest lamellae (a packet at the head when up).
+// A house's blinds (one colour, one kind): aluminium, beige, brown, slate, an old roller's grey-green or, seldom, off-white;
+// a third of the houses rollers (flat strips into a box in the lintel), the rest lamellae (a packet at the head when up).
+// Darker than a rendered wall, so a lowered one reads as a blind in its opening, not as the wall.
 vec3 blind_tone(float house) {
     float k = fract(house * 13.7);
-    return k < 0.26 ? vec3(0.60, 0.61, 0.60) : k < 0.46 ? vec3(0.64, 0.58, 0.46) : k < 0.62 ? vec3(0.32, 0.24, 0.17)
-         : k < 0.76 ? vec3(0.29, 0.30, 0.31) : k < 0.9 ? vec3(0.78, 0.77, 0.73) : vec3(0.39, 0.43, 0.37);
+    return k < 0.28 ? vec3(0.50, 0.51, 0.51) : k < 0.46 ? vec3(0.55, 0.49, 0.38) : k < 0.64 ? vec3(0.30, 0.22, 0.15)
+         : k < 0.8 ? vec3(0.27, 0.28, 0.29) : k < 0.92 ? vec3(0.36, 0.40, 0.34) : vec3(0.66, 0.65, 0.61);
 }
 
 // A blind at y metres under the opening's head: its slats, each lit at its top and shaded under, the line between them
@@ -2087,9 +2088,14 @@ void fragment() {
                 float bl_y = blind_down(cell, house, sun_on, lit) * (hi.y - lo.y);
                 if (!roller) bl_y = max(bl_y, min(0.1, 0.12 * (hi.y - lo.y)));   // the lamellae's packet under the head
                 if (hi.y - q.y < bl_y) {
+                    // in the reveal's shade, between its two guide rails, its bottom bar darker
                     float gap;
-                    vec3 slat = blind_slats(hi.y - q.y, blind_tone(house), roller, px, gap);
-                    col = mix(wall_col, slat * mix(0.82, 1.0, smoothstep(0.0, 0.12, hi.y - q.y)), legible);
+                    float yb = hi.y - q.y, rail = min(q.x - lo.x, hi.x - q.x);
+                    vec3 tone = blind_tone(house);
+                    vec3 slat = blind_slats(yb, tone, roller, px, gap) * mix(0.72, 0.86, smoothstep(0.0, 0.15, yb));
+                    if (yb > bl_y - 0.05) slat = tone * 0.45;
+                    if (rail < 0.045) { slat = vec3(0.22, 0.22, 0.23); gap = 0.0; }
+                    col = mix(wall_col, slat, legible);
                     n = wall_n;
                     glass = 0.0;
                     glow = lit ? window_lit * gap * 0.5 * legible : vec3(0.0);
