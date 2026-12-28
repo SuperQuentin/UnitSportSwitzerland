@@ -70,12 +70,13 @@ public partial class TerrainScanner : Node3D
 
     private const string MarkPath = "res://shaders/scan_marks.gdshader", RingPath = "res://shaders/scan_ring.gdshader";
 
-    /// <summary>The one-off costs of a client's first pulse, paid off the main thread when the world is made.</summary>
+    /// <summary>The one-off costs of a client's first pulse (shaders, sound, the lattice's JIT), paid while the world is made.</summary>
     public static void Warm()
     {
-        ResourceLoader.LoadThreadedRequest(MarkPath);
-        ResourceLoader.LoadThreadedRequest(RingPath);
-        System.Threading.Tasks.Task.Run(static () => TerrainScan.Points(2_600_000, 1_200_000));
+        _markShader ??= GD.Load<Shader>(MarkPath);
+        _ringShader ??= GD.Load<Shader>(RingPath);
+        _ = PulseBank;
+        TerrainScan.Points(2_600_000, 1_200_000);
     }
 
     /// <summary>The <see cref="ItemEventKind.ScanPulse"/> handler, on the scanner's own machine and on every peer it reaches.</summary>
