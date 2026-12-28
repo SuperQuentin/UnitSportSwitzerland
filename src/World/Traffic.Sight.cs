@@ -158,6 +158,26 @@ public partial class Traffic
         return 1f + HomingPull * Math.Max(0f, toward);
     }
 
+    /// <summary>In a town a spawn spot this near (m) a player's street, beside it within <see cref="StreetReach"/>, weighs
+    /// <see cref="StreetFeedWeight"/> times more (#2717): a car starting there is a few seconds from the street, where
+    /// <see cref="StreetPull"/> turns it in.</summary>
+    private const float StreetFeedNear = 100f;
+
+    private const float StreetFeedWeight = 4f;
+
+    /// <summary>The spawn weight of a spot at <paramref name="p"/> for the players' streets (<see cref="StreetFeedNear"/>).</summary>
+    private float StreetFeed(Vector3 p)
+    {
+        var q = MathX.Flat(p);
+        foreach (var (sAt, sAlong) in _streets)
+        {
+            var off = q - sAt;
+            float ahead = off.Dot(sAlong);
+            if (Mathf.Abs(ahead) <= StreetReach && (off - sAlong * ahead).Length() <= StreetFeedNear) return StreetFeedWeight;
+        }
+        return 1f;
+    }
+
     private readonly List<(Vector3 At, Vector3 Along)> _streets = new();
     private double _streetsAt = double.MinValue;
 
