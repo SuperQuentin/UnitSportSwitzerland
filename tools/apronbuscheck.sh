@@ -22,7 +22,8 @@ if [ -n "${SOLO:-}" ]; then
   echo "[apronbuscheck] RESULT: FAILED (see $OUT/apronbus_solo.log)"; exit 1
 fi
 S=${SECONDS_IN:-1800}
-BOT=(); [ -z "${WHERE:-}" ] && BOT=(--bots 1 --botsat 2583410,1113185 --botsindoors --botlog --botbus)
+# (the bot leaves with the flight of the leaving trip: after a landing alone its bus is still minutes away)
+BOT=(); [ -z "${WHERE:-}" ] && [[ "${ONLY:-leave}" = *leave* ]] && BOT=(--bots 1 --botsat 2583410,1113185 --botsindoors --botlog --botbus)
 [ ${#BOT[@]} -gt 0 ] && WAITS=(--apronbusbot) || WAITS=()
 tc_server $((S + 200)) 200 "$OUT/apronbus_server.log" --server --port $PORT "${WORLD[@]}" --serverstats --admin-password test "${BOT[@]}"
 ( tc_userdata "$PWD/$OUT/userdata_apronbus/a"; tc_client "$S" "$OUT/apronbus_A.log" --connect 127.0.0.1:$PORT --name BusA "${WORLD[@]}" ${WAITS[@]+"${WAITS[@]}"} --apronbus a ) & A=$!
