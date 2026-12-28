@@ -210,7 +210,8 @@ public partial class CarCdCheck : Node
             _sinceLog = 0;
             var s = parked ?? driving;
             GD.Print($"[carcdcheck] watch: driver cd {them?.CarCd}, parked {parkedCar?.Cd}, speaker {s?.GetParent()?.Name} "
-                + $"cd {s?.LoadedCd} ({s?.LoadedLength:F1} s), heard {s?.HeardPosition:F2}, wanted {s?.WantedPosition:F2}");
+                + $"cd {s?.LoadedCd} ({s?.LoadedLength:F1} s), heard {s?.HeardPosition:F2}, wanted {s?.WantedPosition:F2}, "
+                + $"error {s?.HeardPosition - s?.WantedPosition:F3}, output latency {AudioServer.GetOutputLatency():F3}");
         }
         if (_passed.Count == 3) Finish(true, "heard A and then B from the driver's car, and B from the parked car, in sync");
     }

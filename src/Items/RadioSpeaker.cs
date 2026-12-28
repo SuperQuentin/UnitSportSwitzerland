@@ -23,6 +23,12 @@ public partial class RadioSpeaker : AudioStreamPlayer3D, IMusicSpeaker
     /// <summary>Under the engines and footsteps: a radio is background, not a PA system.</summary>
     private const float BaseDb = -8f;
     private const float DriftTolerance = 0.08f;
+    /// <summary>
+    /// A smaller error is pulled away with the pitch, which a seek would click on: the output's clock not
+    /// quite the game's, or a stadium's delay changing as you walk (#984, the Doppler shift a moving
+    /// listener hears anyway). At most 3%; an error past <see cref="DriftTolerance"/> still seeks.
+    /// </summary>
+    private const float PullGain = 0.5f, PullMax = 0.03f, PullDeadband = 0.015f;
     private const double RetryAfter = 10;
     private const string SettingsFile = "user://radio.cfg";
 
@@ -46,7 +52,7 @@ public partial class RadioSpeaker : AudioStreamPlayer3D, IMusicSpeaker
     private readonly Dictionary<(int Id, int Part), string> _have = new();
     private (int Id, int Part) _fetching = (0, -1);
     private int _pathFor, _failed, _stemsFailed;
-    private double _sinceSeek, _failedAt;
+    private double _sinceSeek, _failedAt, _lastHeard;
 
     /// <summary>
     /// The voice/music mix (#1153), 0..1 each, everyone's like <see cref="Volume"/>: at 1 and 1 the
@@ -132,20 +138,32 @@ public partial class RadioSpeaker : AudioStreamPlayer3D, IMusicSpeaker
         else if (LoadedStems != WantsStems(CdId) && TryLoad()) Silence();
         ApplyMix();
 
+        // what is played now reaches the ears a latency later: the player runs that far ahead of the clock
+        double latency = AudioServer.GetOutputLatency(), at = Math.Min(want + latency, Length - 0.05);
         if (!Playing)
         {
-            Play((float)want);
-            _sinceSeek = 0;
+            // the CD's last moments are already on their way out: starting again would repeat them
+            if (want + latency >= Length - 0.05) { HeardPosition = double.NaN; return; }
+            PitchScale = 1f;
+            Play((float)at);
+            _sinceSeek = _lastHeard = 0;
             return;
         }
-        double heard = GetPlaybackPosition() + AudioServer.GetTimeSinceLastMix() - AudioServer.GetOutputLatency();
-        HeardPosition = heard;
+        double heard = GetPlaybackPosition() + AudioServer.GetTimeSinceLastMix() - latency;
+        // the two are not read at once: a mix between them reads a whole chunk short for a frame
+        if (heard < _lastHeard && _lastHeard - heard < 0.25) heard = _lastHeard;
+        HeardPosition = _lastHeard = heard;
+        double err = want - heard;
         // a nudge, not a chase: a seek every frame would stutter, and the clock itself moves
-        if (Math.Abs(heard - want) > DriftTolerance && _sinceSeek > 1.0)
+        if (Math.Abs(err) > DriftTolerance && _sinceSeek > 1.0)
         {
-            Seek((float)want);
-            _sinceSeek = 0;
+            PitchScale = 1f;
+            Seek((float)at);
+            _sinceSeek = _lastHeard = 0;
+            return;
         }
+        float pitch = Math.Abs(err) < PullDeadband ? 1f : 1f + (float)Math.Clamp(err * PullGain, -PullMax, PullMax);
+        if (MathF.Abs(pitch - PitchScale) > 0.001f) PitchScale = pitch;
     }
 
     private void Silence()
