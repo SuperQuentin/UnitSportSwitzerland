@@ -31,9 +31,6 @@ public static partial class TileRewriter
         _ => 0,
     };
 
-    /// <summary>A corral's yellow outline stands this far inside the bay's own lines (m), so the two never overlap.</summary>
-    public const double CorralInset = 0.15;
-
     /// <summary>
     /// What a corral is decided from, on the stage's plane: each tile's settlement map and the middles of the buildings that draw
     /// riders (read once a tile), and the railway stations. The buildings' tiles are <paramref name="units"/>' (the real ones, as

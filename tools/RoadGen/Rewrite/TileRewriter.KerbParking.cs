@@ -328,6 +328,7 @@ public static partial class TileRewriter
                     double runFrom = run[0] - pitch * 0.5, runTo = run[^1] + pitch * 0.5;
                     if (travel < 0) (runFrom, runTo) = (runFrom + Math.Abs(lean), runTo + Math.Abs(lean));
                     var corralAt = new List<double>();
+                    var corralBay = new bool[run.Count];
                     for (int bi = 0; bi < run.Count; bi++)
                     {
                         double s0 = run[bi];
@@ -348,7 +349,7 @@ public static partial class TileRewriter
                         };
                         Get(bays, key).Add(new ParkingBay(bx, by, bz, (float)Math.Atan2(-hx, -hz),
                             corral ? ParkingBayKind.Bicycle : ParkingBayKind.Car, corral ? flags | ParkingBayFlags.Blocked : flags, zone));
-                        if (corral) corralAt.Add(s0);
+                        if (corral) { corralAt.Add(s0); corralBay[bi] = true; }
                         if (Lands(keeps, key, new Vec2(Plane.West(key) + bx, Plane.North(key) - bz)))
                         {
                             stats.Bays++;
@@ -374,23 +375,33 @@ public static partial class TileRewriter
                         list.Add(new RoadPaint { Shape = PaintShape.Polyline, Type = type, Rgba = rgba, Width = KerbLineWidth, Vertices = v, Indices = [] });
                         if (Lands(keeps, key, new Vec2(Plane.West(key) + v[0], Plane.North(key) - v[2]))) stats.Lines++;
                     }
-                    var edge = new List<(double, double)>();
-                    for (double s = runFrom; s < runTo; s += 4.0) edge.Add((s, laneEdge));
-                    edge.Add((runTo, laneEdge));
-                    Mark([.. edge]);
+                    // a corral's bay keeps only its own yellow outline (#3243): the zone's lines stop at it. Corrals stand only at a
+                    // run's ends, so the edge line is shortened, never cut in two
+                    int first = 0, last = run.Count - 1;
+                    while (first <= last && corralBay[first]) first++;
+                    while (last >= first && corralBay[last]) last--;
+                    if (first <= last)
+                    {
+                        double edgeFrom = runFrom + first * pitch, edgeTo = runTo - (run.Count - 1 - last) * pitch;
+                        var edge = new List<(double, double)>();
+                        for (double s = edgeFrom; s < edgeTo; s += 4.0) edge.Add((s, laneEdge));
+                        edge.Add((edgeTo, laneEdge));
+                        Mark([.. edge]);
+                    }
                     for (int i = 0; i <= run.Count; i++)
                     {
+                        if (i > 0 && corralBay[i - 1] || i < run.Count && corralBay[i]) continue;
                         double s = run[0] - pitch * 0.5 + i * pitch + (travel < 0 ? Math.Abs(lean) : 0);
                         Mark((s, laneEdge), (s + lean, kerbEdge));
                     }
-                    // a corral's marking (SSV Art. 79 al. 4a, 5): a yellow outline inside the bay's lines and the "Fahrrad" symbol
-                    // (5.31) in its middle, along the bay's long side
+                    // a corral's marking (SSV Art. 79 al. 4a, 5): a yellow outline on the bay's own lines, which take no other colour there,
+                    // and the "Fahrrad" symbol (5.31) in its middle, along the bay's long side
                     foreach (double s0 in corralAt)
                     {
                         double bayFrom = s0 - pitch * 0.5 + (travel < 0 ? Math.Abs(lean) : 0), across = kerbEdge - laneEdge;
-                        double dir = Math.Sign(across), oL = laneEdge + dir * CorralInset, oK = kerbEdge - dir * CorralInset;
+                        double dir = Math.Sign(across), oL = laneEdge, oK = kerbEdge;
                         double LeanAt(double o) => lean * (o - laneEdge) / across;
-                        double a0 = bayFrom + CorralInset, a1 = bayFrom + pitch - CorralInset;
+                        double a0 = bayFrom, a1 = bayFrom + pitch;
                         var ring = new (double S, double O)[]
                         {
                             (a0 + LeanAt(oL), oL), (a1 + LeanAt(oL), oL), (a1 + LeanAt(oK), oK), (a0 + LeanAt(oK), oK), (a0 + LeanAt(oL), oL),

@@ -100,8 +100,9 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // is asked to serve a generated world, which is then all there is (and says so). Under --frame earth built leaves
         // are terrain enough (#1655): they are what it serves, and the wire carries Earth positions, not its origin.
         // The frame is the settings' (GameSettings.LoadServer, #2478): the last --frame on the command line, as the world is built
-        bool earthLeaves = GameSettings.Current.Frame == WorldFrame.Earth && Directory.Exists(TerrainPaths.FindLeafDir())
-            && Directory.EnumerateFiles(TerrainPaths.FindLeafDir(), "*.cubl").Any();
+        // They may all be in regions beside the leaf folder's own (regions/<name>, #2236)
+        bool earthLeaves = GameSettings.Current.Frame == WorldFrame.Earth
+            && TerrainPaths.FindRegionDirs().Any(d => Directory.Exists(d) && Directory.EnumerateFiles(d, "*.cubl").Any());
         if (manifest.Tiles.Count == 0 && !generatedWorld && !earthLeaves)
         {
             GD.PushError(
@@ -348,7 +349,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 IEnumerable<Player.FootPlayer> OnFoot() => airPlayers.GetChildren().OfType<Player.FootPlayer>();
                 _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: true);
                 _airCalls = Airports.Ramp.AirCalls.Create(this, _airTraffic, server: true);
-                // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves
+                // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves,
+                // and the spare vehicles for whoever wants to drive one (#3163), near any player
                 AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition); }, OnFoot));
             }
             if (_airTraffic is { } airTraffic) Airports.Radio.AirRadio.Create(this, airTraffic, () => null, server: true);   // and its radio (#2642)
