@@ -144,7 +144,7 @@ public static class BridgeBuilder
         var decks = new List<Deck>();
         foreach (var seg in tile.Segments)
         {
-            if ((seg.Flags & RoadFlags.Bridge) == 0 || seg.PointCount < 2) continue;
+            if ((seg.Flags & RoadFlags.Bridge) == 0 || seg.PointCount < 2 || seg.Slab < 0) continue;
             var kind = KindOf(seg);
             if (kind == Kind.Plain) continue;
             decks.Add(MakeDeck(tile, seg, kind, lift));
@@ -321,6 +321,8 @@ public static class BridgeBuilder
                 if (Near(o, deck.Line[i], o.Half + 1f) is { } y)
                     clear = Math.Min(clear, deck.Line[i].Y - y);
         if (clear < float.MaxValue) depth = Math.Clamp(clear - Clearance, 0.6f, depth);
+        float edge = motorway ? EdgeDepthMotorway : EdgeDepthRoad;
+        if (deck.Seg.Slab > 0) (depth, edge) = (Math.Min(depth, deck.Seg.Slab), Math.Min(edge, deck.Seg.Slab));
 
         float beam = motorway ? EdgeBeamMotorway : EdgeBeamRoad;
         float half = deck.Seg.Width * 0.5f;
@@ -328,7 +330,7 @@ public static class BridgeBuilder
         // a box about half the deck's width under a wide deck; a narrow deck is all rib
         float boxTop = Math.Max(deckHalf * 0.5f, Math.Min(deckHalf - 0.6f, 1.6f));
         float boxBottom = Math.Max(boxTop * 0.6f, boxTop - depth * 0.25f);
-        return new Section(deck.S.Kind, half, beam, motorway ? EdgeDepthMotorway : EdgeDepthRoad, depth, boxTop, boxBottom, span);
+        return new Section(deck.S.Kind, half, beam, edge, depth, boxTop, boxBottom, span);
     }
 
     /// <summary>The height of an obstacle's line where it passes within <paramref name="reach"/> of p, in plan.</summary>
