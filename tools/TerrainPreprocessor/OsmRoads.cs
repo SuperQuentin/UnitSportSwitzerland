@@ -766,6 +766,9 @@ public static partial class OsmRoads
         // (London's Wellington Rd at Exeter Rd), with a crossing on it: part of South, its crossing on South's middle
         var innerTurn = Way(23, T("highway", "secondary_link", "oneway", "yes"), (730, 1007, 1100), (731, 1004, 1080), (732, 1003, 1040), (736, 1003, 1020), (704, 1007, 1007));
         var innerOn = Way(24, T("highway", "secondary_link", "oneway", "yes"), (704, 1007, 1007), (737, 1010, 999), (740, 1030, 993));
+        // (#3022) a link from outside South that runs into its median and on up to the crossing on its far carriageway (London's
+        // trunk link at Huron St x Veterans Memorial Pkwy): its end in the median is South's, the rest joins South's middle at 762
+        var innerEnd = Way(36, T("highway", "secondary_link", "oneway", "yes"), (760, 1060, 900), (761, 1010, 940), (762, 1000, 960), (763, 1000, 980), (701, 993, 993));
         var innerCrossing = new OsmNodes.Point(736, 1003, 1020, T("highway", "crossing", "crossing", "traffic_signals"));
         // (#2629) a crosswalk across Wonder at a slant, a node on each carriageway 6 m apart, and two on one carriageway 5 m apart
         var slant = new[] { new OsmNodes.Point(750, 900, 993, T("highway", "crossing", "crossing", "marked")), new OsmNodes.Point(751, 906, 1007, T("highway", "crossing", "crossing", "marked")) };
@@ -859,6 +862,10 @@ public static partial class OsmRoads
         Expect(new long[] { 701, 702, 703, 704 }.All(id => region.Nodes[id] == (1000, 1000)), "the four carriageway crossings' nodes are on the crossing");
         Expect(!region.Roads.Contains(innerTurn) && !region.Roads.Contains(innerOn),
             "a turn mapped as links between a merged road's carriageways is part of that road (#2629): no arm of its own, no loop at the crossing");
+        Expect(region.Roads.Contains(innerEnd) && innerEnd.Refs is [760, 761, 762] && Math.Abs(innerEnd.E[^1] - 1000) < 0.01
+                && region.Roads.Any(p => p != innerEnd && p.Refs.Contains(762L)),
+            $"a link that runs into a merged road's median ends where it comes in, on the road's middle (#3022: {string.Join(",", innerEnd.Refs)}, "
+            + $"{innerEnd.E[^1]:F2} {innerEnd.N[^1]:F2})");
         Expect(region.Points.First(q => q.Id == 736) is var ic && Math.Abs(ic.E - 1000) < 0.01 && Math.Abs(ic.N - 1020) < 0.5,
             $"its crossing is on the merged road's middle ({region.Points.First(q => q.Id == 736).E:F2}, {region.Points.First(q => q.Id == 736).N:F2})");
         (double E, double N) PointAt(long id) { var q = region.Points.First(x => x.Id == id); return (q.E, q.N); }

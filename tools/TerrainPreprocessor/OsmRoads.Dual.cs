@@ -52,14 +52,14 @@ public static partial class OsmRoads
     /// <summary>What <see cref="MergeDualCarriageways"/> did, for the report.</summary>
     public sealed class DualStats
     {
-        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Crossings, Inner, OneCrossing, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks, OldTotals, SpeedsTaken, GapsFromNeighbours;
+        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Crossings, Inner, InnerEnds, OneCrossing, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks, OldTotals, SpeedsTaken, GapsFromNeighbours;
         public double Km;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
             $"  dual carriageways (#2439): {Candidates:N0} one-way candidates, {Paired:N0} paired; {Roads:N0} roads with a median merged from "
             + $"{KeptParts:N0} kept and {RemovedParts:N0} removed parts ({Km:F1} km); left divided: {LeftPartial:N0} roads with a partner only partly beside, "
             + $"{LeftOdd:N0} with no two sides, {SkippedLinks:N0} links along a carriageway skipped (one carriageway on both sides), {BusLanes:N0} carriageways with a bus lane; carriageways with the old two-way road's lanes split {OldTotals:N0}, directions with no limit given their partner's {SpeedsTaken:N0}, spans with no stretch beside the other side given a neighbour's gap or their ends' {GapsFromNeighbours:N0} (#2930); crossing roads' nodes moved onto the middle {Moved:N0}, "
-            + $"runs across a median made one point {Collapsed:N0}, crossings of two merged roads made one point {Crossings:N0}, ways between a merged road's carriageways made part of it {Inner:N0}, crossings mapped on both carriageways made one {OneCrossing:N0}, ways left with no length dropped {Dropped:N0}, restrictions on a removed way {Restrictions:N0}\n");
+            + $"runs across a median made one point {Collapsed:N0}, crossings of two merged roads made one point {Crossings:N0}, ways between a merged road's carriageways made part of it {Inner:N0}, ways ending between them cut where they leave the median {InnerEnds:N0} (#3022), crossings mapped on both carriageways made one {OneCrossing:N0}, ways left with no length dropped {Dropped:N0}, restrictions on a removed way {Restrictions:N0}\n");
     }
 
     /// <summary>A one-way that may be one carriageway of a dual carriageway: an ordinary car way, no ring, link, ramp, motorway or expressway.</summary>
@@ -899,6 +899,57 @@ public static partial class OsmRoads
         foreach (var (id, q) in place) nodeMap[id] = q;
     }
 
+    /// <summary>
+    /// How many of a way's points, from its start (or <paramref name="atEnd"/>), lie between a merged road's carriageways, each with
+    /// the stretch to the one before it (read every <see cref="InnerStepM"/> m): the way's length of points when it lies between all along.
+    /// </summary>
+    private static int InnerRun(Part p, Middles middles, bool atEnd)
+    {
+        int count = 0;
+        for (int k = 0; k < p.E.Length; k++)
+        {
+            int i = atEnd ? p.E.Length - 1 - k : k;
+            if (middles.Between(p.E[i], p.N[i]) is null) return count;
+            if (k > 0)
+            {
+                int b = atEnd ? i + 1 : i - 1;
+                double len = Math.Sqrt(Sq(p.E[i] - p.E[b]) + Sq(p.N[i] - p.N[b]));
+                int steps = (int)Math.Ceiling(len / InnerStepM);
+                for (int s = 1; s < steps; s++)
+                {
+                    double t = (double)s / steps;
+                    if (middles.Between(p.E[b] + t * (p.E[i] - p.E[b]), p.N[b] + t * (p.N[i] - p.N[b])) is null) return count;
+                }
+            }
+            count++;
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// (#3022) A node on a merged way's middle for a way that joins it there: the merged way's point within <see cref="VertexAliasM"/>,
+    /// else <paramref name="id"/> put into its drawing at that place (its spans follow the new drawing).
+    /// </summary>
+    private static long JoinMiddle(Region region, Part q, long id, double e, double n)
+    {
+        for (int i = 0; i < q.E.Length; i++)
+            if (Math.Sqrt(Sq(q.E[i] - e) + Sq(q.N[i] - n)) <= VertexAliasM) return q.Refs[i];
+        double best = double.MaxValue;
+        int at = 1;
+        for (int i = 0; i + 1 < q.E.Length; i++)
+        {
+            double de = q.E[i + 1] - q.E[i], dn = q.N[i + 1] - q.N[i], l2 = de * de + dn * dn;
+            double t = l2 > 1e-12 ? Math.Clamp(((e - q.E[i]) * de + (n - q.N[i]) * dn) / l2, 0, 1) : 0;
+            double d = Sq(q.E[i] + t * de - e) + Sq(q.N[i] + t * dn - n);
+            if (d < best) (best, at) = (d, i + 1);
+        }
+        var (oe, on) = (q.E, q.N);
+        SetPlan(region, q, [.. q.E[..at], e, .. q.E[at..]], [.. q.N[..at], n, .. q.N[at..]], [.. q.Refs[..at], id, .. q.Refs[at..]]);
+        if (q.Merged is { } spans)
+            q.Merged = spans.Select(x => x with { From = Remap(oe, on, x.From, q), To = Remap(oe, on, x.To, q) }).ToList();
+        return id;
+    }
+
     /// <summary>A point this much beyond a carriageway's centreline (m), on the median's side or out, is still between the two.</summary>
     private const double InnerSlackM = 1.0;
     /// <summary>A way is read for <see cref="AbsorbInnerWays"/> at its points and at least every this many metres between them.</summary>
@@ -974,29 +1025,52 @@ public static partial class OsmRoads
     /// and a way joining it is moved there in step 3), and the junction planner builds its lane as a pocket, as one tagged on the
     /// carriageway. Between (<see cref="Middles"/>): at every point and every <see cref="InnerStepM"/> m. A side street, a slip lane
     /// outside a carriageway, a road across the junction reach out and stay; a busway or a structure stays whatever it lies beside.
+    /// (#3022) A way that lies between them only over one end, from a node of a carriageway (London's trunk link 1409941527 at Huron St x
+    /// Veterans Memorial Pkwy, the turn lane in the median of a link that comes from outside): the merge kept it whole, steps 3 and 4 put
+    /// its end and its crosswalk node on the middle, and it lay on the merged road between them, a second street with both ends and the
+    /// length in common, its own stop line and crosswalk. Its end in the median is the road's, as an inner way's; the rest stays, joined
+    /// to the middle where it comes into the median.
     /// </summary>
     private static void AbsorbInnerWays(Region region, Middles middles, HashSet<Part> merged, HashSet<Part> removed,
         Dictionary<long, (double E, double N)> nodeMap, DualStats stats)
     {
         if (middles.Empty) return;
         var inner = new List<Part>();
+        var ends = new List<(Part Way, bool AtEnd, int Count)>();
         foreach (var p in region.Roads)
         {
             if (merged.Contains(p) || p.Cls > RoadClass.Lane || p.IsStructure || p.Attr.Has(RoadAttrFlags.BusOnly) || p.E.Length < 2) continue;
-            bool all = true;
-            for (int i = 0; all && i < p.E.Length; i++)
+            int fromStart = InnerRun(p, middles, atEnd: false);
+            if (fromStart == p.E.Length) { inner.Add(p); continue; }
+            // (#3022) a way that runs into the median at one end, from a crossing on a carriageway: that end is the road's
+            foreach (bool atEnd in (bool[])[false, true])
             {
-                if (middles.Between(p.E[i], p.N[i]) is null) { all = false; break; }
-                if (i + 1 == p.E.Length) break;
-                double len = Math.Sqrt(Sq(p.E[i + 1] - p.E[i]) + Sq(p.N[i + 1] - p.N[i]));
-                int steps = (int)Math.Ceiling(len / InnerStepM);
-                for (int k = 1; all && k < steps; k++)
-                {
-                    double t = (double)k / steps;
-                    all = middles.Between(p.E[i] + t * (p.E[i + 1] - p.E[i]), p.N[i] + t * (p.N[i + 1] - p.N[i])) is not null;
-                }
+                int run = atEnd ? InnerRun(p, middles, atEnd: true) : fromStart;
+                if (run < 2) continue;
+                int joint = atEnd ? p.E.Length - run : run - 1;
+                if (!nodeMap.ContainsKey(p.Refs[atEnd ? ^1 : 0]) || nodeMap.ContainsKey(p.Refs[joint])) continue;
+                var span = atEnd ? joint..p.E.Length : 0..(joint + 1);
+                if (Length(p.E[span], p.N[span]) < InnerStepM) continue;   // a street that only touches the carriageway
+                ends.Add((p, atEnd, run));
+                break;
             }
-            if (all) inner.Add(p);
+        }
+        foreach (var (p, atEnd, run) in ends)
+        {
+            int joint = atEnd ? p.E.Length - run : run - 1;
+            for (int k = 0; k < run; k++)
+            {
+                int i = atEnd ? p.E.Length - 1 - k : k;
+                if (!nodeMap.ContainsKey(p.Refs[i]) && middles.Between(p.E[i], p.N[i]) is { } on) nodeMap[p.Refs[i]] = (on.E, on.N);
+            }
+            if (middles.Between(p.E[joint], p.N[joint]) is not { } at) continue;
+            long id = JoinMiddle(region, at.Way, p.Refs[joint], at.E, at.N);
+            nodeMap[p.Refs[joint]] = nodeMap[id] = (at.E, at.N);
+            var keep = atEnd ? 0..(joint + 1) : joint..p.E.Length;
+            var refs = p.Refs[keep];
+            refs[atEnd ? ^1 : 0] = id;
+            SetPlan(region, p, p.E[keep], p.N[keep], refs);
+            stats.InnerEnds++;
         }
         foreach (var p in inner)
         {
