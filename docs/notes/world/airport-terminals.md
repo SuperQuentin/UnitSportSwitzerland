@@ -124,6 +124,21 @@ tickets and who may pass (9).
 - **A height under 2.5 m for each mapped level is a wrong height** (`TerminalLevelling.LeastStorey`): the levels count then. Zurich T1, 4 levels
   in 6.6 m, was one floor under a 5 m roof.
 
+## Who lands has a way of their own (#3177)
+
+- **The rule** (`TerminalPlanner.Arrivals`): under gates that stand a storey over the apron, a corridor along the side with more of them
+  (`ZoneKind.WayOut`, 11 m wide, on the apron's floor). An escalator down and stairs every 45 m of gates; a one-way door at its end. In a dock it
+  leads to the cabin; the gates over the buses' hall get a way down into that hall.
+- **A main building with a border** has the arrivals' passport control on that floor too, right before the belts (`Below`, `Landed`); the corridors
+  under its piers meet the hall before it. Who comes from this side of the border keeps the way out upstairs, about 20 m from the cabins.
+- **Down only**: `TerminalWalk` lets nobody come up out of a `WayOut`, or the shortest way to a gate goes through it (it did). Toilets on it are for who
+  lands alone, in the signs and in the crowd. Who changes from abroad goes through security again.
+- **Who lands is sent there by price**: `Toward`/`Into(..., lands: true)` count a metre of the departures' floor four times. Without it the
+  way through the lounge is shorter from most gates. Metres told to a player stay real ones.
+- **No room for a single way down**: the plan is made again with one hall for both (`Work.Mixed`, `NoWayDown`). Small round docks (under two gates or
+  26 m of pier beside the cabin's hall) keep it too: Geneva's satellites.
+- Lines cut the front corner of a lift by a hand's breadth: `TerminalWalk` marks the cells beside a lift as a tight squeeze.
+
 ## Floors on a slope (#2653)
 
 - **`SiteTerminal.Base` is the lowest ground anywhere round the outline**: never put a floor there. Geneva's Terminal 1 has it
