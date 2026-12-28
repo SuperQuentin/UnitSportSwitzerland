@@ -18,6 +18,7 @@ namespace UnitSport.Interiors;
 /// (<see cref="BuildingMeshBuilder.PlinthOff"/>), triangles and the fastest of N builds each way, turn about.
 /// <c>--leaves DIR</c>: the same blocks on the cube leaves the game draws them from (#3216), prepared as the collision source does, with
 /// the leaves' own address sections; the tiles say where to look, and a block standing beside them is not counted.
+/// <c>--no-entrances</c>: the doors as they were before #3145, without the register's; <c>--jobs N</c>: tiles at a time (4), for less memory.
 /// </summary>
 internal static class EstateDoorSurvey
 {
@@ -58,10 +59,11 @@ internal static class EstateDoorSurvey
         }
         var work = CmdArgs.Value("--leaves") is { } leafDir ? OnLeaves(leafDir, ids) : ids.Select(id => (Func<Ground?>)(() => OnTile(id))).ToList();
         // one tile at a time when it is timed
-        Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = reps > 0 ? 1 : 4 }, load =>
+        Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = reps > 0 ? 1 : int.Parse(CmdArgs.Value("--jobs") ?? "4", CultureInfo.InvariantCulture) }, load =>
         {
             if (load() is not { } ground) return;
             var (id, tile, roads, grid, addresses, estates) = ground;
+            if (CmdArgs.Has("--no-entrances")) foreach (int i in estates) tile.Buildings[i].EntrancePoints = [];
             Interlocked.Increment(ref tiles);
             var entrances = addresses?.Entrances ?? [];
             var owners = TownBlockRule.DoorOwners(tile, entrances);
@@ -80,7 +82,7 @@ internal static class EstateDoorSurvey
                 bool spent = trace.Any(t => t.At == null);
                 foreach (var d in mine)
                     built.AddOrUpdate(d.Entrance is not { } s ? fp!.RegisterDoors ? "no form fits" : "an ordinary door" : s.Boxes > 0 ? "whole" : s.SideGlass ? "side glass" : "bells only", 1, (_, n) => n + 1);
-                if (fp is { RegisterDoors: true })
+                if (fp is { RegisterDoors: true } || fp != null && all.Count > 0 && CmdArgs.Has("--no-entrances"))
                 {
                     lock (built) topSlot = Math.Max(topSlot, all.Max(d => d.Slot));
                     var wells = InteriorGenerator.WellTrace = [];
