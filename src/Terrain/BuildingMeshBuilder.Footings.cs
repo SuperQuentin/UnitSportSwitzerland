@@ -49,7 +49,8 @@ public static partial class BuildingMeshBuilder
     private static readonly float[] Dips = [0.25f, 0.5f, 0.75f];
 
     /// <summary>One piece of footing: the base edge's two ends, the ground under each, its building, how deep it goes, and whether it is a plinth wall.</summary>
-    internal readonly record struct Footing(Vector3 A, Vector3 B, float GroundA, float GroundB, int Building, float Below = FootingBelow, bool Plinth = false);
+    internal readonly record struct Footing(Vector3 A, Vector3 B, float GroundA, float GroundB, int Building, float Below = FootingBelow, bool Plinth = false,
+        int Triangle = -1);
 
     /// <summary>
     /// The ground a tile drawn at <paramref name="ringStride"/> shows, from its full grid: the footings are
@@ -67,9 +68,10 @@ public static partial class BuildingMeshBuilder
     /// A solid's wall bottoms: the horizontal edges of its wall triangles that stand on its base (both
     /// ends within 5 cm of <see cref="Building.MinY"/>), and those that do not (a wall that starts above
     /// its base: an annex on a ledge, an upper storey, a wall on a terrace), up to a storey above it. An
-    /// off-base edge is a bottom only if the wall is above it and no wall triangle is below it.
+    /// off-base edge is a bottom only if the wall is above it and no wall triangle is below it. <paramref name="triangles"/>,
+    /// when given, gets each edge's wall triangle, in step with the edges.
     /// </summary>
-    internal static List<(Vector3 P, Vector3 Q, bool OnBase)> BottomEdges(Building b, float upTo = 4f)
+    internal static List<(Vector3 P, Vector3 Q, bool OnBase)> BottomEdges(Building b, float upTo = 4f, List<int>? triangles = null)
     {
         var edges = new List<(Vector3, Vector3, bool)>();
         var seen = new Dictionary<(int, int, int, int, int, int), int>();
@@ -102,9 +104,12 @@ public static partial class BuildingMeshBuilder
                 var r = k == 0 ? d : k == 1 ? a : c;
                 float len = new Vector2(q.X - p.X, q.Z - p.Z).Length();
                 if (len < 0.05f) continue;
-                if (p.Y <= b.MinY + 0.05f && q.Y <= b.MinY + 0.05f) { edges.Add((p, q, true)); continue; }
+                if (p.Y <= b.MinY + 0.05f && q.Y <= b.MinY + 0.05f) { edges.Add((p, q, true)); triangles?.Add(t); continue; }
                 if (Mathf.Abs(p.Y - q.Y) < 0.05f && p.Y < b.MinY + upTo && r.Y > p.Y + 0.1f && seen[Key(p, q)] == 1)
+                {
                     edges.Add((p, q, false));
+                    triangles?.Add(t);
+                }
             }
         }
         return edges;
@@ -124,16 +129,19 @@ public static partial class BuildingMeshBuilder
     {
         var footings = new List<Footing>();
         if (ground == null) return footings;
+        var tris = new List<int>();
         float Ground(Vector3 p) { var (e, n) = tile.Id.Global(p.X, p.Z); return (float)ground.SampleMeshHeight(e, n); }
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             var b = tile.Buildings[bi];
             if (!Drawn(b)) continue;
             bool large = b.MaxY - b.MinY > SteppedFrom && RoofAreas(b).Plan >= LargeBuildings.Area;
-            var bottoms = BottomEdges(b, large ? float.MaxValue : 4f);
+            tris.Clear();
+            var bottoms = BottomEdges(b, large ? float.MaxValue : 4f, tris);
             var seated = large ? SeatedSteps(bottoms, Ground) : null;
-            foreach (var (p, q, onLowest) in bottoms)
+            for (int ei = 0; ei < bottoms.Count; ei++)
             {
+                var (p, q, onLowest) = bottoms[ei];
                 bool onBase = onLowest || seated?.Contains(StepOf(p)) == true;
                 // (higher than a storey over the base only a step of the building is a bottom)
                 if (!onBase && p.Y >= b.MinY + 4f) continue;
@@ -153,7 +161,7 @@ public static partial class BuildingMeshBuilder
                     float dip = 0;
                     foreach (float u in Dips)
                         dip = Mathf.Max(dip, Mathf.Lerp(a0, a1, u) - Ground(e0.Lerp(e1, u)));
-                    footings.Add(new Footing(e0, e1, a0, a1, bi, below + dip, onBase && gap > FootingMax));
+                    footings.Add(new Footing(e0, e1, a0, a1, bi, below + dip, onBase && gap > FootingMax, tris[ei]));
                 }
             }
         }
@@ -193,17 +201,26 @@ public static partial class BuildingMeshBuilder
     /// darkened (a castle's stone, a house's render gone to its plinth), flagged <see cref="FootingFlag"/>.
     /// </summary>
     private static void AppendFootings(BuildingTile tile, BuildingTypeMap types, List<Footing> footings,
-        List<Vector3> v, List<Color> c, List<float> f, ChunkGrid? ground = null, FacadeSink? faced = null)
+        List<Vector3> v, List<Color> c, List<float> f, ChunkGrid? ground = null, FacadeSink? faced = null, WallFrames? walls = null)
     {
         var colours = new Dictionary<int, Color>();
         var fronts = new Dictionary<int, PlinthFront?>();
+        // how far each building's footings reach down: outside a town only a deep one is dressed (#2777)
+        var depths = new Dictionary<int, float>();
+        var carry = new Dictionary<(int, int), float>();   // a dressed base's ground under its walls' corners (#2777)
+        if (faced != null && ground != null)
+            foreach (var ft in footings)
+            {
+                float d = Mathf.Max(ft.A.Y - ft.GroundA, ft.B.Y - ft.GroundB);
+                depths[ft.Building] = depths.TryGetValue(ft.Building, out float was) ? Mathf.Max(was, d) : d;
+            }
         foreach (var ft in footings)
         {
             // under a lifted building's wall, the footing is the wall's plinth carried down to the ground (#2423)
             if (faced != null && ground != null)
             {
-                if (!fronts.TryGetValue(ft.Building, out var front)) fronts[ft.Building] = front = PlinthFrontOf(tile, types, ft.Building, ground);
-                if (front != null && AppendFacedFooting(tile.Buildings[ft.Building], front, ft, faced)) continue;
+                if (!fronts.TryGetValue(ft.Building, out var front)) fronts[ft.Building] = front = PlinthFrontOf(tile, types, ft.Building, ground, depths[ft.Building]);
+                if (front != null && AppendFacedFooting(tile, ground, tile.Buildings[ft.Building], front, ft, faced, carry, walls)) continue;
             }
             if (!colours.TryGetValue(ft.Building, out var colour))
             {
@@ -221,16 +238,36 @@ public static partial class BuildingMeshBuilder
         }
     }
 
+    /// <summary>
+    /// The main mesh, so a faced footing piece takes its wall triangle's dress channel (frame w, #2777) and its colour, byte for
+    /// byte: the house's own number rides in those bytes (<see cref="FacadeColours.Own"/>, #3091), and the storeys a footing
+    /// carries down get the wall's shutters. The triangle is found where the solids' pass says it starts
+    /// (<see cref="MeshData.TriangleAt"/>): a row of houses writes more vertices than its triangles.
+    /// </summary>
+    internal sealed record WallFrames(MeshData Main)
+    {
+        public float Dress(int building, int triangle)
+        {
+            int at = Main.TriangleAt(building, triangle);
+            return at < 0 || at * 4 + 3 >= Main.Frames.Length ? 0f : Main.Frames[at * 4 + 3];
+        }
+
+        /// <summary>The wall triangle's colour in the main mesh, or null where the solid is not drawn there.</summary>
+        public Color? Colour(int building, int triangle) => StoreyFoot.WallColour(Main.Colors, Main.TriangleAt(building, triangle));
+    }
+
     /// <summary>A lifted building's walls as its footings continue them (#2423): its runs, storey, colour and semi-basement runs.</summary>
-    private sealed record PlinthFront(List<WallRun> Runs, float Storey, int Count, Color Wall, HashSet<(float, float, float)>? Semi);
+    private sealed record PlinthFront(List<WallRun> Runs, float Storey, int Count, Color Wall, HashSet<(float, float, float)>? Semi,
+        float Base, bool Dressed, bool Stone);
 
     /// <summary>
     /// The facade a building's footings continue (#2423), or null where they stay plain footings: a building with a window
-    /// grid of its own storeys (not a castle, a church's part, a garage, a big box or a hall venue), in a town. Lifted or not:
+    /// grid of its own storeys (not a castle, a church's part, a garage, a big box or a hall venue), in a town, or anywhere
+    /// with a dressed base (#2777: outside a town, the ground 3 m under its floor). Lifted or not:
     /// a base standing over a street that falls away (Lausanne's Madeleine) showed the same blank band as a lifted floor's.
     /// In a town (<see cref="TownBlocks.Town"/>) no regional look recolours the walls, so <see cref="WallColor"/> is theirs.
     /// </summary>
-    private static PlinthFront? PlinthFrontOf(BuildingTile tile, BuildingTypeMap types, int bi, ChunkGrid ground)
+    private static PlinthFront? PlinthFrontOf(BuildingTile tile, BuildingTypeMap types, int bi, ChunkGrid ground, float depth)
     {
         var b = tile.Buildings[bi];
         if (b.Kind == BuildingKind.Garage || types.PartOf(bi) != BuildingPart.None || types.CastleOf(bi) >= 0
@@ -238,42 +275,87 @@ public static partial class BuildingMeshBuilder
         var type = types.TypeOf(bi);
         if (type == BuildingType.Ikea || Venues.Planned(Venues.HallOf(types, bi))) return null;
         var (storey, count) = Storeys(b);
-        if (count <= 0 || storey <= 0f || !TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))) return null;
+        if (count <= 0 || storey <= 0f) return null;
+        bool town = TownBlocks.Town(RegionalLooks.PlaceOf(tile, b));
+        // outside a town, footings under 3 m stay plain footings (#2777): most of them, and no wall walk for them
+        if (!town && (StoreyFootOff || depth < StoreyFoot.DressFrom)) return null;
+        // the wall's dressed base (#2777): every run outside a town, the deep ones in a town
+        bool plain = type == BuildingType.None;
         var runs = new List<WallRun>();
         WallRuns(b, float.MaxValue, runs);
-        var semi = SemiBasements(tile, b, float.MaxValue, runs, ground);
+        // a town's semi-basement windows first (#2423): a solid that has them keeps them, never dressed
+        var semi = town ? SemiBasements(tile, b, float.MaxValue, runs, ground, b.FloorY, SemiBasementDrop) : null;
+        bool dressed = plain && DressFoot(tile, b, float.MaxValue, runs, ground, semi != null);
+        if (!town && !dressed) return null;
         var wall = WallColor(KindOf(b, type), b.YearBuilt, type).SrgbToLinear();
-        wall.A = 1f;   // no regional look or Ontario code: under the floor the shader draws the plinth
-        return new PlinthFront(runs, storey, count, wall, semi);
+        bool stone = false;
+        // the wall's own colour where its storeys carry down: a dressed base's, a semi-basement wall's (#2777)
+        if (dressed || semi != null) (wall, stone) = FootingLook(tile, b, bi, KindOf(b, type), type);
+        // no regional look or Ontario code: under the floor the shader draws the plinth; a dressed one in stone under a look,
+        // and in a town under a dressed block (#2459), whose own wall's footing band the shader draws in stone by its dress
+        bool townStone = town && !ReliefOff && count >= 2 && plain
+            && TownBlocks.DressOf(b.YearBuilt, KindOf(b, type), RegionalLooks.PlaceOf(tile, b)) != FacadeDress.None;
+        return new PlinthFront(runs, storey, count, wall, semi, b.FloorY, dressed, dressed && (stone || townStone));
     }
 
     /// <summary>
     /// A footing under one of <paramref name="front"/>'s wall runs, drawn with that run's facade frame (u along it, v storeys
     /// from the floor, so far under 0) and flag, in the wall's colour: the shader's stone plinth, cellar vents and
-    /// semi-basement windows go on down to the ground (#2423). False when no wall triangle stands on the footing's edge.
+    /// semi-basement windows go on down to the ground (#2423). False when no wall triangle stands on the footing's edge: a
+    /// footing is a piece of a wall's bottom edge (<see cref="Footings"/> cuts long ones every <see cref="FootingStep"/>), so its
+    /// ends lie on one of that triangle's edges, not only at its corners (#2777: long walls' footings stayed plain). The
+    /// footing names its triangle; one without (-1) is looked for.
     /// </summary>
-    private static bool AppendFacedFooting(Building b, PlinthFront front, Footing ft, FacadeSink sink)
+    private static bool AppendFacedFooting(BuildingTile tile, ChunkGrid ground, Building b, PlinthFront front, Footing ft, FacadeSink sink,
+        Dictionary<(int, int), float> carry, WallFrames? walls = null)
     {
-        static bool Near(Vector3 p, Vector3 q) => (p - q).LengthSquared() < 1e-4f;
-        for (int t = 0; t < b.TriangleCount; t++)
+        static bool On(Vector3 p, Vector3 u, Vector3 w)
+        {
+            var e = w - u;
+            float len2 = e.LengthSquared();
+            float s = len2 > 1e-8f ? Mathf.Clamp((p - u).Dot(e) / len2, 0f, 1f) : 0f;
+            return (u + e * s - p).LengthSquared() < 1e-4f;
+        }
+        static bool Both(Vector3 p, Vector3 q, Vector3 u, Vector3 w) => On(p, u, w) && On(q, u, w);
+        int from = ft.Triangle >= 0 ? ft.Triangle : 0, to = ft.Triangle >= 0 ? ft.Triangle + 1 : b.TriangleCount;
+        for (int t = from; t < to; t++)
         {
             var run = front.Runs[t];
             if (run.Length <= 0f) continue;
             var (a, c, d) = b.Tri(t);
-            bool hasA = Near(a, ft.A) || Near(c, ft.A) || Near(d, ft.A), hasB = Near(a, ft.B) || Near(c, ft.B) || Near(d, ft.B);
-            if (!hasA || !hasB) continue;
+            if (ft.Triangle < 0 && !Both(ft.A, ft.B, a, c) && !Both(ft.A, ft.B, c, d) && !Both(ft.A, ft.B, d, a)) continue;
             float flag = run.Scale == 0f ? BlankWallFlag
-                : front.Semi != null && front.Semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)) ? SemiBasementFlag : 0f;
+                : front.Semi != null && front.Semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)) ? SemiBasementFlag
+                : front.Dressed ? (front.Stone ? DressedStoneFlag : DressedFootFlag) : 0f;
             var p0 = new Vector3(ft.A.X, ft.GroundA - ft.Below, ft.A.Z);
             var p1 = new Vector3(ft.B.X, ft.GroundB - ft.Below, ft.B.Z);
-            // as Quad: both windings, a footing seen from either side
-            foreach (var p in (ReadOnlySpan<Vector3>)[p0, p1, ft.B, p0, ft.B, ft.A, p0, ft.B, p1, p0, ft.A, ft.B])
+            // a dressed base (#2777): the ground's depth under the floor at each end, along the wall edge as the wall's own
+            // triangle has it between its corners, so the storeys it carries down meet the wall's
+            float xA = front.Count, xB = front.Count;
+            if ((flag == 0f || flag == DressedFootFlag || flag == DressedStoneFlag || Semi(flag)) && !CarryOff && !StoreyFootOff)
             {
+                var (u, w) = Both(ft.A, ft.B, a, c) ? (a, c) : Both(ft.A, ft.B, c, d) ? (c, d) : (d, a);
+                float du = DropOut(tile, ground, b, u, run.Tangent, carry), dw = DropOut(tile, ground, b, w, run.Tangent, carry);
+                float Along(Vector3 p) { var e = w - u; float l2 = e.LengthSquared(); return l2 > 1e-8f ? Mathf.Clamp((p - u).Dot(e) / l2, 0f, 1f) : 0f; }
+                xA = StoreyFoot.Carry(front.Count, Mathf.Lerp(du, dw, Along(ft.A)));
+                xB = StoreyFoot.Carry(front.Count, Mathf.Lerp(du, dw, Along(ft.B)));
+            }
+            // the wall triangle's own colour, its house number in its bytes (#3091); worked out again only without the main mesh
+            var wallColour = walls?.Colour(ft.Building, t) ?? front.Wall;
+            // as Quad: both windings, a footing seen from either side
+            ReadOnlySpan<Vector3> quad = [p0, p1, ft.B, p0, ft.B, ft.A, p0, ft.B, p1, p0, ft.A, ft.B];
+            for (int i = 0; i < quad.Length; i++)
+            {
+                var p = quad[i];
                 sink.V.Add(p);
-                sink.C.Add(front.Wall);
-                sink.Uv.Add(FacadeUv(p, run, b.FloorY, front.Storey));
-                sink.Uv2.Add(new Vector2(front.Count, flag));
-                sink.Frames.Add(run.Tangent.X); sink.Frames.Add(run.Tangent.Z); sink.Frames.Add(front.Storey); sink.Frames.Add(0f);
+                sink.C.Add(wallColour);
+                sink.Uv.Add(FacadeUv(p, run, front.Base, front.Storey));
+                // p0 and ft.A stand at the footing's A end, p1 and ft.B at its B end
+                bool atA = p == p0 || p == ft.A;
+                sink.Uv2.Add(new Vector2(atA ? xA : xB, flag));
+                // the wall triangle's dress channel (a town block's dress, a village look, an estate's bands, #2777): the storeys
+                // it carries down are drawn as the wall's
+                sink.Frames.Add(run.Tangent.X); sink.Frames.Add(run.Tangent.Z); sink.Frames.Add(front.Storey); sink.Frames.Add(walls?.Dress(ft.Building, t) ?? 0f);
             }
             return true;
         }

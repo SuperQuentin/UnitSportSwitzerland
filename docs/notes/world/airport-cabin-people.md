@@ -45,7 +45,9 @@ no longer flies alone. Nothing is sent: all of it follows from the flights, the 
 - **The seats** follow (`CabinStay.Who`): with a bus by `BusSeats` (each person's moment at the bus's door ± 45 s, a held-up bus's lag included), on foot by `GateWay.Walk`.
 - **Never both ways at once** (`CabinTimes.Called`): in a short turn the boarding time comes before the last of those who came are off. Hall and seats let nobody out until
   they are through the gate and 3 min more, at the latest 10 min before the gate shuts (then a few may still meet). Buses keep their own plan.
-- **Not there**: aircraft one cannot walk into (`AircraftType.Walkable`: they have no body, so no stairs come to them), and gates over the apron without a bridge (nobody is seen beyond the door).
+- **Aircraft one cannot walk into** (#3154): the same people, up the same way (`AirTraffic.StairsOf`), to a step inside the drawn door. The airport's stairs at them are
+  `airport-traffic`'s; the four low types (Saab, Dash 8, CRJs) are climbed by the steps in their own door (`AirTraffic.OwnSteps`).
+- **Not there**: gates over the apron with neither bridge nor a door on the apron's ground (nobody is seen beyond the door).
 
 ## Checks
 
