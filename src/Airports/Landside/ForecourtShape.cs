@@ -212,12 +212,16 @@ public sealed class ForecourtShape
         }
     }
 
+    /// <summary>A parapet is tried this finely, so that it ends right at a street's side, and built in pieces of so many.</summary>
+    private const float Tried = 0.3f;
+    private const int Piece = 5;
+
     /// <summary>A parapet inside an edge of the deck: not before a terminal or a house, nor where a street comes onto it.</summary>
     private void Rail(Vector2 a, Vector2 b, List<Region> walls, List<Region> houses)
     {
         float len = a.DistanceTo(b);
         if (len < 0.05f) return;
-        var (dir, n) = ((b - a) / len, Math.Max(1, (int)MathF.Ceiling(len / 1.5f)));
+        var (dir, n) = ((b - a) / len, Math.Max(1, (int)MathF.Ceiling(len / Tried)));
         // the deck is on the left of its edges, seen with z up the page: its own side is the turned way
         var into = new Vector2(-dir.Y, dir.X) * ParapetWide;
         int from = -1;
@@ -228,11 +232,12 @@ public sealed class ForecourtShape
                 && !Deck.Any(o => o.Contains(mid - into * 2)) && !InStreet(mid) && !Crossed(mid, dir);
             if (stands && from < 0) from = i;
             if (stands || from < 0) continue;
-            for (int k = from; k < i; k++)
+            for (int k = from; k < i; k += Piece)
             {
-                var (p, q) = (a + dir * (len * k / n), a + dir * (len * (k + 1) / n));
+                int to = Math.Min(k + Piece, i);
+                var (p, q) = (a + dir * (len * k / n), a + dir * (len * to / n));
                 Parapets.Add(((p + q) / 2, -into / ParapetWide));
-                Wall([p, q, q + into, p + into], c => Top(c) - 0.02f, c => Top(c) + Parapet, k == from, k == i - 1);
+                Wall([p, q, q + into, p + into], c => Top(c) - 0.02f, c => Top(c) + Parapet, k == from, to == i);
             }
             from = -1;
         }
