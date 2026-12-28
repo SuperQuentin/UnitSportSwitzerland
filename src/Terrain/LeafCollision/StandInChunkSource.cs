@@ -19,11 +19,13 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
 
     public Task<TerrainManifest> LoadManifestAsync(CancellationToken ct = default) => Inner.LoadManifestAsync(ct);
 
+    // the grid the leaf's buildings were planned on (LeafStand.PlanGrid, #2673): what loads a tile by its name plans its doors
+    // again, and finds the leaf's own; it differs from the walked ground only on paving the grade moved, never at a facade's foot
     public async Task<ChunkGrid?> LoadChunkAsync(TileId id, CancellationToken ct = default) =>
-        LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.Grid : await Inner.LoadChunkAsync(id, ct);
+        LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.PlanGrid : await Inner.LoadChunkAsync(id, ct);
 
     public async Task<ChunkGrid?> LoadCoarseChunkAsync(TileId id, CancellationToken ct = default) =>
-        LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.Grid.Decimate(ChunkFormat.CoarseStride) : await Inner.LoadCoarseChunkAsync(id, ct);
+        LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.PlanGrid.Decimate(ChunkFormat.CoarseStride) : await Inner.LoadCoarseChunkAsync(id, ct);
 
     public async Task<RoadTile?> LoadRoadsAsync(TileId id, CancellationToken ct = default) =>
         LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.Roads : await Inner.LoadRoadsAsync(id, ct);

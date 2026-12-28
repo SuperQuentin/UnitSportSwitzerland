@@ -64,6 +64,15 @@ public partial class BuildProbe
                 tool.Select(PieceKind.Wall, BuildMaterial.Wood);
                 var wall = await Look(S * 1.5f, new Vector3(2 * S + 0.6f, y, S / 2));
                 Expect(wall.Level == top, $"{where}: a wall, just past the edge: {wall}");
+                // corner stairs (#3109): from the floor's level too, on it and at its edge, all three cells judged
+                foreach (var corner in new[] { PieceKind.CornerLeft, PieceKind.CornerRight })
+                {
+                    tool.Select(corner, BuildMaterial.Wood);
+                    var on = await Look(S / 2, new Vector3(S * 1.5f, y, S / 2));
+                    Expect(on.Level == top && tool.Last.Valid, $"{where}: {corner} on the floor: {on} {tool.Last.Reason}");
+                    var at = await Look(S * 1.5f, new Vector3(2 * S + 0.6f, y, S / 2));
+                    Expect(at.Level == top && tool.Last.Valid, $"{where}: {corner} at its edge: {at} {tool.Last.Reason}");
+                }
             }
             if (me.IsFirstPerson) { Act(PlayerInput.CameraToggle, true); Act(PlayerInput.CameraToggle, false); }
             // Use builds what is shown

@@ -68,9 +68,11 @@ public partial class BuildProbe : Node
             GetParent().AddChild(_sheet);
             _sheet.GlobalPosition = Me!.GlobalPosition + new Vector3(0f, 0.3f, 0f);
         }
-        try { await (OS.GetCmdlineUserArgs().Contains("collapse") ? CollapseChecks(Me!, Structures.Instance!)
-                : OS.GetCmdlineUserArgs().Contains("storey") ? StoreyChecks(Me!, Structures.Instance!)
-                : OS.GetCmdlineUserArgs().Contains("steady") ? Steady(Me!, Structures.Instance!) : Run(Me!, Structures.Instance!)); }
+        var args = OS.GetCmdlineUserArgs();
+        try { await (args.Contains("collapse") ? CollapseChecks(Me!, Structures.Instance!)
+            : args.Contains("storey") ? StoreyChecks(Me!, Structures.Instance!)
+            : args.Contains("steady") ? Steady(Me!, Structures.Instance!) : args.Contains("corner") ? CornerChecks(Me!, Structures.Instance!)
+            : args.Contains("cornerpics") ? CornerShots(Me!, Structures.Instance!, Me!.GlobalPosition + new Vector3(60f, 0f, -40f)) : Run(Me!, Structures.Instance!)); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}"); }
         GD.Print(_failures == 0 ? "[buildcheck] RESULT: ok" : $"[buildcheck] RESULT: FAILED ({_failures})");
         await Seconds(0.5);
@@ -203,7 +205,10 @@ public partial class BuildProbe : Node
         // 6i. a piece is offered on the storey stood on (#3092)
         await StoreyChecks(me, structures);
 
-        // 6j. a big collapse is one event (#3110)
+        // 6j. corner stairs (#3109)
+        await CornerChecks(me, structures);
+
+        // 6k. a big collapse is one event (#3110)
         await CollapseChecks(me, structures);
 
         // 7. tidy up: everything this probe built comes down
@@ -588,8 +593,8 @@ public partial class BuildProbe : Node
         turned = tool.Turned;
         Pad(JoyButton.DpadUp, true);
         Expect(await Until(() => wheel.IsOpen, BuildWheelLogic.HoldSeconds + 1.0), "wheel: holding D-pad up opens it");
-        Axis(JoyAxis.RightX, 0.7f);   // up and right: sector 1, the window wall
-        Axis(JoyAxis.RightY, -0.7f);
+        var stick = Toward(PieceKind.WindowWall);   // up and a little right
+        Axis(JoyAxis.RightX, stick.X); Axis(JoyAxis.RightY, stick.Y);
         await Frames();
         Expect(wheel.Aimed == Sector(PieceKind.WindowWall), $"wheel: the right stick aims (sector {wheel.Aimed})");
         yaw = me.LookYaw; pitch = me.LookPitch;
@@ -605,8 +610,7 @@ public partial class BuildProbe : Node
         await Frames(1);
         Expect(wheel.Shown == BuildMaterial.Stone, "wheel: and back to stone");
         Expect(Mathf.IsEqualApprox(me.LookYaw, yaw) && Mathf.IsEqualApprox(me.LookPitch, pitch), "wheel: the right stick turns no camera while it is open");
-        Axis(JoyAxis.RightX, 0f);
-        Axis(JoyAxis.RightY, 0f);
+        Axis(JoyAxis.RightX, 0f); Axis(JoyAxis.RightY, 0f);
         Pad(JoyButton.DpadUp, false);
         await Frames();
         turned = 0;   // another piece picked: the turn starts again (#3092)
