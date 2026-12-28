@@ -220,7 +220,7 @@ public sealed class LeafStand
             Rows = buildings?.Houses,
             StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, Dressing = dressing,
             Cover = ChunkManager.GroundByClass ? VillageGround.OnLeaf(leaf.Cover, buildings, leaf.Key, id, bare, side, vertices,
-                doors?.Select(d => new Vector2(d.Position.X, d.Position.Z)).ToArray()) : leaf.Cover,
+                doors?.Select(d => new DoorFoot(new Vector2(d.Position.X, d.Position.Z), new Vector2(d.Outward.X, d.Outward.Z))).ToArray()) : leaf.Cover,
             ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };
     }
