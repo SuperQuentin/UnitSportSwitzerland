@@ -2842,6 +2842,7 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 - [ ] Park a car, walk away, open the map (also the phone's): the car sign is there; click it and press Track: the compass leads back. Is the sign clear at a glance?
 - [ ] Land at an airport with a car rental and follow the signs from customs to it
 - [ ] With a ticket for a flight that gets late: the new time comes as one message, and reading the pass shows both times
+- [ ] Not proven by a check: drop a bag at the desk, fly as a passenger to a place without an airport on the map, and get out there → the bag is back at once, not after up to 90 s
 
 ## Airport vehicles one can drive ([#3163](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3163), PR [#3168](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3168))
 
