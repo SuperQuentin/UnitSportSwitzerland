@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace UnitSport.Audio.Cd;
 
@@ -43,4 +45,46 @@ public static class SongLink
         foreach (char c in id) if (!char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')) return false;
         return true;
     }
+}
+
+/// <summary>
+/// One video a CD's tracked performance was made from (#3126): its link, its title when the downloader gave one, and whether anything of it was
+/// used, else why not in a player's words. Stored with the CD and sent to players, so it is checked wherever it is read (<see cref="Sane"/>).
+/// </summary>
+public sealed record TrackVideo(string Url, string Title, bool Used, string Why)
+{
+    public const int MaxUrl = 300, MaxText = 120;
+
+    /// <summary>A title or a reason as kept: one line, no control characters, bounded.</summary>
+    public static string Clean(string? text)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (char c in text ?? "")
+            if (!char.IsControl(c) && sb.Length < MaxText) sb.Append(c);
+        if (sb.Length > 0 && char.IsHighSurrogate(sb[^1])) sb.Length--;
+        return sb.ToString().Trim();
+    }
+
+    /// <summary>What of a list off the disk or the wire is kept: YouTube links only, <see cref="CdLimits.TrackInputs"/> at most; null when nothing is.</summary>
+    public static TrackVideo[]? Sane(IEnumerable<TrackVideo?>? videos)
+    {
+        if (videos == null) return null;
+        var kept = new List<TrackVideo>();
+        foreach (var v in videos)
+        {
+            if (kept.Count == CdLimits.TrackInputs) break;
+            if (v?.Url is { Length: <= MaxUrl } url && SongLink.Allowed(url))
+                kept.Add(new TrackVideo(url, Clean(v.Title), v.Used, Clean(v.Why)));
+        }
+        return kept.Count == 0 ? null : kept.ToArray();
+    }
+
+    /// <summary>The list as plain arrays, one entry a video, for the CD's list entry on the wire.</summary>
+    public static (string[] Url, string[] Title, byte[] Used, string[] Why) Pack(IReadOnlyList<TrackVideo> videos) =>
+        (videos.Select(v => v.Url).ToArray(), videos.Select(v => v.Title).ToArray(), videos.Select(v => v.Used ? (byte)1 : (byte)0).ToArray(), videos.Select(v => v.Why).ToArray());
+
+    /// <summary>The other way, checked: arrays of unequal length are no list.</summary>
+    public static TrackVideo[]? Unpack(string[] url, string[] title, byte[] used, string[] why) =>
+        url.Length != title.Length || url.Length != used.Length || url.Length != why.Length ? null
+            : Sane(url.Select((u, i) => new TrackVideo(u, title[i], used[i] != 0, why[i])));
 }

@@ -9,7 +9,8 @@ namespace UnitSport.Concert;
 
 /// <summary>
 /// <c>/concert song new</c> (#3000, the desk's "New song"): a song nobody has burnt yet goes into the server's library, then into the set and
-/// to the video tracker when asked. What is asked for waits here, on the server, and one burn and one video run at a time.
+/// to the video tracker when asked. What is asked for waits here, on the server, and one burn and one video run at a time. A <c>/concert track</c>
+/// of a song already there (#3126) waits in the same line.
 /// The library burns (<see cref="CdLibrary.TryBurn"/>) and tracks (<see cref="CdLibrary.TryTrack"/>); this only keeps the order.
 /// </summary>
 public partial class ConcertService
@@ -28,6 +29,8 @@ public partial class ConcertService
         public double Since;
         public bool Burning;
         public CdInfo? Cd;
+        /// <summary>Its videos may be files of this machine (the offline game's, the server console's).</summary>
+        public bool Local;
     }
 
     private readonly List<Waiting> _newSongs = new();
@@ -59,14 +62,9 @@ public partial class ConcertService
             ask = ask with { Track = false };
             untracked = $" It will not be tracked: {missing}";
         }
-        if (_burns != cds)
-        {
-            if (_burns != null) _burns.Burnt -= NewSongBurnt;
-            (_burns = cds).Burnt += NewSongBurnt;
-        }
-        FollowTracker(cds);
+        Follow(cds);
         int before = _newSongs.Count(w => w.Cd == null);
-        _newSongs.Add(new Waiting { Peer = peer, Stadium = stadium, Admin = admin, Ask = ask, Since = RealClock.Now });
+        _newSongs.Add(new Waiting { Peer = peer, Stadium = stadium, Admin = admin, Ask = ask, Since = RealClock.Now, Local = here });
         _pumpedAt = double.NegativeInfinity;
         string then = (ask.ToSet, ask.Track) switch
         {
@@ -79,12 +77,23 @@ public partial class ConcertService
         return $"New song: into the server's library{then}{wait}.{untracked}";
     }
 
+    /// <summary>Server (and offline): hears the library's burns and its tracker.</summary>
+    private void Follow(CdLibrary cds)
+    {
+        if (_burns != cds)
+        {
+            if (_burns != null) _burns.Burnt -= NewSongBurnt;
+            (_burns = cds).Burnt += NewSongBurnt;
+        }
+        FollowTracker(cds);
+    }
+
     /// <summary>Server (and offline), twice a second while songs wait: the next burn and the next video, each when the library is free.</summary>
     private void PumpNewSongs()
     {
         if (_newSongs.Count == 0 || RealClock.Now - _pumpedAt < 0.5) return;
         _pumpedAt = RealClock.Now;
-        if (_burns is not { } cds || !IsInstanceValid(cds) || cds != CdLibrary.Instance) { _newSongs.Clear(); return; }
+        if (_burns is not { } cds || !IsInstanceValid(cds) || cds != CdLibrary.Instance) { _newSongs.Clear(); _running = null; return; }
         _newSongs.RemoveAll(w => w.Ask.IsUpload && w.Cd == null && RealClock.Now - w.Since > UploadWait);
 
         if (_newSongs.All(w => !w.Burning) && _newSongs.Find(w => w.Cd == null && !w.Ask.IsUpload && cds.CanBurn(w.Peer)) is { } next)
@@ -96,7 +105,19 @@ public partial class ConcertService
         if (!cds.Tracking && !cds.Analysing && _newSongs.Find(w => w.Cd != null) is { } seen)
         {
             _newSongs.Remove(seen);
-            if (!cds.TryTrack(seen.Peer, seen.Cd!.Id, seen.Ask.Inputs, seen.Peer == 0, out string refusal)) TellNew(seen, $"\"{seen.Cd.Title}\" is not tracked: {refusal}");
+            int id = seen.Cd!.Id;
+            // waiting took minutes: the show may be another's by now
+            string refusal = cds.Find(id)?.Motion != null && !MayMoveSongs(seen.Peer == 0 ? 1 : seen.Peer, seen.Stadium, seen.Admin) ? NotYours : "";
+            if (refusal.Length == 0 && cds.TryTrack(seen.Peer, id, seen.Ask.Inputs, seen.Local, out refusal))
+            {
+                _running = seen;
+                _ended.Remove(id);
+            }
+            else
+            {
+                End(id, TrackState.Failed, refusal, seen.Peer);
+                TellNew(seen, $"\"{seen.Cd.Title}\" is not tracked: {refusal}");
+            }
         }
     }
 

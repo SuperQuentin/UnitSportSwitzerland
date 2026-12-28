@@ -17,8 +17,11 @@ public partial class CdLibrary
     private static readonly TimeSpan TrackTimeout = TimeSpan.FromHours(1);
 
     private readonly ConcurrentQueue<(long Peer, string Text, bool Loud)> _trackSaid = new();
-    private readonly ConcurrentQueue<(long Peer, int Id, byte[]? File)> _tracked = new();
+    private readonly ConcurrentQueue<(long Peer, int Id, byte[]? File, TrackVideo[] Videos, string Why)> _tracked = new();
     private bool _tracking;
+    private int _trackingId;
+    private CancellationTokenSource? _trackStop;
+    private volatile Tuple<int, string>? _trackStep;
 
     /// <summary>What the tracker is doing, for who asked (0: this process); <c>loud</c> for a line worth the chat, not every percent.</summary>
     public event Action<long, string, bool>? TrackSaid;
@@ -28,6 +31,23 @@ public partial class CdLibrary
 
     /// <summary>Whether a video is being tracked here.</summary>
     internal bool Tracking => _tracking;
+
+    /// <summary>How far the running job is and the tracker's words for it.</summary>
+    internal (int Percent, string Step) TrackProgress => _trackStep is { } s ? (s.Item1, s.Item2) : (0, "");
+
+    /// <summary>The job of a CD ended on the main thread: its performance attached, or stopped, or failed with why in a player's words.</summary>
+    internal event Action<int, bool, bool, string>? TrackEnded;
+
+    /// <summary>Stops the running job of a CD: its process tree ends, its folder goes, the song keeps what it had. False when none runs for it.</summary>
+    internal bool StopTracking(int cdId)
+    {
+        if (!_tracking || _trackingId != cdId || _trackStop == null) return false;
+        _trackStop.Cancel();
+        return true;
+    }
+
+    /// <summary><c>--trackscript &lt;file&gt;</c> (checks, the command line only, never an export): a stand-in for the tracker, run by any Python.</summary>
+    private static string? StandIn => OS.HasFeature("template") || CmdArgs.Value("--trackscript", notFlag: true) is not { } s || !File.Exists(s) ? null : Path.GetFullPath(s);
 
     /// <summary>Why no video can be tracked on this machine, or null when one can. The first answer takes a moment (Python starts).</summary>
     internal static string? TrackerMissing() =>
@@ -45,14 +65,45 @@ public partial class CdLibrary
     /// </summary>
     public bool TryTrack(long peer, int cdId, string[] inputs, bool localFiles, out string refusal)
     {
+        if (!CanTrack(peer, cdId, inputs, localFiles, out var given, out refusal)) return false;
+        if (_tracking) { refusal = "A video is being tracked already; try again when it is done."; return false; }
+        _tracking = true;
+        _trackingId = cdId;
+        _trackStep = null;
+        _trackStop?.Dispose();
+        _trackStop = CancellationTokenSource.CreateLinkedTokenSource(_backfillStop.Token);
+        string ogg = Path.Combine(DirectoryOf(cdId), $"{cdId}.ogg");
+        var stop = _trackStop.Token;
+        GD.Print($"[cd] tracking {given.Length} video(s) for CD {cdId}, asked by peer {peer}");
+        Task.Run(async () =>
+        {
+            byte[]? file = null;
+            string why = "";
+            var heard = new Dictionary<int, (bool Used, string Title, string Why)>();
+            try { (file, why) = await RunTracker(given, ogg, peer, heard, stop); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { Say(peer, "Tracking stopped.", true); }
+            catch (OperationCanceledException) { why = "It took too long."; Say(peer, $"Tracking failed: {why}", true); }
+            catch (Exception e) { why = "The tracker could not be run."; Say(peer, $"Tracking failed: {e.Message}", true); }
+            // links only: a file's path stays on this machine
+            var videos = Enumerable.Range(0, given.Length).Where(i => SongLink.Allowed(given[i]))
+                .Select(i => heard.TryGetValue(i, out var v) ? new TrackVideo(SongLink.Short(given[i]), v.Title, v.Used, v.Why) : new TrackVideo(SongLink.Short(given[i]), "", true, ""))
+                .ToArray();
+            _tracked.Enqueue((peer, cdId, file, videos, why));
+        });
+        return true;
+    }
+
+    /// <summary>Whether <see cref="TryTrack"/> would take these, the one job at a time aside; <paramref name="given"/> the inputs as it runs them.</summary>
+    internal bool CanTrack(long peer, int cdId, string[] inputs, bool localFiles, out string[] given, out string refusal)
+    {
+        given = Array.Empty<string>();
         refusal = "";
         if (cdId >= 0 && !Owns) refusal = "Only the server tracks a video for its CDs.";
         else if (peer != 0 && MayBurn is { } may && !may(peer)) refusal = "You may not burn CDs on this server.";
         else if (Find(cdId) is not { } cd || !File.Exists(Path.Combine(DirectoryOf(cdId), $"{cdId}.ogg"))) refusal = $"No CD {cdId} here.";
         else if (inputs.Length is 0 or > MaxTrackInputs) refusal = $"One to {MaxTrackInputs} videos.";
-        else if (_tracking) refusal = "A video is being tracked already; try again when it is done.";
         if (refusal.Length > 0) return false;
-        var given = new string[inputs.Length];
+        given = new string[inputs.Length];
         for (int i = 0; i < inputs.Length; i++)
         {
             if (SongLink.Allowed(inputs[i])) given[i] = inputs[i];
@@ -63,33 +114,24 @@ public partial class CdLibrary
                 return false;
             }
         }
-        _tracking = true;
-        string ogg = Path.Combine(DirectoryOf(cdId), $"{cdId}.ogg");
-        var stop = _backfillStop.Token;
-        GD.Print($"[cd] tracking {given.Length} video(s) for CD {cdId}, asked by peer {peer}");
-        Task.Run(async () =>
-        {
-            byte[]? file = null;
-            try { file = await RunTracker(given, ogg, peer, stop); }
-            catch (OperationCanceledException) { Say(peer, "Tracking stopped.", true); }
-            catch (Exception e) { Say(peer, $"Tracking failed: {e.Message}", true); }
-            _tracked.Enqueue((peer, cdId, file));
-        });
         return true;
     }
 
     private void Say(long peer, string text, bool loud) => _trackSaid.Enqueue((peer, text, loud));
 
     /// <summary>
-    /// The one place that runs <c>tools/video-track.py</c> (worker thread): the inputs in, the file's bytes out, null with a line said when it cannot.
+    /// The one place that runs <c>tools/video-track.py</c> (worker thread): the inputs in, the file's bytes out, null with a line said and why when it
+    /// cannot; <paramref name="heard"/> gets what it says of each input.
     /// It works in a folder of its own, deleted afterwards whatever came of it: no video is ever kept.
     /// </summary>
-    private async Task<byte[]?> RunTracker(string[] inputs, string ogg, long peer, CancellationToken stop)
+    private async Task<(byte[]? File, string Why)> RunTracker(string[] inputs, string ogg, long peer,
+        Dictionary<int, (bool Used, string Title, string Why)> heard, CancellationToken stop)
     {
         if (TrackerScript() is not { } script || PythonCommand() is not { } python)
         {
-            Say(peer, $"Tracking failed: {TrackerMissing() ?? "the tracker did not start."}", true);
-            return null;
+            string missing = TrackerMissing() ?? "the tracker did not start.";
+            Say(peer, $"Tracking failed: {missing}", true);
+            return (null, missing);
         }
         string temp = Path.Combine(Path.GetTempPath(), $"unitsport-track-{Guid.NewGuid():N}");
         System.IO.Directory.CreateDirectory(temp);
@@ -103,7 +145,10 @@ public partial class CdLibrary
             Say(peer, "Tracking the video: this takes a few minutes.", true);
             int code = await CdBurner.RunAsync(python, args.ToArray(), line =>
             {
-                if (!CdMotion.TryProgress(line, out int percent, out string text) || percent == last) return;
+                if (CdMotion.TryVideo(line, out int index, out bool used, out string title, out string why)) { heard[index] = (used, title, why); return; }
+                if (!CdMotion.TryProgress(line, out int percent, out string text)) return;
+                _trackStep = Tuple.Create(percent, text);
+                if (percent == last) return;
                 bool loud = percent / 25 != last / 25 || last < 0;
                 last = percent;
                 Say(peer, $"Tracking {percent} %{(text.Length > 0 ? $": {text}" : "")}", loud);
@@ -116,20 +161,34 @@ public partial class CdLibrary
                 start.Environment["PYTHONDONTWRITEBYTECODE"] = "1";   // nothing new in a release's bin/
                 start.Environment["PYTHONIOENCODING"] = "utf-8";
             }, belowNormal: true);
-            if (code != 0 || !File.Exists(made)) { Say(peer, "The video could not be tracked (the server's log says why).", true); return null; }
-            if (new FileInfo(made).Length > CdMotion.MaxBytes) { Say(peer, "The tracked file is too big.", true); return null; }
-            return await File.ReadAllBytesAsync(made, stop);
+            if (code != 0 || !File.Exists(made))
+            {
+                Say(peer, "The video could not be tracked (the server's log says why).", true);
+                string left = heard.OrderBy(h => h.Key).Select(h => h.Value).FirstOrDefault(v => !v.Used && v.Why.Length > 0).Why;
+                return (null, left ?? "The video could not be tracked.");
+            }
+            if (new FileInfo(made).Length > CdMotion.MaxBytes) { Say(peer, "The tracked file is too big.", true); return (null, "The tracked file is too big."); }
+            return (await File.ReadAllBytesAsync(made, stop), "");
         }
         finally
         {
-            try { System.IO.Directory.Delete(temp, recursive: true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PushWarning($"[cd] could not delete {temp}: {e.Message}"); }
+            // a child of a stopped run may hold a file a moment longer
+            for (int tries = 0; ; tries++)
+            {
+                try { System.IO.Directory.Delete(temp, recursive: true); break; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    if (tries >= 10) { GD.PushWarning($"[cd] could not delete {temp}: {e.Message}"); break; }
+                    await Task.Delay(200, CancellationToken.None);
+                }
+            }
         }
     }
 
     /// <summary>The script beside the game's other tools in an export, or the project's own.</summary>
     private static string? TrackerScript()
     {
+        if (StandIn is { } standIn) return standIn;
         string bin = Path.Combine(Path.GetDirectoryName(System.Environment.ProcessPath) ?? "", "bin", "video-track.py");
         if (File.Exists(bin)) return bin;
         if (OS.HasFeature("template")) return null;
@@ -147,7 +206,7 @@ public partial class CdLibrary
     {
         if (_python != null) return _python;
         // finding the modules is quick, importing them takes seconds
-        const string ask = "import sys, importlib.util as u; sys.exit(0 if all(u.find_spec(m) for m in ('mediapipe', 'cv2', 'numpy', 'PIL')) else 3)";
+        string ask = StandIn != null ? "import sys" : "import sys, importlib.util as u; sys.exit(0 if all(u.find_spec(m) for m in ('mediapipe', 'cv2', 'numpy', 'PIL')) else 3)";
         foreach (string name in new[] { OwnPython, "python", "python3" })
         {
             try
@@ -178,21 +237,33 @@ public partial class CdLibrary
         }
         while (_tracked.TryDequeue(out var t))
         {
+            bool stopped = _trackStop?.IsCancellationRequested == true, ok = false;
             _tracking = false;
+            _trackStep = null;
             TrackStatus = "";
-            if (t.File == null) continue;
-            // joined a server meanwhile: its CD of that id is another song (#2126)
-            string said = t.Id >= 0 && !Owns ? "The tracked performance was dropped: this game joined a server meanwhile."
-                : AttachMotion(t.Id, t.File) is { } m ? $"Tracked \"{Find(t.Id)?.Title}\": {m.Describe()}. '/concert cue dance|lips|stage tracked' uses it."
-                : "The tracker's file could not be used.";
-            GD.Print($"[cd] {said}");
-            Report(t.Peer, said);
-            TrackSaid?.Invoke(t.Peer, said, true);
+            string why = t.Why;
+            if (!stopped && t.File != null)
+            {
+                // joined a server meanwhile: its CD of that id is another song (#2126)
+                string said;
+                if (t.Id >= 0 && !Owns) said = why = "The tracked performance was dropped: this game joined a server meanwhile.";
+                else if (AttachMotion(t.Id, t.File, t.Videos) is { } m)
+                {
+                    ok = true;
+                    said = $"Tracked \"{Find(t.Id)?.Title}\": {m.Describe()}. '/concert cue dance|lips|stage tracked' uses it.";
+                }
+                else said = why = "The tracker's file could not be used.";
+                GD.Print($"[cd] {said}");
+                Report(t.Peer, said);
+                TrackSaid?.Invoke(t.Peer, said, true);
+            }
+            TrackEnded?.Invoke(t.Id, ok, stopped, why);
         }
     }
 
-    /// <summary>Main thread, the library's owner: puts a motion file on a CD, in its folder and its list entry, and tells every client. Null when it is no track or there is no such CD.</summary>
-    internal CdMotion? AttachMotion(int id, byte[] file)
+    /// <summary>Main thread, the library's owner: puts a motion file on a CD, in its folder and its list entry, and tells every client. Null when it is no track or there is no such CD.
+    /// <paramref name="videos"/>: the links of the run that made it, in place of the CD's (null: they stay).</summary>
+    internal CdMotion? AttachMotion(int id, byte[] file, TrackVideo[]? videos = null)
     {
         if (Find(id) is not { } cd || CdMotion.Of(file) is not { } motion) return null;
         string path = MotionPath(DirectoryOf(id), id);
@@ -206,7 +277,7 @@ public partial class CdLibrary
             GD.PushWarning($"[cd] could not write {path}: {e.Message}");
             return null;
         }
-        Store(cd with { Motion = motion }, id < 0);
+        Store(cd with { Motion = motion, Videos = videos ?? cd.Videos }, id < 0);
         GD.Print($"[cd] CD {id} has a tracked performance: {motion.Describe()}");
         return motion;
     }

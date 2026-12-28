@@ -7,11 +7,20 @@ the lead's **dance**, **lips** and **place**, each switched on its own; everythi
 ## Getting one
 
 - With a new song: "Track the performance" at the desk (`new-song`).
-- `/concert track <link> [more links]`: tracks the song the venue is on, several clips make one file. YouTube links only
-  (`CdLibrary.AllowedSource`, as a burn); a **file** (`"C:/my clips/a.mp4"`, quotes for spaces) only offline or from the server's console.
-  The permission is a burn's, one job at a time; replacing a track, and `/concert track off`, are the show's operator's or an admin's.
+- `/concert track [<n | title | #cd id>] <link> [more links]`: tracks a song of the set (without one, the song playing), several clips make one file.
+  The first link starts the videos, what is before names the song (`CdMotion.ReadTrack`). YouTube links only (`SongLink.Allowed`, as a burn); a **file**
+  (`"C:/my clips/a.mp4"`, quotes for spaces) only offline or from the server's console.
+- **Who**: starting is who may burn (`MayBurn`); replacing a track is the show's operator's or an admin's; `/concert track stop [song]` (no song: the one
+  playing, else the running job) is who asked, the operator or an admin; `/concert track off [song]` is the operator's or an admin's.
+- **One line** for these and `/concert song new` (`new-song`): one job at a time, its limits and order, never two for a song (`ConcertService.Motion.cs`).
+  A stop cancels the job's own token in `CdLibrary`: the process tree ends, the folder goes, the song keeps what it had, as after a failure.
+- **What everyone sees** (#3126): `ConcertService.TrackOf(cdId)` (`TrackJob`: Waiting, Tracking with percent and step, Stopped, Failed with why) and
+  `TracksChanged`, from the `Tracks` RPC (protocol 130): at most once a second, on change, and to a late joiner; ended jobs for 10 minutes. "Tracked" is `CdInfo.Motion`.
+- **The videos stay with the song** (`CdInfo.Videos`, `TrackVideo`: link, title, used, why not): written when a run succeeds, links only, 12 at most, checked
+  again from disk and wire. Removing the performance keeps them.
 - `CdLibrary.Motion.cs` runs it: `python video-track.py <inputs> --song <ogg> --out <file>`, an argument list on a worker, `bin/video-track.py`
-  beside an export or `tools/` in the project; without it or Python a line in the chat and nothing else. Progress is `[track] 37% text`.
+  beside an export or `tools/` in the project; without it or Python a line in the chat and nothing else. Progress is `[track] 37% text`,
+  each input `[video] {json}` (`video-track`).
   Its working folder and TMP are one temp folder **deleted afterwards**: no video is kept.
 - `CdInfo.Motion` (`CdMotion`: SHA-256, size, shares, cameras) is in the CD's list entry, so clients know before fetching. The file goes over the Ogg's
   stream (`AssetKind.Cd`, part 3), is checked against the hash and 6 MB, and a client caches it under a name with the hash. Deleting the CD deletes it.
@@ -50,7 +59,8 @@ made up from the performer's own, `MotionHas.Guess`, `video-track`; off, the gam
 ## Checks
 
 `TrackedBlockingTests`, `CdMotionTests`; `--concertmotioncheck --systems ui` (off = a CD with none, on = on the track, gaps, switches, strobe, DJ);
-`tools/concertmotioncheck.sh` (switches and file on a remote and a late client). `--motionfixture` gives a check's fixture CDs a made-up track.
+`tools/concertmotioncheck.sh` (switches and file on a remote and a late client; tracking, its status, stop,
+failure and videos, with `tools/concerttrack_standin.py` as the tracker: `--trackscript <file>`, command line only, not in an export). `--motionfixture` gives a check's fixture CDs a made-up track.
 `--motionfixture file.motion` gives them that one. **Pictures of a real track**: `tools/probe.sh -- --chunks <tiles> --at 2498751,1114890 --concert 5
 --time 22 --world fixture --cdfixture song.ogg --motionfixture song.motion --motionshots 20,42.5` (`MotionShots`): the lead at those seconds and the
 desk, in `test_output/concert/motion/`, with the lead's state in the log. **Filmed**: `tools/probe.sh --fixed-fps 30 -- ... --nohud

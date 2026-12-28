@@ -378,9 +378,10 @@
   releasing or the operator leaving clears it, `auto` too. Every peer plays the held ids with the server's lengths
   (`ConcertMusic.Position` on lengths, pure), so a peer whose library copy lags, or whose idea of tonight's seed
   differs (`Calendar.Today` is each machine's date), still plays the server's song at its second; a held CD its library
-  does not list yet is a timed silence until it comes. An edit (`HeldSet.Swap/Remove/Add/Shuffle`) re-anchors the cue
+  does not list yet is a timed silence until it comes. An edit (`HeldSet.Swap/Remove/Add/Shuffle/PlayNext`, `HeldSet.cs`, pure) re-anchors the cue
   so the song playing plays on at its second; removing it starts the next one now.
-- **More verbs**: `seek <m:ss>`, `up <n>`, `down <n>`, `add <cd id | title>` (a CD of the server's library: shared, not
+- **More verbs**: `seek <m:ss>`, `up <n>`, `down <n>`, `after <n | title | #cd id>` (#3126: straight after the one playing, moved there or added; `#id` is always a CD id, a bare number
+  a place in the set, or past its end an id), `add <cd id | title>` (a CD of the server's library: shared, not
   the rat beat, a beat grid, over 30 s; at the end, 40 at most), `remove <n>`, `shuffle`, `library` (what `add` takes),
   `pa <0..1>` (the PA's level, every hang, everyone: `ConcertSpeaker.Level`). `/concert volume <0..1>` is the player's
   own (`GameSettings.ConcertVolume` on the Concert bus, saved; client-local, not a server command).

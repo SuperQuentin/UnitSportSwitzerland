@@ -3,10 +3,17 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace UnitSport.Audio.Cd.Motion;
 
 // Plain C#, no Godot: linked into the unit tests (tests/UnitSportSwitzerland.Tests, CdMotionTests).
+
+/// <summary>What <c>/concert track</c> was asked to do.</summary>
+public enum TrackVerb { Run, Off, Stop }
+
+/// <summary><c>/concert track</c> as read (<see cref="CdMotion.ReadTrack"/>): the song's words (empty: the one playing) and the videos.</summary>
+public readonly record struct TrackWords(TrackVerb Verb, string Song, string[] Inputs);
 
 /// <summary>
 /// What a CD's list entry says of its tracked performance (<see cref="MotionTrack"/>), so a client knows there is one, and what is in
@@ -59,6 +66,57 @@ public sealed record CdMotion(string Hash, int Bytes, float Dance, float Lips, f
         text = sb.ToString().Trim();
         return true;
     }
+
+    /// <summary>
+    /// A line of <c>tools/video-track.py</c> about one of its inputs (#3126): <c>[video] {"i": 0, "used": false, "title": "...", "why": "..."}</c>.
+    /// </summary>
+    public static bool TryVideo(string line, out int index, out bool used, out string title, out string why)
+    {
+        index = 0;
+        used = false;
+        title = why = "";
+        const string tag = "[video] ";
+        line = line.Trim();
+        if (!line.StartsWith(tag, StringComparison.Ordinal) || line.Length > 8192) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(line.AsMemory(tag.Length));
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("i", out var i) || i.ValueKind != JsonValueKind.Number
+                || !i.TryGetInt32(out index) || index < 0 || index >= CdLimits.TrackInputs
+                || !root.TryGetProperty("used", out var u) || u.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
+            used = u.GetBoolean();
+            string Text(string key) => root.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? TrackVideo.Clean(v.GetString()) : "";
+            title = Text("title");
+            why = Text("why");
+            return true;
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { return false; }
+    }
+
+    /// <summary>
+    /// What follows <c>/concert track</c> (#3126): the words that are links (or, where <paramref name="isFile"/> says this asker may give files,
+    /// files) are the videos, what comes before them names the song (none: the one playing). Without videos, <c>off</c> or <c>stop</c> first is that.
+    /// </summary>
+    public static TrackWords ReadTrack(string text, Func<string, bool>? isFile)
+    {
+        var words = SplitInputs(text);
+        int first = Array.FindIndex(words, w => IsInput(w, isFile));
+        if (first >= 0) return new TrackWords(TrackVerb.Run, string.Join(' ', words[..first]), words[first..]);
+        var verb = words.Length == 0 ? TrackVerb.Run
+            : words[0].Equals("off", StringComparison.OrdinalIgnoreCase) ? TrackVerb.Off
+            : words[0].Equals("stop", StringComparison.OrdinalIgnoreCase) ? TrackVerb.Stop : TrackVerb.Run;
+        return new TrackWords(verb, string.Join(' ', verb == TrackVerb.Run ? words : words[1..]), Array.Empty<string>());
+    }
+
+    // a path or a link without its scheme counts too, so it is refused as what it is, not looked up as a title
+    private static bool IsInput(string w, Func<string, bool>? isFile) =>
+        w.Contains("://", StringComparison.Ordinal)
+        || w.StartsWith("www.", StringComparison.OrdinalIgnoreCase) || w.StartsWith("youtu.be/", StringComparison.OrdinalIgnoreCase)
+        || w.StartsWith("youtube.com/", StringComparison.OrdinalIgnoreCase)
+        || w.StartsWith('/') || w.StartsWith('\\') || w.StartsWith("./", StringComparison.Ordinal) || w.StartsWith("../", StringComparison.Ordinal)
+        || (w.Length > 2 && char.IsAsciiLetter(w[0]) && w[1] == ':' && w[2] is '/' or '\\')
+        || (w.IndexOfAny(['.', '/', '\\']) >= 0 && isFile?.Invoke(w) == true);
 
     /// <summary>What was typed after <c>/concert track</c>, split at the spaces; a path with spaces goes in double quotes.</summary>
     public static string[] SplitInputs(string text)

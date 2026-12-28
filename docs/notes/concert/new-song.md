@@ -11,7 +11,8 @@ joins the set ("Add to the set", on) and has its performance tracked ("Track dan
   added: the server ties the player's uploads to the `upload`s they announced, in order; one refused or never come (10 minutes) is dropped (`CdLibrary.UploadFailed`). A clean upload now waits for the
   burner; it was refused and deleted when another CD was burning.
 - **Queue** (server only): 12 songs, 6 a player; one burn at a time and one a minute each (the library's own rules), one video at a time,
-  after the new CD's singer is separated (both take gigabytes).
+  after the new CD's singer is separated (both take gigabytes). `/concert track` of a song already there waits in the same line, and every
+  job's status goes to everyone (`tracked-performance`).
 - **Who**: burning is anyone's who may burn (`MayBurn`); `set` is the operator's or an admin's, asked again when the burn ends (the show may have changed hands).
 - **What is said**: the burner's, the upload's and the tracker's lines go to who asked (`CdLibrary.BurnStatus`), read by `BurnProgress` for the
   desk's bar and the radio's; the chat says what became of the song.
