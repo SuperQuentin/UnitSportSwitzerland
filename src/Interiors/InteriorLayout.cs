@@ -340,6 +340,9 @@ public sealed class FloorPlan
     public List<LandingPlan> Landings { get; set; } = new();
 }
 
+/// <summary>How a shop's or a bank's ground floor is planned (#3301): stored as a number, never renumber.</summary>
+public enum GroundPlan { Corridor, OpenFront, CornerOffice, Small }
+
 /// <summary>A bank's ground floor (#3301): stored as a number, never renumber.</summary>
 public enum BankStyle { None, CounterHall, Advice, Village }
 
@@ -724,6 +727,13 @@ public sealed class InteriorLayout
     public bool IsBank => Type == BuildingType.Bank;
 
     /// <summary>Which of the three bank layouts its ground floor has (#3301), None outside a bank. Left out of the JSON then.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public GroundPlan GroundPlan { get; set; }
+
+    /// <summary>Whether the footprint could take a plan without the corridor (#3301), for <c>--commercecheck</c>; not stored.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool OpenFits { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public BankStyle BankStyle { get; set; }
 

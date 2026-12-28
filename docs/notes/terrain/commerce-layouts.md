@@ -71,6 +71,24 @@ A unit whose front is `ShopFrontKind.Bank` is a village agency in one room: no v
 | Hairdresser, Beauty | chairs at mirrors along one wall, basins at the back, waiting chairs at the front |
 | Florist, Post, Travel, Laundry | buckets on steps; counters with a parcel shelf; two advice desks; machines along a wall |
 
+## Ground plans (without the corridor)
+
+A shop's or bank's own building (not a unit in a block of flats) usually has no corridor: the street door opens into one
+front room over the whole width, staff rooms stand behind it (`InteriorGenerator.OpenGround`, `InteriorLayout.GroundPlan`).
+
+| Plan | When | Behind the front |
+|---|---|---|
+| Small | one storey | one staff room (stockroom or vault) |
+| OpenFront | a stair, room on both sides of it | two staff rooms |
+| CornerOffice | a stair, one side or by the dice | one staff room; the other back corner open through a wide arch |
+| Corridor | 22 % by `Fnv.Unit(key|groundplan)`, and wherever the rest does not fit | the old corridor |
+
+- The stair keeps its place, in a small lobby of its own with an ordinary door: upper floors never lie behind a staff door.
+- Does not fit: less than 3.5 m of front room or 2.2 m behind it (with a stair this means about 10 m of depth), under
+  3.5 m wide, no side of the stair 2 m wide, or a second street door that would arrive at the back.
+- `--commercecheck` prints the shares, over all buildings and over those deep enough, and asks the corridor to be under a
+  third of the latter. It writes one plan of each kind to `test_output/commerce/plan-<name>.json`.
+
 ## What was built (plan version 56)
 
 - **Code**: `InteriorGenerator.Bank` (the three layouts, chosen once in `Generate` and kept as `InteriorLayout.BankStyle`),

@@ -37,6 +37,8 @@ public static partial class InteriorGenerator
         switch (r.Type)
         {
             case RoomType.Lobby:
+                // an open plan's lobby is the stair's, at the back: the machines are in the hall
+                if (!r.Openings.Any(o => o.Kind == OpeningKind.Entry)) return true;
                 CashMachines(l, f, r, placed, blocked, rng);
                 TryPlace(l, f, r, new Piece(FurnitureType.Plant, 0.4f, 0.4f, 1.2f, true), placed, blocked, rng);
                 return true;
@@ -48,7 +50,10 @@ public static partial class InteriorGenerator
                 else if (l.BankStyle == BankStyle.Advice) AdviceHall(s);
                 // a building too small for a vault room keeps a safe in the agency
                 else Agency(s, l, safe: !l.Floors[f].Rooms.Any(x => x.Type == RoomType.Vault));
-                // no room for them in the lobby: just inside the hall
+                // no lobby by the street door: the machines stand in the hall
+                if (l.GroundPlan != GroundPlan.Corridor && !l.Furniture.Any(p => p.Type == FurnitureType.CashMachine))
+                    CashMachines(l, f, r, placed, blocked, rng);
+                // no room for them: just inside the hall
                 if (!l.Furniture.Any(p => p.Type == FurnitureType.CashMachine))
                     if (!s.One(Wall.Front, FurnitureType.CashMachine, -s.L / 2, 0.75f, 0.55f, 1.7f))
                         s.Anywhere(FurnitureType.CashMachine, 0.75f, 0.55f, 1.7f);
@@ -85,7 +90,15 @@ public static partial class InteriorGenerator
             int before = l.Furniture.Count;
             TryPlace(l, f, r, CashPiece, placed, blocked, rng, walls);
             if (l.Furniture.Count == before) break;
-            blocked.Add(UseSpot(l.Furniture[^1], 0.8f));
+            var spot = UseSpot(l.Furniture[^1], 0.8f);
+            // never one nobody can get to
+            if (!CanReach(r, placed, (spot.X0 + spot.X1) / 2, (spot.Z0 + spot.Z1) / 2, 0.6f))
+            {
+                l.Furniture.RemoveAt(before);
+                placed.RemoveAt(placed.Count - 1);
+                break;
+            }
+            blocked.Add(spot);
         }
     }
 

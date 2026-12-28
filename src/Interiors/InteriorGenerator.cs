@@ -601,6 +601,7 @@ public static partial class InteriorGenerator
         }
 
         l.Below = below;
+        float wayIn = l.EntryX; // the facade door's own place, before the core takes it
         float coreW = floors > 1 ? 2 * LaneWidth + WalkWidth : 2.2f;
         if (W < coreW + 1.0f) return false;
 
@@ -628,18 +629,25 @@ public static partial class InteriorGenerator
 
         float clear = h - Slab;
         l.Floors.Clear();
+        // a shop's or a bank's ground floor without the corridor through it (#3301), where the footprint allows
+        l.GroundPlan = GroundPlan.Corridor;
+        var open = bank || kind == BuildingKind.Commercial && !apartment && !residential
+            ? OpenGroundOf(l, fp, floors > 1 ? MathF.Min(zs0, hd - 2.4f) : hd - Math.Clamp(D * 0.35f, 2.4f, 4.5f), floors > 1, c0, c1)
+            : null;
         for (int f = 0; f < floors; f++)
         {
             int level = f - below;
             var floor = new FloorPlan();
+            var here = level == 0 ? open : null;
             var core = new RoomPlan
             {
-                X0 = c0, Z0 = -hd, X1 = c1, Z1 = hd,
+                // an open ground floor keeps of the core only the stair's lobby at the back
+                X0 = c0, Z0 = here?.Split ?? -hd, X1 = c1, Z1 = hd,
                 Type = level == 0 ? (apartment || kind is BuildingKind.Commercial or BuildingKind.Civic ? RoomType.Lobby : RoomType.Hall)
                     : RoomType.Landing,
             };
-            floor.Rooms.Add(core);
-            if (level == 0)
+            if (here == null || floors > 1) floor.Rooms.Add(core);
+            if (level == 0 && here == null)
                 core.Openings.Add(new OpeningPlan
                 {
                     Side = Side.Front, Center = l.EntryX, Width = dw, Bottom = 0,
@@ -661,6 +669,15 @@ public static partial class InteriorGenerator
                     floor.Rails.Add(new RectPlan(laneA1, runZ0, laneA1, runZ1));
                     if (!holeA) floor.Rails.Add(new RectPlan(laneB1, runZ0, laneB1, runZ1));
                 }
+            }
+
+            if (here != null)
+            {
+                OpenGround(l, floor, here, bank, floors > 1, c0, c1, Fit(wayIn, -hw + dw / 2 + 0.2f, hw - dw / 2 - 0.2f), dw, clear);
+                l.GroundPlan = here.Plan;
+                AddWindows(l, floor, level);
+                l.Floors.Add(floor);
+                continue;
             }
 
             // where on each long side of the core a door may open: not beside a stair run,
@@ -1110,6 +1127,13 @@ public static partial class InteriorGenerator
         new(FurnitureType.Chair, 0.5f, 0.5f, 0.9f, false),
     };
 
+    private static bool TryPlaceVending(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
+    {
+        int before = l.Furniture.Count;
+        TryPlace(l, f, r, VendingPiece, placed, blocked, rng);
+        return l.Furniture.Count > before;
+    }
+
     private static readonly Piece VendingPiece = new(FurnitureType.VendingMachine, 0.9f, 0.8f, 1.85f, true);
 
     /// <summary>
@@ -1545,7 +1569,12 @@ public static partial class InteriorGenerator
                     continue;
                 }
                 // a shop by its kind, a bank's ground floor by its layout (#3301)
-                if (r.Type == RoomType.Shop && r.Front != ShopFrontKind.None) { ShopLayout(l, f, r, placed, blocked, rng); continue; }
+                if (r.Type == RoomType.Shop && r.Front != ShopFrontKind.None) {
+                    ShopLayout(l, f, r, placed, blocked, rng);
+                    // without a corridor and a lobby at the street, the shop floor takes the building's PAUSA machine
+                    if (vending && f == l.Below && l.GroundPlan != GroundPlan.Corridor && TryPlaceVending(l, f, r, placed, blocked, rng)) vending = false;
+                    continue;
+                }
                 if (f == l.Below && BankLayout(l, f, r, placed, blocked, rng)) continue;
                 if (r.Type == RoomType.Nave) { Pews(l, f, r, placed, blocked); continue; }
                 if (r.Type == RoomType.Classroom) Desks(l, f, r, placed, blocked);

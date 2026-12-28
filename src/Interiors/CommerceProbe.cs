@@ -14,6 +14,7 @@ public partial class CommerceProbe : Node
 {
     private bool _ok = true;
     private int _checked;
+    private readonly SortedDictionary<string, List<float>> _fill = new();
 
     public static bool ParseArgs() => CmdArgs.All.Contains("--commercecheck");
 
@@ -51,6 +52,8 @@ public partial class CommerceProbe : Node
         {
             Shops();
             Banks();
+            GroundPlans();
+            Fill();
         }
         catch (Exception e) { Said(false, $"planning threw {e.GetType().Name}: {e.Message}\n{e.StackTrace}"); }
         InteriorGenerator.FrontOverride = null;
@@ -65,6 +68,7 @@ public partial class CommerceProbe : Node
     {
         var kinds = Enum.GetValues<ShopFrontKind>().Where(k => k != ShopFrontKind.None).ToArray();
         var furnished = new Dictionary<ShopFrontKind, string>();
+        var types = new Dictionary<(float, float), Dictionary<ShopFrontKind, string>>();
         foreach (var kind in kinds)
         {
             InteriorGenerator.FrontOverride = kind;
@@ -80,6 +84,11 @@ public partial class CommerceProbe : Node
                 string what = $"{kind} {w}x{d}";
                 Check(Json(l) == Json(InteriorGenerator.Generate(tile, i, null, null)!), $"{what}: the same plan twice");
                 Plan(l, what);
+                if (!types.TryGetValue((w, d), out var at)) types[(w, d)] = at = new();
+                // what a room is told by: the set of its furniture types (a plant and a rug tell nothing)
+                at[kind] = string.Join(" ", l.Furniture.Where(p => p.Floor == l.Below
+                        && p.Type is not (FurnitureType.Plant or FurnitureType.PlantBig or FurnitureType.Rug or FurnitureType.Mirror))
+                    .Select(p => p.Type.ToString()).Distinct().Order());
                 if ((w, d) == (10f, 14f))
                 {
                     furnished[kind] = string.Join(";", l.Furniture.Select(p => FormattableString.Invariant($"{p.Type},{p.X:F2},{p.Z:F2},{p.H:F2}")).Order());
@@ -89,6 +98,12 @@ public partial class CommerceProbe : Node
             }
             Said(rooms > 0 && (was == _ok || _ok), $"{kind}: {rooms} shop room(s), {_checked - before} checks");
         }
+        foreach (var (size, at) in types)
+        {
+            var alike = at.GroupBy(k => k.Value).Where(g => g.Count() > 1).ToList();
+            Said(alike.Count == 0, $"every kind has its own set of furniture at {size.Item1}x{size.Item2}: "
+                + string.Join("; ", alike.Select(g => $"{string.Join("=", g.Select(k => k.Key))} [{g.Key}]")));
+        }
         // two kinds at one size are furnished differently; a hairdresser and a beauty salon, a sports shop and a
         // rental share their plan
         var twins = new[] { (ShopFrontKind.Hairdresser, ShopFrontKind.Beauty), (ShopFrontKind.Sport, ShopFrontKind.SportRental) };
@@ -96,6 +111,67 @@ public partial class CommerceProbe : Node
             foreach (var b in furnished.Keys)
                 if (a < b && !twins.Contains((a, b)))
                     Check(furnished[a] != furnished[b], $"{a} and {b} are furnished the same at 10x14");
+    }
+
+    /// <summary>
+    /// The plans without the corridor through them (#3301): most footprints have one, no street door arrives in a
+    /// staff room, every staff room has exactly one way in, and the stair's lobby opens off the front room.
+    /// </summary>
+    private void GroundPlans()
+    {
+        InteriorGenerator.FrontOverride = null;
+        var seen = new Dictionary<GroundPlan, int>();
+        int fits = 0, kept = 0;
+        var fitting = new Dictionary<GroundPlan, int>();
+        var drawn = new HashSet<GroundPlan>();
+        foreach (var (w, d) in ShopSizes.Concat(BankSizes))
+            foreach (float high in new[] { 4f, 10f })
+            {
+                var tile = new BuildingTile
+                {
+                    Id = Tile,
+                    Buildings = Enumerable.Range(0, 40)
+                        .Select(i => BowlingProbe.Box(100 + i % 10 * 40, 100 + i / 10 * 40, w, d, high, BuildingKind.Commercial)).ToList(),
+                };
+                for (int i = 0; i < (high > 5f ? 40 : 8); i++)
+                {
+                    if (InteriorGenerator.Generate(tile, i, null, null) is not { } l || l.Type is not (BuildingType.None or BuildingType.Bank)) continue;
+                    // too small for more than one room
+                    if (l.Floors[l.Below].Rooms.Count < 2) continue;
+                    seen[l.GroundPlan] = seen.GetValueOrDefault(l.GroundPlan) + 1;
+                    if (l.OpenFits) { fitting[l.GroundPlan] = fitting.GetValueOrDefault(l.GroundPlan) + 1; fits++; if (l.GroundPlan == GroundPlan.Corridor) kept++; }
+                    if (drawn.Add(l.GroundPlan)) WritePlan(l);
+                    string what = $"{l.GroundPlan} {(l.IsBank ? "bank" : "shop")} {w}x{d}x{high} #{i}";
+                    var problems = InteriorValidator.Validate(l);
+                    Check(problems.Count == 0, $"{what}: validates: {string.Join("; ", problems.Take(4))}");
+                    if (l.GroundPlan == GroundPlan.Corridor) continue;
+                    var rooms = l.Floors[l.Below].Rooms;
+                    var front = rooms.Single(r => r.Type is RoomType.Shop or RoomType.BankHall);
+                    int at = rooms.IndexOf(front);
+                    Check(rooms.All(r => r == front || r.Openings.All(o => o.Kind != OpeningKind.Entry)), $"{what}: the street doors arrive in the front room");
+                    foreach (var r in rooms.Where(r => r != front))
+                        Check(r.Openings.Count(o => o.Kind is OpeningKind.Door or OpeningKind.Arch) == 1
+                              && r.Openings.Any(o => o.Kind is OpeningKind.Door or OpeningKind.Arch && o.Other == at), $"{what}: the {r.Type} has one way in, off the front");
+                }
+            }
+        string Shares(Dictionary<GroundPlan, int> of) => string.Join(", ", of.OrderBy(s => s.Key).Select(s => FormattableString.Invariant($"{s.Key} {s.Value} ({100f * s.Value / of.Values.Sum():F0} %)")));
+        GD.Print($"[commerce] info plan shares, deep enough: {Shares(fitting)}");
+        GD.Print($"[commerce] info plan shares, all: {Shares(seen)}");
+        Said(fits > 0 && kept * 3 < fits && seen.Count == 4, $"ground plans: corridor in {kept} of the {fits} that could do without (under a third); in all {string.Join(", ", seen.Select(s => $"{s.Key} {s.Value}"))}");
+    }
+
+    /// <summary>The first plan of each kind as data, for a top-down drawing of it.</summary>
+    private static void WritePlan(InteriorLayout l)
+    {
+        string dir = ProjectSettings.GlobalizePath("res://test_output/commerce");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, $"plan-{l.GroundPlan}.json"), Json(l));
+    }
+
+    private void Fill()
+    {
+        foreach (var (key, shares) in _fill)
+            GD.Print(FormattableString.Invariant($"[commerce] fill {key}: min {shares.Min():F3} avg {shares.Average():F3} ({shares.Count} room(s))"));
     }
 
     private void Banks()
@@ -142,7 +218,7 @@ public partial class CommerceProbe : Node
 
         // what stands on the floor: hung and flat things take none
         var pieces = l.Furniture.Where(p => p.Floor == l.Below && p.Lift < 0.3f && p.H > 0.05f
-            && p.Type is not (FurnitureType.Mirror or FurnitureType.Rug)).ToList();
+            && p.Type is not (FurnitureType.Mirror or FurnitureType.Rug or FurnitureType.RoundRug or FurnitureType.RunnerRug)).ToList();
         var rooms = l.Floors[l.Below].Rooms;
         foreach (var r in rooms)
         {
@@ -150,6 +226,15 @@ public partial class CommerceProbe : Node
             var rects = mine.Select(Rect).ToList();
             bool commerce = r.Type is RoomType.Shop or RoomType.BankHall || l.IsBank && r.Type is RoomType.Lobby or RoomType.Office or RoomType.Vault;
             if (!commerce) continue;
+            // how much of the floor the furniture takes (hung and flat things none), per kind of room
+            string? key = r.Type == RoomType.Shop && r.Front != ShopFrontKind.None && !l.IsBank ? $"shop {r.Front}"
+                : l.IsBank && r.Type is RoomType.BankHall or RoomType.Office ? $"bank {l.BankStyle} {r.Type}" : null;
+            if (key != null)
+            {
+                float share = rects.Sum(a => (a.X1 - a.X0) * (a.Z1 - a.Z0)) / r.Area;
+                if (!_fill.TryGetValue(key, out var shares)) _fill[key] = shares = new();
+                shares.Add(share);
+            }
             string room = $"{what} {r.Type} {r.Width:F1}x{r.Depth:F1}";
             for (int i = 0; i < mine.Count; i++)
             {
