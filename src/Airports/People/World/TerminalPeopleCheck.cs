@@ -130,9 +130,10 @@ public partial class TerminalPeopleCheck : Node3D
                 var sum = Vector2.Zero;
                 foreach (var c in now)
                     if (place.Counts(c) && Math.Abs(c.At.Y - y) < 1 && new Vector2(c.At.X, c.At.Z) is var at && at.DistanceTo(place.At) < place.Radius) { n++; sum += at; }
+                var middle = n > 0 ? sum / n : place.At;
                 // (a belt with its bags on it)
                 if (place.Name == "belt" && n > 0) n += 3 * bags.Count(b => Math.Abs(b.Y - y) < 1.5f && new Vector2(b.X, b.Z).DistanceTo(place.At) < place.Radius);
-                if (n > place.Most) (place.Most, place.T, place.Middle) = (n, t, n > 0 ? sum / n : place.At);
+                if (n > place.Most) (place.Most, place.T, place.Middle) = (n, t, place.Name == "belt" ? place.At : middle);
             }
         }
         // the fullest of each kind
@@ -237,7 +238,8 @@ public partial class TerminalPeopleCheck : Node3D
         foreach (var p in places)
             foreach (var (name, far, eye) in new[] { ("", 9f, 2.3f), ("-near", 4.5f, 1.65f) })
             {
-                await View(p, far, eye);
+                // (a belt from higher up: its bags over the heads of who waits)
+                await View(p, far, p.Name == "belt" ? eye + 1.5f : eye);
                 await Run(p, 3);
                 // (the boards in sight get their words one at a time)
                 for (int i = 0; i < 1200 && _info!.Waits(_camera.GlobalPosition, TerminalInfo.FreshM); i++) await Run(p, 0.05);

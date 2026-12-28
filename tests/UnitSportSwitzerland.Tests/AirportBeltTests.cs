@@ -82,6 +82,38 @@ public class AirportBeltTests(ITestOutputHelper log)
         Assert.True(with >= halls, $"{with} reclaim halls");
     }
 
+    /// <summary>The bags on a belt while a flight's come (#3210): how many at once, and whether two lie in one place.</summary>
+    private (int Middle, int Crossed) Bags(CrowdPlaces places, List<CrowdFlight> flights, CrowdPlan crowd)
+    {
+        var fullest = new List<int>();
+        var all = new List<int>();
+        int crossed = 0, late = 0;
+        foreach (var belt in places.Belts)
+        {
+            var bags = crowd.Props.Where(b => b.Belt == belt.Number).ToList();
+            var its = flights.Where(f => f.Arrives && f.Belt > 0 && (f.Belt - 1) % places.Belts.Length + 1 == belt.Number && places.Serves(f) && f.FirstBag > 0 && f.LastBag < 24 * Hour).ToList();
+            foreach (var f in its.Where(f => f.Seats >= 100))
+            {
+                int most = 0;
+                for (int t = f.FirstBag; t <= f.LastBag + CrowdFlight.Minute; t += 10000)
+                {
+                    var now = new List<Vector2>();
+                    foreach (var b in bags) { int h = 0; if (b.Track.At(t, ref h, out var c) && t > b.Track.From + 1800) now.Add(new Vector2(c.At.X, c.At.Z)); }
+                    most = Math.Max(most, now.Count);
+                    all.Add(now.Count);
+                    for (int i = 0; i < now.Count; i++) for (int k = 0; k < i; k++) if (now[i].DistanceTo(now[k]) < 0.55f) crossed++;
+                }
+                fullest.Add(most);
+            }
+            foreach (var b in bags) if (its.Count > 0 && !its.Any(f => b.Track.From >= f.FirstBag - 2000 && b.Track.From <= f.LastBag + 2000)) late++;
+        }
+        fullest.Sort(); all.Sort();
+        if (fullest.Count == 0) return (0, crossed);
+        int Q(List<int> l, double q) => l[(int)((l.Count - 1) * q)];
+        log.WriteLine($"{places.Plan.Key}: {fullest.Count} flights of 100 seats and more; bags on the belt at its fullest: middle {Q(fullest, 0.5)}, a tenth under {Q(fullest, 0.1)}, a tenth over {Q(fullest, 0.9)}, most {fullest[^1]}; over all the time bags come: middle {Q(all, 0.5)}, a quarter over {Q(all, 0.75)}; {crossed} times two in one place, {late} outside a flight's first and last; belts {string.Join(" ", places.Belts.Select(b => b.Round.ToString("F0")))} m round; {crowd.Props.Length} things, {crowd.Props.Sum(p => (long)p.Track.Keys.Length)} keys");
+        return (Q(fullest, 0.5), crossed);
+    }
+
     [Theory]
     [InlineData("LSGG", "gva")]
     [InlineData("LSZH", "zrh")]
@@ -100,6 +132,9 @@ public class AirportBeltTests(ITestOutputHelper log)
             var flights = book.Between(Day.AddHours(-CrowdPlan.HoursBefore), Day.AddHours(24 + CrowdPlan.HoursAfter)).Select(f => CrowdFlight.Of(f, plan, Day)).OfType<CrowdFlight>().ToList();
             var crowd = CrowdPlan.Of(places, flights, 0, 24 * Hour);
             (claims, without) = (claims + crowd.Claims, without + crowd.WithoutBag);
+            var (bags, crossed) = Bags(places, flights, crowd);
+            Assert.True(crossed == 0, $"{plan.Key}: {crossed} times two bags in one place");
+            Assert.True(bags is >= 8 and <= 20, $"{plan.Key}: {bags} bags on a belt at its fullest");
             var watch = Stopwatch.StartNew();
             long bytes = 0;
             foreach (var b in places.Belts.Where(b => b.Spots.Length > 0)) bytes += places.Walk.Into(b.Spots[0].Level, b.Spots[0].At).Step.Length;
