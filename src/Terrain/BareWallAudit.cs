@@ -337,7 +337,16 @@ public static class BareWallAudit
                 float baseY = kind == 2 ? vk.Y - mesh.Uvs[k].Y : vk.Y - mesh.Uvs[k].Y * storey;
                 var outward = nh.Normalized();
                 if (outward.Dot(new Vector2(a.X + c.X + d.X, a.Z + c.Z + d.Z) / 3f - new Vector2(mid.X, mid.Z)) < 0f) outward = -outward;
-                float U(Vector3 p) => uk + new Vector2(p.X - vk.X, p.Z - vk.Z).Dot(tangent);
+                // facade u per metre along the run: a run stretches its grid a little so whole columns fit (WallRun.Scale)
+                float sc = 1f;
+                {
+                    float pc = new Vector2(mesh.Vertices[k + 1].X - vk.X, mesh.Vertices[k + 1].Z - vk.Z).Dot(tangent);
+                    float pd = new Vector2(mesh.Vertices[k + 2].X - vk.X, mesh.Vertices[k + 2].Z - vk.Z).Dot(tangent);
+                    if (MathF.Abs(pc) >= MathF.Abs(pd) && MathF.Abs(pc) > 0.1f) sc = (mesh.Uvs[k + 1].X - uk) / pc;
+                    else if (MathF.Abs(pd) > 0.1f) sc = (mesh.Uvs[k + 2].X - uk) / pd;
+                    if (!(sc > 0.5f && sc < 2f)) sc = 1f;
+                }
+                float U(Vector3 p) => uk + new Vector2(p.X - vk.X, p.Z - vk.Z).Dot(tangent) * sc;
                 float ua = U(a), uc = U(c), ud = U(d);
                 float umin = MathF.Min(ua, MathF.Min(uc, ud)), umax = MathF.Max(ua, MathF.Max(uc, ud));
                 float spacing = kind == 2 ? 2.9f : 3.2f;
@@ -355,8 +364,9 @@ public static class BareWallAudit
                     foreach (float side in stackalloc float[] { u - half, u + half })
                     {
                         // the wall is upright: its plan point is the facade's u along the run
-                        float ax = vk.X + tangent.X * (side - uk) + outward.X, az = vk.Z + tangent.Y * (side - uk) + outward.Y;
-                        float g = walk.Sample(ax, az), tg = terrain.Sample(ax, az);
+                        float ax = vk.X + tangent.X * (side - uk) / sc + outward.X, az = vk.Z + tangent.Y * (side - uk) / sc + outward.Y;
+                        // the ground as drawn: the blended mesh's own triangles (bilinear is off by tenths on a road's cut)
+                        float g = walk.Surface(ax, az), tg = terrain.Surface(ax, az);
                         if (float.IsNaN(g) || float.IsNaN(tg)) { off = true; break; }
                         gMin = MathF.Min(gMin, g); gMax = MathF.Max(gMax, g); tMax = MathF.Max(tMax, tg);
                     }

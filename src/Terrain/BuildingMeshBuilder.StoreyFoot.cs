@@ -105,7 +105,8 @@ public static partial class BuildingMeshBuilder
         public (float Terrain, float Walked) At(BuildingTile tile, float x, float z)
         {
             float g = GroundAt(tile, Ground, x, z), walked = g;
-            if (Walk != null && Walk.OnRoad(x, z) && Walk.Sample(x, z) is var w && w > g) walked = w;
+            // on the blended mesh's own triangles, as drawn: bilinear differs by tenths of a metre on a road's cut
+            if (Walk != null && Walk.OnRoad(x, z) && Walk.Surface(x, z) is var w && w > g) walked = w;
             return (g, walked);
         }
     }
@@ -212,7 +213,7 @@ public static partial class BuildingMeshBuilder
         float f0 = (p0.X * run.Tangent.X + p0.Z * run.Tangent.Z - run.Start) * scale;
         float f1 = (p1.X * run.Tangent.X + p1.Z * run.Tangent.Z - run.Start) * scale;
         if (f1 - f0 < 1e-3f) return false;
-        const float Half = 0.18f * WindowSpacing + 0.05f;
+        const float Half = 0.18f * WindowSpacing + 0.05f, ReachSlack = 0.02f;
         for (float u = (MathF.Floor((f0 - Half) / WindowSpacing) + 0.5f) * WindowSpacing; u - Half <= f1; u += WindowSpacing)
         {
             if (u + Half < f0) continue;
@@ -221,7 +222,7 @@ public static partial class BuildingMeshBuilder
             float foot = StoreyFoot.SemiWindowFoot(storey, MathF.Min(l0, l1));
             if (float.IsNaN(foot) || StoreyFoot.Carried(MathF.Min(l0, l1), storey, semi: true) > 0) continue;
             float w0 = DropOut(tile, line, b, p0.Lerp(p1, s0), run.Tangent), w1 = DropOut(tile, line, b, p0.Lerp(p1, s1), run.Tangent);
-            if (w0 < foot + 0.005f || w1 < foot + 0.005f) return true;
+            if (w0 < foot + ReachSlack || w1 < foot + ReachSlack) return true;
         }
         return false;
     }
