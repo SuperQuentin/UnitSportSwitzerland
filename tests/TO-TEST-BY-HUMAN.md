@@ -2857,3 +2857,10 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] In the crash tender hold N (pad: X) and look around, then at a wreck → the water follows the look, sounds right near and far, and the wreck goes out after some seconds
 - [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
 - [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach
+
+## Stadium foundations and access ([#3144](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3144), PR [#3174](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3174))
+
+- [ ] Walk round Maladière, kybunpark and St. Jakob-Park → no grass through the paving, no stair or ramp in a neighbouring building, every opening leads in
+- [ ] At St. Jakob-Park enter by the east gate, from the high ground → the way onto the upper walkway is clear and does not feel cramped
+- [ ] Ride a bike and drive a car up a gate's ramp → no snag at the foot or the landing
+- [ ] In a headset, take a gate's stair and a side door's steps → comfortable, nothing clips the view

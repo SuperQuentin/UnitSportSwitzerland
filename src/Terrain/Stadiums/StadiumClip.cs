@@ -147,7 +147,88 @@ public static class StadiumClip
         if (roads == null) return null;
         var zones = ShootingRange.RangeClearing.WallZones.Where(z => z.Touches(roads.Id)).Select(z => z.Local(roads.Id).Select(p => new Vector2((float)p.X, (float)p.Z)).ToArray()).ToList();
         CutWalls(roads, zones);
+        CutRoads(roads, StadiumCatalog.All.Where(s => s.Kind != VenueKind.OpenAir)
+            .Select(s => StadiumBuilder.Outline(s, roads.Id)).Where(o => Near(o, roads.Id)).ToList());
         return roads;
+    }
+
+    /// <summary>Whether an outline in a tile's frame reaches that tile or what hangs over its edges.</summary>
+    private static bool Near(Vector2[] outline, TileId id)
+    {
+        var (min, max) = Bounds(outline);
+        const float reach = StadiumCatalog.Reach;
+        return max.X >= -reach && min.X <= ChunkFormat.TileSizeM + reach && max.Y >= -reach && min.Y <= ChunkFormat.TileSizeM + reach;
+    }
+
+    /// <summary>A surface street, track, path or square: what a bowl takes from the road data (#3144). Not a tunnel, bridge or railway.</summary>
+    private static bool Street(RoadSegment s) => s.Class <= RoadClass.Square && (s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) == 0;
+
+    /// <summary>
+    /// Cuts the surface streets and paths of a road tile out of the convex zones (a bowl's facade outlines, in the tile's
+    /// frame), with their junction caps, sidewalks, paint and furniture there. Segments keep their index (rail platforms and
+    /// switches name them): a street's first piece takes its place, the others go to the end, one wholly inside stays as a
+    /// wall of no length, which nothing draws or drives. Junctions keep theirs too, emptied.
+    /// </summary>
+    public static void CutRoads(RoadTile roads, IReadOnlyList<Vector2[]> zones)
+    {
+        foreach (var zone in zones)
+        {
+            var (min, max) = Bounds(zone);
+            bool In(float x, float z) => x >= min.X && x <= max.X && z >= min.Y && z <= max.Y && Inside(zone, new Vector2(x, z));
+            for (int i = 0, n = roads.Segments.Count; i < n; i++)
+            {
+                var seg = roads.Segments[i];
+                if (!Street(seg) || seg.PointCount < 2) continue;
+                var pieces = Outside(seg.Points, zone);
+                if (pieces == null) continue;
+                RoadSegment Piece(float[] p)
+                {
+                    // a new end is a dead end: no right of way or control there, and no transition over the piece
+                    bool start = p[0] == seg.Points[0] && p[2] == seg.Points[2], end = p[^3] == seg.Points[^3] && p[^1] == seg.Points[^1];
+                    var flags = seg.Attributes.Flags & ~RoadAttrFlags.InTransition;
+                    if (!start) flags &= ~RoadAttrFlags.YieldAtStart;
+                    if (!end) flags &= ~RoadAttrFlags.YieldAtEnd;
+                    return new RoadSegment
+                    {
+                        Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Points = p, Rail = seg.Rail, Slab = seg.Slab,
+                        Attributes = seg.Attributes with { Flags = flags, StartControl = start ? seg.Attributes.StartControl : null, EndControl = end ? seg.Attributes.EndControl : null },
+                    };
+                }
+                roads.Segments[i] = pieces.Count > 0 ? Piece(pieces[0])
+                    : new RoadSegment { Class = RoadClass.Wall, Points = [.. seg.Points[..3], .. seg.Points[..3]] };
+                foreach (var more in pieces.Skip(1)) roads.Segments.Add(Piece(more));
+                roads.Transitions.RemoveAll(t => ReferenceEquals(t.Segment, seg));
+                roads.Paint.RemoveAll(p => p.IsOf(seg));
+            }
+
+            // the triangles of a surface whose middle is outside the zone; null when none goes
+            ushort[]? Kept(float[] v, ushort[] indices)
+            {
+                var kept = new List<ushort>(indices.Length);
+                for (int k = 0; k + 2 < indices.Length; k += 3)
+                {
+                    int a = indices[k] * 3, b = indices[k + 1] * 3, c = indices[k + 2] * 3;
+                    if (!In((v[a] + v[b] + v[c]) / 3, (v[a + 2] + v[b + 2] + v[c + 2]) / 3)) kept.AddRange(indices.AsSpan(k, 3));
+                }
+                return kept.Count == indices.Length ? null : [.. kept];
+            }
+            for (int i = 0; i < roads.Junctions.Count; i++)
+            {
+                var j = roads.Junctions[i];
+                if (j.Layer == 0 && Kept(j.Vertices, j.Indices) is { } kept)
+                    roads.Junctions[i] = new RoadJunction { Class = j.Class, Layer = j.Layer, Vertices = kept.Length == 0 ? [] : j.Vertices, Indices = kept };
+            }
+            for (int i = roads.AreaProps.Count - 1; i >= 0; i--)
+            {
+                var a = roads.AreaProps[i];
+                if (Kept(a.Vertices, a.Indices) is not { } kept) continue;
+                if (kept.Length == 0) roads.AreaProps.RemoveAt(i);
+                else roads.AreaProps[i] = new RoadAreaProp { Type = a.Type, Variant = a.Variant, Flags = a.Flags, Height = a.Height, Vertices = a.Vertices, Indices = kept };
+            }
+            roads.Paint.RemoveAll(p => Enumerable.Range(0, p.Vertices.Length / 3).Any(k => In(p.Vertices[k * 3], p.Vertices[k * 3 + 2])));
+            roads.PointProps.RemoveAll(p => In(p.X, p.Z));
+            roads.LinearProps.RemoveAll(p => Enumerable.Range(0, p.PointCount).All(k => In(p.Points[k * 4], p.Points[k * 4 + 2])));
+        }
     }
 
     /// <summary>

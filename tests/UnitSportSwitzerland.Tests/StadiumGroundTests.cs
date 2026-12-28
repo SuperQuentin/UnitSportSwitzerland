@@ -91,6 +91,58 @@ public class StadiumGroundTests
         }
     }
 
+    /// <summary>A building filling a rectangle of the stadium frame: metres to it, 0 inside.</summary>
+    private static Func<Vector2, float> Block(float u0, float u1, float v0, float v1) => p =>
+        new Vector2(Math.Max(0, Math.Max(u0 - p.X, p.X - u1)), Math.Max(0, Math.Max(v0 - p.Y, p.Y - v1))).Length();
+
+    [Fact]
+    public void The_forecourt_stops_at_a_neighbouring_building()
+    {
+        // 2 m out from the facade east (u = 70)
+        var plan = new StadiumGround(Bowl(), Around(0), building: Block(72, 90, -20, 20));
+        for (float v = -18; v <= 18; v += 3) Assert.InRange(plan.Width(new Vector2(70, v)), StadiumGround.WidthMin, 2f);
+        Assert.Equal(StadiumGround.WidthMax, plan.Width(new Vector2(-70, 0)), 2);
+    }
+
+    [Fact]
+    public void A_gate_a_building_stands_before_is_closed()
+    {
+        // across the north gate's mouth (facade at v = -90)
+        var plan = new StadiumGround(Bowl(), Around(0), building: Block(-10, 10, -100, -90.5f));
+        Assert.Equal(StadiumGround.Access.Closed, plan.Gates.Single(g => g.Side == 0).Access);
+        Assert.Equal(StadiumGround.Access.Level, plan.Gates.Single(g => g.Side == 2).Access);
+    }
+
+    [Theory]
+    [InlineData(0f, StadiumGround.Access.Level)]
+    [InlineData(-3f, StadiumGround.Access.Steps)]
+    [InlineData(6f, StadiumGround.Access.Upper)]
+    [InlineData(14f, StadiumGround.Access.Closed)]
+    public void A_side_door_is_a_way_through_at_the_outside_height_or_wall(float h, StadiumGround.Access access)
+    {
+        var plan = new StadiumGround(Bowl() with { Doors = [(1, -3, 3)] }, Around(h));
+        var door = Assert.Single(plan.Doors);
+        Assert.Equal(access, door.Access);
+        if (!door.Split) return;
+        // its own half of the segment, the floor inside at the facade at the outside ground
+        Assert.Equal(0f, door.From);
+        if (access == StadiumGround.Access.Steps) Assert.Equal(h, plan.DoorFloor(door, 30), 2);
+    }
+
+    [Fact]
+    public void A_street_over_the_club_level_comes_in_onto_a_walkway()
+    {
+        var shape = Bowl() with { Walkways = [new(0, 13.9f, 20, 16.2f, 0.5f, 28)] };
+        var plan = new StadiumGround(shape, Around(14));
+        var gate = plan.Gates.Single(g => g.Side == 0);
+        Assert.Equal(StadiumGround.Access.Upper, gate.Access);
+        Assert.Equal(13.9f, gate.Target);
+        Assert.Equal(20f, gate.Deck);
+        // under a stand too low for a walker, none
+        var low = new StadiumGround(shape with { Walkways = [new(0, 13.9f, 20, 15f, 0f, 28)] }, Around(14));
+        Assert.True(float.IsNaN(low.Gates.Single(g => g.Side == 0).Deck));
+    }
+
     [Fact]
     public void Locate_gives_the_distance_out_from_the_rounded_front()
     {
