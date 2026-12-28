@@ -146,4 +146,5 @@ for s in "${ORDER[@]}"; do
 done
 # #3105: the merged solids told by the largest building in them (0 for a town would mean the record rule did not run)
 [ -f "$LOGS/C2.log" ] && say "C2: $(grep -o '[0-9]* told by a larger building in them' "$LOGS/C2.log" | awk '{n += $1} END {print n + 0}') solids told by a larger building in them ($(grep -c 'told by a larger building' "$LOGS/C2.log") lines)"
+[ -f "$LOGS/C2.log" ] && say "C2: $(grep -o '[0-9,]* kept old by a house from before 1919' "$LOGS/C2.log" | tr -d , | awk '{n += $1} END {print n + 0}') solids kept old by a house from before 1919 under them (#3151); place size: $(grep -o '[0-9,]* of [0-9,]* city cells under' "$LOGS/C2.log" | tr -d , | awk '{a += $1; b += $3} END {print a + 0 " of " b + 0}') city cells in small places read as villages (#3141)"
 say "ALL DONE${SHORT:+ (short)}: next, compare, check-release.sh and the other checks of the runbook, then swap.sh after the user's yes"
