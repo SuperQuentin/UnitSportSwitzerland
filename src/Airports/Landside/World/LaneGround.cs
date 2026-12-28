@@ -38,6 +38,7 @@ public static class LaneGround
         var copy = LeafRoads.Decode(LeafRoads.Encode(roads));
         copy.Profile = roads.Profile;
         LeafRecords.Map(copy, new Lay(leaf.Anchor, site.Frame(), lanes));
+        KerbRoads.WholeCaps(roads, copy);
         return copy;
     }
 
@@ -88,13 +89,13 @@ public static class LaneGround
         foreach (var p in kerbs.SelectMany(k => LandsideRules.Every(k.Line, 30)))
             for (int j = -2; j <= 2; j++)
                 for (int i = -2; i <= 2; i++) { var g = site.ToGeo(p + new SitePoint(i, j) * (reach / 2)); keys.Add(LeafFrames.LeafAt(g.Lat, g.Lon)); }
-        var places = TerminalPlace.Of(site);
+        var before = TerminalPlace.Streets(site);
         var plane = site.Frame();
         var (streets, meetings) = (new List<StreetGrades.Street>(), new List<StreetGrades.Meeting>());
         foreach (var key in keys.OrderBy(k => (k.Face, k.X, k.Y)))
         {
             if (leaves.RawRoadsOf(key) is not { } tile) continue;
-            foreach (var p in places) if (p.Street is { } street) tile = KerbRoads.Lowered(key, tile, p, street, leaves.RawRoadsOf);
+            foreach (var (place, street) in before) tile = KerbRoads.Lowered(key, tile, place, street, leaves.RawRoadsOf);
             foreach (var s in tile.Segments)
             {
                 if (s.Class > RoadClass.Square || s.Class is RoadClass.Railway or RoadClass.Path or RoadClass.Track || s.PointCount < 2) continue;

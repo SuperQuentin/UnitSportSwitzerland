@@ -97,6 +97,10 @@ public partial class AirRampShots : Node
         float r = Math.Clamp(seen.Reach, 12, 60);
         // the bridge is on the left: from the right and ahead, where the vehicles are
         _camera.GlobalPosition = seen.At + seen.Ahead * r * (_on == AirRamp.Sight.Push ? 0.95f : 0.75f) + side * r * 0.75f + Vector3.Up * r * 0.3f;
+        // something in between: from another side
+        if (_on >= AirRamp.Sight.Station)
+            for (int k = 1; k < 4 && me.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(_camera.GlobalPosition, seen.At + Vector3.Up * 4.2f)).Count > 0; k++)
+                _camera.GlobalPosition = seen.At + seen.Ahead * r * (k == 1 ? 0.75f : -0.75f) + side * r * (k == 3 ? 0.75f : -0.75f) + Vector3.Up * r * 0.3f;
         _camera.LookAt(seen.At + seen.Ahead * r * 0.15f + Vector3.Up * 1.5f, Vector3.Up);
         // from behind, to where the water goes
         if (_on == AirRamp.Sight.Wreck)
@@ -104,8 +108,16 @@ public partial class AirRampShots : Node
             _camera.GlobalPosition = seen.At - seen.Ahead * 6 + side * 17 + Vector3.Up * 6;
             _camera.LookAt(seen.At + seen.Ahead * 17 + Vector3.Up, Vector3.Up);
         }
+        // beside it, with the wing before it
+        if (_on == AirRamp.Sight.Ice)
+        {
+            _camera.GlobalPosition = seen.At - seen.Ahead * 1 + side * 16 + Vector3.Up * 5;
+            _camera.LookAt(seen.At + seen.Ahead * 6 + Vector3.Up * 3, Vector3.Up);
+        }
         _camera.MakeCurrent();
-        if (_since > (_on is AirRamp.Sight.Coming or AirRamp.Sight.TugHome or AirRamp.Sight.Bus or AirRamp.Sight.Engine ? 2.2 : 5)) Write(_on.Value.ToString().ToLowerInvariant(), seen.What, true);
+        // with one of its crackers in the air
+        if (_on == AirRamp.Sight.Birds && !(_since > 2 && AirTraffic.Clock - ramp.Cracked is > 0.4 and < 1.6)) return;
+        if (_since > (_on == AirRamp.Sight.Birds ? 2 : _on is AirRamp.Sight.Coming or AirRamp.Sight.TugHome or AirRamp.Sight.Bus or AirRamp.Sight.Engine ? 2.2 : 5)) Write(_on.Value.ToString().ToLowerInvariant(), seen.What, true);
     }
 
     /// <summary>The player onto a taxiway, where the guard asks them to leave; or a car that burns there. The guard comes once an aircraft has waited for them, or, where none passes, is called after a while.</summary>

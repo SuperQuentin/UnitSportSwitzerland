@@ -29,7 +29,7 @@ public static class KerbRoads
 
     /// <summary>A leaf's roads with those of this street brought down, a copy; the same tile where there are none.</summary>
     /// <param name="raw">A leaf's roads as the region has them.</param>
-    public static RoadTile Lowered(CubeKey leaf, RoadTile roads, TerminalPlace p, KerbGround street, Func<CubeKey, RoadTile?> raw)
+    public static RoadTile Lowered(CubeKey leaf, RoadTile roads, EnuFrame place, KerbGround street, Func<CubeKey, RoadTile?> raw)
     {
         var ways = new List<Way>();
         Gather(leaf, roads, own: true);
@@ -45,7 +45,8 @@ public static class KerbRoads
             var s = copy.Segments[i];
             copy.Segments[i] = new RoadSegment { Class = s.Class, Surface = s.Surface, Flags = s.Flags | RoadFlags.Bridge, Width = s.Width, Points = s.Points, Attributes = s.Attributes, Rail = s.Rail };
         }
-        if (low.Count > 0 || sunk.Count > 0) LeafRecords.Map(copy, new Settle(leaf.Anchor, p.Frame, street, low, sunk));
+        if (low.Count > 0 || sunk.Count > 0) LeafRecords.Map(copy, new Settle(leaf.Anchor, place, street, low, sunk));
+        WholeCaps(roads, copy);
         return copy;
 
         void Gather(CubeKey key, RoadTile tile, bool own)
@@ -57,11 +58,55 @@ public static class KerbRoads
                 bool near = false;
                 for (int i = 0; i < at.Length; i++)
                 {
-                    var (x, y, z) = p.Frame.ToLocal(key.Anchor.ToEcef(s.Points[i * 3], s.Points[i * 3 + 1], s.Points[i * 3 + 2]));
+                    var (x, y, z) = place.ToLocal(key.Anchor.ToEcef(s.Points[i * 3], s.Points[i * 3 + 1], s.Points[i * 3 + 2]));
                     at[i] = new Vector3((float)x, (float)y, (float)z);
                     near |= street.Governs(new Vector2(at[i].X, at[i].Z));
                 }
                 if (near) ways.Add(new Way(at, s.Width / 2, (s.Flags & RoadFlags.Bridge) != 0, (s.Flags & RoadFlags.Tunnel) != 0, own ? s : null));
+            }
+        }
+    }
+
+    /// <summary>
+    /// A junction comes down as one with a way laid lower across it (#3056): only its rim near the way did, and its middle stood over the
+    /// lane as a tent (Geneva's kerb, 5 m). What is unmoved in it takes the change of the nearest point that moved, with the paint on it;
+    /// but for the mouths of roads that keep their height.
+    /// </summary>
+    /// <param name="before">The tile as it was.</param>
+    /// <param name="after">Its copy, with the ways moved; changed in place.</param>
+    public static void WholeCaps(RoadTile before, RoadTile after)
+    {
+        const float moved = 0.05f;
+        for (int j = 0; j < after.Junctions.Count; j++)
+        {
+            var (was, now) = (before.Junctions[j].Vertices, after.Junctions[j].Vertices);
+            var down = new List<int>();
+            for (int k = 0; k + 2 < now.Length; k += 3) if (was[k + 1] - now[k + 1] > moved) down.Add(k);
+            if (down.Count == 0 || down.Count * 3 == now.Length) continue;
+            float Drop(float x, float z)
+            {
+                int near = down.MinBy(k => (was[k] - x) * (was[k] - x) + (was[k + 2] - z) * (was[k + 2] - z));
+                return was[near + 1] - now[near + 1];
+            }
+            // the ends of roads at this junction that stay up
+            var stay = new List<(float X, float Y, float Z, float Reach)>();
+            foreach (var s in after.Segments)
+            {
+                if (s.Class > RoadClass.Lane || s.PointCount < 2) continue;
+                foreach (int e in new[] { 0, (s.PointCount - 1) * 3 }) stay.Add((s.Points[e], s.Points[e + 1], s.Points[e + 2], s.Width / 2 + 1));
+            }
+            bool Stays(float x, float y, float z) => stay.Any(e => MathF.Abs(e.Y - y) < 0.3f && (e.X - x) * (e.X - x) + (e.Z - z) * (e.Z - z) < e.Reach * e.Reach);
+            var ring = new List<Vector2>();
+            for (int k = 0; k + 2 < was.Length; k += 3) ring.Add(new(was[k], was[k + 2]));
+            var (min, max, height) = (ring.Aggregate((a, b) => a.Min(b)), ring.Aggregate((a, b) => a.Max(b)), was[1]);
+            for (int k = 0; k + 2 < now.Length; k += 3)
+                if (was[k + 1] - now[k + 1] <= moved && !Stays(was[k], was[k + 1], was[k + 2])) now[k + 1] = was[k + 1] - Drop(was[k], was[k + 2]);
+            for (int i = 0; i < after.Paint.Count; i++)
+            {
+                var (old, v) = (before.Paint[i].Vertices, after.Paint[i].Vertices);
+                for (int k = 0; k + 2 < v.Length; k += 3)
+                    if (old[k] >= min.X && old[k] <= max.X && old[k + 2] >= min.Y && old[k + 2] <= max.Y && Math.Abs(old[k + 1] - height) < Same
+                        && old[k + 1] - v[k + 1] <= moved && !Stays(old[k], old[k + 1], old[k + 2])) v[k + 1] = old[k + 1] - Drop(old[k], old[k + 2]);
             }
         }
     }

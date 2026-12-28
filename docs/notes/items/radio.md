@@ -64,6 +64,10 @@
   **Closing** (#392, `core/input-conventions`): Esc / B, the key that opened it (E for a world or
   church radio, unless a text box has focus; Use from the pad for the held one, R for the car), or a
   click outside the panel.
+- **Song badges (#3126)**: a CD row has lyrics (with its version, amber with an arrow when older than this build's),
+  dance and lips icons before its details, each crossed out when absent; the words are in the row's tooltip.
+  `Ui/SongBadges` (the control) and `Ui/SongBadgeFacts` (pure: states and words; a share is of the song, as the desk's
+  Tracking tab). `--radiopanelcheck` shows made-up rows (`RadioUi.ShowSamples`) for every state.
 - **Modes (`RadioMode`, `RadioQueue`)**: Play once / Repeat this CD / Play the list (shared by id,
   then mine by title) / Shuffle. Applied by **whoever owns the play state**: the server for a world
   radio (`RadioBody.Mode`, a 5th property on the `State` synchronizer; `RadioManager.Queue`:

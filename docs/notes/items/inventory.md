@@ -25,7 +25,8 @@
   draw (`Inventory.Holstered`: the selection stays, `HeldId` reads `None`, so the hand is empty to every user and the
   replicated `HeldItemId` is 0; Use draws and uses at once, Aim draws, any slot pick draws; **auto holster** after
   `ItemController.AutoHolsterSeconds` (8 s) idle, `GameSettings.AutoHolster`, never while aiming, scoped, photo, mid-use,
-  a throw, a fishing cast, a phone or in a match, and **no item type is exempt** (a detector, hammer, rod, readout or build tool goes away too;
+  a throw, a fishing cast, a phone or in a match; **the hammer is exempt** from this and from the sprint rule below (#3092: walking about for a
+  spot is using it), no other item type is (a detector, rod, readout or build gadget goes away too;
   `GameSettings.AutoHolster` off in a long-running check). **A new sprint start** (`FootPlayer.SprintIntent`: Shift, pad L3 or a
   `WalkControls` Run, on foot on the ground) holsters at once under the same state exemptions; it never draws back by itself, Use/Aim/slot
   pick draws, and only the next sprint start holsters again.

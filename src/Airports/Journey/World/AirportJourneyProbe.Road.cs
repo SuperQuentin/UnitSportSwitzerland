@@ -20,6 +20,8 @@ public partial class AirportJourneyProbe
     /// <summary>The road signs lead to the car park itself; else to the kerb.</summary>
     private bool _signedPark;
     private List<SitePoint> _drive = [];
+    /// <summary>How high the road is at each point of <see cref="_drive"/>, over the airport's plane.</summary>
+    private double[] _driveUp = [];
     private AccessWalk? _walk;
 
     private LandsideReady Street => LandsideStore.Of(_place, Plan)!;
@@ -78,6 +80,7 @@ public partial class AirportJourneyProbe
         if (road.Why.Length > 0) return false;
         _road = road;
         _drive = SignedRoad.Driven(road.Line, Lane);
+        _driveUp = await Task.Run(() => RoadUp(_drive, roadsOf));
         GD.Print(F($"{Log} in from {road.Line[0]}, {SiteGeometry.Length(road.Line):0} m past {road.Signs.Count} signs"));
         Me!.DebugLaunch(World(_drive[0], 1.5f), Vector3.Zero);
         await Until(() => Me.Terrain?.TryGetSurface(Me.GlobalPosition, out _) == true, 120);
@@ -91,6 +94,59 @@ public partial class AirportJourneyProbe
         return rides;
     }
 
+    /// <summary>
+    /// The heights of a line on the roads, from their own data: the ground is loaded only round the car, and a route with a cliff where that
+    /// ends is braked for; over a bridge the ground is not the road.
+    /// </summary>
+    private double[] RoadUp(List<SitePoint> line, Func<CubeKey, RoadTile?> roadsOf)
+    {
+        var plane = Site.Frame();
+        var keys = new HashSet<CubeKey>();
+        foreach (var p in line.Where((_, i) => i % 5 == 0)) { var g = Site.ToGeo(p); keys.Add(Terrain.Leaves.LeafFrames.LeafAt(g.Lat, g.Lon)); }
+        var legs = new List<(SitePoint A, SitePoint B, double UpA, double UpB)>();
+        foreach (var key in keys)
+            foreach (var s in roadsOf(key)?.Segments ?? [])
+            {
+                if (s.Class > RoadClass.Square || s.Class is RoadClass.Railway or RoadClass.Path or RoadClass.Track) continue;
+                (SitePoint At, double Up)? last = null;
+                for (int i = 0; i < s.PointCount; i++)
+                {
+                    var (x, y, z) = plane.ToLocal(key.Anchor.ToEcef(s.Points[3 * i], s.Points[3 * i + 1], s.Points[3 * i + 2]));
+                    var at = new SitePoint(x, -z);
+                    if (last is var (from, up)) legs.Add((from, at, up, y));
+                    last = (at, y);
+                }
+            }
+        var ups = new double[line.Count];
+        for (int i = 0; i < line.Count; i++)
+        {
+            ups[i] = double.NaN;
+            var (p, best) = (line[i], 6.0);
+            var d = line[Math.Min(line.Count - 1, i + 1)] - line[Math.Max(0, i - 1)];
+            double was = i > 0 ? ups[i - 1] : double.NaN;
+            foreach (var l in legs)
+            {
+                if (Math.Min(l.A.X, l.B.X) > p.X + 6 || Math.Max(l.A.X, l.B.X) < p.X - 6 || Math.Min(l.A.Y, l.B.Y) > p.Y + 6 || Math.Max(l.A.Y, l.B.Y) < p.Y - 6) continue;
+                var (on, t) = SiteGeometry.Project(p, l.A, l.B);
+                double up = l.UpA + (l.UpB - l.UpA) * Math.Clamp(t, 0, 1), far = on.DistanceTo(p);
+                // the road one is on: along it, and not the one over or under it
+                var way = l.B - l.A;
+                if (way.Length > 0.1 && d.Length > 0.1 && Math.Abs(SiteGeometry.Dot(way, d)) < 0.8 * way.Length * d.Length) far += 3;
+                if (!double.IsNaN(was)) far += Math.Max(0, Math.Abs(up - was) - 0.5) * 3;
+                if (far < best) (best, ups[i]) = (far, up);
+            }
+        }
+        // (a junction's middle has no road line: from the one before it to the one after)
+        for (int i = 0, had = -1; i <= ups.Length; i++)
+        {
+            if (i < ups.Length && double.IsNaN(ups[i])) continue;
+            for (int k = had + 1; k < i; k++)
+                ups[k] = had < 0 ? i < ups.Length ? ups[i] : 0 : i == ups.Length ? ups[had] : ups[had] + (ups[i] - ups[had]) * (k - had) / (i - had);
+            had = i;
+        }
+        return ups;
+    }
+
     private void Face(Vector3 to)
     {
         var d = to - Me!.GlobalPosition;
@@ -99,15 +155,17 @@ public partial class AirportJourneyProbe
 
     private async Task<string?> DriveIn(JourneyPart part)
     {
-        var route = RaceRoute.FromPoints(_drive.ConvertAll(p => World(p)), Enumerable.Repeat(3.6f, _drive.Count).ToList(), RoadClass.Road, Me!.Origin!.Frame);
+        var plane = Site.Frame();
+        var route = RaceRoute.FromPoints([.. _drive.Select((p, i) => Me!.Origin!.ToWorld(GlobalPos.FromEcef(plane.ToEcef(p.X, _driveUp[i], -p.Y))))], Enumerable.Repeat(3.6f, _drive.Count).ToList(), RoadClass.Road, Me!.Origin!.Frame);
         if (AutoPilot.For(route, Me) is not { } pilot) return "nobody can drive this car";
         pilot.MaxSpeed = Fast;
         Me.RideControls = () => pilot.Drive((float)Me.GetPhysicsProcessDeltaTime(), true, []);
         var first = _road!.Signs.OrderBy(s => KerbPlan.Project(_road.Line, s.OnRoad, out _)).FirstOrDefault();
-        double nearest = double.MaxValue, since = GameClock.Now, left = 0;
+        double nearest = double.MaxValue, since = GameClock.Now, left = 0, at = 0;
         bool Stands()
         {
-            left = SiteGeometry.Length(_drive) - KerbPlan.Project(_drive, Here, out _);
+            at = SignedRoad.Ahead(_drive, Here, at);
+            left = SiteGeometry.Length(_drive) - at;
             if (left < nearest - 1) (nearest, since) = (left, GameClock.Now);
             return GameClock.Now - since > 12;
         }

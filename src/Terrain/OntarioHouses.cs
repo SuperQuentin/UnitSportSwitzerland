@@ -156,7 +156,7 @@ public static class OntarioHouses
             OntarioStyle.RanchBungalow => Of(RanchBrick),
             OntarioStyle.ModernHouse => r < 0.5f ? Of(Siding) : Of(RanchBrick),
             OntarioStyle.BrickBlock => r < 0.7f ? Of(RedBrick) : Of(BuffBrick),
-            // the shader lays brick on a slab or apartment tower whose colour is warm (ont_brick_tower: linear red over
+            // the shader lays brick on a slab or apartment tower whose colour is warm (ont_warm_brick: linear red over
             // 2.45 x its blue; the brick palette is 2.8 and up, the precast 2.1 and under), concrete else
             OntarioStyle.OfficeSlab => r < 0.75f ? Of(Precast) : Of(TowerBrick),
             OntarioStyle.ApartmentTower => r < 0.45f ? Of(Precast) : Of(TowerBrick),

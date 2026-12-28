@@ -44,6 +44,7 @@ public static class AirportSites
                 if (!all.Any(a => a.Code == site.Code)) all.Add(Airports.Terminal.TerminalFit.Settle(site));
         if (CmdArgs.Has("--airportdock")) for (int i = 0; i < all.Count; i++) all[i] = Airports.Terminal.ShuttleProbe.WithDock(all[i]);
         if (CmdArgs.Has("--airportbuses")) for (int i = 0; i < all.Count; i++) all[i] = Airports.Passenger.ApronBusProbe.ByBus(all[i]);
+        if (CmdArgs.Has("--airportfoot")) for (int i = 0; i < all.Count; i++) all[i] = Airports.Passenger.ApronBusProbe.ByFoot(all[i]);
         // a fixture world is its course alone
         if (Systems.FixtureCourse == null)
         {

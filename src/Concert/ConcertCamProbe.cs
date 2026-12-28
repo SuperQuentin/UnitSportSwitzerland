@@ -33,7 +33,11 @@ public partial class ConcertCamProbe : Node
         Name = "ConcertCamProbe";
     }
 
-    public override void _Ready() => _ = Run();
+    public override void _Ready()
+    {
+        ConcertCameras.EveryFrame = true;   // pictures are read a few frames on (#3115)
+        _ = Run();
+    }
 
     private async Task Wait(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
 

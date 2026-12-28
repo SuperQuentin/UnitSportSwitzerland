@@ -58,7 +58,7 @@ Before, a block of flats was planned as one big house round a single stair core.
   read), `LiftPlan` (cabin rectangle, door side, floors served, the call button and panel
   positions), `InnerDoorPlan` (a flat's front door: floor, hall room, side, centre, `Locked`).
   New rooms `Elevator CarPark TechRoom Corridor`, pieces `Pillar StorageCage Mailboxes BikeRack`.
-  Plan version 17 (#501 took 16); 18 with #571 (half flights, landings, daylight); 19 went to #531 (loading bays); 20 with #576 (one door, wider corridors); 21 with #577 (wings); 23 with #558 (the garage ramp); 24 with #694 (ramp first); 25 with #694 (a studio's kitchenette).
+  Plan version 17 (#501 took 16); 18 with #571 (half flights, landings, daylight); 19 went to #531 (loading bays); 20 with #576 (one door, wider corridors); 21 with #577 (wings); 23 with #558 (the garage ramp); 24 with #694 (ramp first); 25 with #694 (a studio's kitchenette); 49 and 50 with #3128 (WC and bathroom sizes, storeys of 2.7 m).
 - **Validator**: reachability now runs from every street doorway through doorways, up and down
   every flight and along every elevator, over the whole building (a block's upper floors are
   stairwells that never meet); a hole must cover its flight; each elevator has a cabin with a
@@ -90,6 +90,18 @@ A Swiss *Treppenhaus*, not the house stair the first version reused.
   flats open off the front landing only, and it has no back flats, corridors or car-park strip.
 - **Walking** is the ramp collision of each flight (one tread before its first step to its top),
   the half landing slab and the open shaft. `--stairwalkcheck` proves it on every block.
+
+## WC and bathroom sizes (#3128)
+
+- At most `MaxWc` 3 m2 and `MaxBathroom` 8 m2 where the shape allows. `Strip` takes the strip's other side (`depth`)
+  and stops a wet slice there, never under its `StripMin` or `DoorSlice` (1.22 m: a shorter one gets no door,
+  so `Reachable` rejects the whole layout and flats turn into studios). The rest goes to the other items; where every
+  item is capped, to a box room.
+- `Niches`: a wet room still too deep for its width keeps the far end; the part by a hall is a niche of that hall.
+- A layout with smaller wet rooms may win (`Oversize`, at most 8, under a dark bedroom's 12), only among the real
+  layouts with at least as many bedrooms. `Score` does not judge the shape of a WC, bathroom or box room.
+- `Daylight` swaps a dark room with one that will not be over its largest in the dark spot first; a window wins.
+- Measured on 659 real blocks: WC median 10.5 to 3.0 m2, bathroom 12.1 to 8.0 m2.
 
 ## Daylight (#571)
 

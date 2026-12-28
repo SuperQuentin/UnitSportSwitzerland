@@ -18,6 +18,9 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 - **Ground** (`AccessGround`): a raster of square metres saying what each is to somebody on foot. Costs are whole numbers, so
   the ways are the same on every machine. A carriageway is dear: it is crossed square, not walked along. Beside something solid
   costs three times as much.
+- **A stop behind the fence is no way in** (`StreetReach`, #3134): Zurich maps its shuttles between the piers and the bus stands of its gates as stops, and its airside
+  service roads as main roads, with nothing that says closed. But they are a network of their own: a stop counts only where the street nearest to it is joined, road end to
+  road, to one by a kerb or a car park (a tunnel under the front is not at it); a bus or taxi with no street within 40 m is inside. The ground searched stays as wide as with them. A stop on the public network that no way on foot reaches is still a fault. `LandsidePlan.PlacesOf` without roads gives every stop; the site keeps them all.
 - **Whatever collides blocks a walk** (`SolidGround`, #2937): every upright face from a step (0.2 m) to 1.8 m over the ground, from the same
   builders a leaf's collision is made of (`LandsideReader.Solid`: walls, fences, rails, signs, shelters, lamp posts, street trees, clutter).
   Kerbs lie under that band, bridges over it; a sidewalk's side where the ground beside it lies 0.3 m lower does not, a body stops there.
@@ -36,6 +39,10 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   with a few centimetres of the data that is more than a foot climbs (0.19 m).
 - **No sign within 12 m after a tight turn** (`AccessRoutes.SwingOut`): a car swings wide there and hit the post. For a
   destination that would have no signs otherwise it stands there 1.5 m further off. A sign further up the same way counts; it is not put again for the next way in.
+- **Car park bays** (`AccessBay`, #3076): the tiles' own bay list, not a street's kerbside bays. A metre beside a bay costs a little more than
+  the middle of an aisle, along or askew in one five times as much: a way keeps to the aisles and leads through a row square and in the middle
+  of a bay, never a disabled one. It starts in an aisle; posts stand where the bays begin. A car is left out only when it stands itself in the
+  way (`ClearGround`, its own sides), so the row beside it stays full. `AccessWalks.OverBays` measures it, in the tests and in `--landsideplans`.
 - **A parking house is left at its wall** (`AccessPlace.Edge`) when its middle is over 40 m from anything one can walk on.
 - **One number a car park at the whole airport** (`LandsidePlan.CarParksOf`), the same on fingerposts and road signs; "Parking 3" is P3.
 - **Kerb** (`KerbPlan`): mapped bus stops and taxi ranks first, then a drop-off by the doors and taxis after it, clear of the
