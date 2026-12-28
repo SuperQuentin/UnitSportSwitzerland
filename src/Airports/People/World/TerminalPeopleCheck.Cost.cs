@@ -16,7 +16,7 @@ public partial class TerminalPeopleCheck
         private readonly List<(double Wall, double Own, (double Plan, double Select, double Draw) Parts, (double Place, double Pose, double Fill) Drawing, int Collections, int Frame)> _all = [];
         private int _collected = GC.CollectionCount(0);
 
-        public void Add(double wall, double own, (double, double, double) parts, (double, double, double) drawing)
+        public void Add(double wall, double own, (double, double, double) parts, (double, double, double) drawing = default)
         {
             int now = GC.CollectionCount(0);
             _all.Add((wall, own, parts, drawing, now - _collected, _all.Count));
