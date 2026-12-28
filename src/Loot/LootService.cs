@@ -135,9 +135,14 @@ public partial class LootService : Node
 
     private static readonly Func<YardStock, bool> MovedYard = c => Moved(c);
 
-    /// <summary>The bank's teller desk the player is facing, if any (#213).</summary>
+    /// <summary>
+    /// The bank counter the player is facing, if any (#213): a teller desk or a cash machine of a plan that has a teller
+    /// desk (#3301), a bank's or a block's with a bank unit.
+    /// </summary>
     public static int NearestCounter(FootPlayer p, InteriorLayout layout, InteriorNode node) =>
-        layout.IsBank ? NearestOf(p, layout, node, t => t == FurnitureType.TellerDesk) : -1;
+        layout.HasTeller() ? NearestOf(p, layout, node, IsBankCounter) : -1;
+
+    private static readonly Func<FurnitureType, bool> IsBankCounter = t => t is FurnitureType.TellerDesk or FurnitureType.CashMachine;
 
     /// <summary>
     /// The nearest wanted piece within <paramref name="reach"/> on the player's floor, as an index into
@@ -465,7 +470,7 @@ public partial class LootService : Node
     {
         if (!Online) return true;
         if (InteriorManager.Instance is not { } interiors || interiors.SpaceOf(peer) is not { Length: > 0 } key) return false;
-        return await LayoutFor(peer, key) is { IsBank: true };
+        return await LayoutFor(peer, key) is { } layout && layout.HasTeller();
     }
 
     public override void _Process(double delta)

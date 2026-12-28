@@ -6,15 +6,17 @@
   every client's `DoorSpot.Bank` agree without sending anything.
 - **Sign**: `Interiors/BankSigns` (client, drawn to 200 m, #553) puts a blue plate with a gold "BANK" `Label3D` over each
   bank door, from `ChunkManager.TileFurnished`, parented to the tile node.
-- **Plan**: ground floor `BankProgram`: banking hall at the street end, vault behind it on the
-  same side (so it opens off the hall), office and WC on the other side (or in front of the hall when
-  there is only one side). Upper floors are offices. `InteriorGenerator.Counter` guarantees a
+- **Plan**: one of three ground floors (#3301, `terrain/commerce-layouts`): counter hall, advice bank,
+  village agency. `BankProgram`: banking hall at the street end, vault behind it on the
+  same side (so it opens off the hall), advice rooms and WC on the other side (or in front of the hall when
+  there is only one side). Cash machines in the lobby. Upper floors are offices. `InteriorGenerator.Counter` guarantees a
   `TellerDesk` (shorter desks, then any ground-floor room). The vault holds up to six
   `VaultSafe`s and a crate of coin rolls.
 - **Money moves only at the counter**: the inventory has no claim button any more. E at the teller
-  desk (`LootService.NearestCounter`) opens `Items/BankCounterUi`: deposit all cash, withdraw
+  desk or a cash machine (`LootService.NearestCounter`) opens `Items/BankCounterUi`: deposit all cash, withdraw
   20/50/100/500/all. `Bank.Withdraw` is new (RPC `RequestWithdraw`, no overdraft). The server asks
-  `Bank.InBank` (`LootService.InBank`: the peer's interior space is a bank plan) before every
+  `Bank.InBank` (`LootService.InBank`: the peer's interior space is a plan with a `TellerDesk`: a bank, or a
+  block with a bank unit, the whole building) before every
   deposit and withdrawal; a refused one answers 0 and the pocket is untouched. Offline: no check.
 - **Vault safe**: a locked container (`LootTables.IsLocked`), 4-tumbler dial with a narrow window
   (0.8), then a **Simon panel** (`Loot/SimonUi`, `NeedsSimon`): four pads (1-4, arrows/d-pad,

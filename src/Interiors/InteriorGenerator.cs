@@ -134,7 +134,11 @@ public static partial class InteriorGenerator
 
         // a building holding a restaurant or a bar (#1242) is that, not one of the banks the dice make up
         bool bank = BuildingFootprint.IsBank(fp) && dining is not { Count: > 0 };
-        if (bank) layout.Type = BuildingType.Bank;
+        if (bank)
+        {
+            layout.Type = BuildingType.Bank;
+            layout.BankStyle = BankStyleOf(layout.Key, fp.Width * fp.Depth);
+        }
         layout.Shop = BuildingFootprint.ShopOf(fp, rural);
 
         // An industrial site (#497) or an IKEA (#501) plans its own hall, so none of the house
@@ -152,6 +156,7 @@ public static partial class InteriorGenerator
             foreach (var (piece, _) in extra) piece.Type = RoomType.Corridor;
             DiningUnits(layout, fp, dining);
             FrontWindows(layout, fp);
+            ShopKinds(layout, fp);
             Furnish(layout, rng);
             foreach (var (piece, t) in extra) piece.Type = t;
             return layout;
@@ -225,6 +230,7 @@ public static partial class InteriorGenerator
         FitRooms(layout, fp, outline);
         _onCore = onCore;
         FrontWindows(layout, fp);
+        ShopKinds(layout, fp);
 
         Furnish(layout, rng);
         return layout;
@@ -675,7 +681,7 @@ public static partial class InteriorGenerator
             if (residential || level < 0 || bank && level == 0)
             {
                 var program = level < 0 ? CellarProgram(apartment, sideArea, rng)
-                    : bank ? BankProgram(sideArea)
+                    : bank ? BankProgram(sideArea, l.BankStyle)
                     : HouseProgram(level, above, sideArea, rng);
                 // hand each side a share of the program by area, biggest rooms first
                 var shares = sides.Select(_ => new List<Item>()).ToList();
@@ -774,15 +780,6 @@ public static partial class InteriorGenerator
         }
         int n = Math.Clamp((int)MathF.Round(area / 22f), 1, extras.Count);
         p.AddRange(extras.Take(n));
-        return p;
-    }
-
-    /// <summary>A bank's ground floor: the banking hall at the street, the advisers' office, the vault at the back.</summary>
-    private static List<Item> BankProgram(float area)
-    {
-        var p = new List<Item> { new(RoomType.BankHall, 5f), new(RoomType.Vault, 1.8f) };
-        if (area > 60) p.Add(new Item(RoomType.Office, 1.6f));
-        if (area > 90) p.Add(new Item(RoomType.WC, 0.6f));
         return p;
     }
 
@@ -1547,6 +1544,9 @@ public static partial class InteriorGenerator
                         TryPlace(l, f, r, p, placed, blocked, rng);
                     continue;
                 }
+                // a shop by its kind, a bank's ground floor by its layout (#3301)
+                if (r.Type == RoomType.Shop && r.Front != ShopFrontKind.None) { ShopLayout(l, f, r, placed, blocked, rng); continue; }
+                if (f == l.Below && BankLayout(l, f, r, placed, blocked, rng)) continue;
                 if (r.Type == RoomType.Nave) { Pews(l, f, r, placed, blocked); continue; }
                 if (r.Type == RoomType.Classroom) Desks(l, f, r, placed, blocked);
                 if (r.Type == RoomType.Vault) { Vault(l, f, r, placed, blocked, rng); continue; }
@@ -1602,7 +1602,9 @@ public static partial class InteriorGenerator
     {
         if (l.Furniture.Any(f => f.Type == FurnitureType.ShopCounter && f.Floor == l.Below)) return;
         var ground = rooms.Where(x => x.Floor == l.Below)
-            .OrderByDescending(x => x.Room.Type is RoomType.Shop or RoomType.Garage).ThenByDescending(x => x.Room.Area).ToList();
+            // never in a bank agency's room (#3301) while another will do
+            .OrderByDescending(x => x.Room.Front != ShopFrontKind.Bank)
+            .ThenByDescending(x => x.Room.Type is RoomType.Shop or RoomType.Garage).ThenByDescending(x => x.Room.Area).ToList();
         foreach (float width in new[] { 2.0f, 1.5f, 1.1f })
             foreach (var c in ground)
                 foreach (bool wall in new[] { true, false })
@@ -1626,6 +1628,8 @@ public static partial class InteriorGenerator
             int before = l.Furniture.Count;
             TryPlace(l, f, r, VaultSafePiece, placed, blocked, rng);
             if (l.Furniture.Count == before) break;
+            // the next one never stands where this one is cracked from (#3301)
+            blocked.Add(UseSpot(l.Furniture[^1], 0.8f));
         }
         TryPlace(l, f, r, new Piece(FurnitureType.Crate, 0.7f, 0.5f, 0.5f, true), placed, blocked, rng);
     }

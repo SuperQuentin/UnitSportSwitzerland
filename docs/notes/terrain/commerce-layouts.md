@@ -70,3 +70,24 @@ A unit whose front is `ShopFrontKind.Bank` is a village agency in one room: no v
 | Kiosk, Souvenir, Toys, Books | till right by the door, magazine or card racks; books: bookcases round the walls, a table of new ones, an armchair |
 | Hairdresser, Beauty | chairs at mirrors along one wall, basins at the back, waiting chairs at the front |
 | Florist, Post, Travel, Laundry | buckets on steps; counters with a parcel shelf; two advice desks; machines along a wall |
+
+## What was built (plan version 56)
+
+- **Code**: `InteriorGenerator.Bank` (the three layouts, chosen once in `Generate` and kept as `InteriorLayout.BankStyle`),
+  `InteriorGenerator.Shops` (`ShopLayout`, a `Laying` frame: wall runs, rows, grids, the served counter, the till),
+  `InteriorMeshBuilder.Commerce` (the pieces). `RoomPlan.Front` says a shop room's kind: its own door's front, else the
+  building's, else what it sells. A unit with no front keeps the old pieces. A gun shop has its counter in front of the
+  locked racks.
+- **Counter**: one `ShopCounter` and one `TellerDesk` type. A counter 1.5 m deep holds the 0.9 m staff strip; its look
+  follows the room: glass case with bread shelves or a meat rail, the pharmacy's Sichtwahl, else a till. So there is no
+  separate serving counter or medicine wall piece. The teller desk has glass only when it is higher than 1.12 m.
+- **Windows**: shelving under a window is built 1 m high, other tall pieces stand elsewhere or are left out; a narrow
+  deep unit entered through its long side is laid out from its end.
+- **Money**: in any plan with a `TellerDesk`, E at a `TellerDesk` or a `CashMachine` opens the bank counter, and the
+  server lets that whole building deposit and withdraw (`InteriorLayout.HasTeller`).
+- **Loot**: a `Gondola` is searched as a rack, a `ChilledCabinet` as a fridge.
+- **Not built**: a second till in a grocery (one counter per room), the pharmacy's scale, the advice rooms' glass wall,
+  a cutting machine (a workbench stands for it). A furniture shop (Interior) has settees and tables, not tall aisles.
+  Hairdresser and beauty salon share one plan, so do sports shop and rental.
+- **Check**: `--commercecheck` (quick, no world): every front at nine sizes and the three bank layouts; SVG plans in
+  `test_output/commerce/`. Whole rooms in the model viewer: `--models,<dir> --modelsonly "Shop - "` or `"Bank - "`.

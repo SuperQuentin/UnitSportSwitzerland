@@ -365,6 +365,11 @@ src/Interiors/InteriorMeshBuilder.Dining quick --diningcheck --systems ui
 src/Interiors/DiningProbe   quick  --diningcheck --systems ui
 src/Interiors/InteriorGenerator.Apartments quick --diningcheck --systems ui
 src/Interiors/Venues        quick  --diningcheck --systems ui
+# #3301: the bank layouts and a layout per kind of shop: one counter per shop room, nothing in a doorway, a walker's way
+src/Interiors/InteriorGenerator.Bank  quick --commercecheck --systems ui
+src/Interiors/InteriorGenerator.Shops quick --commercecheck --systems ui
+src/Interiors/InteriorMeshBuilder.Commerce quick --commercecheck --systems ui
+src/Interiors/CommerceProbe quick  --commercecheck --systems ui
 # #1244: venue music on the radio relay
 src/Interiors/VenueMusic    quick  --venuecheck --systems ui
 src/Audio/Live/VenueMusicSource quick --venuecheck --systems ui
