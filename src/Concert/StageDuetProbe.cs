@@ -480,7 +480,9 @@ public partial class StageDuetProbe : Node
             // the figure is placed at a frame's start and read at its end, so the walk of a long frame shows in the next one, a short one:
             // what counts is how far past a brisk walk over the two they are
             float past = moved - 2f * (real + frameBefore);
+            float was = frameBefore;
             frameBefore = real;
+            if (past > 0.3f) Log($"the lead moved {F(moved)} m in a frame of {F(real)} s after one of {F(was)} s, at beat {F((float)artists.DuetBeat)}, partner {artists.Partner != 0}, speed {F(artists.LeadState.Speed)}");
             if (past > worstStep) (worstStep, stepFrame) = (past, real);
         }
         Vector3 last = figure.Position;
