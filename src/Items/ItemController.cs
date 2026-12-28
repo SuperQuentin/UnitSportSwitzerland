@@ -869,7 +869,11 @@ public partial class ItemController : Node
 
             case ItemUse.Box:
                 if (slot != _inventory.Selected) _ui.Toast("Put the box in your hand to get under it.");
-                else if (player.ToggleBox() is { } noBox) _ui.Toast(noBox);
+                else
+                {
+                    DrawHeld(player);   // from a holstered slot too, else the frame after takes it off again
+                    if (player.ToggleBox() is { } noBox) _ui.Toast(noBox);
+                }
                 break;
 
             case ItemUse.Fish:

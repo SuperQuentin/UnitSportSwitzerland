@@ -311,7 +311,7 @@ public partial class FootPlayer
         SeatIndex = seat;
         _host = null;
         // under a friend's cardboard box (#3294): published as one's own box, drawn as its second pair of shoes
-        if (Host?.InBox == true) { DropBox(); PoseKind = PoseBox; Anim = Vector4.Zero; BodyPose = Transform3D.Identity; }
+        if (Host is { InBox: true } box) { DropBox(); PoseKind = PoseBox; Anim = Vector4.Zero; BodyPose = Transform3D.Identity; _viewYaw = box.GlobalRotation.Y; }   // looking out of the slot
         // after the host's copy has moved this frame: the seat and the lens go where the vehicle is now
         ProcessPriority = 10;
         _body.Disabled = true;

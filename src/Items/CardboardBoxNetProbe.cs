@@ -44,7 +44,7 @@ public partial class CardboardBoxNetProbe : ChatProbe
         me.LookYaw = -Mathf.Pi / 2;   // walks along +X, across B's view
         await Seconds(0.3);
         _items.UseSlot(me, 0);
-        Expect(await Until(() => me.InBox, 3), "A got under its box");
+        Expect(await Until(() => me.InBox, 3), $"A got under its box (held {_items.Inventory.HeldId}, {me.PoseKind}, floor {me.IsOnFloor()}, {me.EnterBox() ?? "enters"})");
         Say("in");
         if (!await Heard("B", "sees", 30)) { Fail("B never saw the box"); return; }
 
