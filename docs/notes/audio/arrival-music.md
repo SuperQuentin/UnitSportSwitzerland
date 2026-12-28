@@ -13,7 +13,7 @@ affair: no RPC, no key, no item. Bots: n/a.
   clearly above the eyes) with five of seven directions over 100 degrees ahead falling 8 m at 150 m and 25 m at
   400 m, and nothing over eye level at 800 m. 22 heights of the loaded ground a second, only while an effort is made.
 - Title: the nearest pass, summit, tower or viewpoint within 150 m and 40 m of height, and its height; without one,
-  the height alone. 7 s, bottom third, above the hotbar.
+  the height alone. 7 s, top centre under the compass, above the stamp toast.
 - Silent, or fading out over 3 s: a radio, car stereo, concert, venue or film heard (`MusicFocus.Focus`), a fight
   (`InCombat`), a match, indoors, a vehicle, a cutscene, the setting off. A silenced arrival is not used up.
 - Setting "Arrival music" (Audio tab, on), at the Music slider's level (bus `Music`).

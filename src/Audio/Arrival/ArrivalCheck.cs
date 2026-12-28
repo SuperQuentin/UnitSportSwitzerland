@@ -70,6 +70,10 @@ public partial class ArrivalCheck : ChatProbe
         {
             await Seconds(2.5);
             GD.Print($"{Log} shot {Shot("title")}");
+            // the longer title, with a place's name, to look at
+            music.ShowWords("Col du Grand-Saint-Bernard", "2 469 m");
+            await Seconds(1.5);
+            GD.Print($"{Log} shot {Shot("title_named")}");
         }
 
         await WalkTo(foot + 200);
@@ -79,7 +83,8 @@ public partial class ArrivalCheck : ChatProbe
 
         music.Trigger.ForgetCooldown();
         await Jump(foot);
-        Expect(await Until(() => !music.Sounding, 6), "far from it, the piece is over");
+        music.Teleported();   // what the Teleporter's event calls
+        Expect(await Until(() => !music.Sounding, 6), "a teleport: the piece fades out");
         await Seconds(2);
         await Jump(top - 120);
         await Seconds(2);

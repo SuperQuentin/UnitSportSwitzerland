@@ -70,9 +70,10 @@ public partial class ArrivalMusic : Node
         var layer = new CanvasLayer { Name = "ArrivalTitle", Layer = 8 };
         AddChild(layer);
         _title = new CenterContainer { Theme = UiTheme.Get(), MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
-        _title.SetAnchorsPreset(Control.LayoutPreset.BottomWide);
-        _title.OffsetTop = -264f;
-        _title.OffsetBottom = -168f;
+        // under the compass and above the stamp toast (168 px), clear of the middle where one looks and builds
+        _title.SetAnchorsPreset(Control.LayoutPreset.TopWide);
+        _title.OffsetTop = 84f;
+        _title.OffsetBottom = 156f;
         layer.AddChild(_title);
         var col = UiKit.VBox(4);
         col.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -197,10 +198,7 @@ public partial class ArrivalMusic : Node
             (_level, _stopping) = (0, false);
             _speaker.VolumeDb = -60f;
             _speaker.Play();
-            _name.Text = _words.Name;
-            _name.Visible = _words.Name.Length > 0;
-            _height.Text = _words.Height;
-            _titleUntil = GameClock.Now + TitleS;
+            ShowWords(_words.Name, _words.Height);
             return;
         }
         _level = Mathf.MoveToward(_level, _stopping ? 0 : 1, (float)(delta / (_stopping ? FadeOutS : FadeInS)));
@@ -210,6 +208,15 @@ public partial class ArrivalMusic : Node
         _speaker.Stream = null;
         _stopping = false;
         Current = null;
+    }
+
+    /// <summary>The title: a place's name (or none) and its height, for a few seconds.</summary>
+    public void ShowWords(string name, string height)
+    {
+        _name.Text = name;
+        _name.Visible = name.Length > 0;
+        _height.Text = height;
+        _titleUntil = GameClock.Now + TitleS;
     }
 
     private void ShowTitle(double now, double delta)
