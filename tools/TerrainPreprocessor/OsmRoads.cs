@@ -281,7 +281,24 @@ public static partial class OsmRoads
         int count = OsmClasses.Int(t.GetValueOrDefault("lanes")) ?? 0;
         if (count <= 0) count = oneWay != 0 ? 1 : 2;
         int kmh = int.TryParse(OsmSpeed.Kmh(t.GetValueOrDefault("maxspeed")), NumberStyles.None, CultureInfo.InvariantCulture, out int k) ? k : 50;
-        return (ushort)Math.Round(Math.Min(count, 8) * widths.At(kmh) * 100);
+        return (ushort)Math.Round((Math.Min(count, 8) * widths.At(kmh) + BikeLanes(t, oneWay) * BikeLaneM) * 100);
+    }
+
+    /// <summary>(#3263) A painted bike lane's width (m) beside the car lanes, as the network stage lays it.</summary>
+    internal const double BikeLaneM = 1.5;
+
+    /// <summary>
+    /// (#3263) The bike lanes OSM tags on the carriageway (<c>cycleway</c>, <c>cycleway:both|left|right</c> = <c>lane</c>): OSM's
+    /// <c>lanes</c> does not count them, so without them the car lanes were squeezed to 2.3 m (Pond Mills Rd, Sandford St) and
+    /// lost their arrows. A plain <c>cycleway=lane</c> is one each side, on a one-way the one on its right.
+    /// </summary>
+    internal static int BikeLanes(Dictionary<string, string> t, sbyte oneWay)
+    {
+        static bool Lane(string? v) => v is "lane";
+        if (Lane(t.GetValueOrDefault("cycleway:both"))) return 2;
+        int sides = (Lane(t.GetValueOrDefault("cycleway:left")) ? 1 : 0) + (Lane(t.GetValueOrDefault("cycleway:right")) ? 1 : 0);
+        if (sides > 0) return sides;
+        return Lane(t.GetValueOrDefault("cycleway")) ? (oneWay != 0 ? 1 : 2) : 0;
     }
 
     /// <summary>A track: its gauge, tram, siding and street running, as the TLM extractor flags a rail row (#2063).</summary>
@@ -867,6 +884,15 @@ public static partial class OsmRoads
         Expect(Math.Abs(PointAt(753).E - PointAt(752).E - 5) < 0.01, $"two crossings on one carriageway stay two ({PointAt(752)}, {PointAt(753)})");
         Expect((south.Flags & RoadFlags.Divided) == 0, "a two-way street is not divided");
         Expect(west.Attr.WidthCm == 660, $"a two-way residential street is 2 x 3.3 m ({west.Attr.WidthCm} cm)");
+        // (#3263) OSM's lanes leave the bike lanes out: Pond Mills Rd, 3 lanes and cycleway=lane, is 3 x 3.3 + 2 x 1.5 m
+        var ontarioLanes = new LaneWidths(SlowM: 3.3, FastM: 3.5, FastFromKmh: 60);
+        ushort Width(sbyte oneWay, params string[] kv) =>
+            WidthCm(Enumerable.Range(0, kv.Length / 2).ToDictionary(i => kv[2 * i], i => kv[2 * i + 1]), RoadClass.Major, oneWay, ontarioLanes);
+        Expect(Width(0, "lanes", "3", "cycleway", "lane") == 1290, $"cycleway=lane adds a bike lane each side ({Width(0, "lanes", "3", "cycleway", "lane")} cm)");
+        Expect(Width(0, "lanes", "3", "cycleway:left", "lane", "cycleway:right", "lane") == 1290, "cycleway:left and :right add one each");
+        Expect(Width(1, "lanes", "2", "cycleway", "lane") == 810, "a one-way's cycleway=lane is one bike lane");
+        Expect(Width(0, "lanes", "2", "cycleway", "shared_lane") == 660, "a shared lane adds no width");
+        Expect(Width(0, "lanes", "3", "cycleway", "lane", "width", "11") == 1100, "a mapped width stays as mapped");
         Expect(couplet2.Attr.OneWay == 1, "a one-way keeps its direction");
         Expect(deck1.Ends is { Length: 2 } && deck1.Ends[0].Length == 2 && deck1.Ends[0][0].M < 0.01 && Math.Abs(deck1.Ends[0][1].M - 100) < 0.01,
             "the first deck's west end is open, the bridge's far end 100 m away");

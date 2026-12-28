@@ -178,4 +178,38 @@ public class LondonMarkingsTests
         var swiss = Painted(new StreetPaint(true, SolidCentre: false, EdgeLines: false, 3f, 6f));
         Assert.DoesNotContain(swiss.Lines, l => l.Rgba == MarkingRules.CentreYellow);
     }
+
+    /// <summary>An approach of one lane each way whose OSM turn:lanes mark its lane <paramref name="moves"/>, unlit, painted.</summary>
+    private static TransitionMarkings Unlit(SignalMoves moves, MarkingRules rules, bool serviceAt, ushort widthCm = 700)
+    {
+        var at = new RoadAttributes(LanesForward: 1, LanesBackward: 1, WidthCm: widthCm, Left: Town, Right: Town);
+        var normal = Section.Normal(at, widthCm / 100f, junctionAtEnd: true);
+        var wants = new ArmWants(false, All, SignalMoves.None, [], [moves], [], false, false, FromData: true, ArrowsAlong: true);
+        var mouth = MouthPlanner.Wanted(normal, wants);
+        var a = new ArmPlan { Arm = 0, LinkId = 1, AtEnd = true, Heading = 0, Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth, Length = 200, TransitionRoom = 200 };
+        TransitionPlanner.PlanAll([new JunctionPlan { Node = 1, Centre = default, Lights = false, Arms = { a } }]);
+        return TransitionPaint.Of(Assert.IsType<Transition>(a.Transition), new StreetPaint(true, false, false, 3f, 6f, rules), lights: false,
+            serviceAt: serviceAt);
+    }
+
+    /// <summary>
+    /// #3263: a turn OSM's turn:lanes mark gets its arrow at an unlit junction too (Commissioners Rd E at Adare Cres); beside a
+    /// service way only a turn-only lane (Adelaide St N's shared left, toward the lot, gets none). The Swiss rule is unchanged.
+    /// </summary>
+    [Fact]
+    public void An_ontario_tagged_turn_gets_its_arrow_at_an_unlit_junction()
+    {
+        Assert.Equal(2, Unlit(SignalMoves.Left, MarkingRules.Ontario, serviceAt: false).Marks.Count(m => m.Arrow == PaintArrow.Left));
+        Assert.Equal(2, Unlit(SignalMoves.Left, MarkingRules.Ontario, serviceAt: true).Marks.Count(m => m.Arrow == PaintArrow.Left));
+        Assert.DoesNotContain(Unlit(SignalMoves.Left | SignalMoves.Through, MarkingRules.Ontario, serviceAt: true).Marks, m => m.Arrow != PaintArrow.None);
+        Assert.DoesNotContain(Unlit(SignalMoves.Left, MarkingRules.Swiss, serviceAt: false).Marks, m => m.Arrow != PaintArrow.None);
+    }
+
+    /// <summary>#3263: an Ontario lane of 2.3 m (Pond Mills Rd's, its bike lanes taken out) keeps its arrows; under 2.2 m it has none.</summary>
+    [Fact]
+    public void An_ontario_arrow_is_painted_down_to_a_lane_of_2_2_m()
+    {
+        Assert.Equal(2, Unlit(SignalMoves.Left, MarkingRules.Ontario, serviceAt: false, widthCm: 460).Marks.Count(m => m.Arrow == PaintArrow.Left));
+        Assert.DoesNotContain(Unlit(SignalMoves.Left, MarkingRules.Ontario, serviceAt: false, widthCm: 420).Marks, m => m.Arrow != PaintArrow.None);
+    }
 }

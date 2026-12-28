@@ -212,7 +212,8 @@ public static partial class TileRewriter
                 {
                     BikeBetween = between && riders, ThroughBike = added && (carriesOn || lights),
                     LeftTurnBikeLane = Carries(SignalMoves.Left), RightTurnBike = Carries(SignalMoves.Right),
-                    ArrowsAlong = lights && !bikesByRule,
+                    // (#3263) and a turn OSM's turn:lanes mark at any junction: its arrows need the flat transition too
+                    ArrowsAlong = (lights || a.Wants.FromData) && !bikesByRule,
                 };
                 if (a.KeepsStreet) a.Wants = a.Wants.OwnLanesOnly();
                 a.Wanted = a.Mouth = a.WantedSection();
@@ -421,7 +422,8 @@ public static partial class TileRewriter
                 t.Markings = TransitionPaint.Of(t, StreetPaint.Of(segmentOf[t.Arm.LinkId].Segment, segmentOf[t.Arm.LinkId].Tile)
                         .WithTracks(ArmAttributes(segmentOf[t.Arm.LinkId], t.Arm.LinkId, t.Arm.AtEnd ? LinkEnd.End : LinkEnd.Start, streetSide), t.Arm.AtEnd),
                     planOf[t.Arm].Lights,
-                    t.Far is { } f && planOf[f].Lights, StopOf(t.Arm), StopOf(t.Far));
+                    t.Far is { } f && planOf[f].Lights, StopOf(t.Arm), StopOf(t.Far),
+                    serviceAt: planOf[t.Arm].Arms.Any(a => a != t.Arm && segmentOf.TryGetValue(a.LinkId, out var so) && so.Segment.Class == RoadClass.Lane));
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
