@@ -330,7 +330,7 @@ public static class BareWallAudit
                     // the column belongs to the one triangle holding its test point: a quad's two both span its u (a garage's
                     // and a semi-basement's just over the floor, the row's foot)
                     if (!Holds(a, c, d, ua, uc, ud, u, kind is 1 or 3 ? baseY + 0.05f : lo)) continue;
-                    float gMin = float.MaxValue, gMax = float.MinValue, tMin = float.MaxValue;
+                    float gMin = float.MaxValue, gMax = float.MinValue, tMax = float.MinValue;
                     bool off = false;
                     foreach (float side in stackalloc float[] { u - half, u + half })
                     {
@@ -338,14 +338,15 @@ public static class BareWallAudit
                         float ax = vk.X + tangent.X * (side - uk) + outward.X, az = vk.Z + tangent.Y * (side - uk) + outward.Y;
                         float g = walk.Sample(ax, az), tg = terrain.Sample(ax, az);
                         if (float.IsNaN(g) || float.IsNaN(tg)) { off = true; break; }
-                        gMin = MathF.Min(gMin, g); gMax = MathF.Max(gMax, g); tMin = MathF.Min(tMin, tg);
+                        gMin = MathF.Min(gMin, g); gMax = MathF.Max(gMax, g); tMax = MathF.Max(tMax, tg);
                     }
                     if (off) continue;
                     if (kind == 3)
                     {
                         // the shader's semi-basement window: 0.25 m under the floor down to 1.75 (less in a low storey),
-                        // shortened to 0.15 m over the terrain, left out where under 0.35 m of it shows
-                        float bottom = MathF.Min(MathF.Min(storey - 0.6f, 1.75f), baseY - tMin - 0.15f);
+                        // shortened to 0.15 m over the terrain at its higher corner (the shader's least depth), left out where
+                        // under 0.35 m of it shows
+                        float bottom = MathF.Min(MathF.Min(storey - 0.6f, 1.75f), baseY - tMax - 0.15f);
                         if (bottom - 0.25f < 0.35f) continue;
                         lo = baseY - bottom;
                     }
