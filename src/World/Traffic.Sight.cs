@@ -14,10 +14,6 @@ public partial class Traffic
     /// the houses. Along a long straight street it drives on to <see cref="CarDespawn"/>, past the drawn range (#2717).</summary>
     private const float TownReach = 380f;
 
-    /// <summary>In a town the cars spawn no further than this (m): <see cref="TownReach"/> less a band they drive through
-    /// before they are taken away (#2717: spawned at the rim, they left at once, six a second).</summary>
-    private const float TownSpawn = 300f;
-
     /// <summary>In a town, the cars spawn on the road within this (m) of a focus as they would anywhere, and past it ever fewer
     /// (the square of the ratio), so the street the player stands on fills first (#2717).</summary>
     private const float TownNear = 150f;

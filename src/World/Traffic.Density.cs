@@ -68,8 +68,8 @@ public partial class Traffic
                 var piece = new CarPiece(e, a, b, near);
                 _pieces.Add(piece);
                 double weight = w * (b - a);
-                // in a town nothing spawns past TownSpawn: CullTown takes them away past TownReach (#2717)
-                if (town && near > TownSpawn) continue;
+                // in a town nothing spawns past TownReach: CullTown would take it away at once (#2717)
+                if (town && near > TownReach) continue;
                 fill += weight * TownWeight(town, near); _fillSum.Add(fill); _fillAt.Add(_pieces.Count - 1);
                 // out of sight: past CarSpawnMin in a village; in a town anywhere past arm's reach, the nearer the likelier,
                 // and each spot is checked hidden when drawn (PieceSpot)
