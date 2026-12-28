@@ -23,7 +23,7 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   So each belt has its own (`CrowdBelt.FlowId`; Geneva's 8: 6 MB, 0.1 s on the worker), and a third and fourth row (`Behind`) for a full one.
   `CrowdPlan.WithoutBag` counts who leaves without; `AirportBeltTests` keeps it at 0.
 - **Before security** (#3224): some go to a check-in machine, on another floor the nearest to where they come up (`Kiosk`); one party in twenty buys at the
-  ticket office (`Buy`: one at the desk, theirs beside); who is early sits (`LandSeats`, on their own floor: no way leads back down).
+  ticket office or ask at the information desk (`Counter`: one at the desk, theirs beside; who lands asks too, `AsksIn`); who is early sits (`LandSeats`, on their own floor: no way leads back down).
 - **Rooms on another floor** (#3228): `Way` cannot walk back over stairs, so a gallery or the hall below had no visitor, without a word. `Aside` tries the
   flow, then one of up to 8 flows into such floors (`Comes` makes them, only where one can walk there). `Unvisited()` names the rooms left out;
   `AirportPlacesReachedTests` lets none pass but those only who lands goes by. Trolleys are put back at the stands on the street's floor.
@@ -85,3 +85,8 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   who stands astray is named. 28 Dec 2026, headless, loaded PC: the fullest places of Zurich and Geneva 0.20 to 0.34 ms, 95 % up to 1.03, worst 3.09, while the wall clock
   read up to 675 ms; no collection in a slow frame. Taking up the next two hours was one of 8.9 ms
   at Geneva, 15 min before they begin: the flights, from a book of the worker's own (`AirportFlights.Maker`), and the fingerprint are worked out aside too (#3251). Zurich's buses (97 flights, 171 trips, 62 on their feet at once, 31 on stairs) 0.13 ms; with the hall 0.40, 95 % 1.19.
+
+## An officer and a player's passport (#3296)
+
+`TerminalPeople.LooksUp(booth, who)`: the officer of that booth turns to a body that comes past, stamps (`CrowdAct.Busy`) and goes on, 2.2 s; false where
+nobody is in it. On this copy alone, their day stays as it is. A room for prayer has seats, but `CrowdPlaces` gives none of them to who waits for a flight.
