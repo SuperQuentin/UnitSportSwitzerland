@@ -7,6 +7,17 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Coots dance when you look at them ([#3290](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3290))
+
+On a real lake with coots (or `--world fixture --chunks fixture:lake`), on foot near the shore:
+- [ ] Walk up and look at a raft of 3+ coots, third and first person → they gather and dance within a second; is it easy to find out by chance, and is the dance cute and readable from the shore (20-45 m)?
+- [ ] Listen → the tune is cheerful, in time with the hops, comes from the raft, gone past about 60 m, and fades when they stop; not tiring the third time
+- [ ] Realistic and PS1 styles: the dance still reads
+- [ ] Gamepad: looking with the right stick sets it off the same way
+- [ ] VR headset: looking at them with your head sets it off; no nausea or odd scale
+- [ ] A real-size region (Léman, Zurichsee): natural flocks are tight enough to count as a raft, and the ring stays off piers, boats and the shore
+- [ ] Two players on a real server: both see the same moves at the same moment
+
 ## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
 
 With sound on, hammer out, build something tall on one grounded piece (50 pieces or more), then take that piece back:

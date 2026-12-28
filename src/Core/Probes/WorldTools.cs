@@ -54,6 +54,8 @@ internal static class WorldTools
             w => new Loot.GatherProbe(w.Chunks, w.Ground!, w.Origin, w.Gathering, w.Items, Loot.GatherProbe.ParseArgs().Shot)),
         new(() => Birds.BirdProbe.ParseArgs().Requested, ToolAnchor.Dropped,
             w => new Birds.BirdProbe(w.Ground!, w.Origin, w.Birds, w.Items, Birds.BirdProbe.ParseArgs().Shot)),
+        new(() => Birds.CootProbe.ParseArgs().Requested, ToolAnchor.Dropped,
+            w => new Birds.CootProbe(w.Ground!, w.Origin, w.Birds, Birds.CootProbe.ParseArgs().Shot)),
         // tables only: no terrain wanted, and quitting mid-stream races the tile workers
         new(() => Loot.LootProbe.ParseArgs() != null, ToolAnchor.Dropped, w => new Loot.LootProbe(w.Cache, w.Chunks, Loot.LootProbe.ParseArgs()!.Value)),
         new(() => Interiors.InteriorProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
