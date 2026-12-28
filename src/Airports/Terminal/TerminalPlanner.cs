@@ -504,7 +504,8 @@ public static partial class TerminalPlanner
             if (levels == 1) _levels.Add(new TerminalLevel(0, 0, Hall(height)));
             else
             {
-                float y1 = sloped ? _in.Storey : Math.Clamp(height * 0.42f, TerminalLevelling.MinStorey, TerminalLevelling.MaxStorey);
+                float y1 = sloped ? _in.Storey : Math.Clamp(Deck() ?? height * 0.42f, TerminalLevelling.MinStorey, TerminalLevelling.MaxStorey);
+                if (y1 > height - 4.2f) y1 = Math.Clamp(height * 0.42f, TerminalLevelling.MinStorey, TerminalLevelling.MaxStorey);
                 _levels.Add(new TerminalLevel(0, 0, y1 - N.Slab));
                 if (_in.Uphill == UphillSide.Apron) _apron = 1;
                 if (_apron == 1 && Raises(y1, 4.2f))

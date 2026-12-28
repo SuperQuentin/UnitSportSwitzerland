@@ -312,6 +312,7 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
     /// </summary>
     [Theory]
     [InlineData("LSGG", "way/14363362")]
+    [InlineData("LSZH", "A")]
     [InlineData("LSZH", "B")]
     public void AnUpperStreetHasItsDoors(string icao, string id)
     {
@@ -325,6 +326,8 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         var up = With(floor - 0.4f);
         var doors = up.Doors.Where(d => d.Upper).ToList();
         Assert.NotEmpty(doors);
+        // (the floor is level with the deck where nothing else says how high it is)
+        Assert.Equal(p.Input.Uphill == UphillSide.None ? floor - 0.4f : floor, up.Levels[1].Y, 0.01f);
         Assert.All(doors, d => Assert.Equal(1, d.Level));
         Assert.All(doors, d => Assert.Equal(Access.Landside, up.Zones[d.From].Access));
         // (the lower doors keep their places and numbers)
@@ -337,6 +340,12 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
             var from = walk.From(d.Level, d.At - d.Out * 1.2f);
             Assert.All(up.Gates.Select(g => up.Doors[g.Door]), g => Assert.True(float.IsFinite(from.To(g.Level, g.At - g.Out * 1.2f)), $"{g.Ref} from {d.Ref}"));
         }
+
+        // who is set down may come in there; who lands leaves by the street below
+        var crowd = new UnitSport.Airports.People.CrowdPlaces(up);
+        Assert.Contains(crowd.Doors, d => d.In.Level == 1);
+        Assert.NotEmpty(crowd.Exits);
+        Assert.All(crowd.Exits, e => Assert.Equal(0, e.In.Level));
 
         Assert.DoesNotContain(With(floor + 20).Doors, d => d.Upper);
     }

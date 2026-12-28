@@ -14,6 +14,14 @@ public static partial class TerminalPlanner
         private const float UpperSill = 0.15f, UpperGrade = 0.05f;
         private const int UpperMost = 4;
 
+        /// <summary>The deck's middle height where it is a storey's: a floor whose height nobody mapped is level with the street before it.</summary>
+        private float? Deck()
+        {
+            if (_in.Upper.Count < 2) return null;
+            float y = _in.Upper.Select(r => r.Y).Order().ElementAt(_in.Upper.Count / 2);
+            return y is >= 3.5f and <= 9 ? y : null;
+        }
+
         /// <summary>
         /// On the floor nearest the deck's height, where a hall everybody may enter looks at it: a door every 45 m of the wall that does, none where the way
         /// there would be steeper than a wheelchair takes. No deck, no door: it would open over a drop.

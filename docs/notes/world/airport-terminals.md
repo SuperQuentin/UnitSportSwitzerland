@@ -143,6 +143,7 @@ tickets and who may pass (9).
 
 - **The rule** (`TerminalPlanner.Upper`): `TerminalInput.Upper` is the deck's line with its height over the ground floor. On the floor nearest that
   height, a door every 45 m of the wall that looks at the deck, within 45 m of it and by a way of 5 % at most. `TerminalDoor.Upper` tells them.
+- **The upper floor is level with the deck** (4.4 to 6.5 m) where the ground does not give the storey: before, it was a share of the roof's height.
 - **No known height, no door**: a kerb's layer alone is not enough, a door without a deck opens over a drop. `SiteKerb.Ground` is the terrain under
   the deck, never its height. The way from the deck to the sill is the forecourt's (#3192), not the terminal's.
 - The ground is not raised to such a door (`TerminalApron`), and nobody who lands is sent out by it: signs and crowd use the lower street.
