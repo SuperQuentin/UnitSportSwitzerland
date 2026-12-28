@@ -82,14 +82,14 @@ public static class GuardRules
         return false;
     }
 
-    /// <summary>The ground floor's nearest door to the apron with a straight way to somebody out there; null when the building is between.</summary>
+    /// <summary>The nearest door to the apron, on the floor that is on its ground, with a straight way to somebody out there; null when the building is between.</summary>
     public static TerminalDoor? ApronDoor(TerminalPlan plan, Vector2 at)
     {
         TerminalDoor? best = null;
         float near = float.MaxValue;
         foreach (var d in plan.Doors)
         {
-            if (d.To != TerminalDoor.Outside || d.Level != 0 || d.Kind is not (DoorKind.Apron or DoorKind.Gate)) continue;
+            if (d.To != TerminalDoor.Outside || d.Level != plan.ApronLevel || d.Kind is not (DoorKind.Apron or DoorKind.Gate or DoorKind.Staff)) continue;
             float far = d.At.DistanceTo(at);
             if (far >= near || !Clear(plan, d.At + d.Out, at)) continue;
             (best, near) = (d, far);

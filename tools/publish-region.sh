@@ -3,19 +3,43 @@
 # cube_manifest.json, its region files) is copied whole into LEAF_ROOT/regions/NAME, where the game, the server and
 # tools/deploy-linux.sh read it beside the leaf folder's own leaves. Notes: docs/notes/tools/region-publish.md.
 #
-#   tools/publish-region.sh REGION LEAF_ROOT NAME [--dry-run]
+#   tools/publish-region.sh REGION LEAF_ROOT NAME --dry-run              checks and says what it would do
+#   tools/publish-region.sh REGION LEAF_ROOT NAME --owner-said-yes       does it
+#   tools/publish-region.sh --undo LEAF_ROOT NAME --dry-run|--owner-said-yes   the way back
 #   e.g. tools/publish-region.sh E:/UnitSportSwitzerland/scratch/london D:/UnitSportSwitzerland/terrain_chunks_cube london
 #
 # LEAF_ROOT is the game's leaf folder: the chunk folder's _cube sibling (terrain_chunks_cube), created if absent. Checks
 # first, changes nothing on a failure: the manifest, the bundles, no bundle shared with the leaf folder or another region
 # (their keys would hide each other's). Then copies into regions/NAME.incoming, compares every file's size and SHA-256,
 # and swaps: an earlier regions/NAME is kept as regions/NAME.pre-<stamp> (a name with a dot is never read as a region;
-# delete it once the new one is checked). --dry-run checks and reports the sizes only.
+# delete it once the new one is checked). Without --owner-said-yes it changes nothing (#3187): the published map is the owner's own.
+# --undo puts the newest NAME.pre-<stamp> back, or none when there was none; what it takes out stays beside it as NAME.undone-<stamp>.
+# Neither deletes anything a game could read.
 set -euo pipefail
-REGION=${1:?usage: tools/publish-region.sh REGION LEAF_ROOT NAME [--dry-run]}
-ROOT=${2:?usage: tools/publish-region.sh REGION LEAF_ROOT NAME [--dry-run]}
-NAME=${3:?usage: tools/publish-region.sh REGION LEAF_ROOT NAME [--dry-run]}
-DRY=0; [ "${4:-}" = --dry-run ] && DRY=1
+USAGE="usage: tools/publish-region.sh REGION LEAF_ROOT NAME --dry-run|--owner-said-yes   or   --undo LEAF_ROOT NAME --dry-run|--owner-said-yes"
+if [ "${1:-}" = --undo ]; then
+  ROOT=${2:?$USAGE}; ROOT=${ROOT%/}; NAME=${3:?$USAGE}
+  [[ $NAME =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "[publish] FAILED: NAME must be a plain lower-case word: '$NAME'" >&2; exit 1; }
+  DEST=$ROOT/regions/$NAME
+  [ -d "$DEST" ] || { echo "[publish] FAILED: $NAME is not published in $ROOT/regions" >&2; exit 1; }
+  old=$(ls -d "$DEST".pre-* 2>/dev/null | sort | tail -1 || true); aside=$DEST.undone-$(date +%Y%m%d-%H%M%S)
+  back="nothing was published before it"; [ -n "$old" ] && back="$(basename "$old") comes back"
+  echo "[publish] undo: $DEST goes aside as $(basename "$aside"); $back"
+  case ${4:-} in
+    --owner-said-yes) ;;
+    --dry-run) echo "[publish] dry run: nothing changed"; exit 0 ;;
+    *) echo "[publish] nothing changed: the published map is the owner's; run it with --owner-said-yes once they have said so" >&2; exit 3 ;;
+  esac
+  mv "$DEST" "$aside"
+  if [ -n "$old" ]; then mv "$old" "$DEST" || { mv "$aside" "$DEST"; echo "[publish] FAILED: could not put $old back; as before" >&2; exit 1; }; fi
+  echo "[publish] undone; the game reads it at its next start, a server once restarted"
+  exit 0
+fi
+REGION=${1:?$USAGE}
+ROOT=${2:?$USAGE}
+NAME=${3:?$USAGE}
+DRY=0 YES=0
+case ${4:-} in --dry-run) DRY=1 ;; --owner-said-yes) YES=1 ;; '') ;; *) echo "$USAGE" >&2; exit 2 ;; esac
 REGION=${REGION%/}; ROOT=${ROOT%/}
 die() { echo "[publish] FAILED: $*" >&2; exit 1; }
 human() { awk -v b="$1" 'BEGIN { split("B KB MB GB TB", u); i = 1; while (b >= 1024 && i < 5) { b /= 1024; i++ } printf (i == 1 ? "%d %s" : "%.1f %s"), b, u[i] }'; }
@@ -54,7 +78,11 @@ if [ -d "$DEST" ]; then
   old=$(find "$DEST" -maxdepth 1 -type f -printf '%s\n' | awk '{t+=$1} END{printf "%d", t}')
   echo "[publish]   replaces the published $NAME ($(human "$old")), kept beside it as $NAME.pre-<stamp>"
 fi
+near=$ROOT; while [ ! -d "$near" ]; do near=$(dirname "$near"); done
+free=$(($(df -Pk "$near" | awk 'END{print $4}') * 1024))
+[ "$free" -gt $((total + 5 * 1024 ** 3)) ] || die "$(human "$free") free on the target's disk: the copy and 5 GB are not"
 if [ $DRY = 1 ]; then echo "[publish] dry run: nothing copied"; exit 0; fi
+if [ $YES = 0 ]; then echo "[publish] nothing copied: the published map is the owner's; run it with --owner-said-yes once they have said so" >&2; exit 3; fi
 
 mkdir -p "$ROOT/regions"
 IN=$ROOT/regions/$NAME.incoming
@@ -72,4 +100,5 @@ done
 if [ -d "$DEST" ]; then mv "$DEST" "$ROOT/regions/$NAME.pre-$(date +%Y%m%d-%H%M%S)"; fi
 mv "$IN" "$DEST"
 echo "[publish] published: $DEST ($(human "$total"), every file's SHA-256 checked)"
+echo "[publish] the way back: tools/publish-region.sh --undo $ROOT $NAME --owner-said-yes"
 echo "[publish] the game reads it at its next start; an earth server too (restart it), and its clients stream the leaves"
