@@ -62,4 +62,7 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   where they can stand, under the cap, the same crowd worked out twice. `--airportpeopleshots DIR` takes pictures,
   `--airportpeoplebuses SITE.json.gz` adds the day's buses of that airport's flights at the moment most of their people walk (#3154, headless too: our own work, not the drawing).
   `--airportpeopleperf` measures what they add to a frame, in turns with and without (use `--gcquiet play`).
-- Zurich, 27 Dec 2026, headless (our own work, no drawing): 97 flights by bus, 171 trips; most on their feet at once 62 (31 on stairs), median 0.14 ms a frame; the fullest place of the hall 0.31 ms. The means and the 95 % of the hall (up to 7.5 ms) held the waits of a loaded PC: compare medians.
+- **It judges the thread's own CPU time** (`CpuClock`, `StepCost`, #3196), not the wall clock, which also counts what the thread waited for a core: middle frame
+  and 95 % at most 3 ms (hall and buses together), any single one 8. Slow frames are listed with both clocks, the collections since the frame before and the step's parts;
+  who stands astray is named. 28 Dec 2026, headless, loaded PC: the fullest places of Zurich and Geneva 0.20 to 0.34 ms, 95 % up to 1.03, worst 3.09, while the wall clock
+  read up to 675 ms; no collection in a slow frame. Zurich's buses (97 flights, 171 trips, 62 on their feet at once, 31 on stairs) 0.13 ms; with the hall 0.40, 95 % 1.19.
