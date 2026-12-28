@@ -181,6 +181,14 @@ public static partial class TileRewriter
         /// (negative inside it), null where none lies within <see cref="CrossingReach"/> of the mouth on that arm.
         /// <paramref name="unmarked"/>: an unmarked one counts too (whether OSM maps any crossing there, #711).
         /// </summary>
+        /// <summary>
+        /// The signalised crossing (<c>crossing=traffic_signals</c>) on arm <paramref name="arm"/>'s own street within
+        /// <see cref="CrossingReach"/> of its mouth, read as <see cref="OnArm"/> does but with no arm's claims (#3205): the OSM id,
+        /// null where its street carries none. <see cref="OnArm"/> null while this is not: another arm draws it.
+        /// </summary>
+        public long? LitOnOwnStreet(Junction j, int arm, RoadNetwork net) =>
+            Claim(j, arm, net, false, null) is { Entry: { Value: "traffic_signals" } e } ? e.OsmId : null;
+
         public double? OnArm(Junction j, int arm, RoadNetwork net, bool unmarked = false)
         {
             var claims = _ends.TryGetValue(net, out _) ? LitPast(net) : null;
@@ -233,8 +241,18 @@ public static partial class TileRewriter
             bool inside = near.Lights != far.Lights && total < InternalLinkM;
             double? best = null;
             OsmNodesReader.Entry? bestEntry = null;
+            var log = DebugJunction is { } dj && Math.Abs(dj.E - j.Centre.X) + Math.Abs(dj.N - j.Centre.Y) < 60 ? new System.Text.StringBuilder() : null;
+            log?.Append(FormattableString.Invariant($"[claim] node {j.NodeId} arm {arm} (link {a.LinkId}{(unmarked ? ", unmarked too" : "")}): street {total:F1} m over {street.Count} links, near mouth {near.Mouth:F1}{(near.Lights ? " lit" : "")}, far mouth {far.Mouth:F1}{(far.Lights ? " lit" : "")}{(open ? " open" : "")}, lit first {litFirst:F1}, {found.Count} found\n"));
             foreach (var (e, d) in found)
             {
+                if (log is not null)
+                {
+                    double h = d - near.Mouth, t = total - d - far.Mouth;
+                    string why = Past(d) && !(litAcross && e.Value == "traffic_signals") ? "past the far node"
+                        : claims is not null && claims.TryGetValue(e.OsmId, out var by0) && by0 != (j.NodeId, arm) ? $"drawn by node {by0.Node} arm {by0.Arm}"
+                        : h > CrossingReach ? "beyond reach" : "candidate";
+                    log.Append(FormattableString.Invariant($"    osm {e.OsmId} {e.Value} at {d:F1} m (here {h:F1}, there {t:F1}): {why}\n"));
+                }
                 if (Past(d) && !(litAcross && e.Value == "traffic_signals")) continue;
                 if (claims is not null && claims.TryGetValue(e.OsmId, out var by) && by != (j.NodeId, arm)) continue;
                 // from either mouth (#2567); a node belongs to the nearer one: on a short street, to one junction, never both
@@ -251,6 +269,7 @@ public static partial class TileRewriter
             // a merged junction (#818 phase 5c): a crossing on a street between two of its members lies under its core, and goes to
             // its arm that leaves the core on that crossing's line nearest to it, where the arm has none of its own (#2876, London: Thompson Road's crossing at the lit
             // member went with the street between it and the unlit one, and the merged junction's arm on past it lost its walk)
+            if (log is not null) Console.Write(log.Append(FormattableString.Invariant($"    -> {(best is { } b0 ? $"osm {bestEntry!.OsmId} at {b0:F1} m" : "none of its own")}\n")).ToString());
             if (best is not null) return (best.Value, bestEntry, Past(best.Value));
             if (Inner(j, a, net, unmarked) is { } inner) return (inner, null, false);
             return null;
