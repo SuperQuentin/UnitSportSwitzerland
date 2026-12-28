@@ -282,7 +282,9 @@ public partial class BirdNetProbe : ChatProbe
     }
 
     private static bool OnRing(BirdLife life) => Dancers(life).All(b =>
-        Mathf.Abs(new Vector2(b.Node.GlobalPosition.X - b.DanceCentre.X, b.Node.GlobalPosition.Z - b.DanceCentre.Z).Length() - b.DanceRadius) < 0.3f);
+        // the soloist is in the middle for its solo: a client back on a loaded machine may come back right then
+        b.DanceIndex == b.DanceSoloist && Net.ClockSync.SimNow - b.DanceStart is > CootDance.SoloStart and < CootDance.SoloEnd + 0.3f
+        || Mathf.Abs(new Vector2(b.Node.GlobalPosition.X - b.DanceCentre.X, b.Node.GlobalPosition.Z - b.DanceCentre.Z).Length() - b.DanceRadius) < 0.3f);
 
     /// <summary>Waits for the solo and checks it here: exactly one soloist, in the middle; returns its bird's id (0: none).</summary>
     private async Task<int> WatchSolo(BirdLife life)
