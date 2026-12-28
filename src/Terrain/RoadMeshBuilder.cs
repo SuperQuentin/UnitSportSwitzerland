@@ -97,7 +97,7 @@ public static partial class RoadMeshBuilder
             if ((seg.Flags & RoadFlags.Tunnel) != 0)
                 AppendTunnelBore(seg, tile, mouths, vertices, colors, uvs, uv2s, indices);
             // road bridges are BridgeBuilder's (#2194); footbridges and railways keep the plain slab
-            if ((seg.Flags & RoadFlags.Bridge) != 0 && BridgeBuilder.KindOf(seg) == BridgeBuilder.Kind.Plain)
+            if ((seg.Flags & RoadFlags.Bridge) != 0 && seg.Slab >= 0 && BridgeBuilder.KindOf(seg) == BridgeBuilder.Kind.Plain)
                 AppendBridgeStructure(seg, tile.Id, grid, vertices, colors, uvs, uv2s, indices);
         }
         // what lies on the ground, for its ground normals (#2674): the caps and carriageways above, the islands, widenings,

@@ -34,7 +34,7 @@ public static class TerminalGround
 
     private static void Changed(TerminalPlace p)
     {
-        if (p.Street != null) _moved = new Moved(_moved.Times + 1, [.. _moved.Leaves, .. Leaves(p, 14)]);
+        if (p.Street != null || p.Site.Landside.Forecourts.Count > 0) _moved = new Moved(_moved.Times + 1, [.. _moved.Leaves, .. Leaves(p, 14)]);
     }
 
     /// <summary>The terminals the ground is laid for.</summary>
@@ -71,6 +71,9 @@ public static class TerminalGround
         var leaves = new HashSet<CubeKey>();
         var (lo, hi) = (p.Outline.Min - new Vector2(Blend, Blend), p.Outline.Max + new Vector2(Blend, Blend));
         if (p.Street is { } street) (lo, hi) = (lo.Min(street.Min), hi.Max(street.Max));
+        // a covered forecourt before it (#3192)
+        foreach (var q in p.Site.Landside.Forecourts.SelectMany(c => c.Decks.SelectMany(d => d.Outer).Append(c.At)))
+            if (p.In(q) is var at && at.Length() < p.Radius + 400) (lo, hi) = (lo.Min(at - new Vector2(Blend, Blend)), hi.Max(at + new Vector2(Blend, Blend)));
         int nx = (int)MathF.Ceiling((hi.X - lo.X) / 60), nz = (int)MathF.Ceiling((hi.Y - lo.Y) / 60);
         for (int j = 0; j <= nz; j++)
             for (int i = 0; i <= nx; i++)

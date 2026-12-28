@@ -315,6 +315,7 @@ public partial class FootPlayer
             if (retry && !took) truck.Box.Event = null;
         }
         Farm.SenseSoil(truck);
+        WorkWater(truck);
     }
 
     /// <summary>What the step decided that the player hears about: a stall, a grind, the air, a rollover.</summary>
@@ -375,6 +376,12 @@ public partial class FootPlayer
                 return true;
             }
             truck.Tipped = !truck.Tipped;
+            return true;
+        }
+        // the airport's (#3163): a plough's blade down or up, on the move too; a fire engine's water is held (WorkWater)
+        if (truck.WorksMoving && (e.IsActionPressed(PlayerInput.Destination) || e.IsActionPressed(PlayerInput.CarDoor)))
+        {
+            if (truck.Spec.Body == TruckBody.Blade) truck.Tipped = !truck.Tipped;
             return true;
         }
         // a tractor's implement, a combine's header and tank (#494, PlayerFarmwork)
