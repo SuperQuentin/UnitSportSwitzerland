@@ -6,7 +6,7 @@ Fixed street-level spots, shot after every street-life phase so that one look ca
 ## Rerun
 
 `tools/streetlook.sh <out_dir> [spot ...]` shoots the 19 spots (Servette and Eaux-Vives, two shop streets, since #2715):
-- Cartoon, 2027-07-15 at 11:00 and 21:30, occasion none, clear weather, `--rings 3`;
+- Cartoon, 2027-07-15, occasion none, clear weather, `--rings 3`; day at 11:00 on the fixed day (compares with the earlier rounds), night in its own launch on `--sun real` at 23:00, and dusk at 21:45 for Pâquis and Saillon (`DUSK`);
 - eye height 1.7 m, plus 4.5 m (a first floor) at three spots;
 - the player settings: 120 walkers, 35 cars, detail high, full render scale, FXAA. The guard's test profile turns
   walkers off and the detail down, so it is overridden; `PLAYER=...` replaces it.
@@ -102,7 +102,7 @@ Guarda and Trub are not on D:. They were built on E: for the round, with `MapSet
 
 MapSetup gave them no buildings at first: `--buildings` points at the old `mapsetup_selection.gpkg` from October, which doesn't cover them. The fix was a second `--features-only` pass with `--buildings-gdb <sheet zip>` per new sheet.
 
-**Dusk needs `--sun real`.** Screenshot runs (`--shot`, `--shot-queue`) default to the fixed sun, which sets at 18:00 (`SunPath.DefaultModel`). A 21:15 shot is then deep night. The real sun gives the July sunset, which reads right. The table's 21:30 "night" is fine either way.
+**Night and dusk need `--sun real`.** Screenshot runs (`--shot`, `--shot-queue`) default to the fixed sun, which sets at 18:00 (`SunPath.DefaultModel`): its 21:30 is deep night, not a July evening (rounds before r7 took that for the real evening). The real sun at Geneva on 15 July: +2.7° at 21:00, −1.7° at 21:30, −3.8° at 21:45, −5.9° at 22:00, −13° at 23:00. Never compare a fixed-sun night with a real-sun one.
 
 Top gaps, villages first. S22 colours, S23 plot edges and S24 signs were already in flight and are left out.
 
