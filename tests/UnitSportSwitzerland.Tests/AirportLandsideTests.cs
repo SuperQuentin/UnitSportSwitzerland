@@ -245,24 +245,28 @@ public class AirportLandsideTests
     [Theory]
     [InlineData(0, 0, false)]
     [InlineData(1, 0, true)]
-    [InlineData(1, 1, false)]
+    [InlineData(1, -1, false)]
     public void A_stop_whose_street_never_reaches_the_kerb_is_no_way_in(int joined, int layer, bool kept)
     {
         var (site, doors, data) = Fixture();
         var kerb = site.Landside.Kerbs[0].Line;
         var (mid, _) = AccessWalks.Along(kerb, SiteGeometry.Length(kerb) / 2);
         var away = (mid - doors[0]) * (1 / mid.DistanceTo(doors[0]));
-        var stop = mid + away * 90;
-        // (across the end of it; joined by a road from the kerb's middle, or by a bridge over it that comes down nowhere near)
+        var stop = mid + away * 300;
+        // (across the end of it; joined by a road from the kerb's middle, or by a tunnel that runs under the front and meets nothing there)
         var side = new SitePoint(-away.Y, away.X);
         data.Roads.Add(new AccessRoad([stop - side * 30, stop + side * 30], RoadClass.Major, 8));
-        if (joined == 1) data.Roads.Add(new AccessRoad([mid - away * (layer * 40), stop], RoadClass.Road, 6, Layer: layer));
+        if (joined == 1) data.Roads.Add(new AccessRoad([mid + away * (layer * 40), stop], RoadClass.Road, 6, Layer: layer, Tunnel: layer < 0));
         site.Landside.Stops.Add(new SiteStop { Id = "shuttle", Kind = LandsideStopKind.Station, Name = "Shuttle", At = stop + away * 60 });
 
-        Assert.Equal(kept, new StreetReach(site, data.Roads).Leads(stop + away * 60));
+        Assert.Equal(kept, new StreetReach(site, data.Roads).Leads(AccessPlaceKind.Station, stop + away * 60));
+        Assert.False(new StreetReach(site, data.Roads).Leads(AccessPlaceKind.Bus, stop + away * 60));
         Assert.Contains(LandsidePlan.PlacesOf(site, site.Terminals[0]), p => p.Id == "shuttle");
         var plan = LandsidePlan.Of(site, site.Terminals[0], doors, data);
         Assert.Equal(kept, plan.Walks.Places.Any(p => p.Id == "shuttle"));
+        // (the others keep the ground their ways go round by)
+        var open = LandsidePlan.Of(site, site.Terminals[0], doors, new LandsideData());
+        Assert.Equal((open.Ground.W, open.Ground.H), (plan.Ground.W, plan.Ground.H));
         if (!kept) Assert.DoesNotContain(plan.Walks.Notes, n => n.Contains("shuttle"));
     }
 

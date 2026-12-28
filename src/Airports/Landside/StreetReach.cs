@@ -9,8 +9,8 @@ namespace UnitSport.Airports.Landside;
 /// </summary>
 public sealed class StreetReach
 {
-    /// <summary>A road's end meets another road this near (a junction's middle has no line), and a kerb or car park is by a road. Metres.</summary>
-    private const double Join = 14, Fronts = 25;
+    /// <summary>A road's end meets another road this near (a junction's middle has no line), a kerb or car park is by a road, and a bus or a taxi stands by its street. Metres.</summary>
+    private const double Join = 14, Fronts = 25, Beside = 40;
 
     private readonly List<AccessRoad> _roads;
     private readonly int[] _net;
@@ -36,7 +36,8 @@ public sealed class StreetReach
         foreach (var front in fronts)
             foreach (var p in SiteGeometry.Length(front) is var length ? Enumerable.Range(0, (int)(length / 10) + 1).Select(i => AccessWalks.Along(front, i * 10).At) : [])
                 for (int k = 0; k < _roads.Count; k++)
-                    if (!Far(k, p, Fronts) && !_public.Contains(Net(k)) && SiteGeometry.NearestOnLine(_roads[k].Line, p).Distance < Fronts) _public.Add(Net(k));
+                    // (a tunnel under the front is not at it)
+                    if (!_roads[k].Tunnel && !Far(k, p, Fronts) && !_public.Contains(Net(k)) && SiteGeometry.NearestOnLine(_roads[k].Line, p).Distance < Fronts) _public.Add(Net(k));
     }
 
     private int Net(int k)
@@ -45,12 +46,14 @@ public sealed class StreetReach
         return k;
     }
 
-    /// <summary>Whether the street nearest to a place, however far, is one that leads to the airport's front. True everywhere where no kerb or car park has a street: then nothing is known.</summary>
-    public bool Leads(SitePoint p)
+    /// <summary>Whether the street nearest to a place is one that leads to the airport's front: however far for a station or a tram, that have their own track;
+    /// a bus without a street stands inside, between the piers. True everywhere where no kerb or car park has a street: then nothing is known.</summary>
+    public bool Leads(AccessPlaceKind kind, SitePoint p)
     {
         if (_public.Count == 0) return true;
         var off = _roads.ConvertAll(r => SiteGeometry.NearestOnLine(r.Line, p).Distance);
         double least = off.Min();
+        if (least > Beside && (kind is AccessPlaceKind.Bus or AccessPlaceKind.TaxiRank)) return false;
         return Enumerable.Range(0, off.Count).Any(k => off[k] < least + 4 && _public.Contains(Net(k)));
     }
 }

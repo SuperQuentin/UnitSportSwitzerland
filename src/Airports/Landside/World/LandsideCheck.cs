@@ -58,7 +58,7 @@ public static class LandsideCheck
                 ok &= all;
                 say($"[landsideplans] {(all ? "ok  " : "FAIL")} {p.Key} {p.Terminal.Name}: {made.Walks.Walks.Count} of {made.Walks.Places.Count} ways on foot, {made.Walks.Posts.Count} posts, {made.Bays.Count} bays, {made.Fingerprint():x16}");
                 var reach = new StreetReach(site, data.Roads);
-                foreach (var s in LandsidePlan.PlacesOf(site, p.Terminal).Where(s => s.Kind != AccessPlaceKind.CarPark && !reach.Leads(s.At)))
+                foreach (var s in LandsidePlan.PlacesOf(site, p.Terminal).Where(s => s.Kind != AccessPlaceKind.CarPark && !reach.Leads(s.Kind, s.At)))
                     say($"[landsideplans]        airside, no way from the street: {s.Kind} \"{site.Landside.Stops.First(o => o.Id == s.Id).Name}\" {s.Id}");
                 foreach (var w in made.Walks.Walks)
                     say($"[landsideplans]        {made.Walks.Places[w.Place].Kind} {made.Walks.Places[w.Place].Label} {made.Walks.Places[w.Place].Id}: {SiteGeometry.Length(made.Walks.Whole(w)):F0} m");

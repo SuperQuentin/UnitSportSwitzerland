@@ -20,7 +20,7 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   costs three times as much.
 - **A stop behind the fence is no way in** (`StreetReach`, #3134): Zurich maps its shuttles between the piers and the bus stands of its gates as stops, and its airside
   service roads as main roads, with nothing that says closed. But they are a network of their own: a stop counts only where the street nearest to it is joined, road end to
-  road, to one by a kerb or a car park. A stop on the public network that no way on foot reaches is still a fault. `LandsidePlan.PlacesOf` without roads gives every stop; the site keeps them all.
+  road, to one by a kerb or a car park (a tunnel under the front is not at it); a bus or taxi with no street within 40 m is inside. The ground searched stays as wide as with them. A stop on the public network that no way on foot reaches is still a fault. `LandsidePlan.PlacesOf` without roads gives every stop; the site keeps them all.
 - **Whatever collides blocks a walk** (`SolidGround`, #2937): every upright face from a step (0.2 m) to 1.8 m over the ground, from the same
   builders a leaf's collision is made of (`LandsideReader.Solid`: walls, fences, rails, signs, shelters, lamp posts, street trees, clutter).
   Kerbs lie under that band, bridges over it; a sidewalk's side where the ground beside it lies 0.3 m lower does not, a body stops there.
