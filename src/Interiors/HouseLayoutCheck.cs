@@ -28,10 +28,12 @@ public partial class HouseLayoutCheck : Node
     {
         HouseLayouts.Warn = m => { _warned.Add(m); GD.Print("[houselayout] warned: " + m); };
         string? ask = CmdArgs.Value("--houselayoutcheck", notFlag: true), leaves = CmdArgs.Value("--leaves", notFlag: true);
-        if (ask is "leaves" or "lost" && leaves != null)
+        if (ask is "leaves" or "lost" or "places" && leaves != null)
         {
             string chunks = CmdArgs.Value("--chunks", notFlag: true) ?? "terrain_chunks";
-            if (ask == "lost") Lost(chunks, leaves); else RealOnLeaves(chunks, leaves);
+            if (ask == "lost") Lost(chunks, leaves);
+            else if (ask == "places") Places(chunks, leaves);
+            else RealOnLeaves(chunks, leaves);
         }
         else if (ask is { } file) Files(file, CmdArgs.Value("--chunks", notFlag: true) ?? "terrain_chunks");
         else
