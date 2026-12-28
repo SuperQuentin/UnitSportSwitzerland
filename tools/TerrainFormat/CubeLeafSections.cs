@@ -228,6 +228,20 @@ public static class LeafRoads
         LeafPack.CheckKind(s, LeafKind.Roads, Version);
         return RoadCodec.DecodeBody(LeafPack.Unpack(s.Payload), s.Version, (RoadTileFlags)s.Flags);
     }
+
+    /// <summary>A copy to change, with what no file has: the leaf's profile and how thick a bridge's deck may be (<see cref="RoadSegment.Slab"/>).</summary>
+    public static RoadTile Copy(RoadTile tile)
+    {
+        var copy = Decode(Encode(tile));
+        copy.Profile = tile.Profile;
+        for (int i = 0; i < copy.Segments.Count; i++)
+            if (tile.Segments[i].Slab != 0)
+            {
+                var s = copy.Segments[i];
+                copy.Segments[i] = new() { Class = s.Class, Surface = s.Surface, Flags = s.Flags, Width = s.Width, Points = s.Points, Attributes = s.Attributes, Rail = s.Rail, Slab = tile.Segments[i].Slab };
+            }
+        return copy;
+    }
 }
 
 /// <summary>Buildings: <see cref="BuildingCodec.EncodeBody"/>, Brotli; triangles in the anchor frame.</summary>
@@ -412,6 +426,12 @@ public sealed class CubeLeafContent
     public List<LeafKind> Skipped { get; } = new();
 
     public int Bits => CubeKey.LatticeBits(Key.Level);
+
+    /// <summary>
+    /// This leaf again, every section the same object (#3316): the way to make a changed leaf out of a held one, setting what
+    /// changes on the copy. Built field by field instead, a merged leaf forgot each section added since.
+    /// </summary>
+    public CubeLeafContent Copy() => (CubeLeafContent)MemberwiseClone();
 
     /// <summary>The highest codec version this build reads, per kind it knows.</summary>
     public static ushort? ReadsUpTo(LeafKind kind) => kind switch

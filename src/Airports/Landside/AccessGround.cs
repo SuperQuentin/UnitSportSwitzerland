@@ -28,6 +28,39 @@ public sealed record AccessRoad(IReadOnlyList<SitePoint> Line, RoadClass Class, 
     public bool Drivable => Class is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp or RoadClass.Major or RoadClass.Road
         or RoadClass.Minor or RoadClass.Lane or RoadClass.Link or RoadClass.Square;
 
+    /// <summary>
+    /// The way in a car to a bridge's end along the street that meets it there (#3084): a street may come to it from the side, and
+    /// straight behind the bridge is then the bank beside that street. Farther back that street may be a bridge itself (#3112). From some metres before the end to the end, null without a street.
+    /// </summary>
+    /// <param name="deck">The bridge, from that end on.</param>
+    public static List<SitePoint>? Onto(IReadOnlyList<AccessRoad> roads, IReadOnlyList<SitePoint> deck, double before = 9)
+    {
+        const double meets = 3, joined = 0.5;
+        var way = new List<SitePoint> { deck[0] };
+        var used = new HashSet<AccessRoad>(ReferenceEqualityComparer.Instance);
+        double gone = 0;
+        // a street is cut into pieces where its section changes: on to the next, the straightest, until it is far enough back
+        while (gone < before)
+        {
+            var (end, reach) = (way[^1], used.Count == 0 ? meets : joined);
+            var next = roads.Where(r => r.Drivable && !r.Tunnel && (!r.Bridge || used.Count > 0) && !used.Contains(r))
+                .SelectMany(r => new[] { (Road: r, Line: r.Line), (Road: r, Line: (IReadOnlyList<SitePoint>)r.Line.Reverse().ToList()) })
+                .Where(r => r.Line[0].DistanceTo(end) < reach)
+                .OrderBy(r => used.Count == 0 ? r.Line[0].DistanceTo(end) : SiteGeometry.AngleBetween(way[^2].HeadingTo(end), r.Line[0].HeadingTo(r.Line[1])))
+                .FirstOrDefault();
+            if (next.Road == null) return null;
+            used.Add(next.Road);
+            for (int i = 1; i < next.Line.Count && gone < before; i++)
+            {
+                double leg = next.Line[i].DistanceTo(next.Line[i - 1]), take = Math.Min(leg, before - gone);
+                if (leg > 0) way.Add(next.Line[i - 1] + (next.Line[i] - next.Line[i - 1]) * (take / leg));
+                gone += take;
+            }
+        }
+        way.Reverse();
+        return way;
+    }
+
     /// <summary>Nobody walks on it or across it.</summary>
     public bool NoFeet => Class is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp or RoadClass.Railway;
 }

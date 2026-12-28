@@ -33,6 +33,9 @@ public partial class FootPlayer
         Truck { Spec.Class: HeavyClass.Pickup } => 0.8f,
         // the army's G 300 CDI fords 600 mm by its data sheet (#714)
         Truck { Spec.Class: HeavyClass.Offroader } => 0.6f,
+        // the airport's low ones (#3163): a baggage tractor's deck, a pickup's sills
+        Truck { Kind: HeavyCatalog.BaggageTractor } => 0.3f,
+        Truck { Kind: HeavyCatalog.FollowMeCar } => 0.6f,
         // a tractor or a combine to its axles' seals and the cab's step (#494)
         Truck { Spec.Farm: true } => 0.8f,
         Truck => 1.0f,

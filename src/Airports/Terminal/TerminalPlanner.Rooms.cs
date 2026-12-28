@@ -319,7 +319,7 @@ public static partial class TerminalPlanner
                 if (at.Zone < 0 || off > 70) { bus.Add(s); if (at.Zone >= 0) _notes.Add($"stand {s.Ref}: no airside wall within 70 m, served by bus"); continue; }
                 wants.Add((s, at.Zone, at.At, at.Out, off));
             }
-            var busFacade = _bus >= 0 ? Facade(_bus).Select(f => (Zone: _bus, _zones[_bus].Access, f.A, f.B, f.Out)).Where(f => f.A.DistanceTo(f.B) >= 3).ToList() : walls;
+            var busFacade = _bus >= 0 ? new[] { _bus, _alsoBus }.Where(z => z >= 0).SelectMany(z => Facade(z).Select(f => (Zone: z, _zones[z].Access, f.A, f.B, f.Out))).Where(f => f.A.DistanceTo(f.B) >= 3).ToList() : walls;
             // stands without a wall of their own share doors to the buses (or to the apron on foot), one for three stands; each door
             // has the name the schedule has for them
             var called = bus.Select(s => s.Gate).OfType<string>().Distinct(StringComparer.Ordinal).ToList();

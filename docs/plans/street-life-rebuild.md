@@ -265,6 +265,33 @@ All of them run on the staging folders, with this build, at below-normal priorit
      game built and imported (ready, Dec 25), run by Godot with `--path`. The same code; not the exported build.
    - **v0.294.0** (the latest, Dec 24) must load the new leaves: it skips sections 13 and 14 and SNAM.
 
+### The Dec 28 build against B4: what is proven and what is not
+
+`compare` against today's B4 leaves: `RESULT FAIL: 112 findings` (it prints only the first 40; the full list was printed by a copy,
+`E:/UnitSportSwitzerland/scratch/3181/full/compare-all.txt`). The coordinator accepted every one for the swap:
+- **Signals 647 -> 640** (the one total down over 1 %): **not** "no loss". **Match signals within 10 m, never 25:** at 25 m every
+  live signal has a staged one, but a signal that moved onto the next junction still matches. Live signals with no staged one
+  within 5 / 10 / 15 / 25 m: 22 / 5 / 4 / 0. The five over 10 m are main crossings that lost their light to a neighbour's signal
+  (Acacias, Geneva: 19.4 m; #3262, counted per approach there: 15 of 1,998 approaches lose their light, 3 at Acacias). Within the
+  coordinator's rule for this swap (at most 10); fixed with #3209 before the second road build: a signal merges into another only
+  if every approach it served has a head there. #2374's five signals are all kept, within 0-1 m.
+- **Red bike-crossing bands crossing inside a junction core:** 51 places live, 52 staged (#3318, an old fault).
+- **257 more solids in 9 leaves, 2 more leaves with new EGIDs, none lost:**
+  - South Geneva (Troinex/Bardonnex, 80 solids): **proven** from `swissbuildings3d_..._1301-33`, downloaded Dec 12, after B4's
+    buildings; every new solid lies in that file's extent and in no older file's (the files carry no EGID: C2 joins them from the
+    GWR by position, so the proof is by position).
+  - Ardon/Chamoson (144), north of Lausanne (13) and Valais 8096_8072 (2): **proven** box-edge leaves. Every new solid lies past
+    the box's line (E 2,588,000; N 1,163,000; N 1,108,000); B4's leaves were cut there, the staged ones are filled whole.
+- **4 EGIDs gone, 10 leaves with one or two solids of another size:** **proven no hole**: a solid of the same kind or height span stands
+  at each gone EGID's place (2.6-29 m off; Lausanne's annex 280020636 merged into its neighbour 300000595). **Not proven:** the
+  commit. Most likely #3105 (4c86a7c7f: GSTAT, the standing record a solid is told by) for the EGIDs; the small size changes were
+  not traced to a commit.
+- **Pedestrian phases 1,124 -> 1,222, crosswalk bars 5,441 -> 6,307:** 80 live pedestrian arms (with a stop line) and 205 live bars
+  have none within 10 m / 5 m on the staged side; not sorted by hand (#3205's class, no blocker).
+- **Name plates:** proven complete. 0 of today's 164,990 entrances (the region's `addr_*.adr`) are missing from the staged leaves'
+  own sections (178,598), by EGID, number and street name.
+- **Solids with another kind, storeys or year: 3,266** against about 2,400 expected: C2's 2,717 (#3105) and 441 (#3153), plus about 100.
+
 ## The swap and the way back
 
 - **Nothing may run that reads D:'s tiles or leaves:** the user's game, any session's probe, refshot or `streetlook` on D:,

@@ -648,24 +648,24 @@ public static partial class HumanMeshBuilder
             }
         }
 
-        // ---- luggage (#2609): a case beside the walker, a trolley ahead of them, over the stride and standing
-        foreach (var kind in new[] { GripId.Case, GripId.Cart })
+        // ---- luggage (#2609): a case beside the walker, a trolley ahead of them, over the stride and standing; a name board held as the trolley (#3251)
+        foreach (var (kind, board) in new[] { (GripId.Case, false), (GripId.Cart, false), (GripId.Cart, true) })
             foreach (bool smooth in new[] { true, false })
                 // (the hands are the same on every build: the slim, the broad and the odd one out for the body's clearance)
                 foreach (var build in smooth ? new[] { BodyBuild.Slim, BodyBuild.Broad, BodyBuild.Alien } : new[] { BodyBuild.Slim })
                 {
-                    string name = $"{(kind == GripId.Case ? "case" : "trolley")}, {(smooth ? "cartoon" : "ps1")} {build}";
+                    string name = $"{(kind == GripId.Case ? "case" : board ? "name board" : "trolley")}, {(smooth ? "cartoon" : "ps1")} {build}";
                     if (!Wanted(name)) continue;
                     var g = GripSkinOf(name, new FigureLook(palette.With(new Appearance(build, 1, 0, 2, HairStyle.Short, 2)), Grip: kind) { Smooth = smooth });
                     mislabelled += g.Mislabelled;
                     var luggage = new GripGroup { Name = name };
                     groups.Add(luggage);
-                    var mesh = LuggageModel.Mesh(kind == GripId.Case ? LuggageKind.Case : LuggageKind.Cart);
+                    var mesh = LuggageModel.Mesh(kind == GripId.Case ? LuggageKind.Case : board ? LuggageKind.BoardA : LuggageKind.Cart);
                     foreach (var (speed, phase) in new[] { (0f, 0f), (1.1f, 0.05f), (1.35f, 0.3f), (1.35f, 0.8f), (1.7f, 0.6f) })
                     {
                         var rig = LuggageRig(speed, phase, kind == GripId.Cart, out var at);
-                        // (the working part: the case itself, the trolley below its uprights)
-                        var obj = ObjectAt(mesh, at, c => c.Y < 0.72f);
+                        // (the working part: the case itself, the trolley below its uprights, the board between its uprights)
+                        var obj = ObjectAt(mesh, at, c => board ? c.Y > 1.2f && Math.Abs(c.X) < 0.25f : c.Y < 0.72f);
                         var posed = PoseGripSkin(g, rig);
                         var body = BodyGrid(g, posed);
                         var near = new Aabb(posed[0], Vector3.Zero);

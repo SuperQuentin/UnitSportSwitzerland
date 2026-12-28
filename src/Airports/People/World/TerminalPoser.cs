@@ -19,7 +19,8 @@ public static class TerminalPoser
     public static GripId GripOf(in CrowdPose p) => p.Act is CrowdAct.Sit or CrowdAct.ClerkSits or CrowdAct.ClerkStands ? GripId.None : p.Carry switch
     {
         CrowdCarry.Case or CrowdCarry.Cabin => GripId.Case,
-        CrowdCarry.Cart or CrowdCarry.LoadedCart => GripId.Cart,
+        // (a name board is held by its two uprights as the trolley is)
+        CrowdCarry.Cart or CrowdCarry.LoadedCart or CrowdCarry.Board => GripId.Cart,
         _ => GripId.None,
     };
 
