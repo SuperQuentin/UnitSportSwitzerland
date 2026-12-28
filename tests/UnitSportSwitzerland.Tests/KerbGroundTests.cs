@@ -40,11 +40,13 @@ public class KerbGroundTests
         Assert.True(doors > 0);
     }
 
-    /// <summary>A road over the street's ground comes down with it; the same road that meets a deck at its height stays.</summary>
+    /// <summary>A road over the street's ground comes down with it; the same road that meets a deck at its height stays, a wide junction on the deck too (#3240).</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ARoadOnTheFalseSlopeComesDownUnlessItMeetsADeck(bool deck)
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void ARoadOnTheFalseSlopeComesDownUnlessItMeetsADeck(bool stays, int? junction)
     {
         var (p, _, street) = First("LSZH");
         var mid = (street.Min + street.Max) / 2;
@@ -56,9 +58,12 @@ public class KerbGroundTests
         var a = new Vector3(at.X, up, at.Y);
         var b = a + new Vector3(12, 0, 0);
         var tile = new RoadTile { Segments = [new RoadSegment { Class = RoadClass.Minor, Width = 4, Points = Line(a, b) }] };
-        if (deck) tile.Segments.Add(new RoadSegment { Class = RoadClass.Minor, Width = 4, Flags = RoadFlags.Bridge, Points = Line(b, b + new Vector3(30, 0, 0)) });
+        // (its middle, and so every bridge's line, is 7 m on)
+        if (junction is { } layer)
+            tile.Junctions.Add(new RoadJunction { Layer = (sbyte)layer, Vertices = Line(b + new Vector3(0, 0, -2), b + new Vector3(14, 0, -7), b + new Vector3(14, 0, 7), b + new Vector3(0, 0, 2)), Indices = [0, 1, 2, 0, 2, 3] });
+        else if (stays) tile.Segments.Add(new RoadSegment { Class = RoadClass.Minor, Width = 4, Flags = RoadFlags.Bridge, Points = Line(b, b + new Vector3(30, 0, 0)) });
         var low = KerbRoads.Lowered(leaf, tile, p.Frame, street, _ => null);
-        if (deck) { Assert.Same(tile, low); return; }
+        if (stays) { Assert.Same(tile, low); return; }
         Assert.Equal(up, p.Frame.ToLocal(leaf.Anchor.ToEcef(tile.Segments[0].Points[0], tile.Segments[0].Points[1], tile.Segments[0].Points[2])).Y, 1); // the tile given is not touched
         var s = low.Segments[0].Points;
         var (_, y, _) = p.Frame.ToLocal(leaf.Anchor.ToEcef(s[0], s[1], s[2]));
