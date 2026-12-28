@@ -162,10 +162,15 @@ public static partial class TileRewriter
                     && SignalPlan.Turn(armsHere, a.Arm, k) == turn, -1);
                 return jp.Arms.FirstOrDefault(x => x.Arm == k);
             }
-            // (#3201) the two legs of one loop: an arm whose street comes back to this junction as another of its arms
+            // (#3201) the two legs of one loop: an arm whose street comes back to this junction as another of its arms, or whose
+            // street ends at the same node as another's (a drive joining the loop, or a loop with its own far end)
+            // (two-way streets only: a divided road's halves meeting again, a slip road, keep their gore)
+            var walks = jp.Arms.ToDictionary(a => a.Arm, a => net.Links[a.LinkId].Tag is Source { Segment: var seg }
+                && seg.Attributes.OneWay == 0 && (seg.Flags & RoadFlags.Divided) == 0 ? LoopsBackAs(net, junction, a.LinkId, a.AtEnd) : null);
             foreach (var a in jp.Arms)
-                if (LoopsBackAs(net, junction, a.LinkId, a.AtEnd) is { } back
-                    && jp.Arms.FirstOrDefault(x => x.Arm != a.Arm && x.LinkId == back.Link && x.AtEnd == back.AtEnd) is { } partner)
+                if (walks[a.Arm] is { } w
+                    && jp.Arms.FirstOrDefault(x => x.Arm != a.Arm && (w.Home ? x.LinkId == w.Link && x.AtEnd == w.AtEnd
+                        : walks[x.Arm] is { Home: false } v && v.Node == w.Node && v.Link != w.Link)) is { } partner)
                     a.LoopPartner = partner.Arm;
             // an exit leaving within 30 degrees of the approach's own way out: its twin carriageway, back the way it came
             static bool UTurn(double approachOut, double exitOut) => Math.Abs(Math.IEEERemainder(exitOut - approachOut, 2 * Math.PI)) < Math.PI / 6;
@@ -806,16 +811,11 @@ public static partial class TileRewriter
     }
 
     /// <summary>
-    /// The links a street runs on past an arm's own link, junction side first (#818: a transition may run on there): on through
-    /// every node where only two car roads meet (TLM splits a street wherever an attribute changes, or a path joins), up to
-    /// <see cref="StreetOnMost"/> m, each with whether the junction side is its last point; and their length.
+    /// (#3201) Where the street of the arm on <paramref name="linkId"/> (its junction end <paramref name="atEnd"/>) ends, through
+    /// nodes with two car roads only: the node, the link it arrives on and that link's end there as an arm would name it, and
+    /// whether the node is <paramref name="junction"/>'s own (the street came back). Null where it runs off the network.
     /// </summary>
-    /// <summary>
-    /// (#3201) Where the street of the arm on <paramref name="linkId"/> (its junction end <paramref name="atEnd"/>) comes back to
-    /// <paramref name="junction"/>, through nodes with two car roads only: the link it arrives on and its end there, as an arm of
-    /// the junction names it; null where it ends elsewhere.
-    /// </summary>
-    private static (int Link, bool AtEnd)? LoopsBackAs(RoadNetwork net, Junctions.Junction junction, int linkId, bool atEnd)
+    private static (int Node, int Link, bool AtEnd, bool Home)? LoopsBackAs(RoadNetwork net, Junctions.Junction junction, int linkId, bool atEnd)
     {
         var seen = new HashSet<int> { linkId };
         int link = linkId;
@@ -825,9 +825,9 @@ public static partial class TileRewriter
             var l = net.Links[link];
             int node = end ? l.StartNode : l.EndNode;
             if (node < 0 || node >= net.Nodes.Count) return null;
-            if (junction.Holds(node)) return (link, !end);
+            if (junction.Holds(node)) return (node, link, !end, true);
             var cars = net.Nodes[node].Approaches.Where(a => InfoOf(net.Links[a.LinkId]) is { } info && PriorityPlanner.IsCarRoad(info.Class)).ToList();
-            if (cars.Count != 2) return null;
+            if (cars.Count != 2) return (node, link, !end, false);
             var here = end ? LinkEnd.Start : LinkEnd.End;
             var next = cars.FirstOrDefault(a => a.LinkId != link || a.End != here);
             if (!seen.Add(next.LinkId)) return null;
@@ -837,6 +837,11 @@ public static partial class TileRewriter
         return null;
     }
 
+    /// <summary>
+    /// The links a street runs on past an arm's own link, junction side first (#818: a transition may run on there): on through
+    /// every node where only two car roads meet (TLM splits a street wherever an attribute changes, or a path joins), up to
+    /// <see cref="StreetOnMost"/> m, each with whether the junction side is its last point; and their length.
+    /// </summary>
     private static (List<(int Link, bool AtEnd)> Links, double Length) StreetOn(RoadNetwork net, int linkId, bool atEnd)
     {
         var links = new List<(int, bool)>();

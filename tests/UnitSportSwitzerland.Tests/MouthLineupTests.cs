@@ -86,21 +86,24 @@ public sealed class MouthLineupTests
     /// 42.981909,-81.244805). <paramref name="partners"/>: the legs know each other as one loop; else they stand for any two arms
     /// leaving together (a slip road beside its street).
     /// </summary>
-    private static JunctionPlan Loop(bool guards, bool partners)
+    private static JunctionPlan Loop(bool guards, bool partners, double apart = 7, bool round = false)
     {
         var centre = new Vec2(2600000, 1200000);
         var jp = new JunctionPlan { Node = 1, Centre = centre, Lights = false, SlabGuards = guards };
         var drive = new RoadAttributes(LanesForward: 1, LanesBackward: 1, WidthCm: 660);
-        var headings = new[] { Math.PI / 2, Math.PI * 1.5 - 3.5 * Math.PI / 180, Math.PI * 1.5 + 3.5 * Math.PI / 180 };
+        var headings = new[] { Math.PI / 2, Math.PI * 1.5 - apart / 2 * Math.PI / 180, Math.PI * 1.5 + apart / 2 * Math.PI / 180 };
         for (int i = 0; i < 3; i++)
         {
             var normal = Section.Normal(drive, 6.6f, junctionAtEnd: true);
-            var moves = i == 0 ? SignalMoves.Through | SignalMoves.Left : SignalMoves.Through;
+            var moves = i == 0 ? SignalMoves.Through | SignalMoves.Left : SignalMoves.Through | (round ? (i == 1 ? SignalMoves.Left : SignalMoves.Right) : SignalMoves.None);
             var wants = new ArmWants(false, moves, SignalMoves.None, [], null, [], false, false);
             var mouth = MouthPlanner.Wanted(normal, wants);
             var arm = new ArmPlan { Arm = i, LinkId = i, Heading = headings[i], Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth, Axis = ArmAxis.Straight(centre, headings[i]) };
             if (i == 0) { arm.Toward[SignalMoves.Through] = 1; arm.Toward[SignalMoves.Left] = 2; }
             else arm.Toward[SignalMoves.Through] = 0;
+            // (a turn from one leg into the other: round the loop and back)
+            if (round && i == 1) arm.Toward[SignalMoves.Left] = 2;
+            if (round && i == 2) arm.Toward[SignalMoves.Right] = 1;
             if (partners && i > 0) arm.LoopPartner = 3 - i;
             jp.Arms.Add(arm);
         }
@@ -124,5 +127,23 @@ public sealed class MouthLineupTests
         Assert.Equal(nose.Area, swiss.Area, 1);
         Assert.True(Legs(loop) < Legs(nose) / 2, Show());
         Assert.True(loop.Area < nose.Area * 0.6, Show());
+    }
+
+    /// <summary>
+    /// #3201: a loop whose legs leave 42 degrees apart (no gore) with a turn laid from one leg into the other, round the loop and
+    /// back to the junction (London's 42.960170,-81.287898: its arc pushed both mouths out to 23 m). Between a loop's legs, where
+    /// the profile guards against slabs, no such turn is laid; between any other two arms it stays.
+    /// </summary>
+    [Fact]
+    public void No_turn_is_laid_from_one_leg_of_a_loop_into_the_other()
+    {
+        var any = CorePlanner.Plan(Loop(guards: true, partners: false, apart: 42, round: true));
+        var loop = CorePlanner.Plan(Loop(guards: true, partners: true, apart: 42, round: true));
+        static bool Round(JunctionCore c) => c.Connectors.Any(x => x.FromArm > 0 && x.ToArm > 0);
+        static double Legs(JunctionCore c) => c.Mouths.Where(m => m.Arm > 0).Max(m => m.Station);
+        string Show() => $"loop {loop.Area:0} m², legs to {Legs(loop):0.0} m; any {any.Area:0} m², legs to {Legs(any):0.0} m";
+        Assert.True(Round(any), Show());
+        Assert.False(Round(loop), Show());
+        Assert.True(Legs(loop) < Legs(any), Show());
     }
 }

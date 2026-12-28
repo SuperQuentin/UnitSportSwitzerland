@@ -115,8 +115,8 @@ public sealed class ArmPlan
     /// <summary>Its street joins another lit node closer than 30 m: inside one set of lights (#348), no stop line, no approach.</summary>
     public bool InsideLights { get; init; }
     /// <summary>
-    /// (#3201) The other arm of the same junction its street comes back as, through nodes where only it runs on: the two legs of
-    /// one loop (a drive coming back onto itself, #3116). -1 where there is none.
+    /// (#3201) The other arm of the same junction its street comes back as, through nodes where only it runs on, or whose street
+    /// ends at the same node as its own: the two legs of one loop (a drive coming back onto itself, #3116). -1 where there is none.
     /// </summary>
     public int LoopPartner { get; set; } = -1;
     /// <summary>On a merged core (#818 phase 5c): the direction it leaves the core in, seen from the core's centre (radians, as <see cref="Heading"/>); null at one node.</summary>

@@ -125,6 +125,9 @@ public static class CorePlanner
         var index = new Dictionary<int, int>();
         for (int k = 0; k < n; k++) index[arms[k].Arm] = k;
         core.Connectors.AddRange(given?.Invoke() ?? Connectors(arms, index, truck, bus));
+        // (#3201) from one leg of a loop into the other: round the loop back to here, a turn no one makes (42 degrees apart at
+        // London's 42.960170,-81.287898, its arc pushed both mouths out to 23 m)
+        if (jp.SlabGuards) core.Connectors.RemoveAll(c => arms[index[c.FromArm]].LoopPartner == c.ToArm);
 
         // 2. the mouths: pushed out until every turn's arc at its least radius and both kerbs start inside them
         var m = new double[n];
