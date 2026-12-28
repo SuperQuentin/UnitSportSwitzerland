@@ -102,14 +102,15 @@ public partial class HouseLayoutCheck
         var onFlat = Slots(src, TileId.FromLv95(ee, en));
         var onLeaf = Slots(new StandInChunkSource(src, Stand, store.Get), LeafStandIn.Id(egg));
         Check(onLeaf.Count > 0, $"the Africa Twin has no bay on leaf {egg}, {onFlat.Count} on the flat tile");
-        // how far a leaf's bay stands from the point the egg is searched round
-        double FromPlace(World.AfricaTwinEgg.Slot s)
+        // where the game parks the bike: a leaf's bay is named and measured in the leaf's own frame, its height too, so both by GlobalPos
+        GlobalPos Placed(World.AfricaTwinEgg.Slot s)
         {
             var (e, n, height, _, _) = s;
-            return Metres(GlobalPos.FromLv95(e, n, height), GlobalPos.FromLv95(ee, en, height));
+            return GlobalPos.FromLv95(e, n, height);
         }
+        double FromPlace(World.AfricaTwinEgg.Slot s) => Metres(Placed(s), GlobalPos.FromLv95(ee, en, Placed(s).Alt));
         double far = onLeaf.Count == 0 ? 0 : onLeaf.Max(FromPlace);
-        double dz = onLeaf.Count == 0 || onFlat.Count == 0 ? 0 : Math.Abs(onLeaf.Average(s => s.Height) - onFlat.Average(s => s.Height));
+        double dz = onLeaf.Count == 0 || onFlat.Count == 0 ? 0 : Math.Abs(onLeaf.Average(s => Placed(s).Alt) - onFlat.Average(s => Placed(s).Alt));
         Check(far < 90 && dz < 2, $"the Africa Twin's bays are {far:F0} m off their place, {dz:F1} m off in height");
         GD.Print(string.Create(CultureInfo.InvariantCulture, $"[houselayout] Africa Twin: {onFlat.Count} bays on the flat tile, {onLeaf.Count} on leaf {egg}, at most {far:F0} m from its place, heights {dz:F2} m apart"));
         GD.Print($"[houselayout] places: {string.Join(", ", compared.Select(k => $"{k.Value} {k.Key}"))} on both maps, {off} with no leaf here");
