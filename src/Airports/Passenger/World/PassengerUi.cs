@@ -23,6 +23,9 @@ public partial class PassengerUi(AirPassengers me) : CanvasLayer
     private TerminalAnchor? _anchor;
     private CounterService _does;
     private bool _choosing;
+    private ScrollContainer _list = null!;
+    /// <summary>Flights in sight at once; a line's height.</summary>
+    private const int Shown = 8, RowHigh = 38;
     private string _shape = "";
     private double _wait;
 
@@ -47,7 +50,10 @@ public partial class PassengerUi(AirPassengers me) : CanvasLayer
         _word = UiKit.Text("", UiTheme.FontBody);
         _word.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _keys = UiKit.Text("", UiTheme.FontSmall, UiTheme.TextDim);
-        foreach (var c in new Control[] { _title, _holds, _next, _flights, _presses, UiKit.Line(), _word, _keys }) col.AddChild(c);
+        _list = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
+        _list.AddChild(_flights);
+        _flights.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        foreach (var c in new Control[] { _title, _holds, _next, _list, _presses, UiKit.Line(), _word, _keys }) col.AddChild(c);
         _panel = UiKit.Card(col, 0.94f, 22);
         _panel.Visible = false;
         root.AddChild(_panel);
@@ -97,6 +103,9 @@ public partial class PassengerUi(AirPassengers me) : CanvasLayer
         Clear(_flights);
         Clear(_presses);
         foreach (var f in sheet.Flights) _flights.AddChild(Row(f));
+        // (as many lines as a small screen has room for, the rest by scrolling)
+        _list.Visible = sheet.Flights.Count > 0;
+        _list.CustomMinimumSize = new Vector2(640, Math.Min(sheet.Flights.Count, Shown) * (RowHigh + 4));
         foreach (var p in sheet.Presses)
         {
             var press = UiKit.Button(p.Text, p.Primary);
@@ -114,7 +123,7 @@ public partial class PassengerUi(AirPassengers me) : CanvasLayer
         var row = UiKit.Button("");
         row.Disabled = f.Do == null;
         row.FocusMode = f.Do == null ? Control.FocusModeEnum.None : Control.FocusModeEnum.All;
-        row.CustomMinimumSize = new Vector2(620, 38);
+        row.CustomMinimumSize = new Vector2(620, RowHigh);
         var cells = UiKit.HBox(12);
         cells.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         (cells.OffsetLeft, cells.OffsetRight) = (14, -14);

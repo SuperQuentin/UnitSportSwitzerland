@@ -250,12 +250,15 @@ public partial class LandsideNetProbe : ChatProbe
                 float top = Up(back, shape.High(back) + ForecourtShape.Over);
                 var to = place.In(at);
                 Me!.DebugLaunch(World(place, place.In(back), top + 0.6f), Vector3.Zero);
+                Expect(await Until(() => Solid(World(place, place.In(back), top)), 60), string.Create(CultureInfo.InvariantCulture, $"the deck at {back.X:F0},{back.Y:F0} is solid"));
+                Me!.DebugLaunch(World(place, place.In(back), top + 0.6f), Vector3.Zero);
+                await Seconds(0.5);
                 await Until(() => Me is { } me && me.IsOnFloor(), 10);
                 Me.WalkControls = () => { var way = World(place, to + (to - place.In(back)) * 3) - Me.GlobalPosition; way.Y = 0; return (way.Normalized(), true); };
                 await Seconds(4);
                 Me.WalkControls = null;
                 float now = Local(place, Me.GlobalPosition).Y;
-                Expect(now > top - 0.6f, string.Create(CultureInfo.InvariantCulture, $"the parapet at {at.X:F0},{at.Y:F0} holds who runs at it, {now - top:F2} m to the deck"));
+                Expect(now > top - 0.6f, string.Create(CultureInfo.InvariantCulture, $"the parapet at {at.X:F0},{at.Y:F0} holds who runs at it, {now - top:F2} m to the deck, {Local(place, Me.GlobalPosition).DistanceTo(new Vector3(to.X, now, to.Y)):F1} m from it"));
             }
             var camera = _camera?.Own ?? Camera();
             if (high.Count > 8)

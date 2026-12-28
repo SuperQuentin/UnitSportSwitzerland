@@ -21,6 +21,8 @@ public enum PassengerAsk : byte
     TakeBag,
     /// <summary>Sent to a place this game has no ground at: back to the airport one left from.</summary>
     NoGround,
+    /// <summary>Sent to a place without an airport of this world: standing there now (#3231).</summary>
+    Landed,
 }
 
 /// <summary>
