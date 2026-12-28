@@ -173,7 +173,7 @@ public static partial class TerminalPlanner
             int zones = p.Zones.Count, doors = p.Doors.Count;
             int Zone(int z) => z < 0 ? z : z + zones;
             int Most(AnchorKind one, AnchorKind? two = null) => p.Anchors.Count(x => x.Kind == one || x.Kind == two);
-            int desks = Most(AnchorKind.Desk, AnchorKind.BagDrop), belts = Most(AnchorKind.Belt), lanes = Most(AnchorKind.Lane), entrances = p.Doors.Count(d => d.Kind == DoorKind.Entrance);
+            int desks = Most(AnchorKind.Desk, AnchorKind.BagDrop), belts = Most(AnchorKind.Belt), lanes = Most(AnchorKind.Lane), entrances = p.Doors.Count(d => d.Kind == DoorKind.Entrance && !d.Upper), uppers = p.Doors.Count(d => d.Upper);
             string? Named(TerminalAnchor x) => x.Kind switch
             {
                 AnchorKind.Desk or AnchorKind.BagDrop => On(x.Ref, desks), AnchorKind.Lane => On(x.Ref, lanes), AnchorKind.Belt => On(x.Ref, belts),
@@ -191,7 +191,7 @@ public static partial class TerminalPlanner
                     Id = Zone(z.Id), Kind = z.Kind, Access = z.Access, Level = z.Level, Parent = Zone(z.Parent), Patch = z.Patch, Pieces = z.Pieces, Frame = z.Frame, Room = z.Room,
                     Clear = z.Clear, Arms = z.Arms, Body = z.Body, Name = z.Name, Mapped = z.Mapped, Land = second.Country,
                 })],
-                Doors = [.. p.Doors, .. q.Doors.Select(d => d with { From = Zone(d.From), To = Zone(d.To), Ref = d.Kind == DoorKind.Entrance ? On(d.Ref, entrances) : d.Ref })],
+                Doors = [.. p.Doors, .. q.Doors.Select(d => d with { From = Zone(d.From), To = Zone(d.To), Ref = d.Kind == DoorKind.Entrance ? On(d.Ref, d.Upper ? uppers : entrances) : d.Ref })],
                 Links = [.. p.Links, .. q.Links.Select(l => l with { LowerZone = Zone(l.LowerZone), UpperZone = Zone(l.UpperZone) })],
                 Anchors = [.. p.Anchors, .. q.Anchors.Select(x => x with { Zone = Zone(x.Zone), Ref = Named(x) })],
                 Gates = [.. p.Gates, .. q.Gates.Select(g => g with { Zone = Zone(g.Zone), Door = g.Door < 0 ? g.Door : g.Door + doors })],

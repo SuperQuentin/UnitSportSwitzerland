@@ -327,7 +327,9 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.NotEmpty(doors);
         Assert.All(doors, d => Assert.Equal(1, d.Level));
         Assert.All(doors, d => Assert.Equal(Access.Landside, up.Zones[d.From].Access));
-        Assert.Equal(plan.Doors.Where(d => d.Kind == DoorKind.Entrance), up.Doors.Where(d => d.Kind == DoorKind.Entrance && !d.Upper));
+        // (the lower doors keep their places and numbers)
+        Assert.Equal(plan.Doors.Where(d => d.Kind == DoorKind.Entrance).Select(d => (d.Ref, d.Level, d.At)), up.Doors.Where(d => d.Kind == DoorKind.Entrance && !d.Upper).Select(d => (d.Ref, d.Level, d.At)));
+        Assert.Equal(doors.Count, doors.Select(d => d.Ref).Distinct().Count());
         Assert.Empty(TerminalCheck.Problems(up));
         var walk = new TerminalWalk(up);
         foreach (var d in doors)
