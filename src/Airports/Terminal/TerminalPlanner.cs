@@ -476,10 +476,12 @@ public static partial class TerminalPlanner
 
         /// <summary>
         /// Whether the contact gates stand a storey over the apron (#3177), as at any airport whose building has the height: passengers walk to an
-        /// aircraft's door nearly level, over the buses, the bags and those who land. <paramref name="apron"/>: the apron's own floor.
+        /// aircraft's door nearly level, over the buses, the bags and those who land. Not where most walk out to stairs: those gates are on the ground. <paramref name="apron"/>: the apron's own floor.
         /// </summary>
-        private bool Raises(float apron, float headroom) => !Flat && (_in.Raised ?? _in.Levels is not 1 && _outline.Area >= RaiseFloor && _stands.Count(s => s.Contact) >= RaiseGates)
+        private bool Raises(float apron, float headroom) => !Flat && (_in.Raised ?? _in.Levels is not 1 && _outline.Area >= RaiseFloor && Bridges >= Math.Max(RaiseGates, _stands.Count(s => s.Walked)))
             && _in.RoofY - _in.BaseY >= apron + TerminalLevelling.MinStorey + headroom;
+
+        private int Bridges => _stands.Count(s => s.Contact && !s.Walked);
 
         private int Floors() => _in.Levels is { } given ? Math.Clamp(given, 1, 2) : Math.Max(4.2f, _in.RoofY - _in.BaseY) >= 9.5f && _outline.Area >= 12000 && _core.W >= 60 && _core.D >= 45 ? 2 : 1;
 

@@ -191,6 +191,24 @@ public static partial class TerminalPlanner
             return sum;
         }
 
+        /// <summary>Metres of a region's edge with the apron right outside, level with the floor on it: where a door to a bus can be.</summary>
+        private float Out(Region r)
+        {
+            float sum = 0, y = _levels[_apron].Y;
+            foreach (var (a, b) in r.Edges())
+            {
+                float len = a.DistanceTo(b);
+                var o = Outward(a, b);
+                int n = Math.Max(1, (int)(len / 2));
+                for (int i = 0; i < n; i++)
+                    if (a.Lerp(b, (i + 0.5f) / n) is var p && !_outline.Contains(p + o * 0.05f) && OffGround(p, y) <= DoorStep && !Shut(p, o)) sum += len / n;
+            }
+            return sum;
+        }
+
+        /// <summary>How many of the places a bus gets to are at a region's wall.</summary>
+        private int Stops(Region r) => _in.BusWalls.Count(w => r.EdgeDistance(Seen(_frame.In(w.At))) < 3);
+
         // ---- doors ----------------------------------------------------------------------------------------------------
 
         /// <summary>The stretches of wall between two halls with floor to stand on either side: not the slits an uneven outline leaves along a wall.</summary>
@@ -393,9 +411,10 @@ public static partial class TerminalPlanner
                         if (d.Kind == DoorKind.Staff && (met.Contains(d.From) != met.Contains(d.To))) { met.Add(d.From); met.Add(d.To); more = true; }
                 }
                 // (under gates a storey up, whoever works at the aircraft comes out of there too)
-                if (met.Any(i => i < 0 || _zones[i].Access != Access.Staff) && !(_raised && z.Level == _apron)) continue;
+                bool within = met.Any(i => i < 0 || _zones[i].Access != Access.Staff);
+                if (within && !(_raised && z.Level == _apron)) continue;
                 var wall = Facade(z.Id).Where(f => f.A.DistanceTo(f.B) >= 2.4f).OrderBy(f => Shut((f.A + f.B) / 2, f.Out)).ThenBy(f => OffGround((f.A + f.B) / 2, _levels[z.Level].Y) > DoorStep).ThenByDescending(f => f.Out.Y > -0.7f).ThenByDescending(f => f.A.DistanceTo(f.B)).FirstOrDefault();
-                if (wall.Out == default) continue;
+                if (wall.Out == default || within && (Shut((wall.A + wall.B) / 2, wall.Out) || OffGround((wall.A + wall.B) / 2, _levels[z.Level].Y) > DoorStep)) continue;
                 _doors.Add(new TerminalDoor(DoorKind.Staff, z.Level, z.Id, TerminalDoor.Outside, (wall.A + wall.B) / 2, wall.Out, 1.2f, 2.2f));
                 KeepFree(z.Id, (wall.A + wall.B) / 2, -wall.Out, 1.2f);
             }
@@ -556,7 +575,7 @@ public static partial class TerminalPlanner
             if (_bus >= 0 && Down(_bus, _lounge, new Vector2(_core.X0 + 12, _z2 + 8))) return;
             if (_bus >= 0) (_zones[_bus].Kind, _zones[_bus].Access) = (ZoneKind.BaggageHall, Access.Staff);
             _bus = -1;
-            foreach (var g in _wings.Where(g => g.Access == Access.Airside && g.Area.Area >= 220 && Walls(g.Area) >= 24).OrderBy(g => g.Area.Area))
+            foreach (var g in _wings.Where(g => g.Access == Access.Airside && g.Area.Area >= 220 && Walls(g.Area) >= 24 && (!_raised || Out(g.Area) >= 24)).OrderBy(g => g.Area.Area))
             {
                 int below = _zones.Find(z => z.Level == _apron && z.IsHall && z.Pieces[0] == g.Area)!.Id, above = _zones.Find(z => z.Level == _top && z.IsHall && z.Pieces[0] == g.Area)!.Id;
                 if (!Down(below, above, Grid(below).Frame.Out(Grid(below).Bounds.Center))) continue;
@@ -875,15 +894,15 @@ public static partial class TerminalPlanner
             if (remote == 0) return;
             var f = new Turn(Vector2.Zero, yaw);
             var hall = _zones[below].Pieces[0];
-            var next = rest.Where(r => Region.Shared(r, hall, out _, out _) >= 4).OrderByDescending(Walls).FirstOrDefault();
-            if (next == null || Walls(next) < 14) return;
+            var next = rest.Where(r => Region.Shared(r, hall, out _, out _) >= 4).OrderByDescending(Stops).ThenByDescending(Out).FirstOrDefault();
+            if (next == null || Out(next) < 14) return;
             var (its, mine) = (next.Map(f.In), hall.Map(f.In));
             bool wide = Math.Abs((its.Min + its.Max).X - (mine.Min + mine.Max).X) >= Math.Abs((its.Min + its.Max).Y - (mine.Min + mine.Max).Y);
             Vector2 away = wide ? new(Math.Sign((its.Min + its.Max).X - (mine.Min + mine.Max).X), 0) : new(0, Math.Sign((its.Min + its.Max).Y - (mine.Min + mine.Max).Y));
             float near = Math.Min(away.Dot(its.Min), away.Dot(its.Max)), far = Math.Max(away.Dot(its.Min), away.Dot(its.Max)), end = near + Math.Clamp(remote * 6, 18, 60);
             var parts = far - end < 12 ? [next] : its.ClipHalf(-away, -end).Select(r => r.Map(f.Out)).ToList();
             var bus = parts.MaxBy(r => Region.Shared(r, hall, out _, out _))!;
-            if (Region.Shared(bus, hall, out _, out _) < 4 || Walls(bus) < 14) return;
+            if (Region.Shared(bus, hall, out _, out _) < 4 || Out(bus) < 14) return;
             rest.Remove(next);
             rest.AddRange(parts.Where(r => r != bus));
             if (bus != next) rest.AddRange(its.ClipHalf(away, end).Select(r => r.Map(f.Out)));

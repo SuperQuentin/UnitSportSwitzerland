@@ -31,9 +31,10 @@ public sealed record TerminalCountry(BorderRule Border, float InternationalShare
 
 /// <summary>
 /// A stand this terminal serves. <paramref name="Door"/> is the point its door is wanted near (a jet bridge's root, or
-/// the aircraft's front door), in the input's frame; <paramref name="Second"/>: it is the second country's (<see cref="SecondCountry"/>).
+/// the aircraft's front door), in the input's frame; <paramref name="Second"/>: it is the second country's (<see cref="SecondCountry"/>);
+/// <paramref name="Walked"/>: no bridge is known there, so one goes out onto the apron.
 /// </summary>
-public sealed record TerminalStand(string Ref, Vector2 Door, int Seats, bool Contact, string? Gate = null, bool? International = null, bool Second = false);
+public sealed record TerminalStand(string Ref, Vector2 Door, int Seats, bool Contact, string? Gate = null, bool? International = null, bool Second = false, bool Walked = false);
 
 /// <summary>
 /// The way from this terminal to another building of its airport, past security in both (#2977): a cabin that runs between them

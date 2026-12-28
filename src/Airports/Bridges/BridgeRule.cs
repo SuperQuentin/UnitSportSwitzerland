@@ -116,6 +116,8 @@ public static class BridgeRule
     {
         var door = plan.Doors[plan.Gates[g].Door];
         float y0 = plan.Levels[door.Level].Y, top = own.Sill.Y + BridgeSize.AboveSill;
+        // from a floor over them (#3177) it may go down as far as the lowest door it is for
+        if (y0 > top) foreach (var other in also) top = MathF.Min(top, other.Y + BridgeSize.AboveSill);
         var tries = new List<(float Cost, BridgePlan Plan)>();
         foreach (var (turn, off) in Offs.SelectMany(o => new[] { (-1, o), (1, o) }).Prepend((0, 0f)))
             for (int k = 0; k <= 10; k++)
