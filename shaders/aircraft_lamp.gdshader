@@ -4,7 +4,7 @@
 //   NORMAL    the way the beam points (a landing light)
 //   UV        the corner (-1..1)
 //   UV2.x     1 a landing light: only from in front; 0 seen from all round
-//   UV2.y     its size on a 1080 line screen by night, pixels
+//   UV2.y     its size on a 1080 line screen by night, pixels (of a lamp seen from all round: its glow is half as wide again)
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
 
@@ -35,12 +35,13 @@ void vertex() {
 		float day = heart * clamp(1.4 - dist / 8000.0, 0.0, 1.0);
 		float night = (0.35 * spill + 1.9 * heart) * clamp(pow(3000.0 / dist, 0.4), 0.45, 1.0);
 		strength = mix(day, night, dark);
-		px = mix(3.0, px * (0.35 + 0.65 * heart), dark);
+		// (only the middle two fifths of it are bright: 9 is a point of 3 or 4)
+		px = mix(mix(9.0, 6.0, clamp(dist / 6000.0, 0.0, 1.0)), px * (0.35 + 0.65 * heart), dark);
 		metres = glare_m * heart * dark;
 	} else {
 		// by day the sun outshines them: from near by only
 		strength = mix(clamp(1.2 - dist / 4000.0, 0.0, 0.8), clamp(pow(3000.0 / dist, 0.4), 0.5, 1.0) * 1.2, dark);
-		px = mix(min(px, 3.0), px, dark);
+		px *= mix(1.2, 1.5, dark);
 	}
 	light = COLOR.rgb * strength;
 
