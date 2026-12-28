@@ -104,7 +104,11 @@ public static partial class TileRewriter
     public sealed record Stats(
         int TilesRead, int TilesWritten, int Junctions, int SegmentsWritten, int SegmentsDropped,
         double OverlapBefore, double OverlapAfter, double CarriagewayArea,
-        HeightAudit Heights, int VerticesReverted, NetworkStats Network);
+        HeightAudit Heights, int VerticesReverted, NetworkStats Network)
+    {
+        /// <summary>The block's motorway ramps (#2192), for a caller that sums blocks (#3341: the cube stage).</summary>
+        public RampPlanner.Stats? Ramps { get; init; }
+    }
 
     /// <summary>Region numbers for the v3 attributes (#115): counts are segments, km are 2D.</summary>
     public sealed class NetworkStats
@@ -1272,7 +1276,7 @@ public static partial class TileRewriter
             if (_plannerFailures > 0) log($"  WARNING: junction planner: {_plannerFailures:N0} plans threw on degenerate geometry and fell back, {_notBuilt:N0} of them in a transition, an exterior or a transition's paint (not written, #2991; see the [WARN] lines, #1427)");
             if (_stillNotWritten > 0) log($"  WARNING: junction planner: still not written: {_stillNotWritten:N0}, the roads stage's cap and plain paint there (#2991; see the [WARN] lines)");
             return new Stats(tilesRead, TilesWritten, junctionCount, written, dropped,
-                overlapBefore, overlapAfter, carriageway, audit.Result(), guarded, Net);
+                overlapBefore, overlapAfter, carriageway, audit.Result(), guarded, Net) { Ramps = ramps };
         }
     }
 

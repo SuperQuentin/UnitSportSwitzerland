@@ -117,6 +117,7 @@ public static class CubeNetworkStage
         var totals = new FrameTileLoop.Counts();
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
         var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
+        var ramps = new RampPlanner.Stats();   // #3341: the ramp planner's counts, over every block (each block's own log line is dropped)
         var lane = new LaneFurniture.Stats();   // #3009: what the last step moved off the carriageway, over every frame
         var cycles = new int[14];                     // #2246: shared-arrow cycles, over every frame; #2438: STOP HERE ON RED at, and without room
         long cutPlaces = 0, sharedStretches = 0;     // #2835: crossroads on a shared vertex
@@ -141,6 +142,7 @@ public static class CubeNetworkStage
                     var net = stats.Network;
                     junctions += stats.Junctions;
                     controls.Add(net.Priority.Controls); look.Add(net.StreetLook); lane.Add(net.LaneFurniture);
+                    if (stats.Ramps is { } r) ramps.Add(r);
                     cutPlaces += net.Priority.SharedVerticesNoded; sharedStretches += net.Priority.SharedStretchVertices;
                     shortestPiece = Math.Min(shortestPiece, net.Priority.ShortestSharedPiece);
                     var (b, x, lw) = (net.Bikes, net.Explicit, net.LayoutWrite);
@@ -203,6 +205,7 @@ public static class CubeNetworkStage
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"    WARNING: junction planner (#2991): still not written: {still.Count:N0}, at {string.Join("; ", still.At.Select(p => $"{p.X:F0},{p.Y:F0}"))}{(still.Count > still.At.Count ? "; ..." : "")} (the roads stage's cap and plain paint there)"));
         Console.WriteLine($"    cores failing their checks, written (#3019): {TileRewriter.FailingWritten:N0}");
+        Console.WriteLine(ramps.Format().TrimEnd('\n'));
         if (TileRewriter.GoresWritten > 0)
             Console.WriteLine($"    gores in written cores (#3201): {TileRewriter.GoresWritten:N0}, of them between a loop's two legs (no mouth pushed out): {TileRewriter.LoopGoresWritten:N0} ([loop-gore] lines: where)");
         if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksLarge + TileRewriter.MergesWrittenTooLarge > 0)

@@ -99,6 +99,34 @@ public static class RampCheck
             Expect("ontario", goreLines >= 4, $"{goreLines} solid 20 cm gore and merge lines (4 or more)");
         }
 
+        // 1d. OSM's exit (#3341): the carriageway has three lanes up to the ramp's node at x 400, two after it, as OSM counts the
+        // exit's lane as the carriageway's own; the two pieces chain across the node and the exit is planned
+        {
+            float lane = RoadCrossSection.LaneWidth(RoadClass.Motorway);
+            var before = new RoadSegment
+            {
+                Class = RoadClass.Motorway, Surface = RoadSurface.Paved, Width = MotorwayWidth + lane,
+                Points = [0, 0, Axis, 400, 0, Axis],
+                Attributes = new RoadAttributes(OneWay: 1, LanesForward: 3),
+            };
+            var after = new RoadSegment
+            {
+                Class = RoadClass.Motorway, Surface = RoadSurface.Paved, Width = MotorwayWidth,
+                Points = [400, 0, Axis, 1600, 0, Axis],
+                Attributes = new RoadAttributes(OneWay: 1, LanesForward: 2),
+            };
+            var exitRamp = Ramp([(400, 508), (440, 512), (500, 530), (600, 580)]);
+            var stats = new RampPlanner.Stats();
+            var paint = new List<RoadPaint>();
+            var widening = RampPlanner.Plan([before, after, exitRamp], paint, new List<RoadAreaProp>(), [paint], stats);
+            Expect("osmexit", stats.Exits == 1 && stats.ChainedAcrossRamps == 1 && stats.NoRoom == 0,
+                $"an exit at the node where OSM drops its lane: {stats.Exits} exits (1), {stats.ChainedAcrossRamps} chained across a ramp (1), no room {stats.NoRoom} (0)");
+            // without the ramp the pieces stay apart: a lane drop is not a ramp's
+            var alone = new RampPlanner.Stats();
+            RampPlanner.Plan([before, after], new List<RoadPaint>(), new List<RoadAreaProp>(), [new List<RoadPaint>()], alone);
+            Expect("osmexit", alone.ChainedAcrossRamps == 0, $"no ramp, no chain across the change of lanes ({alone.ChainedAcrossRamps})");
+        }
+
         // 2. an entrance at x 300 and an exit at x 420: one weaving lane
         {
             var (stats, _, _, _, _) = Scene(
