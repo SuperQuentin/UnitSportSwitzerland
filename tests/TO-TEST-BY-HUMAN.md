@@ -406,6 +406,12 @@ In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at t
 - [ ] Carouge's side streets on foot → they look mostly residential, with a shop window here and there, not a row of shops
 - [ ] Walk 200 m along a main street you have not visited → a shop window may turn plain a few seconds after you come near (no shop behind it); say if you notice it
 
+## Shops on all sides of city blocks (PR [#3039](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3039), [#3024](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3024))
+
+- [ ] Rue des Eaux-Vives (`--at 2501264,1117823`), walk into a corner shop at the end of the long yellow block and out again → a shop inside, and you come out on the street you came from
+- [ ] A vacant shop where the facade steps back (`--at 2501369,1117436`), in by its glazed door and out again → you get in and come out at that door, not stuck in a wall (its doorway inside is 6.7 m in front of the door)
+- [ ] Inside the same block, take the main door and the stairs → the hall, stairs and flats upstairs are all reachable
+
 ## Narrow shopfronts and crooked old-town rows (PR [#2452](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2452), [#2432](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2432))
 
 In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
@@ -2836,3 +2842,10 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 
 - [ ] Walk through a few flats of a block in town, into the WC, the bathroom and the box room → they feel the size of real ones, the short niche of the hall in front of some of them reads as a hall, and nothing blocks a door
 - [ ] Look at a tall flat-roofed block from the street, then go up to its top floor → as many floors inside as rows of windows outside, and the top row is not cut by the roof
+
+## Airport vehicles one can drive ([#3163](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3163), PR [#3168](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3168))
+
+- [ ] At Geneva, find the four spare vehicles by the fire station, get into each and drive → each feels its size: the tender heavy but quick, the tractor slow and nimble, the car a car
+- [ ] In the crash tender hold N (pad: X) and look around, then at a wreck → the water follows the look, sounds right near and far, and the wreck goes out after some seconds
+- [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
+- [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach

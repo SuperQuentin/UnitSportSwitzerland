@@ -25,7 +25,7 @@ public partial class TerminalPeople : Node3D
     /// <summary>A person is a figure with bones within the first and stays one to the second.</summary>
     private const float FigureM = 15, FigureDropM = 19;
     private const double SelectSeconds = 0.25;
-    private const int Figures = 24, MostProps = 140;
+    private const int Figures = 24, MostProps = 240;
     /// <summary>Joints set a frame: more than this wait their turn, the nearest first.</summary>
     private const int PosesPerFrame = 5;
 
@@ -106,6 +106,10 @@ public partial class TerminalPeople : Node3D
     /// <summary>Those of them who go to their aircraft.</summary>
     public int Boarding => _shown.Count(a => a.Seen && Bridged(a.Person) && a.Person.Role == CrowdRole.Departs);
     public double StepMs { get; private set; }
+    /// <summary>The same step in this thread's own CPU time, ms (#3196): without what it waited for a core.</summary>
+    public double OwnMs { get; private set; }
+    /// <summary>Of <see cref="OwnMs"/>: the day's plan taken over, the look at who is near, and placing them.</summary>
+    public (double Plan, double Select, double Draw) Parts { get; private set; }
     public double WorstMs { get; set; }
     public CrowdPlan? Crowd => _crowd;
     public CrowdPlaces? Places => _places;
@@ -129,8 +133,10 @@ public partial class TerminalPeople : Node3D
 
     public override void _Process(double delta)
     {
-        long from = Stopwatch.GetTimestamp();
+        long from = Stopwatch.GetTimestamp(), own = CpuClock.Now();
+        Parts = default;
         Step((float)Math.Min(delta, 0.1));
+        OwnMs = CpuClock.Us(CpuClock.Now() - own) / 1000;
         StepMs = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         WorstMs = Math.Max(WorstMs, StepMs);
     }
@@ -147,7 +153,10 @@ public partial class TerminalPeople : Node3D
         var now = At ?? AirportFlights.Now;
         var (day, part) = CrowdPlan.When(now, _longitude);
         int t = (int)(now - day).TotalMilliseconds;
+        long planned = CpuClock.Now();
         Plan(day, part, t);
+        long selects = CpuClock.Now();
+        Parts = (CpuClock.Us(selects - planned) / 1000, 0, 0);
         if (_crowd == null || _key.Day != day) { if (_shown.Count > 0) Clear(); return; }
         if (_luggage.Length == 0) Prepare();
         if (GameClock.Now >= _select || eye.DistanceSquaredTo(_lastEye) > 25)
@@ -159,7 +168,9 @@ public partial class TerminalPeople : Node3D
             Select(t, eye, camera);
             _fresh = false;
         }
+        long draws = CpuClock.Now();
         Draw(t, delta, eye);
+        Parts = (Parts.Plan, CpuClock.Us(draws - selects) / 1000, CpuClock.Us(CpuClock.Now() - draws) / 1000);
     }
 
     // ---- the day, worked out aside -----------------------------------------------------------------------------------------------
@@ -483,6 +494,9 @@ public partial class TerminalPeople : Node3D
         }
     }
 
+    /// <summary>For the checks: the last one <see cref="Astray"/> found, and why.</summary>
+    public string AstrayWho { get; private set; } = "";
+
     /// <summary>For the checks: how many of those shown stand where nobody can, or in a section that is not drawn.</summary>
     public int Astray()
     {
@@ -492,7 +506,10 @@ public partial class TerminalPeople : Node3D
             if (!a.Seen || Bridged(a.Person)) continue;
             var at = new Vector2(a.Pose.At.X + a.Aside.X, a.Pose.At.Z + a.Aside.Y);
             int level = LevelOf(a.Pose.At.Y);
-            if (!_building.Shows(level, at) || a.Aside != Vector2.Zero && !_places!.Walk.Free(level, at)) n++;
+            bool drawn = _building.Shows(level, at);
+            // (who sits down or steps up to a desk leaves the free floor by their own way: only a step aside can lead astray)
+            if (drawn && (a.Aside == Vector2.Zero || _places!.Walk.Free(level, at) || !_places.Walk.Free(level, new Vector2(a.Pose.At.X, a.Pose.At.Z)))) continue;
+            if (n++ == 0) AstrayWho = $"{a.Person.Role} {a.Person.Track.Id}, {a.Pose.Act} at ({at.X:F1}, {at.Y:F1}) level {level}, {a.Aside.Length():F2} m aside, {(drawn ? "no floor there" : "its section not drawn")}, {a.Dist:F0} m off";
         }
         return n;
     }

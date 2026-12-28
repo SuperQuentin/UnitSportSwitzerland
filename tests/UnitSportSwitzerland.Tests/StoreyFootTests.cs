@@ -51,13 +51,13 @@ public class StoreyFootTests
     }
 
     [Fact]
-    public void A_semi_basement_wall_keeps_its_row_and_carries_storeys_under_it()
+    public void A_semi_basement_row_stays_alone_and_becomes_a_storey_when_storeys_follow_under_it()
     {
         // bb1's tall plinth (2538_1152 #210): its row of semi-basement windows stays the floor's first storey down, the
         // storeys carried under it, 1.5 m of base at the least
-        Assert.Equal(0, StoreyFoot.Carried(4.5f, 3f, semi: true));   // the row and 1.5 m: nothing to carry
-        Assert.Equal(1, StoreyFoot.Carried(7.5f, 3f, semi: true));
-        Assert.Equal(2, StoreyFoot.Carried(11.7f, 3.3f, semi: true));
+        Assert.Equal(0, StoreyFoot.Carried(4.5f, 3f, semi: true));   // the row and 1.5 m: nothing to carry, the row stays
+        Assert.Equal(2, StoreyFoot.Carried(7.5f, 3f, semi: true));   // one storey under it: the row becomes a storey too (#3191)
+        Assert.Equal(3, StoreyFoot.Carried(11.7f, 3.3f, semi: true));   // bb1: the row and two under it, ordinary storeys
         Assert.Equal(3, StoreyFoot.Carried(11.7f, 3.3f));            // a dressed base has no row to keep
     }
 
@@ -69,16 +69,16 @@ public class StoreyFootTests
         var wall = FacadeColours.Own(new Godot.Color(0.62f, 0.55f, 0.47f, 0.8f), 123456789u);
         var colours = new Godot.Color[12];
         for (int i = 0; i < colours.Length; i++) colours[i] = new Godot.Color(0.3f, 0.2f, 0.1f);
-        colours[6] = colours[7] = colours[8] = wall;   // the solid from vertex 3: its triangle 1
-        var piece = StoreyFoot.WallColour(colours, first: 3, triangle: 1);
+        colours[6] = colours[7] = colours[8] = wall;   // its wall triangle, from vertex 6
+        var piece = StoreyFoot.WallColour(colours, at: 6);
         Assert.NotNull(piece);
         static int Byte(float c) => (int)System.MathF.Round(c * 255f);
         Assert.Equal(Byte(wall.R), Byte(piece!.Value.R));
         Assert.Equal(Byte(wall.G), Byte(piece.Value.G));
         Assert.Equal(Byte(wall.B), Byte(piece.Value.B));
         Assert.Equal(wall.A, piece.Value.A);
-        Assert.Null(StoreyFoot.WallColour(colours, first: -1, triangle: 0));   // a solid not in the main mesh
-        Assert.Null(StoreyFoot.WallColour(colours, first: 3, triangle: 3));    // past its end
+        Assert.Null(StoreyFoot.WallColour(colours, at: -1));   // a solid not in the main mesh
+        Assert.Null(StoreyFoot.WallColour(colours, at: 12));   // past its end
     }
 
     [Fact]

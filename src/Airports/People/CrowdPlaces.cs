@@ -80,14 +80,28 @@ public sealed class CrowdCabin
 }
 
 /// <summary>A shop, a counter or a room somebody goes to, with the places taken in it.</summary>
-public sealed record CrowdVisit(ZoneKind Kind, CrowdSpot[] Spots);
+public sealed record CrowdVisit(ZoneKind Kind, CrowdSpot[] Spots)
+{
+    /// <summary>The room, by the plan's zones; -1 for a counter.</summary>
+    public int Zone { get; init; } = -1;
+}
 
 public sealed record CrowdBelt(int Number, TerminalAnchor Anchor, CrowdSpot[] Spots)
 {
+    /// <summary>
+    /// The flow to it (#3196). Not an exit's: the ways of a gate and of a place at the belt may only meet beyond the customs' one-way door,
+    /// and nobody walks back through that. -1: it has no places.
+    /// </summary>
+    public int FlowId { get; init; } = -1;
+    /// <summary>Further back, for who finds every place at it taken: two flights share a belt in a busy hour.</summary>
+    public CrowdSpot[] Behind { get; init; } = [];
     private float R => Math.Min(Anchor.W, Anchor.D) / 2 - 0.5f;
     private float Half => (Math.Max(Anchor.W, Anchor.D) - Math.Min(Anchor.W, Anchor.D)) / 2;
     public float Round => 4 * Half + 2 * MathF.PI * R;
     public const float Speed = 0.45f, High = 0.43f;
+    /// <summary>A bag's room along it, m; from the hood down on it, and a cart emptied, ms; who misses theirs as it first comes by, of a hundred (#3210).</summary>
+    public const float Pitch = 0.9f;
+    public const int DownMs = 1800, CartMs = 70000, Missed = 35;
 
     private Vector2 Out(float a, float b) => Anchor.Frame.Out(Anchor.W > Anchor.D ? new Vector2(b, -a) : new Vector2(a, b));
 
@@ -103,6 +117,16 @@ public sealed record CrowdBelt(int Number, TerminalAnchor Anchor, CrowdSpot[] Sp
         else { float t = MathF.PI + (s - straight) / R; (p, d) = (new Vector2(R * PlanMath.Cos(t), -Half + R * PlanMath.Sin(t)), new Vector2(-PlanMath.Sin(t), PlanMath.Cos(t))); }
         var at = Out(p.X, p.Y);
         return (at, Turn.Facing(Out(p.X + d.X, p.Y + d.Y) - at));
+    }
+
+    /// <summary>How far from there it runs as one piece: to the end of a straight, a short step round a bend.</summary>
+    public float Next(float along)
+    {
+        const float step = 0.55f, end = 0.001f;
+        float s = along % Round, straight = 2 * Half, arc = MathF.PI * R;
+        if (s < 0) s += Round;
+        if (s >= straight + arc) s -= straight + arc;
+        return s < straight - end ? straight - s : Math.Min(step, Math.Max(end, straight + arc - s));
     }
 
     /// <summary>How far along the belt is nearest a point.</summary>
@@ -163,6 +187,10 @@ public sealed class CrowdPlaces
     public CrowdVisit[] LandVisits { get; }
     public CrowdVisit[] MidVisits { get; }
     public CrowdVisit[] Rentals { get; }
+    /// <summary>The desks of the ticket offices: first who is served, then room for who came with them.</summary>
+    public CrowdVisit[] Tickets { get; }
+    /// <summary>Seats before security by floor, those near it first: nobody goes back down for one.</summary>
+    public IReadOnlyDictionary<int, CrowdSpot[]> LandSeats { get; }
     public CrowdSpot[] MidSeats { get; }
     public CrowdSpot[] Trolleys { get; }
     /// <summary>Desks and belts as the plan numbers them.</summary>
@@ -224,14 +252,19 @@ public sealed class CrowdPlaces
             .Select(d => (d.Item1, d.Item2, Flow(d.Item1, lands: true)))];
 
         Kiosks = [.. All(AnchorKind.Kiosk).Select(a => Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.42f)), a.Yaw + MathF.PI)).Where(s => ToSecurity >= 0 && Reaches(ToSecurity, s))];
-        var rooms = plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0 && Mine(d.To) && !(d.From >= 0 && plan.Zones[d.From].Kind == ZoneKind.WayOut)).Select(Visit).Where(v => v.Spots.Length > 0).ToList();
-        LandVisits = [.. rooms.Where(v => v.Kind is not (ZoneKind.CarRental or ZoneKind.Lounge) && ToSecurity >= 0 && Reaches(ToSecurity, v.Spots[0]))];
+        var rooms = plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0 && Mine(d.To) && !(d.From >= 0 && plan.Zones[d.From].Kind == ZoneKind.WayOut)).Select(d => Visit(d) with { Zone = d.To }).Where(v => v.Spots.Length > 0).ToList();
+        // from the desks, and from the street for who has nothing to drop
+        var lands = new[] { Desks.Length > 0 ? Desks[Desks.Length / 2].Way[0] : null, Doors.Select(d => d.In).FirstOrDefault(s => ToSecurity >= 0 && Reaches(ToSecurity, s)) }
+            .OfType<CrowdSpot>().Where(s => ToSecurity >= 0).ToList();
+        LandVisits = [.. rooms.Where(v => v.Kind is not (ZoneKind.CarRental or ZoneKind.Lounge) && lands.Any(s => Comes(ToSecurity, s, v.Spots[0])))];
         Rentals = [.. All(AnchorKind.RentalDesk).Select(a => new CrowdVisit(ZoneKind.CarRental, [Spot(a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.45f)), a.Yaw + MathF.PI)]))
             .Where(v => Exits.Any(e => Reaches(e.Flow, v.Spots[0])))];
-        Trolleys = [.. All(AnchorKind.Trolleys).SelectMany(a => new[] { 1, -1 }.Select(s => Spot(a.Level, a.Frame.Out(new Vector2(0, s * (a.D / 2 + 0.5f))), a.Yaw + (s > 0 ? MathF.PI : 0))))
-            .Where(s => Walk.Free(s.Level, s.At))];
+        Tickets = [.. All(AnchorKind.TicketDesk).Select(Office).Where(v => ToSecurity >= 0 && Reaches(ToSecurity, v.Spots[0]))];
+        Trolleys = [.. All(AnchorKind.Trolleys).SelectMany(a => new[] { 1, -1 }.Select(s => (Side: s, At: a.Frame.Out(new Vector2(0, s * (a.D / 2 + 0.5f)))))
+            .Where(s => Walk.Free(a.Level, s.At) && SameSide(a, s.At)).Select(s => Spot(a.Level, s.At, a.Yaw + (s.Side > 0 ? MathF.PI : 0))))];
 
         var seats = plan.Of(AnchorKind.Seat).Where(a => Mine(a.Zone)).Select(a => (a.Zone, Places: Seats(a))).ToList();
+        LandSeats = Before(seats);
         var after = Lanes.Length > 0 ? Lanes[Lanes.Length / 2].Out : null;
         var home = after ?? (Doors.Length > 0 ? Doors[0].In : null);
         var beyond = BoothsOut.Length > 0 ? BoothsOut[BoothsOut.Length / 2].Out : null;
@@ -242,18 +275,21 @@ public sealed class CrowdPlaces
         {
             // a hall of shops: all of it is for who comes over
             var c = Cabins[0];
-            MidVisits = [.. rooms.Where(v => Ways(c.FlowId, c.Front, v.Spots[0]))];
+            MidVisits = [.. rooms.Where(v => Comes(c.FlowId, c.Front, v.Spots[0]))];
             MidSeats = [.. seats.SelectMany(s => s.Places).Where(s => Ways(c.FlowId, c.Front, s))];
         }
         else
         {
-            MidVisits = ToBorderOut < 0 ? [] : [.. rooms.Where(v => after != null && Ways(ToBorderOut, after, v.Spots[0]))];
+            MidVisits = ToBorderOut < 0 ? [] : [.. rooms.Where(v => after != null && Comes(ToBorderOut, after, v.Spots[0]))];
             MidSeats = after == null ? [] : [.. seats.SelectMany(s => s.Places).Where(s => s.Level == after.Level && s.At.DistanceTo(after.At) < 90)
                 .Where(s => ToBorderOut >= 0 && Ways(ToBorderOut, after, s) || Gates.Any(g => !g.Abroad && g.Reached && Reaches(g.FlowId, s) && Way(g.FlowId, after, s) != null)
                     || Cabins.Any(c => c.Reached && Ways(c.FlowId, after, s))).Take(160)];
         }
+        _from.Clear();
         // (numbered within the part, as the schedule's numbers are counted round there)
         Belts = [.. All(AnchorKind.Belt).Select((a, i) => (A: a, Number: int.TryParse(a.Ref, out int n) ? n : i + 1)).OrderBy(b => b.Number).Select((b, i) => Belt(b.A, plan.Second == null ? b.Number : i + 1))];
+        // (once all belts have their own places: two stand close)
+        for (int i = 0; i < Belts.Length; i++) Belts[i] = Belts[i] with { Behind = Behind(Belts[i]) };
     }
 
     // ---- places ---------------------------------------------------------------------------------------------------------
@@ -468,6 +504,29 @@ public sealed class CrowdPlaces
         return new CrowdVisit(kind, [.. spots]);
     }
 
+    /// <summary>Before a ticket desk: one who buys, and behind them on both sides those they travel with.</summary>
+    private CrowdVisit Office(TerminalAnchor a)
+    {
+        var spots = new List<CrowdSpot> { Spot(a, 0, a.D / 2 + 0.45f, MathF.PI) };
+        foreach (float x in new[] { 0.75f, -0.75f })
+        {
+            var at = a.Frame.Out(new Vector2(x, a.D / 2 + 1.15f));
+            if (Walk.Free(a.Level, at) && Plan.ZoneAt(a.Level, at, false) == a.Zone) spots.Add(Spot(a.Level, at, a.Yaw + MathF.PI));
+        }
+        return new CrowdVisit(ZoneKind.TicketOffice, [.. spots]);
+    }
+
+    private Dictionary<int, CrowdSpot[]> Before(List<(int Zone, CrowdSpot[] Places)> seats)
+    {
+        if (ToSecurity < 0) return [];
+        var near = Lanes[Lanes.Length / 2].Line.Mouth.At;
+        return seats.Where(s => s.Zone >= 0 && Plan.Zones[s.Zone].Access == Access.Landside).SelectMany(s => s.Places).Where(s => Reaches(ToSecurity, s))
+            .GroupBy(s => s.Level).ToDictionary(g => g.Key, g => g.OrderBy(s => (int)(s.At.DistanceTo(near) * 4)).ThenBy(s => s.Id).Take(120).ToArray());
+    }
+
+    /// <summary>Whether a place at a thing is on its side of the walls: behind one that stands at a wall is another room.</summary>
+    internal bool SameSide(TerminalAnchor a, Vector2 at) => !Walk.Walled(a.Level, a.Frame.Out(new Vector2(a.Frame.In(at).X, 0)), at);
+
     private CrowdSpot[] Seats(TerminalAnchor a)
     {
         var l = new List<CrowdSpot>();
@@ -477,7 +536,7 @@ public sealed class CrowdPlaces
             {
                 float x = (i - (n - 1) / 2f) * a.W / n;
                 var at = a.Frame.Out(new Vector2(x, side * (a.D / 2 + 0.42f)));
-                if (!Walk.Free(a.Level, at)) continue;
+                if (!Walk.Free(a.Level, at) || !SameSide(a, at)) continue;
                 var seat = Spot(a.Level, at, a.Yaw + (side > 0 ? 0 : MathF.PI)) with { Seat = a.Frame.Out(new Vector2(x, side * (a.D > 1 ? 0.31f : 0))) };
                 // (beside whom one is: from where one sits, back to back too)
                 _spots[seat.Id] = (a.Level, seat.Seat.Value);
@@ -540,7 +599,7 @@ public sealed class CrowdPlaces
         if (Exits.Length > 0) { o.ArrivesAbroad = !Reaches(Exits[0].Flow, door); o.Leaves = !o.ArrivesAbroad || ToBorderIn >= 0 && Reaches(ToBorderIn, door) && Reaches(Exits[0].Flow, BoothsIn[0].Out); }
         if (o.Reached)
         {
-            o.Visits = same != null ? same.Visits : [.. rooms.Where(v => Ways(flow, start!, v.Spots[0]))];
+            o.Visits = same != null ? same.Visits : [.. rooms.Where(v => Comes(flow, start!, v.Spots[0]))];
             o.Waits = same != null ? same.Waits : [.. waits.Where(s => Ways(flow, start!, s))];
         }
         _gates.Add(o);
@@ -572,8 +631,52 @@ public sealed class CrowdPlaces
         c.Reached = home == null || start != null && Reaches(c.FlowId, start);
         c.ArrivesAbroad = home != null && Exits.Length > 0 && !Exits.Any(e => Reaches(e.Flow, front));
         c.Leaves = c.ArrivesAbroad ? ToBorderIn >= 0 && Reaches(ToBorderIn, front) && Reaches(Exits[0].Flow, BoothsIn[0].Out) : Exits.Any(e => Reaches(e.Flow, front));
-        if (c.Reached && start != null) c.Visits = [.. rooms.Where(v => Ways(c.FlowId, start, v.Spots[0]))];
+        if (c.Reached && start != null) c.Visits = [.. rooms.Where(v => Comes(c.FlowId, start, v.Spots[0]))];
         return c;
+    }
+
+    // ---- rooms the flows do not lead by (#3228) --------------------------------------------------------------------------
+
+    /// <summary>
+    /// Flows into places on other floors: <see cref="Way"/> cannot walk back over stairs, so a gallery, or the hall below, had none by the
+    /// flow to a gate. One serves all rooms of its floor; more than so many are not worth their memory (about 0.7 MB each).
+    /// </summary>
+    private readonly List<int> _asides = [];
+    private const int MostAsides = 8;
+    private readonly Dictionary<int, TerminalWalk.Field> _from = [];
+
+    /// <summary>The way to a place from which a flow goes on: along that flow, else by one into the place's floor; null when there is none.</summary>
+    public List<TerminalWalk.WayPoint>? Aside(int flow, CrowdSpot from, CrowdSpot to)
+    {
+        if (!Reaches(flow, to)) return null;
+        if (Way(flow, from, to) is { } way) return way;
+        List<TerminalWalk.WayPoint>? best = null;
+        foreach (int f in _asides)
+            if (Reaches(f, to) && Way(f, from, to) is { } w && (best == null || Length(w) < Length(best))) best = w;
+        return best;
+    }
+
+    /// <summary>Whether one gets there from a place and on by a flow; a flow into its floor is made where that takes one.</summary>
+    private bool Comes(int flow, CrowdSpot from, CrowdSpot to)
+    {
+        if (!Reaches(flow, to)) return false;
+        if (Aside(flow, from, to) != null) return true;
+        if (_asides.Count >= MostAsides) return false;
+        if (!_from.TryGetValue(from.Id, out var field)) _from[from.Id] = field = Walk.From(from.Level, from.At);
+        if (!float.IsFinite(field.To(to.Level, to.At))) return false;
+        _asides.Add(Flow(to));
+        return Way(_asides[^1], from, to) != null;
+    }
+
+    /// <summary>For the tests: how many flows there are, those for rooms aside, and what all take.</summary>
+    internal (int All, int Aside, long Bytes) Flows => (_flows.Count, _asides.Count, _flows.Sum(f => (long)(f?.Step.Length ?? 0)));
+
+    /// <summary>The rooms of this part that no passenger ever comes to: for the tests.</summary>
+    public IEnumerable<TerminalZone> Unvisited()
+    {
+        var seen = LandVisits.Concat(MidVisits).Concat(Gates.SelectMany(g => g.Visits)).Concat(Cabins.SelectMany(c => c.Visits)).Select(v => v.Zone).ToHashSet();
+        foreach (var v in Tickets.Concat(Rentals)) seen.Add(Walk.ZoneIn(v.Spots[0].Level, v.Spots[0].At));
+        return Plan.Doors.Where(d => d.Kind == DoorKind.Room && d.To >= 0 && Mine(d.To)).Select(d => Plan.Zones[d.To]).DistinctBy(z => z.Id).Where(z => !seen.Contains(z.Id));
     }
 
     /// <summary>Whether one gets from the first to the second by a flow, and on from there.</summary>
@@ -582,25 +685,41 @@ public sealed class CrowdPlaces
     private CrowdBelt Belt(TerminalAnchor a, int number)
     {
         var belt = new CrowdBelt(number, a, []);
-        var l = new List<CrowdSpot>();
         // round it, an arm's length off; a second row behind it steps up between the first
-        foreach (float off in new[] { 0.42f, 1.25f })
+        var l = Rows(belt, 0.42f, 1.25f);
+        return belt with { Spots = [.. l], FlowId = l.Count > 0 ? Flow(l[0], lands: true) : -1 };
+    }
+
+    /// <summary>A third and a fourth row, where nobody else has a place.</summary>
+    private CrowdSpot[] Behind(CrowdBelt belt)
+    {
+        if (belt.FlowId < 0) return [];
+        var had = _spots.Where(s => s.Level == belt.Anchor.Level).Select(s => s.At).ToList();
+        return [.. Rows(belt, 2.1f, 2.95f, at => Reaches(belt.FlowId, new CrowdSpot(0, belt.Anchor.Level, at, 0)) && !had.Exists(o => o.DistanceSquaredTo(at) < 0.75f * 0.75f))];
+    }
+
+    private List<CrowdSpot> Rows(CrowdBelt belt, float near, float far, Func<Vector2, bool>? may = null)
+    {
+        var a = belt.Anchor;
+        var l = new List<CrowdSpot>();
+        foreach (float off in new[] { near, far })
         {
-            float w = a.W / 2 + off, d = a.D / 2 + off;
+            float w = a.W / 2 + off, d = a.D / 2 + off, shift = off == far ? 1 : 0.5f;
             int nx = (int)(a.W / 0.95f), nz = (int)(a.D / 0.95f);
             foreach (int s in new[] { 1, -1 })
             {
-                for (int i = 0; i < nz; i++) Put(new Vector2(s * w, (i + (off > 1 ? 1 : 0.5f)) * a.D / nz - a.D / 2), new Vector2(-s, 0));
-                for (int i = 0; i < nx; i++) Put(new Vector2((i + (off > 1 ? 1 : 0.5f)) * a.W / nx - a.W / 2, s * d), new Vector2(0, -s));
+                for (int i = 0; i < nz; i++) Put(new Vector2(s * w, (i + shift) * a.D / nz - a.D / 2), new Vector2(-s, 0));
+                for (int i = 0; i < nx; i++) Put(new Vector2((i + shift) * a.W / nx - a.W / 2, s * d), new Vector2(0, -s));
             }
         }
+        return l;
+
         void Put(Vector2 p, Vector2 look)
         {
             var at = a.Frame.Out(p);
-            if (!Walk.Free(a.Level, at) || Exits.Length == 0 || !Reaches(Exits[0].Flow, new CrowdSpot(0, a.Level, at, 0))) return;
+            if (!Walk.Free(a.Level, at) || Exits.Length == 0 || !Reaches(Exits[0].Flow, new CrowdSpot(0, a.Level, at, 0)) || may?.Invoke(at) == false) return;
             l.Add(Spot(a.Level, at, Turn.Facing(a.Frame.Out(p + look) - at)) with { Along = belt.Nearest(at) });
         }
-        return belt with { Spots = [.. l] };
     }
 
     // ---- ways -----------------------------------------------------------------------------------------------------------

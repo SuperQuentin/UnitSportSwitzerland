@@ -49,6 +49,9 @@ public partial class Main : Node
 
 	public override void _EnterTree()
 	{
+		// --culture fr-FR: a check as on a PC of another language (#3148); on Windows nothing outside the process sets it
+		if (CmdArgs.Value("--culture", notFlag: true) is { } culture)
+			System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
 		StoreFile.LogError = line => GD.PushError(line);   // a saved file that does not read (#2679)
 		// a test's window: behind whatever a person has open (#2747)
 		BackgroundWindow.ShowBehind();

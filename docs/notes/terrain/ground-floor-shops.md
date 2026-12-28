@@ -180,12 +180,43 @@ allows 0.6 m. A plain side door still reads as locked then; a shop's or a venue'
 - **`Recess`**: the room's wall comes in to the door, a recess square to it, 0.25 m wider than the doorway each side. The
   doorway stands at the door, else up to 1.5 m beside it along the facade (past another doorway, clear of a corner).
   The room becomes a shaped room (#1290). Only into a shop or a guest room, with `ShopDepthMin` left behind the door.
-- **else the nearest wall** within 6 m facing within 60° of the door, by `FitDoorway`'s own rules.
+- **else the nearest wall** within 7.5 m, a shop unit's depth (6 m until #3024), facing within 60° of the door, by `FitDoorway`'s own rules.
 - Both undo themselves when the plan validates worse. Six tiles: 44 to 0 without a doorway (41 recesses, 3 on a wall), no
   doorway crossing another opening, the same 5 invalid plans as before.
 - `--shopfrontsurvey ... --reasons --rooms` now FAILs on a shop's door with no doorway or a doorway crossing another
   opening, says why the planner refused one, and counts doorways outside the roof's outline (609 older ones are: their
-  rooms reach past it; none made here is).
+  rooms reach past it; one more since #3024, 2501_1117 #145's, 6.7 m in front of a door on a facade that steps back).
+
+## Whole city blocks: shops on all four sides (#3024)
+
+Rue des Eaux-Vives' two plain blocks (tile 2501_1117: EGID 1013562 and 295097771) are whole blocks drawn as one solid. The street
+looked at their end walls, and shops were planned along two opposite sides only.
+
+- **End shops** (`EndStrips`, `EndShops`, `Footprint.StreetLeft/StreetRight`): an end of the plan on a street gets shops up to 9 m deep
+  (`EndDepth`) along its whole wall. The flats keep the rest where at least 5 m is left (`EndRest`); a narrower end is all shops. An end
+  with a garage ramp gets none: the plan keeps the ramp's column solid behind it.
+- **Corridor wings** (`StripShops`, `StreetStrip`): a wing with flats either side of a corridor has shops on the side a street faces.
+- **Long plans** (`BuildingFootprint.SideMax`, `BlockMaxSide`): an Apartment or Other building of 3 storeys or more is planned whole up to
+  200 m, was 120 m. The rest of a longer block had no units.
+- **Tall houses with mapped shops** (`HoldsShops`): a House or Commercial building in a town, of 3 storeys and 200 m2 or more, holding a mapped
+  shop and at least two shops and dining venues together, gets shop units. It had its main door's front only.
+- **Street wings** (`PlanOutline.StreetWings`, `InteriorGenerator.StreetWings`): a building's plan took its four biggest wings, so the
+  10 x 42 m of the yellow block on Rue des Eaux-Vives itself were planned as nothing. A block with shops is planned first with the
+  smaller wings standing on its streets too (up to 7), then as before if that plan does not hold. Two wings may join by a 0.9 m door
+  where they share too little wall for a wider arch.
+- **The street first** (`OffStreet`): a unit running through to a courtyard shows its shop window on the street.
+- `--one-side-shops` turns off only these rules, the before half of a picture pair; `--plain-units` turns them off with #2715's. Client and
+  server need the same.
+- `--flatcheck` plans three city blocks with a street on all four sides (pictures `test_output/flats/city_*.svg`).
+- Measured Dec 27 2026, six Geneva tiles, `--one-side-shops` -> on: unit fronts 3,298 -> 4,893, offices 553 -> 971, mapped shops shown
+  835 -> 968 of 1,217, glass 23.9 -> 33.9 % of the town street front, invalid plans 7 -> 1, doors without a doorway 0 and 0.
+- Cost: doors of tile 2501_1117 1,703 ms before #2715, 2,109 ms now (+24 %; +11 % before the street wings), one run on a busy PC.
+- **Mapped shops still without a front, 249**: mostly more shops than the building has fronts (courtyards, malls and upper floors among them),
+  over 15 m inside the walls, cinemas and public buildings, or no street.
+- `TownWorks.Renders` (#3041) is not asked here: its answer depends on addresses and cover noted while a tile loads, so a server and a
+  client could give a block different doors.
+- Left for later: about 8.5 km of wall in blocks whose main door is too far from the planned wings ("no street door on a wing").
+- Plan version 52.
 
 ## Checks
 
