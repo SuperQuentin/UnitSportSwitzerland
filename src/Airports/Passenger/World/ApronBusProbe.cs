@@ -258,7 +258,7 @@ public partial class ApronBusProbe : PassengerProbe
         if (Ramp.StairsAt(_airport, flight.Stand!) is not { } stairs) return;
         // round the bus's end, whatever side its doors are; there may be but 2 m between it and the stairs
         Expect(await To(() => stairs.ToGlobal(StairsWalk.Before), 90, 0.5f), "to the foot of the stairs");
-        if (Solo && AirTraffic.Clock < trip.Out.From + (trip.Out.To - trip.Out.From) * 0.6)
+        if (Drawn("climb") && AirTraffic.Clock < trip.Out.From + (trip.Out.To - trip.Out.From) * 0.6)
         {
             Expect(await Until(() => Ramp.Climbing(_airport).On >= 3, 60), $"others climb the stairs too ({Ramp.Climbing(_airport).On})");
             GD.Print(F($"{Log} {Ramp.Climbing(_airport).On} on the stairs, the buses' people {Ramp.Climbing(_airport).Ms:0.00} ms"));
@@ -318,6 +318,15 @@ public partial class ApronBusProbe : PassengerProbe
         // nothing is drawn without a screen: where they would stand
         for (int i = 0, n = BusCabin.Shown(trip.Aboard(host.Clock)); i < n; i++)
             if (RampModels.BusSpots[i] is var s) _person = Math.Min(_person, BusRoom.Stand(new Vector2(-s.X, -s.Z), [at], BusCabin.Room).DistanceTo(at));
+    }
+
+    /// <summary>Whether the other passengers can be counted on the stairs: a game without a window draws nobody.</summary>
+    private bool Drawn(string what)
+    {
+        if (!Solo) return false;
+        if (DisplayServer.GetName() != "headless") return true;
+        GD.Print($"{Log} not looked at without a window (SHOTS=<dir>): others {what} the stairs");
+        return false;
     }
 
     /// <summary>In the bus until its doors open at the other end: carried, and the other one seen beside.</summary>
@@ -403,7 +412,7 @@ public partial class ApronBusProbe : PassengerProbe
         if (Ramp.Find(_airport, trip) is not var (host, _)) return;
         var stop = host.GlobalPosition;
         await Picture("c1_after_landing", from: Beside(host, -trip.First, 9, 5, 7));
-        if (Solo && Ramp.StairsAt(_airport, flight.Stand!) is { } stairs)
+        if (Drawn("come down") && Ramp.StairsAt(_airport, flight.Stand!) is { } stairs)
         {
             Expect(await Until(() => Ramp.Climbing(_airport).On >= 3, 60), $"they come down the stairs ({Ramp.Climbing(_airport).On})");
             await Picture("c1_down_the_stairs", from: (stairs.ToGlobal(new Vector3(6, 2.4f, 9)), stairs.ToGlobal(new Vector3(0, 2, 0))));

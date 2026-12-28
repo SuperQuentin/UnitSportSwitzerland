@@ -3,7 +3,7 @@
 # two clients at the test airport: A and B go by the same bus from the gate to the aircraft and up its stairs, then with a landed flight's bus to
 # the terminal, and each must see the other in it at its place; a bot of the server's goes to its seat by bus too. No terrain data needed.
 # Output in test_output/apronbus_*.log.
-#   GODOT=<exe> [PORT=] [TIME=10.1: there an A320 lands at 08:10 UTC and leaves at 08:55] [SOLO=1] [SHOTS=<dir>, SOLO only: that game has a window] [ONLY=leave,land | ONLY=foot: a gate one walks from]
+#   GODOT=<exe> [PORT=] [TIME=10.1: there an A320 lands at 08:10 UTC and leaves at 08:55] [SOLO=1] [SHOTS=<dir>, SOLO only: that game has a window, and the other passengers on the stairs are counted] [ONLY=leave,land | ONLY=foot: a gate one walks from]
 #   [WHERE="--frame earth --leaves <dir> --at <lat>,<lon>": a real airport, with SYSTEMS=terrain,airports,...] tools/apronbuscheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" apronbus
 PORT=${PORT:-7917}
