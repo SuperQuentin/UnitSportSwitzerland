@@ -24,7 +24,7 @@ public static class ForecourtLeaves
     /// <summary>What lies this near a street's height is that street's, metres.</summary>
     private const double Same = 1.2, LeafReach = 600, Same0 = 1;
     /// <summary>An upper street's stretch on or off a deck is this long at least.</summary>
-    private const float Stretch = 4, Edge = 0.3f, Bank = 6, Level = 0.6f;
+    private const float Stretch = 4, Edge = 0.3f, Bank = 6, Level = 0.6f, Thin = 4;
 
     private sealed record Built(ForecourtShape Shape, SitePoint Middle, double Radius);
     private static readonly ConditionalWeakTable<SiteForecourt, Built> Shapes = new();
@@ -121,6 +121,7 @@ public static class ForecourtLeaves
         // nothing grows below: where a survey from above has green there, it is as paved as the streets
         var cover = leaf.Cover is { } c && c.Length >= ground.Side * ground.Side ? c : null;
         byte[]? paved = null;
+        var beside = new List<(int K, SitePoint At)>();
         for (int k = 0; k < ground.Side * ground.Side; k++)
         {
             if (float.IsNaN(ground.Heights[k])) continue;
@@ -128,12 +129,28 @@ public static class ForecourtLeaves
             var p = new SitePoint(x, -z);
             if (shape.Past(p, Bank) is not { } past) continue;
             if (past == 0 && cover != null && cover[k] is not ((byte)CoverClass.Water or (byte)CoverClass.PavedArea or (byte)CoverClass.Runway)) (paved ??= [.. cover])[k] = (byte)CoverClass.PavedArea;
+            if (past > 0) beside.Add((k, p));
             double low = shape.Low(p);
             // no lower street near, or a deck that lies on the ground: the ground stays under its slab
             if (double.IsNaN(low)) { if (past > 0) continue; low = shape.High(p) - ForecourtShape.Slab - 0.1; }
             // beside it a bank, from a step off its edge: the survey has the deck's height there too
             double to = low + Math.Max(0, past - 1);
             if (y > to) (heights ??= [.. ground.Heights])[k] += (float)(to - y);
+        }
+        // what is left of the survey's height at the deck's edge and too thin for a bank goes too: a spike at its corner
+        if (beside.Count > 0)
+        {
+            var (side, now) = (ground.Side, heights ?? ground.Heights);
+            float[]? cut = null;
+            int n = (int)Math.Ceiling(Thin / Math.Max(0.5, new Vector2(v[3] - v[0], v[5] - v[2]).Length()));
+            foreach (var (k, p) in beside)
+            {
+                if (k % side < 2 * n || k / side < 2 * n || k % side >= side - 2 * n || k / side >= side - 2 * n) continue; // (its neighbour leaf has the rest)
+                float to = ForecourtShape.Opened(now, side, n, k);
+                // (a street's own dam is no spike)
+                if (now[k] - to > 0.3f && !court.Lower.Any(s => s.Near(p).Far < s.Half + 2)) (cut ??= [.. now])[k] = to;
+            }
+            heights = cut ?? heights;
         }
         if (paved != null) leaf.Cover = paved;
         bool Covered(TreeInstance t) { var (x, _, z) = plane.ToLocal(anchor.ToEcef(t.X, 0, t.Z)); return shape.OnDeck(new(x, -z), 1); }

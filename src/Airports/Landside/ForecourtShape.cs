@@ -173,6 +173,24 @@ public sealed class ForecourtShape
         return !_high.Empty && _high.At(p) - low < Room ? double.NaN : low;
     }
 
+    /// <summary>A grid's height at a point without what is thinner than a disc of this radius: the highest of the discs over the point, each as low as its lowest.</summary>
+    /// <param name="n">The radius in cells; the point lies two of them inside the grid.</param>
+    public static float Opened(float[] heights, int side, int n, int k)
+    {
+        float best = float.NegativeInfinity;
+        for (int j = -n; j <= n; j++)
+            for (int i = -n; i <= n; i++)
+            {
+                if (i * i + j * j > n * n) continue;
+                float least = float.PositiveInfinity;
+                for (int b = -n; b <= n; b++)
+                    for (int a = -n; a <= n; a++)
+                        if (a * a + b * b <= n * n && heights[k + (j + b) * side + i + a] is var h && h < least) least = h;
+                best = Math.Max(best, least);
+            }
+        return Math.Min(best, heights[k]);
+    }
+
     // ---- the parts -------------------------------------------------------------------------------
 
     private float Top(Vector2 p) => (float)_high.At(Site(p)) + Over;

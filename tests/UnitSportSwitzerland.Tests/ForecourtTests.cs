@@ -71,6 +71,19 @@ public class ForecourtTests
     }
 
     [Fact]
+    public void A_spike_goes_and_a_slope_or_a_wide_bank_stays()
+    {
+        const int side = 21;
+        float[] Of(Func<int, int, float> h) => [.. Enumerable.Range(0, side * side).Select(k => h(k % side, k / side))];
+        int mid = 10 * side + 10;
+        Assert.Equal(0.5f, ForecourtShape.Opened(Of((x, y) => x is 10 or 11 && y is 9 or 10 ? 2.9f : 0.5f), side, 2, mid), 3);
+        Assert.Equal(5f, ForecourtShape.Opened(Of((x, y) => x * 0.5f), side, 2, mid), 3);
+        Assert.Equal(3f, ForecourtShape.Opened(Of((x, y) => y > 8 ? 3 : 0), side, 2, mid), 3);
+        // a dip is not filled
+        Assert.Equal(-1f, ForecourtShape.Opened(Of((x, y) => x == 10 && y == 10 ? -1 : 0), side, 2, mid), 3);
+    }
+
+    [Fact]
     public void A_mapped_deck_with_an_upper_kerb_is_one_without_a_roof()
     {
         var deck = Cover(SiteCoverKind.Deck, Box(-70, -40, 70, -2));
