@@ -158,7 +158,7 @@ public static class HerdPlan
     /// <param name="ground">Where a herd may stand (#3279); null: the rules above alone.</param>
     /// <param name="on">Whether a point lies on the leaf the tile stands for; a cell whose herd would stand off it has none (the next leaf's).</param>
     public static List<Herd> FromLand(TileId id, byte[] cover, BuildingTile? buildings, RoadTile? roads, ChunkGrid? grid,
-        HerdGround? ground = null, Func<float, float, bool>? on = null)
+        HerdGround? ground = null, Func<float, float, bool>? on = null, float share = LandShare)
     {
         var herds = new List<Herd>();
         const int Side = ChunkFormat.GridSize, Block = 10, Blocks = (Side + Block - 1) / Block;
@@ -197,7 +197,7 @@ public static class HerdPlan
             for (int cx = 0; cx < cells; cx++)
             {
                 uint cellSeed = Hash(tileSeed, (uint)(cz * cells + cx), 0x2B);
-                if (Unit(cellSeed, 1) >= LandShare) continue;
+                if (Unit(cellSeed, 1) >= share) continue;
                 // a 5 x 5 lattice 50 m apart inside the cell, tried in a hashed order
                 for (int tries = 0; tries < 25; tries++)
                 {
@@ -209,7 +209,7 @@ public static class HerdPlan
                         if (tries == 0) break;
                         continue;
                     }
-                    if (blocked[z / Block * Blocks + x / Block]) continue;
+                    if (blocked[z / Block * Blocks + x / Block] || ground is { } g && !g.Country(x, z)) continue;
                     bool open = true;
                     for (int dz = -28; dz <= 28 && open; dz += 7)
                         for (int dx = -28; dx <= 28 && open; dx += 7)

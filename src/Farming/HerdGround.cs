@@ -59,6 +59,20 @@ public sealed class HerdGround
         foreach (var bay in roads.Parking) MarkLine(bay.X, bay.Z, bay.X, bay.Z, 3f);
     }
 
+    /// <summary>Open land no field data says is grazed keeps this far from a town's blocks, m: a park or a yard there is no pasture.</summary>
+    public const float TownClear = 100f;
+
+    /// <summary>Whether (x, z) is country with no town within <see cref="TownClear"/>: where a herd may be put on open land alone.</summary>
+    public bool Country(float x, float z)
+    {
+        if (_map == null) return true;
+        if (_countryOnly && _map.At(x, z) is not (SettlementClass.OpenCountry or SettlementClass.Hamlet)) return false;
+        for (int dz = -2; dz <= 2; dz++)
+            for (int dx = -2; dx <= 2; dx++)
+                if (dx * dx + dz * dz <= 5 && Settlement.IsTown(_map.At(Math.Clamp(x + dx * TownClear / 2, 0, Side), Math.Clamp(z + dz * TownClear / 2, 0, Side)))) return false;
+        return true;
+    }
+
     /// <summary>Whether a spot at (x, z) may be grazed, everything round it <see cref="Clear"/> metres off.</summary>
     public bool Free(float x, float z)
     {

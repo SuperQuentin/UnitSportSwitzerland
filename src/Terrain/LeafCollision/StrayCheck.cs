@@ -9,7 +9,7 @@ namespace UnitSport.Terrain.Leaves;
 
 /// <summary>
 /// <c>--straycheck [--leaves dir] [--strayold] [--strayland dir] [--strayrows file] [--straypart i/n]
-/// [--strayat lat,lon,metres]</c> (#3279, #3280): what stands on the road, over a
+/// [--strayat lat,lon,metres] [--strayallland] [--straytime]</c> (#3279, #3280): what stands on the road, over a
 /// whole store of earth leaves, without a world. Every leaf is prepared as the collision source does, and its cows and street
 /// furniture are held against the carriageways, junction cores and crosswalks of the leaf and of those next to it:
 /// the clutter piece by piece, each cow over an hour of its walk. Each find is printed with its latitude and longitude (the first
@@ -37,6 +37,8 @@ public static class StrayCheck
         var rows = new ConcurrentBag<Row>();
         var counts = new ConcurrentDictionary<string, int>();
         void Count(string what, int n = 1) => counts.AddOrUpdate(what, n, (_, was) => was + n);
+        // every land cell given its herd, so a count of open land is no draw of lots (before and after draw different ones)
+        float share = CmdArgs.Has("--strayallland") ? 1f : HerdPlan.LandShare;
         int failed = 0;
         // neighbours together, so the leaves kept are the ones asked for
         var keys = store.Keys.OrderBy(k => k.Face).ThenBy(k => k.X >> 2).ThenBy(k => k.Y >> 2).ThenBy(k => k.X).ThenBy(k => k.Y).ToList();
@@ -77,8 +79,9 @@ public static class StrayCheck
                     var foot = new Vector3(t.X, 0, t.Z);
                     if (judge.OnRoad(GlobalPos.OfTile(stand.Id, t.X, 0, t.Z))) Add("tree on road", "tree", foot);
                 }
+                if (!old && share == 1f) Count("herds before the ground rules", LeafHerds.For(content, stand, share, rules: false).Count);
                 if (!old)
-                    foreach (var herd in LeafHerds.For(content, stand))
+                    foreach (var herd in LeafHerds.For(content, stand, share))
                     {
                         // where the herds stand: which settlement class, and whether the field data or the open cover put them there
                         var (_, _, he, hn, _, _, _, _) = herd;
@@ -146,7 +149,7 @@ public static class StrayCheck
                     if (cover == null) return;
                     Count(fill.Covers(id) ? "LV95 tiles generated" : "LV95 tiles read");
                     var grid = source.LoadChunkAsync(id).Result;
-                    foreach (var herd in HerdPlan.FromLand(id, cover, source.LoadBuildingsAsync(id).Result, source.LoadRoadsAsync(id).Result, grid is { Stride: 1 } ? grid : null))
+                    foreach (var herd in HerdPlan.FromLand(id, cover, source.LoadBuildingsAsync(id).Result, source.LoadRoadsAsync(id).Result, grid is { Stride: 1 } ? grid : null, share: share))
                         if (counted.Contains(CubeKey.FromEcef(GlobalPos.FromLv95(herd.E, herd.N, 0).Ecef, LeafFrames.LeafLevel))) Walk(herd);
                 }
                 catch (Exception e)
@@ -163,7 +166,7 @@ public static class StrayCheck
         }
         if (CmdArgs.Value("--strayrows") is { } file) System.IO.File.WriteAllLines(file, rows.OrderBy(r => r.Kind).ThenBy(Line).Select(r => $"{r.Kind};{Line(r)};{r.Road}"));
         GD.Print($"[straycheck] {dir}{(old ? " (as before)" : "")}: " + string.Join(", ", counts.OrderBy(c => c.Key).Select(c => $"{c.Value} {c.Key}")) + $", {failed} failed, {clock.Elapsed.TotalSeconds:F0} s");
-        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[straycheck] clutter planned in {System.Diagnostics.Stopwatch.GetElapsedTime(0, StreetClutterPlan.Spent).TotalMilliseconds / Math.Max(1, counts.GetValueOrDefault("leaves")):F1} ms a leaf"));
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[straycheck] clutter planned in {(StreetClutterPlan.Time ? $"{Ms(StreetClutterPlan.BestBefore):F1} ms a leaf before, {Ms(StreetClutterPlan.BestAfter):F1} after, the best of {StreetClutterPlan.Rounds} each; " : "")}{System.Diagnostics.Stopwatch.GetElapsedTime(0, StreetClutterPlan.Spent).TotalMilliseconds / Math.Max(1, counts.GetValueOrDefault("leaves")):F1} ms a leaf"));
         int cowsOn = rows.Count(r => r.Kind == "cow on road"), piecesOn = rows.Count(r => r.Kind is "road" or "crosswalk");
         bool ok = cowsOn == 0 && piecesOn == 0 && failed == 0 && counts.GetValueOrDefault("leaves") > 0;
         GD.Print($"[straycheck] RESULT {(ok ? "PASS" : "FAIL")} {cowsOn} cow(s) of {counts.GetValueOrDefault("cows")} and {piecesOn} piece(s) of {counts.GetValueOrDefault("pieces")} on the road");
@@ -177,6 +180,8 @@ public static class StrayCheck
         int i = int.Parse(a, CultureInfo.InvariantCulture), n = int.Parse(b, CultureInfo.InvariantCulture);
         return all.GetRange(all.Count * (i - 1) / n, all.Count * i / n - all.Count * (i - 1) / n);
     }
+
+    private static double Ms(long ticks) => System.Diagnostics.Stopwatch.GetElapsedTime(0, ticks).TotalMilliseconds / Math.Max(1, StreetClutterPlan.TimedTiles);
 
     private static double Num(string s) => double.Parse(s, CultureInfo.InvariantCulture);
 

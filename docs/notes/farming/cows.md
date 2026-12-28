@@ -22,7 +22,7 @@
 - **On the earth world they come from the leaf** (`LeafHerds`, #3279): `Herds` plans on `TileEntered` from the leaf's own
   fields, roads, buildings and cover, and ignores the farm's LV95 tiles. Those are generated countryside outside
   Switzerland: cows stood in London's junctions. A leaf without fields takes its open country only if it is Swiss
-  (B4 has no farm layer); an Ontario leaf without fields has no herd. The plan is made in the stand-in's frame, then
+  (B4 has no farm layer), 100 m off a town's blocks (`TownClear`); an Ontario leaf without fields has no herd. The plan is made in the stand-in's frame, then
   kept in LV95 spot by spot; far from Switzerland that grid is turned and stretched, so `Pose` and a beam's pull go through it.
 - **Count them**: `--straycheck --leaves <store>` (headless, no world) walks every cow of a store for an hour and prints
   each one that steps on a road with its latitude and longitude; `--strayold` counts as before the fix.

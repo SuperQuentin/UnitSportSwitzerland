@@ -15,7 +15,7 @@ namespace UnitSport.Farming;
 public static class LeafHerds
 {
     /// <summary>The leaf's herds, their places in LV95 notation (what <see cref="Herds"/> keeps, moves and sends by). Worker thread.</summary>
-    public static List<Herd> For(CubeLeafContent leaf, LeafStand stand)
+    public static List<Herd> For(CubeLeafContent leaf, LeafStand stand, float share = HerdPlan.LandShare, bool rules = true)
     {
         var id = stand.Id;
         var t = LeafFrames.Swiss.TransformOf(leaf.Key);
@@ -33,7 +33,7 @@ public static class LeafHerds
         }
         else if (cover == null) return [];
         else herds = HerdPlan.FromLand(id, cover, stand.Buildings, stand.Roads, stand.Grid,
-            new HerdGround(stand.Roads, stand.Buildings, cover, On, countryOnly: true), On);
+            rules ? new HerdGround(stand.Roads, stand.Buildings, cover, On, countryOnly: true) : null, On, share);
         return herds.ConvertAll(InLv95);
     }
 
