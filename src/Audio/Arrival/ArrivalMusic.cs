@@ -1,0 +1,233 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using UnitSport.Adventure.Places;
+using UnitSport.Core;
+using UnitSport.Player;
+using UnitSport.Terrain.Format;
+using UnitSport.Terrain;
+using UnitSport.Ui;
+
+namespace UnitSport.Audio.Arrival;
+
+/// <summary>
+/// Music on arrival (#3295): after a real effort, at a pass, a summit or wherever the view opens, a
+/// piece fades in on the Music bus with a small title. The client's own affair, nothing is sent.
+/// Samples the body once a second; the pieces are rendered on a worker and cached.
+/// </summary>
+public partial class ArrivalMusic : Node
+{
+    private const double SampleS = 1, TitleS = 7, FadeInS = 2, FadeOutS = 3;
+    private const float BaseDb = -3f;
+
+    private static readonly Dictionary<ArrivalPiece, Task<byte[]>> Cache = new();
+
+    private readonly Func<FootPlayer?> _player;
+    private readonly Func<IWorldGround?> _ground;
+    private readonly List<Poi> _near = new();
+    private AudioStreamPlayer _speaker = null!;
+    private Control _title = null!;
+    private Label _name = null!, _height = null!;
+    private ArrivalPiece? _pending;
+    private (string Name, string Height) _words;
+    private double _next, _titleUntil;
+    private float _level;
+    private bool _stopping;
+    private readonly Func<double, double, double?> _sampler;
+    private Vector3 _feet;
+    private GlobalPos _at;
+    private FootPlayer? _sampled;
+
+    public ArrivalTrigger Trigger { get; } = new();
+    /// <summary>The piece rendering or playing, null in silence (checks).</summary>
+    public ArrivalPiece? Current { get; private set; }
+    public bool Sounding => _speaker.Playing && !_stopping;
+    /// <summary>How many pieces were started (checks).</summary>
+    public int Started { get; private set; }
+    public string TitleText => $"{_words.Name}|{_words.Height}";
+
+    public static ArrivalMusic? Instance { get; private set; }
+
+    public ArrivalMusic(Func<FootPlayer?> player, Func<IWorldGround?> ground)
+    {
+        _player = player;
+        _ground = ground;
+        _sampler = Height;
+        Name = "ArrivalMusic";
+    }
+
+    public override void _EnterTree() => Instance = this;
+    public override void _ExitTree() { if (Instance == this) Instance = null; }
+
+    public override void _Ready()
+    {
+        SfxBus.Ensure();
+        _speaker = new AudioStreamPlayer { Name = "Speaker", Bus = SfxBus.Music };
+        AddChild(_speaker);
+
+        var layer = new CanvasLayer { Name = "ArrivalTitle", Layer = 8 };
+        AddChild(layer);
+        _title = new CenterContainer { Theme = UiTheme.Get(), MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        _title.SetAnchorsPreset(Control.LayoutPreset.BottomWide);
+        _title.OffsetTop = -264f;
+        _title.OffsetBottom = -168f;
+        layer.AddChild(_title);
+        var col = UiKit.VBox(4);
+        col.MouseFilter = Control.MouseFilterEnum.Ignore;
+        _title.AddChild(col);
+        _name = Floating(UiTheme.FontHeading, UiTheme.Text, bold: true);
+        _height = Floating(UiTheme.FontBody, UiTheme.Text, bold: false);
+        col.AddChild(_name);
+        col.AddChild(_height);
+    }
+
+    private static Label Floating(int size, Color color, bool bold)
+    {
+        var l = UiKit.Text("", size, color, bold, HorizontalAlignment.Center);
+        l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.85f));
+        l.AddThemeConstantOverride("outline_size", 6);
+        return l;
+    }
+
+    /// <summary>A teleport: the effort starts again and the music ends.</summary>
+    public void Teleported()
+    {
+        Trigger.Reset();
+        Stop();
+    }
+
+    private void Stop()
+    {
+        _pending = null;
+        if (_speaker.Playing) _stopping = true;
+        else Current = null;
+        _titleUntil = 0;
+    }
+
+    /// <summary>A radio, a concert, a venue or a film is heard, a fight, a match, a roof, a vehicle: not the moment.</summary>
+    private static bool Unwanted(FootPlayer me) =>
+        !GameSettings.Current.ArrivalMusic || Permissions.InMatch || me.InCombat || me.Indoors || !OnOwnPower(me)
+        || MusicFocus.Focus != null || Adventure.Story.StoryCutscenePlayer.Hears;
+
+    /// <summary>On its own legs, skis or bicycle: every vehicle, lift, seat and flight is not.</summary>
+    private static bool OnOwnPower(FootPlayer me) =>
+        me.RidingWith == 0 && me.DeckOn.Length == 0 && me.LiftLine == 0 && me.CoasterSeat == 0 && me.Carrier == null
+        && !me.CreativeFlying && !me.Ragdolled && me.Down == 0
+        && (me.Ride is RideKind.OnFoot or RideKind.Skis or RideKind.Snowboard || BicycleCatalog.IsBicycle(me.Ride));
+
+    public override void _Process(double delta)
+    {
+        double now = GameClock.Now;
+        var me = _player();
+        if (me != null && !IsInstanceValid(me)) me = null;
+        if (Current != null)
+        {
+            if (!_stopping && (me == null || Unwanted(me))) Stop();
+            Play(delta);
+        }
+        ShowTitle(now, delta);
+        if (now < _next) return;
+        _next = now + SampleS;
+        if (me != null && !me.Indoors) Sample(me, now);
+    }
+
+    private void Sample(FootPlayer me, double now)
+    {
+        var at = me.Global;
+        if (!Trigger.Step(new ArrivalSample(now, at, OnOwnPower(me))) || Current != null) return;
+        var piece = ArrivalPieces.Choose(World.WorldClock.CurrentHour, at.Alt);
+        Rendered(piece);   // ahead of the arrival, so it starts at once
+        if (Unwanted(me) || _ground() == null || me.Origin == null) return;
+
+        PoiCatalogueHost.Current.Near(at, ArrivalPlaces.SearchM, _near);
+        bool here = false;
+        foreach (var p in _near) here |= ArrivalPlaces.IsArrival(p, at);
+        (_sampled, _at, _feet) = (me, at, me.GlobalPosition);
+        if (!here && !ArrivalView.Opens(_sampler, Trigger.Heading)) return;
+
+        Trigger.Played(now);
+        Started++;
+        _words = ArrivalPlaces.Title(ArrivalPlaces.Nearest(_near, at), at.Alt);
+        Current = _pending = piece;
+        GD.Print($"[arrival] {piece.Title}: {(_words.Name.Length > 0 ? _words.Name + ", " : "")}{_words.Height}");
+    }
+
+    /// <summary>The loaded ground's height over the feet, at metres east and north of them.</summary>
+    private double? Height(double east, double north)
+    {
+        var at = _feet + _sampled!.Origin!.Frame.WorldOfEnu(_at, new Vector3((float)east, 0, (float)-north));
+        return _ground()!.TryGetHeight(at, out float h) ? h - _feet.Y : null;
+    }
+
+    /// <summary>The piece's samples, rendered once on a worker.</summary>
+    public static Task<byte[]> Rendered(ArrivalPiece piece)
+    {
+        if (!Cache.TryGetValue(piece, out var task))
+        {
+            task = Task.Run(() =>
+            {
+                var (left, right) = ArrivalPieces.Render(piece);
+                return ArrivalPieces.Pcm(left, right);
+            });
+            Cache[piece] = task;
+        }
+        return task;
+    }
+
+    private void Play(double delta)
+    {
+        if (_pending is { } piece)
+        {
+            var task = Rendered(piece);
+            if (!task.IsCompleted) return;
+            _pending = null;
+            if (task.IsFaulted)
+            {
+                GD.PushError($"[arrival] {piece.Title} did not render: {task.Exception?.GetBaseException()}");
+                Cache.Remove(piece);
+                Current = null;
+                return;
+            }
+            _speaker.Stream = new AudioStreamWav
+            {
+                Data = task.Result, Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = ArrivalPieces.Rate, Stereo = true,
+            };
+            (_level, _stopping) = (0, false);
+            _speaker.VolumeDb = -60f;
+            _speaker.Play();
+            _name.Text = _words.Name;
+            _name.Visible = _words.Name.Length > 0;
+            _height.Text = _words.Height;
+            _titleUntil = GameClock.Now + TitleS;
+            return;
+        }
+        _level = Mathf.MoveToward(_level, _stopping ? 0 : 1, (float)(delta / (_stopping ? FadeOutS : FadeInS)));
+        _speaker.VolumeDb = BaseDb + Mathf.LinearToDb(Mathf.Max(0.001f, _level));
+        if (_speaker.Playing && !(_stopping && _level <= 0)) return;
+        _speaker.Stop();
+        _speaker.Stream = null;
+        _stopping = false;
+        Current = null;
+    }
+
+    private void ShowTitle(double now, double delta)
+    {
+        bool show = now < _titleUntil;
+        float alpha = _title.Visible ? _title.Modulate.A : 0;
+        if (!show && !_title.Visible) return;
+        alpha = Mathf.MoveToward(alpha, show ? 1 : 0, (float)delta * (show ? 0.8f : 1.5f));
+        _title.Modulate = new Color(1, 1, 1, alpha);
+        _title.Visible = show || alpha > 0;
+    }
+
+    [SoundShowcase("Arrival music")]
+    private static IEnumerable<(string Category, string Name, Func<float[]> Make)> Sounds() =>
+        ArrivalPieces.All.Select(p => ("", p.Title, (Func<float[]>)(() =>
+        {
+            var (left, right) = ArrivalPieces.Render(p);
+            for (int i = 0; i < left.Length; i++) left[i] = (left[i] + right[i]) * 0.5f;
+            return left;
+        })));
+}

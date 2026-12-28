@@ -16,6 +16,7 @@ namespace UnitSport.Terrain.Fixture;
 /// <item><c>junction</c>: a 9 m road through a T junction and a crossroads with 6 m side roads, 16 m kerb radii;</item>
 /// <item><c>verge</c>: two bends with 6 m of grass verge then a tree line on each side.</item>
 /// <item><c>forest</c> (#2731): a footpath through conifers on a slope, with a clearing.</item>
+/// <item><c>summit</c> (#3295): a 170 m round hill to walk up, flat round it.</item>
 /// <item><c>lake</c> (#299): a 2.6 x 2 km lake east of the start, with a beach, a 150 m shelf, a
 /// drop-off to 25 m and a river coming in from the west; a slipway road runs into it.</item>
 /// <item><c>airport</c> (#422): a full small airport (#2580), flat: a 2.7 km runway, a taxiway, a terminal with eight stands,
@@ -32,7 +33,7 @@ public sealed class FixtureCourse
     public List<(RoadClass Class, List<(double X, double Y, double Z)> Points)> Roads { get; } = new();
     public List<(double X, double Y, double Z, float Height)> Trees { get; } = new();
 
-    public static readonly string[] Names = { "flat", "straight", "hairpin", "narrow", "junction", "verge", "lake", "parking", "airport", "garage", "site", "crag", "hamlet", "fun", "town", "vineyard", "forest" };
+    public static readonly string[] Names = { "flat", "straight", "hairpin", "narrow", "junction", "verge", "lake", "parking", "airport", "garage", "site", "crag", "hamlet", "fun", "town", "vineyard", "forest", "summit" };
 
     /// <summary>The ground as a function, instead of following the roads; null: <see cref="Ground"/>'s roads.</summary>
     public Func<double, double, double>? Terrain { get; init; }
@@ -204,7 +205,22 @@ public sealed class FixtureCourse
         "town" => Town(),
         "vineyard" => Vineyard(),
         "forest" => Forest(),
+        "summit" => Summit(),
         _ => null,
+    };
+
+    /// <summary>A round hill on the flat, its top <see cref="SummitEast"/> m east of the spawn (#3295, <c>--arrivalcheck</c>).</summary>
+    public const double SummitEast = 900, SummitRadius = 500, SummitHeight = 170;
+
+    private static FixtureCourse Summit() => new()
+    {
+        Name = "summit",
+        Terrain = (x, y) =>
+        {
+            double r = Math.Sqrt((x - SummitEast) * (x - SummitEast) + y * y);
+            return FlatHeight + (r < SummitRadius ? SummitHeight * 0.5 * (1 + Math.Cos(Math.PI * r / SummitRadius)) : 0);
+        },
+        Extent = (-200, -1000, 2000, 1000),
     };
 
     /// <summary>

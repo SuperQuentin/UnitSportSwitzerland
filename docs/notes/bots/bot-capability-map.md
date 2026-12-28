@@ -180,6 +180,7 @@ Phases are those of #837: 2 = `BrBrain` on foot, 3 = vehicles, 4 = squads.
 | hold a face (#2168): the emote wheel's Faces pages, effects over the head | — (a face is no intent: the server path is called directly) | `FootPlayer.SetHeldFace(face)` on the bot's server body (its authority, as the wheel calls it on a player's); `HeldFace` replicates from the server | other bodies' `HeldExpression` / `FaceMood` (replicated) | — | gap: the server path works for a bot; no brain picks a face yet (e.g. `BotBirthday` happy, `BrBrain` furious when hit) |
 | board a landed sighting saucer and fly it (#863) | — | the parked UFO's `RequestClaim`, like any parked vehicle | the plans | — | gap: bots cannot fly a UFO yet (#861) |
 | hidden FTP test (#902) | — | none: client-side, the local rider's own numbers (`Trainer/FtpWatch`) | — | — | n/a (a bot has no measured watts and no FTP) |
+| music on arrival (#3295) | — | — | — | — | n/a: a client's own music and title, nothing a bot meets or uses; no action |
 
 ## Battle Royale
 
