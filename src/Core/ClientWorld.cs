@@ -431,7 +431,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the cars already standing in the car parks (#499); the server promotes one when it is
         // touched, every peer works the fleet out for itself from the tile and nothing is sent
         if (Systems.On(Systems.Dormant) && _chunks.Origin is { } dormantOrigin)
-            AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin));
+            AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin) { PavingLift = PavingLift() });
         // the paddle steamer at the Nyon landing (#303): likewise
         AddChild(new World.SteamerBerth(Ground));
         // the timetabled CGN steamers (#379): offline the game runs them, online the server
@@ -947,7 +947,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         AddChild(new ShootingRange.RangeSession(() => _onFoot ? LocalPlayer : null, origin, Ground!));
         // the images of stuck Polaroids, fetched from the server by hash (before the list draws them)
         Items.PhotoTransfer.Create(this, server: false);
-        Items.PlacedObjects.Create(this, origin, server: false, networked: Launch.Networked);
+        Items.PlacedObjects.Create(this, origin, server: false, networked: Launch.Networked, pavingLift: PavingLiftOfPlace());
         // who looks through which set-up telescope (#1440), same path as the server's
         Items.Telescopes.Create(this, server: false);
         // the players out of this client's interest, from the server once a second (#1852), same path as the server's
@@ -975,7 +975,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // built structures (#274): the server owns them, offline this client does
         if (Systems.On(Systems.Build))
         {
-            var structures = Build.Structures.Create(this, origin, server: false, networked: Launch.Networked);
+            var structures = Build.Structures.Create(this, origin, server: false, networked: Launch.Networked, pavingLift: PavingLiftOfPlace());
             structures.GroundAt = p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null;
         }
 
@@ -2774,4 +2774,16 @@ public partial class ClientWorld : Node3D, IOriginContainer
     }
 
     private void OnCarRadioTuned(string station) => _items?.Ui.Toast($"Radio: {station}");
+
+    /// <summary>The parked cars on the graded town paving (#2673): under the earth frame, the leaves' grade; null in the flat world.</summary>
+    private Func<GlobalPos, (float Ground, float Lift)?>? PavingLift() =>
+        GameSettings.Current.Frame == WorldFrame.Earth ? place => _earth?.PavingAt(place) : null;
+
+    /// <summary>
+    /// What the town paving's grade (#2673) moved the ground under a place, for the saves made before it; null in the flat
+    /// world and with <c>--nopavinggrade</c>, so a save loaded there is neither moved nor marked graded.
+    /// </summary>
+    private Func<GlobalPos, float?>? PavingLiftOfPlace() =>
+        GameSettings.Current.Frame == WorldFrame.Earth && !Terrain.Leaves.LeafCollision.NoPavingGrade ? place =>
+            (place.Body == BodyId.Earth ? _earth?.PavingLiftAt(place) : null) : null;
 }
