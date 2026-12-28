@@ -31,8 +31,41 @@ public static class PackFile
     public static bool Verify(string path, Spec spec)
     {
         if (!Looks(path, spec)) return false;
-        using var file = File.OpenRead(path);
+        using var file = OpenShared(path);
         return Convert.ToHexString(SHA256.HashData(file)).Equals(spec.Sha256, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// A finished download <paramref name="part"/> takes its name <paramref name="path"/> if it is the expected file,
+    /// and is deleted if not. Off the main thread. A program the game started while downloading may hold the part
+    /// file open (Windows children inherit the download's handle): then the rename is refused and it is copied, and
+    /// the next start clears the part.
+    /// </summary>
+    public static bool Keep(string part, string path, Spec spec)
+    {
+        if (!Verify(part, spec))
+        {
+            TryDelete(part);
+            return false;
+        }
+        try { File.Move(part, path, overwrite: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            using (var from = OpenShared(part))
+            using (var to = File.Create(path))
+                from.CopyTo(to);
+            TryDelete(part);
+        }
+        return true;
+    }
+
+    private static FileStream OpenShared(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Of the folder's <paramref name="names"/>, the packs and half downloads of this feature that are not <paramref name="keep"/>.</summary>

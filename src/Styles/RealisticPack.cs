@@ -35,14 +35,11 @@ public static class RealisticPack
         if (Missing && PackFile.Looks(File, Spec!)) Mount();
     }
 
-    /// <summary>Puts the verified download in place and mounts it. Main thread; false (and no file left) when it does not mount.</summary>
-    public static bool Install()
-    {
-        System.IO.File.Move(PartFile, File, overwrite: true);
-        return Mount();
-    }
+    /// <summary>Off the main thread: checks the finished download and puts it in place (<see cref="PackFile.Keep"/>).</summary>
+    public static bool Keep() => PackFile.Keep(PartFile, File, Spec!);
 
-    private static bool Mount()
+    /// <summary>Mounts the pack in place. Main thread; false (and no file left) when it does not mount.</summary>
+    public static bool Mount()
     {
         if (!ProjectSettings.LoadResourcePack(File, replaceFiles: false) || Missing)
         {

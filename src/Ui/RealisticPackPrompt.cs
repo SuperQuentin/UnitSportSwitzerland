@@ -95,7 +95,8 @@ public partial class RealisticPackPrompt : CanvasLayer
         // a question another modal replaced (release notes arriving) comes back once that one is closed
         if (_ask != null && _download == null && _check == null && Modal.Current == null && _idle()
             && (_modal == null || !IsInstanceValid(_modal) || _modal.IsQueuedForDeletion()))
-            Show(_retry is { } why ? "Download failed" : "Realistic textures", _retry == null ? "Download" : "Try again");
+            Show(_retry == null ? "Realistic textures" : "Download failed", _retry == null ? "Download" : "Try again");
+        else if (_modal != null && IsInstanceValid(_modal) && !_modal.IsQueuedForDeletion()) _modal.KeepFocus();
     }
 
     private void Download()
@@ -109,8 +110,7 @@ public partial class RealisticPackPrompt : CanvasLayer
             () =>
             {
                 _download = null;
-                string part = RealisticPack.PartFile;
-                _check = Task.Run(() => PackFile.Verify(part, spec));
+                _check = Task.Run(RealisticPack.Keep);
             },
             Failed,
             () =>
@@ -131,11 +131,10 @@ public partial class RealisticPackPrompt : CanvasLayer
         {
             if (!check.Result)
             {
-                System.IO.File.Delete(RealisticPack.PartFile);
                 Failed("What arrived is not the expected file.");
                 return;
             }
-            if (!RealisticPack.Install())
+            if (!RealisticPack.Mount())
             {
                 Failed("The downloaded file could not be opened.");
                 return;

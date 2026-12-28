@@ -23,6 +23,11 @@ once, when Realistic− or Realistic+ is first picked.
   - A saved realistic style without the pack shows Cartoon for the session (the setting is kept) and asks at the title.
     So a realistic style never draws without its textures, and `RealGround`/`RealTowns`/`RealPlants` never cache a failure.
   - Mouse, keys, pad and the VR panel: ordinary modals on a layer of their own. No new action.
+- **A program started during the download** (a hosted world's CD burning) inherits Godot's write handle on the
+  `.part` on Windows: `PackFile.Keep` reads it with write sharing and copies when the rename is refused; the next
+  start deletes the `.part`. Any other Godot `HttpRequest` download renamed right away has the same trap.
+- **A dialog asked in the world** takes the focus back (`Modal.KeepFocus`, each frame), and `ChatUi` does not open
+  the chat over a modal on Enter or `/`.
 - **Testing an export**: stamp `project.godot`, export, serve the zip (`python -m http.server`) and run with
   `--packfeed http://127.0.0.1:8000/` and `APPDATA` pointed at a scratch folder. What the file must be stays the
   stamp's. Log lines: `[pack] …`, then `[ground] 19 materials …`.

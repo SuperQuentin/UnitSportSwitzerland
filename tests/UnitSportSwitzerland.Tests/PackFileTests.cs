@@ -45,6 +45,21 @@ public class PackFileTests
         Assert.False(PackFile.Looks(path, new PackFile.Spec(Name, 4, Sha)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // a child process inherited the download's handle: no rename then, a copy
+    public void A_finished_download_takes_its_name(bool held)
+    {
+        string dir = Directory.CreateTempSubdirectory().FullName;
+        string path = Path.Combine(dir, Name), part = path + ".part";
+        byte[] bytes = [1, 2, 3, 4];
+        File.WriteAllBytes(part, bytes);
+        using (held ? new FileStream(part, FileMode.Open, FileAccess.Write, FileShare.ReadWrite) : null)
+            Assert.True(PackFile.Keep(part, path, new PackFile.Spec(Name, 4, Convert.ToHexString(SHA256.HashData(bytes)))));
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+        Directory.Delete(dir, recursive: true);
+    }
+
     [Fact]
     public void Only_this_features_older_files_are_stale()
     {
