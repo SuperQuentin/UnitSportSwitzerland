@@ -211,7 +211,7 @@ public static class BareWallAudit
             for (int c = 0; c < CoverKinds.Length; c++)
                 GD.Print(string.Create(inv, $"[covered] {CoverKinds[c],-12} {cover.Openings[c],8} openings on {cover.Solids[c],6} solids: {cover.Buried[c],6} with the walked ground over their lower edge ({cover.BuriedSolids[c]} solids), {cover.Near[c],6} with it less than 0.8 m under it"));
             GD.Print(string.Create(inv, $"[covered] semi windows with under a third of their drawn height over the walked ground: {cover.Thirds} on {cover.ThirdSolids} solids"));
-            GD.Print(string.Create(inv, $"[covered] semi windows drawn otherwise than before #3238: {cover.Changed} on {cover.ChangedSolids} solids, {cover.ChangedUncovered} of them not covered before"));
+            GD.Print(string.Create(inv, $"[covered] semi windows drawn otherwise than before #3238: {cover.Changed} on {cover.ChangedSolids} solids, {cover.ChangedUncovered} of them not covered before; {cover.ChangedClearSolids} solids changed with none of their semi windows covered before"));
             string coverPath = System.IO.Path.Combine(outDir, "covered.csv");
             System.IO.File.WriteAllText(coverPath, "kind,tile,bi,egid,openings,buried,near,deepest_m,x,z\n" + cover.List);
             GD.Print($"[covered] solids with a buried opening: {coverPath}");
@@ -287,7 +287,7 @@ public static class BareWallAudit
         // #3238 against the mesh without it (the terrain's line, straight between the corners): semi-basement windows drawn
         // otherwise, and of them those the walked ground covered neither way before (sill under it, or under a third showing)
         public long Changed, ChangedUncovered;
-        public int ChangedSolids;
+        public int ChangedSolids, ChangedClearSolids;
         public readonly StringBuilder List = new();
     }
 
@@ -305,13 +305,13 @@ public static class BareWallAudit
         var inv = CultureInfo.InvariantCulture;
         int kinds = CoverKinds.Length;
         var open = new int[kinds]; var buried = new int[kinds]; var near = new int[kinds]; var deepest = new float[kinds];
-        int thirds = 0, changed = 0, changedUncovered = 0;
+        int thirds = 0, changed = 0, changedUncovered = 0, coveredBefore = 0;
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             var b = tile.Buildings[bi];
             if (!BuildingMeshBuilder.Drawn(b) || mesh.TriangleAt(bi, 0) < 0) continue;
             Array.Clear(open); Array.Clear(buried); Array.Clear(near); Array.Clear(deepest);
-            thirds = 0; changed = 0; changedUncovered = 0;
+            thirds = 0; changed = 0; changedUncovered = 0; coveredBefore = 0;
             var mid = Vector3.Zero;
             for (int t = 0; t < b.TriangleCount; t++) { var (p0, p1, p2) = b.Tri(t); mid += p0 + p1 + p2; }
             mid /= Math.Max(1, b.TriangleCount * 3);
@@ -394,6 +394,7 @@ public static class BareWallAudit
                         {
                             float was = Bottom(before);
                             bool drawnWas = float.IsFinite(was), drawnNow = float.IsFinite(now);
+                            if (drawnWas && (gMax > baseY - was || Shows(was) < (full - 0.25f) / 3f)) coveredBefore++;
                             if (drawnWas != drawnNow || drawnWas && MathF.Abs(was - now) > 0.01f
                                 || float.IsInfinity(was) != float.IsInfinity(now))
                             {
@@ -412,7 +413,11 @@ public static class BareWallAudit
                 }
             }
             if (thirds > 0) { count.Thirds += thirds; count.ThirdSolids++; }
-            if (changed > 0) { count.Changed += changed; count.ChangedUncovered += changedUncovered; count.ChangedSolids++; }
+            if (changed > 0)
+            {
+                count.Changed += changed; count.ChangedUncovered += changedUncovered; count.ChangedSolids++;
+                if (coveredBefore == 0) count.ChangedClearSolids++;
+            }
             for (int q = 0; q < kinds; q++)
             {
                 if (open[q] == 0) continue;

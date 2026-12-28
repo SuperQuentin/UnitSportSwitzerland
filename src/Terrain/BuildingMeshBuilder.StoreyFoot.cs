@@ -92,7 +92,7 @@ public static partial class BuildingMeshBuilder
     {
         public readonly ChunkGrid Ground;
         public readonly FloorLift.Walk? Walk;
-        public readonly Dictionary<(int, int), float> Cache = new();
+        public readonly Dictionary<(int, int), (float Terrain, float Walked)> Cache = new();
 
         public GroundLine(ChunkGrid ground, RoadTile? roads)
         {
@@ -101,12 +101,12 @@ public static partial class BuildingMeshBuilder
                 ? new FloorLift.Walk(ground, TerrainMeshBuilder.SharedRoadBlend(roads)) : null;
         }
 
-        /// <summary>The ground at a tile-local point: the terrain, or the walked surface where it stands higher.</summary>
-        public float At(BuildingTile tile, float x, float z)
+        /// <summary>The ground at a tile-local point: the terrain, and the walked surface where it stands higher.</summary>
+        public (float Terrain, float Walked) At(BuildingTile tile, float x, float z)
         {
-            float g = GroundAt(tile, Ground, x, z);
-            if (Walk != null && Walk.OnRoad(x, z) && Walk.Sample(x, z) is var w && w > g) g = w;
-            return g;
+            float g = GroundAt(tile, Ground, x, z), walked = g;
+            if (Walk != null && Walk.OnRoad(x, z) && Walk.Sample(x, z) is var w && w > g) walked = w;
+            return (g, walked);
         }
     }
 
@@ -116,12 +116,12 @@ public static partial class BuildingMeshBuilder
     /// carries down there (#2777), the walked surface where it is higher (#3238). The wall and its footing pieces ask it at the
     /// same corners, so they agree.
     /// </summary>
-    private static float DropOut(BuildingTile tile, GroundLine line, Building b, Vector3 p, Vector3 tangent)
+    private static float DropOut(BuildingTile tile, GroundLine line, Building b, Vector3 p, Vector3 tangent, bool walked = true)
     {
         float x = p.X + tangent.Z, z = p.Z - tangent.X;
         var key = (Mathf.RoundToInt(x * 100f), Mathf.RoundToInt(z * 100f));
-        if (!line.Cache.TryGetValue(key, out float g)) line.Cache[key] = g = line.At(tile, x, z);
-        return b.FloorY - g;
+        if (!line.Cache.TryGetValue(key, out var g)) line.Cache[key] = g = line.At(tile, x, z);
+        return b.FloorY - (walked ? g.Walked : g.Terrain);
     }
 
     /// <summary>
@@ -142,7 +142,8 @@ public static partial class BuildingMeshBuilder
     /// between two corners stands over that straight line and covered the windows there (#3238: 3,958 semi-basement
     /// windows); where it does by over <see cref="SpanSlack"/> at any of the samples every <see cref="SpanStep"/>, the line is
     /// raised to the lowest that clears them all, keeping one end where it can. The wall and its footing pieces ask the same
-    /// triangle, so they agree. A straight line is left exactly as it was.
+    /// triangle, so they agree. Where the walked ground reaches no window's lower edge under the line as it was before
+    /// (the terrain's, straight between the corners), that line is kept exactly: a facade nothing covered is unchanged.
     /// </summary>
     internal readonly record struct GroundSpan(float U0, float U1, float D0, float D1)
     {
@@ -161,9 +162,12 @@ public static partial class BuildingMeshBuilder
         var p0 = ua <= uc && ua <= ud ? a : uc <= ud ? c : d;
         var p1 = ua >= uc && ua >= ud ? a : uc >= ud ? c : d;
         float u0 = U(p0, tangent), u1 = U(p1, tangent);
+        // the line as before #3238: the terrain's at the corners, straight
+        float e0 = DropOut(tile, line, b, p0, tangent, walked: false), e1 = DropOut(tile, line, b, p1, tangent, walked: false);
         float d0 = DropOut(tile, line, b, p0, tangent), d1 = DropOut(tile, line, b, p1, tangent);
         float len = u1 - u0;
-        if (len < 0.01f || float.IsNaN(d0) || float.IsNaN(d1) || SpanOff) return new GroundSpan(u0, u1, d0, d1);
+        if (float.IsNaN(d0) || float.IsNaN(d1) || SpanOff) return new GroundSpan(u0, u1, d0, d1);
+        if (len < 0.01f) return Reaches(e0, d0) || Reaches(e1, d1) ? new GroundSpan(u0, u1, d0, d1) : new GroundSpan(u0, u1, e0, e1);
         // the samples: inside the triangle every SpanStep, and on along its run up to SpanReach past each end, where a
         // window straddling the seam with the next triangle takes this one's line on to its far side (the shader extends
         // the fragment's own line to both the window's sides)
@@ -177,6 +181,7 @@ public static partial class BuildingMeshBuilder
         for (float u = u1 + SpanStep; u <= hi + 1e-3f && k < 256; u += SpanStep) at[k++] = (u - u0) / len;
         int m = 0;
         float worst = 0f;
+        bool reached = Reaches(e0, d0) || Reaches(e1, d1);
         for (int i = 0; i < k; i++)
         {
             float f = at[i];
@@ -184,11 +189,20 @@ public static partial class BuildingMeshBuilder
             if (float.IsNaN(di)) continue;
             s[m] = f; t[m++] = di;
             worst = MathF.Max(worst, d0 + (d1 - d0) * f - di);
+            reached |= Reaches(e0 + (e1 - e0) * f, di);
         }
+        if (!reached && !float.IsNaN(e0) && !float.IsNaN(e1)) return new GroundSpan(u0, u1, e0, e1);
         if (worst <= SpanSlack) return new GroundSpan(u0, u1, d0, d1);
         var (r0, r1) = StoreyFoot.RaiseLine(d0, d1, s[..m], t[..m]);
         return new GroundSpan(u0, u1, r0, r1);
     }
+
+    /// <summary>
+    /// Whether the walked ground <paramref name="walked"/> under the floor reaches a semi-basement window's lower edge under a
+    /// line <paramref name="line"/> under the floor (#3238): the edge 0.15 m over the line, never deeper than #2423's 1.75 m.
+    /// </summary>
+    private static bool Reaches(float line, float walked) =>
+        !float.IsNaN(line) && !float.IsNaN(walked) && walked < MathF.Min(StoreyFoot.SemiWindowDeepest, line - StoreyFoot.SemiWindowSill) + 0.005f;
 
     /// <summary><c>--no-span-line</c>: the ground line straight between a wall's corners, as before #3238's raising.</summary>
     public static bool SpanOff = Core.CmdArgs.Has("--no-span-line");

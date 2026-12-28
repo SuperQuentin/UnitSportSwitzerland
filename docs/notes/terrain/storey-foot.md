@@ -54,10 +54,16 @@ stays base:
   windows shortened to the terrain ended behind the pavement. `--no-walked-line` takes the terrain alone.
 - **Straight between a wall triangle's ends, raised over every bump** (#3238, `SpanOf`): the shader interpolates the line
   between the corners, so a road's camber or a pavement between two corners stood over it and covered the windows there
-  (3,958 semi-basement windows in the region, Dec 28). The line is sampled every 1.2 m (`SpanStep`); where it lies over
-  5 cm (`SpanSlack`) under the ground at any sample, it is raised to the lowest straight line that clears them all,
-  keeping one end where it can. A straight line is left exactly as it was. The wall's triangle and its footing pieces
-  ask the same span. `--no-span-line` turns the raising off.
+  (3,958 semi-basement windows in the region, Dec 28). The line is sampled every 0.6 m (`SpanStep`; 1.2 m left 78
+  windows over a bump between two samples), and on up to 1.2 m past each end along the run (`SpanReach`: the shader
+  carries a fragment's line on to both sides of a window across the seam with the next triangle; that left 72). Where
+  it lies over 5 cm (`SpanSlack`) under the ground at any sample, it is raised to the lowest straight line that clears
+  them all, keeping one end where it can (`StoreyFoot.RaiseLine`, unit-tested). The wall's triangle and its footing
+  pieces ask the same span. `--no-span-line` turns the raising off.
+- **Only where something was covered**: a triangle whose walked ground reaches no window's lower edge (0.15 m over the
+  line, at most 1.75 m deep: `Reaches`) under the line as before #3238 (the terrain's, straight) keeps that line exactly,
+  so a facade nothing covered is unchanged. Without this rule 14,521 windows nothing covered moved by a few cm.
+  `--coveredcheck` builds each tile both ways and counts the windows and solids drawn otherwise.
 - The road blend is computed once per road tile and shared (`TerrainMeshBuilder.SharedRoadBlend`, a weak table), its
   cells sorted once per blend (`FloorLift.Walk`): the floor lift, the buildings' ground lines and the terrain read it.
 - The shader (`fragment`, before the style branches) splits them, takes the depth at the lower of the window column's two

@@ -115,6 +115,12 @@ public static class StoreyFoot
     /// </summary>
     public const float SemiWindowShare = 1f / 3f;
 
+    /// <summary>A semi-basement window's deepest lower edge under the floor, m (#2423).</summary>
+    public const float SemiWindowDeepest = 1.75f;
+
+    /// <summary>What a semi-basement window's sill and surround keep over the ground, m (#2777).</summary>
+    public const float SemiWindowSill = 0.15f;
+
     /// <summary>
     /// The ground line between a wall's two ends raised over the ground between them (#3238): the drops under the floor
     /// <paramref name="d0"/> and <paramref name="d1"/> at its ends, and the drops <paramref name="drop"/> at shares
@@ -159,8 +165,8 @@ public static class StoreyFoot
     /// </summary>
     public static float SemiWindowFoot(float storey, float groundDepth)
     {
-        float full = MathF.Min(storey - 0.6f, 1.75f);
-        float foot = MathF.Min(full, groundDepth - 0.15f);
+        float full = MathF.Min(storey - 0.6f, SemiWindowDeepest);
+        float foot = MathF.Min(full, groundDepth - SemiWindowSill);
         return foot - 0.25f >= SemiWindowShare * (full - 0.25f) ? foot : float.NaN;
     }
 }
