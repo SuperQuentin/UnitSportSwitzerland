@@ -117,4 +117,26 @@ public sealed class SiteBridges
     /// <summary>How long the bridge of a stand takes to an aircraft's door, s; null when there is none, or it cannot reach it.</summary>
     public float? Seconds(string stand, AirFrame frame) =>
         ByStand.TryGetValue(stand, out var b) && b.Dock(frame) != null ? BridgeMotion.Seconds(b.Bridge) : null;
+
+    /// <summary>
+    /// Whether stairs have room at an aircraft's front door (#3154): a bridge that cannot reach it waits by the building, at a wide stand with a small
+    /// aircraft often just there.
+    /// </summary>
+    public bool RoomForStairs(string stand, AirFrame frame)
+    {
+        if (!ByStand.TryGetValue(stand, out var b)) return true;
+        double h = b.Stand.Heading * Math.PI / 180, sin = Math.Sin(h), cos = Math.Cos(h);
+        var (ahead, left, _) = frame.Door;
+        for (float s = 0; s <= b.Bridge.Parked.Length + 0.5f; s += 0.5f)
+        {
+            var p = b.OnSite(b.Bridge.Rotunda + b.Bridge.Parked.Along * Math.Min(s, b.Bridge.Parked.Length));
+            double dx = p.X - b.Stand.At.X, dy = p.Y - b.Stand.At.Y;
+            double along = dx * sin + dy * cos + frame.Wheelbase - ahead, aside = dy * sin - dx * cos - left;
+            if (Math.Abs(along) < StairsHalf + BridgeSize.Drum && aside > -BridgeSize.Drum && aside < StairsLong + BridgeSize.Drum) return false;
+        }
+        return true;
+    }
+
+    /// <summary>What the airport's stairs take up from a door out, and to either side of it, m (<see cref="Ramp.RampLayout.StairsRoom"/>).</summary>
+    private const double StairsLong = 9.6, StairsHalf = 1.35;
 }

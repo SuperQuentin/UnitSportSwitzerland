@@ -42,6 +42,8 @@ Parallel.For(0, inputs.Count, new ParallelOptions { MaxDegreeOfParallelism = Mat
     o.Append($"{input.Key}: {plan.Outline.Area:F0} m2, {plan.Levels.Count} level(s), {plan.PeakPassengers:F0} pax/h, {plan.Zones.Count} zones, {plan.Gates.Count} gates, {plan.Anchors.Count} anchors, used {TerminalCheck.Used(plan):P0}, {ms:F0} ms, {problems.Count} problem(s), {plan.Fingerprint():x16}\n");
     foreach (string s in problems.Take(12)) o.Append("   ! " + s + "\n");
     foreach (string s in plan.Notes) o.Append("   - " + s + "\n");
+    // PLANS_SURVEY=1: rooms and counters, empty floor, dead ends, walks
+    if (Environment.GetEnvironmentVariable("PLANS_SURVEY") != null) o.Append(Survey.Of(plan, input));
     // PLANS_SIGNS=1: the hanging signs, and every trip walked by somebody who only reads them (=2: each sign's text)
     if (Environment.GetEnvironmentVariable("PLANS_SIGNS") is { } signs)
     {

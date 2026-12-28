@@ -201,6 +201,7 @@ public static class BareWallAudit
         {
             for (int c = 0; c < CoverKinds.Length; c++)
                 GD.Print(string.Create(inv, $"[covered] {CoverKinds[c],-12} {cover.Openings[c],8} openings on {cover.Solids[c],6} solids: {cover.Buried[c],6} with the walked ground over their lower edge ({cover.BuriedSolids[c]} solids), {cover.Near[c],6} with it less than 0.8 m under it"));
+            GD.Print(string.Create(inv, $"[covered] semi windows with under a third of their drawn height over the walked ground: {cover.Thirds} on {cover.ThirdSolids} solids"));
             string coverPath = System.IO.Path.Combine(outDir, "covered.csv");
             System.IO.File.WriteAllText(coverPath, "kind,tile,bi,egid,openings,buried,near,deepest_m,x,z\n" + cover.List);
             GD.Print($"[covered] solids with a buried opening: {coverPath}");
@@ -270,6 +271,9 @@ public static class BareWallAudit
     {
         public readonly long[] Openings = new long[CoverKinds.Length], Buried = new long[CoverKinds.Length], Near = new long[CoverKinds.Length];
         public readonly int[] Solids = new int[CoverKinds.Length], BuriedSolids = new int[CoverKinds.Length];
+        // semi-basement windows with less than a third of their full drawn height over the walked ground, and their solids
+        public long Thirds;
+        public int ThirdSolids;
         public readonly StringBuilder List = new();
     }
 
@@ -287,11 +291,13 @@ public static class BareWallAudit
         var inv = CultureInfo.InvariantCulture;
         int kinds = CoverKinds.Length;
         var open = new int[kinds]; var buried = new int[kinds]; var near = new int[kinds]; var deepest = new float[kinds];
+        int thirds = 0;
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             var b = tile.Buildings[bi];
             if (!BuildingMeshBuilder.Drawn(b) || mesh.TriangleAt(bi, 0) < 0) continue;
             Array.Clear(open); Array.Clear(buried); Array.Clear(near); Array.Clear(deepest);
+            thirds = 0;
             var mid = Vector3.Zero;
             for (int t = 0; t < b.TriangleCount; t++) { var (p0, p1, p2) = b.Tri(t); mid += p0 + p1 + p2; }
             mid /= Math.Max(1, b.TriangleCount * 3);
@@ -346,15 +352,20 @@ public static class BareWallAudit
                         // the shader's semi-basement window: 0.25 m under the floor down to 1.75 (less in a low storey),
                         // shortened to 0.15 m over the terrain at its higher corner (the shader's least depth), left out where
                         // under 0.35 m of it shows
-                        float bottom = MathF.Min(MathF.Min(storey - 0.6f, 1.75f), baseY - tMax - 0.15f);
+                        float full = MathF.Min(storey - 0.6f, 1.75f);
+                        float bottom = MathF.Min(full, baseY - tMax - 0.15f);
                         if (bottom - 0.25f < 0.35f) continue;
                         lo = baseY - bottom;
+                        // what shows over the walked ground at the window's higher side, of the 1.5 m #2423 draws
+                        float shows = baseY - 0.25f - MathF.Max(lo, gMax);
+                        if (shows < (full - 0.25f) / 3f) thirds++;
                     }
                     open[kind]++;
                     if (gMax > lo) { buried[kind]++; deepest[kind] = MathF.Max(deepest[kind], gMax - lo); }
                     else if (gMax + 0.8f > lo && kind != 3) near[kind]++;
                 }
             }
+            if (thirds > 0) { count.Thirds += thirds; count.ThirdSolids++; }
             for (int q = 0; q < kinds; q++)
             {
                 if (open[q] == 0) continue;
