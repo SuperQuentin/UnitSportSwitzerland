@@ -20,10 +20,11 @@ internal sealed class BusCrowd
     private bool _any;
     /// <summary>For the checks: how many are on the stairs of an aircraft now.</summary>
     public int OnStairs { get; private set; }
+    public int Shown { get; private set; }
 
     public BusCrowd(Node3D root, Func<Vector2, float> high) => (_root, _high) = (root, high);
 
-    public void Begin() { foreach (var b in _batches) b?.Begin(); _any = false; OnStairs = 0; }
+    public void Begin() { foreach (var b in _batches) b?.Begin(); _any = false; OnStairs = Shown = 0; }
 
     /// <summary>Those on their way at one stop.</summary>
     /// <param name="bus">The bus as it stands, in the airport's plane.</param>
@@ -83,6 +84,7 @@ internal sealed class BusCrowd
         if (Batch(who % Looks, (int)(gone / CrowdLooks.StrideM * Frames) % Frames) is not { } batch) return;
         batch.Add(new Transform3D(new Basis(Vector3.Up, -MathF.Atan2(dir.X, dir.Y)), at));
         _any = true;
+        Shown++;
     }
 
     public bool Any => _any;
