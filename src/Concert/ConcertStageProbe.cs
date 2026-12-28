@@ -40,7 +40,11 @@ public partial class ConcertStageProbe : Node
         Name = "ConcertStageProbe";
     }
 
-    public override void _Ready() => _ = Guarded();
+    public override void _Ready()
+    {
+        ConcertCameras.EveryFrame = true;   // pictures are read a few frames on (#3115)
+        _ = Guarded();
+    }
 
     private async Task Guarded()
     {

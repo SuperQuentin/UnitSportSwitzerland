@@ -54,7 +54,7 @@ public sealed class ConcertRecorder
     private int _asked;
     private Task? _finishing;
     private Action<string>? _say;
-    private double _start, _prev, _noRig, _diskAt, _drainAt;
+    private double _start, _noRig, _diskAt, _drainAt;
     private int _slot, _height;
     private Vector2I _size;
     private string _mp4 = "", _video = "", _wav = "";
@@ -121,7 +121,8 @@ public sealed class ConcertRecorder
         ConcertBroadcast.Instance!.AddChild(_feed);
         _say = say;
         _on = true;
-        _start = _prev = _drainAt = _diskAt = RealClock.Now;
+        _start = _drainAt = _diskAt = RealClock.Now;
+        ConcertCameras.FeedPhase = _start;   // one program picture a slot (#3115)
         _noRig = 0;
         _slot = -1;
         _samples = 0;
@@ -194,8 +195,7 @@ public sealed class ConcertRecorder
     public void Step(ConcertRig? rig, double delta)
     {
         if (!_on) return;
-        double now = RealClock.Now, rendered = _prev;   // what the viewport shows was drawn last frame
-        _prev = now;
+        double now = RealClock.Now;
         if (_pipeError != null) { Stop("ffmpeg stopped taking pictures"); return; }
         if (now - _start >= MaxSeconds) { Stop("60 minutes are up"); return; }
         if (now - _diskAt > 5)
@@ -219,10 +219,12 @@ public sealed class ConcertRecorder
         _noRig = 0;
         if (cams.ProgramSize != _size)
         {
-            cams.ProgramSize = _size;   // drawn at the end of this frame: read from the next one
+            cams.ProgramSize = _size;   // read once it is drawn again
             return;
         }
-        int slot = RecordPlan.Slot(rendered - _start);
+        double drawn = cams.ProgramDrawnAt;
+        if (drawn < _start) return;   // nothing drawn since the start
+        int slot = RecordPlan.Slot(drawn - _start);
         if (slot <= _slot) return;
         _slot = slot;
         Read(cams, slot);
