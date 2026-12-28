@@ -9,7 +9,8 @@ new figures. The planned ones on the ramp (`world/airport-ramp`, `world/airport-
 - **Body**: `RampModels.Drive` (`src/Airports/Ramp/World/DriveModels.cs`) takes the planned model without its cab (`cab: false`, `seats: false`) and puts a hollow one
   on it from a few measures (`CabShape`), with `HeavyCabin` in it. `Bumper(kind)` is the front in the ramp models' frame, which begins at the rear axle.
 - **What it works with**: `HeavyParts.Fitting` makes a `HeavyFitting`; the rig calls `Work(on, aim, dt, snap)` each frame. `WaterMonitor` and `PloughFitting`.
-- **State**: on or off is the truck's work bit (`Truck.Tipped`), the aim is the pose's ten bed bits (`WaterAim`: 6 bits round, 4 bits far). No protocol change.
+- **State**: on or off is the truck's work bit (`Truck.Tipped`), the aim is the pose's ten bed bits (`WaterAim`: 6 bits round, 4 bits far). Nothing new is sent;
+  the protocol is 131 because an older build knows no kinds 109 to 112.
 - **Water**: held; it comes down where the camera's middle meets the ground, 9 to 72 m out, 109° to either side (`FootPlayer.Airfield.cs`). `WaterFalls` is the place,
   from the pose, the same on every peer. Getting out stops it (`Truck.ParkedFlags`). `WaterControls` works it for a bot or a check.
 - **A wreck it falls on for 6 s goes out** (`VehicleBody.Hosed`): `WreckStays` comes down to a minute from then. Each peer sees that for itself, the server
