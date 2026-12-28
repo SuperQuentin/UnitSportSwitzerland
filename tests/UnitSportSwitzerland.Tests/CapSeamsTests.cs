@@ -118,4 +118,25 @@ public class CapSeamsTests
         CapSeams.Close([seg], [cap], [], [], null, null);
         Assert.Equal(1.00f, cap.Vertices[1 * 3 + 1], 4);
     }
+
+    [Fact]
+    public void Two_pieces_side_by_side_at_different_heights_do_not_stand_a_wall_in_the_cap()
+    {
+        // two 5 m pieces end side by side on the cap's east mouth, 11 cm apart in height; the vertices where they meet, 10 cm apart
+        var cap = new RoadJunction
+        {
+            Class = RoadClass.Major,
+            Vertices = [0, 0.80f, 0, 10, 0.80f, 0, 10, 0.80f, 4.95f, 10, 0.80f, 5.05f, 10, 0.80f, 10, 0, 0.80f, 10, 5, 0.80f, 5],
+            Indices = [0, 1, 6, 1, 2, 6, 2, 3, 6, 3, 4, 6, 4, 5, 6, 5, 0, 6],
+        };
+        var low = new RoadSegment { Class = RoadClass.Road, Width = 5, Surface = RoadSurface.Paved, Points = [10, 0.80f, 2.5f, 40, 0.80f, 2.5f] };
+        var high = new RoadSegment { Class = RoadClass.Road, Width = 5, Surface = RoadSurface.Paved, Points = [10, 0.91f, 7.5f, 40, 0.91f, 7.5f] };
+        CapSeams.Close([low, high], [cap], [], [], null);
+        float a = cap.Vertices[2 * 3 + 1], b = cap.Vertices[3 * 3 + 1];
+        // the 10 cm edge between them rises no more than 8 %
+        Assert.True(MathF.Abs(b - a) <= CapSeams.MaxEdgeSlope * 0.1f + 1e-4f, $"{a} {b}");
+        // the far corners of each mouth still meet their pieces
+        Assert.Equal(0.80f, cap.Vertices[1 * 3 + 1], 3);
+        Assert.Equal(0.91f, cap.Vertices[4 * 3 + 1], 3);
+    }
 }

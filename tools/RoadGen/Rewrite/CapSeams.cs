@@ -130,6 +130,7 @@ public static class CapSeams
             }
             if (delta is null) continue;
             Spread(v, n, anchored, delta);
+            Ease(v, cap.Indices, delta);
             changed.Add((cap, delta));
             {
                 stats.Caps++; stats.Ends += touched.Count;
@@ -159,6 +160,44 @@ public static class CapSeams
     /// anchor, so the triangles behind a mouth tilt with it rather than one row of them folding (the London cut: kinks over 5 degrees
     /// 53 to 196 with only the mouth row moved), and a cap with one mouth corrected does not rise whole.
     /// </summary>
+    /// <summary>
+    /// The steepest a cap edge may become by the correction (rise over run): an edge steeper than this keeps its old slope at most.
+    /// Where two pieces ending side by side differ in height at a corner whose vertices are centimetres apart, putting each on its
+    /// own piece would stand the difference up as a wall in the cap (Geneva: 11 cm over 10 cm); both ends give way instead, and
+    /// that corner keeps part of its seam. 8 %: on the Geneva box the kinks over 5 degrees stay within 1 % of the caps without the
+    /// pass and fewer pass 10 degrees, with 8 % of the ends left over 1 cm against 42 % (15 %: 5 % of the ends, but 8 % more kinks).
+    /// </summary>
+    public const float MaxEdgeSlope = 0.08f;
+
+    /// <summary>Relaxes the corrections so that no cap edge rises over <see cref="MaxEdgeSlope"/> where it did not before.</summary>
+    internal static void Ease(float[] v, IReadOnlyList<ushort> ix, float[] delta)
+    {
+        var edges = new HashSet<(int, int)>();
+        for (int t = 0; t + 2 < ix.Count; t += 3)
+        {
+            edges.Add((Math.Min(ix[t], ix[t + 1]), Math.Max(ix[t], ix[t + 1])));
+            edges.Add((Math.Min(ix[t + 1], ix[t + 2]), Math.Max(ix[t + 1], ix[t + 2])));
+            edges.Add((Math.Min(ix[t + 2], ix[t]), Math.Max(ix[t + 2], ix[t])));
+        }
+        var list = edges.ToArray();
+        for (int pass = 0; pass < 32; pass++)
+        {
+            bool moved = false;
+            foreach (var (i, j) in list)
+            {
+                float h = MathF.Sqrt((v[i * 3] - v[j * 3]) * (v[i * 3] - v[j * 3]) + (v[i * 3 + 2] - v[j * 3 + 2]) * (v[i * 3 + 2] - v[j * 3 + 2]));
+                float was = v[i * 3 + 1] - v[j * 3 + 1];
+                float limit = MathF.Max(MathF.Abs(was), MaxEdgeSlope * h);
+                float now = was + delta[i] - delta[j];
+                float excess = MathF.Abs(now) - limit;
+                if (excess <= 1e-4f) continue;
+                float s = MathF.Sign(now) * excess / 2;
+                delta[i] -= s; delta[j] += s; moved = true;
+            }
+            if (!moved) break;
+        }
+    }
+
     /// <summary>How far into a cap a mouth's correction reaches (m).</summary>
     public const float Fade = 6f;
 
