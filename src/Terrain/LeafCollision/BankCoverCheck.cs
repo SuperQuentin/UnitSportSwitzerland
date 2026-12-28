@@ -29,7 +29,8 @@ public static class BankCoverCheck
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         var store = LeafStore.Open(Arg("--leaves") ?? "D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube");
         var ci = System.Globalization.CultureInfo.InvariantCulture;
-        long allBank = 0, allPaved = 0, allAlt = 0;
+        long allBank = 0, allPaved = 0, allAlt = 0, allTurned = 0, allAtDoor = 0, allLeaves = 0;
+        double allTicks = 0;
         foreach (var spec in (Arg("--spots") ?? DefaultSpots).Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var p = spec.Split(':');
@@ -42,7 +43,10 @@ public static class BankCoverCheck
                     var key = CubeKey.FromEcef(SwissGeodesy.ToEcef(e, n, 500), LeafFrames.LeafLevel);
                     if (store.Get(key) is { Heights: not null, Buildings.Buildings.Count: > 0 }) keys[key.ToString()] = key;
                 }
-            long bank = 0, paved = 0, alt = 0, gentleThere = 0, notTown = 0;
+            long bank = 0, paved = 0, alt = 0, gentleThere = 0, notTown = 0, turned = 0, atDoor = 0;
+            long keptDoor = 0, keptAccess = 0, keptGentle = 0, keptKerb = 0, keptVillage = 0, keptOther = 0;
+            double ticks0 = 0;
+            double ticks = 0;
             var classes = new Dictionary<string, int>();
             var cells = new Dictionary<(long, long), (int Alt, double E, double N, float Slope, float Read)>();
             foreach (var key in keys.Values)
@@ -59,6 +63,46 @@ public static class BankCoverCheck
                 SitePads.Apply(drawn, stand.Pads);
                 var footprints = stand.Buildings is { } bt ? new FootprintGrid(bt) : null;
                 const float shift = (float)LeafStandIn.Offset;
+                // what the bank rule costs a leaf, and the paving it turned to grass (none of it at a door, #3166)
+                var doorsAt = stand.Doors?.Select(d => new Vector2(d.Position.X, d.Position.Z)).ToArray() ?? [];
+                var map = SettlementMap.For(stand.Buildings, stand.Id);
+                bool Town(int i) => !VillageGround.IsVillage(map.At(bare[i * 3] + shift, bare[i * 3 + 2] + shift));
+                bool AtDoor(int i, float m)
+                {
+                    var at = new Vector2(bare[i * 3] + shift, bare[i * 3 + 2] + shift);
+                    foreach (var d in doorsAt) if (d.DistanceSquaredTo(at) < m * m) return true;
+                    return false;
+                }
+                bool NearRoad(int i)
+                {
+                    int r0 = i / side, c0 = i % side;
+                    for (int dr = -4; dr <= 4; dr++)
+                        for (int dc = -4; dc <= 4; dc++)
+                        {
+                            int rr2 = r0 + dr, cc2 = c0 + dc;
+                            if (rr2 < 0 || rr2 >= side || cc2 < 0 || cc2 >= side) continue;
+                            int k = (rr2 * side + cc2) * 3 + 1;
+                            if (stand.Walked.Length == bare.Length && MathF.Abs(stand.Walked[k] - bare[k]) > 0.01f
+                                && new Vector2(bare[k - 1] - bare[i * 3], bare[k + 1] - bare[i * 3 + 2]).Length() <= VillageGround.AccessM) return true;
+                        }
+                    return false;
+                }
+                if (content.Cover is { } own && own.Length == cover.Length)
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    VillageGround.OnLeaf(own, stand.Buildings, key, stand.Id, bare, side, stand.Walked, doorsAt);
+                    ticks += watch.Elapsed.TotalMilliseconds;
+                    watch.Restart();
+                    VillageGround.OnLeaf(own, stand.Buildings, key, stand.Id, bare, side);
+                    ticks0 += watch.Elapsed.TotalMilliseconds;
+                    for (int i = 0; i < cover.Length; i++)
+                    {
+                        // the bank rule's grass: a town's paved point (a village's yards and verges are #2388's)
+                        if (!Paved(own[i]) || cover[i] != (byte)CoverClass.Open || own[i] == (byte)CoverClass.TownPaving && !Town(i)) continue;
+                        turned++;
+                        if (AtDoor(i, 2f)) atDoor++;
+                    }
+                }
                 var anchor = key.Anchor;
                 var isBank = new bool[side * side];
                 for (int rr = 1; rr < side - 1; rr++)
@@ -82,6 +126,19 @@ public static class BankCoverCheck
                         float read = Slope(bare, side, c, rr);
                         if (cover[i] != (byte)CoverClass.TownPaving) notTown++;
                         else if (read <= VillageGround.BankSlope) gentleThere++;
+                        // why the rule kept it paved
+                        float walkedSlope = stand.Walked.Length == bare.Length ? Math.Max(read, Slope(stand.Walked, side, c, rr)) : read;
+                        if (cover[i] == (byte)CoverClass.TownPaving && !Town(i)) keptVillage++;
+                        else if (AtDoor(i, PavingGrade.FootM)) keptDoor++;
+                        else if (cover[i] != (byte)CoverClass.TownPaving && NearRoad(i)) keptAccess++;
+                        else if (walkedSlope <= VillageGround.BankSlope)
+                        {
+                            keptGentle++;
+                            // steep only where the drawn road stands its clearance over the walked one: a road's edge beside it
+                            foreach (int o in (ReadOnlySpan<int>)[i - 1, i + 1, i - side, i + side])
+                                if (MathF.Abs(drawn[o * 3 + 1] - bare[o * 3 + 1]) > 0.01f) { keptKerb++; break; }
+                        }
+                        else keptOther++;
                         bool beside = false;
                         foreach (int o in (ReadOnlySpan<int>)[i - 1, i + 1, i - side, i + side])
                             if (isBank[o] && !Paved(cover[o])) beside = true;
@@ -93,15 +150,19 @@ public static class BankCoverCheck
                         cells[cell] = (had.Alt + 1, e, n, Math.Max(had.Slope, Slope(drawn, side, c, rr)), read);
                     }
             }
-            allBank += bank; allPaved += paved; allAlt += alt;
+            allBank += bank; allPaved += paved; allAlt += alt; allTurned += turned; allAtDoor += atDoor; allTicks += ticks; allLeaves += keys.Count;
+            GD.Print($"[bankcovercheck] {p[0]}: kept paved on a bank: before a door {keptDoor}, a car park's way in {keptAccess}, "
+                + $"gentle on the walked ground {keptGentle} (of it beside a road's edge {keptKerb}), a village's {keptVillage}, other {keptOther}");
+            GD.Print($"[bankcovercheck] {p[0]}: paved turned to grass {turned}, of it within 2 m of a door {atDoor}; the cover rule {ticks / Math.Max(1, keys.Count):F1} ms a leaf (without walked ground and doors {ticks0 / Math.Max(1, keys.Count):F1})");
             GD.Print($"[bankcovercheck] {p[0]}: {keys.Count} leaves; bank points (off roads and footprints, over {VillageGround.BankSlope * 100:F0} % drawn) {bank}, "
                 + $"paved {paved} ({100.0 * paved / Math.Max(1, bank):F1} %), beside a grass bank point {alt} in {cells.Count} 10 m cells; "
                 + $"paved why: town paving gentle where OnLeaf read it {gentleThere}, not town paving {notTown} ({string.Join(", ", classes.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value}"))})");
             foreach (var (cell, v) in cells.OrderByDescending(kv => kv.Value.Alt).Take(10))
                 GD.Print($"[bankcovercheck]   {v.E:F0},{v.N:F0}: {v.Alt} alternating point(s), steepest {v.Slope * 100:F0} % drawn, read {v.Read * 100:F0} % by OnLeaf");
         }
-        GD.Print($"[bankcovercheck] RESULT PASS bank points {allBank}, paved {allPaved}, alternating {allAlt}");
-        return 0;
+        GD.Print($"[bankcovercheck] RESULT {(allAtDoor == 0 ? "PASS" : "FAIL")} bank points {allBank}, paved {allPaved}, alternating {allAlt}; "
+            + $"turned to grass {allTurned}, at a door {allAtDoor}; the cover rule {allTicks / Math.Max(1, allLeaves):F1} ms a leaf");
+        return allAtDoor == 0 ? 0 : 1;
     }
 
     /// <summary>The slope (rise over run) at a lattice point over its two neighbours each way, as <see cref="VillageGround.OnLeaf"/> reads it.</summary>
