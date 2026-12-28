@@ -56,6 +56,8 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 - **Luggage** (`LuggageModel`) is batches tinted per bag: a case keeps its colour from the hand to the belt (`CrowdProp.Id` is its owner's, +1 the cabin bag).
 - **How they hold themselves**: `TerminalPoser`, over the patrons' idle moves (`world/venue-patrons`) and `HumanMeshBuilder.PoseLuggage`, whose arm is
   solved to the handle (`GripId.Case`, `GripId.Cart`, `--gripcheck`).
+- **A player on somebody's seat** (#3255, `TerminalPeople.Seats`): whoever of the crowd has it, or will within 3 s, is shown on another free one of that side of the
+  bench, at most five places on, until they get up; their track stays as it is. With none free they are not drawn.
 - **Stepping aside is each copy's own** and moves nobody's day: walkers keep right of who comes, all make room for a player, and who
   sits on a seat a player takes is not drawn.
 - **Bags on a belt** (#3210): they come by the cart (`Sim.Comes`: 70 s each, spread from the flight's first bag to its last), 35 % of owners miss theirs the first

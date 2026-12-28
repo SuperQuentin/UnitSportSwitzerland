@@ -253,9 +253,62 @@ public partial class TerminalNetProbe : ChatProbe
             }
             Me.WalkControls = null;
             Expect(route.Done, string.Create(CultureInfo.InvariantCulture, $"walked from {name}: {route.Length:F0} m in {GameClock.Now - from:F0} s{why}"));
-            if (route.Done && name.StartsWith("the kerb", StringComparison.Ordinal)) { Say("at the gate"); await Seconds(4); }
+            if (route.Done && name.StartsWith("the kerb", StringComparison.Ordinal)) { Say("at the gate"); await Seconds(4); await Sit(building); }
         }
         Say("back");
+    }
+
+    /// <summary>A sits down on a seat by the gate with E, B sees it (#3255), A walks off.</summary>
+    private async Task Sit(TerminalBuilding building)
+    {
+        (TerminalBuilding Building, TerminalSeat Seat)? free = null;
+        await Until(() => (free = AirportTerminals.FreeSeat(Me!, 40)) != null, 20);
+        Expect(free != null, "a free seat by the gate");
+        if (free is not var (_, seat)) { Say("sits nowhere"); return; }
+        var plan = building.Shape.Plan;
+        Me!.DebugLaunch(building.ToGlobal(AirportTerminals.At3(plan, seat.Level, seat.Stand)) + Vector3.Up * 0.2f, Vector3.Zero);
+        await Until(() => Me.IsOnFloor() && Me.SitInReach() != null, 10);
+        Expect(Me.SeatInteraction()?.Text == "Sit down", "the prompt at a seat says Sit down");
+        Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.InteractMount, Pressed = true });
+        Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.InteractMount, Pressed = false });
+        Expect(await Until(() => Me.Sitting, 3), "E sits down on it");
+        float off = AirportTerminals.Hip(building, seat).DistanceTo(Me.GlobalPosition + Vector3.Up * TerminalSeats.Height);
+        Expect(off < 0.7f, string.Create(CultureInfo.InvariantCulture, $"on a seat of that bench ({off:F2} m from the one asked for)"));
+        var ahead = building.GlobalBasis * new Vector3(MathF.Sin(seat.Yaw), 0, MathF.Cos(seat.Yaw));
+        Expect((-Me.GlobalBasis.Z).Dot(ahead) > 0.98f, "facing as the seat does");
+        Say("sits");
+        if (!Solo) Expect(await Until(() => _heard.Any(l => l.Contains("TN B saw", StringComparison.Ordinal)), 60), "B looked at A on the seat");
+        var way = ahead;
+        Me.WalkControls = () => (Vector3.Zero, false);
+        await Seconds(0.5);
+        Expect(Me.Sitting, "still there while it does not walk");
+        Me.WalkControls = () => (way, false);
+        Expect(await Until(() => !Me.Sitting, 3), "walking off stands up");
+        Me.WalkControls = null;
+    }
+
+    private async Task SawSit(TerminalBuilding building)
+    {
+        FootPlayer? other = null;
+        bool Is(FootPlayer p) => p != Me && !p.IsMultiplayerAuthority() && FootPlayer.NetId(p.Name) is long id && id > 0 && p.PoseKind == FootPlayer.PoseSit;
+        Expect(await Until(() => (other = GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().FirstOrDefault(Is)) != null, 15), "B sees A seated");
+        if (other == null) { Say("saw nothing"); return; }
+        var plan = building.Shape.Plan;
+        var at = building.ToLocal(other.GlobalPosition);
+        int level = AirportTerminals.LevelAt(plan, at.Y);
+        await Until(() => AirportTerminals.SeatsOf(plan) != null, 20);
+        var seat = AirportTerminals.SeatsOf(plan)?.Nearest(level, new Vector2(at.X, at.Z), 0.5f, _ => true);
+        float off = seat is { } s ? s.Hip.DistanceTo(new Vector2(at.X, at.Z)) : float.NaN;
+        Expect(off < 0.08f && Math.Abs(at.Y - plan.Levels[level].Y) < 0.05f, string.Create(CultureInfo.InvariantCulture, $"A's copy is on a seat, its feet on the floor ({off:F2} m off, y {at.Y - plan.Levels[level].Y:F2})"));
+        if (seat is not { } its) { Say("saw no seat"); return; }
+        // B before it: another seat or none, never A's
+        Me!.DebugLaunch(building.ToGlobal(AirportTerminals.At3(plan, its.Level, its.Stand)) + Vector3.Up * 0.2f, Vector3.Zero);
+        await Until(() => Me.IsOnFloor(), 10);
+        await Seconds(1);
+        var offer = Me.SitInReach();
+        Expect(offer == null || offer.Value.Hip.DistanceTo(AirportTerminals.Hip(building, its)) > 0.4f, "A's seat is not offered to B");
+        Expect(People.AirportPeople.Instance?.Standing.GetValueOrDefault(plan.Key)?.Seated(at) != true, "nobody of the crowd sits on A");
+        Say("saw");
     }
 
     private async Task Watch(TerminalPlace place, TerminalBuilding building, AirportTerminals.GateTrip trip)
@@ -277,7 +330,7 @@ public partial class TerminalNetProbe : ChatProbe
         int inside = 0, badly = 0, bot = 0, botBadly = 0;
         bool atGate = false;
         var gate = trip.In[^1];
-        await Until(() =>
+        bool Look()
         {
             foreach (var n in GetTree().GetNodesInGroup(FootPlayer.Group))
             {
@@ -291,7 +344,10 @@ public partial class TerminalNetProbe : ChatProbe
                 else { inside++; if (!well) badly++; if (at.DistanceTo(gate) < 4) atGate = true; }
             }
             return _heard.Any(l => l.Contains("TN A back", StringComparison.Ordinal));
-        }, 600);
+        }
+        await Until(() => Look() || _heard.Any(l => l.Contains("TN A sits", StringComparison.Ordinal)), 600);
+        if (_heard.Any(l => l.Contains("TN A sits", StringComparison.Ordinal) && !l.Contains("nowhere", StringComparison.Ordinal))) await SawSit(building);
+        await Until(Look, 600);
         Expect(inside > 100 && badly == 0, $"B saw A inside the terminal ({inside} frames, {badly} of them hidden or off a floor)");
         Expect(atGate, "B saw A at the gate");
         if (CmdArgs.Has("--terminalbot"))

@@ -614,18 +614,13 @@ public sealed class CrowdPlaces
     private CrowdSpot[] Seats(TerminalAnchor a)
     {
         var l = new List<CrowdSpot>();
-        int n = Math.Max(1, (int)MathF.Round(a.W / TerminalNorms.SeatPitch));
-        foreach (int side in a.D > 1 ? new[] { 1, -1 } : [1])
-            for (int i = 0; i < n; i++)
-            {
-                float x = (i - (n - 1) / 2f) * a.W / n;
-                var at = a.Frame.Out(new Vector2(x, side * (a.D / 2 + 0.42f)));
-                if (!Walk.Free(a.Level, at) || !SameSide(a, at)) continue;
-                var seat = Spot(a.Level, at, a.Yaw + (side > 0 ? 0 : MathF.PI)) with { Seat = a.Frame.Out(new Vector2(x, side * (a.D > 1 ? 0.31f : 0))) };
-                // (beside whom one is: from where one sits, back to back too)
-                _spots[seat.Id] = (a.Level, seat.Seat.Value);
-                l.Add(seat);
-            }
+        foreach (var s in TerminalSeats.Of(a, Walk))
+        {
+            var seat = Spot(a.Level, s.Stand, s.Yaw) with { Seat = s.Hip };
+            // (their neighbours are those they sit beside)
+            _spots[seat.Id] = (a.Level, seat.Seat.Value);
+            l.Add(seat);
+        }
         return [.. l];
     }
 

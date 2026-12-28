@@ -130,6 +130,8 @@ public sealed class BotTerminalVisit(Random rng)
                 if (_phase == Phase.Back) { GD.Print($"[bots] {body.Name} is back in the street from {_key}"); return true; }
                 GD.Print($"[bots] {body.Name} is at gate {_trip!.Result!.Gate} of {_key} after {now - _since:F0} s");
                 _linger = s_gate != null ? 3000 : _flight != null ? 3600 : 5 + rng.NextDouble() * 10;
+                // every other one waits on a seat
+                if (s_gate == null && (s_sit || rng.Next(2) == 0)) (_rest, _linger) = (new BotTerminalRest(), _flight != null ? _linger : 40 + rng.NextDouble() * 50);
                 Go(Phase.Linger, now);
                 return false;
             }
@@ -162,6 +164,12 @@ public sealed class BotTerminalVisit(Random rng)
                 Go(Phase.In, now);
                 return false;
             case Phase.Linger:
+                if (_rest != null)
+                {
+                    bool up = _flight is { } called ? PassengerRules.Boards(called, AirportFlights.Now) || AirportFlights.Now >= called.At(FlightEventKind.GateClosed) : now - _since > _linger;
+                    if (!_rest.Think(bot, building, now, up)) return false;
+                    _rest = null;
+                }
                 if (_flight is { } flight && !Boarding(bot, flight, now)) return false;
                 if (_boarded && _busDoor >= 0 && _flight is { } its1)
                 {
@@ -362,6 +370,9 @@ public sealed class BotTerminalVisit(Random rng)
     private static bool IsInstanceValid(JetBridge? b) => GodotObject.IsInstanceValid(b);
 
     private double _linger;
+    /// <summary>Its wait on a seat (#3255); --botsit (a check's): always.</summary>
+    private BotTerminalRest? _rest;
+    private static readonly bool s_sit = Core.CmdArgs.Has("--botsit");
 
     /// <summary>What it is doing, for logs.</summary>
     public string State => _bus != null ? _bus.State : _route == null ? $"{_phase}{(_trip is { IsCompleted: false } ? ", finding the way" : "")}" : $"{_phase}, point {_route.Leg} of {_route.Points.Count}";
