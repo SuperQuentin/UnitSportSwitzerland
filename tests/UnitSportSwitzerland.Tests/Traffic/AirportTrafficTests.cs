@@ -41,7 +41,7 @@ public partial class AirportTrafficTests(ITestOutputHelper log)
         var fac = SiteFacilities.Of(site, lib.Airports.FirstOrDefault(a => a.Icao == site.Code))!;
         lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
         var book = lib.Book(fac.Airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(start), []))!;
-        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Standing = fac.Standing, Wind = wind, BridgeTime = Bridged(icao).Seconds, Posts = Bridged(icao).Posts };
+        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Standing = fac.Standing, Wind = wind, BridgeTime = Bridged(icao).Seconds, StairsRoom = Bridged(icao).RoomForStairs, Posts = Bridged(icao).Posts };
         if (reset) t.Reset(start);
         return new Field { Facilities = fac, Book = book, Traffic = t };
     }
@@ -72,6 +72,9 @@ public partial class AirportTrafficTests(ITestOutputHelper log)
                     if (a.Phase != TrafficPhase.Parked) Assert.True(bridge.Away(clock, takes), $"{now:HH:mm:ss} #{a.Number} {a.Phase} with the bridge of stand {a.Stand.Id} still out");
                     Assert.Equal(a.Phase == TrafficPhase.Parked && bridge.Docked(clock, takes), (a.Look(now) & TrafficLook.FrontDoor) != 0);
                 }
+                // no bridge reaches it: people use both doors (#3154)
+                else if (a.Phase == TrafficPhase.Parked && a.Look(now) is var look && (look & TrafficLook.DoorsOpen) != 0)
+                    Assert.Equal(Bridged(f.Facilities.Airport.Icao) is var its && its.Seconds(a.Stand.Id, a.Frame) == null && its.RoomForStairs(a.Stand.Id, a.Frame), (look & TrafficLook.FrontDoor) != 0);
                 if (had.TryGetValue(a.Number, out var q))
                 {
                     double moved = Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.H - q.H) * (p.H - q.H));
@@ -282,7 +285,7 @@ public partial class AirportTrafficTests(ITestOutputHelper log)
     {
         var open = Open(icao, At(from), reset: false);
         var t = new AirportTraffic(open.Facilities.Map, new BookSource(open.Book))
-            { Usable = new HashSet<string>(), Standing = open.Facilities.Standing, BridgeTime = Bridged(icao).Seconds, Posts = Bridged(icao).Posts };
+            { Usable = new HashSet<string>(), Standing = open.Facilities.Standing, BridgeTime = Bridged(icao).Seconds, StairsRoom = Bridged(icao).RoomForStairs, Posts = Bridged(icao).Posts };
         t.Reset(At(from));
         int gone = 0;
         // somebody stands in the way of one that taxies for a while, so that stands stay taken

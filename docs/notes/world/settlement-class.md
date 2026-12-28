@@ -74,8 +74,13 @@ Rules in order (`Classify`):
     cores and lose every city cell. Lutry's core has 3,469.
   - Of the towns, only Nyon (105 of 2,291 city cells) and Meyrin (45 of 679) lose some, at their edges. 3,000 kept
     Lutry's core a city, and 4,000 took 86 of Morges' 561 city cells.
-- **Over B4:** 9,508 of 71,511 city cells become villages, and 3,050 buildings change class: 2,162 change colour and
-  2,668 change dress. No regional look is lost and 309 are gained (295 OldVillage).
+- **Over B4:** 11,140 of 71,511 city cells become villages at 3,500 (the leaf rebuild of Dec 27 counted the same, to the
+  cell). No town core loses one: Geneva, Carouge, Lancy, Onex, Renens, Pully and Morges keep all theirs; Lutry loses 469 of
+  1,137, Vernier 659 of 2,395 (its village and industrial edges), Lausanne 90 of 15,326 (its outlying parts).
+  - The building counts below were measured at 3,000 (9,508 cells), before the threshold rose to keep Lutry's core out:
+    3,050 buildings change class, 2,162 change colour and 2,668 change dress, no regional look is lost and 309 are gained
+    (295 OldVillage). From 3,000 to 3,500 the cells added are the outer parts of Lutry (+256), Crissier (+220), Saxon,
+    Belmont-sur-Lausanne, Gland and Vernier, with 3,000 to 3,500 dwellings within 1 km.
 - C2 logs `place size (#3141): N of M city cells ... read as villages`.
 
 ## Measured (the western region on D:, 2494-2587 / 1108-1162)
