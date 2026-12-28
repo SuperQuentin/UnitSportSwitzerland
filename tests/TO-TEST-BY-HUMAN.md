@@ -2857,3 +2857,9 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] In the crash tender hold N (pad: X) and look around, then at a wreck → the water follows the look, sounds right near and far, and the wreck goes out after some seconds
 - [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
 - [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach
+
+## Passport control, information desk, prayer room ([#3296](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3296), PR [#3297](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3297))
+
+- [ ] At Zurich or Geneva with a ticket for a flight beyond the border, walk past a passport booth, then through an e-gate → the officer looks up and stamps, the gate beeps, both light green; does the stamp sound like one?
+- [ ] At the information desk press E, then the same with a pad and in VR → the buttons are easy to go through, and following "to your left" really leads there
+- [ ] Find the room for prayer (large terminals, past security) → it looks calm and respectful; one can sit on its seats

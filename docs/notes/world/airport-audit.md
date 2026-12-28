@@ -41,12 +41,12 @@ No hard dead end was found on the way to the seat. The weak ends are few flights
 | 15 | ~~So **the galleries over tall halls** have shops, food, seats and a keeper, and no passenger~~ done, #3228 | unreached | `Terminal/TerminalPlanner.Halls.cs:149-172` | with 14 | read; run: count at Zurich |
 | 16 | ~~So **the landside coffee or shop is often skipped** in a building with two storeys: one place is drawn for 14 % of the travellers, and if there is no way there is no second try~~ done, #3228 | unreached | `People/CrowdPlan.cs:682-683` | S | read; run: the share |
 | 17 | ~~**Who lands uses trolley, belt and rental only**: no toilet, shop or food, and nobody waits for them in the arrivals hall~~ done, #3251 | missing | `People/CrowdPlan.cs:969-1035` | M | once |
-| 18 | **The information desk has a clerk, no visitor and no action** | unreached | `People/CrowdPlan.cs:1143`, `Passenger/PassengerRules.cs:237-245` | S crowd, M player | read |
+| 18 | ~~**The information desk has a clerk, no visitor and no action**~~ done, #3296 | unreached | `People/CrowdPlan.cs:1143`, `Passenger/PassengerRules.cs:237-245` | S crowd, M player | read |
 | 19 | ~~**Rental desks other than 1 and 3 serve a player with nobody behind them**~~ done, #3224 | weak | `People/CrowdPlan.cs:1142` | S | read |
 | 20 | ~~**Trolley stands outside the reclaim hall are never used**, none is at the kerb, none is brought back~~ done but for the kerb, #3228 | unreached | `Terminal/TerminalPlanner.Rooms.cs:724`, `People/CrowdPlan.cs:969-1035` | S-M | once |
 | 21 | ~~**Customs benches are scenery without staff, and call the guards all the same**, as closed desks do~~ done, #3224 | unreached | `Terminal/TerminalPlanner.Rooms.cs:71-81`, `Guards/GuardRules.cs:68-69` | S | read |
 | 22 | **Nobody rides a lift**: the crowd's ways leave them out, signs name one only when nothing else leads there, galleries have none, and there is no call button. A player can ride by the clock | unreached | `People/CrowdPlaces.cs:206`, `Info/WayPlan.cs:46-49`, `Building/TerminalLift.cs` | M | once |
-| 23 | **Prayer rooms are empty rooms** (large terminals only) | missing | `src/Interiors/InteriorGenerator.Terminal.cs:79` | S | read |
+| 23 | ~~**Prayer rooms are empty rooms** (large terminals only)~~ done, #3296 | missing | `src/Interiors/InteriorGenerator.Terminal.cs:79` | S | read |
 | 24 | **No child in a terminal**, though there are play areas | missing | `People/World/CrowdLooks.cs:54` | M | read |
 
 ## The passenger's way
@@ -59,7 +59,7 @@ No hard dead end was found on the way to the seat. The weak ends are few flights
 | 28 | **Road signs lead to parking houses** the player probably cannot drive into: at Zurich the four largest (P1, P2, P3, P6), at Geneva P51 and P31-32. The choice looks at size, never at `Levels`; Zurich's signed ground lots lie 1 to 1.7 km from T1 | weak | `Landside/LandsidePlan.cs:56-61`, `airport-landside.md:46` | S prefer ground lots, L houses to drive in | read; run: follow the signs to Zurich's P6 |
 | 29 | **No taxi ever comes to the taxi rank**: paint, a word and a post | missing | `Landside/KerbPlan.cs:79`, `Landside/World/LandsideMesh.cs:36, 48` | M parked cabs, L rides | once, by search |
 | 30 | ~~The desk and the phone offer the next 8 departures only, those that cannot be boarded among them; the boards show up to 50~~ settled by #3231 | weak | `Passenger/World/PassengerSheet.cs:13, 64` | S | read |
-| 31 | **Passport control does nothing for a player**: no booth or e-gate reacts, and the "what next" line on departure never names it. "No passport questions" was decided; a booth that beeps and the missing line are within it | weak | `Passenger/PassengerRules.cs:28`, `Passenger/World/AirPassengers.Client.cs:116` | S | read |
+| 31 | ~~**Passport control does nothing for a player**: no booth or e-gate reacts, and the "what next" line on departure never names it. "No passport questions" was decided; a booth that beeps and the missing line are within it~~ done, #3296 | weak | `Passenger/PassengerRules.cs:28`, `Passenger/World/AirPassengers.Client.cs:116` | S | read |
 | 32 | ~~A delay or a new gate is not told again, and the printed pass keeps the old gate~~ settled by #3231 | weak | `Passenger/World/AirPassengers.Client.cs:78, 205-209` | S | read |
 | 33 | **"Station" from Zurich's T1 leads 1.5 km to a people mover's stop**; the railway station belongs to T2 only, and the post gives no name | weak | `Landside/World/LandsideMesh.cs:37` | S | once; run: walk T1's posts |
 | 34 | **Outdoor posts and kerb plates have no light of their own** | weak | `Landside/World/LandsideMesh.cs:53, 130` | S | once; run: a night picture |

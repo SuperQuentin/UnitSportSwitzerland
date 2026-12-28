@@ -1,4 +1,5 @@
 using UnitSport.Airports.Flights;
+using UnitSport.Airports.Info;
 using UnitSport.Airports.Terminal;
 
 namespace UnitSport.Airports.Passenger;
@@ -75,6 +76,30 @@ public sealed class PassengerSheet
             if (s.Next.Length == 0) s.Next = s.Flights.Count == 0 ? "No departures soon." : "Tickets are free. Choose a flight.";
         }
         s.Shape = $"{s.Title}|{s.Holds}|{s.Next}|{string.Join(',', s.Presses.Select(p => p.Text))}|{string.Join(',', s.Flights.Select(f => f.Time + f.Number + f.Note))}";
+        return s;
+    }
+
+    /// <summary>What an information desk's screen shows (#3296): the flight one has and what comes next, and the answer to what one asks.</summary>
+    public static PassengerSheet OfDesk(AirPassengers me, DeskTalk? talk, IReadOnlyList<DeskOutside> outside, DeskTopic? asked, Action<DeskTopic?> ask)
+    {
+        var r = me.Record;
+        var s = new PassengerSheet { Title = "Information" };
+        bool flies = r.Travels && r.Step < PassengerStep.Flying;
+        string mine = "Where would you like to go?";
+        if (flies)
+        {
+            var f = me.Flight;
+            string late = f != null ? PassengerNews.NewTime(f, AirportFlights.Now) : "";
+            string gate = f != null && f.At(FlightEventKind.GateShown) is { } from && AirportFlights.Now >= from && PassengerPlaces.GateOf(r.Airport, f, out _) is { Length: > 0 } g ? $"   Gate {g}" : "";
+            s.Holds = $"{r.Number}   {r.City}   {(late.Length > 0 ? $"{late} (not {r.Time})" : r.Time)}{gate}";
+            mine = me.NextText;
+            // where to go for that, from here
+            if ((me.Next == PassengerNext.Security ? DeskTopic.Security : me.Next == PassengerNext.CheckIn ? DeskTopic.CheckIn : (DeskTopic?)null) is { } first && talk?.To(first) is not null) mine += " " + talk.Say(first, outside);
+        }
+        s.Next = asked is { } a ? talk?.Say(a, outside, me.BagWord) ?? "" : mine;
+        if (flies) s.Presses.Add(new("My flight", () => ask(null), true));
+        if (talk != null) foreach (var t in talk.Topics(outside)) s.Presses.Add(new(DeskTalk.Name(t), () => ask(t)));
+        s.Shape = $"{s.Holds}|{s.Next}|{string.Join(',', s.Presses.Select(p => p.Text))}";
         return s;
     }
 

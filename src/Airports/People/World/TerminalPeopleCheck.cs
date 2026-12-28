@@ -131,6 +131,9 @@ public partial class TerminalPeopleCheck : Node3D
         foreach (var b in _plan.Of(AnchorKind.Board))
             if (_info != null && InfoBoard.Of(b.Ref).Table != null && p.Walk.Free(b.Level, b.Frame.Out(new Vector2(0, 9.5f))))
                 l.Add(new Place("board", b.Level, b.Frame.Out(new Vector2(0, 5)), 5, _ => true) { From = Above(b, 9.5f, 2.2f), To = Above(b, 0, b.Y - 0.5f) });
+        // the room for prayer (#3296): nobody of the crowd is in it, seen from its door
+        foreach (var z in _plan.Zones.Where(z => _info != null && z.Kind == ZoneKind.Prayer && z.Room is { W: >= 4.5f, D: >= 4 }).Take(1))
+            l.Add(new Place("prayer", z.Level, z.Frame.Origin, 0.1f, _ => false) { Middle = z.Frame.Origin, T = 5 * 60 * CrowdFlight.Minute, From = At3(z.Level, z.Frame.Out(new Vector2(z.Room!.Value.X1 - 0.6f, z.Room.Value.Z1 - 0.5f)), 1.75f), To = At3(z.Level, z.Frame.Out(new Vector2(-1, -1)), 0.5f) });
         foreach (var b in p.Belts) l.Add(new Place("belt", b.Anchor.Level, b.Anchor.At, 12, c => c.Act is CrowdAct.Stand or CrowdAct.Busy));
         return l;
     }
@@ -199,7 +202,7 @@ public partial class TerminalPeopleCheck : Node3D
                 }
                 if (room > best) (best, p.From, p.To) = (room, from, to);
             }
-        if (p.Name == "board") (p.From, p.To) = seen;
+        if (p.Name is "board" or "prayer") (p.From, p.To) = seen;
         else if (best < 0) (p.From, p.To) = (At3(p.Level, p.Middle, eye + 2), to);
         _camera.LookAtFromPosition(p.From, p.To);
         for (int i = 0; i < 4000 && !_building.Ready(_building.ToLocal(p.From), 90); i++) await Frames(1);
