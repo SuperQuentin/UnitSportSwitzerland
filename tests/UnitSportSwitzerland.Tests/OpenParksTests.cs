@@ -49,6 +49,7 @@ public class OpenParksTests
         var lot = OpenParks.Plan(Park(100, 34, new List<SitePoint> { new(10, 0), new(20, 0), new(20, 34), new(10, 34) }), [], new Slope(0, Street))!;
         Assert.All(Bays(lot), b => Assert.False(Math.Abs(b.X - 50) < 5 || b.X is > 9 and < 21));
         Assert.True(lot.Rows.Count > 4);
+        Assert.All(lot.Rows, r => Assert.True(r.Count > 1));
     }
 
     [Fact]

@@ -34,7 +34,9 @@ public static class OpenParks
             if (row != null && row.Heading == b.HeadingRad && row.Flags == b.Flags && at.DistanceTo(row.From + u * (row.Count * made.Cell)) < 0.01) { row.Count++; continue; }
             made.Rows.Add(row = new() { From = at, Count = 1, Heading = b.HeadingRad, Flags = b.Flags });
         }
-        return made;
+        // one alone between two streets is no row
+        made.Rows.RemoveAll(r => r.Count < 2);
+        return made.Rows.Count > 0 ? made : null;
     }
 
     /// <summary>The middles of a row's bays.</summary>
