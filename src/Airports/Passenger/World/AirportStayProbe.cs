@@ -143,9 +143,9 @@ public partial class AirportStayProbe : PassengerProbe
         Expect(outside && Guards.LastTold == GuardLine.Out && Desk.At.Place == PassengerPlace.Landside, $"followed to the landside ({Guards.LastTold}, {Desk.At.Place})");
         // on the apron, and never minding
         await Seconds(GuardRules.Quiet + 10);
-        if (Plan.Doors.Find(d => d is { To: TerminalDoor.Outside, Level: 0, Kind: DoorKind.Apron or DoorKind.Gate }) is { } door)
+        if (Plan.Doors.Find(d => d is { To: TerminalDoor.Outside, Kind: DoorKind.Apron or DoorKind.Gate } && d.Level == Plan.ApronLevel) is { } door)
         {
-            Me.DebugLaunch(World(0, door.At + door.Out * 14, 0.5f), Vector3.Zero);
+            Me.DebugLaunch(World(door.Level, door.At + door.Out * 14, 0.5f), Vector3.Zero);
             Expect(await Until(() => Guards.LastTold == GuardLine.Apron, 90), $"on the apron one comes out ({Desk.At.Place})");
             await Picture("g4_apron", from: Beside());
             Expect(await Until(() => Guards.LastTold == GuardLine.GiveUp, 120), "who stays is left alone in the end");
