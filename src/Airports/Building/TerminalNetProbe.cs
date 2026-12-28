@@ -14,7 +14,8 @@ namespace UnitSport.Airports.Terminal;
 /// <item>A (and SOLO) walks from the kerb to a gate and from the gate back to the kerb, on its own feet;</item>
 /// <item>B stands in the first hall and watches: A's body and the server's bot, each inside the walls, on a floor.</item>
 /// <item>LOOK (windowed, offline, <c>--terminalshots DIR</c>): out through the glass from the halls and in from the apron, a
-/// picture of each and what the terminal costs there, then a landing roll past it.</item>
+/// picture of each and what the terminal costs there, then a landing roll past it. With <c>--terminalspots NAME:LEVEL:X:Z:X:Z,…</c> only
+/// pictures, each from one point of the plan to another.</item>
 /// </list>
 /// </summary>
 public partial class TerminalNetProbe : ChatProbe

@@ -107,15 +107,15 @@ public static partial class TerminalPlanner
             float left = _zones[_checkIn].Area * 0.45f - _desks * N.DeskPitch * (N.DeskDepth + DeskLine);
             bool More(float area) => _desks < need && left >= area;
             for (float x = _bag; x + wide <= (Two ? _core.X1 - _sleeveR : _public) - 1 && More(wide * (N.DeskDepth + DeskLine)); x += 0.5f)
-                {
-                    var all = new Rect(x, _z1 - N.DeskDepth - 1.4f - deep, x + wide, _z1);
-                    if (!g.Free(all) || !g.Joins(all)) continue;
-                    Desks(new Vector2(x, _z1), new Vector2(1, 0), new Vector2(0, -1), block, deep);
-                    g.Take(new Rect(x, _z1 - N.DeskDepth, x + wide, _z1));
-                    g.Reserve(new Rect(x, _z1 - N.DeskDepth - DeskLine, x + wide, _z1));
-                    left -= wide * (N.DeskDepth + DeskLine);
-                    x += wide;
-                }
+            {
+                var all = new Rect(x, _z1 - N.DeskDepth - 1.4f - deep, x + wide, _z1);
+                if (!g.Free(all) || !g.Joins(all)) continue;
+                Desks(new Vector2(x, _z1), new Vector2(1, 0), new Vector2(0, -1), block, deep);
+                g.Take(new Rect(x, _z1 - N.DeskDepth, x + wide, _z1));
+                g.Reserve(new Rect(x, _z1 - N.DeskDepth - DeskLine, x + wide, _z1));
+                left -= wide * (N.DeskDepth + DeskLine);
+                x += wide;
+            }
             const float line = 4, half = N.DeskDepth + 1.4f + line;
             foreach (int n in new[] { 2 * block, block })
             {
