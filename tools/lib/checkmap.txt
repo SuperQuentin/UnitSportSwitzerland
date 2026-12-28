@@ -1034,6 +1034,10 @@ src/World/AirportSites   net    tools/airportsitesnetcheck.sh
 src/Airports/Building/AirportTerminals net tools/airportsitesnetcheck.sh
 tools/TerrainFormat/Airports/AirportSite net tools/airportsitesnetcheck.sh
 tools/airportsitesnetche net    tools/airportsitesnetcheck.sh
+# a player whose map is not the server's is told so (#3187)
+src/World/MapNotice      net    tools/mapnoticecheck.sh
+src/Terrain/Leaves/MapDifference net tools/mapnoticecheck.sh
+tools/mapnoticecheck     net    tools/mapnoticecheck.sh
 src/Player/Airliner      net    tools/airlinernetcheck.sh
 src/Avatar/AirlinerRig   net    tools/airlinernetcheck.sh
 src/Avatar/A320Deck      net    tools/airlinernetcheck.sh

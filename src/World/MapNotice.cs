@@ -29,6 +29,17 @@ public partial class MapNotice : Node
     private List<(AirportSite Site, EcefPos At)> _ownAirports = [];
     private double _wait;
 
+    public static MapNotice? Instance { get; private set; }
+
+    /// <summary>The two maps were held against each other.</summary>
+    public bool Compared { get; private set; }
+
+    /// <summary>What was told last: "only", "other", "airport"; null, nothing (the check's).</summary>
+    public string? Told { get; private set; }
+
+    /// <summary>How often the player's place was looked at (the check's).</summary>
+    public int Looks { get; private set; }
+
     /// <param name="server">The server's leaves; null: it holds none.</param>
     public MapNotice(LeafStore store, LeafIndex? server, Func<FootPlayer?> me, Action<string> say)
     {
@@ -37,6 +48,13 @@ public partial class MapNotice : Node
     }
 
     public MapNotice() : this(LeafStore.Empty, null, () => null, _ => { }) { }
+
+    public override void _EnterTree() => Instance = this;
+
+    public override void _ExitTree()
+    {
+        if (Instance == this) Instance = null;
+    }
 
     public override async void _Ready()
     {
@@ -53,6 +71,7 @@ public partial class MapNotice : Node
             }
         GD.Print($"[mapnotice] this copy's {_store.LocalKeys.Count} leaves against the server's {_server?.Count ?? 0}: {only} only here, {other} of another build; "
             + $"airports only here: {(_ownAirports.Count == 0 ? "none" : string.Join(", ", _ownAirports.Select(a => a.Site.Code)))}");
+        Compared = true;
     }
 
     public override void _Process(double delta)
@@ -61,19 +80,21 @@ public partial class MapNotice : Node
         _wait = CheckSeconds;
         if (_me() is not { } me || me.Global.Body != BodyId.Earth) return;
         var at = me.Global.Ecef;
+        if (Compared) Looks++;
         switch (_store.DifferenceFrom(_server, CubeKey.FromEcef(at, LeafFrames.LeafLevel)))
         {
-            case MapDifference.OnlyHere: Say("This server does not have this part of your map: others see different ground here."); return;
-            case MapDifference.OtherBuild: Say("This server has another version of the map here: others may seem to float or walk through walls."); return;
+            case MapDifference.OnlyHere: Say("only", "This server does not have this part of your map: others see different ground here."); return;
+            case MapDifference.OtherBuild: Say("other", "This server has another version of the map here: others may seem to float or walk through walls."); return;
         }
         foreach (var (site, middle) in _ownAirports)
-            if (Distance(at, middle) < AirportM) { Say($"This server has no flights at {(site.Name.Length > 0 ? site.Name : site.Code)}: its map lacks this airport."); return; }
+            if (Distance(at, middle) < AirportM) { Say("airport", $"This server has no flights at {(site.Name.Length > 0 ? site.Name : site.Code)}: its map lacks this airport."); return; }
     }
 
     private static double Distance(EcefPos a, EcefPos b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z));
 
-    private void Say(string text)
+    private void Say(string kind, string text)
     {
+        Told = kind;
         if (!_said.Add(text)) return;
         GD.Print($"[mapnotice] {text}");
         _say(text);

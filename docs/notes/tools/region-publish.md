@@ -46,7 +46,8 @@ online too. The landing map before the world ("Where do you want to start?") is 
 
 ```
 tools/build-london.sh OUT [FROM=<stage>] [TO=<stage>]   every cube stage, MapSetup's order, 72 min with YXU on a busy PC (network 44), peak ~7 GB
-tools/publish-region.sh OUT LEAF_ROOT london [--dry-run]
+tools/publish-region.sh OUT LEAF_ROOT london --dry-run | --owner-said-yes
+tools/publish-region.sh --undo LEAF_ROOT london --dry-run | --owner-said-yes
 ```
 
 - `build-london.sh`: heights (HRDEM DTM), profiles (Ontario boundary), roads (OSM), buildings (ODB + OSM + DSM), gtfs
@@ -79,8 +80,47 @@ tools/publish-region.sh OUT LEAF_ROOT london [--dry-run]
   no bundle already in the leaf folder or another region), copies into `regions/NAME.incoming`, compares every file's
   SHA-256, then swaps, keeping the replaced copy as `NAME.pre-<stamp>`. The game reads it at its next start; an earth
   server once restarted.
+- **The published map is the owner's** (#3187): without `--owner-said-yes` nothing changes (exit 3), for an undo too. `--undo` puts the
+  newest `NAME.pre-<stamp>` back, or none when there was none before, and keeps what it takes out as `NAME.undone-<stamp>`. A
+  publish needs its size and 5 GB more free.
 - `deploy-linux.sh --leaves`: after the leaf folder's own files, each region in `REGIONS_SRC` (default `LEAVES_SRC/regions`)
   is synced to `DEPLOY_LEAVES_DIR/regions/<name>`, `cube_manifest.json` last. The leaf folder may hold regions alone.
+
+## Geneva and Zurich, prepared, not published (#3187)
+
+- **D: has no Swiss leaves where the game looks.** `D:/UnitSportSwitzerland/terrain_chunks_cube` holds `regions/london` alone. A
+  normal launch is the Earth world (`terrain/earth-world`), which reads leaves only: Switzerland is generated ground there, whatever LV95 tiles
+  `terrain_chunks` holds. The built Swiss leaves are in `test_b3/b4/terrain_chunks_cube`, which the checks name by hand.
+- **What an airport needs**: its leaves (ground, streets, pavement, bays, buildings, all inside the `.cubl`) and one file beside them,
+  `airport_site_<ICAO>.json` (runways, taxiways, stands, gates, terminals, car parks). B4's leaves lack only that file.
+  From a region folder the game reads `airport_site_*`, `places.json`, `transit_lines.json` and P7a's files; not `airports.json` (the parked
+  aircraft anyone may take), `landings.json`, `pois.bin` or `ropeways.json`: those come from the chunk folder and the leaf folder alone.
+- **Geneva**: B4 is three islands (Geneva to Nyon, Lausanne, Riddes). `tools/cut-region.py` takes the first, 6 bundles, 1,253 leaves, 345 MB
+  with the network, each bundle the source's to the byte:
+
+  ```
+  TerrainPreprocessor --airport-sites --cube-out <B4> --osm-pbf PBF --cube-temp T --sites-out SITE      1 min, writes SITE only
+  python tools/cut-region.py <B4> OUT --bundles F0_L9_249_254,F0_L9_249_255,F0_L9_249_256,F0_L9_250_254,F0_L9_250_255,F0_L9_250_256 \
+      --with SITE/airport_site_LSGG.json
+  tools/publish-region.sh OUT D:/UnitSportSwitzerland/terrain_chunks_cube geneva --dry-run
+  ```
+- **Zurich** (`swiss-region`) is a region already, 2 bundles, 76 MB: the same script, name `zurich`.
+- **Elsewhere nothing changes**: generated ground changes within 3 km of a real edge (`LeafBlend.Band`), no further.
+- **Publish to the server too, or the maps differ**: a copy's own leaves are read before the server's (`net/leaf-streaming`), so a player
+  with another build than the server's stands on other ground than the others see. The player is told (`World/MapNotice`, below).
+
+## When the map here is not the server's (#3187)
+
+| | Ground | Airport |
+|---|---|---|
+| The server has it, this copy does not | streamed, no word needed | its network comes on join (#2580): all works |
+| This copy has it, the server does not | this copy's own, the server on generated ground: told | the terminal stands, no flights: told |
+| Both, from two builds | this copy's own: told | the server's network is used |
+
+- `World/MapNotice`, a toast, once a join for each thing, only when standing there: `LeafStore.DifferenceFrom` (the entry's length and its
+  bundle's stamp) for the ground, 3 km round an airport. The log has the count at join (`[mapnotice]`). Nothing is said when the server did not answer.
+- `tools/mapnoticecheck.sh` (net): an airport only the client has, a client with nothing; with `LEAVES=`/`SERVER_LEAVES=` also the ground.
+- Not done: taking the server's leaf where the two differ, which would end the difference instead of telling it (about 2 MB a leaf in a town).
 
 ## Checks
 
