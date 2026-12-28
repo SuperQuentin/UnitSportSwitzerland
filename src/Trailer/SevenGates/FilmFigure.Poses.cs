@@ -12,7 +12,8 @@ public sealed partial class FilmFigure
     private const float UpperArm = 0.271f, Forearm = 0.245f, Thigh = 0.435f, Shin = 0.415f, Ankle = 0.085f;
 
     /// <summary>Beyond the joints: the head turned and lifted, the sword's size and the way its blade points (x right, y up, z ahead).</summary>
-    private readonly record struct Extra(float Gaze = 0f, float Lift = 0f, float Sword = 1f, Vector3 Blade = default);
+    private readonly record struct Extra(float Gaze = 0f, float Lift = 0f, float Sword = 1f, Vector3 Blade = default,
+        Vector3 PalmPhone = default, Vector3 PalmSword = default, float Roll = 1f);
 
     private struct Body
     {
@@ -159,6 +160,7 @@ public sealed partial class FilmFigure
         extra = new Extra(Sword: 1f);
         var b = Body.Stand();
         float breath = Mathf.Sin(time * 2.1f);
+        if (Part2(move, s, time, j, ref extra)) return;
         switch (move)
         {
             case Move.Walk or Move.Run or Move.Flee:

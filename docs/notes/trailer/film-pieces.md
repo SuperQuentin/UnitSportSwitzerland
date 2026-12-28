@@ -14,3 +14,8 @@
   22 % free for the networks' own buttons. Nothing readable in the picture may sit at 70–80 % of the height, the captions' place.
 - **Captions in French** are the film's own text, burnt in; the cues call a shot's text English, so `tools/trailer.sh` renames this film's track to French.
 - `--trailer-stage-timeout` is 600 s for this film: the first shot off a cold, slow drive needs minutes.
+- **`Key`'s last number is a lens in millimetres**, not an angle: 22-24 holds a 20 m giant and a man in one vertical picture, 30 is a
+  figure, 38 a face. A chain or a road seen along its length packs solid: put the camera so that it crosses the picture.
+- **`Together(pieces)`** shows its pieces in order in one frame, so a later one reads an earlier one (`RedChain.Path` from `FilmFigure.HandAt`
+  and `ChestTransform`). `Slowed(piece, pace)` gives a giant its weight. A smoothed path wants evenly spaced points.
+- **`FILM=sevengates2`** (#3150) plays on leaves of its own (`LEAVES`, see `docs/trailer/sept-portes-2.md`).

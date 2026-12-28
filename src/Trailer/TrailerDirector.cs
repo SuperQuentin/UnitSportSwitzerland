@@ -171,6 +171,7 @@ public partial class TrailerDirector : Node
         "tourist" => TouristScript.Shots,
         "london" => LondonScript.Shots,
         "sevengates" => SevenGatesScript.Shots,
+        "sevengates2" => SevenGatesPart2.Shots,
         _ => StoryScript.Shots,
     };
 

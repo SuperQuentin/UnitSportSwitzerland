@@ -55,6 +55,11 @@ public static partial class HumanMeshBuilder
             FaceGenome.ForSeed(0xDE71u) with { Eyes = EyeShape.Sharp, Mouth = MouthShape.Smirk, Brow = BrowShape.Angled, ThickBrow = false, Lashes = false, Blush = false, Freckles = false, Stubble = false },
             [ItemId.DevilHorns, ItemId.GothicRobe, ItemId.CombatBoots]),
             [FaceExpression.Smug, FaceExpression.Happy, FaceExpression.Thinking, FaceExpression.Deadpan, FaceExpression.Surprised, FaceExpression.Furious]);
+        // Kai's mother, the baker (#3150): her apron and cap are GateApron's
+        yield return new("Mother", 0.97f, GateLook(new(BodyBuild.Curvy, 1, 2, 1, HairStyle.Bun, 1),
+            FaceGenome.ForSeed(0x5B1u) with { Eyes = EyeShape.Round, Mouth = MouthShape.Smile, Brow = BrowShape.Arch, ThickBrow = false, Lashes = true, Blush = true, Freckles = false, Stubble = false },
+            [ItemId.WhiteTee, ItemId.Jeans, ItemId.MaryJanes], top: new("4f7396"), bottom: new("3c3440"), shoes: new("6b4226")),
+            [FaceExpression.Happy, FaceExpression.Calm, FaceExpression.Terrified, FaceExpression.Shocked, FaceExpression.Sad, FaceExpression.Crying]);
         yield return new("Collector", 1.35f, HumanPalette.Default.With(new(BodyBuild.Broad, 2, 4, 0, HairStyle.None, 0)) with { Fursuit = CollectorSuit },
             [FaceExpression.Neutral]);
     }
@@ -111,6 +116,7 @@ public static partial class HumanMeshBuilder
             node.MaterialOverride = FursuitPaint.MaterialFor(suit);
             if (mesh == null) node.AddChild(GateSkull());
         }
+        if (r.Name == "Mother" && mesh == null) ApronOnStill(node, r);
         return node;
     }
 
@@ -236,6 +242,7 @@ public static partial class HumanMeshBuilder
     {
         if (FilmSkins.TryGetValue((look, role?.Name ?? ""), out var done)) return done;
         var skin = Skin(look);
+        if (role?.Name == "Mother") skin = WithBib(skin);
         if (role is { White: > 0 } || role?.Palette.Fursuit != null)
             skin = new FigureSkin
             {
@@ -310,13 +317,16 @@ public static partial class HumanMeshBuilder
     /// sword's fist (the rig's R hand) about its forearm so the blade points as near to it as a wrist can, and returns where the
     /// sword then goes, in the figure's mesh space.
     /// </summary>
-    internal static Transform3D FilmPose(SkinnedFigure f, ReadOnlySpan<Vector3> j, float idle, Vector3 blade = default)
+    internal static Transform3D FilmPose(SkinnedFigure f, ReadOnlySpan<Vector3> j, float idle, Vector3 blade = default,
+        Vector3 palmL = default, Vector3 palmR = default, float roll01 = 1f)
     {
         if (f.Skin is not { } skin) return Transform3D.Identity;
         var rig = new Rig(j[0], j[1], j[2], j[3], j[4], j[5], j[6], j[7], j[8], j[9], j[10], j[11],
             j[12], j[13], j[14], j[15], j[16], j[17], j[18], j[19], TorsoLean: 0f);
         var frames = (_frames ??= new Transform3D[MaxBones]).AsSpan(0, skin.BoneCount);
         Frames(rig, skin.Body, Vector3.Zero, frames, skin.Body.Tail != null ? new TailSway(0f, 0f, 0f, idle, 0f) : default);
+        if (palmL != Vector3.Zero) RollHand(frames, skin, BoneHandL, rig.ElbowL, rig.WristL, -1f, palmL, roll01);
+        if (palmR != Vector3.Zero) RollHand(frames, skin, BoneHandR, rig.ElbowR, rig.WristR, 1f, palmR, roll01);
         var sword = Transform3D.Identity;
         if (blade != Vector3.Zero)
         {
@@ -340,6 +350,71 @@ public static partial class HumanMeshBuilder
         f.Pose(frames);
         if (skin.Flutters) f.SetFloor(SkirtFloor(rig));
         return sword;
+    }
+
+    /// <summary>
+    /// A hand's frame (author space) as posed from <paramref name="elbow"/> and <paramref name="wrist"/> (<paramref name="side"/> -1 the rig's left),
+    /// turned about the forearm so the palm faces as near to <paramref name="palm"/> as it can, by <paramref name="weight"/> of the way.
+    /// The one description both the posed hand (<see cref="FilmPose"/>) and what is put in it use.
+    /// </summary>
+    internal static (Vector3 Thumb, Vector3 Along, Vector3 Inward, Basis Turn) FilmHandFrame(Vector3 elbow, Vector3 wrist, float side, Vector3 palm, float weight = 1f)
+    {
+        var h = HandFrameOf(elbow, wrist, side, 1f);
+        var to = palm - h.Along * palm.Dot(h.Along);
+        var turn = to.LengthSquared() < 1e-4f ? Basis.Identity : new Basis(h.Along, h.Inward.SignedAngleTo(to, h.Along) * weight);
+        return (turn * h.Thumb, h.Along, turn * h.Inward, turn);
+    }
+
+    private static void RollHand(Span<Transform3D> frames, FigureSkin skin, int bone, Vector3 elbow, Vector3 wrist, float side, Vector3 palm, float weight)
+    {
+        var turn = FilmHandFrame(elbow, wrist, side, palm, weight).Turn;
+        var about = new Transform3D(turn, wrist - turn * wrist);
+        frames[bone] = about * frames[bone];
+        if (!skin.Body.Fingers) return;
+        int first = skin.Body.FingersAt + (bone == BoneHandL ? 0 : FingerBones);
+        for (int i = first; i < first + FingerBones; i++) frames[i] = about * frames[i];
+    }
+
+    /// <summary>The open skin with the fist of <paramref name="fist"/> on the rig's right hand only (the figure's sword hand): one hand holds, the other stays open.</summary>
+    internal static FigureSkin FilmOneFist(FigureSkin open, FigureSkin fist)
+    {
+        var mesh = new ArrayMesh();
+        Keep(open.Mesh, false);
+        Keep(fist.Mesh, true);
+        return new FigureSkin { Look = open.Look, Mesh = mesh, BindInverse = open.BindInverse, Body = open.Body, Thin = null, Flutters = open.Flutters };
+
+        void Keep(ArrayMesh from, bool hand)
+        {
+            for (int surface = 0; surface < from.GetSurfaceCount(); surface++)
+            {
+                var arrays = from.SurfaceGetArrays(surface);
+                var bones = arrays[(int)Mesh.ArrayType.Bones].AsInt32Array();
+                var weights = arrays[(int)Mesh.ArrayType.Weights].AsFloat32Array();
+                var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+                int count = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length;
+                int per = bones.Length / Math.Max(1, count);
+                var kept = new List<int>();
+                int corners = index.Length > 0 ? index.Length : count;
+                for (int t = 0; t + 2 < corners; t += 3)
+                {
+                    int v = index.Length > 0 ? index[t] : t;
+                    if ((DominantBone(bones, weights, v, per) == BoneHandR) == hand)
+                        for (int k = 0; k < 3; k++) kept.Add(index.Length > 0 ? index[t + k] : t + k);
+                }
+                if (kept.Count == 0) continue;
+                arrays[(int)Mesh.ArrayType.Index] = kept.ToArray();
+                var format = from.SurfaceGetFormat(surface);
+                mesh.AddSurfaceFromArrays(from.SurfaceGetPrimitiveType(surface), arrays, null, null, format & ~(Mesh.ArrayFormat)((1 << (int)Mesh.ArrayType.Max) - 1));
+            }
+        }
+    }
+
+    private static int DominantBone(int[] bones, float[] weights, int v, int per)
+    {
+        int best = v * per;
+        for (int k = best + 1; k < (v + 1) * per; k++)
+            if (weights[k] > weights[best]) best = k;
+        return bones[best];
     }
 
     /// <summary>The trunk's bone at spine <paramref name="s"/> (0 crotch, 4 neck).</summary>
@@ -404,4 +479,321 @@ public static partial class HumanMeshBuilder
             FaceAnimator.Apply(node, FaceExpressions.Of(e));
             return Turned(node, 12);
         })))).Concat(Enumerable.Range(1, 6).Select(part => ($"Kai hair {part}", (Func<Node3D>)(() => Turned(GateFigure(GateCast().First() with { White = part }), 12)))));
+
+    // ---- the baker's apron and cap (#3150): cloth fitted over the mother's standing mesh, each vertex copying a body vertex
+
+    /// <summary>The apron's skirt panel, hung from <see cref="ApronHinge"/>, and the cap on the head: rigid parts in the standing figure's mesh space.</summary>
+    internal sealed record ApronParts(ArrayMesh Skirt, Vector3 ApronHinge, ArrayMesh Cap);
+
+    private static ApronParts? _apron;
+    private static FigureSkin? _bibbed, _bare;
+
+    internal static ApronParts GateApron()
+    {
+        if (_apron == null) WithBib(Skin(new FigureLook(GateCast().First(r => r.Name == "Mother").Palette)));
+        return _apron!;
+    }
+
+    // the bib, straps, waistband and bow are one more surface of her skin, bending with the body
+    private static FigureSkin WithBib(FigureSkin skin)
+    {
+        if (_bibbed != null && _bare == skin) return _bibbed;
+        var cloth = new Cloth(skin.Mesh);
+        var white = new Color(1f, 1f, 0.98f);
+        var shade = new Color(0.82f, 0.81f, 0.78f);
+        const float waist = 1.035f, top = 1.30f;
+
+        // the bib, then a strap from each top corner to the shoulder
+        cloth.Sheet(8, 8, (u, v) =>
+        {
+            float x = Mathf.Lerp(-1f, 1f, u) * Mathf.Lerp(0.125f, 0.082f, v);
+            return cloth.Front(x, Mathf.Lerp(waist, top, v), 0.017f);
+        }, Vector3.Forward, white);
+        foreach (float side in new[] { -1f, 1f })
+            cloth.Sheet(1, 6, (u, v) => cloth.Front(side * (Mathf.Lerp(0.082f, 0.062f, v) - 0.022f * u), Mathf.Lerp(top - 0.01f, 1.415f, v), 0.019f), Vector3.Forward, white);
+        // the blouse's collar, two points turned down under the chin
+        var collar = new Color(0.55f, 0.68f, 0.80f).SrgbToLinear();
+        foreach (float side in new[] { -1f, 1f })
+            cloth.Sheet(3, 2, (u, v) => cloth.Front(side * Mathf.Lerp(0.008f, 0.062f, u), 1.452f - v * (0.050f - 0.030f * u), 0.012f), Vector3.Forward, collar);
+        // the waistband all round
+        cloth.Sheet(32, 5, (u, v) => cloth.Around(Mathf.Tau * u, waist - 0.045f + 0.100f * v, 0.022f), Vector3.Zero, shade);
+        // tied at the back: a knot, two loops and two ends
+        var knot = cloth.Around(Mathf.Pi, waist, 0.026f);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            Vector3 At(float x, float y) => knot.At + new Vector3(side * x, y, 0f);
+            cloth.Sheet(1, 1, (u, v) => (At(0.006f + 0.066f * u, (v - 0.5f) * (0.014f + 0.040f * u)), knot.Source), Vector3.Back, white);
+            cloth.Sheet(1, 1, (u, v) => (At(0.006f + 0.030f * v + 0.022f * u, -0.012f - 0.125f * v), knot.Source), Vector3.Back, white);
+        }
+
+        // her blouse's sleeves reach the elbow: the upper arms once more, a hair proud, in the chest's own colour
+        cloth.Sleeves(cloth.ColourAt(cloth.Front(0f, 1.22f, 0f).Source), 0.004f);
+
+        var mesh = new ArrayMesh();
+        for (int surface = 0; surface < skin.Mesh.GetSurfaceCount(); surface++)
+        {
+            var format = skin.Mesh.SurfaceGetFormat(surface);
+            mesh.AddSurfaceFromArrays(skin.Mesh.SurfaceGetPrimitiveType(surface), skin.Mesh.SurfaceGetArrays(surface), null, null, format & ~(Mesh.ArrayFormat)((1 << (int)Mesh.ArrayType.Max) - 1));
+        }
+        cloth.AddTo(mesh, bones: true);
+
+        // the panel over the thighs: hanging straight from whatever sticks out most above, curved round the body
+        const float hem = 0.56f;
+        var drape = new float[9];
+        Array.Fill(drape, float.MaxValue);
+        var panel = new (Vector3, int)[9, 11];
+        for (int row = 0; row <= 10; row++)
+        {
+            float v = row / 10f, y = Mathf.Lerp(waist - 0.015f, hem, v), half = Mathf.Lerp(0.132f, 0.158f, v);
+            for (int k = 0; k <= 8; k++)
+            {
+                float x = (k / 4f - 1f) * half;
+                var hit = cloth.Front(x, y, 0.016f);
+                // between or beside the legs the cloth keeps hanging where it was
+                float z = drape[k] = Mathf.Min(drape[k], hit.At.Z);
+                panel[k, row] = (new Vector3(x, y, z), hit.Source);
+            }
+            // never dented in the middle
+            for (int k = 1; k < 8; k++)
+                panel[k, row].Item1.Z = Mathf.Min(panel[k, row].Item1.Z, (panel[k - 1, row].Item1.Z + panel[k + 1, row].Item1.Z) * 0.5f);
+        }
+        var skirt = new Cloth(skin.Mesh);
+        skirt.Sheet(8, 10, (u, v) =>
+        {
+            // its sides wrap back round the hips
+            var (p, source) = panel[Mathf.RoundToInt(u * 8f), Mathf.RoundToInt(v * 10f)];
+            float side = u * 2f - 1f;
+            return (p with { Z = p.Z + 0.035f * side * side * side * side }, source);
+        }, Vector3.Forward, white);
+        var hinge = new Vector3(0f, waist, panel[4, 0].Item1.Z + 0.01f);
+
+        // the cap: a band and a soft crown, set on top of the hair
+        var cap = new Cloth(skin.Mesh);
+        (float Y, float R)[] rings = [(0f, 0.108f), (0.034f, 0.110f), (0.042f, 0.122f), (0.070f, 0.118f), (0.090f, 0.081f), (0.098f, 0.004f)];
+        // pushed down over the crown, a little back
+        var seat = new Transform3D(new Basis(Vector3.Right, 0.07f), new Vector3(0f, (cloth.HairAt(0f, -0.01f) ?? 1.74f) - 0.078f, -0.004f));
+        for (int i = 0; i + 1 < rings.Length; i++)
+            cap.Sheet(24, 1, (u, v) =>
+            {
+                var (y, r) = rings[i + Mathf.RoundToInt(v)];
+                float a = Mathf.Tau * u;
+                return (seat * new Vector3(Mathf.Sin(a) * r, y, -Mathf.Cos(a) * r), knot.Source);
+            }, Vector3.Zero, i == 0 ? shade : white, thick: 0f);
+
+        _apron = new ApronParts(skirt.Built(), hinge, cap.Built());
+        _bare = skin;
+        return _bibbed = new FigureSkin { Look = skin.Look, Mesh = mesh, BindInverse = skin.BindInverse, Body = skin.Body, Thin = null, Flutters = skin.Flutters };
+    }
+
+    // on the reference sheet's unposed figure
+    private static void ApronOnStill(MeshInstance3D node, GateRole r)
+    {
+        var skin = WithBib(Skin(new FigureLook(r.Palette)));
+        var apron = GateApron();
+        var bib = new ArrayMesh();
+        var arrays = skin.Mesh.SurfaceGetArrays(skin.Mesh.GetSurfaceCount() - 1);
+        arrays[(int)Mesh.ArrayType.Bones] = default;
+        arrays[(int)Mesh.ArrayType.Weights] = default;
+        var format = skin.Mesh.SurfaceGetFormat(skin.Mesh.GetSurfaceCount() - 1) & ~(Mesh.ArrayFormat.FormatBones | Mesh.ArrayFormat.FormatWeights);
+        bib.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, format & ~(Mesh.ArrayFormat)((1 << (int)Mesh.ArrayType.Max) - 1));
+        foreach (var mesh in new[] { bib, apron.Skirt, apron.Cap }) node.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = FigureMaterial() });
+    }
+
+    /// <summary>Thin sheets of cloth laid over a standing skinned mesh: every new vertex is a copy of a body vertex (its bones and the shader's data) moved and coloured.</summary>
+    private sealed class Cloth
+    {
+        private readonly Godot.Collections.Array _body;
+        private readonly Mesh.ArrayFormat _format;
+        private readonly Vector3[] _at;
+        private readonly List<(int A, int B, int C)> _trunk = new(), _head = new(), _arms = new();
+        private readonly List<(Vector3 P, Vector3 N, Color C, int Source)> _verts = new();
+        private readonly List<int> _index = new();
+
+        /// <summary>The height of the head's or hair's top over (x, z); null beside it.</summary>
+        public float? HairAt(float x, float z)
+        {
+            float? top = null;
+            foreach (var (a, b, c) in _head)
+            {
+                var hit = Geometry3D.RayIntersectsTriangle(new Vector3(x, 3f, z), Vector3.Down, _at[a], _at[b], _at[c]);
+                if (hit.VariantType != Variant.Type.Nil && (top == null || hit.AsVector3().Y > top)) top = hit.AsVector3().Y;
+            }
+            return top;
+        }
+
+        /// <summary>A copy of the upper arms' triangles <paramref name="off"/> outside them, in <paramref name="colour"/>.</summary>
+        public void Sleeves(Color colour, float off)
+        {
+            var normals = _body[(int)Godot.Mesh.ArrayType.Normal].AsVector3Array();
+            foreach (var (a, b, c) in _arms)
+                foreach (int v in (ReadOnlySpan<int>)[a, b, c])
+                {
+                    _index.Add(_verts.Count);
+                    _verts.Add((_at[v] + normals[v] * off, normals[v], colour, v));
+                }
+        }
+
+        public Color ColourAt(int vertex) => _body[(int)Godot.Mesh.ArrayType.Color].AsColorArray()[vertex];
+
+        public Cloth(ArrayMesh body)
+        {
+            _body = body.SurfaceGetArrays(0);
+            _format = body.SurfaceGetFormat(0);
+            _at = _body[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var bones = _body[(int)Mesh.ArrayType.Bones].AsInt32Array();
+            var weights = _body[(int)Mesh.ArrayType.Weights].AsFloat32Array();
+            var index = _body[(int)Mesh.ArrayType.Index].AsInt32Array();
+            int per = bones.Length / _at.Length;
+            int corners = index.Length > 0 ? index.Length : _at.Length;
+            for (int t = 0; t + 2 < corners; t += 3)
+            {
+                int A(int k) => index.Length > 0 ? index[t + k] : t + k;
+                int bone = DominantBone(bones, weights, A(0), per);
+                if (bone == BoneHead) _head.Add((A(0), A(1), A(2)));
+                for (int k = 0; k < 3; k++)
+                    if (DominantBone(bones, weights, A(k), per) is BoneArmL or BoneArmR)
+                    {
+                        _arms.Add((A(0), A(1), A(2)));
+                        break;
+                    }
+                if (bone < BoneArmL || bone >= BoneLegL && bone < BoneHead) _trunk.Add((A(0), A(1), A(2)));
+            }
+        }
+
+        // the first of the body met going from 'from' along 'way', stood off by 'off'; nothing met (beside the body, between the legs):
+        // at the depth of the body's vertex nearest the ray
+        private (Vector3 At, int Source) Cast(Vector3 from, Vector3 way, float off)
+        {
+            float best = float.MaxValue;
+            var found = (At: from, Source: _trunk[0].A);
+            foreach (var (a, b, c) in _trunk)
+            {
+                var hit = Geometry3D.RayIntersectsTriangle(from, way, _at[a], _at[b], _at[c]);
+                if (hit.VariantType == Variant.Type.Nil) continue;
+                var p = hit.AsVector3();
+                float d = from.DistanceSquaredTo(p);
+                if (d >= best) continue;
+                best = d;
+                found = (p - way * off, a);
+            }
+            if (best < float.MaxValue) return found;
+            foreach (var (a, _, _) in _trunk)
+            {
+                var to = _at[a] - from;
+                float along = to.Dot(way), d = (to - way * along).LengthSquared() + along * along * 0.01f;
+                if (d >= best) continue;
+                best = d;
+                found = (from + way * (along - off), a);
+            }
+            return found;
+        }
+
+        public (Vector3 At, int Source) Front(float x, float y, float off) => Cast(new Vector3(x, y, -1f), Vector3.Back, off);
+
+        /// <summary>Round the trunk at height <paramref name="y"/>, 0 in front.</summary>
+        public (Vector3 At, int Source) Around(float a, float y, float off)
+        {
+            var out_ = new Vector3(Mathf.Sin(a), 0f, -Mathf.Cos(a));
+            return Cast(new Vector3(0f, y, 0f) + out_, -out_, off);
+        }
+
+        /// <summary>A grid of <paramref name="nu"/> by <paramref name="nv"/> quads with a back face <paramref name="thick"/> behind it;
+        /// <paramref name="outward"/> zero: away from the body's upright axis.</summary>
+        public void Sheet(int nu, int nv, Func<float, float, (Vector3 At, int Source)> at, Vector3 outward, Color colour, float thick = 0.004f)
+        {
+            var grid = new (Vector3 At, int Source)[nu + 1, nv + 1];
+            for (int i = 0; i <= nu; i++)
+                for (int k = 0; k <= nv; k++)
+                    grid[i, k] = at((float)i / nu, (float)k / nv);
+            Vector3 Out(Vector3 p) => outward != Vector3.Zero ? outward : (p with { Y = 0f }).LengthSquared() > 1e-6f ? (p with { Y = 0f }).Normalized() : Vector3.Up;
+            int Add(Vector3 p, Vector3 n, int source)
+            {
+                _verts.Add((p, n, colour, source));
+                return _verts.Count - 1;
+            }
+            // clockwise seen from 'n' is the front
+            void Tri(int a, int b, int c, Vector3 n)
+            {
+                bool wrong = (_verts[b].P - _verts[a].P).Cross(_verts[c].P - _verts[a].P).Dot(n) > 0f;
+                _index.Add(a); _index.Add(wrong ? c : b); _index.Add(wrong ? b : c);
+            }
+            for (int i = 0; i < nu; i++)
+                for (int k = 0; k < nv; k++)
+                    foreach (float side in thick > 0f ? new[] { 1f, -1f } : new[] { 1f })
+                    {
+                        Span<int> q = stackalloc int[4];
+                        var n = Out((grid[i, k].At + grid[i + 1, k + 1].At) * 0.5f);
+                        for (int c = 0; c < 4; c++)
+                        {
+                            var g = grid[i + (c & 1), k + (c >> 1)];
+                            var on = Out(g.At);
+                            q[c] = Add(g.At - on * (side < 0f ? thick : 0f), on * side, g.Source);
+                        }
+                        Tri(q[0], q[1], q[3], n * side);
+                        Tri(q[0], q[3], q[2], n * side);
+                    }
+            if (thick <= 0f) return;
+            // the four edges
+            void Edge((Vector3 At, int Source) a, (Vector3 At, int Source) b, Vector3 n)
+            {
+                int p = Add(a.At, n, a.Source), q = Add(b.At, n, b.Source), r = Add(b.At - Out(b.At) * thick, n, b.Source), s = Add(a.At - Out(a.At) * thick, n, a.Source);
+                Tri(p, q, r, n); Tri(p, r, s, n);
+            }
+            var mid = grid[nu / 2, nv / 2].At;
+            Vector3 Away(Vector3 p) => (p - mid).Normalized();
+            for (int i = 0; i < nu; i++)
+            {
+                Edge(grid[i, 0], grid[i + 1, 0], Away(grid[i, 0].At));
+                Edge(grid[i, nv], grid[i + 1, nv], Away(grid[i, nv].At));
+            }
+            for (int k = 0; k < nv; k++)
+            {
+                Edge(grid[0, k], grid[0, k + 1], Away(grid[0, k].At));
+                Edge(grid[nu, k], grid[nu, k + 1], Away(grid[nu, k].At));
+            }
+        }
+
+        public ArrayMesh Built()
+        {
+            var mesh = new ArrayMesh();
+            AddTo(mesh, bones: false);
+            return mesh;
+        }
+
+        public void AddTo(ArrayMesh mesh, bool bones)
+        {
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Godot.Mesh.ArrayType.Max);
+            for (int a = 0; a < (int)Godot.Mesh.ArrayType.Max; a++)
+            {
+                var from = _body[a];
+                if (a == (int)Godot.Mesh.ArrayType.Index || from.VariantType == Variant.Type.Nil) continue;
+                if (!bones && a is (int)Godot.Mesh.ArrayType.Bones or (int)Godot.Mesh.ArrayType.Weights) continue;
+                arrays[a] = from.VariantType switch
+                {
+                    Variant.Type.PackedVector3Array => Copy(from.AsVector3Array()),
+                    Variant.Type.PackedVector2Array => Copy(from.AsVector2Array()),
+                    Variant.Type.PackedColorArray => Copy(from.AsColorArray()),
+                    Variant.Type.PackedFloat32Array => Copy(from.AsFloat32Array()),
+                    Variant.Type.PackedInt32Array => Copy(from.AsInt32Array()),
+                    Variant.Type.PackedByteArray => Copy(from.AsByteArray()),
+                    _ => throw new InvalidOperationException($"cloth: unknown vertex array {from.VariantType}"),
+                };
+            }
+            arrays[(int)Godot.Mesh.ArrayType.Vertex] = _verts.Select(v => v.P).ToArray();
+            arrays[(int)Godot.Mesh.ArrayType.Normal] = _verts.Select(v => v.N).ToArray();
+            arrays[(int)Godot.Mesh.ArrayType.Color] = _verts.Select(v => v.C with { A = _body[(int)Godot.Mesh.ArrayType.Color].AsColorArray()[v.Source].A }).ToArray();
+            arrays[(int)Godot.Mesh.ArrayType.Index] = _index.ToArray();
+            var format = _format & ~(Godot.Mesh.ArrayFormat)((1 << (int)Godot.Mesh.ArrayType.Max) - 1);
+            mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays, null, null, format);
+
+            T[] Copy<T>(T[] from)
+            {
+                int stride = from.Length / _at.Length;
+                var to = new T[_verts.Count * stride];
+                for (int v = 0; v < _verts.Count; v++) Array.Copy(from, _verts[v].Source * stride, to, v * stride, stride);
+                return to;
+            }
+        }
+    }
 }

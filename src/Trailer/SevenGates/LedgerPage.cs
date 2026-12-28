@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace UnitSport.Trailer;
@@ -11,7 +12,7 @@ public sealed partial class LedgerPage : Node3D, IFilmPiece
 {
     private const float Width = 0.9f, Third = 0.4f, LettersPerSecond = 14f, TextWidth = 0.72f;
     private const int FontPixels = 96;
-    private static readonly StringName TimeParam = "t", StrengthParam = "strength";
+    private static readonly StringName TimeParam = "t", StrengthParam = "strength", DrawnParam = "drawn";
 
     private readonly double _opensAt;
     private readonly Node3D _sheet = new(), _top = new(), _bottom = new();
@@ -19,9 +20,50 @@ public sealed partial class LedgerPage : Node3D, IFilmPiece
     private readonly Label3D? _written;
     private readonly string[] _prefixes = [""];
     private int _shown = -1;
+    private readonly List<(Label3D Label, float Y, Node3D Panel)> _printed = [];
+    private string? _marginText;
+    private ShaderMaterial? _ink;
+    private float _travel;
+    private int _letters;
 
     /// <summary>When the last line starts writing itself (seconds of the shot).</summary>
     public double WritesAt { get; init; }
+
+    /// <summary>
+    /// Lines a child wrote by hand under the printed ones, which then stand higher ("\n" between them). Only the letters
+    /// of <see cref="ChildHand"/>.
+    /// </summary>
+    public string? Margin
+    {
+        get => _marginText;
+        init
+        {
+            _marginText = value;
+            if (value == null) return;
+            // the printed lines close up into the upper part, a shade smaller
+            for (int i = 0; i < _printed.Count; i++)
+            {
+                var (label, _, panel) = _printed[i];
+                label.PixelSize *= 0.9f;
+                Place(label, Uncreased(0.49f - i * 0.46f / Math.Max(_printed.Count - 1, 1)), panel);
+            }
+            var mesh = ChildHand.Write(value.Split('\n'), 0.052f, 0.74f, 0.145f, out float travel);
+            _ink = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/film_ink.gdshader"), RenderPriority = 2 };
+            _travel = travel;
+            _letters = value.Length;
+            // on the bottom third, wholly under its crease
+            _bottom.AddChild(new MeshInstance3D
+            {
+                Mesh = mesh, MaterialOverride = _ink, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Position = new Vector3(0f, -0.385f - _bottom.Position.Y, -0.004f),
+            });
+        }
+    }
+
+    /// <summary>When the margin's writing starts (seconds of the shot).</summary>
+    public double MarginAt { get; init; }
+
+    public float MarginLettersPerSecond { get; init; } = 11f;
 
     public Func<Vector3, float>? Floor { set { } }
 
@@ -46,25 +88,24 @@ public sealed partial class LedgerPage : Node3D, IFilmPiece
         float step = Mathf.Min(0.17f, 0.96f / Mathf.Max(lines.Length, 1));
         for (int i = 0; i < lines.Length; i++)
         {
-            float y = ((lines.Length - 1) / 2f - i) * step;
-            // no line across a crease
-            float crease = Mathf.Sign(y) * Third / 2f;
-            if (Mathf.Abs(y - crease) < 0.04f) y = crease + (Mathf.Abs(y) < Third / 2f ? -0.04f : 0.04f) * Mathf.Sign(y);
+            float y = Uncreased(((lines.Length - 1) / 2f - i) * step);
             float pixel = Mathf.Min(0.11f, step * 0.75f) / FontPixels;
             float wide = font.GetStringSize(lines[i], HorizontalAlignment.Left, -1, FontPixels).X * pixel;
             if (wide > TextWidth) { pixel *= TextWidth / wide; wide = TextWidth; }
 
             bool last = i == lines.Length - 1;
-            var panel = y > Third / 2f ? _top : y < -Third / 2f ? _bottom : _sheet;
             var label = new Label3D
             {
                 Text = lines[i], Font = font, FontSize = FontPixels, PixelSize = pixel, Shaded = false, DoubleSided = false,
                 OutlineSize = 0, Modulate = new Color(last ? "a80d14" : "16090b"), RenderPriority = 1,
                 HorizontalAlignment = last ? HorizontalAlignment.Left : HorizontalAlignment.Center,
-                Position = new Vector3(last ? wide / 2f : 0f, y - (panel == _sheet ? 0f : panel.Position.Y), -0.003f),
+                Position = new Vector3(last ? wide / 2f : 0f, 0f, -0.003f),
                 Rotation = new Vector3(0f, Mathf.Pi, 0f),
             };
+            var panel = PanelAt(y);
             panel.AddChild(label);
+            Place(label, y, panel);
+            _printed.Add((label, y, panel));
             if (!last) continue;
             _written = label;
             _prefixes = new string[lines[i].Length + 1];
@@ -91,11 +132,31 @@ public sealed partial class LedgerPage : Node3D, IFilmPiece
         _paper.SetShaderParameter(TimeParam, (float)t);
         _glow.SetShaderParameter(StrengthParam, grow * Mathf.Clamp((since - 0.2f) / 0.5f, 0f, 1f) * (0.55f + 0.12f * Mathf.Sin((float)t * 3f)));
 
+        _ink?.SetShaderParameter(DrawnParam, _travel * Mathf.Clamp((float)(t - MarginAt) * MarginLettersPerSecond / _letters, 0f, 1f));
+
         if (_written == null) return;
         int letters = Mathf.Clamp((int)((t - WritesAt) * LettersPerSecond), 0, _prefixes.Length - 1);
         if (letters == _shown) return;
         _shown = letters;
         _written.Text = _prefixes[letters];
+    }
+
+    // no line across a crease
+    private static float Uncreased(float y)
+    {
+        float crease = Mathf.Sign(y) * Third / 2f;
+        if (Mathf.Abs(y - crease) < 0.04f) y = crease + (Mathf.Abs(y) < Third / 2f ? -0.04f : 0.04f) * Mathf.Sign(y);
+        return y;
+    }
+
+    private Node3D PanelAt(float y) => y > Third / 2f ? _top : y < -Third / 2f ? _bottom : _sheet;
+
+    // on the third of the sheet it falls on, moving it there if need be
+    private void Place(Label3D label, float y, Node3D from)
+    {
+        var panel = PanelAt(y);
+        if (panel != from) label.Reparent(panel, false);
+        label.Position = label.Position with { Y = y - (panel == _sheet ? 0f : panel.Position.Y) };
     }
 
     // folded flat against the middle at 0, open at 1, a little past it on the way

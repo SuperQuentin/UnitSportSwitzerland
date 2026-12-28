@@ -11,7 +11,8 @@ namespace UnitSport.Trailer;
 public enum Move
 {
     Stand, Walk, Run, Flee, PhoneUp, LookUp, Cower, Shield, Hit, Kneel, KneelLookUp, SwordRise, SwordStrike, SwordAfter, HoldOut, HoldPhone,
-    Drop, Land, Stalk, Tilt, ClawRaise, ClawStrike, Severed, Burn,
+    ChainThrow, ChainPull, Hug, Hugged, ShoutBack, Write, StepBack,
+    Drop, Land, Stalk, Tilt, ClawRaise, ClawStrike, Severed, Burn, Topple, Bound,
 }
 
 /// <summary>
@@ -83,6 +84,7 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
         _figure.MaterialOverride = _collector ? null : FigureFilmMaterial();
         _body.AddChild(_figure);
         if (_collector) BuildCollector();
+        if (role?.Name == "Mother") BuildMother();
         Show(0);
     }
 
@@ -146,9 +148,10 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
 
     private void Prepare(Move move)
     {
+        if ((HoldsSword(move) || move == Move.ChainPull) && _fist == null) _fist = HumanMeshBuilder.FilmSkin(_look with { Grip = GripId.Sword }, _role);
+        if (move == Move.Write) PrepareWrite();
         if (HoldsSword(move) && _sword == null)
         {
-            _fist = HumanMeshBuilder.FilmSkin(_look with { Grip = GripId.Sword }, _role);
             _sword = SwordNode();
             _body.AddChild(_sword);
         }
@@ -203,18 +206,21 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
             float e = blend * blend * (3f - 2f * blend);
             Mix(from, joints, e);
             extra = new Extra(Mathf.Lerp(was.Gaze, extra.Gaze, e), Mathf.Lerp(was.Lift, extra.Lift, e), extra.Sword,
-                HoldsSword(_beats[i - 1].Move) && was.Blade != Vector3.Zero ? was.Blade.Lerp(extra.Blade, e) : extra.Blade);
+                HoldsSword(_beats[i - 1].Move) && was.Blade != Vector3.Zero ? was.Blade.Lerp(extra.Blade, e) : extra.Blade,
+                extra.PalmPhone, extra.PalmSword, extra.Roll * e);
         }
         Proportion(joints);
+        if (b.Move == Move.Write) Writing(joints, since, (float)t + _seed * 7f, blend);
 
         // which hands, then the bones
         bool sword = HoldsSword(b.Move), phone = HoldsPhone(b.Move);
-        _figure.Show(sword ? _fist! : phone ? _phoneHand! : _open);
+        _figure.Show(sword || b.Move == Move.ChainPull ? _fist! : phone ? _phoneHand! : b.Move == Move.Write ? _writeSkin! : _open);
         _figure.SetGaze(extra.Gaze, extra.Lift);
         // the blade's way, written in the figure's own terms, turns with its trunk
         var blade = sword ? new Vector3(-extra.Blade.X, extra.Blade.Y, extra.Blade.Z) : Vector3.Zero;
-        var held = HumanMeshBuilder.FilmPose(_figure, joints, (float)t * 0.6f, blade);
+        var held = HumanMeshBuilder.FilmPose(_figure, joints, (float)t * 0.6f, blade, Flip(extra.PalmPhone), Flip(extra.PalmSword), extra.Roll);
         Hold(joints, held, sword ? extra.Sword : 0f, phone);
+        ShowPart2(t, joints);
 
         var face = FaceExpression.Neutral;
         for (int k = 0; k <= i; k++)
@@ -228,6 +234,7 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
             FaceAnimator.Apply(_figure, state);
         }
         if (_collector) ShowCollector(t, joints);
+        if (_apron != null) ShowMother(joints);
     }
 
     // ---- what is in its hands ----
