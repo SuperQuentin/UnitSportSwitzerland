@@ -95,8 +95,10 @@ The airport goes on, nobody is run over, and all of it is decided by the control
   (stand clear of its taxi lines: aircraft stop for you; or on one, to see them go round). It fails on an open door without its stairs.
   By hand (`--airtrafficcheck hour`) give `--date` and `--time` too: without them flights follow the real clock, and the test airport has
   none from 22:00 to 05:00. It is quiet at other times as well (none between 11:46 and 12:28): "0 due, 0 came, 0 left" was the quick
-  tier's own row, 20 minutes from 12:00, on any PC (#3148). It goes from 8:06 now, when two leave and one comes; the check says at once
-  when the timetable has nothing for it. **The game parks aircraft on four of that airport's eleven stands**, and its timetable is made for the
+  tier's own row, 20 minutes from 12:00, on any PC (#3148). The check also wants an aircraft of a walkable type within 150 m of the player:
+  from 8:06 three flights are on time and it still fails, they are an E195 and A220s. It runs from 13:00 now (a 737-800 parks at 13:05, a take-off
+  at 13:20), and `The_quick_check_has_flights_to_look_at` asks the row for all of it. The check says at once when the timetable has nothing
+  for its time. **The game parks aircraft on four of that airport's eleven stands**, and its timetable is made for the
   seven left: `SiteFacilities.Of(site, null)` in a test gives another one.
 - `--airtrafficshots [dir]`, windowed: pictures of each thing an aircraft does, with its pitch and its place on the runway in the log. The
   player goes to the touchdown zone for a landing: the ground is drawn finely only around the player.

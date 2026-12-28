@@ -1,4 +1,5 @@
 using System.Reflection;
+using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Airfield;
 using UnitSport.Airports.Bridges;
@@ -816,8 +817,8 @@ public partial class AirportTrafficTests(ITestOutputHelper log)
     }
 
     /// <summary>
-    /// The quick tier's hour check wants a flight in, a pushback, a take-off and an aircraft near the player, who starts on the course's own
-    /// start. From 12:00 for twenty minutes it had none of them, on any PC (#3148): the test airport is quiet then. Set up here as the game does
+    /// The quick tier's hour check wants a flight in, a pushback, a take-off and, near the player (who starts on the course's own start), an
+    /// aircraft one can walk into: only those get a body. From 12:00 for twenty minutes it had none of them, on any PC (#3148): the test airport is quiet then. Set up here as the game does
     /// it, with what stays parked there: that takes four of its stands and changes its timetable.
     /// </summary>
     [Theory]
@@ -854,15 +855,18 @@ public partial class AirportTrafficTests(ITestOutputHelper log)
         {
             t.Step(t.Now.AddSeconds(0.5), Nothing);
             said.AddRange(t.Drain());
-            near |= t.Aircraft.Any(a => a.V < 1 && a.Pose.H < 1 && new SitePoint(a.Pose.X, a.Pose.Y).DistanceTo(spawn) < 130);   // (a body is there within 150 m)
+            near |= t.Aircraft.Any(a => a.V < 1 && a.Pose.H < 1 && new SitePoint(a.Pose.X, a.Pose.Y).DistanceTo(spawn) < 130 && WalkedInto(a));   // (a body is there within 150 m)
         }
         foreach (var e in said) log.WriteLine($"{e}");
         foreach (var kind in new[] { TrafficEventKind.OnBlocks, TrafficEventKind.Pushback, TrafficEventKind.Airborne }) Assert.Contains(said, e => e.Kind == kind);
-        Assert.True(near, "nothing near the player");
+        Assert.True(near, "nothing near the player that one can walk into");
         // the check's own question: whoever is due till a quarter of an hour before its end has come or left
         DateTime from = start.AddMinutes(1), to = end.AddMinutes(-15);
         var due = book.Between(from, to).Where(x => x.Blocks > from && x.Blocks < to && x is { Stand: not null, Cancelled: false }).ToList();
         Assert.NotEmpty(due);
         foreach (var x in due) Assert.Contains(said, e => e.Flight == x.Id && e.Kind == (x.Direction == FlightDirection.Arrival ? TrafficEventKind.OnBlocks : TrafficEventKind.Pushback));
     }
+
+    /// <summary>The types with a cabin (<c>Airliner.KindOf</c>, which needs the engine).</summary>
+    private static bool WalkedInto(TrafficAircraft a) => AircraftTypes.For(a.Kind).Code is "A320" or "E75S" or "B738";
 }
