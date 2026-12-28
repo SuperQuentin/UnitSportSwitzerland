@@ -102,6 +102,8 @@ occasions, adventure, core, ui, xr, styles, farming, npc, general. New knowledge
   600000 ms), or in the background and go on, or wait for its end with `bash tools/wait-for.sh <log>`
   (`docs/notes/general/agent-waits.md`).
 - Check and probe output goes in `test_output/` (gitignored), never the repo root.
+- **A scratch script used for a second task, or named by a note or another session, is a tool: commit it** under `tools/`
+  (`docs/notes/general/worktrees.md`).
 - **In conversation, issues and PRs are always links**, e.g.
   [#346](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/346), never a bare `#346`
   (on GitHub itself, in issue/PR/commit text, `#N` already links).

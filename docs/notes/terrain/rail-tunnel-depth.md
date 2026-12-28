@@ -24,7 +24,10 @@ Tube over the ground, before and after (each track counts, every 2 m, the ground
 | round Zurich airport | 16,272 m | 146 m | 31 m |
 | London, Ontario | 295 m | 88 m | 88 m (one short tunnel, mouths only) |
 
-What is left are the metres next to a mouth, where a portal comes out. The steepest piece went from 7.9 % to 9.9 %, on lines that were that steep before.
-Cost: about 60 ms for a leaf with a railway tunnel, on the thread that reads it.
+What is left stands at the mouths. Around Geneva four stretches have 402 of the 656 m (each track counts): there the survey itself has the track on the
+ground, not under it (156 m at Cully's side of the lake, 108, 82 and 56 m), so it is a gallery and no depth hides it. The rest is some 250 m over about 110
+mouths, 2 to 25 m each: the portals. The steepest piece went from 7.9 % to 9.9 %, on lines that were that steep before.
+Cost, files warm: 51 ms for a leaf with a tunnel or a platform near one (median of 132 in Geneva's region), 223 ms at most, 25 and 98 ms at Zurich, on the thread that reads
+it. Most of it is reading the neighbours' roads, up to 24 of them for the first leaf of a place and few after.
 
 Tests: `RailTunnelDepthTests`.
