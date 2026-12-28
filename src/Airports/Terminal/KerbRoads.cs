@@ -63,6 +63,14 @@ public static class KerbRoads
                 }
                 if (near) ways.Add(new Way(at, s.Width / 2, (s.Flags & RoadFlags.Bridge) != 0, (s.Flags & RoadFlags.Tunnel) != 0, own ? s : null));
             }
+            // where streets meet on an upper layer is a deck as well: one that ends at its rim is up there, with no bridge's line within reach (#3240)
+            foreach (var c in tile.Junctions)
+            {
+                if (c.Layer <= 0 || c.VertexCount < 3) continue;
+                var ring = Enumerable.Range(0, c.VertexCount + 1).Select(i => i % c.VertexCount * 3)
+                    .Select(i => place.ToLocal(key.Anchor.ToEcef(c.Vertices[i], c.Vertices[i + 1], c.Vertices[i + 2]))).Select(q => new Vector3((float)q.X, (float)q.Y, (float)q.Z)).ToArray();
+                if (ring.Any(q => street.Governs(new Vector2(q.X, q.Z)))) ways.Add(new Way(ring, 0, true, false, null));
+            }
         }
     }
 
