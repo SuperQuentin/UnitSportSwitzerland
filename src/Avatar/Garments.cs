@@ -88,6 +88,8 @@ public enum GarmentStyle
     Alpine,
     /// <summary>#1266: earned playing together only (a mentor's milestone, the tenth punch card), never in a pool, a chest or a workbench.</summary>
     Together,
+    /// <summary>#3339: lent by a counter while you play there (the bowling centre's hire shoes), never owned: in no pool, chest, shop or workbench.</summary>
+    Lent,
 }
 
 /// <summary>
@@ -320,7 +322,7 @@ public static class Garments
         new(ItemId.StammgastHat, "Stammgast felt hat", WearSlot.Head, 44, GarmentShape.FeltHat, GarmentStyle.Together, new("6a2a2a"), new("1c1a1a"), new("f4f2ea")),
         // the hire shoes a bowling centre's counter lends (#1323): two-tone, red and cream with a blue heel; last,
         // as every new row: a row's place picks its wearer in the model viewer (and the z-fight baseline)
-        new(ItemId.BowlingShoes, "Bowling shoes", WearSlot.Feet, 7, GarmentShape.Sneakers, GarmentStyle.Basic, new("b8202a"), new("efe6d2"), new("2a3c8c")),
+        new(ItemId.BowlingShoes, "Bowling shoes", WearSlot.Feet, 7, GarmentShape.Sneakers, GarmentStyle.Lent, new("b8202a"), new("efe6d2"), new("2a3c8c")),
 
         // ---- #2555: a late-70s punk stage look (docs/notes/avatar/clothing.md). Double hoops: the brass of the big hoop and of the
         // ring hanging from it; the oversized black sweatshirt with its crimson rose (B) and the rose's dark swirl and leaves (C);

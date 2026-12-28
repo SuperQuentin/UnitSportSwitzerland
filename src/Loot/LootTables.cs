@@ -47,7 +47,7 @@ public static class LootTables
         [ItemId.SmartBinoculars] = Tier.VeryRare,
         [ItemId.Telescope] = Tier.VeryRare,
         // only in the locked containers (gun lockers, safes): category Gear, so no category pool picks them up
-        [ItemId.Shotgun] = Tier.Rare, [ItemId.Shells] = Tier.Common,
+        [ItemId.Shotgun] = Tier.Rare, [ItemId.Shells] = Tier.Common, [ItemId.Sword] = Tier.VeryRare,
         // bags (#208): category Gear too, so only the pools that name them (Bags, Purses) give them
         [ItemId.BeltPouch] = Tier.Common, [ItemId.Handbag] = Tier.Uncommon,
         [ItemId.Backpack] = Tier.Rare, [ItemId.HikingPack] = Tier.VeryRare,
@@ -111,6 +111,8 @@ public static class LootTables
     private static readonly ItemId[] FishingGear = { ItemId.FishingRod, ItemId.Spinner };
     private static readonly ItemId[] Guns = { ItemId.Shotgun };
     private static readonly ItemId[] Ammo = { ItemId.Shells };
+    /// <summary>The sword (#3339): an heirloom in a gun locker now and then.</summary>
+    private static readonly ItemId[] Blades = { ItemId.Sword };
     private static readonly ItemId[] Pantry = { ItemId.CannedFood, ItemId.WaterBottle, ItemId.MineralWater };
     /// <summary>Every bag: a wardrobe, a hall's coat hooks, a child's room.</summary>
     private static readonly ItemId[] Bags = { ItemId.BeltPouch, ItemId.Handbag, ItemId.Backpack, ItemId.HikingPack };
@@ -132,14 +134,14 @@ public static class LootTables
     /// <summary>Potatoes and carrots in a cellar, flour in a pantry (#494).</summary>
     private static readonly ItemId[] Roots = { ItemId.Potato, ItemId.Carrot, ItemId.Flour };
     /// <summary>Clothes to wear, plain, gothic and kawaii (#251): what a wardrobe mostly holds.</summary>
-    private static readonly ItemId[] Clothes = Avatar.Garments.All.Where(g => !g.IsSpecial && g.Style is not (Avatar.GarmentStyle.Workwear or Avatar.GarmentStyle.Alpine or Avatar.GarmentStyle.Together)).Select(g => g.Item).ToArray();
+    private static readonly ItemId[] Clothes = Avatar.Garments.All.Where(g => !g.IsSpecial && g.Style is not (Avatar.GarmentStyle.Workwear or Avatar.GarmentStyle.Alpine or Avatar.GarmentStyle.Together or Avatar.GarmentStyle.Lent)).Select(g => g.Item).ToArray();
     /// <summary>A building site's hard hats and hi-vis vests (#822): only its office's rail and lockers give them.</summary>
     private static readonly ItemId[] Workwear = Avatar.Garments.All.Where(g => g.Style == Avatar.GarmentStyle.Workwear).Select(g => g.Item).ToArray();
     /// <summary>The rare ones with a finish that moves: rainbow, disco ball, galaxy…</summary>
     private static readonly ItemId[] Specials = Avatar.Garments.All.Where(g => g.IsSpecial).Select(g => g.Item).ToArray();
     /// <summary>What comes out of the wash: tees, shorts, socks.</summary>
     private static readonly ItemId[] Laundry = Avatar.Garments.All
-        .Where(g => !g.IsSpecial && g.Style is not (Avatar.GarmentStyle.Alpine or Avatar.GarmentStyle.Together) && g.Shape is Avatar.GarmentShape.TShirt or Avatar.GarmentShape.Marcel
+        .Where(g => !g.IsSpecial && g.Style is not (Avatar.GarmentStyle.Alpine or Avatar.GarmentStyle.Together or Avatar.GarmentStyle.Lent) && g.Shape is Avatar.GarmentShape.TShirt or Avatar.GarmentShape.Marcel
             or Avatar.GarmentShape.Shorts or Avatar.GarmentShape.KneeSock or Avatar.GarmentShape.ThighHigh
             or Avatar.GarmentShape.StripedThighHigh or Avatar.GarmentShape.Polo)
         .Select(g => g.Item).ToArray();
@@ -169,7 +171,7 @@ public static class LootTables
         [FurnitureType.ShopCounter] = new(0.10f, 1, 3, new[] { P(Food, 50), P(Water, 30), P(Sweets, 20) }, 0.90f, 20, 150),
         [FurnitureType.Altar] = new(0.50f, 0, 0, Array.Empty<Pool>(), 0.70f, 1, 15),
         // locked (IsLocked): cracked with the dial first, and stocked whatever the building's budget
-        [FurnitureType.GunLocker] = new(0.15f, 1, 2, new[] { P(Guns, 40), P(Ammo, 60) }),
+        [FurnitureType.GunLocker] = new(0.15f, 1, 2, new[] { P(Guns, 40), P(Ammo, 60), P(Blades, 4) }),
         [FurnitureType.Safe] = new(0.10f, 1, 2, new[] { P(Gadgets, 35), P(Ammo, 20), P(Medical, 15), P(Optics, 8), P(Guns, 6) }, 0.90f, 50, 400),
         // a bank vault's: mostly money, sometimes a lot (#213); cracked with the dial, then Simon
         [FurnitureType.VaultSafe] = new(0.05f, 0, 2, new[] { P(Gadgets, 40), P(Optics, 15), P(Guns, 10), P(Ammo, 15), P(Medical, 20) }, 1.0f, 150, 2500),
@@ -688,11 +690,11 @@ public static class LootTables
 
     public static int SimonLength(int value) => Math.Clamp(4 + value / 450, 4, 14);
 
-    /// <summary>Rough worth of some stacks in francs: the cash, and 25 a piece for anything else (a shotgun more).</summary>
+    /// <summary>Rough worth of some stacks in francs: the cash, and 25 a piece for anything else (a shotgun or a sword more).</summary>
     public static int Value(IEnumerable<ItemStack> stacks) => stacks.Sum(s => s.Id switch
     {
         ItemId.Francs => s.Count,
-        ItemId.Shotgun or ItemId.SmartBinoculars or ItemId.Telescope => 300 * s.Count,
+        ItemId.Shotgun or ItemId.Sword or ItemId.SmartBinoculars or ItemId.Telescope => 300 * s.Count,
         _ => 25 * s.Count,
     });
 

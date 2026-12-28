@@ -30,7 +30,7 @@
   and shells (gun shop; both still in gun lockers), hiking pack (sport; still a very rare loot bag),
   the **Swiss army knife** (`ItemId 164`: carried anywhere in the pack, a chopped tree gives one more
   log, `Loot/Gathering`), the boutique's rare clothes (the finishes; `--shopcheck` keeps
-  `SpecialClothes` equal to `Garments.IsSpecial`). Blank CDs were left out: burning a CD downloads a
+  `SpecialClothes` equal to `Garments.IsSpecial`). The **sword** (#3339) is the gun shop's last line, all year; gun lockers hold it too. Blank CDs were left out: burning a CD downloads a
   link, and gating it on an item would change the radio's flow and `tools/radiocheck.sh`.
 - **Server** (`Loot/ShopService`, `World/Shops`): keeps only sold counts per slot
   (`ShopLedger`, `user://shops/E_N.json` as `[epoch, plan version, sold...]`; another epoch = a

@@ -491,11 +491,12 @@ public static class ItemDefs
             GarmentStyle.Alien => " From another world.",
             GarmentStyle.Alpine => " The Alpine set, from the mountains' chests.",
             GarmentStyle.Together => " Earned playing together: never found, never made.",
+            GarmentStyle.Lent => " Lent at the counter while you play: never owned.",
             _ => "",
         };
         string covers = g.CoversBottom ? " One piece: it takes the bottom slot too." : "";
         string glyph = string.Concat(g.Name.Split(' ', '-').Where(w => w.Length > 0).Take(2).Select(w => char.ToUpperInvariant(w[0])));
-        float value = g.Style switch { GarmentStyle.Special => 300f, GarmentStyle.Basic => 20f, _ => 45f };
+        float value = g.Style switch { GarmentStyle.Special => 300f, GarmentStyle.Basic or GarmentStyle.Lent => 20f, _ => 45f };
         // a finish's tint is what it looks like at a glance, not its plain base colour
         var tint = g.Finish switch
         {

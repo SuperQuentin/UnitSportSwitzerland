@@ -38,6 +38,7 @@ public static class ChestLoot
     public static readonly ItemId[] Cosmetics =
     {
         ItemId.Sennenkaeppi, ItemId.EdelweissShirt, ItemId.GuideHat, ItemId.GuideBreeches, ItemId.CrossBandana, ItemId.AlpineSocks, ItemId.AlpineGloves,
+        ItemId.Schwingerhosen,   // the wrestler's jute over-trousers (#1269, #3339)
     };
 
     /// <summary>The adventure gadgets (rewards plan 8).</summary>

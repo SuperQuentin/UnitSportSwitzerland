@@ -73,6 +73,8 @@ public static class LootChanceCheck
             (BuildingKind.Agricultural, FurnitureType.Crate, RoomType.Barn, ItemId.Firewood),
             (BuildingKind.House, FurnitureType.GunLocker, null, ItemId.Shotgun),
             (BuildingKind.House, FurnitureType.GunLocker, null, ItemId.Shells),
+            (BuildingKind.House, FurnitureType.GunLocker, null, ItemId.Sword),
+            (BuildingKind.House, FurnitureType.Wardrobe, null, ItemId.BowlingShoes),   // 0: lent, never owned (#3339)
             (BuildingKind.Commercial, FurnitureType.Safe, null, ItemId.Francs),
             (BuildingKind.Commercial, FurnitureType.Safe, null, ItemId.Electronics),
             // a building site's office (#822): tools in the lockers and the tool chest, clothes in

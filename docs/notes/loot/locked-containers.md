@@ -1,6 +1,6 @@
 # Gun lockers and safes (#165)
 
-- **What**: `FurnitureType.GunLocker` (0.6x0.45x1.8, shotgun 40 / shells 60, rolls 1-2, 15% empty) and `Safe`
+- **What**: `FurnitureType.GunLocker` (0.6x0.45x1.8, shotgun 40 / shells 60 / sword 4 (#3339), rolls 1-2, 15% empty) and `Safe`
   (0.6x0.6x0.85, gadgets/shells/medical/smart binoculars/shotgun + 90% 50-400 CHF). Shotguns and shells
   (category Gear) are in `Tiers` only so these pools can draw them; no category pool picks them up. Shells come
   as a box of 4-12. Always fully stocked (`AbundanceFor`).

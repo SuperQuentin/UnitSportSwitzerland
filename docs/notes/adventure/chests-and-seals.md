@@ -15,7 +15,7 @@
   item, pity)` is the published odds at the player's pity now (the Collection tab's Odds page); the reveal card points
   there. Tier 0 compares them with 200k rolls (within 2 points).
 - Materials are the build and workbench ones; the cosmetics are the **Alpine set** (`GarmentStyle.Alpine`: Sennenkäppi,
-  edelweiss shirt, the mountain guide's hat, breeches, the Swiss-cross bandana, knee socks, gloves; two new shapes,
+  edelweiss shirt, the mountain guide's hat, breeches, the Swiss-cross bandana, knee socks, gloves, the Schwingerhosen (#3339); two new shapes,
   `FeltHat` and `Bandana`), never in a wardrobe pool; the gadgets are the detector, the bottled gust and the travel flag.
 - **Duplicates**: a cosmetic in `ChestsProgress.Owned` becomes 5 Bergkristall ("already yours"). The pity resets on a
   cosmetic (`PityAfter`).

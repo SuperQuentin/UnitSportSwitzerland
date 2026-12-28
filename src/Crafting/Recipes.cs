@@ -173,7 +173,7 @@ public static class Recipes
     /// </summary>
     public static readonly HashSet<ItemId> NeverCrafted = new HashSet<ItemId>
     {
-        ItemId.Shotgun, ItemId.Shells, ItemId.Pistol, ItemId.Rifle, ItemId.HuntingRifle, ItemId.Knife,   // and every Fass 90 (below)
+        ItemId.Shotgun, ItemId.Shells, ItemId.Pistol, ItemId.Rifle, ItemId.HuntingRifle, ItemId.Knife, ItemId.Sword,   // and every Fass 90 (below)
         ItemId.Ammo9mm, ItemId.Ammo75, ItemId.ArmorVest, ItemId.FlareGun,
         ItemId.Camera, ItemId.HikingPack, ItemId.Francs, ItemId.Photo,
         ItemId.Candy, ItemId.Pumpkin, ItemId.Biberli, ItemId.Mandarin,
