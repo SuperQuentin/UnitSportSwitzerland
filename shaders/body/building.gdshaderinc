@@ -95,7 +95,7 @@ varying vec2 facade_in;   // x = metres along the facade, y = storey coordinate 
 varying float base_drop;  // a plain wall's, a dressed base's, a semi-basement wall's (#2777): metres the ground lies under the floor here (under 0: over it), -100 not known
 varying float storey_count; // whole storeys in the wall; grid stops below this
 varying vec4 wall_frame; // xy = the wall's horizontal tangent (x, z), z = storey height in metres (the mesh's own frame);
-                         // w = its building's night windows (#3284, CUSTOM1: the use whole, the building's seed in the fraction; 0 the old rule)
+                         // w = its building's night windows (#3284, CUSTOM3: the use whole, the building's seed in the fraction; 0 the old rule)
 // wall_frame's direction in world space (#1799): the wall's tangent, a pitched roof's up-slope, a solar roof's across
 // direction, turned by MODEL_MATRIX. A building mesh is built in its tile's frame, and an earth leaf's stand-in node is
 // turned in the world (far from Switzerland by a lot): read as a world direction, the fake rooms behind the glass and
@@ -1640,7 +1640,7 @@ void vertex() {
     PATTERN_VERTEX
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     facade_in = UV;
-    wall_frame = vec4(CUSTOM0.xyz, CUSTOM1.x);
+    wall_frame = vec4(CUSTOM0.xyz, CUSTOM3.x);
     roof_kind = CUSTOM0.w;
     // a dressed town wall's w is minus (its dress x 1000 + its run's length), #2459
     float rw = max(-CUSTOM0.w, 0.0);

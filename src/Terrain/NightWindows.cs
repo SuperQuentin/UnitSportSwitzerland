@@ -5,7 +5,7 @@ namespace UnitSport.Terrain;
 
 /// <summary>
 /// Which windows are lit at night (#3284, docs/notes/terrain/night-windows.md): a building's use and a seed of its own ride to the
-/// facade shader in the mesh's CUSTOM1 (<see cref="Code"/>); the shader's <c>night_share</c> (shaders/body/building.gdshaderinc)
+/// facade shader in the mesh's CUSTOM3 (<see cref="Code"/>); the shader's <c>night_share</c> (shaders/body/building.gdshaderinc)
 /// gives the share of its windows lit at full night by the hour on the world clock (<c>world_clock</c>, the same on every peer).
 /// <see cref="Share"/> is its twin on the CPU, for the tests and the skyline's average: keep the two alike.
 /// </summary>

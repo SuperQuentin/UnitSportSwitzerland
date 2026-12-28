@@ -220,12 +220,13 @@ public partial class ChunkNode : Node3D
         arrays[(int)Mesh.ArrayType.TexUV] = data.Uvs;
         arrays[(int)Mesh.ArrayType.TexUV2] = data.Uv2s;
         arrays[(int)Mesh.ArrayType.Custom0] = data.Frames;
-        // each building's use and seed for its night windows (#3284): absent, the shader reads 0, the old rule
+        // each building's use and seed for its night windows (#3284), in CUSTOM3: an Earth leaf's ground pattern takes CUSTOM1 and
+        // CUSTOM2 (LeafPattern); absent, the shader reads 0, the old rule
         var format = (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift);
         if (data.Uses != null)
         {
-            arrays[(int)Mesh.ArrayType.Custom1] = data.Uses;
-            format |= (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift);
+            arrays[(int)Mesh.ArrayType.Custom3] = data.Uses;
+            format |= (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RFloat << (int)Mesh.ArrayFormat.FormatCustom3Shift);
         }
         return Finish(arrays, material, format | (pattern?.Into(arrays) ?? 0));
     }

@@ -4,7 +4,7 @@ Which facade windows are lit at night, and in what light. Street life (#2250), f
 
 ## The rule
 
-- **Data.** Each building's use and seed reach the facade shader in the building mesh's **CUSTOM1** (`MeshData.Uses`, one float per vertex: `NightWindows.Code`, the use whole and the seed in the fraction). In the shader it rides in `wall_frame.w`, so it needs no new varying (the Realistic build is at 32). Filled by `BuildingMeshBuilder.Build`, `BuildProxies` and `BuildingOcclusion.SplitByCell`; a mesh without it reads 0, the old rule.
+- **Data.** Each building's use and seed reach the facade shader in the building mesh's **CUSTOM3** (not CUSTOM1: an Earth leaf's ground pattern, `LeafPattern.Into`, writes CUSTOM1 and CUSTOM2 on the same surface, and a code there read as the pattern's data showed as white speckle in every lit window) (`MeshData.Uses`, one float per vertex: `NightWindows.Code`, the use whole and the seed in the fraction). In the shader it rides in `wall_frame.w`, so it needs no new varying (the Realistic build is at 32). Filled by `BuildingMeshBuilder.Build`, `BuildProxies` and `BuildingOcclusion.SplitByCell`; a mesh without it reads 0, the old rule.
 - **Use** (`NightWindows.Of`):
   - House, Apartment and Other (no register match) are homes.
   - Commercial is a shop: a shop window on the ground floor, the storeys above homes or offices by the seed. A large office look (`LargeLook.Offices`/`GlassOffices`) makes the whole building offices.

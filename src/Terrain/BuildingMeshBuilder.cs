@@ -25,7 +25,7 @@ public static partial class BuildingMeshBuilder
     public sealed record MeshData(Vector3[] Vertices, Color[] Colors, Vector2[] Uvs, Vector2[] Uv2s, float[] Frames)
     {
         /// <summary>
-        /// Each vertex's building's use and seed for its night windows (#3284, <see cref="NightWindows.Code"/>), CUSTOM1; null: the
+        /// Each vertex's building's use and seed for its night windows (#3284, <see cref="NightWindows.Code"/>), CUSTOM3; null: the
         /// shader's old rule throughout.
         /// </summary>
         public float[]? Uses { get; init; }
