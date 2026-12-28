@@ -12,7 +12,10 @@
 2388.8	Aircraft / Space shuttle, re-entry
 38.4	Aircraft / UFO
 96.1	Aircraft / UFO, flying (legs up, beam on, shortened)
-3523.4	Airport / Airport staff at their posts
+3195.6	Airport / Airport staff at their posts
+15439.3	Airport / Apron bus with a flight's people
+1893.4	Airport / Cabin crew
+1425.9	Airport / Cabin passengers in their seats
 107.1	Airport / Driven: crash tender's water
 163.1	Airport / Driven: plough's blade down
 476	Airport / Pushing a trolley
@@ -30,15 +33,26 @@
 1706.5	Airport / Ramp crew: Work
 1788.9	Airport / Ramp crew: with a trolley
 7155.4	Airport / Ramp: a stand at work
-3123.5	Airport / Ramp: a stand before pushback
+1698.8	Airport / Ramp: a stand before pushback
 5708.3	Airport / Ramp: a stand with a bridge at work
-3190.6	Airport / Ramp: a stand, chocks on
-3156.3	Airport / Ramp: a stand, waiting for the aircraft
-7813.4	Airport / Ramp: a wide aircraft's stand at work
+1765.8	Airport / Ramp: a stand, chocks on
+1731.5	Airport / Ramp: a stand, waiting for the aircraft
+6388.6	Airport / Ramp: a wide aircraft's stand at work
 458.3	Airport / Rolling a case
 476	Airport / Rolling a case, walking
 3610.9	Airport / Travellers waiting
 4591	Airport / Travellers walking
+55.7	Airport fleet / A319 Airbus A319, at its stairs
+55.7	Airport fleet / A321 Airbus A321, at its stairs
+55.7	Airport fleet / A333 Airbus A330-300, at its stairs
+55.7	Airport fleet / A343 Airbus A340-300, at its stairs
+55.7	Airport fleet / A359 Airbus A350-900, at its stairs
+55.7	Airport fleet / A388 Airbus A380-800, at its stairs
+55.7	Airport fleet / B763 Boeing 767-300ER, at its stairs
+55.7	Airport fleet / B77W Boeing 777-300ER, at its stairs
+55.7	Airport fleet / BCS3 Airbus A220-300, at its stairs
+55.7	Airport fleet / E195 Embraer 195, at its stairs
+55.7	Airport fleet / E295 Embraer 195-E2, at its stairs
 382.9	Aura / Move - Arms crossed
 96.1	Aura / Move - Cut the rope
 115.2	Aura / Move - Dab

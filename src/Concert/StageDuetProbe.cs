@@ -185,6 +185,30 @@ public partial class StageDuetProbe : Node
         public int Following, Canon, CanonLeadLate, Still, Walking, NoStep;
         public float OffPlan, Turned;
         public Vector3? LeadWas, PlayerWas;
+        // the lead's free arm in the walking cells: frames, frames with the hand over the shoulder, the longest it stayed put (beats)
+        public int ArmFrames, ArmUp;
+        public float ArmHeld;
+        public Vector3? HandAt;
+        public double HandSince;
+    }
+
+    private void FreeArm(Walked w, ConcertPerformers artists, Avatar.SkinnedFigure lead)
+    {
+        double beat = artists.DuetBeat;
+        var move = artists.LeadDrawn?.Move;
+        if (artists.Choreography?.Travels((long)(beat / StageDuet.Cell)) != true
+            || move != Avatar.HumanMeshBuilder.StageMoveIndex(StageMove.StepTouch) && move != Avatar.HumanMeshBuilder.StageMoveIndex(StageMove.Grapevine))
+        {
+            w.HandAt = null;
+            return;
+        }
+        // the rig's right: the hand without the microphone, and its shoulder
+        var hand = lead.BoneAt(Avatar.HumanMeshBuilder.BoneHandR);
+        var shoulder = lead.BoneAt(Avatar.HumanMeshBuilder.BoneHandR - 3);
+        w.ArmFrames++;
+        if (hand.Y > shoulder.Y) w.ArmUp++;
+        if (w.HandAt is not { } was || was.DistanceTo(hand - shoulder) > 0.08f) (w.HandAt, w.HandSince) = (hand - shoulder, beat);
+        else w.ArmHeld = MathF.Max(w.ArmHeld, (float)(beat - w.HandSince));
     }
 
     private void Walk(Walked w, ConcertPerformers artists, Avatar.SkinnedFigure lead, Avatar.SkinnedFigure mine, double held, double beat)
@@ -214,6 +238,7 @@ public partial class StageDuetProbe : Node
             var ankle = f.GlobalTransform * f.BoneAt(i % 2 == 0 ? Avatar.HumanMeshBuilder.BoneFootL : Avatar.HumanMeshBuilder.BoneFootR);
             w.Feet[i].Step(ankle, ankle.Y - f.GlobalPosition.Y, walking);
         }
+        FreeArm(w, artists, lead);
         if (artists.Following)
         {
             w.Following++;
@@ -243,6 +268,14 @@ public partial class StageDuetProbe : Node
     }
 
     private static float Beats(in Avatar.DanceParams d) => (d.Bar + d.BarPhase) * 4f;
+
+    /// <summary>How far, in beats, the two are apart beyond their planned canon (#3058).</summary>
+    internal static float OffCanon(ConcertPerformers artists, in Avatar.DanceParams mine, in Avatar.DanceParams theirs)
+    {
+        double on = artists.DuetBeat;
+        float lag = artists.Pairing is { } canon ? canon.Lead.LagAt(on + canon.Offset) - canon.Other.LagAt(on + canon.Offset) : 0f;
+        return MathF.Abs(Beats(mine) - Beats(theirs) - lag);
+    }
 
     /// <summary>The two walking over to their spots (#3058): when each gets there, how near they come, and that the lead neither turns back nor is re-placed.</summary>
     private sealed class Approach
@@ -450,6 +483,7 @@ public partial class StageDuetProbe : Node
         int same = 0, joined = 0, inZone = 0;
         int frames = 0;
         ulong stepped = Time.GetTicksMsec();
+        double beatBefore = artists.DuetBeat;
         float worstPhase = 0f, worstStep = 0f, stepFrame = 0f, frameBefore = 0f, arrivedAt = -1f, dz = 9f;
         void Step(float moved)
         {
@@ -459,7 +493,11 @@ public partial class StageDuetProbe : Node
             // the figure is placed at a frame's start and read at its end, so the walk of a long frame shows in the next one, a short one:
             // what counts is how far past a brisk walk over the two they are
             float past = moved - 2f * (real + frameBefore);
+            float was = frameBefore;
+            double song = artists.DuetBeat - beatBefore;
+            beatBefore = artists.DuetBeat;
             frameBefore = real;
+            if (past > 0.3f) Log($"the lead moved {F(moved)} m in a frame of {F(real)} s after one of {F(was)} s, the song {F((float)song)} beats on, at beat {F((float)artists.DuetBeat)}, partner {artists.Partner != 0}, speed {F(artists.LeadState.Speed)}");
             if (past > worstStep) (worstStep, stepFrame) = (past, real);
         }
         Vector3 last = figure.Position;
@@ -492,9 +530,7 @@ public partial class StageDuetProbe : Node
             {
                 frames++;
                 // apart by their canon's beats and nothing else
-                double on = artists.DuetBeat;
-                float lag = artists.Pairing is { } canon ? canon.Lead.LagAt(on + canon.Offset) - canon.Other.LagAt(on + canon.Offset) : 0f;
-                float off = MathF.Abs(Beats(mine) - Beats(theirs) - lag);
+                float off = OffCanon(artists, mine, theirs);
                 worstPhase = MathF.Max(worstPhase, off);
                 if (mine.Move == theirs.Move && off < 0.01f) same++;
             }
@@ -589,6 +625,8 @@ public partial class StageDuetProbe : Node
             Log($"canon: {walked.Canon} frames out of step ({walked.CanonLeadLate} with the lead the late one), up to {F(walked.WorstLag)} beats");
             if (!desk)
             {
+                Check(walked.ArmFrames > 100 && walked.ArmUp >= walked.ArmFrames / 4 && walked.ArmHeld <= 2.5f,
+                    $"walking, the lead's free arm dances: over the shoulder in {Share(walked.ArmUp, walked.ArmFrames)}, still {F(walked.ArmHeld)} beats at most");
                 Check(walked.Lead > 2f && walked.Player > 2f, $"the two travel the stage (lead {F(walked.Lead)} m, player {F(walked.Player)} m)");
                 Check(walked.Closest >= 1.1f, $"never on top of each other ({F(walked.Closest)} m)");
                 Check(walked.Still > 10 && walked.StillPlayer < 0.2f && walked.StillLead < 0.05f, $"both stand through the glances and the drop ({walked.Still} frames, player {F(walked.StillPlayer)} m/s, lead {F(walked.StillLead)} m/s)");

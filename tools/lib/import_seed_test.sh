@@ -29,6 +29,22 @@ echo ids > .godot/uid_cache.bin
 ok "all copied" "$(seed "$D/w1")" 0
 ok "the same files" "$(diff -r .godot "$D/w1/.godot" && echo same)" same
 
+# one file for both on a drive (#3189), the note apart; what Godot renames over one leaves the other as it was
+kept() { stat -c %h "$1"/.godot/imported/a.png-*."$2"; }
+ok "a result is shared, its note is not" "$(kept . ctex) $(kept . md5)" "2 1"
+f=$(cd "$D/w1" && ls .godot/imported/a.png-*.ctex); cp "$D/w1/$f" "$D/w1/$f.own"; mv "$D/w1/$f.own" "$D/w1/$f"
+ok "a new file here" "$(kept . ctex) $(cat "$f")" "1 made of a"
+share() { SHARE_QUIET=${1:-0} "$py" "$here/import_seed.py" --share . | sed 's/.* \([0-9]*\) files.*/\1/'; }
+big() { head -c 70000 /dev/zero | tr '\0' "$1"; }   # smaller ones are not worth a link
+for w in . "$D/w1"; do big x > "$w/$f"; printf 'source_md5="s"\ndest_md5="%s"\n' "$(big x | md5sum | cut -d' ' -f1)" > "$w/${f%.ctex}.md5"; done
+ok "--share: a worktree importing just now is left alone" "$(share 300) $(kept . ctex)" "0 1"
+ok "--share: identical ones become one" "$(share) $(kept . ctex)" "1 2"
+ok "and nothing is left to share" "$(share)" 0
+big y > "$D/w1/$f.own"; mv "$D/w1/$f.own" "$D/w1/$f"; printf 'source_md5="s"\ndest_md5="%s"\n' "$(big y | md5sum | cut -d' ' -f1)" > "$D/w1/${f%.ctex}.md5"
+ok "--share: another result of the same size stays" "$(share) $(head -c 1 "$f")$(head -c 1 "$D/w1/$f")" "0 xy"
+echo "made of a" > "$f"; printf 'source_md5="%s"\ndest_md5="x"\n' "$(md5sum < assets/a.png | cut -d' ' -f1)" > "${f%.ctex}.md5"
+rm -rf "$D/w1/.godot"; seed "$D/w1" > /dev/null
+
 # w2 holds a as the stub of a Git LFS file, and other settings for b
 printf 'version https://git-lfs.github.com/spec/v1\noid sha256:%s\nsize 9\n' "$(sha256sum < assets/a.png | cut -d' ' -f1)" > "$D/w2/assets/a.png"
 echo 'mipmaps=true' >> "$D/w2/assets/b.png.import"

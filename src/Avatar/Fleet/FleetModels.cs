@@ -50,6 +50,21 @@ public static class FleetModels
         return false;
     }
 
+    private static readonly Dictionary<(string Type, string Scheme), Task> Stairs = new();
+
+    /// <summary>Whether the stairs that stand at a type are meshed (#3154); if not, they are on their way.</summary>
+    public static bool StairsReady(AircraftType type, AirlineScheme scheme)
+    {
+        if (Stairs.TryGetValue((type.Code, scheme.Code), out var made)) return made.IsCompleted;
+        FleetMeshBuilder.Prepare();
+        Stairs[(type.Code, scheme.Code)] = TerminalBuilding.Aside(() =>
+        {
+            using var gate = Core.RenderGate.Hold();
+            return FleetMeshBuilder.BoardingMeshes(type, scheme);
+        });
+        return false;
+    }
+
     private static AirlinerRig Make(AircraftType type, AirlineScheme scheme)
     {
         using var gate = Core.RenderGate.Hold();
@@ -69,6 +84,7 @@ public static class FleetModels
     public static void Forget(AircraftType type, AirlineScheme scheme)
     {
         Fars.Remove((type.Code, scheme.Code));
+        Stairs.Remove((type.Code, scheme.Code));
         if (!Next.Remove((type.Code, scheme.Code), out var next)) { FleetMeshBuilder.Forget(type, scheme); return; }
         next.ContinueWith(made =>
         {

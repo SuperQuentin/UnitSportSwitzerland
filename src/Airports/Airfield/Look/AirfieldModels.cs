@@ -255,7 +255,7 @@ public static class AirfieldModels
                 float x = size.X * (i == 0 ? -0.24f : 0.24f);
                 b.Box(new(x, 0.38f, -0.16f), new(0.18f, 0.05f, 0.14f), Dark);
                 b.Box(new(x, 0.55f, -0.18f), new(0.56f, 0.34f, 0.05f), Dark, floor: true);
-                b.Quad(new(x - 0.25f, 0.41f, -0.152f), new(x + 0.25f, 0.41f, -0.152f), new(x + 0.25f, 0.69f, -0.152f), new(x - 0.25f, 0.69f, -0.152f), n % 3 == 0 ? strips : radar);
+                b.Quad(new(x - 0.25f, 0.41f, -0.145f), new(x + 0.25f, 0.41f, -0.145f), new(x + 0.25f, 0.69f, -0.145f), new(x - 0.25f, 0.69f, -0.145f), n % 3 == 0 ? strips : radar);
                 b.Box(new(x, 0.37f, 0.10f), new(0.40f, 0.02f, 0.14f), Dark);
             }
             // a microphone on its stalk
@@ -286,7 +286,7 @@ public static class AirfieldModels
         b.Box(new(0, 1.02f, -0.11f), new(1.06f, 2.04f, 0.08f), Paint(0.18f, 0.32f, 0.46f), floor: true);
         b.Box(new(-0.38f, 1.02f, -0.18f), new(0.05f, 0.24f, 0.06f), Steel, floor: true);
         b.Box(new(0, 2.32f, -0.13f), new(1.3f, 0.34f, 0.04f), Paint(0.05f, 0.05f, 0.05f), floor: true);
-        b.Text("TOWER", new(0, 2.22f, -0.156f), 0.2f, 0.032f, Paint(1f, 0.80f, 0.05f, 0.4f));
+        b.Text("TOWER", new(0, 2.22f, -0.16f), 0.2f, 0.032f, Paint(1f, 0.80f, 0.05f, 0.4f));
         b.Box(new(0, 2.66f, -0.45f), new(1.7f, 0.08f, 0.8f), RoofGrey, floor: true);
     }
 

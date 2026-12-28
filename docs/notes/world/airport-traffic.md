@@ -41,8 +41,12 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   taken, damaged or put to sleep.
 - Without a body it is still solid (`Solids`) near a player. Players, bots and vehicles near its way stop it (`Obstacles`): below.
 - **What it looks like** is on its card (`AircraftCard`: flown ICAO type, airline scheme code, callsign) and `AircraftDress` makes of it
-  the type or its nearest relative and the airline's colours. Types with stairs in their door open it on any stand; the other closed types
-  keep their doors shut and get no stairs. Turboprops have their own engine sound.
+  the type or its nearest relative and the airline's colours. Types with stairs in their door open it on any stand. Turboprops have their own engine sound.
+- **Stairs where no bridge reaches** (#3154): `FrontDoor` opens with `DoorsOpen` on a remote stand, and on any other whose bridge there is none of or cannot reach this type,
+  unless that bridge waits just where the stairs would stand (`SiteBridges.RoomForStairs`: small aircraft on Zurich's wide stands). At a body they are vehicles
+  (`AirTrafficHost.Stairs`). At a closed type each peer draws them from the aircraft's own look (`AirTraffic.Stairs.cs`, `FleetMeshBuilder.Boarding`: two meshes, nothing
+  sent), at its first and its last left door (`RampLayout.StairsDoors`), with the boxes of the driven airstairs' deck on the aircraft's solid body. They never
+  come down on a player nor go from under one while the aircraft stands. Its doors are drawn open on a dark cabin; one cannot go in.
 - **Stop bars** (`world/airfield-look`): `TrafficLook.Leave` says it may pass the runway's holding position ahead; each peer puts out
   the bar in front of it (`AirfieldMap.BarAhead`) and lights it again behind.
 - The parked aircraft of `AirportStands` leave the stands to the flights, all but the heavy, military and space ones and one A320. Of those, one in the way of a stand

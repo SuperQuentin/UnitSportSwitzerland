@@ -341,7 +341,7 @@ public sealed class CrowdPlaces
         foreach (var s in servers)
         {
             var front = s.Way[0];
-            var q = queues.Where(q => q.A.Zone == s.Anchor.Zone && Math.Abs(q.A.Frame.In(front.At).X) < q.A.W / 2 + 3 && q.A.Frame.In(front.At).Y > 0)
+            var q = queues.Where(q => q.A.Zone == s.Anchor.Zone && Math.Abs(q.A.Frame.In(front.At).X) < q.A.W / 2 + 3 && q.A.Frame.In(front.At).Y is var y && y > 0 && y < q.A.D / 2 + 4)   // (not the other side of an island)
                 .OrderBy(q => Math.Max(0, Math.Abs(q.A.Frame.In(front.At).X) - q.A.W / 2)).ThenBy(q => q.I).FirstOrDefault();
             if (q.A == null)
             {
