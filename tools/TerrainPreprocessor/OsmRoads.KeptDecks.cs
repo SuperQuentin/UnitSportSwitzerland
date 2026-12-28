@@ -17,8 +17,17 @@ public static partial class OsmRoads
     /// <summary>A deck whose ground lies less than this under it was kept by the DTM (an open span has metres of gap).</summary>
     public const double KeptGap = 1.5;
 
-    /// <summary>The window runs this far past the deck's edge either side, along the lower line, to its own ground.</summary>
-    public const double KeptMargin = 15;
+    /// <summary>The window runs at least this far past the deck's edge either side, along the lower line.</summary>
+    public const double KeptMargin = 5;
+
+    /// <summary>
+    /// And on to where the lower line's ground bottoms out within this many metres past the deck's edge: HRDEM keeps more than
+    /// the deck (at Sarnia Rd the track's own level is 40-70 m out, the ground under 1 m below the deck 36 m out).
+    /// </summary>
+    public const double KeptReach = 100;
+
+    /// <summary>A window's end is the nearest point whose ground lies within this of the lowest along its reach.</summary>
+    public const double KeptBottom = 0.3;
 
     /// <summary>The lowered line must clear the deck by this much, or it is a low structure (a culvert), and is left alone.</summary>
     public const double KeptMinClearance = 3;
@@ -55,13 +64,14 @@ public static partial class OsmRoads
             {
                 if (dx0 > maxX || dx1 < minX || dy0 > maxY || dy1 < minY) continue;
                 if (deck.P.Attr.Layer <= low.P.Attr.Layer) continue;   // over it in OSM, or no crossing at all
+                if (Touches(low.P, deck.P)) continue;   // the deck's own approach, or a line that joins it
                 if (Crossing(low, deck) is not { } c) continue;
                 if (space.Ground.Sample(c.X, c.Y) is not { } g || c.DeckZ - g > KeptGap) continue;   // the DTM has the gap: nothing to do
                 double half = (deck.P.Width * 0.5) / Math.Max(c.Sin, 0.3) + KeptMargin;
-                double from = Math.Max(0, c.Along - half), to = Math.Min(low.Along[^1], c.Along + half);
-                var (ax, ay) = At(low, from);
-                var (bx, by) = At(low, to);
-                if (to - from < 1 || space.Ground.Sample(ax, ay) is not { } ga || space.Ground.Sample(bx, by) is not { } gb) continue;
+                if (Bottom(low, c.Along, half, -1, space) is not { } a || Bottom(low, c.Along, half, 1, space) is not { } b) continue;
+                var (from, ga) = a;
+                var (to, gb) = b;
+                if (to - from < 1) continue;
                 double line = ga + (gb - ga) * (c.Along - from) / (to - from) + EndLift;
                 double clearance = c.DeckZ - line, grade = Math.Abs(gb - ga) / (to - from);
                 bool ok = clearance >= KeptMinClearance && grade < KeptMaxGrade;
@@ -76,6 +86,38 @@ public static partial class OsmRoads
             if (found != null) result[k] = Merge(found);
         }
         return result;
+    }
+
+    /// <summary>Whether two parts share a node (an approach meets its deck; a crossing under it shares none).</summary>
+    private static bool Touches(Part a, Part b)
+    {
+        foreach (long r in a.Refs)
+            if (Array.IndexOf(b.Refs, r) >= 0) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// A window's end on one side (<paramref name="dir"/> -1 back, 1 on): from <paramref name="half"/> metres from the crossing
+    /// out to <see cref="KeptReach"/> more, every 2 m, the nearest point whose ground lies within <see cref="KeptBottom"/> of the
+    /// lowest; its metres along the line and its ground. Null where the ground is unknown there.
+    /// </summary>
+    private static (double Along, double Ground)? Bottom<TTile>(Planar low, double along, double half, int dir, IRoadSpace<TTile> space)
+        where TTile : struct, IEquatable<TTile>
+    {
+        double end = low.Along[^1];
+        var samples = new List<(double M, double G)>();
+        for (double d = half; d <= half + KeptReach; d += 2)
+        {
+            double m = Math.Clamp(along + dir * d, 0, end);
+            var (x, y) = At(low, m);
+            if (space.Ground.Sample(x, y) is { } g) samples.Add((m, g));
+            if (m <= 0 || m >= end) break;
+        }
+        if (samples.Count == 0) return null;
+        double lowest = samples.Min(s => s.G);
+        foreach (var s in samples)
+            if (s.G <= lowest + KeptBottom) return (s.M, s.G);
+        return null;
     }
 
     /// <summary>Windows that overlap become one, from the first's start to the last's end, on the ground there.</summary>
