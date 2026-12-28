@@ -49,10 +49,14 @@ tools/build-london.sh OUT [FROM=<stage>] [TO=<stage>]   every cube stage, MapSet
 tools/publish-region.sh OUT LEAF_ROOT london [--dry-run]
 ```
 
-- `build-london.sh`: heights (HRDEM DTM), profiles (Ontario boundary), roads (OSM), buildings (ODB + OSM + DSM), network
-  (P5a's junction control), cover (OLC + OSM + OHN), water, paving (`--cube-cover-network`), trees (DSM canopy), fields
-  (ACI), P7a's living (`--cube-living`: names, venues, shops), counts (`--cube-counts`: the city's and MTO's AADT) and
-  gtfs (`--cube-gtfs`: LTC's buses), airports (`--airport-sites`, `world/airports`) and `--cube-check-only`. Sources under
+- `build-london.sh`: heights (HRDEM DTM), profiles (Ontario boundary), roads (OSM), buildings (ODB + OSM + DSM), gtfs
+  (`--cube-gtfs`: LTC's buses), network (P5a's junction control), cover (OLC + OSM + OHN), water, paving
+  (`--cube-cover-network`), trees (DSM canopy), fields (ACI), P7a's living (`--cube-living`: names, venues, shops), counts
+  (`--cube-counts`: the city's and MTO's AADT), airports (`--airport-sites`, `world/airports`) and `--cube-check-only`.
+  **gtfs comes before network** (#3178): the network reads `transit_lines.json` for the stops' totems, benches, shelters
+  and bins; with gtfs after it, every fresh build (#2600's, 98f1c963a's) had no bus stop at all. The network log says
+  `cube network: bus stops N totems`, warns when the region has no `transit_lines.json`, and the script fails on 0
+  totems when the file has lines. Sources under
   `E:/UnitSportSwitzerland/data/ontario` (each overridable by environment); the preprocessor is built into `OUT.bin`, the
   logs in `OUT.logs`, the temp in `OUT_temp`.
 - **The box** reaches the airport, YXU, since #2580 (42.9243,-81.311,43.065,-81.115; before 42.925,-81.31,43.035,-81.19): its leaves share a level-9
