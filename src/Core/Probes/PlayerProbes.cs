@@ -126,6 +126,7 @@ internal static class PlayerProbes
         if (Airports.Radio.AirRadioCheck.Role is { } radioRole and not "server") w.Add(new Airports.Radio.AirRadioCheck(radioRole, w.Player));
         if (Airports.Airfield.AirfieldCheck.Requested) w.Add(new Airports.Airfield.AirfieldCheck(w.Player, () => w.Ground));
         if (World.AirportSitesCheck.Requested) w.Add(new World.AirportSitesCheck());   // #2580
+        if (World.MapNoticeCheck.Requested) w.Add(new World.MapNoticeCheck());   // #3187
     }
 
     /// <summary>The probes that use the items.</summary>
