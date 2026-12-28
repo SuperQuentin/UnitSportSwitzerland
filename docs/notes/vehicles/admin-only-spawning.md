@@ -13,6 +13,8 @@
   whatever state any peer sent. Refused there, the riders are put off and nobody gets the vehicle; granted, the next
   host is on the book (`HandDriving`). On a disconnect `ServerWorld` calls `PassengerService.PeerLeft` before
   `ReportDisconnect`, which forgets who was an admin.
+- **A driver who drops out alone leaves the vehicle where it was** (#3226, `VehicleManager.StaysBehind`), as if parked, where the containers keep
+  vehicles: one on the book only, so nothing conjured; not a train, nor an aircraft over 3 m up. Under the name it had (`VehicleLedger.NameOf`).
 - **What a client asks for must be near it** (#2677, `Net/ServerReach`): claims, drops, pick-ups and door crossings,
   measured between `GlobalPos` (regions, other bodies), the client's own reach + 5 m + one second of its speed and its
   carrier's (`FootPlayer.CarriedSpeed`). A claim is measured to a sphere round the whole vehicle. Refusals are logged
