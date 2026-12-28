@@ -91,11 +91,23 @@ public static class FloorLift
             _blend = blend;
             _clearance = clearance;
             Size = grid.Size;
-            int n = blend?.Cells.Length ?? 0;
-            _cells = n > 0 ? (int[])blend!.Cells.Clone() : [];
-            _index = new int[n];
-            for (int k = 0; k < n; k++) _index[k] = k;
-            Array.Sort(_cells, _index);
+            var sorted = blend != null ? Sorted.GetValue(blend, SortCells) : null;
+            _cells = sorted?.Item1 ?? [];
+            _index = sorted?.Item2 ?? [];
+        }
+
+        // a blend's cells sorted for the lookups, once while it is held (#3238): the floor lift and the buildings' ground lines
+        // walk the same blend, and sorting 10^5 cells cost each of them tens of ms
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TerrainMeshBuilder.RoadBlend, Tuple<int[], int[]>> Sorted = new();
+
+        private static Tuple<int[], int[]> SortCells(TerrainMeshBuilder.RoadBlend blend)
+        {
+            int n = blend.Cells.Length;
+            var cells = (int[])blend.Cells.Clone();
+            var index = new int[n];
+            for (int k = 0; k < n; k++) index[k] = k;
+            Array.Sort(cells, index);
+            return Tuple.Create(cells, index);
         }
 
         /// <summary>The walked height at a vertex (column, row).</summary>

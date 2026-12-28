@@ -48,6 +48,18 @@ stays base:
   carry storeys down; every one leaves out what the ground covers (below). `--no-storeyfoot` and `--no-carry` turn it off. Interpolated along the wall the
   fraction is the ground's line and the count stays whole. A faced footing piece takes the depth along its wall's edge
   between that triangle's corners, so the two meet without a step.
+- **The ground is the walked surface** where it stands higher (#3238, `GroundLine`): a road, its pavements and a sidewalk
+  corner blended over the terrain (`FloorLift.Walk` over the tile's `SharedRoadBlend`, clearance 0, where the blend
+  reaches a vertex round the point). On Lausanne's sloping streets they stand up to 2 m over the bare terrain, and the
+  windows shortened to the terrain ended behind the pavement. `--no-walked-line` takes the terrain alone.
+- **Straight between a wall triangle's ends, raised over every bump** (#3238, `SpanOf`): the shader interpolates the line
+  between the corners, so a road's camber or a pavement between two corners stood over it and covered the windows there
+  (3,958 semi-basement windows in the region, Dec 28). The line is sampled every 1.2 m (`SpanStep`); where it lies over
+  5 cm (`SpanSlack`) under the ground at any sample, it is raised to the lowest straight line that clears them all,
+  keeping one end where it can. A straight line is left exactly as it was. The wall's triangle and its footing pieces
+  ask the same span. `--no-span-line` turns the raising off.
+- The road blend is computed once per road tile and shared (`TerrainMeshBuilder.SharedRoadBlend`, a weak table), its
+  cells sorted once per blend (`FloorLift.Walk`): the floor lift, the buildings' ground lines and the terrain read it.
 - The shader (`fragment`, before the style branches) splits them, takes the depth at the lower of the window column's two
   edges (its slope along u from derivatives taken outside any branch) and carries `floor((drop - 1.5) / storey)` storeys
   (`StoreyFoot.Carried`, `BaseMin`). A semi-basement wall carries the storeys under its row of semi-basement windows:
@@ -75,7 +87,11 @@ test in the shader's window grid and in `plinth_facade`):
 - a semi-basement window is shortened instead (`StoreyFoot.SemiWindowFoot`): #2423 draws it 1.5 m tall, its head under
   the floor, so where a street meets the wall a metre down its lower half always stood under the pavement. Removing every
   such window took a Geneva street front's whole row away (fs2, Dec 27); now its sill and surround stand 0.15 m over the
-  ground at both corners, and it is left out only where under 0.35 m of it would show. 0.8 m would remove most of them.
+  ground at both corners, and it is left out only where under a third of its height would show (`SemiWindowShare`,
+  #3238: a sliver over the pavement read as a slot; #2777 kept 0.35 m). 0.8 m would remove most of them.
+- **Counted** by `--barewallaudit <csv> --coveredcheck` (`BareWallAudit.CountCovered`): every opening column of the mesh,
+  its lower edge from the ground line the mesh carries (interpolated over its triangle as the shader gets it), against
+  the walked ground a metre out at both its sides; `[covered]` lines per kind and `covered.csv`.
 
 It applies where the wall knows the ground's line: plain walls, dressed bases, semi-basement walls and town plinths. Not on
 a row house (its own mesh, `BuildingMeshBuilder.Rows`), a shop front, a castle, a garage or an Ontario front.

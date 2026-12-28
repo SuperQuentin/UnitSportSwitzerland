@@ -336,11 +336,10 @@ public static partial class BuildingMeshBuilder
             float xA = front.Count, xB = front.Count;
             if ((flag == 0f || flag == DressedFootFlag || flag == DressedStoneFlag || Semi(flag)) && !CarryOff && !StoreyFootOff)
             {
-                var (u, w) = Both(ft.A, ft.B, a, c) ? (a, c) : Both(ft.A, ft.B, c, d) ? (c, d) : (d, a);
-                float du = DropOut(tile, line, b, u, run.Tangent), dw = DropOut(tile, line, b, w, run.Tangent);
-                float Along(Vector3 p) { var e = w - u; float l2 = e.LengthSquared(); return l2 > 1e-8f ? Mathf.Clamp((p - u).Dot(e) / l2, 0f, 1f) : 0f; }
-                xA = StoreyFoot.Carry(front.Count, Mathf.Lerp(du, dw, Along(ft.A)));
-                xB = StoreyFoot.Carry(front.Count, Mathf.Lerp(du, dw, Along(ft.B)));
+                // the wall triangle's own ground line (SpanOf), so the storeys it carries down meet the wall's
+                var span = SpanOf(tile, line, b, a, c, d, run.Tangent);
+                xA = StoreyFoot.Carry(front.Count, span.At(ft.A, run.Tangent));
+                xB = StoreyFoot.Carry(front.Count, span.At(ft.B, run.Tangent));
             }
             // the wall triangle's own colour, its house number in its bytes (#3091); worked out again only without the main mesh
             var wallColour = walls?.Colour(ft.Building, t) ?? front.Wall;

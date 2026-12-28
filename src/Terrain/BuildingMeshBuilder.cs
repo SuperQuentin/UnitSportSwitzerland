@@ -857,9 +857,10 @@ public static partial class BuildingMeshBuilder
                 {
                     var along = runs[t].Tangent;
                     int count = (int)triUv2.X;
-                    u2A.X = StoreyFoot.Carry(count, DropOut(tile, line, b, a, along));
-                    u2B.X = StoreyFoot.Carry(count, DropOut(tile, line, b, c, along));
-                    u2C.X = StoreyFoot.Carry(count, DropOut(tile, line, b, d, along));
+                    var span = SpanOf(tile, line, b, a, c, d, along);
+                    u2A.X = StoreyFoot.Carry(count, span.At(a, along));
+                    u2B.X = StoreyFoot.Carry(count, span.At(c, along));
+                    u2C.X = StoreyFoot.Carry(count, span.At(d, along));
                 }
                 vertices[v] = a; colors[v] = color; uvs[v] = uvA; uv2s[v++] = u2A;
                 vertices[v] = c; colors[v] = color; uvs[v] = uvB; uv2s[v++] = u2B;

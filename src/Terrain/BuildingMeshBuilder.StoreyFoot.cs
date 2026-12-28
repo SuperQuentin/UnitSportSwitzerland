@@ -124,6 +124,69 @@ public static partial class BuildingMeshBuilder
         return b.FloorY - g;
     }
 
+    /// <summary>Metres between the ground line's samples along a wall (#3238): under a third of a window's width.</summary>
+    internal const float SpanStep = 1.2f;
+
+    /// <summary>What the straight line between a wall's corners may lie under the ground before it is raised, m.</summary>
+    internal const float SpanSlack = 0.05f;
+
+    /// <summary>
+    /// The ground line along one wall triangle, as its vertices carry it and the shader draws it: straight between the
+    /// triangle's two ends along its run (<paramref name="tangent"/>), at u0 and u1 on it. A road's camber or a pavement
+    /// between two corners stands over that straight line and covered the windows there (#3238: 3,958 semi-basement
+    /// windows); where it does by over <see cref="SpanSlack"/> at any of the samples every <see cref="SpanStep"/>, the line is
+    /// raised to the lowest that clears them all, keeping one end where it can. The wall and its footing pieces ask the same
+    /// triangle, so they agree. A straight line is left exactly as it was.
+    /// </summary>
+    internal readonly record struct GroundSpan(float U0, float U1, float D0, float D1)
+    {
+        public float At(Vector3 p, Vector3 tangent)
+        {
+            float u = p.X * tangent.X + p.Z * tangent.Z;
+            return U1 - U0 < 1e-3f ? D0 : D0 + (D1 - D0) * Mathf.Clamp((u - U0) / (U1 - U0), 0f, 1f);
+        }
+    }
+
+    private static GroundSpan SpanOf(BuildingTile tile, GroundLine line, Building b, Vector3 a, Vector3 c, Vector3 d, Vector3 tangent)
+    {
+        static float U(Vector3 p, Vector3 t) => p.X * t.X + p.Z * t.Z;
+        float ua = U(a, tangent), uc = U(c, tangent), ud = U(d, tangent);
+        var p0 = ua <= uc && ua <= ud ? a : uc <= ud ? c : d;
+        var p1 = ua >= uc && ua >= ud ? a : uc >= ud ? c : d;
+        float u0 = U(p0, tangent), u1 = U(p1, tangent);
+        float d0 = DropOut(tile, line, b, p0, tangent), d1 = DropOut(tile, line, b, p1, tangent);
+        float len = u1 - u0;
+        if (len <= SpanStep || float.IsNaN(d0) || float.IsNaN(d1) || SpanOff) return new GroundSpan(u0, u1, d0, d1);
+        int n = (int)MathF.Ceiling(len / SpanStep);
+        Span<float> s = stackalloc float[Math.Min(n - 1, 256)], t = stackalloc float[s.Length];
+        int m = 0;
+        float worst = 0f;
+        for (int i = 1; i < n && m < s.Length; i++)
+        {
+            float f = (float)i / n;
+            float di = DropOut(tile, line, b, p0.Lerp(p1, f), tangent);
+            if (float.IsNaN(di)) continue;
+            s[m] = f; t[m++] = di;
+            worst = MathF.Max(worst, d0 + (d1 - d0) * f - di);
+        }
+        if (worst <= SpanSlack) return new GroundSpan(u0, u1, d0, d1);
+        // the lowest line over every sample: one end kept and the other lowered to clear them, or both lowered alike;
+        // the one that keeps the most
+        float b1 = d1, b0 = d0;
+        for (int i = 0; i < m; i++)
+        {
+            b1 = MathF.Min(b1, (t[i] - d0 * (1f - s[i])) / s[i]);
+            b0 = MathF.Min(b0, (t[i] - d1 * s[i]) / (1f - s[i]));
+        }
+        float keep0 = d0 + b1, keep1 = b0 + d1, both = d0 + d1 - 2f * worst;
+        return keep0 >= keep1 && keep0 >= both ? new GroundSpan(u0, u1, d0, b1)
+            : keep1 >= both ? new GroundSpan(u0, u1, b0, d1)
+            : new GroundSpan(u0, u1, d0 - worst, d1 - worst);
+    }
+
+    /// <summary><c>--no-span-line</c>: the ground line straight between a wall's corners, as before #3238's raising.</summary>
+    public static bool SpanOff = Core.CmdArgs.Has("--no-span-line");
+
     /// <summary>The drawn ground at a tile-local point.</summary>
     private static float GroundAt(BuildingTile tile, ChunkGrid ground, float x, float z)
     {

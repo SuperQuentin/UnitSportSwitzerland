@@ -61,7 +61,7 @@ public static class StoreyFootBench
             for (int r = 0; r < reps * 2; r++)
             {
                 bool with = r % 2 == 1;
-                if (walked) BuildingMeshBuilder.WalkedLineOff = !with;
+                if (walked) BuildingMeshBuilder.WalkedLineOff = BuildingMeshBuilder.SpanOff = !with;
                 else BuildingMeshBuilder.StoreyFootOff = !with;
                 BuildingMeshBuilder.FootTicks = 0;
                 BuildingMeshBuilder.FootingTicks = 0;
@@ -98,7 +98,7 @@ public static class StoreyFootBench
             offSum += off; onSum += on; offVerts += vOff; onVerts += vOn;
         }
         BuildingMeshBuilder.StoreyFootOff = false;
-        BuildingMeshBuilder.WalkedLineOff = false;
+        BuildingMeshBuilder.WalkedLineOff = BuildingMeshBuilder.SpanOff = false;
         GD.Print($"[storeyfootbench] {ids.Count} tiles: mesh {offSum:F1} -> {onSum:F1} ms, the dress's own {ownSum:F1} ms ({(onSum > 0 ? ownSum / onSum * 100 : 0):F1}%)"
             + $" ({(offSum > 0 ? (onSum / offSum - 1) * 100 : 0):+0.0;-0.0}%), {offVerts} -> {onVerts} vertices");
         GD.Print("RESULT storeyfootbench PASS");
