@@ -70,16 +70,22 @@ public partial class ApronBusProbe : PassengerProbe
         if (_failures > 0) return;
         if (s_only.Contains("land", StringComparison.Ordinal)) await Land();
         if (s_only.Contains("leave", StringComparison.Ordinal)) await Leave();
-        if (s_only.Contains("foot", StringComparison.Ordinal)) await Foot();
+        if (s_only.Contains("foot", StringComparison.Ordinal))
+        {
+            await Foot("f", static t => t.Walkable);
+            // one that is not walked into: its stairs are drawn, its people end at the door; and one that brings its own steps, if it comes (#3154)
+            await Foot("g", static t => !t.Walkable && !t.OwnStairs);
+            await Foot("h", static t => t.OwnStairs, must: false);
+        }
         Say("done");
     }
 
     /// <summary>A flight whose people walk over the apron (#3102): out of the gate, round the aircraft, up its stairs.</summary>
-    private async Task Foot()
+    private async Task Foot(string shot, Func<global::UnitSport.Airports.Fleet.AircraftType, bool> kind, bool must = true)
     {
         var known = AirportTerminals.Known.Where(t => t.Site.Code == _airport).ToList();
         bool Walks(Flight f) => f is { Cancelled: false, Cargo: false, Arrives: false, Stand: { } s } && AirportTerminals.Instance!.WayTo(_airport, s).Way == People.ApronWay.Foot
-            && global::UnitSport.Airports.Fleet.AircraftDress.Of(f).Type.Walkable;   // (only those have stairs in the world)
+            && kind(global::UnitSport.Airports.Fleet.AircraftDress.Of(f).Type);
         Flight? flight = null;
         foreach (var place in known)
         {
@@ -94,10 +100,10 @@ public partial class ApronBusProbe : PassengerProbe
             (_building, flight) = (there, its);
             break;
         }
-        if (flight == null) { Expect(false, "a flight leaves from a gate one walks from"); return; }
+        if (flight == null) { if (must) Expect(false, $"a flight leaves from a gate one walks from ({shot})"); else GD.Print($"{Log} {shot}: none leaves from a gate one walks from"); return; }
         var gate = Plan.Gates.Find(g => g.Stand == flight.Stand)!;
         var door = Plan.Doors[gate.Door];
-        GD.Print($"{Log} {flight.Number} at {flight.Blocks:HH:mm} from stand {flight.Stand}, on foot from gate {gate.Ref}, {AirportTerminals.Instance!.WayTo(_airport, flight.Stand!)}");
+        GD.Print($"{Log} {flight.Number}, {flight.Aircraft}, at {flight.Blocks:HH:mm} from stand {flight.Stand}, on foot from gate {gate.Ref}, {AirportTerminals.Instance!.WayTo(_airport, flight.Stand!)}");
         await Pace(Fast);
         await Until(() => AirportFlights.Now > flight.At(FlightEventKind.Boarding)!.Value.AddMinutes(-1), 7200);
         await Pace(1);
@@ -106,23 +112,30 @@ public partial class ApronBusProbe : PassengerProbe
         await Pace(Fast);
         Expect(await Until(() => Ramp.StairsFrom(_airport, flight.Stand!) != null, 3600), "stairs stand at the aircraft");
         await Pace(1);
+        // the stairs' own frame: their foot at +Z
+        Transform3D? Up()
+        {
+            if (Ramp.StairsFrom(_airport, flight.Stand!) is not { } way) return null;
+            var back = ((way.Foot - way.Points[^1]) with { Y = 0 }).Normalized();
+            return new Transform3D(new Basis(Vector3.Up.Cross(back), Vector3.Up, back), way.Foot - back * 5.1f);
+        }
         People.TerminalPeople? Hall() => People.AirportPeople.Instance?.Standing.Values.FirstOrDefault(p => IsInstanceValid(p) && p.GetParent() == _building);
         Expect(await Until(() => Hall() is { InBridge: >= 4 }, 600), $"some are on foot between aircraft and gate ({Hall()?.InBridge}, {Hall()?.Boarding} of them board)");
-        if (Hall() is { Boarding: 0 } && Ramp.StairsAt(_airport, flight.Stand!) is { } down)
-            await Picture("f0_down_the_stairs", from: (down.ToGlobal(new Vector3(-6, 2.4f, 9)), down.ToGlobal(new Vector3(0, 2, 0))));
+        if (Hall() is { Boarding: 0 } && Up() is { } down)
+            await Picture(shot + "0_down_the_stairs", from: (down * new Vector3(-6, 2.4f, 9), down * new Vector3(0, 2, 0)));
         Expect(await Until(() => Hall() is { InBridge: 0 }, 1200), "all who came are in the hall before the first boards");
         if (Hall() is { } still) still.WorstMs = 0;
         await Until(() => Hall() is { Boarding: > 0 }, 2400);
         GD.Print(F($"{Log} worst step of the hall with nobody between gate and seat {Hall()?.WorstMs:0.00} ms"));
         Expect(await Until(() => Hall() is { Boarding: >= 4 }, 2400), $"they walk to the aircraft ({Hall()?.Boarding})");
-        if (Hall() is not { } hall || Ramp.StairsAt(_airport, flight.Stand!) is not { } stairs) return;
+        if (Hall() is not { } hall || Up() is not { } stairs) return;
         GD.Print(F($"{Log} {hall.InBridge} of {hall.People} people are on foot between gate and seat, step {hall.StepMs:0.00} ms"));
         hall.WorstMs = 0;
         var side = new Vector2(-door.Out.Y, door.Out.X);
-        await Picture("f1_out_of_the_gate", from: (At(door.Level, door.At + door.Out * 9 + side * 6, 2.2f), At(door.Level, door.At + door.Out * 2, 1)));
-        await Picture("f2_over_the_apron", from: (stairs.ToGlobal(new Vector3(-10, 7, 20)), stairs.ToGlobal(new Vector3(0, 0, 6)).Lerp(At(door.Level, door.At + door.Out * 2, 0), 0.4f)));
+        await Picture(shot + "1_out_of_the_gate", from: (At(door.Level, door.At + door.Out * 9 + side * 6, 2.2f), At(door.Level, door.At + door.Out * 2, 1)));
+        await Picture(shot + "2_over_the_apron", from: (stairs * new Vector3(-10, 7, 20), (stairs * new Vector3(0, 0, 6)).Lerp(At(door.Level, door.At + door.Out * 2, 0), 0.4f)));
         await Until(() => hall.Boarding >= 8, 400);   // (some go out three minutes before the first group)
-        await Picture("f3_up_the_stairs", from: (stairs.ToGlobal(new Vector3(-6, 2.4f, 9)), stairs.ToGlobal(new Vector3(0, 2, 0))));
+        await Picture(shot + "3_up_the_stairs", from: (stairs * new Vector3(-6, 2.4f, 9), stairs * new Vector3(0, 2, 0)));
         GD.Print(F($"{Log} {hall.Boarding} board, worst step of the hall since {hall.WorstMs:0.00} ms"));
     }
 
@@ -244,17 +257,18 @@ public partial class ApronBusProbe : PassengerProbe
         Expect(await Until(() => Ramp.StairsAt(_airport, flight.Stand!) != null, 60), "stairs stand at it");
         if (Ramp.StairsAt(_airport, flight.Stand!) is not { } stairs) return;
         // round the bus's end, whatever side its doors are; there may be but 2 m between it and the stairs
-        Expect(await To(() => stairs.ToGlobal(new Vector3(0, 0, -AirstairsLayout.FootZ + 1.2f)), 90, 0.5f), "to the foot of the stairs");
-        if (Solo && AirTraffic.Clock < trip.Out.From + (trip.Out.To - trip.Out.From) * 0.6)
+        Expect(await To(() => stairs.ToGlobal(StairsWalk.Before), 90, 0.5f), "to the foot of the stairs");
+        if (Drawn("climb") && AirTraffic.Clock < trip.Out.From + (trip.Out.To - trip.Out.From) * 0.6)
         {
             Expect(await Until(() => Ramp.Climbing(_airport).On >= 3, 60), $"others climb the stairs too ({Ramp.Climbing(_airport).On})");
             GD.Print(F($"{Log} {Ramp.Climbing(_airport).On} on the stairs, the buses' people {Ramp.Climbing(_airport).Ms:0.00} ms"));
             await Picture("b6_on_the_stairs", from: (stairs.ToGlobal(new Vector3(-6, 2.4f, 8)), stairs.ToGlobal(new Vector3(0, 2, 0))));
         }
         await Picture("b6_stairs", from: (stairs.ToGlobal(new Vector3(7, 3.5f, 13)), stairs.ToGlobal(new Vector3(0, 2, 0))));
-        Me.WalkControls = () => (((stairs.ToGlobal(new Vector3(0, 0, Math.Max(-AirstairsLayout.LipZ - 1.2f, stairs.ToLocal(Me.GlobalPosition).Z - 1.2f))) - Me.GlobalPosition) with { Y = 0 }).Normalized(), false);
-        bool up = await Until(() => PassengerPlaces.AboardAircraft(Me.DeckOn), 40);
+        Me.WalkControls = () => (((stairs.ToGlobal(StairsWalk.Goal(stairs.ToLocal(Me.GlobalPosition))) - Me.GlobalPosition) with { Y = 0 }).Normalized(), false);
+        bool up = await Until(() => PassengerPlaces.AboardAircraft(Me.DeckOn), 60);
         Me.WalkControls = null;
+        if (!up) GD.Print(F($"{Log} in the stairs' frame at {stairs.ToLocal(Me.GlobalPosition)}"));
         Expect(up, $"up the stairs and into the cabin (deck '{Me.DeckOn}')");
         await Until(() => Desk.Next == PassengerNext.Sit, 5);
         Expect(Desk.Next == PassengerNext.Sit, $"to the seat: {Desk.NextText}");
@@ -306,6 +320,15 @@ public partial class ApronBusProbe : PassengerProbe
             if (RampModels.BusSpots[i] is var s) _person = Math.Min(_person, BusRoom.Stand(new Vector2(-s.X, -s.Z), [at], BusCabin.Room).DistanceTo(at));
     }
 
+    /// <summary>Whether the other passengers can be counted on the stairs: a game without a window draws nobody.</summary>
+    private bool Drawn(string what)
+    {
+        if (!Solo) return false;
+        if (DisplayServer.GetName() != "headless") return true;
+        GD.Print($"{Log} not looked at without a window (SHOTS=<dir>): others {what} the stairs");
+        return false;
+    }
+
     /// <summary>In the bus until its doors open at the other end: carried, and the other one seen beside.</summary>
     private async Task Ride(ApronBusHost host, BusTrip trip, Vector3 stop)
     {
@@ -315,9 +338,9 @@ public partial class ApronBusProbe : PassengerProbe
         int steps = 0, falling = 0, seen = 0, hidden = 0;
         (_wall, _person) = (float.PositiveInfinity, float.PositiveInfinity);
         float most = 0;
-        // where both stand at one moment of the bus's own clock: they sway as it brakes and turns
+        // where both stand by the bus's own clock: they stagger as it brakes and turns, so it is compared where they stood still (#3183)
         double moment = (trip.With.From + trip.With.To) / 2;
-        Vector3? mine = null, theirs = null;
+        RideTrack mine = new(), theirs = new();
         var was = host.ToLocal(Me!.GlobalPosition);
         bool pictured = false, waited = true;
         while (host.Clock < trip.Out.From + BusTrip.Leaf)
@@ -338,9 +361,10 @@ public partial class ApronBusProbe : PassengerProbe
                 {
                     seen++;
                     if (!p.IsVisibleInTree()) hidden++;
-                    if (theirs == null && host.Clock >= moment) theirs = host.ToLocal(p.GlobalPosition);
+                    var there = host.ToLocal(p.GlobalPosition);
+                    theirs.Add(host.Clock - trip.With.From, new Vector2(there.X, there.Z));
                 }
-            if (host.Clock >= moment) mine ??= q;
+            mine.Add(host.Clock - trip.With.From, new Vector2(q.X, q.Z));
             if (!pictured && host.Clock > moment)
             {
                 pictured = true;
@@ -351,11 +375,13 @@ public partial class ApronBusProbe : PassengerProbe
         Expect(steps > 300 && falling == 0 && most < 0.15f, F($"carried by the bus: {steps} steps, {falling} not on its floor, {most * 100:F0} cm the most in one, {stop.DistanceTo(host.GlobalPosition):F0} m along"));
         Expect(_wall > 0.2f && _person > 0.45f, F($"room round the eye: {_wall:F2} m to the wall, {_person:F2} m to the middle of the nearest passenger, at least"));
         if (Solo) return;
-        Say(F($"stood {way} {mine?.X ?? 99:F2} {mine?.Z ?? 99:F2}"));
+        Say($"stood {way} " + string.Join(' ', mine.Still(30).Select(m => F($"{m.T:F1} {m.At.X:F2} {m.At.Y:F2}"))));
         string? told = await HeardStarting(Other, $"stood {way}", 60);
-        var where = told?.Split(' ') is [_, _, var x, var z] ? new Vector2(float.Parse(x, CultureInfo.InvariantCulture), float.Parse(z, CultureInfo.InvariantCulture)) : new Vector2(99, 99);
-        float off = theirs is { } t ? new Vector2(t.X, t.Z).DistanceTo(where) : 99;
-        Expect(seen > steps * 0.8 && hidden == 0 && off < 0.4f, F($"the other one was seen in the bus {seen} of {steps} steps, {hidden} hidden, {off:F2} m from where it stood"));
+        var n = (told ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(2).Select(w => float.Parse(w, CultureInfo.InvariantCulture)).ToArray();
+        var still = Enumerable.Range(0, n.Length / 3).Select(i => new RideTrack.Spot(n[i * 3], new Vector2(n[i * 3 + 1], n[i * 3 + 2]))).ToList();
+        var (times, off, when) = theirs.Against(still);
+        Expect(seen > steps * 0.8 && hidden == 0, F($"the other one was seen in the bus {seen} of {steps} steps, {hidden} hidden"));
+        Expect(times >= 3 && off < 0.1f, F($"and where it stood: {off:F2} m off at most (at {when:F0} s), at {times} of {still.Count} moments it stood still and both games ran on"));
     }
 
     // ---- from the aircraft ------------------------------------------------------------------------------------------------------
@@ -386,7 +412,7 @@ public partial class ApronBusProbe : PassengerProbe
         if (Ramp.Find(_airport, trip) is not var (host, _)) return;
         var stop = host.GlobalPosition;
         await Picture("c1_after_landing", from: Beside(host, -trip.First, 9, 5, 7));
-        if (Solo && Ramp.StairsAt(_airport, flight.Stand!) is { } stairs)
+        if (Drawn("come down") && Ramp.StairsAt(_airport, flight.Stand!) is { } stairs)
         {
             Expect(await Until(() => Ramp.Climbing(_airport).On >= 3, 60), $"they come down the stairs ({Ramp.Climbing(_airport).On})");
             await Picture("c1_down_the_stairs", from: (stairs.ToGlobal(new Vector3(6, 2.4f, 9)), stairs.ToGlobal(new Vector3(0, 2, 0))));

@@ -14,7 +14,8 @@ namespace UnitSport.Airports.Terminal;
 /// <item>A (and SOLO) walks from the kerb to a gate and from the gate back to the kerb, on its own feet;</item>
 /// <item>B stands in the first hall and watches: A's body and the server's bot, each inside the walls, on a floor.</item>
 /// <item>LOOK (windowed, offline, <c>--terminalshots DIR</c>): out through the glass from the halls and in from the apron, a
-/// picture of each and what the terminal costs there, then a landing roll past it.</item>
+/// picture of each and what the terminal costs there, then a landing roll past it. With <c>--terminalspots NAME:LEVEL:X:Z:X:Z,…</c> only
+/// pictures, each from one point of the plan to another.</item>
 /// </list>
 /// </summary>
 public partial class TerminalNetProbe : ChatProbe
@@ -132,6 +133,17 @@ public partial class TerminalNetProbe : ChatProbe
         views.Add(("apron_far", P(0, g.At + g.Out * 130 + g.Out.Orthogonal() * 60, 12), P(0, g.At, 4)));
         views.Add(("kerb", P(0, plan.Doors.First(d => d.Kind == DoorKind.Entrance) is var e ? e.At + e.Out * 40 + e.Out.Orthogonal() * 20 : default, 4), P(0, plan.Doors.First(d => d.Kind == DoorKind.Entrance).At, 4)));
 
+        // from anywhere in the plan (tools/TerminalPlans says where things are): NAME:LEVEL:X:Z:X:Z,... from one point to another, pictures only
+        bool spots = CmdArgs.Value("--terminalspots", notFlag: true) is not null;
+        if (spots)
+        {
+            views.Clear();
+            foreach (string[] s in CmdArgs.Value("--terminalspots", notFlag: true)!.Split(',').Select(v => v.Split(':')))
+            {
+                float F(int i) => float.Parse(s[i], CultureInfo.InvariantCulture);
+                views.Add((s[0], P((int)F(1), new Vector2(F(2), F(3)), 1.9f), P((int)F(1), new Vector2(F(4), F(5)), 1.4f)));
+            }
+        }
         if (CmdArgs.Value("--terminalviews", notFlag: true) is { } only) views.RemoveAll(v => !only.Split(',').Contains(v.Name));
 
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
@@ -150,6 +162,7 @@ public partial class TerminalNetProbe : ChatProbe
             await Until(() => building.Ready(from, 160), 60);
             await Seconds(2);
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
+            if (spots) { GD.Print($"{Log} {name}"); continue; }
             GD.Print($"{Log} {name,-12} {await Compare(rid, building)}");
             // and without the sun's shadows
             var suns = GetTree().Root.FindChildren("*", nameof(DirectionalLight3D), true, false).Cast<DirectionalLight3D>().Where(l => l.ShadowEnabled).ToList();
@@ -157,7 +170,7 @@ public partial class TerminalNetProbe : ChatProbe
             if (suns.Count > 0) GD.Print($"{Log} {"",-5}no shadows {await Compare(rid, building)}");
             foreach (var l in suns) l.ShadowEnabled = true;
         }
-        if (CmdArgs.Value("--terminalviews", notFlag: true) != null) return;
+        if (spots || CmdArgs.Value("--terminalviews", notFlag: true) != null) return;
         // a landing roll past the glass, twice: with it and without
         var side = g.Out.Orthogonal();
         for (int pass = 0; pass < 3; pass++)
@@ -240,9 +253,93 @@ public partial class TerminalNetProbe : ChatProbe
             }
             Me.WalkControls = null;
             Expect(route.Done, string.Create(CultureInfo.InvariantCulture, $"walked from {name}: {route.Length:F0} m in {GameClock.Now - from:F0} s{why}"));
-            if (route.Done && name.StartsWith("the kerb", StringComparison.Ordinal)) { Say("at the gate"); await Seconds(4); }
+            if (route.Done && name.StartsWith("the kerb", StringComparison.Ordinal)) { Say("at the gate"); await Seconds(4); await Sit(building); }
         }
         Say("back");
+    }
+
+    /// <summary>A sits down on a seat by the gate with E, B sees it (#3255), A walks off.</summary>
+    private async Task Sit(TerminalBuilding building)
+    {
+        (TerminalBuilding Building, TerminalSeat Seat)? free = null;
+        await Until(() => (free = AirportTerminals.FreeSeat(Me!, 40)) != null, 20);
+        Expect(free != null, "a free seat by the gate");
+        if (free is not var (_, seat)) { Say("sits nowhere"); return; }
+        var plan = building.Shape.Plan;
+        Me!.DebugLaunch(building.ToGlobal(AirportTerminals.At3(plan, seat.Level, seat.Stand)) + Vector3.Up * 0.2f, Vector3.Zero);
+        await Until(() => Me.IsOnFloor() && Me.SitInReach() != null, 10);
+        Expect(Me.SeatInteraction()?.Text == "Sit down", "the prompt at a seat says Sit down");
+        Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.InteractMount, Pressed = true });
+        Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.InteractMount, Pressed = false });
+        Expect(await Until(() => Me.Sitting, 3), "E sits down on it");
+        float off = AirportTerminals.Hip(building, seat).DistanceTo(Me.GlobalPosition + Vector3.Up * TerminalSeats.Height);
+        Expect(off < 0.7f, string.Create(CultureInfo.InvariantCulture, $"on a seat of that bench ({off:F2} m from the one asked for)"));
+        var ahead = building.GlobalBasis * new Vector3(MathF.Sin(seat.Yaw), 0, MathF.Cos(seat.Yaw));
+        Expect((-Me.GlobalBasis.Z).Dot(ahead) > 0.98f, "facing as the seat does");
+        await Picture(building, seat, ahead);
+        Say("sits");
+        if (!Solo) Expect(await Until(() => _heard.Any(l => l.Contains("TN B saw", StringComparison.Ordinal)), 60), "B looked at A on the seat");
+        var way = ahead;
+        Me.WalkControls = () => (Vector3.Zero, false);
+        await Seconds(0.5);
+        Expect(Me.Sitting, "still there while it does not walk");
+        Me.WalkControls = () => (way, false);
+        Expect(await Until(() => !Me.Sitting, 3), "walking off stands up");
+        Me.WalkControls = null;
+    }
+
+    /// <summary>Who sits there among the crowd, from in front (windowed, <c>--terminalshots DIR</c>).</summary>
+    private async Task Picture(TerminalBuilding building, TerminalSeat seat, Vector3 ahead)
+    {
+        if (CmdArgs.Value("--terminalshots", notFlag: true) is not { } dir || DisplayServer.GetName() == "headless") return;
+        Directory.CreateDirectory(dir);
+        var hip = AirportTerminals.Hip(building, seat);
+        var was = GetViewport().GetCamera3D();
+        var camera = new Camera3D { Fov = 60 };
+        GetTree().Root.AddChild(camera);
+        camera.LookAtFromPosition(hip + ahead * 2.6f + Vector3.Up * 1.1f + ahead.Cross(Vector3.Up) * 1.2f, hip + Vector3.Up * 0.2f);
+        camera.MakeCurrent();
+        await Seconds(6);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, "seated.png"));
+        was?.MakeCurrent();
+        camera.QueueFree();
+    }
+
+    private async Task SawSit(TerminalBuilding building)
+    {
+        FootPlayer? other = null;
+        bool Is(FootPlayer p) => p != Me && !p.IsMultiplayerAuthority() && FootPlayer.NetId(p.Name) is long id && id > 0 && p.PoseKind == FootPlayer.PoseSit;
+        Expect(await Until(() => (other = GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().FirstOrDefault(Is)) != null, 15), "B sees A seated");
+        if (other == null) { Say("saw nothing"); return; }
+        var plan = building.Shape.Plan;
+        await Until(() => AirportTerminals.SeatsOf(plan) != null, 20);
+        // the pose is there before the copy has moved over from where A stood: it is looked at once it rests on a seat, and that must be soon
+        Vector3 at = default;
+        int level = 0;
+        TerminalSeat? seat = null;
+        float off = float.NaN;
+        bool Rests()
+        {
+            at = building.ToLocal(other.GlobalPosition);
+            level = AirportTerminals.LevelAt(plan, at.Y);
+            seat = AirportTerminals.SeatsOf(plan)?.Nearest(level, new Vector2(at.X, at.Z), 2, _ => true);
+            off = seat is { } s ? s.Hip.DistanceTo(new Vector2(at.X, at.Z)) : float.NaN;
+            return off < 0.08f && Math.Abs(at.Y - plan.Levels[level].Y) < 0.05f;
+        }
+        Rests();
+        float first = off;
+        double from = GameClock.Now;
+        bool rests = await Until(Rests, 2);
+        Expect(rests, string.Create(CultureInfo.InvariantCulture, $"A's copy is on a seat, its feet on the floor ({off:F2} m off, y {at.Y - plan.Levels[level].Y:F2}; {first:F2} m at first, there after {GameClock.Now - from:F2} s)"));
+        if (seat is not { } its) { Say("saw no seat"); return; }
+        // B before it: another seat or none, never A's
+        Me!.DebugLaunch(building.ToGlobal(AirportTerminals.At3(plan, its.Level, its.Stand)) + Vector3.Up * 0.2f, Vector3.Zero);
+        await Until(() => Me.IsOnFloor(), 10);
+        await Seconds(1);
+        var offer = Me.SitInReach();
+        Expect(offer == null || offer.Value.Hip.DistanceTo(AirportTerminals.Hip(building, its)) > 0.4f, "A's seat is not offered to B");
+        Expect(People.AirportPeople.Instance?.Standing.GetValueOrDefault(plan.Key)?.Seated(at) != true, "nobody of the crowd sits on A");
+        Say("saw");
     }
 
     private async Task Watch(TerminalPlace place, TerminalBuilding building, AirportTerminals.GateTrip trip)
@@ -264,7 +361,7 @@ public partial class TerminalNetProbe : ChatProbe
         int inside = 0, badly = 0, bot = 0, botBadly = 0;
         bool atGate = false;
         var gate = trip.In[^1];
-        await Until(() =>
+        bool Look()
         {
             foreach (var n in GetTree().GetNodesInGroup(FootPlayer.Group))
             {
@@ -278,7 +375,10 @@ public partial class TerminalNetProbe : ChatProbe
                 else { inside++; if (!well) badly++; if (at.DistanceTo(gate) < 4) atGate = true; }
             }
             return _heard.Any(l => l.Contains("TN A back", StringComparison.Ordinal));
-        }, 600);
+        }
+        await Until(() => Look() || _heard.Any(l => l.Contains("TN A sits", StringComparison.Ordinal)), 600);
+        if (_heard.Any(l => l.Contains("TN A sits", StringComparison.Ordinal) && !l.Contains("nowhere", StringComparison.Ordinal))) await SawSit(building);
+        await Until(Look, 600);
         Expect(inside > 100 && badly == 0, $"B saw A inside the terminal ({inside} frames, {badly} of them hidden or off a floor)");
         Expect(atGate, "B saw A at the gate");
         if (CmdArgs.Has("--terminalbot"))

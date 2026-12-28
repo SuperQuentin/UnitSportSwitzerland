@@ -15,3 +15,7 @@
 - The flat world never met this: its real set was whole LV95 tiles.
 - How to look: `BlendCheck --leaf-blend --out <dir>` writes a shaded relief of 3 × 3 leaves round border leaves, the
   fill tinted (`terrain/judge-terrain-blend-shaded-relief`).
+- **The merged leaf is a copy of the real one** (`CubeLeafContent.Copy`, #3316), with only its heights, cover, water, trees, buildings
+  and roads replaced. Built field by field, it forgot every section added since: Meyrin's slabs had no register entrance in the game
+  though the leaf held them. `LeafBlendTests` fails on a property that is lost without being named. A count read straight from a
+  `LeafStore` does not go through the merge: look at a border town in the game too.

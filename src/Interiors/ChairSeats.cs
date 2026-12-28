@@ -150,6 +150,7 @@ public static class ChairSeats
             foreach (var s in Of(kind))
                 Consider(node.ToGlobal(at + basis * new Vector3(s.X, s.Y, s.Z)), node.GlobalBasis * (basis * new Vector3(s.Fx, 0, s.Fz)), s.Y);
         }
-        return best;
+        // an airport terminal's benches (#3255)
+        return best ?? Airports.Terminal.AirportTerminals.SeatFor(me);
     }
 }

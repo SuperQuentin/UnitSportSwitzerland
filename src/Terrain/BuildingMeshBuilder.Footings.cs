@@ -239,21 +239,21 @@ public static partial class BuildingMeshBuilder
     }
 
     /// <summary>
-    /// The main mesh's frames and colours and each solid's first vertex in it (-1: not drawn there), so a faced footing piece
-    /// takes its wall triangle's dress channel (frame w, #2777) and its colour, byte for byte: the house's own number rides in
-    /// those bytes (<see cref="FacadeColours.Own"/>, #3091), and the storeys a footing carries down get the wall's shutters.
+    /// The main mesh, so a faced footing piece takes its wall triangle's dress channel (frame w, #2777) and its colour, byte for
+    /// byte: the house's own number rides in those bytes (<see cref="FacadeColours.Own"/>, #3091), and the storeys a footing
+    /// carries down get the wall's shutters. The triangle is found where the solids' pass says it starts
+    /// (<see cref="MeshData.TriangleAt"/>): a row of houses writes more vertices than its triangles.
     /// </summary>
-    internal sealed record WallFrames(float[] Frames, Color[] Colors, int[] Firsts)
+    internal sealed record WallFrames(MeshData Main)
     {
-        /// <summary>The wall triangle's colour in the main mesh, or null where the solid is not drawn there.</summary>
-        public Color? Colour(int building, int triangle) => StoreyFoot.WallColour(Colors, Firsts[building], triangle);
-
         public float Dress(int building, int triangle)
         {
-            int first = Firsts[building];
-            int at = (first + triangle * 3) * 4 + 3;
-            return first < 0 || at >= Frames.Length ? 0f : Frames[at];
+            int at = Main.TriangleAt(building, triangle);
+            return at < 0 || at * 4 + 3 >= Main.Frames.Length ? 0f : Main.Frames[at * 4 + 3];
         }
+
+        /// <summary>The wall triangle's colour in the main mesh, or null where the solid is not drawn there.</summary>
+        public Color? Colour(int building, int triangle) => StoreyFoot.WallColour(Main.Colors, Main.TriangleAt(building, triangle));
     }
 
     /// <summary>A lifted building's walls as its footings continue them (#2423): its runs, storey, colour and semi-basement runs.</summary>

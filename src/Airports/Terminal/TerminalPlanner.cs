@@ -19,11 +19,30 @@ public static partial class TerminalPlanner
     /// <summary>The plan, or null and why the building stays an ordinary one.</summary>
     public static TerminalPlan? Plan(TerminalInput input, out string why)
     {
+        var plan = Made(input, false, out why);
+        // the lounges took all the floor there was, and people wait here: once more with a toilet before them (#3171)
+        return plan != null && Dry(plan) ? Made(input, true, out why) : plan;
+    }
+
+    /// <summary>Whether one side of a building past security has a hall people wait in and no toilet at all.</summary>
+    internal static bool Dry(TerminalPlan plan) => plan.Zones
+        .Where(z => z.Access is Access.Airside or Access.International && !Work.Control(z.Kind)).GroupBy(z => (z.Access, z.Land))
+        .Any(side => side.Any(z => z.IsHall && z.Area > Work.Waiting) && !side.Any(z => z.Kind == ZoneKind.Toilets));
+
+    private static TerminalPlan? Made(TerminalInput input, bool toilets, out string why)
+    {
         string? alone = null;
-        if (input.Second != null && Two(input, out alone) is { } two) { why = ""; return two; }
-        var w = new Work(input);
+        if (input.Second != null && Two(input, toilets, out alone) is { } two) { why = ""; return two; }
+        var w = new Work(input) { ToiletsFirst = toilets };
         if (alone != null) w.Note($"no sector of {input.Second!.Country}: {alone}");
         why = w.Run() ?? "";
+        if (why.Length == 0 && w.CutOff)
+        {
+            // no room for the ways up to a floor of the gates' own: they stay on the apron's
+            w = new Work(input) { ToiletsFirst = toilets, Flat = true };
+            w.Note("no room for the stairs to a floor over the apron: the gates stay on the ground");
+            why = w.Run() ?? "";
+        }
         return why.Length == 0 ? w.Finish() : null;
     }
 
@@ -79,7 +98,13 @@ public static partial class TerminalPlanner
         private readonly List<Wing> _slivers = [];
         private float _pax;
         private int _top;                             // the level departures are on
-        private bool Two => _top == 1;
+        private bool Two => _top >= 1;
+        private int _apron;                           // the level on the apron's ground
+        /// <summary>No floor for the gates over the apron's (#3177).</summary>
+        public bool Flat { get; init; }
+        private bool _raised;
+        /// <summary>That floor is there, and nobody gets to it.</summary>
+        public bool CutOff { get; private set; }
         private bool Border => _cut != null;
         private bool ClaimFirst => _in.Country.Border == BorderRule.ClaimFirst;
 
@@ -445,6 +470,19 @@ public static partial class TerminalPlanner
             return Math.Max(_storey, _storey * MathF.Floor(under / _storey + 0.01f)) - N.Slab;
         }
 
+        /// <summary>Contact gates that are worth a floor of their own, the least floor it can have, and the headroom of a dock's upper one, slab and all.</summary>
+        private const int RaiseGates = 3;
+        private const float RaiseFloor = 1000, DockHall = 4.0f;
+
+        /// <summary>
+        /// Whether the contact gates stand a storey over the apron (#3177), as at any airport whose building has the height: passengers walk to an
+        /// aircraft's door nearly level, over the buses, the bags and those who land. Not where most walk out to stairs: those gates are on the ground. <paramref name="apron"/>: the apron's own floor.
+        /// </summary>
+        private bool Raises(float apron, float headroom) => !Flat && (_in.Raised ?? _in.Levels is not 1 && _outline.Area >= RaiseFloor && Bridges >= Math.Max(RaiseGates, _stands.Count(s => s.Walked)))
+            && _in.RoofY - _in.BaseY >= apron + TerminalLevelling.MinStorey + headroom;
+
+        private int Bridges => _stands.Count(s => s.Contact && !s.Walked);
+
         private int Floors() => _in.Levels is { } given ? Math.Clamp(given, 1, 2) : Math.Max(4.2f, _in.RoofY - _in.BaseY) >= 9.5f && _outline.Area >= 12000 && _core.W >= 60 && _core.D >= 45 ? 2 : 1;
 
         private void Size()
@@ -460,7 +498,15 @@ public static partial class TerminalPlanner
             {
                 float y1 = sloped ? _in.Storey : Math.Clamp(height * 0.42f, TerminalLevelling.MinStorey, TerminalLevelling.MaxStorey);
                 _levels.Add(new TerminalLevel(0, 0, y1 - N.Slab));
-                _levels.Add(new TerminalLevel(1, y1, Math.Min(14, height - y1 - N.Slab)));
+                if (_in.Uphill == UphillSide.Apron) _apron = 1;
+                if (_apron == 1 && Raises(y1, 4.2f))
+                {
+                    // street, apron, and the departures over both
+                    _levels.Add(new TerminalLevel(1, y1, TerminalLevelling.MinStorey - N.Slab));
+                    y1 += TerminalLevelling.MinStorey;
+                    (_top, _raised) = (2, true);
+                }
+                _levels.Add(new TerminalLevel(_top, y1, Math.Min(14, height - y1 - N.Slab)));
             }
 
             // ---- depth: what each band needs, stretched to the depth there is; a wing already gives its band floor

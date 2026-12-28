@@ -124,7 +124,9 @@ public partial class BusCabin : Node3D
             if (_people[l] is { } had) { had.Multimesh.Mesh = mesh; continue; }
             int n = (RampModels.BusSpots.Length - l + Looks - 1) / Looks;
             var all = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = n, VisibleInstanceCount = 0 };
-            for (int i = 0; i < n; i++) all.SetInstanceTransform(i, Placed(l + i * Looks));
+            var places = MultiMeshPack.Buffer(all, null);
+            for (int i = 0; i < n; i++) MultiMeshPack.Transform(places, i * MultiMeshPack.Stride(all), Placed(l + i * Looks));
+            all.Buffer = places;
             _people[l] = new MultiMeshInstance3D
             {
                 Name = $"People{l}", Multimesh = all, MaterialOverride = HumanMeshBuilder.FigureMaterial(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,

@@ -27,3 +27,4 @@ rebuilt. The cut is in `Building.Triangles`, so the mesh, the collision and the 
 - **A building that stands clear of the street already** (a canopy, a deck on posts) is left as it is.
 - **Geneva's region** (90,287 buildings): 3 open (EPFL's over five streets), plus the one at the airport with #2999's lane. 36 more would, but
   for their kind: 12 flats, 7 shops, 7 works, 6 houses, 2 public, a garage, a farm. About 2.5 ms a leaf.
+- **Two streets on top of each other before a terminal** are no passage: that solid is replaced by a deck, a roof and posts first (`world/airport-landside`, #3192).

@@ -5,7 +5,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 T=$(mktemp -d) || exit 1
 export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
-export GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 BUILD_NEED_MB=1 BUILD_SMALL_MIN_GB=0 BUILD_SMALL_MB=1 BUILD_SMALL_FLOOR_MB=1
+export GUARD_GROW_S=0 GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 BUILD_NEED_MB=1 BUILD_SMALL_MIN_GB=0 BUILD_SMALL_MB=1 BUILD_SMALL_FLOOR_MB=1
 export GAMING_GUARD_DIR=/nonexistent NUMBER_OF_PROCESSORS=16
 unset DOTNET_PROCESSOR_COUNT DOTNET_TieredPGO RunAnalyzers EnableNETAnalyzers BUILD_CORES GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR BUILD_LANE UseSharedCompilation MSBUILDDISABLENODEREUSE
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; echo "$1" >> "$T/fails"; fi; }
@@ -55,23 +55,26 @@ echo done >> "$D/log"; exit 3
 S
 mkdir -p "$D/p/.godot/mono/temp/obj"; cd "$D/p" || exit 1; touch -d '1 hour ago' .godot/mono/temp/obj/old.dll
 chmod +x "$D/bin/dotnet"; export PATH=$D/bin:$PATH GUARD_MEM_EVERY=1 BUILD_FLOOR_MB=1000 BUILD_NEED_MB=3000
-guard_ram_cap_mb() { echo 0; }
+guard_ram_cap_mb() { echo 0; }; _guard_compiler_mb() { echo 5000; }
 _guard_free_into() { GUARD_FREE=$(cat "$D/free"); }   # free RAM is what the file says; the server's end gives it back
 way() { echo "$1" > "$D/short"; echo 5000 > "$D/free"; : > "$D/log"; shift; ( guard_build "$@" ) 2>> "$D/err"; echo "$? $(tr '\n' ' ' < "$D/log")"; }
 got=$(way 0 dotnet build x); check "a build with room runs once, its exit code kept ($got)" '[ "$got" = "3 start done " ]'
 got=$(way 1 dotnet build x); check "one that runs the RAM short is stopped and starts over, without what it left half written ($got)" '[ "$got" = "3 start server start done " ] && [ ! -s "$D/left" ] && [ -e .godot/mono/temp/obj/old.dll ] && grep -q "gives way" "$D/err"'
-got=$(GUARD_MIN_FREE_MB=0 way 9 guard_run 99 "$D/run.log" dotnet build x); check "twice at most, inside guard_run too ($got)" '[ "$got" = "3 start server start server start done " ]'
-got=$(way 9 dotnet publish x); check "another command is never run twice ($got)" '[ "$got" = "3 start done " ]' ) 2>/dev/null &
+got=$(GUARD_MIN_FREE_MB=0 way 9 guard_run 99 "$D/run.log" dotnet build x); check "twice at most, inside guard_run too ($got)" '[ "$got" = "3 start server start server start done server " ]'
+got=$(way 9 dotnet publish x); check "another command is never run twice; short of RAM, the compiler server goes after it ($got)" '[ "$got" = "3 start done server " ]'
+got=$(way 1 timeout 99 dotnet build x); check "one with a time limit in front gives way too ($got)" '[ "$got" = "3 start server start done " ]'
+got=$(way 9 dotnet publish x -p:UseSharedCompilation=false); check "one that used no compiler server ends none ($got)" '[ "$got" = "3 start done " ]' ) 2>/dev/null &
 
 ( part warm
 # 6. a build of the game that waits compiles its libraries meanwhile, in the small lane, never beside its own compile (#2896)
+export BUILD_FLOOR_MB=1   # not the PC's real free RAM: a dip under 2 GB made the build give way and start over
 R=$PWD; mkdir -p "$D/bin" "$D/p/tools/MapCore" "$D/p/tools/RideLink/src/RideLink.Simulation" "$D/p/src"; cd "$D/p" || exit 1
 touch UnitSportSwitzerland.csproj src/a.cs tools/MapCore/a.cs tools/MapCore/MapCore.csproj
 cat > "$D/bin/dotnet" <<'S'
 #!/usr/bin/env bash
 n=${2##*/}; echo "+${n%%.*}" >> "$D/log"; echo "${RunAnalyzers:-}/${EnableNETAnalyzers:-}" >> "$D/set"; sleep "$(cat "$D/slow")"; echo "-${n%%.*}" >> "$D/log"
 S
-chmod +x "$D/bin/dotnet"; export PATH=$D/bin:$PATH
+chmod +x "$D/bin/dotnet"; export PATH=$D/bin:$PATH; mkdir -p "$D/tmp"; export TMPDIR=$D/tmp   # not the real builds' files
 run() { # <how long the lane is held> <how long a library takes>
   : > "$D/log"; echo "$2" > "$D/slow"; bash "$R/tools/build.sh" -- sleep "$1" 2>/dev/null & until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
   bash "$R/tools/build.sh" 2>/dev/null; wait; tr '\n' ' ' < "$D/log"; }
@@ -108,15 +111,23 @@ check "a build inside one of the other lane does not wait ($(( SECONDS - t0 ))s)
 ( part moves
 # 4. while a person plays a small build waits in the game's lane; when the game is over it goes to its own (#2770)
 export GAMING_GUARD_DIR=$D/gg GUARD_GAME_DIR=$D/gg; mkdir -p "$D/gg"
-playing() { printf 'beat=%s\ngame=%s\nlevel=%s\nroom=1\nowner=\n' "$(date +%s)" "$1" "$2" > "$D/gg/s"; mv -f "$D/gg/s" "$D/gg/state"; }
+# a beat of the future, so it is written once a change: with mv, unlike the service's own way, a reader now and then finds no file
+playing() { printf 'beat=%s\ngame=%s\nlevel=%s\nroom=1\nowner=\n' "$(( $(date +%s) + 600 ))" "$1" "$2" > "$D/gg/s"; mv -f "$D/gg/s" "$D/gg/state"; }
 playing "" idle; bash tools/build.sh -- sleep 90 2>/dev/null & game=$!; until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
 playing Doom game
-BUILD_LANE=small bash tools/build.sh -- touch "$D/done" 2> "$D/err" & small=$!; BUILD_LANE=game bash tools/build.sh -- touch "$D/big" 2>/dev/null & big=$!
-until [ "$(ls "$D/build.queue" 2>/dev/null | wc -l)" -ge 2 ]; do sleep 0.2; done; playing Doom game; sleep 3
-check "a small build waits in the game's lane while a person plays" '[ ! -e "$D/done" ] && [ "$(ls "$D/build.queue" | wc -l)" = 2 ]'
+BUILD_LANE=small bash tools/build.sh -- touch "$D/done" 2> "$D/err" & small=$!; BUILD_LANE=game bash tools/build.sh -- touch "$D/big" 2> "$D/bigerr" & big=$!
+until [ "$(ls "$D/build.queue" 2>/dev/null | wc -l)" -ge 1 ] && [ -s "$D/bigerr" ]; do sleep 0.2; done; sleep 3
+check "a small build waits in the game's lane while a person plays, one of the game outside it (#2764)" '[ ! -e "$D/done" ] && [ "$(ls "$D/build.queue" | wc -l)" = 1 ] && grep -q "a person is playing" "$D/bigerr"'
 playing "" idle; wait $small; rc=$?
-check "and goes on in the small lane after the game ($rc, $(ls "$D/build.queue" | wc -l) left waiting)" '[ $rc = 0 ] && [ -e "$D/done" ] && kill -0 $game && [ ! -e "$D/big" ] && [ "$(ls "$D/build.queue" | wc -l)" = 1 ] && grep -q "goes on in the small lane" "$D/err"'
-_guard_kill_tree $big; _guard_kill_tree $game ) 2>/dev/null &
+until [ "$(ls "$D/build.queue" | wc -l)" -ge 1 ]; do sleep 0.2; done
+check "and goes on in the small lane after the game, the game's build in its own ($rc, $(ls "$D/build.queue" | wc -l) left waiting)" '[ $rc = 0 ] && [ -e "$D/done" ] && kill -0 $game && [ ! -e "$D/big" ] && [ "$(ls "$D/build.queue" | wc -l)" = 1 ] && grep -q "goes on in the small lane" "$D/err"'
+# a video game that starts while it waits for its turn: the turn is given up, and taken again when the game is over
+playing Doom game; _guard_kill_tree $game; until grep -q "gives its turn up" "$D/bigerr"; do sleep 0.2; done
+until [ ! -e "$BUILD_LOCK_DIR" ]; do sleep 0.2; done; sleep 2; [ -e "$D/big" ] && echo early > "$D/early"
+playing "" idle; wait $big; rc=$?
+check "a video game that starts meanwhile: the build waits for its end, then runs ($rc)" '[ $rc = 0 ] && [ -e "$D/big" ] && [ ! -e "$D/early" ]'
+playing Doom game; BUILD_LANE=small bash tools/build.sh -- sh -c "exit 1" 2> "$D/dead"; rc=$?
+check "a build that fails while they play says what it may have died of ($rc)" '[ $rc = 1 ] && grep -q "a video game runs" "$D/dead"' ) 2>/dev/null &
 wait
 
 if [ -e "$T/fails" ]; then echo "RESULT: FAILED ($(wc -l < "$T/fails"))"; else echo "RESULT: ok"; fi
