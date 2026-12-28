@@ -52,8 +52,6 @@ internal static class PlayerProbes
     /// <summary>The probes that need the player and nothing of the items.</summary>
     public static void StartWithPlayer(ProbeContext w)
     {
-        if (Items.TerrainScanCheck.Requested) w.Add(new Items.TerrainScanCheck(w.Items, w.Player));
-        if (Items.TerrainScanNetProbe.Role != null) w.Add(new Items.TerrainScanNetProbe(w.Items));
         if (Player.GarageProbe.ParseArgs() is { } garageRole) w.Add(new Player.GarageProbe(garageRole, w.Player));
         // a forklift forks a hall pallet and sets it down in the yard; the other client watches (#583)
         if (Items.PalletNetProbe.ParseArgs() is { } palletRole) w.Add(new Items.PalletNetProbe(palletRole, w.Player));
@@ -134,6 +132,8 @@ internal static class PlayerProbes
     /// <summary>The probes that use the items.</summary>
     public static void StartWithItems(ProbeContext w)
     {
+        if (Items.TerrainScanCheck.Requested) w.Add(new Items.TerrainScanCheck(w.Items, w.Player));
+        if (Items.TerrainScanNetProbe.Role != null) w.Add(new Items.TerrainScanNetProbe(w.Items));
         if (Items.InventoryUiProbe.Requested) w.Add(new Items.InventoryUiProbe(w.Items));
         if (Loot.LootSyncProbe.Role != null) w.Add(new Loot.LootSyncProbe(w.Items, w.Origin));
         if (Interiors.SiteOfficeNetProbe.Role != null) w.Add(new Interiors.SiteOfficeNetProbe(w.Items, w.Origin));

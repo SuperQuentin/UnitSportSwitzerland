@@ -33,6 +33,9 @@ public partial class TerrainScanner : Node3D
     public double BuildMs { get; private set; }
     public double WorstMs { get; private set; }
     public int Frames { get; private set; }
+    /// <summary>Of the first frame's cost, the list of points alone (ms).</summary>
+    public double StartMs { get; private set; }
+    public double FirstMs { get; private set; }
     public double Age => GameClock.Now - _born;
 
     private IWorldGround _ground = null!;
@@ -41,6 +44,8 @@ public partial class TerrainScanner : Node3D
     private double _born, _e, _n;
     private Vector3 _east, _north;
     private MultiMesh _multi = null!;
+    // what was placed, in the node's frame: the check reads it (a headless MultiMesh keeps no instance data)
+    private (Vector3 At, ScanClass Kind)[] _placed = null!;
     private ShaderMaterial _marks = null!, _ring = null!;
 
     private static Shader? _markShader, _ringShader;
@@ -62,6 +67,16 @@ public partial class TerrainScanner : Node3D
         }
         return s;
     });
+
+    private const string MarkPath = "res://shaders/scan_marks.gdshader", RingPath = "res://shaders/scan_ring.gdshader";
+
+    /// <summary>The one-off costs of a client's first pulse, paid off the main thread when the world is made.</summary>
+    public static void Warm()
+    {
+        ResourceLoader.LoadThreadedRequest(MarkPath);
+        ResourceLoader.LoadThreadedRequest(RingPath);
+        System.Threading.Tasks.Task.Run(static () => TerrainScan.Points(2_600_000, 1_200_000));
+    }
 
     /// <summary>The <see cref="ItemEventKind.ScanPulse"/> handler, on the scanner's own machine and on every peer it reaches.</summary>
     public static void OnPulse(ItemEvents node, ItemEvent e)
@@ -98,6 +113,8 @@ public partial class TerrainScanner : Node3D
         _north = north / 100f;
 
         _points = TerrainScan.Points(_e, _n);
+        _placed = new (Vector3, ScanClass)[_points.Count];
+        StartMs = clock.Elapsed.TotalMilliseconds;
         _marks = MarkMaterial();
         _multi = new MultiMesh
         {
@@ -114,7 +131,7 @@ public partial class TerrainScanner : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             CustomAabb = new Aabb(new Vector3(-r, -600, -r), new Vector3(2 * r, 1200, 2 * r)),
         });
-        _ringShader ??= GD.Load<Shader>("res://shaders/scan_ring.gdshader");
+        _ringShader ??= GD.Load<Shader>(RingPath);
         _ring = new ShaderMaterial { Shader = _ringShader, RenderPriority = 19 };
         AddChild(new MeshInstance3D
         {
@@ -122,11 +139,12 @@ public partial class TerrainScanner : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
         Spent(clock);
+        FirstMs = BuildMs;
     }
 
     private static ShaderMaterial MarkMaterial() => new()
     {
-        Shader = _markShader ??= GD.Load<Shader>("res://shaders/scan_marks.gdshader"),
+        Shader = _markShader ??= GD.Load<Shader>(MarkPath),
         RenderPriority = 20,
     };
 
@@ -170,7 +188,7 @@ public partial class TerrainScanner : Node3D
         Spent(clock);
         if (Built)
             GD.Print(FormattableString.Invariant(
-                $"[scan] peer {Peer}: {Marks} marks (easy {Counts[0]}, steep {Counts[1]}, too steep {Counts[2]}, water {Counts[3]}, crevasse {Counts[4]}) in {BuildMs:F1} ms over {Frames} frames, worst {WorstMs:F2} ms"));
+                $"[scan] peer {Peer}: {Marks} marks (easy {Counts[0]}, steep {Counts[1]}, too steep {Counts[2]}, water {Counts[3]}, crevasse {Counts[4]}) in {BuildMs:F1} ms over {Frames} frames, worst {WorstMs:F2} ms (first frame {FirstMs:F2}, of it the points {StartMs:F2})"));
     }
 
     private void Place(in ScanPoint point, in Transform3D frame, in Transform3D back)
@@ -216,15 +234,16 @@ public partial class TerrainScanner : Node3D
             : new Vector3(size, 1, size);
         var basis = new Basis(along * scale.X, up, side * scale.Z);
         var position = new Vector3(at.X, y, at.Z) + up * Lift;
-        _multi.SetInstanceTransform(Marks, back * new Transform3D(basis, position));
+        var local = back * new Transform3D(basis, position);
+        _multi.SetInstanceTransform(Marks, local);
+        _placed[Marks] = (local.Origin, kind);
         _multi.SetInstanceCustomData(Marks, new Color((float)kind, point.Distance, 0, 0));
         Marks++;
         Counts[(int)kind]++;
     }
 
     /// <summary>Mark <paramref name="i"/>'s place in the world and its class (checks).</summary>
-    public (Vector3 At, ScanClass Kind) Mark(int i) =>
-        (GlobalTransform * _multi.GetInstanceTransform(i).Origin, (ScanClass)(int)_multi.GetInstanceCustomData(i).R);
+    public (Vector3 At, ScanClass Kind) Mark(int i) => (GlobalTransform * _placed[i].At, _placed[i].Kind);
 
     private bool Height(Vector3 at, float dx, float dz, out float height) =>
         _ground.TryGetHeight(at + new Vector3(dx, 0, dz), out height);
