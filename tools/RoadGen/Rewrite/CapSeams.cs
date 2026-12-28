@@ -63,12 +63,26 @@ public static class CapSeams
         var transitionOf = new Dictionary<RoadSegment, RoadTransition>(ReferenceEqualityComparer.Instance);
         foreach (var t in transitions) transitionOf.TryAdd(t.Segment, t);
         // each drawn piece's two ends: point, direction outward, the ribbon's edges across it (outward's left negative), height
-        var ends = new List<(float X, float Z, float Fx, float Fz, float Lo, float Hi, float Y)>();
-        foreach (var s in segments)
+        var ends = new List<(float X, float Z, float Fx, float Fz, float Lo, float Hi, float Y, int Seg)>();
+        // and each drawn piece's two ribbon edges along it, as short lines: a cap's outline lying on one meets that piece's side
+        var sides = new List<(float Ax, float Az, float Bx, float Bz, int Seg)>();
+        for (int si = 0; si < segments.Count; si++)
         {
+            var s = segments[si];
             if (!Drawn(s)) continue;
             var p = s.Points; int n = s.PointCount;
             var sections = SegmentSections.Of(s, transitionOf.GetValueOrDefault(s));
+            for (int k = 0; k + 1 < n; k++)
+            {
+                float fx = p[(k + 1) * 3] - p[k * 3], fz = p[(k + 1) * 3 + 2] - p[k * 3 + 2], l = MathF.Sqrt(fx * fx + fz * fz);
+                if (l < 1e-4f) continue;
+                float rx = -fz / l, rz = fx / l;   // right of the drawing direction
+                foreach (bool leftSide in new[] { true, false })
+                {
+                    float o0 = leftSide ? sections.RibbonLeft[k] : sections.RibbonRight[k], o1 = leftSide ? sections.RibbonLeft[k + 1] : sections.RibbonRight[k + 1];
+                    sides.Add((p[k * 3] + rx * o0, p[k * 3 + 2] + rz * o0, p[(k + 1) * 3] + rx * o1, p[(k + 1) * 3 + 2] + rz * o1, si));
+                }
+            }
             foreach (bool start in new[] { true, false })
             {
                 int k = start ? 0 : n - 1, k2 = start ? 1 : n - 2;
@@ -77,7 +91,7 @@ public static class CapSeams
                 // the sections' offsets are right of the drawing direction; at the start the outward direction is the other way
                 float left = sections.RibbonLeft[k], right = sections.RibbonRight[k];
                 var (lo, hi) = start ? (-right, -left) : (left, right);
-                ends.Add((p[k * 3], p[k * 3 + 2], fx / l, fz / l, lo, hi, p[k * 3 + 1]));
+                ends.Add((p[k * 3], p[k * 3 + 2], fx / l, fz / l, lo, hi, p[k * 3 + 1], si));
             }
         }
         if (ends.Count == 0) return;
@@ -90,6 +104,32 @@ public static class CapSeams
             if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<int>();
             l.Add(i);
         }
+        var sideGrid = new Dictionary<(int, int), List<int>>();
+        for (int i = 0; i < sides.Count; i++)
+        {
+            var (ax, az, bx, bz, _) = sides[i];
+            for (int gx = (int)MathF.Floor(MathF.Min(ax, bx) / Cell); gx <= (int)MathF.Floor(MathF.Max(ax, bx) / Cell); gx++)
+                for (int gz = (int)MathF.Floor(MathF.Min(az, bz) / Cell); gz <= (int)MathF.Floor(MathF.Max(az, bz) / Cell); gz++)
+                {
+                    if (!sideGrid.TryGetValue((gx, gz), out var l)) sideGrid[(gx, gz)] = l = new List<int>();
+                    l.Add(i);
+                }
+        }
+        // (a side of a piece ending on the cap itself does not count: its end line is the cap's, and the side leaves the cap there)
+        bool OnSide(float x, float z, HashSet<int> own)
+        {
+            if (!sideGrid.TryGetValue(((int)MathF.Floor(x / Cell), (int)MathF.Floor(z / Cell)), out var list)) return false;
+            foreach (int i in list)
+            {
+                var (ax, az, bx, bz, seg) = sides[i];
+                if (own.Contains(seg)) continue;
+                float dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+                float t = l2 < 1e-8f ? 0 : Math.Clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
+                float px = ax + dx * t - x, pz = az + dz * t - z;
+                if (px * px + pz * pz < SideTouch * SideTouch) return true;
+            }
+            return false;
+        }
         var changed = new List<(RoadJunction Cap, float[] Delta)>();
         foreach (var cap in caps)
         {
@@ -97,6 +137,7 @@ public static class CapSeams
             var v = cap.Vertices; int n = cap.VertexCount;
             float[]? delta = null;
             var touched = new HashSet<int>();
+            var own = new HashSet<int>();
             // the vertices on an end line, changed or not: the correction is pinned there and blended in between (#3244)
             var anchored = new bool[n];
             for (int i = 0; i < n; i++)
@@ -122,6 +163,7 @@ public static class CapSeams
                     }
                 if (which < 0) continue;
                 anchored[i] = true;
+                own.Add(ends[which].Seg);
                 float d = target - v[i * 3 + 1];
                 if (MathF.Abs(d) > MaxStep || MathF.Abs(d) < 1e-4f) continue;
                 delta ??= new float[n];
@@ -129,8 +171,12 @@ public static class CapSeams
                 touched.Add(which);
             }
             if (delta is null) continue;
-            Spread(v, n, anchored, delta);
-            Ease(v, cap.Indices, delta);
+            // the outline off the end lines where it runs along another piece's side holds its height: that side is not moved, so a
+            // correction there would stand up as a step against it (Servette, Acacias: 2.4 to 5.1 cm, 4.9 to 6.8 cm)
+            var held = Outline(cap.Indices, n, anchored);
+            for (int i = 0; i < n; i++) held[i] = held[i] && OnSide(v[i * 3], v[i * 3 + 2], own);
+            Spread(v, n, anchored, delta, held);
+            Ease(v, cap.Indices, delta, held);
             changed.Add((cap, delta));
             {
                 stats.Caps++; stats.Ends += touched.Count;
@@ -169,8 +215,28 @@ public static class CapSeams
     /// </summary>
     public const float MaxEdgeSlope = 0.08f;
 
+    /// <summary>How near another piece's ribbon edge an outline vertex counts as on it (m).</summary>
+    public const float SideTouch = 0.05f;
+
+    /// <summary>The cap's outline vertices (on an edge only one triangle has) that lie on no end line.</summary>
+    internal static bool[] Outline(IReadOnlyList<ushort> ix, int n, bool[] anchored)
+    {
+        var count = new Dictionary<(int, int), int>();
+        for (int t = 0; t + 2 < ix.Count; t += 3)
+            foreach (var (a, c) in new[] { (ix[t], ix[t + 1]), (ix[t + 1], ix[t + 2]), (ix[t + 2], ix[t]) })
+            {
+                var k = (Math.Min((int)a, c), Math.Max((int)a, c));
+                count[k] = count.GetValueOrDefault(k) + 1;
+            }
+        var on = new bool[n];
+        foreach (var ((a, c), k) in count)
+            if (k == 1) { on[a] = true; on[c] = true; }
+        for (int i = 0; i < n; i++) on[i] &= !anchored[i];
+        return on;
+    }
+
     /// <summary>Relaxes the corrections so that no cap edge rises over <see cref="MaxEdgeSlope"/> where it did not before.</summary>
-    internal static void Ease(float[] v, IReadOnlyList<ushort> ix, float[] delta)
+    internal static void Ease(float[] v, IReadOnlyList<ushort> ix, float[] delta, bool[]? held = null)
     {
         var edges = new HashSet<(int, int)>();
         for (int t = 0; t + 2 < ix.Count; t += 3)
@@ -191,8 +257,14 @@ public static class CapSeams
                 float now = was + delta[i] - delta[j];
                 float excess = MathF.Abs(now) - limit;
                 if (excess <= 1e-4f) continue;
-                float s = MathF.Sign(now) * excess / 2;
-                delta[i] -= s; delta[j] += s; moved = true;
+                bool hi = held?[i] == true, hj = held?[j] == true;
+                if (hi && hj) continue;
+                // a held end keeps its height: the other takes all of the excess
+                float s = MathF.Sign(now) * excess;
+                if (hi) delta[j] += s;
+                else if (hj) delta[i] -= s;
+                else { delta[i] -= s / 2; delta[j] += s / 2; }
+                moved = true;
             }
             if (!moved) break;
         }
@@ -201,11 +273,11 @@ public static class CapSeams
     /// <summary>How far into a cap a mouth's correction reaches (m).</summary>
     public const float Fade = 6f;
 
-    internal static void Spread(float[] v, int n, bool[] anchored, float[] delta)
+    internal static void Spread(float[] v, int n, bool[] anchored, float[] delta, bool[]? held = null)
     {
         var free = new List<int>();
         var anchors = new List<int>();
-        for (int i = 0; i < n; i++) (anchored[i] ? anchors : free).Add(i);
+        for (int i = 0; i < n; i++) (anchored[i] || held?[i] == true ? anchors : free).Add(i);
         if (anchors.Count == 0) return;
         foreach (int i in free)
         {

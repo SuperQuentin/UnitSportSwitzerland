@@ -1168,10 +1168,12 @@ public static partial class TileRewriter
             // last step that sees every key's (#3009): the block's lines, its transitions and every ground-level core
             var keyOrder = keyed.OrderBy(k => k.E).ThenBy(k => k.N).ToList();
             var allCaps = caps.Where(kv => kv.Key != BlockFrame.Band).OrderBy(kv => kv.Key.E).ThenBy(kv => kv.Key.N).SelectMany(kv => kv.Value).ToList();
-            // the caps on the heights of the pieces that end on them, what lies on them with them (#3244), before the corners read them
+            // the caps on the heights of the pieces that end on them, what lies on them with them (#3244), before the corners read them:
+            // the paint, the islands and the bike crossings' bands (laid on the cap before, their kerbs' feet on its surface)
             // (UNITSPORT_NO_CAPSEAMS=1: without, for a check's before)
             if (Environment.GetEnvironmentVariable("UNITSPORT_NO_CAPSEAMS") != "1")
-                CapSeams.Close(allSegments, allCaps, [.. paint.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value)], allIslands, allTransitions, netStats.CapSeams);
+                CapSeams.Close(allSegments, allCaps, [.. paint.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value)],
+                    [.. allIslands, .. allBridges.Select(x => x.Band)], allTransitions, netStats.CapSeams);
             // the sidewalk corners first (they read nothing the props change): with the islands, the parks' islands and walks, the
             // raised ground the last step leaves a prop on
             var cornersOf = new Dictionary<TileId, List<RoadAreaProp>>();
