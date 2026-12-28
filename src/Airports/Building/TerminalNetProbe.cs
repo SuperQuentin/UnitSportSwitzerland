@@ -312,12 +312,25 @@ public partial class TerminalNetProbe : ChatProbe
         Expect(await Until(() => (other = GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().FirstOrDefault(Is)) != null, 15), "B sees A seated");
         if (other == null) { Say("saw nothing"); return; }
         var plan = building.Shape.Plan;
-        var at = building.ToLocal(other.GlobalPosition);
-        int level = AirportTerminals.LevelAt(plan, at.Y);
         await Until(() => AirportTerminals.SeatsOf(plan) != null, 20);
-        var seat = AirportTerminals.SeatsOf(plan)?.Nearest(level, new Vector2(at.X, at.Z), 0.5f, _ => true);
-        float off = seat is { } s ? s.Hip.DistanceTo(new Vector2(at.X, at.Z)) : float.NaN;
-        Expect(off < 0.08f && Math.Abs(at.Y - plan.Levels[level].Y) < 0.05f, string.Create(CultureInfo.InvariantCulture, $"A's copy is on a seat, its feet on the floor ({off:F2} m off, y {at.Y - plan.Levels[level].Y:F2})"));
+        // the pose is there before the copy has moved over from where A stood: it is looked at once it rests on a seat, and that must be soon
+        Vector3 at = default;
+        int level = 0;
+        TerminalSeat? seat = null;
+        float off = float.NaN;
+        bool Rests()
+        {
+            at = building.ToLocal(other.GlobalPosition);
+            level = AirportTerminals.LevelAt(plan, at.Y);
+            seat = AirportTerminals.SeatsOf(plan)?.Nearest(level, new Vector2(at.X, at.Z), 2, _ => true);
+            off = seat is { } s ? s.Hip.DistanceTo(new Vector2(at.X, at.Z)) : float.NaN;
+            return off < 0.08f && Math.Abs(at.Y - plan.Levels[level].Y) < 0.05f;
+        }
+        Rests();
+        float first = off;
+        double from = GameClock.Now;
+        bool rests = await Until(Rests, 2);
+        Expect(rests, string.Create(CultureInfo.InvariantCulture, $"A's copy is on a seat, its feet on the floor ({off:F2} m off, y {at.Y - plan.Levels[level].Y:F2}; {first:F2} m at first, there after {GameClock.Now - from:F2} s)"));
         if (seat is not { } its) { Say("saw no seat"); return; }
         // B before it: another seat or none, never A's
         Me!.DebugLaunch(building.ToGlobal(AirportTerminals.At3(plan, its.Level, its.Stand)) + Vector3.Up * 0.2f, Vector3.Zero);
