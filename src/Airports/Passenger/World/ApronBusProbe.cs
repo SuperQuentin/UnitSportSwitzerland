@@ -257,7 +257,7 @@ public partial class ApronBusProbe : PassengerProbe
         Expect(await Until(() => Ramp.StairsAt(_airport, flight.Stand!) != null, 60), "stairs stand at it");
         if (Ramp.StairsAt(_airport, flight.Stand!) is not { } stairs) return;
         // round the bus's end, whatever side its doors are; there may be but 2 m between it and the stairs
-        Expect(await To(() => stairs.ToGlobal(new Vector3(0, 0, -AirstairsLayout.FootZ + 1.2f)), 90, 0.5f), "to the foot of the stairs");
+        Expect(await To(() => stairs.ToGlobal(StairsWalk.Before), 90, 0.5f), "to the foot of the stairs");
         if (Solo && AirTraffic.Clock < trip.Out.From + (trip.Out.To - trip.Out.From) * 0.6)
         {
             Expect(await Until(() => Ramp.Climbing(_airport).On >= 3, 60), $"others climb the stairs too ({Ramp.Climbing(_airport).On})");
@@ -265,9 +265,10 @@ public partial class ApronBusProbe : PassengerProbe
             await Picture("b6_on_the_stairs", from: (stairs.ToGlobal(new Vector3(-6, 2.4f, 8)), stairs.ToGlobal(new Vector3(0, 2, 0))));
         }
         await Picture("b6_stairs", from: (stairs.ToGlobal(new Vector3(7, 3.5f, 13)), stairs.ToGlobal(new Vector3(0, 2, 0))));
-        Me.WalkControls = () => (((stairs.ToGlobal(new Vector3(0, 0, Math.Max(-AirstairsLayout.LipZ - 1.2f, stairs.ToLocal(Me.GlobalPosition).Z - 1.2f))) - Me.GlobalPosition) with { Y = 0 }).Normalized(), false);
-        bool up = await Until(() => PassengerPlaces.AboardAircraft(Me.DeckOn), 40);
+        Me.WalkControls = () => (((stairs.ToGlobal(StairsWalk.Goal(stairs.ToLocal(Me.GlobalPosition))) - Me.GlobalPosition) with { Y = 0 }).Normalized(), false);
+        bool up = await Until(() => PassengerPlaces.AboardAircraft(Me.DeckOn), 60);
         Me.WalkControls = null;
+        if (!up) GD.Print(F($"{Log} in the stairs' frame at {stairs.ToLocal(Me.GlobalPosition)}"));
         Expect(up, $"up the stairs and into the cabin (deck '{Me.DeckOn}')");
         await Until(() => Desk.Next == PassengerNext.Sit, 5);
         Expect(Desk.Next == PassengerNext.Sit, $"to the seat: {Desk.NextText}");
@@ -328,9 +329,9 @@ public partial class ApronBusProbe : PassengerProbe
         int steps = 0, falling = 0, seen = 0, hidden = 0;
         (_wall, _person) = (float.PositiveInfinity, float.PositiveInfinity);
         float most = 0;
-        // where both stand at one moment of the bus's own clock: they sway as it brakes and turns
+        // where both stand by the bus's own clock: they stagger as it brakes and turns, so it is compared where they stood still (#3183)
         double moment = (trip.With.From + trip.With.To) / 2;
-        Vector3? mine = null, theirs = null;
+        RideTrack mine = new(), theirs = new();
         var was = host.ToLocal(Me!.GlobalPosition);
         bool pictured = false, waited = true;
         while (host.Clock < trip.Out.From + BusTrip.Leaf)
@@ -351,9 +352,10 @@ public partial class ApronBusProbe : PassengerProbe
                 {
                     seen++;
                     if (!p.IsVisibleInTree()) hidden++;
-                    if (theirs == null && host.Clock >= moment) theirs = host.ToLocal(p.GlobalPosition);
+                    var there = host.ToLocal(p.GlobalPosition);
+                    theirs.Add(host.Clock - trip.With.From, new Vector2(there.X, there.Z));
                 }
-            if (host.Clock >= moment) mine ??= q;
+            mine.Add(host.Clock - trip.With.From, new Vector2(q.X, q.Z));
             if (!pictured && host.Clock > moment)
             {
                 pictured = true;
@@ -364,11 +366,13 @@ public partial class ApronBusProbe : PassengerProbe
         Expect(steps > 300 && falling == 0 && most < 0.15f, F($"carried by the bus: {steps} steps, {falling} not on its floor, {most * 100:F0} cm the most in one, {stop.DistanceTo(host.GlobalPosition):F0} m along"));
         Expect(_wall > 0.2f && _person > 0.45f, F($"room round the eye: {_wall:F2} m to the wall, {_person:F2} m to the middle of the nearest passenger, at least"));
         if (Solo) return;
-        Say(F($"stood {way} {mine?.X ?? 99:F2} {mine?.Z ?? 99:F2}"));
+        Say($"stood {way} " + string.Join(' ', mine.Still(6).Select(m => F($"{m.T:F1} {m.At.X:F2} {m.At.Y:F2}"))));
         string? told = await HeardStarting(Other, $"stood {way}", 60);
-        var where = told?.Split(' ') is [_, _, var x, var z] ? new Vector2(float.Parse(x, CultureInfo.InvariantCulture), float.Parse(z, CultureInfo.InvariantCulture)) : new Vector2(99, 99);
-        float off = theirs is { } t ? new Vector2(t.X, t.Z).DistanceTo(where) : 99;
-        Expect(seen > steps * 0.8 && hidden == 0 && off < 0.4f, F($"the other one was seen in the bus {seen} of {steps} steps, {hidden} hidden, {off:F2} m from where it stood"));
+        var n = (told ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(2).Select(w => float.Parse(w, CultureInfo.InvariantCulture)).ToArray();
+        var still = Enumerable.Range(0, n.Length / 3).Select(i => new RideTrack.Spot(n[i * 3], new Vector2(n[i * 3 + 1], n[i * 3 + 2]))).ToList();
+        var (times, off) = theirs.Against(still);
+        Expect(seen > steps * 0.8 && hidden == 0, F($"the other one was seen in the bus {seen} of {steps} steps, {hidden} hidden"));
+        Expect(times >= 3 && off < 0.1f, F($"and where it stood: {off:F2} m off at most, at {times} of {still.Count} moments it stood still"));
     }
 
     // ---- from the aircraft ------------------------------------------------------------------------------------------------------

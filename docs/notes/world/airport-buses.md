@@ -36,8 +36,13 @@ A flight on a stand without a bridge is boarded and left by its own buses. Nothi
   before or after their moment at its door, whichever door it is, so the file on the stairs never closes up.
 - **Server**: plans the buses only once one of its bots asks (`AirRamp.BusesOf`), without a model (`ServiceView.Begin(bare: true)`).
 - **Bots**: `BotBusTrip`, from the reader to the seat.
+- **Up the stairs by `StairsWalk.Goal`** (#3183, bots and checks), never straight for the door: who is pushed aside at the foot slides along the truck and ends
+  under the aircraft, on the ground (a bot was lost that way after 240 s). The truck itself is closed all round (`StairsWalkTests` walks round its boxes).
 - **No bus**: stands beyond a runway (Zurich's W: no service vehicle crosses one), so flights get them only when every other is taken (`BusWalls.Cut`,
   `StandSpot.Cut`: 47 flights a day before, about 10 since); and corners without room (Geneva's PC2, PC3).
 - **Not there**: seats in the bus (one stands), a driver one can talk to, a stop on request.
 
-Checks: `BusTripTests`; `tools/apronbuscheck.sh` (a server, two riders who must see each other in the bus, a bot; `SOLO=1 SHOTS=<dir>` for pictures).
+- **Comparing two peers' places in a bus** (`RideTrack`): riders stagger at up to 1 m/s and are seen late, by seconds where a busy PC's games stand still. Compare
+  by the bus's clock where the rider had stood still for 4 s, then to 0.1 m; one moment in mid ride was off by 0.55 m with nothing wrong.
+
+Checks: `BusTripTests`, `StairsWalkTests`, `RideTrackTests`; `tools/apronbuscheck.sh` (a server, two riders who must see each other in the bus, a bot; `SOLO=1 SHOTS=<dir>` for pictures).
