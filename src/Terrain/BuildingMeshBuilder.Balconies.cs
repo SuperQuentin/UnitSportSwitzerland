@@ -115,10 +115,36 @@ public static partial class BuildingMeshBuilder
                         FlowerBox(sink, P, a0 + 0.3f, a1 - 0.3f, rail - 0.32f, depth + 0.02f, 0.22f, style.Bloom, style.Rail);
                     else if (style.Flowers && !chalet && Odds(seed, (int)(a0 * 10f) + (int)bc.Floor) < 0.5f)
                         FlowerBox(sink, P, a0 + 0.2f, Mathf.Min(a1 - 0.2f, a0 + 1.4f), rail - 0.3f, depth + 0.02f, 0.2f, style.Bloom, Terracotta);
+                    // its awning (#3253), under the storey's ceiling, its canvas sloping out over the balcony
+                    if (style.Awning >= 0 && bc.Kind is BalconyKind.Slab or BalconyKind.Band && Balconies.AwningOn(seed, a0, bc.Floor))
+                        Awning(sink, P, a0 + 0.05f, a1 - 0.05f, bc.Storey, depth, style.Awning, Odds(seed, 61 + (int)(a0 * 10f) + 17 * (int)bc.Floor));
                     break;
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// An awning's canvas (#3253), both sides: from the wall 0.3 m under the storey's ceiling down and out to just inside
+    /// the balcony's front. UV = (metres along, -1 - its share of the way out), UV2 = (<paramref name="code"/> + the balcony's
+    /// own fraction, AwningFlag); the shader leaves out what is rolled in and colours the rest.
+    /// </summary>
+    private static void Awning(FacadeSink sink, Func<float, float, float, Vector3> P, float a0, float a1, float storey, float depth,
+        int code, float own)
+    {
+        if (a1 - a0 < 0.6f || storey < 2.4f) return;
+        float top = storey - 0.3f, reach = depth - 0.08f, drop = MathF.Min(0.6f, 0.4f * reach);
+        var along = (P(1f, 0f, 0f) - P(0f, 0f, 0f)).Normalized();
+        var out_ = (P(0f, 0f, 1f) - P(0f, 0f, 0f)).Normalized();
+        var p0 = P(a0, top, 0.02f);
+        var up = (out_ * drop + Vector3.Up * reach).Normalized();
+        float x = code + Mathf.Clamp(own, 0f, 0.99f);
+        (Vector2, Vector2, Vector4) Attr(Vector3 p) =>
+            (new Vector2((p - p0).Dot(along), -1f - Mathf.Clamp((p - p0).Dot(out_) / (reach - 0.02f), 0f, 1f)), new Vector2(x, Balconies.AwningFlag), Vector4.Zero);
+        var canvas = new Color(1f, 1f, 1f);
+        Vector3 a = p0, b = P(a1, top, 0.02f), c = P(a1, top - drop, reach), d = P(a0, top - drop, reach);
+        Face(sink, a, b, c, d, up, canvas, Attr);
+        Face(sink, a, b, c, d, -up, canvas, Attr);
     }
 
     /// <summary>

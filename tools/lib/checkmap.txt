@@ -14,6 +14,11 @@
 # map), `--systems ui` (only what is named), `--world fixture` / `--chunks fixture:<course>`
 # (tiles built in code). Never the real map in quick/net.
 
+# #3367: every shader compiles in both renderers (an error is one line in the log and a thing drawn without its material);
+# a small window behind the others, about a minute
+shaders/                 quick  tools/shadercheck.sh
+tools/shadercheck.sh     quick  tools/shadercheck.sh
+
 src/Net/                 quick  --interestcheck
 src/Player/FootPlayer.cs  quick  --vrposecheck
 src/Player/FootPlayer.cs  quick  --slopewalk --at 2563500,1112500 --systems terrain,generated
