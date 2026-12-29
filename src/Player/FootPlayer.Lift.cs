@@ -145,6 +145,17 @@ public partial class FootPlayer
         Rotation = new Vector3(0, pose.Yaw, 0);
     }
 
+    /// <summary>
+    /// The player's own body on its carrier each drawn frame, as the carriers are drawn: a physics step alone leaves it up to a
+    /// tick behind, 8 cm at a chairlift's speed, trembling in its seat on a fast screen (#3383).
+    /// </summary>
+    private void PlaceOwnOnLift()
+    {
+        if (Npc || Carrier == null || LiftLine == 0 || _liftArriving || _liftOff != null || _lift is not { } line || Origin is not { } origin) return;
+        var pose = Settled(line, LiftPose(line, LiftCarrier, origin));
+        if (pose.Aboard) Position = pose.At;
+    }
+
     /// <summary>Where this rider should be by the clock, and whether it is aboard (<c>--liftnet</c>, #915); null off a lift.</summary>
     public (Vector3 At, bool Aboard)? LiftExpected()
     {

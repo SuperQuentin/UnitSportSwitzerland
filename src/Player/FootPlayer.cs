@@ -1893,6 +1893,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             NetTime = Time.GetTicksUsec() / 1e6
                 - Engine.GetPhysicsInterpolationFraction() / Engine.PhysicsTicksPerSecond / Math.Max(Engine.TimeScale, 1e-3);
             float dt = (float)delta;
+            PlaceOwnOnLift();
             UpdateLiftSeat();
             UpdateCoasterSeat();
             if (_flightLeg != 0 && PhoneFlightLeg == 0) EndPhoneFlight();   // before the views below that never reach the phone's camera (#2400)

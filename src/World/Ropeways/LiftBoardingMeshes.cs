@@ -20,10 +20,10 @@ public static class LiftBoardingMeshes
     /// <summary>The same from the chair's grip on the cable, <paramref name="hang"/> above its bench.</summary>
     public static Vector3 Hip(float hang, float across) => new(across, -hang - 0.5f + HipInBody.Y, HipInBody.Z);
 
-    /// <summary>What the bar turns on, from a rider's hip: behind the backrest, at the shoulders.</summary>
-    private static readonly Vector3 Pivot = new(0, 0.48f, 0.20f);
+    /// <summary>What the bar turns on, from a rider's hip: behind the shoulders, so far up that the handles pass in front of the face and over the head.</summary>
+    private static readonly Vector3 Pivot = new(0, 0.62f, 0.24f);
     /// <summary>How far a bar that is up is turned back over the riders, radians.</summary>
-    public const float BarUp = 1.75f;
+    public const float BarUp = 1.6f;
 
     public const float GateHeight = 0.95f, RibPitch = 0.3f, CarpetHigh = 0.05f;
 
