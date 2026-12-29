@@ -188,8 +188,21 @@ public partial class Herds
         if (h.Bodies!.Visible != known) h.Bodies.Visible = h.Heads!.Visible = known;
         if (!known) return;
         float anchorY = h.AnchorGround;
-        var anchor = _origin.ToWorld(plan.E, plan.N, anchorY);
+        var (_, _, planE, planN, _, _, _, _) = plan;
+        var anchor = _origin.ToWorld(planE, planN, anchorY);
         if (!h.Bodies!.Position.IsEqualApprox(anchor)) h.Bodies.Position = h.Heads!.Position = anchor;
+
+        // the LV95 grid's axes in the world's: the same in the flat world, turned (and a little stretched) far from Switzerland,
+        // where a cow drawn by its bare offsets stood elsewhere than where its ground was read (#3279)
+        Vector3 toEast = new(1, 0, 0), toNorth = new(0, 0, -1);
+        if (_origin.Frame.Axes != null)
+        {
+            const float Arm = 100;
+            toEast = (_origin.ToWorld(planE + Arm, planN, anchorY) - anchor) / Arm;
+            toNorth = (_origin.ToWorld(planE, planN + Arm, anchorY) - anchor) / Arm;
+            toEast.Y = toNorth.Y = 0;
+        }
+        float turn = Mathf.Atan2(-toNorth.X, -toNorth.Z);
 
         var bodies = h.Bodies.Multimesh;
         var heads = h.Heads!.Multimesh;
@@ -207,7 +220,7 @@ public partial class Herds
             if (air) y = alt;
             else
             {
-                var at = new Vector2((float)(e - plan.E), (float)(n - plan.N));
+                var at = new Vector2((float)(e - planE), (float)(n - planN));
                 if (float.IsNaN(h.Ground[i]) || at.DistanceSquaredTo(h.GroundAt[i]) > 0.16f)
                 {
                     h.Ground[i] = GroundAt(e, n);
@@ -217,7 +230,7 @@ public partial class Herds
             }
             // a cow on ground that does not answer yet (past its herd's leaf): not drawn, never at the anchor's height (#2031)
             bool unplaced = !air && float.IsNaN(h.Ground[i]);
-            var local = new Vector3((float)(e - plan.E), y - anchorY, (float)(plan.N - n));
+            var local = toEast * (float)(e - planE) + toNorth * (float)(n - planN) + new Vector3(0, y - anchorY, 0);
             if (air)
             {
                 // the authority's updates come ~10 a second: ease toward them (at once on this peer if it is the authority)
@@ -238,7 +251,7 @@ public partial class Herds
             h.HeadPitch[i] += (wantPitch - h.HeadPitch[i]) * k;
             h.HeadYaw[i] += (wantYaw - h.HeadYaw[i]) * k;
 
-            Basis basis = new(Vector3.Up, yaw);
+            Basis basis = new(Vector3.Up, yaw + turn);
             float headShake = 0f;
             if (air)
             {

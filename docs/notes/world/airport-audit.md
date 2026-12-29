@@ -29,8 +29,8 @@ No hard dead end was found on the way to the seat. The weak ends are few flights
 | 8 | ~~**Ticket offices never have a customer**, though a clerk stands there all day: a visit there has no spots and is dropped~~ done, #3224 | unreached | `People/CrowdPlaces.cs:234, 454`, `People/CrowdPlan.cs:1142` | S | read |
 | 9 | ~~**The seats before security stay empty.** People sit only at gates and in the lounge after security~~ done, #3224 | unreached | `Terminal/TerminalPlanner.Rooms.cs:727-737`, `People/CrowdPlaces.cs:256-259` | S | read |
 | 10 | ~~Weapons and bag come back up to 90 s late where the flight ends at a place without an airport, with no word. `SentAway` waits for an airport's name that never comes. True for every flight from London~~ settled by #3231 | weak | `Passenger/World/AirPassengers.Flight.cs:23, 33-38, 134`, `AirPassengers.Server.cs:274` | S | read |
-| 11 | **Landing lights are white balls in the daylight sky**, from any side ([#2927](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2927), open). The comment says "only from in front"; nothing checks direction or daylight | weak | `Traffic/AirTrafficView.cs:222-241` | S | read |
-| 12 | **Few flights can be boarded, the rest say "Sold out".** Only the E175, A320 and 737 families have a cabin. Of the recorded week's departures (freight and charter left out): London 13 of 31, none on Sunday; Geneva 743 of 1302; Zurich 716 of 2018. The A319, A321 and A21N share the A320's cross-section: with them about 73 % at Geneva and 54 % at Zurich. The A220 is the next largest, and its own cabin | weak | `Fleet/FleetTable.cs:64, 104, 119`, `Passenger/PassengerRules.cs:56-61` | S wording, M A319/A321, L A220 | read, counted |
+| 11 | ~~**Landing lights are white balls in the daylight sky**, from any side ([#2927](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2927), open). The comment says "only from in front"; nothing checks direction or daylight~~ done, #2927 | weak | `Traffic/AirTrafficView.cs:222-241` | S | read |
+| 12 | ~~**Few flights can be boarded, the rest say "Sold out".** Only the E175, A320 and 737 families have a cabin. Of the recorded week's departures (freight and charter left out): London 13 of 31, none on Sunday; Geneva 743 of 1302; Zurich 716 of 2018. The A319, A321 and A21N share the A320's cross-section: with them about 73 % at Geneva and 54 % at Zurich. The A220 is the next largest, and its own cabin~~ done, #3275: A319, A321, A220 and Embraer 195 have cabins. Of the recorded week's departures: London 18 of 30, Geneva 1167 of 1289, Zurich 1733 of 2018. Still sold out: the wide ones (two aisles) and those with their own steps (CRJ, Dash 8) | weak | `Fleet/FleetTable.cs:64, 104, 119`, `Passenger/PassengerRules.cs:56-61` | S wording, M A319/A321, L A220 | read, counted |
 | 13 | **Nearly every flight ends on the ground near a city, not at an airport**, so belts, passports, customs and rental are hardly ever met by a passenger. Only Geneva and Zurich lead to each other: 23 of 739 and 19 of 716 boardable departures. Nothing then leads back | weak | `Traffic/AirTraffic.EnRoute.cs:199-200`, `Passenger/World/AirPassengers.Flight.cs:127-146` | S-M a word and a way back, L an arrival airport by rule | read; the counts once |
 
 ## The crowd and the rooms
@@ -41,12 +41,12 @@ No hard dead end was found on the way to the seat. The weak ends are few flights
 | 15 | ~~So **the galleries over tall halls** have shops, food, seats and a keeper, and no passenger~~ done, #3228 | unreached | `Terminal/TerminalPlanner.Halls.cs:149-172` | with 14 | read; run: count at Zurich |
 | 16 | ~~So **the landside coffee or shop is often skipped** in a building with two storeys: one place is drawn for 14 % of the travellers, and if there is no way there is no second try~~ done, #3228 | unreached | `People/CrowdPlan.cs:682-683` | S | read; run: the share |
 | 17 | ~~**Who lands uses trolley, belt and rental only**: no toilet, shop or food, and nobody waits for them in the arrivals hall~~ done, #3251 | missing | `People/CrowdPlan.cs:969-1035` | M | once |
-| 18 | **The information desk has a clerk, no visitor and no action** | unreached | `People/CrowdPlan.cs:1143`, `Passenger/PassengerRules.cs:237-245` | S crowd, M player | read |
+| 18 | ~~**The information desk has a clerk, no visitor and no action**~~ done, #3296 | unreached | `People/CrowdPlan.cs:1143`, `Passenger/PassengerRules.cs:237-245` | S crowd, M player | read |
 | 19 | ~~**Rental desks other than 1 and 3 serve a player with nobody behind them**~~ done, #3224 | weak | `People/CrowdPlan.cs:1142` | S | read |
 | 20 | ~~**Trolley stands outside the reclaim hall are never used**, none is at the kerb, none is brought back~~ done but for the kerb, #3228 | unreached | `Terminal/TerminalPlanner.Rooms.cs:724`, `People/CrowdPlan.cs:969-1035` | S-M | once |
 | 21 | ~~**Customs benches are scenery without staff, and call the guards all the same**, as closed desks do~~ done, #3224 | unreached | `Terminal/TerminalPlanner.Rooms.cs:71-81`, `Guards/GuardRules.cs:68-69` | S | read |
 | 22 | **Nobody rides a lift**: the crowd's ways leave them out, signs name one only when nothing else leads there, galleries have none, and there is no call button. A player can ride by the clock | unreached | `People/CrowdPlaces.cs:206`, `Info/WayPlan.cs:46-49`, `Building/TerminalLift.cs` | M | once |
-| 23 | **Prayer rooms are empty rooms** (large terminals only) | missing | `src/Interiors/InteriorGenerator.Terminal.cs:79` | S | read |
+| 23 | ~~**Prayer rooms are empty rooms** (large terminals only)~~ done, #3296 | missing | `src/Interiors/InteriorGenerator.Terminal.cs:79` | S | read |
 | 24 | **No child in a terminal**, though there are play areas | missing | `People/World/CrowdLooks.cs:54` | M | read |
 
 ## The passenger's way
@@ -56,27 +56,27 @@ No hard dead end was found on the way to the seat. The weak ends are few flights
 | 25 | **No arrow leads to the car rental, tickets, information, lounge or shops**: the ways are check-in, reclaim, exit, gates and toilets. The rest has only its name over the door. Rental matters most, after landing. *The rental has its arrows since #3231, from customs on; the rest is open* | missing | `Info/WayPlan.cs:52, 180-200` | S rental, M all | read |
 | 26 | **Nothing can be bought in a terminal's shops, cafés and bars**: the shop code asks for an entered interior and a terminal is none | missing | `src/Loot/LootService.cs:188, 228, 467` | M-L | read |
 | 27 | ~~Nothing helps to find one's own parked car. Only a rental is tracked on the map~~ settled by #3231 | missing | `Rental/World/RentalDesks.cs:346` | S | once |
-| 28 | **Road signs lead to parking houses** the player probably cannot drive into: at Zurich the four largest (P1, P2, P3, P6), at Geneva P51 and P31-32. The choice looks at size, never at `Levels`; Zurich's signed ground lots lie 1 to 1.7 km from T1 | weak | `Landside/LandsidePlan.cs:56-61`, `airport-landside.md:46` | S prefer ground lots, L houses to drive in | read; run: follow the signs to Zurich's P6 |
+| 28 | ~~Road signs lead to parking houses the player probably cannot drive into: at Zurich the four largest (P1, P2, P3, P6), at Geneva P51 and P31-32. The choice looks at size, never at `Levels`; Zurich's signed ground lots lie 1 to 1.7 km from T1~~ done, #3322 | weak | `Landside/LandsidePlan.cs:56-61`, `airport-landside.md:46` | S prefer ground lots, L houses to drive in | read; run: follow the signs to Zurich's P6 |
 | 29 | **No taxi ever comes to the taxi rank**: paint, a word and a post | missing | `Landside/KerbPlan.cs:79`, `Landside/World/LandsideMesh.cs:36, 48` | M parked cabs, L rides | once, by search |
 | 30 | ~~The desk and the phone offer the next 8 departures only, those that cannot be boarded among them; the boards show up to 50~~ settled by #3231 | weak | `Passenger/World/PassengerSheet.cs:13, 64` | S | read |
-| 31 | **Passport control does nothing for a player**: no booth or e-gate reacts, and the "what next" line on departure never names it. "No passport questions" was decided; a booth that beeps and the missing line are within it | weak | `Passenger/PassengerRules.cs:28`, `Passenger/World/AirPassengers.Client.cs:116` | S | read |
+| 31 | ~~**Passport control does nothing for a player**: no booth or e-gate reacts, and the "what next" line on departure never names it. "No passport questions" was decided; a booth that beeps and the missing line are within it~~ done, #3296 | weak | `Passenger/PassengerRules.cs:28`, `Passenger/World/AirPassengers.Client.cs:116` | S | read |
 | 32 | ~~A delay or a new gate is not told again, and the printed pass keeps the old gate~~ settled by #3231 | weak | `Passenger/World/AirPassengers.Client.cs:78, 205-209` | S | read |
-| 33 | **"Station" from Zurich's T1 leads 1.5 km to a people mover's stop**; the railway station belongs to T2 only, and the post gives no name | weak | `Landside/World/LandsideMesh.cs:37` | S | once; run: walk T1's posts |
-| 34 | **Outdoor posts and kerb plates have no light of their own** | weak | `Landside/World/LandsideMesh.cs:53, 130` | S | once; run: a night picture |
+| 33 | ~~"Station" from Zurich's T1 leads 1.5 km to a people mover's stop; the railway station belongs to T2 only, and the post gives no name~~ done, #3322 | weak | `Landside/World/LandsideMesh.cs:37` | S | once; run: walk T1's posts |
+| 34 | ~~Outdoor posts and kerb plates have no light of their own~~ done, #3322 | weak | `Landside/World/LandsideMesh.cs:53, 130` | S | once; run: a night picture |
 | 35 | ~~Help text still says the flight button works "once the doors are shut" (it works from the seat since #3075)~~ settled by #3231 | weak | `src/Core/ControlsHelp.cs:413` | S | once |
 
 ## On a server
 
 | # | Finding | Kind | Where | Size | Sure |
 |---|---|---|---|---|---|
-| 36 | **Parked aircraft pile up: #3168's fault in #422's aircraft.** A stand is filled again 5 min after its aircraft was taken, and the containers keep the one left elsewhere for ever; offline the clean-up takes it. #3168's rule fits ("stays empty while one is about") | server | `src/World/AirportStands.cs:188-199`, `src/World/ObjectContainers.cs:122` | S-M | read; run: `--standrespawn 10` with containers |
-| 37 | **After a restart a stand is filled without looking whether something stands there** | server | `src/World/AirportStands.cs:198` | S, with 36 | read; run: park on an empty stand, restart |
+| 36 | ~~**Parked aircraft pile up: #3168's fault in #422's aircraft.** A stand is filled again 5 min after its aircraft was taken, and the containers keep the one left elsewhere for ever; offline the clean-up takes it. #3168's rule fits ("stays empty while one is about")~~ done, #3281 | server | `src/World/AirportStands.cs:188-199`, `src/World/ObjectContainers.cs:122` | S-M | read; run: `--standrespawn 10` with containers |
+| 37 | ~~**After a restart a stand is filled without looking whether something stands there**~~ done, #3281 | server | `src/World/AirportStands.cs:198` | S, with 36 | read; run: park on an empty stand, restart |
 | 38 | **A dropped player's bag goes round the belt for everybody** until the server stops; the owner loses nothing | server | `Passenger/World/AirPassengers.Server.cs:145, 302, 314` | S | read |
 | 39 | **Who comes near after a follow-me car or salute was called does not see it**: `Led` goes to those near at that moment and to who joins | server | `Ramp/World/AirCalls.cs:183, 228` | S | read |
 | 40 | **A changed client can have its weapons back airside**: `Down` returns all without asking whether the player is down | server | `Passenger/World/AirPassengers.Server.cs:166-168` | S | read |
 | 41 | **An airport in a second server region is half there for bots**: traffic, ramp and street side exist once, in the main frame | server | `src/Core/ServerWorld.cs:225, 232, 350` | M-L | once; run: `--bots` at two far airports |
 | 42 | **"Airport flights: real / game time" does nothing in a hosted or joined game**, and says nothing | server | `src/Ui/SettingsScreen.cs:297`, `src/Net/HostedServer.cs:78` | S | once |
-| 43 | **Each machine works out the winter season from its own date** | server | `Ramp/World/AirfieldSky.cs:30` | S | once |
+| 43 | ~~**Each machine works out the winter season from its own date**~~ done, #3281 | server | `Ramp/World/AirfieldSky.cs:30` | S | once |
 
 **Why 36 and 37 were never seen**: `airportstaycheck`, `passengercheck` and `airtrafficcheck` run without `containers`. No check with a server and two clients covers 3, 4, 5, 36 to 39
 or 41, nor the cabin's passengers and the road signs. Cheapest cover: `containers` in `airportstaycheck`, and a logout and a restart as two more steps.
@@ -111,7 +111,8 @@ or 41, nor the cabin's passengers and the road signs. Cheapest cover: `container
 | 52 | The whole journey was played at Geneva only (10 of 12 parts, #3025). Its drive and button were not replayed after the repairs; none found at YXU or Zurich | missing | `tools/airportjourney.sh` | M and its repairs | once |
 | 53 | "Any airport" holds for Canada and Switzerland: any code not beginning with C gets Swiss time, and only two time zones are known | weak | `Traffic/SiteFacilities.cs:88`, `Flights/FlightZones.cs:13` | S-M | once |
 | 54 | The view of mapped and inferred covers the network only, not terminals, paint, signs or tower | weak | `src/World/AirportDebug.cs:213-295` | S-M | once |
-| 56 | Zurich's passage between two buildings (`way/974071187`) has four shops, food and toilets and no passenger: without a gate or a desk nobody's way begins or ends there, and a crowd knows its own building only | unreached | `People/CrowdPlaces.cs` | S-M | run: `AirportPlacesReachedTests` lists it (#3228) |
+| 56 | ~~Zurich's passage between two buildings (`way/974071187`) has four shops, food and toilets and no passenger: without a gate or a desk nobody's way begins or ends there, and a crowd knows its own building only~~ done, #3337: it had no cabin to it, so no player could come in either; it is a hall of shops now | unreached | `People/CrowdPlaces.cs` | S-M | run: `AirportPlacesReachedTests` lists it (#3228) |
+| 57 | **Boards beside a motorway stand 12 m behind one another**, so the first hides the next until it is passed: at Zurich "P 16" stands behind "Flughafen Zürich", and that behind "P 38". One of the rows stands on the paving of an exit lane | weak | `Landside/AccessRoutes.cs`, `Apart` and `Foot` | S-M | seen in pictures (#3322) |
 | 55 | Bots do not walk out where they land, rent no car and never use the radio; fire engines, ploughs and guards' cars are unknown to them | missing | `bots/bot-capability-map`, `airport-services.md` | M | once |
 
 ## What only a run can tell
@@ -135,5 +136,5 @@ the gates' floor are reached. Keyboard, pad and VR have a way at every step; pad
 1. Small, plain to see, in one or two PRs: 7, 8, 9, 19, 21 (crowd); 10, 27, 30, 32 (passenger); 11.
 2. The server: 3, 4, 5, then 36 and 37 once PR 3168 is in, with the check that covers them.
 3. 2 and 6. Then 14 with 15 and 16.
-4. 12 (A319, A321), 25, 17. Then 52 at the three airports.
+4. 25, 17. Then 52 at the three airports.
 5. For the owner: 1 (publishing), 13 and 49 (large), 26 and 29 (how much of a shop or a taxi is wanted).
