@@ -104,8 +104,8 @@ public static class FixtureLifts
             cable.Add((x, y, Ground(x, y) + (end ? Math.Min(4, kind.Mast) : kind.Mast)));
             if (!end) pylons.Add((float)(y - FootY));
         }
-        if (kind.Hall is { } hall)   // over the end and the return side, which is left of the way up, open to nobody yet (R6)
-            c.Blocks.Add(new FixtureCourse.Block(x - 3, FootY - hall.Depth / 2 + 8, hall.Width, hall.Depth, hall.Height, Kind: BuildingKind.Commercial, Floors: 2));
+        if (kind.Hall is { } hall)   // over the end, the line in its middle, open to nobody yet (R6)
+            c.Blocks.Add(new FixtureCourse.Block(x, FootY - hall.Depth / 2 + 8, hall.Width, hall.Depth, hall.Height, Kind: BuildingKind.Commercial, Floors: 2));
         c.Lift(kind.Class, cable, new RopewayInfo(x, FootY, x, top, kind.Type, 0, kind.Seats, kind.Detachable, kind.Name)
         {
             Bubble = kind.Bubble ? true : null, Island = kind.Island ? true : null, Only = kind.Only, Pylons = [.. pylons],

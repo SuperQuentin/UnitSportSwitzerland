@@ -12,6 +12,12 @@
   - A block loads when it is first asked for, so the first answer is empty. A client's camera asks all the time; on the server
     `KeepReady` does, each second round who is on foot or on skis. Without it the first `/lift` or seat of a lift was refused.
   - Some gondolas are drawn by TLM as two parallel cables, so they show as two lines (follow-up).
+- **The map's line is the lift's middle** (#3383): `RopewayLine.Lay` puts the way-up cable (`E`, `N`, `At`, `Point`) half of `Side` to the
+  right of the map's points, along the corner's bisector at a bend, so the way down lies as far to the left. Measured: 0.0 m median between
+  the map's line and the middle of the station buildings at 1,470 ends, and on aerial pictures the line runs through the middle of the
+  pylons of cable cars, gondolas and chairlifts alike. Not moved: a lift drawn as its two cables (`TwinGap`) and a goods rope.
+  **`Drawn(i)`** is the map's own point: `Key`, `Id` and the match with `ropeways.json.gz` come from it. What asks where a station is
+  asks the station plan or `Point`, never the map's end.
 - **Carriers** (`RopewayMotion`, pure; `RopewayTests`, `LiftMotionTests`): all make the same round trip, an equal time
   apart. Every peer draws the same carrier in the same place; nothing is sent.
 
