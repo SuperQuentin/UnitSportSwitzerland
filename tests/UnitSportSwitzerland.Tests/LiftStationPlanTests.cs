@@ -115,6 +115,26 @@ public class LiftStationPlanTests
 
     [Theory]
     [MemberData(nameof(Every))]
+    public void The_control_cabin_is_clear_of_the_carriers_at_each_of_its_places(RopewayKind kind, double length, int seats, bool detachable)
+    {
+        foreach (var line in kind == RopewayKind.CableCar ? new[] { Line(kind, length, seats), Line(kind, length, seats, island: true), Line(kind, length, seats, only: 0), Line(kind, length, seats, only: 1) } : [Line(kind, length, seats, detachable)])
+            foreach (bool top in new[] { false, true })
+            {
+                var plan = LiftStationPlan.Of(line, top);
+                Assert.Same(plan.BoothPlaces[0], plan.Booth);
+                for (double q = 0; q < line.Profile.Round; q += line.Shuttle ? 1 : 0.2)
+                {
+                    var c = plan.Way(q);
+                    if (Math.Abs(c.Up) > 40) continue;
+                    for (int i = 0; i < plan.BoothPlaces.Count; i++)
+                        foreach (var track in line.Shuttle ? new[] { c, c.Moved(-line.Side, 0) } : [c])
+                            Assert.False(plan.BoothPlaces[i].Area.Contains(track.Right, track.Up, plan.HalfWidth * 0.9f), $"{kind} {seats} top={top} island={line.Island} only={line.Only}: hit at place {i}");
+                }
+            }
+    }
+
+    [Theory]
+    [MemberData(nameof(Every))]
     public void The_parts_of_a_station_keep_apart_and_on_level_ground(RopewayKind kind, double length, int seats, bool detachable)
     {
         var line = Line(kind, length, seats, detachable);

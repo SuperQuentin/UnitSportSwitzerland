@@ -48,7 +48,7 @@ public partial class StreetSignCheck : Node
             // the game's doors: seated on the tile's ground and only those with a doorway (ChunkManager, DoorWarden)
             var grid = source.LoadChunkAsync(id).GetAwaiter().GetResult();
             var doors = DoorWarden.Openable(b, BuildingFootprint.ComputeDoors(b, roads, grid is { Stride: 1 } ? grid : null))
-                .Select(d => new SignDoor(d.Index, d.Position, d.Outward, d.Width, d.Height, d.Slot == 0, d.Vehicle)).ToArray();
+                .Select(StreetSignBuilder.DoorOf).ToArray();
             double doorsMs = clock.Elapsed.TotalMilliseconds;
             clock.Restart();
             var grids = StreetSignBuilder.GridsOf(b.Buildings);

@@ -246,6 +246,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   later (eight at once left 0.6 GB). A `dotnet test` keeps no build slot: its build waits here, its tests in
   their own queue (`guard_unit`, #3379). Checked by `tools/lib/build_selftest.sh` and
   `tools/lib/build_lanes_test.sh` (~1 min each).
+- **A waiter keeps its place (#3427, Dec 29 2026)**: builds were thrown out after 2 h, other runs after 25-60 min, and started again at the back of
+  20. Every queue waits 12 h now (`GUARD_WAIT`; `guard_lock "" <hold>` in a script), since one whose process died is taken out anyway. `tools/test.sh`
+  says `NO-TURN`, not `FAIL`, for what never started (exit 75); it is no pass either.
 - **A run that only waits is not killed (#3416, Dec 29 2026)**: a `guard_run <s> <log> bash tools/build.sh ...` was killed at the RAM floor while its
   build still queued, which freed nothing and lost its place. Whatever waits (a build, unit tests, a heavy slot, RAM, the end of a video game) now
   tells every `guard_run` above it (`GUARD_QUEUE_MARKS`): such a run stays unless it holds over 1 GB itself (`GUARD_QUEUED_MB`), and its timeout
@@ -257,6 +260,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 - **The game's build has first claim on the RAM (#3420, Dec 29 2026)**: its one slot was held ~137 s per build waiting for RAM and ~120 s compiling, with 22
   builds behind it, since the 5 GB each build gave back went to whoever had asked earlier. Now runs, small jobs and tests leave it what it needs even
   if they asked first (5 min at most), and it waits only for jobs already let in.
+  One with nothing to compile starts with 3 GB free (`BUILD_DONE_MB`, #3422): one held the slot 292 s for 6 GB, then took 12 s.
+- **A running game build counts its compiler as used (#3433)**: the compiler is the shared server (VBCSCompiler), under nobody, so a build counted 36-210 MB
+  of its 5000 and the rest was held back twice, taken by the server and promised to the build. `_guard_hold_mb <pid> compiler` adds the server.
 - **Jobs that start together do not count the same free RAM (#3282, Dec 28 2026: 186 runs killed at the floor by 10:45)**: long runs, small jobs
   and builds start only when the free RAM also covers what those let in during the last 5 min (`GUARD_GROW_S`) said they need and do not
   use yet; "N of it for jobs that just started" in the log is that. A long run promises its `GUARD_NEED_MB` (4000): **say the real peak when

@@ -584,6 +584,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // their pass gates, boards and sounds (#3383)
             AddChild(new World.Ropeways.LiftBoards(lifts, Ground!));
             if (Systems.On(Systems.Audio)) AddChild(new World.Ropeways.LiftSounds(lifts, Ground!));
+            // what they stand on (#3383): stations, pylons, cables, solid for this player and the bots this copy runs (--no-liftworks: a frame's cost without them)
+            if (!CmdArgs.Has("--no-liftworks") || CmdArgs.Value("--no-liftworks") == "blink") AddChild(new World.Ropeways.LiftWorks(lifts, Ground!, eyes =>
+            {
+                if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition);
+                if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
+                if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
+            }, solidOnly: false));
             AddChild(new World.Snow.SlopeHud(() => LocalPlayer, Ground!));
         }
         // a sign over every bank door (#213)
@@ -591,6 +598,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueSigns(Ground!));   // neon over every venue (#1232)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(Ground!));   // glazed fronts of shop units and venues (#1292)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(Ground!));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
+        if (Systems.On(Systems.Interiors)) AddChild(new Terrain.EstateEntrances(Ground!));   // the bells and letterboxes at an estate's doors (#3145)
         if (Systems.On(Systems.Interiors)) AddChild(new Terrain.StreetSigns(Ground!) { LeafRoads = _earth != null ? _earth.Leaves.RoadsOf : null });   // street names, house numbers, one-way signs (#2462), on tiles and leaves (#2707)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueTerraces(Ground!, WorldSource!));   // tables out front (#1243)
         if (Systems.On(Systems.Interiors)) AddChild(new ShootingRange.RangePlacement(Ground!));   // the real shooting ranges' targets, butts and firing aprons (#2407)
@@ -2304,14 +2312,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
             else if (p.Host is { } carrier)
             {
                 yield return (PlayerInput.InteractMount, p.HostWalkable ? "Stand up" : "Get out");
-                if (carrier.SeatIndex != 0) yield return (PlayerInput.TakeWheel, "Take the wheel");
+                if (carrier.SeatIndex != 0 && !Player.Airliner.IsAirports(carrier.Ride)) yield return (PlayerInput.TakeWheel, "Take the wheel");
                 yield return (PlayerInput.CameraToggle, "Camera");
             }
             else if (p.Vehicle is { IsVehicle: true } vehicle)
             {
                 // the phone has no readout key to read it from (#1043): say it, first
                 if (p.SeatIndex == 0 && vehicle is IEngined && !p.EngineOn) yield return (PlayerInput.EngineToggle, "Start engine");
-                if (p.SeatIndex > 0) yield return (PlayerInput.TakeWheel, "Take the wheel");
+                if (p.SeatIndex > 0 && !Player.Airliner.IsAirports(p.Ride)) yield return (PlayerInput.TakeWheel, "Take the wheel");
                 // the engine and "get out" are on the vehicle readout in the same corner
                 yield return (PlayerInput.CameraToggle, "Camera");
                 if (p.StereoOwner != null) yield return (PlayerInput.RadioPanel, "Radio");

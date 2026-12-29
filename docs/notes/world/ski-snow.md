@@ -44,6 +44,9 @@
 - **Gotchas found drawing it**:
   - The lit styles light an albedo well past 1: snow there is 0.30-0.38, or slush and corduroy
     vanish in the white. PS1 keeps 0.8.
+  - The realistic styles have their own branch (`STYLE_REAL`): the same brightness, which photos of Verbier confirmed
+    (185-197 of 255), without the blue; grooves 4.5 cm apart near the eye instead of 1.25 m ribs, which drew contour lines at
+    a run's bends; a crystal's glint is 1 cm, not a 33 cm cell.
   - Corduroy must be a phase stored per texel. `dot(position, filtered direction)` with positions
     up to 1000 m swims by metres for a 0.01 rad wobble.
   - `fwidth` must be taken before any early return, where derivatives are still defined.

@@ -167,7 +167,8 @@ public static class EstateRule
 
     /// <summary>
     /// Marks each building's <see cref="Building.Estate"/> from its record and the doors in <paramref name="entrances"/>
-    /// (null: none known, the record alone decides); returns how many are estate blocks.
+    /// (null: none known, the record alone decides), and hands each block its <see cref="Building.EntrancePoints"/>; returns how
+    /// many are estate blocks.
     /// </summary>
     public static int Mark(IList<Building> buildings, IReadOnlyList<Entrance>? entrances)
     {
@@ -175,9 +176,63 @@ public static class EstateRule
         foreach (var b in buildings)
         {
             b.Estate = Of(b, entrances);
+            b.EntrancePoints = [];
             if (b.Estate != Form.None) n++;
         }
+        if (n > 0 && entrances is { Count: > 0 }) GiveEntrances(buildings, entrances);
         return n;
+    }
+
+    /// <summary>
+    /// The street entrances of each estate block: those its footprint covers, else those within a cell of it that no other
+    /// building covers. One a street and number; none of a property's secondary buildings (<see cref="TownBlockRule.Secondary"/>).
+    /// </summary>
+    private static void GiveEntrances(IList<Building> buildings, IReadOnlyList<Entrance> entrances)
+    {
+        var cells = new Dictionary<int, (bool[] In, int X0, int Z0, int W, int H)>();
+        for (int i = 0; i < buildings.Count; i++)
+            if (buildings[i].Estate != Form.None) cells[i] = (Cells(buildings[i], out int x0, out int z0, out int w, out int h), x0, z0, w, h);
+        var points = new Dictionary<int, List<float>>();
+        var seen = new HashSet<(int, ushort, string)>();
+        foreach (var e in entrances)
+        {
+            if (e.Egid == 0 || TownBlockRule.Secondary(e.Number) || !TownBlockRule.StreetDoor(e)) continue;
+            int owner = -1;
+            bool covered = false;
+            foreach (var (i, c) in cells)
+            {
+                if (!Near(c.In, c.X0, c.Z0, c.W, c.H, e.X, e.Z)) continue;
+                covered = buildings[i].Covers(e.X, e.Z);
+                if (covered || owner < 0) owner = i;
+                if (covered) break;
+            }
+            if (owner < 0 || !covered && CoveredByOther(owner, e.X, e.Z) || !seen.Add((owner, e.Street, e.Number))) continue;
+            if (!points.TryGetValue(owner, out var list)) points[owner] = list = new();
+            list.Add(e.X); list.Add(e.Z);
+        }
+        foreach (var (i, list) in points) buildings[i].EntrancePoints = list.ToArray();
+
+        bool CoveredByOther(int owner, float x, float z)
+        {
+            for (int i = 0; i < buildings.Count; i++) if (i != owner && buildings[i].Covers(x, z)) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// A block's entrances as one word, for what is stored about its doors: "" with none, else their number and a hash (FNV-1a) of where they
+    /// stand, to 10 cm. A rebuilt tile that gains, loses or moves one has other doors behind the same names.
+    /// </summary>
+    public static string EntrancePrint(Building b)
+    {
+        if (b.EntrancePoints.Length == 0) return "";
+        uint h = 2166136261;
+        foreach (float p in b.EntrancePoints)
+        {
+            int dm = (int)MathF.Round(p * 10f);
+            for (int k = 0; k < 4; k++) { h ^= (byte)(dm >> (8 * k)); h *= 16777619; }
+        }
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{b.EntrancePoints.Length / 2}:{h:x8}");
     }
 
     /// <summary>The footprint as cells of <see cref="CellM"/>: a cell is in when its centre lies in one of the solid's triangles, seen from above.</summary>
