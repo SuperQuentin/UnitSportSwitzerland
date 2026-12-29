@@ -49,7 +49,8 @@ public static class RoadsideCheck
                 if (store.Get(key) is not { Heights: not null, Buildings.Buildings.Count: > 0, Roads.Segments.Count: > 0 } content) continue;
                 // as the game has it: the leaf prepared, then the yards' road tile through the chunk source
                 int built = RoadSurfaces.Built;
-                if (prepared.Prepared(key)?.Stand is not { Buildings: { } tile } stand) continue;
+                if (prepared.Prepared(key) is not { Stand: { Buildings: { } tile } stand } held) continue;
+                prepared.Pin(held);   // as the leaves in the game: the cache may drop it otherwise, and prepare it again for the chunk source
                 if (System.Threading.Tasks.Task.Run(() => source.LoadRoadsAsync(stand.Id)).GetAwaiter().GetResult() is not { } roads) continue;
                 var judge = new RoadSurfaces(roads, islands: false);
                 bool site = SiteYards.HasSite(tile);
@@ -58,7 +59,7 @@ public static class RoadsideCheck
                 dressed++;
                 // what the first to ask of a leaf pays, whoever it is
                 indexMs += Best(() => new RoadSurfaces(roads));
-                // the clutter asks with the stand's roads, the yards with the source's: one index when they are the same object
+                // the clutter asks with the stand's roads as the leaf is prepared, the yards with the source's: one index, the same object
                 if (stand.Roads is { } own) RoadSurfaces.Of(own);
                 RoadSurfaces.Of(roads);
                 for (int mode = 0; mode < 2; mode++)
@@ -105,7 +106,11 @@ public static class RoadsideCheck
             {
                 if (failed++ < 5) GD.Print($"[roadside] {key}: {e}");
             }
-            finally { RoadSurfaces.WidthOnly = false; }
+            finally
+            {
+                RoadSurfaces.WidthOnly = false;
+                prepared.Unpin(key);
+            }
         }
         foreach (var (what, c) in counts)
             GD.Print($"[roadside] {what}: before {c[0]}, {c[1]} on the road; now {c[2]}, {c[3]} on the road");
