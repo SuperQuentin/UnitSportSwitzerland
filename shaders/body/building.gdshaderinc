@@ -161,14 +161,21 @@ float nw_hours(float seed) {
     return h < 12.0 ? h + 24.0 : h;
 }
 
+// the use and seed as the mesh stores them (NightWindows.Code: the seed in thousandths). The varying drifts in its last bits
+// across a triangle, and the hash makes that drift a lit or dark pixel: a speckled window. Back on the grid, a facade is one value.
+float nw_code() {
+    return floor(wall_frame.w * 1000.0 + 0.5) / 1000.0;
+}
+
 // a window's own salt: its building's seed, so two houses' windows are not lit alike
 vec2 nw_salt() {
-    return vec2(fract(wall_frame.w) * 61.7, fract(wall_frame.w) * 13.1);
+    float seed = fract(nw_code());
+    return vec2(seed * 61.7, seed * 13.1);
 }
 
 // the share of this window's kind lit at full night; cell = (column along the wall, storey; 0 the ground floor)
 float night_share(vec2 cell) {
-    float code = wall_frame.w;
+    float code = nw_code();
     if (code < 0.5) return 0.65;
     float use = floor(code), seed = fract(code);
     float t = nw_hours(seed);
@@ -197,7 +204,7 @@ float night_lit_from(vec2 cell) {
 
 // the window's light: warm in a home, now and then cooler or a television's blue; neutral white in offices and works
 vec3 night_tone(vec2 cell) {
-    float code = wall_frame.w;
+    float code = nw_code();
     if (code < 0.5) return vec3(1.0);
     float use = floor(code), seed = fract(code);
     bool home = use < 1.5 || use > 2.5 && use < 3.5 && cell.y >= 1.0 && seed < 0.5;
