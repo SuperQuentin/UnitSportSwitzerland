@@ -19,9 +19,12 @@ internal static class ShopLeafPairs
     /// <summary>LV95 of a place in a tile's own frame, a leaf's stand-in too.</summary>
     internal static (double E, double N) Lv95(TileId id, double x, double z)
     {
-        var p = GlobalPos.OfTile(id, x, 0, z).Lv95;
-        return (p.E, p.N);
+        var (e, n, _) = At(id, x, z).Lv95;
+        return (e, n);
     }
+
+    /// <summary>A place in a tile's own frame, at the frame's own level.</summary>
+    private static GlobalPos At(TileId id, double x, double z) => GlobalPos.OfTile(id, x, 0, z);
 
     /// <summary>The leaves with buildings over the tiles, as the game plans them; the buildings standing outside the tiles go to <paramref name="beside"/>.</summary>
     internal static (TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)[] Leaves(string dir, TileId[] ids, HashSet<string> beside)
@@ -37,7 +40,7 @@ internal static class ShopLeafPairs
             var stand = LeafCollision.Prepare(content, k => store.Get(k)?.Roads, neighbours: k => store.Get(k)).Stand;
             if (stand.Buildings is not { } tile) continue;
             if (tile.Settlement != null) classed++;
-            string stem = $"{tile.Id.E}_{tile.Id.N}";
+            string stem = $"{tile.Id}";
             for (int i = 0; i < tile.Buildings.Count; i++)
             {
                 var c = Centre(tile.Buildings[i]);
@@ -159,7 +162,7 @@ internal static class ShopLeafPairs
         public int Units => Doors.Count(d => d.Unit);
         public int Fronts => Doors.Count(d => d.Unit && ShopDress.Has(d));
         public float Glass => Doors.Sum(d => d.Span);
-        public (double E, double N) Main => Lv95(Id, Print.Door.Position.X, Print.Door.Position.Z);
+        public GlobalPos Main => At(Id, Print.Door.Position.X, Print.Door.Position.Z);
         public (float Height, int Count) Storeys => InteriorGenerator.Storeys(Solid);
     }
 
@@ -168,12 +171,12 @@ internal static class ShopLeafPairs
         string dir = CmdArgs.Value("--leaves") ?? throw new ArgumentException("--pairs needs --leaves <dir>");
         string? one = CmdArgs.Value("--pair");
         var leaves = Leaves(dir, ids, new());
-        var byEgid = leaves.SelectMany((l, k) => l.Tile.Buildings.Select((b, i) => (Leaf: k, Index: i, b.Egid, At: Lv95(l.Id, Centre(b).X, Centre(b).Y)))).ToLookup(x => x.Egid);
+        var byEgid = leaves.SelectMany((l, k) => l.Tile.Buildings.Select((b, i) => (Leaf: k, Index: i, b.Egid, At: At(l.Id, Centre(b).X, Centre(b).Y)))).ToLookup(x => x.Egid);
         var pairs = new List<(string Key, Side Flat, int Leaf, int Index)>();
         int alone = 0;
         var classes = new Dictionary<TileId, SettlementMap>();
         var flatVenues = new Dictionary<int, string>();
-        var register = new List<(uint Egid, double E, double N, string Name)>();
+        var register = new List<(uint Egid, GlobalPos At, string Name)>();
         var flatTiles = new List<(TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)>();
         foreach (var id in ids)
         {
@@ -187,20 +190,20 @@ internal static class ShopLeafPairs
             classes[id] = SettlementMap.For(tile, id);
             flatTiles.Add((id, tile, roads, grid));
             if (addresses != null)
-                foreach (var x in addresses.Entrances) { var (xe, xn) = id.Global(x.X, x.Z); register.Add(((uint)x.Egid, xe, xn, addresses.StreetOf(x))); }
-            foreach (var (v, b) in Venues.Contained(tile)) flatVenues.TryAdd(v, $"{id.E}_{id.N}_{b}");
+                foreach (var x in addresses.Entrances) register.Add(((uint)x.Egid, At(id, x.X, x.Z), addresses.StreetOf(x)));
+            foreach (var (v, b) in Venues.Contained(tile)) flatVenues.TryAdd(v, $"{id}_{b}");
             foreach (var (i, side) in Sides(id, tile, roads, grid))
             {
                 var c = Centre(tile.Buildings[i]);
-                var (e, n) = id.Global(c.X, c.Y);
-                var twin = byEgid[tile.Buildings[i].Egid].Select(x => (x.Leaf, x.Index, Off: Math.Sqrt((x.At.E - e) * (x.At.E - e) + (x.At.N - n) * (x.At.N - n)))).OrderBy(x => x.Off).FirstOrDefault((-1, -1, 99));
+                var centre = At(id, c.X, c.Y);
+                var twin = byEgid[tile.Buildings[i].Egid].Select(x => (x.Leaf, x.Index, Off: x.At.HorizontalDistanceTo(centre))).OrderBy(x => x.Off).FirstOrDefault((-1, -1, 99));
                 if (twin.Item3 > 5) { if (side.Units > 0) alone++; continue; }
-                pairs.Add(($"{id.E}_{id.N}_{i}", side, twin.Item1, twin.Item2));
+                pairs.Add(($"{id}_{i}", side, twin.Item1, twin.Item2));
             }
         }
         var own = leaves.Select(l => Sides(l.Id, l.Tile, l.Roads, l.Grid)).ToArray();
         // again on fresh tiles (what is cached is cached on the tile), each building's seeds named as its LV95 twin's
-        foreach (var p in pairs) Fnv.Alias($"{leaves[p.Leaf].Id.E}_{leaves[p.Leaf].Id.N}_{p.Index}", p.Key);
+        foreach (var p in pairs) Fnv.Alias($"{leaves[p.Leaf].Id}_{p.Index}", p.Key);
         Dictionary<int, Side>[] Again(bool flatClasses) => leaves.Select(l =>
         {
             var copy = l.Tile.With(l.Tile.Buildings, l.Id);
@@ -243,7 +246,10 @@ internal static class ShopLeafPairs
         sb.AppendLine($"venues in a solid, LV95 -> leaf: {flatVenues.Count} -> {leafVenues.Count}; {string.Join(", ", flatVenues.Keys.Union(leafVenues.Keys).GroupBy(v => Venues.At(v).Type).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count(flatVenues.ContainsKey)} -> {g.Count(leafVenues.ContainsKey)}"))}");
         foreach (int v in flatVenues.Keys.Union(leafVenues.Keys).Order())
             if (flatVenues.ContainsKey(v) != leafVenues.ContainsKey(v))
-                sb.AppendLine($"    {Venues.At(v).Type} {Venues.NameOf(Venues.At(v))} ({Venues.At(v).Osm}) at {Venues.At(v).E:F0},{Venues.At(v).N:F0}: {(flatVenues.TryGetValue(v, out var f) ? $"in {f} on LV95 only" : $"in {leafVenues[v]} on the leaf only")}");
+            {
+                var (e, n) = Venues.Lv95Of(Venues.At(v));
+                sb.AppendLine($"    {Venues.At(v).Type} {Venues.NameOf(Venues.At(v))} ({Venues.At(v).Osm}) at {e:F0},{n:F0}: {(flatVenues.TryGetValue(v, out var f) ? $"in {f} on LV95 only" : $"in {leafVenues[v]} on the leaf only")}");
+            }
         sb.AppendLine($"{pairs.Count} buildings paired; {alone} with shop units on LV95 have no twin on the leaves");
         foreach (var p in pairs)
         {
@@ -281,11 +287,11 @@ internal static class ShopLeafPairs
     /// </summary>
     private static void DoorAims(StringBuilder sb, (TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)[] flat,
         (TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)[] leaves, List<(string Key, Building Solid, int Leaf, int Index)> pairs,
-        ILookup<uint, (uint Egid, double E, double N, string Name)> register)
+        ILookup<uint, (uint Egid, GlobalPos At, string Name)> register)
     {
         IReadOnlyList<Vector2> Local(BuildingTile tile, int i) => register[(uint)tile.Buildings[i].Egid].Select(r =>
         {
-            var (x, z) = Terrain.Leaves.LeafStandIn.IsStandIn(tile.Id) ? OnLeaf(tile.Id, r.E, r.N) : tile.Id.Local(r.E, r.N);
+            var (x, _, z) = r.At.InTile(tile.Id);
             return new Vector2((float)x, (float)z);
         }).ToList();
         var flatAt = flat.Select((t, k) => (t.Id, k)).ToDictionary(x => x.Id, x => x.k);
@@ -300,7 +306,7 @@ internal static class ShopLeafPairs
         BuildingFootprint.DenseAim = false;
         BuildingFootprint.RegisterAim = null;
 
-        static double Between((double E, double N) a, (double E, double N) b) => Math.Sqrt((a.E - b.E) * (a.E - b.E) + (a.N - b.N) * (a.N - b.N));
+        static double Between(GlobalPos a, GlobalPos b) => a.HorizontalDistanceTo(b);
         // the door on a wall that faces the street of the address: a point of that street within 40 m, less than 60 degrees off the wall's normal; null when no road of that name is near
         bool? Faces((TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid) t, Side side, string street)
         {
@@ -328,14 +334,14 @@ internal static class ShopLeafPairs
             return near ? false : null;
         }
 
-        var rows = new List<(string Key, uint Egid, string Name, bool Shops, (double E, double N)[,] Door, double[,] Off, bool?[,] Faces)>();
+        var rows = new List<(string Key, uint Egid, string Name, bool Shops, GlobalPos[,] Door, double[,] Off, bool?[,] Faces)>();
         foreach (var p in pairs)
         {
             uint egid = (uint)p.Solid.Egid;
             if (egid == 0 || !register.Contains(egid)) continue;
             var cut = p.Key.Split('_');
             int f = flatAt[new TileId(int.Parse(cut[0]), int.Parse(cut[1]))], fi = int.Parse(cut[2]);
-            var door = new (double E, double N)[3, 2];
+            var door = new GlobalPos[3, 2];
             var off = new double[3, 2];
             var faces = new bool?[3, 2];
             bool whole = true, shops = false;
@@ -345,8 +351,8 @@ internal static class ShopLeafPairs
                     if (!(w == 0 ? at[a][0][f].TryGetValue(fi, out var side) : at[a][1][p.Leaf].TryGetValue(p.Index, out side)) || side!.Print.Door.Width <= 0) { whole = false; break; }
                     shops |= side.Units > 0;
                     door[a, w] = side.Main;
-                    var entry = register[egid].MinBy(r => Between((r.E, r.N), side.Main));
-                    off[a, w] = Between((entry.E, entry.N), side.Main);
+                    var entry = register[egid].MinBy(r => Between(r.At, side.Main));
+                    off[a, w] = Between(entry.At, side.Main);
                     faces[a, w] = Faces(w == 0 ? flat[f] : leaves[p.Leaf], side, entry.Name);
                 }
             if (whole) rows.Add((p.Key, egid, register[egid].First().Name, shops, door, off, faces));
@@ -368,20 +374,13 @@ internal static class ShopLeafPairs
             sb.AppendLine(FormattableString.Invariant($"    door {r.Key} EGID {r.Egid} {r.Name}: {Between(r.Door[0, 0], r.Door[0, 1]):F0} m apart; off the entrance LV95 {r.Off[0, 0]:F1}, leaf {r.Off[0, 1]:F1}; along the street {r.Off[1, 0]:F1}, {r.Off[1, 1]:F1}; by the register {r.Off[2, 0]:F1}, {r.Off[2, 1]:F1}"));
     }
 
-    /// <summary>An LV95 place in a leaf's stand-in frame.</summary>
-    private static (double X, double Z) OnLeaf(TileId id, double e, double n)
-    {
-        var (x, _, z) = GlobalPos.FromLv95(e, n, 0).InTile(id);
-        return (x, z);
-    }
-
     /// <summary>
     /// <c>--plandiff</c>: what #3236's two rules for a guest room's cuts (<see cref="InteriorGenerator.KeepWays"/>) change: every
     /// building holding a dining venue planned without and with them; and the buildings of the tiles that have no plan at all.
     /// </summary>
     internal static int PlanDiff((TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)[] tiles, HashSet<string> beside, string outPath)
     {
-        var all = tiles.SelectMany(t => Enumerable.Range(0, t.Tile.Buildings.Count).Where(i => !beside.Contains($"{t.Id.E}_{t.Id.N}_{i}")).Select(i => (T: t, I: i))).ToArray();
+        var all = tiles.SelectMany(t => Enumerable.Range(0, t.Tile.Buildings.Count).Where(i => !beside.Contains($"{t.Id}_{i}")).Select(i => (T: t, I: i))).ToArray();
         (string? Json, string Wrong, bool Dining)[] Pass(bool rules)
         {
             InteriorGenerator.KeepWays = rules;
@@ -401,7 +400,7 @@ internal static class ShopLeafPairs
         {
             var (t, i) = all[k];
             var b = t.Tile.Buildings[i];
-            string name = $"{t.Id.E}_{t.Id.N}_{i} EGID {b.Egid} {b.Kind}";
+            string name = $"{t.Id}_{i} EGID {b.Egid} {b.Kind}";
             if (after[k].Json == null) { sb.AppendLine($"  no plan: {name}{(after[k].Dining ? ", holding a dining venue" : "")}, {b.MaxY - b.MinY:F1} m tall, {b.TriangleCount} triangles"); continue; }
             if (!after[k].Dining) continue;
             if (after[k].Wrong != "") { wrong++; sb.AppendLine($"  not valid: {name}: {after[k].Wrong}"); }
@@ -426,10 +425,10 @@ internal static class ShopLeafPairs
             for (int i = 0; i < tile.Buildings.Count; i++)
             {
                 var b = tile.Buildings[i];
-                if (!names.Contains($"{id.E}_{id.N}_{i}") && !names.Contains($"{b.Egid}")) continue;
+                if (!names.Contains($"{id}_{i}") && !names.Contains($"{b.Egid}")) continue;
                 var fp = BuildingFootprint.Compute(tile, i, roads, grid);
                 var dining = BuildingTypes.For(tile).DiningOf(i);
-                sb.AppendLine(FormattableString.Invariant($"{id.E}_{id.N}_{i}: EGID {b.Egid} {b.Kind}, {InteriorGenerator.Storeys(b).Count} storeys, box {fp?.Width:F1} x {fp?.Depth:F1}, {dining.Count} dining: {string.Join(", ", dining.Select(v => $"{v + 1} {Venues.At(v).Type} {Venues.NameOf(Venues.At(v))}"))}"));
+                sb.AppendLine(FormattableString.Invariant($"{id}_{i}: EGID {b.Egid} {b.Kind}, {InteriorGenerator.Storeys(b).Count} storeys, box {fp?.Width:F1} x {fp?.Depth:F1}, {dining.Count} dining: {string.Join(", ", dining.Select(v => $"{v + 1} {Venues.At(v).Type} {Venues.NameOf(Venues.At(v))}"))}"));
                 foreach (var d in fp?.Doors ?? [])
                     sb.AppendLine(FormattableString.Invariant($"  door {d.Slot} at {(new Vector2(d.Position.X, d.Position.Z) - fp!.Center).Dot(fp.AxisU):F1},{(new Vector2(d.Position.X, d.Position.Z) - fp.Center).Dot(fp.AxisV):F1} facing {new Vector2(d.Outward.X, d.Outward.Z).Dot(fp.AxisU):F2},{new Vector2(d.Outward.X, d.Outward.Z).Dot(fp.AxisV):F2}{(d.Unit ? " unit" : "")} venue {d.Venue} front {d.Span:F1} {d.Front}, sill {d.Position.Y - b.FloorY:F2}"));
                 Dump(sb, "with its venues", InteriorGenerator.Generate(tile, i, roads, grid));
@@ -462,7 +461,7 @@ internal static class ShopLeafPairs
         var prints = BuildingFootprint.Compute(tile, Enumerable.Range(0, tile.Buildings.Count).ToArray(), roads, grid);
         var why = StreetShops.Why;
         StreetShops.Why = null;
-        string stem = $"{id.E}_{id.N}";
+        string stem = $"{id}";
         var map = BuildingTypes.For(tile);
         return prints.Where(fp => fp != null).ToDictionary(fp => fp!.Key.Index, fp => new Side(id, tile.Buildings[fp!.Key.Index], fp, why.GetValueOrDefault($"{stem}_{fp.Key.Index}", "no rule ran"))
             { Dining = map.DiningOf(fp.Key.Index).Count });
@@ -492,7 +491,7 @@ internal static class ShopLeafPairs
         if (a.Storeys.Count != b.Storeys.Count) { any = true; yield return "the storeys"; }
         if (a.Print.GroundShops != b.Print.GroundShops) { any = true; yield return "shops on the ground floor or not"; }
         if (Math.Abs(a.Print.Width - b.Print.Width) + Math.Abs(a.Print.Depth - b.Print.Depth) > 0.5f) { any = true; yield return "the plan's box"; }
-        if (Math.Abs(a.Main.E - b.Main.E) + Math.Abs(a.Main.N - b.Main.N) > 1) { any = true; yield return "the main door's place"; }
+        if (a.Main.HorizontalDistanceTo(b.Main) > 1) { any = true; yield return "the main door's place"; }
         if (Math.Abs(a.Solid.FloorY - a.Solid.MinY - (b.Solid.FloorY - b.Solid.MinY)) > 0.05f) { any = true; yield return "the ground floor's level"; }
         if (a.Dining != b.Dining) { any = true; yield return "the dining places held"; }
         if (!any) yield return "none of these";
@@ -500,7 +499,8 @@ internal static class ShopLeafPairs
 
     private static void Tell(StringBuilder sb, string name, Side s, bool doors)
     {
-        sb.AppendLine(FormattableString.Invariant($"{name}: EGID {s.Solid.Egid} {s.Solid.Kind}, {s.Storeys.Count} storeys of {s.Storeys.Height:F2} m, floor {s.Solid.FloorY - s.Solid.MinY:F2} m over its base, plan {s.Print.Width:F1} x {s.Print.Depth:F1}, main door at {s.Main.E:F1},{s.Main.N:F1}, {s.Doors.Count} doors, {s.Units} units, {s.Fronts} fronts, {s.Dining} dining, glass {s.Glass:F1} m: {s.Rule}"));
+        var (me, mn, _) = s.Main.Lv95;
+        sb.AppendLine(FormattableString.Invariant($"{name}: EGID {s.Solid.Egid} {s.Solid.Kind}, {s.Storeys.Count} storeys of {s.Storeys.Height:F2} m, floor {s.Solid.FloorY - s.Solid.MinY:F2} m over its base, plan {s.Print.Width:F1} x {s.Print.Depth:F1}, main door at {me:F1},{mn:F1}, {s.Doors.Count} doors, {s.Units} units, {s.Fronts} fronts, {s.Dining} dining, glass {s.Glass:F1} m: {s.Rule}"));
         if (!doors) return;
         foreach (var d in s.Doors)
         {
