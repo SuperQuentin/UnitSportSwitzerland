@@ -44,6 +44,32 @@ public static class Balconies
     public const float RailingFlag = -2f, FlowerFlag = -3f;
 
     /// <summary>
+    /// UV2.y of an awning's canvas (#3253; UV = metres along, -1 - its share of the way out): UV2.x its house's
+    /// <see cref="AwningOf"/> plus the balcony's own fraction, which the shader turns into how far it is out.
+    /// </summary>
+    public const float AwningFlag = -4f;
+
+    /// <summary>The awning colours the shader has (building.gdshaderinc, awning_tone): orange-brown, olive, grey-blue, beige, wine, grey.</summary>
+    public const int AwningTones = 6;
+
+    /// <summary>
+    /// A building's awnings (#3253): over its slab and band balconies (none over French rails, sills, loggias or a chalet's
+    /// balcony), on seven houses in ten, one muted colour a house (<see cref="AwningTones"/>), plain or, on two in five,
+    /// striped with cream (the code plus <see cref="AwningTones"/>); -1 none. A balcony of such a house has one on most
+    /// balconies (<see cref="AwningOn"/>).
+    /// </summary>
+    public static int AwningOf(BalconyStyle style, uint seed)
+    {
+        if (WindowBlinds.Off || style.Kind is not (BalconyKind.Slab or BalconyKind.Band)) return -1;
+        if (Odds(seed, 70) >= 0.7f) return -1;
+        int tone = (int)(Odds(seed, 71) * AwningTones) % AwningTones;
+        return tone + (Odds(seed, 72) < 0.4f ? AwningTones : 0);
+    }
+
+    /// <summary>Whether one balcony of a house with awnings has one (about six in seven), from its place on the facade.</summary>
+    public static bool AwningOn(uint seed, float start, float floor) => Odds(seed, 60 + (int)(start * 10f) + 13 * (int)floor) < 0.86f;
+
+    /// <summary>
     /// The most pieces one building gets (#2255's budget): a whole old-town block planned window by window reached 1 600,
     /// tripling its tile's triangles. Facades are taken whole, sunniest first, until the next would pass this.
     /// </summary>
@@ -51,7 +77,7 @@ public static class Balconies
 
     /// <summary>A building's balcony dress: the kind, its railing, how deep it reaches, flowers, colours (linear).</summary>
     public readonly record struct BalconyStyle(BalconyKind Kind, RailingKind Railing, float Depth, bool Flowers, Color Slab, Color Rail, int Bloom,
-        Rect2 Window = default)
+        Rect2 Window = default, int Awning = -1)
     {
         public static readonly BalconyStyle None = new(BalconyKind.None, RailingKind.Bars, 0f, false, default, default, 0);
 
@@ -121,7 +147,8 @@ public static class Balconies
         if (storeys < 2) return BalconyStyle.None;
         // the parts sit on the wall's own windows (#2572): a wall whose look has none on the grid gets none
         if (WindowFrame(wall) is not { } frame) return BalconyStyle.None;
-        return StyleOf(b, look, pitched, seed) with { Window = frame };
+        var style = StyleOf(b, look, pitched, seed) with { Window = frame };
+        return style with { Awning = AwningOf(style, seed) };
     }
 
     private static BalconyStyle StyleOf(Building b, RegionalLook look, bool pitched, uint seed)

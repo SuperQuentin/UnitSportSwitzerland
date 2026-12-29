@@ -4,6 +4,7 @@ using Godot;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Info;
 using UnitSport.Airports.Terminal;
+using UnitSport.Avatar;
 using UnitSport.Core;
 using UnitSport.Terrain.Format;
 
@@ -34,8 +35,8 @@ public partial class TerminalPeopleCheck : Node3D
     private Camera3D _camera = null!;
     private DateTime _day;
     private int _failures;
-    /// <summary>What the people took a frame at the fullest of the places, ms: the middle one of its frames, a loaded machine's waits are not the people's.</summary>
-    private double _hall;
+    /// <summary>What the people took of the thread's own time a frame at the fullest of the places, ms: the middle frame, the 95 % and the worst.</summary>
+    private (double Middle, double Most, double Worst) _hall;
 
     private static void Say(string s) => GD.Print("[airportpeople] " + s);
     private void Expect(bool ok, string what) { if (!ok) _failures++; Say($"{(ok ? "ok  " : "FAIL")} {what}"); }
@@ -67,6 +68,8 @@ public partial class TerminalPeopleCheck : Node3D
         for (int i = 0; i < 20000 && !_people.Ready; i++) await Frames(1);
         Expect(_people.Ready, $"the crowd is worked out: {_people.Crowd?.People.Length} people of two hours, still poses made");
         if (!_people.Ready) { Done(); return; }
+        Expect(LuggageModel.Names.Length == CrowdPlan.Boards && LuggageModel.BoardOf(CrowdPlan.Boards - 1) == Enum.GetValues<LuggageKind>()[^1], "a name for each board of the crowd's");
+        foreach (var carry in new[] { CrowdCarry.LoadedCart, CrowdCarry.Case }) Held(carry);
         string? shots = CmdArgs.Value("--airportpeopleshots", notFlag: true);
         if (shots != null)
         {
@@ -76,6 +79,7 @@ public partial class TerminalPeopleCheck : Node3D
             _building.AddChild(_info);
         }
         var places = Places();
+        if (CmdArgs.Value("--airportpeopleplaces", notFlag: true) is { } only) places.RemoveAll(p => !only.Split(',').Contains(p.Name));
         Scan(places, 4 * hour + 2 * CrowdFlight.Minute, 6 * hour - 2 * CrowdFlight.Minute);
         if (shots != null) await Shots(places, shots);
         else if (CmdArgs.Has("--airportpeopleperf")) await Measure(places);
@@ -102,12 +106,35 @@ public partial class TerminalPeopleCheck : Node3D
         foreach (var line in p.Lines.Where(l => l.Slots.Length > 0))
             if (line.Servers[0].Kind is ServerKind.Desk or ServerKind.Lane)
                 l.Add(new Place(line.Servers[0].Kind == ServerKind.Desk ? "checkin" : "security", line.Level, line.Slots[Math.Min(3, line.Slots.Length - 1)].At, 8, Waits));
+        // before security (#3224)
+        foreach (var s in p.Kiosks) l.Add(new Place("machines", s.Level, s.At, 5, c => c.Act == CrowdAct.Busy));
+        foreach (var t in p.Tickets) l.Add(new Place("tickets", t.Spots[0].Level, t.Spots[0].At, 2, c => c.Act is CrowdAct.Busy or CrowdAct.Stand));
+        foreach (var seats in p.LandSeats.Values) foreach (var s in seats) l.Add(new Place("seats", s.Level, s.At, 6, c => c.Act == CrowdAct.Sit));
+        // the rooms of the top floor, and the stands for trolleys before security (#3228)
+        var rooms = p.LandVisits.Concat(p.MidVisits).Concat(p.Gates.SelectMany(g => g.Visits)).Concat(p.Cabins.SelectMany(c => c.Visits)).DistinctBy(v => v.Zone).ToList();
+        int top = rooms.Count > 0 ? rooms.Max(v => v.Spots[0].Level) : 0;
+        if (top > 0) foreach (var v in rooms.Where(v => v.Spots[0].Level == top)) l.Add(new Place("upstairs", top, v.Spots[0].At, 6, c => c.Act is CrowdAct.Busy or CrowdAct.Sit or CrowdAct.Stand));
+        foreach (var s in p.Trolleys.Where(s => _plan.Zones[p.Walk.ZoneIn(s.Level, s.At)].Access == Access.Landside)) l.Add(new Place("trolleys", s.Level, s.At, 2, c => c.Act == CrowdAct.Busy));
+        // who waits for those who land (#3251), and the first way out of customs
+        if (p.Landed is { } landed && p.Meetings.Length > 0) l.Add(new Place("arrivals", landed.Level, p.Meetings[0].At.At, 7, c => c.Act == CrowdAct.Stand));
+        // and who stands longest there with a trolley (#3255), at that moment
+        var met = (Long: 0, T: 0, At: Vector2.Zero);
+        if (p.Landed is { } out1)
+            foreach (var k in _people.Crowd!.People.Where(q => q.Role == CrowdRole.Arrives).Select(q => q.Track.Keys))
+                for (int i = 0; i + 1 < k.Length; i++)
+                    if (k[i].Act == CrowdAct.Stand && k[i].Carry == CrowdCarry.LoadedCart && k[i + 1].T - k[i].T is var stood && stood > met.Long && new Vector2(k[i].X, k[i].Z) is var there
+                        && p.Meetings.Any(m => m.At.Level == out1.Level && m.Trolleys.Any(t => t.At.DistanceTo(there) < 0.05f)) && Math.Abs(k[i].Y - _plan.Levels[out1.Level].Y) < 0.5f)
+                        met = (stood, (k[i].T + k[i + 1].T) / 2, there);
+        if (met.Long > 0) l.Add(new Place("met", p.Landed!.Level, met.At, 3, _ => false) { T = met.T, Middle = met.At, Most = 1 });
         foreach (var g in p.Gates.Where(g => g.Waits.Length > 0))
             l.Add(new Place("gate", g.Waits[0].Level, g.Waits[Math.Min(6, g.Waits.Length - 1)].At, 12, c => c.Act is CrowdAct.Sit or CrowdAct.Queue));
         // (a table of flights, seen over the heads in front of it)
         foreach (var b in _plan.Of(AnchorKind.Board))
             if (_info != null && InfoBoard.Of(b.Ref).Table != null && p.Walk.Free(b.Level, b.Frame.Out(new Vector2(0, 9.5f))))
                 l.Add(new Place("board", b.Level, b.Frame.Out(new Vector2(0, 5)), 5, _ => true) { From = Above(b, 9.5f, 2.2f), To = Above(b, 0, b.Y - 0.5f) });
+        // the room for prayer (#3296): nobody of the crowd is in it, seen from its door
+        foreach (var z in _plan.Zones.Where(z => _info != null && z.Kind == ZoneKind.Prayer && z.Room is { W: >= 4.5f, D: >= 4 }).Take(1))
+            l.Add(new Place("prayer", z.Level, z.Frame.Origin, 0.1f, _ => false) { Middle = z.Frame.Origin, T = 5 * 60 * CrowdFlight.Minute, From = At3(z.Level, z.Frame.Out(new Vector2(z.Room!.Value.X1 - 0.6f, z.Room.Value.Z1 - 0.5f)), 1.75f), To = At3(z.Level, z.Frame.Out(new Vector2(-1, -1)), 0.5f) });
         foreach (var b in p.Belts) l.Add(new Place("belt", b.Anchor.Level, b.Anchor.At, 12, c => c.Act is CrowdAct.Stand or CrowdAct.Busy));
         return l;
     }
@@ -130,16 +157,17 @@ public partial class TerminalPeopleCheck : Node3D
                 var sum = Vector2.Zero;
                 foreach (var c in now)
                     if (place.Counts(c) && Math.Abs(c.At.Y - y) < 1 && new Vector2(c.At.X, c.At.Z) is var at && at.DistanceTo(place.At) < place.Radius) { n++; sum += at; }
+                var middle = n > 0 ? sum / n : place.At;
                 // (a belt with its bags on it)
                 if (place.Name == "belt" && n > 0) n += 3 * bags.Count(b => Math.Abs(b.Y - y) < 1.5f && new Vector2(b.X, b.Z).DistanceTo(place.At) < place.Radius);
-                if (n > place.Most) (place.Most, place.T, place.Middle) = (n, t, n > 0 ? sum / n : place.At);
+                if (n > place.Most) (place.Most, place.T, place.Middle) = (n, t, place.Name == "belt" ? place.At : middle);
             }
         }
         // the fullest of each kind
         foreach (var kind in all.GroupBy(p => p.Name).ToList())
         {
             var best = kind.MaxBy(p => p.Most)!;
-            all.RemoveAll(p => p.Name == kind.Key && p != best);
+            all.RemoveAll(p => p.Name == kind.Key && !ReferenceEquals(p, best));   // (two gates can share their seats: equal as records)
             Say($"     {best.Name}: {best.Most} people (a bag on a belt counts three) at {_day.AddMilliseconds(best.T):HH:mm} UTC");
         }
     }
@@ -175,10 +203,23 @@ public partial class TerminalPeopleCheck : Node3D
                 }
                 if (room > best) (best, p.From, p.To) = (room, from, to);
             }
-        if (p.Name == "board") (p.From, p.To) = seen;
+        if (p.Name is "board" or "prayer") (p.From, p.To) = seen;
         else if (best < 0) (p.From, p.To) = (At3(p.Level, p.Middle, eye + 2), to);
         _camera.LookAtFromPosition(p.From, p.To);
         for (int i = 0; i < 4000 && !_building.Ready(_building.ToLocal(p.From), 90); i++) await Frames(1);
+    }
+
+    /// <summary>The floor the crowd's plan keeps for what somebody holds, against the models as they are held.</summary>
+    private void Held(CrowdCarry carry)
+    {
+        bool cart = carry == CrowdCarry.LoadedCart;
+        var f = new SkinnedFigure();
+        f.Show(StreetPeople.Unbagged(StreetPeople.Adult(3)).Look with { Grip = cart ? GripId.Cart : GripId.Case });
+        var box = HumanMeshBuilder.PoseLuggage(f, 0, 0, cart) * LuggageModel.Mesh(cart ? LuggageKind.Cart : LuggageKind.Case).GetAabb();
+        f.Free();
+        // (a figure looks along -Z, its right is +X)
+        var its = new Rect2(box.Position.X, -box.End.Z, box.Size.X, box.Size.Z);
+        Expect(CrowdStand.Held(carry) is { } kept && kept.Grow(0.03f).Encloses(its), string.Create(CultureInfo.InvariantCulture, $"{carry}: held within the floor kept for it: {its} in {CrowdStand.Held(carry)}"));
     }
 
     /// <summary>The clock of the crowd let run from a place's moment, for so many seconds of it.</summary>
@@ -203,19 +244,20 @@ public partial class TerminalPeopleCheck : Node3D
             await View(p, 9, 2.1f);
             await Run(p, 3);
             int most = 0, figures = 0, things = 0, bad = 0;
-            _people.WorstMs = 0;
-            var took = new List<double>();
+            var strays = new Dictionary<string, int>();
+            var cost = new StepCost();
             await Run(p, 6, () =>
             {
                 (most, figures, things) = (Math.Max(most, _people.People), Math.Max(figures, _people.Skinned), Math.Max(things, _people.Things));
-                bad += _people.Astray();
-                took.Add(_people.StepMs);
+                if (_people.Astray() is > 0 and var n) { bad += n; strays[_people.AstrayWho] = strays.GetValueOrDefault(_people.AstrayWho) + 1; }
+                cost.Add(_people.StepMs, _people.OwnMs, _people.Parts, _people.Drawing);
             });
-            took.Sort();
-            double middle = took[took.Count / 2];
-            _hall = Math.Max(_hall, middle);
+            var own = cost.Own;
+            _hall = (Math.Max(_hall.Middle, own.Middle), Math.Max(_hall.Most, own.Most), Math.Max(_hall.Worst, own.Worst));
             Expect(most > 0 && most <= TerminalPeople.Cap && figures > 0 && figures <= 24 && bad == 0,
-                string.Create(CultureInfo.InvariantCulture, $"{p.Name}: {most} shown, {figures} figures, {things} bags and trays, {bad} astray; {middle:F2} ms a frame here, 95 % {took[took.Count * 95 / 100]:F2}, mean {took.Average():F2}, {_people.WorstMs:F2} at worst, {took.Count} frames"));
+                string.Create(CultureInfo.InvariantCulture, $"{p.Name}: {most} shown, {figures} figures, {things} bags and trays, {bad} astray"));
+            foreach (var (who, times) in strays.OrderByDescending(s => s.Value).Take(4)) Say($"     astray for {times} frames: {who}");
+            Judge(p.Name, cost);
         }
         // the same hours again, from nothing
         ulong first = _people.Crowd!.Fingerprint();
@@ -236,7 +278,8 @@ public partial class TerminalPeopleCheck : Node3D
         foreach (var p in places)
             foreach (var (name, far, eye) in new[] { ("", 9f, 2.3f), ("-near", 4.5f, 1.65f) })
             {
-                await View(p, far, eye);
+                // (a belt from higher up: its bags over the heads of who waits)
+                await View(p, far, p.Name == "belt" ? eye + 1.5f : eye);
                 await Run(p, 3);
                 // (the boards in sight get their words one at a time)
                 for (int i = 0; i < 1200 && _info!.Waits(_camera.GlobalPosition, TerminalInfo.FreshM); i++) await Run(p, 0.05);

@@ -6,7 +6,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 D=$(mktemp -d) || exit 1
 export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
-export BUILD_LOCK_DIR=$D/build.lock GUARD_LOCK_DIR=$D/heavy.lock GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=6 GUARD_POLL=1 BUILD_NEED_MB=1
+export GUARD_GROW_S=0 BUILD_LOCK_DIR=$D/build.lock GUARD_LOCK_DIR=$D/heavy.lock GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=6 GUARD_POLL=1 BUILD_NEED_MB=1
 export GAMING_GUARD_DIR=/nonexistent
 unset GUARD_LOCK_HELD GUARD_SLOT
 . tools/lib/guard.sh
@@ -40,6 +40,7 @@ check "short of RAM: not started (rc $rc)" '[ $rc = 75 ] && [ ! -e "$D/started" 
 bash tools/build.sh -- sleep 60 2>/dev/null & holder=$!; until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
 BUILD_WAIT=2 guard_build true 2>/dev/null; rc=$?
 check "the turn never came: 75 (rc $rc)" '[ $rc = 75 ]'
+GUARD_WAIT=2 guard_build true 2>/dev/null; rc=$?; check "one limit for every queue, GUARD_WAIT ($rc)" '[ $rc = 75 ]'
 _guard_kill_tree "$holder" 2>/dev/null; wait 2>/dev/null
 
 # 6. a build in a build goes on; the caller's heavy slot is kept, and the command sees it, not the build's

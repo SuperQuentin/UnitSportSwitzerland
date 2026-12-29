@@ -21,6 +21,7 @@ public sealed partial class TerminalWalk
     private readonly bool[] _scrape;    // so near a thing that a body there touches it: walked only when nothing else joins two places
     private readonly bool[] _wall;      // the same beside a wall, of a hall or of a room, out of the way through its doors: dear to walk, but one may stand there
     private readonly bool[] _tight;     // beside a wall or something solid: walked only when there is no other way
+    private readonly List<(int Level, Vector2 A, Vector2 B, List<(float From, float To)> Gaps)> _walls = [];
     private readonly Dictionary<(int, int), List<TerminalDoor>> _doors = [];
     private readonly Dictionary<int, List<(int To, float Cost)>> _jump = [];
 
@@ -121,6 +122,7 @@ public sealed partial class TerminalWalk
             foreach (var d in _plan.Doors)
                 if (d.Level == level && Math.Abs(d.Out.Dot(along)) < 0.3f && Math.Abs((d.At - a).Cross(along)) < 0.12f && (d.At - a).Dot(along) is var u && u > -d.Width / 2 && u < length + d.Width / 2)
                     gaps.Add((u - d.Width / 2, u + d.Width / 2));
+            _walls.Add((level, a, b, gaps));
             var (lo, hi) = (a.Min(b) - new Vector2(room, room) - _o, a.Max(b) + new Vector2(room, room) - _o);
             for (int j = Math.Max(0, (int)(lo.Y / Cell)); j <= Math.Min(_d - 1, (int)(hi.Y / Cell)); j++)
                 for (int i = Math.Max(0, (int)(lo.X / Cell)); i <= Math.Min(_w - 1, (int)(hi.X / Cell)); i++)
@@ -134,6 +136,26 @@ public sealed partial class TerminalWalk
                     if ((at - near) * (at - near) + off * off < room * room) _wall[k] = true;
                 }
         }
+    }
+
+    /// <summary>Whether a wall, of a hall or of a room, stands between two points of a floor; a door in it is a gap.</summary>
+    public bool Walled(int level, Vector2 a, Vector2 b)
+    {
+        var way = b - a;
+        foreach (var w in _walls)
+        {
+            if (w.Level != level) continue;
+            var along = w.B - w.A;
+            float cross = way.Cross(along);
+            if (Math.Abs(cross) < 1e-5f) continue;
+            float t = (w.A - a).Cross(along) / cross, u = (w.A - a).Cross(way) / cross;
+            if (t is < 0 or > 1 || u is < 0 or > 1) continue;
+            float at = u * along.Length();
+            bool door = false;
+            foreach (var (from, to) in w.Gaps) door |= at > from && at < to;
+            if (!door) return true;
+        }
+        return false;
     }
 
     private void Jump(int a, int b, float cost)
@@ -162,6 +184,12 @@ public sealed partial class TerminalWalk
             for (int i = i0; i <= i1; i++)
                 if (r.Holds(f.In(Middle(j * _w + i)))) put(level * _n + j * _w + i);
     }
+
+    /// <summary>
+    /// What a cell costs beside its length, in cells: a wall or a thing brushed past, and far more where one squeezes between the two. A squeeze that cost about
+    /// as much as the way round was taken by one and not by the next, and the planner cleared the wrong one (#3346).
+    /// </summary>
+    private int Rub(int k) => _scrape[k] && _wall[k] ? 40 : _scrape[k] || _wall[k] ? 12 : _tight[k] ? 2 : 0;
 
     private Vector2 Middle(int k)
     {
@@ -251,7 +279,7 @@ public sealed partial class TerminalWalk
 
             void Go(int to, float metres)
             {
-                float cost = metres + (_soft[to] ? 15 : _scrape[to] || _wall[to] ? 12 * Cell : _tight[to] ? 2 * Cell : 0);
+                float cost = metres + (_soft[to] ? 15 : Rub(to) * Cell);
                 if (_solid[to] || _zone[to] < 0 || closed[_zone[to]] || price[to] <= at + cost) return;
                 if (to / _n == k / _n && _zone[to] != _zone[k] && !Passes(k, to, staff)) return;
                 price[to] = at + cost;

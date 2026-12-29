@@ -301,7 +301,8 @@ public partial class AirPassengers
     {
         if (_landing is not { } g) return;
         _landing = null;
-        if (_me() is not { } p || !IsInstanceValid(p) || p.Terrain?.TryGetSurface(p.GlobalPosition, out _) != false) return;
+        if (_me() is not { } p || !IsInstanceValid(p)) return;
+        if (p.Terrain?.TryGetSurface(p.GlobalPosition, out _) != false) { Request(PassengerAsk.Landed); return; }
         GD.Print($"[passenger] no ground near {g.Name}");
         if (g.Airport.Length > 0) return;
         _noGround = true;

@@ -94,6 +94,9 @@ public static class ParkingPlanner
         /// <summary>A row terraces rather than stretching one plane: a bay whose ground is further than this from its band's plane is dropped.</summary>
         public double FlatTolerance { get; init; } = 0.35;
 
+        /// <summary>How far a row's bays may differ in height; more only for a caller that lays each on the ground itself (#3266).</summary>
+        public double RowTolerance { get; init; } = 0.35;
+
         /// <summary>Entrance throat: two-way, or <see cref="AisleOneWay"/> on a one-way lot.</summary>
         public double EntranceWidth { get; init; } = 6.0;
 
@@ -157,6 +160,9 @@ public static class ParkingPlanner
     /// <summary>A bay before it is made tile-local: LV95 centre, heading as a compass bearing.</summary>
     public sealed record Bay(double E, double N, double Y, double HeadingRad, ParkingBayKind Kind, ParkingBayFlags Flags)
     {
+        /// <summary>Its middle on the plane of an airport's site, for a lot planned there (its metres are no map's coordinates).</summary>
+        public Airports.SitePoint OnSite => new(E, N);
+
         /// <summary>True where a vehicle may be left standing; the rule itself lives on <see cref="ParkingBay"/>.</summary>
         public bool Occupiable => new ParkingBay(0, 0, 0, 0, Kind, Flags).Occupiable;
     }
@@ -410,7 +416,7 @@ public static class ParkingPlanner
                  u + cell <= uMax - o.EdgeInset + 1e-9; u += cell)
             {
                 if (!CellClear(u, u + cell, v, v + depth, out double y)) continue;
-                if (!double.IsNaN(plane) && Math.Abs(y - plane) > o.FlatTolerance) continue;
+                if (!double.IsNaN(plane) && Math.Abs(y - plane) > o.RowTolerance) continue;
                 if (double.IsNaN(plane)) plane = y;
                 clear.Add((u, plane));
             }

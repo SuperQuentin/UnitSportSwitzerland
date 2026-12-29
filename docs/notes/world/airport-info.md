@@ -15,7 +15,8 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
   under it always agree; desks and belts beyond what stands here are counted round again.
 - **`WayPlan`**: signs from the walk grid. From every street door, every gate and the desks (one start for 8 m of a row, #3025), a walker who only reads signs is led to every
   target; a sign is hung where they would lose the way (`Reach` 25 m apart at most, read from 30 m, `WayReader`). Signs that look
-  opposite ways and hang close become the two sides of one panel (`PairUp`), unless somebody would then get lost.
+  opposite ways and hang close become the two sides of one panel (`PairUp`), unless somebody would then get lost. From customs on, signs
+  also lead to the car rental (`WayKind.Rental`, #3231); before it they do not name it. Tickets, information, lounge and shops have no arrow yet.
 - **`Announcer`**: boarding, final call, gate change, delay (15 min and more) and belt, one at a time in each of three areas
   (before security, behind it, the reclaim), each in the place's languages. The queue depends on the moment alone, so who walks in
   late hears the rest of the sentence.
@@ -37,6 +38,8 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
 - **`AirportVoice`**: an announcement (chime and babble, or a voice's clips once one is chosen: [[airport-voice]]) is made on a worker 25 s before it is due and played from
   the three nearest speakers; `AirportCaption` shows the words. It keeps clear of an open story talk, and of the prompt and the word above it.
 - The terminal's builder draws a board's box and glass, and barrier signs; every other sign is drawn here.
+- **The back of a sign** (#3375): a gate's number is on both sides of its panel; any other back is the front's panel colour in a slim frame, without words
+  (an arrow or "Exit" copied to it would point the wrong way). Frame and panel lie side by side in one plane, never one on the other. `--airportinfo` checks it.
 - **Another building's gates** (#2977) are one target of the signs, the cabin that goes there, called by their letter ("Gates E") or,
   where two buildings share it, from the first to the last ("A50–A59", `TerminalNames.Groups`). A board over the cabin's doors (`cabin N`) has the
   gates and the building's name; in the dock it says exit and baggage.

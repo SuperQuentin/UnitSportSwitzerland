@@ -16,30 +16,39 @@ public class StairsCrowdTests(ITestOutputHelper log)
 {
     private static readonly StairsWay Up = new(new Vector3(0, 0, 5.1f), new Vector3(0, 0, 4.7f), new Vector3(0, 3.4f, -2), new Vector3(0, 3.4f, -4), new Vector3(0, 3.36f, -5.15f));
 
-    /// <summary>By the site alone: a bridge, a bus, or on foot out of a door on the apron's own ground.</summary>
+    /// <summary>By the site alone: a bridge, a bus, or on foot, out of a door on the apron's own ground or down the stairs of a gate over it.</summary>
     [Theory]
-    [InlineData("LSZH", 6, 35)]
-    [InlineData("LSGG", 0, 0)]
+    [InlineData("LSZH", 1, 35)]
+    [InlineData("LSZH ground", 4, 35)]
+    [InlineData("LSGG ground", 12, 0)]
     [InlineData("CYXU", 2, 0)]   // (its stands 1 and 2 are too far from their door)
     public void EveryGateHasItsWay(string code, int foot, int bus)
     {
-        var site = RampTests.Site(code);
+        var site = code.EndsWith(" ground", StringComparison.Ordinal) ? PlannedTerminals.Airport(code[..4]).Site : RampTests.Site(code);
         var all = new List<GateWay>();
+        var shut = new List<string>();
         foreach (var place in TerminalPlace.Of(site))
         {
             if (TerminalPlanner.Plan(place.Input, out _) is not { } plan) continue;
-            var bridged = BridgeRule.Of(place, plan).Select(b => b.Door).ToHashSet();
-            foreach (var (stand, way) in ApronWays.Of(place, plan, bridged))
+            var bridges = BridgeRule.Of(place, plan);
+            var bridged = bridges.Select(b => b.Door).ToHashSet();
+            var stairs = BridgeRule.Stairs(place, plan, bridges);
+            log.WriteLine($"{code} {place.Terminal.Name}: {plan.Gates.Count} gates, {bridges.Count} bridges, {stairs.Count} stairs");
+            foreach (var s in stairs) log.WriteLine($"{code} {place.Terminal.Name} gate {plan.Gates[s.Gate].Ref}: stairs {s.DoorY:0.0} to {s.RotundaY:0.0}, turn {s.Turn}, {s.Off:0.0} m off the wall");
+            foreach (var (stand, way) in ApronWays.Of(place, plan, bridged, stairs))
             {
                 var gate = plan.Gates.Find(g => g.Stand == stand)!;
                 if (way.Way != ApronWay.Bridge) log.WriteLine($"{code} {gate.Ref} to {stand}: {way.Way}, {way.Walk / 1000} s, later {way.Later / 1000} s");
                 if (way.Way != ApronWay.Bridge) Assert.DoesNotContain(gate.Door, bridged);
-                if (way.Way == ApronWay.Foot) Assert.True(way.Walk < BridgeCrowd.Longest && ApronWays.OnApron(plan, gate.Door));
+                if (way.Way == ApronWay.Foot) Assert.True(way.Walk < BridgeCrowd.Longest && (ApronWays.OnApron(plan, gate.Door) || stairs.Exists(s => s.Door == gate.Door)));
                 else if (!bridged.Contains(gate.Door) && plan.Doors[gate.Door] is var d)
                     log.WriteLine($"{code} {gate.Ref} to {stand}: shut, floor {plan.Levels[d.Level].Y:0.0}, ground {ApronWays.Ground(plan, gate.Door):0.0}");
+                // nobody is left behind a shut door for want of a bridge
+                if (way.Way == ApronWay.Bridge && !bridged.Contains(gate.Door) && gate.Contact && code.StartsWith("LS", StringComparison.Ordinal)) shut.Add($"{place.Terminal.Name} {gate.Ref}");
                 all.Add(way);
             }
         }
+        Assert.True(shut.Count == 0, string.Join(", ", shut));
         Assert.True(all.Count(w => w.Way == ApronWay.Foot) >= foot, $"{all.Count(w => w.Way == ApronWay.Foot)} on foot");
         Assert.True(all.Count(w => w.Way == ApronWay.Bus) >= bus, $"{all.Count(w => w.Way == ApronWay.Bus)} by bus");
     }

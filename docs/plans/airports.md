@@ -119,6 +119,7 @@ reclaim, customs, arrivals), on one level for a small airport and several for a 
 replaced by a **generated shell with real glass and openings**, its rooms **in place** through the normal interiors system, in sections built and dropped by
 distance (that is how it passes the 120 m clamp). Escalators, travelators, tall halls. Terminal furniture: desks, belts, security lanes, gates, carousels, booths. Server collision for bots.
 *Done when*: you walk from the kerb to a gate, and from a gate to the kerb, in the test world and at YXU, and see the apron through the glass.
+Contact gates stand a storey over the apron where the building has the height and the size (#3177): the bridges leave nearly level, buses, bags and staff are below.
 
 **3. The flights** (#2581, built: `docs/notes/world/airport-flights.md`; the live worker is not deployed). `FlightPlanBook` and its sources: `tools/FlightService` (NewsService's pattern) polls adsb.lol within its free limits,
 turns movements into flights and publishes a pack per airport; a recorded week per airport ships with the game; a rule-made schedule when
@@ -142,7 +143,7 @@ runway controller per airport: runway in use from the wind, separation, occupanc
 
 **9. The passenger.** Ticket (office, kiosk or phone), check-in, pass, bag drop, security holding weapons, gate, seat; the flight in real time with the **teleport button**; arrival, belt, customs, car rental that rents a car. Border control for crossings. Guards who react. Keyboard, pad and VR; what a bot needs.
 
-**10. The ramp.** The turnaround as a timed play round each aircraft: chocks, power, belt loaders and dollies, catering, fuel, cleaners, tug and pushback, marshaller. Vehicles one can drive. Fire service with its drills, follow-me car, bird control, de-icing and snow ploughs in winter.
+**10. The ramp.** The turnaround as a timed play round each aircraft: chocks, power, belt loaders and dollies, catering, fuel, cleaners, tug and pushback, marshaller. Vehicles one can drive (#3163: `docs/notes/vehicles/airfield-vehicles.md`). Fire service with its drills, follow-me car, bird control, de-icing and snow ploughs in winter.
 
 **11. ATC.** (#2642, PR 2646, in review: `docs/notes/world/airport-radio.md`.) Calls written by templates from the controller's real decisions (phase 4), heard as radio babble with subtitles on the tuned frequency, in every cockpit and in the walkable tower. A player who flies may ask for start, taxi, take-off and landing, and is given a slot.
 

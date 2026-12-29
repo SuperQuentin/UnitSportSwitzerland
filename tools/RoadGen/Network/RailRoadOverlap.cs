@@ -87,6 +87,13 @@ public sealed class RailRoadOverlap
     public static bool IsEmbeddable(RoadSegment s) =>
         s.Class == RoadClass.Railway && (s.Flags & (RoadFlags.Tunnel | RoadFlags.Funicular)) == 0;
 
+    /// <summary>
+    /// A carriageway further than this above or below the rail's own line is on another level and never carries it (#3309:
+    /// under the 401 near London the motorway's approaches, held up by a DTM that keeps the deck, ran over a track 8 m below
+    /// them, along it in plan, and pulled it up to their height). An embedded rail lies centimetres from its road.
+    /// </summary>
+    private const float LevelGap = 3f;
+
     /// <summary>Mirror of <c>RoadMeshBuilder.BridgeLift</c>: a deck and its paint are drawn this far above the line.</summary>
     private const float BridgeLift = 0.15f;
 
@@ -156,7 +163,7 @@ public sealed class RailRoadOverlap
     /// The carriageway covering <paramref name="p"/> (centreline within half width + margin), the
     /// one it is deepest inside, and the road's height at the foot of the perpendicular.
     /// </summary>
-    private bool Covered(Vec2 p, double margin, out float height, bool bridge)
+    private bool Covered(Vec2 p, double margin, out float height, bool bridge, float own)
     {
         height = 0;
         if (!_grid.TryGetValue(((long)Math.Floor(p.X / Cell), (long)Math.Floor(p.Y / Cell)), out var list)) return false;
@@ -171,8 +178,10 @@ public sealed class RailRoadOverlap
             double t = len2 < 1e-12 ? 0 : Math.Clamp((p - a).Dot(ab) / len2, 0, 1);
             double depth = p.DistanceTo(a + ab * t) - road.Half;
             if (depth > margin || depth >= best) continue;
+            float h = (float)(road.Height[i - 1] + t * (road.Height[i] - road.Height[i - 1]));
+            if (Math.Abs(h - own) > LevelGap) continue;   // over or under the rail, not carrying it (#3309)
             best = depth;
-            height = (float)(road.Height[i - 1] + t * (road.Height[i] - road.Height[i - 1]));
+            height = h;
         }
         return best < double.MaxValue;
     }
@@ -201,7 +210,8 @@ public sealed class RailRoadOverlap
         for (int k = 0; k <= samples; k++)
         {
             double s = total * k / samples;
-            bool inside = Covered(Polyline.PointAt(plan, arc, s), margin, out _, bridge);
+            var ps = Polyline.PointAt(plan, arc, s);
+            bool inside = Covered(ps, margin, out _, bridge, height(ps));
             if (inside && runStart < 0) runStart = s;
             if ((!inside || k == samples) && runStart >= 0)
             {
@@ -222,8 +232,8 @@ public sealed class RailRoadOverlap
             // crossing it would otherwise pull the road edge down to the ballast line.
             double clear = margin + Math.Max(rail.Width * 0.5, 1.0) + 0.3;
             double a = Math.Max(0, merged[i].A - Extend), b = Math.Min(total, merged[i].B + Extend);
-            for (double lim = a - MaxExtend; a > 0 && a > lim && Covered(Polyline.PointAt(plan, arc, a), clear, out _, bridge);) a = Math.Max(0, a - Step);
-            for (double lim = b + MaxExtend; b < total && b < lim && Covered(Polyline.PointAt(plan, arc, b), clear, out _, bridge);) b = Math.Min(total, b + Step);
+            for (double lim = a - MaxExtend; a > 0 && a > lim && Covered(Polyline.PointAt(plan, arc, a), clear, out _, bridge, height(Polyline.PointAt(plan, arc, a)));) a = Math.Max(0, a - Step);
+            for (double lim = b + MaxExtend; b < total && b < lim && Covered(Polyline.PointAt(plan, arc, b), clear, out _, bridge, height(Polyline.PointAt(plan, arc, b)));) b = Math.Min(total, b + Step);
             merged[i] = (a, b);
         }
         for (int i = merged.Count - 1; i > 0; i--)
@@ -241,7 +251,7 @@ public sealed class RailRoadOverlap
         foreach (double s in stations) if (at.Count == 0 || s - at[^1] > 1e-3) at.Add(s);
         if (total - at[^1] > 1e-9) at.Add(total); else at[^1] = total;
 
-        float RoadHeight(Vec2 p, float fallback) => Covered(p, 3.0 + margin, out float h, bridge) ? h : fallback;
+        float RoadHeight(Vec2 p, float fallback) => Covered(p, 3.0 + margin, out float h, bridge, fallback) ? h : fallback;
         var points = at.Select(s => Polyline.PointAt(plan, arc, s)).ToList();
         var heights = new float[at.Count];
         var edgeHeight = merged.Select(r => (
@@ -333,7 +343,7 @@ public sealed class RailRoadOverlap
                 var f = plan[Math.Min(n - 1, i + 1)] - plan[Math.Max(0, i - 1)];
                 f = f.LengthSquared < 1e-12 ? new Vec2(0, 1) : f.Normalized();
                 var q = plan[i] + f.Perp * offset;
-                float y = (!ownHeight && Covered(q, 3.0, out float h, bridge) ? h : piece.Height[i]) + lift;
+                float y = (!ownHeight && Covered(q, 3.0, out float h, bridge, piece.Height[i]) ? h : piece.Height[i]) + lift;
                 v.Add((float)(q.X - Plane.West(tile))); v.Add(y); v.Add((float)(Plane.North(tile) - q.Y));
             }
             into.Add(new RoadPaint

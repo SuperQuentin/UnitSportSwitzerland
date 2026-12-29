@@ -72,5 +72,15 @@ public enum RideKind
     B737 = 208,
     /// <summary>An airline's Airbus A320 at an airport (#2637), like the <c>E175</c>: in the airline's colours; the <c>A320</c> is the one players fly.</summary>
     AirlineA320 = 209,
-    // The next other mount is 210.
+    /// <summary>An airport's Airbus A319 (#3275), like the <c>AirlineA320</c>.</summary>
+    AirlineA319 = 210,
+    /// <summary>An airport's Airbus A321 (#3275), like the <c>AirlineA320</c>.</summary>
+    AirlineA321 = 211,
+    /// <summary>An airport's Airbus A220-300 (#3275), like the <c>E175</c>.</summary>
+    A220 = 212,
+    /// <summary>An airport's Embraer 195 (#3275), like the <c>E175</c>.</summary>
+    E195 = 213,
+    /// <summary>An airport's Embraer 195-E2 (#3275), like the <c>E175</c>.</summary>
+    E195E2 = 214,
+    // The next other mount is 215.
 }

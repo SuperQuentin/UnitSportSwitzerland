@@ -22,7 +22,25 @@ public static partial class BuildingMeshBuilder
     /// the storey height in metres, and 0. The facade shader needs the wall's own axes to cast
     /// the fake rooms behind the windows, and the screen-space normal is too jittery for that.
     /// </summary>
-    public sealed record MeshData(Vector3[] Vertices, Color[] Colors, Vector2[] Uvs, Vector2[] Uv2s, float[] Frames);
+    public sealed record MeshData(Vector3[] Vertices, Color[] Colors, Vector2[] Uvs, Vector2[] Uv2s, float[] Frames)
+    {
+        /// <summary>Each solid's first triangle in <see cref="TriangleStarts"/> (-1: not drawn in the solids' pass).</summary>
+        public int[]? SolidAt { get; init; }
+
+        /// <summary>
+        /// The vertex each solid's triangle starts at in the solids' pass (#2777): a row of houses (#2711) cuts its walls at the
+        /// houses' joints and writes more vertices than its triangles, so a solid's triangle is not at its count's offset.
+        /// </summary>
+        public int[]? TriangleStarts { get; init; }
+
+        /// <summary>The first vertex of triangle <paramref name="triangle"/> of solid <paramref name="building"/>, or -1.</summary>
+        public int TriangleAt(int building, int triangle)
+        {
+            if (SolidAt == null || TriangleStarts == null || building < 0 || building >= SolidAt.Length || SolidAt[building] < 0) return -1;
+            int at = SolidAt[building] + triangle;
+            return triangle < 0 || at >= TriangleStarts.Length ? -1 : TriangleStarts[at];
+        }
+    }
 
     /// <summary>
     /// UV2.y flags read by <c>ps1_building.gdshader</c>: 0 plain, <see cref="SignFlag"/> a garage
@@ -93,19 +111,10 @@ public static partial class BuildingMeshBuilder
         // a base a little above the ground carried down to it; under a lifted wall, its facade's plinth (#2423)
         var faced = new FacadeSink();
         long benchFoot = System.Diagnostics.Stopwatch.GetTimestamp();
-        // each drawn solid's first vertex in the main mesh (its triangles in order, rebuilt ruins left out), so a faced
-        // footing piece takes its wall triangle's dress channel (#2777)
-        var firsts = new int[tile.Buildings.Count];
-        for (int bi = 0, at0 = 0; bi < tile.Buildings.Count; bi++)
-        {
-            var bb = tile.Buildings[bi];
-            firsts[bi] = -1;
-            if (!Drawn(bb) || castles && RebuiltRuin(tile, types, bi)) continue;
-            firsts[bi] = at0;
-            at0 += bb.TriangleCount * 3;
-        }
+        // a faced footing piece takes its wall triangle's dress channel and colour from the main mesh (#2777, #3091), where the
+        // solids' pass says that triangle starts
         AppendFootings(tile, types, FootingsForRing(tile, ground, ringStride), v, c, f,
-            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced, new WallFrames(data.Frames, data.Colors, firsts));
+            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced, new WallFrames(data));
 
         FootingTicks += System.Diagnostics.Stopwatch.GetTimestamp() - benchFoot;
         // the faced footings join the ruins: both carry facade frames of their own
@@ -449,6 +458,11 @@ public static partial class BuildingMeshBuilder
         // the ground under each dressed wall's corners (#2777), a solid's at a time
         var carry = new Dictionary<(int, int), float>();
         int v = 0;
+        // where each solid's triangles start (#2777: a row's cut walls write more vertices than their triangles)
+        var solidAt = new int[tile.Buildings.Count];
+        Array.Fill(solidAt, -1);
+        var triangleStarts = new int[triangles];
+        int triangleAt = 0;
         // High: the overhangs, appended after the solids; the tile's roofs from above, built on first need
         var overhangs = detail == Styles.MeshDetail.High ? new FacadeSink() : null;
         RoofCover? cover = null;
@@ -468,6 +482,8 @@ public static partial class BuildingMeshBuilder
             var b = tile.Buildings[bi];
             if (!Drawn(b) || rebuilt[bi]) continue;
             carry.Clear();
+            solidAt[bi] = triangleAt;
+            triangleAt += b.TriangleCount;
             string canton = regional ? BuildingPlace.Canton(tile, bi) : "";
             bool engadin = canton.Length > 0 && BuildingPlace.Engadin(tile, bi);
             string townCanton = townDress ? (regional ? canton : BuildingPlace.Canton(tile, bi)) : "";
@@ -640,6 +656,10 @@ public static partial class BuildingMeshBuilder
                 roof = (lowland ? RegionalLooks.LowlandRoof(seed) : RegionalLooks.Roof(look, b.YearBuilt)).SrgbToLinear();
                 roof.A = !lowland && RegionalLooks.StoneRoof(look, b.YearBuilt) ? RegionalLooks.StoneRoofAlpha : 1f;
             }
+            // a Swiss block's or house's blinds since 1930 (#3253): a plain wall's, in its dress channel; the shader draws them
+            var blinds = ontario == null && storey > 0f && storeyCount > 0 && !castle && part == BuildingPart.None && type == BuildingType.None
+                && style == OntarioStyle.None && look == RegionalLook.None && uv2.Y == 0f && b.Kind != BuildingKind.Garage
+                ? WindowBlinds.Of(b.YearBuilt, kind, RegionalLooks.PlaceOf(tile, b), estate) : WindowBlinds.From.None;
             // a house with windows carries its own number in its colour (#3089); an Ontario one's colour is its own already
             if (storey > 0f && storeyCount > 0 && !castle && style == OntarioStyle.None && type != BuildingType.Ikea)
                 wall = FacadeColours.Own(wall, BuildingPlace.Seed(tile, bi));
@@ -649,7 +669,7 @@ public static partial class BuildingMeshBuilder
                 && b.Kind != BuildingKind.Garage && !estate   // an estate block is one design, never cut into houses (#2675)
                 ? PlanRow(tile, bi, b, houses, runs, spireFrom, kind, townCanton, wall) : null;
             var bluntEnds = relief == FacadeDress.Historic ? BluntEnds(b, runs) : null;
-            Func<float, float>? rowDress = row == null ? null : len => relief != FacadeDress.None ? TownBlocks.DressFrame(relief, len) : 0f;
+            Func<float, float>? rowDress = row == null ? null : len => TownBlocks.DressFrame(relief, len, blinds);
             if (overhangs != null && row != null) AppendRowJoints(row, b, runs, spireFrom, types.Boxes[bi]?.Eave ?? b.MaxY, overhangs);
             // High: the pitched roofs carried past the walls; each plane's tile courses (and its
             // gutter) then measure from the overhang's edge. A castle, a tower's spire and a
@@ -717,6 +737,7 @@ public static partial class BuildingMeshBuilder
 
             for (int t = 0; t < b.TriangleCount; t++)
             {
+                triangleStarts[solidAt[bi] + t] = v;
                 var (a, c, d) = b.Tri(t);
                 left -= 3;
 
@@ -813,8 +834,8 @@ public static partial class BuildingMeshBuilder
                 float third = castle && !isRoof && storey > 0f
                     ? runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f) : storey;
                 // a dressed town block's wall: its dress and its run's length (the quoins' far corner), #2459
-                float dressed = relief != FacadeDress.None && !isRoof && storey > 0f
-                    ? TownBlocks.DressFrame(relief, runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f))
+                float dressed = (relief != FacadeDress.None || blinds != WindowBlinds.From.None) && !isRoof && storey > 0f
+                    ? TownBlocks.DressFrame(relief, runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f), blinds)
                     // a lowland village's look (#2529) and, on a farmhouse, where its barn is along this wall run
                     : RegionalLooks.Dressed(look) && !isRoof && storey > 0f
                     ? VillageHouses.Frame(look, farm, runs[t].Tangent, runs[t].Start, runs[t].Scale, (a + c + d) / 3f, runs[t].Length) : 0f;
@@ -853,7 +874,8 @@ public static partial class BuildingMeshBuilder
             Array.Resize(ref vertices, v); Array.Resize(ref colors, v); Array.Resize(ref uvs, v);
             Array.Resize(ref uv2s, v); Array.Resize(ref frames, v * 4);
         }
-        if (overhangs == null || overhangs.V.Count == 0) return new MeshData(vertices, colors, uvs, uv2s, frames);
+        if (overhangs == null || overhangs.V.Count == 0)
+            return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts };
         int n = vertices.Length, extra = overhangs.V.Count;
         Array.Resize(ref vertices, n + extra);
         Array.Resize(ref colors, n + extra);
@@ -865,7 +887,7 @@ public static partial class BuildingMeshBuilder
         overhangs.Uv.CopyTo(uvs, n);
         overhangs.Uv2.CopyTo(uv2s, n);
         overhangs.Frames.CopyTo(frames, n * 4);
-        return new MeshData(vertices, colors, uvs, uv2s, frames);
+        return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts };
     }
 
     // roof or wall by the triangle's slope; a spire's faces above the eave are roof however steep

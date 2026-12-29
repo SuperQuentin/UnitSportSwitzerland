@@ -133,7 +133,7 @@ a take-off, the ramp, the runway, a taxiway, the fire engines, the tower, a cock
 snow ploughs. `retest` after either plays those due.
 
 - One launch for all: no scenario relaunches the game. Every checklist line is one question.
-- **The map**: the published Switzerland (`D:/UnitSportSwitzerland/terrain_chunks_cube`) has no airport network yet, so the launcher
+- **The map**: the published Switzerland (`D:/UnitSportSwitzerland/terrain_chunks_cube`) holds no Swiss leaves and no airport network yet (`tools/region-publish`, #3187), so the launcher
   uses the test leaves of Geneva (`LEAVES=`, `GLOBE=` override) and says so when they are missing. Once the publication has the
   network, change only the launcher. There is no other airport in those leaves: a flight ends near its city or back at the airport.
 - No gate, flight or hour is written down: `AirportStage` finds the terminal, the flight that boards next and its gate, and runs the

@@ -16,15 +16,18 @@ public enum HeavyClass
     Offroader,
     /// <summary>The army's troop transporter (#714, the Mowag Duro): a short two-door cab and a canvas-covered bed with benches along its sides.</summary>
     Transporter,
+    /// <summary>An airport's own vehicles (#3163): a crash tender, a runway plough, a baggage tractor, a follow-me car, drawn as the ramp's (<c>RampModels.Drive</c>).</summary>
+    Airfield,
 }
 
 /// <summary>
 /// What a rigid carries behind its cab (#613): a swap body, a rear-tipping body with a tailgate, or a
 /// concrete mixer's drum. The tipper's body and the mixer's discharge both work on the truck's work
 /// bit (<c>Truck.Tipped</c>) and the destination action. <see cref="Canvas"/> (#714) is the army
-/// lorry's cargo body under a canvas tilt, with benches along its sides.
+/// lorry's cargo body under a canvas tilt, with benches along its sides. <see cref="Monitor"/> (#3163) is a
+/// crash tender's tank with the water cannon on its roof, <see cref="Blade"/> a runway plough: they work on the same bit.
 /// </summary>
-public enum TruckBody { Box, Tipper, Mixer, Canvas }
+public enum TruckBody { Box, Tipper, Mixer, Canvas, Monitor, Blade }
 
 /// <summary>
 /// How the automatic changes gear: an automated manual (a dry clutch the computer works, drive cut
@@ -344,4 +347,6 @@ public sealed record TrailerSpec
     public float DepthCm { get; init; } = 25f;
     /// <summary>A mounted implement: rigid on the three-point linkage, raised and lowered with {kneel}.</summary>
     public bool Mounted => Couples == Coupling.ThreePoint;
+    /// <summary>A farm tractor's: what hangs on its linkage, works the ground or holds a harvest (<see cref="HeavySpec.Farm"/> is the machines').</summary>
+    public bool Farm => Mounted || Tool != FarmTool.None || TankItems > 0;
 }
