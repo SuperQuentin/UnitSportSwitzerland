@@ -352,6 +352,9 @@ public static partial class TileRewriter
                 foreach (var a in plans.SelectMany(p => p.Arms))
                     if (a.Reach >= 1e9 && a.StreetOn.Count > 0 && byEnd.GetValueOrDefault((a.StreetOn[^1].Link, !a.StreetOn[^1].AtEnd)) is { } f
                         && planOf0.TryGetValue(a, out var pa) && planOf0.TryGetValue(f, out var pf)
+                        // two junctions' cores, never a street inside one merged core or one set of lights (Southdale Rd W x
+                        // Wharncliffe Rd S: its member nodes' 11 m streets halved tore the core, 61 connectors outside it)
+                        && !ReferenceEquals(pa, pf) && !a.InsideLights && !f.InsideLights
                         && pa.Core!.Needs.TryGetValue(a.Arm, out double na) && pf.Core!.Needs.TryGetValue(f.Arm, out double nf))
                     {
                         double street = AlongLength(net.Links[a.LinkId]) + a.StreetOn.Sum(x => AlongLength(net.Links[x.Link]));
