@@ -130,9 +130,9 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
     private Drawn Make(RopewayLine line)
     {
         int count = RopewayMotion.Count(line);
-        MultiMeshInstance3D Instance(RopewayMeshBuilder.Part part)
+        MultiMeshInstance3D Instance(ArrayMesh mesh)
         {
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = RopewayMeshBuilder.Mesh(part), InstanceCount = count };
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = count };
             // the carriers move every frame: a box round the whole line, or the renderer culls by the stale one
             mm.CustomAabb = Bounds(line);
             var node = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = _material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -141,15 +141,14 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         }
         var main = Instance(line.Kind switch
         {
-            RopewayKind.Chair => RopewayMeshBuilder.Part.Chair,
-            RopewayKind.Gondola or RopewayKind.CableCar => RopewayMeshBuilder.Part.Cabin,
-            RopewayKind.TBar => RopewayMeshBuilder.Part.Rod,
-            _ => RopewayMeshBuilder.Part.Handle,
+            RopewayKind.Chair => ChairMeshBuilder.Mesh(line.Seats),
+            RopewayKind.Gondola or RopewayKind.CableCar => RopewayMeshBuilder.Mesh(RopewayMeshBuilder.Part.Cabin),
+            RopewayKind.TBar => RopewayMeshBuilder.Mesh(RopewayMeshBuilder.Part.Rod),
+            _ => RopewayMeshBuilder.Mesh(RopewayMeshBuilder.Part.Handle),
         });
-        var bar = line.Kind == RopewayKind.TBar ? Instance(RopewayMeshBuilder.Part.Bar) : null;
+        var bar = line.Kind == RopewayKind.TBar ? Instance(RopewayMeshBuilder.Mesh(RopewayMeshBuilder.Part.Bar)) : null;
         var scale = line.Kind switch
         {
-            RopewayKind.Chair => new Vector3(Mathf.Clamp(line.Seats, 1, 8) / 4f, 1, 1),
             RopewayKind.CableCar => CableCarScale,
             _ => Vector3.One,
         };

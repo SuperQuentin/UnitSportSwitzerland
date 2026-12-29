@@ -10,7 +10,6 @@ namespace UnitSport.World.Ropeways;
 /// The lifts' carriers (#912), boxes in vertex colour for the prop material. Each hangs from its
 /// origin, the grip on the cable, and faces −Z, up the line:
 /// <list type="bullet">
-/// <item>a four-seat chair 2.3 m below;</item>
 /// <item>a gondola cabin, its floor 3.2 m below;</item>
 /// <item>a T-bar: a 1 m rod, stretched to the ground per carrier, and the bar, placed at the ground;</item>
 /// <item>a rope tow's handle.</item>
@@ -19,12 +18,11 @@ namespace UnitSport.World.Ropeways;
 /// </summary>
 public static class RopewayMeshBuilder
 {
-    public enum Part { Chair, Cabin, Rod, Bar, Handle }
+    public enum Part { Cabin, Rod, Bar, Handle }
 
     private static readonly Dictionary<Part, ArrayMesh> Cache = new();
 
     private static readonly Color Steel = new(0.32f, 0.33f, 0.35f);
-    private static readonly Color Seat = new(0.12f, 0.28f, 0.62f);
     private static readonly Color Body = new(0.78f, 0.12f, 0.10f);
     private static readonly Color Glass = new(0.55f, 0.70f, 0.82f);
     private static readonly Color Roof = new(0.85f, 0.85f, 0.83f);
@@ -54,15 +52,6 @@ public static class RopewayMeshBuilder
         }
         switch (part)
         {
-            case Part.Chair:
-                Box(new Vector3(0, -1.15f, 0), new Vector3(0.07f, 2.3f, 0.07f), Steel);          // hanger
-                Box(new Vector3(0, -2.3f, 0.15f), new Vector3(2.4f, 0.08f, 0.55f), Seat);         // bench
-                Box(new Vector3(0, -1.95f, 0.42f), new Vector3(2.4f, 0.6f, 0.07f), Seat);         // back
-                Box(new Vector3(0, -1.75f, -0.45f), new Vector3(2.3f, 0.05f, 0.05f), Steel);      // safety bar
-                Box(new Vector3(0, -2.75f, -0.35f), new Vector3(2.2f, 0.05f, 0.25f), Steel);      // footrest
-                Box(new Vector3(-1.2f, -2.0f, 0f), new Vector3(0.05f, 0.7f, 0.05f), Steel);       // side frame
-                Box(new Vector3(1.2f, -2.0f, 0f), new Vector3(0.05f, 0.7f, 0.05f), Steel);
-                break;
             case Part.Cabin:
                 Box(new Vector3(0, -0.5f, 0), new Vector3(0.08f, 1.0f, 0.08f), Steel);            // hanger
                 Box(new Vector3(0, -1.05f, 0), new Vector3(1.9f, 0.12f, 1.7f), Roof);             // roof
@@ -130,7 +119,7 @@ public static class RopewayMeshBuilder
     [Showcase("World", "Ropeways")]
     private static IEnumerable<(string Name, Func<Node3D> Make)> Showcase()
     {
-        foreach (var part in new[] { Part.Chair, Part.Cabin, Part.Handle })
+        foreach (var part in new[] { Part.Cabin, Part.Handle })
         {
             var p = part;
             // hung from the cable: lifted so the viewer's ground does not swallow it
