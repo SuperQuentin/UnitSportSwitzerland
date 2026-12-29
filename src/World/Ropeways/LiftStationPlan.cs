@@ -134,6 +134,8 @@ public sealed class LiftStationPlan
 
     /// <summary>What a carrier sweeps to either side of its way, m.</summary>
     public float HalfWidth { get; }
+    /// <summary>How far a cable car's cabin reaches past the end and up the line as it stands there, m.</summary>
+    public float Reach { get; }
     /// <summary>The level part, its corners in order round it (anticlockwise seen from above).</summary>
     public IReadOnlyList<LiftSpot> Platform { get; }
     /// <summary>Whether that part is built: a drag lift's people stand on the snow as it lies.</summary>
@@ -214,7 +216,7 @@ public sealed class LiftStationPlan
         {
             RopewayKind.Chair => seats * SeatPitch / 2 + 0.1f,
             RopewayKind.Gondola => 0.95f,
-            RopewayKind.CableCar => 2.1f,
+            RopewayKind.CableCar => line.Small ? 1.1f : 2.1f,
             RopewayKind.TBar => 0.5f,
             _ => 0.2f,
         };
@@ -222,7 +224,8 @@ public sealed class LiftStationPlan
         WheelRadius = radius;
         Wheel = new LiftSpot(-side / 2, 0, Cable, 0, on);
         float outside = half + Body;                       // from the cable to a person beside it
-        float far = line.Shuttle ? 2.2f : radius + half;   // how far past the end the carriers reach
+        Reach = line.Small ? 1.5f : 2.2f;
+        float far = line.Shuttle ? Reach : radius + half;   // how far past the end the carriers reach
 
         var loading = new List<LiftBerth>();
         var unloading = new List<LiftBerth>();
@@ -269,7 +272,7 @@ public sealed class LiftStationPlan
                     loading.Add(Berth(true, at, p.Round - p.Turn - at));
                 }
             }
-            float reachOn = line.Shuttle ? 2.2f : (float)p.Platform;
+            float reachOn = line.Shuttle ? Reach : (float)p.Platform;
             Lane = LiftRect.Between(-side - half - 0.1f, past * (far + 0.1f), half + 0.1f, on * reachOn);
             float edge = past * (far + walk);
             Bounds = LiftRect.Between(-side - half - walk, edge, half + walk, on * reachOn);

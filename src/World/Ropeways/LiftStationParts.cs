@@ -195,7 +195,7 @@ public static class LiftStationParts
     public static bool Swept(LiftStationPlan plan, in LiftRect r)
     {
         float half = plan.HalfWidth, side = plan.Line.Side, wheel = plan.WheelRadius;
-        float end = plan.Line.Shuttle ? 2.2f : wheel + half;   // past the end; the other way the line goes on
+        float end = plan.Line.Shuttle ? plan.Reach : wheel + half;   // past the end; the other way the line goes on
         var way = plan.Top ? new LiftRect(-side - half, -1000, half, end) : new LiftRect(-side - half, -end, half, 1000);
         if (!way.Overlaps(r)) return false;
         // between the two ways nothing passes: the drive's columns stand there

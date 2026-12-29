@@ -6,7 +6,7 @@ namespace UnitSport.Terrain.Fixture;
 /// The ski area (#3435, <c>docs/notes/world/ski-lifts.md</c>): one of every type of lift, side by side on one snow slope, so that each
 /// can be seen, ridden and checked without the real map. Metres from the start (the spawn, in the valley), X east, Y north;
 /// every lift runs due north. West, a gentle nursery slope with the two shortest; from <see cref="FirstX"/> on, the others, one every
-/// <see cref="Apart"/> m, in the order of <see cref="Main"/>. The last two start in a closed hall.
+/// <see cref="Apart"/> m, in the order of <see cref="Main"/>. The last three start in a closed hall.
 /// A new type gets a row here (<c>FixtureLiftsTests</c> fails until it has one).
 /// </summary>
 public static class FixtureLifts
@@ -57,6 +57,7 @@ public static class FixtureLifts
         new("Small cable car, one cabin", RoadClass.Cableway, "cable_car", 12, 22, 103) { Only = 0 },
         new("Gondola from a hall", RoadClass.Cableway, "gondola", 8, 14, 90, (22, 30)) { Detachable = true },
         new("Cable car from a hall", RoadClass.Cableway, "cable_car", 80, 26, 103, (28, 26)),
+        new("Small cable car from a hall", RoadClass.Cableway, "cable_car", 12, 22, 103, (17, 20)),
     ];
 
     /// <summary>Where a lift of <see cref="Main"/> or <see cref="Nursery"/> runs, metres east of the start.</summary>

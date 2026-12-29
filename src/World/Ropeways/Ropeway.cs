@@ -47,7 +47,7 @@ public sealed class RopewayLine
     /// <summary>The least the two sides are apart: carriers passing each other clear by over a metre (a chair is 0.6 m a seat wide).</summary>
     private float Gauge => Kind switch
     {
-        RopewayKind.Gondola => 4.5f, RopewayKind.CableCar => 8f, RopewayKind.Chair => Math.Max(4.5f, Seats * 0.6f + 1.5f),
+        RopewayKind.Gondola => 4.5f, RopewayKind.CableCar => !Small ? 8f : Island ? 6f : 4.5f, RopewayKind.Chair => Math.Max(4.5f, Seats * 0.6f + 1.5f),
         RopewayKind.TBar => 1.5f, _ => 1f,
     };
     /// <summary>A cable car boarded from one platform between its two cabins, at both ends: there is no room outside its tracks.</summary>
@@ -64,6 +64,12 @@ public sealed class RopewayLine
 
     /// <summary>A cable car: two cabins shuttling on their own tracks, not a loop of carriers.</summary>
     public bool Shuttle => Kind == RopewayKind.CableCar;
+    /// <summary>
+    /// A small cable car, the usual one: up to <see cref="SmallSeats"/> people in a cabin 2 m wide and 2.6 m long, its tracks
+    /// closer together. By its places where they are known, else as the data worked out (<see cref="RopewayInfo.Small"/>).
+    /// </summary>
+    public bool Small { get; private set; }
+    public const int SmallSeats = 15;
     /// <summary>One rides in it, behind doors.</summary>
     public bool Cabin => Kind is RopewayKind.Gondola or RopewayKind.CableCar;
     /// <summary>Its carriers let go of the cable in the stations and go through them slowly (#3383); fixed grips go through at full speed.</summary>
@@ -161,6 +167,7 @@ public sealed class RopewayLine
         // unless OSM says, a chair as slow as a fixed grip may go is one (US code: 2.5 m/s with three seats, 3 with one)
         if (Kind == RopewayKind.Chair) (Detachable, _supports) = (info.Detachable ?? Speed > 3f, null);
         if (info.Seats > 0) (Seats, _profile) = (info.Seats, null);
+        Small = Shuttle && (info.Seats > 0 ? info.Seats <= SmallSeats : info.Small == true);
         Name = info.Name;
         Access = info.Access;
         _described = true;

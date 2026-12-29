@@ -15,7 +15,7 @@ public class LiftHallTests
     public static TheoryData<string, int, bool, float, float, float> Halls()
     {
         var data = new TheoryData<string, int, bool, float, float, float>();
-        foreach (var (type, seats) in new[] { ("gondola", 8), ("cable_car", 60), ("chair_lift", 2), ("chair_lift", 6) })
+        foreach (var (type, seats) in new[] { ("gondola", 8), ("cable_car", 60), ("cable_car", 12), ("chair_lift", 2), ("chair_lift", 6) })
             foreach (bool top in new[] { false, true })
                 foreach (var (wide, deep) in new[] { (0f, 0f), (4f, 9f) })
                     foreach (float slope in new[] { 0f, -0.25f })

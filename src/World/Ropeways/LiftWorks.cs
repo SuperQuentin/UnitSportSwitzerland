@@ -634,7 +634,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
             });
         }
         // the closed ones (R6), one design a kind of lift
-        foreach (var (name, kind, seats) in new[] { ("gondola", RopewayKind.Gondola, 8), ("cable car", RopewayKind.CableCar, 80), ("chairlift", RopewayKind.Chair, 4) })
+        foreach (var (name, kind, seats) in new[] { ("gondola", RopewayKind.Gondola, 8), ("cable car", RopewayKind.CableCar, 80), ("small cable car", RopewayKind.CableCar, 12), ("chairlift", RopewayKind.Chair, 4) })
             foreach (bool top in new[] { false, true })
                 yield return ($"{name}, {(top ? "top" : "bottom")} station in a hall", () =>
                 {

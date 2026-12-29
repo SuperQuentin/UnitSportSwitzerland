@@ -39,6 +39,8 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     /// </summary>
     public float? Mast0 { get; init; }
     public float? Mast1 { get; init; }
+    /// <summary>A cable car whose size nobody noted (<see cref="Seats"/> 0) that only fits its closed stations' buildings as a small one, for 15 people or fewer.</summary>
+    public bool? Small { get; init; }
     /// <summary>Whether the station at each end is a closed hall: null (not known) counts as open.</summary>
     public bool? Closed0 { get; init; }
     public bool? Closed1 { get; init; }
