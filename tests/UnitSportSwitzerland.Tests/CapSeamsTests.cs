@@ -139,4 +139,75 @@ public class CapSeamsTests
         Assert.Equal(0.80f, cap.Vertices[1 * 3 + 1], 3);
         Assert.Equal(0.91f, cap.Vertices[4 * 3 + 1], 3);
     }
+    // #3408: a big cap (0..10 m square, flat at 0.90 m) and a smaller one of another junction over its east side (x 8..14, z 2..8,
+    // at 0.80 m, a centre vertex at (11, 5)), no piece ending on either
+    private static RoadJunction Big(sbyte layer = 0) => new()
+    {
+        Class = RoadClass.Major, Layer = layer,
+        Vertices = [0, 0.90f, 0, 10, 0.90f, 0, 10, 0.90f, 10, 0, 0.90f, 10, 5, 0.90f, 5],
+        Indices = [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4],
+    };
+
+    private static RoadJunction Small(float y = 0.80f) => new()
+    {
+        Class = RoadClass.Road,
+        Vertices = [8, y, 2, 14, y, 2, 14, y, 8, 8, y, 8, 11, y, 5],
+        Indices = [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4],
+    };
+
+    [Fact]
+    public void The_smaller_of_two_overlapping_caps_takes_the_others_height_inside_it_and_fades_out()
+    {
+        var big = Big(); var small = Small();
+        var stats = new CapSeams.Stats();
+        CapSeams.Close([], [small, big], [], [], null, stats);
+        // its two vertices inside the big cap: on it; the far side, 6 m off them, unchanged; the centre, 4.2 m off, partly
+        Assert.Equal(0.90f, small.Vertices[0 * 3 + 1], 4);
+        Assert.Equal(0.90f, small.Vertices[3 * 3 + 1], 4);
+        Assert.Equal(0.80f, small.Vertices[1 * 3 + 1], 4);
+        Assert.Equal(0.80f, small.Vertices[2 * 3 + 1], 4);
+        Assert.Equal(0.80f + 0.10f * (1 - MathF.Sqrt(18) / CapSeams.Fade), small.Vertices[4 * 3 + 1], 3);
+        // the big one gives way to nothing; no vertex added
+        Assert.All(Enumerable.Range(0, big.VertexCount), i => Assert.Equal(0.90f, big.Vertices[i * 3 + 1], 4));
+        Assert.Equal(5, small.VertexCount);
+        Assert.Equal(1, stats.OverCaps);
+        Assert.Equal(0.10f, stats.OverWorst, 3);
+        // the caps' order does not matter
+        var big2 = Big(); var small2 = Small();
+        CapSeams.Close([], [big2, small2], [], [], null);
+        Assert.Equal(small.Vertices, small2.Vertices);
+    }
+
+    [Fact]
+    public void Paint_on_the_cap_that_gives_way_moves_with_it_and_the_others_stays()
+    {
+        var big = Big(); var small = Small();
+        var own = new RoadPaint { Vertices = [9, 0.80f + (0.0f) + 0.002f, 5] };
+        var others = new RoadPaint { Vertices = [9, 0.902f, 5] };
+        CapSeams.Close([], [small, big], [own, others], [], null);
+        // (9, 5): a third each of the two moved corners and the centre
+        float d = (0.10f + 0.10f + 0.10f * (1 - MathF.Sqrt(18) / CapSeams.Fade)) / 3;
+        Assert.Equal(0.802f + d, own.Vertices[1], 3);
+        Assert.Equal(0.902f, others.Vertices[1], 4);
+    }
+
+    [Fact]
+    public void A_vertex_on_a_piece_end_stays_on_the_piece_and_a_bridge_or_a_step_over_0_6_m_is_left_alone()
+    {
+        // a piece ending on the small cap's west edge (x 8, z 2..8), running west at 0.80 m: its two vertices stay on it
+        var street = new RoadSegment { Class = RoadClass.Road, Width = 6, Surface = RoadSurface.Paved, Points = [8, 0.80f, 5, -20, 0.80f, 5] };
+        var big = Big(); var small = Small();
+        CapSeams.Close([street], [small, big], [], [], null);
+        Assert.Equal(0.80f, small.Vertices[0 * 3 + 1], 4);
+        Assert.Equal(0.80f, small.Vertices[3 * 3 + 1], 4);
+        // a deck over it, and a cap 1 m below: neither moves
+        small = Small();
+        CapSeams.Close([], [small, Big(layer: 1)], [], [], null);
+        Assert.Equal(0.80f, small.Vertices[0 * 3 + 1], 4);
+        small = Small(y: -0.10f);
+        var stats = new CapSeams.Stats();
+        CapSeams.Close([], [small, Big()], [], [], null, stats);
+        Assert.Equal(-0.10f, small.Vertices[0 * 3 + 1], 4);
+        Assert.Equal(2, stats.OverLeft);
+    }
 }
