@@ -57,7 +57,7 @@ public static class ParkingBuilder
         List<Vector2> uv2s, List<int> indices)
     {
         var mesh = new Mesh(vertices, colors, uvs, uv2s, indices);
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (!IsParkingProp(p)) continue;
             var (foot, front, right) = Frame(p);
@@ -75,7 +75,7 @@ public static class ParkingBuilder
     public static Vector3[] BuildCollisionFaces(RoadTile tile)
     {
         var faces = new List<Vector3>();
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (!IsParkingProp(p) || (p.Flags & PropFlags.Solid) == 0) continue;
             var (foot, front, right) = Frame(p);

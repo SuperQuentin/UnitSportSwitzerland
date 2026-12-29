@@ -165,11 +165,12 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     /// The name a parked vehicle keeps: a Battle Royale match's (<c>br_v…</c>, #837), so the match still clears
     /// it at the end and the containers never keep it for good. Renamed <c>veh_…</c>, a match car a player
     /// had driven outlived the match as a permanent world car. A Moon colony's rover too (<c>moonrover_…</c>, #1976):
-    /// its depot knows it by that name, and a colonist parks it again after a drive. And a rented car (#2935). Null for any other, or one
+    /// its depot knows it by that name, and a colonist parks it again after a drive. And a rented car (#2935), and an airport
+    /// stand's aircraft (#3281): the stand stays empty while it is about; should there be another by then, one that the containers do not keep either. Null for any other, or one
     /// already taken.
     /// </summary>
-    private string? Kept(string name) =>
-        (name.StartsWith(BattleRoyale.BrLoot.VehiclePrefix) || name.StartsWith(World.Moon.MoonRoverDepot.Prefix) || Airports.Rental.RentalDesks.Instance?.Rented(name) == true) && GetNodeOrNull(name) == null ? name : null;
+    private string? Kept(string name) => World.AirportStands.IsStands(name) && GetNodeOrNull(name) != null ? $"{World.AirportStands.Prefix}left{++_counter}" :
+        (name.StartsWith(BattleRoyale.BrLoot.VehiclePrefix) || name.StartsWith(World.Moon.MoonRoverDepot.Prefix) || World.AirportStands.IsStands(name) || Airports.Rental.RentalDesks.Instance?.Rented(name) == true) && GetNodeOrNull(name) == null ? name : null;
 
     /// <summary>
     /// Server: a vehicle for a body the server runs (a bot, #837), with the claim's checks and none of its
@@ -531,7 +532,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     /// <summary>
     /// Server: a player left, and nobody is simulating their vehicles any more. Where the object
     /// containers keep them (#689) each stays where it stands, the server's now, and an airport's spare vehicle that was
-    /// driven away too (#3163: the clean-up takes it, once nobody is near); else it goes.
+    /// driven away too (#3163: the clean-up takes it, once nobody is near), as an airport stand's aircraft (#3281); else it goes.
     /// </summary>
     public void ForgetOwner(long peer)
     {
@@ -540,7 +541,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         foreach (var node in GetChildren())
             if (node is VehicleBody v && v.Owner == peer)
             {
-                if (!v.Wrecked && (Keeps?.Invoke(v) == true || Airports.Ramp.AirRamp.LeftSpare(v.Kind, v.Name))) handOver.Add(v.Capture());
+                if (!v.Wrecked && (Keeps?.Invoke(v) == true || Airports.Ramp.AirRamp.LeftSpare(v.Kind, v.Name) || World.AirportStands.IsStands(v.Name))) handOver.Add(v.Capture());
                 v.QueueFree();
             }
         foreach (var state in handOver) Restore(state with { Velocity = Vector3.Zero, EngineOn = false });
