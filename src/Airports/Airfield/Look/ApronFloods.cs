@@ -12,47 +12,11 @@ public readonly record struct ApronFlood(Transform3D At, float Height, float Roo
 /// the plan and, where none has room before a terminal, from a post on its roof. <see cref="Pool"/> is their light on the ground far off, by the
 /// very sum Godot's spot light makes, so that the few real lights near the eye (<see cref="AirfieldStanding"/>) take over from it unseen.
 /// </summary>
-public static class ApronFloods
+public static partial class ApronFloods
 {
     public const float Range = 110, Angle = 64, Tilt = 0.72f, Energy = 42, Decay = 1;
-    public static readonly Color Sodium = new(1f, 0.80f, 0.50f), Led = new(1f, 0.93f, 0.82f);
-    /// <summary>
-    /// Whether an airport's lamps are LEDs of 4000 K by now, by whether it takes wide-bodies: Zurich changed its stands' lamps to them by 2025 (the
-    /// photos of 2018 are orange still). The smaller ones keep sodium.
-    /// </summary>
-    public static bool Changed(AirportSite site) => site.Stands.Any(s => s.Size >= AircraftCode.E && (s.Use is ApronUse.Passenger or ApronUse.Cargo));
-    public static Color ColourOf(AirportSite site) => Changed(site) ? Led : Sodium;
-
     /// <summary>Before the lamps, so that a mast does not stand in its own light.</summary>
     public static readonly Vector3 Out = new(0, 0, -0.9f);
-
-    private const double Ahead = 48, Apart = 40, Reach = 50, RoofPost = 5, Lowest = 13;
-
-    /// <summary>Roof posts for the stands no mast stands before: the place in the wall, the heading they light toward, the building's outline and height.</summary>
-    public static List<(SitePoint At, double Heading, SiteArea Building, double Height)> Roofs(AirportSite site, IReadOnlyList<FloodMast> masts)
-    {
-        var roofs = new List<(SitePoint At, double Heading, SiteArea Building, double Height)>();
-        var buildings = site.Terminals.Select(t => (t.Outline, t.Height)).Concat(site.Buildings.Where(b => b.Role != BuildingRole.Tower).Select(b => (b.Outline, b.Height)))
-            .Where(b => b.Outline.Outer.Count >= 3).ToList();
-        foreach (var s in site.Stands)
-        {
-            if (s.Size < AircraftCode.C || s.Use is not (ApronUse.Passenger or ApronUse.Cargo)) continue;
-            var u = SitePoint.Dir(s.Heading);
-            var nose = s.At + u * ApronMarkings.Aircraft(s.Size).Nose;
-            if (masts.Any(m => m.At.DistanceTo(nose) < Reach)) continue;
-            for (double d = 0; d <= Ahead; d++)
-            {
-                var p = nose + u * d;
-                int at = buildings.FindIndex(b => SiteGeometry.Contains(b.Outline, p));
-                if (at < 0) continue;
-                p += u * 1.2;   // on the roof, not on its edge
-                if (!roofs.Exists(r => r.At.DistanceTo(p) < Apart))
-                    roofs.Add((p, SiteGeometry.Normalize(s.Heading + 180), buildings[at].Outline, buildings[at].Height > 3 ? buildings[at].Height : 8));
-                break;
-            }
-        }
-        return roofs;
-    }
 
     public static List<ApronFlood> Of(AirfieldMeshes made, AirfieldSurvey ground)
     {
