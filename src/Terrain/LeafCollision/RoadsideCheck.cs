@@ -12,7 +12,7 @@ using UnitSport.Vehicles;
 namespace UnitSport.Terrain.Leaves;
 
 /// <summary>
-/// <c>--roadsidecheck [--leaves dir] [--roadsidepart i/n]</c> (#3357): what the yards and the village dressing put beside the roads,
+/// <c>--roadsidecheck [--leaves dir] [--roadsidepart i/n | --roadsidekeys x_y,x_y]</c> (#3357): what the yards and the village dressing put beside the roads,
 /// over a store of earth leaves, without a world: parked vehicles and pallets, fences, garden paths and drives. Counted twice, by the
 /// segments' width alone as before (<see cref="RoadSurfaces.WidthOnly"/>) and by the road as built, each with how many stand on a
 /// carriageway or a junction, and what each plan costs a leaf (the best of three). A drive meets the road at its end, so it is
@@ -35,6 +35,7 @@ public static class RoadsideCheck
             int i = int.Parse(a, CultureInfo.InvariantCulture), n = int.Parse(b, CultureInfo.InvariantCulture);
             keys = keys.GetRange(keys.Count * (i - 1) / n, keys.Count * i / n - keys.Count * (i - 1) / n);
         }
+        if (CmdArgs.Value("--roadsidekeys")?.Split(',') is { } only) keys = keys.Where(k => only.Any(o => k.ToString().EndsWith("/" + o, StringComparison.Ordinal))).ToList();
         // one worker: the two ways share a switch, and the times are one leaf's
         var counts = new SortedDictionary<string, int[]>();
         double[] yardMs = new double[2], dressMs = new double[2];
@@ -85,13 +86,13 @@ public static class RoadsideCheck
                         if (what == null) continue;
                         var along = new Vector2(MathF.Cos(it.Yaw), -MathF.Sin(it.Yaw)) * (what == "fence" ? it.Length * 0.4f : 0);
                         Add(what, mode, judge.OnRoad(it.At.X, it.At.Y) || judge.OnRoad(it.At.X + along.X, it.At.Y + along.Y)
-                            || judge.OnRoad(it.At.X - along.X, it.At.Y - along.Y), it.At);
+                            || judge.OnRoad(it.At.X - along.X, it.At.Y - along.Y), it.At, () => $", {it.Length:F1} m long, {Why(roads, it.At)}");
                     }
                 }
                 most = Math.Max(most, RoadSurfaces.Built - built);
                 builds += RoadSurfaces.Built - built;
 
-                void Add(string what, int mode, bool on, Vector2 at)
+                void Add(string what, int mode, bool on, Vector2 at, Func<string>? why = null)
                 {
                     if (!counts.TryGetValue(what, out var c)) counts[what] = c = new int[4];
                     c[mode * 2]++;
@@ -99,7 +100,7 @@ public static class RoadsideCheck
                     c[mode * 2 + 1]++;
                     if (mode == 0 ? first++ >= 20 : c[3] > 20) return;
                     var g = GlobalPos.OfTile(stand.Id, at.X, 0, at.Y).Geodetic;
-                    GD.Print(string.Create(CultureInfo.InvariantCulture, $"[roadside] {(mode == 0 ? "before" : "still")}: {what} on the road at {g.LatDeg:F6},{g.LonDeg:F6} ({key})"));
+                    GD.Print(string.Create(CultureInfo.InvariantCulture, $"[roadside] {(mode == 0 ? "before" : "still")}: {what} on the road at {g.LatDeg:F6},{g.LonDeg:F6} ({key})") + (mode == 0 ? null : why?.Invoke()));
                 }
             }
             catch (Exception e)
@@ -142,6 +143,34 @@ public static class RoadsideCheck
             kept.Add(("pallet", new Vector2((float)x, (float)z), 0.9f));
         }
         return kept;
+    }
+
+    /// <summary>What a place on the road lies on: the nearest car road, as wide as it says it is, and the junction surfaces over it.</summary>
+    private static string Why(RoadTile roads, Vector2 at)
+    {
+        float best = float.MaxValue;
+        string road = "no car road";
+        var transitions = SegmentSections.TransitionsOf(roads);
+        for (int si = 0; si < roads.Segments.Count; si++)
+        {
+            var s = roads.Segments[si];
+            if (!UnitSport.Tools.RoadGen.Junctions.PriorityPlanner.IsCarRoad(s.Class)) continue;
+            for (int k = 0; k + 1 < s.PointCount; k++)
+            {
+                Vector2 a = new(s.Points[k * 3], s.Points[k * 3 + 2]), b = new(s.Points[k * 3 + 3], s.Points[k * 3 + 5]);
+                float d = Geometry2D.GetClosestPointToSegment(at, a, b).DistanceTo(at);
+                if (d >= best) continue;
+                best = d;
+                road = string.Create(CultureInfo.InvariantCulture, $"{d:F1} m from the line of a {s.Class} {s.Width:F1} m wide ({s.Flags}{(transitions[si] != null ? ", in transition" : "")})");
+            }
+        }
+        foreach (var j in roads.Junctions)
+            for (int k = 0; k + 2 < j.Indices.Length; k += 3)
+            {
+                Vector2 V(int i) => new(j.Vertices[j.Indices[i] * 3], j.Vertices[j.Indices[i] * 3 + 2]);
+                if (Geometry2D.PointIsInsideTriangle(at, V(k), V(k + 1), V(k + 2))) return road + $", on a junction's surface ({j.Class}, layer {j.Layer})";
+            }
+        return road;
     }
 
     private static double Best(Action run)
