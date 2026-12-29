@@ -35,6 +35,7 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   sent, so boards agree even where a client has no network file.
 - Height: a peer's own ground under the wheels, blended into the runways' level between 3 and 60 m up.
 - Looks, by distance to the camera: `FleetMeshBuilder.Far` and lamps → the whole `AirlinerRig` within 600 m (six at most) → a body.
+  Lamps (`AircraftLamps`, #2927) are points of a few pixels: landing lights only from in front, a small point by day; the rest from all round, gone beyond 5 km by day. Pictures: `--airtrafficshots <dir> --airtrafficviews lights_front,lights_side,lights_behind,lights_near`.
 - **A body** (`veh_air_<ICAO>_<number>_<airline scheme>`, `VehicleBody.Rail.cs`) is placed by the server when a player is within 150 m of a
   slow aircraft of a walkable type (A320, E175, 737-800): one can walk in, by the stairs or the bridge's door, and stay aboard; it then flies on until it is empty.
   Each peer moves it along the track itself (`RailMove`), so `NetPlace.HeldUntil` keeps the replicated place off it. It cannot be
