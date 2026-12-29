@@ -1,10 +1,12 @@
+using System;
 using System.Linq;
 using Godot;
 using UnitSport.Avatar;
-using UnitSport.Terrain;
+using UnitSport.Terrain.Format;
 using UnitSport.World.Ropeways;
+using Xunit;
 
-namespace UnitSport.Tests;
+namespace UnitSportSwitzerland.Tests;
 
 /// <summary>The cabins one walks into (#2341): room to stand, a way in from the platform, and time to use it.</summary>
 public class CabinShapeTests

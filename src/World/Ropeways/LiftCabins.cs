@@ -178,8 +178,8 @@ public partial class LiftCabins : Node3D, IOriginShiftAware
             double time = RopewayService.TimeOf(line);
             for (int i = 0, count = RopewayMotion.Count(line); i < count; i++)
             {
-                var place = RopewayMotion.Place(line, i, time);
-                float far = origin.ToWorld(place.E, place.N, place.Alt - line.Hang).DistanceTo(at);
+                var (ce, cn, alt, _, _, _) = RopewayMotion.Place(line, i, time);
+                float far = origin.ToWorld(ce, cn, alt - line.Hang).DistanceTo(at);
                 if (far < Reach || far < Reach + Slack && _cabins.ContainsKey((line.Id, i))) Want(line, i);
             }
         }
