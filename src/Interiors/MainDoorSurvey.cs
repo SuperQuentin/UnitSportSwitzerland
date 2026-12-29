@@ -1,0 +1,169 @@
+using System.Text;
+using Godot;
+using UnitSport.Core;
+using UnitSport.Terrain;
+using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Leaves;
+
+namespace UnitSport.Interiors;
+
+/// <summary>
+/// <c>--shopfrontsurvey,out.tsv --maindoors --leaves DIR [--tiles E_N,...] [--egids a,b]</c> (#3267): every building's main door on
+/// the cube leaves over those tiles, aimed at the street alone and then at its register entrance
+/// (<see cref="BuildingFootprint.RegisterMains"/>): how far it stands from the entrance, what it moved, and whether it came to stand
+/// over a stoop too many, in a carriageway, against another building or in water. The table lists every building with an entrance;
+/// <c>--egids</c> prints those buildings' doors.
+/// </summary>
+internal static class MainDoorSurvey
+{
+    private sealed class Count
+    {
+        public int Doors, None, Stoop, Steps, Road, Wall, Water, Fronts, Units;
+        public readonly List<float> Off = [];
+        public readonly HashSet<string> Bad = [];
+    }
+
+    public static int Run(TileId[] ids, string dir, string outPath)
+    {
+        var store = LeafStore.Open(dir);
+        var inside = ids.ToHashSet();
+        var egids = (CmdArgs.Value("--egids") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(uint.Parse).ToHashSet();
+        Count was = new(), now = new();
+        int leaves = 0, buildings = 0, known = 0, several = 0, moved1 = 0, moved5 = 0, otherWall = 0, noSection = 0;
+        var why = new Dictionary<string, int>();
+        var deep = new List<float>();
+        var ms = new double[2];
+        var rows = new StringBuilder("tile\tbuilding\tegid\tkind\tentrances\toff_before\toff_after\tmoved\tturned\te\tn\n");
+        foreach (var key in ShopLeafPairs.KeysOver(ids))
+        {
+            if (store.Get(key) is not { Heights: { } heights, Buildings.Buildings.Count: > 0 } content) continue;
+            var stand = LeafCollision.Prepare(content, k => store.Get(k)?.Roads, neighbours: k => store.Get(k)).Stand;
+            if (stand.Buildings is not { } tile) continue;
+            leaves++;
+            if (content.Addresses == null) noSection++;
+            var water = content.Water is { } w ? LeafStandIn.Water(w, LeafFrames.Swiss.TransformOf(key), (1 << heights.Bits) + 1, stand.Nearest, stand.Grid) : null;
+            var boxes = tile.Buildings.Select(Box).ToArray();
+            var all = Enumerable.Range(0, tile.Buildings.Count).ToArray();
+            Footprint?[] Doors(bool register)
+            {
+                BuildingFootprint.RegisterMains = register;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var prints = BuildingFootprint.Compute(tile, all, stand.Roads, stand.PlanGrid);
+                ms[register ? 1 : 0] += clock.Elapsed.TotalMilliseconds;
+                return prints;
+            }
+            _ = Doors(false);   // what is cached on the tile is paid here, not by the first of the two
+            ms[0] = leaves == 1 ? 0 : ms[0];
+            var before = Doors(false);
+            var after = Doors(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                var b = tile.Buildings[i];
+                var c = (boxes[i].Position + boxes[i].End) / 2;
+                var (e, n, _) = GlobalPos.OfTile(tile.Id, c.X, 0, c.Y).Lv95;
+                if (!inside.Contains(TileId.FromLv95(e, n)) || before[i] is not { } old || after[i] is not { } fresh) continue;
+                buildings++;
+                var points = Enumerable.Range(0, b.EntrancePoints.Length / 2).Select(k => new Vector2(b.EntrancePoints[2 * k], b.EntrancePoints[2 * k + 1])).ToArray();
+                float off0 = Add(was, old, "before"), off1 = Add(now, fresh, "after");
+                if (points.Length == 0 || b.Estate != EstateRule.Form.None) continue;
+                known++;
+                if (points.Length > 1) several++;
+                float move = Flat(old).DistanceTo(Flat(fresh)), turn = old.Door.Outward.Dot(fresh.Door.Outward);
+                if (move > 1) moved1++;
+                if (move > 5) moved5++;
+                if (turn < 0.9f) otherWall++;
+                foreach (var p in points) if (b.Covers(p.X, p.Y)) deep.Add(Inner(b, p)); else deep.Add(-1);
+                if (off1 > 4)
+                {
+                    string reason = Why(tile, i, stand.Roads, stand.PlanGrid, old);
+                    why[reason] = why.GetValueOrDefault(reason) + 1;
+                }
+                var at = GlobalPos.OfTile(tile.Id, fresh.Door.Position.X, 0, fresh.Door.Position.Z);
+                var (de, dn, _) = at.Lv95;
+                rows.AppendLine(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}\t{i}\t{b.Egid}\t{b.Kind}\t{points.Length}\t{off0:F1}\t{off1:F1}\t{move:F1}\t{turn:F2}\t{de:F1}\t{dn:F1}"));
+                if (egids.Contains(b.Egid)) GD.Print(FormattableString.Invariant($"[maindoors] EGID {b.Egid} {b.Kind} {LeafTileName.FileStem(tile.Id)}_{i}: main door moves {move:F1} m to {de:F1},{dn:F1}, facing turned to {turn:F2}; off its entrance {off0:F1} -> {off1:F1} m, sill {old.Door.Position.Y:F2} -> {fresh.Door.Position.Y:F2}"));
+
+                float Add(Count to, Footprint fp, string pass)
+                {
+                    var d = fp.Door;
+                    to.Units += fp.Doors.Count(x => x.Unit);
+                    to.Fronts += fp.Doors.Count(x => x.Unit && ShopDress.Has(x));
+                    if (d.Width <= 0) { to.None++; return float.NaN; }
+                    to.Doors++;
+                    if (d.Steps > 0) to.Steps++;
+                    var outward = new Vector2(d.Outward.X, d.Outward.Z).Normalized();
+                    var foot = Flat(fp) + outward * 0.6f;
+                    void Bad(ref int count, string what)
+                    {
+                        count++;
+                        to.Bad.Add($"{what} {LeafTileName.FileStem(tile.Id)}_{i} EGID {b.Egid} at {e:F0},{n:F0}");
+                    }
+                    if (d.Steps == BuildingFootprint.MaxStoopSteps && Drop(d, stand.PlanGrid, tile.Id) > BuildingFootprint.MaxStoopDrop + 0.01f) Bad(ref to.Stoop, "over a stoop");
+                    if (VenueTerraces.Carriageway(stand.Roads, new Vector3(foot.X, 0, foot.Y)) < 0f) Bad(ref to.Road, "in a carriageway");
+                    for (int k = 0; k < boxes.Length; k++)
+                        if (k != i && boxes[k].HasPoint(foot) && tile.Buildings[k].Covers(foot.X, foot.Y)) { Bad(ref to.Wall, "against a building"); break; }
+                    if (water != null && !float.IsNaN(water.Level[WaterTile.Index(Math.Clamp((int)(foot.X / 2), 0, WaterTile.Size - 1), Math.Clamp((int)(foot.Y / 2), 0, WaterTile.Size - 1))])) Bad(ref to.Water, "in water");
+                    if (points.Length == 0 || b.Estate != EstateRule.Form.None) return float.NaN;
+                    float off = points.Min(p => p.DistanceTo(Flat(fp)));
+                    to.Off.Add(off);
+                    return off;
+                }
+            }
+        }
+        BuildingFootprint.RegisterMains = true;
+        File.WriteAllText(outPath, rows.ToString());
+        GD.Print($"[maindoors] {leaves} leaves over {ids.Length} tiles ({noSection} without an address section), {buildings} buildings; {known} with a register entrance of their own, {several} with more than one");
+        foreach (var (name, c) in new[] { ("the street", was), ("the register", now) })
+        {
+            var o = c.Off.Order().ToArray();
+            if (o.Length == 0) o = [float.NaN];
+            GD.Print(FormattableString.Invariant($"[maindoors] by {name}: to the entrance median {o[o.Length / 2]:F2} m, 90 % within {o[(int)(o.Length * 0.9)]:F1} m, within 1 m {o.Count(x => x < 1)}, within 4 m {o.Count(x => x < 4)} of {o.Length}; doors {c.Doors}, none {c.None}, with steps {c.Steps}, over a 3-step stoop {c.Stoop}, in a carriageway {c.Road}, against a building {c.Wall}, in water {c.Water}; shop units {c.Units}, fronts {c.Fronts}; {ms[c == was ? 0 : 1]:F0} ms"));
+        }
+        GD.Print($"[maindoors] moved over 1 m {moved1}, over 5 m {moved5}, to a wall facing another way {otherWall}");
+        deep.Sort();
+        if (deep.Count > 0) GD.Print(FormattableString.Invariant($"[maindoors] the {deep.Count} entrances: outside their solid {deep.Count(x => x < 0)}, inside to 1 m of a wall {deep.Count(x => x is >= 0 and < 1)}, 1-2.5 m {deep.Count(x => x is >= 1 and < 2.5f)}, 2.5-4 m {deep.Count(x => x is >= 2.5f and < 4)}, deeper {deep.Count(x => x >= 4)}"));
+        foreach (var (r, k) in why.OrderByDescending(p => p.Value)) GD.Print($"[maindoors]   still over 4 m off, {k}: {r}");
+        foreach (string bad in now.Bad.Except(was.Bad).Order().Take(40)) GD.Print($"[maindoors]   new: {bad}");
+        GD.Print($"[maindoors]   no longer: {was.Bad.Except(now.Bad).Count()}");
+        bool ok = now.Stoop <= was.Stoop && now.Road <= was.Road && now.Wall <= was.Wall && now.Water <= was.Water && now.None <= was.None && now.Fronts >= was.Fronts * 0.99f;
+        GD.Print($"RESULT maindoors {(ok ? "PASS" : "FAIL")}");
+        return ok ? 0 : 1;
+    }
+
+    private static Vector2 Flat(Footprint fp) => new(fp.Door.Position.X, fp.Door.Position.Z);
+
+    private static Rect2 Box(Building b)
+    {
+        var lo = new Vector2(float.MaxValue, float.MaxValue);
+        var hi = -lo;
+        for (int k = 0; k + 2 < b.Triangles.Length; k += 3) { var p = new Vector2(b.Triangles[k], b.Triangles[k + 2]); (lo, hi) = (lo.Min(p), hi.Max(p)); }
+        return new Rect2(lo, hi - lo);
+    }
+
+    /// <summary>How far a point inside a solid lies from its outline, m, to 0.25 m and 6 m at most.</summary>
+    private static float Inner(Building b, Vector2 p)
+    {
+        for (float r = 0.25f; r < 6f; r += 0.25f)
+            for (int a = 0; a < 16; a++)
+                if (Vector2.FromAngle(a * Mathf.Tau / 16) * r + p is var q && !b.Covers(q.X, q.Y)) return r;
+        return 6f;
+    }
+
+    private static float Drop(DoorSpot d, ChunkGrid? grid, TileId id)
+    {
+        if (grid == null) return 0;
+        var at = d.Position + d.Outward * BuildingFootprint.FrontReach;
+        var (e, n) = id.Global(at.X, at.Z);
+        return d.Position.Y - (float)grid.SampleMeshHeight(e, n);
+    }
+
+    private static string Why(BuildingTile tile, int i, RoadTile? roads, ChunkGrid? grid, Footprint old)
+    {
+        var trace = BuildingFootprint.ExtraTrace = [];
+        BuildingFootprint.Compute(tile, [i], roads, grid);
+        BuildingFootprint.ExtraTrace = null;
+        if (old.Door.Vehicle) return "a barn's or a garage's own door";
+        if (BuildingTypes.For(tile).TypeOf(i) != BuildingType.None) return "a landmark";
+        return trace.Any(t => t.Why == BuildingFootprint.NoWall) ? "no wall within 4 m wide enough for the door" : "a works' site, or no place at the entrance takes a door";
+    }
+}

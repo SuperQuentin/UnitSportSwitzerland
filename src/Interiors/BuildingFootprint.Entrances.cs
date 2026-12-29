@@ -65,7 +65,7 @@ public static partial class BuildingFootprint
         for (int k = 0; k + 1 < b.EntrancePoints.Length; k += 2)
         {
             var at = new Vector2(b.EntrancePoints[k], b.EntrancePoints[k + 1]);
-            if (FacadeRuns.WallOf(walls, at, DoorBudget.ServiceWidth) is not { } wall) { No(at, "no wall within 4 m"); continue; }
+            if (FacadeRuns.WallOf(walls, at, DoorBudget.ServiceWidth) is not { } wall) { No(at, NoWall); continue; }
             var (best, s) = (runs[wall.Run], wall.S);
             var n = best.Normal;
             float nx = n.Dot(u), nz = n.Dot(v);
@@ -162,6 +162,48 @@ public static partial class BuildingFootprint
             extras = kept.Select((d, i) => d with { Slot = i + 1 }).ToList();   // slots without gaps: the shops' own doors follow them
         }
         return extras;
+    }
+
+    /// <summary>Why an entrance got no door (<see cref="ExtraTrace"/>): <see cref="FacadeRuns.WallOf"/> found it no wall.</summary>
+    internal const string NoWall = "no wall within 4 m";
+
+    /// <summary>The main door stands at the building's register entrance on a leaf (#3267); <c>--no-register-doors</c> aims it at the street alone, for a comparison.</summary>
+    public static bool RegisterMains = !CmdArgs.Has("--no-register-doors");
+
+    /// <summary>How far a main door may move along its wall from the register's point to where it can stand, m, and the step it is tried at.</summary>
+    private const float MainShift = 2f, MainShiftStep = 0.5f;
+
+    /// <summary>
+    /// The main door at one of the building's register entrances (<see cref="Building.EntrancePoints"/>, #3267), on the wall
+    /// <see cref="FacadeRuns.WallOf"/> gives; of several, the one whose wall looks best at the street the door would aim at
+    /// (<paramref name="road"/>), then the one nearest that door (<paramref name="today"/>). Null where none can stand: today's door stays.
+    /// </summary>
+    private static (FacadeRuns.Run Run, DoorSpot Door)? MainAtEntrance(Building b, List<FacadeRuns.Run> runs, float width, Vector2 today, Vector2? road,
+        Func<FacadeRuns.Run, Vector2, DoorSpot?> at)
+    {
+        var walls = new List<(FacadeRuns.Run Run, float S, float Score, float Off)>();
+        for (int k = 0; k + 1 < b.EntrancePoints.Length; k += 2)
+        {
+            var point = new Vector2(b.EntrancePoints[k], b.EntrancePoints[k + 1]);
+            if (FacadeRuns.WallOf(runs, point, width) is not { } wall) { ExtraTrace?.Add((point, NoWall)); continue; }
+            var run = runs[wall.Run];
+            var xz = On(run, wall.S);
+            float score = road is { } r && r.DistanceTo(xz) is > 1e-3f and var far ? run.Normal.Dot((r - xz) / far) * 1.5f - far * 0.01f : 0f;
+            walls.Add((run, wall.S, score, xz.DistanceTo(today)));
+        }
+        foreach (var w in walls.OrderByDescending(w => w.Score).ThenBy(w => w.Off))
+        {
+            float margin = width / 2 + 0.35f;
+            for (int k = 0; k <= 2 * (int)(MainShift / MainShiftStep); k++)
+            {
+                float s = w.S + (k % 2 == 0 ? -1 : 1) * ((k + 1) / 2) * MainShiftStep;
+                if (s < w.Run.S0 + margin - 1e-3f || s > w.Run.S1 - margin + 1e-3f) continue;
+                if (at(w.Run, On(w.Run, s)) is { } door) return (w.Run, door);
+            }
+        }
+        return null;
+
+        static Vector2 On(FacadeRuns.Run r, float s) => r.Normal * r.Offset + new Vector2(-r.Normal.Y, r.Normal.X) * s;
     }
 
     private static Vector2 OnRun(Cand c, float s) => c.Normal * c.Offset + new Vector2(-c.Normal.Y, c.Normal.X) * s;
