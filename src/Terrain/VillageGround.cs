@@ -137,7 +137,7 @@ public static class VillageGround
             || buildings != null && RulesProfile.Of(buildings.Profile).Street != StreetLook.Swiss) return cover;
         const float shift = (float)Leaves.LeafStandIn.Offset;
         if (walked != null && walked.Length != vertices.Length) walked = null;
-        if (BeforeT) { walked = null; doors = null; }
+        if (BeforeT) { walked = null; doors = null; underRoad = null; }
         Vector3 V(int c, int r) => At(vertices, c, r);
         Vector3 At(float[] v, int c, int r) { int k = (r * side + c) * 3; return new Vector3(v[k], v[k + 1], v[k + 2]); }
         float step = V(0, side / 2).DistanceTo(V(side - 1, side / 2)) / (side - 1);
@@ -181,7 +181,7 @@ public static class VillageGround
 
     public static readonly double[] SpentT = new double[6];
     private static readonly bool Step1T = System.Environment.GetEnvironmentVariable("S3166_STEP1") == "1";
-    private static readonly bool BeforeT = System.Environment.GetEnvironmentVariable("S3166_BEFORE") == "1";
+    internal static bool BeforeT = System.Environment.GetEnvironmentVariable("S3166_BEFORE") == "1";
     private static byte[]? Remap(byte[] cover, SettlementMap map, Func<FootprintGrid?> footprintsOf, Lattice on)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -240,11 +240,12 @@ public static class VillageGround
             int id = 0;
             for (int i0 = 0; i0 < cover.Length; i0++)
             {
-                if (!open![i0] || patchOf[i0] != 0) continue;
+                // only patches with a slope: a flood starts at a steep point (most paving is flat and never visited)
+                if (!open![i0] || patchOf[i0] != 0 || slopes![i0] <= BankSlope) continue;
                 id++;
                 pts.Clear();
                 int steep = 0;
-                bool bays = false, lawn = false;
+                bool bays = false;
                 patchOf[i0] = id;
                 stack.Push(i0);
                 while (stack.Count > 0)
@@ -253,8 +254,6 @@ public static class VillageGround
                     pts.Add(i);
                     if (slopes![i] > BankSlope) steep++;
                     if (cover[i] is (byte)CoverClass.ParkingPublic or (byte)CoverClass.ParkingPrivate) bays = true;
-                    if (!lawn) lawn = c > 0 && Unpaved(i - 1, c - 1, r) || c < n - 1 && Unpaved(i + 1, c + 1, r)
-                        || r > 0 && Unpaved(i - n, c, r - 1) || r < n - 1 && Unpaved(i + n, c, r + 1);
                     if (c > 0) Visit(i - 1);
                     if (c < n - 1) Visit(i + 1);
                     if (r > 0) Visit(i - n);
@@ -267,7 +266,7 @@ public static class VillageGround
                     continue;
                 }
                 // a small patch between paved ground would be a green speck: it turns only beside a lawn
-                bool whole = steep * 2 > pts.Count && !bays && (lawn || pts.Count >= ClearBankPoints);
+                bool whole = steep * 2 > pts.Count && !bays && (pts.Count >= ClearBankPoints || Lawn());
                 if (whole)
                     foreach (int i in pts)
                         if (Kept(i)) { whole = false; break; }
@@ -329,6 +328,16 @@ public static class VillageGround
                 foreach (int i in pts) state[i] = 0;
             }
 
+            bool Lawn()
+            {
+                foreach (int i in pts)
+                {
+                    int r = i / n, c = i % n;
+                    if (c > 0 && Unpaved(i - 1, c - 1, r) || c < n - 1 && Unpaved(i + 1, c + 1, r)
+                        || r > 0 && Unpaved(i - n, c, r - 1) || r < n - 1 && Unpaved(i + n, c, r + 1)) return true;
+                }
+                return false;
+            }
             void Visit(int o)
             {
                 if (!open![o] || patchOf[o] != 0) return;
