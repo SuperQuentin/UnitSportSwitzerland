@@ -62,6 +62,7 @@ public partial class Handshake : Node
     /// 34: World/Cranes (AskOperate, Send, AskRelease; Operated, Posed, Released, Carry, Snapshot) (#618).
     /// 35: bots (#837): NPC spawn data carries a driver kind and a name, BrEntrant.Bot/BotKills, BrState.Bots.
     /// 36: seated on a stadium stand (#885): FootPlayer.PoseKind 6 (PoseSit), Anim.X the feet's drop, BodyPose the hip.
+    /// 132 (#3301): InteriorManager.RequestStaffDoor (the staff doors of shops and banks) and the items StaffKey and StaffCard.
     /// </summary>
     /// 37: World/Concerts (AskHost, AskCue, Frame on channel 4; State, Framed) (#885).
     /// 38: an interior plan's entrance may be raised (EntrancePlan.Level, #827): an old peer would put its doorway on the ground floor.
@@ -185,7 +186,7 @@ public partial class Handshake : Node
     /// 129 (#3006): World/AirCalls.Lent (a runway lent to the ploughs or the bird control, from when until when).
     /// 130 (#3109): two more PieceKinds, the corner stairs, which an older build would misread.
     /// 131 (#3163): four more vehicle kinds, 109 to 112 (the airport vehicles one drives), which an older build has none for; a crash tender's aim in a truck pose's bed bits.
-    public const int Protocol = 131;
+    public const int Protocol = 132;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests

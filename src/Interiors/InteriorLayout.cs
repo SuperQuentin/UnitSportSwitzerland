@@ -551,6 +551,9 @@ public sealed class InnerDoorPlan
     /// <summary>The flat it closes (<see cref="RoomPlan.Unit"/>), -1 for none.</summary>
     public int Unit { get; set; }
     public bool Locked { get; set; }
+    /// <summary>A staff door's lock (#3301, <see cref="StaffDoorLock"/>): <see cref="Room"/> is the staff side. Left out of the JSON at None.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public DoorLock Lock { get; set; }
 }
 
 /// <summary>
@@ -726,7 +729,7 @@ public sealed class InteriorLayout
 
     public bool IsBank => Type == BuildingType.Bank;
 
-    /// <summary>Which of the three bank layouts its ground floor has (#3301), None outside a bank. Left out of the JSON then.</summary>
+    /// <summary>How a shop's or a bank's own ground floor is laid out (#3301), Corridor everywhere else. Left out of the JSON then.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public GroundPlan GroundPlan { get; set; }
 
@@ -734,6 +737,7 @@ public sealed class InteriorLayout
     [System.Text.Json.Serialization.JsonIgnore]
     public bool OpenFits { get; set; }
 
+    /// <summary>Which of the three bank layouts its ground floor has (#3301), None outside a bank. Left out of the JSON then.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public BankStyle BankStyle { get; set; }
 

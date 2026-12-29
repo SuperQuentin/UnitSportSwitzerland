@@ -350,6 +350,12 @@ public enum ItemId
     /// <summary>A rental car's key (#2935): Use says where the car stands and tracks it. The server's record is what counts, a key can be lost.</summary>
     CarKey = 611,
 
+    // ---- staff doors of shops and banks (#3301): the data is the business's code (Interiors.StaffDoorLock) ----
+    /// <summary>A shop's staff key: E at its key lock opens it.</summary>
+    StaffKey = 612,
+    /// <summary>A staff card: E at its card reader opens it.</summary>
+    StaffCard = 613,
+
     // ---- the Fass 90 (#2489, docs/notes/items/fass-90.md): the olive normal one is Rifle (54); the other colours of it, then the precision version in all nine, generated from Fass90 ----
     /// <summary>The Fass 90 in black, and the seven colours after it (<see cref="Fass90"/>): they shoot like <see cref="Rifle"/>.</summary>
     Fass90Black = 554,

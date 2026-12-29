@@ -124,6 +124,8 @@ public partial class CommerceProbe : Node
         int fits = 0, kept = 0;
         var fitting = new Dictionary<GroundPlan, int>();
         var drawn = new HashSet<GroundPlan>();
+        var locks = new Dictionary<DoorLock, int>();
+        int businesses = 0, keptKey = 0;
         foreach (var (w, d) in ShopSizes.Concat(BankSizes))
             foreach (float high in new[] { 4f, 10f })
             {
@@ -144,6 +146,14 @@ public partial class CommerceProbe : Node
                     string what = $"{l.GroundPlan} {(l.IsBank ? "bank" : "shop")} {w}x{d}x{high} #{i}";
                     var problems = InteriorValidator.Validate(l);
                     Check(problems.Count == 0, $"{what}: validates: {string.Join("; ", problems.Take(4))}");
+                    var staffDoors = l.InnerDoors.Where(d => d.Lock != DoorLock.None).ToList();
+                    foreach (var door in staffDoors) locks[door.Lock] = locks.GetValueOrDefault(door.Lock) + 1;
+                    foreach (int unit in staffDoors.Select(d => d.Unit).Distinct())
+                    {
+                        businesses++;
+                        if (Loot.LootTables.KeyPlace(l, unit) >= 0) keptKey++;
+                    }
+                    StaffRooms(l, what);
                     if (l.GroundPlan == GroundPlan.Corridor) continue;
                     var rooms = l.Floors[l.Below].Rooms;
                     var front = rooms.Single(r => r.Type is RoomType.Shop or RoomType.BankHall);
@@ -157,7 +167,41 @@ public partial class CommerceProbe : Node
         string Shares(Dictionary<GroundPlan, int> of) => string.Join(", ", of.OrderBy(s => s.Key).Select(s => FormattableString.Invariant($"{s.Key} {s.Value} ({100f * s.Value / of.Values.Sum():F0} %)")));
         GD.Print($"[commerce] info plan shares, deep enough: {Shares(fitting)}");
         GD.Print($"[commerce] info plan shares, all: {Shares(seen)}");
+        GD.Print($"[commerce] info staff doors: {string.Join(", ", locks.Select(s => $"{s.Key} {s.Value}"))}; a piece for the key or card in {keptKey} of {businesses} businesses");
+        Said(locks.GetValueOrDefault(DoorLock.Card) > 0 && locks.GetValueOrDefault(DoorLock.Key) > 0 && keptKey * 10 >= businesses * 8,
+            $"staff doors: both kinds of lock, and a piece for the key or card in most businesses ({keptKey} of {businesses})");
         Said(fits > 0 && kept * 3 < fits && seen.Count == 4, $"ground plans: corridor in {kept} of the {fits} that could do without (under a third); in all {string.Join(", ", seen.Select(s => $"{s.Key} {s.Value}"))}");
+    }
+
+    /// <summary>
+    /// With every staff door locked (#3301): each stockroom and vault has exactly one leaf with a lock and is not reached
+    /// from the street, everything else that was reached still is (the stairs above all), and no street door leads in.
+    /// </summary>
+    private void StaffRooms(InteriorLayout l, string what)
+    {
+        var floor = l.Floors[l.Below];
+        int start = floor.Rooms.FindIndex(r => r.Openings.Any(o => o.Kind == OpeningKind.Entry));
+        if (start < 0) return;
+        var locked = InteriorNav.Reachable(floor, start, l.InnerDoors, l.Below);
+        var all = InteriorNav.Reachable(floor, start);
+        for (int i = 0; i < floor.Rooms.Count; i++)
+        {
+            var r = floor.Rooms[i];
+            int leaves = l.InnerDoors.Count(d => d.Lock != DoorLock.None && d.Floor == l.Below && d.Room == i);
+            if (leaves == 0)
+            {
+                Check(r.Type != RoomType.Vault, $"{what}: the vault has a staff door");
+                continue;
+            }
+            Check(leaves == 1, $"{what}: one staff door into the {r.Type}, not {leaves}");
+            Check(!locked.Contains(i), $"{what}: the {r.Type} is not reached with its staff door locked");
+            Check(r.Openings.All(o => o.Kind != OpeningKind.Entry), $"{what}: no street door into the {r.Type}");
+        }
+        foreach (int i in all)
+            Check(locked.Contains(i) || l.InnerDoors.Any(d => d.Lock != DoorLock.None && d.Floor == l.Below && d.Room == i),
+                $"{what}: the {floor.Rooms[i].Type} (room {i}) is still reached with the staff doors locked");
+        if (l.Floors.Count > 1 && l.GroundPlan != GroundPlan.Corridor)
+            Check(locked.Contains(0), $"{what}: the stair is reached with the staff doors locked");
     }
 
     /// <summary>The first plan of each kind as data, for a top-down drawing of it.</summary>

@@ -233,6 +233,7 @@ public static partial class InteriorGenerator
         ShopKinds(layout, fp);
 
         Furnish(layout, rng);
+        StaffDoors(layout);
         return layout;
     }
 

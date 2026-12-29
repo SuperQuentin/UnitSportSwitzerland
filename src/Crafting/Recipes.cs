@@ -180,6 +180,7 @@ public static class Recipes
         ItemId.Grittibaenz, ItemId.Gluehwein,
         ItemId.WitchHat, ItemId.PumpkinHead, ItemId.SantaHat, ItemId.ReindeerAntlers,
         ItemId.BoardingPass, ItemId.CarKey,   // an airport's check-in prints the one, its rental desk hands out the other (#2935)
+        ItemId.StaffKey, ItemId.StaffCard,   // found in the shop or bank they open (#3301)
         ItemId.JazzPass,   // the Montreux Jazz wristband, from its Listening game (#1394)
         ItemId.Zwiebelzopf, ItemId.Zibelechueche, ItemId.Mehlsuppe, ItemId.Konfettiei,   // the Zibelemärit's, from its stalls (#1373)
         ItemId.Raeppli, ItemId.LarveWaggis, ItemId.LarveDante, ItemId.LarveHarlekin, ItemId.LarveTeufel,   // the Fasnacht's, from its stall (#1357)

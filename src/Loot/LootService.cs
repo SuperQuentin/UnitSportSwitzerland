@@ -383,16 +383,31 @@ public partial class LootService : Node
         _lockUi?.Open(title, combo, tolerance);
     }
 
+    /// <summary>Where the sequence of a pad puzzle on something else goes: a staff door's card reader (#3301).</summary>
+    private Action<int[]>? _hackingOther;
+
+    /// <summary>As <see cref="PickOther"/>, with the Simon pads: a card reader is hacked, not picked.</summary>
+    public void HackOther(FootPlayer p, string title, int[] sequence, Action<int[]> submit)
+    {
+        Close();
+        StopPicking();
+        _hackingOther = submit;
+        _searcher = p;
+        _simonUi?.Open(title, sequence);
+    }
+
     /// <summary>The lock <see cref="PickOther"/> opened the dial on was cracked: the dial goes.</summary>
     public void OtherPicked()
     {
-        if (_pickingOther != null) StopPicking();
+        if (_pickingOther != null || _hackingOther != null) StopPicking();
     }
 
     /// <summary>The server said no to the numbers: the dial shakes and starts again.</summary>
     public void OtherRefused()
     {
         if (_pickingOther != null) _lockUi?.Refused();
+        // the pads have no "try again": the panel goes, and the door's prompt is still there
+        else if (_hackingOther != null) StopPicking();
     }
 
     /// <summary>Opens the dial on a locked crate; the numbers it settles on go to the crate's server.</summary>
@@ -619,7 +634,11 @@ public partial class LootService : Node
         _waiting = false;
         if (Items != null)
         {
-            int left = Items.Inventory.Add((ItemId)id, count);
+            // a staff key or card carries its business's code (#3301): the client works it out from the same plan
+            string? data = (ItemId)id is ItemId.StaffKey or ItemId.StaffCard
+                && InteriorManager.Instance?.Current is { } plan && plan.Key == key && furniture >= 0 && furniture < plan.Furniture.Count
+                ? LootTables.StaffItem(plan, furniture)?.Data : null;
+            int left = Items.Inventory.Add(new ItemStack((ItemId)id, count, data));
             var def = ItemDefs.Get((ItemId)id);
             Items.Ui.Toast(id == (int)ItemId.Francs
                 ? $"+{count} CHF cash: deposit it at a bank counter, or lose it if you are knocked out"
@@ -888,6 +907,7 @@ public partial class LootService : Node
         _picking = null;
         _pickingCrate = null;
         _pickingOther = null;
+        _hackingOther = null;
         _dialDone = null;
         _lockUi?.Close();
         _simonUi?.Close();
@@ -902,6 +922,11 @@ public partial class LootService : Node
     /// </summary>
     public void SubmitSimon(int[] sequence)
     {
+        if (_hackingOther is { } hack)
+        {
+            hack(sequence);
+            return;
+        }
         if (_picking is not { } pick || _dialDone is not { } dial) return;
         var all = dial.Concat(sequence).ToArray();
         if (Online) RpcId(1, MethodName.RequestUnlock, pick.Key, pick.Furniture, pick.Epoch, all);

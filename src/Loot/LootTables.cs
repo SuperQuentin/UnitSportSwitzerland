@@ -744,7 +744,39 @@ public static class LootTables
         var f = layout.Furniture[furnitureIndex];
         if (MatchEpoch?.Invoke(layout.Key) != null)
             return MatchLoot.Roll(MatchLoot.ForFurniture(f.Type), RngFor(layout.Key, furnitureIndex, epoch));
-        return Roll(layout.Kind, f.Type, RngFor(layout.Key, furnitureIndex, epoch), AbundanceFor(layout, f.Type), layout.RoomOf(f)?.Type);
+        var stacks = Roll(layout.Kind, f.Type, RngFor(layout.Key, furnitureIndex, epoch), AbundanceFor(layout, f.Type), layout.RoomOf(f)?.Type);
+        if (StaffItem(layout, furnitureIndex) is { } item) stacks.Add(item);
+        return stacks;
+    }
+
+    /// <summary>
+    /// The staff key or card a front room's drawer holds (#3301), with the business's code in its data; null for almost
+    /// every piece. Two businesses in three have left one out, in the same piece every period.
+    /// </summary>
+    public static ItemStack? StaffItem(InteriorLayout layout, int furnitureIndex)
+    {
+        foreach (var d in layout.InnerDoors)
+        {
+            if (d.Lock == DoorLock.None || d.Floor != layout.Below) continue;
+            if (Core.Fnv.Unit($"{layout.Key}|staffitem|{d.Unit}") >= 0.65 || KeyPlace(layout, d.Unit) != furnitureIndex) continue;
+            return new ItemStack(d.Lock == DoorLock.Card ? ItemId.StaffCard : ItemId.StaffKey, 1, StaffDoorLock.Code(layout.Key, d.Unit));
+        }
+        return null;
+    }
+
+    /// <summary>Where a business keeps its staff item: a desk of its front room, else any other piece one searches; -1 for none.</summary>
+    public static int KeyPlace(InteriorLayout layout, int unit)
+    {
+        int best = -1;
+        for (int i = 0; i < layout.Furniture.Count; i++)
+        {
+            var f = layout.Furniture[i];
+            if (f.Floor != layout.Below || !IsLootable(f.Type) || IsLocked(f.Type) || f.Type == FurnitureType.ShopCounter) continue;
+            if (layout.RoomOf(f) is not { Type: RoomType.Shop or RoomType.BankHall } r || r.Type == RoomType.Shop && unit >= 0 && r.Unit != unit) continue;
+            if (f.Type == FurnitureType.Desk) return i;
+            if (best < 0) best = i;
+        }
+        return best;
     }
 
     /// <summary>A name for the prompt: "Search the fridge".</summary>

@@ -1408,6 +1408,38 @@ public static partial class ItemIcons
             "................",
         };
 
+        d[ItemId.StaffKey] = new[]
+        {
+            "................",
+            "................",
+            "................",
+            "..kkkk..........",
+            ".krrrrk.........",
+            "krr..rrkkkkkkkk.",
+            "krr..rryyyyyyyk.",
+            ".krrrrkkkykkyk..",
+            "..kkkk....k..k..",
+            "................",
+            "................",
+            "................",
+        };
+
+        d[ItemId.StaffCard] = new[]
+        {
+            "................",
+            "................",
+            ".kkkkkkkkkkkkkk.",
+            ".kggggggggggggk.",
+            ".kwwwwwwwwwwwwk.",
+            ".kwwwwwwwwkkkwk.",
+            ".kwkkkkkwwkkkwk.",
+            ".kwwwwwwwwkkkwk.",
+            ".kkkkkkkkkkkkkk.",
+            "................",
+            "................",
+            "................",
+        };
+
         d[ItemId.CarKey] = new[]
         {
             "................",

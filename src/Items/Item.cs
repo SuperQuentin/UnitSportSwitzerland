@@ -343,6 +343,11 @@ public static class ItemDefs
             ItemUse.Read, 1, new Color("#e8ecf0"), "BP", 0, ItemCategory.Gear, 0f),
         new(ItemId.CarKey, "Rental car key", "{use_item} says where your rental car stands, and the compass leads there. Lost it? Any airport's rental desk has another.",
             ItemUse.Read, 1, new Color("#3a3d44"), "RK", 0, ItemCategory.Gear, 0f),
+        // staff doors (#3301): in the front room of a shop or bank, now and then
+        new(ItemId.StaffKey, "Staff key", "The key to one business's staff door. Carry it and {interact_mount} at that door opens it.",
+            ItemUse.Material, 1, new Color("#b33a30"), "SK", 0, ItemCategory.Gear, 0f),
+        new(ItemId.StaffCard, "Staff card", "The card for one business's card readers. Carry it and {interact_mount} at its staff door opens it.",
+            ItemUse.Material, 1, new Color("#1f735f"), "SC", 0, ItemCategory.Gear, 0f),
         // Montreux Jazz (#1394): the festival wristband, given on the first song heard
         new(ItemId.JazzPass, "Jazz pass", "The Montreux Jazz wristband, given for the first song you heard at the lake stage. Worth nothing but the look in the hand.",
             ItemUse.Material, 1, new Color("#e0a030"), "JP", 0, ItemCategory.Cosmetic, 2f),
@@ -562,6 +567,8 @@ public static class ItemDefs
     {
         ItemId.BoardingPass => Airports.Passenger.PassMesh.InHand,
         ItemId.CarKey => Airports.Rental.CarKeyMesh.InHand,
+        ItemId.StaffKey => StaffItemMesh.KeyInHand,
+        ItemId.StaffCard => StaffItemMesh.CardInHand,
         _ => null,
     };
 
@@ -863,6 +870,12 @@ public static class ItemDefs
                 break;
             case ItemId.CarKey:
                 Airports.Rental.CarKeyMesh.Append(s);
+                break;
+            case ItemId.StaffKey:
+                StaffItemMesh.AppendKey(s);
+                break;
+            case ItemId.StaffCard:
+                StaffItemMesh.AppendCard(s);
                 break;
             case ItemId.JazzPass:
                 // a wristband: an amber loop with a dark clasp and a stripe of the festival's blue
