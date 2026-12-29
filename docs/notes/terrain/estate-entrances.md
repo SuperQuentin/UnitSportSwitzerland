@@ -43,7 +43,7 @@
   version are ignored (`LootService`, `ShopLedger`: full again). An item dropped indoors keeps its place, not its room.
 - **Letterboxes** hang outside or in the lobby, never both: `EntrancePlan.BoxesOutside`. `EntrancePlan.Glazed` glazes the live leaf.
 - **The slab path** (`Village/VillagePlan.Estates.cs`, a `Drive` piece with `DriveSlabs`, no collision): 2 m wide, from under the door's step straight out to
-  the nearest paving (car park, square, sidewalk, street, footpath; paved over the path's width, not a patch's frayed edge) within 15 m, else 1.5 m out and then turned 15 to 90 degrees; none where
+  the nearest paving (car park, square, sidewalk, street, footpath; paved over the path's width, not a patch's frayed edge; on to a street or footpath up to 4 m behind that paving) within 15 m, else 1.5 m out and then turned 15 to 90 degrees; none where
   a building, a frontage or nothing paved is in the way. The paving is read off the cover as walked on (`TileDressing.Plan`'s `ground`), handed in only
   where a tile has an estate. Slabs differ by shade, not by thin joints, which flickered from afar. It knows no tree trunks.
 - **An interior drawn by hand** (#3269) keeps the entrances: `DrawnDoors` drops unit doors only, and `Entrances` glazes the drawn plan's

@@ -16,6 +16,10 @@ public static partial class VillagePlan
     /// <summary>It runs this far onto a paved area, whose edge on the ground is a metre's lattice (metres).</summary>
     public const float EstatePathOnto = 0.6f;
 
+    /// <summary>With a street or footpath this close behind the paving's edge it runs on to that: the ground's colours blend over
+    /// a few metres, so a narrow strip of paving before a sidewalk still looks like lawn (metres).</summary>
+    public const float EstatePathOn = 4f;
+
     /// <summary>How far from the wall the slabs start, metres: under the door's lowest step, so no grass shows between them.</summary>
     public const float EstatePathFrom = 0.25f;
 
@@ -92,7 +96,12 @@ public static partial class VillagePlan
                 var p = from + dir * t;
                 if (!input.Area.Contains(p, 0.5f)) return null;
                 if (ways.Edge(p) <= 0f) return t;
-                if (input.Paved is { } paved && paved(p) && paved(p + dir * 1.5f) && paved(p + dir * 0.75f + side) && paved(p + dir * 0.75f - side)) return t + EstatePathOnto;
+                if (input.Paved is { } paved && paved(p) && paved(p + dir * 1.5f) && paved(p + dir * 0.75f + side) && paved(p + dir * 0.75f - side))
+                {
+                    for (float on = t; on <= Math.Min(most, t + EstatePathOn); on += 0.25f)
+                        if (ways.Edge(from + dir * on) <= 0f) return on;
+                    return t + EstatePathOnto;
+                }
             }
             return null;
         }

@@ -748,7 +748,9 @@ public sealed class VillageDressingTests
         Assert.Empty(Slabs(Estate(_ => true)));                 // on paving already
         Assert.Empty(Slabs(Estate(p => p.Y is > 312f and < 312.6f)));   // a sliver of paving
         // the fringe of a patch beside the way is not where it ends
-        Assert.True(Slabs(Estate(p => p.X < 500.2f && p.Y is > 308f and < 311f || p.Y > 314f)).Max(p => p.At.Y + p.Length * 0.5f) > 314f);
+        Assert.True(Slabs(Estate(p => p.X is > 499f and < 500.2f && p.Y is > 308f and < 311f || p.Y > 314f)).Max(p => p.At.Y + p.Length * 0.5f) > 314f);
+        // paving with a sidewalk just behind it: on to the sidewalk
+        Assert.InRange(Slabs(Estate(p => p.Y > 312.5f) with { Roads = Street(319) }).Max(p => p.At.Y + p.Length * 0.5f), 313.6f, 316.3f);
         // a house's own door keeps its gravel ways
         var input = Estate(p => p.Y > 314f);
         input.Tile.Buildings[0].Estate = EstateRule.Form.None;
