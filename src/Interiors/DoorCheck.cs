@@ -658,6 +658,43 @@ public static class DoorCheck
                 }
             }
             Expect(planned > 0, $"{what}: {planned} of {tile.Buildings.Count} planned at their entrances");
+
+            // the same block with an interior drawn by hand (#3269): its stairwells keep their doors, glass and letterboxes
+            if (kind != BuildingKind.Apartment || at.Length != 5) continue;
+            var plain = tile.Buildings[0];
+            var block = new Building
+            {
+                Kind = plain.Kind, Egid = 3145, YearBuilt = plain.YearBuilt, Floors = plain.Floors, MinY = plain.MinY, MaxY = plain.MaxY,
+                Triangles = plain.Triangles, Estate = plain.Estate, EntrancePoints = plain.EntrancePoints,
+            };
+            var named = tile.With([block]);
+            var o = BuildingOutline.Compute(block, tile.Id);
+            const int Rooms = 5;
+            double length = o.Length / Rooms, z = o.Width / 2, x0 = -o.Length / 2;
+            var drawing = new HouseLayout
+            {
+                Egid = block.Egid, E = o.CenterE, N = o.CenterN, YawDeg = o.YawDeg,
+                Floors =
+                [
+                    new HouseFloor
+                    {
+                        Level = 0,
+                        Rooms = Enumerable.Range(0, Rooms).Select(i => HouseRoom.Rect(x0 + i * length, -z, x0 + (i + 1) * length, z, i % 2 == 0 ? "Hall" : "Living")).ToList(),
+                        Openings = Enumerable.Range(1, Rooms - 1).Select(i => new HouseOpening { Kind = "door", X0 = x0 + i * length, Z0 = -0.5, X1 = x0 + i * length, Z1 = 0.5 })
+                            .Append(new HouseOpening { Kind = "door", X0 = -0.5, Z0 = z, X1 = 0.5, Z1 = z }).ToList(),
+                    },
+                ],
+            };
+            try
+            {
+                HouseLayouts.SetCustom([drawing]);
+                var stairs = BuildingFootprint.Compute(named, 0, null, null)!.Doors.Where(d => d.Entrance != null).ToList();
+                var drawn = InteriorGenerator.Generate(named, 0, null, null)!;
+                Expect(drawn.House != null, $"{what}, drawn by hand: planned from the drawing");
+                Expect(stairs.Count == want && DrawnDoors.Of(drawing, stairs).SequenceEqual(stairs), $"{what}, drawn by hand: its {stairs.Count} entrances stay as they are");
+                Expect(stairs.All(d => drawn.EntranceOf(d.KeyIn(named.Id).ToString()) is { Glazed: true } e && e.BoxesOutside == d.Entrance!.Value.Boxes > 0), $"{what}, drawn by hand: a glazed doorway behind every entrance");
+            }
+            finally { HouseLayouts.CustomDir = HouseLayouts.CustomDir; }   // reads the folder again
         }
         return failures;
     }

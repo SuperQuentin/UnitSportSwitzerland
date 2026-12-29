@@ -138,10 +138,11 @@ public static partial class VillagePlan
 
             // the gaps: every door whose way out crosses a street's side, with its drive or path to the street
             var gaps = new List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)>();
+            EstateWays(gaps, ways);
             for (int di = 0; di < input.Doors.Count; di++)
             {
                 var d = input.Doors[di];
-                if (d.Width <= 0 || d.Out.LengthSquared() < 1e-4f) continue;
+                if (_served.Contains(di) || d.Width <= 0 || d.Out.LengthSquared() < 1e-4f) continue;
                 var o = d.Out.Normalized();
                 if (Trace(d.At, o, FenceToRoad) is not { } t || t < 0.5f) continue;
                 var at = d.At + o * t;
