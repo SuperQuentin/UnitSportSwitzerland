@@ -521,32 +521,41 @@ public static partial class OsmRoads
     /// </summary>
     public static List<RoadExtractor.SourceLine> Lines<TTile>(Region region, IRoadSpace<TTile> space) where TTile : struct, IEquatable<TTile>
     {
-        var lines = new List<RoadExtractor.SourceLine>(region.Roads.Count + region.Rails.Count);
+        var planar = new List<Planar>(region.Roads.Count + region.Rails.Count);
         foreach (var p in region.Roads.Concat(region.Rails))
         {
             var x = new double[p.Lat.Length];
             var y = new double[p.Lat.Length];
             var z = new double[p.Lat.Length];
-            for (int i = 0; i < x.Length; i++) (x[i], y[i]) = space.FromLatLon(p.Lat[i], p.Lon[i]);
-            var flags = p.Flags;
+            var along = new double[p.Lat.Length];
+            for (int i = 0; i < x.Length; i++)
+            {
+                (x[i], y[i]) = space.FromLatLon(p.Lat[i], p.Lon[i]);
+                if (i > 0) along[i] = along[i - 1] + Math.Sqrt(Sq(x[i] - x[i - 1]) + Sq(y[i] - y[i - 1]));
+            }
+            bool structure = false;
             if (p.IsStructure)
             {
                 double? h0 = EndHeight(p.Ends![0], space), h1 = EndHeight(p.Ends![1], space);
-                if (h0 is null && h1 is null)
-                    flags &= ~(RoadFlags.Bridge | RoadFlags.Tunnel);   // no ground at any open end in this frame's reach: draped
-                else
+                if (h0 is not null || h1 is not null)   // else no ground at any open end in this frame's reach: draped
                 {
+                    structure = true;
                     double a = h0 ?? h1!.Value, b = h1 ?? h0!.Value;
-                    double total = Math.Max(Length(x, y), 1e-6), along = 0;
-                    for (int i = 0; i < x.Length; i++)
-                    {
-                        if (i > 0) along += Math.Sqrt(Sq(x[i] - x[i - 1]) + Sq(y[i] - y[i - 1]));
-                        z[i] = a + (b - a) * (along / total);
-                    }
+                    double total = Math.Max(along[^1], 1e-6);
+                    for (int i = 0; i < x.Length; i++) z[i] = a + (b - a) * (along[i] / total);
                 }
             }
+            planar.Add(new Planar(p, x, y, z, along, structure));
+        }
+        // a deck the DTM keeps (#3309, Ontario's HRDEM): the line under it is lowered to its own ground outside the deck
+        var kept = region.Rules.Id == RulesProfileId.Ontario ? KeptDecks(planar, space) : null;
+        var lines = new List<RoadExtractor.SourceLine>(planar.Count);
+        for (int k = 0; k < planar.Count; k++)
+        {
+            var (p, x, y, z, _, structure) = planar[k];
+            var flags = structure ? p.Flags : p.Flags & ~(RoadFlags.Bridge | RoadFlags.Tunnel);
             lines.Add(new RoadExtractor.SourceLine(new GeoPackageReader.Polyline(x, y, z), p.Cls, p.Surface, flags, p.Width,
-                p.Attr, p.Uuid, p.Index));
+                p.Attr, p.Uuid, p.Index) { Notches = kept != null && kept.TryGetValue(k, out var n) ? n.ToArray() : null });
         }
         return lines;
     }
