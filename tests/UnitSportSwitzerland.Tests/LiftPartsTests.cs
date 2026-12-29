@@ -46,7 +46,9 @@ public class LiftPartsTests
             foreach (float slope in new[] { 0f, -0.25f })
             {
                 var plan = LiftStationPlan.Of(line, top);
-                var parts = LiftStationParts.Build(plan, (r, u) => Math.Min(0, slope * Math.Abs(r)));
+                float Ground(float r, float u) => Math.Min(0, slope * Math.Abs(r));
+                var parts = LiftStationParts.Build(plan, Ground);
+                var walks = plan.Walks(Ground);
                 foreach (var p in parts)
                     if (p.Box.End.Y >= plan.Floor + 0.1f && p.Box.Position.Y <= plan.Cable - 0.1f)
                         Assert.False(LiftStationParts.Swept(plan, Under(p)), $"{p.Shape} {p.Surface} {p.Box} top={top} slope={slope}");
@@ -54,8 +56,10 @@ public class LiftPartsTests
                 var way = plan.WayOut!.Value;
                 foreach (var s in plan.Loading.Select(b => b.Stand).Append(plan.Queue!.Head).Append(plan.Queue.Back(0.8f)).Append(way))
                 {
-                    Assert.DoesNotContain(parts, p => p.Solid && p.Box.End.Y > plan.Floor + 0.3f && p.Box.Position.Y < plan.Floor + 1.8f && Under(p).Contains(s.Right, s.Up, 0.2f));
-                    Assert.Contains(parts, p => p.Solid && Under(p).Contains(s.Right, s.Up) && p.Box.End.Y > -0.7f && p.Box.End.Y < plan.Floor + 0.1f);
+                    float y = plan.Height(walks, s, Ground);
+                    Assert.DoesNotContain(parts, p => p.Solid && p.Box.End.Y > y + 0.3f && p.Box.Position.Y < y + 1.8f && Under(p).Contains(s.Right, s.Up, 0.2f));
+                    // on the ground, or on something as high
+                    if (Math.Abs(Ground(s.Right, s.Up) - y) > 0.1f) Assert.Contains(parts, p => p.Solid && Under(p).Contains(s.Right, s.Up) && p.Box.End.Y > y - 0.05f && p.Box.End.Y < y + 0.3f);
                 }
             }
     }
@@ -83,9 +87,45 @@ public class LiftPartsTests
         foreach (var berth in plan.Loading.Concat(plan.Unloading))
         {
             var s = berth.Stand;
+            if (!plan.Graded)
+            {
+                // on the snow as it lies: nothing is built there
+                Assert.DoesNotContain(parts, p => p.Solid && p.Box.Position.Y < 1.8f && Under(p).Contains(s.Right, s.Up, 0.2f));
+                continue;
+            }
             Assert.Contains(parts, p => p.Solid && p.Box.End.Y <= s.Y + 0.1f && p.Box.End.Y > s.Y - 0.25f && Under(p).Contains(s.Right, s.Up));
             Assert.DoesNotContain(parts, p => p.Solid && p.Box.End.Y > s.Y + 0.3f && p.Box.Position.Y < s.Y + 1.8f && Under(p).Contains(s.Right, s.Up, 0.2f));
         }
+    }
+
+    /// <summary>On a hillside (#3383): a deck is walled down into the ground everywhere, and none stands where the ground will do.</summary>
+    [Theory]
+    [InlineData(RopewayKind.Chair, 4)]
+    [InlineData(RopewayKind.Gondola, 8)]
+    [InlineData(RopewayKind.CableCar, 60)]
+    public void DecksStandOnTheGroundAndOnlyWhereItFallsAway(RopewayKind kind, int seats)
+    {
+        foreach (bool top in new[] { false, true })
+            foreach (int turn in new[] { 0, 1, 2 })
+                foreach (float slope in new[] { 0.02f, 0.2f, 0.4f })
+                {
+                    var line = Line(kind, seats, null);
+                    line.Apply(new RopewayInfo(2600000, 1130000, 2600000, 1130600, Osm(kind), 0, seats, null, "") { Ground0 = 1494, Ground1 = 1594, Turn0 = turn, Turn1 = turn });
+                    var plan = LiftStationPlan.Of(line, top);
+                    // falling away all round
+                    float Ground(float r, float u) => -slope * MathF.Sqrt(r * r + u * u);
+                    var parts = LiftStationParts.Build(plan, Ground);
+                    foreach (var p in parts.Where(p => p.Surface == LiftSurface.Concrete && p.Shape == LiftShape.Box && p.Solid))
+                    {
+                        var at = Under(p);
+                        Assert.True(p.Box.Position.Y < Math.Min(Ground(at.Right0, at.Up0), Ground(at.Right1, at.Up1)), $"{kind} {turn} {slope}: a foot in the air, {p.Box}");
+                    }
+                    foreach (var walk in plan.Walks(Ground))
+                    {
+                        if (slope < 0.05f) Assert.True(walk.Highest < 1, $"{kind} {turn}: a deck {walk.Highest} m high on level ground");
+                        if (walk.Leads) Assert.True(walk.Places[^1].Y - walk.Places[^1].High < 0.06f, $"{kind} {turn} {slope}: it ends in the air");
+                    }
+                }
     }
 
     [Theory]
