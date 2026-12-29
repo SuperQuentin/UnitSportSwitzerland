@@ -76,6 +76,12 @@ public partial class InteriorManager
     public bool InnerDoorLocked(InteriorLayout l, int door) =>
         (l.InnerDoors[door].Locked || l.InnerDoors[door].Lock != DoorLock.None) && !_innerUnlocked.Contains((l.Key, door));
 
+    /// <summary>A staff door's doorway in its plan's frame and the way out of the staff room, for <see cref="StaffDoorProbe"/>.</summary>
+    internal static (Vector3 At, Vector3 Out) StaffDoorway(InteriorLayout l, InnerDoorPlan d) => InnerDoorway(l, d);
+
+    /// <summary>For <see cref="StaffDoorProbe"/>: asks as a cheating client would, with no item and no prompt.</summary>
+    internal void ProbeStaffDoor(string key, int door, DoorOpener with, string code) => AskStaffDoor(key, door, with, code, Array.Empty<int>());
+
     /// <summary>Whether a point of the plan is on the staff side of a staff door: in the room the leaf swings into.</summary>
     private static bool StaffSide(InteriorLayout l, InnerDoorPlan d, Vector3 local)
     {
