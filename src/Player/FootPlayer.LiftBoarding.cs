@@ -90,8 +90,29 @@ public partial class FootPlayer
             LeaveLiftSeat();
             return false;
         }
-        return WaitForCarrier(line, along, across) && Carried();
+        if (WaitForCarrier(line, along, across)) return Carried();
+        return StandOnMark(line, across, origin, dt);
     }
+
+    /// <summary>
+    /// With a place on the carrier that comes, a rider who stands still is on that place's mark until it is there: stepped over to it when
+    /// the server gave another than the one they stood at, and not shoved off the loading line by whoever walks up to the place beside
+    /// them. The stick takes over. True while it holds the body.
+    /// </summary>
+    private bool StandOnMark(RopewayLine line, float across, Core.WorldOrigin origin, float dt)
+    {
+        if (_liftClaim is not { Answered: true, Place: >= 0 } || !IsOnFloor() || OwnMove > 0.3f
+            || Core.MathX.FlatLength(Velocity) > 1f || RopewayService.RateOf(line) <= 0) return false;
+        var (_, _, right) = LiftEnd(line, false, origin);
+        float to = LiftBoarding.Across(line, _liftClaim.Place) - across, step = Mathf.Clamp(to, -LiftBoarding.Walk * dt, LiftBoarding.Walk * dt);
+        GlobalPosition += right * step;
+        Velocity = Vector3.Zero;
+        _motion.Speed = Mathf.Abs(step) / dt;
+        return true;
+    }
+
+    /// <summary>How far this body wishes to walk by itself: the stick, a bot's wish.</summary>
+    private float OwnMove => WalkControls?.Invoke().Wish.Length() ?? (Npc ? 0f : Core.PlayerInput.Move.Length());
 
     /// <summary>On the loading line: asks for a place on the carrier that comes next, and sits down on it as it comes. True when it did.</summary>
     private bool WaitForCarrier(RopewayLine line, float along, float across)
@@ -199,6 +220,20 @@ public partial class FootPlayer
         return free < 0 ? wanted : free;
     }
 
+    /// <summary>The place nearest to the wanted one on whose mark nobody stands; the wanted one when there is none.</summary>
+    private int FreeMark(RopewayLine line, LiftLoading at, Core.WorldOrigin origin, int wanted)
+    {
+        int taken = 0;
+        foreach (var other in InTree)
+        {
+            if (other == this || other.LiftLine != 0) continue;
+            var (along, across) = other.AtLift(line, origin);
+            if (LiftBoarding.OnLoadingLine(line, at, along, across)) taken |= 1 << LiftBoarding.PlaceAt(line, across);
+        }
+        int free = LiftBoarding.NearestFree(wanted, LiftBoarding.Places(line), taken);
+        return free < 0 ? wanted : free;
+    }
+
     /// <summary>Seconds until the carrier this body waits for is there.</summary>
     private double LiftQueueWait(RopewayLine line)
     {
@@ -226,7 +261,7 @@ public partial class FootPlayer
             {
                 // a server still loading the line says no: asked again while the gate is open
                 bool refused = _liftClaim is { Answered: true, Place: < 0 } && time - _liftClaim.Asked > 0.4;
-                if (_liftClaim.Line != line || _liftClaim.Carrier != carrier || refused) AskLiftSeat(line, carrier, _liftMark);
+                if (_liftClaim.Line != line || _liftClaim.Carrier != carrier || refused) AskLiftSeat(line, carrier, FreeMark(line, at, origin, _liftMark));
                 if (_liftClaim is { Answered: true, Place: >= 0 })
                 {
                     _liftMark = _liftClaim.Place;
@@ -298,7 +333,7 @@ public partial class FootPlayer
         var to = GlobalPosition + up * (_liftPace * dt);
         to.Y = LiftFloor(to, dt);
         float yaw = Mathf.Atan2(-up.X, -up.Z);
-        bool own = _liftOffFor > 0.6 && (WalkControls?.Invoke().Wish.Length() ?? (Npc ? 0f : Core.PlayerInput.Move.Length())) > 0.3f;
+        bool own = _liftOffFor > 0.6 && OwnMove > 0.3f;
         if (own || _liftOffFor > 12 || (to - end).Dot(up) >= LiftLoading.Of(line).Exit - line.Length) Callable.From(OffLift).CallDeferred();
         _motion.Speed = _liftPace;
         return (to, yaw, up * _liftPace);

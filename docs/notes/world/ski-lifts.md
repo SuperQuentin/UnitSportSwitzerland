@@ -73,6 +73,9 @@
   - **Bar** (`LiftBoardingLayer`, only on a chair with a rider): down 5 s after loading, up 7 s before the unloading line. The rider's
     fists are on two upright handles, the coaster's lap bar grip (`HumanMeshBuilder.PoseChairlift`, `--gripcheck`).
   - **Off**: stood up at the unloading line and taken past the bull wheel; the stick takes over at once.
+  - **Two at one mark**: whoever walks there by itself asks for a place whose mark nobody stands on (`FreeMark`); a rider standing on the
+    line with a place given is held on that place's mark (`StandOnMark`), the stick takes over. Without it the second one pushed the
+    first 0.6 m off the line, solid against solid, and no bar ever took them (`tools/liftnetcheck.sh drag` found it).
   - A closed lift keeps its gates shut and picks nobody up; whoever waits is let go.
 - **Network**: which lift, carrier and place (`LiftLine`, `LiftCarrier`, `LiftSeat`); every peer works out the rest.
 - **Bots**: `TryLift` on the server body (its own simulator) is the same call. No brain uses lifts
