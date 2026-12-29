@@ -8,9 +8,14 @@ Same table, same nodes, same cabin as `world/airport-fleet`; another outside. Ca
 - **`FleetMeshBuilder.Real.cs`** builds it (`_tier` 0: the other styles, 1 Realistic-, 2 Realistic+; every cache has the tier in its key).
   Node names are the other builder's, so `AirlinerRig` moves both. `AirframeMesh` is the mesh scratch: grids with true normals, lathes,
   levels of detail made by `ImporterMesh` for the larger pieces. A point or a normal that is not finite throws there.
-- **`FleetShape.Real.cs`**: the hull as a smooth oval at any station (`RealOut(z, turn)`, turn 0 the crown, positive to the left), an A320's nose
-  scaled by the width (three rows of numbers against the distance from the tip), and an aerofoil's section for wings and tail. Door holes and
+- **`FleetShape.Real.cs`**: the hull as a smooth oval at any station (`RealOut(z, turn)`, turn 0 the crown, positive to the left), its family's nose
+  scaled by the width, and an aerofoil's section for wings and tail. Door holes and
   leaves are cut at the same shares of the height as the other builder's, so sills, stairs, bridges and the cabin agree (`FleetRealSkinTests`).
+- **`FleetNose.cs`**: one record a family (A320, 737, 767, 777, A350, A380, A220, E-jets, CRJ, Dash 8, Saab; the A330 and A340 take the A320's):
+  crown and keel against the root of the distance behind the tip, the radome's joint, the flight deck's panes as corners. Measured on a photo
+  square from the side, turned level, in shares of the hull's half height. The front pane's two leading corners lie beyond the outline: the pane
+  goes round to the middle post. The width from above is not measured, it follows from the outline by the A320's proportions. A new type: its
+  code in `Of`, or a new record.
 - **`shaders/body/aircraft_real.gdshaderinc`** draws what is painted or let into the skin, in metres along and round the hull: airline colours,
   windows, windscreen, door and hatch outlines, joints, dirt, lit windows by night. No decals, so no z-fight. A line thinner than a pixel fades
   into the paint. The kind of a surface (`Airframe`) is in the vertex colour's alpha. One material a type and airline, set once.
@@ -18,6 +23,8 @@ Same table, same nodes, same cabin as `world/airport-fleet`; another outside. Ca
   cabin is its own node without a shadow; seen from inside it is culled, so one looks out through the wall's windows, and the sun comes in.
 - **From afar** (`Far`, and every aircraft past the nearest six): the same functions with fewer steps (`_far`), one mesh, the same material
   (`FarMaterial`), with the name on it.
+- **The cabin's light by night** is an instance uniform (`cabin_light`), set on a change by `AirTrafficView.CabinLight`: doors open 1, engines or
+  beacon 0.65, in the air or on the runway 0.3, standing closed 0.05.
 - **What is measured is not what is drawn**: `FleetModels` takes a type's hit boxes from the plain model in every style.
 - **A change of style**: `FleetModels.Restyled()` lets go of what was made ahead, `AirTrafficView` draws its aircraft anew.
 - Look at it: `--models <dir> --modelsonly "A320 Airbus" --style real+ --modelsyaw 150 --modelspitch 5 --modelslook x,y,z,distance`

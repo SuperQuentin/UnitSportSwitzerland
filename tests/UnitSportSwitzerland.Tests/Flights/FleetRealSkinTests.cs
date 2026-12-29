@@ -47,7 +47,7 @@ public class FleetRealSkinTests
     {
         var k = new FleetShape(AircraftTypes.For(code)!);
         float top = float.MinValue, wide = 0f;
-        for (float d = 0f; d < 7f * k.NoseScale; d += 0.05f)
+        for (float d = 0f; d < 1.1f * k.NoseLength; d += 0.05f)
         {
             var (a, cy, b) = k.RealSection(k.NoseZ - d);
             float lift = k.Lift(k.NoseZ - d);

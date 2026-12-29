@@ -26,11 +26,19 @@ const int MOST_DOORS = 16;
 uniform int doors = 0;
 uniform vec4 door[MOST_DOORS];
 uniform vec2 door_y[MOST_DOORS];
-// an A320's nose times this; the middle's height, half height, half width
-uniform vec4 nose = vec4(1.0, 3.8, 2.07, 1.975);
+// the radome's joint behind the tip; the middle's height, half height; behind this no panes of the flight deck
+uniform vec4 nose = vec4(0.95, 3.8, 2.07, 3.0);
+// the flight deck's panes on one side, the front one first: four corners each against the clock, metres behind the tip and above the middle; the
+// corners' radius and the dark surround's width; a line that cuts a corner off the last (FleetNose.cs)
+uniform int panes = 0;
+uniform vec2 pane[12];
+uniform vec2 pane_look = vec2(0.045, 0.0);
+uniform vec4 pane_cut = vec4(0.0);
 // the nose wheel's bay: from, to behind the nose, half width
 uniform vec3 bay = vec3(0.0);
 uniform float hull_length = 37.0;
+// how much the cabin is lit by night: hardly when it stands closed, full while people board, dimmed for take-off and landing (AirTrafficView)
+instance uniform float cabin_light : hint_range(0.0, 1.0) = 0.6;
 
 varying flat int v_kind;
 
@@ -79,9 +87,9 @@ void fragment() {
         float behind = along - rear.x - rear.y * y;
         paint = mix(paint, rear_colour, inside(-behind, max(fwidth(behind), 1e-4)));
         // joints of the panels: rings, and laps along the hull
-        float ring = 3.2 * max(nose.x, 0.6);
-        groove = line(mod(along - 0.95 * nose.x + ring * 0.5, ring) - ring * 0.5, 0.008, wx) * step(0.5 * nose.x, along);
-        groove = max(groove, 0.8 * line(abs(abs(around) - 0.56) * nose.z, 0.006, wy) * step(4.0 * nose.x, along));
+        float ring = clamp(1.55 * nose.z, 1.9, 5.0);
+        groove = line(mod(along - nose.x + ring * 0.5, ring) - ring * 0.5, 0.008, wx) * step(0.5 * nose.x, along);
+        groove = max(groove, 0.8 * line(abs(abs(around) - 0.56) * nose.z, 0.006, wy) * step(nose.w, along));
         // doors and hatches
         bool near_door = false;
         for (int i = 0; i < doors; i++) {
@@ -123,28 +131,31 @@ void fragment() {
             paint = mix(paint, vec3(0.34, 0.33, 0.31), pane * blind);
             glow = max(glow, pane * (1.0 - blind) * (0.35 + 0.65 * hash1(number * 3.1 + side)));
         }
-        // the flight deck: six panes with thin posts between them, an A320's places
-        if (along < 4.2 * nose.x) {
-            vec2 f = vec2(abs(left) / nose.w, (high - nose.y) / nose.z), s = vec2(along / nose.x, f.y);
-            float front = quad(vec2(f.x, f.y), vec2(0.02, 0.275), vec2(0.35, 0.235), vec2(0.215, 0.485), vec2(0.02, 0.51), 0.02);
-            front = max(front, s.x - 2.6);
-            float second = quad(vec2(s.x * 0.5, s.y), vec2(0.75, 0.23), vec2(0.98, 0.225), vec2(1.05, 0.485), vec2(0.945, 0.49), 0.02);
-            float third = quad(vec2(s.x * 0.5, s.y), vec2(1.05, 0.225), vec2(1.225, 0.215), vec2(1.275, 0.485), vec2(1.10, 0.485), 0.03);
-            // its upper corner behind is cut off
-            third = max(third, (s.x * 0.5 - 1.262) * 0.9 + (s.y - 0.41) * 0.5);
-            float sd = min(front, min(second, third)) * nose.z;
+        // the flight deck
+        if (along < nose.w) {
+            vec2 at = vec2(along, high - nose.y);
+            float sd = 100.0;
+            for (int i = 0; i < panes; i++) {
+                float one = quad(at, pane[i * 4], pane[i * 4 + 1], pane[i * 4 + 2], pane[i * 4 + 3], pane_look.x);
+                if (i == panes - 1 && pane_cut != vec4(0.0)) one = max(one, -side_of(at, pane_cut.xy, pane_cut.zw));
+                // the front ones meet at a post in the middle
+                if (i == 0) one = max(one, 0.03 - abs(left));
+                sd = min(sd, one);
+            }
             float ws = max(max(fwidth(high), wx), 1e-4);
             glass = max(glass, inside(sd, ws));
             groove = max(groove, 0.75 * inside(sd - 0.03, ws));
+            // some wear a dark surround
+            paint = mix(paint, vec3(0.012), inside(sd - pane_look.y, ws) * step(0.05, pane_look.y));
             // the radome's joint
-            groove = max(groove, line(along - 0.95 * nose.x, 0.008, wx));
+            groove = max(groove, line(along - nose.x, 0.008, wx));
         }
         // the nose wheel's bay and its doors' joint
         if (bay.z > 0.0 && around < -0.4) {
             float sd = box(vec2(along - 0.5 * (bay.x + bay.y), left), vec2(0.5 * (bay.y - bay.x), bay.z), 0.04);
             float wb = max(wx, max(fwidth(left), 1e-4));
             groove = max(groove, line(sd, 0.02, wb));
-            dark = inside(box(vec2(along - mix(bay.x, bay.y, 0.72), left), vec2(0.22 * (bay.y - bay.x), bay.z * 0.85), 0.03), wb);
+            dark = max(dark, inside(box(vec2(along - mix(bay.x, bay.y, 0.72), left), vec2(0.22 * (bay.y - bay.x), bay.z * 0.85), 0.03), wb));
         }
         // grime drawn back along the belly, most behind the wing; the wash streaks it down the side
         float under = smoothstep(0.1, -0.9, around);
@@ -194,7 +205,7 @@ void fragment() {
         SPECULAR = 0.5 * (1.0 - dark);
         CLEARCOAT = (1.0 - bare) * (1.0 - clamp(glass, 0.0, 1.0)) * (1.0 - grooves) * (1.0 - dark);
         CLEARCOAT_ROUGHNESS = LACQUER_COAT_ROUGHNESS + 0.03;
-        EMISSION = vec3(1.0, 0.74, 0.44) * glow * smoothstep(0.35, 0.9, world_night) * 0.55;
+        EMISSION = vec3(1.0, 0.74, 0.44) * glow * smoothstep(0.35, 0.9, world_night) * 0.75 * cabin_light;
     } else if (v_kind == 4) {
         ROUGHNESS = 0.17;
         METALLIC = 1.0;
@@ -214,7 +225,9 @@ void fragment() {
         float wide = clamp(fwidth(UV.y * count) , 0.0, 1.0);
         wide = min(wide, clamp(fwidth(fract(UV.y + 0.25) * count), 0.0, 1.0));
         float shade = mix(smoothstep(0.0, 0.12, at) * (0.35 + 0.65 * at), 0.55, smoothstep(0.25, 0.8, wide));
-        ALBEDO = vec3(0.20, 0.205, 0.22) * shade * mix(0.7, 1.0, UV.x);
+        ALBEDO = vec3(0.085, 0.088, 0.096) * shade * mix(0.6, 1.0, UV.x);
+        AO = 0.45;   // (the sky reaches it through the mouth only)
+        AO_LIGHT_AFFECT = 0.4;
         ROUGHNESS = 0.35;
         METALLIC = 0.6;
     } else if (v_kind == 9) {

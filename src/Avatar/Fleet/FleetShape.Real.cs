@@ -11,29 +11,22 @@ namespace UnitSport.Avatar.Fleet;
 /// </summary>
 public sealed partial class FleetShape
 {
-    /// <summary>The nose by the square root of the distance behind its tip (metres of an A320's), as shares of the half width and height. The two
-    /// heights were laid over a photo of an A321 square from the side; the width is by eye.</summary>
-    private static readonly float[] NoseD = [0f, 0.1f, 0.3f, 0.6f, 1f, 1.5f, 2f, 2.6f, 3.4f, 4.5f, 6f];
-    private static readonly float[] NoseTop_ = [-0.22f, -0.075f, 0.02f, 0.11f, 0.20f, 0.325f, 0.595f, 0.795f, 0.915f, 0.98f, 1f];
-    private static readonly float[] NoseLow = [-0.22f, -0.385f, -0.525f, -0.625f, -0.70f, -0.775f, -0.83f, -0.88f, -0.93f, -0.975f, -1f];
-    private static readonly float[] NoseWide = [0f, 0.19f, 0.34f, 0.48f, 0.61f, 0.72f, 0.81f, 0.885f, 0.95f, 0.987f, 1f];
+    private FleetNose? _nose;
+    internal FleetNose Nose => _nose ??= FleetNose.Of(T.Code);
 
-    /// <summary>An A320's nose times this is this type's.</summary>
-    public float NoseScale => T.Width / 3.95f;
+    /// <summary>The photo's nose times this is this type's; of its length the hull is constant.</summary>
+    public float NoseScale => T.Width / Nose.Width;
+    public float NoseLength => Nose.Length * NoseScale;
 
     /// <summary>The smooth section at a station: half width, centre height, half height.</summary>
     public (float A, float Cy, float B) RealSection(float z)
     {
         var (a, cy, b) = Level(Mathf.Clamp(z, HullEnd, NoseZ));
         float d = Mathf.Max(0f, NoseZ - z) / NoseScale;
-        float own = 1f - Mathf.SmoothStep(5f, 6f, d);
-        if (own > 0f)
+        if (d < Nose.Length)
         {
-            float q = Mathf.Sqrt(d);
-            float top = Curve(NoseTop_, q), low = Curve(NoseLow, q), wide = Curve(NoseWide, q);
-            a = Mathf.Lerp(a, HalfW * wide, own);
-            cy = Mathf.Lerp(cy, CentreY + HalfH * (top + low) / 2, own);
-            b = Mathf.Lerp(b, HalfH * (top - low) / 2, own);
+            float top = Nose.At(Nose.Top, d), low = Nose.At(Nose.Low, d);
+            (a, cy, b) = (HalfW * Nose.At(Nose.Wide, d), CentreY + HalfH * (top + low) / 2, HalfH * (top - low) / 2);
         }
         return (a, cy + Lift(z), b);
     }
@@ -59,26 +52,6 @@ public sealed partial class FleetShape
             s += by * Mathf.Sqrt(HalfW * HalfW * Mathf.Cos(t) * Mathf.Cos(t) + HalfH * HalfH * Mathf.Sin(t) * Mathf.Sin(t));
         }
         return s;
-    }
-
-    /// <summary>A monotone curve through a row of the nose's table.</summary>
-    private static float Curve(float[] v, float q)
-    {
-        int n = v.Length;
-        float X(int i) => Mathf.Sqrt(NoseD[i]);
-        float Slope(int i) => (v[i + 1] - v[i]) / (X(i + 1) - X(i));
-        float Tangent(int i)
-        {
-            if (i == 0) return Slope(0);
-            if (i == n - 1) return 0f;
-            float a = Slope(i - 1), b = Slope(i);
-            return a * b <= 0f ? 0f : 2f * a * b / (a + b);
-        }
-        if (q >= X(n - 1)) return v[n - 1];
-        int k = 0;
-        while (k < n - 2 && q > X(k + 1)) k++;
-        float h = X(k + 1) - X(k), t = (q - X(k)) / h, t2 = t * t, t3 = t2 * t;
-        return v[k] * (2 * t3 - 3 * t2 + 1) + h * Tangent(k) * (t3 - 2 * t2 + t) + v[k + 1] * (3 * t2 - 2 * t3) + h * Tangent(k + 1) * (t3 - t2);
     }
 
     // ---- wings and tail: the same places, an aerofoil's section ------------------------------------------

@@ -28,7 +28,7 @@ public sealed partial class FleetMeshBuilder
     /// <summary>The meshes of <see cref="Boarding"/>, made if they are not yet. On any thread.</summary>
     public static (ArrayMesh Stairs, ArrayMesh Doorways) BoardingMeshes(AircraftType t, AirlineScheme scheme) =>
         (StairsOf.GetOrAdd(t.Code, static (_, t) => Whole(t), t),
-            Doorways.GetOrAdd((t.Code, scheme.Code, Tier), static (_, of) => new FleetMeshBuilder(of.t, of.scheme).OpenDoors(), (t, scheme)));
+            Doorways.GetOrAdd((t.Code, scheme.Code, Tier), static (key, of) => new FleetMeshBuilder(of.t, of.scheme, key.Item3).OpenDoors(), (t, scheme)));
 
     /// <summary>Stairs and open doors, ready to hang on the aircraft. Main thread (the zoom's list of ranges); the meshes come from <see cref="FleetModels.StairsReady"/>.</summary>
     public static Node3D Boarding(AircraftType t, AirlineScheme scheme)

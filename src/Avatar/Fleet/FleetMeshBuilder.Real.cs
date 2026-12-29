@@ -44,6 +44,16 @@ public sealed partial class FleetMeshBuilder
             if (mesh.SurfaceGetName(i) == AirframeMesh.Surface) instance.SetSurfaceOverrideMaterial(i, PaintOf(type, scheme));
     }
 
+    private static readonly StringName CabinLight = "cabin_light";
+
+    /// <summary>How much an aircraft's cabin is lit by night, on every mesh of it under <paramref name="root"/>; the other styles' shader has no such thing. On a change only.</summary>
+    public static void LightCabin(Node root, float light)
+    {
+        if (Tier == 0) return;
+        if (root is MeshInstance3D mesh) mesh.SetInstanceShaderParameter(CabinLight, light);
+        for (int i = 0, n = root.GetChildCount(); i < n; i++) LightCabin(root.GetChild(i), light);
+    }
+
     private ShaderMaterial Paint()
     {
         var m = StyleKit.Own("res://shaders/real_aircraft.gdshader");
@@ -66,8 +76,20 @@ public sealed partial class FleetMeshBuilder
         float Middle(int row) => row < 0 ? -100f : (_k.Levels[row] + _k.Levels[row + 1]) / 2;
         Set("windows", new Vector4(Middle(_k.WindowRow), Middle(_k.UpperRow), _t.Windows.From, _t.Windows.To));
         Set("window", new Vector3(_t.WindowPitch, _t.Window.Width, _t.Window.Height));
-        Set("nose", new Vector4(_k.NoseScale, _k.CentreY, _k.HalfH, _k.HalfW));
-        Set("bay", new Vector3(_t.NoseGear - 1.5f * _k.NoseScale, _t.NoseGear + 0.55f * _k.NoseScale, 0.085f * _t.Width));
+        var nose = _k.Nose;
+        Set("nose", new Vector4(nose.Radome * _k.NoseScale, _k.CentreY, _k.HalfH, nose.Panes.Max(p => p.X) * _k.NoseScale + 0.3f));
+        Vector2 Pane(float x, float y) => new(x * _k.NoseScale, y * _k.HalfH);
+        var panes = new Vector2[12];
+        for (int i = 0; i < nose.Panes.Length; i++) panes[i] = Pane(nose.Panes[i].X, nose.Panes[i].Y);
+        Set("panes", nose.Panes.Length / 4);
+        Set("pane", panes);
+        Set("pane_look", new Vector2(nose.Round, nose.Rim));
+        if (nose.Cut != Vector4.Zero)
+        {
+            Vector2 a = Pane(nose.Cut.X, nose.Cut.Y), b = Pane(nose.Cut.Z, nose.Cut.W);
+            Set("pane_cut", new Vector4(a.X, a.Y, b.X, b.Y));
+        }
+        Set("bay", new Vector3(_t.NoseGear - 0.38f * _t.Width, _t.NoseGear + 0.14f * _t.Width, 0.085f * _t.Width));
         Set("hull_length", _t.Length);
 
         var doors = new List<(Vector4 At, Vector2 Y)>();
@@ -166,7 +188,7 @@ public sealed partial class FleetMeshBuilder
     {
         var zs = new List<float> { from, to };
         var edges = new List<float>();
-        float half = _t.DoorWidth / 2, s = _k.NoseScale;
+        float half = _t.DoorWidth / 2, s = _k.NoseLength;
         bool holes = !_far;
         if (holes)
             for (int i = 0; i < OpenDoorCount; i++)
@@ -178,10 +200,10 @@ public sealed partial class FleetMeshBuilder
             foreach (float e in edges) if (Mathf.Abs(e - z) < 0.08f) return;
             zs.Add(z);
         }
-        int nose = _far ? 9 : _tier > 1 ? 26 : 18, tail = _far ? 7 : 16;
-        for (int i = 0; i <= nose; i++) Add(_k.NoseZ - 6f * s * i * i / (nose * nose));
+        int nose = _far ? 10 : _tier > 1 ? 32 : 22, tail = _far ? 7 : 16;
+        for (int i = 0; i <= nose; i++) Add(_k.NoseZ - s * i * i / (nose * nose));
         for (int i = 0; i <= tail; i++) Add(Mathf.Lerp(_k.BarrelRear, _k.HullEnd, i / (float)tail));
-        float a = _k.BarrelRear, b = _k.NoseZ - 6f * s;
+        float a = _k.BarrelRear, b = _k.NoseZ - s;
         int middle = Mathf.Max(1, Mathf.CeilToInt((b - a) / (_far ? 12f : 4f)));
         for (int i = 1; i < middle; i++) Add(Mathf.Lerp(a, b, i / (float)middle));
         zs.AddRange(edges);
@@ -339,7 +361,7 @@ public sealed partial class FleetMeshBuilder
         float s = _k.NoseScale;
         foreach (int sg in new[] { 1, -1 })
         {
-            var p = _k.RealOut(_k.Z(2.35f * s), sg * 1.72f);
+            var p = _k.RealOut(_k.Z(1.25f * _k.Nose.Panes[4].X * s), sg * 1.72f);
             m.Tube(p, p + new Vector3(sg * 0.09f, -0.02f, 0f), 0.012f, 0.012f, 6, Steel, Airframe.Metal);
             m.Tube(p + new Vector3(sg * 0.09f, -0.02f, -0.03f), p + new Vector3(sg * 0.09f, -0.02f, 0.18f), 0.012f, 0.008f, 6, Steel, Airframe.Bright);
         }
@@ -558,8 +580,8 @@ public sealed partial class FleetMeshBuilder
             }
         }
         // the duct, the fan's back wall
-        m.Lathe(at, back, [(0.16f * l, 0.88f * r), (0.09f * l, 0.87f * r), (0.05f * l, 0.855f * r)], Sides, Duct, Airframe.Dark);
-        m.Disc(at + back * (0.13f * l), Vector3.Back, 0.9f * r, _far ? 14 : 24, Dark, Airframe.Dark);
+        m.Lathe(at, back, [(FanBack * l + 0.05f * l, 0.88f * r), (FanBack * l, 0.885f * r), (0.12f * l, 0.87f * r), (0.05f * l, 0.855f * r)], Sides, Duct * 0.45f, Airframe.Dark);
+        m.Disc(at + back * ((FanBack + 0.04f) * l), Vector3.Back, 0.9f * r, _far ? 14 : 24, Dark, Airframe.Dark);
         // the cold air's nozzle, the hot part in it, its plug
         m.Lathe(at, back, [(0.80f * l, 0.775f * r), (0.795f * l, 0.755f * r), (0.72f * l, 0.79f * r)], Sides, Duct, Airframe.Metal);
         m.Disc(at + back * (0.735f * l), back, 0.8f * r, _far ? 14 : 24, Dark, Airframe.Dark);
@@ -609,11 +631,14 @@ public sealed partial class FleetMeshBuilder
         }, i => new Vector3(at.X, at.Y, Mathf.Lerp(front, rear, 0.5f)), _body, Airframe.Paint);
     }
 
+    /// <summary>How far behind the lip the fan turns, a share of the cowl: well in, so that the mouth is a dark hole.</summary>
+    private const float FanBack = 0.21f;
+
     /// <summary>The fan and its spinner, in the duct.</summary>
     private void RealFanFace(AirframeMesh m, TypeEngine e, int sg)
     {
         var (at, r) = EngineAt(e, sg);
-        var hub = at with { Z = at.Z - 0.09f * e.Length };
+        var hub = at with { Z = at.Z - FanBack * e.Length };
         m.Lathe(hub, Vector3.Back, [(-0.02f * r, 0.865f * r), (0.02f * r, 0.55f * r), (0.04f * r, 0.2f * r)], Sides, Duct, Airframe.Blade, 0f);
         m.Lathe(hub, Vector3.Back, [(0f, 0.27f * r), (0.12f * r, 0.235f * r), (0.25f * r, 0.17f * r), (0.36f * r, 0.085f * r), (0.41f * r, 0.03f * r), (0.415f * r, 0f)], _far ? 8 : 24, new Color(0.24f, 0.25f, 0.27f), Airframe.Spinner, 0.415f * r);
     }
@@ -666,7 +691,7 @@ public sealed partial class FleetMeshBuilder
     private Piece RealFan(string name, TypeEngine e, int sg)
     {
         var (at, _) = EngineAt(e, sg);
-        var hub = at with { Z = at.Z - (_t.Propellers ? 0f : 0.09f * e.Length) };
+        var hub = at with { Z = at.Z - (_t.Propellers ? 0f : FanBack * e.Length) };
         var m = At(hub);
         if (_t.Propellers) Propeller(m, e, sg);
         else RealFanFace(m, e, sg);
