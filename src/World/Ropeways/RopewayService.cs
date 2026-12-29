@@ -141,6 +141,7 @@ public partial class RopewayService : Node
         double bestD = BoardReach * BoardReach;
         foreach (var line in Near(e, n))
         {
+            if (line.Goods) continue;
             double d = (line.E[0] - e) * (line.E[0] - e) + (line.N[0] - n) * (line.N[0] - n);
             if (d < bestD) { bestD = d; best = line; }
         }

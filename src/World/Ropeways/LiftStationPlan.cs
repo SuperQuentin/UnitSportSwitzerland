@@ -115,6 +115,8 @@ public sealed class LiftStationPlan
 {
     /// <summary>Between two seats, m: the bench's places as the riders are drawn.</summary>
     public const float SeatPitch = 0.6f;
+    /// <summary>A cabin station's floor above its ground, m.</summary>
+    public const float CabinFloor = 0.2f;
     /// <summary>A person's half width, m: how far from a passing carrier one stands.</summary>
     private const float Body = 0.45f;
 
@@ -127,7 +129,7 @@ public sealed class LiftStationPlan
     public float Floor { get; }
     /// <summary>The cable above the ground at the end, m.</summary>
     public float Cable { get; }
-    /// <summary>The station's ground, m above sea level. A drag lift's cable says nothing sure of it: ask the terrain there.</summary>
+    /// <summary>The station's ground, m above sea level. From the map's cable where the ground is not known (<see cref="RopewayLine.Grounded"/>).</summary>
     public float GroundAlt { get; }
 
     /// <summary>What a carrier sweeps to either side of its way, m.</summary>
@@ -190,14 +192,8 @@ public sealed class LiftStationPlan
         };
 
         // ---- heights: a rider's feet hang 0.5 m below the seat; a cabin's floor is level with the station's
-        Floor = cabin ? 0.2f : 0f;
-        Cable = line.Kind switch
-        {
-            RopewayKind.Chair => line.Hang + 0.5f,
-            RopewayKind.TBar => 4f,
-            RopewayKind.RopeTow => 1f,
-            _ => line.Hang + Floor,
-        };
+        Floor = cabin ? CabinFloor : 0f;
+        Cable = line.StationCable;
         GroundAlt = line.At(top ? length : 0).Alt - Cable;
 
         // ---- the carriers

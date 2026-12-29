@@ -299,7 +299,11 @@ public static class RopewayStage
     /// Where the ground is read at an end, metres up the line and to the right of it: under its platform (<c>LiftStationPlan</c>).
     /// The platform stands on the highest of them, for no ground is dug away in the game: lower ground is met by its foot.
     /// </summary>
-    private static readonly (double Up, double Right)[] Probes = [(0, 0), (5, 0), (-5, 0), (0, 5), (0, -6), (5, 5), (5, -6), (-5, 5), (-5, -6)];
+    private static (double Up, double Right)[] Probes(Line line)
+    {
+        double along = TypeOf(line) is "gondola" or "mixed_lift" ? 9 : 5;
+        return [(0, 0), (along, 0), (-along, 0), (0, 5), (0, -6), (along, 5), (along, -6), (-along, 5), (-along, -6)];
+    }
 
     private static void Ground(List<Line> lines, string? cache)
     {
@@ -317,7 +321,7 @@ public static class RopewayStage
             var (de, dn) = line.Way(end);
             return (at.E + de * p.Up + dn * p.Right, at.N + dn * p.Up - de * p.Right);
         }
-        var asked = (from line in lines from end in new[] { 0, 1 } from p in Probes select Probe(line, end, p)).Where(p => !known.ContainsKey(Key(p.E, p.N))).ToList();
+        var asked = (from line in lines from end in new[] { 0, 1 } from p in Probes(line) select Probe(line, end, p)).Where(p => !known.ContainsKey(Key(p.E, p.N))).ToList();
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         foreach (var some in asked.Chunk(400))
         {
@@ -334,7 +338,7 @@ public static class RopewayStage
         foreach (var line in lines)
             for (int end = 0; end < 2; end++)
             {
-                var heights = Probes.Select(p => Probe(line, end, p)).Select(p => known.GetValueOrDefault(Key(p.E, p.N), double.NaN)).ToArray();
+                var heights = Probes(line).Select(p => Probe(line, end, p)).Select(p => known.GetValueOrDefault(Key(p.E, p.N), double.NaN)).ToArray();
                 line.Ends[end].Ground = heights.Max();
                 line.Ends[end].Fall = heights.Max() - heights.Min();
             }

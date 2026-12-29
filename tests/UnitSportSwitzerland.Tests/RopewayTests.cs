@@ -44,9 +44,30 @@ public class RopewayTests
         Assert.Equal(0, line.N[0]);
         var (_, n, alt, de, dn) = line.At(250);
         Assert.Equal(250, n, 3);
-        Assert.Equal(1525f, alt, 1);
+        // a quarter of the way up a straight cable, less what the station's level stretch and the cable's own weight take
+        Assert.InRange(alt, 1525f - 7 - 0.03f * 1000, 1525f - 7);
         Assert.Equal(0f, de, 4);
         Assert.Equal(1f, dn, 4);
+    }
+
+    [Fact]
+    public void The_cable_is_level_in_the_stations_and_hangs_between_its_pylons()
+    {
+        var line = new RopewayLine(RopewayKind.Gondola, [0, 0, 0], [0, 400, 1000], [1000, 1100, 1300]);
+        for (float s = 0; s <= line.Level; s += 0.5f)
+        {
+            Assert.Equal(1000f, line.At(s).Alt, 3);
+            Assert.Equal(1300f, line.At(line.Length - s).Alt, 3);
+        }
+        Assert.Equal(1100f, line.At(400).Alt, 2);     // over the pylon, where the map has it
+        Assert.InRange(line.At(700).Alt, 1200 - 0.03f * 600, 1199);
+        float last = 1000;
+        for (float s = 0; s < 1000; s += 0.5f)
+        {
+            float now = line.At(s).Alt;
+            Assert.InRange(Math.Abs(now - last), 0, 0.5f);
+            last = now;
+        }
     }
 
     [Fact]
@@ -124,20 +145,50 @@ public class RopewayTests
         Assert.Contains(lines, l => l.Name == "Médran 4");
     }
 
+    /// <summary>Betten and Bettmeralp's lifts, where the main story sends people (#2659): the map's ends, bottom first.</summary>
+    private static readonly (double E0, double N0, double E1, double N1, RopewayKind Kind)[] Story =
+    [
+        (2649120, 1135760, 2647654, 1137394, RopewayKind.CableCar),
+        (2649099, 1135753, 2648434, 1136161, RopewayKind.CableCar),
+        (2648416, 1136188, 2647641, 1137387, RopewayKind.CableCar),
+        (2648129, 1138069, 2649096, 1140089, RopewayKind.Gondola),
+    ];
+
     [Fact]
     public void The_storys_lifts_are_known_on_a_map_without_the_file()
     {
-        RopewayJoin.Piece Line(RopewayInfo k) => new(RopewayKind.Gondola, [k.E0 + 5, k.N0, 830, k.E1, k.N1 - 5, 1950]);
-        var pieces = KnownLifts.All.Select(Line).ToArray();
+        var pieces = Story.Select(s => P(RopewayKind.Gondola, s.E0, s.N0, 830, s.E1, s.N1, 1950)).ToArray();
         var lines = RopewayJoin.Join(pieces, info: KnownLifts.With(null));
-        Assert.Equal(KnownLifts.All.Select(k => k.Name).Order(), lines.Select(l => l.Name).Order());
-        Assert.Equal(3, lines.Count(l => l.Kind == RopewayKind.CableCar));
+        Assert.Equal(4, lines.Count);
+        foreach (var (line, story) in lines.OrderBy(l => l.E[0]).Zip(Story.OrderBy(s => s.E0)))
+        {
+            Assert.Equal(story.Kind, line.Kind);
+            Assert.NotEmpty(line.Name);
+            Assert.True(line.Grounded(false) && line.Grounded(true), $"{line.Name}: its ground");
+        }
+    }
 
-        // the map's own goes first, and is not doubled
-        var own = KnownLifts.All[0] with { E0 = KnownLifts.All[0].E0 + 3, Name = "the map's", Minutes = 9 };
-        var both = KnownLifts.With(new RopewayInfoIndex { Ropeways = [own, new RopewayInfo(0, 0, 0, 800, "gondola", 2, 6, null, "another")] });
-        Assert.Equal(KnownLifts.All.Length + 1, both.Ropeways.Count);
-        Assert.Equal("the map's", RopewayJoin.Join(pieces[..1], info: both).Single().Name);
+    [Fact]
+    public void A_maps_own_lift_is_added_when_it_is_not_known()
+    {
+        var first = KnownLifts.All[0];
+        var both = KnownLifts.With(new RopewayInfoIndex
+        {
+            Ropeways = [first with { E0 = first.E0 + 3, Name = "the map's" }, new RopewayInfo(0, 0, 0, 800, "gondola", 2, 6, null, "another")],
+        });
+        Assert.Equal(KnownLifts.All.Count + 1, both.Ropeways.Count);
+        Assert.Equal("another", both.Ropeways[^1].Name);
+    }
+
+    [Fact]
+    public void Every_known_lift_has_ground_under_it_and_only_cabins_have_halls()
+    {
+        Assert.InRange(KnownLifts.All.Count, 1200, 2000);
+        foreach (var lift in KnownLifts.All)
+        {
+            Assert.True(lift is { Ground0: > 150 and < 4000, Ground1: > 150 and < 4000 }, lift.Name);
+            if (lift.Closed0 == true || lift.Closed1 == true) Assert.Contains(lift.Type, new[] { "cable_car", "gondola", "mixed_lift" });
+        }
     }
 
     [Fact]

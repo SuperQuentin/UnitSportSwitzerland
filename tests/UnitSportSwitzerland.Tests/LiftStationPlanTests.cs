@@ -202,4 +202,27 @@ public class LiftStationPlanTests
         line.Apply(new RopewayInfo(0, 0, 0, 0, "chair_lift", 0, 6, true, ""));
         Assert.Equal(6, LiftStationPlan.Of(line, false).Gates.Count);
     }
+
+    [Fact]
+    public void The_cable_comes_down_to_the_ground_its_station_stands_on()
+    {
+        // drawn top first and 8 m above the ground at both ends, with a bend 10 m from the bottom one
+        var line = new RopewayLine(RopewayKind.Gondola, [0, 0, 0, 0], [1000, 500, 10, 0], [1408, 1300, 1010, 1008]);
+        line.Apply(new RopewayInfo(0, 1000, 0, 0, "gondola", 0, 8, null, "") { Ground0 = 1400, Ground1 = 1000, Closed0 = true });
+        var bottom = LiftStationPlan.Of(line, false);
+        Assert.Equal(1000, bottom.GroundAlt, 2);
+        Assert.Equal(1400, LiftStationPlan.Of(line, true).GroundAlt, 2);
+        Assert.Equal(1010 - 1008 + line.Alt[0], line.Alt[1], 2);
+        Assert.Equal(1300, line.Alt[2]);
+        Assert.True(line.Closed(true));
+        Assert.False(line.Closed(false));
+    }
+
+    [Fact]
+    public void A_lift_no_data_tells_of_keeps_the_maps_cable()
+    {
+        var line = Line(RopewayKind.Chair, 1200, 4);
+        Assert.False(line.Grounded(false));
+        Assert.Equal(1000, line.Alt[0]);
+    }
 }
