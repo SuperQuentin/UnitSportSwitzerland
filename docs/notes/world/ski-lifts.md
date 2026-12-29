@@ -122,6 +122,9 @@
   - **The data's own building** at an open station goes as its leaf is read (`LiftLeaves`), if no longer than 34 m: a restaurant the
     lift is built onto stays.
   - A ropeway for goods (`RopewayLine.Goods`: a rope tow OSM does not know) has cables and pylons, no carriers and no stations.
+- **To look at any type without the real map (#3435)**: the test world "Ski area" (`--world fixture --chunks fixture:lifts`,
+  `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, two of them with a walled building over
+  the bottom station (closed halls). A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
 - **Checks**: `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
   once, up 51 m in 104 s, set down on skis, RESULT ok. On the chairlift
   (`--at 2584724,1105182`, 1390 m, about 5 min) the ride and camera are shown by `--midshot`.
