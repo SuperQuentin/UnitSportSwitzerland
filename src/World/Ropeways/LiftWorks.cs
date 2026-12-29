@@ -459,17 +459,18 @@ public partial class LiftWorks : Node3D, IOriginContainer
     /// <summary>A piece's parts and their meshes.</summary>
     private sealed record Drawn(List<LiftPart> Parts) : IDisposable
     {
-        public ArrayMesh? Mesh, Room, Panes, Detail, Wheel;
+        public ArrayMesh? Mesh, Room, Panes, Lamps, Detail, Wheel;
 
         /// <summary>Any thread.</summary>
         public static Drawn Of(List<LiftPart> parts, float wheel)
         {
-            static bool Thin(LiftPart p) => p.Surface != LiftSurface.Glass && (p.Shape == LiftShape.Tube ? Math.Max(p.Size.X, p.Size.Z) < 0.045f : p.Size[(int)p.Size.MinAxisIndex()] < 0.06f && p.Surface is LiftSurface.Grating or LiftSurface.Rubber);
+            static bool Thin(LiftPart p) => p.Surface is not (LiftSurface.Glass or LiftSurface.Lamp) && (p.Shape == LiftShape.Tube ? Math.Max(p.Size.X, p.Size.Z) < 0.045f : p.Size[(int)p.Size.MinAxisIndex()] < 0.06f && p.Surface is LiftSurface.Grating or LiftSurface.Rubber);
             return new Drawn(parts)
             {
-                Mesh = LiftMesh.Build(parts.Where(p => p.Finish == LiftFinish.None && !Thin(p) && p.Surface != LiftSurface.Glass)),
+                Mesh = LiftMesh.Build(parts.Where(p => p.Finish == LiftFinish.None && !Thin(p) && p.Surface is not (LiftSurface.Glass or LiftSurface.Lamp))),
                 Room = LiftMesh.Build(parts.Where(p => p.Finish != LiftFinish.None)),
                 Panes = LiftMesh.Build(parts.Where(p => p.Surface == LiftSurface.Glass)),
+                Lamps = LiftMesh.Build(parts.Where(p => p.Surface == LiftSurface.Lamp)),
                 Detail = LiftMesh.Build(parts.Where(p => p.Finish == LiftFinish.None && Thin(p))),
                 Wheel = wheel > 0 ? LiftMesh.Build(LiftStationParts.Wheel(wheel)) : null,
             };
@@ -481,6 +482,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
             Mesh?.Dispose();
             Room?.Dispose();
             Panes?.Dispose();
+            Lamps?.Dispose();
             Detail?.Dispose();
             Wheel?.Dispose();
         }
@@ -490,6 +492,12 @@ public partial class LiftWorks : Node3D, IOriginContainer
     {
         AlbedoColor = new Color(0.10f, 0.14f, 0.17f, 0.35f), Roughness = 0.08f, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
     }));
+
+    /// <summary>A hall's lamps are on day and night: their own colour whatever light falls on them (the Ropeway role shows a lamp dark by day). They light nothing.</summary>
+    private static readonly Lazy<StandardMaterial3D> Lit = new(() => new StandardMaterial3D
+    {
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
+    });
 
     private static IEnumerable<MeshInstance3D> Meshes(Drawn drawn, Material material, float far)
     {
@@ -501,6 +509,8 @@ public partial class LiftWorks : Node3D, IOriginContainer
             yield return new MeshInstance3D { Name = "Glass", Mesh = panes, MaterialOverride = Glass.Value, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             if (far > 0) yield return new MeshInstance3D { Name = "GlassFar", Mesh = panes, MaterialOverride = material, VisibilityRangeBegin = DetailM, VisibilityRangeEnd = far, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         }
+        if (drawn.Lamps is { } lamps)
+            yield return new MeshInstance3D { Name = "Lamps", Mesh = lamps, MaterialOverride = Lit.Value, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         if (drawn.Detail is { } thin)
             yield return new MeshInstance3D { Name = "Detail", Mesh = thin, MaterialOverride = material, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }

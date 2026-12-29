@@ -31,6 +31,8 @@ public class FixtureLiftsTests
         Assert.Contains(All, k => k.Type == "cable_car" && k.Hall != null);
         Assert.Contains(All, k => k.Type == "cable_car" && k.Seats <= RopewayLine.SmallSeats && k.Hall != null);
         Assert.Contains(All, k => k.Type == "gondola" && k.Hall != null);
+        Assert.Contains(All, k => k.Type == "chair_lift" && k.Hall != null);
+        Assert.Contains(All, k => k.Passage > 0);
         Assert.Contains(All, k => k.Middle);
     }
 

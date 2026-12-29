@@ -12,6 +12,9 @@
   --osm <switzerland.osm.pbf> --tlm <swisstlm3d.gpkg> [--survey ropeways.csv] [--ground-cache heights.tsv]` (`RopewayStage`).
   - The lines are swissTLM3D's `Luftseilbahn`, `Gondelbahn`, `Sesselbahn` and `Skilift`; their ends are the game's own, so
     `RopewayInfoIndex.Match` finds each again. **`Transportseil` (1,076) carries goods**: not in the file.
+  - **Two lifts that end in one place** (a second section going on from the first, or two side by side): the map often ends both within 1-3 m of
+    each other, and cabins and halls would run into each other. `Fit` ends both a little earlier (`Back0/1`, 0.5 m steps, at most 12 m a pass,
+    the least that sets the halls apart); where nothing does, the smaller lift goes open. Checked: 11 pairs, no overlap left, one open (Globi).
   - **The map's line is the middle of the lift** (`world/ski-lifts`): `End` and `P` are the map's, `Foot` is the way-up cable's end, where a
     station's frame has its origin (`Seen`, `Probe`, `Laid`), `Beside` how far apart the two are, `Side` as `RopewayLine.Side`.
   - From OSM (both ends within 60 m, or several aerialways in a row): kind, minutes, seats, detachable, name, `capacity`,

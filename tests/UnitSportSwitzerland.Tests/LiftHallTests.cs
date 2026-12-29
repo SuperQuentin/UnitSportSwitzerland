@@ -92,6 +92,35 @@ public class LiftHallTests
         Assert.True(seen.Contains(Cell(plan.Booth.Door.Right, plan.Booth.Door.Up)), $"no way to the control cabin: {at}");
     }
 
+    /// <summary>Where people get on or off, a post stands at least 1.2 m from the cabin's side: the portal's and the hall's own columns.</summary>
+    private static void PostsLeaveRoom(LiftStationPlan plan, string what)
+    {
+        var hall = plan.Hall!;
+        var berths = plan.Loading.Concat(plan.Unloading).ToList();
+        foreach (float track in berths.Select(b => b.Carrier.Right).Distinct())
+            foreach (bool right in new[] { false, true })
+            {
+                if (!berths.Exists(b => b.Carrier.Right == track && b.Stand.Right > track == right && Math.Abs(b.Stand.Right - track) > plan.HalfWidth * 0.8f)) continue;
+                var posts = new List<float> { right ? hall.Inside.Right1 - LiftHall.ColumnDeep : hall.Inside.Right0 + LiftHall.ColumnDeep };
+                if (plan.Line.Shuttle) posts.AddRange(new[] { plan.Portal.X0 + LiftStationPlan.PostHalf, plan.Portal.X1 - LiftStationPlan.PostHalf });
+                foreach (float post in posts.Where(p => p > track == right))
+                    Assert.True(Math.Abs(post - track) - plan.HalfWidth >= LiftStationPlan.FreeBeside - 0.01f, $"{what}: {Math.Abs(post - track) - plan.HalfWidth:0.00} m beside the cabin");
+            }
+    }
+
+    [Theory, MemberData(nameof(Halls))]
+    public void Its_posts_leave_room_beside_the_cabins(string type, int seats, bool top, float wide, float deep, float slope)
+    {
+        _ = slope;
+        PostsLeaveRoom(Plan(type, seats, top, wide, deep), type);
+        var one = new RopewayLine(RopewayKind.Gondola, [2600000, 2600000], [1130000, 1130900], [1500, 1700]);
+        foreach (int track in new[] { 0, 1 })
+        {
+            one.Apply(new RopewayInfo(2600000, 1130000, 2600000, 1130900, "cable_car", 0, 60, null, "") { Ground0 = 1494, Ground1 = 1694, Closed0 = true, Closed1 = true, Only = track, Hall0 = [-22, -16, 14, 12], Hall1 = [-22, -12, 14, 16] });
+            PostsLeaveRoom(new LiftStationPlan(one, top), $"one track, {track}");
+        }
+    }
+
     [Theory, MemberData(nameof(Halls))]
     public void ItsRoomIsClosedButForItsOpenings(string type, int seats, bool top, float wide, float deep, float slope)
     {

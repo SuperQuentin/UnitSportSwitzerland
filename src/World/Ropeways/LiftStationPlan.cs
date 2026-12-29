@@ -476,6 +476,9 @@ public sealed class LiftStationPlan
         return walks;
     }
 
+    /// <summary>What stays free between a cabin's side and a post's face where people get on, m (R6), and from there to the post's middle.</summary>
+    public const float FreeBeside = 1.2f, PostHalf = 0.33f, Passing = FreeBeside + PostHalf;
+
     /// <summary>A cable car's portal over both tracks: its columns stand at these two places across the line and these two along it.</summary>
     public (float X0, float X1, float Back, float Front) Portal
     {
@@ -486,7 +489,8 @@ public sealed class LiftStationPlan
             // with no room outside the tracks nor behind them it stands close beside the cabins, on the line's side
             if (Line.Island) return (-side - half - 0.6f, half + 0.6f, on * 0.5f, on * 4.5f);
             // nor before the platform's outer side where the people of the one cabin come from
-            if (Line.Only != null) return (-side - half - 0.6f, half + 0.6f, on * 2.9f, on * 6f);
+            // (on their own side it stands off the cabin by a person's room)
+            if (Line.Only is { } track) return (-side - half - (track == 1 ? Passing : 0.6f), half + (track == 0 ? Passing : 0.6f), on * 2.9f, on * 6f);
             return (-side - half - 2.6f, half + 2.6f, past * 4.6f, on * 1.8f);
         }
     }
