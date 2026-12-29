@@ -161,11 +161,18 @@ public partial class AirPassengers
                 return DecideToDestination(peer, r);
             case PassengerAsk.NoGround:
                 return DecideNoGround(peer);
+            case PassengerAsk.Landed:
+                // there: what is held comes back now, not when the wait is over
+                string landed = KeyOf(peer);
+                _leftFrom.Remove(landed);
+                _sent.Remove(landed);
+                return PassengerAnswer.Ok;
             case PassengerAsk.GiveUp:
                 r.EndJourney();
                 return PassengerAnswer.Ok;
             case PassengerAsk.Down:
-                foreach (var h in r.Held) PassengerRules.Returns(h, PassengerPlace.Unknown, "", dead: true, r.Travels);
+                // (once their body is seen to lie there, <see cref="Fell"/>: it may come after the word)
+                _fell[KeyOf(peer)] = GameClock.Now;
                 return PassengerAnswer.Ok;
             default:
                 return PassengerAnswer.NoFlight;
@@ -245,6 +252,7 @@ public partial class AirPassengers
         if ((_wait -= delta) > 0) return;
         _wait = StepSeconds;
         double real = GameClock.Now;
+        _here.Clear();
         if (_transit == null && (_transit = TransitService.Instance) != null) _transit.Reserved = Reserved;
         foreach (var p in _players())
         {
@@ -252,9 +260,11 @@ public partial class AirPassengers
             Seats(p);
             long peer = PeerOf(p);
             string id = KeyOf(peer);
+            _here.Add(id);
             var at = PassengerPlaces.Of(p);
             Fly(p, peer, id, at, real);
-            if (!_records.TryGetValue(id, out var r) || r.Empty) continue;
+            if (!_records.TryGetValue(id, out var r) || r.Empty) { _fell.Remove(id); continue; }
+            Fell(id, r, p, real);
             // (told to go to a gate and not there yet: where they are says nothing)
             bool sent = SentAway(id, r, at, real);
             if (!sent) Arrival(peer, id, r, at, real);
@@ -272,6 +282,31 @@ public partial class AirPassengers
                 }
             }
             if (r.Held.Count > 0 && r.Step != PassengerStep.Flying && !sent) Return(peer, id, r, at, real);
+        }
+        // the bag of who has left the game goes off the belt, and on it again when they are back in the hall (#3226)
+        if (_belts.Count > 0 && _belts.RemoveAll(b => !_here.Any(id => _records.TryGetValue(id, out var r) && r.Held.Exists(h => h.Token == b.Token))) > 0) TellBelts();
+    }
+
+    /// <summary>Who is in the game, at the last step.</summary>
+    private readonly HashSet<string> _here = new(StringComparer.Ordinal);
+    /// <summary>Who said they were knocked out, and when.</summary>
+    private readonly Dictionary<string, double> _fell = new(StringComparer.Ordinal);
+    /// <summary>So long a knock-out may take to be seen here after it was said, s.</summary>
+    private const double FellSeconds = 5;
+
+    /// <summary>Knocked out: what is held for them comes back. Their game says so, but only a body that lies there counts, or anybody could have a weapon back airside.</summary>
+    private void Fell(string id, PassengerRecord r, FootPlayer p, double now)
+    {
+        if (!_fell.TryGetValue(id, out double said)) return;
+        if (p.Down == 1)
+        {
+            foreach (var h in r.Held) PassengerRules.Returns(h, PassengerPlace.Unknown, "", dead: true, r.Travels);
+            _fell.Remove(id);
+        }
+        else if (now - said > FellSeconds)
+        {
+            GD.Print($"[passenger] {id}: said to be knocked out, but stands; nothing given back");
+            _fell.Remove(id);
         }
     }
 

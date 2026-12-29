@@ -85,7 +85,7 @@ public static class RegionalLooks
         var look = PickBuilt(canton, altitude, place, b, pitched, seed, out village, engadin, tile, index);
         // an old look on a building of no exact year: its period may say it is newer (#2775)
         if (look == RegionalLook.None || b.YearBuilt != 0 || tile?.Periods == null || index < 0) return look;
-        ushort year = BuildingAges.YearOf(tile, index, look);
+        ushort year = BuildingAges.YearOf(tile, index, look, place);
         return year == 0 ? look : PickBuilt(canton, altitude, place, BuildingAges.Built(b, year), pitched, seed, out village, engadin, tile, index);
     }
 

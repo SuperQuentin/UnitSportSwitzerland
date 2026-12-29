@@ -196,8 +196,12 @@ public sealed class ServicePlan
             for (; t <= end; t += 1)
             {
                 if (run.At(t) is not { } a || o.At(t) is not { } b) continue;
-                if (Idle(a.Pose.At, b.Pose.At, reach, both) is > 0 and var idle) { for (; idle > 1; idle--) t += 1; continue; }
+                // (the last of them is looked at: they may meet before it is over)
+                if (Idle(a.Pose.At, b.Pose.At, reach, both) is > 1 and var idle) { for (; idle > 2; idle--) t += 1; continue; }
                 if (Box(z, a.Pose).Touches(Box(other, b.Pose), 0.2f)) return false;
+                // near each other, between the seconds too: two that cross do metres in one (#3275)
+                for (double part = t + 0.25; part < t + 1; part += 0.25)
+                    if (run.At(part) is { } c && o.At(part) is { } d && Box(z, c.Pose).Touches(Box(other, d.Pose), 0.2f)) return false;
             }
         }
         return true;

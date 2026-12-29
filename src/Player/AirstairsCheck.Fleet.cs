@@ -116,18 +116,18 @@ public partial class AirstairsCheck
         bool inside = up1 && await WalkTo(me, () => Cabin(0.9f, z0), 15) && await WalkTo(me, () => Cabin(0f, z0), 10);
         var at = Here();
         Expect(inside && me.Aboard && me.DeckOn == "v:" + name && Mathf.Abs(at.Y - cabin.Floor) < 0.3f, $"{t.Code}: up the stairs and in by the front door (at {at.X:F2}, {at.Y - cabin.Floor:F2} over the floor, {at.Z:F2})");
-        await Shot(t.Code + "-cabin", Cabin(0f, cabin.FirstRow + 1.2f, 1.65f), Cabin(0f, cabin.RowZ(cabin.Rows - 1), 1.0f));
+        await Shot(t.Code + "-cabin", Cabin(cabin.AisleX, cabin.FirstRow + 1.2f, 1.65f), Cabin(cabin.AisleX, cabin.RowZ(cabin.Rows - 1), 1.0f));
 
-        bool aisle = await WalkTo(me, () => Cabin(0f, cabin.RowZ(cabin.Rows / 2) - 0.1f), 30);
+        bool aisle = await WalkTo(me, () => Cabin(cabin.AisleX, cabin.FirstRow + 0.6f), 10) && await WalkTo(me, () => Cabin(cabin.AisleX, cabin.RowZ(cabin.Rows / 2) - 0.1f), 30);
         at = Here();
         Expect(aisle && Mathf.Abs(at.Y - cabin.Floor) < 0.3f, $"{t.Code}: down the aisle to row {cabin.Rows / 2 + 1} of {cabin.Rows} (at {at.Z:F2})");
         bool sat = me.TryInteract() && await Until(() => me.SeatIndex > 1, 5);
         Expect(sat, $"{t.Code}: E sat in a seat ({me.SeatIndex})");
-        await Shot(t.Code + "-seat", Cabin(0f, cabin.RowZ(cabin.Rows / 2) + 1.6f, 1.6f), Cabin(0.4f, cabin.RowZ(cabin.Rows / 2) - 0.3f, 0.8f));
+        await Shot(t.Code + "-seat", Cabin(cabin.AisleX, cabin.RowZ(cabin.Rows / 2) + 1.6f, 1.6f), Cabin(0.4f, cabin.RowZ(cabin.Rows / 2) - 0.3f, 0.8f));
         await Seconds(1);
         Expect(sat && me.TryInteract() && await Until(() => me.Aboard && me.SeatIndex == 0 && me.Ride == RideKind.OnFoot, 5), $"{t.Code}: E stood up into the aisle");
 
-        bool back = await WalkTo(me, () => Cabin(0f, z2), 40) && await WalkTo(me, () => Cabin(0.9f, z2), 10) && await WalkTo(me, () => r * new Vector3(0, 0, -3f), 15);
+        bool back = await WalkTo(me, () => Cabin(cabin.AisleX, cabin.RowZ(cabin.Rows - 1) - 0.8f), 40) && await WalkTo(me, () => Cabin(0f, z2), 10) && await WalkTo(me, () => Cabin(0.9f, z2), 10) && await WalkTo(me, () => r * new Vector3(0, 0, -3f), 15);
         bool down = back && await WalkTo(me, () => r * new Vector3(0, 0, 6.5f), 20);
         Expect(down && !me.Aboard && me.GlobalPosition.Y - rear.GlobalPosition.Y < 0.3f, $"{t.Code}: out by the rear door and down (last at {Here().X:F2}, {Here().Y:F2}, {Here().Z:F2})");
         me.WalkControls = null;
