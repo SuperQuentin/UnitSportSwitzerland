@@ -59,9 +59,11 @@ public sealed class HeadlessApproachTests
 
     /// <summary>
     /// A lit crossroads; with <paramref name="walled"/>, the south street runs between two buildings standing on its kerbs right up
-    /// to the main road, so its approach has no clear ground for a pole on either side or round them.
+    /// to the main road, so its approach has no clear ground for a pole on either side or round them; the walls
+    /// start <paramref name="wallFrom"/> m north of the tile's origin (440: 60 m back from the main road's centre, past any spot a
+    /// pole or mast arm is looked for).
     /// </summary>
-    private static RoadDesign Crossroads(bool walled) => new()
+    private static RoadDesign Crossroads(bool walled, int wallFrom = 440) => new()
     {
         Name = "headless-approach",
         Area = new DesignArea { Origin = new(2930000, 1330000), TilesE = 1, TilesN = 1 },
@@ -74,8 +76,8 @@ public sealed class HeadlessApproachTests
         ],
         Signals = [new DesignSignal { Id = "L", At = new(500, 500) }],
         Buildings = walled
-            ? [new DesignBuilding { Id = "SE", Min = new(501, 440), Max = new(530, 495), Height = 15 },
-               new DesignBuilding { Id = "SW", Min = new(470, 440), Max = new(499, 495), Height = 15 }]
+            ? [new DesignBuilding { Id = "SE", Min = new(501, wallFrom), Max = new(530, 495), Height = 15 },
+               new DesignBuilding { Id = "SW", Min = new(470, wallFrom), Max = new(499, 495), Height = 15 }]
             : [],
     };
 
@@ -120,5 +122,24 @@ public sealed class HeadlessApproachTests
         var (n, headless) = Count(Assert.Single(build.RoadTiles));
         Assert.Equal(4, n);
         Assert.Equal(headless.Count, build.Stats.Network.LayoutWrite.ApproachesHeadless);
+    }
+
+    /// <summary>
+    /// Walls only near the main road (#3395): no spot near the line is clear, but the kerb is further back, so the approach's heads
+    /// hang on a mast arm from there, over its lane, facing its drivers, and nothing is left headless.
+    /// </summary>
+    [Fact]
+    public void An_approach_walled_only_near_its_line_gets_a_mast_arm_from_further_back()
+    {
+        var build = DesignBuild.Run(Crossroads(walled: true, wallFrom: 480));
+        var tile = Assert.Single(build.RoadTiles);
+        var (n, headless) = Count(tile);
+        Assert.Equal(4, n);
+        Assert.Empty(headless);
+        var stats = build.Stats.Network.LayoutWrite;
+        Assert.Equal(0, stats.ApproachesHeadless);
+        Assert.Equal(1, stats.MainHeadsMastArm);
+        var mast = Assert.Single(tile.Signals.SelectMany(x => x.Overheads), o => o.Kind == OverheadKind.Arm);
+        Assert.NotEmpty(mast.Heads);
     }
 }

@@ -16,6 +16,20 @@ using UnitSport.Tools.RoadGen.Network;
 public static partial class TileRewriter
 {
     /// <summary>
+    /// A point of the plane as a place to look up on a map, for the log lines (#3415): LV95 metres and latitude and longitude in
+    /// Switzerland, else latitude and longitude alone. On a cube frame the plane turns against LV95 (about 1 degree at Geneva), so
+    /// its own coordinates read as LV95 offsets would be up to 40 m off.
+    /// </summary>
+    internal static string PlaceAt(Vec2 p)
+    {
+        if (Plane.Units is not FrameUnits fu) return FormattableString.Invariant($"LV95 {p.X:F0},{p.Y:F0}");
+        var (lat, lon) = fu.Frame.Plane.FromPlane(p.X, p.Y);
+        if (lat is < 45.8 or > 47.9 || lon is < 5.9 or > 10.6) return FormattableString.Invariant($"{lat:F6},{lon:F6}");
+        var (e, n) = SwissGeodesy.ToLv95(lat, lon);
+        return FormattableString.Invariant($"LV95 {e:F0},{n:F0} ({lat:F6},{lon:F6})");
+    }
+
+    /// <summary>
     /// The street's sides at an arm's junction end, as a driver arriving sees them (left, right): its first piece's, the drawing's
     /// right being the driver's where the junction is at the link's last point.
     /// </summary>
@@ -354,6 +368,9 @@ public static partial class TileRewriter
         var gantryList = new List<SignGantry>();
         var records = new List<(int Arm, Vec2 At, double Stop)>();
         var blockedBy = new Dictionary<int, string>();   // (#3395) what kept each approach's main pole off every spot it tried
+        // (#3395) an approach whose car heads went on a fallback: the line names it and what kept its main pole off the kerb
+        void Fallback(int arm, string what) => Console.Error.WriteLine(FormattableString.Invariant(
+            $"  [info] lights (#3395): node {jp.Node} at {PlaceAt(jp.Centre)}: approach {arm}'s car heads on {what} ({blockedBy.GetValueOrDefault(arm, "no spot tried")} blocked its main pole)"));
         for (int k = 0; k < arms.Count; k++)
         {
             var ex = exterior[k];
@@ -462,6 +479,26 @@ public static partial class TileRewriter
                     mainFoot = (near, local[1]);
                     stats.Poles++;
                     stats.MainHeadsNear++;
+                }
+                else if (ex.Refuge is { } rf3 && refugeFoot is null)
+                {
+                    // (#3395) then on the refuge in front of the line, as Swiss junctions have them: the island's middle there
+                    var (il, ir) = ex.Islands.Count > 0 ? ExteriorPlanner.IslandEdges(a, wanted.Station) ?? (rf3.Left, rf3.Right) : (rf3.Left, rf3.Right);
+                    var at = P(wanted.Station, (il + ir) * 0.5);
+                    var local = Local(home, [at], q => SampleAt(a, q), 0.12f);
+                    poles.Add(new SignalPole(local[0], local[1], local[2], Heading(home, at, u), Heading(home, at, right), (byte)k, SignalPoleFlags.Main));
+                    refugeFoot = (at, local[1]);
+                    stats.Poles++;
+                    stats.MainHeadsRefuge++;
+                    Fallback(k, "a pole on the refuge");
+                }
+                else if (MastArmBack(ex, a, wanted, (byte)k, P, u, right, home, q => SampleAt(a, q), clear) is var (mast, back))
+                {
+                    // (#3395) last, a mast arm over the arriving lanes from a clear spot further back along a kerb
+                    overheads.Add(mast);
+                    stats.MainHeadsMastArm++;
+                    Fallback(k, FormattableString.Invariant($"a mast arm {back:F1} m further back"));
+                    continue;   // its heads are the approach's: no gantry or second overhead over them
                 }
                 else stats.MainHeadsNone++;
             }
@@ -647,7 +684,7 @@ public static partial class TileRewriter
                 string reason = blockedBy.TryGetValue(k, out var b) ? $"its main pole found no clear spot ({b}), nor any spot within {NearReach:F0} m"
                     : exterior[k].Poles.Any(q => (q.Flags & SignalPoleFlags.Main) != 0) ? "its poles stand but none faces the drivers" : "no main pole planned";
                 Console.Error.WriteLine(FormattableString.Invariant(
-                    $"  [WARN] lights (#3395): node {jp.Node} at {jp.Centre.X:F1},{jp.Centre.Y:F1}: approach {k} (line at {at.X:F1},{at.Y:F1}, out at {arms[k].Heading * 180 / Math.PI:F0} deg) has no car head facing it: {reason}"));
+                    $"  [WARN] lights (#3395): node {jp.Node} at {PlaceAt(jp.Centre)}: approach {k} (line at {PlaceAt(at)}, out at {arms[k].Heading * 180 / Math.PI:F0} deg) has no car head facing it: {reason}"));
             }
         Get(signals, home).Add(record);
         short index = (short)(Get(signals, home).Count - 1);
@@ -1020,7 +1057,53 @@ public static partial class TileRewriter
     /// <see cref="PoleStep"/> up to <see cref="PoleTries"/> times, then <see cref="PoleBackStep"/> further out along the arm up to four
     /// times, until <paramref name="clear"/> says the spot is clear; its kerb's lift; null when none is.
     /// </summary>
-    private static (Vec2 Foot, float Lift)? ClearFoot(PoleSpot p, ArmExterior ex, ArmPlan a, Func<double, double, Vec2> at, Func<Vec2, bool> clear)
+    private static (Vec2 Foot, float Lift)? ClearFoot(PoleSpot p, ArmExterior ex, ArmPlan a, Func<double, double, Vec2> at, Func<Vec2, bool> clear) =>
+        ClearFootAt(p, ex, a, at, clear) is var (foot, lift, _, _) ? (foot, lift) : null;
+
+    /// <summary>How far behind the main pole's place a mast arm's post may stand (#3395): looked for from each of these (m) back by
+    /// <see cref="ClearFoot"/>'s own steps, so 7.5-13.5 and 15-21 m; never forward, past the line onto the junction side.</summary>
+    private static readonly double[] MastBack = [7.5, 15.0];
+
+    /// <summary>
+    /// The last place for an approach's car heads when no spot near its line is clear (#3395, the coordinator's rule): a mast arm
+    /// from a clear spot further back along the right kerb, else the left, a head over each arriving lane there; an arm reaching
+    /// no further than <see cref="ArmReach"/>. Never on a carriageway, a crosswalk or a building (<paramref name="clear"/>).
+    /// Null where nothing is clear or the lanes lie out of reach.
+    /// </summary>
+    private static (SignalOverhead Mast, double Back)? MastArmBack(ArmExterior ex, ArmPlan a, PoleSpot wanted, byte arm, Func<double, double, Vec2> P,
+        Vec2 u, Vec2 right, TileId home, Func<Vec2, float> height, Func<Vec2, bool> clear)
+    {
+        foreach (bool rightKerb in (ReadOnlySpan<bool>)[true, false])
+            foreach (double back in MastBack)
+            {
+                var spot = wanted with { Station = wanted.Station + back, RightKerb = rightKerb, Flags = SignalPoleFlags.Main };
+                if (ClearFootAt(spot, ex, a, P, clear) is not var (foot, lift, station, lateral)) continue;
+                var sec = ExteriorPlanner.SectionAt(a, station);
+                var lanes = sec.CarLanes(StripWay.In)
+                    .Select(l => sec.Span(l.Index) is var (from, to) ? ((from + to) * 0.5, l.Strip.Moves) : (double.NaN, l.Strip.Moves))
+                    .Where(l => !double.IsNaN(l.Item1)).ToList();
+                if (lanes.Count == 0) continue;
+                // toward the lanes: from the right kerb leftward, from the left rightward
+                double side = rightKerb ? -1 : 1, reach = lanes.Max(l => Math.Abs(l.Item1 - lateral));
+                if (reach + ArmBeyond > ArmReach) continue;
+                var dir = right * side;
+                var end = foot + dir * (reach + ArmBeyond);
+                var heads = lanes.Select(l => new OverheadHead((float)((l.Item1 - lateral) * side), l.Moves)).ToList();
+                float road = heads.Max(h => Local(home, [foot + dir * h.Along], height, 0f)[1]);
+                var post = Local(home, [foot], height, lift);
+                var tip = Local(home, [end], _ => post[1], 0f);
+                return (new SignalOverhead
+                {
+                    Kind = OverheadKind.Arm, Arm = arm, X = post[0], Y = post[1], Z = post[2], EndX = tip[0], EndY = tip[1], EndZ = tip[2],
+                    Bottom = road + HeadLowerEdge, Heading = Heading(home, foot, u), Heads = heads,
+                }, station - wanted.Station);
+            }
+        return null;
+    }
+
+    /// <summary><see cref="ClearFoot"/> with the station and offset it found the foot at (the arm's, m).</summary>
+    private static (Vec2 Foot, float Lift, double Station, double Offset)? ClearFootAt(PoleSpot p, ArmExterior ex, ArmPlan a, Func<double, double, Vec2> at,
+        Func<Vec2, bool> clear)
     {
         double r = RoadSigns.PoleDiameter * 0.5;
         foreach (double back in (ReadOnlySpan<double>)[0, PoleBackStep, 2 * PoleBackStep, 3 * PoleBackStep, 4 * PoleBackStep])
@@ -1041,8 +1124,9 @@ public static partial class TileRewriter
             {
                 double off = start + k * PoleStep;
                 if (pathFrom >= 0 && off + r > pathFrom && off - r < pathTo) continue;
-                var foot = at(p.Station + back, p.RightKerb ? sec.CarriagewayRight + off : sec.CarriagewayLeft - off);
-                if (clear(foot)) return (foot, (p.RightKerb ? sec.KerbRightCm : sec.KerbLeftCm) / 100f);
+                double lateral = p.RightKerb ? sec.CarriagewayRight + off : sec.CarriagewayLeft - off;
+                var foot = at(p.Station + back, lateral);
+                if (clear(foot)) return (foot, (p.RightKerb ? sec.KerbRightCm : sec.KerbLeftCm) / 100f, p.Station + back, lateral);
             }
         }
         return null;

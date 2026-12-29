@@ -32,17 +32,44 @@ public static class InfoLayout
     ];
     private static readonly Color Stripe = InfoMesh.Srgb(0.105f, 0.14f, 0.20f);
 
+    /// <summary>The least the letters of a whole sheet are shrunk to for its longest text; a longer one is shrunk alone.</summary>
+    private const float Smallest = 0.72f;
+
+    /// <summary>
+    /// The columns' shares of a sheet <paramref name="inner"/> metres wide in letters of <paramref name="size"/>: one that knows its longest
+    /// texts has room for them at the sheet's smallest letters (#3403), and the columns of free text give way. Of those, one gives
+    /// what its own texts leave empty to one whose texts do not fit.
+    /// </summary>
+    public static float[] Shares(InfoSheet sheet, float inner, float gap, float size)
+    {
+        var columns = sheet.Columns;
+        float Need(IEnumerable<string> texts) => (texts.Select(s => InfoMesh.Width(s, size)).DefaultIfEmpty(0).Max() * Smallest + gap) / inner;
+        float[] shares = [.. columns.Select(c => c.Holds is { Count: > 0 } all ? Math.Max(c.Share, Need(all)) : c.Share)];
+        int[] free = [.. Enumerable.Range(0, columns.Length).Where(c => columns[c].Holds == null)];
+        if (free.Length == 0) return shares;
+        float room = Math.Max(0.1f, 1 - shares.Where((_, c) => columns[c].Holds != null).Sum()), planned = free.Sum(c => shares[c]);
+        foreach (int c in free) shares[c] *= room / planned;
+        // (the last text of a shorter row runs on over the columns after it)
+        float[] need = [.. free.Select(c => Need(sheet.Rows.Where(r => c < r.Length - 1 || c == r.Length - 1 && c == columns.Length - 1).Select(r => r[c].Text)))];
+        float all = need.Sum(), missing = free.Select((c, i) => Math.Max(0, need[i] - shares[c])).Sum(), spare = free.Select((c, i) => Math.Max(0, shares[c] - need[i])).Sum();
+        if (missing <= 0) return shares;
+        for (int i = 0; i < free.Length; i++)
+            shares[free[i]] = all >= room ? need[i] * room / all : Math.Max(need[i], shares[free[i]] - Math.Max(0, shares[free[i]] - need[i]) * missing / spare);
+        return shares;
+    }
+
     /// <summary>A board's sheet on its glass, <paramref name="w"/> by <paramref name="h"/> metres.</summary>
     public static void Sheet(InfoMesh m, InfoMesh.Face f, float w, float h, InfoSheet sheet)
     {
         float edge = Math.Min(0.06f, h * 0.05f), row = (h - 2 * edge) / sheet.Lines, inner = w - 2 * edge, gap = Math.Min(0.05f, row * 0.35f);
-        float Wide(int c, bool last) => (last ? 1 - sheet.Columns.Take(c).Sum(o => o.Share) : sheet.Columns[c].Share) * inner - (last ? 0 : gap);
+        float[] shares = Shares(sheet, inner, gap, row * 0.94f);
+        float Wide(int c, bool last) => (last ? 1 - shares.Take(c).Sum() : shares[c]) * inner - (last ? 0 : gap);
         // one size of letters for the whole sheet, down to where a long name would make all the others small
         float same = 1;
         foreach (var cells in sheet.Rows)
             for (int c = 0; c < cells.Length; c++)
                 if (cells[c].Text.Length > 0) same = Math.Min(same, Wide(c, c == cells.Length - 1) / InfoMesh.Width(cells[c].Text, row * 0.94f));
-        same = Math.Max(same, 0.72f);
+        same = Math.Max(same, Smallest);
         for (int r = 0; r < sheet.Rows.Count; r++)
         {
             var cells = sheet.Rows[r];
@@ -52,7 +79,7 @@ public static class InfoLayout
             {
                 // the last text of a row has the rest of it
                 bool last = c == cells.Length - 1;
-                float wide = last ? w - edge - x : sheet.Columns[c].Share * inner;
+                float wide = last ? w - edge - x : shares[c] * inner;
                 string s = cells[c].Text;
                 if (s.Length > 0)
                 {

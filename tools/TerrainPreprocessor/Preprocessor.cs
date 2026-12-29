@@ -127,6 +127,8 @@ public static partial class Preprocessor
         if (CubeFieldStage.Wants(args)) return CubeFieldStage.Run(args);
         // the entrances' addresses on work frames (#2707)
         if (CubeAddressStage.Wants(args)) return CubeAddressStage.Run(args);
+        // every lift of Switzerland with its stations, for the game to embed, and their survey (#3383)
+        if (RopewayStage.Wants(args)) return RopewayStage.Run(args);
         // the ski slopes on work frames (#1507, G2 B3 row 7)
         if (CubePisteStage.Wants(args)) return CubePisteStage.Run(args);
         // the region-wide files in Earth positions (#1507, G2 B3 row 8)

@@ -770,15 +770,17 @@ _guard_small_watch() {
 }
 
 # the memory of a hold in whole MB: every process under its owner. On Windows the shells' children, then theirs as
-# Windows sees them (the real Godot under its _console.exe); a child is younger than its parent, or the PID is reused
-_guard_hold_mb() {
-  _guard_windows || { _guard_mem_mb "$1"; return; }
-  local p w wins=
+# Windows sees them (the real Godot under its _console.exe); a child is younger than its parent, or the PID is reused.
+# With a second argument the shared compiler server too: a game build's memory is there, under nobody (#3433)
+_guard_hold_mb() { # <pid> [compiler]
+  local p w= wins= server=
+  _guard_windows || { p=$(_guard_mem_mb "$1"); [ -n "${2:-}" ] && w=$(_guard_compiler_mb); echo $(( ${p:-0} + ${w:-0} )); return; }
   for p in $(_guard_tree "$1"); do w=; read -r w < "/proc/$p/winpid"; [ -n "$w" ] && wins="$wins,$w"; done 2>/dev/null
   [ -n "$wins" ] || { echo 0; return; }
+  [ -n "${2:-}" ] && server="foreach (\$p in Get-CimInstance Win32_Process -Filter \"(Name='dotnet.exe' or Name='VBCSCompiler.exe') and CommandLine like '%VBCSCompiler%'\") { \$q.Enqueue([int]\$p.ProcessId) }"
   powershell -NoProfile -NonInteractive -c "\$all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,CreationDate
     \$by = @{}; \$kids = @{}; foreach (\$p in \$all) { \$by[[int]\$p.ProcessId] = \$p; \$k = [int]\$p.ParentProcessId; if (-not \$kids[\$k]) { \$kids[\$k] = @() }; \$kids[\$k] += \$p }
-    \$seen = @{}; \$sum = 0; \$q = New-Object Collections.Queue; foreach (\$i in ${wins#,}) { \$q.Enqueue([int]\$i) }
+    \$seen = @{}; \$sum = 0; \$q = New-Object Collections.Queue; foreach (\$i in ${wins#,}) { \$q.Enqueue([int]\$i) }; $server
     while (\$q.Count) { \$i = \$q.Dequeue(); \$p = \$by[\$i]; if (\$seen[\$i] -or -not \$p) { continue }; \$seen[\$i] = 1; \$sum += \$p.WorkingSetSize
       foreach (\$c in \$kids[\$i]) { if (\$c -and \$c.CreationDate -ge \$p.CreationDate) { \$q.Enqueue([int]\$c.ProcessId) } } }
     [int](\$sum / 1MB)" 2>/dev/null | tr -dc '0-9'
@@ -1111,8 +1113,10 @@ _guard_auto_lock_take() {
 
 # A run that waited 85 min for the slot, then died at startup on the RAM floor, lost it all (#2280): the
 # first run of a hold waits for its need with the slot kept (the heartbeat goes on, nobody jumps in), and
-# gives up with a message, never half-way. Once per hold: a two-client script's clients start beside a server
-# already using what was waited for. The hold is the slot's pid and started time, written to `<slot>.ram`
+# gives up with a message, never half-way. A two-client script's clients do not wait: they start beside a server
+# already using what was waited for. But a later launch with nothing of the hold running does (#3446): what the one before it
+# gave back is gone by then, 5 of 9 stops at the floor one afternoon. Then it starts anyway, after GUARD_LATER_WAIT s, or
+# GUARD_LATER_MAX in all its hold (`<slot>.later`): never worse than unchecked. The hold is the slot's pid and started time, written to `<slot>.ram`
 # beside the lock dir, never in it (code from before #2305 drops a slot with `rmdir`, which a file it does not
 # know about defeats), and a marker another hold left is just not this hold's. Without a slot (test.sh admits
 # its jobs by RAM itself) or with GUARD_NEED_MB=0 there is no wait.
@@ -1129,7 +1133,7 @@ _guard_promise() { # <slot dir> <pid started> <asked> <MB> <let in: a time, or 0
   printf '%s %s %s %s\n' "$2" "$3" "$4" "$5" > "$1.need" 2>/dev/null
 }
 _guard_growth_into() { # <my slot dir> <when I asked> [a lock base to leave out], the MB into GUARD_GROWTH
-  local b=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock} t=${TESTS_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-tests.lock} f dir pid started asked mb in cur p n=0 chain=
+  local b=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock} t=${TESTS_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-tests.lock} f dir pid started asked mb in cur p n=0 chain= server
   GUARD_GROWTH=0
   [ "$GUARD_GROW_S" -gt 0 ] 2>/dev/null || return 0
   for f in "$_guard_heavy_base".need "$_guard_heavy_base".*.need "$b".need "${b%.lock}-small.lock".need "${b%.lock}-small.lock".*.need "$t".need "${t%.lock}-now.lock".need; do
@@ -1153,12 +1157,30 @@ _guard_growth_into() { # <my slot dir> <when I asked> [a lock base to leave out]
       while [ "${p:-0}" -gt 1 ] && [ "$n" -lt 64 ]; do chain="$chain$p "; _guard_ppid_into "$p"; p=$_guard_ppid_of; n=$(( n + 1 )); done
     fi
     [[ $chain == *" $pid "* ]] && continue
-    [ "$in" -gt 0 ] && { cur=$(_guard_hold_mb "$pid"); mb=$(( mb - ${cur:-0} )); }
+    # (the game's compiler is a server beside its build: 200 MB of its 5000 counted as used, the rest twice, #3433)
+    [ "$in" -gt 0 ] && { server=; [ "$dir" = "$b" ] && server=compiler; cur=$(_guard_hold_mb "$pid" $server); mb=$(( mb - ${cur:-0} )); }
     [ "$mb" -gt 0 ] && GUARD_GROWTH=$(( GUARD_GROWTH + mb ))
   done
   return 0
 }
 
+GUARD_LATER_WAIT=${GUARD_LATER_WAIT:-300} GUARD_LATER_MAX=${GUARD_LATER_MAX:-600}
+# true when a program of this hold runs beside this launch: anything under its owner but shells, text tools and what this one
+# runs in, seen twice, 1 s apart (the heartbeat's own date and touch are gone by then)
+_guard_hold_runs() { # <the hold's pid>
+  local p=${BASHPID:-$$} n=0 chain=" " name seen=
+  while [ "${p:-0}" -gt 1 ] && [ "$n" -lt 64 ]; do chain="$chain$p "; _guard_ppid_into "$p"; p=$_guard_ppid_of; n=$(( n + 1 )); done
+  for p in $(_guard_tree "$1"); do
+    [[ $chain == *" $p "* ]] && continue
+    name=$(cat "/proc/$p/exename" 2>/dev/null || cat "/proc/$p/comm" 2>/dev/null || ps -o comm= -p "$p" 2>/dev/null)
+    name=${name##*/}
+    case ${name%.exe} in ''|bash|sh|sleep|ps|awk|gawk|cat|tee|grep|sed|tail|head|tr|cut|date|touch|powershell) ;; *) seen="$seen $p" ;; esac
+  done
+  [ -n "$seen" ] || return 1
+  sleep 1
+  for p in $seen; do kill -0 "$p" 2>/dev/null && return 0; done
+  return 1
+}
 _guard_need_wait() {
   _guard_queued
   local rc=0; _guard_need_wait_for "$1" || rc=$?
@@ -1166,14 +1188,21 @@ _guard_need_wait() {
   return $rc
 }
 _guard_need_wait_for() {
-  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0 asked mb nap
+  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0 asked mb nap later=0 spent=0 was
   _guard_in_small && { small=1; _guard_small_limits_into; need=$(( _guard_small_mb + GUARD_SMALL_FLOOR_MB )); }
   [ "$need" -gt 0 ] 2>/dev/null || return 0
   [ "$_guard_have_lock" = 1 ] || [ -n "${GUARD_LOCK_HELD:-}" ] || return 0
   dir=$(_guard_slot_dir "${GUARD_SLOT:-0}")
   hold="$(cat "$dir/pid" 2>/dev/null) $(sed -n 's/^started=//p' "$dir/info" 2>/dev/null)"
   [ "$hold" != " " ] || return 0
-  [ "$(cat "$dir.ram" 2>/dev/null)" = "$hold" ] && return 0
+  if [ "$(cat "$dir.ram" 2>/dev/null)" = "$hold" ]; then
+    [ "$small" = 1 ] && return 0   # (its time already counts)
+    _guard_hold_runs "${hold%% *}" && return 0
+    later=1; { read -r spent was < "$dir.later"; } 2>/dev/null
+    [ "$was" = "$hold" ] || spent=0
+    [ "$max" -gt "$GUARD_LATER_WAIT" ] && max=$GUARD_LATER_WAIT
+    [ "$max" -gt $(( GUARD_LATER_MAX - spent )) ] && max=$(( GUARD_LATER_MAX - spent ))
+  fi
   cap=$(guard_ram_cap_mb)
   [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   mb=$need; [ "$small" = 1 ] && mb=$_guard_small_mb
@@ -1183,7 +1212,9 @@ _guard_need_wait_for() {
     _guard_free_into; GUARD_GROWTH=0 nap=$GUARD_POLL
     # (what the others still take is asked of every process on the machine: only when the rest is there, and half as often)
     [ "$GUARD_FREE" -ge "$need" ] && { _guard_growth_into "$dir" "$asked"; [ "$GUARD_GROWTH" -gt 0 ] && nap=$(( 2 * GUARD_POLL )); }
-    if [ $(( GUARD_FREE - GUARD_GROWTH )) -ge "$need" ]; then
+    if [ $(( GUARD_FREE - GUARD_GROWTH )) -ge "$need" ] || { [ "$later" = 1 ] && [ "$waited" -ge "$max" ]; }; then
+      [ "$later" = 1 ] && [ "$waited" -gt 0 ] && { { echo "$(( spent + waited )) $hold" > "$dir.later"; } 2>/dev/null
+        echo "[guard] a later launch of this slot starts after ${waited}s, ${GUARD_FREE} MB free, ${GUARD_GROWTH} of it for jobs that just started (it asked for ${need})" | tee -a "$log" >&2; }
       echo "$hold" > "$dir.ram" 2>/dev/null
       _guard_now_into; _guard_promise "$dir" "$hold" "$asked" "$mb" "$_guard_now"
       [ "$small" = 1 ] && date +%s > "$dir.from"   # a small job's time counts from here, not from the wait
