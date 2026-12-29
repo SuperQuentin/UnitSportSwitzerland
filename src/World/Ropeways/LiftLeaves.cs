@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using UnitSport.Core;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.World.Ropeways;
