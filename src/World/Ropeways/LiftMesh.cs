@@ -78,6 +78,7 @@ public static class LiftMesh
             {
                 LiftShape.Tube => new CylinderShape3D { Radius = Math.Max(s.X, s.Z), Height = s.Y },
                 LiftShape.Ramp => new ConvexPolygonShape3D { Points = RampCorners(s) },
+                LiftShape.Frustum => new ConvexPolygonShape3D { Points = FrustumCorners(part) },
                 _ => new BoxShape3D { Size = s },
             };
             body.AddChild(new CollisionShape3D { Shape = shape, Transform = part.At });
@@ -89,6 +90,12 @@ public static class LiftMesh
     {
         float x = s.X / 2, y = s.Y / 2, z = s.Z / 2;
         return [new(-x, y, -z), new(x, y, -z), new(-x, -y, -z), new(x, -y, -z), new(-x, -y, z), new(x, -y, z)];
+    }
+
+    private static Vector3[] FrustumCorners(in LiftPart part)
+    {
+        float x = part.Size.X / 2, y = part.Size.Y / 2, z = part.Size.Z / 2, u = x - part.Inset.X, w = z - part.Inset.Y;
+        return [new(-x, -y, -z), new(x, -y, -z), new(x, -y, z), new(-x, -y, z), new(-u, y, -w), new(u, y, -w), new(u, y, w), new(-u, y, w)];
     }
 
     private static IEnumerable<(Vector3[] Corners, Vector3 Normal)> Faces(LiftPart part)
@@ -103,18 +110,18 @@ public static class LiftMesh
                 yield return ([new(-x, y, -z), new(-x, -y, -z), new(-x, -y, z)], Vector3.Left);
                 yield return ([new(x, y, -z), new(x, -y, -z), new(x, -y, z)], Vector3.Right);
                 break;
-            case LiftShape.Hood:
+            case LiftShape.Frustum:
             {
-                // the two upper edges cut off, more to the side than down, and a little of the lower ones
-                float cut = Math.Min(x * 0.55f, s.Y * 0.8f), down = s.Y * 0.4f, low = s.Y * 0.12f;
-                Vector2[] ring = [new(-x + low, -y), new(x - low, -y), new(x, -y + low), new(x, y - down), new(x - cut, y), new(-x + cut, y), new(-x, y - down), new(-x, -y + low)];
-                for (int i = 0; i < ring.Length; i++)
+                var c = FrustumCorners(part);   // foot 0-3, top 4-7, round from (-x, -z)
+                yield return ([c[4], c[5], c[6], c[7]], Vector3.Up);
+                yield return ([c[0], c[1], c[2], c[3]], Vector3.Down);
+                for (int i = 0; i < 4; i++)
                 {
-                    Vector2 a = ring[i], b = ring[(i + 1) % ring.Length], e = b - a;
-                    yield return ([new(a.X, a.Y, -z), new(b.X, b.Y, -z), new(b.X, b.Y, z), new(a.X, a.Y, z)], new Vector3(e.Y, -e.X, 0).Normalized());
+                    int k = (i + 1) % 4;
+                    var n = (c[k] - c[i]).Cross(c[4 + i] - c[i]).Normalized();
+                    var outward = (c[i] + c[k]) with { Y = 0 };
+                    yield return ([c[i], c[k], c[4 + k], c[4 + i]], n.Dot(outward) < 0 ? -n : n);
                 }
-                yield return (Array.ConvertAll(ring, p => new Vector3(p.X, p.Y, -z)), Vector3.Forward);
-                yield return (Array.ConvertAll(ring, p => new Vector3(p.X, p.Y, z)), Vector3.Back);
                 break;
             }
             default:

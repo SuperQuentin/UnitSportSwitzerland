@@ -97,6 +97,9 @@
   - **Parts, then mesh**: `LiftStationParts` and `LiftPylon` give lists of `LiftPart` (pure, `LiftPartsTests`: nothing stands where a
     carrier passes); `LiftMesh` makes the mesh and the bodies. Every vertex carries its `LiftSurface` in CUSTOM0.x and UVs in metres,
     for the Realistic styles; material roles `Ropeway` and `RopewayCable`.
+  - **Photos the open station follows** (Wikimedia Commons, looked at only): "00 0497 Bergbahnen Engelberg-Trübsee-Titlis -
+    Gletscher-Sessellift Ice Flyer" (the cover from the side, winter), "Pontresina-Chairlift Languard-Talstation-03" (under it: wheel,
+    pipes, columns), "Chairlift Savognin, valley station" and "mountain station" (a closed hall with a ribbed gable, for R6).
   - **Cables** (`ropeway_cable.gdshader`): strips turned to the eye, never thinner than 1.3 px, paler instead.
   - **Far**: the tiles' baked cable and pylons (`RoadMeshBuilder.AppendCableway`, road style 14) are discarded nearer than the global
     `world_lifts_near`, which `LiftWorks` sets; 0 (no lifts in this world) always draws them. The Mobile renderer's shaders

@@ -11,20 +11,23 @@ public enum LiftShape : byte
     Tube,
     /// <summary>A ramp, <c>Size</c> = (width, drop, length): solid under a top that falls towards +z to nothing.</summary>
     Ramp,
-    /// <summary>A cover along z with bevelled long edges.</summary>
-    Hood,
+    /// <summary>A box whose top is drawn in by <see cref="LiftPart.Inset"/> on each side (out, where negative).</summary>
+    Frustum,
 }
 
 /// <summary>One solid of a station or a pylon, centred on <paramref name="At"/> (a tube and a ramp too: the middle of their height).</summary>
 /// <param name="Solid">Whether bodies meet it.</param>
 public readonly record struct LiftPart(LiftShape Shape, Transform3D At, Vector3 Size, LiftSurface Surface, Color Colour, bool Solid)
 {
+    /// <summary>A <see cref="LiftShape.Frustum"/>'s: how far its top is in from its foot on each side, across and along, m.</summary>
+    public Vector2 Inset { get; init; }
+
     /// <summary>Its box in the axes it stands in.</summary>
     public Aabb Box
     {
         get
         {
-            var half = Shape == LiftShape.Tube ? new Vector3(Math.Max(Size.X, Size.Z), Size.Y / 2, Math.Max(Size.X, Size.Z)) : Size / 2;
+            var half = Shape == LiftShape.Tube ? new Vector3(Math.Max(Size.X, Size.Z), Size.Y / 2, Math.Max(Size.X, Size.Z)) : (Size + new Vector3(Math.Max(0, -Inset.X), 0, Math.Max(0, -Inset.Y)) * 2) / 2;
             var b = At.Basis;
             var reach = new Vector3(
                 Math.Abs(b.X.X) * half.X + Math.Abs(b.Y.X) * half.Y + Math.Abs(b.Z.X) * half.Z,
@@ -76,6 +79,10 @@ public sealed class LiftParts
             new Vector3(width, drop, length), surface, colour, true));
     }
 
-    public void Hood(Vector3 centre, Vector3 size, LiftSurface surface, Color colour) =>
-        All.Add(new LiftPart(LiftShape.Hood, new Transform3D(Basis.Identity, centre), size, surface, colour, true));
+    /// <summary>A box whose top is drawn in (or out) by <paramref name="inset"/> m on each side, across and along.</summary>
+    public void Frustum(Vector3 centre, Vector3 size, Vector2 inset, LiftSurface surface, Color colour, bool solid = true) =>
+        All.Add(new LiftPart(LiftShape.Frustum, new Transform3D(Basis.Identity, centre), size, surface, colour, solid) { Inset = inset });
+
+    /// <summary>The colours lifts wear, one a line.</summary>
+    public static readonly Color[] Liveries = [new(0.07f, 0.13f, 0.42f), new(0.62f, 0.08f, 0.07f), new(0.05f, 0.27f, 0.20f), new(0.20f, 0.22f, 0.25f), new(0.05f, 0.30f, 0.48f)];
 }

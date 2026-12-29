@@ -139,25 +139,65 @@ public static class LiftStationParts
 
     // ---- what carries the cable ------------------------------------------------------------------
 
-    /// <summary>A gondola's or a chairlift's: a long cover over the wheel and the carriers' slow way, on two columns between the ways.</summary>
+    /// <summary>
+    /// A gondola's or a chairlift's drive over the wheel and the carriers' slow way, after the usual detachable station: a faceted
+    /// cover (a belly drawn in below, an upright band in the line's colour with a strip of windows, a roof drawn in above, a seam
+    /// every panel), its pipes and rails open to below, on two round columns between the ways. The wheel turns in sight at its back.
+    /// </summary>
     private static void Drive(LiftParts parts, LiftStationPlan plan, Func<float, float, float> ground)
     {
+        bool slow = plan.Line.Detachable;
         int past = plan.Past, on = -past;
         float side = plan.Line.Side, mid = -side / 2, cable = plan.Cable, wheel = plan.WheelRadius;
-        float reach = plan.Line.Detachable ? (float)plan.Line.Profile.Platform + 1.5f : 1.8f;
-        float back = wheel + 0.5f, wide = side + 1.3f, length = reach + back, centre = (on * reach + past * back) / 2;
-        float under = cable + 0.35f, tall = plan.Line.Detachable ? 1.5f : 0.9f;
-        parts.Hood(At(mid, centre, under + tall / 2), new Vector3(wide, tall, length), LiftSurface.Painted, LiftParts.Cover);
-        // the painted band along its foot
-        parts.Box(At(mid, centre, under + 0.12f), new Vector3(wide + 0.04f, 0.24f, length + 0.04f), LiftSurface.Painted, LiftParts.Accent, false);
-        // the rails the carriers' wheels run on, under the cover
-        if (plan.Line.Detachable)
-            foreach (float x in new[] { 0f, -side })
-                parts.Box(At(x, on * reach / 2, cable + 0.22f), new Vector3(0.16f, 0.2f, reach), LiftSurface.Galvanised, LiftParts.Dark, false);
-        // the columns: as thick as the way between the two sides allows
-        float free = side / 2 - plan.HalfWidth - 0.1f, half = Math.Clamp(free, 0.12f, 0.45f);
-        foreach (float up in plan.Line.Detachable ? new[] { on * 0.2f, on * (reach - 1.2f) } : [on * 0.2f])
-            Column(parts, mid, up, half, under, ground);
+        float reach = slow ? (float)plan.Line.Profile.Platform + 4f : wheel + 1.6f, back = wheel + 0.6f;
+        float wide = side + 1.5f, length = reach + back, centre = (on * reach + past * back) / 2, under = cable + 0.45f;
+        var livery = LiftParts.Liveries[(int)((ulong)plan.Line.Key % (ulong)LiftParts.Liveries.Length)];
+        float belly = slow ? 0.7f : 0.3f, band = slow ? 1.15f : 0.5f, roof = slow ? 0.7f : 0.3f, lean = slow ? 0.35f : 0.15f;
+        float y1 = under + belly, y2 = y1 + band, top = y2 + roof;
+        parts.Frustum(At(mid, centre, under + belly / 2), new Vector3(wide - 2 * lean, belly, length - 2 * lean), new Vector2(-lean, -lean), LiftSurface.Painted, LiftParts.Cover);
+        parts.Box(At(mid, centre, y1 + band / 2), new Vector3(wide, band, length), LiftSurface.Painted, livery);
+        parts.Frustum(At(mid, centre, y2 + roof / 2), new Vector3(wide, roof, length), new Vector2(wide * 0.2f, slow ? 0.7f : 0.3f), LiftSurface.Painted, LiftParts.Cover);
+        const float proud = 0.012f;
+        int panels = Math.Max(2, (int)Math.Round(length / 1.9f));
+        for (int i = 1; i < panels; i++)
+        {
+            float up = centre - length / 2 + length * i / panels;
+            foreach (float s in new[] { -1f, 1f })
+                parts.Box(At(mid + s * wide / 2, up, y1 + band / 2), new Vector3(proud * 2, band, 0.02f), LiftSurface.Rubber, LiftParts.Dark, false);
+        }
+        if (slow)
+        {
+            // windows for whoever works in there: along both sides, a panel short of each end
+            foreach (float s in new[] { -1f, 1f })
+                for (int i = 1; i < panels - 1; i++)
+                    parts.Box(At(mid + s * wide / 2, centre - length / 2 + length * (i + 0.5f) / panels, y2 - 0.36f), new Vector3(proud * 2, 0.42f, length / panels - 0.12f), LiftSurface.Glass, LiftParts.Dark, false);
+            // the safety line along the roof
+            float a = centre - length / 2 + 1, b = centre + length / 2 - 1;
+            for (int i = 0; i <= 3; i++) parts.Post(At(mid, Mathf.Lerp(a, b, i / 3f), top), 0.75f, 0.025f, LiftSurface.Galvanised, LiftParts.Steel, false);
+            parts.Bar(At(mid, a, top + 0.72f), At(mid, b, top + 0.72f), 0.008f, LiftSurface.Galvanised, LiftParts.Steel);
+        }
+        // the frame under the cover, in sight from the platform
+        float open = under + 0.02f;
+        foreach (float x in new[] { mid - side * 0.28f, mid + side * 0.28f })
+            parts.Bar(At(x, centre - length / 2 + lean + 0.3f, open), At(x, centre + length / 2 - lean - 0.3f, open), 0.14f, LiftSurface.Galvanised, LiftParts.Steel);
+        float[] columns = slow ? [on * (wheel + 0.75f), on * (reach - 1.3f)] : [on * (wheel + 0.75f)];
+        float free = side / 2 - plan.HalfWidth - 0.12f, radius = Math.Clamp(free, 0.14f, 0.48f);
+        foreach (float up in columns)
+        {
+            parts.Bar(At(mid - side / 2 - 0.35f, up, open), At(mid + side / 2 + 0.35f, up, open), 0.17f, LiftSurface.Galvanised, LiftParts.Steel);
+            float foot = Math.Min(0, ground(mid, up)) - Under;
+            parts.Post(At(mid, up, foot), under - foot, radius, LiftSurface.Galvanised, LiftParts.Steel, top: radius * 0.8f);
+            parts.Post(At(mid, up, plan.Floor + 0.02f), 0.07f, Math.Min(radius * 1.35f, free + 0.1f), LiftSurface.Galvanised, LiftParts.Dark, false);
+        }
+        if (!slow) return;
+        // the rails the carriers' wheels run on, and the tyres that push them along
+        foreach (float x in new[] { 0f, -side })
+        {
+            float inward = x == 0 ? -1 : 1;
+            parts.Box(At(x, on * reach / 2, cable + 0.24f), new Vector3(0.12f, 0.16f, reach + 0.6f), LiftSurface.Galvanised, LiftParts.Dark, false);
+            for (float s = 0.5f; s < reach - 0.4f; s += 0.55f)
+                parts.Bar(At(x + inward * 0.2f, on * s, cable + 0.3f), At(x + inward * 0.3f, on * s, cable + 0.3f), 0.2f, LiftSurface.Rubber, LiftParts.Rubber);
+        }
     }
 
     private static void Column(LiftParts parts, float right, float up, float half, float top, Func<float, float, float> ground)
