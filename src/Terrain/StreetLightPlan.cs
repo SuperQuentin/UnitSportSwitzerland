@@ -320,6 +320,9 @@ public static class StreetLightPlan
     /// </summary>
     private static void Bridges(RoadTile roads, SettlementMap lit, List<StreetLight> lights, PoolIndex pools)
     {
+        // the decks of each layer as drawn (#3335), built only for a layer that has a lamp: one deck's lamp on the inside of a bend, or
+        // beside a parallel deck, would stand on the next one
+        Dictionary<int, RoadSurfaces>? decks = null;
         foreach (var seg in roads.Segments)
         {
             if ((seg.Flags & RoadFlags.Bridge) == 0 || seg.Attributes.Layer <= 0 || !KerbSlots.IsStreet(seg.Class) || seg.PointCount < 2) continue;
@@ -345,6 +348,13 @@ public static class StreetLightPlan
                 c.Y += RoadMeshBuilder.BridgeLift;   // the deck is drawn above the bridge's line: the lamp and its pool on it
                 var across = new Vector3(-dir.Z, 0, dir.X);
                 var foot = c + across * (side * half);
+                int layer = seg.Attributes.Layer;
+                decks ??= new();
+                if (!KerbSlots.ByWidth && (decks.TryGetValue(layer, out var deck) ? deck : decks[layer] = RoadSurfaces.DecksOf(roads, layer)).OnRoad(foot.X, foot.Z))
+                {
+                    side = -side;
+                    continue;
+                }
                 var front = across * -side;   // from the edge towards the carriageway
                 // the pool's middle at most so far out that its edge stays on the deck
                 var pool = c + across * (side * MathF.Max(0f, half - r * 0.8f));

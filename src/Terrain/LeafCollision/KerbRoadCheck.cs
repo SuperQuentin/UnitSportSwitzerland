@@ -50,7 +50,7 @@ public static class KerbRoadCheck
                 var stand = LeafCollision.Prepare(content, k => store.Get(k)?.Roads, drawn: false, neighbours: k => store.Get(k)).Stand;
                 if (stand.Roads is not { Segments.Count: > 0 } roads) return;
                 var ground = RoadSurfaces.Of(roads);
-                RoadSurfaces? decks = null;
+                var decks = new Dictionary<int, RoadSurfaces>();
                 void On(string kind, Vector3 foot)
                 {
                     Count($"{kind} on the road");
@@ -63,8 +63,10 @@ public static class KerbRoadCheck
                     bool wall = l.Piece is StreetLightPiece.OldTownBracket or StreetLightPiece.OldTownCable or StreetLightPiece.CityWall;
                     string kind = l.Deck ? "lamp deck" : wall ? $"wall {l.Piece}" : $"lamp {l.Piece}";
                     Count(kind);
-                    var judge = l.Deck ? decks ??= new RoadSurfaces(roads, bridges: true) : ground;
+                    int layer = l.Deck ? DeckLayer(roads, l.Foot) : 0;
+                    var judge = l.Deck ? decks.TryGetValue(layer, out var d) ? d : decks[layer] = RoadSurfaces.DecksOf(roads, layer) : ground;
                     if (judge.OnRoad(l.Foot.X, l.Foot.Z)) On(kind, l.Foot);
+                    if (l.Deck && CmdArgs.Has("--kerbroadwhy") && judge.OnRoad(l.Foot.X, l.Foot.Z)) rows.Add("why " + Under(roads, l.Foot));
                 }
                 foreach (var t in stand.StreetTrees ?? [])
                 {
@@ -93,6 +95,52 @@ public static class KerbRoadCheck
         bool ok = failed == 0 && bad == 0;
         GD.Print($"RESULT kerbroadcheck {(ok ? "PASS" : "FAIL")}: {bad} lamps and street trees on the road");
         return ok ? 0 : 1;
+    }
+
+    /// <summary>The layer of the street bridge whose deck edge runs nearest a deck lamp's foot: the deck it stands on.</summary>
+    private static int DeckLayer(RoadTile roads, Vector3 p)
+    {
+        int layer = 1;
+        float best = float.MaxValue;
+        foreach (var s in roads.Segments)
+        {
+            if ((s.Flags & RoadFlags.Bridge) == 0 || s.Attributes.Layer <= 0 || !KerbSlots.IsStreet(s.Class)) continue;
+            for (int i = 0; i + 5 < s.Points.Length; i += 3)
+            {
+                var near = Geometry2D.GetClosestPointToSegment(new Vector2(p.X, p.Z), new Vector2(s.Points[i], s.Points[i + 2]), new Vector2(s.Points[i + 3], s.Points[i + 5]));
+                float edge = Mathf.Abs(near.DistanceTo(new Vector2(p.X, p.Z)) - s.Width * 0.5f - StreetLightPlan.BridgeEdge);
+                if (edge < best) (best, layer) = (edge, s.Attributes.Layer);
+            }
+        }
+        return layer;
+    }
+
+    /// <summary><c>--kerbroadwhy</c>: which pieces a point is on by their plain width, layer and bridge flag; which junction cores hold it.</summary>
+    private static string Under(RoadTile roads, Vector3 p)
+    {
+        var sb = new System.Text.StringBuilder(string.Create(CultureInfo.InvariantCulture, $"at {p.X:F1},{p.Y:F1},{p.Z:F1}:"));
+        for (int si = 0; si < roads.Segments.Count; si++)
+        {
+            var s = roads.Segments[si];
+            if ((s.Flags & RoadFlags.Tunnel) != 0) continue;
+            for (int i = 0; i + 5 < s.Points.Length; i += 3)
+            {
+                var near = Geometry2D.GetClosestPointToSegment(new Vector2(p.X, p.Z), new Vector2(s.Points[i], s.Points[i + 2]), new Vector2(s.Points[i + 3], s.Points[i + 5]));
+                float d = near.DistanceTo(new Vector2(p.X, p.Z));
+                if (d > s.Width * 0.5f + 1.5f) continue;
+                sb.Append(string.Create(CultureInfo.InvariantCulture, $" seg {si} {s.Class} layer {s.Attributes.Layer}{((s.Flags & RoadFlags.Bridge) != 0 ? " bridge" : "")} {d:F2} of {s.Width * 0.5f:F2};"));
+                break;
+            }
+        }
+        for (int ji = 0; ji < roads.Junctions.Count; ji++)
+        {
+            var j = roads.Junctions[ji];
+            var poly = new Vector2[j.VertexCount];
+            for (int i = 0; i < j.VertexCount; i++) poly[i] = new Vector2(j.Vertices[i * 3], j.Vertices[i * 3 + 2]);
+            if (Geometry2D.IsPointInPolygon(new Vector2(p.X, p.Z), poly)) sb.Append($" junction {ji} layer {j.Layer};");
+        }
+        foreach (var t in roads.Transitions) if (roads.Segments.IndexOf(t.Segment) is var ti and >= 0 && sb.ToString().Contains($" seg {ti} ")) sb.Append($" transition on {ti};");
+        return sb.ToString();
     }
 
     private static double Num(string s) => double.Parse(s, CultureInfo.InvariantCulture);
