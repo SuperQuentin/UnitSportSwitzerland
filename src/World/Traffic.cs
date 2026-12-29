@@ -679,7 +679,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         DoubledNow = 0;
         _now += dt;
         long carsAt = CostNow();
-        foreach (var car in _cars) StepCar(car, dt, obstacles);
+        StepCars(dt, obstacles);
         _costCars += CostNow() - carsAt;
         foreach (var bus in _buses) StepCar(bus, dt, obstacles);
         AuditTurns(dt);
@@ -998,6 +998,50 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// turn round and leave (one waits, one goes: nobody waits for the other forever).</item>
     /// </list>
     /// </summary>
+    /// <summary>
+    /// (#2717) Beyond this distance from every focus a car is stepped every few ticks, with their time together. A town's 88 cars
+    /// are mostly specks this far out (76 of 88 at Servette); stepped at 60 Hz their steering was the dearest part of the tick, and
+    /// the slower frames then ran more physics ticks each (2.4 at main, 3.5 here at Lausanne). Out there nobody sees a car move by
+    /// a metre more or less: the speck level of <see cref="UnitSport.Avatar.CarLevels"/> starts at the same distance.
+    /// </summary>
+    public const float ThinStepFrom = 190f;
+
+    /// <summary>The longest step a far car gets (s): 20 Hz, at town speeds under a metre a step.</summary>
+    public const float ThinStepMost = 0.05f;
+
+    private int _thinPhase;
+
+    /// <summary>Whether a car this far out is stepped every few ticks; off in the rules checks, which step one car at a time.</summary>
+    public bool ThinFarSteps { get; init; } = true;
+
+    private void StepCars(float dt, List<(Vector3 Pos, Vector3 Vel)> obstacles)
+    {
+        int every = ThinFarSteps && dt > 0f ? Math.Max(1, Mathf.RoundToInt(ThinStepMost / dt)) : 1;
+        _thinPhase++;
+        foreach (var car in _cars)
+        {
+            float step = dt + car.Unstepped;
+            if (every > 1 && FarFromFoci(car.Head) && (car.Habit + (uint)_thinPhase) % (uint)every != 0)
+            {
+                car.Unstepped = step;
+                continue;
+            }
+            car.Unstepped = 0f;
+            StepCar(car, step, obstacles);
+        }
+    }
+
+    private bool FarFromFoci(Vector3 p)
+    {
+        const float far = ThinStepFrom * ThinStepFrom;
+        foreach (var f in _foci)
+        {
+            float dx = p.X - f.X, dz = p.Z - f.Z;
+            if (dx * dx + dz * dz < far) return false;
+        }
+        return true;
+    }
+
     private void StepCar(Vehicle car, float dt, List<(Vector3 Pos, Vector3 Vel)> obstacles)
     {
         car.Route.Plan(ApproachLookAhead + 20f, leg => NextRoad(leg, car));
@@ -3639,6 +3683,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public readonly ulong Born = Time.GetTicksMsec();
         /// <summary>The car's own roll: which lane it takes on a road with several in its direction (#700).</summary>
         public uint Habit;
+        /// <summary>(#2717) Time it has not been stepped yet: a car far from every focus is stepped every few ticks, its step their time.</summary>
+        public float Unstepped;
         public bool StartleBrake;
         /// <summary>A guest (#2248): a driver the traffic does not move, on its <see cref="Planned"/> legs only.</summary>
         public bool Guest;
