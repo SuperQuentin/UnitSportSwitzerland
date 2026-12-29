@@ -166,7 +166,10 @@ public sealed class LiftStationPlan
     public LiftQueue? Queue { get; }
     /// <summary>The pass gates at the back of the queue, facing into it.</summary>
     public IReadOnlyList<LiftSpot> PassGates { get; }
+    /// <summary>The control cabin, at the first of its places where no neighbour's walls or another lift's people are (<see cref="RopewayLine.Booth"/>).</summary>
     public LiftBooth Booth { get; }
+    /// <summary>Where it may stand, the usual place first: all see the carriers, not all are free of the queue wherever that is.</summary>
+    public IReadOnlyList<LiftBooth> BoothPlaces { get; }
     public LiftExit? Exit { get; }
     /// <summary>Where one who got off has left the station, facing away from it; null where nobody gets off.</summary>
     public LiftSpot? WayOut { get; }
@@ -277,7 +280,11 @@ public sealed class LiftStationPlan
                 Bounds = LiftRect.Between(x + away * (half + 0.1f), past * (far + 0.1f), outer, on * reachOn);
                 Queue = new LiftQueue(new LiftSpot(outer, past * 1.2f, 0, -away, 0), Math.Min(5, asked ?? 5), 1.6f, 2, 1.1f);
                 WayOut = new LiftSpot(outer + away * 1.5f, on * 1.1f, 0, away, 0);
-                Booth = MakeBooth(outer - away * 1.3f, past * (far + 1.4f), 0, on);
+                BoothPlaces =
+                [
+                    MakeBooth(outer - away * 1.3f, past * (far + 1.4f), 0, on),
+                    MakeBooth(outer - away * 1.3f, on * (reachOn + 1.4f), 0, past),   // on the platform's other end
+                ];
                 boards.Add(Queue.Back(Queue.Length).Moved(0, 0, 2.7f) with { FaceRight = away });
                 boards.Add(new LiftSpot(outer, on * 1.1f, Floor + 2.7f, -away, 0));
             }
@@ -290,7 +297,7 @@ public sealed class LiftStationPlan
                 float room = line.Room(top) is { } free ? Math.Clamp(free - far - 1.6f, 2f, 8f) : 8f;
                 Queue = new LiftQueue(new LiftSpot(middle + way, edge, 0, 0, on), room, 1.6f, 2, 1.1f);
                 WayOut = new LiftSpot(middle - way, edge + past * 1.5f, 0, 0, past);
-                Booth = MakeBooth(0.2f, past * (far + 1.55f), 0, on);
+                BoothPlaces = [MakeBooth(0.2f, past * (far + 1.55f), 0, on), MakeBooth(-side - 0.2f, past * (far + 1.55f), 0, on)];
                 boards.Add(Queue.Back(Queue.Length).Moved(0, 0, 2.7f) with { FaceUp = past });
                 boards.Add(new LiftSpot(middle - way, edge, Floor + 2.7f, 0, on));
             }
@@ -306,7 +313,11 @@ public sealed class LiftStationPlan
                     ? new LiftQueue(new LiftSpot(inX > -side / 2 ? Bounds.Right1 : Bounds.Right0, edge - past * 1.3f, 0, inX > -side / 2 ? -1 : 1, 0), queue, 2.1f, 3, 1.1f)
                     : new LiftQueue(new LiftSpot(inX, edge, 0, 0, on), queue, 2.1f, 3, 1.1f);
                 WayOut = new LiftSpot(outX, edge + past * 1.5f, 0, 0, past);
-                Booth = MakeBooth(-side / 2, edge + past * 1.3f, 0, on);
+                BoothPlaces =
+                [
+                    MakeBooth(-side / 2, edge + past * 1.3f, 0, on),
+                    MakeBooth(Bounds.Right0 - 1.3f, 0, 1, 0), MakeBooth(Bounds.Right1 + 1.3f, 0, -1, 0),   // beside the platform
+                ];
                 boards.Add(Facing(Queue.Back(Queue.Length)));
                 boards.Add(new LiftSpot(outX, edge, Floor + 2.7f, 0, on));
             }
@@ -367,11 +378,19 @@ public sealed class LiftStationPlan
                 WayOut = Exit.End;
                 boards.Add(new LiftSpot(half + 1.6f, ahead, 2.7f, 0, -1));
             }
-            // on the far side from the riders, looking at them across the line
-            Booth = MakeBooth(-side - half - 2.1f, on * at, 1, 0);
+            float across = -side - half - 2.1f;
+            BoothPlaces =
+            [
+                MakeBooth(across, on * at, 1, 0),   // on the far side from the riders, looking at them across the line
+                // behind the wheel; at the top, where they leave that way, beside them
+                top ? MakeBooth(half + 2.3f, on * at, -1, 0) : MakeBooth(-side / 2, past * (far + 1.5f), 0, on),
+                MakeBooth(across, past * (far + 1.5f), 1, 0),
+                top ? MakeBooth(across, on * (at + 5), 1, 0) : MakeBooth(half + 2.3f, at + 3.3f, -1, 0),
+            ];
             Bounds = area;
         }
 
+        Booth = BoothPlaces[Math.Clamp(line.Booth(top), 0, BoothPlaces.Count - 1)];
         if (Queue != null && !top)
         {
             int lanes = Math.Max(1, (int)(Queue.Width / 1f));
