@@ -219,7 +219,7 @@ public static class PisteStage
         var marks = data.TaggedNodes.ToDictionary(n => n.Id, n => n.Tags["aerialway"]);
         var result = new List<RopewayInfo>();
         foreach (var w in data.Ways)
-            if (Aerialway(w, data.Nodes, marks, geo.ToLv95) is { } lift) result.Add(lift);
+            if (Aerialway(w, data.Nodes, marks, (lat, lon) => geo.ToLv95(lat, lon)) is { } lift) result.Add(lift);
         return result;
     }
 
