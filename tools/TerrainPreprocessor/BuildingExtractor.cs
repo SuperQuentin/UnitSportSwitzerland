@@ -216,9 +216,14 @@ public sealed class BuildingExtractor
         foreach (var (objektart, rings) in _solids(minE, minN, maxE, maxN))
             if (rings.Count > 0)
                 AddBuilding(space, result, objektart, rings);
+        // a solid on two overlapping sheets came out twice (SolidTwins)
+        foreach (var list in result.Values) Twins += SolidTwins.Drop(list);
 
         return result;
     }
+
+    /// <summary>Solids dropped as another solid read again from an overlapping sheet (<see cref="SolidTwins"/>).</summary>
+    public int Twins { get; private set; }
 
     public int StrayFaces { get; private set; }
     public int StrayBuildings { get; private set; }

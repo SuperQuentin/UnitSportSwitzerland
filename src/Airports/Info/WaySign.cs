@@ -4,7 +4,7 @@ using UnitSport.Airports.Terminal;
 namespace UnitSport.Airports.Info;
 
 /// <summary>Where a sign can send people.</summary>
-public enum WayKind { Gate, CheckIn, Reclaim, Exit }
+public enum WayKind { Gate, CheckIn, Reclaim, Exit, Rental }
 
 /// <summary>Which way an arrow points for who reads it: eighths of a turn clockwise from straight on, then the floors.</summary>
 public enum WayArrow { Ahead, AheadRight, Right, BackRight, Back, BackLeft, Left, AheadLeft, Up, Down }

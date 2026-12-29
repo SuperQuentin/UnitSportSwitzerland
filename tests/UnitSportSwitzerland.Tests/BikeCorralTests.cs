@@ -110,6 +110,49 @@ public sealed class BikeCorralTests
     }
 
     [Fact]
+    public void A_corral_has_its_yellow_outline_and_no_line_of_the_zones_colour()
+    {
+        // #3243: the corral's bay took a blue line and a yellow one 15 cm inside it, side by side. Now the zone's lines stop at it.
+        var tile = Assert.Single(DesignBuild.Run(Quarter("commercial")).RoadTiles);
+        var corrals = Kerb(tile).Where(b => b.Kind == ParkingBayKind.Bicycle && (b.Flags & ParkingBayFlags.Parallel) != 0).ToList();
+        Assert.NotEmpty(corrals);
+        var zoneLines = tile.Paint.Where(p => p.Shape == PaintShape.Polyline && p.Type == PaintType.WhiteSolid
+            && p.Width == TileRewriter.KerbLineWidth && p.Rgba is PaintEmitter.White or PaintEmitter.Blue).ToList();
+        Assert.NotEmpty(zoneLines);
+        const float halfLength = ParkingBay.KerbLength / 2, halfDepth = 1.5f;
+        foreach (var c in corrals)
+        {
+            // the bay's frame: along the way a car in it would face, across toward the kerb or the lane
+            float ax = -MathF.Sin(c.Heading), az = -MathF.Cos(c.Heading);
+            (float Along, float Across) Local(float x, float z) => ((x - c.X) * ax + (z - c.Z) * az, (x - c.X) * az - (z - c.Z) * ax);
+            foreach (var line in zoneLines)
+            {
+                var v = line.Vertices;
+                int n = v.Length / 3;
+                // a divider across a corral's end
+                if (n == 2)
+                {
+                    var m = Local((v[0] + v[3]) / 2, (v[2] + v[5]) / 2);
+                    Assert.False(MathF.Abs(MathF.Abs(m.Along) - halfLength) < 0.1f && MathF.Abs(m.Across) < halfDepth,
+                        $"a divider of the zone's colour at the end of the corral at {c.X:F1},{c.Z:F1}");
+                }
+                // an edge line along it
+                for (int i = 0; i + 1 < n; i++)
+                    for (int k = 0; k <= 20; k++)
+                    {
+                        float t = k / 20f;
+                        var q = Local(v[i * 3] + (v[i * 3 + 3] - v[i * 3]) * t, v[i * 3 + 2] + (v[i * 3 + 5] - v[i * 3 + 2]) * t);
+                        Assert.False(MathF.Abs(q.Along) < halfLength - 0.1f && MathF.Abs(q.Across) < halfDepth,
+                            $"a line of the zone's colour along the corral at {c.X:F1},{c.Z:F1} ({q.Along:F2}, {q.Across:F2})");
+                    }
+            }
+            // its own outline: a closed yellow ring round it, its corners on the bay's ends
+            Assert.Contains(tile.Paint, p => p.Type == PaintType.YellowSolid && p.Vertices.Length == 15
+                && Enumerable.Range(0, 4).All(i => MathF.Abs(MathF.Abs(Local(p.Vertices[i * 3], p.Vertices[i * 3 + 2]).Along) - halfLength) < 0.05f));
+        }
+    }
+
+    [Fact]
     public void Flats_alone_draw_no_corral()
     {
         var kerb = Kerb(Assert.Single(DesignBuild.Run(Quarter(use: null)).RoadTiles));

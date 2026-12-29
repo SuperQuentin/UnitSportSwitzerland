@@ -16,6 +16,8 @@
 15439.3	Airport / Apron bus with a flight's people
 1893.4	Airport / Cabin crew
 1425.9	Airport / Cabin passengers in their seats
+107.1	Airport / Driven: crash tender's water
+163.1	Airport / Driven: plough's blade down
 476	Airport / Pushing a trolley
 476	Airport / Pushing a trolley, walking
 1741.1	Airport / Ramp crew: Beckon
@@ -40,17 +42,13 @@
 476	Airport / Rolling a case, walking
 3610.9	Airport / Travellers waiting
 4591	Airport / Travellers walking
-55.7	Airport fleet / A319 Airbus A319, at its stairs
-55.7	Airport fleet / A321 Airbus A321, at its stairs
+1299.9	Airport / Waiting with a name board
 55.7	Airport fleet / A333 Airbus A330-300, at its stairs
 55.7	Airport fleet / A343 Airbus A340-300, at its stairs
 55.7	Airport fleet / A359 Airbus A350-900, at its stairs
 55.7	Airport fleet / A388 Airbus A380-800, at its stairs
 55.7	Airport fleet / B763 Boeing 767-300ER, at its stairs
 55.7	Airport fleet / B77W Boeing 777-300ER, at its stairs
-55.7	Airport fleet / BCS3 Airbus A220-300, at its stairs
-55.7	Airport fleet / E195 Embraer 195, at its stairs
-55.7	Airport fleet / E295 Embraer 195-E2, at its stairs
 382.9	Aura / Move - Arms crossed
 96.1	Aura / Move - Cut the rope
 115.2	Aura / Move - Dab
@@ -1571,10 +1569,14 @@
 1885671	Trains / SBB InterCity (Re 460 and EW IV)
 1071058	Trains / SBB regional (RABe 523 FLIRT)
 560215.1	Trains / Sgns container flat
+407.3	Trucks and buses / Airport crash tender 6x6
+107.1	Trucks and buses / Airport crash tender 6x6 (parked)
 322	Trucks and buses / Arocs 3240 8x4 mixer
 67.9	Trucks and buses / Arocs 3240 8x4 mixer (parked)
 66.9	Trucks and buses / Arocs 3245 8x4 tipper
 67.9	Trucks and buses / Arocs 3245 8x4 tipper (parked)
+612	Trucks and buses / Baggage tractor
+224.5	Trucks and buses / Baggage tractor (parked)
 257	Trucks and buses / Citaro G articulated
 376	Trucks and buses / Citaro G articulated (parked)
 268.9	Trucks and buses / Citaro city bus
@@ -1586,6 +1588,8 @@
 125.4	Trucks and buses / Fendt 724 Vario + Disc mower 3 m
 125.4	Trucks and buses / Fendt 724 Vario + Reversible plough
 119.3	Trucks and buses / Fendt 724 Vario + Seed drill 3 m
+163.6	Trucks and buses / Follow-me car
+131.2	Trucks and buses / Follow-me car (parked)
 435.8	Trucks and buses / Ford F-150 Raptor
 125	Trucks and buses / Ford F-150 Raptor (parked)
 146	Trucks and buses / Iveco Trakker 6x6 lorry
@@ -1600,6 +1604,8 @@
 113.9	Trucks and buses / Mercedes-Benz G 300 CDI (parked)
 874.7	Trucks and buses / Mowag Duro II 4x4
 848.9	Trucks and buses / Mowag Duro II 4x4 (parked)
+199	Trucks and buses / Runway plough 6x6
+163.1	Trucks and buses / Runway plough 6x6 (parked)
 93.9	Trucks and buses / Scania R 450 tractor
 75.2	Trucks and buses / Scania R 450 tractor (parked)
 75.2	Trucks and buses / Scania R 450 tractor + Curtainsider 13.6 m
