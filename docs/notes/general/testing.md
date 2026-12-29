@@ -226,6 +226,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   its own jobs). Before, scripts calling `guard_run` without `guard_lock` (earthcheck, shot queues, probes)
   ran beside locked checks; with ~10 sessions on 16 GB a two-client check died at the RAM floor 14 times.
   A Godot started by hand, outside `guard_run`, still takes no slot: wrap it in `guard_lock`.
+- **Before queueing a game build**: `tools/quickcs.sh <changed .cs files>` compiles only those against the last built game, in
+  seconds and with no turn. Builds waited two hours to stop on a wrong namespace, an ambiguous `Timer` and an unfinished `?:`.
 - **Builds take turns (#2611, #2700, Dec 23 2026)**: `tools/build.sh [dotnet build arguments]` (default the game's csproj;
   `-- cmd...` for another command that compiles, `status` for who builds and who waits), whichever session or worktree
   starts it, in one of two lanes; 75 when its turn or the RAM never came. The game's leave .NET's own analysers out (the CA rules,
