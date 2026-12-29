@@ -12,7 +12,7 @@ internal sealed class CrowdBatch
     public CrowdBatch(Node3D parent, string name, Mesh mesh, Material look, Aabb bounds, bool tinted, int room)
     {
         _multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = tinted, Mesh = mesh, InstanceCount = room, VisibleInstanceCount = 0, CustomAabb = bounds };
-        _node = new MultiMeshInstance3D { Name = name, Multimesh = _multi, MaterialOverride = look, Layers = 1u | Building.HallLight.Layer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+        _node = new MultiMeshInstance3D { Name = name, Multimesh = _multi, MaterialOverride = look, Layers = 1u | Terminal.HallLight.Layer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
         parent.AddChild(_node);
     }
 
