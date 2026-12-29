@@ -28,21 +28,33 @@
   - **Gotcha 2, culling**: a MultiMesh's culling box is stale once its instances move, so each line
     gets a `CustomAabb` round itself, redone on a shift. Without both the carriers were drawn
     kilometres away, or culled.
-- **Riding** (`FootPlayer.Lift.cs`), on foot or on skis, within 8 m of a bottom station:
-  - interact (E, the pad's interact, a VR grip) boards the next carrier (`RopewayMotion.Next`);
-  - the body waits on the station spot, facing up the line, then `Carrier` follows the carrier on
-    the clock: on the chair, on the cabin's floor (hidden inside), or pulled along the snow on a
-    T-bar or rope tow;
-  - 2 m before the top it is set down 4 m past the station: `ReleaseRiding` on skis (2 m/s, the
-    `RideMotion` made afresh) or `Release` on foot;
-  - a drag lift is let go of with interact again; there is no getting off a chair half way.
+- **Riding** (`FootPlayer.Lift.cs`), on foot, skis or a snowboard. A cabin is boarded with interact within 8 m of its bottom
+  station (`RopewayMotion.Next`), the body waiting on the station spot. Chairs and drag lifts pick one up (next section).
+  From then on `Carrier` follows the carrier on the clock: on the chair, on the cabin's floor (hidden inside), or pulled
+  along the snow.
+  - A drag lift is let go of with interact again; there is no getting off a chair half way.
   - **Camera**: `Carried()` returned before anything else ran, so the chase camera stood still.
     On a lift it is updated, and on a chair or in a cabin it sits higher and further back
     (`LiftCamera`): at a skier's chase height the cable was right in front of it.
-- **Network**: nothing new.
-  - The rider's position replicates as any player's (30 Hz, interpolated), so a remote rider can be
-    a little off the chair.
-  - A replicated lift key, to place a remote rider exactly on the chair, is a follow-up.
+- **Getting on and off a chair or a drag lift** (#3383, R5; carries up only):
+  - **Where**: `LiftLoading.Of(line)`, the one place for these numbers, metres up the line from the bottom end: gates -3.2,
+    loading line 2, unloading line 3 before the top, the way off to 5 past it.
+  - **Rules**: `LiftBoarding`, pure, by the lift's own time, so the same on every peer (`LiftBoardingTests`): gates, marks, the
+    safety bar, the pull up to speed.
+  - **No key** (`FootPlayer.LiftBoarding.cs`): whoever stands on the loading line under 4 m/s is taken by the next carrier, on
+    the free place nearest to them. The place is asked for 3 s ahead (`RopewayService.AskSeat`) and given by the server
+    (`LiftSeats`): two riders never share one, and a full chair leaves the rest for the next.
+  - **Interact** (E, pad Y, a VR grip) goes there by itself: before the gate, through it once a place is given, to the line.
+    Interact again gives that up. Past the gate already, it goes straight on.
+  - **Gates** open when the previous chair is 0.3 m up the line and shut when somebody setting off at 1.5 m/s would come too
+    late. Shut ones are solid, but never shut on somebody standing in them.
+  - **Carpet**: on chairs of 6 and more, and fixed grips of 4 and more; 0.7 m/s, it moves whoever stands on it.
+  - **Taken**: the body settles from where it stood (`Settled`) while the chair pulls it up to speed (`Behind`): no jerk.
+  - **Bar** (`LiftBoardingLayer`, only on a chair with a rider): down 5 s after loading, up 7 s before the unloading line. The rider's
+    fists are on two upright handles, the coaster's lap bar grip (`HumanMeshBuilder.PoseChairlift`, `--gripcheck`).
+  - **Off**: stood up at the unloading line and taken past the bull wheel; the stick takes over at once.
+  - A closed lift keeps its gates shut and picks nobody up; whoever waits is let go.
+- **Network**: which lift, carrier and place (`LiftLine`, `LiftCarrier`, `LiftSeat`); every peer works out the rest.
 - **Bots**: `TryLift` on the server body (its own simulator) is the same call. No brain uses lifts
   yet (`bot-capability-map`).
 - **Part 2 (#915)**:
@@ -69,9 +81,8 @@
     0) and `LiftCarrier` are replicated (and in `Movie/ActorIo`). Every peer places the rider with
     `LiftPose`: on its way up, on the carrier; otherwise on the station spot it waits at or just
     reached. A remote copy is moved there after interpolation (`PlaceRemoteOnLift`).
-  - **Seated**: on a chair `UpdateLiftSeat` draws a `SeatedFigure`, skis on its feet when on skis, at
-    its seat on the bench (a stable hash of the player's name, never `string.GetHashCode`, which
-    differs per process), and hides the walking figure. In a cabin the figure is hidden.
+  - **Seated**: on a chair `UpdateLiftSeat` draws a seated `SkinnedFigure`, skis on its feet when on skis, at
+    its own seat on the bench (`LiftSeat`), and hides the walking figure. In a cabin the figure is hidden.
   - **Stations**: `RopewayMeshBuilder.Station`, an open shed at each end (posts outside both tracks,
     a roof, the bull-wheel housing), placed again on an origin shift. No collision. Where
     swissBUILDINGS3D has the real station (Médran) the shed sits inside it.
@@ -79,7 +90,9 @@
   once, up 51 m in 104 s, set down on skis, RESULT ok. On the chairlift
   (`--at 2584724,1105182`, 1390 m, about 5 min) the ride and camera are shown by `--midshot`.
   - `tools/liftnetcheck.sh` (net tier, no terrain data, #1609): server plus A and B on the fun fixture
-    course's chairlift (`FunCourse.ChairX`, up the snow hill's west edge; the probe places them by course
-    metres, so flat and earth alike). A boards (`--liftnet A`). B checks that A's copy stands where its
-    chair puts it by the clock (within 0.5 m) and is drawn sitting. `CHUNKS=<real tiles>` runs it at the
+    course's chairlift (`FunCourse.ChairX`, up the snow hill's west edge; placed by course metres, so flat and earth
+    alike). B interacts before the gates, A steps onto the line and presses nothing; each checks the other's copy: the
+    same chair, another seat, in place by the clock (0.5 m), sitting, set down past the top. `--liftnet SOLO`
+    (offline, windowed, `--skis`, `--drag`) takes a picture at each stage, then tries a closed lift.
+    `CHUNKS=<real tiles>` runs it at the
     Verbier chairlift instead (`LIFT_AT`, default 2584726,1105180; the D: region lacks those tiles).
