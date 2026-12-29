@@ -31,6 +31,9 @@ public static class BankCoverCheck
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         long allSingle = 0, allBank = 0, allPaved = 0, allAlt = 0, allTurned = 0, allAtDoor = 0, allLeaves = 0;
         double allTicks = 0, allMain = 0, allNew = 0;
+        // the cost cuts change nothing (#3454): points whose cover differs with every door of the tile; and the seams: points
+        // on a shared leaf edge whose cover, or whose colour (CoverEdges.ColourAt, the styles without jitter), the two leaves disagree on
+        long allCutDiff = 0, allSeam = 0, allSeamCover = 0, allSeamColour = 0;
         foreach (var spec in (Arg("--spots") ?? DefaultSpots).Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var p = spec.Split(':');
@@ -54,6 +57,7 @@ public static class BankCoverCheck
             double ticks = 0;
             var classes = new Dictionary<string, int>();
             var cells = new Dictionary<(long, long), (int Alt, double E, double N, float Slope, float Read)>();
+            var leafCovers = new Dictionary<CubeKey, (byte[] Cover, int Side)>();
             foreach (var key in keys.Values)
             {
                 var content = store.Get(key)!;
@@ -116,6 +120,13 @@ public static class BankCoverCheck
                         ticksNew += watch.Elapsed.TotalMilliseconds / 3;
                         ticks += watch.Elapsed.TotalMilliseconds / 3;
                     }
+                    VillageGround.AllDoors = true;
+                    var every = VillageGround.OnLeaf(own, stand.Buildings, key, stand.Id, bare, side, stand.Walked, feetIn, under);
+                    VillageGround.AllDoors = false;
+                    var cut = VillageGround.OnLeaf(own, stand.Buildings, key, stand.Id, bare, side, stand.Walked, feetIn, under);
+                    if (every != null && cut != null) for (int i = 0; i < every.Length; i++) { if (every[i] != cut[i]) allCutDiff++; }
+                    else if ((every == null) != (cut == null)) allCutDiff += cover.Length;
+                    leafCovers[key] = (cover, side);
                     for (int i = 0; i < cover.Length; i++)
                     {
                         // the bank rule's grass: a town's paved point (a village's yards and verges are #2388's)
@@ -197,15 +208,31 @@ public static class BankCoverCheck
                 + $"gentle on the walked ground {keptGentle} (of it beside a road's edge {keptKerb}), a village's {keptVillage}, other {keptOther}");
             GD.Print($"[bankcovercheck] {p[0]}: paved turned to grass {turned}, of it within 2 m of a door {atDoor}; the cover rule {ticks / Math.Max(1, keys.Count):F1} ms a leaf (in turn on the same leaves: main's rule {ticksMain / Math.Max(1, keys.Count):F1}, this one {ticksNew / Math.Max(1, keys.Count):F1}, difference {(ticksNew - ticksMain) / Math.Max(1, keys.Count):+0.0;-0.0} ms a leaf)");
             allMain += ticksMain; allNew += ticksNew;
+            foreach (var (key, a) in leafCovers)
+                foreach (var (dx, dy) in (ReadOnlySpan<(int, int)>)[(1, 0), (0, 1)])
+                {
+                    if (!leafCovers.TryGetValue(key with { X = key.X + dx, Y = key.Y + dy }, out var b) || b.Side != a.Side) continue;
+                    int sd = a.Side;
+                    for (int t = 0; t < sd; t++)
+                    {
+                        // the east (or north) leaf's first column (row) is the west (south) one's last
+                        int ca = dx == 1 ? sd - 1 : t, ra = dx == 1 ? t : sd - 1, cb = dx == 1 ? 0 : t, rb = dx == 1 ? t : 0;
+                        allSeam++;
+                        if (a.Cover[ra * sd + ca] != b.Cover[rb * sd + cb]) { allSeamCover++; continue; }
+                        if (CoverEdges.ColourAt(a.Cover, sd, ca, ra, 500f, even: true) != CoverEdges.ColourAt(b.Cover, sd, cb, rb, 500f, even: true)) allSeamColour++;
+                    }
+                }
             GD.Print($"[bankcovercheck] {p[0]}: {keys.Count} leaves; bank points (off roads and footprints, over {VillageGround.BankSlope * 100:F0} % drawn) {bank}, "
                 + $"paved {paved} ({100.0 * paved / Math.Max(1, bank):F1} %), beside a grass bank point {alt} in {cells.Count} 10 m cells; "
                 + $"paved why: town paving gentle where OnLeaf read it {gentleThere}, not town paving {notTown} ({string.Join(", ", classes.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value}"))})");
             foreach (var (cell, v) in cells.OrderByDescending(kv => kv.Value.Alt).Take(10))
                 GD.Print($"[bankcovercheck]   {v.E:F0},{v.N:F0}: {v.Alt} alternating point(s), steepest {v.Slope * 100:F0} % drawn, read {v.Read * 100:F0} % by OnLeaf");
         }
-        GD.Print($"[bankcovercheck] RESULT {(allAtDoor == 0 ? "PASS" : "FAIL")} bank points {allBank}, paved {allPaved}, alternating {allAlt} (single points {allSingle}); "
-            + $"turned to grass {allTurned}, at a door {allAtDoor}; the cover rule {allTicks / Math.Max(1, allLeaves):F1} ms a leaf; in turn: main's {allMain / Math.Max(1, allLeaves):F1}, this {allNew / Math.Max(1, allLeaves):F1}, difference {(allNew - allMain) / Math.Max(1, allLeaves):+0.0;-0.0} ms a leaf");
-        return allAtDoor == 0 ? 0 : 1;
+        bool pass = allAtDoor == 0 && allCutDiff == 0;
+        GD.Print($"[bankcovercheck] RESULT {(pass ? "PASS" : "FAIL")} bank points {allBank}, paved {allPaved}, alternating {allAlt} (single points {allSingle}); "
+            + $"turned to grass {allTurned}, at a door {allAtDoor}; the cover rule {allTicks / Math.Max(1, allLeaves):F1} ms a leaf; in turn: main's {allMain / Math.Max(1, allLeaves):F1}, this {allNew / Math.Max(1, allLeaves):F1}, difference {(allNew - allMain) / Math.Max(1, allLeaves):+0.0;-0.0} ms a leaf; "
+            + $"changed by the cost cuts {allCutDiff}; shared leaf-edge points {allSeam}, of them on another cover {allSeamCover}, on another colour {allSeamColour}");
+        return pass ? 0 : 1;
     }
 
     /// <summary>The slope (rise over run) at a lattice point over its two neighbours each way, as <see cref="VillageGround.OnLeaf"/> reads it.</summary>

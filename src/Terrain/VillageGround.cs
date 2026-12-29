@@ -149,8 +149,29 @@ public static class VillageGround
         long i0 = (long)leaf.X * (side - 1), j0 = (long)leaf.Y * (side - 1);
         return Remap(cover, SettlementMap.For(buildings, id), () => buildings is null ? null : new FootprintGrid(buildings),
             new Lattice(side, step, (c, r) => { var v = V(c, r); return new Vector2(v.X + shift, v.Z + shift); }, LeafSlope,
-                (c, r) => ((int)((i0 + c) / patch), (int)((j0 + r) / patch)), walked is null ? null : Road, doors is { Count: > 0 } ? () => new DoorFeet(doors) : null,
+                (c, r) => ((int)((i0 + c) / patch), (int)((j0 + r) / patch)), walked is null ? null : Road, doors is { Count: > 0 } ? () => new DoorFeet(AllDoors ? doors : OnThisLeaf(doors)) : null,
                 underRoad is null ? null : (c, r) => { int k = (r * side + c) * 3; return underRoad(vertices[k], vertices[k + 2]); })) ?? cover;
+
+        // the doors whose feet can reach the leaf (#3454): a tile's buildings hold the doors of far more ground than a leaf. A
+        // foot reaches FootM from its door, a strip between two doors GapM along the wall, so a door further than both off
+        // the leaf's lattice (its rim, in plan) changes nothing on it
+        IReadOnlyList<DoorFoot> OnThisLeaf(IReadOnlyList<DoorFoot> all)
+        {
+            float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+            for (int t = 0; t < side; t++)
+                foreach (var (c, r) in (ReadOnlySpan<(int, int)>)[(t, 0), (t, side - 1), (0, t), (side - 1, t)])
+                {
+                    var v = V(c, r);
+                    if (!float.IsFinite(v.X) || !float.IsFinite(v.Z)) continue;
+                    x0 = MathF.Min(x0, v.X + shift); x1 = MathF.Max(x1, v.X + shift);
+                    z0 = MathF.Min(z0, v.Z + shift); z1 = MathF.Max(z1, v.Z + shift);
+                }
+            const float reach = DoorFeet.GapM + 2 * PavingGrade.FootM + LoneDoorM + 1f;
+            var near = new List<DoorFoot>();
+            foreach (var d in all)
+                if (d.At.X >= x0 - reach && d.At.X <= x1 + reach && d.At.Y >= z0 - reach && d.At.Y <= z1 + reach) near.Add(d);
+            return near;
+        }
 
         // a road's (or a pad's) ground: where the blend moved the bare ground
         bool Road(int c, int r) { int k = (r * side + c) * 3 + 1; return MathF.Abs(walked![k] - vertices[k]) > 0.01f; }
@@ -187,6 +208,10 @@ public static class VillageGround
     /// on its own. The check runs it and this one in turn on the same leaves.
     /// </summary>
     internal static bool MainRule;
+
+    /// <summary>For <c>--bankcovercheck</c> only: every door of the tile's buildings, not those that can reach the leaf, to show
+    /// the cover the same point for point (#3454).</summary>
+    internal static bool AllDoors;
     private static byte[]? Remap(byte[] cover, SettlementMap map, Func<FootprintGrid?> footprintsOf, Lattice on)
     {
         int n = on.Side;
