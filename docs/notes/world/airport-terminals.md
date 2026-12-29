@@ -268,7 +268,8 @@ of 24 frames, the median of the differences). A mean over a whole view does not 
   the ground up beside the street in `KerbGround` changed nothing there: the blend comes after it.
 - **No road lifts the ground under a floor** (`CubeLeafContent.Floored`): a footbridge raised it to the ceiling of Terminal 1's hall.
 - **The check**: `--headless -- --terminalgroundcheck DIR[,DIR]` over a region folder's leaves (about a minute for Zurich, Geneva and
-  London): no ground through any floor, a way on foot without a step from every street door to the kerb, 40 m of kerb in one go.
+  London): no ground through any floor, a way on foot without a step from every street door to the kerb, 40 m of kerb in one go. `--sitesout DIR` also writes each airport as the game
+  sees it once settled on its ground (`airport_settled_<code>.json`), for a test or a drawing without a game.
 
 ## A room for prayer (#3296)
 
