@@ -226,8 +226,10 @@ public static partial class TileRewriter
             // read on as far as the far end's own reach can meet this one's (#3313), so that both ends read the same street and their
             // tests mirror: read only to this end's reach, a street running on through a plain node looked open, nobody at its far end
             // (Wellington Rd, London: the unlit junction 61 m out drew the lights' signalled crossing, 30 m from its mouth, inside
-            // the lights' core); the crossings themselves still count only within CrossingReach of this mouth
-            var street = Street(net, a.LinkId, nearEnd, near.Mouth + 2 * CrossingReach + FarMouthMost);
+            // the lights' core); the crossings themselves still count only within CrossingReach of this mouth. Only as if alone: the
+            // planner's junctions read as far as their own reach, as before, and keep what is theirs by it (Geneva: read on, a street
+            // past a plain node met a far node 6-9 m beyond its signalled crossings, which yielded them to it, and nobody drew them)
+            var street = Street(net, a.LinkId, nearEnd, near.Mouth + (alone ? 2 * CrossingReach + FarMouthMost : CrossingReach));
             double total = street[^1].Offset + LinkLength(net.Links[street[^1].LinkId]);
             var (lastId, lastNear, _) = street[^1];
             var lastFar = lastNear == LinkEnd.End ? LinkEnd.Start : LinkEnd.End;
