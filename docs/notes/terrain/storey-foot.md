@@ -48,10 +48,13 @@ stays base:
   carry storeys down; every one leaves out what the ground covers (below). `--no-storeyfoot` and `--no-carry` turn it off. Interpolated along the wall the
   fraction is the ground's line and the count stays whole. A faced footing piece takes the depth along its wall's edge
   between that triangle's corners, so the two meet without a step.
-- **The ground is the walked surface** where it stands higher (#3238, `GroundLine`): a road, its pavements and a sidewalk
-  corner blended over the terrain (`FloorLift.Walk` over the tile's `SharedRoadBlend`, clearance 0, where the blend
-  reaches a vertex round the point). On Lausanne's sloping streets they stand up to 2 m over the bare terrain, and the
-  windows shortened to the terrain ended behind the pavement. `--no-walked-line` takes the terrain alone.
+- **The ground is the walked surface** wherever a road is blended in (#3238, `GroundLine`): a road, its pavements and a
+  sidewalk corner (`FloorLift.Walk` over the tile's `SharedRoadBlend`, clearance 0, where the blend reaches a vertex
+  round the point), read on the mesh's own triangles (bilinear is off by tenths on a road's cut). On Lausanne's sloping
+  streets they stand up to 2 m over the bare terrain, and the windows shortened to the terrain ended behind the
+  pavement. Lower too: where a street runs in a cut beside a wall the bare terrain over it is not drawn, and keeping it
+  left out windows that stood clear over the street (40 of the 76 lost on three Geneva tiles). `--no-walked-line` takes
+  the terrain alone.
 - **Straight between a wall triangle's ends, raised over every bump** (#3238, `SpanOf`): the shader interpolates the line
   between the corners, so a road's camber or a pavement between two corners stood over it and covered the windows there
   (3,958 semi-basement windows in the region, Dec 28). The line is sampled every 0.6 m (`SpanStep`; 1.2 m left 78
@@ -61,11 +64,16 @@ stays base:
   them all, keeping one end where it can (`StoreyFoot.RaiseLine`, unit-tested). The wall's triangle and its footing
   pieces ask the same span. `--no-span-line` turns the raising off.
 - **Only where something was covered**: a triangle keeps the line as before #3238 (the terrain's, straight) exactly
-  unless the walked ground stands over the lower edge of a window drawn under that line, at either side of one of the
-  grid's columns overlapping it (0.18 of a column either side of its middle, as the count takes them: `Reaches`), so a
-  facade nothing covered is unchanged. Moving the line wherever the walked ground differed moved 14,521 windows nothing
-  covered by a few cm; testing every 0.6 m instead of the windows' sides still changed 1,152 solids with nothing covered
-  and missed 22 windows.
+  unless the walked ground comes within 2 cm of the lower edge of a window drawn under that line (`Reaches`): the old
+  line is read at the window's exact sides (0.18 of a column either side of its middle, as the count and the shader
+  take them, 1 cm slack on whether it is drawn), the ground at those sides and 5 cm past them. So a facade nothing
+  covered is unchanged. Moving the line wherever the walked ground differed moved 14,521 windows nothing covered by a
+  few cm; testing every 0.6 m instead of the windows' sides still changed 1,152 solids with nothing covered and missed
+  22 windows; reading the line 5 cm past the sides took windows 0.75 m deep for undrawn and left them buried.
+- **Limit: one straight line per triangle.** A long wall triangle over ground that rises and falls along it is lowered
+  as a whole to clear its highest point, and a short window elsewhere on it can drop under the third and be left out
+  though nothing covered it (900 of 51,225 over the 2412 leaves). Following the ground there needs more vertices along
+  the wall's foot, not another rule for the line: #3382, with the places.
   `--coveredcheck` builds each tile both ways and counts the windows and solids drawn otherwise.
 - The road blend is computed once per road tile and shared (`TerrainMeshBuilder.SharedRoadBlend`, a weak table), its
   cells sorted once per blend (`FloorLift.Walk`): the floor lift, the buildings' ground lines and the terrain read it.
