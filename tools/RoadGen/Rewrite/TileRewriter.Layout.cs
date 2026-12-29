@@ -343,6 +343,26 @@ public static partial class TileRewriter
                         double street = a.Reach * 2;
                         if (na + nf + StreetSpare <= street) a.Reach = Math.Max(a.Reach, street - nf - StreetSpare * 0.5);
                     }
+            // (#3298) a street running on past nodes that only continue it, to a junction at its end, leaves both mouths unbounded
+            // (as above, it is no street between two junction nodes); only where the two cores' needs do not fit on it with the spare
+            // between them does each take at most half of it: what does not collide does not change (Sarnia Rd x Castlegrove's two
+            // Ts, 18.6 m and 12.7 m wanted on 29.7 m through a 3.4 m link, had their cores 1.6 m over one another). Both ends ask the
+            // same of the same pass-0 needs, so they agree
+            if (pass == 0)
+                foreach (var a in plans.SelectMany(p => p.Arms))
+                    if (a.Reach >= 1e9 && a.StreetOn.Count > 0 && byEnd.GetValueOrDefault((a.StreetOn[^1].Link, !a.StreetOn[^1].AtEnd)) is { } f
+                        && planOf0.TryGetValue(a, out var pa) && planOf0.TryGetValue(f, out var pf)
+                        && pa.Core!.Needs.TryGetValue(a.Arm, out double na) && pf.Core!.Needs.TryGetValue(f.Arm, out double nf))
+                    {
+                        double street = AlongLength(net.Links[a.LinkId]) + a.StreetOn.Sum(x => AlongLength(net.Links[x.Link]));
+                        if (na + nf + StreetSpare > street)
+                        {
+                            a.Reach = street * 0.5;
+                            var c = net.Links[a.LinkId].Centreline;
+                            var at = a.AtEnd ? c[^1] : c[0];
+                            StreetsShared[((long)Math.Round(at.X * 10), (long)Math.Round(at.Y * 10))] = (street, na, nf);
+                        }
+                    }
         }
         double? FinalMouth(ArmPlan x) => planOf0.TryGetValue(x, out var px) ? px.Core?.Mouths.FirstOrDefault(m => m.Arm == x.Arm)?.Station : null;
         // 7. each arm's transition from its mouth out (step 4), one for both ends where the street between is too short for two;
@@ -452,6 +472,14 @@ public static partial class TileRewriter
     /// </summary>
     public static IEnumerable<string> MouthHeightReport(int top = 10, string? tsv = null)
     {
+        if (!StreetsShared.IsEmpty)
+        {
+            var sh = StreetsShared.OrderBy(kv => kv.Value.Street - kv.Value.Own - kv.Value.Far).ToList();
+            yield return FormattableString.Invariant(
+                $"    streets shared (#3298): {sh.Count:N0} arms whose street runs on to a junction past nodes that only continue it, held at half of it where both cores' needs do not fit on it");
+            foreach (var kv in sh.Take(top))
+                yield return FormattableString.Invariant($"      {kv.Value.Own:F1} m + {kv.Value.Far:F1} m wanted on {kv.Value.Street:F1} m at LV95 {kv.Key.E / 10.0:F1},{kv.Key.N / 10.0:F1}");
+        }
         if (MouthsMoved.IsEmpty) yield break;
         var d = MouthsMoved.Select(kv => (kv.Key, Abs: Math.Abs(kv.Value), kv.Value)).OrderByDescending(x => x.Abs).ToList();
         yield return FormattableString.Invariant(
@@ -467,6 +495,12 @@ public static partial class TileRewriter
     /// height shared with the mouth across a short street) less the one its own line gave it before, m. Printed by the network stage, the largest ten with their place.
     /// </summary>
     public static readonly System.Collections.Concurrent.ConcurrentDictionary<(long E, long N), double> MouthsMoved = new();
+
+    /// <summary>Each arm held at half its street because the far core's needs and its own do not fit on it (#3298), by where
+    /// the arm leaves its node (LV95, decimetres): the street's length and the two needs, m.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<(long E, long N), (double Street, double Own, double Far)> StreetsShared = new();
+
+    private static double AlongLength(RoadLink link) => link.Alignment is { IsEmpty: false } al ? al.Length : PolylineLength(link.Centreline);
 
     /// <summary>
     /// A core mouth's height (#3298): the street's original line where the mouth stands. A mouth can stand past its arm's own
@@ -787,34 +821,8 @@ public static partial class TileRewriter
         inner = junction && length < InternalLink;
         // half the street where a junction stands at its other end (a link under InternalLink too: its two cores stay apart where
         // both fit, the user, Oct 15); on past a node that is no junction of car roads (an end may only be the block's edge)
-        if (junction) return length * 0.5;
-        // (#3298) the street on through nodes that only continue it, to the junction at its end: half of all of it. A link of
-        // 3.4 m to such a node left Sarnia Rd x Castlegrove's two Ts unbounded towards each other, their cores 1.6 m over one another
-        var at = link;
-        for (int node = far; node >= 0 && node < net.Nodes.Count && length < StreetOnReach; )
-        {
-            var n = net.Nodes[node];
-            if (n.Degree != 2 || n.Layer != link.Layer) break;
-            var next = n.Approaches[0].LinkId == at.Id ? n.Approaches[1].LinkId : n.Approaches[0].LinkId;
-            if (next == at.Id || next == link.Id) break;
-            at = net.Links[next];
-            length += at.Alignment is { IsEmpty: false } a2 ? a2.Length : PolylineLength(at.Centreline);
-            node = at.StartNode == node ? at.EndNode : at.StartNode;
-            // a junction of streets ends it: half of all of it. A driveway or a car park's entrance (lanes, 3 m streets) does not
-            // halve the street to it (Adelaide St N x Cheapside St: a petrol station's drive 31 m up took a left pocket's storage)
-            if (node >= 0 && node < net.Nodes.Count
-                && net.Nodes[node].Approaches.Count(x => InfoOf(net.Links[x.LinkId]) is { } info && IsStreet(info.Class)) >= 3)
-                return length * 0.5;
-        }
-        return double.MaxValue;
+        return junction ? length * 0.5 : double.MaxValue;
     }
-
-    /// <summary>A class <see cref="ReachOf"/>'s walk counts toward a junction at its end (#3298): car roads from 4 m streets up, and links.</summary>
-    private static bool IsStreet(RoadClass c) => PriorityPlanner.IsCarRoad(c) && (c <= RoadClass.Minor || c == RoadClass.Link);
-
-    /// <summary>How far <see cref="ReachOf"/> follows a street through nodes that only continue it (#3298), m: past twice the
-    /// widest core's mouth the far junction cannot reach back.</summary>
-    private const double StreetOnReach = 100;
 
     /// <summary>
     /// Where the profile holds mouths at mapped crossings (<see cref="RulesProfile.MouthsAtMappedCrossings"/>, #2930): the farthest
