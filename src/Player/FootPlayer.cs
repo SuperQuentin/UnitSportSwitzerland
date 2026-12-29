@@ -4242,7 +4242,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Carried())
         {
             // a ski lift (#912) carries a rider who is still on skis: the chase camera keeps following
-            if (_lift != null && _ride != null) UpdateRideCamera((float)delta);
+            if ((_lift != null || LiftLeaving) && _ride != null) UpdateRideCamera((float)delta);
             return;
         }
         // drop onto the terrain surface once its height data is available
