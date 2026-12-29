@@ -35,7 +35,7 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
 
     private readonly RopewayService _service;
     private readonly IWorldGround _ground;
-    private readonly ShaderMaterial _material;
+    private readonly ShaderMaterial _material, _station;
     private readonly Dictionary<int, Place> _places = new();
     private readonly HashSet<int> _want = new();
     private readonly List<int> _gone = new();
@@ -49,6 +49,8 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
         _ground = ground;
         _material = StyleKit.Material(MaterialRole.Prop);
         _material.SetShaderParameter("flicker", 0f);
+        _station = StyleKit.Material(MaterialRole.Ropeway);
+        _station.SetShaderParameter("flicker", 0f);
     }
 
     public override void _Process(double delta)
@@ -148,7 +150,7 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
         AddChild(root);
         MeshInstance3D Put(Mesh mesh, Transform3D where, Node3D? on = null)
         {
-            var node = new MeshInstance3D { Mesh = mesh, MaterialOverride = _material, Transform = where };
+            var node = new MeshInstance3D { Mesh = mesh, MaterialOverride = _station, Transform = where };
             (on ?? root).AddChild(node);
             return node;
         }

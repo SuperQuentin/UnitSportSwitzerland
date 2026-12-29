@@ -11,7 +11,7 @@ namespace UnitSport.World.Ropeways;
 /// <summary>
 /// What a chairlift moves at its boarding place (#3383), for the prop material: the safety bar, the boarding gates and their
 /// arms, the loading carpet and its ribs, the boards on the ground at the loading and unloading lines. Built once per size and
-/// shared; whatever moves is a node or an instance of its own. Everything faces -Z, up the line.
+/// shared; the gates, carpet and boards carry their <see cref="LiftSurface"/>. Whatever moves is a node or an instance of its own. Everything faces -Z, up the line.
 /// </summary>
 public static class LiftBoardingMeshes
 {
@@ -28,7 +28,7 @@ public static class LiftBoardingMeshes
     public const float GateHeight = 0.95f, RibPitch = 0.3f, CarpetHigh = 0.05f;
 
     private static readonly Color Steel = new(0.55f, 0.57f, 0.60f), Dark = new(0.11f, 0.11f, 0.12f), Rubber = new(0.16f, 0.17f, 0.19f);
-    private static readonly Color Yellow = new(0.95f, 0.75f, 0.12f), Red = new(0.80f, 0.13f, 0.11f), Green = new(0.13f, 0.55f, 0.27f), White = new(0.88f, 0.88f, 0.86f);
+    private static readonly Color Yellow = new(0.95f, 0.75f, 0.12f), Red = new(0.80f, 0.13f, 0.11f), Green = new(0.13f, 0.55f, 0.27f), White = new(0.80f, 0.80f, 0.78f);
 
     private static readonly Dictionary<(string, int, int), ArrayMesh> Cache = new();
 
@@ -87,33 +87,31 @@ public static class LiftBoardingMeshes
     /// <summary>The gates' posts, one each side of every lane, on a rail in the snow. The origin is on the ground in the middle of the gate line.</summary>
     public static ArrayMesh GatePosts(int seats) => Shared("posts", seats, 0, () =>
     {
-        var m = new CoasterMesh();
+        var m = new LiftParts();
         float half = seats * LiftBoarding.SeatPitch / 2;
         for (int i = 0; i <= seats; i++)
         {
             float x = -half + i * LiftBoarding.SeatPitch;
-            m.Box(new Vector3(x, GateHeight / 2, 0), new Vector3(0.07f, GateHeight, 0.09f), Steel);
-            m.Box(new Vector3(x, GateHeight + 0.03f, 0), new Vector3(0.09f, 0.06f, 0.11f), i == 0 || i == seats ? Red : Yellow);
+            m.Box(new Vector3(x, GateHeight / 2, 0), new Vector3(0.07f, GateHeight, 0.09f), LiftSurface.Galvanised, Steel);
+            m.Box(new Vector3(x, GateHeight + 0.03f, 0), new Vector3(0.09f, 0.06f, 0.11f), LiftSurface.Painted, i == 0 || i == seats ? Red : Yellow);
         }
         // the lanes that lead up to it, at the outer posts only
         foreach (float s in new[] { -1f, 1f })
         {
-            m.Tube(new Vector3(s * half, GateHeight - 0.08f, 0), new Vector3(s * half, GateHeight - 0.08f, 1.2f), 0.02f, Steel, 6);
-            m.Box(new Vector3(s * half, GateHeight / 2 - 0.05f, 1.2f), new Vector3(0.06f, GateHeight - 0.1f, 0.06f), Steel);
+            m.Bar(new Vector3(s * half, GateHeight - 0.08f, 0), new Vector3(s * half, GateHeight - 0.08f, 1.2f), 0.02f, LiftSurface.Galvanised, Steel);
+            m.Box(new Vector3(s * half, GateHeight / 2 - 0.05f, 1.2f), new Vector3(0.06f, GateHeight - 0.1f, 0.06f), LiftSurface.Galvanised, Steel);
         }
-        ShowcaseTrace.Mark();
-        return m.Build();
+        return LiftMesh.Build(m.All)!;
     });
 
     /// <summary>One lane's arm shut, its origin at the post it turns on, reaching to the right across the lane.</summary>
     public static ArrayMesh GateArm() => Shared("arm", 0, 0, () =>
     {
-        var m = new CoasterMesh();
+        var m = new LiftParts();
         const float reach = LiftBoarding.SeatPitch - 0.16f;
-        m.Tube(new Vector3(0.04f, 0, 0), new Vector3(0.04f + reach, 0, 0), 0.018f, Red, 8, caps: true);
-        m.Box(new Vector3(0.06f + reach * 0.55f, -0.10f, 0), new Vector3(reach * 0.7f, 0.18f, 0.02f), White);
-        ShowcaseTrace.Mark();
-        return m.Build();
+        m.Bar(new Vector3(0.04f, 0, 0), new Vector3(0.04f + reach, 0, 0), 0.018f, LiftSurface.Painted, Red);
+        m.Box(new Vector3(0.06f + reach * 0.55f, -0.10f, 0), new Vector3(reach * 0.7f, 0.18f, 0.02f), LiftSurface.Printed, White);
+        return LiftMesh.Build(m.All)!;
     });
 
     /// <summary>Where a lane's arm is, in the gate's frame, <paramref name="open"/> 0 to 1: it swings away from the riders.</summary>
@@ -123,26 +121,27 @@ public static class LiftBoardingMeshes
     /// <summary>The carpet's bed, its origin on the ground at the end the riders step on, <paramref name="length"/> long.</summary>
     public static ArrayMesh Carpet(int seats, float length) => Shared("carpet", seats, length, () =>
     {
-        var m = new CoasterMesh();
+        var m = new LiftParts();
         float w = CarpetWide(seats);
-        m.Box(new Vector3(0, CarpetHigh / 2 - 0.1f, -length / 2), new Vector3(w, CarpetHigh + 0.2f, length), Rubber);
+        // the belt runs along the carpet, whichever way it is longer
+        m.All.Add(new LiftPart(LiftShape.Box, new Transform3D(Basis.Identity, new Vector3(0, CarpetHigh / 2 - 0.1f, -length / 2)),
+            new Vector3(w, CarpetHigh + 0.2f, length), LiftSurface.Belt, Rubber, false) { Along = 2 });
         foreach (float s in new[] { -1f, 1f })
-            m.Box(new Vector3(s * (w / 2 + 0.06f), CarpetHigh / 2 - 0.08f, -length / 2), new Vector3(0.12f, CarpetHigh + 0.2f, length + 0.3f), Steel);
-        m.Box(new Vector3(0, CarpetHigh / 2 - 0.09f, 0.08f), new Vector3(w, CarpetHigh + 0.2f, 0.16f), Yellow);
-        m.Box(new Vector3(0, CarpetHigh / 2 - 0.09f, -length - 0.08f), new Vector3(w, CarpetHigh + 0.2f, 0.16f), Yellow);
-        ShowcaseTrace.Mark();
-        return m.Build();
+            m.Box(new Vector3(s * (w / 2 + 0.06f), CarpetHigh / 2 - 0.08f, -length / 2), new Vector3(0.12f, CarpetHigh + 0.2f, length + 0.3f), LiftSurface.Galvanised, Steel);
+        m.Box(new Vector3(0, CarpetHigh / 2 - 0.09f, 0.08f), new Vector3(w, CarpetHigh + 0.2f, 0.16f), LiftSurface.Painted, Yellow);
+        m.Box(new Vector3(0, CarpetHigh / 2 - 0.09f, -length - 0.08f), new Vector3(w, CarpetHigh + 0.2f, 0.16f), LiftSurface.Painted, Yellow);
+        return LiftMesh.Build(m.All)!;
     });
 
     /// <summary>The belt's ribs, which go round a pitch at a time on their own node.</summary>
     public static ArrayMesh Ribs(int seats, float length) => Shared("ribs", seats, length, () =>
     {
-        var m = new CoasterMesh();
+        var m = new LiftParts();
         float w = CarpetWide(seats) - 0.06f;
         for (int i = 0; i < RibCount(length); i++)
-            m.Box(new Vector3(0, CarpetHigh + 0.004f, -i * RibPitch - 0.03f), new Vector3(w, 0.014f, 0.05f), new Color(0.30f, 0.32f, 0.35f));
-        ShowcaseTrace.Mark();
-        return m.Build();
+            m.All.Add(new LiftPart(LiftShape.Box, new Transform3D(Basis.Identity, new Vector3(0, CarpetHigh + 0.004f, -i * RibPitch - 0.03f)),
+                new Vector3(w, 0.014f, 0.05f), LiftSurface.Belt, new Color(0.30f, 0.32f, 0.35f), false) { Along = 2 });
+        return LiftMesh.Build(m.All)!;
     });
 
     private static float CarpetWide(int seats) => seats * LiftBoarding.SeatPitch + 0.2f;
@@ -154,12 +153,11 @@ public static class LiftBoardingMeshes
     public static ArrayMesh Line(int places, bool top) => Shared(top ? "unload" : "load", places, 0, () =>
     {
         const float pitch = LiftBoarding.SeatPitch;
-        var m = new CoasterMesh();
-        m.Box(new Vector3(0, -0.07f, 0), new Vector3(places * pitch + 0.3f, 0.2f, 0.22f), top ? Green : Red);
+        var m = new LiftParts();
+        m.Box(new Vector3(0, -0.07f, 0), new Vector3(places * pitch + 0.3f, 0.2f, 0.22f), LiftSurface.Printed, top ? Green : Red);
         for (int i = 0; i < places && !top; i++)
-            m.Box(new Vector3((i - (places - 1) * 0.5f) * pitch, -0.05f, 0), new Vector3(0.30f, 0.18f, 0.12f), White);
-        ShowcaseTrace.Mark();
-        return m.Build();
+            m.Box(new Vector3((i - (places - 1) * 0.5f) * pitch, -0.05f, 0), new Vector3(0.30f, 0.18f, 0.12f), LiftSurface.Printed, White);
+        return LiftMesh.Build(m.All)!;
     });
 
     /// <summary>A rider's skis, or the board, hanging from the boots: the origin between the soles.</summary>
