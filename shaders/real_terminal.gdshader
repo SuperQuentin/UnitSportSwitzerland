@@ -30,10 +30,11 @@ uniform float window_light = 0.62;
 uniform float bounce = 0.30;
 // the building's own floor before security and behind it (HallFloor): its colour, and how it is made (0 terrazzo, 1 granite, 2 carpet)
 uniform vec4 floor_land = vec4(0.36, 0.35, 0.33, 1.0);
+uniform vec4 seat_colour = vec4(0.030, 0.031, 0.034, 1.0);
 uniform vec4 floor_air = vec4(0.33, 0.32, 0.30, 1.0);
 
 const int STONE = 1, CARPET = 2, PAINT = 3, CEILING = 4, METAL = 5, FRAME = 6, RUBBER = 7, PLASTIC = 8, FABRIC = 9, WOOD = 10,
-    TILE = 11, CONCRETE = 12, SCREEN = 13, FLOOR_LAND = 14, FLOOR_AIR = 15, JOINT_LAND = 16, JOINT_AIR = 17, VINYL = 18, WALL = 19;
+    TILE = 11, CONCRETE = 12, SCREEN = 13, FLOOR_LAND = 14, FLOOR_AIR = 15, JOINT_LAND = 16, JOINT_AIR = 17, VINYL = 18, WALL = 19, CLADDING = 20, SEAT = 21;
 // the lamps' lattice, as InteriorMeshBuilder.TerminalSection lays them: metres apart, and one lamp's size
 const float LAMP_PITCH = 5.0;
 const vec2 LAMP = vec2(2.4, 0.24);
@@ -75,20 +76,21 @@ vec2 terrazzo(vec2 p) {
     return vec2(tone, smoothstep(0.02, 0.10, sqrt(next) - sqrt(near)));
 }
 
-// Terrazzo up close, one even tone from afar: broken stone in a cement of the floor's own colour. A third large chips, small ones
-// between, most near the ground's tone, a few dark or almost white.
+// Terrazzo up close, one even tone from afar: broken stone up to 7 cm (Geneva's halls) in a darker cement. Over half large
+// chips, most of them cream, small ones between.
 vec3 chips(vec2 uv, float px) {
-    float seen = 1.0 - smoothstep(0.008, 0.030, px);
+    float seen = 1.0 - smoothstep(0.014, 0.050, px);
     if (seen <= 0.0) {
         return vec3(1.0);
     }
-    vec2 big = terrazzo(uv * 36.0), small = terrazzo(uv * 90.0 + 3.7);
-    vec3 dark = vec3(0.62, 0.52, 0.42), pale = vec3(1.34, 1.30, 1.22);
-    float t = big.x * 2.6;    // over 1: no chip in this cell
+    vec2 big = terrazzo(uv * 17.0), small = terrazzo(uv * 48.0 + 3.7);
+    vec3 dark = vec3(0.66, 0.54, 0.43), pale = vec3(1.42, 1.38, 1.30);
+    float t = big.x * 1.7;    // over 1: no chip in this cell
     float k = fract(t * 7.0);
-    vec3 chip = mix(dark, pale, smoothstep(0.0, 1.0, k));
+    // (most cream, some rust, one in eight a cold grey)
+    vec3 chip = k < 0.12 ? vec3(0.55, 0.58, 0.62) : mix(dark, pale, smoothstep(0.1, 0.75, k));
     vec3 grit = mix(dark, pale, small.x) * 0.5 + 0.5;
-    vec3 stone = mix(mix(vec3(0.97), grit, small.y * step(0.45, fract(small.x * 5.0))), chip, big.y * step(t, 1.0) * 0.8);
+    vec3 stone = mix(mix(vec3(0.86, 0.84, 0.81), grit, small.y * step(0.45, fract(small.x * 5.0))), chip, big.y * step(t, 1.0) * 0.8);
     return mix(vec3(1.0), stone, seen);
 }
 
@@ -233,7 +235,7 @@ void fragment() {
         vec3 col = COLOR.rgb;
         float code = (COLOR.a * 255.0 - 130.0) / 4.0;
         int what = int(floor(code + 0.5));
-        if (what < 1 || what > 19 || abs(code - float(what)) > 0.13) {
+        if (what < 1 || what > 21 || abs(code - float(what)) > 0.13) {
             // no number: a floor (warm or blue ones are carpet), a ceiling, or paint
             what = n.y > 0.7 ? (max(col.r, col.b) > min(col.r, col.b) * 1.35 ? CARPET : STONE) : n.y < -0.7 ? CEILING : PAINT;
         }
@@ -280,6 +282,13 @@ void fragment() {
             col = mix(col, vec3(0.30, 0.31, 0.32), foot);
             rough = mix(rough, 0.34, foot);
             metal = 0.85 * foot;
+        } else if (what == CLADDING) {
+            // a shop's front as they are built: lacquered panels of 1.2 m in a muted, darker shade of the plan's colour
+            vec2 way = normalize(vec2(-ln.z, ln.x) + vec2(1e-5, 0.0));
+            float along = dot(local_pos.xz, way);
+            float gap = abs(ln.y) > 0.7 ? 0.0 : line_every(along, 1.2, 0.008, max(length(vec2(dFdx(along), dFdy(along))), 1e-5));
+            col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.45) * 0.62 * (1.0 - 0.6 * gap);
+            rough = 0.36;
         } else if (what == VINYL) {
             col *= 0.80 * (0.98 + 0.04 * noise21(uv * 0.8)) * (1.0 + 0.12 * (hash21(floor(uv * 160.0)) - 0.5) * (1.0 - smoothstep(0.003, 0.012, px)));
             rough = 0.34;
@@ -287,8 +296,13 @@ void fragment() {
             float pile = (hash21(floor(uv * (what == CARPET ? 220.0 : 500.0))) - 0.5) * (1.0 - smoothstep(0.002, 0.008, px));
             col *= 1.0 + 0.35 * pile + 0.06 * (noise21(uv * 3.0) - 0.5);
             rough = 0.95; shine = 0.2;
+        } else if (what == SEAT) {
+            // leather, creased a little and worn unevenly
+            col = seat_colour.rgb * (0.92 + 0.16 * noise21(uv * 7.0));
+            rough = 0.42 + 0.12 * noise21(uv * 23.0) * (1.0 - smoothstep(0.004, 0.02, px));
         } else if (what == METAL) {
-            rough = 0.32 + 0.1 * noise21(uv * vec2(2.0, 260.0)); metal = 0.9;
+            // (the brushing is finer than a pixel from two metres on)
+            rough = 0.36 + 0.1 * (noise21(uv * vec2(2.0, 260.0)) - 0.5) * (1.0 - smoothstep(0.001, 0.003, px)); metal = 0.9;
         } else if (what == FRAME) {
             rough = 0.42;
         } else if (what == RUBBER) {
@@ -300,7 +314,8 @@ void fragment() {
         } else if (what == TILE) {
             rough = 0.2;
         } else if (what == CONCRETE) {
-            col *= 0.92 + 0.16 * noise21(uv * 1.7); rough = 0.8;
+            col *= 0.90 * (0.97 + 0.04 * noise21(uv * 0.6) + 0.05 * (noise21(uv * 9.0) - 0.5) * (1.0 - smoothstep(0.01, 0.05, px)));
+            rough = 0.62;
         } else if (what == SCREEN) {
             rough = 0.12;
         } else if (what == CEILING) {

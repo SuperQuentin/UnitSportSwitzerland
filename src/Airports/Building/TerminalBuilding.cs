@@ -362,6 +362,7 @@ public partial class TerminalBuilding : Node3D
             lit.SetShaderParameter("interior_frame", new Projection(GlobalTransform.AffineInverse()));
             lit.SetShaderParameter("floor_land", Floor.Land);
             lit.SetShaderParameter("floor_air", Floor.Air);
+            lit.SetShaderParameter("seat_colour", Floor.Seat);
             s.Lit = lit;
             // the shell casts the building's shadow: nothing inside adds to it but passes to draw
             MeshInstance3D Piece(string name, InteriorMeshBuilder.MeshData mesh, Material look, Material? over)

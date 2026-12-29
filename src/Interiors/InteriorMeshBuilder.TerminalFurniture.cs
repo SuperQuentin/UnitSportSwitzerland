@@ -14,7 +14,7 @@ namespace UnitSport.Interiors;
 public static partial class InteriorMeshBuilder
 {
     private static readonly Color FitWhite = C(0.88f, 0.89f, 0.90f).As(HallSurface.Paint), FitDark = C(0.16f, 0.18f, 0.21f).As(HallSurface.Plastic), FitSteel = C(0.66f, 0.68f, 0.70f).As(HallSurface.Metal), FitBlue = C(0.12f, 0.32f, 0.52f).As(HallSurface.Paint);
-    private static readonly Color FitWood = C(0.62f, 0.46f, 0.31f).As(HallSurface.Wood), FitRubber = C(0.11f, 0.11f, 0.12f).As(HallSurface.Rubber), FitSeat = C(0.17f, 0.24f, 0.34f).As(HallSurface.Fabric), FitOrange = C(0.86f, 0.46f, 0.12f).As(HallSurface.Paint);
+    private static readonly Color FitWood = C(0.62f, 0.46f, 0.31f).As(HallSurface.Wood), FitRubber = C(0.11f, 0.11f, 0.12f).As(HallSurface.Rubber), FitSeat = C(0.17f, 0.24f, 0.34f).As(HallSurface.Seat), FitOrange = C(0.86f, 0.46f, 0.12f).As(HallSurface.Paint);
     private static readonly Color FitGrey = C(0.46f, 0.49f, 0.52f).As(HallSurface.Plastic), FitTray = C(0.55f, 0.60f, 0.66f).As(HallSurface.Plastic), FitGlass = new(0.70f, 0.82f, 0.88f, 0f);
     // (alpha between 0.2 and 0.5: lit by themselves in the interior shader)
     private static readonly Color GlowScreen = C(0.30f, 0.55f, 0.78f) with { A = 0.35f }, GlowGreen = C(0.20f, 0.80f, 0.35f) with { A = 0.35f }, GlowBlank = C(0.05f, 0.07f, 0.11f) with { A = 0.35f };
@@ -357,10 +357,10 @@ public static partial class InteriorMeshBuilder
             s.Quad(Ring(i, r, 0), Ring(i + 1, r, 0), Ring(i + 1, r, low), Ring(i, r, low), side, false);
             s.Quad(Ring(i, r, low), Ring(i + 1, r, low), Ring(i + 1, r - 0.08f, low + 0.02f), Ring(i, r - 0.08f, low + 0.02f), FitSteel, false);
             s.Quad(Ring(i, r - 0.08f, low), Ring(i + 1, r - 0.08f, low), Ring(i + 1, inner, high), Ring(i, inner, high), FitRubber, false);
-            s.Quad(Ring(i, inner, high - 0.05f), Ring(i + 1, inner, high - 0.05f), Ring(i + 1, inner, 0.72f), Ring(i, inner, 0.72f), FitWhite.Dim(0.9f), false);
+            s.Quad(Ring(i, inner, high - 0.05f), Ring(i + 1, inner, high - 0.05f), Ring(i + 1, inner, 0.72f), Ring(i, inner, 0.72f), FitWhite.Dim(0.9f).As(HallSurface.Metal), false);
         }
         // the island's top, and the hatch the bags come out of
-        for (int i = 1; i + 1 < dirs.Count; i++) s.Tri(Ring(0, inner, 0.72f), Ring(i, inner, 0.72f), Ring(i + 1, inner, 0.72f), FitGrey, false);
+        for (int i = 1; i + 1 < dirs.Count; i++) s.Tri(Ring(0, inner, 0.72f), Ring(i, inner, 0.72f), Ring(i + 1, inner, 0.72f), FitGrey.As(HallSurface.Metal), false);
         float hw = Math.Min(0.55f, inner - 0.1f), hz = Math.Min(1.4f, half + 0.3f);
         void Hood(float x0, float y0, float z0, float x1, float y1, float z1, Color c)
         {

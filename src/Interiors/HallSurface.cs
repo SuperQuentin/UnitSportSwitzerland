@@ -19,6 +19,10 @@ public enum HallSurface : byte
     Vinyl = 18,
     /// <summary>A hall's wall: painted panels with joints between them and a skirting at the floor.</summary>
     Wall = 19,
+    /// <summary>The outside of a room standing in a hall, a shop's or a toilet's: lacquered panels, in the realistic styles far less bright than its colour.</summary>
+    Cladding = 20,
+    /// <summary>The seats of the lounges: leather in the airport's own colour (<see cref="HallFloor.Seat"/>).</summary>
+    Seat = 21,
 }
 
 public static class HallSurfaces
@@ -36,7 +40,7 @@ public static class HallSurfaces
     {
         float code = (c.A * 255 - 130) / 4;
         int n = (int)MathF.Round(code);
-        return n is >= 1 and <= (int)HallSurface.Wall && MathF.Abs(code - n) < 0.13f ? (HallSurface)n : HallSurface.None;
+        return n is >= 1 and <= (int)HallSurface.Seat && MathF.Abs(code - n) < 0.13f ? (HallSurface)n : HallSurface.None;
     }
 
     /// <summary>The colour without its surface, for a mesh whose material reads the alpha as something else; what lights itself or is glass stays.</summary>
@@ -47,22 +51,23 @@ public static class HallSurfaces
 
 /// <summary>
 /// The floor of an airport's halls in the realistic styles, before security and behind it: a linear colour and, in its alpha, how it is made
-/// (0 terrazzo with large chips, 1 granite, 2 carpet). From photos of the place; an airport without one has a light granite.
+/// (0 terrazzo with large chips, 1 granite, 2 carpet), and the colour of its lounges' seats. From photos of the place; an airport without one
+/// has a light granite and black seats.
 /// </summary>
-public sealed record HallFloor(Color Land, Color Air)
+public sealed record HallFloor(Color Land, Color Air, Color Seat)
 {
     public const float Terrazzo = 0, Granite = 1, Pile = 2;
 
-    public static readonly HallFloor Plain = new(new(0.36f, 0.35f, 0.33f, Granite), new(0.33f, 0.32f, 0.30f, Granite));
+    public static readonly HallFloor Plain = new(new(0.36f, 0.35f, 0.33f, Granite), new(0.33f, 0.32f, 0.30f, Granite), new(0.030f, 0.031f, 0.034f));
 
     public static HallFloor Of(string? icao) => icao switch
     {
         // beige with large brown and white chips, everywhere
-        "LSGG" => new(new(0.406f, 0.361f, 0.301f, Terrazzo), new(0.358f, 0.290f, 0.208f, Terrazzo)),
+        "LSGG" => new(new(0.406f, 0.361f, 0.301f, Terrazzo), new(0.358f, 0.290f, 0.208f, Terrazzo), new(0.022f, 0.055f, 0.22f)),
         // light grey slabs at check-in, near black ones under the lounges' steel roof
-        "LSZH" => new(new(0.36f, 0.355f, 0.345f, Granite), new(0.070f, 0.072f, 0.078f, Granite)),
+        "LSZH" => new(new(0.36f, 0.355f, 0.345f, Granite), new(0.135f, 0.137f, 0.143f, Granite), new(0.028f, 0.027f, 0.027f)),
         // a small terminal: carpet in stripes of olive and brown at the gates
-        "CYXU" => new(new(0.38f, 0.35f, 0.31f, Granite), new(0.062f, 0.054f, 0.040f, Pile)),
+        "CYXU" => new(new(0.38f, 0.35f, 0.31f, Granite), new(0.170f, 0.152f, 0.118f, Pile), new(0.22f, 0.23f, 0.24f)),
         _ => Plain,
     };
 }

@@ -328,7 +328,7 @@ public static partial class InteriorMeshBuilder
             ZoneKind.Toilets => C(0.36f, 0.52f, 0.56f), ZoneKind.KidsArea => C(0.44f, 0.62f, 0.36f), ZoneKind.Lounge => C(0.36f, 0.26f, 0.42f),
             ZoneKind.Staff => TermWallStaff, _ => C(0.66f, 0.62f, 0.56f),
         };
-        skin = skin.As(HallSurface.Paint);
+        if (z.Kind != ZoneKind.Staff) skin = skin.As(HallSurface.Cladding);
         var rooms = toilets ? l.Floors[0].Rooms.Skip(1) : l.Floors[0].Rooms;
         for (int side = 0; side < 4; side++)
         {
