@@ -1139,8 +1139,10 @@ _guard_growth_into() { # <my slot dir> <when I asked> [a lock base to leave out]
     read -r pid started asked mb in < "$f" 2>/dev/null
     [ -n "${in:-}" ] || continue
     _guard_now_into
-    [ $(( _guard_now - (in > asked ? in : asked) )) -lt "$GUARD_GROW_S" ] || continue
-    if [ "$1" = "$b" ]; then [ "$in" -gt 0 ] || continue
+    # (its claim lasts as long as it waits: one waited 625 s, and after 300 the others took what came free)
+    if [ "$dir" = "$b" ] && [ "$in" = 0 ] && [ $(( _guard_now - $2 )) -lt "$GUARD_GROW_S" ]; then :
+    elif [ $(( _guard_now - (in > asked ? in : asked) )) -ge "$GUARD_GROW_S" ]; then continue
+    elif [ "$1" = "$b" ]; then [ "$in" -gt 0 ] || continue
     elif [ "$dir" = "$b" ] && [ $(( _guard_now - $2 )) -lt "$GUARD_GROW_S" ]; then :
     else [ "$asked" -lt "$2" ] || { [ "$asked" = "$2" ] && [[ $dir < $1 ]]; } || continue; fi
     cur=; { read -r cur < "$dir/pid"; } 2>/dev/null

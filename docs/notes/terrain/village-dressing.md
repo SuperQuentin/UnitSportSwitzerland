@@ -201,6 +201,7 @@ street walk (so the runs leave the new ways a gate):
   building, crossing no frontage laid already. A 1.2 m path in pieces of at most 2 m, each on its own ground; a piece climbing
   `StepsGrade` (15 %) or more is stone steps (`Steps` with `StepsRamp`), from the highest ground across the flight at either end
   (no ramp under a bank falling across it). Where it crosses the plot edges' line it adds a gate gap.
+- **An estate block's stairwells** get slab paths of their own, in towns too, before these ways (`EstateWays`, `terrain/estate-entrances`).
 - **On the ground, not on slabs** (the review): every `Drive` piece (S23's drives and paths too) is drawn as a lattice of at most
   1 m cells 5 cm over the drawn ground at each point (`VillagePieces.Draped`, `Geo.Ground`: the stride-1 mesh's own triangles
   with the road blend at the mesh's clearance, `FloorLift.Walk.Surface`), with a 20 cm kerb down into it, so a

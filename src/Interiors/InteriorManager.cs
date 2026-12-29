@@ -1593,7 +1593,7 @@ public partial class InteriorNode : Node3D
             // only its shut face
             bool pair = DoorLeaf.OnFacade(e.Hang);
             var leaf = pair ? DoorLeaf.CreateShutter(e.Door, doorway, width, top, e.Hang, kind, material)
-                : DoorLeaf.Create(e.Door, doorway, width, top, kind, material);
+                : DoorLeaf.Create(e.Door, doorway, width, top, kind, material, e.Glazed);
             node.AddChild(leaf);
             leaf.SetSwing(0);
             (pair ? node._shutters : node._leaves)[e.Door] = leaf;

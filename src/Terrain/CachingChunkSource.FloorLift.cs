@@ -35,6 +35,16 @@ public sealed partial class CachingChunkSource
         if (!LeafStandIn.IsStandIn(id)) HouseRows.Read(tile, addresses);
         // once per tile load, the same on every peer (#2712: tools/townblocknetcheck.sh compares server and client)
         if (addresses != null || read > 0) GD.Print($"[townblocks] {id}: {read} read, {addresses?.Entrances.Length ?? -1} entrances");
+        // and where its estate blocks' stairwells have their doors (#3145: tools/estatedoornetcheck.sh)
+        int estates = 0;
+        uint print = 2166136261;
+        for (int i = 0; i < tile.Buildings.Count; i++)
+        {
+            if (tile.Buildings[i].EntrancePoints.Length == 0) continue;
+            estates++;
+            foreach (char c in $"{i}:{EstateRule.EntrancePrint(tile.Buildings[i])};") print = (print ^ c) * 16777619;
+        }
+        if (estates > 0) GD.Print($"[estates] {id}: {estates} blocks, {print:x8}");
     }
 
     // a big works by an apron is a terminal or a hangar (#3036): a real tile's own cover tells; a leaf's stand-in has read its own,
