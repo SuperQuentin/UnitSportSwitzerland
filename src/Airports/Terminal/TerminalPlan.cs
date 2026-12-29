@@ -105,6 +105,8 @@ public sealed record TerminalDoor(DoorKind Kind, int Level, int From, int To, Ve
     internal const string UpperRef = "upper ";
     /// <summary>A street door at a deck's height (#3177): the ground is a storey under it, and the deck's builder lays the way to it.</summary>
     public bool Upper => Kind == DoorKind.Entrance && Ref?.StartsWith(UpperRef, System.StringComparison.Ordinal) == true;
+    /// <summary>A street door one comes to over the ground: the nearest one in plan may be a deck's, a storey over whoever walks up to it.</summary>
+    public bool FromGround => Kind == DoorKind.Entrance && !Upper;
 }
 
 /// <summary>

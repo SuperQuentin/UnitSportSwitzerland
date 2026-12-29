@@ -365,11 +365,12 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     /// In by the entrance nearest to a point of the plan, to one of the gates (<paramref name="pick"/> of them, round and round),
     /// and out again by the way a passenger who changes their mind has. Null when there is none. For a worker thread.
     /// </summary>
-    public static GateTrip? TripToGate(TerminalPlan plan, Vector2 from, int pick)
+    /// <param name="upper">From the street on the deck, by its doors.</param>
+    public static GateTrip? TripToGate(TerminalPlan plan, Vector2 from, int pick, bool upper = false)
     {
         if (plan.Gates.Count == 0) return null;
         var gate = plan.Gates[pick % plan.Gates.Count];
-        return Trip(plan, plan.Doors.Where(d => d.Kind == DoorKind.Entrance), from, gate.Ref, gate.Door);
+        return Trip(plan, plan.Doors.Where(d => upper ? d.Upper : d.FromGround), from, gate.Ref, gate.Door);
     }
 
     private static GateTrip? Trip(TerminalPlan plan, IEnumerable<TerminalDoor> entrances, Vector2 from, string name, int to)

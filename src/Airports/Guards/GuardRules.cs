@@ -122,7 +122,7 @@ public static class GuardRules
         var starts = new List<(int Level, Vector2 At)>();
         // past the arch, where its guard stands, then before it, then the street
         if (post != null) foreach (float z in new[] { 1.6f, -2.6f }) starts.Add((post.Level, post.Frame.Out(new Vector2(TerminalFootprint.ArchX(post), z))));
-        foreach (var e in plan.Doors.Where(x => x.Kind == DoorKind.Entrance).OrderBy(x => x.At.DistanceSquaredTo(flat)).Take(1)) starts.Add((e.Level, e.At - e.Out * 1.1f));
+        foreach (var e in plan.Doors.Where(x => x.FromGround).OrderBy(x => x.At.DistanceSquaredTo(flat)).Take(1)) starts.Add((e.Level, e.At - e.Out * 1.1f));
         List<Vector3> best = [];
         foreach (var s in starts)
         {
@@ -183,7 +183,7 @@ public static class GuardRules
     /// <summary>Out of the nearest door to the street; empty when none can be reached.</summary>
     private static List<Vector3> Street(TerminalPlan plan, TerminalWalk.Field field)
     {
-        var exit = plan.Doors.Where(d => d.Kind == DoorKind.Entrance).Select(d => (Door: d, Far: field.To(d.Level, d.At - d.Out * 1.1f))).Where(d => float.IsFinite(d.Far)).OrderBy(d => d.Far).FirstOrDefault().Door;
+        var exit = plan.Doors.Where(d => d.FromGround).Select(d => (Door: d, Far: field.To(d.Level, d.At - d.Out * 1.1f))).Where(d => float.IsFinite(d.Far)).OrderBy(d => d.Far).FirstOrDefault().Door;
         if (exit == null) return [];
         return [.. field.Path(exit.Level, exit.At - exit.Out * 1.1f).Select(p => At3(plan, p.Level, p.At)), At3(plan, exit.Level, exit.At + exit.Out * 2.5f)];
     }
