@@ -42,7 +42,7 @@ public readonly record struct LiftPart(LiftShape Shape, Transform3D At, Vector3 
 public sealed class LiftParts
 {
     public static readonly Color Steel = new(0.46f, 0.48f, 0.50f), Dark = new(0.20f, 0.21f, 0.23f), Cover = new(0.86f, 0.87f, 0.88f),
-        Accent = new(0.72f, 0.13f, 0.11f), Concrete = new(0.60f, 0.59f, 0.57f), Panel = new(0.74f, 0.72f, 0.67f), Pane = new(0.42f, 0.56f, 0.66f),
+        Accent = new(0.72f, 0.13f, 0.11f), Concrete = new(0.36f, 0.355f, 0.34f), Panel = new(0.56f, 0.54f, 0.49f), Pane = new(0.42f, 0.56f, 0.66f),
         Yellow = new(0.93f, 0.72f, 0.10f), Rubber = new(0.10f, 0.10f, 0.11f), Wood = new(0.50f, 0.36f, 0.22f);
 
     public readonly List<LiftPart> All = new();
