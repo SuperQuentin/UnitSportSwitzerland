@@ -82,6 +82,11 @@ public partial class LiftNetProbe : Core.ChatProbe
         return standing;
     }
 
+    /// <summary>SOLO's player, whichever camera looks.</summary>
+    private FootPlayer? _mine;
+
+    protected override FootPlayer? Me => _mine ?? base.Me;
+
     private static bool Drag => Core.CmdArgs.Has("--drag");
 
     /// <summary>The lift at hand, once its line is loaded.</summary>
@@ -232,8 +237,15 @@ public partial class LiftNetProbe : Core.ChatProbe
 
     private async Task RunSolo()
     {
-        if (!await Until(() => Me != null && Me.IsOnFloor(), 150)) { Expect(false, "a player on the ground"); return; }
-        var player = Me!;
+        // an offline tool run starts in the free camera, high up
+        double pressed = -3;
+        bool there = await Until(() =>
+        {
+            Airports.Traffic.AirTrafficCheck.OnFoot(Me, Core.GameClock.Now, ref pressed);
+            return Me is { Placed: true };
+        }, 200);
+        if (!there) { Expect(false, "a player on foot"); return; }
+        var player = _mine = Me!;
         if (Core.CmdArgs.Has("--skis")) player.SetRide(RideKind.Skis);
         if (!await PlaceOnCourse() || await Lift() is not { } line) return;
         var at = LiftLoading.Of(line);

@@ -224,8 +224,10 @@ public partial class FootPlayer
             var (carrier, _) = LiftBoarding.Served(line, at, time);
             if (LiftBoarding.Gates(line, at, time, true) > 0.8f)
             {
-                if (_liftClaim.Line != line || _liftClaim.Carrier != carrier) AskLiftSeat(line, carrier, _liftMark);
-                if (_liftClaim is { Answered: true, Place: >= 0 }) 
+                // a server still loading the line says no: asked again while the gate is open
+                bool refused = _liftClaim is { Answered: true, Place: < 0 } && time - _liftClaim.Asked > 0.4;
+                if (_liftClaim.Line != line || _liftClaim.Carrier != carrier || refused) AskLiftSeat(line, carrier, _liftMark);
+                if (_liftClaim is { Answered: true, Place: >= 0 })
                 {
                     _liftMark = _liftClaim.Place;
                     _liftGo = true;
