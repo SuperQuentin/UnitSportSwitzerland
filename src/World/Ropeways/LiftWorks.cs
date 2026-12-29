@@ -374,10 +374,21 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 });
             yield return ($"{name}, pylon", () =>
             {
-                var node = new Node3D { Position = new Vector3(0, 12, 0) };
+                var node = new Node3D();
                 Draw(node, LiftPylon.Build(Sample(kind, seats, detachable), 12), StyleKit.Material(MaterialRole.Ropeway), 0);
+                foreach (var part in node.GetChildren()) ((Node3D)part).Position += Vector3.Up * 12;
                 return node;
             });
         }
+        // the cable cars short of room: one platform between the tracks, one cabin alone
+        foreach (var (name, island, only) in new (string, bool, int?)[] { ("cable car, one platform between", true, null), ("cable car, one cabin served", false, 0) })
+            yield return ($"{name}, bottom station", () =>
+            {
+                var line = Sample(RopewayKind.CableCar, 80);
+                line.Apply(new Terrain.Format.RopewayInfo(2600000, 1130000, 2600000, 1130400, "cable_car", 0, 80, null, "") { Ground0 = 1495, Ground1 = 1545, Island = island, Only = only });
+                var node = new Node3D();
+                Draw(node, LiftStationParts.Build(LiftStationPlan.Of(line, false), (_, _) => 0), StyleKit.Material(MaterialRole.Ropeway), 0);
+                return node;
+            });
     }
 }
