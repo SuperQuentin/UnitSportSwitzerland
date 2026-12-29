@@ -19,6 +19,30 @@ public static class TerminalGroundCheck
     /// <summary>A kerb has this much in one go for cars and buses, metres, or half of a short one.</summary>
     private const float Stretch = 40;
 
+    /// <summary>Ground this far over a floor shows, metres.</summary>
+    private const float Through = 0.01f;
+
+    /// <summary>A point of the ground over the floor: where, how high; the height the leaf has there as it is read, and what the town paving's grade and then the roads and the building sites added.</summary>
+    private readonly record struct Point(Vector2 At, float Y, float Read, float Graded, float Blended, bool Floored);
+
+    /// <summary>The ground that comes through a floor by patches of it, the highest first: how large, where, and who raised it.</summary>
+    private static string Patches(List<Point> points)
+    {
+        var left = new List<Point>(points);
+        var patches = new List<List<Point>>();
+        while (left.Count > 0)
+        {
+            var patch = new List<Point> { left[^1] };
+            left.RemoveAt(left.Count - 1);
+            for (int i = 0; i < patch.Count; i++)
+                for (int k = left.Count - 1; k >= 0; k--)
+                    if (left[k].At.DistanceTo(patch[i].At) < 2) { patch.Add(left[k]); left.RemoveAt(k); }
+            patches.Add(patch);
+        }
+        return string.Concat(patches.OrderByDescending(q => q.Max(o => o.Y)).Take(8).Select(q => q.MaxBy(o => o.Y) is var o
+            ? $"\n[terminalground]        {q.Count} points at ({o.At.X:F0},{o.At.Y:F0}): {o.Y:F2} m; read {o.Read:F2}, paving {o.Graded:+0.00;-0.00;0}, roads and sites {o.Blended:+0.00;-0.00;0}{(o.Floored ? "" : ", not known as under a floor")}" : ""));
+    }
+
     public static bool Requested => CmdArgs.Value("--terminalgroundcheck") != null;
 
     public static int Run()
@@ -39,11 +63,14 @@ public static class TerminalGroundCheck
         {
             foreach (var (p, plan) in known) TerminalGround.Add(p, plan!);
             var leaves = EarthLeaves.Region(LeafStore.Open(dir));
-            var ground = new Dictionary<CubeKey, (float[] Walked, float[] Laid)?>();
+            var ground = new Dictionary<CubeKey, (float[] Walked, float[] Laid, float[] Dressed, CubeLeafContent Leaf)?>();
             foreach (var (p, plan) in known)
             {
                 float top = float.MinValue;
                 int inside = 0;
+                var through = new List<Point>();
+                (float Off, Vector2 At) over = default, under = default;
+                var (apron, frame) = p.Laid!.Value;
                 var near = new Dictionary<(int, int), List<(Vector3 At, float Road)>>();
                 foreach (var key in TerminalGround.Leaves(p, LeafFrames.LeafLevel))
                 {
@@ -52,27 +79,40 @@ public static class TerminalGroundCheck
                         v = null;
                         if (leaves.Get(key) is { Heights: not null } c)
                         {
-                            var made = LeafCollision.Prepare(c, k => leaves.Get(k)?.Roads);
-                            v = (made.Vertices.ToArray(), made.Bare);
+                            var made = LeafCollision.Prepare(c, k => leaves.Get(k)?.Roads, neighbours: leaves.Get);
+                            v = (made.Vertices.ToArray(), made.Bare, CubeGeometry.Vertices(key, c.Heights!.Bits, c.Heights.Heights), c);
                         }
                         ground[key] = v;
                     }
-                    if (v is not var (walked, laid)) continue;
+                    if (v is not var (walked, laid, dressed, leaf)) continue;
                     for (int i = 0; i + 2 < walked.Length; i += 3)
                     {
                         if (float.IsNaN(walked[i + 1])) continue;
                         var (x, y, z) = p.Frame.ToLocal(key.Anchor.ToEcef(walked[i], walked[i + 1], walked[i + 2]));
                         var at = new Vector2((float)x, (float)z);
                         if (at.Length() > p.Radius + 60) continue;
-                        if (p.Outline.Contains(at)) { inside++; top = Math.Max(top, (float)y); }
+                        if (p.Outline.Contains(at))
+                        {
+                            inside++;
+                            top = Math.Max(top, (float)y);
+                            if (y > Through) through.Add(new(at, (float)y, dressed[i + 1] - walked[i + 1] + (float)y, laid[i + 1] - dressed[i + 1], walked[i + 1] - laid[i + 1], leaf.Floored?[i / 3] == true));
+                        }
+                        // at the foot of the walls it is what the apron asks for, or a step or a gap shows there
+                        else if (p.Outline.EdgeDistance(at) < TerminalApron.Flat && apron.Ground(frame.In(at), (float)y) is { } wanted)
+                        {
+                            float off = (float)y - wanted;
+                            if (off > over.Off) over = (off, at);
+                            if (off < under.Off) under = (off, at);
+                        }
                         var cell = ((int)MathF.Floor(at.X / 2), (int)MathF.Floor(at.Y / 2));
                         if (!near.TryGetValue(cell, out var there)) near[cell] = there = [];
                         there.Add((new Vector3(at.X, (float)y, at.Y), walked[i + 1] - laid[i + 1]));
                     }
                 }
-                bool dry = inside > 0 && top < 0.01f;
+                bool dry = inside > 0 && top < Through;
                 ok &= dry;
-                GD.Print($"[terminalground] {(dry ? "ok  " : "FAIL")} {p.Key}: {inside} points under it, the highest {top:F2} m over the floor");
+                GD.Print($"[terminalground] {(dry ? "ok  " : "FAIL")} {p.Key}: {inside} points under it, the highest {top:F2} m over the floor{Patches(through)}");
+                GD.Print($"[terminalground]      {p.Key} at the walls' foot: the ground up to {over.Off:F2} m over what is laid there ({over.At.X:F0},{over.At.Y:F0}), {-under.Off:F2} m under it ({under.At.X:F0},{under.At.Y:F0})");
                 var kerb = site.Landside.Kerbs.Where(k => k.Terminal == p.Terminal.Id && k.Layer <= 0).SelectMany(k => LandsideRules.Every(k.Line, 1)).Select(p.In).ToList();
                 if (kerb.Count == 0) continue;
                 var stand = TerminalPlace.Stand(plan!);
