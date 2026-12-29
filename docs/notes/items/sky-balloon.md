@@ -15,3 +15,5 @@
   (late joiners included); meshes built once, filling is a scale.
 - **Checks**: `--ballooncheck [shots]` (offline fixture), `tools/balloonnetcheck.sh`. `--balloontop m` sets the height
   on the tied one's machine (long flights in checks).
+- **In the hand**: a flat packet pinched like the car key (`InHand`), so `--gripcheck` passes.
+- **Pose**: `PoseHang` is 13. It was 4, which is also `PoseSwim`: a hanger (zipline too) was drawn swimming.

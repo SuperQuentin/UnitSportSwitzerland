@@ -564,6 +564,7 @@ public static class ItemDefs
     {
         ItemId.BoardingPass => Airports.Passenger.PassMesh.InHand,
         ItemId.CarKey => Airports.Rental.CarKeyMesh.InHand,
+        ItemId.SkyBalloon => Airports.Rental.CarKeyMesh.InHand,   // a packet pinched like it (#3293)
         _ => null,
     };
 

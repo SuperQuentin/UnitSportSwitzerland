@@ -159,16 +159,18 @@ public partial class BalloonRig : Node3D
         return _line = s.Build();
     }
 
-    /// <summary>Folded in the hand: a gas cartridge the width of a bottle, the envelope rolled on top, a turn of line.</summary>
+    /// <summary>
+    /// Folded in the hand: the envelope packed flat, the size of a car key's fob and pinched as one (the grip --gripcheck passes),
+    /// its little gas cartridge ahead of the fingers.
+    /// </summary>
     public static void AppendHeld(MeshScratch s)
     {
-        s.Tube(new Vector3(0, -0.04f, 0), new Vector3(0, 0.12f, 0), 0.035f, new Color(0.62f, 0.65f, 0.68f), 10);
-        s.Tube(new Vector3(0, 0.12f, 0), new Vector3(0, 0.14f, 0), 0.035f, 0.016f, new Color(0.62f, 0.65f, 0.68f), 10);
-        s.Tube(new Vector3(0, 0.14f, 0), new Vector3(0, 0.17f, 0), 0.014f, Dark, 8);
-        s.Tube(new Vector3(0, 0.17f, 0), new Vector3(0, 0.20f, 0), 0.02f, 0.045f, Skin, 10);
-        s.Tube(new Vector3(0, 0.20f, 0), new Vector3(0, 0.25f, 0), 0.045f, 0.02f, Skin, 10);
-        s.Tube(new Vector3(0, 0.215f, 0), new Vector3(0, 0.232f, 0), 0.047f, Band, 10);
-        s.Tube(new Vector3(0, -0.055f, 0), new Vector3(0, -0.04f, 0), 0.04f, Cord, 10);
+        var fob = new Vector3(Airports.Rental.CarKeyMesh.Long, Airports.Rental.CarKeyMesh.High, Airports.Rental.CarKeyMesh.Thick);
+        s.Box(Vector3.Zero, fob, Skin);
+        s.Box(new Vector3(0.014f, 0, -fob.Z / 2 - 0.0006f), new Vector3(0.012f, fob.Y, 0.0012f), Band);
+        // away from the wrist is +x here (built, the mesh is turned half round): a turn of line, then the cartridge
+        s.Box(new Vector3(fob.X / 2 + 0.006f, 0, 0), new Vector3(0.012f, 0.004f, 0.004f), Cord);
+        s.Tube(new Vector3(fob.X / 2 + 0.012f, 0, 0), new Vector3(fob.X / 2 + 0.062f, 0, 0), 0.011f, new Color(0.62f, 0.65f, 0.68f), 8);
     }
 
     [Showcase("Items", "Sky balloon, filled")]
