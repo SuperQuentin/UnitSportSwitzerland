@@ -440,6 +440,8 @@ src/Player/AutoPilot     quick  --drivecheck --chunks fixture:hairpin --traffic 
 src/Player/RaceRoute     quick  --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
 src/Player/RaceLine      quick  --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
 src/Player/DriveProbe    quick  --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
+# the verge survey on leaves (#3370)
+src/Player/RaceLine      quick  --frame earth --drivecheck --chunks fixture:verge --traffic 0 --car 4
 src/World/LaneGraph      quick  --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
 # the water (#299): layer, waves, /seastate, a car wading and sinking, on the lake course
 src/World/Wa             quick  --watercheck --chunks fixture:lake

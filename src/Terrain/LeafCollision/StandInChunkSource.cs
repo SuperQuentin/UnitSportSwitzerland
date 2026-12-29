@@ -94,6 +94,17 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
     }
 
     /// <summary>
+    /// A leaf's cover (<see cref="CoverClass"/>) at its stand-in's 2 m samples, <see cref="WaterTile.Size"/> a side: the class of the lattice
+    /// vertex nearest each, <see cref="CoverClass.Open"/> off the leaf; null for a real tile or a leaf without cover (#3370).
+    /// </summary>
+    public async Task<byte[]?> LoadLeafCoverAsync(TileId id, CancellationToken ct = default)
+    {
+        if (!LeafStandIn.TryLeaf(id, out var leaf)) return null;
+        if ((await Task.Run(() => leaves(leaf), ct))?.Cover is not { } cover || await Stand(leaf, ct) is not { } stand) return null;
+        return Array.ConvertAll(stand.Nearest, k => k >= 0 && k < cover.Length ? cover[k] : (byte)CoverClass.Open);
+    }
+
+    /// <summary>
     /// A leaf's still water as its stand-in's 2 m layer (#1735, <see cref="LeafStandIn.Water"/>, levels and bed in the
     /// stand-in's frame), as the leaf's furnishing draws it; null for a real tile, a dry leaf or one not prepared.
     /// What a tile's water layer (<c>ChunkManager.LoadWaterLayerAsync</c>) is to an LV95 tile: the marina's berths read it.
