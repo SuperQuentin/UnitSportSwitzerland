@@ -25,7 +25,8 @@ public static partial class TileRewriter
         HashSet<TileId> block, HashSet<TileId> wanted, HashSet<int> near, IReadOnlyList<RoundaboutShaper.Ring> rings,
         IGround? grids, Footprints buildings,
         Func<int, LinkEnd, bool, RoadSide> streetSide, OsmOverlayReader? overlay, Restrictions? restrictions, CrossingNodes? crossings,
-        MergeStats stats, Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null, bool reusePlans = true)
+        MergeStats stats, Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null, bool reusePlans = true,
+        Func<RoadLink, string?>? nameOf = null)
     {
         // (what planning the block again need not plan again, #2980)
         var reuse = reusePlans ? new PlanReuse() : null;
@@ -46,7 +47,7 @@ public static partial class TileRewriter
             stats.CoresReused += reuse?.Reused ?? 0;
             // (#3412 step 1) the divided roads' arriving halves left outside their core: found and named, not yet merged
             var halves = new HalfStats();
-            ArrivingHalves(plans, result.Network, halves, log: true);
+            ArrivingHalves(plans, result.Network, halves, log: true, nameOf);
             stats.Halves.Add(halves);
             return plans;
         }

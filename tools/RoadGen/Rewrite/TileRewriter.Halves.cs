@@ -33,6 +33,11 @@ public static partial class TileRewriter
     public sealed class HalfStats
     {
         public int Pairs, PairsLit, Refused;
+        /// <summary>
+        /// What the dropped name rule (the same official street name on both halves) would have said: of the pairs, how many it
+        /// confirms, contradicts or cannot judge (a name missing); of the near misses, how many it would have taken.
+        /// </summary>
+        public int NameSame, NameDiffers, NameUnknown, MissNameSame;
         public readonly SortedDictionary<string, int> ByClass = new(StringComparer.Ordinal);
         public readonly SortedDictionary<string, int> ByKind = new(StringComparer.Ordinal);
         public readonly SortedDictionary<string, int> RefusedWhy = new(StringComparer.Ordinal);
@@ -43,6 +48,7 @@ public static partial class TileRewriter
             lock (this)
             {
                 Pairs += o.Pairs; PairsLit += o.PairsLit; Refused += o.Refused;
+                NameSame += o.NameSame; NameDiffers += o.NameDiffers; NameUnknown += o.NameUnknown; MissNameSame += o.MissNameSame;
                 Under10 += o.Under10; Under20 += o.Under20; Under25 += o.Under25;
                 foreach (var (k, v) in o.ByClass) ByClass[k] = ByClass.GetValueOrDefault(k) + v;
                 foreach (var (k, v) in o.ByKind) ByKind[k] = ByKind.GetValueOrDefault(k) + v;
@@ -52,7 +58,9 @@ public static partial class TileRewriter
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
             $"arriving halves outside their core (#3412, counted only): {Pairs:N0} ({PairsLit:N0} at lights; by class {Join(ByClass)}; " +
-            $"ending {Join(ByKind)}; {Under10:N0} under 10 m out, {Under20:N0} 10-20 m, {Under25:N0} 20-25 m); {Refused:N0} near misses ({Join(RefusedWhy)})");
+            $"ending {Join(ByKind)}; {Under10:N0} under 10 m out, {Under20:N0} 10-20 m, {Under25:N0} 20-25 m; the name rule, not applied: " +
+            $"{NameSame:N0} same name, {NameDiffers:N0} differing, {NameUnknown:N0} unnamed); {Refused:N0} near misses ({Join(RefusedWhy)}; " +
+            $"{MissNameSame:N0} of them with the arm's name)");
 
         private static string Join(SortedDictionary<string, int> d) => d.Count == 0 ? "none" : string.Join(", ", d.Select(kv => $"{kv.Key} {kv.Value}"));
     }
@@ -83,10 +91,25 @@ public static partial class TileRewriter
     /// <item>L is a carriageway (<see cref="HalfClass"/>), not a slip road or ramp;</item>
     /// <item>no other car road at n leads anywhere but into the core: a third road makes n a junction of its own.</item>
     /// </list>
-    /// A dead end counts. (The proposal's fifth rule, the same name on both halves, is left out: the build carries no names.)
+    /// A dead end counts. The proposal's fifth rule, the same official street name on both halves, is not applied: a divided
+    /// road's halves often carry no name or two (a bridge's, a square's). Each line shows what it would have said, and the stats
+    /// count it, so a later step can see whether it is missed.
     /// </summary>
-    internal static List<HalfPair> ArrivingHalves(IReadOnlyList<JunctionPlan> plans, RoadNetwork net, HalfStats stats, bool log)
+    internal static List<HalfPair> ArrivingHalves(IReadOnlyList<JunctionPlan> plans, RoadNetwork net, HalfStats stats, bool log,
+        Func<RoadLink, string?>? nameOf = null)
     {
+        // the dropped fifth rule, shown and counted but never applied (the coordinator, Dec 29: to see whether it is missed)
+        string NameRule(RoadLink half, ArmPlan arm, out int verdict)
+        {
+            string? a = nameOf?.Invoke(half), b = nameOf?.Invoke(net.Links[arm.LinkId]);
+            verdict = a is null || b is null ? 0 : string.Equals(a, b, StringComparison.OrdinalIgnoreCase) ? 1 : -1;
+            return verdict switch
+            {
+                1 => $"name rule: same name, \"{a}\"",
+                -1 => $"name rule: differs, \"{a}\" against the arm's \"{b}\"",
+                _ => $"name rule: cannot say, \"{a ?? "unnamed"}\" against the arm's \"{b ?? "unnamed"}\"",
+            };
+        }
         var planned = plans.SelectMany(p => p.Nodes).ToHashSet();
         var pairs = new List<HalfPair>();
         // the nodes a one-way carriageway's traffic arrives at, with the piece
@@ -166,15 +189,18 @@ public static partial class TileRewriter
                                 break;
                             }
                         string cls = link.Tag is Source sl ? sl.Segment.Class.ToString() : "?";
+                        string names = NameRule(link, best, out int byName);
                         if (why is not null)
                         {
                             stats.Refused++;
                             stats.RefusedWhy[why] = stats.RefusedWhy.GetValueOrDefault(why) + 1;
+                            if (byName > 0) stats.MissNameSame++;
                             if (log) Console.Error.WriteLine(FormattableString.Invariant(
-                                $"  [halves] not a half at {place}: {cls}, {dist:F1} m from the core at {PlaceAt(plan.Centre)}, {bestAside:F1} m beside arm {best.Arm}: {why}"));
+                                $"  [halves] not a half at {place}: {cls}, {dist:F1} m from the core at {PlaceAt(plan.Centre)}, {bestAside:F1} m beside arm {best.Arm}: {why}; {names}"));
                             continue;
                         }
                         if (!taken.Add(i)) continue;   // the nearest core claimed it first
+                        if (byName > 0) stats.NameSame++; else if (byName < 0) stats.NameDiffers++; else stats.NameUnknown++;
                         int lanes = link.Tag is Source sx ? CrossSectionPlanner.Attributes(sx.Line) is var at ? Math.Max(at.LanesForward, at.LanesBackward) : 0 : 0;
                         var pair = new HalfPair(plan, best.Arm, link.Id, node.Id, dist, bestAside, ((Source)link.Tag!).Segment.Class, lanes, kind);
                         pairs.Add(pair);
@@ -184,7 +210,7 @@ public static partial class TileRewriter
                         stats.ByKind[kind] = stats.ByKind.GetValueOrDefault(kind) + 1;
                         if (dist < 10) stats.Under10++; else if (dist < 20) stats.Under20++; else stats.Under25++;
                         if (log) Console.Error.WriteLine(FormattableString.Invariant(
-                            $"  [halves] half at {place}: {cls}{(lanes > 0 ? $" {lanes} lanes" : "")}, {dist:F1} m from the {(plan.Lights ? "lit " : "")}core at {PlaceAt(plan.Centre)}, {bestAside:F1} m beside arm {best.Arm}, ending {kind}"));
+                            $"  [halves] half at {place}: {cls}{(lanes > 0 ? $" {lanes} lanes" : "")}, {dist:F1} m from the {(plan.Lights ? "lit " : "")}core at {PlaceAt(plan.Centre)}, {bestAside:F1} m beside arm {best.Arm}, ending {kind}; {names}"));
                     }
                 }
         }
