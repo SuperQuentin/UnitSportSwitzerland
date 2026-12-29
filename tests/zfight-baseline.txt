@@ -1762,7 +1762,7 @@
 9336.4	Interiors / Shop - Jeweller
 9267.8	Interiors / Shop - Kiosk
 9447.8	Interiors / Shop - Laundry
-9267.8	Interiors / Shop - Office
+15123.5	Interiors / Shop - Office
 10805.7	Interiors / Shop - Optician
 9267.8	Interiors / Shop - Pharmacy
 9336.4	Interiors / Shop - Post

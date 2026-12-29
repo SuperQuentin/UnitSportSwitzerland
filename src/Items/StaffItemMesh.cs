@@ -15,7 +15,7 @@ public static class StaffItemMesh
     private const float FromWrist = 0.062f, Lean = 0.2134f;
 
     public static readonly Transform3D KeyInHand = Held(KeyHead + 0.012f, 0.019f, 0.030f);
-    public static readonly Transform3D CardInHand = Held(CardLong, 0.0212f, 0.027f);
+    public static readonly Transform3D CardInHand = Held(CardLong, 0.0208f, 0.028f);
 
     private static Transform3D Held(float along, float fromPalm, float towardsThumb)
     {
@@ -37,11 +37,25 @@ public static class StaffItemMesh
     public static void AppendCard(MeshScratch s)
     {
         Color body = new(0.93f, 0.94f, 0.95f), band = new(0.12f, 0.45f, 0.38f), ink = new(0.14f, 0.15f, 0.18f);
-        s.Box(Vector3.Zero, new Vector3(CardLong, CardHigh, CardThick), body);
-        // the band, the photo and the name stand proud of the card by half a millimetre (general/zfight), on both faces the band
-        foreach (float z in new[] { -1f, 1f })
-            s.Box(new Vector3(0, 0.017f, z * (CardThick / 2 + 0.0004f)), new Vector3(CardLong - 0.004f, 0.012f, 0.0008f), band);
-        s.Box(new Vector3(0.022f, -0.008f, CardThick / 2 + 0.0004f), new Vector3(0.022f, 0.026f, 0.0008f), ink);
-        s.Box(new Vector3(-0.014f, -0.014f, CardThick / 2 + 0.0004f), new Vector3(0.036f, 0.005f, 0.0008f), ink);
+        const float w = CardLong / 2, h = CardHigh / 2, t = CardThick / 2;
+        // each face is cut along its print and every piece is one colour: ink on a card lies in its plane, not over it
+        // (general/zfight; PassMesh does the same)
+        ReadOnlySpan<float> xs = [-w, -w + 0.002f, -0.032f, 0.004f, 0.011f, 0.033f, w - 0.002f, w], ys = [-h, -0.0215f, -0.0165f, -0.011f, 0.005f, 0.011f, 0.023f, h];
+        foreach (int way in stackalloc[] { -1, 1 })
+            for (int j = 0; j + 1 < ys.Length; j++)
+                for (int i = 0; i + 1 < xs.Length; i++)
+                {
+                    float x0 = xs[i], x1 = xs[i + 1], y0 = ys[j], y1 = ys[j + 1], x = (x0 + x1) / 2, y = (y0 + y1) / 2, z = way * t;
+                    // the band on both faces; the photo and the name on the front
+                    var c = y > 0.011f && y < 0.023f && x > -w + 0.002f && x < w - 0.002f ? band
+                        : way > 0 && x > 0.011f && x < 0.033f && y > -0.0215f && y < 0.005f ? ink
+                        : way > 0 && x > -0.032f && x < 0.004f && y > -0.0165f && y < -0.011f ? ink : body;
+                    s.Face([new(x0, y0, z), new(x1, y0, z), new(x1, y1, z), new(x0, y1, z)], new Vector3(0, 0, way), c);
+                }
+        foreach (int e in stackalloc[] { -1, 1 })
+        {
+            s.Face([new(e * w, -h, -t), new(e * w, h, -t), new(e * w, h, t), new(e * w, -h, t)], new Vector3(e, 0, 0), body);
+            s.Face([new(-w, e * h, -t), new(w, e * h, -t), new(w, e * h, t), new(-w, e * h, t)], new Vector3(0, e, 0), body);
+        }
     }
 }

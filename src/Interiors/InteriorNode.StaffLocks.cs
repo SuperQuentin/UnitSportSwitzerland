@@ -11,8 +11,8 @@ public partial class InteriorNode
 {
     private const float LockHeight = 1.1f;
     private static readonly BoxMesh ReaderPlate = new() { Size = new Vector3(0.08f, 0.13f, 0.02f) };
-    private static readonly BoxMesh ReaderLamp = new() { Size = new Vector3(0.03f, 0.012f, 0.006f) };
-    private static readonly BoxMesh ReaderPad = new() { Size = new Vector3(0.05f, 0.055f, 0.006f) };
+    private static readonly BoxMesh ReaderLamp = new() { Size = new Vector3(0.03f, 0.012f, 0.02f) };
+    private static readonly BoxMesh ReaderPad = new() { Size = new Vector3(0.05f, 0.055f, 0.02f) };
     private static readonly BoxMesh KeyPlate = new() { Size = new Vector3(0.06f, 0.11f, 0.014f) };
     private static readonly CylinderMesh KeyBarrel = new() { TopRadius = 0.017f, BottomRadius = 0.017f, Height = 0.012f, RadialSegments = 8, Rings = 1 };
     private static readonly BoxMesh KeySlot = new() { Size = new Vector3(0.004f, 0.018f, 0.002f) };
@@ -37,9 +37,10 @@ public partial class InteriorNode
     {
         if (kind == DoorLock.Card)
         {
+            // the pad and the lamp stand 1 cm proud of the plate (general/zfight)
             Part(to, ReaderPlate, DarkPlate, new Vector3(0, 0, 0.01f));
-            Part(to, ReaderPad, Pad, new Vector3(0, -0.02f, 0.023f));
-            return Part(to, ReaderLamp, Red, new Vector3(0, 0.04f, 0.023f));
+            Part(to, ReaderPad, Pad, new Vector3(0, -0.02f, 0.02f));
+            return Part(to, ReaderLamp, Red, new Vector3(0, 0.04f, 0.02f));
         }
         Part(to, KeyPlate, Brass, new Vector3(0, 0, 0.007f));
         Part(to, KeyBarrel, Brass, new Vector3(0, 0.01f, 0.02f), Mathf.Pi / 2);
