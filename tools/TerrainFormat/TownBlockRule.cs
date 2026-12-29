@@ -12,6 +12,8 @@ namespace UnitSport.Terrain.Format;
 /// entrances of <see cref="BlockEntrances"/> other buildings is <see cref="BuildingKind.Other"/>. swissBUILDINGS3D drew the
 /// row of houses as one solid, and the GWR record matched to it is a minor one inside it: Coppet's Grand-Rue, twelve houses
 /// under an annex's record, a 77 m wall with no window. A shed, a barn or a works holds no other building's door.</item>
+/// <item>A <b>home under a minor record</b> (#3305): anywhere else, such a solid at least <see cref="MinWallM"/> high, no barn,
+/// with the door of a residential building on its own footprint is <see cref="BuildingKind.Other"/>.</item>
 /// <item>A <b>barn filed as a garage</b> (#2531): outside towns and suburbs, a "garage" at least <see cref="BarnWallM"/> high
 /// (or an old remise from <see cref="RemiseWallM"/>) is <see cref="BuildingKind.Agricultural"/>.</item>
 /// </list>
@@ -61,6 +63,14 @@ public static class TownBlockRule
     public static bool ReadsHouses(BuildingKind kind, float wallM, int others) => Minor(kind) && wallM >= MinWallM && others >= BlockEntrances;
 
     /// <summary>
+    /// Whether a solid of this recorded kind and wall height, with <paramref name="homes"/> residential doors on its footprint, is
+    /// read as a home (#3305), wherever it stands. A barn is not: its farmhouse's door is often on it. Ask <see cref="ReadsBarn"/>
+    /// first, for a village's "garage" that is one.
+    /// </summary>
+    public static bool ReadsHome(BuildingKind kind, float wallM, int homes) =>
+        Minor(kind) && kind != BuildingKind.Agricultural && wallM >= MinWallM && homes > 0;
+
+    /// <summary>
     /// Whether a solid filed as a garage, standing outside a town, is read as a barn (#2531, S27). In villages the GWR record
     /// matched to a whole barn or farm wing is often a garage inside it (GKLAS 1242, 36-51 m², in a 10 m solid of 700 m² at
     /// Gy), or an old remise filed as one (Coinsins', 1730 and 1850): it wore the garage's red band, roller door and shop.
@@ -96,15 +106,15 @@ public static class TownBlockRule
 
     /// <summary>
     /// Reads the tile's solids again (<see cref="Reads"/>, <see cref="ReadsHouses"/>, <see cref="ReadsBarn"/> when
-    /// <paramref name="barns"/>); returns how many. Each one read is replaced by a copy with the new kind, everything else kept.
+    /// <paramref name="barns"/>, <see cref="ReadsHome"/>); returns how many. Each one read is replaced by a copy with the new kind, everything else kept.
     /// The place is the settlement map of the tile as given (<see cref="SettlementMap.For"/>), computed before any change.
     /// <paramref name="entrances"/>: the tile's register entrances in the tile's frame (the address tile's, or the leaf's own
-    /// section's, #2837), or null where none are known (a leaf without that section): then no block of houses is found.
+    /// section's, #2837), or null where none are known (a leaf without that section): then no block of houses and no home is found.
     /// </summary>
     public static int Apply(BuildingTile tile, IReadOnlyList<Entrance>? entrances, bool barns = true)
     {
         SettlementMap? map = null;
-        int[]? others = null;
+        int[]? others = null, homes = null;
         int count = 0;
         for (int i = 0; i < tile.Buildings.Count; i++)
         {
@@ -114,9 +124,15 @@ public static class TownBlockRule
             var (x, z, _) = SettlementMap.Footprint(b);
             var place = map.At(x, z);
             float wall = b.MaxY - b.MinY;
-            if (!Town(place) && wall >= MinWallM && entrances is { Count: > 0 }) others ??= OtherEntrances(tile, InReach(tile, entrances));
+            if (!Town(place) && wall >= MinWallM && others == null && entrances is { Count: > 0 })
+            {
+                var near = InReach(tile, entrances);
+                var owners = DoorOwners(tile, near);
+                (others, homes) = (OtherEntrances(tile, near, owners), HomeDoors(tile, near, owners));
+            }
             var kind = Reads(b.Kind, wall, place) || others != null && ReadsHouses(b.Kind, wall, others[i]) ? BuildingKind.Other
                 : barns && ReadsBarn(b.Kind, wall, place, b.YearBuilt) ? BuildingKind.Agricultural
+                : homes != null && ReadsHome(b.Kind, wall, homes[i]) ? BuildingKind.Other
                 : b.Kind;
             if (kind == b.Kind) continue;
             tile.Buildings[i] = new Building
@@ -173,11 +189,6 @@ public static class TownBlockRule
     }
 
     /// <summary>
-    /// For each solid, how many other buildings (distinct EGIDs, not its own) have an entrance on it: on its footprint, or within
-    /// <see cref="EntranceReachM"/> of it when no solid covers the point (the nearest such solid takes it). A door numbered
-    /// under another (<see cref="Secondary"/>) does not count.
-    /// </summary>
-    /// <summary>
     /// A door with a sub-number ("33.1", "Route de France 1.3"): the register numbers a property's secondary buildings (its
     /// garage, shed or silo) under the main house's number, a fifth of its entrances. Rows of such doors on one solid are garage
     /// boxes or works, not houses (#2672: a random ten of the first rule's blocks, six were a house's annexes or a row of boxes).
@@ -190,9 +201,32 @@ public static class TownBlockRule
     /// </summary>
     public static bool StreetDoor(in Entrance e) => e.Class == EntranceClass.Unknown || EntranceClass.StreetBuilding(e.Class);
 
-    public static int[] OtherEntrances(BuildingTile tile, IReadOnlyList<Entrance> entrances)
+    /// <summary>
+    /// For each solid, how many other buildings (distinct EGIDs, not its own) have an entrance on it: on its footprint, or within
+    /// <see cref="EntranceReachM"/> of it when no solid covers the point (the nearest such solid takes it). A door numbered
+    /// under another (<see cref="Secondary"/>) does not count.
+    /// </summary>
+    public static int[] OtherEntrances(BuildingTile tile, IReadOnlyList<Entrance> entrances) =>
+        OtherEntrances(tile, entrances, DoorOwners(tile, entrances));
+
+    /// <summary>
+    /// For each solid, how many doors of residential buildings (<see cref="EntranceClass.Residential"/>) stand on its own
+    /// footprint (#3305). A door beside it, within <see cref="EntranceReachM"/>, is as often the neighbour's and does not count.
+    /// </summary>
+    public static int[] HomeDoors(BuildingTile tile, IReadOnlyList<Entrance> entrances) =>
+        HomeDoors(tile, entrances, DoorOwners(tile, entrances));
+
+    private static int[] HomeDoors(BuildingTile tile, IReadOnlyList<Entrance> entrances, int[] owners)
     {
-        var owners = DoorOwners(tile, entrances);
+        var count = new int[tile.Buildings.Count];
+        for (int k = 0; k < entrances.Count; k++)
+            if (owners[k] is >= 0 and var i && EntranceClass.Residential(entrances[k].Class) && tile.Buildings[i].Covers(entrances[k].X, entrances[k].Z))
+                count[i]++;
+        return count;
+    }
+
+    private static int[] OtherEntrances(BuildingTile tile, IReadOnlyList<Entrance> entrances, int[] owners)
+    {
         var egids = new HashSet<uint>?[tile.Buildings.Count];
         for (int k = 0; k < entrances.Count; k++)
         {
