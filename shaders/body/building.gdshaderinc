@@ -1436,22 +1436,28 @@ vec3 engadin_wall(int reg, vec3 col, bool barn, float place, float u, float y, f
 // A lowland village's wall: col the wall colour (render, timber or rubble), u metres along, y metres up, storey_h the storey.
 vec3 lowland_wall(int reg, vec3 col, bool barn, float place, float u, float y, float px, float storey_h SURF_ARG) {
     if (reg == 9 || reg == 11) {
-        // a Valais valley house: rubble under a lime wash, worn through in a few soft-edged patches, most of all low on
-        // the wall; about a fifth of it shows its stones. Dressed stone quoins up its corners (#2572; place: the run's
-        // length). ValaisTimber (11): larch logs over its stone ground storey
+        // a Valais valley house: rubble under a lime wash, worn through in a few patches, most of all low on the wall and
+        // at its corners. Dressed stone quoins up its corners (#2572; place: the run's length). ValaisTimber (11): larch
+        // logs over its stone ground storey
         if (reg == 11 && y >= storey_h) return chalet_logs(vec3(0.40, 0.28, 0.18), u, y, px SURF);
         // col is the house's lime wash (off-white, sand, pale grey, warm: RegionalLooks.Wall), or, darker than
         // ValaisWashFrom (0.27), its bare rubble with only a few scraps of wash left (#2572)
         bool bare = dot(col, vec3(0.30, 0.59, 0.11)) < 0.27;
         vec3 rubble = bare ? col : vec3(0.31, 0.28, 0.24);
         vec3 stone = rubble_stone(rubble, u, y, px SURF);
-        float wash = 0.65 * lowland_noise(vec2(u, y) / 2.4) + 0.35 * lowland_noise(vec2(u, y) / 0.8 + 7.3) + 0.05 * min(y, 4.0);
-        // #2775: the wash has fallen off in a few patches with a hard, ragged edge (a soft halo read as a stain): fewer
-        // than before (about a tenth of the wall), the edge one pixel wide and chipped, and a thin shade along it where
-        // the plaster's thickness stands over the stone
+        float wash = 0.65 * lowland_noise(vec2(u, y) / 2.4) + 0.35 * lowland_noise(vec2(u, y) / 0.8 + 7.3);
+        // #2775: the wash has fallen off in a few patches with a hard, ragged edge (a soft halo read as a stain), the
+        // edge one pixel wide and chipped, and a thin shade along it where the plaster's thickness stands over the stone
         wash += 0.05 * (lowland_noise(vec2(u, y) / 0.12 + 3.1) - 0.5);
+        // #3445: a washed wall bare on about a twentieth of it, never a tenth: the damp foot (its lowest 1.2 m) and the
+        // splashed corners (to 2.5 m) most, only small spots higher, no bare piece taller than a storey; a bare house
+        // keeps scraps of wash on about a tenth, higher up (a twin of the noise measured 46 % bare at the old 0.66
+        // threshold: it read as a ruin)
+        float corner = place > 2.0 && place < 998.5 ? min(u, place - u) : 9.0;
+        float damp = 0.40 * (1.0 - clamp(y / 1.2, 0.0, 1.0)) + 0.30 * (1.0 - min(corner / 1.5, 1.0)) * (1.0 - clamp(y / 2.5, 0.0, 1.0));
+        wash += bare ? 0.05 * min(y, 4.0) : -damp;
         float edge = max(px * 0.6, 0.004);
-        float from = bare ? 0.66 : 0.25;
+        float from = bare ? 0.90 : 0.19;
         float cover = smoothstep(from - edge, from + edge, wash);
         vec3 plaster = mix(stone, bare ? vec3(0.55, 0.52, 0.46) : col, 0.85);
         plaster *= 1.0 - 0.22 * (1.0 - smoothstep(from + edge, from + edge + 0.012, wash));
