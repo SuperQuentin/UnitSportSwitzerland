@@ -118,6 +118,7 @@ public static class CubeNetworkStage
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
         var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
         var lane = new LaneFurniture.Stats();   // #3009: what the last step moved off the carriageway, over every frame
+        var seams = new UnitSport.Tools.RoadGen.Rewrite.CapSeams.Stats();   // #3244: the caps put on their pieces' heights, over every frame
         var cycles = new int[14];                     // #2246: shared-arrow cycles, over every frame; #2438: STOP HERE ON RED at, and without room
         long cutPlaces = 0, sharedStretches = 0;     // #2835: crossroads on a shared vertex
         double shortestPiece = double.PositiveInfinity;
@@ -125,22 +126,36 @@ public static class CubeNetworkStage
         // every frame is written at the end, in the driver's order: a written bundle's entries move, and the other frames read
         // their margins' heights from it meanwhile
         var done = new Dictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
+        // a stopped run's finished frames, from its temp folder (#3219): those frames are not worked again, only written
+        var resume = new NetworkResume(temp, NetworkResume.StampOf(args, NetworkResume.InputsOf(rawDir, osm, region)));
+        foreach (var plan in driver.Frames)
+            if (resume.Load(plan.Cell) is { } kept) done[plan.Cell] = kept;
+        if (done.Count > 0)
+            Console.WriteLine($"  resumed (#3219): {done.Count} of {driver.Frames.Count} frames taken from a stopped run's {Path.Combine(temp, NetworkResume.FolderName)}; their counts are not in the totals below");
+        if (resume.Refused > 0)
+            Console.WriteLine($"  resume (#3219): {resume.Refused} kept frame(s) in {Path.Combine(temp, NetworkResume.FolderName)} not taken: another stamp "
+                + "(the build, the arguments, or a file in the raw roads, the OSM folder or the region changed since; a run stopped while writing the region counts too) or torn; those frames are worked again");
         TileRewriter.LoopWork WorkOf(FramePlan plan)
         {
             var fs = new Stopwatch();
-            int junctions = 0;
+            int junctions = 0, blocksDone = 0;
+            var weights = FrameTileLoop.BlocksOf(plan, block).Select(leaves => leaves.Sum(k => (long)raw.EntryBytes(k))).ToList();
             return new TileRewriter.LoopWork(
                 () =>
                 {
                     fs.Start();
                     if (debugAt is { } dj) TileRewriter.DebugJunction = plan.Frame.Plane.ToPlane(dj.Lat, dj.Lon);
                     return new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground, FrameBuildings.Cached * Math.Min(blocksParallel, 4)); },
-                FrameTileLoop.BlocksOf(plan, block).Select(leaves => leaves.Sum(k => (long)raw.EntryBytes(k))).ToList(),
+                weights,
                 stats =>
                 {
                     var net = stats.Network;
                     junctions += stats.Junctions;
-                    controls.Add(net.Priority.Controls); look.Add(net.StreetLook); lane.Add(net.LaneFurniture);
+                    // #3219: progress inside a frame, whose own line comes only once all its blocks are done
+                    int blocksNow = Interlocked.Increment(ref blocksDone);
+                    Console.WriteLine($"  frame {plan.Cell.Describe()}: block {blocksNow} of {weights.Count} done, {fs.Elapsed.TotalSeconds:F0} s, "
+                        + $"working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB; {sw.Elapsed.TotalSeconds:F0} s");
+                    controls.Add(net.Priority.Controls); look.Add(net.StreetLook); lane.Add(net.LaneFurniture); seams.Add(net.CapSeams);
                     cutPlaces += net.Priority.SharedVerticesNoded; sharedStretches += net.Priority.SharedStretchVertices;
                     shortestPiece = Math.Min(shortestPiece, net.Priority.ShortestSharedPiece);
                     var (b, x, lw) = (net.Bikes, net.Explicit, net.LayoutWrite);
@@ -156,18 +171,20 @@ public static class CubeNetworkStage
                 {
                     var loop = (FrameTileLoop)made;
                     done[plan.Cell] = loop.Sections;
+                    resume.Save(plan.Cell, loop.Sections);
                     if (loop.Inputs.CrossingSpans is { } spans) Console.WriteLine($"  frame {plan.Cell.Describe()}:{spans}");
                     Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves in {loop.Blocks.Count} blocks, {loop.Sections.Count(e => e.Value.Count > 0)} with roads, "
                         + $"{junctions:N0} junctions, {loop.Frame.Signals} signals, {fs.Elapsed.TotalSeconds:F1} s, "
                         + $"working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB; {sw.Elapsed.TotalSeconds:F0} s");
                 });
         }
-        TileRewriter.RunSideBySide(driver.Frames.Select(WorkOf).ToList(), options, blocksParallel, new BlockRoom().Has);
+        TileRewriter.RunSideBySide(driver.Frames.Where(p => !done.ContainsKey(p.Cell)).Select(WorkOf).ToList(), options, blocksParallel, new BlockRoom().Has);
         foreach (var plan in driver.Frames)
         {
             writer.WriteFrame(plan, done[plan.Cell]);
             heights.Reload(plan.Cell);
         }
+        resume.Clear();
 
         var manifestPath = Path.Combine(region, CubeManifest.FileName);
         var sources = File.Exists(manifestPath) ? CubeManifest.FromJson(File.ReadAllText(manifestPath)).Sources : new List<string>();
@@ -193,6 +210,7 @@ public static class CubeNetworkStage
             Console.WriteLine($"      STOP HERE ON RED (#2438): {cycles[7]:N0} signs at signalled stop lines, {cycles[8]:N0} lines with no clear spot on the right");
         if (look.Streets > 0) Console.WriteLine("    " + look);
         if (lane.Moved + lane.Dropped + lane.KeptAt.Count > 0) Console.WriteLine("    " + lane);
+        Console.WriteLine("    " + seams.Format());
         Console.WriteLine($"    junction mouths (#2930): {cycles[13]:N0} written cores with a mouth held at the most; {cycles[10]:N0} mouths held at their mapped crossing "
             + $"({cycles[11]:N0} at a kerb line nearer than the crossing, {TileRewriter.HoldsReleased:N0} let go where the core failed held, {cycles[12]:N0} junctions with a held mouth not written, "
             + $"{TileRewriter.ClaimsMoved:N0} crosswalks not where the mouth was held)");
