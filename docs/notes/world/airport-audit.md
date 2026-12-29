@@ -71,9 +71,9 @@ No hard dead end was found on the way to the seat. The weak ends are few flights
 |---|---|---|---|---|---|
 | 36 | ~~**Parked aircraft pile up: #3168's fault in #422's aircraft.** A stand is filled again 5 min after its aircraft was taken, and the containers keep the one left elsewhere for ever; offline the clean-up takes it. #3168's rule fits ("stays empty while one is about")~~ done, #3281 | server | `src/World/AirportStands.cs:188-199`, `src/World/ObjectContainers.cs:122` | S-M | read; run: `--standrespawn 10` with containers |
 | 37 | ~~**After a restart a stand is filled without looking whether something stands there**~~ done, #3281 | server | `src/World/AirportStands.cs:198` | S, with 36 | read; run: park on an empty stand, restart |
-| 38 | **A dropped player's bag goes round the belt for everybody** until the server stops; the owner loses nothing | server | `Passenger/World/AirPassengers.Server.cs:145, 302, 314` | S | read |
-| 39 | **Who comes near after a follow-me car or salute was called does not see it**: `Led` goes to those near at that moment and to who joins | server | `Ramp/World/AirCalls.cs:183, 228` | S | read |
-| 40 | **A changed client can have its weapons back airside**: `Down` returns all without asking whether the player is down | server | `Passenger/World/AirPassengers.Server.cs:166-168` | S | read |
+| 38 | ~~**A dropped player's bag goes round the belt for everybody** until the server stops; the owner loses nothing~~ settled by #3230 | server | `Passenger/World/AirPassengers.Server.cs:145, 302, 314` | S | read |
+| 39 | ~~**Who comes near after a follow-me car or salute was called does not see it**: `Led` goes to those near at that moment and to who joins~~ settled by #3230 | server | `Ramp/World/AirCalls.cs:183, 228` | S | read |
+| 40 | ~~**A changed client can have its weapons back airside**: `Down` returns all without asking whether the player is down~~ settled by #3230: weapons come back only where the server sees the body lie | server | `Passenger/World/AirPassengers.Server.cs:166-168` | S | read |
 | 41 | **An airport in a second server region is half there for bots**: traffic, ramp and street side exist once, in the main frame | server | `src/Core/ServerWorld.cs:225, 232, 350` | M-L | once; run: `--bots` at two far airports |
 | 42 | **"Airport flights: real / game time" does nothing in a hosted or joined game**, and says nothing | server | `src/Ui/SettingsScreen.cs:297`, `src/Net/HostedServer.cs:78` | S | once |
 | 43 | ~~**Each machine works out the winter season from its own date**~~ done, #3281 | server | `Ramp/World/AirfieldSky.cs:30` | S | once |
@@ -88,7 +88,7 @@ or 41, nor the cabin's passengers and the road signs. Cheapest cover: `container
 | 1 Network | mostly | no test that every stand of the real YXU reaches every runway, the build only warns; YXU's runways 45 m wide against 61 m published (44) |
 | 2 Terminals | done in the test world | a walk at the real YXU was not found; storeys are in open PRs |
 | 3 to 7 Flights, traffic, airfield, information, people | done | the rows above |
-| 8 Bridges, boarding | partly | 45, 46 |
+| 8 Bridges, boarding | partly | 45 |
 | 9 Passenger | partly | 2, 12, 13, 31 |
 | 10 Ramp | partly | 47, 48 |
 | 11 Tower, 12 types and airlines | done | cabins: 12 |
@@ -102,7 +102,7 @@ or 41, nor the cabin's passengers and the road signs. Cheapest cover: `container
 |---|---|---|---|---|---|
 | 44 | YXU's runways are 16 m too narrow | weak | `airports.md`, its table | S, once a source is agreed | once |
 | 45 | No docking lights for a player's aircraft | missing | `airport-jet-bridges.md:63` | M | once |
-| 46 | About half of Geneva's mapped jet bridges are not built (8 of 15; Zurich 42 of 52) | weak | `airport-jet-bridges.md`, "Not there" | M | once; run: `Each_starts_over_its_apron`, after PR 3185 |
+| 46 | ~~About half of Geneva's mapped jet bridges are not built (8 of 15; Zurich 42 of 52)~~ done, #3346: 17 of 17 stands; Zurich 49 of 68, the others with a reason | weak | `airport-jet-bridges.md`, "Not there" | M | once; run: `Each_starts_over_its_apron`, after PR 3185 |
 | 47 | The cleaners are one man standing by a van; nobody goes aboard | weak | `Ramp/RampCrew.cs:224` | S-M | read |
 | 48 | A ploughed runway looks as before | weak | PR 3040's own list | M | once; run: `--airrampshots --sights Plough` |
 | 49 | The Skymetro and Geneva's underground links are one cabin that puts its riders into its twin: no vehicle, platform or tunnel. `LevelsBelow` is written and never read | weak | `Building/AirportTerminals.Shuttles.cs`, `Terminal/TerminalShuttle.cs` | L | once |

@@ -831,6 +831,17 @@ public static partial class TerminalPlanner
             }
             // and those a body would brush past where the way is narrowest
             foreach (var (level, at) in ends) Clear(walk.Path(level, at), TerminalWalk.Body);
+            // the same for whoever takes the stairs and not the lift, and on the way out, which goes down others (#3346)
+            var afoot = new TerminalWalk(plan, lifts: false);
+            var (inward, outward) = (afoot.From(street.Level, start), afoot.Toward([(street.Level, start)]));
+            foreach (var (level, at) in ends)
+            {
+                Clear(inward.Path(level, at), TerminalWalk.Body);
+                var way = outward.Path(level, at);
+                // (cell by cell: only where it turns)
+                Clear([.. way.Where((p, i) => i == 0 || i == way.Count - 1 || p.Level != way[i - 1].Level || p.Level != way[i + 1].Level
+                    || p.At - way[i - 1].At != way[i + 1].At - p.At)], TerminalWalk.Body);
+            }
 
             void Clear(List<(int Level, Vector2 At)> way, float room)
             {
