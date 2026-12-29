@@ -2210,7 +2210,6 @@ public static partial class BuildingFootprint
         }
     }
 
-    /// <summary>Road vertices hashed into 20 m cells, so a tile's thousand buildings each find their street quickly.</summary>
     /// <summary>For the shop probe only (#3216): the main door aims at the nearest point along a street, not at the street's nearest
     /// vertex, which stands wherever the data has one (up to 50 m off, and elsewhere on a leaf than on its LV95 tile).</summary>
     internal static bool DenseAim;
@@ -2220,6 +2219,7 @@ public static partial class BuildingFootprint
     internal static Func<BuildingTile, int, IReadOnlyList<Vector2>>? RegisterAim;
     private const float RegisterReach = 5f;
 
+    /// <summary>Road vertices hashed into 20 m cells, so a tile's thousand buildings each find their street quickly.</summary>
     private sealed class RoadPoints
     {
         /// <summary>The nearest point along a street within <paramref name="reach"/>, to <see cref="DenseStep"/>.</summary>

@@ -240,6 +240,8 @@ main door or another roll of the dice. **The leaf count decides**; the flat one 
 | Renens, 2534_1153 and 2534_1154 | 418 | 82 | 74 of 83 | 22.7 % |
 | Nyon, 2507_1137 | 446 | 51 | 165 of 232 | 26.3 % |
 
+- Two of them again on Dec 29, with main and all of #3236 in: Pâquis (2499_1118) 1,066 fronts, before 1,077, with the same 248 of 303 mapped shops and
+  36.3 % glass; Nyon the same in every figure. No shop, office or main door of either without a doorway; one venue door in Nyon (of 62, #3268).
 - The flat map had 4,893 fronts, 968 of 1,217 mapped shops and 33.9 % glass in Geneva: nearly the same in sum, different house by house.
 - **Doors with no doorway**, door warden off: 0 of 5,841 shop doors, 0 of 1,381 office doors.
 - **Fewer storeys on the leaf is right**: Pâquis has 69 fronts fewer, 43 of them by storeys. The flat tiles' address files carry no building
