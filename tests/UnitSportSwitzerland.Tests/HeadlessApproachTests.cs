@@ -106,7 +106,7 @@ public sealed class HeadlessApproachTests
         var (n, headless) = Count(Assert.Single(build.RoadTiles));
         Assert.Equal(4, n);
         Assert.Empty(headless);
-        Assert.Equal(0, build.Stats.LayoutWrite.ApproachesHeadless);
+        Assert.Equal(0, build.Stats.Network.LayoutWrite.ApproachesHeadless);
     }
 
     /// <summary>
@@ -119,6 +119,6 @@ public sealed class HeadlessApproachTests
         var build = DesignBuild.Run(Crossroads(walled: true));
         var (n, headless) = Count(Assert.Single(build.RoadTiles));
         Assert.Equal(4, n);
-        Assert.Equal(headless.Count, build.Stats.LayoutWrite.ApproachesHeadless);
+        Assert.Equal(headless.Count, build.Stats.Network.LayoutWrite.ApproachesHeadless);
     }
 }
