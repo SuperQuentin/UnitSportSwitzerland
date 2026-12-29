@@ -24,7 +24,7 @@ white speckle (the pattern's metres read as a use code). Test new channel data o
 
 ## Cost
 
-`CUSTOM3` as one `RFloat` is 4 bytes per building vertex. Around Servette (Geneva, 2.9 by 3.1 km, 22 leaves) the leaves hold 1,507 buildings of 418k triangles: about 1.25 million mesh vertices as a triangle soup (more with the dress), so **about 5 MB** of vertex buffer (measured Dec 28 2026 from the leaves, `ZzPieceCount.BuildingTris`; the mesh's own count is a little higher). No free bits were found that hold the code: `CUSTOM0.w` already carries the dress (#2459) and #3258's blinds in a float's 24 bits, and `UV2` both its halves.
+`CUSTOM3` as one `RFloat` is 4 bytes per building vertex. Around Servette (Geneva, 2.9 by 3.1 km, 22 leaves) the leaves hold 1,507 buildings of 418k triangles: about 1.25 million mesh vertices as a triangle soup (more with the dress), so **about 5 MB** of vertex buffer (measured Dec 28 2026 from the leaves' building triangles, a scratch probe; the mesh's own count is a little higher). No free bits were found that hold the code: `CUSTOM0.w` already carries the dress (#2459) and #3258's blinds in a float's 24 bits, and `UV2` both its halves.
 
 ## Free room
 
