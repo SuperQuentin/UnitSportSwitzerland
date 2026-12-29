@@ -119,7 +119,7 @@ public sealed class LeafStand
     public static long PlanTicks;
 
     public static LeafStand Make(CubeLeafContent leaf, float[] bare, int side, Action<float[]>? blend = null, bool drawn = true,
-        float[]? planBare = null)
+        float[]? planBare = null, Func<float, float, bool>? underRoad = null)
     {
         var id = LeafStandIn.Id(leaf.Key);
         var nearest = new int[WaterTile.Size * WaterTile.Size];
@@ -229,7 +229,8 @@ public sealed class LeafStand
         // pieces with the ground, both ways round like the sites' (a door's steps are a ramp, a patch collides front faces only)
         var vineCover = Vineyard.VineyardBuilder.HasVineyard(leaf.Cover)
             ? LeafStandIn.Cover(leaf.Cover!, LeafFrames.Swiss.TransformOf(leaf.Key), side) : null;
-        var ground = ChunkManager.GroundByClass ? VillageGround.OnLeaf(leaf.Cover, buildings, leaf.Key, id, bare, side) : leaf.Cover;
+        var ground = ChunkManager.GroundByClass ? VillageGround.OnLeaf(leaf.Cover, buildings, leaf.Key, id, bare, side, vertices,
+            doors?.Select(d => new DoorFoot(new Vector2(d.Position.X, d.Position.Z), new Vector2(d.Outward.X, d.Outward.Z))).ToArray(), underRoad) : leaf.Cover;
         var dressing = TileDressing.Plan(id, grid, buildings, roads, doors, vineCover, drawn,
             ground != null && Village.VillagePlan.HasEstate(buildings) ? LeafStandIn.Cover(ground, LeafFrames.Swiss.TransformOf(leaf.Key), side) : null);
         if (dressing != null) siteFaces.AddRange(BothWindings(dressing.Faces()));

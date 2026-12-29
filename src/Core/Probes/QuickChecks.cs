@@ -78,6 +78,7 @@ internal static class QuickChecks
         (() => Interiors.GarageLeafCheck.Requested, Interiors.GarageLeafCheck.Run),
         (() => Terrain.Leaves.LeafLiftCheck.Requested, Terrain.Leaves.LeafLiftCheck.Run),
         (() => Terrain.Leaves.PavingDoorCheck.Requested, Terrain.Leaves.PavingDoorCheck.Run),
+        (() => Terrain.Leaves.BankCoverCheck.Requested, Terrain.Leaves.BankCoverCheck.Run),
         (() => Terrain.Leaves.RoadsideCheck.Requested, Terrain.Leaves.RoadsideCheck.Run),
         (() => Terrain.Leaves.StrayCheck.Requested, Terrain.Leaves.StrayCheck.Run),
         (() => Airports.Terminal.TerminalGroundCheck.Requested, Airports.Terminal.TerminalGroundCheck.Run),
