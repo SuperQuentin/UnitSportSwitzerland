@@ -149,7 +149,9 @@ public sealed class SecurityCar(RampPose post)
                 if (_asked != null || _next != null) { _waits = 0; break; }
                 bool there = Rest < 1;
                 if (off > Lost && _back < (Known ? 3 : 1)) { _back++; Enter(SecurityAct.Comes); Want(SecurityWay.ToThem); break; }
-                if (off < Lags && !there) { _waits = 0; break; }
+                // who stands right before it bars its way: that is no following either
+                bool barred = held && V < 0.3f && off < 10;
+                if (off < Lags && !there && !barred) { _waits = 0; break; }
                 // it waits for them, and in the end it goes
                 if ((_waits += dt) < Between) break;
                 _waits = 0;

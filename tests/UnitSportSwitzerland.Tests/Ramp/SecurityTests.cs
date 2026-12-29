@@ -41,7 +41,7 @@ public class SecurityTests(ITestOutputHelper log)
     }
 
     /// <param name="heeds">Whether they drive behind the car once it leads, and leave the field where it stops.</param>
-    private static Outing Drive(ServiceRoads roads, RampPose post, Vector2 at, bool known, bool heeds, Vector2? cameIn, DriveReason reason = DriveReason.Apron)
+    private static Outing Drive(ServiceRoads roads, RampPose post, Vector2 at, bool known, bool heeds, Vector2? cameIn, DriveReason reason = DriveReason.Apron, bool bars = false)
     {
         var o = new Outing { Them = at };
         var due = new List<(double At, SecurityWay What, RampPose From)>();
@@ -66,7 +66,10 @@ public class SecurityTests(ITestOutputHelper log)
             var had = o.Car.Pose;
             if (heeds && o.Car.Act == SecurityAct.Leads && o.Car.Pose.At.DistanceTo(o.Them) is var far and > 12) o.Them = o.Them.MoveToward(o.Car.Pose.At, MathF.Min(9, far - 12) * (float)dt);
             if (heeds && o.Said.Contains(SecurityLine.Out)) gone = true;
-            o.Car.Step(dt, new SecurityTarget(new RampPose(o.Them, 0), 0, gone ? DriveReason.None : reason), false);
+            // right before it, wherever it is
+            bool held = bars && o.Car.Act == SecurityAct.Leads;
+            if (held) o.Them = o.Car.Pose.Move(6).At;
+            o.Car.Step(dt, new SecurityTarget(new RampPose(o.Them, 0), 0, gone ? DriveReason.None : reason), held);
             if (double.IsNaN(o.Came) && o.Car.Act == SecurityAct.Tells) o.Came = o.Seconds;
             o.Jump = MathF.Max(o.Jump, had.At.DistanceTo(o.Car.Pose.At));
             o.Fastest = MathF.Max(o.Fastest, o.Car.V);
@@ -130,6 +133,16 @@ public class SecurityTests(ITestOutputHelper log)
         // it stays longer with those it knows
         Assert.True(again.Said.Count(l => l == SecurityLine.Wait) > first.Said.Count(l => l == SecurityLine.Wait));
         Assert.True(again.Seconds > first.Seconds + 30);
+    }
+
+    [Fact]
+    public void WhoStandsRightBeforeItIsLeftAloneToo()
+    {
+        var (roads, post) = RampPoolTests.Security("LSXX");
+        var o = Drive(roads, post, Places(roads, 1)[0], known: false, heeds: false, cameIn: null, bars: true);
+        Assert.True(o.Car.GaveUp && !o.Car.Out, string.Join(" ", o.Said));
+        Assert.Contains(SecurityLine.Wait, o.Said);
+        Assert.Equal(SecurityLine.GiveUp, o.Said[^1]);
     }
 
     [Theory, InlineData("LSGG"), InlineData("LSXX")]

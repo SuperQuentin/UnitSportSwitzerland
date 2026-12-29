@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Airports.Info;
 using UnitSport.Airports.Terminal;
 using UnitSport.Core;
 using UnitSport.Player;
@@ -23,6 +24,8 @@ public partial class PassengerUi(AirPassengers me) : CanvasLayer
     private TerminalAnchor? _anchor;
     private CounterService _does;
     private bool _choosing;
+    /// <summary>What was asked at an information desk; null for one's own flight.</summary>
+    private DeskTopic? _asked;
     private ScrollContainer _list = null!;
     /// <summary>Flights in sight at once; a line's height.</summary>
     private const int Shown = 8, RowHigh = 38;
@@ -68,7 +71,7 @@ public partial class PassengerUi(AirPassengers me) : CanvasLayer
 
     public void Open(FootPlayer player, TerminalBuilding building, TerminalAnchor anchor, CounterService does)
     {
-        (_player, _building, _anchor, _does, _choosing, _shape) = (player, building, anchor, does, false, "");
+        (_player, _building, _anchor, _does, _choosing, _asked, _shape) = (player, building, anchor, does, false, null, "");
         _panel.Visible = true;
         _word.Text = "";
         MouseCapture.Mode = Input.MouseModeEnum.Visible;
@@ -90,9 +93,11 @@ public partial class PassengerUi(AirPassengers me) : CanvasLayer
         if (!IsOpen || _building?.Shape.Plan is not { } plan) return;
         if (me.At.Terminal is not { } t || me.At.Plan != plan) return;
         _word.Text = me.Word;
-        _word.Visible = me.Word.Length > 0;
+        bool info = _does == CounterService.Info;
+        _word.Visible = me.Word.Length > 0 && !info;
         _keys.Text = InputHints.Prompt("ui_cancel", "Close");
-        var sheet = PassengerSheet.Of(me, t.Site.Code, t.Site.Name, _does, counter: true, _choosing, c => { _choosing = c; Callable.From(Refresh).CallDeferred(); });
+        var sheet = info ? PassengerSheet.OfDesk(me, AirPassengers.TalkOf(plan, _anchor!), AirPassengers.OutsideOf(t, plan), _asked, a => { _asked = a; Callable.From(Refresh).CallDeferred(); })
+            : PassengerSheet.Of(me, t.Site.Code, t.Site.Name, _does, counter: true, _choosing, c => { _choosing = c; Callable.From(Refresh).CallDeferred(); });
         if (sheet.Shape == _shape) return;
         _shape = sheet.Shape;
         _title.Text = sheet.Title;
@@ -114,7 +119,7 @@ public partial class PassengerUi(AirPassengers me) : CanvasLayer
             _presses.AddChild(press);
         }
         var all = _presses.GetChildren().Concat(_flights.GetChildren()).OfType<Button>().Where(x => !x.Disabled).ToList();
-        (all.Find(x => x.Text == had) ?? all.FirstOrDefault())?.GrabFocus();
+        (all.Find(x => x.Text == had) ?? (info ? all.Find(x => sheet.Presses.Exists(p => p.Primary && p.Text == x.Text)) : null) ?? all.FirstOrDefault())?.GrabFocus();
     }
 
     /// <summary>One flight as a line of the board: columns, so the eye runs down them.</summary>
@@ -167,6 +172,9 @@ public partial class PassengerUi(AirPassengers me) : CanvasLayer
         Close();
         GetViewport().SetInputAsHandled();
     }
+
+    /// <summary>For the checks: what the screen says now.</summary>
+    public string Says => $"{_holds.Text} | {_next.Text}";
 
     /// <summary>For the checks: presses the button that says so; false when there is none.</summary>
     public bool Press(string text)

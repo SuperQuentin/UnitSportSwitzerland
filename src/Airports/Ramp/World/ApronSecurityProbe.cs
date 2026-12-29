@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
@@ -86,11 +87,14 @@ public partial class ApronSecurityProbe : ChatProbe
         Expect(await Until(() => Told(SecurityLine.Follow), 15), $"and shown the way: {Now}");
         Say($"car {F(Car!.Value.At.X)} {F(Car.Value.At.Y)}");
         if (!await Heard("B", "same", 30)) { Fail("B never saw it"); return; }
-        // behind it, a hop at a time
+        // behind it where it drove, a hop at a time: never before it, there it stops for them
         var led = Car!.Value.At;
+        var trail = new List<Vector2> { led };
         for (int i = 0; i < 200 && Car is { Act: SecurityAct.Leads } c && !Told(SecurityLine.Out); i++)
         {
-            if (AirCalls.Instance!.Place(Field!.Code, c.At) is { } p && me.GlobalPosition.DistanceTo(p) > 20) Put(me, c.At + (spot - c.At).Normalized() * 14);
+            if (c.At.DistanceTo(trail[^1]) > 2) trail.Add(c.At);
+            int behind = trail.FindLastIndex(t => t.DistanceTo(c.At) > 13);
+            if (behind >= 0 && AirCalls.Instance!.Place(Field!.Code, c.At) is { } p && me.GlobalPosition.DistanceTo(p) > 22) Put(me, trail[behind]);
             await Seconds(0.7);
             if (i == 14) await Picture(me, "leads", 20, 0.65f);
         }

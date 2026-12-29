@@ -34,7 +34,7 @@ Who sits in a vehicle is not the guards' but the airport's security car's: `src/
 - **Only when seen**: from the tower, by the staff on the stands, less far at night; for 4 s, 1.5 s when they are known.
 - Comes -> Tells -> Leads -> Leaves, from its own parking place (`RampPool.Security`) and back to it. The way out is where they came in, else the nearest
   terminal kerb. It drives **only forwards**: it stops where it finds a way home from. One car an airport; it waits for aircraft, for people before it
-  and at a runway in use.
+  and at a runway in use. Who stops right before it while it leads counts as not following: it says so and gives up.
 - **A second time** within 30 min (by name and airport): other words, it waits longer for who does not follow, and comes again sooner. It never blocks.
 - **Bots** are told off alike and follow it (`ApronSecurity.Leads`, `DriveBrain`).
 - `Moved` (unreliable, 10 Hz while out) and `Spoke` tell the clients. The roads are planned on a worker when somebody first drives there.

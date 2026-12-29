@@ -83,11 +83,23 @@ Where the aircraft is, is air traffic's (`world/airport-flight`); this is who is
 - **Bots** with a ticket fly in the same aircraft with the same record; they do not walk about at the destination, but are brought back to where
   they set out (`BotTerminalVisit.Fly`), at once when no player is aboard any more.
 
+## Passport control and the information desk (#3296)
+
+- **Booth and e-gate** (`AirPassengers.Border.cs`): ten times a second each copy looks which bodies of the player's terminal, players and bots, stepped into a
+  booth's way (`PassengerRules.IntoBooth`). An officer there looks up and stamps, else the reader beeps; `BorderLamp` is green for 2.2 s. Nothing is sent, no
+  question is asked, nobody is held. The crowd does not set it off: they would do so all day.
+- **The way on names it** (`BorderAhead`, `WayOn`): for a stand whose gate is on the International side, or in a dock the passage to which is `Abroad`, until the
+  booth is passed. A dock without a border of its own never has one ahead.
+- **Information desk** (`CounterService.Info`, `Info/DeskTalk`): E, pad Y or the VR grip opens the counters' screen with one's flight, its new time and what comes
+  next, and a button for each thing there is an answer to: check-in, security, bags, toilets, food, rental, and the stops outside by the marked ways
+  (`LandsideStore`). Ways are said as metres, floors and a side for who looks at the desk, on this side of the controls only; one search a desk, on a worker,
+  begun when the prompt shows.
+
 ## Decided without the user
 
 - Any counter before security sells and checks in, so a small terminal with one desk has everything there; bags need a staffed one.
 - Check-in stays open until the gate closes, not only for the timetable's two hours: soft, and nobody waits for a desk.
-- Only aircraft one can walk into are sold (A320, E175, 737-800 and what is drawn as them); the others stand on the list as sold out. A gate in a dock counts as walked to when the dock has a cabin (#2977). Who lands at a dock is sent to the cabin first (`ArrivalStop.Cabin`): border, belt and street are in the terminal.
+- Only aircraft one can walk into are sold (the A320 family, the 737, the A220, the Embraers and what is drawn as them, `airport-fleet`); the others stand on the list as sold out. A gate in a dock counts as walked to when the dock has a cabin (#2977). Who lands at a dock is sent to the cabin first (`ArrivalStop.Cabin`): border, belt and street are in the terminal.
 - The dropped bag is the bag worn, with what is in its rows. Weapons in it go with it, unseen by security.
 - Weapons are guns, blades, their ammunition, the flare gun, smoke and fireworks.
 - Knocked out airside, weapons come back at once: better armed in the lounge than disarmed for good.
