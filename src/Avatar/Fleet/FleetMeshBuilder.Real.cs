@@ -568,6 +568,8 @@ public sealed partial class FleetMeshBuilder
         }
         // the pylon: from the top of the cowl up and back into the wing
         float front = at.Z - 0.16f * l, rear = Mathf.Min(at.Z - 1.0f * l, _k.Le(e.Out) - 0.42f * (_k.Le(e.Out) - _k.Te(e.Out))), foot = at.Y + 0.55f * r;
+        // behind the cowl it closes up to the wing
+        float Foot(float z) => Mathf.Lerp(foot, Mathf.Max(foot, _k.WingY(e.Out) - 0.02f * _t.RootChord), Mathf.SmoothStep(at.Z - 0.62f * l, Mathf.Min(rear, at.Z - 0.9f * l) + 0.02f, z));
         float Top(float z)
         {
             float le = _k.Le(e.Out), chord = le - _k.Te(e.Out);
@@ -578,7 +580,7 @@ public sealed partial class FleetMeshBuilder
         m.Grid(rows, cols, (row, c) =>
         {
             var (f, v) = Col(c);
-            float z = Mathf.Lerp(front, rear, f), y = Mathf.Lerp(foot, Top(z), row / (rows - 1f));
+            float z = Mathf.Lerp(front, rear, f), y = Mathf.Lerp(Foot(z), Mathf.Max(Top(z), Foot(z) + 0.01f), row / (rows - 1f));
             return new Vector3(at.X + v * half * Slim(f), y, z);
         }, row => new Vector3(at.X, Mathf.Lerp(foot, at.Y + r, row / (rows - 1f)), (front + rear) / 2), _body, Airframe.Paint);
         // its upper edge ahead of the wing

@@ -181,18 +181,18 @@ void fragment() {
     if (lacquer) {
         vec3 c = lacquer_albedo(paint, n, VIEW, INV_VIEW_MATRIX);
         c *= 1.0 - 0.72 * grooves;
-        c = mix(c, vec3(0.62, 0.63, 0.65), bare);
+        c = mix(c, vec3(0.66, 0.67, 0.69), bare);
         c = mix(c, vec3(0.012, 0.014, 0.018), clamp(glass, 0.0, 1.0));
         ALBEDO = mix(c, vec3(0.01), dark);
         ROUGHNESS = mix(mix(LACQUER_ROUGHNESS, 0.3, bare), 0.06, clamp(glass, 0.0, 1.0));
-        METALLIC = mix(0.0, 0.95, bare) * (1.0 - clamp(glass, 0.0, 1.0));
+        METALLIC = mix(0.0, 0.6, bare) * (1.0 - clamp(glass, 0.0, 1.0));
         SPECULAR = 0.5 * (1.0 - dark);
         CLEARCOAT = (1.0 - bare) * (1.0 - clamp(glass, 0.0, 1.0)) * (1.0 - grooves) * (1.0 - dark);
         CLEARCOAT_ROUGHNESS = LACQUER_COAT_ROUGHNESS + 0.03;
         EMISSION = vec3(1.0, 0.74, 0.44) * glow * smoothstep(0.35, 0.9, world_night) * 0.55;
     } else if (v_kind == 4) {
         ROUGHNESS = 0.17;
-        METALLIC = 1.0;
+        METALLIC = 0.75;   // (all metal, it is black wherever there is little sky to mirror)
     } else if (v_kind == 5) {
         ROUGHNESS = 0.4;
         METALLIC = 0.85;
