@@ -31,7 +31,9 @@ slot "$D/build.lock" $b -5 5000 -; ok "but the game's build, which goes first" "
 ok "for 5 min at most" "$(grown "" "" $(( now - 400 )))" 0
 slot "$D/heavy.lock" $a 20 4000 -; ok "it waits for no one who waits too" "$(grown "$D/build.lock")" 0
 slot "$D/heavy.lock" $a 20 4000 10; ok "but for one that was let in" "$(grown "$D/build.lock")" 3000
-slot "$D/build.lock" $b 900 5000 -; ok "nor one that has waited 5 min" "$(grown)" 3000
+slot "$D/build.lock" $b 900 5000 -; ok "the game's build as long as it waits" "$(grown)" 8000
+ok "but for no one longer than 5 min" "$(grown "" "" $(( now - 400 )))" 0
+rm -rf "$D"/build.lock*; slot "$D/tests.lock" $b 900 5000 -; ok "nor one that has waited 5 min" "$(grown)" 3000; rm -rf "$D"/tests.lock*
 slot "$D/build.lock" $b 900 5000 400; ok "nor one started 5 min ago" "$(grown)" 3000
 slot "$D/build.lock" $$ 20 5000 10; ok "nor the job this one runs in" "$(grown)" 3000
 slot "$D/build.lock" 999999 20 5000 10; ok "nor a dead one" "$(grown)" 3000
