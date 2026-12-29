@@ -164,10 +164,13 @@ public partial class AirportJourneyProbe
     {
         var plane = Site.Frame();
         var route = RaceRoute.FromPoints([.. _drive.Select((p, i) => Me!.Origin!.ToWorld(GlobalPos.FromEcef(plane.ToEcef(p.X, _driveUp[i], -p.Y))))], Enumerable.Repeat(3.6f, _drive.Count).ToList(), RoadClass.Road, Me!.Origin!.Frame);
-        if (AutoPilot.For(route, Me) is not { } pilot) return "nobody can drive this car";
+        // (held: Me is whose camera is current, nobody while a picture is taken from beside the road)
+        var car = Me;
+        if (AutoPilot.For(route, car) is not { } pilot) return "nobody can drive this car";
         RideInput pedals = default;
         pilot.MaxSpeed = Fast;
-        pilot.Log = s => GD.Print($"{Log} {s}");
+        pilot.Log = s => GD.Print($"{Log} {s}; at {car.Global.Geodetic}, pedals {pedals}");
+        double slid = -9;
         // (what the driver itself is at: where on its line, how far beside it, how high over it, what it would drive, and its way out when stuck)
         string Driver()
         {
@@ -175,7 +178,17 @@ public partial class AirportJourneyProbe
             var by = Me!.GlobalPosition - on;
             return F($"the driver: at {pilot.Arc:0} m of its line, {new Vector2(by.X, by.Z).Length():0.0} m beside it and {by.Y:0.0} m over it, would drive {pilot.Profile[pilot.D.Near] * 3.6f:0} km/h, stuck {pilot.D.Stuck:0.0} s, backing {pilot.D.Reversing:0.0} s, lost {pilot.D.Lost:0.0} s, put back {pilot.Resets} times, off the road {pilot.D.Recovering}, pedals {pedals}; {Touches()}");
         }
-        Me.RideControls = () => pedals = pilot.Drive((float)Me.GetPhysicsProcessDeltaTime(), true, []);
+        car.RideControls = () =>
+        {
+            pedals = pilot.Drive((float)car.GetPhysicsProcessDeltaTime(), true, []);
+            // (a slide, twice a second: where, how fast, and what the car touches)
+            if (Mathf.Abs(car.Motion.Slip) > 0.2f && car.Motion.Speed > 4 && GameClock.Now > slid + 0.5 && Me == car)
+            {
+                slid = GameClock.Now;
+                GD.Print(F($"{Log} slides {Mathf.RadToDeg(car.Motion.Slip):0} degrees at {car.Global.Geodetic}, {car.Motion.Speed * 3.6f:0} km/h; {Driver()}"));
+            }
+            return pedals;
+        };
         var first = _road!.Signs.OrderBy(s => KerbPlan.Project(_road.Line, s.OnRoad, out _)).FirstOrDefault();
         double nearest = double.MaxValue, since = GameClock.Now, left = 0, at = 0, said = 0;
         bool Stands()
