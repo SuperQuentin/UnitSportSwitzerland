@@ -28,8 +28,10 @@ public sealed partial class TerminalWalk
     /// <param name="lifts">Whether the lifts are ridden; their shafts stand there either way.</param>
     /// <param name="soft">Things a way may be cut through, dear, to find what has to go.</param>
     /// <param name="rides">Whether the moving walkways are ridden: signs lead beside them.</param>
-    public TerminalWalk(TerminalPlan plan, bool lifts = true, Func<TerminalAnchor, bool>? soft = null, bool rides = true)
+    /// <param name="brush">What brushing past a thing costs, in cells. A little less than the walkers' own finds every thing one of them could brush, whichever of two ways as dear they take.</param>
+    public TerminalWalk(TerminalPlan plan, bool lifts = true, Func<TerminalAnchor, bool>? soft = null, bool rides = true, int brush = 12)
     {
+        _brush = brush;
         _plan = plan;
         _o = plan.Outline.Min - new Vector2(1, 1);
         var size = plan.Outline.Max - _o + new Vector2(1, 1);
@@ -214,7 +216,8 @@ public sealed partial class TerminalWalk
     /// What a cell costs beside its length, in cells: a wall or a thing brushed past, and far more where one squeezes between the two. A squeeze that cost about
     /// as much as the way round was taken by one and not by the next, and the planner cleared the wrong one (#3346).
     /// </summary>
-    private int Rub(int k) => _scrape[k] && _wall[k] ? 40 : _scrape[k] || _wall[k] ? 12 : _tight[k] ? 2 : 0;
+    private int Rub(int k) => _scrape[k] && _wall[k] ? 40 : _scrape[k] ? _brush : _wall[k] ? 12 : _tight[k] ? 2 : 0;
+    private readonly int _brush;
 
     private Vector2 Middle(int k)
     {

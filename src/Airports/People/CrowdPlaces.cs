@@ -526,7 +526,7 @@ public sealed class CrowdPlaces
         foreach (int s in new[] { 1, -1 })
         {
             var p = d.At - d.Out * 0.8f + side * s * (d.Width / 2 + 0.5f);
-            if (Walk.Free(d.Level, p) && Plan.ZoneAt(d.Level, p, false) == d.From) spots.Add(Spot(d.Level, p, into));
+            if (Walk.Free(d.Level, p) && !Walk.AtWall(d.Level, p) && Plan.ZoneAt(d.Level, p, false) == d.From) spots.Add(Spot(d.Level, p, into));
         }
         // one keeper a room, deeper in than its customers go
         for (float deep = 4; deep >= 2.2f; deep -= 0.3f)
@@ -547,7 +547,7 @@ public sealed class CrowdPlaces
         foreach (float x in new[] { 0.75f, -0.75f })
         {
             var at = a.Frame.Out(new Vector2(x, a.D / 2 + 1.15f));
-            if (Walk.Free(a.Level, at) && Plan.ZoneAt(a.Level, at, false) == a.Zone) spots.Add(Spot(a.Level, at, a.Yaw + MathF.PI));
+            if (Walk.Free(a.Level, at) && !Walk.AtWall(a.Level, at) && Plan.ZoneAt(a.Level, at, false) == a.Zone) spots.Add(Spot(a.Level, at, a.Yaw + MathF.PI));
         }
         return new CrowdVisit(ZoneKind.TicketOffice, [.. spots]);
     }
