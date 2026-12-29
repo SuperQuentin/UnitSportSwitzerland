@@ -61,6 +61,10 @@ public partial class BalloonNetProbe : ChatProbe
         Say("allow");
         Expect(await Until(() => b.BalloonConsent == BalloonRules.ConsentYes, 10), "B allows it now");
         float ground = Me!.GlobalPosition.Y;
+        // turn to B: where a player happens to face on arriving is not this check's business
+        var to = b.GlobalPosition - Me!.GlobalPosition;
+        Me!.LookYaw = Mathf.Atan2(-to.X, -to.Z);
+        Expect(await Until(() => Balloons.Target(Me!).Body == b, 5), $"B is who it would go to ({to.Length():F1} m)");
         _items.UseSlot(Me!, SlotOf(ItemId.SkyBalloon));   // the real use: B is in front
         Expect(await Until(() => !balloons.Asking, 10) && balloons.LastAnswer == BalloonRefusal.None, $"tied to B ({balloons.LastAnswer})");
         Expect(CountOf(ItemId.SkyBalloon) == 0 && Me!.BalloonState == 0, "the item spent, I stay");
