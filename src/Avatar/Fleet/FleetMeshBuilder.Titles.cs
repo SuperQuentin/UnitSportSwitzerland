@@ -45,7 +45,8 @@ public sealed partial class FleetMeshBuilder
         return (points, (right - left) / size * Wide);
     }
 
-    private ArrayMesh? Titles()
+    /// <param name="onto">The realistic styles': a surface of this mesh.</param>
+    private ArrayMesh? Titles(ArrayMesh? onto = null)
     {
         if (_s.Title.Length == 0 || Word(_s.Title) is not { } word) return null;
         // over the windows, from behind the first door, no longer than half the constant part of the fuselage
@@ -61,6 +62,7 @@ public sealed partial class FleetMeshBuilder
                 size = Mathf.Min(size, (_k.UpperRow > 0 ? _k.Levels[_k.UpperRow] - 0.15f : _k.CentreY + 0.84f * _k.HalfH) - foot);
             }
         if (size < 0.15f) return null;
+        if (_tier > 0) return RealTitles(word.Points, word.Width, size, foot, front).AddTo(onto ?? new());
         var m = new MeshScratch();
         var colour = Rgb(_s.Letters);
         foreach (int sg in new[] { 1, -1 })

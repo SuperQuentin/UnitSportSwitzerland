@@ -7,20 +7,21 @@ namespace UnitSport.Avatar.Fleet;
 /// <summary>An aircraft seen from afar (#2637): the same outline in about a thousand triangles, one mesh with nothing that moves, its gear in another.</summary>
 public sealed partial class FleetMeshBuilder
 {
-    private static readonly ConcurrentDictionary<(string, string), ArrayMesh> FarModels = new();
-    private static readonly ConcurrentDictionary<string, ArrayMesh> FarGears = new();
+    private static readonly ConcurrentDictionary<(string, string, int), ArrayMesh> FarModels = new();
+    private static readonly ConcurrentDictionary<(string, int), ArrayMesh> FarGears = new();
     private static readonly Color WindowBand = new(0.55f, 0.58f, 0.63f);
 
     /// <summary>Built once for a type in an airline's colours. Node space, the ground between the main wheels.</summary>
     public static ArrayMesh Far(AircraftType type, AirlineScheme scheme) =>
-        FarModels.TryGetValue((type.Code, scheme.Code), out var m) ? m : FarModels[(type.Code, scheme.Code)] = new FleetMeshBuilder(type, scheme).FarHull();
+        FarModels.TryGetValue((type.Code, scheme.Code, Tier), out var m) ? m : FarModels[(type.Code, scheme.Code, Tier)] = new FleetMeshBuilder(type, scheme).FarHull();
 
     /// <summary>Its gear, down.</summary>
     public static ArrayMesh FarGear(AircraftType type) =>
-        FarGears.TryGetValue(type.Code, out var m) ? m : FarGears[type.Code] = new FleetMeshBuilder(type, AirlineSchemes.Plain).FarLegs();
+        FarGears.TryGetValue((type.Code, Tier), out var m) ? m : FarGears[(type.Code, Tier)] = new FleetMeshBuilder(type, AirlineSchemes.Plain).FarLegs();
 
     private ArrayMesh FarHull()
     {
+        if (_tier > 0) return RealFarHull();
         var m = new MeshScratch();
         float[] stations =
         [
@@ -95,6 +96,7 @@ public sealed partial class FleetMeshBuilder
 
     private ArrayMesh FarLegs()
     {
+        if (_tier > 0) return RealFarLegs();
         var m = new MeshScratch();
         void Leg(Vector3 top, Vector3 foot, float r, int axles)
         {

@@ -189,7 +189,7 @@ public partial class AirTraffic
     private Drawn Make(ushort number, AircraftDress dress)
     {
         var root = new Node3D { Name = $"Aircraft{number}" };
-        MeshInstance3D Mesh(string name, Mesh mesh) => new() { Name = name, Mesh = mesh, MaterialOverride = HumanMeshBuilder.VehicleMaterial() };
+        MeshInstance3D Mesh(string name, Mesh mesh) => new() { Name = name, Mesh = mesh, MaterialOverride = FleetMeshBuilder.FarMaterial(dress.Type, dress.Scheme) };
         var hull = Mesh("Hull", FleetMeshBuilder.Far(dress.Type, dress.Scheme));
         var gear = Mesh("Gear", FleetMeshBuilder.FarGear(dress.Type));
         root.AddChild(hull);
@@ -243,6 +243,7 @@ public partial class AirTraffic
     private void Pick()
     {
         _near.Clear();
+        if (FleetModels.Restyled()) Redraw();
         foreach (var f in _fields)
             foreach (var c in f.Craft.Values)
             {
@@ -273,6 +274,17 @@ public partial class AirTraffic
             Took("a whole model", t0);
             break;
         }
+    }
+
+    /// <summary>Another style has other models: each comes back as they are made.</summary>
+    private void Redraw()
+    {
+        foreach (var f in _fields)
+            foreach (var c in f.Craft.Values)
+            {
+                c.Drawn?.Free();
+                (c.Drawn, c.StairsDrawn, c.RestsOn) = (null, null, -1);
+            }
     }
 
     private static void Shown(Drawn d, bool plain)

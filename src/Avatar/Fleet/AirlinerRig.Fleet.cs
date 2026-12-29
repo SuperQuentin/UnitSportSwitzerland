@@ -21,10 +21,10 @@ public partial class AirlinerRig
     public static AirlinerRig CreateFleet(AircraftType type, AirlineScheme scheme) => FleetModels.Take(type, scheme) ?? ForFleet(type, scheme);
 
     /// <summary>The same, made here and now, on any thread.</summary>
-    internal static AirlinerRig ForFleet(AircraftType type, AirlineScheme scheme)
+    internal static AirlinerRig ForFleet(AircraftType type, AirlineScheme scheme, bool plain = false)
     {
         var rig = new AirlinerRig { Name = type.Code, _spec = type.Propellers ? AirlinerCatalog.Freighter : AirlinerCatalog.A320, _hideStowed = true };
-        var model = FleetMeshBuilder.Build(type, scheme);
+        var model = FleetMeshBuilder.Build(type, scheme, plain);
         model.Name = "Model";
         rig.AddChild(model);
         rig.Find(model, type.EngineCount);

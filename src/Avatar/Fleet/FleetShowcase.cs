@@ -56,7 +56,7 @@ public static class FleetShowcase
     {
         var root = new Node3D { Name = t.Code + "Far" };
         foreach (var mesh in new[] { FleetMeshBuilder.Far(t, s), FleetMeshBuilder.FarGear(t) })
-            root.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = HumanMeshBuilder.FigureMaterial() });
+            root.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = FleetMeshBuilder.Tier > 0 ? FleetMeshBuilder.FarMaterial(t, s) : HumanMeshBuilder.FigureMaterial() });
         return root;
     }
 

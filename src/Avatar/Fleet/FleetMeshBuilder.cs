@@ -31,8 +31,9 @@ public sealed partial class FleetMeshBuilder
     private readonly Color _body, _belly, _tip, _engine;
     private readonly Color[] _fin;
 
-    private FleetMeshBuilder(AircraftType t, AirlineScheme s)
+    private FleetMeshBuilder(AircraftType t, AirlineScheme s, int? tier = null)
     {
+        _tier = tier ?? Tier;
         (_k, _t, _s) = (FleetShape.Of(t), t, s);
         (_body, _belly, _tip, _engine) = (Rgb(s.Body), Rgb(s.Belly), Rgb(s.Tip), Rgb(s.Engine));
         _fin = Array.ConvertAll(s.Fin, Rgb);
@@ -51,9 +52,9 @@ public sealed partial class FleetMeshBuilder
     // ---- built once, shared ----------------------------------------------------------------------------
 
     /// <summary>One node of the model: where it hangs, its mesh, its lamp's colour when it is one.</summary>
-    private readonly record struct Piece(string Name, Transform3D At, ArrayMesh Mesh, bool Glazed);
+    private readonly record struct Piece(string Name, Transform3D At, ArrayMesh Mesh, bool Glazed, bool Shadow = true);
 
-    private static readonly ConcurrentDictionary<(string, string), Piece[]> Models = new();
+    private static readonly ConcurrentDictionary<(string, string, int), Piece[]> Models = new();
     private static StandardMaterial3D? _glass;
 
     /// <summary>What every model shares, before several threads want the first (<see cref="FleetModels"/>).</summary>
@@ -69,9 +70,13 @@ public sealed partial class FleetMeshBuilder
     /// <summary>Lets go of a type's meshes in an airline's colours: made again if it comes back.</summary>
     public static void Forget(AircraftType type, AirlineScheme scheme)
     {
-        Models.TryRemove((type.Code, scheme.Code), out _);
-        FarModels.TryRemove((type.Code, scheme.Code), out _);
-        Doorways.TryRemove((type.Code, scheme.Code), out _);
+        for (int tier = 0; tier <= 2; tier++)
+        {
+            Models.TryRemove((type.Code, scheme.Code, tier), out _);
+            FarModels.TryRemove((type.Code, scheme.Code, tier), out _);
+            Doorways.TryRemove((type.Code, scheme.Code, tier), out _);
+        }
+        Paints.TryRemove((type.Code, scheme.Code), out _);
     }
 
     /// <summary>What these models' meshes take in the renderer, bytes.</summary>
@@ -79,7 +84,7 @@ public sealed partial class FleetMeshBuilder
     {
         long bytes = 0;
         foreach (var (type, scheme) in models)
-            if (Models.TryGetValue((type, scheme), out var pieces))
+            if (Models.TryGetValue((type, scheme, Tier), out var pieces))
                 foreach (var p in pieces)
                     for (int i = 0; i < p.Mesh.GetSurfaceCount(); i++)
                     {
@@ -92,14 +97,22 @@ public sealed partial class FleetMeshBuilder
     }
 
     /// <summary>The whole aircraft, node space (−Z forward, +X right, the ground between its main wheels), ready to add to a scene.</summary>
-    public static Node3D Build(AircraftType type, AirlineScheme scheme)
+    /// <param name="plain">The other styles' in any style: what is measured of an aircraft is the same in all.</param>
+    public static Node3D Build(AircraftType type, AirlineScheme scheme, bool plain = false)
     {
-        var pieces = Models.GetOrAdd((type.Code, scheme.Code), static (_, of) => [.. new FleetMeshBuilder(of.type, of.scheme).Pieces()], (type, scheme));
+        int tier = plain ? 0 : Tier;
+        var pieces = Models.GetOrAdd((type.Code, scheme.Code, tier), static (of, a) =>
+        {
+            var b = new FleetMeshBuilder(a.type, a.scheme, of.Item3);
+            return [.. of.Item3 > 0 ? b.RealPieces() : b.Pieces()];
+        }, (type, scheme));
         var root = new Node3D { Name = type.Code };
         foreach (var p in pieces)
         {
             var mesh = new MeshInstance3D { Name = p.Name + "Mesh", Mesh = p.Mesh };
             MeshScratch.Paint(mesh, HumanMeshBuilder.VehicleMaterial(), _glass ??= CarRig.GlassMaterial());
+            if (tier > 0) PaintAirframe(mesh, type, scheme);
+            if (!p.Shadow) mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             var node = new Node3D { Name = p.Name, Transform = p.At };
             node.AddChild(mesh);
             root.AddChild(node);
@@ -169,6 +182,7 @@ public sealed partial class FleetMeshBuilder
                 }
                 Slab(m, sg, row, z, _k.NoseZ, colour);
             }
+        if (_tier > 0) return;
         for (int i = 0; i < _t.Doors.Length; i++)
             if (_k.Door(i) is var (z, side)) DoorFrame(m, z, side, !_t.Walkable && !(_t.OwnStairs && i == 0));
         foreach (float exit in _t.Exits)
@@ -219,6 +233,8 @@ public sealed partial class FleetMeshBuilder
 
     private void Slab(MeshScratch m, int sg, int row, float z0, float z1, Color c, bool plain = false)
     {
+        // inside the realistic styles' skin: the cabin's walls only
+        if (_tier > 0) (z0, z1, plain) = (Mathf.Max(z0, _k.Cabin.Rear), Mathf.Min(z1, _k.Cabin.Front), true);
         if (z1 - z0 < 0.02f) return;
         float rear = plain ? float.NegativeInfinity : RearFrom(row);
         // cut along the fin's own line, where nothing else cuts the row
@@ -239,7 +255,7 @@ public sealed partial class FleetMeshBuilder
             m.Loft(ahead, [c, c, inside, c], c);
             return;
         }
-        Vector3[] Ring(float a, float b) => [_k.Out(a, _k.H[row], sg), _k.Out(b, _k.H[row + 1], sg), _k.In(b, _k.H[row + 1], sg), _k.In(a, _k.H[row], sg)];
+        Vector3[] Ring(float a, float b) => [Outer(a, _k.H[row], sg), Outer(b, _k.H[row + 1], sg), _k.In(b, _k.H[row + 1], sg), _k.In(a, _k.H[row], sg)];
         if (rear > z0 + 0.02f && rear < z1 - 0.02f)
         {
             Slab(m, sg, row, z0, rear, _fin[0], true);
@@ -310,7 +326,7 @@ public sealed partial class FleetMeshBuilder
         Vector3[] Ring(float at)
         {
             var r = new Vector3[n * 2];
-            for (int j = 0; j < n; j++) (r[j], r[n * 2 - 1 - j]) = (_k.Out(at, _k.H[from + j], sg), _k.In(at, _k.H[from + j], sg));
+            for (int j = 0; j < n; j++) (r[j], r[n * 2 - 1 - j]) = (Outer(at, _k.H[from + j], sg), _k.In(at, _k.H[from + j], sg));
             // clear of the sill it turns on
             r[0].Y += 0.012f;
             r[^1].Y += 0.012f;
@@ -332,12 +348,13 @@ public sealed partial class FleetMeshBuilder
             part.Tube(At(0.25f, 0.75f), At(length - 0.15f, 0.75f), 0.018f, 0.018f, Metal, 5);
             foreach (float s in new[] { 0.3f, length - 0.2f }) part.Tube(At(s, 0f), At(s, 0.75f), 0.015f, 0.015f, Metal, 5);
         }
-        return Of("Door0", part, pivot, Basis.Identity);
+        return WithLeaf(Of("Door0", part, pivot, Basis.Identity), 0, pivot);
     }
 
     /// <summary>A small dark slab in the window row, standing 15 mm out of the skin.</summary>
     private void DoorWindow(Func<Vector3, Vector3> at, MeshScratch m, float z, int sg)
     {
+        if (_tier > 0) return;   // (its shader draws it)
         int row = _k.WindowRow;
         float w = 0.11f;
         Vector3 P(float zz, float t, float o)
