@@ -69,7 +69,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// <summary>At most this far off square to the door, radians: heading at it, not driving past.</summary>
     private const float VehicleOpenAngle = 0.6f;
     /// <summary>A client builds the interior behind an open door within this distance, to show it through the doorway.</summary>
-    private const float BuildRange = 45f;
+    internal const float BuildRange = 45f;
     /// <summary>A door with nobody this close to either side of it...</summary>
     private const float QuietRadius = 6f;
     /// <summary>...for this long shuts by itself: a minute, or the server's <c>--doorquiet s</c> (a check that parks behind a door, #1007).</summary>
