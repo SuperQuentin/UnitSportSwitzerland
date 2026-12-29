@@ -186,6 +186,12 @@ public class RopewayTests
         Assert.InRange(KnownLifts.All.Count, 1200, 2000);
         // a hall all round the end is the station, though the map has a roof over it too
         Assert.True(KnownLifts.All.Single(l => l.Name == "Fiesch-Fiescheralp").Closed0);
+        // so is the station building a cable car ends beside, and both its cabins are served
+        foreach (string name in new[] { "Luftseilbahn Wasserauen-Ebenalp", "Birg - Schilthorn", "Luftseilbahn Bernina-Diavolezza", "Murtèl-Corvatsch" })
+            Assert.True(KnownLifts.All.Single(l => l.Name == name) is { Closed0: true, Closed1: true, Only: null, Island: not true }, name);
+        // but not two sheds on an open frame, nor the building the game takes down at Betten
+        Assert.True(KnownLifts.All.Single(l => l.Name == "Urdenbahn") is { Closed0: not true, Closed1: not true });
+        Assert.True(KnownLifts.All.Single(l => l.Name == "Betten - Bettmeralp") is { Closed0: not true, Only: null });
         foreach (var lift in KnownLifts.All)
         {
             Assert.True(lift is { Ground0: > 150 and < 4000, Ground1: > 150 and < 4000 }, lift.Name);
