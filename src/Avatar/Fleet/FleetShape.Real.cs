@@ -31,22 +31,29 @@ public sealed partial class FleetShape
             float middle = (top + low) / 2 * (1f - Mathf.SmoothStep(0.3f * door, 0.85f * door, at));
             float wide = HalfW * Nose.At(Nose.Wide, d), up = HalfH * (top - middle), mid = CentreY + HalfH * middle + Lift(z);
             // a cabin one walks in goes on to where the crown already slopes: there the crown is raised over it, and eases down ahead of it
-            if (T.Walkable && at > NoseZ - Cabin.Front - Ease) up += z <= Cabin.Front ? Raised(z, wide, mid, up)
-                : (_raised ??= Raised(Cabin.Front)) * Mathf.SmoothStep(NoseZ - Cabin.Front - Ease, NoseZ - Cabin.Front, at);
+            if (T.Walkable && at > NoseZ - Cabin.Front - Ease)
+            {
+                var (more, crown) = _raised ??= Raised(Cabin.Front);
+                // behind the cabin's front it runs level until the hull is as high: less is needed there, and a crown never dips
+                if (z <= Cabin.Front) up = Mathf.Max(up + Raised(z, wide, mid, up), more > 0f ? crown + Lift(z) - mid : 0f);
+                else up += more * Mathf.SmoothStep(NoseZ - Cabin.Front - Ease, NoseZ - Cabin.Front, at);
+            }
             return (wide, mid, up, HalfH * (middle - low));
         }
         return (a, cy + Lift(z), b, b);
     }
 
     private const float Ease = 1.8f;
-    private float? _raised;
+    private (float More, float Crown)? _raised;
 
-    private float Raised(float z)
+    /// <summary>How much the crown is raised at a station of the nose, and its height then, without the tail's lift.</summary>
+    private (float More, float Crown) Raised(float z)
     {
         float d = (NoseZ - z) / NoseScale, door = NoseZ - Door(0).Z;
-        if (d >= Nose.Length) return 0f;
+        if (d >= Nose.Length) return (0f, 0f);
         float top = Nose.At(Nose.Top, d), middle = (top + Nose.At(Nose.Low, d)) / 2 * (1f - Mathf.SmoothStep(0.3f * door, 0.85f * door, NoseZ - z));
-        return Raised(z, HalfW * Nose.At(Nose.Wide, d), CentreY + HalfH * middle + Lift(z), HalfH * (top - middle));
+        float mid = CentreY + HalfH * middle + Lift(z), up = HalfH * (top - middle), more = Raised(z, HalfW * Nose.At(Nose.Wide, d), mid, up);
+        return (more, mid - Lift(z) + up + more);
     }
 
     /// <summary>How much higher the crown must be for the cabin's inside, to its ceiling, to stay 3 cm in the skin.</summary>

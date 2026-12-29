@@ -165,7 +165,7 @@ public sealed partial class FleetMeshBuilder
         yield return RealNoseGear();
         if (_t.BellyWheels > 0) yield return RealBellyGear();
         if (_t.Walkable)
-            for (int i = 0; i < _t.Doors.Length; i++) yield return WithLeaf(DoorLeaf(i), i);
+            for (int i = 0; i < _t.Doors.Length; i++) yield return _tier > 0 ? RealDoor(i) : DoorLeaf(i);
         else if (_t.OwnStairs) yield return DoorStairs();
     }
 
@@ -268,6 +268,29 @@ public sealed partial class FleetMeshBuilder
         // (a little proud of it: the leaf inside has its corners on the skin)
         m.Grid(rows, cols, (r, c) => _k.RealOut(At(r), Turn(c), 0.009f), r => new Vector3(0f, Middle(At(r)), At(r)), _body, Airframe.Hull,
             (r, c) => HullUv(_k.RealOut(At(r), Turn(c)), Turn(c)), normal: (r, c) => HullNormal(At(r), Turn(c)));
+    }
+
+    /// <summary>
+    /// A door that opens, turning as the other styles' does (<see cref="DoorLeaf"/>): its edges follow this skin, which is narrower
+    /// beside a front door than theirs; its inside is the cabin's.
+    /// </summary>
+    private Piece RealDoor(int i)
+    {
+        var (z, sg) = _k.Door(i);
+        float z0 = z - _t.DoorWidth / 2, z1 = z + _t.DoorWidth / 2;
+        var pivot = new Vector3(_k.Out(z1, 0f, sg).X, _k.Floor, z1);
+        var part = new AircraftPart(pivot, Basis.Identity);
+        int n = _k.DoorTo - _k.DoorFrom + 2;
+        Vector3[] Ring(float at)
+        {
+            var r = new Vector3[n * 2];
+            for (int j = 0; j < n; j++) (r[j], r[n * 2 - 1 - j]) = (Outer(at, _k.H[_k.DoorFrom + j], sg), _k.In(at, _k.H[_k.DoorFrom + j], sg));
+            return r;
+        }
+        var edges = new Color[n * 2];
+        for (int j = 0; j < edges.Length; j++) edges[j] = j < n ? RowColour(Mathf.Min(_k.DoorFrom + j, _k.DoorTo)) : Cream;
+        part.Loft([Ring(z0), Ring(z1)], edges, _body, band: true);
+        return WithLeaf(Of($"Door{i}", part, pivot, Basis.Identity), i);
     }
 
     /// <summary>The door made by the other styles' builder gets the skin's outside.</summary>
