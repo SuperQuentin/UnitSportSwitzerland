@@ -76,7 +76,9 @@ public static partial class RoadMeshBuilder
             if (RoadFormat.IsWatercourse(seg.Class)) continue;
             if (RoadFormat.IsAerial(seg.Class))
             {
+                int lift = uv2s.Count;
                 AppendCableway(seg, tile.Id, grid, vertices, colors, uvs, uv2s, indices);
+                for (int k = lift; k < uv2s.Count; k++) uv2s[k] = new Vector2((float)MarkingStyle.Lift, 0f);
                 continue;
             }
             if (RoadFormat.IsWall(seg.Class))
@@ -783,6 +785,7 @@ public static partial class RoadMeshBuilder
         RailBallast = 4,   // sleeper stripes
         RailSteel = 5,     // the rails themselves
         // 6: v3 paint, a separate surface (RoadPaintBuilder.Style)
+        Lift = 14,         // a lift's cable and pylons, gone near the camera (World/Ropeways/LiftWorks draws them there)
     }
 
     private static MarkingStyle MarkingStyleFor(RoadSegment seg, bool painted)

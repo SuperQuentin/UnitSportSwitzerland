@@ -210,11 +210,11 @@ public static partial class VillagePlan
 
         /// <summary>One straight leg of a way, and a gate gap where it crosses the plot edges' line.</summary>
         private void Leg(EdgeDoor d, Vector2 from, Vector2 dir, float len, bool asphalt, int layer,
-            List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)> gaps)
+            List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)> gaps, float width = PathWidth, int look = 0)
         {
-            Lay(d, from, dir, len, asphalt, layer);
+            Lay(d, from, dir, len, asphalt, layer | look, width);
             if (Cross(from, dir, len) is { } t)
-                gaps.Add((from + dir * t, Gate * 0.5f, d, Covered(from + dir * t)));
+                gaps.Add((from + dir * t, MathF.Max(Gate, width + 0.2f) * 0.5f, d, Covered(from + dir * t)));
         }
 
         /// <summary>How far straight along <paramref name="dir"/> a street's or a footpath's edge is, within <see cref="WayMax"/>, or null.</summary>
@@ -271,7 +271,7 @@ public static partial class VillagePlan
         }
 
         /// <summary>The way itself: pieces of at most 2 m, each on its own ground; gravel or asphalt, stone steps where steep.</summary>
-        private void Lay(EdgeDoor d, Vector2 from, Vector2 dir, float len, bool asphalt, int layer = 0)
+        private void Lay(EdgeDoor d, Vector2 from, Vector2 dir, float len, bool asphalt, int layer = 0, float width = PathWidth)
         {
             int n = Math.Max(1, (int)MathF.Ceiling(len / 2f));
             float piece = len / n;
@@ -289,13 +289,13 @@ public static partial class VillagePlan
                     // uphill along +X, as a footpath's steps (Alleys); from the highest ground across the flight at either end, so
                     // its treads and its ramp stay over a bank falling across it
                     var up = y1 >= y0 ? dir : -dir;
-                    float a0 = Across(p0, dir, PathWidth), a1 = Across(p1, dir, PathWidth);
+                    float a0 = Across(p0, dir, width), a1 = Across(p1, dir, width);
                     items.Add(new DressItem(DressKind.Steps, c, MathF.Min(a0, a1), YawOf(new Vector2(-up.Y, up.X)), piece,
-                        StepsVariant(MathF.Abs(a1 - a0), PathWidth) | StepsRamp, d.Building));
+                        StepsVariant(MathF.Abs(a1 - a0), width) | StepsRamp, d.Building));
                 }
                 else
                     items.Add(new DressItem(DressKind.Drive, c, (y0 + y1) * 0.5f, YawOf(new Vector2(-dir.Y, dir.X)), piece,
-                        DriveVariant(PathWidth, y1 - y0, asphalt) | layer, d.Building));
+                        DriveVariant(width, y1 - y0, asphalt) | layer, d.Building));
             }
             _waySamples.Add(from + dir * len);
         }

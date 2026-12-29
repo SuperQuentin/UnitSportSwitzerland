@@ -9,7 +9,7 @@ source tools/lib/guard.sh
 fails=0; ok() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', wanted '$3'"; fails=$((fails + 1)); fi; }
 guard_ram_cap_mb() { echo 0; }
 _guard_free_into() { GUARD_FREE=$(cat "$D/free"); }
-_guard_hold_mb() { cat "$D/used.$1" 2>/dev/null || echo 0; }
+_guard_hold_mb() { local n=0 m=0; read -r n 2>/dev/null < "$D/used.$1"; [ -n "${2:-}" ] && read -r m 2>/dev/null < "$D/used.compiler"; echo $(( ${n:-0} + ${m:-0} )); }
 sleep 300 & a=$!; sleep 300 & b=$!
 now=$(date +%s)
 slot() { # <dir> <pid> <asked, s ago> <MB> <let in, s ago, or ->
@@ -35,7 +35,8 @@ slot "$D/build.lock" $b 900 5000 -; ok "the game's build as long as it waits" "$
 ok "but for no one longer than 5 min" "$(grown "" "" $(( now - 400 )))" 0
 rm -rf "$D"/build.lock*; slot "$D/tests.lock" $b 900 5000 -; ok "nor one that has waited 5 min" "$(grown)" 3000; rm -rf "$D"/tests.lock*
 slot "$D/build.lock" $b 900 5000 400; ok "nor one started 5 min ago" "$(grown)" 3000
-slot "$D/build.lock" $$ 20 5000 10; ok "nor the job this one runs in" "$(grown)" 3000
+echo 3300 > "$D/used.compiler"; slot "$D/build.lock" $b 900 5000 10; ok "a build's compiler, a server beside it, is not counted twice" "$(grown)" 4700
+rm -f "$D/used.compiler"; slot "$D/build.lock" $$ 20 5000 10; ok "nor the job this one runs in" "$(grown)" 3000
 slot "$D/build.lock" 999999 20 5000 10; ok "nor a dead one" "$(grown)" 3000
 echo 12345 > "$D/build.lock/pid"; ok "nor what a slot's last owner left" "$(grown)" 3000
 rm -rf "$D"/build.lock*; ok "GUARD_GROW_S=0 turns it off" "$(GUARD_GROW_S=0 grown)" 0

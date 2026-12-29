@@ -40,10 +40,11 @@ public sealed class TileDressing
     /// <param name="doors">The doors that are there (<c>DoorWarden.Openable</c>); null: no village.</param>
     /// <param name="cover">The land cover on the grid's own points; null: no vineyard.</param>
     /// <param name="drawn">Whether it will be drawn: a server plans the terrace walls it collides, not the vine rows.</param>
+    /// <param name="ground">The cover as it is walked on, for a tile with an estate (<see cref="VillagePlan.HasEstate"/>, #3145).</param>
     public static TileDressing? Plan(TileId id, ChunkGrid grid, BuildingTile? buildings, RoadTile? roads, IReadOnlyList<DoorSpot>? doors,
-        byte[]? cover, bool drawn)
+        byte[]? cover, bool drawn, byte[]? ground = null)
     {
-        var village = VillageBuilder.For(id, buildings, roads, grid, doors);
+        var village = VillageBuilder.For(id, buildings, roads, grid, doors, ground);
         var vines = VineyardBuilder.For(id, grid, cover, roads, buildings, drawn);
         return village == null && vines == null ? null : new TileDressing(village, vines, grid, roads);
     }

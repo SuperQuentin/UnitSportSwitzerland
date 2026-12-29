@@ -668,7 +668,7 @@ vec3 solar_field(vec3 col, inout vec3 n, inout float glass, vec2 q, vec2 ext, fl
 
 varying float garage_flag;  // UV2.y: -1 a footing (foundation masonry under a base, plaster in the
                             // realistic style), 0 plain (-0.05 to -0.45: a row house's plain wall, its shutter
-                            // seed, #2711; 0.05 a semi-basement, #2423; 0.075 a dressed base, #2777, 0.078 one with a stone base), 1 neon sign,
+                            // seed, #2711; 0.05 a semi-basement, #2423; 0.075 a dressed base, #2777, 0.078 one with a stone base), 1 neon sign, 1.3 a stairwell's glass (#3145),
                             // 2 garage wall (storey_count = eave m),
                             // 3 a wall run too short for a window (bands and plinth only),
                             // 4-23 a castle wall (storey_count = the run's height m; +1 a level head,
@@ -2251,7 +2251,10 @@ void fragment() {
     // --- garage: the sign's light face, and a painted stripe under the eave -------------
     // The face is a light box: plain paint by day, lit at night like a window. The stripe is
     // paint, shaded like the wall, 0.5 m tall so it still reads as a line a kilometre off.
-    if (garage_flag > 0.5 && garage_flag < 1.5) {
+    if (garage_flag > 1.2 && garage_flag < 1.5) {
+        // an estate stairwell's glass (#3145, BuildingMeshBuilder.StairGlassFlag): lit from the stairs at night, as a window is
+        glow = max(glow, window_lit * 0.8);
+    } else if (garage_flag > 0.5 && garage_flag < 1.5) {
         col = garage_sign;
         glow = max(glow, garage_sign);
     } else if (garage_wall && facade.y > storey_count - 0.75 && facade.y < storey_count - 0.25) {
