@@ -98,8 +98,8 @@ public static class LiftBoardingMeshes
         // the lanes that lead up to it, at the outer posts only
         foreach (float s in new[] { -1f, 1f })
         {
-            m.Tube(new Vector3(s * half, GateHeight - 0.08f, 0), new Vector3(s * half, GateHeight - 0.08f, 3f), 0.02f, Steel, 6);
-            m.Box(new Vector3(s * half, GateHeight / 2 - 0.05f, 3f), new Vector3(0.06f, GateHeight - 0.1f, 0.06f), Steel);
+            m.Tube(new Vector3(s * half, GateHeight - 0.08f, 0), new Vector3(s * half, GateHeight - 0.08f, 1.2f), 0.02f, Steel, 6);
+            m.Box(new Vector3(s * half, GateHeight / 2 - 0.05f, 1.2f), new Vector3(0.06f, GateHeight - 0.1f, 0.06f), Steel);
         }
         ShowcaseTrace.Mark();
         return m.Build();
@@ -109,7 +109,7 @@ public static class LiftBoardingMeshes
     public static ArrayMesh GateArm() => Shared("arm", 0, 0, () =>
     {
         var m = new CoasterMesh();
-        const float reach = LiftBoarding.SeatPitch - 0.13f;
+        const float reach = LiftBoarding.SeatPitch - 0.16f;
         m.Tube(new Vector3(0.04f, 0, 0), new Vector3(0.04f + reach, 0, 0), 0.018f, Red, 8, caps: true);
         m.Box(new Vector3(0.06f + reach * 0.55f, -0.10f, 0), new Vector3(reach * 0.7f, 0.18f, 0.02f), White);
         ShowcaseTrace.Mark();
@@ -145,14 +145,15 @@ public static class LiftBoardingMeshes
         return m.Build();
     });
 
-    private static float CarpetWide(int seats) => seats * LiftBoarding.SeatPitch + 0.4f;
+    private static float CarpetWide(int seats) => seats * LiftBoarding.SeatPitch + 0.2f;
     private static int RibCount(float length) => Math.Max(1, (int)(length / RibPitch) - 1);
 
     /// <summary>
     /// The board across the snow at the loading line (red, a white mark where each rider stands) or the unloading line (green).
     /// </summary>
-    public static ArrayMesh Line(int places, float pitch, bool top) => Shared(top ? "unload" : "load", places, pitch, () =>
+    public static ArrayMesh Line(int places, bool top) => Shared(top ? "unload" : "load", places, 0, () =>
     {
+        const float pitch = LiftBoarding.SeatPitch;
         var m = new CoasterMesh();
         m.Box(new Vector3(0, -0.07f, 0), new Vector3(places * pitch + 0.3f, 0.2f, 0.22f), top ? Green : Red);
         for (int i = 0; i < places && !top; i++)
@@ -219,6 +220,6 @@ public static class LiftBoardingMeshes
                 for (int lane = 0; lane < 4; lane++) root.AddChild(Prop(GateArm(), ArmFrame(lane, 4, shut ? 0 : 1)));
                 return root;
             });
-        yield return ("Loading carpet", () => Group(Prop(Carpet(4, 4.7f)), Prop(Ribs(4, 4.7f)), Prop(Line(4, LiftBoarding.SeatPitch, false), new Transform3D(Basis.Identity, new Vector3(0, 0, -5.1f)))));
+        yield return ("Loading carpet", () => Group(Prop(Carpet(4, 2.6f)), Prop(Ribs(4, 2.6f)), Prop(Line(4, false), new Transform3D(Basis.Identity, new Vector3(0, 0, -2.95f)))));
     }
 }

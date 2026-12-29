@@ -1,26 +1,79 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace UnitSport.World.Ropeways;
 
 /// <summary>
-/// Where a chairlift or a drag lift is got on and off (#3383), metres along the way up from the bottom end (negative:
-/// behind the bull wheel). The one place these numbers come from.
+/// Where a chairlift or a drag lift is got on and off (#3383), out of its stations' plans (<see cref="LiftStationPlan"/>):
+/// metres along the way up from the bottom end, and to the right of the cable. Riders come from the right: through gates in
+/// a row along the line, then sideways to their seat's mark. Kept with the line, so asking allocates nothing.
 /// </summary>
-/// <param name="Load">The loading line: riders stand on it, the chair takes them there.</param>
-/// <param name="Gate">The boarding gates, which let riders out towards the loading line.</param>
-/// <param name="Unload">The unloading line, where riders stand up.</param>
-/// <param name="Exit">Where the way off ends, past the top bull wheel.</param>
-/// <param name="Gated">Whether there are gates (a drag lift has none: one waits at the same place).</param>
-/// <param name="Carpet">Whether a loading carpet runs from the gates to the loading line.</param>
-public readonly record struct LiftLoading(float Load, float Gate, float Unload, float Exit, bool Gated, bool Carpet)
+public sealed class LiftLoading
 {
+    /// <summary>From a gate's leaf to whoever waits before it, m.</summary>
+    public const float LeafGap = 0.3f;
+
+    /// <summary>The loading line: riders stand on it, the chair takes them there.</summary>
+    public float Load { get; }
+    /// <summary>The unloading line, where riders stand up.</summary>
+    public float Unload { get; }
+    /// <summary>Where whoever does nothing is let go, on the slope past the top bull wheel.</summary>
+    public float Exit { get; }
+    /// <summary>Whether there are gates (a drag lift has none: one waits at the front of its queue).</summary>
+    public bool Gated { get; }
+    /// <summary>Where one waits for each place, facing the line.</summary>
+    public LiftSpot[] Waits { get; }
+    /// <summary>How far to the right of the cable the gates' leaves are, or what one passes to be at the loading place.</summary>
+    public float Leaf { get; }
+    /// <summary>The loading carpet, and its speed up the line, m/s.</summary>
+    public LiftRect? Carpet { get; }
+    public float Belt { get; }
+    /// <summary>The longest way from where one waits to one's mark, m.</summary>
+    public float Walk { get; }
+
+    private static readonly ConditionalWeakTable<LiftProfile, LiftLoading> Kept = new();
+
     public static LiftLoading Of(RopewayLine line)
     {
-        bool chair = line.Kind == RopewayKind.Chair;
-        // a carpet lets a fixed grip run faster, and helps fill the wide detachable ones
-        bool carpet = chair && line.Seats >= (line.Detachable ? 6 : 4);
-        return new LiftLoading(2f, chair ? -3.2f : -2.4f, line.Length - 3f, line.Length + 5f, chair, carpet);
+        if (!Kept.TryGetValue(line.Profile, out var at)) Kept.AddOrUpdate(line.Profile, at = new LiftLoading(line));
+        return at;
     }
+
+    private LiftLoading(RopewayLine line)
+    {
+        LiftStationPlan bottom = LiftStationPlan.Of(line, false), top = LiftStationPlan.Of(line, true);
+        Load = (float)bottom.Loading[0].Q;
+        Unload = (float)top.Unloading[0].Q;
+        Exit = line.Length + (top.Exit is { } way ? way.Start.Up + 2.5f : 5f);
+        Gated = bottom.Gates.Count > 0;
+        Waits = new LiftSpot[LiftBoarding.Places(line)];
+        for (int i = 0; i < Waits.Length; i++)
+        {
+            Waits[i] = Gated ? bottom.Gates[i] : bottom.Queue!.At(i);
+            Walk = Math.Max(Walk, MathF.Sqrt(Sq(Waits[i].Right - LiftBoarding.Across(line, i)) + Sq(Waits[i].Up - Load)));
+        }
+        Leaf = Waits[0].Right - LeafGap;
+        Carpet = bottom.Carpet;
+        Belt = bottom.CarpetSpeed;
+    }
+
+    private static float Sq(float x) => x * x;
+
+    /// <summary>The place whose waiting spot is nearest to somebody <paramref name="along"/> and <paramref name="across"/>.</summary>
+    public int WaitAt(float along, float across)
+    {
+        int best = 0;
+        float near = float.MaxValue;
+        for (int i = 0; i < Waits.Length; i++)
+        {
+            float d = Sq(Waits[i].Right - across) + Sq(Waits[i].Up - along);
+            if (d < near) (near, best) = (d, i);
+        }
+        return best;
+    }
+
+    /// <summary>Whether somebody is past the gates already, at the loading place.</summary>
+    public bool Inside(float along, float across) => MathF.Abs(across) < Leaf && MathF.Abs(along - Load) < 3f;
 }
 
 /// <summary>
@@ -29,12 +82,15 @@ public readonly record struct LiftLoading(float Load, float Gate, float Unload, 
 /// </summary>
 public static class LiftBoarding
 {
-    /// <summary>Between two seats of a chair, m, and between the two sides of a T-bar.</summary>
-    public const float SeatPitch = 0.6f, BarPitch = 0.7f;
-    /// <summary>How fast one is taken to walk or slide from the gate to the loading line, m/s, and the belt's speed.</summary>
-    public const float Walk = 1.5f, Belt = 0.7f;
-    /// <summary>The previous chair has cleared the way in when it is this far up the line, m.</summary>
-    public const float ClearAt = 0.3f;
+    /// <summary>Between two seats of a chair, or the two sides of a T-bar, m.</summary>
+    public const float SeatPitch = LiftStationPlan.SeatPitch;
+    /// <summary>How fast one walks or slides from the gate to the loading line, m/s: at ease, and when the chair is near.</summary>
+    public const float Walk = 1.5f, Hurry = 2.2f;
+    /// <summary>
+    /// The way in is clear when the previous chair is this far past the loading line, m: it has its riders, and whoever comes
+    /// from the side is not there before it has gone.
+    /// </summary>
+    public const float ClearPast = 0.1f;
     /// <summary>Seconds a gate takes to swing, and the shortest it opens for.</summary>
     public const double Swing = 0.4, ShortestOpen = 1.2;
     /// <summary>A seat is asked for this long before its chair comes, s.</summary>
@@ -57,15 +113,12 @@ public static class LiftBoarding
 
     /// <summary>A place's distance to the right of the cable, m.</summary>
     public static float Across(RopewayLine line, int place) =>
-        line.Kind != RopewayKind.Chair && Places(line) == 1 ? BarPitch / 2   // beside the rod
-        : (place - (Places(line) - 1) * 0.5f) * (line.Kind == RopewayKind.Chair ? SeatPitch : BarPitch);
+        line.Kind != RopewayKind.Chair && Places(line) == 1 ? 0.35f   // beside the rod
+        : (place - (Places(line) - 1) * 0.5f) * SeatPitch;
 
     /// <summary>The place whose mark is nearest to somebody standing <paramref name="across"/> m to the right of the cable.</summary>
-    public static int PlaceAt(RopewayLine line, float across)
-    {
-        float pitch = line.Kind == RopewayKind.Chair ? SeatPitch : BarPitch;
-        return Math.Clamp((int)MathF.Round(across / pitch + (Places(line) - 1) * 0.5f), 0, Places(line) - 1);
-    }
+    public static int PlaceAt(RopewayLine line, float across) =>
+        Math.Clamp((int)MathF.Round(across / SeatPitch + (Places(line) - 1) * 0.5f), 0, Places(line) - 1);
 
     /// <summary>
     /// The free place nearest to the wanted one, or -1 when all are taken (<paramref name="taken"/>: a bit each).
@@ -82,16 +135,12 @@ public static class LiftBoarding
     }
 
     /// <summary>Whether somebody <paramref name="along"/> and <paramref name="across"/> stands where the carriers take people.</summary>
-    public static bool OnLoadingLine(RopewayLine line, in LiftLoading at, float along, float across) =>
-        along >= at.Load - (at.Carpet ? 1.8f : 1f) && along <= at.Load + 1f
+    public static bool OnLoadingLine(RopewayLine line, LiftLoading at, float along, float across) =>
+        along >= at.Load - (at.Carpet != null ? 1.8f : 1f) && along <= at.Load + 1f
         && MathF.Abs(across) <= Across(line, Places(line) - 1) + 0.35f;
 
     /// <summary>Whether somebody stands on the loading carpet.</summary>
-    public static bool OnCarpet(RopewayLine line, in LiftLoading at, float along, float across) =>
-        at.Carpet && along >= CarpetFrom(at) && along <= at.Load && MathF.Abs(across) <= CarpetWidth(line) / 2;
-
-    public static float CarpetFrom(in LiftLoading at) => at.Gate + 0.5f;
-    public static float CarpetWidth(RopewayLine line) => Places(line) * SeatPitch + 0.4f;
+    public static bool OnCarpet(LiftLoading at, float along, float across) => at.Carpet is { } belt && belt.Contains(across, along);
 
     /// <summary>
     /// How far round a carrier is when it touches somebody standing <paramref name="along"/>: the front of a chair's bench
@@ -110,40 +159,39 @@ public static class LiftBoarding
     }
 
     /// <summary>Seconds from the previous carrier clearing the way in to the last moment one may set off through the gate.</summary>
-    public static double OpenFor(RopewayLine line, in LiftLoading at)
+    public static double OpenFor(RopewayLine line, LiftLoading at)
     {
         var p = line.Profile;
-        double between = p.Interval + p.TimeAt(TakesAt(line, at.Load)) - p.TimeAt(ClearAt);
-        double open = between - (at.Load - at.Gate) / Pace(at);
+        double between = p.Interval + p.TimeAt(TakesAt(line, at.Load)) - p.TimeAt(at.Load + ClearPast);
+        double open = between - at.Walk / Hurry;
         // it always shuts between two carriers, and always opens
         return Math.Clamp(open, Math.Min(ShortestOpen, p.Interval * 0.4), p.Interval * 0.7);
     }
-
-    /// <summary>How fast one gets from the gate to the loading line: on a carpet one walks along with the belt.</summary>
-    public static float Pace(in LiftLoading at) => at.Carpet ? Walk + Belt * 0.5f : Walk;
 
     /// <summary>
     /// How far open the gates are, 0 to 1. They open when the previous carrier has cleared the way in and shut when somebody
     /// setting off now would no longer reach the loading line before the next one. A closed lift's stay shut.
     /// </summary>
-    public static float Gates(RopewayLine line, in LiftLoading at, double time, bool open)
+    public static float Gates(RopewayLine line, LiftLoading at, double time, bool open)
     {
         if (!open) return 0;
-        double since = SinceCleared(line, time);
+        double since = SinceCleared(line, at, time);
         return (float)Math.Clamp(Math.Min(since, OpenFor(line, at) + Swing - since) / Swing, 0, 1);
     }
 
-    private static double SinceCleared(RopewayLine line, double time) =>
-        line.Profile.Interval - RopewayMotion.NextAt(line, ClearAt, time).Wait;
+    private static double SinceCleared(RopewayLine line, LiftLoading at, double time) =>
+        line.Profile.Interval - RopewayMotion.NextAt(line, at.Load + ClearPast, time).Wait;
 
     /// <summary>The carrier the open gates let riders out to, and in how many seconds it is at the loading line; the next one while they are shut.</summary>
-    public static (int Carrier, double Wait) Served(RopewayLine line, in LiftLoading at, double time)
+    public static (int Carrier, double Wait) Served(RopewayLine line, LiftLoading at, double time)
     {
-        int carrier = RopewayMotion.NextAt(line, ClearAt, time).Carrier;
+        int carrier = RopewayMotion.NextAt(line, at.Load + ClearPast, time).Carrier;
         double reaches = TakesAt(line, at.Load);
         var p = line.Profile;
         double wait = (p.TimeAt(reaches) - Phase(line, carrier, time)) % p.Period;
-        return (carrier, wait < 0 ? wait + p.Period : wait);
+        if (wait < 0) wait += p.Period;
+        // at the loading line, taking its riders
+        return (carrier, wait > p.Period - p.Interval / 2 ? 0 : wait);
     }
 
     /// <summary>How long ago a carrier left the bottom end, s.</summary>
@@ -158,7 +206,7 @@ public static class LiftBoarding
     /// How far down a chair's safety bar is, 0 to 1, with somebody aboard: down once it is out of the station, up again
     /// before the unloading line.
     /// </summary>
-    public static float Bar(RopewayLine line, in LiftLoading at, int carrier, double time)
+    public static float Bar(RopewayLine line, LiftLoading at, int carrier, double time)
     {
         if (line.Kind != RopewayKind.Chair) return 0;
         var p = line.Profile;
@@ -172,7 +220,7 @@ public static class LiftBoarding
     /// How far a rider is behind its place on the carrier, m, while it is pulled up to the carrier's speed: standing still at
     /// the loading line, then swinging back into its place. The seat gives, the bar's rope pays out.
     /// </summary>
-    public static float Behind(RopewayLine line, in LiftLoading at, int carrier, double time)
+    public static float Behind(RopewayLine line, LiftLoading at, int carrier, double time)
     {
         var p = line.Profile;
         double since = Phase(line, carrier, time) - p.TimeAt(TakesAt(line, at.Load));

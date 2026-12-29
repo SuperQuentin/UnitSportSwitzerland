@@ -57,7 +57,7 @@ public class LiftBoardingTests
         while (LiftBoarding.Gates(line, at, t, true) > 0) t += 0.01;
         while (LiftBoarding.Gates(line, at, t, true) < 0.8f) t += 0.01;
         var (carrier, wait) = LiftBoarding.Served(line, at, t);
-        Assert.True(wait >= (at.Load - at.Gate) / LiftBoarding.Pace(at) - 0.35, $"{wait:0.0} s to walk {at.Load - at.Gate:0.0} m");
+        Assert.True(wait >= at.Walk / LiftBoarding.Hurry - 0.1, $"{wait:0.0} s to walk {at.Walk:0.0} m");
         // and that carrier is the one that takes them there
         Assert.True(LiftBoarding.Takes(line, carrier, at.Load, t + wait + 0.05));
         Assert.False(LiftBoarding.Takes(line, carrier, at.Load, t + wait - 0.05));
@@ -80,12 +80,31 @@ public class LiftBoardingTests
             for (int i = 0; i < seats; i++)
             {
                 Assert.Equal(i, LiftBoarding.PlaceAt(line, LiftBoarding.Across(line, i) + 0.2f));
-                Assert.True(LiftBoarding.OnLoadingLine(line, LiftLoading.Of(line), 2, LiftBoarding.Across(line, i)));
+                Assert.True(LiftBoarding.OnLoadingLine(line, LiftLoading.Of(line), 2.5f, LiftBoarding.Across(line, i)));
                 sum += LiftBoarding.Across(line, i);
             }
             Assert.Equal(0, sum, 3);
-            Assert.False(LiftBoarding.OnLoadingLine(line, LiftLoading.Of(line), 2, seats * 0.3f + 0.6f));
+            Assert.False(LiftBoarding.OnLoadingLine(line, LiftLoading.Of(line), 2.5f, seats * 0.3f + 0.6f));
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Every))]
+    public void One_waits_out_of_the_chairs_way_and_no_two_ways_to_a_seat_cross(string osm, int seats, bool detachable, double length, float minutes)
+    {
+        var line = Line(osm, seats, detachable, length, minutes);
+        var at = LiftLoading.Of(line);
+        Assert.Same(at, LiftLoading.Of(line));
+        for (int i = 0; i < at.Waits.Length; i++)
+        {
+            Assert.Equal(i, at.WaitAt(at.Waits[i].Up, at.Waits[i].Right));
+            Assert.False(at.Inside(at.Waits[i].Up, at.Waits[i].Right));
+            Assert.False(LiftBoarding.OnLoadingLine(line, at, at.Waits[i].Up, at.Waits[i].Right), "somebody waiting would be picked up");
+            Assert.False(LiftBoarding.OnCarpet(at, at.Waits[i].Up, at.Waits[i].Right));
+            // the place on the line they go to: everybody else's way passes behind it
+            for (int k = i + 1; k < at.Waits.Length && at.Gated; k++) Assert.True(at.Waits[k].Up < at.Waits[i].Up);
+        }
+        Assert.True(at.Leaf > LiftBoarding.Across(line, LiftBoarding.Places(line) - 1) + 0.35f);
     }
 
     [Theory]

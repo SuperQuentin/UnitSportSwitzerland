@@ -80,10 +80,10 @@ public partial class FootPlayer
         }
         var at = LiftLoading.Of(line);
         var (along, across) = AtLift(line, origin);
-        if (IsOnFloor() && LiftBoarding.OnCarpet(line, at, along, across))
+        if (IsOnFloor() && LiftBoarding.OnCarpet(at, along, across))
         {
             var (_, up, _) = LiftEnd(line, false, origin);
-            MoveAndCollide(up * (LiftBoarding.Belt * RopewayService.RateOf(line) * dt));
+            MoveAndCollide(up * (at.Belt * RopewayService.RateOf(line) * dt));
         }
         if (!LiftBoarding.OnLoadingLine(line, at, along, across) || Core.MathX.FlatLength(Velocity) > LiftBoarding.FastestLoading)
         {
@@ -174,13 +174,29 @@ public partial class FootPlayer
         if (Terrain?.Origin is not { } origin) return;
         var (along, across) = AtLift(line, origin);
         _lift = line;
-        _liftMark = LiftBoarding.PlaceAt(line, across);
-        // whoever is past the gate already goes straight on
-        _liftGo = along > LiftLoading.Of(line).Gate - 0.2f;
+        var at = LiftLoading.Of(line);
+        // whoever is past the gates already goes straight on
+        _liftGo = at.Inside(along, across);
+        _liftMark = _liftGo ? LiftBoarding.PlaceAt(line, across) : FreeWait(line, at, origin, at.WaitAt(along, across));
         _liftPace = 0;
         ShowWhileCarried = true;
         CarriedPose = 0;
         Carrier = QueueFrame;
+    }
+
+    /// <summary>The waiting spot nearest to the wanted one where nobody stands yet; the wanted one when there is none.</summary>
+    private int FreeWait(RopewayLine line, LiftLoading at, Core.WorldOrigin origin, int wanted)
+    {
+        int taken = 0;
+        foreach (var other in InTree)
+        {
+            if (other == this) continue;
+            var (along, across) = other.AtLift(line, origin);
+            for (int i = 0; i < at.Waits.Length; i++)
+                if (Mathf.Abs(at.Waits[i].Up - along) < 0.3f && Mathf.Abs(at.Waits[i].Right - across) < 0.4f) taken |= 1 << i;
+        }
+        int free = LiftBoarding.NearestFree(wanted, at.Waits.Length, taken);
+        return free < 0 ? wanted : free;
     }
 
     /// <summary>Seconds until the carrier this body waits for is there.</summary>
@@ -199,7 +215,8 @@ public partial class FootPlayer
         var at = LiftLoading.Of(line);
         var (end, up, right) = LiftEnd(line, false, origin);
         var (along, across) = AtLift(line, origin);
-        float dt = (float)GetPhysicsProcessDeltaTime(), goal = _liftGo ? at.Load : at.Gate - 0.6f, mark = LiftBoarding.Across(line, _liftMark);
+        float dt = (float)GetPhysicsProcessDeltaTime(), goal = _liftGo ? at.Load : at.Waits[_liftMark].Up;
+        float mark = _liftGo ? LiftBoarding.Across(line, _liftMark) : at.Waits[_liftMark].Right;
         double time = RopewayService.TimeOf(line);
         if (!_liftGo && Mathf.Abs(along - goal) < 0.15f && Mathf.Abs(across - mark) < 0.15f)
         {
@@ -208,7 +225,11 @@ public partial class FootPlayer
             if (LiftBoarding.Gates(line, at, time, true) > 0.8f)
             {
                 if (_liftClaim.Line != line || _liftClaim.Carrier != carrier) AskLiftSeat(line, carrier, _liftMark);
-                if (_liftClaim is { Answered: true, Place: >= 0 }) { _liftMark = _liftClaim.Place; _liftGo = true; }
+                if (_liftClaim is { Answered: true, Place: >= 0 }) 
+                {
+                    _liftMark = _liftClaim.Place;
+                    _liftGo = true;
+                }
             }
         }
         else if (_liftGo && LiftBoarding.OnLoadingLine(line, at, along, across) && Mathf.Abs(across - mark) < 0.3f)
@@ -218,13 +239,15 @@ public partial class FootPlayer
         }
         var way = up * (goal - along) + right * (mark - across);
         float left = way.Length();
-        bool belt = _liftGo && LiftBoarding.OnCarpet(line, at, along, across);
-        _liftPace = Mathf.MoveToward(_liftPace, left < 0.02f ? 0 : LiftBoarding.Walk + (belt ? LiftBoarding.Belt * 0.5f : 0), 5f * dt);
+        // there in time for the carrier
+        float pace = _liftGo ? Mathf.Clamp(left / Mathf.Max(0.1f, (float)LiftQueueWait(line) - 0.5f), LiftBoarding.Walk, LiftBoarding.Hurry) : LiftBoarding.Walk;
+        _liftPace = Mathf.MoveToward(_liftPace, left < 0.02f ? 0 : pace, 5f * dt);
         float step = Mathf.Min(left, _liftPace * dt);
         var to = GlobalPosition + (left > 1e-4f ? way / left * step : Vector3.Zero);
         to.Y = LiftFloor(to, dt);
-        // turned the way it goes, and up the line where it waits
-        float yaw = left > 0.4f ? Mathf.Atan2(-way.X, -way.Z) : Mathf.Atan2(-up.X, -up.Z);
+        // turned the way it goes, then to the line at the gate and up it on the mark
+        var face = left > 0.4f ? way : _liftGo ? up : -right;
+        float yaw = Mathf.Atan2(-face.X, -face.Z);
         _motion.Speed = step / dt;
         return (to, Mathf.LerpAngle(Rotation.Y, yaw, Core.MathX.Damp(8f, dt)), left > 1e-4f ? way / left * (step / dt) : Vector3.Zero);
     }

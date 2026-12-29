@@ -67,7 +67,8 @@ public partial class LiftNetProbe : Core.ChatProbe
     private async Task<bool> PlaceOnCourse()
     {
         if (Core.SpawnPoint.ParseLv95("--at") != null || CoursePlace.Active == null) return true;
-        var at = World.Fun.FunWorld.At((Drag ? FunCourse.LiftX : FunCourse.ChairX) + (_role == "A" ? 4 : 0), Drag ? FunCourse.SlopeY0 - 15 - 5 : FunCourse.ChairY0 - (_role == "A" ? 0 : 5), 0);
+        // (the line goes north: its right is the course's x)
+        var at = World.Fun.FunWorld.At((Drag ? FunCourse.LiftX : FunCourse.ChairX) + 4, (Drag ? FunCourse.SlopeY0 - 15 : FunCourse.ChairY0) + (_role == "A" ? -6 : 1), 0);
         Vector3 spot = default;
         float ground = 0;
         bool loaded = await Until(() => Me is { Origin: { } o, Terrain: { } t } && t.TryGetHeight(spot = o.ToWorld(at), out ground), 60);
@@ -211,13 +212,13 @@ public partial class LiftNetProbe : Core.ChatProbe
             var (e, n, _, de, dn) = line.At(0);
             var fwd = new Vector3(de, 0, -dn);
             var right = new Vector3(dn, 0, de);
-            var on = rider ? player.GlobalPosition + Vector3.Up * 0.9f : At(line, -0.5f, 0) + Vector3.Up * 0.8f;
+            var on = rider ? player.GlobalPosition + Vector3.Up * 0.9f : At(line, 1.5f, 1.2f) + Vector3.Up * 0.8f;
             eye.LookAtFromPosition(on + right * side + fwd * ahead + Vector3.Up * up, on);
             eye.MakeCurrent();
         }
         double Now() => RopewayService.TimeOf(line);
         double T(double q) => line.Profile.TimeAt(q);
-        Look(8, 3, 2.5f, false);
+        Look(5.5f, 7, 3, false);
         await Until(() => LiftBoarding.Gates(line, at, Now(), true) <= 0, 20);
         await Seconds(0.2);
         await Picture("1_shut");
@@ -262,7 +263,7 @@ public partial class LiftNetProbe : Core.ChatProbe
         player.DebugLaunch(At(line, at.Load, LiftBoarding.Across(line, 0)), Vector3.Zero);
         bool taken = await Until(() => player.LiftLine != 0, 3 * line.Profile.Interval);
         Expect(!taken && !player.TryLift(), "a closed lift picks nobody up");
-        Look(8, 3, 2.5f, false);
+        Look(5.5f, 7, 3, false);
         await Picture("11_closed");
     }
 }

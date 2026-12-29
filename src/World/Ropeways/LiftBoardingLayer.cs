@@ -139,8 +139,10 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
         var at = LiftLoading.Of(line);
         int places = LiftBoarding.Places(line);
         bool chair = line.Kind == RopewayKind.Chair;
-        if (On(line, false, at.Gate, origin) is not { } gate || On(line, false, at.Load, origin) is not { } load
-            || On(line, true, at.Unload - line.Length, origin) is not { } unload) return null;
+        if (On(line, false, new LiftSpot(at.Leaf, (at.Waits[0].Up + at.Waits[^1].Up) / 2, 0, -1, 0), origin) is not { } gate
+            // on a carpet the board is past its end
+            || On(line, false, new LiftSpot(places == 1 ? LiftBoarding.Across(line, 0) : 0, at.Carpet is { } c ? c.Up1 + 0.35f : at.Load, 0, 0, 1), origin) is not { } load
+            || On(line, true, new LiftSpot(0, at.Unload - line.Length, 0, 0, 1), origin) is not { } unload) return null;
         var root = new Node3D { Name = $"Boarding_{line.Id}" };
         AddChild(root);
         MeshInstance3D Put(Mesh mesh, Transform3D where, Node3D? on = null)
@@ -150,11 +152,8 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
             return node;
         }
         var p = new Place { Line = line, At = at, Root = root };
-        float pitch = chair ? LiftBoarding.SeatPitch : LiftBoarding.BarPitch;
-        // one who rides beside the rod stands beside it
-        var aside = new Transform3D(Basis.Identity, new Vector3(places == 1 ? LiftBoarding.Across(line, 0) : 0, 0, at.Carpet ? -0.3f : 0));
-        Put(LiftBoardingMeshes.Line(places, pitch, false), load * aside);
-        Put(LiftBoardingMeshes.Line(places, pitch, true), unload);
+        Put(LiftBoardingMeshes.Line(places, false), load);
+        Put(LiftBoardingMeshes.Line(places, true), unload);
         if (at.Gated)
         {
             var gates = Put(LiftBoardingMeshes.GatePosts(places), gate);
@@ -166,10 +165,11 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
             body.AddChild(p.Shut);
             gates.AddChild(body);
         }
-        if (at.Carpet && On(line, false, LiftBoarding.CarpetFrom(at), origin) is { } from)
+        if (at.Carpet is { } belt0 && On(line, false, new LiftSpot(0, belt0.Up0, 0, 0, 1), origin) is { } from
+            && On(line, false, new LiftSpot(0, belt0.Up1, 0, 0, 1), origin) is { } to)
         {
             // laid from one end to the other, whatever the ground's slope between
-            var along = load.Origin - from.Origin;
+            var along = to.Origin - from.Origin;
             float length = along.Length();
             var bed = new Transform3D(Basis.LookingAt(along / length, Vector3.Up), from.Origin);
             Put(LiftBoardingMeshes.Carpet(places, length), bed);
@@ -194,11 +194,11 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
         return p;
     }
 
-    /// <summary>A place on the ground <paramref name="along"/> m up the line from one of its ends, facing up it; null before the ground there is loaded.</summary>
-    private Transform3D? On(RopewayLine line, bool top, float along, WorldOrigin origin)
+    /// <summary>A place of one of the line's stations on the ground, facing as it says; null before the ground there is loaded.</summary>
+    private Transform3D? On(RopewayLine line, bool top, in LiftSpot spot, WorldOrigin origin)
     {
-        var (e, n, _, de, dn) = line.At(top ? line.Length : 0f);
-        var at = origin.ToWorld(e + de * along, n + dn * along, 0);
+        var (e, n, _, de, dn) = LiftStationPlan.Of(line, top).InWorld(spot);
+        var at = origin.ToWorld(e, n, 0);
         if (!_ground.TryGetHeight(at, out float g)) return null;
         return new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(-de, dn)), at with { Y = g });
     }
@@ -221,7 +221,7 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
                 if (p.Shut.Disabled == shut) p.Shut.Disabled = !shut;
             }
             if (p.Ribs != null)
-                p.Ribs.Position = new Vector3(0, 0, -TerminalMotion.Phase(time, LiftBoardingMeshes.RibPitch, LiftBoarding.Belt) * LiftBoardingMeshes.RibPitch);
+                p.Ribs.Position = new Vector3(0, 0, -TerminalMotion.Phase(time, LiftBoardingMeshes.RibPitch, p.At.Belt) * LiftBoardingMeshes.RibPitch);
         }
         if (p.Bars == null) return;
         Array.Clear(p.Taken);
