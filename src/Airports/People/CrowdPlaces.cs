@@ -466,7 +466,7 @@ public sealed class CrowdPlaces
                 var (c, s) = turns[turn % turns.Length];
                 var d = new Vector2(back.X * c - back.Y * s, back.X * s + back.Y * c);
                 var p = last + d * Pitch;
-                if (turn < turns.Length && Walk.ByWall(line.Level, p)) continue;
+                if (turn < turns.Length && (Walk.ByWall(line.Level, p) || Walk.AtWall(line.Level, p)) || Walk.Walled(line.Level, last, p)) continue;
                 if (at.Count > line.Taped && !Walk.Clear(line.Level, last, p) || !Walk.Free(line.Level, p) || Crowded(p, own)) continue;
                 for (int i = 0; i < at.Count - 1; i++) if (at[i].DistanceTo(p) < Pitch * 0.95f) goto next;
                 (back, found) = (d, true);
@@ -497,7 +497,7 @@ public sealed class CrowdPlaces
             for (int i = -14; i <= 14; i++)
             {
                 var p = tail.At + new Vector2(i * 0.95f + (j & 1) * 0.4f, j * 0.95f);
-                if (!Walk.Free(tail.Level, p) || _taken.Any(t => t.Level == tail.Level && t.At.DistanceTo(p) < 0.85f)) continue;
+                if (!Walk.Free(tail.Level, p) || Walk.AtWall(tail.Level, p) || _taken.Any(t => t.Level == tail.Level && t.At.DistanceTo(p) < 0.85f)) continue;
                 var s = new CrowdSpot(0, tail.Level, p, 0);
                 if (Reaches(flow, s) && Walk.ZoneIn(tail.Level, p) == Walk.ZoneIn(tail.Level, tail.At)) spots.Add(s);
             }
@@ -528,7 +528,7 @@ public sealed class CrowdPlaces
         foreach (int s in new[] { 1, -1 })
         {
             var p = d.At - d.Out * 0.8f + side * s * (d.Width / 2 + 0.5f);
-            if (Walk.Free(d.Level, p) && Plan.ZoneAt(d.Level, p, false) == d.From) spots.Add(Spot(d.Level, p, into));
+            if (Walk.Free(d.Level, p) && !Walk.AtWall(d.Level, p) && Plan.ZoneAt(d.Level, p, false) == d.From) spots.Add(Spot(d.Level, p, into));
         }
         // one keeper a room, deeper in than its customers go
         for (float deep = 4; deep >= 2.2f; deep -= 0.3f)
@@ -549,7 +549,7 @@ public sealed class CrowdPlaces
         foreach (float x in new[] { 0.75f, -0.75f })
         {
             var at = a.Frame.Out(new Vector2(x, a.D / 2 + 1.15f));
-            if (Walk.Free(a.Level, at) && Plan.ZoneAt(a.Level, at, false) == a.Zone) spots.Add(Spot(a.Level, at, a.Yaw + MathF.PI));
+            if (Walk.Free(a.Level, at) && !Walk.AtWall(a.Level, at) && Plan.ZoneAt(a.Level, at, false) == a.Zone) spots.Add(Spot(a.Level, at, a.Yaw + MathF.PI));
         }
         return new CrowdVisit(ZoneKind.TicketOffice, [.. spots]);
     }
@@ -697,7 +697,7 @@ public sealed class CrowdPlaces
                 for (int i = -6; i <= 6; i++)
                 {
                     var p = f.Out(new Vector2(i * 1.15f + (j & 1) * 0.5f, -2.6f - j * 1.15f));
-                    if (Math.Abs(f.In(p).X) < 1.2f || !Walk.Free(d.Level, p) || line.Slots.Any(s => s.At.DistanceTo(p) < 0.8f) || Plan.ZoneAt(d.Level, p, false) is var at && (at < 0 || !Plan.Zones[at].IsHall)) continue;
+                    if (Math.Abs(f.In(p).X) < 1.2f || !Walk.Free(d.Level, p) || Walk.AtWall(d.Level, p) || line.Slots.Any(s => s.At.DistanceTo(p) < 0.8f) || Plan.ZoneAt(d.Level, p, false) is var at && (at < 0 || !Plan.Zones[at].IsHall)) continue;
                     if (Plan.Anchors.Any(a => a.Kind == AnchorKind.Seat && a.Level == d.Level && a.At.DistanceTo(p) < 4 && new Rect(-a.W / 2, -a.D / 2 - 0.8f, a.W / 2, a.D / 2 + 0.8f).Holds(a.Frame.In(p)))) continue;
                     l.Add(Spot(d.Level, p, f.Yaw + (i % 3 - 1) * 0.8f));
                 }

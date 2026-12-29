@@ -98,16 +98,45 @@ public static partial class TerminalPlanner
             foreach (var (zone, above, downs, to) in _corridors)
             {
                 int made = 0;
+                // not where a gate's door is wanted, unless there is no other place: moved along the wall its bridge may not reach it
+                var doors = DoorsWanted(above);
+                List<List<int>> Keep() => [.. doors.Select(d => Grid(above).Hold(new Rect(-3, -4.5f, 3, -0.3f), d))];
                 foreach (var near in downs)
                 {
                     var away = near - to;
                     float yaw = Grid(zone).Frame.Yaw;
                     int[] quarter = [.. Enumerable.Range(0, 4).OrderByDescending(q => new Turn(Vector2.Zero, yaw + q * MathF.PI / 2).AxisZ.Dot(away))];
-                    if (Machines(zone, above, DownOnly, near, quarter, up: false)) made++;
+                    var held = Keep();
+                    int first = _links.Count;
+                    bool put = Machines(zone, above, DownOnly, near, quarter, up: false);
+                    foreach (var h in held) Grid(above).Release(h);
+                    // (what was held of the floor at their head stays free)
+                    foreach (var l in _links.Skip(first).ToList()) KeepFree(above, l.Frame.Out(new Vector2(0, l.Run)), l.Frame.AxisZ, l.Width + 0.6f);
+                    if (put || Machines(zone, above, DownOnly, near, quarter, up: false)) made++;
                 }
                 // (the buses' hall has the stairs beside it too)
                 NoWayDown |= made == 0 && _zones[zone].Kind == ZoneKind.WayOut;
             }
+        }
+
+        /// <summary>Where the contact gates of a hall would like their doors: the place on its outer walls nearest to each.</summary>
+        private List<Turn> DoorsWanted(int hall)
+        {
+            var o = new List<Turn>();
+            var walls = Facade(hall).Where(f => f.A.DistanceTo(f.B) >= 3).ToList();
+            foreach (var s in _stands.Where(s => s.Contact))
+            {
+                float best = 25;
+                Turn? at = null;
+                foreach (var (a, b, outward) in walls)
+                {
+                    float len = a.DistanceTo(b), m = Math.Min(2.5f, len / 2);
+                    var p = a + (b - a) / len * Math.Clamp((b - a).Dot(s.Door - a) / len, m, len - m);
+                    if (p.DistanceTo(s.Door) is var d && d < best) (best, at) = (d, new Turn(p, Turn.Facing(outward)));
+                }
+                if (at is { } its) o.Add(its);
+            }
+            return o;
         }
 
         private static readonly LinkKind[] DownOnly = [LinkKind.EscalatorDown, LinkKind.Stairs];

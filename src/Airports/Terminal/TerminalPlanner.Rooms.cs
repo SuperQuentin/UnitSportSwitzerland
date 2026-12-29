@@ -832,7 +832,7 @@ public static partial class TerminalPlanner
             // and those a body would brush past where the way is narrowest
             foreach (var (level, at) in ends) Clear(walk.Path(level, at), TerminalWalk.Body);
             // the same for whoever takes the stairs and not the lift, and on the way out, which goes down others (#3346)
-            var afoot = new TerminalWalk(plan, lifts: false);
+            var afoot = new TerminalWalk(plan, lifts: false, brush: 11);
             var (inward, outward) = (afoot.From(street.Level, start), afoot.Toward([(street.Level, start)]));
             foreach (var (level, at) in ends)
             {
