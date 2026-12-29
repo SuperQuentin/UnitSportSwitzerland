@@ -185,13 +185,14 @@ public partial class Handshake : Node
     /// 129 (#3006): World/AirCalls.Lent (a runway lent to the ploughs or the bird control, from when until when).
     /// 130 (#3109): two more PieceKinds, the corner stairs, which an older build would misread.
     /// 131 (#3163): four more vehicle kinds, 109 to 112 (the airport vehicles one drives), which an older build has none for; a crash tender's aim in a truck pose's bed bits.
-    public const int Protocol = 131;
+    /// 132 (#3275): five more kinds of airport aircraft one boards, 210 to 214, which an older build has none for.
+    public const int Protocol = 132;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "131:5406ca35b42b2844";
+    public const string RpcFingerprint = "132:5406ca35b42b2844";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;
