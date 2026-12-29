@@ -12,7 +12,7 @@ namespace UnitSportSwitzerland.Tests;
 /// </summary>
 public class LiftStationPlanTests
 {
-    private static RopewayLine Line(RopewayKind kind, double length, int seats, bool? detachable = null, double e = 0, double n = 0, double turned = 0, bool island = false)
+    private static RopewayLine Line(RopewayKind kind, double length, int seats, bool? detachable = null, double e = 0, double n = 0, double turned = 0, bool island = false, int? only = null)
     {
         double de = Math.Sin(turned) * length, dn = Math.Cos(turned) * length;
         var line = new RopewayLine(kind == RopewayKind.CableCar ? RopewayKind.Gondola : kind, [e, e + de], [n, n + dn], [1000, 1000 + (float)length / 4]);
@@ -21,7 +21,7 @@ public class LiftStationPlanTests
             RopewayKind.CableCar => "cable_car", RopewayKind.Gondola => "gondola", RopewayKind.Chair => "chair_lift",
             RopewayKind.TBar => "t-bar", _ => "rope_tow",
         };
-        line.Apply(new RopewayInfo(0, 0, 0, 0, osm, 0, seats, detachable, "") { Island = island ? true : null, Room0 = island ? 7.3f : null });
+        line.Apply(new RopewayInfo(0, 0, 0, 0, osm, 0, seats, detachable, "") { Island = island ? true : null, Room0 = island ? 6f : null, Only = only });
         return line;
     }
 
@@ -228,8 +228,40 @@ public class LiftStationPlanTests
         }
         // the queue ends before the railway behind the bottom end
         var last = LiftStationPlan.Of(line, false).Queue!;
-        Assert.InRange(last.Back(last.Length).Up, -7.31f, -3.8f);
+        Assert.InRange(last.Back(last.Length).Up, -6.01f, -5f);
         Assert.Equal(8, LiftStationPlan.Of(line, true).Queue!.Length);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void With_no_room_between_the_tracks_either_one_cabin_is_boarded_from_its_outer_side(int only)
+    {
+        var line = Line(RopewayKind.CableCar, 800, 48, only: only);
+        Assert.Equal(only, line.Only);
+        float half = LiftStationPlan.Of(line, false).HalfWidth;
+        // out from the served cabin, m
+        float Out(float right) => only == 0 ? right : -line.Side - right;
+        foreach (bool top in new[] { false, true })
+        {
+            var plan = LiftStationPlan.Of(line, top);
+            var berth = Assert.Single(plan.Loading);
+            Assert.Equal(only == 1, berth.SecondTrack);
+            Assert.Equal(berth, Assert.Single(plan.Unloading));
+            Assert.True(plan.Bounds.Contains(berth.Stand.Right, berth.Stand.Up));
+            var queue = plan.Queue!;
+            var way = plan.WayOut!.Value;
+            Assert.False(queue.Area.Overlaps(plan.Booth.Area));
+            Assert.False(plan.Bounds.Overlaps(plan.Booth.Area));
+            Assert.False(queue.Area.Contains(way.Right, way.Up, 0.4f));
+            Assert.False(plan.Booth.Area.Contains(way.Right, way.Up, 0.4f));
+            // everybody stays on that side, and nobody behind the end but the one in the control cabin
+            foreach (var r in new[] { plan.Bounds, queue.Area, plan.Booth.Area }) Assert.True(Math.Min(Out(r.Right0), Out(r.Right1)) > half);
+            foreach (var r in new[] { plan.Bounds, queue.Area }) Assert.True(Math.Max(r.Up0 * plan.Past, r.Up1 * plan.Past) < 2.4f);
+            // the queue looks at the cabin from further out
+            Assert.True(Out(queue.Back(queue.Length).Right) > Out(queue.Head.Right));
+            Assert.True(Out(way.Right + way.FaceRight) > Out(way.Right));
+        }
     }
 
     [Fact]

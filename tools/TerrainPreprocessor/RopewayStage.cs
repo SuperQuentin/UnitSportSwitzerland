@@ -43,6 +43,8 @@ public static class RopewayStage
         /// <summary>Between the two cables where the map draws both, m; whether people stand between a cable car's tracks.</summary>
         public double Gap;
         public bool Island;
+        /// <summary>The one track people reach (0 right, 1 left), where neither the outside of both nor the middle has room.</summary>
+        public int? Only;
 
         public void Measure()
         {
@@ -561,7 +563,46 @@ public static class RopewayStage
                 double room = rails[(line, end)].Where(p => p.Past > 0 && Math.Abs(p.Right - middle) < 2.2).Select(p => p.Past - clear).DefaultIfEmpty(99).Min();
                 if (room < 12) line.Ends[end].Room = room;
             }
-        Console.WriteLine($"ropeways: {cars.Count(l => l.Island)} of {cars.Count} cable cars have no room outside their tracks");
+        // where another lift's carriers or a railway take the middle too, the one track whose outer side is free at both ends
+        bool Free(Line line, int end, (double R0, double P0, double R1, double P1) b, bool rail)
+        {
+            if (rail && rails[(line, end)].Any(p => p.Right > b.R0 - clear && p.Right < b.R1 + clear && p.Past > b.P0 - clear && p.Past < b.P1 + clear)) return false;
+            var at = line.End(end);
+            var (de, dn) = line.Way(end);
+            foreach (var other in lines)
+                for (int o = 0; o < 2; o++)
+                {
+                    if (other == line || Flat(other.End(o), at) > 40) continue;
+                    var way = Laid(other, false)[0];
+                    for (double right = b.R0 + 0.25; right < b.R1; right += 0.5)
+                        for (double past = b.P0 + 0.25; past < b.P1; past += 0.5)
+                        {
+                            double up = end == 0 ? -past : past;
+                            var p = Seen(other, o, at.E + de * up + dn * right, at.N + dn * up - de * right);
+                            if (p.Right > way.R0 && p.Right < way.R1 && p.Past > way.P0 && p.Past < way.P1) return false;
+                        }
+                }
+            return true;
+        }
+        foreach (var line in cars.Where(l => l.Island))
+        {
+            double side = Math.Max(line.Gap, 8);
+            bool Middle(int end) => !(line.Ends[end].Room < 5.3) && Free(line, end, (-side / 2 - 1.8, 2.2, -side / 2 + 1.8, 5.8), false);
+            if (Middle(0) && Middle(1)) continue;
+            // the platform with the ways to it, and the control cabin behind it
+            bool Outer(int end, int track)
+            {
+                double On(double m) => track == 0 ? m : -side - m;
+                (double, double, double, double) Box(double from, double p0, double to, double p1) => (Math.Min(On(from), On(to)), p0, Math.Max(On(from), On(to)), p1);
+                return Free(line, end, Box(2.2, -2.2, 10.2, 2.2), true) && Free(line, end, Box(2.7, 2.2, 5.1, 4.9), true);
+            }
+            for (int track = 0; track < 2 && line.Only == null; track++)
+                if (Outer(0, track) && Outer(1, track)) line.Only = track;
+            if (line.Only == null) Console.WriteLine($"ropeways: no free way to {line.Osm?.Name} at {line.P[0].E:0} {line.P[0].N:0}, left with the platform between its tracks");
+            else line.Island = false;
+        }
+        foreach (var line in cars.Where(l => l.Only != null)) (line.Ends[0].Room, line.Ends[1].Room) = (double.NaN, double.NaN);
+        Console.WriteLine($"ropeways: of {cars.Count} cable cars {cars.Count(l => l.Island)} are boarded between their tracks, {cars.Count(l => l.Only != null)} on one track alone");
     }
 
     // ---- out ---------------------------------------------------------------------------------
@@ -582,7 +623,7 @@ public static class RopewayStage
             Ground0 = Metres(line.Ends[0].Ground), Ground1 = Metres(line.Ends[1].Ground),
             Mast0 = Metres(line.Ends[0].Mast), Mast1 = Metres(line.Ends[1].Mast),
             Closed0 = line.Ends[0].Closed ? true : null, Closed1 = line.Ends[1].Closed ? true : null,
-            Island = line.Island ? true : null, Room0 = Metres(line.Ends[0].Room), Room1 = Metres(line.Ends[1].Room),
+            Island = line.Island ? true : null, Only = line.Only, Room0 = Metres(line.Ends[0].Room), Room1 = Metres(line.Ends[1].Room),
         };
     }
 
@@ -614,6 +655,7 @@ public static class RopewayStage
                 string where = end == 0 ? "bottom" : "top";
                 if (cable is < 1 or > 12) odd.Add($"{where}: cable {F(cable)} m above the ground");
                 if (s.Clear < 0.3) odd.Add($"{where}: only {F(s.Clear)} m under a carrier");
+                if (line.Only is { } only && end == 0) odd.Add("boarded on the " + (only == 0 ? "right" : "left") + " track alone");
                 if (line.Island && end == 0) odd.Add("boarded between the tracks");
                 if (s.Room < 6) odd.Add($"{where}: only {F(s.Room)} m to the railway behind it");
                 if (s.Fall > 4) odd.Add($"{where}: steep ground");
