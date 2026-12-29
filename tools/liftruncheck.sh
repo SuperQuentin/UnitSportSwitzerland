@@ -14,6 +14,8 @@ one() { # role
 }
 for r in C W L; do : > "$OUT/liftrun_$r.log"; done
 one C & C=$!
+# a client needs 2.8 GB while it loads and 1.9 after: one at a time
+until grep -q "C stands at the station" "$OUT/liftrun_C.log" || ! kill -0 $C 2>/dev/null; do sleep 0.5; done
 one W & W=$!
 # L joins once the lift stands, or never when C has ended before that
 until grep -q "\] stopped at" "$OUT/liftrun_C.log" || ! kill -0 $C 2>/dev/null; do sleep 0.5; done
