@@ -197,6 +197,8 @@ public class AirportCrowdTests(ITestOutputHelper log)
         void Bad(string s) => bad[s] = bad.GetValueOrDefault(s) + 1;
         var reclaim = plan.Zones.Where(z => z.Kind is ZoneKind.Reclaim or ZoneKind.Customs).Select(z => z.Id).ToHashSet();
         long samples = 0;
+        // who finds a control's lines full waits near them, and in no wall
+        foreach (var hold in places.Holds.Values.SelectMany(h => h)) if (places.Walk.AtWall(hold.Level, hold.At)) Bad("a place to wait in a wall");
         foreach (var p in crowd.People)
         {
             var k = p.Track.Keys;
@@ -210,6 +212,11 @@ public class AirportCrowdTests(ITestOutputHelper log)
                 if (p.Role == CrowdRole.Staff || len < 0.3f || Math.Abs(a.Y - b.Y) > 0.01f) continue;
                 int level = plan.Levels.FindIndex(l => Math.Abs(l.Y - a.Y) < 0.02f);
                 if (level < 0) continue;
+                if (places.Walk.Walled(level, new Vector2(a.X, a.Z), new Vector2(b.X, b.Z)))
+                {
+                    if (!bad.ContainsKey("through a wall")) log.WriteLine(FormattableString.Invariant($"{p.Role} through a wall, floor {level}: ({a.X:F2}, {a.Z:F2}) {k[i - 1].Act} to ({b.X:F2}, {b.Z:F2}) {k[i].Act}"));
+                    Bad("through a wall");
+                }
                 int n = (int)(len / 0.25f) + 1;
                 for (int j = 0; j <= n; j++, samples++)
                 {

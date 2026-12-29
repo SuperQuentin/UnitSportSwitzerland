@@ -185,11 +185,12 @@ public sealed partial class TerminalWalk
         return i < 0 || j < 0 || i >= _w || j >= _d ? -1 : level * _n + (int)j * _w + (int)i;
     }
 
-    /// <summary>Whether a body walks straight from one point of a floor to another, through no wall, thing or shut door.</summary>
+    /// <summary>Whether a body walks straight from one point of a floor to another, through no wall, thing or shut door, and round no corner so near that it goes into it.</summary>
     public bool Clear(int level, Vector2 a, Vector2 b)
     {
         float len = a.DistanceTo(b);
         int n = Math.Max(1, (int)MathF.Ceiling(len / 0.2f)), last = -1;
+        bool near = false;
         var side = len > 0.01f ? new Vector2(b.Y - a.Y, a.X - b.X) / len * 0.2f : Vector2.Zero;
         for (int i = 0; i <= n; i++)
         {
@@ -199,9 +200,50 @@ public sealed partial class TerminalWalk
             if (CellAt(level, p + side) is var l && (l < 0 || _zone[l] < 0 || _solid[l]) || CellAt(level, p - side) is var r && (r < 0 || _zone[r] < 0 || _solid[r])) return false;
             int k = CellAt(level, p);
             if (last >= 0 && _zone[k] != _zone[last] && !Passes(last, k, staff: false)) return false;
+            near |= _tight[k] || _wall[k] || last >= 0 && _zone[k] != _zone[last];
             last = k;
         }
-        return true;
+        // the cells are half a metre: what they let by may still cut a corner or a jamb
+        return !near || !Brushes(level, a, b);
+    }
+
+    /// <summary>Whether a straight way goes into a wall. Where it starts or ends beside one (at a counter, on a seat) it comes no nearer than that.</summary>
+    private bool Brushes(int level, Vector2 a, Vector2 b)
+    {
+        var (lo, hi) = (a.Min(b) - new Vector2(Body, Body), a.Max(b) + new Vector2(Body, Body));
+        foreach (var w in _walls)
+        {
+            if (w.Level != level || Math.Max(w.A.X, w.B.X) < lo.X || Math.Min(w.A.X, w.B.X) > hi.X || Math.Max(w.A.Y, w.B.Y) < lo.Y || Math.Min(w.A.Y, w.B.Y) > hi.Y) continue;
+            float length = w.A.DistanceTo(w.B), from = 0;
+            var along = (w.B - w.A) / length;
+            // the wall between its doors, piece by piece
+            while (from < length)
+            {
+                float to = length, on = length;
+                foreach (var (g, h) in w.Gaps)
+                {
+                    if (g <= from && h > from) { to = from; on = h; break; }
+                    if (g > from && g < to) (to, on) = (g, h);
+                }
+                if (to > from && Into(w.A + along * from, w.A + along * to)) return true;
+                from = on;
+            }
+        }
+        return false;
+
+        bool Into(Vector2 c, Vector2 d)
+        {
+            float ends = Math.Min(Off(a, c, d), Off(b, c, d)), way = Math.Min(ends, Math.Min(Off(c, a, b), Off(d, a, b)));
+            if ((b - a).Cross(c - a) * (b - a).Cross(d - a) < 0 && (d - c).Cross(a - c) * (d - c).Cross(b - c) < 0) return true;
+            return way < Math.Min(Body, ends) - 0.01f;
+        }
+
+        static float Off(Vector2 p, Vector2 c, Vector2 d)
+        {
+            var on = d - c;
+            float l = on.LengthSquared();
+            return p.DistanceTo(l < 1e-6f ? c : c + on * Math.Clamp((p - c).Dot(on) / l, 0, 1));
+        }
     }
 
     /// <summary>The hall or room a point is in by the walk's cells, -1 outside.</summary>

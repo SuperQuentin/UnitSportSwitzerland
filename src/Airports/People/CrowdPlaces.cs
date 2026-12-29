@@ -464,7 +464,7 @@ public sealed class CrowdPlaces
                 var (c, s) = turns[turn % turns.Length];
                 var d = new Vector2(back.X * c - back.Y * s, back.X * s + back.Y * c);
                 var p = last + d * Pitch;
-                if (turn < turns.Length && Walk.ByWall(line.Level, p)) continue;
+                if (turn < turns.Length && (Walk.ByWall(line.Level, p) || Walk.AtWall(line.Level, p)) || Walk.Walled(line.Level, last, p)) continue;
                 if (at.Count > line.Taped && !Walk.Clear(line.Level, last, p) || !Walk.Free(line.Level, p) || Crowded(p, own)) continue;
                 for (int i = 0; i < at.Count - 1; i++) if (at[i].DistanceTo(p) < Pitch * 0.95f) goto next;
                 (back, found) = (d, true);
@@ -495,7 +495,7 @@ public sealed class CrowdPlaces
             for (int i = -14; i <= 14; i++)
             {
                 var p = tail.At + new Vector2(i * 0.95f + (j & 1) * 0.4f, j * 0.95f);
-                if (!Walk.Free(tail.Level, p) || _taken.Any(t => t.Level == tail.Level && t.At.DistanceTo(p) < 0.85f)) continue;
+                if (!Walk.Free(tail.Level, p) || Walk.AtWall(tail.Level, p) || _taken.Any(t => t.Level == tail.Level && t.At.DistanceTo(p) < 0.85f)) continue;
                 var s = new CrowdSpot(0, tail.Level, p, 0);
                 if (Reaches(flow, s) && Walk.ZoneIn(tail.Level, p) == Walk.ZoneIn(tail.Level, tail.At)) spots.Add(s);
             }
