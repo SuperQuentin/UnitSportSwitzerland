@@ -3,7 +3,7 @@
 #   bash tools/lib/guard_ram_test.sh
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 D=$(mktemp -d); trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$D"' EXIT
-export GUARD_OWN=1 GUARD_LOCK_DIR=$D/heavy.lock BUILD_LOCK_DIR=$D/build.lock GUARD_SLOTS=2 GUARD_POLL=1 GUARD_STALE=60 GUARD_GAME_DIR=$D/none GAMING_GUARD_DIR=$D/none
+export GUARD_OWN=1 GUARD_LOCK_DIR=$D/heavy.lock BUILD_LOCK_DIR=$D/build.lock TESTS_LOCK_DIR=$D/tests.lock GUARD_SLOTS=2 GUARD_POLL=1 GUARD_STALE=60 GUARD_GAME_DIR=$D/none GAMING_GUARD_DIR=$D/none
 unset GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR GUARD_SMALL GUARD_NEED_MB BUILD_LANE UseSharedCompilation GUARD_GROW_S
 source tools/lib/guard.sh
 fails=0; ok() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', wanted '$3'"; fails=$((fails + 1)); fi; }
