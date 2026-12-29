@@ -33,6 +33,12 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     /// <summary>The ground each end's platform stands on, m above sea level: the highest bare ground under it.</summary>
     public float? Ground0 { get; init; }
     public float? Ground1 { get; init; }
+    /// <summary>
+    /// The cable's height, m above sea level, on a mast <see cref="RopewayCable.MastAt"/> m from each end: only where the cable brought
+    /// down to the platform would otherwise take a carrier too near the ground.
+    /// </summary>
+    public float? Mast0 { get; init; }
+    public float? Mast1 { get; init; }
     /// <summary>Whether the station at each end is a closed hall: null (not known) counts as open.</summary>
     public bool? Closed0 { get; init; }
     public bool? Closed1 { get; init; }

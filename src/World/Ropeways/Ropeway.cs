@@ -67,7 +67,7 @@ public sealed class RopewayLine
     /// </summary>
     public float Boarding => Kind == RopewayKind.Gondola ? 0.3f : 1f;
     /// <summary>How far from the end, on either side, it goes that slowly, m.</summary>
-    public float Platform => Kind == RopewayKind.Gondola ? 8f : 5f;
+    public float Platform => Kind == RopewayKind.Gondola ? RopewayCable.GondolaPlatform : RopewayCable.ChairPlatform;
     /// <summary>What one carrier takes up on the station's rail with its gap, m.</summary>
     public float CarrierRoom => Kind == RopewayKind.Gondola ? 2.1f + 0.08f * Seats : 2.6f;
 
@@ -134,6 +134,7 @@ public sealed class RopewayLine
         bool same = GlobalPos.HorizontalDistance(info.E0, info.N0, E[0], N[0]) <= GlobalPos.HorizontalDistance(info.E1, info.N1, E[0], N[0]);
         float?[] ground = same ? [info.Ground0, info.Ground1] : [info.Ground1, info.Ground0];
         _closed = same ? [info.Closed0 == true, info.Closed1 == true] : [info.Closed1 == true, info.Closed0 == true];
+        _mast = Length < 4 * RopewayCable.MastAt ? new float?[2] : same ? [info.Mast0, info.Mast1] : [info.Mast1, info.Mast0];
         for (int end = 0; end < 2; end++)
             if (ground[end] is { } level) StandOn(end == 1, level);
     }
@@ -151,6 +152,12 @@ public sealed class RopewayLine
         _grounded[top ? 1 : 0] = true;
         _supports = null;
     }
+
+    /// <summary>
+    /// The cable's height on a mast just out of a station (<see cref="RopewayCable.MastAt"/>), where the lowered cable alone would
+    /// bring a carrier too near the ground; null where none is needed.
+    /// </summary>
+    private float?[] _mast = new float?[2];
 
     /// <summary>The cable above the ground of a station, m: a chair's riders stand up from its seat, a cabin's floor is a hand above the ground.</summary>
     public float StationCable => Kind switch
@@ -210,14 +217,8 @@ public sealed class RopewayLine
     /// <summary>How far from each end the cable runs level: past the platform, where the carriers keep their height, m.</summary>
     public float Level => Math.Min(Length / 4, Kind switch
     {
-        RopewayKind.CableCar => 3f, RopewayKind.TBar or RopewayKind.RopeTow => 2f, _ => Detachable ? Platform + 1.5f : 4.5f,
+        RopewayKind.CableCar => RopewayCable.CableCarLevel, RopewayKind.TBar or RopewayKind.RopeTow => 2f, _ => Platform + RopewayCable.Beyond,
     });
-
-    /// <summary>
-    /// A hanging cable's lowest point is span² / (8 · this) below the straight line between its supports, m: pulled as hard as
-    /// ropeways are. A long span hangs no deeper than <see cref="MostSag"/> of its length.
-    /// </summary>
-    private const float Tension = 2200f, MostSag = 0.03f;
 
     /// <summary>The supports of the cable: metres from the bottom and altitude, the level stretches' ends among them.</summary>
     public IReadOnlyList<(float S, float Alt)> Supports => _supports ??= FindSupports();
@@ -227,11 +228,16 @@ public sealed class RopewayLine
     {
         float level = Level;
         var at = new List<(float, float)> { (0, Alt[0]), (level, Alt[0]) };
+        if (_mast[0] is { } first) at.Add((RopewayCable.MastAt, first));
         for (int i = 1; i < Alt.Length - 1; i++)
-            if (Arc[i] > level + 6 && Arc[i] < Length - level - 6 && Arc[i] > at[^1].Item1 + 1) at.Add((Arc[i], Alt[i]));
+            if (Arc[i] > Clear(0) && Arc[i] < Length - Clear(1) && Arc[i] > at[^1].Item1 + 1) at.Add((Arc[i], Alt[i]));
+        if (_mast[1] is { } last) at.Add((Length - RopewayCable.MastAt, last));
         at.Add((Length - level, Alt[^1]));
         at.Add((Length, Alt[^1]));
         return [.. at];
+
+        // no bend of the map's counts within a station's reach: where the ends came down to the ground, as far as a mast stands
+        float Clear(int end) => 6 + (_grounded[end] && Length >= 4 * RopewayCable.MastAt && Kind is RopewayKind.Gondola or RopewayKind.Chair or RopewayKind.CableCar ? RopewayCable.MastAt : level);
     }
 
     private float Height(float s)
@@ -248,7 +254,26 @@ public sealed class RopewayLine
         if (span < 1e-3f) return a.Alt;
         float t = (s - a.S) / span, straight = a.Alt + (b.Alt - a.Alt) * t;
         if (lo == 0 || lo == at.Length - 2) return straight;
-        return straight - Math.Min(span * span / (8 * Tension), MostSag * span) * 4 * t * (1 - t);
+        return straight - RopewayCable.Sag(span, t);
+    }
+
+    /// <summary>Over how far past the platform a station's rail bends to the cable's slope, m.</summary>
+    private const float RailBend = RopewayCable.RailBend;
+
+    /// <summary>
+    /// How high a carrier's grip is <paramref name="s"/> metres up the line: the cable's height, but level past a station's
+    /// platform, where people get on and off, then bending to the cable. A cable car stands at the end and a drag lift's rod
+    /// reaches the snow: both keep the cable's.
+    /// </summary>
+    public float Rail(float s)
+    {
+        float cable = At(s).Alt;
+        if (Kind is not (RopewayKind.Gondola or RopewayKind.Chair)) return cable;
+        bool top = s > Length / 2;
+        float from = (top ? Length - s : s) - Platform, bend = Math.Min(RailBend, Length / 2 - Platform);
+        if (from >= bend || bend <= 0) return cable;
+        float t = Math.Max(0, from / bend), end = top ? Alt[^1] : Alt[0];
+        return end + (cable - end) * t * t * (3 - 2 * t);
     }
 }
 
