@@ -285,7 +285,7 @@ public static class RopewayStage
                     double e = ring.Xyz[i * 3] - at.E, n = ring.Xyz[i * 3 + 1] - at.N, up = e * de + n * dn, across = e * dn - n * de;
                     (lo, hi, left, right) = (Math.Min(lo, up), Math.Max(hi, up), Math.Min(left, across), Math.Max(right, across));
                 }
-                (station.Building, station.Off, station.Long, station.Wide) = (kind, off, hi - lo, right - left);
+                (station.Building, station.Off, station.Long, station.Wide) = (kind, off, Math.Round(hi - lo, 1), Math.Round(right - left, 1));
                 string type = TypeOf(line);
                 bool walls = kind is not ("Offenes Gebaeude" or "Flugdach" or "Im Bau") && off <= 0;
                 station.Closed = walls && type switch
