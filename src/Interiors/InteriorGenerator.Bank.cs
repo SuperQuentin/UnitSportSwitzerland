@@ -52,7 +52,13 @@ public static partial class InteriorGenerator
                 else Agency(s, l, safe: !l.Floors[f].Rooms.Any(x => x.Type == RoomType.Vault));
                 // no lobby by the street door: the machines stand in the hall
                 if (l.GroundPlan != GroundPlan.Corridor && !l.Furniture.Any(p => p.Type == FurnitureType.CashMachine))
-                    CashMachines(l, f, r, placed, blocked, rng);
+                {
+                    // grouped by the way in: its wall, else the near end of a side wall
+                    int want = l.BankStyle == BankStyle.CounterHall ? 3 : l.BankStyle == BankStyle.Advice ? 2 : 1;
+                    foreach (var wall in new[] { Wall.Front, Wall.Left, Wall.Right })
+                        if (want > 0)
+                            want -= s.Run(wall, FurnitureType.CashMachine, 0.75f, 0.55f, 1.7f, want, wall == Wall.Front ? float.NaN : 0.6f, wall == Wall.Front ? float.NaN : s.D * 0.4f);
+                }
                 // no room for them: just inside the hall
                 if (!l.Furniture.Any(p => p.Type == FurnitureType.CashMachine))
                     if (!s.One(Wall.Front, FurnitureType.CashMachine, -s.L / 2, 0.75f, 0.55f, 1.7f))
@@ -125,14 +131,13 @@ public static partial class InteriorGenerator
         if (!s.Anywhere(FurnitureType.TellerDesk, 1.1f, 0.7f, h)) s.Anywhere(FurnitureType.TellerDesk, 1.1f, 0.6f, h, wall: false);
     }
 
-    /// <summary>A row of two to four counter places, ropes before it, a writing desk and waiting chairs.</summary>
+    /// <summary>A row of two to four counter places, ropes before it and a writing desk.</summary>
     private static void CounterHall(Laying s)
     {
         float wide = Math.Clamp((int)((s.L - 1.2f) / 1.2f), 2, 4) * 1.2f;
         TellerCounter(s, wide, 1.15f);
         s.Near(FurnitureType.Stanchions, 0, s.D - ServedDepth - 1.4f, Math.Min(wide, s.L - 2.2f), 0.3f, 0.98f, Face.Out, 0.8f, 0f);
         s.One(Wall.Left, FurnitureType.Desk, s.D * 0.35f, 1.2f, 0.55f, 0.95f);
-        s.Run(Wall.Right, FurnitureType.Armchair, 0.75f, 0.75f, 0.9f, 3, 1.0f, s.D - ServedDepth - 1.0f);
         s.Anywhere(FurnitureType.Plant, 0.5f, 0.5f, 1.3f);
         s.Anywhere(FurnitureType.Plant, 0.5f, 0.5f, 1.3f);
     }

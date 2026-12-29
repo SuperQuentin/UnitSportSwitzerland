@@ -1109,7 +1109,8 @@ public static partial class InteriorMeshBuilder
             DecorPiece(s, p, at, basis);
             return;
         }
-        if (IsVenuePiece(p.Type))
+        // (a shop's ShoeRack is its shoe wall, a bowling alley's the pigeonholes)
+        if (IsVenuePiece(p.Type) && !IsCommercePiece(p))
         {
             VenuePiece(s, p, at, basis);
             return;

@@ -137,7 +137,7 @@ public static partial class InteriorGenerator
             {
                 if (type is not (FurnitureType.Shelf or FurnitureType.Rack or FurnitureType.Bookcase or FurnitureType.WineRack
                     or FurnitureType.ChilledCabinet or FurnitureType.GlassCase or FurnitureType.MagazineRack or FurnitureType.DepositBoxes
-                    or FurnitureType.ShoeRack or FurnitureType.ClothesRail)) return false;
+                    or FurnitureType.ShoeRack or FurnitureType.ClothesRail or FurnitureType.BikeStand)) return false;
                 h = 1.0f;
             }
             var dir = Dir(face);
@@ -332,23 +332,38 @@ public static partial class InteriorGenerator
         }
 
         /// <summary>A mirror on a side wall at <paramref name="v"/>: hung, so it takes no floor.</summary>
-        public void Mirror(Wall wall, float v)
+        public bool Mirror(Wall wall, float v)
         {
             var (u, at, face) = On(wall, v, 0.025f);
             var c = At(u, at);
             var dir = Dir(face);
             var rect = new RectPlan(c.X - 0.27f, c.Y - 0.27f, c.X + 0.27f, c.Y + 0.27f);
-            if (InWindow(rect) || _blocked.Any(b => b.Overlaps(rect))) return;
+            if (InWindow(rect) || _blocked.Any(b => b.Overlaps(rect))) return false;
             // its own thin footprint: nothing is placed where it hangs, and it hangs behind nothing
             float hx = dir.X != 0 ? 0.0125f : 0.27f, hz = dir.X != 0 ? 0.27f : 0.0125f;
             var thin = new RectPlan(c.X - hx, c.Y - hz, c.X + hx, c.Y + hz);
-            if (_placed.Any(x => x.Overlaps(thin))) return;
+            if (_placed.Any(x => x.Overlaps(thin))) return false;
             _placed.Add(thin);
             _l.Furniture.Add(new FurniturePlan
             {
                 Type = FurnitureType.Mirror, Floor = _f, X = c.X, Z = c.Y, W = 0.54f, D = 0.025f, H = 0.64f, Lift = 1.1f,
                 Turns = dir.Y > 0.5f ? 0 : dir.X > 0.5f ? 1 : dir.Y < -0.5f ? 2 : 3,
             });
+            return true;
+        }
+
+        /// <summary>A salon chair facing its mirror on a wall, or nothing where no mirror hangs.</summary>
+        public bool Station(Wall wall, float along)
+        {
+            // the chair's middle 0.85 m off the wall, turned to it
+            var (u, v, face) = On(wall, along, 0.75f, 0.85f - Inset - 0.375f);
+            var toWall = face switch { Face.Left => Face.Right, Face.Right => Face.Left, Face.In => Face.Out, _ => Face.In };
+            bool side = wall is Wall.Left or Wall.Right;
+            if (!Put(FurnitureType.SalonChair, u, v, side ? 0.75f : 0.7f, side ? 0.7f : 0.75f, 1.1f, toWall, 0.3f)) return false;
+            if (Mirror(wall, along)) return true;
+            _l.Furniture.RemoveAt(_l.Furniture.Count - 1);
+            _placed.RemoveAt(_placed.Count - 1);
+            return false;
         }
     }
 
@@ -502,13 +517,20 @@ public static partial class InteriorGenerator
                 break;
 
             case ShopFrontKind.SportRental:
-                // a long hand-over counter, skis and boots on the walls, benches to try them on, the service bench
+                // a long hand-over counter, the service bench, boot fitting in the middle, skis and boots round the walls
                 s.Served(Math.Min(len - 0.6f, 3.2f), 1.0f);
                 s.One(Wall.Left, FurnitureType.Workbench, deep - 1.0f, 1.4f, 0.6f, 0.9f);
-                s.Run(Wall.Left, FurnitureType.BikeStand, 1.2f, 0.4f, 1.9f, 5, 1.4f, sideTo);
-                s.Run(Wall.Right, FurnitureType.ShoeRack, 1.2f, 0.4f, 1.8f, 5, 1.4f, sideTo);
-                s.Near(FurnitureType.Bench, -len / 6, deep * 0.4f, 0.45f, 1.4f, 0.45f, Face.Right, 1.6f, 0.4f);
-                s.Near(FurnitureType.Bench, len / 6, deep * 0.4f, 0.45f, 1.4f, 0.45f, Face.Left, 1.6f, 0.4f);
+                for (int g = 0; g < (r.Area >= 90f ? 2 : 1); g++)
+                {
+                    float v = deep * (r.Area >= 90f ? 0.35f + g * 0.3f : 0.45f);
+                    s.Near(FurnitureType.Bench, -0.8f, v, 0.45f, 1.4f, 0.45f, Face.Right, 1.0f, 0.3f);
+                    s.Near(FurnitureType.Bench, 0.8f, v, 0.45f, 1.4f, 0.45f, Face.Left, 1.0f, 0.3f);
+                    s.Rug(0, v, 2.6f, 1.8f);
+                }
+                s.Run(Wall.Left, FurnitureType.BikeStand, 1.2f, 0.4f, 1.9f, 8, 1.4f, sideTo);
+                s.Run(Wall.Right, FurnitureType.ShoeRack, 1.2f, 0.4f, 1.8f, 8, 1.4f, sideTo);
+                s.Run(Wall.Back, FurnitureType.BikeStand, 1.2f, 0.4f, 1.9f, 4);
+                s.Run(Wall.Front, FurnitureType.ShoeRack, 1.2f, 0.4f, 1.8f, 4);
                 break;
 
             case ShopFrontKind.Bicycle:
@@ -571,20 +593,20 @@ public static partial class InteriorGenerator
 
             case ShopFrontKind.Hairdresser:
             {
-                // chairs at their mirrors along a wall, basins at the back, waiting seats by the way in
+                // two or three waiting seats by the way in, basins at the back, every chair at a mirror of its own
                 s.Till(1.2f);
-                int chairs = 0;
-                for (float v = 1.6f; v <= deep - 1.5f && chairs < 5; v += 0.25f)
-                    if (s.Put(FurnitureType.SalonChair, len / 2 - 0.85f, v, 0.75f, 0.7f, 1.1f, Face.Right, 0.3f))
-                    {
-                        s.Mirror(Wall.Right, v);
-                        chairs++;
-                    }
-                if (chairs == 0) s.Anywhere(FurnitureType.SalonChair, 0.7f, 0.75f, 1.1f);
+                for (int i = 0; i < (big ? 3 : 2); i++) s.One(Wall.Left, FurnitureType.Armchair, 0.6f + i * 0.85f, 0.7f, 0.7f, 0.9f, shrink: false);
                 s.Run(Wall.Back, FurnitureType.Sink, 0.7f, 0.55f, 0.9f, 2);
+                int chairs = 0;
+                // the side walls first, then what the back wall has left between its windows and basins
+                foreach (var wall in new[] { Wall.Right, Wall.Left, Wall.Back })
+                {
+                    float end = wall == Wall.Back ? len / 2 - 1.2f : deep - 1.2f;
+                    for (float at = wall == Wall.Back ? -end : 1.6f; at <= end && chairs < 10; at += 0.25f)
+                        if (s.Station(wall, at)) chairs++;
+                }
+                if (chairs == 0) s.Anywhere(FurnitureType.SalonChair, 0.7f, 0.75f, 1.1f);
                 s.Run(Wall.Back, FurnitureType.Shelf, 1.0f, 0.4f, 1.8f, 1);
-                s.One(Wall.Left, FurnitureType.Armchair, 3.2f, 0.7f, 0.7f, 0.9f);
-                s.One(Wall.Left, FurnitureType.Armchair, 4.0f, 0.7f, 0.7f, 0.9f);
                 s.Anywhere(FurnitureType.Plant, 0.4f, 0.4f, 1.1f);
                 break;
             }

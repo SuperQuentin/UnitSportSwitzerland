@@ -66,19 +66,21 @@ A unit whose front is `ShopFrontKind.Bank` is a village agency in one room: no v
 | Boutique, Shoes | rails or shoe walls, folded-goods tables in the middle, mannequins, mirror, fitting cabins in a back corner (shoes: try-on benches), till at the back side |
 | Electronics | demo tables in two rows, screens on a wall, till at the back |
 | Sport | ball racks and a shoe wall, clothes rails in the middle, a mannequin |
-| Sport rental | a long hand-over counter, ski racks and boot shelves, fitting benches, a service bench |
+| Sport rental | a long hand-over counter, ski and boot racks round the free walls, boot-fitting benches in the middle, a service bench |
 | Bicycle | bikes on stands, parts shelves, a workshop corner |
 | Hardware, Interior | tall dense aisles, a cutting and key counter at the till |
 | Kiosk, Souvenir, Toys, Books | till right by the door, magazine or card racks; books: bookcases round the walls, a table of new ones, an armchair |
-| Hairdresser | salon chairs at mirrors along a wall, basins at the back, waiting seats by the way in |
+| Hairdresser | salon chairs along the walls, each at its own mirror, basins at the back, at most three waiting seats by the way in |
 | Beauty | treatment beds with folding screens, a table to sit at, product shelves |
 | Florist, Post, Travel, Laundry | buckets on steps; counters with a parcel shelf; two advice desks; machines along a wall |
 
 ## Filling
 
 `InteriorGenerator.ShopFill` runs after the plan: it adds the kind's own goods along bare walls, then islands (pairs back
-to back where they fit) until the pieces take 26 % of a shop room (bank hall 20 %), keeping 1.2 m aisles and the way to
-whatever serves. A large bank hall also gets advice desks, waiting groups on rugs and, over 150 m2, a second teller row.
+to back where they fit) until the pieces take 26 % of a shop room, keeping 1.2 m aisles and the way to whatever serves.
+A bank hall is not filled by repeating (`FillBankHall`): a 1.4 m lane from the way in to the tellers, the advice desks in
+one row with screens between them, two waiting groups at most, two leaflet stands, three plants, no lone armchairs, no
+bookshelves; the cash machines stand grouped by the entrance.
 A kind whose small unit looked like another's is given one piece of its own (`Laying.Sign`). `--commercecheck` asks for
 at least 0.16 of every shop room and 0.12 of every bank room (vacant shops and office fronts excepted), and that no two
 kinds place the same set of piece types in a room of the same size.

@@ -109,6 +109,27 @@ public static partial class InteriorGenerator
             return true;
         }
 
+        /// <summary>How many of a piece stand in this room.</summary>
+        public int Count(FurnitureType type) => _l.Furniture.Count(p => p.Floor == _f && p.Type == type && Room.Holds(p.X, p.Z));
+
+        /// <summary>Keeps a lane of <paramref name="wide"/> clear up the middle, from the way in to before what serves at the far wall.</summary>
+        public void Lane(float wide)
+        {
+            var a = At(-wide / 2, 0);
+            var b = At(wide / 2, Math.Max(2f, D - 2.6f));
+            _blocked.Add(new RectPlan(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y)));
+        }
+
+        /// <summary>An advice desk exactly where asked, so a row of them lines up: a chair either side, a rug under.</summary>
+        public bool AdviceRow(float u, float v)
+        {
+            if (!Put(FurnitureType.Desk, u, v, 1.4f, 0.7f, 0.75f, Face.In, 0.1f)) return false;
+            Put(FurnitureType.Chair, u, v - 0.65f, 0.5f, 0.5f, 0.9f, Face.In, 0f);
+            Put(FurnitureType.Chair, u, v + 0.65f, 0.5f, 0.5f, 0.9f, Face.Out, 0f);
+            Rug(u, v, 2.0f, 2.2f);
+            return true;
+        }
+
         /// <summary>A rug under a group of pieces: flat, so it takes no floor; never over another rug.</summary>
         public void Rug(float u, float v, float au, float av)
         {
@@ -159,6 +180,8 @@ public static partial class InteriorGenerator
         var mannequin = Loose(FurnitureType.Mannequin, 0.55f, 0.55f, 1.8f);
         var bike = Loose(FurnitureType.BikeStand, 1.7f, 0.6f, 1.0f);
         var skis = Loose(FurnitureType.BikeStand, 1.2f, 0.4f, 1.9f);
+        // a bank in a unit is a bank hall too
+        if (kind == ShopFrontKind.Bank) { FillBankHall(s, s.Room.Area >= 60f ? BankStyle.Advice : BankStyle.Village); return; }
         s.KeepServed();
         // what tells apart two kinds that a small unit would furnish alike
         if (kind == ShopFrontKind.Bakery) s.Sign(FurnitureType.HighTable, 0.6f, 0.6f, 1.05f);
@@ -181,7 +204,7 @@ public static partial class InteriorGenerator
             ShopFrontKind.Electronics => (new[] { Loose(FurnitureType.DisplayTable, 1.4f, 0.6f, 0.9f), shelf, glass }, new[] { table }),
             ShopFrontKind.Sport => (new[] { Loose(FurnitureType.BallRack, 1.2f, 0.45f, 1.0f), shoes, rail, bench }, new[] { rail, Loose(FurnitureType.BallRack, 1.2f, 0.45f, 1.0f), mannequin }),
             ShopFrontKind.Bicycle => (new[] { bike, shelf }, new[] { bike, workbench }),
-            ShopFrontKind.SportRental => (new[] { skis, shoes, bench }, new[] { skis, bench }),
+            ShopFrontKind.SportRental => (new[] { skis, shoes }, Array.Empty<Piece>()),
             ShopFrontKind.Hardware => (new[] { Loose(FurnitureType.Rack, 1.2f, 0.5f, 2.1f), workbench }, new[] { gondola }),
             ShopFrontKind.Interior => (new[] { books, shelf }, new[] { Loose(FurnitureType.Settee, 1.9f, 0.9f, 0.9f), armchair, low }),
             ShopFrontKind.Kiosk => (new[] { magazines, chilled, shelf, bench }, new[] { gondola, Loose(FurnitureType.MagazineRack, 0.7f, 0.7f, 1.6f), table }),
@@ -193,33 +216,40 @@ public static partial class InteriorGenerator
             ShopFrontKind.Travel => (new[] { magazines, armchair }, new[] { low, armchair }),
             ShopFrontKind.Laundry => (new[] { Loose(FurnitureType.WashingMachine, 0.65f, 0.65f, 0.9f), table, bench }, new[] { table, bench }),
             ShopFrontKind.Office => (new[] { books }, Array.Empty<Piece>()),
-            ShopFrontKind.Bank => (new[] { magazines, bench, Loose(FurnitureType.PlantBig, 0.6f, 0.6f, 1.7f) }, new[] { table, armchair }),
-            ShopFrontKind.Hairdresser => (new[] { armchair, shelf }, new[] { Loose(FurnitureType.SalonChair, 0.75f, 0.7f, 1.1f), low }),
+            ShopFrontKind.Hairdresser => (new[] { shelf }, Array.Empty<Piece>()),
             ShopFrontKind.Beauty => (new[] { shelf }, new[] { Loose(FurnitureType.TreatmentBed, 0.7f, 1.9f, 0.75f), screen }),
             _ => (Array.Empty<Piece>(), Array.Empty<Piece>()),
         };
         s.Fill(kind == ShopFrontKind.Office ? 0.18f : ShopShare, walls, islands);
     }
 
-    /// <summary>A bank hall's groups, as many as its floor holds: advice desks on rugs, places to wait, leaflets, plants.</summary>
+    /// <summary>
+    /// A bank hall by what is done in it, nothing as filler: a clear lane from the way in to the tellers, the advice desks in
+    /// one row on either side of it with screens between them, two places to wait at most, two leaflet stands, three plants.
+    /// </summary>
     private static void FillBankHall(Laying s, BankStyle style)
     {
         s.KeepServed();
-        float area = s.Room.Area;
-        // a large counter hall has a second row of places on a side wall
-        if (style == BankStyle.CounterHall && area >= 150f && s.One(Wall.Left, FurnitureType.TellerDesk, s.D * 0.7f, 2.4f, ServedDepth, 1.15f, shrink: false))
-            s.Front();
-        int desks = style == BankStyle.Village ? 0 : Math.Min(6, (int)(area / 40f));
-        for (int i = 0; i < desks; i++)
+        s.Lane(1.4f);
+        if (style != BankStyle.Village)
         {
-            float u = (i % 2 == 0 ? 1 : -1) * s.L / 4, v = s.D * (i < 2 ? 0.35f : i < 4 ? 0.6f : 0.2f);
-            if (s.Advice(u, v)) s.Rug(u, v, 2.2f, 2.2f);
+            float v = Math.Max(3.6f, s.D * 0.45f);
+            foreach (int way in new[] { -1, 1 })
+            {
+                bool before = false;
+                for (float u = 1.6f; u + 0.7f <= s.L / 2 - 0.3f; u += 2.4f)
+                    {
+                        bool here = s.AdviceRow(way * u, v);
+                        if (here && before) s.Put(FurnitureType.FoldingScreen, way * (u - 1.2f), v, 0.35f, 1.2f, 1.7f, Face.Right, 0f);
+                        before = here;
+                    }
+            }
         }
-        for (int i = 0, groups = Math.Min(3, 1 + (int)(area / 90f)); i < groups; i++)
-            s.Waiting((i % 2 == 0 ? -1 : 1) * s.L / 4, i < 2 ? 3.0f : s.D * 0.5f);
-        if (s.Put(FurnitureType.DisplayTable, 0, s.D * 0.4f, 1.1f, 0.6f, 1.05f, Face.Out, ShopAisle)) s.Rug(0, s.D * 0.4f, 2.0f, 1.6f);
-        s.Fill(BankShare,
-            new[] { Loose(FurnitureType.MagazineRack, 1.0f, 0.35f, 1.6f), Loose(FurnitureType.Bench, 1.2f, 0.4f, 0.45f), Loose(FurnitureType.PlantBig, 0.6f, 0.6f, 1.7f), Loose(FurnitureType.Armchair, 0.75f, 0.75f, 0.9f) },
-            new[] { Loose(FurnitureType.PlantBig, 0.7f, 0.7f, 1.8f), Loose(FurnitureType.DisplayTable, 1.1f, 0.6f, 1.05f) });
+        for (int i = s.Count(FurnitureType.CoffeeTable), n = 0; i < (s.Room.Area >= 90f ? 2 : 1) && n < 2; n++)
+            if (s.Waiting((n == 0 ? -1 : 1) * s.L / 3, 2.4f)) i++;
+        for (int n = 0; n < 2; n++) s.One(n == 0 ? Wall.Left : Wall.Right, FurnitureType.MagazineRack, 1.6f, 0.5f, 0.35f, 1.3f, shrink: false);
+        for (int i = s.Count(FurnitureType.Plant) + s.Count(FurnitureType.PlantBig), n = 0; i < 3 && n < 2; n++)
+            if (s.Near(FurnitureType.PlantBig, (n == 0 ? -1 : 1) * (s.L / 2 - 0.6f), 0.8f, 0.6f, 0.6f, 1.7f, Face.Out, 1.6f)) i++;
     }
+
 }
