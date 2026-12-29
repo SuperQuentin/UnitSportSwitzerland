@@ -61,7 +61,13 @@ set in `progress.log`.
   environment wins over the `System.GC.Server: true` in the tool's runtimeconfig.json; check it by the thread count (server GC
   starts one heap thread per core, C4 ran 9 threads on 16).
 - Under `ramstop.sh` (in `c4.env`, beside this runbook): it ends C4 before free RAM reaches the guard's floor (exit 76), and
-  run.sh then stops at C4; a rerun resumes there. C4 keeps nothing of a stopped run until #3219 is in.
+  run.sh then stops at C4; a rerun resumes there.
+- **A stopped C4 goes on where it stopped (#3219, merged Dec 28):** start it again with the **same command**. Each finished
+  frame is kept in `$CNEWT/network_resume/` and taken back, and the log says `resumed (#3219): N of M frames`. Between the
+  stop and the restart **nobody builds or copies anything into the region (`$CNEW`), the OSM folder (`$NEWT`) or the raw
+  roads**, and the preprocessor is not rebuilt: any such change makes every kept frame stale, and the log then says
+  `resume (#3219): N kept frame(s) ... not taken` and starts from zero. A run stopped while it writes the region at the end
+  starts over too. The kept frames' counts are not in the run's totals.
 - **Both heavy slots held**: C4 takes one through run.sh (`guard_lock`, before its RAM wait; it lets go after 30 min in the slot
   without the RAM, and queues again), and `holder.sh` (beside this runbook) takes the other *first*, so no game or check can start
   into C4's memory. It lets go when `progress.log` shows C4's end, by hand (`touch hold4/release`), or at its deadline. Messages
