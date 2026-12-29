@@ -78,6 +78,11 @@ public static partial class HumanMeshBuilder
             FaceGenome.ForSeed(0x5B1u) with { Eyes = EyeShape.Round, Mouth = MouthShape.Smile, Brow = BrowShape.Arch, ThickBrow = false, Lashes = true, Blush = true, Freckles = false, Stubble = false },
             [ItemId.WhiteTee, ItemId.Jeans, ItemId.MaryJanes], top: new("4f7396"), bottom: new("3c3440"), shoes: new("6b4226")),
             [FaceExpression.Happy, FaceExpression.Calm, FaceExpression.Terrified, FaceExpression.Shocked, FaceExpression.Sad, FaceExpression.Crying]);
+        // the baker of two hundred years ago (part 7): grey, broad, the same apron and cap; his beard is the film figure's
+        yield return new("OldBaker", 1.0f, GateLook(new(BodyBuild.Broad, 8, 0, 1, HairStyle.Short, 8),
+            FaceGenome.ForSeed(0x1826u) with { Eyes = EyeShape.Round, Mouth = MouthShape.Smile, Brow = BrowShape.Arch, ThickBrow = true, Lashes = false, Blush = true, Freckles = false, Stubble = true },
+            [ItemId.WhiteTee, ItemId.Jeans, ItemId.CombatBoots], top: new("ddd2b8"), bottom: new("5a3d24"), shoes: new("3a2a1c")),
+            [FaceExpression.Happy, FaceExpression.Calm, FaceExpression.Thinking, FaceExpression.Determined]);
         yield return new("Collector", 1.35f, HumanPalette.Default.With(new(BodyBuild.Broad, 2, 4, 0, HairStyle.None, 0)) with { Fursuit = CollectorSuit },
             [FaceExpression.Neutral]);
     }
@@ -230,7 +235,7 @@ public static partial class HumanMeshBuilder
             node.MaterialOverride = FursuitPaint.MaterialFor(suit);
             if (mesh == null) node.AddChild(GateSkull());
         }
-        if (r.Name == "Mother" && mesh == null) ApronOnStill(node, r);
+        if (r.Name is "Mother" or "OldBaker" && mesh == null) ApronOnStill(node, r);
         if (r.Name is "Creditor" or "CreditorHat" && mesh == null) SheetOnStill(node, WithSuit(Skin(new FigureLook(r.Palette))));
         return node;
     }
@@ -359,7 +364,7 @@ public static partial class HumanMeshBuilder
         var key = (look, role?.Name ?? "", white);
         if (FilmSkins.TryGetValue(key, out var done)) return done;
         var skin = Skin(look);
-        if (role?.Name == "Mother") skin = WithBib(skin);
+        if (role?.Name is "Mother" or "OldBaker") skin = WithBib(skin);
         if (role?.Name is "Creditor" or "CreditorHat") skin = WithSuit(skin);
         bool suit = role?.Palette.Fursuit != null;
         if (white > 0 || suit)
@@ -610,19 +615,20 @@ public static partial class HumanMeshBuilder
     /// <summary>The apron's skirt panel, hung from <see cref="ApronHinge"/>, and the cap on the head: rigid parts in the standing figure's mesh space.</summary>
     internal sealed record ApronParts(ArrayMesh Skirt, Vector3 ApronHinge, ArrayMesh Cap);
 
-    private static ApronParts? _apron;
-    private static FigureSkin? _bibbed, _bare;
+    private static readonly Dictionary<FigureSkin, (FigureSkin Skin, ApronParts Parts)> Bibbed = new();
 
-    internal static ApronParts GateApron()
+    /// <summary>The apron and cap fitted to <paramref name="role"/>'s own body.</summary>
+    internal static ApronParts GateApron(GateRole role)
     {
-        if (_apron == null) WithBib(Skin(new FigureLook(GateCast().First(r => r.Name == "Mother").Palette)));
-        return _apron!;
+        var bare = Skin(new FigureLook(role.Palette));
+        WithBib(bare);
+        return Bibbed[bare].Parts;
     }
 
     // the bib, straps, waistband and bow are one more surface of her skin, bending with the body
     private static FigureSkin WithBib(FigureSkin skin)
     {
-        if (_bibbed != null && _bare == skin) return _bibbed;
+        if (Bibbed.TryGetValue(skin, out var made)) return made.Skin;
         var cloth = new Cloth(skin.Mesh);
         var white = new Color(1f, 1f, 0.98f);
         var shade = new Color(0.82f, 0.81f, 0.78f);
@@ -637,7 +643,8 @@ public static partial class HumanMeshBuilder
         foreach (float side in new[] { -1f, 1f })
             cloth.Sheet(1, 6, (u, v) => cloth.Front(side * (Mathf.Lerp(0.082f, 0.062f, v) - 0.022f * u), Mathf.Lerp(top - 0.01f, 1.415f, v), 0.019f), Vector3.Forward, white);
         // the blouse's collar, two points turned down under the chin
-        var collar = new Color(0.55f, 0.68f, 0.80f).SrgbToLinear();
+        // (blue on her blouse, her own top; the shirt's own colour on another's)
+        var collar = (skin.Look.Palette.TopTint == new Color("4f7396") ? new Color(0.55f, 0.68f, 0.80f) : Shade(skin.Look.Palette.TopTint ?? Colors.White, 0.93f)).SrgbToLinear();
         foreach (float side in new[] { -1f, 1f })
             cloth.Sheet(3, 2, (u, v) => cloth.Front(side * Mathf.Lerp(0.008f, 0.062f, u), 1.452f - v * (0.050f - 0.030f * u), 0.012f), Vector3.Forward, collar);
         // the waistband all round
@@ -705,9 +712,9 @@ public static partial class HumanMeshBuilder
                 return (seat * new Vector3(Mathf.Sin(a) * r, y, -Mathf.Cos(a) * r), knot.Source);
             }, Vector3.Zero, i == 0 ? shade : white, thick: 0f);
 
-        _apron = new ApronParts(skirt.Built(), hinge, cap.Built());
-        _bare = skin;
-        return _bibbed = new FigureSkin { Look = skin.Look, Mesh = mesh, BindInverse = skin.BindInverse, Body = skin.Body, Thin = null, Flutters = skin.Flutters };
+        var bibbed = new FigureSkin { Look = skin.Look, Mesh = mesh, BindInverse = skin.BindInverse, Body = skin.Body, Thin = null, Flutters = skin.Flutters };
+        Bibbed[skin] = (bibbed, new ApronParts(skirt.Built(), hinge, cap.Built()));
+        return bibbed;
     }
 
     // ---- the gentleman's suit: shirt front, tie, lapels and buttons over his red jacket, one more surface of his skin
@@ -783,7 +790,7 @@ public static partial class HumanMeshBuilder
     private static void ApronOnStill(MeshInstance3D node, GateRole r)
     {
         var skin = WithBib(Skin(new FigureLook(r.Palette)));
-        var apron = GateApron();
+        var apron = GateApron(r);
         var bib = new ArrayMesh();
         var arrays = skin.Mesh.SurfaceGetArrays(skin.Mesh.GetSurfaceCount() - 1);
         arrays[(int)Mesh.ArrayType.Bones] = default;

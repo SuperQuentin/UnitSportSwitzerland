@@ -177,6 +177,7 @@ public partial class TrailerDirector : Node
         "sevengates4" => SevenGatesPart4.Shots,
         "sevengates5" => SevenGatesPart5.Shots,
         "sevengates6" => SevenGatesPart6.Shots,
+        "sevengates7" => SevenGatesPart7.Shots,
         _ => StoryScript.Shots,
     };
 

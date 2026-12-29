@@ -165,7 +165,7 @@ public sealed partial class FilmFigure
         extra = new Extra(Sword: 1f);
         var b = Body.Stand();
         float breath = Mathf.Sin(time * 2.1f);
-        if (Part2(move, s, time, j, ref extra) || Part3(move, s, time, phase, _speed[i], j)) return;
+        if (Part2(move, s, time, j, ref extra) || Part3(move, s, time, phase, _speed[i], j) || Part7(move, s, time, j, ref extra)) return;
         switch (move)
         {
             case Move.Walk or Move.Run or Move.Flee:

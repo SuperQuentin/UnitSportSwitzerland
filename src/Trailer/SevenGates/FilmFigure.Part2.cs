@@ -374,7 +374,7 @@ public sealed partial class FilmFigure
 
     private void BuildMother()
     {
-        var parts = HumanMeshBuilder.GateApron();
+        var parts = HumanMeshBuilder.GateApron(_role!);
         _hinge = parts.ApronHinge;
         _body.AddChild(_apron = new MeshInstance3D { Mesh = parts.Skirt, MaterialOverride = FigureFilmMaterial() });
         _body.AddChild(_cap = new MeshInstance3D { Mesh = parts.Cap, MaterialOverride = FigureFilmMaterial() });

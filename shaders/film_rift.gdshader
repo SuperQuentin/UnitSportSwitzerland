@@ -20,7 +20,9 @@ void vertex() {
 float jag(float a, float n, float seed) {
     float x = fract(a / 6.2831853) * n;
     float i = floor(x);
-    return mix(hash1(mod(i, n) + seed), hash1(mod(i + 1.0, n) + seed), fract(x));
+    // mod(n, n) may come out as n, and the outline would break at angle 0
+    float next = i + 1.5 > n ? 0.0 : mod(i + 1.0, n);
+    return mix(hash1(mod(i, n) + seed), hash1(next + seed), fract(x));
 }
 
 vec4 over(vec4 top, vec4 under) {

@@ -84,6 +84,7 @@ public sealed partial class FilmFigure
         Move.GrabScarf when s >= 0.33f => _oneRight,
         Move.HelpUp when s >= 0.45f => _oneRight,
         Move.PunchGround => _oneRight,
+        Move.TearPage => _bothFists,
         _ => null,
     };
 
@@ -621,7 +622,8 @@ public sealed partial class FilmFigure
                 break;
             }
             default:
-                return;
+                if (!Hands7(move, s, time, j, ref extra)) return;
+                break;
         }
         // come into it as the body does
         float blend = beat.Blend > 0f ? Mathf.Clamp(s / beat.Blend, 0f, 1f) : 1f;

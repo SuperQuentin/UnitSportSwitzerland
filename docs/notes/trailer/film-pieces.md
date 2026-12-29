@@ -19,7 +19,7 @@
 - **`Together(pieces)`** shows its pieces in order in one frame, so a later one reads an earlier one (`RedChain.Path` from `FilmFigure.HandAt`
   and `ChestTransform`). `Slowed(piece, pace)` gives a giant its weight. A smoothed path wants evenly spaced points.
 - **`FILM=sevengates2`** (#3150) plays on leaves of its own (`LEAVES`, see `docs/trailer/sept-portes-2.md`).
-- **`FilmStage`** (parts 3 to 6): one origin and bearing for a whole part, `On(x, y, z, make)` in its own metres, y above the ground *at that
+- **`FilmStage`** (parts 3 to 7): one origin and bearing for a whole part, `On(x, y, z, make)` in its own metres, y above the ground *at that
   spot*; `Deck` (an altitude) gives a flat floor instead, for a bridge or a stage over water. `Cut(...)` makes a shot from bars.
 - **A film's place is checked with stills before anything is framed**: overhead stills show no heights, and three of the four places first
   chosen stood against a wall, on a pier or under a cliff.

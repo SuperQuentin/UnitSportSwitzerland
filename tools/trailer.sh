@@ -11,7 +11,7 @@
 # defaults: the published region D:/UnitSportSwitzerland/terrain_chunks_cube/regions/london, what players get,
 # and E:/UnitSportSwitzerland/ontario/terrain_chunks) and
 # FILM=sevengates ("Sept Portes", vertical, in French, docs/trailer/sept-portes.md, SevenGatesScript.cs, #3121);
-# FILM=sevengates2 to sevengates6 its next parts (docs/trailer/sept-portes-2.md, SevenGatesPart2.cs, ..., #3150).
+# FILM=sevengates2 to sevengates7 its next parts (docs/trailer/sept-portes-2.md, SevenGatesPart2.cs, ..., #3150).
 #
 #   tools/trailer.sh preview [shots]   play in a window, each shot with its part of the song
 #   tools/trailer.sh stills  [shots]   first, middle and last frame of each shot as PNGs (at --fixed-fps 30, as render)
@@ -77,7 +77,7 @@ case $FILM in
   tourist) title="Mighty Like Us" ;;
   invasion) title="Space 1990" ;;
   sevengates) title="Sept Portes" ;;
-  sevengates[2-6]) title="Sept Portes ${FILM#sevengates}" ;;
+  sevengates[2-7]) title="Sept Portes ${FILM#sevengates}" ;;
   *) title="Voxel Revolution" ;;
 esac
 song=$TRAILERS/$(echo "$title" | tr 'A-Z ' 'a-z_').mp3
@@ -96,10 +96,10 @@ if [ "$FILM" = london ]; then
 fi
 # a cold start on a slow terrain drive takes minutes for the first shot (#3121)
 case $FILM in sevengates*) film=(--trailer-stage-timeout 600) ;; esac
-# parts 2 to 6 (#3150) play on their place's own leaves (docs/trailer/sept-portes-2.md says how they are built)
+# parts 2 to 7 (#3150) play on their place's own leaves (docs/trailer/sept-portes-2.md says how they are built)
 place=
 case $FILM in
-  sevengates2) place=echallens ;; sevengates3) place=fribourg ;; sevengates4) place=chillon ;;
+  sevengates2|sevengates7) place=echallens ;; sevengates3) place=fribourg ;; sevengates4) place=chillon ;;
   sevengates5) place=sion ;; sevengates6) place=quille ;;
 esac
 if [ -n "$place" ]; then
@@ -335,7 +335,7 @@ case $mode in
     cut_film "$films/v$version"
     ;;
   *)
-    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo|london|sevengates|sevengates2..6] tools/trailer.sh preview|stills|render [shots] | cut | lines" >&2
+    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo|london|sevengates|sevengates2..7] tools/trailer.sh preview|stills|render [shots] | cut | lines" >&2
     exit 2
     ;;
 esac

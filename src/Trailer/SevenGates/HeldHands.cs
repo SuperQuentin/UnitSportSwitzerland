@@ -18,6 +18,9 @@ public sealed partial class HeldHands : Node3D, IFilmPiece
 
     public Func<Vector3, float>? Floor { set { } }
 
+    /// <summary>Her other hand with the pencil, below on the right.</summary>
+    public bool Pencil { init => _other.Visible = value; }
+
     public HeldHands(double takesAt = 0.3)
     {
         _takesAt = takesAt;

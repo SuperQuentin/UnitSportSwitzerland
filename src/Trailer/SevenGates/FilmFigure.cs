@@ -16,6 +16,8 @@ public enum Move
     // parts 3 to 6, see FilmFigure.Part3.cs for each one's timing
     KneelReach, KneelFrozen, VoidWalk, RopePull, Cling, GrabScarf, GrabbedBack, ShareOut, TakeShare, PushAway, ShieldHold, HitFall, WallHold,
     HelpUp, HelpedUp, PunchGround, RubArm, Greet, Point, TakeHand, HandHeld, HoldBook, ClawSlam,
+    // part 7, see FilmFigure.Part7.cs for each one's timing
+    Knead, HoldLoaf, OfferLoaf, BiteLoaf, TearPage, Embrace, Writhe,
 }
 
 /// <summary>
@@ -93,7 +95,8 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
         _figure.MaterialOverride = _collector ? null : FigureFilmMaterial();
         _body.AddChild(_figure);
         if (_collector) BuildCollector();
-        if (role?.Name == "Mother") BuildMother();
+        if (role?.Name is "Mother" or "OldBaker") BuildMother();
+        if (role?.Name == "OldBaker") BuildBeard();
         if (role is { Hat: not HumanMeshBuilder.GateHat.None }) BuildHat(role.Hat);
         Show(0);
     }
@@ -163,6 +166,7 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
         if ((HoldsSword(move) || move is Move.ChainPull or Move.RopePull or Move.GrabScarf or Move.HelpUp or Move.PunchGround) && _fist == null)
             _fist = HumanMeshBuilder.FilmSkin(_look with { Grip = GripId.Sword }, _role, _white);
         PreparePart3(move);
+        PreparePart7(move);
         if (move == Move.Write) PrepareWrite();
         if (HoldsSword(move) && _sword == null)
         {
@@ -254,6 +258,7 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
         if (_collector) ShowCollector(t, joints);
         if (_apron != null) ShowMother(joints);
         ShowPart3(t, joints);
+        ShowPart7(t, joints);
     }
 
     // ---- what is in its hands ----

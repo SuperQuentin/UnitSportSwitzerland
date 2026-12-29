@@ -3,7 +3,7 @@
 The game's trailers (#706), staged and filmed in the game: the story "Meet You at the Top"
 (`docs/trailer/script.md`, `StoryScript.cs`, the default) and the showcase (`docs/trailer/storyboard.md`,
 `TrailerScript.cs`), and the Drognens music clip (`docs/trailer/drognens.md`, `DrognensScript.cs`,
-`DormSet.cs`), `BubbleDemoScript.cs` (`FILM=bubbles`, a test film of the speech bubbles) and `UfoDemoScript.cs` (`FILM=ufo`, the film kit's demo; `FILM=doors`), and London, Ontario (`docs/trailer/london.md`, `LondonScript.cs`, `FILM=london`, on cube leaves, #2294), and the vertical French serial "Sept Portes" (`docs/trailer/sept-portes.md`, `SevenGatesScript.cs`, `SevenGates/`, `FILM=sevengates`, #3121; parts 2 to 6, #3150: `docs/trailer/sept-portes-<n>.md`, `SevenGatesPart<n>.cs`, `FILM=sevengates<n>`); `tools/trailer.sh` previews, frames and renders them (`FILM=story|showcase|drognens|bubbles|ufo|doors|london|sevengates|sevengates2`..`6`).
+`DormSet.cs`), `BubbleDemoScript.cs` (`FILM=bubbles`, a test film of the speech bubbles) and `UfoDemoScript.cs` (`FILM=ufo`, the film kit's demo; `FILM=doors`), and London, Ontario (`docs/trailer/london.md`, `LondonScript.cs`, `FILM=london`, on cube leaves, #2294), and the vertical French serial "Sept Portes" (`docs/trailer/sept-portes.md`, `SevenGatesScript.cs`, `SevenGates/`, `FILM=sevengates`, #3121; parts 2 to 7, #3150: `docs/trailer/sept-portes-<n>.md`, `SevenGatesPart<n>.cs`, `FILM=sevengates<n>`); `tools/trailer.sh` previews, frames and renders them (`FILM=story|showcase|drognens|bubbles|ufo|doors|london|sevengates|sevengates2`..`7`).
 
 Index only: one line per note in `docs/notes/trailer/<name>.md`. Read a note only when the task
 touches its topic; search with `grep -ril <word> docs/notes/trailer`.
