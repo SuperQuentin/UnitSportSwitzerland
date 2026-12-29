@@ -35,6 +35,8 @@ public static class LiftStationParts
         else Drive(parts, plan, ground);
         Booth(parts, plan, ground);
         if (plan.Queue is { } queue && plan.Lane == null && walks.Count > 0 && walks[0].Leads) Rails(parts, plan, queue, walks[0]);
+        if (plan.Hall is { } room)
+            for (int i = 0; i < parts.All.Count; i++) parts.All[i] = parts.All[i] with { Finish = room.Finish(parts.All[i]) };
         return parts.All;
     }
 

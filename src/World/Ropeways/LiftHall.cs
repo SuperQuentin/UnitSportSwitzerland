@@ -9,14 +9,29 @@ public enum LiftWall : byte { Right, Behind, Left, Line }
 
 public enum LiftOpens : byte { Window, Door, Mouth }
 
-/// <summary>Which face of a hall's room a part is, for a shader that lights a room from a table (#3350); <see cref="None"/>: none of it.</summary>
+/// <summary>Which face of a hall's room a part is; <see cref="None"/>: none of it.</summary>
 public enum LiftRoom : byte { None, Floor, Wall, Ceiling }
+
+/// <summary>
+/// What a face inside a hall is made of, by the numbers of the shader that lights a room from a table (#3350); <see cref="None"/>: it is
+/// outside, or lights itself, or is glass. The Ropeway role does not read it.
+/// </summary>
+public enum LiftFinish : byte { None, Stone, Carpet, Paint, Ceiling, Metal, Frame, Rubber, Plastic, Fabric, Wood, Tile, Concrete, Screen }
+
+/// <summary>What daylight comes into a hall through: its middle, facing into the hall, its half width and half height, and whether there is no glass in it (the carriers' way, a door).</summary>
+public readonly record struct LiftWindow(LiftSpot Middle, float HalfWidth, float HalfHeight, bool Open);
+
+/// <summary>A room in a hall, the control cabin: its middle on its floor, its half sizes, its yaw (0: square to the line), and how high it is inside, m.</summary>
+public readonly record struct LiftHallRoom(LiftSpot Middle, float HalfRight, float HalfUp, float Yaw, float Height);
 
 /// <summary>An opening in a hall's wall: from and to along it (metres up the line on a side wall, to the right on the others), its sill and its head.</summary>
 public readonly record struct LiftOpening(LiftWall Wall, float From, float To, float Y0, float Y1, LiftOpens Kind);
 
-/// <summary>A hall's door: its middle on the wall's outer face at the floor's height, facing out, and how wide it is, m.</summary>
-public readonly record struct LiftDoor(LiftSpot Sill, float Width);
+/// <summary>
+/// A hall's door: its middle on the outer face at the floor's height, facing out, and how wide it is, m. Where the rest of a large building
+/// stands before the hall's wall, the sill is at the end of a passage through it, so long from that wall.
+/// </summary>
+public readonly record struct LiftDoor(LiftSpot Sill, float Width, float Passage = 0);
 
 /// <summary>
 /// A closed station's hall (#3383, R6): the building round a <see cref="LiftStationPlan"/>, one design a kind of lift, as large as the real
@@ -69,7 +84,7 @@ public sealed class LiftHall
     }
 
     /// <param name="area">The building's outer faces.</param>
-    /// <param name="doors">Its doors as (wall, metres along it) in turn; empty: where the queue begins and where the way out goes.</param>
+    /// <param name="doors">Its doors as (wall, metres along it, metres of passage before it) in turn; empty: where the queue begins and where the way out goes.</param>
     public LiftHall(LiftStationPlan plan, LiftRect area, IReadOnlyList<float> doors)
     {
         Area = area;
@@ -79,6 +94,7 @@ public sealed class LiftHall
         // over the drive's cover, or a cable car's rails and motors, a beam's depth and a hand
         float over = line.Shuttle ? 3f : line.Kind == RopewayKind.Chair && !line.Detachable ? 1.4f : 3.1f;
         Ceiling = plan.Cable + over + BeamDeep + 0.3f;
+        RoofTop = Ceiling + (line.Kind == RopewayKind.Gondola ? 0.8f : 0.7f + Gable(area));
 
         var opens = new List<LiftOpening>();
         // the carriers' way out, as high as the cable has climbed at the wall
@@ -90,23 +106,24 @@ public sealed class LiftHall
         // where people come in and go out
         var spots = new List<LiftDoor>();
         var room = Inside;
-        void Door(LiftWall wall, float at, float wide = DoorWide)
+        void Door(LiftWall wall, float at, float wide = DoorWide, float passage = 0)
         {
             bool side = wall is LiftWall.Right or LiftWall.Left;
             float lo = side ? room.Up0 : room.Right0, hi = side ? room.Up1 : room.Right1, r = wide / 2 + 0.3f;
             at = Math.Clamp(at, lo + r, Math.Max(lo + r, hi - r));
             if (opens.Exists(o => o.Wall == wall && o.Kind == LiftOpens.Door && at - wide / 2 - 0.8f < o.To && at + wide / 2 + 0.8f > o.From)) return;
             opens.Add(new LiftOpening(wall, at - wide / 2, at + wide / 2, Floor, Floor + DoorHigh, LiftOpens.Door));
-            spots.Add(new LiftDoor(wall switch
+            var sill = wall switch
             {
                 LiftWall.Right => new LiftSpot(area.Right1, at, Floor, 1, 0),
                 LiftWall.Left => new LiftSpot(area.Right0, at, Floor, -1, 0),
                 _ => new LiftSpot(at, past < 0 ? area.Up0 : area.Up1, Floor, 0, past),
-            }, wide));
+            };
+            spots.Add(new LiftDoor(sill.Moved(sill.FaceRight * passage, sill.FaceUp * passage), wide, passage));
         }
         // off a chairlift straight on, on skis
-        if (plan.Exit is { } exit) Door(LiftWall.Behind, 0, Math.Min(exit.Width, 6f));
-        for (int i = 0; i + 1 < doors.Count; i += 2) Door((LiftWall)(int)doors[i], doors[i + 1]);
+        if (plan.Exit is { } exit && doors.Count == 0) Door(LiftWall.Behind, 0, Math.Min(exit.Width, 6f));
+        for (int i = 0; i + 2 < doors.Count; i += 3) Door((LiftWall)(int)doors[i], doors[i + 1], DoorWide, doors[i + 2]);
         if (spots.Count == 0)
         {
             if (plan.Queue is { } q)
@@ -127,22 +144,19 @@ public sealed class LiftHall
             if (to - from < 0.6f || y1 - y0 < 0.5f || opens.Exists(o => o.Wall == wall && o.From - 0.3f < to && o.To + 0.3f > from && o.Y0 - 0.3f < y1 && o.Y1 + 0.3f > y0)) return;
             opens.Add(new LiftOpening(wall, from, to, y0, y1, LiftOpens.Window));
         }
-        float strip = Ceiling - 0.45f, sill = Floor + 1f, head = Math.Min(sill + 1.9f, strip - 1.5f);
-        foreach (var wall in new[] { LiftWall.Right, LiftWall.Left })
-            for (int i = 0; i < bays; i++)
-            {
-                float a = Frames[i] + ColumnDeep / 2 + 0.35f, b = Frames[i + 1] - ColumnDeep / 2 - 0.35f;
-                Window(wall, a, b, sill, head);
-                Window(wall, a, b, strip - 0.9f, strip);
-            }
-        // behind, glass over the doors and beside them
-        foreach (var o in opens.Where(o => o is { Kind: LiftOpens.Door, Wall: LiftWall.Behind }).ToList()) opens.Add(o with { Y0 = o.Y1 + 0.3f, Y1 = o.Y1 + 1.5f, Kind = LiftOpens.Window });
-        int panes = Math.Max(1, (int)MathF.Round(room.Width / 2.6f));
-        for (int i = 0; i < panes; i++)
+        // (few and long, each costs whatever lights the room by them): one band of glass a wall, between its doors
+        float sill = Floor + 1f, head = Math.Min(sill + 2.2f, Ceiling - 1.2f);
+        void Band(LiftWall wall, float from, float to, float y0, float y1)
         {
-            float a = room.Right0 + room.Width * i / panes + 0.15f, b = room.Right0 + room.Width * (i + 1) / panes - 0.15f;
-            Window(LiftWall.Behind, a, b, Floor + 0.5f, Floor + DoorHigh + 1.5f);
+            foreach (var o in opens.Where(o => o.Wall == wall && o.Kind == LiftOpens.Door).OrderBy(o => o.From).ToList())
+            {
+                Window(wall, from, o.From - 0.4f, y0, y1);
+                from = o.To + 0.4f;
+            }
+            Window(wall, from, to, y0, y1);
         }
+        foreach (var wall in new[] { LiftWall.Right, LiftWall.Left }) Band(wall, room.Up0 + 0.6f, room.Up1 - 0.6f, sill, head);
+        Band(LiftWall.Behind, room.Right0 + 0.6f, room.Right1 - 0.6f, Floor + 0.5f, Floor + DoorHigh + 0.9f);
         // beside the carriers' way out
         foreach (var (a, b) in new[] { (room.Right0 + 0.5f, -line.Side - half - 0.5f), (half + 0.5f, room.Right1 - 0.5f) }) Window(LiftWall.Line, a, b, sill, head);
         Openings = opens;
@@ -153,7 +167,39 @@ public sealed class LiftHall
             for (int k = 0; k < rows; k++)
                 lamps.Add(new LiftSpot(room.Right0 + room.Width * (k + 0.5f) / rows, (Frames[i] + Frames[i + 1]) / 2, Ceiling - 0.05f, 0, 1));
         Lamps = lamps;
+
+        Windows = [.. opens.Select(o =>
+        {
+            var (_, _, face, way) = Of(o.Wall, past);
+            float mid = (o.From + o.To) / 2, y = (o.Y0 + o.Y1) / 2, at = face - way * Thick;
+            var middle = o.Wall is LiftWall.Right or LiftWall.Left ? new LiftSpot(at, mid, y, -way, 0) : new LiftSpot(mid, at, y, 0, -way);
+            return new LiftWindow(middle, (o.To - o.From) / 2, (o.Y1 - o.Y0) / 2, o.Kind != LiftOpens.Window);
+        })];
+        var (right, up) = plan.Booth.Area.Centre;
+        Rooms = [new LiftHallRoom(new LiftSpot(right, up, Floor + 0.06f, 0, 1), plan.Booth.Area.Width / 2, plan.Booth.Area.Depth / 2, 0, plan.Booth.Height)];
     }
+
+    /// <summary>The openings as what lights the room reads them, in the station's frame, each on the wall's inner face.</summary>
+    public IReadOnlyList<LiftWindow> Windows { get; }
+    /// <summary>The rooms in it: the control cabin.</summary>
+    public IReadOnlyList<LiftHallRoom> Rooms { get; }
+    /// <summary>How high a passage is inside, and all of it with its roof, m.</summary>
+    public const float PassageHigh = DoorHigh + 0.2f, PassageTop = PassageHigh + 0.2f;
+
+    /// <summary>A passage's outer faces, from the hall's wall to its door.</summary>
+    public static LiftRect Way(in LiftDoor d)
+    {
+        var s = d.Sill;
+        float half = d.Width / 2 + Thick, r = Math.Abs(s.FaceUp) * half, u = Math.Abs(s.FaceRight) * half;
+        return LiftRect.Between(s.Right - r - s.FaceRight * d.Passage, s.Up - u - s.FaceUp * d.Passage, s.Right + r, s.Up + u);
+    }
+
+    /// <summary>The top of its roof over the station's ground, m.</summary>
+    public float RoofTop { get; }
+
+    /// <summary>From the platform to the ceiling, m.</summary>
+    public float Height => Ceiling - Floor;
+
 
     /// <summary>The carriers' strips of a hall's floor, at the ground's height: from behind their turn out through the wall.</summary>
     public List<LiftRect> Strips(LiftStationPlan plan)
@@ -163,6 +209,9 @@ public sealed class LiftHall
         // people stand between a cable car's two strips
         return plan.Line is { Shuttle: true, Island: true } ? [lane with { Right1 = plan.Bounds.Right0 }, lane with { Right0 = plan.Bounds.Right1 }] : [lane];
     }
+
+    /// <summary>How high a gable over a hall is, m.</summary>
+    public static float Gable(LiftRect area) => Math.Min(area.Width * 0.2f, 4.5f);
 
     public const float ColumnDeep = 0.3f, BeamDeep = 0.5f;
 

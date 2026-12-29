@@ -33,6 +33,46 @@ public static class LiftHallParts
         foreach (var lamp in hall.Lamps)
             Room(parts, LiftRoom.None, p => p.Box(lamp.Local(), new Vector3(LiftHall.LampWide, 0.08f, LiftHall.LampLong), LiftSurface.Lamp, new Color(1f, 0.93f, 0.8f), false));
         Benches(parts, plan, hall);
+        foreach (var door in hall.Doors.Where(d => d.Passage > 0)) Passage(parts, door, foot);
+    }
+
+    /// <summary>The way from a door through the rest of a large building: floor, two walls, a flat roof with lamps under it, and a frame at its end.</summary>
+    private static void Passage(LiftParts parts, in LiftDoor door, float foot)
+    {
+        var s = door.Sill;
+        float half = door.Width / 2, floor = s.Y, length = door.Passage;
+        // across to the right of the way out, and back from the door
+        void Piece(float a0, float a1, float b0, float b1, float y0, float y1, LiftSurface surface, Color colour, bool solid = true)
+        {
+            LiftSpot p = s.Moved(s.FaceUp * a0 - s.FaceRight * b0, -s.FaceRight * a0 - s.FaceUp * b0), q = s.Moved(s.FaceUp * a1 - s.FaceRight * b1, -s.FaceRight * a1 - s.FaceUp * b1);
+            parts.Between(At(p.Right, p.Up, y0), At(q.Right, q.Up, y1), surface, colour, solid);
+        }
+        const float thick = LiftHall.Thick, high = LiftHall.PassageHigh;
+        Piece(-half - thick, half + thick, 0, length, foot, floor, LiftSurface.Concrete, LiftParts.Concrete);
+        foreach (float w in new[] { -half - thick, half }) Piece(w, w + thick, 0, length, floor, floor + high, LiftSurface.Painted, Lining);
+        Piece(-half - thick, half + thick, 0, length, floor + high, floor + LiftHall.PassageTop, LiftSurface.Painted, Lining);
+        for (float b = 1.5f; b < length; b += 4) Piece(-0.6f, 0.6f, b - 0.1f, b + 0.1f, floor + high - 0.07f, floor + high, LiftSurface.Lamp, new Color(1f, 0.93f, 0.8f), false);
+        foreach (float w in new[] { -half, half - 0.12f }) Piece(w, w + 0.12f, -0.03f, 0.2f, floor, floor + high, LiftSurface.Painted, LiftParts.Accent, false);
+        Piece(-half, half, -0.03f, 0.2f, floor + high - 0.12f, floor + high, LiftSurface.Painted, LiftParts.Accent, false);
+    }
+
+    /// <summary>What a part of the station is made of as a face of this room; outside the walls' inner skin, glass and lamps: none.</summary>
+    public static LiftFinish Finish(this LiftHall hall, in LiftPart part)
+    {
+        if (part.Room != LiftRoom.None) return part.Room switch { LiftRoom.Floor => LiftFinish.Concrete, LiftRoom.Wall => LiftFinish.Paint, _ => LiftFinish.Ceiling };
+        var at = part.Box.GetCenter();
+        if (at.Y > hall.Ceiling || !hall.Area.Grown(-0.2f).Contains(at.X, -at.Z)) return LiftFinish.None;
+        bool frame = !hall.Inside.Contains(at.X, -at.Z);
+        return part.Surface switch
+        {
+            LiftSurface.None or LiftSurface.Glass or LiftSurface.Lamp => LiftFinish.None,
+            LiftSurface.Concrete => LiftFinish.Concrete,
+            LiftSurface.Timber => LiftFinish.Wood,
+            LiftSurface.Rubber or LiftSurface.Belt => LiftFinish.Rubber,
+            LiftSurface.Moulded or LiftSurface.Printed => LiftFinish.Plastic,
+            LiftSurface.Padding => LiftFinish.Fabric,
+            _ => frame ? LiftFinish.Frame : LiftFinish.Metal,
+        };
     }
 
     private static Vector3 Local(this in LiftSpot s) => At(s.Right, s.Up, s.Y);
@@ -119,12 +159,15 @@ public static class LiftHallParts
             const float frame = 0.07f, proud = -0.02f;
             var colour = o.Kind == LiftOpens.Mouth ? LiftParts.Accent : LiftParts.Dark;
             float wide = o.Kind == LiftOpens.Mouth ? 0.18f : frame;
-            // its frame, through the wall
-            Piece(o.From, o.From + wide, o.Y0, o.Y1, proud, LiftHall.Thick + 0.02f, LiftSurface.Painted, colour, false);
-            Piece(o.To - wide, o.To, o.Y0, o.Y1, proud, LiftHall.Thick + 0.02f, LiftSurface.Painted, colour, false);
-            Piece(o.From + wide, o.To - wide, o.Y1 - wide, o.Y1, proud, LiftHall.Thick + 0.02f, LiftSurface.Painted, colour, false);
+            // its frame, in two halves: the outer face's and the room's
+            foreach (var (d0, d1) in new[] { (proud, Skin), (Skin, LiftHall.Thick + 0.02f) })
+            {
+                Piece(o.From, o.From + wide, o.Y0, o.Y1, d0, d1, LiftSurface.Painted, colour, false);
+                Piece(o.To - wide, o.To, o.Y0, o.Y1, d0, d1, LiftSurface.Painted, colour, false);
+                Piece(o.From + wide, o.To - wide, o.Y1 - wide, o.Y1, d0, d1, LiftSurface.Painted, colour, false);
+                if (o.Kind == LiftOpens.Window) Piece(o.From + wide, o.To - wide, o.Y0, o.Y0 + wide, d0 < 0 ? d0 - 0.03f : d0, d1, LiftSurface.Painted, colour, false);
+            }
             if (o.Kind != LiftOpens.Window) continue;
-            Piece(o.From + wide, o.To - wide, o.Y0, o.Y0 + wide, proud - 0.03f, LiftHall.Thick + 0.02f, LiftSurface.Painted, colour, false);
             Piece(o.From, o.To, o.Y0, o.Y1, 0.10f, 0.13f, LiftSurface.Glass, LiftParts.Pane, true);
             int panes = Math.Max(1, (int)MathF.Round((o.To - o.From) / 1.5f));
             for (int i = 1; i < panes; i++)
@@ -175,7 +218,7 @@ public static class LiftHallParts
             return;
         }
         // a gable along the line, its sheet over the eaves all round
-        float high = Math.Min(a.Width * 0.2f, 4.5f);
+        float high = LiftHall.Gable(a);
         parts.Box(At(right, up, eave + 0.08f), new Vector3(a.Width + 1.6f, 0.16f, a.Depth + 1.6f), LiftSurface.Timber, Larch);
         parts.Frustum(At(right, up, eave + 0.16f + high / 2), new Vector3(a.Width, high, a.Depth - 0.1f), new Vector2(a.Width / 2 - 0.02f, 0), LiftSurface.Timber, Larch);
         float slope = MathF.Atan2(high, a.Width / 2), run = MathF.Sqrt(high * high + a.Width * a.Width / 4) + 1f;
@@ -216,6 +259,7 @@ public static class LiftHallParts
             Piece(Math.Min(a, b), Math.Max(a, b), top - edge, top, d, d + 0.04f, LiftSurface.Painted, LiftParts.Dark);
         }
         Piece(mid - 2 * wide, mid + 2 * wide, top, top + 0.14f, LiftHall.Thick, LiftHall.Thick + 0.16f, LiftSurface.Painted, LiftParts.Steel);   // the rail they hang on
+        if (hall.Doors.Any(d => d.Passage > 0 && Math.Abs((side ? d.Sill.Up : d.Sill.Right) - mid) < 0.1f && (side ? d.Sill.FaceRight : d.Sill.FaceUp) == way)) return;   // the passage's own roof
         Piece(mid - wide - 0.5f, mid + wide + 0.5f, door.Y1 + 0.08f, door.Y1 + 0.2f, -1.5f, 0.02f, LiftSurface.Painted, LiftStationParts.Livery(plan.Line), true);
     }
 

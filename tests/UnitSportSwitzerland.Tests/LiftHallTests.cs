@@ -23,7 +23,7 @@ public class LiftHallTests
         return data;
     }
 
-    private static LiftStationPlan Plan(string type, int seats, bool top, float wide, float deep)
+    private static LiftStationPlan Plan(string type, int seats, bool top, float wide, float deep, float[]? doors = null)
     {
         RopewayLine Line(float[]? hall)
         {
@@ -31,7 +31,7 @@ public class LiftHallTests
             var line = new RopewayLine(kind, [2600000, 2600000, 2600000, 2600000], [1130000, 1130150, 1130450, 1130600], [1500, 1530, 1580, 1600]);
             line.Apply(new RopewayInfo(2600000, 1130000, 2600000, 1130600, type, 0, seats, type == "chair_lift" ? seats > 2 : null, "")
             {
-                Ground0 = 1494, Ground1 = 1594, Closed0 = hall != null && !top ? true : null, Closed1 = hall != null && top ? true : null, Hall0 = hall, Hall1 = hall,
+                Ground0 = 1494, Ground1 = 1594, Closed0 = hall != null && !top ? true : null, Closed1 = hall != null && top ? true : null, Hall0 = hall, Hall1 = hall, Doors0 = doors, Doors1 = doors,
             });
             return line;
         }
@@ -44,11 +44,15 @@ public class LiftHallTests
     [Theory, MemberData(nameof(Halls))]
     public void CarriersPassAndPeopleReachThem(string type, int seats, bool top, float wide, float deep, float slope)
     {
-        var plan = Plan(type, seats, top, wide, deep);
+        foreach (var doors in new[] { null, new float[] { 0, 0, 9 }, [2, 1, 6.5f, 1, 0, 4] }) Reached(Plan(type, seats, top, wide, deep, doors), type, seats, top, wide, deep, slope);
+    }
+
+    private static void Reached(LiftStationPlan plan, string type, int seats, bool top, float wide, float deep, float slope)
+    {
         var hall = Assert.IsType<LiftHall>(plan.Hall);
         float Ground(float r, float u) => Math.Min(0, slope * Math.Max(0, Math.Abs(r) - 8));
         var parts = LiftStationParts.Build(plan, Ground, covered: true);
-        string at = $"{type} {seats} top={top} {wide} {deep} {slope}";
+        string at = $"{string.Join(" ", hall.Doors.Select(d => d.Passage))} {type} {seats} top={top} {wide} {deep} {slope}";
 
         // the carriers' whole way through the hall and out of its wall
         foreach (var p in parts)
@@ -75,10 +79,15 @@ public class LiftHallTests
             {
                 var next = (c.Item1 + i, c.Item2 + k);
                 float r = from.Right + next.Item1 * step, u = from.Up + next.Item2 * step;
-                if (!hall.Area.Contains(r, u, 1.5f) || (top ? u < hall.Area.Up0 : u > hall.Area.Up1) || walls.Exists(w => w.Contains(r, u, body)) || !seen.Add(next)) continue;
+                if (!hall.Area.Contains(r, u, 1.5f) && !hall.Doors.Any(d => LiftHall.Way(d).Contains(r, u, 1.5f)) || (top ? u < hall.Area.Up0 : u > hall.Area.Up1) || walls.Exists(w => w.Contains(r, u, body)) || !seen.Add(next)) continue;
                 open.Enqueue(next);
             }
         foreach (var berth in plan.Loading.Concat(plan.Unloading)) Assert.True(seen.Contains(Cell(berth.Stand.Right, berth.Stand.Up)), $"no way to {berth.Stand}: {at}");
+        foreach (var door in hall.Doors.Where(d => d.Passage > 0))
+        {
+            var mid = door.Sill.Moved(-door.Sill.FaceRight * door.Passage / 2, -door.Sill.FaceUp * door.Passage / 2);
+            Assert.Equal(plan.Floor, plan.Height([], mid, Ground), 0.01f);
+        }
         foreach (var door in hall.Doors) Assert.True(seen.Contains(Cell(door.Sill.Right - door.Sill.FaceRight, door.Sill.Up - door.Sill.FaceUp)), $"door {door}: {at}");
         Assert.True(seen.Contains(Cell(plan.Booth.Door.Right, plan.Booth.Door.Up)), $"no way to the control cabin: {at}");
     }
@@ -108,6 +117,21 @@ public class LiftHallTests
         {
             Assert.True(o.From < o.To && o.Y0 < o.Y1 && o.Y1 < hall.Ceiling + 0.01f, $"{o}");
             Assert.DoesNotContain(hall.Openings, q => q != o && q.Wall == o.Wall && q.From < o.To && q.To > o.From && q.Y0 < o.Y1 && q.Y1 > o.Y0);
+        }
+        // what lights the room: each opening on the wall's inner face, looking in; few of them
+        Assert.InRange(hall.Windows.Count, 4, 12);
+        Assert.Equal(hall.Openings.Count(o => o.Kind != LiftOpens.Window), hall.Windows.Count(w => w.Open));
+        foreach (var w in hall.Windows)
+        {
+            var step = w.Middle.Moved(w.Middle.FaceRight * 0.05f, w.Middle.FaceUp * 0.05f);
+            Assert.True(hall.Inside.Contains(step.Right, step.Up) && !hall.Inside.Contains(2 * w.Middle.Right - step.Right, 2 * w.Middle.Up - step.Up), $"{w}");
+        }
+        // nothing of the outside is in the room's mesh, and everything of the room is
+        foreach (var p in parts)
+        {
+            var c = p.Box.GetCenter();
+            if (p.Finish != LiftFinish.None) Assert.True(hall.Area.Grown(-0.1f).Contains(c.X, -c.Z) && c.Y < hall.Ceiling + 0.3f, $"{p}");
+            else if (p.Surface is not (LiftSurface.None or LiftSurface.Glass or LiftSurface.Lamp)) Assert.True(!hall.Inside.Contains(c.X, -c.Z) || c.Y > hall.Ceiling, $"{p}");
         }
         Assert.NotEmpty(hall.Lamps);
         Assert.All(hall.Lamps, l => Assert.True(hall.Inside.Contains(l.Right, l.Up) && l.Y > plan.Cable + 1f && l.Y < hall.Ceiling));

@@ -26,9 +26,14 @@ public static class LiftLeaves
             // and the sheds its carriers would turn through
             .. KnownLifts.All.SelectMany(l => new[] { l.Down0, l.Down1 }).SelectMany(d => Enumerable.Range(0, (d?.Length ?? 0) / 2).Select(i => (d![2 * i], d[2 * i + 1], false)))]);
 
-    /// <summary>A closed station with a hall (R6): its axes on the Earth, x to the right of the way up, z down the line, and its walls' outer faces.</summary>
-    public readonly record struct Place(EnuFrame Frame, float Right, float Up, LiftRect Hall)
+    /// <summary>What stands there of a closed station (R6), the hall first and then its passages: outer faces and the roof's top, in the station's axes.</summary>
+    public readonly record struct Built(LiftRect Area, float Top);
+
+    /// <summary>A closed station with a hall: its axes on the Earth, x to the right of the way up, z down the line.</summary>
+    public readonly record struct Place(EnuFrame Frame, float Right, float Up, Built[] All)
     {
+        public LiftRect Hall => All[0].Area;
+
         /// <summary>A lattice point's or a corner's place in the station: right, up the line, and height over its ground.</summary>
         public (float Right, float Up, float Y) In(EnuFrame anchor, float x, float y, float z)
         {
@@ -36,28 +41,37 @@ public static class LiftLeaves
             // (the way up in the frame's own east and south)
             return ((float)(-e * Up + s * Right), (float)(e * Right + s * Up), (float)h);
         }
+
+        /// <summary>From an anchor's frame into the station's, (right, height, up the line).</summary>
+        public Transform3D From(EnuFrame anchor)
+        {
+            var self = this;
+            Vector3 At(float x, float y, float z) { var q = self.In(anchor, x, y, z); return new Vector3(q.Right, q.Y, q.Up); }
+            var o = At(0, 0, 0);
+            return new Transform3D(new Basis((At(100, 0, 0) - o) / 100, (At(0, 100, 0) - o) / 100, (At(0, 0, 100) - o) / 100), o);
+        }
     }
 
     private static readonly Lazy<Place[]> Halls = new(() => [.. KnownLifts.All.SelectMany(Of)]);
 
-    /// <summary>The halls of a lift, at the ends the data closes and gives a size.</summary>
+    /// <summary>The halls of a lift, at the ends the data closes and gives a size, as its stations' plans have them.</summary>
     public static IEnumerable<Place> Of(RopewayInfo l)
     {
-        double de = l.E1 - l.E0, dn = l.N1 - l.N0, d = Math.Sqrt(de * de + dn * dn);
-        // up the line is from the lower end, as RopewayLine has it
-        if (d < 1 || l.Ground0 is not { } g0 || l.Ground1 is not { } g1) yield break;
-        double way = g0 <= g1 ? 1 / d : -1 / d;
-        (float e, float n) = ((float)(de * way), (float)(dn * way));
-        if (l is { Closed0: true, Hall0: { Length: 4 } a }) yield return At(l.E0, l.N0, g0, a);
-        if (l is { Closed1: true, Hall1: { Length: 4 } b }) yield return At(l.E1, l.N1, g1, b);
-
-        Place At(double x, double y, float ground, float[] h)
+        if (l is not ({ Closed0: true, Hall0: not null } or { Closed1: true, Hall1: not null }) || l.Ground0 is not { } g0 || l.Ground1 is not { } g1) yield break;
+        // (the heights only say which end is the lower)
+        var line = new RopewayLine(l.Type == "chair_lift" ? RopewayKind.Chair : RopewayKind.Gondola, [l.E0, l.E1], [l.N0, l.N1], [g0 + 4, g1 + 4]);
+        line.Apply(l);
+        foreach (bool top in new[] { false, true })
         {
-            var frame = new EnuFrame(SwissGeodesy.ToWgs84(x, y, ground));
+            if (line.Hall(top) == null || new LiftStationPlan(line, top) is not { Hall: { } hall } plan) continue;
+            var (e, n, alt, _, _) = plan.InWorld(new LiftSpot(0, 0, 0, 0, 1));
+            var far = plan.InWorld(new LiftSpot(0, 100, 0, 0, 1));
+            var frame = new EnuFrame(SwissGeodesy.ToWgs84(e, n, alt));
             // the map's north is not quite the Earth's: the way up is where a point up the line is
-            var up = frame.ToLocal(GlobalPos.FromLv95(x + 100 * e, y + 100 * n, ground).ToEcef());
-            double far = Math.Sqrt(up.X * up.X + up.Z * up.Z);
-            return new Place(frame, (float)(up.X / far), (float)(up.Z / far), new LiftRect(h[0], h[1], h[2], h[3]));
+            var up = frame.ToLocal(GlobalPos.FromLv95(far.E, far.N, alt).ToEcef());
+            double d = Math.Sqrt(up.X * up.X + up.Z * up.Z);
+            yield return new Place(frame, (float)(up.X / d), (float)(up.Z / d),
+                [new Built(hall.Area, hall.RoofTop), .. hall.Doors.Where(o => o.Passage > 0).Select(o => new Built(LiftHall.Way(o), hall.Floor + LiftHall.PassageTop))]);
         }
     }
 
@@ -76,8 +90,7 @@ public static class LiftLeaves
         var anchor = leaf.Key.Anchor;
         var (ox, _, oz) = hall.Frame.ToLocal(anchor.Origin);   // (an anchor is on the ellipsoid, far below)
         if (ox * ox + oz * oz > (LeafReach + 100) * (LeafReach + 100)) return;
-        var area = hall.Hall;
-        var near = area.Grown(Flat + BankReach);
+        var near = hall.All.Select(b => b.Area).Aggregate((a, b) => a.Over(b)).Grown(Flat + BankReach);
         if (leaf.Heights is { } ground)
         {
             var v = CubeGeometry.Vertices(ground.Key, ground.Bits, ground.Heights);
@@ -87,7 +100,12 @@ public static class LiftLeaves
                 if (float.IsNaN(ground.Heights[k])) continue;
                 var q = hall.In(anchor, v[k * 3], v[k * 3 + 1], v[k * 3 + 2]);
                 if (!near.Contains(q.Right, q.Up)) continue;
-                float dr = Math.Max(0, Math.Max(area.Right0 - q.Right, q.Right - area.Right1)), du = Math.Max(0, Math.Max(area.Up0 - q.Up, q.Up - area.Up1)), away = MathF.Sqrt(dr * dr + du * du);
+                float away = float.MaxValue;
+                foreach (var (area, _) in hall.All)
+                {
+                    float dr = Math.Max(0, Math.Max(area.Right0 - q.Right, q.Right - area.Right1)), du = Math.Max(0, Math.Max(area.Up0 - q.Up, q.Up - area.Up1));
+                    away = Math.Min(away, MathF.Sqrt(dr * dr + du * du));
+                }
                 if (away < Flat) (leaf.Floored ??= new bool[ground.Heights.Length])[k] = true;
                 float most = -Under + Math.Max(0, away - Flat) * Bank;
                 if (away < Flat + BankReach && q.Y > most) (heights ??= [.. ground.Heights])[k] += most - q.Y;
@@ -109,28 +127,79 @@ public static class LiftLeaves
         }
     }
 
-    /// <summary>A building without what stands in a hall, null when nothing does; what is left of a larger one has no door of its own (its rooms would lead into the hall).</summary>
+    /// <summary>
+    /// A building without what stands in a hall or its passages, null when nothing does. One mostly in the hall is that station's own and goes
+    /// whole; a larger one is cut along the walls and over the roof, and has no door of its own (its rooms would lead into the hall).
+    /// </summary>
     private static Building? Without(Building b, EnuFrame anchor, in Place hall)
     {
         var t = b.Triangles;
-        var kept = new List<float>();
+        if (t.Length == 0) return null;
+        Transform3D into = hall.From(anchor), back = into.AffineInverse();
+        var station = hall.Hall.Grown(1);   // (its own walls may stand a little outside the hall's)
         float all = 0, inside = 0;
+        var faces = new List<Vector3[]>(t.Length / 9);
         for (int k = 0; k + 8 < t.Length; k += 9)
         {
-            Vector3 p = new(t[k], t[k + 1], t[k + 2]), q = new(t[k + 3], t[k + 4], t[k + 5]), r = new(t[k + 6], t[k + 7], t[k + 8]), m = (p + q + r) / 3;
-            float size = (q - p).Cross(r - p).Length();
-            all += size;
-            var at = hall.In(anchor, m.X, m.Y, m.Z);
-            // (its own walls may stand a little outside the hall's)
-            if (hall.Hall.Contains(at.Right, at.Up, 1f)) inside += size;
-            else kept.AddRange(t.AsSpan(k, 9));
+            Vector3[] f = [into * new Vector3(t[k], t[k + 1], t[k + 2]), into * new Vector3(t[k + 3], t[k + 4], t[k + 5]), into * new Vector3(t[k + 6], t[k + 7], t[k + 8])];
+            float size = (f[1] - f[0]).Cross(f[2] - f[0]).Length();
+            var m = (f[0] + f[1] + f[2]) / 3;
+            (all, inside) = (all + size, inside + (station.Contains(m.X, m.Z) ? size : 0));
+            faces.Add(f);
         }
-        if (inside <= 0) return null;
-        if (inside >= Same * all) kept.Clear();
+        var kept = new List<float>();
+        if (inside < Same * all)
+        {
+            bool cut = false;
+            foreach (var built in hall.All)
+            {
+                var left = new List<Vector3[]>(faces.Count);
+                foreach (var f in faces) cut |= Outside(f, built, left);
+                faces = left;
+            }
+            if (!cut) return null;
+            foreach (var f in faces)
+                for (int i = 1; i + 1 < f.Length; i++)
+                    foreach (var p in new[] { f[0], f[i], f[i + 1] })
+                    {
+                        var q = back * p;
+                        kept.AddRange([q.X, q.Y, q.Z]);
+                    }
+        }
         return new Building
         {
             Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [.. kept], Shaft = b.Shaft || kept.Count > 0,
         };
+    }
+
+    /// <summary>Adds the parts of a flat polygon (right, height, up the line) outside a hall and over its roof; false where it is outside whole.</summary>
+    private static bool Outside(Vector3[] face, in Built built, List<Vector3[]> into)
+    {
+        var a = built.Area;
+        var rest = face;
+        var parts = new List<Vector3[]>();
+        foreach (var (n, d) in new[] { (Vector3.Left, -a.Right0), (Vector3.Right, a.Right1), (Vector3.Forward, -a.Up0), (Vector3.Back, a.Up1), (Vector3.Up, built.Top) })
+        {
+            // what is past this side is outside, the rest goes on to the next
+            var (past, not) = (new List<Vector3>(), new List<Vector3>());
+            for (int i = 0; i < rest.Length; i++)
+            {
+                Vector3 p = rest[i], q = rest[(i + 1) % rest.Length];
+                float dp = n.Dot(p) - d, dq = n.Dot(q) - d;
+                (dp > 0 ? past : not).Add(p);
+                if (dp > 0 != dq > 0)
+                {
+                    var c = p + (q - p) * (dp / (dp - dq));
+                    past.Add(c);
+                    not.Add(c);
+                }
+            }
+            if (past.Count >= 3) parts.Add([.. past]);
+            if (not.Count < 3) { into.Add(face); return false; }
+            rest = [.. not];
+        }
+        into.AddRange(parts);
+        return true;
     }
 
     public static void Dress(CubeLeafContent leaf)
