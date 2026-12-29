@@ -430,8 +430,9 @@ public static class RopewayJoin
                 if (dropped[j] || lines[j].Kind != lines[i].Kind || sameLift?.Invoke(lines[i], lines[j]) == false) continue;
                 var a = lines[i];
                 var b = lines[j];
-                double bottom = Math.Sqrt((a.E[0] - b.E[0]) * (a.E[0] - b.E[0]) + (a.N[0] - b.N[0]) * (a.N[0] - b.N[0]));
-                double top = Math.Sqrt((a.E[^1] - b.E[^1]) * (a.E[^1] - b.E[^1]) + (a.N[^1] - b.N[^1]) * (a.N[^1] - b.N[^1]));
+                double Apart(Index end) => double.Hypot(a.E[end] - b.E[end], a.N[end] - b.N[end]);
+                double bottom = Apart(0);
+                double top = Apart(^1);
                 if (bottom > reach || top > reach) continue;
                 dropped[j] = true;
                 a.TwinGap = (float)((bottom + top) / 2);
