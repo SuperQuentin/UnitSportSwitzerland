@@ -16,5 +16,7 @@ tc_stop
 grep -h "\[boxnet" $OUT/boxnet_A.log $OUT/boxnet_B.log
 code=0
 tc_ok 2 $OUT/boxnet_A.log $OUT/boxnet_B.log || code=1
+# a failure beside other checks is run again alone, which overwrites the logs: keep the failed run's
+[ $code = 0 ] || for f in server A B; do cp "$OUT/boxnet_$f.log" "$OUT/boxnet_failed_$f.log"; done
 echo "[boxnetcheck] RESULT: $([ $code = 0 ] && echo ok || echo FAILED)"
 exit $code
