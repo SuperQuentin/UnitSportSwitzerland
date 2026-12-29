@@ -345,7 +345,7 @@ public sealed class CrowdPlan
                 }
                 left--;
                 var shared = new CrowdDice(flight ^ (ulong)party * 0x9E3779B97F4A7C15);
-                if (f.Strolls && !shared.Chance(40)) continue;
+                if (f.Strolls && !shared.Chance(f.StrollPercent)) continue;
                 bool bag = shared.Chance(f.Border ? 65 : 45);
                 int start;
                 if (f.Arrives) { off += CabinTimes.Gap(ref dice); start = off + (f.Cabin >= 0 ? CrowdFlight.Across / 2 : 0); }

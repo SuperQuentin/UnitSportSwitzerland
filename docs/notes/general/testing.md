@@ -154,8 +154,18 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   It also gives a Godot 256 MB to allocate before .NET collects its young objects (`GUARD_GEN0`, #2853; an Earth launch stood 51 s
   for collections instead of 99 s, with a lower peak), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
 - **`dotnet test` under `guard_run` runs on 4 processors** (#2853, `GUARD_TEST_CORES`): with a thread for each of the 16 it left
-  the queued games a tenth of what it got. At their low priority it took over 15 min instead of 5, so it keeps its own.
-  `TEST_UNIT_TIMEOUT` is 2400 s. It starts with 3.5 GB free (`GUARD_TEST_NEED_MB`, #2865), or after 10 min all the same.
+  the queued games a tenth of what it got. It starts with 3.5 GB free (`GUARD_TEST_NEED_MB`, #2865), or after 30 min all the same (10 with `--now`).
+- **Unit tests go last, at low priority (#3379)**: `bash tools/unit.sh [dotnet test arguments]`, in the background, wherever you would type
+  `dotnet test`. It builds in the builds' queue, then runs the tests in one of their own: one run at a time on the machine, a `--filter` (~3 min)
+  before a whole suite (~15 min), below-normal priority. **Go on with other work meanwhile.** Only when a feature has nothing else left to
+  develop and waits for them: `tools/unit.sh --now "<what waits>" ...`, or `tools/unit.sh now "<what waits>"` for this checkout's that are
+  already queued or running: normal priority, before the others (one at a time too). `tools/unit.sh status` shows both queues.
+  - `guard_run <s> <log> dotnet test ...`, `tools/build.sh -- dotnet test ...` and `tools/test.sh` go there by themselves; for `tools/test.sh`,
+    `TESTS_NOW="<what waits>"` in front is `--now`. Under a heavy-run slot, or after 2 h in the queue (`TESTS_WAIT`), they go as if waited for.
+    A timeout given to `guard_run` (`TEST_UNIT_TIMEOUT`, 2400 s) counts three times at low priority.
+  - The command hook refuses a bare `dotnet test`: on Dec 28 2026 three at once had half of the 16 processors, and 32 of the 75 of 12 hours had
+    taken no turn. A long job that only uses `dotnet test` as its host puts `TESTS_QUEUE=0` in front, and is in no queue.
+  - Checked by `tools/lib/guard_tests_test.sh` (20 s) and `tools/claude-hooks/selftest.py`.
 - Fast because optimized (#1716): the test project and `tools/RoadGen` build with `<Optimize>true</Optimize>` in Debug
   too (DEBUG asserts kept). Unoptimized, the signal test region took 175 s to build against 29 s, and the stage
   319 s against ~90 s (4,655 tests, 16 threads). A fixture several classes read is built once per run through a
@@ -216,6 +226,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   its own jobs). Before, scripts calling `guard_run` without `guard_lock` (earthcheck, shot queues, probes)
   ran beside locked checks; with ~10 sessions on 16 GB a two-client check died at the RAM floor 14 times.
   A Godot started by hand, outside `guard_run`, still takes no slot: wrap it in `guard_lock`.
+- **Before queueing a game build**: `tools/quickcs.sh <changed .cs files>` compiles only those against the last built game, in
+  seconds and with no turn. Builds waited two hours to stop on a wrong namespace, an ambiguous `Timer` and an unfinished `?:`.
 - **Builds take turns (#2611, #2700, Dec 23 2026)**: `tools/build.sh [dotnet build arguments]` (default the game's csproj;
   `-- cmd...` for another command that compiles, `status` for who builds and who waits), whichever session or worktree
   starts it, in one of two lanes; 75 when its turn or the RAM never came. The game's leave .NET's own analysers out (the CA rules,
@@ -229,8 +241,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   it cannot read for sure mean the game's lane (so give a probe a folder and a .csproj of its own, with plain paths);
   `BUILD_LANE=small|game` says it. One lane only while a person plays or under 24 GB of RAM; a small build that waits in it goes to its own when the video game ends (#2770). A build gets 6 processors at most (`BUILD_CORES`, #2787): as fast, and test runs keep their CPU. A rule "wait for 6 GB free,
   then build" does not hold: sessions waiting together all see the same free memory, and a compiler grows to 4-5 GB only
-  later (eight at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as
-  `tools/test.sh` does by itself (`guard_build` in `guard.sh`, for scripts). Checked by `tools/lib/build_selftest.sh` and
+  later (eight at once left 0.6 GB). A `dotnet test` keeps no build slot: its build waits here, its tests in
+  their own queue (`guard_unit`, #3379). Checked by `tools/lib/build_selftest.sh` and
   `tools/lib/build_lanes_test.sh` (~1 min each).
 - **A build of the game gives way when RAM runs short (#2865, Dec 25 2026)**: it takes 5-6.5 GB and had no floor of its own, so the runs beside
   it were stopped at theirs (small jobs 2.5 GB free, long runs 1.5) after hours in the queue. Under `BUILD_FLOOR_MB` (a sixteenth of the RAM,
@@ -276,6 +288,11 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   **A second small slot**, number 5 (ports +5000), opens when the first is taken and 8.6 GB are free: both jobs at their
   limit plus the floor (Dec 24 2026: 39 runs waited, up to 171 min, many of 3-10 min, with 11 GB free).
   `GUARD_SMALL_SLOTS=1` keeps to one; `.nosmall` turns off both. A run that starts to wait undeclared is told of them.
+  **The whole unit suite in the small slot (Dec 29 2026)**: whole, it needs 3.1-3.2 GB, and so does its half M-Z. Build it first,
+  then run `dotnet test --no-build --filter` four times, **each in its own hold**: the 10 min counts from a hold's first run, so
+  three parts in one hold ran out. Filters: `FullyQualifiedName~UnitSport.Tests.A|...|FullyQualifiedName~UnitSport.Tests.L`,
+  the same for M-R and for S-Z, then `FullyQualifiedName!~UnitSport.Tests.` (the `UnitSportSwitzerland.Tests` namespace).
+  They took 3, 8, 2 and 3 min, each under 3 GB, and ran all 9,128 tests.
 - **No process per row in a script's loop (#2798, Dec 24 2026)**: on Git Bash a `$(...)`, a pipe or a `grep` costs 50-300 ms on a
   loaded PC. `tools/test.sh` took over 90 s to choose its checks from `checkmap.txt` that way; one `awk` over the table
   takes under 1 s of CPU. `TEST_LIST=1 tools/test.sh quick` prints the choice and stops: time it after a change there.

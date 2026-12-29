@@ -74,11 +74,20 @@ uniform vec3 garage_sign : source_color = vec3(0.97, 0.95, 0.88);
 uniform vec3 garage_stripe : source_color = vec3(0.82, 0.24, 0.12);
 
 varying vec3 world_pos;
+// What a wall's vertices say of it, in one varying: 32 is the limit, the renderer's own ones counted (Mobile has more of
+// them), and over it the shader does not compile and only an error line says so (tools/shadercheck.sh, #3367). A new
+// number goes into a free component, not into a varying of its own.
+varying vec4 wall_says;
+#define storey_count wall_says.x   // whole storeys in the wall; grid stops below this
+#define relief_dress wall_says.y   // (town_dress)
+#define relief_len wall_says.z
+#define blind_from wall_says.w     // from which storey its windows have blinds (#3253, WindowBlinds.From): 0 none, 1 every storey, 2 from the first
 
 #ifdef STYLE_REAL
 #include "res://shaders/body/building_real.gdshaderinc"
-varying flat float rs_clad;     // 1 a glass tower banded with bright panels (real_clad_tower), of its baked colour: weather would shift it
-varying flat float rs_house;    // a number of the building's own, 0 without storeys: its storey height, as measured, is no other's
+varying flat vec2 rs_says;
+#define rs_clad rs_says.x      // 1 a glass tower banded with bright panels (real_clad_tower), of its baked colour: weather would shift it
+#define rs_house rs_says.y     // a number of the building's own, 0 without storeys: its storey height, as measured, is no other's
 varying flat vec3 rs_plaster;   // a village house's own render (real_plaster), r < 0 where the baked colour stays
 varying flat vec4 rs_corner;    // where the triangle's first vertex stands on the map: the same for all of a door's leaf; zw: 1 where the wall run only bends at its start, its far end (BuildingMeshBuilder.BluntEndStep). One varying: 32 is the limit
 // the realistic styles' surface goes through every wall function; the other styles' have no such argument
@@ -91,7 +100,6 @@ varying flat vec4 rs_corner;    // where the triangle's first vertex stands on t
 
 varying vec2 facade_in;   // x = metres along the facade, y = storey coordinate (<0 = none); fragment() reads it as `facade`
 varying float base_drop;  // a plain wall's, a dressed base's, a semi-basement wall's (#2777): metres the ground lies under the floor here (under 0: over it), -100 not known
-varying float storey_count; // whole storeys in the wall; grid stops below this
 varying vec3 wall_frame; // xy = the wall's horizontal tangent (x, z), z = storey height in metres (the mesh's own frame)
 // wall_frame's direction in world space (#1799): the wall's tangent, a pitched roof's up-slope, a solar roof's across
 // direction, turned by MODEL_MATRIX. A building mesh is built in its tile's frame, and an earth leaf's stand-in node is
@@ -389,10 +397,6 @@ vec2 shutter_clear(int reg, int dress, float run_len) {
 // broad string course, a rusticated ground floor, quoins at the run's ends). The tones are the wall's own, lighter
 // (S22 colours the walls; a surround is the same render, raised). q = metres in the window cell, lo/hi its opening,
 // u metres along the run, run_len the run's length, y_m metres above the floor, px metres a pixel spans.
-varying float relief_dress;
-varying float relief_len;
-// from which storey a wall's windows have blinds (#3253, WindowBlinds.From): 0 none, 1 every storey, 2 from the first
-varying float blind_from;
 
 // 4, 5: a housing estate's block (#2675, BuildingMeshBuilder.EstateDress): over the ground floor a balcony along each
 // storey, its slab and concrete parapet standing estate_depth out of the wall; on a loggia block (5) a fin every two window
@@ -942,6 +946,12 @@ vec3 castle_wall(vec3 col, vec2 q, float h, float len, bool level, bool foot, in
     return col;
 }
 
+// A tower's style (OntarioHouses.Tower, #2328): an office slab, a glass tower, an apartment tower, a glass condo. Its
+// facade is drawn to the far stand-in and on it, never faded to a blank wall: a high-rise reads from across the city.
+bool ont_tower(int s) {
+    return s == 9 || s == 10 || s == 15 || s == 16;
+}
+
 #ifndef STANDALONE
 // (a standalone headset or a phone keeps the plain flat windows: the full facade is too big for an Adreno's compiler)
 // --- Ontario's facades (#2226, docs/notes/terrain/ontario-houses.md) ---------------------------
@@ -952,12 +962,6 @@ const vec3 ont_trim = vec3(0.90, 0.90, 0.88);
 
 bool ont_brick_style(int s) {
     return s == 1 || s == 2 || s == 4 || s == 6 || s == 7 || s == 8 || s == 13;
-}
-
-// A tower's style (OntarioHouses.Tower, #2328): an office slab, a glass tower, an apartment tower, a glass condo. Its
-// facade is drawn to the far stand-in and on it, never faded to a blank wall: a high-rise reads from across the city.
-bool ont_tower(int s) {
-    return s == 9 || s == 10 || s == 15 || s == 16;
 }
 
 // A slab or apartment tower in brick rather than concrete (#2328): OntarioHouses' tower brick is warm, linear red 2.8

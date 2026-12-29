@@ -465,8 +465,12 @@ public sealed class WayPlan
         int level = up ? l.LowerLevel : l.UpperLevel;
         float room = Math.Max(2.4f, l.Width), clear = Plan.ClearAt(up ? l.LowerZone : l.UpperZone, at), y = Under;
         // it has to be there: as much higher as frees a board behind it
+        bool free = false;
         for (float over = Under; over + 2 * RowHeight <= clear; over += 0.2f)
-            if (!Hides(level, at, -into, room, over)) { y = over; break; }
+            if (!Hides(level, at, -into, room, over)) { y = over; free = true; break; }
+        // under a low ceiling with one line, which leaves room above the board for no second
+        for (float over = Under; !free && over + RowHeight <= clear; over += 0.2f)
+            if (!Hides(level, at, -into, room, over, 1)) { y = over; free = true; }
         return new WaySign { Id = Signs.Count, Level = level, At = at, Faces = -into, Y = y, Room = room, Clear = clear, Link = link, Up = up };
     }
 

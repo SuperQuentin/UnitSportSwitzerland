@@ -5,6 +5,7 @@ using UnitSport.Core;
 using UnitSport.Items;
 using UnitSport.Player;
 using UnitSport.Terrain.Format.Airports;
+using UnitSport.World;
 
 namespace UnitSport.Airports.Landside;
 
@@ -15,7 +16,7 @@ namespace UnitSport.Airports.Landside;
 /// <item>A (and SOLO) walks the marked way from the furthest car park to the door and into the hall, on its own feet, through every collision;</item>
 /// <item>B stands at the kerb and watches: A comes along the way it worked out itself, and one of the server's bots does too;</item>
 /// <item><c>--landsideterminal ID</c> takes another main terminal than the first, <c>--landsidefrom P2,Bus,Station</c> walks from those places one after the other (SOLO);</item>
-/// <item>LOOK (windowed, offline, <c>--landsideshots DIR</c>): pictures of the walk, its posts and the kerb, and of the road signs;</item>
+/// <item>LOOK (windowed, offline, <c>--landsideshots DIR</c>): pictures of the walk, its posts and the kerb, and of the road signs, with <c>--landsidenight HOUR</c> each of them at that hour too;</item>
 /// <item>SOLO and LOOK with <c>--landsideitems walk:way/1:P1,drive:way/1,look:way/1:P1:bridge+kerb,signs:way/1</c> do these one after the other, each with
 /// its own time and result (#2999): walk from a place, drive a car the last of the ways in, the pictures whose names begin so, the road signs; under:way/1
 /// takes pictures of the buildings a way in runs under (#3056), from the lane and from the side; upper:way/1 walks in from the street on the deck (#3177).</item>
@@ -696,11 +697,26 @@ public partial class LandsideNetProbe : ChatProbe
             (foot, aim) = (Ground(place, from), Ground(place, to));
             camera.LookAtFromPosition(World(place, from, foot + up), World(place, to, aim + toUp));
             await Seconds(2);
-            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
-            GD.Print($"{Log} wrote {name}.png");
+            await Shot(dir, name);
         }
 
         Away();
+    }
+
+    /// <summary>The picture, and with <c>--landsidenight HOUR</c> the same one again at that hour (#3322).</summary>
+    private async Task Shot(string dir, string name)
+    {
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
+        GD.Print($"{Log} wrote {name}.png");
+        if (DayNight.Instance is not { } sky || !double.TryParse(CmdArgs.Value("--landsidenight"), CultureInfo.InvariantCulture, out double hour)) return;
+        // (the clock may stand, and would stay at the night's hour)
+        double day = sky.Hour;
+        sky.HourOverride = hour;
+        await Seconds(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}_night.png"));
+        GD.Print($"{Log} wrote {name}_night.png");
+        sky.HourOverride = day;
+        await Seconds(1);
     }
 
     private (Camera3D Own, Camera3D? Before)? _camera;
@@ -816,8 +832,7 @@ public partial class LandsideNetProbe : ChatProbe
             await Seconds(3);
             camera.LookAtFromPosition(At(-back, 1.5f), At(0, 2.4f));
             await Seconds(1);
-            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"sign{i}_{sign.For[0].Kind}{sign.For[0].Label}_{sign.Turn}.png"));
-            GD.Print($"{Log} wrote sign{i}_{sign.For[0].Kind}{sign.For[0].Label}_{sign.Turn}.png");
+            await Shot(dir, $"sign{i}_{sign.For[0].Kind}{sign.For[0].Label}_{sign.Turn}");
         }
         Away();
     }

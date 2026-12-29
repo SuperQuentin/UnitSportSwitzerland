@@ -46,13 +46,18 @@ public class AirportRealSignsTests
         return n with { Roads = n.Roads.ConvertAll(r => SiteGeometry.Length(r.Line) < 15 && Deck(r.Line[0]) && Deck(r.Line[^1]) ? r with { Bridge = true } : r) };
     }
 
-    private static AccessRoutes Planned(string icao, bool hung, List<string> said)
+    /// <summary>A region's roads round its airport, and those further out.</summary>
+    internal static (AccessNetwork Near, AccessNetwork Further) Roads(string icao)
     {
         using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_roads_{icao}.json.gz"));
         using var data = JsonDocument.Parse(new GZipStream(file, CompressionMode.Decompress));
-        var near = Network(data.RootElement.GetProperty("near"));
+        return (Network(data.RootElement.GetProperty("near")), data.RootElement.TryGetProperty("far", out var far) ? Network(far) : new AccessNetwork([], [], []));
+    }
+
+    private static AccessRoutes Planned(string icao, bool hung, List<string> said)
+    {
+        var (near, further) = Roads(icao);
         if (hung) near = Hung(near);
-        var further = data.RootElement.TryGetProperty("far", out var far) ? Network(far) : new AccessNetwork([], [], []);
         var site = PlannedTerminals.OwnSite(icao);
         // (as the network is read in the game: a terminal gives way to a street through its corner)
         foreach (var t in site.Terminals)
@@ -66,14 +71,15 @@ public class AirportRealSignsTests
 
     /// <param name="hung">With the links between bridges marked as bridges, as the game has them near a terminal.</param>
     /// <param name="terminals">Those with a kerb and a check-in beside the one "airport" means.</param>
+    /// <param name="parks">The car parks one can park in and walk from (#3322): no parking house.</param>
     /// <param name="least">How many signs named each car park before #3096: none is lost.</param>
     [Theory]
-    [InlineData("LSZH", false, 7, 2, "")]
-    [InlineData("LSZH", true, 7, 2, "")]
-    [InlineData("LSGG", false, 7, 0, "P1=4 P2=1 P3=10 P11=16 P31-32=6 P43=11 P50=5 P51=4")]
-    [InlineData("LSGG", true, 7, 0, "P1=4 P2=1 P3=10 P11=16 P31-32=6 P43=11 P50=5 P51=4")]
-    [InlineData("CYXU", false, 6, 0, "P1=1 P2=1 P3=5 P4=7 P5=5")]
-    public void The_signs_alone_lead_to_every_terminal_and_every_car_park(string icao, bool hung, int ways, int terminals, string least)
+    [InlineData("LSZH", false, 7, 2, "P16 P38", "")]
+    [InlineData("LSZH", true, 7, 2, "P16 P38", "")]
+    [InlineData("LSGG", false, 7, 0, "P1 P11 P2 P3 P43 P50", "P1=4 P2=1 P3=10 P11=16 P43=11 P50=5")]
+    [InlineData("LSGG", true, 7, 0, "P1 P11 P2 P3 P43 P50", "P1=4 P2=1 P3=10 P11=16 P43=11 P50=5")]
+    [InlineData("CYXU", false, 6, 0, "P1 P2 P3 P4 P5", "P1=1 P2=1 P3=5 P4=7 P5=5")]
+    public void The_signs_alone_lead_to_every_terminal_and_every_car_park(string icao, bool hung, int ways, int terminals, string parks, string least)
     {
         var said = new List<string>();
         var routes = Planned(icao, hung, said);
@@ -81,7 +87,7 @@ public class AirportRealSignsTests
         Assert.True(routes.Routes.Count == ways, $"{routes.Routes.Count} ways in\n{all}");
         for (int r = 0; r < ways; r++) Assert.True(routes.DriveBySigns(r) == 0, $"way in {r} is lost at {routes.LostAt}\n{all}");
         Assert.Equal(terminals, routes.Goals.Count(g => g.Kind == RouteGoalKind.Terminal));
-        Assert.True(routes.Goals.Count(g => g.Kind == RouteGoalKind.CarPark) >= 5);
+        Assert.Equal(parks, string.Join(" ", routes.Goals.Where(g => g.Kind == RouteGoalKind.CarPark).Select(g => g.Label).Order(StringComparer.Ordinal)));
         for (int g = 1; g < routes.Goals.Count; g++)
         {
             Assert.Contains(routes.Signs, s => s.For.Contains(routes.Goals[g]));

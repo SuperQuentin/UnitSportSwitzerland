@@ -1,3 +1,4 @@
+using System.Globalization;
 using Godot;
 using UnitSport.Airports.Landside;
 using UnitSport.Airports.Passenger;
@@ -79,8 +80,10 @@ public partial class AirportJourneyProbe
         Expect(road.Why.Length == 0, $"a way in to drive {road.Why}");
         if (road.Why.Length > 0) return false;
         _road = road;
-        _drive = SignedRoad.Driven(road.Line, Lane);
-        _driveUp = await Task.Run(() => RoadUp(_drive, roadsOf));
+        // (which road one is on is read along its middle: how high, and how far right of its middle there is room for a car)
+        var middle = SignedRoad.Driven(road.Line, 0);
+        (_driveUp, var room) = await Task.Run(() => RoadUp(middle, roadsOf));
+        _drive = SignedRoad.Beside(middle, room);
         GD.Print(F($"{Log} in from {road.Line[0]}, {SiteGeometry.Length(road.Line):0} m past {road.Signs.Count} signs"));
         Me!.DebugLaunch(World(_drive[0], 1.5f), Vector3.Zero);
         await Until(() => Me.Terrain?.TryGetSurface(Me.GlobalPosition, out _) == true, 120);
@@ -98,26 +101,27 @@ public partial class AirportJourneyProbe
     /// The heights of a line on the roads, from their own data: the ground is loaded only round the car, and a route with a cliff where that
     /// ends is braked for; over a bridge the ground is not the road.
     /// </summary>
-    private double[] RoadUp(List<SitePoint> line, Func<CubeKey, RoadTile?> roadsOf)
+    private (double[] Up, double[] Right) RoadUp(List<SitePoint> line, Func<CubeKey, RoadTile?> roadsOf)
     {
         var plane = Site.Frame();
         var keys = new HashSet<CubeKey>();
         foreach (var p in line.Where((_, i) => i % 5 == 0)) { var g = Site.ToGeo(p); keys.Add(Terrain.Leaves.LeafFrames.LeafAt(g.Lat, g.Lon)); }
-        var legs = new List<(SitePoint A, SitePoint B, double UpA, double UpB)>();
+        var legs = new List<(SitePoint A, SitePoint B, double UpA, double UpB, double Right)>();
         foreach (var key in keys)
             foreach (var s in roadsOf(key)?.Segments ?? [])
             {
                 if (s.Class > RoadClass.Square || s.Class is RoadClass.Railway or RoadClass.Path or RoadClass.Track) continue;
                 (SitePoint At, double Up)? last = null;
+                double right = SignedRoad.KeepsRight(s.Width, s.Flags.HasFlag(RoadFlags.Divided) || s.Class is RoadClass.Ramp or RoadClass.Link, Lane);
                 for (int i = 0; i < s.PointCount; i++)
                 {
                     var (x, y, z) = plane.ToLocal(key.Anchor.ToEcef(s.Points[3 * i], s.Points[3 * i + 1], s.Points[3 * i + 2]));
                     var at = new SitePoint(x, -z);
-                    if (last is var (from, up)) legs.Add((from, at, up, y));
+                    if (last is var (from, up)) legs.Add((from, at, up, y, right));
                     last = (at, y);
                 }
             }
-        var ups = new double[line.Count];
+        var (ups, rights) = (new double[line.Count], new double[line.Count]);
         for (int i = 0; i < line.Count; i++)
         {
             ups[i] = double.NaN;
@@ -133,7 +137,7 @@ public partial class AirportJourneyProbe
                 var way = l.B - l.A;
                 if (way.Length > 0.1 && d.Length > 0.1 && Math.Abs(SiteGeometry.Dot(way, d)) < 0.8 * way.Length * d.Length) far += 3;
                 if (!double.IsNaN(was)) far += Math.Max(0, Math.Abs(up - was) - 0.5) * 3;
-                if (far < best) (best, ups[i]) = (far, up);
+                if (far < best) (best, ups[i], rights[i]) = (far, up, l.Right);
             }
         }
         // (a junction's middle has no road line: from the one before it to the one after)
@@ -141,10 +145,13 @@ public partial class AirportJourneyProbe
         {
             if (i < ups.Length && double.IsNaN(ups[i])) continue;
             for (int k = had + 1; k < i; k++)
+            {
                 ups[k] = had < 0 ? i < ups.Length ? ups[i] : 0 : i == ups.Length ? ups[had] : ups[had] + (ups[i] - ups[had]) * (k - had) / (i - had);
+                rights[k] = had < 0 ? i < ups.Length ? rights[i] : 0 : i == ups.Length ? rights[had] : rights[had] + (rights[i] - rights[had]) * (k - had) / (i - had);
+            }
             had = i;
         }
-        return ups;
+        return (ups, rights);
     }
 
     private void Face(Vector3 to)
@@ -157,17 +164,50 @@ public partial class AirportJourneyProbe
     {
         var plane = Site.Frame();
         var route = RaceRoute.FromPoints([.. _drive.Select((p, i) => Me!.Origin!.ToWorld(GlobalPos.FromEcef(plane.ToEcef(p.X, _driveUp[i], -p.Y))))], Enumerable.Repeat(3.6f, _drive.Count).ToList(), RoadClass.Road, Me!.Origin!.Frame);
-        if (AutoPilot.For(route, Me) is not { } pilot) return "nobody can drive this car";
-        pilot.MaxSpeed = Fast;
-        Me.RideControls = () => pilot.Drive((float)Me.GetPhysicsProcessDeltaTime(), true, []);
+        // (held: Me is whose camera is current, nobody while a picture is taken from beside the road)
+        var car = Me;
+        if (AutoPilot.For(route, car) is not { } pilot) return "nobody can drive this car";
+        RideInput pedals = default;
+        double[] pace = SignedRoad.Pace(_drive, Fast);
+        int seen = 0;
+        pilot.Log = s => GD.Print($"{Log} {s}; at {car.Global.Geodetic}, pedals {pedals}");
+        double slid = -9;
+        // (what the driver itself is at: where on its line, how far beside it, how high over it, what it would drive, and its way out when stuck)
+        string Driver()
+        {
+            var on = pilot.Route.Line.PointAt(pilot.Arc);
+            var by = Me!.GlobalPosition - on;
+            return F($"the driver: at {pilot.Arc:0} m of its line, {new Vector2(by.X, by.Z).Length():0.0} m beside it and {by.Y:0.0} m over it, would drive {pilot.Profile[pilot.D.Near] * 3.6f:0} km/h, stuck {pilot.D.Stuck:0.0} s, backing {pilot.D.Reversing:0.0} s, lost {pilot.D.Lost:0.0} s, put back {pilot.Resets} times, off the road {pilot.D.Recovering}, pedals {pedals}; {Touches()}");
+        }
+        car.RideControls = () =>
+        {
+            pilot.MaxSpeed = (float)pace[Math.Clamp(pilot.D.Near, 0, pace.Length - 1)];
+            pedals = pilot.Drive((float)car.GetPhysicsProcessDeltaTime(), true, []);
+            // (a slide, twice a second: where, how fast, and what the car touches)
+            if (Mathf.Abs(car.Motion.Slip) > 0.2f && car.Motion.Speed > 4 && GameClock.Now > slid + 0.5 && Me == car)
+            {
+                slid = GameClock.Now;
+                GD.Print(F($"{Log} slides {Mathf.RadToDeg(car.Motion.Slip):0} degrees at {car.Global.Geodetic}, {car.Motion.Speed * 3.6f:0} km/h; {Driver()}"));
+            }
+            return pedals;
+        };
         var first = _road!.Signs.OrderBy(s => KerbPlan.Project(_road.Line, s.OnRoad, out _)).FirstOrDefault();
-        double nearest = double.MaxValue, since = GameClock.Now, left = 0, at = 0;
+        double nearest = double.MaxValue, since = GameClock.Now, left = 0, at = 0, said = 0;
         bool Stands()
         {
             at = SignedRoad.Ahead(_drive, Here, at);
             left = SiteGeometry.Length(_drive) - at;
             if (left < nearest - 1) (nearest, since) = (left, GameClock.Now);
-            return GameClock.Now - since > 12;
+            double stood = GameClock.Now - since;
+            // (a step in the ground of the lane itself, 20 m before the car: what throws a car is there for everybody)
+            for (; seen + 1 < _drive.Count && seen < pilot.D.Near + 10; seen++)
+                if (car.Terrain is { } ground && ground.TryGetSurface(World(_drive[seen]), out float a) && ground.TryGetSurface(World(_drive[seen + 1]), out float b)
+                    && Math.Abs(b - a) > 0.15 * _drive[seen].DistanceTo(_drive[seen + 1]) + 0.1)
+                    GD.Print(F($"{Log} the lane's ground goes {b - a:+0.00;-0.00} m in {_drive[seen].DistanceTo(_drive[seen + 1]):0.0} m at {Site.ToGeo(_drive[seen])}, its road {_driveUp[seen + 1] - _driveUp[seen]:+0.00;-0.00} m"));
+            if (stood < 2) said = 0;
+            if (stood > 4 && stood > said + 10) { said = stood; GD.Print(F($"{Log} no way made for {stood:0} s at {Me!.Global.Geodetic}, {left:0} m to go, {Me.RideSpeed * 3.6f:0} km/h: {Before()}; {Driver()}")); }
+            // (in traffic one waits at a red, or behind who does)
+            return stood > (UnitSport.World.Traffic.Current != null ? 90 : 12);
         }
         await Timed(part, async () =>
         {
@@ -176,16 +216,91 @@ public partial class AirportJourneyProbe
                 await Until(() => Stands() || Flat(World(first.At) - Me.GlobalPosition) < 24, 600);
                 await Look(part, "j1_road_sign");
             }
+            if (_dir != null && CmdArgs.Value("--journeylook")?.Split(',') is [var lat, var lon])
+            {
+                var place = Site.FromGeo(double.Parse(lat, CultureInfo.InvariantCulture), double.Parse(lon, CultureInfo.InvariantCulture));
+                await Until(() => Stands() || left < 14 || Here.DistanceTo(place) < 16, 900);
+                if (Here.DistanceTo(place) < 30)
+                {
+                    _measured = null;
+                    await Picture("j1_the_place", from: (Me.GlobalPosition + Vector3.Up * 2.8f, World(place)));
+                    _frame.Restart();
+                    _measured = part;
+                }
+                since = GameClock.Now;
+            }
+            if (_dir != null)
+            {
+                await Until(() => Stands() || left < 14 || left < 400 && UnderADeck(), 900);
+                if (left >= 14 && UnderADeck()) await Look(part, "j1_under_the_deck");
+                since = GameClock.Now;
+            }
             await Until(() => Stands() || left < 14, 900);
             pilot.Finished = true;
             await Until(() => Me.RideSpeed < 0.6f, 15);
         });
         part.Metres = SiteGeometry.Length(_road.Line) - Math.Max(0, left);
         await Picture(_signedPark ? "j2_car_park" : "j2_kerb");
-        if (left >= 14) return F($"stands at {Me.Global.Geodetic}, {left:0} m before the {(_signedPark ? "car park" : "kerb")}, against {Against()}");
+        if (left >= 14) return F($"stands at {Me.Global.Geodetic}, {left:0} m before the {(_signedPark ? "car park" : "kerb")}, against {Against()}; {Before()}");
         if (pilot.Resets > 0) return $"the car had to be put back on the road {pilot.Resets} times";
         KerbPlan.Project(_road.Line, Here, out double off);
         return off > 8 ? F($"{off:0} m off the road at its end") : null;
+    }
+
+    /// <summary>What the car touches: its body as it last moved and if it went 0.3 m on, and the ground under each wheel, from the body's own foot.</summary>
+    private string Touches()
+    {
+        static string Name(GodotObject? o) => o is Node n ? $"{n.GetParent()?.Name}/{n.Name}" : "?";
+        var (ahead, right, at) = (-Me!.GlobalBasis.Z, Me.GlobalBasis.X, Me.GlobalPosition);
+        var words = new List<string>();
+        for (int i = 0; i < Me.GetSlideCollisionCount(); i++)
+        {
+            var c = Me.GetSlideCollision(i);
+            var p = c.GetPosition() - at;
+            words.Add(F($"{Name(c.GetCollider())} at {p.Dot(ahead):0.0} ahead {p.Dot(right):0.0} right {p.Y:0.0} up, normal up {c.GetNormal().Y:0.00}"));
+        }
+        foreach (float way in (ReadOnlySpan<float>)[0.3f, -0.3f])
+            if (Me.MoveAndCollide(ahead * way + Vector3.Up * 0.05f, testOnly: true) is { } hit)
+            {
+                var p = hit.GetPosition() - at;
+                words.Add(F($"{(way > 0 ? "on" : "back")} it would meet {Name(hit.GetCollider())} after {hit.GetTravel().Length():0.00} m, {p.Dot(ahead):0.0} ahead {p.Dot(right):0.0} right {p.Y:0.0} up, normal up {hit.GetNormal().Y:0.00}"));
+            }
+            else words.Add($"{(way > 0 ? "on" : "back")} is free");
+        foreach (var (name, z, x) in (ReadOnlySpan<(string, float, float)>)[("front left", 1.3f, -0.75f), ("front right", 1.3f, 0.75f), ("rear left", -1.3f, -0.75f), ("rear right", -1.3f, 0.75f)])
+        {
+            var foot = at + ahead * z + right * x;
+            var ray = PhysicsRayQueryParameters3D.Create(foot + Vector3.Up, foot + Vector3.Down * 3);
+            ray.Exclude = [Me.GetRid()];
+            var under = Me.GetWorld3D().DirectSpaceState.IntersectRay(ray);
+            words.Add(under.Count == 0 ? $"{name} nothing under it" : F($"{name} {Name(under["collider"].AsGodotObject())} {((Vector3)under["position"]).Y - foot.Y:0.00}"));
+        }
+        return "touches: " + string.Join("; ", words);
+    }
+
+    /// <summary>What a driver sees before them: the nearest solid thing in the lane, and the traffic round the car (metres ahead, metres to the right, km/h).</summary>
+    private string Before()
+    {
+        var (from, ahead, right) = (Me!.GlobalPosition, -Me.GlobalBasis.Z, Me.GlobalBasis.X);
+        var words = new List<string>();
+        foreach (float up in (ReadOnlySpan<float>)[0.4f, 1.2f])
+        {
+            var ray = PhysicsRayQueryParameters3D.Create(from + Vector3.Up * up, from + Vector3.Up * up + ahead * 40);
+            ray.Exclude = [Me.GetRid()];
+            var hit = Me.GetWorld3D().DirectSpaceState.IntersectRay(ray);
+            if (hit.Count > 0 && hit["collider"].AsGodotObject() is Node n) words.Add(F($"{n.GetParent()?.Name}/{n.Name} {from.DistanceTo((Vector3)hit["position"]):0.0} m ahead at {up} m"));
+        }
+        if (words.Count == 0) words.Add("nothing solid for 40 m ahead");
+        foreach (var c in (UnitSport.World.Traffic.Current?.CarsNear(from, 40) ?? []).OrderBy(c => c.Pos.DistanceSquaredTo(from)).Take(6))
+            words.Add(F($"traffic {(c.Pos - from).Dot(ahead):0} m ahead {(c.Pos - from).Dot(right):0} m right {c.Vel.Length() * 3.6f:0} km/h{(c.Holding ? " waiting" : "")}"));
+        return string.Join("; ", words);
+    }
+
+    private bool UnderADeck()
+    {
+        var from = Me!.GlobalPosition + Vector3.Up * 2.5f;
+        var ray = PhysicsRayQueryParameters3D.Create(from, from + Vector3.Up * 8);
+        ray.Exclude = [Me.GetRid()];
+        return Me.GetWorld3D().DirectSpaceState.IntersectRay(ray).Count > 0;
     }
 
     private async Task AtTheKerb()
