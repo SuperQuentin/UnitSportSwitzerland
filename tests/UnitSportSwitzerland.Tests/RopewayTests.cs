@@ -181,13 +181,15 @@ public class RopewayTests
     }
 
     [Fact]
-    public void Every_known_lift_has_ground_under_it_and_only_cabins_have_halls()
+    public void Every_known_lift_has_ground_under_it_and_no_drag_lift_has_a_hall()
     {
         Assert.InRange(KnownLifts.All.Count, 1200, 2000);
+        // a hall all round the end is the station, though the map has a roof over it too
+        Assert.True(KnownLifts.All.Single(l => l.Name == "Fiesch-Fiescheralp").Closed0);
         foreach (var lift in KnownLifts.All)
         {
             Assert.True(lift is { Ground0: > 150 and < 4000, Ground1: > 150 and < 4000 }, lift.Name);
-            if (lift.Closed0 == true || lift.Closed1 == true) Assert.Contains(lift.Type, new[] { "cable_car", "gondola", "mixed_lift" });
+            if (lift.Closed0 == true || lift.Closed1 == true) Assert.Contains(lift.Type, new[] { "cable_car", "gondola", "mixed_lift", "chair_lift" });
         }
     }
 

@@ -57,6 +57,17 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     /// end 0 to end 1, 1 on the left). Null: both.
     /// </summary>
     public int? Only { get; init; }
+    /// <summary>
+    /// Where the ground or a neighbour's walls leave the usual place of an end's queue no room: which of the other two it has
+    /// (<c>LiftStationPlan</c>), and how long it is, or at the top of a chairlift its exit, m. Null: as usual.
+    /// </summary>
+    public int? Turn0 { get; init; }
+    public int? Turn1 { get; init; }
+    public float? Long0 { get; init; }
+    public float? Long1 { get; init; }
+    /// <summary>The one side of a gondola's station people get on and off at, where a neighbour stands on the other (as <see cref="Only"/>, but each end its own).</summary>
+    public int? Side0 { get; init; }
+    public int? Side1 { get; init; }
 }
 
 /// <summary>

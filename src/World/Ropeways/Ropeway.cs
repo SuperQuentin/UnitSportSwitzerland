@@ -144,6 +144,9 @@ public sealed class RopewayLine
         _room = same ? [info.Room0, info.Room1] : [info.Room1, info.Room0];
         (Island, _profile) = (Shuttle && info.Island == true, null);
         Only = Shuttle && info.Only is 0 or 1 ? same ? info.Only : 1 - info.Only : null;
+        _turn = same ? [info.Turn0 ?? 0, info.Turn1 ?? 0] : [info.Turn1 ?? 0, info.Turn0 ?? 0];
+        _long = same ? [info.Long0, info.Long1] : [info.Long1, info.Long0];
+        _side = same ? [info.Side0, info.Side1] : [1 - info.Side1, 1 - info.Side0];
         _mast = Length < 4 * RopewayCable.MastAt ? new float?[2] : same ? [info.Mast0, info.Mast1] : [info.Mast1, info.Mast0];
         for (int end = 0; end < 2; end++)
             if (ground[end] is { } level) StandOn(end == 1, level);
@@ -187,6 +190,14 @@ public sealed class RopewayLine
     /// <summary>How far past an end people may stand between the tracks of an <see cref="Island"/>, m; null: far enough.</summary>
     public float? Room(bool top) => _room[top ? 1 : 0];
     private float?[] _room = new float?[2];
+    /// <summary>Which place an end's queue has (0 the usual one, <see cref="LiftStationPlan"/>), and its length or the exit's, m; null: as usual.</summary>
+    public int Turn(bool top) => _turn[top ? 1 : 0];
+    private int[] _turn = new int[2];
+    public float? Long(bool top) => _long[top ? 1 : 0];
+    private float?[] _long = new float?[2];
+    /// <summary>The one track people get on and off at an end (0: on the right looking up the line), null: as usual.</summary>
+    public int? Served(bool top) => Shuttle ? Only : Kind == RopewayKind.Gondola ? _side[top ? 1 : 0] : null;
+    private int?[] _side = new int?[2];
     /// <summary>Null for everybody's lift; <c>private</c> or <c>disused</c>.</summary>
     public string? Access { get; private set; }
     /// <summary>
