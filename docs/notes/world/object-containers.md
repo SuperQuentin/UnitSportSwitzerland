@@ -30,7 +30,8 @@ The server-side half of Star Citizen's object container streaming. The client-si
 - **Ownership on logout.** A leaving player's vehicles become the server's where they stand
   (`VehicleManager.ForgetOwner` → `Restore`), instead of vanishing.
 - **Wrecks** are still cleared after 90 s.
-- **Battle royale vehicles** (`br_v*`) and anything with no oid are still cleared as lonely.
+- **Battle royale vehicles** (`br_v*`), an airport's spare vehicle that was driven away (`AirRamp.LeftSpare`) and anything with no oid are
+  still cleared as lonely.
 
 ## The book: exactly once
 

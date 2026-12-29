@@ -48,6 +48,7 @@ public static class LandsideCheck
                 }
             }
             var source = new StandInChunkSource(null!, Stand, leaves.Get);
+            var walks = new List<AccessWalks>();
             foreach (var (p, plan) in known)
             {
                 if (plan!.Doors.All(d => d.Kind != DoorKind.Entrance)) continue;
@@ -61,7 +62,7 @@ public static class LandsideCheck
                 foreach (var s in LandsidePlan.PlacesOf(site, p.Terminal).Where(s => s.Kind != AccessPlaceKind.CarPark && !reach.Leads(s.Kind, s.At)))
                     say($"[landsideplans]        airside, no way from the street: {s.Kind} \"{site.Landside.Stops.First(o => o.Id == s.Id).Name}\" {s.Id}");
                 foreach (var w in made.Walks.Walks)
-                    say($"[landsideplans]        {made.Walks.Places[w.Place].Kind} {made.Walks.Places[w.Place].Label} {made.Walks.Places[w.Place].Id}: {SiteGeometry.Length(made.Walks.Whole(w)):F0} m");
+                    say($"[landsideplans]        {made.Walks.Places[w.Place].Kind} {made.Walks.Places[w.Place].Label}{made.Walks.Places[w.Place].Name} {made.Walks.Places[w.Place].Id}: {SiteGeometry.Length(made.Walks.Whole(w)):F0} m");
                 if (data.CarBays.Count > 0 && made.Walks.OverBays(data.CarBays) is var (inBays, askew))
                 {
                     // through a row from end to end, never along one (a metre or two where a way turns)
@@ -69,9 +70,13 @@ public static class LandsideCheck
                     ok &= clear;
                     say($"[landsideplans] {(clear ? "ok  " : "FAIL")}   {data.CarBays.Count} bays in its car parks, {inBays:F0} m of the ways lead through one, {askew:F0} m of them askew");
                 }
+                walks.Add(made.Walks);
                 foreach (string n in made.Walks.Notes) say($"[landsideplans]      ! {n}");
                 Planned?.Invoke(p, made, data);
             }
+            // (terminals that lead to one station: their posts there are one)
+            var posts = SharedPosts.Of(walks);
+            say($"[landsideplans]        {posts.Count} posts in all, {walks.Sum(w => w.Posts.Count) - posts.Count} of the terminals' own became another's, up to {posts.Max(p => p.Fingers.Count)} fingers on one");
             var signs = AirportRoadSigns.Plan(site, leaves.RoadsOf, s => say($"[landsideplans] {s}"));
             ok &= signs == null || Enumerable.Range(0, signs.Routes.Count).All(i => signs.DriveBySigns(i) == 0);
             for (int g = 1; g < (signs?.Goals.Count ?? 0); g++)

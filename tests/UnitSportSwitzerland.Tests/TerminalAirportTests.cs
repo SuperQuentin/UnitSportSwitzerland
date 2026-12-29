@@ -93,8 +93,8 @@ public class TerminalAirportTests
         // its gates are the schedule's for flights abroad, and most of those get one
         var fac = SiteFacilities.Of(site, null)!.Facilities;
         Assert.All(fac.Gates, g => Assert.Equal(g.Terminal == "M1" ? UnitSport.Airports.Flights.BorderSide.Controlled : null, g.Side));
-        // (the docks of the wide-body stands: the piers and satellites Geneva's own maps have behind the passports)
-        Assert.Equal(["way/1005852124", "way/14363411", "way/26163558"], TerminalPlace.Abroad(PlannedTerminals.Airport("LSGG").Site).Order(StringComparer.Ordinal));
+        // (the dock of the wide-body stands: the east pier Geneva's own maps have behind the passports, not its satellites)
+        Assert.Equal(["way/1005852124"], TerminalPlace.Abroad(PlannedTerminals.Airport("LSGG").Site).Order(StringComparer.Ordinal));
         Assert.Empty(TerminalPlace.Abroad(PlannedTerminals.Airport("CYXU").Site));
     }
 
@@ -110,7 +110,7 @@ public class TerminalAirportTests
         // the cabins to the docks abroad stand past the passports
         foreach (var s in home.Stations)
             Assert.Equal(s.Way.Abroad ? Access.International : Access.Airside, home.Zones[home.Doors[s.Door].From].Access);
-        Assert.Equal(3, home.Stations.Count(s => s.Way.Abroad));
+        Assert.Equal(1, home.Stations.Count(s => s.Way.Abroad));
         Assert.Contains(home.Stations, s => s.Way.To == east && s.Way.Abroad);
         // the terminal of former times has no gate and lies between no docks: nobody is sent there, and it is a building like any other
         Assert.DoesNotContain(home.Stations, s => s.Way.To == old);

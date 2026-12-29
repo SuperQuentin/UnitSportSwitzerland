@@ -91,6 +91,9 @@ public partial class ObjectContainers : Node
     /// <summary>A vehicle whose node name this is lies asleep in a container (a dormant slot's, #499, stays awake meanwhile).</summary>
     public bool IsFiled(string name) => _book.IsFiled(name);
 
+    /// <summary>Whether something sleeps in the container of this place: it comes back once a player is near.</summary>
+    public bool Asleep(GlobalPos at) => _book.HasFile(CellAt(at));
+
     /// <summary>Every name asleep in a container now.</summary>
     public IEnumerable<string> FiledNames => _book.FiledNamesList;
 
@@ -119,7 +122,8 @@ public partial class ObjectContainers : Node
         }
         GD.Print($"[containers] {filed} asleep in {_book.FiledTiles.Count} tiles ({_dir})");
 
-        _vehicles.Keeps = v => v.Oid != 0 && !v.OnRails && !v.Name.ToString().StartsWith(Airports.Traffic.AirTraffic.StairsPrefix, StringComparison.Ordinal) && !v.Name.ToString().StartsWith(BattleRoyale.BrLoot.VehiclePrefix, StringComparison.Ordinal);
+        _vehicles.Keeps = v => v.Oid != 0 && !v.OnRails && !v.Name.ToString().StartsWith(Airports.Traffic.AirTraffic.StairsPrefix, StringComparison.Ordinal) && !v.Name.ToString().StartsWith(BattleRoyale.BrLoot.VehiclePrefix, StringComparison.Ordinal)
+            && !Airports.Ramp.AirRamp.LeftSpare(v.Kind, v.Name) && !AirportStands.IsStands(v.Name);
         _vehicles.Filed = _book.IsFiled;
         _vehicles.Removing = v => Removed(v.Oid, v.Name);
         _items.Keeps = i => i.Oid != 0 && !i.Proxy;

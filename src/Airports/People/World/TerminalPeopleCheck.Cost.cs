@@ -13,13 +13,13 @@ public partial class TerminalPeopleCheck
         /// <summary>What the people of an airport may take of the main thread's own time, ms: a usual frame (the middle one and the 95 %), and any single one.</summary>
         public const double UsualMs = 3, SingleMs = 8;
 
-        private readonly List<(double Wall, double Own, (double Plan, double Select, double Draw) Parts, int Collections, int Frame)> _all = [];
+        private readonly List<(double Wall, double Own, (double Plan, double Select, double Draw) Parts, (double Place, double Pose, double Fill) Drawing, int Collections, int Frame)> _all = [];
         private int _collected = GC.CollectionCount(0);
 
-        public void Add(double wall, double own, (double, double, double) parts)
+        public void Add(double wall, double own, (double, double, double) parts, (double, double, double) drawing = default)
         {
             int now = GC.CollectionCount(0);
-            _all.Add((wall, own, parts, now - _collected, _all.Count));
+            _all.Add((wall, own, parts, drawing, now - _collected, _all.Count));
             _collected = now;
         }
 
@@ -36,7 +36,7 @@ public partial class TerminalPeopleCheck
 
         /// <summary>The slowest frames of either clock, over <paramref name="ms"/>.</summary>
         public IEnumerable<string> Slow(double ms, int most) => _all.Where(a => Math.Max(a.Wall, a.Own) > ms).OrderByDescending(a => Math.Max(a.Wall, a.Own)).Take(most)
-            .Select(a => string.Create(CultureInfo.InvariantCulture, $"frame {a.Frame}: wall {a.Wall:F2} ms, own {a.Own:F2} (plan {a.Parts.Plan:F2}, look {a.Parts.Select:F2}, place {a.Parts.Draw:F2}), {a.Collections} collections"));
+            .Select(a => string.Create(CultureInfo.InvariantCulture, $"frame {a.Frame}: wall {a.Wall:F2} ms, own {a.Own:F2} (plan {a.Parts.Plan:F2}, look {a.Parts.Select:F2}, draw {a.Parts.Draw:F2}: {a.Drawing.Place:F2} place, {a.Drawing.Pose:F2} pose, {a.Drawing.Fill:F2} fill), {a.Collections} collections"));
         public int Over(double ms) => _all.Count(a => a.Wall > ms);
     }
 

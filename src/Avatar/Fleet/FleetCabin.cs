@@ -3,56 +3,9 @@ using UnitSport.Airports.Fleet;
 
 namespace UnitSport.Avatar.Fleet;
 
-/// <summary>
-/// The cabin of a type one can walk into (#2637), laid out from its row: the flight deck's wall ahead of the first door, a galley and a
-/// lavatory by it, the seat rows, the same at the back. The model and the deck one walks on both take it from here.
-/// AUTHORED frame (<see cref="FleetShape"/>). The flight deck is shut: these are the airport's aircraft, nobody flies them.
-/// </summary>
-public sealed class FleetCabin
+/// <summary>The cabin to walk on: its deck, its seats, its crew.</summary>
+public sealed partial class FleetCabin
 {
-    public readonly FleetShape K;
-    public readonly float Floor, Ceiling, Front, Rear, Inner;
-    public readonly float FirstRow, AisleHalf = 0.25f;
-    public readonly int Rows;
-    public const float Pitch = 0.787f, SeatWidth = 0.44f, SeatStep = 0.46f, SeatHeight = 0.45f, BackHeight = 1.15f;
-    /// <summary>Seats across, authored x, from the left window to the right one.</summary>
-    public readonly float[] SeatX;
-    /// <summary>The blocks beside the doors, forward and aft: from, to (stations), what of the aisle side they leave free.</summary>
-    public readonly (float From, float To, int Side)[] Blocks;
-    public const float BlockIn = 0.5f;
-
-    private FleetCabin(FleetShape k)
-    {
-        K = k;
-        var t = k.T;
-        Floor = t.Sill;
-        (Ceiling, Front, Rear) = k.Cabin;
-        float half = t.DoorWidth / 2, firstEnd = 0f, last = 0f, lastFront = float.MaxValue;
-        foreach (var d in t.Doors)
-        {
-            bool aft = d.FromNose > t.Length / 2;
-            if (!aft) firstEnd = Mathf.Max(firstEnd, d.FromNose + half);
-            else (lastFront, last) = (Mathf.Min(lastFront, d.FromNose - half), Mathf.Max(last, d.FromNose + half));
-        }
-        Inner = k.InnerX(0f, Floor + 1f) - 0.02f;
-        FirstRow = k.Z(firstEnd + 1.25f);
-        float end = k.Z(lastFront - 1.0f);
-        Rows = Mathf.FloorToInt((FirstRow - end) / Pitch);
-        var (l, r) = t.Abreast;
-        SeatX = new float[l + r];
-        for (int i = 0; i < l; i++) SeatX[i] = AisleHalf + SeatStep / 2 + (l - 1 - i) * SeatStep;
-        for (int i = 0; i < r; i++) SeatX[l + i] = -(AisleHalf + SeatStep / 2 + i * SeatStep);
-        float f0 = k.Z(firstEnd + 0.95f), f1 = k.Z(firstEnd + 0.1f), a0 = k.Z(lastFront - 0.1f), a1 = k.Z(lastFront - 0.75f);
-        Blocks = [(f0, f1, 1), (f0, f1, -1), (a0, a1, 1), (a0, a1, -1), (Rear + 0.05f, k.Z(last + 0.15f), 1), (Rear + 0.05f, k.Z(last + 0.15f), -1)];
-    }
-
-    /// <summary>Front of a row's cushions.</summary>
-    public float RowZ(int row) => FirstRow - row * Pitch;
-
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, FleetCabin> Made = new();
-    /// <summary>Main thread only.</summary>
-    public static FleetCabin Of(AircraftType t) => Made.TryGetValue(t.Code, out var c) ? c : Made[t.Code] = new FleetCabin(FleetShape.Of(t));
-
     // ---- to walk on ---------------------------------------------------------------------------------------
 
     private const float Wall = 0.1f;
@@ -65,7 +18,7 @@ public sealed class FleetCabin
     public SeatAnchor[] Seats => _seats ??= BuildSeats();
 
     /// <summary>Where one stands for a seat: the aisle beside its row.</summary>
-    public Vector3? StandSpot(int i) => i < 0 || i >= Seats.Length ? null : new Vector3(0f, Floor + 0.05f, i < 2 ? -(Front - 0.5f) : Seats[i].Hip.Z);
+    public Vector3? StandSpot(int i) => i < 0 || i >= Seats.Length ? null : new Vector3(i < 2 ? 0f : -AisleX, Floor + 0.05f, i < 2 ? -(Front - 0.5f) : Seats[i].Hip.Z);
 
     private SeatAnchor[] BuildSeats()
     {
@@ -134,30 +87,32 @@ public sealed class FleetCabin
                 from = rear;
             }
             Along(from, Rear, Floor, Ceiling, Wall, side * wallX);
-            Along(FirstRow + 0.2f, RowZ(Rows - 1) - 0.6f, Ceiling - 0.45f, Ceiling, Inner - BinIn, side * (BinIn + Inner) / 2);
+            Along(FirstRow + 0.2f, RowZ(Rows - 1) - 0.6f, Ceiling - BinHeight, Ceiling, Inner - BinIn, side * (BinIn + Inner) / 2);
         }
         for (int row = 0; row < Rows; row++)
         {
             float z = RowZ(row);
             foreach (int side in new[] { 1, -1 })
             {
-                float x1 = (side > 0 ? SeatX[0] : -SeatX[^1]) + SeatWidth / 2;
-                dk.Box(new Vector3(side * (AisleHalf + x1) / 2, Floor + BackHeight / 2, z - 0.3f), new Vector3(x1 - AisleHalf, BackHeight, 0.55f));
+                float x0 = AisleX + side * AisleHalf, x1 = (side > 0 ? SeatX[0] : SeatX[^1]) + side * SeatWidth / 2;
+                dk.Box(new Vector3((x0 + x1) / 2, Floor + BackHeight / 2, z - 0.3f), new Vector3(Mathf.Abs(x1 - x0), BackHeight, 0.55f));
             }
-            if (row % 2 == 0) { dk.Hold(0.3f, -(z - 0.5f)); dk.Hold(-0.3f, -(z - 0.5f)); }
+            if (row % 2 == 0) { dk.Hold(AisleX + 0.3f, -(z - 0.5f)); dk.Hold(AisleX - 0.3f, -(z - 0.5f)); }
         }
         foreach (var (from, to, side) in Blocks) Along(to, from, Floor, Ceiling, Inner - BlockIn, side * (Inner + BlockIn) / 2);
         return dk.Build(0, new Aabb(new Vector3(-Inner, Floor - 0.3f, Rear), new Vector3(Inner * 2, Ceiling - Floor + 0.3f, Front - Rear)));
     }
-
-    /// <summary>Where the bins begin, from the middle: over the seats, clear of a standing head in the aisle.</summary>
-    public float BinIn => Mathf.Max(0.62f, Inner - 0.9f);
 }
 
 public sealed partial class FleetMeshBuilder
 {
-    private static readonly Color Cream = new(0.88f, 0.87f, 0.83f), WallPaint = new(0.80f, 0.70f, 0.52f), CeilingPaint = new(1.0f, 0.90f, 0.62f), BinPaint = new(0.86f, 0.80f, 0.66f),
-        Carpet = new(0.30f, 0.32f, 0.38f), Upholstery = new(0.30f, 0.37f, 0.50f), UpholsteryDark = new(0.20f, 0.22f, 0.27f);
+    // daylight fills the open cabin: what is over 0.8 here comes out plain white
+    private static readonly Color Cream = new(0.66f, 0.65f, 0.62f), WallPaint = new(0.64f, 0.60f, 0.52f), CeilingPaint = new(0.60f, 0.59f, 0.56f), BinPaint = new(0.70f, 0.69f, 0.66f),
+        BinLine = new(0.36f, 0.36f, 0.37f), Carpet = new(0.27f, 0.28f, 0.33f), Upholstery = new(0.30f, 0.37f, 0.50f), SeatBack = new(0.22f, 0.28f, 0.40f), UpholsteryDark = new(0.12f, 0.13f, 0.17f),
+        HeadCover = new(0.66f, 0.68f, 0.70f), LightStrip = new(1f, 0.97f, 0.88f, 1f - (int)Finish.Lamp / 255f);
+
+    /// <summary>What lies on a face stands out this far: nearer, the two flicker (<c>--zfightcheck</c>).</summary>
+    private const float Proud = 0.014f;
 
     private float CabinFront => _t.Walkable ? FleetCabin.Of(_t).Front : 0f;
 
@@ -181,7 +136,8 @@ public sealed partial class FleetMeshBuilder
             foreach (int sg in new[] { 1, -1 }) Block(m, sg, z - 0.05f, z + 0.05f, 0f, floor, ceiling, WallPaint);
             if (z == c.Front) m.Box(new Vector3(0, floor + 0.95f, z - 0.06f), new Vector3(0.7f, 1.88f, 0.04f), Grey);
         }
-        foreach (int sg in new[] { 1, -1 }) Block(m, sg, c.RowZ(c.Rows - 1) - 0.6f, c.FirstRow + 0.2f, c.BinIn, ceiling - 0.45f, ceiling - 0.012f, BinPaint);
+        foreach (int sg in new[] { 1, -1 }) Block(m, sg, c.RowZ(c.Rows - 1) - 0.6f, c.FirstRow + 0.2f, c.BinIn, ceiling - FleetCabin.BinHeight, ceiling - 0.012f, BinPaint);
+        Bins(m, c);
         foreach (var (from, to, side) in c.Blocks)
         {
             Block(m, side, from, to, FleetCabin.BlockIn, floor, floor + 1.95f, Cream);
@@ -193,19 +149,72 @@ public sealed partial class FleetMeshBuilder
             m.Box(new Vector3(x, floor + 0.86f, wall + way * 0.03f), new Vector3(0.42f, 0.66f, 0.05f), UpholsteryDark);
         }
         var (left, right) = _t.Abreast;
+        float back = FleetCabin.BackHeight - FleetCabin.SeatHeight + 0.05f;
+        var lean = new Basis(Vector3.Right, -0.12f);
         for (int row = 0; row < c.Rows; row++)
         {
             float z = c.RowZ(row);
             foreach (float x in c.SeatX)
             {
-                m.Box(new Vector3(x, floor + FleetCabin.SeatHeight - 0.06f, z - 0.225f), new Vector3(FleetCabin.SeatWidth, 0.12f, 0.45f), Upholstery);
-                m.Box(new Vector3(x, floor + (FleetCabin.SeatHeight - 0.05f + FleetCabin.BackHeight) / 2, z - 0.5f), new Vector3(FleetCabin.SeatWidth, FleetCabin.BackHeight - FleetCabin.SeatHeight + 0.05f, 0.09f),
-                    Upholstery, new Basis(Vector3.Right, -0.12f));
+                m.Box(new Vector3(x, floor + FleetCabin.SeatHeight - 0.06f, z - 0.225f), new Vector3(FleetCabin.SeatWidth - 0.03f, 0.12f, 0.45f), Upholstery);
+                m.Box(At(x, 0f), new Vector3(FleetCabin.SeatWidth - 0.05f, back, 0.09f), SeatBack, lean);
+                // the cover over the head's end, seen from the front, from behind and over the rows
+                m.Box(At(x, back / 2 + Proud - 0.09f), new Vector3(0.27f, 0.18f, 0.09f + Proud * 2), HeadCover, lean);
             }
+            Vector3 At(float x, float up) => new Vector3(x, floor + (FleetCabin.SeatHeight - 0.05f + FleetCabin.BackHeight) / 2, z - 0.5f) + lean * new Vector3(0, up, 0);
             foreach (var (a, b) in new[] { (c.SeatX[0], c.SeatX[left - 1]), (c.SeatX[left], c.SeatX[left + right - 1]) })
+            {
+                // the dark between two backs: one thin board through the whole side
+                m.Box(At((a + b) / 2, -0.06f), new Vector3(a - b + 0.1f, back - 0.12f, 0.03f), UpholsteryDark, lean);
                 m.Box(new Vector3((a + b) / 2, floor + 0.17f, z - 0.225f), new Vector3((a - b + FleetCabin.SeatWidth) * 0.8f, 0.3f, 0.08f), UpholsteryDark);
+            }
         }
     }
+
+    /// <summary>What one sees of the bins from the aisle: their lower edge, a door over every second row, the rows' numbers, and the strip of light beside them.</summary>
+    private static void Bins(MeshScratch m, FleetCabin c)
+    {
+        float rear = c.RowZ(c.Rows - 1) - 0.6f, front = c.FirstRow + 0.2f, low = c.Ceiling - FleetCabin.BinHeight;
+        foreach (int sg in new[] { 1, -1 })
+        {
+            float x = sg * (c.BinIn - Proud);
+            void Mark(float z0, float z1, float y0, float y1) => m.Face([new(x, y0, z0), new(x, y1, z0), new(x, y1, z1), new(x, y0, z1)], new Vector3(-sg, 0, 0), BinLine);
+            Mark(rear, front, low + 0.11f, low + 0.125f);
+            for (int row = 0; row <= c.Rows; row += 2)
+                if (c.RowZ(row) + 0.1f is var z && z > rear + 0.1f) Mark(z - 0.008f, z + 0.008f, low + 0.125f, c.Ceiling - 0.03f);
+            float y = c.Ceiling - Proud, x0 = sg * (c.BinIn - 0.16f), x1 = sg * (c.BinIn - 0.08f);
+            m.Face([new(x0, y, rear), new(x1, y, rear), new(x1, y, front), new(x0, y, front)], Vector3.Down, LightStrip);
+            for (int row = 0; row < c.Rows; row++) Number(row + 1, c.RowZ(row) - 0.3f);
+
+            // seven strokes a figure, one reads them looking at the bins: the first figure is at the left
+            void Number(int n, float middle)
+            {
+                string s = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                const float w = 0.046f, h = 0.034f, t = 0.014f, step = 0.066f;
+                float bottom = low + 0.012f;
+                for (int i = 0; i < s.Length; i++)
+                {
+                    float at = (i - (s.Length - 1) / 2f) * step;
+                    int on = Strokes[s[i] - '0'];
+                    void Stroke(int bit, float a, float b, float y0, float y1)
+                    {
+                        if ((on >> bit & 1) != 0) Mark(middle + sg * (at + a), middle + sg * (at + b), bottom + y0, bottom + y1);
+                    }
+                    for (int k = 0; k < 3; k++) Stroke(k, -w / 2, w / 2, k * h, k * h + t);
+                    for (int k = 0; k < 2; k++)
+                    {
+                        // (with no middle stroke the upper one goes on from the lower)
+                        float from = k * h + (k == 1 && (on & 2) == 0 ? 0 : t);
+                        Stroke(3 + k, -w / 2, -w / 2 + t, from, (k + 1) * h);
+                        Stroke(5 + k, w / 2 - t, w / 2, from, (k + 1) * h);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>The strokes of 0 to 9: bottom, middle, top, left low and high, right low and high.</summary>
+    private static readonly int[] Strokes = [0b1111101, 0b1100000, 0b1001111, 0b1100111, 0b1110010, 0b0110111, 0b0111111, 0b1100100, 0b1111111, 0b1110111];
 
     /// <summary>A prism along z from <paramref name="xIn"/> out to the cabin's wall.</summary>
     private void Block(MeshScratch m, int sg, float z0, float z1, float xIn, float y0, float y1, Color c)

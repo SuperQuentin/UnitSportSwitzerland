@@ -261,6 +261,14 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     public DoorLink? BuiltLink(string door) =>
         _links.TryGetValue(door, out var link) && _built.ContainsKey(link.Plan) ? link : null;
 
+    /// <summary>How far a door has come on its way to an interior, for a tool that waited for one in vain.</summary>
+    public string DoorState(string door) =>
+        !_doors.TryGetValue(door, out var plan) ? "not open: no plan came for it"
+        : !_cache.ContainsKey(plan) ? $"open, plan {plan} not here"
+        : _failed.Contains(plan) ? $"open, building {plan} failed"
+        : !_built.ContainsKey(plan) ? $"open, {plan} not built (only within {BuildRange:F0} m of the camera)"
+        : _links.ContainsKey(door) ? "open and built" : $"open, {plan} built but not linked";
+
     /// <summary>
     /// The free camera stands in <paramref name="plan"/>'s rooms, or back outside (null): the
     /// building then stays built and shown, as for a player inside it. Offline, with no player.
