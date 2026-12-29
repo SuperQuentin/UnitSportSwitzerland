@@ -350,7 +350,7 @@ public sealed partial class FleetMeshBuilder
             part.Tube(At(0.25f, 0.75f), At(length - 0.15f, 0.75f), 0.018f, 0.018f, Metal, 5);
             foreach (float s in new[] { 0.3f, length - 0.2f }) part.Tube(At(s, 0f), At(s, 0.75f), 0.015f, 0.015f, Metal, 5);
         }
-        return WithLeaf(Of("Door0", part, pivot, Basis.Identity), 0, pivot);
+        return WithLeaf(Of("Door0", part, pivot, Basis.Identity), 0);
     }
 
     /// <summary>A small dark slab in the window row, standing 15 mm out of the skin.</summary>

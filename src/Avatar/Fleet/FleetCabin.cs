@@ -179,13 +179,13 @@ public sealed partial class FleetMeshBuilder
         Vector3[] Ring(float at)
         {
             var r = new Vector3[n * 2];
-            for (int j = 0; j < n; j++) (r[j], r[n * 2 - 1 - j]) = (Outer(at, _k.H[_k.DoorFrom + j], sg), _k.In(at, _k.H[_k.DoorFrom + j], sg));
+            for (int j = 0; j < n; j++) (r[j], r[n * 2 - 1 - j]) = (_k.Out(at, _k.H[_k.DoorFrom + j], sg), _k.In(at, _k.H[_k.DoorFrom + j], sg));
             return r;
         }
         var edges = new Color[n * 2];
         for (int j = 0; j < edges.Length; j++) edges[j] = j < n ? RowColour(Mathf.Min(_k.DoorFrom + j, _k.DoorTo)) : Cream;
         part.Loft([Ring(z0), Ring(z1)], edges, _body, band: true);
         DoorWindow(part.P, part.S, z, sg);
-        return WithLeaf(Of($"Door{i}", part, pivot, Basis.Identity), i, pivot);
+        return Of($"Door{i}", part, pivot, Basis.Identity);
     }
 }

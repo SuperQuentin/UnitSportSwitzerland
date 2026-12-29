@@ -11,11 +11,12 @@ namespace UnitSport.Avatar.Fleet;
 /// </summary>
 public sealed partial class FleetShape
 {
-    /// <summary>The nose by the square root of the distance behind its tip (metres of an A320's), as shares of the half width and height.</summary>
+    /// <summary>The nose by the square root of the distance behind its tip (metres of an A320's), as shares of the half width and height. The two
+    /// heights were laid over a photo of an A321 square from the side; the width is by eye.</summary>
     private static readonly float[] NoseD = [0f, 0.1f, 0.3f, 0.6f, 1f, 1.5f, 2f, 2.6f, 3.4f, 4.5f, 6f];
-    private static readonly float[] NoseTop_ = [-0.36f, -0.21f, -0.085f, 0.045f, 0.17f, 0.33f, 0.555f, 0.765f, 0.915f, 0.985f, 1f];
-    private static readonly float[] NoseLow = [-0.36f, -0.50f, -0.605f, -0.70f, -0.79f, -0.86f, -0.905f, -0.945f, -0.975f, -0.995f, -1f];
-    private static readonly float[] NoseWide = [0f, 0.17f, 0.31f, 0.44f, 0.57f, 0.69f, 0.78f, 0.87f, 0.945f, 0.985f, 1f];
+    private static readonly float[] NoseTop_ = [-0.22f, -0.075f, 0.02f, 0.11f, 0.20f, 0.325f, 0.595f, 0.795f, 0.915f, 0.98f, 1f];
+    private static readonly float[] NoseLow = [-0.22f, -0.385f, -0.525f, -0.625f, -0.70f, -0.775f, -0.83f, -0.88f, -0.93f, -0.975f, -1f];
+    private static readonly float[] NoseWide = [0f, 0.19f, 0.34f, 0.48f, 0.61f, 0.72f, 0.81f, 0.885f, 0.95f, 0.987f, 1f];
 
     /// <summary>An A320's nose times this is this type's.</summary>
     public float NoseScale => T.Width / 3.95f;

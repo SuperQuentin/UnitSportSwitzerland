@@ -96,6 +96,8 @@ void fragment() {
             if (d.w > 0.5) {
                 float pane = box(vec2(p.x, y - windows.x), vec2(0.075, 0.11), 0.07);
                 glass = max(glass, inside(pane, w));
+                // the worn plate under the sill
+                dark = max(dark, 0.85 * inside(box(vec2(p.x, y - y01.x + 0.05), vec2(d.z + 0.06, 0.035), 0.03), w));
                 // the handle in its dish
                 groove = max(groove, 0.5 * line(box(vec2(p.x + d.z * 0.5, y - windows.x + 0.42), vec2(0.11, 0.045), 0.02), 0.012, w));
             } else groove = max(groove, 0.5 * line(box(vec2(p.x, y - y01.x - 0.16), vec2(0.09, 0.05), 0.02), 0.012, w));
@@ -124,10 +126,12 @@ void fragment() {
         // the flight deck: six panes with thin posts between them, an A320's places
         if (along < 4.2 * nose.x) {
             vec2 f = vec2(abs(left) / nose.w, (high - nose.y) / nose.z), s = vec2(along / nose.x, f.y);
-            float front = quad(vec2(f.x, f.y), vec2(0.025, 0.205), vec2(0.455, 0.185), vec2(0.40, 0.475), vec2(0.025, 0.50), 0.02);
+            float front = quad(vec2(f.x, f.y), vec2(0.02, 0.275), vec2(0.35, 0.235), vec2(0.215, 0.485), vec2(0.02, 0.51), 0.02);
             front = max(front, s.x - 2.6);
-            float second = quad(vec2(s.x * 0.5, s.y), vec2(0.80, 0.185), vec2(1.27, 0.19), vec2(1.36, 0.465), vec2(1.105, 0.475), 0.02);
-            float third = quad(vec2(s.x * 0.5, s.y), vec2(1.315, 0.19), vec2(1.69, 0.215), vec2(1.60, 0.40), vec2(1.40, 0.462), 0.03);
+            float second = quad(vec2(s.x * 0.5, s.y), vec2(0.75, 0.23), vec2(0.98, 0.225), vec2(1.05, 0.485), vec2(0.945, 0.49), 0.02);
+            float third = quad(vec2(s.x * 0.5, s.y), vec2(1.05, 0.225), vec2(1.225, 0.215), vec2(1.275, 0.485), vec2(1.10, 0.485), 0.03);
+            // its upper corner behind is cut off
+            third = max(third, (s.x * 0.5 - 1.262) * 0.9 + (s.y - 0.41) * 0.5);
             float sd = min(front, min(second, third)) * nose.z;
             float ws = max(max(fwidth(high), wx), 1e-4);
             glass = max(glass, inside(sd, ws));
@@ -179,20 +183,21 @@ void fragment() {
     float grooves = clamp(groove, 0.0, 1.0);
     ALBEDO = paint;
     if (lacquer) {
-        vec3 c = lacquer_albedo(paint, n, VIEW, INV_VIEW_MATRIX);
+        // (an apron's concrete is paler than a road: a white belly stays nearly white)
+        vec3 c = lacquer_albedo_over(paint, n, VIEW, INV_VIEW_MATRIX, 0.6);
         c *= 1.0 - 0.72 * grooves;
-        c = mix(c, vec3(0.66, 0.67, 0.69), bare);
+        c = mix(c, vec3(0.62, 0.63, 0.65), bare);
         c = mix(c, vec3(0.012, 0.014, 0.018), clamp(glass, 0.0, 1.0));
         ALBEDO = mix(c, vec3(0.01), dark);
-        ROUGHNESS = mix(mix(LACQUER_ROUGHNESS, 0.3, bare), 0.06, clamp(glass, 0.0, 1.0));
-        METALLIC = mix(0.0, 0.6, bare) * (1.0 - clamp(glass, 0.0, 1.0));
+        ROUGHNESS = mix(0.3, 0.06, clamp(glass, 0.0, 1.0));
+        METALLIC = mix(0.0, 0.95, bare) * (1.0 - clamp(glass, 0.0, 1.0));
         SPECULAR = 0.5 * (1.0 - dark);
         CLEARCOAT = (1.0 - bare) * (1.0 - clamp(glass, 0.0, 1.0)) * (1.0 - grooves) * (1.0 - dark);
         CLEARCOAT_ROUGHNESS = LACQUER_COAT_ROUGHNESS + 0.03;
         EMISSION = vec3(1.0, 0.74, 0.44) * glow * smoothstep(0.35, 0.9, world_night) * 0.55;
     } else if (v_kind == 4) {
         ROUGHNESS = 0.17;
-        METALLIC = 0.75;   // (all metal, it is black wherever there is little sky to mirror)
+        METALLIC = 1.0;
     } else if (v_kind == 5) {
         ROUGHNESS = 0.4;
         METALLIC = 0.85;

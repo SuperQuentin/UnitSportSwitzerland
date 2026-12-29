@@ -143,7 +143,7 @@ public sealed partial class FleetMeshBuilder
         yield return RealNoseGear();
         if (_t.BellyWheels > 0) yield return RealBellyGear();
         if (_t.Walkable)
-            for (int i = 0; i < _t.Doors.Length; i++) yield return DoorLeaf(i);
+            for (int i = 0; i < _t.Doors.Length; i++) yield return WithLeaf(DoorLeaf(i), i);
         else if (_t.OwnStairs) yield return DoorStairs();
     }
 
@@ -235,15 +235,16 @@ public sealed partial class FleetMeshBuilder
         float half = _t.DoorWidth / 2 - 0.004f;
         float At(int r) => z + half * (2f * r / (rows - 1) - 1f);
         float Turn(int c) => sg * Mathf.Lerp(DoorTop + 0.002f, DoorFoot - 0.002f, c / (cols - 1f));
-        m.Grid(rows, cols, (r, c) => _k.RealOut(At(r), Turn(c)), r => new Vector3(0f, Middle(At(r)), At(r)), _body, Airframe.Hull,
+        // (a little proud of it: the leaf inside has its corners on the skin)
+        m.Grid(rows, cols, (r, c) => _k.RealOut(At(r), Turn(c), 0.009f), r => new Vector3(0f, Middle(At(r)), At(r)), _body, Airframe.Hull,
             (r, c) => HullUv(_k.RealOut(At(r), Turn(c)), Turn(c)), normal: (r, c) => HullNormal(At(r), Turn(c)));
     }
 
     /// <summary>The door made by the other styles' builder gets the skin's outside.</summary>
-    private Piece WithLeaf(Piece door, int i, Vector3 pivot)
+    private Piece WithLeaf(Piece door, int i)
     {
         if (_tier == 0) return door;
-        var m = At(pivot);
+        var m = At(Flip(door.At.Origin));
         RealLeaf(m, i);
         m.AddTo(door.Mesh);
         return door;
@@ -407,6 +408,12 @@ public sealed partial class FleetMeshBuilder
                     var low = _k.RealWing(sg, tip, f * f, -1f);
                     return (top + low) / 2 + (top - low) / 2 * Mathf.Cos(t) + Vector3.Right * (sg * (top - low).Length() * 0.6f * Mathf.Sin(t));
                 }, r => _k.RealWing(sg, tip, 0.4f, 0f), WingPaint, Airframe.Paint);
+            if (!_far)
+            {
+                // the landing light's glass: dark by itself, the lamp (AddLights) shows in front of it when lit
+                float lx = rootX + 0.5f;
+                m.Box(new Vector3(sg * lx, _k.WingY(lx), _k.Le(lx)), new Vector3(0.34f, 0.15f, 0.08f), Dark, Airframe.Glass);
+            }
             // the fairings of what the flaps run on
             float track = 0.105f * _t.RootChord / 7.2f;
             if (!_t.Propellers)
@@ -539,6 +546,17 @@ public sealed partial class FleetMeshBuilder
         else Turn(Steel, Airframe.Bright, (0.05f, 0.855f), (0.025f, 0.862f), (0.008f, 0.88f), (0f, 0.908f), (0.004f, 0.935f), (0.014f, 0.956f), (0.03f, 0.973f), (0.055f, 0.987f));
         if (_far) Turn(_engine, Airframe.Cowl, (0.05f, 0.985f), (0.3f, 1f), (0.6f, 0.94f), (0.8f, 0.76f));
         else Turn(_engine, Airframe.Cowl, (0.055f, 0.987f), (0.10f, 0.997f), (0.18f, 1f), (0.28f, 1f), (0.38f, 0.993f), (0.48f, 0.976f), (0.58f, 0.945f), (0.68f, 0.893f), (0.75f, 0.835f), (0.80f, 0.775f));
+        if (!_far && _t.Mount != EngineMount.Tail)
+        {
+            // the strake on the side of the fuselage, a thin fin
+            Vector3 up = new Vector3(-sg * 0.8f, 0.6f, 0f), flat = new Vector3(0.6f, sg * 0.8f, 0f);
+            Vector3 P(float u, float h) => at + back * (u * l) + up * (h * r);
+            foreach (float s in new[] { 1f, -1f })
+            {
+                var edge = flat * (s * 0.008f);
+                m.Face([P(0.2f, 0.97f) + edge, P(0.3f, 1.13f) + edge, P(0.4f, 1.16f) + edge, P(0.42f, 0.95f) + edge], flat * s, _engine, Airframe.Paint);
+            }
+        }
         // the duct, the fan's back wall
         m.Lathe(at, back, [(0.16f * l, 0.88f * r), (0.09f * l, 0.87f * r), (0.05f * l, 0.855f * r)], Sides, Duct, Airframe.Dark);
         m.Disc(at + back * (0.13f * l), Vector3.Back, 0.9f * r, _far ? 14 : 24, Dark, Airframe.Dark);
