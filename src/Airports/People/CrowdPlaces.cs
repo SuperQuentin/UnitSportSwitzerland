@@ -695,7 +695,7 @@ public sealed class CrowdPlaces
                 for (int i = -6; i <= 6; i++)
                 {
                     var p = f.Out(new Vector2(i * 1.15f + (j & 1) * 0.5f, -2.6f - j * 1.15f));
-                    if (Math.Abs(f.In(p).X) < 1.2f || !Walk.Free(d.Level, p) || line.Slots.Any(s => s.At.DistanceTo(p) < 0.8f) || Plan.ZoneAt(d.Level, p, false) is var at && (at < 0 || !Plan.Zones[at].IsHall)) continue;
+                    if (Math.Abs(f.In(p).X) < 1.2f || !Walk.Free(d.Level, p) || Walk.AtWall(d.Level, p) || line.Slots.Any(s => s.At.DistanceTo(p) < 0.8f) || Plan.ZoneAt(d.Level, p, false) is var at && (at < 0 || !Plan.Zones[at].IsHall)) continue;
                     if (Plan.Anchors.Any(a => a.Kind == AnchorKind.Seat && a.Level == d.Level && a.At.DistanceTo(p) < 4 && new Rect(-a.W / 2, -a.D / 2 - 0.8f, a.W / 2, a.D / 2 + 0.8f).Holds(a.Frame.In(p)))) continue;
                     l.Add(Spot(d.Level, p, f.Yaw + (i % 3 - 1) * 0.8f));
                 }

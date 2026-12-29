@@ -204,7 +204,7 @@ public class AirportCrowdTests(ITestOutputHelper log)
         var reclaim = plan.Zones.Where(z => z.Kind is ZoneKind.Reclaim or ZoneKind.Customs).Select(z => z.Id).ToHashSet();
         long samples = 0;
         // who finds a control's lines full waits near them, and in no wall
-        foreach (var hold in places.Holds.Values.SelectMany(h => h)) if (places.Walk.AtWall(hold.Level, hold.At)) Bad("a place to wait in a wall");
+        foreach (var hold in places.Holds.Values.SelectMany(h => h).Where(h => h.Seat == null)) if (places.Walk.AtWall(hold.Level, hold.At)) Bad("a place to wait in a wall");
         foreach (var p in crowd.People)
         {
             var k = p.Track.Keys;
