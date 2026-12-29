@@ -9,6 +9,8 @@
     Chair, SkiLift → TBar, RopeTow → RopeTow.
   - `Key` is the bottom station's LV95 rounded to a metre, the same on every peer.
   - The service runs on clients and on the server (`Systems.Lifts`, "lifts").
+  - A block loads when it is first asked for, so the first answer is empty. A client's camera asks all the time; on the server
+    `KeepReady` does, each second round who is on foot or on skis. Without it the first `/lift` or seat of a lift was refused.
   - Some gondolas are drawn by TLM as two parallel cables, so they show as two lines (follow-up).
 - **Carriers** (`RopewayMotion`, pure; `RopewayTests`, `LiftMotionTests`): all make the same round trip, an equal time
   apart. Every peer draws the same carrier in the same place; nothing is sent.
