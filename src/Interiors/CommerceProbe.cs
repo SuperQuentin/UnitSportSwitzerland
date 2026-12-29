@@ -125,7 +125,7 @@ public partial class CommerceProbe : Node
         var fitting = new Dictionary<GroundPlan, int>();
         var drawn = new HashSet<GroundPlan>();
         var locks = new Dictionary<DoorLock, int>();
-        int businesses = 0, keptKey = 0;
+        int businesses = 0, keptKey = 0, hidden = 0;
         var reasons = new Dictionary<string, int>();
         foreach (var (w, d) in ShopSizes.Concat(BankSizes))
             foreach (float high in new[] { 4f, 10f })
@@ -152,9 +152,14 @@ public partial class CommerceProbe : Node
                     foreach (int unit in staffDoors.Select(d => d.Unit).Distinct())
                     {
                         businesses++;
-                        if (Loot.LootTables.KeyPlace(l, unit) >= 0) keptKey++;
+                        int place = Loot.LootTables.KeyPlace(l, unit);
+                        if (place >= 0) keptKey++;
+                        if (place >= 0 && Loot.LootTables.StaffItem(l, place) != null) hidden++;
                     }
                     StaffRooms(l, what);
+                    foreach (var door in staffDoors)
+                        Check(InteriorGenerator.LockClear(l, door, InteriorGenerator.LockSide(l, door)),
+                            $"{what}: bare wall beside the staff door of room {door.Room} for its {door.Lock} lock");
                     if (l.GroundPlan == GroundPlan.Corridor)
                     {
                         string why = l.CorridorWhy ?? "no plan without it tried (flats, too few floors' depth)";
@@ -174,13 +179,14 @@ public partial class CommerceProbe : Node
         string Shares(Dictionary<GroundPlan, int> of) => string.Join(", ", of.OrderBy(s => s.Key).Select(s => FormattableString.Invariant($"{s.Key} {s.Value} ({100f * s.Value / of.Values.Sum():F0} %)")));
         GD.Print($"[commerce] info plan shares, deep enough: {Shares(fitting)}");
         GD.Print($"[commerce] info plan shares, all: {Shares(seen)}");
-        GD.Print($"[commerce] info staff doors: {string.Join(", ", locks.Select(s => $"{s.Key} {s.Value}"))}; a piece for the key or card in {keptKey} of {businesses} businesses");
+        GD.Print($"[commerce] info staff doors: {string.Join(", ", locks.Select(s => $"{s.Key} {s.Value}"))}; a place for the key or card in {keptKey} of {businesses} businesses, the item really in it in {hidden}");
         Said(locks.GetValueOrDefault(DoorLock.Card) > 0 && locks.GetValueOrDefault(DoorLock.Key) > 0 && keptKey * 10 >= businesses * 8,
             $"staff doors: both kinds of lock, and a piece for the key or card in most businesses ({keptKey} of {businesses})");
         GD.Print($"[commerce] info why the corridor: {string.Join(", ", reasons.OrderByDescending(r => r.Value).Select(r => $"{r.Key} {r.Value}"))}");
         int corridor = seen.GetValueOrDefault(GroundPlan.Corridor), all = seen.Values.Sum();
         Said(fits > 0 && kept * 3 < fits && corridor * 3 < all && seen.Count == 5,
             $"ground plans: corridor in {corridor} of all {all} and in {kept} of the {fits} that could do without (both under a third); {string.Join(", ", seen.Select(s => $"{s.Key} {s.Value}"))}");
+        Said(_vaults > 0 && _openVaults == 0, $"ground-floor vaults: {_vaults}, without a locked door {_openVaults}");
         SmallestShop();
     }
 
@@ -213,6 +219,8 @@ public partial class CommerceProbe : Node
     /// With every staff door locked (#3301): each stockroom and vault has exactly one leaf with a lock and is not reached
     /// from the street, everything else that was reached still is (the stairs above all), and no street door leads in.
     /// </summary>
+    private int _vaults, _openVaults;
+
     private void StaffRooms(InteriorLayout l, string what)
     {
         var floor = l.Floors[l.Below];
@@ -226,9 +234,10 @@ public partial class CommerceProbe : Node
             int leaves = l.InnerDoors.Count(d => d.Lock != DoorLock.None && d.Floor == l.Below && d.Room == i);
             if (leaves == 0)
             {
-                Check(r.Type != RoomType.Vault, $"{what}: the vault has a staff door");
+                if (r.Type == RoomType.Vault) { _vaults++; _openVaults++; Check(false, $"{what}: the vault has a staff door"); }
                 continue;
             }
+            if (r.Type == RoomType.Vault) _vaults++;
             Check(leaves == 1, $"{what}: one staff door into the {r.Type}, not {leaves}");
             Check(!locked.Contains(i), $"{what}: the {r.Type} is not reached with its staff door locked");
             Check(r.Openings.All(o => o.Kind != OpeningKind.Entry), $"{what}: no street door into the {r.Type}");
@@ -236,7 +245,7 @@ public partial class CommerceProbe : Node
         foreach (int i in all)
             Check(locked.Contains(i) || l.InnerDoors.Any(d => d.Lock != DoorLock.None && d.Floor == l.Below && d.Room == i),
                 $"{what}: the {floor.Rooms[i].Type} (room {i}) is still reached with the staff doors locked");
-        if (l.Floors.Count > 1 && l.GroundPlan != GroundPlan.Corridor)
+        if (l.Floors.Count > 1)
             Check(locked.Contains(0), $"{what}: the stair is reached with the staff doors locked");
     }
 
@@ -276,6 +285,7 @@ public partial class CommerceProbe : Node
                 Check(l.Furniture.Any(p => p.Type == FurnitureType.VaultSafe), $"{what}: a vault safe");
                 Check(Json(l) == Json(InteriorGenerator.Generate(tile, i, null, null)!), $"{what}: the same plan twice");
                 Plan(l, what);
+                StaffRooms(l, what);
                 if (done == 1) Write($"bank-{l.BankStyle}-{w}x{d}", l);
             }
             Said(done > 0, $"banks {w}x{d}: {done} planned");

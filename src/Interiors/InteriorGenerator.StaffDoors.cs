@@ -1,3 +1,4 @@
+using Godot;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Interiors;
@@ -30,7 +31,7 @@ public static partial class InteriorGenerator
                 var from = rooms[o.Other];
                 bool shop = from.Type is RoomType.Shop or RoomType.BankHall;
                 // a commercial building's corridor plan: its stockroom or vault off the corridor
-                if (!shop && !(stock && (l.Kind == BuildingKind.Commercial || l.GroundPlan != GroundPlan.Corridor) && from.Type is not (RoomType.Storage or RoomType.Vault))) continue;
+                if (!shop && !(stock && (staff.Type == RoomType.Vault || l.Kind == BuildingKind.Commercial || l.GroundPlan != GroundPlan.Corridor) && from.Type is not (RoomType.Storage or RoomType.Vault))) continue;
 
                 var lockKind = LockFor(l, rooms, shop ? from : null);
                 int at = l.InnerDoors.FindIndex(d => d.Floor == l.Below && Math.Abs(d.Center - o.Center) < 0.01f && (d.Room == i || d.Room == o.Other));
@@ -41,6 +42,52 @@ public static partial class InteriorGenerator
             }
         }
     }
+
+    /// <summary>
+    /// The side of its doorway a staff door's reader or key plate hangs on: +1 the doorway frame's +X (up x the
+    /// public side's way), -1 the other one, when the first is in a wall, behind furniture or over an opening.
+    /// </summary>
+    public static int LockSide(InteriorLayout l, InnerDoorPlan d) => LockClear(l, d, 1) || !LockClear(l, d, -1) ? 1 : -1;
+
+    /// <summary>Whether that side has bare wall for it.</summary>
+    public static bool LockClear(InteriorLayout l, InnerDoorPlan d, int side)
+    {
+        var rooms = l.Floors[d.Floor].Rooms;
+        var staff = rooms[d.Room];
+        // the doorway's middle on the wall, and the way out of the staff room
+        var (mid, way) = d.Side switch
+        {
+            Side.Front => (new Vector2(d.Center, staff.Z0), new Vector2(0, -1)),
+            Side.Back => (new Vector2(d.Center, staff.Z1), new Vector2(0, 1)),
+            Side.Left => (new Vector2(staff.X0, d.Center), new Vector2(-1, 0)),
+            _ => (new Vector2(staff.X1, d.Center), new Vector2(1, 0)),
+        };
+        var along = new Vector2(way.Y, -way.X) * side;
+        var at = mid + along * (d.Width / 2 + LockOff) + way * 0.07f;
+        // the public room it hangs in, its whole width clear of that room's side walls
+        var room = rooms.FirstOrDefault(r => r != staff && r.Holds(at.X, at.Y));
+        if (room == null) return false;
+        foreach (float end in new[] { -0.05f - WallInset, 0.05f + WallInset })
+        {
+            var p = at + along * end;
+            if (!room.Holds(p.X, p.Y)) return false;
+        }
+        bool acrossX = way.Y != 0;
+        float wall = acrossX ? mid.Y : mid.X, spot = acrossX ? at.X : at.Y;
+        foreach (var o in room.Openings)
+        {
+            if (o.Edge != null || (o.Side is Side.Front or Side.Back) != acrossX) continue;
+            float line = o.Side switch { Side.Front => room.Z0, Side.Back => room.Z1, Side.Left => room.X0, _ => room.X1 };
+            if (Math.Abs(line - wall) < 0.3f && Math.Abs(o.Center - spot) < o.Width / 2 + 0.05f) return false;
+        }
+        var front = at + way * 0.05f;
+        return !l.Furniture.Any(f => f.Floor == d.Floor && f.Lift < 1.17f && f.Lift + f.H > 1.03f
+            && Math.Abs(f.X - front.X) < ((f.Turns & 1) == 0 ? f.W : f.D) / 2 + 0.04f
+            && Math.Abs(f.Z - front.Y) < ((f.Turns & 1) == 0 ? f.D : f.W) / 2 + 0.04f);
+    }
+
+    /// <summary>How far past the doorway's jamb the lock's middle is, m.</summary>
+    public const float LockOff = 0.09f;
 
     private static DoorLock LockFor(InteriorLayout l, List<RoomPlan> rooms, RoomPlan? shop)
     {

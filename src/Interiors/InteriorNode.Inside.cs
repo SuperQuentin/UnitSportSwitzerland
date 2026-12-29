@@ -103,7 +103,7 @@ public partial class InteriorNode
             node.AddChild(leaf);
             leaf.SetSwing(0);
             node._innerLeaves[i] = leaf;
-            if (d.Lock != DoorLock.None) node.AddStaffLock(i, d, doorway);
+            if (d.Lock != DoorLock.None) node.AddStaffLock(i, d, doorway, InteriorGenerator.LockSide(l, d));
         }
     }
 }

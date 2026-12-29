@@ -17,6 +17,7 @@ namespace UnitSport.Interiors;
 /// reader. E with the business's key or card opens them (the door locks again once shut); without it E picks the key
 /// lock with the dial or hacks the reader with the pads, which leaves the door unlocked. From the staff side they
 /// always open.
+/// </para>
 ///
 /// <para>
 /// Controls: E / Y at the door opens or shuts it, or starts the dial on a locked one; in VR, grip
@@ -180,7 +181,8 @@ public partial class InteriorManager
         if (!_cache.TryGetValue(key, out var l) || door < 0 || door >= l.InnerDoors.Count) return;
         var d = l.InnerDoors[door];
         if (d.Lock == DoorLock.None || Online && SpaceOf(sender) != key) return;
-        float distance = 0;
+        // online, somebody the server cannot see is in reach of nothing; offline it is the player at the door
+        float distance = Online ? float.MaxValue : 0;
         bool staffSide = false;
         if (LocalOf(sender, l) is { } at)
         {

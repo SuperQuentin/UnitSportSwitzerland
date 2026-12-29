@@ -48,9 +48,9 @@ public partial class InteriorNode
     }
 
     /// <summary>Hangs a staff door's reader or key plate beside its doorway (<paramref name="doorway"/>: sill, Z to the public side).</summary>
-    private void AddStaffLock(int door, InnerDoorPlan d, Transform3D doorway)
+    private void AddStaffLock(int door, InnerDoorPlan d, Transform3D doorway, int side)
     {
-        var at = new Node3D { Name = $"StaffLock{door}", Transform = doorway * new Transform3D(Basis.Identity, new Vector3(d.Width / 2 + 0.09f, LockHeight, 0.07f)) };
+        var at = new Node3D { Name = $"StaffLock{door}", Transform = doorway * new Transform3D(Basis.Identity, new Vector3(side * (d.Width / 2 + InteriorGenerator.LockOff), LockHeight, 0.07f)) };
         AddChild(at);
         if (BuildLock(at, d.Lock) is { } lamp) _readers[door] = (lamp, false);
     }
