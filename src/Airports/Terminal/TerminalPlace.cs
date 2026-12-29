@@ -204,6 +204,8 @@ public sealed partial class TerminalPlace
 
     /// <summary>What one walks on up there lies this far over the street's own height, metres: <c>ForecourtShape.Over</c>, which the plans' tool is built without.</summary>
     public const float DeckOver = 0.08f;
+    /// <summary>The street's height is asked for every so far along it; farther from its middle one it is another street's, metres.</summary>
+    private const double KerbEvery = 6, OneStreet = 2;
 
     /// <summary>
     /// Its street on a deck, by its height over the ground floor, and what is built up there: the decks of the forecourt that carries it (#3192, #3240) without the houses
@@ -215,9 +217,12 @@ public sealed partial class TerminalPlace
             .OrderByDescending(k => (int)k.Line.Zip(k.Line.Skip(1)).Sum(p => p.First.DistanceTo(p.Second))).ThenBy(k => k.Id, StringComparer.Ordinal).FirstOrDefault();
         if (kerb == null) return ([], []);
         List<Vector2> Ring(IEnumerable<SitePoint> r) => [.. r.Select(P)];
-        float y = (float)Math.Round(kerb.Up + DeckOver - floor, 2);
-        return ([.. kerb.Line.Select(p => new TerminalRim(P(p), y))],
-            [.. site.Landside.Forecourts.Where(c => c.Decks.Any(d => kerb.Line.Any(p => SiteGeometry.Contains(d, p) || SiteGeometry.NearestOnRing(d.Outer, p).Distance < 3))).SelectMany(c => c.Decks.Select(d => new Region(Ring(d.Outer), d.Holes.Concat(c.Houses.Select(h => h.Area.Outer)).Select(h => (IReadOnlyList<Vector2>)Ring(h)))))]);
+        var courts = site.Landside.Forecourts.Where(c => c.Decks.Any(d => kerb.Line.Any(p => SiteGeometry.Contains(d, p) || SiteGeometry.NearestOnRing(d.Outer, p).Distance < 3))).ToList();
+        // as high as the deck is built there: a street is not level (the kerb's own height is its middle one)
+        var level = new Forecourts.Level(courts.SelectMany(c => c.Upper));
+        float Up(SitePoint p) => (float)Math.Round((level.Empty || level.At(p) is var up && Math.Abs(up - kerb.Up) > OneStreet ? kerb.Up : up) + DeckOver - floor, 2);
+        return ([.. LandsideRules.Every(kerb.Line, KerbEvery).Select(p => new TerminalRim(P(p), Up(p)))],
+            [.. courts.SelectMany(c => c.Decks.Select(d => new Region(Ring(d.Outer), d.Holes.Concat(c.Houses.Select(h => h.Area.Outer)).Select(h => (IReadOnlyList<Vector2>)Ring(h)))))]);
     }
 
     /// <summary>The street before a terminal, the lowest and longest where there are several; null for one without.</summary>

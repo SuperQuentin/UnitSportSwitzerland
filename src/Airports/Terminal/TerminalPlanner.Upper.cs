@@ -10,18 +10,25 @@ public static partial class TerminalPlanner
     {
         /// <summary>A deck farther than this from the wall is no way to a door, metres.</summary>
         private const float UpperReach = 45;
-        /// <summary>What a way from the deck to the sill makes up: a sill's height, and this grade over its length.</summary>
-        private const float UpperSill = 0.15f, UpperGrade = 0.05f;
+        /// <summary>The deck may lie this far over the sill, and no more under it than a ramp from the landing makes up before the street (<see cref="TerminalDoor.Rise"/>).</summary>
+        private const float UpperSill = 0.02f, StreetHalf = 3;
         private const int UpperMost = 4;
         /// <summary>The deck lies this far before the door, over its whole width, metres.</summary>
-        private const float UpperLanding = 1.5f;
+        private const float UpperLanding = TerminalDoor.Landing;
+        /// <summary>The deck near the building may rise this far over its middle height and still be one floor's.</summary>
+        private const float UpperUneven = 0.4f;
 
-        /// <summary>The deck's middle height where it is a storey's: a floor whose height nobody mapped is level with the street before it.</summary>
+        /// <summary>
+        /// The deck's height where it is a storey's: a floor whose height nobody mapped is level with the street before it. A street is never quite
+        /// level: with its highest part near the building, so that from every door one goes down to it, and none stands in a hollow.
+        /// </summary>
         private float? Deck()
         {
             if (_in.Upper.Count < 2 || _in.UpperDecks.Count == 0) return null;
             float y = _in.Upper.Select(r => r.Y).Order().ElementAt(_in.Upper.Count / 2);
-            return y is >= 3.5f and <= 9 ? y : null;
+            if (y is < 3.5f or > 9) return null;
+            var walls = new Region(_in.Outline);
+            return _in.Upper.Where(r => r.Y <= y + UpperUneven && walls.EdgeDistance(r.At) < UpperReach).Select(r => r.Y).DefaultIfEmpty(y).Max();
         }
 
         /// <summary>
@@ -32,7 +39,7 @@ public static partial class TerminalPlanner
         {
             if (_in.Upper.Count < 2 || _in.UpperDecks.Count == 0) return;
             var kerb = _in.Upper.Select(r => (At: _mirror ? Flip(_frame.In(r.At)) : _frame.In(r.At), r.Y)).ToList();
-            var found = new List<(int Zone, Vector2 At, Vector2 Out, float Width, float Gap)>();
+            var found = new List<(int Zone, Vector2 At, Vector2 Out, float Width, float Rise)>();
             foreach (var z in _zones.Where(z => z.IsHall && z.Access == Access.Landside && z.Level > 0 && !_doors.Exists(d => d.Kind == DoorKind.Entrance && d.Level == z.Level)).ToList())
                 foreach (var (a, b, o) in Facade(z.Id))
                 {
@@ -44,13 +51,13 @@ public static partial class TerminalPlanner
                     {
                         var p = a + d * (n == 1 ? len / 2 : m + (len - 2 * m) * i / (n - 1));
                         if (Shut(p, o) || !Lies(p, o, d * (wide / 2)) || Before(p, o) is not { } deck) continue;
-                        float gap = Math.Abs(_levels[z.Level].Y - deck.Y);
-                        if (gap <= UpperSill + UpperGrade * deck.Far) found.Add((z.Id, p, o, wide, gap));
+                        float rise = _levels[z.Level].Y - deck.Y;
+                        if (rise >= -UpperSill && UpperLanding + rise / TerminalDoor.Grade <= deck.Far - StreetHalf) found.Add((z.Id, p, o, wide, Math.Max(0, rise)));
                     }
                 }
             if (found.Count == 0) { _notes.Add("a street on a deck before it, and no floor at its height"); return; }
             // one floor has them, the one most of the wall says
-            int level = found.GroupBy(f => _zones[f.Zone].Level).OrderByDescending(g => g.Count()).ThenBy(g => g.Average(f => f.Gap)).First().Key;
+            int level = found.GroupBy(f => _zones[f.Zone].Level).OrderByDescending(g => g.Count()).ThenBy(g => g.Average(f => f.Rise)).First().Key;
             found.RemoveAll(f => _zones[f.Zone].Level != level);
             found.Sort((p, q) => (p.At.X, p.At.Y).CompareTo((q.At.X, q.At.Y)));
             float x0 = found[0].At.X, x1 = found[^1].At.X;
@@ -62,7 +69,7 @@ public static partial class TerminalPlanner
                 var f = found.MinBy(q => Math.Abs(q.At.X - x) + (N.EntranceWidth - q.Width) * 5);
                 if (put.Any(p => p.DistanceTo(f.At) < 9)) continue;
                 put.Add(f.At);
-                _doors.Add(new TerminalDoor(DoorKind.Entrance, level, f.Zone, TerminalDoor.Outside, f.At, f.Out, f.Width, 2.6f, false, $"{TerminalDoor.UpperRef}{put.Count}"));
+                _doors.Add(new TerminalDoor(DoorKind.Entrance, level, f.Zone, TerminalDoor.Outside, f.At, f.Out, f.Width, 2.6f, false, $"{TerminalDoor.UpperRef}{put.Count}") { Rise = MathF.Round(f.Rise, 2) });
                 KeepFree(f.Zone, f.At, -f.Out, f.Width, 5);
             }
 
@@ -73,7 +80,7 @@ public static partial class TerminalPlanner
                 return true;
             }
 
-            // the street straight before a place on the wall, with none of the building between
+            // the street straight before a place on the wall, with none of the building between and the deck all the way
             (float Far, float Y)? Before(Vector2 p, Vector2 way)
             {
                 (float Far, float Y)? best = null;
@@ -83,12 +90,20 @@ public static partial class TerminalPlanner
                     float long2 = a.At.DistanceSquaredTo(b.At), t = long2 < 0.01f ? 0 : Math.Clamp((p - a.At).Dot(b.At - a.At) / long2, 0, 1);
                     var q = a.At.Lerp(b.At, t);
                     float far = p.DistanceTo(q);
-                    if (far > UpperReach || best is { } had && had.Far <= far || (q - p).Dot(way) < 0.7f * far) continue;
+                    if (far > UpperReach || best is { } had && had.Far <= far || (q - p).Dot(way) < 0.7f * far || !Carried(p, q)) continue;
                     best = (far, a.Y + (b.Y - a.Y) * t);
                 }
                 if (best is { } found)
                     for (float s = 1; s < found.Far; s += 1) if (_outline.Contains(p + way * s)) return null;
                 return best;
+            }
+
+            bool Carried(Vector2 from, Vector2 to)
+            {
+                float far = from.DistanceTo(to);
+                for (float s = UpperLanding; s < far - StreetHalf; s += 1)
+                    if (from.Lerp(to, s / far) is var q && _frame.Out(_mirror ? Flip(q) : q) is var at && !_in.UpperDecks.Any(r => r.Contains(at))) return false;
+                return true;
             }
         }
     }

@@ -432,6 +432,22 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.NotEmpty(crowd.Exits);
         Assert.All(crowd.Exits, e => Assert.Equal(0, e.In.Level));
 
+        // from each a ramp down to the deck, over before the street
+        Assert.All(doors, d => Assert.Equal(Math.Max(0, up.Levels[1].Y - (floor - 0.4f)), d.Rise, 0.011f));
+
+        // a street that climbs along the building: the floor is level with its highest part, and no door opens under the deck
+        float Climb(Vector2 q) => floor - 0.3f + 0.3f * (q.X - x0) / (x1 - x0);
+        var climbing = TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, Climb(q)))], UpperDecks = [Deck(x1)] }, out _)!;
+        Assert.NotEmpty(climbing.Doors.Where(d => d.Upper));
+        Assert.All(climbing.Doors.Where(d => d.Upper), d => Assert.InRange(d.Rise, 0, 0.75f));
+        if (p.Input.Uphill == UphillSide.None) Assert.Equal(line.Max(Climb), climbing.Levels[1].Y, 0.06f);
+
+        // a gap in the deck between the wall and the street: no way, no door
+        float side = line.Average(q => q.Y), wall = doors.Average(d => (stand * new Vector3(d.At.X, 0, d.At.Y)).Z), gap = wall + (side - wall) * 0.5f;
+        Region Part(float a, float b) => new([new Vector2(x0, a), new Vector2(x1, a), new Vector2(x1, b), new Vector2(x0, b)]);
+        var split = TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, floor - 0.4f))], UpperDecks = [Part(z0, gap - 2), Part(gap + 2, z1)] }, out _)!;
+        Assert.DoesNotContain(split.Doors, d => d.Upper);
+
         Assert.DoesNotContain(With(floor + 20, end).Doors, d => d.Upper);
         Assert.Equal(plan.Fingerprint(), With(floor - 0.4f).Fingerprint());
     }
@@ -464,7 +480,7 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.Empty(other.Input.UpperDecks);
         }
         var place = places.Single(p => p.Terminal.Id == kerb.Terminal);
-        Assert.Equal(kerb.Line.Count, place.Input.Upper.Count);
+        Assert.True(place.Input.Upper.Count >= kerb.Line.Count);
         Assert.Equal(kerb.Up + ForecourtShape.Over, place.Floor - site.Origin.H + place.Input.Upper[0].Y, 0.3);
         Assert.Equal(ForecourtShape.Over, TerminalPlace.DeckOver);
         var deck = Assert.Single(place.Input.UpperDecks);

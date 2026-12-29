@@ -124,25 +124,31 @@ public static class TerminalGroundCheck
         var shapes = site.Landside.Forecourts.Where(c => c.Decks.Count > 0).Select(c => (Court: c, Shape: Landside.ForecourtLeaves.ShapeOf(site, c))).ToList();
         float floor = plan.Levels[d.Level].Y, was = floor, most = 0, sill = float.NaN;
         string wrong = "";
+        // the nearest place of the street it was made for; its landing and ramp lie on the deck on the way
+        var line = p.Input.Upper.Select(r => plan.Frame.In(r.At)).ToList();
+        var to = Enumerable.Range(1, line.Count - 1).Select(i => Geometry2D.GetClosestPointToSegment(d.At, line[i - 1], line[i])).Where(q => (q - d.At).Dot(d.Out) > 0.7f * q.DistanceTo(d.At)).MinBy(q => q.DistanceSquaredTo(d.At));
+        var way = (to - d.At).Normalized();
         double far = 0;
         for (; far < 60 && wrong.Length == 0; far += 0.5)
         {
             bool street = false;
             foreach (float side in new[] { 0, -d.Width / 2, d.Width / 2 })
             {
-                var at = On(d.At + d.Out * (0.3f + (float)far) + d.Out.Orthogonal() * side);
+                var at = On(d.At + way * (0.3f + (float)far) + way.Orthogonal() * side);
                 if (shapes.FirstOrDefault(s => s.Shape.OnDeck(at)) is not { Shape: { } shape } on) { wrong = FormattableString.Invariant($"no deck {far + 0.3:F1} m before it"); break; }
                 if (shape.Parapets.Any(r => new SitePoint(r.At.X, -r.At.Y).DistanceTo(at) < 0.5)) { wrong = FormattableString.Invariant($"a parapet {far + 0.3:F1} m before it"); break; }
                 float y = (float)(shape.High(at) + Landside.ForecourtShape.Over - (p.Floor - site.Origin.H));
                 if (side != 0) continue;
                 if (far == 0) sill = y - floor;
+                y = Math.Max(y, floor - Math.Max(0, 0.3f + (float)far - TerminalDoor.Landing) * TerminalDoor.Grade);
                 most = Math.Max(most, Math.Abs(y - was));
                 was = y;
                 street = on.Court.Upper.Any(s => s.Near(at) is var n && n.Far < s.Half);
             }
             if (street) break;
         }
-        if (wrong.Length == 0 && most > Step) wrong = "a step";
+        if (wrong.Length == 0 && Math.Abs(sill + d.Rise) > 0.1f) wrong = FormattableString.Invariant($"the plan has it {-d.Rise:F2} m to the sill");
+        if (wrong.Length == 0 && most > 0.06f) wrong = "a step";
         GD.Print(FormattableString.Invariant($"[terminalground] {(wrong.Length == 0 ? "ok  " : "FAIL")} {p.Key} door to the upper street at {d.At.X:F0},{d.At.Y:F0} on level {d.Level}: the deck {sill:F2} m to the sill, {far:F0} m to the street, the steepest half metre {most:F2} m{(wrong.Length == 0 ? "" : ": " + wrong)}"));
         return wrong.Length == 0;
     }
