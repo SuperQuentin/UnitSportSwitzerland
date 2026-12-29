@@ -36,6 +36,7 @@ void fragment() {
     n *= n;
     n = max(1.0 - n * n, 0.0);
     float cone = max(dot(way / d, vec3(0.0, -sin(lamp.z), cos(lamp.z))), lamp.y);
-    float light = n * n / d * (1.0 - (1.0 - cone) / (1.0 - lamp.y)) * max(UV2.x / d, 0.0);
+    // no fall with the distance: ApronFloods.Decay is 0
+    float light = n * n * (1.0 - (1.0 - cone) / (1.0 - lamp.y)) * max(UV2.x / d, 0.0);
     ALBEDO = vec3(0.150, 0.140, 0.124) * lamp_colour * lamp.w * light * world_night * share;
 }

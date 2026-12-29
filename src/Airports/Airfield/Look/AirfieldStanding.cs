@@ -419,9 +419,9 @@ public partial class AirfieldStanding : Node3D
             float share = i < found && FloodsLess < 2 ? Mathf.Clamp((end - _off[i]) / (end * 0.3f), 0, 1) : 0;
             _shares[i] = share > 0 ? new(_near[i], share) : new(-1, 0);
             moved |= _shares[i].X != _were[i].X || Math.Abs(_shares[i].Y - _were[i].Y) > 0.004f;
-            if (i == _floods.Count)
+            if (i >= _floods.Count)
             {
-                if (share <= 0) continue;
+                if (share <= 0) continue;   // nor has any after it
                 var spot = new SpotLight3D
                 {
                     SpotRange = ApronFloods.Range, SpotAngle = ApronFloods.Angle, SpotAttenuation = ApronFloods.Decay, SpotAngleAttenuation = 1, LightColor = ApronFloods.ColourOf(_made.Site), LightSpecular = 0.5f,

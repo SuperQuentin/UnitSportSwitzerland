@@ -14,7 +14,11 @@ public readonly record struct ApronFlood(Transform3D At, float Height, float Roo
 /// </summary>
 public static partial class ApronFloods
 {
-    public const float Range = 110, Angle = 64, Tilt = 0.72f, Energy = 42, Decay = 1;
+    /// <summary>
+    /// A bank of lamps on one mast, each aimed so that the apron is lit evenly from the foot to about four mast heights out: the strongest go
+    /// farthest, so together they do not fall off with the distance (<see cref="Decay"/> 0), only with the angle on the ground and at the range's end.
+    /// </summary>
+    public const float Range = 110, Angle = 70, Tilt = 0.5f, Energy = 2.2f, Decay = 0;
     /// <summary>Before the lamps, so that a mast does not stand in its own light.</summary>
     public static readonly Vector3 Out = new(0, 0, -0.9f);
 
