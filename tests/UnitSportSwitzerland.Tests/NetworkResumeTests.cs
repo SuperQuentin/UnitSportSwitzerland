@@ -83,4 +83,61 @@ public class NetworkResumeTests : IDisposable
         File.SetLastWriteTimeUtc(input, new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc));
         Assert.NotEqual(before, NetworkResume.StampOf(["--cube-network"], [input]));
     }
+
+    /// <summary>A stage's folders, each with one file of a fixed time: raw roads, the OSM folder (also the temp folder), the region.</summary>
+    private (string Raw, string Osm, string Region) Folders()
+    {
+        string osm = Path.Combine(_temp, "temp"), raw = Path.Combine(osm, "raw"), region = Path.Combine(_temp, "region");
+        foreach (var (dir, name) in new[] { (raw, "F0_L9_249_254.cubl"), (osm, "osm_overlay.tsv"), (region, "F0_L9_249_254.cubl") })
+        {
+            Directory.CreateDirectory(dir);
+            var f = Path.Combine(dir, name);
+            File.WriteAllBytes(f, [1]);
+            File.SetLastWriteTimeUtc(f, new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc));
+        }
+        return (raw, osm, region);
+    }
+
+    private static byte[] StampOf((string Raw, string Osm, string Region) d) =>
+        NetworkResume.StampOf(["--cube-network"], NetworkResume.InputsOf(d.Raw, d.Osm, d.Region));
+
+    /// <summary>The kept frames of a run, then whether a run after <paramref name="change"/> on the same folders takes them.</summary>
+    private bool TakenAfter(Action<(string Raw, string Osm, string Region)> change, out int refused)
+    {
+        var d = Folders();
+        new NetworkResume(d.Osm, StampOf(d)).Save(Frame, Sections());
+        change(d);
+        var again = new NetworkResume(d.Osm, StampOf(d));
+        bool taken = again.Load(Frame) != null;
+        refused = again.Refused;
+        return taken;
+    }
+
+    [Fact]
+    public void Kept_frames_are_taken_when_nothing_changed()
+    {
+        // the kept file itself, in the OSM folder's network_resume, is no input
+        Assert.True(TakenAfter(_ => { }, out int refused));
+        Assert.Equal(0, refused);
+    }
+
+    [Fact]
+    public void A_height_bundle_built_again_makes_the_kept_frames_stale()
+    {
+        Assert.False(TakenAfter(d => File.SetLastWriteTimeUtc(Path.Combine(d.Region, "F0_L9_249_254.cubl"),
+            new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc)), out int refused));
+        Assert.Equal(1, refused);
+    }
+
+    [Fact]
+    public void A_file_added_to_the_osm_folder_makes_the_kept_frames_stale()
+    {
+        Assert.False(TakenAfter(d =>
+        {
+            var f = Path.Combine(d.Osm, "tram_stops.tsv");
+            File.WriteAllBytes(f, [2]);
+            File.SetLastWriteTimeUtc(f, new DateTime(2026, 12, 3, 0, 0, 0, DateTimeKind.Utc));
+        }, out int refused));
+        Assert.Equal(1, refused);
+    }
 }

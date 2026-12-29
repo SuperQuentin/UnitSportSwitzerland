@@ -126,11 +126,14 @@ public static class CubeNetworkStage
         // their margins' heights from it meanwhile
         var done = new Dictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
         // a stopped run's finished frames, from its temp folder (#3219): those frames are not worked again, only written
-        var resume = new NetworkResume(temp, NetworkResume.StampOf(args, [rawDir, Beside("osm_overlay.tsv"), Beside("osm_nodes.tsv")]));
+        var resume = new NetworkResume(temp, NetworkResume.StampOf(args, NetworkResume.InputsOf(rawDir, osm, region)));
         foreach (var plan in driver.Frames)
             if (resume.Load(plan.Cell) is { } kept) done[plan.Cell] = kept;
         if (done.Count > 0)
             Console.WriteLine($"  resumed (#3219): {done.Count} of {driver.Frames.Count} frames taken from a stopped run's {Path.Combine(temp, NetworkResume.FolderName)}; their counts are not in the totals below");
+        if (resume.Refused > 0)
+            Console.WriteLine($"  resume (#3219): {resume.Refused} kept frame(s) in {Path.Combine(temp, NetworkResume.FolderName)} not taken: another stamp "
+                + "(the build, the arguments, or a file in the raw roads, the OSM folder or the region changed since; a run stopped while writing the region counts too) or torn; those frames are worked again");
         TileRewriter.LoopWork WorkOf(FramePlan plan)
         {
             var fs = new Stopwatch();

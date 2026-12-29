@@ -12,7 +12,8 @@ namespace UnitSport.Tools.Preprocessor;
 /// the driver's order, from memory or from here alike, so a resumed run writes the same bytes as a whole one.
 /// <para>
 /// A file carries the run's stamp: the preprocessor build (its module id), the stage's arguments, and the newest write time of
-/// the raw roads and the OSM overlay it reads. One with another stamp is stale, never read, and replaced. The folder goes once
+/// every file in the folders the stage reads (<see cref="InputsOf"/>: the raw roads, the OSM folder, the region with its
+/// heights, buildings and JSON files), so a ground or a data file built again since makes every kept frame stale. One with another stamp is stale, never read, and replaced. The folder goes once
 /// every frame is written (<see cref="Clear"/>).
 /// </para>
 /// </summary>
@@ -32,8 +33,20 @@ public sealed class NetworkResume
     }
 
     /// <summary>
+    /// What a <c>--cube-network</c> run reads, as whole folders so that a file a loader opens later is never left out: the raw
+    /// roads, the OSM folder (overlay, nodes, rail, tram stops, SITG signs, street names: everything <c>RegionData</c> finds
+    /// beside the overlay) and the region (its bundles' heights and buildings, <c>places.json</c>, <c>transit_lines.json</c>).
+    /// The stage writes into the region only at the very end, so a run stopped while writing it starts over: the safe side.
+    /// </summary>
+    public static string[] InputsOf(string rawDir, string osm, string region) => [rawDir, osm, region];
+
+    /// <summary>Kept files found but not taken by <see cref="Load"/>: another stamp, or torn.</summary>
+    public int Refused { get; private set; }
+
+    /// <summary>
     /// The stamp of a run: the preprocessor build, the arguments in order, and the newest write time of every file under
-    /// <paramref name="inputs"/> (folders or files; a missing one counts as none).
+    /// <paramref name="inputs"/> (folders or files; a missing one counts as none). Files under a <see cref="FolderName"/>
+    /// folder are not inputs (the OSM folder may be the temp folder that holds it).
     /// </summary>
     public static byte[] StampOf(IReadOnlyList<string> args, IEnumerable<string> inputs)
     {
@@ -44,12 +57,21 @@ public sealed class NetworkResume
         {
             long newest = 0;
             if (Directory.Exists(path))
+            {
                 foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
-                    newest = Math.Max(newest, File.GetLastWriteTimeUtc(f).Ticks);
+                    if (!IsKept(f)) newest = Math.Max(newest, File.GetLastWriteTimeUtc(f).Ticks);
+            }
             else if (File.Exists(path)) newest = File.GetLastWriteTimeUtc(path).Ticks;
             sb.Append(path).Append('=').Append(newest).Append('\n');
         }
         return SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
+    }
+
+    private static bool IsKept(string file)
+    {
+        for (var d = Path.GetDirectoryName(file); !string.IsNullOrEmpty(d); d = Path.GetDirectoryName(d))
+            if (Path.GetFileName(d) == FolderName) return true;
+        return false;
     }
 
     private string PathOf(CubeKey frame) => Path.Combine(_dir, $"F{frame.Face}_L{frame.Level}_{frame.X}_{frame.Y}.sections");
@@ -92,9 +114,9 @@ public sealed class NetworkResume
         try
         {
             using var r = new BinaryReader(File.OpenRead(path));
-            if (r.ReadUInt32() != Magic || r.ReadUInt16() != FormatVersion) return null;
+            if (r.ReadUInt32() != Magic || r.ReadUInt16() != FormatVersion) { Refused++; return null; }
             var stamp = r.ReadBytes(r.ReadInt32());
-            if (!stamp.AsSpan().SequenceEqual(_stamp) || ReadKey(r) != frame) return null;
+            if (!stamp.AsSpan().SequenceEqual(_stamp) || ReadKey(r) != frame) { Refused++; return null; }
             int leaves = r.ReadInt32();
             var sections = new Dictionary<CubeKey, List<LeafSection>>(leaves);
             for (int i = 0; i < leaves; i++)
@@ -110,10 +132,13 @@ public sealed class NetworkResume
                 }
                 sections[leaf] = list;
             }
-            return r.BaseStream.Position == r.BaseStream.Length ? sections : null;
+            if (r.BaseStream.Position == r.BaseStream.Length) return sections;
+            Refused++;
+            return null;
         }
         catch (Exception e) when (e is IOException or EndOfStreamException or InvalidDataException)
         {
+            Refused++;
             return null;
         }
     }
