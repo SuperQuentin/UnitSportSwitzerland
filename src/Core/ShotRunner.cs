@@ -64,8 +64,14 @@ public partial class ShotRunner : Node
         bool Local = false, float? Fov = null, string? Puppet = null, (double E, double N)? Place = null,
         string? Measure = null, string? Hide = null);
 
-    /// <summary>How far from an "i" shot's point its door may be, m.</summary>
-    private const float InsideDoorReach = 50f;
+    /// <summary>How far from an "i" shot's point its door may be, m: a building farther off is never built (<see cref="Interiors.InteriorManager.BuildRange"/>).</summary>
+    private const float InsideDoorReach = Interiors.InteriorManager.BuildRange;
+
+    /// <summary>
+    /// A door this near an "i" shot's point is the one meant, m, whatever its level: only without one is a door farther off
+    /// looked for. The wide search alone takes any door at the point's level before a nearer one a few steps up or down (#3236).
+    /// </summary>
+    private const float InsideDoorNear = 8f;
 
     /// <summary>How long an "i" shot waits for its door and its interior before it fails, s.</summary>
     private const double InsideTimeout = 40;
@@ -851,7 +857,7 @@ public partial class ShotRunner : Node
             if (interiors != null)
             {
                 if (_door != null) GD.PrintErr($"[shot]   took door {_door}: {interiors.DoorState(_door)}");
-                foreach (var (d, away, why) in Interiors.DoorIndex.Candidates(_camera.GlobalPosition, null).Take(6))
+                foreach (var (d, away, why) in Interiors.DoorIndex.Candidates(_camera.GlobalPosition with { Y = GroundHeight?.Invoke(_camera.GlobalPosition) ?? _camera.GlobalPosition.Y }, null).Take(6))
                     GD.PrintErr(string.Create(CultureInfo.InvariantCulture, $"[shot]   door {d.Key} ({d.Kind}) at {away:F1} m: {why ?? "usable"}"));
             }
             _failed = true;
@@ -863,10 +869,11 @@ public partial class ShotRunner : Node
         if (GroundHeight?.Invoke(_camera.GlobalPosition) is not { } ground) return;
         var at = _camera.GlobalPosition with { Y = ground + height };
         _camera.GlobalPosition = at;
-        // the door is looked for at a walker's height: a camera asked high (over an auditorium's back rows,
-        // on a booth upstairs) is over every sill's level band
+        // the door is looked for from a walker's feet, as in play: a camera's own height is over every sill's
+        // level band (DoorIndex.LevelBand), and then a neighbour's door on higher ground wins (#3236)
+        var feet = at with { Y = ground };
         _door = (_shot!.Value.Door is { } named ? interiors.OpenDoorForCamera(named)
-            : interiors.OpenDoorForCamera(at with { Y = ground + Math.Min(height, 1.6f) }, InsideDoorReach)) ?? _door;
+            : interiors.OpenDoorForCamera(feet, InsideDoorNear) ?? interiors.OpenDoorForCamera(feet, InsideDoorReach)) ?? _door;
         if (_door == null || interiors.BuiltLink(_door) is not { } link) return;
 
         // as far behind the doorway as the point stands in front of it, at the height asked above
