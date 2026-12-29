@@ -14,6 +14,8 @@ public static class NoEntrySign
     /// <summary>The plate's middle over the floor.</summary>
     public const float Eye = 1.55f;
     private const float Thick = 0.012f, Radius = 0.185f, Letters = 0.085f;
+    /// <summary>What lies on a plate is this far over it: nearer it would flicker (<c>ZFight</c>).</summary>
+    private const float Lift = 0.009f;
 
     private static readonly Color Plate = InfoMesh.Srgb(0.95f, 0.95f, 0.94f), Edge = InfoMesh.Srgb(0.55f, 0.56f, 0.58f), Red = InfoMesh.Srgb(0.80f, 0.04f, 0.06f), Ink = InfoMesh.Srgb(0.10f, 0.11f, 0.13f);
 
@@ -33,22 +35,36 @@ public static class NoEntrySign
         void Line(string s, float y, float h)
         {
             h *= Math.Min(1, (W - 0.05f) / InfoMesh.Width(s, h));
-            m.Text(f, (W - InfoMesh.Width(s, h)) / 2, y, s, h, Ink, 0.004f);
+            m.Text(f, (W - InfoMesh.Width(s, h)) / 2, y, s, h, Ink, Lift);
         }
     }
 
-    /// <summary>The round sign alone, on a panel's face.</summary>
+    /// <summary>
+    /// The round sign alone, on a panel's face. The bar lies in a gap of the red, in one plane with it: laid one on the other, each a few
+    /// millimetres up, they would flicker from afar.
+    /// </summary>
     public static void Round(InfoMesh m, InfoMesh.Face f, float cx, float cy, float r)
     {
-        const int n = 32;
-        Span<Vector2> round = stackalloc Vector2[n];
-        for (int i = 0; i < n; i++)
+        const int cap = 13, side = 3;
+        const float wide = 0.72f, high = 0.17f;
+        float t = MathF.Asin(high);
+        Vector2 On(float a) => new(cx + MathF.Cos(a) * r, cy + MathF.Sin(a) * r);
+        Vector2 Corner(float x, float y) => new(cx + x * wide * r, cy + y * high * r);
+        Span<Vector2> p = stackalloc Vector2[2 * cap + 1];
+        foreach (int up in new[] { 1, -1 })
         {
-            var (sin, cos) = MathF.SinCos(i * MathF.Tau / n);
-            round[i] = new Vector2(cx + cos * r, cy + sin * r);
+            // over the bar and under it, from the middle of the arc round by the bar's corners, so that no edge meets another's middle
+            float top = up * MathF.PI / 2, half = MathF.PI / 2 - t;
+            for (int i = 0; i < cap; i++) p[i] = On(top + half * i / (cap - 1));
+            (p[cap], p[cap + 1]) = (Corner(-up, up), Corner(up, up));
+            for (int i = 0; i < cap - 1; i++) p[cap + 2 + i] = On(top - half + half * i / (cap - 1));
+            m.Poly(f, Lift, Red, p);
+            // beside it
+            for (int i = 0; i < side; i++) p[i] = On((up > 0 ? 0 : MathF.PI) + t * (2f * i / (side - 1) - 1));
+            (p[side], p[side + 1]) = (Corner(up, up), Corner(up, -up));
+            m.Poly(f, Lift, Red, p[..(side + 2)]);
         }
-        m.Poly(f, 0.004f, Red, round);
-        m.Rect(f, cx - r * 0.72f, cy - r * 0.17f, cx + r * 0.72f, cy + r * 0.17f, 0.008f, Plate);
+        m.Rect(f, cx - r * wide, cy - r * high, cx + r * wide, cy + r * high, Lift, Plate);
     }
 
     [Showcase("Airport", "No entry sign")]
