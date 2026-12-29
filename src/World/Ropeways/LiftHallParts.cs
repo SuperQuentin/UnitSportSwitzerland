@@ -119,12 +119,15 @@ public static class LiftHallParts
             const float frame = 0.07f, proud = -0.02f;
             var colour = o.Kind == LiftOpens.Mouth ? LiftParts.Accent : LiftParts.Dark;
             float wide = o.Kind == LiftOpens.Mouth ? 0.18f : frame;
-            // its frame, through the wall
-            Piece(o.From, o.From + wide, o.Y0, o.Y1, proud, LiftHall.Thick + 0.02f, LiftSurface.Painted, colour, false);
-            Piece(o.To - wide, o.To, o.Y0, o.Y1, proud, LiftHall.Thick + 0.02f, LiftSurface.Painted, colour, false);
-            Piece(o.From + wide, o.To - wide, o.Y1 - wide, o.Y1, proud, LiftHall.Thick + 0.02f, LiftSurface.Painted, colour, false);
+            // its frame, in two halves: the outer face's and the room's
+            foreach (var (d0, d1) in new[] { (proud, Skin), (Skin, LiftHall.Thick + 0.02f) })
+            {
+                Piece(o.From, o.From + wide, o.Y0, o.Y1, d0, d1, LiftSurface.Painted, colour, false);
+                Piece(o.To - wide, o.To, o.Y0, o.Y1, d0, d1, LiftSurface.Painted, colour, false);
+                Piece(o.From + wide, o.To - wide, o.Y1 - wide, o.Y1, d0, d1, LiftSurface.Painted, colour, false);
+                if (o.Kind == LiftOpens.Window) Piece(o.From + wide, o.To - wide, o.Y0, o.Y0 + wide, d0 < 0 ? d0 - 0.03f : d0, d1, LiftSurface.Painted, colour, false);
+            }
             if (o.Kind != LiftOpens.Window) continue;
-            Piece(o.From + wide, o.To - wide, o.Y0, o.Y0 + wide, proud - 0.03f, LiftHall.Thick + 0.02f, LiftSurface.Painted, colour, false);
             Piece(o.From, o.To, o.Y0, o.Y1, 0.10f, 0.13f, LiftSurface.Glass, LiftParts.Pane, true);
             int panes = Math.Max(1, (int)MathF.Round((o.To - o.From) / 1.5f));
             for (int i = 1; i < panes; i++)

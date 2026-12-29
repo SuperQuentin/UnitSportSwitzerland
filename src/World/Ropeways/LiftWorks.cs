@@ -105,6 +105,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         if (service != null) Warm();
         if (solidOnly) return;
         _material = StyleKit.Material(MaterialRole.Ropeway);
+        _ = Inside;
         _rope = StyleKit.Material(MaterialRole.RopewayCable);
         _ = Glass.Value;
     }
@@ -449,10 +450,13 @@ public partial class LiftWorks : Node3D, IOriginContainer
         }
     }
 
+    /// <summary>The one place that says what the inside of a hall is drawn with (its parts' <see cref="LiftFinish"/>): the Ropeway role until a shader lights such rooms (#3350).</summary>
+    private static Material Inside => StyleKit.Material(MaterialRole.Ropeway);
+
     /// <summary>A piece's parts and their meshes.</summary>
     private sealed record Drawn(List<LiftPart> Parts) : IDisposable
     {
-        public ArrayMesh? Mesh, Panes, Detail, Wheel;
+        public ArrayMesh? Mesh, Room, Panes, Detail, Wheel;
 
         /// <summary>Any thread.</summary>
         public static Drawn Of(List<LiftPart> parts, float wheel)
@@ -460,9 +464,10 @@ public partial class LiftWorks : Node3D, IOriginContainer
             static bool Thin(LiftPart p) => p.Surface != LiftSurface.Glass && (p.Shape == LiftShape.Tube ? Math.Max(p.Size.X, p.Size.Z) < 0.045f : p.Size[(int)p.Size.MinAxisIndex()] < 0.06f && p.Surface is LiftSurface.Grating or LiftSurface.Rubber);
             return new Drawn(parts)
             {
-                Mesh = LiftMesh.Build(parts.Where(p => !Thin(p) && p.Surface != LiftSurface.Glass)),
+                Mesh = LiftMesh.Build(parts.Where(p => p.Finish == LiftFinish.None && !Thin(p) && p.Surface != LiftSurface.Glass)),
+                Room = LiftMesh.Build(parts.Where(p => p.Finish != LiftFinish.None)),
                 Panes = LiftMesh.Build(parts.Where(p => p.Surface == LiftSurface.Glass)),
-                Detail = LiftMesh.Build(parts.Where(Thin)),
+                Detail = LiftMesh.Build(parts.Where(p => p.Finish == LiftFinish.None && Thin(p))),
                 Wheel = wheel > 0 ? LiftMesh.Build(LiftStationParts.Wheel(wheel)) : null,
             };
         }
@@ -471,6 +476,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         {
             using var gate = RenderGate.Hold();
             Mesh?.Dispose();
+            Room?.Dispose();
             Panes?.Dispose();
             Detail?.Dispose();
             Wheel?.Dispose();
@@ -485,6 +491,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
     private static IEnumerable<MeshInstance3D> Meshes(Drawn drawn, Material material, float far)
     {
         if (drawn.Mesh is { } mesh) yield return new MeshInstance3D { Name = "Mesh", Mesh = mesh, MaterialOverride = material, VisibilityRangeEnd = far };
+        if (drawn.Room is { } room) yield return new MeshInstance3D { Name = "Inside", Mesh = room, MaterialOverride = Inside, VisibilityRangeEnd = far };
         // panes one sees through near by, and as dark as they are from further off
         if (drawn.Panes is { } panes)
         {

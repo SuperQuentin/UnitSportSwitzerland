@@ -9,8 +9,20 @@ public enum LiftWall : byte { Right, Behind, Left, Line }
 
 public enum LiftOpens : byte { Window, Door, Mouth }
 
-/// <summary>Which face of a hall's room a part is, for a shader that lights a room from a table (#3350); <see cref="None"/>: none of it.</summary>
+/// <summary>Which face of a hall's room a part is; <see cref="None"/>: none of it.</summary>
 public enum LiftRoom : byte { None, Floor, Wall, Ceiling }
+
+/// <summary>
+/// What a face inside a hall is made of, by the numbers of the shader that lights a room from a table (#3350); <see cref="None"/>: it is
+/// outside, or lights itself, or is glass. The Ropeway role does not read it.
+/// </summary>
+public enum LiftFinish : byte { None, Stone, Carpet, Paint, Ceiling, Metal, Frame, Rubber, Plastic, Fabric, Wood, Tile, Concrete, Screen }
+
+/// <summary>What daylight comes into a hall through: its middle, facing into the hall, its half width and half height, and whether there is no glass in it (the carriers' way, a door).</summary>
+public readonly record struct LiftWindow(LiftSpot Middle, float HalfWidth, float HalfHeight, bool Open);
+
+/// <summary>A room in a hall, the control cabin: its middle on its floor, its half sizes, its yaw (0: square to the line), and how high it is inside, m.</summary>
+public readonly record struct LiftHallRoom(LiftSpot Middle, float HalfRight, float HalfUp, float Yaw, float Height);
 
 /// <summary>An opening in a hall's wall: from and to along it (metres up the line on a side wall, to the right on the others), its sill and its head.</summary>
 public readonly record struct LiftOpening(LiftWall Wall, float From, float To, float Y0, float Y1, LiftOpens Kind);
@@ -127,22 +139,19 @@ public sealed class LiftHall
             if (to - from < 0.6f || y1 - y0 < 0.5f || opens.Exists(o => o.Wall == wall && o.From - 0.3f < to && o.To + 0.3f > from && o.Y0 - 0.3f < y1 && o.Y1 + 0.3f > y0)) return;
             opens.Add(new LiftOpening(wall, from, to, y0, y1, LiftOpens.Window));
         }
-        float strip = Ceiling - 0.45f, sill = Floor + 1f, head = Math.Min(sill + 1.9f, strip - 1.5f);
-        foreach (var wall in new[] { LiftWall.Right, LiftWall.Left })
-            for (int i = 0; i < bays; i++)
-            {
-                float a = Frames[i] + ColumnDeep / 2 + 0.35f, b = Frames[i + 1] - ColumnDeep / 2 - 0.35f;
-                Window(wall, a, b, sill, head);
-                Window(wall, a, b, strip - 0.9f, strip);
-            }
-        // behind, glass over the doors and beside them
-        foreach (var o in opens.Where(o => o is { Kind: LiftOpens.Door, Wall: LiftWall.Behind }).ToList()) opens.Add(o with { Y0 = o.Y1 + 0.3f, Y1 = o.Y1 + 1.5f, Kind = LiftOpens.Window });
-        int panes = Math.Max(1, (int)MathF.Round(room.Width / 2.6f));
-        for (int i = 0; i < panes; i++)
+        // (few and long, each costs whatever lights the room by them): one band of glass a wall, between its doors
+        float sill = Floor + 1f, head = Math.Min(sill + 2.2f, Ceiling - 1.2f);
+        void Band(LiftWall wall, float from, float to, float y0, float y1)
         {
-            float a = room.Right0 + room.Width * i / panes + 0.15f, b = room.Right0 + room.Width * (i + 1) / panes - 0.15f;
-            Window(LiftWall.Behind, a, b, Floor + 0.5f, Floor + DoorHigh + 1.5f);
+            foreach (var o in opens.Where(o => o.Wall == wall && o.Kind == LiftOpens.Door).OrderBy(o => o.From).ToList())
+            {
+                Window(wall, from, o.From - 0.4f, y0, y1);
+                from = o.To + 0.4f;
+            }
+            Window(wall, from, to, y0, y1);
         }
+        foreach (var wall in new[] { LiftWall.Right, LiftWall.Left }) Band(wall, room.Up0 + 0.6f, room.Up1 - 0.6f, sill, head);
+        Band(LiftWall.Behind, room.Right0 + 0.6f, room.Right1 - 0.6f, Floor + 0.5f, Floor + DoorHigh + 0.9f);
         // beside the carriers' way out
         foreach (var (a, b) in new[] { (room.Right0 + 0.5f, -line.Side - half - 0.5f), (half + 0.5f, room.Right1 - 0.5f) }) Window(LiftWall.Line, a, b, sill, head);
         Openings = opens;
@@ -153,6 +162,42 @@ public sealed class LiftHall
             for (int k = 0; k < rows; k++)
                 lamps.Add(new LiftSpot(room.Right0 + room.Width * (k + 0.5f) / rows, (Frames[i] + Frames[i + 1]) / 2, Ceiling - 0.05f, 0, 1));
         Lamps = lamps;
+
+        Windows = [.. opens.Select(o =>
+        {
+            var (_, _, face, way) = Of(o.Wall, past);
+            float mid = (o.From + o.To) / 2, y = (o.Y0 + o.Y1) / 2, at = face - way * Thick;
+            var middle = o.Wall is LiftWall.Right or LiftWall.Left ? new LiftSpot(at, mid, y, -way, 0) : new LiftSpot(mid, at, y, 0, -way);
+            return new LiftWindow(middle, (o.To - o.From) / 2, (o.Y1 - o.Y0) / 2, o.Kind != LiftOpens.Window);
+        })];
+        var (right, up) = plan.Booth.Area.Centre;
+        Rooms = [new LiftHallRoom(new LiftSpot(right, up, Floor + 0.06f, 0, 1), plan.Booth.Area.Width / 2, plan.Booth.Area.Depth / 2, 0, plan.Booth.Height)];
+    }
+
+    /// <summary>The openings as what lights the room reads them, in the station's frame, each on the wall's inner face.</summary>
+    public IReadOnlyList<LiftWindow> Windows { get; }
+    /// <summary>The rooms in it: the control cabin.</summary>
+    public IReadOnlyList<LiftHallRoom> Rooms { get; }
+    /// <summary>From the platform to the ceiling, m.</summary>
+    public float Height => Ceiling - Floor;
+
+    /// <summary>What a part of the station is made of as a face of this room; outside the walls' inner skin, glass and lamps: none.</summary>
+    public LiftFinish Finish(in LiftPart part)
+    {
+        if (part.Room != LiftRoom.None) return part.Room switch { LiftRoom.Floor => LiftFinish.Concrete, LiftRoom.Wall => LiftFinish.Paint, _ => LiftFinish.Ceiling };
+        var at = part.Box.GetCenter();
+        if (at.Y > Ceiling || !Area.Grown(-0.2f).Contains(at.X, -at.Z)) return LiftFinish.None;
+        bool frame = !Inside.Contains(at.X, -at.Z);
+        return part.Surface switch
+        {
+            LiftSurface.None or LiftSurface.Glass or LiftSurface.Lamp => LiftFinish.None,
+            LiftSurface.Concrete => LiftFinish.Concrete,
+            LiftSurface.Timber => LiftFinish.Wood,
+            LiftSurface.Rubber or LiftSurface.Belt => LiftFinish.Rubber,
+            LiftSurface.Moulded or LiftSurface.Printed => LiftFinish.Plastic,
+            LiftSurface.Padding => LiftFinish.Fabric,
+            _ => frame ? LiftFinish.Frame : LiftFinish.Metal,
+        };
     }
 
     /// <summary>The carriers' strips of a hall's floor, at the ground's height: from behind their turn out through the wall.</summary>

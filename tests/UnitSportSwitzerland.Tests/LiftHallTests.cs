@@ -109,6 +109,21 @@ public class LiftHallTests
             Assert.True(o.From < o.To && o.Y0 < o.Y1 && o.Y1 < hall.Ceiling + 0.01f, $"{o}");
             Assert.DoesNotContain(hall.Openings, q => q != o && q.Wall == o.Wall && q.From < o.To && q.To > o.From && q.Y0 < o.Y1 && q.Y1 > o.Y0);
         }
+        // what lights the room: each opening on the wall's inner face, looking in; few of them
+        Assert.InRange(hall.Windows.Count, 4, 12);
+        Assert.Equal(hall.Openings.Count(o => o.Kind != LiftOpens.Window), hall.Windows.Count(w => w.Open));
+        foreach (var w in hall.Windows)
+        {
+            var step = w.Middle.Moved(w.Middle.FaceRight * 0.05f, w.Middle.FaceUp * 0.05f);
+            Assert.True(hall.Inside.Contains(step.Right, step.Up) && !hall.Inside.Contains(2 * w.Middle.Right - step.Right, 2 * w.Middle.Up - step.Up), $"{w}");
+        }
+        // nothing of the outside is in the room's mesh, and everything of the room is
+        foreach (var p in parts)
+        {
+            var c = p.Box.GetCenter();
+            if (p.Finish != LiftFinish.None) Assert.True(hall.Area.Grown(-0.1f).Contains(c.X, -c.Z) && c.Y < hall.Ceiling + 0.3f, $"{p}");
+            else if (p.Surface is not (LiftSurface.None or LiftSurface.Glass or LiftSurface.Lamp)) Assert.True(!hall.Inside.Contains(c.X, -c.Z) || c.Y > hall.Ceiling, $"{p}");
+        }
         Assert.NotEmpty(hall.Lamps);
         Assert.All(hall.Lamps, l => Assert.True(hall.Inside.Contains(l.Right, l.Up) && l.Y > plan.Cable + 1f && l.Y < hall.Ceiling));
         Assert.All(new[] { LiftRoom.Floor, LiftRoom.Wall, LiftRoom.Ceiling }, room => Assert.Contains(parts, p => p.Room == room));

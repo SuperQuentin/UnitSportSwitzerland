@@ -30,6 +30,8 @@ public readonly record struct LiftPart(LiftShape Shape, Transform3D At, Vector3 
     public int Panels { get; init; }
     /// <summary>Which face of a hall's room it is (<see cref="LiftHall"/>).</summary>
     public LiftRoom Room { get; init; }
+    /// <summary>What it is as a face inside a hall: such parts are in a mesh of their own.</summary>
+    public LiftFinish Finish { get; init; }
     /// <summary>Which of its axes (0 to 2) its grain or ribs run along, where not its longest.</summary>
     public int? Along { get; init; }
 
