@@ -25,6 +25,7 @@ public partial class AirfieldStanding : Node3D
     private readonly List<Node3D> _sockNodes = [];
     private readonly int[] _barsOff = new int[8];
     private ShaderMaterial? _lights;
+    private readonly List<MeshInstance3D> _realOnly = [];
 
     public AirfieldStanding(AirfieldMeshes made, bool solidOnly)
     {
@@ -81,6 +82,34 @@ public partial class AirfieldStanding : Node3D
         {
             Show(ChunkNode.ToArrayMesh(cell.Data, paint), Transform3D.Identity, cell.Fine ? AirfieldMeshes.FineEnd : AirfieldMeshes.BroadEnd);
             yield return true;
+        }
+
+        // ---- the realistic styles' ground (#3366) ----
+        if (m.Surface is { } surface)
+        {
+            var concrete = StyleKit.Own("res://shaders/real_apron.gdshader");
+            RealTowns.Apply(concrete, StyleKit.Applied == VisualStyle.RealisticLow);
+            foreach (var d in surface.Slabs) { Real(d, concrete, 5000).Name = "Slabs"; yield return true; }
+            var wear = StyleKit.Own("res://shaders/real_apron_wear.gdshader");
+            wear.RenderPriority = -1;
+            foreach (var d in surface.Wear) { Real(d, wear, 2400).Name = "Wear"; yield return true; }
+            MeshInstance3D Real(ApronSheet.Data d, ShaderMaterial of, float end)
+            {
+                using var arrays = new Godot.Collections.Array();
+                arrays.Resize((int)Mesh.ArrayType.Max);
+                arrays[(int)Mesh.ArrayType.Vertex] = d.Vertices;
+                arrays[(int)Mesh.ArrayType.Color] = d.Colors;
+                arrays[(int)Mesh.ArrayType.TexUV] = d.Uvs;
+                arrays[(int)Mesh.ArrayType.TexUV2] = d.Uv2s;
+                arrays[(int)Mesh.ArrayType.Index] = d.Indices;
+                var mesh = new ArrayMesh();
+                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                mesh.SurfaceSetMaterial(0, of);
+                var node = Show(mesh, Transform3D.Identity, end);
+                node.Visible = StyleKit.Realistic;
+                _realOnly.Add(node);
+                return node;
+            }
         }
 
         // ---- lights ----
@@ -218,6 +247,8 @@ public partial class AirfieldStanding : Node3D
     /// <summary>Whoever looks from inside a cab looks out of it: its panes are not drawn.</summary>
     public void Within(Vector3 eye)
     {
+        if (_realOnly.Count > 0 && _realOnly[0].Visible != StyleKit.Realistic)   // the player chose another style
+            foreach (var n in _realOnly) n.Visible = StyleKit.Realistic;
         if (_panes.Count == 0) return;
         int now = CabAt(eye);
         if (now == _within) return;
