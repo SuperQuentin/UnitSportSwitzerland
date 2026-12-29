@@ -659,7 +659,7 @@ public static partial class BuildingFootprint
         // a door's worth of height, for judging a wall and for the odd doors that are no barn gate
         float plainH = Math.Min(doorH, DoorHeightFor(kind));
         bool barn = DoorLeaf.SwingsOut(kind);
-        var roadTarget = roads.Streets.Nearest(center, 60f) ?? roads.Paths.Nearest(center, 40f);
+        var roadTarget = (DenseAim ? roads.Streets.NearestAlong(center, 60f) : roads.Streets.Nearest(center, 60f)) ?? roads.Paths.Nearest(center, 40f);
 
         // ---- the ground in front of a door (#1417) ------------------------------------------
         // One sample in the wall plane buried a door on ground rising in front of it and left a downhill one
@@ -701,6 +701,26 @@ public static partial class BuildingFootprint
             return d;
         }
 
+        // the point of a wall run nearest the register's entrance (the probe's third aim), and the entrance taken
+        static Vector2 On(Vector2 normal, float offset, float s0, float s1, float half, Vector2 q)
+        {
+            var t = new Vector2(-normal.Y, normal.X);
+            float mid = (s0 + s1) / 2, reach = Math.Max(0, (s1 - s0) / 2 - half - 0.15f);
+            return normal * offset + t * Math.Clamp(q.Dot(t), mid - reach, mid + reach);
+        }
+        Vector2? entrance = null;
+        if (RegisterAim?.Invoke(tile, index) is { Count: > 0 } known)
+        {
+            float nearest = RegisterReach;
+            foreach (var f in facets.Values)
+            {
+                var (s0, s1) = f.LongestRun();
+                if (s1 - s0 < 0.9f) continue;
+                foreach (var q in known)
+                    if (On(f.Normal, f.Offset, s0, s1, doorW / 2, q).DistanceTo(q) is var off && off < nearest) (nearest, entrance) = (off, q);
+            }
+        }
+
         var ranked = new List<Cand>();
         foreach (var f in facets.Values)
         {
@@ -711,6 +731,7 @@ public static partial class BuildingFootprint
             float width = barn ? Math.Min(length - 2 * BarnDoorMargin, MaxBarnDoorWidth) : Math.Min(doorW, length - 0.3f);
             var t = new Vector2(-f.Normal.Y, f.Normal.X);
             var xz = f.Normal * f.Offset + t * ((s0 + s1) * 0.5f);
+            if (entrance is { } wanted) xz = On(f.Normal, f.Offset, s0, s1, width / 2, wanted);
             if (Covered(xz)) continue;
 
             float ground = grid != null
@@ -723,7 +744,8 @@ public static partial class BuildingFootprint
             float height = FitUnderEave(doorH, headroom, barn);
 
             float score = Math.Min(length, 12f) * 0.08f;
-            if (roadTarget is { } r)
+            if (entrance is { } door0) score -= xz.DistanceTo(door0) * 1.5f;
+            else if (roadTarget is { } r)
             {
                 var to = r - xz;
                 float dist = to.Length();
@@ -2188,9 +2210,29 @@ public static partial class BuildingFootprint
         }
     }
 
+    /// <summary>For the shop probe only (#3216): the main door aims at the nearest point along a street, not at the street's nearest
+    /// vertex, which stands wherever the data has one (up to 50 m off, and elsewhere on a leaf than on its LV95 tile).</summary>
+    internal static bool DenseAim;
+
+    /// <summary>For the shop probe only (#3216): a building's register entrances in its tile's frame. The main door stands on the wall
+    /// nearest one, as near it as the wall lets it, where one is within <see cref="RegisterReach"/> of a wall.</summary>
+    internal static Func<BuildingTile, int, IReadOnlyList<Vector2>>? RegisterAim;
+    private const float RegisterReach = 5f;
+
     /// <summary>Road vertices hashed into 20 m cells, so a tile's thousand buildings each find their street quickly.</summary>
     private sealed class RoadPoints
     {
+        /// <summary>The nearest point along a street within <paramref name="reach"/>, to <see cref="DenseStep"/>.</summary>
+        public Vector2? NearestAlong(Vector2 at, float reach)
+        {
+            Vector2? best = null;
+            float bestD = reach * reach;
+            foreach (var list in _dense.Values)
+                foreach (var (p, _) in list)
+                    if (p.DistanceSquaredTo(at) is var d && d < bestD) (bestD, best) = (d, p);
+            return best;
+        }
+
         private const float Cell = 20f;
         private readonly Dictionary<(int, int), List<(Vector2 P, RoadClass C)>> _cells = new();
         /// <summary>The same centrelines with a point every <see cref="DenseStep"/> m, for <see cref="NearestStreet"/>: a straight
