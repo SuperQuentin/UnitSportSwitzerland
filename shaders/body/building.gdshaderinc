@@ -946,6 +946,12 @@ vec3 castle_wall(vec3 col, vec2 q, float h, float len, bool level, bool foot, in
     return col;
 }
 
+// A tower's style (OntarioHouses.Tower, #2328): an office slab, a glass tower, an apartment tower, a glass condo. Its
+// facade is drawn to the far stand-in and on it, never faded to a blank wall: a high-rise reads from across the city.
+bool ont_tower(int s) {
+    return s == 9 || s == 10 || s == 15 || s == 16;
+}
+
 #ifndef STANDALONE
 // (a standalone headset or a phone keeps the plain flat windows: the full facade is too big for an Adreno's compiler)
 // --- Ontario's facades (#2226, docs/notes/terrain/ontario-houses.md) ---------------------------
@@ -956,12 +962,6 @@ const vec3 ont_trim = vec3(0.90, 0.90, 0.88);
 
 bool ont_brick_style(int s) {
     return s == 1 || s == 2 || s == 4 || s == 6 || s == 7 || s == 8 || s == 13;
-}
-
-// A tower's style (OntarioHouses.Tower, #2328): an office slab, a glass tower, an apartment tower, a glass condo. Its
-// facade is drawn to the far stand-in and on it, never faded to a blank wall: a high-rise reads from across the city.
-bool ont_tower(int s) {
-    return s == 9 || s == 10 || s == 15 || s == 16;
 }
 
 // A slab or apartment tower in brick rather than concrete (#2328): OntarioHouses' tower brick is warm, linear red 2.8
