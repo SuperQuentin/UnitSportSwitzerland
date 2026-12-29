@@ -99,6 +99,45 @@ public class CabinShapeTests
     }
 
     [Theory]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(8)]
+    [InlineData(10)]
+    [InlineData(15)]
+    [InlineData(28)]
+    public void Gondolas_do_not_touch_on_the_turn(int seats)
+    {
+        var line = Line(RopewayKind.Gondola, seats);
+        var p = line.Profile;
+        var shape = CabinShape.Of(line, 0);
+        // with the ski racks on both ends
+        double halfW = shape.HalfWidth + 0.03, halfL = shape.HalfLength + 0.09;
+        double least = double.MaxValue;
+        foreach (double from in new[] { p.TimeAt(p.Length - 6), p.TimeAt(p.Round - p.Turn - 6) })
+            for (double t = 0; t < (p.Turn + 12) / p.StationSpeed; t += 0.1)
+                least = Math.Min(least, Apart(Pose(from + t), Pose(from + t + p.Interval)));
+        Assert.True(least > 0.05, $"{least:0.00} m between two cabins");
+
+        // the first carrier starts its round at time 0
+        (double E, double N, double FE, double FN) Pose(double phase)
+        {
+            var at = RopewayMotion.Place(line, 0, phase);
+            return (at.E, at.N, at.DirE, at.DirN);
+        }
+        // the widest gap along any side of either: two boxes are apart when one side parts them
+        double Apart((double E, double N, double FE, double FN) a, (double E, double N, double FE, double FN) b)
+        {
+            double gap = double.MinValue;
+            foreach (var (x, y) in new[] { (a.FE, a.FN), (a.FN, -a.FE), (b.FE, b.FN), (b.FN, -b.FE) })
+            {
+                double Reach((double E, double N, double FE, double FN) c) => halfL * Math.Abs(c.FE * x + c.FN * y) + halfW * Math.Abs(c.FN * x - c.FE * y);
+                gap = Math.Max(gap, Math.Abs((b.E - a.E) * x + (b.N - a.N) * y) - Reach(a) - Reach(b));
+            }
+            return gap;
+        }
+    }
+
+    [Theory]
     [InlineData(RopewayKind.Gondola, 12)]
     [InlineData(RopewayKind.CableCar, 15)]
     public void The_doors_stay_open_long_enough_to_walk_in(RopewayKind kind, double least)

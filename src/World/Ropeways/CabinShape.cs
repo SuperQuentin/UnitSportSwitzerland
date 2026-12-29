@@ -65,6 +65,16 @@ public readonly record struct CabinShape(float HalfWidth, float HalfLength, floa
         return new VehicleDeck(0, boxes.ToArray(), new Aabb(new Vector3(-w, -0.1f, -l), new Vector3(2 * w, h + 0.1f, 2 * l)), Poles());
     }
 
+    /// <summary>
+    /// How far behind one another two of these follow without touching, along a rail that turns with this radius, m: on the
+    /// turn their inner corners come together first. With the racks on their ends and a gap.
+    /// </summary>
+    public float Room(float radius)
+    {
+        float half = HalfLength + 0.15f;
+        return MathF.Max(2 * half, 2 * radius * MathF.Atan(half / MathF.Max(0.1f, radius - HalfWidth)));
+    }
+
     /// <summary>What a standing passenger holds, on the floor plan (x, z).</summary>
     public Vector2[] Poles() => Bench > 0 ? [] : [new(-0.8f * DoorSide, -0.95f), new(-0.8f * DoorSide, 0.95f)];
 }
