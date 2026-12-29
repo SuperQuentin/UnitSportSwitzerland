@@ -343,24 +343,6 @@ public static partial class TileRewriter
                         double street = a.Reach * 2;
                         if (na + nf + StreetSpare <= street) a.Reach = Math.Max(a.Reach, street - nf - StreetSpare * 0.5);
                     }
-            // (#3298) a street running on past nodes that only continue it, to a junction at its end, leaves both mouths unbounded
-            // (as above, it is no street between two junction nodes). Only where the two cores as main lays them lie over one
-            // another in plan and stand 10 cm or more apart there does each take at most half of it: what does not collide does
-            // not change (Sarnia Rd x Castlegrove's two Ts, 68 cm apart over 1.6 m). Never inside one merged core or one set of
-            // lights (Southdale Rd W x Wharncliffe Rd S: its member nodes' 11 m streets halved tore the core)
-            if (pass == 0)
-                foreach (var a in plans.SelectMany(p => p.Arms))
-                    if (a.Reach >= 1e9 && a.StreetOn.Count > 0 && byEnd.GetValueOrDefault((a.StreetOn[^1].Link, !a.StreetOn[^1].AtEnd)) is { } f
-                        && planOf0.TryGetValue(a, out var pa) && planOf0.TryGetValue(f, out var pf)
-                        && !ReferenceEquals(pa, pf) && !a.InsideLights && !f.InsideLights
-                        && CoresApart(net, pa, pf) is var (gap, over) && gap >= CoresApartAtMost)
-                    {
-                        double street = AlongLength(net.Links[a.LinkId]) + a.StreetOn.Sum(x => AlongLength(net.Links[x.Link]));
-                        a.Reach = street * 0.5;
-                        var c = net.Links[a.LinkId].Centreline;
-                        var at = a.AtEnd ? c[^1] : c[0];
-                        StreetsShared[((long)Math.Round(at.X * 10), (long)Math.Round(at.Y * 10))] = (street, gap, over);
-                    }
         }
         double? FinalMouth(ArmPlan x) => planOf0.TryGetValue(x, out var px) ? px.Core?.Mouths.FirstOrDefault(m => m.Arm == x.Arm)?.Station : null;
         // 7. each arm's transition from its mouth out (step 4), one for both ends where the street between is too short for two;
@@ -470,14 +452,6 @@ public static partial class TileRewriter
     /// </summary>
     public static IEnumerable<string> MouthHeightReport(int top = 10, string? tsv = null)
     {
-        if (!StreetsShared.IsEmpty)
-        {
-            var sh = StreetsShared.OrderByDescending(kv => kv.Value.Gap).ToList();
-            yield return FormattableString.Invariant(
-                $"    streets shared (#3298): {sh.Count:N0} arms whose street runs on to a junction past nodes that only continue it, held at half of it where the two cores lay over one another 10 cm or more apart");
-            foreach (var kv in sh.Take(top))
-                yield return FormattableString.Invariant($"      {kv.Value.Gap * 100:F0} cm apart over {kv.Value.Over:F1} m2, street {kv.Value.Street:F1} m, at LV95 {kv.Key.E / 10.0:F1},{kv.Key.N / 10.0:F1}");
-        }
         if (MouthsMoved.IsEmpty) yield break;
         var d = MouthsMoved.Select(kv => (kv.Key, Abs: Math.Abs(kv.Value), kv.Value)).OrderByDescending(x => x.Abs).ToList();
         yield return FormattableString.Invariant(
@@ -493,47 +467,6 @@ public static partial class TileRewriter
     /// height shared with the mouth across a short street) less the one its own line gave it before, m. Printed by the network stage, the largest ten with their place.
     /// </summary>
     public static readonly System.Collections.Concurrent.ConcurrentDictionary<(long E, long N), double> MouthsMoved = new();
-
-    /// <summary>Each arm held at half its street because its core and the far one lay over one another apart in height (#3298), by
-    /// where the arm leaves its node (LV95, decimetres): the street's length (m), the largest gap (m) and the overlap (m2).</summary>
-    public static readonly System.Collections.Concurrent.ConcurrentDictionary<(long E, long N), (double Street, double Gap, double Over)> StreetsShared = new();
-
-    /// <summary>How far apart in height two cores may lie where they overlap in plan before their street is shared (#3298), m.</summary>
-    private const double CoresApartAtMost = 0.10;
-
-    /// <summary>
-    /// Two pass-0 cores against one another (#3298): the largest height gap where their outlines overlap in plan (m) and how much
-    /// overlaps (m2), on a 0.5 m grid, each surface as main lifts it (its mouths on their own arm's line). (0, 0) where they do not overlap.
-    /// </summary>
-    private static (double Gap, double Over) CoresApart(RoadNetwork net, JunctionPlan pa, JunctionPlan pf)
-    {
-        var ca = pa.Core!; var cf = pf.Core!;
-        if (ca.Outline.Count < 3 || cf.Outline.Count < 3) return (0, 0);
-        double x0 = Math.Max(ca.Outline.Min(p => p.X), cf.Outline.Min(p => p.X)), x1 = Math.Min(ca.Outline.Max(p => p.X), cf.Outline.Max(p => p.X));
-        double y0 = Math.Max(ca.Outline.Min(p => p.Y), cf.Outline.Min(p => p.Y)), y1 = Math.Min(ca.Outline.Max(p => p.Y), cf.Outline.Max(p => p.Y));
-        if (x0 >= x1 || y0 >= y1) return (0, 0);
-        var ha = Anchors(pa); var hf = Anchors(pf);
-        double gap = 0; int n = 0;
-        const double step = 0.5;
-        for (double x = x0 + step * 0.5; x < x1; x += step)
-            for (double y = y0 + step * 0.5; y < y1; y += step)
-            {
-                var q = new Vec2(x, y);
-                if (!Inside(ca.Outline, q) || !Inside(cf.Outline, q)) continue;
-                n++;
-                gap = Math.Max(gap, Math.Abs(CorePlanner.HeightAt(ha, q) - CorePlanner.HeightAt(hf, q)));
-            }
-        return (gap, n * step * step);
-
-        List<(Vec2 Left, Vec2 Right, double Height)> Anchors(JunctionPlan jp) => jp.Core!.Mouths.Select(m =>
-        {
-            var mid = (m.Left + m.Right) * 0.5;
-            double h = net.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source s ? s.SampleHeight(mid) : 0;
-            return (m.Left, m.Right, h);
-        }).ToList();
-    }
-
-    private static double AlongLength(RoadLink link) => link.Alignment is { IsEmpty: false } al ? al.Length : PolylineLength(link.Centreline);
 
     /// <summary>
     /// A core mouth's height (#3298): the street's original line where the mouth stands. A mouth can stand past its arm's own
