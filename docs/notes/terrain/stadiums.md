@@ -82,6 +82,10 @@ sweep), `StadiumCheck` (`--stadiumcheck`). Plan and later phases (stage, lights,
 - `Graded` levels the leaf's vertices (`StadiumLeaves.Grade`) for the drawn ground, the collision and the buildings' plan
   grid. **A lattice triangle reaches 1.8 m past its corner**: vertices outside the paving's edge are held down too, else
   grass comes up through it (it did at 23 of 26 bowls, up to 0.34 m at kybunpark).
+- **The forecourt follows the ground along the facade** and only a real step is cut, down into the higher side, at 0.28
+  a metre (`AlongSlope`); an opening alone raises it. Never even it halfway between high and low: that sent kybunpark's
+  flat paving up the wall. Past its edge the ground eases up 1 in 3 (`Ease`), else a gate stands in a trench.
+  `--stadiumground` fails on a wavy side, paving over the ground and a trench; it judges straight sides, not corners.
 - `StadiumClip.CutRoads` takes streets and paths out of the facade outline as a leaf's roads are read
   (`EarthLeaves.DressRoads`), so ground, traffic and plan see the same. Segment indices stay: others name them.
 - `StadiumPitch` draws the pitch's lines; the goals stand whenever no stage does (`ConcertDirector.SyncGoals`).

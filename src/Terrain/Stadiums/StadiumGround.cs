@@ -101,8 +101,8 @@ public sealed class StadiumGround
     private const float EaseEasy = 25f, EaseSteep = 35f, Bank = 1f, Rounding = 1.5f;
     /// <summary>The steepest the forecourt goes from one opening's height to the next's: steeper, and a door stays shut.</summary>
     private const float MostBetween = 0.3f;
-    /// <summary>The steepest the forecourt goes along the facade.</summary>
-    private const float AlongSlope = 0.2f;
+    /// <summary>The steepest the forecourt is cut down along the facade: under 1 in 3, so that no metre of it reads as a step.</summary>
+    public const float AlongSlope = 0.28f;
     private const float RingStep = 0.25f;
     /// <summary>Passes that even the ring's width out over some 3 m.</summary>
     private const int SmoothPasses = 200;
@@ -258,26 +258,33 @@ public sealed class StadiumGround
                 pinHi[i] = pinHo[i] = true;
             }
         }
-        Even(_hi, pinHi, AlongSlope * _ds);
-        Even(_ho, pinHo, AlongSlope * _ds);
-        // (evened apart, the outer edge may stand too high over the inner one again)
+        // how far apart the samples lie at the facade: round a corner much farther than on the seating front
+        var apart = new float[k];
+        for (int i = 0; i < k; i++) apart[i] = Facade(i).DistanceTo(Facade(i - 1));
+        Even(_hi, pinHi, apart);
         for (int i = 0; i < k; i++)
             if (!pinHo[i]) _ho[i] = Math.Min(_ho[i], _hi[i] + _w[i] * Ease);
-        // and that without a step, where the width changes beside a building
-        for (int i = 0; i < 4 * k; i++)
+        Even(_ho, pinHo, apart);
+        // (cut apart, the outer edge may stand too high over the inner one again)
+        for (int i = 0; i < k; i++)
+            if (!pinHo[i]) _ho[i] = Math.Min(_ho[i], _hi[i] + _w[i] * Ease);
+
+        Vector2 Facade(int i)
         {
-            int at = i < 2 * k ? i % k : k - 1 - i % k, was = (at + (i < 2 * k ? k - 1 : 1)) % k;
-            if (!pinHo[at]) _ho[at] = Math.Min(_ho[at], _ho[was] + AlongSlope * _ds);
+            var (p, nn) = At(i * _ds);
+            return p + nn * Blend(shape.Depths, nn);
         }
     }
 
     /// <summary>
-    /// No step along the ring: each sample halfway between the highest curve under the values and the lowest one over them
-    /// that change by <paramref name="most"/> a sample at most, the pinned ones kept and neighbours meeting them.
+    /// Takes the real steps out of the ring, and nothing else: where the forecourt changes by no more than AlongSlope it keeps
+    /// the ground it follows. A steeper step is cut down into the higher side, never filled up against the facade; only an
+    /// opening (a pinned sample) raises it.
     /// </summary>
-    private static void Even(float[] v, bool[] pinned, float most)
+    private static void Even(float[] v, bool[] pinned, float[] apart)
     {
         int k = v.Length;
+        // the lowest curve over (or highest under) a set of samples that changes by AlongSlope at most
         float[] Sweep(Func<int, float> from, bool down)
         {
             var r = new float[k];
@@ -287,20 +294,16 @@ public sealed class StadiumGround
                 for (int j = 0; j < k; j++)
                 {
                     int i = pass < 2 ? j : k - 1 - j, was = (i + (pass < 2 ? k - 1 : 1)) % k;
+                    float most = AlongSlope * apart[pass < 2 ? i : was];
                     r[i] = down ? Math.Min(r[i], r[was] + most) : Math.Max(r[i], r[was] - most);
                 }
             return r;
         }
         var under = Sweep(i => v[i], true);
-        var over = Sweep(i => v[i], false);
         var top = Sweep(i => pinned[i] ? v[i] : float.PositiveInfinity, true);
         var bottom = Sweep(i => pinned[i] ? v[i] : float.NegativeInfinity, false);
         for (int i = 0; i < k; i++)
-        {
-            if (pinned[i]) continue;
-            float mid = (under[i] + over[i]) / 2;
-            v[i] = bottom[i] <= top[i] ? Math.Clamp(mid, bottom[i], top[i]) : (bottom[i] + top[i]) / 2;
-        }
+            if (!pinned[i]) v[i] = bottom[i] <= top[i] ? Math.Clamp(under[i], bottom[i], top[i]) : (bottom[i] + top[i]) / 2;
         // two openings too close for their heights: an even slope from one to the other
         for (int pass = 0; pass < 400; pass++)
             for (int i = 0; i < k; i++)
@@ -629,7 +632,7 @@ public sealed class StadiumGround
         }
         // under the strip and past it, on its own slope (carried on past its edge): the ground meets the paving's edge in one
         // line, not in a saw
-        if (w >= Cell && d > depth + Math.Min(Cell, w - 0.3f)) return Math.Min(y, Strip(s, d - depth) - (d > depth + w ? 0.12f : 0.15f));
+        if (w >= Cell && d > depth + Math.Min(Cell, w - 0.3f)) return Math.Min(y, Strip(s, d - depth) - (d > depth + w ? 0.22f : 0.24f));
         // the lowest the strip is anywhere a triangle from here can reach, out to its edge past it
         float surface = float.MaxValue;
         for (float along = -Reach; along <= Reach + 0.01f; along += Reach / 4)
@@ -656,7 +659,7 @@ public sealed class StadiumGround
     private float Strip(float s, float t)
     {
         float least = float.MaxValue;
-        for (float along = -Cell / 2; along <= Cell / 2 + 0.01f; along += Cell / 2)
+        for (float along = -Reach; along <= Reach + 0.01f; along += Reach / 4)
         {
             float there = Ring(_w, s + along), hi = Ring(_hi, s + along), ho = Ring(_ho, s + along);
             least = Math.Min(least, there < Cell ? Math.Max(ho - 0.5f, Math.Min(hi, ho))

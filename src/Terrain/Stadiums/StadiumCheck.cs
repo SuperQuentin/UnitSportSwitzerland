@@ -394,7 +394,8 @@ public static class StadiumCheck
             {
                 var p = a + along * ((k + 0.5f) / steps);
                 float w = plan.Width(p);
-                float inner = plan.Apron(p + n * 0.05f, 0), outer = plan.Apron(p + n * w, 1);
+                // (both edges of one station: out along a chord's normal is another station's edge)
+                float inner = plan.Apron(p + n * 0.05f, 0), outer = plan.Apron(p + n * 0.05f, 1);
                 if (last is { } was && Math.Max(Math.Abs(inner - was.In), Math.Abs(outer - was.Out)) > 0.35f)
                     jumps.Add(At(p) + FormattableString.Invariant($" by {Math.Max(Math.Abs(inner - was.In), Math.Abs(outer - was.Out)):F2}"));
                 last = (inner, outer);
@@ -417,6 +418,83 @@ public static class StadiumCheck
         Count("a step in the forecourt", jumps);
         Count("forecourt too steep", steep);
         Count("ground standing over the forecourt's edge", lips);
+
+        // 8. a straight side's paving is as straight as the ground and its openings ask. What they ask is the ground itself,
+        // cut down at 0.28 towards lower ground near by (a real step): the paving rises and falls no more than that (by
+        // 1 m over a whole side), and stands over the ground (by 0.35 m) only on the way to an opening (0.28 down from it)
+        var wavy = new List<string>();
+        var high = new List<string>();
+        var near = new List<(Vector2 P, float S, float In, float Out)>();
+        float round = 0;
+        for (int i = 0; i < outline.Length; i++)
+        {
+            Vector2 a = outline[i], b = outline[(i + 1) % outline.Length], along = b - a;
+            var n = new Vector2(along.Y, -along.X).Normalized();
+            int steps = (int)MathF.Ceiling(along.Length());
+            for (int k = 0; k < steps; k++)
+            {
+                var p = a + along * ((k + 0.5f) / steps);
+                if (near.Count > 0) round += near[^1].P.DistanceTo(p);
+                near.Add((p, round, Facade(p, plan.Raw(p + n * 0.5f)), plan.Raw(p + n * plan.Width(p))));
+            }
+        }
+        round += near[^1].P.DistanceTo(near[0].P);
+        // how far a station of the facade is from another, the way round
+        float Way(float from, float to)
+        {
+            float d = Math.Abs(from - to);
+            return Math.Min(d, round - d);
+        }
+        // (at the facade the paving stays at the concourse's level where the ground is within 1.5 m of it)
+        float Facade(Vector2 p, float ground)
+        {
+            float level = plan.LevelAt(p), from = ground - level;
+            return level + from * Mathf.SmoothStep(0.5f, 1.5f, Math.Abs(from));
+        }
+        for (int side = 0; side < 4; side++)
+        {
+            var (centre, tan, n, half) = plan.Straight(side);
+            float depth = plan.Of.Depths[side];
+            var held = plan.Gates.Where(g => g.Side == side && g.Access is not (StadiumGround.Access.Closed or StadiumGround.Access.Raised))
+                .Select(g => (From: -plan.Of.GateWidth / 2, To: plan.Of.GateWidth / 2, Y: g.Access == StadiumGround.Access.Level ? g.Level : g.Outer))
+                .Concat(plan.Doors.Where(d => d.Side == side && d.Access != StadiumGround.Access.Closed)
+                    .Select(d => (d.From, d.To, Y: d.Access == StadiumGround.Access.Level ? d.Level : d.Outer))).ToList();
+            foreach (float t in (float[])[0f, 1f])
+            {
+                float paved = 0, asked = 0, was = 0, wasAsked = 0, over = 0;
+                Vector2 worst = default;
+                int steps = (int)(2 * half);
+                for (int k = 0; k <= steps; k++)
+                {
+                    float x = -half + 2 * half * k / steps;
+                    var p = centre + tan * x + n * depth;
+                    float at = near.MinBy(o => o.P.DistanceSquaredTo(p)).S;
+                    float w = plan.Width(p), y = plan.Apron(p + n * 0.05f, t), raw1 = plan.Raw(p + n * (t == 0 ? 0.5f : w));
+                    float most = raw1, cut = near.Min(o => (t == 0 ? o.In : o.Out) + Way(at, o.S) * StadiumGround.AlongSlope);
+                    // (the outer edge no higher over the facade's foot than 1 in 3 across the strip)
+                    if (t > 0) cut = Math.Min(cut, near.Min(o => o.In + Way(at, o.S) * StadiumGround.AlongSlope) + w * StadiumGround.Ease);
+                    if (t == 0) most = raw1 = Facade(p, raw1);
+                    float ask = Math.Min(raw1, cut);
+                    foreach (var o in held)
+                    {
+                        float past = Math.Max(0f, Math.Max(o.From - 0.5f - x, x - o.To - 0.5f));
+                        if (past == 0) ask = o.Y;
+                        most = Math.Max(most, o.Y - StadiumGround.AlongSlope * past);
+                    }
+                    // (a stair's or a ramp's foot stands on the ground at the facade, its landing with it)
+                    if (plan.Gates.Any(g => g.Side == side && g.Access == StadiumGround.Access.Raised && plan.Extent(g) is var (lo, to) && x > lo - 1.5f && x < to + 1.5f))
+                        most = Math.Max(most, plan.Raw(p + n * 0.5f) + 0.04f);
+                    if (k > 0) { paved += Math.Abs(y - was); asked += Math.Abs(ask - wasAsked); }
+                    (was, wasAsked) = (y, ask);
+                    if (y - most > over) (over, worst) = (y - most, p);
+                }
+                string edge = t == 0 ? "inner" : "outer";
+                if (paved > asked + 1f) wavy.Add($"side {side} {edge} " + FormattableString.Invariant($"{paved:F1} m for {asked:F1}"));
+                if (over > 0.35f) high.Add($"side {side} {edge} " + FormattableString.Invariant($"{over:F1} m at {At(worst)}"));
+            }
+        }
+        Count("a wavy forecourt", wavy);
+        Count("forecourt over the ground", high);
 
         // 2. the concourse floor collided, the ground under it
         var holes = new List<string>();

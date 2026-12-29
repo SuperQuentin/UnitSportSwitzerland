@@ -155,10 +155,21 @@ public class StadiumGroundTests
             Assert.InRange(Surface(d + 1) - Surface(d), -0.3f, StadiumGround.Ease + 0.25f);
         Assert.Equal(5f, Surface(30), 2);
         for (float u = -30; u < 30; u += 1)
-            Assert.InRange(plan.Apron(new Vector2(u + 1, 98), 1) - plan.Apron(new Vector2(u, 98), 1), -0.25f, 0.25f);
+            Assert.InRange(plan.Apron(new Vector2(u + 1, 98), 1) - plan.Apron(new Vector2(u, 98), 1), -StadiumGround.Ease, StadiumGround.Ease);
         // a road keeps its ground
         var road = new StadiumGround(Bowl() with { Gates = [1] }, Bank, p => Math.Abs(p.X - 82) - 2);
         Assert.Equal(5f, road.Graded(new Vector2(82, 0), 5f));
+    }
+
+    [Fact]
+    public void A_drop_round_a_corner_does_not_bend_the_flat_side_beside_it()
+    {
+        // the ground 8 m lower west of a step that lies well round the corner
+        var plan = new StadiumGround(Bowl(), uv => uv.X < -60 ? -8 : 0);
+        for (float u = -30; u <= 30; u += 2)
+            Assert.InRange(plan.Apron(new Vector2(u, 90.05f), 0), -0.05f, 0.05f);
+        for (float v = -50; v <= 50; v += 2)
+            Assert.InRange(plan.Apron(new Vector2(-70.05f, v), 0), -8.05f, -7.95f);
     }
 
     [Fact]
