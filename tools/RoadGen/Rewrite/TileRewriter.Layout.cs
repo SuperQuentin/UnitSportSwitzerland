@@ -483,7 +483,7 @@ public static partial class TileRewriter
         Source best = own;
         double bestOff = Off(own, mid);
         string stop = "";
-        if (bestOff > PastOwnLine && !Off3298("nowalk"))
+        if (bestOff > PastOwnLine)
         {
             // the street on from the arm's far end, through nodes that only continue it, as far as the mouth can reach
             var at = link; int node = link.StartNode == jp.Node ? link.EndNode : link.StartNode;
@@ -536,15 +536,6 @@ public static partial class TileRewriter
 
     /// <summary>How far a mouth may stand off its arm's own line before the street beyond is asked (#3298), m.</summary>
     private const double PastOwnLine = 1.0;
-
-    /// <summary>
-    /// A diagnostic switch (#3298): UNITSPORT_3298 lists the parts to leave out (noreach, nowalk), to tell which one a
-    /// difference against main comes from. Unset in every real build.
-    /// </summary>
-    private static bool Off3298(string part) => Switches3298.Contains(part);
-
-    private static readonly HashSet<string> Switches3298 =
-        (Environment.GetEnvironmentVariable("UNITSPORT_3298") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
 
     /// <summary>
     /// A junction whose transition cannot be written (#2934): today's cap written by the planner, every arm on its street's own
@@ -797,7 +788,6 @@ public static partial class TileRewriter
         // half the street where a junction stands at its other end (a link under InternalLink too: its two cores stay apart where
         // both fit, the user, Oct 15); on past a node that is no junction of car roads (an end may only be the block's edge)
         if (junction) return length * 0.5;
-        if (Off3298("noreach")) return double.MaxValue;
         // (#3298) the street on through nodes that only continue it, to the junction at its end: half of all of it. A link of
         // 3.4 m to such a node left Sarnia Rd x Castlegrove's two Ts unbounded towards each other, their cores 1.6 m over one another
         var at = link;
