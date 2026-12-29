@@ -240,4 +240,22 @@ public class RopewayTests
         var leaving = RopewayMotion.Carrier(line, cabin, 17 + wait + 0.5);
         Assert.True(leaving.Up && leaving.S < 10);
     }
+
+    [Fact]
+    public void A_mast_out_of_the_station_holds_the_lowered_cable_up()
+    {
+        RopewayLine Line(float? mast)
+        {
+            var line = new RopewayLine(RopewayKind.Chair, [0, 0, 0], [0, 300, 600], [1008, 1040, 1080]);
+            line.Apply(new RopewayInfo(0, 0, 0, 600, "chair_lift", 0, 4, true, "") { Ground0 = 1000, Ground1 = 1070, Mast0 = mast });
+            return line;
+        }
+        var (plain, held) = (Line(null), Line(1011));
+        Assert.Equal(plain.Key, held.Key);
+        Assert.Equal(1000 + held.StationCable, held.Rail(0), 3);
+        Assert.Equal(1011, held.At(RopewayCable.MastAt).Alt, 2);
+        Assert.True(held.Rail(24) > plain.Rail(24) + 1);
+        Assert.Equal(plain.At(400).Alt, held.At(400).Alt, 3);   // past the next support nothing changes
+        Assert.Equal((0.0, 0.0), (held.E[0], held.N[0]));
+    }
 }

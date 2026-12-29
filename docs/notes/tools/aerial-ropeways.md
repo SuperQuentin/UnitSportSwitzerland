@@ -18,6 +18,10 @@
     (`Offenes Gebaeude`), at least 8 m long and 6-7 m wide. Everything else is open, chairs always.
   - **Ground** = the highest of nine heights of swisstopo's profile service under the platform. The cache file makes a second
     run ask for nothing.
-  - **The cable ends too high**: 5-8 m above the ground (median), at the drive or the roof. The game lowers its ends to what the
-    carriers need (`RopewayLine.StandOn`).
+  - **The cable ends too high**: it is drawn to the drive or the roof. Measured over every line, from the line's end to the
+    highest ground under the building's footprint there (median): chairlifts 5 m, gondolas 6.6-7.7 m, cable cars 5.3-5.9 m, 15 m for
+    the highest twentieth. The game lowers the ends' altitude, never their place, to what the carriers need (`RopewayLine.StandOn`).
+  - **Clearance**: the ground is asked every 10 m under the first and last 200 m. Where the lowered cable would leave less than
+    0.5 m under a carrier, `Mast0`/`Mast1` hold it up 28 m from the end, no higher than the map has it. The survey has the
+    mast's height and the least clearance of every end.
   - The survey CSV has one row a lift: look at it (and a few on map.geo.admin.ch) after a change of the rules.

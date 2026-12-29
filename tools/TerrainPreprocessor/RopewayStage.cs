@@ -65,6 +65,8 @@ public static class RopewayStage
         public double Off = double.NaN, Long, Wide;
         public bool Closed;
         public double Ground = double.NaN, Fall = double.NaN;
+        /// <summary>The cable on a mast out of the station, NaN without one, and the least a carrier then has under it on its way in, m.</summary>
+        public double Mast = double.NaN, Clear = double.NaN;
         /// <summary>To the nearest end of another lift, m.</summary>
         public double Other = double.NaN;
     }
@@ -321,7 +323,7 @@ public static class RopewayStage
             var (de, dn) = line.Way(end);
             return (at.E + de * p.Up + dn * p.Right, at.N + dn * p.Up - de * p.Right);
         }
-        var asked = (from line in lines from end in new[] { 0, 1 } from p in Probes(line) select Probe(line, end, p)).Where(p => !known.ContainsKey(Key(p.E, p.N))).ToList();
+        var asked = (from line in lines from end in new[] { 0, 1 } from p in Probes(line).Select(p => Probe(line, end, p)).Concat(Span(line, end).Select(s => At(line, end, s))) select p).Where(p => !known.ContainsKey(Key(p.E, p.N))).ToList();
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         foreach (var some in asked.Chunk(400))
         {
@@ -342,6 +344,92 @@ public static class RopewayStage
                 line.Ends[end].Ground = heights.Max();
                 line.Ends[end].Fall = heights.Max() - heights.Min();
             }
+        foreach (var line in lines)
+            for (int end = 0; end < 2; end++)
+                Clear(line, end, Span(line, end).Select(s => At(line, end, s) is var p ? known.GetValueOrDefault(Key(p.E, p.N), double.NaN) : 0).ToArray());
+    }
+
+    // ---- the way in and out of a station ---------------------------------------------------------
+
+    /// <summary>A carrier of a type below its grip, its lowest part included, and how far its platform reaches, m; no carrier hangs from a drag lift.</summary>
+    private static (double Below, double Cable, float Platform) Carrier(string type) => type switch
+    {
+        "gondola" or "mixed_lift" => (3.25, 3.4, RopewayCable.GondolaPlatform), "cable_car" => (4.6, 4.7, 0), "chair_lift" => (2.8, 2.8, RopewayCable.ChairPlatform), _ => (0, 0, -1),
+    };
+
+    /// <summary>A place on the map at metres from an end along the line.</summary>
+    private static (double E, double N) At(Line line, int end, double s)
+    {
+        double arc = end == 0 ? s : line.Length - s;
+        int i = 1;
+        while (i < line.P.Count - 1 && line.Arc[i] < arc) i++;
+        double t = (arc - line.Arc[i - 1]) / Math.Max(1e-6, line.Arc[i] - line.Arc[i - 1]);
+        var (a, b) = (line.P[i - 1], line.P[i]);
+        return (a.E + (b.E - a.E) * t, a.N + (b.N - a.N) * t);
+    }
+
+    /// <summary>The next support after a station as the game takes them: metres from the end and height.</summary>
+    private static (double S, double Z) Next(Line line, int end)
+    {
+        for (int k = 1; k < line.P.Count - 1; k++)
+        {
+            int i = end == 0 ? k : line.P.Count - 1 - k;
+            double s = end == 0 ? line.Arc[i] : line.Length - line.Arc[i];
+            if (s > RopewayCable.MastAt + 6 && s < line.Length - RopewayCable.MastAt - 6) return (s, line.P[i].Z);
+        }
+        var (_, above, platform) = Carrier(TypeOf(line));
+        double level = platform > 0 ? platform + RopewayCable.Beyond : RopewayCable.CableCarLevel, there = line.Ends[1 - end].Ground;
+        return (line.Length - level, double.IsNaN(there) ? line.End(1 - end).Z : there + above);
+    }
+
+    /// <summary>Where the ground is asked under the first span, metres from the end: every 10 m, 200 at most.</summary>
+    private static double[] Span(Line line, int end)
+    {
+        if (Carrier(TypeOf(line)).Platform < 0 || line.Length < 4 * RopewayCable.MastAt) return [];
+        double to = Math.Min(200, Next(line, end).S);
+        return [.. Enumerable.Range(1, 20).Select(k => k * 10.0).Where(s => s <= to)];
+    }
+
+    /// <summary>
+    /// The cable comes down to what the platform needs: where that brings a carrier nearer the ground than half a metre past the platform,
+    /// a mast just out of the station holds the cable up, no higher than it must be nor than the map has it.
+    /// </summary>
+    private static void Clear(Line line, int end, double[] ground)
+    {
+        var station = line.Ends[end];
+        var at = Span(line, end);
+        if (at.Length == 0 || double.IsNaN(station.Ground)) return;
+        var (below, above, platform) = Carrier(TypeOf(line));
+        double low = station.Ground + above, level = platform > 0 ? platform + RopewayCable.Beyond : RopewayCable.CableCarLevel;
+        var next = Next(line, end);
+        double Between(double s, double s0, double z0, double s1, double z1) => z0 + (z1 - z0) * (s - s0) / (s1 - s0) - RopewayCable.Sag((float)(s1 - s0), (float)((s - s0) / (s1 - s0)));
+        double Least(double? mast)
+        {
+            double least = double.MaxValue;
+            for (int i = 0; i < at.Length; i++)
+            {
+                double s = at[i], z = s <= level ? low : mast is not { } m ? Between(s, level, low, next.S, next.Z) : s < RopewayCable.MastAt ? Between(s, level, low, RopewayCable.MastAt, m) : Between(s, RopewayCable.MastAt, m, next.S, next.Z);
+                // on the station's rail, before it has joined the cable
+                if (platform > 0 && s < platform + RopewayCable.RailBend)
+                {
+                    double t = Math.Max(0, (s - platform) / RopewayCable.RailBend);
+                    z = low + (z - low) * t * t * (3 - 2 * t);
+                }
+                if (s > level && !double.IsNaN(ground[i])) least = Math.Min(least, z - below - ground[i]);
+            }
+            return least;
+        }
+        const double need = 0.5;
+        station.Clear = Least(null);
+        if (station.Clear >= need) return;
+        double from = Between(RopewayCable.MastAt, level, low, next.S, next.Z);
+        double most = line.End(end).Z + (next.Z - line.End(end).Z) * RopewayCable.MastAt / next.S;
+        for (double m = from + 0.5; m <= Math.Max(most, from + 0.5); m += 0.5)
+        {
+            double clear = Least(m);
+            if (clear > station.Clear) (station.Mast, station.Clear) = (m, clear);
+            if (clear >= need) break;
+        }
     }
 
     // ---- out ---------------------------------------------------------------------------------
@@ -360,6 +448,7 @@ public static class RopewayStage
             E0 = Math.Round(a.E, 1), N0 = Math.Round(a.N, 1), E1 = Math.Round(b.E, 1), N1 = Math.Round(b.N, 1),
             Access = line.Disused ? "disused" : line.Service ? "private" : line.Osm?.Access,
             Ground0 = Metres(line.Ends[0].Ground), Ground1 = Metres(line.Ends[1].Ground),
+            Mast0 = Metres(line.Ends[0].Mast), Mast1 = Metres(line.Ends[1].Mast),
             Closed0 = line.Ends[0].Closed ? true : null, Closed1 = line.Ends[1].Closed ? true : null,
         };
     }
@@ -369,7 +458,7 @@ public static class RopewayStage
     {
         var csv = new StringBuilder("e,n,tlm_class,type,name,osm,access,length_m,rise_m,minutes,seats,capacity,detachable,bubble,heating,twins,mid_stations,pylons,vertices");
         foreach (string end in new[] { "bottom", "top" })
-            csv.Append($",{end}_station,{end}_building,{end}_long_m,{end}_wide_m,{end}_cable_above_ground_m,{end}_ground_fall_m,{end}_next_lift_m");
+            csv.Append($",{end}_station,{end}_building,{end}_long_m,{end}_wide_m,{end}_cable_above_ground_m,{end}_ground_fall_m,{end}_mast_m,{end}_least_under_carrier_m,{end}_next_lift_m");
         csv.AppendLine(",odd");
         foreach (var line in lines.OrderBy(l => l.P[0].E).ThenBy(l => l.P[0].N))
         {
@@ -391,10 +480,11 @@ public static class RopewayStage
                 double cable = line.End(end).Z - s.Ground;
                 string where = end == 0 ? "bottom" : "top";
                 if (cable is < 1 or > 12) odd.Add($"{where}: cable {F(cable)} m above the ground");
+                if (s.Clear < 0.3) odd.Add($"{where}: only {F(s.Clear)} m under a carrier");
                 if (s.Fall > 4) odd.Add($"{where}: steep ground");
                 if (s.Other < 15) odd.Add($"{where}: another lift {F(s.Other)} m away");
                 if (s.Building == "" && line.Class is "Gondelbahn" or "Luftseilbahn" && s.Building == "") odd.Add($"{where}: no building");
-                cells.AddRange([s.Closed ? "closed" : "open", s.Building, F(s.Long), F(s.Wide), F(cable), F(s.Fall), F(s.Other)]);
+                cells.AddRange([s.Closed ? "closed" : "open", s.Building, F(s.Long), F(s.Wide), F(cable), F(s.Fall), F(s.Mast - s.Ground), F(s.Clear), F(s.Other)]);
             }
             csv.AppendLine(string.Join(",", cells) + ",\"" + string.Join("; ", odd) + "\"");
         }
