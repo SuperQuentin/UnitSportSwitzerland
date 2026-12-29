@@ -268,6 +268,13 @@ public sealed partial class FleetMeshBuilder
         // (a little proud of it: the leaf inside has its corners on the skin)
         m.Grid(rows, cols, (r, c) => _k.RealOut(At(r), Turn(c), 0.009f), r => new Vector3(0f, Middle(At(r)), At(r)), _body, Airframe.Hull,
             (r, c) => HullUv(_k.RealOut(At(r), Turn(c)), Turn(c)), normal: (r, c) => HullNormal(At(r), Turn(c)));
+        // its edges, down into the leaf inside: no gap to see the cabin through at the corners
+        void Edge(float za, float ta, float zb, float tb, Vector3 way) =>
+            m.Face([_k.RealOut(za, ta, 0.009f), _k.RealOut(zb, tb, 0.009f), _k.RealOut(zb, tb, -Under - 0.012f), _k.RealOut(za, ta, -Under - 0.012f)], way, _body, Airframe.Paint);
+        for (int c = 0; c < cols - 1; c++)
+            foreach (int end in new[] { 0, rows - 1 }) Edge(At(end), Turn(c), At(end), Turn(c + 1), end == 0 ? Vector3.Forward : Vector3.Back);
+        for (int r = 0; r < rows - 1; r++)
+            foreach (int end in new[] { 0, cols - 1 }) Edge(At(r), Turn(end), At(r + 1), Turn(end), end == 0 ? Vector3.Up : Vector3.Down);
     }
 
     /// <summary>
@@ -642,7 +649,12 @@ public sealed partial class FleetMeshBuilder
         // the pylon: from the top of the cowl up and back into the wing
         float front = at.Z - 0.16f * l, rear = Mathf.Min(at.Z - 1.0f * l, _k.Le(e.Out) - 0.42f * (_k.Le(e.Out) - _k.Te(e.Out))), foot = at.Y + 0.55f * r;
         // behind the cowl it closes up to the wing
-        float Foot(float z) => Mathf.Lerp(foot, Mathf.Max(foot, _k.WingY(e.Out) - 0.02f * _t.RootChord), Mathf.SmoothStep(at.Z - 0.62f * l, Mathf.Min(rear, at.Z - 0.9f * l) + 0.02f, z));
+        float Foot(float z)
+        {
+            // in the thickness of the cowl beside the duct and the fan, down into it only well behind them
+            if (z > at.Z - 0.5f * l) return Mathf.Lerp(foot, at.Y + 0.94f * r, Mathf.SmoothStep(at.Z - 0.5f * l, at.Z - (FanBack + 0.1f) * l, z));
+            return Mathf.Lerp(foot, Mathf.Max(foot, _k.WingY(e.Out) - 0.02f * _t.RootChord), Mathf.SmoothStep(at.Z - 0.62f * l, Mathf.Min(rear, at.Z - 0.9f * l) + 0.02f, z));
+        }
         float Top(float z)
         {
             float le = _k.Le(e.Out), chord = le - _k.Te(e.Out);

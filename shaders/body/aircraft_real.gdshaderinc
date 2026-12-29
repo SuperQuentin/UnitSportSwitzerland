@@ -100,7 +100,8 @@ void fragment() {
             vec2 y01 = door_y[i];
             vec2 p = vec2(along - d.x, y - 0.5 * (y01.x + y01.y));
             float sd = box(p, vec2(d.z, 0.5 * (y01.y - y01.x)), 0.1);
-            groove = max(groove, line(sd, 0.018, w));
+            // the joints of the hull stop at its frame
+            groove = max(groove * (1.0 - inside(sd, w)), line(sd, 0.018, w));
             if (d.w > 0.5) {
                 float pane = box(vec2(p.x, y - windows.x), vec2(0.075, 0.11), 0.07);
                 glass = max(glass, inside(pane, w));
