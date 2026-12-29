@@ -83,7 +83,7 @@ public static partial class BuildingMeshBuilder
 
     /// <summary>
     /// The ground a wall's ground line is measured on (#2777): the drawn terrain, and where a road, its pavements or a sidewalk
-    /// corner are blended over it and stand higher, the walked surface (<see cref="FloorLift.Walk"/>, #3238). Lausanne's
+    /// corner are blended into it, higher or lower, the walked surface (<see cref="FloorLift.Walk"/>, #3238). Lausanne's
     /// streets stand up to 2 m over the terrain grid a metre out from a wall, and a semi-basement window ended under the
     /// pavement. Off a road, or without a stride-1 grid and the tile's roads, it is the terrain alone, as before. Its cache
     /// holds the corners asked for, a solid's at a time.
@@ -101,12 +101,14 @@ public static partial class BuildingMeshBuilder
                 ? new FloorLift.Walk(ground, TerrainMeshBuilder.SharedRoadBlend(roads)) : null;
         }
 
-        /// <summary>The ground at a tile-local point: the terrain, and the walked surface where it stands higher.</summary>
+        /// <summary>The ground at a tile-local point: the terrain, and on a road's blend the walked surface instead.</summary>
         public (float Terrain, float Walked) At(BuildingTile tile, float x, float z)
         {
             float g = GroundAt(tile, Ground, x, z), walked = g;
-            // on the blended mesh's own triangles, as drawn: bilinear differs by tenths of a metre on a road's cut
-            if (Walk != null && Walk.OnRoad(x, z) && Walk.Surface(x, z) is var w && w > g) walked = w;
+            // on the blended mesh's own triangles, as drawn: bilinear differs by tenths of a metre on a road's cut. Lower too:
+            // where a street runs in a cut beside the wall the ground drawn is the street, and the bare terrain over it is not
+            // drawn (it left out 40 of 76 windows the walked line took from clear walls on three Geneva tiles)
+            if (Walk != null && Walk.OnRoad(x, z) && Walk.Surface(x, z) is var w && !float.IsNaN(w)) walked = w;
             return (g, walked);
         }
     }

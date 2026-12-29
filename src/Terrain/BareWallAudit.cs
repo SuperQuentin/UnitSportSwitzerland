@@ -418,6 +418,15 @@ public static class BareWallAudit
                                 || float.IsInfinity(was) != float.IsInfinity(now))
                             {
                                 changed++;
+                                if (drawnWas && !drawnNow && CmdArgs.Has("--coveredwhy"))
+                                {
+                                    // #3238: a window drawn before and left out now, with what its triangle carries in both meshes
+                                    string D(BuildingMeshBuilder.MeshData m) => string.Create(inv,
+                                        $"{StoreyFoot.DropOf(m.Uv2s[k].X):F2}/{StoreyFoot.DropOf(m.Uv2s[k + 1].X):F2}/{StoreyFoot.DropOf(m.Uv2s[k + 2].X):F2}");
+                                    GD.Print(string.Create(inv, $"[covered-lost] {id} bi {bi} t {t} u {u:F2} storey {storey:F2} uv {ua:F2}/{uc:F2}/{ud:F2} "
+                                        + $"y {a.Y - baseY:F2}/{c.Y - baseY:F2}/{d.Y - baseY:F2} drops now {D(mesh)} before {D(before)} edge was {was:F2} "
+                                        + $"ground drop {baseY - gMax:F2}..{baseY - gMin:F2} terrain drop {baseY - tMax:F2} now {(float.IsInfinity(now) ? "carried" : "left out")} at {a.X:F1},{a.Z:F1}"));
+                                }
                                 if (drawnWas && !drawnNow) lostW++;
                                 else if (!drawnWas && drawnNow) gainedW++;
                                 else if (drawnWas && MathF.Abs(was - now) > moveMax) { moveMax = MathF.Abs(was - now); moveAt = a; }
