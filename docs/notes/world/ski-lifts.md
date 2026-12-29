@@ -96,6 +96,13 @@
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
   - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`
     puts it in the world. Whatever stands or happens at a station takes its place from there.
+  - **On a slope** (`LiftWalk`, `plan.Walks(ground)`): only the boarding and unloading part is level. The queue and the ways out lie on the
+    ground where it is within 0.3 m, else go down a deck of at most 12 % (an exit on skis 20 %), then steps. A deck is walled down into the
+    ground metre by metre, with a railing over a drop of more than 0.5 m; over 8 m there is no way at all, only the railing. A drag lift stands on the
+    snow as it lies (`plan.Graded`). **What stands in a queue or on a way takes its height from `plan.Height(walks, spot, frame.Terrain(ground))`**,
+    never from the platform's.
+  - **Where the queue goes** (`RopewayLine.Turn`, `Long`, `Served`) is the data's: beside a neighbour's walls or a steep place it leaves to the
+    side (`tools/aerial-ropeways`).
   - **Parts, then mesh**: `LiftStationParts` and `LiftPylon` give lists of `LiftPart` (pure, `LiftPartsTests`: nothing stands where a
     carrier passes); `LiftMesh` makes the mesh and the bodies. Every vertex carries its `LiftSurface` in CUSTOM0.x and UVs in metres,
     for the Realistic styles; material roles `Ropeway` and `RopewayCable`.
