@@ -9,17 +9,37 @@
     Chair, SkiLift → TBar, RopeTow → RopeTow.
   - `Key` is the bottom station's LV95 rounded to a metre, the same on every peer.
   - The service runs on clients and on the server (`Systems.Lifts`, "lifts").
+  - A block loads when it is first asked for, so the first answer is empty. A client's camera asks all the time; on the server
+    `KeepReady` does, each second round who is on foot or on skis. Without it the first `/lift` or seat of a lift was refused.
   - Some gondolas are drawn by TLM as two parallel cables, so they show as two lines (follow-up).
-- **Carriers** (`RopewayMotion`, pure, `RopewayTests`): each loops up the line and back down it,
-  2.5 m to the side, evenly spaced, at s = (sim·speed + i·2L/n) mod 2L, on `ClockSync.SimNow`.
-  Every peer draws the same carrier in the same place; nothing is sent.
+- **Carriers** (`RopewayMotion`, pure; `RopewayTests`, `LiftMotionTests`): all make the same round trip, an equal time
+  apart. Every peer draws the same carrier in the same place; nothing is sent.
 
-  | Kind | Speed (m/s) | Spacing (m) | Hang below the cable (m) |
-  |---|---|---|---|
-  | Gondola | 5 | 45 | 3.2 |
-  | Chair | 4.5 | 22 | 2.3 |
-  | T-bar | 3 | 14 | the rod is stretched to the snow |
-  | Rope tow | 2 | 8 | — |
+  | Kind | On the line (m/s) | In the station (m/s) | Spacing on the line (m) | Hang below the cable (m) |
+  |---|---|---|---|---|
+  | Gondola | 5 | 0.3, doors open | 45 | 3.2 |
+  | Chair, detachable | 4.5 | 1 | 22 | 2.3 |
+  | Chair, fixed grip | 2.3 | 2.3 | 22 | 2.3 |
+  | Cable car | 8 | stands 25 s, doors open | two cabins | 4.5 |
+  | T-bar | 3 | 3 | 14 | the rod is stretched to the snow |
+  | Rope tow | 2 | 2 | 8 | - |
+- **One round trip** (`LiftProfile`, #3383) is a list of stretches of constant speed or acceleration, so the place at a time
+  and the time at a place (`TimeAt`) are both exact. A loop is measured in metres round: up the line, round the top bull
+  wheel (half a circle past the end), down the return side, round the bottom one.
+  - Carriers bunch up where they are slow. The station speed is raised where two would touch (`CarrierRoom` over the interval).
+  - Makers and regulators: cabins boarded at under 0.3 m/s (Poma), chairs at 0.8 to 1.2 (STRMTG), lines up to 6 (Leitner).
+  - A chair is a fixed grip when OSM says so, or when its ride time gives 3 m/s or less.
+  - `Side`, between the two ways, is wide enough for carriers to pass: a chair is 0.6 m a seat wide, so 2.5 m made chairs of
+    five seats and more go through each other.
+  - Heights: `RopewayLine.Rail(s)`, not the cable's `At(s).Alt`. A gondola or chair passes the platform level and bends to the
+    cable over the next 20 m; on the cable's slope a cabin climbed 3 m along its platform on a steep line.
+  - `RopewayMotion.NextAt(line, q, time)` says which carrier reaches a place next and when (gates); `Doors`, how far a cabin's are open.
+- **A lift's own time** (`LiftRun`, `RopewayService.TimeOf(line)`, #3383): the shared clock, unless the server slowed, stopped or
+  closed it (`RopewayService.Do`). **Ask the motion with `TimeOf`, never with `ClockSync.SimNow`.**
+  - A change is one record sent once, dated 1 s ahead, with a 4 s ramp; who joins gets those in force.
+  - Closing: boarding ends, the riders arrive (`EmptyBy`; a cable car stops at its stations), then it stops. A stopped lift starts
+    again after 30 s.
+  - `/lift` tells how the one you stand at runs; admins `open`, `close`, `stop`, `slow`.
 - **Drawn** (`RopewayLayer`): lines within 3 km, one MultiMesh per part per line, posed every
   frame within 1.2 km and every tenth beyond. Models: `RopewayMeshBuilder`, model viewer
   "World / Ropeways".
@@ -52,7 +72,7 @@
     synced once like the landings; the service rebuilds its blocks when it arrives). Each TLM line is
     matched to the OSM way whose two ends lie within 60 m of its own:
     - `cable_car` becomes `CableCar`;
-    - speed = length / `aerialway:duration` (clamped 0.8-12 m/s);
+    - speed = length / `aerialway:duration` (clamped 0.8-12 m/s), a cable car's with its speeding up and braking;
     - a chair with `aerialway:detachable=no` runs at 2.3 m/s;
     - `aerialway:occupancy` gives the seats (a chair as wide as them);
     - the name goes in the prompts (`RopewayService.Called`).
