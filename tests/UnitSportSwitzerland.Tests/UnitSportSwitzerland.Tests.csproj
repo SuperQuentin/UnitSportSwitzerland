@@ -265,6 +265,7 @@
     <Compile Include="..\..\src\Terrain\BuildPolicy.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Vehicles\VehicleSlot.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Vehicles\YardFleet.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Audio\EngineLayout.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\HeavySpec.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\HeavyCatalog.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\TrailerCatalog.cs" Link="Game\%(Filename)%(Extension)" />
