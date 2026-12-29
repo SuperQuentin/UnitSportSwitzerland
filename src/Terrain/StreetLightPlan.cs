@@ -141,6 +141,8 @@ public static class StreetLightPlan
         var grid = new FootprintGrid(buildings);
         // the kerb lamps spaced by the map with its holes filled; the old town's cables and arms by the tile's own classes
         var slots = KerbSlots.FromTile(roads, StreetLamps.Map(map), grid.Solids > 0 ? grid.Near : null);
+        // the road as drawn (#3335): a transition's or a junction's lanes past the plain width; the shared index of the tile, built on first ask
+        slots.Drawn = (x, z) => RoadSurfaces.Of(roads).OnRoad(x, z);
         if (doors != null)
             foreach (var d in doors)
                 if (d.Width > 0) slots.BlockDoor(d.Position.X, d.Position.Z, d.Outward.X, d.Outward.Z, d.Width, d.Vehicle);
