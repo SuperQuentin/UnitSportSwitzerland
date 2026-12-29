@@ -112,9 +112,14 @@ public static class DragLiftMeshes
             {
                 float across = places == 1 ? 0.35f : (seat - 0.5f) * LiftBoarding.SeatPitch;
                 var rider = new SkinnedFigure { MaterialOverride = HumanMeshBuilder.FigureMaterial(), Position = new Vector3(across, 0, 0) };
-                rider.Show(new FigureLook(HumanPalette.ForRider(seat + 1), Grip: HumanMeshBuilder.DragGrip(-across)));
+                rider.Show(new FigureLook(HumanPalette.ForRider(seat + 1), Helmet: stance != DragStance.Walk, Grip: HumanMeshBuilder.DragGrip(-across)));
                 HumanMeshBuilder.PoseDragLift(rider, stance, -across, 1, 0.1f, 1.6f, 0);
-                if (stance != DragStance.Walk) rider.AddChild(LiftBoardingMeshes.SkisOnSnow(stance == DragStance.Board, 0));
+                if (stance != DragStance.Walk)
+                {
+                    var skis = SnowRig.Gear(SkiPalette.ForRider(seat + 1), stance == DragStance.Board);
+                    LiftBoardingMeshes.PlaceOnSnow(skis, stance == DragStance.Board, 0);
+                    rider.AddChild(skis);
+                }
                 root.AddChild(rider);
             }
             return root;

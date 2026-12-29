@@ -63,7 +63,8 @@ public static class LiftBoardingMeshes
             var side = new Vector3(s * half, 0, 0);
             m.Tube(side, lap + side, 0.024f, Steel, 8, caps: true);
         }
-        float rest = hip.Y + HumanMeshBuilder.LapBarFloor - 0.05f, restZ = hip.Z - 0.54f;
+        const float tread = 0.022f;
+        var rest = hip + HumanMeshBuilder.ChairliftRest + Vector3.Down * tread;
         for (int seat = 0; seat < seats; seat++)
         {
             float x = SeatX(seat, seats);
@@ -76,9 +77,9 @@ public static class LiftBoardingMeshes
                 m.Tube(at - up, new Vector3(at.X, lap.Y, lap.Z), HandGrip.LapBar.HandleRadius * 0.8f, Steel, 8);
             }
             // between the rider's knees, down to the rest
-            var foot = new Vector3(x, rest, restZ);
+            var foot = rest with { X = x };
             m.Tube(new Vector3(x, lap.Y, lap.Z), foot, 0.016f, Steel, 6);
-            m.Tube(foot + Vector3.Left * 0.24f, foot + Vector3.Right * 0.24f, 0.022f, Dark, 8, caps: true);
+            m.Tube(foot + Vector3.Left * 0.24f, foot + Vector3.Right * 0.24f, tread, Dark, 8, caps: true);
         }
         ShowcaseTrace.Mark();
         return m.Build();
@@ -160,37 +161,11 @@ public static class LiftBoardingMeshes
         return LiftMesh.Build(m.All)!;
     });
 
-    /// <summary>A rider's skis, or the board, hanging from the boots: the origin between the soles.</summary>
-    public static Node3D Skis(bool board) => new MeshInstance3D
-    {
-        Name = "Skis", MaterialOverride = HumanMeshBuilder.FigureMaterial(),
-        Mesh = Shared(board ? "board" : "skis", 0, 0, () =>
-        {
-            var m = new CoasterMesh();
-            var colour = new Color(0.75f, 0.15f, 0.14f);
-            if (board) m.Box(Vector3.Zero, new Vector3(1.5f, 0.02f, 0.27f), colour);
-            else
-                foreach (float s in new[] { -0.13f, 0.13f })
-                {
-                    m.Box(new Vector3(s, 0, -0.05f), new Vector3(0.085f, 0.022f, 1.55f), colour);
-                    m.Box(new Vector3(s, 0.045f, -0.90f), new Vector3(0.08f, 0.022f, 0.20f), colour, new Basis(Vector3.Right, 0.5f));
-                }
-            return m.Build();
-        }),
-    };
-
-    /// <summary>The same under the feet of who stands on the snow, <paramref name="slope"/> its rise ahead.</summary>
-    public static Node3D SkisOnSnow(bool board, float slope)
-    {
-        var skis = Skis(board);
-        PlaceOnSnow(skis, board, slope);
-        return skis;
-    }
-
+    /// <summary>A rider's skis or board under the feet of who stands on the snow, <paramref name="slope"/> its rise ahead.</summary>
     public static void PlaceOnSnow(Node3D skis, bool board, float slope)
     {
         var turn = new Basis(Vector3.Right, Mathf.Atan(slope));
-        skis.Transform = new Transform3D(board ? turn * new Basis(Vector3.Up, Mathf.Pi / 2) : turn, turn.Y * 0.012f);
+        skis.Transform = new Transform3D(turn, turn * new Vector3(0, 0, board ? 0 : -0.02f));
     }
 
     [Showcase("World", "Ropeways")]
@@ -209,18 +184,23 @@ public static class LiftBoardingMeshes
             const float hang = ChairMeshBuilder.Hang;
             var root = Group(Prop(ChairMeshBuilder.Mesh(seats)),
                 Prop(Bar(seats), BarFrame(hang, down)));
-            root.Position = new Vector3(0, 3.4f, 0);
             for (int seat = 0; seat < seats; seat += 2)
             {
                 var rider = new SkinnedFigure { MaterialOverride = HumanMeshBuilder.FigureMaterial(), Position = Hip(hang, SeatX(seat, seats)) };
-                rider.Show(new FigureLook(HumanPalette.ForRider(seat + 1), Grip: down > 0.98f ? GripId.LapBar : GripId.None));
-                HumanMeshBuilder.PoseChairlift(rider, down);
-                var skis = Skis(seat == 2);
-                skis.Position = HumanMeshBuilder.ChairliftSoles(down);
-                rider.AddChild(skis);
+                // on skis, on foot, on a board
+                var feet = (seat / 2 % 3) switch { 0 => DragStance.Skis, 1 => DragStance.Walk, _ => DragStance.Board };
+                rider.Show(new FigureLook(HumanPalette.ForRider(seat + 1), Helmet: feet != DragStance.Walk, Grip: down > 0.98f ? GripId.LapBar : GripId.None));
+                HumanMeshBuilder.PoseChairlift(rider, down, feet);
+                if (feet != DragStance.Walk)
+                {
+                    var skis = SnowRig.Gear(SkiPalette.ForRider(seat + 1), feet == DragStance.Board);
+                    skis.Transform = HumanMeshBuilder.ChairliftGear(down, feet == DragStance.Board);
+                    rider.AddChild(skis);
+                }
                 root.AddChild(rider);
             }
-            return root;
+            root.Position = new Vector3(0, 3.4f, 0);
+            return Group(root);
         }
         yield return ("Chair, bar down", () => Chair(4, 1));
         yield return ("Chair, bar half way", () => Chair(4, 0.5f));

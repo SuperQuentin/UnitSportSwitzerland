@@ -104,6 +104,10 @@
   - **Seated**: on a chair `UpdateLiftSeat` draws a seated `SkinnedFigure`, skis on its feet when on skis, at
     its own seat on the bench (`LiftSeat`), and hides the walking figure. In a cabin the figure is hidden.
   - **The own rider moves every drawn frame** (`PlaceOwnOnLift`), as the carriers do: by the physics step alone it trailed its seat by up to a tick.
+  - **Heights go through the origin** (`LiftPose`): a rider's is the drawn cable's `ToWorld(...).Y` less the hang, never the map's altitude. In the
+    earth frame the two part by d²/2R (8 cm at 1 km): riders sat over their seats. `liftnetcheck` measures riders against the drawn chair.
+  - **Feet on the lift**: the footrest is built to the boots (`ChairliftRest`); skis or the board are the rider's own (`SnowRig.Gear`), lying on it, the
+    helmet on. The poles are not drawn: both hands are on the bar or the stem.
   - **Hands**: a seated or pulled rider (`LiftSeated`) draws and uses no held item; it is back as soon as the rider is off, whatever took them off.
 - **A drag lift's rider** (`DrawDragRider`, `HumanMeshBuilder.DragLift.cs`): a figure of its own too, the bar behind the thighs (0.72 m), the near
   hand closed round the stem, which leans 30 degrees forward under the pull. On skis or a board the knees are bent and the feet stay on the snow, turned to

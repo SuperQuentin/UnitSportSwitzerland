@@ -53,7 +53,7 @@ public static partial class HumanMeshBuilder
                     toe = ankle + new Vector3(0, -0.045f, 0.145f);
                     break;
                 case DragStance.Board:   // along the board, the figure's left foot in front
-                    ankle = new Vector3(side * 0.02f, AnkleHeight + SkiThick, side * 0.22f);
+                    ankle = new Vector3(side * 0.02f, AnkleHeight + SkiThick, side * 0.27f);
                     toe = ankle + new Vector3(-0.09f, -0.045f, 0.11f);
                     break;
                 default:

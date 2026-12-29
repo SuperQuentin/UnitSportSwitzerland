@@ -327,7 +327,7 @@ public partial class FootPlayer
     /// <summary>The rider on a chair, on every peer: legs hanging and hands in the lap, then feet on the rest and both fists on the bar.</summary>
     private void DrawLiftSeat(float bar)
     {
-        bool holds = bar > 0.98f, skis = SnowRide.Is(RideKindId);
+        bool holds = bar > 0.98f, skis = SnowRide.Is(RideKindId), board = RideKindId == (int)RideKind.Snowboard;
         // first person: no head of your own in front of the lens
         bool head = !(IsMultiplayerAuthority() && !_thirdPerson && !Npc);
         var want = (skis, holds, head, OutfitBits, AppearanceBits, (string?)FursuitCode, HumanMeshBuilder.FigureDetail);
@@ -339,11 +339,11 @@ public partial class FootPlayer
                 AddChild(_liftSeat);
                 _liftSkis = null;
             }
-            _liftSeat!.Show(new FigureLook(FigurePalette(RiderIndex()), Hat: head ? Hat : Headwear.None, Head: head, Grip: holds ? GripId.LapBar : GripId.None));
+            _liftSeat!.Show(new FigureLook(FigurePalette(RiderIndex()), Helmet: head && skis, Hat: head && !skis ? Hat : Headwear.None, Head: head, Grip: holds ? GripId.LapBar : GripId.None));
             if (skis != (_liftSkis != null))
             {
                 _liftSkis?.QueueFree();
-                _liftSkis = skis ? LiftBoardingMeshes.Skis(RideKindId == (int)RideKind.Snowboard) : null;
+                _liftSkis = skis ? SnowRig.Gear(SkiPalette.ForRider(RiderIndex()), board) : null;
                 if (_liftSkis != null) _liftSeat.AddChild(_liftSkis);
             }
             _liftSeatFor = want;
@@ -352,8 +352,8 @@ public partial class FootPlayer
         if (Mathf.IsEqualApprox(bar, _liftSeatBar)) return;
         _liftSeatBar = bar;
         float reach = Mathf.Clamp((bar - 0.55f) / 0.45f, 0f, 1f);
-        HumanMeshBuilder.PoseChairlift(_liftSeat!, reach);
-        if (_liftSkis != null) _liftSkis.Position = HumanMeshBuilder.ChairliftSoles(reach);
+        HumanMeshBuilder.PoseChairlift(_liftSeat!, reach, board ? DragStance.Board : skis ? DragStance.Skis : DragStance.Walk);
+        if (_liftSkis != null) _liftSkis.Transform = HumanMeshBuilder.ChairliftGear(reach, board);
     }
 
     /// <summary>
@@ -375,10 +375,10 @@ public partial class FootPlayer
                 AddChild(_liftSeat);
                 _liftSkis = null;
             }
-            _liftSeat!.Show(new FigureLook(FigurePalette(RiderIndex()), Hat: head ? Hat : Headwear.None, Head: head, Grip: holds ? HumanMeshBuilder.DragGrip(stem) : GripId.None));
+            _liftSeat!.Show(new FigureLook(FigurePalette(RiderIndex()), Helmet: head && snow, Hat: head && !snow ? Hat : Headwear.None, Head: head, Grip: holds ? HumanMeshBuilder.DragGrip(stem) : GripId.None));
             if (snow && _liftSkis == null)
             {
-                _liftSkis = LiftBoardingMeshes.Skis(board);
+                _liftSkis = SnowRig.Gear(SkiPalette.ForRider(RiderIndex()), board);
                 _liftSeat.AddChild(_liftSkis);
             }
             _liftSeatFor = want;

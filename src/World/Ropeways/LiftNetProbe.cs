@@ -103,7 +103,7 @@ public partial class LiftNetProbe : Core.ChatProbe
     {
         var (e, n, alt, de, dn) = line.At(0);
         var at = Me!.Origin!.ToWorld(e + de * along + dn * across, n + dn * along - de * across, alt);
-        return at with { Y = Me.Terrain!.TryGetHeight(at, out float g) ? g + 0.1f : alt };
+        return at with { Y = Me.Terrain!.TryGetHeight(at, out float g) ? g + 0.1f : at.Y };
     }
 
     private async Task RunPair()
@@ -204,12 +204,14 @@ public partial class LiftNetProbe : Core.ChatProbe
     {
         int samples = 0, placed = 0, seated = 0;
         double worst = 0;
+        float offSeat = 0;
         bool sameChair = true, otherSeat = true;
         while (samples < most && Me!.LiftLine != 0 && Other() is { } copy && copy.LiftExpected() is { Aboard: true } want
             && RopewayMotion.Loop(line, Me.LiftCarrier, RopewayService.TimeOf(line)) < at.Unload - 10)
         {
             samples++;
             double d = copy.Position.DistanceTo(want.At);
+            if (line.Kind == RopewayKind.Chair) offSeat = Mathf.Max(offSeat, Mathf.Abs(OffSeat(copy, line)));
             worst = System.Math.Max(worst, d);
             if (d < 0.5) placed++;
             if (copy.LiftSeated) seated++;
@@ -221,7 +223,15 @@ public partial class LiftNetProbe : Core.ChatProbe
         Expect(samples >= 10, $"the other's copy was seen riding ({samples} samples)");
         Expect(placed == samples, $"the copy is on its seat every time (worst {worst:F2} m)");
         Expect(seated == samples, "the copy is drawn sitting");
+        Expect(offSeat < 0.05f, $"the copy sits on the chair that is drawn (worst {offSeat:F3} m over or under it)");
         Expect(sameChair && otherSeat, "both on one chair, each on a seat of its own");
+    }
+
+    /// <summary>How far a rider is from the chair as the layer draws it, up and down, m: not by the rider's own reckoning.</summary>
+    private static float OffSeat(FootPlayer rider, RopewayLine line)
+    {
+        var (e, n, alt, _, _, _) = RopewayMotion.Place(line, rider.LiftCarrier, RopewayService.TimeOf(line));
+        return rider.GlobalPosition.Y - (rider.Origin!.ToWorld(e, n, alt).Y - line.Hang - 0.5f);
     }
 
     // ---- alone, for the pictures ----
@@ -291,6 +301,8 @@ public partial class LiftNetProbe : Core.ChatProbe
             await Picture("5_bar_coming");
             await Until(() => { Look(1.6f, 2.2f, 0.5f, true); return LiftBoarding.Bar(line, at, player.LiftCarrier, Now()) >= 1; }, 30);
             await Seconds(0.3);
+            float off = OffSeat(player, line);
+            Expect(Mathf.Abs(off) < 0.03f, $"sits on the chair that is drawn ({off:F3} m over it)");
         }
         else await Seconds(2);
         Look(1.6f, 2.2f, 0.5f, true);

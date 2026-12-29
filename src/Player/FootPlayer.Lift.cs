@@ -106,7 +106,7 @@ public partial class FootPlayer
             float at = s < line.Length / 2 ? 0f : line.Length;
             var (e0, n0, alt0, de0, dn0) = line.At(at);
             var spot = origin.ToWorld(e0, n0, alt0);
-            float ground = Terrain != null && Terrain.TryGetHeight(spot, out float g0) ? g0 : alt0;
+            float ground = Terrain != null && Terrain.TryGetHeight(spot, out float g0) ? g0 : spot.Y;
             return (spot with { Y = ground }, Yaw(de0, dn0), Vector3.Zero, false);
         }
         bool places = LiftBoarding.Loads(line);
@@ -120,9 +120,10 @@ public partial class FootPlayer
         }
         var world = origin.ToWorld(e, n, alt);
         if (line.Kind is RopewayKind.TBar or RopewayKind.RopeTow)
-            world.Y = Terrain != null && Terrain.TryGetHeight(world, out float g) ? g : alt - 6f;   // pulled along the snow
+            world.Y = Terrain != null && Terrain.TryGetHeight(world, out float g) ? g : world.Y - 6f;   // pulled along the snow
         else
-            world.Y = alt - line.Hang - (line.Kind == RopewayKind.Chair ? 0.5f : 0f);   // under the seat, on the cabin's floor
+            // under the seat, on the cabin's floor; from the cable in this world, whose heights are not the map's away from the anchor
+            world.Y -= line.Hang + (line.Kind == RopewayKind.Chair ? 0.5f : 0f);
         return (world, Yaw(de, dn), new Vector3(de, 0, -dn) * (RopewayMotion.Speed(line, carrier, time) * RopewayService.RateOf(line)), true);
     }
 
@@ -225,7 +226,7 @@ public partial class FootPlayer
         if (_lift is not { } line || Terrain?.Origin is not { } origin) { ClearLift(); return; }
         var (e, n, alt, de, dn) = line.At(line.Length);
         var at = origin.ToWorld(e + de * 4, n + dn * 4, alt);
-        at.Y = Terrain.TryGetHeight(at, out float g) ? g + 0.1f : alt;
+        at.Y = Terrain.TryGetHeight(at, out float g) ? g + 0.1f : at.Y;
         var on = new Vector3(de, 0, -dn) * 2f;
         ClearLift();
         if (_ride is SnowRide) ReleaseRiding(at, on, Yaw(de, dn));
