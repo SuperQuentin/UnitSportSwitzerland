@@ -381,6 +381,8 @@ public partial class LiftWorks : Node3D, IOriginContainer
         if (job.Wait is Task<Drawn> made) made.ContinueWith(static t => t.Result.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
+    private static readonly Lazy<bool> Warmed = new(() => { LiftMesh.Warm(); return true; });
+
     /// <summary>Off the main thread.</summary>
     private static Task<T> Aside<T>(Func<T> work) => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Worker.Value);
 
@@ -425,6 +427,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
     {
         var made = Aside(() =>
         {
+            _ = Warmed.Value;
             var all = parts();
             return _solidOnly || _left ? new Drawn(all) : Drawn.Of(all, wheel);
         });
