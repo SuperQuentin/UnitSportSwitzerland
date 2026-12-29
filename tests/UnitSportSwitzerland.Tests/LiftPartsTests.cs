@@ -104,8 +104,20 @@ public class LiftPartsTests
         {
             float top = Math.Min(p.Box.End.Y, -0.7f), low = Math.Max(p.Box.Position.Y, -line.Hang - 0.3f);
             if (top <= low) continue;
+            var (left, right) = (p.Box.Position.X, p.Box.End.X);
+            if (p.Shape == LiftShape.Tube)
+            {
+                // a leaning leg is wide apart far below: only what of it is as high as the carriers
+                Vector3 along = p.At.Basis.Y * (p.Size.Y / 2), a = p.At.Origin - along, b = p.At.Origin + along;
+                if (Math.Abs(b.Y - a.Y) > 0.01f)
+                {
+                    float X(float y) => Mathf.Lerp(a.X, b.X, Math.Clamp((y - a.Y) / (b.Y - a.Y), 0, 1));
+                    float round = Math.Max(p.Size.X, p.Size.Z);
+                    (left, right) = (Math.Min(X(low), X(top)) - round, Math.Max(X(low), X(top)) + round);
+                }
+            }
             foreach (float x in new[] { 0f, -line.Side })
-                Assert.False(p.Box.Position.X < x + half && p.Box.End.X > x - half, $"{p.Shape} {p.Surface} {p.Box} in the way of a {kind}");
+                Assert.False(left < x + half && right > x - half, $"{p.Shape} {p.Surface} {p.Box} in the way of a {kind}");
         }
     }
 }

@@ -87,7 +87,7 @@ public static class LiftPylon
         float side = line.Side, mid = -side / 2, foot = -drop - Under;
         // the legs stand between the two ways where there is room, else outside both, with nothing across where carriers pass
         bool between = side / 2 - LiftStationPlan.Of(line, false).HalfWidth >= 1.25f;
-        float headX = between ? 0.9f : side / 2 + 3f, headZ = 0.9f, spread = drop * 0.07f;
+        float headX = between ? 0.7f : side / 2 + 3f, headZ = 0.9f, spread = drop * 0.07f;
         float beam = side / 2 + 1.2f;
         p.Box(new Vector3(mid, 0.95f, 0), new Vector3(Math.Max(beam, headX + 0.4f) * 2, 0.6f, 1.2f), LiftSurface.Galvanised, LiftParts.Steel, false);
         foreach (float x in new[] { 0f, -side })
