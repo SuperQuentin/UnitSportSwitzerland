@@ -142,6 +142,9 @@ public static class DormantSlots
 
             // the bay's own roll, off its position so it never moves when a neighbour changes
             ulong h = Hash(Key((long)(bay.X * 100), (long)(bay.Z * 100)), 0xB47);
+            // (and in a parking house off its floor, or every floor would hold the same cars)
+            bool stacked = (bay.Flags & ParkingBayFlags.Stacked) != 0;
+            if (stacked) h = Hash(h, (ulong)(long)Math.Round(bay.Y));
             bool kerb = (bay.Flags & ParkingBayFlags.Kerbside) != 0;
             var (be, bn) = id.Global(bay.X, bay.Z);
             if ((h & 0xFFFF) / 65535.0 > (kerb ? KerbFill(bay.Zone, be, bn) : fill)) continue;
@@ -156,7 +159,7 @@ public static class DormantSlots
                 (byte)(h >> 36 & 7),
                 // a van or estate in roughly one bay in eight, and never in a motorcycle bay
                 (h >> 40 & 7) == 0 && bay.Kind != ParkingBayKind.Motorcycle,
-                Pooled: kerb));
+                Pooled: kerb || stacked));
         }
     }
 

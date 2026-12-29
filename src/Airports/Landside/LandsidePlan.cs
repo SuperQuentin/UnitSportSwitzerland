@@ -109,7 +109,7 @@ public sealed class LandsidePlan
         bool Ours(SitePoint p) => streets.All(t => t == terminal || SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance >= Wall(p));
         double Nearest(SitePoint p) => streets.Append(terminal).Min(t => SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance);
         foreach (var (p, _, label) in CarParksOf(site).Where(p => p.Terminal == terminal))
-            places.Add(new AccessPlace(p.Id, AccessPlaceKind.CarPark, label, SiteGeometry.Centroid(p.Area.Outer), p.Provenance) { Edge = p.Area.Outer });
+            places.Add(new AccessPlace(p.Id, AccessPlaceKind.CarPark, label, p.House is { } h ? h.Gate + h.GateOut * 1.5 : SiteGeometry.Centroid(p.Area.Outer), p.Provenance) { Edge = p.Area.Outer });
         // one station serves the terminals round it: of those near enough, the one nearest to any check-in, not to this one's (a map built
         // before #3322 has people mover stops among them, and between buildings one of those may be nearer)
         var trains = site.Landside.Stops.Where(s => s.Kind is LandsideStopKind.Station or LandsideStopKind.StationEntrance && Wall(s.At) < (Ours(s.At) ? Furthest : StopFurthest)

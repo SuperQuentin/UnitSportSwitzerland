@@ -376,7 +376,7 @@ public sealed class ForecourtShape
     }
 
     /// <param name="keep">What cannot be cut stays whole; else it goes.</param>
-    private static List<Region> Without(List<Region> of, Region cut, bool keep = true)
+    internal static List<Region> Without(List<Region> of, Region cut, bool keep = true)
     {
         var left = new List<Region>();
         foreach (var r in of)
@@ -453,13 +453,13 @@ public sealed class ForecourtShape
         }
     }
 
-    private static void Quad(List<Vector3> into, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 front)
+    internal static void Quad(List<Vector3> into, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 front)
     {
         Face(into, a, b, c, front);
         Face(into, a, c, d, front);
     }
 
-    private static void Face(List<Vector3> into, Vector3 a, Vector3 b, Vector3 c, Vector3 front)
+    internal static void Face(List<Vector3> into, Vector3 a, Vector3 b, Vector3 c, Vector3 front)
     {
         var n = (b - a).Cross(c - a);
         if (n.LengthSquared() < 1e-9f) return;

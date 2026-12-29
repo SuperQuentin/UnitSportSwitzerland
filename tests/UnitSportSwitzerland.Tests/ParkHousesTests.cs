@@ -1,3 +1,4 @@
+using Godot;
 using UnitSport.Airports.Landside;
 using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Format.Airports;
@@ -53,6 +54,75 @@ public class ParkHousesTests(ITestOutputHelper output)
         var stair = new SitePoint(h.StairU + SiteParkHouse.StairWide / 2, h.StairV + SiteParkHouse.StairDeep / 2);
         Assert.True(SiteGeometry.InRing(area.Outer, h.At(stair.X, stair.Y)));
         Assert.DoesNotContain(bays, b => h.In(b.At) is var q && Math.Abs(q.X - stair.X) < 3.7 && Math.Abs(q.Y - stair.Y) < 4.9);
+        Assert.InRange(SiteGeometry.NearestOnRing(area.Outer, h.Gate).Distance, 0, 0.01);
+        Assert.False(SiteGeometry.InRing(area.Outer, h.Gate + h.GateOut * 0.1));
+        Driven(h, new ParkHouseShape(h, area).Faces);
+    }
+
+    /// <summary>A car drives in, and up from floor to floor, on something and against nothing; somebody walks up the stairs.</summary>
+    private static void Driven(SiteParkHouse h, List<Vector3> faces)
+    {
+        var soup = faces.Chunk(3).ToList();
+        double lane = h.RampV - SiteParkHouse.Aisle / 2, past = SiteParkHouse.Across / 2, foot = h.RampU - past, head = h.RampU + SiteParkHouse.RampLong + past, on = h.RampV + SiteParkHouse.RampWide / 2;
+        Along(h.Inside, h.Door + (h.Inside - h.Door) * 0.02, _ => h.Up(0), 1);
+        for (int k = 0; k + 1 < h.Floors; k++)
+        {
+            // right-hand traffic: up on one half of the ramp, down on the other
+            foreach (double side in new[] { -1.6, 1.6 })
+                Along(h.At(foot, on + side), h.At(head, on + side), p => h.Up(k) + SiteParkHouse.Rise(h.In(p).X - h.RampU), 1);
+            Along(h.At(head, on), h.At(head, lane), _ => h.Up(k + 1), 1);
+            Along(h.At(head, lane), h.At(foot, lane), _ => h.Up(k + 1), 1);
+            Along(h.At(foot, lane), h.At(foot, on), _ => h.Up(k + 1), 1);
+            double u = h.StairU + 1.3, v = h.StairV + (h.StairUp ? SiteParkHouse.StairDeep : 0), way = h.StairUp ? -1 : 1;
+            for (double s = -0.7; s < 4.7; s += 0.14)
+            {
+                double up = h.Up(k) + Math.Clamp(Math.Ceiling(s / ParkHouseShape.Step + 1e-6), 0, ParkHouseShape.Steps) * SiteParkHouse.Storey / ParkHouseShape.Steps;
+                Assert.InRange(Floor(h.At(u, v + way * s), up), up - 0.19, up + 0.02);
+                Free(h.At(u, v + way * s), up + 0.1, 0.35, 1.9);
+            }
+        }
+
+        void Along(SitePoint a, SitePoint b, Func<SitePoint, double> up, double half)
+        {
+            int n = (int)(a.DistanceTo(b) / 0.7) + 1;
+            for (int i = 0; i <= n; i++)
+            {
+                var p = a + (b - a) * ((double)i / n);
+                Assert.InRange(Floor(p, up(p)) - up(p), -0.12, 0.12);
+                Free(p, up(p), half, 2.1);
+            }
+        }
+
+        // the highest face to stand on, not over a step above
+        double Floor(SitePoint p, double up)
+        {
+            double best = double.NegativeInfinity;
+            var q = new Vector2((float)p.X, (float)-p.Y);
+            foreach (var f in soup)
+            {
+                var (a, b, c) = (new Vector2(f[0].X, f[0].Z), new Vector2(f[1].X, f[1].Z), new Vector2(f[2].X, f[2].Z));
+                float area = (b - a).Cross(c - a);
+                // (clockwise from its front: one that looks up)
+                if (-(f[1] - f[0]).Cross(f[2] - f[0]).Y < 1e-4f || Math.Abs(area) < 1e-4f) continue;
+                float x = (b - q).Cross(c - q) / area, y = (c - q).Cross(a - q) / area, z = 1 - x - y;
+                if (x >= -1e-3f && y >= -1e-3f && z >= -1e-3f && f[0].Y * x + f[1].Y * y + f[2].Y * z is var h0 && h0 < up + 0.25 && h0 > best) best = h0;
+            }
+            return best;
+        }
+
+        // nothing stands this near, from a kerb's height to a roof's
+        void Free(SitePoint p, double up, double half, double tall)
+        {
+            foreach (double y in new[] { up + 0.45, up + 1, up + tall })
+                foreach (var f in soup)
+                {
+                    if (Math.Min(f[0].Y, Math.Min(f[1].Y, f[2].Y)) >= y || Math.Max(f[0].Y, Math.Max(f[1].Y, f[2].Y)) <= y) continue;
+                    var cut = new List<SitePoint>();
+                    for (int i = 0; i < 3; i++)
+                        if (f[i] is var a && f[(i + 1) % 3] is var b && a.Y > y != b.Y > y && (float)((y - a.Y) / (b.Y - a.Y)) is var t) cut.Add(new(a.X + (b.X - a.X) * t, -(a.Z + (b.Z - a.Z) * t)));
+                    if (cut.Count == 2) Assert.True(SiteGeometry.Project(p, cut[0], cut[1]).At.DistanceTo(p) > half, $"something at {p}, {y - up:0.0} m over the floor at {up - h.Base:0.0}: {f[0]} {f[1]} {f[2]}");
+                }
+        }
     }
 
     [Fact]
@@ -101,19 +171,19 @@ public class ParkHousesTests(ITestOutputHelper output)
     public void As_many_decks_as_fit_under_the_surveys_roof()
     {
         var park = Park(100, 50, levels: 12);
-        var (house, _) = Of(park, solids: Box(1, 1, 99, 49, 15));
+        var (house, _) = Of(park, solids: [Box(1, 1, 99, 49, 15)]);
         Assert.NotNull(house);
         Assert.Equal(6, house.Floors);
         Assert.Single(house.Solids);
         Assert.Empty(house.Towers);
-        Assert.Null(Of(park, solids: Box(1, 1, 99, 49, 2)).House);
+        Assert.Null(Of(park, solids: [Box(1, 1, 99, 49, 2)]).House);
     }
 
     [Fact]
     public void A_stair_tower_stays_and_the_stairs_are_beside_it()
     {
         var park = Park(100, 50);
-        var (house, _) = Of(park, solids: Box(94, 40, 100, 50, 14));
+        var (house, _) = Of(park, solids: [Box(94, 40, 100, 50, 14)]);
         Assert.NotNull(house);
         Sound(house, park.Area);
         Assert.Empty(house.Solids);
@@ -129,6 +199,17 @@ public class ParkHousesTests(ITestOutputHelper output)
         var (house, why) = Of(Park(100, 50), ground: p => p.Y < -3 ? 0 : 3);
         Assert.True(house != null, why);
         Assert.InRange(house.Base, 0.1, 1.5);
+    }
+
+    [Fact]
+    public void Its_floors_are_few_triangles()
+    {
+        var park = Park(100, 50);
+        var shape = new ParkHouseShape(Of(park).House!, park.Area);
+        Assert.InRange(shape.Faces.Count / 3, 100, 3500);
+        // nothing of it lies outside, but its walls' own thickness
+        Assert.All(shape.Faces, f => Assert.True(f.X > -0.1 && f.X < 100.1 && f.Z < 0.1 && f.Z > -50.1));
+        Assert.InRange(shape.Faces.Max(f => f.Y), 3 * SiteParkHouse.Storey + 1, 3 * SiteParkHouse.Storey + 1.1);
     }
 
     [Fact]

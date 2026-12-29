@@ -40,6 +40,11 @@ public enum ParkingBayFlags : byte
     /// out in a lot. Written after every lot bay of its tile, so the lots' slot ordinals never move.
     /// </summary>
     Kerbside = 1 << 6,
+    /// <summary>
+    /// A bay on a floor of a parking house (#3398), others straight over and under it: made as a leaf is read, in no file. Its cars are
+    /// solid only near somebody, as a street's are: a house holds thousands.
+    /// </summary>
+    Stacked = 1 << 7,
 }
 
 /// <summary>

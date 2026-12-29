@@ -21,6 +21,8 @@ public sealed class SiteParkHouse
     public double Axis { get; set; }
     /// <summary>The ground floor, metres over the airport's plane.</summary>
     public double Base { get; set; }
+    /// <summary>What its walls go down to: the lowest ground round it.</summary>
+    public double Foot { get; set; }
     /// <summary>Levels one parks on, the ground floor and the open roof with them.</summary>
     public int Floors { get; set; }
     /// <summary>Where the ramp begins, at its foot on every floor, and its right side.</summary>
@@ -35,6 +37,9 @@ public sealed class SiteParkHouse
     public SitePoint Door { get; set; }
     public SitePoint Inside { get; set; }
     public double StreetUp { get; set; }
+    /// <summary>Where one walks in and out: the gap in the ground floor's wall near the stairs, and the way out through it.</summary>
+    public SitePoint Gate { get; set; }
+    public SitePoint GateOut { get; set; }
     /// <summary>The bays of every floor, and those of the ground floor the way in takes.</summary>
     public List<SiteParkRow> Rows { get; set; } = new();
     public List<SitePoint> Kept { get; set; } = new();
@@ -66,6 +71,30 @@ public sealed class SiteParkHouse
         const double Ease = 3;
         double steep = Storey / (RampLong - Ease), a = Math.Clamp(along, 0, RampLong);
         return a < Ease ? a * steep / 2 : a <= RampLong - Ease ? (a - Ease / 2) * steep : Storey - (RampLong - a) * steep / 2;
+    }
+}
+
+public static class ParkHouseSites
+{
+    /// <summary>The leaves an airport's parking houses lie in, with their ways in: read again as the first of its terminals comes and the last goes.</summary>
+    public static HashSet<CubeKey> Leaves(AirportSite site, int leafLevel)
+    {
+        const double Step = 60;
+        var leaves = new HashSet<CubeKey>();
+        foreach (var park in site.Landside.CarParks)
+        {
+            if (park.House is not { } house) continue;
+            var plane = site.Frame();
+            List<SitePoint> ring = [.. park.Area.Outer, house.Street];
+            var (x0, x1, y0, y1) = (ring.Min(q => q.X) - 3, ring.Max(q => q.X) + 3, ring.Min(q => q.Y) - 3, ring.Max(q => q.Y) + 3);
+            int nx = Math.Max(1, (int)Math.Ceiling((x1 - x0) / Step)), ny = Math.Max(1, (int)Math.Ceiling((y1 - y0) / Step));
+            for (int j = 0; j <= ny; j++)
+                for (int i = 0; i <= nx; i++)
+                    leaves.Add(CubeKey.FromEcef(plane.ToEcef(x0 + (x1 - x0) * i / nx, 0, -(y0 + (y1 - y0) * j / ny)), leafLevel));
+            // (a solid that goes may lie in the next leaf)
+            foreach (var s in house.Solids) leaves.Add(CubeKey.FromEcef(plane.ToEcef(s.At.X, 0, -s.At.Y), leafLevel));
+        }
+        return leaves;
     }
 }
 

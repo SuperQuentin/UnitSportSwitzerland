@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using UnitSport.Airports.Terminal;
+using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
+
+namespace UnitSport.Airports.Landside;
+
+// Plain C# (Godot's managed vectors only, no engine): linked into the unit tests.
+
+/// <summary>
+/// A parking house (<see cref="ParkHouses"/>, #3398) as faces: its floors on columns, a parapet where one could fall, the ramp and the
+/// stairs from each floor to the next. On the airport's plane: x east, y up, z south. Every face goes round clockwise seen from its front,
+/// as a building's do. A floor is flat and cut into as few triangles as it has corners, so ten of them are cheap to draw from afar.
+/// </summary>
+public sealed class ParkHouseShape
+{
+    public const float Parapet = 1.05f, ParapetWide = 0.2f;
+    private const float Slab = (float)SiteParkHouse.Slab, Column = 0.4f, Tried = 0.25f, Gate = (float)ParkHouses.Drive / 2 + 0.4f;
+    /// <summary>One flight of stairs: how wide, its steps, a step's depth. It goes up from the aisle.</summary>
+    public const float FlightWide = 2f, Step = 0.28f;
+    public const int Steps = 16;
+    private const float FlightSide = 0.3f, FlightLong = Step * (Steps - 1);
+
+    /// <summary>Everything, three corners a face.</summary>
+    public List<Vector3> Faces { get; } = new();
+
+    private readonly SiteParkHouse _h;
+
+    /// <summary>What leads from a floor to the next: a hole in the floor above, open at its foot, where the next begins, and at its head, where one arrives.</summary>
+    /// <param name="At">Its corner at the foot.</param>
+    /// <param name="Along">The way it climbs, <paramref name="Side"/> across it; both unit vectors on the plan.</param>
+    private readonly record struct Climb(Vector2 At, Vector2 Along, Vector2 Side, float Long, float Wide)
+    {
+        public Vector2 P(float along, float side) => At + Along * along + Side * side;
+        public Region Hole => new([P(0, 0), P(Long, 0), P(Long, Wide), P(0, Wide)]);
+
+        /// <summary>Whether a place on its edge is its foot, or its head.</summary>
+        public (bool Foot, bool Head) End(Vector2 p)
+        {
+            var (a, s) = ((p - At).Dot(Along), (p - At).Dot(Side));
+            bool within = s > -0.05f && s < Wide + 0.05f;
+            return (within && MathF.Abs(a) < 0.05f, within && MathF.Abs(a - Long) < 0.05f);
+        }
+    }
+
+    public ParkHouseShape(SiteParkHouse h, SiteArea area)
+    {
+        _h = h;
+        var towers = h.Towers.ConvertAll(t => new Region(Plan(t.Outer)));
+        var ground = new List<Region> { new(Plan(area.Outer), area.Holes.Select(o => (IReadOnlyList<Vector2>)Plan(o))) };
+        foreach (var t in towers) ground = ForecourtShape.Without(ground, t);
+
+        var (u, v) = (Way(h.U), Way(h.V));
+        var ramp = new Climb(Flat(h.At(h.RampU, h.RampV)), u, v, (float)SiteParkHouse.RampLong, (float)SiteParkHouse.RampWide);
+        // the stairs begin at the aisle and climb away from it
+        var up = h.StairUp ? -1 : 1;
+        var stair = new Climb(Flat(h.At(h.StairU + FlightSide, h.StairV + (h.StairUp ? SiteParkHouse.StairDeep : 0))), v * up, u, FlightLong, FlightWide);
+        var climbs = new[] { ramp, stair };
+        var deck = ground;
+        foreach (var c in climbs) deck = ForecourtShape.Without(deck, c.Hole);
+
+        Floor(ground, 0, (float)(h.Base - h.Foot));
+        Rails(ground, 0, towers, []);
+        for (int k = 1; k < h.Floors; k++)
+        {
+            Floor(deck, k, Slab);
+            Rails(deck, k, towers, climbs);
+        }
+        for (int k = 0; k + 1 < h.Floors; k++)
+        {
+            Ramp(ramp, k);
+            Stairs(stair, k);
+        }
+        foreach (var c in h.Columns)
+        {
+            var (p, a, b) = (Flat(c), u * (Column / 2), v * (Column / 2));
+            Block([p - a - b, p + a - b, p + a + b, p - a + b], _ => Y(0) - 0.02f, _ => Y(h.Floors - 1) - Slab + 0.02f, lid: false);
+        }
+    }
+
+    private float Y(int floor) => (float)_h.Up(floor);
+    private static Vector2 Flat(SitePoint p) => new((float)p.X, (float)-p.Y);
+    private static Vector2 Way(SitePoint d) => new((float)d.X, (float)-d.Y);
+    private static List<Vector2> Plan(IEnumerable<SitePoint> ring) => [.. ring.Select(Flat)];
+
+    private void Floor(List<Region> parts, int k, float thick)
+    {
+        float y = Y(k);
+        foreach (var r in parts)
+        {
+            var t = r.Triangles();
+            for (int i = 0; i + 2 < t.Count; i += 3)
+            {
+                Vector3 At(int j, float by) => new(t[i + j].X, y - by, t[i + j].Y);
+                ForecourtShape.Face(Faces, At(0, 0), At(1, 0), At(2, 0), Vector3.Up);
+                if (k > 0) ForecourtShape.Face(Faces, At(0, thick), At(1, thick), At(2, thick), Vector3.Down);
+            }
+            foreach (var (a, b) in r.Edges())
+                ForecourtShape.Quad(Faces, new(a.X, y, a.Y), new(b.X, y, b.Y), new(b.X, y - thick, b.Y), new(a.X, y - thick, a.Y), new Vector3(b.Y - a.Y, 0, a.X - b.X));
+        }
+    }
+
+    /// <summary>A parapet inside every edge of a floor, but where one drives or walks off it and before what stands there.</summary>
+    private void Rails(List<Region> parts, int k, List<Region> towers, Climb[] climbs)
+    {
+        bool top = k == _h.Floors - 1;
+        var (door, inside) = (Flat(_h.Door), Flat(_h.Inside));
+        var drive = (door - inside).Normalized();
+        bool Open(Vector2 p)
+        {
+            if (towers.Any(t => t.EdgeDistance(p) < 0.3f)) return true;
+            if (k == 0) return MathF.Abs((p - door).Cross(drive)) < Gate && (p - inside).Dot(drive) > 0 && p.DistanceTo(door) < 3 * Gate || p.DistanceTo(Flat(_h.Gate)) < 0.9f;
+            // where one arrives, and where the next begins, which on the top floor none does
+            return climbs.Any(c => c.End(p) is var e && (e.Head || e.Foot && !top));
+        }
+        foreach (var (a, b) in parts.SelectMany(r => r.Edges()))
+        {
+            float len = a.DistanceTo(b);
+            if (len < 0.05f) continue;
+            var (dir, n) = ((b - a) / len, Math.Max(1, (int)MathF.Ceiling(len / Tried)));
+            var into = new Vector2(-dir.Y, dir.X) * ParapetWide;
+            for (int from = -1, i = 0; i <= n; i++)
+            {
+                bool stands = i < n && !Open(a + dir * (len * (i + 0.5f) / n));
+                if (stands && from < 0) from = i;
+                if (stands || from < 0) continue;
+                var (p, q) = (a + dir * (len * from / n), a + dir * (len * i / n));
+                Block([p, q, q + into, p + into], _ => Y(k) - 0.02f, _ => Y(k) + Parapet);
+                from = -1;
+            }
+        }
+    }
+
+    private void Ramp(Climb c, int k)
+    {
+        const float Rail = 0.9f, Wide = 0.2f;
+        float[] at = [0, 1.5f, 3, (float)SiteParkHouse.RampLong - 3, (float)SiteParkHouse.RampLong - 1.5f, (float)SiteParkHouse.RampLong];
+        float Up(float a) => Y(k) + (float)SiteParkHouse.Rise(a);
+        // (on the ground nobody walks under it)
+        float Under(float a) => k == 0 ? Y(0) - 0.02f : Up(a) - Slab;
+        Vector3 P(float a, float s, float y) { var p = c.P(a, s); return new(p.X, y, p.Y); }
+        for (int i = 0; i + 1 < at.Length; i++)
+        {
+            var (a, b) = (at[i], at[i + 1]);
+            ForecourtShape.Quad(Faces, P(a, 0, Up(a)), P(b, 0, Up(b)), P(b, c.Wide, Up(b)), P(a, c.Wide, Up(a)), Vector3.Up);
+            if (k > 0) ForecourtShape.Quad(Faces, P(a, 0, Under(a)), P(b, 0, Under(b)), P(b, c.Wide, Under(b)), P(a, c.Wide, Under(a)), Vector3.Down);
+            foreach (var (outer, inner) in new[] { (0f, Wide), (c.Wide, c.Wide - Wide) })
+            {
+                var side = c.Side * (outer - inner);
+                var way = new Vector3(side.X, 0, side.Y);
+                ForecourtShape.Quad(Faces, P(a, outer, Under(a)), P(b, outer, Under(b)), P(b, outer, Up(b) + Rail), P(a, outer, Up(a) + Rail), way);
+                ForecourtShape.Quad(Faces, P(a, inner, Up(a)), P(b, inner, Up(b)), P(b, inner, Up(b) + Rail), P(a, inner, Up(a) + Rail), -way);
+                ForecourtShape.Quad(Faces, P(a, inner, Up(a) + Rail), P(b, inner, Up(b) + Rail), P(b, outer, Up(b) + Rail), P(a, outer, Up(a) + Rail), Vector3.Up);
+            }
+        }
+        // the two parapets' ends, and the slab's at its head
+        foreach (var (a, way) in new[] { (0f, -1), (c.Long, 1) })
+            foreach (float s in new[] { 0f, c.Wide - Wide })
+                ForecourtShape.Quad(Faces, P(a, s, Up(a)), P(a, s + Wide, Up(a)), P(a, s + Wide, Up(a) + Rail), P(a, s, Up(a) + Rail), new Vector3(c.Along.X, 0, c.Along.Y) * way);
+        ForecourtShape.Quad(Faces, P(c.Long, 0, Under(c.Long)), P(c.Long, c.Wide, Under(c.Long)), P(c.Long, c.Wide, Up(c.Long)), P(c.Long, 0, Up(c.Long)), new Vector3(c.Along.X, 0, c.Along.Y));
+    }
+
+    private void Stairs(Climb c, int k)
+    {
+        float rise = (float)SiteParkHouse.Storey / Steps;
+        Vector3 P(float a, float s, float y) { var p = c.P(a, s); return new(p.X, y, p.Y); }
+        var (along, side) = (new Vector3(c.Along.X, 0, c.Along.Y), new Vector3(c.Side.X, 0, c.Side.Y));
+        float Under(float a) => k == 0 ? Y(0) - 0.02f : Y(k) + a / FlightLong * ((float)SiteParkHouse.Storey - rise) + rise - Slab;
+        for (int i = 0; i < Steps; i++)
+        {
+            // (the last riser goes up to the floor itself)
+            var (a, y) = (i * Step, Y(k) + i * rise);
+            ForecourtShape.Quad(Faces, P(a, 0, y), P(a, c.Wide, y), P(a, c.Wide, y + rise), P(a, 0, y + rise), -along);
+            if (i == Steps - 1) break;
+            float b = a + Step;
+            ForecourtShape.Quad(Faces, P(a, 0, y + rise), P(b, 0, y + rise), P(b, c.Wide, y + rise), P(a, c.Wide, y + rise), Vector3.Up);
+            ForecourtShape.Quad(Faces, P(a, 0, Under(a)), P(b, 0, Under(b)), P(b, 0, y + rise), P(a, 0, y + rise), -side);
+            ForecourtShape.Quad(Faces, P(a, c.Wide, Under(a)), P(b, c.Wide, Under(b)), P(b, c.Wide, y + rise), P(a, c.Wide, y + rise), side);
+        }
+        if (k > 0) ForecourtShape.Quad(Faces, P(0, 0, Under(0)), P(c.Long, 0, Under(c.Long)), P(c.Long, c.Wide, Under(c.Long)), P(0, c.Wide, Under(0)), Vector3.Down);
+        else ForecourtShape.Quad(Faces, P(c.Long, 0, Y(0)), P(c.Long, c.Wide, Y(0)), P(c.Long, c.Wide, Y(1) - Slab), P(c.Long, 0, Y(1) - Slab), along);
+    }
+
+    /// <summary>A block on a quad of the plan.</summary>
+    private void Block(Vector2[] q, Func<Vector2, float> bottom, Func<Vector2, float> top, bool lid = true)
+    {
+        var mid = (q[0] + q[1] + q[2] + q[3]) / 4;
+        Vector3 Low(int i) => new(q[i].X, bottom(q[i]), q[i].Y);
+        Vector3 High(int i) => new(q[i].X, top(q[i]), q[i].Y);
+        if (lid) ForecourtShape.Quad(Faces, High(0), High(1), High(2), High(3), Vector3.Up);
+        for (int i = 0; i < 4; i++)
+        {
+            int j = (i + 1) % 4;
+            var off = (q[i] + q[j]) / 2 - mid;
+            ForecourtShape.Quad(Faces, Low(i), Low(j), High(j), High(i), new Vector3(off.X, 0, off.Y));
+        }
+    }
+}

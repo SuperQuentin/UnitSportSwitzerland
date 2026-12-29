@@ -26,7 +26,8 @@ public static class ParkHouses
     public const double Itself = 0.2;
 
     /// <param name="Tall">Its highest point over its own foot, metres.</param>
-    public sealed record Solid(uint Egid, SitePoint At, SiteArea Plan, double Tall);
+    /// <param name="Inside">Most of it stands in the outline; else it only reaches into it, and is none of the car park's.</param>
+    public sealed record Solid(uint Egid, SitePoint At, SiteArea Plan, double Tall, bool Inside = true);
 
     /// <summary>A car park of several floors over the ground: the others are open lots, garages below, or lie on a deck.</summary>
     public static bool Wanted(SiteCarPark p) => p is { Levels: > 1, Underground: false, Layer: 0 } && p.Area.Outer.Count >= 3;
@@ -42,7 +43,7 @@ public static class ParkHouses
     {
         if (!Wanted(park)) return (null, park.Underground ? "underground" : park.Layer != 0 ? "on a deck" : "one floor");
         double area = SiteGeometry.AreaOf(park.Area);
-        var own = solids.Where(s => SiteGeometry.AreaOf(s.Plan) >= area * Itself).ToList();
+        var own = solids.Where(s => s.Inside && SiteGeometry.AreaOf(s.Plan) >= area * Itself).ToList();
         var towers = solids.Except(own).ToList();
         // as many decks as fit under the survey's roof: a map counts the floors below the ground too
         int floors = own.Count == 0 ? park.Levels : Math.Min(park.Levels, 1 + (int)Math.Floor((own.Max(s => s.Tall) + 0.3) / SiteParkHouse.Storey));
@@ -63,7 +64,7 @@ public static class ParkHouses
                 if (floor.Count < Fewest) { why = "no room for a row of bays beside the ramp"; continue; }
                 // the way in may cost some bays, so what is left counts
                 if (floor.Count <= most) continue;
-                if (!Enter(house, floor, park.Area, plan, streets, ground, solids)) { why = "no way in from a public street"; continue; }
+                if (!Enter(house, floor, park.Area, streets, ground, towers)) { why = "no way in from a public street"; continue; }
                 if (floor.Count - house.Kept.Count <= most) continue;
                 (best, most) = (house, floor.Count - house.Kept.Count);
                 Stairs(house, floor, park.Area, towers, near);
@@ -75,7 +76,32 @@ public static class ParkHouses
         best.Floors = floors;
         best.Solids = own.ConvertAll(s => new SiteSolid(s.Egid, s.At));
         best.Towers = towers.ConvertAll(t => t.Plan);
+        (best.Gate, best.GateOut) = Gate(best, park.Area);
+        best.Foot = Math.Round(LandsideRules.Every([.. park.Area.Outer, park.Area.Outer[0]], 5).Select(ground).Where(double.IsFinite).Append(best.Base).Min() - 0.6, 2);
         return (best, "");
+    }
+
+    /// <summary>The place in the wall nearest to the stairs where nothing stands and no car drives in.</summary>
+    private static (SitePoint At, SitePoint Out) Gate(SiteParkHouse h, SiteArea area)
+    {
+        var stairs = h.At(h.StairU + SiteParkHouse.StairWide / 2, h.StairV + SiteParkHouse.StairDeep / 2);
+        var ring = area.Outer;
+        var best = (At: h.Door, Out: (h.Door - h.Inside) * (1 / Math.Max(1e-6, h.Door.DistanceTo(h.Inside))));
+        double least = double.MaxValue;
+        for (int i = 0; i < ring.Count; i++)
+        {
+            var (a, d) = (ring[i], ring[(i + 1) % ring.Count] - ring[i]);
+            if (d.Length < 3) continue;
+            var way = d * (1 / d.Length);
+            for (double s = 1.5; s <= d.Length - 1.5; s += 0.5)
+            {
+                var p = a + way * s;
+                if (p.DistanceTo(stairs) >= least || p.DistanceTo(h.Door) < Drive || h.Towers.Any(t => SiteGeometry.InRing(t.Outer, p) || SiteGeometry.NearestOnRing(t.Outer, p).Distance < 1.5)) continue;
+                // (an outline goes round anticlockwise: out is on the right)
+                (best, least) = ((p, new(way.Y, -way.X)), p.DistanceTo(stairs));
+            }
+        }
+        return best;
     }
 
     private static double Off(IReadOnlyList<SitePoint> ring, SitePoint a, SitePoint b)
@@ -233,7 +259,7 @@ public static class ParkHouses
     }
 
     /// <summary>The shortest straight way from a street to an aisle, square to the house or along it; the bays it goes over are kept free on the ground floor.</summary>
-    private static bool Enter(SiteParkHouse h, List<Slot> floor, SiteArea area, Raster plan, List<AccessRoad> streets, Func<SitePoint, double> ground, IReadOnlyList<Solid> solids)
+    private static bool Enter(SiteParkHouse h, List<Slot> floor, SiteArea area, List<AccessRoad> streets, Func<SitePoint, double> ground, List<Solid> standing)
     {
         var lines = streets.ConvertAll(r => (r.Width, Line: r.Line.Select(h.In).ToList()));
         double level = Middle(area, ground);
@@ -254,7 +280,7 @@ public static class ParkHouses
             foreach (var (s, x) in new[] { (row.MinBy(s => s.U), -1), (row.MaxBy(s => s.U), 1) }) from.Add((new(s.U + Bay / 2, s.V + Deep + SiteParkHouse.Aisle / 2), new(x, 0)));
 
         var ring = area.Outer.ConvertAll(h.In);
-        var towers = solids.Where(s => SiteGeometry.AreaOf(s.Plan) < SiteGeometry.AreaOf(area) * Itself).Select(s => s.Plan.Outer.ConvertAll(h.In)).ToList();
+        var towers = standing.ConvertAll(s => s.Plan.Outer.ConvertAll(h.In));
         foreach (var (at, way) in from.Distinct())
         {
             // out of the house: the wall it goes through last, then the first street past it
