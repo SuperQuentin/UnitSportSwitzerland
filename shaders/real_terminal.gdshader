@@ -27,7 +27,7 @@ uniform vec3 lamp_white = vec3(1.0, 0.95, 0.87);
 uniform float lamp_light = 0.44;
 uniform float lamp_seen = 10.0;
 uniform float window_light = 0.62;
-uniform float bounce = 0.22;
+uniform float bounce = 0.30;
 
 const int STONE = 1, CARPET = 2, PAINT = 3, CEILING = 4, METAL = 5, FRAME = 6, RUBBER = 7, PLASTIC = 8, FABRIC = 9, WOOD = 10,
     TILE = 11, CONCRETE = 12, SCREEN = 13;
@@ -229,7 +229,7 @@ void fragment() {
                 vec3 stone = mix(mix(vec3(0.97), grit, small.y * step(0.45, fract(small.x * 5.0))), chip, big.y * step(t, 1.0) * 0.8);
                 col *= mix(vec3(1.0), stone, seen);
             }
-            col *= 0.66 * vec3(1.0, 0.89, 0.75) * (0.97 + 0.06 * noise21(uv * 0.5));
+            col *= 0.80 * vec3(1.0, 0.89, 0.76) * (0.97 + 0.06 * noise21(uv * 0.5));
             // (only wide, faint changes: finer ones tear the edges of what it mirrors)
             rough = 0.16 + 0.05 * noise21(uv * 0.35);
         } else if (what == CARPET || what == FABRIC) {
