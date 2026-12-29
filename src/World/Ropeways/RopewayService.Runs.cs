@@ -7,32 +7,43 @@ using UnitSport.Net;
 
 namespace UnitSport.World.Ropeways;
 
-/// <summary>What can be asked of a lift (#3383).</summary>
-public enum LiftOrder : byte { Open, Close, Stop, Slow }
-
 /// <summary>
 /// How the lifts run (#3383): every one on the shared clock (<see cref="LiftRun.Normal"/>, nothing sent) until the deciding
-/// peer (the server, or offline) opens, closes, slows or stops it. A change is sent once, dated <see cref="Ahead"/> s
-/// ahead, and the ones in force go to who joins.
+/// peer (the server, or offline) opens, closes, slows or stops it: a player's order, or the server's opening hours and wind
+/// (<see cref="LiftRules"/>), one <see cref="LiftDesk"/> per lift. A change is sent once, dated
+/// <see cref="LiftDesk.Ahead"/> s ahead, and the ones in force go to who joins.
 /// </summary>
 public partial class RopewayService
 {
-    /// <summary>A change begins this much later, s: it has reached every peer by then.</summary>
-    public const double Ahead = 1.0;
-    /// <summary>A lift stopped with somebody perhaps aboard starts again by itself after this, s.</summary>
-    public const double StopFor = 30;
-    private const float SlowRate = 0.5f;
     private const int RunBytes = 4 + 8 + 8 + 4 + 4 + 1;
+    private const double JudgeSeconds = 2;
+    /// <summary>For so long after the rules changed, a lift they close may have somebody aboard: it empties first, s.</summary>
+    private const double Settling = 20;
 
-    private readonly Dictionary<int, LiftRun> _runs = new();
-    /// <summary>Deciding peer: what a lift does next by itself, and when (a closed one stops once empty, a stopped one starts again).</summary>
-    private readonly Dictionary<int, (RopewayLine Line, double At, float Rate, bool Open)> _next = new();
-    private readonly List<int> _due = new();
+    private readonly Dictionary<int, (LiftRun Run, LiftWhy Why)> _runs = new();
+    /// <summary>Deciding peer: the lifts somebody ordered about, or that the rules judge.</summary>
+    private readonly Dictionary<int, LiftDesk> _desks = new();
+    private readonly List<int> _unsent = new();
+    private LiftRules _rules = new(Core.CmdArgs.Has("--lift-hours"), Core.CmdArgs.Has("--lift-weather"),
+        Core.CmdArgs.Value("--lift-control")?.ToLowerInvariant() == "admins");
+    private double _sinceJudged = JudgeSeconds;
+    private double _rulesChanged = double.NegativeInfinity;
 
     private bool Deciding => !NetLink.Online(this) || Multiplayer.IsServer();
 
+    /// <summary>The rules in force: the server's, or offline this player's settings.</summary>
+    public LiftRules Rules => NetLink.Online(this) ? _rules : _rules with
+    {
+        Hours = _rules.Hours || Core.GameSettings.Current.LiftHours,
+        Weather = _rules.Weather || Core.GameSettings.Current.LiftWeather,
+    };
+
     /// <summary>How a lift runs now.</summary>
-    public LiftRun RunOf(RopewayLine line) => _runs.TryGetValue(line.Id, out var run) ? run : LiftRun.Normal;
+    public LiftRun RunOf(RopewayLine line) => _runs.TryGetValue(line.Id, out var known) ? known.Run : LiftRun.Normal;
+
+    /// <summary>Why nobody may board it; <see cref="LiftWhy.None"/> while it is open.</summary>
+    public static LiftWhy WhyClosed(RopewayLine line) =>
+        Instance is { } s && s._runs.TryGetValue(line.Id, out var known) && !known.Run.Open ? known.Why : LiftWhy.None;
 
     /// <summary>A lift's own time now, what <see cref="RopewayMotion"/> takes.</summary>
     public static double TimeOf(RopewayLine line) => Instance is { } s ? s.RunOf(line).TimeAt(Sim) : Sim;
@@ -43,88 +54,163 @@ public partial class RopewayService
     /// <summary>Whether anybody may board it.</summary>
     public static bool IsOpen(RopewayLine line) => Instance?.RunOf(line).Open ?? true;
 
-    /// <summary>
-    /// Deciding peer: does <paramref name="order"/> to a lift. Closing never strands anybody: boarding ends now, and it stops
-    /// when whoever is aboard has arrived. A stop lasts <see cref="StopFor"/> s, then the lift is as it was.
-    /// </summary>
+    /// <summary>Deciding peer: does <paramref name="order"/> to a lift (<see cref="LiftDesk.Order"/>).</summary>
     public void Do(RopewayLine line, LiftOrder order)
     {
         if (!Deciding) return;
-        var run = RunOf(line);
-        double at = Sim + Ahead;
-        _next.Remove(line.Id);
-        switch (order)
+        if (Desk(line).Order(order, Sim)) _unsent.Add(line.Id);
+        Flush();
+    }
+
+    /// <summary>
+    /// A player runs the lift whose station they stand at: decided here, or asked of the server. A bot's body on the server
+    /// calls it too.
+    /// </summary>
+    public void Ask(RopewayLine line, LiftOrder order)
+    {
+        if (Deciding) Do(line, order);
+        else RpcId(1, MethodName.Asked, line.Id, (byte)order);
+    }
+
+    /// <summary>Whether this client's player may run lifts.</summary>
+    public bool MayRun => !NetLink.Online(this) || !Rules.AdminsOnly || Core.Permissions.IsAdmin;
+
+    /// <summary>Server: whether a peer is an admin (<c>ChatManager.IsAdminPeer</c>).</summary>
+    public Func<long, bool>? IsAdmin { get; set; }
+
+    /// <summary>How near a station whoever runs the lift must be, m.</summary>
+    private const float AskReach = 60;
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void Asked(int id, byte order)
+    {
+        if (!Multiplayer.IsServer() || !Enum.IsDefined((LiftOrder)order)) return;
+        long peer = Multiplayer.GetRemoteSenderId();
+        if (_rules.AdminsOnly && IsAdmin?.Invoke(peer) != true) return;
+        foreach (var node in GetTree().GetNodesInGroup(Player.FootPlayer.Group))
         {
-            case LiftOrder.Open: Set(line.Id, run.Then(at, 1, true)); break;
-            case LiftOrder.Slow: Set(line.Id, run.Then(at, SlowRate, run.Open)); break;
-            case LiftOrder.Stop:
-                Set(line.Id, run.Then(at, 0, run.Open));
-                _next[line.Id] = (line, at + StopFor, 1, run.Open);
-                break;
-            case LiftOrder.Close when run.Open || run.To > 0:
-                RunEmpty(line, at);
-                break;
+            if (node is not Player.FootPlayer p || p.GetMultiplayerAuthority() != peer || p.Name != PlayerReplication.NodeName(peer)) continue;
+            var at = p.Global.Lv95;
+            if (Find(id, at.E, at.N) is not { } line || StationDistance(line, at.E, at.N) > AskReach) return;
+            Do(line, (LiftOrder)order);
+            GD.Print($"[ropeways] {peer} ran {Called(line)}: {(LiftOrder)order}");
+            return;
         }
     }
 
-    /// <summary>At normal speed with nobody boarding until whoever is aboard has arrived, then stopped.</summary>
-    private void RunEmpty(RopewayLine line, double at)
+    private static double StationDistance(RopewayLine line, double e, double n)
     {
-        var closing = RunOf(line).Then(at, 1, false);
-        Set(line.Id, closing);
-        double lift = closing.TimeAt(at + LiftRun.Ramp);
-        _next[line.Id] = (line, at + LiftRun.Ramp + RopewayMotion.EmptyBy(line, lift) - lift, 0, false);
+        double best = double.MaxValue;
+        foreach (float s in (ReadOnlySpan<float>)[0, line.Length])
+        {
+            var (le, ln, _, _, _) = line.At(s);
+            best = Math.Min(best, Core.GlobalPos.HorizontalDistance(le, ln, e, n));
+        }
+        return best;
+    }
+
+    private LiftDesk Desk(RopewayLine line)
+    {
+        if (!_desks.TryGetValue(line.Id, out var desk)) _desks[line.Id] = desk = new LiftDesk(line);
+        desk.Line = line;
+        return desk;
     }
 
     public override void _Process(double delta)
     {
-        if (_next.Count == 0 || !Deciding) return;
-        double sim = Sim;
-        _due.Clear();
-        foreach (var (id, next) in _next)
-            if (next.At <= sim + Ahead) _due.Add(id);
-        foreach (int id in _due)
+        if (!Deciding) return;
+        _sinceJudged += delta;
+        if (_sinceJudged >= JudgeSeconds)
         {
-            var (line, due, rate, open) = _next[id];
-            _next.Remove(id);
-            double at = Math.Max(due, sim);
-            // one that was closing when it was stopped goes on emptying
-            if (!open && rate > 0) RunEmpty(line, at);
-            else Set(id, RunOf(line).Then(at, rate, open));
+            _sinceJudged = 0;
+            var rules = Rules;
+            if (rules.Any || _desks.Count > 0) Judge(rules);
         }
+        if (_desks.Count == 0) return;
+        double sim = Sim;
+        foreach (var (id, desk) in _desks)
+            if (desk.Tick(sim)) _unsent.Add(id);
+        Flush();
     }
 
-    private void Set(int id, LiftRun run)
+    /// <summary>What the hours and the wind say of the lifts round every player, and of those that have a desk already.</summary>
+    private void Judge(in LiftRules rules)
     {
-        _runs[id] = run;
-        if (!NetLink.Online(this)) return;
-        var bytes = new byte[RunBytes];
-        Write(bytes, id, run);
-        Rpc(MethodName.Runs, bytes);
+        double sim = Sim;
+        bool settled = sim - _rulesChanged > Settling;
+        if (rules.Any)
+            foreach (var node in GetTree().GetNodesInGroup(Player.FootPlayer.Group))
+            {
+                if (node is not Player.FootPlayer p) continue;
+                var at = p.Global.Lv95;
+                foreach (var line in Near(at.E, at.N))
+                    if (!_desks.ContainsKey(line.Id) && Desk(line).Judge(rules, WorldClock.CurrentHour, GustOver(line), sim, settled && !Ridden(line.Id)))
+                        _unsent.Add(line.Id);
+            }
+        foreach (var (id, desk) in _desks)
+            if (desk.Judge(rules, WorldClock.CurrentHour, GustOver(desk.Line), sim)) _unsent.Add(id);
     }
+
+    private bool Ridden(int id)
+    {
+        foreach (var node in GetTree().GetNodesInGroup(Player.FootPlayer.Group))
+            if (node is Player.FootPlayer p && p.LiftLine == id) return true;
+        return false;
+    }
+
+    /// <summary>The gusts now at a lift's top station, m/s.</summary>
+    public static float GustOver(RopewayLine line) =>
+        Snow.SnowService.Instance is { } snow ? snow.Today.GustAt(snow.Hour, line.Alt[^1]) : 0;
+
+    /// <summary>Takes over the changed desks' runs and sends them, all in one message.</summary>
+    private void Flush()
+    {
+        if (_unsent.Count == 0) return;
+        foreach (int id in _unsent) _runs[id] = (_desks[id].Run, _desks[id].Why);
+        if (NetLink.Online(this)) Rpc(MethodName.Runs, Pack(_unsent, _unsent.Count));
+        _unsent.Clear();
+    }
+
+    private byte[] Pack(IEnumerable<int> ids, int count)
+    {
+        var bytes = new byte[count * RunBytes];
+        int o = 0;
+        foreach (int id in ids)
+        {
+            var (run, why) = _runs[id];
+            Write(bytes.AsSpan(o, RunBytes), id, run, why);
+            o += RunBytes;
+        }
+        return bytes;
+    }
+
+    private void SetRules(LiftRules rules)
+    {
+        _rules = rules;
+        _rulesChanged = Sim;
+        _sinceJudged = JudgeSeconds;
+        if (NetLink.Online(this)) Rpc(MethodName.RulesAre, rules.Wire);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void RulesAre(byte wire) => _rules = LiftRules.FromWire(wire);
 
     /// <summary>Server: tells a newly connected peer how the lifts that were changed run.</summary>
     public void SendTo(long peerId)
     {
-        if (!Multiplayer.IsServer() || _runs.Count == 0) return;
-        var bytes = new byte[_runs.Count * RunBytes];
-        int o = 0;
-        foreach (var (id, run) in _runs)
-        {
-            Write(bytes.AsSpan(o, RunBytes), id, run);
-            o += RunBytes;
-        }
-        RpcId(peerId, MethodName.Runs, bytes);
+        if (!Multiplayer.IsServer()) return;
+        RpcId(peerId, MethodName.RulesAre, _rules.Wire);
+        if (_runs.Count > 0) RpcId(peerId, MethodName.Runs, Pack(_runs.Keys, _runs.Count));
     }
 
-    private static void Write(Span<byte> to, int id, in LiftRun run)
+    private static void Write(Span<byte> to, int id, in LiftRun run, LiftWhy why)
     {
         BinaryPrimitives.WriteInt32LittleEndian(to, id);
         BinaryPrimitives.WriteDoubleLittleEndian(to[4..], run.At);
         BinaryPrimitives.WriteDoubleLittleEndian(to[12..], run.Lift);
         BinaryPrimitives.WriteSingleLittleEndian(to[20..], run.From);
         BinaryPrimitives.WriteSingleLittleEndian(to[24..], run.To);
-        to[28] = run.Open ? (byte)1 : (byte)0;
+        to[28] = (byte)((run.Open ? 1 : 0) | (int)why << 1);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -133,25 +219,27 @@ public partial class RopewayService
         for (int o = 0; o + RunBytes <= bytes.Length; o += RunBytes)
         {
             var b = bytes.AsSpan(o, RunBytes);
-            _runs[BinaryPrimitives.ReadInt32LittleEndian(b)] = new LiftRun(BinaryPrimitives.ReadDoubleLittleEndian(b[4..]),
+            _runs[BinaryPrimitives.ReadInt32LittleEndian(b)] = (new LiftRun(BinaryPrimitives.ReadDoubleLittleEndian(b[4..]),
                 BinaryPrimitives.ReadDoubleLittleEndian(b[12..]), BinaryPrimitives.ReadSingleLittleEndian(b[20..]),
-                BinaryPrimitives.ReadSingleLittleEndian(b[24..]), b[28] != 0);
+                BinaryPrimitives.ReadSingleLittleEndian(b[24..]), (b[28] & 1) != 0), (LiftWhy)(b[28] >> 1 & 3));
         }
     }
 
     /// <summary>
     /// <c>/lift</c>: how the nearest lift's station within 100 m of <paramref name="world"/> runs, or, for who may change it,
-    /// <c>open</c>, <c>close</c>, <c>stop</c> (it starts again by itself) or <c>slow</c>. Returns the chat reply.
+    /// <c>open</c>, <c>close</c>, <c>stop</c> (it starts again by itself) or <c>slow</c>; <c>hours</c>, <c>weather</c> and
+    /// <c>control</c> are every lift's rules (<see cref="LiftRules"/>). Returns the chat reply.
     /// </summary>
     public string Command(string args, Vector3 world, bool mayChange, out bool changed)
     {
         changed = false;
+        if (RuleWords(args, mayChange, out changed) is { } said) return said;
         if (Nearest(world, 100) is not { } line) return "No lift within 100 m (or its line is still loading: ask again).";
         string word = args.Trim();
         if (word.Length > 0)
         {
             if (!mayChange) return "Running a lift is an admin command.";
-            if (!Enum.TryParse<LiftOrder>(word, true, out var order) || !Enum.IsDefined(order) || char.IsDigit(word[0])) return "/lift [open | close | stop | slow]";
+            if (!Enum.TryParse<LiftOrder>(word, true, out var order) || !Enum.IsDefined(order) || char.IsDigit(word[0])) return Usage;
             Do(line, order);
             changed = true;
         }
@@ -160,7 +248,55 @@ public partial class RopewayService
         var p = line.Profile;
         string name = Called(line);
         return string.Create(CultureInfo.InvariantCulture,
-            $"{char.ToUpperInvariant(name[0])}{name[1..]} is {(run.Open ? "open" : "closed")}, {does}: {line.Length:0} m, {p.LineSpeed:0.0} m/s, {p.RideTime / 60:0.0} min, one every {p.Interval:0} s.");
+            $"{char.ToUpperInvariant(name[0])}{name[1..]} is {(run.Open ? "open" : Closed(line))}, {does}: {line.Length:0} m, {p.LineSpeed:0.0} m/s, {p.RideTime / 60:0.0} min, one every {p.Interval:0} s.");
+    }
+
+    private const string Usage = "/lift [open | close | stop | slow | hours on/off | weather on/off | control everybody/admins]";
+
+    /// <summary>"closed", and why.</summary>
+    public static string Closed(RopewayLine line) => WhyClosed(line) switch
+    {
+        LiftWhy.Hours => string.Create(CultureInfo.InvariantCulture, $"closed until {Clock(LiftTimes.Hours(line.Kind).From)}"),
+        LiftWhy.Wind => "closed for strong wind",
+        _ => "closed",
+    };
+
+    private static string Clock(double hour) => string.Create(CultureInfo.InvariantCulture, $"{(int)hour:00}:{(int)Math.Round(hour % 1 * 60):00}");
+
+    /// <summary><c>/lift hours|weather|control</c>: the reply, or null when the words are not a rule's.</summary>
+    private string? RuleWords(string args, bool mayChange, out bool changed)
+    {
+        changed = false;
+        var words = args.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0 || words[0] is not ("hours" or "weather" or "control")) return null;
+        var rules = Rules;
+        if (words.Length > 1)
+        {
+            if (!mayChange) return "The lifts' rules are an admin's.";
+            LiftRules? next = (words[0], words[1]) switch
+            {
+                ("hours", "on" or "off") => rules with { Hours = words[1] == "on" },
+                ("weather", "on" or "off") => rules with { Weather = words[1] == "on" },
+                ("control", "everybody" or "admins") => rules with { AdminsOnly = words[1] == "admins" },
+                _ => null,
+            };
+            if (next is not { } set) return Usage;
+            if (!NetLink.Online(this))
+            {
+                // offline they are the player's own settings, saved with the rest
+                Core.GameSettings.Current.LiftHours = set.Hours;
+                Core.GameSettings.Current.LiftWeather = set.Weather;
+            }
+            SetRules(set);
+            rules = set;
+            changed = true;
+        }
+        return words[0] switch
+        {
+            "hours" => rules.Hours ? "Lifts keep opening hours: ski lifts by day, cable cars into the evening." : "Lifts are open day and night.",
+            "weather" => rules.Weather ? "Wind slows the lifts, and a storm closes them." : "Lifts run in any weather.",
+            _ => rules.AdminsOnly ? "Only admins run the lifts from their control cabins." : "Anybody may run a lift from its control cabin.",
+        };
     }
 
     /// <summary>The line with a station within <paramref name="reach"/> m of a world point, either end, the nearest such (its block loaded).</summary>
@@ -174,7 +310,7 @@ public partial class RopewayService
             foreach (bool top in new[] { false, true })
             {
                 var (le, ln, _, _, _) = line.At(top ? line.Length : 0);
-                double d = Terrain.Format.GlobalPos.HorizontalDistance(le, ln, e, n);
+                double d = Core.GlobalPos.HorizontalDistance(le, ln, e, n);
                 if (d < bestD) { bestD = d; best = line; }
             }
         return best;

@@ -296,6 +296,10 @@ public partial class SettingsScreen : Screen
                 UiTheme.FontTiny, UiTheme.TextDim, wrap: true));
             UiKit.OptionRow(rows, "Airport flights", ["Real time", "Game time"], (int)s.FlightClock,
                 i => GameSettings.Current.FlightClock = (Airports.Flights.FlightClockMode)i, "Flights of this moment in the real world, or of the game's time of day");
+            UiKit.ToggleRow(rows, "Lift opening hours", s.LiftHours, on => GameSettings.Current.LiftHours = on,
+                "Ski lifts run by day and cable cars into the evening. Off: they run day and night");
+            UiKit.ToggleRow(rows, "Wind stops lifts", s.LiftWeather, on => GameSettings.Current.LiftWeather = on,
+                "Strong wind slows the lifts, and a storm closes them");
             UiKit.SliderRow(rows, "Traffic", 0, 150, 5, s.TrafficCars,
                 v => GameSettings.Current.TrafficCars = (int)v, v => v <= 0 ? "off" : $"{v:F0} cars");
             UiKit.ToggleRow(rows, "Trains", s.Trains, on => GameSettings.Current.Trains = on);
