@@ -227,12 +227,12 @@ public partial class CommerceProbe : Node
         Said(side > 0 && side + dice == plans.Count, $"8 x 5 m: a side office in {side} of {plans.Count}, the corridor by the dice in {dice}");
     }
 
+    private int _vaults, _openVaults;
+
     /// <summary>
     /// With every staff door locked (#3301): each stockroom and vault has exactly one leaf with a lock and is not reached
     /// from the street, everything else that was reached still is (the stairs above all), and no street door leads in.
     /// </summary>
-    private int _vaults, _openVaults;
-
     private void StaffRooms(InteriorLayout l, string what)
     {
         var floor = l.Floors[l.Below];
