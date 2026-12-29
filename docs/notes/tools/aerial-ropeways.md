@@ -34,4 +34,6 @@
   - **Boarded between the tracks** (`Island`): a cable car whose outer platforms would stand on a railway (2.2 m from its middle) or in
     another lift's way has one platform between its cabins, at both ends; of two in each other's way the shorter first. `Room0`/`Room1` say how
     far behind an end the railway leaves people, so its queue is shorter. Betten Talstation - Betten Dorf is why.
+    Where another lift's cabins or a railway take the middle too (two cable cars end to end in one station, Verdasio - Rasa), `Only` names the one
+    track whose outer side is free at both ends: people come to it from the side, the other cabin runs shut.
   - The survey CSV has one row a lift: look at it (and a few on map.geo.admin.ch) after a change of the rules.

@@ -226,6 +226,7 @@ public sealed class LiftStationPlan
                 double q = top ? length : 0;
                 foreach (bool second in new[] { false, true })
                 {
+                    if (line.Only is { } only && only != (second ? 1 : 0)) continue;   // that cabin runs shut
                     // from outside the tracks, or both from the platform between them
                     float x = second ? -side : 0, out_ = second != line.Island ? -1 : 1;
                     var berth = new LiftBerth(q, 0.1f, second, new LiftSpot(x, 0, Floor, 0, 1), [],
@@ -256,7 +257,18 @@ public sealed class LiftStationPlan
             float edge = past * (far + walk);
             Bounds = LiftRect.Between(-side - half - walk, edge, half + walk, on * reachOn);
 
-            if (line.Shuttle && line.Island)
+            if (line.Only is { } track)
+            {
+                // beside the one track people reach, in and out next to each other from its outer side: nothing lies behind the end
+                float x = track == 0 ? 0 : -side, away = track == 0 ? 1 : -1, outer = x + away * (half + walk);
+                Bounds = LiftRect.Between(x + away * (half + 0.1f), past * (far + 0.1f), outer, on * reachOn);
+                Queue = new LiftQueue(new LiftSpot(outer, past * 1.2f, 0, -away, 0), 5, 1.6f, 2, 1.1f);
+                WayOut = new LiftSpot(outer + away * 1.5f, on * 1.1f, 0, away, 0);
+                Booth = MakeBooth(outer - away * 1.3f, past * (far + 1.4f), 0, on);
+                boards.Add(Queue.Back(Queue.Length).Moved(0, 0, 2.7f) with { FaceRight = away });
+                boards.Add(new LiftSpot(outer, on * 1.1f, Floor + 2.7f, -away, 0));
+            }
+            else if (line.Shuttle && line.Island)
             {
                 // one platform between the tracks, in and out behind it side by side; the booth behind the first cabin
                 edge = past * (far + 1.6f);

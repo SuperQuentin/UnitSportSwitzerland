@@ -49,6 +49,11 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     public bool? Island { get; init; }
     public float? Room0 { get; init; }
     public float? Room1 { get; init; }
+    /// <summary>
+    /// Where there is no room between the tracks either: the one track people reach, from its outer side (0 on the right looking from
+    /// end 0 to end 1, 1 on the left). Null: both.
+    /// </summary>
+    public int? Only { get; init; }
 }
 
 /// <summary>
