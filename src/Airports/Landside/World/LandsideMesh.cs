@@ -303,11 +303,11 @@ public static class LandsideMesh
         // (an exit's signs are blue: to the places it serves, Art. 84)
         var (field, ink) = !look.SwissKerb || sign.Onto is RoadClass.Motorway or RoadClass.Expressway ? (green, white)
             : large || sign.On is RoadClass.Ramp or RoadClass.Major || sign.Onto == RoadClass.Major ? (new Color(0f, 0.33f, 0.62f), white) : (white, black);
-        float em = large ? 0.46f : sign.On is RoadClass.Major or RoadClass.Ramp ? 0.26f : 0.2f, pad = em * 0.7f, box = em * 1.7f;
-        float text = Math.Max(em * 2, name.Length * em * 0.56f), w = pad * 4 + box * 2 + text, h = box + 2 * pad, low = (large ? 1.6f : 2.1f) + sign.Over * (h + 0.05f), y = low + h / 2;
+        float em = RoadBoard.Letter(sign.On), pad = em * RoadBoard.Pad, box = em * RoadBoard.Symbol;
+        float w = RoadBoard.Width(sign.On, name.Length), text = w - pad * 4 - box * 2, h = RoadBoard.Height(sign.On), low = RoadBoard.Low(sign.On) + sign.Over * (h + 0.05f), y = low + h / 2;
         var root = new Node3D { Name = "AirportRoadSign" };
         var b = new Build();
-        float legs = w > 2.4f ? w * 0.32f : 0;
+        float legs = RoadBoard.Legs(w);
         float side = large ? 0.14f : 0.08f;
         foreach (float x in legs > 0 ? new[] { -legs, legs } : [0f]) 
         {

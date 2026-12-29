@@ -35,7 +35,24 @@ public class AirportRealSignsTests
             var corners = Line(j[3]);
             return new AccessJunction(Line(j[2])[0], j[1].GetDouble(), j[0].GetInt32(), j[4].EnumerateArray().Select(i => corners[i.GetInt32()]).Chunk(3).ToList());
         }).ToList();
-        return new AccessNetwork(roads, junctions, Line(e.GetProperty("posts")));
+        // (the lanes beyond a road's plain width, four corners each, #3386)
+        var paving = e.TryGetProperty("paving", out var paved) ? paved.EnumerateArray().Select(q => new AccessPaving(q[0].GetInt32(), [.. Line(q[1])])).ToList() : [];
+        return new AccessNetwork(roads, junctions, Line(e.GetProperty("posts")), paving) { Sight = Sight(e) };
+    }
+
+    /// <summary>The railings and walls near the large roads, and the ground there every 5 m, in decimetres (#3386).</summary>
+    private static AccessSight Sight(JsonElement e)
+    {
+        var sight = new AccessSight([], []);
+        if (!e.TryGetProperty("ground", out var rows)) return sight;
+        foreach (var r in rows.EnumerateArray())
+        {
+            var (x, y, up) = (r[0].GetInt32(), r[1].GetInt32(), 0);
+            for (int i = 2; i < r.GetArrayLength(); i++) sight.Cells[(x + i - 2, y)] = (up += r[i].GetInt32()) / 10f;
+        }
+        sight.Screens.AddRange(e.GetProperty("screens").EnumerateArray().Select(s => new AccessScreen(new(s[0].GetInt32() / 10.0, s[1].GetInt32() / 10.0),
+            new((s[0].GetInt32() + s[2].GetInt32()) / 10.0, (s[1].GetInt32() + s[3].GetInt32()) / 10.0), s[4].GetInt32() / 10.0, s[5].GetInt32() / 10.0)));
+        return sight;
     }
 
     /// <summary>The roads as the game reads them (<c>KerbRoads</c>): a link that hangs between two bridges is one.</summary>
@@ -51,10 +68,10 @@ public class AirportRealSignsTests
     {
         using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_roads_{icao}.json.gz"));
         using var data = JsonDocument.Parse(new GZipStream(file, CompressionMode.Decompress));
-        return (Network(data.RootElement.GetProperty("near")), data.RootElement.TryGetProperty("far", out var far) ? Network(far) : new AccessNetwork([], [], []));
+        return (Network(data.RootElement.GetProperty("near")), data.RootElement.TryGetProperty("far", out var far) ? Network(far) : new AccessNetwork([], [], [], []));
     }
 
-    private static AccessRoutes Planned(string icao, bool hung, List<string> said)
+    internal static AccessRoutes Planned(string icao, bool hung, List<string> said)
     {
         var (near, further) = Roads(icao);
         if (hung) near = Hung(near);

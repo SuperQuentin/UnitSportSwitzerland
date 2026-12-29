@@ -38,6 +38,9 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
         (_ground, _origin, _roadsOf) = (ground, origin, roadsOf);
     }
 
+    /// <summary>A leaf's ground, for what hides a sign: the world's, set with it. Everybody who plans the signs of this world plans them with it.</summary>
+    public static Func<CubeKey, CubeTile?>? HeightsOf { get; set; }
+
     public AirportRoadSigns() : this(null!, null!, null!) { }
 
     /// <summary>The signs of an airport and where they stand in this world: for pictures. Null while they are planned.</summary>
@@ -115,23 +118,24 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
     }
 
     /// <summary>The same at once, on this thread, without the engine: for <see cref="LandsideCheck"/>.</summary>
-    public static AccessRoutes? Plan(AirportSite site, Func<CubeKey, RoadTile?> roadsOf, Action<string> say) =>
-        PlanAsync(site, roadsOf, work => Task.FromResult(work()), say).GetAwaiter().GetResult();
+    public static AccessRoutes? Plan(AirportSite site, Func<CubeKey, RoadTile?> roadsOf, Action<string> say, Func<CubeKey, CubeTile?>? heightsOf = null) =>
+        PlanAsync(site, roadsOf, work => Task.FromResult(work()), say, heightsOf).GetAwaiter().GetResult();
 
-    private static async Task<AccessRoutes?> PlanAsync(AirportSite site, Func<CubeKey, RoadTile?> roadsOf, Func<Func<AccessRoutes>, Task<AccessRoutes>> aside, Action<string> say)
+    private static async Task<AccessRoutes?> PlanAsync(AirportSite site, Func<CubeKey, RoadTile?> roadsOf, Func<Func<AccessRoutes>, Task<AccessRoutes>> aside, Action<string> say, Func<CubeKey, CubeTile?>? heightsOf = null)
     {
+        heightsOf ??= HeightsOf;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var read = new HashSet<CubeKey>();
         long reading = 0;
-        Task<AccessNetwork> Read(Func<(List<AccessRoad>, List<AccessJunction>, List<SitePoint>)> from) => Task.Run(() =>
+        Task<AccessNetwork> Read(Func<AccessNetwork> from) => Task.Run(() =>
         {
             long began = clock.ElapsedMilliseconds;
-            var (r, j, p) = from();
+            var network = from();
             reading += clock.ElapsedMilliseconds - began;
-            return new AccessNetwork(r, j, p);
+            return network;
         });
-        var routes = await RoadSignPlan.OfAsync(site, at => Read(() => LandsideReader.ReadRoads(site, at, RoadSignPlan.Reach, roadsOf, read)),
-            (at, known) => Read(() => LandsideReader.Follow(site, at, RoadSignPlan.Further, roadsOf, read, known)), aside, s => say($"[roadsigns] {site.Code}: {s}")).ConfigureAwait(false);
+        var routes = await RoadSignPlan.OfAsync(site, at => Read(() => LandsideReader.ReadRoads(site, at, RoadSignPlan.Reach, roadsOf, read, heightsOf)),
+            (at, known) => Read(() => LandsideReader.Follow(site, at, RoadSignPlan.Further, roadsOf, read, known, heightsOf)), aside, s => say($"[roadsigns] {site.Code}: {s}")).ConfigureAwait(false);
         say($"[roadsigns] {site.Code}: {clock.ElapsedMilliseconds} ms, {reading} of them reading {read.Count} leaves");
         return routes;
     }
