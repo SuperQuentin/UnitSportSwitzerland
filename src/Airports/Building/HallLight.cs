@@ -1,0 +1,55 @@
+using Godot;
+using UnitSport.Styles;
+
+namespace UnitSport.Airports.Building;
+
+/// <summary>
+/// The light of a terminal's halls on what stands in them (#3349): people, their bags, the players. The halls work out their own
+/// light in their shader (<c>shaders/real_terminal.gdshader</c>); a figure is drawn with the world's materials and would have the
+/// night's light at night in a bright hall. Two lights without a shadow that reach only what is on <see cref="Layer"/>: the
+/// ceiling's, a little from one side so that a figure has a shape, and what the walls and the floor give back from the other.
+/// The realistic styles only: PS1's and Cartoon's figures keep the light they had. See <c>docs/notes/styles/realistic-halls.md</c>.
+/// </summary>
+public partial class HallLight : Node3D
+{
+    /// <summary>The visual layer of what stands in a hall, beside the world's: every camera draws the world's, so it changes nothing else.</summary>
+    public const uint Layer = 1u << 9;
+
+    /// <summary>How near a terminal's outline the eye is for its people to be lit, metres.</summary>
+    private const float ReachM = 250;
+
+    // the same white as the shader's lamps, and what they give a face turned up: lamp_light times 1.2 with the walls' share
+    private static readonly Color Lamp = new(1f, 0.95f, 0.87f);
+    private const float Above = 0.42f, Beside = 0.2f;
+
+    private readonly DirectionalLight3D _above = Make("Above", new Vector3(0.45f, -1f, 0.3f)), _beside = Make("Beside", new Vector3(-0.8f, -0.25f, -0.55f));
+
+    public HallLight()
+    {
+        Name = "HallLight";
+        TopLevel = true;
+        Visible = false;
+        AddChild(_above);
+        AddChild(_beside);
+    }
+
+    private static DirectionalLight3D Make(string name, Vector3 shines) => new()
+    {
+        Name = name, LightColor = Lamp, ShadowEnabled = false, LightCullMask = Layer, LightSpecular = 0.4f, LightAngularDistance = 0, SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly,
+        Basis = Basis.LookingAt(shines.Normalized(), Vector3.Up),
+    };
+
+    /// <summary>Twice a second: on while a terminal is near the eye, in a style that wants it.</summary>
+    public void Follow(AirportTerminals terminals, Vector3? eye)
+    {
+        bool on = StyleKit.Realistic && eye is { } at && terminals.At(at, ReachM) != null;
+        if (Visible != on) Visible = on;
+        if (!on) return;
+        float gain = StyleKit.HallGain;
+        if (_above.LightEnergy == Above * gain) return;
+        (_above.LightEnergy, _beside.LightEnergy) = (Above * gain, Beside * gain);
+    }
+
+    /// <summary>The layers of something at a place, beside the world's own.</summary>
+    public static uint LayerAt(Vector3 at) => StyleKit.Realistic && AirportTerminals.Inside(at) ? Layer : 0u;
+}

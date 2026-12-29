@@ -53,6 +53,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     private readonly HashSet<TerminalPlace> _laid = [];
     private readonly List<Vector3> _at = [];
     private double _wait;
+    private HallLight? _hallLight;
 
     /// <param name="ground">The world's ground, whose source's networks this node reads; null in a region, which uses what was read.</param>
     /// <param name="eyes">Adds where the bodies (and the camera) are that need the buildings, in this frame.</param>
@@ -102,6 +103,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         foreach (var p in TerminalGround.Places) _laid.Add(p);
         if (_ground == null) return;
         Instance = this;
+        if (!_solidOnly) AddChild(_hallLight = new HallLight());
         var source = _ground.Content;
         int era = _era;
         var sites = await Task.Run(() => World.AirportSites.LoadAsync(source));
@@ -208,6 +210,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         if (Instance == this && !Came.IsEmpty) Take();
         if ((_wait -= delta) > 0 || Known.Count == 0 && _stood.Count == 0 && _laid.Count == 0) return;
         _wait = CheckSeconds;
+        _hallLight?.Follow(this, GetViewport().GetCamera3D()?.GlobalPosition);
         _at.Clear();
         _eyes(_at);
         foreach (var p in Known)
