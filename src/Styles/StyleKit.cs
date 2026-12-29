@@ -46,6 +46,10 @@ public enum MaterialRole
     Vehicle,
     /// <summary>The vehicles that wear the plain material in PS1 and Cartoon (traffic, trains, helicopters): <c>VehicleMaterial(plain: true)</c>.</summary>
     VehiclePlain,
+    /// <summary>Lift stations and pylons (<c>World/Ropeways/LiftMesh</c>, #3383): each vertex carries its surface (CUSTOM0.x) and UVs in metres.</summary>
+    Ropeway,
+    /// <summary>Lift cables (<c>World/Ropeways/LiftWorks</c>): strips turned to the eye, never thinner than a pixel.</summary>
+    RopewayCable,
 }
 
 /// <summary>
@@ -169,6 +173,7 @@ public static partial class StyleKit
             [MaterialRole.TreeFar] = "res://shaders/ps1_treefar.gdshader",
             [MaterialRole.Water] = "res://shaders/ps1_water.gdshader",
             [MaterialRole.Prop] = "res://shaders/ps1_prop.gdshader",
+            [MaterialRole.Ropeway] = "res://shaders/ps1_prop.gdshader",
             [MaterialRole.Interior] = "res://shaders/ps1_interior.gdshader",
             [MaterialRole.Terminal] = "res://shaders/ps1_interior.gdshader",
             [MaterialRole.Path] = "res://shaders/ps1_path.gdshader",
@@ -191,6 +196,8 @@ public static partial class StyleKit
             [MaterialRole.TreeFar] = "res://shaders/cartoon_treefar.gdshader",
             [MaterialRole.Water] = "res://shaders/cartoon_water.gdshader",
             [MaterialRole.Prop] = "res://shaders/cartoon_prop.gdshader",
+            [MaterialRole.Ropeway] = "res://shaders/cartoon_prop.gdshader",
+            [MaterialRole.RopewayCable] = "res://shaders/ropeway_cable.gdshader",   // every style's
             [MaterialRole.Path] = "res://shaders/cartoon_path.gdshader",
             [MaterialRole.Figure] = "res://shaders/cartoon_avatar.gdshader",
             [MaterialRole.Vehicle] = "res://shaders/cartoon_avatar.gdshader",
@@ -212,6 +219,7 @@ public static partial class StyleKit
             [MaterialRole.Vehicle] = "res://shaders/real_vehicle.gdshader",
             [MaterialRole.VehiclePlain] = "res://shaders/real_vehicle.gdshader",
             [MaterialRole.Prop] = "res://shaders/real_prop.gdshader",
+            [MaterialRole.Ropeway] = "res://shaders/real_prop.gdshader",   // until the lifts get their own (CUSTOM0.x)
             [MaterialRole.ShopGlass] = "res://shaders/real_shop_glass.gdshader",
         },
         [VisualStyle.RealisticHigh] = new(),

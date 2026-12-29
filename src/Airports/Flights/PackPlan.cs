@@ -135,6 +135,22 @@ public sealed class PackPlan
         return stays;
     }
 
+    /// <summary>An airline and the digits of a flight's number, as a board writes them.</summary>
+    private (AirlineInfo Airline, string Digits, bool Inferred) Named(string callsign)
+    {
+        string flown = callsign[..3], seller = FlightRules.Seller(flown);
+        var airline = _airlines.GetValueOrDefault(seller) ?? _airlines.GetValueOrDefault(flown) ?? new AirlineInfo(seller, "", seller);
+        var (digits, inferred) = FlightRules.Number(callsign);
+        return (airline, digits, inferred);
+    }
+
+    private static string Written(AirlineInfo airline, string digits) => $"{(airline.Iata.Length > 0 ? airline.Iata : airline.Icao)} {digits}";
+
+    private string[]? _longest;
+    /// <summary>The longest number each airline has among the pack's passenger flights, its digits as zeros: what a board has to have room for (#3403).</summary>
+    public IReadOnlyList<string> LongestNumbers => _longest ??= [.. Pack.Rows.Where(r => !FlightRules.IsCargo(r.Callsign[..3])).Select(r => Named(r.Callsign))
+        .GroupBy(n => Written(n.Airline, ""), StringComparer.Ordinal).Select(g => g.Key + new string('0', g.Max(n => n.Digits.Length))).Order(StringComparer.Ordinal)];
+
     /// <summary>The leg as a flight, with its times put on a timeline by the caller.</summary>
     public Flight Make(Leg l, string id, string? turnId, DateTime scheduled, DateTime blocks, Placement at)
     {
@@ -142,15 +158,14 @@ public sealed class PackPlan
         var day = row.Days[l.Day]!.Value;
         bool arrives = row.Direction == FlightDirection.Arrival;
         string flown = row.Callsign[..3], seller = FlightRules.Seller(flown);
-        var airline = _airlines.GetValueOrDefault(seller) ?? _airlines.GetValueOrDefault(flown) ?? new AirlineInfo(seller, "", seller);
-        var (number, inferred) = FlightRules.Number(row.Callsign);
+        var (airline, digits, inferred) = Named(row.Callsign);
         var other = _airports.GetValueOrDefault(row.Other) ?? new AirportInfo(row.Other, "", row.Other, row.Other, Pack.Airport.Country, 0, 0);
         bool cargo = FlightRules.IsCargo(flown);
         var desks = arrives || cargo ? (First: 0, Count: 0) : _desks.Of(seller);
         return new Flight
         {
             Id = id, Direction = row.Direction, Callsign = row.Callsign, Airline = airline,
-            Number = $"{(airline.Iata.Length > 0 ? airline.Iata : airline.Icao)} {number}", NumberInferred = inferred,
+            Number = Written(airline, digits), NumberInferred = inferred,
             Other = other, Aircraft = AircraftKind.Of(day.Type ?? row.Type), Cargo = cargo, Border = FlightRules.Border(Pack.Airport.Country, other.Country),
             Source = Pack.Source, Scheduled = scheduled, LocalScheduled = new TimeOnly(row.Scheduled / 60, row.Scheduled % 60), Blocks = blocks,
             Taxi = arrives ? Pack.TaxiIn : Pack.TaxiOut, Cancelled = day.Cancelled,

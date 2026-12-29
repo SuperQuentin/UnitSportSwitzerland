@@ -703,7 +703,7 @@ public partial class TerminalPeople : Node3D
                 want = want.LimitLength(0.6f);
                 // in a bridge there are walls at both hands
                 if (Bridged(a.Person)) { var side = new Vector2(MathF.Cos(a.Yaw), -MathF.Sin(a.Yaw)); want = side * Math.Clamp(want.Dot(side), -BridgeCrowd.Aside, BridgeCrowd.Aside); }
-                else if (!_places!.Walk.Free(LevelOf(a.Pose.At.Y), at + want)) want = Vector2.Zero;
+                else if (!_places!.Walk.Aside(LevelOf(a.Pose.At.Y), at, at + want)) want = Vector2.Zero;
             }
             a.Aside = a.Aside.Lerp(want, Math.Min(1, delta * 5));
             if (a.Aside.LengthSquared() < 1e-5f) a.Aside = Vector2.Zero;

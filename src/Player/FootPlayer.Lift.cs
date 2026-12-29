@@ -32,8 +32,8 @@ public partial class FootPlayer
     /// <summary>The lift this body rides, or waits for at its station.</summary>
     public RopewayLine? Lift => _lift;
 
-    /// <summary>Seconds until the carrier leaves the bottom station, while waiting; 0 once aboard.</summary>
-    public double LiftWait => _lift == null ? 0 : RopewayMotion.UntilDeparture(_lift, LiftCarrier, RopewayService.Sim);
+    /// <summary>Seconds until the carrier leaves the bottom station, while waiting, by the lift's own time; 0 once aboard.</summary>
+    public double LiftWait => _lift == null ? 0 : RopewayMotion.UntilDeparture(_lift, LiftCarrier, RopewayService.TimeOf(_lift));
 
     /// <summary>A bottom station within reach, if the body may board: on foot or on skis, standing, not carried.</summary>
     public RopewayLine? LiftInReach()
@@ -52,14 +52,14 @@ public partial class FootPlayer
             if (_lift.Kind is RopewayKind.TBar or RopewayKind.RopeTow && LiftWait <= 0) LetGoOfLift();
             return true;
         }
-        if (LiftInReach() is not { } line) return false;
+        if (LiftInReach() is not { } line || !RopewayService.IsOpen(line)) return false;
         Board(line);
         return true;
     }
 
     private void Board(RopewayLine line)
     {
-        var (carrier, _) = RopewayMotion.Next(line, RopewayService.Sim);
+        var (carrier, _) = RopewayMotion.Next(line, RopewayService.TimeOf(line));
         _lift = line;
         LiftLine = line.Id;
         LiftCarrier = carrier;
@@ -76,7 +76,7 @@ public partial class FootPlayer
     {
         if (_lift is not { } line || Terrain?.Origin is not { } origin) return null;
         var pose = LiftPose(line, LiftCarrier, origin);
-        var (s, _, up) = RopewayMotion.Carrier(line, LiftCarrier, RopewayService.Sim);
+        var (s, _, up) = RopewayMotion.Carrier(line, LiftCarrier, RopewayService.TimeOf(line));
         if (up && s >= line.Length - 2f && !_liftArriving)
         {
             _liftArriving = true;
@@ -92,7 +92,8 @@ public partial class FootPlayer
     /// </summary>
     private (Vector3 At, float Yaw, Vector3 Velocity, bool Aboard) LiftPose(RopewayLine line, int carrier, Core.WorldOrigin origin)
     {
-        var (s, _, up) = RopewayMotion.Carrier(line, carrier, RopewayService.Sim);
+        double time = RopewayService.TimeOf(line);
+        var (s, _, up) = RopewayMotion.Carrier(line, carrier, time);
         if (!up)
         {
             // waiting at the bottom, or set down at the top a moment ago
@@ -102,13 +103,14 @@ public partial class FootPlayer
             float ground = Terrain != null && Terrain.TryGetHeight(spot, out float g0) ? g0 : alt0;
             return (spot with { Y = ground }, Yaw(de0, dn0), Vector3.Zero, false);
         }
-        var (e, n, alt, de, dn) = line.At(s);
+        var (e, n, _, de, dn) = line.At(s);
+        float alt = line.Rail(s);
         var world = origin.ToWorld(e, n, alt);
         if (line.Kind is RopewayKind.TBar or RopewayKind.RopeTow)
             world.Y = Terrain != null && Terrain.TryGetHeight(world, out float g) ? g : alt - 6f;   // pulled along the snow
         else
             world.Y = alt - line.Hang - (line.Kind == RopewayKind.Chair ? 0.5f : 0f);   // under the seat, on the cabin's floor
-        return (world, Yaw(de, dn), new Vector3(de, 0, -dn) * line.Speed, true);
+        return (world, Yaw(de, dn), new Vector3(de, 0, -dn) * (RopewayMotion.Speed(line, carrier, time) * RopewayService.RateOf(line)), true);
     }
 
     /// <summary>
@@ -245,7 +247,7 @@ public partial class FootPlayer
         if (_lift is not { } line) return;
         var fwd = -GlobalTransform.Basis.Z with { Y = 0 };
         ClearLift();
-        if (_ride is SnowRide) ReleaseRiding(GlobalPosition, fwd.Normalized() * line.Speed, Rotation.Y);
+        if (_ride is SnowRide) ReleaseRiding(GlobalPosition, fwd.Normalized() * (line.Speed * RopewayService.RateOf(line)), Rotation.Y);
         else Release(GlobalPosition, Vector3.Zero);
     }
 

@@ -165,6 +165,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
     A timeout given to `guard_run` (`TEST_UNIT_TIMEOUT`, 2400 s) counts three times at low priority.
   - The command hook refuses a bare `dotnet test`: on Dec 28 2026 three at once had half of the 16 processors, and 32 of the 75 of 12 hours had
     taken no turn. A long job that only uses `dotnet test` as its host puts `TESTS_QUEUE=0` in front, and is in no queue.
+  - Scripts too: the test projects refuse a `dotnet test` without a turn in Claude's shells (`tests/Directory.Build.targets`, #3420), since a
+    script of a session's own still ran two side by side. People and CI are not asked.
   - Checked by `tools/lib/guard_tests_test.sh` (20 s) and `tools/claude-hooks/selftest.py`.
 - Fast because optimized (#1716): the test project and `tools/RoadGen` build with `<Optimize>true</Optimize>` in Debug
   too (DEBUG asserts kept). Unoptimized, the signal test region took 175 s to build against 29 s, and the stage
@@ -226,6 +228,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   its own jobs). Before, scripts calling `guard_run` without `guard_lock` (earthcheck, shot queues, probes)
   ran beside locked checks; with ~10 sessions on 16 GB a two-client check died at the RAM floor 14 times.
   A Godot started by hand, outside `guard_run`, still takes no slot: wrap it in `guard_lock`.
+- **Before queueing a game build**: `tools/quickcs.sh <changed .cs files>` compiles only those against the last built game, in
+  seconds and with no turn. Builds waited two hours to stop on a wrong namespace, an ambiguous `Timer` and an unfinished `?:`.
 - **Builds take turns (#2611, #2700, Dec 23 2026)**: `tools/build.sh [dotnet build arguments]` (default the game's csproj;
   `-- cmd...` for another command that compiles, `status` for who builds and who waits), whichever session or worktree
   starts it, in one of two lanes; 75 when its turn or the RAM never came. The game's leave .NET's own analysers out (the CA rules,
@@ -242,10 +246,25 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   later (eight at once left 0.6 GB). A `dotnet test` keeps no build slot: its build waits here, its tests in
   their own queue (`guard_unit`, #3379). Checked by `tools/lib/build_selftest.sh` and
   `tools/lib/build_lanes_test.sh` (~1 min each).
+- **A waiter keeps its place (#3427, Dec 29 2026)**: builds were thrown out after 2 h, other runs after 25-60 min, and started again at the back of
+  20. Every queue waits 12 h now (`GUARD_WAIT`; `guard_lock "" <hold>` in a script), since one whose process died is taken out anyway. `tools/test.sh`
+  says `NO-TURN`, not `FAIL`, for what never started (exit 75); it is no pass either.
+- **A run that only waits is not killed (#3416, Dec 29 2026)**: a `guard_run <s> <log> bash tools/build.sh ...` was killed at the RAM floor while its
+  build still queued, which freed nothing and lost its place. Whatever waits (a build, unit tests, a heavy slot, RAM, the end of a video game) now
+  tells every `guard_run` above it (`GUARD_QUEUE_MARKS`): such a run stays unless it holds over 1 GB itself (`GUARD_QUEUED_MB`), and its timeout
+  stands still. From its turn on both count as ever. `guard_watch` does not know it. Checked by `tools/lib/guard_wait_test.sh` (~45 s).
 - **A build of the game gives way when RAM runs short (#2865, Dec 25 2026)**: it takes 5-6.5 GB and had no floor of its own, so the runs beside
   it were stopped at theirs (small jobs 2.5 GB free, long runs 1.5) after hours in the queue. Under `BUILD_FLOOR_MB` (a sixteenth of the RAM,
   2 GB of 32; at 2.7 a build that started with just its 6 GB was stopped twice) a plain `dotnet build` in the game's lane is stopped, waits for its 6 GB with its turn kept and starts over, twice at most
   (`BUILD_GIVE_WAY`). The compiler server is not a leak: 5.5 GB for most of a minute after a build, then 1.5-2.5.
+- **The game's build has first claim on the RAM (#3420, Dec 29 2026)**: its one slot was held ~137 s per build waiting for RAM and ~120 s compiling, with 22
+  builds behind it, since the 5 GB each build gave back went to whoever had asked earlier. Now runs, small jobs and tests leave it what it needs even
+  if they asked first (5 min at most), and it waits only for jobs already let in.
+  One with nothing to compile starts with 3 GB free (`BUILD_DONE_MB`, #3422): one held the slot 292 s for 6 GB, then took 12 s.
+- **A running game build counts its compiler as used (#3433)**: the compiler is the shared server (VBCSCompiler), under nobody, so a build counted 36-210 MB
+  of its 5000 and the rest was held back twice, taken by the server and promised to the build. `_guard_hold_mb <pid> compiler` adds the server.
+- **The compiler's server GC stays (measured Dec 29 2026)**: csc alone on the game's own arguments, 6 processors: 86-93 s and 4.4 GB as it is; workstation GC 127 s and
+  4.5 GB; not concurrent 155 s and 4.1 GB; with `GCConserveMemory=5` 120 s and 4.2 GB. The memory is what the game's code needs, not slack: no GC setting makes room for a second lane.
 - **Jobs that start together do not count the same free RAM (#3282, Dec 28 2026: 186 runs killed at the floor by 10:45)**: long runs, small jobs
   and builds start only when the free RAM also covers what those let in during the last 5 min (`GUARD_GROW_S`) said they need and do not
   use yet; "N of it for jobs that just started" in the log is that. A long run promises its `GUARD_NEED_MB` (4000): **say the real peak when
@@ -327,6 +346,12 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `GUARD_NEED_MB` (4000) free, the slot kept, and returns 75 unstarted if it never comes (runs waited 85 min for
   the slot, then died at startup on the RAM floor). `tools/test.sh` sets `GUARD_NEED_MB=0` (it admits by RAM
   itself). `tools/lib/guard_killtree_test.sh` (~50 s, a fake Godot, a private lock).
+- **A dip under the RAM floor stops nothing (#3458, Dec 29 2026)**: a run goes after 20 s under it (`GUARD_FLOOR_GRACE`; a game build 10), or at once 500 MB
+  under it (`GUARD_FLOOR_HARD`). One reading was enough before: 397 stops in 3 days, 75 % of them within 250 MB of the floor, while free RAM swings
+  by up to 2 GB in 5 s. "the run went on" in a run's log is a dip it got through.
+- **A slot's later launches check the RAM too (#3446, Dec 29 2026)**: with nothing else of the hold running, each waits for `GUARD_NEED_MB` and promises
+  it again, up to 5 min (`GUARD_LATER_WAIT`; 10 in all its hold, `GUARD_LATER_MAX`), then starts anyway. Only the first did, and the RAM one
+  launch gave back was gone before the next: 5 of 9 stops at the floor that afternoon. No loop on the free RAM in a script is needed for it.
 - Free RAM: `/proc/meminfo` (`MemAvailable` on Linux; in Git Bash `MemFree` is Windows' free
   physical memory, read in ~30 ms), PowerShell only as a fallback. A check never measured waits for
   `TEST_RAM_GB` (3) in the quick tier, `TEST_HEAVY_RAM_GB` (6) in tiers 2/3; a measured one for its last
