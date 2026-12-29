@@ -46,7 +46,19 @@
   - **Gotcha 2, culling**: a MultiMesh's culling box is stale once its instances move, so each line
     gets a `CustomAabb` round itself, redone on a shift. Without both the carriers were drawn
     kilometres away, or culled.
-- **Riding** (`FootPlayer.Lift.cs`), on foot or on skis, within 8 m of a bottom station:
+- **Walk-in cabins** (`LiftCabins`, #2341): a gondola or cable car is never boarded with a key. Within 70 m of the camera (on the
+  server, of a player) its carriers are `CabinHost`s, decks as a bus is (`IDeckHost`, key `t:lift_<line id>_<carrier>`): one walks
+  in through the open doors, stands or moves about, and walks out at either end, up or down.
+  - Every peer has the cabin where the clock puts it, and a rider replicates in its frame (`DeckOn`): nothing else is sent.
+  - `CabinShape` is the one description of the room, the door and the bench: the drawn cabin (`CabinModel`), its solid walls
+    and the platform's gap all come from it. A gondola's door is on its right; a cable car's on the outside of its own track.
+  - Farther off, the carriers are the MultiMesh's as before; `RopewayLayer` leaves out those that are cabins.
+  - **Asking whether somebody rides a lift**: `FootPlayer.LiftLine` is for chairs and drag lifts. In a cabin it is 0 and `DeckOn`
+    says it: `CabinHost.Parse(deck)` gives the line and the carrier (`StoryRides` does, for the cable car's announcements at Betten).
+  - A cabin's floor passes at the station's floor (`Rail`): without a platform there it hangs metres above the ground, so
+    the cabins need the stations. The fun course's gondola (`FunCourse.GondolaFoot`) has level ground at both ends instead.
+  - Not yet: sitting on the benches; walking in with skis on the feet.
+- **Riding a chair or a drag lift** (`FootPlayer.Lift.cs`), on foot or on skis, within 8 m of a bottom station:
   - interact (E, the pad's interact, a VR grip) boards the next carrier (`RopewayMotion.Next`);
   - the body waits on the station spot, facing up the line, then `Carrier` follows the carrier on
     the clock: on the chair, on the cabin's floor (hidden inside), or pulled along the snow on a
@@ -93,7 +105,9 @@
   - **Stations**: `RopewayMeshBuilder.Station`, an open shed at each end (posts outside both tracks,
     a roof, the bull-wheel housing), placed again on an origin shift. No collision. Where
     swissBUILDINGS3D has the real station (Médran) the shed sits inside it.
-- **Checks**: `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
+- **Checks**: `tools/cabinnetcheck.sh` (net tier, no terrain data, #2341): on the fun course's gondola two players walk into the same
+  moving cabin with no key, ride up, walk out and ride another down; each must stay aboard and see the other at its place in it.
+  - `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
   once, up 51 m in 104 s, set down on skis, RESULT ok. On the chairlift
   (`--at 2584724,1105182`, 1390 m, about 5 min) the ride and camera are shown by `--midshot`.
   - `tools/liftnetcheck.sh` (net tier, no terrain data, #1609): server plus A and B on the fun fixture
