@@ -1,5 +1,6 @@
 """Claude Code PreToolUse hook (#2682), registered in .claude/settings.json: refuses a foreground command that waits a
 fixed time (a long sleep, a loop that only watches the clock), which goes on after the run it waits for has ended.
+In the background too, a bare `dotnet test`, which would run beside everything on all processors (#3379): tools/unit.sh.
 Any error lets the call through. Selftest: selftest.py. See docs/notes/general/agent-waits.md
 """
 import json
@@ -16,6 +17,13 @@ REASON = ("Not run: it waits a fixed time ({what}), which goes on after what it 
           "command itself in the foreground with a timeout up to 600000 ms; or start it with run_in_background and, if "
           "other work remains, go on (its end notifies you); or `bash tools/wait-for.sh <log>` to wait for the run's end "
           "(give that call the 600000 ms timeout too), called again if it returns 124. Never sleep a fixed time.")
+
+
+TESTS = ("Not run: a bare `dotnet test` takes no turn and uses every processor. Instead, in the background: "
+         "`bash tools/unit.sh [the same arguments]` (no unit.sh in this worktree: `bash tools/build.sh -- dotnet test [...]`). It "
+         "builds, then runs the tests last in the queue at low priority: go on with other work meanwhile. Only with nothing else "
+         "left to do: `bash tools/unit.sh --now \"<what waits for them>\" [...]`, or for ones already queued `bash tools/unit.sh now "
+         "\"<why>\"`.")
 
 
 def seconds(args):
@@ -61,6 +69,26 @@ def scan(command, powershell, depth=0):
     return None
 
 
+def bare_tests(command, powershell):
+    """Whether the command itself starts a `dotnet test` of the project, with no script of the queue before it"""
+    from claude_hook import segments, strip
+    for raw in segments(command, powershell):
+        if "TESTS_QUEUE=0" in raw:   # a long job that only uses dotnet test as its host
+            continue
+        words = strip(raw, powershell)
+        if words[:1] in (["&"], ["{"]):
+            words = words[1:]
+        name = re.split(r"[\\/]", words[0])[-1].lower().removesuffix(".exe") if words else ""
+        if name == "dotnet" and words[1:2] == ["test"] and not {"--list-tests", "-t", "--help", "-h"} & set(words):
+            return True
+    return False
+
+
+def deny(reason):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                             "permissionDecisionReason": reason}}))
+
+
 def clock_loop(lines, n, strip):
     """Whether lines[n] opens `while`/`until` on $SECONDS alone, with a sleep and no way out in its body"""
     raw = lines[n]
@@ -96,12 +124,14 @@ def main():
     try:
         call = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
         given = call.get("tool_input") or {}
+        if bare_tests(given.get("command") or "", call.get("tool_name") == "PowerShell"):
+            deny(TESTS)
+            return 0
         if given.get("run_in_background") is True:
             return 0
         what = scan(given.get("command") or "", call.get("tool_name") == "PowerShell")
         if what:
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                                     "permissionDecisionReason": REASON.format(what=what)}}))
+            deny(REASON.format(what=what))
     except Exception:   # a broken hook must never stop a session's work
         pass
     return 0
