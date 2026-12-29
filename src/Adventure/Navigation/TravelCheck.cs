@@ -103,6 +103,8 @@ public partial class TravelCheck : ChatProbe
             await Seconds(0.3);
         }
 
+        Task ToSign() => WalkTo(station.E + 1.5, station.N + 1.5);
+
         // refusals
         Expect(travel.Travel(AdventureService.LocalPeer, cable.Id, station.Id) == TravelNetwork.Why(TravelRefusal.Locked), "a locked point is refused");
         Expect(travel.Travel(AdventureService.LocalPeer, stop.Id, "") == TravelNetwork.Why(TravelRefusal.NotAtSign), "from the map without the GA is refused");
@@ -111,12 +113,13 @@ public partial class TravelCheck : ChatProbe
         Expect(rode && travel.Travel(AdventureService.LocalPeer, stop.Id, station.Id) == TravelNetwork.Why(TravelRefusal.Driving), "driving is refused");
         Me!.TryInteract();
         await Until(() => Me!.RideKindId == 0, 3);
-        await WalkTo(station.E + 1.5, station.N + 1.5);
+        await ToSign();
 
         // the trip: charged, the curtain, the arrival
+        TravelAsk Ask(Poi to, bool boxed, long money) => new(TravelMode.Network, false, true, false, false, false, false, book(), to, station,
+            Me!.Global.Lv95.E, Me.Global.Lv95.N, AdventureTravel.UnixNow, money, boxed);
         long had = bank.Balance;
-        var fare = TravelNetwork.MayTravel(new TravelAsk(TravelMode.Network, false, true, false, false, false, false, book(), stop, station,
-            Me!.Global.Lv95.E, Me.Global.Lv95.N, AdventureTravel.UnixNow, had), travel.Rules).Fare;
+        var fare = TravelNetwork.MayTravel(Ask(stop, false, had), travel.Rules).Fare;
         int played = TravelCurtain.Instance?.Played ?? 0;
         travel.AskTravel(stop.Id, station.Id);
         Expect(await Until(() => (TravelCurtain.Instance?.Played ?? 0) > played, 2), "the curtain plays");
@@ -130,7 +133,7 @@ public partial class TravelCheck : ChatProbe
         // parcel post (#3294): under the box, station sign to station, for half the fare, and one arrives under it
         svc.Grant(AdventureService.LocalPeer, new Unlock("travel", junction.Id), "check");
         Expect(book().Has(junction.Id), "a second station in the network");
-        await WalkTo(station.E + 1.5, station.N + 1.5);
+        await ToSign();
         await Until(() => Me!.IsOnFloor(), 5);
         var kept = _items.Inventory[0];
         int slot = _items.Inventory.Selected;
@@ -139,10 +142,8 @@ public partial class TravelCheck : ChatProbe
         await Seconds(0.3);
         _items.UseSlot(Me!, 0);
         Expect(await Until(() => Me!.InBox && AdventureTravel.MyBox, 3), "under the box at the station's sign, and the server knows");
-        TravelAsk Trip(bool boxed) => new(TravelMode.Network, false, true, false, false, false, false, book(), junction, station,
-            Me!.Global.Lv95.E, Me.Global.Lv95.N, AdventureTravel.UnixNow, bank.Balance, boxed);
-        var standing = TravelNetwork.MayTravel(Trip(false), travel.Rules).Fare;
-        var parcel = TravelNetwork.MayTravel(Trip(true), travel.Rules).Fare;
+        var standing = TravelNetwork.MayTravel(Ask(junction, false, bank.Balance), travel.Rules).Fare;
+        var parcel = TravelNetwork.MayTravel(Ask(junction, true, bank.Balance), travel.Rules).Fare;
         Expect(standing.Chf > 1 && parcel.Chf == CardboardBoxRules.ParcelFare(standing.Chf) && parcel.Basis == "parcel post",
             $"parcel post: CHF {parcel.Chf} for CHF {standing.Chf} standing");
         had = bank.Balance;
