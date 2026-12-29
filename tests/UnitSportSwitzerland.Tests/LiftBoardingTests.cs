@@ -119,6 +119,19 @@ public class LiftBoardingTests
         Assert.Equal(expected, LiftBoarding.NearestFree(wanted, 4, taken));
 
     [Fact]
+    public void The_way_out_of_a_closed_station_is_the_nearest_clear_spot()
+    {
+        // a building 20 m deep past the end and 12 m wide, more of it on the left
+        static bool Clear(float right, float up) => right < -9 || right > 3 || up < -5 || up > 15;
+        Assert.Equal((0f, 17f), LiftBoarding.WayOut(17, 60, Clear)!.Value);
+        var (r, u) = LiftBoarding.WayOut(5, 60, Clear)!.Value;
+        Assert.True(Clear(r, u) && r > 3, $"out at {r:0.0}/{u:0.0}, the near side");
+        // straight on when that is as near
+        Assert.Equal(0f, LiftBoarding.WayOut(5, 60, (_, up) => MathF.Abs(up - 5) >= 8)!.Value.Right, 3);
+        Assert.Null(LiftBoarding.WayOut(5, 60, (_, _) => false));
+    }
+
+    [Fact]
     public void Two_riders_never_get_one_seat_and_a_full_chair_takes_nobody_more()
     {
         var seats = new LiftSeats();

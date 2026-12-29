@@ -76,6 +76,9 @@
   - **Two at one mark**: whoever walks there by itself asks for a place whose mark nobody stands on (`FreeMark`); a rider standing on the
     line with a place given is held on that place's mark (`StandOnMark`), the stick takes over. Without it the second one pushed the
     first 0.6 m off the line, solid against solid, and no bar ever took them (`tools/liftnetcheck.sh drag` found it).
+  - **A closed building at an end** (`RopewayLine.Closed(top)`, until its hall is in, #3459): the walk to the line goes through its wall
+    (the body is carried, its collision off), and giving up inside puts one back where one asked. At the top the rider is taken to the
+    nearest spot outside (`LiftBoarding.WayOut`, `UnderRoof`: a ray from above, buildings are solid from outside only), the stick waits until then.
   - A closed lift keeps its gates shut and picks nobody up; whoever waits is let go.
 - **Network**: which lift, carrier and place (`LiftLine`, `LiftCarrier`, `LiftSeat`); every peer works out the rest.
 - **Bots**: `TryLift` on the server body (its own simulator) is the same call. No brain uses lifts

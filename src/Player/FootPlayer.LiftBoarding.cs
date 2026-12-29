@@ -28,6 +28,10 @@ public partial class FootPlayer
     private (Vector3 Gap, float Turn, double At) _liftGap;
     private RopewayLine? _liftOff;
     private double _liftOffFor;
+    /// <summary>Out of a closed station at the top: to the right and up the line from its end, m; null at an open one.</summary>
+    private (float Right, float Up)? _liftOut;
+    /// <summary>Where the body stood when it asked to be taken to the lift, east and north.</summary>
+    private (double E, double N) _liftFrom;
 
     /// <summary>Walking to a chair or a bar by itself, or waiting at the gate for one.</summary>
     public bool LiftQueuing => _lift != null && LiftLine == 0;
@@ -195,6 +199,7 @@ public partial class FootPlayer
         if (Terrain?.Origin is not { } origin) return;
         var (along, across) = AtLift(line, origin);
         _lift = line;
+        _liftFrom = origin.ToLv95(GlobalPosition);
         var at = LiftLoading.Of(line);
         // whoever is past the gates already goes straight on
         _liftGo = at.Inside(along, across);
@@ -281,7 +286,7 @@ public partial class FootPlayer
         _liftPace = Mathf.MoveToward(_liftPace, left < 0.02f ? 0 : pace, 5f * dt);
         float step = Mathf.Min(left, _liftPace * dt);
         var to = GlobalPosition + (left > 1e-4f ? way / left * step : Vector3.Zero);
-        to.Y = LiftFloor(to, dt);
+        to.Y = LiftFloor(to, line.Closed(false), dt);
         // turned the way it goes, then as its waiting spot faces and up the line on the mark
         var wait = at.Waits[_liftMark];
         var face = left > 0.4f ? way : _liftGo ? up : right * wait.FaceRight + up * wait.FaceUp;
@@ -290,13 +295,51 @@ public partial class FootPlayer
         return (to, Mathf.LerpAngle(Rotation.Y, yaw, Core.MathX.Damp(8f, dt)), left > 1e-4f ? way / left * (step / dt) : Vector3.Zero);
     }
 
-    /// <summary>The height a body moved by the station goes on at: the floor's, eased.</summary>
-    private float LiftFloor(Vector3 at, float dt) => Mathf.Lerp(at.Y, GroundUnder(at, SelfExclude), Core.MathX.Damp(12f, dt));
+    /// <summary>
+    /// The height a body moved by the station goes on at: the floor's, eased. In a <paramref name="closed"/> building of the map, which is solid
+    /// from outside only, its low roof is no floor: the ground is.
+    /// </summary>
+    private float LiftFloor(Vector3 at, bool closed, float dt)
+    {
+        float floor = GroundUnder(at, SelfExclude);
+        if (closed && Terrain != null && Terrain.TryGetHeight(at, out float ground) && Mathf.Abs(floor - ground) > 1f) floor = ground;
+        return Mathf.Lerp(at.Y, floor, Core.MathX.Damp(12f, dt));
+    }
 
-    /// <summary>Gives up waiting, where it stands.</summary>
+    private readonly Core.RayQuery _roofRay = new();
+
+    /// <summary>Whether a building stands over a spot (from above, the side its roof is solid from).</summary>
+    public bool UnderRoof(Vector3 at)
+    {
+        if (Terrain == null || !Terrain.TryGetHeight(at, out float ground)) return false;
+        return _roofRay.Cast(GetWorld3D().DirectSpaceState, at with { Y = ground + 60 }, at with { Y = ground + 1.8f }, CollisionMask & ~World.TreeColliders.Layer, SelfExclude).Count > 0;
+    }
+
+    /// <summary>The way out of a closed station at the top (#3459 gives them halls): the nearest place with no building over it nor a step beside it.</summary>
+    private (float Right, float Up)? WayOutOf(RopewayLine line, Core.WorldOrigin origin)
+    {
+        var (end, up, right) = LiftEnd(line, true, origin);
+        float ahead = LiftLoading.Of(line).Exit - line.Length;
+        if (Terrain == null || !Terrain.TryGetHeight(end + up * ahead, out float level)) return null;
+        return LiftBoarding.WayOut(ahead, 60, (r, u) =>
+        {
+            var at = end + right * r + up * u;
+            // no cliff: not much steeper than the slope beside a station
+            float way = Mathf.Sqrt(r * r + (u - ahead) * (u - ahead));
+            return Terrain.TryGetHeight(at, out float g) && Mathf.Abs(g - level) < 1.5f + 0.6f * way
+                && !UnderRoof(at) && !UnderRoof(at + right) && !UnderRoof(at - right) && !UnderRoof(at + up) && !UnderRoof(at - up);
+        });
+    }
+
+    /// <summary>Gives up waiting, where it stands; inside a closed station, back where it came from.</summary>
     private void LeaveLiftQueue()
     {
         if (!LiftQueuing) return;
+        if (_lift is { } line && line.Closed(false) && Terrain?.Origin is { } origin && UnderRoof(GlobalPosition))
+        {
+            var back = origin.ToWorld(_liftFrom.E, _liftFrom.N, 0);
+            if (Terrain.TryGetHeight(back, out float ground)) GlobalPosition = back with { Y = ground + 0.1f };
+        }
         ClearLift();
         LeaveLiftSeat();
         LetDown(Vector3.Zero, Rotation.Y);
@@ -319,6 +362,7 @@ public partial class FootPlayer
         LeaveLiftSeat();
         _liftOff = line;
         _liftOffFor = 0;
+        _liftOut = line.Closed(true) && Terrain?.Origin is { } origin ? WayOutOf(line, origin) : null;
         Carrier = OffFrame;
     }
 
@@ -328,15 +372,31 @@ public partial class FootPlayer
         if (_liftOff is not { } line || Terrain?.Origin is not { } origin) { _liftOff = null; return null; }
         float dt = (float)GetPhysicsProcessDeltaTime();
         _liftOffFor += dt;
-        var (end, up, _) = LiftEnd(line, true, origin);
+        var (end, up, right) = LiftEnd(line, true, origin);
+        if (_liftOut is { } spot) return WayOutFrame(end + right * spot.Right + up * spot.Up, dt);
         _liftPace = Mathf.MoveToward(_liftPace, _ride is SnowRide ? 2.6f : LiftBoarding.Walk, 2f * dt);
         var to = GlobalPosition + up * (_liftPace * dt);
-        to.Y = LiftFloor(to, dt);
+        to.Y = LiftFloor(to, line.Closed(true), dt);
         float yaw = Mathf.Atan2(-up.X, -up.Z);
         bool own = _liftOffFor > 0.6 && OwnMove > 0.3f;
         if (own || _liftOffFor > 12 || (to - end).Dot(up) >= LiftLoading.Of(line).Exit - line.Length) Callable.From(OffLift).CallDeferred();
         _motion.Speed = _liftPace;
         return (to, yaw, up * _liftPace);
+    }
+
+    /// <summary>Through the walls of a closed station to a place outside, a little faster the farther it is; the stick waits until then.</summary>
+    private (Vector3 At, float Yaw, Vector3 Velocity)? WayOutFrame(Vector3 spot, float dt)
+    {
+        var way = (spot - GlobalPosition) with { Y = 0 };
+        float left = way.Length();
+        if (left < 0.1f || _liftOffFor > 30) Callable.From(OffLift).CallDeferred();
+        _liftPace = Mathf.MoveToward(_liftPace, Mathf.Clamp(left / 3, LiftBoarding.Walk, 6f), 3f * dt);
+        float step = Mathf.Min(left, _liftPace * dt);
+        var along = left > 1e-3f ? way / left : -GlobalTransform.Basis.Z;
+        var to = GlobalPosition + along * step;
+        to.Y = LiftFloor(to, true, dt);
+        _motion.Speed = _liftPace;
+        return (to, Mathf.LerpAngle(Rotation.Y, Mathf.Atan2(-along.X, -along.Z), Core.MathX.Damp(8f, dt)), along * _liftPace);
     }
 
     private void OffLift()

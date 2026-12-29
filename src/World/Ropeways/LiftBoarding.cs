@@ -240,6 +240,24 @@ public static class LiftBoarding
         return (float)(p.StationSpeed * since * Math.Exp(-Pull * since));
     }
 
+    /// <summary>
+    /// Where whoever comes out of a closed station is let go: the clear spot nearest to (0, <paramref name="ahead"/>), to the right and up
+    /// the line, m, straight on first and to the sides before back; null when there is none within <paramref name="far"/>.
+    /// </summary>
+    public static (float Right, float Up)? WayOut(float ahead, float far, Func<float, float, bool> clear)
+    {
+        if (clear(0, ahead)) return (0, ahead);
+        for (float d = 2; d <= far; d += 2)
+            for (int k = 0; k < 8; k++)
+            {
+                // ahead, then 45 degrees to either side, and so on round to straight back
+                float turn = (k + 1) / 2 * (k % 2 == 1 ? 1 : -1) * MathF.PI / 4;
+                float right = MathF.Sin(turn) * d, up = ahead + MathF.Cos(turn) * d;
+                if (clear(right, up)) return (right, up);
+            }
+        return null;
+    }
+
     /// <summary>What is left of a gap between where a rider stood and its place, <paramref name="since"/> s after it was taken.</summary>
     public static float Settling(double since) => since <= 0 ? 1 : (float)((1 + 4 * since) * Math.Exp(-4 * since));
 }
