@@ -41,7 +41,26 @@ within 120 s (circling). Once at 170 s a `[traffic-dump]` plan: roads within 200
 Runs: `E:/UnitSportSwitzerland/scratch/2674/s42still2.sh` / `s42hold.sh` style, a still view 200 s, `--date 2027-07-15
 --time 11 --occasion none`, several launches in one guard hold.
 
+## The cost
+
+88 cars in a town cost no more a frame than main's 35 once two things were cut (`--carcount` prints the split every 10 s
+as `[traffic-cost]`: a tick's steering, bodies put down, drawn car, culls, sight rays, Godot's monitors, the worst tick):
+
+- **Far cars stepped every few ticks** (`StepCars`): past `ThinStepFrom` 190 m from every focus (the speck level of
+  `CarLevels`) a car is stepped at most every `ThinStepMost` 0.05 s with the ticks' time together (every 3rd tick on a
+  client, every 2nd sim step on the server). Most of a town's cars are out there (76 of 88 at Servette); at 60 Hz their
+  steering was 1.6-1.9 ms a tick against main's 0.4-0.6, and a slower frame runs more physics ticks (3.5 against 2.4),
+  so it fed itself. After: 0.45-0.85 ms. `ThinFarSteps` turns it off.
+- **The street line** (`StreetLine` walks every point of every edge) is looked for again only once a focus moved 5 m
+  or the graph changed (`RefreshStreets`, the measure's `MeasuredStreet`).
+
+Not the cost: draw calls (+30-55 a frame), physics bodies (none active), sight rays (0 a tick once spawned). The
+frame time on this PC swings 10-20 ms between launches with other work running: compare the per-tick split, not one
+launch's frame.
+
 ## Where it stands
 
-See PR #2719 for the round 6 numbers. What is missing (a median of 4 cars on the player's street at Servette;
-a gridlock with no flag at Servette's north-west junction) is in its follow-up issue.
+See PR #2719 for the numbers. What is missing is in its follow-up issue: Lausanne's on-street median while the town
+fills (1-3 over the first two minutes, 5-6 after), more contacts in dense queues (20-30 logged against main's 0-6),
+a gridlock with no flag at Servette's north-west junction, two cars circling a block at Servette and Lausanne, and the
+trams' 190-370 m jump at a whole minute (main too).
