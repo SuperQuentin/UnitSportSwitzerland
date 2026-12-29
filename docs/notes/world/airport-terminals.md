@@ -125,6 +125,23 @@ tickets and who may pass (9).
 - **A height under 2.5 m for each mapped level is a wrong height** (`TerminalLevelling.LeastStorey`): the levels count then. Zurich T1, 4 levels
   in 6.6 m, was one floor under a 5 m roof.
 
+## Who lands has a way of their own (#3177)
+
+- **The rule** (`TerminalPlanner.Arrivals`): under gates that stand a storey over the apron, a corridor along the side with more of them
+  (`ZoneKind.WayOut`, 11 m wide, on the apron's floor). An escalator down and stairs every 45 m of gates; a one-way door at its end. In a dock it
+  leads to the cabin; the gates over the buses' hall get a way down into that hall.
+- **A main building with a border** has the arrivals' passport control on that floor too, right before the belts (`Below`, `Landed`); the corridors
+  under its piers meet the hall before it. Who comes from this side of the border keeps the way out upstairs, about 20 m from the cabins.
+- **Down only**: `TerminalWalk` lets nobody come up out of a `WayOut`, or the shortest way to a gate goes through it (it did). Toilets on it are for who
+  lands alone, in the signs and in the crowd. Who changes from abroad goes through security again.
+- **Signed and furnished for them only**: at the foot of its stairs hangs "No entry" (`TerminalPlan.NoEntry`), never what lies above; no arrow in it leads to a
+  gate. It is walked through: at most five single rows of seats, backs to a wall (`WallSeats`), where gate benches stood in the middle at first.
+- **Who lands is sent there by price**: `Toward`/`Into(..., lands: true)` count a metre of the departures' floor four times. Without it the
+  way through the lounge is shorter from most gates. Metres told to a player stay real ones.
+- **No room for a single way down**: the plan is made again with one hall for both (`Work.Mixed`, `NoWayDown`). Small round docks (under two gates or
+  26 m of pier beside the cabin's hall) keep it too: Geneva's satellites.
+- Lines cut the front corner of a lift by a hand's breadth: `TerminalWalk` marks the cells beside a lift as a tight squeeze.
+
 ## Floors on a slope (#2653)
 
 - **`SiteTerminal.Base` is the lowest ground anywhere round the outline**: never put a floor there. Geneva's Terminal 1 has it
@@ -256,7 +273,8 @@ of 24 frames, the median of the differences). A mean over a whole view does not 
 - **A wall without a slab goes down 4 m** (`TerminalApron.Footing`): the ground at it is not only its own, a building beside it with
   a lower floor (3.08 m at Geneva's Aile Est) or a street takes it down, and the wall ended in the air.
 - **The check**: `--headless -- --terminalgroundcheck DIR[,DIR]` over a region folder's leaves (about a minute for Zurich, Geneva and
-  London): no ground through any floor, no wall ending over its ground, a way on foot without a step from every street door to the kerb, 40 m of kerb in one go.
+  London): no ground through any floor, no wall ending over its ground, a way on foot without a step from every street door to the kerb, 40 m of kerb in one go. `--sitesout DIR` also writes each airport as the game
+  sees it once settled on its ground (`airport_settled_<code>.json`), for a test or a drawing without a game.
 
 ## A room for prayer (#3296)
 
