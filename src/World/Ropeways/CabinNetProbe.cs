@@ -21,6 +21,9 @@ public partial class CabinNetProbe : Core.ChatProbe
     private const string Password = "cabinnet";
     /// <summary>The middle of the ride, this many times faster.</summary>
     private const double Hurry = 4;
+    /// <summary>Metres before the end where the clock slows down again: a machine that stalls for seconds must not take the cabin
+    /// through the station meanwhile, nor its braking be ridden at that pace.</summary>
+    private const double Calm = 80;
 
     public CabinNetProbe(ItemController items) : base(items, "cabinnet", "CN") { }
     public CabinNetProbe() : this(null!) { }
@@ -109,6 +112,7 @@ public partial class CabinNetProbe : Core.ChatProbe
         var place = new Vector3(Metres(at[2]), 0, Metres(at[3]));
 
         if (_role == "A" && await LogIn(Password)) Chat!.Send(FormattableString.Invariant($"/speed {Hurry}"));
+        bool hurried = _role == "A";
         int samples = 0, seen = 0, stayed = 0;
         float worst = 0, slid = 0, fastest = 0, misread = 0;
         Me.Decks.MaxAccel = 0;
@@ -116,6 +120,7 @@ public partial class CabinNetProbe : Core.ChatProbe
         {
             await Seconds(0.25);
             samples++;
+            if (hurried && Q() > leaves - Calm) { hurried = false; Chat!.Send("/speed 1"); }
             if (Me.DeckOn == key) stayed++;
             slid = Math.Max(slid, Flat(host.ToLocal(Me.GlobalPosition) - rest));
             // what measuring the cabin's speed from its frames would have made of it (the jolts of a slow frame)
@@ -126,7 +131,7 @@ public partial class CabinNetProbe : Core.ChatProbe
             worst = Math.Max(worst, off);
             if (off < 0.3f) seen++;
         }
-        if (_role == "A") Chat!.Send("/speed 1");
+        if (hurried) Chat!.Send("/speed 1");
         GD.Print(FormattableString.Invariant($"{Log} {way}: {samples} samples, aboard in {stayed}, {Other} at its place in {seen} (worst {worst:F2} m), slid {slid:F2} m, up to {fastest:F1} m/s, felt {Me.Decks.MaxAccel:F1} m/s², measured speed off by up to {misread:F1} m/s"));
         Expect(samples >= 20 && stayed == samples, $"aboard all the way {way} ({stayed} of {samples})");
         Expect(seen == samples, $"{Other} stands at its place in the cabin all the way {way} ({seen} of {samples}, worst {worst:F2} m)");
