@@ -239,6 +239,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             AddChild(building);
             building.GlobalTransform = Transform(p, made.Shape.Plan);
             (_standing[p.Key], _stood[p.Key]) = (building, p);
+            Changes++;
             GD.Print($"[terminals] {p.Key} stands: {made.Shape.Plan.Outline.Area:F0} m2, {made.Shape.Plan.Gates.Count} gates, {made.Shape.Bridges.Count} jet bridges, plan {made.Shape.Plan.Fingerprint():x16}{(_solidOnly ? ", solid only" : "")}");
         }
         // what a newer network no longer has, and the ground it had laid
@@ -255,6 +256,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             // (out of the tree at once: another of its name may come in this frame)
             RemoveChild(building);
             building.QueueFree();
+            Changes++;
         }
         _stood.Remove(key);
         _roofs.Remove(key);
@@ -328,6 +330,9 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         roof.Building = building;
         return roof;
     }
+
+    /// <summary>Another number whenever a terminal came or went: who asked <see cref="Inside"/> once asks again.</summary>
+    public static int Changes { get; private set; }
 
     /// <summary>Whether a point of this world is inside a terminal, under its roof.</summary>
     public static bool Inside(Vector3 at) => Instance?.At(at) != null;
