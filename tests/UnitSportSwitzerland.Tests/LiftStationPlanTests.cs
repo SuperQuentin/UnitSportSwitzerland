@@ -225,4 +225,32 @@ public class LiftStationPlanTests
         Assert.False(line.Grounded(false));
         Assert.Equal(1000, line.Alt[0]);
     }
+
+    /// <summary>
+    /// The lifts of the main story's first two missions (docs/notes/adventure/prologue.md), from what the game has built in alone: a map
+    /// without <c>ropeways.json</c> has their stations too, for nobody boards a cabin without a platform.
+    /// </summary>
+    [Theory]
+    [InlineData("Betten - Bettmeralp", RopewayKind.CableCar, 2649119.6, 1135759.0)]
+    [InlineData("Bettmeralp - Bettmerhorn", RopewayKind.Gondola, 2648129.8, 1138068.7)]
+    public void The_storys_lifts_have_stations_on_any_map(string name, RopewayKind kind, double e, double n)
+    {
+        var info = Assert.Single(KnownLifts.With(null).Ropeways, r => r.Name == name);
+        Assert.InRange(Math.Abs(info.E0 - e) + Math.Abs(info.N0 - n), 0, 2);
+        Assert.NotNull(info.Ground0);
+        Assert.NotNull(info.Ground1);
+        // as the map draws it: its ends well above the ground
+        var line = new RopewayLine(kind, [info.E0, info.E1], [info.N0, info.N1], [info.Ground0!.Value + 11, info.Ground1!.Value + 11]);
+        line.Apply(info);
+        foreach (bool top in new[] { false, true })
+        {
+            var plan = LiftStationPlan.Of(line, top);
+            Assert.True(line.Grounded(top));
+            Assert.NotEmpty(plan.Loading);
+            Assert.NotEmpty(plan.Unloading);
+            Assert.NotNull(plan.Lane);
+            Assert.Equal(top ? info.Ground1!.Value : info.Ground0!.Value, plan.GroundAlt, 2);
+            Assert.InRange(plan.Cable - line.Hang - plan.Floor, -0.02f, 0.02f);   // the cabin's floor and the station's
+        }
+    }
 }

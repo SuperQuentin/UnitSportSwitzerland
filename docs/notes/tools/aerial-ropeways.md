@@ -16,7 +16,11 @@
     `bubble`, `heating`, `access`, mid-stations (`aerialway=station`) and pylons (`aerialway=pylon`), in metres along.
   - **Closed station** = a cabin lift whose end lies in a building that swissTLM3D does not call open
     (`Offenes Gebaeude`), at least 8 m long and 6-7 m wide; for a chairlift, at least 14 m
-    both ways (the cover over a drive alone is up to 10 m wide and is mapped as a building too). Everything else is open.
+    both ways (the cover over a drive alone is up to 10 m wide and is mapped as a building too), at most 50 m long and as long
+    along the line as wide. Everything else is open. Looked at from the air (SWISSIMAGE): Bergläger - Höchsthorn, Geils-Lavey,
+    Gaffia - Pizolhütte, Curtinella, Flesch, Plattenhorn, Chalberhöni and Salaniva are halls; Calmut-Flyer, Cuolm Val-Flyer and Les Masses
+    are drives in the open beside a wide building, which the last two conditions leave open. Trabanta, Läger, Fallboden and
+    Mandras (11-14 m) are roofed too and stay open: when in doubt, open.
   - **Ground** = the highest of nine heights of swisstopo's profile service under the platform. The cache file makes a second
     run ask for nothing.
   - **The cable ends too high**: it is drawn to the drive or the roof. Measured over every line, from the line's end to the

@@ -280,8 +280,9 @@ public static class RopewayStage
                 {
                     "cable_car" => station.Long >= 8 && station.Wide >= 6,
                     "gondola" or "mixed_lift" => station.Long >= 8 && station.Wide >= 7,
-                    // the cover over a chairlift's drive is up to 10 m wide and may be mapped as a building: only what is wider is a hall
-                    "chair_lift" => station.Long >= ChairHall && station.Wide >= ChairHall,
+                    // the cover over a chairlift's drive is up to 10 m wide and may be mapped as a building: only what is wider is a hall,
+                    // and one is as long as wide: a building across the line or a very large one is another's, the drive beside it in the open
+                    "chair_lift" => station.Long is >= ChairHall and <= 50 && station.Wide >= ChairHall && station.Long >= 0.9 * station.Wide,
                     _ => false,
                 };
             }
