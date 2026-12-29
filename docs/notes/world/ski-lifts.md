@@ -129,9 +129,17 @@
   - **The data's own building** at an open station goes as its leaf is read (`LiftLeaves`), if no longer than 34 m: a restaurant the
     lift is built onto stays.
   - A ropeway for goods (`RopewayLine.Goods`: a rope tow OSM does not know) has cables and pylons, no carriers and no stations.
+- **Closed stations are halls (#3383, R6)**: `RopewayInfo.Hall0/1` (the building's outer faces from the end, up the line) and `Doors0/1`.
+  - `LiftHall` is the hall as data: faces, floor, ceiling, openings (window, door, the carriers' mouth), lamps, frames. `LiftPart.Room`
+    says floor, wall or ceiling. A shader that lights rooms from a table reads these; there are no lamp nodes.
+  - `LiftHallParts` builds it, one design a kind of lift, round the open station's own drive or portal. `LiftHall.Needs` is the least a
+    building must hold; one with less stays open. A closed end without a hall keeps the map's building, and nobody gets in.
+  - `LiftLeaves.Dress(leaf, hall)`: the ground inside and 3 m round it is cut to just under the floor, then rises 0.7 m a metre to its own
+    height; the map's building goes if 55 % of its faces are in the hall, else only what is inside, and the rest gets no door.
+  - `LiftHallTests` walks from every door to every carrier, the control cabin and out again, in the smallest hall too.
 - **To look at any type without the real map (#3435)**: the test world "Ski area" (`--world fixture --chunks fixture:lifts`,
-  `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, two of them with a walled building over
-  the bottom station (closed halls). A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
+  `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, two of them with a closed hall
+  round the bottom station. A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
 - **Checks**: `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
   once, up 51 m in 104 s, set down on skis, RESULT ok. On the chairlift
   (`--at 2584724,1105182`, 1390 m, about 5 min) the ride and camera are shown by `--midshot`.
