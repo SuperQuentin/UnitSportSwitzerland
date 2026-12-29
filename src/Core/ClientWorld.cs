@@ -2325,6 +2325,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     if (Rideable.Arcade) yield return (PlayerInput.Boost, "Boost");
                 }
             }
+            // on a lift the skis only hang there (#3383): its own rows above say all there is to do
+            else if (p.Vehicle is SnowRide && p.LiftLine != 0) { }
             else if (p.Vehicle is { } gear)
             {
                 if (p.IsOnFloor()) yield return (PlayerInput.RideMenu, $"Take off the {gear.Label.ToLowerInvariant()}");
