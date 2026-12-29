@@ -315,6 +315,9 @@ All of them run on the staging folders, with this build, at below-normal priorit
 - **Older copies on D:** `terrain_chunks.pre1874`, `.pre1934`, `.pre2063`, `.pre2163` and `.pre2374` (2.4 GB each), three
   `terrain_chunks.new*_temp` folders, and the leaves' `.pre1874`-`.pre2374` and `.new*_temp`. Deleting them would free about
   20 GB, but only on the user's OK; this rebuild does not need it.
+- **On E:, after the swap:** `rebuild-street/gdb` (the buildings step's extracted swissBUILDINGS3D, 2.2 GB, from the zips in
+  D:'s `data/buildings3d`), `rebuild-street/cube_temp` (C4's raw roads) and the tools worktree's `.godot` may go without
+  asking (deleted Dec 28 for this build). `rebuild-street/cube` stays: it is the staged set the checks and comparisons read.
 
 ## The shorter way: buildings, addresses and classes only
 
