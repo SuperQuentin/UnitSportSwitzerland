@@ -169,15 +169,19 @@ public static partial class TerrainMeshBuilder
                 if (wall.Type is LinearPropType.RetainingWallFill or LinearPropType.RetainingWallCut)
                     FreeBehindWall(scratch, wall);
 
-            foreach (var island in roadTile.AreaProps)
+            var deckIslands = DeckIslands.Lifts(roadTile);   // (#3309: an island on a deck stands on its drawn surface)
+            for (int k = 0; k < roadTile.AreaProps.Count; k++)
+            {
+                var island = roadTile.AreaProps[k];
                 // a car park's planter is a kerbed bed like a roundabout's island, and its pad is
                 // flush like a turn lane's widening (#499)
                 if (island.Type is AreaPropType.Island or AreaPropType.ParkingIsland
                     && island.Height > 0 && island.Vertices.Length >= 9)
-                    HoldUnderIsland(scratch, island);
+                    HoldUnderIsland(scratch, island, DeckIslands.At(deckIslands, k));
                 else if (island.Type is AreaPropType.Pavement or AreaPropType.ParkingPad
                     && island.Vertices.Length >= 9)
                     HoldUnderPavement(scratch, island);
+            }
 
             // tunnels (#119): the ground over a bore never lies under its crown, so a mouth always has
             // a roof and a shallow tunnel never shows its tube (the hole is the mouth only). Last,
@@ -860,10 +864,10 @@ public static partial class TerrainMeshBuilder
     /// may lie no higher than the top there less <see cref="IslandClearance"/>. A road's own cell
     /// is never touched; the island's kerb and top are <c>IslandBuilder</c>'s mesh and collision.
     /// </summary>
-    private static void HoldUnderIsland(Scratch s, RoadAreaProp island) =>
+    private static void HoldUnderIsland(Scratch s, RoadAreaProp island, float deckLift) =>
         Rasterise(s, island, (idx, y) =>
         {
-            float top = y + island.Height - IslandClearance;
+            float top = y + deckLift + island.Height - IslandClearance;
             if (s.Seen[idx] == 0)
             {
                 s.Seen[idx] = 1;

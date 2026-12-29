@@ -80,6 +80,15 @@ public static class BridgeMotion
         return Fits(p, off, play) && Fits(p, at, play) ? new BridgeDock(off, at) : null;
     }
 
+    /// <summary>What keeps a bridge from a door it cannot dock at.</summary>
+    internal static string Misfit(BridgePlan p, in BridgeSill sill)
+    {
+        var at = Pose(p, sill, 0);
+        return at.Length < p.Shortest ? "the door is too near" : at.Length > p.Longest ? "the door is too far"
+            : MathF.Abs(at.Y - p.RotundaY) > (at.Length - 2 * BridgeSize.Hinge) * BridgeSize.Slope ? "too steep"
+            : MathF.Abs(Wrap(at.CabYaw - at.Yaw)) > BridgeSize.CabSwing ? "the door is on the aircraft's far side" : "the tunnel would turn back past its own link";
+    }
+
     private static BridgePose Pose(BridgePlan p, in BridgeSill sill, float off)
     {
         var way = sill.Edge + sill.Out * (BridgeSize.CabOut + off) - p.Rotunda;

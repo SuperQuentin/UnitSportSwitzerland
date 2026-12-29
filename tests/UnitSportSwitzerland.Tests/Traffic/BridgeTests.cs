@@ -31,7 +31,7 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
         return site;
     }
 
-    public static TheoryData<string, int> Airports => new() { { "LSXX", 4 }, { "CYXU", 4 }, { "LSGG", 6 }, { "LSZH", 35 } };
+    public static TheoryData<string, int> Airports => new() { { "LSXX", 4 }, { "CYXU", 4 }, { "LSGG", 17 }, { "LSZH", 46 } };
 
     [Theory]
     [MemberData(nameof(Airports))]
@@ -48,6 +48,39 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.InRange(BridgeMotion.Seconds(b.Bridge), 20, 100);
             Assert.InRange(MathF.Abs(b.Bridge.Rise), 0, 6);
         }
+    }
+
+    /// <summary>No floodlight mast stands in a bridge's way (#3346): not in its fixed part, nor in its tunnel and cab wherever they go between waiting and the door.</summary>
+    [Theory]
+    [MemberData(nameof(Airports))]
+    public void No_mast_stands_in_ones_way(string code, int _)
+    {
+        var (site, all) = Get(code);
+        var masts = UnitSport.Airports.Airfield.AirfieldLights.MastsOf(site);
+        var met = new List<string>();
+        foreach (var b in all.ByStand.Values)
+        {
+            var p = b.Bridge;
+            foreach (var m in masts)
+            {
+                float room = MathF.Min(From(p.DoorAt, p.FlightAt), From(p.FlightAt, p.Rotunda)) - BridgeSize.Walk - 0.2f;
+                room = MathF.Min(room, From(p.Rotunda, p.Rotunda) - BridgeSize.Drum);
+                var poses = Enumerable.Range(0, 17).Select(i => BridgeMotion.Between(p.Parked, p.Usual.Off, i / 16f)).Append(p.Usual.At);
+                foreach (var at in poses)
+                    room = MathF.Min(room, MathF.Min(From(p.Rotunda, p.Rotunda + at.Along * at.Length) - BridgeSize.Outside, From(p.Rotunda + at.Along * at.Length, p.Rotunda + at.Along * at.Length) - BridgeSize.Drum));
+                if (room < 5) output.WriteLine($"{code} stand {b.Stand.Id}: a mast {room:F1} m from its bridge");
+                if (room < 1) met.Add($"{b.Stand.Id} ({room:F1} m)");
+
+                float From(Vector2 from, Vector2 to)
+                {
+                    SitePoint a = b.OnSite(from), d = b.OnSite(to) - a;
+                    double l = d.X * d.X + d.Y * d.Y;
+                    var w = m.At - a;
+                    return (float)(a + d * (l < 1e-6 ? 0 : Math.Clamp((w.X * d.X + w.Y * d.Y) / l, 0, 1))).DistanceTo(m.At);
+                }
+            }
+        }
+        Assert.True(met.Count == 0, $"{code}: a mast in the way of the bridges at {string.Join(", ", met)}");
     }
 
     /// <summary>

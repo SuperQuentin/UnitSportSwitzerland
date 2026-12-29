@@ -135,6 +135,8 @@ public static partial class Preprocessor
         if (CubeTestRegion.Wants(args)) return CubeTestRegion.Run(args);
         // two cube regions section by section (#1711, D1's bar)
         if (CubeDigest.Wants(args)) return CubeDigest.Run(args);
+        // a built store's lanes per direction against OSM (#3360), offline
+        if (LaneAudit.Wants(args)) return LaneAudit.Run(args);
         if (CubeProfileStage.Wants(args)) return CubeProfileStage.Run(args);
         // lake and river beds on work frames (#1507, G2 B3 PR 6), over a --cube region's heights and cover
         if (CubeWaterStage.Wants(args)) return CubeWaterStage.Run(args, ct);

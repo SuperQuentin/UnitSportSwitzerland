@@ -1,4 +1,5 @@
 using System;
+using UnitSport.Airports.Flights;
 using UnitSport.Airports.Traffic;
 using UnitSport.Core;
 using UnitSport.Occasions;
@@ -27,13 +28,16 @@ public static class AirfieldSky
         var (day, hour) = SnowClock.Split(Math.Floor(at / Step + 0.5) * Step);
         var weather = day == snow.Day ? snow.Today : SnowWeather.ForDay(day, SnowService.Seed, snow.Override);
         var occasion = OccasionManager.Instance?.Atmosphere?.Atmosphere;
-        return new(AirfieldWinter.Cold(weather, snow.Override, (float)f.Wire.H), hour, AirfieldWinter.Season(SunPath.Today().Month, f.Wire.Lat) || AirfieldWinter.Said(snow.Override, day), occasion?.Snow ?? 0, occasion?.Snowfall ?? 0, (float)f.Wire.H);
+        return new(AirfieldWinter.Cold(weather, snow.Override, (float)f.Wire.H), hour, Season(f.Wire.Lat) || AirfieldWinter.Said(snow.Override, day), occasion?.Snow ?? 0, occasion?.Snowfall ?? 0, (float)f.Wire.H);
     }
+
+    /// <summary>Whether it is the colder half of the year there, by the server's date.</summary>
+    public static bool Season(double lat) => AirfieldWinter.Season(AirportFlights.Day.Month, lat);
 
     /// <summary>Whether the sun is up there.</summary>
     public static bool Daylight(AirTraffic.Field f)
     {
         double hour = WorldClock.CurrentHour;
-        return DayNight.RealSun ? SunPath.ElevationAt(SunPath.Today(), hour, f.At) > 0 : hour is > SunPath.Sunrise and < SunPath.Sunset;
+        return DayNight.RealSun ? SunPath.ElevationAt(AirportFlights.Day, hour, f.At) > 0 : hour is > SunPath.Sunrise and < SunPath.Sunset;
     }
 }

@@ -81,9 +81,8 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         }
         _frame++;
         Position = Vector3.Zero;
-        double sim = RopewayService.Sim;
         foreach (var (_, d) in _drawn)
-            if (d.Near || _frame % 10 == 0) Pose(d, origin, sim);
+            if (d.Near || _frame % 10 == 0) Pose(d, origin, RopewayService.TimeOf(d.Line));
     }
 
     private void Poll(WorldOrigin origin, Vector3 camera)
@@ -213,14 +212,14 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         return box.Grow(15f);
     }
 
-    private void Pose(Drawn d, WorldOrigin origin, double sim)
+    private void Pose(Drawn d, WorldOrigin origin, double time)
     {
         var line = d.Line;
         var main = d.Main.Multimesh;
         int count = main.InstanceCount;
         for (int i = 0; i < count; i++)
         {
-            var (e, n, alt, de, dn, up) = RopewayMotion.Place(line, i, sim);
+            var (e, n, alt, de, dn, up) = RopewayMotion.Place(line, i, time);
             var at = origin.ToWorld(e, n, alt);
             var basis = new Basis(Vector3.Up, Mathf.Atan2(-de, dn)).Scaled(d.Scale);
             if (d.Bar is { } barNode)
