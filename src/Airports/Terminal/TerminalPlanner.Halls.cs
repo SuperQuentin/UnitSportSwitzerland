@@ -871,10 +871,21 @@ public static partial class TerminalPlanner
                 if (_bus >= 0 && _bus != below) all.Add(_zones[_bus].Pieces[0]);
                 foreach (var r in rest)
                 {
-                    if (!Corridor(r, yaw, GatesOf(r, all), to, out var under, out var left, out var downs, wide) || Region.Shared(under, hall, out _, out _) < 4 && (_bus < 0 || _bus == below || Region.Shared(under, _zones[_bus].Pieces[0], out _, out _) < 4))
+                    bool Leads(Region way) => Region.Shared(way, hall, out _, out _) >= 4 || _bus >= 0 && _bus != below && Region.Shared(way, _zones[_bus].Pieces[0], out _, out _) >= 4;
+                    var here = GatesOf(r, all);
+                    if (!Corridor(r, yaw, here, to, out var under, out var left, out var downs, wide) || !Leads(under))
                     {
                         Add(0, ZoneKind.Staff, Access.Staff, [r], MainYaw(r));
                         continue;
+                    }
+                    // jet bridges along the other side too, and the pier wide enough: a way of their own there, the staff between the two
+                    var across = here.Where(g => left.Exists(l => Away(l, g) < Away(under, g))).ToList();
+                    if (left.Count > 0 && Corridor(left.MaxBy(l => l.Area)!, yaw, across, to, out var there, out var middle2, out var downs2, wide, beside: 8, second: true) && Leads(there))
+                    {
+                        left = [.. left.Where(l => l != left.MaxBy(o => o.Area)), .. middle2];
+                        ways.Add(Add(0, ZoneKind.WayOut, side, [there], yaw));
+                        _corridors.Add((ways[^1], _lounge, downs2, to));
+                        Corridor(r, yaw, [.. here.Except(across)], to, out _, out _, out downs, wide);
                     }
                     ways.Add(Add(0, ZoneKind.WayOut, side, [under], yaw));
                     _corridors.Add((ways[^1], _lounge, downs, to));

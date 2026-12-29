@@ -42,7 +42,10 @@ public sealed partial class TerminalWalk
         foreach (var z in plan.Zones.Where(z => z.IsHall))
             foreach (var p in z.Pieces) Paint(z.Level, p.Min, p.Max, p.Contains, z.Id);
         foreach (var z in plan.Zones.Where(z => !z.IsHall && !z.Patch))
+        {
             Paint(z.Level, z.Frame, z.Room!.Value, k => _zone[k] = (short)z.Id);
+            if (z.Walkway is { } w) Paint(z.Level, w.Min, w.Max, w.Contains, z.Id);
+        }
         foreach (var a in plan.Anchors)
             foreach (var r in TerminalFootprint.Walked(a, Cell)) Paint(a.Level, a.Frame, r, k => { if (soft?.Invoke(a) ?? false) _soft[k] = true; else _solid[k] = true; });
         _scrape = new bool[_zone.Length];
@@ -64,7 +67,7 @@ public sealed partial class TerminalWalk
             if (l.Hole) Paint(l.UpperLevel, l.Frame, body, k => _solid[k] = true);
             if (l.Kind == LinkKind.Travelator) continue;
             // round it with room for a body, but for where one gets on or off: a lift's door, an escalator's foot below and its head above
-            bool lift = l.Kind == LinkKind.Lift;
+            bool lift = l.FromFront;
             Round(l.LowerLevel, lift ? -Body : 0, l.Run + Body, l.Run - 0.3f, l.Run + Body);
             if (l.Hole) Round(l.UpperLevel, -Body, l.Run + (lift ? Body : 0), -Body, 0.3f);
 
@@ -85,7 +88,7 @@ public sealed partial class TerminalWalk
             if (a < 0 || b < 0) continue;
             float cost = l.Kind switch { LinkKind.Lift => 20, LinkKind.Travelator => l.Run * 0.7f, _ => l.Run + l.Rise };
             // (down to the way of who lands, and nobody comes up out of it)
-            if (l.CarriesUp && !(_zone[a] >= 0 && plan.Zones[_zone[a]].Kind == ZoneKind.WayOut)) Jump(a, b, cost);
+            if (l.CarriesUp && !(_zone[a] >= 0 && plan.Zones[_zone[a]].Kind == ZoneKind.WayOut) && plan.Zones[l.UpperZone].Kind != ZoneKind.Stairwell) Jump(a, b, cost);
             if (l.CarriesDown) Jump(b, a, cost);
         }
         _wall = new bool[_zone.Length];
@@ -312,7 +315,7 @@ public sealed partial class TerminalWalk
             {
                 float cost = metres + (_soft[to] ? 15 : Rub(to) * Cell);
                 if (_solid[to] || _zone[to] < 0 || closed[_zone[to]] || price[to] <= at + cost) return;
-                if (to / _n == k / _n && _zone[to] != _zone[k] && !Passes(k, to, staff)) return;
+                if (to / _n == k / _n && _zone[to] != _zone[k] && (!Passes(k, to, staff) || Through(_zone[k], _zone[to], _zone[s]))) return;
                 price[to] = at + cost;
                 dist[to] = dist[k] + metres;
                 prev[to] = k;
@@ -321,6 +324,16 @@ public sealed partial class TerminalWalk
         }
         return new Field { Walk = this, Dist = dist, Prev = prev };
     }
+
+    /// <summary>
+    /// Whether a step is one through a jet bridge's landing (#3327) that nobody makes: from the lounge over it and down its stairs. Who comes from the lounge goes to the
+    /// aircraft, and only who comes from there goes down.
+    /// </summary>
+    /// <param name="own">The zone the way begins in.</param>
+    private bool Through(int from, int to, int own) => from >= 0 && to >= 0 && from != own && _plan.Zones[from].Kind == ZoneKind.Landing && _plan.Zones[to].Kind == ZoneKind.Stairwell;
+
+    /// <summary>The same seen from where a way ends: into a landing goes only who boards there.</summary>
+    private bool Aboard(int to, int goal) => to < 0 || to == goal || _plan.Zones[to].Kind != ZoneKind.Landing;
 
     private bool Passes(int k, int to, bool staff, bool beside = false)
     {

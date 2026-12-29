@@ -61,8 +61,10 @@ public sealed partial class TerminalWalk
         var queue = new List<int>[ring];
         for (int i = 0; i < ring; i++) queue[i] = [];
         int waiting = 0;
+        // (the landings among the places' zones: into any other goes nobody)
+        HashSet<int>? goals = null;
         foreach (var (level, at) in places)
-            if (Near(level, at) is >= 0 and var s && price[s] != 0) { price[s] = 0; units[s] = 0; step[s] = 255; queue[0].Add(s); waiting++; }
+            if (Near(level, at) is >= 0 and var s && price[s] != 0) { if (_plan.Zones[_zone[s]].Kind == ZoneKind.Landing) (goals ??= []).Add(_zone[s]); price[s] = 0; units[s] = 0; step[s] = 255; queue[0].Add(s); waiting++; }
         for (int now = 0; waiting > 0; now++)
         {
             var due = queue[now % ring];
@@ -82,7 +84,7 @@ public sealed partial class TerminalWalk
                 void Come(int k, int metres, byte by)
                 {
                     int cost = now + Math.Min(ring - 1, metres + enter + (waits != null && by < 4 && _zone[k] >= 0 && waits[_zone[k]] ? 3 : 0));
-                    if (_solid[k] || _zone[k] < 0 || price[k] <= cost || by < 4 && _zone[k] != _zone[to] && !Passes(k, to, staff: false)) return;
+                    if (_solid[k] || _zone[k] < 0 || price[k] <= cost || by < 4 && _zone[k] != _zone[to] && (!Aboard(_zone[to], goals != null && goals.Contains(_zone[to]) ? _zone[to] : -1) || !Passes(k, to, staff: false))) return;
                     price[k] = cost;
                     units[k] = (ushort)Math.Min(ushort.MaxValue - 1, units[to] + metres);
                     step[k] = by;
@@ -164,7 +166,7 @@ public sealed partial class TerminalWalk
                 var mid = (last + p) / 2;
                 bool through = false;
                 foreach (var d in doors)
-                    through |= (d.Kind is DoorKind.Opening or DoorKind.OneWay || d.Kind == DoorKind.Room && d.Width >= 2.5f) && Math.Abs((mid - d.At).Dot(d.Out)) <= 0.9f
+                    through |= (d.Kind is DoorKind.Opening or DoorKind.OneWay or DoorKind.Landing || d.Kind == DoorKind.Room && d.Width >= 2.5f) && Math.Abs((mid - d.At).Dot(d.Out)) <= 0.9f
                         && Math.Abs((mid - d.At).Dot(new Vector2(-d.Out.Y, d.Out.X))) <= d.Width / 2 + 0.1f;
                 if (!through) return false;
                 zone = z;

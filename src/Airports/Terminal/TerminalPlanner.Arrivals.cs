@@ -30,7 +30,8 @@ public static partial class TerminalPlanner
         /// </summary>
         /// <param name="to">Where it leads, a point.</param>
         /// <param name="length">Which way it runs along, null for the longer side.</param>
-        private bool Corridor(Region pier, float yaw, IReadOnlyList<Vector2> gates, Vector2 to, out Region way, out List<Region> rest, out List<Vector2> downs, bool? length = null)
+        /// <param name="beside">The floor beside it worth having: with less it has the whole width, or with <paramref name="second"/> is not made.</param>
+        private bool Corridor(Region pier, float yaw, IReadOnlyList<Vector2> gates, Vector2 to, out Region way, out List<Region> rest, out List<Vector2> downs, bool? length = null, float beside = 5, bool second = false)
         {
             (way, rest, downs) = (pier, [], []);
             if (Mixed || gates.Count < 2) return false;
@@ -55,7 +56,8 @@ public static partial class TerminalPlanner
             bool low = at.Count(g => across.Dot(g) < (b0 + b1) / 2) * 2 >= at.Count;
             float line = MathF.Round(low ? b0 + WayWide : b1 - WayWide);
             // (what is left would be no room)
-            if (b1 - b0 >= WayWide + 5)
+            if (second && b1 - b0 < WayWide + beside) return false;
+            if (b1 - b0 >= WayWide + beside)
             {
                 var side = low ? across : -across;
                 var parts = here.ClipHalf(-side, -side.Dot(across * line));
@@ -95,14 +97,19 @@ public static partial class TerminalPlanner
         /// <summary>The ways down into the corridors, one for the gates of some metres of pier. Each ends towards where it leads.</summary>
         private void WaysDown()
         {
+            Heads();
+            // who has no stairwell at their gate takes the nearest of the ways down several gates share
+            var all = _corridors.SelectMany(c => c.Downs).ToList();
+            var need = _stands.Where(s => s.Contact && !_heads.Exists(h => h.Stand == s)).Select(s => all.Count == 0 ? default : all.MinBy(d => d.DistanceTo(s.Door))).ToHashSet();
             foreach (var (zone, above, downs, to) in _corridors)
             {
-                int made = 0;
+                int made = _heads.Count(h => h.Below == zone);
                 // not where a gate's door is wanted, nor their landing there, unless there is no other place: moved along the wall its bridge may not reach it
                 var doors = DoorsWanted(above);
                 List<List<int>> Keep() => [.. doors.Select(d => Grid(above).Hold(new Rect(-3 - Landing, -4.5f, 3 + Landing, -0.3f), d))];
                 foreach (var near in downs)
                 {
+                    if (made > 0 && !need.Contains(near)) continue;
                     var away = near - to;
                     float yaw = Grid(zone).Frame.Yaw;
                     int[] quarter = [.. Enumerable.Range(0, 4).OrderByDescending(q => new Turn(Vector2.Zero, yaw + q * MathF.PI / 2).AxisZ.Dot(away))];

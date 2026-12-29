@@ -137,7 +137,7 @@ public static class PassengerPlaces
             {
                 if (g.Door < 0 || (its == null ? other != null : g.Ref != its)) continue;
                 var d = plan.Doors[g.Door];
-                var there = (t, g.Ref, Out(t, plan, d.Level, d.At - d.Out * InsideM), Out(t, plan, d.Level, d.At - d.Out * (InsideM + 3)));
+                var there = (t, g.Ref, Out(t, plan, d.Level, d.At - d.Out * InsideM), Out(t, plan, d.Level, plan.LandingAt(g.Door) is { } l && plan.Doors.Find(x => x.From == l.Id && x.To >= 0) is { } down ? down.At : d.At - d.Out * (InsideM + 3)));
                 if (its != null) return there;
                 other = there;
             }

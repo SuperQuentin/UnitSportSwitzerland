@@ -669,7 +669,8 @@ public sealed class CrowdPlaces
         if (same != null) (line, door, flow, waits) = (same.Line, same.Door, same.FlowId, same.Waits);
         else
         {
-            var f = z.Patch ? z.Frame : new Turn(d.At, Turn.Facing(d.Out));
+            // (its line and its reader are before the landing's door, where the bridge ends on one)
+            var f = z.Patch ? z.Frame : new Turn(Plan.WayTo(g).At, Turn.Facing(d.Out));
             var inside = d.At - d.Out * 0.7f;
             var across = new Vector2(-d.Out.Y, d.Out.X);
             foreach (var (back, off) in new[] { (0.7f, 0f), (0.5f, 0f), (0.95f, 0f), (0.7f, 0.3f), (0.7f, -0.3f), (0.5f, 0.3f), (0.5f, -0.3f), (0.5f, 0.5f), (0.5f, -0.5f), (1.3f, 0f) })
@@ -689,7 +690,7 @@ public sealed class CrowdPlaces
             Join(server, line, [first], -f.AxisZ, 0);
             // the lounge's own seats, then those of its hall near by, then its floor
             var l = seats.Where(s => s.Zone == g.Zone).SelectMany(s => s.Places).ToList();
-            var middle = z.Patch ? z.Middle : d.At;
+            var middle = z.Patch ? z.Middle : f.Origin;
             l.AddRange(seats.Where(s => s.Zone != g.Zone && !Plan.Zones[s.Zone].Patch).SelectMany(s => s.Places).Where(s => s.Level == d.Level && s.At.DistanceTo(middle) < 45).OrderBy(s => (int)(s.At.DistanceTo(middle) * 4)).ThenBy(s => s.Id).Take(120));
             for (int j = 0; j < 12; j++)
                 for (int i = -6; i <= 6; i++)

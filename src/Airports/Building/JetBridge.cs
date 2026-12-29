@@ -575,6 +575,9 @@ public partial class JetBridges : Node3D
     private double _scan;
 
     public IReadOnlyList<JetBridge> All => _all;
+    private readonly List<TerminalLanding> _landings = [];
+    /// <summary>The landings bridges end on (#3327), whose doors are stepped with them.</summary>
+    public IReadOnlyList<TerminalLanding> Landings => _landings;
     /// <summary>The frame these bodies are in: a server's regions have their own.</summary>
     public Core.WorldOrigin? Frame { get; set; }
 
@@ -584,6 +587,12 @@ public partial class JetBridges : Node3D
     {
         _all.Add(b);
         AddChild(b);
+    }
+
+    public void Add(TerminalLanding l)
+    {
+        _landings.Add(l);
+        AddChild(l);
     }
 
     /// <summary>The terminal's eyes, in its frame.</summary>
@@ -611,5 +620,6 @@ public partial class JetBridges : Node3D
         for (int i = _riders.Count - 1; i >= 0; i--) if (!IsInstanceValid(_riders[i]) || !_riders[i].IsInsideTree()) _riders.RemoveAt(i);
         double now = AirTraffic.Clock;
         foreach (var b in _all) b.Step(now, (float)delta, _riders);
+        foreach (var l in _landings) l.Step(delta, _riders, _eyes);
     }
 }

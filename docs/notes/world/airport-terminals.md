@@ -142,6 +142,20 @@ tickets and who may pass (9).
   26 m of pier beside the cabin's hall) keep it too: Geneva's satellites.
 - Lines cut the front corner of a lift by a hand's breadth: `TerminalWalk` marks the cells beside a lift as a tight squeeze.
 
+## A stairwell at each jet bridge's head (#3327)
+
+- **The bridge ends on a landing inside the facade** (`ZoneKind.Landing`), one door to its gate's lounge, one to its stairwell (`ZoneKind.Stairwell`): turned stairs and a
+  lift down into the way of who lands. `TerminalPlanner.Heads` places both rooms, either way round, where the corridor lies under them and both floors have the room; the
+  plan's notes say how many and why not (`stairwells at …`, `no stairwell, …`). A gate without one keeps the ways down several share; those nobody needs are not built.
+- **`TerminalPlan.WayTo(gate)` is where one goes out of the lounge** (the landing's door, or the gate's own), `LandingOf(gate)` the landing or null. Reader, desk, line,
+  signs and trips stand before `WayTo`; the bridge is at `Doors[gate.Door]`, whose `From` is the landing.
+- **Nobody gets up**: `TerminalWalk` takes no link up into a `Stairwell`, no way through a landing but to its own bridge (`Aboard`), and none from the lounge over a landing and
+  down (`Through`). `TerminalHeadTests` holds it with every door open.
+- **The doors** (`TerminalLanding`, rule `LandingDoors`): from the stand's flights, each peer by itself. The stairs' door stays solid for a body on the stairs' side even while it
+  stands open, by collision exceptions for the bodies on the landing; for those it opens at any hour, so nobody is shut in.
+- **Turned stairs** (`TerminalLink.Turned`, ±1 the side of the lower flight): both ends at z 0, like a lift (`FromFront`); `Climb()` is the way over them. A way as points of the
+  building goes through `AirportTerminals.Points`, or a body walks through the wall between the flights.
+
 ## Floors on a slope (#2653)
 
 - **`SiteTerminal.Base` is the lowest ground anywhere round the outline**: never put a floor there. Geneva's Terminal 1 has it

@@ -94,7 +94,7 @@ public static partial class InteriorMeshBuilder
             if (z.Access != Access.Staff) Scale(z, mine, body, cut.Concat(below).Concat(patches.Select(p => (p.Frame, p.Room!.Value))).ToList());
         }
         foreach (var w in shape.WallsOf(tile)) HallWall(s, glass, shape, w);
-        foreach (var z in shape.RoomsOf(tile)) TerminalRoom(s, plan, z, y0);
+        foreach (var z in shape.RoomsOf(tile)) if (HeadRoom(z)) HeadRoom(s, glass, plan, z, y0, below); else TerminalRoom(s, plan, z, y0);
         // (the signs hang from Airports.Info, #2608, as wide as their words)
         foreach (var a in plan.Anchors)
             if ((a.Kind != AnchorKind.Sign || a.Ref == "barrier") && a.Level == tile.Level && TerminalTile.Of(tile.Level, a.At) == tile) TerminalFitting(s, glass, steps, a, y0, plan.ClearAt(a.Zone, a.At));
@@ -343,6 +343,7 @@ public static partial class InteriorMeshBuilder
 
     private static void Link(Scratch s, Scratch glass, List<(Vector3[], Vector3)> moving, List<TerminalSteps> steps, float y0, float headroom, TerminalLink l)
     {
+        if (l.Turned != 0) { TurnedStairs(s, glass, y0, l); return; }
         float w = l.Width, run = l.Run, rise = l.Rise, flat = TerminalNorms.EscalatorFlat;
         Vector3 P(float x, float y, float z) => V3(l.Frame.Out(new Vector2(x, z)), y0 + y);
         // (drawn `into` higher than it is solid: up into what lies on it, whose underside its top would share)
@@ -510,7 +511,10 @@ public static partial class InteriorMeshBuilder
         {
             var (a, b) = (c[i], c[(i + 1) % 4]);
             s.Quad(P(a.X, a.Y, -slab), P(b.X, b.Y, -slab), P(b.X, b.Y, 0), P(a.X, a.Y, 0), TermWall, true);
-            if (i < 3 && l.Kind != TermLink.Lift) Balustrade(s, glass, P(a.X, a.Y, 0), P(b.X, b.Y, 0));
+            if (l.Kind == TermLink.Lift) continue;
+            // (turned stairs are stepped off where they are stepped on, over their upper flight)
+            if (l.Turned != 0 && i == 1) { if (l.Turned < 0) b = new Vector2(0, b.Y); else a = new Vector2(0, a.Y); }
+            if (i < 3 || l.Turned != 0) Balustrade(s, glass, P(a.X, a.Y, 0), P(b.X, b.Y, 0));
         }
     }
 

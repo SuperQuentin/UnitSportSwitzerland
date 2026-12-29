@@ -209,7 +209,7 @@ public sealed class WayPlan
         }
         // (two doors with one number are one gate to whoever looks for it)
         foreach (var g in Plan.Gates.Where(g => g.Door >= 0).GroupBy(g => g.Ref).OrderBy(g => g.Key, GateOrder))
-            Add(WayKind.Gate, g.Key, g.First().Side, g.Select(k => Plan.Doors[k.Door]).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)), Plan.Zones[g.First().Zone].Land);
+            Add(WayKind.Gate, g.Key, g.First().Side, g.Select(Plan.WayTo).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)), Plan.Zones[g.First().Zone].Land);
         // the gates of another building are at the cabin that goes there
         if (Plan.Role == TerminalRole.Satellite) return;
         foreach (var s in Plan.Stations.Where(s => s.Way.Gates.Length > 0).OrderBy(s => s.Way.Gates, GateOrder))
@@ -459,9 +459,9 @@ public sealed class WayPlan
     {
         var l = Plan.Links[link];
         // who rides reads it walking in: along the run on the way up, against it down; a lift has its doors at one side
-        bool lift = l.Kind == LinkKind.Lift;
+        bool lift = l.FromFront;
         var into = up || lift ? l.Frame.AxisZ : -l.Frame.AxisZ;
-        var at = l.Frame.Out(new Vector2(0, up || lift ? -0.1f : l.Run + 0.1f));
+        var at = l.Frame.Out(new Vector2(l.Lane(!up), up || lift ? -0.1f : l.Run + 0.1f));
         int level = up ? l.LowerLevel : l.UpperLevel;
         float room = Math.Max(2.4f, l.Width), clear = Plan.ClearAt(up ? l.LowerZone : l.UpperZone, at), y = Under;
         // it has to be there: as much higher as frees a board behind it
