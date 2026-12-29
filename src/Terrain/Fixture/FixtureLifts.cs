@@ -36,8 +36,8 @@ public static class FixtureLifts
     /// <summary>On the nursery slope, from the west.</summary>
     public static readonly Kind[] Nursery =
     [
-        new("Rope tow", RoadClass.RopeTow, "rope_tow", 1, 1, 60),
-        new("Magic carpet", RoadClass.RopeTow, "magic_carpet", 1, 1, 60),
+        new("Rope tow", RoadClass.RopeTow, "rope_tow", 1, 1, 20),
+        new("Magic carpet", RoadClass.RopeTow, "magic_carpet", 1, 1, 20),
     ];
 
     /// <summary>On the slope, from the west.</summary>
@@ -52,11 +52,11 @@ public static class FixtureLifts
         new("Combined lift", RoadClass.Cableway, "mixed_lift", 6, 13, 80) { Detachable = true, Bubble = true },
         new("Gondola", RoadClass.Cableway, "gondola", 8, 14, 90) { Detachable = true },
         new("Gondola with a mid-station", RoadClass.Cableway, "gondola", 10, 14, 90) { Detachable = true, Middle = true },
-        new("Cable car", RoadClass.Cableway, "cable_car", 80, 26, 170),
-        new("Cable car, platform between", RoadClass.Cableway, "cable_car", 60, 26, 170) { Island = true },
-        new("Small cable car, one cabin", RoadClass.Cableway, "cable_car", 12, 22, 170) { Only = 0 },
+        new("Cable car", RoadClass.Cableway, "cable_car", 80, 26, 103),
+        new("Cable car, platform between", RoadClass.Cableway, "cable_car", 60, 26, 103) { Island = true },
+        new("Small cable car, one cabin", RoadClass.Cableway, "cable_car", 12, 22, 103) { Only = 0 },
         new("Gondola from a hall", RoadClass.Cableway, "gondola", 8, 14, 90, (22, 30, 11)) { Detachable = true },
-        new("Cable car from a hall", RoadClass.Cableway, "cable_car", 80, 26, 170, (28, 26, 13)),
+        new("Cable car from a hall", RoadClass.Cableway, "cable_car", 80, 26, 103, (28, 26, 13)),
     ];
 
     /// <summary>Where a lift of <see cref="Main"/> or <see cref="Nursery"/> runs, metres east of the start.</summary>
