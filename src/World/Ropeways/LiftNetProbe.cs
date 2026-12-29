@@ -246,8 +246,14 @@ public partial class LiftNetProbe : Core.ChatProbe
         }, 200);
         if (!there) { Expect(false, "a player on foot"); return; }
         var player = _mine = Me!;
-        if (Core.CmdArgs.Has("--skis")) player.SetRide(RideKind.Skis);
         if (!await PlaceOnCourse() || await Lift() is not { } line) return;
+        // skis are put on standing on the ground
+        if (Core.CmdArgs.Has("--skis"))
+        {
+            bool on = await Until(() => player.SetRide(RideKind.Skis), 20);
+            Expect(on && player.Ride == RideKind.Skis, "on skis");
+            if (!on) return;
+        }
         var at = LiftLoading.Of(line);
         var eye = new Camera3D { Fov = 50, Far = 2000 };
         GetParent().AddChild(eye);
@@ -288,7 +294,7 @@ public partial class LiftNetProbe : Core.ChatProbe
         }
         Look(1.6f, 2.2f, 0.5f, true);
         await Picture("6_riding_front");
-        Look(-1.8f, 0.3f, 0.3f, true);
+        Look(3.2f, 0.3f, 0.1f, true);
         await Picture("7_riding_side");
         Look(0.6f, -2.5f, 1.2f, true);
         await Picture("8_riding_behind");
@@ -301,6 +307,7 @@ public partial class LiftNetProbe : Core.ChatProbe
         Expect(await Until(() => player.Carrier == null, 20), "let go at the end of the way off");
         await Seconds(1);
         Expect(player.IsOnFloor() && !player.Ragdolled, "on its feet at the top");
+        if (Core.CmdArgs.Has("--skis")) Expect(player.Ride == RideKind.Skis, "still on skis at the top");
 
         // closed: the gates stay shut, and nobody is picked up from the loading line
         RopewayService.Instance!.Do(line, LiftOrder.Close);
