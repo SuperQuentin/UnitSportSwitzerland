@@ -33,6 +33,24 @@ public static class DragLiftMeshes
         return _rope = m.Build();
     }
 
+    /// <summary>How far under the cable a T-bar's rope comes out of its spring box, m.</summary>
+    public const float BoxLow = 0.95f;
+    private static ArrayMesh? _box;
+
+    /// <summary>What a T-bar hangs from, its origin at the cable: a bow round the pylons' wheels, and the spring box that winds the rope in.</summary>
+    public static ArrayMesh Box()
+    {
+        if (_box != null) return _box;
+        var m = new CoasterMesh();
+        Vector3[] bow = [new(0, 0.03f, 0), new(0.13f, -0.02f, 0), new(0.21f, -0.18f, 0), new(0.20f, -0.36f, 0), new(0.10f, -0.50f, 0), new(0, -0.58f, 0)];
+        for (int i = 1; i < bow.Length; i++) m.Tube(bow[i - 1], bow[i], 0.02f, Dark, 8, caps: true);
+        m.Box(new Vector3(0, 0, 0), new Vector3(0.07f, 0.09f, 0.2f), Dark);
+        m.Tube(new Vector3(-0.08f, -0.72f, 0), new Vector3(0.08f, -0.72f, 0), 0.15f, Steel, 14, caps: true);
+        m.Tube(new Vector3(0, -0.82f, 0), new Vector3(0, -BoxLow, 0), 0.03f, Dark, 8, caps: true);
+        ShowcaseTrace.Mark();
+        return _box = m.Build();
+    }
+
     /// <summary>Where on the stem the rope is tied, from the piece's origin, m.</summary>
     public static float RopeAt(RopewayKind kind) => kind == RopewayKind.RopeTow ? TowFoot : 1.05f;
 
@@ -83,7 +101,12 @@ public static class DragLiftMeshes
             var piece = HumanMeshBuilder.DragStem(0);
             root.AddChild(new MeshInstance3D { Mesh = Piece(kind, places), MaterialOverride = prop, Transform = piece });
             var tied = piece * new Vector3(0, RopeAt(kind), 0);
-            if (kind == RopewayKind.TBar) root.AddChild(new MeshInstance3D { Mesh = Rope(), MaterialOverride = prop, Transform = RopeFrame(tied + piece.Basis.Y * 2.4f, tied) });
+            if (kind == RopewayKind.TBar)
+            {
+                var hung = new Transform3D(piece.Basis, tied + piece.Basis.Y * (1.2f + BoxLow));
+                root.AddChild(new MeshInstance3D { Mesh = Box(), MaterialOverride = prop, Transform = hung });
+                root.AddChild(new MeshInstance3D { Mesh = Rope(), MaterialOverride = prop, Transform = RopeFrame(hung * new Vector3(0, -BoxLow, 0), tied) });
+            }
             else root.AddChild(new MeshInstance3D { Mesh = Rope(), MaterialOverride = prop, Transform = RopeFrame(tied + Vector3.Forward * 2, tied + Vector3.Back * 2) });
             for (int seat = 0; seat < places; seat++)
             {
