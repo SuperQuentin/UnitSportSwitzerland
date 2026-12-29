@@ -77,7 +77,7 @@ public sealed class RopewayLine
     /// <summary>How far from the end, on either side, it goes that slowly, m.</summary>
     public float Platform => Kind == RopewayKind.Gondola ? RopewayCable.GondolaPlatform : RopewayCable.ChairPlatform;
     /// <summary>What one carrier takes up on the station's rail with its gap, m.</summary>
-    public float CarrierRoom => Kind == RopewayKind.Gondola ? 2.1f + 0.08f * Seats : 2.6f;
+    public float CarrierRoom => Kind == RopewayKind.Gondola ? CabinShape.Of(this, 0).Room(Side / 2) : 2.6f;
 
     /// <summary>One carrier's round trip (#3383), worked out once for the line as it is.</summary>
     public LiftProfile Profile => _profile ??= new LiftProfile(this);
