@@ -15,6 +15,18 @@ The basics are in [[airport-landside]] ("Road signs"). This is what Zurich taugh
 - **No sign stands on a bridge.** Where the road before a junction is one, a board goes on the post that stands before the bridge and speaks of
   the same junction; else the metres free before it are tried one step after another (`Shifts`).
 - **Nobody turns round** at a junction, nor over links of under 6 m in all (`Turns`): at Geneva such a turn before the terminal was planned and no arrow could say it.
+- **One joint sign, whatever its road**: `Through` looks for the one that stands already on every road before the junctions, as the plain signs do. It
+  looked on the last only, and Geneva had one P11 for each way in, eight in a row.
+
+## Read one after the other, off all paving, in clear view (#3386)
+
+- **In a row**: along one road the next sign stands 2 s of driving further (`InARow`: motorway 66 m, main road 34 m, street 26 m). Before a motorway's exit, told
+  twice, further words go on the posts that stand there, on every one of them or on none (`Aboard`): three boards on a post, three car parks on a board.
+- **Paving**: a road's `Width` is not all that is paved. Exit lanes are `RoadTile.Transitions`, side shifts and turn lanes apart (`AreaPropType.Pavement`);
+  `LandsideReader` reads them into `AccessPaving`. A board is up to 7 m wide: its edges count too, not its middle only (`RoadBoard`, one size for plan and mesh).
+- **In view** (`AccessSight`): from four eyes over the last 60 m, or `InARow` where that is shorter, six points of the board are free of the ground (every 5 m
+  beside large roads) and of railings and walls (`RoadTile.LinearProps`). A place in view is taken first, any free one after that: a sign half hidden beats none.
+  Trees, buildings and vehicles are not looked at. Everybody who plans a world's signs needs the same `AirportRoadSigns.HeightsOf`, or they plan others.
 
 ## Looking at it without the game
 
@@ -22,3 +34,5 @@ The basics are in [[airport-landside]] ("Road signs"). This is what Zurich taugh
 - `AirportRealSignsTests` runs it over Zurich, Geneva and London with their regions' roads (`fixtures/airports/airport_roads_ICAO.json.gz`: the roads
   near the ways in, the kerbs and the car parks, points thinned to 15 cm, coordinates in decimetres as steps). It names the way in and the place where the
   signs lose a driver. A region built again may need the files made again: `LandsideReader.ReadRoads` over the region, thinned.
+- What is not a road in those files (lanes, ground, railings and walls) comes from `--landsideplans REGION --landsidefixture tests/UnitSportSwitzerland.Tests/fixtures/airports`;
+  it writes nothing where the region's roads are not the file's. `AirportSignRowsTests` reads them.
