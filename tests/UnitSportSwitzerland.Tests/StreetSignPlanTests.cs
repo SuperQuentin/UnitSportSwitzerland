@@ -110,6 +110,18 @@ public class StreetSignPlanTests
     }
 
     [Fact]
+    public void An_estate_entrances_number_goes_over_its_bells()
+    {
+        var b = Box(0, 0, 10, 10, 9, 99);
+        var door = new SignDoor(0, new Vector3(5, 1, 10), Vector3.Back, 1f, 2.1f, true, false) { NumberAt = new Vector2(-1.7f, 1.76f) };
+        // where it is told to, whatever window the grid has there
+        var grids = new[] { new StreetSignPlan.FacadeGrid(Vector2.Right, 10f, 0f, 1f, 10f, 1f, 3f, 3) };
+        var plate = StreetSignPlan.NumberClear(door, "24", grids, [door]);
+        Assert.Equal(5f - 1.7f, plate.Position.X, 3);
+        Assert.Equal(1f + 1.76f, plate.Position.Y, 3);
+    }
+
+    [Fact]
     public void A_registers_capitals_are_set_in_small_letters()
     {
         Assert.Equal("Place De-Grenus", StreetSignPlan.Display("Place De-GRENUS"));

@@ -75,13 +75,26 @@ vec3 piste_snow(vec3 col, vec2 local_xz, float altitude, vec3 n, vec3 sun, inout
     float across = (atan(m.a * 2.0 - 1.0, m.b * 2.0 - 1.0) / 6.2831853 + 0.5) * PISTE_PHASE;
 
     // the lit styles' sun takes this past 1 and a groomed run would be one white blot: darker there
-#ifdef STYLE_LIT
+#ifdef STYLE_REAL
+    vec3 snow = vec3(0.325, 0.33, 0.345);   // as bright as the lit styles have it, hardly blue: sunlit slopes in photos of Verbier
+    float k = 0.42;
+#elif defined(STYLE_LIT)
     vec3 snow = vec3(0.30, 0.33, 0.38);
     float k = 0.42;
 #else
     vec3 snow = vec3(0.80, 0.84, 0.90);
     float k = 1.0;
 #endif
+#ifdef STYLE_REAL
+    // corduroy as it is: grooves four centimetres apart up close, from further off only the groomer's lanes and skis' tracks
+    float legible = clamp(1.0 - px / 0.35, 0.0, 1.0);
+    float groove = abs(fract(across / 0.045) - 0.5) * 2.0, close = clamp(1.0 - px / 0.014, 0.0, 1.0);
+    snow *= 1.0 - fresh * close * 0.22 * smoothstep(0.35, 0.9, groove);
+    float seam = smoothstep(0.90, 1.0, abs(fract(across / piste_lane) - 0.5) * 2.0);
+    float drift = piste_noise(local_xz / 9.0) * 5.0;
+    float tracks = piste_noise(vec2(across * 2.3 + drift, drift * 0.7)) - 0.5;
+    snow *= 1.0 + legible * (0.05 * seam * fresh + 0.09 * tracks * (0.4 + 0.6 * (1.0 - fresh)));
+#else
     // corduroy: fine ribs across the groomer's width, a seam between lanes; gone before they alias
     float legible = clamp(1.0 - px / 0.35, 0.0, 1.0);
     float rib = abs(fract(across / piste_rib) - 0.5) * 2.0;
@@ -90,6 +103,7 @@ vec3 piste_snow(vec3 col, vec2 local_xz, float altitude, vec3 n, vec3 sun, inout
     snow *= 1.0 - fresh * legible * (0.30 * smoothstep(0.2, 0.8, rib) + 0.18 * (1.0 - seam));
     // far off the ribs merge: a groomed run reads a touch bluer than skied-off snow
     snow *= mix(vec3(1.0), vec3(0.94, 0.96, 1.0), fresh * (1.0 - legible));
+#endif
     // loose snow: brighter and lumpy
     float lump = piste_noise(local_xz / 1.7);
     snow = mix(snow, vec3(0.90, 0.93, 0.97) * k * (0.88 + 0.24 * lump), loose);
@@ -103,8 +117,13 @@ vec3 piste_snow(vec3 col, vec2 local_xz, float altitude, vec3 n, vec3 sun, inout
     snow = mix(snow, vec3(0.46, 0.45, 0.41) * k, wet * 0.75);
     // only ice shines: wet snow lit glossy turns white again at a grazing angle
     rough = mix(rough, 0.35, ice * m.g);
+#ifdef STYLE_REAL
+    // crystals that catch the sun: a finger's width, only near the eye
+    float glint = step(0.9985, piste_hash(floor(local_xz * 90.0))) * max(0.0, dot(n, sun)) * (0.4 + fresh + loose) * clamp(1.0 - px / 0.010, 0.0, 1.0);
+#else
     // a sparse glitter on fresh and loose snow where it faces the sun
     float glint = step(0.997, piste_hash(floor(local_xz * 3.0))) * max(0.0, dot(n, sun)) * (fresh + loose) * legible;
+#endif
     snow += vec3(0.35) * k * glint;
     return mix(col, snow, m.g);
 }

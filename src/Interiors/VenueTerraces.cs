@@ -256,6 +256,36 @@ public partial class VenueTerraces : Node
         });
     }
 
+    /// <summary>
+    /// How far a table, a planter or a board is drawn at least, and how far it casts a shadow, m (a caster is drawn once
+    /// more per shadow cascade); parasols and awnings, a street's look from afar, go as far as the fronts (<see cref="VenueFront.CellRangeM"/>).
+    /// </summary>
+    public const float SmallDrawnM = 250f, SmallShadowM = 60f;
+
+    /// <summary>The cells of the small pieces, m: smaller than the fronts', as a range is measured to a cell's middle.</summary>
+    public const float SmallCellM = 64f;
+
+    /// <summary>
+    /// The pieces by what one draw call can hold (#3236): the same prop in the same cell, each with its place. A node a
+    /// piece doubled a frame's draw calls in Pâquis, where the terraces of many streets are in view.
+    /// </summary>
+    public static Dictionary<(int X, int Z, PropKind Prop, bool Small), List<Transform3D>> Batches(IEnumerable<TerraceItem> items)
+    {
+        var batches = new Dictionary<(int X, int Z, PropKind Prop, bool Small), List<Transform3D>>();
+        foreach (var it in items)
+        {
+            bool small = it.Kind is not (TerraceKind.Parasol or TerraceKind.Awning);
+            float cell = small ? SmallCellM : ShopDress.CellM;
+            var key = ((int)MathF.Floor(it.At.X / cell), (int)MathF.Floor(it.At.Z / cell), TerraceProps.Mesh(it.Kind, it.Colour), small);
+            if (!batches.TryGetValue(key, out var at)) batches[key] = at = new();
+            // MeshScratch hands its meshes back turned half round, (-x, y, -z), as a figure faces:
+            // turned back here, so a piece's +Z is the street as authored (its collision box needs no turn)
+            var look = new Basis(Vector3.Up, it.Yaw + Mathf.Pi);
+            at.Add(new Transform3D(it.Kind == TerraceKind.Awning ? look * Basis.FromScale(new Vector3(it.Span, 1, 1)) : look, it.At));
+        }
+        return batches;
+    }
+
     private void Build(ChunkNode node, DoorSpot[] doors, RoadTile? roads)
     {
         node.GetNodeOrNull(NodeName)?.QueueFree();
@@ -267,6 +297,7 @@ public partial class VenueTerraces : Node
         Node3D? root = null;
         StaticBody3D? body = null;
         var guests = new List<Patrons.PatronSpot>();
+        var pieces = new List<TerraceItem>();
         foreach (var d in doors)
         {
             if (d.Venue <= 0) continue;
@@ -282,21 +313,12 @@ public partial class VenueTerraces : Node
             if (items.Count == 0) continue;
             root ??= new Node3D { Name = NodeName };
             body ??= new StaticBody3D { Name = "Solid", CollisionLayer = World.TreeColliders.Layer, CollisionMask = 0 };
+            pieces.AddRange(items);
             var venue = Patrons.VenuePatrons.VenueOf(VenueMusic.MoodFor(v.Type, v.Cuisine));
             foreach (var it in items)
             {
                 if (venue is { } pv) Patrons.PatronSpots.OfTerrace(it, pv, guests.Count, guests);
                 var basis = new Basis(Vector3.Up, it.Yaw);
-                // MeshScratch hands its meshes back turned half round, (-x, y, -z), as a figure faces:
-                // turned back here, so a piece's +Z is the street as authored (its collision box needs no turn)
-                var look = new Basis(Vector3.Up, it.Yaw + Mathf.Pi);
-                var mesh = new MeshInstance3D
-                {
-                    Mesh = TerraceProps.Mesh(it.Kind, it.Colour).Mesh,
-                    MaterialOverride = _material,
-                    Transform = new Transform3D(it.Kind == TerraceKind.Awning ? look * Basis.FromScale(new Vector3(it.Span, 1, 1)) : look, it.At),
-                };
-                root.AddChild(mesh);
                 // a table a fondue pot can stand on (#1384)
                 if (it.Kind is TerraceKind.BistroSet or TerraceKind.BeerBench) PotTables.AddTerrace(root, it.At);
                 // its chairs and benches to sit on (#1385)
@@ -312,6 +334,30 @@ public partial class VenueTerraces : Node
         }
         if (root == null) return;
         root.AddChild(body!);
+        foreach (var (key, at) in Batches(pieces))
+        {
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = key.Prop.Mesh, InstanceCount = at.Count };
+            for (int i = 0; i < at.Count; i++) mm.SetInstanceTransform(i, at[i]);
+            const float half = SmallCellM * 0.7072f;   // a cell's half diagonal
+            root.AddChild(Styles.ZoomRanges.Track(new MultiMeshInstance3D
+            {
+                Name = $"Pieces_{key.X}_{key.Z}_{key.Prop.Name}",
+                Multimesh = mm,
+                MaterialOverride = _material,
+                VisibilityRangeEnd = key.Small ? SmallDrawnM + half : VenueFront.CellRangeM,
+                CastShadow = key.Small ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
+            }));
+            // a node has one range: the same pieces once more, as shadows alone, near by
+            if (key.Small)
+                root.AddChild(Styles.ZoomRanges.Track(new MultiMeshInstance3D
+                {
+                    Name = $"Shadows_{key.X}_{key.Z}_{key.Prop.Name}",
+                    Multimesh = mm,
+                    MaterialOverride = _material,
+                    VisibilityRangeEnd = SmallShadowM + half,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly,
+                }));
+        }
         // its guests (#1244): in when it is cold or snowing, and from 23:00
         if (Patrons.VenuePatrons.ForTerrace(guests, Patrons.VenuePatrons.TerraceWeather) is { } patrons) root.AddChild(patrons);
         if (Log) GD.Print($"[terrace] {guests.Count} guest places, out now {Patrons.VenuePatrons.TerraceWeather(Net.ClockSync.ServerNow):F2}");
