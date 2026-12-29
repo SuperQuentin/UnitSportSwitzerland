@@ -159,6 +159,35 @@ public static partial class TileRewriter
         else stats.SharedPermissive++;
     }
 
+    /// <summary>
+    /// A plan with a riders' group that never turns green fails, and a failed plan leaves the junction without its lights. So the
+    /// riders' own groups go, in steps, until none is left without green, each step only where the last was not enough: their
+    /// through signals first (they follow the cars'), then their own right turns and their one group off a lone lane (#1165,
+    /// #1184), last their own left turns from a bike box (#3262: Acacias, a box's left-turn group finding no phase at a node
+    /// beside a merged core). The riders then follow the cars' heads, which is what a junction without those groups shows.
+    /// </summary>
+    public static SignalPlan WithoutRidersNeverGreen(List<SignalArm> arms, SignalPlan plan, Func<SignalPlan> build, LayoutWriteStats? stats = null, string? where = null)
+    {
+        static bool RidersNeverGreen(SignalPlan p) => p.Validate().Any(e => e.Contains("(Bike arm"));
+        Func<SignalArm, SignalArm>[] steps =
+        [
+            a => a with { BikeSignal = false },
+            a => a with { RiderRight = false, RiderAll = false },
+            a => a with { RiderLeft = false },
+        ];
+        for (int s = 0; s < steps.Length && RidersNeverGreen(plan); s++)
+        {
+            for (int k = 0; k < arms.Count; k++) arms[k] = steps[s](arms[k]);
+            plan = build();
+            if (s == steps.Length - 1 && !RidersNeverGreen(plan))
+            {
+                if (stats is not null) Interlocked.Increment(ref stats.RiderLeftsDropped);
+                if (where is not null) Console.Error.WriteLine($"  [lights] (#3262): {where}: kept by dropping its riders' left-turn groups");
+            }
+        }
+        return plan;
+    }
+
     private static SignalPlan? WriteSignals(JunctionPlan jp, RoadGenResult result, Dictionary<TileId, List<RoadSignal>> signals,
         Dictionary<TileId, List<RoadApproach>> approaches, Cantons? cantons, SignalStats signalStats, LayoutWriteStats stats,
         Dictionary<TileId, List<RoadPointProp>> signs, Func<Vec2, bool> clear, Func<Vec2, bool>? building = null,
@@ -282,17 +311,8 @@ public static partial class TileRewriter
             }
             if (rebuild) { plan = SignalPlan.Build(arms, seed, amber, tramT, timing); stats.RiderGroups++; }
         }
-        if (plan.Validate().Any(e => e.Contains("(Bike arm")))
-        {
-            for (int k = 0; k < arms.Count; k++) arms[k] = arms[k] with { BikeSignal = false };
-            plan = SignalPlan.Build(arms, seed, amber, tramT, timing);
-            // (the riders' own right turns too where that was not enough, #1165)
-            if (plan.Validate().Any(e => e.Contains("(Bike arm")))
-            {
-                for (int k = 0; k < arms.Count; k++) arms[k] = arms[k] with { RiderRight = false, RiderAll = false };
-                plan = SignalPlan.Build(arms, seed, amber, tramT, timing);
-            }
-        }
+        plan = WithoutRidersNeverGreen(arms, plan, () => SignalPlan.Build(arms, seed, amber, tramT, timing), stats,
+            FormattableString.Invariant($"node {jp.Node} at {jp.Centre.X:F1},{jp.Centre.Y:F1}"));
 
         // a two-stage crossing whose island wait the cycle cannot keep (3 s longer at most) crosses in one go, as without the
         // island: never worse (#1030, the user; Geneva: a junction at its minimum greens missed the far half by 0.7 s)
@@ -312,6 +332,9 @@ public static partial class TileRewriter
         if (plan.Validate() is { Count: > 0 })
         {
             stats.SignalsInvalid++;
+            // (#3262) never silently: a junction whose plan fails goes without its lights, so say where and why
+            Console.Error.WriteLine(FormattableString.Invariant(
+                $"  [WARN] lights (#3262): node {jp.Node} at {jp.Centre.X:F1},{jp.Centre.Y:F1}: signal plan invalid ({string.Join("; ", plan.Validate())}); written without its lights"));
             if (stats.InvalidAt.Count < 5) stats.InvalidAt.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{jp.Centre.X:F0},{jp.Centre.Y:F0}{(arms.Any(a => a.TramMoves != SignalMoves.None) ? " (trams)" : "")}{(arms.Any(a => a.BusMoves != SignalMoves.None) ? " (buses)" : "")}: {plan.Validate()[0]}"));
             return null;
         }

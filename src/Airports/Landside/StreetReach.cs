@@ -32,7 +32,7 @@ public sealed class StreetReach
                     if (off < Join && (_roads[k].Layer == _roads[i].Layer || Math.Min(on.DistanceTo(_roads[k].Line[0]), on.DistanceTo(_roads[k].Line[^1])) < 4)) _net[Net(i)] = Net(k);
                 }
         var fronts = site.Landside.Kerbs.Select(k => (IReadOnlyList<SitePoint>)k.Line)
-            .Concat(LandsidePlan.CarParksOf(site).Select(p => (IReadOnlyList<SitePoint>)[.. p.Park.Area.Outer, p.Park.Area.Outer[0]])).Where(l => l.Count > 1);
+            .Concat(LandsidePlan.PublicParks(site).Select(p => (IReadOnlyList<SitePoint>)[.. p.Area.Outer, p.Area.Outer[0]])).Where(l => l.Count > 1);
         foreach (var front in fronts)
             foreach (var p in SiteGeometry.Length(front) is var length ? Enumerable.Range(0, (int)(length / 10) + 1).Select(i => AccessWalks.Along(front, i * 10).At) : [])
                 for (int k = 0; k < _roads.Count; k++)

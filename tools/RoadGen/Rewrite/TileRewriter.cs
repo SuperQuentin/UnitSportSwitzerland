@@ -151,6 +151,7 @@ public static partial class TileRewriter
         /// <summary>Ontario's street furniture, posted limits, ONE WAY signs and name blades (#2242).</summary>
         public readonly StreetLookStats StreetLook = new();
         public readonly LaneFurniture.Stats LaneFurniture = new();   // #3009
+        public readonly CapSeams.Stats CapSeams = new();   // #3244
         public readonly PriorityPlanner.Stats Priority = new();
         public readonly BikePlanner.Stats Bikes = new();
         /// <summary>Whole lines (#1660): raw pieces joined across cuts, tiles read past the halo to close a line, lines cut when written.</summary>
@@ -173,7 +174,7 @@ public static partial class TileRewriter
                     urban     {Urban:N0} ({UrbanKm:F1} km)   roundabout {Roundabout:N0}
                     OSM       {Osm:N0} ({OsmKm:F1} km) on {OsmTiles} tiles flagged OSM
                     bytes     {Bytes / 1024.0:F0} KB, {(double)Bytes / Math.Max(1, tiles) / 1024:F1} KB/tile, max {MaxBytes / 1024.0:F1} KB ({MaxBytesTile}), deflated on the wire {(double)DeflatedBytes / Math.Max(1, tiles) / 1024:F1} KB/tile
-                """) + "\n" + FormatParts(tiles) + "\n" + Paint.Format(tiles) + "\n" + Carriageways.Format() + "\n" + Roundabouts.Format() + "\n" + Rail.Format() + "\n" + Tracks.Format() + "\n" + Switches.Format() + "\n" + Platforms.Format() + "\n" + RailSignals.Format() + "\n" + MotorwaySigns.Format() + (StreetLook.Streets > 0 ? "\n    " + StreetLook : "") + (LaneFurniture.Moved + LaneFurniture.Dropped + LaneFurniture.KeptAt.Count > 0 ? "\n    " + LaneFurniture : "") + "\n" + Catenary.Format() + "\n" + Priority.Format() + "\n" + TurnLanes.Format() + "\n" + Signals.Format() + Lanes.Format() + "\n" + Bikes.Format() + "\n" + Network.BusLanePlanner.Report() + "\n" + string.Create(CultureInfo.InvariantCulture,
+                """) + "\n" + FormatParts(tiles) + "\n" + Paint.Format(tiles) + "\n" + Carriageways.Format() + "\n" + Roundabouts.Format() + "\n" + Rail.Format() + "\n" + Tracks.Format() + "\n" + Switches.Format() + "\n" + Platforms.Format() + "\n" + RailSignals.Format() + "\n" + MotorwaySigns.Format() + (StreetLook.Streets > 0 ? "\n    " + StreetLook : "") + (LaneFurniture.Moved + LaneFurniture.Dropped + LaneFurniture.KeptAt.Count > 0 ? "\n    " + LaneFurniture : "") + (CapSeams.Caps > 0 ? "\n    " + CapSeams.Format() : "") + "\n" + Catenary.Format() + "\n" + Priority.Format() + "\n" + TurnLanes.Format() + "\n" + Signals.Format() + Lanes.Format() + "\n" + Bikes.Format() + "\n" + Network.BusLanePlanner.Report() + "\n" + string.Create(CultureInfo.InvariantCulture,
                     $"    whole lines (#1660): {PiecesJoined:N0} raw pieces joined across cuts, {LinesClosed:N0} lines followed past the halo ({TilesClosed:N0} tiles read), {LinesLeftOpen:N0} left open; written: {Cut.Segments:N0} segments, {Cut.Cut:N0} cut into {Cut.Pieces:N0} pieces, {Cut.PaintCut:N0} paint lines and {Cut.TransitionsCut:N0} transitions cut, {Cut.PropsCut:N0} walls cut, {Cut.Orphans} orphans")
                 + (Layouts.Count > 0 ? "\n" + Layout.JunctionPlan.Summary(Layouts) + "\n" + Layout.JunctionPlan.CoreSummary(Layouts) + "\n" + Merge.Summary() + "\n" + Layout.JunctionPlan.TransitionSummary(Layouts) + (LayoutWrite.Junctions + LayoutWrite.Skipped > 0 ? "\n" + LayoutWrite.Format() : "") : "")
                 + (Explicit.Pieces > 0 ? "\n" + Explicit.Format() : "")
@@ -1167,6 +1168,12 @@ public static partial class TileRewriter
             // last step that sees every key's (#3009): the block's lines, its transitions and every ground-level core
             var keyOrder = keyed.OrderBy(k => k.E).ThenBy(k => k.N).ToList();
             var allCaps = caps.Where(kv => kv.Key != BlockFrame.Band).OrderBy(kv => kv.Key.E).ThenBy(kv => kv.Key.N).SelectMany(kv => kv.Value).ToList();
+            // the caps on the heights of the pieces that end on them, what lies on them with them (#3244), before the corners read them:
+            // the paint, the islands and the bike crossings' bands (laid on the cap before, their kerbs' feet on its surface)
+            // (UNITSPORT_NO_CAPSEAMS=1: without, for a check's before)
+            if (Environment.GetEnvironmentVariable("UNITSPORT_NO_CAPSEAMS") != "1")
+                CapSeams.Close(allSegments, allCaps, [.. paint.Where(kv => kv.Key != BlockFrame.Band).SelectMany(kv => kv.Value)],
+                    [.. allIslands, .. allBridges.Select(x => x.Band)], allTransitions, netStats.CapSeams);
             // the sidewalk corners first (they read nothing the props change): with the islands, the parks' islands and walks, the
             // raised ground the last step leaves a prop on
             var cornersOf = new Dictionary<TileId, List<RoadAreaProp>>();
