@@ -99,13 +99,14 @@ public static class BankCoverCheck
                 {
                     var mw = System.Diagnostics.Stopwatch.StartNew(); SettlementMap.For(stand.Buildings, stand.Id); GD.Print($"[bankcovercheck] timing map {mw.Elapsed.TotalMilliseconds:F1}");
                     Array.Clear(VillageGround.SpentT);
+                    Func<float, float, bool>? under = prepared.Bands is { } bb ? (x, z) => LeafRoadBlend.UnderRoad(bb, x, z) : null;
                     var feetIn = stand.Doors?.Select(d => new DoorFoot(new Vector2(d.Position.X, d.Position.Z), new Vector2(d.Outward.X, d.Outward.Z))).ToArray();
                     // both once to warm up, then timed: the first call pays the cold caches
                     VillageGround.OnLeaf(own, stand.Buildings, key, stand.Id, bare, side);
-                    VillageGround.OnLeaf(own, stand.Buildings, key, stand.Id, bare, side, stand.Walked, feetIn);
+                    VillageGround.OnLeaf(own, stand.Buildings, key, stand.Id, bare, side, stand.Walked, feetIn, under);
                     Array.Clear(VillageGround.SpentT);
                     var watch = System.Diagnostics.Stopwatch.StartNew();
-                    VillageGround.OnLeaf(own, stand.Buildings, key, stand.Id, bare, side, stand.Walked, feetIn);
+                    VillageGround.OnLeaf(own, stand.Buildings, key, stand.Id, bare, side, stand.Walked, feetIn, under);
                     ticks += watch.Elapsed.TotalMilliseconds;
                     GD.Print($"[bankcovercheck] timing {watch.Elapsed.TotalMilliseconds:F1}: loop {VillageGround.SpentT[0]:F1} grassable {VillageGround.SpentT[1]:F1} footprints {VillageGround.SpentT[2]:F1} yards {VillageGround.SpentT[3]:F1} remaps {VillageGround.SpentT[5]}");
                     watch.Restart();
@@ -117,7 +118,7 @@ public static class BankCoverCheck
                         if (!Paved(own[i]) || cover[i] != (byte)CoverClass.Open || own[i] == (byte)CoverClass.TownPaving && !Town(i)) continue;
                         turned++;
                         if (AtDoor(i, 2f)) atDoor++;
-                        if (stand.Walked.Length == bare.Length && MathF.Abs(stand.Walked[i * 3 + 1] - bare[i * 3 + 1]) > 0.01f) underRoad++;
+                        if (under?.Invoke(bare[i * 3], bare[i * 3 + 2]) == true) underRoad++;
                     }
                     // TEMP patch count: the paved patches (4-connected, off roads and footprints) by their bank share
                     var seen = new bool[cover.Length];
@@ -155,7 +156,7 @@ public static class BankCoverCheck
                     bool PatchPoint(int i)
                     {
                         if (!Paved(own[i]) || own[i] == (byte)CoverClass.TownPaving && !Town(i)) return false;
-                        if (stand.Walked.Length == bare.Length && MathF.Abs(stand.Walked[i * 3 + 1] - bare[i * 3 + 1]) > 0.01f) return false;
+                        if (under?.Invoke(bare[i * 3], bare[i * 3 + 2]) == true) return false;
                         return footprints == null || !footprints.Inside(bare[i * 3] + shift, bare[i * 3 + 2] + shift);
                     }
                     void Visit(int o)
