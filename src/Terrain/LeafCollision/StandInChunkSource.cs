@@ -17,6 +17,10 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
     /// <summary>A leaf's whole stand-in by its name; null for a real tile, or a leaf that is not there.</summary>
     public async Task<LeafStand?> StandAsync(TileId id, CancellationToken ct = default) => LeafStandIn.TryLeaf(id, out var leaf) ? await Stand(leaf, ct) : null;
 
+    /// <summary>A leaf's own content with its stand-in (the herds', #3279); null for a real tile, or a leaf that is not there.</summary>
+    public async Task<(CubeLeafContent Leaf, LeafStand Stand)?> LeafAsync(TileId id, CancellationToken ct = default) =>
+        LeafStandIn.TryLeaf(id, out var leaf) && await Stand(leaf, ct).ConfigureAwait(false) is { } stand && leaves(leaf) is { } content ? (content, stand) : null;
+
     public Task<TerrainManifest> LoadManifestAsync(CancellationToken ct = default) => Inner.LoadManifestAsync(ct);
 
     // the grid the leaf's buildings were planned on (LeafStand.PlanGrid, #2673): what loads a tile by its name plans its doors

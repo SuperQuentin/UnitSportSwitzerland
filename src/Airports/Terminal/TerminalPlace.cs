@@ -196,11 +196,12 @@ public sealed partial class TerminalPlace
     /// Whether nobody would ever be in a building the map calls a terminal (#3171): no street, no aircraft and no gate at it, no tower one goes up from
     /// inside, and on nobody's way. It stays the ordinary building it is, as one without room does; a furnished hall without a door would be seen through the glass only.
     /// </summary>
-    private static bool Idle(AirportSite site, SiteTerminal t, List<SiteTerminal> known) => KerbOf(site, t) == null && !OnTheWay(t, known)
+    private static bool Idle(AirportSite site, SiteTerminal t, List<SiteTerminal> known) => KerbOf(site, t) == null && !OnTheWay(site, t, known)
         && !site.Stands.Any(s => s.Terminal == t.Id && s.Use == ApronUse.Passenger) && !site.Gates.Any(g => g.Terminal == t.Id)
         && !site.Buildings.Any(b => TerminalTowers.In(t, b));
 
-    private static bool OnTheWay(SiteTerminal t, List<SiteTerminal> known) => Math.Abs(Area(t.Outline.Outer)) >= Hub && known.Count(o => o != t && Apart(o, t) < Touching) >= 2;
+    private static bool OnTheWay(AirportSite site, SiteTerminal t, List<SiteTerminal> known) =>
+        (Math.Abs(Area(t.Outline.Outer)) >= Hub || site.Buildings.Any(b => TerminalTowers.In(t, b))) && known.Count(o => o != t && Apart(o, t) < Touching) >= 2;
 
     /// <summary>
     /// The terminals people come to by road and on foot: those with a street and a check-in, no pier and no hut (#2999). Every one with a street
@@ -307,7 +308,8 @@ public sealed partial class TerminalPlace
 
     /// <summary>
     /// A dock without a stand of its own is on the way when it is this large, square metres, and lies between the others, at two of
-    /// them at least: a hall of shops. One by itself (a terminal of former times, open for a season) is an ordinary building (<see cref="Idle"/>).
+    /// them at least: a hall of shops. One by itself (a terminal of former times, open for a season) is an ordinary building (<see cref="Idle"/>), and so
+    /// is a small one; but one with a control tower in it is planned however small, and a hall nobody can come to is none (#3337).
     /// </summary>
     private const double Hub = 2500;
     /// <summary>Two buildings this near are one to who walks through them, metres.</summary>
@@ -344,7 +346,7 @@ public sealed partial class TerminalPlace
         float Load(string terminal) => its[terminal].Sum(s => (float)Seats(s.Size));
         var load = large.ToDictionary(m => m.Id, m => Load(m.Id), StringComparer.Ordinal);
         var docks = new List<(SiteTerminal Dock, SiteTerminal Main)>();
-        foreach (var (d, near) in known.Except(mains).Where(d => its.Contains(d.Id) || OnTheWay(d, known))
+        foreach (var (d, near) in known.Except(mains).Where(d => its.Contains(d.Id) || OnTheWay(site, d, known))
             .Select(d => (Dock: d, Near: large.OrderBy(m => Apart(m, d)).ThenBy(m => m.Id, StringComparer.Ordinal).First()))
             .OrderBy(d => Apart(d.Near, d.Dock) > TerminalNorms.FarDock).ThenByDescending(d => Load(d.Dock.Id)).ThenBy(d => d.Dock.Id, StringComparer.Ordinal))
         {
