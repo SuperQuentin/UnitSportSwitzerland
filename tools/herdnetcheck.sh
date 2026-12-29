@@ -15,11 +15,11 @@ ticks() { grep "^\[herdlog\]" "$1" 2>/dev/null | cut -d' ' -f2 | sort -u | wc -l
 upto() { # log, ticks, seconds, pid
   local i; for i in $(seq 1 $(( $3 * 5 ))); do [ "$(ticks "$1")" -ge "$2" ] && return 0; kill -0 "$4" 2>/dev/null || return 1; guard_nap 0.2; done; return 1; }
 rm -f $OUT/herdnet_{server,A,B}.log
-tc_server 540 180 $OUT/herdnet_server.log --server --port $PORT --no-query "${W[@]}" || { echo "[herdnetcheck] RESULT: FAILED (no server)"; exit 1; }
-tc_client 500 $OUT/herdnet_A.log --connect 127.0.0.1:$PORT --name HerdA --at "$AT" "${W[@]}" &
+tc_server 1100 420 $OUT/herdnet_server.log --server --port $PORT --no-query "${W[@]}" || { echo "[herdnetcheck] RESULT: FAILED (no server)"; exit 1; }
+tc_client 640 $OUT/herdnet_A.log --connect 127.0.0.1:$PORT --name HerdA --rings 5 --at "$AT" "${W[@]}" &
 A=$!
 upto $OUT/herdnet_A.log 3 240 $A || echo "[herdnetcheck] A logged no herd"
-( tc_userdata "$OUT/userdata_herdnet_B"; tc_client 400 $OUT/herdnet_B.log --connect 127.0.0.1:$PORT --name HerdB --at "$AT" "${W[@]}" ) &
+( tc_userdata "$OUT/userdata_herdnet_B"; tc_client 400 $OUT/herdnet_B.log --connect 127.0.0.1:$PORT --name HerdB --rings 5 --at "$AT" "${W[@]}" ) &
 B=$!
 upto $OUT/herdnet_B.log 6 240 $B || echo "[herdnetcheck] B logged no herd"
 tc_stop $B; tc_stop $A; tc_stop
