@@ -181,24 +181,6 @@ public sealed class LiftHall
     /// <summary>From the platform to the ceiling, m.</summary>
     public float Height => Ceiling - Floor;
 
-    /// <summary>What a part of the station is made of as a face of this room; outside the walls' inner skin, glass and lamps: none.</summary>
-    public LiftFinish Finish(in LiftPart part)
-    {
-        if (part.Room != LiftRoom.None) return part.Room switch { LiftRoom.Floor => LiftFinish.Concrete, LiftRoom.Wall => LiftFinish.Paint, _ => LiftFinish.Ceiling };
-        var at = part.Box.GetCenter();
-        if (at.Y > Ceiling || !Area.Grown(-0.2f).Contains(at.X, -at.Z)) return LiftFinish.None;
-        bool frame = !Inside.Contains(at.X, -at.Z);
-        return part.Surface switch
-        {
-            LiftSurface.None or LiftSurface.Glass or LiftSurface.Lamp => LiftFinish.None,
-            LiftSurface.Concrete => LiftFinish.Concrete,
-            LiftSurface.Timber => LiftFinish.Wood,
-            LiftSurface.Rubber or LiftSurface.Belt => LiftFinish.Rubber,
-            LiftSurface.Moulded or LiftSurface.Printed => LiftFinish.Plastic,
-            LiftSurface.Padding => LiftFinish.Fabric,
-            _ => frame ? LiftFinish.Frame : LiftFinish.Metal,
-        };
-    }
 
     /// <summary>The carriers' strips of a hall's floor, at the ground's height: from behind their turn out through the wall.</summary>
     public List<LiftRect> Strips(LiftStationPlan plan)

@@ -35,6 +35,25 @@ public static class LiftHallParts
         Benches(parts, plan, hall);
     }
 
+    /// <summary>What a part of the station is made of as a face of this room; outside the walls' inner skin, glass and lamps: none.</summary>
+    public static LiftFinish Finish(this LiftHall hall, in LiftPart part)
+    {
+        if (part.Room != LiftRoom.None) return part.Room switch { LiftRoom.Floor => LiftFinish.Concrete, LiftRoom.Wall => LiftFinish.Paint, _ => LiftFinish.Ceiling };
+        var at = part.Box.GetCenter();
+        if (at.Y > hall.Ceiling || !hall.Area.Grown(-0.2f).Contains(at.X, -at.Z)) return LiftFinish.None;
+        bool frame = !hall.Inside.Contains(at.X, -at.Z);
+        return part.Surface switch
+        {
+            LiftSurface.None or LiftSurface.Glass or LiftSurface.Lamp => LiftFinish.None,
+            LiftSurface.Concrete => LiftFinish.Concrete,
+            LiftSurface.Timber => LiftFinish.Wood,
+            LiftSurface.Rubber or LiftSurface.Belt => LiftFinish.Rubber,
+            LiftSurface.Moulded or LiftSurface.Printed => LiftFinish.Plastic,
+            LiftSurface.Padding => LiftFinish.Fabric,
+            _ => frame ? LiftFinish.Frame : LiftFinish.Metal,
+        };
+    }
+
     private static Vector3 Local(this in LiftSpot s) => At(s.Right, s.Up, s.Y);
 
     /// <summary>Marks what is added as a face of the room.</summary>
