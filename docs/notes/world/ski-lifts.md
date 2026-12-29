@@ -37,18 +37,18 @@
     On a lift it is updated, and on a chair or in a cabin it sits higher and further back
     (`LiftCamera`): at a skier's chase height the cable was right in front of it.
 - **Getting on and off a chair or a drag lift** (#3383, R5; carries up only):
-  - **Where**: `LiftLoading.Of(line)`, the one place for these numbers, metres up the line from the bottom end: gates -3.2,
-    loading line 2, unloading line 3 before the top, the way off to 5 past it.
+  - **Where**: `LiftLoading.Of(line)`, which reads the stations' plans (`LiftStationPlan`): one boards from the right, through
+    gates in a row along the line, the farthest seat's foremost, so nobody walks across anybody or the next chair's way.
   - **Rules**: `LiftBoarding`, pure, by the lift's own time, so the same on every peer (`LiftBoardingTests`): gates, marks, the
     safety bar, the pull up to speed.
   - **No key** (`FootPlayer.LiftBoarding.cs`): whoever stands on the loading line under 4 m/s is taken by the next carrier, on
     the free place nearest to them. The place is asked for 3 s ahead (`RopewayService.AskSeat`) and given by the server
     (`LiftSeats`): two riders never share one, and a full chair leaves the rest for the next.
-  - **Interact** (E, pad Y, a VR grip) goes there by itself: before the gate, through it once a place is given, to the line.
+  - **Interact** (E, pad Y, a VR grip) goes there by itself: to the nearest gate nobody waits at, through it once a place is given, to the line.
     Interact again gives that up. Past the gate already, it goes straight on.
-  - **Gates** open when the previous chair is 0.3 m up the line and shut when somebody setting off at 1.5 m/s would come too
-    late. Shut ones are solid, but never shut on somebody standing in them.
-  - **Carpet**: on chairs of 6 and more, and fixed grips of 4 and more; 0.7 m/s, it moves whoever stands on it.
+  - **Gates** open when the previous chair has its riders (0.1 m past the loading line) and shut when somebody setting off for
+    the farthest seat at 2.2 m/s would come too late. Shut ones are solid, but never shut on somebody standing in them.
+  - **Carpet**: where the plan has one, at half the chair's speed; it moves whoever stands on it.
   - **Taken**: the body settles from where it stood (`Settled`) while the chair pulls it up to speed (`Behind`): no jerk.
   - **Bar** (`LiftBoardingLayer`, only on a chair with a rider): down 5 s after loading, up 7 s before the unloading line. The rider's
     fists are on two upright handles, the coaster's lap bar grip (`HumanMeshBuilder.PoseChairlift`, `--gripcheck`).

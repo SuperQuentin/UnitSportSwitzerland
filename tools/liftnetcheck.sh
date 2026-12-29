@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A lift rider on another peer's screen (#915, src/World/Ropeways/LiftNetProbe): a dedicated server
-# and two clients at the bottom station of a chairlift. A boards and rides; B must see A's copy
-# exactly on its chair (placed from the shared clock, within 0.5 m) and sitting.
+# and two clients at the bottom station of a chairlift, on one chair (#3383). B asks at the gates and goes by
+# itself, A steps onto the loading line and presses nothing. Each must see the other's copy on that chair, on a
+# seat of its own (placed from the shared clock, within 0.5 m), sitting, and set down past the top.
 # By default on the fun fixture course's chairlift (#1609, FunCourse.ChairX): no terrain data, the
 # probe places A and B by course metres, so it runs the same under TEST_FRAME=earth. With CHUNKS=<dir>
 # of real tiles it stands at the chairlift above Verbier instead (LIFT_AT, LV95; tier 3 by hand).
