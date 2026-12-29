@@ -203,8 +203,10 @@ public sealed partial class FleetMeshBuilder
                     for (int k = 0; k < 3; k++) Stroke(k, -w / 2, w / 2, k * h, k * h + t);
                     for (int k = 0; k < 2; k++)
                     {
-                        Stroke(3 + k, -w / 2, -w / 2 + t, k * h + t, (k + 1) * h);
-                        Stroke(5 + k, w / 2 - t, w / 2, k * h + t, (k + 1) * h);
+                        // (with no middle stroke the upper one goes on from the lower)
+                        float from = k * h + (k == 1 && (on & 2) == 0 ? 0 : t);
+                        Stroke(3 + k, -w / 2, -w / 2 + t, from, (k + 1) * h);
+                        Stroke(5 + k, w / 2 - t, w / 2, from, (k + 1) * h);
                     }
                 }
             }
