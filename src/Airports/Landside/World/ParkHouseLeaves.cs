@@ -67,7 +67,7 @@ public static class ParkHouseLeaves
 
         // whole in the leaf its middle lies in, as a survey's building is
         var (shape, middle) = Of(park);
-        if (CubeKey.FromEcef(plane.ToEcef(middle.X, 0, middle.Z), leaf.Key.Level) != leaf.Key) return;
+        if (!Holds(leaf.Key, plane, middle)) return;
         var t = new float[shape.Faces.Count * 3];
         var (low, high) = (float.MaxValue, float.MinValue);
         for (int k = 0; k < shape.Faces.Count; k++)
@@ -79,6 +79,22 @@ public static class ParkHouseLeaves
         var own = leaf.Buildings ?? new BuildingTile { Id = default, Buildings = [], Profile = leaf.Profile };
         // all of it a lining: masonry without windows, a door or rooms (#3056)
         leaf.Buildings = own.With([.. own.Buildings, new Building { Kind = BuildingKind.Garage, MinY = low, MaxY = high, Triangles = t, Lining = t.Length / 9 }]);
+    }
+
+    private static bool Holds(CubeKey leaf, EnuFrame plane, Vector3 middle) => CubeKey.FromEcef(plane.ToEcef(middle.X, 0, middle.Z), leaf.Level) == leaf;
+
+    /// <summary>The slopes over the stairs of the houses that stand in a leaf, in its anchor's frame: solid, and not drawn.</summary>
+    public static List<Vector3> Slopes(CubeKey leaf)
+    {
+        var slopes = new List<Vector3>();
+        var anchor = leaf.Anchor;
+        foreach (var (site, park, _) in Near(leaf))
+        {
+            var (plane, (shape, middle)) = (site.Frame(), Of(park));
+            if (!Holds(leaf, plane, middle)) continue;
+            foreach (var p in shape.Slopes) { var (x, y, z) = anchor.ToLocal(plane.ToEcef(p.X, p.Y, p.Z)); slopes.Add(new((float)x, (float)y, (float)z)); }
+        }
+        return slopes;
     }
 
     /// <summary>The ground stays under the ground floor, paved and bare. Where it lies lower the house stands on its own foot.</summary>

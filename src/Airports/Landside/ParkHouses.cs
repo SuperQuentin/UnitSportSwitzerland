@@ -76,32 +76,68 @@ public static class ParkHouses
         best.Floors = floors;
         best.Solids = own.ConvertAll(s => new SiteSolid(s.Egid, s.At));
         best.Towers = towers.ConvertAll(t => t.Plan);
-        (best.Gate, best.GateOut) = Gate(best, park.Area);
+        Gate(best, park.Area, ground);
         best.Foot = Math.Round(LandsideRules.Every([.. park.Area.Outer, park.Area.Outer[0]], 5).Select(ground).Where(double.IsFinite).Append(best.Base).Min() - 0.6, 2);
         return (best, "");
     }
 
-    /// <summary>The place in the wall nearest to the stairs where nothing stands and no car drives in.</summary>
-    private static (SitePoint At, SitePoint Out) Gate(SiteParkHouse h, SiteArea area)
+    /// <summary>
+    /// The place in the wall nearest to the stairs where one walks in past nothing that stands, as far as an aisle: a bay in the way is kept
+    /// free on the ground floor. Best where the ground outside lies as high; a slope makes up the rest, since a walker takes no step.
+    /// </summary>
+    private static void Gate(SiteParkHouse h, SiteArea area, Func<SitePoint, double> ground)
     {
+        const double Wide = SiteParkHouse.GateWide / 2, Steep = 0.2, Longest = 8;
         var stairs = h.At(h.StairU + SiteParkHouse.StairWide / 2, h.StairV + SiteParkHouse.StairDeep / 2);
+        var bays = h.Bays(0).Select(b => (b.At, In: h.In(b.At))).ToList();
         var ring = area.Outer;
-        var best = (At: h.Door, Out: (h.Door - h.Inside) * (1 / Math.Max(1e-6, h.Door.DistanceTo(h.Inside))));
+        double Lies(SitePoint p) => ground(p) is var g && double.IsNaN(g) ? h.Base : g;
         double least = double.MaxValue;
+        // (without one: out where the cars go)
+        (h.Gate, h.GateOut) = (h.Door, (h.Door - h.Inside) * (1 / Math.Max(1e-6, h.Door.DistanceTo(h.Inside))));
+        List<SitePoint> kept = [];
         for (int i = 0; i < ring.Count; i++)
         {
             var (a, d) = (ring[i], ring[(i + 1) % ring.Count] - ring[i]);
             if (d.Length < 3) continue;
+            // (an outline goes round anticlockwise: out is on the right)
             var way = d * (1 / d.Length);
+            var to = new SitePoint(way.Y, -way.X);
             for (double s = 1.5; s <= d.Length - 1.5; s += 0.5)
             {
                 var p = a + way * s;
-                if (p.DistanceTo(stairs) >= least || p.DistanceTo(h.Door) < Drive || h.Towers.Any(t => SiteGeometry.InRing(t.Outer, p) || SiteGeometry.NearestOnRing(t.Outer, p).Distance < 1.5)) continue;
-                // (an outline goes round anticlockwise: out is on the right)
-                (best, least) = ((p, new(way.Y, -way.X)), p.DistanceTo(stairs));
+                if (p.DistanceTo(stairs) >= least || p.DistanceTo(h.Door) < Drive) continue;
+                double cost = p.DistanceTo(stairs) + 10 * Math.Max(0, Math.Abs(Lies(p + to * 3) - h.Base) - 0.4);
+                if (cost >= least || Strip(p, to, way) is not { } lost || cost + 2 * lost.Count >= least) continue;
+                (h.Gate, h.GateOut, least, kept) = (p, to, cost + 2 * lost.Count, lost);
             }
         }
-        return best;
+        if (least == double.MaxValue) return;
+        h.Kept.AddRange(kept);
+        double run = 1.5;
+        while (run < Longest && Math.Abs(Lies(h.Gate + h.GateOut * run) - h.Base) > run * Steep) run += 0.5;
+        // (the ground beside the wall is laid a little under the floor: its end lies in it)
+        (h.GateLong, h.GateUp) = (run, Math.Round(Math.Clamp(Lies(h.Gate + h.GateOut * run), h.Base - run * Steep, h.Base + run * Steep) - 0.2, 2));
+
+        // the bays in the way in from here; null where something stands in it
+        List<SitePoint>? Strip(SitePoint p, SitePoint to, SitePoint way)
+        {
+            var lost = new List<SitePoint>();
+            for (double t = 0.4; t < Edge + Deep + 1; t += 0.4)
+                foreach (double b in new[] { -Wide, 0, Wide })
+                {
+                    var at = p - to * t + way * b;
+                    var q = h.In(at);
+                    if (!SiteGeometry.InRing(ring, at) || area.Holes.Any(o => SiteGeometry.InRing(o, at)) || h.Towers.Any(o => SiteGeometry.InRing(o.Outer, at) || SiteGeometry.NearestOnRing(o.Outer, at).Distance < 0.5)) return null;
+                    if (Within(q, h.StairU, h.StairV, SiteParkHouse.StairWide, SiteParkHouse.StairDeep) || Within(q, h.RampU, h.RampV, SiteParkHouse.RampLong, SiteParkHouse.RampWide)) return null;
+                    if (h.Columns.Exists(c => c.DistanceTo(at) < 0.7)) return null;
+                    foreach (var bay in bays)
+                        if (Math.Abs(bay.In.X - q.X) < Bay / 2 && Math.Abs(bay.In.Y - q.Y) < Deep / 2 && !lost.Contains(bay.At)) lost.Add(bay.At);
+                }
+            return lost.Count > 2 ? null : lost;
+        }
+
+        static bool Within(SitePoint q, double u, double v, double wide, double deep) => q.X > u && q.X < u + wide && q.Y > v && q.Y < v + deep;
     }
 
     private static double Off(IReadOnlyList<SitePoint> ring, SitePoint a, SitePoint b)

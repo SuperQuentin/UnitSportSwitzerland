@@ -15,6 +15,8 @@ public sealed class SiteParkHouse
     public const double RampLong = 22, RampWide = 7, Across = 7, Aisle = 6;
     /// <summary>A flight of stairs takes the place of two bays.</summary>
     public const double StairWide = 2 * ParkingBay.StandardWidth, StairDeep = ParkingBay.StandardDepth;
+    /// <summary>The gap one walks through.</summary>
+    public const double GateWide = 1.8;
 
     public SitePoint Origin { get; set; }
     /// <summary>What its rows run along, radians (east 0, north π/2).</summary>
@@ -40,6 +42,9 @@ public sealed class SiteParkHouse
     /// <summary>Where one walks in and out: the gap in the ground floor's wall near the stairs, and the way out through it.</summary>
     public SitePoint Gate { get; set; }
     public SitePoint GateOut { get; set; }
+    /// <summary>The slab before it, a slope from the ground floor to the ground outside: how long (0: none, one walks in where the cars drive), and how high its far end lies.</summary>
+    public double GateLong { get; set; }
+    public double GateUp { get; set; }
     /// <summary>The bays of every floor, and those of the ground floor the way in takes.</summary>
     public List<SiteParkRow> Rows { get; set; } = new();
     public List<SitePoint> Kept { get; set; } = new();

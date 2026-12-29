@@ -93,6 +93,15 @@ public class ParkHousesTests(ITestOutputHelper output)
             }
         }
 
+        // on foot: from the ground outside through the gap in the wall, past what stands, to the aisle
+        if (h.GateLong > 0)
+        {
+            Along(h.Gate + h.GateOut * (h.GateLong * 0.98), h.Gate + h.GateOut * 0.1, p => h.Base + (h.GateUp - h.Base) * p.DistanceTo(h.Gate) / h.GateLong, 0.35);
+            Along(h.Gate - h.GateOut * 0.1, h.Gate - h.GateOut * 6, _ => h.Base, 0.35);
+            Assert.DoesNotContain(h.Bays(0), b => SiteGeometry.Project(b.At, h.Gate, h.Gate - h.GateOut * 6).At.DistanceTo(b.At) < 1.5);
+            Assert.InRange(Math.Abs(h.GateUp - h.Base) / h.GateLong, 0, 0.35);
+        }
+
         // the highest face to stand on, not over a step above
         double Floor(SitePoint p, double up)
         {

@@ -147,6 +147,8 @@ public sealed class LeafCollision
             for (int k = 0; k < moved.Length; k++) moved[k] = LeafStand.ToAnchor(decks.Faces[k]);
             all.AddRange(LeafStand.BothWindings(moved));
         }
+        // the parking houses' stairs (#3398): a slope over the steps, which only the drawn building has
+        all.AddRange(Airports.Landside.ParkHouseLeaves.Slopes(leaf.Key));
         // the building sites' pits (#619): the cells reaching into one leave the lattice, their ground outside the pit
         // and the pit's lining come back as faces (#1653), as the drawn mesh is cut
         var holes = leaf.Holes is { Length: > 0 } h ? h.ToHashSet() : null;

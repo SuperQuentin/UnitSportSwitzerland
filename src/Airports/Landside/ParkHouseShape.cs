@@ -18,6 +18,8 @@ namespace UnitSport.Airports.Landside;
 public sealed class ParkHouseShape
 {
     public const float Parapet = 1.05f, ParapetWide = 0.2f;
+    /// <summary>What lies this far under its highest point has a deck over it.</summary>
+    public const float Covered = Parapet + (float)SiteParkHouse.Storey - 0.05f;
     private const float Slab = (float)SiteParkHouse.Slab, Column = 0.4f, Tried = 0.25f, Gate = (float)ParkHouses.Drive / 2 + 0.4f;
     /// <summary>One flight of stairs: how wide, its steps, a step's depth. It goes up from the aisle.</summary>
     public const float FlightWide = 2f, Step = 0.28f;
@@ -26,6 +28,9 @@ public sealed class ParkHouseShape
 
     /// <summary>Everything, three corners a face.</summary>
     public List<Vector3> Faces { get; } = new();
+
+    /// <summary>What one walks up on the stairs, solid and not drawn: a slope over their steps' edges, since a walker takes slopes and no steps.</summary>
+    public List<Vector3> Slopes { get; } = new();
 
     private readonly SiteParkHouse _h;
 
@@ -74,6 +79,7 @@ public sealed class ParkHouseShape
             Ramp(ramp, k);
             Stairs(stair, k);
         }
+        if (h.GateLong > 0) Doorstep();
         foreach (var c in h.Columns)
         {
             var (p, a, b) = (Flat(c), u * (Column / 2), v * (Column / 2));
@@ -112,7 +118,7 @@ public sealed class ParkHouseShape
         bool Open(Vector2 p)
         {
             if (towers.Any(t => t.EdgeDistance(p) < 0.3f)) return true;
-            if (k == 0) return MathF.Abs((p - door).Cross(drive)) < Gate && (p - inside).Dot(drive) > 0 && p.DistanceTo(door) < 3 * Gate || p.DistanceTo(Flat(_h.Gate)) < 0.9f;
+            if (k == 0) return MathF.Abs((p - door).Cross(drive)) < Gate && (p - inside).Dot(drive) > 0 && p.DistanceTo(door) < 3 * Gate || p.DistanceTo(Flat(_h.Gate)) < (float)SiteParkHouse.GateWide / 2;
             // where one arrives, and where the next begins, which on the top floor none does
             return climbs.Any(c => c.End(p) is var e && (e.Head || e.Foot && !top));
         }
@@ -132,6 +138,16 @@ public sealed class ParkHouseShape
                 from = -1;
             }
         }
+    }
+
+    /// <summary>The slab one walks up from the ground outside to the gap in the wall.</summary>
+    private void Doorstep()
+    {
+        var (gate, to) = (Flat(_h.Gate), Way(_h.GateOut));
+        var half = new Vector2(-to.Y, to.X) * ((float)SiteParkHouse.GateWide / 2 + 0.2f);
+        var end = gate + to * (float)_h.GateLong;
+        float far = (float)_h.GateUp;
+        Block([gate - half, end - half, end + half, gate + half], _ => MathF.Min(Y(0), far) - 0.4f, p => p.DistanceTo(gate) < p.DistanceTo(end) ? Y(0) : far);
     }
 
     private void Ramp(Climb c, int k)
@@ -180,6 +196,7 @@ public sealed class ParkHouseShape
             ForecourtShape.Quad(Faces, P(a, 0, Under(a)), P(b, 0, Under(b)), P(b, 0, y + rise), P(a, 0, y + rise), -side);
             ForecourtShape.Quad(Faces, P(a, c.Wide, Under(a)), P(b, c.Wide, Under(b)), P(b, c.Wide, y + rise), P(a, c.Wide, y + rise), side);
         }
+        ForecourtShape.Quad(Slopes, P(-Step, 0, Y(k)), P(c.Long, 0, Y(k + 1)), P(c.Long, c.Wide, Y(k + 1)), P(-Step, c.Wide, Y(k)), Vector3.Up);
         if (k > 0) ForecourtShape.Quad(Faces, P(0, 0, Under(0)), P(c.Long, 0, Under(c.Long)), P(c.Long, c.Wide, Under(c.Long)), P(0, c.Wide, Under(0)), Vector3.Down);
         else ForecourtShape.Quad(Faces, P(c.Long, 0, Y(0)), P(c.Long, c.Wide, Y(0)), P(c.Long, c.Wide, Y(1) - Slab), P(c.Long, 0, Y(1) - Slab), along);
     }

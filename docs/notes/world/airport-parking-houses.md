@@ -17,3 +17,8 @@ one rule. The map gives the outline and the number of floors; the inside is ours
 - **It is planned as the region is read** (`AirportSites`), and says so: `[airports] LSGG: parking house way/26163660 P51 …: 4 of 4 floors, … bays`.
 - **Checks**: `ParkHousesTests` (Geneva, Zurich and London, which are built and why not the others; a drive and a walk through every floor's faces);
   in the game `LEG=house WHERE=… tools/airportjourney.sh` (`--journeyhouse`): up to the top by car, into a bay, down to the street, up the stairs.
+- **On foot**: a walker takes slopes and no steps, so the stairs' steps are drawn and a slope over their edges (`ParkHouseShape.Slopes`,
+  solid, not drawn, added in `LeafCollision`) carries who climbs them. The gate is the wall's place nearest to the stairs with a clear strip as
+  far as an aisle (a bay in it is kept free on the ground floor), with a sloped slab outside down to the ground.
+- **Low detail**: its far shadow cascade is too coarse for 2.45 m under a deck and drew stripes of sun on the covered floors past 10 m; there
+  the mesh marks them (`BuildingMeshBuilder.ShadedFlag`) and Cartoon turns them from the sun.

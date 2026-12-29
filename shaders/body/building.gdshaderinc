@@ -2310,7 +2310,9 @@ void fragment() {
     SPECULAR = mix(0.4, mix(0.35, 0.95, sky_seen), glass);
 #else
     ALBEDO = col;
-    NORMAL = style_view_normal(VIEW_MATRIX, n);
+    // a parking house's floor under a deck (BuildingMeshBuilder.ShadedFlag, #3398): turned from the sun, whatever its shadow map says
+    bool covered = roof_kind < 0.5 && garage_flag < -0.5 && garage_flag > -1.5 && storey_count > 1.5;
+    NORMAL = style_view_normal(VIEW_MATRIX, covered ? -world_sun_dir : n);
     ROUGHNESS = 1.0;
 #endif
     // a lit window is its own light: at night it shines through the darkness around it

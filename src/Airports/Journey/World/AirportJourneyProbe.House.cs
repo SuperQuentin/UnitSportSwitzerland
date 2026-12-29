@@ -117,15 +117,20 @@ public partial class AirportJourneyProbe
     /// <summary>The lines beside the ramp, from <see cref="SiteParkHouse.RampV"/>: on it as far from the aisle as a car can be, and in the aisle so that one bend joins them.</summary>
     private const double OnRamp = SiteParkHouse.RampWide - 1.9, InLane = OnRamp - 2 * Bend;
 
+    /// <summary>Whether the way in comes to the ramp from before its foot, not along the aisle beside it.</summary>
+    private bool Before => _house.In(_house.Inside).X < _house.RampU - 1;
+
     private List<On> WayUp()
     {
         var h = _house;
         double foot = h.RampU, head = h.RampU + SiteParkHouse.RampLong, ramp = h.RampV + OnRamp, lane = h.RampV + InLane;
         List<On> way = [new(h.Street, h.StreetUp), new(h.Door, h.Base), new(h.Inside, h.Base)];
-        way.AddRange(LotWay.Find(h.Inside, h.At(foot + 5, lane), OpenFloor(1.2), 40).Skip(1).Select(p => new On(p, h.Base)));
+        // (who comes along the aisle turns round into the ramp; who comes from before its foot drives straight up)
+        bool before = Before;
+        way.AddRange(LotWay.Find(h.Inside, before ? h.At(foot - 4, ramp) : h.At(foot + 5, lane), OpenFloor(1.2), 40).Skip(1).Select(p => new On(p, h.Base)));
         for (int k = 0; k + 1 < h.Floors; k++)
         {
-            Round(way, foot, lane, Math.PI, -Math.PI, h.Up(k));
+            if (k > 0 || !before) Round(way, foot, lane, Math.PI, -Math.PI, h.Up(k));
             for (double s = 2; s < SiteParkHouse.RampLong; s += 2) way.Add(new(h.At(foot + s, ramp), h.Up(k) + SiteParkHouse.Rise(s)));
             Round(way, head, ramp, 0, -Math.PI, h.Up(k + 1));
         }
@@ -141,9 +146,9 @@ public partial class AirportJourneyProbe
         {
             Round(way, head, lane, 0, Math.PI, h.Up(k + 1));
             for (double s = SiteParkHouse.RampLong - 2; s > 0; s -= 2) way.Add(new(h.At(foot + s, ramp), h.Up(k) + SiteParkHouse.Rise(s)));
-            Round(way, foot, ramp, Math.PI, Math.PI, h.Up(k));
+            if (k > 0 || !Before) Round(way, foot, ramp, Math.PI, Math.PI, h.Up(k));
         }
-        way.AddRange(LotWay.Find(h.At(foot + 2, lane), h.Inside, OpenFloor(1.2), 40).Skip(1).Select(p => new On(p, h.Base)));
+        way.AddRange(LotWay.Find(Before ? h.At(foot - 4, ramp) : h.At(foot + 2, lane), h.Inside, OpenFloor(1.2), 40).Skip(1).Select(p => new On(p, h.Base)));
         way.AddRange([new(h.Inside, h.Base), new(h.Door, h.Base), new(h.Street, h.StreetUp)]);
         return way;
     }
@@ -172,7 +177,7 @@ public partial class AirportJourneyProbe
             float turn = ahead.SignedAngleTo(to, Vector3.Up), v = Me.RideSpeed;   // + it is to the left
             double now = GameClock.Now;
             if (at > best) (best, since) = (at, now);
-            else if (now - since > 5) { (back, since) = (now + 1.5, now + 1.5); backed++; GD.Print(F($"{Log} against {Against()} at {_house.In(here.At)}, {here.Up - _house.Base:0.0} m up, {at / 2} m on")); }
+            else if (now - since > 5) { (back, since) = (now + 1.5, now + 1.5); backed++; GD.Print(F($"{Log} against {Against()} at {_house.In(here.At)}, its line at {_house.In(line[at].At)}, {here.Up - _house.Base:0.0} m up, {at / 2} m on")); }
             if (now < back) return new RideInput(0, 0.5f, Math.Clamp(turn * 1.6f, -1, 1), false);
             float want = at >= line.Count - 5 ? 0 : Mathf.Lerp(Slow, 1.8f, Math.Min(1, Math.Abs(turn) / 0.8f));
             return new RideInput(v < want ? Math.Clamp((want - v) * 0.6f + 0.2f, 0, 1) : 0, v > want + 0.4f ? Math.Clamp((v - want) * 0.4f, 0.1f, 1) : 0, Math.Clamp(-turn * 2f, -1, 1), false);
@@ -231,16 +236,16 @@ public partial class AirportJourneyProbe
     private async Task<string?> UpTheStairs(JourneyPart part)
     {
         var h = _house;
-        Me!.DebugLaunch(World(new On(h.Gate + h.GateOut * 2, h.Base), 1), Vector3.Zero);
+        Me!.DebugLaunch(World(new On(h.Gate + h.GateOut * (h.GateLong + 1), h.Base), 1), Vector3.Zero);
         await Until(() => Me.IsOnFloor(), 20);
         await Picture("house_gate");
         // (a flight takes the half with less u, the landing beside it the other)
         double way = h.StairUp ? -1 : 1, front = h.StairV + (h.StairUp ? SiteParkHouse.StairDeep : 0);
         SitePoint S(double u, double s) => h.At(h.StairU + u, front + way * s);
         var foot = S(1.3, -1);
-        List<Func<Vector3>> points = [() => World(new On(h.Gate - h.GateOut * 1.2, h.Base))];
+        List<Func<Vector3>> points = [() => World(new On(h.Gate + h.GateOut * 0.3, h.Base)), () => World(new On(h.Gate - h.GateOut * 1.2, h.Base))];
         foreach (var p in LotWay.Find(h.Gate - h.GateOut * 1.2, foot, OpenFloor(0.5), 40).Skip(1)) points.Add(() => World(new On(p, h.Base)));
-        if (points.Count == 1) return "no way from the gate to the stairs";
+        if (points.Count == 2) return "no way from the gate to the stairs";
         for (int k = 0; k + 1 < h.Floors; k++)
         {
             foreach (var p in new[] { S(1.3, 4.6), S(3.7, 4.6), S(3.7, -1), foot })
