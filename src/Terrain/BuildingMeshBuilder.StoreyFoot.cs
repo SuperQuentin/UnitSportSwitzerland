@@ -148,14 +148,43 @@ public static partial class BuildingMeshBuilder
     /// triangle, so they agree. Where the walked ground reaches no window's lower edge under the line as it was before
     /// (the terrain's, straight between the corners), that line is kept exactly: a facade nothing covered is unchanged.
     /// </summary>
-    internal readonly record struct GroundSpan(float U0, float U1, float D0, float D1)
+    internal readonly record struct GroundSpan(float U0, float U1, float D0, float D1, float[]? Ku = null, float[]? Kl = null, float[]? Kr = null)
     {
         public float At(Vector3 p, Vector3 tangent)
         {
             float u = p.X * tangent.X + p.Z * tangent.Z;
+            if (Ku != null)
+            {
+                // a line in pieces (#3382): each piece its own straight line, the triangle cut at the knots between them
+                int i = 0;
+                while (i + 2 < Ku.Length && u > Ku[i + 1]) i++;
+                return AtPiece(i, u);
+            }
             return U1 - U0 < 1e-3f ? D0 : D0 + (D1 - D0) * Mathf.Clamp((u - U0) / (U1 - U0), 0f, 1f);
         }
+
+        /// <summary>Piece <paramref name="i"/>'s line at run position <paramref name="u"/>: a knot carries each of its two pieces' own ends.</summary>
+        public float AtPiece(int i, float u) =>
+            Kl![i] + (Kr![i] - Kl[i]) * Mathf.Clamp((u - Ku![i]) / MathF.Max(Ku[i + 1] - Ku[i], 1e-4f), 0f, 1f);
+
+        /// <summary>Whether the line has knots inside the triangle: the triangle is cut at them.</summary>
+        public bool Pieced => Ku is { Length: > 2 };
     }
+
+    /// <summary>
+    /// How far one straight line may stand over a window's own ground before the triangle is cut into column pieces, m
+    /// (#3382): more than this and a window is shortened, or left out, for ground at the triangle's other end.
+    /// </summary>
+    internal const float PieceCut = 0.2f;
+
+    /// <summary><c>--no-piece-line</c>: one straight line per wall triangle, as before #3382.</summary>
+    public static bool PieceOff = Core.CmdArgs.Has("--no-piece-line");
+
+    /// <summary>How many wall triangles were cut into column pieces (<c>--coveredcheck</c> reports it).</summary>
+    public static int PiecedTriangles;
+
+    /// <summary>How many wall triangles with no knot inside took the line fitted to their window instead (#3382).</summary>
+    public static int RefittedTriangles;
 
     private static GroundSpan SpanOf(BuildingTile tile, GroundLine line, Building b, Vector3 a, Vector3 c, Vector3 d, WallRun run,
         float storey)
@@ -195,9 +224,112 @@ public static partial class BuildingMeshBuilder
             s[m] = f; t[m++] = di;
             worst = MathF.Max(worst, d0 + (d1 - d0) * f - di);
         }
-        if (worst <= SpanSlack) return new GroundSpan(u0, u1, d0, d1);
-        var (r0, r1) = StoreyFoot.RaiseLine(d0, d1, s[..m], t[..m]);
+        var (r0, r1) = worst <= SpanSlack ? (d0, d1) : StoreyFoot.RaiseLine(d0, d1, s[..m], t[..m]);
+        // one straight line that stands well over a window's own ground (the ground rises at one end, a pavement at the
+        // floor by a door, and falls along the rest): the line in column pieces instead (#3382)
+        if (!PieceOff && CutsClear(tile, line, b, p0, p1, r0, r1, run) && PiecesOf(tile, line, b, p0, p1, run, lo, hi) is { } pieced)
+        {
+            if (pieced.Pieced) Interlocked.Increment(ref PiecedTriangles);
+            else Interlocked.Increment(ref RefittedTriangles);
+            return pieced;
+        }
         return new GroundSpan(u0, u1, r0, r1);
+    }
+
+    /// <summary>
+    /// Whether a straight line (<paramref name="r0"/> to <paramref name="r1"/> under the floor between the triangle's ends)
+    /// stands over the walked ground at a window column's side by more than <see cref="PieceCut"/> (#3382): a window there
+    /// would be shortened or left out for ground elsewhere on the triangle.
+    /// </summary>
+    private static bool CutsClear(BuildingTile tile, GroundLine line, Building b, Vector3 p0, Vector3 p1, float r0, float r1, WallRun run)
+    {
+        float scale = run.Scale > 0f ? run.Scale : 1f;
+        float f0 = (p0.X * run.Tangent.X + p0.Z * run.Tangent.Z - run.Start) * scale;
+        float f1 = (p1.X * run.Tangent.X + p1.Z * run.Tangent.Z - run.Start) * scale;
+        if (f1 - f0 < 1e-3f) return false;
+        // every window the triangle holds part of, its middle on it or not: the shader carries the triangle's line on to
+        // both its sides (a narrow triangle at a window's seam decides the half of it it holds)
+        const float Half = 0.18f * WindowSpacing;
+        for (float u = (MathF.Floor((f0 - Half) / WindowSpacing) + 0.5f) * WindowSpacing; u - Half <= f1; u += WindowSpacing)
+        {
+            if (u + Half < f0) continue;
+            foreach (float side in stackalloc float[] { u - Half, u + Half })
+            {
+                float share = (side - f0) / (f1 - f0);
+                float g = DropOut(tile, line, b, p0.Lerp(p1, share), run.Tangent);
+                if (!float.IsNaN(g) && g - (r0 + (r1 - r0) * share) > PieceCut) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The ground line of a wall triangle in pieces (#3382): knots at the window columns' edges (the run's grid, every
+    /// <see cref="WindowSpacing"/> in facade u) inside it, so a window lies within one piece, each piece its own straight
+    /// line. A piece holding (part of) a column's window takes the walked drop at the window's two sides, straight on to the
+    /// piece's ends, raised over the ground across the window (<see cref="StoreyFoot.RaiseLine"/>): the shader reads a
+    /// window's line at its corners, and the lower of a column's edges for the storeys it carries, so the ground elsewhere in
+    /// the column (a door's pavement at the floor) neither shortens it nor carries a storey too many. A piece between two
+    /// windows takes the drop at its ends, raised over the ground between them (the first and last also over
+    /// <see cref="SpanReach"/> past the triangle's ends). The line may step at a knot: between two windows, where the shader
+    /// starts a column. A triangle with no knot inside is one piece: one straight line, fitted to its window the same way.
+    /// </summary>
+    private static GroundSpan? PiecesOf(BuildingTile tile, GroundLine line, Building b, Vector3 p0, Vector3 p1, WallRun run, float lo, float hi)
+    {
+        var tangent = run.Tangent;
+        float u0 = p0.X * tangent.X + p0.Z * tangent.Z, u1 = p1.X * tangent.X + p1.Z * tangent.Z, len = u1 - u0;
+        float scale = run.Scale > 0f ? run.Scale : 1f;
+        var knots = new List<float> { u0 };
+        for (float f = (MathF.Floor((u0 - run.Start) * scale / WindowSpacing) + 1f) * WindowSpacing; run.Start + f / scale < u1 - 0.3f; f += WindowSpacing)
+            if (run.Start + f / scale > u0 + 0.3f) knots.Add(run.Start + f / scale);
+        knots.Add(u1);
+        Vector3 At(float u) => p0.Lerp(p1, (u - u0) / len);
+        int pieces = knots.Count - 1;
+        var left = new float[pieces];
+        var right = new float[pieces];
+        // a window's half width in run metres, 5 cm out (as Reaches tests it), and the run's ends
+        float wide = (0.18f * WindowSpacing + 0.05f) / scale, r0 = run.Start, r1 = run.Start + run.Length;
+        Span<float> s = stackalloc float[64], t = stackalloc float[64], us = stackalloc float[64];
+        for (int i = 0; i < pieces; i++)
+        {
+            float a = knots[i], c = knots[i + 1], plen = c - a;
+            // the window of the column the piece lies in
+            float mid = (MathF.Floor(((a + c) * 0.5f - run.Start) * scale / WindowSpacing) + 0.5f) * WindowSpacing / scale + run.Start;
+            float wl = mid - wide, wr = mid + wide;
+            float dl = DropOut(tile, line, b, At(wl), tangent), dr = DropOut(tile, line, b, At(wr), tangent);
+            bool window = wr > a && wl < c && wl >= r0 - 1e-3f && wr <= r1 + 1e-3f && !float.IsNaN(dl) && !float.IsNaN(dr);
+            float da, dc;
+            int m = 0, q = 0;
+            if (window)
+            {
+                // the line through the window's sides, on to the piece's ends; the ground across the window under it
+                float slope = (dr - dl) / (wr - wl);
+                da = dl + (a - wl) * slope;
+                dc = dl + (c - wl) * slope;
+                int n = Math.Max(2, (int)MathF.Ceiling((wr - wl) / (SpanStep * 0.5f)));
+                for (int k = 1; k < n && q < 64; k++) us[q++] = wl + (wr - wl) * k / n;
+            }
+            else
+            {
+                da = DropOut(tile, line, b, At(a), tangent); dc = DropOut(tile, line, b, At(c), tangent);
+                if (float.IsNaN(da) || float.IsNaN(dc)) return null;
+                // inside the piece every SpanStep; past the triangle's ends for the first and the last piece
+                int n = (int)MathF.Ceiling(plen / SpanStep);
+                for (int k = 1; k < n && q < 64; k++) us[q++] = a + plen * k / n;
+                if (i == 0) for (float u = a - SpanStep; u >= lo - 1e-3f && q < 64; u -= SpanStep) us[q++] = u;
+                if (i == pieces - 1) for (float u = c + SpanStep; u <= hi + 1e-3f && q < 64; u += SpanStep) us[q++] = u;
+            }
+            for (int k = 0; k < q; k++)
+            {
+                float di = DropOut(tile, line, b, At(us[k]), tangent);
+                if (float.IsNaN(di)) continue;
+                s[m] = (us[k] - a) / plen; t[m++] = di;
+            }
+            (left[i], right[i]) = StoreyFoot.RaiseLine(da, dc, s[..m], t[..m]);
+        }
+        // no knot inside: the triangle's one line, fitted to the window it holds
+        return pieces == 1 ? new GroundSpan(u0, u1, left[0], right[0])
+            : new GroundSpan(u0, u1, left[0], right[^1], knots.ToArray(), left, right);
     }
 
     /// <summary>
@@ -231,6 +363,50 @@ public static partial class BuildingMeshBuilder
                 if (DropOut(tile, line, b, p0.Lerp(p1, Share(side)), run.Tangent) < foot + ReachSlack) return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Wall triangle (a, c, d) whose ground line is in pieces (#3382), cut at the line's knots (vertical planes across the
+    /// run): each piece's corners carry the line there, so the shader draws it exactly, straight within a piece. Its facade
+    /// coordinates come from the run as the whole triangle's do; colour, flag and frame are the triangle's. The arrays grow
+    /// as needed (the caller trims them).
+    /// </summary>
+    private static void AppendSpanPieces(GroundSpan span, WallRun run, Vector3 a, Vector3 c, Vector3 d, float baseY, float storey,
+        Vector2 uv2, Color color, float third, float dressed, int reserve,
+        ref Vector3[] vertices, ref Color[] colors, ref Vector2[] uvs, ref Vector2[] uv2s, ref float[] frames, ref int v)
+    {
+        float tx = run.Tangent.X, tz = run.Tangent.Z;
+        int count = (int)uv2.X;
+        var knots = span.Ku!;
+        _clipA ??= new Vector3[8];
+        _clipB ??= new Vector3[8];
+        for (int i = 0; i + 1 < knots.Length; i++)
+        {
+            Vector3[] poly = _clipA, spare = _clipB;
+            poly[0] = a; poly[1] = c; poly[2] = d;
+            int n = 3;
+            // the triangle's own ends are not cut: the first piece keeps all under its upper knot, the last all over its lower
+            if (i > 0) { n = ClipU(poly, n, spare, tx, tz, knots[i], keepAbove: true); (poly, spare) = (spare, poly); }
+            if (n >= 3 && i + 2 < knots.Length) { n = ClipU(poly, n, spare, tx, tz, knots[i + 1], keepAbove: false); (poly, spare) = (spare, poly); }
+            if (n < 3) continue;
+            int need = v + (n - 2) * 3 + reserve;
+            if (need > vertices.Length)
+            {
+                int size = Math.Max(need, vertices.Length + vertices.Length / 4 + 64);
+                Array.Resize(ref vertices, size); Array.Resize(ref colors, size); Array.Resize(ref uvs, size);
+                Array.Resize(ref uv2s, size); Array.Resize(ref frames, size * 4);
+            }
+            for (int k = 1; k + 1 < n; k++)
+                for (int j = 0; j < 3; j++)
+                {
+                    var p = j == 0 ? poly[0] : j == 1 ? poly[k] : poly[k + 1];
+                    int f = v * 4;
+                    frames[f] = tx; frames[f + 1] = tz; frames[f + 2] = third; frames[f + 3] = dressed;
+                    vertices[v] = p; colors[v] = color;
+                    uvs[v] = FacadeUv(p, run, baseY, storey);
+                    uv2s[v++] = new Vector2(StoreyFoot.Carry(count, span.AtPiece(i, p.X * tx + p.Z * tz)), uv2.Y);
+                }
+        }
     }
 
     /// <summary><c>--no-span-line</c>: the ground line straight between a wall's corners, as before #3238's raising.</summary>

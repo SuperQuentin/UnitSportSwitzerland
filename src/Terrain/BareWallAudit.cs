@@ -108,8 +108,8 @@ public static class BareWallAudit
                 BuildingMeshBuilder.WalkedLineOff = BuildingMeshBuilder.SpanOff = true;
                 var before = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors, grid, roads: roads);
                 BuildingMeshBuilder.WalkedLineOff = wl; BuildingMeshBuilder.SpanOff = sp;
-                CountCovered(id, tile, mesh, walk, new FloorLift.Walk(grid, null), cover,
-                    before != null && before.Uv2s.Length == mesh.Uv2s.Length ? before : null);
+                // each mesh is read at its own triangles (TriangleAt, LineAt): a wall cut into column pieces (#3382) lays them out apart
+                CountCovered(id, tile, mesh, walk, new FloorLift.Walk(grid, null), cover, before);
             }
             var types = BuildingTypes.For(tile);
             var tops = TopIndex(tile);
@@ -213,6 +213,11 @@ public static class BareWallAudit
             GD.Print(string.Create(inv, $"[covered] semi windows with under a third of their drawn height over the walked ground: {cover.Thirds} on {cover.ThirdSolids} solids"));
             GD.Print(string.Create(inv, $"[covered] semi windows drawn otherwise than before #3238: {cover.Changed} on {cover.ChangedSolids} solids, {cover.ChangedUncovered} of them not covered before; {cover.ChangedClearSolids} solids changed with none of their semi windows covered before"));
             GD.Print(string.Create(inv, $"[covered] of those: {cover.ClearLost} windows drawn before left out, {cover.ClearGained} drawn and not before"));
+            GD.Print(string.Create(inv, $"[covered] semi windows left out whose own ground is clear of their old lower edge: {cover.LostClear} on {cover.LostClearSolids} solids; showing half their height or more over it: {cover.LostHalf}"));
+            GD.Print(string.Create(inv, $"[covered] semi windows left out that their own ground lets stand (a third of them over the sill, 2 cm to spare): {cover.LostStands}"));
+            GD.Print(string.Create(inv, $"[covered] wall triangles with no knot inside whose line was fitted to their window (#3382): {BuildingMeshBuilder.RefittedTriangles}"));
+            GD.Print(string.Create(inv, $"[covered] grid windows of the two lowest storeys left out: {cover.GridLost} on {cover.GridLostSolids} solids, {cover.GridLostClear} of them 0.8 m clear of their own ground"));
+            GD.Print(string.Create(inv, $"[covered] wall triangles with the ground line in column pieces (#3382): {BuildingMeshBuilder.PiecedTriangles}"));
             cover.ClearList.Sort((p, q) => q.Move.CompareTo(p.Move));
             GD.Print("[covered] clear solids changed most: tile,bi,egid,windows_changed,lost,gained,largest_move_m,x,z (tile-local)");
             foreach (var (_, line) in cover.ClearList.Take(12)) GD.Print("[covered]   " + line);
@@ -295,6 +300,12 @@ public static class BareWallAudit
         // of the solids changed with none of their windows covered before: windows drawn before and left out now, windows
         // drawn now and not before, and each solid's largest move of a window's lower edge (m), the largest listed
         public long ClearLost, ClearGained;
+        // #3382 over all solids: semi windows drawn before and left out now whose own ground (the walked surface at both their
+        // sides) lies under their old lower edge, and those whose ground would let half their full height or more show; the
+        // grid's windows of the two lowest storeys (lower edge 0.32 of a storey over the floor) drawn before and left out now,
+        // and of those the ones whose own ground stands 0.8 m under their lower edge
+        public long LostClear, LostHalf, LostStands, GridLost, GridLostClear;
+        public int LostClearSolids, GridLostSolids;
         public readonly List<(float Move, string Line)> ClearList = new();
         public readonly StringBuilder List = new();
     }
@@ -313,14 +324,14 @@ public static class BareWallAudit
         var inv = CultureInfo.InvariantCulture;
         int kinds = CoverKinds.Length;
         var open = new int[kinds]; var buried = new int[kinds]; var near = new int[kinds]; var deepest = new float[kinds];
-        int thirds = 0, changed = 0, changedUncovered = 0, coveredBefore = 0, lostW = 0, gainedW = 0;
+        int thirds = 0, changed = 0, changedUncovered = 0, coveredBefore = 0, lostW = 0, gainedW = 0, lostClear = 0, gridLost = 0;
         float moveMax = 0f; Vector3 moveAt = default;
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             var b = tile.Buildings[bi];
             if (!BuildingMeshBuilder.Drawn(b) || mesh.TriangleAt(bi, 0) < 0) continue;
             Array.Clear(open); Array.Clear(buried); Array.Clear(near); Array.Clear(deepest);
-            thirds = 0; changed = 0; changedUncovered = 0; coveredBefore = 0; lostW = 0; gainedW = 0; moveMax = 0f;
+            thirds = 0; changed = 0; changedUncovered = 0; coveredBefore = 0; lostW = 0; gainedW = 0; moveMax = 0f; lostClear = 0; gridLost = 0;
             var mid = Vector3.Zero;
             for (int t = 0; t < b.TriangleCount; t++) { var (p0, p1, p2) = b.Tri(t); mid += p0 + p1 + p2; }
             mid /= Math.Max(1, b.TriangleCount * 3);
@@ -336,7 +347,9 @@ public static class BareWallAudit
                 float flag = mesh.Uv2s[k].Y, storey = mesh.Frames[k * 4 + 2];
                 int kind = flag > -0.5f && flag < -0.01f ? 0 : flag == BuildingMeshBuilder.GarageWallFlag ? 1
                     : flag >= BuildingMeshBuilder.CastleWallFlag ? 2 : flag > 0.025f && flag < 0.07f ? 3 : -1;
-                if (kind < 0 || kind != 2 && storey <= 0f) continue;
+                // a wall carrying the ground line (#3382): plain, a dressed base, a semi-basement wall; its grid's lowest windows
+                bool carries = (flag == 0f || flag == BuildingMeshBuilder.DressedFootFlag || kind == 3) && storey > 0f && before != null;
+                if (!carries && (kind < 0 || kind != 2 && storey <= 0f)) continue;
                 var tangent = new Vector2(mesh.Frames[k * 4], mesh.Frames[k * 4 + 1]);
                 if (tangent.Length() < 0.5f) continue;
                 tangent = tangent.Normalized();
@@ -349,16 +362,22 @@ public static class BareWallAudit
                 // facade u per metre along the run: a run stretches its grid a little so whole columns fit (WallRun.Scale)
                 float sc = 1f;
                 {
-                    float pc = new Vector2(mesh.Vertices[k + 1].X - vk.X, mesh.Vertices[k + 1].Z - vk.Z).Dot(tangent);
-                    float pd = new Vector2(mesh.Vertices[k + 2].X - vk.X, mesh.Vertices[k + 2].Z - vk.Z).Dot(tangent);
-                    if (MathF.Abs(pc) >= MathF.Abs(pd) && MathF.Abs(pc) > 0.1f) sc = (mesh.Uvs[k + 1].X - uk) / pc;
-                    else if (MathF.Abs(pd) > 0.1f) sc = (mesh.Uvs[k + 2].X - uk) / pd;
+                    // from the vertex the furthest along the run of all the triangle wrote (#3382: a piece may be narrow)
+                    int kEnd = End(mesh, bi, t, k);
+                    float far = 0.1f;
+                    for (int j = k + 1; j < kEnd; j++)
+                    {
+                        float pj = new Vector2(mesh.Vertices[j].X - vk.X, mesh.Vertices[j].Z - vk.Z).Dot(tangent);
+                        if (MathF.Abs(pj) > far) { far = MathF.Abs(pj); sc = (mesh.Uvs[j].X - uk) / pj; }
+                    }
                     if (!(sc > 0.5f && sc < 2f)) sc = 1f;
                 }
                 float U(Vector3 p) => uk + new Vector2(p.X - vk.X, p.Z - vk.Z).Dot(tangent) * sc;
                 float ua = U(a), uc = U(c), ud = U(d);
                 float umin = MathF.Min(ua, MathF.Min(uc, ud)), umax = MathF.Max(ua, MathF.Max(uc, ud));
                 float spacing = kind == 2 ? 2.9f : 3.2f;
+                if (carries) CountGrid(id, b, bi, t, mesh, before!, walk, a, c, d, ua, uc, ud, umin, umax, baseY, storey, vk, uk, tangent, outward, sc, ref gridLost, count);
+                if (kind < 0 || kind != 2 && storey <= 0f) continue;
                 for (float u = (MathF.Floor(umin / spacing) + 0.5f) * spacing; u <= umax; u += spacing)
                 {
                     if (u < umin) continue;
@@ -391,16 +410,10 @@ public static class BareWallAudit
                         float Bottom(BuildingMeshBuilder.MeshData m)
                         {
                             float bottom = full;
-                            float da = StoreyFoot.DropOf(m.Uv2s[k].X), dc = StoreyFoot.DropOf(m.Uv2s[k + 1].X),
-                                dd = StoreyFoot.DropOf(m.Uv2s[k + 2].X);
-                            if (!float.IsNaN(da) && !float.IsNaN(dc) && !float.IsNaN(dd))
+                            // the line as the piece of the triangle holding the window carries it (#3382: cut at a line's knots)
+                            float dmin = MathF.Min(LineAt(m, bi, t, u, u - half, baseY + 0.05f), LineAt(m, bi, t, u, u + half, baseY + 0.05f));
+                            if (!float.IsNaN(dmin))
                             {
-                                float dmin = float.MaxValue;
-                                foreach (float side in stackalloc float[] { u - half, u + half })
-                                {
-                                    Bary(a, c, d, ua, uc, ud, side, baseY + 0.05f, out float s, out float r);
-                                    dmin = MathF.Min(dmin, da + (dc - da) * s + (dd - da) * r);
-                                }
                                 if (StoreyFoot.Carried(dmin, storey, semi: true) > 0) return float.PositiveInfinity;
                                 bottom = MathF.Min(full, dmin - 0.15f);
                             }
@@ -418,16 +431,32 @@ public static class BareWallAudit
                                 || float.IsInfinity(was) != float.IsInfinity(now))
                             {
                                 changed++;
-                                if (drawnWas && !drawnNow && CmdArgs.Has("--coveredwhy"))
+                                // a row now carried as an ordinary storey (+inf) is drawn, not left out
+                                bool leftOut = drawnWas && float.IsNaN(now);
+                                if (leftOut && CmdArgs.Has("--coveredwhy"))
                                 {
                                     // #3238: a window drawn before and left out now, with what its triangle carries in both meshes
-                                    string D(BuildingMeshBuilder.MeshData m) => string.Create(inv,
-                                        $"{StoreyFoot.DropOf(m.Uv2s[k].X):F2}/{StoreyFoot.DropOf(m.Uv2s[k + 1].X):F2}/{StoreyFoot.DropOf(m.Uv2s[k + 2].X):F2}");
+                                    string D(BuildingMeshBuilder.MeshData m) => m.TriangleAt(bi, t) is var km and >= 0 ? string.Create(inv,
+                                        $"{StoreyFoot.DropOf(m.Uv2s[km].X):F2}/{StoreyFoot.DropOf(m.Uv2s[km + 1].X):F2}/{StoreyFoot.DropOf(m.Uv2s[km + 2].X):F2}") : "-";
                                     GD.Print(string.Create(inv, $"[covered-lost] {id} bi {bi} t {t} u {u:F2} storey {storey:F2} uv {ua:F2}/{uc:F2}/{ud:F2} "
                                         + $"y {a.Y - baseY:F2}/{c.Y - baseY:F2}/{d.Y - baseY:F2} drops now {D(mesh)} before {D(before)} edge was {was:F2} "
-                                        + $"ground drop {baseY - gMax:F2}..{baseY - gMin:F2} terrain drop {baseY - tMax:F2} now {(float.IsInfinity(now) ? "carried" : "left out")} at {a.X:F1},{a.Z:F1}"));
+                                        + $"ground drop {baseY - gMax:F2}..{baseY - gMin:F2} terrain drop {baseY - tMax:F2} now {(float.IsInfinity(now) ? "carried" : "left out")} at {a.X:F1},{a.Z:F1} "
+                                        // #3382: the line at the window's two sides as each mesh carries it there, and where the window stands
+                                        + $"line now {LineAt(mesh, bi, t, u, u - half, baseY + 0.05f):F2}/{LineAt(mesh, bi, t, u, u + half, baseY + 0.05f):F2} "
+                                        + $"before {LineAt(before, bi, t, u, u - half, baseY + 0.05f):F2}/{LineAt(before, bi, t, u, u + half, baseY + 0.05f):F2} "
+                                        + $"window at {vk.X + tangent.X * (u - uk) / sc:F1},{vk.Z + tangent.Y * (u - uk) / sc:F1} out {outward.X:F2},{outward.Y:F2}"));
                                 }
-                                if (drawnWas && !drawnNow) lostW++;
+                                if (leftOut)
+                                {
+                                    lostW++;
+                                    // #3382: its own ground clear of the old lower edge; half its full height or more over it; and
+                                    // one its own ground lets stand by the rule (shortened to the sill over it, a third of it
+                                    // showing, 2 cm to spare): a window under a third over its own ground is left out by design
+                                    if (baseY - gMax >= was) { lostClear++; count.LostClear++; }
+                                    if (baseY - gMax - StoreyFoot.SemiWindowSill - 0.25f >= 0.5f * (full - 0.25f)) count.LostHalf++;
+                                    if (MathF.Min(full, baseY - gMax - StoreyFoot.SemiWindowSill) - 0.25f >= StoreyFoot.SemiWindowShare * (full - 0.25f) + 0.02f)
+                                        count.LostStands++;
+                                }
                                 else if (!drawnWas && drawnNow) gainedW++;
                                 else if (drawnWas && MathF.Abs(was - now) > moveMax) { moveMax = MathF.Abs(was - now); moveAt = a; }
                                 bool coveredWas = drawnWas && (gMax > baseY - was || Shows(was) < (full - 0.25f) / 3f);
@@ -461,6 +490,8 @@ public static class BareWallAudit
                 }
             }
             if (thirds > 0) { count.Thirds += thirds; count.ThirdSolids++; }
+            if (lostClear > 0) count.LostClearSolids++;
+            if (gridLost > 0) count.GridLostSolids++;
             if (changed > 0)
             {
                 count.Changed += changed; count.ChangedUncovered += changedUncovered; count.ChangedSolids++;
@@ -478,6 +509,77 @@ public static class BareWallAudit
                 if (buried[q] == 0) continue;
                 count.BuriedSolids[q]++;
                 count.List.Append(string.Create(inv, $"{CoverKinds[q].Replace(' ', '_')},{id},{bi},{b.Egid},{open[q]},{buried[q]},{near[q]},{deepest[q]:F2},{mid.X:F0},{mid.Z:F0}\n"));
+            }
+        }
+    }
+
+    // the vertex after the last one solid triangle t wrote (#3382: cut into pieces it wrote more than three)
+    private static int End(BuildingMeshBuilder.MeshData m, int bi, int t, int k)
+    {
+        int e = m.TriangleEnd(bi, t);
+        return e > k && e - k <= 600 && (e - k) % 3 == 0 ? e : k + 3;
+    }
+
+    /// <summary>
+    /// The ground line's drop under the floor that mesh <paramref name="m"/> carries on solid triangle <paramref name="t"/>
+    /// for a window in column <paramref name="u"/>, read at facade u <paramref name="at"/> and height <paramref name="y"/>
+    /// (#3382): on the piece the triangle was cut into that holds the column, carried on linearly past it, as the shader
+    /// carries the fragment's line on to the window's sides. NaN where the triangle carries no line.
+    /// </summary>
+    private static float LineAt(BuildingMeshBuilder.MeshData m, int bi, int t, float u, float at, float y)
+    {
+        int k0 = m.TriangleAt(bi, t);
+        if (k0 < 0) return float.NaN;
+        int k1 = End(m, bi, t, k0), best = k0;
+        float bestOut = float.MaxValue;
+        for (int j = k0; j + 2 < k1; j += 3)
+        {
+            if (!Bary(m.Vertices[j], m.Vertices[j + 1], m.Vertices[j + 2], m.Uvs[j].X, m.Uvs[j + 1].X, m.Uvs[j + 2].X, u, y, out float s, out float r)) continue;
+            float outside = MathF.Max(0f, MathF.Max(-s, MathF.Max(-r, s + r - 1f)));
+            if (outside < bestOut) { bestOut = outside; best = j; }
+            if (outside <= 1e-4f) break;
+        }
+        float da = StoreyFoot.DropOf(m.Uv2s[best].X), dc = StoreyFoot.DropOf(m.Uv2s[best + 1].X), dd = StoreyFoot.DropOf(m.Uv2s[best + 2].X);
+        if (float.IsNaN(da) || float.IsNaN(dc) || float.IsNaN(dd)) return float.NaN;
+        Bary(m.Vertices[best], m.Vertices[best + 1], m.Vertices[best + 2], m.Uvs[best].X, m.Uvs[best + 1].X, m.Uvs[best + 2].X, at, y, out float s2, out float r2);
+        return da + (dc - da) * s2 + (dd - da) * r2;
+    }
+
+    /// <summary>
+    /// The grid's windows of the two lowest storeys on a wall triangle carrying the ground line (#3382), against the mesh
+    /// before: the shader leaves one out where the line at its lower corner stands within 0.8 m of its lower edge (0.32 of a
+    /// storey over the floor). Counts those drawn before and left out now, and of them the ones whose own ground (the walked
+    /// surface a metre out at both sides) stands 0.8 m under that edge: a whole window left out for ground elsewhere.
+    /// </summary>
+    private static void CountGrid(TileId id, Building b, int bi, int t, BuildingMeshBuilder.MeshData mesh, BuildingMeshBuilder.MeshData before,
+        FloorLift.Walk walk, Vector3 a, Vector3 c, Vector3 d, float ua, float uc, float ud, float umin, float umax, float baseY, float storey,
+        Vector3 vk, float uk, Vector2 tangent, Vector2 outward, float sc, ref int gridLost, CoverCount count)
+    {
+        const float Spacing = 3.2f, Half = 0.18f * Spacing, Clear = 0.8f, Low = 0.32f;
+        for (int row = 0; row < 2; row++)
+        {
+            float lift = (row + Low) * storey, lo = baseY + lift;
+            for (float u = (MathF.Floor(umin / Spacing) + 0.5f) * Spacing; u <= umax; u += Spacing)
+            {
+                if (u < umin || !Holds(a, c, d, ua, uc, ud, u, lo)) continue;
+                bool Drawn(BuildingMeshBuilder.MeshData m)
+                {
+                    float dmin = MathF.Min(LineAt(m, bi, t, u, u - Half, lo), LineAt(m, bi, t, u, u + Half, lo));
+                    return float.IsNaN(dmin) || dmin + lift >= Clear;
+                }
+                if (!Drawn(before) || Drawn(mesh)) continue;
+                gridLost++; count.GridLost++;
+                float gMax = float.MinValue;
+                foreach (float side in stackalloc float[] { u - Half, u + Half })
+                {
+                    float ax = vk.X + tangent.X * (side - uk) / sc + outward.X, az = vk.Z + tangent.Y * (side - uk) / sc + outward.Y;
+                    float g = walk.Surface(ax, az);
+                    if (!float.IsNaN(g)) gMax = MathF.Max(gMax, g);
+                }
+                if (gMax == float.MinValue || baseY - gMax + lift < Clear) continue;
+                count.GridLostClear++;
+                if (CmdArgs.Has("--coveredwhy"))
+                    GD.Print(string.Create(CultureInfo.InvariantCulture, $"[grid-lost] {id} bi {bi} t {t} u {u:F2} row {row} ground drop {baseY - gMax:F2} at {vk.X + tangent.X * (u - uk) / sc:F1},{vk.Z + tangent.Y * (u - uk) / sc:F1}"));
             }
         }
     }

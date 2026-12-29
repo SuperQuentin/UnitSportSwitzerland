@@ -33,6 +33,20 @@ public static partial class BuildingMeshBuilder
         /// </summary>
         public int[]? TriangleStarts { get; init; }
 
+        /// <summary>Where the solids' pass ends: the vertices after it are the roofs' overhangs.</summary>
+        public int WallEnd { get; init; }
+
+        /// <summary>
+        /// The vertex after the last one triangle <paramref name="triangle"/> of solid <paramref name="building"/> wrote: one
+        /// cut into pieces (a row's houses, a ground line's knots, #3382) wrote more than three.
+        /// </summary>
+        public int TriangleEnd(int building, int triangle)
+        {
+            if (SolidAt == null || TriangleStarts == null || building < 0 || building >= SolidAt.Length || SolidAt[building] < 0) return -1;
+            int at = SolidAt[building] + triangle + 1;
+            return at < TriangleStarts.Length ? TriangleStarts[at] : WallEnd;
+        }
+
         /// <summary>The first vertex of triangle <paramref name="triangle"/> of solid <paramref name="building"/>, or -1.</summary>
         public int TriangleAt(int building, int triangle)
         {
@@ -862,6 +876,13 @@ public static partial class BuildingMeshBuilder
                     var along = runs[t].Tangent;
                     int count = (int)triUv2.X;
                     var span = SpanOf(tile, line, b, a, c, d, runs[t], storey);
+                    // a line in pieces (#3382): the triangle cut at its knots, each piece's corners on it
+                    if (span.Pieced)
+                    {
+                        AppendSpanPieces(span, runs[t], a, c, d, b.FloorY, storey, triUv2, color, third, dressed, left,
+                            ref vertices, ref colors, ref uvs, ref uv2s, ref frames, ref v);
+                        continue;
+                    }
                     u2A.X = StoreyFoot.Carry(count, span.At(a, along));
                     u2B.X = StoreyFoot.Carry(count, span.At(c, along));
                     u2C.X = StoreyFoot.Carry(count, span.At(d, along));
@@ -879,7 +900,7 @@ public static partial class BuildingMeshBuilder
             Array.Resize(ref uv2s, v); Array.Resize(ref frames, v * 4);
         }
         if (overhangs == null || overhangs.V.Count == 0)
-            return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts };
+            return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts, WallEnd = v };
         int n = vertices.Length, extra = overhangs.V.Count;
         Array.Resize(ref vertices, n + extra);
         Array.Resize(ref colors, n + extra);
@@ -891,7 +912,7 @@ public static partial class BuildingMeshBuilder
         overhangs.Uv.CopyTo(uvs, n);
         overhangs.Uv2.CopyTo(uv2s, n);
         overhangs.Frames.CopyTo(frames, n * 4);
-        return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts };
+        return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts, WallEnd = n };
     }
 
     // roof or wall by the triangle's slope; a spire's faces above the eave are roof however steep
