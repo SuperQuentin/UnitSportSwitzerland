@@ -12,7 +12,8 @@ namespace UnitSport.World.Ropeways;
 /// The lifts (#912) on every peer: whole lines joined from the road tiles' ropeway pieces
 /// (<see cref="RopewayJoin"/>), loaded in blocks of <see cref="Block"/> km round whoever asks (the
 /// camera, a rider, a bot), each block with a 2 km margin so a line crossing its edge comes whole.
-/// The carriers are <see cref="RopewayMotion"/> on the shared sim clock: nothing is sent.
+/// The carriers are <see cref="RopewayMotion"/> on the shared sim clock: nothing is sent, unless a lift is closed, slowed
+/// or stopped (<c>RopewayService.Runs.cs</c>, #3383).
 /// docs/notes/world/ski-lifts.md.
 /// </summary>
 public partial class RopewayService : Node
