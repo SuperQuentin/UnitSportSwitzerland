@@ -60,7 +60,13 @@ public partial class AirTrafficShots : Node
     {
         _dir = ProjectSettings.GlobalizePath(CmdArgs.Value("--airtrafficshots", notFlag: true) ?? "res://test_output/airtraffic");
         // only some of them: "--airtrafficviews stand,gate"
-        if (CmdArgs.Value("--airtrafficviews")?.Split(',') is { } some) _views.RemoveAll(v => !some.Contains(v.Name));
+        if (CmdArgs.Value("--airtrafficviews")?.Split(',') is { } some)
+        {
+            // only when asked for: from where a player stands, by the nose gear and under the wing
+            _views.Add(new("eye", s => (s.Look & TrafficLook.FrontDoor) != 0, (23, 5.5f, 1.7f), 65, 3f));
+            _views.Add(new("engine", s => (s.Look & TrafficLook.FrontDoor) != 0, (12, 11, 1.7f), 60, 3f));
+            _views.RemoveAll(v => !some.Contains(v.Name));
+        }
         System.IO.Directory.CreateDirectory(_dir);
         AddChild(_camera);
     }
