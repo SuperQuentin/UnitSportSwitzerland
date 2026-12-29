@@ -154,7 +154,7 @@ public partial class FootPlayer
         ulong now = Time.GetTicksMsec();
         if (now - _hallAskedMs < 500) return _hallLayer;
         _hallAskedMs = now;
-        return _hallLayer = Airports.Building.HallLight.LayerAt(GlobalPosition);
+        return _hallLayer = Airports.Terminal.HallLight.LayerAt(GlobalPosition);
     }
 
     /// <summary>The whole figure's turn about itself while a special spin jump is on (<see cref="HumanMeshBuilder.SpinYaw"/>).</summary>

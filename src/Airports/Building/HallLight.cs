@@ -1,7 +1,7 @@
 using Godot;
 using UnitSport.Styles;
 
-namespace UnitSport.Airports.Building;
+namespace UnitSport.Airports.Terminal;
 
 /// <summary>
 /// The light of a terminal's halls on what stands in them (#3349): people, their bags, the players. The halls work out their own
