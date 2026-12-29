@@ -286,7 +286,7 @@ public static class StreetClutter
                 {
                     float x = bx + alx * s * (side + 0.5f), z = bz + alz * s * (side + 0.5f);
                     int variant = (int)(Hash(x, z) & 0xFFFF);
-                    items.Add(new ClutterItem(ClutterKind.Bollard, new Vector3(x, k.CY + k.WalkHeight, z), new Vector3(-k.AX, 0, -k.AZ), variant));
+                    items.Add(new ClutterItem(ClutterKind.Bollard, new Vector3(x, slots.TopAt(x, z, k.CY, k.WalkHeight), z), new Vector3(-k.AX, 0, -k.AZ), variant));
                     slots.Block(x, z, Radius(ClutterKind.Bollard) + 0.3f);
                 }
             }

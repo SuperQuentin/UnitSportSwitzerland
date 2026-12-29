@@ -17,7 +17,7 @@ public class SidewalkEndTests
     private const int N = ChunkFormat.GridSize;
 
     /// <summary>A straight street along +X from <paramref name="x0"/> to <paramref name="x1"/> at z 100, a 2 m sidewalk on its right (+Z).</summary>
-    private static RoadSegment Street(float x0, float x1, RoadAttrFlags flags = RoadAttrFlags.Urban)
+    private static RoadSegment Street(float x0, float x1, RoadAttrFlags flags = RoadAttrFlags.Urban, byte sidewalkDm = 20)
     {
         const int n = 5;
         var pts = new float[n * 3];
@@ -25,7 +25,7 @@ public class SidewalkEndTests
         return new RoadSegment
         {
             Class = RoadClass.Minor, Surface = RoadSurface.Paved, Width = 6f, Points = pts,
-            Attributes = new RoadAttributes(Flags: flags, WidthCm: 600, Right: new RoadSide(SidewalkDm: 20, KerbCm: 12)),
+            Attributes = new RoadAttributes(Flags: flags, WidthCm: 600, Right: new RoadSide(SidewalkDm: sidewalkDm, KerbCm: sidewalkDm > 0 ? (byte)12 : (byte)0)),
         };
     }
 
@@ -43,13 +43,12 @@ public class SidewalkEndTests
     private static float At(float[] map, int x, int z) => map[z * N + x];
 
     [Fact]
-    public void The_ground_past_an_open_end_is_held_just_under_its_top()
+    public void The_ground_past_a_ramped_end_is_held_just_under_the_road()
     {
         var map = Drawn(Tile(Street(100, 120)));
-        // the cell a metre past the end, in the middle of the sidewalk (z 104: ribbon edge 103, 2 m wide)
-        float held = Road + Kerb - 0.08f - (float)RoadEmbankment.FillSlope * 1f;
-        Assert.InRange(At(map, 121, 104), held - 0.01f, Road + Kerb);
-        Assert.InRange(At(map, 99, 104), held - 0.01f, Road + Kerb);
+        // the cell a metre past the end, in the middle of the sidewalk (z 104: ribbon edge 103, 2 m wide), and under the ramp
+        foreach (int x in (ReadOnlySpan<int>)[121, 120, 99, 100])
+            Assert.InRange(At(map, x, 104), Road - 0.05f, Road);
         // the carriageway past the end is the road's as before (lowered by the clearance)
         Assert.True(At(map, 121, 100) < Road - 0.1f);
     }
@@ -62,16 +61,24 @@ public class SidewalkEndTests
         Assert.True(At(two, 120, 104) < Road - 0.2f, $"{At(two, 120, 104)}");
     }
 
+    [Fact]
+    public void The_ground_past_a_standing_end_is_held_just_under_its_top()
+    {
+        // a gap's end keeps its height (SidewalkEnds): the ground past it a kerb higher than the road's
+        var map = Drawn(Tile(Street(100, 120), Street(120, 122, sidewalkDm: 0), Street(122, 140)));
+        Assert.InRange(At(map, 121, 104), Road + Kerb - 0.08f - 0.01f, Road + Kerb);
+    }
+
     [Theory]
     [InlineData(120f)]
     [InlineData(120.5f)]
     [InlineData(120.9f)]
-    public void An_open_end_face_reaches_the_held_ground(float end)
+    public void A_standing_end_face_reaches_the_held_ground(float end)
     {
-        var tile = Tile(Street(100, end));
+        var tile = Tile(Street(100, end), Street(end, end + 2, sidewalkDm: 0), Street(end + 2, end + 20));
         var v = new List<Vector3>();
         RoadStreetBuilder.Append(tile, new bool[StreetGround.Cells * StreetGround.Cells], v, new List<Color>(), new List<Vector2>(), new List<Vector2>(), new List<int>());
-        var face = v.Where(p => Math.Abs(p.X - end) < 0.01f && p.Z > 103.01f).ToList();
+        var face = v.Where(p => Math.Abs(p.X - end) < 0.01f && p.Z > 103.01f && p.Z < 105.01f).ToList();
         Assert.NotEmpty(face);
         float foot = face.Min(p => p.Y);
         Assert.True(foot <= Road + Kerb - 0.59f, $"the end face stops {Road + Kerb - foot} m under the top");

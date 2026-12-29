@@ -178,9 +178,12 @@ public sealed partial class LaneGraph
         {
             var place = TilePlace.Of(origin, tile);
             onLeaves |= place.OnLeaf;
+            SidewalkEnds.Plan? plan = null;
+            int si = -1;
             foreach (var seg in tile.Segments)
             {
                 segId++;
+                si++;
                 int n = seg.PointCount;
                 if (n < 2) continue;
                 var at = seg.Attributes;
@@ -225,12 +228,28 @@ public sealed partial class LaneGraph
                         if (walkLane) AddLaneWalks(protos, line, cum, seg.Width * 0.5f, side, sign, seg.Class, segId, solidAt);
                         continue;
                     }
-                    var pts = new List<Vector3>(n);
+                    // a sidewalk that ramps down to the road at an end (#3355): its line too, by the slab's own law
+                    plan ??= SidewalkEnds.Of(tile);
+                    float rampStart = side.SidewalkDm > 0 && plan.At(si, sign > 0, atStart: true) is { Kind: SidewalkEnds.EndKind.Ramp } rs ? rs.Length : 0f;
+                    float rampEnd = side.SidewalkDm > 0 && plan.At(si, sign > 0, atStart: false) is { Kind: SidewalkEnds.EndKind.Ramp } re ? re.Length : 0f;
+                    var pts = new List<Vector3>(n + 2);
+                    var prev = Vector3.Zero;
                     for (int i = 0; i < n; i++)
                     {
                         float off = seg.Width * 0.5f + side.ShiftAt(cum[i] / cum[^1]) + before + width * 0.5f;
-                        pts.Add(line[i] + Normal(line, i) * (sign * off) + Vector3.Up * lift);
+                        var at0 = line[i] + Normal(line, i) * (sign * off);
+                        if (i > 0)
+                            foreach (float mark in (ReadOnlySpan<float>)[rampStart, cum[^1] - rampEnd])
+                                if (mark > cum[i - 1] + 0.05f && mark < cum[i] - 0.05f && (mark == rampStart ? rampStart > 0 : rampEnd > 0))
+                                {
+                                    float t = (mark - cum[i - 1]) / (cum[i] - cum[i - 1]);
+                                    pts.Add(prev.Lerp(at0, t) + Vector3.Up * lift);
+                                }
+                        pts.Add(at0 + Vector3.Up * Ramped(cum[i]));
+                        prev = at0;
                     }
+                    float Ramped(float c) => lift * (rampStart > 0 ? Mathf.Clamp(c / rampStart, 0f, 1f) : 1f)
+                        * (rampEnd > 0 ? Mathf.Clamp((cum[^1] - c) / rampEnd, 0f, 1f) : 1f);
                     protos.Add(new WalkProto { P = pts, Kind = WalkKind.Sidewalk, Class = seg.Class, Width = width, Segment = segId });
                 }
             }

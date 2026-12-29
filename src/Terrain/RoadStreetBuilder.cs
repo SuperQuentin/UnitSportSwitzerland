@@ -11,9 +11,11 @@ namespace UnitSport.Terrain;
 /// points, its pieces coloured as kerb face, sidewalk, flush paving, grass or path. Its inner
 /// edge is the ribbon's edge (offset exactly as <c>RoadMeshBuilder.AppendSegment</c> offsets it,
 /// per-vertex bisector), its outer edge gets a skirt reaching under the ground the road blend
-/// leaves there. Ends where the side stops (<see cref="SidewalkEnds"/>) get an end face running
-/// as deep as the skirt (#3355: the road blend lowers the drawn ground past an end too, and a face
-/// stopping at the road's height stood over air); where the next piece carries it on, nothing.
+/// leaves there. Where the next piece carries it on, nothing. Where the side stops, its
+/// <see cref="SidewalkEnds"/> plan says how (#3355): it ramps down to the road over its last metre,
+/// a skirt under its end; or it keeps its full height and an end face as deep as the skirt (the
+/// road blend lowers the drawn ground past an end too, and a face stopping at the road's height
+/// stood over air), down to the foot of a fill wall past it.
 ///
 /// <para>
 /// Collision is the profile's tops and kerbs, in the two-sided bridge-deck body, with every
@@ -53,6 +55,14 @@ public static class RoadStreetBuilder
         /// <summary>Its sidewalk is paving stones (an old town's, #2276), not asphalt.</summary>
         public bool Paved { get; init; }
 
+        /// <summary>Its first / last vertex is an open end ramped down to the road (#3355): a skirt under it, no end face.</summary>
+        public bool RampStart { get; init; }
+        public bool RampEnd { get; init; }
+
+        /// <summary>How far under its top the end face at the first / last vertex reaches (#3355): the skirt's depth, or a fill wall's foot.</summary>
+        public float StartDepth { get; init; } = Skirt;
+        public float EndDepth { get; init; } = Skirt;
+
         /// <summary>The side's shape: its surfaces and heights, the same at every point.</summary>
         public RoadStreetSection.Profile Profile => Profiles[0];
 
@@ -62,7 +72,8 @@ public static class RoadStreetBuilder
         /// <summary>The same point on the road surface (height 0 above the road).</summary>
         public Vector3 Base(RoadStreetSection.Profile[] ps, int i, int k) => Edge[i] + Across[i] * ps[i].D[k];
 
-        public bool Raised => Profile.H.Any(h => h > 0);
+        /// <summary>Somewhere along it the side stands above the road (a ramped end's own profile is flat).</summary>
+        public bool Raised => Profiles.Any(q => q.H.Any(h => h > 0));
 
         /// <summary>Piece <paramref name="k"/> of the profile has no extent at vertices i and i + 1 (a band a transition closed).</summary>
         public bool Empty(RoadStreetSection.Profile[] ps, int i, int k) =>
@@ -105,13 +116,15 @@ public static class RoadStreetBuilder
             for (int i = 0; i < n - 1; i++)
                 Quad(vertices, colors, uvs, uv2s, indices, kerb, side.At(ps, i, last), side.At(ps, i + 1, last), side.At(ps, i + 1, last) + drop, side.At(ps, i, last) + drop);
             if (!side.Raised) continue;
-            foreach (var (open, i) in (ReadOnlySpan<(bool, int)>)[(side.OpenStart, 0), (side.OpenEnd, n - 1)])
+            foreach (var (open, depth, i) in (ReadOnlySpan<(bool, float, int)>)[(side.OpenStart, side.StartDepth, 0), (side.OpenEnd, side.EndDepth, n - 1)])
             {
                 if (!open) continue;
-                // from the top down as far as the skirt: past the end the drawn ground lies under the road (#3355)
+                // from the top (a ramp's end: the road) down as far as the skirt or a wall's foot: past the end the drawn
+                // ground lies under the road (#3355)
+                var down = new Vector3(0, -depth, 0);
                 for (int k = 0; k < last; k++)
                     if (ps[i].D[k + 1] - ps[i].D[k] > 1e-4f)
-                        Quad(vertices, colors, uvs, uv2s, indices, kerb, side.At(ps, i, k), side.At(ps, i, k + 1), side.At(ps, i, k + 1) + drop, side.At(ps, i, k) + drop);
+                        Quad(vertices, colors, uvs, uv2s, indices, kerb, side.At(ps, i, k), side.At(ps, i, k + 1), side.At(ps, i, k + 1) + down, side.At(ps, i, k) + down);
             }
         }
 
@@ -185,11 +198,11 @@ public static class RoadStreetBuilder
             float length = 0;
             for (int i = 1; i < n; i++) length += side.Edge[i].DistanceTo(side.Edge[i - 1]);
             float pull = Math.Min(Chamfer, length * 0.25f);
+            // a ramped end (#3355) lies on the road already: nothing to pull in, no face
             for (int k = 0; k < count; k++)
             {
-                if (p.H[k] <= 0) continue;
-                if (side.OpenStart) top[0, k] += side.Forward[0] * pull;
-                if (side.OpenEnd) top[n - 1, k] -= side.Forward[n - 1] * pull;
+                if (side.OpenStart && !side.RampStart && ps[0].H[k] > 0) top[0, k] += side.Forward[0] * pull;
+                if (side.OpenEnd && !side.RampEnd && ps[n - 1].H[k] > 0) top[n - 1, k] -= side.Forward[n - 1] * pull;
             }
 
             for (int k = 0; k + 1 < count; k++)
@@ -197,9 +210,9 @@ public static class RoadStreetBuilder
                 for (int i = 0; i < n - 1; i++)
                     if (!side.Empty(ps, i, k))
                         Tri(faces, top[i, k], top[i + 1, k], top[i + 1, k + 1], top[i, k + 1]);
-                if (side.OpenStart && ps[0].D[k + 1] - ps[0].D[k] >= 1e-4f)
+                if (side.OpenStart && !side.RampStart && ps[0].D[k + 1] - ps[0].D[k] >= 1e-4f)
                     Tri(faces, side.Base(ps, 0, k), side.Base(ps, 0, k + 1), top[0, k + 1], top[0, k]);
-                if (side.OpenEnd && ps[n - 1].D[k + 1] - ps[n - 1].D[k] >= 1e-4f)
+                if (side.OpenEnd && !side.RampEnd && ps[n - 1].D[k + 1] - ps[n - 1].D[k] >= 1e-4f)
                     Tri(faces, side.Base(ps, n - 1, k), side.Base(ps, n - 1, k + 1), top[n - 1, k + 1], top[n - 1, k]);
             }
         }
@@ -261,6 +274,7 @@ public static class RoadStreetBuilder
     private static IEnumerable<Side> Sides(RoadTile tile, bool[]? oldTown = null)
     {
         var ends = new SidewalkEnds.Index(tile, seg => HasSidewalk(seg) && !StreetGround.Flush(tile.Id, seg));
+        var plan = SidewalkEnds.Of(tile);
         var transitions = SegmentSections.TransitionsOf(tile);
         for (int s = 0; s < tile.Segments.Count; s++)
         {
@@ -272,11 +286,103 @@ public static class RoadStreetBuilder
             {
                 var profiles = right ? sections.RightProfile : sections.LeftProfile;
                 if (profiles.Length == 0 || profiles[0] is null) continue;
-                yield return Build(seg, right, sections,
+                var side = Build(seg, right, sections,
                     !ends.Continues(s, atStart: true, right), !ends.Continues(s, atStart: false, right))
                     with { Paved = oldTown is not null && StreetGround.PavedSidewalk(seg, oldTown) };
+                yield return side.Raised ? Ended(side, plan.At(s, right, atStart: true), plan.At(s, right, atStart: false)) : side;
             }
         }
+    }
+
+    /// <summary>
+    /// The side with its open ends as the plan has them (#3355): a ramp down to the road, or a face down to a wall's foot. An
+    /// end the plan sees carried on (by an Engadin flush lane, which the slab leaves out) keeps its face.
+    /// </summary>
+    private static Side Ended(Side side, SidewalkEnds.End? start, SidewalkEnds.End? end)
+    {
+        float top(int i) => side.Profiles[i].H.Max();
+        if (side.OpenStart && start is { Kind: SidewalkEnds.EndKind.Wall } ws)
+            side = side with { StartDepth = Math.Max(Skirt, side.Edge[0].Y + top(0) - ws.Foot + WallSink) };
+        if (side.OpenEnd && end is { Kind: SidewalkEnds.EndKind.Wall } we)
+            side = side with { EndDepth = Math.Max(Skirt, side.Edge[^1].Y + top(side.Edge.Length - 1) - we.Foot + WallSink) };
+        float rs = side.OpenStart && start is { Kind: SidewalkEnds.EndKind.Ramp } a ? a.Length : 0f;
+        float re = side.OpenEnd && end is { Kind: SidewalkEnds.EndKind.Ramp } b ? b.Length : 0f;
+        return Ramp(side, rs, re);
+    }
+
+    /// <summary>A face down to a wall's foot reaches this far under it, into the ground there.</summary>
+    private const float WallSink = 0.1f;
+
+    /// <summary>
+    /// The side with its ends ramped down to the road over <paramref name="start"/> / <paramref name="end"/> metres (0: not)
+    /// (#3355): a vertex inserted where the ramp meets the full height, and every profile height before it scaled by its
+    /// plan distance from the end over the ramp's length, so the end itself lies on the road. Mesh and collision are both
+    /// built from it; <see cref="SidewalkEnds.Plan.LiftAt"/> is the same law for what stands or walks on it.
+    /// </summary>
+    private static Side Ramp(Side side, float start, float end)
+    {
+        if (start < 0.05f && end < 0.05f) return side;
+        var e = side.Edge.ToList();
+        var a = side.Across.ToList();
+        var f = side.Forward.ToList();
+        var p = side.Profiles.ToList();
+        if (start >= 0.05f) RampFirst(e, a, f, p, start);
+        if (end >= 0.05f)
+        {
+            e.Reverse(); a.Reverse(); f.Reverse(); p.Reverse();
+            RampFirst(e, a, f, p, end);
+            e.Reverse(); a.Reverse(); f.Reverse(); p.Reverse();
+        }
+        return side with
+        {
+            Edge = e.ToArray(), Across = a.ToArray(), Forward = f.ToArray(), Profiles = p.ToArray(),
+            RampStart = start >= 0.05f, RampEnd = end >= 0.05f,
+        };
+    }
+
+    private static float Plan(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
+
+    /// <summary>Ramps the first <paramref name="ramp"/> metres of the lists down to the road, a vertex inserted where it ends.</summary>
+    private static void RampFirst(List<Vector3> e, List<Vector3> a, List<Vector3> f, List<RoadStreetSection.Profile> p, float ramp)
+    {
+        float run = 0;
+        int i = 1;
+        for (; i < e.Count; i++)
+        {
+            float l = Plan(e[i], e[i - 1]);
+            if (run + l >= ramp - 0.02f)
+            {
+                if (run + l > ramp + 0.02f)
+                {
+                    float t = (ramp - run) / l;
+                    e.Insert(i, e[i - 1].Lerp(e[i], t));
+                    a.Insert(i, a[i - 1].Lerp(a[i], t).Normalized());
+                    f.Insert(i, f[i - 1].Lerp(f[i], t).Normalized());
+                    p.Insert(i, Lerp(p[i - 1], p[i], t));
+                }
+                break;
+            }
+            run += l;
+        }
+        // heights from 0 at the end to the full profile at the ramp's top
+        float d = 0;
+        for (int k = 0; k < Math.Min(i, e.Count); k++)
+        {
+            if (k > 0) d += Plan(e[k], e[k - 1]);
+            p[k] = Scaled(p[k], Math.Clamp(d / ramp, 0f, 1f));
+        }
+    }
+
+    private static RoadStreetSection.Profile Scaled(RoadStreetSection.Profile q, float s) =>
+        new() { D = q.D, H = q.H.Select(h => h * s).ToArray(), Surface = q.Surface };
+
+    private static RoadStreetSection.Profile Lerp(RoadStreetSection.Profile a, RoadStreetSection.Profile b, float t)
+    {
+        if (ReferenceEquals(a, b) || a.Count != b.Count) return t < 0.5f ? a : b;
+        var d = new float[a.Count];
+        var h = new float[a.Count];
+        for (int k = 0; k < a.Count; k++) { d[k] = a.D[k] + (b.D[k] - a.D[k]) * t; h[k] = a.H[k] + (b.H[k] - a.H[k]) * t; }
+        return new() { D = d, H = h, Surface = a.Surface };
     }
 
     private static Side Build(RoadSegment seg, bool right, SegmentSections sections, bool openStart, bool openEnd)

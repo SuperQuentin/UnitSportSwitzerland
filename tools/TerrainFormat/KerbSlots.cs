@@ -182,6 +182,9 @@ public sealed class KerbSlots
     private readonly List<KerbLine> _lines = new();
     private readonly List<Chain> _chains = new();
     private readonly SettlementMap? _map;
+
+    /// <summary>Where the tile's sidewalks end and ramp down (#3355), for the height of what stands on them.</summary>
+    private SidewalkEnds.Plan? _ends;
     private readonly Func<float, float, float, bool>? _solid;
     private readonly List<(float X, float Z, float R)> _blocks = new();
     private readonly Dictionary<long, List<int>> _hash = new();
@@ -217,6 +220,7 @@ public sealed class KerbSlots
     public static KerbSlots FromTile(RoadTile roads, SettlementMap? map, Func<float, float, float, bool>? solid = null)
     {
         var k = new KerbSlots(map, solid);
+        k._ends = SidewalkEnds.Of(roads);
         k.BuildLines(roads);
         k.BlockTile(roads);
         return k;
@@ -570,6 +574,14 @@ public sealed class KerbSlots
         public (float X, float Z) At(float across) => (KerbX + AX * across, KerbZ + AZ * across);
     }
 
+    /// <summary>
+    /// The top of a sidewalk at (x, z) whose street lies at <paramref name="streetY"/> there and whose kerb stands
+    /// <paramref name="walkHeight"/> over it: lowered on the last metre of a sidewalk that ramps down to the road (#3355), the
+    /// slab's own law (<see cref="SidewalkEnds.Plan.LiftAt"/>). Everything standing on a sidewalk takes its height from here.
+    /// </summary>
+    public float TopAt(float x, float z, float streetY, float walkHeight) =>
+        streetY + (_ends?.LiftAt(x, z, walkHeight) ?? walkHeight);
+
     private Dictionary<long, List<(int Line, int I)>>? _segments;
 
     /// <summary>The nearest kerb line's place within <paramref name="reach"/> of (x, z) in plan; null when none is that close.</summary>
@@ -780,7 +792,7 @@ public sealed class KerbSlots
         float dx = nx - bx, dz = nz - bz, dl = MathF.Sqrt(dx * dx + dz * dz);
         float grade = dl > 0.5f ? (pn.CY - pb.CY) / dl : 0f;
         if (dl < 1e-4f) { dx = -az; dz = ax; dl = 1; }
-        float y = p.CY + (req.FromKerb >= 0 ? (walk ? p.WalkHeight : 0f) : 0f);
+        float y = req.FromKerb >= 0 && walk ? TopAt(x, z, p.CY, p.WalkHeight) : p.CY;
         var cls = _map?.At(x, z) ?? SettlementClass.OpenCountry;
         if (req.SpacingFor != null && req.SpacingFor(cls) <= 0) return false;
         slot = new KerbSlot(req.Kind, x, y, z, dx / dl, dz / dl, ax, az, cls, p.Segment, p.RightOfSegment, walk ? p.WalkTo - p.WalkFrom : 0f, kx, kz, grade);

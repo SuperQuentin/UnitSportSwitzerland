@@ -146,7 +146,7 @@ public static partial class TerrainMeshBuilder
                     if (line.NeedsDisc(i)) line.Disc(scratch, i);
             }
             // the ground past a sidewalk's open end (#3355), as past its outer edge alongside
-            HoldRoundEnds(scratch, roadTile, transitions);
+            HoldRoundEnds(scratch, roadTile);
 
             // junction caps: their ground is the cap, as a carriageway's is the carriageway. The arms
             // stop at the cap's edge and only their round ends reached in; with roads at the ground
@@ -276,79 +276,62 @@ public static partial class TerrainMeshBuilder
     /// own cells are never touched (past a junction mouth lies the crossing street); a corner patch past the end sets
     /// its own ground afterwards.
     /// </summary>
-    private static void HoldRoundEnds(Scratch s, RoadTile tile, RoadTransition?[] transitions)
+    private static void HoldRoundEnds(Scratch s, RoadTile tile)
     {
-        SidewalkEnds.Index? ends = null;
+        var plan = SidewalkEnds.Of(tile);
         int n = s.N;
         double sp = ChunkFormat.SpacingM, fill = RoadEmbankment.FillSlope;
-        for (int si = 0; si < tile.Segments.Count; si++)
+        foreach (var end in plan.Ends)
         {
-            var seg = tile.Segments[si];
-            if (!SidewalkEnds.Walks(seg)) continue;
-            ends ??= new SidewalkEnds.Index(tile, SidewalkEnds.Walks);
-            SegmentSections? sections = null;
-            foreach (bool right in (ReadOnlySpan<bool>)[false, true])
-                foreach (bool atStart in (ReadOnlySpan<bool>)[true, false])
+            bool ramp = end.Kind == SidewalkEnds.EndKind.Ramp;
+            // a ramp's end lies on the road: the ground past it just under that; a face's top a kerb higher
+            double held = ramp ? end.Y - RampHoldDrop : end.Y + Math.Max(0, end.Lift - SlabEdgeDrop);
+            double px = end.X, pz = end.Z, ux = end.OutX, uz = end.OutZ, ax = end.AcrossX, az = end.AcrossZ;
+            double w0 = end.From, w1 = end.To + sp * 0.5, reach = EndHoldM + sp * 0.5;
+            double minX = double.MaxValue, maxX = double.MinValue, minZ = double.MaxValue, maxZ = double.MinValue;
+            foreach (var (al, w) in (ReadOnlySpan<(double, double)>)[(-EndHoldM, w0), (-EndHoldM, w1), (reach, w0), (reach, w1)])
+            {
+                double x = px + ux * al + ax * w, z = pz + uz * al + az * w;
+                minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); minZ = Math.Min(minZ, z); maxZ = Math.Max(maxZ, z);
+            }
+            int c0 = Math.Max(0, (int)Math.Ceiling(minX / sp)), c1 = Math.Min(n - 1, (int)Math.Floor(maxX / sp));
+            int r0 = Math.Max(0, (int)Math.Ceiling(minZ / sp)), r1 = Math.Min(n - 1, (int)Math.Floor(maxZ / sp));
+            for (int r = r0; r <= r1; r++)
+                for (int c = c0; c <= c1; c++)
                 {
-                    if ((right ? seg.Attributes.Right : seg.Attributes.Left).OuterDm == 0 || ends.Continues(si, atStart, right)) continue;
-                    sections ??= SegmentSections.Of(seg, transitions[si]);
-                    var profiles = right ? sections.RightProfile : sections.LeftProfile;
-                    int i = atStart ? 0 : seg.PointCount - 1, j = atStart ? 1 : seg.PointCount - 2;
-                    var prof = profiles.Length > i ? profiles[i] : null;
-                    if (prof is null) continue;
-                    double raise = 0;
-                    foreach (float h in prof.H) raise = Math.Max(raise, h);
-                    if (raise <= 0) continue;
-                    double px = seg.Points[i * 3], py = seg.Points[i * 3 + 1], pz = seg.Points[i * 3 + 2];
-                    // out past the end, and across the side as RoadStreetBuilder.Build lays it (right of the drawing direction)
-                    double ux = px - seg.Points[j * 3], uz = pz - seg.Points[j * 3 + 2], ul = Math.Sqrt(ux * ux + uz * uz);
-                    if (ul < 1e-6) continue;
-                    ux /= ul; uz /= ul;
-                    double fx = atStart ? -ux : ux, fz = atStart ? -uz : uz, sign = right ? 1 : -1;
-                    double ax = -fz * sign, az = fx * sign;
-                    double w0 = right ? sections.SideRight[i] : -sections.SideLeft[i], w1 = w0 + prof.Width + sp * 0.5;
-                    double held = py + Math.Max(0, raise - SlabEdgeDrop);
-                    double minX = double.MaxValue, maxX = double.MinValue, minZ = double.MaxValue, maxZ = double.MinValue;
-                    double reach = EndHoldM + sp * 0.5;
-                    foreach (var (al, w) in (ReadOnlySpan<(double, double)>)[(-EndHoldM, w0), (-EndHoldM, w1), (reach, w0), (reach, w1)])
+                    double dx = c * sp - px, dz = r * sp - pz;
+                    double along = dx * ux + dz * uz, across = dx * ax + dz * az;
+                    if (along <= -EndHoldM || along > reach || across < w0 || across > w1) continue;
+                    int idx = r * n + c;
+                    if (along <= 0)
                     {
-                        double x = px + ux * al + ax * w, z = pz + uz * al + az * w;
-                        minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); minZ = Math.Min(minZ, z); maxZ = Math.Max(maxZ, z);
+                        // under a standing slab (clear of the ribbon's edge): the road's height, uncleared; under a ramp just
+                        // under that, so the ground never meets the ramp's surface and no skirt shows under its end
+                        if (s.Seen[idx] == 0 || s.CoreDist[idx] == float.PositiveInfinity || across < w0 + sp * 0.25 || across > end.To) continue;
+                        s.CoreDist[idx] = float.PositiveInfinity;
+                        s.EdgeDist[idx] = float.PositiveInfinity;
+                        if (ramp) s.Lo[idx] = s.Hi[idx] = s.Lo[idx] - (float)RampHoldDrop;
+                        continue;
                     }
-                    int c0 = Math.Max(0, (int)Math.Ceiling(minX / sp)), c1 = Math.Min(n - 1, (int)Math.Floor(maxX / sp));
-                    int r0 = Math.Max(0, (int)Math.Ceiling(minZ / sp)), r1 = Math.Min(n - 1, (int)Math.Floor(maxZ / sp));
-                    for (int r = r0; r <= r1; r++)
-                        for (int c = c0; c <= c1; c++)
-                        {
-                            double dx = c * sp - px, dz = r * sp - pz;
-                            double along = dx * ux + dz * uz, across = dx * ax + dz * az;
-                            if (along <= -EndHoldM || along > reach || across < w0 || across > w1) continue;
-                            int idx = r * n + c;
-                            if (along <= 0)
-                            {
-                                // under the slab (clear of the ribbon's edge): the road's height, uncleared
-                                if (s.Seen[idx] == 0 || across < w0 + sp * 0.25 || across > w0 + prof.Width) continue;
-                                s.CoreDist[idx] = float.PositiveInfinity;
-                                s.EdgeDist[idx] = float.PositiveInfinity;
-                                continue;
-                            }
-                            if (s.Seen[idx] != 0 && s.CoreDist[idx] < float.PositiveInfinity) continue;   // a road's own
-                            float l = (float)(held - fill * Math.Max(0, along - EndHoldM));
-                            if (s.Seen[idx] == 0)
-                            {
-                                s.Seen[idx] = 1;
-                                s.Touched.Add(idx);
-                                s.CoreDist[idx] = float.PositiveInfinity;
-                                s.Lo[idx] = l;
-                                s.Hi[idx] = float.PositiveInfinity;
-                            }
-                            else if (l > s.Lo[idx]) s.Lo[idx] = l;
-                            if (s.Hi[idx] < s.Lo[idx]) s.Hi[idx] = s.Lo[idx];
-                            s.EdgeDist[idx] = float.PositiveInfinity;   // no clearance: the ground meets the end
-                        }
+                    if (s.Seen[idx] != 0 && s.CoreDist[idx] < float.PositiveInfinity) continue;   // a road's own
+                    float l = (float)(held - fill * Math.Max(0, along - EndHoldM));
+                    if (s.Seen[idx] == 0)
+                    {
+                        s.Seen[idx] = 1;
+                        s.Touched.Add(idx);
+                        s.CoreDist[idx] = float.PositiveInfinity;
+                        s.Lo[idx] = l;
+                        s.Hi[idx] = float.PositiveInfinity;
+                    }
+                    else if (l > s.Lo[idx]) s.Lo[idx] = l;
+                    if (s.Hi[idx] < s.Lo[idx]) s.Hi[idx] = s.Lo[idx];
+                    s.EdgeDist[idx] = float.PositiveInfinity;   // no clearance: the ground meets the end
                 }
         }
     }
+
+    /// <summary>Past a ramped end the ground is held this far under the road (#3355): the ramp's end stands just over it.</summary>
+    private const double RampHoldDrop = 0.03;
 
     private sealed record Scratch(float[] Lo, float[] Hi, float[] CoreDist, float[] EdgeDist, byte[] Seen, List<int> Touched, int N);
 
