@@ -743,4 +743,62 @@ public sealed class VillageDressingTests
         // the tiles of one 3 km cell share it
         Assert.Equal(flag, VillagePlan.CommuneFlag(new TileId(Tile.E / 3 * 3 + 2, Tile.N / 3 * 3)));
     }
+
+    /// <summary>A slab of an estate (#3145), 60 x 12 m with its front at z 306, one stairwell door in its middle, far from any street.</summary>
+    private static VillagePlan.VillageInput Estate(Func<Vector2, bool>? paved, params (Building B, Plot Fp)[] others)
+    {
+        var slab = House(0, 500, 300, BuildingKind.Apartment, w: 60, d: 12, h: 24);
+        slab.B.Estate = EstateRule.Form.Slab;
+        return Input([slab, .. others], Street(900)) with
+        {
+            Paved = paved, Doors = [new(0, new Vector2(500, 306), new Vector2(0, 1), 0, 1.0f, Vehicle: false, Main: true, Linked: false)],
+        };
+    }
+
+    private static List<DressItem> Slabs(VillagePlan.VillageInput input) =>
+        VillagePlan.Plan(input).Where(i => i.Kind == DressKind.Drive && (i.Variant & VillagePlan.DriveSlabs) != 0).ToList();
+
+    [Fact]
+    public void AnEstatesEntranceGetsASlabPathToTheCarPark()
+    {
+        var path = Slabs(Estate(p => p.Y > 314f));
+        Assert.NotEmpty(path);
+        Assert.All(path, p => Assert.Equal((int)(VillagePlan.EstatePathWidth * 100), p.Variant & 4095));
+        Assert.All(path, p => Assert.Equal(500f, p.At.X, 2));
+        Assert.InRange(path.Min(p => p.At.Y - p.Length * 0.5f), 306.2f, 306.3f);   // from under the step
+        Assert.InRange(path.Max(p => p.At.Y + p.Length * 0.5f), 314.2f, 315.2f);
+        // with no plot edges planned round it, the same path
+        Assert.Equal(path, Slabs(Estate(p => p.Y > 314f) with { Edges = false }));
+    }
+
+    [Fact]
+    public void AnEstatesPathIsLaidOnlyToPavingWithinReach()
+    {
+        Assert.Empty(Slabs(Estate(null)));                      // lawn all round
+        Assert.Empty(Slabs(Estate(p => p.Y > 324f)));           // a car park 18 m off
+        Assert.Empty(Slabs(Estate(_ => true)));                 // on paving already
+        Assert.Empty(Slabs(Estate(p => p.Y is > 312f and < 312.6f)));   // a sliver of paving
+        // the fringe of a patch beside the way is not where it ends
+        Assert.True(Slabs(Estate(p => p.X is > 499f and < 500.2f && p.Y is > 308f and < 311f || p.Y > 314f)).Max(p => p.At.Y + p.Length * 0.5f) > 314f);
+        // paving with a sidewalk just behind it: on to the sidewalk
+        Assert.InRange(Slabs(Estate(p => p.Y > 312.5f) with { Roads = Street(319) }).Max(p => p.At.Y + p.Length * 0.5f), 313.6f, 316.3f);
+        // a house's own door keeps its gravel ways
+        var input = Estate(p => p.Y > 314f);
+        input.Tile.Buildings[0].Estate = EstateRule.Form.None;
+        Assert.Empty(Slabs(input));
+    }
+
+    [Fact]
+    public void AnEstatesPathTurnsToPavingAtItsSideAndGoesRoundAShed()
+    {
+        // paving to the east only: out from the door, then to it
+        var side = Slabs(Estate(p => p.X > 507f && p.Y > 307f));
+        Assert.True(side.Count >= 2);
+        Assert.Contains(side, p => Math.Abs(p.At.X - 500f) < 0.01f);
+        Assert.InRange(side.Max(p => p.At.X), 504f, 508f);
+        // a shed right in the way: no piece within the path's half width of it
+        var shed = House(1, 500, 312, w: 3, d: 3, h: 3);
+        var round = Slabs(Estate(p => p.Y > 316f, shed));
+        Assert.All(round, p => Assert.False(Math.Abs(p.At.X - 500f) < 2.4f && Math.Abs(p.At.Y - 312f) < 1.5f, $"a piece at {p.At} is in the shed"));
+    }
 }

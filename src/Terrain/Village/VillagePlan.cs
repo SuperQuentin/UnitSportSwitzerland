@@ -189,6 +189,9 @@ public static partial class VillagePlan
         /// <summary>Every door's way, forecourts, and plot edges closed to their house (#2570). Off for a before/after (<c>--nodoorways</c>).</summary>
         public bool DoorWays { get; init; } = true;
 
+        /// <summary>Whether the ground at a place is paved (<see cref="IsPaved"/>): where an estate's path may end (#3145). Null: not known, streets and footpaths only.</summary>
+        public Func<Vector2, bool>? Paved { get; init; }
+
         /// <summary>
         /// Every building's oriented box in plan (index-aligned, null where none): what keeps a building without a plot clear.
         /// Without it such a building is its triangles' axis-aligned bounds, which for a block set across the grid reach far
@@ -244,6 +247,8 @@ public static partial class VillagePlan
         if (input.Region == DressRegion.Mountain && !input.FarmsOnly && input.Roads != null) ctx.Alleys(map);
         // the plot edges along the streets (#2461), round what the houses and the lanes already have
         if (!input.FarmsOnly && input.Edges) ctx.Edges(map);
+        // the slab paths to the estates' stairwells (#3145), where no plot edges were planned round them
+        if (!input.FarmsOnly) ctx.EstateWays();
         if (!input.FarmsOnly && input.Overhead)
         {
             ctx.Town();
