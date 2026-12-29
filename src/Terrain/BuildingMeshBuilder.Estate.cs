@@ -29,6 +29,9 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     public const float PlinthMaxDrop = 3f;
 
+    /// <summary>No estate plinth: the "before" of <c>--estatedoors --plinthcost</c>.</summary>
+    internal static bool PlinthOff { get; set; }
+
     /// <summary>The plinth's colour: a darker washed concrete than the render above (linear).</summary>
     private static readonly Color PlinthColor = new Color(0.55f, 0.54f, 0.51f).SrgbToLinear();
 
@@ -48,7 +51,7 @@ public static partial class BuildingMeshBuilder
 
     /// <summary>The canopies over the doors of building <paramref name="index"/> and the plinth along its walls' foot.</summary>
     private static void AppendEstate(BuildingTile tile, Building b, int index, DoorSpot[]? doors, List<WallRun> runs,
-        HashSet<(float, float, float)>? semi, ChunkGrid? ground, FacadeSink sink)
+        HashSet<(float, float, float)>? semi, ChunkGrid? ground, float storey, float storeyCount, FacadeSink sink)
     {
         var slab = Balconies.Concrete;
         if (doors != null)
@@ -59,8 +62,65 @@ public static partial class BuildingMeshBuilder
                 var o = new Vector3(d.Outward.X, 0f, d.Outward.Z);
                 if (o.LengthSquared() < 1e-6f) continue;
                 AppendCanopy(d.Position, o.Normalized(), d.Width, d.Height, slab, sink);
+                if (d.Entrance is { } shape) AppendEntrancePanel(b, d, o.Normalized(), shape, runs, storey, storeyCount, sink);
             }
-        AppendPlinth(tile, b, index, doors, runs, semi, ground, sink);
+        if (!PlinthOff) AppendPlinth(tile, b, index, doors, runs, semi, ground, sink);
+    }
+
+    /// <summary>
+    /// The plain panel round an estate's entrance (#3145), 2 cm out of the wall: behind the bells, the letterboxes and the side
+    /// glass, up to the canopy. The window grid knows no doors, so the panel runs on past every window it touches, shutters
+    /// and all: none is cut in half. Always drawn, or a window would vanish as one walks up. 18 triangles at most.
+    /// </summary>
+    private static void AppendEntrancePanel(Building b, DoorSpot d, Vector3 out_, EstateEntrance.Shape shape, List<WallRun> runs,
+        float storey, float storeyCount, FacadeSink sink)
+    {
+        var along = new Vector3(out_.Z, 0f, -out_.X);
+        var (from, to) = EstateEntrance.Reach(shape);
+        float jamb = d.Width / 2f + EstateEntrance.Jamb, lintel = d.Height + EstateEntrance.Jamb;
+        float head = lintel + EstateEntrance.TransomHeight + 0.03f;   // 2 cm under the top of the glass's frame
+        if (RunAt(b, d.Position, out_, runs) is { } run)
+        {
+            // the panel's ends in the run's grid (u stretched to whole columns), each moved out past the window it stands in
+            float sign = run.Tangent.Dot(along) >= 0f ? 1f : -1f;
+            float u0 = d.Position.X * run.Tangent.X + d.Position.Z * run.Tangent.Z - run.Start;
+            var wall = new EstateEntrance.Wall(run.Length, run.Scale, EstateEntrance.MayHaveShutters(storeyCount, storey));
+            var (p0, p1) = EstateEntrance.PanelSpan(wall, u0 + (sign > 0f ? from : -to), u0 + (sign > 0f ? to : -from));
+            (from, to) = sign > 0f ? (p0 - u0, p1 - u0) : (u0 - p1, u0 - p0);
+            float row = Mathf.Floor((d.Position.Y + d.Height / 2f - b.FloorY) / storey);
+            head = Mathf.Max(head, b.FloorY + (row + EstateEntrance.WindowHead) * storey + 0.12f - d.Position.Y);
+        }
+        Vector3 P(float a, float y, float o) => d.Position + along * a + Vector3.Up * y + out_ * o;
+        const float back = -0.05f, front = EstateEntrance.PanelOut;
+        var color = EstateEntrance.PanelLinear; color.A = 1f;
+        var side = color * 0.88f; side.A = 1f;
+        void Front(float a0, float a1, float y0) => Face(sink, P(a0, y0, front), P(a1, y0, front), P(a1, head, front), P(a0, head, front), out_, color, Plain);
+        if (from < -jamb) Front(from, -jamb, 0f);
+        if (to > jamb) Front(jamb, to, 0f);
+        Front(-jamb, jamb, lintel);
+        // the glass beside and over the door: here and not in the dressing, so a row of entrances reads from afar and is lit at night
+        // as the windows are; its metal frame is the dressing's
+        foreach (var (a0, a1, y0, y1) in EstateEntrance.Panes(shape))
+            Face(sink, P(a0, y0, 0.03f), P(a1, y0, 0.03f), P(a1, y1, 0.03f), P(a0, y1, 0.03f), out_, EstateEntrance.PaneOnBuilding with { A = 1f }, StairGlass);
+        Face(sink, P(from, head, back), P(to, head, back), P(to, head, front), P(from, head, front), Vector3.Up, side, Plain);
+        Face(sink, P(from, 0f, back), P(from, 0f, front), P(from, head, front), P(from, head, back), -along, side, Plain);
+        Face(sink, P(to, 0f, back), P(to, 0f, front), P(to, head, front), P(to, head, back), along, side, Plain);
+    }
+
+    private static (Vector2 Uv, Vector2 Uv2, Vector4 Frame) StairGlass(Vector3 p) => (new Vector2(0f, -1f), new Vector2(0f, StairGlassFlag), Vector4.Zero);
+
+    /// <summary>The wall run with a window grid that <paramref name="at"/> stands on, facing <paramref name="out_"/>; null when none does.</summary>
+    private static WallRun? RunAt(Building b, Vector3 at, Vector3 out_, List<WallRun> runs)
+    {
+        for (int t = 0; t < b.TriangleCount; t++)
+        {
+            var run = runs[t];
+            if (run.Scale <= 0f || Mathf.Abs(run.Tangent.Dot(out_)) > 0.1f) continue;
+            float u = at.X * run.Tangent.X + at.Z * run.Tangent.Z - run.Start;
+            if (u < 0f || u > run.Length || Mathf.Abs((b.Tri(t).Item1 - at).Dot(out_)) > 0.6f) continue;
+            return run;
+        }
+        return null;
     }
 
     /// <summary>A flat concrete canopy over a door at <paramref name="at"/> (its sill, on the wall) facing <paramref name="out_"/>: 10 triangles.</summary>
@@ -93,7 +153,7 @@ public static partial class BuildingMeshBuilder
     {
         float baseY = b.MinY, topY = b.FloorY + PlinthOverFloor;
         if (topY <= baseY + 0.2f) return;
-        Span<(float A0, float A1)> keep = stackalloc (float, float)[8];
+        Span<(float A0, float A1)> keep = stackalloc (float, float)[Interiors.BuildingFootprint.EstateMaxDoors + 8];
         var feet = new List<(int T, Vector3 A, Vector3 C, Vector3 Out)>();
         for (int t = 0; t < b.TriangleCount; t++)
         {

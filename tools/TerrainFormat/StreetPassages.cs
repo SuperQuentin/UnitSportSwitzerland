@@ -141,7 +141,7 @@ public static class StreetPassages
         return new Building
         {
             Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift,
-            Estate = b.Estate, Shaft = b.Shaft, Lining = made.Count / 3, Triangles = t,
+            Estate = b.Estate, EntrancePoints = b.EntrancePoints, Shaft = b.Shaft, Lining = made.Count / 3, Triangles = t,
         };
     }
 
