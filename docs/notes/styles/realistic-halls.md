@@ -10,9 +10,16 @@
     lamps on their lattice (5 m, 2.4 x 0.24 m, as `InteriorMeshBuilder.TerminalSection` lays them), the glass, the lit floor or the dark ceiling.
     Realistic+ adds the engine's screen-space reflections and contact shade over it.
   - The sun is Godot's with its shadows, let in only where the table has a window toward it (`sun_in`): floors between two levels cast none.
-- **What a surface is made of** is the vertex colour's alpha, `(130 + 4 n) / 255` (stone, carpet, paint, ceiling, metal, ...: the shader's list).
-  Every reader treats an alpha of 0.5 and more alike, so PS1 and Cartoon do not see it. **Not on a jet bridge's `Outside` mesh**: it is drawn with the figures' material (`body/avatar`), which reads `1 - alpha` as an effect's number. Multiplying a `Color` by a number changes its alpha too:
-  keep it with `with { A = c.A }`. Where no number is given the shader goes by which way the face looks and its colour.
+- **What a surface is made of** is the vertex colour's alpha, `(130 + 4 n) / 255`, from the enum `HallSurface` (`src/Interiors/HallSurface.cs`; the
+  shader has the same numbers, #3467). Every reader treats an alpha of 0.5 and more alike, so PS1 and Cartoon do not see it. A colour says it with
+  `C(..).As(HallSurface.Metal)`; a shade is `c.Dim(0.8f)`, **never `c * 0.8f`**, which changes the alpha too (0.7 reads as concrete).
+  Without a number the shader goes by which way the face looks and its colour: a room's own furniture does (`TerminalRoom`).
+  - **Never on a mesh drawn with the figures' or vehicles' material** (`body/avatar` reads `1 - alpha` as an effect): a terminal's and a jet
+    bridge's outside, the model viewer. `HallSurfaces.Bare` takes it off there. `HallSurfaceTests` walks a whole terminal for both rules.
+  - **The building's own floor** is `FloorLand` before security and `FloorAir` behind it: colour and kind (terrazzo, granite, carpet) come from
+    `HallFloor.Of(ICAO)`, from photos, as two uniforms of the section's material. PS1 and Cartoon keep the vertex colour.
+  - `Wall` gets its panels, gaps and skirting in the shader, by the height over `floor_base`: a hall's own walls only, not furniture.
+- **Look at them** without a region: `tools/realistic/halls.sh <dir>` (Geneva, Zurich and London outlines on flat ground, each with its floors).
 - **People and bags** (`Airports/Building/HallLight`): two lights without shadows, and at night two more from low (the sky's fill is gone and faces went black), that reach only visual layer `1 << 9`, on while a terminal is within
   250 m of the eye, in the realistic styles only. Without them a figure had the night's light in a bright hall. The crowd is always on that layer,
   a player while `AirportTerminals.Inside`. Something new that stands in a hall and uses the world's materials needs the layer too.

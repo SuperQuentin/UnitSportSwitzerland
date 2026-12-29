@@ -9,7 +9,7 @@ namespace UnitSport.Airports.Terminal;
 /// <c>--terminalcheck [outline.txt | random:SEED]</c> (#2579, <c>--world flat</c>): a terminal built in place on flat
 /// ground, its sections following the walker, and a body of a person's size walked through its collision along the plan's
 /// own way: from the street to a gate, and from a gate back to the street. <c>--terminalshots DIR</c> takes pictures
-/// instead: outside, the halls, security, a gate, the reclaim. <c>--terminalperf</c> (windowed) measures the same places, with
+/// instead: outside, the halls, security, a gate, the reclaim. <c>--terminalfloor ICAO</c> gives it that airport's floors (<see cref="Interiors.HallFloor"/>). <c>--terminalperf</c> (windowed) measures the same places, with
 /// and without the terminal, a flight along the way to the last gate, and memory. Prints a RESULT line.
 /// </summary>
 public partial class TerminalWalkCheck : Node3D
@@ -44,6 +44,7 @@ public partial class TerminalWalkCheck : Node3D
         GD.Print($"[terminal] {plan.Key}: planned in {planned} ms, shell in {clock.ElapsedMilliseconds - planned} ms, {shape.Tiles.Count} sections, {shell.Outside.Vertices.Length / 3} triangles outside");
         if (CmdArgs.Has("--terminalperf")) _before = Memory();
         _building = TerminalBuilding.Create(shape, shell);
+        _building.Floor = Interiors.HallFloor.Of(CmdArgs.Value("--terminalfloor", notFlag: true));
         _building.Position = new Vector3(0, 0.03f, 0);
         AddChild(_building);
         if (CmdArgs.Value("--terminalshots", notFlag: true) is { } dir) { Shots(dir); return; }
