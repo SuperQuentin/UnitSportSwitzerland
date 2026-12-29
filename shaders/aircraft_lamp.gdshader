@@ -32,11 +32,11 @@ void vertex() {
 		float heart = smoothstep(0.883, 0.9925, ahead);
 		float spill = smoothstep(0.42, 0.883, ahead);
 		// by day a small point, in the beam only, that the haze takes; by night it dazzles
-		float day = heart * clamp(1.4 - dist / 8000.0, 0.0, 1.0);
+		float day = heart * clamp(1.6 - dist / 9000.0, 0.0, 1.0);
 		float night = (0.35 * spill + 1.9 * heart) * clamp(pow(3000.0 / dist, 0.4), 0.45, 1.0);
 		strength = mix(day, night, dark);
-		// (only the middle two fifths of it are bright: 9 is a point of 3 or 4)
-		px = mix(mix(9.0, 6.0, clamp(dist / 6000.0, 0.0, 1.0)), px * (0.5 + 1.3 * heart), dark);
+		// (only the middle two fifths of it are bright: 10 is a point of 4)
+		px = mix(mix(11.0, 9.0, clamp(dist / 6000.0, 0.0, 1.0)), px * (0.5 + 1.3 * heart), dark);
 		metres = glare_m * heart * dark;
 	} else {
 		// by day the sun outshines them: from near by only
