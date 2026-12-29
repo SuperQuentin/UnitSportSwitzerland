@@ -27,6 +27,8 @@ public static partial class TileRewriter
     private const double FarMouthMost = 40.0;
     /// <summary>A crossing whose node lies within this of the mouth is drawn at the kerb ends; further out, where the node is.</summary>
     private const double CrossingAtKerb = 6.0;
+    /// <summary>Two crossings drawn on one street nearer than this (m, their middles) are twins (#3313): one is taken out.</summary>
+    private const double TwinCrossingM = 8.0;
 
     /// <summary>OSM's pedestrian crossings by TLM line (#700).</summary>
     internal sealed class CrossingNodes
@@ -184,19 +186,31 @@ public static partial class TileRewriter
         /// (negative inside it), null where none lies within <see cref="CrossingReach"/> of the mouth on that arm.
         /// <paramref name="unmarked"/>: an unmarked one counts too (whether OSM maps any crossing there, #711).
         /// </summary>
-        public double? OnArm(Junction j, int arm, RoadNetwork net, bool unmarked = false)
+        /// <para><paramref name="alone"/> (#3313): as if the arm were alone on its street, every crossing it reaches, whatever the
+        /// far end does; where both ends draw one, <see cref="RemoveTwinCrossings"/> takes the farther out once the block is drawn.
+        /// The planner's junctions read without it: their stop lines, poles and mouths stand by the crosswalk they read.</para>
+        public double? OnArm(Junction j, int arm, RoadNetwork net, bool unmarked = false, bool alone = false)
+            => Drawn(j, arm, net, unmarked, alone) is { } c ? c.At : null;
+
+        /// <summary><see cref="OnArm"/>, with the OSM node it read (none for a merged junction's inner crossing).</summary>
+        public (double At, long? Osm)? Drawn(Junction j, int arm, RoadNetwork net, bool unmarked = false, bool alone = false)
         {
             var claims = _ends.TryGetValue(net, out _) ? LitPast(net) : null;
-            if (Claim(j, arm, net, unmarked, claims) is not { } c) return null;
-            return c.D - j.Arms[arm].Trim;
+            if (Claim(j, arm, net, unmarked, claims, alone) is not { } c) return null;
+            return (c.D - j.Arms[arm].Trim, c.Entry?.OsmId);
         }
+
+        /// <summary>The links of the street out from a junction along link <paramref name="linkId"/> (<see cref="Street"/>), as far as
+        /// either end's crossings reach: two crossings drawn on it are on one street (#3313).</summary>
+        internal static HashSet<int> StreetLinks(RoadNetwork net, int linkId, LinkEnd nearEnd)
+            => Street(net, linkId, nearEnd, 2 * CrossingReach + FarMouthMost + TwinCrossingM).Select(x => x.LinkId).ToHashSet();
 
         /// <summary>
         /// <see cref="OnArm"/>'s reading, measured from the junction node: the crossing, and whether it lies past the street's far
         /// junction node. <paramref name="claims"/>: crossings that a lit arm elsewhere draws (<see cref="LitPast"/>), skipped here.
         /// </summary>
         private (double D, OsmNodesReader.Entry? Entry, bool Past)? Claim(Junction j, int arm, RoadNetwork net, bool unmarked,
-            Dictionary<long, (int Node, int Arm)>? claims)
+            Dictionary<long, (int Node, int Arm)>? claims, bool alone = false)
         {
             var a = j.Arms[arm];
             var link = net.Links[a.LinkId];
@@ -252,6 +266,9 @@ public static partial class TileRewriter
                 // lights draw (#348; Geneva, a zebra at the far end of a 17 m street went to the unlit end, which may not draw it)
                 if (near.Lights != far.Lights && (near.Lights ? here : there) <= CrossingReach && (near.Lights ? d : total - d) <= litFirst + 0.01
                     && (e.Value == "traffic_signals" || inside && Marked(e))) mine = near.Lights;
+                // as if alone (#3313): what the far end does is known only once both are drawn; on a street inside the lights only
+                // the lights draw still (#348), whatever is drawn there is theirs
+                if (alone) mine = !(inside && far.Lights && !near.Lights);
                 if (here > CrossingReach || !mine || !unmarked && !Marked(e)) continue;
                 if (best is null || d < best) (best, bestEntry) = (d, e);
             }
@@ -402,7 +419,7 @@ public static partial class TileRewriter
                 if (link.Tag is not Source || InfoOf(link) is not { } info || !PriorityPlanner.IsCarRoad(info.Class)) continue;
                 double s;
                 if (lights) s = MouthSkew(junction, arm) + SignalStopSetback - ZebraClear - ZebraDepth * 0.5;
-                else if (crossings!.OnArm(junction, i, net) is { } at)
+                else if (crossings!.OnArm(junction, i, net, alone: true) is { } at)
                     s = (at <= CrossingAtKerb ? 0.5 + ZebraDepth + ZebraClear : at + ZebraDepth * 0.5 + ZebraClear) - ZebraClear - ZebraDepth * 0.5;
                 else continue;
                 var mid = (arm.Left + arm.Right) * 0.5;
@@ -434,7 +451,8 @@ public static partial class TileRewriter
                 var arm = junction.Arms[i];
                 var link = net.Links[arm.LinkId];
                 if (link.Tag is not Source source || InfoOf(link) is not { } info || !PriorityPlanner.IsCarRoad(info.Class)) continue;
-                if (crossings.OnArm(junction, i, net) is not { } at || !source.Line.Write) continue;
+                if (crossings.Drawn(junction, i, net, alone: true) is not { } drawn || !source.Line.Write) continue;
+                double at = drawn.At;
                 var u = Vec2.FromHeading(arm.OutwardHeading);
                 var right = u.Perp;   // the approaching driver's right
                 var mid = (arm.Left + arm.Right) * 0.5;
@@ -448,7 +466,8 @@ public static partial class TileRewriter
                 if (!atKerb && CarriagewayAcross(source, mid + u * (far - ZebraClear - ZebraDepth * 0.5), right) is { } edges) (lo, hi) = edges;
                 EmitCrossing(paint, source, mid, u, right, far, lo, hi, streetSideAt(arm.LinkId, end, drawnRight), streetSideAt(arm.LinkId, end, !drawnRight), stats,
                     insetLeft: atKerb ? junction.KerbInset.GetValueOrDefault((i, false)) : 0,
-                    insetRight: atKerb ? junction.KerbInset.GetValueOrDefault((i, true)) : 0, linkId: arm.LinkId);
+                    insetRight: atKerb ? junction.KerbInset.GetValueOrDefault((i, true)) : 0, linkId: arm.LinkId,
+                    drawn: new DrawnBy(junction.Centre, CrossingNodes.StreetLinks(net, arm.LinkId, end), drawn.Osm, Planned: false));
             }
         }
         return stats.Crossings - before;

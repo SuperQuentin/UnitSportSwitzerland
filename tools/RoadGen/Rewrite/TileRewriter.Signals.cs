@@ -114,13 +114,22 @@ public static partial class TileRewriter
         public int RuleAndOsm, RuleOnly, OsmOnly;
         /// <summary>Pedestrian crossings drawn from OSM crossing nodes (#700) at nodes no plan writes.</summary>
         public int DataCrossings;
+        /// <summary>Twin crossings (#3313): the farther of two drawn on one street under <see cref="TwinCrossingM"/> apart, or of one
+        /// tagged crossing drawn twice, taken out; pairs left both because the farther one is a planned junction's (its stop line and
+        /// poles stand behind it); the first few taken out, where.</summary>
+        public int TwinsRemoved, TwinsKeptPlanned;
+        public readonly List<string> TwinsListed = new();
+
 
         public string Format()
         {
             var c = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
             sb.Append(c, $"    traffic lights (#348): {Junctions:N0} junctions; where OSM decides, the inference rule agrees on {RuleAndOsm:N0}, adds {RuleOnly:N0} OSM does not have, misses {OsmOnly:N0}; ");
-            sb.Append(c, $"poles (#350) {Poles:N0}, rejected (no clear spot) {PolesRejected:N0}, priority signs moved onto a pole {SignsOnPoles:N0}; crossings {Crossings:N0} ({DataCrossings:N0} from OSM nodes where no junction is planned, #700), {PathStopLines:N0} stop lines across their paths, {Refuges:N0} refuges").AppendLine();
+            sb.Append(c, $"poles (#350) {Poles:N0}, rejected (no clear spot) {PolesRejected:N0}, priority signs moved onto a pole {SignsOnPoles:N0}; crossings {Crossings:N0} ({DataCrossings:N0} from OSM nodes where no junction is planned, #700), {PathStopLines:N0} stop lines across their paths, {Refuges:N0} refuges");
+            sb.Append(c, $"; twin crossings (#3313): {TwinsRemoved:N0} taken out, {TwinsKeptPlanned:N0} left both (the farther a planned junction's)");
+            foreach (var t in TwinsListed) sb.Append(c, $"; {t}");
+            sb.AppendLine();
             return sb.ToString();
         }
     }

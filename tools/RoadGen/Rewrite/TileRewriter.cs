@@ -1006,6 +1006,7 @@ public static partial class TileRewriter
                 EmitUnplannedLanes(unplanned, result, segmentOf, block, wanted, paint, netStats.TurnLanes, StreetSideAt, overlay, restrictions);
                 _ramps = [];
                 _pathLines = [];
+                _drawn = [];
                 netStats.Signals.DataCrossings += EmitUnplannedCrossings(unplanned, result, crossingNodes, block, wanted, paint, netStats.Signals, StreetSideToMouth);
 
                 // now the streets are cut into their sidewalk pieces (#119)
@@ -1046,6 +1047,8 @@ public static partial class TileRewriter
                     WriteLayouts(layouts, writtenNodes, result, layoutSegmentOf, finalPieces, layoutOutput, capOf, caps, writtenCaps, paint, layoutStation,
                         transitionsOf, islands, signs, signalRecords, approachRecords, cantons, netStats.Signals, netStats.LayoutWrite, coreCorners, pathEnds, bikeBridges, pathsOf, t => block.Contains(t) && wanted.Contains(t), buildings,
                         inputs.Gantries);
+                // what every end drew as if alone, its twins out (#3313)
+                RemoveTwinCrossings(paint, netStats.Signals);
                 // the explicit cross sections' streets (#2113): what the transitions left of them, each piece a section of its own
                 var explicitPieces = new List<(TileId Key, RoadTransition T, RoadSegment Piece, ExplicitSection X)>();
                 WriteExplicitStreets(output, finalPieces, transitionsOf, paint, netStats.Explicit, explicitPieces);
