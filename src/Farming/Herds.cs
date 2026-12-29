@@ -11,7 +11,7 @@ namespace UnitSport.Farming;
 /// <summary>
 /// The cows on the pastures (#863, docs/notes/farming/cows.md), at <c>World/Herds</c> on the server
 /// and on every client (RPCs route by path). Each peer puts the herds of the field tiles it holds
-/// (<see cref="FarmField.TileReady"/>, <see cref="HerdPlan"/>) and works every cow out for itself
+/// (<see cref="FarmField.TileReady"/>, <see cref="HerdPlan"/>), on the earth world those of its leaves (<see cref="LeafHerds"/>), and works every cow out for itself
 /// from the shared simulation clock (<see cref="CowMotion"/>): nothing crosses the wire for a grazing
 /// herd. A tractor beam is what changes that: the cows are the server's (the game's offline), so
 /// only the authority registers them with <see cref="TractorBeams"/>, moves a lifted one and sends
@@ -96,7 +96,11 @@ public partial class Herds : Node3D, IOriginContainer
         Instance = this;
         FarmField.TileReady += OnTileReady;
         FarmField.TileNoFields += OnTileNoFields;
-        FarmField.TileGone += OnTileGone;
+        FarmField.TileGone += OnFieldGone;
+        if (_terrain == null) return;
+        _terrain.TileEntered += OnGroundEntered;
+        _terrain.TileUnloaded += OnGroundUnloaded;
+        _terrain.TerrainReplaced += OnGroundReplaced;
     }
 
     public override void _ExitTree()
@@ -104,7 +108,13 @@ public partial class Herds : Node3D, IOriginContainer
         World.AirportSites.Came -= OnAirportsCame;
         FarmField.TileReady -= OnTileReady;
         FarmField.TileNoFields -= OnTileNoFields;
-        FarmField.TileGone -= OnTileGone;
+        FarmField.TileGone -= OnFieldGone;
+        if (_terrain != null)
+        {
+            _terrain.TileEntered -= OnGroundEntered;
+            _terrain.TileUnloaded -= OnGroundUnloaded;
+            _terrain.TerrainReplaced -= OnGroundReplaced;
+        }
         foreach (var h in _all) foreach (var c in h.Cows) TractorBeams.Unregister(c);
         if (Instance == this) Instance = null;
     }
@@ -114,6 +124,9 @@ public partial class Herds : Node3D, IOriginContainer
         // the tiles the farm already held before this node was there
         if (FarmField.Instance is { } farm)
             foreach (var tile in farm.LoadedData) OnTileReady(tile);
+        // and the earth leaves the ground already held
+        if (_terrain != null)
+            foreach (var tile in _terrain.LoadedLeaves) OnGroundEntered(tile);
         if (!_dedicated) ReadyDraw();
         World.AirportSites.Came += OnAirportsCame;
         LoadAirfields();
@@ -164,67 +177,101 @@ public partial class Herds : Node3D, IOriginContainer
     /// <summary>The shared simulation clock, seconds: what every peer walks the cows by.</summary>
     public static double Now => SimClock.SimAt(ClockSync.ServerNow);
 
-    /// <summary>A cow's name on every peer: its tile, its herd's number there, its own.</summary>
-    public static long Key(TileId tile, int herd, int cow) =>
-        ((long)(tile.E & 0xFFFF) << 48) | ((long)(tile.N & 0xFFFF) << 32) | ((long)(herd & 0xFFFFFF) << 8) | (long)(cow & 0xFF);
-
     /// <summary>A staged herd's cow: negative, so it never names a cow on the wire.</summary>
     private static long StagedKey(int handle, int cow) => long.MinValue + ((long)handle << 8) + cow;
 
     // ---- herds in and out ------------------------------------------------------------------------
 
-    private void OnTileReady(FieldTile tile)
-    {
-        if (_byTile.ContainsKey(tile.Id)) return;
-        var list = new List<Live>();
-        foreach (var plan in HerdPlan.For(tile))
-            if (!OnAirfield(plan)) list.Add(Add(plan));
-        _byTile[tile.Id] = list;
-    }
+    /// <summary>
+    /// The earth world: herds are planned leaf by leaf from what the leaf itself holds (<see cref="LeafHerds"/>, #3279), never
+    /// from the farm's LV95 tiles. Those lie elsewhere than the leaves' data, and outside Switzerland they are generated land.
+    /// </summary>
+    private bool OnLeaves => _terrain?.Content is Terrain.Leaves.StandInChunkSource;
 
-    /// <summary>A tile with no farm layer: its herds from the land cover (<see cref="HerdPlan.FromLand"/>), worked out on a worker.</summary>
-    private void OnTileNoFields(TileId id)
+    private void OnTileReady(FieldTile tile) => PlanTile(tile.Id, tile);
+
+    /// <summary>A tile with no farm layer: its herds from the land cover (<see cref="HerdPlan.FromLand"/>).</summary>
+    private void OnTileNoFields(TileId id) => PlanTile(id, null);
+
+    private void PlanTile(TileId id, FieldTile? fields)
     {
-        if (_byTile.ContainsKey(id) || !_landPending.Add(id) || _terrain?.Content is not { } source) return;
-        Task.Run(async () =>
+        if (OnLeaves || _terrain?.Content is not { } source) return;
+        Plan(id, async () =>
         {
-            try
-            {
-                var cover = await source.LoadCoverAsync(id).ConfigureAwait(false);
-                if (cover == null) { _landDone.Enqueue((id, new List<Herd>())); return; }
-                var buildings = await source.LoadBuildingsAsync(id).ConfigureAwait(false);
-                var roads = await source.LoadRoadsAsync(id).ConfigureAwait(false);
-                var grid = await source.LoadChunkAsync(id).ConfigureAwait(false);
-                _landDone.Enqueue((id, HerdPlan.FromLand(id, cover, buildings, roads, grid is { Stride: 1 } ? grid : null)));
-            }
-            catch (Exception e)
-            {
-                GD.PushWarning($"[herds] {id}: {e.Message}");
-                _landDone.Enqueue((id, new List<Herd>()));
-            }
+            var cover = await source.LoadCoverAsync(id).ConfigureAwait(false);
+            var buildings = await source.LoadBuildingsAsync(id).ConfigureAwait(false);
+            var roads = await source.LoadRoadsAsync(id).ConfigureAwait(false);
+            var grid = fields == null ? await source.LoadChunkAsync(id).ConfigureAwait(false) : null;
+            return HerdPlan.OnTile(id, fields, cover, buildings, roads, grid is { Stride: 1 } ? grid : null);
         });
     }
 
-    private readonly HashSet<TileId> _landPending = new();
-    private readonly System.Collections.Concurrent.ConcurrentQueue<(TileId Id, List<Herd> Herds)> _landDone = new();
-
-    /// <summary>Main thread: the open-land herds worked out, put in if their tile is still held.</summary>
-    private void TakeLand()
+    private void OnGroundEntered(GroundTile tile)
     {
-        while (_landDone.TryDequeue(out var done))
+        if (!tile.IsLeaf || _terrain?.Content is not Terrain.Leaves.StandInChunkSource source) return;
+        var id = _terrain.ContentName(tile);
+        Plan(id, async () => await source.LeafAsync(id).ConfigureAwait(false) is var (leaf, stand) ? LeafHerds.For(leaf, stand) : []);
+    }
+
+    private void OnGroundUnloaded(GroundTile tile)
+    {
+        if (tile.IsLeaf && _terrain != null) OnTileGone(_terrain.ContentName(tile));
+    }
+
+    /// <summary>Leaves read again (the region's in place of the fill): their herds are planned again.</summary>
+    private void OnGroundReplaced(Func<GroundTile, bool>? which)
+    {
+        if (_terrain == null || !OnLeaves) return;
+        foreach (var tile in _terrain.LoadedLeaves.Where(t => which == null || which(t)).ToList())
         {
-            if (!_landPending.Remove(done.Id) || _byTile.ContainsKey(done.Id)) continue;
+            OnTileGone(_terrain.ContentName(tile));
+            OnGroundEntered(tile);
+        }
+    }
+
+    private void OnFieldGone(TileId id)
+    {
+        if (!OnLeaves) OnTileGone(id);
+    }
+
+    /// <summary>Plans a tile's herds on a worker; <see cref="TakePlanned"/> puts them in.</summary>
+    private void Plan(TileId id, Func<Task<List<Herd>>> plan)
+    {
+        if (_byTile.ContainsKey(id) || _pending.ContainsKey(id)) return;
+        int ticket = ++_ticket;
+        _pending[id] = ticket;
+        Task.Run(async () =>
+        {
+            List<Herd> herds = [];
+            try { herds = await plan().ConfigureAwait(false); }
+            catch (Exception e) { GD.PushWarning($"[herds] {id}: {e.Message}"); }
+            _planned.Enqueue((id, ticket, herds));
+        });
+    }
+
+    /// <summary>The tiles being planned, each with the ticket of the plan awaited: one that left and came back takes its last plan only.</summary>
+    private readonly Dictionary<TileId, int> _pending = new();
+    private int _ticket;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(TileId Id, int Ticket, List<Herd> Herds)> _planned = new();
+
+    /// <summary>Main thread: the herds worked out, put in if their tile is still held.</summary>
+    private void TakePlanned()
+    {
+        while (_planned.TryDequeue(out var done))
+        {
+            if (!_pending.TryGetValue(done.Id, out int ticket) || ticket != done.Ticket) continue;
+            _pending.Remove(done.Id);
             var list = new List<Live>();
             foreach (var plan in done.Herds)
                 if (!OnAirfield(plan)) list.Add(Add(plan));
             _byTile[done.Id] = list;
-            if (done.Herds.Count > 0) GD.Print($"[herds] {done.Id}: {done.Herds.Count} herd(s) on open land (no farm layer)");
+            if (list.Count > 0) GD.Print($"[herds] {Terrain.Leaves.LeafTileName.FileStem(done.Id)}: {list.Count} herd(s)");
         }
     }
 
     private void OnTileGone(TileId id)
     {
-        _landPending.Remove(id);
+        _pending.Remove(id);
         if (!_byTile.Remove(id, out var list)) return;
         foreach (var h in list) Remove(h);
     }
@@ -234,7 +281,7 @@ public partial class Herds : Node3D, IOriginContainer
         var live = new Live { Plan = plan, Cows = new Cow[plan.Count] };
         for (int i = 0; i < plan.Count; i++)
         {
-            live.Cows[i] = new Cow(this, live, i, plan.Staged ? StagedKey(-plan.Index - 1, i) : Key(plan.Tile, plan.Index, i));
+            live.Cows[i] = new Cow(this, live, i, plan.Staged ? StagedKey(-plan.Index - 1, i) : HerdPlan.Key(plan.Tile, plan.Index, i));
             if (Authority) TractorBeams.Register(live.Cows[i]);
         }
         _all.Add(live);
@@ -425,8 +472,10 @@ public partial class Herds : Node3D, IOriginContainer
                 o = new Override { Air = true, E = e, N = n, Alt = alt, Yaw = yaw, Since = Now };
                 GD.Print($"[herds] cow {_herd.Plan.Tile}/{_herd.Plan.Index}/{_index} lifted at LV95 {e:F1}/{n:F1}");
             }
-            o.E += velocity.X * dt;
-            o.N -= velocity.Z * dt;
+            // the beam pulls in the world's axes; the record is on the LV95 grid, turned against them far from Switzerland
+            var pull = _owner._origin.Frame.GridOfWorld(BeamPosition, velocity);
+            o.E += pull.X * dt;
+            o.N -= pull.Z * dt;
             o.Alt += velocity.Y * dt;
             float g = Ground(o.E, o.N);
             if (!float.IsNaN(g) && o.Alt < g) o.Alt = g;
@@ -470,9 +519,30 @@ public partial class Herds : Node3D, IOriginContainer
         return (x, y, z, Lv95Grid.TrueYaw(at, o.Yaw));
     }
 
+    // ---- --herdlog (tools/herdnetcheck.sh) ---------------------------------------------------------
+
+    /// <summary><c>--herdlog</c>: every 5 s of the shared clock, where the first cow of each herd held stands right now, to compare between peers.</summary>
+    private static readonly bool Log = CmdArgs.Has("--herdlog");
+    private long _logged;
+
+    private void LogHerds()
+    {
+        double now = Now;
+        long tick = (long)(now / 5);
+        if (tick == _logged) return;
+        _logged = tick;
+        foreach (var h in _all)
+        {
+            var (e, n, _, _, _, _) = Where(h, 0, now);
+            var g = GlobalPos.FromLv95(e, n, 0).Geodetic;
+            GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[herdlog] {tick * 5} {h.Cows[0].Key:X} {h.Cows.Length} {g.LatDeg:F7} {g.LonDeg:F7}"));
+        }
+    }
+
     public override void _PhysicsProcess(double delta)
     {
-        if (!_landDone.IsEmpty) TakeLand();
+        if (!_planned.IsEmpty) TakePlanned();
+        if (Log) LogHerds();
         // a cow back with its herd needs no override any more (both sides drop it by the same rule)
         if (_over.Count == 0) return;
         double now = Now;
