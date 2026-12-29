@@ -89,6 +89,9 @@ public partial class AirfieldStanding : Node3D
         {
             var concrete = StyleKit.Own("res://shaders/real_apron.gdshader");
             RealTowns.Apply(concrete, StyleKit.Applied == VisualStyle.RealisticLow);
+            var asphalt = StyleKit.Own("res://shaders/real_pavement.gdshader");
+            RealTowns.Apply(asphalt, StyleKit.Applied == VisualStyle.RealisticLow);
+            foreach (var d in m.Asphalt) { Real(d, asphalt, 9000).Name = "Asphalt"; yield return true; }
             foreach (var d in surface.Slabs) { Real(d, concrete, 5000).Name = "Slabs"; yield return true; }
             var wear = StyleKit.Own("res://shaders/real_apron_wear.gdshader");
             wear.RenderPriority = -1;

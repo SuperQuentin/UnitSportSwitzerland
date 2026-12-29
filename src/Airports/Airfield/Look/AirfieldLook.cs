@@ -189,7 +189,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
                 if (a.Standing == null) a.Standing = node; else a.Next = node;
                 a.Again = made.Missing > 0 && made.Missing < a.Missed ? AgainSeconds : 0;
                 a.Missed = made.Missing;
-                GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[airfield] {a.Site.Code}: {made.Plan.Paint.Count} lines in {made.Paint.Count} cells, {made.PaintTriangles} triangles, {(made.Surface is { } s ? $"{s.Slabs.Sum(d => d.Indices.Length) / 3} of concrete, {s.Wear.Sum(d => d.Indices.Length) / 3} of wear, " : "")}{made.Plan.Lights.Count} lights, {made.Signs.Count} signs, {made.Masts.Count} masts, {made.Missing:P1} of its ground missing{(_solidOnly ? ", solid only" : "")}"));
+                GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[airfield] {a.Site.Code}: {made.Plan.Paint.Count} lines in {made.Paint.Count} cells, {made.PaintTriangles} triangles, {(made.Surface is { } s ? $"{s.Slabs.Sum(d => d.Indices.Length) / 3} of concrete, {s.Wear.Sum(d => d.Indices.Length) / 3} of wear, {made.Asphalt.Sum(d => d.Indices.Length) / 3} of asphalt, {made.Floods.Count} floodlights, " : "")}{made.Plan.Lights.Count} lights, {made.Signs.Count} signs, {made.Masts.Count} masts, {made.Missing:P1} of its ground missing{(_solidOnly ? ", solid only" : "")}"));
             }
             _day = long.MinValue;
         }
