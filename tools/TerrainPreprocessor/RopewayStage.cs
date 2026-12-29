@@ -275,11 +275,20 @@ public static class RopewayStage
                 }
                 (station.Building, station.Off, station.Long, station.Wide) = (kind, off, hi - lo, right - left);
                 string type = TypeOf(line);
-                station.Closed = type is "cable_car" or "gondola" or "mixed_lift" && kind is not ("Offenes Gebaeude" or "Flugdach" or "Im Bau")
-                    && off <= 0 && station.Long >= 8 && station.Wide >= (type == "cable_car" ? 6 : 7);
+                bool walls = kind is not ("Offenes Gebaeude" or "Flugdach" or "Im Bau") && off <= 0;
+                station.Closed = walls && type switch
+                {
+                    "cable_car" => station.Long >= 8 && station.Wide >= 6,
+                    "gondola" or "mixed_lift" => station.Long >= 8 && station.Wide >= 7,
+                    // the cover over a chairlift's drive is up to 10 m wide and may be mapped as a building: only what is wider is a hall
+                    "chair_lift" => station.Long >= ChairHall && station.Wide >= ChairHall,
+                    _ => false,
+                };
             }
         }
     }
+
+    private const double ChairHall = 14;
 
     /// <summary>Metres from a point to a ring's edge, negative inside it.</summary>
     private static double Off(GeoPackageReader.Ring ring, double e, double n)
@@ -368,6 +377,18 @@ public static class RopewayStage
         return (a.E + (b.E - a.E) * t, a.N + (b.N - a.N) * t);
     }
 
+    /// <summary>The height of the map's cable at metres from an end.</summary>
+    private static double HeightAt(Line line, int end, double s)
+    {
+        double arc = end == 0 ? s : line.Length - s;
+        int i = 1;
+        while (i < line.P.Count - 1 && line.Arc[i] < arc) i++;
+        return line.P[i - 1].Z + (line.P[i].Z - line.P[i - 1].Z) * (arc - line.Arc[i - 1]) / Math.Max(1e-6, line.Arc[i] - line.Arc[i - 1]);
+    }
+
+    /// <summary>What a carrier has under it on its way, and how far past the level part it has it, m.</summary>
+    private const double Need = 0.5, Free = 15;
+
     /// <summary>The next support after a station as the game takes them: metres from the end and height.</summary>
     private static (double S, double Z) Next(Line line, int end)
     {
@@ -391,8 +412,9 @@ public static class RopewayStage
     }
 
     /// <summary>
-    /// The cable comes down to what the platform needs: where that brings a carrier nearer the ground than half a metre past the platform,
-    /// a mast just out of the station holds the cable up, no higher than it must be nor than the map has it.
+    /// The cable comes down to what the platform needs. Where that brings a carrier too near the ground past the platform (it leaves at
+    /// the floor's height and has half a metre under it <see cref="Free"/> m on), a mast just out of the station holds the cable up,
+    /// no higher than it must be nor than the map has it there; what is then still missing, the platform stands higher, up to a metre.
     /// </summary>
     private static void Clear(Line line, int end, double[] ground)
     {
@@ -400,12 +422,14 @@ public static class RopewayStage
         var at = Span(line, end);
         if (at.Length == 0 || double.IsNaN(station.Ground)) return;
         var (below, above, platform) = Carrier(TypeOf(line));
-        double low = station.Ground + above, level = platform > 0 ? platform + RopewayCable.Beyond : RopewayCable.CableCarLevel;
+        double low = station.Ground + above, under = 0, level = platform > 0 ? platform + RopewayCable.Beyond : RopewayCable.CableCarLevel;
         var next = Next(line, end);
         double Between(double s, double s0, double z0, double s1, double z1) => z0 + (z1 - z0) * (s - s0) / (s1 - s0) - RopewayCable.Sag((float)(s1 - s0), (float)((s - s0) / (s1 - s0)));
+        // how much is missing at the worst place, negative; what a carrier has under it anywhere is in under
         double Least(double? mast)
         {
             double least = double.MaxValue;
+            under = double.MaxValue;
             for (int i = 0; i < at.Length; i++)
             {
                 double s = at[i], z = s <= level ? low : mast is not { } m ? Between(s, level, low, next.S, next.Z) : s < RopewayCable.MastAt ? Between(s, level, low, RopewayCable.MastAt, m) : Between(s, RopewayCable.MastAt, m, next.S, next.Z);
@@ -415,20 +439,31 @@ public static class RopewayStage
                     double t = Math.Max(0, (s - platform) / RopewayCable.RailBend);
                     z = low + (z - low) * t * t * (3 - 2 * t);
                 }
-                if (s > level && !double.IsNaN(ground[i])) least = Math.Min(least, z - below - ground[i]);
+                if (s <= level || double.IsNaN(ground[i])) continue;
+                double has = z - below - ground[i];
+                under = Math.Min(under, has);
+                least = Math.Min(least, has - Need * Math.Clamp((s - level) / Free, 0, 1));
             }
             return least;
         }
-        const double need = 0.5;
-        station.Clear = Least(null);
-        if (station.Clear >= need) return;
+        double best = Least(null);
+        station.Clear = under;
+        if (best >= 0) return;
         double from = Between(RopewayCable.MastAt, level, low, next.S, next.Z);
-        double most = line.End(end).Z + (next.Z - line.End(end).Z) * RopewayCable.MastAt / next.S;
+        double most = Math.Max(line.End(end).Z + (next.Z - line.End(end).Z) * RopewayCable.MastAt / next.S, HeightAt(line, end, RopewayCable.MastAt));
         for (double m = from + 0.5; m <= Math.Max(most, from + 0.5); m += 0.5)
         {
-            double clear = Least(m);
-            if (clear > station.Clear) (station.Mast, station.Clear) = (m, clear);
-            if (clear >= need) break;
+            double missing = Least(m);
+            if (missing > best) (station.Mast, station.Clear, best) = (m, under, missing);
+            if (missing >= 0) return;
+        }
+        double? mast = double.IsNaN(station.Mast) ? null : station.Mast;
+        for (double up = 0.1; up < 1.05; up += 0.1)
+        {
+            low += 0.1;
+            if (Least(mast) is var missing && missing <= best) break;   // it is missing further out, where the platform's height changes nothing
+            (station.Ground, station.Clear, best) = (station.Ground + 0.1, under, missing);
+            if (best >= 0) return;
         }
     }
 
