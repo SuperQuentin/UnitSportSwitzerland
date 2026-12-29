@@ -263,6 +263,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   One with nothing to compile starts with 3 GB free (`BUILD_DONE_MB`, #3422): one held the slot 292 s for 6 GB, then took 12 s.
 - **A running game build counts its compiler as used (#3433)**: the compiler is the shared server (VBCSCompiler), under nobody, so a build counted 36-210 MB
   of its 5000 and the rest was held back twice, taken by the server and promised to the build. `_guard_hold_mb <pid> compiler` adds the server.
+- **The compiler's server GC stays (measured Dec 29 2026)**: csc alone on the game's own arguments, 6 processors: 86-93 s and 4.4 GB as it is; workstation GC 127 s and
+  4.5 GB; not concurrent 155 s and 4.1 GB; with `GCConserveMemory=5` 120 s and 4.2 GB. The memory is what the game's code needs, not slack: no GC setting makes room for a second lane.
 - **Jobs that start together do not count the same free RAM (#3282, Dec 28 2026: 186 runs killed at the floor by 10:45)**: long runs, small jobs
   and builds start only when the free RAM also covers what those let in during the last 5 min (`GUARD_GROW_S`) said they need and do not
   use yet; "N of it for jobs that just started" in the log is that. A long run promises its `GUARD_NEED_MB` (4000): **say the real peak when

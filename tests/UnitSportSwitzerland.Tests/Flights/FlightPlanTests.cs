@@ -28,6 +28,20 @@ public class FlightPlanTests
     static FlightPack Of(string icao) => Shipped.Single(p => p.Airport.Icao == icao);
     public static TheoryData<string> Icaos => new() { "CYXU", "LSGG", "LSZH" };
 
+    [Theory]
+    [MemberData(nameof(Icaos))]
+    public void No_flight_has_a_longer_number_than_a_board_leaves_room_for(string icao)
+    {
+        // (#3403) one text an airline, and every passenger flight of the week fits in its airline's
+        var book = Book(Of(icao));
+        var room = book.LongestNumbers.ToDictionary(n => n[..n.IndexOf(' ')], n => n.Length);
+        var from = Utc(2026, 12, 14, 0, 0);
+        var flights = book.Between(from, from.AddDays(7)).Where(f => !f.Cargo).ToList();
+        Assert.NotEmpty(flights);
+        Assert.All(flights, f => Assert.InRange(f.Number.Length, 4, room[f.Number[..f.Number.IndexOf(' ')]]));
+        Assert.Equal(room.Values.Max(), flights.Max(f => f.Number.Length));
+    }
+
     // ---- the pack ----
 
     [Fact]
