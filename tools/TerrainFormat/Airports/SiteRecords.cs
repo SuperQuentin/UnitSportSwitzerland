@@ -353,6 +353,8 @@ public sealed class SiteCarPark : SiteRecord
     public int Layer { get; set; }
     /// <summary>For staff or permit holders, not passengers.</summary>
     public bool Private { get; set; }
+    /// <summary>The open house one drives into where it has several floors, found as the region is read (#3398); null where none is built.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SiteParkHouse? House { get; set; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<LandsideStopKind>))]

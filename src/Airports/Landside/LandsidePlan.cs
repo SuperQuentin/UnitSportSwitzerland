@@ -47,10 +47,10 @@ public sealed class LandsidePlan
     public required IReadOnlyList<AccessRoad> Roads { get; init; }
 
     /// <summary>
-    /// Whether one can park there (#3322): one floor on open ground, where the bays are (#3266). A parking house is a closed building in the
-    /// survey's data, without a way in for a car.
+    /// Whether one can park there (#3322): one floor on open ground, where the bays are (#3266), or a house of several that was
+    /// built with a way in (#3398). Any other parking house is a closed building in the survey's data.
     /// </summary>
-    public static bool CanPark(SiteCarPark p) => p is { Levels: 1, Layer: 0, Underground: false };
+    public static bool CanPark(SiteCarPark p) => p.House != null || p is { Levels: 1, Layer: 0, Underground: false };
 
     /// <summary>The passenger car parks of an airport, houses too, whether one can drive into them or not: the public streets lead to them.</summary>
     public static List<SiteCarPark> PublicParks(AirportSite site)

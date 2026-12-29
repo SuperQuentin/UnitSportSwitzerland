@@ -46,6 +46,9 @@ public sealed class StreetReach
         return k;
     }
 
+    /// <summary>Whether a street is of the net the public drives on; true for all where nothing is known.</summary>
+    public bool Public(AccessRoad road) => _public.Count == 0 || _roads.IndexOf(road) is >= 0 and var k && _public.Contains(Net(k));
+
     /// <summary>Whether the street nearest to a place is one that leads to the airport's front: however far for a station or a tram, that have their own track;
     /// a bus without a street stands inside, between the piers. True everywhere where no kerb or car park has a street: then nothing is known.</summary>
     public bool Leads(AccessPlaceKind kind, SitePoint p)
