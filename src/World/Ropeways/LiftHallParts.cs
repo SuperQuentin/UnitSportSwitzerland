@@ -80,7 +80,8 @@ public static class LiftHallParts
     {
         var (from, to, face, way) = hall.Of(wall, plan.Past);
         bool side = wall is LiftWall.Right or LiftWall.Left;
-        if (!side) (from, to) = (from + LiftHall.Thick, to - LiftHall.Thick);   // the side walls have the corners
+        if (!side) (from, to) = (from + Skin, to - Skin);   // the side walls' outer skin has the corners
+        float inner = side ? Skin : LiftHall.Thick - Skin;   // and the lining none
         float eave = hall.Ceiling + 0.35f;
         var mine = hall.Openings.Where(o => o.Wall == wall).ToList();
 
@@ -110,7 +111,7 @@ public static class LiftHallParts
         {
             foreach (var (low, high, surface, colour, along) in Skins(plan, hall))
                 Piece(a, b, Math.Max(y0, low), Math.Min(y1, high), 0, Skin, surface, colour, true, along);
-            Piece(a, b, Math.Max(y0, hall.Floor), Math.Min(y1, hall.Ceiling), Skin, LiftHall.Thick, LiftSurface.Painted, Lining, true, null, LiftRoom.Wall);
+            Piece(Math.Max(a, from + inner), Math.Min(b, to - inner), Math.Max(y0, hall.Floor), Math.Min(y1, hall.Ceiling), Skin, LiftHall.Thick, LiftSurface.Painted, Lining, true, null, LiftRoom.Wall);
         }
 
         foreach (var o in mine)
