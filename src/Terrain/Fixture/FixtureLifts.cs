@@ -111,7 +111,7 @@ public static class FixtureLifts
             Stations = kind.Middle ? [(float)((top - FootY) / 2)] : null,
             Ground0 = (float)Ground(x, FootY), Ground1 = (float)Ground(x, top), Closed0 = kind.Hall != null ? true : null,
             // over the end and the return side, which is left of the way up
-            Hall0 = kind.Hall is { } h ? [-3 - h.Width / 2, 8 - h.Depth, h.Width / 2 - 3, 8] : null,
+            Hall0 = kind.Hall is { } h ? [-3 - h.Width / 2, 9 - h.Depth, h.Width / 2 - 3, 9] : null,
         });
     }
 }

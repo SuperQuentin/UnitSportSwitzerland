@@ -31,7 +31,7 @@ public static class LiftHallParts
         Top(parts, plan, hall);
         foreach (var door in hall.Openings.Where(o => o.Kind == LiftOpens.Door)) Leaves(parts, plan, hall, door);
         foreach (var lamp in hall.Lamps)
-            Room(parts, LiftRoom.None, p => p.Box(lamp.Local(), new Vector3(LiftHall.LampWide, 0.08f, LiftHall.LampLong), LiftSurface.Lamp, new Color(1f, 0.93f, 0.8f), false));
+            Room(parts, LiftRoom.None, p => p.Box(At(lamp.Right, lamp.Up, lamp.Y), new Vector3(LiftHall.LampWide, 0.08f, LiftHall.LampLong), LiftSurface.Lamp, new Color(1f, 0.93f, 0.8f), false));
         Benches(parts, plan, hall);
         foreach (var door in hall.Doors.Where(d => d.Passage > 0)) Passage(parts, door, foot);
     }
@@ -74,8 +74,6 @@ public static class LiftHallParts
             _ => frame ? LiftFinish.Frame : LiftFinish.Metal,
         };
     }
-
-    private static Vector3 Local(this in LiftSpot s) => At(s.Right, s.Up, s.Y);
 
     /// <summary>Marks what is added as a face of the room.</summary>
     private static void Room(LiftParts parts, LiftRoom room, Action<LiftParts> add)
