@@ -165,6 +165,12 @@ no AI traffic.
   - The old stairs, wherever they were pushed, are cleared first. The stand fills at the next
     review, because a node of the same name must be gone before a new one is spawned. A wreck still
     lying there holds the name until housekeeping removes it.
+  - **Empty while its aircraft is about** (#3281): flown (`AirportStands._away`, who sits in it), or left elsewhere, where it keeps the
+    stand's name (`VehicleManager.Kept`). The object containers do not keep what has such a name (`IsStands`): they never let a vehicle go, so
+    there was one more each time. The usual clean-up takes it, 5 min after the last player went.
+  - One cleared as lonely with no player near the stand counts as never filled: it is there again for the next who comes.
+  - Also the first time after a start it looks for what stands there, and waits while the container of that ground still sleeps
+    (`ObjectContainers.Asleep`): a car left on an empty stand before a restart.
 - **Bug fixed on the way** (`VehicleBody` spawn): a server-placed aircraft was drawn facing north on
   every client. Its replicated `Tilt` stayed identity, because the dedicated server never flies it,
   and remote copies pose from `Tilt`. A flyer now starts with `Tilt` = its yaw.
@@ -189,6 +195,7 @@ no AI traffic.
   - the player sent 1.5 km away: refilled, its stairs docked again, two in all (not doubled).
 - `tools/airportnetcheck.sh` (net): the same as a client of a dedicated server
   (`--standrespawn 4`). The client's copies dock their stairs to the server-placed A320s.
+- `tools/standaircraftnetcheck.sh` (net, #3281): with object containers: one aircraft taken, left elsewhere, a lorry on its stand, the server restarted.
 - `shots` windowed (`--airportcheck shots --style cartoon --chunks <real tiles> --airports <file>
   --at E,N`) writes `test_output/airports/apron|an124|freighter|runway-<style>.png`.
 

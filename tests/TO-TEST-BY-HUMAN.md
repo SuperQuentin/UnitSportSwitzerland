@@ -2690,6 +2690,7 @@ Two players on a server:
 At Zurich, once a map with its airport is at hand:
 - [ ] Follow only the signs from the street past Terminal 2's security to a gate E by the cabin, and the row of cabins at Dock A → no moment where you do not know where to go, every board is read whole
 - [ ] The people in the cabin half way, and in the Airside Center's shops → how much it shows that those in the cabin are other people from there on; some go back to the cabin
+- [ ] Terminal 1's fifth cabin, to the small hall with four shops ([#3338](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3338)) → it takes you there and back; on a summer morning a handful of passengers are in it, neither empty nor crowded
 - [ ] The ramp on its sloping apron (Geneva's south too) → wheels on the ground, nothing floating
 
 At London (YXU), once a map with its airport is at hand:
