@@ -12,8 +12,8 @@ namespace UnitSport.World.Ropeways;
 /// </summary>
 public static class LiftStationParts
 {
-    /// <summary>The steepest a way up to the platform is, metres along for one up.</summary>
-    private const float Slope = 5f;
+    /// <summary>One falls further than this from an edge with a railing, m.</summary>
+    private const float Fall = 0.5f;
     /// <summary>How far under the ground a foot goes, m: the terrain drawn is not the one asked to the centimetre.</summary>
     private const float Under = 0.6f;
 
@@ -22,12 +22,13 @@ public static class LiftStationParts
     public static List<LiftPart> Build(LiftStationPlan plan, Func<float, float, float> ground, bool covered = false)
     {
         var parts = new LiftParts();
-        Platform(parts, plan, ground);
+        var walks = plan.Walks(ground);
+        if (plan.Graded) Platform(parts, plan, walks, ground);
         if (plan.Line.Shuttle) Portal(parts, plan, ground, covered);
         else if (plan.Line.Kind is RopewayKind.TBar or RopewayKind.RopeTow) Mast(parts, plan, ground);
         else Drive(parts, plan, ground);
         Booth(parts, plan, ground);
-        if (plan.Queue is { } queue) Rails(parts, plan, queue, ground);
+        if (plan.Queue is { } queue && plan.Lane == null && walks[0].Leads) Rails(parts, plan, queue, walks[0]);
         return parts.All;
     }
 
@@ -52,13 +53,12 @@ public static class LiftStationParts
 
     // ---- the platform --------------------------------------------------------------------------
 
-    private static void Platform(LiftParts parts, LiftStationPlan plan, Func<float, float, float> ground)
+    private static void Platform(LiftParts parts, LiftStationPlan plan, List<LiftWalk> walks, Func<float, float, float> ground)
     {
         var b = plan.Bounds;
         const float lift = 0.03f;   // over ground as high as the platform, which would flicker through it
         bool island = plan.Line.Shuttle && plan.Line.Island;
-        int away = plan.Line.Only == 1 ? -1 : 1;   // which side the ways of a cable car boarded on one track alone lead to
-        bool aside = plan.Line.Shuttle && plan.Line.Only != null;
+        bool aside = plan.Line.Served(plan.Top) != null;   // people on one track's outer side alone
         if (aside && plan.Lane is { } strip)
         {
             Slab(parts, strip, lift, ground);
@@ -81,24 +81,16 @@ public static class LiftStationParts
         }
         else Slab(parts, b, plan.Floor + lift, ground);
 
-        // ways on and off: where the queue ends, where people leave
+        // the ways off it: none over a drop, where the railing goes on
         float top = plan.Lane == null ? plan.Floor + lift : plan.Floor;
         var ways = new List<LiftRect>();
-        void WayDown(float right, float up, float dRight, float dUp, float width, float atLeast = 1.5f)
+        foreach (var walk in walks)
         {
-            float drop = Fall(ground, right, up, dRight, dUp, top, atLeast, out float length);
-            parts.Ramp(At(right, up, top), At(dRight, dUp, 0), width, drop, length, LiftSurface.Concrete, LiftParts.Concrete);
-            ways.Add(LiftRect.Between(right - Math.Abs(dUp) * width / 2, up - Math.Abs(dRight) * width / 2, right + Math.Abs(dUp) * width / 2, up + Math.Abs(dRight) * width / 2).Grown(0.05f));
+            if (!walk.Leads) continue;
+            Deck(parts, plan, walk, ground);
+            LiftSpot one = walk.At(0, -walk.Width / 2), other = walk.At(0, walk.Width / 2);
+            ways.Add(LiftRect.Between(one.Right, one.Up, other.Right, other.Up).Grown(0.05f));
         }
-        if (plan.Queue is { } queue)
-        {
-            if (aside) WayDown(queue.Head.Right, queue.Head.Up, away, 0, queue.Width);
-            else if (plan.Lane != null) WayDown(queue.Head.Right, queue.Head.Up, 0, plan.Past, queue.Width + (island ? 0 : 0.4f));
-            else WayDown(b.Right1, queue.Head.Up, 1, 0, queue.Width + 0.4f);
-        }
-        if (plan.Exit is { } exit) WayDown(exit.Start.Right, b.Up1, 0, 1, Math.Min(exit.Width, 2 * Math.Min(b.Right1 - exit.Start.Right, exit.Start.Right - b.Right0)), exit.Length);
-        else if (aside && plan.WayOut is { } side) WayDown(plan.Queue!.Head.Right, side.Up, away, 0, 1.6f);
-        else if (plan.WayOut is { } way) WayDown(way.Right, plan.Past > 0 ? b.Up1 : b.Up0, 0, plan.Past, island ? 1.6f : 2.4f);
 
         // a railing wherever one would fall further than a step down; the carriers' side stays open
         Railing(parts, plan, ground, ways, top, b.Right0, b.Up0, b.Right0, b.Up1);
@@ -107,12 +99,67 @@ public static class LiftStationParts
         Railing(parts, plan, ground, ways, top, b.Right0, b.Up1, b.Right1, b.Up1);
     }
 
-    /// <summary>How far down and along a way from an edge meets the ground at the slope of a ramp, or at the ramp's longest.</summary>
-    private static float Fall(Func<float, float, float> ground, float right, float up, float dRight, float dUp, float top, float atLeast, out float length)
+    /// <summary>
+    /// A way's deck where it is above the ground: its top in one piece as far as its slope is one, under it a retaining wall down into the
+    /// ground metre by metre, steps where it is steep, and a railing where one would fall.
+    /// </summary>
+    private static void Deck(LiftParts parts, LiftStationPlan plan, LiftWalk walk, Func<float, float, float> ground)
     {
-        for (length = atLeast; length < 16; length += 0.5f)
-            if (top - ground(right + dRight * length, up + dUp * length) <= length / Slope) break;
-        return Math.Max(0.15f, top - ground(right + dRight * length, up + dUp * length) + 0.05f);
+        var places = walk.Places;
+        var along = new Vector3(walk.Start.FaceRight, 0, -walk.Start.FaceUp);
+        const float over = 0.02f;   // over the ground it comes down to
+        for (int i = 0; i < walk.Decked.Count; i++)
+        {
+            if (!walk.Decked[i]) continue;
+            int k = i + 1;
+            float slope = places[i].Y - places[k].Y;
+            while (k < walk.Decked.Count && walk.Decked[k] && Math.Abs(places[k].Y - places[k + 1].Y - slope) < 0.005f) k++;
+            float drop = places[i].Y - places[k].Y, length = places[k].S - places[i].S;
+            var from = walk.At(places[i].S);
+            var to = walk.At(places[k].S);
+            Vector3 a = At(from.Right, from.Up, places[i].Y + over), b = At(to.Right, to.Up, places[k].Y + over);
+            bool steps = slope > (LiftWalk.Steep + LiftWalk.Snow) / 2;
+            if (steps)
+            {
+                // steps to see, a slope to walk on
+                int n = Math.Max(1, (int)MathF.Ceiling(drop / 0.17f));
+                parts.All.Add(new LiftPart(LiftShape.Ramp, new Transform3D(new Basis(Vector3.Up.Cross(along), Vector3.Up, along), (a + b) / 2), new Vector3(walk.Width, drop, length), LiftSurface.None, default, true));
+                for (int step = 0; step < n; step++)
+                {
+                    LiftSpot p = walk.At(places[i].S + length * step / n, -walk.Width / 2), q = walk.At(places[i].S + length * (step + 1) / n, walk.Width / 2);
+                    parts.Between(At(p.Right, p.Up, b.Y - 0.05f), At(q.Right, q.Up, a.Y - drop * (step + 1) / n), LiftSurface.Concrete, LiftParts.Concrete, false);
+                }
+            }
+            else if (drop > 0.01f) parts.Ramp(a, along, walk.Width, drop, length, LiftSurface.Concrete, LiftParts.Concrete);
+            else if (drop < -0.01f) parts.Ramp(b, -along, walk.Width, -drop, length, LiftSurface.Concrete, LiftParts.Concrete);
+            // its wall, as deep as the ground beside it goes
+            for (int m = i; m < k; m++)
+            {
+                LiftSpot p = walk.At(places[m].S, -walk.Width / 2), q = walk.At(places[m + 1].S, walk.Width / 2);
+                float foot = Math.Min(places[m].Low, places[m + 1].Low) - Under;
+                parts.Between(At(p.Right, p.Up, foot), At(q.Right, q.Up, Math.Max(foot + 0.1f, Math.Min(a.Y, b.Y))), LiftSurface.Concrete, LiftParts.Concrete);
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    LiftSpot e = walk.At(places[m].S, s * (walk.Width / 2 - 0.06f)), f = walk.At(places[m + 1].S, s * (walk.Width / 2 - 0.06f)), beside = walk.At(places[m].S + 0.5f, s * (walk.Width / 2 + 0.7f));
+                    if ((places[m].Y + places[m + 1].Y) / 2 - ground(beside.Right, beside.Up) < Fall || Swept(plan, LiftRect.Between(e.Right, e.Up, f.Right, f.Up).Grown(0.1f))) continue;
+                    // (over the platform's own edge the way has not begun)
+                    if (plan.Bounds.Contains(beside.Right, beside.Up)) continue;
+                    Rail(parts, At(e.Right, e.Up, places[m].Y + over), At(f.Right, f.Up, places[m + 1].Y + over));
+                }
+            }
+            i = k - 1;
+        }
+    }
+
+    /// <summary>A length of railing between two feet: posts, two bars, and one thin wall for bodies, for a bar between two posts stops nobody.</summary>
+    private static void Rail(LiftParts parts, Vector3 a, Vector3 b, float height = 1.1f)
+    {
+        parts.Post(a, height, 0.03f, LiftSurface.Galvanised, LiftParts.Steel, false);
+        parts.Post(b, height, 0.03f, LiftSurface.Galvanised, LiftParts.Steel, false);
+        parts.Bar(a + Vector3.Up * height, b + Vector3.Up * height, 0.03f, LiftSurface.Galvanised, LiftParts.Steel);
+        parts.Bar(a + Vector3.Up * height * 0.55f, b + Vector3.Up * height * 0.55f, 0.02f, LiftSurface.Galvanised, LiftParts.Steel);
+        var size = (b - a).Abs() + new Vector3(0, height, 0);
+        parts.All.Add(new LiftPart(LiftShape.Box, new Transform3D(Basis.Identity, (a + b) / 2 + Vector3.Up * height / 2), size with { X = Math.Max(size.X, 0.06f), Z = Math.Max(size.Z, 0.06f) }, LiftSurface.None, default, true));
     }
 
     private static void Railing(LiftParts parts, LiftStationPlan plan, Func<float, float, float> ground, List<LiftRect> ways, float top,
@@ -127,18 +174,11 @@ public static class LiftStationParts
         {
             float ra = right0 + dr * i, ua = up0 + du * i, rb = ra + dr, ub = ua + du, rm = (ra + rb) / 2, um = (ua + ub) / 2;
             float outR = side ? -inward : 0, outU = side ? 0 : -inward;
-            if (top - ground(rm + outR * 0.8f, um + outU * 0.8f) < 0.6f) continue;
+            if (top - ground(rm + outR * 0.8f, um + outU * 0.8f) < Fall) continue;
             var span = LiftRect.Between(ra, ua, rb, ub).Grown(0.02f);
             if (ways.Exists(w => w.Overlaps(span)) || Swept(plan, span.Grown(0.1f)) || plan.Booth.Area.Overlaps(span)) continue;
             float r = side ? inward * 0.06f : 0, u = side ? 0 : inward * 0.06f;
-            Vector3 a = At(ra + r, ua + u, top), b = At(rb + r, ub + u, top);
-            parts.Post(a, 1.1f, 0.03f, LiftSurface.Galvanised, LiftParts.Steel, false);
-            parts.Post(b, 1.1f, 0.03f, LiftSurface.Galvanised, LiftParts.Steel, false);
-            parts.Bar(a + Vector3.Up * 1.1f, b + Vector3.Up * 1.1f, 0.03f, LiftSurface.Galvanised, LiftParts.Steel);
-            parts.Bar(a + Vector3.Up * 0.6f, b + Vector3.Up * 0.6f, 0.02f, LiftSurface.Galvanised, LiftParts.Steel);
-            // one thin wall for bodies: a rail between two posts stops nobody by itself
-            var mid = (a + b) / 2 + Vector3.Up * 0.55f;
-            parts.All.Add(new LiftPart(LiftShape.Box, new Transform3D(Basis.Identity, mid), new Vector3(side ? 0.06f : Math.Abs(dr), 1.1f, side ? Math.Abs(du) : 0.06f), LiftSurface.None, default, true));
+            Rail(parts, At(ra + r, ua + u, top), At(rb + r, ub + u, top));
         }
     }
 
@@ -297,13 +337,14 @@ public static class LiftStationParts
     {
         var booth = plan.Booth;
         var a = booth.Area;
-        float floor = 0.06f, top = booth.Height, wall = 0.1f;
+        float floor = plan.BoothFloor(ground), top = floor + booth.Height, wall = 0.1f;
         Slab(parts, a.Grown(0.05f), floor, ground);
         // which wall the door is in: the one its spot stands before
         var (cr, cu) = a.Centre;
         float dr = booth.Door.Right - cr, du = booth.Door.Up - cu;
         bool across = Math.Abs(dr) > Math.Abs(du);
-        const float door = 0.95f, sill = 1.0f, head = 2.1f;
+        const float door = 0.95f;
+        float sill = floor + 0.95f, head = floor + 2.05f;
         foreach (var (r0, u0, r1, u1, isDoor) in new[]
         {
             (a.Right0, a.Up0, a.Right0 + wall, a.Up1, across && dr < 0), (a.Right1 - wall, a.Up0, a.Right1, a.Up1, across && dr > 0),
@@ -337,22 +378,18 @@ public static class LiftStationParts
         parts.Box(At(cr + fr * deep, cu + fu * deep, floor + 0.44f), Math.Abs(fr) > 0.5f ? new Vector3(0.5f, 0.86f, a.Depth - 0.5f) : new Vector3(a.Width - 0.5f, 0.86f, 0.5f), LiftSurface.Painted, LiftParts.Dark);
     }
 
-    /// <summary>The two rails along the queue, standing on the ground or the platform.</summary>
-    private static void Rails(LiftParts parts, LiftStationPlan plan, LiftQueue queue, Func<float, float, float> ground)
+    /// <summary>The two rails along the queue, standing on the ground or its deck (a cabin station's has the deck's railing alone).</summary>
+    private static void Rails(LiftParts parts, LiftStationPlan plan, LiftQueue queue, LiftWalk walk)
     {
-        // a cabin station's queue runs down the way up to its platform and out over the ground: no rail along the ramp
-        if (plan.Lane != null) return;
-        float y = plan.Floor + 0.03f, side = queue.Width / 2 + 0.12f;
+        float side = queue.Width / 2 + 0.12f, end = walk.Lane - 0.6f;
+        int n = Math.Max(1, (int)Math.Round((end - 0.2f) / 1.5f));
         foreach (float across in new[] { -side, side })
-        {
-            LiftSpot a = queue.Back(0.2f, across), b = queue.Back(queue.Length - 0.6f, across);
-            Vector3 from = At(a.Right, a.Up, y), to = At(b.Right, b.Up, y);
-            int n = Math.Max(1, (int)Math.Round((to - from).Length() / 2f));
-            for (int i = 0; i <= n; i++) parts.Post(from.Lerp(to, i / (float)n), 1f, 0.03f, LiftSurface.Galvanised, LiftParts.Steel, false);
-            parts.Bar(from + Vector3.Up, to + Vector3.Up, 0.03f, LiftSurface.Galvanised, LiftParts.Steel);
-            parts.Bar(from + Vector3.Up * 0.5f, to + Vector3.Up * 0.5f, 0.02f, LiftSurface.Galvanised, LiftParts.Steel);
-            var size = (to - from).Abs() + new Vector3(0.05f, 1f, 0.05f);
-            parts.All.Add(new LiftPart(LiftShape.Box, new Transform3D(Basis.Identity, (from + to) / 2 + Vector3.Up * 0.5f), size, LiftSurface.None, default, true));
-        }
+            for (int i = 0; i < n; i++)
+            {
+                float s0 = 0.2f + (end - 0.2f) * i / n, s1 = 0.2f + (end - 0.2f) * (i + 1) / n;
+                LiftSpot a = walk.At(s0, across), b = walk.At(s1, across);
+                if (Swept(plan, LiftRect.Between(a.Right, a.Up, b.Right, b.Up).Grown(0.04f)) || plan.Booth.Area.Overlaps(LiftRect.Between(a.Right, a.Up, b.Right, b.Up).Grown(0.04f))) continue;
+                Rail(parts, At(a.Right, a.Up, walk.Height(s0)), At(b.Right, b.Up, walk.Height(s1)), 1f);
+            }
     }
 }
