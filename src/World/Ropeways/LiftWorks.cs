@@ -263,6 +263,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         }
         if (LiftMesh.Build(parts.Where(Thin)) is { } thin)
             node.AddChild(new MeshInstance3D { Name = "Detail", Mesh = thin, MaterialOverride = material, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        ZoomRanges.TrackTree(node);   // a zoomed view sees them further
     }
 
     // ---- the cables -----------------------------------------------------------------------------
