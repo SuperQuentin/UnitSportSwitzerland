@@ -445,6 +445,91 @@ public static class StandRules
     /// <summary>How far a mapped bridge's cab may be from the line its stand's aircraft stands on, m.</summary>
     private const double CabReach = 45;
 
+    /// <summary>The bridges somebody drew, each from the wall to its cab.</summary>
+    private static IEnumerable<(AirportFeature Feature, List<SitePoint> Line)> MappedBridges(IEnumerable<AirportFeature> features, IReadOnlyList<SiteTerminal> terminals)
+    {
+        if (terminals.Count == 0) yield break;
+        double Wall(SitePoint p) => terminals.Min(t => SiteGeometry.Contains(t.Outline, p) ? 0 : SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance);
+        foreach (var f in features.Where(f => f.Is("aeroway", "jet_bridge") && f.Points.Count >= 2 && !f.Closed).OrderBy(f => f.Source, StringComparer.Ordinal))
+            yield return (f, Wall(f.Points[0]) <= Wall(f.Points[^1]) ? f.Points.ToList() : f.Points.AsEnumerable().Reverse().ToList());
+    }
+
+    /// <summary>
+    /// A cab from this far to the left of a stand's line is at the aircraft's door, m: nearer it is drawn across the nose, farther it waits.
+    /// At the door it says where the nose wheel stops, if that is this much short of the painted line's end (a few metres are the drawing's, and the bridge goes them).
+    /// </summary>
+    private const double CabFrom = 1, CabTo = 10, StopFrom = 6, StopTo = 25;
+
+    /// <summary>
+    /// Where a mapped bridge shows how the aircraft of its stand stands (#3346). The front door is on the left, level with the nose wheel to a
+    /// metre or two. So a line painted on toward the wall ends at a cab that is at the door; and a line between two taxiways, whose nose end nothing
+    /// tells (<see cref="NoseLast"/>), is rolled along with the cab to the left and stopped at beside it, though the bridge waits.
+    /// </summary>
+    /// <param name="drawn">A stand's whole line as it is mapped.</param>
+    /// <returns>The terminal each stand with a bridge is boarded from.</returns>
+    public static Dictionary<SiteStand, SiteTerminal> StopAtBridges(IEnumerable<AirportFeature> features, IReadOnlyList<SiteTerminal> terminals, Dictionary<SiteStand, List<SitePoint>> leadIns,
+        IReadOnlyDictionary<SiteStand, IReadOnlyList<SitePoint>> drawn)
+    {
+        var cabs = new Dictionary<SiteStand, List<(SitePoint Cab, double Facing, SiteTerminal At)>>();
+        foreach (var (f, line) in MappedBridges(features, terminals))
+        {
+            string number = NumberOf(f.Tag("ref"));
+            var stand = drawn.Select(d => (Stand: d.Key, Off: SiteGeometry.NearestOnLine(d.Value, line[^1]).Distance)).Where(s => s.Off < CabReach)
+                .OrderBy(s => number.Length > 0 && NumberOf(s.Stand.Ref) == number ? 0 : 1).ThenBy(s => s.Off).ThenBy(s => s.Stand.Source, StringComparer.Ordinal).Select(s => s.Stand).FirstOrDefault();
+            if (stand == null) continue;
+            var home = terminals.MinBy(t => SiteGeometry.Contains(t.Outline, line[0]) ? 0 : SiteGeometry.NearestOnRing(t.Outline.Outer, line[0]).Distance)!;
+            if (!cabs.TryGetValue(stand, out var its)) cabs[stand] = its = [];
+            its.Add((line[^1], line[^2].HeadingTo(line[^1]), home));
+        }
+        foreach (var (s, its) in cabs)
+        {
+            var (cab, facing, _) = its.MinBy(c => SiteGeometry.NearestOnLine(drawn[s], c.Cab).Distance);
+            var way = leadIns[s];
+            if (s.IsInferred(nameof(SiteStand.Heading)))
+            {
+                way = drawn[s].ToList();
+                double Turned(List<SitePoint> l)
+                {
+                    var to = UpTo(l, cab);
+                    if (to.Count < 2) return 360;
+                    // at the door the cab faces the aircraft's side; one that waits is only on that side
+                    double ahead = HeadingAtEnd(to);
+                    return SiteGeometry.AngleBetween(ahead + 90, to[^1].DistanceTo(cab) < CabTo ? facing : cab.HeadingTo(to[^1]));
+                }
+                var back = way.AsEnumerable().Reverse().ToList();
+                if (Turned(back) < Turned(way)) way = back;
+                if (Turned(way) > 60) continue;
+                way = UpTo(way, cab);
+            }
+            else
+            {
+                var to = UpTo(way, cab);
+                var d = cab - to[^1];
+                double left = -SiteGeometry.Dot(d, SitePoint.Dir(s.Heading + 90)), off = to[^1].DistanceTo(way[^1]);
+                if (to.Count < 2 || left is < CabFrom or > CabTo || off is < StopFrom or > StopTo) continue;
+                way = to;
+            }
+            if (SiteGeometry.Length(way) < AirportPlanner.MinLeadIn) continue;
+            leadIns[s] = way;
+            s.At = way[^1];
+            s.Heading = HeadingAtEnd(way);
+        }
+        return cabs.ToDictionary(c => c.Key, c => c.Value[0].At);
+
+        // a line up to where it passes a point
+        static List<SitePoint> UpTo(List<SitePoint> line, SitePoint p)
+        {
+            int best = 0;
+            var at = line[0];
+            double near = double.MaxValue;
+            for (int i = 1; i < line.Count; i++)
+                if (SiteGeometry.Project(p, line[i - 1], line[i]).At is var q && q.DistanceTo(p) is var d && d < near) (near, best, at) = (d, i, q);
+            var to = line.Take(best).ToList();
+            if (to.Count == 0 || to[^1].DistanceTo(at) > 0.01) to.Add(at);
+            return to;
+        }
+    }
+
     /// <summary>A big airport's terminal boards its contact stands by bridge even where nobody drew them: from this many stands of code C up.</summary>
     public const int BridgesFrom = 8;
 
@@ -452,11 +537,8 @@ public static class StandRules
         IReadOnlyList<SiteGate> gates)
     {
         var bridges = new List<SiteJetBridge>();
-        foreach (var f in features.Where(f => f.Is("aeroway", "jet_bridge") && f.Points.Count >= 2 && !f.Closed).OrderBy(f => f.Source, StringComparer.Ordinal))
+        foreach (var (f, line) in MappedBridges(features, terminals))
         {
-            if (terminals.Count == 0) break;
-            double Wall(SitePoint p) => terminals.Min(t => SiteGeometry.Contains(t.Outline, p) ? 0 : SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance);
-            var line = Wall(f.Points[0]) <= Wall(f.Points[^1]) ? f.Points.ToList() : f.Points.AsEnumerable().Reverse().ToList();
             // the aircraft stands behind its nose wheel: its door is within the first 20 m of the body
             double Off(SiteStand s) => SiteGeometry.Project(line[^1], s.At, s.At + SitePoint.Dir(s.Heading + 180) * 20).At.DistanceTo(line[^1]);
             string number = NumberOf(f.Tag("ref"));
