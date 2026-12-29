@@ -12,7 +12,8 @@ public partial class FootPlayer
     /// <summary>A ski lift's bottom station in reach (#912): "Take" it, its shed outlined.</summary>
     public Interaction? LiftStationInteraction() =>
         LiftInReach() is { } station
-            ? new($"Take {UnitSport.World.Ropeways.RopewayService.Called(station)}",
+            ? new(UnitSport.World.Ropeways.RopewayService.IsOpen(station)
+                    ? $"Take {UnitSport.World.Ropeways.RopewayService.Called(station)}" : "This lift is closed",
                 Outline.Of(UnitSport.World.Ropeways.RopewayLayer.Instance?.BottomStation(station.Key)), InBar: true)
             : null;
 
