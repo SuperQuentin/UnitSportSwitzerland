@@ -153,6 +153,20 @@ public sealed class RopewayLine
             len < 1e-4f ? 0f : (float)(de / len), len < 1e-4f ? 1f : (float)(dn / len));
     }
 
+    /// <summary>Whether the line, or its return side, comes this near an LV95 place, m, flat.</summary>
+    public bool PassesWithin(double e, double n, double reach)
+    {
+        reach += Side;
+        for (int i = 1; i < E.Length; i++)
+        {
+            double de = E[i] - E[i - 1], dn = N[i] - N[i - 1], span = de * de + dn * dn;
+            double t = span < 1e-6 ? 0 : Math.Clamp(((e - E[i - 1]) * de + (n - N[i - 1]) * dn) / span, 0, 1);
+            double x = E[i - 1] + de * t - e, y = N[i - 1] + dn * t - n;
+            if (x * x + y * y < reach * reach) return true;
+        }
+        return false;
+    }
+
     /// <summary>Over how far past the platform a station's rail bends to the cable's slope, m.</summary>
     private const float RailBend = 20f;
 

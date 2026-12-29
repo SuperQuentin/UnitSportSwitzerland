@@ -1,0 +1,99 @@
+using System.Linq;
+using Godot;
+using UnitSport.Avatar;
+using UnitSport.Terrain;
+using UnitSport.World.Ropeways;
+
+namespace UnitSport.Tests;
+
+/// <summary>The cabins one walks into (#2341): room to stand, a way in from the platform, and time to use it.</summary>
+public class CabinShapeTests
+{
+    /// <summary>A walker aboard and one at the door, half as wide as this (PlayerDecks' and FootPlayer's), and how tall.</summary>
+    private const float Aboard = 0.2f, Walker = 0.32f, Tall = 1.8f;
+
+    private static RopewayLine Line(RopewayKind kind, int seats = 0)
+    {
+        var line = new RopewayLine(kind, [0, 0], [0, 1500], [1000, 1500]);
+        if (seats > 0) line.Apply(new RopewayInfo(0, 0, 0, 1500, kind == RopewayKind.CableCar ? "cable_car" : "gondola", 0, seats, null, ""));
+        return line;
+    }
+
+    /// <summary>Whether somebody standing here would be in something solid, with the door open or shut.</summary>
+    private static bool Blocked(VehicleDeck deck, float x, float z, float half, bool open) => deck.Boxes.Any(b =>
+        (b.Part == DeckPart.Solid || b.Part == (open ? DeckPart.DoorStep : DeckPart.DoorShut))
+        && Mathf.Abs(x - b.Centre.X) < b.Size.X / 2 + half && Mathf.Abs(z - b.Centre.Z) < b.Size.Z / 2 + half
+        && b.Centre.Y + b.Size.Y / 2 > 0.02f && b.Centre.Y - b.Size.Y / 2 < Tall);
+
+    private static bool Floored(VehicleDeck deck, float x, float z) => deck.Boxes.Any(b => b.Part is DeckPart.Solid or DeckPart.DoorStep
+        && Mathf.Abs(x - b.Centre.X) <= b.Size.X / 2 && Mathf.Abs(z - b.Centre.Z) <= b.Size.Z / 2 && Mathf.Abs(b.Centre.Y + b.Size.Y / 2) < 0.001f);
+
+    [Theory]
+    [InlineData(RopewayKind.Gondola, 4, 0)]
+    [InlineData(RopewayKind.Gondola, 8, 0)]
+    [InlineData(RopewayKind.Gondola, 15, 0)]
+    [InlineData(RopewayKind.CableCar, 60, 0)]
+    [InlineData(RopewayKind.CableCar, 60, 1)]
+    public void One_walks_in_from_the_platform_through_the_open_door_only(RopewayKind kind, int seats, int carrier)
+    {
+        var shape = CabinShape.Of(Line(kind, seats), carrier);
+        var deck = shape.Deck();
+        float edge = shape.HalfWidth + CabinShape.Gap;
+        for (float x = 0; x <= edge + CabinShape.Sill; x += 0.02f)
+        {
+            // on the way one is as wide as a walker up to the sill, and thinner aboard
+            float half = x > shape.HalfWidth ? Walker : Aboard;
+            Assert.False(Blocked(deck, x * shape.DoorSide, 0, half, open: true), $"in the way at {x:0.00} m");
+            Assert.True(Floored(deck, x * shape.DoorSide, 0), $"no floor at {x:0.00} m");
+        }
+        Assert.True(Blocked(deck, (shape.HalfWidth - 0.03f) * shape.DoorSide, 0, Aboard, open: false));
+        Assert.True(Blocked(deck, -(shape.HalfWidth - 0.03f) * shape.DoorSide, 0, Aboard, open: true));
+        Assert.True(2 * shape.DoorHalf > 2 * Walker + 0.1f);
+    }
+
+    [Fact]
+    public void A_cable_cars_doors_are_on_the_outside_of_its_two_tracks()
+    {
+        var line = Line(RopewayKind.CableCar);
+        Assert.Equal(1, CabinShape.Of(line, 0).DoorSide);
+        Assert.Equal(-1, CabinShape.Of(line, 1).DoorSide);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(15)]
+    public void Gondolas_do_not_touch_in_the_station(int seats)
+    {
+        var line = Line(RopewayKind.Gondola, seats);
+        double apart = line.Profile.StationSpeed * line.Profile.Interval;
+        Assert.True(2 * CabinShape.Of(line, 0).HalfLength < apart, $"{apart:0.0} m apart");
+    }
+
+    [Theory]
+    [InlineData(RopewayKind.Gondola, 12)]
+    [InlineData(RopewayKind.CableCar, 15)]
+    public void The_doors_stay_open_long_enough_to_walk_in(RopewayKind kind, double least)
+    {
+        var line = Line(kind);
+        var p = line.Profile;
+        double open = 0, longest = 0;
+        for (double t = 0; t < 2 * p.Period; t += 0.1)
+        {
+            bool may = RopewayMotion.Doors(line, 0, t) > CabinShape.Passable;
+            if (may) Assert.True(RopewayMotion.Speed(line, 0, t) < 0.6, "the doors are open while it goes fast");
+            open = may ? open + 0.1 : 0;
+            longest = Math.Max(longest, open);
+        }
+        Assert.True(longest > least, $"{longest:0} s");
+    }
+
+    [Fact]
+    public void A_place_beside_the_line_is_within_its_reach_and_one_far_off_is_not()
+    {
+        var line = Line(RopewayKind.Gondola);
+        Assert.True(line.PassesWithin(40, 700, 50));
+        Assert.False(line.PassesWithin(400, 700, 50));
+        Assert.False(line.PassesWithin(0, -200, 50));
+    }
+}

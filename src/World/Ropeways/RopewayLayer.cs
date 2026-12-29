@@ -217,9 +217,16 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         var line = d.Line;
         var main = d.Main.Multimesh;
         int count = main.InstanceCount;
+        var cabins = line.Cabin && d.Near ? LiftCabins.Instance : null;
         for (int i = 0; i < count; i++)
         {
             var (e, n, alt, de, dn, up) = RopewayMotion.Place(line, i, time);
+            // near by it is a cabin one walks into, drawn by itself (#2341)
+            if (cabins != null && cabins.Has(line.Id, i))
+            {
+                main.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.Zero), origin.ToWorld(e, n, alt)));
+                continue;
+            }
             var at = origin.ToWorld(e, n, alt);
             var basis = new Basis(Vector3.Up, Mathf.Atan2(-de, dn)).Scaled(d.Scale);
             if (d.Bar is { } barNode)

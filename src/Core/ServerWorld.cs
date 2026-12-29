@@ -387,7 +387,11 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // the ski slopes' weather and the wear real skiers put on them (#887)
         if (Systems.On(Systems.Snow)) _snow = World.Snow.SnowService.Create(this, Ground!);
         // the ski lifts (#912): the same lines, for bots that ride them
-        if (Systems.On(Systems.Lifts)) _lifts = World.Ropeways.RopewayService.Create(this, () => source, Ground!);
+        if (Systems.On(Systems.Lifts))
+        {
+            _lifts = World.Ropeways.RopewayService.Create(this, () => source, Ground!);
+            AddChild(new World.Ropeways.LiftCabins(_lifts, Ground!, draw: false));
+        }
         // the fun world's coaster (#2585): the same trains on the same clock, for the bots that ride them, and what it stands on
         if (Systems.On(Systems.Coasters) && Systems.FixtureCourse == "fun") AddChild(World.Coasters.CoasterRide.InFunWorld(origin, draw: false));
         // the UFO sightings (#863): planned here, played back by every peer from the shared clock

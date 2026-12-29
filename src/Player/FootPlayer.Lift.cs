@@ -40,7 +40,8 @@ public partial class FootPlayer
     {
         if (_lift != null || Carrier != null || RidingWith != 0 || !IsOnFloor()) return null;
         if (_ride != null && _ride is not SnowRide) return null;
-        return RopewayService.Instance?.StationNear(GlobalPosition);
+        // (a gondola or a cable car is walked into, #2341: LiftCabins)
+        return RopewayService.Instance?.StationNear(GlobalPosition) is { Cabin: false } line ? line : null;
     }
 
     /// <summary>Interact at a station boards; on a drag lift lets go. True when it did something.</summary>
