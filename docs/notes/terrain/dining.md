@@ -16,7 +16,7 @@ What is inside the ~28,000 dining venues OSM knows (`entertainment-venues`). Res
   round `TryApartments`; the garage ramp plan is the same either way). Hall venues (bowling, cinema,
   arcade) keep their plans; a restaurant in one is not drawn. A building holding a venue is no bank
   (the dice that make banks up skip it), and a shop building whose shops all became restaurants loses
-  its promised shop counter.
+  its promised shop counter. A house drawn by its owner or by hand (`net/house-layouts`) keeps its rooms: no venue takes one (#3269).
 - **Kinds** (`DiningRoomOf`, from the type, then the cuisine and the name: many pizzerias are tagged
   only by their name): `Gaststube` (restaurant), `Pizzeria`, `CafeRoom`, `FastFoodRoom`, `KebabRoom`,
   `BarRoom`, `PubRoom` (pubs and beer gardens), `ClubRoom`. Each its palette (a Beiz's dark parquet and

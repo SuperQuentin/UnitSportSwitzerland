@@ -40,9 +40,11 @@ public static class ForecourtLeaves
     public static ForecourtShape ShapeOf(AirportSite site, SiteForecourt court) => Of(site, court).Shape;
 
     /// <summary>The forecourts near a leaf, of the airports whose terminals stand.</summary>
-    private static IEnumerable<(AirportSite Site, SiteForecourt Court, ForecourtShape Shape)> Near(CubeKey leaf)
+    private static IEnumerable<(AirportSite Site, SiteForecourt Court, ForecourtShape Shape)> Near(CubeKey leaf) => Near(leaf, TerminalGround.Places.Select(p => p.Site).Distinct());
+
+    private static IEnumerable<(AirportSite Site, SiteForecourt Court, ForecourtShape Shape)> Near(CubeKey leaf, IEnumerable<AirportSite> sites)
     {
-        foreach (var site in TerminalGround.Places.Select(p => p.Site).Distinct())
+        foreach (var site in sites)
         {
             if (site.Landside.Forecourts.Count == 0) continue;
             var (x, _, z) = site.Frame().ToLocal(leaf.Anchor.ToEcef(0, 0, 0));
@@ -55,7 +57,12 @@ public static class ForecourtLeaves
 
     public static void Dress(CubeLeafContent leaf)
     {
-        foreach (var (site, court, shape) in Near(leaf.Key))
+        foreach (var site in TerminalGround.Places.Select(p => p.Site).Distinct()) Dress(leaf, site);
+    }
+
+    public static void Dress(CubeLeafContent leaf, AirportSite of)
+    {
+        foreach (var (site, court, shape) in Near(leaf.Key, [of]))
         {
             Replace(leaf, site, court, shape);
             Lower(leaf, site, court, shape);
@@ -104,7 +111,7 @@ public static class ForecourtLeaves
         leaf.Buildings = tile.With(list);
     }
 
-    private static SitePoint Middle(Building b, EnuFrame anchor, EnuFrame plane)
+    internal static SitePoint Middle(Building b, EnuFrame anchor, EnuFrame plane)
     {
         var (min, max) = StreetPassages.Box(b);
         var (x, _, z) = plane.ToLocal(anchor.ToEcef((min.X + max.X) / 2, b.MinY, (min.Y + max.Y) / 2));
