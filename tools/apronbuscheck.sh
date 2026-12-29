@@ -3,7 +3,7 @@
 # two clients at the test airport: A and B go by the same bus from the gate to the aircraft and up its stairs, then with a landed flight's bus to
 # the terminal, and each must see the other in it at its place; a bot of the server's goes to its seat by bus too. No terrain data needed.
 # Output in test_output/apronbus_*.log.
-#   GODOT=<exe> [PORT=] [TIME=10.1: there an A320 lands at 08:10 UTC and leaves at 08:55] [SOLO=1] [SHOTS=<dir>, SOLO only: that game has a window] [ONLY=leave,land | ONLY=foot: a gate one walks from]
+#   GODOT=<exe> [PORT=] [TIME=10.1: there an A320 lands at 08:10 UTC and leaves at 08:55] [SOLO=1] [SHOTS=<dir>, SOLO only: that game has a window, and the other passengers on the stairs are counted] [ONLY=leave,land | ONLY=foot: a gate one walks from]
 #   [WHERE="--frame earth --leaves <dir> --at <lat>,<lon>": a real airport, with SYSTEMS=terrain,airports,...] tools/apronbuscheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" apronbus
 PORT=${PORT:-7917}
@@ -22,7 +22,8 @@ if [ -n "${SOLO:-}" ]; then
   echo "[apronbuscheck] RESULT: FAILED (see $OUT/apronbus_solo.log)"; exit 1
 fi
 S=${SECONDS_IN:-1800}
-BOT=(); [ -z "${WHERE:-}" ] && BOT=(--bots 1 --botsat 2583410,1113185 --botsindoors --botlog --botbus)
+# (the bot leaves with the flight of the leaving trip: after a landing alone its bus is still minutes away)
+BOT=(); [ -z "${WHERE:-}" ] && [[ "${ONLY:-leave}" = *leave* ]] && BOT=(--bots 1 --botsat 2583410,1113185 --botsindoors --botlog --botbus)
 [ ${#BOT[@]} -gt 0 ] && WAITS=(--apronbusbot) || WAITS=()
 tc_server $((S + 200)) 200 "$OUT/apronbus_server.log" --server --port $PORT "${WORLD[@]}" --serverstats --admin-password test "${BOT[@]}"
 ( tc_userdata "$PWD/$OUT/userdata_apronbus/a"; tc_client "$S" "$OUT/apronbus_A.log" --connect 127.0.0.1:$PORT --name BusA "${WORLD[@]}" ${WAITS[@]+"${WAITS[@]}"} --apronbus a ) & A=$!
