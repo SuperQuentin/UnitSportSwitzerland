@@ -186,7 +186,7 @@ public partial class Handshake : Node
     /// 130 (#3109): two more PieceKinds, the corner stairs, which an older build would misread.
     /// 131 (#3163): four more vehicle kinds, 109 to 112 (the airport vehicles one drives), which an older build has none for; a crash tender's aim in a truck pose's bed bits.
     /// 132 (#3275): five more kinds of airport aircraft one boards, 210 to 214, which an older build has none for.
-    /// 133 (#3383): World/Ropeways Runs (how the lifts that somebody slowed, stopped or closed run).
+    /// 133 (#3383): World/Ropeways.Runs (how the lifts that are closed, stopped or slowed run, from when).
     /// 134 (#3383): World/Ropeways RulesAre (hours, wind, who may run a lift) and Asked (a player at a lift's controls); Runs' last byte says why it is closed.
     public const int Protocol = 134;
 
