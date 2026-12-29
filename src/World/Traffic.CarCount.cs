@@ -177,7 +177,7 @@ public partial class Traffic
         if (GameClock.Now >= _minuteAt)
         {
             if (_minuteAt > 0)
-                GD.Print($"[traffic] in the last minute: {CountMinute()}, {_queueSamples} of {_samples} looks with more than {QueueCount} cars standing within 150 m with no red ahead (at most {_noReasonMax}; standing at all at most {_standingMax}), {_circling} cars past a third time within {CircleWindow:F0} s");
+                GD.Print($"[traffic] in the last minute: {CountMinute()}, {_queueSamples} of {_samples} looks with more than {QueueCount} cars standing within 150 m with no red ahead (at most {_noReasonMax}; standing at all at most {_standingMax}), {_circling} cars past a third time within {CircleWindow:F0} s; {OverlapSummary()}");
             _queueSamples = _samples = _standingMax = _noReasonMax = _circling = 0;
             _minuteAt = GameClock.Now + 60.0;
         }

@@ -985,20 +985,6 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     private const int Behind = 20;
 
     /// <summary>
-    /// One car, one step: cruise for the road, slow for bends and for the car ahead, and around a
-    /// race behave like a driver who has seen it coming (#85) —
-    /// <list type="bullet">
-    /// <item>something fast closing from behind: pull over to the right edge and slow down, so it can
-    /// pass (marked <see cref="Vehicle.Yield"/>: a racer may pass it anywhere it fits);</item>
-    /// <item>something coming the other way: pull over; on a narrow road crawl, and stop, tucked in,
-    /// if it will be in this car's lane when they meet;</item>
-    /// <item>at a junction: stay short of it while someone fast is about to pass through it — never
-    /// pull out in front of a racer;</item>
-    /// <item>something standing in its lane: stop behind it, pulled over; still there after 5 s (a racer is reset after 10),
-    /// turn round and leave (one waits, one goes: nobody waits for the other forever).</item>
-    /// </list>
-    /// </summary>
-    /// <summary>
     /// (#2717) Beyond this distance from every focus a car is stepped every few ticks, with their time together. A town's 88 cars
     /// are mostly specks this far out (76 of 88 at Servette); stepped at 60 Hz their steering was the dearest part of the tick, and
     /// the slower frames then ran more physics ticks each (2.4 at main, 3.5 here at Lausanne). Out there nobody sees a car move by
@@ -1029,6 +1015,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             car.Unstepped = 0f;
             StepCar(car, step, obstacles);
         }
+        EndOverlaps();
     }
 
     private bool FarFromFoci(Vector3 p)
@@ -1042,6 +1029,20 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         return true;
     }
 
+    /// <summary>
+    /// One car, one step: cruise for the road, slow for bends and for the car ahead, and around a
+    /// race behave like a driver who has seen it coming (#85) —
+    /// <list type="bullet">
+    /// <item>something fast closing from behind: pull over to the right edge and slow down, so it can
+    /// pass (marked <see cref="Vehicle.Yield"/>: a racer may pass it anywhere it fits);</item>
+    /// <item>something coming the other way: pull over; on a narrow road crawl, and stop, tucked in,
+    /// if it will be in this car's lane when they meet;</item>
+    /// <item>at a junction: stay short of it while someone fast is about to pass through it — never
+    /// pull out in front of a racer;</item>
+    /// <item>something standing in its lane: stop behind it, pulled over; still there after 5 s (a racer is reset after 10),
+    /// turn round and leave (one waits, one goes: nobody waits for the other forever).</item>
+    /// </list>
+    /// </summary>
     private void StepCar(Vehicle car, float dt, List<(Vector3 Pos, Vector3 Vel)> obstacles)
     {
         car.Route.Plan(ApproachLookAhead + 20f, leg => NextRoad(leg, car));
@@ -1050,6 +1051,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         float cruise = CruiseSpeed(edge.Class);
         float target = cruise;
         // (#2381) which rule set the target last, for the stall log (TRAFFICWHY=E,N): constant strings, no allocation
+        (car.LimitPrev, car.LimitOtherPrev) = (car.LimitBy, car.LimitOther);
         car.LimitBy = "cruise";
         car.LimitOther = null;
         void Cap(float v, string why, Vehicle? by = null)
@@ -1087,6 +1089,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             var other = _byX[o];
             if (other == car) continue;
             var d = other.Head - car.Head;
+            NoteBodies(car, other, dir, d);
             float along = d.Dot(dir);
             // (until its tail is past: its body beside this one's from 6 m ahead to 6 m behind)
             if (squeezes && along > -6f && along < NarrowPass.Look && along < meetAhead && Mathf.Abs(d.Y) < 3f
@@ -3544,6 +3547,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         /// <summary>(#2381) Off its usual line to pass a rider (m right; 0 not passing).</summary>
         public float Passing;
         public Vehicle? LimitOther;
+        /// <summary>The rule and the car that set its target the tick before (#2717, the overlap probe).</summary>
+        public string LimitPrev = "";
+        public Vehicle? LimitOtherPrev;
         public float StandFor;
         public bool WhyLogged;
         public Route Route;
