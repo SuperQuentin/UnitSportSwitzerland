@@ -36,4 +36,13 @@
     far behind an end a railway or another lift's cabins leave people, so its queue is shorter. Betten Talstation - Betten Dorf is why.
     Where another lift's cabins or a railway take the middle too (two cable cars end to end in one station, Verdasio - Rasa), `Only` names the one
     track whose outer side is free at both ends: people come to it from the side, the other cabin runs shut.
+  - **Neighbours** (`Around`): walled buildings push things aside, open roofs do not. Compared with the leaves of 58 ends round Aletsch, 86 % of
+    the map's walled buildings' ground is solid in the game and 25 % of `Offenes Gebaeude`'s. Not the one the game takes down for the station
+    (`LiftLeaves`: it holds the cable's end, and is 34 m long at most or an open roof). A cable car with walls on its outer platform is boarded between
+    its tracks or on one of them, a gondola's station on one side alone (`Side0`/`Side1`).
+  - **Queues** (`Queues`): the stage asks `LiftStationPlan` itself (compiled into the tool) for each of three places (`Turn0`/`Turn1`) and up
+    to three lengths (`Long0`/`Long1`), over a 4 m grid of heights: the first with no wall, no other lift's carriers and no deck over 1.5 m; else
+    the best of them. The same for a chairlift's exit. The survey has the deck's and the platform's height of every end.
+  - **A hall under a roof**: where a walled building goes all round the end (4 m or more, and round the carriers' whole room), the station is closed
+    although the map has an open roof over it as well: Fiesch (the public transport hub), Mörel's and Anzère's top.
   - The survey CSV has one row a lift: look at it (and a few on map.geo.admin.ch) after a change of the rules.

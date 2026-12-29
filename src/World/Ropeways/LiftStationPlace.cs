@@ -33,6 +33,13 @@ public static class LiftStationPlace
     public static Transform3D World(this in Transform3D frame, in LiftSpot spot) =>
         frame * new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(-spot.FaceRight, spot.FaceUp)), spot.Local());
 
+    /// <summary>
+    /// The terrain round a station as its plan asks for it (<see cref="LiftStationPlan.Walks"/>, <see cref="LiftStationPlan.Height"/>): what
+    /// stands in a queue or on a way out (pass gates, boards, people) stands at that height, not at the platform's.
+    /// </summary>
+    public static System.Func<float, float, float> Terrain(this Transform3D frame, IWorldGround ground) =>
+        (right, up) => ground.TryGetHeight(frame * new Vector3(right, 0, -up), out float h) ? h - frame.Origin.Y : 0;
+
     /// <summary>A world point in the station's frame, facing up the line.</summary>
     public static LiftSpot Spot(this in Transform3D frame, Vector3 world)
     {
