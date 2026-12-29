@@ -136,6 +136,32 @@ public sealed class VillageDressingTests
     }
 
     [Fact]
+    public void AFenceStandsOffTheLanesOfAStreetThatWidensAndOffAJunction()
+    {
+        // #3357: the same street, its piece in transition: 3.5 m more on the houses' side (the left, drawn east), the edge at z 493.5
+        var plain = Street(500).Segments[0];
+        RoadTransitionStrip Lane(int id, float w) => new() { Kind = StripKind.CarLane, Id = id, Widths = [w, w] };
+        var wide = new RoadTile
+        {
+            Id = Tile, Segments = [plain],
+            Transitions = [new RoadTransition { Segment = plain, Stations = [0, 1000], Centre = [0, 0], Anchor = 2, Strips = [Lane(1, 3.5f), Lane(2, 3f), Lane(3, 3f)] }],
+        };
+        var houses = Row(doorToEdge: 12f);
+        var fences = VillagePlan.Plan(Input(houses, wide)).Where(i => Fronts.Contains(i.Kind)).ToList();
+        Assert.NotEmpty(fences);
+        Assert.All(fences, f => Assert.True(f.At.Y < 493.5f - 1f, $"{f.Kind} at {f.At}"));
+        // a junction's surface before three of the houses (x 330-390, up to z 490): no piece on it
+        var core = new RoadTile
+        {
+            Id = Tile, Segments = [plain],
+            Junctions = [new RoadJunction { Class = RoadClass.Minor, Vertices = [330, 0, 490, 390, 0, 490, 390, 0, 510, 330, 0, 510], Indices = [0, 1, 2, 0, 2, 3] }],
+        };
+        var round = VillagePlan.Plan(Input(houses, core)).Where(i => Fronts.Contains(i.Kind)).ToList();
+        Assert.NotEmpty(round);
+        Assert.DoesNotContain(round, f => f.At.X > 330 && f.At.X < 390 && f.At.Y > 490);
+    }
+
+    [Fact]
     public void AHouseAtTheStreetHasNoFence()
     {
         var items = VillagePlan.Plan(Input(Row(doorToEdge: 1.5f), Street(500)));

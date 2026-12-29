@@ -1,0 +1,151 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using Godot;
+using UnitSport.Core;
+using UnitSport.Items;
+using UnitSport.Player;
+using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Village;
+using UnitSport.Vehicles;
+
+namespace UnitSport.Terrain.Leaves;
+
+/// <summary>
+/// <c>--roadsidecheck [--leaves dir] [--roadsidepart i/n]</c> (#3357): what the yards and the village dressing put beside the roads,
+/// over a store of earth leaves, without a world: parked vehicles and pallets, fences, garden paths and drives. Counted twice, by the
+/// segments' width alone as before (<see cref="RoadSurfaces.WidthOnly"/>) and by the road as built, each with how many stand on a
+/// carriageway or a junction, and what each plan costs a leaf (the best of three). A drive meets the road at its end, so it is
+/// judged by its middle. Prints a RESULT line; fails when a vehicle, a pallet or a fence is left on the road.
+/// </summary>
+public static class RoadsideCheck
+{
+    public static bool Requested => CmdArgs.Has("--roadsidecheck");
+
+    private const int Rounds = 3;
+
+    public static int Run()
+    {
+        var clock = Stopwatch.StartNew();
+        string dir = CmdArgs.Value("--leaves") ?? "D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube";
+        var store = LeafStore.Open(dir, kept: 48);
+        var keys = store.Keys.OrderBy(k => k.Face).ThenBy(k => k.X >> 2).ThenBy(k => k.Y >> 2).ThenBy(k => k.X).ThenBy(k => k.Y).ToList();
+        if (CmdArgs.Value("--roadsidepart")?.Split('/') is [var a, var b])
+        {
+            int i = int.Parse(a, CultureInfo.InvariantCulture), n = int.Parse(b, CultureInfo.InvariantCulture);
+            keys = keys.GetRange(keys.Count * (i - 1) / n, keys.Count * i / n - keys.Count * (i - 1) / n);
+        }
+        // one worker: the two ways share a switch, and the times are one leaf's
+        var counts = new SortedDictionary<string, int[]>();
+        double[] yardMs = new double[2], dressMs = new double[2];
+        double indexMs = 0;
+        int yards = 0, dressed = 0, failed = 0, first = 0, builds = 0, most = 0;
+        var prepared = new LeafCollisionSource(store.Get) { Drawn = false };
+        var source = new StandInChunkSource(EmptyChunkSource.Instance, k => prepared.Prepared(k)?.Stand, store.Get);
+        foreach (var key in keys)
+        {
+            try
+            {
+                if (store.Get(key) is not { Heights: not null, Buildings.Buildings.Count: > 0, Roads.Segments.Count: > 0 } content) continue;
+                // as the game has it: the leaf prepared, then the yards' road tile through the chunk source
+                int built = RoadSurfaces.Built;
+                if (prepared.Prepared(key)?.Stand is not { Buildings: { } tile } stand) continue;
+                if (System.Threading.Tasks.Task.Run(() => source.LoadRoadsAsync(stand.Id)).GetAwaiter().GetResult() is not { } roads) continue;
+                var judge = new RoadSurfaces(roads, islands: false);
+                bool site = SiteYards.HasSite(tile);
+                var fronts = site ? SiteYards.Fronts(tile, roads, stand.Grid) : null;
+                if (site) yards++;
+                dressed++;
+                // what the first to ask of a leaf pays, whoever it is
+                indexMs += Best(() => new RoadSurfaces(roads));
+                RoadSurfaces.Of(roads);
+                most = Math.Max(most, RoadSurfaces.Built - built);
+                builds += RoadSurfaces.Built - built;
+                for (int mode = 0; mode < 2; mode++)
+                {
+                    RoadSurfaces.WidthOnly = mode == 0;
+                    if (fronts != null)
+                    {
+                        List<(string What, Vector2 At, float Radius)> put = [];
+                        yardMs[mode] += Best(() => put = Yard(stand.Id, tile, roads, fronts));
+                        foreach (var (what, at, _) in put) Add(what, mode, judge.OnRoad(at.X, at.Y), at);
+                    }
+                    List<DressItem> items = [];
+                    dressMs[mode] += Best(() => items = VillageBuilder.Plan(stand.Id, tile, roads, stand.Grid, stand.Doors ?? [], out _));
+                    foreach (var it in items)
+                    {
+                        string? what = it.Kind switch
+                        {
+                            DressKind.Hedge or DressKind.PicketFence or DressKind.RailFence or DressKind.StoneWall or DressKind.WallFence => "fence",
+                            DressKind.Drive => "path or drive",
+                            DressKind.GatePosts or DressKind.Letterbox => "gate or letterbox",
+                            _ => null,
+                        };
+                        if (what == null) continue;
+                        var along = new Vector2(MathF.Cos(it.Yaw), -MathF.Sin(it.Yaw)) * (what == "fence" ? it.Length * 0.4f : 0);
+                        Add(what, mode, judge.OnRoad(it.At.X, it.At.Y) || judge.OnRoad(it.At.X + along.X, it.At.Y + along.Y)
+                            || judge.OnRoad(it.At.X - along.X, it.At.Y - along.Y), it.At);
+                    }
+                }
+
+                void Add(string what, int mode, bool on, Vector2 at)
+                {
+                    if (!counts.TryGetValue(what, out var c)) counts[what] = c = new int[4];
+                    c[mode * 2]++;
+                    if (!on) return;
+                    c[mode * 2 + 1]++;
+                    if (mode == 0 ? first++ >= 20 : c[3] > 20) return;
+                    var g = GlobalPos.OfTile(stand.Id, at.X, 0, at.Y).Geodetic;
+                    GD.Print(string.Create(CultureInfo.InvariantCulture, $"[roadside] {(mode == 0 ? "before" : "still")}: {what} on the road at {g.LatDeg:F6},{g.LonDeg:F6} ({key})"));
+                }
+            }
+            catch (Exception e)
+            {
+                if (failed++ < 5) GD.Print($"[roadside] {key}: {e}");
+            }
+            finally { RoadSurfaces.WidthOnly = false; }
+        }
+        foreach (var (what, c) in counts)
+            GD.Print($"[roadside] {what}: before {c[0]}, {c[1]} on the road; now {c[2]}, {c[3]} on the road");
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[roadside] {dressed} leaves, {yards} with a yard: yard {yardMs[0] / Math.Max(1, yards):F2} -> {yardMs[1] / Math.Max(1, yards):F2} ms a leaf with one, dressing {dressMs[0] / Math.Max(1, dressed):F2} -> {dressMs[1] / Math.Max(1, dressed):F2} ms a leaf, the shared index {indexMs / Math.Max(1, dressed):F2} ms, built {builds} times for {dressed} leaves, {most} at most; {failed} failed, {clock.Elapsed.TotalSeconds:F0} s"));
+        int left = counts.Where(c => c.Key is not ("path or drive" or "gate or letterbox")).Sum(c => c.Value[3]);
+        bool ok = left == 0 && failed == 0 && dressed > 0;
+        GD.Print($"[roadside] RESULT {(ok ? "PASS" : "FAIL")} {left} vehicle(s), pallet(s) and fence(s) on the road");
+        return ok ? 0 : 1;
+    }
+
+    /// <summary>A leaf's yard vehicles and pallets as <c>DormantVehicles</c> keeps them: which kinds they are does not move them.</summary>
+    private static List<(string, Vector2, float)> Yard(TileId id, BuildingTile tile, RoadTile roads, List<SiteFront> fronts)
+    {
+        var map = Interiors.BuildingTypes.For(tile);
+        var slots = new List<VehicleSlot>();
+        DormantSlots.ForSite(id, fronts.Select(f => f.Yard).ToList(), DormantVehicles.ParkedKinds, [HeavyCatalog.First], [TrailerCatalog.Code(0, 1f)],
+            (int)RideKind.Trailer, slots);
+        var kept = new List<(string, Vector2, float)>();
+        foreach (var s in slots)
+        {
+            var (x, z) = id.Local(s.E, s.N);
+            var at = new Vector2((float)x, (float)z);
+            float radius = s.Train != 0 || s.KindId >= HeavyCatalog.First ? 3.2f : 1.6f;
+            if (!SiteYards.Blocked(tile, roads, map, at, radius)) kept.Add(("yard vehicle", at, radius));
+        }
+        foreach (var p in SiteYards.Pallets(tile, roads, null, fronts))
+        {
+            var (x, z) = id.Local(p.E, p.N);
+            kept.Add(("pallet", new Vector2((float)x, (float)z), 0.9f));
+        }
+        return kept;
+    }
+
+    private static double Best(Action run)
+    {
+        double best = double.MaxValue;
+        for (int r = 0; r < Rounds; r++)
+        {
+            long t0 = Stopwatch.GetTimestamp();
+            run();
+            best = Math.Min(best, Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+        }
+        return best;
+    }
+}
