@@ -304,7 +304,7 @@ public static class LandsideMesh
         var (field, ink) = !look.SwissKerb || sign.Onto is RoadClass.Motorway or RoadClass.Expressway ? (green, white)
             : large || sign.On is RoadClass.Ramp or RoadClass.Major || sign.Onto == RoadClass.Major ? (new Color(0f, 0.33f, 0.62f), white) : (white, black);
         float em = RoadBoard.Letter(sign.On), pad = em * RoadBoard.Pad, box = em * RoadBoard.Symbol;
-        float w = RoadBoard.Width(sign.On, name.Length), text = w - pad * 4 - box * 2, h = RoadBoard.Height(sign.On), low = RoadBoard.Low(sign.On) + sign.Over * (h + 0.05f), y = low + h / 2;
+        float w = RoadBoard.Width(sign.On, name.Length), text = w - pad * 4 - box * 2, h = RoadBoard.Height(sign.On), low = (float)sign.Lift + RoadBoard.Low(sign.On) + sign.Over * (h + 0.05f), y = low + h / 2;
         var root = new Node3D { Name = "AirportRoadSign" };
         var b = new Build();
         float legs = RoadBoard.Legs(w);

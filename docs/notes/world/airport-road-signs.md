@@ -22,6 +22,9 @@ The basics are in [[airport-landside]] ("Road signs"). This is what Zurich taugh
 
 - **In a row**: along one road the next sign stands 2 s of driving further (`InARow`: motorway 66 m, main road 34 m, street 26 m). Before a motorway's exit, told
   twice, further words go on the posts that stand there, on every one of them or on none (`Aboard`): three boards on a post, three car parks on a board.
+  A way to a car park first takes any post that speaks of its junction (`_share`), and gets posts of its own only where it would be lost by that. What is too close
+  after all that (`TooClose`) becomes one post or moves along the road (`Spread`), only if every way is still led by its signs.
+- **Height**: over the road, not over the foot (`RouteSign.Lift`): beside a ramp up to a bridge the foot is on the bank, behind the wall and railing that hid the board.
 - **Paving**: a road's `Width` is not all that is paved. Exit lanes are `RoadTile.Transitions`, side shifts and turn lanes apart (`AreaPropType.Pavement`);
   `LandsideReader` reads them into `AccessPaving`. A board is up to 7 m wide: its edges count too, not its middle only (`RoadBoard`, one size for plan and mesh).
 - **In view** (`AccessSight`): from four eyes over the last 60 m, or `InARow` where that is shorter, six points of the board are free of the ground (every 5 m

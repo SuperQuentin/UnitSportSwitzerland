@@ -749,8 +749,8 @@ public partial class LandsideNetProbe : ChatProbe
         await Until(() => AirportLandside.Instance!.RoadSigns(place.Site) != null, 120);
         var signs = AirportLandside.Instance!.RoadSigns(place.Site) ?? [];
         Expect(signs.Count > 0, $"{signs.Count} road signs lead here");
-        var picked = signs.Select((s, i) => (s.Sign, i)).GroupBy(s => (s.Sign.For[0].Kind, Math.Min(1, s.Sign.Over), s.Sign.For.Count)).OrderByDescending(g => g.Key)
-            .SelectMany(g => g.Take(2)).Take(12).ToList();
+        var picked = signs.Select((s, i) => (s.Sign, i)).GroupBy(s => (s.Sign.On is Terrain.Format.RoadClass.Motorway or Terrain.Format.RoadClass.Expressway, s.Sign.For[0].Kind, Math.Min(1, s.Sign.Over), s.Sign.For.Count)).OrderByDescending(g => g.Key)
+            .SelectMany(g => g.Take(2)).Take(14).ToList();
         var camera = Camera();
         foreach (var (sign, i) in picked)
         {

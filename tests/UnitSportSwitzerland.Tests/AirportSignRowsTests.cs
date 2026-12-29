@@ -50,15 +50,13 @@ public class AirportSignRowsTests
         {
             var road = roads.Where(r => r.Class == s.On).MinBy(r => SiteGeometry.NearestOnLine(r.Line, s.OnRoad).Distance)!;
             var (wide, legs) = routes.Size(s);
-            // (over a sidewalk a board hangs out as far as the kerb; beside a large road nothing does)
-            double[] stands = AccessRoutes.Large(s.On) ? [-wide / 2, -legs, 0, legs, wide / 2] : [-legs, 0, legs];
-            foreach (double x in stands)
+            foreach (double x in new[] { -wide / 2, -legs, 0, legs, wide / 2 })
             {
                 var q = s.At + SitePoint.Dir(s.Drives + 90) * x;
                 string? what = junctions.Any(j => j.Layer == road.Layer && j.From(q) <= 0) ? "a junction"
                     : lanes.Any(a => a.Layer == road.Layer && SiteGeometry.InRing(a.Ring, q)) ? "a lane"
                     : roads.Any(r => r.Layer == road.Layer && !r.Tunnel && r.Drivable && SiteGeometry.NearestOnLine(r.Line, q).Distance < r.Width / 2 - 0.05) ? "a road" : null;
-                if (what != null) { on.Add($"{Name(s)}, {x:F1} m from its middle, over {what}"); break; }
+                if (what != null) { on.Add($"{Name(s)}, {x:F1} m from its middle, over {what}, {AlongRoad(road, s)}"); break; }
             }
         }
         Assert.True(on.Count == 0, $"{icao}: {on.Count} of {routes.Signs.Count}\n{string.Join("\n", on)}");
@@ -94,5 +92,6 @@ public class AirportSignRowsTests
         Assert.True(double.IsNaN(bank.Ground(new(500, 500))));
     }
 
+    private static string AlongRoad(AccessRoad r, RouteSign s) => $"by a road {r.Width:F1} m wide, {SiteGeometry.NearestOnLine(r.Line, s.At).Distance:F1} m off its middle";
     private static string Name(RouteSign s) => $"{string.Join("+", s.For)} at {s.At} ({s.On}, {s.Ahead:F0} m before {s.Speaks})";
 }
