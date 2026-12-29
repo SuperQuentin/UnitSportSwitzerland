@@ -219,7 +219,7 @@ public class LondonMarkingsTests
             var normal = Section.Normal(at, 7f, junctionAtEnd: true);
             var wants = new ArmWants(false, All, SignalMoves.None, [], [SignalMoves.Left], [], false, false, FromData: true, ArrowsAlong: true);
             var mouth = MouthPlanner.Wanted(normal, wants);
-            var a = new ArmPlan { Arm = 0, LinkId = 1, AtEnd = true, Heading = 0, Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth, Length = own, TransitionRoom = 33 };
+            var a = new ArmPlan { Arm = 0, LinkId = 1, AtEnd = true, Heading = 0, Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth, Length = own, TransitionRoom = 300 };
             TransitionPlanner.PlanAll([new JunctionPlan { Node = 1, Centre = default, Lights = false, Arms = { a } }]);
             return a;
         }
