@@ -58,8 +58,16 @@ public static class LiftLeaves
     public static IEnumerable<Place> Of(RopewayInfo l)
     {
         if (l is not ({ Closed0: true, Hall0: not null } or { Closed1: true, Hall1: not null }) || l.Ground0 is not { } g0 || l.Ground1 is not { } g1) yield break;
-        // (the heights only say which end is the lower)
-        var line = new RopewayLine(l.Type == "chair_lift" ? RopewayKind.Chair : RopewayKind.Gondola, [l.E0, l.E1], [l.N0, l.N1], [g0 + 4, g1 + 4]);
+        // its ends as the map has them, the way at each and its two cables, as the tiles' own line has them (the heights only say which end is the lower)
+        var at = new List<(double E, double N)> { (l.E0, l.N0) };
+        if (l.Next is { } next)
+        {
+            at.Add((next[0], next[1]));
+            if (next[2] != next[0] || next[3] != next[1]) at.Add((next[2], next[3]));
+        }
+        at.Add((l.E1, l.N1));
+        var line = new RopewayLine(l.Type == "chair_lift" ? RopewayKind.Chair : RopewayKind.Gondola, [.. at.Select(p => p.E)], [.. at.Select(p => p.N)],
+            [.. at.Select((_, i) => g0 + 4 + (g1 - g0) * i / (at.Count - 1))]) { TwinGap = l.Gap ?? 0 };
         line.Apply(l);
         foreach (bool top in new[] { false, true })
         {

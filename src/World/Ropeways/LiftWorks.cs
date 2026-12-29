@@ -27,7 +27,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
     /// <summary>The terrain under a piece moved by more than this since it was built: it is built again, m.</summary>
     private const float Moved = 0.25f;
     /// <summary>The main thread's part of building stops for this frame past this, ms.</summary>
-    private const double FrameMs = 1.5;
+    private const double FrameMs = 1;
     /// <summary>Pieces under way at once: one waits for its thread or the next frame while another is put in place.</summary>
     private const int AtOnce = 4;
     private static readonly StringName NearGlobal = "world_lifts_near";
@@ -189,7 +189,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
             Lap("poll");
             _building = true;
         }
-        if (_building || _jobs.Count > 0) Build(origin);
+        else if (_building || _jobs.Count > 0) Build(origin);   // (looking round is a frame's work of its own)
         foreach (var (_, w) in _works)
         {
             if (w.Wheels.Count == 0 || w.Nearest > 400) continue;
@@ -382,6 +382,8 @@ public partial class LiftWorks : Node3D, IOriginContainer
         if (job.Wait is Task<Drawn> made) made.ContinueWith(static t => t.Result.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
+    private static readonly Lazy<bool> Warmed = new(() => { LiftMesh.Warm(); return true; });
+
     /// <summary>Off the main thread.</summary>
     private static Task<T> Aside<T>(Func<T> work) => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Worker.Value);
 
@@ -426,6 +428,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
     {
         var made = Aside(() =>
         {
+            _ = Warmed.Value;
             var all = parts();
             return _solidOnly || _left ? new Drawn(all) : Drawn.Of(all, wheel);
         });

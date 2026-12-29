@@ -37,6 +37,13 @@
     its 5.2 km. The address tiles do not say what a door's building is (dwelling or works), so works complexes that
     hold other works' doors read too; telling them apart needs the class in the address tiles (a format change).
   - `--wallwhy` prints a building's filed kind and its count of other buildings' entrances.
+- **Homes under a minor record (#3305):** 802 plain solids of 7 m or more hold dwellings in the register. Anywhere outside a town, an
+  annex, works or garage of 7 m+ with a **residential door** (class 11xx) on its **own footprint** reads as `Other`
+  (`ReadsHome`, `HomeDoors`). A door beside it, within the 1.5 m of the blocks' rule, does not count: as often the neighbour's.
+  A works of more than 600 m² a door stays a works (`HomeWorksM2`: a caretaker's door on a 7,356 m² hall).
+  Barns stay, and the village "garages" read as barns with them; so do annexes with only their own street door.
+  Only the game's pass runs it, not the leaf build: step 2 of #3305 writes the dwelling count into the building record, which then
+  decides instead of the door. A stored interior plan notices the changed kind by itself (`InteriorLayout.FactsOf`).
 - **Probe:** `--wallwhy E,N[,radius][,out.txt] --chunks …`. For each building near a point, it lists what each wall carries to the facade shader: no storeys, too short a run, garage stripe, castle, or N storeys. It also gives the walked ground at the walls' feet relative to the ground floor.
 - **Follow-ups:**
   - A preprocessor fix: match a block to its dominant GWR record, not a minor one inside it. That needs a tile rebuild.

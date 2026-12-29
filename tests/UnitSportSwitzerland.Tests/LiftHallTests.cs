@@ -137,4 +137,32 @@ public class LiftHallTests
         Assert.All(hall.Lamps, l => Assert.True(hall.Inside.Contains(l.Right, l.Up) && l.Y > plan.Cable + 1f && l.Y < hall.Ceiling));
         Assert.All(new[] { LiftRoom.Floor, LiftRoom.Wall, LiftRoom.Ceiling }, room => Assert.Contains(parts, p => p.Room == room));
     }
+
+    /// <summary>What a leaf loses lies where the hall stands, for a lift with a bend and one drawn as its two cables too: from the data alone.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(12f)]
+    public void The_cut_for_a_hall_lies_where_the_hall_stands(float gap)
+    {
+        double[] e = [2600000, 2600040, 2600500, 2600600], n = [1130000, 1130100, 1130500, 1131000];
+        var info = new RopewayInfo(e[0], n[0], e[^1], n[^1], "cable_car", 0, 80, null, "")
+        {
+            Ground0 = 1500, Ground1 = 1800, Closed0 = true, Closed1 = true, Hall0 = [-18, -15, 10, 12], Hall1 = [-18, -12, 10, 15],
+            Next = [e[1], n[1], e[2], n[2]], Gap = gap > 0 ? gap : null,
+        };
+        var line = new RopewayLine(RopewayKind.Gondola, e, n, [1504, 1550, 1700, 1804]) { TwinGap = gap };
+        line.Apply(info);
+        var places = LiftLeaves.Of(info).ToList();
+        Assert.Equal(2, places.Count);
+        foreach (bool top in new[] { false, true })
+            foreach (var (right, up) in new[] { (0f, 0f), (-18f, -15f), (10f, 12f) })
+            {
+                var at = LiftStationPlan.Of(line, top).InWorld(new LiftSpot(right, up, 0, 0, 1));
+                var place = places[top ? 1 : 0];
+                var (x, _, z) = place.Frame.ToLocal(UnitSport.Core.GlobalPos.FromLv95(at.E, at.N, at.Alt).ToEcef());
+                var seen = place.In(place.Frame, (float)x, 0, (float)z);
+                Assert.Equal(right, seen.Right, 0.05f);
+                Assert.Equal(up, seen.Up, 0.05f);
+            }
+    }
 }

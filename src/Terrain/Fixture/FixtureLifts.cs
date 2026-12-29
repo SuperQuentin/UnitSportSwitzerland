@@ -110,7 +110,7 @@ public static class FixtureLifts
             Bubble = kind.Bubble ? true : null, Island = kind.Island ? true : null, Only = kind.Only, Pylons = [.. pylons],
             Stations = kind.Middle ? [(float)((top - FootY) / 2)] : null,
             Ground0 = (float)Ground(x, FootY), Ground1 = (float)Ground(x, top), Closed0 = kind.Hall != null ? true : null,
-            // over the end and the return side, which is left of the way up
+            // in the frame of the way-up cable, half the track distance right of the line: its middle a little to the queue's side
             Hall0 = kind.Hall is { } h ? [-3 - h.Width / 2, 9 - h.Depth, h.Width / 2 - 3, 9] : null,
         });
     }

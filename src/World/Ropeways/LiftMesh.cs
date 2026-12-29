@@ -108,17 +108,32 @@ public static class LiftMesh
     public static void Solid(in LiftPart part, CollisionObject3D body)
     {
         if (!part.Solid) return;
+        uint owner = body.CreateShapeOwner(body);
+        body.ShapeOwnerAddShape(owner, Shape(part));
+        body.ShapeOwnerSetTransform(owner, part.At);
+    }
+
+    /// <summary>
+    /// Makes one shape of each kind and has <see cref="Solid"/> compiled, on a worker: the game's first of each took 4 to 5 ms of a frame (#3383).
+    /// </summary>
+    public static void Warm()
+    {
+        foreach (var kind in new[] { LiftShape.Tube, LiftShape.Ramp, LiftShape.Frustum, LiftShape.Box })
+            Shape(new LiftPart(kind, Transform3D.Identity, Vector3.One, LiftSurface.Concrete, Colors.White, true)).Dispose();
+        foreach (var (type, name) in new[] { (typeof(LiftMesh), nameof(Solid)), (typeof(CollisionObject3D), nameof(CollisionObject3D.CreateShapeOwner)), (typeof(CollisionObject3D), nameof(CollisionObject3D.ShapeOwnerAddShape)), (typeof(CollisionObject3D), nameof(CollisionObject3D.ShapeOwnerSetTransform)) })
+            if (type.GetMethod(name) is { } method) System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(method.MethodHandle);
+    }
+
+    private static Shape3D Shape(in LiftPart part)
+    {
         var s = part.Size;
-        Shape3D shape = part.Shape switch
+        return part.Shape switch
         {
             LiftShape.Tube => new CylinderShape3D { Radius = Math.Max(s.X, s.Z), Height = s.Y },
             LiftShape.Ramp => new ConvexPolygonShape3D { Points = RampCorners(s) },
             LiftShape.Frustum or LiftShape.Hood => new ConvexPolygonShape3D { Points = FrustumCorners(part) },
             _ => new BoxShape3D { Size = s },
         };
-        uint owner = body.CreateShapeOwner(body);
-        body.ShapeOwnerAddShape(owner, shape);
-        body.ShapeOwnerSetTransform(owner, part.At);
     }
 
     // top edge at -z, then the foot under it, then the end at +z
