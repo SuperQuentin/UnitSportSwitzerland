@@ -97,6 +97,7 @@ internal static class ShopFrontReasons
         var src = new LocalChunkSource(CmdArgs.Value("--chunks") ?? "terrain_chunks");
         var ids = (CmdArgs.Value("--tiles") ?? CityTiles).Split(',', StringSplitOptions.RemoveEmptyEntries)
             .Select(n => n.Split('_')).Select(p => new TileId(int.Parse(p[0]), int.Parse(p[1]))).ToArray();
+        if (CmdArgs.Has("--awnings")) return ShopLeafPairs.Awnings(CmdArgs.Value("--leaves") ?? throw new ArgumentException("--awnings needs --leaves <dir>"), ids, outPath);
         if (CmdArgs.Has("--pairs")) return ShopLeafPairs.Run(src, ids, outPath);
         // --leaves: the same area on the game's own cube leaves (#3216), only the buildings standing in the tiles asked for; else
         // each tile once, as CachingChunkSource gives it to every peer; the passes change only the door rules, nothing cached on it

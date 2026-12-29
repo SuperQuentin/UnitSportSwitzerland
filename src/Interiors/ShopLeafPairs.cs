@@ -27,19 +27,11 @@ internal static class ShopLeafPairs
     internal static (TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)[] Leaves(string dir, TileId[] ids, HashSet<string> beside)
     {
         var store = LeafStore.Open(dir);
-        var keys = new SortedDictionary<string, CubeKey>(StringComparer.Ordinal);
-        foreach (var id in ids)
-            for (int x = 0; x <= 1000; x += 40)
-                for (int z = 0; z <= 1000; z += 40)
-                {
-                    var (e, n) = id.Global(x, z);
-                    var key = CubeKey.FromEcef(SwissGeodesy.ToEcef(e, n, 500), LeafFrames.LeafLevel);
-                    keys[key.ToString()] = key;
-                }
+        var keys = KeysOver(ids);
         var inside = ids.ToHashSet();
         var all = new List<(TileId, BuildingTile, RoadTile?, ChunkGrid?)>();
         int missing = 0, kept = 0, classed = 0;
-        foreach (var key in keys.Values)
+        foreach (var key in keys)
         {
             if (store.Get(key) is not { Heights: not null, Buildings.Buildings.Count: > 0 } content) { missing++; continue; }
             var stand = LeafCollision.Prepare(content, k => store.Get(k)?.Roads, neighbours: k => store.Get(k)).Stand;
@@ -57,6 +49,95 @@ internal static class ShopLeafPairs
         GD.Print($"[leaves] {dir}: {all.Count} leaves with buildings over {ids.Length} tiles, {missing} without; {classed} carry the settlement classes the build gave them, the others read their own buildings; {kept} buildings in the tiles, {beside.Count} beside them");
         if (all.Count == 0) throw new InvalidOperationException($"{dir}: no leaf with buildings over {string.Join(", ", ids)}");
         return all.ToArray();
+    }
+
+    /// <summary>The leaves lying on LV95 tiles, by name.</summary>
+    private static IEnumerable<CubeKey> KeysOver(TileId[] ids)
+    {
+        var keys = new SortedDictionary<string, CubeKey>(StringComparer.Ordinal);
+        foreach (var id in ids)
+            for (int x = 0; x <= 1000; x += 40)
+                for (int z = 0; z <= 1000; z += 40)
+                {
+                    var (e, n) = id.Global(x, z);
+                    var key = CubeKey.FromEcef(SwissGeodesy.ToEcef(e, n, 500), LeafFrames.LeafLevel);
+                    keys[key.ToString()] = key;
+                }
+        return keys.Values;
+    }
+
+    /// <summary>
+    /// <c>--awnings --leaves dir [--tiles E_N,...]</c> (#2250): the venues' and shops' awnings with a lamp post, a sign or signal
+    /// post or a trunk inside their outline, and how far from the facade it stands; a neighbour leaf's posts are not seen.
+    /// </summary>
+    internal static int Awnings(string dir, TileId[] ids, string outPath)
+    {
+        var store = LeafStore.Open(dir);
+        var inside = ids.ToHashSet();
+        var sb = new StringBuilder();
+        var hit = new Dictionary<string, int>();
+        var posts = new Dictionary<string, int>();
+        int venues = 0, shops = 0, venuesHit = 0, shopsHit = 0;
+        foreach (var key in KeysOver(ids))
+        {
+            if (store.Get(key) is not { Heights: not null, Buildings.Buildings.Count: > 0 } content) continue;
+            var stand = LeafCollision.Prepare(content, k => store.Get(k)?.Roads, neighbours: k => store.Get(k)).Stand;
+            if (stand.Doors is not { } doors) continue;
+            var standing = new List<(string What, float X, float Z)>();
+            foreach (var l in stand.StreetLights ?? [])
+                if (l.Piece is not (StreetLightPiece.OldTownBracket or StreetLightPiece.OldTownCable or StreetLightPiece.CityWall)) standing.Add(("lamp", l.Foot.X, l.Foot.Z));
+            if (stand.Roads is { } roads)
+            {
+                foreach (var p in roads.PointProps)
+                    if (RoadSignBuilder.IsSign(p)) standing.Add(("sign", p.X, p.Z));
+                standing.AddRange(SignalBuilder.BuildCollisionFaces(roads).Select(v => ("signal", MathF.Round(v.X * 2) / 2, MathF.Round(v.Z * 2) / 2)).Distinct());
+            }
+            foreach (var t in stand.StreetTrees ?? []) standing.Add(("tree", t.X, t.Z));
+            foreach (var t in content.Trees is { } own ? LeafStandIn.Trees(own) : []) standing.Add(("tree", t.X, t.Z));
+            foreach (var g in standing.GroupBy(q => q.What)) posts[g.Key] = posts.GetValueOrDefault(g.Key) + g.Count();
+            float? Ground(Vector3 at)
+            {
+                var (e, n) = stand.Id.Global(at.X, at.Z);
+                return (float)stand.Grid.SampleHeight(e, n);
+            }
+            foreach (var d in doors)
+            {
+                var (e, n) = Lv95(stand.Id, d.Position.X, d.Position.Z);
+                if (d.Width <= 0 || !inside.Contains(TileId.FromLv95(e, n))) continue;
+                (Vector3 At, float Span, float From, float To)? cloth = null;
+                string name = d.Front.ToString();
+                if (d.Venue > 0)
+                {
+                    var v = Venues.At(d.Venue - 1);
+                    name = Venues.NameOf(v);
+                    foreach (var item in VenueTerraces.Plan(d, v, p => VenueTerraces.Carriageway(stand.Roads, p), Ground))
+                        if (item.Kind == TerraceKind.Awning) cloth = (item.At, item.Span, 0, 2.2f);
+                }
+                else if (ShopDress.Has(d) && StreetShops.HasAwning(d.Front, ShopDress.Seed(d))) cloth = (d.Position, d.Span, 0.1f, 0.1f + ShopDress.AwningOut);
+                if (cloth is not { } c) continue;
+                var outward = (d.Outward with { Y = 0 }).Normalized();
+                var through = new List<(string What, float Out)>();
+                foreach (var (what, x, z) in standing)
+                {
+                    var q = new Vector3(x - c.At.X, 0, z - c.At.Z);
+                    float o = q.Dot(outward), along = q.Dot(new Vector3(outward.Z, 0, -outward.X));
+                    if (o > c.From - 0.1f && o < c.To + 0.1f && Math.Abs(along) < c.Span / 2 + 0.1f) through.Add((what, o));
+                }
+                bool venue = d.Venue > 0;
+                if (venue) venues++; else shops++;
+                if (through.Count == 0) continue;
+                if (venue) venuesHit++; else shopsHit++;
+                foreach (string what in through.Select(q => q.What).Distinct()) hit[what] = hit.GetValueOrDefault(what) + 1;
+                sb.AppendLine(FormattableString.Invariant($"  {(venue ? "venue" : "shop")} {name} at {e:F0},{n:F0}, {c.Span:F1} m wide, {c.To:F1} m out: {string.Join(", ", through.OrderBy(q => q.Out).Select(q => FormattableString.Invariant($"{q.What} {q.Out:F2} m out")))}"));
+            }
+        }
+        string all = FormattableString.Invariant($"[awnings] venues: {venuesHit} of {venues} with a post through the awning, shops: {shopsHit} of {shops}; ")
+            + $"by {string.Join(", ", hit.Select(h => $"{h.Key} {h.Value}"))}; standing on the leaves: {string.Join(", ", posts.Select(h => $"{h.Key} {h.Value}"))}";
+        File.WriteAllText(outPath, all + "\n" + sb);
+        GD.Print(sb.ToString());
+        GD.Print(all);
+        GD.Print("RESULT awnings PASS");
+        return 0;
     }
 
     /// <summary>The middle of a building's box in its tile's frame.</summary>
