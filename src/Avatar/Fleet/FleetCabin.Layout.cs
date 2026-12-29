@@ -24,6 +24,7 @@ public sealed partial class FleetCabin
     /// <summary>The blocks beside the doors, forward and aft: from, to (stations), what of the aisle side they leave free.</summary>
     public readonly (float From, float To, int Side)[] Blocks;
     public const float BlockIn = 0.5f;
+    public const float BinHeight = 0.45f;
 
     private FleetCabin(FleetShape k)
     {
