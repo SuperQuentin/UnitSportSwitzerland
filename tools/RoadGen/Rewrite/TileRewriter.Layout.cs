@@ -343,29 +343,6 @@ public static partial class TileRewriter
                         double street = a.Reach * 2;
                         if (na + nf + StreetSpare <= street) a.Reach = Math.Max(a.Reach, street - nf - StreetSpare * 0.5);
                     }
-            // (#3298) a street running on past nodes that only continue it, to a junction at its end, leaves both mouths unbounded
-            // (as above, it is no street between two junction nodes); only where the two cores' needs do not fit on it with the spare
-            // between them does each take at most half of it: what does not collide does not change (Sarnia Rd x Castlegrove's two
-            // Ts, 18.6 m and 12.7 m wanted on 29.7 m through a 3.4 m link, had their cores 1.6 m over one another). Both ends ask the
-            // same of the same pass-0 needs, so they agree
-            if (pass == 0)
-                foreach (var a in plans.SelectMany(p => p.Arms))
-                    if (a.Reach >= 1e9 && a.StreetOn.Count > 0 && byEnd.GetValueOrDefault((a.StreetOn[^1].Link, !a.StreetOn[^1].AtEnd)) is { } f
-                        && planOf0.TryGetValue(a, out var pa) && planOf0.TryGetValue(f, out var pf)
-                        // two junctions' cores, never a street inside one merged core or one set of lights (Southdale Rd W x
-                        // Wharncliffe Rd S: its member nodes' 11 m streets halved tore the core, 61 connectors outside it)
-                        && !ReferenceEquals(pa, pf) && !a.InsideLights && !f.InsideLights
-                        && pa.Core!.Needs.TryGetValue(a.Arm, out double na) && pf.Core!.Needs.TryGetValue(f.Arm, out double nf))
-                    {
-                        double street = AlongLength(net.Links[a.LinkId]) + a.StreetOn.Sum(x => AlongLength(net.Links[x.Link]));
-                        if (na + nf + StreetSpare > street)
-                        {
-                            a.Reach = street * 0.5;
-                            var c = net.Links[a.LinkId].Centreline;
-                            var at = a.AtEnd ? c[^1] : c[0];
-                            StreetsShared[((long)Math.Round(at.X * 10), (long)Math.Round(at.Y * 10))] = (street, na, nf);
-                        }
-                    }
         }
         double? FinalMouth(ArmPlan x) => planOf0.TryGetValue(x, out var px) ? px.Core?.Mouths.FirstOrDefault(m => m.Arm == x.Arm)?.Station : null;
         // 7. each arm's transition from its mouth out (step 4), one for both ends where the street between is too short for two;
