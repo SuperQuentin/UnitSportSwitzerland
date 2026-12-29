@@ -18,3 +18,15 @@
   a player while `AirportTerminals.Inside`. Something new that stands in a hall and uses the world's materials needs the layer too.
 - **From photos**: the ceiling is darker than the floor (medians 45-90 of 255 against 145-170), slatted in Geneva; stone is satin, its reflections
   drawn out toward the eye; lamps are thin and clip to white, 1 to 6 % of a picture; the floor differs by airport (Geneva beige terrazzo, Zurich grey granite, London carpet).
+
+## Cost
+Test hall of 80 x 30 m that fills the picture, 1600x900, RTX 4070, Forward+ with SSAO and SSR, the shaders turn about in one run; least time
+of the graphics card for the whole frame (two runs of one shader differ by 0.05 ms at most):
+
+| windows in the section's table | main's interior shader | this one |
+|---|---|---|
+| 76 | 2.0 to 2.3 ms | 2.3 to 2.6 ms |
+| 216 | 5.2 to 6.1 ms | 5.9 to 6.8 ms |
+
+The windows are what costs, in both: every pixel walks the whole table. Leaving the loop early (one read for a window out of reach) was
+0.3 to 0.7 ms **slower**: do not try that again; fewer windows in the table is the way. The figures' two lights are not in these numbers.
