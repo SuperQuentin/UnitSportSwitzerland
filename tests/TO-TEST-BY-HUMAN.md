@@ -15,6 +15,10 @@ On the leaves (`--frame earth`), at Pâquis in Geneva (`--at 2500205,1118560`) a
 - [ ] Sit on a terrace by day, then in the evening → chairs and tables stand on the pavement, not in walls, cars or the road; lights and signs read well
 - [ ] A second player sees you go in, sit and play at the bar's table
 
+## Your own drawn house on the new map ([#3269](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3269))
+
+- [ ] Walk into your own drawn house on the Earth map (its approved drawing, or `assets/custom_interiors/<egid>.json`) → your rooms, the right way round, and the street door where you expect it
+
 ## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
 
 With sound on, hammer out, build something tall on one grounded piece (50 pieces or more), then take that piece back:
