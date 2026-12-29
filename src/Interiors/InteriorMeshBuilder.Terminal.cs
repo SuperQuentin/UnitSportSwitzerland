@@ -32,6 +32,8 @@ public static partial class InteriorMeshBuilder
     {
         /// <summary>Where the slab's patterns are drawn from, as a leaf's (<see cref="Terrain.Earth.LeafPattern"/>); null where the place is not known.</summary>
         public (float[] Custom1, float[] Custom2)? SlabPattern { get; init; }
+        /// <summary>What keeps the sun out of the halls without a window on it: the walls between them and the upper floors, for the shadow only.</summary>
+        public MeshData Shade { get; init; } = new([], [], []);
     }
 
     private static readonly Color TermWall = C(0.90f, 0.91f, 0.91f), TermWallStaff = C(0.76f, 0.77f, 0.76f), TermCeiling = C(0.94f, 0.95f, 0.95f);
@@ -526,6 +528,37 @@ public static partial class InteriorMeshBuilder
 
     // ---- the outside -------------------------------------------------------------------------------------------------------
 
+    /// <summary>The walls between the zones with their openings, and the upper floors: a low sun came through the glass of one hall onto the people of the next.</summary>
+    private static MeshData Shade(TerminalShape shape)
+    {
+        var s = new Scratch();
+        foreach (var w in shape.Walls)
+        {
+            // (a wall between two zones is there from both sides)
+            if (w.Wall.Other < w.Wall.Zone) continue;
+            float top = w.FromY + w.Clear, u = 0;
+            void Wall(float a, float b, float lo, float hi)
+            {
+                if (b - a > 0.02f && hi - lo > 0.02f) s.Quad(V3(w.At(a, 0), lo), V3(w.At(b, 0), lo), V3(w.At(b, 0), hi), V3(w.At(a, 0), hi), ShellPanel, false);
+            }
+            foreach (var c in w.Cuts.Where(c => c.Kind != WallCutKind.Blind).OrderBy(c => c.U0))
+            {
+                Wall(u, c.U0, w.FromY, top);
+                Wall(Math.Max(u, c.U0), c.U1, w.FromY, w.FromY + c.Bottom);
+                Wall(Math.Max(u, c.U0), c.U1, w.FromY + c.Top, top);
+                u = Math.Max(u, c.U1);
+            }
+            Wall(u, w.Wall.Length, w.FromY, top);
+        }
+        foreach (var z in shape.Plan.Zones)
+        {
+            if (!z.IsHall || z.Level == 0) continue;
+            float y = shape.Y(z.Level) - 0.1f;
+            foreach (var r in z.Pieces) s.Quad(new(r.Min.X, y, r.Min.Y), new(r.Max.X, y, r.Min.Y), new(r.Max.X, y, r.Max.Y), new(r.Min.X, y, r.Max.Y), ShellRoof, false);
+        }
+        return new MeshData(s.V.ToArray(), s.C.ToArray(), []);
+    }
+
     /// <summary>The whole building from outside: panels and glass openings as the sections have them, the roof, a canopy over each street door.</summary>
     public static TerminalShellMesh TerminalShell(TerminalShape shape)
     {
@@ -580,7 +613,7 @@ public static partial class InteriorMeshBuilder
         }
         return new TerminalShellMesh(new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray()),
             blinds.ToDictionary(b => b.Key, b => new MeshData(b.Value.V.ToArray(), b.Value.C.ToArray(), [])),
-            new MeshData(slab.V.ToArray(), slab.C.ToArray(), slab.Col.ToArray()));
+            new MeshData(slab.V.ToArray(), slab.C.ToArray(), slab.Col.ToArray())) { Shade = Shade(shape) };
 
         void Roof(Region r, float y)
         {

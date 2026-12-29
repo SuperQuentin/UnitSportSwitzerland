@@ -212,6 +212,14 @@ void fragment() {
 #endif
     vec4 colour = mix(COLOR, flat_colour, sub_pixel);
     vec3 smooth_normal = mix(smooth_n, flat_smooth_n, sub_pixel);
+#ifdef STYLE_REAL
+    // what MSAA still extrapolates of a triangle seen edge on (a crest a km off): past any colour, it came out as an infinite
+    // light, a white disc of glow with a black dot in it. The corner's own values are always sound
+    if (!(all(greaterThanEqual(colour, vec4(-0.02))) && all(lessThanEqual(colour, vec4(1.02))) && dot(smooth_normal, smooth_normal) > 0.04 && dot(smooth_normal, smooth_normal) < 1.2)) {
+        colour = flat_colour;
+        smooth_normal = flat_smooth_n;
+    }
+#endif
     vec3 n = facet_normal(VERTEX, INV_VIEW_MATRIX);
     if (n.y < 0.0) {
         n = -n;
@@ -342,6 +350,7 @@ void fragment() {
     NORMAL = style_view_normal(VIEW_MATRIX, n);
     ROUGHNESS = rough;
 #ifdef STYLE_REAL
+    ALBEDO = clamp(col, vec3(0.0), vec3(1.0));
     SPECULAR = real_spec;
     AO = real_cavity;
     AO_LIGHT_AFFECT = 0.35;
