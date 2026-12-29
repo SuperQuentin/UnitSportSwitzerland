@@ -44,7 +44,7 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     public bool? Closed1 { get; init; }
     /// <summary>
     /// A cable car with no room for people outside its tracks (a railway, another lift): one platform between its cabins at both ends.
-    /// And how far past each end people may stand there, m, where a railway is near; null: far enough.
+    /// And how far past each end people may stand there, m, where a railway or another lift is near; null: far enough.
     /// </summary>
     public bool? Island { get; init; }
     public float? Room0 { get; init; }

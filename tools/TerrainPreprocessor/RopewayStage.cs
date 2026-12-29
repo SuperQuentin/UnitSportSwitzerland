@@ -556,13 +556,6 @@ public static class RopewayStage
         }
         foreach (var line in cars) line.Island = OnRails(line, 0) || OnRails(line, 1);
         foreach (var line in cars.Where(l => !l.Island)) line.Island = InWay(line, 0) || InWay(line, 1);
-        foreach (var line in cars.Where(l => l.Island))
-            for (int end = 0; end < 2; end++)
-            {
-                double middle = -Math.Max(line.Gap, 8) / 2;
-                double room = rails[(line, end)].Where(p => p.Past > 0 && Math.Abs(p.Right - middle) < 2.2).Select(p => p.Past - clear).DefaultIfEmpty(99).Min();
-                if (room < 12) line.Ends[end].Room = room;
-            }
         // where another lift's carriers or a railway take the middle too, the one track whose outer side is free at both ends
         bool Free(Line line, int end, (double R0, double P0, double R1, double P1) b, bool rail)
         {
@@ -584,11 +577,22 @@ public static class RopewayStage
                 }
             return true;
         }
+        // how far behind an end people may stand between the tracks: before a railway, before another lift's carriers
+        double Room(Line line, int end)
+        {
+            double middle = -Math.Max(line.Gap, 8) / 2;
+            double room = rails[(line, end)].Where(p => p.Past > 0 && Math.Abs(p.Right - middle) < 2.2).Select(p => p.Past - clear).DefaultIfEmpty(99).Min();
+            for (double past = 2.3; past < Math.Min(room, 12); past += 0.25)
+                if (!Free(line, end, (middle - 1.8, past, middle + 1.8, past + 0.3), false)) return past;
+            return room;
+        }
         foreach (var line in cars.Where(l => l.Island))
         {
             double side = Math.Max(line.Gap, 8);
-            bool Middle(int end) => !(line.Ends[end].Room < 5.3) && Free(line, end, (-side / 2 - 1.8, 2.2, -side / 2 + 1.8, 5.8), false);
-            if (Middle(0) && Middle(1)) continue;
+            for (int end = 0; end < 2; end++)
+                if (Room(line, end) is var room and < 12) line.Ends[end].Room = room;
+            // 5.3 m: the platform's end and one step out of it
+            if (!(line.Ends[0].Room < 5.3) && !(line.Ends[1].Room < 5.3)) continue;
             // the platform with the ways to it, and the control cabin behind it
             bool Outer(int end, int track)
             {
@@ -657,7 +661,7 @@ public static class RopewayStage
                 if (s.Clear < 0.3) odd.Add($"{where}: only {F(s.Clear)} m under a carrier");
                 if (line.Only is { } only && end == 0) odd.Add("boarded on the " + (only == 0 ? "right" : "left") + " track alone");
                 if (line.Island && end == 0) odd.Add("boarded between the tracks");
-                if (s.Room < 6) odd.Add($"{where}: only {F(s.Room)} m to the railway behind it");
+                if (s.Room < 6) odd.Add($"{where}: only {F(s.Room)} m free behind it");
                 if (s.Fall > 4) odd.Add($"{where}: steep ground");
                 if (s.Other < 15) odd.Add($"{where}: another lift {F(s.Other)} m away");
                 if (s.Building == "" && line.Class is "Gondelbahn" or "Luftseilbahn" && s.Building == "") odd.Add($"{where}: no building");
