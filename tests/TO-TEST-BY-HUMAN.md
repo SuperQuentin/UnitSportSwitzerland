@@ -2876,3 +2876,10 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 Needs airport data made after this change (`--airport-sites` over the region):
 - [ ] At Geneva, look along Terminal 1 and round both satellites → every aircraft at a bridge stands where a real one would, the bridge meets its front left door, and no wing is near the next aircraft or bridge
 - [ ] Board a flight from a satellite → the walk through its long bridge is not steep, and one steps into the cabin without a snag
+
+## Chairlifts and drag lifts that pick you up ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3390](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3390))
+
+- [ ] With a real gamepad on foot: stand on a chairlift's loading line and press nothing, then ask with the interact button at the gates → both get you a seat; at the top you are set down and can walk on at once
+- [ ] In VR, on skis: ask by gripping at the gates, ride a chair, then a T-bar → the seat comes under you without a jolt, the bar and the station pass at a comfortable distance, sliding off at the top does not make you sick
+- [ ] With a friend, one on skis and one on foot, on one T-bar → you stand side by side, and your hands on the stem do not cross
+- [ ] On a snowboard: a chair and a drag lift → the board hangs across the chair, and stays under both feet on the snow

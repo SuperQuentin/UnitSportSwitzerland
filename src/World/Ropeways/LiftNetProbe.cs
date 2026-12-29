@@ -19,6 +19,7 @@ namespace UnitSport.World.Ropeways;
 /// <item>On the way B, an admin (<c>--admin-password liftnet</c>), stops the lift and then closes it: on both peers it slows to a
 /// stand with both riders still on it, reads closed, and all the same takes them to the top.</item>
 /// </list>
+/// With <c>--drag</c> the same on the T-bar, one on each side of the bar.
 /// <c>--liftnet SOLO</c>, offline and windowed: one ride (<c>--drag</c>: on the T-bar) with a picture at each stage in
 /// <c>test_output/liftboard_*.png</c>, then a closed lift that must pick nobody up.
 /// </summary>
@@ -74,11 +75,11 @@ public partial class LiftNetProbe : Core.ChatProbe
         Vector3 spot = default;
         float ground = 0;
         bool loaded = await Until(() => Me is { Origin: { } o, Terrain: { } t } && t.TryGetHeight(spot = o.ToWorld(at), out ground), 60);
-        Expect(loaded, "the ground at the course's chairlift loaded");
+        Expect(loaded, "the ground at the course's lift loaded");
         if (!loaded) return false;
         Me!.DebugLaunch(spot with { Y = ground + 0.5f }, Vector3.Zero);
         bool standing = await Until(() => Me is { } me && me.IsOnFloor(), 20);
-        Expect(standing, $"{_role} stands by the course's chairlift ({Nearest()})");
+        Expect(standing, $"{_role} stands by the course's lift ({Nearest()})");
         return standing;
     }
 
@@ -115,11 +116,11 @@ public partial class LiftNetProbe : Core.ChatProbe
         if (!await Heard(other, "ready", 150)) { Expect(false, $"{other} was never ready"); return; }
         var at = LiftLoading.Of(line);
         double Now() => RopewayService.TimeOf(line);
-        // B says which chair: the second one the gates open for from now
+        // B says which chair: the second one the gates open for from now (bars follow each other closely: the third)
         int chair;
         if (_role == "B")
         {
-            chair = (LiftBoarding.Served(line, at, Now()).Carrier - 2 + RopewayMotion.Count(line)) % RopewayMotion.Count(line);
+            chair = (LiftBoarding.Served(line, at, Now()).Carrier - (Drag ? 3 : 2) + RopewayMotion.Count(line)) % RopewayMotion.Count(line);
             Say($"chair {chair}.");
         }
         else
@@ -222,9 +223,9 @@ public partial class LiftNetProbe : Core.ChatProbe
         GD.Print($"{Log} {samples} samples aboard, {placed} in place, {seated} seated, worst {worst:F2} m");
         Expect(samples >= 10, $"the other's copy was seen riding ({samples} samples)");
         Expect(placed == samples, $"the copy is on its seat every time (worst {worst:F2} m)");
-        Expect(seated == samples, "the copy is drawn sitting");
-        Expect(offSeat < 0.05f, $"the copy sits on the chair that is drawn (worst {offSeat:F3} m over or under it)");
-        Expect(sameChair && otherSeat, "both on one chair, each on a seat of its own");
+        Expect(seated == samples, Drag ? "the copy is drawn on its bar" : "the copy is drawn sitting");
+        if (line.Kind == RopewayKind.Chair) Expect(offSeat < 0.05f, $"the copy sits on the chair that is drawn (worst {offSeat:F3} m over or under it)");
+        Expect(sameChair && otherSeat, $"both on one {(Drag ? "bar" : "chair")}, each on a place of its own");
     }
 
     /// <summary>How far a rider is from the chair as the layer draws it, up and down, m: not by the rider's own reckoning.</summary>
