@@ -51,6 +51,11 @@ public sealed class RopewayLine
     };
     /// <summary>A cable car boarded from one platform between its two cabins, at both ends: there is no room outside its tracks.</summary>
     public bool Island { get; set; }
+    /// <summary>
+    /// The one track of a cable car people can reach, at both ends (0: the first cabin's, on the right looking up; 1: the second's), where
+    /// there is room neither outside both tracks nor between them. The other cabin runs shut. Null: both are boarded.
+    /// </summary>
+    public int? Only { get; private set; }
     /// <summary>Seats on a chair, places in a cabin.</summary>
     public int Seats { get; private set; }
     /// <summary>The name OSM gives it, or empty.</summary>

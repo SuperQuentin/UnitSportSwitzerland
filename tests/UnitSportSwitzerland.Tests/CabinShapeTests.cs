@@ -96,6 +96,22 @@ public class CabinShapeTests
     }
 
     [Fact]
+    public void A_cabin_nobody_can_reach_keeps_its_doors_shut()
+    {
+        var line = Line(RopewayKind.CableCar);
+        // (set from the built-in station data)
+        typeof(RopewayLine).GetProperty(nameof(RopewayLine.Only))!.SetValue(line, 1);
+        float first = 0, second = 0;
+        for (double t = 0; t < 2 * line.Profile.Period; t += 0.5)
+        {
+            first = Math.Max(first, RopewayMotion.Doors(line, 0, t));
+            second = Math.Max(second, RopewayMotion.Doors(line, 1, t));
+        }
+        Assert.Equal(0, first);
+        Assert.Equal(1, second);
+    }
+
+    [Fact]
     public void A_place_beside_the_line_is_within_its_reach_and_one_far_off_is_not()
     {
         var line = Line(RopewayKind.Gondola);
