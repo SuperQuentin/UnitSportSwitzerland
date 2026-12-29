@@ -110,13 +110,16 @@ public partial class CabinNetProbe : Core.ChatProbe
 
         if (_role == "A" && await LogIn(Password)) Chat!.Send(FormattableString.Invariant($"/speed {Hurry}"));
         int samples = 0, seen = 0, stayed = 0;
-        float worst = 0, slid = 0, fastest = 0;
+        float worst = 0, slid = 0, fastest = 0, misread = 0;
+        Me.Decks.MaxAccel = 0;
         while (Q() < leaves - 12 && samples < 2000)
         {
             await Seconds(0.25);
             samples++;
             if (Me.DeckOn == key) stayed++;
             slid = Math.Max(slid, Flat(host.ToLocal(Me.GlobalPosition) - rest));
+            // what measuring the cabin's speed from its frames would have made of it (the jolts of a slow frame)
+            if (Me.Decks.Mine is { } deck && host.DeckVelocity is { } own) misread = Math.Max(misread, Flat(deck.Velocity - own));
             fastest = Math.Max(fastest, RopewayMotion.Speed(_line, carrier, RopewayService.TimeOf(_line)));
             if (Copy() is not { } copy || copy.DeckOn != key) continue;
             float off = host.ToLocal(copy.GlobalPosition).DistanceTo(place);
@@ -124,7 +127,7 @@ public partial class CabinNetProbe : Core.ChatProbe
             if (off < 0.3f) seen++;
         }
         if (_role == "A") Chat!.Send("/speed 1");
-        GD.Print(FormattableString.Invariant($"{Log} {way}: {samples} samples, aboard in {stayed}, {Other} at its place in {seen} (worst {worst:F2} m), slid {slid:F2} m, up to {fastest:F1} m/s"));
+        GD.Print(FormattableString.Invariant($"{Log} {way}: {samples} samples, aboard in {stayed}, {Other} at its place in {seen} (worst {worst:F2} m), slid {slid:F2} m, up to {fastest:F1} m/s, felt {Me.Decks.MaxAccel:F1} m/s², measured speed off by up to {misread:F1} m/s"));
         Expect(samples >= 20 && stayed == samples, $"aboard all the way {way} ({stayed} of {samples})");
         Expect(seen == samples, $"{Other} stands at its place in the cabin all the way {way} ({seen} of {samples}, worst {worst:F2} m)");
         Expect(slid < 0.15f, $"stands still in the cabin on the way {way} (slid {slid:F2} m)");

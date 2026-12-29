@@ -58,10 +58,29 @@ public partial class CabinHost : Node3D, IDeckHost
     public byte DeckDoors { get; private set; }
     public bool DeckReady => _placed;
     public IEnumerable<CollisionObject3D> DeckHulls => [];
+    private WorldOrigin? _origin;
+
+    /// <summary>By the clock: from its places a moment before and after now, at the pace its lift runs.</summary>
+    public Vector3? DeckVelocity
+    {
+        get
+        {
+            if (_origin is not { } origin) return null;
+            const double Around = 0.05;
+            double time = RopewayService.TimeOf(Line);
+            Vector3 At(double t)
+            {
+                var (e, n, alt, _, _, _) = RopewayMotion.Place(Line, Carrier, t);
+                return origin.ToWorld(e, n, alt);
+            }
+            return (At(time + Around) - At(time - Around)) * (float)(RopewayService.RateOf(Line) / (2 * Around));
+        }
+    }
 
     /// <summary>Puts it where its lift has it now.</summary>
     internal void Pose(WorldOrigin origin)
     {
+        _origin = origin;
         double time = RopewayService.TimeOf(Line);
         var (e, n, alt, de, dn, _) = RopewayMotion.Place(Line, Carrier, time);
         GlobalTransform = new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(-de, dn)), origin.ToWorld(e, n, alt - Shape.Hang));
