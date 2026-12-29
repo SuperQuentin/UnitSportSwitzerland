@@ -126,6 +126,7 @@ public partial class CommerceProbe : Node
         var drawn = new HashSet<GroundPlan>();
         var locks = new Dictionary<DoorLock, int>();
         int businesses = 0, keptKey = 0;
+        var reasons = new Dictionary<string, int>();
         foreach (var (w, d) in ShopSizes.Concat(BankSizes))
             foreach (float high in new[] { 4f, 10f })
             {
@@ -154,7 +155,13 @@ public partial class CommerceProbe : Node
                         if (Loot.LootTables.KeyPlace(l, unit) >= 0) keptKey++;
                     }
                     StaffRooms(l, what);
-                    if (l.GroundPlan == GroundPlan.Corridor) continue;
+                    if (l.GroundPlan == GroundPlan.Corridor)
+                    {
+                        string why = l.CorridorWhy ?? "no plan without it tried (flats, too few floors' depth)";
+                        reasons[why] = reasons.GetValueOrDefault(why) + 1;
+                        continue;
+                    }
+                    if (l.GroundPlan == GroundPlan.SideOffice) { SidePlan(l, what); continue; }
                     var rooms = l.Floors[l.Below].Rooms;
                     var front = rooms.Single(r => r.Type is RoomType.Shop or RoomType.BankHall);
                     int at = rooms.IndexOf(front);
@@ -170,7 +177,36 @@ public partial class CommerceProbe : Node
         GD.Print($"[commerce] info staff doors: {string.Join(", ", locks.Select(s => $"{s.Key} {s.Value}"))}; a piece for the key or card in {keptKey} of {businesses} businesses");
         Said(locks.GetValueOrDefault(DoorLock.Card) > 0 && locks.GetValueOrDefault(DoorLock.Key) > 0 && keptKey * 10 >= businesses * 8,
             $"staff doors: both kinds of lock, and a piece for the key or card in most businesses ({keptKey} of {businesses})");
-        Said(fits > 0 && kept * 3 < fits && seen.Count == 4, $"ground plans: corridor in {kept} of the {fits} that could do without (under a third); in all {string.Join(", ", seen.Select(s => $"{s.Key} {s.Value}"))}");
+        GD.Print($"[commerce] info why the corridor: {string.Join(", ", reasons.OrderByDescending(r => r.Value).Select(r => $"{r.Key} {r.Value}"))}");
+        int corridor = seen.GetValueOrDefault(GroundPlan.Corridor), all = seen.Values.Sum();
+        Said(fits > 0 && kept * 3 < fits && corridor * 3 < all && seen.Count == 5,
+            $"ground plans: corridor in {corridor} of all {all} and in {kept} of the {fits} that could do without (both under a third); {string.Join(", ", seen.Select(s => $"{s.Key} {s.Value}"))}");
+        SmallestShop();
+    }
+
+    /// <summary>A side office: the core and one side are one front through an arch of 1.5 m or more, one staff room off it.</summary>
+    private void SidePlan(InteriorLayout l, string what)
+    {
+        var rooms = l.Floors[l.Below].Rooms;
+        Check(rooms.Count == 3 && rooms[0].Openings.Any(o => o.Kind == OpeningKind.Entry), $"{what}: core, front and staff room");
+        Check(rooms[0].Openings.Any(o => o.Kind == OpeningKind.Arch && o.Width >= 1.5f && rooms[o.Other].Type is RoomType.Shop or RoomType.BankHall),
+            $"{what}: the shop or hall is open to the entrance through 1.5 m or more");
+        Check(rooms[2].Type is RoomType.Storage or RoomType.Vault && rooms[2].Openings.Count(o => o.Kind is OpeningKind.Door or OpeningKind.Arch) == 1,
+            $"{what}: one way into the staff room");
+    }
+
+    /// <summary>The 8 x 5 m box that had a corridor between two shops: a side office, unless the dice keep the corridor.</summary>
+    private void SmallestShop()
+    {
+        var tile = new BuildingTile
+        {
+            Id = Tile,
+            Buildings = Enumerable.Range(0, 12).Select(i => BowlingProbe.Box(100 + i * 40, 500, 8, 5, 4, BuildingKind.Commercial)).ToList(),
+        };
+        var plans = Enumerable.Range(0, 12).Select(i => InteriorGenerator.Generate(tile, i, null, null))
+            .Where(l => l is { Type: BuildingType.None or BuildingType.Bank }).ToList();
+        int side = plans.Count(l => l!.GroundPlan == GroundPlan.SideOffice), dice = plans.Count(l => l!.CorridorWhy == "the dice");
+        Said(side > 0 && side + dice == plans.Count, $"8 x 5 m: a side office in {side} of {plans.Count}, the corridor by the dice in {dice}");
     }
 
     /// <summary>

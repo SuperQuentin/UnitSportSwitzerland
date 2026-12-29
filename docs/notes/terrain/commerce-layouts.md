@@ -81,13 +81,14 @@ front room over the whole width, staff rooms stand behind it (`InteriorGenerator
 | Small | one storey | one staff room (stockroom or vault) |
 | OpenFront | a stair, room on both sides of it | two staff rooms |
 | CornerOffice | a stair, one side or by the dice | one staff room; the other back corner open through a wide arch |
+| SideOffice | too shallow for staff rooms behind | the entrance and one side are one front through a wide arch; the other side is the staff room |
 | Corridor | 22 % by `Fnv.Unit(key|groundplan)`, and wherever the rest does not fit | the old corridor |
 
 - The stair keeps its place, in a small lobby of its own with an ordinary door: upper floors never lie behind a staff door.
-- Does not fit: less than 3.5 m of front room or 2.2 m behind it (with a stair this means about 10 m of depth), under
-  3.5 m wide, no side of the stair 2 m wide, or a second street door that would arrive at the back.
+- Does not fit: no room 2 m wide on both sides of the core, a second street door that would arrive in a staff room, or
+  no stretch of wall 1.5 m wide to open (`InteriorLayout.CorridorWhy` says which).
 - `--commercecheck` prints the shares, over all buildings and over those deep enough, and asks the corridor to be under a
-  third of the latter. It writes one plan of each kind to `test_output/commerce/plan-<name>.json`.
+  third of both. It writes one plan of each kind to `test_output/commerce/plan-<name>.json`.
 
 ## What was built (plan version 56)
 
@@ -109,3 +110,16 @@ front room over the whole width, staff rooms stand behind it (`InteriorGenerator
   Hairdresser and beauty salon share one plan, so do sports shop and rental.
 - **Check**: `--commercecheck` (quick, no world): every front at nine sizes and the three bank layouts; SVG plans in
   `test_output/commerce/`. Whole rooms in the model viewer: `--models,<dir> --modelsonly "Shop - "` or `"Bank - "`.
+
+## Staff doors
+
+- `InteriorGenerator.StaffDoors`: every ground-floor doorway into a stockroom or vault (and an office or WC behind a
+  front room without a corridor) is an `InnerDoorPlan` with a `DoorLock`; its room is the staff side.
+- Card reader: banks, grocery, drugstore, electronics, post and shop rooms of 100 m2 and up. Key lock: the other shops.
+- `ItemId.StaffKey` / `StaffCard` carry `StaffDoorLock.Code(building, unit)`; a desk (else another searched piece) of
+  the front room holds one in two businesses of three (`LootTables.StaffItem`).
+- E with the item opens; the door locks again once shut. Without it: the dial (key lock) or the Simon pads (reader),
+  which leave it unlocked until the server restarts. From the staff side it always opens.
+- VR: grip the door or the reader with the key or card carried. Bots treat the door as closed.
+- The server checks the code, the lock's kind, the building, the reach and the side. **It does not prove that the player
+  holds the item**: inventories are client-side.

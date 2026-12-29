@@ -632,14 +632,16 @@ public static partial class InteriorGenerator
         l.Floors.Clear();
         // a shop's or a bank's ground floor without the corridor through it (#3301), where the footprint allows
         l.GroundPlan = GroundPlan.Corridor;
+        l.CorridorWhy = null;
+        l.OpenFits = false;
         var open = bank || kind == BuildingKind.Commercial && !apartment && !residential
-            ? OpenGroundOf(l, fp, floors > 1 ? MathF.Min(zs0, hd - 2.4f) : hd - Math.Clamp(D * 0.35f, 2.4f, 4.5f), floors > 1, c0, c1)
+            ? OpenGroundOf(l, fp, floors > 1 ? MathF.Min(zs0, hd - 2.4f) : hd - Math.Clamp(D * 0.35f, 2.4f, 4.5f), floors > 1, runZ0, c0, c1)
             : null;
         for (int f = 0; f < floors; f++)
         {
             int level = f - below;
             var floor = new FloorPlan();
-            var here = level == 0 ? open : null;
+            var here = level == 0 && open?.Plan != GroundPlan.SideOffice ? open : null;
             var core = new RoomPlan
             {
                 // an open ground floor keeps of the core only the stair's lobby at the back
@@ -687,6 +689,15 @@ public static partial class InteriorGenerator
                 ? new List<(float, float)> { (-hd, runZ0), (runZ1, hd) }
                 : new List<(float, float)> { (-hd, hd) };
             var walkRight = new List<(float, float)> { (-hd, hd) };
+
+            if (level == 0 && open is { Plan: GroundPlan.SideOffice })
+            {
+                SideOffice(l, floor, open, bank, walkLeft, walkRight, c0, c1, clear);
+                l.GroundPlan = GroundPlan.SideOffice;
+                AddWindows(l, floor, level);
+                l.Floors.Add(floor);
+                continue;
+            }
 
             int unitId = 0;
             var sides = new List<RectPlan>();

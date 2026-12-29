@@ -9,28 +9,86 @@ namespace UnitSport.Interiors;
 /// </summary>
 public static partial class InteriorGenerator
 {
-    /// <summary>Where the front room ends, which plan it is, and whether one back corner is left open to the front.</summary>
-    private sealed record OpenPlan(float Split, GroundPlan Plan);
+    /// <summary>
+    /// The ground plan without the corridor: where the front room ends, which plan it is, and for a side office which
+    /// side of the core is open to it.
+    /// </summary>
+    private sealed record OpenPlan(float Split, GroundPlan Plan, bool OpenRight = false);
 
-    /// <summary>The open plan for this footprint, or null: the corridor plan, as a minority and wherever this one does not fit.</summary>
-    private static OpenPlan? OpenGroundOf(InteriorLayout l, Footprint fp, float split, bool stair, float c0, float c1)
+    /// <summary>A side office's wall between the hall and the shop must open at least this wide, m.</summary>
+    private const float SideArch = 1.5f;
+
+    /// <summary>
+    /// The plan without the corridor for this footprint, or null: the corridor plan, as a minority and wherever no
+    /// other fits (<see cref="InteriorLayout.CorridorWhy"/> says why).
+    /// </summary>
+    private static OpenPlan? OpenGroundOf(InteriorLayout l, Footprint fp, float split, bool stair, float runZ0, float c0, float c1)
     {
         float hw = l.Width / 2, hd = l.Depth / 2;
         bool left = c0 + hw >= 2.0f, right = hw - c1 >= 2.0f;
-        // 3.5 m of front room: the clear floor inside the door and a served counter
-        if (split + hd < 3.5f || hd - split < 2.2f || l.Width < 3.5f || stair && !left && !right) return null;
-        // another street door at the back or in a side's back would arrive in a staff room
-        foreach (var d in fp.Extra)
+        var extra = fp.Extra.Select(d =>
         {
             var p = new Godot.Vector2(d.Position.X, d.Position.Z) - fp.Center;
-            if (p.Dot(fp.AxisV) > split - 1.2f || d.Unit) return null;
+            return (U: p.Dot(fp.AxisU), V: p.Dot(fp.AxisV), d.Unit);
+        }).ToList();
+
+        OpenPlan? plan = null;
+        // staff rooms across the back: 3.5 m of front room (the clear floor inside the door and a served counter), and no
+        // other street door that would arrive at the back
+        if (split + hd >= 3.5f && hd - split >= 2.2f && l.Width >= 3.5f && (!stair || left || right)
+            && !extra.Any(d => d.Unit || d.V > split - 1.2f))
+            plan = new OpenPlan(split, !stair ? GroundPlan.Small
+                : !(left && right) || Core.Fnv.Unit(l.Key + "|backcorner") < 0.45 ? GroundPlan.CornerOffice : GroundPlan.OpenFront);
+        else if (!left || !right)
+            l.CorridorWhy = "no room on both sides of the core";
+        else
+        {
+            // too shallow for rooms behind: the front is the core and one side joined, the other side the staff room.
+            // No wall opens beside a stair run, so only the walkway side (right) is free over the whole depth
+            bool leftOk = (stair ? runZ0 + hd : l.Depth) - 0.4f >= SideArch, rightOk = l.Depth - 0.4f >= SideArch;
+            // the wider side is the shop or the hall, unless a second street door would then arrive in the staff room
+            bool wider = hw - c1 >= c0 + hw;
+            foreach (bool openRight in new[] { wider, !wider })
+                if ((openRight ? rightOk : leftOk) && !extra.Any(d => d.Unit || (openRight ? d.U < c0 : d.U > c1)))
+                {
+                    plan = new OpenPlan(-hd, GroundPlan.SideOffice, openRight);
+                    break;
+                }
+            if (plan == null) l.CorridorWhy = !leftOk && !rightOk ? "no wall to open 1.5 m wide" : "a second street door on the staff side";
         }
+        if (plan == null) return null;
         l.OpenFits = true;
         // the corridor stays as a minority
-        if (Core.Fnv.Unit(l.Key + "|groundplan") < 0.22) return null;
-        var plan = !stair ? GroundPlan.Small
-            : !(left && right) || Core.Fnv.Unit(l.Key + "|backcorner") < 0.45 ? GroundPlan.CornerOffice : GroundPlan.OpenFront;
-        return new OpenPlan(split, plan);
+        if (Core.Fnv.Unit(l.Key + "|groundplan") >= 0.22) return plan;
+        l.CorridorWhy = "the dice";
+        return null;
+    }
+
+    /// <summary>
+    /// A shallow building's ground floor (the core, room 0, keeps its full depth, the street door and the stair): the
+    /// shop or bank hall on one side, open to it through a wide arch, the staff room on the other behind a door.
+    /// </summary>
+    private static void SideOffice(InteriorLayout l, FloorPlan floor, OpenPlan plan, bool bank, List<(float, float)> walkLeft,
+        List<(float, float)> walkRight, float c0, float c1, float clear)
+    {
+        float hw = l.Width / 2, hd = l.Depth / 2;
+        var left = new RectPlan(-hw, -hd, c0, hd);
+        var right = new RectPlan(c1, -hd, hw, hd);
+        var rooms = floor.Rooms;
+        RoomPlan Room(RectPlan r, RoomType type) => new() { X0 = r.X0, Z0 = r.Z0, X1 = r.X1, Z1 = r.Z1, Type = type, Unit = bank ? -1 : 0 };
+        rooms.Add(Room(plan.OpenRight ? right : left, bank ? RoomType.BankHall : RoomType.Shop));
+        rooms.Add(Room(plan.OpenRight ? left : right, bank ? RoomType.Vault : RoomType.Storage));
+
+        var (a0, a1) = (plan.OpenRight ? walkRight : walkLeft)[0];
+        AddDoor(rooms, new Edge(0, 1, plan.OpenRight ? Side.Right : Side.Left, a0, a1), clear);
+        foreach (var o in new[] { rooms[0].Openings[^1], rooms[1].Openings[^1] })
+        {
+            o.Kind = OpeningKind.Arch;
+            (o.Center, o.Width, o.Top) = ((a0 + a1) / 2, a1 - a0 - 0.4f, Math.Min(2.4f, clear - 0.15f));
+        }
+        // the staff door as far back as the wall lets it
+        var (s0, s1) = (plan.OpenRight ? walkLeft : walkRight)[0];
+        AddDoor(rooms, new Edge(0, 2, plan.OpenRight ? Side.Left : Side.Right, Math.Max(s0, s1 - 1.8f), s1), clear);
     }
 
     /// <summary>
