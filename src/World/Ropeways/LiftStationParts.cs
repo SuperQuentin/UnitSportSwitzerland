@@ -22,13 +22,13 @@ public static class LiftStationParts
     public static List<LiftPart> Build(LiftStationPlan plan, Func<float, float, float> ground, bool covered = false)
     {
         var parts = new LiftParts();
-        var walks = plan.Walks(ground);
+        var walks = covered ? [] : plan.Walks(ground);   // a hall has its own doors
         if (plan.Graded) Platform(parts, plan, walks, ground);
         if (plan.Line.Shuttle) Portal(parts, plan, ground, covered);
         else if (plan.Line.Kind is RopewayKind.TBar or RopewayKind.RopeTow) Mast(parts, plan, ground);
         else Drive(parts, plan, ground);
         Booth(parts, plan, ground);
-        if (plan.Queue is { } queue && plan.Lane == null && walks[0].Leads) Rails(parts, plan, queue, walks[0]);
+        if (plan.Queue is { } queue && plan.Lane == null && walks.Count > 0 && walks[0].Leads) Rails(parts, plan, queue, walks[0]);
         return parts.All;
     }
 

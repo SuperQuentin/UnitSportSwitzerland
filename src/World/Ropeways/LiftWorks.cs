@@ -217,7 +217,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         var plan = LiftStationPlan.Of(w.Line, top);
         var frame = plan.Frame(origin, _ground);
         float Ground(float right, float up) => _ground.TryGetHeight(frame * new Vector3(right, 0, -up), out float h) ? h - frame.Origin.Y : 0;
-        var node = Assemble($"Station_{w.Line.Key}_{(top ? "top" : "bottom")}", LiftStationParts.Build(plan, Ground), frame);
+        var node = Assemble($"Station_{w.Line.Key}_{(top ? "top" : "bottom")}", LiftStationParts.Build(plan, Ground, covered: w.Line.Closed(top)), frame);
         if (_solidOnly || plan.WheelRadius <= 0) return node;
         var wheel = new MeshInstance3D { Name = "Wheel", Mesh = LiftMesh.Build(LiftStationParts.Wheel(plan.WheelRadius)), MaterialOverride = _material, Position = plan.Wheel.Local() };
         node.AddChild(wheel);
