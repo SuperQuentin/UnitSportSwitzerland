@@ -31,3 +31,7 @@
   by the server, A cracks dial + Simon (with one wrong pad), B sees the door swing and the same
   stacks, then A stands in a house cellar's shelter / music room. Screenshots `test_output/bank_*.png`.
   Writes the real `user://loot` and `user://bank/accounts.json` (accounts BankA/BankB).
+  Which building is a bank is hashed from its key, which in the Earth frame is the leaf key: the
+  default spot (Leytron, 2582120,1114890) has one, Riddes has none (#3301). With the nationwide
+  set the server takes ~4 min to index it and both clients give up: run on a subset of tiles with
+  a copy of `<CHUNKS>_cube` beside it.
