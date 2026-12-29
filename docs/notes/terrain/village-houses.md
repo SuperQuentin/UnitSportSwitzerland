@@ -59,6 +59,12 @@ mountains' looks (`regional-facades`, S3 and S11) were the only regional ones.
     filed before 1961) and, in the Valais, within 60 m of one, and within 60 m of a dwelling from before 1919. A farmhouse or
     chalet look, known by its form, goes only for a period from 1961 on with most dated neighbours that new too. Files without
     periods look as before. Neighbours are the tile's own, so a house at a seam may miss one across it.
+  - **1919-1945 outside a town (#3184):** period 8012 keeps the old look in a village, mountain village, hamlet or open country
+    (`BuildingAges.Rural`): villages went on building in stone, timber and lime render until the war. In the town classes, and
+    from 8013 on, the period holds; an exact year is never overridden.
+  - **The seam stays open (#3184):** a leaf's stand-in holds only its own leaf, so an old neighbour on the next leaf is not seen
+    (Nendaz 3002639, Hermance 1018195). Reading the neighbour leaves would make a look depend on which leaf streamed in
+    first, in each of the five places a stand-in is built (meshes, far leaves, collision, paving, traffic).
   - Counted on the 626 flat tiles: 7,995 of 25,711 period-only buildings change (GE 5,627, VS 1,918, VD 450). Two random
     samples of 20 on swisstopo's dated maps: 17 and 17 right or can't tell; the misses were built earlier than filed: five
     stand on no map up to 1955, one (Chêne-Bougeries, EGID 1004631) may be a house of the 1938 map. The settlement class still reads exact years only (periods would change 3 more looks).

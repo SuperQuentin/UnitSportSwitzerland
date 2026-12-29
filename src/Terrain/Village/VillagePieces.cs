@@ -537,6 +537,9 @@ public static partial class VillagePieces
     private static readonly Vector3 FruitCrownAt = new(0, 2.7f, 0), FruitCrownR = new(1.7f, 1.3f, 1.7f);
     private const int FruitCrownSides = 6;
 
+    /// <summary>How far a fruit's quads stay off the crown's flats at the least, m: half again the z-fight reach (8 mm).</summary>
+    internal const float FruitClear = 0.012f;
+
     /// <summary>The fruit by variant (red apple, pear, green apple, plum, the colours of <see cref="Fruit"/>): half its width and height, m, and how many a tree bears (#3232).</summary>
     private static readonly (float W, float H, int Count)[] FruitKind = [(0.04f, 0.04f, 24), (0.035f, 0.05f, 18), (0.04f, 0.04f, 24), (0.025f, 0.028f, 32)];
 
@@ -558,8 +561,10 @@ public static partial class VillagePieces
     /// Where a fruit tree's fruit hang (#3232): on the crown's own surface, never off it. Most on the lower two thirds of its
     /// side band, the rest on the outer half of its underside a little below it. Each centre 0.4 of its width out from the
     /// face (not the corner: a flat of the six-sided crown is cos 30° of the corner radius out): the fruit sits on the crown
-    /// and shows whole, where a centre inside left the quad facing the eye behind the leaves. A golden-angle spiral spreads them
-    /// round the tree and up it.
+    /// and shows whole, where a centre inside left the quad facing the eye behind the leaves. On the side band at least
+    /// <see cref="FruitClear"/> out (and more for the band's lean), so neither cross quad lies within z-fight reach of a flat:
+    /// at 0.4 of a plum's width a quad along a ±Z flat was 6-7 mm off it and flickered (zfight check). A golden-angle spiral
+    /// spreads them round the tree and up it.
     /// </summary>
     internal static List<Vector3> FruitSpots(int variant)
     {
@@ -569,6 +574,8 @@ public static partial class VillagePieces
         // Blob's rings: the lower one at -0.35 ry and 0.95 R, the upper one at +0.45 ry and 0.85 R, the bottom point at -ry
         float yLow = cy - ry * 0.35f, yUp = cy + ry * 0.45f, yBottom = cy - ry;
         float seg = Mathf.Tau / FruitCrownSides;
+        // the side band's lean: how much nearer the axis its flats come per metre up, between the two rings
+        float lean = (0.95f - 0.85f) * R * Mathf.Cos(seg * 0.5f) / (yUp - yLow);
         for (int k = 0; k < n; k++)
         {
             // a golden-angle spiral up the crown: the height by order, so it is never tied to the angle
@@ -579,7 +586,10 @@ public static partial class VillagePieces
             if (!under) { float f = v / 0.65f * 0.66f; y = yLow + (yUp - yLow) * f; corner = R * (0.95f - 0.10f * f); }
             else { float s = (v - 0.65f) / 0.35f * 0.5f; y = yLow + (yBottom - yLow) * s; corner = R * 0.95f * (1 - s); }
             float off = a - (Mathf.Floor(a / seg) + 0.5f) * seg;
-            float r = corner * Mathf.Cos(seg * 0.5f) / Mathf.Cos(off) + w * 0.4f;
+            // how far off its flat, along the flat's normal: on the side band at least FruitClear plus the band's lean over
+            // half the fruit, so a cross quad that lies along the flat clears it by FruitClear at its lowest corner
+            float out_ = under ? w * 0.4f : Mathf.Max(w * 0.4f, FruitClear / Mathf.Cos(Mathf.Atan(lean)) + h * lean);
+            float r = (corner * Mathf.Cos(seg * 0.5f) + out_) / Mathf.Cos(off);
             spots.Add(new Vector3(Mathf.Cos(a) * r, under ? y - h * 0.4f : y, Mathf.Sin(a) * r));
         }
         return spots;
