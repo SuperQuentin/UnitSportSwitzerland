@@ -1737,6 +1737,12 @@ public static partial class HumanMeshBuilder
             // a little further out under what sits on the hair (a party hat), or their faces lie within a few mm
             // and z-fight
             if (cover == HairCover.Worn) inflate += 0.003f;
+            // a realistic head wears a cap only under the beehive: its shape there is the realistic look's own
+            if (_form != null && cover != HairCover.Hat)
+            {
+                RealCap(s, colour, inflate);
+                return;
+            }
             // under a hat the cap ends just inside its band, close to the scalp: nothing of it can reach the hat's crown
             bool hat = cover == HairCover.Hat;
             if (hat) inflate = Mathf.Min(inflate, HatCapInflate);
@@ -1774,6 +1780,26 @@ public static partial class HumanMeshBuilder
                 pool.Sections.Add(ring);
             }
             s.Loft(pool.Sections, pool.Fill(colour), colour, averaged: true);
+        }
+
+        private void RealCap(MeshScratch s, Color colour, float inflate)
+        {
+            var pool = Rings;
+            pool.Begin();
+            var hairline = pool.Ring(Sides);
+            for (int k = 0; k < Sides; k++)
+            {
+                float front = (Mathf.Sin(Mathf.Tau * k / Sides) + 1f) * 0.5f;
+                // 1.2 cm proud of the face band over the brow, or the two z-fight (#947)
+                float over = Mathf.Lerp(inflate, Mathf.Max(inflate, FaceLift + 0.012f), Mathf.SmoothStep(0.7f, 0.93f, front));
+                hairline[k] = Vertex(Mathf.Lerp(0.060f, 0.172f, front), k, over);
+            }
+            pool.Sections.Add(hairline);
+            pool.Sections.Add(Ring(pool, 0.200f, inflate));
+            pool.Sections.Add(Ring(pool, 0.238f, inflate, inflate * 0.5f));
+            pool.Sections.Add(Ring(pool, Crown, inflate, inflate * 0.5f));
+            pool.Sections.Add(Ring(pool, Crown + inflate * 2f, inflate - 0.013f));
+            s.Loft(pool.Sections, pool.Fill(colour), colour);
         }
 
         /// <summary>The front hairline: clear of the face band's top row (0.178).</summary>
