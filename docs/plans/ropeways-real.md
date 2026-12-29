@@ -110,8 +110,28 @@ Typical figures, from general knowledge. **R1 checks them against makers' data s
 
 ### Realistic styles (R10)
 
-Asked of the Realistic coordinator on 2026-12-29. Its answer on materials and model sources goes here, and R3 onwards builds
-by it so that no model is made twice.
+Agreed with the Realistic coordinator (2026-12-29). R3 onwards builds by this, so that no model is made twice. Whoever builds
+a model does its realistic pass; the coordinator reviews it against photos.
+
+- **Procedural** for all that is ridden, opened or repeated. A downloaded detail (a motor, a control desk) is fine: CC0 or
+  CC-BY, LFS, a row in `assets/ASSETS.md`; ask the owner before anything large. No makers' names or logos.
+- **Carriers** (cabins, chairs, grips): the vehicle material (`real_vehicle`), which tells lacquer, chrome, dull metal, rubber,
+  pane and cloth by exact colour constants: use the builder's (`avatar/realistic-heavies`). Unproven on a MultiMesh: R4 tests
+  it on one cabin first.
+- **Stations, pylons, platforms**: a style role of their own (R3 adds it), the prop wrappers in Cartoon and PS1, a `real_*` shader
+  later. From the start each vertex has a surface number in a custom channel (galvanised steel, painted steel, concrete, timber,
+  glass, rubber, belt, lamp, snow grating) and UVs in metres. Never in `Prop`'s alpha, which means "lamp".
+- **Moving parts** take patterns from local coordinates. Cables and far pylons widen to a minimum pixel width and fade, as
+  `real_car_seam.gdshader` does, or they flicker.
+- **Levels**: full near in Realistic+, medium for Realistic-, far ones cut from the same mesh. For scale, a traffic car's middle
+  level is 4,000 to 5,600 triangles.
+- **Photos first**: the same type of lift from the side and front quarter, inside its station, and in winter. The first picture
+  pair is one cabin and one station, before the other types are made.
+- `tools/shadercheck.sh` before each push that touches a shader.
+- **Keep out of** `real_terminal.gdshader`, `TerminalLights.cs`, `HallLight.cs`, `InteriorMeshBuilder.Terminal*`. Closed halls (R6)
+  want the lit-hall shader of #3350, still changing: ask the coordinator then.
+- Read first: `docs/plans/realistic-look.md`; `styles/style-kit`, `realistic`, `realistic-plus`, `look-lab`,
+  `shader-compile-check`; `avatar/realistic-car-bodies`, `avatar/realistic-heavies`.
 
 ## Rules for every step
 
