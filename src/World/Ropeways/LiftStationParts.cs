@@ -343,7 +343,7 @@ public static class LiftStationParts
         foreach (float x in new[] { 0f, -side })
         {
             parts.Box(At(x, (rail0 + rail1) / 2, cable + 0.62f), new Vector3(0.7f, 0.5f, Math.Abs(rail1 - rail0)), LiftSurface.WornSteel, LiftParts.Dark, false);
-            parts.Box(At(x, back + past * 0.2f, cable + 2.2f), new Vector3(1.8f, 1.2f, 1.6f), LiftSurface.Moulded, LiftParts.Cover);
+            parts.Box(At(x, back + past * 0.2f, cable + 2.2f), new Vector3(1.8f, 1.2f, 1.6f), LiftSurface.Painted, LiftParts.Steel);
         }
         if (covered) return;
         // the roof: sheet metal on its edge beam, the ribs running off along the line

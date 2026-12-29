@@ -37,6 +37,8 @@ public partial class LiftWorks : Node3D, IOriginContainer
     private readonly HashSet<long> _want = new();
     private double _wait;
     private int _rebuilt, _version;
+    /// <summary>Something may be left to build; otherwise nothing is asked again before the next poll.</summary>
+    private bool _building;
 
     /// <summary>This client's.</summary>
     public static LiftWorks? Instance { get; private set; }
@@ -101,8 +103,9 @@ public partial class LiftWorks : Node3D, IOriginContainer
         {
             _wait = 0.5;
             Poll(origin);
+            _building = true;
         }
-        BuildOne(origin);
+        if (_building) _building = BuildOne(origin);
         foreach (var (_, w) in _works)
         {
             if (w.Wheels.Count == 0 || w.Nearest > 400) continue;
@@ -182,14 +185,15 @@ public partial class LiftWorks : Node3D, IOriginContainer
         foreach (var p in w.Pieces) p.Node?.QueueFree();
     }
 
-    private void BuildOne(WorldOrigin origin)
+    /// <summary>Builds the first piece that is missing or stale and has its terrain; false when there is none.</summary>
+    private bool BuildOne(WorldOrigin origin)
     {
         foreach (var (_, w) in _works)
         {
             if (w.Cable == null && !_solidOnly)
             {
                 AddChild(w.Cable = Cable(w.Line, origin));
-                return;
+                return true;
             }
             foreach (var p in w.Pieces)
             {
@@ -207,9 +211,10 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 if (p.Node == null) continue;
                 p.Ground = _ground.TryGetHeight(p.Node.Position, out float h) ? h - p.Node.Position.Y : 0;
                 AddChild(p.Node);
-                return;
+                return true;
             }
         }
+        return false;
     }
 
     private Node3D Station(Works w, bool top, WorldOrigin origin)
