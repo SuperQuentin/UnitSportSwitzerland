@@ -33,6 +33,33 @@ public class LiftPartsTests
         return data;
     }
 
+    /// <summary>The cable cars with no room outside their tracks: a platform between them, or one cabin alone.</summary>
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    public void ACableCarShortOfRoomHasAPlatformOneCanStepFrom(bool island, int? only)
+    {
+        var line = Line(RopewayKind.CableCar, 60, null);
+        line.Apply(new RopewayInfo(2600000, 1130000, 2600000, 1130600, "cable_car", 0, 60, null, "") { Ground0 = 1494, Ground1 = 1594, Island = island, Only = only });
+        foreach (bool top in new[] { false, true })
+            foreach (float slope in new[] { 0f, -0.25f })
+            {
+                var plan = LiftStationPlan.Of(line, top);
+                var parts = LiftStationParts.Build(plan, (r, u) => Math.Min(0, slope * Math.Abs(r)));
+                foreach (var p in parts)
+                    if (p.Box.End.Y >= plan.Floor + 0.1f && p.Box.Position.Y <= plan.Cable - 0.1f)
+                        Assert.False(LiftStationParts.Swept(plan, Under(p)), $"{p.Shape} {p.Surface} {p.Box} top={top} slope={slope}");
+                // from the way in to every cabin, and to the way out, nothing solid at a person's height
+                var way = plan.WayOut!.Value;
+                foreach (var s in plan.Loading.Select(b => b.Stand).Append(plan.Queue!.Head).Append(plan.Queue.Back(0.8f)).Append(way))
+                {
+                    Assert.DoesNotContain(parts, p => p.Solid && p.Box.End.Y > plan.Floor + 0.3f && p.Box.Position.Y < plan.Floor + 1.8f && Under(p).Contains(s.Right, s.Up, 0.2f));
+                    Assert.Contains(parts, p => p.Solid && Under(p).Contains(s.Right, s.Up) && p.Box.End.Y > -0.7f && p.Box.End.Y < plan.Floor + 0.1f);
+                }
+            }
+    }
+
     private static LiftRect Under(in LiftPart p) => LiftRect.Between(p.Box.Position.X, -p.Box.Position.Z, p.Box.End.X, -p.Box.End.Z);
 
     [Theory, MemberData(nameof(Stations))]

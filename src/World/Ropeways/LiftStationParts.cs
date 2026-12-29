@@ -57,7 +57,14 @@ public static class LiftStationParts
         var b = plan.Bounds;
         const float lift = 0.03f;   // over ground as high as the platform, which would flicker through it
         bool island = plan.Line.Shuttle && plan.Line.Island;
-        if (island && plan.Lane is { } both)
+        int away = plan.Line.Only == 1 ? -1 : 1;   // which side the ways of a cable car boarded on one track alone lead to
+        bool aside = plan.Line.Shuttle && plan.Line.Only != null;
+        if (aside && plan.Lane is { } strip)
+        {
+            Slab(parts, strip, lift, ground);
+            Slab(parts, b, plan.Floor, ground);
+        }
+        else if (island && plan.Lane is { } both)
         {
             // the platform between the cabins' two strips
             Slab(parts, both with { Right1 = b.Right0 }, lift, ground);
@@ -85,10 +92,12 @@ public static class LiftStationParts
         }
         if (plan.Queue is { } queue)
         {
-            if (plan.Lane != null) WayDown(queue.Head.Right, queue.Head.Up, 0, plan.Past, queue.Width + (island ? 0 : 0.4f));
+            if (aside) WayDown(queue.Head.Right, queue.Head.Up, away, 0, queue.Width);
+            else if (plan.Lane != null) WayDown(queue.Head.Right, queue.Head.Up, 0, plan.Past, queue.Width + (island ? 0 : 0.4f));
             else WayDown(b.Right1, queue.Head.Up, 1, 0, queue.Width + 0.4f);
         }
         if (plan.Exit is { } exit) WayDown(exit.Start.Right, b.Up1, 0, 1, Math.Min(exit.Width, 2 * Math.Min(b.Right1 - exit.Start.Right, exit.Start.Right - b.Right0)), exit.Length);
+        else if (aside && plan.WayOut is { } side) WayDown(plan.Queue!.Head.Right, side.Up, away, 0, 1.6f);
         else if (plan.WayOut is { } way) WayDown(way.Right, plan.Past > 0 ? b.Up1 : b.Up0, 0, plan.Past, island ? 1.6f : 2.4f);
 
         // a railing wherever one would fall further than a step down; the carriers' side stays open
@@ -228,6 +237,9 @@ public static class LiftStationParts
         float x0 = -side - half - 2.6f, x1 = half + 2.6f, back = past * 4.6f, front = on * 1.8f;
         // with no room outside the tracks nor behind them it stands close beside the cabins, on the line's side
         if (plan.Line.Island) (x0, x1, back, front) = (-side - half - 0.6f, half + 0.6f, on * 0.5f, on * 4.5f);
+        // nor before the platform's outer side where the people of the one cabin come from
+        if (plan.Line.Only != null) (x0, x1, back, front) = (-side - half - 0.6f, half + 0.6f, on * 2.9f, on * 6f);
+        float rail0 = plan.Line.Only != null ? past * 0.6f : back + past * 0.6f, rail1 = front + on * 0.6f;   // the rails the track cables end on
         foreach (float x in new[] { x0, x1 })
             foreach (float up in new[] { back, front })
                 Column(parts, x, up, 0.28f, cable + 0.9f, ground);
@@ -236,7 +248,7 @@ public static class LiftStationParts
             parts.Box(At(mid, up, cable + 1.2f), new Vector3(x1 - x0 + 0.6f, 0.6f, 0.45f), LiftSurface.Painted, LiftParts.Steel);
         foreach (float x in new[] { 0f, -side })
         {
-            parts.Box(At(x, (back + front) / 2, cable + 0.62f), new Vector3(0.7f, 0.5f, Math.Abs(front - back) + 1.2f), LiftSurface.Galvanised, LiftParts.Dark, false);
+            parts.Box(At(x, (rail0 + rail1) / 2, cable + 0.62f), new Vector3(0.7f, 0.5f, Math.Abs(rail1 - rail0)), LiftSurface.Galvanised, LiftParts.Dark, false);
             parts.Box(At(x, back + past * 0.2f, cable + 2.2f), new Vector3(1.8f, 1.2f, 1.6f), LiftSurface.Painted, LiftParts.Cover);
         }
         if (covered) return;
