@@ -35,7 +35,11 @@ public enum StreetSignKind : byte
 public readonly record struct PostSign(StreetSignKind Kind, Vector3 Foot, Vector3 Facing);
 
 /// <summary>A building's door as the signs see it: the building, the door's sill middle on the wall, outward, size.</summary>
-public readonly record struct SignDoor(int Building, Vector3 Position, Vector3 Outward, float Width, float Height, bool Main, bool Vehicle);
+public readonly record struct SignDoor(int Building, Vector3 Position, Vector3 Outward, float Width, float Height, bool Main, bool Vehicle)
+{
+    /// <summary>Where this door's number goes, along the wall to the right and up from its sill, m: an estate entrance's, over its bells (#3145). Null: beside the door.</summary>
+    public Vector2? NumberAt { get; init; }
+}
 
 /// <summary>
 /// Where a tile's street signs go (#2462, S24 of the street life epic #2250, <c>docs/notes/terrain/street-signs.md</c>),
@@ -121,6 +125,7 @@ public static class StreetSignPlan
     {
         var o = new Vector3(d.Outward.X, 0, d.Outward.Z).Normalized();
         var right = RightOf(o);
+        if (d.NumberAt is { } own) return new WallPlate(d.Position + right * own.X + Vector3.Up * own.Y + o * 0.03f, o, number);
         float up = MathF.Min(NumberUp, d.Height + 0.1f);
         return new WallPlate(d.Position + right * (d.Width / 2 + NumberBeside) + Vector3.Up * up + o * 0.03f, o, number);
     }
@@ -132,6 +137,7 @@ public static class StreetSignPlan
     public static WallPlate NumberClear(SignDoor d, string number, IReadOnlyList<FacadeGrid> grids, IReadOnlyList<SignDoor> doors)
     {
         var first = NumberBy(d, number);
+        if (d.NumberAt != null) return first;   // on the entrance's own panel, where no window is
         if (grids.Count == 0) return first;
         var o = Flat(first.Outward);
         var dir = Flat(RightOf(first.Outward));   // the plate's right along the wall

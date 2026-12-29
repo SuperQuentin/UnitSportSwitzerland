@@ -63,6 +63,15 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     /// </summary>
     public int? Turn0 { get; init; }
     public int? Turn1 { get; init; }
+    /// <summary>Which of its places the control cabin stands at (<c>LiftStationPlan.BoothPlaces</c>), null: the usual one.</summary>
+    public int? Booth0 { get; init; }
+    public int? Booth1 { get; init; }
+    /// <summary>How far before the map's end a drag lift turns, m, where that end is at or in a building that stays. The ends above are the map's own. Null: at its end.</summary>
+    public float? Back0 { get; init; }
+    public float? Back1 { get; init; }
+    /// <summary>Sheds of the lift's own in its carriers' way at an end, which the game takes down: a point in each, east and north in turn. Null: none.</summary>
+    public double[]? Down0 { get; init; }
+    public double[]? Down1 { get; init; }
     public float? Long0 { get; init; }
     public float? Long1 { get; init; }
     /// <summary>The one side of a gondola's station people get on and off at, where a neighbour stands on the other (as <see cref="Only"/>, but each end its own).</summary>

@@ -78,9 +78,15 @@ public readonly record struct LiftPart(LiftShape Shape, Transform3D At, Vector3 
 /// <summary>A list of <see cref="LiftPart"/> being put together. Godot maths only: what stands where is unit-tested.</summary>
 public sealed class LiftParts
 {
-    public static readonly Color Steel = new(0.46f, 0.48f, 0.50f), Dark = new(0.20f, 0.21f, 0.23f), Cover = new(0.77f, 0.78f, 0.79f),
-        Accent = new(0.72f, 0.13f, 0.11f), Concrete = new(0.47f, 0.465f, 0.45f), Panel = new(0.56f, 0.54f, 0.49f), Pane = new(0.42f, 0.56f, 0.66f),
-        Yellow = new(0.93f, 0.72f, 0.10f), Rubber = new(0.10f, 0.10f, 0.11f), Wood = new(0.50f, 0.36f, 0.22f), Worn = new(0.60f, 0.61f, 0.62f), Screen = new(0.10f, 0.30f, 0.38f);
+    /// <summary>
+    /// Written as they look, kept as the shader takes them (linear). In the Cartoon sun a linear 0.55 is already white: the lightest here
+    /// stay below it, and concrete shows as a railway platform's top does.
+    /// </summary>
+    public static readonly Color Steel = C(0.60f, 0.61f, 0.63f), Dark = C(0.29f, 0.30f, 0.32f), Cover = C(0.72f, 0.73f, 0.74f),
+        Accent = C(0.72f, 0.13f, 0.11f), Concrete = C(0.49f, 0.49f, 0.50f), Panel = C(0.68f, 0.67f, 0.64f), Pane = C(0.42f, 0.56f, 0.66f),
+        Yellow = C(0.93f, 0.72f, 0.10f), Rubber = C(0.16f, 0.16f, 0.17f), Wood = C(0.50f, 0.36f, 0.22f), Worn = C(0.68f, 0.69f, 0.70f), Screen = C(0.35f, 0.58f, 0.65f);
+
+    private static Color C(float r, float g, float b) => new Color(r, g, b).SrgbToLinear();
 
     public readonly List<LiftPart> All = new();
 
@@ -128,6 +134,6 @@ public sealed class LiftParts
         All.Add(new LiftPart(LiftShape.Hood, new Transform3D(basis, foot + basis.Y * (size.Y / 2)), size, surface, colour, true) { Inset = inset, Panels = panels });
     }
 
-    /// <summary>The colours lifts wear, one a line.</summary>
+    /// <summary>The colours lifts wear, one a line; linear.</summary>
     public static readonly Color[] Liveries = [new(0.07f, 0.13f, 0.42f), new(0.62f, 0.08f, 0.07f), new(0.05f, 0.27f, 0.20f), new(0.20f, 0.22f, 0.25f), new(0.05f, 0.30f, 0.48f)];
 }

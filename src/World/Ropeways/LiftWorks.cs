@@ -37,6 +37,12 @@ public partial class LiftWorks : Node3D, IOriginContainer
     private readonly HashSet<long> _want = new();
     private double _wait;
     private int _rebuilt, _version;
+    /// <summary><c>--no-liftworks blink</c>: there every other half second, so that one <c>--perflog</c> has both, whatever else the machine does.</summary>
+    private static readonly bool Blink = CmdArgs.Value("--no-liftworks") == "blink";
+    private int _clocked, _buildFrames;
+    private double _clockedMs, _clockedWorst, _buildMs, _buildWorst;
+    /// <summary>Something may be left to build; otherwise nothing is asked again before the next poll.</summary>
+    private bool _building;
 
     /// <summary>This client's.</summary>
     public static LiftWorks? Instance { get; private set; }
@@ -97,12 +103,37 @@ public partial class LiftWorks : Node3D, IOriginContainer
     public override void _Process(double delta)
     {
         if (_ground?.Origin is not { } origin) return;
+        if (Blink)
+        {
+            Visible = Time.GetTicksMsec() / 500 % 2 == 0;
+            if (!Visible) return;
+            long from = System.Diagnostics.Stopwatch.GetTimestamp();
+            Work(delta, origin);
+            Clocked(System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds);
+            return;
+        }
+        Work(delta, origin);
+    }
+
+    /// <summary>For the blinking run: what this script took a frame, said every 1,000 frames it was there; those it built in apart.</summary>
+    private void Clocked(double ms)
+    {
+        if (_building) { _buildFrames++; _buildMs += ms; _buildWorst = Math.Max(_buildWorst, ms); return; }
+        (_clocked, _clockedMs, _clockedWorst) = (_clocked + 1, _clockedMs + ms, Math.Max(_clockedWorst, ms));
+        if (_clocked < 1000) return;
+        GD.Print(FormattableString.Invariant($"[liftworks] {_works.Count} lines: {_clockedMs / _clocked:0.0000} ms a frame, worst {_clockedWorst:0.000}; {_buildFrames} frames building or looking, {_buildMs:0.0} ms in all, worst {_buildWorst:0.0}"));
+        (_clocked, _clockedMs, _clockedWorst) = (0, 0, 0);
+    }
+
+    private void Work(double delta, WorldOrigin origin)
+    {
         if ((_wait -= delta) <= 0)
         {
             _wait = 0.5;
             Poll(origin);
+            _building = true;
         }
-        BuildOne(origin);
+        if (_building) _building = BuildOne(origin);
         foreach (var (_, w) in _works)
         {
             if (w.Wheels.Count == 0 || w.Nearest > 400) continue;
@@ -182,14 +213,15 @@ public partial class LiftWorks : Node3D, IOriginContainer
         foreach (var p in w.Pieces) p.Node?.QueueFree();
     }
 
-    private void BuildOne(WorldOrigin origin)
+    /// <summary>Builds the first piece that is missing or stale and has its terrain; false when there is none.</summary>
+    private bool BuildOne(WorldOrigin origin)
     {
         foreach (var (_, w) in _works)
         {
             if (w.Cable == null && !_solidOnly)
             {
                 AddChild(w.Cable = Cable(w.Line, origin));
-                return;
+                return true;
             }
             foreach (var p in w.Pieces)
             {
@@ -207,9 +239,10 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 if (p.Node == null) continue;
                 p.Ground = _ground.TryGetHeight(p.Node.Position, out float h) ? h - p.Node.Position.Y : 0;
                 AddChild(p.Node);
-                return;
+                return true;
             }
         }
+        return false;
     }
 
     private Node3D Station(Works w, bool top, WorldOrigin origin)

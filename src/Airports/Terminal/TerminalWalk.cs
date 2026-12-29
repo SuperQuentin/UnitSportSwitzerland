@@ -185,6 +185,12 @@ public sealed partial class TerminalWalk
                 if (r.Holds(f.In(Middle(j * _w + i)))) put(level * _n + j * _w + i);
     }
 
+    /// <summary>
+    /// What a cell costs beside its length, in cells: a wall or a thing brushed past, and far more where one squeezes between the two. A squeeze that cost about
+    /// as much as the way round was taken by one and not by the next, and the planner cleared the wrong one (#3346).
+    /// </summary>
+    private int Rub(int k) => _scrape[k] && _wall[k] ? 40 : _scrape[k] || _wall[k] ? 12 : _tight[k] ? 2 : 0;
+
     private Vector2 Middle(int k)
     {
         k %= _n;
@@ -273,7 +279,7 @@ public sealed partial class TerminalWalk
 
             void Go(int to, float metres)
             {
-                float cost = metres + (_soft[to] ? 15 : _scrape[to] || _wall[to] ? 12 * Cell : _tight[to] ? 2 * Cell : 0);
+                float cost = metres + (_soft[to] ? 15 : Rub(to) * Cell);
                 if (_solid[to] || _zone[to] < 0 || closed[_zone[to]] || price[to] <= at + cost) return;
                 if (to / _n == k / _n && _zone[to] != _zone[k] && !Passes(k, to, staff)) return;
                 price[to] = at + cost;
