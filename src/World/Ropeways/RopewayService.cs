@@ -39,7 +39,27 @@ public partial class RopewayService : Node
     {
         var s = new RopewayService { Name = NodeName, _source = source, _ground = ground };
         world.AddChild(s);
+        var ready = new Timer { Name = "Ready", WaitTime = 1, Autostart = true };
+        ready.Timeout += s.KeepReady;
+        s.AddChild(ready);
         return s;
+    }
+
+    /// <summary>
+    /// Server: has the lifts round everybody who could board one loaded before they ask. A block loads when it is first asked for,
+    /// and a client's camera sees to its own; here the first order or seat of a lift found no lift (#3383).
+    /// </summary>
+    private void KeepReady()
+    {
+        if (!Net.NetLink.Online(this) || !Multiplayer.IsServer() || _ground?.Origin is not { } origin) return;
+        foreach (var p in Player.FootPlayer.InTree)
+        {
+            // not round who flies or drives by: a block reads 64 road tiles
+            if (!IsInstanceValid(p) || !p.IsInsideTree() || p.RidingWith != 0
+                || p.Ride is not (Player.RideKind.OnFoot or Player.RideKind.Skis or Player.RideKind.Snowboard)) continue;
+            var (e, n) = origin.ToLv95(p.GlobalPosition);
+            Near(e, n);
+        }
     }
 
     public override void _EnterTree() => Instance = this;
