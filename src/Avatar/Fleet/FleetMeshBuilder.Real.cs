@@ -23,6 +23,8 @@ public sealed partial class FleetMeshBuilder
     internal static int Tier => StyleKit.Applied switch { VisualStyle.RealisticHigh => 2, VisualStyle.RealisticLow => 1, _ => 0 };
 
     private int Sides => _far ? 14 : _tier > 1 ? 40 : 28;
+    /// <summary>Of a jet engine's cowl, lip and duct, metres wide and seen from a few steps: no corners in its outline.</summary>
+    private int CowlSides => _far ? Sides : 2 * Sides;
 
     private static readonly Color Strut = new(0.72f, 0.73f, 0.75f), Tyre = new(0.13f, 0.13f, 0.135f), Hub = new(0.62f, 0.63f, 0.65f), WingPaint = new(0.70f, 0.72f, 0.74f),
         Duct = new(0.17f, 0.175f, 0.19f), Exhaust = new(0.44f, 0.41f, 0.38f), Steel = new(0.86f, 0.87f, 0.89f);
@@ -602,7 +604,7 @@ public sealed partial class FleetMeshBuilder
         var back = Vector3.Forward;   // (authored +Z is ahead: along this one goes aft)
         // an engine with its gear at the side has a flattened mouth, round again at the fan inside and at half the cowl outside
         Func<float, float>? flat = e.Flat > 0f ? u => e.Flat * (1f - Mathf.SmoothStep(0.02f, 0.5f, u / l)) : null, duct = e.Flat > 0f ? u => e.Flat * (1f - Mathf.SmoothStep(0.04f, FanBack - 0.03f, u / l)) : null;
-        void Turn(Color c, Airframe of, params (float U, float R)[] row) => m.Lathe(at, back, Array.ConvertAll(row, p => (p.U * l, p.R * r)), Sides, c, of, l, flat);
+        void Turn(Color c, Airframe of, params (float U, float R)[] row) => m.Lathe(at, back, Array.ConvertAll(row, p => (p.U * l, p.R * r)), CowlSides, c, of, l, flat);
         // the lip, polished, from inside the duct round to the cowl
         if (_far) Turn(Steel, Airframe.Bright, (0.05f, 0.86f), (0f, 0.905f), (0.05f, 0.985f));
         else Turn(Steel, Airframe.Bright, (0.05f, 0.855f), (0.025f, 0.862f), (0.008f, 0.88f), (0f, 0.908f), (0.004f, 0.935f), (0.014f, 0.956f), (0.03f, 0.973f), (0.055f, 0.987f));
@@ -620,10 +622,10 @@ public sealed partial class FleetMeshBuilder
             }
         }
         // the duct, the fan's back wall
-        m.Lathe(at, back, [(FanBack * l + 0.05f * l, 0.88f * r), (FanBack * l, 0.885f * r), (0.12f * l, 0.87f * r), (0.05f * l, 0.855f * r)], Sides, Duct * 0.45f, Airframe.Dark, flat: duct);
+        m.Lathe(at, back, [(FanBack * l + 0.05f * l, 0.88f * r), (FanBack * l, 0.885f * r), (0.12f * l, 0.87f * r), (0.05f * l, 0.855f * r)], CowlSides, Duct * 0.45f, Airframe.Dark, flat: duct);
         m.Disc(at + back * ((FanBack + 0.04f) * l), Vector3.Back, 0.9f * r, _far ? 14 : 24, Dark, Airframe.Dark);
         // the cold air's nozzle, the hot part in it, its plug
-        m.Lathe(at, back, [(0.80f * l, 0.775f * r), (0.795f * l, 0.755f * r), (0.72f * l, 0.79f * r)], Sides, Duct, Airframe.Metal);
+        m.Lathe(at, back, [(0.80f * l, 0.775f * r), (0.795f * l, 0.755f * r), (0.72f * l, 0.79f * r)], CowlSides, Duct, Airframe.Metal);
         m.Disc(at + back * (0.735f * l), back, 0.8f * r, _far ? 14 : 24, Dark, Airframe.Dark);
         Turn(Exhaust, Airframe.Metal, (0.72f, 0.60f), (0.80f, 0.57f), (0.88f, 0.51f), (0.955f, 0.44f), (0.957f, 0.42f), (0.90f, 0.43f));
         m.Disc(at + back * (0.915f * l), back, 0.44f * r, _far ? 10 : 20, Dark, Airframe.Dark);
