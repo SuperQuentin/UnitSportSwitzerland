@@ -1407,6 +1407,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         public IReadOnlyList<Node3D> Anchors => w._anchors;
         public IReadOnlyCollection<Node3D> CollisionAnchors => w._collisionAnchors;
         public int Version => w.GroundVersion;
+        public IEnumerable<GroundTile> LoadedLeaves => w._near.Keys.Select(GroundTile.FromLeaf);
 
         public event Action<GroundTile>? TileEntered
         {

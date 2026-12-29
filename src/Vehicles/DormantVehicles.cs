@@ -574,23 +574,6 @@ public partial class DormantVehicles : Node3D, IOriginContainer
             or BodyShape.Coupe or BodyShape.Fastback)
         .Select(c => (int)c.Kind).ToArray();
 
-    /// <summary>
-    /// What stands in an industrial yard beyond cars (#496 phase 3): the goods vehicles only —
-    /// the tractor and the rigid, never a bus or a coach, which belong to an operator's depot and
-    /// not to a haulier's. Buses would read as a mistake outside a warehouse.
-    /// </summary>
-    private static readonly int[] YardHeavies = HeavyCatalog.All
-        .Where(h => h.Takes != Coupling.None || h.Sections.Length == 1 && h.Label.Contains("rigid"))
-        .Select(h => (int)h.Kind).ToArray();
-
-    /// <summary>
-    /// The trailers a yard holds, as <c>TrailerCatalog</c> codes with a load already in them. Each
-    /// trailer appears empty, part and fully loaded, so a row of them is not all the same.
-    /// </summary>
-    private static readonly int[] YardTrailers = Enumerable.Range(0, TrailerCatalog.All.Count)
-        .SelectMany(i => new[] { TrailerCatalog.Code(i, 0f), TrailerCatalog.Code(i, 0.55f), TrailerCatalog.Code(i, 1f) })
-        .ToArray();
-
     // ---- the fleet of a tile -----------------------------------------------------------------
 
     /// <summary>
@@ -813,7 +796,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
 
         var map = BuildingTypes.For(tile);
         int before = into.Count;
-        DormantSlots.ForSite(id, yards, ParkedKinds, YardHeavies, YardTrailers, (int)RideKind.Trailer, into);
+        DormantSlots.ForSite(id, yards, ParkedKinds, YardFleet.Heavies, YardFleet.Trailers, (int)RideKind.Trailer, YardFleet.Accepts, into);
         // a warehouse's and a works' forklift, on the apron beside the facade (#583 phase 3)
         foreach (var front in fronts)
             if (DormantSlots.ForkliftOf(id, front, (int)RideKind.Forklift) is { } lift) into.Add(lift);

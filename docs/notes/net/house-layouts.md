@@ -44,6 +44,14 @@
   `UNITSPORT_HOUSE_LAYOUTS`, set in `InteriorManager`'s static constructor) is re-read when the file changes, checked at most
   every 5 s. `InteriorGenerator.Generate(fp, b, ...)` asks it for `b.Egid` and goes through the following steps.
   - **Fit:** the layout is turned onto the footprint box by the nearest quarter turn; more than 20° off is refused.
+  - **A restaurant or café in the building** takes no room of a drawn house (`DiningUnits` is skipped, #3269): the rooms stay what was drawn.
+    Outside, `DrawnDoors` follows the drawing: the venue's own door, terrace and sign, and a shop unit's door and front, go, and the main door is a plain
+    house door. They stay where the drawing has a room for them on the ground floor (only a custom interior can: `Shop`, `Gaststube`, `CafeRoom`,
+    `BarRoom`...), and their door then opens into that room. The doors keep their slots.
+  - **On the Earth's leaves (#3269):** the drawing is in LV95, a leaf's frame is not: its place and its turn go through
+    `GlobalPos.Lv95In` (two points of the drawing), never `TileId.Local`, and never `yawDeg` read as an angle in the tile.
+  - **A house with no solid of its own on a leaf** (houses merged under one roof) gets the generated interior. The solid standing
+    at the drawing's place logs `house layout <egid> not used: its house is part of the solid ...`, once per version of the layout.
   - **Pieces:** the interior builds rectangles, so `RoomStrips.Cut` cuts each floor's polygons into pieces.
     - Strip lines at every corner's z, shared by all rooms, so two rooms meet after the cut where they met on the drawing.
     - Bands crossed by an angled wall are cut every 0.5 m, which turns that wall into steps. A band where an opening sits on an angled wall is left whole, so the opening fits on one step.
@@ -66,6 +74,12 @@
     - an angled-wall living room and kitchen with a door in the wall: furnished once each, the door found;
     - in every case the validator passes and the mesh builds;
     - a layout 45° off falls back with a warning, and a withdrawal makes the plan stale.
+    - an L-shaped house turned 25, 115, 205 and 295 degrees, at Geneva and in the far east, planned on the flat tile and on its leaf
+      through both ways in (a custom interior's file, the approved export): same rooms, same front wall, sides within 10 cm;
+    - `--houselayoutcheck leaves --chunks <dir> --leaves <dir> --tiles E_N,...` does that with real L-shaped houses, three a tile;
+    - `--houselayoutcheck lost --chunks <dir> --leaves <dir>` lists the EGIDs with a solid on the flat tiles and none on the leaves
+      (`test_output/houselayout/lost.csv`);
+    - `--houselayoutcheck places --chunks <dir> --leaves <dir>` finds every castle (same solid) and IKEA store (same rooms) that stands on both maps, and looks for the Africa Twin's bays on both. A generated plan is seeded by the building's key, which names its tile: any generated building gets other rooms on a leaf;
     - `--houselayoutcheck <export> --chunks <dir>` plans an export on its real buildings. The plans are written as SVG to `test_output/houselayout/`.
   - `tools/layoutservicecheck.sh [chunks] [db]`: login by the logged link, lookup, claim, a second claim refused, save, plan upload (HTML refused, private), submit, the owner cannot approve, the admin approves, the export, withdraw. It ran on SQLite and on a `postgres:16-alpine` container (`postgres://postgres:test@127.0.0.1:55432/layouts`).
 - **Local look:** the service with `LAYOUTS_WEB=tools/deploy/web` serves the page too. For example: `LAYOUTS_CHUNKS=<main>/terrain_chunks ADMIN_EMAILS=a@b.ch COOKIE_SECURE=0
