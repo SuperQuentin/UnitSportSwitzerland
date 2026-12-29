@@ -22,7 +22,9 @@ public static class LiftLeaves
     private const double LeafReach = 600;
 
     private static readonly Lazy<(double E, double N, bool Roof)[]> Open = new(() =>
-        [.. KnownLifts.All.Where(l => l.Closed0 != true).Select(l => (l.E0, l.N0, l.Roof0 == true)), .. KnownLifts.All.Where(l => l.Closed1 != true).Select(l => (l.E1, l.N1, l.Roof1 == true))]);
+        [.. KnownLifts.All.Where(l => l.Closed0 != true).Select(l => (l.E0, l.N0, l.Roof0 == true)), .. KnownLifts.All.Where(l => l.Closed1 != true).Select(l => (l.E1, l.N1, l.Roof1 == true)),
+            // and the sheds its carriers would turn through
+            .. KnownLifts.All.SelectMany(l => new[] { l.Down0, l.Down1 }).SelectMany(d => Enumerable.Range(0, (d?.Length ?? 0) / 2).Select(i => (d![2 * i], d[2 * i + 1], false)))]);
 
     public static void Dress(CubeLeafContent leaf)
     {
