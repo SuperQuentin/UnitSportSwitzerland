@@ -12,7 +12,7 @@ namespace UnitSportSwitzerland.Tests;
 /// </summary>
 public class LiftStationPlanTests
 {
-    private static RopewayLine Line(RopewayKind kind, double length, int seats, bool? detachable = null, double e = 0, double n = 0, double turned = 0, bool island = false, int? only = null)
+    private static RopewayLine Line(RopewayKind kind, double length, int seats, bool? detachable = null, double e = 0, double n = 0, double turned = 0, bool island = false, int? only = null, int? turn = null, float? run = null, int? side = null)
     {
         double de = Math.Sin(turned) * length, dn = Math.Cos(turned) * length;
         var line = new RopewayLine(kind == RopewayKind.CableCar ? RopewayKind.Gondola : kind, [e, e + de], [n, n + dn], [1000, 1000 + (float)length / 4]);
@@ -21,7 +21,7 @@ public class LiftStationPlanTests
             RopewayKind.CableCar => "cable_car", RopewayKind.Gondola => "gondola", RopewayKind.Chair => "chair_lift",
             RopewayKind.TBar => "t-bar", _ => "rope_tow",
         };
-        line.Apply(new RopewayInfo(0, 0, 0, 0, osm, 0, seats, detachable, "") { Island = island ? true : null, Room0 = island ? 6f : null, Only = only });
+        line.Apply(new RopewayInfo(0, 0, 0, 0, osm, 0, seats, detachable, "") { Island = island ? true : null, Room0 = island ? 6f : null, Only = only, Turn0 = turn, Turn1 = turn, Long0 = run, Long1 = run, Side0 = side, Side1 = side });
         return line;
     }
 
@@ -137,6 +137,74 @@ public class LiftStationPlanTests
             foreach (var gate in plan.Gates) Assert.True(plan.Bounds.Contains(gate.Right, gate.Up));
             Assert.Equal(line.Cabin, plan.Lane != null);
         }
+    }
+
+    public static TheoryData<RopewayKind, int, int?, float?, int?> Moved()
+    {
+        var all = new TheoryData<RopewayKind, int, int?, float?, int?>();
+        foreach (var (kind, seats) in new[] { (RopewayKind.Chair, 1), (RopewayKind.Chair, 4), (RopewayKind.Chair, 8), (RopewayKind.TBar, 2), (RopewayKind.Gondola, 8), (RopewayKind.CableCar, 60) })
+            foreach (int turn in new[] { 0, 1, 2 })
+                foreach (float? run in new float?[] { null, 3 }) all.Add(kind, seats, turn, run, null);
+        foreach (int side in new[] { 0, 1 }) all.Add(RopewayKind.Gondola, 8, null, null, side);
+        return all;
+    }
+
+    /// <summary>A queue or an exit moved for the ground or a neighbour is as good as the usual one: nobody waits in the carriers' way.</summary>
+    [Theory]
+    [MemberData(nameof(Moved))]
+    public void A_moved_queue_keeps_clear_of_the_carriers_and_leads_onto_the_platform(RopewayKind kind, int seats, int? turn, float? run, int? side)
+    {
+        var line = Line(kind, 1200, seats, turn: turn, run: run, side: side);
+        var p = line.Profile;
+        foreach (bool top in new[] { false, true })
+        {
+            var plan = LiftStationPlan.Of(line, top);
+            var standing = plan.Gates.Concat(plan.PassGates).Append(plan.Booth.Door).Append(plan.Booth.Desk).ToList();
+            if (plan.Queue is { } queue)
+            {
+                standing.AddRange(Enumerable.Range(0, queue.Places).Select(queue.At));
+                Assert.False(queue.Area.Overlaps(plan.Booth.Area));
+                foreach (var gate in plan.Gates) Assert.False(queue.Area.Contains(gate.Right, gate.Up));
+                Assert.True(plan.Bounds.Contains(queue.Back(-0.2f).Right, queue.Back(-0.2f).Up, plan.Graded ? 0.8f : 9), "the front is at the platform");
+                if (run is { } asked) Assert.Equal(asked, queue.Length);
+            }
+            if (line.Cabin) standing.AddRange(plan.Loading.Concat(plan.Unloading).Select(b => b.Stand));
+            if (line.Cabin) standing.Add(plan.WayOut!.Value);
+            if (side is { } one)
+                foreach (var b in plan.Loading.Concat(plan.Unloading)) Assert.Equal(one == 0, b.Stand.Right > 0);
+            for (double q = 0; q < p.Round; q += line.Shuttle ? 1 : 0.2)
+            {
+                var c = plan.Way(q);
+                if (Math.Abs(c.Up) > 40) continue;
+                foreach (var track in line.Shuttle ? new[] { c, c.Moved(-line.Side, 0) } : [c])
+                    foreach (var s in standing)
+                    {
+                        double along = (s.Right - track.Right) * track.FaceRight + (s.Up - track.Up) * track.FaceUp;
+                        double across = (s.Right - track.Right) * track.FaceUp - (s.Up - track.Up) * track.FaceRight;
+                        Assert.False(Math.Abs(along) < 0.8 && Math.Abs(across) < plan.HalfWidth + 0.2, $"{kind} top={top}: {s} is hit at {q:0.0} m");
+                    }
+            }
+        }
+    }
+
+    [Fact]
+    public void A_way_stays_on_the_ground_where_it_can()
+    {
+        // level ground a hand under the platform, then a hill falling away beside it by one in twenty, one in four, and a cliff
+        LiftWalk Walk(Func<float, float> fall) => new(new LiftSpot(0, 0, 0, 1, 0), 2, 9, (right, _) => -fall(right));
+        var level = Walk(_ => 0.05f);
+        Assert.DoesNotContain(true, level.Decked);
+        Assert.Equal(-0.05f, level.Height(5), 2);
+        var gentle = Walk(r => r / 20);
+        Assert.True(gentle.Highest < LiftWalk.Near && gentle.Leads);
+        var steep = Walk(r => r / 4);
+        Assert.InRange(steep.Highest, 0.9f, 2.5f);
+        Assert.True(steep.Leads);
+        Assert.InRange(steep.Places[^1].Y - steep.Places[^1].High, -0.01f, 0.05f);   // it ends on the ground, not in the air
+        for (int i = 1; i < steep.Places.Count; i++) Assert.True(steep.Places[i - 1].Y - steep.Places[i].Y <= LiftWalk.Steep * 1.01f);
+        Assert.False(Walk(r => r > 3 ? 30 : 0).Leads);
+        // ground rising above the platform's height is walked on too
+        Assert.Equal(0.5f, Walk(r => -r / 10).Height(5), 2);
     }
 
     [Fact]
