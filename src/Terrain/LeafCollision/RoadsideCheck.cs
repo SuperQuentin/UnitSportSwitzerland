@@ -116,13 +116,13 @@ public static class RoadsideCheck
         return ok ? 0 : 1;
     }
 
-    /// <summary>A leaf's yard vehicles and pallets as <c>DormantVehicles</c> keeps them: which kinds they are does not move them.</summary>
+    /// <summary>A leaf's yard vehicles and pallets as <c>DormantVehicles</c> keeps them.</summary>
     private static List<(string, Vector2, float)> Yard(TileId id, BuildingTile tile, RoadTile roads, List<SiteFront> fronts)
     {
         var map = Interiors.BuildingTypes.For(tile);
         var slots = new List<VehicleSlot>();
-        DormantSlots.ForSite(id, fronts.Select(f => f.Yard).ToList(), DormantVehicles.ParkedKinds, [HeavyCatalog.First], [TrailerCatalog.Code(0, 1f)],
-            (int)RideKind.Trailer, slots);
+        DormantSlots.ForSite(id, fronts.Select(f => f.Yard).ToList(), DormantVehicles.ParkedKinds, YardFleet.Heavies, YardFleet.Trailers,
+            (int)RideKind.Trailer, YardFleet.Accepts, slots);
         var kept = new List<(string, Vector2, float)>();
         foreach (var s in slots)
         {
