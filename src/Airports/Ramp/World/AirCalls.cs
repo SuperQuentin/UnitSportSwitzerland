@@ -178,9 +178,10 @@ public partial class AirCalls : Node
         // the same again: nothing to say
         if (Of(code).Ways.Exists(w => w.Craft == way.Craft && w.SameWay(way))) return;
         Take(code, way);
-        if (!_server || !NetLink.Online(this) || Field(code)?.Host is not { } h) return;
+        if (!_server || !NetLink.Online(this)) return;
+        // (everybody, as a call is: who only comes near later would never hear of it, #3226)
         var data = way.Write();
-        foreach (long peer in h.Peers) RpcId(peer, MethodName.Led, code, data);
+        foreach (long peer in _told) RpcId(peer, MethodName.Led, code, data);
     }
 
     private void OnLends(string code, RunwayWork w)

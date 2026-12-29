@@ -36,6 +36,9 @@
   outdoors, a venue terrace's bistro chairs and beer benches (`VenueTerraces` registers them,
   `ChairSeats.AddTerrace`). The nearest seat within 1.1 m of the feet; facing the way its back sends you;
   standing up puts you back where you stood. `SitInReach` asks stands and cinemas first, then chairs.
+- **An airport terminal's benches** (#3255): outdoors by the same call, `AirportTerminals.SeatFor`. `TerminalSeats` (engine-free) is the one description of them for
+  players, bots and the crowd (`world/airport-people`); worked out on a worker at the first question. A seat somebody else sits on, a player, a bot or one of the crowd as this
+  copy shows it, is not offered. Two who press E on one seat within the same moment both get it: the owner decides, nothing is asked of the server.
 - **At a restaurant's table** (owner, #1385): seated, E is the fondue (#1384: start a pot on that table,
   or sit in at its pot) and never stands you up; walking off or a **jump** does (a player's; a bot walks
   off). The hint reads "Stand up" on the jump there.

@@ -428,14 +428,25 @@ public partial class PassengerService : Node
 
     /// <summary>
     /// Server: a player left the game. A host with people aboard: its vehicle goes on with them, as
-    /// if it had jumped out (its state from the server's copy). A rider: its seat is free.
+    /// if it had jumped out (its state from the server's copy). A driver alone: it stays where it was, as if parked there
+    /// (<see cref="VehicleManager.StaysBehind"/>). A rider: its seat is free.
     /// </summary>
     public void PeerLeft(long peer)
     {
         Drop(peer);
-        if (!_byHost.TryGetValue(peer, out var ride)) return;
+        var state = Player(peer)?.VehicleStateOfCopy();
+        if (state is { } its && VehicleManager.Instance is { } vehicles) state = vehicles.Named(peer, its);
+        if (!_byHost.TryGetValue(peer, out var ride))
+        {
+            if (state is { } left && VehicleManager.Instance?.StaysBehind(peer, left) == true)
+            {
+                GD.Print($"[passengers] {peer} left the game at the wheel of its {left.Kind}{(left.Name.Length > 0 ? $" ({left.Name})" : "")}: it stays there");
+                LeaveVehicle(peer, left);
+            }
+            return;
+        }
         if (ride.PendingTo != 0) ride.PendingTo = 0;
-        if (Player(peer)?.VehicleStateOfCopy() is { } state) LeaveVehicle(peer, state);
+        if (state is { } last) LeaveVehicle(peer, last);
         else
         {
             _byHost.Remove(peer);
