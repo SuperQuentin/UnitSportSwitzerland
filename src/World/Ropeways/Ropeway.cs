@@ -32,14 +32,25 @@ public sealed class RopewayLine
     /// <summary><see cref="Key"/> folded to an int, never 0: what a rider replicates.</summary>
     public int Id { get; }
 
-    /// <summary>Cable speed, m/s.</summary>
+    /// <summary>Cable speed between the stations, m/s.</summary>
     public float Speed { get; private set; }
     /// <summary>Between two carriers on a loop, m.</summary>
     public float Spacing { get; private set; }
     /// <summary>The carrier's floor or seat below the cable, m (0 for a drag lift: the rod reaches the snow).</summary>
     public float Hang { get; private set; }
     /// <summary>The return side's (or the second cabin's track's) offset to the left of the way up, m.</summary>
-    public float Side { get; set; }
+    public float Side => Math.Max(_twinGap, Gauge);
+    /// <summary>Between the two cables the map draws of this lift (<see cref="RopewayJoin.MergeTwins"/>), m; 0 when it draws one.</summary>
+    public float TwinGap { set { _twinGap = value; _profile = null; } }
+    private float _twinGap;
+    /// <summary>The least the two sides are apart: carriers passing each other clear by over a metre (a chair is 0.6 m a seat wide).</summary>
+    private float Gauge => Kind switch
+    {
+        RopewayKind.Gondola => 4.5f, RopewayKind.CableCar => 8f, RopewayKind.Chair => Math.Max(4.5f, Seats * 0.6f + 1.5f),
+        RopewayKind.TBar => 1.5f, _ => 1f,
+    };
+    /// <summary>A cable car boarded from one platform between its two cabins, at both ends: there is no room outside its tracks.</summary>
+    public bool Island { get; set; }
     /// <summary>Seats on a chair, places in a cabin.</summary>
     public int Seats { get; private set; }
     /// <summary>The name OSM gives it, or empty.</summary>
@@ -47,6 +58,24 @@ public sealed class RopewayLine
 
     /// <summary>A cable car: two cabins shuttling on their own tracks, not a loop of carriers.</summary>
     public bool Shuttle => Kind == RopewayKind.CableCar;
+    /// <summary>One rides in it, behind doors.</summary>
+    public bool Cabin => Kind is RopewayKind.Gondola or RopewayKind.CableCar;
+    /// <summary>Its carriers let go of the cable in the stations and go through them slowly (#3383); fixed grips go through at full speed.</summary>
+    public bool Detachable { get; private set; }
+
+    /// <summary>
+    /// How fast a detached carrier goes past the platform, m/s: a cabin slow enough to walk into (makers give under 0.3), a
+    /// chair at a brisk walk (0.8 to 1.2 by the French regulator).
+    /// </summary>
+    public float Boarding => Kind == RopewayKind.Gondola ? 0.3f : 1f;
+    /// <summary>How far from the end, on either side, it goes that slowly, m.</summary>
+    public float Platform => Kind == RopewayKind.Gondola ? 8f : 5f;
+    /// <summary>What one carrier takes up on the station's rail with its gap, m.</summary>
+    public float CarrierRoom => Kind == RopewayKind.Gondola ? 2.1f + 0.08f * Seats : 2.6f;
+
+    /// <summary>One carrier's round trip (#3383), worked out once for the line as it is.</summary>
+    public LiftProfile Profile => _profile ??= new LiftProfile(this);
+    private LiftProfile? _profile;
 
     public RopewayLine(RopewayKind kind, double[] e, double[] n, float[] alt)
     {
@@ -62,12 +91,13 @@ public sealed class RopewayLine
         Key = (long)Math.Round(e[0]) * 10_000_000L + (long)Math.Round(n[0]);
         Id = (int)(Key ^ (Key >> 31)) | 1;
         SetKind(kind);
-        Side = DefaultSide(kind);
     }
 
     private void SetKind(RopewayKind kind)
     {
         Kind = kind;
+        _profile = null;
+        Detachable = kind is RopewayKind.Gondola or RopewayKind.Chair;
         (Speed, Spacing, Hang, Seats) = kind switch
         {
             RopewayKind.Gondola => (5f, 45f, 3.2f, 8),
@@ -78,18 +108,12 @@ public sealed class RopewayLine
         };
     }
 
-    private static float DefaultSide(RopewayKind kind) => kind switch
-    {
-        RopewayKind.Gondola => 3f, RopewayKind.CableCar => 8f, RopewayKind.Chair => 2.5f, RopewayKind.TBar => 1.5f, _ => 1f,
-    };
-
     /// <summary>
     /// What OSM says of this lift (#915): its true kind, its speed from the ride's duration (else a
     /// fixed-grip chair is slow), its seats and its name. A return side found by twin joining is kept.
     /// </summary>
     public void Apply(RopewayInfo info)
     {
-        bool twin = Side != DefaultSide(Kind);
         SetKind(info.Type switch
         {
             "cable_car" => RopewayKind.CableCar,
@@ -99,11 +123,21 @@ public sealed class RopewayLine
             "rope_tow" or "magic_carpet" => RopewayKind.RopeTow,
             _ => Kind,
         });
-        if (!twin) Side = DefaultSide(Kind);
-        if (info.Minutes > 0) Speed = Math.Clamp(Length / (info.Minutes * 60f), 0.8f, 12f);
-        else if (Kind == RopewayKind.Chair && info.Detachable == false) Speed = 2.3f;
-        if (info.Seats > 0) Seats = info.Seats;
+        if (info.Minutes > 0) Speed = Math.Clamp(Shuttle ? Cruise(info.Minutes * 60f) : Length / (info.Minutes * 60f), 0.8f, 12f);
+        else if (Kind == RopewayKind.Chair && info.Detachable == false) Speed = FixedGripSpeed;
+        // unless OSM says, a chair as slow as a fixed grip may go is one (US code: 2.5 m/s with three seats, 3 with one)
+        if (Kind == RopewayKind.Chair) Detachable = info.Detachable ?? Speed > 3f;
+        if (info.Seats > 0) (Seats, _profile) = (info.Seats, null);
         Name = info.Name;
+    }
+
+    private const float FixedGripSpeed = 2.3f;
+
+    /// <summary>The full speed of a cable car that takes <paramref name="seconds"/> end to end, getting up to it and braking included.</summary>
+    private float Cruise(float seconds)
+    {
+        double a = LiftProfile.ShuttleAccel, root = (double)seconds * seconds - 4 * Length / a;
+        return (float)(root <= 0 ? Math.Sqrt(a * Length) : a * (seconds - Math.Sqrt(root)) / 2);
     }
 
     /// <summary>The cable at <paramref name="s"/> m from the bottom (clamped), and its flat direction up the line (unit east, north).</summary>
@@ -119,6 +153,25 @@ public sealed class RopewayLine
         float len = (float)GlobalPos.HorizontalDistance(E[i], N[i], E[i - 1], N[i - 1]);
         return (E[i - 1] + de * t, N[i - 1] + dn * t, Alt[i - 1] + (Alt[i] - Alt[i - 1]) * t,
             len < 1e-4f ? 0f : (float)(de / len), len < 1e-4f ? 1f : (float)(dn / len));
+    }
+
+    /// <summary>Over how far past the platform a station's rail bends to the cable's slope, m.</summary>
+    private const float RailBend = 20f;
+
+    /// <summary>
+    /// How high a carrier's grip is <paramref name="s"/> metres up the line: the cable's height, but level past a station's
+    /// platform, where people get on and off, then bending to the cable. A cable car stands at the end and a drag lift's rod
+    /// reaches the snow: both keep the cable's.
+    /// </summary>
+    public float Rail(float s)
+    {
+        float cable = At(s).Alt;
+        if (Kind is not (RopewayKind.Gondola or RopewayKind.Chair)) return cable;
+        bool top = s > Length / 2;
+        float from = (top ? Length - s : s) - Platform, bend = Math.Min(RailBend, Length / 2 - Platform);
+        if (from >= bend || bend <= 0) return cable;
+        float t = Math.Max(0, from / bend), end = top ? Alt[^1] : Alt[0];
+        return end + (cable - end) * t * t * (3 - 2 * t);
     }
 }
 
@@ -222,117 +275,11 @@ public static class RopewayJoin
                 double top = Math.Sqrt((a.E[^1] - b.E[^1]) * (a.E[^1] - b.E[^1]) + (a.N[^1] - b.N[^1]) * (a.N[^1] - b.N[^1]));
                 if (bottom > reach || top > reach) continue;
                 dropped[j] = true;
-                a.Side = (float)Math.Max(2, (bottom + top) / 2);
+                a.TwinGap = (float)((bottom + top) / 2);
             }
         }
         var kept = new List<RopewayLine>();
         for (int i = 0; i < lines.Count; i++) if (!dropped[i]) kept.Add(lines[i]);
         return kept;
-    }
-}
-
-/// <summary>
-/// The carriers of a lift as a pure function of the sim clock (#912): every peer sees the same chair
-/// at the same place with nothing sent.
-/// <list type="bullet">
-/// <item>A loop (chairs, gondolas, T-bars, rope tows): carrier i is <c>(sim·speed + i·2L/n) mod 2L</c>
-/// along the loop, up the line while under L, back down the return side after.</item>
-/// <item>A cable car (#915): two cabins, each on its own track, one going up while the other comes
-/// down, waiting <see cref="Dwell"/> s at each station.</item>
-/// </list>
-/// </summary>
-public static class RopewayMotion
-{
-    /// <summary>A cable car's wait at each station, s.</summary>
-    public const float Dwell = 25f;
-
-    public static int Count(RopewayLine line) =>
-        line.Shuttle ? 2 : Math.Max(2, (int)Math.Round(2 * line.Length / line.Spacing));
-
-    /// <summary>Carrier <paramref name="i"/>'s place on a loop, 0..2L.</summary>
-    public static float Loop(RopewayLine line, int i, double sim)
-    {
-        double loop = 2.0 * line.Length;
-        double s = (sim * line.Speed + i * loop / Count(line)) % loop;
-        return (float)(s < 0 ? s + loop : s);
-    }
-
-    /// <summary>A cable car's round trip: up, a wait at the top, down, a wait at the bottom.</summary>
-    private static double Period(RopewayLine line) => 2.0 * (line.Length / line.Speed + Dwell);
-
-    /// <summary>
-    /// Where carrier <paramref name="i"/> is: <c>S</c> metres from the bottom along the line, on the
-    /// return side or the second track (<c>OnSide</c>), and whether it is on its way up with riders
-    /// (<c>Up</c>). A cabin waiting at either station is not on its way up.
-    /// </summary>
-    public static (float S, bool OnSide, bool Up) Carrier(RopewayLine line, int i, double sim)
-    {
-        if (!line.Shuttle)
-        {
-            float l = Loop(line, i, sim);
-            return l <= line.Length ? (l, false, true) : (2 * line.Length - l, true, false);
-        }
-        double period = Period(line), travel = line.Length / line.Speed;
-        double t = (sim + i * period / 2) % period;
-        if (t < 0) t += period;
-        bool side = i == 1;
-        if (t < travel) return ((float)(t * line.Speed), side, true);
-        if (t < travel + Dwell) return (line.Length, side, false);
-        if (t < 2 * travel + Dwell) return ((float)(line.Length - (t - travel - Dwell) * line.Speed), side, false);
-        return (0f, side, false);
-    }
-
-    /// <summary>
-    /// Carrier <paramref name="i"/> as a point: offset left of the way up on the return side or the
-    /// second track, and the flat way it faces (east, north). A loop's carrier faces its travel; a
-    /// cable car's cabin always faces up its track.
-    /// </summary>
-    public static (double E, double N, float Alt, float DirE, float DirN, bool Up) Place(RopewayLine line, int i, double sim)
-    {
-        var (s, side, up) = Carrier(line, i, sim);
-        var (e, n, alt, de, dn) = line.At(s);
-        if (side) { e -= dn * line.Side; n += de * line.Side; }
-        bool faceUp = up || line.Shuttle;
-        return (e, n, alt, faceUp ? de : -de, faceUp ? dn : -dn, up);
-    }
-
-    /// <summary>Seconds until carrier <paramref name="i"/> leaves the bottom station: 0 while it is on its way up.</summary>
-    public static double UntilDeparture(RopewayLine line, int i, double sim)
-    {
-        if (!line.Shuttle)
-        {
-            float l = Loop(line, i, sim);
-            return l <= line.Length ? 0 : (2 * line.Length - l) / line.Speed;
-        }
-        double period = Period(line), travel = line.Length / line.Speed;
-        double t = (sim + i * period / 2) % period;
-        if (t < 0) t += period;
-        return t < travel ? 0 : period - t;
-    }
-
-    /// <summary>The carrier that leaves the bottom station next, and in how many seconds.</summary>
-    public static (int Carrier, double Wait) Next(RopewayLine line, double sim)
-    {
-        int best = 0;
-        double bestWait = double.MaxValue;
-        if (line.Shuttle)
-        {
-            double period = Period(line);
-            for (int i = 0; i < 2; i++)
-            {
-                double t = (sim + i * period / 2) % period;
-                if (t < 0) t += period;
-                double wait = (period - t) % period;
-                if (wait < bestWait) { bestWait = wait; best = i; }
-            }
-            return (best, bestWait);
-        }
-        double loop = 2.0 * line.Length;
-        for (int i = 0, n = Count(line); i < n; i++)
-        {
-            double wait = (loop - Loop(line, i, sim)) % loop / line.Speed;
-            if (wait < bestWait) { bestWait = wait; best = i; }
-        }
-        return (best, bestWait);
     }
 }
