@@ -13,9 +13,9 @@ namespace UnitSport.Interiors;
 /// </summary>
 public static partial class InteriorMeshBuilder
 {
-    private static readonly Color FitWhite = C(0.88f, 0.89f, 0.90f), FitDark = C(0.16f, 0.18f, 0.21f), FitSteel = C(0.66f, 0.68f, 0.70f), FitBlue = C(0.12f, 0.32f, 0.52f);
-    private static readonly Color FitWood = C(0.62f, 0.46f, 0.31f), FitRubber = C(0.11f, 0.11f, 0.12f), FitSeat = C(0.17f, 0.24f, 0.34f), FitOrange = C(0.86f, 0.46f, 0.12f);
-    private static readonly Color FitGrey = C(0.46f, 0.49f, 0.52f), FitTray = C(0.55f, 0.60f, 0.66f), FitGlass = new(0.70f, 0.82f, 0.88f, 0f);
+    private static readonly Color FitWhite = C(0.88f, 0.89f, 0.90f).As(HallSurface.Paint), FitDark = C(0.16f, 0.18f, 0.21f).As(HallSurface.Plastic), FitSteel = C(0.66f, 0.68f, 0.70f).As(HallSurface.Metal), FitBlue = C(0.12f, 0.32f, 0.52f).As(HallSurface.Paint);
+    private static readonly Color FitWood = C(0.62f, 0.46f, 0.31f).As(HallSurface.Wood), FitRubber = C(0.11f, 0.11f, 0.12f).As(HallSurface.Rubber), FitSeat = C(0.17f, 0.24f, 0.34f).As(HallSurface.Fabric), FitOrange = C(0.86f, 0.46f, 0.12f).As(HallSurface.Paint);
+    private static readonly Color FitGrey = C(0.46f, 0.49f, 0.52f).As(HallSurface.Plastic), FitTray = C(0.55f, 0.60f, 0.66f).As(HallSurface.Plastic), FitGlass = new(0.70f, 0.82f, 0.88f, 0f);
     // (alpha between 0.2 and 0.5: lit by themselves in the interior shader)
     private static readonly Color GlowScreen = C(0.30f, 0.55f, 0.78f) with { A = 0.35f }, GlowGreen = C(0.20f, 0.80f, 0.35f) with { A = 0.35f }, GlowBlank = C(0.05f, 0.07f, 0.11f) with { A = 0.35f };
 
@@ -60,7 +60,7 @@ public static partial class InteriorMeshBuilder
         void Lintel(float x0, float y0, float z0, float x1, float y1, float z1, float u0, float u1, Color c)
         {
             On(x0, y0, z0, x1, y1, z1, c);
-            s.Quad(new(u0, y0, z0), new(u0, y0, z1), new(u1, y0, z1), new(u1, y0, z0), c * 0.6f, false);
+            s.Quad(new(u0, y0, z0), new(u0, y0, z1), new(u1, y0, z1), new(u1, y0, z0), c.Dim(0.6f), false);
         }
         // a slab leaning back: its lower front edge and its upper back edge
         void Lean(float x0, float x1, float ya, float za, float yb, float zb, Color c) => s.Quad(new(x0, ya, za), new(x1, ya, za), new(x1, yb, zb), new(x0, yb, zb), c, false);
@@ -188,8 +188,8 @@ public static partial class InteriorMeshBuilder
                     {
                         float a = -x + i * pitch + 0.052f, b = -x + (i + 1) * pitch - 0.052f, bs = back + dir * 0.1f;
                         B(a, 0.38f, Math.Min(bs, front), b, 0.45f, Math.Max(bs, front), FitSeat);
-                        s.Quad(new(a, 0.42f, bs), new(b, 0.42f, bs), new(b, 0.92f, back), new(a, 0.92f, back), FitSeat * 1.15f, false);
-                        s.Quad(new(a, 0.42f, bs - dir * 0.05f), new(b, 0.42f, bs - dir * 0.05f), new(b, 0.92f, back - dir * 0.04f), new(a, 0.92f, back - dir * 0.04f), FitSeat * 0.8f, false);
+                        s.Quad(new(a, 0.42f, bs), new(b, 0.42f, bs), new(b, 0.92f, back), new(a, 0.92f, back), FitSeat.Dim(1.15f), false);
+                        s.Quad(new(a, 0.42f, bs - dir * 0.05f), new(b, 0.42f, bs - dir * 0.05f), new(b, 0.92f, back - dir * 0.04f), new(a, 0.92f, back - dir * 0.04f), FitSeat.Dim(0.8f), false);
                     }
                     for (int i = 0; i <= n; i++)
                     {
@@ -210,7 +210,7 @@ public static partial class InteriorMeshBuilder
             }
             case AnchorKind.GateDesk or AnchorKind.TicketDesk or AnchorKind.RentalDesk:
             {
-                var front = kind switch { AnchorKind.GateDesk => FitBlue, AnchorKind.TicketDesk => FitWood, _ => (name?[^1] ?? '1') switch { '1' => C(0.80f, 0.62f, 0.10f), '2' => C(0.16f, 0.46f, 0.26f), _ => C(0.68f, 0.18f, 0.16f) } };
+                var front = kind switch { AnchorKind.GateDesk => FitBlue, AnchorKind.TicketDesk => FitWood, _ => (name?[^1] ?? '1') switch { '1' => C(0.80f, 0.62f, 0.10f).As(HallSurface.Paint), '2' => C(0.16f, 0.46f, 0.26f).As(HallSurface.Paint), _ => C(0.68f, 0.18f, 0.16f).As(HallSurface.Paint) } };
                 Counter(-x, x, -z + 0.1f, z, front);
                 for (float m = -x + 0.45f; m < x - 0.2f; m += 0.95f) Monitor(m, 1.1f, 0, 0.44f, 0.3f, -1);
                 if (kind == AnchorKind.GateDesk) On(x - 0.3f, 1.1f, -0.1f, x - 0.1f, 1.24f, 0.12f, FitDark);
@@ -353,11 +353,11 @@ public static partial class InteriorMeshBuilder
         Vector3 Ring(int i, float radius, float y) { var (dir, z) = dirs[i % dirs.Count]; return P(dir.X * radius, y, dir.Y * radius + z); }
         for (int i = 0; i < dirs.Count; i++)
         {
-            var side = FitSteel * (0.82f + 0.18f * Math.Abs(dirs[i].D.X));
+            var side = FitSteel.Dim(0.82f + 0.18f * Math.Abs(dirs[i].D.X));
             s.Quad(Ring(i, r, 0), Ring(i + 1, r, 0), Ring(i + 1, r, low), Ring(i, r, low), side, false);
             s.Quad(Ring(i, r, low), Ring(i + 1, r, low), Ring(i + 1, r - 0.08f, low + 0.02f), Ring(i, r - 0.08f, low + 0.02f), FitSteel, false);
             s.Quad(Ring(i, r - 0.08f, low), Ring(i + 1, r - 0.08f, low), Ring(i + 1, inner, high), Ring(i, inner, high), FitRubber, false);
-            s.Quad(Ring(i, inner, high - 0.05f), Ring(i + 1, inner, high - 0.05f), Ring(i + 1, inner, 0.72f), Ring(i, inner, 0.72f), FitWhite * 0.9f, false);
+            s.Quad(Ring(i, inner, high - 0.05f), Ring(i + 1, inner, high - 0.05f), Ring(i + 1, inner, 0.72f), Ring(i, inner, 0.72f), FitWhite.Dim(0.9f), false);
         }
         // the island's top, and the hatch the bags come out of
         for (int i = 1; i + 1 < dirs.Count; i++) s.Tri(Ring(0, inner, 0.72f), Ring(i, inner, 0.72f), Ring(i + 1, inner, 0.72f), FitGrey, false);
@@ -375,7 +375,7 @@ public static partial class InteriorMeshBuilder
         }
         // the lines
         const float gap = 0.45f, speed = 0.45f, wide = 0.012f, proud = 0.012f;
-        var line = FitGrey * 0.75f;
+        var line = FitGrey.Dim(0.75f);
         static MeshData Data(Scratch t) => new(t.V.ToArray(), t.C.ToArray(), []);
         int n = (int)MathF.Round(2 * half / gap);
         if (n > 0)
@@ -414,7 +414,7 @@ public static partial class InteriorMeshBuilder
         for (int i = 0; i < v.Count; i++)
         {
             int back = i % 3 == 0 ? i : i % 3 == 1 ? i + 1 : i - 1;
-            (vs[i], cs[i], vs[v.Count + i], cs[v.Count + i]) = (v[i], c[i], v[back], c[back]);
+            (vs[i], cs[i], vs[v.Count + i], cs[v.Count + i]) = (v[i], HallSurfaces.Bare(c[i]), v[back], HallSurfaces.Bare(c[back]));
         }
         return InteriorNode.BuildMesh(new MeshData(vs, cs, []), Avatar.HumanMeshBuilder.Material());
     }
@@ -445,14 +445,14 @@ public static partial class InteriorMeshBuilder
         foreach (int side in new[] { -1, 1 })
         {
             float a = side * door, b = side * o, wide = side * (o + lip);
-            B(Math.Min(a, wide), 0, front - 0.3f, Math.Max(a, wide), top + 0.02f, front, FitWhite * 0.96f);
+            B(Math.Min(a, wide), 0, front - 0.3f, Math.Max(a, wide), top + 0.02f, front, FitWhite.Dim(0.96f));
             B(side > 0 ? door - lip : -door - 0.08f, 0, front - 0.04f, side > 0 ? door + 0.08f : -door + lip, ShuttleDoorTop + 0.02f, front + 0.02f, FitBlue);
             Wall(Math.Min(a, b), front - 0.3f, Math.Max(a, b), front);
             // the pocket its leaves go into, closed toward the cabin
             B(Math.Min(a, side * i), 0, ShuttleLeafZ2 - 0.14f, Math.Max(a, side * i), head, ShuttleLeafZ2 - 0.09f, FitWhite);
             Wall(Math.Min(side * i, b), -o, Math.Max(side * i, b), front - 0.3f);
         }
-        B(-door, ShuttleDoorTop, front - 0.3f, door, top + 0.02f, front, FitWhite * 0.96f);
+        B(-door, ShuttleDoorTop, front - 0.3f, door, top + 0.02f, front, FitWhite.Dim(0.96f));
         B(-door - 0.08f, ShuttleDoorTop - lip, front - 0.01f, door + 0.08f, ShuttleDoorTop + 0.12f, front + 0.02f, FitBlue);
         Wall(-i, -o, i, -i);
         s.Collider(new Vector3(-door, ShuttleDoorTop, front - 0.3f), new Vector3(door, top, front));
@@ -483,7 +483,7 @@ public static partial class InteriorMeshBuilder
             W(-l, over, -i - 0.05f, l, head, -i, FitWhite);
             W(-l, sill - lip, -i - 0.05f, -l + 0.2f, over + lip, -i, FitWhite);
             W(l - 0.2f, sill - lip, -i - 0.05f, l, over + lip, -i, FitWhite);
-            W(-l, sill - 0.05f, -o + 0.07f, l, over + 0.05f, -o + 0.09f, FitRubber * 0.4f);
+            W(-l, sill - 0.05f, -o + 0.07f, l, over + 0.05f, -o + 0.09f, FitRubber.Dim(0.4f));
             var (a, b) = (f.Out(new Vector2(-l + 0.2f, -i - 0.02f)), f.Out(new Vector2(l - 0.2f, -i - 0.02f)));
             glass.Quad(new(a.X, sill, a.Y), new(b.X, sill, b.Y), new(b.X, over, b.Y), new(a.X, over, a.Y), PaneTint, false);
         }

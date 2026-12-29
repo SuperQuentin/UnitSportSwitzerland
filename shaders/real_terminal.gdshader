@@ -28,9 +28,12 @@ uniform float lamp_light = 0.44;
 uniform float lamp_seen = 10.0;
 uniform float window_light = 0.62;
 uniform float bounce = 0.30;
+// the building's own floor before security and behind it (HallFloor): its colour, and how it is made (0 terrazzo, 1 granite, 2 carpet)
+uniform vec4 floor_land = vec4(0.36, 0.35, 0.33, 1.0);
+uniform vec4 floor_air = vec4(0.33, 0.32, 0.30, 1.0);
 
 const int STONE = 1, CARPET = 2, PAINT = 3, CEILING = 4, METAL = 5, FRAME = 6, RUBBER = 7, PLASTIC = 8, FABRIC = 9, WOOD = 10,
-    TILE = 11, CONCRETE = 12, SCREEN = 13;
+    TILE = 11, CONCRETE = 12, SCREEN = 13, FLOOR_LAND = 14, FLOOR_AIR = 15, JOINT_LAND = 16, JOINT_AIR = 17, VINYL = 18, WALL = 19;
 // the lamps' lattice, as InteriorMeshBuilder.TerminalSection lays them: metres apart, and one lamp's size
 const float LAMP_PITCH = 5.0;
 const vec2 LAMP = vec2(2.4, 0.24);
@@ -70,6 +73,30 @@ vec2 terrazzo(vec2 p) {
         }
     }
     return vec2(tone, smoothstep(0.02, 0.10, sqrt(next) - sqrt(near)));
+}
+
+// Terrazzo up close, one even tone from afar: broken stone in a cement of the floor's own colour. A third large chips, small ones
+// between, most near the ground's tone, a few dark or almost white.
+vec3 chips(vec2 uv, float px) {
+    float seen = 1.0 - smoothstep(0.008, 0.030, px);
+    if (seen <= 0.0) {
+        return vec3(1.0);
+    }
+    vec2 big = terrazzo(uv * 36.0), small = terrazzo(uv * 90.0 + 3.7);
+    vec3 dark = vec3(0.62, 0.52, 0.42), pale = vec3(1.34, 1.30, 1.22);
+    float t = big.x * 2.6;    // over 1: no chip in this cell
+    float k = fract(t * 7.0);
+    vec3 chip = mix(dark, pale, smoothstep(0.0, 1.0, k));
+    vec3 grit = mix(dark, pale, small.x) * 0.5 + 0.5;
+    vec3 stone = mix(mix(vec3(0.97), grit, small.y * step(0.45, fract(small.x * 5.0))), chip, big.y * step(t, 1.0) * 0.8);
+    return mix(vec3(1.0), stone, seen);
+}
+
+// a line of a width at every step of x, as wide as a pixel at least and that much fainter
+float line_every(float x, float pitch, float width, float px) {
+    float w = max(width, px * 1.2);
+    float off = abs(x - floor(x / pitch + 0.5) * pitch);
+    return (1.0 - smoothstep(w * 0.4, w * 0.7, off)) * width / w * (1.0 - smoothstep(0.15, 0.4, px / pitch));
 }
 
 // how much of [-half, half] a blur of width w around x covers, with no edge where it begins or ends
@@ -206,7 +233,7 @@ void fragment() {
         vec3 col = COLOR.rgb;
         float code = (COLOR.a * 255.0 - 130.0) / 4.0;
         int what = int(floor(code + 0.5));
-        if (what < 1 || what > 13 || abs(code - float(what)) > 0.13) {
+        if (what < 1 || what > 19 || abs(code - float(what)) > 0.13) {
             // no number: a floor (warm or blue ones are carpet), a ceiling, or paint
             what = n.y > 0.7 ? (max(col.r, col.b) > min(col.r, col.b) * 1.35 ? CARPET : STONE) : n.y < -0.7 ? CEILING : PAINT;
         }
@@ -215,23 +242,47 @@ void fragment() {
         float rough = 0.6, metal = 0.0, shine = 0.5;
         float px = length(fwidth(uv));
         if (what == STONE) {
-            // terrazzo (Geneva, Zurich): chips up close, one even tone from afar; satin, dulled where people walk
-            float seen = 1.0 - smoothstep(0.008, 0.030, px);
-            if (seen > 0.0) {
-                // broken stone in a cement of the floor's own colour: a third large chips, small ones between, most near the
-                // ground's tone, a few dark or almost white
-                vec2 big = terrazzo(uv * 36.0), small = terrazzo(uv * 90.0 + 3.7);
-                vec3 dark = vec3(0.62, 0.52, 0.42), pale = vec3(1.34, 1.30, 1.22);
-                float t = big.x * 2.6;    // over 1: no chip in this cell
-                float k = fract(t * 7.0);
-                vec3 chip = mix(dark, pale, smoothstep(0.0, 1.0, k));
-                vec3 grit = mix(dark, pale, small.x) * 0.5 + 0.5;
-                vec3 stone = mix(mix(vec3(0.97), grit, small.y * step(0.45, fract(small.x * 5.0))), chip, big.y * step(t, 1.0) * 0.8);
-                col *= mix(vec3(1.0), stone, seen);
-            }
+            col *= chips(uv, px);
             col *= 0.80 * vec3(1.0, 0.89, 0.76) * (0.97 + 0.06 * noise21(uv * 0.5));
             // (only wide, faint changes: finer ones tear the edges of what it mirrors)
             rough = 0.16 + 0.05 * noise21(uv * 0.35);
+        } else if (what >= FLOOR_LAND && what <= JOINT_AIR) {
+            vec4 made = what == FLOOR_LAND || what == JOINT_LAND ? floor_land : floor_air;
+            // (a flight of stairs is of the same stone: its risers darker)
+            col = made.rgb * (abs(ln.y) > 0.7 ? 1.0 : 0.72);
+            if (made.a < 0.5) {
+                col *= chips(uv, px) * (what >= JOINT_LAND ? 0.74 : 1.0) * (0.97 + 0.06 * noise21(uv * 0.5));
+                rough = 0.16 + 0.05 * noise21(uv * 0.35);
+            } else if (made.a < 1.5) {
+                // granite slabs of 90 x 60 cm, no two of one tone, a grain of two millimetres, a hair of a joint
+                vec2 slab = floor(uv / vec2(0.9, 0.6) + 0.5);
+                float grain = (hash21(floor(uv * 420.0)) - 0.5) * (1.0 - smoothstep(0.0015, 0.006, px));
+                col *= (0.95 + 0.10 * hash21(slab)) * (1.0 + 0.5 * grain);
+                col *= 1.0 - 0.45 * max(line_every(uv.x + 0.45, 0.9, 0.004, px), line_every(uv.y + 0.3, 0.6, 0.004, px));
+                rough = 0.13 + 0.05 * noise21(uv * 0.35);
+            } else {
+                // carpet tiles of half a metre laid in long stripes, some of another shade
+                vec2 tile = floor(uv / 0.5);
+                float pile = (hash21(floor(uv * vec2(240.0, 90.0))) - 0.5) * (1.0 - smoothstep(0.002, 0.010, px));
+                float stripe = noise21(vec2(uv.x * 38.0, floor(uv.y / 0.5) * 7.0)) - 0.5;
+                col *= (1.0 + 0.5 * pile + 0.5 * stripe * (1.0 - smoothstep(0.008, 0.03, px))) * (hash21(tile) > 0.93 ? 1.35 : 1.0);
+                rough = 0.95; shine = 0.2;
+            }
+        } else if (what == WALL) {
+            // painted panels of 1.5 m by 3, a dark gap between them, and a steel skirting at the floor
+            vec2 way = normalize(vec2(-ln.z, ln.x) + vec2(1e-5, 0.0));
+            float along = dot(local_pos.xz, way), up = local_pos.y - floor_base;
+            float wall_px = max(length(vec2(dFdx(along), dFdy(along))), 1e-5), up_px = max(length(vec2(dFdx(up), dFdy(up))), 1e-5);
+            float gap = max(line_every(along, 1.5, 0.012, wall_px), up > 1.0 ? line_every(up, 3.0, 0.012, up_px) : 0.0);
+            col *= 0.82 * (0.985 + 0.03 * hash21(vec2(floor(along / 1.5 + 0.5), floor(up / 3.0 + 0.5)))) * (1.0 - 0.6 * gap);
+            rough = 0.5;
+            float foot = 1.0 - smoothstep(0.12 - up_px, 0.12 + up_px, up);
+            col = mix(col, vec3(0.30, 0.31, 0.32), foot);
+            rough = mix(rough, 0.34, foot);
+            metal = 0.85 * foot;
+        } else if (what == VINYL) {
+            col *= 0.80 * (0.98 + 0.04 * noise21(uv * 0.8)) * (1.0 + 0.12 * (hash21(floor(uv * 160.0)) - 0.5) * (1.0 - smoothstep(0.003, 0.012, px)));
+            rough = 0.34;
         } else if (what == CARPET || what == FABRIC) {
             float pile = (hash21(floor(uv * (what == CARPET ? 220.0 : 500.0))) - 0.5) * (1.0 - smoothstep(0.002, 0.008, px));
             col *= 1.0 + 0.35 * pile + 0.06 * (noise21(uv * 3.0) - 0.5);

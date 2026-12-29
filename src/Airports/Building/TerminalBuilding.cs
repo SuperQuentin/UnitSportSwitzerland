@@ -53,6 +53,9 @@ public partial class TerminalBuilding : Node3D
     /// <summary>Nothing drawn: a server's, only its collision.</summary>
     public bool SolidOnly { get; init; }
 
+    /// <summary>What its halls' floors are made of in the realistic styles; read as each section is drawn.</summary>
+    public HallFloor Floor { get; set; } = HallFloor.Plain;
+
     public TerminalShape Shape => _shape;
     public IReadOnlyList<TerminalLift> Lifts => _lifts;
     /// <summary>The cabins to the airport's other buildings, as the plan's <see cref="TerminalPlan.Stations"/>.</summary>
@@ -357,6 +360,8 @@ public partial class TerminalBuilding : Node3D
         {
             var lit = Lit(s.Data.Lights, _shape.Y(t.Level));
             lit.SetShaderParameter("interior_frame", new Projection(GlobalTransform.AffineInverse()));
+            lit.SetShaderParameter("floor_land", Floor.Land);
+            lit.SetShaderParameter("floor_air", Floor.Air);
             s.Lit = lit;
             // the shell casts the building's shadow: nothing inside adds to it but passes to draw
             MeshInstance3D Piece(string name, InteriorMeshBuilder.MeshData mesh, Material look, Material? over)

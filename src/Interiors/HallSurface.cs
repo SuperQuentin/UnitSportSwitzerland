@@ -1,0 +1,68 @@
+using Godot;
+
+namespace UnitSport.Interiors;
+
+/// <summary>
+/// What a surface of a lit hall is made of (#3467), as <c>shaders/real_terminal.gdshader</c> numbers them. A builder writes it into the
+/// vertex colour's alpha; PS1's and Cartoon's interior shaders treat every alpha of 0.5 and more alike, so only the realistic styles
+/// see it. Not for a mesh drawn with the figures' or the vehicles' material: those read the alpha as something else (<see cref="HallSurfaces.Bare"/>).
+/// </summary>
+public enum HallSurface : byte
+{
+    /// <summary>Not said: the shader goes by which way the face looks and its colour.</summary>
+    None = 0,
+    Stone = 1, Carpet = 2, Paint = 3, Ceiling = 4, Metal = 5, Frame = 6, Rubber = 7, Plastic = 8, Fabric = 9, Wood = 10, Tile = 11, Concrete = 12, Screen = 13,
+    /// <summary>The building's own floor before security and behind it: the shader has its look from <see cref="HallFloor"/>, not from the vertex colour.</summary>
+    FloorLand = 14, FloorAir = 15,
+    /// <summary>The joints in those two.</summary>
+    JointLand = 16, JointAir = 17,
+    Vinyl = 18,
+    /// <summary>A hall's wall: painted panels with joints between them and a skirting at the floor.</summary>
+    Wall = 19,
+}
+
+public static class HallSurfaces
+{
+    /// <summary>The alpha that says a surface: a whole byte, four apart, so that half a step either way still reads right.</summary>
+    public static float Alpha(HallSurface s) => s == HallSurface.None ? 1 : (130 + 4 * (int)s) / 255f;
+
+    public static Color As(this Color c, HallSurface s) => c with { A = Alpha(s) };
+
+    /// <summary>A shade of a colour that stays the surface it is; <c>Color * float</c> changes the alpha with it.</summary>
+    public static Color Dim(this Color c, float by) => (c * by) with { A = c.A };
+
+    /// <summary>The surface an alpha says, None where it says none.</summary>
+    public static HallSurface Of(Color c)
+    {
+        float code = (c.A * 255 - 130) / 4;
+        int n = (int)MathF.Round(code);
+        return n is >= 1 and <= (int)HallSurface.Wall && MathF.Abs(code - n) < 0.13f ? (HallSurface)n : HallSurface.None;
+    }
+
+    /// <summary>The colour without its surface, for a mesh whose material reads the alpha as something else; what lights itself or is glass stays.</summary>
+    public static Color Bare(Color c) => c.A >= 0.5f ? c with { A = 1 } : c;
+
+    public static Color[] Bare(IEnumerable<Color> c) => [.. c.Select(Bare)];
+}
+
+/// <summary>
+/// The floor of an airport's halls in the realistic styles, before security and behind it: a linear colour and, in its alpha, how it is made
+/// (0 terrazzo with large chips, 1 granite, 2 carpet). From photos of the place; an airport without one has a light granite.
+/// </summary>
+public sealed record HallFloor(Color Land, Color Air)
+{
+    public const float Terrazzo = 0, Granite = 1, Pile = 2;
+
+    public static readonly HallFloor Plain = new(new(0.36f, 0.35f, 0.33f, Granite), new(0.33f, 0.32f, 0.30f, Granite));
+
+    public static HallFloor Of(string? icao) => icao switch
+    {
+        // beige with large brown and white chips, everywhere
+        "LSGG" => new(new(0.406f, 0.361f, 0.301f, Terrazzo), new(0.358f, 0.290f, 0.208f, Terrazzo)),
+        // light grey slabs at check-in, near black ones under the lounges' steel roof
+        "LSZH" => new(new(0.36f, 0.355f, 0.345f, Granite), new(0.070f, 0.072f, 0.078f, Granite)),
+        // a small terminal: carpet in stripes of olive and brown at the gates
+        "CYXU" => new(new(0.38f, 0.35f, 0.31f, Granite), new(0.062f, 0.054f, 0.040f, Pile)),
+        _ => Plain,
+    };
+}
