@@ -146,6 +146,40 @@ public class TownBlocksTests
     }
 
     [Fact]
+    public void A_minor_record_with_a_residential_door_on_it_is_read_as_a_home()
+    {
+        // #3305: homes that stood as plain boxes in villages: an annex, a small works or a garage holding a house's door
+        TownBlocks.Off = false;
+        Building Solid(BuildingKind kind, uint egid, float x, float height = 9f) => Box(kind, egid, x, 100, x + 12, 110, height);
+        Entrance Door(uint egid, float x, ushort cls, float z = 100.6f, string number = "2") => new(egid, 0, number, x + 6, z, EntranceYear.Unknown, cls);
+        BuildingKind Read(BuildingKind kind, float height, params Entrance[] doors)
+        {
+            var tile = new BuildingTile { Id = new TileId(2504, 1130), Buildings = [Solid(kind, 280000001, 100, height)] };
+            TownBlocks.Apply(tile, new AddressTile { Streets = [""], Entrances = doors });
+            return tile.Buildings[0].Kind;
+        }
+        Assert.Equal(BuildingKind.Other, Read(BuildingKind.Annex, 9f, Door(901, 100, 1110)));
+        Assert.Equal(BuildingKind.Other, Read(BuildingKind.Industrial, 9f, Door(901, 100, 1122)));
+        // a low one, a shop's or a works' door, a class the file does not know, a house's garage (a sub-number)
+        Assert.Equal(BuildingKind.Annex, Read(BuildingKind.Annex, 6f, Door(901, 100, 1110)));
+        Assert.Equal(BuildingKind.Annex, Read(BuildingKind.Annex, 9f, Door(901, 100, 1230)));
+        Assert.Equal(BuildingKind.Annex, Read(BuildingKind.Annex, 9f, Door(901, 100, 1251)));
+        Assert.Equal(BuildingKind.Annex, Read(BuildingKind.Annex, 9f, Door(901, 100, EntranceClass.Unknown)));
+        Assert.Equal(BuildingKind.Annex, Read(BuildingKind.Annex, 9f, Door(901, 100, 1110, number: "2.1")));
+        // the neighbour's door, 0.8 m in front of the wall: near enough to be its solid's (#2672), not to make it a home
+        Assert.Equal(BuildingKind.Annex, Read(BuildingKind.Annex, 9f, Door(901, 100, 1110, z: 99.2f)));
+        // barns stay barns: a farmhouse's door is often on one, and a tall "garage" outside a town is one
+        Assert.Equal(BuildingKind.Agricultural, Read(BuildingKind.Agricultural, 9f, Door(901, 100, 1110)));
+        Assert.False(TownBlockRule.ReadsHome(BuildingKind.House, 9f, 120f, 1));
+        Assert.True(TownBlockRule.ReadsHome(BuildingKind.Garage, 9f, 120f, 1));
+        Assert.False(TownBlockRule.ReadsHome(BuildingKind.Garage, 9f, 120f, 0));
+        // a works hall with a caretaker's door stays a works; an annex as big, a block of 18 flats among them, is a home
+        Assert.False(TownBlockRule.ReadsHome(BuildingKind.Industrial, 18f, 7356f, 1));
+        Assert.True(TownBlockRule.ReadsHome(BuildingKind.Industrial, 12f, 1000f, 2));
+        Assert.True(TownBlockRule.ReadsHome(BuildingKind.Annex, 16f, 1104f, 1));
+    }
+
+    [Fact]
     public void Each_entrance_names_the_solid_it_is_a_door_of()
     {
         // #2711: the door rule the blocks of houses, the house rows and the age gate share. Inside a solid or within reach of
