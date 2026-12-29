@@ -10,7 +10,8 @@ namespace UnitSport.Terrain;
 /// <c>Height</c> behind a kerb, grassed, and solid; variant 1 (a mini-roundabout) is a flush white
 /// disc a lorry drives over. The ground under a raised island is held below its top by the road
 /// blend (<c>TerrainMeshBuilder.HoldUnderIsland</c>), so a mound in the terrain does not poke
-/// through it.
+/// through it. On a bridge deck the whole island stands <see cref="RoadPaintGeometry.BridgeLift"/> higher, on the deck's
+/// drawn surface (<see cref="DeckIslands"/>, #3309).
 /// </summary>
 public static class IslandBuilder
 {
@@ -30,12 +31,15 @@ public static class IslandBuilder
         var grass = GrassColor.SrgbToLinear();
         var kerb = KerbColor.SrgbToLinear();
         var paint = PaintColor.SrgbToLinear();
-        foreach (var p in tile.AreaProps)
+        var decks = DeckIslands.Lifts(tile);   // an island on a bridge deck stands on the deck's drawn surface (#3309)
+        for (int k = 0; k < tile.AreaProps.Count; k++)
         {
+            var p = tile.AreaProps[k];
             if (!IsIsland(p)) continue;
+            float deck = DeckIslands.At(decks, k);
             // only a roundabout has the flush mini variant; a planter is always a raised kerbed bed
             bool mini = p.Type == AreaPropType.Island && p.Variant == 1;
-            float lift = mini ? PaintLift : p.Height;
+            float lift = deck + (mini ? PaintLift : p.Height);
             // variant 2: a traffic island at traffic lights (#682), paved like its kerb, not planted
             var top = mini ? paint : p.Type == AreaPropType.Island && p.Variant == 2 ? kerb : grass;
             for (int t = 0; t + 2 < p.Indices.Length; t += 3)
@@ -44,7 +48,7 @@ public static class IslandBuilder
             if (mini) continue;
             foreach (var (a, b) in Rim(p))
                 Quad(vertices, colors, uvs, uv2s, indices, kerb,
-                    At(p, a, 0f), At(p, b, 0f), At(p, b, p.Height), At(p, a, p.Height));
+                    At(p, a, deck), At(p, b, deck), At(p, b, deck + p.Height), At(p, a, deck + p.Height));
         }
     }
 
@@ -52,19 +56,22 @@ public static class IslandBuilder
     public static Vector3[] BuildCollisionFaces(RoadTile tile)
     {
         var faces = new List<Vector3>();
-        foreach (var p in tile.AreaProps)
+        var decks = DeckIslands.Lifts(tile);
+        for (int k = 0; k < tile.AreaProps.Count; k++)
         {
+            var p = tile.AreaProps[k];
             if (!IsIsland(p) || (p.Flags & PropFlags.Solid) == 0) continue;
+            float deck = DeckIslands.At(decks, k), top = deck + p.Height;
             for (int t = 0; t + 2 < p.Indices.Length; t += 3)
             {
-                faces.Add(At(p, p.Indices[t], p.Height));
-                faces.Add(At(p, p.Indices[t + 1], p.Height));
-                faces.Add(At(p, p.Indices[t + 2], p.Height));
+                faces.Add(At(p, p.Indices[t], top));
+                faces.Add(At(p, p.Indices[t + 1], top));
+                faces.Add(At(p, p.Indices[t + 2], top));
             }
             foreach (var (a, b) in Rim(p))
             {
-                faces.Add(At(p, a, 0f)); faces.Add(At(p, b, 0f)); faces.Add(At(p, b, p.Height));
-                faces.Add(At(p, a, 0f)); faces.Add(At(p, b, p.Height)); faces.Add(At(p, a, p.Height));
+                faces.Add(At(p, a, deck)); faces.Add(At(p, b, deck)); faces.Add(At(p, b, top));
+                faces.Add(At(p, a, deck)); faces.Add(At(p, b, top)); faces.Add(At(p, a, top));
             }
         }
         return faces.ToArray();
