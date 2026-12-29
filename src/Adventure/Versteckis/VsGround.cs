@@ -127,8 +127,7 @@ public sealed class VsGround
                     doorE, doorN, door.Outward.X, -door.Outward.Z));
             }
         // the herds' grazing spots: the farm layer's, else the land's
-        var plans = fieldTile != null ? HerdPlan.For(fieldTile)
-            : cover != null ? HerdPlan.FromLand(id, cover, buildings, roads, grid is { Stride: 1 } ? grid : null) : new List<Herd>();
+        var plans = HerdPlan.OnTile(id, fieldTile, cover, buildings, roads, grid is { Stride: 1 } ? grid : null);
         foreach (var h in plans)
             foreach (var s in h.Spots.Take(h.Count))
                 herds.Add((h.E + s.X, h.N + s.Y));
