@@ -16,6 +16,8 @@ namespace UnitSport.World.Ropeways;
 /// <item>A steps onto the loading line before the same chair and touches nothing.</item>
 /// <item>Each watches the other's copy: the same chair, another seat, where that seat is by the shared clock (within
 /// 0.5 m), drawn sitting, set down past the top.</item>
+/// <item>On the way B, an admin (<c>--admin-password liftnet</c>), stops the lift and then closes it: on both peers it slows to a
+/// stand with both riders still on it, reads closed, and all the same takes them to the top.</item>
 /// </list>
 /// <c>--liftnet SOLO</c>, offline and windowed: one ride (<c>--drag</c>: on the T-bar) with a picture at each stage in
 /// <c>test_output/liftboard_*.png</c>, then a closed lift that must pick nobody up.
@@ -103,6 +105,7 @@ public partial class LiftNetProbe : Core.ChatProbe
     {
         if (await Lift() is not { } line) return;
         string other = _role == "A" ? "B" : "A";
+        if (_role == "B" && !await LogIn("liftnet")) return;
         Say("ready");
         if (!await Heard(other, "ready", 150)) { Expect(false, $"{other} was never ready"); return; }
         var at = LiftLoading.Of(line);
@@ -150,15 +153,54 @@ public partial class LiftNetProbe : Core.ChatProbe
     /// <summary>The other rider's copy, from its boarding to the top.</summary>
     private async Task Watch(RopewayLine line, LiftLoading at)
     {
-        FootPlayer? Other() => FootPlayer.InTree.FirstOrDefault(p => IsInstanceValid(p) && !p.IsMultiplayerAuthority() && !p.Npc);
         Expect(await Until(() => Other()?.LiftLine == line.Id, 5), "the other's copy rides the lift");
         // on its seat: settled there within a second or two
         await Seconds(2);
+        await Seated(line, at, 10);
+        await StopAndClose(line);
+        await Seated(line, at, int.MaxValue);
+        // off at the top: on its own again, past the unloading line, near the ground
+        Expect(await Until(() => Other() is { LiftLine: 0 }, 40), "the copy got off");
+        await Seconds(6);
+        if (Other() is not { } there || there.Origin is not { } origin) { Expect(false, "the copy is there at the top"); return; }
+        var (e, n, _, _, _) = line.At(line.Length);
+        var top = origin.ToWorld(e, n, 0);
+        float away = new Vector2(there.Position.X - top.X, there.Position.Z - top.Z).Length();
+        float over = there.Terrain != null && there.Terrain.TryGetHeight(there.Position, out float g) ? there.Position.Y - g : 0;
+        Expect(away < 15 && Mathf.Abs(over) < 1, $"the copy stands past the top ({away:F1} m from its end, {over:F2} m over the ground)");
+    }
+
+    /// <summary>The other player's copy here.</summary>
+    private static FootPlayer? Other() => FootPlayer.InTree.FirstOrDefault(p => IsInstanceValid(p) && !p.IsMultiplayerAuthority() && !p.Npc);
+
+    /// <summary>B stops the lift, then closes it; both see it stand still with both riders on it, and closed.</summary>
+    private async Task StopAndClose(RopewayLine line)
+    {
+        string other = _role == "A" ? "B" : "A";
+        Say("watched");
+        if (!await Heard(other, "watched", 30)) { Expect(false, $"{other} never watched"); return; }
+        if (_role == "B") { Chat!.Send("/lift stop"); Say("stop ordered"); }
+        else Expect(await Heard("B", "stop ordered", 30), "B stopped the lift");
+        Expect(await Until(() => RopewayService.RateOf(line) <= 0, 15), $"the lift stopped on {_role}'s screen (rate {RopewayService.RateOf(line):F2})");
+        if (Other() is not { } copy) { Expect(false, "the other's copy is there on the stopped lift"); return; }
+        Vector3 me = Me!.GlobalPosition, them = copy.Position;
+        await Seconds(1.5);
+        double moved = Me.GlobalPosition.DistanceTo(me), theirs = copy.Position.DistanceTo(them);
+        Expect(moved < 0.05 && theirs < 0.05 && Me.LiftLine == line.Id && copy.LiftLine == line.Id,
+            $"both hang still on the stopped lift ({moved:F3} m, the copy {theirs:F3} m)");
+        Say("stood still");
+        if (!await Heard(other, "stood still", 20)) Expect(false, $"{other} never said it stood still");
+        if (_role == "B") Chat!.Send("/lift close");
+        Expect(await Until(() => !RopewayService.IsOpen(line) && RopewayService.RateOf(line) >= 1, 20), "the lift reads closed, and runs on with its riders");
+    }
+
+    /// <summary>The other's copy on its seat, every half second, <paramref name="most"/> times or until the bar goes up before the top.</summary>
+    private async Task Seated(RopewayLine line, LiftLoading at, int most)
+    {
         int samples = 0, placed = 0, seated = 0;
         double worst = 0;
         bool sameChair = true, otherSeat = true;
-        // (counted in frames, wherever the clock is: until the bar goes up before the top)
-        while (Me!.LiftLine != 0 && Other() is { } copy && copy.LiftExpected() is { Aboard: true } want
+        while (samples < most && Me!.LiftLine != 0 && Other() is { } copy && copy.LiftExpected() is { Aboard: true } want
             && RopewayMotion.Loop(line, Me.LiftCarrier, RopewayService.TimeOf(line)) < at.Unload - 10)
         {
             samples++;
@@ -175,15 +217,6 @@ public partial class LiftNetProbe : Core.ChatProbe
         Expect(placed == samples, $"the copy is on its seat every time (worst {worst:F2} m)");
         Expect(seated == samples, "the copy is drawn sitting");
         Expect(sameChair && otherSeat, "both on one chair, each on a seat of its own");
-        // off at the top: on its own again, past the unloading line, near the ground
-        Expect(await Until(() => Other() is { LiftLine: 0 }, 40), "the copy got off");
-        await Seconds(6);
-        if (Other() is not { } there || there.Origin is not { } origin) { Expect(false, "the copy is there at the top"); return; }
-        var (e, n, _, _, _) = line.At(line.Length);
-        var top = origin.ToWorld(e, n, 0);
-        float away = new Vector2(there.Position.X - top.X, there.Position.Z - top.Z).Length();
-        float over = there.Terrain != null && there.Terrain.TryGetHeight(there.Position, out float g) ? there.Position.Y - g : 0;
-        Expect(away < 15 && Mathf.Abs(over) < 1, $"the copy stands past the top ({away:F1} m from its end, {over:F2} m over the ground)");
     }
 
     // ---- alone, for the pictures ----

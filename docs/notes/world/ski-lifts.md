@@ -110,7 +110,7 @@
   - `tools/liftnetcheck.sh` (net tier, no terrain data, #1609): server plus A and B on the fun fixture
     course's chairlift (`FunCourse.ChairX`, up the snow hill's west edge; placed by course metres, so flat and earth
     alike). B interacts before the gates, A steps onto the line and presses nothing; each checks the other's copy: the
-    same chair, another seat, in place by the clock (0.5 m), sitting, set down past the top. `--liftnet SOLO`
+    same chair, another seat, in place by the clock (0.5 m), sitting, set down past the top; on the way B stops the lift, then closes it. `--liftnet SOLO`
     (offline, windowed, `--skis`, `--drag`) takes a picture at each stage, then tries a closed lift.
     `CHUNKS=<real tiles>` runs it at the
     Verbier chairlift instead (`LIFT_AT`, default 2584726,1105180; the D: region lacks those tiles).
