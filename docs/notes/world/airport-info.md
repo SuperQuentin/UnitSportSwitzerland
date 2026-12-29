@@ -11,6 +11,9 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
 
 - **`InfoBoards`**: departures and arrivals (10 flights a page, 5 pages at most, 12 s each; a small airport's few flights in
   larger letters), the desks', gate and belt boards. A sheet has a `Key()`: a board is set in letters again only when it changed.
+- **A column that knows its longest texts holds them** (`InfoColumn.Holds`, #3403): flight numbers (`FlightPlanBook.LongestNumbers`, the longest of each
+  airline at this airport) and times always have room at the sheet's smallest letters; city, airline and remarks give way,
+  and of those one gives what its texts leave empty to one whose text does not fit (`InfoLayout.Shares`).
 - **`InfoPlace.Of(plan)`** joins the schedule to the building. A gate is named by its aircraft's *stand*, so a board and the door
   under it always agree; desks and belts beyond what stands here are counted round again.
 - **`WayPlan`**: signs from the walk grid. From every street door, every gate and the desks (one start for 8 m of a row, #3025), a walker who only reads signs is led to every
