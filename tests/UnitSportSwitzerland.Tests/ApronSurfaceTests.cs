@@ -72,6 +72,10 @@ public class ApronSurfaceTests
         Assert.Equal(200, roof.Heading, 6);
         Assert.InRange(roof.At.DistanceTo(nose), 30, 34);
         Assert.True(SiteGeometry.Contains(s.Terminals[0].Outline, roof.At));
+        // where wide-bodies stand the lamps are LEDs by now
+        Assert.True(ApronFloods.Changed(s));
+        s.Stands.RemoveAll(o => o.Size >= AircraftCode.E);
+        Assert.False(ApronFloods.Changed(s));
         // a mast close by does
         Assert.Empty(ApronFloods.Roofs(s, [new(nose + u * 5, 200, 22)]));
     }

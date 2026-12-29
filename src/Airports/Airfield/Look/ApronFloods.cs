@@ -8,14 +8,21 @@ namespace UnitSport.Airports.Airfield;
 public readonly record struct ApronFlood(Transform3D At, float Height, float Roof);
 
 /// <summary>
-/// An apron's light at night in the realistic styles (#3366): every airliner's stand is lit as the photos show, sodium yellow, from the masts of
+/// An apron's light at night in the realistic styles (#3366): every airliner's stand is lit as the photos show, from the masts of
 /// the plan and, where none has room before a terminal, from a post on its roof. <see cref="Pool"/> is their light on the ground far off, by the
 /// very sum Godot's spot light makes, so that the few real lights near the eye (<see cref="AirfieldStanding"/>) take over from it unseen.
 /// </summary>
 public static class ApronFloods
 {
     public const float Range = 110, Angle = 64, Tilt = 0.72f, Energy = 42, Decay = 1;
-    public static readonly Color Sodium = new(1f, 0.80f, 0.50f);
+    public static readonly Color Sodium = new(1f, 0.80f, 0.50f), Led = new(1f, 0.93f, 0.82f);
+    /// <summary>
+    /// Whether an airport's lamps are LEDs of 4000 K by now, by whether it takes wide-bodies: Zurich changed its stands' lamps to them by 2025 (the
+    /// photos of 2018 are orange still). The smaller ones keep sodium.
+    /// </summary>
+    public static bool Changed(AirportSite site) => site.Stands.Any(s => s.Size >= AircraftCode.E && (s.Use is ApronUse.Passenger or ApronUse.Cargo));
+    public static Color ColourOf(AirportSite site) => Changed(site) ? Led : Sodium;
+
     /// <summary>Before the lamps, so that a mast does not stand in its own light.</summary>
     public static readonly Vector3 Out = new(0, 0, -0.9f);
 
@@ -95,7 +102,7 @@ public static class ApronFloods
     }
 
     /// <summary>The lamps themselves as points seen from afar, as the airfield's other lights (<c>airfield_light.gdshader</c>).</summary>
-    public static AirfieldMeshes.LightData Lamps(IReadOnlyList<ApronFlood> floods)
+    public static AirfieldMeshes.LightData Lamps(IReadOnlyList<ApronFlood> floods, Color colour)
     {
         var (v, n, c, uv, uv2, idx) = (new List<Vector3>(), new List<Vector3>(), new List<Color>(), new List<Vector2>(), new List<Vector2>(), new List<int>());
         foreach (var f in floods)
@@ -104,7 +111,7 @@ public static class ApronFloods
             for (int i = 0; i < 4; i++)
             {
                 v.Add(f.At * new Vector3(0, f.Height - 0.4f, -0.7f)); n.Add(f.At.Basis * new Vector3(0, -0.35f, -0.94f));
-                c.Add(Sodium with { A = 0 }); uv2.Add(Vector2.Zero); uv.Add(new(i is 0 or 3 ? -1 : 1, i < 2 ? -1 : 1));
+                c.Add(colour with { A = 0 }); uv2.Add(Vector2.Zero); uv.Add(new(i is 0 or 3 ? -1 : 1, i < 2 ? -1 : 1));
             }
             idx.AddRange([k, k + 1, k + 2, k, k + 2, k + 3]);
         }

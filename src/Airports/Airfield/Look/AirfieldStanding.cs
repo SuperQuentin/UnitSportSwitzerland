@@ -112,14 +112,14 @@ public partial class AirfieldStanding : Node3D
             if (m.FloodPool is { } light)
             {
                 _floodPool = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/real_apron_flood.gdshader") };
-                _floodPool.SetShaderParameter("lamp_colour", ApronFloods.Sodium);
+                _floodPool.SetShaderParameter("lamp_colour", ApronFloods.ColourOf(m.Site));
                 _floodPool.SetShaderParameter("lamp", new Vector4(ApronFloods.Range, Mathf.Cos(Mathf.DegToRad(ApronFloods.Angle)), ApronFloods.Tilt, ApronFloods.Energy));
                 _floodPool.SetShaderParameter("real_lamps", _shares);
                 Real(light, _floodPool, 9000).Name = "FloodPools";
                 var lamps = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/airfield_light.gdshader") };
                 lamps.SetShaderParameter("size_m", 2.4f);
                 lamps.SetShaderParameter("size_px", 5f);
-                OnlyReal(Show(LightMesh(ApronFloods.Lamps(m.Floods), lamps), Transform3D.Identity, 0)).Name = "FloodLamps";
+                OnlyReal(Show(LightMesh(ApronFloods.Lamps(m.Floods, ApronFloods.ColourOf(m.Site)), lamps), Transform3D.Identity, 0)).Name = "FloodLamps";
                 yield return true;
                 var steel = AirfieldModels.Material();
                 foreach (var f in m.Floods)
@@ -381,6 +381,9 @@ public partial class AirfieldStanding : Node3D
     /// <summary>Whether it is drawn in a realistic style, and was made for one.</summary>
     private bool Realistic => _made.Surface != null && StyleKit.Realistic;
 
+    /// <summary>For measuring what they cost (<c>--floodcost</c>): 1 without their shadows, 2 without the real lights.</summary>
+    internal static int FloodsLess { get; set; }
+
     private readonly List<SpotLight3D> _floods = [];
     private readonly Vector2[] _shares = Enumerable.Repeat(new Vector2(-1, 0), RealFloods).ToArray(), _were = Enumerable.Repeat(new Vector2(-1, 0), RealFloods).ToArray();
     private readonly int[] _near = new int[RealFloods + 1];
@@ -407,10 +410,10 @@ public partial class AirfieldStanding : Node3D
         }
         // the one too many is where the last goes out
         float end = found > RealFloods ? _off[RealFloods] : FloodFrom;
-        bool shadows = StyleKit.EffectsOn && GameSettings.Current.RealShadows != EffectLevel.Off, moved = false;
+        bool shadows = StyleKit.EffectsOn && GameSettings.Current.RealShadows != EffectLevel.Off && FloodsLess == 0, moved = false;
         for (int i = 0; i < RealFloods; i++)
         {
-            float share = i < found ? Mathf.Clamp((end - _off[i]) / (end * 0.3f), 0, 1) : 0;
+            float share = i < found && FloodsLess < 2 ? Mathf.Clamp((end - _off[i]) / (end * 0.3f), 0, 1) : 0;
             _shares[i] = share > 0 ? new(_near[i], share) : new(-1, 0);
             moved |= _shares[i].X != _were[i].X || Math.Abs(_shares[i].Y - _were[i].Y) > 0.004f;
             if (i == _floods.Count)
@@ -418,7 +421,7 @@ public partial class AirfieldStanding : Node3D
                 if (share <= 0) continue;
                 var spot = new SpotLight3D
                 {
-                    SpotRange = ApronFloods.Range, SpotAngle = ApronFloods.Angle, SpotAttenuation = ApronFloods.Decay, SpotAngleAttenuation = 1, LightColor = ApronFloods.Sodium, LightSpecular = 0.5f,
+                    SpotRange = ApronFloods.Range, SpotAngle = ApronFloods.Angle, SpotAttenuation = ApronFloods.Decay, SpotAngleAttenuation = 1, LightColor = ApronFloods.ColourOf(_made.Site), LightSpecular = 0.5f,
                     DistanceFadeEnabled = true, DistanceFadeBegin = 4000, DistanceFadeShadow = FloodShadow, ShadowBias = 0.06f, ShadowNormalBias = 1.5f, ShadowBlur = 2,
                 };
                 AddChild(spot);

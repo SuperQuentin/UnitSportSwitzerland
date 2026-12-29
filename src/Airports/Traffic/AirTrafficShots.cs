@@ -185,6 +185,32 @@ public partial class AirTrafficShots : Node
         if (Math.Abs(SimClock.Scale - x) > 1e-6 && !SimClock.HasPending) SimClock.Schedule(x, ClockSync.ServerNow);
     }
 
+    /// <summary>What the graphics card needs for this view with the apron's floodlights (#3366), without their shadows, without them: the least of many frames each, since
+    /// whatever else runs on the PC only ever adds to it.</summary>
+    private async System.Threading.Tasks.Task FloodCost(string name)
+    {
+        var view = GetViewport().GetViewportRid();
+        RenderingServer.ViewportSetMeasureRenderTime(view, true);
+        var least = new double[3];
+        for (int round = 0; round < 3; round++)
+            for (int less = 0; less < 3; less++)
+            {
+                Airfield.AirfieldStanding.FloodsLess = less;
+                // (the lights are set every half second)
+                for (double from = RealClock.Now; RealClock.Now < from + 1.2;) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                double min = double.MaxValue;
+                for (int i = 0; i < 60; i++)
+                {
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    if (RenderingServer.ViewportGetMeasuredRenderTimeGpu(view) is > 0 and var gpu) min = Math.Min(min, gpu);
+                }
+                least[less] = round == 0 ? min : Math.Min(least[less], min);
+            }
+        Airfield.AirfieldStanding.FloodsLess = 0;
+        RenderingServer.ViewportSetMeasureRenderTime(view, false);
+        GD.Print(FormattableString.Invariant($"[airtrafficshots] {name}: gpu {least[0]:0.00} ms with the floodlights, {least[1]:0.00} without their shadows, {least[2]:0.00} without them"));
+    }
+
     private async void Write(string name, AirTraffic.Craft? c)
     {
         _writing = true;
@@ -195,6 +221,7 @@ public partial class AirTrafficShots : Node
         _written++;
         var s = c?.Track.At(AirTraffic.Clock);
         GD.Print(FormattableString.Invariant($"[airtrafficshots] wrote {path}: {c?.Card.Callsign} {c?.Card.Type} as {c?.Dress.Type.Code} in the colours of \"{c?.Dress.Scheme.Title}\" {(c?.Body != null ? "walkable" : "drawn")} at {s?.Speed:0} m/s, {s?.H:0} m up{(s is { } spot ? FormattableString.Invariant($", nose {Mathf.RadToDeg(spot.Pitch):0.0}° up") + OnRunway(spot) : "")}; {AirTraffic.Instance!.Ms.Draw:0.00} ms to draw, {AirTraffic.Instance.Ms.Physics:0.00} ms to move, {Engine.GetFramesPerSecond()} fps"));
+        if (CmdArgs.Has("--floodcost")) await FloodCost(name);
         if (_view != null) _views.Remove(_view);
         if (name == "rollout") Stand(AirTraffic.Instance, null);
         (_view, _on, _writing) = (null, null, false);
