@@ -26,7 +26,11 @@ public partial class BalloonCheck : ChatProbe
         if (!await Until(() => Me is { } m && m.IsOnFloor() && Balloons.Instance != null, 120)) { Fail("no player on the ground"); return; }
         GD.Print($"{Log} standing");
         await Seconds(1);
-        try { await Run(Me!, Balloons.Instance!); }
+        try
+        {
+            if (OS.GetCmdlineUserArgs().Contains("lake")) await IntoShallows(Me!);
+            else await Run(Me!, Balloons.Instance!);
+        }
         catch (Exception e) { Expect(false, $"threw: {e}"); }
         await Finish(0.3);
     }
@@ -122,6 +126,35 @@ public partial class BalloonCheck : ChatProbe
         Expect(await Until(() => bot.Body.IsOnFloor(), 30), "the bot comes down");
         await Seconds(0.3);
         Expect(!bot.Body.KnockedOut && bot.Body.Health >= best - 0.01f, $"the bot lands alive ({bot.Body.Health:F0})");
+    }
+
+    /// <summary>
+    /// <c>--ballooncheck lake</c> (<c>--chunks fixture:lake</c>): after a balloon <see cref="FootPlayer.SoftLanding"/> holds, and a
+    /// fall into water too shallow to brake it does not hurt. The first fall, without it, shows that the spot does.
+    /// </summary>
+    private async Task IntoShallows(FootPlayer me)
+    {
+        float dx = 1f;
+        while (dx < 200f && Terrain.Fixture.Lake.Level - Terrain.Fixture.Lake.Ground(Terrain.Fixture.Lake.ShoreX + dx, 0) < 0.8) dx += 0.5f;
+        var over = me.Origin!.ToGlobal(me.GlobalPosition + new Vector3((float)Terrain.Fixture.Lake.ShoreX + dx, 0, 0));
+
+        async Task<float> Fall(bool soft)
+        {
+            me.GlobalPosition = me.Origin!.ToWorld(over) with { Y = (float)Terrain.Fixture.Lake.Level + 60f };
+            me.Velocity = Vector3.Zero;
+            me.SoftLanding = soft;
+            float before = me.Health;
+            await Seconds(1);   // the floor it left is still what it last reported
+            await Until(() => me.IsOnFloor() || me.IsSwimming, 10);
+            await Seconds(3);
+            return before - me.Health;
+        }
+
+        float hurt = await Fall(soft: false);
+        Expect(hurt > 5f, $"a 60 m fall into shallow water hurts ({hurt:F0})");
+        await Until(() => !me.KnockedOut, 30);
+        float after = await Fall(soft: true);
+        Expect(after < 0.01f && !me.KnockedOut, $"the same fall after a balloon does not ({after:F0})");
     }
 
     private async Task Press(StringName action)

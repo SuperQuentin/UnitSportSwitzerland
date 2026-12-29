@@ -1806,3 +1806,5 @@ src/Items/Balloon                        quick  --ballooncheck --chunks fixture:
 src/Items/Balloon                        net    tools/balloonnetcheck.sh
 src/Player/FootPlayer.Balloon            quick  --ballooncheck --chunks fixture:flat --world fixture --systems ui,physics
 src/Player/FootPlayer.Balloon            net    tools/balloonnetcheck.sh
+src/Items/Balloon                        quick  --ballooncheck lake --chunks fixture:lake --world fixture --systems ui,physics
+src/Player/FootPlayer.Balloon            quick  --ballooncheck lake --chunks fixture:lake --world fixture --systems ui,physics
