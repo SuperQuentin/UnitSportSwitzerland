@@ -90,18 +90,19 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
         }
     }
 
-    /// <summary>From an LV95 point to the nearest of a line's spans, flat.</summary>
+    /// <summary>Between two places a line is looked at for how near it is, or how far it reaches, m.</summary>
+    private const float Step = 25f;
+
+    /// <summary>From an LV95 point to the nearest of a line's places, flat, to within half a <see cref="Step"/>.</summary>
     private static double Distance(RopewayLine line, double e, double n)
     {
         double best = double.MaxValue;
-        for (int i = 1; i < line.E.Length; i++)
+        for (float s = 0; s < line.Length + Step; s += Step)
         {
-            double de = line.E[i] - line.E[i - 1], dn = line.N[i] - line.N[i - 1], len = de * de + dn * dn;
-            double t = len < 1e-6 ? 0 : Math.Clamp(((e - line.E[i - 1]) * de + (n - line.N[i - 1]) * dn) / len, 0, 1);
-            double x = line.E[i - 1] + de * t - e, y = line.N[i - 1] + dn * t - n;
-            best = Math.Min(best, x * x + y * y);
+            var (le, ln, _, _, _) = line.At(Math.Min(s, line.Length));
+            best = Math.Min(best, GlobalPos.HorizontalDistance(le, ln, e, n));
         }
-        return Math.Sqrt(best);
+        return best;
     }
 
     private static double Ends(RopewayLine line, double e, double n)
@@ -180,12 +181,17 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
         if (chair)
         {
             int count = RopewayMotion.Count(line);
-            var box = new Aabb(origin.ToWorld(line.E[0], line.N[0], line.Alt[0]), Vector3.Zero);
-            for (int i = 1; i < line.E.Length; i++) box = box.Expand(origin.ToWorld(line.E[i], line.N[i], line.Alt[i]));
+            Vector3 Cable(float s)
+            {
+                var (e, n, alt, _, _) = line.At(Math.Min(s, line.Length));
+                return origin.ToWorld(e, n, alt);
+            }
+            var box = new Aabb(Cable(0), Vector3.Zero);
+            for (float s = Step; s < line.Length + Step; s += Step) box = box.Expand(Cable(s));
             var mm = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = LiftBoardingMeshes.Bar(places), InstanceCount = count,
-                CustomAabb = box.Grow(15f),   // they move every frame
+                CustomAabb = box.Grow(30f),   // they move every frame
             };
             p.Bars = new MultiMeshInstance3D { Name = $"Bars_{line.Id}", Multimesh = mm, MaterialOverride = _material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             p.Taken = new bool[count];

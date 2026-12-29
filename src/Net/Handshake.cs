@@ -194,7 +194,7 @@ public partial class Handshake : Node
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "135:0000000000000000";
+    public const string RpcFingerprint = "135:2af778f2846ccdd7";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;
