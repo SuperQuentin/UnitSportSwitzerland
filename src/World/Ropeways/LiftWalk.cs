@@ -13,7 +13,7 @@ namespace UnitSport.World.Ropeways;
 public sealed class LiftWalk
 {
     /// <summary>The steepest a lane is (one for skis: <see cref="Snow"/>), and the steps after it where that would take too long: metres down for one along.</summary>
-    public const float Gentle = 0.12f, Steep = 0.5f, Snow = 0.2f;
+    public const float Gentle = 0.12f, Steep = 0.7f, Snow = 0.2f;
     /// <summary>With the ground this near under it no deck is needed, m.</summary>
     public const float Near = 0.3f;
     /// <summary>A deck higher than this over the ground leads nowhere anybody would build it to, m.</summary>
