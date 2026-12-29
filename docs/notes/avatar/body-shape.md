@@ -38,7 +38,9 @@
   code has 4 bits, 15 max): a fat cap, a blunt fringe, a short fall open over the ears, and a teased
   mass of three tubes tilted back from the crown into a topknot (dropped under a hat). `HairCover.Hat`
   (helmet, beanie, witch or santa hat) drops what would poke through; `HairCover.Head` (pumpkin,
-  full-face helmet) draws no hair and no face; `HairCover.Worn` (cat ears, a party hat) keeps the whole style. Under `Worn` the cap lies a little further out, or the two z-fight.
+  full-face helmet) draws no hair and no face; `HairCover.Worn` (cat ears, a party hat) keeps the whole style. Under `Worn` the cap lies a little further out, or the two z-fight. Under `Hat` **no hair goes above `HatLine`** (0.186, inside every hat's band or brim):
+  the cap ends there, 9 mm off the scalp (`HatCapInflate`), the fringe starts there and is pressed flat (`HatFlat`), and what
+  hangs out below (ponytail, the beehive's mass) is lower and slimmer. A new hat must cover the head from 0.186 up.
 - **No allocation per rebuild** (`perf-no-per-frame-allocations`): `BodyLook` is a record
   struct, `Torso`/`Head`/`Fit` structs, loft rings come from a per-thread `RingPool` (a loft
   reads its rings only while drawn), averaged lofts sum normals in a kept array. About 3.0-3.6 k

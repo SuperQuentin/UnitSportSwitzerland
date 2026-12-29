@@ -1734,12 +1734,16 @@ public static partial class HumanMeshBuilder
             // a little further out under what sits on the hair (a party hat), or their faces lie within a few mm
             // and z-fight
             if (cover == HairCover.Worn) inflate += 0.003f;
+            // under a hat the cap ends just inside its band, close to the scalp: nothing of it can reach the hat's crown
+            bool hat = cover == HairCover.Hat;
+            if (hat) inflate = Mathf.Min(inflate, HatCapInflate);
             var pool = Rings;
             pool.Begin();
             // a ring at every height the scalp bends at (above the hairline), so no chord of the cap cuts into it
             ReadOnlySpan<float> levels = [0f, 0.105f, 0.160f, 0.212f, 0.238f, Crown];
             foreach (float level in levels)
             {
+                if (hat && level > HatLine) break;
                 var ring = pool.Ring(Sides);
                 for (int k = 0; k < Sides; k++)
                 {
@@ -1748,6 +1752,14 @@ public static partial class HumanMeshBuilder
                     ring[k] = Vertex(Mathf.Max(level, line), k, inflate) + UpAxis * (level >= 0.238f ? inflate * 0.5f : 0f) * K;
                 }
                 pool.Sections.Add(ring);
+            }
+            if (hat)
+            {
+                var rim = pool.Ring(Sides);
+                for (int k = 0; k < Sides; k++) rim[k] = Vertex(HatLine, k, inflate);
+                pool.Sections.Add(rim);
+                s.Loft(pool.Sections, pool.Fill(colour), colour, averaged: true);
+                return;
             }
             // closed in a dome up to HairCrown's height (for a cap of the usual thickness), no flat lid
             ReadOnlySpan<Vector2> dome = [new(0.72f, 1.35f), new(0.40f, 1.82f), new(0.04f, 2f)];
@@ -1763,6 +1775,9 @@ public static partial class HumanMeshBuilder
 
         /// <summary>The front hairline: clear of the face band's top row (0.178).</summary>
         private const float BrowLine = 0.182f;
+
+        /// <summary>Under a hat no hair goes above this (every hat covers it: the helmet's edge is at 0.180, the witch hat's brim at 0.187).</summary>
+        private const float HatLine = 0.186f, HatCapInflate = 0.009f, HatFlat = 0.6f;
 
         /// <summary>
         /// Hair hanging round the back and sides down to <paramref name="end"/> (profile height, below 0 past the chin),
@@ -1789,7 +1804,7 @@ public static partial class HumanMeshBuilder
                 {
                     float proud = face == 0 ? 0f : -0.011f;   // the sheet's inner face, under the outer
                     Span<Vector3> at = face == 0 ? outer : inner;
-                    at[0] = Point(0.200f, a, 0.009f + proud * 0.5f);
+                    at[0] = Point(hat ? HatLine : 0.200f, a, 0.009f + proud * 0.5f);
                     at[1] = Point(0.130f, a, (hat ? 0.013f : 0.024f) + proud);
                     if (!curtain)
                     {
@@ -1844,18 +1859,19 @@ public static partial class HumanMeshBuilder
 
         private enum Fringe { None, Short, Locks, Spiky, Blunt, Swept }
 
-        private void Bangs(MeshScratch s, Color colour, Fringe fringe)
+        private void Bangs(MeshScratch s, Color colour, Fringe fringe, bool hat)
         {
+            float brim = hat ? HatLine : 1f, flat = hat ? HatFlat : 1f;   // a fringe under a hat starts inside its band, pressed flat
             ReadOnlySpan<float> at = [58f, 74f, 90f, 106f, 122f];
             switch (fringe)
             {
                 case Fringe.Short:
-                    for (int i = 0; i < at.Length; i++) Lock(s, colour, 0.225f, at[i], 0.185f, at[i] + (i - 2) * 3f, 0.018f, 0.024f);
+                    for (int i = 0; i < at.Length; i++) Lock(s, colour, Mathf.Min(0.225f, brim), at[i], hat ? 0.168f : 0.185f, at[i] + (i - 2) * 3f, 0.018f * flat, 0.024f * flat);
                     break;
                 case Fringe.Locks:
                 case Fringe.Spiky:
                     for (int i = 0; i < at.Length; i++)
-                        Lock(s, colour, 0.215f, at[i], fringe == Fringe.Spiky ? 0.142f : 0.150f, at[i] + (i - 2) * 4f, 0.020f, 0.028f);
+                        Lock(s, colour, Mathf.Min(0.215f, brim), at[i], fringe == Fringe.Spiky ? 0.142f : 0.150f, at[i] + (i - 2) * 4f, 0.020f * flat, 0.028f * flat);
                     break;
                 case Fringe.Blunt:
                 {
@@ -1867,9 +1883,9 @@ public static partial class HumanMeshBuilder
                     {
                         float a = Mathf.DegToRad(Mathf.Lerp(34f, 146f, i / (columns - 1f)));
                         var ring = pool.Ring(4);
-                        ring[0] = Point(0.214f, a, 0.008f);
-                        ring[1] = Point(0.180f, a, 0.019f);
-                        ring[2] = Point(0.150f, a, 0.018f);
+                        ring[0] = Point(Mathf.Min(0.214f, brim), a, 0.008f);
+                        ring[1] = Point(0.180f, a, 0.019f * flat);
+                        ring[2] = Point(0.150f, a, 0.018f * flat);
                         ring[3] = Point(0.150f, a, FaceLift + 0.003f);
                         pool.Sections.Add(ring);
                     }
@@ -1879,7 +1895,7 @@ public static partial class HumanMeshBuilder
                 case Fringe.Swept:
                     // long locks all swept to one side, the longest down over one eye
                     for (int i = 0; i < at.Length; i++)
-                        Lock(s, colour, 0.222f, at[i] - 8f, Mathf.Lerp(0.165f, 0.085f, i / 4f), at[i] + 22f, 0.022f, 0.030f);
+                        Lock(s, colour, Mathf.Min(0.222f, brim), at[i] - 8f, Mathf.Lerp(0.165f, 0.085f, i / 4f), at[i] + 22f, 0.022f * flat, 0.030f * flat);
                     break;
             }
         }
@@ -1898,7 +1914,7 @@ public static partial class HumanMeshBuilder
 
                 case HairStyle.Spiky:
                     Cap(s, colour, cover: cover);
-                    Bangs(s, colour, Fringe.Spiky);
+                    Bangs(s, colour, Fringe.Spiky, hat);
                     if (hat) break;
                     // spikes off the crown, out and up, longer at the back
                     for (int i = 0; i < 9; i++)
@@ -1915,7 +1931,7 @@ public static partial class HumanMeshBuilder
                 {
                     bool longHair = style == HairStyle.Long;
                     Cap(s, colour, cover: cover);
-                    Bangs(s, colour, Fringe.Locks);
+                    Bangs(s, colour, Fringe.Locks, hat);
                     Fall(s, colour, longHair ? -0.20f : 0.005f, longHair ? 0.125f : 0.108f, hat);
                     SideLock(s, colour, 24f, longHair ? -0.045f : 0.02f, 0.04f, 0.032f);
                     SideLock(s, colour, 156f, longHair ? -0.045f : 0.02f, 0.04f, 0.032f);
@@ -1925,8 +1941,8 @@ public static partial class HumanMeshBuilder
                 case HairStyle.Ponytail:
                 {
                     Cap(s, colour, cover: cover);
-                    Bangs(s, colour, Fringe.Locks);
-                    Tail(s, colour, Point(0.170f, -90f * Deg, 0.012f), -Fwd, (-UpAxis * 0.9f - Fwd * 0.35f).Normalized(), 0.26f);
+                    Bangs(s, colour, Fringe.Locks, hat);
+                    Tail(s, colour, Point(hat ? 0.140f : 0.170f, -90f * Deg, 0.012f), -Fwd, (-UpAxis * 0.9f - Fwd * 0.35f).Normalized(), 0.26f);
                     // long strands in front of the ears
                     SideLock(s, colour, 12f, -0.07f, 0.025f, 0.022f);
                     SideLock(s, colour, 168f, -0.07f, 0.025f, 0.022f);
@@ -1935,7 +1951,7 @@ public static partial class HumanMeshBuilder
 
                 case HairStyle.Short:
                     Cap(s, colour, 0.0105f, cover);
-                    Bangs(s, colour, Fringe.Short);
+                    Bangs(s, colour, Fringe.Short, hat);
                     break;
 
                 case HairStyle.Quiff:
@@ -1958,14 +1974,14 @@ public static partial class HumanMeshBuilder
 
                 case HairStyle.Shaggy:
                     Cap(s, colour, cover: cover);
-                    Bangs(s, colour, Fringe.Locks);
+                    Bangs(s, colour, Fringe.Locks, hat);
                     // short locks falling all round the sides and the back, over the ears
                     for (int i = 0; i < 9; i++)
                     {
                         float a = 150f + i * 30f;
-                        Lock(s, colour, 0.20f, a, 0.075f, a + 6f, 0.026f, 0.030f);
+                        Lock(s, colour, hat ? HatLine : 0.20f, a, 0.075f, a + 6f, 0.026f * (hat ? HatFlat : 1f), 0.030f * (hat ? HatFlat : 1f));
                     }
-                    Lock(s, colour, 0.20f, 20f, 0.075f, 18f, 0.026f, 0.030f);
+                    Lock(s, colour, hat ? HatLine : 0.20f, 20f, 0.075f, 18f, 0.026f * (hat ? HatFlat : 1f), 0.030f * (hat ? HatFlat : 1f));
                     break;
 
                 case HairStyle.Mohawk:
@@ -1979,7 +1995,7 @@ public static partial class HumanMeshBuilder
 
                 case HairStyle.BluntBangs:
                     Cap(s, colour, cover: cover);
-                    Bangs(s, colour, Fringe.Blunt);
+                    Bangs(s, colour, Fringe.Blunt, hat);
                     Fall(s, colour, -0.22f, 0.118f, hat);
                     // the straight side locks of a hime cut, cut at the jaw
                     foreach (float a in stackalloc[] { 22f, 158f })
@@ -1988,13 +2004,13 @@ public static partial class HumanMeshBuilder
 
                 case HairStyle.SideSwept:
                     Cap(s, colour, cover: cover);
-                    Bangs(s, colour, Fringe.Swept);
+                    Bangs(s, colour, Fringe.Swept, hat);
                     Fall(s, colour, 0.0f, 0.110f, hat);
                     break;
 
                 case HairStyle.Twintails:
                     Cap(s, colour, cover: cover);
-                    Bangs(s, colour, Fringe.Locks);
+                    Bangs(s, colour, Fringe.Locks, hat);
                     if (hat) break;
                     foreach (float a in stackalloc[] { 15f, 165f })
                     {
@@ -2008,22 +2024,24 @@ public static partial class HumanMeshBuilder
                     // #2555: a cap wider than the skull (teased), a heavy blunt fringe over the whole forehead whose lower edge is chunky
                     // and uneven, side locks framing the face down to the jaw (the ears' hoops hang below them), the nape short
                     Cap(s, colour, 0.028f, cover);
-                    Bangs(s, colour, Fringe.Blunt);
+                    Bangs(s, colour, Fringe.Blunt, hat);
                     // the fringe's chunks: blunt tubes reaching to the brows, each its own length
+                    // under a hat all of it is flat and starts below the hat's edge
+                    float fringeTop = hat ? 0.176f : 0.196f, fringeOff = hat ? 0.012f : 0.026f, fringeThick = hat ? 0.018f : 0.032f;
                     ReadOnlySpan<float> chunkAt = [52f, 66f, 80f, 94f, 108f, 122f, 136f];
                     ReadOnlySpan<float> chunkTo = [0.140f, 0.150f, 0.136f, 0.147f, 0.138f, 0.150f, 0.142f];
                     for (int i = 0; i < chunkAt.Length; i++)
-                        s.Tube(Point(0.196f, chunkAt[i] * Deg, 0.026f), Point(chunkTo[i], chunkAt[i] * Deg + (i - 3) * 0.02f, 0.028f), 0.032f * K, 0.026f * K, colour, 5);
+                        s.Tube(Point(fringeTop, chunkAt[i] * Deg, fringeOff), Point(chunkTo[i], chunkAt[i] * Deg + (i - 3) * 0.02f, fringeOff + 0.002f), fringeThick * K, (fringeThick - 0.006f) * K, colour, 5);
                     // the sides: a lock in front of each ear down to the jaw, and the fall behind them
                     foreach (float a in stackalloc[] { 14f, 166f })
                     {
-                        s.Tube(Point(0.190f, a * Deg, 0.022f), Point(0.065f, a * Deg, 0.026f), 0.036f * K, 0.030f * K, colour, 5);
+                        s.Tube(Point(hat ? 0.160f : 0.190f, a * Deg, hat ? 0.014f : 0.022f), Point(0.065f, a * Deg, 0.026f), (hat ? 0.022f : 0.036f) * K, 0.030f * K, colour, 5);
                         s.Tube(Point(0.065f, a * Deg, 0.026f), Point(0.030f, (a < 90f ? a + 6f : a - 6f) * Deg, 0.028f), 0.030f * K, 0.018f * K, colour, 5);
                     }
                     // one rounded mass from the crown down into the nape, widest at the crown, tapering below it (behind the ears)
-                    var backTop = Centre(0.22f) - Fwd * 0.036f * K;
+                    var backTop = Centre(hat ? 0.160f : 0.22f) - Fwd * 0.036f * K;
                     var backEnd = Centre(0.015f) - Fwd * 0.036f * K;
-                    s.Tube(backTop, backEnd, 0.116f * K, 0.082f * K, colour, 10);
+                    s.Tube(backTop, backEnd, (hat ? 0.076f : 0.116f) * K, 0.082f * K, colour, 10);
                     foreach (float a in stackalloc[] { 232f, 270f, 308f })
                     {
                         var at = Point(0.085f, a * Deg, 0.040f);
@@ -2058,7 +2076,7 @@ public static partial class HumanMeshBuilder
                 case HairStyle.Bun:
                 {
                     Cap(s, colour, cover: cover);
-                    Bangs(s, colour, Fringe.Short);
+                    Bangs(s, colour, Fringe.Short, hat);
                     if (hat) break;
                     var root = Point(0.225f, -90f * Deg, 0.010f);
                     var dir = (-Fwd * 0.6f + UpAxis * 0.8f).Normalized();
