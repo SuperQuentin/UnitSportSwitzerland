@@ -44,15 +44,15 @@ sleep 3; check "another checkout does not move it ($other)" '[ "$other" = 1 ] &&
 bash tools/unit.sh now "nothing else left" > "$D/said" 2>&1; until_log "c start"
 check "tools/unit.sh now takes a waiting one out of the queue ($(seen))" '[[ $(seen) == *"c start 0 4,"* ]] && grep -q "nothing else left" "$D/c.err" && grep -q "goes before" "$D/said"'
 check "and speaks of the one that runs" 'grep -q "now at normal priority: .*build a " "$D/said"'
-check "nothing is left behind in the queue" '[ -z "$(ls "$D/tests.queue" "$D/tests.lock.now" | grep "^[0-9]")" ]'
-rm "$D"/hold.*; wait ) &
+rm "$D/hold.a" "$D/hold.c"; wait
+check "nothing is left behind in the queue" '[ -z "$(ls "$D/tests.queue" "$D/tests.lock.now" | grep "^[0-9]")" ]' ) &
 
 ( part raise
 [[ $(uname) == MINGW* || $(uname) == MSYS* ]] || exit 0
 # a native child of the run, as testhost.exe is: born at low priority, back to normal
-guard_tests ping -n 40 127.0.0.1 > /dev/null 2>&1 & hold=$!; n=0; until [ -s "$D/tests.lock/info" ] || [ $n -gt 100 ]; do sleep 0.2; n=$(( n + 1 )); done; sleep 2
+guard_tests ping -n 90 127.0.0.1 > /dev/null 2>&1 & hold=$!; n=0; until [ -s "$D/tests.lock/info" ] || [ $n -gt 300 ]; do sleep 0.2; n=$(( n + 1 )); done
 class() { local p w; for p in $(_guard_tree "$hold"); do read -r w < "/proc/$p/winpid"; [ "$(basename "$(cat "/proc/$p/exename" 2>/dev/null)" .exe | tr A-Z a-z)" = ping ] && powershell -NoProfile -c "(Get-Process -Id $w).PriorityClass" | tr -d '\r'; done 2>/dev/null; }
-a=$(class); bash tools/unit.sh now "me" > /dev/null 2>&1; b=$(class); _guard_kill_tree $hold
+a=; n=0; until [ -n "$a" ] || [ $n -gt 30 ]; do a=$(class); n=$(( n + 1 )); done; bash tools/unit.sh now "me" > /dev/null 2>&1; b=$(class); _guard_kill_tree $hold
 check "a running one goes back to normal priority ($a, then $b)" '[ "$a $b" = "BelowNormal Normal" ]' ) 2>/dev/null &
 
 ( part build
@@ -74,7 +74,10 @@ TESTS_WAIT=3 guard_tests dotnet test --no-build c 2>/dev/null
 check "nor for ever ($(seen))" '[[ $(seen) == *"c start 0 4,c end,"* ]]'
 rm "$D/hold.a"; wait
 GUARD_NEED_WAIT=2 GUARD_TEST_NEED_MB=99999999 TESTS_NOW=me guard_tests dotnet test --no-build d 2> "$D/err"
-check "it waits for free RAM, then starts all the same" 'grep -q "the tests wait up to 2s" "$D/err" && grep -q "d end" "$D/log"' ) &
+check "it waits for free RAM, then starts all the same" 'grep -q "the tests wait up to 2s" "$D/err" && grep -q "d end" "$D/log"'
+GUARD_NEED_WAIT=20 GUARD_TEST_NEED_MB=99999999 guard_tests dotnet test --no-build e 2> "$D/err" & n=0; until grep -q "the tests wait" "$D/err" 2>/dev/null || [ $n -gt 300 ]; do sleep 0.2; n=$(( n + 1 )); done
+bash tools/unit.sh now "me" > /dev/null 2>&1; wait $!
+check "asked for while it waits for RAM, it starts at normal priority" 'grep -q "e start 0 4" "$D/log"' ) &
 
 wait
 if [ -s "$T/fails" ]; then echo "[guardtests] RESULT: FAILED ($(wc -l < "$T/fails" | tr -d ' '))"; rm -rf "$T"; exit 1; fi

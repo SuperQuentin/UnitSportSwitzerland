@@ -1539,9 +1539,9 @@ guard_tests() ( # [--now <why>] cmd...
     GUARD_WHAT=$what; guard_lock "${TESTS_WAIT:-7200}" 7200 || code=$?
     if [ "$code" = 76 ]; then now=$(cat "$_guard_leave" 2>/dev/null); now=${now:-asked for}
     elif [ "$code" != 0 ]; then now="waited ${TESTS_WAIT:-7200} s for its turn"; fi
-    rm -f "$_guard_leave"; _guard_leave=
   fi
   if [ -n "$now" ]; then
+    rm -f "$_guard_leave"; _guard_leave=
     echo "[guard] these tests go before the others: $now" >&2
     low=; _guard_tests_env now; GUARD_WHAT="$what, waited for: ${now//$'\n'/ }"
     code=0; guard_lock "${TESTS_WAIT:-7200}" 7200 || code=$?
@@ -1554,10 +1554,12 @@ guard_tests() ( # [--now <why>] cmd...
   _guard_now_into; asked=$_guard_now
   while _guard_free_into; GUARD_GROWTH=0
     [ "$GUARD_FREE" -ge "$need" ] && _guard_growth_into "$GUARD_LOCK_DIR" "$asked"
-    [ $(( GUARD_FREE - GUARD_GROWTH )) -lt "$need" ] && [ "$waited" -lt "$max" ]; do
+    [ "$need" -gt 0 ] && [ $(( GUARD_FREE - GUARD_GROWTH )) -lt "$need" ] && [ "$waited" -lt "$max" ]; do
+    [ -n "$low" ] && [ -e "$_guard_leave" ] && low= max=$(( waited + max / 3 ))   # asked for while it waits here
     [ "$waited" -eq 0 ] && echo "[guard] ${GUARD_FREE} MB free, ${GUARD_GROWTH} of it for jobs that just started: the tests wait up to ${max}s for ${need} MB" >&2
     sleep "$GUARD_POLL"; waited=$(( waited + GUARD_POLL ))
   done
+  [ -n "$low" ] && [ -e "$_guard_leave" ] && low=
   _guard_lock_pid_into; _guard_now_into
   _guard_promise "$GUARD_LOCK_DIR" "$_guard_pid $(_guard_field started)" "$asked" "${TESTS_GROW_MB:-2600}" "$_guard_now"
   (
@@ -1611,7 +1613,9 @@ guard_tests_now() ( # <why>
   done
   _guard_lock_pid_into
   if [ -n "$_guard_pid" ] && [[ $(_guard_field what) == "$PWD: "* ]] && [ -z "$(_guard_stale_reason)" ]; then
-    _guard_tests_raise "$_guard_pid"; n=$(( n + 1 )); echo "[guard] running, now at normal priority: $(_guard_field what)"
+    # one that still waits for RAM reads the file; one that starts just now is looked at twice
+    mkdir -p "$_guard_lock_base.now" && printf '%s\n' "$why" > "$_guard_lock_base.now/$_guard_pid"
+    _guard_tests_raise "$_guard_pid"; sleep 5; _guard_tests_raise "$_guard_pid"; n=$(( n + 1 )); echo "[guard] running, now at normal priority: $(_guard_field what)"
   fi
   [ "$n" -gt 0 ] || { echo "[guard] no unit tests of $PWD wait or run at low priority (tools/unit.sh status)"; exit 1; }
 )
