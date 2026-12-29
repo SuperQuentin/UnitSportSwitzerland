@@ -174,7 +174,7 @@ public partial class RopewayService
             foreach (bool top in new[] { false, true })
             {
                 var (le, ln, _, _, _) = line.At(top ? line.Length : 0);
-                double d = Terrain.Format.GlobalPos.HorizontalDistance(le, ln, e, n);
+                double d = Core.GlobalPos.HorizontalDistance(le, ln, e, n);
                 if (d < bestD) { bestD = d; best = line; }
             }
         return best;
