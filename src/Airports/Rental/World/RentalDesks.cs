@@ -208,6 +208,9 @@ public partial class RentalDesks : Node
         return VehicleManager.Instance?.GetNodeOrNull(car) != null;
     }
 
+    /// <summary>Whether a player is at this car's wheel: their own game knows its name, a server has it in its book (#3226).</summary>
+    private bool Drives(FootPlayer p, string car) => p.RideName == car || _server && FootPlayer.NetId(p.Name) is { } peer && VehicleManager.Instance?.Drives(peer, car) == true;
+
     private void StepServer()
     {
         bool moved = false;
@@ -216,7 +219,7 @@ public partial class RentalDesks : Node
             if (!r.Rents) continue;
             var body = VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(r.Car);
             GlobalPos? at = body?.Global;
-            if (at == null) foreach (var p in _players()) if (IsInstanceValid(p) && p.RideName == r.Car) { at = p.Global; break; }
+            if (at == null) foreach (var p in _players()) if (IsInstanceValid(p) && Drives(p, r.Car)) { at = p.Global; break; }
             if (at is { } here && here.Body == BodyId.Earth && here.Geodetic is var g && RentalRules.Seen(r, g.LatDeg, g.LonDeg, DateTime.UtcNow)) moved = true;
             var over = RentalRules.Over(r, body?.Wrecked == true, DateTime.UtcNow);
             if (over == RentalAnswer.Ok) { if (moved && body != null) Tell(PeerOf(id), id); continue; }
@@ -269,6 +272,8 @@ public partial class RentalDesks : Node
     /// <summary>What the desk offers; null while it is asked.</summary>
     public List<RentalOffer>? OfferList { get; private set; }
     public string Word { get; private set; } = "";
+    /// <summary>For the checks: what was said is read, the next word is a new one.</summary>
+    internal void Forget() => Word = "";
     public event Action? Changed;
 
     public void Request(RentalAsk what, string car = "")

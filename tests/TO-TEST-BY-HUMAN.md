@@ -2843,6 +2843,11 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] Walk through a few flats of a block in town, into the WC, the bathroom and the box room → they feel the size of real ones, the short niche of the hall in front of some of them reads as a hall, and nothing blocks a door
 - [ ] Look at a tall flat-roofed block from the street, then go up to its top floor → as many floors inside as rows of windows outside, and the top row is not cut by the roof
 
+## Airports: more aircraft to board ([#3275](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3275))
+
+- [ ] Board an A321, an A220 and an Embraer 195 by the bridge and by stairs, find the seat on the pass, sit, look out of the window: does each feel its size, is the A220's aisle beside the middle right?
+- [ ] At Zurich with many aircraft about: does the frame rate stay as before while walking along the gates?
+
 ## Airports: what the passenger is told and shown ([#3231](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3231))
 
 - [ ] At a check-in desk choose a flight far down the list, with mouse wheel, arrow keys and pad: does the list follow, is it still easy to read?
@@ -2857,6 +2862,12 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] In the crash tender hold N (pad: X) and look around, then at a wreck → the water follows the look, sounds right near and far, and the wreck goes out after some seconds
 - [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
 - [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach
+
+## Passport control, information desk, prayer room ([#3296](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3296), PR [#3297](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3297))
+
+- [ ] At Zurich or Geneva with a ticket for a flight beyond the border, walk past a passport booth, then through an e-gate → the officer looks up and stamps, the gate beeps, both light green; does the stamp sound like one?
+- [ ] At the information desk press E, then the same with a pad and in VR → the buttons are easy to go through, and following "to your left" really leads there
+- [ ] Find the room for prayer (large terminals, past security) → it looks calm and respectful; one can sit on its seats
 
 ## Sky balloon ([#3293](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3293))
 

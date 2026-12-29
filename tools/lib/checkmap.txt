@@ -829,6 +829,7 @@ src/Net/                 full   tools/loadtest.sh 4 testsh 60
 src/Trailer/             full   tools/trailer.sh stills 2,3,9
 tools/lib/               quick  tools/lib/guard_selftest.sh
 tools/lib/               quick  tools/lib/guard_queue_test.sh
+tools/lib/               quick  tools/lib/guard_order_test.sh
 tools/lib/               quick  tools/lib/build_selftest.sh
 tools/lib/               quick  tools/lib/build_lanes_test.sh
 tools/lib/               quick  tools/lib/guard_copy_test.sh
@@ -989,6 +990,7 @@ tools/apronbuscheck       net    tools/apronbuscheck.sh
 src/Airports/Rental/      net    tools/airportstaycheck.sh
 src/Airports/Guards/      net    tools/airportstaycheck.sh
 tools/airportstaycheck    net    tools/airportstaycheck.sh
+src/Vehicles/VehicleLedger net   tools/airportstaycheck.sh
 src/Bots/BotTerminalVisit net    tools/passengercheck.sh
 # the whole way from the road to the seat by the signs alone (#3025)
 src/Airports/Journey/     net    tools/airportjourney.sh
