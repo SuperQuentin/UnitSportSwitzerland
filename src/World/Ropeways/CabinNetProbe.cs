@@ -1,0 +1,160 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using UnitSport.Items;
+using UnitSport.Net;
+using UnitSport.Player;
+using UnitSport.Terrain.Fixture;
+
+namespace UnitSport.World.Ropeways;
+
+/// <summary>
+/// <c>--cabinnet A|B</c> with <c>--connect</c> (driven by <c>tools/cabinnetcheck.sh</c>, #2341): two players walk into the same
+/// moving cabin of the fun course's gondola (<see cref="FunCourse.GondolaFoot"/>), ride it up, walk out, and ride another down.
+/// Neither presses a key, neither may leave the cabin on the way, and each must see the other stand in it at its place.
+/// </summary>
+public partial class CabinNetProbe : Core.ChatProbe
+{
+    public static string? Role => RoleArg("--cabinnet");
+    private const string Password = "cabinnet";
+    /// <summary>The middle of the ride, this many times faster.</summary>
+    private const double Hurry = 4;
+
+    public CabinNetProbe(ItemController items) : base(items, "cabinnet", "CN") { }
+    public CabinNetProbe() : this(null!) { }
+
+    private RopewayLine _line = null!;
+    private string Other => _role == "A" ? "B" : "A";
+
+    /// <summary>Where each stands in the cabin, in its frame: between the two benches, on either side.</summary>
+    private static Vector3 Spot(string role) => role == "A" ? new(-0.45f, 0, -0.2f) : new(0.1f, 0, 0.24f);
+
+    public override async void _Ready()
+    {
+        _role = Role ?? "A";
+        if (await Joined(150) && await AtTheFoot())
+        {
+            await Ride(up: true);
+            if (_failures == 0) await Ride(up: false);
+        }
+        await Finish(2.0);
+    }
+
+    private async Task<bool> AtTheFoot()
+    {
+        var foot = World.Fun.FunWorld.At(FunCourse.GondolaFoot.X + 6, FunCourse.GondolaFoot.Y + (_role == "A" ? 0 : 3), 0);
+        Vector3 spot = default;
+        float ground = 0;
+        bool loaded = await Until(() => Me is { Origin: { } o, Terrain: { } t } && t.TryGetHeight(spot = o.ToWorld(foot), out ground), 60);
+        Expect(loaded, "the ground at the course's gondola loaded");
+        if (!loaded) return false;
+        Me!.DebugLaunch(spot with { Y = ground + 0.5f }, Vector3.Zero);
+        RopewayLine? line = null;
+        bool found = await Until(() => Me is { } me && me.IsOnFloor() && (line = RopewayService.Instance?.Nearest(me.GlobalPosition, 40)) is { Kind: RopewayKind.Gondola }, 60);
+        Expect(found, "the gondola's line is known where it starts");
+        if (found) _line = line!;
+        return found;
+    }
+
+    /// <summary>In at one end, along to the other, and out.</summary>
+    private async Task Ride(bool up)
+    {
+        var p = _line.Profile;
+        string way = up ? "up" : "down";
+        // metres round: where one gets in, 3 m into the platform's slow stretch
+        double from = up ? 3 : p.Length + p.Turn + 3, leaves = up ? p.Length - 6 : p.Round - p.Turn - 6;
+        await Put(from);
+        Say($"waits {way}");
+        if (!await Heard(Other, $"waits {way}", 60)) { Expect(false, $"{Other} waits for the way {way}"); return; }
+
+        // A picks the cabin, so that both go for the same one
+        int carrier;
+        if (_role == "A")
+        {
+            var (next, wait) = RopewayMotion.NextAt(_line, from, RopewayService.TimeOf(_line));
+            if (wait < 4) next = RopewayMotion.NextAt(_line, from, RopewayService.TimeOf(_line) + wait + 1).Carrier;
+            carrier = next;
+            Say(FormattableString.Invariant($"cabin {way} {carrier}"));
+        }
+        else
+        {
+            string? said = await HeardStarting("A", $"cabin {way} ", 60);
+            if (said == null) { Expect(false, "A named no cabin"); return; }
+            carrier = int.Parse(said.Split(' ')[2], System.Globalization.CultureInfo.InvariantCulture);
+        }
+        string key = CabinHost.KeyOf(_line.Id, carrier);
+        CabinHost? Host() => DeckHosts.Of(key) as CabinHost;
+        double Q() => RopewayMotion.Loop(_line, carrier, RopewayService.TimeOf(_line));
+        bool comes = await Until(() => Host() is { DeckDoors: not 0 } && Math.Abs(Q() - from) < 0.5, 90);
+        Expect(comes, $"cabin {carrier} comes by with its doors open (at {Q():F1} m round, doors {Host()?.DeckDoors})");
+        if (!comes || Host() is not { } host) return;
+
+        // one after the other through the door, with no key
+        if (_role == "B" && !await Until(() => Copy()?.DeckOn == key, 15)) Expect(false, "A is in the cabin on B's screen");
+        float side = host.Shape.DoorSide, w = host.Shape.HalfWidth;
+        bool inside = await To(() => host.ToGlobal(new Vector3(side * (w + 0.6f), 0, 0)), 8) && await To(() => host.ToGlobal(Vector3.Zero), 6)
+            && await To(() => host.ToGlobal(Spot(_role)), 6, 0.12f);
+        Expect(inside && Me!.DeckOn == key, $"walked into the cabin (deck '{Me!.DeckOn}', {host.ToLocal(Me.GlobalPosition)} in its frame, {Q():F1} m round)");
+        if (Me.DeckOn != key) return;
+        Say($"in {way}");
+        Expect(await Heard(Other, $"in {way}", 20), $"{Other} is in it too");
+
+        if (_role == "A" && await LogIn(Password)) Chat!.Send(FormattableString.Invariant($"/speed {Hurry}"));
+        int samples = 0, seen = 0, stayed = 0;
+        float worst = 0, slid = 0, fastest = 0;
+        while (Q() < leaves - 12 && samples < 2000)
+        {
+            await Seconds(0.25);
+            samples++;
+            if (Me.DeckOn == key) stayed++;
+            slid = Math.Max(slid, Flat(host.ToLocal(Me.GlobalPosition) - Spot(_role)));
+            fastest = Math.Max(fastest, RopewayMotion.Speed(_line, carrier, RopewayService.TimeOf(_line)));
+            if (Copy() is not { } copy || copy.DeckOn != key) continue;
+            float off = host.ToLocal(copy.GlobalPosition).DistanceTo(Spot(Other));
+            worst = Math.Max(worst, off);
+            if (off < 0.5f) seen++;
+        }
+        if (_role == "A") Chat!.Send("/speed 1");
+        GD.Print(FormattableString.Invariant($"{Log} {way}: {samples} samples, aboard in {stayed}, {Other} at its place in {seen} (worst {worst:F2} m), slid {slid:F2} m, up to {fastest:F1} m/s"));
+        Expect(samples >= 20 && stayed == samples, $"aboard all the way {way} ({stayed} of {samples})");
+        Expect(seen == samples, $"{Other} stands at its place in the cabin all the way {way} ({seen} of {samples}, worst {worst:F2} m)");
+        Expect(await Until(() => Math.Abs(SimClock.Scale - 1) < 1e-6, 20), "the clock runs at its own pace again");
+
+        // out at the other end while the doors are open; B, nearer the door, first
+        bool open = await Until(() => Q() >= leaves && host.DeckDoors != 0, 60);
+        Expect(open, $"the doors open at the other end ({Q():F1} m round)");
+        if (_role == "A") await Until(() => Copy()?.DeckOn == "", 8);
+        bool outside = await To(() => host.ToGlobal(new Vector3(0, 0, 0)), 5) && await To(() => host.ToGlobal(new Vector3(side * (w + 1.4f), 0, 0)), 8, 0.4f)
+            && await Until(() => Me.DeckOn == "" && Me.IsOnFloor(), 5);
+        Expect(outside, $"walked out at the other end (deck '{Me.DeckOn}', {Q():F1} m round)");
+    }
+
+    private static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
+
+    /// <summary>The other player as this peer draws them.</summary>
+    private FootPlayer? Copy() => FootPlayer.InTree.FirstOrDefault(f => IsInstanceValid(f) && !f.Npc && !f.IsMultiplayerAuthority());
+
+    /// <summary>Beside the cabins' way, on their right, where they are <paramref name="q"/> m round.</summary>
+    private async Task Put(double q)
+    {
+        var p = _line.Profile;
+        bool down = q > p.Length;
+        var (e, n, alt, de, dn) = _line.At((float)(down ? 2 * p.Length + p.Turn - q : q));
+        // beside the cable on the way up, or past the return side
+        double off = down ? -_line.Side - 1.9 : 1.9, back = (_role == "A" ? 0 : 1.2) * (down ? 1 : -1);
+        var spot = Me!.Origin!.ToWorld(e + dn * off + de * back, n - de * off + dn * back, alt - _line.Hang + 0.4f);
+        Me.DebugLaunch(spot, Vector3.Zero);
+        Expect(await Until(() => Me.IsOnFloor(), 20), "stands at the platform's place");
+    }
+
+    private async Task<bool> To(Func<Vector3> goal, double seconds, float near = 0.25f)
+    {
+        bool There() => Flat(goal() - Me!.GlobalPosition) < near;
+        Me!.WalkControls = () => There() ? (Vector3.Zero, false) : (((goal() - Me.GlobalPosition) with { Y = 0 }).Normalized(), false);
+        bool ok = await Until(There, seconds);
+        Me.WalkControls = null;
+        if (!ok) GD.Print(FormattableString.Invariant($"{Log} stuck {Flat(goal() - Me.GlobalPosition):F2} m before it, deck '{Me.DeckOn}', {Me.WalkState}"));
+        return ok;
+    }
+}
