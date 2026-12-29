@@ -29,6 +29,8 @@ public partial class LiftBoards : Node3D
         public LiftGates? Gates;
         public bool[] Wanted = [];
         public readonly List<LiftBoard> Boards = new();
+        /// <summary>The row of gates and the boards, each with its place in the station's frame.</summary>
+        public readonly List<(Node3D Node, Transform3D Local)> Parts = new();
         public string State = "", Wait = "";
         public bool Open = true;
         public bool Near;
@@ -91,8 +93,9 @@ public partial class LiftBoards : Node3D
                 var plan = LiftStationPlan.Of(line, top);
                 _want.Add(plan);
                 if (!_stations.TryGetValue(plan, out var station)) _stations[plan] = station = Make(plan);
-                // placed again each time: the origin may have moved, and a drag lift's ground may have come only now
-                station.Node.GlobalTransform = plan.Frame(origin, _ground);
+                // placed again each time: the origin may have moved, and the ground may have come only now
+                var frame = plan.Frame(origin, _ground);
+                foreach (var (part, local) in station.Parts) part.GlobalTransform = OnGround(frame * local, _ground);
                 station.Near = d2 < GateRange * GateRange;
                 Words(station);
             }
@@ -104,6 +107,16 @@ public partial class LiftBoards : Node3D
             _stations[plan].Node.QueueFree();
             _stations.Remove(plan);
         }
+    }
+
+    /// <summary>
+    /// <paramref name="at"/> let down (or up) to the terrain under it. The surveyed cable a station's frame comes from ends
+    /// well above the ground, 5 m at a chairlift, and until stations have their own floor (R3) one stands on the terrain.
+    /// </summary>
+    internal static Transform3D OnGround(Transform3D at, IWorldGround? ground)
+    {
+        if (ground != null && ground.TryGetHeight(at.Origin, out float height)) at.Origin.Y = height;
+        return at;
     }
 
     private Station Make(LiftStationPlan plan)
@@ -119,7 +132,7 @@ public partial class LiftBoards : Node3D
             s.Gates = new LiftGates(plan.PassGates.Count, pitch);
             s.Wanted = new bool[plan.PassGates.Count];
             node.AddChild(s.Gates);
-            s.Gates.Transform = Transform3D.Identity.World(first.Moved((last.Right - first.Right) / 2, (last.Up - first.Up) / 2));
+            s.Parts.Add((s.Gates, Transform3D.Identity.World(first.Moved((last.Right - first.Right) / 2, (last.Up - first.Up) / 2))));
         }
         string name = plan.Line.Name, kind = RopewayService.KindName(plan.Line.Kind);
         kind = char.ToUpperInvariant(kind[0]) + kind[1..];
@@ -129,7 +142,7 @@ public partial class LiftBoards : Node3D
             // a board faces +Z in its own frame, a spot -Z
             var board = new LiftBoard(width, spot.Y, name, kind, "", "", true);
             node.AddChild(board);
-            board.Transform = Transform3D.Identity.World(spot with { Y = 0, FaceRight = -spot.FaceRight, FaceUp = -spot.FaceUp });
+            s.Parts.Add((board, Transform3D.Identity.World(spot with { Y = 0, FaceRight = -spot.FaceRight, FaceUp = -spot.FaceUp })));
             s.Boards.Add(board);
         }
         return s;
