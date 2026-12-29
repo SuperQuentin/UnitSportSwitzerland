@@ -17,6 +17,8 @@ namespace UnitSport.World.Ropeways;
 /// <item>W, aboard, is still taken to the top; then the lift stands still, nobody may board, and it says who closed it.</item>
 /// <item>L joins only when the lift stands: it must see the same, with every chair where the others have it.</item>
 /// <item>C opens it again, and both see the chairs move.</item>
+/// <item>P, alone, offline and in a window (<c>tools/liftrunshots.sh</c>): pictures of the gates, a board and the control
+/// panel into <c>test_output/liftrun_shots</c>.</item>
 /// </list>
 /// </summary>
 public partial class LiftRunProbe : Core.ChatProbe
@@ -31,14 +33,26 @@ public partial class LiftRunProbe : Core.ChatProbe
     public override async void _Ready()
     {
         _role = Role ?? "C";
-        if (!await Joined(150) || !await Place()) { await Finish(0); return; }
+        bool here = _role == "P" ? await Until(OnFoot, 150) : await Joined(150);
+        if (!here) Expect(_role != "P", "a player on the ground");
+        if (!here || !await Place()) { await Finish(0); return; }
         switch (_role)
         {
             case "W": await Ride(); break;
             case "L": await Late(); break;
+            case "P": await Pictures(); break;
             default: await Run(); break;
         }
         await Finish(1.0);
+    }
+
+    private double _pressed;
+
+    /// <summary>An offline tool run starts in the free camera: on foot as the key does it, until there is a body that stands.</summary>
+    private bool OnFoot()
+    {
+        Airports.Traffic.AirTrafficCheck.OnFoot(Me, Core.GameClock.Now, ref _pressed);
+        return Me is { } me && me.IsOnFloor();
     }
 
     /// <summary>At the course's chairlift, once its ground and its line are loaded; C then goes into the control cabin.</summary>
@@ -54,7 +68,7 @@ public partial class LiftRunProbe : Core.ChatProbe
         bool found = await Until(() => (_line = RopewayService.Instance?.Nearest(Me!.GlobalPosition, 40)) != null, 60);
         Expect(found, "the chairlift's line loaded");
         if (!found) return false;
-        if (_role == "C")
+        if (_role is "C" or "P")
         {
             var plan = LiftStationPlan.Of(_line!, false);
             var frame = plan.Frame(Me.Origin!, Me.Terrain);
@@ -115,6 +129,58 @@ public partial class LiftRunProbe : Core.ChatProbe
         panel.Close();
         Say("opened");
         await Seconds(4);
+    }
+
+    private async Task Pictures()
+    {
+        string dir = ProjectSettings.GlobalizePath("res://test_output/liftrun_shots");
+        System.IO.Directory.CreateDirectory(dir);
+        var plan = LiftStationPlan.Of(_line!, false);
+        var frame = plan.Frame(Me!.Origin!, Me.Terrain);
+        var ground = frame.Terrain(Me.Terrain!);
+        var walks = plan.Walks(ground);
+        var camera = new Camera3D { Fov = 60, Near = 0.1f, Far = 5000 };
+        AddChild(camera);
+        // gates and boards are looked for once a second, and gates swing
+        await Seconds(3);
+        if (plan.PassGates.Count > 0)
+        {
+            var gate = plan.PassGates[plan.PassGates.Count / 2];
+            await Look("gates", gate, gate.Moved(-gate.FaceRight * 5 + gate.FaceUp * 2, -gate.FaceUp * 5 - gate.FaceRight * 2), 1.9f, 0.9f);
+        }
+        for (int i = 0; i < plan.Boards.Count; i++)
+        {
+            var board = plan.Boards[i];
+            await Look($"board{i}", board, board.Moved(board.FaceRight * 6 + board.FaceUp * 2, board.FaceUp * 6 - board.FaceRight * 2), 1.7f, 2.2f);
+        }
+        camera.ClearCurrent();
+        camera.QueueFree();
+        Expect(Me!.TryInteract(), "E in the control cabin is the cabin's");
+        var panel = LiftPanel.Of(RopewayService.Instance!);
+        Expect(panel.IsOpen, "the panel opened");
+        await Seconds(1);
+        await Save("panel_open");
+        panel.Press(LiftOrder.Close);
+        await Seconds(2);
+        await Save("panel_closing");
+        panel.Close();
+
+        async Task Look(string name, LiftSpot at, LiftSpot stand, float eye, float mid)
+        {
+            float floor = plan.Height(walks, at, ground);
+            camera.GlobalPosition = frame * (stand with { Y = Math.Max(floor, plan.Height(walks, stand, ground)) + eye }).Local();
+            camera.LookAt(frame * (at with { Y = floor + mid }).Local(), Vector3.Up);
+            camera.MakeCurrent();
+            await Seconds(1.5);
+            await Save(name);
+        }
+
+        async Task Save(string name)
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            var saved = GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png");
+            Expect(saved == Error.Ok, $"picture {name}");
+        }
     }
 
     private async Task Ride()
