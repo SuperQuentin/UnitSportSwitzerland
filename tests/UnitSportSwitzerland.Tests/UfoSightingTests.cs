@@ -96,6 +96,21 @@ public class UfoSightingTests
     }
 
     [Fact]
+    public void Ontario_grazes_Holsteins_where_the_Swiss_breeds_would()
+    {
+        Assert.Null(HerdPlan.BreedAbroad(RulesProfileId.Switzerland));
+        for (uint id = 1; id <= 40; id++)
+        {
+            var swiss = HerdPlan.For(Pasture(id));
+            var ontario = HerdPlan.For(Pasture(id), only: HerdPlan.BreedAbroad(RulesProfileId.Ontario));
+            Assert.All(swiss, h => Assert.NotEqual(CowBreed.Holstein, h.Breed));
+            Assert.All(ontario, h => Assert.Equal(CowBreed.Holstein, h.Breed));
+            // the breed alone differs: places, numbers and seeds are the same draw
+            Assert.Equal(swiss.Select(h => (h.E, h.N, h.Count, h.Seed)), ontario.Select(h => (h.E, h.N, h.Count, h.Seed)));
+        }
+    }
+
+    [Fact]
     public void A_small_pasture_gets_none() => Assert.Empty(HerdPlan.For(Pasture(size: 40f)));
 
     [Fact]

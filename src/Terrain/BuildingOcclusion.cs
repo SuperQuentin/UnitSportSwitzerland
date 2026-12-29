@@ -56,6 +56,7 @@ public static class BuildingOcclusion
             var uvs = new Vector2[n];
             var uv2s = new Vector2[n];
             var frames = new float[n * 4];
+            var uses = data.Uses != null ? new float[n] : null;
             int o = 0;
             foreach (int t in tris)
                 for (int k = 0; k < 3; k++, o++)
@@ -65,8 +66,9 @@ public static class BuildingOcclusion
                     uvs[o] = data.Uvs[t + k];
                     uv2s[o] = data.Uv2s[t + k];
                     Array.Copy(data.Frames, (t + k) * 4, frames, o * 4, 4);
+                    if (uses != null) uses[o] = data.Uses![t + k];
                 }
-            cells[c] = new BuildingMeshBuilder.MeshData(verts, colors, uvs, uv2s, frames);
+            cells[c] = new BuildingMeshBuilder.MeshData(verts, colors, uvs, uv2s, frames) { Uses = uses };
         }
         return cells;
     }

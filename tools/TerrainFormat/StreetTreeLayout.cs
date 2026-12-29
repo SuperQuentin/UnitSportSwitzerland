@@ -169,7 +169,7 @@ public static class StreetTreeLayout
                 if (slots.Nearest(t.X, t.Z, 8f) is not { } at) continue;
                 if (at.Across > -1f && at.Across <= at.Point.WalkTo + 1f) perLine[at.Line]++;
                 slots.Block(t.X, t.Z, 2.5f);
-                if (at.OnSidewalk)
+                if (at.OnSidewalk && !slots.OnDrawnRoad(t.X, t.Z))
                     trees.Add(new StreetTree(t.X, t.Y, t.Z, StreetTreeSpecies.Broadleaf, t.Height, PitFor(ClassAt(map, t.X, t.Z)), false,
                         StreetTreeSource.Tile, -at.AZ, at.AX));
             }
@@ -203,6 +203,7 @@ public static class StreetTreeLayout
                     slots.Block(x, z, 2.5f);
                 }
                 if (!o.Own) continue;   // its own leaf plants it (#2879)
+                if (slots.OnDrawnRoad(x, z)) continue;   // where the road as drawn runs (#3335): not snapped, not planted
                 float h = o.Height > 0 ? o.Height : UsualHeight(o.Species) * Vary(x, z);
                 trees.Add(new StreetTree(x, y, z, o.Species, h, pit, true, StreetTreeSource.Osm, alongX, alongZ));
             }

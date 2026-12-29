@@ -108,6 +108,13 @@
     differs per process), and hides the walking figure. In a cabin the figure is hidden.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
+  - **Built off the main thread**: one worker thread (`BuildScheduler`) works out the parts, the meshes and the cables, up to four pieces
+    under way. It may not ask the terrain: `LiftGround` notes each height it lacks, the main thread answers, the station is worked out again
+    until it asks nothing, so it is the one built on the true terrain (tested). The main thread makes nodes and shapes (shape owners, not a
+    node each) in small steps, at most 1.5 ms a frame, and puts one piece a frame in place; what it replaces stands until then. An origin shift
+    or a line let go drops what is under way. Before, a station took one frame of up to 57 to 85 ms.
+  - `--no-liftworks` leaves them out; `--no-liftworks blink` shows them every other half second (a frame's cost with and without, in one
+    `--perflog`) and prints `[liftworks]`: this script's own time a frame, and the frames it built in.
   - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`
     puts it in the world. Whatever stands or happens at a station takes its place from there.
   - **On a slope** (`LiftWalk`, `plan.Walks(ground)`): only the boarding and unloading part is level. The queue and the ways out lie on the
@@ -136,9 +143,17 @@
   - **The data's own building** at an open station goes as its leaf is read (`LiftLeaves`), if no longer than 34 m: a restaurant the
     lift is built onto stays.
   - A ropeway for goods (`RopewayLine.Goods`: a rope tow OSM does not know) has cables and pylons, no carriers and no stations.
+- **Closed stations are halls (#3383, R6)**: `RopewayInfo.Hall0/1` (the building's outer faces from the end, up the line) and `Doors0/1`.
+  - `LiftHall` is the hall as data: faces, floor, ceiling, openings (window, door, the carriers' mouth), lamps, frames. `LiftPart.Room`
+    says floor, wall or ceiling. A shader that lights rooms from a table reads these; there are no lamp nodes.
+  - `LiftHallParts` builds it, one design a kind of lift, round the open station's own drive or portal. `LiftHall.Needs` is the least a
+    building must hold; one with less stays open. A closed end without a hall keeps the map's building, and nobody gets in.
+  - `LiftLeaves.Dress(leaf, hall)`: the ground inside and 3 m round it is cut to just under the floor, then rises 0.7 m a metre to its own
+    height; the map's building goes if 55 % of its faces are in the hall, else only what is inside, and the rest gets no door.
+  - `LiftHallTests` walks from every door to every carrier, the control cabin and out again, in the smallest hall too.
 - **To look at any type without the real map (#3435)**: the test world "Ski area" (`--world fixture --chunks fixture:lifts`,
-  `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, two of them with a walled building over
-  the bottom station (closed halls). A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
+  `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, two of them with a closed hall
+  round the bottom station. A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
 - **Checks**: `tools/cabinnetcheck.sh` (net tier, no terrain data, #2341): on the fun course's gondola two players walk into the same
   moving cabin with no key, ride up, walk out and ride another down; each must stay aboard and see the other at its place in it.
   - `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at

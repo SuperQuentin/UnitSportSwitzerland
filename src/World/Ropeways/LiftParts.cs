@@ -28,6 +28,8 @@ public readonly record struct LiftPart(LiftShape Shape, Transform3D At, Vector3 
     public Vector2 Inset { get; init; }
     /// <summary>A <see cref="LiftShape.Hood"/>'s panels.</summary>
     public int Panels { get; init; }
+    /// <summary>Which face of a hall's room it is (<see cref="LiftHall"/>).</summary>
+    public LiftRoom Room { get; init; }
     /// <summary>Which of its axes (0 to 2) its grain or ribs run along, where not its longest.</summary>
     public int? Along { get; init; }
 
@@ -83,7 +85,7 @@ public sealed class LiftParts
     /// stay below it, and concrete shows as a railway platform's top does.
     /// </summary>
     public static readonly Color Steel = C(0.60f, 0.61f, 0.63f), Dark = C(0.29f, 0.30f, 0.32f), Cover = C(0.72f, 0.73f, 0.74f),
-        Accent = C(0.72f, 0.13f, 0.11f), Concrete = C(0.57f, 0.567f, 0.56f), Panel = C(0.68f, 0.67f, 0.64f), Pane = C(0.42f, 0.56f, 0.66f),
+        Accent = C(0.72f, 0.13f, 0.11f), Concrete = C(0.49f, 0.49f, 0.50f), Panel = C(0.68f, 0.67f, 0.64f), Pane = C(0.42f, 0.56f, 0.66f),
         Yellow = C(0.93f, 0.72f, 0.10f), Rubber = C(0.16f, 0.16f, 0.17f), Wood = C(0.50f, 0.36f, 0.22f), Worn = C(0.68f, 0.69f, 0.70f), Screen = C(0.35f, 0.58f, 0.65f);
 
     private static Color C(float r, float g, float b) => new Color(r, g, b).SrgbToLinear();

@@ -2726,7 +2726,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         {
                             var dressRoads = roadTile ?? await source.LoadRoadsAsync(id, ct);
                             ct.ThrowIfCancellationRequested();
-                            if (TileDressing.Plan(id, grid, bTile, dressRoads, dressDoors, vineCover, dressingDrawn) is { } planned)
+                            if (TileDressing.Plan(id, grid, bTile, dressRoads, dressDoors, vineCover, dressingDrawn,
+                                    Village.VillagePlan.HasEstate(bTile) ? VillageGround.Apply(vineCover, bTile, id, grid) : null) is { } planned)
                             {
                                 if (dressingDrawn) dressing = planned.Draw(pierMaterial!, ct.ThrowIfCancellationRequested);
                                 if (wantCollision && planned.Faces() is { Length: > 0 } dressFaces)

@@ -134,14 +134,15 @@ public static partial class VillagePlan
                 return s;
             }
             // the streets and footpaths a door's way may end on (#2570)
-            var ways = new RoadReach(input.Roads, paths: true);
+            var ways = StreetsAndPaths;
 
             // the gaps: every door whose way out crosses a street's side, with its drive or path to the street
             var gaps = new List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)>();
+            EstateWays(gaps, ways);
             for (int di = 0; di < input.Doors.Count; di++)
             {
                 var d = input.Doors[di];
-                if (d.Width <= 0 || d.Out.LengthSquared() < 1e-4f) continue;
+                if (_served.Contains(di) || d.Width <= 0 || d.Out.LengthSquared() < 1e-4f) continue;
                 var o = d.Out.Normalized();
                 if (Trace(d.At, o, FenceToRoad) is not { } t || t < 0.5f) continue;
                 var at = d.At + o * t;

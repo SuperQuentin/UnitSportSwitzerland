@@ -112,6 +112,48 @@ public sealed class VillageGroundTests
         Assert.Equal((byte)CoverClass.Open, paved[I(700, 495)]);
     }
 
+    /// <summary>Level west of x 500, 20 % from there to x 520, 40 % past it.</summary>
+    private static ChunkGrid Steps()
+    {
+        int n = ChunkFormat.GridSize;
+        var h = new ushort[n * n];
+        for (int z = 0; z < n; z++)
+            for (int x = 0; x < n; x++)
+                h[I(x, z)] = ChunkFormat.Quantize(400 + Math.Clamp(x - 500, 0, 20) * 0.2 + Math.Max(0, x - 520) * 0.4);
+        return new ChunkGrid(Tile, h, 400f, 600f);
+    }
+
+    [Fact]
+    public void A_bank_is_one_cover_car_parks_and_its_edge_too()
+    {
+        // #3166: a town's car park on a bank is grass like its paving, and the paving almost as steep beside the bank goes
+        // with it (a few steps), so the bank does not read as stripes; level and gentle paving away from it is kept
+        var blocks = new List<Building>();
+        for (int i = 0; i < 30; i++)
+            for (int j = 0; j < 30; j++)
+                if (Math.Abs(110 + j * 26 - 495) > 25)
+                    blocks.Add(Box(110 + i * 26, 110 + j * 26, 20, 14, 16, BuildingKind.Apartment));
+        var town = new BuildingTile { Id = Tile, Buildings = blocks };
+        var map = SettlementMap.For(town, Tile);
+        var cover = PavedBand();
+        for (int x = 0; x < ChunkFormat.GridSize; x++) cover[I(x, 490)] = (byte)CoverClass.ParkingPublic;
+        var after = VillageGround.Remap(cover, map, new FootprintGrid(town), Tile, Steps())!;
+        Assert.Equal((byte)CoverClass.TownPaving, after[I(480, 495)]);
+        Assert.Equal((byte)CoverClass.TownPaving, after[I(510, 495)]);   // 20 %, ten steps from the bank
+        Assert.Equal((byte)CoverClass.ParkingPublic, after[I(480, 490)]);
+        Assert.Equal((byte)CoverClass.Open, after[I(519, 495)]);         // 20 %, one step from the bank: its edge
+        Assert.Equal((byte)CoverClass.TownPaving, after[I(517, 495)]);   // two steps: not grown on
+        Assert.Equal((byte)CoverClass.Open, after[I(700, 495)]);
+        Assert.Equal((byte)CoverClass.Open, after[I(700, 490)]);         // the car park on the bank
+        Assert.Equal((byte)CoverClass.Forest, after[I(10, 10)]);
+        // a car park alone, with no town paving in the cover, is judged too
+        var parks = new byte[cover.Length];
+        for (int x = 0; x < ChunkFormat.GridSize; x++) parks[I(x, 490)] = (byte)CoverClass.ParkingPublic;
+        var only = VillageGround.Remap(parks, map, new FootprintGrid(town), Tile, Steps())!;
+        Assert.Equal((byte)CoverClass.Open, only[I(700, 490)]);
+        Assert.Equal((byte)CoverClass.ParkingPublic, only[I(480, 490)]);
+    }
+
     [Fact]
     public void No_paving_no_copy()
     {

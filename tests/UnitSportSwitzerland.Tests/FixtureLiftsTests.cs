@@ -29,6 +29,7 @@ public class FixtureLiftsTests
         Assert.Contains(All, k => k.Type == "cable_car" && k.Island);
         Assert.Contains(All, k => k.Type == "cable_car" && k.Only != null);
         Assert.Contains(All, k => k.Type == "cable_car" && k.Hall != null);
+        Assert.Contains(All, k => k.Type == "cable_car" && k.Seats <= RopewayLine.SmallSeats && k.Hall != null);
         Assert.Contains(All, k => k.Type == "gondola" && k.Hall != null);
         Assert.Contains(All, k => k.Middle);
     }
@@ -69,6 +70,13 @@ public class FixtureLiftsTests
             Assert.True(line.Grounded(false) && line.Grounded(true), kind.Name);
             Assert.Equal(kind.Hall != null, line.Closed(false));
             Assert.Equal((kind.Island, kind.Only), (line.Island, line.Only));
+            Assert.Equal(kind.Type == "cable_car" && kind.Seats <= RopewayLine.SmallSeats, line.Small);
+            if (kind.Hall != null)
+            {
+                var plan = LiftStationPlan.Of(line, false);
+                var (hall, need) = (plan.Hall!.Area, LiftHall.Needs(plan));
+                Assert.True(hall.Right0 <= need.Right0 && hall.Up0 <= need.Up0 && hall.Right1 >= need.Right1 && hall.Up1 >= need.Up1, $"{kind.Name}: {hall} for {need}");
+            }
             if (kind.Detachable is { } grip) Assert.Equal(grip, line.Detachable);
         }
     }
@@ -77,7 +85,7 @@ public class FixtureLiftsTests
     public async Task No_carrier_touches_the_ground_and_no_station_its_neighbour()
     {
         var (source, lines) = await Lines();
-        foreach (var line in lines.Where(l => l.Kind is not (RopewayKind.TBar or RopewayKind.RopeTow)))
+        foreach (var line in lines)
             for (float s = 0; s <= line.Length; s += 5)
             {
                 var (e, n, _, _, _) = line.At(s);

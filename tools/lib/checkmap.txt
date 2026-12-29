@@ -290,6 +290,9 @@ src/Interiors/           quick  --flatcheck
 src/Interiors/           quick  --stairwalkcheck
 src/Interiors/           quick  --houselayoutcheck
 tools/TerrainFormat/HouseLayout quick --houselayoutcheck
+# #3145: a block of flats entered by one of its other stairwells, server and one client that streams its tiles
+src/Interiors/BuildingFootprint.Entrances net tools/estatedoornetcheck.sh
+tools/TerrainFormat/EstateRule net  tools/estatedoornetcheck.sh
 assets/custom_interiors/ quick --houselayoutcheck
 # #598: the generated world's shaped buildings: outline, doors, interiors that follow it
 src/Interiors/           quick  --shapedcheck --systems ui
@@ -837,6 +840,7 @@ tools/lib/               quick  tools/lib/guard_selftest.sh
 tools/lib/               quick  tools/lib/guard_queue_test.sh
 tools/lib/               quick  tools/lib/guard_order_test.sh
 tools/lib/               quick  tools/lib/guard_tests_test.sh
+tools/lib/               quick  tools/lib/guard_wait_test.sh
 tools/lib/               quick  tools/lib/build_selftest.sh
 tools/lib/               quick  tools/lib/build_lanes_test.sh
 tools/lib/               quick  tools/lib/guard_copy_test.sh
@@ -1194,6 +1198,9 @@ src/Player/AirfieldVehicle net   tools/airfieldvehiclenetcheck.sh
 src/Player/FootPlayer.Air net    tools/airfieldvehiclenetcheck.sh
 src/Airports/Ramp/World/Drive net tools/airfieldvehiclenetcheck.sh
 src/Airports/Ramp/World/AirRamp.Spares net tools/airfieldsparenetcheck.sh
+# #3264: who drives on the apron without right, and the security car, from a second peer
+src/Airports/Ramp/World/ApronSec net tools/apronsecuritynetcheck.sh
+src/Airports/Ramp/Security net    tools/apronsecuritynetcheck.sh
 # #614: the telehandler: three steering modes and the boom (flat), and from a second peer (the excavator's script)
 src/Player/Telehandler    quick  --telehandlercheck --world flat --systems physics,ui
 src/Avatar/Telehandler    quick  --telehandlercheck --world flat --systems physics,ui

@@ -1,4 +1,5 @@
 using UnitSport.Terrain.Format;
+using UnitSport.Tools.RoadGen.Junctions;
 using UnitSport.Tools.RoadGen.Rewrite;
 
 // Plain C#, no Godot: linked into the unit tests (docs/notes/general/testing.md).
@@ -34,7 +35,70 @@ public sealed class RoadSurfaces
         foreach (var p in roads.Paint) AddCrossing(p);
     }
 
-    /// <summary>Whether (x, z) is on a carriageway or a junction core, or within <paramref name="margin"/> metres of one.</summary>
+    private RoadSurfaces(List<RoadSegment> decks, IReadOnlyList<RoadTransition> transitions) =>
+        _road = new TileRewriter.CarriagewayIndex(decks, null, transitions, null);
+
+    /// <summary>
+    /// The bridge decks of one layer as they are drawn (#3335): what a lamp on a deck of that layer may not stand on. The streets, rails
+    /// and junction cores under it (or a deck over it) are not in it: in plan they cross the deck, in height they are another surface.
+    /// </summary>
+    public static RoadSurfaces DecksOf(RoadTile roads, int layer) => new(roads.Segments.Where(s =>
+        (s.Flags & RoadFlags.Bridge) != 0 && (s.Flags & RoadFlags.Tunnel) == 0 && s.Attributes.Layer == layer).ToList(), roads.Transitions);
+
+    /// <summary>As before #3357: a road is its segments' width, no transition and no junction (<c>--roadsidecheck</c>'s before, one mode at a time;
+    /// <c>--roads-by-width</c> for a picture of before).</summary>
+    public static bool WidthOnly = Environment.GetCommandLineArgs().Contains("--roads-by-width");
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoadTile, Lazy<RoadSurfaces>> Shared = new();
+
+    /// <summary>
+    /// The one instance of a road tile (islands are ground, bridges left out), built on first use and kept while the tile lives
+    /// (#3357): the yards, the village dressing and whatever else asks of the same tile share it.
+    /// </summary>
+    public static RoadSurfaces Of(RoadTile roads) => Shared.GetValue(roads, static r => new Lazy<RoadSurfaces>(() =>
+    {
+        Interlocked.Increment(ref Built);
+        return new RoadSurfaces(r);
+    })).Value;
+
+    /// <summary>How many shared instances were built so far (<c>--roadsidecheck</c>: one a leaf).</summary>
+    public static int Built;
+
+    /// <summary>
+    /// Whether a disc round (x, z) touches a road, for what is parked or set down (#3357): the car roads as they are built
+    /// (<see cref="OnRoad"/>), and by their width what this index leaves out: footpaths, tracks, rails, and what a bridge covers.
+    /// Not an aerial line, nor a tunnel under the ground.
+    /// </summary>
+    public static bool Touches(RoadTile roads, double x, double z, double radius)
+    {
+        bool byWidth = WidthOnly;
+        foreach (var s in roads.Segments)
+        {
+            if (RoadFormat.IsAerial(s.Class) || !byWidth && (s.Flags & RoadFlags.Tunnel) != 0) continue;
+            if (!byWidth && PriorityPlanner.IsCarRoad(s.Class) && (s.Flags & RoadFlags.Bridge) == 0) continue;
+            var p = s.Points;
+            for (int k = 0; k + 1 < s.PointCount; k++)
+            {
+                double ax = p[k * 3], az = p[k * 3 + 2], dx = p[k * 3 + 3] - ax, dz = p[k * 3 + 5] - az, l2 = dx * dx + dz * dz;
+                double t = l2 < 1e-6 ? 0 : Math.Clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
+                double ox = x - ax - dx * t, oz = z - az - dz * t, reach = s.Width * 0.5 + radius;
+                if (ox * ox + oz * oz < reach * reach) return true;
+            }
+        }
+        if (byWidth) return false;
+        // the middle and eight points round it: the index answers for a point's own 20 m cell, so a wide margin could miss the next one's
+        var on = Of(roads);
+        if (on.OnRoad(x, z)) return true;
+        for (int k = 0; k < 8 && radius > 0; k++)
+            if (on.OnRoad(x + radius * Math.Cos(k * Math.PI / 4), z + radius * Math.Sin(k * Math.PI / 4))) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether (x, z) is on a carriageway or a junction core, or within <paramref name="margin"/> metres of one. For a small margin:
+    /// the index answers from the point's own 20 m cell, so a road in the next cell can be missed, and a junction core counts to
+    /// 1.5 m past its edge at most. For anything wide ask several points without a margin, as <see cref="Touches"/> does.
+    /// </summary>
     public bool OnRoad(double x, double z, double margin = 0) => !_road.IsClear(x, z, Math.Max(margin, 0.001) - IndexMargin);
 
     /// <summary>Whether (x, z) is on a crosswalk, or within <paramref name="margin"/> metres of its box.</summary>

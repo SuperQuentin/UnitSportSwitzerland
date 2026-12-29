@@ -47,7 +47,7 @@ public sealed class RopewayLine
     /// <summary>The least the two sides are apart: carriers passing each other clear by over a metre (a chair is 0.6 m a seat wide).</summary>
     private float Gauge => Kind switch
     {
-        RopewayKind.Gondola => 4.5f, RopewayKind.CableCar => 8f, RopewayKind.Chair => Math.Max(4.5f, Seats * 0.6f + 1.5f),
+        RopewayKind.Gondola => 4.5f, RopewayKind.CableCar => !Small ? 8f : Island ? 6f : 4.5f, RopewayKind.Chair => Math.Max(4.5f, Seats * 0.6f + 1.5f),
         RopewayKind.TBar => 1.5f, _ => 1f,
     };
     /// <summary>A cable car boarded from one platform between its two cabins, at both ends: there is no room outside its tracks.</summary>
@@ -64,6 +64,12 @@ public sealed class RopewayLine
 
     /// <summary>A cable car: two cabins shuttling on their own tracks, not a loop of carriers.</summary>
     public bool Shuttle => Kind == RopewayKind.CableCar;
+    /// <summary>
+    /// A small cable car, the usual one: up to <see cref="SmallSeats"/> people in a cabin 2 m wide and 2.6 m long, its tracks
+    /// closer together. By its places where they are known, else as the data worked out (<see cref="RopewayInfo.Small"/>).
+    /// </summary>
+    public bool Small { get; private set; }
+    public const int SmallSeats = 15;
     /// <summary>One rides in it, behind doors.</summary>
     public bool Cabin => Kind is RopewayKind.Gondola or RopewayKind.CableCar;
     /// <summary>Its carriers let go of the cable in the stations and go through them slowly (#3383); fixed grips go through at full speed.</summary>
@@ -161,6 +167,7 @@ public sealed class RopewayLine
         // unless OSM says, a chair as slow as a fixed grip may go is one (US code: 2.5 m/s with three seats, 3 with one)
         if (Kind == RopewayKind.Chair) (Detachable, _supports) = (info.Detachable ?? Speed > 3f, null);
         if (info.Seats > 0) (Seats, _profile) = (info.Seats, null);
+        Small = Shuttle && (info.Seats > 0 ? info.Seats <= SmallSeats : info.Small == true);
         Name = info.Name;
         Access = info.Access;
         _described = true;
@@ -169,6 +176,8 @@ public sealed class RopewayLine
         Shorten((same ? info.Back0 : info.Back1) ?? 0, (same ? info.Back1 : info.Back0) ?? 0);
         float?[] ground = same ? [info.Ground0, info.Ground1] : [info.Ground1, info.Ground0];
         _closed = same ? [info.Closed0 == true, info.Closed1 == true] : [info.Closed1 == true, info.Closed0 == true];
+        _hall = same ? [info.Hall0, info.Hall1] : [info.Hall1, info.Hall0];
+        _doors = same ? [info.Doors0, info.Doors1] : [info.Doors1, info.Doors0];
         _room = same ? [info.Room0, info.Room1] : [info.Room1, info.Room0];
         (Island, _profile) = (Shuttle && info.Island == true, null);
         Only = Shuttle && info.Only is 0 or 1 ? same ? info.Only : 1 - info.Only : null;
@@ -216,6 +225,11 @@ public sealed class RopewayLine
     /// <summary>Whether the real station at an end is a closed hall.</summary>
     public bool Closed(bool top) => _closed[top ? 1 : 0];
     private bool[] _closed = new bool[2];
+    /// <summary>A closed end's hall, its outer faces in the station's frame, and its doors (<see cref="LiftHall"/>); null, nobody gets in there.</summary>
+    public LiftRect? Hall(bool top) => Closed(top) && _hall[top ? 1 : 0] is { Length: 4 } h ? new LiftRect(h[0], h[1], h[2], h[3]) : null;
+    private float[]?[] _hall = new float[]?[2];
+    public IReadOnlyList<float> Doors(bool top) => _doors[top ? 1 : 0] ?? [];
+    private float[]?[] _doors = new float[]?[2];
     /// <summary>How far past an end people may stand between the tracks of an <see cref="Island"/>, m; null: far enough.</summary>
     public float? Room(bool top) => _room[top ? 1 : 0];
     private float?[] _room = new float?[2];
@@ -443,8 +457,9 @@ public static class RopewayJoin
                 if (dropped[j] || lines[j].Kind != lines[i].Kind || sameLift?.Invoke(lines[i], lines[j]) == false) continue;
                 var a = lines[i];
                 var b = lines[j];
-                double bottom = Math.Sqrt((a.E[0] - b.E[0]) * (a.E[0] - b.E[0]) + (a.N[0] - b.N[0]) * (a.N[0] - b.N[0]));
-                double top = Math.Sqrt((a.E[^1] - b.E[^1]) * (a.E[^1] - b.E[^1]) + (a.N[^1] - b.N[^1]) * (a.N[^1] - b.N[^1]));
+                double Apart(Index end) => double.Hypot(a.E[end] - b.E[end], a.N[end] - b.N[end]);
+                double bottom = Apart(0);
+                double top = Apart(^1);
                 if (bottom > reach || top > reach) continue;
                 dropped[j] = true;
                 a.TwinGap = (float)((bottom + top) / 2);
