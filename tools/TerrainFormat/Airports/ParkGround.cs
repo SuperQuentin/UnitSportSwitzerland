@@ -123,20 +123,27 @@ public sealed class ParkGround
 
         void Fit(double reach, int every, double off)
         {
-            var next = new double[n];
-            int r = (int)reach;
+            // (as smooth as it is wide: worked out where the samples lie, and straight between those)
+            int r = (int)reach, across = (wide + every - 2) / every + 1, rows = (high + every - 2) / every + 1;
+            var (more, asked) = (new double[across * rows], new bool[across * rows]);
+            for (int k = 0; k < n; k++)
+            {
+                if (!near[k]) continue;
+                var (i, j) = (k % wide, k / wide);
+                for (int b = j / every; b <= (j + every - 1) / every; b++) for (int a = i / every; a <= (i + every - 1) / every; a++) asked[b * across + a] = true;
+            }
             var weight = new double[n];
             foreach (int k in samples)
             {
                 double u = (has[k] - even[k]) / off;
                 weight[k] = 1 / (1 + u * u * u * u);
             }
-            Parallel.For(0, high, j =>
+            Parallel.For(0, rows, row =>
             {
-                for (int i = 0; i < wide; i++)
+                for (int col = 0; col < across; col++)
                 {
-                    int k = j * wide + i;
-                    if (!near[k]) continue;
+                    if (!asked[row * across + col]) continue;
+                    var (i, j) = (col * every, row * every);
                     double s = 1e-3, sx = 0, sy = 0, sxx = 1e-1, sxy = 0, syy = 1e-1, sz = 0, sxz = 0, syz = 0;
                     // (samples on the grid's own multiples, so two nodes side by side see the same ones)
                     for (int b = Math.Max(0, (j - r + every - 1) / every * every); b <= Math.Min(high - 1, j + r); b += every)
@@ -152,10 +159,17 @@ public sealed class ParkGround
                         }
                     // the plane's height at the node itself
                     double det = s * (sxx * syy - sxy * sxy) - sx * (sx * syy - sxy * sy) + sy * (sx * sxy - sxx * sy);
-                    next[k] = even[k] + (Math.Abs(det) < 1e-12 ? 0 : (sz * (sxx * syy - sxy * sxy) - sx * (sxz * syy - sxy * syz) + sy * (sxz * sxy - sxx * syz)) / det);
+                    more[row * across + col] = Math.Abs(det) < 1e-12 ? 0 : (sz * (sxx * syy - sxy * sxy) - sx * (sxz * syy - sxy * syz) + sy * (sxz * sxy - sxx * syz)) / det;
                 }
             });
-            for (int k = 0; k < n; k++) if (near[k]) even[k] = next[k];
+            for (int k = 0; k < n; k++)
+            {
+                if (!near[k]) continue;
+                var (i, j) = (k % wide, k / wide);
+                int a = i / every, b = j / every, east = (i + every - 1) / every - a, north = ((j + every - 1) / every - b) * across, c = b * across + a;
+                double x = (double)(i % every) / every, y = (double)(j % every) / every;
+                even[k] += (more[c] * (1 - x) + more[c + east] * x) * (1 - y) + (more[c + north] * (1 - x) + more[c + north + east] * x) * y;
+            }
         }
     }
 }

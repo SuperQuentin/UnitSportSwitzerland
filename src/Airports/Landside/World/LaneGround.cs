@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -88,16 +89,23 @@ public static class LaneGround
         return (lanes, Decks(site, leaves, kerbs, lanes));
     }
 
-    /// <summary>A leaf's streets as the game lays them for this airport, before its terminals stand.</summary>
+    /// <summary>
+    /// A leaf's streets as the game lays them for this airport, before its terminals stand. Each leaf is read once and kept with the answer: every
+    /// terminal's street asks for the eight round one, some hundred reads a leaf. For looking at, not to change. Any thread.
+    /// </summary>
     public static Func<CubeKey, RoadTile?> Laid(AirportSite site, LeafStore leaves)
     {
         var before = TerminalPlace.Streets(site);
-        return key =>
+        var (read, made) = (new ConcurrentDictionary<CubeKey, Lazy<RoadTile?>>(), new ConcurrentDictionary<CubeKey, Lazy<RoadTile?>>());
+        RoadTile? Raw(CubeKey key) => read.GetOrAdd(key, k => new(() => leaves.RawRoadsOf(k))).Value;
+        return key => made.GetOrAdd(key, k => new(() => Low(k))).Value;
+
+        RoadTile? Low(CubeKey key)
         {
-            if (leaves.RawRoadsOf(key) is not { } tile) return null;
-            foreach (var (place, street) in before) tile = KerbRoads.Lowered(key, tile, place, street, leaves.RawRoadsOf);
+            if (Raw(key) is not { } tile) return null;
+            foreach (var (place, street) in before) tile = KerbRoads.Lowered(key, tile, place, street, Raw);
             return Roads(key, tile, site);
-        };
+        }
     }
 
     /// <summary>The streets that what is laid lower for the kerbs cut in two, by <see cref="KerbRoads"/> or by these lanes.</summary>

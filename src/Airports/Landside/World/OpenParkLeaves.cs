@@ -157,12 +157,12 @@ public static class OpenParkLeaves
         lay.Pads = [.. raw.AreaProps.Where(a => a.Type == AreaPropType.ParkingPad && a.Vertices.Length >= 9 && lay.Within(a))];
         if (!lay.Reaches(raw)) return null;
         lay.Streets = [.. raw.Segments.Where(s => (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0)];
-        var (moved, kept) = (LeafRoads.Copy(tile), LeafRoads.Copy(tile));
+        var moved = LeafRoads.Copy(tile);
+        // (their points alone: a lane's transition knows its street by the object)
+        var (streets, meetings) = (moved.Segments.Select(s => (float[])s.Points.Clone()).ToList(), moved.Junctions.Select(j => (float[])j.Vertices.Clone()).ToList());
         LeafRecords.Map(moved, lay);
-        moved.Segments.Clear();
-        moved.Segments.AddRange(kept.Segments);
-        moved.Junctions.Clear();
-        moved.Junctions.AddRange(kept.Junctions);
+        for (int i = 0; i < streets.Count; i++) streets[i].CopyTo(moved.Segments[i].Points, 0);
+        for (int i = 0; i < meetings.Count; i++) meetings[i].CopyTo(moved.Junctions[i].Vertices, 0);
         moved.AreaProps.RemoveAll(a => a.Type == AreaPropType.ParkingPad && lay.Within(a));
         return moved;
     }
@@ -234,20 +234,33 @@ public static class OpenParkLeaves
     public static List<SiteParkLot> Find(AirportSite site, LeafStore leaves, Func<CubeKey, RoadTile?> laid)
     {
         var lots = new List<SiteParkLot>();
-        var held = new Dictionary<CubeKey, Leaf>();
+        var held = new System.Collections.Concurrent.ConcurrentDictionary<CubeKey, Leaf>();
         var decks = site.Landside.Forecourts.Select(c => ForecourtLeaves.ShapeOf(site, c)).ToList();
         // (a car park may be mapped twice, one in the other)
         var taken = site.Landside.Forecourts.SelectMany(c => c.Parks).Select(p => p.Area).ToList();
-        foreach (var park in site.Landside.CarParks.Where(OpenParks.Open).OrderByDescending(p => SiteGeometry.AreaOf(p.Area)))
+        var parks = site.Landside.CarParks.Where(OpenParks.Open).OrderByDescending(p => SiteGeometry.AreaOf(p.Area)).ToList();
+        var near = parks.Select(p => Box(p.Area.Outer, Place.Reach)).ToList();
+        System.Threading.Tasks.Parallel.ForEach(parks.SelectMany(p => Place.Keys(site, p.Area)).Distinct(), key => held[key] = Read(site, leaves, laid, near, key));
+        // each by itself, all at once; then in order, the largest first
+        var made = new SiteParkLot?[parks.Count];
+        System.Threading.Tasks.Parallel.For(0, parks.Count, i =>
         {
-            var middle = SiteGeometry.Centroid(park.Area.Outer);
-            if (taken.Any(t => t.Outer.SequenceEqual(park.Area.Outer) || SiteGeometry.Contains(t, middle))) continue;
-            var ground = new Place(site, leaves, laid, held, decks, park.Area);
-            if ((ground.Marked ? new() { Park = park.Id } : OpenParks.Plan(park, ground.Borders(middle), ground)) is not { } lot) continue;
+            var middle = SiteGeometry.Centroid(parks[i].Area.Outer);
+            if (taken.Any(t => Same(t, parks[i].Area, middle))) return;
+            var ground = new Place(site, held, decks, parks[i].Area);
+            var plan = (ground.Marked ? new() { Park = parks[i].Id } : OpenParks.Plan(parks[i], ground.Borders(middle), ground));
+            if (plan is not { } lot) return;
             lot.Ground = ground.Even;
+            made[i] = lot;
+        });
+        var laidOut = new List<SiteArea>();
+        for (int i = 0; i < parks.Count; i++)
+        {
+            if (made[i] is not { } lot || SiteGeometry.Centroid(parks[i].Area.Outer) is var middle && laidOut.Any(t => Same(t, parks[i].Area, middle))) continue;
             lots.Add(lot);
-            taken.Add(park.Area);
+            laidOut.Add(parks[i].Area);
         }
+        static bool Same(SiteArea t, SiteArea park, SitePoint middle) => t.Outer.SequenceEqual(park.Outer) || SiteGeometry.Contains(t, middle);
         return lots;
     }
 
@@ -256,9 +269,11 @@ public static class OpenParkLeaves
 
     /// <summary>A stretch of a street, a fence, a post or a trunk.</summary>
     /// <param name="Way">Of any street or path, on the ground or up to it.</param>
-    private readonly record struct Bar(SitePoint A, SitePoint B, double Half, double Low, bool Street, bool Way = false);
+    /// <param name="UpA">A way's height at its two ends.</param>
+    private readonly record struct Bar(SitePoint A, SitePoint B, double Half, double Low, bool Street, bool Way = false, double UpA = 0, double UpB = 0);
 
-    private static Leaf Read(AirportSite site, LeafStore leaves, Func<CubeKey, RoadTile?> laid, CubeKey key)
+    /// <param name="near">The boxes round the car parks: a house in none of them stands in nobody's way.</param>
+    private static Leaf Read(AirportSite site, LeafStore leaves, Func<CubeKey, RoadTile?> laid, List<(double X0, double X1, double Y0, double Y1)> near, CubeKey key)
     {
         var (anchor, plane) = (key.Anchor, site.Frame());
         (SitePoint At, double Up) P(double x, double y, double z) { var (e, up, s) = plane.ToLocal(anchor.ToEcef(x, y, z)); return (new(e, -s), up); }
@@ -285,7 +300,7 @@ public static class OpenParkLeaves
                 for (int i = 0; i + 1 < s.PointCount; i++)
                 {
                     var (a, b) = (P(s.Points[i * 3], s.Points[i * 3 + 1], s.Points[i * 3 + 2]), P(s.Points[i * 3 + 3], s.Points[i * 3 + 4], s.Points[i * 3 + 5]));
-                    bars.Add(new(a.At, b.At, s.Width / 2 + Kerb, Math.Min(a.Up, b.Up), street, (s.Flags & RoadFlags.Bridge) == 0));
+                    bars.Add(new(a.At, b.At, s.Width / 2 + Kerb, Math.Min(a.Up, b.Up), street, (s.Flags & RoadFlags.Bridge) == 0, a.Up, b.Up));
                 }
             }
             foreach (var l in tile.LinearProps)
@@ -296,10 +311,14 @@ public static class OpenParkLeaves
                 }
             foreach (var p in tile.PointProps) if (P(p.X, p.Y, p.Z) is var q) bars.Add(new(q.At, q.At, Post, q.Up, false));
         }
-        foreach (var t in leaves.Sections(key, LeafKind.Trees)?.Trees ?? []) if (P(t.X, t.Y, t.Z) is var q) bars.Add(new(q.At, q.At, Trunk, q.Up, false));
-        foreach (var b in leaves.StreetOf(key).Buildings?.Buildings ?? [])
+        var stands = leaves.Sections(key, LeafKind.Trees, LeafKind.Buildings);
+        foreach (var t in stands?.Trees ?? []) if (P(t.X, t.Y, t.Z) is var q) bars.Add(new(q.At, q.At, Trunk, q.Up, false));
+        foreach (var b in stands?.Buildings?.Buildings ?? [])
         {
             if (b.TriangleCount == 0) continue;
+            var (min, max) = StreetPassages.Box(b);
+            var (mid, half) = (P((min.X + max.X) / 2, b.MinY, (min.Y + max.Y) / 2).At, (max - min).Length() / 2);
+            if (!near.Any(n => mid.X > n.X0 - half && mid.X < n.X1 + half && mid.Y > n.Y0 - half && mid.Y < n.Y1 + half)) continue;
             var t = Enumerable.Range(0, b.Triangles.Length / 3).Select(k => P(b.Triangles[k * 3], b.Triangles[k * 3 + 1], b.Triangles[k * 3 + 2])).ToList();
             // (a deck's solid gave way to its shape; many have no number)
             if (site.Landside.Forecourts.Any(c => !c.Open && c.Egid == b.Egid && c.At.DistanceTo(ForecourtLeaves.Middle(b, anchor, plane)) < 1)) continue;
@@ -312,13 +331,16 @@ public static class OpenParkLeaves
     /// <summary>One car park's ground and what stands on it.</summary>
     private sealed class Place : IParkingGround
     {
-        private const double Reach = 40;
+        public const double Reach = 40;
+        /// <summary>A street this much lower or higher has a bank to the car park, metres.</summary>
+        private const double Banked = 0.4;
         private readonly AirportSite _site;
-        private readonly Dictionary<CubeKey, Leaf> _held;
+        private readonly IReadOnlyDictionary<CubeKey, Leaf> _held;
         private readonly List<Bar> _bars;
         // what stands near a place, by its cell: a car park asks some 100,000 times
         private readonly Dictionary<(int, int), (List<Bar> Bars, List<(SitePoint A, SitePoint B, SitePoint C, double Low)> Walls)> _cells = new();
         private readonly List<ForecourtShape> _decks;
+        private readonly List<List<SitePoint>> _terminals;
 
         /// <summary>What it is laid on; null: the survey's.</summary>
         public ParkGround? Even { get; }
@@ -326,20 +348,29 @@ public static class OpenParkLeaves
         /// <summary>Somebody painted its bays already, most of them.</summary>
         public bool Marked { get; }
 
-        public Place(AirportSite site, LeafStore leaves, Func<CubeKey, RoadTile?> laid, Dictionary<CubeKey, Leaf> held, List<ForecourtShape> decks, SiteArea area)
+        /// <summary>The leaves a car park and what is round it lie in.</summary>
+        public static HashSet<CubeKey> Keys(AirportSite site, SiteArea area)
         {
-            (_site, _held) = (site, held);
             var (x0, x1, y0, y1) = Box(area.Outer, Reach);
             var keys = new HashSet<CubeKey>();
             for (double x = x0; x < x1 + Reach; x += Reach)
-                for (double y = y0; y < y1 + Reach; y += Reach) keys.Add(KeyAt(new(Math.Min(x, x1), Math.Min(y, y1))));
-            foreach (var key in keys) if (!held.ContainsKey(key)) held[key] = Read(site, leaves, laid, key);
+                for (double y = y0; y < y1 + Reach; y += Reach) keys.Add(KeyAt(site, new(Math.Min(x, x1), Math.Min(y, y1))));
+            return keys;
+        }
+
+        /// <param name="held">What was read of its <see cref="Keys"/>.</param>
+        public Place(AirportSite site, IReadOnlyDictionary<CubeKey, Leaf> held, List<ForecourtShape> decks, SiteArea area)
+        {
+            (_site, _held) = (site, held);
+            var (x0, x1, y0, y1) = Box(area.Outer, Reach);
+            var keys = Keys(site, area);
             bool In(params SitePoint[] p) => p.Max(q => q.X) > x0 && p.Min(q => q.X) < x1 && p.Max(q => q.Y) > y0 && p.Min(q => q.Y) < y1;
             Marked = keys.Sum(k => held[k].Bays.Count(b => SiteGeometry.Contains(area, b))) > SiteGeometry.AreaOf(area) / Each * Enough;
             _bars = [.. keys.SelectMany(k => held[k].Bars).Where(b => In(b.A, b.B))];
-            foreach (var b in _bars) foreach (var c in Cells(b.Half, b.A, b.B)) c.Bars.Add(b);
-            foreach (var w in keys.SelectMany(k => held[k].Walls).Where(w => In(w.A, w.B, w.C))) foreach (var c in Cells(Wall, w.A, w.B, w.C)) c.Walls.Add(w);
+            foreach (var b in _bars) foreach (var c in Cells(b.Half + Square + (b.Way ? Bank : 0), b.A, b.B)) c.Bars.Add(b);
+            foreach (var w in keys.SelectMany(k => held[k].Walls).Where(w => In(w.A, w.B, w.C))) foreach (var c in Cells(Wall + Square, w.A, w.B, w.C)) c.Walls.Add(w);
             _decks = decks;
+            _terminals = [.. site.Terminals.Select(t => t.Outline.Outer).Where(r => r.Count >= 3 && Box(r, 0) is var b && b.X1 > x0 && b.X0 < x1 && b.Y1 > y0 && b.Y0 < y1)];
             Even = ParkGround.Of(area, Survey, Other);
 
             IEnumerable<(List<Bar> Bars, List<(SitePoint A, SitePoint B, SitePoint C, double Low)> Walls)> Cells(double round, params SitePoint[] p)
@@ -361,20 +392,20 @@ public static class OpenParkLeaves
         private bool Other(SitePoint p)
         {
             if (_decks.Any(d => d.OnDeck(p, 3))) return true;
-            if (_site.Terminals.Any(t => t.Outline.Outer.Count >= 3 && (SiteGeometry.InRing(t.Outline.Outer, p) || SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance < TerminalGround.Blend))) return true;
+            if (_terminals.Any(t => SiteGeometry.InRing(t, p) || SiteGeometry.NearestOnRing(t, p).Distance < TerminalGround.Blend)) return true;
             if (!_cells.TryGetValue(Cell(p), out var c)) return false;
             double up = Survey(p);
             return c.Bars.Any(b => b.Way && b.Low < up + Head && Math.Abs(b.Low - up) > Same && SiteGeometry.Project(p, b.A, b.B).At.DistanceTo(p) < b.Half);
         }
 
-        private CubeKey KeyAt(SitePoint p) { var g = _site.ToGeo(p); return LeafFrames.LeafAt(g.Lat, g.Lon); }
+        private static CubeKey KeyAt(AirportSite site, SitePoint p) { var g = site.ToGeo(p); return LeafFrames.LeafAt(g.Lat, g.Lon); }
 
         /// <summary>The ground over the airport's plane.</summary>
         public double Ground(double e, double n) => Even is { } even ? even.At(new(e, n)) : Survey(new(e, n));
 
         private double Survey(SitePoint p)
         {
-            var (key, e, n) = (KeyAt(p), p.X, p.Y);
+            var (key, e, n) = (KeyAt(_site, p), p.X, p.Y);
             if (!_held.TryGetValue(key, out var leaf) || leaf.Ground == null) return double.NaN;
             var (anchor, plane) = (key.Anchor, _site.Frame());
             var (x, _, z) = anchor.ToLocal(plane.ToEcef(e, 0, -n));
@@ -382,24 +413,48 @@ public static class OpenParkLeaves
             return float.IsNaN(up) ? double.NaN : plane.ToLocal(anchor.ToEcef(x, up, z)).Item2;
         }
 
+        // squares of the ground with nothing near them (1) or something (2): most of the asking ends there
+        private readonly Dictionary<(int, int), byte> _squares = new();
+        /// <summary>Half a square's diagonal, metres, and the widest bank to a street.</summary>
+        private const double Square = 1.42, Bank = 12;
+
         public bool Occupied(double e, double n)
         {
-            var p = new SitePoint(e, n);
-            double free = Ground(e, n) + Head;
-            _cells.TryGetValue(Cell(p), out var c);
-            return c.Bars?.Any(b => b.Low < free && SiteGeometry.Project(p, b.A, b.B).At.DistanceTo(p) < b.Half) == true
-                || c.Walls?.Any(w => w.Low < free && Touches(w.A, w.B, w.C, p)) == true
-                || _decks.Any(d => d.OnDeck(p, 1))
-                || _site.Terminals.Any(t => t.Outline.Outer.Count >= 3 && SiteGeometry.InRing(t.Outline.Outer, p));
+            var at = ((int)Math.Floor(e / 2), (int)Math.Floor(n / 2));
+            if (!_squares.TryGetValue(at, out byte was))
+                _squares[at] = was = Near(new(at.Item1 * 2 + 1, at.Item2 * 2 + 1), Square) ? (byte)2 : (byte)1;
+            return was == 2 && Near(new(e, n), 0);
         }
 
-        private static bool Touches(SitePoint a, SitePoint b, SitePoint c, SitePoint p)
+        /// <summary>Whether something stands within so much of a place; with <paramref name="round"/> 0, in its way.</summary>
+        private bool Near(SitePoint p, double round)
         {
-            if (p.X < Math.Min(a.X, Math.Min(b.X, c.X)) - Wall || p.X > Math.Max(a.X, Math.Max(b.X, c.X)) + Wall
-                || p.Y < Math.Min(a.Y, Math.Min(b.Y, c.Y)) - Wall || p.Y > Math.Max(a.Y, Math.Max(b.Y, c.Y)) + Wall) return false;
+            double up = Ground(p.X, p.Y);
+            if (double.IsNaN(up)) return true;
+            if (_cells.TryGetValue(Cell(p), out var c))
+            {
+                foreach (var b in c.Bars)
+                {
+                    if (round == 0 && !b.Way && b.Low >= up + Head) continue;
+                    // the ground goes down or up to a street at another height: no bay on its bank
+                    var (at, t) = SiteGeometry.Project(p, b.A, b.B);
+                    double other = b.Way ? Math.Abs(up - b.UpA - (b.UpB - b.UpA) * t) + round / 2 : 0, half = b.Half + round + (other > Banked ? Math.Min(Bank, other * 1.5) : 0);
+                    if (at.DistanceTo(p) < half) return true;
+                }
+                foreach (var w in c.Walls) if ((round > 0 || w.Low < up + Head) && Touches(w.A, w.B, w.C, p, Wall + round)) return true;
+            }
+            foreach (var d in _decks) if (d.OnDeck(p, 1 + (float)round)) return true;
+            foreach (var t in _terminals) if (SiteGeometry.InRing(t, p) || round > 0 && SiteGeometry.NearestOnRing(t, p).Distance < round) return true;
+            return false;
+        }
+
+        private static bool Touches(SitePoint a, SitePoint b, SitePoint c, SitePoint p, double wall)
+        {
+            if (p.X < Math.Min(a.X, Math.Min(b.X, c.X)) - wall || p.X > Math.Max(a.X, Math.Max(b.X, c.X)) + wall
+                || p.Y < Math.Min(a.Y, Math.Min(b.Y, c.Y)) - wall || p.Y > Math.Max(a.Y, Math.Max(b.Y, c.Y)) + wall) return false;
             double i = SiteGeometry.Cross(b - a, p - a), j = SiteGeometry.Cross(c - b, p - b), k = SiteGeometry.Cross(a - c, p - c);
             if (Math.Abs(SiteGeometry.Cross(b - a, c - a)) > 0.01 && (i >= 0 && j >= 0 && k >= 0 || i <= 0 && j <= 0 && k <= 0)) return true;
-            return new[] { (a, b), (b, c), (c, a) }.Any(s => SiteGeometry.Project(p, s.Item1, s.Item2).At.DistanceTo(p) < Wall);
+            return new[] { (a, b), (b, c), (c, a) }.Any(s => SiteGeometry.Project(p, s.Item1, s.Item2).At.DistanceTo(p) < wall);
         }
 
         /// <summary>The streets past it, each stretch by its point nearest to the middle: its rows run along the nearest.</summary>
