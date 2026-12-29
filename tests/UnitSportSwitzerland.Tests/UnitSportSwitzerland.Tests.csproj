@@ -57,7 +57,6 @@
     <Compile Include="..\..\src\Airports\Flights\*.cs" Exclude="..\..\src\Airports\Flights\AirportFlights.cs;..\..\src\Airports\Flights\FlightsNetProbe.cs" Link="Game\Flights\%(Filename)%(Extension)" />
     <!-- the airports' aircraft (#2637): types, airline colours, the shape worked out of a type's row -->
     <Compile Include="..\..\src\Airports\Fleet\*.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
-    <Compile Include="..\..\src\Avatar\Fleet\FleetNose.cs" Link="Game\Fleet\FleetNose.cs" />
     <Compile Include="..\..\src\Avatar\Fleet\FleetShape*.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Fleet\FleetCabin.Layout.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\A320Layout.cs" Link="Game\Fleet\%(Filename)%(Extension)" />

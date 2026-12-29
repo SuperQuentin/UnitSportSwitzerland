@@ -11,7 +11,7 @@ Same table, same nodes, same cabin as `world/airport-fleet`; another outside. Ca
 - **`FleetShape.Real.cs`**: the hull as a smooth oval at any station (`RealOut(z, turn)`, turn 0 the crown, positive to the left), its family's nose
   scaled by the width, and an aerofoil's section for wings and tail. Door holes and
   leaves are cut at the same shares of the height as the other builder's, so sills, stairs, bridges and the cabin agree (`FleetRealSkinTests`).
-- **`FleetNose.cs`**: one record a family (A320, 737, 767, 777, A350, A380, A220, E-jets, CRJ, Dash 8, Saab; the A330 and A340 take the A320's):
+- **`FleetShape.Nose.cs`**: one record a family (A320, 737, 767, 777, A350, A380, A220, E-jets, CRJ, Dash 8, Saab; the A330 and A340 take the A320's):
   crown and keel against the root of the distance behind the tip, the radome's joint, the flight deck's panes as corners. Measured on a photo
   square from the side, turned level, in shares of the hull's half height. The front pane's two leading corners lie beyond the outline: the pane
   goes round to the middle post. The width from above is not measured, it follows from the outline by the A320's proportions. A new type: its

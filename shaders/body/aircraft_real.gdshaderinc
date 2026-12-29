@@ -29,7 +29,7 @@ uniform vec2 door_y[MOST_DOORS];
 // the radome's joint behind the tip; the middle's height, half height; behind this no panes of the flight deck
 uniform vec4 nose = vec4(0.95, 3.8, 2.07, 3.0);
 // the flight deck's panes on one side, the front one first: four corners each against the clock, metres behind the tip and above the middle; the
-// corners' radius and the dark surround's width; a line that cuts a corner off the last (FleetNose.cs)
+// corners' radius and the dark surround's width; a line that cuts a corner off the last (FleetShape.Nose.cs)
 uniform int panes = 0;
 uniform vec2 deck_pane[12];
 uniform vec2 pane_look = vec2(0.045, 0.0);
