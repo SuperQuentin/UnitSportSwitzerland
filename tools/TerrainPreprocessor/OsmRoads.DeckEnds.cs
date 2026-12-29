@@ -21,6 +21,9 @@ public static partial class OsmRoads
     /// <summary>The ground beyond is the nearest point whose ground lies within this of the highest along that reach.</summary>
     public const double EndBeyondTop = 0.3;
 
+    /// <summary>The approach must leave the lower line's band within this many metres of the end (else it runs along the line).</summary>
+    public const double EndLeaveReach = 40;
+
     /// <summary>An end changes only when the ground beyond lies at least this much over the end's own (else it is only near a line).</summary>
     public const double EndMinRaise = 1.5;
 
@@ -28,7 +31,7 @@ public static partial class OsmRoads
     private static readonly ConcurrentDictionary<(long Deck, long Node), bool> EndLogged = new();
 
     /// <summary>
-    /// The open ends over a lower line: the ground each takes instead of its own, by its position (as the structure graph
+    /// The open ends over a lower line that passes under their bridge: the ground each takes instead of its own, by its position (as the structure graph
     /// carries it), and the raised windows of the approaches by their index in <paramref name="lines"/>.
     /// </summary>
     private static (Dictionary<(double Lat, double Lon), double> Ground, Dictionary<int, List<RoadExtractor.Notch>> Raised) DeckEnds<TTile>(
@@ -59,14 +62,15 @@ public static partial class OsmRoads
                 double lat = deck.P.Lat[i], lon = deck.P.Lon[i];
                 if (!IsOpenEnd(deck.P.Ends[end], lat, lon)) continue;
                 double ex = deck.X[i], ey = deck.Y[i];
-                // the lower line it lies over: a lower layer, none of the bridge's nodes, within its band
+                // the lower line it lies over: a lower layer, none of the bridge's nodes, passing under the bridge, within its band
                 int under = -1; double band = 0;
                 foreach (int k in lower)
                 {
                     var l = lines[k];
                     if (l.P.Attr.Layer >= deck.P.Attr.Layer || Touches(l.P, deck.P)) continue;
                     double b = l.P.Width * 0.5 + EndOverMargin;
-                    if (Distance(l, ex, ey) < b) { under = k; band = b; break; }
+                    if (Distance(l, ex, ey) >= b || Crossing(l, deck) is null) continue;   // beside the bridge, not under it
+                    under = k; band = b; break;
                 }
                 if (under < 0 || space.Ground.Sample(ex, ey) is not { } own) continue;
                 long node = end == 0 ? deck.P.Refs[0] : deck.P.Refs[^1];
@@ -78,6 +82,7 @@ public static partial class OsmRoads
                     bool atStart = app.P.Refs[0] == node;
                     if (Beyond(app, atStart, lines[under], band, space) is not { } beyond) continue;
                     var (m, g) = beyond;
+                    double outM = atStart ? m : app.Along[^1] - m;
                     if (g - own < EndMinRaise) break;
                     ground[(lat, lon)] = g;
                     double from = atStart ? 0 : m, to = atStart ? m : app.Along[^1];
@@ -85,7 +90,7 @@ public static partial class OsmRoads
                     list.Add(new RoadExtractor.Notch(from, to, g, g, Raise: true));
                     if (EndLogged.TryAdd((deck.P.Id, node), true))
                         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                            $"  deck end: {deck.P.Uuid} ({deck.P.Cls}) at {lat:F5},{lon:F5} over {lines[under].P.Uuid} ({lines[under].P.Cls}): ground there {own:F2}, beyond {g:F2} ({m:F0} m along {app.P.Uuid}): end raised {g - own:F2} m"));
+                            $"  deck end: {deck.P.Uuid} ({deck.P.Cls}) at {lat:F5},{lon:F5} over {lines[under].P.Uuid} ({lines[under].P.Cls}): ground there {own:F2}, beyond {g:F2} ({outM:F0} m out along {app.P.Uuid}): end raised {g - own:F2} m"));
                     break;
                 }
             }
@@ -102,7 +107,8 @@ public static partial class OsmRoads
     }
 
     /// <summary>
-    /// Along the approach from the bridge's end, the first point outside the lower line's band, then on to
+    /// Along the approach from the bridge's end, the first point outside the lower line's band (within
+    /// <see cref="EndLeaveReach"/>), then on to
     /// <see cref="EndBeyondReach"/> more every 2 m: the nearest point whose ground lies within <see cref="EndBeyondTop"/> of the
     /// highest, as metres along the approach and its ground. Null where the approach never leaves the band, or has no ground.
     /// </summary>
@@ -111,12 +117,13 @@ public static partial class OsmRoads
     {
         double len = app.Along[^1];
         double d = 0;
-        for (; d <= len; d += 1)
+        double reach = Math.Min(len, EndLeaveReach);
+        for (; d <= reach; d += 1)
         {
             var (x, y) = At(app, atStart ? d : len - d);
             if (Distance(under, x, y) >= band) break;
         }
-        if (d > len) return null;
+        if (d > reach) return null;
         var samples = new List<(double M, double G)>();
         for (double e = d; e <= Math.Min(len, d + EndBeyondReach); e += 2)
         {
@@ -177,6 +184,11 @@ public static partial class OsmRoads
         var wide = Way(roads, 5, T("highway", "primary", "bridge", "yes", "layer", "1"), (20, -20, -60), (21, 20, -60));
         Way(roads, 6, T("highway", "primary"), (22, -200, -60), (20, -20, -60));
         var wideEast = Way(roads, 7, T("highway", "primary"), (21, 20, -60), (23, 200, -60));
+        // a road in its own cutting at E = 135, beside the end of a bridge over nothing (100 to 130 m), not under it
+        Way(roads, 8, T("highway", "residential"), (30, 135, -150), (31, 135, -100));
+        var beside = Way(roads, 9, T("highway", "primary", "bridge", "yes", "layer", "1"), (32, 100, -120), (33, 130, -120));
+        Way(roads, 10, T("highway", "primary"), (34, 60, -120), (32, 100, -120));
+        var besideEast = Way(roads, 11, T("highway", "primary"), (33, 130, -120), (35, 200, -120));
         var (lat0, lon0) = plane.ToLatLon(-250, -250);
         var (lat1, lon1) = plane.ToLatLon(250, 250);
         var region = new Region
@@ -196,13 +208,16 @@ public static partial class OsmRoads
         var far = byUuid[wide.Uuid].Line;
         Expect(Math.Abs(far.Z[0] - (240 + EndLift)) < 0.01 && Math.Abs(far.Z[^1] - (240 + EndLift)) < 0.01 && byUuid[wideEast.Uuid].Notches == null,
             $"a bridge whose ends lie clear of the line is as it was ({far.Z[0]:F2} to {far.Z[^1]:F2})");
+        var side = byUuid[beside.Uuid].Line;
+        Expect(Math.Abs(side.Z[^1] - (232 + EndLift)) < 0.01 && byUuid[besideEast.Uuid].Notches == null,
+            $"an end beside a line that does not pass under its bridge is as it was ({side.Z[^1]:F2})");
         return fails;
     }
 
-    /// <summary>The check's ground: 240 m, and a cutting 8 m deep 7 m either side of the railway at E = 0.</summary>
+    /// <summary>The check's ground: 240 m, and cuttings 8 m deep 7 m either side of the railway at E = 0 and of the road at E = 135, S of N = -100.</summary>
     private sealed class CutGround : IGround
     {
-        public double? Sample(double x, double y) => Math.Abs(x) < 7 ? 232 : 240;
+        public double? Sample(double x, double y) => Math.Abs(x) < 7 || (Math.Abs(x - 135) < 7 && y < -100) ? 232 : 240;
     }
 
     /// <summary>The check's plane: the made-up ways' own metres, looked up by their points' latitude and longitude.</summary>
