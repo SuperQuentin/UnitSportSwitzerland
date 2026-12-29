@@ -105,6 +105,8 @@ public static class InfoLayout
     private static readonly Color Case = InfoMesh.Srgb(0.34f, 0.35f, 0.37f);
     private static readonly Color Rod = InfoMesh.Srgb(0.45f, 0.46f, 0.48f);
     private const float Letters = 0.29f, Pad = 0.09f, Thick = 0.05f;
+    /// <summary>The frame round a back without words, m.</summary>
+    private const float Frame = 0.025f;
 
     /// <summary>A line's words: the place's own, those in English, the minutes.</summary>
     private static (string First, string Second, string Minutes) Words(WayRow r, StreetLanguage[] lang)
@@ -171,7 +173,7 @@ public static class InfoLayout
         var right = new Vector3(s.Faces.Y, 0, -s.Faces.X);
         var outward = new Vector3(s.Faces.X, 0, s.Faces.Y);
         var f = new InfoMesh.Face(new Vector3(at0.X, y0, at0.Y) - right * (w / 2) + outward * Thick, right, Vector3.Up);
-        m.Box(f, w, tall, behind == null ? Thick * 2 : Thick, look.Panel, Case);
+        m.Box(f, w, tall, behind == null ? Thick * 2 : Thick, look.Panel, Case, behind == null ? look.Panel : null, Frame);
         if (behind == null || s.Id < behind.Id) Rods(m, f, w, tall, floor + s.Clear);
         for (int i = 0; i < rows; i++)
         {
@@ -223,10 +225,12 @@ public static class InfoLayout
         (second, float k, float words, float w) = Size(first, second, room, mark);
         var right = new Vector3(faces.Y, 0, -faces.X);
         var f = new InfoMesh.Face(new Vector3(at.X, y, at.Y) - right * (w / 2) + new Vector3(faces.X, 0, faces.Y) * Thick, right, Vector3.Up);
-        m.Box(f, w, h, Thick * 2, mark ? look.Mark : look.Panel, Case);
+        m.Box(f, w, h, Thick * 2, mark ? look.Mark : look.Panel, Case, mark ? look.Mark : look.Panel, mark ? 0 : Frame);
         Rods(m, f, w, h, ceiling);
         float size = Letters * k, x = (w - words) / 2 + Pad * k;
         m.Text(f, x, (h - size) / 2, first, size, mark ? look.MarkWords : look.Words);
+        // a gate's number is as true from behind; any other word, and every arrow, would send one the wrong way there (#3375)
+        if (mark) m.Text(InfoMesh.Back(f, w, Thick * 2), x, (h - size) / 2, first, size, look.MarkWords);
         if (second.Length > 0) m.Text(f, x + InfoMesh.Width(first, size) + 0.12f * k, (h - size) / 2 + size * 0.05f, second, size * 0.8f, look.Second);
     }
 
