@@ -13,7 +13,7 @@
 - **What a surface is made of** is the vertex colour's alpha, `(130 + 4 n) / 255` (stone, carpet, paint, ceiling, metal, ...: the shader's list).
   Every reader treats an alpha of 0.5 and more alike, so PS1 and Cartoon do not see it. Multiplying a `Color` by a number changes its alpha too:
   keep it with `with { A = c.A }`. Where no number is given the shader goes by which way the face looks and its colour.
-- **People and bags** (`Airports/Building/HallLight`): two lights without shadows that reach only visual layer `1 << 9`, on while a terminal is within
+- **People and bags** (`Airports/Building/HallLight`): two lights without shadows, and at night two more from low (the sky's fill is gone and faces went black), that reach only visual layer `1 << 9`, on while a terminal is within
   250 m of the eye, in the realistic styles only. Without them a figure had the night's light in a bright hall. The crowd is always on that layer,
   a player while `AirportTerminals.Inside`. Something new that stands in a hall and uses the world's materials needs the layer too.
 - **From photos**: the ceiling is darker than the floor (medians 45-90 of 255 against 145-170), slatted in Geneva; stone is satin, its reflections
