@@ -135,6 +135,17 @@ public readonly record struct GlobalPos
         return (lx, h, lz);
     }
 
+    /// <summary>
+    /// An LV95 place in a tile's own frame (x east, z south): an LV95 tile's own arithmetic, a leaf's stand-in through the Earth
+    /// (#3269). <see cref="TileId.Local"/> alone puts a real place hundreds of kilometres off a stand-in.
+    /// </summary>
+    public static (double X, double Z) Lv95In(TileId tile, double e, double n)
+    {
+        if (!Terrain.Leaves.LeafStandIn.IsStandIn(tile)) return tile.Local(e, n);
+        var (x, _, z) = FromLv95(e, n, 0).InTile(tile);
+        return (x, z);
+    }
+
     /// <summary>This place as a tile's E/N names and its height in the tile (<see cref="OfTileEn"/>'s inverse).</summary>
     public (double E, double N, double H) InTileEn(TileId tile)
     {
