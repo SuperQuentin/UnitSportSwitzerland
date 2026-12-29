@@ -446,7 +446,10 @@ public sealed class CrowdPlaces
 
     private readonly List<(int Level, Vector2 At)> _taken = [];
 
-    /// <summary>On over the free floor, straight as long as it goes, else turned the least it takes, never into another line.</summary>
+    /// <summary>
+    /// On over the free floor, straight as long as it goes, else turned the least it takes, never into another line; along a wall so near that it
+    /// is touched only where there is no other way.
+    /// </summary>
     private void Extend(CrowdLine line, List<Vector2> at, Vector2 back)
     {
         ReadOnlySpan<(float C, float S)> turns = [(1, 0), (0.7071068f, 0.7071068f), (0.7071068f, -0.7071068f), (0, 1), (0, -1)];
@@ -456,10 +459,12 @@ public sealed class CrowdPlaces
         {
             var last = at[^1];
             bool found = false;
-            foreach (var (c, s) in turns)
+            for (int turn = 0; turn < 2 * turns.Length; turn++)
             {
+                var (c, s) = turns[turn % turns.Length];
                 var d = new Vector2(back.X * c - back.Y * s, back.X * s + back.Y * c);
                 var p = last + d * Pitch;
+                if (turn < turns.Length && Walk.ByWall(line.Level, p)) continue;
                 if (at.Count > line.Taped && !Walk.Clear(line.Level, last, p) || !Walk.Free(line.Level, p) || Crowded(p, own)) continue;
                 for (int i = 0; i < at.Count - 1; i++) if (at[i].DistanceTo(p) < Pitch * 0.95f) goto next;
                 (back, found) = (d, true);

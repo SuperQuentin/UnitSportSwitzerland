@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Airports.Info;
+using UnitSport.Airports.People;
 using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format.Airports;
 using Xunit;
@@ -255,7 +256,7 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
 
     /// <summary>
     /// The way of who lands (#3177) shows nobody up to the gates: no name of what lies above at the foot of its stairs but "no entry", no arrow to a gate.
-    /// And it is a way, no lounge: a single row of seats now and then, its back to a wall.
+    /// And it is a way, no lounge: a single row of seats now and then, its back to a wall. Who queues in it (for its passport control) stands in no wall.
     /// </summary>
     [Theory]
     [InlineData("LSZH")] [InlineData("LSGG")] [InlineData("CYXU")]
@@ -274,6 +275,14 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
             var ways = new WayPlan(plan);
             if (feet.Count > 0) Assert.Contains(NameSigns.Of(ways), n => n.Ref == TerminalPlan.NoEntry && Lands(n.Level, n.At));
             Assert.DoesNotContain(ways.Signs, s => Lands(s.Level, s.At) && s.Rows.Exists(r => r.Kind == WayKind.Gate));
+            var places = new CrowdPlaces(plan);
+            foreach (var line in places.Lines)
+            {
+                var beyond = line.Slots.Skip(line.Taped).Where(s => Lands(s.Level, s.At)).ToList();
+                int touch = beyond.Count(s => places.Walk.ByWall(s.Level, s.At));
+                if (beyond.Count > 0) output.WriteLine($"{id} line {line.Id}: {line.Slots.Length} places, {beyond.Count} in the corridor, {touch} by a wall");
+                Assert.True(touch == 0, $"{id}: {touch} of line {line.Id} stand in a wall");
+            }
             foreach (var z in plan.Zones.Where(z => z.Kind == ZoneKind.WayOut))
             {
                 var seats = plan.Of(AnchorKind.Seat).Where(a => a.Zone == z.Id).ToList();
