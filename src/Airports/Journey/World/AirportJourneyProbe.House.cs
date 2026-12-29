@@ -52,7 +52,7 @@ public partial class AirportJourneyProbe
         await Seconds(8);   // (the floors, the cars)
         Me.DebugLaunch(World(start, 0.8f), Vector3.Zero);
         await Until(() => Me.IsOnFloor(), 20);
-        var hit = Under(World(new(h.At(h.RampU - 3, h.RampV + 3), h.Up(h.Floors - 1)), 1));
+        var hit = Under(World(new On(h.At(h.RampU - 3, h.RampV + 3), h.Up(h.Floors - 1)), 1));
         Expect(hit is { } y && Math.Abs(y - World(new On(h.At(h.RampU - 3, h.RampV + 3), h.Up(h.Floors - 1))).Y) < 0.3, "its top floor is there to stand on");
         Face(World(new On(h.Door, h.Base)));
         bool rides = Me.SetRide((RideKind)CarCatalog.First) && await Until(() => Me.Vehicle is Car, 5);

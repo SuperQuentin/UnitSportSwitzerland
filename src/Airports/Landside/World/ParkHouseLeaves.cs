@@ -133,7 +133,7 @@ public static class ParkHouseLeaves
 
             // the flat lot that was there, and what stands in the way
             bool In(float x, float y, float z) => On(x, y, z) is var p && (SiteGeometry.InRing(park.Area.Outer, p) || Drive(house, p, 0.3));
-            bool Over(float[] v, int each) => v.Length >= each && In(v[0], v[1], v[2]) && In(v[^each], v[^each + 1], v[^each + 2]);
+            bool Over(float[] v, int each) => v.Length >= each && In(v[0], v[1], v[2]) && In(v[^each], v[v.Length - each + 1], v[v.Length - each + 2]);
             to.Parking.RemoveAll(b => In(b.X, b.Y, b.Z));
             to.Paint.RemoveAll(m => Over(m.Vertices, 3));
             to.AreaProps.RemoveAll(a => a.Type is AreaPropType.ParkingPad or AreaPropType.ParkingIsland && Over(a.Vertices, 3));
