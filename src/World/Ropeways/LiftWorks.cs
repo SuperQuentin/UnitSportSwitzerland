@@ -258,8 +258,8 @@ public partial class LiftWorks : Node3D, IOriginContainer
         var first = origin.ToWorld(line.E[0], line.N[0], line.Alt[0]);
         var mesh = CableMesh(line, (s, side) =>
         {
-            var (e, n, alt, de, dn) = line.At(s);
-            return origin.ToWorld(e - dn * side, n + de * side, alt) - first;
+            var (e, n, _, de, dn) = line.At(s);
+            return origin.ToWorld(e - dn * side, n + de * side, line.Rail(s)) - first;   // where the grips run
         });
         return new MeshInstance3D { Name = $"Cable_{line.Key}", Mesh = mesh, MaterialOverride = _rope, Position = first, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
@@ -295,7 +295,10 @@ public partial class LiftWorks : Node3D, IOriginContainer
             int n = Math.Clamp((int)MathF.Ceiling((b - a) / 12), 1, 24);
             for (int k = 0; k < n; k++) stops.Add(Mathf.Lerp(a, b, k / (float)n));
         }
+        // finer where the way bends out of a station
+        for (float s = 2; s < 30 && s < line.Length / 2; s += 2) stops.AddRange([s, line.Length - s]);
         stops.Add(line.Length);
+        stops.Sort();
         List<Vector3> Way(float side, float down) => stops.ConvertAll(s => at(s, side) - new Vector3(0, down, 0));
         if (line.Shuttle)
             foreach (float side in new[] { 0f, line.Side })

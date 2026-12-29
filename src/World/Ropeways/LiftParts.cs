@@ -4,9 +4,6 @@ using Godot;
 
 namespace UnitSport.World.Ropeways;
 
-/// <summary>What a lift's part is made of (#3383): every vertex carries it (CUSTOM0.x), for the Realistic styles' shader. <b>Append-only</b>.</summary>
-public enum LiftSurface : byte { None, Galvanised, Painted, Concrete, Timber, Glass, Rubber, Belt, Lamp, Grating }
-
 public enum LiftShape : byte
 {
     Box,
