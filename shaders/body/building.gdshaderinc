@@ -173,7 +173,8 @@ vec2 nw_salt() {
     return vec2(seed * 61.7, seed * 13.1);
 }
 
-// the share of this window's kind lit at full night; cell = (column along the wall, storey; 0 the ground floor)
+// the share of this window's kind lit at full night; cell = (column along the wall, under 0 the mean over the columns; storey,
+// 0 the ground floor)
 float night_share(vec2 cell) {
     float code = nw_code();
     if (code < 0.5) return 0.65;
@@ -193,7 +194,10 @@ float night_share(vec2 cell) {
     // offices: the lobby, a cleaners' floor in five from half past six to nine, a stairwell's column in fourteen all night
     if (ground) s = max(s, 0.25 + 0.20 * (1.0 - smoothstep(21.5, 22.5, t)));
     if (hash(vec2(cell.y, seed * 71.0)) < 0.2) s = mix(s, 0.9, smoothstep(18.5, 19.0, t) * (1.0 - smoothstep(21.0, 21.5, t)));
-    if (hash(vec2(cell.x, seed * 53.0 + 1.7)) < 0.07) s = 0.95;
+    // (cell.x under 0: a far facade's mean over its columns, ont_tower_far: the stairwells at their share, never one column's
+    // draw for the whole wall, which lit a far office block all night)
+    if (cell.x < 0.0) s = mix(s, 0.95, 0.07);
+    else if (hash(vec2(cell.x, seed * 53.0 + 1.7)) < 0.07) s = 0.95;
     return s;
 }
 
@@ -210,8 +214,10 @@ vec3 night_tone(vec2 cell) {
     bool home = use < 1.5 || use > 2.5 && use < 3.5 && cell.y >= 1.0 && seed < 0.5;
     if (use > 2.5 && use < 3.5 && cell.y < 1.0) return vec3(1.0);
     vec3 lit = max(window_lit, vec3(0.05));
-    if (!home) return vec3(0.88, 0.91, 0.94) / lit;
     vec2 c = cell + nw_salt();
+    // offices, works, public: a neutral white near 4000 K, about two thirds as bright as a home's window (luminance 0.54 against
+    // 0.83), each pane a little brighter or dimmer than the next
+    if (!home) return vec3(0.62, 0.53, 0.43) * (0.88 + 0.24 * hash(c + 6.7)) / lit;
     float r = hash(c + 5.1);
     if (r < 0.06) return vec3(0.42, 0.56, 0.95) * 0.75 / lit;
     if (r < 0.30) return vec3(0.93, 0.88, 0.74) / lit;
@@ -1350,7 +1356,7 @@ vec3 ont_tower_far(int s, vec3 col, vec2 f, float sh, float count, float detail,
         // the white slab edges are the rest of the storey
         col = vec3(0.88, 0.89, 0.88);
     }
-    float lit_share = clamp(1.0 - (night_lit_from(vec2(0.5, max(floor(f.y), 1.0))) - busy * 0.45), 0.0, 1.0);
+    float lit_share = clamp(1.0 - (night_lit_from(vec2(-1.0, max(floor(f.y), 1.0))) - busy * 0.45), 0.0, 1.0);
     glass = cov;
     glow = window_lit * lit_share * cov;
     return mix(col, mix(g, window_lit, lit_share * world_night * world_lamps), cov);
