@@ -150,8 +150,27 @@ A step past the deck's edge it rises again as a 45 degree bank; with no lower st
 
 **`RoadSegment.Slab` is in no file.** Copy a leaf's roads with `LeafRoads.Copy`, never `Decode(Encode(x))`: that lost the mark and the drawn deck had bridge parapets along every street.
 
+**Without a roof (#3240)**: a mapped deck (`man_made=bridge`) that carries more than half of an upper kerb (one with a street's height, `SiteKerb.Up`) before a terminal is a forecourt too,
+`SiteForecourt.Open`: the same deck, columns and parapets, nothing above. No solid of the survey gives way, and each leaf has the faces that lie in it. An upper street that passes 3.5 m under
+another on the deck counts as a lower one. A house in it (`Houses` with `Up` NaN) stays the survey's; the deck goes round it. Zurich has one (way/1039284704, 9,100 m2 before terminals A and B;
+where it runs through terminal A's own outline the streets stay bridges). No deck in the map, as at B15: nothing is built.
+
+**What lies on a deck**: where a street mapped on the ground lies on the deck within 1.2 m of its height (a ramp that comes up to it), that part is one of the deck's (`Settle`), else the lower level
+seems to lie there and the ground is not lowered: Geneva's grey mound. The ground under a deck is paved and has no trees, and so is green left within 6 m of both the deck and a street below. A ramp on an upper layer beside or under the deck is a bridge.
+Beside a deck, ground thinner than 8 m that stands more than 0.3 m out of what lies round it is what the survey had of the deck's edge, and goes (`ForecourtShape.Opened`; a street's own dam stays): the
+2.4 m spike at Geneva's corner. **Under a deck one walks**: a building that is all `Lining` blocks a way on foot only where it hangs lower than 1.8 m, its columns as walls (`LandsideReader`); before that
+Zurich's deck closed 17 of 19 ways.
+A wide junction on an upper layer is a deck for `KerbRoads` too: Geneva's ramp ends at the rim of one, 14 m from any bridge's line, and came down under the deck.
+
 **Car parks**: one with at least 25 % of its area on or under the forecourt has its bays from `ParkingPlanner`, on the deck where its `layer` is above 0 (`SiteCarPark.Layer`), else below. Columns
 and posts stand in no aisle; a bay with one in it is left out.
+
+**Open car parks** (#3266, `OpenParks`, `OpenParkLeaves`): every mapped car park of one floor on the ground (layer 0, not underground) with bays on less than half of it gets rows from
+`ParkingPlanner`, unless the forecourt's rule above took it. `AirportSites` plans them once as the region is read, between its streets (not one 3 m over the ground), fences, posts, trees,
+houses, the bays already there with their aisles, decks and the holes the map cuts out, square to the street past it or to its own shape, whichever holds more bays. The site keeps rows, not bays (`SiteParkLot`), so a
+client has its server's. Bays and lines take their heights from the leaf's own ground as each leaf is read, so a long row follows a slope (`Options.RowTolerance`), and the ground
+of the car park is `ParkingPaved`. No planters, booms or signs are made. They are there while any of the airport's terminals
+stands: `TerminalGround.Leaves` has the first to come and the last to go read the leaves of all its car parks again, however far (a leaf read before that stayed bare).
 
 Found (Dec 2026): Geneva one (a deck of 19,400 m2, 80 posts, 337 columns), Zurich one mapped roof by the car parks (65 posts, no deck), London, Ontario one canopy of 4 posts. No car park house, hotel or
 office of the three is one.

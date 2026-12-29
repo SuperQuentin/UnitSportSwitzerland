@@ -44,6 +44,55 @@ public class PassengerTests
         Assert.Equal(PassengerAnswer.NoFlight, PassengerRules.Offered(Of(way: FlightDirection.Arrival), Before(60), A320));
     }
 
+    /// <summary>What one cannot have is on the list among the next few only, and never in the place of what one can (#3231).</summary>
+    [Fact]
+    public void TheListGoesOnToFlightsOneCanHave()
+    {
+        var board = new List<Flight>();
+        for (int i = 0; i < 40; i++) board.Add(Of($"F{i}", stand: i % 2 == 0 ? null : "2"));
+        var offers = PassengerRules.Choose(board, Before(100), 12, _ => A320);
+        Assert.Equal(12, offers.Count);
+        Assert.Equal(PassengerRules.Near / 2, offers.Count(o => o.Refused != PassengerAnswer.Ok));
+        Assert.All(offers.Skip(PassengerRules.Near), o => Assert.Equal(PassengerAnswer.Ok, o.Refused));
+        Assert.Equal(offers.Select(o => board.IndexOf(o.Flight)).Order(), offers.Select(o => board.IndexOf(o.Flight)));
+    }
+
+    [Fact]
+    public void AnotherTimeAndAnotherGateAreToldOnce()
+    {
+        var f = Of();
+        var late = f with { Blocks = Leaves.AddMinutes(35) };
+        var news = new PassengerNews();
+        Assert.Null(news.Look(f, "A2", Before(200)));
+        // (a gate no board shows yet is no news, nor the first one)
+        Assert.Null(news.Look(f, "A3", Before(190)));
+        Assert.Null(news.Look(f, "A2", Before(70)));
+        Assert.Equal("LX 1013 now leaves at 16:35, not 16:00.", news.Look(late, "A2", Leaves));
+        Assert.Null(news.Look(late, "A2", Leaves));
+        Assert.Equal("LX 1013 now leaves from gate B4, not A2.", news.Look(late, "B4", Leaves));
+        Assert.Null(news.Look(late, null, Leaves));
+        Assert.Null(news.Look(late, "B4", Leaves));
+        // both at once, and back
+        Assert.Equal("LX 1013 leaves on time after all, at 16:00, and from gate A2, not B4.", news.Look(f, "A2", Before(5)));
+        // another ticket begins anew; a cancelled flight is told elsewhere
+        Assert.Null(news.Look(late with { Id = "F2" }, "C1", Leaves));
+        Assert.Null(news.Look(late with { Id = "F2", Cancelled = true }, "C2", Leaves));
+        Assert.Null(news.Look(null, null, Leaves));
+    }
+
+    [Fact]
+    public void APrintedPassSaysWhatCountsNow()
+    {
+        const string pass = "LX 1013|Düsseldorf|16:00|A2|12A";
+        Assert.Equal("LX 1013 to Düsseldorf, 16:00, gate A2, seat 12A.", PassengerNews.ReadPass(pass, Of(), "A2", Before(60)));
+        Assert.Equal("LX 1013 to Düsseldorf, 16:00 (now 16:35), gate A2 (now B4), seat 12A.", PassengerNews.ReadPass(pass, Of() with { Blocks = Leaves.AddMinutes(35) }, "B4", Leaves));
+        Assert.Equal("LX 1013 to Düsseldorf, 16:00, gate B4, seat 12A.", PassengerNews.ReadPass("LX 1013|Düsseldorf|16:00| |12A", Of(), "B4", Before(60)));
+        // an old pass, of another flight or without a journey, stays as printed
+        Assert.Equal("LX 1013 to Düsseldorf, 16:00, gate A2, seat 12A.", PassengerNews.ReadPass(pass, Of() with { Number = "LX 7" }, "B4", Before(60)));
+        Assert.Equal("LX 1013 to Düsseldorf, 16:00, gate A2, seat 12A.", PassengerNews.ReadPass(pass, null, null, Before(60)));
+        Assert.Equal("Too crumpled to read.", PassengerNews.ReadPass("x", null, null, Before(60)));
+    }
+
     [Fact]
     public void TheWholeWayFromTheTicketToTheSeat()
     {
@@ -237,7 +286,7 @@ public class PassengerTests
         var had = CounterService.None;
         foreach (var a in plan.Anchors)
         {
-            if (PassengerRules.ServiceOf(plan, a) is var s && s is CounterService.None or CounterService.Gate) continue;
+            if (PassengerRules.ServiceOf(plan, a) is var s && s is CounterService.None or CounterService.Gate or CounterService.Info) continue;
             var at = a.Frame.Out(new Vector2(0, a.D / 2 + 0.5f));
             if (from.To(a.Level, at) == float.MaxValue || PassengerRules.PlaceIn(plan, a.Level, at) != PassengerPlace.Landside) continue;
             Assert.NotNull(PassengerRules.CounterAt(plan, a.Level, at));

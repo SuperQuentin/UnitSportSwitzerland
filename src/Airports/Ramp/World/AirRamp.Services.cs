@@ -110,7 +110,7 @@ public partial class AirRamp
             if (a.Making == null)
             {
                 var (site, wail, lon) = (p.Site, a.Wail, p.Field.Wire.Lon);
-                var rows = pool.Places.Select(v => v.Box).ToList();
+                var rows = pool.Boxes.ToList();
                 var kept = p.BusKept;
                 a.Making = Aside(() =>
                 {

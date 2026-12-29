@@ -3,56 +3,9 @@ using UnitSport.Airports.Fleet;
 
 namespace UnitSport.Avatar.Fleet;
 
-/// <summary>
-/// The cabin of a type one can walk into (#2637), laid out from its row: the flight deck's wall ahead of the first door, a galley and a
-/// lavatory by it, the seat rows, the same at the back. The model and the deck one walks on both take it from here.
-/// AUTHORED frame (<see cref="FleetShape"/>). The flight deck is shut: these are the airport's aircraft, nobody flies them.
-/// </summary>
-public sealed class FleetCabin
+/// <summary>The cabin to walk on: its deck, its seats, its crew.</summary>
+public sealed partial class FleetCabin
 {
-    public readonly FleetShape K;
-    public readonly float Floor, Ceiling, Front, Rear, Inner;
-    public readonly float FirstRow, AisleHalf = 0.25f;
-    public readonly int Rows;
-    public const float Pitch = 0.787f, SeatWidth = 0.44f, SeatStep = 0.46f, SeatHeight = 0.45f, BackHeight = 1.15f;
-    /// <summary>Seats across, authored x, from the left window to the right one.</summary>
-    public readonly float[] SeatX;
-    /// <summary>The blocks beside the doors, forward and aft: from, to (stations), what of the aisle side they leave free.</summary>
-    public readonly (float From, float To, int Side)[] Blocks;
-    public const float BlockIn = 0.5f;
-
-    private FleetCabin(FleetShape k)
-    {
-        K = k;
-        var t = k.T;
-        Floor = t.Sill;
-        (Ceiling, Front, Rear) = k.Cabin;
-        float half = t.DoorWidth / 2, firstEnd = 0f, last = 0f, lastFront = float.MaxValue;
-        foreach (var d in t.Doors)
-        {
-            bool aft = d.FromNose > t.Length / 2;
-            if (!aft) firstEnd = Mathf.Max(firstEnd, d.FromNose + half);
-            else (lastFront, last) = (Mathf.Min(lastFront, d.FromNose - half), Mathf.Max(last, d.FromNose + half));
-        }
-        Inner = k.InnerX(0f, Floor + 1f) - 0.02f;
-        FirstRow = k.Z(firstEnd + 1.25f);
-        float end = k.Z(lastFront - 1.0f);
-        Rows = Mathf.FloorToInt((FirstRow - end) / Pitch);
-        var (l, r) = t.Abreast;
-        SeatX = new float[l + r];
-        for (int i = 0; i < l; i++) SeatX[i] = AisleHalf + SeatStep / 2 + (l - 1 - i) * SeatStep;
-        for (int i = 0; i < r; i++) SeatX[l + i] = -(AisleHalf + SeatStep / 2 + i * SeatStep);
-        float f0 = k.Z(firstEnd + 0.95f), f1 = k.Z(firstEnd + 0.1f), a0 = k.Z(lastFront - 0.1f), a1 = k.Z(lastFront - 0.75f);
-        Blocks = [(f0, f1, 1), (f0, f1, -1), (a0, a1, 1), (a0, a1, -1), (Rear + 0.05f, k.Z(last + 0.15f), 1), (Rear + 0.05f, k.Z(last + 0.15f), -1)];
-    }
-
-    /// <summary>Front of a row's cushions.</summary>
-    public float RowZ(int row) => FirstRow - row * Pitch;
-
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, FleetCabin> Made = new();
-    /// <summary>Main thread only.</summary>
-    public static FleetCabin Of(AircraftType t) => Made.TryGetValue(t.Code, out var c) ? c : Made[t.Code] = new FleetCabin(FleetShape.Of(t));
-
     // ---- to walk on ---------------------------------------------------------------------------------------
 
     private const float Wall = 0.1f;
@@ -65,7 +18,7 @@ public sealed class FleetCabin
     public SeatAnchor[] Seats => _seats ??= BuildSeats();
 
     /// <summary>Where one stands for a seat: the aisle beside its row.</summary>
-    public Vector3? StandSpot(int i) => i < 0 || i >= Seats.Length ? null : new Vector3(0f, Floor + 0.05f, i < 2 ? -(Front - 0.5f) : Seats[i].Hip.Z);
+    public Vector3? StandSpot(int i) => i < 0 || i >= Seats.Length ? null : new Vector3(i < 2 ? 0f : -AisleX, Floor + 0.05f, i < 2 ? -(Front - 0.5f) : Seats[i].Hip.Z);
 
     private SeatAnchor[] BuildSeats()
     {
@@ -141,17 +94,14 @@ public sealed class FleetCabin
             float z = RowZ(row);
             foreach (int side in new[] { 1, -1 })
             {
-                float x1 = (side > 0 ? SeatX[0] : -SeatX[^1]) + SeatWidth / 2;
-                dk.Box(new Vector3(side * (AisleHalf + x1) / 2, Floor + BackHeight / 2, z - 0.3f), new Vector3(x1 - AisleHalf, BackHeight, 0.55f));
+                float x0 = AisleX + side * AisleHalf, x1 = (side > 0 ? SeatX[0] : SeatX[^1]) + side * SeatWidth / 2;
+                dk.Box(new Vector3((x0 + x1) / 2, Floor + BackHeight / 2, z - 0.3f), new Vector3(Mathf.Abs(x1 - x0), BackHeight, 0.55f));
             }
-            if (row % 2 == 0) { dk.Hold(0.3f, -(z - 0.5f)); dk.Hold(-0.3f, -(z - 0.5f)); }
+            if (row % 2 == 0) { dk.Hold(AisleX + 0.3f, -(z - 0.5f)); dk.Hold(AisleX - 0.3f, -(z - 0.5f)); }
         }
         foreach (var (from, to, side) in Blocks) Along(to, from, Floor, Ceiling, Inner - BlockIn, side * (Inner + BlockIn) / 2);
         return dk.Build(0, new Aabb(new Vector3(-Inner, Floor - 0.3f, Rear), new Vector3(Inner * 2, Ceiling - Floor + 0.3f, Front - Rear)));
     }
-
-    /// <summary>Where the bins begin, from the middle: over the seats, clear of a standing head in the aisle.</summary>
-    public float BinIn => Mathf.Max(0.62f, Inner - 0.9f);
 }
 
 public sealed partial class FleetMeshBuilder
