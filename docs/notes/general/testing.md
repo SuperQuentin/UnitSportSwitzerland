@@ -263,6 +263,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   One with nothing to compile starts with 3 GB free (`BUILD_DONE_MB`, #3422): one held the slot 292 s for 6 GB, then took 12 s.
 - **A running game build counts its compiler as used (#3433)**: the compiler is the shared server (VBCSCompiler), under nobody, so a build counted 36-210 MB
   of its 5000 and the rest was held back twice, taken by the server and promised to the build. `_guard_hold_mb <pid> compiler` adds the server.
+- **The compiler's server GC stays (measured Dec 29 2026)**: csc alone on the game's own arguments, 6 processors: 86-93 s and 4.4 GB as it is; workstation GC 127 s and
+  4.5 GB; not concurrent 155 s and 4.1 GB; with `GCConserveMemory=5` 120 s and 4.2 GB. The memory is what the game's code needs, not slack: no GC setting makes room for a second lane.
 - **Jobs that start together do not count the same free RAM (#3282, Dec 28 2026: 186 runs killed at the floor by 10:45)**: long runs, small jobs
   and builds start only when the free RAM also covers what those let in during the last 5 min (`GUARD_GROW_S`) said they need and do not
   use yet; "N of it for jobs that just started" in the log is that. A long run promises its `GUARD_NEED_MB` (4000): **say the real peak when
@@ -344,6 +346,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `GUARD_NEED_MB` (4000) free, the slot kept, and returns 75 unstarted if it never comes (runs waited 85 min for
   the slot, then died at startup on the RAM floor). `tools/test.sh` sets `GUARD_NEED_MB=0` (it admits by RAM
   itself). `tools/lib/guard_killtree_test.sh` (~50 s, a fake Godot, a private lock).
+- **A slot's later launches check the RAM too (#3446, Dec 29 2026)**: with nothing else of the hold running, each waits for `GUARD_NEED_MB` and promises
+  it again, up to 5 min (`GUARD_LATER_WAIT`; 10 in all its hold, `GUARD_LATER_MAX`), then starts anyway. Only the first did, and the RAM one
+  launch gave back was gone before the next: 5 of 9 stops at the floor that afternoon. No loop on the free RAM in a script is needed for it.
 - Free RAM: `/proc/meminfo` (`MemAvailable` on Linux; in Git Bash `MemFree` is Windows' free
   physical memory, read in ~30 ms), PowerShell only as a fallback. A check never measured waits for
   `TEST_RAM_GB` (3) in the quick tier, `TEST_HEAVY_RAM_GB` (6) in tiers 2/3; a measured one for its last

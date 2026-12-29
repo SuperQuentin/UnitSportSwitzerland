@@ -105,7 +105,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         if (_ground?.Origin is not { } origin) return;
         if (Blink)
         {
-            Visible = Time.GetTicksMsec() / 500 % 2 == 0;
+            Visible = RealClock.Now * 2 % 2 < 1;
             if (!Visible) return;
             long from = System.Diagnostics.Stopwatch.GetTimestamp();
             Work(delta, origin);

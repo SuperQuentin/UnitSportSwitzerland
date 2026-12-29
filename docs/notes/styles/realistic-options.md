@@ -24,7 +24,7 @@ Settings › Video › "Realistic graphics" (`Ui/RealisticScreen`, opened from t
 - **Checked by** `--menucheck` (the page by pad and mouse, a preset, Custom, the switch to Realistic− and back). It prints the options it
   starts with, which shows what a settings file loads as.
 - **Trying one:** `--graphics low` for a run, `/graphics RealShadows Low` or `/graphics ultra` in a debug build (not saved), and
-  `measure 5 <label>` in a `--shot-queue` for the GPU time after it.
+  `measure 5 <label>` in a `--shot-queue` for the GPU time after it, and `hide <node names>` / `hide none` before it for what one part of the scene costs (#3236).
 
 - **Grass in a preset:** 30-100 m and a thickness of 40 % up, or 0 (the ground lane's advice, from the code): nearer, the fine tufts end at a visible
   edge. Realistic− halves the thickness again.

@@ -291,6 +291,7 @@ public partial class Herds
         float palt = float.NaN;
         foreach (var h in _all)
         {
+            if (!moo && !CowMeshBuilder.Belled(h.Plan.Breed)) continue;
             if (GlobalPos.HorizontalDistanceSquared(h.Plan.E, h.Plan.N, ee, en) > (range + 60) * (range + 60)) continue;
             for (int i = 0; i < h.Cows.Length; i++)
             {
