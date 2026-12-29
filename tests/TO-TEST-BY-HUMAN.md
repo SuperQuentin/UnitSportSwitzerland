@@ -19,6 +19,10 @@ On the leaves (`--frame earth`), at Pâquis in Geneva (`--at 2500205,1118560`) a
 
 - [ ] Walk into your own drawn house on the Earth map (its approved drawing, or `assets/custom_interiors/<egid>.json`) → your rooms, the right way round, and the street door where you expect it
 
+## Main doors at their register entrance ([PR #3471](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3471))
+
+- [ ] After the next server update, search the server's log for `house layout` ... `not used, the generated interior stays` → no line for a house whose approved drawing opened before the update (its main door may have moved to another wall)
+
 ## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
 
 With sound on, hammer out, build something tall on one grounded piece (50 pieces or more), then take that piece back:
