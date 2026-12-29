@@ -29,8 +29,11 @@ public partial class LiftBoards : Node3D
         public LiftGates? Gates;
         public bool[] Wanted = [];
         public readonly List<LiftBoard> Boards = new();
-        /// <summary>The row of gates and the boards, each with its place in the station's frame.</summary>
-        public readonly List<(Node3D Node, Transform3D Local)> Parts = new();
+        /// <summary>The row of gates and the boards, each with its spot in the station's frame, facing the node's -Z.</summary>
+        public readonly List<(Node3D Node, LiftSpot Spot)> Parts = new();
+        /// <summary>How high each part stands, and the terrain under them all when that was worked out.</summary>
+        public float[] Heights = [];
+        public float Ground = float.NaN;
         public string State = "", Wait = "";
         public bool Open = true;
         public bool Near;
@@ -94,7 +97,9 @@ public partial class LiftBoards : Node3D
                 if (!_stations.TryGetValue(plan, out var station)) _stations[plan] = station = Make(plan);
                 // placed again each time: the origin may have moved, and the ground may have come only now
                 var frame = plan.Frame(origin, _ground);
-                foreach (var (part, local) in station.Parts) part.GlobalTransform = OnGround(frame * local, _ground);
+                Stand(station, frame);
+                for (int i = 0; i < station.Parts.Count; i++)
+                    station.Parts[i].Node.GlobalTransform = frame.World(station.Parts[i].Spot with { Y = station.Heights[i] });
                 station.Near = far < GateRange;
                 Words(station);
             }
@@ -109,13 +114,19 @@ public partial class LiftBoards : Node3D
     }
 
     /// <summary>
-    /// <paramref name="at"/> let down (or up) to the terrain under it. The surveyed cable a station's frame comes from ends
-    /// well above the ground, 5 m at a chairlift, and until stations have their own floor (R3) one stands on the terrain.
+    /// Works out how high the station's gates and boards stand: on the platform, a way to it or the ground
+    /// (<see cref="LiftStationPlan.Height"/>). The ways ask for hundreds of heights, so only once the terrain under them changed.
     /// </summary>
-    internal static Transform3D OnGround(Transform3D at, IWorldGround? ground)
+    private void Stand(Station s, in Transform3D frame)
     {
-        if (ground != null && ground.TryGetHeight(at.Origin, out float height)) at.Origin.Y = height;
-        return at;
+        var ground = frame.Terrain(_ground);
+        float sum = 0;
+        foreach (var (_, spot) in s.Parts) sum += ground(spot.Right, spot.Up);
+        if (s.Heights.Length == s.Parts.Count && Mathf.Abs(sum - s.Ground) < 0.01f) return;
+        s.Ground = sum;
+        s.Heights = new float[s.Parts.Count];
+        var walks = s.Plan.Walks(ground);
+        for (int i = 0; i < s.Heights.Length; i++) s.Heights[i] = s.Plan.Height(walks, s.Parts[i].Spot, ground);
     }
 
     private Station Make(LiftStationPlan plan)
@@ -131,7 +142,7 @@ public partial class LiftBoards : Node3D
             s.Gates = new LiftGates(plan.PassGates.Count, pitch);
             s.Wanted = new bool[plan.PassGates.Count];
             node.AddChild(s.Gates);
-            s.Parts.Add((s.Gates, Transform3D.Identity.World(first.Moved((last.Right - first.Right) / 2, (last.Up - first.Up) / 2))));
+            s.Parts.Add((s.Gates, first.Moved((last.Right - first.Right) / 2, (last.Up - first.Up) / 2)));
         }
         string name = plan.Line.Name, kind = RopewayService.KindName(plan.Line.Kind);
         kind = char.ToUpperInvariant(kind[0]) + kind[1..];
@@ -139,9 +150,9 @@ public partial class LiftBoards : Node3D
         {
             float width = plan.Queue is { } queue ? queue.Width + 0.4f : LiftBoardMeshes.BoardWidth;
             // a board faces +Z in its own frame, a spot -Z
-            var board = new LiftBoard(width, spot.Y, name, kind, "", "", true);
+            var board = new LiftBoard(width, LiftBoardMeshes.BoardMiddle, name, kind, "", "", true);
             node.AddChild(board);
-            s.Parts.Add((board, Transform3D.Identity.World(spot with { Y = 0, FaceRight = -spot.FaceRight, FaceUp = -spot.FaceUp })));
+            s.Parts.Add((board, spot with { FaceRight = -spot.FaceRight, FaceUp = -spot.FaceUp }));
             s.Boards.Add(board);
         }
         return s;

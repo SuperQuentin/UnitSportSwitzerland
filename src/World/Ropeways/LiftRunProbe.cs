@@ -56,9 +56,11 @@ public partial class LiftRunProbe : Core.ChatProbe
         if (!found) return false;
         if (_role == "C")
         {
-            var desk = LiftStationPlan.Of(_line!, false).Frame(Me.Origin!, Me.Terrain).World(LiftStationPlan.Of(_line!, false).Booth.Desk).Origin;
-            if (Me.Terrain!.TryGetHeight(desk, out float floor)) desk.Y = floor;
-            Me.DebugLaunch(desk + Vector3.Up * 0.4f, Vector3.Zero);
+            var plan = LiftStationPlan.Of(_line!, false);
+            var frame = plan.Frame(Me.Origin!, Me.Terrain);
+            // the cabin's middle: its desk may be solid
+            var (right, up) = plan.Booth.Area.Centre;
+            Me.DebugLaunch(frame.World(new LiftSpot(right, up, plan.BoothFloor(frame.Terrain(Me.Terrain!)) + 0.4f, 0, 1)).Origin, Vector3.Zero);
         }
         bool standing = await Until(() => Me is { } me && me.IsOnFloor(), 20);
         Expect(standing, $"{_role} stands at the station");

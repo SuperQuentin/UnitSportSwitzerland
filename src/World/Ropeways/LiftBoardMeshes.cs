@@ -15,8 +15,8 @@ public static class LiftBoardMeshes
 {
     /// <summary>How wide a gate's post is, m, and how high its leaves hang.</summary>
     public const float PostWidth = 0.14f, LeafY = 0.95f;
-    /// <summary>A board's size, and the depth of its panel, m.</summary>
-    public const float BoardWidth = 2.6f, BoardHeight = 0.9f, BoardDepth = 0.12f;
+    /// <summary>A board's size, the depth of its panel, and how high its middle is, m.</summary>
+    public const float BoardWidth = 2.6f, BoardHeight = 0.9f, BoardDepth = 0.12f, BoardMiddle = 2.7f;
 
     private static readonly Color Steel = new(0.46f, 0.48f, 0.50f), Dark = new(0.20f, 0.21f, 0.23f), Panel = new(0.02f, 0.03f, 0.05f),
         Accent = new(0.93f, 0.72f, 0.10f), Rubber = new(0.10f, 0.10f, 0.11f);
@@ -28,8 +28,8 @@ public static class LiftBoardMeshes
     public static ArrayMesh Post => Kept("post", 0, box =>
     {
         box(new Vector3(0, 0.55f, 0), new Vector3(PostWidth, 1.1f, 0.5f), LiftSurface.Galvanised, Steel);
-        box(new Vector3(0, 1.13f, 0), new Vector3(PostWidth + 0.04f, 0.06f, 0.54f), LiftSurface.Painted, Dark);
-        box(new Vector3(0, 1.02f, 0.27f), new Vector3(PostWidth - 0.01f, 0.16f, 0.05f), LiftSurface.Painted, Panel);
+        box(new Vector3(0, 1.13f, 0), new Vector3(PostWidth + 0.04f, 0.06f, 0.54f), LiftSurface.Moulded, Dark);
+        box(new Vector3(0, 1.02f, 0.27f), new Vector3(PostWidth - 0.01f, 0.16f, 0.05f), LiftSurface.Moulded, Panel);
         box(new Vector3(0, 0.02f, 0), new Vector3(0.2f, 0.04f, 0.6f), LiftSurface.Rubber, Rubber);
     });
 
@@ -54,7 +54,7 @@ public static class LiftBoardMeshes
                 box(new Vector3(side * half, 0.05f, 0), new Vector3(0.3f, 0.1f, 0.3f), LiftSurface.Concrete, new Color(0.60f, 0.59f, 0.57f));
             }
             box(new Vector3(0, top + 0.05f, 0), new Vector3(2 * half + 0.12f, 0.1f, 0.14f), LiftSurface.Galvanised, Steel);
-            box(new Vector3(0, middle, 0), new Vector3(BoardWidth, BoardHeight, BoardDepth), LiftSurface.Painted, Panel);
+            box(new Vector3(0, middle, 0), new Vector3(BoardWidth, BoardHeight, BoardDepth), LiftSurface.Printed, Panel);
         });
     }
 
@@ -74,6 +74,8 @@ public static class LiftBoardMeshes
             foreach (var n in (ReadOnlySpan<Vector3>)[Vector3.Right, Vector3.Left, Vector3.Up, Vector3.Down, Vector3.Back, Vector3.Forward])
             {
                 var u = Mathf.Abs(n.Y) > 0.5f ? Vector3.Right : Vector3.Up.Cross(n);
+                // U along the length, from the panel's own corner
+                if (Mathf.Abs(u.Dot(size)) < Mathf.Abs(n.Cross(u).Dot(size))) u = n.Cross(u);
                 var v = n.Cross(u);
                 float w = Mathf.Abs(u.Dot(size)) / 2, h = Mathf.Abs(v.Dot(size)) / 2;
                 var middle = centre + n * Mathf.Abs(n.Dot(size)) / 2;
@@ -82,7 +84,7 @@ public static class LiftBoardMeshes
                 {
                     st.SetNormal(n);
                     st.SetColor(colour with { A = 0 });
-                    st.SetUV(new Vector2(a * w, b * h));
+                    st.SetUV(new Vector2((a + 1) * w, (b + 1) * h));
                     st.SetCustom(0, new Color((float)surface, 0, 0, 0));
                     st.AddVertex(middle + u * (a * w) + v * (b * h));
                 }

@@ -34,8 +34,11 @@ public static class LiftControls
                 var plan = LiftStationPlan.Of(line, top);
                 var (right, up) = plan.FromWorld(e, n);
                 if (!plan.Booth.Area.Contains(right, up, Slack)) continue;
-                // the cabin stands on the terrain (LiftBoards.OnGround), not at the cable's height
-                if (p.Terrain is { } ground && ground.TryGetHeight(p.GlobalPosition, out float floor) && Mathf.Abs(p.GlobalPosition.Y - floor) > Tall) continue;
+                if (p.Terrain is { } ground)
+                {
+                    var frame = plan.Frame(origin, ground);
+                    if (Mathf.Abs(p.GlobalPosition.Y - frame.Origin.Y - plan.BoothFloor(frame.Terrain(ground))) > Tall) continue;
+                }
                 return line;
             }
         }

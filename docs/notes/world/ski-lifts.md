@@ -116,7 +116,7 @@
     does not open and close it. The gliders' wind (`AirLift.WindOf`) is another, gentler one: not joined yet.
   - **Control cabin** (`LiftControls`, `LiftPanel`): standing in `LiftStationPlan.Booth`, interact opens the panel. The server
     checks who asks and that they are within 60 m of a station.
-  - **Gates and boards** (`LiftBoards`, `LiftBoardMeshes`): at the plan's places, drawn by each peer for itself; a gate has no
+  - **Gates and boards** (`LiftBoards`, `LiftBoardMeshes`): at the plan's places and heights (`plan.Height`, again when the terrain under them changes), in the station's material (`LiftSurface`), drawn by each peer for itself; a gate has no
     collision, since it opens for everybody.
   - **Sounds** (`LiftSounds`, `LiftCues`): the drive in the two nearest stations, sheaves at pylons, doors, the bell. A cue is a
     moment of a carrier's round trip, so it follows the lift's own time. A pylon is a survey point of the cable, at least 15 m
