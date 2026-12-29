@@ -56,7 +56,15 @@ public static class LiftStationParts
     {
         var b = plan.Bounds;
         const float lift = 0.03f;   // over ground as high as the platform, which would flicker through it
-        if (plan.Lane is { } lane)
+        bool island = plan.Line.Shuttle && plan.Line.Island;
+        if (island && plan.Lane is { } both)
+        {
+            // the platform between the cabins' two strips
+            Slab(parts, both with { Right1 = b.Right0 }, lift, ground);
+            Slab(parts, both with { Right0 = b.Right1 }, lift, ground);
+            Slab(parts, b, plan.Floor, ground);
+        }
+        else if (plan.Lane is { } lane)
         {
             // the carriers' strip lies lower: their floor passes level with the platform's. It is open towards the line
             Slab(parts, lane, lift, ground);
@@ -77,11 +85,11 @@ public static class LiftStationParts
         }
         if (plan.Queue is { } queue)
         {
-            if (plan.Lane != null) WayDown(queue.Head.Right, queue.Head.Up, 0, plan.Past, queue.Width + 0.4f);
+            if (plan.Lane != null) WayDown(queue.Head.Right, queue.Head.Up, 0, plan.Past, queue.Width + (island ? 0 : 0.4f));
             else WayDown(b.Right1, queue.Head.Up, 1, 0, queue.Width + 0.4f);
         }
         if (plan.Exit is { } exit) WayDown(exit.Start.Right, b.Up1, 0, 1, Math.Min(exit.Width, 2 * Math.Min(b.Right1 - exit.Start.Right, exit.Start.Right - b.Right0)), exit.Length);
-        else if (plan.WayOut is { } way) WayDown(way.Right, plan.Past > 0 ? b.Up1 : b.Up0, 0, plan.Past, 2.4f);
+        else if (plan.WayOut is { } way) WayDown(way.Right, plan.Past > 0 ? b.Up1 : b.Up0, 0, plan.Past, island ? 1.6f : 2.4f);
 
         // a railing wherever one would fall further than a step down; the carriers' side stays open
         Railing(parts, plan, ground, ways, top, b.Right0, b.Up0, b.Right0, b.Up1);
@@ -218,6 +226,8 @@ public static class LiftStationParts
         int past = plan.Past, on = -past;
         float side = plan.Line.Side, half = plan.HalfWidth, mid = -side / 2, cable = plan.Cable;
         float x0 = -side - half - 2.6f, x1 = half + 2.6f, back = past * 4.6f, front = on * 1.8f;
+        // with no room outside the tracks nor behind them it stands close beside the cabins, on the line's side
+        if (plan.Line.Island) (x0, x1, back, front) = (-side - half - 0.6f, half + 0.6f, on * 0.5f, on * 4.5f);
         foreach (float x in new[] { x0, x1 })
             foreach (float up in new[] { back, front })
                 Column(parts, x, up, 0.28f, cable + 0.9f, ground);
