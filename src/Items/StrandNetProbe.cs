@@ -172,6 +172,8 @@ public partial class StrandNetProbe : Node
     private async Task Shot(string name)
     {
         if (!Windowed) return;
+        GetWindow().Size = new Vector2I(1600, 900);   // a label is judged at a size people play at
+        for (int i = 0; i < 20; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         string dir = ProjectSettings.GlobalizePath("res://test_output");
         System.IO.Directory.CreateDirectory(dir);
