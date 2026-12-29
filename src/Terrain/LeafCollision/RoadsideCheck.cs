@@ -58,9 +58,9 @@ public static class RoadsideCheck
                 dressed++;
                 // what the first to ask of a leaf pays, whoever it is
                 indexMs += Best(() => new RoadSurfaces(roads));
+                // the clutter asks with the stand's roads, the yards with the source's: one index when they are the same object
+                if (stand.Roads is { } own) RoadSurfaces.Of(own);
                 RoadSurfaces.Of(roads);
-                most = Math.Max(most, RoadSurfaces.Built - built);
-                builds += RoadSurfaces.Built - built;
                 for (int mode = 0; mode < 2; mode++)
                 {
                     RoadSurfaces.WidthOnly = mode == 0;
@@ -87,6 +87,8 @@ public static class RoadsideCheck
                             || judge.OnRoad(it.At.X - along.X, it.At.Y - along.Y), it.At);
                     }
                 }
+                most = Math.Max(most, RoadSurfaces.Built - built);
+                builds += RoadSurfaces.Built - built;
 
                 void Add(string what, int mode, bool on, Vector2 at)
                 {

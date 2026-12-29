@@ -140,11 +140,16 @@ public sealed class VillageDressingTests
     {
         // #3357: the same street, its piece in transition: 3.5 m more on the houses' side (the left, drawn east), the edge at z 493.5
         var plain = Street(500).Segments[0];
+        var widening = new RoadSegment
+        {
+            Class = plain.Class, Surface = plain.Surface, Width = plain.Width, Points = plain.Points,
+            Attributes = new RoadAttributes(Flags: RoadAttrFlags.InTransition),
+        };
         RoadTransitionStrip Lane(int id, float w) => new() { Kind = StripKind.CarLane, Id = id, Widths = [w, w] };
         var wide = new RoadTile
         {
-            Id = Tile, Segments = [plain],
-            Transitions = [new RoadTransition { Segment = plain, Stations = [0, 1000], Centre = [0, 0], Anchor = 2, Strips = [Lane(1, 3.5f), Lane(2, 3f), Lane(3, 3f)] }],
+            Id = Tile, Segments = [widening],
+            Transitions = [new RoadTransition { Segment = widening, Stations = [0, 1000], Centre = [0, 0], Anchor = 2, Strips = [Lane(1, 3.5f), Lane(2, 3f), Lane(3, 3f)] }],
         };
         var houses = Row(doorToEdge: 12f);
         var fences = VillagePlan.Plan(Input(houses, wide)).Where(i => Fronts.Contains(i.Kind)).ToList();
