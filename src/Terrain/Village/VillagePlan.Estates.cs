@@ -16,6 +16,9 @@ public static partial class VillagePlan
     /// <summary>It runs this far onto a paved area, whose edge on the ground is a metre's lattice (metres).</summary>
     public const float EstatePathOnto = 0.6f;
 
+    /// <summary>How far from the wall the slabs start, metres: under the door's lowest step, so no grass shows between them.</summary>
+    public const float EstatePathFrom = 0.25f;
+
     /// <summary>A <see cref="DriveVariant"/> bit: concrete slabs with joints, not gravel or asphalt.</summary>
     public const int DriveSlabs = 1 << 27;
 
@@ -66,11 +69,13 @@ public static partial class VillagePlan
                         (best, most) = ((dir, len), len);
                     }
                 if (best is not { } way) continue;
+                float under = WayStart - EstatePathFrom;
+                var wall = from - o * under;
                 if (way.Dir == o && way.Len == straight)
-                    Leg(d, from, o, way.Len, false, 0, gaps, EstatePathWidth, DriveSlabs);
+                    Leg(d, wall, o, way.Len + under, false, 0, gaps, EstatePathWidth, DriveSlabs);
                 else
                 {
-                    Leg(d, from, o, Landing + EstatePathWidth * 0.5f, false, DriveMid, gaps, EstatePathWidth, DriveSlabs);
+                    Leg(d, wall, o, Landing + EstatePathWidth * 0.5f + under, false, DriveMid, gaps, EstatePathWidth, DriveSlabs);
                     Leg(d, land, way.Dir, way.Len, false, 0, gaps, EstatePathWidth, DriveSlabs);
                 }
                 _served.Add(di);
@@ -78,15 +83,16 @@ public static partial class VillagePlan
         }
 
         /// <summary>How far along <paramref name="dir"/> the first paving, street or footpath is, within <paramref name="most"/>, or null;
-        /// a speck of paving is none.</summary>
+        /// a speck of paving is none, nor the frayed edge of a patch beside the way: it is paved over the path's width.</summary>
         private float? PavedReach(Vector2 from, Vector2 dir, float most, RoadReach ways)
         {
+            var side = new Vector2(-dir.Y, dir.X) * (EstatePathWidth * 0.5f);
             for (float t = 0; t <= most; t += 0.25f)
             {
                 var p = from + dir * t;
                 if (!input.Area.Contains(p, 0.5f)) return null;
                 if (ways.Edge(p) <= 0f) return t;
-                if (input.Paved is { } paved && paved(p) && paved(p + dir * 0.75f) && paved(p + dir * 1.5f)) return t + EstatePathOnto;
+                if (input.Paved is { } paved && paved(p) && paved(p + dir * 1.5f) && paved(p + dir * 0.75f + side) && paved(p + dir * 0.75f - side)) return t + EstatePathOnto;
             }
             return null;
         }

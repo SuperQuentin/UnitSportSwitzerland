@@ -734,7 +734,7 @@ public sealed class VillageDressingTests
         Assert.NotEmpty(path);
         Assert.All(path, p => Assert.Equal((int)(VillagePlan.EstatePathWidth * 100), p.Variant & 4095));
         Assert.All(path, p => Assert.Equal(500f, p.At.X, 2));
-        Assert.InRange(path.Min(p => p.At.Y - p.Length * 0.5f), 306.8f, 307f);
+        Assert.InRange(path.Min(p => p.At.Y - p.Length * 0.5f), 306.2f, 306.3f);   // from under the step
         Assert.InRange(path.Max(p => p.At.Y + p.Length * 0.5f), 314.2f, 315.2f);
         // with no plot edges planned round it, the same path
         Assert.Equal(path, Slabs(Estate(p => p.Y > 314f) with { Edges = false }));
@@ -747,6 +747,8 @@ public sealed class VillageDressingTests
         Assert.Empty(Slabs(Estate(p => p.Y > 324f)));           // a car park 18 m off
         Assert.Empty(Slabs(Estate(_ => true)));                 // on paving already
         Assert.Empty(Slabs(Estate(p => p.Y is > 312f and < 312.6f)));   // a sliver of paving
+        // the fringe of a patch beside the way is not where it ends
+        Assert.True(Slabs(Estate(p => p.X < 500.2f && p.Y is > 308f and < 311f || p.Y > 314f)).Max(p => p.At.Y + p.Length * 0.5f) > 314f);
         // a house's own door keeps its gravel ways
         var input = Estate(p => p.Y > 314f);
         input.Tile.Buildings[0].Estate = EstateRule.Form.None;
