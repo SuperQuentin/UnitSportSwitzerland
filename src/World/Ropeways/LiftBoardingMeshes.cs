@@ -194,8 +194,8 @@ public static class LiftBoardingMeshes
         }
         static Node3D Chair(int seats, float down)
         {
-            const float hang = 2.3f;
-            var root = Group(Prop(RopewayMeshBuilder.Mesh(RopewayMeshBuilder.Part.Chair), new Transform3D(Basis.FromScale(new Vector3(seats / 4f, 1, 1)), Vector3.Zero)),
+            const float hang = ChairMeshBuilder.Hang;
+            var root = Group(Prop(ChairMeshBuilder.Mesh(seats)),
                 Prop(Bar(seats), BarFrame(hang, down)));
             root.Position = new Vector3(0, 3.4f, 0);
             for (int seat = 0; seat < seats; seat += 2)
@@ -213,6 +213,9 @@ public static class LiftBoardingMeshes
         yield return ("Chair, bar down", () => Chair(4, 1));
         yield return ("Chair, bar half way", () => Chair(4, 0.5f));
         yield return ("Chair, bar up", () => Chair(4, 0));
+        yield return ("Chair for one", () => Chair(1, 1));
+        yield return ("Chair for three", () => Chair(3, 1));
+        yield return ("Chair for eight", () => Chair(8, 1));
         foreach (bool shut in new[] { true, false })
             yield return (shut ? "Gates, shut" : "Gates, open", () =>
             {
