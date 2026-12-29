@@ -476,6 +476,21 @@ public sealed class LiftStationPlan
         return walks;
     }
 
+    /// <summary>A cable car's portal over both tracks: its columns stand at these two places across the line and these two along it.</summary>
+    public (float X0, float X1, float Back, float Front) Portal
+    {
+        get
+        {
+            int past = Past, on = -past;
+            float side = Line.Side, half = HalfWidth;
+            // with no room outside the tracks nor behind them it stands close beside the cabins, on the line's side
+            if (Line.Island) return (-side - half - 0.6f, half + 0.6f, on * 0.5f, on * 4.5f);
+            // nor before the platform's outer side where the people of the one cabin come from
+            if (Line.Only != null) return (-side - half - 0.6f, half + 0.6f, on * 2.9f, on * 6f);
+            return (-side - half - 2.6f, half + 2.6f, past * 4.6f, on * 1.8f);
+        }
+    }
+
     /// <summary>The control cabin's floor: on the ground as it is there, a little over the highest of it, m.</summary>
     public float BoothFloor(Func<float, float, float> ground)
     {

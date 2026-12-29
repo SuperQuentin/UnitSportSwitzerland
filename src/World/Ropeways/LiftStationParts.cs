@@ -339,12 +339,8 @@ public static class LiftStationParts
     private static void Portal(LiftParts parts, LiftStationPlan plan, Func<float, float, float> ground, bool covered)
     {
         int past = plan.Past, on = -past;
-        float side = plan.Line.Side, half = plan.HalfWidth, mid = -side / 2, cable = plan.Cable;
-        float x0 = -side - half - 2.6f, x1 = half + 2.6f, back = past * 4.6f, front = on * 1.8f;
-        // with no room outside the tracks nor behind them it stands close beside the cabins, on the line's side
-        if (plan.Line.Island) (x0, x1, back, front) = (-side - half - 0.6f, half + 0.6f, on * 0.5f, on * 4.5f);
-        // nor before the platform's outer side where the people of the one cabin come from
-        if (plan.Line.Only != null) (x0, x1, back, front) = (-side - half - 0.6f, half + 0.6f, on * 2.9f, on * 6f);
+        float side = plan.Line.Side, mid = -side / 2, cable = plan.Cable;
+        var (x0, x1, back, front) = plan.Portal;
         float rail0 = plan.Line.Only != null ? past * 0.6f : back + past * 0.6f, rail1 = front + on * 0.6f;   // the rails the track cables end on
         foreach (float x in new[] { x0, x1 })
             foreach (float up in new[] { back, front })
