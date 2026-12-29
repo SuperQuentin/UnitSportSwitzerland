@@ -132,6 +132,26 @@ public sealed record SignedRoad(List<SitePoint> Line, List<RouteSign> Signs, str
     /// </summary>
     public static double KeepsRight(double width, bool oneWay, double lane) => oneWay ? 0 : Math.Clamp(width / 4, 0, lane);
 
+    /// <summary>
+    /// How fast an ordinary driver goes at each point of a line, m/s: <paramref name="most"/> on the straight, a bend at
+    /// <paramref name="side"/> m/s² to the side, braked for at <paramref name="brake"/> m/s² before it. (The game's drivers race: at the
+    /// tyres' limit into a junction's turn is no way to an airport.)
+    /// </summary>
+    public static double[] Pace(IReadOnlyList<SitePoint> line, double most, double side = 2.5, double brake = 2, double least = 3)
+    {
+        const int half = 2;
+        var v = new double[line.Count];
+        for (int i = 0; i < v.Length; i++)
+        {
+            var (a, b) = (line[Math.Max(0, i - half)], line[Math.Min(v.Length - 1, i + half)]);
+            double turn = a.DistanceTo(line[i]) < 0.01 || b.DistanceTo(line[i]) < 0.01 ? 0 : SiteGeometry.AngleBetween(a.HeadingTo(line[i]), line[i].HeadingTo(b)) * Math.PI / 180;
+            double radius = turn < 1e-3 ? double.MaxValue : a.DistanceTo(b) / 2 / turn;
+            v[i] = Math.Clamp(Math.Sqrt(Math.Min(radius, 1e6) * side), Math.Min(least, most), most);
+        }
+        for (int i = v.Length - 2; i >= 0; i--) v[i] = Math.Min(v[i], Math.Sqrt(v[i + 1] * v[i + 1] + 2 * brake * line[i].DistanceTo(line[i + 1])));
+        return v;
+    }
+
     /// <summary>Points at most so far apart, the turns kept.</summary>
     public static List<SitePoint> Dense(IReadOnlyList<SitePoint> line, double step)
     {

@@ -29,6 +29,9 @@ frame times; `WHERE="--frame earth --leaves <dir> --at <lat>,<lon>"` is a real a
   and of a place on the way with `LOOKAT=<lat>,<lon>`. It also says what its driver is at (its line, pedals, backing out) and what the car touches.
 - **The car keeps to its lane** (`SignedRoad.KeepsRight`, `Beside`): right of the middle on a road of two ways, a quarter of its width at most;
   on a one-way carriageway its middle. 1.7 m everywhere put it into the trench of an underpass at Geneva.
+- **It drives like a driver, not a racer** (`SignedRoad.Pace`): 2.5 m/s² in a bend, braked for at 2 m/s². `AutoPilot` alone takes a junction's turn at
+  the tyres' limit, and on a leaves-only map its verge survey has no data (#3370): `EdgeGuard` then steers to full lock 0.6 m beside the line and the
+  car slides at 43 km/h. A slide says where it is and on what, and a step in the lane's ground is printed before the car comes to it.
 - Off the ground is a sample: 20 s of taxiing and 10 s of the climb are measured, the rest runs at `--checkspeed`.
 - The first game takes 3.2 GB: not a small job for the guard. The second is one.
 - A new part: a method that returns null or why not, one line in `Go`, and how to set the player at its end.

@@ -168,7 +168,8 @@ public partial class AirportJourneyProbe
         var car = Me;
         if (AutoPilot.For(route, car) is not { } pilot) return "nobody can drive this car";
         RideInput pedals = default;
-        pilot.MaxSpeed = Fast;
+        double[] pace = SignedRoad.Pace(_drive, Fast);
+        int seen = 0;
         pilot.Log = s => GD.Print($"{Log} {s}; at {car.Global.Geodetic}, pedals {pedals}");
         double slid = -9;
         // (what the driver itself is at: where on its line, how far beside it, how high over it, what it would drive, and its way out when stuck)
@@ -180,6 +181,7 @@ public partial class AirportJourneyProbe
         }
         car.RideControls = () =>
         {
+            pilot.MaxSpeed = (float)pace[Math.Clamp(pilot.D.Near, 0, pace.Length - 1)];
             pedals = pilot.Drive((float)car.GetPhysicsProcessDeltaTime(), true, []);
             // (a slide, twice a second: where, how fast, and what the car touches)
             if (Mathf.Abs(car.Motion.Slip) > 0.2f && car.Motion.Speed > 4 && GameClock.Now > slid + 0.5 && Me == car)
@@ -197,6 +199,11 @@ public partial class AirportJourneyProbe
             left = SiteGeometry.Length(_drive) - at;
             if (left < nearest - 1) (nearest, since) = (left, GameClock.Now);
             double stood = GameClock.Now - since;
+            // (a step in the ground of the lane itself, 20 m before the car: what throws a car is there for everybody)
+            for (; seen + 1 < _drive.Count && seen < pilot.D.Near + 10; seen++)
+                if (car.Terrain is { } ground && ground.TryGetSurface(World(_drive[seen]), out float a) && ground.TryGetSurface(World(_drive[seen + 1]), out float b)
+                    && Math.Abs(b - a) > 0.15 * _drive[seen].DistanceTo(_drive[seen + 1]) + 0.1)
+                    GD.Print(F($"{Log} the lane's ground goes {b - a:+0.00;-0.00} m in {_drive[seen].DistanceTo(_drive[seen + 1]):0.0} m at {Site.ToGeo(_drive[seen])}, its road {_driveUp[seen + 1] - _driveUp[seen]:+0.00;-0.00} m"));
             if (stood < 2) said = 0;
             if (stood > 4 && stood > said + 10) { said = stood; GD.Print(F($"{Log} no way made for {stood:0} s at {Me!.Global.Geodetic}, {left:0} m to go, {Me.RideSpeed * 3.6f:0} km/h: {Before()}; {Driver()}")); }
             // (in traffic one waits at a red, or behind who does)

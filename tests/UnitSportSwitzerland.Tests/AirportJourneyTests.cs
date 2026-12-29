@@ -126,6 +126,19 @@ public class AirportJourneyTests
     }
 
     [Fact]
+    public void A_driver_brakes_for_a_bend_before_it()
+    {
+        var line = SignedRoad.Driven([P(0, 0), P(100, 0), P(100, 100)], 0);
+        var pace = SignedRoad.Pace(line, 14);
+        int bend = line.FindIndex(p => p.X > 97);
+        Assert.Equal(14, pace[5], 0.01);
+        Assert.InRange(pace[bend..(bend + 5)].Min(), 3, 6);
+        // never more than its brakes take off, and at speed again after it
+        for (int i = 1; i < pace.Length; i++) Assert.True(pace[i - 1] * pace[i - 1] - pace[i] * pace[i] <= 2 * 2 * line[i].DistanceTo(line[i - 1]) + 0.01);
+        Assert.Equal(14, pace[^3], 0.01);
+    }
+
+    [Fact]
     public void A_way_to_a_car_park_ends_some_metres_into_it_or_beside_it()
     {
         SitePoint[] ring = [P(50, -10), P(90, -10), P(90, 10), P(50, 10)];
