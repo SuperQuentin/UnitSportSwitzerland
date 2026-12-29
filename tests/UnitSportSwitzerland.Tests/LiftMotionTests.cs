@@ -87,6 +87,31 @@ public class LiftMotionTests
         }
     }
 
+    [Theory]
+    [InlineData(RopewayKind.Gondola)]
+    [InlineData(RopewayKind.Chair)]
+    public void Carriers_pass_the_platforms_level_and_never_jump_in_height(RopewayKind kind)
+    {
+        // a steep one: 50 %
+        var line = new RopewayLine(kind, [0, 0], [0, 900], [1000, 1450]);
+        for (float s = 0; s <= line.Platform; s += 0.5f)
+        {
+            Assert.Equal(1000, line.Rail(s), 2);
+            Assert.Equal(1450, line.Rail(line.Length - s), 2);
+        }
+        Assert.Equal(line.At(450).Alt, line.Rail(450), 2);
+        for (float s = 0.5f; s <= line.Length; s += 0.5f)
+            Assert.InRange(line.Rail(s) - line.Rail(s - 0.5f), -0.001f, 0.5f * 1.1f);
+        // a carrier drawn anywhere round goes on from where it was a moment ago
+        float last = RopewayMotion.Place(line, 0, 0).Alt;
+        for (double t = 0.25; t < line.Profile.Period; t += 0.25)
+        {
+            float alt = RopewayMotion.Place(line, 0, t).Alt;
+            Assert.True(Math.Abs(alt - last) < line.Speed * 0.25f * 1.1f, $"{alt - last} m at {t} s");
+            last = alt;
+        }
+    }
+
     [Fact]
     public void Chairs_going_up_and_down_pass_clear_of_each_other()
     {

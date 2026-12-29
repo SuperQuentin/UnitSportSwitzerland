@@ -73,10 +73,10 @@ public static class RopewayMotion
                 (float)(fe * cos - fn * sin), (float)(fn * cos + fe * sin), false);
         }
         var (s, side, up) = Carrier(line, i, time);
-        var (e, n, alt, de, dn) = line.At(s);
+        var (e, n, _, de, dn) = line.At(s);
         if (side) { e -= dn * line.Side; n += de * line.Side; }
         bool faceUp = up || line.Shuttle;
-        return (e, n, alt, faceUp ? de : -de, faceUp ? dn : -dn, up);
+        return (e, n, line.Rail(s), faceUp ? de : -de, faceUp ? dn : -dn, up);
     }
 
     /// <summary>Seconds of the lift's time until carrier <paramref name="i"/> leaves the bottom end: 0 while it is on its way up.</summary>
