@@ -46,10 +46,10 @@ public partial class RopewayService
         Instance is { } s && s._runs.TryGetValue(line.Id, out var known) && !known.Run.Open ? known.Why : LiftWhy.None;
 
     /// <summary>A lift's own time now, what <see cref="RopewayMotion"/> takes.</summary>
-    public static double TimeOf(RopewayLine line) => Instance is { } s ? s._runs.TryGetValue(line.Id, out var known) ? known.TimeAt(Sim) : Sim;
+    public static double TimeOf(RopewayLine line) => Instance is { } s ? s._runs.TryGetValue(line.Id, out var known) ? known.TimeAt(Sim) : Sim : Sim;
 
     /// <summary>Its rate now, 1 at normal speed, 0 stopped.</summary>
-    public static float RateOf(RopewayLine line) => Instance is { } s ? s._runs.TryGetValue(line.Id, out var known) ? known.RateAt(Sim) : 1;
+    public static float RateOf(RopewayLine line) => Instance is { } s ? s._runs.TryGetValue(line.Id, out var known) ? known.RateAt(Sim) : 1 : 1;
 
     /// <summary>Whether anybody may board it.</summary>
     public static bool IsOpen(RopewayLine line) => Instance?.RunOf(line).Open ?? true;

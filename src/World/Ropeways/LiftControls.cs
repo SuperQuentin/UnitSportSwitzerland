@@ -121,7 +121,7 @@ public partial class LiftPanel : CanvasLayer
         _title.Text = char.ToUpperInvariant(name[0]) + name[1..];
         Show(first: true);
         _root.Visible = true;
-        _openedAt = Time.GetTicksMsec() / 1000.0;
+        _openedAt = RealClock.Now;
         UiFocus.Set(this, true);
         MouseCapture.Mode = Input.MouseModeEnum.Visible;
         foreach (var b in _buttons)
@@ -194,7 +194,7 @@ public partial class LiftPanel : CanvasLayer
     {
         if (!_root.Visible) return;
         // the E that opened it is still being handed round: only a later one closes it
-        bool fresh = Time.GetTicksMsec() / 1000.0 - _openedAt < 0.25;
+        bool fresh = RealClock.Now - _openedAt < 0.25;
         if (e.IsActionPressed("ui_cancel") || !fresh && e.IsActionPressed(PlayerInput.InteractMount) || e.IsActionPressed(PlayerInput.Menu))
         {
             Close();

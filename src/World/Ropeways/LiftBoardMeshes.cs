@@ -144,7 +144,7 @@ public partial class LiftGates : Node3D
     {
         var node = new MeshInstance3D { Mesh = mesh, Position = at, MaterialOverride = material, VisibilityRangeEnd = 90 };
         AddChild(node);
-        return node;
+        return ZoomRanges.Track(node);
     }
 
     /// <summary>Turns gate <paramref name="i"/>'s leaves out of the way, 0 shut to 1 open; they swing the way one walks.</summary>
@@ -178,7 +178,9 @@ public partial class LiftBoard : Node3D
 
     public LiftBoard(float width, float middle, string name, string kind, string state, string wait, bool open)
     {
-        AddChild(new MeshInstance3D { Mesh = LiftBoardMeshes.Board(width, middle), MaterialOverride = StyleKit.Material(MaterialRole.Ropeway), VisibilityRangeEnd = 160 });
+        var board = new MeshInstance3D { Mesh = LiftBoardMeshes.Board(width, middle), MaterialOverride = StyleKit.Material(MaterialRole.Ropeway), VisibilityRangeEnd = 160 };
+        AddChild(board);
+        ZoomRanges.Track(board);
         float z = LiftBoardMeshes.BoardDepth / 2 + 0.012f;
         bool named = name.Length > 0;
         Line(named ? name : kind, new Vector3(0, middle + 0.25f, z), 0.27f, White);
@@ -210,6 +212,6 @@ public partial class LiftBoard : Node3D
         float wide = Ui.UiTheme.Bold.GetStringSize(text, fontSize: 48).X * label.PixelSize, room = LiftBoardMeshes.BoardWidth - 0.15f;
         if (wide > room) label.PixelSize *= room / wide;
         AddChild(label);
-        return label;
+        return ZoomRanges.Track(label);
     }
 }
