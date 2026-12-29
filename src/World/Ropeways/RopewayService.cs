@@ -39,7 +39,7 @@ public partial class RopewayService : Node
     {
         var s = new RopewayService { Name = NodeName, _source = source, _ground = ground };
         world.AddChild(s);
-        var ready = new Timer { Name = "Ready", WaitTime = 1, Autostart = true };
+        var ready = new Godot.Timer { Name = "Ready", WaitTime = 1, Autostart = true };
         ready.Timeout += s.KeepReady;
         s.AddChild(ready);
         return s;
