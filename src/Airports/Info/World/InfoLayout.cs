@@ -32,17 +32,34 @@ public static class InfoLayout
     ];
     private static readonly Color Stripe = InfoMesh.Srgb(0.105f, 0.14f, 0.20f);
 
+    /// <summary>The least the letters of a whole sheet are shrunk to for its longest text; a longer one is shrunk alone.</summary>
+    private const float Smallest = 0.72f;
+
+    /// <summary>
+    /// The columns' shares of a sheet <paramref name="inner"/> metres wide in letters of <paramref name="size"/>: one that knows its longest
+    /// texts has room for them at the sheet's smallest letters (#3403), and the columns of free text give way in proportion.
+    /// </summary>
+    private static float[] Shares(InfoColumn[] columns, float inner, float gap, float size)
+    {
+        float[] shares = [.. columns.Select(c => c.Holds is { Count: > 0 } all ? Math.Max(c.Share, (all.Max(s => InfoMesh.Width(s, size)) * Smallest + gap) / inner) : c.Share)];
+        float known = 0, free = 0;
+        for (int c = 0; c < columns.Length; c++) if (columns[c].Holds != null) known += shares[c]; else free += shares[c];
+        if (free > 0) for (int c = 0; c < columns.Length; c++) if (columns[c].Holds == null) shares[c] *= Math.Max(0.1f, 1 - known) / free;
+        return shares;
+    }
+
     /// <summary>A board's sheet on its glass, <paramref name="w"/> by <paramref name="h"/> metres.</summary>
     public static void Sheet(InfoMesh m, InfoMesh.Face f, float w, float h, InfoSheet sheet)
     {
         float edge = Math.Min(0.06f, h * 0.05f), row = (h - 2 * edge) / sheet.Lines, inner = w - 2 * edge, gap = Math.Min(0.05f, row * 0.35f);
-        float Wide(int c, bool last) => (last ? 1 - sheet.Columns.Take(c).Sum(o => o.Share) : sheet.Columns[c].Share) * inner - (last ? 0 : gap);
+        float[] shares = Shares(sheet.Columns, inner, gap, row * 0.94f);
+        float Wide(int c, bool last) => (last ? 1 - shares.Take(c).Sum() : shares[c]) * inner - (last ? 0 : gap);
         // one size of letters for the whole sheet, down to where a long name would make all the others small
         float same = 1;
         foreach (var cells in sheet.Rows)
             for (int c = 0; c < cells.Length; c++)
                 if (cells[c].Text.Length > 0) same = Math.Min(same, Wide(c, c == cells.Length - 1) / InfoMesh.Width(cells[c].Text, row * 0.94f));
-        same = Math.Max(same, 0.72f);
+        same = Math.Max(same, Smallest);
         for (int r = 0; r < sheet.Rows.Count; r++)
         {
             var cells = sheet.Rows[r];
@@ -52,7 +69,7 @@ public static class InfoLayout
             {
                 // the last text of a row has the rest of it
                 bool last = c == cells.Length - 1;
-                float wide = last ? w - edge - x : sheet.Columns[c].Share * inner;
+                float wide = last ? w - edge - x : shares[c] * inner;
                 string s = cells[c].Text;
                 if (s.Length > 0)
                 {

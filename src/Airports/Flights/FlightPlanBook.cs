@@ -26,6 +26,9 @@ public interface IFlightTimeline
 {
     /// <summary>At least every flight with its blocks or its scheduled time in the span, in no order.</summary>
     IEnumerable<Flight> Around(DateTime from, DateTime to);
+
+    /// <summary>The longest flight numbers there can be (<see cref="PackPlan.LongestNumbers"/>).</summary>
+    IReadOnlyList<string> LongestNumbers { get; }
 }
 
 /// <summary>
@@ -38,6 +41,8 @@ public sealed class FlightPlanBook(AirportInfo airport, AirportFacilities site, 
 {
     public AirportInfo Airport => airport;
     public AirportFacilities Site => site;
+    /// <summary>The longest numbers the airport's flights can have, one an airline, digits as zeros: the same whatever the hour, so a board's columns stand still.</summary>
+    public IReadOnlyList<string> LongestNumbers => timeline.LongestNumbers;
 
     /// <summary>Every flight with its blocks or its scheduled time in [from, to), by the time on the timetable.</summary>
     public List<Flight> Between(DateTime from, DateTime to) =>
@@ -101,6 +106,7 @@ public sealed class FlightPlanBook(AirportInfo airport, AirportFacilities site, 
 public sealed class RealTimeline(PackPlan week, PackPlan? live = null) : IFlightTimeline
 {
     private readonly Dictionary<DateOnly, Flight[]> _days = [];
+    public IReadOnlyList<string> LongestNumbers { get; } = live == null ? week.LongestNumbers : [.. week.LongestNumbers.Union(live.LongestNumbers, StringComparer.Ordinal)];
 
     public IEnumerable<Flight> Around(DateTime from, DateTime to)
     {
@@ -161,6 +167,7 @@ public sealed class GameTimeline : IFlightTimeline
     private const int MostDelay = 60, MostEarly = -20;
 
     private readonly PackPlan _week;
+    public IReadOnlyList<string> LongestNumbers => _week.LongestNumbers;
     private readonly SkyAnchor[] _sky;
     private readonly double _toLocal;
     private readonly List<Stay>[] _buckets;
