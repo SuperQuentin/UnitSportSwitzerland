@@ -26,7 +26,7 @@ public static class StopBuilder
     /// <summary>Appends the tile's stop furniture (not the totems) to a road mesh under construction.</summary>
     public static void Append(RoadTile tile, List<Vector3> vertices, List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s, List<int> indices)
     {
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (!IsPiece(p)) continue;
             var (foot, front, right) = Frame(p);
@@ -55,7 +55,7 @@ public static class StopBuilder
     public static Spot[]? Spots(RoadTile tile)
     {
         List<Spot>? spots = null;
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (!IsTotem(p)) continue;
             var (foot, front, _) = Frame(p);
@@ -72,7 +72,7 @@ public static class StopBuilder
     public static Vector3[] BuildCollisionFaces(RoadTile tile)
     {
         var faces = new List<Vector3>();
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (!IsStopProp(p) || (p.Flags & PropFlags.Solid) == 0) continue;
             var (foot, front, right) = Frame(p);
