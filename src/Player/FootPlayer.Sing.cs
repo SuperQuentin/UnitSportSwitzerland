@@ -146,14 +146,14 @@ public partial class FootPlayer
     private uint MirrorLayers => (_faceMirror is { Active: true } && !BodyFromEye ? OwnBody.MirrorLayer : 0u) | HallLayer();
 
     private uint _hallLayer;
-    private ulong _hallAskedMs;
+    private double _hallAsked = double.NegativeInfinity;
 
     /// <summary>A terminal's light on this figure while it is in one (#3349); asked twice a second.</summary>
     private uint HallLayer()
     {
-        ulong now = Time.GetTicksMsec();
-        if (now - _hallAskedMs < 500) return _hallLayer;
-        _hallAskedMs = now;
+        double now = Core.GameClock.Now;
+        if (now - _hallAsked < 0.5) return _hallLayer;
+        _hallAsked = now;
         return _hallLayer = Airports.Terminal.HallLight.LayerAt(GlobalPosition);
     }
 
