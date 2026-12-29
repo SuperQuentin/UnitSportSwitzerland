@@ -7,7 +7,8 @@
 . "$(dirname "$0")/lib/twoclient.sh" apronsecurity
 PORT=${PORT:-7997}
 WORLD=(--world fixture --chunks fixture:airport --systems airports,network,physics,sky,ui --traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-13.5}" --occasion off --style cartoon)
-tc_server 1500 200 "$OUT/apronsecurity_server.log" --server --port $PORT "${WORLD[@]}" --admin-password test || { echo "[apronsecuritynetcheck] RESULT: FAILED (the server did not start)"; exit 1; }
+# (its wait for memory before it starts counts too; a server that ends is noticed at once)
+tc_server 1500 3600 "$OUT/apronsecurity_server.log" --server --port $PORT "${WORLD[@]}" --admin-password test || { echo "[apronsecuritynetcheck] RESULT: FAILED (the server did not start)"; exit 1; }
 client() { local w=(); [ "$1" = A ] && [ -n "${PICTURES:-}" ] && w=(--windowed)
   tc_client 1200 "$OUT/apronsecurity_$1.log" ${w[@]+"${w[@]}"} --connect 127.0.0.1:$PORT --name "Apron$1" "${WORLD[@]}" --apronsecurity "$1"; }
 client A & A=$!
