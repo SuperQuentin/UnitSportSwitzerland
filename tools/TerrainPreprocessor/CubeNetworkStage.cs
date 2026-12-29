@@ -220,9 +220,9 @@ public static class CubeNetworkStage
         if (TileRewriter.StillNotWrittenAll is { Count: > 0 } still)
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"    WARNING: junction planner (#2991): still not written: {still.Count:N0}, at {string.Join("; ", still.At.Select(p => $"{p.X:F0},{p.Y:F0}"))}{(still.Count > still.At.Count ? "; ..." : "")} (the roads stage's cap and plain paint there)"));
-        Console.WriteLine($"    cores failing their checks, written (#3019): {TileRewriter.FailingWritten:N0}");
+        Console.WriteLine($"    cores failing their checks, written (#3019): {TileRewriter.FailingWritten:N0}; outline crossing itself {TileRewriter.FailingNotSimple:N0}, else kerbs not tangent and connectors outside {TileRewriter.FailingTangentAndOutside:N0}, kerbs not tangent only {TileRewriter.FailingTangentOnly:N0}, connectors outside only {TileRewriter.FailingOutsideOnly:N0} (#3241)");
         if (TileRewriter.GoresWritten > 0)
-            Console.WriteLine($"    gores in written cores (#3201): {TileRewriter.GoresWritten:N0}, of them between a loop's two legs (no mouth pushed out): {TileRewriter.LoopGoresWritten:N0} ([loop-gore] lines: where)");
+            Console.WriteLine($"    gores in written cores (#3201): {TileRewriter.GoresWritten:N0}, of them between a loop's two legs (no mouth pushed out): {TileRewriter.LoopGoresWritten:N0} ([loop-gore] lines: where); beside a service lane or drive aisle (#3241, no mouth pushed out): {TileRewriter.LaneGoresWritten:N0}; between a divided road's two carriageways (#3241, none pushed out): {TileRewriter.TwinGoresWritten:N0}");
         if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksLarge + TileRewriter.MergesWrittenTooLarge > 0)
             Console.WriteLine($"    slabs held off (#3019): {TileRewriter.MergesTooLarge:N0} merged cores refused for paving far more than their members ([merge-refused] lines: where); {TileRewriter.MergesWrittenTooLarge:N0} failing merged cores whose plain core would pave as much, taken apart (#3197, [fallback-large] ... taken apart); {TileRewriter.FallbacksLarge:N0} failing cores' plain cores paving as much, written ([fallback-large])");
         if (TileRewriter.HeldSeamsShort > 0)
