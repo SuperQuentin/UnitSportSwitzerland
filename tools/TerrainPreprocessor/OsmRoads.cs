@@ -749,6 +749,10 @@ public static partial class OsmRoads
         // and the merged road takes the joined point as one of its own, in place of both (#3289)
         var spring1 = Way(44, T("highway", "secondary", "name", "Spring"), (6003, 100, 260), (6001, 100, 300), (6004, 104, 307));
         var spring2 = Way(45, T("highway", "secondary", "name", "Spring"), (6004, 104, 307), (6002, 108, 315), (6005, 108, 360));
+        // ... but the road's own way carrying on two-way past the median's end, its first step along the middle, is no run across it
+        // (#3289, kind 2: London's Richmond St, a 16 m piece with its turn lanes pulled into one point and dropped; its next point
+        // lies 7 m on, still between the carriageways' ends)
+        var carryOn = Way(46, T("highway", "secondary", "lanes", "4"), (31, 300, 300), (6011, 306, 303), (6012, 330, 307), (6013, 400, 307));
         // ... but a roundabout's ring in the median keeps its points (#3261: London's Beaverbrook Ave ring, pulled into one)
         var ring = Way(43, T("highway", "residential", "junction", "roundabout"), (34, 150, 300), (5021, 160, 305), (5022, 150, 310), (5023, 140, 305), (34, 150, 300));
         // a one-way pair of different names is no dual carriageway
@@ -842,6 +846,9 @@ public static partial class OsmRoads
         Expect(springAt == 1 && !east.E.Any(e => Math.Abs(e - 100) < 0.01 || Math.Abs(e - 108) < 0.01)
             && Math.Abs(spring1.E[^1] - 104) < 0.01 && Math.Abs(spring1.N[^1] - 307.5) < 0.01 && spring2.E[0] == spring1.E[^1] && spring2.N[0] == spring1.N[^1],
             $"a slanted street across, its carriageway nodes 8 m apart on the middle: the merged road has the joined point as one vertex, where both ways meet it (#3289: {string.Join(" ", east.E.Zip(east.N))} | {string.Join(" ", spring1.E.Zip(spring1.N))} | {string.Join(" ", spring2.E.Zip(spring2.N))})");
+        double carryStep = carryOn.E.Length < 2 ? 0 : Math.Sqrt(Sq(carryOn.E[1] - carryOn.E[0]) + Sq(carryOn.N[1] - carryOn.N[0]));
+        Expect(region.Roads.Contains(carryOn) && carryOn.E.Length >= 4 && carryStep > 5,
+            $"the road carrying on past the median's end keeps its points: a step along the middle is no run across it (#3289: {string.Join(" ", carryOn.E.Zip(carryOn.N))})");
         Expect(region.Roads.Contains(couplet1) && region.Roads.Contains(couplet2) && couplet1.Attr.OneWay == 1, "one-ways of two names stay apart");
         Expect(region.Dual.Roads == 7, $"seven dual carriageways merged ({region.Dual.Roads})");
         Expect(region.Roads.Contains(oakSouth) && !region.Roads.Contains(oak) && oakSouth.Attr.OneWay == 0

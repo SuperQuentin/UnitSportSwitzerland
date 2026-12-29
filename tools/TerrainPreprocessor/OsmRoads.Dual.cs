@@ -969,6 +969,8 @@ public static partial class OsmRoads
 
     /// <summary>Two nodes of a crossing road this near (m) are one run across the median for <see cref="JoinMedianRuns"/>.</summary>
     private const double MedianRunM = 20.0;
+    /// <summary>A step of a way within 30 degrees of the middle's direction runs along it, not across (<see cref="JoinMedianRuns"/>).</summary>
+    private const double AlongCos = 0.866;
 
     /// <summary>
     /// A crossing road drawn as two ways that meet at a node in the median (#3261; London's Jalna Blvd and Dundalk Dr across
@@ -989,6 +991,15 @@ public static partial class OsmRoads
         var inMedian = new Dictionary<long, bool>();
         bool InMedian(Part p, int i) => inMedian.TryGetValue(p.Refs[i], out var b) ? b : inMedian[p.Refs[i]] = middles.Between(p.E[i], p.N[i]) is not null;
         bool In(Part p, int i) => nodeMap.ContainsKey(p.Refs[i]) || InMedian(p, i);
+        // a step along the middle is no run across it: the merged road's own way carrying on undivided past the median's end
+        // (London's Richmond St, a 16 m piece with its turn lanes) was pulled into one point and dropped, and the
+        // stretch before it took the lanes of the ways beyond (#3289, kind 2)
+        bool Along(double e0, double n0, double e1, double n1, double len)
+        {
+            if (len < 1e-6) return false;
+            var at = middles.Between((e0 + e1) / 2, (n0 + n1) / 2) ?? middles.Between(e0, n0) ?? middles.Between(e1, n1);
+            return at is { } m && Math.Abs(((e1 - e0) * m.Te + (n1 - n0) * m.Tn) / len) > AlongCos;
+        }
         foreach (var p in region.Roads)
         {
             // a roundabout's ring, or any closed way, is no road across the median: its nodes next to a divided road's entry lie
@@ -998,7 +1009,8 @@ public static partial class OsmRoads
                 || p.Refs.Length > 2 && p.Refs[0] == p.Refs[^1]) continue;
             for (int i = 0; i + 1 < p.Refs.Length; i++)
             {
-                if (!In(p, i) || !In(p, i + 1) || Math.Sqrt(Sq(p.E[i + 1] - p.E[i]) + Sq(p.N[i + 1] - p.N[i])) > MedianRunM) continue;
+                double len = Math.Sqrt(Sq(p.E[i + 1] - p.E[i]) + Sq(p.N[i + 1] - p.N[i]));
+                if (!In(p, i) || !In(p, i + 1) || len > MedianRunM || Along(p.E[i], p.N[i], p.E[i + 1], p.N[i + 1], len)) continue;
                 foreach (long id in (long[])[p.Refs[i], p.Refs[i + 1]])
                     (namesAt.TryGetValue(id, out var ns) ? ns : namesAt[id] = new()).Add($"w{p.Id} {p.Tags.GetValueOrDefault("name", "(no name)")}");
                 long a = Find(p.Refs[i]), b = Find(p.Refs[i + 1]);
