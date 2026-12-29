@@ -1,5 +1,7 @@
 using Godot;
+using UnitSport.Airports.Info;
 using UnitSport.Airports.Landside;
+using UnitSport.Airports.People;
 using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format.Airports;
 using Xunit;
@@ -251,6 +253,82 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.All(gates, d => Assert.InRange(plan.Levels[d.Level].Y - apron, TerminalLevelling.LeastStorey, TerminalLevelling.MaxStorey + 1.5f));
         }
         Assert.Equal(raised, up.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The way of who lands (#3177) shows nobody up to the gates: no name of what lies above at the foot of its stairs but "no entry", no arrow to a gate.
+    /// And it is a way, no lounge: a single row of seats now and then, its back to a wall. Who queues in it (for its passport control) stands in no wall.
+    /// </summary>
+    [Theory]
+    [InlineData("LSZH")] [InlineData("LSGG")] [InlineData("CYXU")]
+    public void TheWayOfWhoLandsIsSignedAndFurnishedForThemOnly(string icao)
+    {
+        foreach (var (p, made) in PlannedTerminals.Airport(icao).Terminals)
+        {
+            if (made is not { } plan || !plan.Zones.Exists(z => z.Kind == ZoneKind.WayOut)) continue;
+            string id = p.Terminal.Id;
+            bool Lands(int level, Vector2 at) => plan.ZoneAt(level, at, patches: false) is >= 0 and var k && plan.Zones[k].Kind == ZoneKind.WayOut;
+            var feet = plan.Links.Where(l => l.Kind != LinkKind.Travelator && plan.Zones[l.LowerZone].Kind == ZoneKind.WayOut).ToList();
+            var signs = plan.Of(AnchorKind.Sign).Where(a => plan.Zones[a.Zone].Kind == ZoneKind.WayOut).ToList();
+            foreach (var l in feet)
+                Assert.True(signs.Exists(a => a.Zone == l.LowerZone && a.Ref == TerminalPlan.NoEntry && a.At.DistanceTo(l.Lower) < 0.6f), $"{id}: no sign at the foot of {l.Kind}");
+            Assert.DoesNotContain(signs, a => a.Ref is "to Pier" or "to GateLounge" or "to BusGate");
+            var ways = new WayPlan(plan);
+            if (feet.Count > 0) Assert.Contains(NameSigns.Of(ways), n => n.Ref == TerminalPlan.NoEntry && Lands(n.Level, n.At));
+            Assert.DoesNotContain(ways.Signs, s => Lands(s.Level, s.At) && s.Rows.Exists(r => r.Kind == WayKind.Gate));
+            var places = new CrowdPlaces(plan);
+            foreach (var line in places.Lines)
+            {
+                var beyond = line.Slots.Skip(line.Taped).Where(s => Lands(s.Level, s.At)).ToList();
+                int touch = beyond.Count(s => places.Walk.ByWall(s.Level, s.At));
+                if (beyond.Count > 0) output.WriteLine($"{id} line {line.Id}: {line.Slots.Length} places, {beyond.Count} in the corridor, {touch} by a wall");
+                Assert.True(touch == 0, $"{id}: {touch} of line {line.Id} stand in a wall");
+            }
+            foreach (var z in plan.Zones.Where(z => z.Kind == ZoneKind.WayOut))
+            {
+                var seats = plan.Of(AnchorKind.Seat).Where(a => a.Zone == z.Id).ToList();
+                output.WriteLine($"{id} zone {z.Id}: {z.Area:0} m2, {seats.Count} rows of seats");
+                Assert.True(seats.Count > 0 || z.Area < 1200, $"{id}: {z.Area:0} m2 of corridor without a seat");
+                Assert.True(seats.Count <= 5, $"{id}: {seats.Count} rows of seats in a corridor");
+                foreach (var a in seats)
+                {
+                    Assert.True(a.D < 1, $"{id}: a double row of seats in a corridor");
+                    // a wall or a room, close behind
+                    bool Wall(float back) => a.Frame.Out(new Vector2(0, -a.D / 2 - back)) is var q && (!z.Holds(q) || plan.ZoneAt(z.Level, q) != z.Id);
+                    Assert.True(Wall(0.3f) || Wall(0.6f), $"{id}: seats in the middle of a corridor at {a.At}");
+                }
+            }
+        }
+    }
+
+    /// <summary>Who makes room for another in the corridor never steps so near a wall that an arm goes into it (seen in a dock).</summary>
+    [Fact]
+    public void WhoStepsAsideKeepsOffTheWalls()
+    {
+        int may = 0, walls = 0;
+        foreach (var (p, made) in PlannedTerminals.Airport("LSZH").Terminals)
+        {
+            if (made is not { } plan || !plan.Zones.Exists(z => z.Kind == ZoneKind.WayOut)) continue;
+            var walk = new TerminalWalk(plan);
+            foreach (var z in plan.Zones.Where(z => z.Kind == ZoneKind.WayOut))
+                foreach (var w in TerminalWall.Of(plan, z.Level))
+                {
+                    // from a metre off the middle of every wall, straight at it
+                    var along = (w.B - w.A).Normalized();
+                    var mid = (w.A + w.B) / 2;
+                    foreach (var side in new[] { new Vector2(-along.Y, along.X), new Vector2(along.Y, -along.X) })
+                    {
+                        var from = mid + side;
+                        if (plan.ZoneAt(z.Level, from, patches: false) != z.Id || !walk.Free(z.Level, from) || walk.AtWall(z.Level, from) || plan.Doors.Exists(d => d.Level == z.Level && d.At.DistanceTo(mid) < d.Width / 2 + 1)) continue;
+                        walls++;
+                        Assert.False(walk.Aside(z.Level, from, mid + side * 0.3f), $"{p.Terminal.Id}: into the wall at {mid}");
+                        Assert.False(walk.Aside(z.Level, from, mid - side * 0.6f), $"{p.Terminal.Id}: through the wall at {mid}");
+                        if (walk.Aside(z.Level, from, mid + side * 0.6f)) may++;
+                    }
+                }
+        }
+        output.WriteLine($"{walls} walls, room beside {may}");
+        Assert.True(walls > 20 && may > walls / 2, $"{walls} walls, room beside {may}");
     }
 
     /// <summary>

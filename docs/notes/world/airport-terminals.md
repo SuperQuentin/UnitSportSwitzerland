@@ -133,6 +133,8 @@ tickets and who may pass (9).
   under its piers meet the hall before it. Who comes from this side of the border keeps the way out upstairs, about 20 m from the cabins.
 - **Down only**: `TerminalWalk` lets nobody come up out of a `WayOut`, or the shortest way to a gate goes through it (it did). Toilets on it are for who
   lands alone, in the signs and in the crowd. Who changes from abroad goes through security again.
+- **Signed and furnished for them only**: at the foot of its stairs hangs "No entry" (`TerminalPlan.NoEntry`), never what lies above; no arrow in it leads to a
+  gate. It is walked through: at most five single rows of seats, backs to a wall (`WallSeats`), where gate benches stood in the middle at first.
 - **Who lands is sent there by price**: `Toward`/`Into(..., lands: true)` count a metre of the departures' floor four times. Without it the
   way through the lounge is shorter from most gates. Metres told to a player stay real ones.
 - **No room for a single way down**: the plan is made again with one hall for both (`Work.Mixed`, `NoWayDown`). Small round docks (under two gates or
@@ -275,4 +277,10 @@ of 24 frames, the median of the differences). A mean over a whole view does not 
   the ground up beside the street in `KerbGround` changed nothing there: the blend comes after it.
 - **No road lifts the ground under a floor** (`CubeLeafContent.Floored`): a footbridge raised it to the ceiling of Terminal 1's hall.
 - **The check**: `--headless -- --terminalgroundcheck DIR[,DIR]` over a region folder's leaves (about a minute for Zurich, Geneva and
-  London): no ground through any floor, a way on foot without a step from every street door to the kerb, 40 m of kerb in one go.
+  London): no ground through any floor, a way on foot without a step from every street door to the kerb, 40 m of kerb in one go. `--sitesout DIR` also writes each airport as the game
+  sees it once settled on its ground (`airport_settled_<code>.json`), for a test or a drawing without a game.
+
+## A room for prayer (#3296)
+
+Mats to kneel on, a shelf of books and a plant are the interior's (`InteriorGenerator.Devotion`), the four seats the plan's (`AnchorKind.Seat`), so one can sit on
+them: chairs of a baked room cannot be sat on. Plain, with no sign of any one faith; keep it so.

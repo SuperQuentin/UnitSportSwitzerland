@@ -173,6 +173,12 @@ public sealed partial class TerminalWalk
     /// <summary>Whether a body has room at a point and does not brush anything.</summary>
     public bool Free(int level, Vector2 p) => CellAt(level, p) is >= 0 and var k && _zone[k] >= 0 && !_solid[k] && !_scrape[k];
 
+    /// <summary>Whether who stands there touches a wall: a queue keeps off it where it can.</summary>
+    public bool ByWall(int level, Vector2 p) => CellAt(level, p) is >= 0 and var k && _wall[k];
+
+    /// <summary>Who makes room for another may step from one point to the other: floor there, no wall between, and none so near that an arm goes into it.</summary>
+    public bool Aside(int level, Vector2 from, Vector2 to) => Free(level, to) && !AtWall(level, to) && !Walled(level, from, to);
+
     private int CellAt(int level, Vector2 p)
     {
         float i = (p.X - _o.X) / Cell, j = (p.Y - _o.Y) / Cell;

@@ -716,18 +716,27 @@ public static partial class TerminalPlanner
                 for (int i = 0; i < n; i++)
                     Anchor(z.Kind == ZoneKind.CarRental ? AnchorKind.RentalDesk : AnchorKind.TicketDesk, z.Id, z.Frame.Out(new Vector2((i - (n - 1) / 2f) * 2.4f, r.Z0 + 2)), z.Frame.Yaw, 2.2f, 0.8f, name: $"{i + 1}", solid: true);
             }
+            // a row of seats along the left wall of a room for prayer, clear of its door; its mats and its shelf are the interior's (#3296)
+            foreach (var z in _zones.Where(z => z.Kind == ZoneKind.Prayer && z.Room is { W: >= 4.5f, D: >= 4 }).ToList())
+                Anchor(AnchorKind.Seat, z.Id, z.Frame.Out(new Vector2(z.Room!.Value.X0 + 0.55f, z.Room.Value.Z0 + 1.75f)), z.Frame.Yaw + MathF.PI / 2, 4 * N.SeatPitch, 0.7f, solid: true);
             foreach (int hall in new[] { _checkIn, _arrivals })
             {
                 if (hall < 0) continue;
                 var g = Grid(hall);
-                if (g.Place(4, 2, null, 0, 1.5f) is { } at) Anchor(AnchorKind.InfoDesk, hall, at.Origin, at.Yaw, 3.6f, 1.6f, solid: true);
+                if (g.Place(4, 2, null, 0, 1.5f) is { } at)
+                {
+                    Anchor(AnchorKind.InfoDesk, hall, at.Origin, at.Yaw, 3.6f, 1.6f, solid: true);
+                    // who asks there stands before it: no trolleys or seats (#3296)
+                    g.Mark(new Rect(-2, 0.8f, 2, 3), at, solid: false);
+                }
                 if (g.Place(4, 1.2f, null, 0, 0.2f) is { } t) Anchor(AnchorKind.Trolleys, hall, t.Origin, t.Yaw, 4, 1, solid: true);
             }
             // seats on the floor that is left, in blocks of two back-to-back rows
             foreach (var z in _zones.Where(z => z.IsHall && z.Access is Access.Landside or Access.Airside or Access.International && !Control(z.Kind)).ToList())
             {
                 var g = Grid(z.Id);
-                int n = Math.Clamp((int)(z.Area / (z.Access == Access.Landside || z.Kind == ZoneKind.WayOut ? 350 : 160)), 0, 60);
+                if (z.Kind == ZoneKind.WayOut) { WallSeats(z, g); continue; }
+                int n = Math.Clamp((int)(z.Area / (z.Access == Access.Landside ? 350 : 160)), 0, 60);
                 g.Scatter(4.8f, 1.5f, n, 0, at =>
                 {
                     Anchor(AnchorKind.Seat, z.Id, at.Origin, at.Yaw, 4.8f, 1.4f, solid: true);
@@ -750,7 +759,9 @@ public static partial class TerminalPlanner
                 Table(cabin.From, cabin.At + new Vector2(-cabin.Out.Y, cabin.Out.X) * 5.5f, -cabin.Out, 4, Turn.Facing(-cabin.Out), 4, "departures");
             foreach (var l in _links.Where(l => l.Kind != LinkKind.Travelator))
             {
-                Anchor(AnchorKind.Sign, l.LowerZone, l.Frame.Out(new Vector2(0, -0.1f)), l.Frame.Yaw + MathF.PI, l.Width, 0.1f, 2.6f, $"to {_zones[l.UpperZone].Kind}");
+                // (nobody goes up where only who lands comes down)
+                Anchor(AnchorKind.Sign, l.LowerZone, l.Frame.Out(new Vector2(0, -0.1f)), l.Frame.Yaw + MathF.PI, l.Width, 0.1f, 2.6f,
+                    _zones[l.LowerZone].Kind == ZoneKind.WayOut ? TerminalPlan.NoEntry : $"to {_zones[l.UpperZone].Kind}");
                 Anchor(AnchorKind.Sign, l.UpperZone, l.Kind == LinkKind.Lift ? l.Frame.Out(new Vector2(0, -0.1f)) : l.Frame.Out(new Vector2(0, l.Run + 0.1f)), l.Kind == LinkKind.Lift ? l.Frame.Yaw + MathF.PI : l.Frame.Yaw, l.Width, 0.1f, 2.6f, $"to {_zones[l.LowerZone].Kind}");
             }
             // loudspeakers on a 14 m lattice of each hall
@@ -760,6 +771,28 @@ public static partial class TerminalPlanner
                 for (float x = b.X0 + 7; x < b.X1; x += 14)
                     for (float y = b.Z0 + 7; y < b.Z1; y += 14)
                         if (z.Holds(z.Frame.Out(new Vector2(x, y)))) Anchor(AnchorKind.Speaker, z.Id, z.Frame.Out(new Vector2(x, y)), 0, 0.3f, 0.3f, z.ClearAt(z.Frame.Out(new Vector2(x, y))) - 0.1f);
+            }
+        }
+
+        /// <summary>The way of who lands is walked through: a single row now and then, its back to a wall, for who cannot go on at once.</summary>
+        private void WallSeats(TerminalZone z, HallGrid g)
+        {
+            const float w = 2.4f, d = 0.7f, every = 40;
+            var looked = new List<Vector2>();
+            int put = 0, most = Math.Clamp((int)(z.Area / 600), 0, 5);
+            // a wall of the hall or of a room in it: what else is solid there stands in the middle itself
+            bool Wall(Vector2 p) => !z.Holds(p) || _zones.Exists(o => !o.IsHall && !o.Patch && o.Level == z.Level && o.Holds(p));
+            for (int tries = 0; tries < 2 * most && put < most; tries++)
+            {
+                if (g.Place(w, 1, null, 0, 0, [.. looked.Select(g.Frame.In)], least: every) is not { } at) return;
+                looked.Add(at.Origin);
+                bool wall = true;
+                foreach (float x in new[] { -w / 2 + 0.2f, 0, w / 2 - 0.2f })
+                    wall &= Wall(at.Out(new Vector2(x, -0.75f))) || Wall(at.Out(new Vector2(x, -1)));
+                if (!wall) continue;
+                Anchor(AnchorKind.Seat, z.Id, at.Out(new Vector2(0, -0.5f + d / 2 + 0.05f)), at.Yaw, w, d, solid: true);
+                g.Mark(new Rect(-w / 2 - 0.6f, -0.5f, w / 2 + 0.6f, 1.6f), at, solid: false);
+                put++;
             }
         }
 
