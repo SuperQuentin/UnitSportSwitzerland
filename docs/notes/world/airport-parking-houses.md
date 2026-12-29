@@ -12,7 +12,9 @@ one rule. The map gives the outline and the number of floors; the inside is ours
   4.1 m only from the ramp's far side, so the ramp is as wide as two lanes and has no wall in its middle.
 - **`ParkHouseShape`** is its faces, a few thousand triangles, no texture of its own. **`ParkHouseLeaves`** puts it in the leaf as a building of kind
   `Garage`, all lining, so drawing, collision (the server's too) and the far view are those of any building; the survey's solid goes, a stair
-  tower standing in it stays and the decks go round it. The ground under it is lowered and paved. Its bays are the leaf's bays with
+  tower standing in it stays and the decks go round it. The ground under it is lowered and paved.
+  Its cells are marked `CubeLeafContent.Floored`, else the paving's grade and the roads' blend lift the ground back through the ground floor;
+  only the way in's cells are not, their road has to meet the street. Its bays are the leaf's bays with
   `ParkingBayFlags.Stacked`: the floor counts in a car's slot, or the cars over each other would be one.
 - **It is planned as the region is read** (`AirportSites`), and says so: `[airports] LSGG: parking house way/26163660 P51 …: 4 of 4 floors, … bays`.
 - **Checks**: `ParkHousesTests` (Geneva, Zurich and London, which are built and why not the others; a drive and a walk through every floor's faces);
