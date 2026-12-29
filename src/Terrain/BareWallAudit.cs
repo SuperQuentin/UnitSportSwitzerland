@@ -432,6 +432,14 @@ public static class BareWallAudit
                                 else if (drawnWas && MathF.Abs(was - now) > moveMax) { moveMax = MathF.Abs(was - now); moveAt = a; }
                                 bool coveredWas = drawnWas && (gMax > baseY - was || Shows(was) < (full - 0.25f) / 3f);
                                 if (drawnWas && !coveredWas) changedUncovered++;
+                                if (coveredWas && CmdArgs.Has("--coveredwhy"))
+                                {
+                                    // #3238: a window the walked ground covered before, now shortened over it or left out: where it
+                                    // stands on its wall (tile-local) and the way the wall faces, for a picture of it
+                                    float wx = vk.X + tangent.X * (u - uk) / sc, wz = vk.Z + tangent.Y * (u - uk) / sc;
+                                    GD.Print(string.Create(inv, $"[covered-fixed] {id} bi {bi} u {u:F2} at {wx:F1},{wz:F1} out {outward.X:F2},{outward.Y:F2} "
+                                        + $"edge was {was:F2} now {(float.IsFinite(now) ? now.ToString("F2", inv) : float.IsNaN(now) ? "left out" : "carried")} ground drop {baseY - gMax:F2}"));
+                                }
                             }
                         }
                         if (!float.IsFinite(now)) continue;
