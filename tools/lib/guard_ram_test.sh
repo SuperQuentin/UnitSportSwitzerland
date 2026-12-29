@@ -50,6 +50,19 @@ ok "it says so" "$(grep -c '3000 of it for jobs that just started' "$D/err" | se
 ok "and starts with room for both" "$(wants 7100 run)" started
 export BUILD_NEED_MB=6000
 ok "so does a build of the game" "$(BUILD_LANE=game wants 8000 guard_build touch "$D/ran") $(BUILD_LANE=game wants 9100 guard_build touch "$D/ran")" "waits started"
+# a hold's later launches (#3446)
+twice() { # <free MB for the first> <for the second> [a program that runs beside them]: did the second start at once, and what it says
+  local beside=; echo "$1" > "$D/free"; rm -f "$D/ran" "$D/log2"
+  ( guard_lock 20 60; [ -n "${3:-}" ] && { cp "$(command -v sleep)" "$D/prog.exe"; "$D/prog.exe" 60 & beside=$!; }
+    GUARD_NEED_MB=4000 GUARD_NEED_WAIT=2 guard_run 30 "$D/log" true; echo "$2" > "$D/free"
+    GUARD_NEED_MB=4000 GUARD_LATER_WAIT=${LATER:-2} guard_run 30 "$D/log2" touch "$D/ran"
+    GUARD_NEED_MB=4000 GUARD_LATER_WAIT=${LATER:-2} GUARD_LATER_MAX=3 guard_run 30 "$D/log3" true
+    [ -n "$beside" ] && kill $beside; guard_unlock ) > /dev/null 2>> "$D/err"
+  echo "$([ -e "$D/ran" ] && echo started || echo not) $(grep -c 'later launch' "$D/log2") $(grep -c 'waiting up to' "$D/log2")"; }
+ok "a later launch with room starts at once" "$(twice 7100 7100)" "started 0 0"
+ok "one without waits, then starts as before" "$(twice 7100 5000)" "started 1 1"
+ok "but no longer than its hold may in all" "$(grep -oE 'waiting up to [0-9]+' "$D/log3")" "waiting up to 1"
+ok "not beside a program of its own hold" "$(twice 7100 5000 beside)" "started 0 0"
 ok "a free slot leaves no promise that counts" "$(rm -rf "$D/heavy.lock"; grown "$D/heavy.lock")" 0
 
 # the compiler server
