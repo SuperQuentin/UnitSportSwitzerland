@@ -770,15 +770,17 @@ _guard_small_watch() {
 }
 
 # the memory of a hold in whole MB: every process under its owner. On Windows the shells' children, then theirs as
-# Windows sees them (the real Godot under its _console.exe); a child is younger than its parent, or the PID is reused
-_guard_hold_mb() {
-  _guard_windows || { _guard_mem_mb "$1"; return; }
-  local p w wins=
+# Windows sees them (the real Godot under its _console.exe); a child is younger than its parent, or the PID is reused.
+# With a second argument the shared compiler server too: a game build's memory is there, under nobody (#3433)
+_guard_hold_mb() { # <pid> [compiler]
+  local p w= wins= server=
+  _guard_windows || { p=$(_guard_mem_mb "$1"); [ -n "${2:-}" ] && w=$(_guard_compiler_mb); echo $(( ${p:-0} + ${w:-0} )); return; }
   for p in $(_guard_tree "$1"); do w=; read -r w < "/proc/$p/winpid"; [ -n "$w" ] && wins="$wins,$w"; done 2>/dev/null
   [ -n "$wins" ] || { echo 0; return; }
+  [ -n "${2:-}" ] && server="foreach (\$p in Get-CimInstance Win32_Process -Filter \"(Name='dotnet.exe' or Name='VBCSCompiler.exe') and CommandLine like '%VBCSCompiler%'\") { \$q.Enqueue([int]\$p.ProcessId) }"
   powershell -NoProfile -NonInteractive -c "\$all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,CreationDate
     \$by = @{}; \$kids = @{}; foreach (\$p in \$all) { \$by[[int]\$p.ProcessId] = \$p; \$k = [int]\$p.ParentProcessId; if (-not \$kids[\$k]) { \$kids[\$k] = @() }; \$kids[\$k] += \$p }
-    \$seen = @{}; \$sum = 0; \$q = New-Object Collections.Queue; foreach (\$i in ${wins#,}) { \$q.Enqueue([int]\$i) }
+    \$seen = @{}; \$sum = 0; \$q = New-Object Collections.Queue; foreach (\$i in ${wins#,}) { \$q.Enqueue([int]\$i) }; $server
     while (\$q.Count) { \$i = \$q.Dequeue(); \$p = \$by[\$i]; if (\$seen[\$i] -or -not \$p) { continue }; \$seen[\$i] = 1; \$sum += \$p.WorkingSetSize
       foreach (\$c in \$kids[\$i]) { if (\$c -and \$c.CreationDate -ge \$p.CreationDate) { \$q.Enqueue([int]\$c.ProcessId) } } }
     [int](\$sum / 1MB)" 2>/dev/null | tr -dc '0-9'
@@ -1129,7 +1131,7 @@ _guard_promise() { # <slot dir> <pid started> <asked> <MB> <let in: a time, or 0
   printf '%s %s %s %s\n' "$2" "$3" "$4" "$5" > "$1.need" 2>/dev/null
 }
 _guard_growth_into() { # <my slot dir> <when I asked> [a lock base to leave out], the MB into GUARD_GROWTH
-  local b=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock} t=${TESTS_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-tests.lock} f dir pid started asked mb in cur p n=0 chain=
+  local b=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock} t=${TESTS_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-tests.lock} f dir pid started asked mb in cur p n=0 chain= server
   GUARD_GROWTH=0
   [ "$GUARD_GROW_S" -gt 0 ] 2>/dev/null || return 0
   for f in "$_guard_heavy_base".need "$_guard_heavy_base".*.need "$b".need "${b%.lock}-small.lock".need "${b%.lock}-small.lock".*.need "$t".need "${t%.lock}-now.lock".need; do
@@ -1153,7 +1155,8 @@ _guard_growth_into() { # <my slot dir> <when I asked> [a lock base to leave out]
       while [ "${p:-0}" -gt 1 ] && [ "$n" -lt 64 ]; do chain="$chain$p "; _guard_ppid_into "$p"; p=$_guard_ppid_of; n=$(( n + 1 )); done
     fi
     [[ $chain == *" $pid "* ]] && continue
-    [ "$in" -gt 0 ] && { cur=$(_guard_hold_mb "$pid"); mb=$(( mb - ${cur:-0} )); }
+    # (the game's compiler is a server beside its build: 200 MB of its 5000 counted as used, the rest twice, #3433)
+    [ "$in" -gt 0 ] && { server=; [ "$dir" = "$b" ] && server=compiler; cur=$(_guard_hold_mb "$pid" $server); mb=$(( mb - ${cur:-0} )); }
     [ "$mb" -gt 0 ] && GUARD_GROWTH=$(( GUARD_GROWTH + mb ))
   done
   return 0
