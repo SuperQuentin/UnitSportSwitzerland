@@ -72,9 +72,20 @@
   - **Seated**: on a chair `UpdateLiftSeat` draws a `SeatedFigure`, skis on its feet when on skis, at
     its seat on the bench (a stable hash of the player's name, never `string.GetHashCode`, which
     differs per process), and hides the walking figure. In a cabin the figure is hidden.
-  - **Stations**: `RopewayMeshBuilder.Station`, an open shed at each end (posts outside both tracks,
-    a roof, the bull-wheel housing), placed again on an origin shift. No collision. Where
-    swissBUILDINGS3D has the real station (Médran) the shed sits inside it.
+- **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
+  its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
+  - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`
+    puts it in the world. Whatever stands or happens at a station takes its place from there.
+  - **Parts, then mesh**: `LiftStationParts` and `LiftPylon` give lists of `LiftPart` (pure, `LiftPartsTests`: nothing stands where a
+    carrier passes); `LiftMesh` makes the mesh and the bodies. Every vertex carries its `LiftSurface` in CUSTOM0.x and UVs in metres,
+    for the Realistic styles; material roles `Ropeway` and `RopewayCable`.
+  - **Cables** (`ropeway_cable.gdshader`): strips turned to the eye, never thinner than 1.3 px, paler instead.
+  - **Far**: the tiles' baked cable and pylons (`RoadMeshBuilder.AppendCableway`, road style 14) are discarded nearer than the global
+    `world_lifts_near`, which `LiftWorks` sets; 0 (no lifts in this world) always draws them. The Mobile renderer's shaders
+    discard nothing: there both are drawn.
+  - **The data's own building** at an open station goes as its leaf is read (`LiftLeaves`), if no longer than 34 m: a restaurant the
+    lift is built onto stays.
+  - A ropeway for goods (`RopewayLine.Goods`: a rope tow OSM does not know) has cables and pylons, no carriers and no stations.
 - **Checks**: `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
   once, up 51 m in 104 s, set down on skis, RESULT ok. On the chairlift
   (`--at 2584724,1105182`, 1390 m, about 5 min) the ride and camera are shown by `--midshot`.

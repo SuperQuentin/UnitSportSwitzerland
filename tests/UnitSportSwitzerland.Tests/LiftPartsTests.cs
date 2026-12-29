@@ -1,0 +1,84 @@
+using System;
+using System.Linq;
+using Godot;
+using UnitSport.Terrain.Format;
+using UnitSport.World.Ropeways;
+using Xunit;
+
+namespace UnitSportSwitzerland.Tests;
+
+/// <summary>What a lift's stations and pylons are made of (#3383, R3): nothing stands where carriers and riders pass.</summary>
+public class LiftPartsTests
+{
+    private static string Osm(RopewayKind kind) => kind switch
+    {
+        RopewayKind.CableCar => "cable_car", RopewayKind.Gondola => "gondola", RopewayKind.Chair => "chair_lift", RopewayKind.TBar => "t-bar", _ => "rope_tow",
+    };
+
+    private static RopewayLine Line(RopewayKind kind, int seats, bool? detachable)
+    {
+        var line = new RopewayLine(kind == RopewayKind.CableCar ? RopewayKind.Gondola : kind, [2600000, 2600000, 2600000, 2600000], [1130000, 1130150, 1130450, 1130600], [1500, 1530, 1580, 1600]);
+        line.Apply(new RopewayInfo(2600000, 1130000, 2600000, 1130600, Osm(kind), 0, seats, detachable, "") { Ground0 = 1494, Ground1 = 1594 });
+        return line;
+    }
+
+    public static TheoryData<RopewayKind, int, bool?, bool, float> Stations()
+    {
+        var data = new TheoryData<RopewayKind, int, bool?, bool, float>();
+        foreach (var (kind, seats, detachable) in new (RopewayKind, int, bool?)[]
+            { (RopewayKind.Chair, 1, false), (RopewayKind.Chair, 2, false), (RopewayKind.Chair, 4, true), (RopewayKind.Chair, 8, true), (RopewayKind.Gondola, 8, null), (RopewayKind.CableCar, 60, null), (RopewayKind.TBar, 2, null), (RopewayKind.RopeTow, 1, null) })
+            foreach (bool top in new[] { false, true })
+                foreach (float slope in new[] { 0f, -0.25f })
+                    data.Add(kind, seats, detachable, top, slope);
+        return data;
+    }
+
+    private static LiftRect Under(in LiftPart p) => LiftRect.Between(p.Box.Position.X, -p.Box.Position.Z, p.Box.End.X, -p.Box.End.Z);
+
+    [Theory, MemberData(nameof(Stations))]
+    public void NothingStandsInTheCarriersWay(RopewayKind kind, int seats, bool? detachable, bool top, float slope)
+    {
+        var plan = LiftStationPlan.Of(Line(kind, seats, detachable), top);
+        var parts = LiftStationParts.Build(plan, (r, u) => Math.Min(0, slope * Math.Abs(r)));
+        Assert.NotEmpty(parts);
+        foreach (var p in parts)
+        {
+            if (p.Box.End.Y < plan.Floor + 0.1f || p.Box.Position.Y > plan.Cable - 0.1f) continue;
+            Assert.False(LiftStationParts.Swept(plan, Under(p)), $"{p.Shape} {p.Surface} {p.Box} of the {kind}'s {(top ? "top" : "bottom")}");
+        }
+    }
+
+    [Theory, MemberData(nameof(Stations))]
+    public void PeopleStandOnThePlatformAndNotInsideAnything(RopewayKind kind, int seats, bool? detachable, bool top, float slope)
+    {
+        var plan = LiftStationPlan.Of(Line(kind, seats, detachable), top);
+        var parts = LiftStationParts.Build(plan, (r, u) => Math.Min(0, slope * Math.Abs(r)));
+        foreach (var berth in plan.Loading.Concat(plan.Unloading))
+        {
+            var s = berth.Stand;
+            Assert.Contains(parts, p => p.Solid && p.Box.End.Y <= s.Y + 0.1f && p.Box.End.Y > s.Y - 0.25f && Under(p).Contains(s.Right, s.Up));
+            Assert.DoesNotContain(parts, p => p.Solid && p.Box.End.Y > s.Y + 0.3f && p.Box.Position.Y < s.Y + 1.8f && Under(p).Contains(s.Right, s.Up, 0.2f));
+        }
+    }
+
+    [Theory]
+    [InlineData(RopewayKind.Chair, 2, 6)]
+    [InlineData(RopewayKind.Chair, 6, 14)]
+    [InlineData(RopewayKind.Gondola, 8, 20)]
+    [InlineData(RopewayKind.Gondola, 8, 45)]
+    [InlineData(RopewayKind.CableCar, 60, 30)]
+    [InlineData(RopewayKind.CableCar, 60, 70)]
+    [InlineData(RopewayKind.TBar, 2, 7)]
+    public void CarriersPassAPylon(RopewayKind kind, int seats, float drop)
+    {
+        var line = Line(kind, seats, null);
+        float half = LiftStationPlan.Of(line, false).HalfWidth;
+        foreach (var p in LiftPylon.Build(line, drop))
+        {
+            float top = Math.Min(p.Box.End.Y, -0.7f), low = Math.Max(p.Box.Position.Y, -line.Hang - 0.3f);
+            if (top <= low) continue;
+            foreach (float x in new[] { 0f, -line.Side })
+                Assert.False(p.Box.Position.X < x + half && p.Box.End.X > x - half, $"{p.Shape} {p.Surface} {p.Box} in the way of a {kind}");
+        }
+    }
+}
