@@ -62,7 +62,7 @@ public partial class RopewayService
         if (Find(line, e, n) is { } lift)
         {
             var (le, ln) = lift.Point(0);
-            if (Terrain.Format.GlobalPos.HorizontalDistance(le, ln, e, n) < ClaimReach) given = Decide(body, lift, carrier, place);
+            if (Core.GlobalPos.HorizontalDistance(le, ln, e, n) < ClaimReach) given = Decide(body, lift, carrier, place);
         }
         RpcId(peer, MethodName.SeatGiven, rider, line, carrier, given);
     }
