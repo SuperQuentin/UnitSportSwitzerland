@@ -547,6 +547,20 @@ public sealed class VillageDressingTests
     }
 
     [Fact]
+    public void AForecourtIsNotLaidOnANarrowLaneItsDoorStandsAt()
+    {
+        // #3305: a house whose door is in the lane (z 488 to 491): the forecourt's outer edge, z 491.2, is past the lane, its middle on it
+        var doors = new List<EdgeDoor> { new(6, new Vector2(420, 489), new Vector2(0, 1), 0, 1.0f, Vehicle: false, Main: true, Linked: false) };
+        List<DressItem> Drives(float lane) => Edged(BackDoors(), new RoadTile
+        {
+            Id = Tile, Segments = [new RoadSegment { Class = RoadClass.Lane, Surface = RoadSurface.Paved, Width = 3f, Points = [0, 0, lane, 1000, 0, lane] }],
+        }, doors).Where(i => i.Building == 6 && i.Kind == DressKind.Drive).ToList();
+        Assert.Empty(Drives(489.5f));
+        // the same lane 4 m further out: the forecourt is back
+        Assert.Contains(Drives(493.5f), w => (w.Variant & 4095) == (int)MathF.Round(VillagePlan.ForecourtDepth * 100));
+    }
+
+    [Fact]
     public void ADoorPathUpABankIsStepsThatCollideAsARamp()
     {
         var houses = BackDoors();

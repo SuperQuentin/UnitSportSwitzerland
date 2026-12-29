@@ -346,6 +346,12 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `GUARD_NEED_MB` (4000) free, the slot kept, and returns 75 unstarted if it never comes (runs waited 85 min for
   the slot, then died at startup on the RAM floor). `tools/test.sh` sets `GUARD_NEED_MB=0` (it admits by RAM
   itself). `tools/lib/guard_killtree_test.sh` (~50 s, a fake Godot, a private lock).
+- **A dip under the RAM floor stops nothing (#3458, Dec 29 2026)**: a run goes after 20 s under it (`GUARD_FLOOR_GRACE`; a game build 10), or at once 500 MB
+  under it (`GUARD_FLOOR_HARD`). One reading was enough before: 397 stops in 3 days, 75 % of them within 250 MB of the floor, while free RAM swings
+  by up to 2 GB in 5 s. "the run went on" in a run's log is a dip it got through.
+- **A slot's later launches check the RAM too (#3446, Dec 29 2026)**: with nothing else of the hold running, each waits for `GUARD_NEED_MB` and promises
+  it again, up to 5 min (`GUARD_LATER_WAIT`; 10 in all its hold, `GUARD_LATER_MAX`), then starts anyway. Only the first did, and the RAM one
+  launch gave back was gone before the next: 5 of 9 stops at the floor that afternoon. No loop on the free RAM in a script is needed for it.
 - Free RAM: `/proc/meminfo` (`MemAvailable` on Linux; in Git Bash `MemFree` is Windows' free
   physical memory, read in ~30 ms), PowerShell only as a fallback. A check never measured waits for
   `TEST_RAM_GB` (3) in the quick tier, `TEST_HEAVY_RAM_GB` (6) in tiers 2/3; a measured one for its last

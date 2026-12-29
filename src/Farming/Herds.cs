@@ -521,7 +521,7 @@ public partial class Herds : Node3D, IOriginContainer
 
     // ---- --herdlog (tools/herdnetcheck.sh) ---------------------------------------------------------
 
-    /// <summary><c>--herdlog</c>: every 5 s of the shared clock, where the first cow of each herd held stands right now, to compare between peers.</summary>
+    /// <summary><c>--herdlog</c>: every 5 s of the shared clock, where the first cow of each herd held stands right now and its breed, to compare between peers.</summary>
     private static readonly bool Log = CmdArgs.Has("--herdlog");
     private long _logged;
 
@@ -535,7 +535,7 @@ public partial class Herds : Node3D, IOriginContainer
         {
             var (e, n, _, _, _, _) = Where(h, 0, now);
             var g = GlobalPos.FromLv95(e, n, 0).Geodetic;
-            GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[herdlog] {tick * 5} {h.Cows[0].Key:X} {h.Cows.Length} {g.LatDeg:F7} {g.LonDeg:F7}"));
+            GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[herdlog] {tick * 5} {h.Cows[0].Key:X} {h.Cows.Length} {g.LatDeg:F7} {g.LonDeg:F7} {h.Plan.Breed}"));
         }
     }
 

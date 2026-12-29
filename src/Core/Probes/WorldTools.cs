@@ -125,7 +125,7 @@ internal static class WorldTools
         new(() => DriveProbe.ParseArgs().Requested, ToolAnchor.AtTarget, w =>
         {
             var d = DriveProbe.ParseArgs();
-            return new DriveProbe(w.Chunks, w.Origin, d.Shot, d.Car, d.Seconds, w.Ground);
+            return new DriveProbe(w.Chunks, w.Origin, d.Shot, d.Car, d.Seconds, w.Ground) { LeafRoads = w.Earth == null ? null : w.Earth.Leaves.RoadsOf };
         }),
         new(() => World.ArrivalProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
             w => new World.ArrivalProbe(w.Chunks, w.Origin, World.ArrivalProbe.ParseArgs().Prefix)),

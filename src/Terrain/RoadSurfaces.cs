@@ -35,6 +35,16 @@ public sealed class RoadSurfaces
         foreach (var p in roads.Paint) AddCrossing(p);
     }
 
+    private RoadSurfaces(List<RoadSegment> decks, IReadOnlyList<RoadTransition> transitions) =>
+        _road = new TileRewriter.CarriagewayIndex(decks, null, transitions, null);
+
+    /// <summary>
+    /// The bridge decks of one layer as they are drawn (#3335): what a lamp on a deck of that layer may not stand on. The streets, rails
+    /// and junction cores under it (or a deck over it) are not in it: in plan they cross the deck, in height they are another surface.
+    /// </summary>
+    public static RoadSurfaces DecksOf(RoadTile roads, int layer) => new(roads.Segments.Where(s =>
+        (s.Flags & RoadFlags.Bridge) != 0 && (s.Flags & RoadFlags.Tunnel) == 0 && s.Attributes.Layer == layer).ToList(), roads.Transitions);
+
     /// <summary>As before #3357: a road is its segments' width, no transition and no junction (<c>--roadsidecheck</c>'s before, one mode at a time;
     /// <c>--roads-by-width</c> for a picture of before).</summary>
     public static bool WidthOnly = Environment.GetCommandLineArgs().Contains("--roads-by-width");

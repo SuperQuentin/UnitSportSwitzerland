@@ -161,6 +161,10 @@ world_shops_open={
 "type": "float",
 "value": 1.0
 }
+world_clock={
+"type": "vec2",
+"value": Vector2(21, 0)
+}
 real_rock_x={
 "type": "vec3",
 "value": Vector3(0, 0, -9)
