@@ -12,9 +12,17 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 - **In**: the airport's network (`AirportSite`, #2580), the street doors of the terminal as planned (`DoorKind.Entrance`, a step
   outside) and what the leaves hold there (`LandsideReader`: roads with sidewalks, junctions, car park pads, crossings already
   painted, buildings, trees).
-- **Places** (`LandsidePlan.PlacesOf`): public car parks of 40 places and more within 700 m, at most six, with the number mapped
+- **Places** (`LandsidePlan.PlacesOf`): public car parks of 40 places and more **one can park in** (below), within 1,000 m of a terminal with a check-in, at most eight a terminal, with the number mapped
   ("P3") or the next free one, never a number another there has. Where at least three have numbers, one with neither number nor name is
   somebody else's; so is one whose name says private ("P45 (privé)"). A stop over 400 m from every door counts only where none of its kind is nearer; bus and tram stops, the station (by its entrance where one is mapped), a taxi rank. A place belongs to the nearest terminal with a street.
+- **Only a car park one can drive into** (`LandsidePlan.CanPark`, #3322): one floor on open ground, the same as those that get bays (#3266). A parking house is a closed solid of the survey,
+  so neither a road sign nor a post names it; its number stays its own, no other car park takes it. `PublicParks` still counts the houses: they show which streets are public (`StreetReach`).
+  Zurich: P38 and P16 (its four houses gone, and the lots beside the general aviation, over 1 km from any check-in). Geneva: all but P31-32 and P51. London: as before.
+- **The station is a railway's** (#3322): a people mover's stop is mapped as a station too, with `station=funicular` or `monorail`; `LandsideRules.Stops` leaves those out. A map built before has
+  them: so every terminal leads to one station the streets lead to, of those near enough the one nearest to any check-in, within 400 m even where that is another terminal's (`AccessPlace.Shared`: that one puts the board up).
+  Where the terminals' ways come together there, one post carries the fingers of all (`SharedPosts`, put up again as a terminal comes or goes), and the station's board
+  stands beside the way, clear of every finger (`SharedPosts.Board`).
+  Posts and board carry its name, a finger with a train beside it. Where an airport has several check-ins a finger says which terminal.
 - **Ground** (`AccessGround`): a raster of square metres saying what each is to somebody on foot. Costs are whole numbers, so
   the ways are the same on every machine. A carriageway is dear: it is crossed square, not walked along. Beside something solid
   costs three times as much.
@@ -60,6 +68,8 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   the tiles have none, nothing on a sidewalk.
 - Look (`LandsideLook`): by the rules profile, the colours of the signs in the terminal (#2608). Yellow crossings and bays in
   Switzerland, white in Ontario. Posts are solid on clients only: the server's bots walk through them.
+- **Read at night** (#3322): the faces of posts, plates, boards and the airport's road signs shine with `world_night` (`sign_glow.gdshader`, a second pass over the same mesh that takes the
+  triangles `Build.Shine` marked by the colour's alpha). No lamp, nothing per frame; by day the pass folds away. The streets' own signs have no light yet, only their letters are unshaded.
 - A stop with its pole in the road tiles keeps it; one is added only where there is none within 25 m. A station's entrance gets a board.
 
 ## With the terminal's signs (#2608)
