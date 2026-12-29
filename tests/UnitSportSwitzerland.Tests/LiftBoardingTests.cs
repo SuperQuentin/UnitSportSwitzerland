@@ -104,7 +104,8 @@ public class LiftBoardingTests
             // the place on the line they go to: everybody else's way passes behind it
             for (int k = i + 1; k < at.Waits.Length && at.Gated; k++) Assert.True(at.Waits[k].Up < at.Waits[i].Up);
         }
-        Assert.True(at.Leaf > LiftBoarding.Across(line, LiftBoarding.Places(line) - 1) + 0.35f);
+        // whoever stands on the loading line is past the gates (on a rope tow the two edges are the same)
+        Assert.True(at.Leaf >= LiftBoarding.Across(line, LiftBoarding.Places(line) - 1) + 0.349f);
     }
 
     [Theory]
