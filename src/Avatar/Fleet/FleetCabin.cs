@@ -179,9 +179,9 @@ public sealed partial class FleetMeshBuilder
         {
             float x = sg * (c.BinIn - Proud);
             void Mark(float z0, float z1, float y0, float y1) => m.Face([new(x, y0, z0), new(x, y1, z0), new(x, y1, z1), new(x, y0, z1)], new Vector3(-sg, 0, 0), BinLine);
-            Mark(rear, front, low + 0.10f, low + 0.115f);
+            Mark(rear, front, low + 0.11f, low + 0.125f);
             for (int row = 0; row <= c.Rows; row += 2)
-                if (c.RowZ(row) + 0.1f is var z && z > rear + 0.1f) Mark(z - 0.008f, z + 0.008f, low + 0.115f, c.Ceiling - 0.03f);
+                if (c.RowZ(row) + 0.1f is var z && z > rear + 0.1f) Mark(z - 0.008f, z + 0.008f, low + 0.125f, c.Ceiling - 0.03f);
             float y = c.Ceiling - Proud, x0 = sg * (c.BinIn - 0.16f), x1 = sg * (c.BinIn - 0.08f);
             m.Face([new(x0, y, rear), new(x1, y, rear), new(x1, y, front), new(x0, y, front)], Vector3.Down, LightStrip);
             for (int row = 0; row < c.Rows; row++) Number(row + 1, c.RowZ(row) - 0.3f);
@@ -190,8 +190,8 @@ public sealed partial class FleetMeshBuilder
             void Number(int n, float middle)
             {
                 string s = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                const float w = 0.032f, h = 0.03f, t = 0.009f, step = 0.052f;
-                float bottom = low + 0.02f;
+                const float w = 0.046f, h = 0.034f, t = 0.014f, step = 0.066f;
+                float bottom = low + 0.012f;
                 for (int i = 0; i < s.Length; i++)
                 {
                     float at = (i - (s.Length - 1) / 2f) * step;
