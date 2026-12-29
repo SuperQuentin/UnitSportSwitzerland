@@ -151,7 +151,15 @@ public static partial class BuildingMeshBuilder
         ruins.Uv.CopyTo(uvs, at);
         ruins.Uv2.CopyTo(uv2s, at);
         ruins.Frames.CopyTo(frames, at * 4);
-        return new MeshData(vertices, colors, uvs, uv2s, frames);
+        // the buildings' night-window codes carried over (#3284; the leaves' meshes all come through here): the footings, door
+        // frames and ruins added keep 0, the old rule
+        float[]? uses = null;
+        if (data.Uses is { } was)
+        {
+            uses = new float[vertices.Length];
+            Array.Copy(was, uses, Math.Min(n, was.Length));
+        }
+        return new MeshData(vertices, colors, uvs, uv2s, frames) { Uses = uses };
     }
 
     /// <summary>
