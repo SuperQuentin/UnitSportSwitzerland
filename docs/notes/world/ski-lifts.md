@@ -51,7 +51,8 @@
   in through the open doors, stands or moves about, and walks out at either end, up or down.
   - Every peer has the cabin where the clock puts it, and a rider replicates in its frame (`DeckOn`): nothing else is sent.
   - `CabinShape` is the one description of the room, the door and the bench: the drawn cabin (`CabinModel`), its solid walls
-    and the platform's gap all come from it. A gondola's door is on its right; a cable car's on the outside of its own track.
+    and the platform's gap all come from it. A gondola's door is on its right; a cable car's on the outside of its own track,
+    or both between the two where `RopewayLine.Island` says there is no room outside (Betten Dorf, beside the railway).
   - Farther off, the carriers are the MultiMesh's as before; `RopewayLayer` leaves out those that are cabins.
   - **Asking whether somebody rides a lift**: `FootPlayer.LiftLine` is for chairs and drag lifts. In a cabin it is 0 and `DeckOn`
     says it: `CabinHost.Parse(deck)` gives the line and the carrier (`StoryRides` does, for the cable car's announcements at Betten).

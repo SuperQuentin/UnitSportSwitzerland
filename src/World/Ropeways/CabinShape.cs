@@ -25,11 +25,11 @@ public readonly record struct CabinShape(float HalfWidth, float HalfLength, floa
 
     /// <summary>
     /// The cabin of carrier <paramref name="i"/>. A gondola turns left at both ends, so its platform is always on its right; a
-    /// cable car's cabins face up the line on two tracks, each with its platform on the outside.
+    /// cable car's cabins face up the line on two tracks, each with its platform on the outside, or both with the one between them (<see cref="RopewayLine.Island"/>).
     /// </summary>
     public static CabinShape Of(RopewayLine line, int i)
     {
-        if (line.Shuttle) return new(2.0f, 2.1f, 2.4f, 0.75f, i == 1 ? -1 : 1, 0, line.Hang);
+        if (line.Shuttle) return new(2.0f, 2.1f, 2.4f, 0.75f, i == 1 != line.Island ? -1 : 1, 0, line.Hang);
         float half = Math.Clamp(0.55f + 0.05f * line.Seats, 0.75f, 1.3f);
         // knees and a walker between the two benches
         return new(0.95f, half, 2.08f, 0.42f, 1, Math.Min(0.42f, half - Wall - 0.42f), line.Hang);

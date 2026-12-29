@@ -59,6 +59,11 @@ public class CabinShapeTests
         var line = Line(RopewayKind.CableCar);
         Assert.Equal(1, CabinShape.Of(line, 0).DoorSide);
         Assert.Equal(-1, CabinShape.Of(line, 1).DoorSide);
+        // boarded from between them instead: both open to the middle, with room for people between the two
+        line.Island = true;
+        Assert.Equal(-1, CabinShape.Of(line, 0).DoorSide);
+        Assert.Equal(1, CabinShape.Of(line, 1).DoorSide);
+        Assert.True(line.Side - 2 * (CabinShape.Of(line, 0).HalfWidth + CabinShape.Gap) > 3.5f);
     }
 
     [Theory]
