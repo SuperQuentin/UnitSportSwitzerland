@@ -8,7 +8,7 @@ bad=0
 for what in "$@"; do
   case $what in foot) more=();; skis) more=(--skis);; drag) more=(--skis --drag);; *) echo "no such run: $what"; exit 1;; esac
   log=$OUT/liftboard_$what.log
-  tc_godot 420 "$log" --resolution 1600x900 --path . -- --detail High --world fixture --chunks fixture:fun --traffic 0 --date 2027-07-15 --time 11 --liftnet SOLO ${more[@]+"${more[@]}"}
+  tc_godot 420 "$log" --resolution 1600x900 --path . -- --detail High  1 --world fixture --chunks fixture:fun --traffic 0 --date 2027-07-15 --time 11 --liftnet SOLO ${more[@]+"${more[@]}"}
   grep -h "\[liftnet" "$log"
   tc_ok 1 "$log" || bad=1
   mkdir -p "$OUT/liftboard_$what" && mv "$OUT"/liftboard_*.png "$OUT/liftboard_$what/" 2>/dev/null
