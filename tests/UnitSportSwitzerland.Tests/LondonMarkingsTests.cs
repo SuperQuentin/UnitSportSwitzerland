@@ -205,6 +205,29 @@ public class LondonMarkingsTests
         Assert.DoesNotContain(Unlit(SignalMoves.Left, MarkingRules.Swiss, serviceAt: false).Marks, m => m.Arrow != PaintArrow.None);
     }
 
+    /// <summary>
+    /// #3272: a flat transition carries its arm's own piece's section, so it stays on that piece: a street that changes to a
+    /// narrower piece before the next junction (London, a Major's 17 m on to a Road's 10 m) had it run on at 17 m up to that
+    /// junction's 10 m mouth. A piece too short for an arrow gets none.
+    /// </summary>
+    [Fact]
+    public void A_flat_transition_stays_on_its_arms_own_piece()
+    {
+        ArmPlan Planned(double own)
+        {
+            var at = new RoadAttributes(LanesForward: 1, LanesBackward: 1, WidthCm: 700, Left: Town, Right: Town);
+            var normal = Section.Normal(at, 7f, junctionAtEnd: true);
+            var wants = new ArmWants(false, All, SignalMoves.None, [], [SignalMoves.Left], [], false, false, FromData: true, ArrowsAlong: true);
+            var mouth = MouthPlanner.Wanted(normal, wants);
+            var a = new ArmPlan { Arm = 0, LinkId = 1, AtEnd = true, Heading = 0, Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth, Length = own, TransitionRoom = 33 };
+            TransitionPlanner.PlanAll([new JunctionPlan { Node = 1, Centre = default, Lights = false, Arms = { a } }]);
+            return a;
+        }
+        Assert.Equal(14, Assert.IsType<Transition>(Planned(14).Transition).Length, 6);
+        Assert.Equal(TransitionPlanner.FlatArrowsLength, Assert.IsType<Transition>(Planned(200).Transition).Length, 6);
+        Assert.Null(Planned(TransitionPlanner.FlatLeast - 1).Transition);
+    }
+
     /// <summary>#3263: an Ontario lane of 2.3 m (Pond Mills Rd's, its bike lanes taken out) keeps its arrows; under 2.2 m it has none.</summary>
     [Fact]
     public void An_ontario_arrow_is_painted_down_to_a_lane_of_2_2_m()
