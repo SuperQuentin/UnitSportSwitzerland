@@ -44,6 +44,10 @@ public static partial class TileRewriter
             stats.Add(tried);
             stats.CoresPlanned += reuse?.Planned ?? 0;
             stats.CoresReused += reuse?.Reused ?? 0;
+            // (#3412 step 1) the divided roads' arriving halves left outside their core: found and named, not yet merged
+            var halves = new HalfStats();
+            ArrivingHalves(plans, result.Network, halves, log: true);
+            stats.Halves.Add(halves);
             return plans;
         }
     }
@@ -427,9 +431,12 @@ public static partial class TileRewriter
         public readonly Dictionary<string, int> ApartWhy = new();
         /// <summary>Pairs joined for a tram between them (#1161), where (the first few).</summary>
         public readonly List<Vec2> ForTramsAt = new();
+        /// <summary>The divided roads' arriving halves outside their core (#3412).</summary>
+        public readonly HalfStats Halves = new();
 
         public void Add(MergeStats o)
         {
+            Halves.Add(o.Halves);
             (Merged, Members, HeldApart, Rings) = (Merged + o.Merged, Members + o.Members, HeldApart + o.HeldApart, Rings + o.Rings);
             (ByMembers, Regrown, ForTrams, Apart) = (ByMembers + o.ByMembers, Regrown + o.Regrown, ForTrams + o.ForTrams, Apart + o.Apart);
             (Plannings, CoresPlanned, CoresReused, TooLarge) = (Plannings + o.Plannings, CoresPlanned + o.CoresPlanned, CoresReused + o.CoresReused, TooLarge + o.TooLarge);
@@ -444,6 +451,7 @@ public static partial class TileRewriter
             + (Apart > 0 ? $"; taken back, their nodes laid apart {Apart:N0} (#2934: {string.Join(", ", ApartWhy.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))})" : "")
             + $"; blocks planned {Plannings:N0} times{(CoresReused > 0 ? $", {CoresPlanned:N0} cores laid and {CoresReused:N0} taken as laid before (#2980)" : "")}"
             + (Why.Count > 0 ? $"; not merged: {string.Join(", ", Why.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))}" : "")
-            + (TooLarge > 0 ? $"; refused for paving far more than their members {TooLarge:N0} (#3019: {string.Join("; ", TooLargeAt)})" : "");
+            + (TooLarge > 0 ? $"; refused for paving far more than their members {TooLarge:N0} (#3019: {string.Join("; ", TooLargeAt)})" : "")
+            + "; " + Halves.Format();
     }
 }
