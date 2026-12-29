@@ -40,8 +40,6 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         public required RopewayLine Line;
         public required MultiMeshInstance3D Main;
         public MultiMeshInstance3D? Bar;
-        /// <summary>The two stations (#915), placed once: they do not move.</summary>
-        public required Node3D Stations;
         /// <summary>The carrier's scale: a chair as wide as its seats, a cable car's big cabin.</summary>
         public Vector3 Scale = Vector3.One;
         public bool Near;
@@ -66,9 +64,8 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         if (Instance == this) Instance = null;
     }
 
-    /// <summary>A line's bottom station shed, while it is drawn (its stations are drawn again after an origin shift).</summary>
-    public Node3D? BottomStation(long line) =>
-        _drawn.TryGetValue(line, out var d) && d.Stations.GetChildCount() > 0 ? d.Stations.GetChildOrNull<Node3D>(0) : null;
+    /// <summary>A line's bottom station, while it stands (<see cref="LiftWorks"/>).</summary>
+    public Node3D? BottomStation(long line) => LiftWorks.Instance?.Station(line, top: false);
 
     public override void _Process(double delta)
     {
@@ -98,6 +95,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         _want.Clear();
         foreach (var line in _service.Near(e, n))
         {
+            if (line.Goods) continue;
             double nearest = double.MaxValue;
             for (int i = 0; i < line.E.Length; i++)
                 nearest = Math.Min(nearest, (line.E[i] - e) * (line.E[i] - e) + (line.N[i] - n) * (line.N[i] - n));
@@ -121,7 +119,6 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
     {
         d.Main.QueueFree();
         d.Bar?.QueueFree();
-        d.Stations.QueueFree();
     }
 
     /// <summary>The cabin floor is 3.22 m below its grip: 1.4 high puts it at the cable car hang of 4.5 m.</summary>
@@ -153,39 +150,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
             RopewayKind.CableCar => CableCarScale,
             _ => Vector3.One,
         };
-        var stations = new Node3D { Name = $"Stations_{line.Key}" };
-        AddChild(stations);
-        PlaceStations(line, stations);
-        return new Drawn { Line = line, Main = main, Bar = bar, Stations = stations, Scale = scale };
-    }
-
-    /// <summary>
-    /// An open shed at each end (#915): posts outside both tracks, a roof over the bull wheel
-    /// housing, the bottom one facing up the line and the top one down it. Drawn only: a skier
-    /// glides between the posts.
-    /// </summary>
-    private void PlaceStations(RopewayLine line, Node3D into)
-    {
-        if (_ground.Origin is not { } origin) return;
-        bool drag = line.Kind is RopewayKind.TBar or RopewayKind.RopeTow;
-        float width = line.Side + (drag ? 3f : 5f);
-        float length = line.Kind == RopewayKind.CableCar ? 14f : drag ? 4f : 9f;
-        foreach (bool top in new[] { false, true })
-        {
-            var (e, n, alt, de, dn) = line.At(top ? line.Length : 0f);
-            // the side track runs to the left of the way up: the shed is centred between the two
-            double ce = e - dn * line.Side * 0.5, cn = n + de * line.Side * 0.5;
-            var at = origin.ToWorld(ce, cn, alt);
-            float ground = _ground.TryGetHeight(at, out float g) ? g : alt - 4f;
-            float roof = Mathf.Max(alt + 1.2f, ground + 3f) - ground;
-            float yaw = Mathf.Atan2(top ? de : -de, top ? -dn : dn);
-            into.AddChild(new MeshInstance3D
-            {
-                Mesh = RopewayMeshBuilder.Station(width, length, roof),
-                MaterialOverride = _material,
-                Transform = new Transform3D(new Basis(Vector3.Up, yaw), at with { Y = ground }),
-            });
-        }
+        return new Drawn { Line = line, Main = main, Bar = bar, Scale = scale };
     }
 
     public void OnOriginShifted(OriginShift shift)
@@ -197,9 +162,6 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
             d.Main.Multimesh.CustomAabb = box;
             if (d.Bar != null) d.Bar.Multimesh.CustomAabb = box;
             d.Near = true;   // posed this frame, whatever its range
-            // the stations were placed in world space: place them again
-            foreach (var child in d.Stations.GetChildren()) child.QueueFree();
-            PlaceStations(d.Line, d.Stations);
         }
     }
 

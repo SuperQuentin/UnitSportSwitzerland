@@ -33,7 +33,7 @@ Every airport has them by rule from its data; none is named. `src/Airports/Ramp/
 
 ## Winter and birds
 
-- **When it is winter** (`AirfieldWinter`, unit-tested; `World/AirfieldSky` asks the world): the game's weather decides, never the date alone. `SnowWeather`'s
+- **When it is winter** (`AirfieldWinter`, unit-tested; `World/AirfieldSky` asks the world): the game's weather decides, never the date alone; the season is by the server's date (`AirportFlights.Day`, #3281). `SnowWeather`'s
   days are the ski slopes', with snow in July, so they count only in the winter half of the year at the airport's latitude, and only if it is cold at its
   altitude. An admin's `/weather` (snow, temp) counts at any time, an occasion's snow too. The flights' clock and the world's run at different paces:
   `AirfieldSky.At(field, t)` turns a flight's moment into an hour of the world, in steps of ten minutes, or two peers would not agree.

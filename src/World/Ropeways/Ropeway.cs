@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnitSport.Core;
 using UnitSport.Terrain.Format;
 
@@ -19,13 +20,13 @@ public enum RopewayKind : byte { Gondola, Chair, TBar, RopeTow, CableCar }
 public sealed class RopewayLine
 {
     public RopewayKind Kind { get; private set; }
-    public double[] E { get; }
-    public double[] N { get; }
-    public float[] Alt { get; }
+    public double[] E { get; private set; }
+    public double[] N { get; private set; }
+    public float[] Alt { get; private set; }
     /// <summary>Point <paramref name="i"/> of the cable in LV95 (0 = the bottom station, ^1 = the top).</summary>
     public (double E, double N) Point(Index i) => (E[i], N[i]);
     /// <summary>Distance along the cable, flat, from the bottom station.</summary>
-    public float[] Arc { get; }
+    public float[] Arc { get; private set; }
     public float Length => Arc[^1];
     /// <summary>The bottom station rounded to a metre: the same on every peer, the line's name in play.</summary>
     public long Key { get; }
@@ -74,7 +75,7 @@ public sealed class RopewayLine
     /// </summary>
     public float Boarding => Kind == RopewayKind.Gondola ? 0.3f : 1f;
     /// <summary>How far from the end, on either side, it goes that slowly, m.</summary>
-    public float Platform => Kind == RopewayKind.Gondola ? 8f : 5f;
+    public float Platform => Kind == RopewayKind.Gondola ? RopewayCable.GondolaPlatform : RopewayCable.ChairPlatform;
     /// <summary>What one carrier takes up on the station's rail with its gap, m.</summary>
     public float CarrierRoom => Kind == RopewayKind.Gondola ? 2.1f + 0.08f * Seats : 2.6f;
 
@@ -90,18 +91,45 @@ public sealed class RopewayLine
             Array.Reverse(e); Array.Reverse(n); Array.Reverse(alt);
         }
         E = e; N = n; Alt = alt;
-        Arc = new float[e.Length];
-        for (int i = 1; i < e.Length; i++)
-            Arc[i] = Arc[i - 1] + (float)Math.Sqrt((e[i] - e[i - 1]) * (e[i] - e[i - 1]) + (n[i] - n[i - 1]) * (n[i] - n[i - 1]));
+        Arc = Along(e, n);
         Key = (long)Math.Round(e[0]) * 10_000_000L + (long)Math.Round(n[0]);
         Id = (int)(Key ^ (Key >> 31)) | 1;
         SetKind(kind);
+    }
+
+    private static float[] Along(double[] e, double[] n)
+    {
+        var arc = new float[e.Length];
+        for (int i = 1; i < e.Length; i++) arc[i] = arc[i - 1] + (float)Math.Sqrt((e[i] - e[i - 1]) * (e[i] - e[i - 1]) + (n[i] - n[i - 1]) * (n[i] - n[i - 1]));
+        return arc;
+    }
+
+    /// <summary>The line shorter by so many metres at its ends (<see cref="RopewayInfo.Back0"/>); its <see cref="Key"/> stays the map's.</summary>
+    private void Shorten(float bottom, float top)
+    {
+        if (bottom <= 0 && top <= 0 || Length - bottom - top < 30) return;
+        var points = new List<(double E, double N, float Alt)>();
+        void Cut(float s)
+        {
+            int i = 1;
+            while (i < Arc.Length - 1 && Arc[i] < s) i++;
+            float t = (s - Arc[i - 1]) / Math.Max(1e-4f, Arc[i] - Arc[i - 1]);
+            points.Add((E[i - 1] + (E[i] - E[i - 1]) * t, N[i - 1] + (N[i] - N[i - 1]) * t, Alt[i - 1] + (Alt[i] - Alt[i - 1]) * t));
+        }
+        Cut(bottom);
+        for (int i = 0; i < Arc.Length; i++)
+            if (Arc[i] > bottom + 0.01f && Arc[i] < Length - top - 0.01f) points.Add((E[i], N[i], Alt[i]));
+        Cut(Length - top);
+        (E, N, Alt) = ([.. points.Select(p => p.E)], [.. points.Select(p => p.N)], [.. points.Select(p => p.Alt)]);
+        Arc = Along(E, N);
+        (_supports, _profile) = (null, null);
     }
 
     private void SetKind(RopewayKind kind)
     {
         Kind = kind;
         _profile = null;
+        _supports = null;
         Detachable = kind is RopewayKind.Gondola or RopewayKind.Chair;
         (Speed, Spacing, Hang, Seats) = kind switch
         {
@@ -131,10 +159,90 @@ public sealed class RopewayLine
         if (info.Minutes > 0) Speed = Math.Clamp(Shuttle ? Cruise(info.Minutes * 60f) : Length / (info.Minutes * 60f), 0.8f, 12f);
         else if (Kind == RopewayKind.Chair && info.Detachable == false) Speed = FixedGripSpeed;
         // unless OSM says, a chair as slow as a fixed grip may go is one (US code: 2.5 m/s with three seats, 3 with one)
-        if (Kind == RopewayKind.Chair) Detachable = info.Detachable ?? Speed > 3f;
+        if (Kind == RopewayKind.Chair) (Detachable, _supports) = (info.Detachable ?? Speed > 3f, null);
         if (info.Seats > 0) (Seats, _profile) = (info.Seats, null);
         Name = info.Name;
+        Access = info.Access;
+        _described = true;
+        (Capacity, Bubble, Heating) = (info.Capacity ?? 0, info.Bubble == true, info.Heating == true);
+        bool same = GlobalPos.HorizontalDistance(info.E0, info.N0, E[0], N[0]) <= GlobalPos.HorizontalDistance(info.E1, info.N1, E[0], N[0]);
+        Shorten((same ? info.Back0 : info.Back1) ?? 0, (same ? info.Back1 : info.Back0) ?? 0);
+        float?[] ground = same ? [info.Ground0, info.Ground1] : [info.Ground1, info.Ground0];
+        _closed = same ? [info.Closed0 == true, info.Closed1 == true] : [info.Closed1 == true, info.Closed0 == true];
+        _room = same ? [info.Room0, info.Room1] : [info.Room1, info.Room0];
+        (Island, _profile) = (Shuttle && info.Island == true, null);
+        Only = Shuttle && info.Only is 0 or 1 ? same ? info.Only : 1 - info.Only : null;
+        _turn = same ? [info.Turn0 ?? 0, info.Turn1 ?? 0] : [info.Turn1 ?? 0, info.Turn0 ?? 0];
+        _booth = same ? [info.Booth0 ?? 0, info.Booth1 ?? 0] : [info.Booth1 ?? 0, info.Booth0 ?? 0];
+        _long = same ? [info.Long0, info.Long1] : [info.Long1, info.Long0];
+        _side = same ? [info.Side0, info.Side1] : [1 - info.Side1, 1 - info.Side0];
+        _mast = Length < 4 * RopewayCable.MastAt ? new float?[2] : same ? [info.Mast0, info.Mast1] : [info.Mast1, info.Mast0];
+        for (int end = 0; end < 2; end++)
+            if (ground[end] is { } level) StandOn(end == 1, level);
     }
+
+    /// <summary>
+    /// The cable's end at the height its carriers need above the ground their platform stands on: the map draws it several metres
+    /// higher, at the drive or the roof. The bends within the station come down with it, so that no kink is left there.
+    /// </summary>
+    private void StandOn(bool top, float ground)
+    {
+        int end = top ? E.Length - 1 : 0;
+        float by = ground + StationCable - Alt[end];
+        for (int i = 0; i < E.Length; i++)
+            if (i == end || i > 0 && i < E.Length - 1 && Math.Abs(Arc[i] - Arc[end]) < 20) Alt[i] += by;
+        _grounded[top ? 1 : 0] = true;
+        _supports = null;
+    }
+
+    /// <summary>
+    /// The cable's height on a mast just out of a station (<see cref="RopewayCable.MastAt"/>), where the lowered cable alone would
+    /// bring a carrier too near the ground; null where none is needed.
+    /// </summary>
+    private float?[] _mast = new float?[2];
+
+    /// <summary>The cable above the ground of a station, m: a chair's riders stand up from its seat, a cabin's floor is a hand above the ground.</summary>
+    public float StationCable => Kind switch
+    {
+        RopewayKind.Chair => Hang + 0.5f,
+        RopewayKind.TBar => 4f,
+        RopewayKind.RopeTow => 1f,
+        _ => Hang + LiftStationPlan.CabinFloor,
+    };
+
+    /// <summary>Whether the ground at an end is known, so that the station's height comes from it (else from the cable the map draws).</summary>
+    public bool Grounded(bool top) => _grounded[top ? 1 : 0];
+    private readonly bool[] _grounded = new bool[2];
+    /// <summary>Whether the real station at an end is a closed hall.</summary>
+    public bool Closed(bool top) => _closed[top ? 1 : 0];
+    private bool[] _closed = new bool[2];
+    /// <summary>How far past an end people may stand between the tracks of an <see cref="Island"/>, m; null: far enough.</summary>
+    public float? Room(bool top) => _room[top ? 1 : 0];
+    private float?[] _room = new float?[2];
+    /// <summary>Which place an end's queue has (0 the usual one, <see cref="LiftStationPlan"/>), and its length or the exit's, m; null: as usual.</summary>
+    public int Turn(bool top) => _turn[top ? 1 : 0];
+
+    private int[] _booth = [0, 0];
+    /// <summary>Which of its places an end's control cabin stands at (<see cref="LiftStationPlan.BoothPlaces"/>).</summary>
+    public int Booth(bool top) => _booth[top ? 1 : 0];
+    private int[] _turn = new int[2];
+    public float? Long(bool top) => _long[top ? 1 : 0];
+    private float?[] _long = new float?[2];
+    /// <summary>The one track people get on and off at an end (0: on the right looking up the line), null: as usual.</summary>
+    public int? Served(bool top) => Shuttle ? Only : Kind == RopewayKind.Gondola ? _side[top ? 1 : 0] : null;
+    private int?[] _side = new int?[2];
+    /// <summary>Null for everybody's lift; <c>private</c> or <c>disused</c>.</summary>
+    public string? Access { get; private set; }
+    /// <summary>
+    /// A ropeway for goods: carries nobody, so has no carriers and no stations. The map gives a hut's or a farm's one the kind of a
+    /// rope tow (<c>Transportseil</c>); one for skiers is in OpenStreetMap.
+    /// </summary>
+    public bool Goods => Kind == RopewayKind.RopeTow && !_described;
+    private bool _described;
+    /// <summary>People an hour, 0 when not known; whether its chairs have a bubble, or heated seats.</summary>
+    public int Capacity { get; private set; }
+    public bool Bubble { get; private set; }
+    public bool Heating { get; private set; }
 
     private const float FixedGripSpeed = 2.3f;
 
@@ -145,7 +253,10 @@ public sealed class RopewayLine
         return (float)(root <= 0 ? Math.Sqrt(a * Length) : a * (seconds - Math.Sqrt(root)) / 2);
     }
 
-    /// <summary>The cable at <paramref name="s"/> m from the bottom (clamped), and its flat direction up the line (unit east, north).</summary>
+    /// <summary>
+    /// The cable at <paramref name="s"/> m from the bottom (clamped), and its flat direction up the line (unit east, north): level
+    /// through the stations, hanging between the map's points (its pylons) in between (#3383).
+    /// </summary>
     public (double E, double N, float Alt, float DirE, float DirN) At(float s)
     {
         s = Math.Clamp(s, 0f, Length);
@@ -156,7 +267,7 @@ public sealed class RopewayLine
         float t = seg < 1e-4f ? 0f : (s - Arc[i - 1]) / seg;
         double de = E[i] - E[i - 1], dn = N[i] - N[i - 1];
         float len = (float)GlobalPos.HorizontalDistance(E[i], N[i], E[i - 1], N[i - 1]);
-        return (E[i - 1] + de * t, N[i - 1] + dn * t, Alt[i - 1] + (Alt[i] - Alt[i - 1]) * t,
+        return (E[i - 1] + de * t, N[i - 1] + dn * t, Height(s),
             len < 1e-4f ? 0f : (float)(de / len), len < 1e-4f ? 1f : (float)(dn / len));
     }
 
@@ -173,8 +284,51 @@ public sealed class RopewayLine
         return false;
     }
 
+    /// <summary>How far from each end the cable runs level: past the platform, where the carriers keep their height, m.</summary>
+    public float Level => Math.Min(Length / 4, Kind switch
+    {
+        RopewayKind.CableCar => RopewayCable.CableCarLevel, RopewayKind.TBar or RopewayKind.RopeTow => 2f, _ => Platform + RopewayCable.Beyond,
+    });
+
+    /// <summary>The supports of the cable: metres from the bottom and altitude, the level stretches' ends among them.</summary>
+    public IReadOnlyList<(float S, float Alt)> Supports => _supports ??= FindSupports();
+    private (float S, float Alt)[]? _supports;
+
+    private (float, float)[] FindSupports()
+    {
+        float level = Level;
+        var at = new List<(float, float)> { (0, Alt[0]), (level, Alt[0]) };
+        if (_mast[0] is { } first) at.Add((RopewayCable.MastAt, first));
+        for (int i = 1; i < Alt.Length - 1; i++)
+            if (Arc[i] > Clear(0) && Arc[i] < Length - Clear(1) && Arc[i] > at[^1].Item1 + 1) at.Add((Arc[i], Alt[i]));
+        if (_mast[1] is { } last) at.Add((Length - RopewayCable.MastAt, last));
+        at.Add((Length - level, Alt[^1]));
+        at.Add((Length, Alt[^1]));
+        return [.. at];
+
+        // no bend of the map's counts within a station's reach: where the ends came down to the ground, as far as a mast stands
+        float Clear(int end) => 6 + (_grounded[end] && Length >= 4 * RopewayCable.MastAt && Kind is RopewayKind.Gondola or RopewayKind.Chair or RopewayKind.CableCar ? RopewayCable.MastAt : level);
+    }
+
+    private float Height(float s)
+    {
+        var at = _supports ??= FindSupports();
+        int lo = 0, hi = at.Length - 2;
+        while (lo < hi)
+        {
+            int mid = (lo + hi + 1) / 2;
+            if (at[mid].S <= s) lo = mid; else hi = mid - 1;
+        }
+        var (a, b) = (at[lo], at[lo + 1]);
+        float span = b.S - a.S;
+        if (span < 1e-3f) return a.Alt;
+        float t = (s - a.S) / span, straight = a.Alt + (b.Alt - a.Alt) * t;
+        if (lo == 0 || lo == at.Length - 2) return straight;
+        return straight - RopewayCable.Sag(span, t);
+    }
+
     /// <summary>Over how far past the platform a station's rail bends to the cable's slope, m.</summary>
-    private const float RailBend = 20f;
+    private const float RailBend = RopewayCable.RailBend;
 
     /// <summary>
     /// How high a carrier's grip is <paramref name="s"/> metres up the line: the cable's height, but level past a station's

@@ -224,7 +224,10 @@ public partial class ServerWorld : Node3D, IOriginContainer
             {
                 var trunks = new World.TreeColliders(ground, frame);
                 // the airports (#2579, #2607), solid round the region's bots
-                return terrain is Terrain.Earth.EarthWorld e && Systems.On(Systems.Airports) ? [trunks, AirportSolids(null, e, frame)] : [trunks];
+                var extras = new List<Node> { trunks };
+                if (terrain is Terrain.Earth.EarthWorld e && Systems.On(Systems.Airports)) extras.Add(AirportSolids(null, e, frame));
+                if (_lifts != null) extras.Add(new World.Ropeways.LiftWorks(_lifts, ground, BotsIn(frame), solidOnly: true));   // #3383
+                return [.. extras];
             },
             // a region on another body (#1852, under --frame earth): collision generated from that body's heights
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
@@ -391,6 +394,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             _lifts = World.Ropeways.RopewayService.Create(this, () => source, Ground!);
             AddChild(new World.Ropeways.LiftCabins(_lifts, Ground!, draw: false));
+            AddChild(new World.Ropeways.LiftWorks(_lifts, Ground!, BotsIn(origin), solidOnly: true));   // their stations, solid round the bots (#3383)
         }
         // the fun world's coaster (#2585): the same trains on the same clock, for the bots that ride them, and what it stands on
         if (Systems.On(Systems.Coasters) && Systems.FixtureCourse == "fun") AddChild(World.Coasters.CoasterRide.InFunWorld(origin, draw: false));

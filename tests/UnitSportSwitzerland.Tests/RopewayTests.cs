@@ -23,6 +23,25 @@ public class RopewayTests
         P(RopewayKind.TBar, 3000, 3000, 1800, 3000, 3400, 1950),
     ];
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_line_shortened_before_a_building_keeps_its_name(bool fromTheTop)
+    {
+        RopewayLine Line() => new(RopewayKind.TBar, [2600000, 2600000, 2600000], [1130000, 1130010, 1130300], [1500, 1505, 1590]);
+        var (whole, line) = (Line(), Line());
+        line.Apply(fromTheTop
+            ? new RopewayInfo(2600000, 1130300, 2600000, 1130000, "t-bar", 0, 2, null, "") { Back1 = 12, Back0 = 3 }
+            : new RopewayInfo(2600000, 1130000, 2600000, 1130300, "t-bar", 0, 2, null, "") { Back0 = 12, Back1 = 3 });
+        Assert.Equal(whole.Key, line.Key);
+        Assert.Equal(whole.Id, line.Id);
+        Assert.Equal(285, line.Length, 2);
+        Assert.Equal(1130012, line.At(0).N, 3);
+        Assert.Equal(1130297, line.At(line.Length).N, 3);
+        Assert.Equal(line.N.Length, line.Alt.Length);
+        Assert.Equal(line.N.Length, line.Arc.Length);
+    }
+
     [Fact]
     public void Pieces_across_tile_seams_join_into_one_line_bottom_first()
     {
@@ -44,9 +63,30 @@ public class RopewayTests
         Assert.Equal(0, line.N[0]);
         var (_, n, alt, de, dn) = line.At(250);
         Assert.Equal(250, n, 3);
-        Assert.Equal(1525f, alt, 1);
+        // a quarter of the way up a straight cable, less what the station's level stretch and the cable's own weight take
+        Assert.InRange(alt, 1525f - 7 - 0.03f * 1000, 1525f - 7);
         Assert.Equal(0f, de, 4);
         Assert.Equal(1f, dn, 4);
+    }
+
+    [Fact]
+    public void The_cable_is_level_in_the_stations_and_hangs_between_its_pylons()
+    {
+        var line = new RopewayLine(RopewayKind.Gondola, [0, 0, 0], [0, 400, 1000], [1000, 1100, 1300]);
+        for (float s = 0; s <= line.Level; s += 0.5f)
+        {
+            Assert.Equal(1000f, line.At(s).Alt, 3);
+            Assert.Equal(1300f, line.At(line.Length - s).Alt, 3);
+        }
+        Assert.Equal(1100f, line.At(400).Alt, 2);     // over the pylon, where the map has it
+        Assert.InRange(line.At(700).Alt, 1200 - 0.03f * 600, 1199);
+        float last = 1000;
+        for (float s = 0; s < 1000; s += 0.5f)
+        {
+            float now = line.At(s).Alt;
+            Assert.InRange(Math.Abs(now - last), 0, 0.5f);
+            last = now;
+        }
     }
 
     [Fact]
@@ -124,20 +164,70 @@ public class RopewayTests
         Assert.Contains(lines, l => l.Name == "Médran 4");
     }
 
+    /// <summary>Betten and Bettmeralp's lifts, where the main story sends people (#2659): the map's ends, bottom first.</summary>
+    private static readonly (double E0, double N0, double E1, double N1, RopewayKind Kind)[] Story =
+    [
+        (2649120, 1135760, 2647654, 1137394, RopewayKind.CableCar),
+        (2649099, 1135753, 2648434, 1136161, RopewayKind.CableCar),
+        (2648416, 1136188, 2647641, 1137387, RopewayKind.CableCar),
+        (2648129, 1138069, 2649096, 1140089, RopewayKind.Gondola),
+    ];
+
     [Fact]
     public void The_storys_lifts_are_known_on_a_map_without_the_file()
     {
-        RopewayJoin.Piece Line(RopewayInfo k) => new(RopewayKind.Gondola, [k.E0 + 5, k.N0, 830, k.E1, k.N1 - 5, 1950]);
-        var pieces = KnownLifts.All.Select(Line).ToArray();
+        var pieces = Story.Select(s => P(RopewayKind.Gondola, s.E0, s.N0, 830, s.E1, s.N1, 1950)).ToArray();
         var lines = RopewayJoin.Join(pieces, info: KnownLifts.With(null));
-        Assert.Equal(KnownLifts.All.Select(k => k.Name).Order(), lines.Select(l => l.Name).Order());
-        Assert.Equal(3, lines.Count(l => l.Kind == RopewayKind.CableCar));
+        Assert.Equal(4, lines.Count);
+        foreach (var (line, story) in lines.OrderBy(l => l.E[0]).Zip(Story.OrderBy(s => s.E0)))
+        {
+            Assert.Equal(story.Kind, line.Kind);
+            Assert.NotEmpty(line.Name);
+            Assert.True(line.Grounded(false) && line.Grounded(true), $"{line.Name}: its ground");
+        }
+    }
 
-        // the map's own goes first, and is not doubled
-        var own = KnownLifts.All[0] with { E0 = KnownLifts.All[0].E0 + 3, Name = "the map's", Minutes = 9 };
-        var both = KnownLifts.With(new RopewayInfoIndex { Ropeways = [own, new RopewayInfo(0, 0, 0, 800, "gondola", 2, 6, null, "another")] });
-        Assert.Equal(KnownLifts.All.Length + 1, both.Ropeways.Count);
-        Assert.Equal("the map's", RopewayJoin.Join(pieces[..1], info: both).Single().Name);
+    [Fact]
+    public void A_maps_own_lift_is_added_when_it_is_not_known()
+    {
+        var first = KnownLifts.All[0];
+        var both = KnownLifts.With(new RopewayInfoIndex
+        {
+            Ropeways = [first with { E0 = first.E0 + 3, Name = "the map's" }, new RopewayInfo(0, 0, 0, 800, "gondola", 2, 6, null, "another")],
+        });
+        Assert.Equal(KnownLifts.All.Count + 1, both.Ropeways.Count);
+        Assert.Equal("another", both.Ropeways[^1].Name);
+    }
+
+    [Fact]
+    public void Every_known_lift_has_ground_under_it_and_no_drag_lift_has_a_hall()
+    {
+        Assert.InRange(KnownLifts.All.Count, 1200, 2000);
+        // a hall all round the end is the station, though the map has a roof over it too
+        Assert.True(KnownLifts.All.Single(l => l.Name == "Fiesch-Fiescheralp").Closed0);
+        // so is the station building a cable car ends beside, and both its cabins are served
+        foreach (string name in new[] { "Luftseilbahn Wasserauen-Ebenalp", "Birg - Schilthorn", "Luftseilbahn Bernina-Diavolezza", "Murtèl-Corvatsch" })
+            Assert.True(KnownLifts.All.Single(l => l.Name == name) is { Closed0: true, Closed1: true, Only: null, Island: not true }, name);
+        // Alpmatten's two T-bars run 5 m apart: the control cabin of one keeps off the other's loading place
+        Assert.True(KnownLifts.All.Single(l => l.Name == "Alpmatten II").Booth0 > 0);
+        // a chairlift whose chairs would turn inside a building is in it; no drag lift is
+        Assert.True(KnownLifts.All.Single(l => l.Name == "Bettmeralp-Schönbiel").Closed0);
+        // it turns before the wall instead, 15 m at most, and a shed that goes is named by a place in it
+        Assert.All(KnownLifts.All.SelectMany(l => new[] { (l.Type, Closed: l.Closed0, Back: l.Back0, Down: l.Down0), (l.Type, Closed: l.Closed1, Back: l.Back1, Down: l.Down1) }), end =>
+        {
+            bool drag = end.Type is not ("chair_lift" or "gondola" or "mixed_lift" or "cable_car");
+            Assert.False(drag && end.Closed == true);
+            Assert.True(end.Back is null || (drag || end.Type == "chair_lift" && end.Closed != true) && end.Back is > 0 and <= 15);
+            Assert.True(end.Down is null || end.Closed != true && end.Down.Length % 2 == 0);
+        });
+        // but not two sheds on an open frame, nor the building the game takes down at Betten
+        Assert.True(KnownLifts.All.Single(l => l.Name == "Urdenbahn") is { Closed0: not true, Closed1: not true });
+        Assert.True(KnownLifts.All.Single(l => l.Name == "Betten - Bettmeralp") is { Closed0: not true, Only: null });
+        foreach (var lift in KnownLifts.All)
+        {
+            Assert.True(lift is { Ground0: > 150 and < 4000, Ground1: > 150 and < 4000 }, lift.Name);
+            if (lift.Closed0 == true || lift.Closed1 == true) Assert.Contains(lift.Type, new[] { "cable_car", "gondola", "mixed_lift", "chair_lift" });
+        }
     }
 
     [Fact]
@@ -188,5 +278,23 @@ public class RopewayTests
         Assert.InRange(wait, 0, 2 * (travel + RopewayMotion.Dwell));
         var leaving = RopewayMotion.Carrier(line, cabin, 17 + wait + 0.5);
         Assert.True(leaving.Up && leaving.S < 10);
+    }
+
+    [Fact]
+    public void A_mast_out_of_the_station_holds_the_lowered_cable_up()
+    {
+        RopewayLine Line(float? mast)
+        {
+            var line = new RopewayLine(RopewayKind.Chair, [0, 0, 0], [0, 300, 600], [1008, 1040, 1080]);
+            line.Apply(new RopewayInfo(0, 0, 0, 600, "chair_lift", 0, 4, true, "") { Ground0 = 1000, Ground1 = 1070, Mast0 = mast });
+            return line;
+        }
+        var (plain, held) = (Line(null), Line(1011));
+        Assert.Equal(plain.Key, held.Key);
+        Assert.Equal(1000 + held.StationCable, held.Rail(0), 3);
+        Assert.Equal(1011, held.At(RopewayCable.MastAt).Alt, 2);
+        Assert.True(held.Rail(24) > plain.Rail(24) + 1);
+        Assert.Equal(plain.At(400).Alt, held.At(400).Alt, 3);   // past the next support nothing changes
+        Assert.Equal((0.0, 0.0), (held.E[0], held.N[0]));
     }
 }
