@@ -443,9 +443,15 @@ guard_status() {
 # the queue in ticket order, oldest first; a dead or stale ticket is shown as such (the next waiter removes it).
 # The tickets' mtimes are those guard_status read; the rule is _guard_ticket_stale's
 _guard_queue_status() {
-  local now=$1 f name pid n=0 note
+  local now=$1 f name pid n=0 note sorted=()
   for f in "$GUARD_QUEUE_DIR"/*; do
     [ -f "$f" ] || continue
+    _guard_turn_into "$f"; pid=${#sorted[@]}   # put in by turn; the glob is by age, so equal ones stay so
+    while [ "$pid" -gt 0 ] && [ "${sorted[pid-1]%%:*}" -gt "$_guard_turn" ]; do sorted[pid]=${sorted[pid-1]}; pid=$(( pid - 1 )); done
+    sorted[pid]=$_guard_turn:$f
+  done
+  for f in ${sorted[@]+"${sorted[@]}"}; do
+    f=${f#*:}
     n=$(( n + 1 )); name=${f##*/}; pid=${name##*-}
     _guard_fields_into "$f"
     note=; [ "$_guard_f_small" = 1 ] && _guard_f_what="$_guard_f_what, small"
@@ -510,10 +516,16 @@ _guard_ticket_new() {
   fi
   mkdir -p "$GUARD_QUEUE_DIR" 2>/dev/null
   _guard_ticket=$GUARD_QUEUE_DIR/$(printf '%020d' "$ns")-$me
-  local due=
+  local due= turn=
   [ "${GUARD_SMALL:-0}" = 1 ] && { _guard_small_says_into "$1"; due=$(( ns / 1000000000 + 6 * _guard_says )); }
-  printf 'pid=%s\nqueued=%s\nmax_hold=%s\nwhat=%s\nsmall=%s\n%s' "$me" "$(date +%s)" "$2" "$1" "${GUARD_SMALL:-0}" "${due:+due=$due
-}" > "$_guard_ticket"
+  if [ "$_guard_lock_base" = "$_guard_heavy_base" ]; then
+    if [ -n "$due" ]; then turn=$_guard_says; else _guard_says_into "$1"; turn=${_guard_says:-1200}; fi
+    [ "$turn" -le 3600 ] || turn=3600
+    turn=$(( ns / 1000000000 + 2 * turn ))
+  fi
+  printf 'pid=%s\nqueued=%s\nmax_hold=%s\nwhat=%s\n%s%ssmall=%s\n' "$me" "$(date +%s)" "$2" "$1" "${turn:+turn=$turn
+}" "${due:+due=$due
+}" "${GUARD_SMALL:-0}" > "$_guard_ticket"
 }
 
 _guard_ticket_drop() { [ -n "$_guard_ticket" ] && rm -f "$_guard_ticket"; _guard_ticket=; }
@@ -538,9 +550,25 @@ _guard_ticket_stale_into() {
 # processes each, so 12 waiters started 40 a second between them, and the machine's builds got no CPU (Dec 23 2026).
 # _guard_nap is the time to the next poll: for who is next 2 s, and 5 s after 20 polls (the runs ahead last minutes);
 # up to GUARD_QUEUE_NAP (30) further back.
+# The order (short first, Dec 28 2026) is the ticket's `turn`: when it queued plus twice the time it says it takes ("~25 min"),
+# 60 min counted at most, 20 when it says nothing. Over 36 h the runs of 5 min had waited as long as those of 45 (37 and
+# 38 min in the middle). A long run is passed by what queues within 2 h of it, never for ever. The build lanes have no
+# `turn`, nor has a waiter on a guard.sh from before: these count as 60 min, so they are never before an older ticket of
+# any kind, which is all their own rule (by age) waits for: the two rules cannot wait for each other.
+_guard_turns=' '
+_guard_turn_into() { # <ticket file>: its turn into _guard_turn
+  local name=${1##*/} line old=
+  if [[ $_guard_turns == *" $name="* ]]; then _guard_turn=${_guard_turns##*" $name="}; _guard_turn=${_guard_turn%% *}; return 0; fi
+  _guard_turn=
+  while IFS= read -r line; do case $line in turn=*) _guard_turn=${line#turn=} ;; small=*) old=1 ;; esac; done 2>/dev/null < "$1"
+  case $_guard_turn in ''|*[!0-9]*) line=${name%%-*}; _guard_turn=$(( 10#$line / 1000000000 + 7200 )) ;; *) old=1 ;; esac
+  [ -n "$old" ] || return 0   # not written to its end yet: read again next time
+  [ "${#_guard_turns}" -gt 8000 ] && _guard_turns=' '
+  _guard_turns="$_guard_turns$name=$_guard_turn "
+}
 _guard_next_polls=0
 _guard_my_turn() {
-  local f name ahead=0 place=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
+  local f name ahead=0 place=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/} my_turn
   _guard_nap=2
   _guard_now_into
   # touch -c: a run that takes our place (GUARD_KEEP_PLACE) can remove the ticket just before the touch, which must not
@@ -549,10 +577,13 @@ _guard_my_turn() {
     touch -c "$_guard_ticket" 2>/dev/null; _guard_see "touched $mine" $(( GUARD_TICKET_STALE / 10 ))
   fi
   if [ ! -f "$_guard_ticket" ]; then _guard_ticket_new "$1" "$2"; mine=${_guard_ticket##*/}; fi
+  _guard_turn_into "$_guard_ticket"; my_turn=$_guard_turn
   for f in "$GUARD_QUEUE_DIR"/*; do
     [ -f "$f" ] || continue
     name=${f##*/}
-    [[ $name < $mine ]] || break   # the glob is in ticket order: only those behind us are left
+    [ "$name" = "$mine" ] && continue
+    _guard_turn_into "$f"
+    [ "$_guard_turn" -lt "$my_turn" ] || { [ "$_guard_turn" = "$my_turn" ] && [[ $name < $mine ]]; } || continue
     place=$(( place + 1 ))
     [ "$ahead" -ge "$GUARD_SLOTS" ] && continue
     _guard_ticket_why_into "$f"
@@ -643,14 +674,21 @@ _guard_small_turn() {
   return 0
 }
 
-# how long a small job says it takes, in seconds, into _guard_says: GUARD_SMALL_S, or the "~40 s", "~3 min", "~6-12 min"
-# of what it is; 300 when it says nothing
+# how long a job says it takes, in seconds, into _guard_says: the "~40 s", "~3 min", "~6-12 min", "~2 h" of what it is.
+# Nothing when it says nothing, or the time of a part only ("~4 min a place"), which would let a long one pass as short.
+_guard_says_into() { # <what>
+  local rest
+  _guard_says=
+  [[ $1 =~ ~\ ?([0-9]+)(\.[0-9]+)?(-([0-9]+))?\ ?(s|min|h)(ecs?|econds?|s|utes?|ours?|rs?)?([^a-zA-Z]|$) ]] || return 0
+  rest=${1#*"${BASH_REMATCH[0]}"}
+  case "${BASH_REMATCH[7]}$rest" in ' a '*|' each'*|' per '*|/*) return 0 ;; esac
+  _guard_says=$(( 10#${BASH_REMATCH[4]:-${BASH_REMATCH[1]}} ))
+  case ${BASH_REMATCH[5]} in min) _guard_says=$(( _guard_says * 60 )) ;; h) _guard_says=$(( _guard_says * 3600 )) ;; esac
+}
+# the same for a small job: GUARD_SMALL_S first; 300 when it says nothing
 _guard_small_says_into() { # <what>
   _guard_says=${GUARD_SMALL_S:-}
-  if [ -z "$_guard_says" ] && [[ $1 =~ ~\ ?([0-9]+)(-([0-9]+))?\ ?(s|min) ]]; then
-    _guard_says=${BASH_REMATCH[3]:-${BASH_REMATCH[1]}}
-    [ "${BASH_REMATCH[4]}" = min ] && _guard_says=$(( 10#$_guard_says * 60 ))
-  fi
+  [ -n "$_guard_says" ] || _guard_says_into "$1"
   case $_guard_says in ''|*[!0-9]*) _guard_says=300 ;; esac
   _guard_says=$(( 10#$_guard_says ))
   [ "$_guard_says" -le "$_guard_small_max_s" ] || _guard_says=$_guard_small_max_s
@@ -811,8 +849,8 @@ _guard_checkout_into() {
   while [ ! -f "$_guard_checkout/project.godot" ] && [[ $_guard_checkout == */*/* ]]; do _guard_checkout=${_guard_checkout%/*}; done
   _guard_checkout=$(printf %s "$_guard_checkout" | tr '[:upper:]' '[:lower:]')
 }
-# _guard_game_wait lock|godot|tool: wait while a game runs and the service has no room for this (one worktree at a
-# time; a tool waits only when RAM is short). A Godot also claims its launch, so two waiters never start into the same
+# _guard_game_wait lock|godot|tool|build: wait while a game runs and the service has no room for this (one worktree at a
+# time; a tool waits only when RAM is short, a build of the game always). A Godot also claims its launch, so two waiters never start into the same
 # room. False after GUARD_GAME_WAIT (3600) s.
 _guard_game_wait() {
   guard_game_into
@@ -823,6 +861,7 @@ _guard_game_wait() {
     ok=0
     case $1 in
       tool) [ "$GUARD_GAME_LEVEL" = game ] && ok=1 ;;
+      build) ;;   # a build of the game needs 5 GB of the 6 the whole project has then, and its compiler died of it (#2764)
       *) [ -z "$GUARD_GAME_OWNER" ] || [ "$GUARD_GAME_OWNER" = "$_guard_checkout" ] && [ "$GUARD_GAME_ROOM" = 1 ] && ok=1
          [ $ok = 1 ] && [ "$1" = godot ] && { mkdir "$GUARD_GAME_DIR/claim" 2>/dev/null || ok=0; } ;;
     esac
@@ -1321,15 +1360,16 @@ _guard_build_is_small() {
 # the lane of a build command into _guard_lane, read from the project itself wherever it lies: a probe in a scratch
 # folder is small, a project under tools/ that takes in the game is not. The game's lane as well under 24 GB of RAM and
 # while a person plays, where two compilers side by side are too many: _guard_moves then names the folder that says so,
-# and the wait for the game's lane ends with the video game, for the small lane (#2770)
+# and the wait for the game's lane ends with the video game, for the small lane (#2770). _guard_big: a build of the game
 _guard_build_lane_into() {
   local small=0
-  _guard_lane=game _guard_moves=
+  _guard_lane=game _guard_moves= _guard_big=1
   case ${BUILD_LANE:-} in
     game) return 0 ;;
     small) small=1 ;;
     *) _guard_build_is_small "$@" && small=1 ;;
   esac
+  [ $small = 1 ] && _guard_big=0
   [ $small = 1 ] && [ "$(_guard_total_gb)" -ge "${BUILD_SMALL_MIN_GB:-24}" ] || return 0
   guard_game_into
   if [ -z "$GUARD_GAME" ]; then _guard_lane=small; else _guard_moves=$GUARD_GAME_DIR; fi
@@ -1463,9 +1503,11 @@ _guard_disk() {
 
 guard_build() (
   # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
-  _guard_game_wait tool || exit 75
-  _guard_disk
   _guard_build_lane_into "$@"
+  kind=tool; [ "$_guard_big" = 1 ] && kind=build   # that one waits for the end of the video game (#2764)
+  _guard_game_wait $kind || exit 75
+  [ -n "$_guard_moves" ] && _guard_build_lane_into "$@"
+  _guard_disk
   other=game; [ "$_guard_lane" = game ] && other=small
   # a build inside one of the other lane goes on under it: waiting for a turn here, it could wait on itself
   ( _guard_build_env "$other"; _guard_held_above ) && { ( trap - EXIT INT TERM; "$@" ); exit $?; }
@@ -1499,6 +1541,15 @@ guard_build() (
   fi
   _guard_moves=
   [ "$code" = 0 ] || exit 75
+  if [ $kind = build ] && [ "$_guard_have_lock" = 1 ] && ( GUARD_GAME_DIR=$game; guard_game_into; [ -n "$GUARD_GAME" ] ); then
+    echo "[guard] a video game started while this build waited: it gives its turn up until the game is over" >&2
+    guard_unlock
+    GUARD_SLOT=$slot GUARD_SLOTS=$slots GUARD_LOCK_DIR=$dir _guard_lock_base=$base GUARD_QUEUE_DIR=$queue GUARD_SMALL=$small
+    GUARD_GAME_DIR=$game _guard_have_lock=$have _guard_front=0
+    if [ -n "$held" ]; then export GUARD_LOCK_HELD=$held; else unset GUARD_LOCK_HELD; fi
+    trap - EXIT INT TERM
+    guard_build "$@"; exit $?
+  fi
   cap=$(guard_ram_cap_mb); [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   mark=${TMPDIR:-${TEMP:-/tmp}}/guard_build.$$.$BASHPID gave=0
   while :; do
@@ -1537,7 +1588,12 @@ guard_build() (
     if [ -n "$watched" ]; then _guard_build_watched "$mark" "$@"; else "$@"; fi
   )
   code=$?
-  [ -e "$mark" ] || { [ "$_guard_lane" = game ] && _guard_compiler_goes "$@"; exit "$code"; }
+  if [ ! -e "$mark" ]; then
+    [ "$_guard_lane" = game ] && _guard_compiler_goes "$@"
+    [ "$code" != 0 ] && ( GUARD_GAME_DIR=$game; guard_game_into; [ -n "$GUARD_GAME" ] ) &&
+      echo "[guard] a video game runs, with little memory left for builds: without an 'error CS' or a failed test above, it died of that (0x800705AF and exit -1073741819 are signs of it), not of the code. Build again: it waits for the end of the game (#2764)" >&2
+    exit "$code"
+  fi
   rm -f "$mark"; gave=$(( gave + 1 )) waited=0
   done
 )

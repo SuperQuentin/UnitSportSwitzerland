@@ -255,6 +255,9 @@ public static partial class InteriorMeshBuilder
                 Pane(new(a + 0.03f, 0.97f, -z + 0.06f), new(a + 0.03f, 0.97f, z - 0.06f), 1.28f);
                 Pane(new(b - 0.03f, 1.25f, -z + 0.06f), new(b - 0.03f, 1.25f, z - 0.06f), 1.0f);
                 Monitor((a + b) / 2, 0.97f, 0.1f, 0.44f, 0.3f, 1);
+                // where one lays the passport: its glass lights green as it is read (BorderLamp)
+                On(b - 0.02f, 1.0f, -0.36f, b + 0.11f, 1.04f, -0.14f, FitDark);
+                s.Quad(new(b, 1.052f, -0.34f), new(b + 0.09f, 1.052f, -0.34f), new(b + 0.09f, 1.052f, -0.16f), new(b, 1.052f, -0.16f), GlowScreen, false);
                 s.Quad(new((a + b) / 2 - 0.12f, 2.28f, -z - 0.012f), new((a + b) / 2 + 0.12f, 2.28f, -z - 0.012f), new((a + b) / 2 + 0.12f, 2.37f, -z - 0.012f), new((a + b) / 2 - 0.12f, 2.37f, -z - 0.012f), GlowGreen, false);
                 break;
             }
@@ -268,7 +271,7 @@ public static partial class InteriorMeshBuilder
                     foreach (float f in new[] { -0.35f, 0.35f }) { Pane(new(b - side * 0.012f, 0.12f, f), new(b - side * 0.035f, 0.12f, f + 0.5f), 1.3f); B(b - 0.025f, 0.1f, f - 0.03f, b + 0.025f, 1.45f, f + 0.03f, FitSteel); }
                 }
                 Lean(x - 0.18f, x - 0.02f, 1.08f, -z + 0.2f, 1.3f, -z + 0.4f, GlowScreen);
-                s.Quad(new(-x + 0.03f, 1.072f, -z + 0.15f), new(-x + 0.17f, 1.072f, -z + 0.15f), new(-x + 0.17f, 1.072f, -z + 0.45f), new(-x + 0.03f, 1.072f, -z + 0.45f), GlowGreen, false);
+                s.Quad(new(-x + 0.03f, 1.072f, -z + 0.15f), new(-x + 0.17f, 1.072f, -z + 0.15f), new(-x + 0.17f, 1.072f, -z + 0.45f), new(-x + 0.03f, 1.072f, -z + 0.45f), GlowScreen, false);
                 On(x - 0.14f, 1.06f, 0.55f, x - 0.06f, 1.95f, 0.63f, FitDark);
                 break;
             case AnchorKind.CustomsBench:

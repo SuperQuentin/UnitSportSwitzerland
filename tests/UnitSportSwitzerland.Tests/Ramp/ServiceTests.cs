@@ -375,7 +375,7 @@ public class ServiceTests(ITestOutputHelper log)
             for (double t = stays ? begins : Math.Max(begins, other.Begins); t <= (stays ? Math.Max(end, other.Ends) : Math.Min(end, other.Ends)); t += 1) meets |= Meets(t, 0.5f);
             Assert.Equal(meets, double.IsNaN(plan.Free(RampVehicle.FireEngine, way, begins, 15, 1)));
             bool fits = true;
-            for (double t = Math.Ceiling(Math.Max(begins, other.Begins)); t <= Math.Min(mine.Ends, other.Ends); t += 1) fits &= !Meets(t, 0.2f);
+            for (double t = Math.Ceiling(Math.Max(begins, other.Begins)); t <= Math.Min(mine.Ends, other.Ends); t += 0.25) fits &= !Meets(t, 0.2f);
             Assert.Equal(fits, plan.Fits(mine));
             if (meets) met++;
         }

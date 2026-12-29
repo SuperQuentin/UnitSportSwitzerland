@@ -45,7 +45,7 @@ public static class StreetPassageLeaves
             if (StreetPassages.Through(b, streets, met) is { Count: > 0 } through && !Homes(b)) (open ??= [.. tile.Buildings])[i] = StreetPassages.Open(b, through);
         }
         if (open != null)
-            leaf.Buildings = new BuildingTile { Id = tile.Id, Buildings = open, Profile = tile.Profile, RegisterYears = tile.RegisterYears, Periods = tile.Periods, Settlement = tile.Settlement };
+            leaf.Buildings = tile.With(open);
     }
 
     private static void Add(List<StreetPassages.Street> into, List<StreetPassages.Meeting> meetings, CubeKey key, RoadTile? tile, EnuFrame anchor)
