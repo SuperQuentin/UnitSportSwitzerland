@@ -170,7 +170,8 @@ public partial class LiftSounds : Node3D
             if (!Within(line, e, n, CueRange)) continue;
             foreach (bool top in (ReadOnlySpan<bool>)[false, true])
             {
-                double d = (origin.ToWorld(top ? line.E[^1] : line.E[0], top ? line.N[^1] : line.N[0], top ? line.Alt[^1] : line.Alt[0]) - ear).Length();
+                var (le, ln, alt, _, _) = line.At(top ? line.Length : 0);
+                double d = (origin.ToWorld(le, ln, alt) - ear).Length();
                 if (d > DriveRange) continue;
                 if (d < first) (second, b, first, a) = (first, a, d, (line, top));
                 else if (d < second) (second, b) = (d, (line, top));
@@ -251,16 +252,16 @@ public partial class LiftSounds : Node3D
         voice.Play();
     }
 
-    /// <summary>Whether any point of the line passes within <paramref name="reach"/> m, flat.</summary>
+    /// <summary>Whether the line passes within <paramref name="reach"/> m, flat, or a little further.</summary>
     private static bool Within(RopewayLine line, double e, double n, double reach)
     {
-        for (int i = 1; i < line.E.Length; i++)
+        // at places half the reach apart: the nearest point is at most a quarter of it from one
+        double step = reach / 2, least = reach * reach * (1 + 1 / 16.0);
+        for (double s = 0; ; s += step)
         {
-            double ax = line.E[i - 1] - e, ay = line.N[i - 1] - n, dx = line.E[i] - line.E[i - 1], dy = line.N[i] - line.N[i - 1];
-            double t = Math.Clamp(-(ax * dx + ay * dy) / Math.Max(dx * dx + dy * dy, 1e-6), 0, 1);
-            double x = ax + t * dx, y = ay + t * dy;
-            if (x * x + y * y < reach * reach) return true;
+            var (le, ln, _, _, _) = line.At((float)Math.Min(s, line.Length));
+            if (Core.GlobalPos.HorizontalDistanceSquared(le, ln, e, n) < least) return true;
+            if (s >= line.Length) return false;
         }
-        return false;
     }
 }

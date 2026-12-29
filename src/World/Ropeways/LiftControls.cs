@@ -30,8 +30,7 @@ public static class LiftControls
             foreach (bool top in (ReadOnlySpan<bool>)[false, true])
             {
                 // most lines are far: their stations need no plan
-                int end = top ? line.E.Length - 1 : 0;
-                if (Math.Abs(line.E[end] - e) > 40 || Math.Abs(line.N[end] - n) > 40) continue;
+                if (RopewayService.ToStation(line, top, e, n) > 40) continue;
                 var plan = LiftStationPlan.Of(line, top);
                 var (right, up) = plan.FromWorld(e, n);
                 if (!plan.Booth.Area.Contains(right, up, Slack)) continue;

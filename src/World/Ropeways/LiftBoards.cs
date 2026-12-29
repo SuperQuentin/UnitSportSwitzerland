@@ -87,16 +87,15 @@ public partial class LiftBoards : Node3D
         foreach (var line in _service.Near(e, n))
             foreach (bool top in (ReadOnlySpan<bool>)[false, true])
             {
-                int end = top ? line.E.Length - 1 : 0;
-                double east = line.E[end] - e, north = line.N[end] - n, d2 = east * east + north * north;
-                if (d2 > Range * Range) continue;
+                double far = RopewayService.ToStation(line, top, e, n);
+                if (far > Range) continue;
                 var plan = LiftStationPlan.Of(line, top);
                 _want.Add(plan);
                 if (!_stations.TryGetValue(plan, out var station)) _stations[plan] = station = Make(plan);
                 // placed again each time: the origin may have moved, and the ground may have come only now
                 var frame = plan.Frame(origin, _ground);
                 foreach (var (part, local) in station.Parts) part.GlobalTransform = OnGround(frame * local, _ground);
-                station.Near = d2 < GateRange * GateRange;
+                station.Near = far < GateRange;
                 Words(station);
             }
         _gone.Clear();

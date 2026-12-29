@@ -90,23 +90,19 @@ public partial class RopewayService
         foreach (var node in GetTree().GetNodesInGroup(Player.FootPlayer.Group))
         {
             if (node is not Player.FootPlayer p || p.GetMultiplayerAuthority() != peer || p.Name != PlayerReplication.NodeName(peer)) continue;
-            var at = p.Global.Lv95;
-            if (Find(id, at.E, at.N) is not { } line || StationDistance(line, at.E, at.N) > AskReach) return;
+            var (e, n, _) = p.Global.Lv95;
+            if (Find(id, e, n) is not { } line || Math.Min(ToStation(line, false, e, n), ToStation(line, true, e, n)) > AskReach) return;
             Do(line, (LiftOrder)order);
             GD.Print($"[ropeways] {peer} ran {Called(line)}: {(LiftOrder)order}");
             return;
         }
     }
 
-    private static double StationDistance(RopewayLine line, double e, double n)
+    /// <summary>How far a place is from the end of a line's cable, flat, m.</summary>
+    internal static double ToStation(RopewayLine line, bool top, double e, double n)
     {
-        double best = double.MaxValue;
-        foreach (float s in (ReadOnlySpan<float>)[0, line.Length])
-        {
-            var (le, ln, _, _, _) = line.At(s);
-            best = Math.Min(best, Core.GlobalPos.HorizontalDistance(le, ln, e, n));
-        }
-        return best;
+        var (le, ln, _, _, _) = line.At(top ? line.Length : 0);
+        return Core.GlobalPos.HorizontalDistance(le, ln, e, n);
     }
 
     private LiftDesk Desk(RopewayLine line)
@@ -142,8 +138,8 @@ public partial class RopewayService
             foreach (var node in GetTree().GetNodesInGroup(Player.FootPlayer.Group))
             {
                 if (node is not Player.FootPlayer p) continue;
-                var at = p.Global.Lv95;
-                foreach (var line in Near(at.E, at.N))
+                var (e, n, _) = p.Global.Lv95;
+                foreach (var line in Near(e, n))
                     if (!_desks.ContainsKey(line.Id) && Desk(line).Judge(rules, WorldClock.CurrentHour, GustOver(line), sim, settled && !Ridden(line.Id)))
                         _unsent.Add(line.Id);
             }
@@ -316,8 +312,7 @@ public partial class RopewayService
         foreach (var line in Near(e, n))
             foreach (bool top in new[] { false, true })
             {
-                var (le, ln, _, _, _) = line.At(top ? line.Length : 0);
-                double d = Core.GlobalPos.HorizontalDistance(le, ln, e, n);
+                double d = ToStation(line, top, e, n);
                 if (d < bestD) { bestD = d; best = line; }
             }
         return best;
