@@ -14,7 +14,7 @@ public static class LiftMesh
 {
     private sealed class Out
     {
-        public readonly List<Vector3> V = new(), N = new();
+        public readonly List<Vector3> V = new(), Normals = new();
         public readonly List<Color> C = new();
         public readonly List<Vector2> Uv = new();
         public readonly List<float> Custom = new();
@@ -29,7 +29,7 @@ public static class LiftMesh
                 foreach (int k in turn ? new[] { 0, i + 1, i } : [0, i, i + 1])
                 {
                     V.Add(at * p[k]);
-                    N.Add((at.Basis * (normals.Length > 0 ? normals[k] : n)).Normalized());
+                    Normals.Add((at.Basis * (normals.Length > 0 ? normals[k] : n)).Normalized());
                     C.Add(part.Colour with { A = part.Surface == LiftSurface.Lamp ? 1 : 0 });
                     Uv.Add(new Vector2(p[k].Dot(u), p[k].Dot(v)));
                     Custom.Add((float)part.Surface);
@@ -57,7 +57,7 @@ public static class LiftMesh
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = o.V.ToArray();
-        arrays[(int)Mesh.ArrayType.Normal] = o.N.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = o.Normals.ToArray();
         arrays[(int)Mesh.ArrayType.Color] = o.C.ToArray();
         arrays[(int)Mesh.ArrayType.TexUV] = o.Uv.ToArray();
         arrays[(int)Mesh.ArrayType.Custom0] = o.Custom.ToArray();

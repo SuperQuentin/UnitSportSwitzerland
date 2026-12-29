@@ -155,9 +155,12 @@ public partial class LiftWorks : Node3D, IOriginContainer
     private static double Distance(RopewayLine line, double e, double n)
     {
         double best = double.MaxValue;
-        for (int i = 1; i < line.E.Length; i++)
+        var (e0, n0, _, _, _) = line.At(0);
+        foreach (float s in line.Arc)
         {
-            double ax = line.E[i - 1] - e, ay = line.N[i - 1] - n, dx = line.E[i] - line.E[i - 1], dy = line.N[i] - line.N[i - 1];
+            var (e1, n1, _, _, _) = line.At(s);
+            double ax = e0 - e, ay = n0 - n, dx = e1 - e0, dy = n1 - n0;
+            (e0, n0) = (e1, n1);
             double t = Math.Clamp(-(ax * dx + ay * dy) / Math.Max(1e-9, dx * dx + dy * dy), 0, 1);
             double x = ax + dx * t, y = ay + dy * t;
             best = Math.Min(best, x * x + y * y);
@@ -255,7 +258,8 @@ public partial class LiftWorks : Node3D, IOriginContainer
 
     private MeshInstance3D Cable(RopewayLine line, WorldOrigin origin)
     {
-        var first = origin.ToWorld(line.E[0], line.N[0], line.Alt[0]);
+        var (e0, n0, alt0, _, _) = line.At(0);
+        var first = origin.ToWorld(e0, n0, alt0);
         var mesh = CableMesh(line, (s, side) =>
         {
             var (e, n, _, de, dn) = line.At(s);
