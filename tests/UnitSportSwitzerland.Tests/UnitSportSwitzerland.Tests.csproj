@@ -264,6 +264,10 @@
     <Compile Include="..\..\src\Terrain\GroundTile.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildPolicy.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Vehicles\VehicleSlot.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Vehicles\YardFleet.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Player\HeavySpec.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Player\HeavyCatalog.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Player\TrailerCatalog.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Vehicles\VehicleLedger.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\ServerReach.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\ContainerRules.cs" Link="Game\%(Filename)%(Extension)" />

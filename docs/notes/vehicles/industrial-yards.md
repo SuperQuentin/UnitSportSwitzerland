@@ -17,6 +17,9 @@ sites their insides; this parks their fleets on the ground outside.
   body shop park cars only. A dealership's forecourt is packed (0.92 against a works' 0.40),
   brighter, and all facing one way, because a forecourt is arranged to be looked at and a working
   yard is not.
+- **`YardFleet` is what may stand there** (#3356): goods vehicles and their trailers, never a farm's (`HeavySpec.Farm`,
+  `TrailerSpec.Farm`: on a tractor's linkage, with a tool, or holding a harvest). `ForSite` picks by index into its lists, so a
+  new lorry changes what stands in other yards; nothing saved or sent holds the index (`awake.json` keeps the kind). `YardFleetTests`.
 - **A coupled artic is ONE slot** with `Train` set on a truck `KindId`, never two side by side: the
   pin angles are parked state and reconstructing them from two poses drifts. **A lone trailer gets
   `Load = 0`** — `Load` is the *tractor's* payload and the trailer's lives in `Train`'s high byte,
