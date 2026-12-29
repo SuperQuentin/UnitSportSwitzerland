@@ -880,13 +880,16 @@ public static partial class TerminalPlanner
                     }
                     // jet bridges along the other side too, and the pier wide enough: a way of their own there, the staff between the two
                     var across = here.Where(g => left.Exists(l => Away(l, g) < Away(under, g))).ToList();
-                    if (left.Count > 0 && Corridor(left.MaxBy(l => l.Area)!, yaw, across, to, out var there, out var middle2, out var downs2, wide, beside: 8, second: true) && Leads(there))
+                    float each = MathF.Min(WayWide, (Across(r, yaw, wide) - WayBetween) / 2);
+                    if (left.Count > 0 && across.Count >= 2 && each >= WayNarrow && Corridor(r, yaw, [.. here.Except(across)], to, out var one, out var rest1, out var downs1, wide, each)
+                        && rest1.MaxBy(l => l.Area) is { } most && Corridor(most, yaw, across, to, out var there, out var middle2, out var downs2, wide, each) && Leads(one) && Leads(there))
                     {
-                        left = [.. left.Where(l => l != left.MaxBy(o => o.Area)), .. middle2];
+                        (under, downs) = (one, downs1);
+                        left = [.. rest1.Where(l => l != most), .. middle2];
                         ways.Add(Add(0, ZoneKind.WayOut, side, [there], yaw));
                         _corridors.Add((ways[^1], _lounge, downs2, to));
-                        Corridor(r, yaw, [.. here.Except(across)], to, out _, out _, out downs, wide);
                     }
+                    else if (across.Count >= 2 && each < WayNarrow && Leads(r)) (under, left) = (r, []);
                     ways.Add(Add(0, ZoneKind.WayOut, side, [under], yaw));
                     _corridors.Add((ways[^1], _lounge, downs, to));
                     foreach (var l in left) Add(0, ZoneKind.Staff, Access.Staff, [l], yaw);

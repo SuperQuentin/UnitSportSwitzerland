@@ -16,6 +16,10 @@ public static partial class TerminalPlanner
 
         /// <summary>How wide the corridor is, how far apart the ways down to it are, and the least length worth one, metres.</summary>
         private const float WayWide = 11, WayEvery = 45, WayLeast = 26;
+        /// <summary>The least a corridor has where a pier gets one along both sides, and the staff's floor between them, metres. A pier too slim for it is all theirs.</summary>
+        private const float WayNarrow = 9, WayBetween = 6;
+        /// <summary>How much wider it is at most for a wall that is not quite along it, metres.</summary>
+        private const float WaySlant = 4;
         /// <summary>Of a building's depth behind the belts: the border under the lounge and the floor before it.</summary>
         private const float WayBefore = 8;
 
@@ -30,11 +34,12 @@ public static partial class TerminalPlanner
         /// </summary>
         /// <param name="to">Where it leads, a point.</param>
         /// <param name="length">Which way it runs along, null for the longer side.</param>
-        /// <param name="beside">The floor beside it worth having: with less it has the whole width, or with <paramref name="second"/> is not made.</param>
-        private bool Corridor(Region pier, float yaw, IReadOnlyList<Vector2> gates, Vector2 to, out Region way, out List<Region> rest, out List<Vector2> downs, bool? length = null, float beside = 5, bool second = false)
+        /// <param name="wideBy">How wide it is, 0 for <see cref="WayWide"/>.</param>
+        private bool Corridor(Region pier, float yaw, IReadOnlyList<Vector2> gates, Vector2 to, out Region way, out List<Region> rest, out List<Vector2> downs, bool? length = null, float wideBy = 0)
         {
             (way, rest, downs) = (pier, [], []);
             if (Mixed || gates.Count < 2) return false;
+            float width = wideBy > 0 ? wideBy : WayWide;
             var f = new Turn(Vector2.Zero, yaw);
             var here = pier.Map(f.In);
             var (lo, hi) = (here.Min, here.Max);
@@ -54,10 +59,17 @@ public static partial class TerminalPlanner
             float b0 = held.First(h => h.N >= half).V - 0.5f, b1 = held.Last(h => h.N >= half).V + 0.5f;
             var at = gates.Select(f.In).ToList();
             bool low = at.Count(g => across.Dot(g) < (b0 + b1) / 2) * 2 >= at.Count;
-            float line = MathF.Round(low ? b0 + WayWide : b1 - WayWide);
+            // (a wall that is not quite along it takes no more of it than leaves the room for a stairwell, but for a notch here and there)
+            var walls = new List<float>();
+            for (float u = u0 + 1; u < u1; u += 2)
+                for (float d = 0.5f; d < b1 - b0; d += 1)
+                    if (here.Contains(along * u + across * (low ? b0 + d : b1 - d))) { walls.Add(d - 0.5f); break; }
+            walls.Sort();
+            float slant = walls.Count == 0 ? 0 : Math.Clamp(walls[walls.Count * 9 / 10] + HeadDeep + 3 - width, 0, WaySlant);
+            if (wideBy == 0 && b1 - b0 >= width + slant + 5) width += slant;
+            float line = MathF.Round(low ? b0 + width : b1 - width);
             // (what is left would be no room)
-            if (second && b1 - b0 < WayWide + beside) return false;
-            if (b1 - b0 >= WayWide + beside)
+            if (b1 - b0 >= width + 5)
             {
                 var side = low ? across : -across;
                 var parts = here.ClipHalf(-side, -side.Dot(across * line));
@@ -66,11 +78,23 @@ public static partial class TerminalPlanner
                 rest = [.. parts.Where(r => r != its).Concat(here.ClipHalf(side, side.Dot(across * line))).Where(r => r.Area > 0.5f).Select(r => r.Map(f.Out))];
                 way = its.Map(f.Out);
             }
-            float middle = low ? Math.Min(line, b0 + WayWide) - WayWide / 2 : Math.Max(line, b1 - WayWide) + WayWide / 2;
+            float middle = low ? Math.Min(line, b0 + width) - width / 2 : Math.Max(line, b1 - width) + width / 2;
             downs = Clusters(at.Select(along.Dot)).Select(u => f.Out(along * u + across * middle)).ToList();
             // the farthest first: those nearest the end make do with what is left
             downs = [.. downs.OrderByDescending(d => d.DistanceTo(to))];
             return true;
+        }
+
+        /// <summary>How wide a pier is across, without what sticks out of it.</summary>
+        private static float Across(Region pier, float yaw, bool wide)
+        {
+            var here = pier.Map(new Turn(Vector2.Zero, yaw).In);
+            float u0 = wide ? here.Min.X : here.Min.Y, u1 = wide ? here.Max.X : here.Max.Y;
+            // (its area over its length would count the walkways: the half of the cuts across it are narrower)
+            var cuts = new List<float>();
+            for (float u = u0 + 1; u < u1; u += 2) cuts.Add((wide ? here.ClipRect(new Rect(u, float.NegativeInfinity, u + 0.5f, float.PositiveInfinity)) : here.ClipRect(new Rect(float.NegativeInfinity, u, float.PositiveInfinity, u + 0.5f))).Sum(p => p.Area) / 0.5f);
+            cuts.Sort();
+            return cuts.Count == 0 ? 0 : cuts[cuts.Count / 2];
         }
 
         /// <summary>The middles of the gates one way down is for, along a pier.</summary>

@@ -41,7 +41,7 @@ public static partial class TerminalPlanner
                 // at the end of a walkway: the landing is where it leaves the building, and the walkway is part of it
                 var arm = Walkway(w.Zone, w.At - w.Out * 0.5f);
                 string no = arm != null && wants.Exists(o => o.Stand != w.Stand && o.Zone == w.Zone && arm.Floor.Contains(o.At - o.Out * 0.5f)) ? "its walkway has another gate"
-                    : HeadAt(w.Stand, w.Zone, w.At, w.Out, w.Off, arm);
+                    : HeadBeside(w.Stand, w.Zone, w.At, w.Out, arm);
                 foreach (var h in held) Grid(w.Zone).Release(h);
                 if (no.Length == 0) continue;
                 if (!why.TryGetValue(no, out var l)) why[no] = l = [];
@@ -60,9 +60,33 @@ public static partial class TerminalPlanner
         }
         private readonly Dictionary<int, List<TerminalArm>> _walkways = [];
 
-        /// <summary>One gate's rooms, or what is in their way.</summary>
+        /// <summary>What can be in the way of a stairwell, the first looked at first.</summary>
+        private static readonly string[] HeadStops =
+            ["the way of who lands is not under it", "no floor for it above", "no floor left for its lounge", "no floor for it below", "it would shut a way"];
+        /// <summary>How far along its wall a gate's door may go to have a stairwell, metres: the bridge reaches a little further then.</summary>
+        private const int HeadShift = 7;
+
+        /// <summary>One gate's rooms with its door where it is nearest its aircraft, or else as little beside it as they need; or what is in their way at the best of those places.</summary>
+        private string HeadBeside(TerminalStand stand, int hall, Vector2 at, Vector2 outward, TerminalArm? arm)
+        {
+            if (arm != null && arm.A.DistanceTo(arm.B) > TerminalArm.Widest) return "its walkway is too wide";
+            var along = new Vector2(-outward.Y, outward.X);
+            int stop = 0;
+            for (int i = 0; i <= (arm == null ? 2 * HeadShift : 0); i++)
+            {
+                var door = at + along * ((i + 1) / 2 * (i % 2 == 1 ? 1 : -1));
+                // still in the same wall
+                if (i > 0 && new[] { -1.2f, 0, 1.2f }.Any(u => !_zones[hall].Holds(door + along * u - outward * 0.3f) || _outline.Contains(door + along * u + outward * 0.3f))) continue;
+                int s = HeadAt(stand, hall, door, outward, door.DistanceTo(stand.Door), arm);
+                if (s < 0) return "";
+                stop = Math.Max(stop, s);
+            }
+            return HeadStops[stop];
+        }
+
+        /// <summary>One gate's rooms: -1 when they stand, or the last of <see cref="HeadStops"/> that was in their way.</summary>
         /// <param name="arm">The walkway its door is at the end of.</param>
-        private string HeadAt(TerminalStand stand, int hall, Vector2 at, Vector2 outward, float off, TerminalArm? arm)
+        private int HeadAt(TerminalStand stand, int hall, Vector2 at, Vector2 outward, float off, TerminalArm? arm)
         {
             var h = _zones[hall];
             var (door, facing) = (at, outward);
@@ -78,14 +102,15 @@ public static partial class TerminalPlanner
             var f = new Turn(door, Turn.Facing(facing));
             float rise = _levels[_top].Y - _levels[_top - 1].Y, run = N.TurnedRun(rise), well = HeadStrip + run + 0.1f;
             // (over the whole of a wide walkway)
-            float[] halves = open > 2 * HeadHalf ? [open / 2 + 0.1f] : [HeadHalf, 2.4f, HeadLeast];
-            string no = "the way of who lands is not under it";
+            // (or no wider than its walkway, where the wall goes on no further)
+            float[] halves = open > 2 * HeadHalf ? [open / 2 + 0.1f] : arm != null && open / 2 >= HeadDoor / 2 + 0.3f ? [HeadHalf, 2.4f, HeadLeast, open / 2] : [HeadHalf, 2.4f, HeadLeast];
+            int no = 0;
             var under = _zones.Where(z => z.IsHall && z.Level == _top - 1 && (z.Kind == ZoneKind.WayOut || _corridors.Exists(c => c.Zone == z.Id))).ToList();
             foreach (float far in halves)
                 foreach (float near in halves)
                     foreach (int s in new[] { 1, -1 })
                     {
-                        if (Math.Min(near, far) < open / 2) continue;
+                        if (Math.Min(near, far) < open / 2 - 0.01f) continue;
                         Rect R(float a, float b, float z0 = -HeadDeep, float z1 = 0) => s > 0 ? new Rect(a, z0, b, z1) : new Rect(-b, z0, -a, z1);
                         // the stairs along the outer wall, the lift between them and the lounge
                         float x = near + HeadStrip, zs = -0.08f - N.TurnedWidth / 2, zl = -0.18f - N.TurnedWidth - 1.2f;
@@ -96,15 +121,15 @@ public static partial class TerminalPlanner
                         float a = far + Rest(e => R(-far - e, -far)), b = near + well + Rest(e => R(near + well, near + well + e));
                         var (landing, room) = (R(-a, near), R(near, b));
                         var (gu, gl) = (Grid(hall), Grid(below.Id));
-                        no = "no floor for it above";
+                        no = Math.Max(no, 1);
                         var all = R(-a, b);
                         if (!Inside(h, f, all) || !gu.Unbuilt(all, f, kept: false)) continue;
                         var lounge = new Rect(-HeadLounge / 2, -HeadDeep - HeadThrough, HeadLounge / 2, -HeadDeep);
-                        no = "no floor left for its lounge";
+                        no = Math.Max(no, 2);
                         if (!Inside(h, f, lounge) || !gu.Unbuilt(lounge, f)) continue;
-                        no = "no floor for it below";
+                        no = Math.Max(no, 3);
                         if (!gl.Unbuilt(block, f, kept: false) || !gl.Unbuilt(foot, f)) continue;
-                        no = "it would shut a way";
+                        no = Math.Max(no, 4);
                         if (!Joined(gu, all, new Vector2(0, -HeadDeep - 2)) || !Joined(gl, block, foot.Center)) continue;
 
                         int first = _zones.Count;
@@ -133,7 +158,7 @@ public static partial class TerminalPlanner
                         _links.Add(new TerminalLink(LinkKind.Stairs, below.Level, _top, below.Id, first + 1, up, N.TurnedWidth, run, rise, true) { Turned = up.AxisX.Dot(facing) < 0 ? 1 : -1 });
                         _links.Add(new TerminalLink(LinkKind.Lift, below.Level, _top, below.Id, first + 1, At(zl), 2.4f, 2.4f, rise, true));
                         _heads.Add(new Head(stand, hall, at, outward, off, mouth, facing, first, below.Id));
-                        return "";
+                        return -1;
 
                         // how much is left between a side and the wall there; 0 where that is a room's worth
                         float Rest(Func<float, Rect> strip)

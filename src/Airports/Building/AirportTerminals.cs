@@ -401,7 +401,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     }
 
     /// <summary>A way of the plan as points of the building's frame; round the turn of stairs that have one (#3327), where the way itself knows only their two ends.</summary>
-    public static List<Vector3> Points(TerminalPlan plan, List<(int Level, Vector2 At)> way)
+    public static List<Vector3> Points(TerminalPlan plan, IReadOnlyList<(int Level, Vector2 At)> way)
     {
         var l = new List<Vector3>(way.Count);
         for (int i = 0; i < way.Count; i++)
