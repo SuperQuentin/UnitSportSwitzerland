@@ -97,7 +97,7 @@ public sealed class EarthLeaves : ILeafSource
     }
 
 #if GODOT
-    /// <summary>What a leaf loses to what the game builds there itself: a stadium's (#1723), a generated terminal's (#2579).</summary>
+    /// <summary>What a leaf loses to what the game builds there itself: a stadium's (#1723), a generated terminal's (#2579), an open lift station's (#3383).</summary>
     private static void Dress(CubeLeafContent leaf)
     {
         Stadiums.StadiumLeaves.Clip(leaf);
@@ -105,6 +105,7 @@ public sealed class EarthLeaves : ILeafSource
         Airports.Landside.LaneGround.Dress(leaf);
         Airports.Landside.ForecourtLeaves.Dress(leaf);   // #3192
         Airports.Landside.OpenParkLeaves.Dress(leaf);   // #3266
+        World.Ropeways.LiftLeaves.Dress(leaf);   // #3383
     }
 #endif
 

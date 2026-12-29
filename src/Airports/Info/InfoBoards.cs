@@ -12,7 +12,11 @@ public enum InfoTone : byte { Plain, Head, Dim, Good, Warn, Bad }
 public readonly record struct InfoCell(string Text, InfoTone Tone = InfoTone.Plain);
 
 /// <summary>A column: its share of the board's width, and whether it is read from the right.</summary>
-public readonly record struct InfoColumn(float Share, bool Right = false);
+public readonly record struct InfoColumn(float Share, bool Right = false)
+{
+    /// <summary>The longest texts it can have, where they are known (#3403): it is as wide as they need, and the columns without (free text) give way. Null: free text.</summary>
+    public IReadOnlyList<string>? Holds { get; init; }
+}
 
 /// <summary>
 /// All a board shows, as text in rows: what is drawn, compared to know whether to draw again, and logged by the check that
@@ -132,6 +136,7 @@ public static class InfoBoards
 {
     /// <summary>Flights on a page, the most pages, and how long one stands.</summary>
     public const int Flights = 10, Pages = 5, PageSeconds = 12;
+    private static readonly string[] Clock = ["00:00"], Little = [];
     /// <summary>A flight is on the boards this long before, hours.</summary>
     private const double Ahead = 3.5;
 
@@ -139,7 +144,7 @@ public static class InfoBoards
     public static InfoSheet Table(FlightPlanBook book, InfoPlace site, FlightDirection way, DateTime now, FlightClockMode mode, StreetLanguage[] lang, bool sector = false)
     {
         bool arrive = way == FlightDirection.Arrival;
-        var sheet = new InfoSheet { Lines = Flights + 2, Columns = [new(0.075f), new(0.2f), new(0.2f), new(0.095f), new(0.07f), new(0.36f)] };
+        var sheet = new InfoSheet { Lines = Flights + 2, Columns = [new(0.075f) { Holds = Clock }, new(0.2f), new(0.2f), new(0.095f) { Holds = book.LongestNumbers }, new(0.07f) { Holds = Little }, new(0.36f)] };
         var flights = sector ? book.Board(way, now, 8 * Flights * Pages).Where(f => (arrive ? site.GateSector(f) : site.SectorOf(f)) != null).Take(Flights * Pages).ToList() : book.Board(way, now, Flights * Pages);
         int near = flights.Count(f => f.Scheduled <= now.AddHours(Ahead));
         int pages = Math.Clamp((near + Flights - 1) / Flights, 1, Pages), page = (int)(now.Ticks / (TimeSpan.TicksPerSecond * PageSeconds) % pages);
@@ -162,7 +167,7 @@ public static class InfoBoards
     /// <summary>Over five check-in desks: the flights taken there now.</summary>
     public static InfoSheet Desks(FlightPlanBook book, InfoPlace site, int first, int last, DateTime now, StreetLanguage[] lang)
     {
-        var sheet = new InfoSheet { Lines = 4, Columns = [new(0.4f), new(0.16f), new(0.32f), new(0.12f, true)] };
+        var sheet = new InfoSheet { Lines = 4, Columns = [new(0.4f), new(0.16f) { Holds = book.LongestNumbers }, new(0.32f), new(0.12f, true) { Holds = Clock }] };
         sheet.Rows.Add([new($"{InfoWords.Of(InfoWord.CheckIn, lang)}  {Number(first)}–{Number(last)}{(site.IsSectorDesk(first) ? $"  {InfoWords.Country(site.Second!.Country, lang[0])}" : "")}", InfoTone.Head)]);
         foreach (var f in Open(book, FlightEventKind.CheckInOpens, FlightEventKind.CheckInCloses, now))
             if (site.Takes(f, first, last) && sheet.Rows.Count < sheet.Lines)
@@ -177,7 +182,7 @@ public static class InfoBoards
     /// <summary>At a gate: the flight that leaves next from it, once the gate is given out.</summary>
     public static InfoSheet Gate(FlightPlanBook book, InfoPlace site, string gate, DateTime now, FlightClockMode mode, StreetLanguage[] lang)
     {
-        var sheet = new InfoSheet { Lines = 4, Columns = [new(0.7f), new(0.3f, true)] };
+        var sheet = new InfoSheet { Lines = 4, Columns = [new(0.7f), new(0.3f, true) { Holds = book.LongestNumbers }] };
         Flight? next = null;
         foreach (var f in Open(book, FlightEventKind.GateShown, FlightEventKind.OffBlocks, now))
             if (site.Gate(f) == gate && (next == null || f.Blocks < next.Blocks)) next = f;
@@ -207,7 +212,7 @@ public static class InfoBoards
     /// <summary>Over a reclaim belt: whose bags come there.</summary>
     public static InfoSheet Belt(FlightPlanBook book, InfoPlace site, int belt, DateTime now, StreetLanguage[] lang)
     {
-        var sheet = new InfoSheet { Lines = 4, Columns = [new(0.36f), new(0.64f)] };
+        var sheet = new InfoSheet { Lines = 4, Columns = [new(0.36f) { Holds = book.LongestNumbers }, new(0.64f)] };
         sheet.Rows.Add([new($"{InfoWords.Of(InfoWord.Belt, lang)} {Number(belt)}{(site.IsSectorBelt(belt) ? $"  {InfoWords.Country(site.Second!.Country, lang[0])}" : "")}", InfoTone.Head)]);
         foreach (var f in book.Between(now.AddHours(-4), now.AddHours(1)))
             if (f.Arrives && site.Belt(f) == belt && f.At(FlightEventKind.OnBlocks) <= now && now < f.At(FlightEventKind.LastBag)?.AddMinutes(8) && sheet.Rows.Count < sheet.Lines)

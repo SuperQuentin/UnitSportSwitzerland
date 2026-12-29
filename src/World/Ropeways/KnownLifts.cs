@@ -1,30 +1,42 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.World.Ropeways;
 
 /// <summary>
-/// The lifts the main story sends people to (#2659), known without a map's help: <c>ropeways.json</c> comes with the ski slopes,
-/// which a map need not have, and without it the cable car to Bettmeralp was a nameless gondola. A map's own file goes first.
-/// The same on every peer: it changes how a line runs.
+/// Every lift of Switzerland, known without a map's help (#2659, #3383): what OpenStreetMap says of it, the ground under its
+/// stations and which of them are closed halls. Embedded, so that every peer runs and builds the same lifts whichever layers its
+/// map has. Written by <c>TerrainPreprocessor --ropeways</c>, ODbL.
 /// </summary>
 public static class KnownLifts
 {
-    public static readonly RopewayInfo[] All =
-    [
-        new(2649120, 1135760, 2647654, 1137394, "cable_car", 0, 125, null, "Betten - Bettmeralp"),
-        new(2649099, 1135753, 2648434, 1136161, "cable_car", 0, 48, null, "Betten Talstation - Betten Dorf"),
-        new(2648416, 1136188, 2647641, 1137387, "cable_car", 0, 50, null, "Betten Dorf - Bettmeralp"),
-        new(2648129, 1138069, 2649096, 1140089, "gondola", 8.5f, 8, null, "Bettmeralp - Bettmerhorn"),
-    ];
+    public const string ResourceName = "ropeways.json.gz";
 
-    /// <summary>The map's lifts, and those of <see cref="All"/> it does not have.</summary>
+    private static readonly Lazy<IReadOnlyList<RopewayInfo>> Loaded = new(Load);
+    public static IReadOnlyList<RopewayInfo> All => Loaded.Value;
+
+    private static IReadOnlyList<RopewayInfo> Load()
+    {
+        using var stream = typeof(KnownLifts).Assembly.GetManifestResourceStream(ResourceName);
+        if (stream == null) return [];
+        using var text = new StreamReader(new GZipStream(stream, CompressionMode.Decompress), Encoding.UTF8);
+        return RopewayInfoIndex.FromJson(text.ReadToEnd()).Ropeways;
+    }
+
+    /// <summary>
+    /// <see cref="All"/>, and those the map's own <c>ropeways.json</c> has besides (another country's, a fixture's). These come
+    /// first: their ends are the ones of the lines the game joins, and they know the ground.
+    /// </summary>
     public static RopewayInfoIndex With(RopewayInfoIndex? map)
     {
-        var all = new List<RopewayInfo>(map?.Ropeways ?? []);
-        // whose two ends the map has are its own, whatever it calls them; side by side ones are told apart by their own ends
-        all.AddRange(All.Where(k => map?.Match(k.E0, k.N0, k.E1, k.N1, 15) == null));
-        return new RopewayInfoIndex { Ropeways = all };
+        var known = new RopewayInfoIndex { Ropeways = [.. All] };
+        var more = (map?.Ropeways ?? []).Where(m => known.Match(m.E0, m.N0, m.E1, m.N1) == null).ToList();
+        known.Ropeways.AddRange(more);
+        return known;
     }
 }

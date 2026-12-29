@@ -28,10 +28,8 @@ public sealed partial class TerminalWalk
     /// <param name="lifts">Whether the lifts are ridden; their shafts stand there either way.</param>
     /// <param name="soft">Things a way may be cut through, dear, to find what has to go.</param>
     /// <param name="rides">Whether the moving walkways are ridden: signs lead beside them.</param>
-    /// <param name="brush">What brushing past a thing costs, in cells. A little less than the walkers' own finds every thing one of them could brush, whichever of two ways as dear they take.</param>
-    public TerminalWalk(TerminalPlan plan, bool lifts = true, Func<TerminalAnchor, bool>? soft = null, bool rides = true, int brush = 12)
+    public TerminalWalk(TerminalPlan plan, bool lifts = true, Func<TerminalAnchor, bool>? soft = null, bool rides = true)
     {
-        _brush = brush;
         _plan = plan;
         _o = plan.Outline.Min - new Vector2(1, 1);
         var size = plan.Outline.Max - _o + new Vector2(1, 1);
@@ -64,14 +62,20 @@ public sealed partial class TerminalWalk
             var body = new Rect(-l.Width / 2, 0, l.Width / 2, l.Run);
             Paint(l.LowerLevel, l.Frame, body, k => _solid[k] = true);
             if (l.Hole) Paint(l.UpperLevel, l.Frame, body, k => _solid[k] = true);
-            if (l.Kind != LinkKind.Lift) continue;
-            // round the corners of a lift with room for a body
-            foreach (int side in new[] { -1, 1 })
+            if (l.Kind == LinkKind.Travelator) continue;
+            // round it with room for a body, but for where one gets on or off: a lift's door, an escalator's foot below and its head above
+            bool lift = l.Kind == LinkKind.Lift;
+            Round(l.LowerLevel, lift ? -Body : 0, l.Run + Body, l.Run - 0.3f, l.Run + Body);
+            if (l.Hole) Round(l.UpperLevel, -Body, l.Run + (lift ? Body : 0), -Body, 0.3f);
+
+            void Round(int level, float from, float to, float back0, float back1)
             {
-                float a = side * (l.Width / 2 - 0.3f), b = side * (l.Width / 2 + Body);
-                var beside = new Rect(Math.Min(a, b), -Body, Math.Max(a, b), l.Run + Body);
-                Paint(l.LowerLevel, l.Frame, beside, k => _scrape[k] = true);
-                if (l.Hole) Paint(l.UpperLevel, l.Frame, beside, k => _scrape[k] = true);
+                foreach (int side in new[] { -1, 1 })
+                {
+                    float a = side * (l.Width / 2 - 0.3f), b = side * (l.Width / 2 + Body);
+                    Paint(level, l.Frame, new Rect(Math.Min(a, b), from, Math.Max(a, b), to), k => _scrape[k] = true);
+                }
+                if (!lift) Paint(level, l.Frame, new Rect(-l.Width / 2, back0, l.Width / 2, back1), k => _scrape[k] = true);
             }
         }
         foreach (var l in plan.Links)
@@ -216,8 +220,7 @@ public sealed partial class TerminalWalk
     /// What a cell costs beside its length, in cells: a wall or a thing brushed past, and far more where one squeezes between the two. A squeeze that cost about
     /// as much as the way round was taken by one and not by the next, and the planner cleared the wrong one (#3346).
     /// </summary>
-    private int Rub(int k) => _scrape[k] && _wall[k] ? 40 : _scrape[k] ? _brush : _wall[k] ? 12 : _tight[k] ? 2 : 0;
-    private readonly int _brush;
+    private int Rub(int k) => _scrape[k] && _wall[k] ? 40 : _scrape[k] || _wall[k] ? 12 : _tight[k] ? 2 : 0;
 
     private Vector2 Middle(int k)
     {

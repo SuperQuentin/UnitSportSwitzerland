@@ -1,6 +1,7 @@
 """Claude Code PreToolUse hook (#2682), registered in .claude/settings.json: refuses a foreground command that waits a
 fixed time (a long sleep, a loop that only watches the clock), which goes on after the run it waits for has ended.
-In the background too, a bare `dotnet test`, which would run beside everything on all processors (#3379): tools/unit.sh.
+In the background too, a bare `dotnet test`, which would run beside everything on all processors (#3379): tools/unit.sh;
+and a `tail -f /dev/null` that nothing ends, as in `read -t 5 < <(tail -f /dev/null)`: one more process left per pass (#3442).
 Any error lets the call through. Selftest: selftest.py. See docs/notes/general/agent-waits.md
 """
 import json
@@ -24,6 +25,10 @@ TESTS = ("Not run: a bare `dotnet test` takes no turn and uses every processor. 
          "builds, then runs the tests last in the queue at low priority: go on with other work meanwhile. Only with nothing else "
          "left to do: `bash tools/unit.sh --now \"<what waits for them>\" [...]`, or for ones already queued `bash tools/unit.sh now "
          "\"<why>\"`.")
+
+LEAK = ("Not run: nothing ends that `tail -f /dev/null`. `read -t 5 < <(tail -f /dev/null)` leaves one more process behind on "
+        "every pass, for days. Instead: `bash tools/wait-for.sh <log> [regex]` to wait for a run's end, or `sleep 5` in a loop "
+        "that waits for an event; to hold something open, `tail --pid=<pid> -f /dev/null`, which ends with that process.")
 
 
 def seconds(args):
@@ -84,6 +89,26 @@ def bare_tests(command, powershell):
     return False
 
 
+def leaking_tail(command, powershell, depth=0):
+    """Whether the command starts a `tail -f /dev/null` that neither --pid nor timeout ends"""
+    from claude_hook import SHELLS, segments, strip
+    if powershell:
+        return False
+    for raw in segments(command, powershell):
+        names = [re.split(r"[\\/]", w)[-1].lower().removesuffix(".exe") for w in raw]
+        words = strip(raw, powershell)
+        name = re.split(r"[\\/]", words[0].lstrip("{<"))[-1].lower().removesuffix(".exe") if words else ""
+        files = [w for before, w in zip(words, words[1:]) if before[-1:] not in ("<", ">")]
+        if name == "tail" and "/dev/null" in files and any(re.match(r"^(-\w*[fF]\w*|--follow.*)$", w) for w in words):
+            if "timeout" not in names and not any(w.startswith("--pid") for w in words):
+                return True
+        if depth < 3 and name + ".exe" in SHELLS:
+            flag = next((i for i, w in enumerate(words) if re.match(r"^-\w*c$", w)), None)
+            if flag is not None and leaking_tail(" ".join(words[flag + 1:flag + 2]), False, depth + 1):
+                return True
+    return False
+
+
 def deny(reason):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                              "permissionDecisionReason": reason}}))
@@ -126,6 +151,9 @@ def main():
         given = call.get("tool_input") or {}
         if bare_tests(given.get("command") or "", call.get("tool_name") == "PowerShell"):
             deny(TESTS)
+            return 0
+        if leaking_tail(given.get("command") or "", call.get("tool_name") == "PowerShell"):
+            deny(LEAK)
             return 0
         if given.get("run_in_background") is True:
             return 0

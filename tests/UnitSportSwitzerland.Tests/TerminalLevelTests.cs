@@ -118,6 +118,33 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
             UnitSport.Interiors.RoomShapes.Contains([s.A, s.B, s.B + s.OutB * r.B, s.A + s.OutA * r.A], at);
     }
 
+    /// <summary>A building beside with a lower floor takes the ground at a wall down (#3365): every wall without a slab before it goes on down past that floor.</summary>
+    [Theory]
+    [InlineData("LSGG")]
+    [InlineData("LSZH")]
+    [InlineData("CYXU")]
+    public void NoWallEndsOverTheGroundOfTheBuildingBeside(string icao)
+    {
+        var known = PlannedTerminals.Airport(icao).Terminals.Where(t => t.Plan != null).ToList();
+        foreach (var (p, plan) in known)
+        {
+            var apron = new TerminalApron(plan!);
+            var feet = apron.Faces().Where(f => f.Foot).ToList();
+            foreach (var s in apron.Strips())
+            {
+                if (s.A == s.B || apron.Reach(s) is var r && Math.Max(r.A, r.B) <= 0 || apron.HeightAt((s.A + s.B) / 2 + s.OutA * 0.05f) > 0) continue;
+                var mid = (s.A + s.B) / 2;
+                float lowest = 0;
+                foreach (var (o, _) in known)
+                    if (o != p && Moved(p, o, mid) is var there && o.Outline.EdgeDistance(there) < TerminalApron.Blend) lowest = Math.Min(lowest, (float)p.Frame.ToLocal(o.Frame.Origin).Y);
+                var foot = feet.Where(f => new Vector2((f.A.X + f.B.X) / 2, (f.A.Z + f.B.Z) / 2).DistanceTo(mid) < 0.05f).ToList();
+                Assert.True(foot.Count > 0, $"{p.Key}: no foot under the wall at {mid}");
+                Assert.True(foot.Min(f => Math.Min(f.A.Y, f.C.Y)) < lowest - TerminalApron.Under, $"{p.Key}: the wall at {mid} ends over a floor at {lowest:F2}");
+            }
+        }
+        static Vector2 Moved(TerminalPlace from, TerminalPlace to, Vector2 at) => to.Frame.ToLocal(from.Frame.ToEcef(at.X, 0, at.Y)) is var q ? new((float)q.X, (float)q.Z) : at;
+    }
+
     /// <summary>
     /// A slab is seen from above and a wall's foot from outside (#2737): a material that draws one side draws clockwise. Every slab
     /// faced down once, and one looked past it at the wall below. And the ground at its edge is paved as it is.

@@ -29,7 +29,7 @@ flat=$ROOT/$tag-flat
 earth=$ROOT/$tag-earth
 
 if [ "$SKIP" != shots ]; then
-  [ -n "${GUARD_LOCK_HELD:-}" ] || { GUARD_WHAT="refshot-parity $tag" guard_lock 7200 10800 || exit 1; }
+  [ -n "${GUARD_LOCK_HELD:-}" ] || { GUARD_WHAT="refshot-parity $tag" guard_lock "" 10800 || exit 1; }
   trap guard_unlock EXIT
   # a shared machine: a launch the RAM guard kills is taken again, the views already shot left (RESUME)
   # (a VIEWS subset: one take, no count)

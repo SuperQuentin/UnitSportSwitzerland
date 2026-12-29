@@ -248,6 +248,9 @@ public partial class PassengerService : Node
     /// <summary>How far from a seat (its hip) a player standing aboard may be to sit in it, m: what the server allows.</summary>
     public const float SeatReach = 2.5f;
 
+    /// <summary>Whether a player may have the wheel of what this one is in: not an airline's aircraft (#3344), its crew flies it.</summary>
+    private static bool Drivable(FootPlayer? host) => host != null && host.Ride != RideKind.OnFoot && !Airliner.IsAirports(host.Ride);
+
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestWheelOf(string hostName)
     {
@@ -255,7 +258,7 @@ public partial class PassengerService : Node
         long sender = Multiplayer.GetRemoteSenderId();
         long host = long.TryParse(hostName, out long h) ? h : 0;
         var (me, them) = (Player(sender), Player(host));
-        if (me == null || them == null || them.Ride == RideKind.OnFoot || RideOf(sender) != null) return;
+        if (me == null || them == null || !Drivable(them) || RideOf(sender) != null) return;
         var ride = _byHost.GetValueOrDefault(host);
         int hostSeat = ride?.HostSeat ?? them.SeatIndex;
         if (hostSeat == 0) { RpcId(sender, MethodName.Refused, "Somebody is driving."); return; }
@@ -288,7 +291,7 @@ public partial class PassengerService : Node
     {
         if (!Multiplayer.IsServer()) return;
         long sender = Multiplayer.GetRemoteSenderId();
-        if (RideOf(sender) is not { } ride || ride.PendingTo != 0) return;
+        if (RideOf(sender) is not { } ride || ride.PendingTo != 0 || !Drivable(Player(ride.Host))) return;
         if (ride.HostSeat == 0) { RpcId(sender, MethodName.Refused, "Somebody is driving."); return; }
         if (sender == ride.Host)
         {

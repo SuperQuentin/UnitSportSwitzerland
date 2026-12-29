@@ -109,7 +109,8 @@ public static class TransitionPaint
 
     /// <param name="nearStop">Where the arriving traffic stops at the mouth end (m out from the mouth, its stop line or bar): the solid
     /// stretches and the arrows count from there (the exterior, phase 4); <paramref name="farStop"/> the same at a shared transition's far end.</param>
-    public static TransitionMarkings Of(Transition t, StreetPaint street, bool lights, bool farLights = false, double nearStop = 0, double farStop = 0)
+    public static TransitionMarkings Of(Transition t, StreetPaint street, bool lights, bool farLights = false, double nearStop = 0, double farStop = 0,
+        bool serviceAt = false)
     {
         var m = new TransitionMarkings();
         var st = t.Stations;
@@ -332,7 +333,7 @@ public static class TransitionPaint
         TrackLines(t, m, street);
 
         foreach (var (first, last) in gores) Stripes(t, first, last, m.Stripes);
-        Marks(t, lights, m.Marks, nearStop, street.Marking);
+        Marks(t, lights, m.Marks, nearStop, street.Marking, serviceAt);
         return m;
     }
 
@@ -539,7 +540,7 @@ public static class TransitionPaint
     /// <see cref="ArrowApartShort"/> m on in a storage under 20 m); a bike symbol at each bike lane's mouth end (none in a
     /// pocket riders share). A far end's arriving lanes (departing here) likewise, pointing at its mouth.
     /// </summary>
-    private static void Marks(Transition t, bool lights, List<TransitionMark> into, double stop, MarkingRules rules)
+    private static void Marks(Transition t, bool lights, List<TransitionMark> into, double stop, MarkingRules rules, bool serviceAt = false)
     {
         // the arriving car lanes' outermost, left to right as seen driving in (#2441: the profile's arrows by a lane's place)
         int leftmost = -1, rightmost = -1;
@@ -551,6 +552,11 @@ public static class TransitionPaint
             }
         double storage = t.Arm.Openings.Count > 0 ? t.Arm.Openings.Max(o => o.Storage) : 0;
         bool arrows = lights || t.Arm.Openings.Count > 0;
+        // (#3263) where arrows go by the profile (Ontario), a turn OSM's turn:lanes mark gets its arrow at any junction, lit or
+        // not; beside a service way or drive aisle only a turn-only lane's (a shared one's turn may be into the lot)
+        bool fromData = !arrows && rules.ArrowsWhereUnexpected && t.Arm.Wants.FromData;
+        // (#3263) the profile's arrows fit a 2.2 m lane at their own size (OTM's widest, through-right, is 1.60 m: 0.3 m each side)
+        double fits = rules.ArrowsWhereUnexpected ? NarrowestArrowLane : ArrowLaneMin;
         double apart = storage > 0 && storage < 20 + 1e-6 ? ArrowApartShort : ArrowApart;
         for (int k = 0; k < t.Strips.Count; k++)
         {
@@ -559,16 +565,22 @@ public static class TransitionPaint
             if (x.Kind == StripKind.BikeLane && t.WidthAt(k, BikePlanner.SymbolFromEnd) > 0.9 && t.Length > BikePlanner.SymbolFromEnd + BikePlanner.SymbolSize)
                 into.Add(new TransitionMark(k, BikePlanner.SymbolFromEnd + BikePlanner.SymbolSize, PaintArrow.None, true, x.Way == StripWay.Out));
             if (x.IsBusLane && BusText(t, k) is { } bus) into.Add(bus);
-            if (!arrows || !x.IsCarLane || x.Way != StripWay.In || x.Moves == SignalMoves.None) continue;
+            if (!arrows && !fromData || !x.IsCarLane || x.Way != StripWay.In || x.Moves == SignalMoves.None) continue;
             var arrow = ArrowOf(x.Moves);
+            if (fromData && serviceAt && arrow is not (PaintArrow.Left or PaintArrow.Right)) continue;
             if (!PaintEmitter.HasArrow(arrow) || !rules.PaintsArrow(arrow, k == leftmost, k == rightmost)) continue;
             foreach (double tip in (ReadOnlySpan<double>)[stop + ArrowFirst, stop + ArrowFirst + apart])
             {
                 double tail = tip + PaintEmitter.ArrowLength;
-                if (tail <= t.Length && t.WidthAt(k, tail) > 2.4 && t.WidthAt(k, tip) > 2.4) into.Add(new TransitionMark(k, tail, arrow, false, false));
+                if (tail <= t.Length && t.WidthAt(k, tail) >= fits && t.WidthAt(k, tip) >= fits) into.Add(new TransitionMark(k, tail, arrow, false, false));
             }
         }
     }
+
+    /// <summary>A lane arrow is drawn only where its lane is wider than this (m) under its tail and its tip.</summary>
+    public const double ArrowLaneMin = 2.4 + 1e-9;
+    /// <summary>(#3263) Where the profile's arrows mark what a lane does (Ontario): down to this lane width (m).</summary>
+    public const double NarrowestArrowLane = 2.2;
 
     /// <summary>A bus lane's letters are drawn only where it is this wide under them (m): the word (1.75 m) and a margin.</summary>
     public const double BusTextMinWidth = 2.4;
