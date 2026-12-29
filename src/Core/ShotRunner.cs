@@ -45,6 +45,9 @@ namespace UnitSport.Core;
 /// after it with a settle of 0 picture the very next frames.
 /// "measure 5 grass off" (#2791) logs the main view's GPU time and the frame time averaged over 5 s with the camera where the
 /// last shot left it, a second after it began, and how much its five parts differ: what one "/graphics" line before it costs.
+/// Its draw calls and triangles too. "hide VenueSigns,VenueTerraces/Label3D" (#3236) hides every node of that name, or of that
+/// class under a parent of that name (a trailing * for any ending), after showing what the last one hid; "hide none" only shows
+/// it again: what one part of a scene costs, "measure" lines in turns with and without it in one launch.
 /// Each shot logs the frame time averaged over its last second of settling.
 /// A shot's seconds are its least settle (#924): after them it waits, as the trailer director does,
 /// until <see cref="TilesComplete"/> has held for <see cref="CompleteHold"/> s (every tile within 3
@@ -59,7 +62,7 @@ public partial class ShotRunner : Node
     private readonly record struct Shot(Vector3 Position, float PitchDeg, float YawDeg, double SettleSeconds, string OutPath,
         float? AboveGround = null, string? Command = null, float? Inside = null, Vector2? ShiftBy = null, string? Door = null,
         bool Local = false, float? Fov = null, string? Puppet = null, (double E, double N)? Place = null,
-        string? Measure = null);
+        string? Measure = null, string? Hide = null);
 
     /// <summary>How far from an "i" shot's point its door may be, m.</summary>
     private const float InsideDoorReach = 50f;
@@ -456,6 +459,34 @@ public partial class ShotRunner : Node
     // the other viewports drawn meanwhile (maps, mirrors): the main one's time leaves them out
     private readonly System.Collections.Generic.List<SubViewport> _others = new();
     private double _othersGpu;
+    private double _draws, _prims;
+    private readonly System.Collections.Generic.List<Node3D> _hidden = new();
+
+    /// <summary>A "hide" line: what the last one hid shown again, then every visible node a pattern names hidden.</summary>
+    private void HideOnly(string patterns)
+    {
+        foreach (var node in _hidden)
+            if (IsInstanceValid(node)) node.Visible = true;
+        _hidden.Clear();
+        if (patterns == "none") return;
+        static bool Like(string name, string pattern) => pattern.EndsWith('*')
+            ? name.StartsWith(pattern[..^1], System.StringComparison.Ordinal) : name == pattern;
+        var wanted = patterns.Split(',', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries);
+        foreach (var node in GetTree().Root.FindChildren("*", nameof(Node3D), true, false))
+        {
+            if (node is not Node3D { Visible: true } at) continue;
+            string name = at.Name, parent = at.GetParent()?.Name ?? "", kind = at.GetType().Name;
+            foreach (string w in wanted)
+            {
+                int cut = w.IndexOf('/');
+                if (cut < 0 ? !Like(name, w) : !Like(parent, w[..cut]) || !(Like(kind, w[(cut + 1)..]) || Like(name, w[(cut + 1)..]))) continue;
+                at.Visible = false;
+                _hidden.Add(at);
+                break;
+            }
+        }
+        GD.Print($"[shot-queue] hidden {patterns}: {_hidden.Count} nodes");
+    }
 
     /// <summary>One frame of a "measure" line; true once it has been logged.</summary>
     private bool Measured(double delta)
@@ -468,6 +499,8 @@ public partial class ShotRunner : Node
         {
             ref var part = ref _parts[System.Math.Min(4, (int)(_elapsed / _measureFor * 5))];
             part = (part.Gpu + RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()), part.Frame + delta * 1000, part.Count + 1);
+            _draws += Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame);
+            _prims += Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame);
             foreach (var other in _others)
                 if (IsInstanceValid(other) && other.RenderTargetUpdateMode == SubViewport.UpdateMode.Always)
                     _othersGpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(other.GetViewportRid());
@@ -483,7 +516,7 @@ public partial class ShotRunner : Node
         }
         count = System.Math.Max(count, 1);
         GD.Print(string.Create(CultureInfo.InvariantCulture,
-            $"[measure] {_measure}: gpu {gpu / count:F2} ms ({low:F2}..{high:F2}), other viewports {_othersGpu / count:F2} ms, frame {frame / count:F2} ms, {count} frames"));
+            $"[measure] {_measure}: gpu {gpu / count:F2} ms ({low:F2}..{high:F2}), other viewports {_othersGpu / count:F2} ms, frame {frame / count:F2} ms, {count} frames, draws {_draws / count:F0}, prims {_prims / count:F0}"));
         _measure = null;
         return true;
     }
@@ -582,13 +615,18 @@ public partial class ShotRunner : Node
             SpawnPuppet?.Invoke(puppet);
             return false;
         }
+        if (next is { Hide: { } hide })
+        {
+            HideOnly(hide);
+            return false;
+        }
         if (next is { Measure: { } label } timed)
         {
             RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
             (_measure, _measureFor, _elapsed) = (label, timed.SettleSeconds, -1);
             System.Array.Clear(_parts);
             _others.Clear();
-            _othersGpu = 0;
+            _othersGpu = _draws = _prims = 0;
             foreach (var node in GetTree().Root.FindChildren("*", nameof(SubViewport), true, false))
                 if (node is SubViewport other)
                 {
@@ -641,6 +679,7 @@ public partial class ShotRunner : Node
             else if (line.StartsWith("measure ") && line.Split(' ', 3) is [_, var length, var label]
                 && double.TryParse(length, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
                 _pending.Enqueue(new Shot(default, 0, 0, seconds, "", Measure: label));
+            else if (line.StartsWith("hide ")) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Hide: line[5..].Trim()));
             else if (line.StartsWith("puppet ")) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Puppet: line[7..]));
             else if (TryParsePlace(line, out var place)) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Place: place));
             else if (TryParseShift(line, out var by))
