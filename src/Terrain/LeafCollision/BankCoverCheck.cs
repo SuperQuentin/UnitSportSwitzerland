@@ -58,6 +58,8 @@ public static class BankCoverCheck
             var classes = new Dictionary<string, int>();
             var cells = new Dictionary<(long, long), (int Alt, double E, double N, float Slope, float Read)>();
             var leafCovers = new Dictionary<CubeKey, (byte[] Cover, int Side)>();
+            // where paving meets a lawn in a line (#3454), by 25 m squares, for pictures: 0 a park, 1 a garden, 2 grass in a town, 3 grass in a village
+            var edgeCells = new Dictionary<(int, long, long), (int Count, double E, double N)>();
             foreach (var key in keys.Values)
             {
                 var content = store.Get(key)!;
@@ -127,6 +129,22 @@ public static class BankCoverCheck
                     if (every != null && cut != null) for (int i = 0; i < every.Length; i++) { if (every[i] != cut[i]) allCutDiff++; }
                     else if ((every == null) != (cut == null)) allCutDiff += cover.Length;
                     leafCovers[key] = (cover, side);
+                    for (int i = side + 1; i < cover.Length - side - 1; i++)
+                    {
+                        if (!CoverEdges.IsPaving(cover[i])) continue;
+                        int kind = -1;
+                        foreach (int o in (ReadOnlySpan<int>)[i - 1, i + 1, i - side, i + side])
+                        {
+                            if (!CoverEdges.Hard(cover[i], cover[o])) continue;
+                            int k = cover[o] == (byte)CoverClass.Park ? 0 : cover[o] == (byte)CoverClass.Allotment ? 1 : cover[o] == (byte)CoverClass.Open ? (Town(i) ? 2 : 3) : -1;
+                            if (k >= 0 && (kind < 0 || k < kind)) kind = k;
+                        }
+                        if (kind < 0) continue;
+                        var (ee, en2, _) = SwissGeodesy.FromEcef(key.Anchor.ToEcef(drawn[i * 3], drawn[i * 3 + 1], drawn[i * 3 + 2]));
+                        var ek = (kind, (long)Math.Floor(ee / 25), (long)Math.Floor(en2 / 25));
+                        var e0 = edgeCells.GetValueOrDefault(ek);
+                        edgeCells[ek] = (e0.Count + 1, ee, en2);
+                    }
                     for (int i = 0; i < cover.Length; i++)
                     {
                         // the bank rule's grass: a town's paved point (a village's yards and verges are #2388's)
@@ -208,6 +226,10 @@ public static class BankCoverCheck
                 + $"gentle on the walked ground {keptGentle} (of it beside a road's edge {keptKerb}), a village's {keptVillage}, other {keptOther}");
             GD.Print($"[bankcovercheck] {p[0]}: paved turned to grass {turned}, of it within 2 m of a door {atDoor}; the cover rule {ticks / Math.Max(1, keys.Count):F1} ms a leaf (in turn on the same leaves: main's rule {ticksMain / Math.Max(1, keys.Count):F1}, this one {ticksNew / Math.Max(1, keys.Count):F1}, difference {(ticksNew - ticksMain) / Math.Max(1, keys.Count):+0.0;-0.0} ms a leaf)");
             allMain += ticksMain; allNew += ticksNew;
+            string[] edgeName = ["a park", "a garden", "grass in a town", "grass in a village"];
+            for (int k = 0; k < edgeName.Length; k++)
+                foreach (var (_, g) in edgeCells.Where(kv => kv.Key.Item1 == k).OrderByDescending(kv => kv.Value.Count).Take(3))
+                    GD.Print($"[bankcovercheck]   paving meets {edgeName[k]} at {g.E:F1},{g.N:F1}: {g.Count} point(s) in 25 m");
             foreach (var (key, a) in leafCovers)
                 foreach (var (dx, dy) in (ReadOnlySpan<(int, int)>)[(1, 0), (0, 1)])
                 {
