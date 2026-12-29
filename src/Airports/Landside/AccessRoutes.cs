@@ -773,8 +773,10 @@ public sealed class AccessRoutes
             if (_asked.Goal > 0 && !had.Any(s => s.Through))
             {
                 // (on the post of whoever is told the same from here)
-                bool named = Signs.Any(s => s.Span == _close && s.For.Contains(goal) && s.Speaks == _nodes[from.To] && Passed(from, s));
-                if (named || Beside(from, way[last], goal, Fast(from.Road.Class) && !Fast(way[last].Road.Class), _close))
+                // (it may stand on a road before this one, #3386: Geneva had one P11 for every way in, eight in a row)
+                var come = Enumerable.Range(0, Math.Min(first + 1, 12)).Select(k => way[first - k]).ToList();
+                bool named = Signs.Any(s => s.Span == _close && s.For.Contains(goal) && s.Speaks == _nodes[from.To] && come.Any(e => Passed(e, s)));
+                if (named || come.Any(e => Beside(from, way[last], goal, Fast(from.Road.Class) && !Fast(way[last].Road.Class), _close, stands: e)))
                 {
                     foreach (var s in had) s.For.Remove(goal);
                     Signs.RemoveAll(s => s.For.Count == 0);
@@ -985,6 +987,9 @@ public sealed class AccessRoutes
     /// <summary>Whether a sign's whole face is free of railings, walls and banks to who drives up to it (#3386).</summary>
     public bool Seen(RouteSign sign) => _out.SelectMany(o => o).FirstOrDefault(e => Passed(e, sign)) is not { } e
         || Seen(e, KerbPlan.Project(e.Line, sign.OnRoad, out _), sign.At, SitePoint.Dir(sign.Drives + 90), RoadBoard.Width(sign.On, Letters(sign.On)));
+
+    /// <summary>How wide a sign's board may be, and how far its posts stand from its middle, metres.</summary>
+    public (float Wide, float Legs) Size(RouteSign sign) => RoadBoard.Width(sign.On, Letters(sign.On)) is var wide ? (wide, RoadBoard.Legs(wide)) : default;
 
     private bool Seen(Edge e, double s, SitePoint foot, SitePoint across, double wide)
     {
