@@ -571,6 +571,9 @@ public static partial class HumanMeshBuilder
         return fit;
     }
 
+    /// <summary>A style whose hair hangs as a curtain down the back (<c>Head.Fall</c> past the chin).</summary>
+    private static bool Curtain(HairStyle style) => style is HairStyle.Long or HairStyle.BluntBangs;
+
     private static BodyLook Patterned(BodyLook look) => look.TopPattern == Finish.None && look.BottomPattern == Finish.None && look.LegPattern == Finish.None
         ? look
         : look with

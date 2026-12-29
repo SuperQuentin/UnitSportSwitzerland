@@ -116,7 +116,7 @@ public static partial class HumanMeshBuilder
 
         if (body)
         {
-            if (top != null) TopDetail(s, fit, top);
+            if (top != null) TopDetail(s, fit, top, curtain: cover != HairCover.Head && Curtain(look.HairStyle));
             // (an oversized sweatshirt hangs over the belt)
             if (bottom != null && top?.Shape != GarmentShape.Sweatshirt) BottomDetail(s, fit, bottom);
             foreach (float side in stackalloc[] { -1f, 1f })
@@ -350,7 +350,7 @@ public static partial class HumanMeshBuilder
     private const float Deg = Mathf.Pi / 180f;
 
     /// <summary>What a top has besides its colours: prints, collars, straps, a hood, a jacket over a blouse.</summary>
-    private static void TopDetail(MeshScratch s, in Fit fit, Garment top)
+    private static void TopDetail(MeshScratch s, in Fit fit, Garment top, bool curtain)
     {
         var c = Cols.Of(top);
         var t = fit.Torso;
@@ -438,7 +438,8 @@ public static partial class HumanMeshBuilder
                 // the hood lying behind the neck, the pocket, the drawstrings
                 var (side, up, fwd) = t.Frame(3.9f);
                 var basis = new Basis(side, up, fwd);
-                if (drawn) s.Box(t.At(4f) - fwd * (fit.Shape.Neck + 0.05f) + up * 0.005f, new Vector3(0.18f, 0.12f, 0.09f), Shade(c.A, 0.9f), basis);
+                // under a curtain of long hair it lies flat against the neck, inside the hair's inner face, or the two cross
+                if (drawn) s.Box(t.At(4f) - fwd * (fit.Shape.Neck + (curtain ? 0.010f : 0.05f)) + up * 0.005f, new Vector3(0.18f, 0.12f, curtain ? 0.036f : 0.09f), Shade(c.A, 0.9f), basis);
                 s.Box(t.Front(2.22f, drawn ? 0.004f : 0.001f), new Vector3(Mathf.Min(0.18f, FrontWidth(fit, 2.22f) * 1.1f), 0.08f, drawn ? 0.014f : 0.006f), Shade(c.A, drawn ? 0.85f : 0.95f), TrunkBasis(fit, 2.22f));
                 if (drawn) foreach (float x in stackalloc[] { -0.03f, 0.03f })
                     s.Box(t.Front(3.55f, 0.010f) + side * x - up * 0.045f, new Vector3(0.008f, 0.08f, 0.008f), c.B, basis);
