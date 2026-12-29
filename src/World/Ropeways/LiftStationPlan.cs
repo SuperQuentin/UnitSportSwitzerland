@@ -277,7 +277,7 @@ public sealed class LiftStationPlan
                 float room = line.Room(top) is { } free ? Math.Clamp(free - far - 1.6f, 2f, 8f) : 8f;
                 Queue = new LiftQueue(new LiftSpot(middle + way, edge, 0, 0, on), room, 1.6f, 2, 1.1f);
                 WayOut = new LiftSpot(middle - way, edge + past * 1.5f, 0, 0, past);
-                Booth = MakeBooth(0.2f, past * (far + 1.35f), 0, on);
+                Booth = MakeBooth(0.2f, past * (far + 1.55f), 0, on);
                 boards.Add(Queue.Back(Queue.Length).Moved(0, 0, 2.7f) with { FaceUp = past });
                 boards.Add(new LiftSpot(middle - way, edge, Floor + 2.7f, 0, on));
             }
