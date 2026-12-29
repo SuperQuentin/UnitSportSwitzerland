@@ -52,6 +52,12 @@ public partial class CardboardBoxCheck : Node
     {
         var visual = me.GetNodeOrNull<CardboardBoxVisual>("CardboardBox");
         Expect(visual != null, "the player carries the box's visual");
+        if (Shots)   // away from the fire at the spawn and its smoke
+        {
+            me.GlobalPosition += new Vector3(-30, 0.3f, 12);
+            await Seconds(0.5);
+            Expect(await Until(() => me.IsOnFloor(), 10), "on the ground, clear of the camp");
+        }
         var walk = Vector3.Zero;
         bool jump = false;
         // walk and jump by intent, as a bot would

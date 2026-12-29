@@ -34,6 +34,10 @@ public partial class CardboardBoxNetProbe : ChatProbe
     {
         _items.Inventory.Put(0, new ItemStack(ItemId.CardboardBox, 1));
         _items.Inventory.Select(0);
+        // away from the fire at the spawn, for the pictures; before B places itself by this body
+        me.GlobalPosition += new Vector3(-30, 0.3f, 12);
+        await Seconds(0.5);
+        Expect(await Until(() => me.IsOnFloor(), 10), "A on the ground away from the fire");
         bool ready = false;
         for (int i = 0; i < 60 && !ready; i++)
         {
@@ -71,7 +75,7 @@ public partial class CardboardBoxNetProbe : ChatProbe
         Say($"carried {MathX.FlatLength(me.GlobalPosition - from):F1}");
         if (!await Heard("B", "rode", 30)) { Fail("B never rode along"); return; }
         _items.UseSlot(me, 0);
-        Expect(await Until(() => !me.InBox, 3), "A came out");
+        Expect(await Until(() => !me.InBox, 3), $"A came out ({me.PoseKind}, held {_items.Inventory.HeldId}, holstered {_items.Inventory.Holstered}, {me.LeaveBox() ?? "leaves"})");
         Say("out");
         await Heard("B", "gone", 30);
     }
@@ -80,6 +84,7 @@ public partial class CardboardBoxNetProbe : ChatProbe
     {
         if (!await Heard("A", "hello", 60)) { Fail("A never said hello"); return; }
         if (!await Until(() => Copy() != null, 20)) { Fail("A is not here"); return; }
+        await Seconds(1.0);   // where A stands now, not where it spawned
         var a = Copy()!;
         // 6 m from A, looking at it
         me.GlobalPosition = a.GlobalPosition + new Vector3(1.5f, 0.4f, 6f);
@@ -97,7 +102,7 @@ public partial class CardboardBoxNetProbe : ChatProbe
         double t0 = GameClock.Now;
         Say("sees");
 
-        Expect(await Until(() => MyVisual(me) is { Alerts: > 0 }, 10), "B gets a \"!\" when the box moves in its view");
+        Expect(await Until(() => MyVisual(me) is { Alerts: > 0 }, 10), $"B gets a \"!\" when the box moves in its view ({me.GlobalPosition.DistanceTo(a.GlobalPosition):F1} m, facing {(-me.GlobalBasis.Z).Dot((a.GlobalPosition - me.GlobalPosition).Normalized()):F2})");
         Expect(MyVisual(me)!.MarkShowing, "and it shows");
         await ShotOf("B_alert");
         await Seconds(2.0);

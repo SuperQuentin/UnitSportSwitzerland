@@ -31,6 +31,15 @@ public partial class TravelCheck : ChatProbe
 
     protected override FootPlayer? Me => _me();
 
+    private const string SecondName = "Fixture Junction";
+
+    /// <summary>Added to the fixture places for this check alone (#3294): where the parcel goes, on the flat tile.</summary>
+    public static PoiRecord SecondStation(double startE, double startN) => new()
+    {
+        Hash = PoiId.Hash("fixture:" + SecondName), Kind = PoiKind.RailStation, Flags = PoiFlags.Named, Tier = 3, Canton = "VS",
+        E = startE + 600, N = startN + 500, Elevation = (short)PoiCatalogue.FixtureGround, Name = SecondName, DiscoverRadius = 60,
+    };
+
     private static bool Windowed => DisplayServer.GetName() != "headless";
 
     public override async void _Ready()
@@ -54,6 +63,7 @@ public partial class TravelCheck : ChatProbe
         svc.Events.Raised += e => _events.Add(e);
         var stop = cat.OfKind(PoiKind.BusStop)[0];
         var station = cat.OfKind(PoiKind.RailStation)[0];
+        var junction = cat.OfKind(PoiKind.RailStation)[1];
         var cable = cat.OfKind(PoiKind.CableCarStation)[0];
         var book = () => travel.MyBook;
         bank.AdminAdjust(null, set: 500);
@@ -117,6 +127,36 @@ public partial class TravelCheck : ChatProbe
         Expect(travel.Travel(AdventureService.LocalPeer, station.Id, stop.Id) == TravelNetwork.Why(TravelRefusal.Cooldown), "a second trip at once waits");
         book().LastTravel = 0;
 
+        // parcel post (#3294): under the box, station sign to station, for half the fare, and one arrives under it
+        svc.Grant(AdventureService.LocalPeer, new Unlock("travel", junction.Id), "check");
+        Expect(book().Has(junction.Id), "a second station in the network");
+        await WalkTo(station.E + 1.5, station.N + 1.5);
+        await Until(() => Me!.IsOnFloor(), 5);
+        var kept = _items.Inventory[0];
+        int slot = _items.Inventory.Selected;
+        _items.Inventory.Put(0, new ItemStack(ItemId.CardboardBox, 1));
+        _items.Inventory.Select(0);
+        await Seconds(0.3);
+        _items.UseSlot(Me!, 0);
+        Expect(await Until(() => Me!.InBox && AdventureTravel.MyBox, 3), "under the box at the station's sign, and the server knows");
+        TravelAsk Trip(bool boxed) => new(TravelMode.Network, false, true, false, false, false, false, book(), junction, station,
+            Me!.Global.Lv95.E, Me.Global.Lv95.N, AdventureTravel.UnixNow, bank.Balance, boxed);
+        var standing = TravelNetwork.MayTravel(Trip(false), travel.Rules).Fare;
+        var parcel = TravelNetwork.MayTravel(Trip(true), travel.Rules).Fare;
+        Expect(standing.Chf > 1 && parcel.Chf == CardboardBoxRules.ParcelFare(standing.Chf) && parcel.Basis == "parcel post",
+            $"parcel post: CHF {parcel.Chf} for CHF {standing.Chf} standing");
+        had = bank.Balance;
+        travel.AskTravel(junction.Id, station.Id);
+        Expect(await Until(() => Near(junction, 40), 10), $"the parcel arrives within 40 m of the other station ({Dist(junction):F0} m)");
+        Expect(bank.Balance == had - parcel.Chf, $"the parcel fare was charged: CHF {parcel.Chf} ({had} -> {bank.Balance})");
+        await Seconds(2.0);
+        Expect(Me!.InBox, $"and is still under the box ({Me.PoseKind})");
+        _items.UseSlot(Me!, 0);
+        Expect(await Until(() => !Me!.InBox, 3), "out of the box");
+        _items.Inventory.Select(slot);
+        _items.Inventory.Put(0, kept);
+        book().LastTravel = 0;
+
         // the half-fare card halves fares
         int halfBefore = CountOf(ItemId.HalfFare), gaBefore = CountOf(ItemId.GaCard);
         svc.Grant(AdventureService.LocalPeer, new Unlock("travel", AdventureTravel.HalfFareArg), "check");
@@ -146,7 +186,7 @@ public partial class TravelCheck : ChatProbe
         {
             var back = AdventureBook.FromJson(System.IO.File.ReadAllText(svc.FileOf(AdventureService.LocalKey)));
             var saved = back.Get(TravelBook.Section);
-            Expect(saved.Has(stop.Id) && saved.Has(station.Id) && saved.HasGa && saved.HasHalfFare && saved.Trips == 2, "the save file holds the network, the cards and the trips");
+            Expect(saved.Has(stop.Id) && saved.Has(station.Id) && saved.HasGa && saved.HasHalfFare && saved.Trips == 3, "the save file holds the network, the cards and the trips");
         }
         catch (Exception ex) { Expect(false, $"the save file reads back: {ex.Message}"); }
         // the pack is the player's own user:// one: the cards go again
