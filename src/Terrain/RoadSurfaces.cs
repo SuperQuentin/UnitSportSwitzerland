@@ -35,8 +35,9 @@ public sealed class RoadSurfaces
         foreach (var p in roads.Paint) AddCrossing(p);
     }
 
-    /// <summary>As before #3357: a road is its segments' width, no transition and no junction (<c>--roadsidecheck</c>'s before, one mode at a time).</summary>
-    public static bool WidthOnly;
+    /// <summary>As before #3357: a road is its segments' width, no transition and no junction (<c>--roadsidecheck</c>'s before, one mode at a time;
+    /// <c>--roads-by-width</c> for a picture of before).</summary>
+    public static bool WidthOnly = Environment.GetCommandLineArgs().Contains("--roads-by-width");
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoadTile, Lazy<RoadSurfaces>> Shared = new();
 
