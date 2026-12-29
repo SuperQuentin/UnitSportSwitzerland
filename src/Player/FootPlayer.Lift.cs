@@ -111,7 +111,8 @@ public partial class FootPlayer
         }
         bool places = LiftBoarding.Loads(line);
         if (places) s += LiftBoarding.Ahead(line) - LiftBoarding.Behind(line, LiftLoading.Of(line), carrier, time);
-        var (e, n, alt, de, dn) = line.At(s);
+        var (e, n, _, de, dn) = line.At(s);
+        float alt = line.Rail(s);
         if (places)
         {
             float across = LiftBoarding.Across(line, LiftSeat);
