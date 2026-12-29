@@ -40,6 +40,9 @@ public partial class TerminalPeople : Node3D
         /// <summary>The seat they took when a player had theirs, and how far from their own place they are shown for it (#3255).</summary>
         public TerminalSeat? Else;
         public Vector2 Shift;
+        /// <summary>An officer who looks at a passport, until when and at whom (#3296).</summary>
+        public double StampsTo;
+        public Vector2 LooksAt;
         public SkinnedFigure? Figure;
         public double PosedAt;
         public Transform3D At, Luggage;
@@ -544,6 +547,7 @@ public partial class TerminalPeople : Node3D
             a.Seen = a.Pose.Act != CrowdAct.Hidden;
             if (!a.Seen) continue;
             Reseat(a, t, delta, was);
+            Stamps(a);
             a.Dist = a.Pose.At.DistanceTo(eye);
             a.Yaw = was ? Turned(a.Yaw, a.Pose.Yaw, 7 * delta) : a.Pose.Yaw;
         }

@@ -93,10 +93,26 @@ public static class TownBlocks
     /// <summary>
     /// A wall triangle's CUSTOM0.w for the shader: 0 without a dress, else minus (the dress x 1000 plus the run's length
     /// in facade u, at most 999), so the shader finds the run's far corner for its quoins. A wall's w was always 0 and a
-    /// roof's frame kind is positive, so every test of a roof's kind still reads a dressed wall as a wall.
+    /// roof's frame kind is positive, so every test of a roof's kind still reads a dressed wall as a wall. A wall with
+    /// blinds (#3253, <see cref="WindowBlinds"/>) adds <see cref="BlindsStep"/> times its <see cref="WindowBlinds.From"/> to
+    /// the dress (9-13 and 17-21; a village look's 100 and up is apart), a plain wall's dress 0.
     /// </summary>
-    public static float DressFrame(FacadeDress dress, float lengthU) =>
-        dress == FacadeDress.None ? 0f : -((int)dress * 1000f + System.Math.Clamp(lengthU, 0f, 999f));
+    public static float DressFrame(FacadeDress dress, float lengthU, WindowBlinds.From blinds = WindowBlinds.From.None) =>
+        dress == FacadeDress.None && blinds == WindowBlinds.From.None ? 0f
+            : -(((int)dress + BlindsStep * (int)blinds) * 1000f + System.Math.Clamp(lengthU, 0f, 999f));
+
+    /// <summary>What a wall's blinds add to its dress code in <see cref="DressFrame"/> (the shader: <c>floor(dress / 8)</c>).</summary>
+    public const int BlindsStep = 8;
+
+    /// <summary>The dress and the blinds back from a wall's <see cref="DressFrame"/> (the shader's vertex stage, in C#).</summary>
+    public static (FacadeDress Dress, WindowBlinds.From Blinds, float LengthU) ReadFrame(float w)
+    {
+        float rw = System.MathF.Max(-w, 0f);
+        int code = (int)System.MathF.Floor(rw / 1000f + 1e-4f);
+        float len = rw - code * 1000f;
+        if (code >= 100) return (FacadeDress.None, WindowBlinds.From.None, len);
+        return ((FacadeDress)(code % BlindsStep), (WindowBlinds.From)(code / BlindsStep), len);
+    }
 }
 
 /// <summary>
