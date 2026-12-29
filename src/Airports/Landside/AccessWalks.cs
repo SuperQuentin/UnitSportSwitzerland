@@ -10,6 +10,10 @@ public sealed record AccessPlace(string Id, AccessPlaceKind Kind, string Label, 
 {
     /// <summary>A car park's outline: a parking house is left at its wall, however far that is from its middle.</summary>
     public IReadOnlyList<SitePoint>? Edge { get; init; }
+    /// <summary>What a station is called, empty when nobody knows.</summary>
+    public string Name { get; init; } = "";
+    /// <summary>It is nearer to another terminal, which puts its board up: this one only leads there.</summary>
+    public bool Shared { get; init; }
 }
 
 /// <summary>One walk: from a place to the terminal's street door, or to where it meets another walk, which goes on from there.</summary>

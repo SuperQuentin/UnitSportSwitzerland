@@ -48,7 +48,8 @@ public sealed class TerminalSeats
             for (int i = 0; i < n; i++)
             {
                 float x = (i - (n - 1) / 2f) * a.W / n;
-                var at = a.Frame.Out(new Vector2(x, side * (a.D / 2 + 0.42f)));
+                // (a row at a wall has room before it: so far off that no cell of the walk's map there is still the bench's)
+                var at = a.Frame.Out(new Vector2(x, side * (a.D / 2 + (a.D > 1 ? 0.42f : 0.59f))));
                 if (!walk.Free(a.Level, at) || walk.Walled(a.Level, a.Frame.Out(new Vector2(a.Frame.In(at).X, 0)), at)) continue;
                 yield return new(a.Level, a.Frame.Out(new Vector2(x, side * (a.D > 1 ? 0.31f : 0))), at, a.Yaw + (side > 0 ? 0 : MathF.PI), bench + (side > 0 ? 0 : 1), i);
             }

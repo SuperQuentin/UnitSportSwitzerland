@@ -62,6 +62,8 @@ public sealed record AircraftType
     /// <summary>A second row of windows this far above the floor, m (0: none).</summary>
     public float UpperDeck { get; init; }
     public required TypeDoor[] Doors { get; init; }
+    /// <summary>Doors nobody boards by, shut for good, behind the nose's tip on both sides, m: an A321's two pairs by the wing. Drawn, never opened.</summary>
+    public float[] Exits { get; init; } = [];
     public float DoorWidth { get; init; } = 0.81f;
     public float DoorHeight { get; init; } = 1.85f;
     /// <summary>The window band behind the nose, m, and the windows' pitch and size.</summary>

@@ -56,21 +56,23 @@ public class RopewayTests
         int n = RopewayMotion.Count(line);
         Assert.InRange(n, 100, 120);   // 2.4 km of loop, a chair every ~22 m
         var at = Enumerable.Range(0, n).Select(i => RopewayMotion.Loop(line, i, 1234.5)).OrderBy(s => s).ToArray();
-        for (int i = 1; i < n; i++) Assert.Equal(2 * line.Length / n, at[i] - at[i - 1], 2);
+        // a chair every 22 m on the cable, closer together where they go slowly in the stations
+        for (int i = 1; i < n; i++)
+            if (at[i - 1] > 40 && at[i] < line.Length - 40) Assert.InRange(at[i] - at[i - 1], 21.5f, 22.5f);
         Assert.Equal(RopewayMotion.Loop(line, 7, 99.25), RopewayMotion.Loop(line, 7, 99.25));
-        float a = RopewayMotion.Loop(line, 3, 10), b = RopewayMotion.Loop(line, 3, 12);
-        Assert.Equal(2 * line.Speed, (b - a + 2 * line.Length) % (2 * line.Length), 2);
+        double mid = line.Profile.TimeAt(600);
+        Assert.Equal(2 * line.Speed, RopewayMotion.Loop(line, 0, mid + 2) - RopewayMotion.Loop(line, 0, mid), 2);
     }
 
     [Fact]
     public void Up_the_line_then_back_down_it_beside_the_way_up()
     {
         var line = new RopewayLine(RopewayKind.Chair, [0, 0], [0, 1000], [1000, 1400]);
-        var up = RopewayMotion.Place(line, 0, 100 / line.Speed);
+        var up = RopewayMotion.Place(line, 0, line.Profile.TimeAt(100));
         Assert.True(up.Up);
         Assert.Equal(100, up.N, 2);
         Assert.Equal(1f, up.DirN, 4);
-        var down = RopewayMotion.Place(line, 0, 1900 / line.Speed);   // 100 m from the bottom, on the way down
+        var down = RopewayMotion.Place(line, 0, line.Profile.TimeAt(1900 + line.Profile.Turn));   // 100 m from the bottom, on the way down
         Assert.False(down.Up);
         Assert.Equal(100, down.N, 2);
         Assert.Equal(-1f, down.DirN, 4);
@@ -156,11 +158,14 @@ public class RopewayTests
         ], info: info);
         var car = lines.Single(l => l.Name == "Médran");
         Assert.Equal(RopewayKind.CableCar, car.Kind);
-        Assert.Equal(1500f / 300f, car.Speed, 3);        // 1.5 km in 5 minutes
+        Assert.Equal(300, car.Profile.RideTime, 1);      // 1.5 km in 5 minutes, speeding up and braking included
+        Assert.InRange(car.Speed, 5.1f, 5.4f);
         Assert.Equal(80, car.Seats);
         var chair = lines.Single(l => l.Name == "Les Moulins");
         Assert.Equal(2.3f, chair.Speed);                  // fixed grip
         Assert.Equal(2, chair.Seats);
+        Assert.False(chair.Detachable);
+        Assert.Equal(2.3, chair.Profile.StationSpeed, 3);
     }
 
     [Fact]
@@ -170,7 +175,7 @@ public class RopewayTests
         var line = RopewayJoin.Join([new RopewayJoin.Piece(RopewayKind.Gondola, [0, 0, 1000, 0, 800, 1500])], info: info).Single();
         Assert.True(line.Shuttle);
         Assert.Equal(2, RopewayMotion.Count(line));
-        double travel = line.Length / line.Speed;
+        double travel = line.Profile.RideTime;
         for (double t = 0; t < 600; t += 3.3)
         {
             var a = RopewayMotion.Carrier(line, 0, t);

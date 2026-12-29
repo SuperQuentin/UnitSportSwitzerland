@@ -102,6 +102,49 @@ public class LeafBlendTests
             }
     }
 
+    /// <summary>What the merge of a part-real leaf with the fill changes; every other property is the real leaf's own.</summary>
+    private static readonly string[] Merged = ["Heights", "Cover", "Water", "Trees", "Buildings", "Roads"];
+
+    /// <summary>(#3316) The merged leaf forgot its addresses, town classes and rules. A property added to a leaf and not named
+    /// in <see cref="Merged"/> must come through the merge as it is, or this fails.</summary>
+    [Fact]
+    public void A_part_real_leaf_keeps_every_property_the_merge_does_not_change()
+    {
+        var heights = Leaf(East, (i, j) => i <= 300 ? Steep(i, j) : double.NaN);
+        var real = new CubeLeafContent { Key = East };
+        foreach (var p in typeof(CubeLeafContent).GetProperties().Where(p => p.CanWrite && p.Name != "Key")) p.SetValue(real, Some(p.PropertyType));
+        real.Heights = heights;
+        real.Skipped.Add(LeafKind.Photo);
+        var tile = new BuildingTile { Buildings = [] };
+        foreach (var p in typeof(BuildingTile).GetProperties().Where(p => p.CanWrite && p.Name != "Buildings")) p.SetValue(tile, Some(p.PropertyType));
+        real.Buildings = tile;
+        real.Roads = new RoadTile { Segments = [], Profile = real.Profile };
+        var blend = new LeafBlend(k => k == East, k => k == East ? heights : null);
+
+        var made = blend.Apply(new CubeLeafContent { Key = East, Heights = Leaf(East, (_, _) => 500) }, real);
+
+        Assert.NotSame(real, made);
+        Assert.NotSame(heights, made.Heights);
+        foreach (var p in typeof(CubeLeafContent).GetProperties().Where(p => !Merged.Contains(p.Name)))
+            Assert.True(Equals(p.GetValue(real), p.GetValue(made)), $"the merge loses CubeLeafContent.{p.Name}");
+        Assert.Equal(real.Roads.Profile, made.Roads!.Profile);
+        // not the houses, read again from the addresses: they go by the buildings' indices (BuildingTile.With)
+        foreach (var p in typeof(BuildingTile).GetProperties().Where(p => p.Name is not ("Buildings" or "Houses")))
+            Assert.True(Equals(p.GetValue(tile), p.GetValue(made.Buildings)), $"the merge loses BuildingTile.{p.Name}");
+    }
+
+    /// <summary>A value of a type that is not its default, so losing it shows.</summary>
+    private static object Some(Type type)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        if (type == typeof(bool)) return true;
+        if (type.IsEnum) return Enum.ToObject(type, 1);
+        if (type == typeof(TileId)) return new TileId(2495, 1121);
+        if (type.IsArray) return Array.CreateInstance(type.GetElementType()!, 4);
+        return System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type) is var o && type.GetConstructor(Type.EmptyTypes) != null
+            ? Activator.CreateInstance(type)! : o;
+    }
+
     [Fact]
     public void Far_from_real_ground_there_is_nothing_to_blend()
     {

@@ -28,7 +28,7 @@ public class SiteYardTests
     private static List<VehicleSlot> Slots(params SiteYard[] yards)
     {
         var into = new List<VehicleSlot>();
-        DormantSlots.ForSite(Tile, yards, Cars, Heavies, Trailers, TrailerKind, into);
+        DormantSlots.ForSite(Tile, yards, Cars, Heavies, Trailers, TrailerKind, (_, _) => true, into);
         return into;
     }
 
@@ -173,7 +173,7 @@ public class SiteYardTests
         Assert.Empty(Slots(Yard(Dealership, w: 2f, d: 40f)));
         // and no cars in the catalogue means no fleet at all, as for a car park
         var into = new List<VehicleSlot>();
-        DormantSlots.ForSite(Tile, new[] { Yard(Depot) }, Array.Empty<int>(), Heavies, Trailers, TrailerKind, into);
+        DormantSlots.ForSite(Tile, new[] { Yard(Depot) }, Array.Empty<int>(), Heavies, Trailers, TrailerKind, (_, _) => true, into);
         Assert.Empty(into);
     }
 
@@ -183,7 +183,7 @@ public class SiteYardTests
         // the yard must not vanish because this build knows no trailers
         var into = new List<VehicleSlot>();
         DormantSlots.ForSite(Tile, new[] { Yard(Depot, w: 60f, d: 68f) },
-            Cars, Array.Empty<int>(), Array.Empty<int>(), TrailerKind, into);
+            Cars, Array.Empty<int>(), Array.Empty<int>(), TrailerKind, (_, _) => true, into);
         Assert.NotEmpty(into);
         Assert.All(into, s => Assert.Contains(s.KindId, Cars));
     }

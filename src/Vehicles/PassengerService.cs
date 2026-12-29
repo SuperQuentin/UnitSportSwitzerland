@@ -248,6 +248,9 @@ public partial class PassengerService : Node
     /// <summary>How far from a seat (its hip) a player standing aboard may be to sit in it, m: what the server allows.</summary>
     public const float SeatReach = 2.5f;
 
+    /// <summary>Whether a player may have the wheel of what this one is in: not an airline's aircraft (#3344), its crew flies it.</summary>
+    private static bool Drivable(FootPlayer? host) => host != null && host.Ride != RideKind.OnFoot && !Airliner.IsAirports(host.Ride);
+
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestWheelOf(string hostName)
     {
@@ -255,7 +258,7 @@ public partial class PassengerService : Node
         long sender = Multiplayer.GetRemoteSenderId();
         long host = long.TryParse(hostName, out long h) ? h : 0;
         var (me, them) = (Player(sender), Player(host));
-        if (me == null || them == null || them.Ride == RideKind.OnFoot || RideOf(sender) != null) return;
+        if (me == null || them == null || !Drivable(them) || RideOf(sender) != null) return;
         var ride = _byHost.GetValueOrDefault(host);
         int hostSeat = ride?.HostSeat ?? them.SeatIndex;
         if (hostSeat == 0) { RpcId(sender, MethodName.Refused, "Somebody is driving."); return; }
@@ -288,7 +291,7 @@ public partial class PassengerService : Node
     {
         if (!Multiplayer.IsServer()) return;
         long sender = Multiplayer.GetRemoteSenderId();
-        if (RideOf(sender) is not { } ride || ride.PendingTo != 0) return;
+        if (RideOf(sender) is not { } ride || ride.PendingTo != 0 || !Drivable(Player(ride.Host))) return;
         if (ride.HostSeat == 0) { RpcId(sender, MethodName.Refused, "Somebody is driving."); return; }
         if (sender == ride.Host)
         {
@@ -407,14 +410,25 @@ public partial class PassengerService : Node
 
     /// <summary>
     /// Server: a player left the game. A host with people aboard: its vehicle goes on with them, as
-    /// if it had jumped out (its state from the server's copy). A rider: its seat is free.
+    /// if it had jumped out (its state from the server's copy). A driver alone: it stays where it was, as if parked there
+    /// (<see cref="VehicleManager.StaysBehind"/>). A rider: its seat is free.
     /// </summary>
     public void PeerLeft(long peer)
     {
         Drop(peer);
-        if (!_byHost.TryGetValue(peer, out var ride)) return;
+        var state = Player(peer)?.VehicleStateOfCopy();
+        if (state is { } its && VehicleManager.Instance is { } vehicles) state = vehicles.Named(peer, its);
+        if (!_byHost.TryGetValue(peer, out var ride))
+        {
+            if (state is { } left && VehicleManager.Instance?.StaysBehind(peer, left) == true)
+            {
+                GD.Print($"[passengers] {peer} left the game at the wheel of its {left.Kind}{(left.Name.Length > 0 ? $" ({left.Name})" : "")}: it stays there");
+                LeaveVehicle(peer, left);
+            }
+            return;
+        }
         if (ride.PendingTo != 0) ride.PendingTo = 0;
-        if (Player(peer)?.VehicleStateOfCopy() is { } state) LeaveVehicle(peer, state);
+        if (state is { } last) LeaveVehicle(peer, last);
         else
         {
             _byHost.Remove(peer);

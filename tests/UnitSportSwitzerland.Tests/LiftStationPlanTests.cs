@@ -1,0 +1,205 @@
+using System;
+using System.Linq;
+using UnitSport.Terrain.Format;
+using UnitSport.World.Ropeways;
+using Xunit;
+
+namespace UnitSportSwitzerland.Tests;
+
+/// <summary>
+/// The stations' plans (#3383): the places people use are where the carriers really pass, nothing stands in the carriers'
+/// way, and the frame goes to the world and back.
+/// </summary>
+public class LiftStationPlanTests
+{
+    private static RopewayLine Line(RopewayKind kind, double length, int seats, bool? detachable = null, double e = 0, double n = 0, double turned = 0)
+    {
+        double de = Math.Sin(turned) * length, dn = Math.Cos(turned) * length;
+        var line = new RopewayLine(kind == RopewayKind.CableCar ? RopewayKind.Gondola : kind, [e, e + de], [n, n + dn], [1000, 1000 + (float)length / 4]);
+        string osm = kind switch
+        {
+            RopewayKind.CableCar => "cable_car", RopewayKind.Gondola => "gondola", RopewayKind.Chair => "chair_lift",
+            RopewayKind.TBar => "t-bar", _ => "rope_tow",
+        };
+        line.Apply(new RopewayInfo(0, 0, 0, 0, osm, 0, seats, detachable, ""));
+        return line;
+    }
+
+    public static TheoryData<RopewayKind, double, int, bool> Every()
+    {
+        var all = new TheoryData<RopewayKind, double, int, bool>();
+        foreach (var kind in Enum.GetValues<RopewayKind>())
+            foreach (double length in new[] { 30.0, 90, 1200 })
+                foreach (int seats in kind == RopewayKind.Chair ? new[] { 1, 2, 4, 6, 8 } : [0])
+                    foreach (bool detachable in kind == RopewayKind.Chair ? new[] { true, false } : [true])
+                        all.Add(kind, length, seats, detachable);
+        return all;
+    }
+
+    [Theory]
+    [MemberData(nameof(Every))]
+    public void A_carrier_at_a_berths_metre_is_where_the_plan_says(RopewayKind kind, double length, int seats, bool detachable)
+    {
+        var line = Line(kind, length, seats, detachable, 2_600_000, 1_100_000, 0.7);
+        var p = line.Profile;
+        foreach (bool top in new[] { false, true })
+        {
+            var plan = LiftStationPlan.Of(line, top);
+            foreach (var berth in plan.Loading.Concat(plan.Unloading))
+            {
+                int carrier = berth.SecondTrack ? 1 : 0;
+                // a cable car's second cabin is half a trip ahead of the first
+                double time = p.TimeAt(berth.Q) - carrier * p.Interval;
+                var real = RopewayMotion.Place(line, carrier, time);
+                var said = plan.InWorld(berth.Carrier);
+                Assert.Equal(real.E, said.E, 2);
+                Assert.Equal(real.N, said.N, 2);
+                Assert.Equal(real.DirE, said.DirE, 3);
+                Assert.Equal(real.DirN, said.DirN, 3);
+                if (!line.Shuttle)
+                    Assert.True(p.Where(p.TimeAt(berth.Q)).Speed <= p.StationSpeed + 0.01, "one boards at the station's speed");
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Every))]
+    public void The_way_through_the_station_is_the_carriers(RopewayKind kind, double length, int seats, bool detachable)
+    {
+        var line = Line(kind, length, seats, detachable);
+        var p = line.Profile;
+        foreach (bool top in new[] { false, true })
+        {
+            var plan = LiftStationPlan.Of(line, top);
+            for (double q = 0.01; q < p.Round; q += p.Round / 211)
+            {
+                var real = RopewayMotion.Place(line, 0, p.TimeAt(q));
+                var way = plan.InWorld(plan.Way(q));
+                Assert.True(Math.Abs(real.E - way.E) < 0.02 && Math.Abs(real.N - way.N) < 0.02, $"{kind} {length} m, {q:0.0} m round");
+                Assert.Equal(real.DirE, way.DirE, 3);
+                Assert.Equal(real.DirN, way.DirN, 3);
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Every))]
+    public void Nothing_and_nobody_stands_where_the_carriers_pass(RopewayKind kind, double length, int seats, bool detachable)
+    {
+        var line = Line(kind, length, seats, detachable);
+        var p = line.Profile;
+        foreach (bool top in new[] { false, true })
+        {
+            var plan = LiftStationPlan.Of(line, top);
+            var standing = plan.Gates.Concat(plan.PassGates).Append(plan.Booth.Door).Append(plan.Booth.Desk).ToList();
+            if (plan.Queue is { } queue) standing.AddRange(Enumerable.Range(0, queue.Places).Select(queue.At));
+            if (line.Cabin) standing.AddRange(plan.Loading.Concat(plan.Unloading).Select(b => b.Stand));
+            if (plan.WayOut is { } way) standing.Add(way);
+            for (double q = 0; q < p.Round; q += line.Shuttle ? 1 : 0.2)
+            {
+                var c = plan.Way(q);
+                if (Math.Abs(c.Up) > 40) continue;
+                foreach (var track in line.Shuttle ? new[] { c, c.Moved(-line.Side, 0) } : [c])
+                {
+                    foreach (var s in standing)
+                    {
+                        double along = (s.Right - track.Right) * track.FaceRight + (s.Up - track.Up) * track.FaceUp;
+                        double across = (s.Right - track.Right) * track.FaceUp - (s.Up - track.Up) * track.FaceRight;
+                        Assert.False(Math.Abs(along) < 0.8 && Math.Abs(across) < plan.HalfWidth + 0.2, $"{kind} {seats} top={top}: {s} is hit at {q:0.0} m");
+                    }
+                    Assert.False(plan.Booth.Area.Contains(track.Right, track.Up, plan.HalfWidth * 0.9f), $"{kind} {seats} top={top}: the booth is hit");
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Every))]
+    public void The_parts_of_a_station_keep_apart_and_on_level_ground(RopewayKind kind, double length, int seats, bool detachable)
+    {
+        var line = Line(kind, length, seats, detachable);
+        foreach (bool top in new[] { false, true })
+        {
+            var plan = LiftStationPlan.Of(line, top);
+            if (plan.Queue is { } queue)
+            {
+                Assert.False(queue.Area.Overlaps(plan.Booth.Area));
+                foreach (var gate in plan.Gates) Assert.False(queue.Area.Contains(gate.Right, gate.Up));
+                for (int i = 0; i < queue.Places; i++)
+                    Assert.True(queue.Area.Contains(queue.At(i).Right, queue.At(i).Up, 0.01f));
+            }
+            if (plan.Exit is { } exit) Assert.False(exit.Area.Overlaps(plan.Booth.Area));
+            foreach (var berth in plan.Loading.Concat(plan.Unloading))
+            {
+                Assert.True(plan.Bounds.Contains(berth.Stand.Right, berth.Stand.Up));
+                foreach (var seat in berth.Seats) Assert.True(plan.Bounds.Contains(seat.Right, seat.Up));
+            }
+            foreach (var gate in plan.Gates) Assert.True(plan.Bounds.Contains(gate.Right, gate.Up));
+            Assert.Equal(line.Cabin, plan.Lane != null);
+        }
+    }
+
+    [Fact]
+    public void Each_rider_of_a_chair_has_a_gate_of_their_own_and_no_two_ways_cross()
+    {
+        var plan = LiftStationPlan.Of(Line(RopewayKind.Chair, 1200, 6, true), false);
+        var seats = plan.Loading.Single().Seats;
+        Assert.Equal(6, seats.Count);
+        Assert.Equal(6, plan.Gates.Count);
+        Assert.NotNull(plan.Carpet);
+        for (int step = 0; step <= 20; step++)
+        {
+            float t = step / 20f;
+            var at = seats.Select((s, i) => (X: plan.Gates[i].Right + (s.Right - plan.Gates[i].Right) * t, Y: plan.Gates[i].Up + (s.Up - plan.Gates[i].Up) * t)).ToArray();
+            for (int i = 0; i < 6; i++)
+                for (int j = 0; j < i; j++)
+                    Assert.True(Math.Sqrt(Math.Pow(at[i].X - at[j].X, 2) + Math.Pow(at[i].Y - at[j].Y, 2)) > 0.4);
+        }
+    }
+
+    [Fact]
+    public void Chairs_and_drag_lifts_carry_up_only_and_cabins_both_ways()
+    {
+        foreach (var kind in Enum.GetValues<RopewayKind>())
+        {
+            var line = Line(kind, 1200, kind == RopewayKind.Chair ? 4 : 0);
+            var bottom = LiftStationPlan.Of(line, false);
+            var top = LiftStationPlan.Of(line, true);
+            Assert.NotEmpty(bottom.Loading);
+            Assert.NotEmpty(top.Unloading);
+            Assert.Equal(line.Cabin, bottom.Unloading.Count > 0);
+            Assert.Equal(line.Cabin, top.Loading.Count > 0);
+            Assert.Equal(line.Cabin, top.Exit == null);
+            Assert.NotEmpty(bottom.PassGates);
+        }
+    }
+
+    [Fact]
+    public void The_floor_is_level_with_the_carriers()
+    {
+        var chair = Line(RopewayKind.Chair, 1200, 4);
+        Assert.Equal(1000 - chair.Hang - 0.5, LiftStationPlan.Of(chair, false).GroundAlt, 3);
+        var cabin = LiftStationPlan.Of(Line(RopewayKind.Gondola, 1200, 0), true);
+        Assert.Equal(1300 - 3.2, cabin.GroundAlt + cabin.Floor, 3);
+    }
+
+    [Fact]
+    public void A_place_goes_to_the_world_and_back()
+    {
+        var plan = LiftStationPlan.Of(Line(RopewayKind.Chair, 1200, 4, true, 2_600_000, 1_100_000, 2.1), true);
+        var (e, n, _, _, _) = plan.InWorld(new LiftSpot(3, -4, 0, 1, 0));
+        var (right, up) = plan.FromWorld(e, n);
+        Assert.Equal(3, right, 3);
+        Assert.Equal(-4, up, 3);
+    }
+
+    [Fact]
+    public void A_line_keeps_its_plan_until_it_is_told_more()
+    {
+        var line = Line(RopewayKind.Chair, 1200, 4);
+        var before = LiftStationPlan.Of(line, false);
+        Assert.Same(before, LiftStationPlan.Of(line, false));
+        line.Apply(new RopewayInfo(0, 0, 0, 0, "chair_lift", 0, 6, true, ""));
+        Assert.Equal(6, LiftStationPlan.Of(line, false).Gates.Count);
+    }
+}

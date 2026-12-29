@@ -102,20 +102,26 @@ public class AirportCrowdTests(ITestOutputHelper log)
         library.SetSite(airport, fac.Zone, fac.Facilities);
         var book = library.Book(airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(Day), []))!;
         var halls = made.Where(t => t.Plan is { Gates.Count: 0, Stations.Count: 1, Role: TerminalRole.Satellite }).ToList();
-        var hall = Assert.Single(halls).Plan!;
-        Assert.Contains(hall.Anchors, a => a.Kind == AnchorKind.Board && a.Ref == "departures");
-        var places = new CrowdPlaces(hall);
-        var flights = Flights(book, hall, 12 * Hour);
-        var by = flights.ToDictionary(f => f.Id);
-        var crowd = CrowdPlan.Of(places, flights, 4 * Hour, 12 * Hour);
-        var guests = crowd.People.Where(p => p.Role == CrowdRole.Departs).ToList();
-        int At(int t) => guests.Count(p => p.Track.From <= t && p.Track.To > t);
-        var each = Enumerable.Range(5, 6).Select(h => At(h * Hour)).ToList();
-        log.WriteLine($"{flights.Count} flights, {guests.Count} guests, {crowd.People.Length - guests.Count} staff, by the hour {string.Join(" ", each)}, {places.MidVisits.Length} rooms, {places.MidSeats.Length} seats");
-        Assert.True(crowd.People.Length - guests.Count > 20, "nobody keeps the shops");
-        Assert.All(each, n => Assert.InRange(n, 40, 600));
-        var late = guests.Where(p => by[p.Flight].OffBlocks < 12 * Hour && (!p.Done || p.Until > by[p.Flight].Boarding)).ToList();
-        Assert.True(late.Count == 0, $"{late.Count} of {guests.Count} late, the first {late.FirstOrDefault()?.Flight}");
+        Assert.Equal(2, halls.Count);
+        foreach (var hall in halls.Select(h => h.Plan!))
+        {
+            // (a small one between two others too, #3337: as full for its floor, not as many)
+            float floor = hall.Outline.Area;
+            if (floor > 2500) Assert.Contains(hall.Anchors, a => a.Kind == AnchorKind.Board && a.Ref == "departures");
+            var places = new CrowdPlaces(hall);
+            var flights = Flights(book, hall, 12 * Hour);
+            var by = flights.ToDictionary(f => f.Id);
+            var crowd = CrowdPlan.Of(places, flights, 4 * Hour, 12 * Hour);
+            var guests = crowd.People.Where(p => p.Role == CrowdRole.Departs).ToList();
+            int At(int t) => guests.Count(p => p.Track.From <= t && p.Track.To > t);
+            var each = Enumerable.Range(5, 6).Select(h => At(h * Hour)).ToList();
+            log.WriteLine($"{hall.Key}, {floor:F0} m2: {flights.Count} flights, {guests.Count} guests, {crowd.People.Length - guests.Count} staff, by the hour {string.Join(" ", each)}, {places.MidVisits.Length} rooms, {places.MidSeats.Length} seats");
+            Assert.True(crowd.People.Length - guests.Count > floor / 700, $"{hall.Key}: nobody keeps the shops");
+            Assert.InRange(each.Sum(), 5 * floor / 350, 5 * floor / 23);
+            Assert.All(each, n => Assert.InRange(n, floor > 2500 ? 40 : 0, Math.Max(20, floor / 23)));
+            var late = guests.Where(p => by[p.Flight].OffBlocks < 12 * Hour && (!p.Done || p.Until > by[p.Flight].Boarding)).ToList();
+            Assert.True(late.Count == 0, $"{late.Count} of {guests.Count} late, the first {late.FirstOrDefault()?.Flight}");
+        }
     }
 
     /// <summary>An airport of several buildings (#2977): who flies from a dock checks in, is searched and claims the bag in its terminal.</summary>
