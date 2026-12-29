@@ -143,7 +143,7 @@ public partial class DriveProbe : Node
             _routeRequested = true;
             var (e, n) = SpawnPoint.ParseTarget();
             var at = _origin.ToWorld(e, n, 0);
-            var source = _chunks.Source!;
+            var source = _ground.Content ?? _chunks.Source!;   // the ground's: the leaves' on earth, what a player's pilot surveys (#3370)
             // --to E,N: the race runs from the spawn toward that point and finishes level with it
             Vector3? to = CmdArgs.Value("--to")?.Split(',') is [var te, var tn]
                 && double.TryParse(te, NumberStyles.Float, CultureInfo.InvariantCulture, out double toE)
