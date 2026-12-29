@@ -69,6 +69,26 @@ public static class OpenParks
         public bool Occupied(double e, double n) => area.Holes.Any(h => SiteGeometry.InRing(h, new(e, n))) || ground.Occupied(e, n);
         public bool OnRoad(double e, double n, double alongE, double alongN) => ground.OnRoad(e, n, alongE, alongN);
     }
+
+    /// <summary>The leaves an airport's car parks with bays lie in: read again as the first of its terminals comes.</summary>
+    public static HashSet<CubeKey> Leaves(AirportSite site, int leafLevel)
+    {
+        const double Step = 60;
+        var leaves = new HashSet<CubeKey>();
+        if (site.Landside.Lots.Count == 0) return leaves;
+        var plane = site.Frame();
+        foreach (var lot in site.Landside.Lots)
+        {
+            if (site.Landside.CarParks.Find(p => p.Id == lot.Park) is not { } park) continue;
+            var ring = park.Area.Outer;
+            var (x0, x1, y0, y1) = (ring.Min(q => q.X), ring.Max(q => q.X), ring.Min(q => q.Y), ring.Max(q => q.Y));
+            int nx = Math.Max(1, (int)Math.Ceiling((x1 - x0) / Step)), ny = Math.Max(1, (int)Math.Ceiling((y1 - y0) / Step));
+            for (int j = 0; j <= ny; j++)
+                for (int i = 0; i <= nx; i++)
+                    leaves.Add(CubeKey.FromEcef(plane.ToEcef(x0 + (x1 - x0) * i / nx, 0, -(y0 + (y1 - y0) * j / ny)), leafLevel));
+        }
+        return leaves;
+    }
 }
 
 /// <summary>The rows of one car park, on the airport's plane.</summary>
