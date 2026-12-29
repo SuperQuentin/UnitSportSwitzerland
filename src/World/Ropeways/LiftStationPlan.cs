@@ -226,7 +226,8 @@ public sealed class LiftStationPlan
                 double q = top ? length : 0;
                 foreach (bool second in new[] { false, true })
                 {
-                    float x = second ? -side : 0, out_ = second ? -1 : 1;
+                    // from outside the tracks, or both from the platform between them
+                    float x = second ? -side : 0, out_ = second != line.Island ? -1 : 1;
                     var berth = new LiftBerth(q, 0.1f, second, new LiftSpot(x, 0, Floor, 0, 1), [],
                         new LiftSpot(x + out_ * outside, 0, Floor, -out_, 0));
                     loading.Add(berth);
@@ -255,14 +256,30 @@ public sealed class LiftStationPlan
             float edge = past * (far + walk);
             Bounds = LiftRect.Between(-side - half - walk, edge, half + walk, on * reachOn);
 
-            // in on the side they load at, out on the side they get off at, the booth between, all behind the wheel
-            float right = half + walk / 2, left = -side - right;
-            float inX = top && !line.Shuttle ? left : right, outX = top && !line.Shuttle ? right : left;
-            Queue = new LiftQueue(new LiftSpot(inX, edge, 0, 0, on), 8, 2.1f, 3, 1.1f);
-            WayOut = new LiftSpot(outX, edge + past * 1.5f, 0, 0, past);
-            Booth = MakeBooth(-side / 2, edge + past * 1.3f, 0, on);
-            boards.Add(Queue.Back(Queue.Length).Moved(0, 0, 2.7f) with { FaceUp = past });
-            boards.Add(new LiftSpot(outX, edge, Floor + 2.7f, 0, on));
+            if (line.Shuttle && line.Island)
+            {
+                // one platform between the tracks, in and out behind it side by side; the booth behind the first cabin
+                edge = past * (far + 1.6f);
+                float middle = -side / 2, way = (side / 2 - half - 0.1f) / 2;
+                Bounds = LiftRect.Between(-side + half + 0.1f, edge, -half - 0.1f, on * reachOn);
+                float room = line.Room(top) is { } free ? Math.Clamp(free - far - 1.6f, 2f, 8f) : 8f;
+                Queue = new LiftQueue(new LiftSpot(middle + way, edge, 0, 0, on), room, 1.6f, 2, 1.1f);
+                WayOut = new LiftSpot(middle - way, edge + past * 1.5f, 0, 0, past);
+                Booth = MakeBooth(0.2f, past * (far + 1.35f), 0, on);
+                boards.Add(Queue.Back(Queue.Length).Moved(0, 0, 2.7f) with { FaceUp = past });
+                boards.Add(new LiftSpot(middle - way, edge, Floor + 2.7f, 0, on));
+            }
+            else
+            {
+                // in on the side they load at, out on the side they get off at, the booth between, all behind the wheel
+                float right = half + walk / 2, left = -side - right;
+                float inX = top && !line.Shuttle ? left : right, outX = top && !line.Shuttle ? right : left;
+                Queue = new LiftQueue(new LiftSpot(inX, edge, 0, 0, on), 8, 2.1f, 3, 1.1f);
+                WayOut = new LiftSpot(outX, edge + past * 1.5f, 0, 0, past);
+                Booth = MakeBooth(-side / 2, edge + past * 1.3f, 0, on);
+                boards.Add(Queue.Back(Queue.Length).Moved(0, 0, 2.7f) with { FaceUp = past });
+                boards.Add(new LiftSpot(outX, edge, Floor + 2.7f, 0, on));
+            }
         }
         else
         {
