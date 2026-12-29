@@ -345,7 +345,7 @@ public sealed class CrowdPlan
                 }
                 left--;
                 var shared = new CrowdDice(flight ^ (ulong)party * 0x9E3779B97F4A7C15);
-                if (f.Strolls && !shared.Chance(40)) continue;
+                if (f.Strolls && !shared.Chance(f.StrollPercent)) continue;
                 bool bag = shared.Chance(f.Border ? 65 : 45);
                 int start;
                 if (f.Arrives) { off += CabinTimes.Gap(ref dice); start = off + (f.Cabin >= 0 ? CrowdFlight.Across / 2 : 0); }
@@ -723,7 +723,10 @@ public sealed class CrowdPlan
                 if (back != null) foreach (int t in Leave(p, desk, back)) yield return t;
                 // a few still have to buy their ticket
                 if (_p.Tickets.Length > 0 && p.Shared.Chance(5) && call - _now > 45 * Minute)
-                    foreach (int t in Buy(p, desk)) yield return t;
+                    foreach (int t in Counter(p, desk, _p.Tickets, 90, 240)) yield return t;
+                // or ask the way first
+                else if (_p.AsksOut.Length > 0 && p.Shared.Chance(4) && call - _now > 40 * Minute)
+                    foreach (int t in Counter(p, desk, _p.AsksOut, 25, 70)) yield return t;
                 if (p.Drops ? p.Shared.Chance(25) : p.Shared.Chance(30))
                 {
                     if (Kiosk(p, desk) is { } kiosk && _p.Way(desk, p.Here, kiosk) != null)
@@ -942,13 +945,13 @@ public sealed class CrowdPlan
             return best;
         }
 
-        /// <summary>To a desk of the ticket office nobody else is at: one buys, those with them wait beside.</summary>
-        private IEnumerable<int> Buy(Person p, int flow)
+        /// <summary>To a desk of the ticket office, or one for information, nobody else is at: one is served so many seconds, those with them wait beside.</summary>
+        private IEnumerable<int> Counter(Person p, int flow, CrowdVisit[] desks, int least, int most)
         {
-            int first = p.Shared.Next(_p.Tickets.Length), ms = p.Shared.Between(90, 240) * 1000;
-            for (int i = 0; i < _p.Tickets.Length; i++)
+            int first = p.Shared.Next(desks.Length), ms = p.Shared.Between(least, most) * 1000;
+            for (int i = 0; i < desks.Length; i++)
             {
-                var spots = _p.Tickets[(first + i) % _p.Tickets.Length].Spots;
+                var spots = desks[(first + i) % desks.Length].Spots;
                 if (_taken[spots[0].Id] && _on[spots[0].Id]?.PartyId != p.PartyId) continue;
                 if (Array.Find(spots, s => !_taken[s.Id]) is not { } at || _p.Aside(flow, p.Here, at) is not { } way) continue;
                 Take(at, p);
@@ -1185,9 +1188,10 @@ public sealed class CrowdPlan
                 }
             }
             // some have waited for it since they were on board; no trolley goes into a shop
-            else if (_p.WayVisits.Length > 0 && p.Carry is not (CrowdCarry.Cart or CrowdCarry.LoadedCart) && p.Shared.Next(100) is < 18 and var wants)
+            else if (_p.WayVisits.Length + _p.AsksIn.Length > 0 && p.Carry is not (CrowdCarry.Cart or CrowdCarry.LoadedCart) && p.Shared.Next(100) is < 23 and var wants)
             {
-                var kind = wants < 9 ? ZoneKind.Toilets : wants < 14 ? ZoneKind.Food : ZoneKind.Shop;
+                if (wants >= 18 && _p.AsksIn.Length > 0) foreach (int t in Counter(p, exit.Flow, _p.AsksIn, 25, 70)) yield return t;
+                ZoneKind? kind = wants < 9 ? ZoneKind.Toilets : wants < 14 ? ZoneKind.Food : wants < 18 ? ZoneKind.Shop : null;
                 var some = _p.WayVisits.Where(v => v.Kind == kind && _p.Way(exit.Flow, p.Here, v.Spots[0]) != null).ToArray();
                 if (some.Length > 0) foreach (int t in Visit(p, exit.Flow, some[p.Shared.Next(some.Length)])) yield return t;
             }

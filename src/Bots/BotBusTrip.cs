@@ -110,14 +110,13 @@ public sealed class BotBusTrip(TerminalBuilding building, string airport, Flight
                 break;
             case Step.Stairs:
                 if (ramp.StairsAt(airport, flight.Stand ?? "") is not { } stairs) break;
-                if (BotSkills.MoveTo(bot, stairs.ToGlobal(new Vector3(0, 0, -AirstairsLayout.FootZ + 1.2f)), run: false, 0.4f, space, now)) Go(Step.Up, now);
+                if (BotSkills.MoveTo(bot, stairs.ToGlobal(StairsWalk.Before), run: false, 0.4f, space, now)) Go(Step.Up, now);
                 break;
             case Step.Up:
                 if (PassengerPlaces.AboardAircraft(body.DeckOn)) { Go(Step.Aisle, now); break; }
                 if (ramp.StairsAt(airport, flight.Stand ?? "") is not { } up) return Result.Lost;
-                // by the steps' middle line, and over the sill
-                var on = up.ToLocal(body.GlobalPosition);
-                Straight(up.ToGlobal(new Vector3(0, 0, Math.Max(-AirstairsLayout.LipZ - 1.2f, on.Z - 1.2f))), 0.1f);
+                // by the steps' middle line, and over the sill; round to their foot again if others pushed it off beside them (#3183)
+                Straight(up.ToGlobal(StairsWalk.Goal(up.ToLocal(body.GlobalPosition))), 0.1f);
                 break;
             case Step.Aisle:
                 if (VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(body.DeckOn.Length > 2 ? body.DeckOn[2..] : "-")?.Visual is not { } cabin) return Result.Lost;

@@ -118,6 +118,9 @@ public interface IWorldGround
     /// </summary>
     event Action<GroundTile, ChunkNode, Interiors.DoorSpot[]>? TileFurnished;
 
+    /// <summary>The earth leaves held now, for what subscribes to <see cref="TileEntered"/> after some came; the flat world has none.</summary>
+    IEnumerable<GroundTile> LoadedLeaves => [];
+
     /// <summary>Main thread: a tile has shed its buildings (#553); what <see cref="TileFurnished"/> hung on them goes.</summary>
     event Action<GroundTile, ChunkNode>? TileUnfurnished;
 
