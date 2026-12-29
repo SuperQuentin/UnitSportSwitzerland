@@ -98,8 +98,15 @@ public partial class CabinNetProbe : Core.ChatProbe
             && await To(() => host.ToGlobal(Spot(_role)), 6, 0.12f);
         Expect(inside && Me!.DeckOn == key, $"walked into the cabin (deck '{Me!.DeckOn}', {host.ToLocal(Me.GlobalPosition)} in its frame, {Q():F1} m round)");
         if (Me.DeckOn != key) return;
-        Say($"in {way}");
-        Expect(await Heard(Other, $"in {way}", 20), $"{Other} is in it too");
+        // where each comes to rest: a walk rolls on for a step after it is let go of
+        await Seconds(1);
+        var rest = host.ToLocal(Me.GlobalPosition);
+        Say(FormattableString.Invariant($"in {way} {rest.X:F2} {rest.Z:F2}"));
+        string? theirs = await HeardStarting(Other, $"in {way} ", 20);
+        Expect(theirs != null, $"{Other} is in it too");
+        if (theirs == null) return;
+        var at = theirs.Split(' ');
+        var place = new Vector3(Metres(at[2]), 0, Metres(at[3]));
 
         if (_role == "A" && await LogIn(Password)) Chat!.Send(FormattableString.Invariant($"/speed {Hurry}"));
         int samples = 0, seen = 0, stayed = 0;
@@ -109,17 +116,18 @@ public partial class CabinNetProbe : Core.ChatProbe
             await Seconds(0.25);
             samples++;
             if (Me.DeckOn == key) stayed++;
-            slid = Math.Max(slid, Flat(host.ToLocal(Me.GlobalPosition) - Spot(_role)));
+            slid = Math.Max(slid, Flat(host.ToLocal(Me.GlobalPosition) - rest));
             fastest = Math.Max(fastest, RopewayMotion.Speed(_line, carrier, RopewayService.TimeOf(_line)));
             if (Copy() is not { } copy || copy.DeckOn != key) continue;
-            float off = host.ToLocal(copy.GlobalPosition).DistanceTo(Spot(Other));
+            float off = host.ToLocal(copy.GlobalPosition).DistanceTo(place);
             worst = Math.Max(worst, off);
-            if (off < 0.5f) seen++;
+            if (off < 0.3f) seen++;
         }
         if (_role == "A") Chat!.Send("/speed 1");
         GD.Print(FormattableString.Invariant($"{Log} {way}: {samples} samples, aboard in {stayed}, {Other} at its place in {seen} (worst {worst:F2} m), slid {slid:F2} m, up to {fastest:F1} m/s"));
         Expect(samples >= 20 && stayed == samples, $"aboard all the way {way} ({stayed} of {samples})");
         Expect(seen == samples, $"{Other} stands at its place in the cabin all the way {way} ({seen} of {samples}, worst {worst:F2} m)");
+        Expect(slid < 0.15f, $"stands still in the cabin on the way {way} (slid {slid:F2} m)");
         Expect(await Until(() => Math.Abs(SimClock.Scale - 1) < 1e-6, 20), "the clock runs at its own pace again");
 
         // out at the other end while the doors are open; B, nearer the door, first
@@ -131,6 +139,7 @@ public partial class CabinNetProbe : Core.ChatProbe
         Expect(outside, $"walked out at the other end (deck '{Me.DeckOn}', {Q():F1} m round)");
     }
 
+    private static float Metres(string s) => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
     private static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
 
     /// <summary>The other player as this peer draws them.</summary>
