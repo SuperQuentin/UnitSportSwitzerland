@@ -75,6 +75,33 @@
   - **Stations**: `RopewayMeshBuilder.Station`, an open shed at each end (posts outside both tracks,
     a roof, the bull-wheel housing), placed again on an origin shift. No collision. Where
     swissBUILDINGS3D has the real station (Médran) the shed sits inside it.
+- **Operation (#3383, R7)**: who decides whether a lift runs.
+  - **`LiftDesk`** (pure, `LiftOperationTests`), one per lift on the deciding peer: a player's order, the hours and the
+    wind go in, a `LiftRun` comes out. What wins:
+
+    | | |
+    |---|---|
+    | closed by hand | closed until a hand opens it, whatever the hour (forgotten when the server restarts) |
+    | opened by hand while the hours or a storm close it | open until they would close it anew |
+    | out of hours, or a storm | closed; both off by default |
+    | strong wind, or slowed by hand | half speed |
+    | stopped by hand | 30 s, then whatever it should do by then |
+
+  - Closing empties the lift first. One first seen by any player when it is closed already stands still, cable cars at their stations.
+  - **Rules** (`LiftRules`): `--lift-hours`, `--lift-weather`, `--lift-control admins`; Settings > World for solo and hosted
+    games; `/lift hours|weather|control` live. Judged every 2 s, only for the lifts round players.
+  - **Hours**: ski lifts 08:30-16:30, gondolas to 17:00, cable cars 06:30-22:30 (`LiftTimes`, from general knowledge).
+  - **Wind**: `DayWeather.GustAt(hour, altitude)`, part of the daily weather, at the lift's top station. Chairs close at
+    61 km/h, gondolas 68, drag lifts 79, cable cars 83; slow from 75 % of it; open again under 88 %, so a gust round the limit
+    does not open and close it. The gliders' wind (`AirLift.WindOf`) is another, gentler one: not joined yet.
+  - **Control cabin** (`LiftControls`, `LiftPanel`): standing in `LiftStationPlan.Booth`, interact opens the panel. The server
+    checks who asks and that they are within 60 m of a station.
+  - **Gates and boards** (`LiftBoards`, `LiftBoardMeshes`): at the plan's places, drawn by each peer for itself; a gate has no
+    collision, since it opens for everybody.
+  - **Sounds** (`LiftSounds`, `LiftCues`): the drive in the two nearest stations, sheaves at pylons, doors, the bell. A cue is a
+    moment of a carrier's round trip, so it follows the lift's own time. A pylon is a survey point of the cable, at least 15 m
+    from its ends.
+  - `tools/liftruncheck.sh` (net tier): C closes the lift from the cabin while W rides it, W still arrives, L joins late.
 - **Checks**: `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
   once, up 51 m in 104 s, set down on skis, RESULT ok. On the chairlift
   (`--at 2584724,1105182`, 1390 m, about 5 min) the ride and camera are shown by `--midshot`.

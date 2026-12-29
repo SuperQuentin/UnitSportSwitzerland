@@ -2868,3 +2868,11 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] At Zurich or Geneva with a ticket for a flight beyond the border, walk past a passport booth, then through an e-gate → the officer looks up and stamps, the gate beeps, both light green; does the stamp sound like one?
 - [ ] At the information desk press E, then the same with a pad and in VR → the buttons are easy to go through, and following "to your left" really leads there
 - [ ] Find the room for prayer (large terminals, past security) → it looks calm and respectful; one can sit on its seats
+
+## Lifts: control cabin, gates, boards, sounds ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3387](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3387))
+
+- [ ] At a gondola or chairlift, step into the control cabin and open the panel with the keyboard, a pad and in VR → the buttons are quick to reach, and the lift slows, stops and closes smoothly
+- [ ] Walk up to the pass gates, on foot and on skis → they open in time, with a beep, and nothing feels in the way
+- [ ] Read the boards from where one decides to queue → clear at a glance, open or closed
+- [ ] Listen at a station, under a pylon and beside a cable car as it leaves → each sounds like the real thing and none is too loud
+- [ ] Settings > World: lift opening hours and wind on, then `/weather wind 90` → the lifts empty, stop and say why

@@ -243,12 +243,10 @@ public partial class RopewayService
             Do(line, order);
             changed = true;
         }
-        var run = RunOf(line);
-        string does = run.To <= 0 ? "stopped" : run.To < 1 ? "running slowly" : "running";
         var p = line.Profile;
         string name = Called(line);
         return string.Create(CultureInfo.InvariantCulture,
-            $"{char.ToUpperInvariant(name[0])}{name[1..]} is {(run.Open ? "open" : Closed(line))}, {does}: {line.Length:0} m, {p.LineSpeed:0.0} m/s, {p.RideTime / 60:0.0} min, one every {p.Interval:0} s.");
+            $"{char.ToUpperInvariant(name[0])}{name[1..]} is {State(line)}: {line.Length:0} m, {p.LineSpeed:0.0} m/s, {p.RideTime / 60:0.0} min, one every {p.Interval:0} s.");
     }
 
     private const string Usage = "/lift [open | close | stop | slow | hours on/off | weather on/off | control everybody/admins]";
@@ -260,6 +258,14 @@ public partial class RopewayService
         LiftWhy.Wind => "closed for strong wind",
         _ => "closed",
     };
+
+    /// <summary>"open, running", "closed for strong wind, emptying": how it runs, in words.</summary>
+    public static string State(RopewayLine line)
+    {
+        var run = Instance?.RunOf(line) ?? LiftRun.Normal;
+        string does = run.To <= 0 ? "stopped" : !run.Open ? "bringing up the last riders" : run.To < 1 ? "running slowly" : "running";
+        return $"{(run.Open ? "open" : Closed(line))}, {does}";
+    }
 
     private static string Clock(double hour) => string.Create(CultureInfo.InvariantCulture, $"{(int)hour:00}:{(int)Math.Round(hour % 1 * 60):00}");
 

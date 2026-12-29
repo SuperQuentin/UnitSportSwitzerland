@@ -30,7 +30,7 @@
     with the ski day so a stale day is dropped.
 - **`/weather`** (`WeatherCommand`): anyone asks, an admin changes.
   - Words: `snow <cm>` overnight, `fall <cm>` during the day, `temp <°C>` the afternoon at 2000 m,
-    `clear`/`cloudy`, `reroll`, `hold` (keep every day), `auto`.
+    `wind <km/h>` the gusts at 2000 m, all day (#3383), `clear`/`cloudy`, `reroll`, `hold` (keep every day), `auto`.
   - A change lasts until 06:00 unless held.
   - Replicated as JSON (`Weather`), on change and on join.
   - `--weather "<words>"` on the command line sets it held, offline or as a server's start.

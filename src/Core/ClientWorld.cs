@@ -581,6 +581,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         {
             var lifts = World.Ropeways.RopewayService.Create(this, () => TileFiles, Ground!);
             AddChild(new World.Ropeways.RopewayLayer(lifts, Ground!));
+            // their pass gates, boards and sounds (#3383)
+            AddChild(new World.Ropeways.LiftBoards(lifts, Ground!));
+            if (Systems.On(Systems.Audio)) AddChild(new World.Ropeways.LiftSounds(lifts, Ground!));
             AddChild(new World.Snow.SlopeHud(() => LocalPlayer, Ground!));
         }
         // a sign over every bank door (#213)
@@ -2255,6 +2258,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 if (p.LiftWait > 0) yield return (PlayerInput.InteractMount, $"Waiting for {name}: {p.LiftWait:0} s");
                 else if (drag) yield return (PlayerInput.InteractMount, $"Let go of {name}");
             }
+            else if (World.Ropeways.LiftControls.InteractionFor(p) is { } controls)
+                yield return (PlayerInput.InteractMount, controls.Text);
             else if (p.LiftStationInteraction() is { } take)
                 yield return (PlayerInput.InteractMount, take.Text);
             // a coaster (#2585): its train on the platform, getting out of it again
