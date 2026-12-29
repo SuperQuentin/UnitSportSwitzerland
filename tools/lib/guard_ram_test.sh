@@ -9,7 +9,7 @@ source tools/lib/guard.sh
 fails=0; ok() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', wanted '$3'"; fails=$((fails + 1)); fi; }
 guard_ram_cap_mb() { echo 0; }
 _guard_free_into() { GUARD_FREE=$(cat "$D/free"); }
-_guard_hold_mb() { cat "$D/used.$1" 2>/dev/null || echo 0; }
+_guard_hold_mb() { local n=0 m=0; read -r n 2>/dev/null < "$D/used.$1"; [ -n "${2:-}" ] && read -r m 2>/dev/null < "$D/used.compiler"; echo $(( ${n:-0} + ${m:-0} )); }
 sleep 300 & a=$!; sleep 300 & b=$!
 now=$(date +%s)
 slot() { # <dir> <pid> <asked, s ago> <MB> <let in, s ago, or ->
@@ -35,7 +35,8 @@ slot "$D/build.lock" $b 900 5000 -; ok "the game's build as long as it waits" "$
 ok "but for no one longer than 5 min" "$(grown "" "" $(( now - 400 )))" 0
 rm -rf "$D"/build.lock*; slot "$D/tests.lock" $b 900 5000 -; ok "nor one that has waited 5 min" "$(grown)" 3000; rm -rf "$D"/tests.lock*
 slot "$D/build.lock" $b 900 5000 400; ok "nor one started 5 min ago" "$(grown)" 3000
-slot "$D/build.lock" $$ 20 5000 10; ok "nor the job this one runs in" "$(grown)" 3000
+echo 3300 > "$D/used.compiler"; slot "$D/build.lock" $b 900 5000 10; ok "a build's compiler, a server beside it, is not counted twice" "$(grown)" 4700
+rm -f "$D/used.compiler"; slot "$D/build.lock" $$ 20 5000 10; ok "nor the job this one runs in" "$(grown)" 3000
 slot "$D/build.lock" 999999 20 5000 10; ok "nor a dead one" "$(grown)" 3000
 echo 12345 > "$D/build.lock/pid"; ok "nor what a slot's last owner left" "$(grown)" 3000
 rm -rf "$D"/build.lock*; ok "GUARD_GROW_S=0 turns it off" "$(GUARD_GROW_S=0 grown)" 0
@@ -49,6 +50,19 @@ ok "it says so" "$(grep -c '3000 of it for jobs that just started' "$D/err" | se
 ok "and starts with room for both" "$(wants 7100 run)" started
 export BUILD_NEED_MB=6000
 ok "so does a build of the game" "$(BUILD_LANE=game wants 8000 guard_build touch "$D/ran") $(BUILD_LANE=game wants 9100 guard_build touch "$D/ran")" "waits started"
+# a hold's later launches (#3446)
+twice() { # <free MB for the first> <for the second> [a program that runs beside them]: did the second start at once, and what it says
+  local beside=; echo "$1" > "$D/free"; rm -f "$D/ran" "$D/log2"
+  ( guard_lock 20 60; [ -n "${3:-}" ] && { cp "$(command -v sleep)" "$D/prog.exe"; "$D/prog.exe" 60 & beside=$!; }
+    GUARD_NEED_MB=4000 GUARD_NEED_WAIT=2 guard_run 30 "$D/log" true; echo "$2" > "$D/free"
+    GUARD_NEED_MB=4000 GUARD_LATER_WAIT=${LATER:-2} guard_run 30 "$D/log2" touch "$D/ran"
+    GUARD_NEED_MB=4000 GUARD_LATER_WAIT=${LATER:-2} GUARD_LATER_MAX=3 guard_run 30 "$D/log3" true
+    [ -n "$beside" ] && kill $beside; guard_unlock ) > /dev/null 2>> "$D/err"
+  echo "$([ -e "$D/ran" ] && echo started || echo not) $(grep -c 'later launch' "$D/log2") $(grep -c 'waiting up to' "$D/log2")"; }
+ok "a later launch with room starts at once" "$(twice 7100 7100)" "started 0 0"
+ok "one without waits, then starts as before" "$(twice 7100 5000)" "started 1 1"
+ok "but no longer than its hold may in all" "$(grep -oE 'waiting up to [0-9]+' "$D/log3")" "waiting up to 1"
+ok "not beside a program of its own hold" "$(twice 7100 5000 beside)" "started 0 0"
 ok "a free slot leaves no promise that counts" "$(rm -rf "$D/heavy.lock"; grown "$D/heavy.lock")" 0
 
 # the compiler server

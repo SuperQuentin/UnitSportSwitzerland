@@ -34,6 +34,19 @@ check "it runs when its turn comes (exit $(cat "$D/rc" 2>/dev/null))" '[ "$(cat 
 a=$([ -e "$D/rc" ] && echo dead || echo waits); touch "$D/go"; until_ '[ -e "$D/rc" ]'
 check "once it runs, short RAM stops it ($a, exit $(cat "$D/rc" 2>/dev/null))" '[ "$a" = waits ] && [ "$(cat "$D/rc")" = 137 ]' ) &
 
+# a dip under the floor (#3458): 900 of 1000 MB, 6 s allowed; well under it there is no waiting
+dip() { # <name> <slot> <s it lasts, - for good> <MB>: the exit code and after how many s, in $D/rc
+  ( part "$1"; export GUARD_FLOOR_GRACE=6 GUARD_SLOT=$2 GUARD_AUTO_LOCK=0; t=$SECONDS
+    ( sleep 1; echo "$4" > "$D/free"; [ "$3" = - ] || { sleep "$3"; echo 5000 > "$D/free"; } ) &
+    guard_run 60 "$D/log" bash -c 'sleep 22' 2> /dev/null; echo "$? $(( SECONDS - t ))" > "$D/rc" )
+}
+( for a in "dip 0 3 900" "low 0 - 900" "low1 1 - 900" "deep 0 - 400"; do dip $a & done; wait
+read -r dip _ < "$T/dip/rc"; read -r low at < "$T/low/rc"; read -r low1 at1 < "$T/low1/rc"; read -r deep at2 < "$T/deep/rc"
+check "a dip of 3 s stops nothing, and the log tells it (exit $dip)" '[ "$dip" = 0 ] && grep -q "the run went on" "$T/dip/log"'
+check "RAM that stays short stops the run (exit $low after $at s)" '[ "$low" = 137 ] && [ "$at" -ge 6 ]'
+check "the run in the next slot goes later (exit $low1 after $at1 s)" '[ "$low1" = 137 ] && [ $(( at1 - at )) -ge 5 ]'
+check "well under the floor it goes at once (exit $deep after $at2 s)" '[ "$deep" = 137 ] && [ "$at2" -lt "$at" ]' ) &
+
 ( part time; hold
 ( guard_run 10 "$D/log" bash tools/build.sh -- sleep 40; echo $? > "$D/rc" ) 2> /dev/null & queued; sleep 13; touch "$D/go"; until_ '[ -e "$D/rc" ]'
 check "its timeout counts from its turn (exit $(cat "$D/rc" 2>/dev/null))" '[ "$(cat "$D/rc")" = 124 ]' ) &

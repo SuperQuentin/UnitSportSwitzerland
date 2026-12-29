@@ -46,12 +46,16 @@ public partial class AirRamp
     private sealed class SpareField
     {
         public required AirTraffic.Field Field;
-        public required Task<IReadOnlyList<RampPlace>> Planning;
+        public required Task<RampPool> Planning;
         /// <summary>Since when each place is empty; NaN: it is not, -infinity: never filled.</summary>
         public double[] Empty = [];
     }
     /// <summary>By their codes, and kept: a place that was emptied stays so for its time, whoever comes and goes.</summary>
     private readonly Dictionary<string, SpareField> _spares = [];
+    /// <summary>For the checks: an airport's plan, once read.</summary>
+    internal Terrain.Format.Airports.AirportSite? SiteOf(string code) => Sites()?.FirstOrDefault(s => s.Code == code);
+    /// <summary>Where the security car of an airport waits (#3264), on whoever decides; null: not planned yet, or there is no room for one.</summary>
+    internal RampPose? SecurityPost(string code) => _spares.TryGetValue(code, out var p) && p.Planning.IsCompletedSuccessfully ? p.Planning.Result.Security : null;
     private readonly List<Vector3> _people = [];
     private double _sparesAt;
 
@@ -80,7 +84,7 @@ public partial class AirRamp
                 _spares[f.Code] = p = new SpareField { Field = f, Empty = p?.Empty ?? [], Planning = Aside(() =>
                 {
                     var bridges = SiteBridges.Of(site);
-                    return RampPool.Of(new ServiceRoads(site), [], 0, s => Gives(bridges, s), bridges.Standing(), new ApronBuses(new ServiceRoads(site), bridges.BusDoors)).Spare;
+                    return RampPool.Of(new ServiceRoads(site), [], 0, s => Gives(bridges, s), bridges.Standing(), new ApronBuses(new ServiceRoads(site), bridges.BusDoors));
                 }) };
                 p.Planning.ContinueWith(t => GD.PushError($"[airramp] {site.Code}: no places for the vehicles anybody may drive: {t.Exception?.GetBaseException()}"), TaskContinuationOptions.OnlyOnFaulted);
             }
@@ -90,7 +94,7 @@ public partial class AirRamp
 
     private void Fill(SpareField p, Transform3D plane, VehicleManager vehicles, WorldOrigin origin, double now)
     {
-        var spare = p.Planning.Result;
+        var spare = p.Planning.Result.Spare;
         if (p.Empty.Length != spare.Count) { p.Empty = new double[spare.Count]; Array.Fill(p.Empty, double.NegativeInfinity); }
         for (int i = 0; i < spare.Count; i++)
         {

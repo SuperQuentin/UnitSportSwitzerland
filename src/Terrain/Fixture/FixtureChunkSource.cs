@@ -262,6 +262,13 @@ public sealed class FixtureChunkSource : IChunkSource
         return ((float)Math.Min(low, high), (float)Math.Max(low, high), high > low ? 0.85f : 0.15f, (float)steep);
     }
 
+    /// <summary>The course's lifts (#3435), their ends where the course is laid.</summary>
+    public Task<RopewayInfoIndex?> LoadRopewayInfoAsync(CancellationToken ct = default) => Task.FromResult(_course.Lifts.Count == 0 ? null : new RopewayInfoIndex
+    {
+        Ropeways = [.. _course.Lifts.Select(l => Place.Lv95(l.E0, l.N0) is var (e0, n0) && Place.Lv95(l.E1, l.N1) is var (e1, n1)
+            ? l with { E0 = e0, N0 = n0, E1 = e1, N1 = n1 } : l)],
+    });
+
     public Task<PisteTile?> LoadPistesAsync(TileId id, CancellationToken ct = default) =>
         Task.FromResult(_pistes.TryGetValue(id, out var t) ? t : null);
 
