@@ -618,6 +618,7 @@ public static class RopewayStage
 
     private static RopewayInfo Info(Line line)
     {
+        static bool? Roof(Station s) => !s.Closed && s.Off <= 0 && s.Building is "Offenes Gebaeude" or "Flugdach" ? true : null;
         static float? Metres(double z) => double.IsNaN(z) ? null : (float)Math.Round(z, 1);
         var (a, b) = (line.P[0], line.P[^1]);
         return (line.Osm ?? new RopewayInfo(0, 0, 0, 0, TypeOf(line), 0, 0, null, "")) with
@@ -627,6 +628,7 @@ public static class RopewayStage
             Ground0 = Metres(line.Ends[0].Ground), Ground1 = Metres(line.Ends[1].Ground),
             Mast0 = Metres(line.Ends[0].Mast), Mast1 = Metres(line.Ends[1].Mast),
             Closed0 = line.Ends[0].Closed ? true : null, Closed1 = line.Ends[1].Closed ? true : null,
+            Roof0 = Roof(line.Ends[0]), Roof1 = Roof(line.Ends[1]),
             Island = line.Island ? true : null, Only = line.Only, Room0 = Metres(line.Ends[0].Room), Room1 = Metres(line.Ends[1].Room),
         };
     }

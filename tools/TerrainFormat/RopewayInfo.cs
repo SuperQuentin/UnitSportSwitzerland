@@ -42,6 +42,9 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     /// <summary>Whether the station at each end is a closed hall: null (not known) counts as open.</summary>
     public bool? Closed0 { get; init; }
     public bool? Closed1 { get; init; }
+    /// <summary>Whether the map has an open building over that end (a roof on columns), whatever its size: the station built there replaces it.</summary>
+    public bool? Roof0 { get; init; }
+    public bool? Roof1 { get; init; }
     /// <summary>
     /// A cable car with no room for people outside its tracks (a railway, another lift): one platform between its cabins at both ends.
     /// And how far past each end people may stand there, m, where a railway or another lift is near; null: far enough.
