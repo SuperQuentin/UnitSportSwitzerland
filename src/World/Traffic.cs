@@ -964,6 +964,24 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// <summary>How far ahead a car looks for the one it follows (m): 40 was under the 37 m it takes to stop from 75 km/h (#854).</summary>
     private const float FollowLook = 70f;
 
+    /// <summary>
+    /// (#2717) How far ahead a car waits for one still across its way, turning into its lane or crossing it (m): the 8 m it takes to
+    /// stop from 30 km/h and a queue's spacing. Further out the one crossing is gone by the time it gets there.
+    /// </summary>
+    private const float CrossLook = 15f;
+
+    /// <summary>
+    /// (#2717) Whether <paramref name="car"/> goes first past <paramref name="other"/> crossing its way: <paramref name="other"/>,
+    /// heading <paramref name="otherDir"/>, has it (<paramref name="toCar"/> from it) on its line within <see cref="CrossLook"/> m ahead
+    /// too, and <paramref name="car"/> has the higher habit. Two crossing each other's line both waiting stood for good.
+    /// </summary>
+    private static bool GoesFirst(Vehicle other, Vector3 otherDir, Vector3 toCar, Vehicle car)
+    {
+        float along = toCar.Dot(otherDir);
+        if (along < 1f || along >= CrossLook) return false;
+        return MathX.Flat(toCar - otherDir * along).Length() <= AheadWidth && car.Habit > other.Habit;
+    }
+
     /// <summary>How far apart cars stand in a queue, middle to middle (m).</summary>
     private const float QueueSpacing = 7.5f;
 
@@ -1133,8 +1151,15 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             // not open yet rides the through lane, a transition's strip leads onto it) saw it only once within 2 m of its line, 12 m
             // short of it at 40 km/h, and stopped on top of it; or one ahead on a bend or a junction path, measured across its heading now)
             float across = d.Dot(rightOf), toward = car.LaneAim - car.Lane;
-            bool skip = along < 1f || along > FollowLook || Mathf.Abs(d.Y) > 3f || other.Route.At(0).Dir.Dot(dir) < 0.3f
-                || Mathf.Abs(across) > AheadWidth && Mathf.Abs(across - toward) > AheadWidth
+            // (#2717) one still across its way, turning into its lane or crossing it close ahead: skipped by its heading, it was driven
+            // into as it straightened out in front (the denser town's commonest contact, 4 m apart at 8 m/s). Waited for if it is on
+            // this one's line; two that each have the other on their line ahead, the lower habit waits
+            var otherDir = other.Route.At(0).Dir;
+            float dirDot = otherDir.Dot(dir);
+            bool crossingIn = dirDot < 0.3f && dirDot > -0.2f && along >= 1f && along < CrossLook && Mathf.Abs(d.Y) <= 3f
+                && (Mathf.Abs(across) <= AheadWidth || OnLineAhead(car, other.Head, d.Length())) && !GoesFirst(other, otherDir, -d, car);
+            bool skip = along < 1f || along > FollowLook || Mathf.Abs(d.Y) > 3f || dirDot < 0.3f && !crossingIn
+                || !crossingIn && Mathf.Abs(across) > AheadWidth && Mathf.Abs(across - toward) > AheadWidth
                    && !OnLineAhead(car, other.Head, d.Length());
             // (#2299) a car entering a transition drove onto the one standing on it: the nearest car ahead, whatever the filter made of it
             if (NoteLeaders && d.Dot(dir) is var rawAlong && rawAlong > -0.5f && rawAlong < SkipNoteLook && rawAlong < car.SkipNow.Along
@@ -1160,10 +1185,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             // standing 7.5 m apart, middle to middle: about 2.5 m between bumpers, as a queue stands (#971: 9 m left 4.5 m)
             // (#2064: a bus's body is longer than a car's at each end, the one ahead's rear and this one's front)
             along -= other.ExtraBack + car.Extra;
-            Cap(Mathf.Max(0f, other.Speed + (along - QueueSpacing) * 0.6f), "follow", other);
+            // (#2717) one crossing in goes this one's way only by as much as it heads that way
+            float lead = crossingIn ? other.Speed * Mathf.Max(0f, dirDot) : other.Speed;
+            Cap(Mathf.Max(0f, lead + (along - QueueSpacing) * 0.6f), crossingIn ? "follow-crossing" : "follow", other);
             // and no faster than it can still shed before the gap (4 m/s², under the 6 it brakes at): the line above alone
             // let one come at a queue at 50 km/h from 40 m, too late to stop (#854)
-            Cap(Mathf.Sqrt(other.Speed * other.Speed + 2f * 4f * Mathf.Max(0f, along - QueueSpacing + 1f)), "follow-brake", other);
+            Cap(Mathf.Sqrt(lead * lead + 2f * 4f * Mathf.Max(0f, along - QueueSpacing + 1f)), "follow-brake", other);
             if (other.Speed < 2f) tailAhead = Mathf.Min(tailAhead, along);
             // standing right behind one that waits (a red, a gap, a queue of its own): queued, not stuck (#1134: a queue behind a
             // long red reaches past where the cars read the lights, and its back vanished after 20 s)

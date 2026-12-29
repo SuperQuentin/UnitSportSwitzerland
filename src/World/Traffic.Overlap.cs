@@ -12,21 +12,24 @@ public partial class Traffic
     /// <summary>A car's body for the overlap probe (m): half its length and half its width, a little inside the drawn model.</summary>
     private const float BodyHalfLength = 2.2f, BodyHalfWidth = 0.85f;
 
-    private readonly List<float> _overlapDepths = new();
-    private int _overlapsNear, _overlapsLogged;
+    // following (the two going one way, dirdot over 0.3: the contact line's case, main's bar) and crossing or oncoming
+    private readonly List<float> _overlapDepths = new(), _crossDepths = new();
+    private int _overlapsNear, _crossNear, _overlapsLogged;
+
+    /// <summary>A contact not seen for this long has ended (s): a far car is stepped only every few ticks (<see cref="ThinStepFrom"/>).</summary>
+    private const double OverlapGone = 0.3;
 
     /// <summary>One contact under way: the deepest it went, when it began, and what the car behind was doing just before.</summary>
     private sealed class Overlap
     {
         public float Depth, Distance = float.MaxValue;
-        public double Since;
-        public long Seen;
+        public double Since, Seen;
+        public bool Following;
         public string Case = "";
     }
 
     private readonly Dictionary<(Vehicle Behind, Vehicle Ahead), Overlap> _overlaps = new();
     private readonly List<(Vehicle, Vehicle)> _overlapsEnded = new();
-    private long _overlapTick;
 
     /// <summary>
     /// How deep two bodies are in each other (m; 0 apart): of the four axes of the two boxes (each car's heading and its side),
@@ -61,20 +64,23 @@ public partial class Traffic
         var oDir = other.Route.At(0).Dir;
         float depth = BodyDepth(car.Head, dir, car.Extra, car.ExtraBack, other.Head, oDir, other.Extra, other.ExtraBack);
         if (depth <= 0.02f) return;
-        if (!_overlaps.TryGetValue((car, other), out var o))
+        bool following = oDir.Dot(dir) > 0.3f;
+        // two meeting each see the other ahead: one of them notes it
+        if (!following && car.Habit > other.Habit) return;
+        if (!_overlaps.TryGetValue((car, other), out var o) && !_overlaps.TryGetValue((other, car), out o))
         {
             static string Kind(Vehicle v) => v.Route.Edge.Path is not null ? "path" : v.Route.Edge.Transition is not null ? "trans" : "way";
             bool sameEdge = car.Route.Edge == other.Route.Edge;
             string followed = car.LimitOtherPrev == other ? $"followed it ({car.LimitPrev})" : car.LimitOtherPrev is null ? $"not following ({car.LimitPrev})" : $"following another ({car.LimitPrev})";
             o = new Overlap
             {
-                Since = GameClock.Now,
+                Since = GameClock.Now, Following = following,
                 Case = FormattableString.Invariant($"{(sameEdge ? "same edge" : "other edge")} {Kind(car)}/{Kind(other)}, behind {followed}, v {car.Speed:F1}/{other.Speed:F1}, dirdot {oDir.Dot(dir):F2}, across {d.Dot(new Vector3(-dir.Z, 0f, dir.X).Normalized()):F2}, idx {car.LaneIndex}/{other.LaneIndex}, turn {car.Turn}/{other.Turn}"),
             };
             _overlaps[(car, other)] = o;
         }
         o.Depth = Mathf.Max(o.Depth, depth);
-        o.Seen = _overlapTick;
+        o.Seen = GameClock.Now;
         foreach (var f in _foci) o.Distance = Mathf.Min(o.Distance, MathX.Flat(car.Head - f).Length());
     }
 
@@ -82,32 +88,35 @@ public partial class Traffic
     private void EndOverlaps()
     {
         if (!CarCountOn) return;
-        _overlapTick++;
         _overlapsEnded.Clear();
+        double now = GameClock.Now;
         foreach (var (pair, o) in _overlaps)
         {
             bool gone = !_cars.Contains(pair.Behind) || !_cars.Contains(pair.Ahead);
-            if (o.Seen >= _overlapTick - 1 && !gone) continue;
+            if (now - o.Seen < OverlapGone && !gone) continue;
             _overlapsEnded.Add(pair);
-            _overlapDepths.Add(o.Depth);
+            (o.Following ? _overlapDepths : _crossDepths).Add(o.Depth);
             bool near = o.Distance <= 60f && o.Depth > 0.2f;
-            if (near) _overlapsNear++;
+            if (near && o.Following) _overlapsNear++;
+            else if (near) _crossNear++;
             if (near || _overlapsLogged < 40)
             {
                 _overlapsLogged++;
                 var (e, n) = _origin.ToLv95(pair.Behind.Head);
-                GD.Print(FormattableString.Invariant($"[traffic] overlap {o.Depth:F2} m deep for {GameClock.Now - o.Since:F1} s, {o.Distance:F0} m from the view, at {e:F0},{n:F0}: {o.Case}"));
+                GD.Print(FormattableString.Invariant($"[traffic] overlap {o.Depth:F2} m deep for {o.Seen - o.Since:F1} s, {o.Distance:F0} m from the view, at {e:F0},{n:F0}, {(o.Following ? "following" : "crossing or meeting")}: {o.Case}"));
             }
         }
         foreach (var pair in _overlapsEnded) _overlaps.Remove(pair);
     }
 
-    /// <summary>For the minute line (--carcount): the contacts so far, their median and deepest, and those deeper than 0.2 m within 60 m.</summary>
-    private string OverlapSummary()
+    /// <summary>For the minute line (--carcount): the contacts so far, following and crossing or meeting, their median and deepest, and those deeper than 0.2 m within 60 m.</summary>
+    private string OverlapSummary() => $"overlaps following: {Depths(_overlapDepths, _overlapsNear)}; crossing or meeting: {Depths(_crossDepths, _crossNear)}";
+
+    private static string Depths(List<float> depths, int near)
     {
-        if (_overlapDepths.Count == 0) return "0 overlaps";
-        var s = _overlapDepths.ToArray();
+        if (depths.Count == 0) return "0";
+        var s = depths.ToArray();
         Array.Sort(s);
-        return FormattableString.Invariant($"{s.Length} overlaps so far, depth median {s[s.Length / 2]:F2} m, deepest {s[^1]:F2} m, {_overlapsNear} deeper than 0.2 m within 60 m");
+        return FormattableString.Invariant($"{s.Length}, depth median {s[s.Length / 2]:F2} m, deepest {s[^1]:F2} m, {near} deeper than 0.2 m within 60 m");
     }
 }
