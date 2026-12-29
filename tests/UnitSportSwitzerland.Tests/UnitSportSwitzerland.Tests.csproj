@@ -87,6 +87,7 @@
     <Compile Include="..\..\src\Terrain\StreetClutter.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\RoadSurfaces.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\VillageGround.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\DoorFeet.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the town paving graded (#2673): pure, over TerrainFormat -->
     <Compile Include="..\..\src\Terrain\PavingGrade.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\PavingSaves.cs" Link="Game\%(Filename)%(Extension)" />
@@ -802,6 +803,7 @@
     <Compile Include="..\..\src\Terrain\OntarioHouses.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\LeafCollision\LeafRoadBlend.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\LargeBuildings.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\NightWindows.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- update check (#532): version compare, asset pick, GitHub's JSON, delta updates -->
     <Compile Include="..\..\src\Core\UpdateInfo.cs;..\..\src\Core\BinaryDelta.cs;..\..\src\Core\UpdatePackage.cs;..\..\src\Core\ReleaseNotes.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\Landmarks.cs" Link="Game\%(Filename)%(Extension)" />

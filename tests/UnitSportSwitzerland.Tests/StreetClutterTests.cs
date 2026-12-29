@@ -45,10 +45,10 @@ public class StreetClutterTests
 
     // ---- the road as drawn (#3280) ----------------------------------------------------------------------------------------
 
-    private static List<ClutterItem> PlaceOff(RoadTile roads, SettlementClass c, bool swiss = true)
+    private static List<ClutterItem> PlaceOff(RoadTile roads, SettlementClass c, StreetLook look = StreetLook.Swiss)
     {
         var map = SettlementMap.Uniform(Tile, c);
-        return StreetClutter.Place(KerbSlots.FromTile(roads, map), map, roads, new RoadSurfaces(roads), swiss);
+        return StreetClutter.Place(KerbSlots.FromTile(roads, map), map, roads, new RoadSurfaces(roads), look);
     }
 
     [Fact]
@@ -91,9 +91,39 @@ public class StreetClutterTests
     public void NoRobidogAbroad()
     {
         Assert.True(Count(PlaceOff(Street(), SettlementClass.Suburb), ClutterKind.Robidog) > 0);
-        var abroad = PlaceOff(Street(), SettlementClass.Suburb, swiss: false);
+        var abroad = PlaceOff(Street(), SettlementClass.Suburb, StreetLook.Ontario);
         Assert.Equal(0, Count(abroad, ClutterKind.Robidog));
         Assert.True(Count(abroad, ClutterKind.CityBin) > 0);
+    }
+
+    [Fact]
+    public void OntariosPostBoxIsARedOneThatCollides()
+    {
+        var swiss = PlaceOff(Street(), SettlementClass.CityCentre);
+        var ontario = PlaceOff(Street(), SettlementClass.CityCentre, StreetLook.Ontario);
+        Assert.All(swiss, i => Assert.Equal(StreetLook.Swiss, i.Look));
+        Assert.All(ontario, i => Assert.Equal(StreetLook.Ontario, i.Look));
+        Assert.True(Count(ontario, ClutterKind.PostBox) > 0);
+        Assert.Equal(ontario, PlaceOff(Street(), SettlementClass.CityCentre, StreetLook.Ontario));
+
+        static (VillagePieces.Geo Mesh, VillagePieces.Geo Faces) Draw(StreetLook look)
+        {
+            var item = new ClutterItem(ClutterKind.PostBox, Vector3.Zero, Vector3.Back, 7, look);
+            var (mesh, faces) = (new VillagePieces.Geo { Collision = false }, new VillagePieces.Geo { Mesh = false });
+            StreetClutter.Emit(mesh, item);
+            StreetClutter.Emit(faces, item);
+            Assert.Equal(StreetClutter.Solid(item), faces.Faces.Count > 0);
+            return (mesh, faces);
+        }
+        static bool Yellow(Color c) => c.R > 0.5f && c.G > 0.5f && c.B < 0.1f;
+        var yellow = Draw(StreetLook.Swiss);
+        var red = Draw(StreetLook.Ontario);
+        Assert.Contains(yellow.Mesh.Colors, Yellow);
+        Assert.Empty(yellow.Faces.Faces);
+        Assert.DoesNotContain(red.Mesh.Colors, Yellow);
+        Assert.NotEmpty(red.Faces.Faces);
+        // it stands on the ground, within the foot the plan keeps off the road
+        Assert.All(red.Mesh.Vertices, v => Assert.True(MathF.Abs(v.X) <= 0.3f && MathF.Abs(v.Z) <= 0.31f && v.Y < 1.3f, $"{v}"));
     }
 
     private static int Count(List<ClutterItem> items, ClutterKind k) => items.Count(i => i.Kind == k);
