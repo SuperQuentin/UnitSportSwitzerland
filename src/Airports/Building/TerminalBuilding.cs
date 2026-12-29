@@ -232,7 +232,8 @@ public partial class TerminalBuilding : Node3D
 
     public override void _Process(double delta)
     {
-        if (_shade != null && _shade.Visible != Styles.StyleKit.Realistic) _shade.Visible = Styles.StyleKit.Realistic;
+        bool shade = Styles.StyleKit.Realistic && Styles.LookLab.HallShade;
+        if (_shade != null && _shade.Visible != shade) _shade.Visible = shade;
         _eyes.Clear();
         if (Eyes != null) Eyes(_eyes);
         else if (GetViewport()?.GetCamera3D() is { } camera) _eyes.Add(camera.GlobalPosition);
