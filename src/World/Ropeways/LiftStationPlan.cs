@@ -410,9 +410,19 @@ public sealed class LiftStationPlan
         return walks;
     }
 
+    /// <summary>The control cabin's floor: on the ground as it is there, a little over the highest of it, m.</summary>
+    public float BoothFloor(Func<float, float, float> ground)
+    {
+        float high = float.MinValue;
+        for (int i = 0; i <= 2; i++)
+            for (int k = 0; k <= 2; k++) high = Math.Max(high, ground(Booth.Area.Right0 + Booth.Area.Width * i / 2, Booth.Area.Up0 + Booth.Area.Depth * k / 2));
+        return Math.Clamp(high, -4f, 1f) + 0.06f;
+    }
+
     /// <summary>The height one stands at on a place of the frame: the platform, a way's deck or the ground.</summary>
     public float Height(IReadOnlyList<LiftWalk> walks, LiftSpot at, Func<float, float, float> ground)
     {
+        if (Booth.Area.Contains(at.Right, at.Up)) return BoothFloor(ground);
         if (Graded && Bounds.Contains(at.Right, at.Up)) return Lane is { } lane && lane.Contains(at.Right, at.Up) ? 0 : Floor;
         foreach (var w in walks)
             if (w.Area.Contains(at.Right, at.Up)) return w.Height((at.Right - w.Start.Right) * w.Start.FaceRight + (at.Up - w.Start.Up) * w.Start.FaceUp);
