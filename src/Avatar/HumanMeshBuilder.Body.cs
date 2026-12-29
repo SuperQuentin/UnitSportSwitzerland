@@ -1780,7 +1780,7 @@ public static partial class HumanMeshBuilder
         private const float BrowLine = 0.182f;
 
         /// <summary>Under a hat no hair goes above this (every hat covers it: the helmet's edge is at 0.180, the witch hat's brim at 0.187).</summary>
-        private const float HatLine = 0.186f, HatCapInflate = 0.009f, HatFlat = 0.6f;
+        private const float HatLine = 0.186f, HatCapInflate = 0.009f, HatFlat = 0.5f;
 
         /// <summary>
         /// Hair hanging round the back and sides down to <paramref name="end"/> (profile height, below 0 past the chin),
@@ -1808,7 +1808,7 @@ public static partial class HumanMeshBuilder
                     float proud = face == 0 ? 0f : -0.011f;   // the sheet's inner face, under the outer
                     Span<Vector3> at = face == 0 ? outer : inner;
                     at[0] = Point(hat ? HatLine : 0.200f, a, 0.009f + proud * 0.5f);
-                    at[1] = Point(0.130f, a, (hat ? 0.013f : 0.024f) + proud);
+                    at[1] = Point(0.130f, a, (hat ? 0.021f : 0.024f) + proud);   // (still over the ears under a hat)
                     if (!curtain)
                     {
                         float low = Mathf.Max(end * 0.5f + 0.04f, -0.015f);
@@ -1945,7 +1945,7 @@ public static partial class HumanMeshBuilder
                 {
                     Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Locks, hat);
-                    Tail(s, colour, Point(hat ? 0.140f : 0.170f, -90f * Deg, 0.012f), -Fwd, (-UpAxis * 0.9f - Fwd * 0.35f).Normalized(), 0.26f);
+                    Tail(s, colour, Point(hat ? 0.085f : 0.170f, -90f * Deg, 0.012f), -Fwd, (-UpAxis * 0.9f - Fwd * 0.35f).Normalized(), 0.26f);
                     // long strands in front of the ears
                     SideLock(s, colour, 12f, -0.07f, 0.025f, 0.022f);
                     SideLock(s, colour, 168f, -0.07f, 0.025f, 0.022f);
@@ -1990,7 +1990,7 @@ public static partial class HumanMeshBuilder
                 case HairStyle.Mohawk:
                 {
                     // the sides shaved: a scalp just darker than the skin, then a crest front to back
-                    if (_form == null) Cap(s, skin.Lerp(colour, 0.35f), 0.0098f);   // (a realistic scalp is its own)
+                    if (_form == null) Cap(s, skin.Lerp(colour, 0.35f), 0.0098f, cover);   // (a realistic scalp is its own)
                     if (hat) break;
                     Crest(s, colour);
                     break;
