@@ -1,0 +1,81 @@
+using Godot;
+using UnitSport.Net;
+using UnitSport.Player;
+
+namespace UnitSport.World.Ropeways;
+
+/// <summary>
+/// The seats of chairs and drag lifts (#3383): a body about to be picked up asks the deciding peer (the server, or offline)
+/// for the place it stands at and gets it, the nearest free one, or none (<see cref="LiftSeats"/>). Asked for before the
+/// chair comes, so the answer is there in time.
+/// </summary>
+public partial class RopewayService
+{
+    /// <summary>A rider further than this from the bottom station is refused, m.</summary>
+    private const float ClaimReach = 25f;
+
+    private readonly LiftSeats _seats = new();
+
+    /// <summary>Asks for a place for a body simulated here; the answer comes to <see cref="FootPlayer.OnLiftSeat"/>, at once on the deciding peer.</summary>
+    public void AskSeat(FootPlayer rider, RopewayLine line, int carrier, int place)
+    {
+        if (Deciding) rider.OnLiftSeat(line.Id, carrier, Decide(rider, line, carrier, place));
+        else RpcId(1, MethodName.ClaimSeat, rider.Name.ToString(), line.Id, carrier, place);
+    }
+
+    /// <summary>A body simulated here is off its lift, or no longer waits for one.</summary>
+    public void LeaveSeat(FootPlayer rider)
+    {
+        if (Deciding) _seats.Leave(rider.Name.ToString());
+        else RpcId(1, MethodName.GiveBackSeat, rider.Name.ToString());
+    }
+
+    private int Decide(FootPlayer rider, RopewayLine line, int carrier, int place)
+    {
+        int places = LiftBoarding.Places(line);
+        if (!IsOpen(line) || !LiftBoarding.Loads(line) || carrier < 0 || carrier >= RopewayMotion.Count(line) || place < 0 || place >= places) return -1;
+        var at = LiftLoading.Of(line);
+        var p = line.Profile;
+        double now = TimeOf(line), wait = RopewayMotion.NextAt(line, at.Load + LiftBoarding.Missed, now).Wait;
+        // until this carrier's next arrival at the top at the latest
+        double until = now + wait + p.Interval + p.TimeAt(at.Unload);
+        return _seats.Claim(rider.Name.ToString(), line.Id, carrier, place, places, now, until);
+    }
+
+    /// <summary>The body of that name, if <paramref name="peer"/> is who simulates it.</summary>
+    private static FootPlayer? BodyOf(string name, long peer)
+    {
+        foreach (var p in FootPlayer.InTree)
+            if (IsInstanceValid(p) && p.Name == name) return p.GetMultiplayerAuthority() == peer ? p : null;
+        return null;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void ClaimSeat(string rider, int line, int carrier, int place)
+    {
+        if (!Multiplayer.IsServer()) return;
+        long peer = Multiplayer.GetRemoteSenderId();
+        if (BodyOf(rider, peer) is not { } body || _ground?.Origin is not { } origin) return;
+        var (e, n) = origin.ToLv95(body.GlobalPosition);
+        int given = -1;
+        // a line still loading here is asked for again by the rider
+        if (Find(line, e, n) is { } lift)
+        {
+            var (le, ln) = lift.Point(0);
+            if (Terrain.Format.GlobalPos.HorizontalDistance(le, ln, e, n) < ClaimReach) given = Decide(body, lift, carrier, place);
+        }
+        RpcId(peer, MethodName.SeatGiven, rider, line, carrier, given);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void GiveBackSeat(string rider)
+    {
+        if (Multiplayer.IsServer() && BodyOf(rider, Multiplayer.GetRemoteSenderId()) != null) _seats.Leave(rider);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void SeatGiven(string rider, int line, int carrier, int place)
+    {
+        if (BodyOf(rider, Multiplayer.GetUniqueId()) is { } body) body.OnLiftSeat(line, carrier, place);
+    }
+}

@@ -1,0 +1,332 @@
+using Godot;
+using UnitSport.Avatar;
+using UnitSport.World.Ropeways;
+
+namespace UnitSport.Player;
+
+/// <summary>
+/// Getting on and off chairlifts and drag lifts (#3383, docs/notes/world/ski-lifts.md), on foot, skis or a snowboard. Whoever
+/// stands on the loading line is picked up by the next carrier, with no key, on the free place nearest to them, which the
+/// server gives (<see cref="RopewayService.AskSeat"/>). Interact at the station walks there by itself: to the gate, through
+/// it when it opens, to the loading line (interact again gives that up). At the unloading line the rider is stood up and
+/// goes off past the bull wheel; moving the stick takes over. Nothing here ever hurts or throws anybody. The times and places
+/// are <see cref="LiftBoarding"/>'s, the same on every peer; only the place taken is replicated (<see cref="LiftSeat"/>).
+/// </summary>
+public partial class FootPlayer
+{
+    /// <summary>The place on <see cref="LiftCarrier"/>: its seat from the left, its side of the bar. Replicated.</summary>
+    [Export] public int LiftSeat { get; set; }
+
+    /// <summary>A place asked for: on which carrier, and once answered which place (-1: that carrier is full).</summary>
+    private (RopewayLine? Line, int Carrier, int Place, bool Answered, double Asked) _liftClaim;
+    private RopewayLine? _liftNear;
+    private float _liftLook;
+    private bool _liftGo;
+    private int _liftMark;
+    private float _liftPace;
+    /// <summary>Where the body was from its place on the carrier when it was taken, and when: it settles from there.</summary>
+    private (Vector3 Gap, float Turn, double At) _liftGap;
+    private RopewayLine? _liftOff;
+    private double _liftOffFor;
+
+    /// <summary>Walking to a chair or a bar by itself, or waiting at the gate for one.</summary>
+    public bool LiftQueuing => _lift != null && LiftLine == 0;
+
+    /// <summary>On the way off at the top.</summary>
+    public bool LiftLeaving => _liftOff != null;
+
+    // ---- places ----
+
+    /// <summary>One end of a lift in the world: the end of its line, the way up it, and to its right.</summary>
+    private static (Vector3 End, Vector3 Up, Vector3 Right) LiftEnd(RopewayLine line, bool top, Core.WorldOrigin origin)
+    {
+        var (e, n, alt, de, dn) = line.At(top ? line.Length : 0f);
+        return (origin.ToWorld(e, n, alt), new Vector3(de, 0, -dn), new Vector3(dn, 0, de));
+    }
+
+    /// <summary>Where the body stands at a lift's bottom end: metres up the line, and to its right.</summary>
+    private (float Along, float Across) AtLift(RopewayLine line, Core.WorldOrigin origin)
+    {
+        var (end, up, right) = LiftEnd(line, false, origin);
+        var d = GlobalPosition - end;
+        return (d.Dot(up), d.Dot(right));
+    }
+
+    // ---- standing on the loading line ----
+
+    /// <summary>
+    /// Every physics step of a player who is free to be picked up: the carpet's push, the place asked for, the chair. True
+    /// when it was taken this step. A bot asks with <see cref="TryLift"/> instead, so that the server loads no lift for
+    /// bots that only pass by.
+    /// </summary>
+    private bool LoadOntoLift(float dt)
+    {
+        if (Npc && _liftClaim.Line == null) return false;
+        if (Indoors || Downed || Swim.Active || CreativeFlying || InDuel || _ride != null && _ride is not SnowRide)
+        {
+            LeaveLiftSeat();
+            return false;
+        }
+        _liftLook -= dt;
+        if (_liftLook <= 0)
+        {
+            _liftLook = 0.25f;
+            _liftNear = RopewayService.Instance?.StationNear(GlobalPosition);
+        }
+        if (_liftNear is not { } line || !LiftBoarding.Loads(line) || !RopewayService.IsOpen(line) || Terrain?.Origin is not { } origin)
+        {
+            LeaveLiftSeat();
+            return false;
+        }
+        var at = LiftLoading.Of(line);
+        var (along, across) = AtLift(line, origin);
+        if (IsOnFloor() && LiftBoarding.OnCarpet(line, at, along, across))
+        {
+            var (_, up, _) = LiftEnd(line, false, origin);
+            MoveAndCollide(up * (LiftBoarding.Belt * RopewayService.RateOf(line) * dt));
+        }
+        if (!LiftBoarding.OnLoadingLine(line, at, along, across) || Core.MathX.FlatLength(Velocity) > LiftBoarding.FastestLoading)
+        {
+            LeaveLiftSeat();
+            return false;
+        }
+        return WaitForCarrier(line, along, across) && Carried();
+    }
+
+    /// <summary>On the loading line: asks for a place on the carrier that comes next, and sits down on it as it comes. True when it did.</summary>
+    private bool WaitForCarrier(RopewayLine line, float along, float across)
+    {
+        double time = RopewayService.TimeOf(line);
+        var (next, wait) = RopewayMotion.NextAt(line, LiftBoarding.TakesAt(line, along), time);
+        if (_liftClaim.Line == line)
+        {
+            bool here = LiftBoarding.Takes(line, _liftClaim.Carrier, along, time);
+            if (here && _liftClaim is { Answered: true, Place: >= 0 })
+            {
+                TakeCarrier(line, _liftClaim.Carrier, _liftClaim.Place);
+                return true;
+            }
+            // full, or the server was still loading the line: asked again now and then while it comes
+            if ((here || _liftClaim.Carrier == next) && !(_liftClaim is { Answered: true, Place: < 0 } && time - _liftClaim.Asked > 1)) return false;
+        }
+        if (wait <= LiftBoarding.ClaimAhead) AskLiftSeat(line, next, LiftBoarding.PlaceAt(line, across));
+        return false;
+    }
+
+    private void AskLiftSeat(RopewayLine line, int carrier, int place)
+    {
+        _liftClaim = (line, carrier, -1, false, RopewayService.TimeOf(line));
+        RopewayService.Instance?.AskSeat(this, line, carrier, place);
+    }
+
+    /// <summary>The server's answer: the place this body has on a carrier, -1 for none.</summary>
+    public void OnLiftSeat(int line, int carrier, int place)
+    {
+        if (_liftClaim.Line?.Id != line || _liftClaim.Carrier != carrier) return;
+        _liftClaim = _liftClaim with { Place = place, Answered = true };
+    }
+
+    /// <summary>Gives back the place asked for or sat on, if any.</summary>
+    private void LeaveLiftSeat()
+    {
+        if (_liftClaim.Line == null) return;
+        _liftClaim = default;
+        RopewayService.Instance?.LeaveSeat(this);
+    }
+
+    private void TakeCarrier(RopewayLine line, int carrier, int place)
+    {
+        _lift = line;
+        LiftCarrier = carrier;
+        LiftSeat = place;
+        LiftLine = line.Id;
+        _liftArriving = false;
+        _motion.Speed = 0f;
+        ShowWhileCarried = true;
+        CarriedPose = 0;
+        if (Terrain?.Origin is { } origin) TakenFrom(line, origin);
+        Carrier = LiftFrame;
+        if (!Npc) Core.PlayerInput.Rumble(0.2f, 0.3f, 0.12f);
+    }
+
+    // ---- settling onto the seat ----
+
+    /// <summary>Remembers where the body is from its place on the carrier, on every peer: it is not snatched there, it settles.</summary>
+    private void TakenFrom(RopewayLine line, Core.WorldOrigin origin)
+    {
+        var pose = LiftPose(line, LiftCarrier, origin);
+        var gap = GlobalPosition - pose.At;
+        // a copy that joined with its rider half way up has no such moment
+        _liftGap = gap.LengthSquared() < 9f ? (gap, Core.MathX.WrapAngle(Rotation.Y - pose.Yaw), RopewayService.Sim) : default;
+    }
+
+    private (Vector3 At, float Yaw, Vector3 Velocity, bool Aboard) Settled(RopewayLine line, (Vector3 At, float Yaw, Vector3 Velocity, bool Aboard) pose)
+    {
+        if (!LiftBoarding.Loads(line)) return pose;
+        float left = LiftBoarding.Settling(RopewayService.Sim - _liftGap.At);
+        return left < 0.001f ? pose : pose with { At = pose.At + _liftGap.Gap * left, Yaw = pose.Yaw + _liftGap.Turn * left };
+    }
+
+    // ---- interact: there by itself ----
+
+    private void QueueForLift(RopewayLine line)
+    {
+        if (Terrain?.Origin is not { } origin) return;
+        var (along, across) = AtLift(line, origin);
+        _lift = line;
+        _liftMark = LiftBoarding.PlaceAt(line, across);
+        // whoever is past the gate already goes straight on
+        _liftGo = along > LiftLoading.Of(line).Gate - 0.2f;
+        _liftPace = 0;
+        ShowWhileCarried = true;
+        CarriedPose = 0;
+        Carrier = QueueFrame;
+    }
+
+    /// <summary>Seconds until the carrier this body waits for is there.</summary>
+    private double LiftQueueWait(RopewayLine line)
+    {
+        double time = RopewayService.TimeOf(line), rate = System.Math.Max(0.1, RopewayService.RateOf(line));
+        var at = LiftLoading.Of(line);
+        return System.Math.Max(0.1, (_liftGo ? RopewayMotion.NextAt(line, LiftBoarding.TakesAt(line, at.Load), time) : LiftBoarding.Served(line, at, time)).Wait) / rate;
+    }
+
+    /// <summary>The body's way to the loading line, on its simulator: to the gate, through it as it opens, onto the carrier.</summary>
+    private (Vector3 At, float Yaw, Vector3 Velocity)? QueueFrame()
+    {
+        if (_lift is not { } line || Terrain?.Origin is not { } origin) return null;
+        if (!RopewayService.IsOpen(line) || Ragdolled || Downed) Callable.From(LeaveLiftQueue).CallDeferred();
+        var at = LiftLoading.Of(line);
+        var (end, up, right) = LiftEnd(line, false, origin);
+        var (along, across) = AtLift(line, origin);
+        float dt = (float)GetPhysicsProcessDeltaTime(), goal = _liftGo ? at.Load : at.Gate - 0.6f, mark = LiftBoarding.Across(line, _liftMark);
+        double time = RopewayService.TimeOf(line);
+        if (!_liftGo && Mathf.Abs(along - goal) < 0.15f && Mathf.Abs(across - mark) < 0.15f)
+        {
+            // at the gate: a place first, then through
+            var (carrier, _) = LiftBoarding.Served(line, at, time);
+            if (LiftBoarding.Gates(line, at, time, true) > 0.8f)
+            {
+                if (_liftClaim.Line != line || _liftClaim.Carrier != carrier) AskLiftSeat(line, carrier, _liftMark);
+                if (_liftClaim is { Answered: true, Place: >= 0 }) { _liftMark = _liftClaim.Place; _liftGo = true; }
+            }
+        }
+        else if (_liftGo && LiftBoarding.OnLoadingLine(line, at, along, across) && Mathf.Abs(across - mark) < 0.3f)
+        {
+            if (WaitForCarrier(line, along, across)) return LiftFrame();
+            if (_liftClaim is { Answered: true, Place: >= 0 }) mark = LiftBoarding.Across(line, _liftMark = _liftClaim.Place);
+        }
+        var way = up * (goal - along) + right * (mark - across);
+        float left = way.Length();
+        bool belt = _liftGo && LiftBoarding.OnCarpet(line, at, along, across);
+        _liftPace = Mathf.MoveToward(_liftPace, left < 0.02f ? 0 : LiftBoarding.Walk + (belt ? LiftBoarding.Belt * 0.5f : 0), 5f * dt);
+        float step = Mathf.Min(left, _liftPace * dt);
+        var to = GlobalPosition + (left > 1e-4f ? way / left * step : Vector3.Zero);
+        to.Y = LiftFloor(to, dt);
+        // turned the way it goes, and up the line where it waits
+        float yaw = left > 0.4f ? Mathf.Atan2(-way.X, -way.Z) : Mathf.Atan2(-up.X, -up.Z);
+        _motion.Speed = step / dt;
+        return (to, Mathf.LerpAngle(Rotation.Y, yaw, Core.MathX.Damp(8f, dt)), left > 1e-4f ? way / left * (step / dt) : Vector3.Zero);
+    }
+
+    /// <summary>The height a body moved by the station goes on at: the floor's, eased.</summary>
+    private float LiftFloor(Vector3 at, float dt) => Mathf.Lerp(at.Y, GroundUnder(at, SelfExclude), Core.MathX.Damp(12f, dt));
+
+    /// <summary>Gives up waiting, where it stands.</summary>
+    private void LeaveLiftQueue()
+    {
+        if (!LiftQueuing) return;
+        ClearLift();
+        LeaveLiftSeat();
+        LetDown(Vector3.Zero, Rotation.Y);
+    }
+
+    private void LetDown(Vector3 velocity, float yaw)
+    {
+        if (_ride is SnowRide) ReleaseRiding(GlobalPosition, velocity, yaw);
+        else Release(GlobalPosition, velocity);
+    }
+
+    // ---- off at the top ----
+
+    /// <summary>At the unloading line: stood up, and on the way off.</summary>
+    private void StepOffLift()
+    {
+        if (_lift is not { } line) return;
+        _liftPace = RopewayMotion.Speed(line, LiftCarrier, RopewayService.TimeOf(line)) * RopewayService.RateOf(line);
+        ClearLift();
+        LeaveLiftSeat();
+        _liftOff = line;
+        _liftOffFor = 0;
+        Carrier = OffFrame;
+    }
+
+    /// <summary>Straight on past the bull wheel and down to the ground, until the end of the way off or the rider's own first move.</summary>
+    private (Vector3 At, float Yaw, Vector3 Velocity)? OffFrame()
+    {
+        if (_liftOff is not { } line || Terrain?.Origin is not { } origin) { _liftOff = null; return null; }
+        float dt = (float)GetPhysicsProcessDeltaTime();
+        _liftOffFor += dt;
+        var (end, up, _) = LiftEnd(line, true, origin);
+        _liftPace = Mathf.MoveToward(_liftPace, _ride is SnowRide ? 2.6f : LiftBoarding.Walk, 2f * dt);
+        var to = GlobalPosition + up * (_liftPace * dt);
+        to.Y = LiftFloor(to, dt);
+        float yaw = Mathf.Atan2(-up.X, -up.Z);
+        bool own = _liftOffFor > 0.6 && (WalkControls?.Invoke().Wish.Length() ?? (Npc ? 0f : Core.PlayerInput.Move.Length())) > 0.3f;
+        if (own || _liftOffFor > 12 || (to - end).Dot(up) >= LiftLoading.Of(line).Exit - line.Length) Callable.From(OffLift).CallDeferred();
+        _motion.Speed = _liftPace;
+        return (to, yaw, up * _liftPace);
+    }
+
+    private void OffLift()
+    {
+        if (_liftOff == null) return;
+        _liftOff = null;
+        LetDown(-GlobalTransform.Basis.Z with { Y = 0 } * _liftPace, Rotation.Y);
+    }
+
+    /// <summary>Off any lift wherever it is, with nothing else done to the body: a respawn, a teleport.</summary>
+    private void DropLift()
+    {
+        LeaveLiftSeat();
+        if (_lift == null && _liftOff == null) return;
+        ClearLift();
+        _liftOff = null;
+        Carrier = null;
+        if (_carried) Uncarry();
+    }
+
+    // ---- drawn ----
+
+    /// <summary>The rider on a chair, on every peer: legs hanging and hands in the lap, then feet on the rest and both fists on the bar.</summary>
+    private void DrawLiftSeat(float bar)
+    {
+        bool holds = bar > 0.98f, skis = SnowRide.Is(RideKindId);
+        // first person: no head of your own in front of the lens
+        bool head = !(IsMultiplayerAuthority() && !_thirdPerson && !Npc);
+        var want = (skis, holds, head, OutfitBits, AppearanceBits, (string?)FursuitCode, HumanMeshBuilder.FigureDetail);
+        if (!LiftSeated || _liftSeatFor != want)
+        {
+            if (!LiftSeated)
+            {
+                _liftSeat = new SkinnedFigure { Name = "LiftSeat", MaterialOverride = HumanMeshBuilder.FigureMaterial(), Position = LiftBoardingMeshes.HipInBody };
+                AddChild(_liftSeat);
+                _liftSkis = null;
+            }
+            _liftSeat!.Show(new FigureLook(FigurePalette(RiderIndex()), Hat: head ? Hat : Headwear.None, Head: head, Grip: holds ? GripId.LapBar : GripId.None));
+            if (skis != (_liftSkis != null))
+            {
+                _liftSkis?.QueueFree();
+                _liftSkis = skis ? LiftBoardingMeshes.Skis(RideKindId == (int)RideKind.Snowboard) : null;
+                if (_liftSkis != null) _liftSeat.AddChild(_liftSkis);
+            }
+            _liftSeatFor = want;
+            _liftSeatBar = -1;
+        }
+        if (Mathf.IsEqualApprox(bar, _liftSeatBar)) return;
+        _liftSeatBar = bar;
+        float reach = Mathf.Clamp((bar - 0.55f) / 0.45f, 0f, 1f);
+        HumanMeshBuilder.PoseChairlift(_liftSeat!, reach);
+        if (_liftSkis != null) _liftSkis.Position = HumanMeshBuilder.ChairliftSoles(reach);
+    }
+}

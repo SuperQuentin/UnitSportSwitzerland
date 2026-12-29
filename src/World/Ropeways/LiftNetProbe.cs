@@ -8,15 +8,17 @@ using UnitSport.Terrain.Fixture;
 namespace UnitSport.World.Ropeways;
 
 /// <summary>
-/// <c>--liftnet A|B</c> with <c>--connect</c> (driven by <c>tools/liftnetcheck.sh</c>, #915): a lift
-/// rider is drawn on its chair on another peer.
+/// <c>--liftnet A|B</c> with <c>--connect</c> (driven by <c>tools/liftnetcheck.sh</c>, #915, #3383): two players on one chair,
+/// each seen by the other from its station to the top. On the fun course's chairlift (<see cref="FunCourse.ChairX"/>), or at
+/// the real one <c>--at</c> stands at.
 /// <list type="bullet">
-/// <item>A stands at a chairlift's bottom station (<c>--at</c>; on a fixture course with no <c>--at</c>, the fun
-/// course's chairlift, <see cref="FunCourse.ChairX"/>: #1609), boards it and rides for a while.</item>
-/// <item>B, beside the station, watches A's copy: it must carry A's lift and carrier, stand where that
-/// carrier puts a rider by the shared clock (within 0.5 m, not the interpolated stream's lag), and be
-/// drawn sitting.</item>
+/// <item>B stands before the gates and interacts: it goes through as they open, to the loading line, by itself.</item>
+/// <item>A steps onto the loading line before the same chair and touches nothing.</item>
+/// <item>Each watches the other's copy: the same chair, another seat, where that seat is by the shared clock (within
+/// 0.5 m), drawn sitting, set down past the top.</item>
 /// </list>
+/// <c>--liftnet SOLO</c>, offline and windowed: one ride (<c>--drag</c>: on the T-bar) with a picture at each stage in
+/// <c>test_output/liftboard_*.png</c>, then a closed lift that must pick nobody up.
 /// </summary>
 public partial class LiftNetProbe : Core.ChatProbe
 {
@@ -50,21 +52,22 @@ public partial class LiftNetProbe : Core.ChatProbe
     public override async void _Ready()
     {
         _role = Role ?? "A";
+        if (_role == "SOLO") { await RunSolo(); await Finish(0); return; }
         if (!await Joined(150)) { await Finish(0); return; }
         if (!await PlaceOnCourse()) { await Finish(0); return; }
-        if (_role == "A") await RunA(); else await RunB();
+        await RunPair();
         await Finish(2.0);
     }
 
     /// <summary>
-    /// On a fixture course with no <c>--at</c> (#1609: the check needs no real tiles): A on the fun course's chairlift
-    /// bottom station, B 6 m east of it, once the ground there has loaded. Placed by course metres
+    /// On a fixture course with no <c>--at</c> (#1609: the check needs no real tiles): A beside the fun course's
+    /// chairlift, B before its gates, once the ground there has loaded. Placed by course metres
     /// (<see cref="World.Fun.FunWorld.At"/>), so the same in the flat and the earth frame.
     /// </summary>
     private async Task<bool> PlaceOnCourse()
     {
         if (Core.SpawnPoint.ParseLv95("--at") != null || CoursePlace.Active == null) return true;
-        var at = World.Fun.FunWorld.At(FunCourse.ChairX + (_role == "A" ? 0 : 6), FunCourse.ChairY0 - (_role == "A" ? 0 : 2), 0);
+        var at = World.Fun.FunWorld.At((Drag ? FunCourse.LiftX : FunCourse.ChairX) + (_role == "A" ? 4 : 0), Drag ? FunCourse.SlopeY0 - 15 - 5 : FunCourse.ChairY0 - (_role == "A" ? 0 : 5), 0);
         Vector3 spot = default;
         float ground = 0;
         bool loaded = await Until(() => Me is { Origin: { } o, Terrain: { } t } && t.TryGetHeight(spot = o.ToWorld(at), out ground), 60);
@@ -76,36 +79,190 @@ public partial class LiftNetProbe : Core.ChatProbe
         return standing;
     }
 
-    private async Task RunA()
+    private static bool Drag => Core.CmdArgs.Has("--drag");
+
+    /// <summary>The lift at hand, once its line is loaded.</summary>
+    private async Task<RopewayLine?> Lift()
     {
-        bool boarded = await Until(() => Me is { } me && me.TryLift(), 90);
-        Expect(boarded, $"A boarded the lift at its station ({Nearest()})");
-        if (!boarded) return;
-        GD.Print($"{Log} on {Me?.Lift?.Kind} {Me?.LiftLine}, carrier {Me?.LiftCarrier}, leaving in {Me?.LiftWait:F1} s");
-        Say("boarded");
-        await Seconds(35);
-        Say("done");
+        RopewayLine? line = null;
+        await Until(() => Me is { } me && (line = RopewayService.Instance?.Nearest(me.GlobalPosition, 15)) != null, 90);
+        Expect(line != null && LiftBoarding.Loads(line), $"a lift one is picked up by ({Nearest()})");
+        return line;
     }
 
-    private async Task RunB()
+    /// <summary>A place at the bottom station: up the line and to its right, on the ground.</summary>
+    private Vector3 At(RopewayLine line, float along, float across)
     {
-        if (!await Heard("A", "boarded", 150)) { Expect(false, "A never boarded"); return; }
-        int samples = 0, onChair = 0, seated = 0;
-        double worst = 0;
-        for (int i = 0; i < 60 && !_heard.Contains("A: done"); i++)
+        var (e, n, alt, de, dn) = line.At(0);
+        var at = Me!.Origin!.ToWorld(e + de * along + dn * across, n + dn * along - de * across, alt);
+        return at with { Y = Me.Terrain!.TryGetHeight(at, out float g) ? g + 0.1f : alt };
+    }
+
+    private async Task RunPair()
+    {
+        if (await Lift() is not { } line) return;
+        string other = _role == "A" ? "B" : "A";
+        Say("ready");
+        if (!await Heard(other, "ready", 150)) { Expect(false, $"{other} was never ready"); return; }
+        var at = LiftLoading.Of(line);
+        double Now() => RopewayService.TimeOf(line);
+        // B says which chair: the second one the gates open for from now
+        int chair;
+        if (_role == "B")
         {
-            await Seconds(0.5);
-            var a = GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().FirstOrDefault(p => !p.IsMultiplayerAuthority() && p.LiftLine != 0);
-            if (a?.LiftExpected() is not { } want || !want.Aboard) continue;
-            samples++;
-            double d = a.Position.DistanceTo(want.At);
-            worst = System.Math.Max(worst, d);
-            if (d < 0.5) onChair++;
-            if (a.LiftSeated) seated++;
+            chair = (LiftBoarding.Served(line, at, Now()).Carrier - 2 + RopewayMotion.Count(line)) % RopewayMotion.Count(line);
+            Say($"chair {chair}.");
         }
-        GD.Print($"{Log} {samples} samples aboard, {onChair} on the chair, {seated} seated, worst {worst:F2} m");
-        Expect(samples >= 10, $"B saw A riding ({samples} samples)");
-        Expect(onChair == samples, $"A's copy on its chair every time (worst {worst:F2} m)");
-        Expect(seated == samples, "A's copy drawn sitting");
+        else
+        {
+            string? said = await HeardStarting("B", "chair ", 30);
+            Expect(said != null, "A heard which chair");
+            if (said == null) return;
+            chair = int.Parse(said.Split(' ', '.')[1], System.Globalization.CultureInfo.InvariantCulture);
+        }
+        int before = (chair + 1) % RopewayMotion.Count(line);
+        if (_role == "B")
+        {
+            // while the gates are shut before it
+            bool shut = await Until(() => LiftBoarding.Served(line, at, Now()).Carrier == before && LiftBoarding.Gates(line, at, Now(), true) <= 0, 30);
+            Expect(shut && Me!.TryLift() && Me.LiftQueuing, "B asked at the station and goes by itself");
+            Expect(Me!.LiftLine == 0, "B is on nothing before its chair comes");
+        }
+        else
+        {
+            await Until(() => LiftBoarding.Served(line, at, Now()) is var (c, wait) && c == chair && wait < 3.5, 40);
+            Me!.DebugLaunch(At(line, at.Load, LiftBoarding.Across(line, 0)), Vector3.Zero);
+        }
+        bool aboard = await Until(() => Me!.LiftLine == line.Id, 15);
+        Expect(aboard, _role == "A" ? "A was picked up with no key" : "B was picked up");
+        if (!aboard) return;
+        GD.Print($"{Log} on chair {Me!.LiftCarrier}, seat {Me.LiftSeat}, asked for chair {chair}");
+        Expect(Me.LiftCarrier == chair, $"on the chair it waited for ({Me.LiftCarrier}, not {chair})");
+        float health = Me.Health;
+        await Watch(line, at);
+        bool down = await Until(() => Me.Lift == null && !Me.LiftLeaving && Me.IsOnFloor(), 40);
+        Expect(down && Me.Carrier == null && !Me.Ragdolled && Me.Health >= health, "set down at the top, on its feet and unhurt");
+        Say("down");
+        Expect(await Heard(other, "down", 40), $"{other} was set down too");
+    }
+
+    /// <summary>The other rider's copy, from its boarding to the top.</summary>
+    private async Task Watch(RopewayLine line, LiftLoading at)
+    {
+        FootPlayer? Other() => FootPlayer.InTree.FirstOrDefault(p => IsInstanceValid(p) && !p.IsMultiplayerAuthority() && !p.Npc);
+        Expect(await Until(() => Other()?.LiftLine == line.Id, 5), "the other's copy rides the lift");
+        // on its seat: settled there within a second or two
+        await Seconds(2);
+        int samples = 0, placed = 0, seated = 0;
+        double worst = 0;
+        bool sameChair = true, otherSeat = true;
+        // (counted in frames, wherever the clock is: until the bar goes up before the top)
+        while (Me!.LiftLine != 0 && Other() is { } copy && copy.LiftExpected() is { Aboard: true } want
+            && RopewayMotion.Loop(line, Me.LiftCarrier, RopewayService.TimeOf(line)) < at.Unload - 10)
+        {
+            samples++;
+            double d = copy.Position.DistanceTo(want.At);
+            worst = System.Math.Max(worst, d);
+            if (d < 0.5) placed++;
+            if (copy.LiftSeated) seated++;
+            sameChair &= copy.LiftCarrier == Me.LiftCarrier;
+            otherSeat &= copy.LiftSeat != Me.LiftSeat;
+            await Seconds(0.5);
+        }
+        GD.Print($"{Log} {samples} samples aboard, {placed} in place, {seated} seated, worst {worst:F2} m");
+        Expect(samples >= 10, $"the other's copy was seen riding ({samples} samples)");
+        Expect(placed == samples, $"the copy is on its seat every time (worst {worst:F2} m)");
+        Expect(seated == samples, "the copy is drawn sitting");
+        Expect(sameChair && otherSeat, "both on one chair, each on a seat of its own");
+        // off at the top: on its own again, past the unloading line, near the ground
+        Expect(await Until(() => Other() is { LiftLine: 0 }, 40), "the copy got off");
+        await Seconds(6);
+        if (Other() is not { } there || there.Origin is not { } origin) { Expect(false, "the copy is there at the top"); return; }
+        var (e, n, _, _, _) = line.At(line.Length);
+        var top = origin.ToWorld(e, n, 0);
+        float away = new Vector2(there.Position.X - top.X, there.Position.Z - top.Z).Length();
+        float over = there.Terrain != null && there.Terrain.TryGetHeight(there.Position, out float g) ? there.Position.Y - g : 0;
+        Expect(away < 15 && Mathf.Abs(over) < 1, $"the copy stands past the top ({away:F1} m from its end, {over:F2} m over the ground)");
+    }
+
+    // ---- alone, for the pictures ----
+
+    private async Task Picture(string name)
+    {
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        if (DisplayServer.GetName() == "headless") return;
+        string path = $"test_output/liftboard_{(Drag ? "drag_" : "")}{name}.png";
+        GetViewport().GetTexture().GetImage().SavePng(path);
+        GD.Print($"{Log} picture {path}");
+    }
+
+    private async Task RunSolo()
+    {
+        if (!await Until(() => Me != null && Me.IsOnFloor(), 150)) { Expect(false, "a player on the ground"); return; }
+        var player = Me!;
+        if (Core.CmdArgs.Has("--skis")) player.SetRide(RideKind.Skis);
+        if (!await PlaceOnCourse() || await Lift() is not { } line) return;
+        var at = LiftLoading.Of(line);
+        var eye = new Camera3D { Fov = 50, Far = 2000 };
+        GetParent().AddChild(eye);
+        // beside the station, then beside the rider
+        void Look(float side, float ahead, float up, bool rider)
+        {
+            var (e, n, _, de, dn) = line.At(0);
+            var fwd = new Vector3(de, 0, -dn);
+            var right = new Vector3(dn, 0, de);
+            var on = rider ? player.GlobalPosition + Vector3.Up * 0.9f : At(line, -0.5f, 0) + Vector3.Up * 0.8f;
+            eye.LookAtFromPosition(on + right * side + fwd * ahead + Vector3.Up * up, on);
+            eye.MakeCurrent();
+        }
+        double Now() => RopewayService.TimeOf(line);
+        double T(double q) => line.Profile.TimeAt(q);
+        Look(8, 3, 2.5f, false);
+        await Until(() => LiftBoarding.Gates(line, at, Now(), true) <= 0, 20);
+        await Seconds(0.2);
+        await Picture("1_shut");
+        Expect(player.TryLift(), "asked at the station");
+        await Until(() => LiftBoarding.Gates(line, at, Now(), true) >= 1, 20);
+        await Seconds(1.2);
+        await Picture("2_open");
+        bool aboard = await Until(() => player.LiftLine != 0, 60);
+        Expect(aboard, "picked up");
+        if (!aboard) return;
+        await Picture("3_taken");
+        await Seconds(1);
+        Look(4, 2.5f, 1, true);
+        await Picture("4_seated");
+        double Aboard() => T(RopewayMotion.Loop(line, player.LiftCarrier, Now()));
+        if (!Drag)
+        {
+            await Until(() => { Look(3, 2, 0.8f, true); return LiftBoarding.Bar(line, at, player.LiftCarrier, Now()) > 0.4f; }, 30);
+            await Picture("5_bar_coming");
+            await Until(() => { Look(1.6f, 2.2f, 0.5f, true); return LiftBoarding.Bar(line, at, player.LiftCarrier, Now()) >= 1; }, 30);
+            await Seconds(0.3);
+        }
+        Look(1.6f, 2.2f, 0.5f, true);
+        await Picture("6_riding_front");
+        Look(-1.8f, 0.3f, 0.3f, true);
+        await Picture("7_riding_side");
+        Look(0.6f, -2.5f, 1.2f, true);
+        await Picture("8_riding_behind");
+        await Until(() => { Look(5, 4, 1.5f, true); return T(at.Unload) - Aboard() < 1; }, 300);
+        await Picture("9_top");
+        Expect(await Until(() => { Look(5, 4, 1.5f, true); return player.LiftLeaving; }, 20), "stood up at the unloading line");
+        await Seconds(0.7);
+        Look(5, 4, 1.5f, true);
+        await Picture("10_leaving");
+        Expect(await Until(() => player.Carrier == null, 20), "let go at the end of the way off");
+        await Seconds(1);
+        Expect(player.IsOnFloor() && !player.Ragdolled, "on its feet at the top");
+
+        // closed: the gates stay shut, and nobody is picked up from the loading line
+        RopewayService.Instance!.Do(line, LiftOrder.Close);
+        await Seconds(1.5);
+        player.DebugLaunch(At(line, at.Load, LiftBoarding.Across(line, 0)), Vector3.Zero);
+        bool taken = await Until(() => player.LiftLine != 0, 3 * line.Profile.Interval);
+        Expect(!taken && !player.TryLift(), "a closed lift picks nobody up");
+        Look(8, 3, 2.5f, false);
+        await Picture("11_closed");
     }
 }
