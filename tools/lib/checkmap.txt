@@ -293,6 +293,9 @@ tools/TerrainFormat/HouseLayout quick --houselayoutcheck
 # #3145: a block of flats entered by one of its other stairwells, server and one client that streams its tiles
 src/Interiors/BuildingFootprint.Entrances net tools/estatedoornetcheck.sh
 tools/TerrainFormat/EstateRule net  tools/estatedoornetcheck.sh
+# #3267: every main door of a town on the leaves, server and one client that streams them
+src/Interiors/BuildingFootprint.Entrances net tools/maindoornetcheck.sh
+tools/TerrainFormat/EstateRule net  tools/maindoornetcheck.sh
 assets/custom_interiors/ quick --houselayoutcheck
 # #598: the generated world's shaped buildings: outline, doors, interiors that follow it
 src/Interiors/           quick  --shapedcheck --systems ui
