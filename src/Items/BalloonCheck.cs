@@ -29,6 +29,7 @@ public partial class BalloonCheck : ChatProbe
         try
         {
             if (OS.GetCmdlineUserArgs().Contains("lake")) await IntoShallows(Me!);
+            else if (OS.GetCmdlineUserArgs().Contains("held")) await HeldCloseUp(Me!);
             else await Run(Me!, Balloons.Instance!);
         }
         catch (Exception e) { Expect(false, $"threw: {e}"); }
@@ -155,6 +156,29 @@ public partial class BalloonCheck : ChatProbe
         await Until(() => !me.KnockedOut, 30);
         float after = await Fall(soft: true);
         Expect(after < 0.01f && !me.KnockedOut, $"the same fall after a balloon does not ({after:F0})");
+    }
+
+    /// <summary><c>--ballooncheck held</c> (windowed): close pictures of the packet in the hand, from three sides.</summary>
+    private async Task HeldCloseUp(FootPlayer me)
+    {
+        _items.Inventory.Put(0, new ItemStack(ItemId.SkyBalloon, 1));
+        _items.Inventory.Select(0);
+        await Seconds(1.5);
+        var mesh = me.GetNodeOrNull<HeldItemVisual>("HeldItem")?.GetChildren().OfType<MeshInstance3D>().FirstOrDefault(m => m.Visible && m.Mesh != null);
+        if (mesh == null || me.HeldItemId != (int)ItemId.SkyBalloon) { Expect(false, $"the balloon is not in the hand ({(ItemId)me.HeldItemId})"); return; }
+        var camera = new Camera3D { Fov = 40f, Near = 0.02f };
+        AddChild(camera);
+        var basis = me.GlobalTransform.Basis;
+        foreach (var (name, side) in new[] { ("held_side", -basis.X), ("held_front", -basis.Z), ("held_above", new Vector3(0, 1, 0) + basis.Z * 0.6f) })
+        {
+            camera.GlobalPosition = mesh.GlobalPosition + side.Normalized() * 0.42f + Vector3.Up * 0.08f;
+            camera.LookAt(mesh.GlobalPosition);
+            camera.Current = true;
+            await Seconds(0.3);
+            Shot(name);
+        }
+        camera.QueueFree();
+        Expect(true, "pictured");
     }
 
     private async Task Press(StringName action)

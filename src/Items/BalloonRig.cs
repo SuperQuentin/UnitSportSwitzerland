@@ -167,7 +167,6 @@ public partial class BalloonRig : Node3D
     {
         var fob = new Vector3(Airports.Rental.CarKeyMesh.Long, Airports.Rental.CarKeyMesh.High, Airports.Rental.CarKeyMesh.Thick);
         s.Box(Vector3.Zero, fob, Skin);
-        s.Box(new Vector3(0.014f, 0, -fob.Z / 2 - 0.0006f), new Vector3(0.012f, fob.Y, 0.0012f), Band);
         // away from the wrist is +x here (built, the mesh is turned half round): a turn of line, then the cartridge
         s.Box(new Vector3(fob.X / 2 + 0.006f, 0, 0), new Vector3(0.012f, 0.004f, 0.004f), Cord);
         s.Tube(new Vector3(fob.X / 2 + 0.012f, 0, 0), new Vector3(fob.X / 2 + 0.062f, 0, 0), 0.011f, new Color(0.62f, 0.65f, 0.68f), 8);

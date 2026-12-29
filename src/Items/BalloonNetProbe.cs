@@ -54,8 +54,16 @@ public partial class BalloonNetProbe : ChatProbe
 
         if (!await Heard("B", "beside", 30)) { Fail("B did not come"); return; }
         Expect(await Until(() => b.BalloonConsent == BalloonRules.ConsentNo && b.GlobalPosition.DistanceTo(Me!.GlobalPosition) < 3f, 15), "B beside me, refusing balloons");
-        balloons.Tie(Me!, _items, 0, id);   // past every client check: the server alone refuses
-        Expect(await Until(() => !balloons.Asking, 10) && balloons.LastAnswer == BalloonRefusal.NoConsent, $"refused by B's setting ({balloons.LastAnswer})");
+        // past every client check: the server alone refuses. B has only just moved beside me, and on a busy PC the
+        // server's picture of the two can be a moment behind mine: asked again while it says too far
+        for (int tries = 0; tries < 5; tries++)
+        {
+            balloons.Tie(Me!, _items, SlotOf(ItemId.SkyBalloon), id);
+            await Until(() => !balloons.Asking, 10);
+            if (balloons.LastAnswer != BalloonRefusal.TooFar) break;
+            await Seconds(2);
+        }
+        Expect(balloons.LastAnswer == BalloonRefusal.NoConsent, $"refused by B's setting ({balloons.LastAnswer})");
         Expect(CountOf(ItemId.SkyBalloon) == 1 && b.BalloonState == 0, "the balloon kept, B on the ground");
 
         Say("allow");
