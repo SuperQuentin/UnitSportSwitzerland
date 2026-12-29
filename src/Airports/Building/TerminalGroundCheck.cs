@@ -106,6 +106,7 @@ public static class TerminalGroundCheck
                         System.IO.Directory.CreateDirectory(into);
                         System.IO.File.WriteAllText(System.IO.Path.Combine(into, $"deck_{p.Key.Replace('/', '_')}.json"), "{\"street\":[" + string.Join(",", p.Input.Upper.Select(r => FormattableString.Invariant($"[{r.At.X:F2},{r.At.Y:F2},{r.Y:F2}]")))
                             + "],\n\"decks\":[" + string.Join(",\n", p.Input.UpperDecks.Select(r => "{\"outer\":" + N(r.Outer) + ",\"holes\":[" + string.Join(",", r.Holes.Select(h => N(h))) + "]}"))
+                            + "],\n\"wall\":[" + string.Join(",", p.Input.UpperWall.Select(r => FormattableString.Invariant($"[{r.At.X:F2},{r.At.Y:F2},{r.Y:F2}]")))
                             + "],\n\"streets\":[" + string.Join(",\n", site.Landside.Forecourts.Where(c => c.Decks.Count > 0).SelectMany(c => c.Upper).Select(l => FormattableString.Invariant($"{{\"half\":{l.Half:F2},\"line\":") + N(l.Line.Select(p.In)) + "}")) + "]}");
                     }
                 }
@@ -162,6 +163,7 @@ public static class TerminalGroundCheck
         }
         if (wrong.Length == 0 && Math.Abs(sill + d.Rise) > 0.1f) wrong = FormattableString.Invariant($"the plan has it {-d.Rise:F2} m to the sill");
         if (wrong.Length == 0 && most > 0.06f) wrong = "a step";
+        if (wrong.Length == 0 && d.Rise > 0.02f && TerminalDoor.Landing + d.Rise / TerminalDoor.Grade > far + 0.3) wrong = "its ramp ends in the street";
         GD.Print(FormattableString.Invariant($"[terminalground] {(wrong.Length == 0 ? "ok  " : "FAIL")} {p.Key} door to the upper street at {d.At.X:F0},{d.At.Y:F0} on level {d.Level}: the deck {sill:F2} m to the sill, {far:F0} m to the street, the steepest half metre {most:F2} m{(wrong.Length == 0 ? "" : ": " + wrong)}"));
         return wrong.Length == 0;
     }

@@ -450,6 +450,13 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         // (a street right before the wall is on the landing already)
         if (line.Min(q => p.Outline.EdgeDistance(q)) > 8) Assert.DoesNotContain(split.Doors, d => d.Upper);
 
+        // a street a little over the floor, on a deck that falls towards the wall (Geneva's, 5.0 m and 4.6 m): its height at the door counts
+        if (p.Input.Uphill != UphillSide.None) Assert.DoesNotContain(With(floor + 0.1f, end).Doors, d => d.Upper);
+        var falls = TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, floor + 0.1f))], UpperDecks = [Deck(end)],
+            UpperWall = [.. doors.Select(d => new TerminalRim(Out(d.At + d.Out * TerminalDoor.Landing), floor - under))] }, out _)!;
+        Assert.Contains(falls.Doors, d => d.Upper);
+        Assert.All(falls.Doors.Where(d => d.Upper), d => Assert.Equal(falls.Levels[1].Y - (floor - under), d.Rise, 0.011f));
+
         Assert.DoesNotContain(With(floor + 20, end).Doors, d => d.Upper);
         Assert.Equal(plan.Fingerprint(), With(floor - under).Fingerprint());
     }
@@ -487,6 +494,9 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(place.Input.Upper.Count >= kerb.Line.Count);
         Assert.Equal(kerb.Up + ForecourtShape.Over, place.Floor - site.Origin.H + place.Input.Upper[0].Y, 0.3);
         Assert.Equal(ForecourtShape.Over, TerminalPlace.DeckOver);
+        // right before the wall too, outside it and on the deck
+        Assert.NotEmpty(place.Input.UpperWall);
+        Assert.All(place.Input.UpperWall, r => Assert.True(!place.Outline.Contains(r.At) && place.Input.UpperDecks.Any(d => d.Contains(r.At)), $"{r.At}"));
         var deck = Assert.Single(place.Input.UpperDecks);
         Assert.False(deck.Contains(place.In(middle)), "a house in the deck is no way to a door");
         Assert.True(deck.Contains(place.In(new SitePoint(middle.X + 4, middle.Y))));

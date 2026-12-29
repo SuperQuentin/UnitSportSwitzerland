@@ -17,6 +17,8 @@ public static partial class TerminalPlanner
         private const float UpperLanding = TerminalDoor.Landing;
         /// <summary>The deck near the building may rise this far over its middle height and still be one floor's.</summary>
         private const float UpperUneven = 0.4f;
+        /// <summary>From the street to the wall it may fall or rise this far, metres: what is farther off is another level.</summary>
+        private const float UpperSlopes = 1.5f;
 
         /// <summary>
         /// The deck's height where it is a storey's: a floor whose height nobody mapped is level with the street before it. A street is never quite
@@ -27,6 +29,7 @@ public static partial class TerminalPlanner
             if (_in.Upper.Count < 2 || _in.UpperDecks.Count == 0) return null;
             float y = _in.Upper.Select(r => r.Y).Order().ElementAt(_in.Upper.Count / 2);
             if (y is < 3.5f or > 9) return null;
+            if (_in.UpperWall.Where(r => MathF.Abs(r.Y - y) <= UpperSlopes).ToList() is { Count: > 0 } near) return near.Max(r => r.Y);
             var walls = new Region(_in.Outline);
             return _in.Upper.Where(r => r.Y <= y + UpperUneven && walls.EdgeDistance(r.At) < UpperReach).Select(r => r.Y).DefaultIfEmpty(y).Max();
         }
@@ -51,7 +54,7 @@ public static partial class TerminalPlanner
                     {
                         var p = a + d * (n == 1 ? len / 2 : m + (len - 2 * m) * i / (n - 1));
                         if (Shut(p, o) || !Lies(p, o, d * (wide / 2)) || Before(p, o) is not { } deck) continue;
-                        float rise = _levels[z.Level].Y - deck.Y;
+                        float rise = _levels[z.Level].Y - AtWall(p, o, deck.Y);
                         // (level with it, the pavement itself is the way)
                         if (rise >= -UpperSill && (rise <= UpperSill || UpperLanding + rise / TerminalDoor.Grade <= deck.Far - StreetHalf)) found.Add((z.Id, p, o, wide, Math.Max(0, rise)));
                     }
@@ -72,6 +75,14 @@ public static partial class TerminalPlanner
                 put.Add(f.At);
                 _doors.Add(new TerminalDoor(DoorKind.Entrance, level, f.Zone, TerminalDoor.Outside, f.At, f.Out, f.Width, 2.6f, false, $"{TerminalDoor.UpperRef}{put.Count}") { Rise = MathF.Round(f.Rise, 2) });
                 KeepFree(f.Zone, f.At, -f.Out, f.Width, 5);
+            }
+
+            // how high the deck is where one steps out, which need not be the street's height
+            float AtWall(Vector2 p, Vector2 way, float street)
+            {
+                var at = _frame.Out(_mirror ? Flip(p + way * UpperLanding) : p + way * UpperLanding);
+                var near = _in.UpperWall.Count == 0 ? default : _in.UpperWall.MinBy(r => r.At.DistanceSquaredTo(at));
+                return near.At.DistanceTo(at) < 4 && _in.UpperWall.Count > 0 ? near.Y : street;
             }
 
             bool Lies(Vector2 p, Vector2 way, Vector2 half)
