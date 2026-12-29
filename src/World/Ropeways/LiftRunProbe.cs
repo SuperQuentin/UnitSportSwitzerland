@@ -135,9 +135,12 @@ public partial class LiftRunProbe : Core.ChatProbe
     {
         string dir = ProjectSettings.GlobalizePath("res://test_output/liftrun_shots");
         System.IO.Directory.CreateDirectory(dir);
+        // kept: with its camera off no player is found by the camera
+        var me = Me!;
+        var own = GetViewport().GetCamera3D();
         var plan = LiftStationPlan.Of(_line!, false);
-        var frame = plan.Frame(Me!.Origin!, Me.Terrain);
-        var ground = frame.Terrain(Me.Terrain!);
+        var frame = plan.Frame(me.Origin!, me.Terrain);
+        var ground = frame.Terrain(me.Terrain!);
         var walks = plan.Walks(ground);
         var camera = new Camera3D { Fov = 60, Near = 0.1f, Far = 5000 };
         AddChild(camera);
@@ -153,9 +156,9 @@ public partial class LiftRunProbe : Core.ChatProbe
             var board = plan.Boards[i];
             await Look($"board{i}", board, board.Moved(board.FaceRight * 6 + board.FaceUp * 2, board.FaceUp * 6 - board.FaceRight * 2), 1.7f, 2.2f);
         }
-        camera.ClearCurrent();
+        own?.MakeCurrent();
         camera.QueueFree();
-        Expect(Me!.TryInteract(), "E in the control cabin is the cabin's");
+        Expect(me.TryInteract(), "E in the control cabin is the cabin's");
         var panel = LiftPanel.Of(RopewayService.Instance!);
         Expect(panel.IsOpen, "the panel opened");
         await Seconds(1);

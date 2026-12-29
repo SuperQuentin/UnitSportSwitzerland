@@ -5,7 +5,7 @@
 cd "$(dirname "$0")/.."
 LOG=test_output/liftrunshots.log
 mkdir -p test_output
-bash tools/probe.sh --resolution 1600x900 -- --world fixture --chunks fixture:fun --systems lifts,physics,ui \
+bash tools/probe.sh --resolution 1600x900 -- --world fixture --chunks fixture:fun --systems lifts,physics,ui,sky --render-scale 1 \
   --traffic 0 --date 2027-07-15 --time 11 --liftrun P > "$LOG" 2>&1
 grep "\[liftrun" "$LOG"
 grep -q "RESULT: ok" "$LOG"
