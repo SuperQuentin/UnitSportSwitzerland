@@ -1120,6 +1120,9 @@ _guard_auto_lock_take() {
 # floor (186 times by 10:45 on Dec 28 2026). `<slot>.need` holds "pid started asked MB let-in"; it counts for GUARD_GROW_S
 # from when the job asked, then from when it was let in: later its use shows in the free RAM, or it never needs it. Only
 # who asked earlier counts, so no two wait for each other, and a job's own parent never does.
+# The game's build goes first (#3420): its one slot stood idle more than half of its time, 22 builds behind it, since who had
+# waited for RAM longer took what the build before it had just given back. It counts for whoever asked in the last
+# GUARD_GROW_S (then for them as before, so they are held up 5 min at most), and counts itself only those let in.
 GUARD_GROW_S=${GUARD_GROW_S:-300}
 _guard_promise() { # <slot dir> <pid started> <asked> <MB> <let in: a time, or 0>
   printf '%s %s %s %s\n' "$2" "$3" "$4" "$5" > "$1.need" 2>/dev/null
@@ -1136,7 +1139,9 @@ _guard_growth_into() { # <my slot dir> <when I asked> [a lock base to leave out]
     [ -n "${in:-}" ] || continue
     _guard_now_into
     [ $(( _guard_now - (in > asked ? in : asked) )) -lt "$GUARD_GROW_S" ] || continue
-    [ "$asked" -lt "$2" ] || { [ "$asked" = "$2" ] && [[ $dir < $1 ]]; } || continue
+    if [ "$1" = "$b" ]; then [ "$in" -gt 0 ] || continue
+    elif [ "$dir" = "$b" ] && [ $(( _guard_now - $2 )) -lt "$GUARD_GROW_S" ]; then :
+    else [ "$asked" -lt "$2" ] || { [ "$asked" = "$2" ] && [[ $dir < $1 ]]; } || continue; fi
     cur=; { read -r cur < "$dir/pid"; } 2>/dev/null
     [ "$cur" = "$pid" ] && kill -0 "$pid" 2>/dev/null || continue
     _guard_fields_into "$dir/info"; [ "$_guard_f_started" = "$started" ] || continue
