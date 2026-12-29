@@ -6,7 +6,7 @@
 # each part how long it took, what the signs promised and the frame times (true ones only with SHOTS: a window). No terrain data needed at
 # the test airport. Output in test_output/airportjourney_there.log and _back.log.
 #   GODOT=<exe> [TIME=13.25] [SHOTS=<dir>: a window, a picture of each part] [LEG=there|back|road: from the road signs to the door alone]
-#   [WHERE="--frame earth --leaves <dir> --at <lat>,<lon>": a real airport, with SYSTEMS=terrain,airports,...] tools/airportjourney.sh
+#   [LOOKAT=<lat>,<lon>, with SHOTS: a picture of that place as the car comes to it] [TRAFFIC=<cars>, with traffic in SYSTEMS: what is before the car is said whenever it makes no way] [WHERE="--frame earth --leaves <dir> --at <lat>,<lon>": a real airport, with SYSTEMS=terrain,airports,...] tools/airportjourney.sh
 . "$(dirname "$0")/lib/twoclient.sh" airportjourney
 WORLD=(--world fixture --chunks fixture:airport)
 # shellcheck disable=SC2206
@@ -22,7 +22,7 @@ for L in $LEGS; do
   [ "$L" = road ] && WAY=(--journeyroad)
   # (adventure: the travel curtain, for the button)
   tc_godot "${LIMIT:-2400}" "$LOG" "${HOW[@]}" --path . -- "${WORLD[@]}" ${PICS[@]+"${PICS[@]}"} \
-    --systems "${SYSTEMS:-airports,dormant,physics,network,interiors,sky,ui,adventure}" --traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-13.25}" --airportjourney ${WAY[@]+"${WAY[@]}"}
+    --systems "${SYSTEMS:-airports,dormant,physics,network,interiors,sky,ui,adventure}" --traffic "${TRAFFIC:-0}" --airtraffic 1 --date 2027-07-15 --time "${TIME:-13.25}" --airportjourney ${WAY[@]+"${WAY[@]}"} ${LOOKAT:+--journeylook "$LOOKAT"}
   grep -ah "\[airportjourney" "$LOG" | tail -110
 done
 tc_ok ${#LOGS[@]} "${LOGS[@]}" && { echo "[airportjourney] RESULT: ok"; exit 0; }
