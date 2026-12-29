@@ -89,8 +89,8 @@
     - `aerialway:occupancy` gives the seats (a chair as wide as them);
     - the name goes in the prompts (`RopewayService.Called`).
     - Western Valais: 552 aerialways, 216 with a duration.
-    - A map without the file (it comes with the slopes, `--layers pistes`): the main story's four lifts at Betten and
-      Bettmeralp are built in (`KnownLifts`, #2659), and are added when the map's own file lacks them.
+    - The whole of Switzerland's is **built in** (`KnownLifts`, `src/World/Ropeways/ropeways.json.gz`, #3383): the map's own file
+      (`--layers pistes`) only adds lifts it lacks (abroad, a fixture's). How it is made: `tools/aerial-ropeways`.
   - **Cable cars**: `RopewayMotion.Carrier` gives two cabins on their own tracks (the second one
     `Side` m to the left), mirrored: one goes up while the other comes down, with a `Dwell` of 25 s at
     each station. `Next` and `UntilDeparture` count to a cabin leaving the bottom.
@@ -103,9 +103,36 @@
     reached. A remote copy is moved there after interpolation (`PlaceRemoteOnLift`).
   - **Seated**: on a chair `UpdateLiftSeat` draws a seated `SkinnedFigure`, skis on its feet when on skis, at
     its own seat on the bench (`LiftSeat`), and hides the walking figure. In a cabin the figure is hidden.
-  - **Stations**: `RopewayMeshBuilder.Station`, an open shed at each end (posts outside both tracks,
-    a roof, the bull-wheel housing), placed again on an origin shift. No collision. Where
-    swissBUILDINGS3D has the real station (Médran) the shed sits inside it.
+- **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
+  its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
+  - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`
+    puts it in the world. Whatever stands or happens at a station takes its place from there.
+  - **On a slope** (`LiftWalk`, `plan.Walks(ground)`): only the boarding and unloading part is level. The queue and the ways out lie on the
+    ground where it is within 0.3 m, else go down a deck of at most 12 % (an exit on skis 20 %), then steps. A deck is walled down into the
+    ground metre by metre, with a railing over a drop of more than 0.5 m; over 8 m there is no way at all, only the railing. A drag lift stands on the
+    snow as it lies (`plan.Graded`). **What stands in a queue or on a way takes its height from `plan.Height(walks, spot, frame.Terrain(ground))`**,
+    never from the platform's.
+  - **Where the queue goes** (`RopewayLine.Turn`, `Long`, `Served`) is the data's: beside a neighbour's walls or a steep place it leaves to the
+    side (`tools/aerial-ropeways`).
+  - **Parts, then mesh**: `LiftStationParts` and `LiftPylon` give lists of `LiftPart` (pure, `LiftPartsTests`: nothing stands where a
+    carrier passes); `LiftMesh` makes the mesh and the bodies. Every vertex carries its `LiftSurface` in CUSTOM0.x and UVs in metres,
+    for the Realistic styles; material roles `Ropeway` and `RopewayCable`.
+    U runs along the grain on timber, cladding, belts, grating and worn steel, and every face starts at its own corner. The drive's cover is a
+    `LiftShape.Hood` above and below its band: edges rounded by 24 cm in 3 steps, panels of about 2.4 m with a joint, panes 4 cm in.
+    Glass is a mesh of its own: see-through (`StyleKit.Glass`) to 260 m, opaque further off.
+  - **Photos the open station follows** (Wikimedia Commons, looked at only): "00 0497 Bergbahnen Engelberg-Trübsee-Titlis -
+    Gletscher-Sessellift Ice Flyer" (the cover from the side, winter), "Pontresina-Chairlift Languard-Talstation-03" (under it: wheel,
+    pipes, columns), "Chairlift Savognin, valley station" and "mountain station" (a closed hall with a ribbed gable, for R6),
+    "Desembragablede6" (the glazed end over the wheel, one pillar, winter), "Gondelbahn Kulm Arosa Talstation" (inside: the tyres
+    round the turn, the rail and its brackets), "Laritg, valley station" (a drag lift: lattice frame, wood hut), "Luftseilbahn
+    Seebodenalp (1)" (a cable car's platform: concrete edge, railings, open side).
+  - **Cables** (`ropeway_cable.gdshader`): strips turned to the eye, never thinner than 1.3 px, paler instead.
+  - **Far**: the tiles' baked cable and pylons (`RoadMeshBuilder.AppendCableway`, road style 14) are discarded nearer than the global
+    `world_lifts_near`, which `LiftWorks` sets; 0 (no lifts in this world) always draws them. The Mobile renderer's shaders
+    discard nothing: there both are drawn.
+  - **The data's own building** at an open station goes as its leaf is read (`LiftLeaves`), if no longer than 34 m: a restaurant the
+    lift is built onto stays.
+  - A ropeway for goods (`RopewayLine.Goods`: a rope tow OSM does not know) has cables and pylons, no carriers and no stations.
 - **Checks**: `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
   once, up 51 m in 104 s, set down on skis, RESULT ok. On the chairlift
   (`--at 2584724,1105182`, 1390 m, about 5 min) the ride and camera are shown by `--midshot`.

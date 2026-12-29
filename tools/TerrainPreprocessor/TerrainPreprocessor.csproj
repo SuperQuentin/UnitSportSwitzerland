@@ -22,4 +22,9 @@
     <ProjectReference Include="..\RoadGen\RoadGen.csproj" />
   </ItemGroup>
 
+  <!-- the lifts' stations as the game lays them out: where a queue has room is asked of the plan itself (#3383, RopewayStage) -->
+  <ItemGroup>
+    <Compile Include="..\..\src\World\Ropeways\Ropeway.cs;..\..\src\World\Ropeways\RopewayMotion.cs;..\..\src\World\Ropeways\LiftProfile.cs;..\..\src\World\Ropeways\LiftRun.cs;..\..\src\World\Ropeways\LiftStationPlan.cs;..\..\src\World\Ropeways\LiftWalk.cs" LinkBase="Ropeways" />
+  </ItemGroup>
+
 </Project>

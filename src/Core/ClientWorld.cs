@@ -581,6 +581,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
         {
             var lifts = World.Ropeways.RopewayService.Create(this, () => TileFiles, Ground!);
             AddChild(new World.Ropeways.RopewayLayer(lifts, Ground!));
+            // what they stand on (#3383): stations, pylons, cables, solid for this player and the bots this copy runs
+            AddChild(new World.Ropeways.LiftWorks(lifts, Ground!, eyes =>
+            {
+                if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition);
+                if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
+                if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
+            }, solidOnly: false));
             AddChild(new World.Ropeways.LiftBoardingLayer(lifts, Ground!));   // gates, carpets, safety bars (#3383)
             AddChild(new World.Snow.SlopeHud(() => LocalPlayer, Ground!));
         }
