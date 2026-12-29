@@ -1122,9 +1122,11 @@ public static partial class OsmRoads
         // (and at every carriageway node: where the lane carried on along one meets its junction)
         foreach (long id in sides.Keys) namesAt.TryAdd(id, new());
         var innerSet = inner.ToHashSet(ReferenceEqualityComparer.Instance);
-        // (the carriageways with their own nodes: a merged road crossing has its nodes made one in step 2b)
+        // (the carriageways with their own nodes: a merged road crossing has its nodes made one in step 2b; and a cross street's piece
+        // across the median, an inner way too but named and no turn link: Pine Valley Blvd at Southdale Rd, London, #3333)
         foreach (var q in region.Roads.Concat(removed).Distinct())
-            if (!innerSet.Contains(q) && q.Cls <= RoadClass.Lane && q.Tags.GetValueOrDefault("highway") is not ("service" or "track"))
+            if ((!innerSet.Contains(q) || q.Tags.GetValueOrDefault("name") is { Length: > 0 } && q.Tags.GetValueOrDefault("highway")?.EndsWith("_link") != true)
+                && q.Cls <= RoadClass.Lane && q.Tags.GetValueOrDefault("highway") is not ("service" or "track"))
                 foreach (long id in q.Refs)
                     if (namesAt.TryGetValue(id, out var set)) set.Add(BaseName(q.OwnTags?.GetValueOrDefault("name") ?? q.Tags.GetValueOrDefault("name") ?? ""));
         foreach (var p in inner)
