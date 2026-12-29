@@ -13,7 +13,7 @@ LOG=$OUT/${LOGNAME_:-$NAME}.log
 for d in ${NEED[@]+"${NEED[@]}"}; do
   if [ ! -d "$d" ]; then echo "[$NAME] no $d on this machine: skipped"; echo "[$NAME] RESULT: ok (skipped: no data)"; exit 0; fi
 done
-[ -n "${GUARD_LOCK_HELD:-}" ] || { guard_lock 1800 $((TIMEOUT_S + 120)) || exit 1; trap guard_unlock EXIT; }
+[ -n "${GUARD_LOCK_HELD:-}" ] || { guard_lock "" $((TIMEOUT_S + 120)) || exit 1; trap guard_unlock EXIT; }
 guard_wait_ram 4 1800 || { echo "[$NAME] RESULT: FAILED (not enough RAM)"; exit 1; }
 guard_test_userdata "$OUT/userdata_$NAME"   # its own user:// (#1378): not the player's, no focus, no sound
 HEAD=--headless; [ -n "${WINDOWED:-}" ] && HEAD=
