@@ -778,22 +778,21 @@ public static partial class TerminalPlanner
         private void WallSeats(TerminalZone z, HallGrid g)
         {
             const float w = 2.4f, d = 0.7f, every = 40;
-            var there = new List<Vector2>();
-            int most = Math.Clamp((int)(z.Area / 600), 0, 5);
-            for (int tries = 0; tries < 2 * most && there.Count < most; tries++)
+            var looked = new List<Vector2>();
+            int put = 0, most = Math.Clamp((int)(z.Area / 600), 0, 5);
+            // a wall of the hall or of a room in it: what else is solid there stands in the middle itself
+            bool Wall(Vector2 p) => !z.Holds(p) || _zones.Exists(o => !o.IsHall && !o.Patch && o.Level == z.Level && o.Holds(p));
+            for (int tries = 0; tries < 2 * most && put < most; tries++)
             {
-                if (g.Place(w, 1, null, 0, 0, [.. there.Select(g.Frame.In)], least: every) is not { } at) return;
-                // the places by a wall are the best ones: once there is none left, there are no more seats
+                if (g.Place(w, 1, null, 0, 0, [.. looked.Select(g.Frame.In)], least: every) is not { } at) return;
+                looked.Add(at.Origin);
                 bool wall = true;
                 foreach (float x in new[] { -w / 2 + 0.2f, 0, w / 2 - 0.2f })
-                {
-                    var behind = g.Frame.In(at.Out(new Vector2(x, -0.75f)));
-                    wall &= !g.Open(new Rect(behind.X - 0.05f, behind.Y - 0.05f, behind.X + 0.05f, behind.Y + 0.05f));
-                }
-                if (!wall) return;
+                    wall &= Wall(at.Out(new Vector2(x, -0.75f))) || Wall(at.Out(new Vector2(x, -1)));
+                if (!wall) continue;
                 Anchor(AnchorKind.Seat, z.Id, at.Out(new Vector2(0, -0.5f + d / 2 + 0.05f)), at.Yaw, w, d, solid: true);
                 g.Mark(new Rect(-w / 2 - 0.6f, -0.5f, w / 2 + 0.6f, 1.6f), at, solid: false);
-                there.Add(at.Origin);
+                put++;
             }
         }
 

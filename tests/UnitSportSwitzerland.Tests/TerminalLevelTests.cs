@@ -278,14 +278,14 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
             {
                 var seats = plan.Of(AnchorKind.Seat).Where(a => a.Zone == z.Id).ToList();
                 output.WriteLine($"{id} zone {z.Id}: {z.Area:0} m2, {seats.Count} rows of seats");
+                Assert.True(seats.Count > 0 || z.Area < 1200, $"{id}: {z.Area:0} m2 of corridor without a seat");
                 Assert.True(seats.Count <= 5, $"{id}: {seats.Count} rows of seats in a corridor");
                 foreach (var a in seats)
                 {
                     Assert.True(a.D < 1, $"{id}: a double row of seats in a corridor");
-                    // a wall, a room or the side of the stairs
-                    var behind = a.Frame.Out(new Vector2(0, -a.D / 2 - 0.5f));
-                    bool stairs = plan.Links.Exists(l => (l.LowerZone == z.Id || l.UpperZone == z.Id) && l.Frame.In(behind) is var q && Math.Abs(q.X) <= l.Width / 2 + 0.6f && q.Y > -0.6f && q.Y < l.Run + 0.6f);
-                    Assert.True(stairs || !z.Holds(behind) || plan.ZoneAt(z.Level, behind) != z.Id, $"{id}: seats in the middle of a corridor at {a.At}");
+                    // a wall or a room, close behind
+                    bool Wall(float back) => a.Frame.Out(new Vector2(0, -a.D / 2 - back)) is var q && (!z.Holds(q) || plan.ZoneAt(z.Level, q) != z.Id);
+                    Assert.True(Wall(0.3f) || Wall(0.6f), $"{id}: seats in the middle of a corridor at {a.At}");
                 }
             }
         }
