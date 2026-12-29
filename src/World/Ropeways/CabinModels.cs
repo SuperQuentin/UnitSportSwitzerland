@@ -12,8 +12,9 @@ namespace UnitSport.World.Ropeways;
 /// </summary>
 public partial class CabinModel : Node3D
 {
+    // steel, floor and seat are colours vehicle_real.gdshaderinc knows as metal and cloth; what it does not know is lacquer
     private static readonly Color Paint = new(0.78f, 0.12f, 0.10f), Frame = new(0.17f, 0.18f, 0.2f), Roof = new(0.85f, 0.85f, 0.83f),
-        Steel = new(0.7f, 0.72f, 0.74f), Floor = new(0.4f, 0.42f, 0.44f), Seat = new(0.2f, 0.24f, 0.3f), Lining = new(0.86f, 0.88f, 0.89f),
+        Steel = new(0.72f, 0.72f, 0.74f), Floor = new(0.42f, 0.43f, 0.45f), Seat = new(0.2f, 0.22f, 0.3f), Lining = new(0.86f, 0.88f, 0.89f),
         Pole = new(0.95f, 0.72f, 0.1f), Pane = new(0.32f, 0.45f, 0.52f, 0.34f);
     /// <summary>Where the windows begin, over the floor, m.</summary>
     private const float Waist = 0.86f;
@@ -28,7 +29,7 @@ public partial class CabinModel : Node3D
     public static CabinModel Create(CabinShape shape)
     {
         if (!Made.TryGetValue(shape, out var made)) Made[shape] = made = (Shell(shape), Leaf(shape));
-        _body ??= HumanMeshBuilder.Material();
+        _body ??= HumanMeshBuilder.VehicleMaterial();
         _glass ??= CarRig.GlassMaterial();
         var c = new CabinModel { Name = "Cabin", _shape = shape };
         c.SetProcess(false);

@@ -34,9 +34,9 @@ public readonly record struct CabinShape(float HalfWidth, float HalfLength, floa
             int side = i == 1 != line.Island ? -1 : 1;
             return line.Small ? new(1.0f, 1.3f, 2.2f, 0.45f, side, 0, line.Hang) : new(2.0f, 2.1f, 2.4f, 0.75f, side, 0, line.Hang);
         }
-        float half = Math.Clamp(0.55f + 0.05f * line.Seats, 0.75f, 1.3f);
+        float half = line.GondolaHalfLength;
         // knees and a walker between the two benches
-        return new(0.95f, half, 2.08f, 0.42f, 1, Math.Min(0.42f, half - Wall - 0.42f), line.Hang);
+        return new(RopewayLine.GondolaHalfWidth, half, 2.08f, 0.42f, 1, Math.Min(0.42f, half - Wall - 0.42f), line.Hang);
     }
 
     /// <summary>What a walker meets at it and in it. Door 0 is its one door, with a sill over the gap to the platform while open.</summary>
@@ -63,16 +63,6 @@ public readonly record struct CabinShape(float HalfWidth, float HalfLength, floa
             Box(-inX, inX, 0, BenchHeight, inZ - Bench, inZ);
         }
         return new VehicleDeck(0, boxes.ToArray(), new Aabb(new Vector3(-w, -0.1f, -l), new Vector3(2 * w, h + 0.1f, 2 * l)), Poles());
-    }
-
-    /// <summary>
-    /// How far behind one another two of these follow without touching, along a rail that turns with this radius, m: on the
-    /// turn their inner corners come together first. With the racks on their ends and a gap.
-    /// </summary>
-    public float Room(float radius)
-    {
-        float half = HalfLength + 0.15f;
-        return MathF.Max(2 * half, 2 * radius * MathF.Atan(half / MathF.Max(0.1f, radius - HalfWidth)));
     }
 
     /// <summary>What a standing passenger holds, on the floor plan (x, z).</summary>
