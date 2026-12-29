@@ -27,7 +27,7 @@ public sealed partial class FleetMeshBuilder
     private int CowlSides => _far ? Sides : 2 * Sides;
 
     private static readonly Color Strut = new(0.72f, 0.73f, 0.75f), Tyre = new(0.13f, 0.13f, 0.135f), Hub = new(0.62f, 0.63f, 0.65f), WingPaint = new(0.70f, 0.72f, 0.74f),
-        Duct = new(0.17f, 0.175f, 0.19f), Exhaust = new(0.44f, 0.41f, 0.38f), Steel = new(0.86f, 0.87f, 0.89f);
+        Duct = new(0.17f, 0.175f, 0.19f), Lining = new(0.45f, 0.45f, 0.46f), Exhaust = new(0.44f, 0.41f, 0.38f), Steel = new(0.86f, 0.87f, 0.89f);
 
     // ---- the paint --------------------------------------------------------------------------------------
 
@@ -622,7 +622,7 @@ public sealed partial class FleetMeshBuilder
             }
         }
         // the duct, the fan's back wall
-        m.Lathe(at, back, [(FanBack * l + 0.05f * l, 0.88f * r), (FanBack * l, 0.885f * r), (0.12f * l, 0.87f * r), (0.05f * l, 0.855f * r)], CowlSides, Duct * 0.45f, Airframe.Dark, flat: duct);
+        m.Lathe(at, back, [(FanBack * l + 0.05f * l, 0.88f * r), (FanBack * l, 0.885f * r), (0.12f * l, 0.87f * r), (0.05f * l, 0.855f * r)], CowlSides, Lining, Airframe.Lining, l, duct);
         m.Disc(at + back * ((FanBack + 0.04f) * l), Vector3.Back, 0.9f * r, _far ? 14 : 24, Dark, Airframe.Dark);
         // the cold air's nozzle, the hot part in it, its plug
         m.Lathe(at, back, [(0.80f * l, 0.775f * r), (0.795f * l, 0.755f * r), (0.72f * l, 0.79f * r)], CowlSides, Duct, Airframe.Metal);

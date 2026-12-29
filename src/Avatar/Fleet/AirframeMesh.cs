@@ -20,6 +20,8 @@ internal enum Airframe : byte
     /// <summary>Fan blades; the spinner with its painted curl (UV: share of its length, turn).</summary>
     Blade, Spinner,
     Glass,
+    /// <summary>The grey lining of an engine's intake, darker towards the fan. UV: share of the engine's length, turn.</summary>
+    Lining,
 }
 
 /// <summary>

@@ -241,6 +241,12 @@ void fragment() {
         float white = inside(curl - 0.075, max(fwidth(UV.x) * 0.85, 0.01)) * smoothstep(0.12, 0.2, UV.x) * smoothstep(0.92, 0.84, UV.x);
         ALBEDO = mix(paint, vec3(0.75), white);
         ROUGHNESS = 0.45;
+    } else if (v_kind == 11) {
+        // an intake's lining: less of the sky reaches it towards the fan
+        ROUGHNESS = 0.7;
+        SPECULAR = 0.3;
+        AO = mix(1.0, 0.4, smoothstep(0.04, 0.22, UV.x));
+        AO_LIGHT_AFFECT = 0.3;
     } else {
         ALBEDO = vec3(0.012, 0.014, 0.018);
         ROUGHNESS = 0.05;
