@@ -558,7 +558,7 @@ public static partial class HumanMeshBuilder
         // from the top of the trunk into the head, so a skinned one (#1202) bends with both
         using (s.Resting(HeadRest(r) with { Part = PartNeck }))
         using (FurOf(s, look, TagTrunk))
-            s.Tube(r.Neck - torso.Up(4f) * 0.03f, fit.Head.NeckTop, shape.Neck, look.Skin, 8);
+            s.Tube(r.Neck - torso.Up(4f) * 0.03f, fit.Head.NeckTop, shape.Neck - 0.003f, look.Skin, 8);
         using (FurOf(s, look, FursuitRegion.Head))
             fit.Head.Draw(s, look.Skin);
         if (cover != HairCover.Head)
@@ -1770,7 +1770,7 @@ public static partial class HumanMeshBuilder
         /// A long one (past the chin) draws back behind the ears and hangs as a curtain down the back, between the
         /// shoulders, to a level hem.
         /// </summary>
-        private void Fall(MeshScratch s, Color colour, float end, float flare, float gapAngle = 1.05f)
+        private void Fall(MeshScratch s, Color colour, float end, float flare, bool hat, float gapAngle = 1.05f)
         {
             const int columns = 9;
             float dome = 0.018f * _dome;   // the aliens' head is wider
@@ -1790,7 +1790,7 @@ public static partial class HumanMeshBuilder
                     float proud = face == 0 ? 0f : -0.011f;   // the sheet's inner face, under the outer
                     Span<Vector3> at = face == 0 ? outer : inner;
                     at[0] = Point(0.200f, a, 0.009f + proud * 0.5f);
-                    at[1] = Point(0.130f, a, 0.024f + proud);
+                    at[1] = Point(0.130f, a, (hat ? 0.013f : 0.024f) + proud);
                     if (!curtain)
                     {
                         float low = Mathf.Max(end * 0.5f + 0.04f, -0.015f);
@@ -1803,7 +1803,7 @@ public static partial class HumanMeshBuilder
                     at[3] = Around(0.025f, a, 0.114f + dome + proud, -0.052f + proud);
                     at[4] = Drape(-0.045f, t, 0.104f + dome, face, 0.7f, a);
                     at[5] = Drape(-0.105f, t, 0.104f + dome, face, 1f, a);
-                    at[6] = Drape(end, t, 0.114f + dome, face, 1f, a);
+                    at[6] = Drape(end, t, 0.106f + dome, face, 1f, a);
                 }
                 var ring = pool.Ring(2 * rows);
                 for (int j = 0; j < rows; j++) { ring[j] = outer[j]; ring[2 * rows - 1 - j] = inner[j]; }
@@ -1916,7 +1916,7 @@ public static partial class HumanMeshBuilder
                     bool longHair = style == HairStyle.Long;
                     Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Locks);
-                    Fall(s, colour, longHair ? -0.20f : 0.005f, longHair ? 0.125f : 0.108f);
+                    Fall(s, colour, longHair ? -0.20f : 0.005f, longHair ? 0.125f : 0.108f, hat);
                     SideLock(s, colour, 24f, longHair ? -0.045f : 0.02f, 0.04f, 0.032f);
                     SideLock(s, colour, 156f, longHair ? -0.045f : 0.02f, 0.04f, 0.032f);
                     break;
@@ -1980,7 +1980,7 @@ public static partial class HumanMeshBuilder
                 case HairStyle.BluntBangs:
                     Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Blunt);
-                    Fall(s, colour, -0.22f, 0.118f);
+                    Fall(s, colour, -0.22f, 0.118f, hat);
                     // the straight side locks of a hime cut, cut at the jaw
                     foreach (float a in stackalloc[] { 22f, 158f })
                         SideLock(s, colour, a, 0.0f, 0.028f, 0.034f);
@@ -1989,7 +1989,7 @@ public static partial class HumanMeshBuilder
                 case HairStyle.SideSwept:
                     Cap(s, colour, cover: cover);
                     Bangs(s, colour, Fringe.Swept);
-                    Fall(s, colour, 0.0f, 0.110f);
+                    Fall(s, colour, 0.0f, 0.110f, hat);
                     break;
 
                 case HairStyle.Twintails:

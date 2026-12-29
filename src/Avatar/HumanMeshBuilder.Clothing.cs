@@ -370,7 +370,7 @@ public static partial class HumanMeshBuilder
 
             case GarmentShape.Polo:
                 // collar round the neck, the button placket, the small emblem on the chest
-                if (drawn) t.Band(s, 3.8f, 4f, c.C, 0.008f);
+                if (drawn) t.Band(s, 3.8f, 3.98f, c.C, 0.0095f);
                 if (!drawn)
                 {
                     // a real one is two layers of the shirt's own cloth and two small buttons: nothing on it stands out
@@ -438,7 +438,7 @@ public static partial class HumanMeshBuilder
                 // the hood lying behind the neck, the pocket, the drawstrings
                 var (side, up, fwd) = t.Frame(3.9f);
                 var basis = new Basis(side, up, fwd);
-                if (drawn) s.Box(t.At(4f) - fwd * (fit.Shape.Neck + 0.05f) + up * 0.005f, new Vector3(0.20f, 0.12f, 0.09f), Shade(c.A, 0.9f), basis);
+                if (drawn) s.Box(t.At(4f) - fwd * (fit.Shape.Neck + 0.05f) + up * 0.005f, new Vector3(0.18f, 0.12f, 0.09f), Shade(c.A, 0.9f), basis);
                 s.Box(t.Front(2.22f, drawn ? 0.004f : 0.001f), new Vector3(Mathf.Min(0.18f, FrontWidth(fit, 2.22f) * 1.1f), 0.08f, drawn ? 0.014f : 0.006f), Shade(c.A, drawn ? 0.85f : 0.95f), TrunkBasis(fit, 2.22f));
                 if (drawn) foreach (float x in stackalloc[] { -0.03f, 0.03f })
                     s.Box(t.Front(3.55f, 0.010f) + side * x - up * 0.045f, new Vector3(0.008f, 0.08f, 0.008f), c.B, basis);
@@ -488,7 +488,7 @@ public static partial class HumanMeshBuilder
                 // the army's field jacket (#716): a stand collar, the zip down the front, a flapped pocket
                 // on each breast, a band at the hem
                 var (side, _, _) = t.Frame(3.15f);
-                if (drawn) t.Band(s, 3.80f, 4f, c.B, 0.008f);
+                if (drawn) t.Band(s, 3.80f, 3.98f, c.B, 0.0095f);
                 t.Band(s, 1.55f, 1.66f, c.B, 0.006f);
                 s.Box(t.Front(2.75f, 0.006f), new Vector3(0.012f, 0.42f, 0.008f), c.C, TrunkBasis(fit, 2.75f));
                 foreach (float x in stackalloc[] { -0.068f, 0.068f })
@@ -541,7 +541,7 @@ public static partial class HumanMeshBuilder
 
             case GarmentShape.Dress:
                 // a white collar, a bow at the chest
-                if (drawn) t.Band(s, 3.8f, 4f, c.B, 0.008f);
+                if (drawn) t.Band(s, 3.8f, 3.98f, c.B, 0.0095f);
                 AppendBow(s, t.Front(3.25f, 0.012f), FrameAt(fit, 3.25f), 0.7f, c.C, c.C);
                 break;
 

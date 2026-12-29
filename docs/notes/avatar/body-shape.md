@@ -63,4 +63,11 @@
   Check with `--avatars 2 <png> --hats --close` (every hat, then the helmet, heads only).
 - **Clearances** (`--zfightcheck`, 8 mm): a layer that ends inside another starts deeper (bandana and
   bell collar reach into the trunk), one that lies on a facet sits more than 8 mm proud of it (the
-  fingerless glove band).
+  fingerless glove band). The
+  neck tube is 3 mm under `Neck`, 8 mm clear of the trunk's neck ring. A collar band ends at spine
+  3.98, under the trunk's top cap (at 4 the two caps share a plane), and stands 9.5 mm proud. The long curtain must clear what is
+  behind the neck and down the back: under a hat its row at the back of the skull tucks inside the
+  band, its hem is no wider than `0.106` half (or it lies along the trunk's sides when a rider leans),
+  and the hoodie's hood is 0.18 wide (0.20 lay in the plane of the curtain's edges). The thinned
+  traffic riders' values (`Cyclist - N mid/far`) swing several-fold with a 2 % change of the weld
+  cell, on `main` too: judge a geometry change on the unthinned entries.
