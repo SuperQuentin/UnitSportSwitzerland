@@ -249,9 +249,13 @@ of 24 frames, the median of the differences). A mean over a whole view does not 
   `LeafStore.Get`'s: Geneva's forecourt looked 4 m in the air on that, and lies on the ground (#3084). One edge of it does stand up to
   1.3 m over its bank: the lane below, with its sidewalk, ends 2-3 m from it, and the road blend takes the mean of both (#3085). Holding
   the ground up beside the street in `KerbGround` changed nothing there: the blend comes after it.
-- **No road lifts the ground under a floor** (`CubeLeafContent.Floored`): a footbridge raised it to the ceiling of Terminal 1's hall.
+- **No road lifts the ground under a floor** (`CubeLeafContent.Floored`): a footbridge raised it to the ceiling of Terminal 1's hall. Nor does
+  the town paving's grade (`LeafPaving`, #3365): it takes a floored point as a building's, a neighbouring leaf's too. It had filled
+  the ground up to 5.87 m over the floor in 10 of 17 terminals.
+- **A wall without a slab goes down 4 m** (`TerminalApron.Footing`): the ground at it is not only its own, a building beside it with
+  a lower floor (3.08 m at Geneva's Aile Est) or a street takes it down, and the wall ended in the air.
 - **The check**: `--headless -- --terminalgroundcheck DIR[,DIR]` over a region folder's leaves (about a minute for Zurich, Geneva and
-  London): no ground through any floor, a way on foot without a step from every street door to the kerb, 40 m of kerb in one go.
+  London): no ground through any floor, no wall ending over its ground, a way on foot without a step from every street door to the kerb, 40 m of kerb in one go.
 
 ## A room for prayer (#3296)
 
