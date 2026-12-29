@@ -276,6 +276,11 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   **A second small slot**, number 5 (ports +5000), opens when the first is taken and 8.6 GB are free: both jobs at their
   limit plus the floor (Dec 24 2026: 39 runs waited, up to 171 min, many of 3-10 min, with 11 GB free).
   `GUARD_SMALL_SLOTS=1` keeps to one; `.nosmall` turns off both. A run that starts to wait undeclared is told of them.
+  **The whole unit suite in the small slot (Dec 29 2026)**: whole, it needs 3.1-3.2 GB, and so does its half M-Z. Build it first,
+  then run `dotnet test --no-build --filter` four times, **each in its own hold**: the 10 min counts from a hold's first run, so
+  three parts in one hold ran out. Filters: `FullyQualifiedName~UnitSport.Tests.A|...|FullyQualifiedName~UnitSport.Tests.L`,
+  the same for M-R and for S-Z, then `FullyQualifiedName!~UnitSport.Tests.` (the `UnitSportSwitzerland.Tests` namespace).
+  They took 3, 8, 2 and 3 min, each under 3 GB, and ran all 9,128 tests.
 - **No process per row in a script's loop (#2798, Dec 24 2026)**: on Git Bash a `$(...)`, a pipe or a `grep` costs 50-300 ms on a
   loaded PC. `tools/test.sh` took over 90 s to choose its checks from `checkmap.txt` that way; one `awk` over the table
   takes under 1 s of CPU. `TEST_LIST=1 tools/test.sh quick` prints the choice and stops: time it after a change there.
