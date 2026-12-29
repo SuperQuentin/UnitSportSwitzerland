@@ -25,7 +25,7 @@ uniform sampler2D tex_plaster : source_color, filter_linear_mipmap_anisotropic, 
 // the ceiling's lamps: neutral white, day and night; what they give a floor under them, and how bright one is to look at
 uniform vec3 lamp_white = vec3(1.0, 0.95, 0.87);
 uniform float lamp_light = 0.44;
-uniform float lamp_seen = 14.0;
+uniform float lamp_seen = 10.0;
 uniform float window_light = 0.62;
 uniform float bounce = 0.22;
 
@@ -220,7 +220,7 @@ void fragment() {
             if (seen > 0.0) {
                 // broken stone in a cement of the floor's own colour: a third large chips, small ones between, most near the
                 // ground's tone, a few dark or almost white
-                vec2 big = terrazzo(uv * 15.0), small = terrazzo(uv * 44.0 + 3.7);
+                vec2 big = terrazzo(uv * 22.0), small = terrazzo(uv * 60.0 + 3.7);
                 vec3 dark = vec3(0.62, 0.52, 0.42), pale = vec3(1.34, 1.30, 1.22);
                 float t = big.x * 2.6;    // over 1: no chip in this cell
                 float k = fract(t * 7.0);
@@ -256,7 +256,7 @@ void fragment() {
             // metal slats with a dark gap between, as over most halls: darker than the floor they hang over
             float slat = abs(fract(uv.y / 0.15) - 0.5) * 2.0;
             float gap = smoothstep(0.70, 0.78, slat);
-            col *= 0.52 * mix(1.0 - 0.75 * gap, 0.83, smoothstep(0.02, 0.09, px));
+            col *= 0.68 * mix(1.0 - 0.7 * gap, 0.84, smoothstep(0.02, 0.09, px));
             rough = 0.5; metal = 0.25;
         } else {
             // smooth paint: only a breath of the plaster under it
