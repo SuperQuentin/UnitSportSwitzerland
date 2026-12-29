@@ -79,6 +79,30 @@ public partial class CootProbe : Node
         return seen > 0 ? worst : float.PositiveInfinity;
     }
 
+    /// <summary>Touching the water: the underside this close over it, at most.</summary>
+    private const float Touch = 0.02f;
+
+    /// <summary>Each bird's least and greatest height of its underside over the water, sampled each frame until <paramref name="done"/>.</summary>
+    private async Task<(float[] Low, float[] High)> Clearance(List<Bird> birds, Func<bool> done)
+    {
+        var low = new float[birds.Count];
+        var high = new float[birds.Count];
+        System.Array.Fill(low, float.PositiveInfinity);
+        System.Array.Fill(high, float.NegativeInfinity);
+        for (double t = 0; t < 10 && !done(); t += GetProcessDeltaTime())
+        {
+            await Frame();
+            for (int i = 0; i < birds.Count; i++)
+            {
+                if (!World.WaterField.TryLevelAt(birds[i].Node.GlobalPosition, out float level)) continue;
+                float over = birds[i].Underside - level;
+                low[i] = Mathf.Min(low[i], over);
+                high[i] = Mathf.Max(high[i], over);
+            }
+        }
+        return (low, high);
+    }
+
     private List<Bird> Dancers() => _birds.Birds.Where(b => b.Dancing).ToList();
 
     public override async void _Ready()
@@ -146,6 +170,11 @@ public partial class CootProbe : Node
                     Check(off < 0.02f, $"and on the water (off by {off * 100:F1} cm)");
                 }
                 await Picture(first.DanceCentre, name);
+                double until = Age() + 1.1;
+                var (low, high) = await Clearance(dancers, () => Age() >= until);
+                // wings and finale hop: they may leave the water, and every one of them comes down on it again
+                Check(low.Max() < Touch, $"{name}: every underside meets the water (highest of the lows {low.Max() * 100:F1} cm)");
+                if (name is "bob" or "chase") Check(high.Max() < Touch, $"{name}: and stays on it ({high.Max() * 100:F1} cm at most)");
                 if (name == "wings") await FromTheBeach(player, first.DanceCentre);
             }
             Check(await Until(() => Dancers().Count == 0, 10) && Age() is > CootDance.Duration - 0.5f and < CootDance.Duration + 1f, $"the dance ends after {Age():F1} s");
@@ -220,16 +249,26 @@ public partial class CootProbe : Node
         }
         foreach (var (at, name, side) in new[] { (30.25f, "shuffle", 0.65f), (32.35f, "pirouette", 0.65f), (33.75f, "run", 0.65f), (35.9f, "bow", 1.25f) })
         {
-            await Until(() => age() >= at, 45);
+            var (from, to) = name switch { "shuffle" => (30.1f, 31.4f), "pirouette" => (31.6f, 32.9f), "run" => (33.3f, 34.2f), _ => (35.1f, 35.9f) };
+            await Until(() => age() >= from, 45);
+            var one = new List<Bird> { soloist };
+            var (low, high) = await Clearance(one, () => age() >= at);
             await Frame();   // the birds posed at this age, not at the frame before a hitch
             Check(soloist.Dancing && fromCentre(soloist) < 0.3f && dancers.All(b => b == soloist || Mathf.Abs(fromCentre(b) - b.DanceRadius) < 0.1f),
                 $"solo, {name}: the soloist in the middle ({fromCentre(soloist):F2} m), the others on the ring");
-            if (cam == null) continue;
-            // still pictures may move the camera; the film keeps one view after the last
-            Look(side);
-            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            Save($"solo_{name}");
-            Look(0.65f);
+            if (cam != null)
+            {
+                // still pictures may move the camera; the film keeps one view after the last
+                Look(side);
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                Save($"solo_{name}");
+                Look(0.65f);
+            }
+            var (lowAfter, highAfter) = await Clearance(one, () => age() >= to);
+            float least = Mathf.Min(low[0], lowAfter[0]), most = Mathf.Max(high[0], highAfter[0]);
+            // the run is a patter: its tail meets the water on each step; the others never leave it
+            Check(name == "run" ? least < Touch && most < 2f * Touch : most < Touch,
+                $"solo, {name}: the underside is on the water ({least * 100:F1} to {most * 100:F1} cm over it)");
         }
         float off = await OffWater(dancers, 0.2);
         Check(off < 0.02f, $"and on the water (off by {off * 100:F1} cm)");

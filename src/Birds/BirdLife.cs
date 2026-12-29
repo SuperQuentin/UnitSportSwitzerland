@@ -1673,7 +1673,7 @@ public sealed class Bird
     private float _phase, _timer, _flee, _yaw, _angle, _radius, _spin, _seed;
     private BirdLife _life = null!;
     private readonly MeshInstance3D? _body;
-    private bool _afloat, _lifted;
+    private bool _afloat, _lifted, _unshadowed;
 
     /// <summary>
     /// Where a swimmer's origin goes (#3290): its water line, <see cref="BirdMesh.Parts.SwimDepth"/> up, on the water.
@@ -1685,6 +1685,19 @@ public sealed class Bird
 
     /// <summary>The altitude of the water line on the model, now (probes).</summary>
     public float WaterLine => Node.GlobalPosition.Y + _parts.SwimDepth;
+
+    /// <summary>The altitude of the lowest vertex of the body as drawn and posed now (probes: it walks the mesh).</summary>
+    public float Underside
+    {
+        get
+        {
+            var to = _body!.GlobalTransform;
+            float low = float.PositiveInfinity;
+            foreach (var v in ((ArrayMesh)_body.Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array())
+                low = Mathf.Min(low, (to * v).Y);
+            return low;
+        }
+    }
 
     /// <param name="visual">False on the dedicated server: a bare node, no meshes to keep in step.</param>
     public Bird(BirdSpecies species, float seed, bool visual = true)
@@ -2022,6 +2035,15 @@ public sealed class Bird
     {
         bool afloat = State == Mode.Swimming && !_lifted;
         if (afloat != _afloat && _body != null) _body.Mesh = (_afloat = afloat) ? _parts.Afloat : _parts.Body;
+        // no shadow from a swimmer: it falls on the bed, through the clear water, and the bird reads as hovering
+        if (State == Mode.Swimming != _unshadowed && _body != null)
+        {
+            _unshadowed = !_unshadowed;
+            var cast = _unshadowed ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
+            _body.CastShadow = cast;
+            ((GeometryInstance3D)_wingA!).CastShadow = cast;
+            ((GeometryInstance3D)_wingB!).CastShadow = cast;
+        }
         bool wings = _danceWings || State is Mode.Flying or Mode.Soaring or Mode.Hovering or Mode.Falling;
         if (_wingA != null && _wingB != null)
         {
@@ -2042,11 +2064,51 @@ public sealed class Bird
         {
             var water = new Vector3(0, _parts.SwimDepth, 0);
             var shift = tilt.Transposed() * water - water;
-            // and rides up by what its ends would go under, so no foam is painted on its belly
-            if (Dancing) shift += tilt.Transposed() * Vector3.Up * (Mathf.Abs(_pitch) * _parts.Keel.Y + Mathf.Abs(_roll) * _parts.Keel.X);
+            var contact = Vector3.Zero;
+            // and its lowest point stays just on the water, whichever end that is: not under it (the water paints its
+            // foam there), not clear of it (only a hop lifts a dancer)
+            if (Dancing)
+            {
+                float low = float.PositiveInfinity;
+                foreach (var v in _parts.Hull)
+                    if ((tilt * (v - water)).Y is var y && y < low) (low, contact) = (y, v);
+                shift += tilt.Transposed() * Vector3.Up * (BirdMesh.Ride - low);
+            }
             _body.Position = shift;
             _wingA.Position = _wingB.Position = _parts.Shoulder + shift;
+            // the soloist reared on its tail or bowing on its breast: the water splashes where it touches
+            Splash(Dancing && DanceIndex == DanceSoloist && Mathf.Abs(_pitch) > 0.5f, contact);
         }
+    }
+
+    private CpuParticles3D? _splash;
+    private static QuadMesh? _drop;
+
+    private void Splash(bool on, Vector3 contact)
+    {
+        if (_splash == null)
+        {
+            if (!on) return;
+            _drop ??= new QuadMesh
+            {
+                Size = new Vector2(0.012f, 0.012f),
+                Material = new StandardMaterial3D
+                {
+                    AlbedoColor = new Color(0.86f, 0.94f, 1f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
+                },
+            };
+            Node.AddChild(_splash = new CpuParticles3D
+            {
+                Mesh = _drop, Amount = 40, Lifetime = 0.35f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                EmissionShape = CpuParticles3D.EmissionShapeEnum.Ring, EmissionRingAxis = Vector3.Up,
+                EmissionRingRadius = 0.09f, EmissionRingInnerRadius = 0.05f, EmissionRingHeight = 0f,
+                Direction = Vector3.Up, Spread = 60f, InitialVelocityMin = 0.15f, InitialVelocityMax = 0.45f,
+                Gravity = new Vector3(0, -2.5f, 0),
+            });
+        }
+        _splash.Emitting = on;
+        if (on) _splash.GlobalPosition = _body!.GlobalTransform * contact;
     }
 
     private float Hash(float x) => Mathf.PosMod(Mathf.Sin(x * 12.9898f + _seed * 78.233f) * 43758.547f, 1f);

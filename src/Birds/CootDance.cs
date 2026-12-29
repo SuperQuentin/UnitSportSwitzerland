@@ -178,7 +178,6 @@ public static class CootDance
             wings = true;
             flap = 1.1f;
             pitch = 0.15f * MathF.Sin(u * MathF.PI);
-            hop = 0.02f * MathF.Sin(u * MathF.PI);
         }
         else if (s < 5.5f)
         {
@@ -187,7 +186,7 @@ public static class CootDance
             wings = true;
             flap = 0.55f + 0.7f * MathF.Sin(s * Tau * 5f);
             pitch = 0.95f * up;
-            hop = (0.05f + 0.015f * MathF.Abs(MathF.Sin(s * Tau * 4f))) * up;
+            hop = 0.015f * MathF.Abs(MathF.Sin(s * Tau * 4f)) * up;   // a patter: down on the water at each step
             roll = 0.14f * MathF.Sin(s * Tau * 4f) * up;
             side = 0.05f * MathF.Sin(s * Tau * 2f) * up;
         }
@@ -196,7 +195,6 @@ public static class CootDance
             // a deep bow with wings spread, held; then back out to its spot, up again on the way
             float down = Smooth((s - 5.5f) / 0.5f), back = Smooth(s - 7f);
             pitch = -0.6f * down * (1f - back);
-            hop = 0.03f * down * (1f - back);
             wings = s < 7.4f;
             flap = 0.45f;
             reach = back;

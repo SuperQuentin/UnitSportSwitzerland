@@ -23,8 +23,10 @@
   the water layer (water was paint on the terrain) and lifted every swimmer clear of it.
 - **No geometry just under the surface**: the water draws shore foam over anything a few centimetres below it,
   which read as a white belly. A swimmer not lifted by a hop wears `Parts.Afloat` (everything under the water line
-  folded up to just over it, legs included), and a tilted dancer rides up by what its ends would go under.
-  Hops and the reared-up run show the whole body and legs.
+  folded up to just over it, legs included), and a dancer's lowest point is kept just over
+  the water line whatever its tilt (`Parts.Hull`), so it neither sinks nor hovers: only a hop lifts it, and every
+  hop lands. `--cootcheck` measures the drawn underside against the water (`Bird.Underside`).
+  Swimmers cast no shadow (it fell on the lake bed and made them hover); the reared soloist splashes where it touches.
 - **The zoom** (`SoloZoom`, pure, `SoloZoomTests`; fed by `BirdLife.Zoom`): each client's own, nothing on the wire.
   On foot, within 45 m, the soloist well inside the middle of the view and 2 s of solo left: `FootPlayer.SceneZoom`
   eases the field of view to 0.6 over 1.5 s and back over 1 s. No aim drift, so `NetLook` is never touched. Any

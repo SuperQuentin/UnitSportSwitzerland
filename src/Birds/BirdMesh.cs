@@ -38,7 +38,10 @@ public static class BirdMesh
     /// The meshes of one species. <see cref="Shoulder"/> is where the wing nodes go, in node space;
     /// <see cref="SwimDepth"/> is how far below the origin the water line sits on a swimmer.
     /// </summary>
-    public sealed record Parts(ArrayMesh Body, ArrayMesh Afloat, ArrayMesh WingA, ArrayMesh WingB, Vector3 Shoulder, float SwimDepth, Vector2 Keel);
+    public sealed record Parts(ArrayMesh Body, ArrayMesh Afloat, ArrayMesh WingA, ArrayMesh WingB, Vector3 Shoulder, float SwimDepth, Vector3[] Hull);
+
+    /// <summary>How far over the water line the underside of a swimmer rides, metres.</summary>
+    public const float Ride = 0.008f;
 
     private static readonly Dictionary<int, Parts> Cache = new();
     private static StandardMaterial3D? _material;
@@ -109,11 +112,12 @@ public static class BirdMesh
 
         var body = b.Build();
         float water = cy - r * 0.35f;
-        var parts = new Parts(body, Afloat(body, water), Wing(s, p, r, +1), Wing(s, p, r, -1),
+        var afloat = Afloat(body, water);
+        var hull = afloat.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array().Distinct().ToArray();
+        var parts = new Parts(body, afloat, Wing(s, p, r, +1), Wing(s, p, r, -1),
             // node space: MeshScratch.Build turns +Z into −Z, so the shoulder's z flips
             new Vector3(0, cy + r * 0.5f, -bodyLen * 0.12f),
-            water,
-            new Vector2(r * 0.75f, bodyLen * 0.5f));   // the hull's half width and length
+            water, hull);
         Cache[s.Index] = parts;
         return parts;
     }
@@ -127,7 +131,7 @@ public static class BirdMesh
     {
         var arrays = body.SurfaceGetArrays(0);
         var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-        for (int i = 0; i < vertices.Length; i++) vertices[i].Y = Mathf.Max(vertices[i].Y, water + 0.008f);
+        for (int i = 0; i < vertices.Length; i++) vertices[i].Y = Mathf.Max(vertices[i].Y, water + Ride);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices;
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
