@@ -260,15 +260,16 @@ public static partial class TileRewriter
                 if (claims is not null && claims.TryGetValue(e.OsmId, out var by) && by != (j.NodeId, arm)) continue;
                 // from either mouth (#2567); a node belongs to the nearer one: on a short street, to one junction, never both
                 double here = d - near.Mouth, there = total - d - far.Mouth;
-                bool mine = here <= there;
+                bool mine = here <= there, lit = false;
                 // a crossing belongs to the lights where one end has them, reaches it and draws it first (#2567), if it is signalled
                 // (London's lit arms lost theirs to an unlit neighbour a metre nearer) or on a street inside the lights, where only the
                 // lights draw (#348; Geneva, a zebra at the far end of a 17 m street went to the unlit end, which may not draw it)
                 if (near.Lights != far.Lights && (near.Lights ? here : there) <= CrossingReach && (near.Lights ? d : total - d) <= litFirst + 0.01
-                    && (e.Value == "traffic_signals" || inside && Marked(e))) mine = near.Lights;
-                // as if alone (#3313): what the far end does is known only once both are drawn; on a street inside the lights only
-                // the lights draw still (#348), whatever is drawn there is theirs
-                if (alone) mine = !(inside && far.Lights && !near.Lights);
+                    && (e.Value == "traffic_signals" || inside && Marked(e))) (mine, lit) = (near.Lights, true);
+                // as if alone (#3313): what the far end does is known only once both are drawn, so every end draws what it reaches,
+                // save the crossing the lights draw (#348, #2567), still theirs; the ones further out stay with every end (Geneva: an
+                // unlit end kept off a whole street inside the lights lost the crossings past the lights' first)
+                if (alone && !lit) mine = true;
                 if (here > CrossingReach || !mine || !unmarked && !Marked(e)) continue;
                 if (best is null || d < best) (best, bestEntry) = (d, e);
             }
