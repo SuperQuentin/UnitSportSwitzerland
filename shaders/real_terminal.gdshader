@@ -24,8 +24,8 @@ uniform sampler2D tex_plaster : source_color, filter_linear_mipmap_anisotropic, 
 
 // the ceiling's lamps: neutral white, day and night; what they give a floor under them, and how bright one is to look at
 uniform vec3 lamp_white = vec3(1.0, 0.95, 0.87);
-uniform float lamp_light = 0.36;
-uniform float lamp_seen = 9.0;
+uniform float lamp_light = 0.44;
+uniform float lamp_seen = 14.0;
 uniform float window_light = 0.62;
 uniform float bounce = 0.22;
 
@@ -84,7 +84,7 @@ void room(vec3 p, vec3 n, vec3 r, float rough, out vec3 diffuse, out vec3 mirror
     // light off the floor and the walls: what no lamp or window faces is not black
     diffuse = lamps * bounce + world_tint * 0.05;
     // what a ray meets that finds no lamp and no window: the lit floor below, the walls, the dark ceiling above
-    mirrored = lamps * mix(vec3(0.62, 0.57, 0.50), vec3(0.42), smoothstep(-0.25, 0.1, r.y)) * mix(1.0, 0.45, smoothstep(0.15, 0.7, r.y));
+    mirrored = lamps * mix(vec3(0.62, 0.57, 0.50), vec3(0.42), smoothstep(-0.15 - rough, 0.05 + rough, r.y)) * mix(1.0, 0.45, smoothstep(0.15, 0.7, r.y));
     sunlit = 0.0;
     if (floor_count <= 0) {
         diffuse += lamps;
@@ -136,7 +136,8 @@ void room(vec3 p, vec3 n, vec3 r, float rough, out vec3 diffuse, out vec3 mirror
                 // (wider than the lattice: many lamps in one blur)
                 lamp = mix(lamp, even, smoothstep(LAMP_PITCH * 0.3, LAMP_PITCH * 0.6, min(blur.x, blur.y)));
                 lamp = max(lamp, even * smoothstep(LAMP_PITCH * 0.3, LAMP_PITCH * 0.6, max(blur.x, blur.y)));
-                mirrored += lamp_white * lamp_seen * lamp * (1.0 - smoothstep(60.0, 110.0, t));
+                mirrored += lamp_white * lamp_seen * lamp * (1.0 - smoothstep(60.0, 110.0, t))
+                    * smoothstep(0.0, rough * 0.9, r.y);
             }
             continue;
         }
@@ -216,13 +217,19 @@ void fragment() {
             // terrazzo (Geneva, Zurich): chips up close, one even tone from afar; satin, dulled where people walk
             float seen = 1.0 - smoothstep(0.012, 0.045, px);
             if (seen > 0.0) {
-                vec2 big = terrazzo(uv * 17.0), small = terrazzo(uv * 46.0 + 3.7);
-                float tone = mix(small.x * 0.7 + 0.1, big.x, big.y * step(0.42, hash21(floor(uv * 17.0) + big.x)));
-                vec3 stone = mix(vec3(0.55, 0.46, 0.36), vec3(1.30, 1.26, 1.18), tone);
-                col *= mix(vec3(1.0), stone, 0.85 * seen);
+                // broken stone in a cement of the floor's own colour: a third large chips, small ones between, most near the
+                // ground's tone, a few dark or almost white
+                vec2 big = terrazzo(uv * 15.0), small = terrazzo(uv * 44.0 + 3.7);
+                vec3 dark = vec3(0.62, 0.52, 0.42), pale = vec3(1.34, 1.30, 1.22);
+                float t = big.x * 2.6;    // over 1: no chip in this cell
+                float k = fract(t * 7.0);
+                vec3 chip = mix(dark, pale, smoothstep(0.0, 1.0, k));
+                vec3 grit = mix(dark, pale, small.x) * 0.5 + 0.5;
+                vec3 stone = mix(mix(vec3(0.97), grit, small.y * step(0.45, fract(small.x * 5.0))), chip, big.y * step(t, 1.0) * 0.8);
+                col *= mix(vec3(1.0), stone, seen);
             }
-            col *= 0.62 * vec3(1.0, 0.93, 0.82) * (0.97 + 0.06 * noise21(uv * 0.5));
-            rough = 0.20 + 0.10 * noise21(uv * 0.8) + 0.05 * noise21(uv * 7.0);
+            col *= 0.66 * vec3(1.0, 0.89, 0.75) * (0.97 + 0.06 * noise21(uv * 0.5));
+            rough = 0.13 + 0.08 * noise21(uv * 0.8) + 0.04 * noise21(uv * 7.0);
         } else if (what == CARPET || what == FABRIC) {
             float pile = (hash21(floor(uv * (what == CARPET ? 220.0 : 500.0))) - 0.5) * (1.0 - smoothstep(0.002, 0.008, px));
             col *= 1.0 + 0.35 * pile + 0.06 * (noise21(uv * 3.0) - 0.5);
