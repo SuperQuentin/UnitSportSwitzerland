@@ -183,19 +183,24 @@ public class LiftOperationTests
         var rng = new Random(3383);
         var desk = Desk();
         double last = desk.Run.TimeAt(0);
-        var shown = desk.Run;
+        float rate = 1;
+        // what a peer shows: it hears of each run as it is decided
+        LiftCourse? shown = null;
         for (int i = 1; i < 40000; i++)
         {
             double sim = i * 0.1;
             if (rng.Next(60) == 0) desk.Order((LiftOrder)rng.Next(4), sim);
             if (i % 20 == 0) desk.Judge(Both, sim / 60 % 24, 10 + 10 * MathF.Sin((float)sim / 200), sim);
             desk.Tick(sim);
-            double now = desk.Run.TimeAt(sim);
+            if (desk.Run != (shown?.Run ?? LiftRun.Normal)) shown = LiftCourse.After(shown, desk.Run, desk.Why, sim);
+            double now = shown?.TimeAt(sim) ?? sim;
+            float speed = shown?.RateAt(sim) ?? 1;
+            Assert.InRange(Math.Abs(speed - rate), 0, 0.1 / LiftRun.Ramp + 1e-4);
+            rate = speed;
             Assert.InRange(now - last, -1e-6, 0.1 + 1e-6);
             last = now;
-            shown = desk.Run;
         }
-        Assert.NotEqual(LiftRun.Normal, shown);
+        Assert.NotNull(shown);
     }
 
     [Fact]

@@ -54,6 +54,29 @@ public static class LiftTimes
 }
 
 /// <summary>
+/// A lift's run with the one it takes over from (#3383). A run alone goes on at one rate before it begins
+/// (<see cref="LiftRun.TimeAt"/>), but the lift may still be changing speed then: a second order within the ramp moved every
+/// carrier by up to half a metre. So each peer keeps the old run until the new one's time. Who joins in that second has only the new one.
+/// </summary>
+public sealed record LiftCourse(LiftRun Run, LiftWhy Why, LiftCourse? Before = null)
+{
+    /// <summary><paramref name="run"/> taking over from <paramref name="now"/> (null: a lift nobody touched), heard of at <paramref name="sim"/>.</summary>
+    public static LiftCourse After(LiftCourse? now, in LiftRun run, LiftWhy why, double sim) =>
+        new(run, why, sim >= run.At ? null : now == null ? new LiftCourse(LiftRun.Normal, LiftWhy.None) : sim >= now.Run.At ? now with { Before = null } : now);
+
+    /// <summary>The lift's own time at a simulation time.</summary>
+    public double TimeAt(double sim) => At(sim).TimeAt(sim);
+    public float RateAt(double sim) => At(sim).RateAt(sim);
+
+    private LiftRun At(double sim)
+    {
+        var course = this;
+        while (sim < course.Run.At && course.Before is { } before) course = before;
+        return course.Run;
+    }
+}
+
+/// <summary>
 /// The deciding peer's book of one lift (#3383): what a player ordered, what the rules say, and the <see cref="LiftRun"/>
 /// that follows. Pure: the service sends <see cref="Run"/> whenever a call here returns true.
 /// <list type="bullet">

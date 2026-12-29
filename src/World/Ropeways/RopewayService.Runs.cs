@@ -20,7 +20,7 @@ public partial class RopewayService
     /// <summary>For so long after the rules changed, a lift they close may have somebody aboard: it empties first, s.</summary>
     private const double Settling = 20;
 
-    private readonly Dictionary<int, (LiftRun Run, LiftWhy Why)> _runs = new();
+    private readonly Dictionary<int, LiftCourse> _runs = new();
     /// <summary>Deciding peer: the lifts somebody ordered about, or that the rules judge.</summary>
     private readonly Dictionary<int, LiftDesk> _desks = new();
     private readonly List<int> _unsent = new();
@@ -38,7 +38,7 @@ public partial class RopewayService
         Weather = _rules.Weather || Core.GameSettings.Current.LiftWeather,
     };
 
-    /// <summary>How a lift runs now.</summary>
+    /// <summary>How a lift runs since its last change, which may begin only in a moment: its time and rate are <see cref="TimeOf"/> and <see cref="RateOf"/>.</summary>
     public LiftRun RunOf(RopewayLine line) => _runs.TryGetValue(line.Id, out var known) ? known.Run : LiftRun.Normal;
 
     /// <summary>Why nobody may board it; <see cref="LiftWhy.None"/> while it is open.</summary>
@@ -46,10 +46,10 @@ public partial class RopewayService
         Instance is { } s && s._runs.TryGetValue(line.Id, out var known) && !known.Run.Open ? known.Why : LiftWhy.None;
 
     /// <summary>A lift's own time now, what <see cref="RopewayMotion"/> takes.</summary>
-    public static double TimeOf(RopewayLine line) => Instance is { } s ? s.RunOf(line).TimeAt(Sim) : Sim;
+    public static double TimeOf(RopewayLine line) => Instance is { } s ? s._runs.TryGetValue(line.Id, out var known) ? known.TimeAt(Sim) : Sim;
 
     /// <summary>Its rate now, 1 at normal speed, 0 stopped.</summary>
-    public static float RateOf(RopewayLine line) => Instance is { } s ? s.RunOf(line).RateAt(Sim) : 1;
+    public static float RateOf(RopewayLine line) => Instance is { } s ? s._runs.TryGetValue(line.Id, out var known) ? known.RateAt(Sim) : 1;
 
     /// <summary>Whether anybody may board it.</summary>
     public static bool IsOpen(RopewayLine line) => Instance?.RunOf(line).Open ?? true;
@@ -166,10 +166,12 @@ public partial class RopewayService
     private void Flush()
     {
         if (_unsent.Count == 0) return;
-        foreach (int id in _unsent) _runs[id] = (_desks[id].Run, _desks[id].Why);
+        foreach (int id in _unsent) Take(id, _desks[id].Run, _desks[id].Why);
         if (NetLink.Online(this)) Rpc(MethodName.Runs, Pack(_unsent, _unsent.Count));
         _unsent.Clear();
     }
+
+    private void Take(int id, in LiftRun run, LiftWhy why) => _runs[id] = LiftCourse.After(_runs.GetValueOrDefault(id), run, why, Sim);
 
     private byte[] Pack(IEnumerable<int> ids, int count)
     {
@@ -177,8 +179,7 @@ public partial class RopewayService
         int o = 0;
         foreach (int id in ids)
         {
-            var (run, why) = _runs[id];
-            Write(bytes.AsSpan(o, RunBytes), id, run, why);
+            Write(bytes.AsSpan(o, RunBytes), id, _runs[id].Run, _runs[id].Why);
             o += RunBytes;
         }
         return bytes;
@@ -219,7 +220,7 @@ public partial class RopewayService
         for (int o = 0; o + RunBytes <= bytes.Length; o += RunBytes)
         {
             var b = bytes.AsSpan(o, RunBytes);
-            _runs[BinaryPrimitives.ReadInt32LittleEndian(b)] = (new LiftRun(BinaryPrimitives.ReadDoubleLittleEndian(b[4..]),
+            Take(BinaryPrimitives.ReadInt32LittleEndian(b), new LiftRun(BinaryPrimitives.ReadDoubleLittleEndian(b[4..]),
                 BinaryPrimitives.ReadDoubleLittleEndian(b[12..]), BinaryPrimitives.ReadSingleLittleEndian(b[20..]),
                 BinaryPrimitives.ReadSingleLittleEndian(b[24..]), (b[28] & 1) != 0), (LiftWhy)(b[28] >> 1 & 3));
         }
