@@ -51,6 +51,8 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
     {
         public readonly List<Flat> Flats = [];
         public readonly List<Stand> Posts = [];
+        /// <summary>The fingerposts: those depend on the airport's other terminals that stand (<see cref="Signpost"/>).</summary>
+        public readonly List<Stand> Fingerposts = [];
         public readonly List<Writing> Words = [];
         public Node3D? Node;
         /// <summary>The ground's version it was last compared at, and the heights it was built on, at its first points.</summary>
@@ -62,7 +64,14 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
     {
         public required LandsideReady Ready;
         public required Node3D Root;
+        public required LandsideLook Look;
         public readonly Dictionary<(int, int), Patch> Cells = [];
+
+        public Patch At(Vector2 p)
+        {
+            var key = ((int)MathF.Floor(p.X / Cell), (int)MathF.Floor(p.Y / Cell));
+            return Cells.TryGetValue(key, out var c) ? c : Cells[key] = new Patch();
+        }
     }
 
     /// <summary>The road signs of an airport, null while they are planned.</summary>
@@ -100,9 +109,17 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
         _wait = CheckSeconds;
         foreach (var place in AirportTerminals.Known)
             if (!_streets.ContainsKey(place) && terminals.Standing.TryGetValue(place.Key, out var building) && LandsideStore.Of(place, building.Shape.Plan) is { } ready)
+            {
                 _streets[place] = Laid(place, ready, terminals);
+                Signpost(place.Site);
+            }
         foreach (var place in _streets.Keys)
-            if (!terminals.Standing.ContainsKey(place.Key) || !Known(place)) { _streets[place].Root.QueueFree(); _streets.Remove(place); }
+            if (!terminals.Standing.ContainsKey(place.Key) || !Known(place))
+            {
+                _streets[place].Root.QueueFree();
+                _streets.Remove(place);
+                Signpost(place.Site);
+            }
         var eye = camera.GlobalPosition;
         foreach (var s in _streets.Values)
             foreach (var (key, cell) in s.Cells)
@@ -132,18 +149,13 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
 
     private Street Laid(TerminalPlace place, LandsideReady ready, AirportTerminals terminals)
     {
-        var s = new Street { Ready = ready, Root = new Node3D { Name = place.Key } };
+        var there = GlobalPos.FromEcef(place.Frame.Origin);
+        var look = LandsideLook.Of(PlaceRules.At(there), PlaceRules.LanguageAt(there));
+        var s = new Street { Ready = ready, Look = look, Root = new Node3D { Name = place.Key } };
         AddChild(s.Root);
         s.Root.GlobalTransform = terminals.Transform(place);
-        var here = GlobalPos.FromEcef(place.Frame.Origin);
-        var look = LandsideLook.Of(PlaceRules.At(here), PlaceRules.LanguageAt(here));
         var plan = ready.Plan;
-        string terminal = look.Word(place.Site, place.Terminal);
-        Patch At(Vector2 p)
-        {
-            var key = ((int)MathF.Floor(p.X / Cell), (int)MathF.Floor(p.Y / Cell));
-            return s.Cells.TryGetValue(key, out var c) ? c : s.Cells[key] = new Patch();
-        }
+        Patch At(Vector2 p) => s.At(p);
         void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color colour, float lift) => At((a + c) / 2).Flats.Add(new Flat(a, b, c, d, colour, lift));
         // a painted line, in pieces short enough to follow the ground
         void Line(Vector2 a, Vector2 b, float width, Color colour)
@@ -208,17 +220,6 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
                 Line(m - d.Orthogonal() * 1.5f, m + d.Orthogonal() * 1.5f, 0.5f, look.Zebra);
             }
         }
-        foreach (var p in plan.Walks.Posts)
-        {
-            var fingers = p.Fingers.ConvertAll(f =>
-            {
-                var from = place.In(p.On);
-                var to = place.In(p.On + SitePoint.Dir(f.Heading) * 5) - from;
-                var back = f.Place < 0 ? null : plan.Walks.Places[f.Place];
-                return new LandsideMesh.Finger($"{(back == null ? terminal : look.Word(back))}  {f.Minutes} min", MathF.Atan2(-to.Y, to.X), back == null, back?.Kind == AccessPlaceKind.Station);
-            });
-            At(place.In(p.At)).Posts.Add(new Stand(place.In(p.At), () => LandsideMesh.Fingerpost(fingers, look), LandsideMesh.HeightOf(fingers.Count), 0));
-        }
         foreach (var bay in plan.Bays)
         {
             var edge = bay.Edge.ConvertAll(place.In);
@@ -245,24 +246,69 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
             var post = place.In(bay.Post);
             At(post).Posts.Add(new Stand(post, () => LandsideMesh.KerbPost(bay.Use, look), 2.8f, MathF.Atan2(-ahead.X, -ahead.Y)));
         }
-        // a stop with no pole of its own gets one, a station's entrance its board
+        // a stop with no pole of its own gets one (a station's entrance its board: Signpost)
         foreach (var w in plan.Walks.Walks)
         {
             var p = plan.Walks.Places[w.Place];
-            bool station = p.Kind == AccessPlaceKind.Station;
-            if (p.Shared || !station && p.Kind is not (AccessPlaceKind.Bus or AccessPlaceKind.Tram)) continue;
-            if (!station && (ready.StopPoles.Any(o => o.DistanceTo(p.At) < 25) || plan.Bays.Any(b => b.Use == KerbUse.Bus && b.Post.DistanceTo(p.At) < 25))) continue;
+            if (p.Shared || p.Kind is not (AccessPlaceKind.Bus or AccessPlaceKind.Tram)) continue;
+            if (ready.StopPoles.Any(o => o.DistanceTo(p.At) < 25) || plan.Bays.Any(b => b.Use == KerbUse.Bus && b.Post.DistanceTo(p.At) < 25)) continue;
             // beside the way, clear of who walks it
             var line = plan.Walks.Whole(w);
             if (line.Count < 2) continue;
             double heading = line[0].HeadingTo(line[1]);
             var foot = place.In(line[0] + SitePoint.Dir(heading + 90) * 1.7);
             var ahead = place.In(line[0] + SitePoint.Dir(heading)) - place.In(line[0]);
-            string word = look.Word(p);
-            At(foot).Posts.Add(new Stand(foot, () => station ? LandsideMesh.StationBoard(word, look) : StopFurniture.Node(p.Kind == AccessPlaceKind.Tram ? StopPiece.TramPole : StopPiece.BusPole),
-                station ? 3.6f : 2.8f, MathF.Atan2(ahead.X, ahead.Y)));
+            At(foot).Posts.Add(new Stand(foot, () => StopFurniture.Node(p.Kind == AccessPlaceKind.Tram ? StopPiece.TramPole : StopPiece.BusPole), 2.8f, MathF.Atan2(ahead.X, ahead.Y)));
         }
         return s;
+    }
+
+    /// <summary>Puts up the fingerposts of an airport's terminals that stand, one where several come together, and the station's board clear of them; when one of them comes or goes.</summary>
+    private void Signpost(AirportSite site)
+    {
+        var streets = _streets.Where(s => s.Key.Site == site).OrderBy(s => s.Key.Key, StringComparer.Ordinal).ToList();
+        foreach (var (_, s) in streets)
+            foreach (var cell in s.Cells.Values)
+            {
+                if (cell.Fingerposts.Count > 0) { cell.Node?.QueueFree(); cell.Node = null; }
+                cell.Fingerposts.Clear();
+            }
+        void Put(Street s, Stand stand)
+        {
+            var patch = s.At(stand.At);
+            patch.Node?.QueueFree();
+            patch.Node = null;
+            patch.Fingerposts.Add(stand);
+        }
+        var posts = SharedPosts.Of(streets.ConvertAll(s => s.Value.Ready.Plan.Walks));
+        foreach (var post in posts)
+        {
+            var (place, s) = streets[post.Plan];
+            var on = place.In(post.At.On);
+            var fingers = post.Fingers.ConvertAll(o =>
+            {
+                var to = place.In(post.At.On + SitePoint.Dir(o.Finger.Heading) * 5) - on;
+                var (whose, street) = streets[o.Plan];
+                var back = o.Finger.Place < 0 ? null : street.Ready.Plan.Walks.Places[o.Finger.Place];
+                return new LandsideMesh.Finger($"{(back == null ? s.Look.Word(site, whose.Terminal) : s.Look.Word(back))}  {o.Finger.Minutes} min", MathF.Atan2(-to.Y, to.X), back == null, back?.Kind == AccessPlaceKind.Station);
+            });
+            var (at, look) = (place.In(post.At.At), s.Look);
+            Put(s, new Stand(at, () => LandsideMesh.Fingerpost(fingers, look), LandsideMesh.HeightOf(fingers.Count), 0));
+        }
+        foreach (var (place, s) in streets)
+        {
+            var (plan, look) = (s.Ready.Plan, s.Look);
+            foreach (var w in plan.Walks.Walks)
+            {
+                var p = plan.Walks.Places[w.Place];
+                var line = plan.Walks.Whole(w);
+                if (p.Shared || p.Kind != AccessPlaceKind.Station || line.Count < 2) continue;
+                string word = look.Word(p);
+                var foot = SharedPosts.Board(line, LandsideMesh.BoardWidth(word), posts, o => plan.Ground.At(o) is not (AccessSurface.Carriageway or AccessSurface.Zebra or AccessSurface.Blocked));
+                var ahead = place.In(line[0] + SitePoint.Dir(line[0].HeadingTo(line[1]))) - place.In(line[0]);
+                Put(s, new Stand(place.In(foot), () => LandsideMesh.StationBoard(word, look), 3.6f, MathF.Atan2(ahead.X, ahead.Y)));
+            }
+        }
     }
 
     // ---- into the world -------------------------------------------------------------------------
@@ -295,7 +341,8 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
             b.Polygon([Up(f.A, f.Lift), Up(f.B, f.Lift), Up(f.C, f.Lift), Up(f.D, f.Lift)], Vector3.Up, f.Colour);
             if (!all) return false;
         }
-        var stands = cell.Posts.ConvertAll(p => Up(p.At, 0));
+        List<Stand> posts = [.. cell.Posts, .. cell.Fingerposts];
+        var stands = posts.ConvertAll(p => Up(p.At, 0));
         var words = cell.Words.ConvertAll(w => Up(w.At, PaintLift + 0.01f));
         if (!all) return false;
         var node = new Node3D { Name = "Cell" };
@@ -307,9 +354,9 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
         }
         for (int i = 0; i < stands.Count; i++)
         {
-            var post = cell.Posts[i].Make();
-            post.Transform = new Transform3D(new Basis(Vector3.Up, cell.Posts[i].Turn), stands[i]);
-            float height = cell.Posts[i].Height;
+            var post = posts[i].Make();
+            post.Transform = new Transform3D(new Basis(Vector3.Up, posts[i].Turn), stands[i]);
+            float height = posts[i].Height;
             var body = new StaticBody3D { Name = "Solid", CollisionLayer = UnitSport.World.TreeColliders.Layer, CollisionMask = 0 };
             body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.07f, Height = height }, Position = Vector3.Up * (height / 2) });
             post.AddChild(body);

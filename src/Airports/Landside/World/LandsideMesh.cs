@@ -229,6 +229,9 @@ public static class LandsideMesh
         return root;
     }
 
+    /// <summary>How wide the board of a station with this name is, metres.</summary>
+    public static float BoardWidth(string word) => 0.95f + word.Length * 0.17f;
+
     /// <summary>A station's entrance: a board on two legs with a train's front and the word, readable from both sides, its foot at the origin.</summary>
     public static Node3D StationBoard(string word, LandsideLook look)
     {
@@ -236,7 +239,7 @@ public static class LandsideMesh
         var b = new Build();
         var field = look.SwissKerb ? new Color(0.02f, 0.20f, 0.52f) : new Color(0f, 0.43f, 0.26f);
         var white = new Color(0.95f, 0.95f, 0.93f);
-        float w = 0.95f + word.Length * 0.17f, h = 0.62f, y = 3.2f;
+        float w = BoardWidth(word), h = 0.62f, y = 3.2f;
         foreach (float x in new[] { -w / 2 + 0.12f, w / 2 - 0.12f }) b.Box(new(x, (y - h / 2 - 0.5f) / 2, 0), new(0.08f, y - h / 2 + 0.5f, 0.08f), Pole);
         b.Shine = true;
         b.Box(new(0, y, 0), new(w, h, 0.09f), field);

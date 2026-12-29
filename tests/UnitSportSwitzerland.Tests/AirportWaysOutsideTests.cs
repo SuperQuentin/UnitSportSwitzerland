@@ -69,6 +69,23 @@ public class AirportWaysOutsideTests
         Assert.All(stations, s => Assert.Equal((id, name), (s.Place.Id, s.Place.Name)));
         // one of them has it for its own and puts the board up
         if (terminals > 0) Assert.Single(stations, s => !s.Place.Shared);
+        // where the terminals' ways come together one post stands, with a finger to each, and the station on it once
+        var walks = stations.ConvertAll(s => s.Plan.Walks);
+        var posts = SharedPosts.Of(walks);
+        for (int i = 0; i < posts.Count; i++)
+            for (int k = 0; k < i; k++)
+                Assert.True(posts[i].Plan == posts[k].Plan || posts[i].At.At.DistanceTo(posts[k].At.At) >= SharedPosts.Together);
+        Assert.All(posts, p => Assert.True(p.Fingers.Count(f => f.Finger.Place >= 0 && walks[f.Plan].Places[f.Finger.Place].Id == id) <= 1));
+        // the board stands clear of every post, and of the way
+        foreach (var (_, plan, place) in stations.Where(s => !s.Place.Shared))
+        {
+            const double width = 3.8;
+            var line = plan.Walks.Whole(plan.Walks.Of(plan.Walks.Places.ToList().IndexOf(place))!);
+            var board = SharedPosts.Board(line, width, posts, p => plan.Ground.At(p) is not (AccessSurface.Carriageway or AccessSurface.Zebra or AccessSurface.Blocked));
+            Assert.All(posts, p => Assert.True(p.At.At.DistanceTo(board) >= SharedPosts.OffFingers, $"{icao}: the board {p.At.At.DistanceTo(board):F1} m from a post"));
+            Assert.True(SiteGeometry.NearestOnLine([line[0], line[1]], board).Distance >= width / 2);
+        }
+        if (terminals > 1) Assert.Contains(posts, p => p.Fingers.Count(f => f.Finger.Place < 0) > 1);
         Assert.All(stations, s => Assert.Contains(s.Plan.Walks.Posts, p => p.Fingers.Any(f => f.Place >= 0 && s.Plan.Walks.Places[f.Place] == s.Place)));
     }
 

@@ -48,7 +48,7 @@ public static class LandsideCheck
                 }
             }
             var source = new StandInChunkSource(null!, Stand, leaves.Get);
-            var others = new List<SitePoint>();
+            var walks = new List<AccessWalks>();
             foreach (var (p, plan) in known)
             {
                 if (plan!.Doors.All(d => d.Kind != DoorKind.Entrance)) continue;
@@ -70,13 +70,13 @@ public static class LandsideCheck
                     ok &= clear;
                     say($"[landsideplans] {(clear ? "ok  " : "FAIL")}   {data.CarBays.Count} bays in its car parks, {inBays:F0} m of the ways lead through one, {askew:F0} m of them askew");
                 }
-                // (two terminals lead to one station: their posts there must not stand in one another)
-                foreach (var post in made.Walks.Posts)
-                    if (others.Exists(o => o.DistanceTo(post.At) < 1)) say($"[landsideplans]      ! a post stands in another terminal's at {post.At}");
-                others.AddRange(made.Walks.Posts.Select(o => o.At));
+                walks.Add(made.Walks);
                 foreach (string n in made.Walks.Notes) say($"[landsideplans]      ! {n}");
                 Planned?.Invoke(p, made, data);
             }
+            // (terminals that lead to one station: their posts there are one)
+            var posts = SharedPosts.Of(walks);
+            say($"[landsideplans]        {posts.Count} posts in all, {walks.Sum(w => w.Posts.Count) - posts.Count} of the terminals' own became another's, up to {posts.Max(p => p.Fingers.Count)} fingers on one");
             var signs = AirportRoadSigns.Plan(site, leaves.RoadsOf, s => say($"[landsideplans] {s}"));
             ok &= signs == null || Enumerable.Range(0, signs.Routes.Count).All(i => signs.DriveBySigns(i) == 0);
             for (int g = 1; g < (signs?.Goals.Count ?? 0); g++)

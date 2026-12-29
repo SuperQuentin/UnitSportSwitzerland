@@ -708,12 +708,13 @@ public partial class LandsideNetProbe : ChatProbe
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
         GD.Print($"{Log} wrote {name}.png");
         if (DayNight.Instance is not { } sky || !double.TryParse(CmdArgs.Value("--landsidenight"), CultureInfo.InvariantCulture, out double hour)) return;
-        var before = sky.HourOverride;
+        // (the clock may stand, and would stay at the night's hour)
+        double day = sky.Hour;
         sky.HourOverride = hour;
         await Seconds(2);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}_night.png"));
         GD.Print($"{Log} wrote {name}_night.png");
-        sky.HourOverride = before;
+        sky.HourOverride = day;
         await Seconds(1);
     }
 
