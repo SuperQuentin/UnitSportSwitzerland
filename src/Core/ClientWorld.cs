@@ -2300,14 +2300,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
             else if (p.Host is { } carrier)
             {
                 yield return (PlayerInput.InteractMount, p.HostWalkable ? "Stand up" : "Get out");
-                if (carrier.SeatIndex != 0) yield return (PlayerInput.TakeWheel, "Take the wheel");
+                if (carrier.SeatIndex != 0 && !Player.Airliner.IsAirports(carrier.Ride)) yield return (PlayerInput.TakeWheel, "Take the wheel");
                 yield return (PlayerInput.CameraToggle, "Camera");
             }
             else if (p.Vehicle is { IsVehicle: true } vehicle)
             {
                 // the phone has no readout key to read it from (#1043): say it, first
                 if (p.SeatIndex == 0 && vehicle is IEngined && !p.EngineOn) yield return (PlayerInput.EngineToggle, "Start engine");
-                if (p.SeatIndex > 0) yield return (PlayerInput.TakeWheel, "Take the wheel");
+                if (p.SeatIndex > 0 && !Player.Airliner.IsAirports(p.Ride)) yield return (PlayerInput.TakeWheel, "Take the wheel");
                 // the engine and "get out" are on the vehicle readout in the same corner
                 yield return (PlayerInput.CameraToggle, "Camera");
                 if (p.StereoOwner != null) yield return (PlayerInput.RadioPanel, "Radio");
