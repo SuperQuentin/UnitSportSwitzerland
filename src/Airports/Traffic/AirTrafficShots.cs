@@ -192,7 +192,7 @@ public partial class AirTrafficShots : Node
     private void Overhead(string name)
     {
         var eye = _camera.GlobalPosition;
-        if (World.Globe.Current is not { } globe || AirTraffic.Instance?.OriginNow is not { } origin) return;
+        if (UnitSport.World.Globe.Current is not { } globe || AirTraffic.Instance?.OriginNow is not { } origin) return;
         foreach (var off in new[] { Vector3.Zero, _camera.GlobalBasis * new Vector3(0, 0, -40) })
         {
             var at = (eye + off) with { Y = eye.Y };
