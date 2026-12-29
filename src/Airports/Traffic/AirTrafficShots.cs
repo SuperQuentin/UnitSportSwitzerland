@@ -185,6 +185,22 @@ public partial class AirTrafficShots : Node
         if (Math.Abs(SimClock.Scale - x) > 1e-6 && !SimClock.HasPending) SimClock.Schedule(x, ClockSync.ServerNow);
     }
 
+    /// <summary>
+    /// Says so when the globe's own ground is drawn over the airport beside the detailed one: a picture once had a plane of grass over the apron
+    /// (#3366), and nothing in its log to tell what drew it.
+    /// </summary>
+    private void Overhead(string name)
+    {
+        var eye = _camera.GlobalPosition;
+        if (World.Globe.Current is not { } globe || AirTraffic.Instance?.OriginNow is not { } origin) return;
+        foreach (var off in new[] { Vector3.Zero, _camera.GlobalBasis * new Vector3(0, 0, -40) })
+        {
+            var at = (eye + off) with { Y = eye.Y };
+            if (globe.SurfaceAt(at, origin.ToEcef(at), out float y, out _, out int level))
+                GD.Print(FormattableString.Invariant($"[airtrafficshots] {name}: the globe draws a tile of level {level} here, {y - eye.Y:0.0} m from the eye's height, {off.Length():0} m ahead"));
+        }
+    }
+
     /// <summary>What the graphics card needs for this view with the apron's floodlights (#3366), without their shadows, without them: the least of many frames each, since
     /// whatever else runs on the PC only ever adds to it.</summary>
     private async System.Threading.Tasks.Task FloodCost(string name)
@@ -221,6 +237,7 @@ public partial class AirTrafficShots : Node
         _written++;
         var s = c?.Track.At(AirTraffic.Clock);
         GD.Print(FormattableString.Invariant($"[airtrafficshots] wrote {path}: {c?.Card.Callsign} {c?.Card.Type} as {c?.Dress.Type.Code} in the colours of \"{c?.Dress.Scheme.Title}\" {(c?.Body != null ? "walkable" : "drawn")} at {s?.Speed:0} m/s, {s?.H:0} m up{(s is { } spot ? FormattableString.Invariant($", nose {Mathf.RadToDeg(spot.Pitch):0.0}° up") + OnRunway(spot) : "")}; {AirTraffic.Instance!.Ms.Draw:0.00} ms to draw, {AirTraffic.Instance.Ms.Physics:0.00} ms to move, {Engine.GetFramesPerSecond()} fps"));
+        Overhead(name);
         if (CmdArgs.Has("--floodcost")) await FloodCost(name);
         if (_view != null) _views.Remove(_view);
         if (name == "rollout") Stand(AirTraffic.Instance, null);
