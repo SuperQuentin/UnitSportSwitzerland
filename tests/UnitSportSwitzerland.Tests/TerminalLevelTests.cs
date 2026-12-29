@@ -300,6 +300,36 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
+    /// <summary>Who makes room for another in the corridor never steps so near a wall that an arm goes into it (seen in a dock).</summary>
+    [Fact]
+    public void WhoStepsAsideKeepsOffTheWalls()
+    {
+        int may = 0, walls = 0;
+        foreach (var (p, made) in PlannedTerminals.Airport("LSZH").Terminals)
+        {
+            if (made is not { } plan || !plan.Zones.Exists(z => z.Kind == ZoneKind.WayOut)) continue;
+            var walk = new TerminalWalk(plan);
+            foreach (var z in plan.Zones.Where(z => z.Kind == ZoneKind.WayOut))
+                foreach (var w in TerminalWall.Of(plan, z.Level))
+                {
+                    // from a metre off the middle of every wall, straight at it
+                    var along = (w.B - w.A).Normalized();
+                    var mid = (w.A + w.B) / 2;
+                    foreach (var side in new[] { new Vector2(-along.Y, along.X), new Vector2(along.Y, -along.X) })
+                    {
+                        var from = mid + side;
+                        if (plan.ZoneAt(z.Level, from, patches: false) != z.Id || !walk.Free(z.Level, from) || walk.AtWall(z.Level, from) || plan.Doors.Exists(d => d.Level == z.Level && d.At.DistanceTo(mid) < d.Width / 2 + 1)) continue;
+                        walls++;
+                        Assert.False(walk.Aside(z.Level, from, mid + side * 0.3f), $"{p.Terminal.Id}: into the wall at {mid}");
+                        Assert.False(walk.Aside(z.Level, from, mid - side * 0.6f), $"{p.Terminal.Id}: through the wall at {mid}");
+                        if (walk.Aside(z.Level, from, mid + side * 0.6f)) may++;
+                    }
+                }
+        }
+        output.WriteLine($"{walls} walls, room beside {may}");
+        Assert.True(walls > 20 && may > walls / 2, $"{walls} walls, room beside {may}");
+    }
+
     /// <summary>
     /// Who lands has a way of their own (#3177): where a building has one, everyone who comes off a bridge or out of a cabin and may use it goes down to it before long, no
     /// longer than by the lounge's stairs, and nobody who departs has to go through it, nor gets into it but from above or its end.
