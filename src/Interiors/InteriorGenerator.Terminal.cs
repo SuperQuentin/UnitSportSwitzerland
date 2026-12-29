@@ -77,6 +77,7 @@ public static partial class InteriorGenerator
         }
         // what a counter hall's desks leave is not a lobby's sofas: those rooms get theirs with the terminal's furniture
         if (z.Kind is not (ZoneKind.TicketOffice or ZoneKind.CarRental or ZoneKind.Prayer)) Furnish(l, new Random((int)(roll & 0x7fffffff)));
+        if (z.Kind == ZoneKind.Prayer) Devotion(l, r);
         return (l, false);
 
         (Side Side, float At, bool Across) OnSide(TerminalDoor d)
@@ -86,5 +87,27 @@ public static partial class InteriorGenerator
             float m = Math.Min(Math.Min(front, back), Math.Min(left, right));
             return m == front ? (Side.Front, p.X, true) : m == back ? (Side.Back, p.X, true) : m == left ? (Side.Left, p.Y, false) : (Side.Right, p.Y, false);
         }
+    }
+
+    /// <summary>
+    /// A room for prayer (#3296), for whoever comes: mats to kneel on side by side before the far wall, a shelf of books and a plant. Plain, with no
+    /// sign of any one faith. Its seats are the plan's (<see cref="AnchorKind.Seat"/>), which one can sit on.
+    /// </summary>
+    private static void Devotion(InteriorLayout l, Rect r)
+    {
+        if (r.W < 4.5f || r.D < 4) return;
+        var placed = new List<RectPlan>();
+        void Stand(FurnitureType type, float x, float z, int turns, float w, float d, float h, int look = 0)
+        {
+            Add(l, 0, new Piece(type, w, d, h, false), turns % 2 == 0 ? new RectPlan(x - w / 2, z - d / 2, x + w / 2, z + d / 2) : new RectPlan(x - d / 2, z - w / 2, x + d / 2, z + w / 2), turns, placed);
+            l.Furniture[^1].Look = look;
+        }
+        // from past the seats' aisle to the shelf's
+        const float mat = 0.72f, apart = 0.98f;
+        float from = r.X0 + 1.75f, to = r.X1 - 0.95f;
+        int mats = Math.Clamp((int)((to - from - mat) / apart) + 1, 1, 6);
+        for (int i = 0; i < mats; i++) Stand(FurnitureType.Rug, (from + to) / 2 + (i - (mats - 1) / 2f) * apart, r.Z0 + 1.1f, 0, mat, 1.3f, 0.02f, DecorLook.Make(i % 2 == 0 ? 4 : 5, 0));
+        Stand(FurnitureType.Bookcase, r.X1 - 0.22f, r.Z0 + 1.7f, TurnsAgainst(Side.Right), 1.2f, 0.3f, 1.25f);
+        Stand(FurnitureType.Plant, r.X1 - 0.4f, r.Z0 + 0.45f, 0, 0.45f, 0.45f, 1.1f);
     }
 }

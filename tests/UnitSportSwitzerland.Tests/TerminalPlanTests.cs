@@ -260,10 +260,10 @@ public class TerminalPlanTests
     /// </summary>
     [Theory]
     [InlineData("yxu", 0xd35557620e54477a)]
-    [InlineData("gva-east", 0x7ccaf40e038f8001)]
+    [InlineData("gva-east", 0x1a9dea685e3de5ad)]
     [InlineData("gva-sat30", 0x0107fe4a0dca42d3)]
-    [InlineData("zrh-asc", 0x81a62d75cbdbe6db)]
-    [InlineData("zrh-e", 0x8171ec8f3e2af09b)]
+    [InlineData("zrh-asc", 0x1db8af7c814ca3b1)]
+    [InlineData("zrh-e", 0x5c03811594f0d8f3)]
     public void EveryMachineMakesTheSamePlan(string name, ulong fingerprint)
     {
         ulong is_ = Plan(Real(name)).Fingerprint();

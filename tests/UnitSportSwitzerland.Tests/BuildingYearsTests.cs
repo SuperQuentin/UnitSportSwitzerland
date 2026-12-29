@@ -148,8 +148,8 @@ public class BuildingYearsTests
         };
     }
 
-    private static RegionalLook[] Looks(BuildingTile tile, string canton = "GE") => tile.Buildings.Select((b, i) =>
-        RegionalLooks.Pick(canton, 450f, SettlementClass.Village, b, true, 2u, out _, false, tile, i)).ToArray();
+    private static RegionalLook[] Looks(BuildingTile tile, string canton = "GE", SettlementClass place = SettlementClass.Village) => tile.Buildings.Select((b, i) =>
+        RegionalLooks.Pick(canton, 450f, place, b, true, 2u, out _, false, tile, i)).ToArray();
 
     /// <summary>
     /// Gy's (GE) 18 houses of the street-level shot, once taken for its old core: swisstopo's maps of 1938 and 1965 show open
@@ -186,7 +186,14 @@ public class BuildingYearsTests
         RegionalLook First(params House[] h) => Looks(Village(true, h))[0];
         var late = new House(1, 0, 8015, false, 300, 300);
         Assert.Equal(RegionalLook.None, First(late));
-        Assert.Equal(RegionalLook.None, First(late with { Period = 8012 }));       // 1919-45 is after OldBefore, as an exact year is
+        // 1919-45 (#3184): a village went on building old until the war; a town did not, and an exact year of then is a year
+        Assert.Equal(RegionalLook.OldVillage, First(late with { Period = 8012 }));
+        Assert.Equal(RegionalLook.ValaisStone, Looks(Village(true, late with { Period = 8012 }), "VS", SettlementClass.MountainVillage)[0]);
+        Assert.NotEqual(RegionalLook.None, Looks(Village(true, late with { Period = 8012 }), "GE", SettlementClass.Hamlet)[0]);
+        Assert.NotEqual(RegionalLook.None, Looks(Village(true, late with { Period = 0 }), "GE", SettlementClass.Suburb)[0]);
+        Assert.Equal(RegionalLook.None, Looks(Village(true, late with { Period = 8012 }), "GE", SettlementClass.Suburb)[0]);
+        Assert.Equal(RegionalLook.None, First(late with { Year = 1932, Period = 8012 }));
+        Assert.Equal(RegionalLook.None, First(late with { Period = 8013 }));
         Assert.Equal(RegionalLook.OldVillage, First(late with { Period = 8011 }));
         Assert.Equal(RegionalLook.OldVillage, First(late with { Period = 0 }));
         // an exact year wins over the period, both ways

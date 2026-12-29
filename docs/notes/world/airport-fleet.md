@@ -11,7 +11,7 @@
   (`AirlineSchemes.CodeOf(flight)`: the operator by callsign when it paints its own aircraft, else the seller).
 - **`FleetShape.Sill(door)`**: the middle of a door's sill on the skin, node space, **true metres** (not Swiss grid ones). Stairs and
   jet bridges dock there. A long aircraft stands nose down: `Sill` is the first door's, `SillAft` the last one's, straight between
-  (0.4 to 1.1 m on the widebodies). A walkable type is level, or its deck would slope: the 737 is at the middle of its two (±0.19 m).
+  (0.4 to 1.1 m on the widebodies). A walkable type is level, or its deck would slope: each is at the middle of its two (±0.19 m).
 - **Ways up**: the airport's stairs reach 2.4 to 5.6 m, every type but four. Those (Saab, Dash 8, both CRJs) have `OwnStairs`: the
   first door folds down with steps on it, on the same door bit as any other (`AirlinerLook.Doors`).
 - **Airline colours**: `AirlineSchemes`, by ICAO code: the real name in the game's own font, the colours, **no logo and no copied
@@ -23,9 +23,14 @@
   (8 mm is where `--zfightcheck` begins to see a fight). Windows and the flight deck's glass of a closed type are dark pieces *of*
   the skin, not plates on it, for the same reason.
 - **Boarding**: `Walkable` types have a cabin (`FleetCabin`: model, deck and seats from one layout) and a `RideKind`
-  (`Airliner.KindOf(type)`): the A320 (`AirlineA320`, also for the A20N), the Embraer 175 and the 737-800. Their flight deck is a
-  shut wall and they are not in the vehicle picker. All the others
+  (`Airliner.KindOf(type)`): the A319, A320 and A321 (and their neos), the 737-800, the A220, the Embraer 175, 195 and 195-E2 (#3275). Their
+  flight deck is a shut wall and they are not in the vehicle picker. All the others
   cannot be entered; the airport's stairs stand at two of their doors, drawn open (`Boarding`, #3154).
+- **One more walkable type** (#3275): in its row `Walkable`, `Abreast` and one `Sill` (no `SillAft`); a `RideKind` appended with a protocol
+  number of its own, for an older build has no ride for it; a line in `Airliner.Airport` with its `AirlinerSpec`; its size in `Interest`; the
+  range in `DiscoveryRules`. Doors are two pairs, the stairs' at 0 and 2: pairs between them that nobody boards by go in `Exits`, drawn shut (the
+  A321's). With 2 and 3 abreast the aisle is off the middle (`FleetCabin.AisleX`). `FleetTests` measures seats, walls, aisle and doors.
+  A wide one needs two aisles, which `FleetCabin` does not lay out.
 - **Nothing of the outside is in a cabin** (#3097): the fin, the tailplane, the wing's box and the belly's bulge are lofts of
   `FleetShape.Outside`, drawn by the mesh builder and measured by `FleetTests` against the cabin's room (`Cabin`, `InCabin`). The fin's
   root goes down into the tail behind the cabin's rear wall only; over the cabin it ends between ceiling and skin. A new walkable
