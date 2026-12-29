@@ -216,8 +216,13 @@ public class ParkHousesTests(ITestOutputHelper output)
         var park = Park(100, 50);
         var shape = new ParkHouseShape(Of(park).House!, park.Area);
         Assert.InRange(shape.Faces.Count / 3, 100, 3500);
-        // nothing of it lies outside, but its walls' own thickness
-        Assert.All(shape.Faces, f => Assert.True(f.X > -0.1 && f.X < 100.1 && f.Z < 0.1 && f.Z > -50.1));
+        // nothing of it lies outside, but its walls' own thickness and the slab before the gate, which stays on the ground
+        double slab = Of(park).House!.GateLong + 0.1;
+        Assert.All(shape.Faces, f =>
+        {
+            double off = Math.Max(Math.Max(-f.X, f.X - 100), Math.Max(f.Z, -50 - f.Z));
+            Assert.True(off < 0.1 || (off < slab && f.Y < 0.1), $"{f} lies {off:0.00} m outside");
+        });
         Assert.InRange(shape.Faces.Max(f => f.Y), 3 * SiteParkHouse.Storey + 1, 3 * SiteParkHouse.Storey + 1.1);
     }
 
