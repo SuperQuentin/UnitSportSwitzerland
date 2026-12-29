@@ -109,7 +109,7 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
         double End(Index i)
         {
             var (le, ln) = line.Point(i);
-            return Terrain.Format.GlobalPos.HorizontalDistance(le, ln, e, n);
+            return GlobalPos.HorizontalDistance(le, ln, e, n);
         }
         return Math.Min(End(0), End(^1));
     }
