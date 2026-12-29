@@ -85,7 +85,19 @@ public class LiftLeavesTests
         Assert.Empty(left[0].Triangles);                 // the station's own
         Assert.Equal(10 * 9, left[1].Triangles.Length);   // its neighbour, whole (a box with no floor)
         Assert.False(left[1].Shaft);
-        Assert.True(left[2].Triangles.Length > 0);       // a long one that reaches into it keeps the rest, and gets no door
+        // a long one that reaches into it is cut along the hall's walls, and gets no door
+        Assert.True(left[2].Shaft);
+        var into = hall.From(key.Anchor);
+        var t = left[2].Triangles;
+        float area = 0;
+        for (int k = 0; k < t.Length; k += 9)
+        {
+            Vector3 p = into * new Vector3(t[k], t[k + 1], t[k + 2]), q = into * new Vector3(t[k + 3], t[k + 4], t[k + 5]), r = into * new Vector3(t[k + 6], t[k + 7], t[k + 8]);
+            area += (q - p).Cross(r - p).Length() / 2;
+            foreach (var m in new[] { (p + q + r) / 3, (p + q) / 2, (q + r) / 2, (r + p) / 2 }) Assert.False(hall.Hall.Contains(m.X, m.Z, -0.01f) && m.Y < hall.All[0].Top - 0.01f, $"{m} left in the hall");
+        }
+        float whole = 76 * 76 + 4 * 76 * 5;
+        Assert.InRange(area, whole - 15 * 22 - 200, whole - 60);
     }
 
     private static Building Box(float x, float z, uint egid, float r = 6)

@@ -85,7 +85,7 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     /// </summary>
     public float[]? Hall0 { get; init; }
     public float[]? Hall1 { get; init; }
-    /// <summary>Its doors as (wall, metres along it) in turn: wall 0 on the right, 1 behind the end, 2 on the left (<c>LiftWall</c>). Null: the usual ones.</summary>
+    /// <summary>Its doors as (wall, metres along it, metres of passage through the rest of a large building) in turn: wall 0 on the right, 1 behind the end, 2 on the left (<c>LiftWall</c>). Null: the usual ones, no passage.</summary>
     public float[]? Doors0 { get; init; }
     public float[]? Doors1 { get; init; }
 }

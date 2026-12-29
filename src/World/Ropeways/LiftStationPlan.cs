@@ -490,6 +490,7 @@ public sealed class LiftStationPlan
     public float Height(IReadOnlyList<LiftWalk> walks, LiftSpot at, Func<float, float, float> ground)
     {
         if (Booth.Area.Contains(at.Right, at.Up)) return BoothFloor(ground);
+        if (Hall is { } way && way.Doors.Any(d => d.Passage > 0 && LiftHall.Way(d).Contains(at.Right, at.Up))) return Floor;
         if (Hall is { } hall && hall.Area.Contains(at.Right, at.Up)) return hall.Strips(this).Exists(s => s.Contains(at.Right, at.Up)) ? 0 : Floor;
         if (Graded && Bounds.Contains(at.Right, at.Up)) return Lane is { } lane && lane.Contains(at.Right, at.Up) ? 0 : Floor;
         foreach (var w in walks)
