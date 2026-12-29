@@ -72,9 +72,10 @@ vec2 terrazzo(vec2 p) {
     return vec2(tone, smoothstep(0.02, 0.10, sqrt(next) - sqrt(near)));
 }
 
-// how much of [-half, half] a blur of width w around x covers
+// how much of [-half, half] a blur of width w around x covers, with no edge where it begins or ends
 float covered(float x, float half_size, float w) {
-    return clamp((min(x + w, half_size) - max(x - w, -half_size)) / (2.0 * w), 0.0, 1.0);
+    w *= 1.6;
+    return smoothstep(-w, w, x + half_size) - smoothstep(-w, w, x - half_size);
 }
 
 // The table once: the light on p facing n, what a ray r blurred by `rough` sees, and whether the sun comes in here.
@@ -126,7 +127,7 @@ void room(vec3 p, vec3 n, vec3 r, float rough, out vec3 diffuse, out vec3 mirror
                 float t = up / r.y;
                 vec2 at = p.xz + r.xz * t;
                 vec2 off = at - floor(at / LAMP_PITCH + 0.5) * LAMP_PITCH;
-                float w = max(rough * rough * t, 0.02);
+                float w = max(rough * rough * t, 0.04);
                 // drawn out along the way one looks, as on any polished floor
                 vec2 way = abs(r.xz) / max(length(r.xz), 1e-3);
                 float longer = w / max(r.y, 0.12);
@@ -229,7 +230,8 @@ void fragment() {
                 col *= mix(vec3(1.0), stone, seen);
             }
             col *= 0.66 * vec3(1.0, 0.89, 0.75) * (0.97 + 0.06 * noise21(uv * 0.5));
-            rough = 0.13 + 0.08 * noise21(uv * 0.8) + 0.04 * noise21(uv * 7.0);
+            // (only wide, faint changes: finer ones tear the edges of what it mirrors)
+            rough = 0.16 + 0.05 * noise21(uv * 0.35);
         } else if (what == CARPET || what == FABRIC) {
             float pile = (hash21(floor(uv * (what == CARPET ? 220.0 : 500.0))) - 0.5) * (1.0 - smoothstep(0.002, 0.008, px));
             col *= 1.0 + 0.35 * pile + 0.06 * (noise21(uv * 3.0) - 0.5);
