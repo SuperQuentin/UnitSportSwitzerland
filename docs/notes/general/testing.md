@@ -246,6 +246,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   later (eight at once left 0.6 GB). A `dotnet test` keeps no build slot: its build waits here, its tests in
   their own queue (`guard_unit`, #3379). Checked by `tools/lib/build_selftest.sh` and
   `tools/lib/build_lanes_test.sh` (~1 min each).
+- **A waiter keeps its place (#3427, Dec 29 2026)**: builds were thrown out after 2 h, other runs after 25-60 min, and started again at the back of
+  20. Every queue waits 12 h now (`GUARD_WAIT`; `guard_lock "" <hold>` in a script), since one whose process died is taken out anyway. `tools/test.sh`
+  says `NO-TURN`, not `FAIL`, for what never started (exit 75); it is no pass either.
 - **A run that only waits is not killed (#3416, Dec 29 2026)**: a `guard_run <s> <log> bash tools/build.sh ...` was killed at the RAM floor while its
   build still queued, which freed nothing and lost its place. Whatever waits (a build, unit tests, a heavy slot, RAM, the end of a video game) now
   tells every `guard_run` above it (`GUARD_QUEUE_MARKS`): such a run stays unless it holds over 1 GB itself (`GUARD_QUEUED_MB`), and its timeout

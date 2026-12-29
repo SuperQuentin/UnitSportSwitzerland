@@ -101,7 +101,7 @@ public static class StreetClutterPlan
                 slots.Block(t.X, t.Z, StreetTreeLayout.PitSize * 0.72f);
         }
         var items = OnRoadToo || onRoadToo ? StreetClutter.Place(slots, map, roads, look: look)
-            : StreetClutter.Place(slots, map, roads, new RoadSurfaces(roads), look, on);
+            : StreetClutter.Place(slots, map, roads, RoadSurfaces.Of(roads), look, on);
         // the bike corrals in their bays (#2374): racks and bikes where RoadGen gave a kerbside bay to bicycles
         BikeCorrals.AddTo(items, roads);
         if (Log) LogTile(roads.Id, items);
