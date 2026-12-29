@@ -847,6 +847,13 @@ public partial class ShotRunner : Node
         if (interiors == null || _waited > InsideTimeout)
         {
             GD.PrintErr($"[shot] FAILED {_shot!.Value.OutPath}: no door or interior near {_camera.GlobalPosition} after {_waited:F0} s");
+            // why, instead of a silent wait: the door it took and where that one is stuck, and the nearest ones with what rules them out
+            if (interiors != null)
+            {
+                if (_door != null) GD.PrintErr($"[shot]   took door {_door}: {interiors.DoorState(_door)}");
+                foreach (var (d, away, why) in Interiors.DoorIndex.Candidates(_camera.GlobalPosition, null).Take(6))
+                    GD.PrintErr(string.Create(CultureInfo.InvariantCulture, $"[shot]   door {d.Key} ({d.Kind}) at {away:F1} m: {why ?? "usable"}"));
+            }
             _failed = true;
             _shot = null;
             _door = null;
