@@ -13,6 +13,11 @@ public enum LiftShape : byte
     Ramp,
     /// <summary>A box whose top is drawn in by <see cref="LiftPart.Inset"/> on each side (out, where negative).</summary>
     Frustum,
+    /// <summary>
+    /// Half a moulded cover: its foot open and upright, its long edges and ends rounded inwards to a flat top drawn in by
+    /// <see cref="LiftPart.Inset"/>, in <see cref="LiftPart.Panels"/> panels along z with a dark joint between them.
+    /// </summary>
+    Hood,
 }
 
 /// <summary>One solid of a station or a pylon, centred on <paramref name="At"/> (a tube and a ramp too: the middle of their height).</summary>
@@ -21,6 +26,38 @@ public readonly record struct LiftPart(LiftShape Shape, Transform3D At, Vector3 
 {
     /// <summary>A <see cref="LiftShape.Frustum"/>'s: how far its top is in from its foot on each side, across and along, m.</summary>
     public Vector2 Inset { get; init; }
+    /// <summary>A <see cref="LiftShape.Hood"/>'s panels.</summary>
+    public int Panels { get; init; }
+    /// <summary>Which of its axes (0 to 2) its grain or ribs run along, where not its longest.</summary>
+    public int? Along { get; init; }
+
+    /// <summary>Rounded by this at a <see cref="LiftShape.Hood"/>'s edges, in so many steps.</summary>
+    public const float Round = 0.24f;
+    public const int RoundSteps = 3;
+
+    /// <summary>
+    /// A hood's edge from its foot up: how far in on x and on z, and how high over the foot. The first <see cref="RoundSteps"/> + 1 are
+    /// the rounding, the last the flat top's edge.
+    /// </summary>
+    public (float X, float Z, float Y)[] Edge()
+    {
+        float height = Size.Y, t = 0, turn = 0;
+        // the rounding starts at the foot: the corner it replaces is as high over it as the rounding takes
+        for (int i = 0; i < 8; i++)
+        {
+            turn = MathF.Atan2(Inset.X, height - t);
+            t = Math.Min(Round * MathF.Tan(turn / 2), height * 0.4f);
+        }
+        float radius = t / Math.Max(1e-4f, MathF.Tan(turn / 2)), z = Inset.Y / Math.Max(1e-4f, Inset.X);
+        var edge = new (float, float, float)[RoundSteps + 2];
+        for (int i = 0; i <= RoundSteps; i++)
+        {
+            float a = turn * i / RoundSteps, x = radius * (1 - MathF.Cos(a));
+            edge[i] = (x, x * z, radius * MathF.Sin(a));
+        }
+        edge[^1] = (Inset.X, Inset.Y, height);
+        return edge;
+    }
 
     /// <summary>Its box in the axes it stands in.</summary>
     public Aabb Box
@@ -41,9 +78,9 @@ public readonly record struct LiftPart(LiftShape Shape, Transform3D At, Vector3 
 /// <summary>A list of <see cref="LiftPart"/> being put together. Godot maths only: what stands where is unit-tested.</summary>
 public sealed class LiftParts
 {
-    public static readonly Color Steel = new(0.46f, 0.48f, 0.50f), Dark = new(0.20f, 0.21f, 0.23f), Cover = new(0.86f, 0.87f, 0.88f),
-        Accent = new(0.72f, 0.13f, 0.11f), Concrete = new(0.36f, 0.355f, 0.34f), Panel = new(0.56f, 0.54f, 0.49f), Pane = new(0.42f, 0.56f, 0.66f),
-        Yellow = new(0.93f, 0.72f, 0.10f), Rubber = new(0.10f, 0.10f, 0.11f), Wood = new(0.50f, 0.36f, 0.22f);
+    public static readonly Color Steel = new(0.46f, 0.48f, 0.50f), Dark = new(0.20f, 0.21f, 0.23f), Cover = new(0.77f, 0.78f, 0.79f),
+        Accent = new(0.72f, 0.13f, 0.11f), Concrete = new(0.47f, 0.465f, 0.45f), Panel = new(0.56f, 0.54f, 0.49f), Pane = new(0.42f, 0.56f, 0.66f),
+        Yellow = new(0.93f, 0.72f, 0.10f), Rubber = new(0.10f, 0.10f, 0.11f), Wood = new(0.50f, 0.36f, 0.22f), Worn = new(0.60f, 0.61f, 0.62f), Screen = new(0.10f, 0.30f, 0.38f);
 
     public readonly List<LiftPart> All = new();
 
@@ -82,6 +119,14 @@ public sealed class LiftParts
     /// <summary>A box whose top is drawn in (or out) by <paramref name="inset"/> m on each side, across and along.</summary>
     public void Frustum(Vector3 centre, Vector3 size, Vector2 inset, LiftSurface surface, Color colour, bool solid = true) =>
         All.Add(new LiftPart(LiftShape.Frustum, new Transform3D(Basis.Identity, centre), size, surface, colour, solid) { Inset = inset });
+
+    /// <summary>A moulded cover's half on its foot's middle, up or (<paramref name="hanging"/>) down from it.</summary>
+    public void Hood(Vector3 foot, Vector3 size, Vector2 inset, int panels, LiftSurface surface, Color colour, bool hanging)
+    {
+        // (turned over its length, not mirrored)
+        var basis = hanging ? new Basis(Vector3.Left, Vector3.Down, Vector3.Back) : Basis.Identity;
+        All.Add(new LiftPart(LiftShape.Hood, new Transform3D(basis, foot + basis.Y * (size.Y / 2)), size, surface, colour, true) { Inset = inset, Panels = panels });
+    }
 
     /// <summary>The colours lifts wear, one a line.</summary>
     public static readonly Color[] Liveries = [new(0.07f, 0.13f, 0.42f), new(0.62f, 0.08f, 0.07f), new(0.05f, 0.27f, 0.20f), new(0.20f, 0.22f, 0.25f), new(0.05f, 0.30f, 0.48f)];

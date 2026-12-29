@@ -106,6 +106,9 @@
   - **Parts, then mesh**: `LiftStationParts` and `LiftPylon` give lists of `LiftPart` (pure, `LiftPartsTests`: nothing stands where a
     carrier passes); `LiftMesh` makes the mesh and the bodies. Every vertex carries its `LiftSurface` in CUSTOM0.x and UVs in metres,
     for the Realistic styles; material roles `Ropeway` and `RopewayCable`.
+    U runs along the grain on timber, cladding, belts, grating and worn steel, and every face starts at its own corner. The drive's cover is a
+    `LiftShape.Hood` above and below its band: edges rounded by 24 cm in 3 steps, panels of about 2.4 m with a joint, panes 4 cm in.
+    Glass is a mesh of its own: see-through (`StyleKit.Glass`) to 260 m, opaque further off.
   - **Photos the open station follows** (Wikimedia Commons, looked at only): "00 0497 Bergbahnen Engelberg-Trübsee-Titlis -
     Gletscher-Sessellift Ice Flyer" (the cover from the side, winter), "Pontresina-Chairlift Languard-Talstation-03" (under it: wheel,
     pipes, columns), "Chairlift Savognin, valley station" and "mountain station" (a closed hall with a ribbed gable, for R6),

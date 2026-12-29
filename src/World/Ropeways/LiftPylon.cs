@@ -40,6 +40,10 @@ public static class LiftPylon
                 float radius = 0.3f + drop * 0.012f, reach = side / 2 + 0.7f;
                 p.Post(new Vector3(mid, foot, 0), -foot + 0.75f, radius, LiftSurface.Galvanised, LiftParts.Steel, top: radius * 0.62f);
                 p.Box(new Vector3(mid, -drop - 0.2f, 0), new Vector3(radius * 4, 1f, radius * 4), LiftSurface.Concrete, LiftParts.Concrete);
+                // the flange on its concrete, bolted
+                p.Post(new Vector3(mid, -drop + 0.3f, 0), 0.05f, radius * 1.45f, LiftSurface.Galvanised, LiftParts.Steel, false);
+                for (int i = 0; i < 12; i++)
+                    p.Post(new Vector3(mid + Mathf.Cos(Mathf.Tau * i / 12) * radius * 1.25f, -drop + 0.35f, Mathf.Sin(Mathf.Tau * i / 12) * radius * 1.25f), 0.06f, 0.025f, LiftSurface.Galvanised, LiftParts.Dark, false);
                 p.Box(new Vector3(mid, 0.85f, 0), new Vector3(reach * 2, 0.34f, 0.3f), LiftSurface.Galvanised, LiftParts.Steel, false);
                 int wheels = line.Kind == RopewayKind.Gondola ? 8 : 6;
                 foreach (float x in new[] { 0f, -side })
@@ -94,7 +98,7 @@ public static class LiftPylon
         {
             // the saddle the track cable lies in
             p.Box(new Vector3(x, 0.3f, 0), new Vector3(0.5f, 0.75f, 4.2f), LiftSurface.Galvanised, LiftParts.Dark, false);
-            p.Box(new Vector3(x, -0.12f, 0), new Vector3(0.3f, 0.12f, 5f), LiftSurface.Rubber, LiftParts.Rubber, false);
+            p.Box(new Vector3(x, -0.12f, 0), new Vector3(0.3f, 0.12f, 5f), LiftSurface.WornSteel, LiftParts.Worn, false);
         }
         Vector3 Leg(int sx, int sz, float t) => new(mid + sx * (headX + spread * t), Mathf.Lerp(0.7f, foot, t), sz * (headZ + spread * t));
         int panels = Math.Max(2, (int)Math.Round(drop / 5f));

@@ -199,7 +199,7 @@ public static class LiftStationParts
     /// <summary>
     /// A gondola's or a chairlift's drive over the wheel and the carriers' slow way, after the usual detachable station: a faceted
     /// cover (a belly drawn in below, an upright band in the line's colour with a strip of windows, a roof drawn in above, a seam
-    /// every panel), its pipes and rails open to below, on two round columns between the ways. The wheel turns in sight at its back.
+    /// every panel), its long edges rounded, its pipes and rails open to below, on two round columns between the ways. The wheel turns in sight at its back.
     /// </summary>
     private static void Drive(LiftParts parts, LiftStationPlan plan, Func<float, float, float> ground)
     {
@@ -211,28 +211,29 @@ public static class LiftStationParts
         var livery = LiftParts.Liveries[(int)((ulong)plan.Line.Key % (ulong)LiftParts.Liveries.Length)];
         float belly = slow ? 0.7f : 0.3f, band = slow ? 1.15f : 0.5f, roof = slow ? 0.7f : 0.3f, lean = slow ? 0.35f : 0.15f;
         float y1 = under + belly, y2 = y1 + band, top = y2 + roof;
-        parts.Frustum(At(mid, centre, under + belly / 2), new Vector3(wide - 2 * lean, belly, length - 2 * lean), new Vector2(-lean, -lean), LiftSurface.Painted, LiftParts.Cover);
-        parts.Box(At(mid, centre, y1 + band / 2), new Vector3(wide, band, length), LiftSurface.Painted, livery);
-        parts.Frustum(At(mid, centre, y2 + roof / 2), new Vector3(wide, roof, length), new Vector2(wide * 0.2f, slow ? 0.7f : 0.3f), LiftSurface.Painted, LiftParts.Cover);
-        const float proud = 0.012f;
-        int panels = Math.Max(2, (int)Math.Round(length / 1.9f));
-        for (int i = 1; i < panels; i++)
+        int panels = Math.Max(2, (int)Math.Round(length / 2.4f));
+        parts.Hood(At(mid, centre, y1), new Vector3(wide, belly, length), new Vector2(lean, lean), panels, LiftSurface.Moulded, LiftParts.Cover, hanging: true);
+        parts.Hood(At(mid, centre, y2), new Vector3(wide, roof, length), new Vector2(wide * 0.2f, slow ? 0.7f : 0.3f), panels, LiftSurface.Moulded, LiftParts.Cover, hanging: false);
+        // the band between them, one body, seen as walls round a dark inside
+        parts.Box(At(mid, centre, y1 + band / 2), new Vector3(wide, band, length), LiftSurface.None, default);
+        parts.Box(At(mid, centre, y1 + 0.01f), new Vector3(wide - 0.1f, 0.02f, length - 0.1f), LiftSurface.Painted, LiftParts.Dark, false);
+        parts.Box(At(mid, centre, y2 - 0.01f), new Vector3(wide - 0.1f, 0.02f, length - 0.1f), LiftSurface.Painted, LiftParts.Dark, false);
+        float pane0 = y2 - 0.57f, pane1 = y2 - 0.15f;
+        foreach (float s in new[] { -1f, 1f })
         {
-            float up = centre - length / 2 + length * i / panels;
-            foreach (float s in new[] { -1f, 1f })
-                parts.Box(At(mid + s * wide / 2, up, y1 + band / 2), new Vector3(proud * 2, band, 0.02f), LiftSurface.Rubber, LiftParts.Dark, false);
+            // for whoever works in there: windows along both sides, a panel short of each end
+            for (int i = 0; i < panels; i++)
+                BandPanel(parts, At(mid + s * wide / 2, centre - length / 2 + length * (i + 0.5f) / panels, 0), new Vector3(s, 0, 0), length / panels, y1, y2, livery,
+                    slow && i > 0 && i < panels - 1 ? 1 : 0, pane0, pane1);
+            // the end over the wheel is glazed, in panes
+            BandPanel(parts, At(mid, centre + s * length / 2, 0), new Vector3(0, 0, -s), wide - 2 * BandWall, y1, y2, livery, slow && s == past ? 4 : 0, y1 + 0.11f, y2 - 0.11f);
         }
         if (slow)
         {
-            // windows for whoever works in there: along both sides, a panel short of each end
-            foreach (float s in new[] { -1f, 1f })
-                for (int i = 1; i < panels - 1; i++)
-                    parts.Box(At(mid + s * wide / 2, centre - length / 2 + length * (i + 0.5f) / panels, y2 - 0.36f), new Vector3(proud * 2, 0.42f, length / panels - 0.12f), LiftSurface.Glass, LiftParts.Dark, false);
-            // the end over the wheel is glazed, in panes
-            const int panes = 4;
-            float pane = (wide - 0.7f) / panes;
-            for (int i = 0; i < panes; i++)
-                parts.Box(At(mid + (i - (panes - 1) / 2f) * pane, past * back, y1 + band / 2), new Vector3(pane - 0.07f, band - 0.22f, proud * 2), LiftSurface.Glass, LiftParts.Dark, false);
+            // what one sees through them: the drive's upper wheel and the conveyors
+            parts.Post(At(mid, 0, y1 + 0.2f), 0.22f, wheel * 0.9f, LiftSurface.Painted, LiftParts.Dark, false);
+            foreach (float x in new[] { 0f, -side })
+                parts.Box(At(x, centre, pane0 + 0.12f), new Vector3(0.3f, 0.24f, length - 0.6f), LiftSurface.WornSteel, LiftParts.Dark, false);
             // the safety line along the roof
             float a = centre - length / 2 + 1, b = centre + length / 2 - 1;
             for (int i = 0; i <= 3; i++) parts.Post(At(mid, Mathf.Lerp(a, b, i / 3f), top), 0.75f, 0.025f, LiftSurface.Galvanised, LiftParts.Steel, false);
@@ -249,16 +250,64 @@ public static class LiftStationParts
             parts.Bar(At(mid - side / 2 - 0.35f, up, open), At(mid + side / 2 + 0.35f, up, open), 0.17f, LiftSurface.Galvanised, LiftParts.Steel);
             float foot = Math.Min(0, ground(mid, up)) - Under;
             parts.Post(At(mid, up, foot), under - foot, radius, LiftSurface.Galvanised, LiftParts.Steel, top: radius * 0.8f);
-            parts.Post(At(mid, up, plan.Floor + 0.02f), 0.07f, Math.Min(radius * 1.35f, free + 0.1f), LiftSurface.Galvanised, LiftParts.Dark, false);
+            float plate = Math.Min(radius * 1.4f, free + 0.1f), stands = (plan.Lane is { } strip && strip.Contains(mid, up) ? 0 : plan.Floor) + 0.03f;
+            if (!plan.Bounds.Contains(mid, up))
+            {
+                // past the platform: on a foot of its own
+                stands = ground(mid, up) + 0.15f;
+                parts.Post(At(mid, up, stands - 0.15f - Under), 0.15f + Under, Math.Min(plate + 0.08f, free + 0.1f), LiftSurface.Concrete, LiftParts.Concrete, false);
+            }
+            BasePlate(parts, At(mid, up, stands), radius, plate);
         }
         if (!slow) return;
         // the rails the carriers' wheels run on, and the tyres that push them along
         foreach (float x in new[] { 0f, -side })
         {
             float inward = x == 0 ? -1 : 1;
-            parts.Box(At(x, on * reach / 2, cable + 0.24f), new Vector3(0.12f, 0.16f, reach + 0.6f), LiftSurface.Galvanised, LiftParts.Dark, false);
+            parts.Box(At(x, on * reach / 2, cable + 0.24f), new Vector3(0.12f, 0.16f, reach + 0.6f), LiftSurface.WornSteel, LiftParts.Worn, false);
             for (float s = 0.5f; s < reach - 0.4f; s += 0.55f)
                 parts.Bar(At(x + inward * 0.2f, on * s, cable + 0.3f), At(x + inward * 0.3f, on * s, cable + 0.3f), 0.2f, LiftSurface.Rubber, LiftParts.Rubber);
+        }
+    }
+
+    /// <summary>A cover's wall, m thick, and how far its panes lie in it.</summary>
+    private const float BandWall = 0.06f, PaneIn = 0.04f;
+
+    /// <summary>
+    /// One panel of a cover's band: upright, its outer face's middle at <paramref name="at"/> (its height left out), <paramref name="n"/> the
+    /// way out, with so many panes set into it and a dark joint at its end.
+    /// </summary>
+    private static void BandPanel(LiftParts parts, Vector3 at, Vector3 n, float length, float y0, float y1, Color colour, int panes, float pane0, float pane1)
+    {
+        var along = Vector3.Up.Cross(n);
+        const float gap = 0.008f, frame = 0.07f;
+        void Piece(float from, float to, float low, float high, float deep0, float deep1, LiftSurface surface, Color c) =>
+            parts.Between(at + along * from - n * deep0 + Vector3.Up * low, at + along * to - n * deep1 + Vector3.Up * high, surface, c, false);
+        float a = -length / 2 + gap, b = length / 2 - gap;
+        // (behind the joint)
+        Piece(b - 0.02f, length / 2 + 0.02f, y0, y1, 0.015f, BandWall - 0.005f, LiftSurface.Rubber, LiftParts.Dark);
+        if (panes == 0)
+        {
+            Piece(a, b, y0, y1, 0, BandWall, LiftSurface.Moulded, colour);
+            return;
+        }
+        Piece(a, b, y0, pane0, 0, BandWall, LiftSurface.Moulded, colour);
+        Piece(a, b, pane1, y1, 0, BandWall, LiftSurface.Moulded, colour);
+        float each = (b - a - frame) / panes;
+        for (int i = 0; i <= panes; i++) Piece(a + each * i, a + each * i + frame, pane0, pane1, 0, BandWall, LiftSurface.Moulded, colour);
+        for (int i = 0; i < panes; i++) Piece(a + each * i + frame, a + each * (i + 1), pane0, pane1, PaneIn, PaneIn + 0.01f, LiftSurface.Glass, LiftParts.Dark);
+    }
+
+    /// <summary>A round column's foot: a steel plate with its bolts.</summary>
+    private static void BasePlate(LiftParts parts, Vector3 at, float column, float plate)
+    {
+        parts.Post(at, 0.04f, plate, LiftSurface.Galvanised, LiftParts.Dark, false);
+        const int bolts = 8;
+        float ring = (column + plate) / 2;
+        for (int i = 0; i < bolts; i++)
+        {
+            float a = Mathf.Tau * (i + 0.5f) / bolts;
+            parts.Post(at + new Vector3(Mathf.Cos(a) * ring, 0.04f, Mathf.Sin(a) * ring), 0.05f, Math.Min(0.025f, (plate - column) * 0.35f), LiftSurface.Galvanised, LiftParts.Steel, false);
         }
     }
 
@@ -267,6 +316,11 @@ public static class LiftStationParts
         float foot = Math.Min(0, ground(right, up)) - Under;
         parts.Between(At(right - half, up - half * 1.3f, foot), At(right + half, up + half * 1.3f, top), LiftSurface.Painted, LiftParts.Steel);
         parts.Between(At(right - half - 0.12f, up - half * 1.3f - 0.12f, foot), At(right + half + 0.12f, up + half * 1.3f + 0.12f, 0.3f), LiftSurface.Concrete, LiftParts.Concrete);
+        // the plate it is bolted down with
+        parts.Box(At(right, up, 0.32f), new Vector3(half * 2 + 0.18f, 0.04f, half * 2.6f + 0.18f), LiftSurface.Galvanised, LiftParts.Dark, false);
+        foreach (float r in new[] { -1f, 1f })
+            foreach (float u in new[] { -1f, 0f, 1f })
+                parts.Post(At(right + r * (half + 0.05f), up + u * (half * 1.3f - 0.03f), 0.34f), 0.05f, 0.022f, LiftSurface.Galvanised, LiftParts.Steel, false);
     }
 
     /// <summary>A cable car's: a portal over both tracks at the back of the cabins, its roof over the platform.</summary>
@@ -288,11 +342,13 @@ public static class LiftStationParts
             parts.Box(At(mid, up, cable + 1.2f), new Vector3(x1 - x0 + 0.6f, 0.6f, 0.45f), LiftSurface.Painted, LiftParts.Steel);
         foreach (float x in new[] { 0f, -side })
         {
-            parts.Box(At(x, (rail0 + rail1) / 2, cable + 0.62f), new Vector3(0.7f, 0.5f, Math.Abs(rail1 - rail0)), LiftSurface.Galvanised, LiftParts.Dark, false);
-            parts.Box(At(x, back + past * 0.2f, cable + 2.2f), new Vector3(1.8f, 1.2f, 1.6f), LiftSurface.Painted, LiftParts.Cover);
+            parts.Box(At(x, (rail0 + rail1) / 2, cable + 0.62f), new Vector3(0.7f, 0.5f, Math.Abs(rail1 - rail0)), LiftSurface.WornSteel, LiftParts.Dark, false);
+            parts.Box(At(x, back + past * 0.2f, cable + 2.2f), new Vector3(1.8f, 1.2f, 1.6f), LiftSurface.Moulded, LiftParts.Cover);
         }
         if (covered) return;
-        parts.Box(At(mid, (back + front) / 2, cable + 3f), new Vector3(x1 - x0 + 2f, 0.3f, Math.Abs(front - back) + 3f), LiftSurface.Painted, LiftParts.Accent);
+        // the roof: sheet metal on its edge beam, the ribs running off along the line
+        parts.Box(At(mid, (back + front) / 2, cable + 2.95f), new Vector3(x1 - x0 + 1.9f, 0.2f, Math.Abs(front - back) + 2.9f), LiftSurface.Painted, LiftParts.Steel);
+        parts.All.Add(new LiftPart(LiftShape.Box, new Transform3D(Basis.Identity, At(mid, (back + front) / 2, cable + 3.1f)), new Vector3(x1 - x0 + 2f, 0.1f, Math.Abs(front - back) + 3f), LiftSurface.Cladding, LiftParts.Accent, true) { Along = 2 });
         foreach (float x in new[] { x0, x1 })
             foreach (float up in new[] { back, front })
                 parts.Between(At(x - 0.15f, up - 0.15f, cable + 1.5f), At(x + 0.15f, up + 0.15f, cable + 2.85f), LiftSurface.Painted, LiftParts.Steel);
@@ -343,7 +399,7 @@ public static class LiftStationParts
         var (cr, cu) = a.Centre;
         float dr = booth.Door.Right - cr, du = booth.Door.Up - cu;
         bool across = Math.Abs(dr) > Math.Abs(du);
-        const float door = 0.95f;
+        const float door = 0.95f, frame = 0.05f, proud = -0.012f;
         float sill = floor + 0.95f, head = floor + 2.05f;
         foreach (var (r0, u0, r1, u1, isDoor) in new[]
         {
@@ -363,19 +419,68 @@ public static class LiftStationParts
                 Piece(s0, m - door / 2, floor, top, LiftSurface.Painted, LiftParts.Panel);
                 Piece(m + door / 2, s1, floor, top, LiftSurface.Painted, LiftParts.Panel);
                 Piece(m - door / 2, m + door / 2, head, top, LiftSurface.Painted, LiftParts.Panel);
+                Piece(m - door / 2 - frame, m - door / 2, floor, head + frame, LiftSurface.Painted, LiftParts.Dark, proud);
+                Piece(m + door / 2, m + door / 2 + frame, floor, head + frame, LiftSurface.Painted, LiftParts.Dark, proud);
+                Piece(m - door / 2, m + door / 2, head, head + frame, LiftSurface.Painted, LiftParts.Dark, proud);
+                DoorLeaf(parts, alongUp ? At((r0 + r1) / 2, m - door / 2 - 0.03f, floor) : At(m - door / 2 - 0.03f, (u0 + u1) / 2, floor),
+                    across ? new Vector3(-Math.Sign(dr), 0, 0) : new Vector3(0, 0, Math.Sign(du)), wall / 2, door - 0.04f, head - floor - 0.02f);
                 continue;
             }
             Piece(s0, s1, floor, sill, LiftSurface.Painted, LiftParts.Panel);
             Piece(s0, s1, head, top, LiftSurface.Painted, LiftParts.Panel);
             Piece(s0, s0 + 0.12f, sill, head, LiftSurface.Painted, LiftParts.Panel);
             Piece(s1 - 0.12f, s1, sill, head, LiftSurface.Painted, LiftParts.Panel);
-            Piece(s0 + 0.12f, s1 - 0.12f, sill, head, LiftSurface.Glass, LiftParts.Pane, 0.035f);
+            Piece(s0 + 0.12f, s1 - 0.12f, sill, head, LiftSurface.Glass, LiftParts.Pane, 0.045f);
+            // its frame, with a post in the middle of a long one
+            Piece(s0 + 0.12f, s1 - 0.12f, sill, sill + frame, LiftSurface.Painted, LiftParts.Dark, proud);
+            Piece(s0 + 0.12f, s1 - 0.12f, head - frame, head, LiftSurface.Painted, LiftParts.Dark, proud);
+            Piece(s0 + 0.12f, s0 + 0.12f + frame, sill + frame, head - frame, LiftSurface.Painted, LiftParts.Dark, proud);
+            Piece(s1 - 0.12f - frame, s1 - 0.12f, sill + frame, head - frame, LiftSurface.Painted, LiftParts.Dark, proud);
+            if (s1 - s0 > 1.7f) Piece(m - frame / 2, m + frame / 2, sill + frame, head - frame, LiftSurface.Painted, LiftParts.Dark, proud);
         }
-        parts.Box(At(cr, cu, top + 0.08f), new Vector3(a.Width + 0.5f, 0.16f, a.Depth + 0.5f), LiftSurface.Painted, LiftParts.Accent);
+        parts.Box(At(cr, cu, top + 0.05f), new Vector3(a.Width + 0.5f, 0.1f, a.Depth + 0.5f), LiftSurface.Painted, LiftParts.Accent);
+        parts.Box(At(cr, cu, top + 0.115f), new Vector3(a.Width + 0.38f, 0.03f, a.Depth + 0.38f), LiftSurface.Painted, LiftParts.Dark, false);
         // the desk under the window opposite the door
         float fr = booth.Desk.FaceRight, fu = booth.Desk.FaceUp;
         float deep = (Math.Abs(fr) > 0.5f ? a.Width : a.Depth) / 2 - wall - 0.27f;
-        parts.Box(At(cr + fr * deep, cu + fu * deep, floor + 0.44f), Math.Abs(fr) > 0.5f ? new Vector3(0.5f, 0.86f, a.Depth - 0.5f) : new Vector3(a.Width - 0.5f, 0.86f, 0.5f), LiftSurface.Painted, LiftParts.Dark);
+        bool wide = Math.Abs(fr) > 0.5f;   // the desk's length is along the line
+        float span = (wide ? a.Depth : a.Width) - 0.5f;
+        Vector3 desk = At(cr + fr * deep, cu + fu * deep, floor), face = new(fr, 0, -fu), right = face.Cross(Vector3.Up);
+        void On(float across, float ahead, float y, Vector3 size, LiftSurface surface, Color colour, bool solid = false) =>
+            parts.Box(desk + right * across + face * ahead + Vector3.Up * y, wide ? new Vector3(size.Z, size.Y, size.X) : size, surface, colour, solid);
+        On(0, 0, 0.42f, new Vector3(span, 0.82f, 0.46f), LiftSurface.Painted, LiftParts.Dark, true);
+        On(0, 0, 0.85f, new Vector3(span + 0.04f, 0.04f, 0.5f), LiftSurface.Painted, LiftParts.Panel);
+        // a screen on it, a panel with its buttons and a lever (on Booth.Desk's own side: whoever works here faces the window)
+        On(-span * 0.22f, 0.12f, 0.90f, new Vector3(0.16f, 0.06f, 0.12f), LiftSurface.Painted, LiftParts.Dark);
+        On(-span * 0.22f, 0.13f, 1.08f, new Vector3(0.52f, 0.32f, 0.03f), LiftSurface.Painted, LiftParts.Dark);
+        On(-span * 0.22f, 0.111f, 1.08f, new Vector3(0.48f, 0.28f, 0.01f), LiftSurface.Printed, LiftParts.Screen);
+        On(span * 0.24f, 0, 0.90f, new Vector3(0.42f, 0.06f, 0.3f), LiftSurface.Painted, LiftParts.Steel);
+        for (int i = 0; i < 4; i++)
+            On(span * 0.24f - 0.14f + i * 0.09f, 0.05f, 0.94f, new Vector3(0.045f, 0.02f, 0.045f), LiftSurface.Moulded, i == 0 ? LiftParts.Accent : i == 1 ? LiftParts.Yellow : LiftParts.Dark);
+        parts.Post(desk + right * (span * 0.24f + 0.12f) - face * 0.08f + Vector3.Up * 0.92f, 0.12f, 0.012f, LiftSurface.WornSteel, LiftParts.Worn, false);
+    }
+
+    /// <summary>
+    /// The cabin's door, standing open into it along the wall: a leaf with a pane and a handle on both faces. Nobody is stopped by it.
+    /// </summary>
+    private static void DoorLeaf(LiftParts parts, Vector3 hinge, Vector3 inward, float from, float width, float height)
+    {
+        var across = inward.Cross(Vector3.Up);
+        void Leaf(float a, float b, float y0, float y1, float thick, LiftSurface surface, Color colour) =>
+            parts.Between(hinge + inward * (from + a) - across * (thick / 2) + Vector3.Up * y0, hinge + inward * (from + b) + across * (thick / 2) + Vector3.Up * y1, surface, colour, false);
+        const float edge = 0.12f, thick = 0.045f;
+        float sill = height * 0.5f, head = height - 0.12f;
+        Leaf(0, width, 0.01f, sill, thick, LiftSurface.Painted, LiftParts.Panel);
+        Leaf(0, width, head, height, thick, LiftSurface.Painted, LiftParts.Panel);
+        Leaf(0, edge, sill, head, thick, LiftSurface.Painted, LiftParts.Panel);
+        Leaf(width - edge, width, sill, head, thick, LiftSurface.Painted, LiftParts.Panel);
+        Leaf(edge, width - edge, sill, head, 0.01f, LiftSurface.Glass, LiftParts.Pane);
+        foreach (float s in new[] { -1f, 1f })
+        {
+            var at = hinge + inward * (from + width - 0.07f) + across * (s * (thick / 2 + 0.035f)) + Vector3.Up * 1.02f;
+            parts.Bar(at, at - inward * 0.12f, 0.011f, LiftSurface.WornSteel, LiftParts.Worn);
+            parts.Bar(at - across * (s * 0.035f), at, 0.011f, LiftSurface.WornSteel, LiftParts.Worn);
+        }
     }
 
     /// <summary>The two rails along the queue, standing on the ground or its deck (a cabin station's has the deck's railing alone).</summary>

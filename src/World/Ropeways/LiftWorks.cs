@@ -245,11 +245,22 @@ public partial class LiftWorks : Node3D, IOriginContainer
         return node;
     }
 
+    private static readonly Lazy<StandardMaterial3D> Panes = new(() => StyleKit.Glass(new StandardMaterial3D
+    {
+        AlbedoColor = new Color(0.10f, 0.14f, 0.17f, 0.35f), Roughness = 0.08f, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+    }));
+
     private static void Draw(Node3D node, List<LiftPart> parts, Material material, float far)
     {
-        static bool Thin(LiftPart p) => p.Shape == LiftShape.Tube ? Math.Max(p.Size.X, p.Size.Z) < 0.045f : p.Size[(int)p.Size.MinAxisIndex()] < 0.06f && p.Surface is LiftSurface.Grating or LiftSurface.Rubber;
-        if (LiftMesh.Build(parts.Where(p => !Thin(p))) is { } mesh)
+        static bool Thin(LiftPart p) => p.Surface != LiftSurface.Glass && (p.Shape == LiftShape.Tube ? Math.Max(p.Size.X, p.Size.Z) < 0.045f : p.Size[(int)p.Size.MinAxisIndex()] < 0.06f && p.Surface is LiftSurface.Grating or LiftSurface.Rubber);
+        if (LiftMesh.Build(parts.Where(p => !Thin(p) && p.Surface != LiftSurface.Glass)) is { } mesh)
             node.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = mesh, MaterialOverride = material, VisibilityRangeEnd = far });
+        // panes one sees through near by, and as dark as they are from further off
+        if (LiftMesh.Build(parts.Where(p => p.Surface == LiftSurface.Glass)) is { } panes)
+        {
+            node.AddChild(new MeshInstance3D { Name = "Glass", Mesh = panes, MaterialOverride = Panes.Value, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            if (far > 0) node.AddChild(new MeshInstance3D { Name = "GlassFar", Mesh = panes, MaterialOverride = material, VisibilityRangeBegin = DetailM, VisibilityRangeEnd = far, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
         if (LiftMesh.Build(parts.Where(Thin)) is { } thin)
             node.AddChild(new MeshInstance3D { Name = "Detail", Mesh = thin, MaterialOverride = material, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
