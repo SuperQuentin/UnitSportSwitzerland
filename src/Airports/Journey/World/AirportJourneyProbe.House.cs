@@ -118,7 +118,7 @@ public partial class AirportJourneyProbe
     private const double OnRamp = SiteParkHouse.RampWide - 1.9, InLane = OnRamp - 2 * Bend;
 
     /// <summary>Whether the way in comes to the ramp from before its foot, not along the aisle beside it.</summary>
-    private bool Before => _house.In(_house.Inside).X < _house.RampU - 1;
+    private bool ComesBefore => _house.In(_house.Inside).X < _house.RampU - 1;
 
     private List<On> WayUp()
     {
@@ -126,7 +126,7 @@ public partial class AirportJourneyProbe
         double foot = h.RampU, head = h.RampU + SiteParkHouse.RampLong, ramp = h.RampV + OnRamp, lane = h.RampV + InLane;
         List<On> way = [new(h.Street, h.StreetUp), new(h.Door, h.Base), new(h.Inside, h.Base)];
         // (who comes along the aisle turns round into the ramp; who comes from before its foot drives straight up)
-        bool before = Before;
+        bool before = ComesBefore;
         way.AddRange(LotWay.Find(h.Inside, before ? h.At(foot - 4, ramp) : h.At(foot + 5, lane), OpenFloor(1.2), 40).Skip(1).Select(p => new On(p, h.Base)));
         for (int k = 0; k + 1 < h.Floors; k++)
         {
@@ -146,9 +146,9 @@ public partial class AirportJourneyProbe
         {
             Round(way, head, lane, 0, Math.PI, h.Up(k + 1));
             for (double s = SiteParkHouse.RampLong - 2; s > 0; s -= 2) way.Add(new(h.At(foot + s, ramp), h.Up(k) + SiteParkHouse.Rise(s)));
-            if (k > 0 || !Before) Round(way, foot, ramp, Math.PI, Math.PI, h.Up(k));
+            if (k > 0 || !ComesBefore) Round(way, foot, ramp, Math.PI, Math.PI, h.Up(k));
         }
-        way.AddRange(LotWay.Find(Before ? h.At(foot - 4, ramp) : h.At(foot + 2, lane), h.Inside, OpenFloor(1.2), 40).Skip(1).Select(p => new On(p, h.Base)));
+        way.AddRange(LotWay.Find(ComesBefore ? h.At(foot - 4, ramp) : h.At(foot + 2, lane), h.Inside, OpenFloor(1.2), 40).Skip(1).Select(p => new On(p, h.Base)));
         way.AddRange([new(h.Inside, h.Base), new(h.Door, h.Base), new(h.Street, h.StreetUp)]);
         return way;
     }
