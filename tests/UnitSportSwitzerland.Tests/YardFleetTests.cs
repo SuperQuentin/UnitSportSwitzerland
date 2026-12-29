@@ -31,4 +31,20 @@ public class YardFleetTests
         // every trailer that is no farm's, at its three loads
         Assert.Equal(TrailerCatalog.All.Count(t => !t.Farm) * 3, YardFleet.Trailers.Length);
     }
+
+    [Fact]
+    public void AYardsPullerOnlyHasATrailerItAccepts()
+    {
+        var into = new List<VehicleSlot>();
+        // many big depots, over every puller and trailer a yard may hold
+        for (int k = 0; k < 40; k++)
+            DormantSlots.ForSite(new(2600, 1120), [new SiteYard($"2600_1120_{k}", 5, 100f + k * 20, 470f, 100f + k * 17, k * 0.3f, 80f, 60f)],
+                [8], YardFleet.Heavies, YardFleet.Trailers, (int)RideKind.Trailer, YardFleet.Accepts, into);
+        var coupled = into.Where(s => s.Train != 0 && s.KindId != (int)RideKind.Trailer).ToList();
+        Assert.All(coupled, s => Assert.True(HeavyCatalog.For((RideKind)s.KindId)!.Accepts(TrailerCatalog.For(s.Train)!),
+            $"{HeavyCatalog.For((RideKind)s.KindId)!.Label} with {TrailerCatalog.For(s.Train)!.Label}"));
+        // and every puller that has a trailer in the yard's list is seen with one
+        foreach (int kind in YardFleet.Heavies)
+            Assert.Equal(YardFleet.Trailers.Any(c => HeavyCatalog.For((RideKind)kind)!.Accepts(TrailerCatalog.For(c)!)), coupled.Any(s => s.KindId == kind));
+    }
 }

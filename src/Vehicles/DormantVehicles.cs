@@ -796,7 +796,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
 
         var map = BuildingTypes.For(tile);
         int before = into.Count;
-        DormantSlots.ForSite(id, yards, ParkedKinds, YardFleet.Heavies, YardFleet.Trailers, (int)RideKind.Trailer, into);
+        DormantSlots.ForSite(id, yards, ParkedKinds, YardFleet.Heavies, YardFleet.Trailers, (int)RideKind.Trailer, YardFleet.Accepts, into);
         // a warehouse's and a works' forklift, on the apron beside the facade (#583 phase 3)
         foreach (var front in fronts)
             if (DormantSlots.ForkliftOf(id, front, (int)RideKind.Forklift) is { } lift) into.Add(lift);

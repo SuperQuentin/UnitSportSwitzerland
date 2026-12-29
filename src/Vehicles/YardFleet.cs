@@ -24,4 +24,8 @@ public static class YardFleet
         .Where(i => !TrailerCatalog.All[i].Farm)
         .SelectMany(i => new[] { TrailerCatalog.Code(i, 0f), TrailerCatalog.Code(i, 0.55f), TrailerCatalog.Code(i, 1f) })
         .ToArray();
+
+    /// <summary>Whether a puller of this kind takes the trailer of this code (<see cref="HeavySpec.Accepts"/>).</summary>
+    public static bool Accepts(int kind, int code) =>
+        HeavyCatalog.For((RideKind)kind) is { } puller && TrailerCatalog.For(code) is { } trailer && puller.Accepts(trailer);
 }
