@@ -1474,6 +1474,27 @@ _guard_build_restarts() {
   [ "${1##*/}" = timeout ] && [[ ${2:-} == [0-9]* ]] && shift 2
   [ "${1##*/} ${2:-}" = "dotnet build" ]
 }
+# A build of the game with nothing to compile (#3422): 12 s and under 1 GB, which on Dec 29 2026 stood 292 s in the one slot for
+# the 6 GB of a compile. Nothing it is made of is newer than what it made; a directory is, when a file went. Up to 90 s on a cold
+# hard disk: 30 s at most, and only while there is not enough RAM anyway. Wrong, it gives way as any other, and waits for all of it then.
+_guard_build_is_done() {
+  [ "$1" = guard_run ] && shift 3
+  [ "${1##*/}" = timeout ] && [[ ${2:-} == [0-9]* ]] && shift 2
+  [ "${1##*/} ${2:-}" = "dotnet build" ] || return 1
+  shift 2
+  local a dll=.godot/mono/temp/obj/Debug/UnitSportSwitzerland.dll in=()
+  for a; do
+    case $a in
+      UnitSportSwitzerland.csproj|./UnitSportSwitzerland.csproj|-v|q|quiet|m|minimal|--verbosity|-v:*|-nologo|--nologo|-nodeReuse:*|-p:UseSharedCompilation=*) ;;
+      *) return 1 ;;
+    esac
+  done
+  [ -s "$dll" ] && [ -s "${dll/obj/bin}" ] || return 1
+  for a in src addons tools/MapCore tools/TerrainFormat tools/RideLink ./*.csproj ./*.props ./*.targets ./*.cs global.json; do [ -e "$a" ] && in+=("$a"); done
+  a=$(timeout 30 find "${in[@]}" \( -name obj -o -name bin \) -prune -o \( -type d -o -name '*.cs' -o -name '*.csproj' -o -name '*.props' -o -name '*.targets' \
+    -o -name '*.gz' -o -name '*.tsv' -o -name '*.json' \) -newer "$dll" -print -quit 2>/dev/null) || return 1
+  [ -z "$a" ]
+}
 _guard_build_watched() { # <marker: made when it gave way> cmd...
   local mark=$1 floor=${BUILD_FLOOR_MB:-$(( $(_guard_total_mb) / 16 ))} pid wd code
   shift
@@ -1753,10 +1774,10 @@ guard_build() (
     guard_build "$@"; exit $?
   fi
   cap=$(guard_ram_cap_mb); [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
-  mark=${TMPDIR:-${TEMP:-/tmp}}/guard_build.$$.$BASHPID gave=0
+  mark=${TMPDIR:-${TEMP:-/tmp}}/guard_build.$$.$BASHPID gave=0 all=$need looked=
   while :; do
   _guard_keep_queued=1; _guard_queued   # again, after it gave way
-  rm -f "$mark"
+  rm -f "$mark"; need=$all
   # small builds count each other already (_guard_small_builds_need_into)
   if [ "$_guard_have_lock" = 1 ]; then
     mb=${BUILD_GROW_MB:-5000} skip=; [ "$_guard_lane" = small ] && { mb=${BUILD_SMALL_MB:-2300}; skip=$_guard_lock_base; }
@@ -1769,6 +1790,14 @@ guard_build() (
     [ "$GUARD_FREE" -ge "$need" ] && { _guard_growth_into "$GUARD_LOCK_DIR" "$asked" "$skip"; [ "$GUARD_GROWTH" -gt 0 ] && nap=$(( 2 * GUARD_POLL )); }
     if [ $(( GUARD_FREE - GUARD_GROWTH )) -ge "$need" ]; then
       _guard_now_into; _guard_promise "$GUARD_LOCK_DIR" "$hold" "$asked" "$mb" "$_guard_now"; break
+    fi
+    if [ "$_guard_lane" = game ] && [ -z "$looked" ]; then
+      looked=1
+      if [ "$need" -gt "${BUILD_DONE_MB:-3000}" ] && _guard_build_is_done "$@"; then
+        need=${BUILD_DONE_MB:-3000} mb=1000; _guard_promise "$GUARD_LOCK_DIR" "$hold" "$asked" "$mb" 0
+        echo "[guard] nothing to compile: this build needs $need MB free, not $all" >&2
+        continue
+      fi
     fi
     if [ "$waited" -ge "${BUILD_RAM_WAIT:-3600}" ]; then
       echo "[guard] build not started: only ${GUARD_FREE} MB free after ${waited}s, it needs ${need} MB ($_guard_lane lane)" >&2
