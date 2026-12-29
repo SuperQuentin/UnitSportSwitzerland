@@ -682,6 +682,10 @@ public static partial class BuildingMeshBuilder
                 roof = (lowland ? RegionalLooks.LowlandRoof(seed) : RegionalLooks.Roof(look, b.YearBuilt)).SrgbToLinear();
                 roof.A = !lowland && RegionalLooks.StoneRoof(look, b.YearBuilt) ? RegionalLooks.StoneRoofAlpha : 1f;
             }
+            // a Swiss block's or house's blinds since 1930 (#3253): a plain wall's, in its dress channel; the shader draws them
+            var blinds = ontario == null && storey > 0f && storeyCount > 0 && !castle && part == BuildingPart.None && type == BuildingType.None
+                && style == OntarioStyle.None && look == RegionalLook.None && uv2.Y == 0f && b.Kind != BuildingKind.Garage
+                ? WindowBlinds.Of(b.YearBuilt, kind, RegionalLooks.PlaceOf(tile, b), estate) : WindowBlinds.From.None;
             // a house with windows carries its own number in its colour (#3089); an Ontario one's colour is its own already
             if (storey > 0f && storeyCount > 0 && !castle && style == OntarioStyle.None && type != BuildingType.Ikea)
                 wall = FacadeColours.Own(wall, BuildingPlace.Seed(tile, bi));
@@ -691,7 +695,7 @@ public static partial class BuildingMeshBuilder
                 && b.Kind != BuildingKind.Garage && !estate   // an estate block is one design, never cut into houses (#2675)
                 ? PlanRow(tile, bi, b, houses, runs, spireFrom, kind, townCanton, wall) : null;
             var bluntEnds = relief == FacadeDress.Historic ? BluntEnds(b, runs) : null;
-            Func<float, float>? rowDress = row == null ? null : len => relief != FacadeDress.None ? TownBlocks.DressFrame(relief, len) : 0f;
+            Func<float, float>? rowDress = row == null ? null : len => TownBlocks.DressFrame(relief, len, blinds);
             if (overhangs != null && row != null) AppendRowJoints(row, b, runs, spireFrom, types.Boxes[bi]?.Eave ?? b.MaxY, overhangs);
             // High: the pitched roofs carried past the walls; each plane's tile courses (and its
             // gutter) then measure from the overhang's edge. A castle, a tower's spire and a
@@ -856,8 +860,8 @@ public static partial class BuildingMeshBuilder
                 float third = castle && !isRoof && storey > 0f
                     ? runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f) : storey;
                 // a dressed town block's wall: its dress and its run's length (the quoins' far corner), #2459
-                float dressed = relief != FacadeDress.None && !isRoof && storey > 0f
-                    ? TownBlocks.DressFrame(relief, runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f))
+                float dressed = (relief != FacadeDress.None || blinds != WindowBlinds.From.None) && !isRoof && storey > 0f
+                    ? TownBlocks.DressFrame(relief, runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f), blinds)
                     // a lowland village's look (#2529) and, on a farmhouse, where its barn is along this wall run
                     : RegionalLooks.Dressed(look) && !isRoof && storey > 0f
                     ? VillageHouses.Frame(look, farm, runs[t].Tangent, runs[t].Start, runs[t].Scale, (a + c + d) / 3f, runs[t].Length) : 0f;

@@ -49,6 +49,11 @@ public static partial class InteriorGenerator
                 dining.Count > 0 ? dining.Select(Venues.At).ToList() : null);
         }
         layout.Group = GroupPrint(tile, index);
+        // an approved drawing for a house that has no solid of its own here (houses merged under one roof): said once, so an
+        // owner's lost home can be found (#3269)
+        foreach (var h in HouseLayouts.Unhoused(h => tile.Buildings.All(o => o.Egid != h.Egid)
+            && h.ToLv95(0, 0) is var (e, n) && Core.GlobalPos.Lv95In(tile.Id, e, n) is var (x, z) && tile.Buildings[index].Covers((float)x, (float)z)))
+            HouseLayouts.Warn?.Invoke($"house layout {h.Egid} not used: its house is part of the solid {layout.Key} (EGID {tile.Buildings[index].Egid}), the generated interior stays");
         // a church or a site office never plans from a drawn layout: its plan still matches without it
         if (layout.House == null && HouseLayouts.Unused(tile.Buildings[index].Egid))
             HouseLayouts.Warn?.Invoke($"house layout {tile.Buildings[index].Egid} ({layout.Key}) not used, a {group?.Type.ToString() ?? "building"} keeps its own plan");

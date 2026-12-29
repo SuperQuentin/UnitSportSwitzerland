@@ -13,6 +13,22 @@ public static class PassengerSounds
     /// <summary>The gate does not take the pass: one low note twice.</summary>
     public static readonly SfxBank Refused = Tone("AirportPassRefused", 0.55f, (0f, 330f), (0.22f, 330f));
 
+    /// <summary>An officer stamps a passport: the lever down on the page, and up again.</summary>
+    public static readonly SfxBank Stamp = SfxBank.Build("AirportPassportStamp", 3, 0.34f, 12, (rng, n) =>
+    {
+        var s = new float[n];
+        float low = 0, deep = 88 + 10 * (float)rng.NextDouble();
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)Dsp.Rate, noise = (float)rng.NextDouble() * 2 - 1;
+            low += (noise - low) * 0.22f;
+            // the thump on the counter, then the lever's click
+            float hit = t < 0.004f ? t / 0.004f : MathF.Exp(-(t - 0.004f) * 34), click = t < 0.17f ? 0 : MathF.Exp(-(t - 0.17f) * 95);
+            s[i] = (0.6f * MathF.Sin(MathF.Tau * deep * t) + 0.7f * low) * hit * 0.8f + (0.5f * MathF.Sin(MathF.Tau * 1900 * t) + 0.4f * noise) * click * 0.22f;
+        }
+        return s;
+    });
+
     private static SfxBank Tone(string name, float seconds, params (float At, float Hz)[] notes) =>
         SfxBank.Build(name, 1, seconds, 11, (_, n) =>
         {

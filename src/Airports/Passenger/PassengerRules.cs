@@ -39,7 +39,7 @@ public enum PassengerAnswer : byte
 
 /// <summary>What a desk, a kiosk or a gate does for a passenger.</summary>
 [Flags]
-public enum CounterService : byte { None = 0, Tickets = 1, CheckIn = 2, Bags = 4, Gate = 8 }
+public enum CounterService : byte { None = 0, Tickets = 1, CheckIn = 2, Bags = 4, Gate = 8, Info = 16 }
 
 /// <summary>A flight as it is offered: <see cref="Refused"/> says why it cannot be had, <see cref="PassengerAnswer.Ok"/> when it can.</summary>
 public readonly record struct FlightOffer(Flight Flight, PassengerAnswer Refused);
@@ -242,6 +242,53 @@ public static class PassengerRules
         return null;
     }
 
+    // ---- the border (#3296) ------------------------------------------------------------------------------------------------------
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TerminalPlan, TerminalAnchor[]> s_booths = new();
+
+    /// <summary>The booths and e-gates of a plan.</summary>
+    public static TerminalAnchor[] BoothsOf(TerminalPlan plan) => s_booths.GetValue(plan, static p => [.. p.Anchors.Where(a => a.Kind is AnchorKind.PassportBooth or AnchorKind.EGate)]);
+
+    /// <summary>The booth or e-gate a body stepped into between two moments, the way it is passed: what makes it look at a passport.</summary>
+    public static TerminalAnchor? IntoBooth(TerminalPlan plan, int level, Vector2 from, Vector2 to)
+    {
+        foreach (var a in BoothsOf(plan))
+        {
+            if (a.Level != level || a.At.DistanceSquaredTo(to) > 16) continue;
+            Vector2 p = a.Frame.In(from), q = a.Frame.In(to);
+            float x = TerminalFootprint.PassX(a);
+            if (p.Y <= -a.D / 2 && q.Y > -a.D / 2 && q.Y < a.D / 2 && Math.Abs(q.X - x) <= TerminalFootprint.ArchHalf && Math.Abs(p.X - x) <= TerminalFootprint.ArchHalf + 0.6f) return a;
+        }
+        return null;
+    }
+
+    /// <summary>Whether somebody still has passport control before them on the way to a stand's gate, in a dock beyond it too.</summary>
+    public static bool BorderAhead(TerminalPlan plan, int level, Vector2 at, string? stand)
+    {
+        if (stand == null || !plan.Zones.Exists(z => z.Kind == ZoneKind.PassportOut)) return false;
+        bool abroad = plan.Gates.Find(g => g.Stand == stand) is { } gate ? gate.Side == Access.International
+            : plan.Stations.Exists(s => s.Way.Abroad && s.Way.Stands.Contains(stand));
+        if (!abroad) return false;
+        int zone = plan.ZoneAt(level, at, patches: false);
+        if (zone < 0) return true;
+        var z = plan.Zones[zone];
+        while (z.Access == Access.Staff && z.Parent >= 0) z = plan.Zones[z.Parent];
+        if (z.Kind != ZoneKind.PassportOut) return z.Access != Access.International;
+        TerminalAnchor? near = null;
+        foreach (var a in BoothsOf(plan))
+            if (a.Zone == z.Id && (near == null || a.At.DistanceSquaredTo(at) < near.At.DistanceSquaredTo(at))) near = a;
+        return near != null && near.Frame.In(at).Y <= 0;
+    }
+
+    /// <summary>The way on through the terminal, in the words of the signs. <paramref name="border"/>: passport control is still ahead.</summary>
+    public static string WayOn(PassengerNext next, string gate, string shown, string boarding, bool border) => next switch
+    {
+        PassengerNext.Security => $"Follow the signs to All gates, through Security{(border ? " and Passport control" : "")}.",
+        PassengerNext.WaitForGate => $"{(border ? "Your flight leaves behind Passport control. " : "")}Watch the departures board: the gate shows at {shown}.",
+        PassengerNext.GoToGate => $"Follow the signs to gate {gate}{(border ? ", through Passport control" : "")}. Boarding {boarding}.",
+        _ => "",
+    };
+
     // ---- counters --------------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -255,6 +302,7 @@ public static class PassengerRules
         AnchorKind.TicketDesk => CounterService.Tickets | CounterService.CheckIn
             | (plan.Anchors.Exists(b => b.Kind is AnchorKind.Desk or AnchorKind.BagDrop) ? CounterService.None : CounterService.Bags),
         AnchorKind.GateDesk or AnchorKind.GateReader => CounterService.Gate,
+        AnchorKind.InfoDesk => CounterService.Info,
         _ => CounterService.None,
     };
 

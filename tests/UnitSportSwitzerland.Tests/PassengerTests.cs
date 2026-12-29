@@ -286,7 +286,7 @@ public class PassengerTests
         var had = CounterService.None;
         foreach (var a in plan.Anchors)
         {
-            if (PassengerRules.ServiceOf(plan, a) is var s && s is CounterService.None or CounterService.Gate) continue;
+            if (PassengerRules.ServiceOf(plan, a) is var s && s is CounterService.None or CounterService.Gate or CounterService.Info) continue;
             var at = a.Frame.Out(new Vector2(0, a.D / 2 + 0.5f));
             if (from.To(a.Level, at) == float.MaxValue || PassengerRules.PlaceIn(plan, a.Level, at) != PassengerPlace.Landside) continue;
             Assert.NotNull(PassengerRules.CounterAt(plan, a.Level, at));

@@ -252,3 +252,8 @@ of 24 frames, the median of the differences). A mean over a whole view does not 
 - **No road lifts the ground under a floor** (`CubeLeafContent.Floored`): a footbridge raised it to the ceiling of Terminal 1's hall.
 - **The check**: `--headless -- --terminalgroundcheck DIR[,DIR]` over a region folder's leaves (about a minute for Zurich, Geneva and
   London): no ground through any floor, a way on foot without a step from every street door to the kerb, 40 m of kerb in one go.
+
+## A room for prayer (#3296)
+
+Mats to kneel on, a shelf of books and a plant are the interior's (`InteriorGenerator.Devotion`), the four seats the plan's (`AnchorKind.Seat`), so one can sit on
+them: chairs of a baked room cannot be sat on. Plain, with no sign of any one faith; keep it so.

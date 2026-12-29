@@ -145,12 +145,16 @@ public static partial class InteriorGenerator
         if (house != null)
         {
             if (!TryHouse(layout, fp, house, new TileId(fp.Key.TileE, fp.Key.TileN), out why, out var extra, out var drawn)) return null;
-            if (fp.Extra.Count > 0) Entrances(layout, fp);
+            // a shop or a restaurant keeps its door and its front only where the drawing has a room for it (#3269)
+            var doors = DrawnDoors.Of(house, fp.Doors);
+            fp = fp with { Door = doors[0], Extra = doors.Skip(1).ToList() };
+            if (fp.Extra.Count > 0) Entrances(layout, fp, drawn: true);
             // a room drawn with angled walls is one room again, its walls as drawn (#1197)
             MergePieces(layout, drawn, extra);
             // a room cut into pieces is furnished once, in its biggest piece
             foreach (var (piece, _) in extra) piece.Type = RoomType.Corridor;
-            DiningUnits(layout, fp, dining);
+            // the rooms stay what was drawn: no restaurant OSM has in the building takes one (#3269; it made an owner's
+            // living room and kitchen its own)
             FrontWindows(layout, fp);
             Furnish(layout, rng);
             foreach (var (piece, t) in extra) piece.Type = t;
@@ -379,7 +383,7 @@ public static partial class InteriorGenerator
     /// somebody else's doorway.
     /// </para>
     /// </summary>
-    private static void Entrances(InteriorLayout l, Footprint fp)
+    private static void Entrances(InteriorLayout l, Footprint fp, bool drawn = false)
     {
         var ground = l.GroundFloor;
         float clear = l.StoreyHeight - Slab;
@@ -416,7 +420,9 @@ public static partial class InteriorGenerator
                 .OrderByDescending(x => Facing(x).X * faces.X + Facing(x).Z * faces.Y).ThenBy(x => (int)x).ToList();
             Func<RoomPlan, int>? any = null, venueRoom = r => GuestCapable(r.Type) ? 0 : -1;
             var tries = sides.Select(x => (x, any));
-            if (d.Venue > 0) tries = sides.Select(x => (x, venueRoom)).Concat(tries);
+            // in a drawn house a unit's door opens into the room drawn for it, or not at all
+            if (drawn && d.Unit) tries = sides.Select(x => (x, (Func<RoomPlan, int>?)(r => DrawnDoors.Fits(d, r.Type) ? 0 : -1)));
+            else if (d.Venue > 0) tries = sides.Select(x => (x, venueRoom)).Concat(tries);
             foreach (var (side, rank) in tries)
             {
                 if (!FitEntry(l, ground, side, side is Side.Front or Side.Back ? at.X : at.Y, width, out var room, out float center, rank))
