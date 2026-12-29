@@ -40,7 +40,7 @@ tickets and who may pass (9).
   with a street are sized for the passengers of their docks too (`TerminalInput.Through`).
 - **Docks and their terminal** (`TerminalPlace.Ways`, #2977): every building without a street belongs to one terminal with one, the
   nearest of those with a third of the largest one's floor; one farther than `TerminalNorms.FarDock` (150 m) from all goes where the
-  most room is left. A building without gates takes part from 2,500 m2 where it touches two others: a hall of shops between
+  most room is left. A building without gates takes part from 2,500 m2 where it touches two others, or smaller with a control tower in it (#3337: that one cannot stay ordinary, and was sealed): a hall of shops between
   the docks (Zurich's Airside Center); one by itself is an ordinary building (`TerminalPlace.Idle`, #3171: no street,
   stand, gate or tower in it; Geneva's Terminal 2). Both get a `TerminalPassage`, the plan a `TerminalStation`: a cabin
   (`AnchorKind.Shuttle`, 6 x 6 m) past security, all of a terminal's side by side.
@@ -66,6 +66,7 @@ tickets and who may pass (9).
   looks at it; its lift's door is on the apron or in the hall round it, and its only one (`Building.Shaft`: no front door). Under 70 % of the floor left: the building stays.
 - **The ride's check**: `--shuttleride solo` with `--chunks fixture:airport --airportdock` (the test airport gets a dock), and
   `tools/shuttleridecheck.sh` with a second player and a bot (`--botcabin`: its visits all go by cabin).
+  `tools/shuttlelook.sh` rides between two real buildings (`--shuttlebetween`) and takes pictures of the station, the ride and the hall.
 - 1.5 m round a cabin and 8 m before its doors have nothing on them (`StationRound`, `StationFront`); a gate's rows of seats that come nearer are left out. `TerminalLineTests` finds what does not fit.
 - **A body on a way** (`TerminalRoute`) that ran wide at a turn comes back to the line before it goes on: aimed at the next point, tens of metres
   off, it crept along the shop the way goes round and gave up (`--terminalnet solo` says what it touched).

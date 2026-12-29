@@ -398,11 +398,12 @@ public partial class AirTraffic : Node
             {
                 // and the first one in sight waited for their letters, their glass and their paint: 9 ms, 102 by the wall
                 Avatar.Fleet.FleetMeshBuilder.Prepare();
-                Paints();
+                Avatar.HumanMeshBuilder.VehicleMaterial();
+                Avatar.AircraftLamps.Make(Avatar.AircraftLamps.Kind.Landing, "Warm").Free();
             }
         }
         if (Headless || _fields.Count == 0 || _ground.Origin is not { } origin) return;
-        foreach (var kind in new[] { RideKind.AirlineA320, RideKind.B737, RideKind.E175 })
+        foreach (var kind in Airliner.AirportKinds)
         {
             if (Airliner.For(kind) is not { } jet) continue;
             _ = jet.ParkedBox;

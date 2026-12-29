@@ -52,6 +52,42 @@ public sealed class FruitTreeTests
         }
     }
 
+    /// <summary>
+    /// No fruit quad lies within z-fight reach of the crown (the zfight check's new plum and pear trees, 6-7 mm): on the side
+    /// band, a cross quad within 20° of a flat's facing clears that flat's plane, leaning in between the rings, by more than
+    /// <see cref="UnitSport.Core.ZFight.MaxGap"/> at all four corners.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Fruit_quads_along_a_flat_stay_out_of_zfight_reach(int variant)
+    {
+        var (w, h) = VillagePieces.FruitSize(variant);
+        float yLow = Cy - Ry * 0.35f, yUp = Cy + Ry * 0.45f, seg = Mathf.Tau / Sides, half = Mathf.Cos(seg * 0.5f);
+        float dLow = 0.95f * R * half, dUp = 0.85f * R * half, lean = (dLow - dUp) / (yUp - yLow);
+        int checkedQuads = 0;
+        foreach (var p in VillagePieces.FruitSpots(variant))
+        {
+            if (p.Y < yLow) continue; // the underside slopes across both quads
+            float a = Mathf.Atan2(p.Z, p.X), mid = (Mathf.Floor(Mathf.PosMod(a, Mathf.Tau) / seg) + 0.5f) * seg;
+            var n = new Vector3(Mathf.Cos(mid), 0, Mathf.Sin(mid));
+            // Geo.Cross: one quad across X (facing Z), one across Z (facing X)
+            foreach (var (facing, across) in new[] { (Vector3.Back, Vector3.Right), (Vector3.Right, Vector3.Back) })
+            {
+                if (Math.Abs(facing.Dot(n)) < Mathf.Cos(Mathf.DegToRad(20))) continue;
+                checkedQuads++;
+                foreach (var c in new[] { p - across * w - Vector3.Up * h, p + across * w - Vector3.Up * h, p - across * w + Vector3.Up * h, p + across * w + Vector3.Up * h })
+                {
+                    float gap = (c.Dot(n) + lean * (c.Y - yLow) - dLow) / MathF.Sqrt(1 + lean * lean);
+                    Assert.True(gap > UnitSport.Core.ZFight.MaxGap, $"variant {variant}: fruit at {p}, corner {c} {gap * 1000:F1} mm off its flat");
+                }
+            }
+        }
+        Assert.True(checkedQuads > 0, "no quad lay along a flat: the test checked nothing");
+    }
+
     [Fact]
     public void The_fruit_spread_round_the_tree()
     {

@@ -89,7 +89,7 @@ public static partial class Castles
             for (int p = 0; p + 1 < points.Length; p += 2)
             {
                 // in the tile's own frame (x east, z south from its north-west corner; #1443)
-                var (x, z) = id.Local(points[p], points[p + 1]);
+                var (x, z) = Core.GlobalPos.Lv95In(id, points[p], points[p + 1]);
                 if (x < -Reach || x > ChunkFormat.TileSizeM + Reach || z < -Reach || z > ChunkFormat.TileSizeM + Reach) continue;
                 near.Add((c, (float)x, (float)z));
             }
