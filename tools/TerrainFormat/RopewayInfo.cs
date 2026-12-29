@@ -77,6 +77,15 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     /// <summary>The one side of a gondola's station people get on and off at, where a neighbour stands on the other (as <see cref="Only"/>, but each end its own).</summary>
     public int? Side0 { get; init; }
     public int? Side1 { get; init; }
+    /// <summary>
+    /// A closed end's hall (#3383, R6), the size of the real building: its outer faces from the end, m, as (left, down the line, right, up the
+    /// line) looking up the line, left and down negative. Null at a closed end: the map's own building stays, and nobody gets in.
+    /// </summary>
+    public float[]? Hall0 { get; init; }
+    public float[]? Hall1 { get; init; }
+    /// <summary>Its doors as (wall, metres along it) in turn: wall 0 on the right, 1 behind the end, 2 on the left (<c>LiftWall</c>). Null: the usual ones.</summary>
+    public float[]? Doors0 { get; init; }
+    public float[]? Doors1 { get; init; }
 }
 
 /// <summary>

@@ -633,6 +633,23 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 return node;
             });
         }
+        // the closed ones (R6), one design a kind of lift
+        foreach (var (name, kind, seats) in new[] { ("gondola", RopewayKind.Gondola, 8), ("cable car", RopewayKind.CableCar, 80), ("chairlift", RopewayKind.Chair, 4) })
+            foreach (bool top in new[] { false, true })
+                yield return ($"{name}, {(top ? "top" : "bottom")} station in a hall", () =>
+                {
+                    var line = Sample(kind, seats, kind == RopewayKind.Chair ? true : null);
+                    var need = LiftHall.Needs(LiftStationPlan.Of(line, top));
+                    float[] walls = [need.Right0 - 2, need.Up0 - (top ? 1 : 5), need.Right1 + 2, need.Up1 + (top ? 5 : 1)];
+                    string osm = kind switch { RopewayKind.CableCar => "cable_car", RopewayKind.Gondola => "gondola", _ => "chair_lift" };
+                    line.Apply(new Terrain.Format.RopewayInfo(2600000, 1130000, 2600000, 1130400, osm, 0, seats, kind == RopewayKind.Chair ? true : null, "")
+                    {
+                        Ground0 = 1495, Ground1 = 1545, Closed0 = true, Closed1 = true, Hall0 = walls, Hall1 = walls,
+                    });
+                    var node = new Node3D();
+                    Draw(node, LiftStationParts.Build(LiftStationPlan.Of(line, top), (_, _) => 0, covered: true), StyleKit.Material(MaterialRole.Ropeway));
+                    return node;
+                });
         // the cable cars short of room: one platform between the tracks, one cabin alone
         foreach (var (name, island, only) in new (string, bool, int?)[] { ("cable car, one platform between", true, null), ("cable car, one cabin served", false, 0) })
             yield return ($"{name}, bottom station", () =>

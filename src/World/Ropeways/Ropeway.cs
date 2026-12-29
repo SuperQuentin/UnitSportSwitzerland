@@ -169,6 +169,8 @@ public sealed class RopewayLine
         Shorten((same ? info.Back0 : info.Back1) ?? 0, (same ? info.Back1 : info.Back0) ?? 0);
         float?[] ground = same ? [info.Ground0, info.Ground1] : [info.Ground1, info.Ground0];
         _closed = same ? [info.Closed0 == true, info.Closed1 == true] : [info.Closed1 == true, info.Closed0 == true];
+        _hall = same ? [info.Hall0, info.Hall1] : [info.Hall1, info.Hall0];
+        _doors = same ? [info.Doors0, info.Doors1] : [info.Doors1, info.Doors0];
         _room = same ? [info.Room0, info.Room1] : [info.Room1, info.Room0];
         (Island, _profile) = (Shuttle && info.Island == true, null);
         Only = Shuttle && info.Only is 0 or 1 ? same ? info.Only : 1 - info.Only : null;
@@ -216,6 +218,11 @@ public sealed class RopewayLine
     /// <summary>Whether the real station at an end is a closed hall.</summary>
     public bool Closed(bool top) => _closed[top ? 1 : 0];
     private bool[] _closed = new bool[2];
+    /// <summary>A closed end's hall, its outer faces in the station's frame, and its doors (<see cref="LiftHall"/>); null, nobody gets in there.</summary>
+    public LiftRect? Hall(bool top) => Closed(top) && _hall[top ? 1 : 0] is { Length: 4 } h ? new LiftRect(h[0], h[1], h[2], h[3]) : null;
+    private float[]?[] _hall = new float[]?[2];
+    public IReadOnlyList<float> Doors(bool top) => _doors[top ? 1 : 0] ?? [];
+    private float[]?[] _doors = new float[]?[2];
     /// <summary>How far past an end people may stand between the tracks of an <see cref="Island"/>, m; null: far enough.</summary>
     public float? Room(bool top) => _room[top ? 1 : 0];
     private float?[] _room = new float?[2];

@@ -6,7 +6,7 @@ namespace UnitSport.Terrain.Fixture;
 /// The ski area (#3435, <c>docs/notes/world/ski-lifts.md</c>): one of every type of lift, side by side on one snow slope, so that each
 /// can be seen, ridden and checked without the real map. Metres from the start (the spawn, in the valley), X east, Y north;
 /// every lift runs due north. West, a gentle nursery slope with the two shortest; from <see cref="FirstX"/> on, the others, one every
-/// <see cref="Apart"/> m, in the order of <see cref="Main"/>. The last two have a walled building over an end: closed halls.
+/// <see cref="Apart"/> m, in the order of <see cref="Main"/>. The last two start in a closed hall.
 /// A new type gets a row here (<c>FixtureLiftsTests</c> fails until it has one).
 /// </summary>
 public static class FixtureLifts
@@ -21,9 +21,9 @@ public static class FixtureLifts
     public const double NurseryTopY = 215, NurseryBrowY = 175, NurseryHigh = 14, NurseryX0 = -660, NurseryX1 = -500;
 
     /// <param name="Mast">How high its cable is over the ground at its pylons, m; <paramref name="Span"/>: from one to the next, m.</param>
-    /// <param name="Hall">Width, depth and height of the walled building over its bottom end, m.</param>
+    /// <param name="Hall">Width and depth of the closed hall round its bottom end, m.</param>
     public sealed record Kind(string Name, RoadClass Class, string Type, int Seats, double Mast, double Span,
-        (float Width, float Depth, float Height)? Hall = null)
+        (float Width, float Depth)? Hall = null)
     {
         public bool? Detachable { get; init; }
         public bool Bubble { get; init; }
@@ -55,8 +55,8 @@ public static class FixtureLifts
         new("Cable car", RoadClass.Cableway, "cable_car", 80, 26, 103),
         new("Cable car, platform between", RoadClass.Cableway, "cable_car", 60, 26, 103) { Island = true },
         new("Small cable car, one cabin", RoadClass.Cableway, "cable_car", 12, 22, 103) { Only = 0 },
-        new("Gondola from a hall", RoadClass.Cableway, "gondola", 8, 14, 90, (22, 30, 11)) { Detachable = true },
-        new("Cable car from a hall", RoadClass.Cableway, "cable_car", 80, 26, 103, (28, 26, 13)),
+        new("Gondola from a hall", RoadClass.Cableway, "gondola", 8, 14, 90, (22, 30)) { Detachable = true },
+        new("Cable car from a hall", RoadClass.Cableway, "cable_car", 80, 26, 103, (28, 26)),
     ];
 
     /// <summary>Where a lift of <see cref="Main"/> or <see cref="Nursery"/> runs, metres east of the start.</summary>
@@ -104,13 +104,13 @@ public static class FixtureLifts
             cable.Add((x, y, Ground(x, y) + (end ? Math.Min(4, kind.Mast) : kind.Mast)));
             if (!end) pylons.Add((float)(y - FootY));
         }
-        if (kind.Hall is { } hall)   // over the end and the return side, which is left of the way up, open to nobody yet (R6)
-            c.Blocks.Add(new FixtureCourse.Block(x - 3, FootY - hall.Depth / 2 + 8, hall.Width, hall.Depth, hall.Height, Kind: BuildingKind.Commercial, Floors: 2));
         c.Lift(kind.Class, cable, new RopewayInfo(x, FootY, x, top, kind.Type, 0, kind.Seats, kind.Detachable, kind.Name)
         {
             Bubble = kind.Bubble ? true : null, Island = kind.Island ? true : null, Only = kind.Only, Pylons = [.. pylons],
             Stations = kind.Middle ? [(float)((top - FootY) / 2)] : null,
             Ground0 = (float)Ground(x, FootY), Ground1 = (float)Ground(x, top), Closed0 = kind.Hall != null ? true : null,
+            // over the end and the return side, which is left of the way up
+            Hall0 = kind.Hall is { } h ? [-3 - h.Width / 2, 8 - h.Depth, h.Width / 2 - 3, 8] : null,
         });
     }
 }
