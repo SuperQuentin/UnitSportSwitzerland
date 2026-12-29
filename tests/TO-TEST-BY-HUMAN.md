@@ -2883,6 +2883,13 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 - [ ] At the information desk press E, then the same with a pad and in VR → the buttons are easy to go through, and following "to your left" really leads there
 - [ ] Find the room for prayer (large terminals, past security) → it looks calm and respectful; one can sit on its seats
 
+## Driving on the apron without right ([#3264](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3264))
+
+- [ ] At Geneva, drive your own car onto the apron by day → after some seconds the security car comes with its lights, tells you off and drives before you to the way out; it feels firm, never in your way
+- [ ] Do not follow, then drive in again → it gives up the first time, knows you the second time and waits longer
+- [ ] In the follow-me car drive about the apron, then onto a runway → nobody minds until the runway, there the tower calls you
+- [ ] In VR, sit in a car while it speaks → the bubble over the car and the message can be read from the seat
+
 ## Every mapped jet bridge ([#3346](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3346), PR [#3347](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3347))
 
 Needs airport data made after this change (`--airport-sites` over the region):
