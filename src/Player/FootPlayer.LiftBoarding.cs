@@ -247,8 +247,9 @@ public partial class FootPlayer
         float step = Mathf.Min(left, _liftPace * dt);
         var to = GlobalPosition + (left > 1e-4f ? way / left * step : Vector3.Zero);
         to.Y = LiftFloor(to, dt);
-        // turned the way it goes, then to the line at the gate and up it on the mark
-        var face = left > 0.4f ? way : _liftGo ? up : -right;
+        // turned the way it goes, then as its waiting spot faces and up the line on the mark
+        var wait = at.Waits[_liftMark];
+        var face = left > 0.4f ? way : _liftGo ? up : right * wait.FaceRight + up * wait.FaceUp;
         float yaw = Mathf.Atan2(-face.X, -face.Z);
         _motion.Speed = step / dt;
         return (to, Mathf.LerpAngle(Rotation.Y, yaw, Core.MathX.Damp(8f, dt)), left > 1e-4f ? way / left * (step / dt) : Vector3.Zero);
