@@ -98,6 +98,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         _want.Clear();
         foreach (var line in _service.Near(e, n))
         {
+            if (line.Goods) continue;
             double nearest = double.MaxValue;
             for (int i = 0; i < line.E.Length; i++)
                 nearest = Math.Min(nearest, (line.E[i] - e) * (line.E[i] - e) + (line.N[i] - n) * (line.N[i] - n));
