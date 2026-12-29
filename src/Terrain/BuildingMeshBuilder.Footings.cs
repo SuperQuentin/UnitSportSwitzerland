@@ -37,6 +37,9 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     public const float FootingFlag = -1f;
 
+    /// <summary>In UV2.x beside <see cref="FootingFlag"/>: a floor under a roof, which the sun never lights (Cartoon).</summary>
+    public const float ShadedFlag = 2f;
+
     /// <summary>Metres: the most an upper wall bottom (not on the base) standing over the ground is footed, under a walk-through clearance.</summary>
     public const float OffBaseMax = 1.5f;
 

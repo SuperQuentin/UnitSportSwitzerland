@@ -35,7 +35,7 @@ public static class TerminalGround
 
     private static void Changed(TerminalPlace p)
     {
-        if (p.Street != null || p.Site.Landside.Forecourts.Count > 0 || p.Site.Landside.Lots.Count > 0) _moved = new Moved(_moved.Times + 1, [.. _moved.Leaves, .. Leaves(p, 14)]);
+        if (p.Street != null || p.Site.Landside.Forecourts.Count > 0 || p.Site.Landside.Lots.Count > 0 || p.Site.Landside.CarParks.Exists(c => c.House != null)) _moved = new Moved(_moved.Times + 1, [.. _moved.Leaves, .. Leaves(p, 14)]);
     }
 
     /// <summary>The terminals the ground is laid for.</summary>
@@ -68,12 +68,12 @@ public static class TerminalGround
 
     /// <summary>
     /// The leaves that change as a terminal's ground comes or goes: those it reaches, and with the first of an airport's terminals to
-    /// come and the last to go those of its open car parks (#3266), which are laid while any of them stands.
+    /// come and the last to go those of its open car parks (#3266) and parking houses (#3398), which are laid while any of them stands.
     /// </summary>
     public static HashSet<CubeKey> Leaves(TerminalPlace p, int leafLevel)
     {
         var leaves = Reached(p, leafLevel);
-        if (Array.Find(_places, o => o.Site == p.Site) is not { } first || first == p) leaves.UnionWith(OpenParks.Leaves(p.Site, leafLevel));
+        if (Array.Find(_places, o => o.Site == p.Site) is not { } first || first == p) leaves.UnionWith([.. OpenParks.Leaves(p.Site, leafLevel), .. ParkHouseSites.Leaves(p.Site, leafLevel)]);
         return leaves;
     }
 

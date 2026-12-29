@@ -19,7 +19,7 @@ namespace UnitSport.Airports.Journey;
 /// in one piece, in a car and on foot, led by nothing but the signs. Each part is a try of its own: one that fails says why, the player is
 /// set at its end and the next begins. Prints a table (<see cref="JourneySheet"/>). <c>--passengershots DIR</c> (windowed): a picture of each part.
 /// The road is in <c>AirportJourneyProbe.Road.cs</c>, the terminal and the aircraft in <c>AirportJourneyProbe.Hall.cs</c>, the flight and the
-/// way out in <c>AirportJourneyProbe.Flight.cs</c>. <c>--journeyback</c> (with <c>--passengerlands</c>): the way out alone, from a gate to the street; <c>--journeyroad</c>: from the road to the door alone.
+/// way out in <c>AirportJourneyProbe.Flight.cs</c>. <c>--journeyback</c> (with <c>--passengerlands</c>): the way out alone, from a gate to the street; <c>--journeyroad</c>: from the road to the door alone; <c>--journeyhouse</c>: its parking houses.
 /// </summary>
 public partial class AirportJourneyProbe : Passenger.PassengerProbe
 {
@@ -49,7 +49,7 @@ public partial class AirportJourneyProbe : Passenger.PassengerProbe
         _role = "SOLO";
         try
         {
-            if (await Begin()) await (CmdArgs.Has("--journeyback") ? OnlyBack() : Go());
+            if (await Begin()) await (CmdArgs.Has("--journeyhouse") ? Houses() : CmdArgs.Has("--journeyback") ? OnlyBack() : Go());
         }
         // (one that breaks ends here, not when the run's time is up)
         catch (Exception e) { Expect(false, $"the check itself: {e}"); }

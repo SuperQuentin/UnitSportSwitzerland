@@ -47,10 +47,10 @@ public sealed class LandsidePlan
     public required IReadOnlyList<AccessRoad> Roads { get; init; }
 
     /// <summary>
-    /// Whether one can park there (#3322): one floor on open ground, where the bays are (#3266). A parking house is a closed building in the
-    /// survey's data, without a way in for a car.
+    /// Whether one can park there (#3322): one floor on open ground, where the bays are (#3266), or a house of several that was
+    /// built with a way in (#3398). Any other parking house is a closed building in the survey's data.
     /// </summary>
-    public static bool CanPark(SiteCarPark p) => p is { Levels: 1, Layer: 0, Underground: false };
+    public static bool CanPark(SiteCarPark p) => p.House != null || p is { Levels: 1, Layer: 0, Underground: false };
 
     /// <summary>The passenger car parks of an airport, houses too, whether one can drive into them or not: the public streets lead to them.</summary>
     public static List<SiteCarPark> PublicParks(AirportSite site)
@@ -109,7 +109,7 @@ public sealed class LandsidePlan
         bool Ours(SitePoint p) => streets.All(t => t == terminal || SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance >= Wall(p));
         double Nearest(SitePoint p) => streets.Append(terminal).Min(t => SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance);
         foreach (var (p, _, label) in CarParksOf(site).Where(p => p.Terminal == terminal))
-            places.Add(new AccessPlace(p.Id, AccessPlaceKind.CarPark, label, SiteGeometry.Centroid(p.Area.Outer), p.Provenance) { Edge = p.Area.Outer });
+            places.Add(new AccessPlace(p.Id, AccessPlaceKind.CarPark, label, p.House is { } h ? h.Gate + h.GateOut * 1.5 : SiteGeometry.Centroid(p.Area.Outer), p.Provenance) { Edge = p.Area.Outer });
         // one station serves the terminals round it: of those near enough, the one nearest to any check-in, not to this one's (a map built
         // before #3322 has people mover stops among them, and between buildings one of those may be nearer)
         var trains = site.Landside.Stops.Where(s => s.Kind is LandsideStopKind.Station or LandsideStopKind.StationEntrance && Wall(s.At) < (Ours(s.At) ? Furthest : StopFurthest)
