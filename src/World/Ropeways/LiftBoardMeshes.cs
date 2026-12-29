@@ -7,35 +7,39 @@ using UnitSport.Styles;
 namespace UnitSport.World.Ropeways;
 
 /// <summary>
-/// A lift station's pass gates and boards (#3383), in vertex colour for the prop material, the origin on the ground, facing
-/// -Z the way one walks through. Cached: every station shares them.
+/// A lift station's pass gates and boards (#3383), the origin on the ground, facing -Z the way one walks through. Every
+/// vertex carries its <see cref="LiftSurface"/> in CUSTOM0.x and UVs in metres, for <see cref="MaterialRole.Ropeway"/>.
+/// Cached: every station shares them.
 /// </summary>
 public static class LiftBoardMeshes
 {
-    /// <summary>A gate's way through, m; where its two leaves hang.</summary>
-    public const float GateWay = 0.66f, LeafY = 0.95f;
+    /// <summary>How wide a gate's post is, m, and how high its leaves hang.</summary>
+    public const float PostWidth = 0.14f, LeafY = 0.95f;
     /// <summary>A board's size, and the depth of its panel, m.</summary>
     public const float BoardWidth = 2.6f, BoardHeight = 0.9f, BoardDepth = 0.12f;
 
-    private static readonly Color Steel = new(0.62f, 0.65f, 0.68f), Dark = new(0.10f, 0.12f, 0.15f), Grey = new(0.32f, 0.33f, 0.35f), Accent = new(0.95f, 0.62f, 0.10f);
-    private static readonly Dictionary<string, ArrayMesh> Cache = new();
+    private static readonly Color Steel = new(0.46f, 0.48f, 0.50f), Dark = new(0.20f, 0.21f, 0.23f), Panel = new(0.02f, 0.03f, 0.05f),
+        Accent = new(0.93f, 0.72f, 0.10f), Rubber = new(0.10f, 0.10f, 0.11f);
+    private static readonly Dictionary<(string, float), ArrayMesh> Cache = new();
 
-    /// <summary>One gate's right-hand post, with the reader on its near side. A row of gates needs one more on the left.</summary>
-    public static ArrayMesh Post => Kept("post", box =>
+    private delegate void Box(Vector3 centre, Vector3 size, LiftSurface surface, Color colour);
+
+    /// <summary>A post between two gates, or at a row's end, with the reader on its near side.</summary>
+    public static ArrayMesh Post => Kept("post", 0, box =>
     {
-        box(new Vector3(0, 0.55f, 0), new Vector3(0.14f, 1.1f, 0.5f), Steel);
-        box(new Vector3(0, 1.13f, 0), new Vector3(0.18f, 0.06f, 0.54f), Dark);
-        box(new Vector3(-0.01f, 1.02f, 0.27f), new Vector3(0.13f, 0.16f, 0.05f), Dark);
-        box(new Vector3(0, 0.02f, 0), new Vector3(0.24f, 0.04f, 0.6f), Grey);
+        box(new Vector3(0, 0.55f, 0), new Vector3(PostWidth, 1.1f, 0.5f), LiftSurface.Galvanised, Steel);
+        box(new Vector3(0, 1.13f, 0), new Vector3(PostWidth + 0.04f, 0.06f, 0.54f), LiftSurface.Painted, Dark);
+        box(new Vector3(0, 1.02f, 0.27f), new Vector3(PostWidth - 0.01f, 0.16f, 0.05f), LiftSurface.Painted, Panel);
+        box(new Vector3(0, 0.02f, 0), new Vector3(0.2f, 0.04f, 0.6f), LiftSurface.Rubber, Rubber);
     });
 
-    /// <summary>A leaf, hinged at its origin, reaching half the way across along -X.</summary>
-    public static ArrayMesh Leaf => Kept("leaf", box =>
+    /// <summary>A leaf of a gate <paramref name="way"/> m wide, hinged at its origin, reaching half the way across along -X.</summary>
+    public static ArrayMesh Leaf(float way) => Kept("leaf", way, box =>
     {
-        float w = GateWay / 2 - 0.02f;
-        box(new Vector3(-w / 2, 0, 0), new Vector3(w, 0.05f, 0.04f), Accent);
-        box(new Vector3(-w / 2, -0.32f, 0), new Vector3(w, 0.05f, 0.04f), Accent);
-        box(new Vector3(-w + 0.025f, -0.16f, 0), new Vector3(0.05f, 0.28f, 0.03f), Accent);
+        float w = way / 2 - 0.02f;
+        box(new Vector3(-w / 2, 0, 0), new Vector3(w, 0.05f, 0.04f), LiftSurface.Painted, Accent);
+        box(new Vector3(-w / 2, -0.32f, 0), new Vector3(w, 0.05f, 0.04f), LiftSurface.Painted, Accent);
+        box(new Vector3(-w + 0.025f, -0.16f, 0), new Vector3(0.05f, 0.27f, 0.03f), LiftSurface.Painted, Accent);
     });
 
     /// <summary>A board over a way <paramref name="width"/> m wide, its middle <paramref name="middle"/> m up, on two posts.</summary>
@@ -46,26 +50,44 @@ public static class LiftBoardMeshes
         {
             foreach (int side in (ReadOnlySpan<int>)[-1, 1])
             {
-                box(new Vector3(side * half, top / 2, 0), new Vector3(0.12f, top, 0.12f), Grey);
-                box(new Vector3(side * half, 0.05f, 0), new Vector3(0.3f, 0.1f, 0.3f), Grey);
+                box(new Vector3(side * half, top / 2, 0), new Vector3(0.12f, top, 0.12f), LiftSurface.Galvanised, Steel);
+                box(new Vector3(side * half, 0.05f, 0), new Vector3(0.3f, 0.1f, 0.3f), LiftSurface.Concrete, new Color(0.60f, 0.59f, 0.57f));
             }
-            box(new Vector3(0, top + 0.05f, 0), new Vector3(2 * half + 0.12f, 0.1f, 0.14f), Grey);
-            box(new Vector3(0, middle, 0), new Vector3(BoardWidth, BoardHeight, BoardDepth), Dark);
+            box(new Vector3(0, top + 0.05f, 0), new Vector3(2 * half + 0.12f, 0.1f, 0.14f), LiftSurface.Galvanised, Steel);
+            box(new Vector3(0, middle, 0), new Vector3(BoardWidth, BoardHeight, BoardDepth), LiftSurface.Painted, Panel);
         });
     }
 
-    private static ArrayMesh Kept(string key, Action<Action<Vector3, Vector3, Color>> make)
+    private static ArrayMesh Kept(string key, float size, Action<Box> make)
     {
-        if (!Cache.TryGetValue(key, out var mesh)) Cache[key] = mesh = Build(make);
+        if (!Cache.TryGetValue((key, size), out var mesh)) Cache[(key, size)] = mesh = Build(make);
         return mesh;
     }
 
-    private static ArrayMesh Build(Action<Action<Vector3, Vector3, Color>> make)
+    private static ArrayMesh Build(Action<Box> make)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-        make(RopewayMeshBuilder.BoxWriter(st));
-        st.GenerateNormals();
+        st.SetCustomFormat(0, SurfaceTool.CustomFormat.RFloat);
+        make((centre, size, surface, colour) =>
+        {
+            foreach (var n in (ReadOnlySpan<Vector3>)[Vector3.Right, Vector3.Left, Vector3.Up, Vector3.Down, Vector3.Back, Vector3.Forward])
+            {
+                var u = Mathf.Abs(n.Y) > 0.5f ? Vector3.Right : Vector3.Up.Cross(n);
+                var v = n.Cross(u);
+                float w = Mathf.Abs(u.Dot(size)) / 2, h = Mathf.Abs(v.Dot(size)) / 2;
+                var middle = centre + n * Mathf.Abs(n.Dot(size)) / 2;
+                // clockwise seen from outside: Godot's front
+                foreach (var (a, b) in (ReadOnlySpan<(int, int)>)[(-1, -1), (1, 1), (1, -1), (-1, -1), (-1, 1), (1, 1)])
+                {
+                    st.SetNormal(n);
+                    st.SetColor(colour with { A = 0 });
+                    st.SetUV(new Vector2(a * w, b * h));
+                    st.SetCustom(0, new Color((float)surface, 0, 0, 0));
+                    st.AddVertex(middle + u * (a * w) + v * (b * h));
+                }
+            }
+        });
         ShowcaseTrace.Mark();
         return st.Commit();
     }
@@ -79,7 +101,7 @@ public static class LiftBoardMeshes
     }
 }
 
-/// <summary>A row of pass gates side by side (#3383): two leaves each, a light that says whether the lift is open.</summary>
+/// <summary>A row of pass gates side by side (#3383), one post between two: two leaves each, a light that says whether the lift is open.</summary>
 public partial class LiftGates : Node3D
 {
     private readonly Node3D[] _left, _right;
@@ -94,17 +116,18 @@ public partial class LiftGates : Node3D
     {
         _pitch = pitch;
         (_left, _right, _open, _lights) = (new Node3D[count], new Node3D[count], new float[count], new MeshInstance3D[count]);
-        var material = StyleKit.Material(MaterialRole.Prop);
-        float half = LiftBoardMeshes.GateWay / 2;
+        var material = StyleKit.Material(MaterialRole.Ropeway);
+        float way = pitch - LiftBoardMeshes.PostWidth, half = way / 2;
+        var leaf = LiftBoardMeshes.Leaf(way);
+        Add(LiftBoardMeshes.Post, new Vector3(X(0) - pitch / 2, 0, 0), material);
         for (int i = 0; i < count; i++)
         {
             float x = X(i);
-            Add(LiftBoardMeshes.Post, new Vector3(x + half + 0.07f, 0, 0), material);
-            Add(LiftBoardMeshes.Post, new Vector3(x - half - 0.07f, 0, 0), material);
-            _right[i] = Add(LiftBoardMeshes.Leaf, new Vector3(x + half, LiftBoardMeshes.LeafY, 0), material);
-            _left[i] = Add(LiftBoardMeshes.Leaf, new Vector3(x - half, LiftBoardMeshes.LeafY, 0), material);
+            Add(LiftBoardMeshes.Post, new Vector3(x + pitch / 2, 0, 0), material);
+            _right[i] = Add(leaf, new Vector3(x + half, LiftBoardMeshes.LeafY, 0), material);
+            _left[i] = Add(leaf, new Vector3(x - half, LiftBoardMeshes.LeafY, 0), material);
             _left[i].Rotation = new Vector3(0, Mathf.Pi, 0);
-            _lights[i] = Add(Lamp, new Vector3(x + half + 0.07f, 1.18f, 0.1f), Lit(true));
+            _lights[i] = Add(Lamp, new Vector3(x + pitch / 2, 1.18f, 0.1f), Lit(true));
         }
     }
 
@@ -151,11 +174,11 @@ public partial class LiftGates : Node3D
 public partial class LiftBoard : Node3D
 {
     private readonly Label3D _state, _wait;
-    private static readonly Color Good = new(0.35f, 0.95f, 0.45f), Bad = new(1f, 0.42f, 0.32f), White = new(0.96f, 0.97f, 1f), Dim = new(0.72f, 0.77f, 0.84f);
+    private static readonly Color Good = new(0.35f, 0.95f, 0.45f), Bad = new(1f, 0.42f, 0.32f), White = new(0.96f, 0.97f, 1f), Dim = new(0.82f, 0.86f, 0.92f);
 
     public LiftBoard(float width, float middle, string name, string kind, string state, string wait, bool open)
     {
-        AddChild(new MeshInstance3D { Mesh = LiftBoardMeshes.Board(width, middle), MaterialOverride = StyleKit.Material(MaterialRole.Prop), VisibilityRangeEnd = 160 });
+        AddChild(new MeshInstance3D { Mesh = LiftBoardMeshes.Board(width, middle), MaterialOverride = StyleKit.Material(MaterialRole.Ropeway), VisibilityRangeEnd = 160 });
         float z = LiftBoardMeshes.BoardDepth / 2 + 0.012f;
         bool named = name.Length > 0;
         Line(named ? name : kind, new Vector3(0, middle + 0.25f, z), 0.27f, White);

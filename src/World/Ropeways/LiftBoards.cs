@@ -19,7 +19,7 @@ public partial class LiftBoards : Node3D
 {
     private const float Range = 160f, GateRange = 45f;
     /// <summary>A gate opens for a body within this of its middle, m: across, and along the way through.</summary>
-    private const float Across = 0.55f, Along = 1.3f;
+    private const float Across = 0.5f, Along = 1.3f;
     private const float SwingSeconds = 0.35f;
 
     private sealed class Station

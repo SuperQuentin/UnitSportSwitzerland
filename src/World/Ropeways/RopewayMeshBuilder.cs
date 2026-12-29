@@ -110,7 +110,7 @@ public static class RopewayMeshBuilder
     }
 
     /// <summary>A box writer into <paramref name="st"/>: centre, size, colour, wound for the front faces Godot draws.</summary>
-    internal static Action<Vector3, Vector3, Color> BoxWriter(SurfaceTool st) => (centre, size, c) =>
+    private static Action<Vector3, Vector3, Color> BoxWriter(SurfaceTool st) => (centre, size, c) =>
     {
         var h = size * 0.5f;
         st.SetColor(c with { A = 0 });
