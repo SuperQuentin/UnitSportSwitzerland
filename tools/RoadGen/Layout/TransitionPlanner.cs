@@ -40,6 +40,9 @@ public static class TransitionPlanner
     /// </summary>
     public const double FlatArrowsLength = 40;
 
+    /// <summary>(#3272) An arm's own piece shorter than this (m) gets no flat transition: no room for an arrow.</summary>
+    public const double FlatLeast = 6;
+
     private sealed class End
     {
         public required ArmPlan Arm;
@@ -513,10 +516,12 @@ public static class TransitionPlanner
         }
         double length = Math.Max(centre.End, widths.Values.Select(p => p.End).DefaultIfEmpty(0).Max());
         // (#2505) nothing changes width, but the lanes arriving have moves to show: a flat transition for their arrows
-        if (length < 1e-6 && a.Wants.ArrowsAlong && mouth.CarLanes(StripWay.In).Any(l => l.Strip.Moves != SignalMoves.None))
+        // (#3272) on the arm's own piece only (Length: its segment between the mouths): it carries that piece's section, so it never
+        // runs on over a narrower piece beyond (London, a Major's 17 m on to a Road's 10 m) and up to a far mouth it is wider than
+        if (length < 1e-6 && a.Wants.ArrowsAlong && mouth.CarLanes(StripWay.In).Any(l => l.Strip.Moves != SignalMoves.None) && a.Length > FlatLeast)
         {
-            length = FlatArrowsLength;
-            events.Add(string.Create(inv, $"flat {FlatArrowsLength:F0} m for the lane arrows"));
+            length = Math.Min(FlatArrowsLength, a.Length);
+            events.Add(string.Create(inv, $"flat {length:F0} m for the lane arrows"));
         }
         return new End { Arm = a, Order = order, Widths = widths, Right = right, Centre = centre, Events = events, Length = length, Held = seamEnd is not null };
     }

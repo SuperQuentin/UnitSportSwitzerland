@@ -95,14 +95,15 @@ public partial class DoorLeaf : Node3D
 
     /// <summary>
     /// A leaf for an entrance, in the interior node's frame: <paramref name="doorway"/> is the
-    /// doorway frame (origin on the sill at the wall's outer face, Z toward the street).
+    /// doorway frame (origin on the sill at the wall's outer face, Z toward the street). <paramref name="glazed"/>: an estate's
+    /// stairwell door (#3145), the same leaf in every way but its looks.
     /// </summary>
-    public static DoorLeaf Create(string door, Transform3D doorway, float width, float height, BuildingKind kind, Material material)
+    public static DoorLeaf Create(string door, Transform3D doorway, float width, float height, BuildingKind kind, Material material, bool glazed = false)
     {
         var leaf = new DoorLeaf { Name = "Leaf_" + door, Transform = doorway, _angle = InwardAngle };
         // on the room side of the reveal, where the old baked leaf stood
         var hinge = leaf.AddHinge(new Vector3(-width / 2, 0, -InteriorGenerator.WallInset), +1,
-            InteriorMeshBuilder.Leaf(width, height, Thickness, kind), 0, material);
+            glazed ? InteriorMeshBuilder.GlazedLeaf(width, height, Thickness) : InteriorMeshBuilder.Leaf(width, height, Thickness, kind), 0, material);
 
         var body = new StaticBody3D { Name = "Body" };
         leaf._shape = new CollisionShape3D
