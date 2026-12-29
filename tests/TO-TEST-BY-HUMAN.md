@@ -7,6 +7,18 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Swiss restaurants, cafés and bars on the new map ([#3236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3236))
+
+On the leaves (`--frame earth`), at Pâquis in Geneva (`--at 2500205,1118560`) and at Carouge (`--at 2499830,1115690`):
+- [ ] Walk in at five restaurants or bars by their street door → the room behind the sign is theirs, furnished, kitchen and toilets reachable
+- [ ] The building at Rue Grenus (`--at 2500090,1118061`, seven venues in one house) → each sign's door leads to its own room
+- [ ] Sit on a terrace by day, then in the evening → chairs and tables stand on the pavement, not in walls, cars or the road; lights and signs read well
+- [ ] A second player sees you go in, sit and play at the bar's table
+
+## Your own drawn house on the new map ([#3269](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3269))
+
+- [ ] Walk into your own drawn house on the Earth map (its approved drawing, or `assets/custom_interiors/<egid>.json`) → your rooms, the right way round, and the street door where you expect it
+
 ## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
 
 With sound on, hammer out, build something tall on one grounded piece (50 pieces or more), then take that piece back:
@@ -2848,6 +2860,7 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 
 - [ ] Board an A321, an A220 and an Embraer 195 by the bridge and by stairs, find the seat on the pass, sit, look out of the window: does each feel its size, is the A220's aisle beside the middle right?
 - [ ] At Zurich with many aircraft about: does the frame rate stay as before while walking along the gates?
+- [ ] Walk down a cabin at noon and at night, with a pass in hand ([#3344](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3344)): are the seats and the row numbers easy to read, is the light strip pleasant, not glaring?
 
 ## Airports: what the passenger is told and shown ([#3231](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3231))
 
@@ -2869,6 +2882,13 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 - [ ] At Zurich or Geneva with a ticket for a flight beyond the border, walk past a passport booth, then through an e-gate → the officer looks up and stamps, the gate beeps, both light green; does the stamp sound like one?
 - [ ] At the information desk press E, then the same with a pad and in VR → the buttons are easy to go through, and following "to your left" really leads there
 - [ ] Find the room for prayer (large terminals, past security) → it looks calm and respectful; one can sit on its seats
+
+## Driving on the apron without right ([#3264](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3264))
+
+- [ ] At Geneva, drive your own car onto the apron by day → after some seconds the security car comes with its lights, tells you off and drives before you to the way out; it feels firm, never in your way
+- [ ] Do not follow, then drive in again → it gives up the first time, knows you the second time and waits longer
+- [ ] In the follow-me car drive about the apron, then onto a runway → nobody minds until the runway, there the tower calls you
+- [ ] In VR, sit in a car while it speaks → the bubble over the car and the message can be read from the seat
 
 ## Every mapped jet bridge ([#3346](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3346), PR [#3347](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3347))
 

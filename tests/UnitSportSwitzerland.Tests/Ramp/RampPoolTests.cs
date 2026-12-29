@@ -47,6 +47,20 @@ public class RampPoolTests(ITestOutputHelper log)
         return a with { Pool = a.Again(), Seconds = watch.Elapsed.TotalSeconds };
     })).Value;
 
+    /// <summary>An airport's roads with the day's rows on them, and where its security car waits (#3264).</summary>
+    internal static (ServiceRoads Roads, RampPose Post) Security(string icao)
+    {
+        var a = Of(icao);
+        var post = Assert.NotNull(a.Pool.Security);
+        var own = RampSlot.BoxAt(RampVehicle.SecurityCar, post);
+        var quiet = RampPool.Of(new ServiceRoads(a.Site), [], a.Day, a.Gives, a.Bridges.Standing(), new ApronBuses(new ServiceRoads(a.Site), a.Bridges.BusDoors));
+        Assert.Equal(post, quiet.Security);
+        Assert.Single(a.Pool.Boxes, b => b.Touches(own, 0));
+        var roads = new ServiceRoads(a.Site);
+        roads.Block([.. a.Pool.Boxes.Where(b => !b.Touches(own, 0))]);
+        return (roads, post);
+    }
+
     internal static List<RampBox> Rows(string icao) => [.. Of(icao).Pool.Places.Select(v => v.Box)];
 
     [Theory, InlineData("LSGG"), InlineData("LSZH"), InlineData("CYXU"), InlineData("LSXX")]

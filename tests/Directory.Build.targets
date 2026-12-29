@@ -1,0 +1,9 @@
+<Project>
+  <!-- Unit tests take their turn (#3379): on Dec 29 2026 a session's own script still ran two `dotnet test` side by side, which held
+       4.5 GB while the game's builds waited for memory. The command hook sees what a session types, not what its scripts do, so the
+       project says it. Only for Claude's shells (CLAUDECODE=1): people and CI type `dotnet test` as ever. GUARD_IN_TESTS: it has its
+       turn (tools/lib/guard.sh). -->
+  <Target Name="UnitTestsTakeATurn" BeforeTargets="VSTest" Condition="'$(CLAUDECODE)' == '1' And '$(GUARD_IN_TESTS)' == '' And '$(TESTS_QUEUE)' != '0'">
+    <Error Text="Not run: this `dotnet test` takes no turn. Use `bash tools/unit.sh [the same arguments]`, in scripts too (one call after the other, not side by side): it queues them last at low priority. With nothing else left to do: `bash tools/unit.sh --now &quot;&lt;what waits for them&gt;&quot; [...]`. A long job that only uses dotnet test as its host: TESTS_QUEUE=0 (docs/notes/general/testing.md)." />
+  </Target>
+</Project>
