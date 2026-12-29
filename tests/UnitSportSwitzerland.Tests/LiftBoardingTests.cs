@@ -182,4 +182,30 @@ public class LiftBoardingTests
         Assert.Equal(1, LiftBoarding.Settling(0));
         Assert.True(LiftBoarding.Settling(2) < 0.01);
     }
+
+    [Theory]
+    [InlineData("t-bar", 2, 500)]
+    [InlineData("platter", 1, 300)]
+    [InlineData("rope_tow", 1, 120)]
+    public void A_drag_lifts_stem_comes_to_the_hand_and_is_let_go_at_the_end(string osm, int seats, double length)
+    {
+        var line = Line(osm, seats, false, length);
+        var at = LiftLoading.Of(line);
+        double taken = 0;
+        while (!LiftBoarding.Takes(line, 0, at.Load, taken)) taken += 0.01;
+        float last = LiftBoarding.Lean(line, at, 0, taken), most = 0;
+        Assert.InRange(last, 0, 0.05f);
+        double t = taken;
+        // up to where the riders are let go; past the cable's end the carrier is on its way round
+        for (; RopewayMotion.Loop(line, 0, t) < at.Unload; t += 0.02)
+        {
+            float lean = LiftBoarding.Lean(line, at, 0, t);
+            Assert.InRange(lean, 0, 1);
+            Assert.True(Math.Abs(lean - last) < 0.1f, $"the stem jumped from {last} to {lean}");
+            (last, most) = (lean, Math.Max(most, lean));
+            Assert.True(t < taken + 1000, "never at the top");
+        }
+        Assert.Equal(1, most);
+        Assert.True(last < 0.1f, $"still held at the end: {last}");
+    }
 }
