@@ -133,10 +133,17 @@
   - `LiftHall` is the hall as data: faces, floor, ceiling, openings (window, door, the carriers' mouth), lamps, frames. `LiftPart.Room`
     says floor, wall or ceiling. A shader that lights rooms from a table reads these; there are no lamp nodes.
   - `LiftHallParts` builds it, one design a kind of lift, round the open station's own drive or portal. `LiftHall.Needs` is the least a
-    building must hold; one with less stays open. A closed end without a hall keeps the map's building, and nobody gets in.
+    building must hold; an end without room for one goes open. No end may be a closed building without a hall: nobody could get in or out.
   - `LiftLeaves.Dress(leaf, hall)`: the ground inside and 3 m round it is cut to just under the floor, then rises 0.7 m a metre to its own
-    height; the map's building goes if 55 % of its faces are in the hall, else only what is inside, and the rest gets no door.
+    height; the map's building goes if 55 % of its faces are in the hall, else it is cut along the hall's walls and over its roof (`Outside`),
+    and the rest gets no door. A door inside a large building has a **passage** through it (`LiftDoor.Passage`, m; the third number of each door).
+  - The room is a mesh of its own ("Inside"), its material chosen in `LiftWorks.Inside` alone; `LiftFinish` says what each face is made of.
+  - `LiftHall.Leads` is the walk search the data stage picks doors with: round the cabin, the queue's rails and the portal's columns
+    (`LiftStationPlan.Portal`), so what else stands on the floor must be told to it.
+  - **Small cable cars** (`RopewayLine.Small`, 15 people or fewer, or `RopewayInfo.Small` where the size is not known): tracks 4.5 m apart
+    (6 m with the platform between them), a cabin 2.0 by 2.6 m.
   - `LiftHallTests` walks from every door to every carrier, the control cabin and out again, in the smallest hall too.
+    With the data written, the same walk goes through every real hall.
 - **To look at any type without the real map (#3435)**: the test world "Ski area" (`--world fixture --chunks fixture:lifts`,
   `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, two of them with a closed hall
   round the bottom station. A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.

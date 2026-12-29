@@ -54,6 +54,13 @@
   - **Queues** (`Queues`): the stage asks `LiftStationPlan` itself (compiled into the tool) for each of three places (`Turn0`/`Turn1`) and up
     to three lengths (`Long0`/`Long1`), over a 4 m grid of heights: the first with no wall, no other lift's carriers and no deck over 1.5 m; else
     the best of them. The same for a chairlift's exit. The survey has the deck's and the platform's height of every end.
+  - **Which closed ends get a hall** (`Fit`): the end's own building is the one most in the carriers' way. The least hall (`LiftHall.Needs`) may stick
+    out of it by 3 m, 6 m where the building is too large to go, 12 m for a gondola or a cable car of more than 15 people, with nothing
+    else there (2 %; for those known ones 30 % in a neighbour and 5 % on a road, unless another lift ends within 25 m). Tried in turn: the
+    layouts, the platform between the tracks, a small cabin where the size is not known. No room: the end goes open and its building goes (`Down`);
+    is that too large to go, the hall is cut out of it all the same (`Forced`). It then grows into its building, up to 30 m, clear of the next lift's.
+  - **A hall's doors** (`Doors0/1`: wall, metres along it, metres of passage): free outside, and `LiftHall.Leads` inside; none free: the shortest
+    straight passage, up to 30 m. The log names the halls in a neighbour, on a road or in the next lift's hall.
   - **A hall under a roof**: where a walled building goes all round the end (4 m or more, and round the carriers' whole room), the station is closed
     although the map has an open roof over it as well: Fiesch (the public transport hub), Mörel's and Anzère's top.
   - The survey CSV has one row a lift: look at it (and a few on map.geo.admin.ch) after a change of the rules.
