@@ -43,6 +43,59 @@ public class StreetClutterTests
         return StreetClutter.Place(KerbSlots.FromTile(roads, map), map, roads);
     }
 
+    // ---- the road as drawn (#3280) ----------------------------------------------------------------------------------------
+
+    private static List<ClutterItem> PlaceOff(RoadTile roads, SettlementClass c, bool swiss = true)
+    {
+        var map = SettlementMap.Uniform(Tile, c);
+        return StreetClutter.Place(KerbSlots.FromTile(roads, map), map, roads, new RoadSurfaces(roads), swiss);
+    }
+
+    [Fact]
+    public void NothingStandsOnTheRoadOrAWhiteCrosswalk()
+    {
+        // the street's kerb shifted out 4 m on both sides of its second half: a pocket the plain width does not know
+        var roads = Street(zebra: true);
+        roads.Paint[0] = new RoadPaint { Shape = PaintShape.Triangles, Type = PaintType.WhiteSolid, Vertices = roads.Paint[0].Vertices };
+        var s = roads.Segments[0];
+        roads.Segments[0] = new RoadSegment
+        {
+            Class = s.Class, Surface = s.Surface, Width = s.Width, Points = s.Points,
+            Attributes = s.Attributes with { Left = s.Attributes.Left with { ShiftEndCm = 400 }, Right = s.Attributes.Right with { ShiftEndCm = 400 } },
+        };
+        var on = new RoadSurfaces(roads);
+        Assert.Equal(1, on.Crosswalks);
+        Assert.True(on.OnRoad(890, 507) && on.OnRoad(500, 500) && !on.OnRoad(110, 507));
+        Assert.True(on.OnCrosswalk(500, 500) && on.OnCrosswalk(503, 500, 1.5f) && !on.OnCrosswalk(506, 500, 1.5f));
+        var items = PlaceOff(roads, SettlementClass.CityResidential);
+        Assert.NotEmpty(items);
+        Assert.All(items, i => Assert.True(StreetClutter.OffRoad(on, i), $"{i.Kind} at {i.Foot}"));
+    }
+
+    [Fact]
+    public void OnAPlainStreetTheRoadTakesNothingAway() =>
+        Assert.Equal(Place(Street(), SettlementClass.CityCentre), PlaceOff(Street(), SettlementClass.CityCentre));
+
+    [Fact]
+    public void NothingStandsAtItsLeafsEdge()
+    {
+        // the leaf ends at x 600: what road runs just past it only the next leaf knows
+        var roads = Street();
+        var map = SettlementMap.Uniform(Tile, SettlementClass.CityCentre);
+        var items = StreetClutter.Place(KerbSlots.FromTile(roads, map), map, roads, new RoadSurfaces(roads), on: (x, _) => x <= 600);
+        Assert.NotEmpty(items);
+        Assert.All(items, i => Assert.True(i.Foot.X <= 600 - StreetClutter.EdgeClear + 0.01f, $"{i.Kind} at {i.Foot}"));
+    }
+
+    [Fact]
+    public void NoRobidogAbroad()
+    {
+        Assert.True(Count(PlaceOff(Street(), SettlementClass.Suburb), ClutterKind.Robidog) > 0);
+        var abroad = PlaceOff(Street(), SettlementClass.Suburb, swiss: false);
+        Assert.Equal(0, Count(abroad, ClutterKind.Robidog));
+        Assert.True(Count(abroad, ClutterKind.CityBin) > 0);
+    }
+
     private static int Count(List<ClutterItem> items, ClutterKind k) => items.Count(i => i.Kind == k);
 
     [Fact]

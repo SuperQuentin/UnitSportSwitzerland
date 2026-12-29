@@ -34,8 +34,17 @@ public sealed record LandsideLook(Color Panel, Color Ink, Color Arrow, Color Zeb
         { Kind: AccessPlaceKind.Bus } => place.Label.Length > 0 ? $"Bus {place.Label}" : "Bus",
         { Kind: AccessPlaceKind.Tram } => Language == StreetLanguage.English ? "Streetcar" : "Tram",
         { Kind: AccessPlaceKind.TaxiRank } => "Taxi",
+        // (a station by its name, which the train beside it says is one)
+        { Name.Length: > 0 and <= LongestName } => place.Name,
         _ => Both(InfoWord.Station),
     };
+
+    /// <summary>What a finger towards the terminal says: which one, where the airport has several with a check-in.</summary>
+    public string Word(AirportSite site, SiteTerminal terminal) =>
+        terminal.Name is { Length: > 0 and <= LongestName } name && Terminal.TerminalPlace.Arrivals(site).Count > 1 ? name : Word((AccessPlace?)null);
+
+    /// <summary>A longer name makes a blade nobody hangs on a post.</summary>
+    private const int LongestName = 18;
 
     /// <summary>An airport on a road sign: by its name from a motorway, by the word in a town. In the road's language alone, as road signs are.</summary>
     public string Word(AirportSite site, RouteSign sign) => sign.For is [{ Kind: not RouteGoalKind.Airport }, ..]
@@ -50,7 +59,7 @@ public sealed record LandsideLook(Color Panel, Color Ink, Color Arrow, Color Zeb
 
 /// <summary>
 /// The low-poly pieces of an airport's street side: fingerposts whose blades point the way, the kerb's plates, and paint and paving
-/// as flat quads. Each mesh is built once. Lit, vertex coloured, one shared material (<see cref="StopFurniture.BodyMaterial"/>).
+/// as flat quads. Each mesh is built once. Lit, vertex coloured, one shared material, the signs' faces shining at night (<c>sign_glow</c>, #3322).
 /// </summary>
 public static class LandsideMesh
 {
@@ -62,18 +71,29 @@ public static class LandsideMesh
     private static readonly Color Pole = new(0.42f, 0.44f, 0.46f), Edge = new(0.30f, 0.31f, 0.33f);
 
     /// <summary>One blade: what it says and the way it points, as an angle about the post (0 along +X, turning to -Z).</summary>
-    public readonly record struct Finger(string Text, float Turn, bool Plane);
+    public readonly record struct Finger(string Text, float Turn, bool Plane, bool Train = false);
+
+    private static StandardMaterial3D? _shining;
+    /// <summary>As <see cref="StopFurniture.BodyMaterial"/>, with the faces' own light by night after it.</summary>
+    private static StandardMaterial3D Shining => _shining ??= Styles.StyleKit.Solid(new StandardMaterial3D
+    {
+        VertexColorUseAsAlbedo = true, Roughness = 0.85f, NextPass = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/sign_glow.gdshader") },
+    });
 
     /// <summary>Triangles under construction.</summary>
     public sealed class Build
     {
         private readonly List<Vector3> _at = [], _normals = [];
         private readonly List<Color> _colours = [];
+        private bool _shines;
+        /// <summary>Whether what is added now is a sign's face, which shines by night: kept in the colour's alpha, that the body's material does not read.</summary>
+        public bool Shine { get; set; }
 
         /// <summary>A flat convex polygon seen from the side of <paramref name="normal"/>.</summary>
         public void Polygon(ReadOnlySpan<Vector3> p, Vector3 normal, Color c)
         {
-            c = c.SrgbToLinear();
+            c = c.SrgbToLinear() with { A = Shine ? 0 : 1 };
+            _shines |= Shine;
             for (int i = 1; i + 1 < p.Length; i++)
             {
                 // (Godot's front is clockwise)
@@ -127,7 +147,7 @@ public static class LandsideMesh
             return mesh;
         }
 
-        public MeshInstance3D Node(string name) => new() { Name = name, Mesh = Mesh(), MaterialOverride = StopFurniture.BodyMaterial };
+        public MeshInstance3D Node(string name) => new() { Name = name, Mesh = Mesh(), MaterialOverride = _shines ? Shining : StopFurniture.BodyMaterial };
     }
 
     /// <summary>
@@ -156,7 +176,22 @@ public static class LandsideMesh
         }
     }
 
-    public static float LengthOf(Finger f) => 0.30f + f.Text.Length * Letter * LetterScale + (f.Plane ? 0.24f : 0) + Tip;
+    /// <summary>The front of a train on a face, body, window and lamps: a station.</summary>
+    public static void DrawTrain(Build b, Vector3 at, Vector3 right, Vector3 up, float size, Color ink, Color field)
+    {
+        var n = right.Cross(up).Normalized();
+        void Rect(float x, float y, float w, float h, float off, Color c)
+        {
+            var (m, r, u) = (at + (right * x + up * y) * size + n * off, right * (w * size / 2), up * (h * size / 2));
+            b.Polygon([m - r - u, m + r - u, m + r + u, m - r + u], n, c);
+        }
+        Rect(0, 0.08f, 0.72f, 0.84f, 0, ink);
+        Rect(0, 0.2f, 0.52f, 0.3f, Proud, field);
+        foreach (float x in (ReadOnlySpan<float>)[-0.22f, 0.22f]) Rect(x, -0.18f, 0.13f, 0.13f, Proud, field);
+        Rect(0, -0.46f, 1, 0.08f, 0, ink);
+    }
+
+    public static float LengthOf(Finger f) => 0.30f + f.Text.Length * Letter * LetterScale + (f.Plane || f.Train ? 0.24f : 0) + Tip;
 
     /// <summary>The height of a post with so many fingers.</summary>
     public static float HeightOf(int fingers) => Lowest + fingers * StepUp;
@@ -168,6 +203,7 @@ public static class LandsideMesh
         var b = new Build();
         float top = HeightOf(fingers.Count);
         b.Box(new(0, (top + 0.05f - 0.5f) / 2, 0), new(PoleSide, top + 0.05f + 0.5f, PoleSide), Pole);
+        b.Shine = true;
         for (int i = 0; i < fingers.Count; i++)
         {
             var f = fingers[i];
@@ -185,12 +221,16 @@ public static class LandsideMesh
                 b.Polygon([proud + along * (end - Tip - 0.05f) + Vector3.Up * (h * 0.55f), proud + along * (end - 0.05f), proud + along * (end - Tip - 0.05f) - Vector3.Up * (h * 0.55f)], n, look.Arrow);
                 float text = from + 0.06f, room = length - Tip - 0.12f;
                 if (f.Plane) { DrawPlane(b, proud + along * (text + 0.12f), right, Vector3.Up, 0.19f, MathF.PI / 4, look.Ink); text += 0.24f; room -= 0.24f; }
+                if (f.Train) { DrawTrain(b, proud + along * (text + 0.12f), right, Vector3.Up, 0.19f, look.Ink, look.Panel); text += 0.24f; room -= 0.24f; }
                 root.AddChild(Words(f.Text, at + n * (Thick / 2 + LettersProud) + along * (text + room / 2), n, room + 0.1f, look.Ink, LetterScale));
             }
         }
         root.AddChild(b.Node("Post"));
         return root;
     }
+
+    /// <summary>How wide the board of a station with this name is, metres.</summary>
+    public static float BoardWidth(string word) => 0.95f + word.Length * 0.17f;
 
     /// <summary>A station's entrance: a board on two legs with a train's front and the word, readable from both sides, its foot at the origin.</summary>
     public static Node3D StationBoard(string word, LandsideLook look)
@@ -199,8 +239,9 @@ public static class LandsideMesh
         var b = new Build();
         var field = look.SwissKerb ? new Color(0.02f, 0.20f, 0.52f) : new Color(0f, 0.43f, 0.26f);
         var white = new Color(0.95f, 0.95f, 0.93f);
-        float w = 0.95f + word.Length * 0.17f, h = 0.62f, y = 3.2f;
+        float w = BoardWidth(word), h = 0.62f, y = 3.2f;
         foreach (float x in new[] { -w / 2 + 0.12f, w / 2 - 0.12f }) b.Box(new(x, (y - h / 2 - 0.5f) / 2, 0), new(0.08f, y - h / 2 + 0.5f, 0.08f), Pole);
+        b.Shine = true;
         b.Box(new(0, y, 0), new(w, h, 0.09f), field);
         foreach (int face in (ReadOnlySpan<int>)[1, -1])
         {
@@ -239,6 +280,7 @@ public static class LandsideMesh
         var label = Words(word, new(0, y, face + LettersProud), Vector3.Back, 6, ink, 2.2f);
         float w = Math.Max(0.6f, WidthOf(label) + 0.2f);
         b.Box(new(0, y, 0.02f), new(w, h, 0.03f), Edge);
+        b.Shine = true;
         b.Polygon([new(-w / 2 + 0.02f, y - h / 2 + 0.02f, face + Proud), new(w / 2 - 0.02f, y - h / 2 + 0.02f, face + Proud), new(w / 2 - 0.02f, y + h / 2 - 0.02f, face + Proud), new(-w / 2 + 0.02f, y + h / 2 - 0.02f, face + Proud)], Vector3.Back, plate);
         root.AddChild(b.Node("Post"));
         root.AddChild(label);
@@ -276,6 +318,7 @@ public static class LandsideMesh
         b.Box(new(0, y, 0), new(w, h, 0.04f), new Color(0.60f, 0.62f, 0.64f));
         void Rect(float x, float cy, float rw, float rh, float z, Color c) =>
             b.Polygon([new(x - rw / 2, cy - rh / 2, z), new(x + rw / 2, cy - rh / 2, z), new(x + rw / 2, cy + rh / 2, z), new(x - rw / 2, cy + rh / 2, z)], Vector3.Back, c);
+        b.Shine = true;
         Rect(0, y, w, h, 0.032f, ink);
         Rect(0, y, w - em * 0.24f, h - em * 0.24f, 0.044f, field);
         // the arrow on the side it points to
@@ -329,6 +372,7 @@ public static class LandsideMesh
     {
         foreach (var (country, look) in new[] { ("Swiss", LandsideLook.Of(RulesProfile.Switzerland, StreetLanguage.German)), ("Ontario", LandsideLook.Of(RulesProfile.Ontario, StreetLanguage.English)) })
         {
+            yield return ($"Fingerpost with a station's name, {country}", () => Fingerpost([new("Terminal 1  4 min", 0.3f, true), new("Zürich Flughafen  3 min", 2.6f, false, true)], look));
             yield return ($"Fingerpost, {country}", () => Fingerpost([new($"{look.Word((AccessPlace?)null)} 4 min", 0.3f, true), new("P1 3 min", 2.6f, false), new($"{look.Word(new AccessPlace("", AccessPlaceKind.Station, "", default, default))} 6 min", -2.2f, false)], look));
             yield return ($"Drop-off post, {country}", () => KerbPost(KerbUse.DropOff, look));
         }

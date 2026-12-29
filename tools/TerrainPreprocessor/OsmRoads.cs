@@ -281,7 +281,24 @@ public static partial class OsmRoads
         int count = OsmClasses.Int(t.GetValueOrDefault("lanes")) ?? 0;
         if (count <= 0) count = oneWay != 0 ? 1 : 2;
         int kmh = int.TryParse(OsmSpeed.Kmh(t.GetValueOrDefault("maxspeed")), NumberStyles.None, CultureInfo.InvariantCulture, out int k) ? k : 50;
-        return (ushort)Math.Round(Math.Min(count, 8) * widths.At(kmh) * 100);
+        return (ushort)Math.Round((Math.Min(count, 8) * widths.At(kmh) + BikeLanes(t, oneWay) * BikeLaneM) * 100);
+    }
+
+    /// <summary>(#3263) A painted bike lane's width (m) beside the car lanes, as the network stage lays it.</summary>
+    internal const double BikeLaneM = 1.5;
+
+    /// <summary>
+    /// (#3263) The bike lanes OSM tags on the carriageway (<c>cycleway</c>, <c>cycleway:both|left|right</c> = <c>lane</c>): OSM's
+    /// <c>lanes</c> does not count them, so without them the car lanes were squeezed to 2.3 m (Pond Mills Rd, Sandford St) and
+    /// lost their arrows. A plain <c>cycleway=lane</c> is one each side, on a one-way the one on its right.
+    /// </summary>
+    internal static int BikeLanes(Dictionary<string, string> t, sbyte oneWay)
+    {
+        static bool Lane(string? v) => v is "lane";
+        if (Lane(t.GetValueOrDefault("cycleway:both"))) return 2;
+        int sides = (Lane(t.GetValueOrDefault("cycleway:left")) ? 1 : 0) + (Lane(t.GetValueOrDefault("cycleway:right")) ? 1 : 0);
+        if (sides > 0) return sides;
+        return Lane(t.GetValueOrDefault("cycleway")) ? (oneWay != 0 ? 1 : 2) : 0;
     }
 
     /// <summary>A track: its gauge, tram, siding and street running, as the TLM extractor flags a rail row (#2063).</summary>
@@ -778,7 +795,9 @@ public static partial class OsmRoads
         var dualTags = (string name) => T("highway", "secondary", "oneway", "yes", "lanes", "2", "name", name);
         Way(15, dualTags("Wonder"), (710, 800, 993), (755, 830, 993), (752, 850, 993), (753, 855, 993), (750, 900, 993), (701, 993, 993), (702, 1007, 993), (740, 1030, 993), (711, 1200, 993));
         Way(16, dualTags("Wonder"), (712, 1200, 1007), (704, 1007, 1007), (703, 993, 1007), (751, 906, 1007), (754, 830, 1007), (713, 800, 1007));
-        Way(17, T("highway", "secondary", "oneway", "yes", "lanes", "2", "name", "South", "destination:lanes", "London|Hamilton"), (720, 993, 800), (724, 993, 900), (701, 993, 993), (703, 993, 1007), (721, 993, 1200));
+        Way(17, T("highway", "secondary", "oneway", "yes", "lanes", "2", "name", "South", "destination:lanes", "London|Hamilton"), (720, 993, 800), (724, 993, 900), (729, 993, 950));
+        // (#3022, Huron St) the carriageway mapped as two ways, the link leaving the first one: its lane runs on over the second to the crossing
+        Way(38, dualTags("South"), (729, 993, 950), (701, 993, 993), (703, 993, 1007), (721, 993, 1200));
         Way(18, dualTags("South"), (722, 1007, 1200), (730, 1007, 1100), (704, 1007, 1007), (702, 1007, 993), (723, 1007, 800));
         // (#2629) a left turn from South's southbound carriageway into Wonder's eastbound one, mapped as its own links in South's median
         // (London's Wellington Rd at Exeter Rd), with a crossing on it: part of South, its crossing on South's middle
@@ -887,6 +906,10 @@ public static partial class OsmRoads
             "a turn link between the carriageways up to the crossing on the far one is part of the road (#3022)");
         var northbound = southRd.SelectMany(q => q.Merged!.Select(sp => sp.Backward).Prepend(q)).First(q => Array.IndexOf(q.Refs, 724L) is var k && k >= 0 && k + 1 < q.Refs.Length);
         var nbTags = southRd.Contains(northbound) ? northbound.OwnTags! : northbound.Tags;
+        var atCrossing = southRd.SelectMany(q => q.Merged!.Select(sp => sp.Backward).Prepend(q)).First(q => Array.IndexOf(q.Refs, 701L) is var k && k >= 0 && k + 1 < q.Refs.Length && q.Refs.Contains(729L));
+        var acTags = southRd.Contains(atCrossing) ? atCrossing.OwnTags! : atCrossing.Tags;
+        Expect(acTags.GetValueOrDefault("turn:lanes") == "left||" && acTags.GetValueOrDefault("lanes") == "3" && region.Dual.InnerCarried >= 1,
+            $"the lane runs on with the carriageway to the crossing, over the next way (#3022 Huron: {acTags.GetValueOrDefault("turn:lanes")} on {acTags.GetValueOrDefault("lanes")}, carried over {region.Dual.InnerCarried})");
         Expect(nbTags.GetValueOrDefault("destination:lanes") == "|London|Hamilton",
             $"its other per-lane tags still count its lanes, the new one empty on the left (#3022: {nbTags.GetValueOrDefault("destination:lanes")})");
         Expect(nbTags.GetValueOrDefault("turn:lanes") == "left||" && nbTags.GetValueOrDefault("lanes") == "3",
@@ -901,6 +924,15 @@ public static partial class OsmRoads
         Expect(Math.Abs(PointAt(753).E - PointAt(752).E - 5) < 0.01, $"two crossings on one carriageway stay two ({PointAt(752)}, {PointAt(753)})");
         Expect((south.Flags & RoadFlags.Divided) == 0, "a two-way street is not divided");
         Expect(west.Attr.WidthCm == 660, $"a two-way residential street is 2 x 3.3 m ({west.Attr.WidthCm} cm)");
+        // (#3263) OSM's lanes leave the bike lanes out: Pond Mills Rd, 3 lanes and cycleway=lane, is 3 x 3.3 + 2 x 1.5 m
+        var ontarioLanes = new LaneWidths(SlowM: 3.3, FastM: 3.5, FastFromKmh: 60);
+        ushort Width(sbyte oneWay, params string[] kv) =>
+            WidthCm(Enumerable.Range(0, kv.Length / 2).ToDictionary(i => kv[2 * i], i => kv[2 * i + 1]), RoadClass.Major, oneWay, ontarioLanes);
+        Expect(Width(0, "lanes", "3", "cycleway", "lane") == 1290, $"cycleway=lane adds a bike lane each side ({Width(0, "lanes", "3", "cycleway", "lane")} cm)");
+        Expect(Width(0, "lanes", "3", "cycleway:left", "lane", "cycleway:right", "lane") == 1290, "cycleway:left and :right add one each");
+        Expect(Width(1, "lanes", "2", "cycleway", "lane") == 810, "a one-way's cycleway=lane is one bike lane");
+        Expect(Width(0, "lanes", "2", "cycleway", "shared_lane") == 660, "a shared lane adds no width");
+        Expect(Width(0, "lanes", "3", "cycleway", "lane", "width", "11") == 1100, "a mapped width stays as mapped");
         Expect(couplet2.Attr.OneWay == 1, "a one-way keeps its direction");
         Expect(deck1.Ends is { Length: 2 } && deck1.Ends[0].Length == 2 && deck1.Ends[0][0].M < 0.01 && Math.Abs(deck1.Ends[0][1].M - 100) < 0.01,
             "the first deck's west end is open, the bridge's far end 100 m away");
