@@ -36,12 +36,12 @@ public partial class TerminalInfo : Node3D
     public InfoSetting Setting { get; private set; } = null!;
     public InfoPlace Place { get; private set; } = null!;
     public WayPlan? Ways { get; private set; }
-    /// <summary>Panels that cut into another, for the check.</summary>
-    public List<string> Crossing { get; private set; } = [];
+    /// <summary>How the signs were hung, for the check.</summary>
+    public InfoPanels Panels { get; private set; } = null!;
 
     private readonly List<Board> _boards = [];
     private readonly Queue<(Vector3 Middle, InfoMesh Mesh)> _toHang = new();
-    private Task<(WayPlan Ways, List<(Vector3, InfoMesh)> Cells, List<string> Crossing)>? _job;
+    private Task<(WayPlan Ways, List<(Vector3, InfoMesh)> Cells, InfoPanels Panels)>? _job;
     private readonly Dictionary<(FlightDirection Way, bool Sector), (double At, FlightPlanBook Book, InfoSheet Sheet)> _tables = [];
     private Task<InfoMesh>? _letters;
     private Board? _lettersFor;
@@ -67,13 +67,13 @@ public partial class TerminalInfo : Node3D
         {
             node._boards.Add(new Board { Anchor = a, What = InfoBoard.Of(plan, a), At = new Vector3(a.At.X, plan.Levels[a.Level].Y + a.Y, a.At.Y) });
         }
-        node._job = TerminalBuilding.Aside(() => { var ways = new WayPlan(plan); var cells = Hang(ways, setting, out var crossing); return (ways, cells, crossing); });
+        node._job = TerminalBuilding.Aside(() => { var ways = new WayPlan(plan); var cells = Hang(ways, setting, out var panels); return (ways, cells, panels); });
         return node;
     }
 
     // ── signs ──
 
-    private static List<(Vector3, InfoMesh)> Hang(WayPlan ways, InfoSetting setting, out List<string> crossing)
+    private static List<(Vector3, InfoMesh)> Hang(WayPlan ways, InfoSetting setting, out InfoPanels panels)
     {
         var plan = ways.Plan;
         var look = InfoLayout.Look.Of(setting.Look);
@@ -85,7 +85,7 @@ public partial class TerminalInfo : Node3D
             var key = (level, (int)MathF.Floor(at.X / CellM), (int)MathF.Floor(at.Y / CellM));
             return cells.TryGetValue(key, out var m) ? m : cells[key] = new InfoMesh();
         }
-        var panels = new InfoPanels(ways, At);
+        var hung = panels = new InfoPanels(ways, At);
         foreach (var s in ways.Signs.Where(s => !s.AtBorder)) InfoLayout.Sign(Cell(s.Level, s.At), s, s.Behind >= 0 ? ways.Signs[s.Behind] : null, panels.Moved[s.Id], plan.Levels[s.Level].Y, At(s.Level, s.At), look);
         foreach (var n in NameSigns.Of(ways))
         {
@@ -105,12 +105,11 @@ public partial class TerminalInfo : Node3D
             {
                 // (a gate's number and the other country's name have to be there; another name gives way to an arrow)
                 var p = InfoLayout.PanelOf(n.Level, n.At, n.Faces, floor + n.Y, n.Room, first, second, mark);
-                if (!mark && !kind.StartsWith("land ", StringComparison.Ordinal) && !panels.Free(p)) return;
-                var by = panels.Hang(plan, p, false, ceiling, $"name {first}");
+                if (!mark && !kind.StartsWith("land ", StringComparison.Ordinal) && !hung.Free(p)) return;
+                var by = hung.Hang(plan, p, false, ceiling, $"name {first}");
                 InfoLayout.Name(Cell(n.Level, n.At), n.At + new Vector2(by.X, by.Z), n.Faces, floor + n.Y + by.Y, ceiling, n.Room, first, second, mark, look);
             }
         }
-        crossing = panels.Crossing;
         return [.. cells.Where(c => !c.Value.Empty).Select(c => (new Vector3((c.Key.Item2 + 0.5f) * CellM, plan.Levels[c.Key.Item1].Y + 2, (c.Key.Item3 + 0.5f) * CellM), c.Value))];
     }
 
@@ -146,7 +145,7 @@ public partial class TerminalInfo : Node3D
             else
             {
                 Ways = job.Result.Ways;
-                Crossing = job.Result.Crossing;
+                Panels = job.Result.Panels;
                 foreach (var c in job.Result.Cells) _toHang.Enqueue(c);
                 GD.Print($"[airport info] {Plan.Key}: {Ways.Signs.Count} signs, {_boards.Count} boards{(Ways.Notes.Count > 0 ? $"; {string.Join("; ", Ways.Notes.Take(3))}" : "")}");
             }

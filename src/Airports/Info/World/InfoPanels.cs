@@ -64,6 +64,8 @@ public sealed class InfoPanels
     public Dictionary<int, Vector3> Moved { get; } = [];
     /// <summary>Panels that still cut into another, for the check.</summary>
     public List<string> Crossing { get; } = [];
+    /// <summary>Panels that hang above another, there being no place beside: for the check and its pictures.</summary>
+    public List<InfoPanel> Raised { get; } = [];
 
     private static readonly Vector2[] Steps = [.. from x in new[] { 0f, 0.35f, -0.35f, 0.7f, -0.7f, 1, -1, 1.4f, -1.4f } from y in new[] { 0f, 0.3f, -0.3f, 0.6f, -0.6f, 1, -1, 1.4f, -1.4f }
         let v = new Vector2(x, y) where v.Length() <= Most orderby v.Length(), x, y select v];
@@ -120,6 +122,7 @@ public sealed class InfoPanels
                 if (q.Y1 > ceiling) break;
                 if (!Free(q) || _hung.Exists(o => o.Hides(q) || q.Hides(o) || both && o.Hides(q with { Faces = -q.Faces }) || q.OnRodsOf(o) || o.OnRodsOf(q)) || Hidden(q) > least) continue;
                 Add(q, name);
+                Raised.Add(q);
                 return new Vector3(0, up, 0);
             }
             Crossing.Add(FormattableString.Invariant($"{name} at {p.At} on level {p.Level}, into {string.Join(", ", _hung.Select((o, i) => (o, i)).Where(o => o.o.Crosses(p)).Select(o => _names[o.i]))}"));
