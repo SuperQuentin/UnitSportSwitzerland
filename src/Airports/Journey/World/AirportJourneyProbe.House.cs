@@ -244,7 +244,9 @@ public partial class AirportJourneyProbe
         SitePoint S(double u, double s) => h.At(h.StairU + u, front + way * s);
         var foot = S(1.3, -1);
         List<Func<Vector3>> points = [() => World(new On(h.Gate + h.GateOut * 0.3, h.Base)), () => World(new On(h.Gate - h.GateOut * 1.2, h.Base))];
-        foreach (var p in LotWay.Find(h.Gate - h.GateOut * 1.2, foot, OpenFloor(0.5), 40).Skip(1)) points.Add(() => World(new On(p, h.Base)));
+        // (its cells are a metre: a place that near to the flight may be in one that is not free)
+        foreach (var p in LotWay.Find(h.Gate - h.GateOut * 1.2, S(1.3, -2.2), OpenFloor(0.5), 40).Skip(1)) points.Add(() => World(new On(p, h.Base)));
+        if (points.Count > 2) points.Add(() => World(new On(foot, h.Base)));
         if (points.Count == 2) return "no way from the gate to the stairs";
         for (int k = 0; k + 1 < h.Floors; k++)
         {
