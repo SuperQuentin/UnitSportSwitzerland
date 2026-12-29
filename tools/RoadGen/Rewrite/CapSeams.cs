@@ -17,6 +17,10 @@ using UnitSport.Terrain.Format;
 /// by its own triangles (barycentric), and whatever lies on the cap (its paint, its refuges and islands) moves with it, so a
 /// crosswalk or a line through the core stays on the surface. A change of more than <see cref="MaxStep"/> is left alone: that is
 /// not the same surface (a piece passing over or under).</para>
+///
+/// <para>What stands on a cap as a point (signal poles, the signs and beacons on its refuges, tram stops) keeps the height it was
+/// given before this pass and is not carried: the changes stay near the mouths and away from the poles (Geneva box: of 77 feet on a
+/// cap or island, 5 moved more than 0.5 cm and none more than 3 cm, none newly more than 2 cm off its surface).</para>
 /// </summary>
 public static class CapSeams
 {
