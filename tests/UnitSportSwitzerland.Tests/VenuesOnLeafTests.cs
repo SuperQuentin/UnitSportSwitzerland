@@ -11,6 +11,7 @@ namespace UnitSport.Tests;
 /// #3236: a Swiss venue (LV95 only in the list) is held by the solid standing on its point on the Earth's leaves as on the
 /// flat tile, and its place in the leaf's frame is that same point.
 /// </summary>
+[Collection(FixtureWorld.Collection)] // reads Venues.List, which a fun course replaces while it stands
 public class VenuesOnLeafTests
 {
     /// <summary>A 6 m square solid round a point of a tile's frame.</summary>
