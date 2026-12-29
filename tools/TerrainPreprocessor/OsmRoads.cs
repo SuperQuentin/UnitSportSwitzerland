@@ -737,14 +737,18 @@ public static partial class OsmRoads
         Way(10, T("highway", "residential"), (2, 100, 0), (3, 200, 0));
         var south = Way(2, T("highway", "residential"), (4, 100, -100), (2, 100, 0));
         Way(3, T("highway", "footway", "footway", "sidewalk"), (20, 0, 8), (21, 200, 8));
-        var east = Way(4, T("highway", "secondary", "oneway", "yes", "lanes", "2", "sidewalk", "right"), (30, 0, 300), (34, 150, 300), (5001, 225, 300), (31, 300, 300));
+        var east = Way(4, T("highway", "secondary", "oneway", "yes", "lanes", "2", "sidewalk", "right"), (30, 0, 300), (6001, 100, 300), (34, 150, 300), (5001, 225, 300), (31, 300, 300));
         var westbound = Way(5, T("highway", "secondary", "oneway", "yes", "lanes", "3", "turn:lanes", "left||", "cycleway:right", "lane"),
-            (32, 300, 315), (5002, 225, 315), (35, 150, 315), (33, 0, 315));
+            (32, 300, 315), (5002, 225, 315), (35, 150, 315), (6002, 108, 315), (33, 0, 315));
         // a two-way street across both carriageways (#2439): its two nodes on them become one on the merged road's middle
         var across = Way(12, T("highway", "residential"), (50, 150, 250), (34, 150, 300), (35, 150, 315), (51, 150, 380));
         // #3261: a street across both drawn as two ways that meet at a node in the median (London's Jalna Blvd and Dundalk Dr)
         var jalna = Way(41, T("highway", "residential", "name", "Jalna"), (5003, 225, 260), (5001, 225, 300), (5004, 226, 306));
         var dundalk = Way(42, T("highway", "residential", "name", "Dundalk"), (5004, 226, 306), (5002, 225, 315), (5005, 225, 360));
+        // ... and one at a slant (London's Springbank Dr across Wonderland Rd S): its carriageway nodes land 8 m apart on the middle,
+        // and the merged road takes the joined point as one of its own, in place of both (#3289)
+        var spring1 = Way(44, T("highway", "secondary", "name", "Spring"), (6003, 100, 260), (6001, 100, 300), (6004, 104, 307));
+        var spring2 = Way(45, T("highway", "secondary", "name", "Spring"), (6004, 104, 307), (6002, 108, 315), (6005, 108, 360));
         // ... but a roundabout's ring in the median keeps its points (#3261: London's Beaverbrook Ave ring, pulled into one)
         var ring = Way(43, T("highway", "residential", "junction", "roundabout"), (34, 150, 300), (5021, 160, 305), (5022, 150, 310), (5023, 140, 305), (34, 150, 300));
         // a one-way pair of different names is no dual carriageway
@@ -831,9 +835,13 @@ public static partial class OsmRoads
         Expect(across.Refs.Length == 3 && Math.Abs(across.N[1] - 307.5) < 0.01 && Math.Abs(across.E[1] - 150) < 0.01,
             $"the street across crosses the middle at one point ({string.Join(" ", across.E.Zip(across.N))})");
         Expect(jalna.Refs.Length == 2 && dundalk.Refs.Length == 2 && Math.Abs(jalna.E[^1] - 225) < 0.01 && Math.Abs(jalna.N[^1] - 307.5) < 0.01
-            && jalna.E[^1] == dundalk.E[0] && jalna.N[^1] == dundalk.N[0] && region.Dual.MedianRuns == 1
+            && jalna.E[^1] == dundalk.E[0] && jalna.N[^1] == dundalk.N[0] && region.Dual.MedianRuns == 2
             && ring.E.Zip(ring.N).Distinct().Count() >= 4,
             $"a street across drawn as two ways meeting in the median crosses the middle at one point (#3261: {string.Join(" ", jalna.E.Zip(jalna.N))} | {string.Join(" ", dundalk.E.Zip(dundalk.N))}, {region.Dual.MedianRuns} joined; the ring {ring.E.Zip(ring.N).Distinct().Count()} points)");
+        int springAt = Enumerable.Range(0, east.E.Length).Count(i => Math.Abs(east.E[i] - 104) < 0.01 && Math.Abs(east.N[i] - 307.5) < 0.01);
+        Expect(springAt == 1 && !east.E.Any(e => Math.Abs(e - 100) < 0.01 || Math.Abs(e - 108) < 0.01)
+            && Math.Abs(spring1.E[^1] - 104) < 0.01 && Math.Abs(spring1.N[^1] - 307.5) < 0.01 && spring2.E[0] == spring1.E[^1] && spring2.N[0] == spring1.N[^1],
+            $"a slanted street across, its carriageway nodes 8 m apart on the middle: the merged road has the joined point as one vertex, where both ways meet it (#3289: {string.Join(" ", east.E.Zip(east.N))} | {string.Join(" ", spring1.E.Zip(spring1.N))} | {string.Join(" ", spring2.E.Zip(spring2.N))})");
         Expect(region.Roads.Contains(couplet1) && region.Roads.Contains(couplet2) && couplet1.Attr.OneWay == 1, "one-ways of two names stay apart");
         Expect(region.Dual.Roads == 7, $"seven dual carriageways merged ({region.Dual.Roads})");
         Expect(region.Roads.Contains(oakSouth) && !region.Roads.Contains(oak) && oakSouth.Attr.OneWay == 0

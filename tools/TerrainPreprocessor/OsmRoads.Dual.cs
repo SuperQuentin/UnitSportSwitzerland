@@ -985,6 +985,7 @@ public static partial class OsmRoads
         var parent = new Dictionary<long, long>();
         var namesAt = new Dictionary<long, HashSet<string>>();   // each node's crossing roads, for the log
         long Find(long x) { while (parent.TryGetValue(x, out var y) && y != x) x = y; return x; }
+        var groups = new List<(HashSet<long> Members, (double E, double N) Q)>();
         var inMedian = new Dictionary<long, bool>();
         bool InMedian(Part p, int i) => inMedian.TryGetValue(p.Refs[i], out var b) ? b : inMedian[p.Refs[i]] = middles.Between(p.E[i], p.N[i]) is not null;
         bool In(Part p, int i) => nodeMap.ContainsKey(p.Refs[i]) || InMedian(p, i);
@@ -1021,7 +1022,38 @@ public static partial class OsmRoads
                 $"[median-run] {lat:F6},{lon:F6}: {ids.Count} points ({onCarriageway.Count} on a carriageway), {across:F1} m across; {string.Join(" | ", names)}"));
             foreach (long id in ids) nodeMap[id] = q;
             stats.MedianRuns++;
+            groups.Add((ids.ToHashSet(), q));
         }
+        // the merged roads take each group's point too, as one vertex in place of the group's carriageway nodes: they stayed where
+        // the merge put them, apart along the middle (London's Springbank Dr across Wonderland Rd S: 1603870645 and 4703653379, 5 m
+        // apart, the joined point between them), so the junction the crossing roads made at the point was no point of the road and
+        // the stretch to the next junction took the lanes of the ways beyond it (#3289: southbound 5 where OSM has 2)
+        foreach (var p in merged)
+            foreach (var (members, q) in groups)
+            {
+                int first = Array.FindIndex(p.Refs, members.Contains);
+                if (first < 0) continue;
+                int last = Array.FindLastIndex(p.Refs, members.Contains);
+                // the part's end node stays its id (the next part shares it), else the first of the group
+                long keep = last == p.Refs.Length - 1 ? p.Refs[last] : p.Refs[first];
+                var e = new List<double>();
+                var n = new List<double>();
+                var refs = new List<long>();
+                for (int i = 0; i < p.Refs.Length; i++)
+                {
+                    if (i > first && i <= last) continue;
+                    bool at = i == first;
+                    e.Add(at ? q.E : p.E[i]); n.Add(at ? q.N : p.N[i]); refs.Add(at ? keep : p.Refs[i]);
+                }
+                // the other side's spans (metres along the part) follow: unchanged before the group, closed up after it
+                double sFirst = Length(p.E[..(first + 1)], p.N[..(first + 1)]), sLast = Length(p.E[..(last + 1)], p.N[..(last + 1)]), old = p.Length;
+                SetPlan(region, p, e.ToArray(), n.ToArray(), refs.ToArray());
+                double shift = old - p.Length;
+                double At(double s) => s <= sFirst ? s : s >= sLast ? Math.Max(sFirst, s - shift) : sFirst;
+                if (p.Merged is { } spans)
+                    p.Merged = spans.Select(sp => sp with { From = Math.Min(At(sp.From), p.Length), To = Math.Min(At(sp.To), p.Length) })
+                        .Where(sp => sp.To - sp.From > 1e-6).ToList();
+            }
     }
 
     /// <summary>A point this much beyond a carriageway's centreline (m), on the median's side or out, is still between the two.</summary>
