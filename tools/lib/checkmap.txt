@@ -838,6 +838,7 @@ tools/lib/               quick  tools/lib/guard_selftest.sh
 tools/lib/               quick  tools/lib/guard_queue_test.sh
 tools/lib/               quick  tools/lib/guard_order_test.sh
 tools/lib/               quick  tools/lib/guard_tests_test.sh
+tools/lib/               quick  tools/lib/guard_wait_test.sh
 tools/lib/               quick  tools/lib/build_selftest.sh
 tools/lib/               quick  tools/lib/build_lanes_test.sh
 tools/lib/               quick  tools/lib/guard_copy_test.sh
