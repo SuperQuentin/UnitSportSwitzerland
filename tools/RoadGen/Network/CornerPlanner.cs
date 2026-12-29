@@ -304,6 +304,25 @@ public static class CornerPlanner
         return null;
     }
 
+    /// <summary>How far from a cap's outline a corner takes the outline's own height, blending to its own beyond (m, #3244).</summary>
+    private const double RingHold = 0.3;
+
+    /// <summary>The nearest point of a cap's outline (a closed ring) to <paramref name="p"/>: its distance and the outline's height there.</summary>
+    private static (double D, float Y) RingFoot(List<(Vec2 P, float Y)> ring, Vec2 p)
+    {
+        double best = double.MaxValue; float y = ring[0].Y;
+        for (int i = 0; i < ring.Count; i++)
+        {
+            var (a, ya) = ring[i];
+            var (c, yc) = ring[(i + 1) % ring.Count];
+            var d = c - a; double l2 = d.Dot(d);
+            double t = l2 < 1e-12 ? 0 : Math.Clamp((p - a).Dot(d) / l2, 0, 1);
+            double dist = p.DistanceTo(a + d * t);
+            if (dist < best) { best = dist; y = ya + (yc - ya) * (float)t; }
+        }
+        return (best, y);
+    }
+
     private static RoadAreaProp? Build(TileId id, IReadOnlyList<RoadSegment> segments, Chain a, Chain b,
         List<(Vec2 P, float Y)>? ring, RoadJunction? cap, Facades facades, Stats stats,
         (PathEnd? A, PathEnd? B) ends, out bool covered, bool bandOnly = false)
@@ -554,6 +573,10 @@ public static class CornerPlanner
                     across += (crossB + (crossA - crossB) * tA - across) * w;
                     y += (kerbLine[^1].Y + (kerbLine[0].Y - kerbLine[^1].Y) * (float)tA - y) * (float)w;
                 }
+                // on the cap's outline its height, blended in over RingHold (#3244: the cap is put on its pieces' ends before the
+                // corners are planned, and its outline need not run straight between them; the kerb's foot stays on it)
+                if (ring is { Count: > 1 } && RingFoot(ring, p) is var (rd, ry) && rd < RingHold)
+                    y = ry + (y - ry) * (float)(rd / RingHold);
                 return (across, dA + dB < 1e-9 ? 0.5 : dA / (dA + dB), y);
             }
             int count = slotsA.Count;
