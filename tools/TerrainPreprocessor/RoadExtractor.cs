@@ -546,15 +546,6 @@ public sealed class RoadExtractor
         };
     }
 
-    /// <summary>
-    /// Pulls each interior vertex back inside the gradient its neighbours allow.
-    ///
-    /// A TLM centreline that runs along the lip of a cliff samples the heightfield either
-    /// side of a near-vertical face, so a path at 2400 m picks up a 100 m step between two
-    /// vertices 4 m apart — a spike the road obviously does not have. Only interior points
-    /// move, and only far enough to satisfy the bound, so a genuinely steep alpine track is
-    /// left exactly as draped. Several passes let a wider excursion erode from both sides.
-    /// </summary>
     /// <summary>A draped piece starting <paramref name="from"/> metres along its line, lowered in each window it reaches (#3309).</summary>
     private static void Lower(Notch[] notches, double from, double[] along, double[] y, double lift)
     {
@@ -570,6 +561,15 @@ public sealed class RoadExtractor
         }
     }
 
+    /// <summary>
+    /// Pulls each interior vertex back inside the gradient its neighbours allow.
+    ///
+    /// A TLM centreline that runs along the lip of a cliff samples the heightfield either
+    /// side of a near-vertical face, so a path at 2400 m picks up a 100 m step between two
+    /// vertices 4 m apart — a spike the road obviously does not have. Only interior points
+    /// move, and only far enough to satisfy the bound, so a genuinely steep alpine track is
+    /// left exactly as draped. Several passes let a wider excursion erode from both sides.
+    /// </summary>
     private static void LimitGrade(List<(double E, double N, double Z)> pts, double[] y, double maxGrade)
     {
         if (double.IsPositiveInfinity(maxGrade) || maxGrade == double.MaxValue || y.Length < 3) return;
