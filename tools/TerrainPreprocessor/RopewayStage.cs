@@ -40,6 +40,9 @@ public static class RopewayStage
         public string Found = "none";
         public readonly Station[] Ends = [new(), new()];
         public int Twins;
+        /// <summary>Between the two cables where the map draws both, m; whether people stand between a cable car's tracks.</summary>
+        public double Gap;
+        public bool Island;
 
         public void Measure()
         {
@@ -69,6 +72,8 @@ public static class RopewayStage
         public double Mast = double.NaN, Clear = double.NaN;
         /// <summary>To the nearest end of another lift, m.</summary>
         public double Other = double.NaN;
+        /// <summary>How far past the end people may stand between the tracks of an <see cref="Line.Island"/>, NaN: far enough.</summary>
+        public double Room = double.NaN;
     }
 
     private static double Flat((double E, double N, double Z) a, (double E, double N, double Z) b) => Dist(a.E, a.N, b.E, b.N);
@@ -101,6 +106,7 @@ public static class RopewayStage
             }
         Console.WriteLine($"ropeways: {lines.Count} lifts, their stations' buildings read ({sw.Elapsed.TotalSeconds:F0} s)");
         Ground(lines, Arg("--ground-cache"));
+        Islands(conn, lines);
         Console.WriteLine($"ropeways: the ground at their ends ({sw.Elapsed.TotalSeconds:F0} s)");
 
         var index = new RopewayInfoIndex { Ropeways = lines.Select(Info).ToList() };
@@ -237,7 +243,11 @@ public static class RopewayStage
         {
             var twin = kept.FirstOrDefault(k => k.Class == line.Class && k.Osm?.Name == line.Osm?.Name && k.Osm?.Type == line.Osm?.Type
                 && Flat(k.P[0], line.P[0]) <= 40 && Flat(k.P[^1], line.P[^1]) <= 40);
-            if (twin != null) twin.Twins++;
+            if (twin != null)
+            {
+                twin.Twins++;
+                twin.Gap = Math.Max(twin.Gap, Along(twin, line.P[line.P.Count / 2].E, line.P[line.P.Count / 2].N).Off);
+            }
             else kept.Add(line);
         }
         return kept;
@@ -468,6 +478,92 @@ public static class RopewayStage
         }
     }
 
+    // ---- the room beside the tracks ----------------------------------------------------------------
+
+    /// <summary>A place seen from an end: metres to the right of the way up the line, and past the end.</summary>
+    private static (double Right, double Past) Seen(Line line, int end, double e, double n)
+    {
+        var at = line.End(end);
+        var (de, dn) = line.Way(end);
+        double up = (e - at.E) * de + (n - at.N) * dn;
+        return ((e - at.E) * dn - (n - at.N) * de, end == 0 ? -up : up);
+    }
+
+    /// <summary>The rectangles of a station as <c>LiftStationPlan</c> lays it out (right, past): the carriers' way, and where people walk.</summary>
+    private static List<(double R0, double P0, double R1, double P1)> Laid(Line line, bool people)
+    {
+        string type = TypeOf(line);
+        double side = Math.Max(line.Gap, type == "cable_car" ? 8 : 4.5), half = type == "cable_car" ? 2.2 : type == "chair_lift" ? 2 : 1.05;
+        double far = type == "cable_car" ? 2.2 : side / 2 + half;
+        var all = new List<(double, double, double, double)> { (-side - half, -12, half, far) };
+        if (!people || type != "cable_car") return all;
+        if (line.Island) all.Add((-side / 2 - 1.8, far, -side / 2 + 1.8, far + 3.6));
+        else all.AddRange([(-side - half - 3, -far, -side - half, far + 3), (half, -far, half + 3, far + 3), (-side - half, far, half, far + 3), (-side - half - 2.7, far + 3, -side - half - 0.3, far + 6)]);
+        return all;
+    }
+
+    /// <summary>
+    /// The cable cars with no room outside their tracks, for a railway or another lift: they are boarded from between the tracks, at both
+    /// ends. Of two that stand in each other's way the shorter goes first; the other one only if that was not enough.
+    /// </summary>
+    private static void Islands(SqliteConnection conn, List<Line> lines)
+    {
+        const double clear = 2.2;   // from a railway's middle to a person
+        var cars = lines.Where(l => TypeOf(l) == "cable_car").OrderBy(l => l.Length).ToList();
+        var rails = new Dictionary<(Line, int), List<(double Right, double Past)>>();
+        foreach (var line in cars)
+            for (int end = 0; end < 2; end++)
+            {
+                var at = line.End(end);
+                var near = rails[(line, end)] = [];
+                using var cmd = GeoPackageReader.BboxQuery(conn, "tlm_oev_eisenbahn", ["kunstbaute"], at.E - 40, at.N - 40, at.E + 40, at.N + 40);
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                {
+                    if (r[0] as string == "Tunnel") continue;
+                    foreach (var part in GeoPackageReader.ParseLines((byte[])r[1]))
+                        for (int i = 1; i < part.Count; i++)
+                        {
+                            if (Math.Abs(part.Z[i] - line.Ends[end].Ground) > 6) continue;   // over or under the station
+                            int n = Math.Max(1, (int)(Dist(part.E[i - 1], part.N[i - 1], part.E[i], part.N[i]) / 0.5));
+                            for (int k = 0; k <= n; k++)
+                                near.Add(Seen(line, end, part.E[i - 1] + (part.E[i] - part.E[i - 1]) * k / n, part.N[i - 1] + (part.N[i] - part.N[i - 1]) * k / n));
+                        }
+                }
+            }
+        bool OnRails(Line line, int end) => Laid(line, true).Skip(1).Any(b => rails[(line, end)].Any(p => p.Right > b.R0 - clear && p.Right < b.R1 + clear && p.Past > b.P0 - clear && p.Past < b.P1 + clear));
+        bool InWay(Line line, int end)
+        {
+            var at = line.End(end);
+            var (de, dn) = line.Way(end);
+            foreach (var other in lines)
+                for (int o = 0; o < 2; o++)
+                {
+                    if (other == line || Flat(other.End(o), at) > 40) continue;
+                    var theirs = Laid(other, true);
+                    foreach (var b in Laid(line, true).Skip(1))
+                        for (double right = b.R0 + 0.25; right < b.R1; right += 0.5)
+                            for (double past = b.P0 + 0.25; past < b.P1; past += 0.5)
+                            {
+                                double up = end == 0 ? -past : past;
+                                var p = Seen(other, o, at.E + de * up + dn * right, at.N + dn * up - de * right);
+                                if (theirs.Exists(t => p.Right > t.R0 && p.Right < t.R1 && p.Past > t.P0 && p.Past < t.P1)) return true;
+                            }
+                }
+            return false;
+        }
+        foreach (var line in cars) line.Island = OnRails(line, 0) || OnRails(line, 1);
+        foreach (var line in cars.Where(l => !l.Island)) line.Island = InWay(line, 0) || InWay(line, 1);
+        foreach (var line in cars.Where(l => l.Island))
+            for (int end = 0; end < 2; end++)
+            {
+                double middle = -Math.Max(line.Gap, 8) / 2;
+                double room = rails[(line, end)].Where(p => p.Past > 0 && Math.Abs(p.Right - middle) < 2.2).Select(p => p.Past - clear).DefaultIfEmpty(99).Min();
+                if (room < 12) line.Ends[end].Room = room;
+            }
+        Console.WriteLine($"ropeways: {cars.Count(l => l.Island)} of {cars.Count} cable cars have no room outside their tracks");
+    }
+
     // ---- out ---------------------------------------------------------------------------------
 
     private static string TypeOf(Line line) => line.Osm?.Type ?? line.Class switch
@@ -486,6 +582,7 @@ public static class RopewayStage
             Ground0 = Metres(line.Ends[0].Ground), Ground1 = Metres(line.Ends[1].Ground),
             Mast0 = Metres(line.Ends[0].Mast), Mast1 = Metres(line.Ends[1].Mast),
             Closed0 = line.Ends[0].Closed ? true : null, Closed1 = line.Ends[1].Closed ? true : null,
+            Island = line.Island ? true : null, Room0 = Metres(line.Ends[0].Room), Room1 = Metres(line.Ends[1].Room),
         };
     }
 
@@ -517,6 +614,8 @@ public static class RopewayStage
                 string where = end == 0 ? "bottom" : "top";
                 if (cable is < 1 or > 12) odd.Add($"{where}: cable {F(cable)} m above the ground");
                 if (s.Clear < 0.3) odd.Add($"{where}: only {F(s.Clear)} m under a carrier");
+                if (line.Island && end == 0) odd.Add("boarded between the tracks");
+                if (s.Room < 6) odd.Add($"{where}: only {F(s.Room)} m to the railway behind it");
                 if (s.Fall > 4) odd.Add($"{where}: steep ground");
                 if (s.Other < 15) odd.Add($"{where}: another lift {F(s.Other)} m away");
                 if (s.Building == "" && line.Class is "Gondelbahn" or "Luftseilbahn" && s.Building == "") odd.Add($"{where}: no building");

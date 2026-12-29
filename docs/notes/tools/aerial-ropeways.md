@@ -31,4 +31,7 @@
     end, no higher than the map's own cable **there** (its bends near the end hold it over an edge: a straight line to the next
     support put 60 ends into the ground); what is still missing raises the platform, up to 1 m. The survey has the mast's
     height and the least clearance of every end.
+  - **Boarded between the tracks** (`Island`): a cable car whose outer platforms would stand on a railway (2.2 m from its middle) or in
+    another lift's way has one platform between its cabins, at both ends; of two in each other's way the shorter first. `Room0`/`Room1` say how
+    far behind an end the railway leaves people, so its queue is shorter. Betten Talstation - Betten Dorf is why.
   - The survey CSV has one row a lift: look at it (and a few on map.geo.admin.ch) after a change of the rules.

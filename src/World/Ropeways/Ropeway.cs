@@ -49,6 +49,8 @@ public sealed class RopewayLine
         RopewayKind.Gondola => 4.5f, RopewayKind.CableCar => 8f, RopewayKind.Chair => Math.Max(4.5f, Seats * 0.6f + 1.5f),
         RopewayKind.TBar => 1.5f, _ => 1f,
     };
+    /// <summary>A cable car boarded from one platform between its two cabins, at both ends: there is no room outside its tracks.</summary>
+    public bool Island { get; set; }
     /// <summary>Seats on a chair, places in a cabin.</summary>
     public int Seats { get; private set; }
     /// <summary>The name OSM gives it, or empty.</summary>
@@ -134,6 +136,8 @@ public sealed class RopewayLine
         bool same = GlobalPos.HorizontalDistance(info.E0, info.N0, E[0], N[0]) <= GlobalPos.HorizontalDistance(info.E1, info.N1, E[0], N[0]);
         float?[] ground = same ? [info.Ground0, info.Ground1] : [info.Ground1, info.Ground0];
         _closed = same ? [info.Closed0 == true, info.Closed1 == true] : [info.Closed1 == true, info.Closed0 == true];
+        _room = same ? [info.Room0, info.Room1] : [info.Room1, info.Room0];
+        (Island, _profile) = (Shuttle && info.Island == true, null);
         _mast = Length < 4 * RopewayCable.MastAt ? new float?[2] : same ? [info.Mast0, info.Mast1] : [info.Mast1, info.Mast0];
         for (int end = 0; end < 2; end++)
             if (ground[end] is { } level) StandOn(end == 1, level);
@@ -174,6 +178,9 @@ public sealed class RopewayLine
     /// <summary>Whether the real station at an end is a closed hall.</summary>
     public bool Closed(bool top) => _closed[top ? 1 : 0];
     private bool[] _closed = new bool[2];
+    /// <summary>How far past an end people may stand between the tracks of an <see cref="Island"/>, m; null: far enough.</summary>
+    public float? Room(bool top) => _room[top ? 1 : 0];
+    private float?[] _room = new float?[2];
     /// <summary>Null for everybody's lift; <c>private</c> or <c>disused</c>.</summary>
     public string? Access { get; private set; }
     /// <summary>
