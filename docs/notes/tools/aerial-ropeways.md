@@ -44,6 +44,10 @@
     way, is the station and closes the end (51 ends: Ebenalp, Schilthorn, Diavolezza, Corvatsch). Not one the federal register or the map has as a
     home, inn, garage, farm or church, nor one under 50 m² that the register does not call a lift's (Urdenbahn's sheds), nor one the game takes
     down for an open end, also another lift's (Betten Talstation). Those stay neighbours.
+  - **Carriers through a wall** (also `Halls`): a gondola's or chairlift's end whose carriers would turn through a building of 50 m² or more is closed
+    (81 ends). A shed under 50 m² goes (`Down0`/`Down1`, a point in each; 39). A drag lift is never in a hall: it turns up to 15 m before the wall
+    (`Back0`/`Back1`: `RopewayLine.Apply` cuts the line, the ends in the file and the line's `Key` stay the map's), and so do the chairlifts in
+    `SeenOpen`, seen from the air to turn in the open. Homes, inns, garages, farms and churches stay as they are: ten ends still cross a wall, the run names them.
   - **Control cabins** (`Booth0`/`Booth1`, the end of `Queues`): the plan offers two to four places (`LiftStationPlan.BoothPlaces`), and the first
     free of walls, other lifts' carriers, platforms, queues and cabins, and of its own queue, is taken. Twin T-bars 5 m apart (Alpmatten) had one
     lift's cabin on the other's loading place. Queues keep off the neighbours' platforms and queues too.

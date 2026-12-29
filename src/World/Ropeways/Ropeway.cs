@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnitSport.Core;
 using UnitSport.Terrain.Format;
 
@@ -19,13 +20,13 @@ public enum RopewayKind : byte { Gondola, Chair, TBar, RopeTow, CableCar }
 public sealed class RopewayLine
 {
     public RopewayKind Kind { get; private set; }
-    public double[] E { get; }
-    public double[] N { get; }
-    public float[] Alt { get; }
+    public double[] E { get; private set; }
+    public double[] N { get; private set; }
+    public float[] Alt { get; private set; }
     /// <summary>Point <paramref name="i"/> of the cable in LV95 (0 = the bottom station, ^1 = the top).</summary>
     public (double E, double N) Point(Index i) => (E[i], N[i]);
     /// <summary>Distance along the cable, flat, from the bottom station.</summary>
-    public float[] Arc { get; }
+    public float[] Arc { get; private set; }
     public float Length => Arc[^1];
     /// <summary>The bottom station rounded to a metre: the same on every peer, the line's name in play.</summary>
     public long Key { get; }
@@ -90,12 +91,38 @@ public sealed class RopewayLine
             Array.Reverse(e); Array.Reverse(n); Array.Reverse(alt);
         }
         E = e; N = n; Alt = alt;
-        Arc = new float[e.Length];
-        for (int i = 1; i < e.Length; i++)
-            Arc[i] = Arc[i - 1] + (float)Math.Sqrt((e[i] - e[i - 1]) * (e[i] - e[i - 1]) + (n[i] - n[i - 1]) * (n[i] - n[i - 1]));
+        Arc = Along(e, n);
         Key = (long)Math.Round(e[0]) * 10_000_000L + (long)Math.Round(n[0]);
         Id = (int)(Key ^ (Key >> 31)) | 1;
         SetKind(kind);
+    }
+
+    private static float[] Along(double[] e, double[] n)
+    {
+        var arc = new float[e.Length];
+        for (int i = 1; i < e.Length; i++) arc[i] = arc[i - 1] + (float)Math.Sqrt((e[i] - e[i - 1]) * (e[i] - e[i - 1]) + (n[i] - n[i - 1]) * (n[i] - n[i - 1]));
+        return arc;
+    }
+
+    /// <summary>The line shorter by so many metres at its ends (<see cref="RopewayInfo.Back0"/>); its <see cref="Key"/> stays the map's.</summary>
+    private void Shorten(float bottom, float top)
+    {
+        if (bottom <= 0 && top <= 0 || Length - bottom - top < 30) return;
+        var points = new List<(double E, double N, float Alt)>();
+        void Cut(float s)
+        {
+            int i = 1;
+            while (i < Arc.Length - 1 && Arc[i] < s) i++;
+            float t = (s - Arc[i - 1]) / Math.Max(1e-4f, Arc[i] - Arc[i - 1]);
+            points.Add((E[i - 1] + (E[i] - E[i - 1]) * t, N[i - 1] + (N[i] - N[i - 1]) * t, Alt[i - 1] + (Alt[i] - Alt[i - 1]) * t));
+        }
+        Cut(bottom);
+        for (int i = 0; i < Arc.Length; i++)
+            if (Arc[i] > bottom + 0.01f && Arc[i] < Length - top - 0.01f) points.Add((E[i], N[i], Alt[i]));
+        Cut(Length - top);
+        (E, N, Alt) = ([.. points.Select(p => p.E)], [.. points.Select(p => p.N)], [.. points.Select(p => p.Alt)]);
+        Arc = Along(E, N);
+        (_supports, _profile) = (null, null);
     }
 
     private void SetKind(RopewayKind kind)
@@ -139,6 +166,7 @@ public sealed class RopewayLine
         _described = true;
         (Capacity, Bubble, Heating) = (info.Capacity ?? 0, info.Bubble == true, info.Heating == true);
         bool same = GlobalPos.HorizontalDistance(info.E0, info.N0, E[0], N[0]) <= GlobalPos.HorizontalDistance(info.E1, info.N1, E[0], N[0]);
+        Shorten((same ? info.Back0 : info.Back1) ?? 0, (same ? info.Back1 : info.Back0) ?? 0);
         float?[] ground = same ? [info.Ground0, info.Ground1] : [info.Ground1, info.Ground0];
         _closed = same ? [info.Closed0 == true, info.Closed1 == true] : [info.Closed1 == true, info.Closed0 == true];
         _room = same ? [info.Room0, info.Room1] : [info.Room1, info.Room0];
