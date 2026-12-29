@@ -134,7 +134,7 @@ public static partial class VillagePlan
                 return s;
             }
             // the streets and footpaths a door's way may end on (#2570)
-            var ways = new RoadReach(input.Roads, paths: true);
+            var ways = StreetsAndPaths;
 
             // the gaps: every door whose way out crosses a street's side, with its drive or path to the street
             var gaps = new List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)>();

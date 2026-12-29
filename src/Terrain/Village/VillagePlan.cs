@@ -303,6 +303,9 @@ public static partial class VillagePlan
     private sealed partial class Ctx(VillageInput input, BoxIndex boxes, RoadReach roads, Vector2[] centres, List<DressItem> items)
     {
         private float G(Vector2 p) => input.Ground(p);
+        /// <summary>The streets with the footpaths, built once for the alleys' walls and the plot edges.</summary>
+        private RoadReach StreetsAndPaths => _streetsAndPaths ??= new RoadReach(input.Roads, paths: true);
+        private RoadReach? _streetsAndPaths;
         private ulong H(int i, int salt) => Hash(input.Id, i, salt);
         private float U(int i, int salt) => Unit(H(i, salt));
 
@@ -532,7 +535,7 @@ public static partial class VillagePlan
         {
             // every street and footpath: a wall stands clear of all of them, not only of its own stretch (a lane's wall ran
             // across a footpath branching off it, and past a bend across the lane's next stretch)
-            var ways = new RoadReach(input.Roads, paths: true);
+            var ways = StreetsAndPaths;
             foreach (var s in input.Roads!.Segments)
             {
                 if ((s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
@@ -891,11 +894,23 @@ public static partial class VillagePlan
         private const float Cell = 20f, Reach = 10f;
         private const int N = (int)(ChunkFormat.TileSizeM / Cell) + 2;   // one cell of margin each way
         private readonly List<Piece>?[] _cells = new List<Piece>?[N * N];
-        private List<(Vector2 A, Vector2 B, Vector2 C)>?[]? _cores;   // the junctions' surfaces (#3357): the arms end at their edge
+        private List<Core>?[]? _cores;   // the junctions' surfaces (#3357): the arms end at their edge
+
+        /// <summary>A triangle of a junction's surface with its box.</summary>
+        private readonly record struct Core(Vector2 A, Vector2 B, Vector2 C, Vector2 Lo, Vector2 Hi);
 
         /// <summary>A piece of street: how far its carriageway reaches left and right of the line at each end, and what lies beside it.</summary>
         private readonly record struct Piece(Vector2 A, Vector2 B, float L0, float R0, float L1, float R1, float SideL, float SideR)
         {
+            private readonly Vector2 _lo = A.Min(B), _hi = A.Max(B);
+            private readonly float _half = Math.Max(Math.Max(L0, L1), Math.Max(R0, R1)), _side = Math.Max(SideL, SideR);
+
+            /// <summary>As wide at one end as at the other.</summary>
+            public bool Even => L0 == L1 && R0 == R1;
+
+            /// <summary>No point of the edge is nearer than this: what is already beaten needs no closer look.</summary>
+            public float AtLeast(Vector2 p) => ToBox(p, _lo, _hi) - _half - _side - 0.001f;
+
             /// <summary>The nearest point of the line, the distance to it and the reach on that side: the carriageway's, and what lies beside.</summary>
             public (Vector2 On, float D, float Half, float Side) At(Vector2 p)
             {
@@ -935,14 +950,23 @@ public static partial class VillagePlan
                     if (tr == null) { Add(new Piece(a, b, half, half, half, half, side, side)); continue; }
                     float len = a.DistanceTo(b);
                     int runs = Math.Max(1, (int)MathF.Ceiling(len / TransitionStep));
+                    Piece? open = null;   // runs of one unchanging width are one piece
                     for (int r = 0; r < runs; r++)
                     {
                         float f0 = r / (float)runs, f1 = (r + 1) / (float)runs;
                         var (l0, r0) = tr.CarriagewayAt(along + len * f0);
                         var (l1, r1) = tr.CarriagewayAt(along + len * f1);
                         double mid = along + len * (f0 + f1) / 2;
-                        Add(new Piece(a.Lerp(b, f0), a.Lerp(b, f1), -l0, r0, -l1, r1, Bands(tr, false, mid), Bands(tr, true, mid)));
+                        var run = new Piece(a.Lerp(b, f0), a.Lerp(b, f1), -l0, r0, -l1, r1, Bands(tr, false, mid), Bands(tr, true, mid));
+                        if (open is { } o && o.Even && run.Even && o.L0 == run.L0 && o.R0 == run.R0 && o.SideL == run.SideL && o.SideR == run.SideR)
+                            open = new Piece(o.A, run.B, o.L0, o.R0, o.L0, o.R0, o.SideL, o.SideR);
+                        else
+                        {
+                            if (open is { } done) Add(done);
+                            open = run;
+                        }
                     }
+                    if (open is { } last) Add(last);
                     along += len;
                 }
             }
@@ -953,10 +977,10 @@ public static partial class VillagePlan
                 {
                     Vector2 V(int i) => new(j.Vertices[j.Indices[i] * 3], j.Vertices[j.Indices[i] * 3 + 2]);
                     var (a, b, c) = (V(k), V(k + 1), V(k + 2));
-                    _cores ??= new List<(Vector2, Vector2, Vector2)>?[N * N];
+                    _cores ??= new List<Core>?[N * N];
                     var lo = a.Min(b).Min(c);
                     var hi = a.Max(b).Max(c);
-                    foreach (int cell in CellsOf(lo, hi, Reach)) (_cores[cell] ??= new()).Add((a, b, c));
+                    foreach (int cell in CellsOf(lo, hi, Reach)) (_cores[cell] ??= new()).Add(new Core(a, b, c, lo, hi));
                 }
             }
         }
@@ -983,6 +1007,13 @@ public static partial class VillagePlan
             int x0 = Cl((lo.X - r) / Cell), x1 = Cl((hi.X + r) / Cell), z0 = Cl((lo.Y - r) / Cell), z1 = Cl((hi.Y + r) / Cell);
             for (int z = z0; z <= z1; z++)
                 for (int x = x0; x <= x1; x++) yield return z * N + x;
+        }
+
+        /// <summary>Plan distance to an axis-aligned box, 0 in it.</summary>
+        private static float ToBox(Vector2 p, Vector2 lo, Vector2 hi)
+        {
+            float dx = Math.Max(0, Math.Max(lo.X - p.X, p.X - hi.X)), dz = Math.Max(0, Math.Max(lo.Y - p.Y, p.Y - hi.Y));
+            return MathF.Sqrt(dx * dx + dz * dz);
         }
 
         /// <summary>Plan distance to a triangle, 0 in it.</summary>
@@ -1012,13 +1043,18 @@ public static partial class VillagePlan
             if (_cells[cell] is { } list)
                 foreach (var piece in list)
                 {
+                    if (piece.AtLeast(p) >= best) continue;
                     var (_, d, half, side) = piece.At(p);
                     best = Math.Min(best, d - half - (carriageway ? 0f : side));
                 }
             // a junction's surface is road too: on it, a hand's breadth in
             if (best > -0.1f && _cores?[cell] is { } cores)
-                foreach (var (a, b, c) in cores)
-                    best = Math.Min(best, To(p, a, b, c) is > 0 and var far ? far : -0.1f);
+                foreach (var core in cores)
+                {
+                    if (ToBox(p, core.Lo, core.Hi) is > 0 and var box && box - 0.001f >= best) continue;
+                    if (To(p, core.A, core.B, core.C) is var far && far <= 0) return -0.1f;
+                    best = Math.Min(best, far);
+                }
             return best;
         }
 
@@ -1034,6 +1070,7 @@ public static partial class VillagePlan
             Vector2? at = null;
             foreach (var piece in list)
             {
+                if (piece.AtLeast(p) >= best) continue;
                 var (on, d, half, side) = piece.At(p);
                 float edge = d - half - side;
                 if (edge >= best || d < 1e-4f) continue;
@@ -1052,6 +1089,7 @@ public static partial class VillagePlan
             Vector2? dir = null;
             foreach (var piece in list)
             {
+                if (piece.AtLeast(p) >= best) continue;
                 var ab = piece.B - piece.A;
                 if (ab.LengthSquared() < 1e-6f) continue;
                 var (_, on, half, _) = piece.At(p);
