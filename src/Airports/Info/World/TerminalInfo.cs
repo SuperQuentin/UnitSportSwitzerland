@@ -106,7 +106,8 @@ public partial class TerminalInfo : Node3D
                 // (a gate's number and the other country's name have to be there; another name gives way to an arrow)
                 var p = InfoLayout.PanelOf(n.Level, n.At, n.Faces, floor + n.Y, n.Room, first, second, mark);
                 if (!mark && !kind.StartsWith("land ", StringComparison.Ordinal) && !panels.Free(p)) return;
-                InfoLayout.Name(Cell(n.Level, n.At), n.At + panels.Hang(plan, p, false, $"name {first}"), n.Faces, floor + n.Y, ceiling, n.Room, first, second, mark, look);
+                var by = panels.Hang(plan, p, false, ceiling, $"name {first}");
+                InfoLayout.Name(Cell(n.Level, n.At), n.At + new Vector2(by.X, by.Z), n.Faces, floor + n.Y + by.Y, ceiling, n.Room, first, second, mark, look);
             }
         }
         crossing = panels.Crossing;
