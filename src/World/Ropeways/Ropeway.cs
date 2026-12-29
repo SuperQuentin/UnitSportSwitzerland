@@ -39,8 +39,16 @@ public sealed class RopewayLine
     /// <summary>The carrier's floor or seat below the cable, m (0 for a drag lift: the rod reaches the snow).</summary>
     public float Hang { get; private set; }
     /// <summary>The return side's (or the second cabin's track's) offset to the left of the way up, m.</summary>
-    public float Side { get => _side; set { _side = value; _profile = null; } }
-    private float _side;
+    public float Side => Math.Max(_twinGap, Gauge);
+    /// <summary>Between the two cables the map draws of this lift (<see cref="RopewayJoin.MergeTwins"/>), m; 0 when it draws one.</summary>
+    public float TwinGap { set { _twinGap = value; _profile = null; } }
+    private float _twinGap;
+    /// <summary>The least the two sides are apart: carriers passing each other clear by over a metre (a chair is 0.6 m a seat wide).</summary>
+    private float Gauge => Kind switch
+    {
+        RopewayKind.Gondola => 4.5f, RopewayKind.CableCar => 8f, RopewayKind.Chair => Math.Max(4.5f, Seats * 0.6f + 1.5f),
+        RopewayKind.TBar => 1.5f, _ => 1f,
+    };
     /// <summary>Seats on a chair, places in a cabin.</summary>
     public int Seats { get; private set; }
     /// <summary>The name OSM gives it, or empty.</summary>
@@ -81,7 +89,6 @@ public sealed class RopewayLine
         Key = (long)Math.Round(e[0]) * 10_000_000L + (long)Math.Round(n[0]);
         Id = (int)(Key ^ (Key >> 31)) | 1;
         SetKind(kind);
-        Side = DefaultSide(kind);
     }
 
     private void SetKind(RopewayKind kind)
@@ -99,18 +106,12 @@ public sealed class RopewayLine
         };
     }
 
-    private static float DefaultSide(RopewayKind kind) => kind switch
-    {
-        RopewayKind.Gondola => 3f, RopewayKind.CableCar => 8f, RopewayKind.Chair => 2.5f, RopewayKind.TBar => 1.5f, _ => 1f,
-    };
-
     /// <summary>
     /// What OSM says of this lift (#915): its true kind, its speed from the ride's duration (else a
     /// fixed-grip chair is slow), its seats and its name. A return side found by twin joining is kept.
     /// </summary>
     public void Apply(RopewayInfo info)
     {
-        bool twin = Side != DefaultSide(Kind);
         SetKind(info.Type switch
         {
             "cable_car" => RopewayKind.CableCar,
@@ -120,12 +121,11 @@ public sealed class RopewayLine
             "rope_tow" or "magic_carpet" => RopewayKind.RopeTow,
             _ => Kind,
         });
-        if (!twin) Side = DefaultSide(Kind);
         if (info.Minutes > 0) Speed = Math.Clamp(Shuttle ? Cruise(info.Minutes * 60f) : Length / (info.Minutes * 60f), 0.8f, 12f);
         else if (Kind == RopewayKind.Chair && info.Detachable == false) Speed = FixedGripSpeed;
         // unless OSM says, a chair as slow as a fixed grip may go is one (US code: 2.5 m/s with three seats, 3 with one)
         if (Kind == RopewayKind.Chair) Detachable = info.Detachable ?? Speed > 3f;
-        if (info.Seats > 0) Seats = info.Seats;
+        if (info.Seats > 0) (Seats, _profile) = (info.Seats, null);
         Name = info.Name;
     }
 
@@ -254,7 +254,7 @@ public static class RopewayJoin
                 double top = Math.Sqrt((a.E[^1] - b.E[^1]) * (a.E[^1] - b.E[^1]) + (a.N[^1] - b.N[^1]) * (a.N[^1] - b.N[^1]));
                 if (bottom > reach || top > reach) continue;
                 dropped[j] = true;
-                a.Side = (float)Math.Max(2, (bottom + top) / 2);
+                a.TwinGap = (float)((bottom + top) / 2);
             }
         }
         var kept = new List<RopewayLine>();
