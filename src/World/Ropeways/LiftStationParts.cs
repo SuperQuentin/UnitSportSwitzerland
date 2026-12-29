@@ -171,6 +171,11 @@ public static class LiftStationParts
             foreach (float s in new[] { -1f, 1f })
                 for (int i = 1; i < panels - 1; i++)
                     parts.Box(At(mid + s * wide / 2, centre - length / 2 + length * (i + 0.5f) / panels, y2 - 0.36f), new Vector3(proud * 2, 0.42f, length / panels - 0.12f), LiftSurface.Glass, LiftParts.Dark, false);
+            // the end over the wheel is glazed, in panes
+            const int panes = 4;
+            float pane = (wide - 0.7f) / panes;
+            for (int i = 0; i < panes; i++)
+                parts.Box(At(mid + (i - (panes - 1) / 2f) * pane, past * back, y1 + band / 2), new Vector3(pane - 0.07f, band - 0.22f, proud * 2), LiftSurface.Glass, LiftParts.Dark, false);
             // the safety line along the roof
             float a = centre - length / 2 + 1, b = centre + length / 2 - 1;
             for (int i = 0; i <= 3; i++) parts.Post(At(mid, Mathf.Lerp(a, b, i / 3f), top), 0.75f, 0.025f, LiftSurface.Galvanised, LiftParts.Steel, false);
