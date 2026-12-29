@@ -145,6 +145,7 @@ public sealed class RopewayLine
         (Island, _profile) = (Shuttle && info.Island == true, null);
         Only = Shuttle && info.Only is 0 or 1 ? same ? info.Only : 1 - info.Only : null;
         _turn = same ? [info.Turn0 ?? 0, info.Turn1 ?? 0] : [info.Turn1 ?? 0, info.Turn0 ?? 0];
+        _booth = same ? [info.Booth0 ?? 0, info.Booth1 ?? 0] : [info.Booth1 ?? 0, info.Booth0 ?? 0];
         _long = same ? [info.Long0, info.Long1] : [info.Long1, info.Long0];
         _side = same ? [info.Side0, info.Side1] : [1 - info.Side1, 1 - info.Side0];
         _mast = Length < 4 * RopewayCable.MastAt ? new float?[2] : same ? [info.Mast0, info.Mast1] : [info.Mast1, info.Mast0];
@@ -192,6 +193,10 @@ public sealed class RopewayLine
     private float?[] _room = new float?[2];
     /// <summary>Which place an end's queue has (0 the usual one, <see cref="LiftStationPlan"/>), and its length or the exit's, m; null: as usual.</summary>
     public int Turn(bool top) => _turn[top ? 1 : 0];
+
+    private int[] _booth = [0, 0];
+    /// <summary>Which of its places an end's control cabin stands at (<see cref="LiftStationPlan.BoothPlaces"/>).</summary>
+    public int Booth(bool top) => _booth[top ? 1 : 0];
     private int[] _turn = new int[2];
     public float? Long(bool top) => _long[top ? 1 : 0];
     private float?[] _long = new float?[2];

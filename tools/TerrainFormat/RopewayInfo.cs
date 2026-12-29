@@ -63,6 +63,9 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     /// </summary>
     public int? Turn0 { get; init; }
     public int? Turn1 { get; init; }
+    /// <summary>Which of its places the control cabin stands at (<c>LiftStationPlan.BoothPlaces</c>), null: the usual one.</summary>
+    public int? Booth0 { get; init; }
+    public int? Booth1 { get; init; }
     public float? Long0 { get; init; }
     public float? Long1 { get; init; }
     /// <summary>The one side of a gondola's station people get on and off at, where a neighbour stands on the other (as <see cref="Only"/>, but each end its own).</summary>

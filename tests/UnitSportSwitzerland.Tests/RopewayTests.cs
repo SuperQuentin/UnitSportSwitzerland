@@ -189,6 +189,8 @@ public class RopewayTests
         // so is the station building a cable car ends beside, and both its cabins are served
         foreach (string name in new[] { "Luftseilbahn Wasserauen-Ebenalp", "Birg - Schilthorn", "Luftseilbahn Bernina-Diavolezza", "Murtèl-Corvatsch" })
             Assert.True(KnownLifts.All.Single(l => l.Name == name) is { Closed0: true, Closed1: true, Only: null, Island: not true }, name);
+        // Alpmatten's two T-bars run 5 m apart: the control cabin of one keeps off the other's loading place
+        Assert.True(KnownLifts.All.Single(l => l.Name == "Alpmatten II").Booth0 > 0);
         // but not two sheds on an open frame, nor the building the game takes down at Betten
         Assert.True(KnownLifts.All.Single(l => l.Name == "Urdenbahn") is { Closed0: not true, Closed1: not true });
         Assert.True(KnownLifts.All.Single(l => l.Name == "Betten - Bettmeralp") is { Closed0: not true, Only: null });

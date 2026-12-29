@@ -44,6 +44,9 @@
     way, is the station and closes the end (51 ends: Ebenalp, Schilthorn, Diavolezza, Corvatsch). Not one the federal register or the map has as a
     home, inn, garage, farm or church, nor one under 50 m² that the register does not call a lift's (Urdenbahn's sheds), nor one the game takes
     down for an open end, also another lift's (Betten Talstation). Those stay neighbours.
+  - **Control cabins** (`Booth0`/`Booth1`, the end of `Queues`): the plan offers two to four places (`LiftStationPlan.BoothPlaces`), and the first
+    free of walls, other lifts' carriers, platforms, queues and cabins, and of its own queue, is taken. Twin T-bars 5 m apart (Alpmatten) had one
+    lift's cabin on the other's loading place. Queues keep off the neighbours' platforms and queues too.
   - **Queues** (`Queues`): the stage asks `LiftStationPlan` itself (compiled into the tool) for each of three places (`Turn0`/`Turn1`) and up
     to three lengths (`Long0`/`Long1`), over a 4 m grid of heights: the first with no wall, no other lift's carriers and no deck over 1.5 m; else
     the best of them. The same for a chairlift's exit. The survey has the deck's and the platform's height of every end.
