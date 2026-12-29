@@ -49,6 +49,8 @@ public sealed class RopewayLine
         RopewayKind.Gondola => 4.5f, RopewayKind.CableCar => 8f, RopewayKind.Chair => Math.Max(4.5f, Seats * 0.6f + 1.5f),
         RopewayKind.TBar => 1.5f, _ => 1f,
     };
+    /// <summary>A cable car boarded from one platform between its two cabins, at both ends: there is no room outside its tracks.</summary>
+    public bool Island { get; set; }
     /// <summary>Seats on a chair, places in a cabin.</summary>
     public int Seats { get; private set; }
     /// <summary>The name OSM gives it, or empty.</summary>
