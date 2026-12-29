@@ -177,13 +177,16 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     internal const float PieceCut = 0.2f;
 
+    /// <summary>The window grid's lowest windows' lower edge over their storey's floor, a share of the storey (the shader's wlo.y).</summary>
+    internal const float GridWindowLow = 0.32f;
+
     /// <summary><c>--no-piece-line</c>: one straight line per wall triangle, as before #3382.</summary>
     public static bool PieceOff = Core.CmdArgs.Has("--no-piece-line");
 
     /// <summary>How many wall triangles were cut into column pieces (<c>--coveredcheck</c> reports it).</summary>
     public static int PiecedTriangles;
 
-    /// <summary>How many wall triangles with no knot inside took the line fitted to their window instead (#3382).</summary>
+    /// <summary>How many wall triangles with no knot inside took the line level over their window instead (#3382).</summary>
     public static int RefittedTriangles;
 
     private static GroundSpan SpanOf(BuildingTile tile, GroundLine line, Building b, Vector3 a, Vector3 c, Vector3 d, WallRun run,
@@ -227,7 +230,7 @@ public static partial class BuildingMeshBuilder
         var (r0, r1) = worst <= SpanSlack ? (d0, d1) : StoreyFoot.RaiseLine(d0, d1, s[..m], t[..m]);
         // one straight line that stands well over a window's own ground (the ground rises at one end, a pavement at the
         // floor by a door, and falls along the rest): the line in column pieces instead (#3382)
-        if (!PieceOff && CutsClear(tile, line, b, p0, p1, r0, r1, run) && PiecesOf(tile, line, b, p0, p1, run, lo, hi) is { } pieced)
+        if (!PieceOff && CutsClear(tile, line, b, p0, p1, r0, r1, run, storey) && PiecesOf(tile, line, b, p0, p1, run, lo, hi) is { } pieced)
         {
             if (pieced.Pieced) Interlocked.Increment(ref PiecedTriangles);
             else Interlocked.Increment(ref RefittedTriangles);
@@ -239,9 +242,12 @@ public static partial class BuildingMeshBuilder
     /// <summary>
     /// Whether a straight line (<paramref name="r0"/> to <paramref name="r1"/> under the floor between the triangle's ends)
     /// stands over the walked ground at a window column's side by more than <see cref="PieceCut"/> (#3382): a window there
-    /// would be shortened or left out for ground elsewhere on the triangle.
+    /// would be shortened or left out for ground elsewhere on the triangle. Or by less, where that leaves out a window its
+    /// own ground keeps: a semi-basement's (<see cref="StoreyFoot.SemiWindowFoot"/>) or the grid's lowest
+    /// (<see cref="StoreyFoot.OpeningStays"/>, its lower edge <see cref="GridWindowLow"/> of a storey over the floor).
     /// </summary>
-    private static bool CutsClear(BuildingTile tile, GroundLine line, Building b, Vector3 p0, Vector3 p1, float r0, float r1, WallRun run)
+    private static bool CutsClear(BuildingTile tile, GroundLine line, Building b, Vector3 p0, Vector3 p1, float r0, float r1, WallRun run,
+        float storey)
     {
         float scale = run.Scale > 0f ? run.Scale : 1f;
         float f0 = (p0.X * run.Tangent.X + p0.Z * run.Tangent.Z - run.Start) * scale;
@@ -253,12 +259,19 @@ public static partial class BuildingMeshBuilder
         for (float u = (MathF.Floor((f0 - Half) / WindowSpacing) + 0.5f) * WindowSpacing; u - Half <= f1; u += WindowSpacing)
         {
             if (u + Half < f0) continue;
+            float lmin = float.MaxValue, gmin = float.MaxValue;
             foreach (float side in stackalloc float[] { u - Half, u + Half })
             {
                 float share = (side - f0) / (f1 - f0);
-                float g = DropOut(tile, line, b, p0.Lerp(p1, share), run.Tangent);
-                if (!float.IsNaN(g) && g - (r0 + (r1 - r0) * share) > PieceCut) return true;
+                float g = DropOut(tile, line, b, p0.Lerp(p1, share), run.Tangent), l = r0 + (r1 - r0) * share;
+                if (float.IsNaN(g)) continue;
+                if (g - l > PieceCut) return true;
+                lmin = MathF.Min(lmin, l); gmin = MathF.Min(gmin, g);
             }
+            if (gmin == float.MaxValue || storey <= 0f) continue;
+            if (float.IsNaN(StoreyFoot.SemiWindowFoot(storey, lmin)) && !float.IsNaN(StoreyFoot.SemiWindowFoot(storey, gmin))) return true;
+            float low = -GridWindowLow * storey;
+            if (!StoreyFoot.OpeningStays(low, lmin, lmin, window: true) && StoreyFoot.OpeningStays(low, gmin, gmin, window: true)) return true;
         }
         return false;
     }
@@ -266,13 +279,13 @@ public static partial class BuildingMeshBuilder
     /// <summary>
     /// The ground line of a wall triangle in pieces (#3382): knots at the window columns' edges (the run's grid, every
     /// <see cref="WindowSpacing"/> in facade u) inside it, so a window lies within one piece, each piece its own straight
-    /// line. A piece holding (part of) a column's window takes the walked drop at the window's two sides, straight on to the
-    /// piece's ends, raised over the ground across the window (<see cref="StoreyFoot.RaiseLine"/>): the shader reads a
-    /// window's line at its corners, and the lower of a column's edges for the storeys it carries, so the ground elsewhere in
-    /// the column (a door's pavement at the floor) neither shortens it nor carries a storey too many. A piece between two
+    /// line. A piece holding (part of) a column's window is level at the highest walked ground across that window: the
+    /// shader takes a window's lower edge from the lower of its corners, so that is as deep as it can be drawn without the
+    /// ground over any of it, and the ground elsewhere in the column (a door's pavement at the floor) does not shorten it.
+    /// The storeys the column carries go by the same depth; its windows stay clear of the ground. A piece between two
     /// windows takes the drop at its ends, raised over the ground between them (the first and last also over
     /// <see cref="SpanReach"/> past the triangle's ends). The line may step at a knot: between two windows, where the shader
-    /// starts a column. A triangle with no knot inside is one piece: one straight line, fitted to its window the same way.
+    /// starts a column. A triangle with no knot inside is one piece: one line, level over its window the same way.
     /// </summary>
     private static GroundSpan? PiecesOf(BuildingTile tile, GroundLine line, Building b, Vector3 p0, Vector3 p1, WallRun run, float lo, float hi)
     {
@@ -287,27 +300,33 @@ public static partial class BuildingMeshBuilder
         int pieces = knots.Count - 1;
         var left = new float[pieces];
         var right = new float[pieces];
-        // a window's half width in run metres, 5 cm out (as Reaches tests it), and the run's ends
-        float wide = (0.18f * WindowSpacing + 0.05f) / scale, r0 = run.Start, r1 = run.Start + run.Length;
+        // a window's half width in run metres (as the shader draws it), and the run's ends
+        float half = 0.18f * WindowSpacing / scale, r0 = run.Start, r1 = run.Start + run.Length;
         Span<float> s = stackalloc float[64], t = stackalloc float[64], us = stackalloc float[64];
         for (int i = 0; i < pieces; i++)
         {
             float a = knots[i], c = knots[i + 1], plen = c - a;
             // the window of the column the piece lies in
             float mid = (MathF.Floor(((a + c) * 0.5f - run.Start) * scale / WindowSpacing) + 0.5f) * WindowSpacing / scale + run.Start;
-            float wl = mid - wide, wr = mid + wide;
+            float wl = mid - half, wr = mid + half;
             float dl = DropOut(tile, line, b, At(wl), tangent), dr = DropOut(tile, line, b, At(wr), tangent);
             bool window = wr > a && wl < c && wl >= r0 - 1e-3f && wr <= r1 + 1e-3f && !float.IsNaN(dl) && !float.IsNaN(dr);
             float da, dc;
             int m = 0, q = 0;
             if (window)
             {
-                // the line through the window's sides, on to the piece's ends; the ground across the window under it
-                float slope = (dr - dl) / (wr - wl);
-                da = dl + (a - wl) * slope;
-                dc = dl + (c - wl) * slope;
+                // level across the piece at the highest ground over the window: the shader takes a window's lower edge from
+                // the lower of its corners, so a tilted line clearing a step in its middle only cost the other side (#3382:
+                // 0.55 m at Lausanne); a column's carried storeys go by the same depth
+                float level = MathF.Min(dl, dr);
                 int n = Math.Max(2, (int)MathF.Ceiling((wr - wl) / (SpanStep * 0.5f)));
-                for (int k = 1; k < n && q < 64; k++) us[q++] = wl + (wr - wl) * k / n;
+                for (int k = 1; k < n; k++)
+                {
+                    float di = DropOut(tile, line, b, At(wl + (wr - wl) * k / n), tangent);
+                    if (!float.IsNaN(di)) level = MathF.Min(level, di);
+                }
+                left[i] = right[i] = level;
+                continue;
             }
             else
             {
@@ -327,7 +346,7 @@ public static partial class BuildingMeshBuilder
             }
             (left[i], right[i]) = StoreyFoot.RaiseLine(da, dc, s[..m], t[..m]);
         }
-        // no knot inside: the triangle's one line, fitted to the window it holds
+        // no knot inside: the triangle's one line, level over the window it holds
         return pieces == 1 ? new GroundSpan(u0, u1, left[0], right[0])
             : new GroundSpan(u0, u1, left[0], right[^1], knots.ToArray(), left, right);
     }
