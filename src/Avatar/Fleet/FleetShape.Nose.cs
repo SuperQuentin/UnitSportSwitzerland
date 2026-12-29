@@ -81,7 +81,7 @@ internal sealed record FleetNose(float Width, float Length, float Radome, float[
         [-0.577f, -0.648f, -0.703f, -0.746f, -0.787f, -0.823f, -0.857f, -0.899f, -0.933f, -0.956f, -0.972f, -0.984f, -0.995f, -0.999f, -1f],
         [0f, 0.096f, 0.186f, 0.275f, 0.373f, 0.484f, 0.613f, 0.722f, 0.783f, 0.862f, 0.961f, 0.998f, 1f, 1f, 1f],
         [new(1.36f, 0.277f), new(2.21f, 0.262f), new(2.65f, 0.566f), new(2.03f, 0.537f),
-         new(2.44f, 0.272f), new(3.23f, 0.251f), new(3.22f, 0.550f), new(2.74f, 0.552f)]) { Round = 0.06f };
+         new(2.44f, 0.272f), new(3.23f, 0.251f), new(3.22f, 0.550f), new(2.74f, 0.552f)]) { Round = 0.1f };
     private static readonly FleetNose Dash8 = new(2.69f, 4.4f, 0.57f,
         [-0.699f, -0.632f, -0.563f, -0.482f, -0.389f, -0.285f, -0.161f, -0.018f, 0.158f, 0.31f, 0.552f, 0.785f, 0.948f, 0.993f, 1f],
         [-0.699f, -0.742f, -0.784f, -0.822f, -0.853f, -0.879f, -0.9f, -0.919f, -0.936f, -0.951f, -0.964f, -0.98f, -0.996f, -1f, -1f],
@@ -133,5 +133,5 @@ internal sealed record FleetNose(float Width, float Length, float Radome, float[
         [-0.479f, -0.546f, -0.611f, -0.674f, -0.736f, -0.795f, -0.844f, -0.894f, -0.934f, -0.96f, -0.979f, -0.993f, -1f, -1f, -1f],
         [0f, 0.097f, 0.19f, 0.287f, 0.405f, 0.538f, 0.677f, 0.76f, 0.816f, 0.894f, 0.972f, 1f, 1f, 1f, 1f],
         [new(0.92f, 0.102f), new(1.92f, 0.131f), new(2.39f, 0.416f), new(1.46f, 0.308f),
-         new(2.16f, 0.134f), new(3.12f, 0.079f), new(3.13f, 0.415f), new(2.57f, 0.410f)]) { Rim = 0.015f, Round = 0.13f };
+         new(2.16f, 0.134f), new(3.12f, 0.079f), new(3.13f, 0.415f), new(2.57f, 0.410f)]) { Cut = new(2.89f, 0.079f, 3.13f, 0.17f), Rim = 0.015f, Round = 0.13f };
 }
