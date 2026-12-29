@@ -25,12 +25,12 @@ public static class LiftLeaves
     {
         if (leaf.Buildings is not { Buildings.Count: > 0 } tile) return;
         var anchor = leaf.Key.Anchor;
-        var (atE, atN, _) = SwissGeodesy.FromEcef(anchor.Origin);
+        var (atE, atN, atAlt) = SwissGeodesy.FromEcef(anchor.Origin);
         List<Building>? left = null;
         foreach (var (e, n) in Open.Value)
         {
             if (Math.Abs(e - atE) > LeafReach || Math.Abs(n - atN) > LeafReach) continue;
-            var q = anchor.ToLocal(GlobalPos.FromLv95(e, n, here.Alt).ToEcef());
+            var q = anchor.ToLocal(GlobalPos.FromLv95(e, n, atAlt).ToEcef());
             var at = new Vector2((float)q.X, (float)q.Z);
             for (int i = 0; i < tile.Buildings.Count; i++)
             {
