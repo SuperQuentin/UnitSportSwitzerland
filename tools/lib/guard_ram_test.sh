@@ -3,7 +3,7 @@
 #   bash tools/lib/guard_ram_test.sh
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 D=$(mktemp -d); trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$D"' EXIT
-export GUARD_OWN=1 GUARD_LOCK_DIR=$D/heavy.lock BUILD_LOCK_DIR=$D/build.lock GUARD_SLOTS=2 GUARD_POLL=1 GUARD_STALE=60 GUARD_GAME_DIR=$D/none GAMING_GUARD_DIR=$D/none
+export GUARD_OWN=1 GUARD_LOCK_DIR=$D/heavy.lock BUILD_LOCK_DIR=$D/build.lock TESTS_LOCK_DIR=$D/tests.lock GUARD_SLOTS=2 GUARD_POLL=1 GUARD_STALE=60 GUARD_GAME_DIR=$D/none GAMING_GUARD_DIR=$D/none
 unset GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR GUARD_SMALL GUARD_NEED_MB BUILD_LANE UseSharedCompilation GUARD_GROW_S
 source tools/lib/guard.sh
 fails=0; ok() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', wanted '$3'"; fails=$((fails + 1)); fi; }
@@ -15,7 +15,7 @@ now=$(date +%s)
 slot() { # <dir> <pid> <asked, s ago> <MB> <let in, s ago, or ->
   mkdir -p "$1"; echo "$2" > "$1/pid"; echo "$now" > "$1/beat"; printf 'started=%s\nmax_hold=9999\nwhat=t\nsmall=0\n' "$now" > "$1/info"
   _guard_promise "$1" "$2 $now" $(( now - $3 )) "$4" "$([ "$5" = - ] && echo 0 || echo $(( now - $5 )))"; }
-grown() { _guard_growth_into "${1:-$D/heavy.lock.1}" "$now" "${2:-}"; echo "$GUARD_GROWTH"; }
+grown() { _guard_growth_into "${1:-$D/heavy.lock.1}" "${3:-$now}" "${2:-}"; echo "$GUARD_GROWTH"; }
 ok "nobody: nothing" "$(grown)" 0
 slot "$D/heavy.lock" $a 20 4000 10
 ok "one that just started counts whole" "$(grown)" 4000
@@ -25,7 +25,12 @@ echo 1000 > "$D/used.$a"; slot "$D/build.lock" $b 30 5000 -
 ok "a build that waits for its own counts too, in its lane" "$(grown)" 8000
 ok "not for one of its own lane that counts it already" "$(grown "$D/build.lock.1" "$D/build.lock")" 3000
 ok "never for itself" "$(grown "$D/build.lock")" 3000
-slot "$D/build.lock" $b -5 5000 -; ok "nor who asked later: two never wait for each other" "$(grown)" 3000
+rm -rf "$D"/build.lock*; slot "$D/tests.lock" $b -5 5000 -; ok "nor who asked later: two never wait for each other" "$(grown)" 3000; rm -rf "$D"/tests.lock*
+# the game's build goes first (#3420)
+slot "$D/build.lock" $b -5 5000 -; ok "but the game's build, which goes first" "$(grown)" 8000
+ok "for 5 min at most" "$(grown "" "" $(( now - 400 )))" 0
+slot "$D/heavy.lock" $a 20 4000 -; ok "it waits for no one who waits too" "$(grown "$D/build.lock")" 0
+slot "$D/heavy.lock" $a 20 4000 10; ok "but for one that was let in" "$(grown "$D/build.lock")" 3000
 slot "$D/build.lock" $b 900 5000 -; ok "nor one that has waited 5 min" "$(grown)" 3000
 slot "$D/build.lock" $b 900 5000 400; ok "nor one started 5 min ago" "$(grown)" 3000
 slot "$D/build.lock" $$ 20 5000 10; ok "nor the job this one runs in" "$(grown)" 3000

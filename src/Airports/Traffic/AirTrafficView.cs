@@ -29,7 +29,6 @@ public partial class AirTraffic
         /// <summary>What it shows now: only a change is written to its nodes.</summary>
         public Transform3D At;
         public int On;
-        public float LampsFor;
         public float Cabin = -1f;
         private bool _seen = true;
         public bool Seen { get => _seen; set { if (_seen != value) Root.Visible = _seen = value; } }
@@ -112,7 +111,7 @@ public partial class AirTraffic
         {
             if (!still.Seen) return;
             if (still.Rig is { } parked) parked.Show(c.RestRig, dt);
-            else if ((c.RestLook & Lit) != 0) Lamps(still, c.RestLook, still.Distance, c.Card.Number);
+            else if ((c.RestLook & Lit) != 0) Lamps(still, c.RestLook, c.Card.Number);
             return;
         }
         var s = c.Track.At(now);
@@ -148,7 +147,7 @@ public partial class AirTraffic
         }
         bool gear = (s.Look & TrafficLook.GearDown) != 0;
         if (d.Gear.Visible != gear) d.Gear.Visible = gear;
-        Lamps(d, s.Look, distance, c.Card.Number);
+        Lamps(d, s.Look, c.Card.Number);
     }
 
     private const TrafficLook Lit = TrafficLook.Nav | TrafficLook.Beacon | TrafficLook.Strobe | TrafficLook.Landing;
@@ -175,11 +174,12 @@ public partial class AirTraffic
 
     // ---- the plain one --------------------------------------------------------------------------------
 
-    /// <summary>What each lamp is lit for, its colour and its size from near; where they are is the type's (<see cref="LampsOf"/>).</summary>
-    private static readonly (TrafficLook When, int Colour, float Size)[] LampKinds =
+    /// <summary>What each lamp is lit for and how it looks; where they are is the type's (<see cref="LampsOf"/>).</summary>
+    private static readonly (TrafficLook When, AircraftLamps.Kind Kind)[] LampKinds =
     [
-        (TrafficLook.Nav, 0, 0.3f), (TrafficLook.Nav, 1, 0.3f), (TrafficLook.Nav, 2, 0.25f), (TrafficLook.Beacon, 0, 0.35f),
-        (TrafficLook.Strobe, 2, 0.5f), (TrafficLook.Strobe, 2, 0.5f), (TrafficLook.Landing, 2, 0.55f), (TrafficLook.Landing, 2, 0.55f),
+        (TrafficLook.Nav, AircraftLamps.Kind.Red), (TrafficLook.Nav, AircraftLamps.Kind.Green), (TrafficLook.Nav, AircraftLamps.Kind.White), (TrafficLook.Beacon, AircraftLamps.Kind.Beacon),
+        (TrafficLook.Strobe, AircraftLamps.Kind.Strobe), (TrafficLook.Strobe, AircraftLamps.Kind.Strobe),
+        (TrafficLook.Landing, AircraftLamps.Kind.Landing), (TrafficLook.Landing, AircraftLamps.Kind.Landing),
     ];
 
     private static readonly Dictionary<string, Vector3[]> LampsAt = new(StringComparer.Ordinal);
@@ -196,9 +196,6 @@ public partial class AirTraffic
         ];
     }
 
-    private static BoxMesh? _lamp;
-    private static StandardMaterial3D[]? _lampPaint;
-
     private Drawn Make(ushort number, AircraftDress dress)
     {
         var root = new Node3D { Name = $"Aircraft{number}" };
@@ -207,46 +204,29 @@ public partial class AirTraffic
         var gear = Mesh("Gear", FleetMeshBuilder.FarGear(dress.Type));
         root.AddChild(hull);
         root.AddChild(gear);
-        Paints();
         var lamps = new MeshInstance3D[LampKinds.Length];
         var at = LampsOf(FleetShape.Of(dress.Type));
         for (int i = 0; i < lamps.Length; i++)
         {
-            lamps[i] = new MeshInstance3D
-            {
-                Name = $"Lamp{i}", Mesh = _lamp, MaterialOverride = _lampPaint![LampKinds[i].Colour], Position = at[i], Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            };
+            lamps[i] = AircraftLamps.Make(LampKinds[i].Kind, $"Lamp{i}", at[i]);
+            lamps[i].Visible = false;
             root.AddChild(lamps[i]);
         }
         AddChild(root);
         return new Drawn { Root = root, Hull = hull, Gear = gear, Lamps = lamps };
     }
 
-    /// <summary>What every plain one shares.</summary>
-    private static void Paints()
-    {
-        HumanMeshBuilder.VehicleMaterial();
-        _lamp ??= new BoxMesh { Size = Vector3.One };
-        _lampPaint ??= [Paint(new Color(1f, 0.1f, 0.08f)), Paint(new Color(0.1f, 1f, 0.2f)), Paint(new Color(1f, 1f, 0.95f))];
-
-        static StandardMaterial3D Paint(Color c) => new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = c, DisableFog = true };
-    }
-
-    /// <summary>A lamp is seen from far beyond where its glass is a pixel: it grows with the distance. The landing lights only from in front.</summary>
-    private void Lamps(Drawn d, TrafficLook look, float distance, ushort number)
+    /// <summary>Which are lit now: the flashes. How bright, how large and from which side is the shader's (#2927).</summary>
+    private void Lamps(Drawn d, TrafficLook look, ushort number)
     {
         double t = _time + number * 0.37;
-        // their size follows the distance, by steps nobody sees
-        bool resize = Mathf.Abs(distance - d.LampsFor) > d.LampsFor * 0.03f;
-        if (resize) d.LampsFor = distance;
         for (int i = 0; i < LampKinds.Length; i++)
         {
-            var (when, _, size) = LampKinds[i];
+            var when = LampKinds[i].When;
             bool on = (look & when) != 0 && (when != TrafficLook.Beacon || t % 1.1 < 0.18) && (when != TrafficLook.Strobe || t % 1.3 is < 0.06 or > 0.16 and < 0.22);
-            bool was = (d.On >> i & 1) != 0;
-            var lamp = d.Lamps[i];
-            if (was != on) { lamp.Visible = on; d.On ^= 1 << i; }
-            if (on && (resize || !was)) lamp.Scale = Vector3.One * Mathf.Max(size, distance * size * 0.0045f);
+            if ((d.On >> i & 1) != 0 == on) continue;
+            d.Lamps[i].Visible = on;
+            d.On ^= 1 << i;
         }
     }
 

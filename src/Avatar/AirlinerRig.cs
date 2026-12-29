@@ -323,6 +323,9 @@ public partial class AirlinerRig : Node3D
         _navL = N("NavL"); _navR = N("NavR"); _navTail = N("NavTail");
         _beaconTop = N("BeaconTop"); _beaconBottom = N("BeaconBottom");
         _strobeL = N("StrobeL"); _strobeR = N("StrobeR"); _landingL = N("LandingL"); _landingR = N("LandingR");
+        // the beam before the glass (#2927)
+        _landingL?.AddChild(AircraftLamps.Make(AircraftLamps.Kind.Landing, "Beam"));
+        _landingR?.AddChild(AircraftLamps.Make(AircraftLamps.Kind.Landing, "Beam"));
     }
 
     /// <summary>The flaps' angle at a position in settings (fractional while they travel).</summary>

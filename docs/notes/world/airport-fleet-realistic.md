@@ -19,7 +19,7 @@ Same table, same nodes, same cabin as `world/airport-fleet`; another outside. Ca
   the 767 has the 777's flight deck; the CRJ and the A320 agreed as they were; the Saab's is estimated). In a type one walks in the crown over the
   first 2 m of the cabin is higher than in the photo, as the cabin's ceiling is flat: 8 cm on the A220,
   up to 20 cm on the 737. There the hull must also be nearly full width at 4.1 m, so its last pane ends 1.49 m from the middle, not the photo's 1.24 m
-  (to narrow again once its cabin may start further back, after #3345)
+  (it stays so: the front door's edge is at 4.35 m, so the cabin could begin 0.15 m further back at most, too little to matter)
   (`FleetRealSkinTests` holds all of it). A new type: its
   code in `Of`, or a new record.
 - **`shaders/body/aircraft_real.gdshaderinc`** draws what is painted or let into the skin, in metres along and round the hull: airline colours,
