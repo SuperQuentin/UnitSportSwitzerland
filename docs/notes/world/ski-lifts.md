@@ -29,6 +29,8 @@
   - A chair is a fixed grip when OSM says so, or when its ride time gives 3 m/s or less.
   - `Side`, between the two ways, is wide enough for carriers to pass: a chair is 0.6 m a seat wide, so 2.5 m made chairs of
     five seats and more go through each other.
+  - Heights: `RopewayLine.Rail(s)`, not the cable's `At(s).Alt`. A gondola or chair passes the platform level and bends to the
+    cable over the next 20 m; on the cable's slope a cabin climbed 3 m along its platform on a steep line.
   - `RopewayMotion.NextAt(line, q, time)` says which carrier reaches a place next and when (gates); `Doors`, how far a cabin's are open.
 - **A lift's own time** (`LiftRun`, `RopewayService.TimeOf(line)`, #3383): the shared clock, unless the server slowed, stopped or
   closed it (`RopewayService.Do`). **Ask the motion with `TimeOf`, never with `ClockSync.SimNow`.**

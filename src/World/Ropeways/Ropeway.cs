@@ -152,6 +152,25 @@ public sealed class RopewayLine
         return (E[i - 1] + de * t, N[i - 1] + dn * t, Alt[i - 1] + (Alt[i] - Alt[i - 1]) * t,
             len < 1e-4f ? 0f : (float)(de / len), len < 1e-4f ? 1f : (float)(dn / len));
     }
+
+    /// <summary>Over how far past the platform a station's rail bends to the cable's slope, m.</summary>
+    private const float RailBend = 20f;
+
+    /// <summary>
+    /// How high a carrier's grip is <paramref name="s"/> metres up the line: the cable's height, but level past a station's
+    /// platform, where people get on and off, then bending to the cable. A cable car stands at the end and a drag lift's rod
+    /// reaches the snow: both keep the cable's.
+    /// </summary>
+    public float Rail(float s)
+    {
+        float cable = At(s).Alt;
+        if (Kind is not (RopewayKind.Gondola or RopewayKind.Chair)) return cable;
+        bool top = s > Length / 2;
+        float from = (top ? Length - s : s) - Platform, bend = Math.Min(RailBend, Length / 2 - Platform);
+        if (from >= bend || bend <= 0) return cable;
+        float t = Math.Max(0, from / bend), end = top ? Alt[^1] : Alt[0];
+        return end + (cable - end) * t * t * (3 - 2 * t);
+    }
 }
 
 /// <summary>Joins the per-tile pieces of the ropeways into whole lines (#912), one line per lift (#915).</summary>

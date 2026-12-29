@@ -103,7 +103,8 @@ public partial class FootPlayer
             float ground = Terrain != null && Terrain.TryGetHeight(spot, out float g0) ? g0 : alt0;
             return (spot with { Y = ground }, Yaw(de0, dn0), Vector3.Zero, false);
         }
-        var (e, n, alt, de, dn) = line.At(s);
+        var (e, n, _, de, dn) = line.At(s);
+        float alt = line.Rail(s);
         var world = origin.ToWorld(e, n, alt);
         if (line.Kind is RopewayKind.TBar or RopewayKind.RopeTow)
             world.Y = Terrain != null && Terrain.TryGetHeight(world, out float g) ? g : alt - 6f;   // pulled along the snow
