@@ -56,6 +56,9 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     public const float SignFlag = 1f, GarageWallFlag = 2f, BlankWallFlag = 3f;
 
+    /// <summary>An estate stairwell's glass (#3145): its own colour by day, lit at night as the windows are.</summary>
+    public const float StairGlassFlag = 1.3f;
+
     /// <summary>
     /// UV2.y of a building whose ground storey is a hall venue's (#1250: a cinema or bowling centre in a
     /// mall or under offices): plain everywhere, but no windows in its first storey.
@@ -178,13 +181,13 @@ public static partial class BuildingMeshBuilder
         float hw = d.Width / 2, h = d.Height;
 
         Vector3 P(float along, float up, float out_) => at + t * along + Vector3.Up * up + o * out_;
-        void Quad(Vector3 a, Vector3 b, Vector3 cc, Vector3 dd, Color col)
+        void Quad(Vector3 a, Vector3 b, Vector3 cc, Vector3 dd, Color col, float flag = 0f)
         {
             // both windings: the building shader culls back faces and a door is seen from outside
             v.Add(a); v.Add(b); v.Add(cc); v.Add(a); v.Add(cc); v.Add(dd);
             v.Add(a); v.Add(cc); v.Add(b); v.Add(a); v.Add(dd); v.Add(cc);
             for (int i = 0; i < 12; i++) c.Add(col);
-            for (int i = 0; i < 12; i++) f.Add(0f);
+            for (int i = 0; i < 12; i++) f.Add(flag);
         }
         void Box(float a0, float a1, float u0, float u1, float o0, float o1, Color col)
         {
@@ -196,8 +199,9 @@ public static partial class BuildingMeshBuilder
             Quad(P(a0, u0, o0), P(a1, u0, o0), P(a1, u0, o1), P(a0, u0, o1), side * 0.8f);
         }
 
-        var frame = BuildingFootprint.DoorFrameColor;
-        var leaf = BuildingFootprint.DoorLeafColorFor(kind);
+        bool glazed = d.Entrance != null;   // an estate's stairwell (#3145)
+        var frame = glazed ? EstateEntrance.FrameLinear : BuildingFootprint.DoorFrameColor;
+        var leaf = glazed ? EstateEntrance.PaneOnBuilding : BuildingFootprint.DoorLeafColorFor(kind);
         var step = new Color(0.62f, 0.61f, 0.58f).SrgbToLinear();
 
         Box(-hw - 0.12f, -hw, 0, h + 0.12f, 0, 0.08f, frame);
@@ -225,13 +229,21 @@ public static partial class BuildingMeshBuilder
             if (d.Link.Any) AppendLink(v, c, f, d);
             return;
         }
-        Quad(P(-hw, 0, 0.03f), P(hw, 0, 0.03f), P(hw, h, 0.03f), P(-hw, h, 0.03f), leaf);
+        Quad(P(-hw, 0, 0.03f), P(hw, 0, 0.03f), P(hw, h, 0.03f), P(-hw, h, 0.03f), leaf, glazed ? StairGlassFlag : 0f);
         if (Interiors.DoorLeaf.SwingsOut(hang))
         {
             // a pair (DoorLeaf.CreateOutward): the seam where they meet, a handle each beside it
             Quad(P(-0.015f, 0, 0.04f), P(0.015f, 0, 0.04f), P(0.015f, h, 0.04f), P(-0.015f, h, 0.04f), leaf * 0.6f);   // 1 cm over the leaf: nearer would z-fight it (#2548)
             foreach (float px in new[] { -hw * 0.15f, hw * 0.15f })
                 Box(px - 0.04f, px + 0.04f, 1.0f, 1.08f, 0.03f, 0.08f, BuildingFootprint.DoorHandleColor);
+        }
+        else if (glazed)
+        {
+            // the glass's metal frame, 1 cm over it and clear of the step, and a bar to pull (InteriorMeshBuilder.GlazedLeaf)
+            foreach (var (a0, a1, u0, u1) in EstateEntrance.LeafFrame(d.Width, h, 0.13f))
+                Quad(P(a0, u0, 0.04f), P(a1, u0, 0.04f), P(a1, u1, 0.04f), P(a0, u1, 0.04f), frame);
+            float bx = -hw * 0.7f;
+            Box(bx - 0.015f, bx + 0.015f, EstateEntrance.HandleLow, EstateEntrance.HandleHigh, 0.045f, 0.08f, EstateEntrance.HandleLinear);
         }
         else
         {
@@ -741,7 +753,7 @@ public static partial class BuildingMeshBuilder
             if (overhangs != null && OrielOf(look, b.YearBuilt, bi, seed, doors) is var (orielAt, orielOut))
                 AppendOriel(orielAt, orielOut, storey > 1.5f ? storey : 2.9f, wall, roof, overhangs);
             // High: a housing-estate block's canopies over its doors and its plinth (#2675)
-            if (overhangs != null && estate && storey > 0f) AppendEstate(tile, b, bi, doors, runs, semi, ground, overhangs);
+            if (overhangs != null && estate && storey > 0f) AppendEstate(tile, b, bi, doors, runs, semi, ground, storey, storeyCount, overhangs);
             // the flat roof's extent in the axis frame (along, across); the profile's share of large flat
             // roofs have panels (most in Switzerland, few in Ontario: #2778), a church never
             var across = new Vector3(-axis.Z, 0f, axis.X);

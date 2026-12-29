@@ -95,12 +95,12 @@ public static class BridgeRule
             var gate = plan.Gates[g];
             if (!gate.Contact || !wanted.Contains(gate.Stand) || plan.Doors[gate.Door].Kind != DoorKind.Gate) continue;
             if (near.FirstOrDefault(s => s.Stand.Id == gate.Stand) is not { } own || made.Any(m => m.Stand == gate.Stand)) continue;
-            string reason = "no room";
+            var reason = new Reason();
             // for the usual aircraft of the stand, and if it can be had for all the others that may stand there: those a
             // player can walk into first
             var fits = AircraftTypes.All.Where(t => (int)t.Size <= (int)own.Stand.Size).ToList();
             BridgeSill[] walked = [.. fits.Where(t => t.Walkable).Select(Sill)], all = [.. walked, .. fits.Where(t => !t.Walkable && (int)t.Size == (int)own.Stand.Size).Select(Sill)];
-            var best = Best(plan, apron, g, own, all, near, taken, ref reason) ?? Best(plan, apron, g, own, walked, near, taken, ref reason) ?? Best(plan, apron, g, own, [], near, taken, ref reason);
+            var best = Best(plan, apron, g, own, all, near, taken, reason) ?? Best(plan, apron, g, own, walked, near, taken, reason) ?? Best(plan, apron, g, own, [], near, taken, reason);
             BridgeSill Sill(AircraftType t) => SillOn(place, plan, own.Stand, AirFrame.For(t));
             if (best is not { } b) { why?.Invoke($"gate {gate.Ref} stand {gate.Stand}: {reason}"); continue; }
             made.Add(b.Plan);
@@ -113,7 +113,9 @@ public static class BridgeRule
     {
         var middle = plan.Outline.Min + (plan.Outline.Max - plan.Outline.Min) / 2;
         float reach = (plan.Outline.Max - plan.Outline.Min).Length() / 2 + 120;
-        return [.. place.Site.Stands.OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => On(place, plan, s, AirFrame.For(s.Size))).Where(s => s.Sill.Edge.DistanceTo(middle) < reach)];
+        // (of two in each other's way only one is ever used, #3346: a bridge at that one keeps clear of nobody on the other)
+        var served = TerminalPlace.Served(place.Site);
+        return [.. place.Site.Stands.Where(s => s.Use != ApronUse.Passenger || served.Contains(s.Id)).OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => On(place, plan, s, AirFrame.For(s.Size))).Where(s => s.Sill.Edge.DistanceTo(middle) < reach)];
     }
 
     /// <summary>
@@ -182,7 +184,21 @@ public static class BridgeRule
         return p.Turn == 0 ? [flight] : [Slab.Between(p.DoorAt + p.DoorOut * 0.3f, p.DoorAt + p.DoorOut * (p.Off + across), across), flight];
     }
 
-    private static (BridgePlan Plan, Slab[] Room)? Best(TerminalPlan plan, TerminalApron apron, int g, Parked own, BridgeSill[] also, List<Parked> near, List<Slab[]> taken, ref string reason)
+    /// <summary>Why none could be stood at a gate: what the tries that came furthest met, the most frequent of it.</summary>
+    private sealed class Reason
+    {
+        private readonly Dictionary<string, int> _met = [];
+        private int _step;
+        public void Met(int step, string what)
+        {
+            if (step < _step) return;
+            if (step > _step) { _met.Clear(); _step = step; }
+            _met[what] = _met.GetValueOrDefault(what) + 1;
+        }
+        public override string ToString() => _met.Count == 0 ? "the door is nowhere between 6 and 42 m from a rotunda over the apron" : _met.OrderByDescending(m => m.Value).ThenBy(m => m.Key, StringComparer.Ordinal).First().Key;
+    }
+
+    private static (BridgePlan Plan, Slab[] Room)? Best(TerminalPlan plan, TerminalApron apron, int g, Parked own, BridgeSill[] also, List<Parked> near, List<Slab[]> taken, Reason reason)
     {
         var door = plan.Doors[plan.Gates[g].Door];
         float y0 = plan.Levels[door.Level].Y, top = own.Sill.Y + BridgeSize.AboveSill;
@@ -213,29 +229,29 @@ public static class BridgeRule
             }
         foreach (var (_, p) in tries.OrderBy(t => t.Cost))
             for (int n = 2; n <= 3; n++)
-                if (Stood(plan, apron, p, n, own, also, near, taken, ref reason) is { } ok) return ok;
+                if (Stood(plan, apron, p, n, own, also, near, taken, reason) is { } ok) return ok;
         return null;
     }
 
     /// <summary>The bridge with its tunnels cut and its resting place found, when it can stand there and nothing is in its way.</summary>
-    private static (BridgePlan, Slab[])? Stood(TerminalPlan plan, TerminalApron apron, BridgePlan p, int n, Parked own, BridgeSill[] also, List<Parked> near, List<Slab[]> taken, ref string reason)
+    private static (BridgePlan, Slab[])? Stood(TerminalPlan plan, TerminalApron apron, BridgePlan p, int n, Parked own, BridgeSill[] also, List<Parked> near, List<Slab[]> taken, Reason reason)
     {
         float far = MathF.Max(p.Rotunda.DistanceTo(own.Sill.Edge + own.Sill.Out * BridgeSize.CabOut),
             p.Rotunda.DistanceTo(own.Sill.Edge + own.Sill.Out * (BridgeSize.CabOut + BridgeSize.BackOff)));
         // some more than it needs, for the aircraft that is not the usual one
         float tunnel = MathF.Max(2.6f, (far + 1.5f - 2 * BridgeSize.Hinge + (n - 1) * BridgeSize.Overlap) / n);
         p = p with { Tunnels = n, Tunnel = MathF.Round(tunnel * 20) / 20 };
-        if (BridgeMotion.Dock(p, own.Sill) is not { } dock) { reason = "too near, too steep or round the nose"; return null; }
+        if (BridgeMotion.Dock(p, own.Sill) is not { } dock) { reason.Met(1, BridgeMotion.Misfit(p, own.Sill)); return null; }
         foreach (var other in also) if (BridgeMotion.Dock(p, other, 1) == null) return null;
         var link = Link(p);
         foreach (var s in link)
         {
-            if (s.Touches(plan.Outline)) { reason = "the building is in the link's way"; return null; }
-            foreach (var o in near) if (Hits(s, o, 1.5f)) { reason = "an aircraft is in the link's way"; return null; }
+            if (s.Touches(plan.Outline)) { reason.Met(2, "the building is in the link's way"); return null; }
+            foreach (var o in near) if (Hits(s, o, 1.5f)) { reason.Met(2, o == own ? "its own aircraft is in the link's way" : $"the aircraft of stand {o.Stand.Id} is in the link's way"); return null; }
         }
-        reason = "something is in the tunnel's way";
-        if (Tunnel(p, dock.At).Touches(plan.Outline) || Hits(Tunnel(p, dock.At), own, 0.35f) || Hits(Tunnel(p, dock.Off), own, 0.6f)) return null;
-        if (Sunk(apron, p)) { reason = "the ground is in the link's way"; return null; }
+        if (Tunnel(p, dock.At).Touches(plan.Outline)) { reason.Met(3, "the building is in the tunnel's way"); return null; }
+        if (Hits(Tunnel(p, dock.At), own, 0.35f) || Hits(Tunnel(p, dock.Off), own, 0.6f)) { reason.Met(3, "its own aircraft is in the tunnel's way"); return null; }
+        if (Sunk(apron, p)) { reason.Met(4, "the ground is in the link's way"); return null; }
 
         // it waits as near to where it works as is out of everybody's way, short, its floor where it will be needed
         float link0 = Turn.Facing(p.LinkOut);
@@ -248,7 +264,7 @@ public static class BridgeRule
                 if (length > p.Longest) continue;
                 var parked = new BridgePose(BridgeMotion.Wrap(yaw), length, dock.At.Y, BridgeMotion.Wrap(yaw));
                 var rest = Whole(p, parked);
-                if (rest.Touches(plan.Outline) || near.Any(o => Hits(rest, o, 2.5f))) continue;
+                if (rest.Touches(plan.Outline) || near.Any(o => Hits(rest, o, 2.5f))) { reason.Met(5, "nowhere to wait clear of the building and every aircraft"); continue; }
                 var q = p with { Parked = parked, Usual = dock };
                 var room = new List<Slab>(link);
                 bool free = true;
@@ -262,7 +278,8 @@ public static class BridgeRule
                     room.Add(whole);
                 }
                 room.Add(Tunnel(q, dock.At));
-                if (free && taken.Any(t => t.Any(a => room.Any(b => a.Touches(b, 0.3f))))) { free = false; reason = "another bridge is in its way"; }
+                if (free && taken.Any(t => t.Any(a => room.Any(b => a.Touches(b, 0.3f))))) { free = false; reason.Met(7, "another bridge is in its way"); }
+                else if (!free) reason.Met(6, "something is in its way from where it waits to the door");
                 if (free) return (q, [.. room]);
             }
         return null;

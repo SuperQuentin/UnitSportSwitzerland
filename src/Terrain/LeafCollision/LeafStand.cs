@@ -98,6 +98,17 @@ public sealed class LeafStand
     /// <summary>The leaf's vertices as walked on (anchor frame): the bare lattice, the roads blended at clearance 0, its sites graded.</summary>
     public float[] Walked { get; init; } = [];
 
+    /// <summary>Whether a point of a leaf's stand-in square is on the leaf itself.</summary>
+    public static Func<float, float, bool> OnLeaf(CubeKey key)
+    {
+        var t = LeafFrames.Swiss.TransformOf(key);
+        return (x, z) =>
+        {
+            var (i, j) = t.LocalToLatticeGuess(x - LeafStandIn.Offset, z - LeafStandIn.Offset);
+            return i >= 0 && j >= 0 && i <= t.Cells && j <= t.Cells;
+        };
+    }
+
     /// <summary>
     /// The leaf's stand-in from its content and its vertices (anchor frame; the collision's, blended to the roads). The
     /// sites' areas are graded into <paramref name="vertices"/> first (<see cref="Pads"/>), so the grid and all that is
@@ -204,7 +215,7 @@ public sealed class LeafStand
                 }
             }
             // the sidewalk clutter (#2297): its solid pieces collide like the poles
-            if (StreetClutterPlan.For(roads, buildings, rawDoors, ownTrees) is { } placed)
+            if (StreetClutterPlan.For(roads, buildings, rawDoors, ownTrees, StreetLightPlan.Swiss(leaf.Profile), OnLeaf(leaf.Key)) is { } placed)
             {
                 clutter = placed;
                 extra.AddRange(StreetClutterPlan.CollisionFaces(placed));
@@ -218,7 +229,9 @@ public sealed class LeafStand
         // pieces with the ground, both ways round like the sites' (a door's steps are a ramp, a patch collides front faces only)
         var vineCover = Vineyard.VineyardBuilder.HasVineyard(leaf.Cover)
             ? LeafStandIn.Cover(leaf.Cover!, LeafFrames.Swiss.TransformOf(leaf.Key), side) : null;
-        var dressing = TileDressing.Plan(id, grid, buildings, roads, doors, vineCover, drawn);
+        var ground = ChunkManager.GroundByClass ? VillageGround.OnLeaf(leaf.Cover, buildings, leaf.Key, id, bare, side) : leaf.Cover;
+        var dressing = TileDressing.Plan(id, grid, buildings, roads, doors, vineCover, drawn,
+            ground != null && Village.VillagePlan.HasEstate(buildings) ? LeafStandIn.Cover(ground, LeafFrames.Swiss.TransformOf(leaf.Key), side) : null);
         if (dressing != null) siteFaces.AddRange(BothWindings(dressing.Faces()));
         // the placed Ontario cobra heads lit, with or without buildings (#2470): lenses and pools, their poles the furniture's
         if (OntarioFurniture.Lights(roads) is { Count: > 0 } cobras) lights = [.. lights ?? [], .. cobras];
@@ -228,7 +241,7 @@ public sealed class LeafStand
             Sites = sites, Pits = pits, Doors = doors,
             Rows = buildings?.Houses,
             StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, Dressing = dressing,
-            Cover = ChunkManager.GroundByClass ? VillageGround.OnLeaf(leaf.Cover, buildings, leaf.Key, id, bare, side) : leaf.Cover,
+            Cover = ground,
             ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };
     }

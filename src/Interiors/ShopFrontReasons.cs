@@ -13,7 +13,7 @@ namespace UnitSport.Interiors;
 /// #2715's rules off (main before it), each rule alone, and all of them: the unit doors that face a street and have no glass, by
 /// reason, the planned units with no door at all, by reason, the mapped shops shown, and the glass on the town's street fronts;
 /// with <c>--rooms</c>, the first and the last pass only, and what is behind each front: a doorway into a sales floor, or none;
-/// with <c>--cost</c>, only what the doors cost.
+/// with <c>--cost</c>, only what the doors cost. <c>--addr</c> and <c>--no-entrances</c> as in <see cref="EstateDoorSurvey"/>.
 /// </summary>
 internal static class ShopFrontReasons
 {
@@ -96,7 +96,9 @@ internal static class ShopFrontReasons
             var roads = src.LoadRoadsAsync(id).GetAwaiter().GetResult();
             var grid = src.LoadChunkAsync(id).GetAwaiter().GetResult();
             var tile = src.LoadBuildingsAsync(id).GetAwaiter().GetResult() ?? throw new InvalidOperationException($"{id}: no buildings");
-            Terrain.TownBlocks.Apply(tile, src.LoadAddressesAsync(id).GetAwaiter().GetResult()); Terrain.HouseRows.Read(tile, src.LoadAddressesAsync(id).GetAwaiter().GetResult());
+            var addresses = EstateDoorSurvey.Addresses(src, id);
+            Terrain.TownBlocks.Apply(tile, addresses); Terrain.HouseRows.Read(tile, addresses);
+            EstateDoorSurvey.WithoutEntrances(tile);
             Terrain.FloorLift.Apply(tile, grid, roads);
             return (Id: id, Tile: tile, Roads: roads, Grid: grid);
         }).ToArray();

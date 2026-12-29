@@ -251,7 +251,8 @@ public static class LandsideRules
         {
             LandsideStopKind? kind = f.Is("highway", "bus_stop") ? LandsideStopKind.Bus
                 : f.Is("railway", "tram_stop") ? LandsideStopKind.Tram
-                : f.Tag("railway") is "station" or "halt" ? LandsideStopKind.Station
+                // (a people mover's stop is mapped as a station too, #3322: it takes nobody to a train)
+                : f.Tag("railway") is "station" or "halt" && f.Tag("station") is not ("funicular" or "monorail" or "miniature" or "people_mover") ? LandsideStopKind.Station
                 : f.Tag("railway") is "subway_entrance" or "train_station_entrance" ? LandsideStopKind.StationEntrance
                 : f.Is("amenity", "taxi") ? LandsideStopKind.TaxiRank : null;
             if (kind == null) continue;

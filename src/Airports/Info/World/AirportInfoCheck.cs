@@ -74,6 +74,25 @@ public partial class AirportInfoCheck : Node3D
 
     private Vector3 At(int level, Vector2 p, float up) => _building.ToGlobal(new Vector3(p.X, _plan.Levels[level].Y + up, p.Y));
 
+    /// <summary>A gate's number is on both sides of its panel, no other name is, and no back is drawn twice over itself (#3375).</summary>
+    private void Backs()
+    {
+        var look = InfoLayout.Look.Of(_info.Setting.Look);
+        var numbers = NameSigns.Of(_info.Ways!).Where(n => n.Gate).Select(n => n.Ref!).ToList();
+        (int Front, int Back, float Twice) Of(string name, bool mark)
+        {
+            var m = new InfoMesh();
+            // (no ceiling over it: no rods)
+            InfoLayout.Name(m, Vector2.Zero, Vector2.Down, 0, 0, 3, name, "", mark, look);
+            var (front, back) = (m.Facing(Vector3.Back), m.Facing(Vector3.Forward));
+            return (front.Glyphs, back.Glyphs, Math.Abs(back.Solid - front.Solid));
+        }
+        var bad = numbers.Where(n => Of(n, true) is var s && (s.Front == 0 || s.Front != s.Back || s.Twice > 0.001f)).ToList();
+        Expect(numbers.Count > 0 && bad.Count == 0, $"{numbers.Count} gates' numbers are on both sides of their panels {string.Join(", ", bad.Take(5))}");
+        var (words, behind, twice) = Of("Exit", false);
+        Expect(words > 0 && behind == 0 && twice < 0.001f, $"a name's back has no words: {words} letters before, {behind} behind");
+    }
+
     private async Task Check()
     {
         var ways = _info.Ways!;
@@ -103,6 +122,8 @@ public partial class AirportInfoCheck : Node3D
         foreach (string c in _info.Crossing.Take(10)) Say($"     cuts into another: {c}");
         Expect(_info.Crossing.Count == 0, "no panel cuts into another or into a board");
         Expect(InfoLayout.TooLong.Count == 0, $"every text fits: {sheets} boards of a day, {letters} letters, {ways.Signs.Count} signs");
+
+        Backs();
 
         // in front of the most boards: drawn, then left alone
         var hall = _plan.Of(AnchorKind.Board).MaxBy(b => _plan.Of(AnchorKind.Board).Count(o => o.Level == b.Level && o.At.DistanceTo(b.At) < 40))!;
