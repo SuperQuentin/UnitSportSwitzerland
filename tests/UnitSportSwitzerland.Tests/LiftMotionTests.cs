@@ -88,6 +88,17 @@ public class LiftMotionTests
     }
 
     [Fact]
+    public void Chairs_going_up_and_down_pass_clear_of_each_other()
+    {
+        for (int seats = 1; seats <= 8; seats++)
+        {
+            var line = new RopewayLine(RopewayKind.Chair, [0, 0], [0, 900], [1000, 1200]);
+            line.Apply(new RopewayInfo(0, 0, 0, 900, "chair_lift", 0, seats, null, ""));
+            Assert.True(line.Side - seats * 0.6f >= 1.4f, $"{seats} seats: {line.Side} m between the sides");
+        }
+    }
+
+    [Fact]
     public void A_slow_chair_has_fixed_grips_unless_osm_says_otherwise()
     {
         Assert.False(Line(RopewayKind.Chair, 1200, "chair_lift", 10).Detachable);     // 2 m/s
