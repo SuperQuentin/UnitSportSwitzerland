@@ -19,7 +19,8 @@ namespace UnitSport.Airports.Landside;
 /// <item>LOOK (windowed, offline, <c>--landsideshots DIR</c>): pictures of the walk, its posts and the kerb, and of the road signs, with <c>--landsidenight HOUR</c> each of them at that hour too;</item>
 /// <item>SOLO and LOOK with <c>--landsideitems walk:way/1:P1,drive:way/1,look:way/1:P1:bridge+kerb,signs:way/1</c> do these one after the other, each with
 /// its own time and result (#2999): walk from a place, drive a car the last of the ways in, the pictures whose names begin so, the road signs; under:way/1
-/// takes pictures of the buildings a way in runs under (#3056), from the lane and from the side; upper:way/1 walks in from the street on the deck (#3177).</item>
+/// takes pictures of the buildings a way in runs under (#3056), from the lane and from the side; upper:way/1 walks in from the street on the deck (#3177);</item>
+/// <item>A and B with <c>--landsideupper way/1</c>: A does that and B, on the deck, sees it (<c>tools/upperdoornetcheck.sh</c>).</item>
 /// </list>
 /// </summary>
 public partial class LandsideNetProbe : ChatProbe
@@ -44,6 +45,12 @@ public partial class LandsideNetProbe : ChatProbe
         if (!known) { await Finish(0); return; }
         if (Solo && CmdArgs.Value("--landsideitems") is { } items)
             foreach (string item in items.Split(',')) await Item(item.Split(':'));
+        else if (CmdArgs.Value("--landsideupper") is { } upper)
+        {
+            if (await At(upper) is not var (at, hall, _)) { }
+            else if (_role == "B") await SeenUp(hall);
+            else { await Upper(at, hall); Say("back"); }
+        }
         else if (await At(CmdArgs.Value("--landsideterminal") ?? "") is var (place, building, ready))
         {
             var walks = ready.Plan.Walks;
@@ -760,6 +767,7 @@ public partial class LandsideNetProbe : ChatProbe
             Me!.DebugLaunch(On(from, 1.2f), Vector3.Zero);
             await Seconds(1);
             await Until(() => Me is { } me && me.IsOnFloor(), 20);
+            if (!Solo && n == 0) { await Heard("B", "watching", 240); Say("walking"); }
             float least = float.MaxValue;
             var trip = await Task.Run(() => AirportTerminals.TripToGate(plan, d.At, 0, upper: true));
             Expect(trip != null, "a way from it to a gate");
@@ -793,6 +801,43 @@ public partial class LandsideNetProbe : ChatProbe
                 GD.Print($"{Log} wrote {name}.png");
             }
         }
+    }
+
+    /// <summary>The other's copy as it goes in by the upper doors: on the deck, then in the hall, at that floor's height all the way.</summary>
+    private async Task SeenUp(TerminalBuilding building)
+    {
+        var plan = building.Shape.Plan;
+        var d = plan.Doors.FirstOrDefault(x => x.Upper);
+        Expect(d != null, "a door to the upper street here too");
+        if (d == null) return;
+        var on = building.ToGlobal(AirportTerminals.At3(plan, d.Level, d.At + d.Out * 9 + d.Out.Orthogonal() * 6) + Vector3.Up * 1.2f);
+        // (what is there may still be on its way: put back until it holds)
+        for (int i = 0; i < 30; i++)
+        {
+            Me!.DebugLaunch(on, Vector3.Zero);
+            if (await Until(() => Me is { } me && me.IsOnFloor() && Math.Abs(me.GlobalPosition.DistanceTo(on)) < 3, 4)) break;
+        }
+        Expect(Me!.GlobalPosition.DistanceTo(on) < 3, "stands on the deck before the first of them");
+        Say("watching");
+        int deck = 0, hall = 0, off = 0;
+        float worst = 0;
+        await Until(() =>
+        {
+            if (_heard.Any(l => l.Contains("LS A walking", StringComparison.Ordinal)))
+                foreach (var node in GetTree().GetNodesInGroup(FootPlayer.Group))
+                {
+                    if (node is not FootPlayer p || p == Me || p.IsMultiplayerAuthority() || FootPlayer.NetId(p.Name) is not > 0) continue;
+                    var q = building.ToLocal(p.GlobalPosition);
+                    float up = q.Y - plan.Levels[d.Level].Y;
+                    if (Math.Abs(up) > Math.Abs(worst)) worst = up;
+                    // (put down before the next door it falls the last metre)
+                    if (up is < -0.8f or > 1.6f) off++;
+                    else if (plan.Outline.Contains(new(q.X, q.Z))) hall++;
+                    else deck++;
+                }
+            return _heard.Any(l => l.Contains("LS A back", StringComparison.Ordinal));
+        }, 420);
+        Expect(deck > 60 && hall > 60 && off == 0, string.Create(CultureInfo.InvariantCulture, $"B saw A on the deck ({deck} frames) and in the hall ({hall}) on level {d.Level}, {off} frames off its height, at most {worst:F2} m"));
     }
 
     private void Away()
