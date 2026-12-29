@@ -68,6 +68,8 @@ public partial class CardboardBoxCheck : Node
         _items.Inventory.Select(0);
         await Seconds(0.3);
         Expect(!me.InBox, "holding the box is not being under it");
+        if (Shots) await Pictures(me, "held", thirdOnly: false);
+        _items.Inventory.Select(0);
         _items.UseSlot(me, 0);
         Expect(await Until(() => me.InBox && me.Boxed, 2), "Use gets under it");
         await Seconds(0.3);

@@ -5,7 +5,7 @@
 # SHOTS=1 runs B windowed and saves test_output/boxnet_B_*.png.
 . "$(dirname "$0")/lib/twoclient.sh" boxnet
 PORT=${BOXNET_PORT:-7931}
-WORLD="--world fixture"
+WORLD="--world fixture --time 13 --weather clear"   # daylight, for the pictures
 tc_server 400 120 $OUT/boxnet_server.log --server --port $PORT $WORLD
 tc_client 300 $OUT/boxnet_A.log --connect 127.0.0.1:$PORT --name BoxerA $WORLD --traffic 0 --boxnet A &
 A=$!

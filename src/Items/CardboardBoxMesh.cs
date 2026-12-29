@@ -83,13 +83,20 @@ public static class CardboardBoxMesh
         return s.Build();
     }
 
-    /// <summary>The box in the hand: folded flat, held by its top edge.</summary>
+    /// <summary>The folded box in the hand, m: a small flat carton, pinched by its near end (hand-object-rules), as thin as that grip takes.</summary>
+    private const float HeldLength = 0.24f, HeldHeight = 0.082f, HeldThick = 0.002f;
+
+    /// <summary>Its place in the item hand's bone frame.</summary>
+    public static readonly Transform3D InHand = Airports.Passenger.PassMesh.Pinched(HeldLength);
+
+    /// <summary>The box in the hand: folded flat, a strip of tape across it. Built about the boarding pass's middle, so one grip serves both.</summary>
     public static void AppendHeld(MeshScratch s)
     {
-        s.Box(new Vector3(0, -0.14f, 0), new Vector3(0.34f, 0.30f, 0.03f), Kraft);
-        s.Box(new Vector3(0, -0.14f, 0.021f), new Vector3(0.05f, 0.30f, 0.012f), Tape);
-        s.Box(new Vector3(0, 0.03f, 0), new Vector3(0.34f, 0.04f, 0.030f), KraftDark);
-        s.Box(new Vector3(-0.09f, -0.16f, 0.021f), new Vector3(0.015f, 0.10f, 0.012f), Ink);
+        const float tape = 0.04f, side = (HeldLength - tape) / 2;
+        var middle = new Vector3(0, 0.05f, 0.02f);
+        s.Box(middle, new Vector3(tape, HeldHeight, HeldThick), Tape);
+        foreach (int e in stackalloc[] { -1, 1 })
+            s.Box(middle + new Vector3(e * (tape + side) / 2, 0, 0), new Vector3(side, HeldHeight, HeldThick), Kraft);
     }
 
     [Showcase("Items", "Cardboard box, over a player")]

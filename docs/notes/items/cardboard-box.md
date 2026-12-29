@@ -5,7 +5,7 @@ another slot, holstering or the phone take it off too.
 
 - **Nothing new on the wire but one value**: the owner publishes `PoseKind` 12 (`FootPlayer.PoseBox`), with the walk
   speed and step phase in `Anim` as for the stride. `FootPlayer.InBox` / `BoxMoving` are what every peer and the
-  server read. Protocol 132.
+  server read. Protocol 133.
 - `FootPlayer.CardboardBox.cs`: `EnterBox` / `LeaveBox` / `ToggleBox` (the intent a bot would call), the body
   1.10 m tall (headroom test to stand up again), anything that takes the body (mount, seat, swim, downed) drops it.
   `PlayerWalk` caps the walk at 0.9 m/s and spends the Jump press that takes it off.
@@ -19,4 +19,7 @@ another slot, holstering or the phone take it off too.
 - **Two under one box**: E at a standing box. `PassengerService.ShareBox` seats the second player as the host's one
   passenger (seat 1); it publishes `PoseKind` 12 too and draws only its shoes, the host's box grows by node scale.
   It leaves with Jump or E, or when the host comes out. The first one walks.
-- Checks: `--boxcheck [shots]` (quick), `tools/boxnetcheck.sh` (net; `SHOTS=1`), `CardboardBoxTests`.
+- In the hand: folded flat and pinched as the boarding pass is (`PassMesh.Pinched`), so `--gripcheck Cardboard` passes.
+- Checks: `--boxcheck [shots]` (quick), `tools/boxnetcheck.sh` (net; `SHOTS=1`), `CardboardBoxTests`; the parcel trip is in
+  `--travelcheck` (which adds a second rail station to the fixture places for itself). Offline pictures need the
+  default systems (`--systems ui,physics` leaves the fixture ground black): `shots --time 13 --weather clear`.

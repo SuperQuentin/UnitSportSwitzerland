@@ -565,6 +565,7 @@ public static class ItemDefs
     {
         ItemId.BoardingPass => Airports.Passenger.PassMesh.InHand,
         ItemId.CarKey => Airports.Rental.CarKeyMesh.InHand,
+        ItemId.CardboardBox => CardboardBoxMesh.InHand,
         _ => null,
     };
 
