@@ -1179,7 +1179,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             if (d.Dot(dir) < SideBySide && Mathf.Abs(across) > 1.2f && (-d).Dot(other.Route.At(0).Dir) > -1f)
             {
                 bool meMoving = Mathf.Abs(car.LaneWanted - car.Lane) > 0.05f, otherMoving = Mathf.Abs(other.LaneWanted - other.Lane) > 0.05f;
-                bool iYield = meMoving != otherMoving ? meMoving : car.Habit < other.Habit;
+                // (#2717) neither or both changing lanes: the one further back yields, by #2299's measure (each one's middle along the
+                // other's heading), the habit only on a tie. By the habit alone, at a merge the one a metre behind drove on into the
+                // other as both entered one edge (Servette's commonest contact once the crossing ones waited)
+                float mineAlong = d.Dot(dir), theirsAlong = (-d).Dot(otherDir);
+                bool further = Mathf.Abs(mineAlong - theirsAlong) > 0.2f ? mineAlong > theirsAlong : car.Habit < other.Habit;
+                bool iYield = meMoving != otherMoving ? meMoving : further;
                 if (!iYield) continue;
             }
             // standing 7.5 m apart, middle to middle: about 2.5 m between bumpers, as a queue stands (#971: 9 m left 4.5 m)
