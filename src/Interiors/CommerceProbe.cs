@@ -14,7 +14,7 @@ public partial class CommerceProbe : Node
 {
     private bool _ok = true;
     private int _checked;
-    private readonly SortedDictionary<string, List<float>> _fill = new();
+    private readonly SortedDictionary<string, List<(float Share, float Least)>> _fill = new();
 
     public static bool ParseArgs() => CmdArgs.All.Contains("--commercecheck");
 
@@ -198,8 +198,8 @@ public partial class CommerceProbe : Node
             $"ground plans: corridor in {corridor} of all {all} and in {kept} of the {fits} that could do without (both under a third); {string.Join(", ", seen.Select(s => $"{s.Key} {s.Value}"))}");
         Said(_vaults > 0 && _openVaults == 0, $"ground-floor vaults: {_vaults}, without a locked door {_openVaults}");
         SmallestShop();
-        Said(large.Count == 2 && large.Values.All(v => v.Low >= MinBankFill),
-            $"16 x 18 m bank halls filled to {MinBankFill:P0} at least: {string.Join(", ", large.Select(v => FormattableString.Invariant($"{v.Key} {v.Value.Low:F3} ({v.Value.Rooms})")))}");
+        Said(large.Count == 2 && large.Values.All(v => v.Low >= MinHallFill),
+            $"16 x 18 m bank halls filled to {MinHallFill:P0} at least: {string.Join(", ", large.Select(v => FormattableString.Invariant($"{v.Key} {v.Value.Low:F3} ({v.Value.Rooms})")))}");
     }
 
     /// <summary>A side office: the core and one side are one front through an arch of 1.5 m or more, one staff room off it.</summary>
@@ -269,18 +269,43 @@ public partial class CommerceProbe : Node
         File.WriteAllText(Path.Combine(dir, $"plan-{l.GroundPlan}.json"), Json(l));
     }
 
-    /// <summary>The least of its floor a shop room's and a bank room's pieces take, over the probe's sizes.</summary>
-    private const float MinShopFill = 0.16f, MinBankFill = 0.12f;
+    /// <summary>
+    /// The least of its floor a room's pieces take, over the probe's sizes. A bank and a salon keep open floor, so theirs
+    /// is low and they are checked for what is done in them instead (<see cref="BankHallWorks"/>, <see cref="SalonWorks"/>).
+    /// </summary>
+    private const float MinShopFill = 0.16f, MinHallFill = 0.09f, MinBankFill = 0.08f, MinSalonFill = 0.08f;
+
+    /// <summary>A bank hall of a bank's own building over this is a large one.</summary>
+    private const float LargeHall = 100f;
+
+    private void BankHallWorks(List<FurniturePlan> mine, bool cash, float area, string room)
+    {
+        int Of(params FurnitureType[] types) => mine.Count(p => types.Contains(p.Type));
+        int desks = mine.Count(p => p.Type == FurnitureType.Desk && p.W >= 1.4f);
+        Check(Of(FurnitureType.TellerDesk) > 0 || desks > 0, $"{room}: a served teller or advice desk");
+        Check(cash, $"{room}: a cash machine");
+        Check(Of(FurnitureType.Armchair, FurnitureType.Bench, FurnitureType.Chair) > 0, $"{room}: a waiting seat");
+        Check(Of(FurnitureType.MagazineRack) > 0, $"{room}: a leaflet stand");
+        if (area > LargeHall) Check(desks >= (int)(area / 35f), $"{room}: {desks} advice desk(s), one per 35 m2 asked");
+    }
+
+    private void SalonWorks(List<FurniturePlan> mine, List<FurniturePlan> hung, string room)
+    {
+        int chairs = mine.Count(p => p.Type == FurnitureType.SalonChair);
+        Check(chairs >= 2 && hung.Count >= chairs, $"{room}: {chairs} salon chair(s), {hung.Count} mirror(s)");
+        Check(mine.Any(p => p.Type == FurnitureType.Sink), $"{room}: a basin");
+        Check(mine.Any(p => p.Type is FurnitureType.Armchair or FurnitureType.Bench), $"{room}: a waiting seat");
+    }
 
     private void Fill()
     {
         foreach (var (key, shares) in _fill)
         {
-            GD.Print(FormattableString.Invariant($"[commerce] fill {key}: min {shares.Min():F3} avg {shares.Average():F3} ({shares.Count} room(s))"));
+            GD.Print(FormattableString.Invariant($"[commerce] fill {key}: min {shares.Min(s => s.Share):F3} avg {shares.Average(s => s.Share):F3} ({shares.Count} room(s))"));
             // a vacant shop is bare on purpose, an office front is desks and files
             if (key is "shop Vacant" or "shop Office") continue;
-            float least = key.StartsWith("bank", StringComparison.Ordinal) ? MinBankFill : MinShopFill;
-            Said(shares.Min() >= least, FormattableString.Invariant($"{key}: at least {least:F2} of the floor in every room ({shares.Min():F3})"));
+            var worst = shares.MinBy(s => s.Share - s.Least);
+            Said(worst.Share >= worst.Least, FormattableString.Invariant($"{key}: at least {worst.Least:F2} of the floor in every room ({worst.Share:F3})"));
         }
     }
 
@@ -344,8 +369,11 @@ public partial class CommerceProbe : Node
             {
                 float share = rects.Sum(a => (a.X1 - a.X0) * (a.Z1 - a.Z0)) / r.Area;
                 if (!_fill.TryGetValue(key, out var shares)) _fill[key] = shares = new();
-                shares.Add(share);
-                if (share < (key.StartsWith("bank", StringComparison.Ordinal) ? MinBankFill : MinShopFill)) GD.Print($"[commerce] thin {key}: {share:F3} {r.Width:F1}x{r.Depth:F1} {string.Join(" ", mine.Select(p => p.Type))} ({what})");
+                float least = l.IsBank && r.Type == RoomType.BankHall && r.Area > LargeHall ? MinHallFill
+                    : l.IsBank || r.Front == ShopFrontKind.Bank ? MinBankFill
+                    : r.Front == ShopFrontKind.Hairdresser ? MinSalonFill : MinShopFill;
+                shares.Add((share, least));
+                if (share < least) GD.Print($"[commerce] thin {key}: {share:F3} {r.Width:F1}x{r.Depth:F1} {string.Join(" ", mine.Select(p => p.Type))} ({what})");
             }
             string room = $"{what} {r.Type} {r.Width:F1}x{r.Depth:F1}";
             for (int i = 0; i < mine.Count; i++)
@@ -362,6 +390,11 @@ public partial class CommerceProbe : Node
                 }
             }
             Check(InteriorGenerator.ShutDoorways(r, rects) == 0, $"{room}: every doorway is reachable");
+            // a bank's machines may stand in the lobby it is entered through
+            if (r.Type == RoomType.BankHall || r.Type == RoomType.Shop && r.Front == ShopFrontKind.Bank)
+                BankHallWorks(mine, (l.IsBank ? pieces : mine).Any(p => p.Type == FurnitureType.CashMachine), r.Area, room);
+            if (r.Type == RoomType.Shop && r.Front == ShopFrontKind.Hairdresser && !l.IsBank)
+                SalonWorks(mine, l.Furniture.Where(p => p.Floor == l.Below && p.Type == FurnitureType.Mirror && r.Holds(p.X, p.Z)).ToList(), room);
 
             // the walker's way to what serves (CanReach walks a body of 0.34 m from the first doorway)
             foreach (var c in mine.Where(p => p.Type is FurnitureType.ShopCounter or FurnitureType.TellerDesk

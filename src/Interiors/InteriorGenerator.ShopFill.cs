@@ -18,7 +18,7 @@ public static partial class InteriorGenerator
     private sealed partial class Laying
     {
         /// <summary>What of the room's floor the pieces standing take.</summary>
-        private float Share()
+        public float Share()
         {
             float taken = 0;
             foreach (var p in _placed) taken += (p.X1 - p.X0) * (p.Z1 - p.Z0);
@@ -90,6 +90,23 @@ public static partial class InteriorGenerator
                     }
         }
 
+        /// <summary>
+        /// Double-sided rows across the room, parallel to the hand-over counter, a 1.2 m aisle all round each, until the
+        /// pieces take <paramref name="share"/> of the floor.
+        /// </summary>
+        public void RackRows(float share, params Piece[] kinds)
+        {
+            int n = 0;
+            foreach (var k in new[] { 1f, 0.5f, 0.375f }.Select(part => kinds.Select(x => Loose(x.Type, x.W * part, x.D, x.H)).ToArray()))
+                for (float v = 1.8f; v < D - 0.9f && Share() < share; v += 0.1f)
+                    for (float u = MathF.Floor((L / 2 - 1.2f) / 0.1f) * 0.1f; u > 0.6f && Share() < share; u -= 0.1f)
+                        foreach (int way in new[] { -1, 1 })
+                        {
+                            var rack = k[n % k.Length];
+                            if (Share() < share && u + rack.W / 2 <= L / 2 - 0.9f && v + rack.D * 1.5f <= D - 0.9f && BackToBack(rack, way * u, v)) n++;
+                        }
+        }
+
         /// <summary>Two of a piece back to back, an aisle all round the pair: one in the first's place, one behind it.</summary>
         private bool BackToBack(Piece k, float u, float v)
         {
@@ -119,6 +136,9 @@ public static partial class InteriorGenerator
             var b = At(wide / 2, Math.Max(2f, D - 2.6f));
             _blocked.Add(new RectPlan(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y)));
         }
+
+        /// <summary>The advice desks of this room (the writing desk by a wall is narrower).</summary>
+        public int AdviceDesks() => _l.Furniture.Count(p => p.Floor == _f && p.Type == FurnitureType.Desk && p.W >= 1.4f && Room.Holds(p.X, p.Z));
 
         /// <summary>An advice desk exactly where asked, so a row of them lines up: a chair either side, a rug under.</summary>
         public bool AdviceRow(float u, float v)
@@ -221,6 +241,12 @@ public static partial class InteriorGenerator
             _ => (Array.Empty<Piece>(), Array.Empty<Piece>()),
         };
         s.Fill(kind == ShopFrontKind.Office ? 0.18f : ShopShare, walls, islands);
+        // a rental whose walls are full and still bare stands rows of racks, back to back, across the floor
+        if (kind == ShopFrontKind.SportRental)
+        {
+            s.Lane(1.4f);
+            s.RackRows(0.165f, Loose(FurnitureType.BikeStand, 2.4f, 0.4f, 1.9f), Loose(FurnitureType.ShoeRack, 2.4f, 0.4f, 1.6f));
+        }
     }
 
     /// <summary>
@@ -243,6 +269,23 @@ public static partial class InteriorGenerator
                         if (here && before) s.Put(FurnitureType.FoldingScreen, way * (u - 1.2f), v, 0.35f, 1.2f, 1.7f, Face.Right, 0f);
                         before = here;
                     }
+            }
+            // a large hall has a desk per 35 m2: what the row could not take stands in further rows, each desk with its screen
+            var rows = new List<float> { v };
+            // (and more while it is still bare: a hall of this size is advice places)
+            bool More() => s.Room.Area > 100f && (s.AdviceDesks() < (int)(s.Room.Area / 35f) || s.Share() < 0.095f);
+            for (float at = 3.2f; at <= s.D - 2.4f && More(); at += 0.2f)
+            {
+                if (rows.Any(x => Math.Abs(x - at) < 3f)) continue;
+                bool any = false;
+                for (float u = 1.6f; u + 0.7f <= s.L / 2 - 0.3f && More(); u += 2.4f)
+                    foreach (int way in new[] { -1, 1 })
+                        if (More() && s.AdviceRow(way * u, at))
+                        {
+                            s.Put(FurnitureType.FoldingScreen, way * (u + 1.2f), at, 0.35f, 1.2f, 1.7f, Face.Right, 0f);
+                            any = true;
+                        }
+                if (any) rows.Add(at);
             }
         }
         for (int i = s.Count(FurnitureType.CoffeeTable), n = 0; i < (s.Room.Area >= 90f ? 2 : 1) && n < 2; n++)

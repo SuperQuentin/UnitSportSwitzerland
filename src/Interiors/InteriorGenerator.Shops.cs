@@ -353,13 +353,13 @@ public static partial class InteriorGenerator
         }
 
         /// <summary>A salon chair facing its mirror on a wall, or nothing where no mirror hangs.</summary>
-        public bool Station(Wall wall, float along)
+        public bool Station(Wall wall, float along, bool tight = false)
         {
-            // the chair's middle 0.85 m off the wall, turned to it
-            var (u, v, face) = On(wall, along, 0.75f, 0.85f - Inset - 0.375f);
+            // the chair's middle 0.85 m off the wall, turned to it; a narrow salon's stands closer
+            var (u, v, face) = On(wall, along, 0.75f, (tight ? 0.6f : 0.85f) - Inset - 0.375f);
             var toWall = face switch { Face.Left => Face.Right, Face.Right => Face.Left, Face.In => Face.Out, _ => Face.In };
             bool side = wall is Wall.Left or Wall.Right;
-            if (!Put(FurnitureType.SalonChair, u, v, side ? 0.75f : 0.7f, side ? 0.7f : 0.75f, 1.1f, toWall, 0.3f)) return false;
+            if (!Put(FurnitureType.SalonChair, u, v, side ? 0.75f : 0.7f, side ? 0.7f : 0.75f, 1.1f, toWall, tight ? 0.05f : 0.3f)) return false;
             if (Mirror(wall, along)) return true;
             _l.Furniture.RemoveAt(_l.Furniture.Count - 1);
             _placed.RemoveAt(_placed.Count - 1);
@@ -595,16 +595,24 @@ public static partial class InteriorGenerator
             {
                 // two or three waiting seats by the way in, basins at the back, every chair at a mirror of its own
                 s.Till(1.2f);
+                int chairs = 0;
+                // the side walls first, then what the back and front walls have left between windows, door and basins
+                void Stations(int most, bool tight = false)
+                {
+                    foreach (var wall in new[] { Wall.Right, Wall.Left, Wall.Back, Wall.Front })
+                    {
+                        bool across = wall is Wall.Back or Wall.Front;
+                        float end = across ? len / 2 - 0.8f : deep - 0.8f;
+                        for (float at = across ? -end : 0.8f; at <= end && chairs < most; at += 0.1f)
+                            if (s.Station(wall, at, tight)) chairs++;
+                    }
+                }
+                // two chairs before anything else takes their walls
+                Stations(2);
+                Stations(2, tight: true);
                 for (int i = 0; i < (big ? 3 : 2); i++) s.One(Wall.Left, FurnitureType.Armchair, 0.6f + i * 0.85f, 0.7f, 0.7f, 0.9f, shrink: false);
                 s.Run(Wall.Back, FurnitureType.Sink, 0.7f, 0.55f, 0.9f, 2);
-                int chairs = 0;
-                // the side walls first, then what the back wall has left between its windows and basins
-                foreach (var wall in new[] { Wall.Right, Wall.Left, Wall.Back })
-                {
-                    float end = wall == Wall.Back ? len / 2 - 1.2f : deep - 1.2f;
-                    for (float at = wall == Wall.Back ? -end : 1.6f; at <= end && chairs < 10; at += 0.25f)
-                        if (s.Station(wall, at)) chairs++;
-                }
+                Stations(10);
                 if (chairs == 0) s.Anywhere(FurnitureType.SalonChair, 0.7f, 0.75f, 1.1f);
                 s.Run(Wall.Back, FurnitureType.Shelf, 1.0f, 0.4f, 1.8f, 1);
                 s.Anywhere(FurnitureType.Plant, 0.4f, 0.4f, 1.1f);

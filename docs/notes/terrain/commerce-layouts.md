@@ -78,12 +78,28 @@ A unit whose front is `ShopFrontKind.Bank` is a village agency in one room: no v
 
 `InteriorGenerator.ShopFill` runs after the plan: it adds the kind's own goods along bare walls, then islands (pairs back
 to back where they fit) until the pieces take 26 % of a shop room, keeping 1.2 m aisles and the way to whatever serves.
+A sport rental whose walls are full and still under 16.5 % stands double-sided rack rows parallel to the counter
+(`Laying.RackRows`), the lane from the door to the counter kept clear.
+
 A bank hall is not filled by repeating (`FillBankHall`): a 1.4 m lane from the way in to the tellers, the advice desks in
-one row with screens between them, two waiting groups at most, two leaflet stands, three plants, no lone armchairs, no
-bookshelves; the cash machines stand grouped by the entrance.
-A kind whose small unit looked like another's is given one piece of its own (`Laying.Sign`). `--commercecheck` asks for
-at least 0.16 of every shop room and 0.12 of every bank room (vacant shops and office fronts excepted), and that no two
-kinds place the same set of piece types in a room of the same size.
+a row with screens between them, two waiting groups at most, two leaflet stands, three plants, no lone armchairs, no
+bookshelves; the cash machines stand grouped by the entrance. Over 100 m2 it has an advice desk per 35 m2, in further
+rows where one cannot take them.
+
+A kind whose small unit looked like another's is given one piece of its own (`Laying.Sign`).
+
+`--commercecheck` asks no two kinds to place the same set of piece types in a room of one size, and for the floor the
+pieces take (vacant shops and office fronts excepted):
+
+| Room | At least | Before | Also asked |
+|---|---|---|---|
+| Hall of a bank's own building over 100 m2 | 0.09 | 0.12 | a teller or advice desk, a cash machine, a waiting seat, a leaflet stand, an advice desk per 35 m2 |
+| Every other bank room, a bank unit in a larger building too | 0.08 | 0.12 (the unit 0.16) | the same in its hall |
+| Hairdresser | 0.08 | 0.16 | two chairs or more, each with its mirror, a basin, a waiting seat |
+| Every other shop | 0.16 | 0.16 | |
+
+The bank and hairdresser limits were lowered after looking at the pictures: open floor is normal in both, and floor
+area is a poor measure for them.
 
 ## Ground plans (without the corridor)
 
