@@ -20,8 +20,11 @@ namespace UnitSport.Terrain;
 /// One cover for a bank (#3166): a town's other paved ground (paved areas, car parks, rest areas) on a bank is grass too, a
 /// leaf's slope is the steeper of its bare and its walked ground (the road blend makes the shoulders a bank), and paving almost
 /// as steep (<see cref="BankEdge"/>) one step beside a bank goes with it, so a bank does not read as stripes of paving and grass.
-/// What is walked or driven on stays paved: the ground before a door (<see cref="PavingGrade.FootM"/>: its steps), and a
-/// car park's or paved area's ground within <see cref="AccessM"/> of a road (its entrance, a ramp).
+/// What is walked or driven on stays paved: the ground before a door and a strip along its facade (<see cref="DoorFeet"/>),
+/// and a car park's or paved area's ground within <see cref="AccessM"/> of a road (its entrance, a ramp). Ground under a
+/// road, a kerb or a sidewalk is never a bank. A bank is decided per paved patch (4-connected, bounded by roads, kerbs and
+/// unpaved ground): one mostly steep and walked to by nothing is grass whole; in any other a clear bank of at least
+/// <see cref="ClearBankPoints"/> is grass; then a paved point left alone in the grass goes with it (away from doors).
 /// </para>
 /// </summary>
 public static class VillageGround
@@ -137,7 +140,7 @@ public static class VillageGround
             || buildings != null && RulesProfile.Of(buildings.Profile).Street != StreetLook.Swiss) return cover;
         const float shift = (float)Leaves.LeafStandIn.Offset;
         if (walked != null && walked.Length != vertices.Length) walked = null;
-        if (BeforeT) { walked = null; doors = null; underRoad = null; }
+        if (MainRule) { walked = null; doors = null; underRoad = null; }
         Vector3 V(int c, int r) => At(vertices, c, r);
         Vector3 At(float[] v, int c, int r) { int k = (r * side + c) * 3; return new Vector3(v[k], v[k + 1], v[k + 2]); }
         float step = V(0, side / 2).DistanceTo(V(side - 1, side / 2)) / (side - 1);
@@ -179,12 +182,13 @@ public static class VillageGround
     private readonly record struct Lattice(int Side, float Step, Func<int, int, Vector2> At, Func<int, int, float>? Slope, Func<int, int, (int, int)> Patch,
         Func<int, int, bool>? Road = null, Func<DoorFeet>? Doors = null, Func<int, int, bool>? Under = null);
 
-    public static readonly double[] SpentT = new double[6];
-    private static readonly bool Step1T = System.Environment.GetEnvironmentVariable("S3166_STEP1") == "1";
-    internal static bool BeforeT = System.Environment.GetEnvironmentVariable("S3166_BEFORE") == "1";
+    /// <summary>
+    /// The rule before #3166, for <c>--bankcovercheck</c>'s cost line only: the bare slope, town paving alone, each steep point
+    /// on its own. The check runs it and this one in turn on the same leaves.
+    /// </summary>
+    internal static bool MainRule;
     private static byte[]? Remap(byte[] cover, SettlementMap map, Func<FootprintGrid?> footprintsOf, Lattice on)
     {
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         int n = on.Side;
         if (cover.Length != n * n) return null;
         float step = on.Step;
@@ -209,7 +213,7 @@ public static class VillageGround
                 var at = on.At(c, r);
                 if (cover[i] != paving || !IsVillage(map.At(at.X, at.Y)))
                 {
-                    if (slopes is null || BeforeT && cover[i] != paving) continue;
+                    if (slopes is null || MainRule && cover[i] != paving) continue;
                     // under a road, a kerb or a sidewalk: never seen as a bank, and grass there bleeds green into the kerb
                     if (on.Under?.Invoke(c, r) == true) continue;
                     slopes[i] = on.Slope!(c, r);
@@ -217,15 +221,14 @@ public static class VillageGround
                     if (slopes[i] > BankSlope)
                     {
                         anySteep = true;
-                        if (BeforeT) { bank.Add(i); isBank[i] = true; }
+                        if (MainRule) { bank.Add(i); isBank[i] = true; }
                     }
                     continue;
                 }
                 village[i] = true;
                 any = true;
             }
-        long t1 = System.Diagnostics.Stopwatch.GetTimestamp(); SpentT[0] += (t1 - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-        if (anySteep && !BeforeT) Patches();
+        if (anySteep && !MainRule) Patches();
 
         // A paved patch (4-connected, bounded by roads, kerbs and unpaved ground) is grass as a whole when most of it is bank
         // and nothing on it is walked or driven to (a door's foot, a way in, a car park's bays): its border is the kerb, the
@@ -260,11 +263,6 @@ public static class VillageGround
                     if (r < n - 1) Visit(i + n);
                 }
                 if (steep == 0) continue;
-                if (Step1T)
-                {
-                    foreach (int i in pts) if (slopes![i] > BankSlope && !Kept(i)) { isBank[i] = true; bank.Add(i); }
-                    continue;
-                }
                 // a small patch between paved ground would be a green speck: it turns only beside a lawn
                 bool whole = steep * 2 > pts.Count && !bays && (pts.Count >= ClearBankPoints || Lawn());
                 if (whole)
@@ -360,7 +358,7 @@ public static class VillageGround
 
         // then a paved point left alone in the bank's grass (grass on two opposite sides or on three) goes with it, never
         // within LoneDoorM of a door nor at a way in
-        if (bank.Count > 0 && !BeforeT && !Step1T)
+        if (bank.Count > 0 && !MainRule)
         {
             int banked1 = bank.Count;
             var lone = new List<int>();
@@ -420,15 +418,12 @@ public static class VillageGround
         {
             kept ??= new sbyte[cover.Length];
             if (kept[i] != 0) return kept[i] > 0;
-            long g0 = System.Diagnostics.Stopwatch.GetTimestamp();
             int r = i / n, c = i % n;
             bool k = on.Doors != null && (feet ??= on.Doors()).Contains(on.At(c, r)) || WayIn(i);
             kept[i] = (sbyte)(k ? 1 : -1);
-            SpentT[1] += (System.Diagnostics.Stopwatch.GetTimestamp() - g0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             return k;
         }
         bool WayIn(int i) => cover[i] != paving && on.Road != null && (nearRoad ??= NearRoad())[i];
-        SpentT[5] += 1;
         if (!any && bank.Count == 0) return null;
         if (!any)
         {
@@ -442,9 +437,7 @@ public static class VillageGround
         var dist = new byte[cover.Length];
         Array.Fill(dist, byte.MaxValue);
         var queue = new Queue<int>();
-        long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
         var footprints = footprintsOf();
-        long t3 = System.Diagnostics.Stopwatch.GetTimestamp(); SpentT[2] += (t3 - t2) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         if (footprints is { Solids: > 0 })
             for (int r = 0; r < n; r++)
                 for (int c = 0; c < n; c++)
@@ -461,7 +454,6 @@ public static class VillageGround
             if (r < n - 1 && dist[i + n] > d) { dist[i + n] = (byte)d; queue.Enqueue(i + n); }
         }
 
-        SpentT[3] += (System.Diagnostics.Stopwatch.GetTimestamp() - t3) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         var copy = (byte[])cover.Clone();
         foreach (int i in bank) copy[i] = (byte)CoverClass.Open;
         for (int i = 0; i < copy.Length; i++)
