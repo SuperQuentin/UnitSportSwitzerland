@@ -45,8 +45,9 @@ public partial class HallLight : Node3D
         bool on = StyleKit.Realistic && eye is { } at && terminals.At(at, ReachM) != null;
         if (Visible != on) Visible = on;
         if (!on) return;
-        float gain = StyleKit.HallGain;
-        if (_above.LightEnergy == Above * gain) return;
+        // by day the sky's own light falls on them too; at night the hall is as bright, so the lamps make up for it
+        float gain = StyleKit.HallGain * (1f + 0.5f * (World.DayNight.Instance?.Night ?? 0f));
+        if (Mathf.Abs(_above.LightEnergy - Above * gain) < 0.004f) return;
         (_above.LightEnergy, _beside.LightEnergy) = (Above * gain, Beside * gain);
     }
 

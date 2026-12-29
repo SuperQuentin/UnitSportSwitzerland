@@ -51,7 +51,7 @@ float noise21(vec2 p) {
     return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + 1.0), f.x), f.y);
 }
 
-// Terrazzo: stone chips of a few centimetres in a ground cement. x: the chip's own tone, 0..1; y: 1 in a chip, 0 between.
+// Terrazzo: stone chips of one to three centimetres in a ground cement. x: the chip's own tone, 0..1; y: 1 in a chip, 0 between.
 vec2 terrazzo(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     float near = 9.0, next = 9.0, tone = 0.5;
@@ -216,11 +216,11 @@ void fragment() {
         float px = length(fwidth(uv));
         if (what == STONE) {
             // terrazzo (Geneva, Zurich): chips up close, one even tone from afar; satin, dulled where people walk
-            float seen = 1.0 - smoothstep(0.012, 0.045, px);
+            float seen = 1.0 - smoothstep(0.008, 0.030, px);
             if (seen > 0.0) {
                 // broken stone in a cement of the floor's own colour: a third large chips, small ones between, most near the
                 // ground's tone, a few dark or almost white
-                vec2 big = terrazzo(uv * 22.0), small = terrazzo(uv * 60.0 + 3.7);
+                vec2 big = terrazzo(uv * 36.0), small = terrazzo(uv * 90.0 + 3.7);
                 vec3 dark = vec3(0.62, 0.52, 0.42), pale = vec3(1.34, 1.30, 1.22);
                 float t = big.x * 2.6;    // over 1: no chip in this cell
                 float k = fract(t * 7.0);
@@ -277,7 +277,8 @@ void fragment() {
 }
 
 void light() {
-    float in_here = LIGHT_IS_DIRECTIONAL ? sun_in : 1.0;
+    // (the game's night shading, from the moon, is a thousand times the real one: under the lamps nothing is left of it)
+    float in_here = LIGHT_IS_DIRECTIONAL ? sun_in * (1.0 - 0.96 * world_night) : 1.0;
     float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
     vec3 got = LIGHT_COLOR * ATTENUATION * ndl * in_here;
     DIFFUSE_LIGHT += got / PI * (1.0 - METALLIC);
