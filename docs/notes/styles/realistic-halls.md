@@ -15,7 +15,7 @@
   `C(..).As(HallSurface.Metal)`; a shade is `c.Dim(0.8f)`, **never `c * 0.8f`**, which changes the alpha too (0.7 reads as concrete).
   Without a number the shader goes by which way the face looks and its colour: a room's own furniture does (`TerminalRoom`).
   - **Never on a mesh drawn with the figures' or vehicles' material** (`body/avatar` reads `1 - alpha` as an effect): a terminal's and a jet
-    bridge's outside, the model viewer. `HallSurfaces.Bare` takes it off there. `HallSurfaceTests` walks a whole terminal for both rules.
+    bridge's outside, the model viewer. `HallSurfaces.Bare` takes it off there. `--terminalcheck` walks a whole terminal's faces for both rules.
   - **The building's own floor** is `FloorLand` before security and `FloorAir` behind it: colour and kind (terrazzo, granite, carpet) come from
     `HallFloor.Of(ICAO)`, from photos, as two uniforms of the section's material. PS1 and Cartoon keep the vertex colour.
   - `Wall` gets its panels, gaps and skirting in the shader, by the height over `floor_base`: a hall's own walls only, not furniture.

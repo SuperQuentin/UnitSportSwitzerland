@@ -49,6 +49,7 @@ public partial class TerminalWalkCheck : Node3D
         AddChild(_building);
         if (CmdArgs.Value("--terminalshots", notFlag: true) is { } dir) { Shots(dir); return; }
         if (CmdArgs.Has("--terminalperf")) { Shots(""); Measure(); return; }
+        Surfaces(shape, shell);
         _walker = new CharacterBody3D { Name = "Walker", FloorSnapLength = 0.35f, FloorMaxAngle = Mathf.DegToRad(50) };
         _walker.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.75f }, Position = new Vector3(0, 0.9f, 0) });
         AddChild(_walker);
@@ -57,6 +58,45 @@ public partial class TerminalWalkCheck : Node3D
     }
 
     private Vector3 At(int level, Vector2 p, float up = 0) => _building.Position + new Vector3(p.X, _plan.Levels[level].Y + up, p.Y);
+
+    /// <summary>
+    /// What every face says it is made of (#3467): inside one of <see cref="Interiors.HallSurface"/>, nothing, or light and glass; outside nothing,
+    /// where the figures' material would read it as a finish. A shade made with <c>Color * float</c> is what this finds.
+    /// </summary>
+    private void Surfaces(TerminalShape shape, Interiors.InteriorMeshBuilder.TerminalShellMesh shell)
+    {
+        var seen = new HashSet<Interiors.HallSurface>();
+        var stray = new Dictionary<string, int>();
+        void Count(string what, float alpha) { string k = FormattableString.Invariant($"{what} alpha {alpha:F3}"); stray[k] = stray.GetValueOrDefault(k) + 1; }
+        void Inside(string what, IEnumerable<Color> colours)
+        {
+            foreach (var c in colours)
+            {
+                if (c.A < 0.5f) continue;
+                var s = Interiors.HallSurfaces.Of(c);
+                if (s == Interiors.HallSurface.None && c.A != 1) Count(what, c.A);
+                seen.Add(s);
+            }
+        }
+        void Outside(string what, IEnumerable<Color> colours) { foreach (var c in colours) if (c.A != 1) Count(what, c.A); }
+        foreach (var tile in shape.Tiles)
+        {
+            var mesh = Interiors.InteriorMeshBuilder.TerminalSection(shape, tile);
+            Inside("section", mesh.Inside.Colors);
+            foreach (var step in mesh.Steps) Inside("steps", step.Mesh.Colors);
+        }
+        var (cabin, _, leaf) = Interiors.InteriorMeshBuilder.TerminalLift(2.4f, 2.4f);
+        Inside("lift", cabin.Colors.Concat(leaf.Colors));
+        Outside("shell", shell.Outside.Colors);
+        foreach (var part in new[] { Interiors.InteriorMeshBuilder.BridgeTunnel(0, 2, 12), Interiors.InteriorMeshBuilder.BridgeRoom(), Interiors.InteriorMeshBuilder.BridgeCab(), Interiors.InteriorMeshBuilder.BridgeShutter(), Interiors.InteriorMeshBuilder.BridgeFlap() })
+        {
+            Outside("bridge outside", part.Outside.Colors);
+            Inside("bridge inside", part.Inside.Colors);
+        }
+        foreach (var (k, n) in stray) GD.Print($"[terminal] {k}: {n} corners say no surface");
+        if (stray.Count > 0) _failures++;
+        GD.Print($"[terminal] surfaces: {string.Join(", ", seen.Order())}{(stray.Count == 0 ? "" : " (FAILED)")}");
+    }
 
     private void Ways()
     {
