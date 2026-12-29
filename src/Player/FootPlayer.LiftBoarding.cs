@@ -355,4 +355,41 @@ public partial class FootPlayer
         HumanMeshBuilder.PoseChairlift(_liftSeat!, reach);
         if (_liftSkis != null) _liftSkis.Position = HumanMeshBuilder.ChairliftSoles(reach);
     }
+
+    /// <summary>
+    /// The rider of a drag lift, on every peer: the bar behind the thighs, the near hand closed round its stem. On skis or a board the feet stay on
+    /// the snow; on foot it walks, its steps told by the way made.
+    /// </summary>
+    private void DrawDragRider(RopewayLine line)
+    {
+        double time = RopewayService.TimeOf(line);
+        float lean = LiftBoarding.Lean(line, LiftLoading.Of(line), LiftCarrier, time), stem = -LiftBoarding.Across(line, LiftSeat);
+        bool holds = lean > 0.98f, snow = SnowRide.Is(RideKindId), board = RideKindId == (int)RideKind.Snowboard;
+        bool head = !(IsMultiplayerAuthority() && !_thirdPerson && !Npc);
+        var want = (snow, holds, head, OutfitBits, AppearanceBits, (string?)FursuitCode, HumanMeshBuilder.FigureDetail);
+        if (!LiftSeated || _liftSeatFor != want)
+        {
+            if (!LiftSeated)
+            {
+                _liftSeat = new SkinnedFigure { Name = "LiftSeat", MaterialOverride = HumanMeshBuilder.FigureMaterial() };
+                AddChild(_liftSeat);
+                _liftSkis = null;
+            }
+            _liftSeat!.Show(new FigureLook(FigurePalette(RiderIndex()), Hat: head ? Hat : Headwear.None, Head: head, Grip: holds ? HumanMeshBuilder.DragGrip(stem) : GripId.None));
+            if (snow && _liftSkis == null)
+            {
+                _liftSkis = LiftBoardingMeshes.Skis(board);
+                _liftSeat.AddChild(_liftSkis);
+            }
+            _liftSeatFor = want;
+        }
+        // the snow's rise under the feet
+        var ahead = -GlobalBasis.Z * 0.6f;
+        float slope = Terrain != null && Terrain.TryGetHeight(GlobalPosition + ahead, out float over) && Terrain.TryGetHeight(GlobalPosition - ahead, out float under)
+            ? Mathf.Clamp((over - under) / 1.2f, -0.7f, 0.7f) : 0;
+        float moving = RopewayMotion.Speed(line, LiftCarrier, time) * RopewayService.RateOf(line);
+        float walked = Mathf.PosMod(RopewayMotion.Loop(line, LiftCarrier, time) / HumanMeshBuilder.DragStride, 1);
+        HumanMeshBuilder.PoseDragLift(_liftSeat!, board ? DragStance.Board : snow ? DragStance.Skis : DragStance.Walk, stem, lean, walked, moving, slope);
+        if (_liftSkis != null) LiftBoardingMeshes.PlaceOnSnow(_liftSkis, board, slope);
+    }
 }

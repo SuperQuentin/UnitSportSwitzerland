@@ -200,12 +200,20 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
         return p;
     }
 
-    /// <summary>A place of one of the line's stations on the ground, facing as it says; null before the ground there is loaded.</summary>
+    /// <summary>What a built station's ground lies over its plan's floor (<see cref="LiftStationParts"/>), m.</summary>
+    private const float Laid = 0.03f;
+
+    /// <summary>
+    /// A place of one of the line's stations, facing as it says: on the plan's floor at a chairlift, on the snow at a drag lift. Null before the
+    /// ground there is loaded.
+    /// </summary>
     private Transform3D? On(RopewayLine line, bool top, in LiftSpot spot, WorldOrigin origin)
     {
-        var (e, n, _, de, dn) = LiftStationPlan.Of(line, top).InWorld(spot);
+        var plan = LiftStationPlan.Of(line, top);
+        var (e, n, _, de, dn) = plan.InWorld(spot);
         var at = origin.ToWorld(e, n, 0);
         if (!_ground.TryGetHeight(at, out float g)) return null;
+        if (plan.Graded) g = plan.Frame(origin, _ground).Origin.Y + plan.Floor + Laid;
         return new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(-de, dn)), at with { Y = g });
     }
 

@@ -181,6 +181,20 @@ public static class LiftBoardingMeshes
         }),
     };
 
+    /// <summary>The same under the feet of who stands on the snow, <paramref name="slope"/> its rise ahead.</summary>
+    public static Node3D SkisOnSnow(bool board, float slope)
+    {
+        var skis = Skis(board);
+        PlaceOnSnow(skis, board, slope);
+        return skis;
+    }
+
+    public static void PlaceOnSnow(Node3D skis, bool board, float slope)
+    {
+        var turn = new Basis(Vector3.Right, Mathf.Atan(slope));
+        skis.Transform = new Transform3D(board ? turn * new Basis(Vector3.Up, Mathf.Pi / 2) : turn, turn.Y * 0.012f);
+    }
+
     [Showcase("World", "Ropeways")]
     private static IEnumerable<(string Name, Func<Node3D> Make)> Showcase()
     {

@@ -103,6 +103,13 @@
     reached. A remote copy is moved there after interpolation (`PlaceRemoteOnLift`).
   - **Seated**: on a chair `UpdateLiftSeat` draws a seated `SkinnedFigure`, skis on its feet when on skis, at
     its own seat on the bench (`LiftSeat`), and hides the walking figure. In a cabin the figure is hidden.
+  - **The own rider moves every drawn frame** (`PlaceOwnOnLift`), as the carriers do: by the physics step alone it trailed its seat by up to a tick.
+  - **Hands**: a seated or pulled rider (`LiftSeated`) draws and uses no held item; it is back as soon as the rider is off, whatever took them off.
+- **A drag lift's rider** (`DrawDragRider`, `HumanMeshBuilder.DragLift.cs`): a figure of its own too, the bar behind the thighs (0.72 m), the near
+  hand closed round the stem, which leans 30 degrees forward under the pull. On skis or a board the knees are bent and the feet stay on the snow, turned to
+  its slope; on foot it walks, its steps told by the way made. The arm is solved to the stem (`StemArm`); the two riders of a T-bar hold it at
+  two heights (`HandGrip.StemLow`, `StemHigh`), or their fists would meet. `--gripcheck "drag lift"` measures both.
+  - `DragLiftMeshes`: a stiff piece (T, a bar to one side for one, a tow's handle) and a rope to the cable, posed by `RopewayLayer.PoseDrag`.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
   - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`

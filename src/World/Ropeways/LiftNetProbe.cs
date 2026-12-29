@@ -292,6 +292,7 @@ public partial class LiftNetProbe : Core.ChatProbe
             await Until(() => { Look(1.6f, 2.2f, 0.5f, true); return LiftBoarding.Bar(line, at, player.LiftCarrier, Now()) >= 1; }, 30);
             await Seconds(0.3);
         }
+        else await Seconds(2);
         Look(1.6f, 2.2f, 0.5f, true);
         await Picture("6_riding_front");
         Look(3.2f, 0.3f, 0.1f, true);
@@ -302,7 +303,7 @@ public partial class LiftNetProbe : Core.ChatProbe
         await Picture("9_top");
         Expect(await Until(() => { Look(5, 4, 1.5f, true); return player.LiftLeaving; }, 20), "stood up at the unloading line");
         await Seconds(0.7);
-        Look(5, 4, 1.5f, true);
+        Look(2.5f, 3, 0.8f, true);
         await Picture("10_leaving");
         Expect(await Until(() => player.Carrier == null, 20), "let go at the end of the way off");
         await Seconds(1);

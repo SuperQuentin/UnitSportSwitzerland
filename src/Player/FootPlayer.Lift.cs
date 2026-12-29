@@ -164,7 +164,7 @@ public partial class FootPlayer
         return (pose.At, pose.Aboard);
     }
 
-    /// <summary>Drawn sitting on a chair now.</summary>
+    /// <summary>Drawn as a chair's or a drag lift's rider now, the hands on the bar.</summary>
     public bool LiftSeated => _liftSeat != null && IsInstanceValid(_liftSeat);
 
     /// <summary>
@@ -176,7 +176,8 @@ public partial class FootPlayer
         bool aboard = _lift != null && LiftLine != 0 && Origin is { } origin && LiftPose(_lift, LiftCarrier, origin).Aboard;
         bool chair = aboard && _lift!.Kind == RopewayKind.Chair;
         bool cabin = aboard && _lift!.Kind is RopewayKind.Gondola or RopewayKind.CableCar;
-        if (!chair && _liftSeat != null)
+        bool drag = aboard && LiftBoarding.IsDrag(_lift!);
+        if (!chair && !drag && _liftSeat != null)
         {
             if (IsInstanceValid(_liftSeat)) _liftSeat.QueueFree();
             _liftSeat = null;
@@ -186,7 +187,8 @@ public partial class FootPlayer
             float bar = LiftBoarding.Bar(_lift!, LiftLoading.Of(_lift!), LiftCarrier, RopewayService.TimeOf(_lift!));
             DrawLiftSeat(bar);
         }
-        bool hide = chair || cabin;
+        if (drag) DrawDragRider(_lift!);
+        bool hide = chair || cabin || drag;
         if (_visual != null)
         {
             if (hide && _visual.Visible) { _visual.Visible = false; _liftHidWalker = true; }

@@ -148,8 +148,8 @@ public static class LiftBoarding
     /// </summary>
     public static double TakesAt(RopewayLine line, float along) => Math.Max(0, along - (line.Kind == RopewayKind.Chair ? 0.25 : Ahead(line)));
 
-    /// <summary>How far a rider's body is ahead of the carrier's middle, m: a bar pushes from behind.</summary>
-    public static float Ahead(RopewayLine line) => line.Kind == RopewayKind.Chair ? 0f : 0.2f;
+    /// <summary>How far a rider's body is ahead of the carrier's middle, m: a bar pushes from behind, a tow's handle is beside the hip.</summary>
+    public static float Ahead(RopewayLine line) => line.Kind switch { RopewayKind.Chair => 0f, RopewayKind.RopeTow => 0.04f, _ => 0.2f };
 
     /// <summary>Whether a carrier has come to somebody standing <paramref name="along"/>, and has not gone past.</summary>
     public static bool Takes(RopewayLine line, int carrier, float along, double time)
@@ -213,6 +213,18 @@ public static class LiftBoarding
         double phase = Phase(line, carrier, time);
         double down = phase - p.TimeAt(TakesAt(line, at.Load)) - BarAfter, up = p.TimeAt(at.Unload) - BarBefore - phase;
         double x = Math.Clamp(Math.Min(down, up) / BarTakes, 0, 1);
+        return (float)(x * x * (3 - 2 * x));
+    }
+
+    /// <summary>
+    /// How far a drag lift's stem has come over into its rider's hand, 0 to 1: up from where it hung as the pull starts, let go just before
+    /// the end.
+    /// </summary>
+    public static float Lean(RopewayLine line, LiftLoading at, int carrier, double time)
+    {
+        var p = line.Profile;
+        double phase = Phase(line, carrier, time);
+        double x = Math.Clamp(Math.Min((phase - p.TimeAt(TakesAt(line, at.Load))) / 0.9, (p.TimeAt(at.Unload) - phase) / 0.4), 0, 1);
         return (float)(x * x * (3 - 2 * x));
     }
 
