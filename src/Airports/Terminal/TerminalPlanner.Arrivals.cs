@@ -98,9 +98,9 @@ public static partial class TerminalPlanner
             foreach (var (zone, above, downs, to) in _corridors)
             {
                 int made = 0;
-                // not where a gate's door is wanted, unless there is no other place: moved along the wall its bridge may not reach it
+                // not where a gate's door is wanted, nor their landing there, unless there is no other place: moved along the wall its bridge may not reach it
                 var doors = DoorsWanted(above);
-                List<List<int>> Keep() => [.. doors.Select(d => Grid(above).Hold(new Rect(-3, -4.5f, 3, -0.3f), d))];
+                List<List<int>> Keep() => [.. doors.Select(d => Grid(above).Hold(new Rect(-3 - Landing, -4.5f, 3 + Landing, -0.3f), d))];
                 foreach (var near in downs)
                 {
                     var away = near - to;
@@ -139,6 +139,8 @@ public static partial class TerminalPlanner
             return o;
         }
 
+        /// <summary>How far an escalator's landing reaches into the floor kept before a gate's door, metres.</summary>
+        private const float Landing = 3.5f;
         private static readonly LinkKind[] DownOnly = [LinkKind.EscalatorDown, LinkKind.Stairs];
 
         /// <summary>Whether the border for who lands has room under the lounge, before the belts' hall that begins at <paramref name="belts"/>; where its booths are.</summary>
