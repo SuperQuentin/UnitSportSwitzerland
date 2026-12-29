@@ -173,7 +173,10 @@ public static class LeafRoadBlend
     private static RoadTile Shifted(RoadTile tile, EnuFrame? from, EnuFrame to)
     {
         var copy = LeafRoads.Copy(tile);
-        LeafRecords.Map(copy, new Move(from, to));
+        var move = new Move(from, to);
+        LeafRecords.Map(copy, move);
+        // the sidewalk ends' plan made once per tile, moved with it, not made again for each copy (#3355)
+        if (copy.Segments.Exists(SidewalkEnds.Walks)) SidewalkEnds.Adopt(copy, SidewalkEnds.Of(tile), move.Point);
         return copy;
     }
 

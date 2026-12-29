@@ -148,4 +148,26 @@ public class SidewalkEndRampTests
         var face = Mesh(tile).Where(p => Math.Abs(p.X - 20f) < 0.01f && p.Z > 103.01f).ToList();
         Assert.True(face.Min(p => p.Y) <= Road - 2f, $"the face stops at {face.Min(p => p.Y)}");
     }
+
+    [Fact]
+    public void A_copys_plan_is_the_tiles_moved_with_it()
+    {
+        // the leaf blend's neighbour copies (#3355): turned a quarter, lifted 3 m and shifted, the plan follows
+        var tile = Tile(Street(0, 20));
+        var copy = Tile(Street(0, 20));
+        static (float, float, float) Move(float x, float y, float z) => (300f - z, y + 3f, x + 50f);
+        SidewalkEnds.Adopt(copy, SidewalkEnds.Of(tile), Move);
+        var a = SidewalkEnds.Of(tile).At(0, right: true, atStart: false)!.Value;
+        var b = SidewalkEnds.Of(copy).At(0, right: true, atStart: false)!.Value;
+        Assert.Equal(a.Kind, b.Kind);
+        Assert.Equal(a.Length, b.Length);
+        var (x, y, z) = Move(a.X, a.Y, a.Z);
+        Assert.Equal((x, y, z), (b.X, b.Y, b.Z));
+        Assert.Equal(-a.OutZ, b.OutX, 4);
+        Assert.Equal(a.OutX, b.OutZ, 4);
+        float back = SidewalkEnds.Of(tile).LiftAt(19.5f, 104f, Kerb);
+        Assert.InRange(back, 0.01f, Kerb - 0.01f);   // on the ramp
+        var (mx, _, mz) = Move(19.5f, Road, 104f);
+        Assert.Equal(back, SidewalkEnds.Of(copy).LiftAt(mx, mz, Kerb), 4);
+    }
 }

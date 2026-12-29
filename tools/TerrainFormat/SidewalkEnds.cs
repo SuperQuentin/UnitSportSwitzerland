@@ -116,6 +116,14 @@ public static class SidewalkEnds
     /// <summary>The tile's plan, made once (by whichever reader asks first) and kept with the tile.</summary>
     public static Plan Of(RoadTile tile) => Plans.GetValue(tile, t => new Plan(t));
 
+    /// <summary>
+    /// Gives <paramref name="copy"/> (a moved copy of a tile) the plan of the tile it was copied from, moved by
+    /// <paramref name="point"/> as its points were: the leaf blend merges eight neighbours' copies per leaf, and making
+    /// each copy's plan again cost more than the rest of the ends (#3355).
+    /// </summary>
+    public static void Adopt(RoadTile copy, Plan plan, Func<float, float, float, (float X, float Y, float Z)> point) =>
+        Plans.AddOrUpdate(copy, plan.Moved(point));
+
     /// <summary>Every open end of a tile's raised sides and what it does.</summary>
     public sealed class Plan
     {
@@ -195,6 +203,36 @@ public static class SidewalkEnds
                     if (ends[b].Kind == EndKind.Ramp) ends[b] = ends[b] with { Kind = EndKind.Face };
                 }
             _ends = ends.ToArray();
+            Lay();
+        }
+
+        private Plan(End[] ends)
+        {
+            _ends = ends;
+            Lay();
+        }
+
+        /// <summary>This plan moved by <paramref name="point"/> (a rigid move: its directions follow two points each).</summary>
+        internal Plan Moved(Func<float, float, float, (float X, float Y, float Z)> point)
+        {
+            var moved = new End[_ends.Length];
+            for (int e = 0; e < moved.Length; e++)
+            {
+                var end = _ends[e];
+                var p = point(end.X, end.Y, end.Z);
+                var o = point(end.X + end.OutX, end.Y, end.Z + end.OutZ);
+                var a = point(end.X + end.AcrossX, end.Y, end.Z + end.AcrossZ);
+                float ox = o.X - p.X, oz = o.Z - p.Z, ol = MathF.Sqrt(ox * ox + oz * oz);
+                float ax = a.X - p.X, az = a.Z - p.Z, al = MathF.Sqrt(ax * ax + az * az);
+                float foot = float.IsNaN(end.Foot) ? float.NaN : end.Foot + (p.Y - end.Y);
+                moved[e] = end with { X = p.X, Y = p.Y, Z = p.Z, OutX = ox / ol, OutZ = oz / ol, AcrossX = ax / al, AcrossZ = az / al, Foot = foot };
+            }
+            return new Plan(moved);
+        }
+
+        /// <summary>The ends by side, and the ramps by the cells their footprints touch.</summary>
+        private void Lay()
+        {
             for (int e = 0; e < _ends.Length; e++)
             {
                 var end = _ends[e];
