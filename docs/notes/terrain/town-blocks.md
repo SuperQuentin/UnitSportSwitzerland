@@ -40,6 +40,7 @@
 - **Homes under a minor record (#3305):** 802 plain solids of 7 m or more hold dwellings in the register. Anywhere outside a town, an
   annex, works or garage of 7 m+ with a **residential door** (class 11xx) on its **own footprint** reads as `Other`
   (`ReadsHome`, `HomeDoors`). A door beside it, within the 1.5 m of the blocks' rule, does not count: as often the neighbour's.
+  A works of more than 600 m² a door stays a works (`HomeWorksM2`: a caretaker's door on a 7,356 m² hall).
   Barns stay, and the village "garages" read as barns with them; so do annexes with only their own street door.
   Only the game's pass runs it, not the leaf build: step 2 of #3305 writes the dwelling count into the building record, which then
   decides instead of the door. A stored interior plan notices the changed kind by itself (`InteriorLayout.FactsOf`).

@@ -170,9 +170,13 @@ public class TownBlocksTests
         Assert.Equal(BuildingKind.Annex, Read(BuildingKind.Annex, 9f, Door(901, 100, 1110, z: 99.2f)));
         // barns stay barns: a farmhouse's door is often on one, and a tall "garage" outside a town is one
         Assert.Equal(BuildingKind.Agricultural, Read(BuildingKind.Agricultural, 9f, Door(901, 100, 1110)));
-        Assert.False(TownBlockRule.ReadsHome(BuildingKind.House, 9f, 1));
-        Assert.True(TownBlockRule.ReadsHome(BuildingKind.Garage, 9f, 1));
-        Assert.False(TownBlockRule.ReadsHome(BuildingKind.Garage, 9f, 0));
+        Assert.False(TownBlockRule.ReadsHome(BuildingKind.House, 9f, 120f, 1));
+        Assert.True(TownBlockRule.ReadsHome(BuildingKind.Garage, 9f, 120f, 1));
+        Assert.False(TownBlockRule.ReadsHome(BuildingKind.Garage, 9f, 120f, 0));
+        // a works hall with a caretaker's door stays a works; an annex as big, a block of 18 flats among them, is a home
+        Assert.False(TownBlockRule.ReadsHome(BuildingKind.Industrial, 18f, 7356f, 1));
+        Assert.True(TownBlockRule.ReadsHome(BuildingKind.Industrial, 12f, 1000f, 2));
+        Assert.True(TownBlockRule.ReadsHome(BuildingKind.Annex, 16f, 1104f, 1));
     }
 
     [Fact]

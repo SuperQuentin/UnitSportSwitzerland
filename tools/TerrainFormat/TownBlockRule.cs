@@ -53,6 +53,12 @@ public static class TownBlockRule
     /// </summary>
     public const float EntranceReachM = 1.5f;
 
+    /// <summary>
+    /// The most footprint a works has for each residential door on it to be read as a home, m² (#3305). 25 of the region's works
+    /// have more, up to 7,356 m²; half of them hold two dwellings or fewer.
+    /// </summary>
+    public const float HomeWorksM2 = 600f;
+
     /// <summary>Whether a solid of this recorded kind and wall height, standing in this place, is read as a town block.</summary>
     public static bool Reads(BuildingKind kind, float wallM, SettlementClass place) => Minor(kind) && wallM >= MinWallM && Town(place);
 
@@ -65,10 +71,12 @@ public static class TownBlockRule
     /// <summary>
     /// Whether a solid of this recorded kind and wall height, with <paramref name="homes"/> residential doors on its footprint, is
     /// read as a home (#3305), wherever it stands. A barn is not: its farmhouse's door is often on it. Ask <see cref="ReadsBarn"/>
-    /// first, for a village's "garage" that is one.
+    /// first, for a village's "garage" that is one. A works hall of more than <see cref="HomeWorksM2"/> a door stays a works: the
+    /// door is a caretaker's or a house's built against it.
     /// </summary>
-    public static bool ReadsHome(BuildingKind kind, float wallM, int homes) =>
-        Minor(kind) && kind != BuildingKind.Agricultural && wallM >= MinWallM && homes > 0;
+    public static bool ReadsHome(BuildingKind kind, float wallM, float areaM2, int homes) =>
+        Minor(kind) && kind != BuildingKind.Agricultural && wallM >= MinWallM && homes > 0
+        && (kind != BuildingKind.Industrial || areaM2 <= HomeWorksM2 * homes);
 
     /// <summary>
     /// Whether a solid filed as a garage, standing outside a town, is read as a barn (#2531, S27). In villages the GWR record
@@ -121,7 +129,7 @@ public static class TownBlockRule
             var b = tile.Buildings[i];
             if (!Candidate(b)) continue;
             map ??= SettlementMap.For(tile, tile.Id);
-            var (x, z, _) = SettlementMap.Footprint(b);
+            var (x, z, area) = SettlementMap.Footprint(b);
             var place = map.At(x, z);
             float wall = b.MaxY - b.MinY;
             if (!Town(place) && wall >= MinWallM && others == null && entrances is { Count: > 0 })
@@ -132,7 +140,7 @@ public static class TownBlockRule
             }
             var kind = Reads(b.Kind, wall, place) || others != null && ReadsHouses(b.Kind, wall, others[i]) ? BuildingKind.Other
                 : barns && ReadsBarn(b.Kind, wall, place, b.YearBuilt) ? BuildingKind.Agricultural
-                : homes != null && ReadsHome(b.Kind, wall, homes[i]) ? BuildingKind.Other
+                : homes != null && ReadsHome(b.Kind, wall, area, homes[i]) ? BuildingKind.Other
                 : b.Kind;
             if (kind == b.Kind) continue;
             tile.Buildings[i] = new Building
