@@ -94,6 +94,18 @@ public static class AirfieldModels
     {
         b.Drum(Vector3.Zero, 0.6f, 0.55f, 0.55f, Concrete, 8);
         b.Drum(new(0, 0.6f, 0), height - 0.6f, 0.24f, 0.13f, Steel, 6, lid: false);
+        MastHead(b, height);
+    }
+
+    /// <summary>The same lamps on a post on a roof (#3366), from the building's foot.</summary>
+    public static void RoofFlood(PropBuilder b, float roof, float height)
+    {
+        b.Drum(new(0, roof - 0.4f, 0), height - roof + 0.4f, 0.16f, 0.11f, Steel, 6, lid: false);
+        MastHead(b, height);
+    }
+
+    private static void MastHead(PropBuilder b, float height)
+    {
         b.Box(new(0, height, 0), new(3.4f, 0.14f, 0.14f), Steel, floor: true);
         b.Box(new(0, height - 0.75f, 0), new(3.4f, 0.14f, 0.14f), Steel, floor: true);
         var at = b.Place;
@@ -380,6 +392,7 @@ public static class AirfieldModels
         yield return ("edge light", () => Shown(b => EdgeLight(b, 0.35f, Paint(0.3f, 0.45f, 1f, 1f))));
         yield return ("PAPI unit", () => Shown(PapiUnit));
         yield return ("floodlight mast", () => Shown(b => Mast(b, 22)));
+        yield return ("floodlights on a roof", () => Shown(b => RoofFlood(b, 0.4f, 5)));
         yield return ("windsock, light wind", () => Windsock(3, Material()));
         yield return ("windsock, strong wind", () => Windsock(8, Material()));
         TowerPlan whole = new(default, 0, 3.2, 0, 24, 5, -1, Provenance.Inferred), cab = new(default, 0, 0, 0, 0, 5.5, 0, Provenance.Mapped);

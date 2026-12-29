@@ -106,6 +106,34 @@ public partial class AirfieldStanding : Node3D
                 mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
                 mesh.SurfaceSetMaterial(0, of);
                 var node = Show(mesh, Transform3D.Identity, end);
+                return OnlyReal(node);
+            }
+
+            if (m.FloodPool is { } light)
+            {
+                _floodPool = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/real_apron_flood.gdshader") };
+                _floodPool.SetShaderParameter("lamp_colour", ApronFloods.Sodium);
+                _floodPool.SetShaderParameter("lamp", new Vector4(ApronFloods.Range, Mathf.Cos(Mathf.DegToRad(ApronFloods.Angle)), ApronFloods.Tilt, ApronFloods.Energy));
+                _floodPool.SetShaderParameter("real_lamps", _shares);
+                Real(light, _floodPool, 9000).Name = "FloodPools";
+                var lamps = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/airfield_light.gdshader") };
+                lamps.SetShaderParameter("size_m", 2.4f);
+                lamps.SetShaderParameter("size_px", 5f);
+                OnlyReal(Show(LightMesh(ApronFloods.Lamps(m.Floods), lamps), Transform3D.Identity, 0)).Name = "FloodLamps";
+                yield return true;
+                var steel = AirfieldModels.Material();
+                foreach (var f in m.Floods)
+                {
+                    if (f.Roof <= 0) continue;
+                    var b = new PropBuilder();
+                    AirfieldModels.RoofFlood(b, f.Roof, f.Height);
+                    OnlyReal(Show(ChunkNode.ToPropMesh(b.Data(), steel), f.At, 3500));
+                    yield return true;
+                }
+            }
+
+            MeshInstance3D OnlyReal(MeshInstance3D node)
+            {
                 node.Visible = StyleKit.Realistic;
                 _realOnly.Add(node);
                 return node;
@@ -115,20 +143,9 @@ public partial class AirfieldStanding : Node3D
         // ---- lights ----
         if (m.Lights is { } l)
         {
-            using var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = l.Vertices;
-            arrays[(int)Mesh.ArrayType.Normal] = l.Normals;
-            arrays[(int)Mesh.ArrayType.Color] = l.Colors;
-            arrays[(int)Mesh.ArrayType.TexUV] = l.Uvs;
-            arrays[(int)Mesh.ArrayType.TexUV2] = l.Uv2s;
-            arrays[(int)Mesh.ArrayType.Index] = l.Indices;
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             _lights = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/airfield_light.gdshader") };
             _lights.SetShaderParameter("bars_off", _barsOff);
-            mesh.SurfaceSetMaterial(0, _lights);
-            Show(mesh, Transform3D.Identity, 0).Name = "Lights";
+            Show(LightMesh(l, _lights), Transform3D.Identity, 0).Name = "Lights";
             yield return true;
         }
         if (m.Pools is { } p)
@@ -144,7 +161,8 @@ public partial class AirfieldStanding : Node3D
             var pool = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/street_light_pool.gdshader") };
             pool.SetShaderParameter("strength", 0.27f);
             mesh.SurfaceSetMaterial(0, pool);
-            Show(mesh, Transform3D.Identity, 6000).Name = "Pools";
+            (_pools = Show(mesh, Transform3D.Identity, 6000)).Name = "Pools";
+            _pools.Visible = !Realistic;
             yield return true;
         }
 
@@ -248,13 +266,32 @@ public partial class AirfieldStanding : Node3D
     public void Within(Vector3 eye)
     {
         if (_realOnly.Count > 0 && _realOnly[0].Visible != StyleKit.Realistic)   // the player chose another style
+        {
             foreach (var n in _realOnly) n.Visible = StyleKit.Realistic;
+            if (_pools != null) _pools.Visible = !Realistic;
+        }
         if (_panes.Count == 0) return;
         int now = CabAt(eye);
         if (now == _within) return;
         if (_within >= 0 && _within < _panes.Count) _panes[_within].Visible = true;
         if (now >= 0 && now < _panes.Count) _panes[now].Visible = false;
         _within = now;
+    }
+
+    private static ArrayMesh LightMesh(AirfieldMeshes.LightData l, Material of)
+    {
+        using var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = l.Vertices;
+        arrays[(int)Mesh.ArrayType.Normal] = l.Normals;
+        arrays[(int)Mesh.ArrayType.Color] = l.Colors;
+        arrays[(int)Mesh.ArrayType.TexUV] = l.Uvs;
+        arrays[(int)Mesh.ArrayType.TexUV2] = l.Uv2s;
+        arrays[(int)Mesh.ArrayType.Index] = l.Indices;
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        mesh.SurfaceSetMaterial(0, of);
+        return mesh;
     }
 
     private MeshInstance3D Show(ArrayMesh mesh, Transform3D at, float end)
@@ -300,6 +337,9 @@ public partial class AirfieldStanding : Node3D
     /// <summary>Hands the real lights to the masts nearest the eye; the rest of the aprons' light is on the ground alone.</summary>
     public void Flood(Vector3 eye, float night)
     {
+        bool real = Realistic && _floodPool != null;
+        RealFlood(eye, real ? night : 0);
+        if (real) night = 0;
         int found = 0;
         if (night > 0.02f && _made.Masts.Count > 0)
         {
@@ -330,5 +370,70 @@ public partial class AirfieldStanding : Node3D
             s.LightEnergy = 7f * night * Mathf.Clamp((RealFrom - _distance[i]) / (RealFrom - RealFull), 0, 1);
         }
         for (int i = found; i < _spots.Count; i++) _spots[i].Visible = false;
+    }
+
+    // ---- and in the realistic styles (#3366) ----
+
+    /// <summary>Real lights at most, as many as the Mobile renderer gives one mesh; how far off they shine; and their shadows, in Realistic+.</summary>
+    public const int RealFloods = 8;
+    private const float FloodFrom = 300, FloodShadow = 95;
+
+    /// <summary>Whether it is drawn in a realistic style, and was made for one.</summary>
+    private bool Realistic => _made.Surface != null && StyleKit.Realistic;
+
+    private readonly List<SpotLight3D> _floods = [];
+    private readonly Vector2[] _shares = Enumerable.Repeat(new Vector2(-1, 0), RealFloods).ToArray(), _were = Enumerable.Repeat(new Vector2(-1, 0), RealFloods).ToArray();
+    private readonly int[] _near = new int[RealFloods + 1];
+    private readonly float[] _off = new float[RealFloods + 1];
+    private MeshInstance3D? _pools;
+    private ShaderMaterial? _floodPool;
+
+    /// <summary>The nearest floodlights shine on aircraft and people too. A lamp comes in and goes out with the distance, none at once: the ground's own light makes up the rest.</summary>
+    private void RealFlood(Vector3 eye, float night)
+    {
+        int found = 0;
+        if (night > 0.02f)
+        {
+            var at = ToLocal(eye);
+            for (int i = 0; i < _made.Floods.Count; i++)
+            {
+                float d = _made.Floods[i].At.Origin.DistanceTo(at);
+                if (d > FloodFrom || (found == _near.Length && d >= _off[^1])) continue;
+                int k = Math.Min(found, _near.Length - 1);
+                for (; k > 0 && _off[k - 1] > d; k--) (_near[k], _off[k]) = (_near[k - 1], _off[k - 1]);
+                (_near[k], _off[k]) = (i, d);
+                if (found < _near.Length) found++;
+            }
+        }
+        // the one too many is where the last goes out
+        float end = found > RealFloods ? _off[RealFloods] : FloodFrom;
+        bool shadows = StyleKit.EffectsOn && GameSettings.Current.RealShadows != EffectLevel.Off, moved = false;
+        for (int i = 0; i < RealFloods; i++)
+        {
+            float share = i < found ? Mathf.Clamp((end - _off[i]) / (end * 0.3f), 0, 1) : 0;
+            _shares[i] = share > 0 ? new(_near[i], share) : new(-1, 0);
+            moved |= _shares[i].X != _were[i].X || Math.Abs(_shares[i].Y - _were[i].Y) > 0.004f;
+            if (i == _floods.Count)
+            {
+                if (share <= 0) continue;
+                var spot = new SpotLight3D
+                {
+                    SpotRange = ApronFloods.Range, SpotAngle = ApronFloods.Angle, SpotAttenuation = ApronFloods.Decay, SpotAngleAttenuation = 1, LightColor = ApronFloods.Sodium, LightSpecular = 0.5f,
+                    DistanceFadeEnabled = true, DistanceFadeBegin = 4000, DistanceFadeShadow = FloodShadow, ShadowBias = 0.06f, ShadowNormalBias = 1.5f, ShadowBlur = 2,
+                };
+                AddChild(spot);
+                _floods.Add(spot);
+            }
+            var s = _floods[i];
+            s.Visible = share > 0;
+            if (share <= 0) continue;
+            var f = _made.Floods[_near[i]];
+            s.Transform = f.At * new Transform3D(new Basis(Vector3.Right, -ApronFloods.Tilt), new Vector3(0, f.Height, 0) + ApronFloods.Out);
+            s.LightEnergy = ApronFloods.Energy * night * share;
+            if (s.ShadowEnabled != shadows) s.ShadowEnabled = shadows;
+        }
+        if (!moved) return;
+        _shares.CopyTo(_were, 0);
+        _floodPool?.SetShaderParameter("real_lamps", _shares);
     }
 }

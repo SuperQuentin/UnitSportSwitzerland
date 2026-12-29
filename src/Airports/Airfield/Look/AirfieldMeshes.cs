@@ -43,6 +43,9 @@ public sealed class AirfieldMeshes
     public int PaintTriangles { get; private set; }
     /// <summary>The realistic styles' concrete and the rubber on it (#3366); null when made for another style.</summary>
     public (List<ApronSheet.Data> Slabs, List<ApronSheet.Data> Wear)? Surface { get; private set; }
+    /// <summary>With <see cref="Surface"/>: the aprons' floodlights in the realistic styles, the masts first.</summary>
+    public List<ApronFlood> Floods { get; private set; } = [];
+    public ApronSheet.Data? FloodPool { get; private set; }
     /// <summary>The ground it lies on: outdated once some of it is no longer what it was (a terminal has laid its own).</summary>
     public LeafRead? Read { get; private set; }
 
@@ -57,7 +60,12 @@ public sealed class AirfieldMeshes
             m.AddPaint(ground);
             m.AddLights(ground);
             m.AddPools(ground);
-            if (surface) m.Surface = (ApronSheet.Slabs(site, ground), ApronSheet.Wear(site, ground));
+            if (surface)
+            {
+                m.Surface = (ApronSheet.Slabs(site, ground), ApronSheet.Wear(site, ground));
+                m.Floods = ApronFloods.Of(m, ground);
+                m.FloodPool = ApronFloods.Pool(m.Floods, ground);
+            }
         }
         m.Read = ground.Read;
         m.Missing = ground.Asked == 0 ? 0 : (double)ground.Missing / ground.Asked;

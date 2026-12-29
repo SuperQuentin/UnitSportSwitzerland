@@ -58,4 +58,21 @@ public class ApronSurfaceTests
         Assert.Equal(2, down.Count);
         Assert.All(down, w => Assert.Equal(800, w.Line[0].Y, 6));
     }
+
+    [Fact]
+    public void Every_airliner_stand_before_a_building_is_lit_by_a_mast_or_from_the_roof()
+    {
+        var s = Site();
+        // stand 1 looks along 20 degrees: a building 30 m before its nose; the others have open ground
+        var u = SitePoint.Dir(20);
+        var nose = new SitePoint(50, 60) + u * ApronMarkings.Aircraft(AircraftCode.C).Nose;
+        var wall = nose + u * 30;
+        s.Terminals.Add(new() { Id = "t", Height = 12, Outline = new() { Outer = Box(wall.X - 60, wall.Y, wall.X + 60, wall.Y + 40) } });
+        var roof = Assert.Single(ApronFloods.Roofs(s, []));
+        Assert.Equal(200, roof.Heading, 6);
+        Assert.InRange(roof.At.DistanceTo(nose), 30, 34);
+        Assert.True(SiteGeometry.Contains(s.Terminals[0].Outline, roof.At));
+        // a mast close by does
+        Assert.Empty(ApronFloods.Roofs(s, [new(nose + u * 5, 200, 22)]));
+    }
 }
