@@ -16,10 +16,10 @@ public static class LiftStationPlace
     /// </summary>
     public static Transform3D Frame(this LiftStationPlan plan, WorldOrigin origin, IWorldGround? ground = null)
     {
-        var here = plan.InWorld(new LiftSpot(0, 0, 0, 0, 1));
-        var there = plan.InWorld(new LiftSpot(0, 10, 0, 0, 1));
-        var at = origin.ToWorld(here.E, here.N, here.Alt);
-        var up = (origin.ToWorld(there.E, there.N, there.Alt) - at) with { Y = 0 };
+        var (e, n, alt, _, _) = plan.InWorld(new LiftSpot(0, 0, 0, 0, 1));
+        var (e1, n1, alt1, _, _) = plan.InWorld(new LiftSpot(0, 10, 0, 0, 1));
+        var at = origin.ToWorld(e, n, alt);
+        var up = (origin.ToWorld(e1, n1, alt1) - at) with { Y = 0 };
         up = up.LengthSquared() < 1e-6f ? Vector3.Forward : up.Normalized();
         if (!plan.Line.Cabin && plan.Line.Kind != RopewayKind.Chair && ground != null && ground.TryGetHeight(at, out float height))
             at.Y = height;
