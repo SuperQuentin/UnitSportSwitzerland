@@ -776,7 +776,11 @@ if [ ${#CHECKS[@]} -gt 0 ]; then
       [ ${#HEAVY[@]} -gt 0 ] && run_heavy
     fi
     if [ -n "$UNIT_PID" ]; then
-      kill -0 "$UNIT_PID" 2>/dev/null && echo "[test] waiting for the unit stage"
+      if kill -0 "$UNIT_PID" 2>/dev/null; then
+        # the unit tests go last (#3379): no slot is kept for them
+        [ "${locked:-0}" = 1 ] && { guard_unlock; locked=0; unset GUARD_LOCK_HELD; }
+        echo "[test] waiting for the unit stage, last in the queue at low priority: go on with other work, or, with none left, bash tools/unit.sh now \"<why>\""
+      fi
       wait "$UNIT_PID"; UNIT_PID=
       unit_rows
     fi
