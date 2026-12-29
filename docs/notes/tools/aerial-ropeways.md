@@ -40,6 +40,10 @@
     the map's walled buildings' ground is solid in the game and 25 % of `Offenes Gebaeude`'s. Not the one the game takes down for the station
     (`LiftLeaves`: it holds the cable's end, and is 34 m long at most or an open roof). A cable car with walls on its outer platform is boarded between
     its tracks or on one of them, a gondola's station on one side alone (`Side0`/`Side1`).
+  - **A cable car's station beside its end** (`Halls`, needs `--gwr <data.sqlite>`): a walled building where a platform would be, or in the cabins'
+    way, is the station and closes the end (51 ends: Ebenalp, Schilthorn, Diavolezza, Corvatsch). Not one the federal register or the map has as a
+    home, inn, garage, farm or church, nor one under 50 m² that the register does not call a lift's (Urdenbahn's sheds), nor one the game takes
+    down for an open end, also another lift's (Betten Talstation). Those stay neighbours.
   - **Queues** (`Queues`): the stage asks `LiftStationPlan` itself (compiled into the tool) for each of three places (`Turn0`/`Turn1`) and up
     to three lengths (`Long0`/`Long1`), over a 4 m grid of heights: the first with no wall, no other lift's carriers and no deck over 1.5 m; else
     the best of them. The same for a chairlift's exit. The survey has the deck's and the platform's height of every end.

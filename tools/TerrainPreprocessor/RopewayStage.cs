@@ -70,6 +70,8 @@ public static class RopewayStage
         public string Building = "";
         public double Off = double.NaN, Long, Wide;
         public bool Closed;
+        /// <summary>The station building beside the end that makes it closed (<see cref="Halls"/>), "" without one.</summary>
+        public string Beside = "";
         public double Ground = double.NaN, Fall = double.NaN;
         /// <summary>The cable on a mast out of the station, NaN without one, and the least a carrier then has under it on its way in, m.</summary>
         public double Mast = double.NaN, Clear = double.NaN;
@@ -95,7 +97,7 @@ public static class RopewayStage
         string? Arg(string name) => args.Contains(name) && args.ToList().IndexOf(name) + 1 is var i && i < args.Count ? args[i] : null;
         if (Arg("--ropeways") is not { } outFile || Arg("--osm") is not { } pbf || Arg("--tlm") is not { } tlm)
         {
-            Console.Error.WriteLine("--ropeways <ropeways.json.gz> requires --osm <switzerland.osm.pbf> --tlm <swisstlm3d.gpkg> [--survey file.csv] [--ground-cache file.tsv]");
+            Console.Error.WriteLine("--ropeways <ropeways.json.gz> requires --osm <switzerland.osm.pbf> --tlm <swisstlm3d.gpkg> [--gwr <data.sqlite>] [--survey file.csv] [--ground-cache file.tsv]");
             return 2;
         }
         var sw = Stopwatch.StartNew();
@@ -116,8 +118,10 @@ public static class RopewayStage
                 line.Ends[end].Other = lines.Where(o => o != line).SelectMany(o => new[] { o.End(0), o.End(1) }).Min(o => Flat(o, at));
             }
         Console.WriteLine($"ropeways: {lines.Count} lifts, their stations' buildings read ({sw.Elapsed.TotalSeconds:F0} s)");
+        var gone = Halls(conn, Arg("--gwr"), lines);
+        if (Arg("--gwr") == null) Console.WriteLine("ropeways: no --gwr, so a cable car's station beside its end is not told from a neighbour's house: left open");
         Ground(lines, Arg("--ground-cache"));
-        Around(conn, lines);
+        Around(conn, lines, gone);
         Islands(conn, lines);
         Sides(lines);
         Queues(lines, Arg("--ground-cache"));
@@ -319,6 +323,131 @@ public static class RopewayStage
     }
 
     private const double ChairHall = 14;
+    /// <summary>The game's own <c>LiftLeaves.Longest</c>: a building over an open end is taken down when it is no longer than this, m.</summary>
+    private const double Taken = 34;
+
+    /// <summary>A building smaller than this is a lift's station only when the register says so, m².</summary>
+    private const double Shed = 50;
+
+    /// <summary>What a lift's building is called in the register or on the map.</summary>
+    private static readonly System.Text.RegularExpressions.Regex Lifts = new(
+        @"seilb|seilh|station|bahn|funivi|filovi|telef[eé]r|t[eé]l[eé]ph|t[eé]l[eé]cab|gondel|stazione|cabina", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// A cable car's end with a walled building where its platform would be, or in its cabins' way, is in a closed station (#3383): that
+    /// building is the station, which the cable ends before or beside. Not one that is plainly something else (the federal register's
+    /// homes, hotels and restaurants, garages, farms, churches; the map's inns), unless it is called a lift's, and not one the game takes down
+    /// for an open end, this one's or another lift's. A closed end takes nothing down, so this goes on until nothing changes.
+    /// </summary>
+    /// <param name="gwr">The register; without it only what is taken down is worked out.</param>
+    /// <returns>The buildings the game takes down, by <see cref="Part"/>.</returns>
+    private static HashSet<string> Halls(SqliteConnection conn, string? gwr, List<Line> lines)
+    {
+        var cars = lines.Where(l => TypeOf(l) == "cable_car").ToList();
+        var walls = new Dictionary<string, (GeoPackageReader.Ring Ring, string Kind, string Name, string Use)>();
+        var near = new Dictionary<(Line, int), List<string>>();
+        foreach (var line in lines)
+            for (int end = 0; end < 2; end++)
+            {
+                var at = line.End(end);
+                bool car = TypeOf(line) == "cable_car";
+                double reach = car ? 20 : 1;   // of the others only what stands over their end counts
+                var list = near[(line, end)] = [];
+                using var cmd = GeoPackageReader.BboxQuery(conn, "tlm_bauten_gebaeude_footprint", "geom", ["objektart", "uuid", "name", "nutzung"], at.E - reach, at.N - reach, at.E + reach, at.N + reach);
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                {
+                    if (r.GetString(0) is "Offenes Gebaeude" or "Flugdach") continue;
+                    int part = 0;
+                    foreach (var ring in GeoPackageReader.ParsePolygons((byte[])r[4]))
+                    {
+                        string key = Part(r[1] as string, part++);
+                        walls[key] = (ring, r.GetString(0), r[2] as string ?? "", r[3] as string ?? "");
+                        list.Add(key);
+                    }
+                }
+            }
+
+        // the register's entries in them
+        var cells = new HashSet<(int, int)>();
+        foreach (var line in cars)
+            for (int end = 0; end < 2; end++)
+                for (int i = -1; i <= 1; i++)
+                    for (int k = -1; k <= 1; k++) cells.Add(((int)(line.End(end).E / 200) + i, (int)(line.End(end).N / 200) + k));
+        var entries = new List<(double E, double N, int Class, string Name)>();
+        if (gwr != null)
+        {
+            using var db = new SqliteConnection($"Data Source={gwr};Mode=ReadOnly");
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "select GKODE, GKODN, GKLAS, GBEZ from building where GKODE is not null and GKODN is not null";
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                double e = r.GetDouble(0), n = r.GetDouble(1);
+                if (cells.Contains(((int)(e / 200), (int)(n / 200)))) entries.Add((e, n, r.IsDBNull(2) ? 0 : r.GetInt32(2), r[3] as string ?? ""));
+            }
+        }
+        var other = walls.ToDictionary(w => w.Key, w =>
+        {
+            var inside = entries.Where(e => Off(w.Value.Ring, e.E, e.N) <= 0).ToList();
+            if (inside.Any(e => Lifts.IsMatch(e.Name) || e.Class == 1241)) return false;
+            // a shed nobody says anything of proves no hall (Urdenbahn's top: two of them on an open frame)
+            double area = 0;
+            for (int i = 0, k = w.Value.Ring.Count - 1; i < w.Value.Ring.Count; k = i++)
+                area += (w.Value.Ring.Xyz[k * 3] - w.Value.Ring.Xyz[0]) * (w.Value.Ring.Xyz[i * 3 + 1] - w.Value.Ring.Xyz[1]) - (w.Value.Ring.Xyz[i * 3] - w.Value.Ring.Xyz[0]) * (w.Value.Ring.Xyz[k * 3 + 1] - w.Value.Ring.Xyz[1]);
+            if (Math.Abs(area) / 2 < Shed) return true;
+            // 1110-1130 homes, 1211-1212 hotels and inns, 1242 garages, 1271-1273 and 1276-1278 farms, churches, monuments
+            return w.Value.Kind is not ("Gebaeude" or "Hochhaus" or "Im Bau") || w.Value.Use != "" || inside.Any(e => e.Class is >= 1110 and <= 1130 or 1211 or 1212 or 1242 or >= 1271 and <= 1273 or >= 1276 and <= 1278);
+        });
+
+        int closed = 0;
+        var gone = new HashSet<string>();
+        for (bool changed = true; changed;)
+        {
+            changed = false;
+            gone.Clear();
+            foreach (var line in lines)
+                for (int end = 0; end < 2; end++)
+                {
+                    if (line.Ends[end].Closed) continue;
+                    var at = line.End(end);
+                    foreach (string key in near[(line, end)])
+                    {
+                        var ring = walls[key].Ring;
+                        if (Off(ring, at.E, at.N) > 0) continue;
+                        double e0 = double.MaxValue, e1 = double.MinValue, n0 = double.MaxValue, n1 = double.MinValue;
+                        for (int i = 0; i < ring.Count; i++)
+                            (e0, e1, n0, n1) = (Math.Min(e0, ring.Xyz[i * 3]), Math.Max(e1, ring.Xyz[i * 3]), Math.Min(n0, ring.Xyz[i * 3 + 1]), Math.Max(n1, ring.Xyz[i * 3 + 1]));
+                        if (Roof(line.Ends[end]) == true || Dist(e0, n0, e1, n1) <= Taken) gone.Add(key);
+                    }
+                }
+            if (gwr == null) break;
+            foreach (var line in cars)
+                for (int end = 0; end < 2; end++)
+                {
+                    var station = line.Ends[end];
+                    if (station.Closed) continue;
+                    foreach (string key in near[(line, end)])
+                    {
+                        if (gone.Contains(key) || other[key]) continue;
+                        var ring = walls[key].Ring;
+                        List<(double, double)[]> seen = [[.. Enumerable.Range(0, ring.Count).Select(i => Seen(line, end, ring.Xyz[i * 3], ring.Xyz[i * 3 + 1]))]];
+                        double half = 2.2, side = Math.Max(line.Gap, 8);
+                        if (!Laid(line, true).Skip(1).Append((-side - half, -half, half, half)).Any(b => Share(seen, b.Item1, b.Item2, b.Item3, b.Item4) > Slight)) continue;
+                        string name = entries.Where(e => Off(ring, e.E, e.N) <= 0 && e.Name != "").Select(e => e.Name).FirstOrDefault() ?? "";
+                        (station.Closed, station.Beside, changed) = (true, name == "" ? "a walled building" : name, true);
+                        closed++;
+                        break;
+                    }
+                }
+        }
+        Console.WriteLine($"ropeways: {closed} cable car ends closed for the station building beside them");
+        return gone;
+    }
+
+    /// <summary>One ring of a footprint, by its feature.</summary>
+    private static string Part(string? uuid, int part) => $"{uuid}/{part}";
 
     /// <summary>Whether a ring goes round all the carriers' room at an end: as wide as they are, 11 m along the line.</summary>
     private static bool Holds(Line line, int end, GeoPackageReader.Ring ring)
@@ -695,26 +824,25 @@ public static class RopewayStage
     /// What stands round every open station: the walled buildings that stay in the game (open ones are roofs on posts, hardly any of them
     /// solid there), so not the one the game takes down for the station (<c>LiftLeaves</c>), and the ways of other lifts' carriers.
     /// </summary>
-    private static void Around(SqliteConnection conn, List<Line> lines)
+    private static void Around(SqliteConnection conn, List<Line> lines, HashSet<string> gone)
     {
-        const double reach = 35, taken = 34;   // the game's own LiftLeaves.Longest
+        const double reach = 35;
         foreach (var line in lines)
             for (int end = 0; end < 2; end++)
             {
                 var station = line.Ends[end];
                 if (station.Closed) continue;
                 var at = line.End(end);
-                using var cmd = GeoPackageReader.BboxQuery(conn, "tlm_bauten_gebaeude_footprint", "geom", ["objektart"], at.E - reach, at.N - reach, at.E + reach, at.N + reach);
+                using var cmd = GeoPackageReader.BboxQuery(conn, "tlm_bauten_gebaeude_footprint", "geom", ["objektart", "uuid"], at.E - reach, at.N - reach, at.E + reach, at.N + reach);
                 using var r = cmd.ExecuteReader();
                 while (r.Read())
                 {
                     if (r.GetString(0) is "Offenes Gebaeude" or "Flugdach") continue;
-                    foreach (var ring in GeoPackageReader.ParsePolygons((byte[])r[1]))
+                    int part = 0;
+                    foreach (var ring in GeoPackageReader.ParsePolygons((byte[])r[2]))
                     {
+                        if (gone.Contains(Part(r[1] as string, part++))) continue;
                         var seen = Enumerable.Range(0, ring.Count).Select(i => Seen(line, end, ring.Xyz[i * 3], ring.Xyz[i * 3 + 1])).ToArray();
-                        double wide = Enumerable.Range(0, ring.Count).Max(i => ring.Xyz[i * 3]) - Enumerable.Range(0, ring.Count).Min(i => ring.Xyz[i * 3]);
-                        double deep = Enumerable.Range(0, ring.Count).Max(i => ring.Xyz[i * 3 + 1]) - Enumerable.Range(0, ring.Count).Min(i => ring.Xyz[i * 3 + 1]);
-                        if (Inside(seen, 0, 0) && (Roof(station) == true || Math.Sqrt(wide * wide + deep * deep) <= taken)) continue;
                         station.Walls.Add(seen);
                     }
                 }
@@ -876,6 +1004,7 @@ public static class RopewayStage
                 var s = line.Ends[end];
                 double cable = line.End(end).Z - s.Ground;
                 string where = end == 0 ? "bottom" : "top";
+                if (s.Beside != "") odd.Add($"{where}: closed for {s.Beside.Replace("\"", "")} beside it");
                 if (cable is < 1 or > 12) odd.Add($"{where}: cable {F(cable)} m above the ground");
                 if (s.Clear < 0.3) odd.Add($"{where}: only {F(s.Clear)} m under a carrier");
                 if (line.Only is { } only && end == 0) odd.Add("boarded on the " + (only == 0 ? "right" : "left") + " track alone");
