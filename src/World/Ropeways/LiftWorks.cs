@@ -64,6 +64,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         public required OriginFrame Frame;
         public required IEnumerator<Task?> Steps;
         public Task? Wait;
+        public int Step;
         /// <summary>What to put in place, once done; null: nothing stands here.</summary>
         public Node3D? Node;
         public MeshInstance3D? Wheel;
@@ -101,10 +102,15 @@ public partial class LiftWorks : Node3D, IOriginContainer
     {
         Name = "LiftWorks";
         (_service, _ground, _eyes, _solidOnly) = (service, ground, eyes, solidOnly);
+        if (service != null) Warm();
         if (solidOnly) return;
         _material = StyleKit.Material(MaterialRole.Ropeway);
         _rope = StyleKit.Material(MaterialRole.RopewayCable);
+        _ = Glass.Value;
     }
+
+    /// <summary>What the first lift near would run for the first time is compiled ahead, off the main thread.</summary>
+    private static void Warm() => Aside(() => JitWarmup.Compile(typeof(LiftWorks), typeof(LiftGround), typeof(LiftMesh), typeof(LiftStationPlace), typeof(LiftStationPlan), typeof(RopewayLine)));
 
     public LiftWorks() : this(null!, null!, _ => { }, true) { }
 
@@ -143,15 +149,15 @@ public partial class LiftWorks : Node3D, IOriginContainer
         {
             Visible = RealClock.Now * 2 % 2 < 1;
             if (!Visible) return;
-            long from = System.Diagnostics.Stopwatch.GetTimestamp();
+            long from = CpuClock.Now();
             Work(delta, origin);
-            Clocked(System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds);
+            Clocked(CpuClock.Us(CpuClock.Now() - from) / 1000);
             return;
         }
         Work(delta, origin);
     }
 
-    /// <summary>For the blinking run: what this script took a frame, said every 1,000 frames it was there; those it built in apart.</summary>
+    /// <summary>For the blinking run: what this script took of the main thread's own time a frame (a clock on the wall counts a busy machine's pauses), said every 1,000 frames it was there; those it built in apart.</summary>
     private void Clocked(double ms)
     {
         if (_building || _jobs.Count > 0) { _buildFrames++; _buildMs += ms; _buildWorst = Math.Max(_buildWorst, ms); return; }
@@ -161,12 +167,25 @@ public partial class LiftWorks : Node3D, IOriginContainer
         (_clocked, _clockedMs, _clockedWorst) = (0, 0, 0);
     }
 
+    private long _lap;
+
+    /// <summary>For the blinking run: names what just took more than 2 ms of the main thread's own time.</summary>
+    private void Lap(string what, Job? job = null)
+    {
+        if (!Blink) return;
+        double ms = CpuClock.Us(CpuClock.Now() - _lap) / 1000;
+        if (ms > 2) GD.Print(FormattableString.Invariant($"[liftworks] slow: {ms:0.0} ms, {what} {(job == null ? "" : job.Piece is { } p ? $"of piece {p.Index}, step {job.Step}" : "of a cable")}"));
+        _lap = CpuClock.Now();
+    }
+
     private void Work(double delta, WorldOrigin origin)
     {
+        if (Blink) _lap = CpuClock.Now();
         if ((_wait -= delta) <= 0)
         {
             _wait = 0.5;
             Poll(origin);
+            Lap("poll");
             _building = true;
         }
         if (_building || _jobs.Count > 0) Build(origin);
@@ -254,6 +273,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
     private void Build(WorldOrigin origin)
     {
         while (_building && _jobs.Count < AtOnce) _building = Begin(origin);
+        Lap("begin");
         long from = System.Diagnostics.Stopwatch.GetTimestamp();
         for (int i = 0; i < _jobs.Count; i++)
         {
@@ -278,9 +298,12 @@ public partial class LiftWorks : Node3D, IOriginContainer
                     return;
                 }
                 job.Wait = more ? job.Steps.Current : null;
+                job.Step++;
+                Lap("make", job);
             }
             if (more) continue;
             Place(job);
+            Lap("place", job);
             Drop(i);
             _building = true;
             return;
@@ -408,7 +431,12 @@ public partial class LiftWorks : Node3D, IOriginContainer
         yield return made;
         var drawn = made.Result;
         var node = job.Node = new Node3D { Name = name, Transform = at };
-        Hang(node, drawn, _material!, NearM);
+        foreach (var mesh in Meshes(drawn, _material!, NearM))
+        {
+            node.AddChild(mesh);
+            yield return null;
+        }
+        ZoomRanges.TrackTree(node);   // a zoomed view sees them further
         if (drawn.Wheel != null) node.AddChild(job.Wheel = new MeshInstance3D { Name = "Wheel", Mesh = drawn.Wheel, MaterialOverride = _material });
         yield return null;
         var body = new StaticBody3D { Name = "Solid" };
@@ -454,22 +482,24 @@ public partial class LiftWorks : Node3D, IOriginContainer
         AlbedoColor = new Color(0.10f, 0.14f, 0.17f, 0.35f), Roughness = 0.08f, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
     }));
 
-    private static void Hang(Node3D node, Drawn drawn, Material material, float far)
+    private static IEnumerable<MeshInstance3D> Meshes(Drawn drawn, Material material, float far)
     {
-        if (drawn.Mesh is { } mesh)
-            node.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = mesh, MaterialOverride = material, VisibilityRangeEnd = far });
+        if (drawn.Mesh is { } mesh) yield return new MeshInstance3D { Name = "Mesh", Mesh = mesh, MaterialOverride = material, VisibilityRangeEnd = far };
         // panes one sees through near by, and as dark as they are from further off
         if (drawn.Panes is { } panes)
         {
-            node.AddChild(new MeshInstance3D { Name = "Glass", Mesh = panes, MaterialOverride = Glass.Value, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-            if (far > 0) node.AddChild(new MeshInstance3D { Name = "GlassFar", Mesh = panes, MaterialOverride = material, VisibilityRangeBegin = DetailM, VisibilityRangeEnd = far, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            yield return new MeshInstance3D { Name = "Glass", Mesh = panes, MaterialOverride = Glass.Value, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            if (far > 0) yield return new MeshInstance3D { Name = "GlassFar", Mesh = panes, MaterialOverride = material, VisibilityRangeBegin = DetailM, VisibilityRangeEnd = far, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         }
         if (drawn.Detail is { } thin)
-            node.AddChild(new MeshInstance3D { Name = "Detail", Mesh = thin, MaterialOverride = material, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        ZoomRanges.TrackTree(node);   // a zoomed view sees them further
+            yield return new MeshInstance3D { Name = "Detail", Mesh = thin, MaterialOverride = material, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
 
-    private static void Draw(Node3D node, List<LiftPart> parts, Material material) => Hang(node, Drawn.Of(parts, 0), material, 0);
+    private static void Draw(Node3D node, List<LiftPart> parts, Material material)
+    {
+        foreach (var mesh in Meshes(Drawn.Of(parts, 0), material, 0)) node.AddChild(mesh);
+        ZoomRanges.TrackTree(node);
+    }
 
     // ---- the cables -----------------------------------------------------------------------------
 
