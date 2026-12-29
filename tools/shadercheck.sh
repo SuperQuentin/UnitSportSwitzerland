@@ -40,7 +40,7 @@ func _initialize() -> void:
 	quit()
 G
 guard_test_userdata "$O/userdata" || exit 2
-guard_lock 1500 120 || exit 1
+guard_lock "" 120 || exit 1
 trap guard_unlock EXIT
 bad=0
 for r in ${1:-forward_plus mobile}; do

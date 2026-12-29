@@ -4,7 +4,7 @@
 #   guard_ram_cap_mb                   the most RAM this machine can ever free for a run: total less the
 #                                      floor and GUARD_RAM_RESERVE_MB (the OS, the desktop and the editors, total/4,
 #                                      at least 3 GB; 32 GB: about 22 GB)
-#   guard_lock [max_wait_s] [max_hold_s]  take a slot of the machine-wide heavy-run lock (GUARD_SLOTS of them,
+#   guard_lock [max_wait_s] [max_hold_s]  ("" waits GUARD_WAIT, 12 h) take a slot of the machine-wide heavy-run lock (GUARD_SLOTS of them,
 #                                      #1008), queueing when all are held; sets GUARD_SLOT (0..);
 #                                      max_hold_s (default 3600) is how long you may keep it. First come,
 #                                      first served (#2280): see "Queue" below. A slot a parent process
@@ -215,6 +215,7 @@ GUARD_POLL=${GUARD_POLL:-10}
 GUARD_BEAT=${GUARD_BEAT:-10}
 GUARD_STALE=${GUARD_STALE:-45}
 GUARD_TICKET_STALE=${GUARD_TICKET_STALE:-300}
+GUARD_WAIT=${GUARD_WAIT:-43200}   # the longest wait in a queue, s: one whose process died is taken out anyway, a live one keeps its place
 GUARD_MIN_FREE_MB=${GUARD_MIN_FREE_MB:-1500}
 GUARD_QUEUED_MB=${GUARD_QUEUED_MB:-1000}   # a run that only waits in a queue is killed at the floor only above this
 GUARD_MEM_EVERY=${GUARD_MEM_EVERY:-2}
@@ -919,7 +920,7 @@ _guard_game_stopped() {
 }
 
 guard_lock() {
-  local max=${1:-3600} hold=${2:-3600} waited=0 told=0 s what=${GUARD_WHAT:-$0 $*}
+  local max=${1:-$GUARD_WAIT} hold=${2:-3600} waited=0 told=0 s what=${GUARD_WHAT:-$0 $*}
   if _guard_held_above; then
     export GUARD_SLOT GUARD_LOCK_HELD=${GUARD_LOCK_HELD:-nested}
     echo "[guard] heavy-run slot $GUARD_SLOT is held by PID $(_guard_lock_pid), a parent of this one: running under it" >&2
@@ -1064,7 +1065,7 @@ _guard_auto_lock() {
 }
 _guard_auto_lock_take() {
   [ "$GUARD_AUTO_LOCK" = 1 ] && [ "$_guard_have_lock" != 1 ] && [ -z "${GUARD_LOCK_HELD:-}" ] || return 0
-  local a godot=0 owner=$$ pid s waited=0 told=0 max=${GUARD_AUTO_LOCK_WAIT:-3600} owner_beat quick=0 hold what=${GUARD_WHAT:-auto: $0}
+  local a godot=0 owner=$$ pid s waited=0 told=0 max=${GUARD_AUTO_LOCK_WAIT:-$GUARD_WAIT} owner_beat quick=0 hold what=${GUARD_WHAT:-auto: $0}
   for a; do [[ "${a##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] && { godot=1; break; }; done
   [ "$godot" = 1 ] || return 0
   # a parent holds a slot (#2280): run under it
@@ -1628,7 +1629,7 @@ guard_tests() ( # [--now <why>] cmd...
     rm -f "$_guard_leave"; _guard_leave=
     echo "[guard] these tests go before the others: $now" >&2
     low=; _guard_tests_env now; GUARD_WHAT="$what, waited for: ${now//$'\n'/ }"
-    code=0; guard_lock "${TESTS_WAIT:-7200}" 7200 || code=$?
+    code=0; guard_lock "" 7200 || code=$?
     [ "$code" = 0 ] || exit 75
   fi
   # free RAM as a build waits for it, less what others were promised; after GUARD_NEED_WAIT s it starts all the same (#2865)
@@ -1754,13 +1755,13 @@ guard_build() (
     warm=$!
     trap '_guard_kill_tree "$warm"; rm -f "$mark.turn" "$mark.libs"; exit 143' INT TERM
   fi
-  code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+  code=0; guard_lock "${BUILD_WAIT:-}" 7200 || code=$?
   [ -n "$warm" ] && { _guard_build_warm_end "$mark" "$warm"; trap 'exit 143' INT TERM; }
   if [ "$code" = 76 ]; then
     echo "[guard] the video game is over: this build goes on in the small lane" >&2
     _guard_lane=small _guard_moves=
     _guard_build_env small
-    code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+    code=0; guard_lock "${BUILD_WAIT:-}" 7200 || code=$?
   fi
   _guard_moves=
   [ "$code" = 0 ] || exit 75
