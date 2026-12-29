@@ -275,11 +275,11 @@ public static class CapSeams
         return sum;
     }
 
-    /// <summary>A cap's surface height at a point strictly inside one of its triangles (a point on its edge is not inside it); null outside.</summary>
+    /// <summary>A cap's surface height at a point inside it or on its edge (within a millimetre); null outside.</summary>
     private static float? SurfaceAt(ushort[] ix, float[] v, float x, float z)
     {
         for (int t = 0; t + 2 < ix.Length; t += 3)
-            if (Weights(v, ix, t, x, z, 1e-3f) is { } w)
+            if (Weights(v, ix, t, x, z, -1e-3f) is { } w)
                 return w.A * v[ix[t] * 3 + 1] + w.B * v[ix[t + 1] * 3 + 1] + w.C * v[ix[t + 2] * 3 + 1];
         return null;
     }
