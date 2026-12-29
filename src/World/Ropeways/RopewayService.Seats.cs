@@ -64,6 +64,8 @@ public partial class RopewayService
             var (le, ln) = lift.Point(0);
             if (Core.GlobalPos.HorizontalDistance(le, ln, e, n) < ClaimReach) given = Decide(body, lift, carrier, place);
         }
+        if (given < 0)
+            GD.Print($"[lifts] no seat for {rider} on carrier {carrier} of {line}: {(Find(line, e, n) is not { } known ? "the line is not loaded" : IsOpen(known) ? "full, or too far away" : "closed")}");
         RpcId(peer, MethodName.SeatGiven, rider, line, carrier, given);
     }
 
