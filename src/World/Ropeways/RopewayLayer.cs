@@ -122,7 +122,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
     }
 
     /// <summary>The cabin floor is 3.22 m below its grip: 1.4 high puts it at the cable car hang of 4.5 m.</summary>
-    public static readonly Vector3 CableCarScale = new(2.2f, 1.4f, 2.2f);
+    public static readonly Vector3 CableCarScale = new(2.2f, 1.4f, 2.2f), SmallCableCarScale = new(1.05f, 1.4f, 1.53f);
 
     private Drawn Make(RopewayLine line)
     {
@@ -147,7 +147,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         var scale = line.Kind switch
         {
             RopewayKind.Chair => new Vector3(Mathf.Clamp(line.Seats, 1, 8) / 4f, 1, 1),
-            RopewayKind.CableCar => CableCarScale,
+            RopewayKind.CableCar => line.Small ? SmallCableCarScale : CableCarScale,
             _ => Vector3.One,
         };
         return new Drawn { Line = line, Main = main, Bar = bar, Scale = scale };

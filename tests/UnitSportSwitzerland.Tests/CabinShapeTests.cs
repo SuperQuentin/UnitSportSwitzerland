@@ -36,6 +36,8 @@ public class CabinShapeTests
     [InlineData(RopewayKind.Gondola, 15, 0)]
     [InlineData(RopewayKind.CableCar, 60, 0)]
     [InlineData(RopewayKind.CableCar, 60, 1)]
+    [InlineData(RopewayKind.CableCar, 12, 0)]
+    [InlineData(RopewayKind.CableCar, 12, 1)]
     public void One_walks_in_from_the_platform_through_the_open_door_only(RopewayKind kind, int seats, int carrier)
     {
         var shape = CabinShape.Of(Line(kind, seats), carrier);
@@ -53,10 +55,29 @@ public class CabinShapeTests
         Assert.True(2 * shape.DoorHalf > 2 * Walker + 0.1f);
     }
 
-    [Fact]
-    public void A_cable_cars_doors_are_on_the_outside_of_its_two_tracks()
+    [Theory]
+    [InlineData(4, true)]
+    [InlineData(15, true)]
+    [InlineData(16, false)]
+    [InlineData(0, false)]
+    public void A_cable_car_for_few_has_a_small_cabin_and_its_two_pass_each_other(int seats, bool small)
     {
-        var line = Line(RopewayKind.CableCar);
+        var line = Line(RopewayKind.CableCar, seats);
+        Assert.Equal(small, line.Small);
+        var shape = CabinShape.Of(line, 0);
+        Assert.Equal(small ? 2f : 4f, 2 * shape.HalfWidth);
+        Assert.True(line.Side - 2 * shape.HalfWidth > 2f, $"{line.Side - 2 * shape.HalfWidth:0.0} m between them");
+        // its station is made for it: the platform ends just past the cabin's side
+        Assert.Equal(LiftStationPlan.Of(line, false).HalfWidth, shape.HalfWidth + CabinShape.Gap, 2);
+        Assert.True(LiftStationPlan.Of(line, false).Reach > shape.HalfLength);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(12)]
+    public void A_cable_cars_doors_are_on_the_outside_of_its_two_tracks(int seats)
+    {
+        var line = Line(RopewayKind.CableCar, seats);
         Assert.Equal(1, CabinShape.Of(line, 0).DoorSide);
         Assert.Equal(-1, CabinShape.Of(line, 1).DoorSide);
         // boarded from between them instead: both open to the middle, with room for people between the two

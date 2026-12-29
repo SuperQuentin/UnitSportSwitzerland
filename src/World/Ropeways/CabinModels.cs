@@ -133,9 +133,10 @@ public partial class CabinModel : Node3D
     [Showcase("World")]
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseCabins()
     {
-        static CabinModel Of(RopewayKind kind, int carrier, float open)
+        static CabinModel Of(RopewayKind kind, int carrier, float open, int seats = 0)
         {
             var line = new RopewayLine(kind, [0, 0], [0, 900], [1000, 1300]);
+            if (seats > 0) line.Apply(new Terrain.Format.RopewayInfo(0, 0, 0, 900, "cable_car", 0, seats, null, ""));
             var c = Create(CabinShape.Of(line, carrier));
             c.Doors(open);
             return c;
@@ -144,5 +145,7 @@ public partial class CabinModel : Node3D
         yield return ("Gondola cabin, doors shut", () => Of(RopewayKind.Gondola, 0, 0));
         yield return ("Cable car cabin, doors open", () => Of(RopewayKind.CableCar, 0, 1));
         yield return ("Cable car's second cabin, doors half open", () => Of(RopewayKind.CableCar, 1, 0.5f));
+        yield return ("Small cable car cabin, doors open", () => Of(RopewayKind.CableCar, 0, 1, 12));
+        yield return ("Small cable car cabin, doors shut", () => Of(RopewayKind.CableCar, 0, 0, 12));
     }
 }

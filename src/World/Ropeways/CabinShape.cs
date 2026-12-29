@@ -29,7 +29,11 @@ public readonly record struct CabinShape(float HalfWidth, float HalfLength, floa
     /// </summary>
     public static CabinShape Of(RopewayLine line, int i)
     {
-        if (line.Shuttle) return new(2.0f, 2.1f, 2.4f, 0.75f, i == 1 != line.Island ? -1 : 1, 0, line.Hang);
+        if (line.Shuttle)
+        {
+            int side = i == 1 != line.Island ? -1 : 1;
+            return line.Small ? new(1.0f, 1.3f, 2.2f, 0.45f, side, 0, line.Hang) : new(2.0f, 2.1f, 2.4f, 0.75f, side, 0, line.Hang);
+        }
         float half = Math.Clamp(0.55f + 0.05f * line.Seats, 0.75f, 1.3f);
         // knees and a walker between the two benches
         return new(0.95f, half, 2.08f, 0.42f, 1, Math.Min(0.42f, half - Wall - 0.42f), line.Hang);

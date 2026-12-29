@@ -151,6 +151,8 @@
   - `LiftLeaves.Dress(leaf, hall)`: the ground inside and 3 m round it is cut to just under the floor, then rises 0.7 m a metre to its own
     height; the map's building goes if 55 % of its faces are in the hall, else only what is inside, and the rest gets no door.
   - `LiftHallTests` walks from every door to every carrier, the control cabin and out again, in the smallest hall too.
+- **Small cable cars** (`RopewayLine.Small`: 15 people or fewer, more than half of the known ones): a cabin 2.0 by 2.6 m, tracks from 4.5 m
+  apart. `CabinShape.Of` has the size for the model and the deck, `RopewayLayer.SmallCableCarScale` for the far ones.
 - **To look at any type without the real map (#3435)**: the test world "Ski area" (`--world fixture --chunks fixture:lifts`,
   `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, two of them with a closed hall
   round the bottom station. A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
