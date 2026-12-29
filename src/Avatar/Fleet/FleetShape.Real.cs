@@ -18,24 +18,30 @@ public sealed partial class FleetShape
     public float NoseScale => T.Width / Nose.Width;
     public float NoseLength => Nose.Length * NoseScale;
 
-    /// <summary>The smooth section at a station: half width, centre height, half height.</summary>
-    public (float A, float Cy, float B) RealSection(float z)
+    /// <summary>The smooth section at a station: half width, the height where it is widest, and how far it goes above and below that.</summary>
+    public (float A, float Cy, float Up, float Down) RealSection(float z)
     {
         var (a, cy, b) = Level(Mathf.Clamp(z, HullEnd, NoseZ));
         float d = Mathf.Max(0f, NoseZ - z) / NoseScale;
         if (d < Nose.Length)
         {
             float top = Nose.At(Nose.Top, d), low = Nose.At(Nose.Low, d);
-            (a, cy, b) = (HalfW * Nose.At(Nose.Wide, d), CentreY + HalfH * (top + low) / 2, HalfH * (top - low) / 2);
+            // a cabin one walks in goes on to where the crown already slopes: there the crown stays above its ceiling
+            float at = NoseZ - z, door = NoseZ - Door(0).Z;
+            if (T.Walkable) top = Mathf.Lerp(top, 1f, 0.85f * Mathf.SmoothStep(NoseZ - Cabin.Front - 2.2f, NoseZ - Cabin.Front, at));
+            // the widest line runs level from the door on: floor and sill stay where the bridges and stairs have them, only the crown slopes
+            float middle = (top + low) / 2 * (1f - Mathf.SmoothStep(0.3f * door, 0.85f * door, at));
+            return (HalfW * Nose.At(Nose.Wide, d), CentreY + HalfH * middle + Lift(z), HalfH * (top - middle), HalfH * (middle - low));
         }
-        return (a, cy + Lift(z), b);
+        return (a, cy + Lift(z), b, b);
     }
 
     /// <summary>A point of the smooth skin: <paramref name="turn"/> from the crown (0) down the left side to the keel (π), the right side negative.</summary>
     public Vector3 RealOut(float z, float turn, float off = 0f)
     {
-        var (a, cy, b) = RealSection(z);
-        return new Vector3((a + off) * Mathf.Sin(turn), cy + (b + off) * Mathf.Cos(turn), z);
+        var (a, cy, up, down) = RealSection(z);
+        float c = Mathf.Cos(turn);
+        return new Vector3((a + off) * Mathf.Sin(turn), cy + ((c > 0f ? up : down) + off) * c, z);
     }
 
     /// <summary>The turn at which the constant part of the fuselage has a height.</summary>

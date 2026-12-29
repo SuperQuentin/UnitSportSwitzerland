@@ -182,7 +182,15 @@ public sealed partial class FleetMeshBuilder
     /// <summary>The doors that open, by the hole each leaves in the skin.</summary>
     private int OpenDoorCount => _t.Walkable ? _t.Doors.Length : _t.OwnStairs ? 1 : 0;
 
-    private (Vector2, Vector2) HullUv(Vector3 p, float turn) => (new Vector2(_k.NoseZ - p.Z, _k.CentreY + _k.HalfH * Mathf.Cos(turn)), new Vector2(p.X, p.Y - _k.Lift(p.Z)));
+    /// <summary>
+    /// Metres behind the nose and up. In the nose the true height, so that doors, windows and the belly's edge run level; but where doors are holes
+    /// in the skin, and at the tail, the height the same turn has on the constant part, as those are cut.
+    /// </summary>
+    private (Vector2, Vector2) HullUv(Vector3 p, float turn)
+    {
+        float behind = _k.NoseZ - p.Z, high = p.Y - _k.Lift(p.Z);
+        return (new Vector2(behind, !_t.Walkable && behind < _k.NoseLength ? high : _k.CentreY + _k.HalfH * Mathf.Cos(turn)), new Vector2(p.X, high));
+    }
 
     private void RealSkin(AirframeMesh m, float from, float to)
     {
@@ -314,7 +322,7 @@ public sealed partial class FleetMeshBuilder
     /// <summary>The exhaust of the small engine in the tail cone.</summary>
     private void RealTailEnd(AirframeMesh m)
     {
-        var (a, cy, b) = _k.RealSection(_k.HullEnd);
+        var (a, cy, b, _) = _k.RealSection(_k.HullEnd);
         float r = Mathf.Min(a, b);
         var at = new Vector3(0f, cy, _k.HullEnd);
         m.Lathe(at, Vector3.Forward, [(-0.02f, r), (0.05f, r * 0.94f), (0.07f, r * 0.86f), (0.03f, r * 0.8f)], _far ? 8 : 20, Exhaust, Airframe.Metal);
@@ -351,8 +359,8 @@ public sealed partial class FleetMeshBuilder
         void Blade(float d, bool above, float high, float chord)
         {
             float z = _k.Z(d);
-            var (_, cy, b) = _k.RealSection(z);
-            float foot = above ? cy + b - 0.03f : cy - b + 0.03f, way = above ? 1f : -1f;
+            var (_, cy, up, down) = _k.RealSection(z);
+            float foot = above ? cy + up - 0.03f : cy - down + 0.03f, way = above ? 1f : -1f;
             Sheet(m, 2, (r, f, v) => new Vector3(v * 0.018f * FleetShape.Foil(f), foot + way * r * high, z - r * 0.45f * chord + (0.5f - f) * chord * (1f - 0.4f * r)), _ => chord, r => r, 0f, 1f, 4, _body, 0f, Airframe.Paint);
         }
         Blade(0.24f * _t.Length, true, 0.30f, 0.34f);
@@ -780,8 +788,8 @@ public sealed partial class FleetMeshBuilder
         float r = NoseRadius, k = r / 0.4f;
         RealLeg(m, top, new Vector3(0f, r, _t.Wheelbase), r, 2, 0);
         // the lamps on the leg, the small doors behind them
-        var (_, cy, b) = _k.RealSection(_t.Wheelbase);
-        float belly = cy - b;
+        var (_, cy, _, down) = _k.RealSection(_t.Wheelbase);
+        float belly = cy - down;
         foreach (int s in new[] { 1, -1 })
         {
             m.Lathe(new Vector3(s * 0.14f * k, Mathf.Lerp(r, belly, 0.72f), _t.Wheelbase + 0.16f * k), Vector3.Back, [(-0.09f * k, 0.02f * k), (-0.02f * k, 0.08f * k), (0.02f * k, 0.085f * k)], 14, Strut, Airframe.Paint);

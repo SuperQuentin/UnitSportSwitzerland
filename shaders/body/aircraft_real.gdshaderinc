@@ -135,18 +135,22 @@ void fragment() {
         if (along < nose.w) {
             vec2 at = vec2(along, high - nose.y);
             float sd = 100.0;
+            float round_all = 100.0;
             for (int i = 0; i < panes; i++) {
                 float one = quad(at, deck_pane[i * 4], deck_pane[i * 4 + 1], deck_pane[i * 4 + 2], deck_pane[i * 4 + 3], pane_look.x);
                 if (i == panes - 1 && pane_cut != vec4(0.0)) one = max(one, -side_of(at, pane_cut.xy, pane_cut.zw));
                 // the front ones meet at a post in the middle
                 if (i == 0) one = max(one, 0.03 - abs(left));
                 sd = min(sd, one);
+                // the surround goes round them in one line, without a notch where two meet
+                float near = max(0.45 - abs(round_all - one), 0.0) / 0.45;
+                round_all = min(round_all, one) - near * near * 0.1125;
             }
             float ws = max(max(fwidth(high), wx), 1e-4);
             glass = max(glass, inside(sd, ws));
             groove = max(groove, 0.75 * inside(sd - 0.03, ws));
             // some wear a dark surround
-            paint = mix(paint, vec3(0.012), inside(sd - pane_look.y, ws) * step(0.05, pane_look.y));
+            paint = mix(paint, vec3(0.012), inside(round_all - pane_look.y, ws) * step(0.05, pane_look.y));
             // the radome's joint
             groove = max(groove, line(along - nose.x, 0.008, wx));
         }
