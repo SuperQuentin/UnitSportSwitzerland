@@ -52,14 +52,14 @@ public static partial class OsmRoads
     /// <summary>What <see cref="MergeDualCarriageways"/> did, for the report.</summary>
     public sealed class DualStats
     {
-        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Crossings, Inner, OneCrossing, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks, OldTotals, SpeedsTaken, GapsFromNeighbours;
+        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Crossings, Inner, InnerTurns, InnerHadLeft, InnerLanes, OneCrossing, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks, OldTotals, SpeedsTaken, GapsFromNeighbours;
         public double Km;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
             $"  dual carriageways (#2439): {Candidates:N0} one-way candidates, {Paired:N0} paired; {Roads:N0} roads with a median merged from "
             + $"{KeptParts:N0} kept and {RemovedParts:N0} removed parts ({Km:F1} km); left divided: {LeftPartial:N0} roads with a partner only partly beside, "
             + $"{LeftOdd:N0} with no two sides, {SkippedLinks:N0} links along a carriageway skipped (one carriageway on both sides), {BusLanes:N0} carriageways with a bus lane; carriageways with the old two-way road's lanes split {OldTotals:N0}, directions with no limit given their partner's {SpeedsTaken:N0}, spans with no stretch beside the other side given a neighbour's gap or their ends' {GapsFromNeighbours:N0} (#2930); crossing roads' nodes moved onto the middle {Moved:N0}, "
-            + $"runs across a median made one point {Collapsed:N0}, crossings of two merged roads made one point {Crossings:N0}, ways between a merged road's carriageways made part of it {Inner:N0}, crossings mapped on both carriageways made one {OneCrossing:N0}, ways left with no length dropped {Dropped:N0}, restrictions on a removed way {Restrictions:N0}\n");
+            + $"runs across a median made one point {Collapsed:N0}, crossings of two merged roads made one point {Crossings:N0}, ways between a merged road's carriageways made part of it {Inner:N0} (#3022: {InnerTurns:N0} ending at a junction, {InnerHadLeft:N0} of them on a side with a left lane already, {InnerLanes:N0} whose lanes it gained), crossings mapped on both carriageways made one {OneCrossing:N0}, ways left with no length dropped {Dropped:N0}, restrictions on a removed way {Restrictions:N0}\n");
     }
 
     /// <summary>A one-way that may be one carriageway of a dual carriageway: an ordinary car way, no ring, link, ramp, motorway or expressway.</summary>
@@ -899,6 +899,71 @@ public static partial class OsmRoads
         foreach (var (id, q) in place) nodeMap[id] = q;
     }
 
+    /// <summary>What a turn link absorbed in the median did to its carriageway (<see cref="TurnLinkLane"/>).</summary>
+    private enum TurnLink { None, HadLeft, Gained }
+
+    /// <summary>
+    /// (#3022) A turn mapped as its own one-way link in the median, from a node of one carriageway to the crossing on the other (London's
+    /// trunk link 1409941527 at Huron St x Veterans Memorial Pkwy, the northbound left turn), carries a lane the carriageway does not map:
+    /// absorbed, the lane went with it, and the arm lost its left pocket. The carriageway part it leaves from, running on from that node
+    /// its way, gains it as a turn lane on its near side (the link's own <c>turn:lanes</c>, else <c>left</c>), unless it maps a left
+    /// lane already; the junction planner builds it as a pocket, as one tagged on the carriageway. Returns what it did. The
+    /// carriageway's other per-lane tags gain an empty entry on their left per lane added, so they still count its lanes.
+    /// </summary>
+    private static TurnLink TurnLinkLane(Part link, Dictionary<long, List<Part>> sides, HashSet<Part> merged, Dictionary<long, HashSet<string>> namesAt)
+    {
+        const TurnLink no = TurnLink.None;
+        if (link.Attr.OneWay == 0 || link.Refs.Length < 2 || link.Tags.GetValueOrDefault("highway") is "service" or "track") return no;
+        bool fwd = link.Attr.OneWay > 0;
+        long from = fwd ? link.Refs[0] : link.Refs[^1], to = fwd ? link.Refs[^1] : link.Refs[0];
+        if (!sides.ContainsKey(from) || !sides.ContainsKey(to)) return no;
+        // the link's way out of its first node
+        int a = fwd ? 0 : link.E.Length - 1, b = fwd ? 1 : link.E.Length - 2;
+        double le = link.E[b] - link.E[a], ln = link.N[b] - link.N[a];
+        Part? side = null;
+        foreach (var c in sides[from])
+        {
+            int k = Array.IndexOf(c.Refs, from);
+            if (k < 0 || k + 1 >= c.Refs.Length) continue;   // its traffic ends there (drawn with it since the merge)
+            double ce = c.E[k + 1] - c.E[k], cn = c.N[k + 1] - c.N[k];
+            if (ce * le + cn * ln > 0) { side = c; break; }
+        }
+        if (side?.Kerb is not { } kerb) return no;
+        var tags = merged.Contains(side) ? side.OwnTags : side.Tags;
+        if (tags is null) return no;
+        // it ends at a junction: a road of another name meets it there (a cross street, or a merged road crossing)
+        // the road's names: its carriageways' at the node the link leaves from (one may be mapped with none)
+        var own = sides[from].Select(c => BaseName((merged.Contains(c) ? c.OwnTags : c.Tags)?.GetValueOrDefault("name") ?? "")).ToHashSet();
+        // it starts off its own road between junctions, and ends at a junction: a road of another name meets it there (a cross street,
+        // or a merged road crossing); a link out of a junction, or across the median and back, is no lane of the approach
+        if (namesAt[from].Any(n => n != "" && !own.Contains(n)) || !namesAt[to].Any(n => !own.Contains(n))) return no;
+        // a left lane already there (mapped, or another turn link's): the road shows the turn, none is added twice
+        var turns = ForTraffic(tags, "turn:lanes", kerb.Flow);
+        if (turns.Split('|').Any(l => l.Split(';').Any(m => m.Trim() is "left" or "slight_left" or "sharp_left" or "reverse"))) return TurnLink.HadLeft;
+        int lanes = LaneCount(tags);
+        var each = turns.Split('|') is { } t && t.Length == lanes && turns.Length > 0 ? t : Enumerable.Repeat("", lanes).ToArray();
+        // the link's own lanes (a dual left is two), its turn:lanes where it lists one per lane
+        int n = Math.Clamp(OsmClasses.Int(link.Tags.GetValueOrDefault("lanes")) ?? 1, 1, 3);
+        var mine = ForTraffic(link.Tags, "turn:lanes", link.Attr.OneWay).Split('|');
+        var add = mine.Length == n && mine.All(m => m.Length > 0) ? mine : Enumerable.Repeat("left", n).ToArray();
+        foreach (var key in (string[])["turn:lanes", "turn:lanes:forward", "turn:lanes:backward", "lanes:forward", "lanes:backward"]) tags.Remove(key);
+        tags["turn:lanes"] = string.Join("|", add.Concat(each));
+        tags["lanes"] = (lanes + n).ToString(CultureInfo.InvariantCulture);
+        // the other per-lane tags (bicycle:lanes, destination:lanes, change:lanes, ...) listed for the old lanes: an empty entry
+        // on their left per lane added (a merged carriageway has no bus lane: those stay apart, HasBusLane)
+        foreach (var key in tags.Keys.Where(k => k.Contains(":lanes", StringComparison.Ordinal) && !k.StartsWith("turn:lanes", StringComparison.Ordinal)).ToList())
+            if (tags[key].Split('|') is { } parts && parts.Length == lanes)
+                tags[key] = string.Join("|", Enumerable.Repeat("", n).Concat(parts));
+        // the merged road's own tags, made in step 2 from the carriageways', follow (the overlay's rows read the carriageways' again)
+        foreach (var k in merged)
+            if (k.Merged is { Count: > 0 } spans && k.OwnTags is not null && (k == side || spans.Any(sp => sp.Backward == side)))
+            {
+                var main = spans.MaxBy(sp => sp.To - sp.From)!;
+                k.Tags = MergedTags(k.OwnTags, k.Kerb!.Value, main.Backward.Tags, main.Backward.Kerb!.Value);
+            }
+        return TurnLink.Gained;
+    }
+
     /// <summary>A point this much beyond a carriageway's centreline (m), on the median's side or out, is still between the two.</summary>
     private const double InnerSlackM = 1.0;
     /// <summary>A way is read for <see cref="AbsorbInnerWays"/> at its points and at least every this many metres between them.</summary>
@@ -982,11 +1047,17 @@ public static partial class OsmRoads
         var inner = new List<Part>();
         foreach (var p in region.Roads)
         {
-            if (merged.Contains(p) || p.Cls > RoadClass.Lane || p.IsStructure || p.Attr.Has(RoadAttrFlags.BusOnly) || p.E.Length < 2) continue;
+            // (#3022) a roundabout's ring is never a turn lane in a median: two pieces of London's ring at Trafalgar St x Hale St lie
+            // between merged roads' carriageway nodes, and went with them once those nodes counted as between
+            if (merged.Contains(p) || p.Cls > RoadClass.Lane || p.IsStructure || p.Attr.Has(RoadAttrFlags.BusOnly) || p.Attr.Has(RoadAttrFlags.Roundabout)
+                || p.E.Length < 2) continue;
             bool all = true;
             for (int i = 0; all && i < p.E.Length; i++)
             {
-                if (middles.Between(p.E[i], p.N[i]) is null) { all = false; break; }
+                // (#3022) a node of a carriageway is the road's, wherever its spans end: London's left-turn link 1409941527 at Huron
+                // St x Veterans Memorial Pkwy lay between all along but for its last node, the crossing on the far carriageway, past
+                // the spans there; kept, it lay on the merged road, a second street with both ends and the length in common
+                if (!nodeMap.ContainsKey(p.Refs[i]) && middles.Between(p.E[i], p.N[i]) is null) { all = false; break; }
                 if (i + 1 == p.E.Length) break;
                 double len = Math.Sqrt(Sq(p.E[i + 1] - p.E[i]) + Sq(p.N[i + 1] - p.N[i]));
                 int steps = (int)Math.Ceiling(len / InnerStepM);
@@ -998,10 +1069,29 @@ public static partial class OsmRoads
             }
             if (all) inner.Add(p);
         }
+        // (#3022) the carriageways' parts by node, for the turn links' lanes
+        var sides = new Dictionary<long, List<Part>>();
+        foreach (var c in merged.Concat(removed))
+            if (c.Kerb is not null)
+                foreach (long id in c.Refs) (sides.TryGetValue(id, out var l) ? l : sides[id] = new()).Add(c);
+        // the names of the other roads at each inner way's ends: a turn ends at a junction, a U-turn across the median does not
+        var namesAt = new Dictionary<long, HashSet<string>>();
+        foreach (var p in inner) { namesAt.TryAdd(p.Refs[0], new()); namesAt.TryAdd(p.Refs[^1], new()); }
+        var innerSet = inner.ToHashSet(ReferenceEqualityComparer.Instance);
+        // (the carriageways with their own nodes: a merged road crossing has its nodes made one in step 2b)
+        foreach (var q in region.Roads.Concat(removed).Distinct())
+            if (!innerSet.Contains(q) && q.Cls <= RoadClass.Lane && q.Tags.GetValueOrDefault("highway") is not ("service" or "track"))
+                foreach (long id in q.Refs)
+                    if (namesAt.TryGetValue(id, out var set)) set.Add(BaseName(q.OwnTags?.GetValueOrDefault("name") ?? q.Tags.GetValueOrDefault("name") ?? ""));
         foreach (var p in inner)
         {
             for (int i = 0; i < p.Refs.Length; i++)
                 if (!nodeMap.ContainsKey(p.Refs[i]) && middles.Between(p.E[i], p.N[i]) is { } on) nodeMap[p.Refs[i]] = (on.E, on.N);
+            switch (TurnLinkLane(p, sides, merged, namesAt))
+            {
+                case TurnLink.HadLeft: stats.InnerTurns++; stats.InnerHadLeft++; break;
+                case TurnLink.Gained: stats.InnerTurns++; stats.InnerLanes++; break;
+            }
             removed.Add(p);
             stats.Inner++;
         }

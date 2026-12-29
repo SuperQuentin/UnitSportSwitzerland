@@ -403,7 +403,7 @@ public partial class AirTraffic : Node
             }
         }
         if (Headless || _fields.Count == 0 || _ground.Origin is not { } origin) return;
-        foreach (var kind in new[] { RideKind.AirlineA320, RideKind.B737, RideKind.E175 })
+        foreach (var kind in Airliner.AirportKinds)
         {
             if (Airliner.For(kind) is not { } jet) continue;
             _ = jet.ParkedBox;

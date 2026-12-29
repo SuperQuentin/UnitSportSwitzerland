@@ -98,7 +98,7 @@ public partial class AirRampShots : Node
         // the bridge is on the left: from the right and ahead, where the vehicles are
         _camera.GlobalPosition = seen.At + seen.Ahead * r * (_on == AirRamp.Sight.Push ? 0.95f : 0.75f) + side * r * 0.75f + Vector3.Up * r * 0.3f;
         // something in between: from another side
-        if (_on >= AirRamp.Sight.Station)
+        if (_on is >= AirRamp.Sight.Station and < AirRamp.Sight.Spare)
             for (int k = 1; k < 4 && me.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(_camera.GlobalPosition, seen.At + Vector3.Up * 4.2f)).Count > 0; k++)
                 _camera.GlobalPosition = seen.At + seen.Ahead * r * (k == 1 ? 0.75f : -0.75f) + side * r * (k == 3 ? 0.75f : -0.75f) + Vector3.Up * r * 0.3f;
         _camera.LookAt(seen.At + seen.Ahead * r * 0.15f + Vector3.Up * 1.5f, Vector3.Up);
@@ -140,6 +140,8 @@ public partial class AirRampShots : Node
     private void InTheWay(FootPlayer me, (Vector3 At, Vector3 Ahead, float Reach, string What) seen)
     {
         _put = seen.At;
+        // at the wheel of the crash tender instead (#3163)
+        if (CmdArgs.Has("--atthewheel") && me.Ride != HeavyCatalog.FireEngine) GD.Print($"[airrampshots] at the wheel: {me.SetRide(HeavyCatalog.FireEngine)}");
         me.PlaceAt(_put + Vector3.Up * 0.2f, 0f);
         (_stage, _stageAt, _stood) = (1, _since, 0);
         _camera.GlobalPosition = seen.At - seen.Ahead * 4 + seen.Ahead.Cross(Vector3.Up).Normalized() * 13 + Vector3.Up * 4;
