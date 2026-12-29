@@ -144,7 +144,7 @@ public sealed class StadiumLeaves
     public bool Ready(CubeKey leaf) => StadiumCatalog.All.All(s => !Reaches(s, leaf) || TryPlace(s) != null);
 
     /// <summary>The bare ground round a stadium, sampled once on a 1 m grid: the plan and every leaf's build read the same.</summary>
-    private const float Step = 1f, Margin = 24f;
+    private const float Step = 1f, Margin = 24f + StadiumGround.EaseReach;
 
     /// <summary>A stadium's frame with its centre spot at <paramref name="h"/>, no ground read.</summary>
     private static Placement Framed(StadiumSpec s, double h)
@@ -393,7 +393,7 @@ public sealed class StadiumLeaves
             var f = p.In(leaf.Anchor);
             Vector3 o = f(Vector2.Zero, 0), u = f(Vector2.Right, 0) - o, v = f(Vector2.Down, 0) - o, w = f(Vector2.Zero, 1) - o;
             float depth = Math.Max(Math.Max(s.DepthNorth, s.DepthSouth), Math.Max(s.DepthEast, s.DepthWest));
-            float reach = new Vector2(s.FrontHalfU, s.FrontHalfV).Length() + depth + StadiumGround.WidthMax + 4;
+            float reach = new Vector2(s.FrontHalfU, s.FrontHalfV).Length() + depth + StadiumGround.WidthMax + StadiumGround.EaseReach + 4;
             for (int k = 0; k + 2 < vertices.Length; k += 3)
             {
                 if (Math.Abs(vertices[k] - o.X) > reach || Math.Abs(vertices[k + 2] - o.Z) > reach || float.IsNaN(vertices[k + 1])) continue;

@@ -379,6 +379,45 @@ public static class StadiumCheck
         world.Turn(0);
         Count("ground over the paving", grass);
 
+        // 7. the forecourt meets the ground (#3144): no step along it, not steeper up than the ground is eased, no ground
+        // standing over its edge without a slope a walker takes
+        var jumps = new List<string>();
+        var steep = new List<string>();
+        var lips = new List<string>();
+        (float In, float Out)? last = null;
+        for (int i = 0; i <= outline.Length; i++)
+        {
+            Vector2 a = outline[i % outline.Length], b = outline[(i + 1) % outline.Length], along = b - a;
+            var n = new Vector2(along.Y, -along.X).Normalized();
+            int steps = (int)MathF.Ceiling(along.Length());
+            for (int k = 0; k < (i == outline.Length ? 1 : steps); k++)
+            {
+                var p = a + along * ((k + 0.5f) / steps);
+                float w = plan.Width(p);
+                float inner = plan.Apron(p + n * 0.05f, 0), outer = plan.Apron(p + n * w, 1);
+                if (last is { } was && Math.Max(Math.Abs(inner - was.In), Math.Abs(outer - was.Out)) > 0.35f)
+                    jumps.Add(At(p) + FormattableString.Invariant($" by {Math.Max(Math.Abs(inner - was.In), Math.Abs(outer - was.Out)):F2}"));
+                last = (inner, outer);
+                if (outer - inner > w * StadiumGround.Ease + 0.35f) steep.Add(At(p) + FormattableString.Invariant($" {outer - inner:F2} over {w:F1}"));
+                if (k % 2 != 0) continue;
+                for (float t = w + 0.5f; t <= w + 15; t += 0.5f)
+                {
+                    var q = p + n * t;
+                    float clear = Math.Min(plan.Road(q), plan.Building(q));
+                    if (clear < 0.5f) break;
+                    // (by a road or a building a lattice triangle still has a corner on their ground)
+                    float allowed = Math.Max(outer + (t - w) * StadiumGround.Ease + 0.35f,
+                        plan.Raw(q) - StadiumGround.BySolid * Math.Max(0f, clear - 0.5f - 1.42f * StadiumGround.Cell) + 0.2f);
+                    if (world.Ground(q) <= allowed) continue;
+                    lips.Add(At(q) + FormattableString.Invariant($" by {world.Ground(q) - outer:F2} at {t - w:F1} out"));
+                    break;
+                }
+            }
+        }
+        Count("a step in the forecourt", jumps);
+        Count("forecourt too steep", steep);
+        Count("ground standing over the forecourt's edge", lips);
+
         // 2. the concourse floor collided, the ground under it
         var holes = new List<string>();
         var through = new List<string>();
@@ -468,6 +507,25 @@ public static class StadiumCheck
             }
         }
         Count("an opening that is no gate or door", holesInFacade);
+
+        // the way up to an opening, where the stadium shapes it: no steeper than a walker likes
+        var climbs = new List<string>();
+        foreach (var o in openings.Where(o => o.What != "gate Raised"))
+        {
+            float depth = plan.Of.Depths[o.Side];
+            float? was = null;
+            for (float t = 0.2f; t <= 30; t += 1)
+            {
+                var q = plan.ByGate(o.Side, o.At, depth + t);
+                if (plan.Building(q) <= 0) break;
+                bool paved = t <= plan.Width(q);
+                float h = paved ? plan.Apron(q, t / plan.Width(q)) : world.Ground(q);
+                bool shaped = paved || Math.Abs(h - plan.Raw(q)) > 0.3f;
+                if (was is { } from && shaped && Math.Abs(h - from) > 0.6f) climbs.Add(At(q) + FormattableString.Invariant($" {o.What} by {h - from:F2} a metre"));
+                was = h;
+            }
+        }
+        Count("too steep a way up", climbs);
 
         // 3. a walk from the street outside each opening to the pitch
         // (a side door: to the concourse past its flight, or the level its flight goes to; a gate: on to the pitch)
@@ -599,16 +657,21 @@ public static class StadiumCheck
         }
 
         /// <summary>
-        /// Walks from the street 12 m out from an opening (nearer where a building stands there), outside the facade only
+        /// Walks from the bare ground, 5 m past where the stadium shapes it (12 m out at least), towards an opening (nearer where a building stands there), outside the facade only
         /// along that side and off every building, through it only at the opening (<paramref name="x"/> along the side,
         /// <paramref name="width"/> wide), towards the pitch: null when it gets there, else the nearest point reached.
         /// </summary>
         public string? ToPitch(int side, float x, float width, StadiumGround.Door? door)
         {
             var (centre, tan, normal, half) = _plan.Straight(side);
-            float depth = _plan.Of.Depths[side], out_ = 1.5f;
+            float depth = _plan.Of.Depths[side], out_ = 1.5f, far = 12;
+            for (float t = 0; t <= 55; t += 0.5f)
+            {
+                var q = _plan.ByGate(side, x, depth + t);
+                if (Math.Abs(_plan.Graded(q, _plan.Raw(q)) - _plan.Raw(q)) > 0.05f) far = Math.Max(far, t + 5);
+            }
             // short of the first building out from the opening (a mouth keeps 1.5 m clear, or it is closed)
-            while (out_ < 12 && _plan.Building(_plan.ByGate(side, x, depth + out_ + 0.5f)) > 0.3f) out_ += 0.5f;
+            while (out_ < far && _plan.Building(_plan.ByGate(side, x, depth + out_ + 0.5f)) > 0.3f) out_ += 0.5f;
             var start = _plan.ByGate(side, x, depth + out_);
             // a last way in may lead past a building that stands against it
             bool walled = _plan.Blocked(side, x - width / 2, x + width / 2);
@@ -631,7 +694,7 @@ public static class StadiumCheck
                     var (nd, nn, _) = _plan.Locate(next);
                     bool outside = nd > _plan.DepthAt(next) + 0.05f;
                     // outside, along this side; in and out only by the gate
-                    if (outside && (nn.Dot(normal) < 0.99f || nd > depth + 16)) continue;
+                    if (outside && (nn.Dot(normal) < 0.99f || nd > depth + out_ + 4)) continue;
                     if (outside && !walled && _plan.Building(next) <= 0) continue;
                     if (outside != d > _plan.DepthAt(p) + 0.05f && Math.Abs((next - centre).Dot(tan) - x) > width / 2) continue;
                     foreach (float y in Column(at.I + di, at.J + dj))

@@ -144,6 +144,24 @@ public class StadiumGroundTests
     }
 
     [Fact]
+    public void Higher_ground_outside_is_eased_up_to_and_the_forecourt_has_no_step()
+    {
+        // a bank that begins past the facade on the east, a drop of 3 m along the south
+        float Bank(Vector2 uv) => 5 * Mathf.SmoothStep(0f, 1f, (uv.X - 72) / 3f) - (uv.Y > 90 && uv.X < 0 ? 3 : 0);
+        var plan = new StadiumGround(Bowl() with { Gates = [1] }, Bank);
+        float Surface(float d) => d <= plan.Width(new Vector2(70, 0)) ? plan.Apron(new Vector2(70 + d, 0), d / plan.Width(new Vector2(70, 0)))
+            : plan.Graded(new Vector2(70 + d, 0), Bank(new Vector2(70 + d, 0)));
+        for (float d = 0.5f; d < 30; d += 1)
+            Assert.InRange(Surface(d + 1) - Surface(d), -0.3f, StadiumGround.Ease + 0.25f);
+        Assert.Equal(5f, Surface(30), 2);
+        for (float u = -30; u < 30; u += 1)
+            Assert.InRange(plan.Apron(new Vector2(u + 1, 98), 1) - plan.Apron(new Vector2(u, 98), 1), -0.25f, 0.25f);
+        // a road keeps its ground
+        var road = new StadiumGround(Bowl() with { Gates = [1] }, Bank, p => Math.Abs(p.X - 82) - 2);
+        Assert.Equal(5f, road.Graded(new Vector2(82, 0), 5f));
+    }
+
+    [Fact]
     public void Locate_gives_the_distance_out_from_the_rounded_front()
     {
         var plan = new StadiumGround(Bowl(), _ => 0f);

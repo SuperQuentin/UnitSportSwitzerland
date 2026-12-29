@@ -89,6 +89,20 @@ public sealed class StadiumGround
     public const float InsideFlat = 1.5f, FlightSlope = 0.65f;
     /// <summary>The highest street a flight inside goes down from to the concourse (Geneva's south: 3.3 m).</summary>
     public const float MostSteps = 4.5f;
+    /// <summary>The steepest the forecourt and the ground round it climb to meet each other: 1 in 3.</summary>
+    public const float Ease = 1f / 3;
+    /// <summary>The steepest the ground is cut beside a road or a building, which keep their own.</summary>
+    public const float BySolid = 0.7f;
+    /// <summary>
+    /// How far past the forecourt the ground is eased up to the bare ground: 1 in 3 for <see cref="EaseEasy"/> (8 m of rise),
+    /// then a bank a walker still gets up (26 m in all), and past <see cref="EaseSteep"/> up to whatever stands there.
+    /// </summary>
+    public const float EaseReach = 40f;
+    private const float EaseEasy = 25f, EaseSteep = 35f, Bank = 1f, Rounding = 1.5f;
+    /// <summary>The steepest the forecourt goes from one opening's height to the next's: steeper, and a door stays shut.</summary>
+    private const float MostBetween = 0.3f;
+    /// <summary>The steepest the forecourt goes along the facade.</summary>
+    private const float AlongSlope = 0.2f;
     private const float RingStep = 0.25f;
     /// <summary>Passes that even the ring's width out over some 3 m.</summary>
     private const int SmoothPasses = 200;
@@ -162,6 +176,9 @@ public sealed class StadiumGround
         _hi = new float[k];
         _ho = new float[k];
         var clamp = new float[k];
+        // where an opening holds the forecourt's height
+        var pinHi = new bool[k];
+        var pinHo = new bool[k];
         for (int i = 0; i < k; i++)
         {
             var (p, nn) = At(i * _ds);
@@ -191,8 +208,16 @@ public sealed class StadiumGround
                 float along = (p - centre).Dot(tan);
                 var (lo, high) = Extent(gate);
                 if (along < lo - 0.5f || along > high + 0.5f) continue;
-                _hi[i] = gate.Access == Access.Level ? gate.Level : near + 0.04f;
+                _hi[i] = gate.Access == Access.Level ? gate.Level : gate.Access == Access.Raised ? near + 0.04f : gate.Outer;
+                // (a raised gate's landing and the feet of its runs; between them the forecourt is free)
+                bool held = gate.Access != Access.Raised || Math.Abs(along) < _s.GateWidth / 2 + 0.5f
+                    || Math.Abs(along - lo) < 1.5f || Math.Abs(along - high) < 1.5f;
+                pinHi[i] |= held;
+                // (a run's foot stands on the forecourt's outer half)
+                pinHo[i] |= held && gate.Access == Access.Raised;
             }
+            // up to high ground no steeper than a walker likes; the ground is eased on from its edge
+            _ho[i] = Math.Min(_ho[i], _hi[i] + _w[i] * Ease);
         }
 
         // the stair doors, and the forecourt flush with the ones that open
@@ -206,18 +231,80 @@ public sealed class StadiumGround
                 Doors[i] = forced;
                 break;
             }
-        for (int i = 0; i < k; i++)
+        for (int at = 0; at < Doors.Length; at++)
         {
-            var (p, nn) = At(i * _ds);
-            foreach (var door in Doors)
+            var door = Doors[at];
+            if (door.Access == Access.Closed) continue;
+            var (centre, tan, n, _) = Straight(door.Side);
+            float height = door.Access == Access.Level ? door.Level : door.Outer;
+            var span = Enumerable.Range(0, k).Where(i =>
             {
-                if (door.Access == Access.Closed) continue;
-                var (centre, tan, n, _) = Straight(door.Side);
+                var (p, nn) = At(i * _ds);
                 float along = (p - centre).Dot(tan);
-                if (nn.Dot(n) < 0.99f || along < door.From - 0.5f || along > door.To + 0.5f) continue;
-                _hi[i] = door.Access == Access.Level ? door.Level : door.Outer;
+                return nn.Dot(n) > 0.99f && along >= door.From - 0.5f && along <= door.To + 0.5f;
+            }).ToList();
+            // no step along the ring: a door too far off the height an opening beside it holds stays shut (the last way in opens)
+            bool steps = span.Any(i => Enumerable.Range(0, k).Any(j => pinHi[j]
+                && Math.Abs(_hi[j] - height) > 0.2f + MostBetween * _ds * Math.Min(Math.Abs(i - j), k - Math.Abs(i - j))));
+            if (steps && (Gates.Any(g => g.Access != Access.Closed) || Doors.Where((_, o) => o != at).Any(o => o.Access != Access.Closed)))
+            {
+                Doors[at] = door with { Access = Access.Closed, From = shape.Doors[at].From, To = shape.Doors[at].To };
+                continue;
+            }
+            foreach (int i in span)
+            {
+                _hi[i] = height;
+                _ho[i] = Math.Clamp(_ho[i], height - _w[i] * Ease, height + _w[i] * Ease);
+                pinHi[i] = pinHo[i] = true;
             }
         }
+        Even(_hi, pinHi, AlongSlope * _ds);
+        Even(_ho, pinHo, AlongSlope * _ds);
+        // (evened apart, the outer edge may stand too high over the inner one again)
+        for (int i = 0; i < k; i++)
+            if (!pinHo[i]) _ho[i] = Math.Min(_ho[i], _hi[i] + _w[i] * Ease);
+        // and that without a step, where the width changes beside a building
+        for (int i = 0; i < 4 * k; i++)
+        {
+            int at = i < 2 * k ? i % k : k - 1 - i % k, was = (at + (i < 2 * k ? k - 1 : 1)) % k;
+            if (!pinHo[at]) _ho[at] = Math.Min(_ho[at], _ho[was] + AlongSlope * _ds);
+        }
+    }
+
+    /// <summary>
+    /// No step along the ring: each sample halfway between the highest curve under the values and the lowest one over them
+    /// that change by <paramref name="most"/> a sample at most, the pinned ones kept and neighbours meeting them.
+    /// </summary>
+    private static void Even(float[] v, bool[] pinned, float most)
+    {
+        int k = v.Length;
+        float[] Sweep(Func<int, float> from, bool down)
+        {
+            var r = new float[k];
+            for (int i = 0; i < k; i++) r[i] = from(i);
+            // twice each way round, so that nothing stops where the ring begins
+            for (int pass = 0; pass < 4; pass++)
+                for (int j = 0; j < k; j++)
+                {
+                    int i = pass < 2 ? j : k - 1 - j, was = (i + (pass < 2 ? k - 1 : 1)) % k;
+                    r[i] = down ? Math.Min(r[i], r[was] + most) : Math.Max(r[i], r[was] - most);
+                }
+            return r;
+        }
+        var under = Sweep(i => v[i], true);
+        var over = Sweep(i => v[i], false);
+        var top = Sweep(i => pinned[i] ? v[i] : float.PositiveInfinity, true);
+        var bottom = Sweep(i => pinned[i] ? v[i] : float.NegativeInfinity, false);
+        for (int i = 0; i < k; i++)
+        {
+            if (pinned[i]) continue;
+            float mid = (under[i] + over[i]) / 2;
+            v[i] = bottom[i] <= top[i] ? Math.Clamp(mid, bottom[i], top[i]) : (bottom[i] + top[i]) / 2;
+        }
+        // two openings too close for their heights: an even slope from one to the other
+        for (int pass = 0; pass < 400; pass++)
+            for (int i = 0; i < k; i++)
+                if (!pinned[i] && bottom[i] > top[i]) v[i] = (v[(i + k - 1) % k] + v[(i + 1) % k]) / 2;
     }
 
     /// <summary>
@@ -233,7 +320,7 @@ public sealed class StadiumGround
             if (gate.Side == side && gate.Access == Access.Raised && Extent(gate) is var (lo, high) && to > lo && from < high)
                 return new Door(side, from, to, Access.Closed, Mouth(side, from, to), level, level);
         float apron = Apron(facade, Math.Min(1f, 1f / Math.Max(0.1f, Width(facade))));
-        bool open = evenBlocked || !Blocked(side, from, to);
+        bool open = evenBlocked || !Blocked(side, from, to) && !Buried(side, (from + to) / 2, apron);
         if (open && Math.Abs(apron - LevelAt(facade)) <= 0.35f) return new Door(side, from, to, Access.Level, apron, level, level);
         float mid = (from + to) / 2, g = Mouth(side, mid, to);
         var shut = new Door(side, from, to, Access.Closed, g, level, level);
@@ -285,6 +372,10 @@ public sealed class StadiumGround
         if (_building == null) return false;
         return !Clear(side, from, to, _s.Depths[side] + 0.3f, _s.Depths[side] + 1.5f);
     }
+
+    /// <summary>Whether the ground stands higher before an opening than it is eased down from in the room there is (1 in 3).</summary>
+    private bool Buried(int side, float x, float height) =>
+        _raw(ByGate(side, x, _s.Depths[side] + WidthMax + Reach + EaseEasy)) - height > EaseEasy * Ease + 1;
 
     /// <summary>Whether no building stands on a stretch by a side, sampled every half metre.</summary>
     private bool Clear(int side, float x0, float x1, float d0, float d1)
@@ -499,10 +590,14 @@ public sealed class StadiumGround
         return Mathf.Lerp(Ring(_hi, s), Ring(_ho, s), t);
     }
 
-    /// <summary>The ground at a point, <paramref name="y"/> before the stadium (over the pitch): flat on the pitch, under the floor and the forecourt. NaN stays.</summary>
+    /// <summary>
+    /// The ground at a point, <paramref name="y"/> before the stadium (over the pitch): flat on the pitch, under the floor and
+    /// the forecourt, and past it eased up from the forecourt's edge (never steeper beside a road or a building than
+    /// <see cref="BySolid"/> from it: they keep their ground). NaN stays.
+    /// </summary>
     public float Graded(Vector2 uv, float y)
     {
-        float far = _maxDepth + WidthMax + Reach;
+        float far = _maxDepth + WidthMax + Reach + EaseReach;
         if (float.IsNaN(y) || Math.Abs(uv.X) > _s.HalfU + far || Math.Abs(uv.Y) > _s.HalfV + far) return y;
         var (d, n, s) = Locate(uv);
         if (d <= Pin) return d <= 0 ? 0f : -0.04f;
@@ -513,7 +608,17 @@ public sealed class StadiumGround
         {
             float wide = w;
             for (float along = -Reach; along <= Reach + 0.01f; along += Reach / 4) wide = Math.Max(wide, Ring(_w, s + along));
-            if (d > depth + wide + Reach) return y;
+            if (d > depth + wide + Reach)
+            {
+                // (up to anything in the end, so that nothing steps at the reach's end)
+                float past = d - depth - wide - Reach, late = Math.Max(0f, past - EaseSteep);
+                float eased = Strip(s, Ring(_w, s) + Reach) - 0.05f + Ease * past + (Bank - Ease) * Math.Max(0f, past - EaseEasy) + 8 * late * late;
+                // rounded where the bank meets the bare ground: a lattice crease there saws
+                float round = Math.Max(0f, Rounding - Math.Abs(eased - y)) / Rounding;
+                float to = Math.Min(y, eased) - round * round * Rounding / 4;
+                if (!(to < y)) return y;
+                return Math.Min(y, Math.Max(to, y - BySolid * Math.Max(0f, Math.Min(Road(uv), Building(uv)) - 0.5f)));
+            }
         }
         if (d <= depth)
         {
@@ -522,6 +627,9 @@ public sealed class StadiumGround
             // a corner of a triangle under the facade: kept under the strip outside it too
             if (d <= depth - Reach) return y;
         }
+        // under the strip and past it, on its own slope (carried on past its edge): the ground meets the paving's edge in one
+        // line, not in a saw
+        if (w >= Cell && d > depth + Math.Min(Cell, w - 0.3f)) return Math.Min(y, Strip(s, d - depth) - (d > depth + w ? 0.12f : 0.15f));
         // the lowest the strip is anywhere a triangle from here can reach, out to its edge past it
         float surface = float.MaxValue;
         for (float along = -Reach; along <= Reach + 0.01f; along += Reach / 4)
@@ -538,6 +646,23 @@ public sealed class StadiumGround
         // ground high outside: its cut is a cell outside the facade, under the forecourt, not inside the concourse floor
         if (d <= depth + Math.Min(Cell, w - 0.3f)) surface = Math.Min(surface, Blend(_level, n));
         return Math.Min(y, surface - 0.15f);
+    }
+
+    /// <summary>
+    /// The forecourt's surface <paramref name="t"/> metres out from the facade at <paramref name="s"/> round the ring, the
+    /// lowest a lattice cell round: past its edge uphill on its own slope (a triangle's worth of it at most); a narrow
+    /// strip's, held down.
+    /// </summary>
+    private float Strip(float s, float t)
+    {
+        float least = float.MaxValue;
+        for (float along = -Cell / 2; along <= Cell / 2 + 0.01f; along += Cell / 2)
+        {
+            float there = Ring(_w, s + along), hi = Ring(_hi, s + along), ho = Ring(_ho, s + along);
+            least = Math.Min(least, there < Cell ? Math.Max(ho - 0.5f, Math.Min(hi, ho))
+                : t <= there ? Mathf.Lerp(hi, ho, t / there) : ho + Math.Max(0f, ho - hi) / there * Math.Min(t - there, Reach));
+        }
+        return least;
     }
 
     /// <summary>1 m under the lowest ground, bare or graded, sampled every 2 m from <paramref name="a"/> to <paramref name="b"/>.</summary>
@@ -599,7 +724,7 @@ public sealed class StadiumGround
     {
         float depth = _s.Depths[side], level = _level[side], g = Mouth(side, -_s.GateWidth / 2, _s.GateWidth / 2);
         var closed = new Gate(side, Access.Closed, g, level, level, false, []);
-        if (!evenBlocked && Blocked(side, -_s.GateWidth / 2, _s.GateWidth / 2)) return closed;
+        if (!evenBlocked && (Blocked(side, -_s.GateWidth / 2, _s.GateWidth / 2) || Buried(side, 0, g))) return closed;
         if (Math.Abs(g - level) <= 0.45f) return new Gate(side, Access.Level, g, level, level, false, []);
         if (g < level) return Raised(side, g, level);
         float slab = _s.SlabHeight[side];
