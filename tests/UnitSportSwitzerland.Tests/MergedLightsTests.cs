@@ -48,8 +48,8 @@ public sealed class MergedLightsTests
         };
     }
 
-    /// <summary>Each approach (a stop line in a signal record) and whether a car head faces it: a Main or Second pole of the arm
-    /// whose car heads face out along it (within 60 degrees), or an overhead of the arm with heads.</summary>
+    /// <summary>Each approach (a stop line in a signal record) and whether a car head faces it (#3395: <see cref="RoadSignal.HasCarHead"/>,
+    /// by the arm's heading).</summary>
     private static List<(float X, float Z, bool Head)> Approaches(RoadTile tile) => Approaches(tile.Signals);
 
     private static List<(float X, float Z, bool Head)> Approaches(IEnumerable<RoadSignal> signals)
@@ -57,20 +57,7 @@ public sealed class MergedLightsTests
         var list = new List<(float, float, bool)>();
         foreach (var s in signals)
             for (int a = 0; a * 3 + 2 < s.Stops.Length; a++)
-            {
-                float px = s.Stops[a * 3], pz = s.Stops[a * 3 + 2];
-                if (float.IsNaN(px)) continue;
-                float ox = px - s.X, oz = pz - s.Z, ol = MathF.Sqrt(ox * ox + oz * oz);
-                if (ol > 1e-3f) { ox /= ol; oz /= ol; }
-                bool head = s.Overheads.Any(o => o.Arm == a && o.Heads.Count > 0);
-                foreach (var pole in s.Poles)
-                {
-                    if (pole.Arm != a || (pole.Flags & (SignalPoleFlags.Main | SignalPoleFlags.Second)) == 0) continue;
-                    float fx = -MathF.Sin(pole.CarHeading), fz = -MathF.Cos(pole.CarHeading);
-                    if (fx * ox + fz * oz > 0.5f) head = true;
-                }
-                list.Add((px, pz, head));
-            }
+                if (!float.IsNaN(s.Stops[a * 3])) list.Add((s.Stops[a * 3], s.Stops[a * 3 + 2], s.HasCarHead(a)));
         return list;
     }
 
