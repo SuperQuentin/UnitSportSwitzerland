@@ -31,7 +31,7 @@ uniform vec4 nose = vec4(0.95, 3.8, 2.07, 3.0);
 // the flight deck's panes on one side, the front one first: four corners each against the clock, metres behind the tip and above the middle; the
 // corners' radius and the dark surround's width; a line that cuts a corner off the last (FleetNose.cs)
 uniform int panes = 0;
-uniform vec2 pane[12];
+uniform vec2 deck_pane[12];
 uniform vec2 pane_look = vec2(0.045, 0.0);
 uniform vec4 pane_cut = vec4(0.0);
 // the nose wheel's bay: from, to behind the nose, half width
@@ -136,7 +136,7 @@ void fragment() {
             vec2 at = vec2(along, high - nose.y);
             float sd = 100.0;
             for (int i = 0; i < panes; i++) {
-                float one = quad(at, pane[i * 4], pane[i * 4 + 1], pane[i * 4 + 2], pane[i * 4 + 3], pane_look.x);
+                float one = quad(at, deck_pane[i * 4], deck_pane[i * 4 + 1], deck_pane[i * 4 + 2], deck_pane[i * 4 + 3], pane_look.x);
                 if (i == panes - 1 && pane_cut != vec4(0.0)) one = max(one, -side_of(at, pane_cut.xy, pane_cut.zw));
                 // the front ones meet at a post in the middle
                 if (i == 0) one = max(one, 0.03 - abs(left));

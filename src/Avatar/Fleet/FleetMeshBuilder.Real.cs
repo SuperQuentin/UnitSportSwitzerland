@@ -82,7 +82,7 @@ public sealed partial class FleetMeshBuilder
         var panes = new Vector2[12];
         for (int i = 0; i < nose.Panes.Length; i++) panes[i] = Pane(nose.Panes[i].X, nose.Panes[i].Y);
         Set("panes", nose.Panes.Length / 4);
-        Set("pane", panes);
+        Set("deck_pane", panes);
         Set("pane_look", new Vector2(nose.Round, nose.Rim));
         if (nose.Cut != Vector4.Zero)
         {
