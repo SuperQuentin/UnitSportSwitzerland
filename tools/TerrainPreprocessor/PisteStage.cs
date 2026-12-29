@@ -201,27 +201,60 @@ public static class PisteStage
         return float.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out float min) && min is > 0 and < 120 ? min : 0;
     }
 
-    /// <summary>The region's OSM aerialways, their two ends in LV95 and their tags.</summary>
+    /// <summary>The region's OSM aerialways, their two ends in LV95 and their tags, with the pylons and mid-stations mapped on them.</summary>
     public static List<RopewayInfo> LoadAerialways(string pbf, int jobs, (double Lat0, double Lat1, double Lon0, double Lon1) box, GeoInput geo)
     {
         var data = PbfReader.Read(pbf, jobs, new PbfReader.Filter
         {
             KeepNode = (lat, lon) => lat >= box.Lat0 && lat <= box.Lat1 && lon >= box.Lon0 && lon <= box.Lon1,
             KeepWay = t => t.TryGetValue("aerialway", out var a) && LiftTypes.Contains(a),
-            WayTags = new HashSet<string> { "aerialway", "aerialway:duration", "aerialway:occupancy", "aerialway:detachable", "name" },
+            WayTags = new HashSet<string>
+            {
+                "aerialway", "aerialway:duration", "aerialway:occupancy", "aerialway:detachable", "aerialway:capacity", "aerialway:bubble",
+                "aerialway:heating", "access", "foot", "name",
+            },
+            KeepTaggedNode = t => t.GetValueOrDefault("aerialway") is "pylon" or "station",
+            NodeTags = new HashSet<string> { "aerialway" },
         });
+        var marks = data.TaggedNodes.ToDictionary(n => n.Id, n => n.Tags["aerialway"]);
         var result = new List<RopewayInfo>();
         foreach (var w in data.Ways)
-        {
-            if (w.Refs.Length < 2 || !data.Nodes.TryGetValue(w.Refs[0], out var a) || !data.Nodes.TryGetValue(w.Refs[^1], out var b)) continue;
-            var (e0, n0) = geo.ToLv95(a.Lat, a.Lon);
-            var (e1, n1) = geo.ToLv95(b.Lat, b.Lon);
-            int seats = int.TryParse(w.Tags.GetValueOrDefault("aerialway:occupancy"), out int o) ? o : 0;
-            bool? detach = w.Tags.GetValueOrDefault("aerialway:detachable") switch { "yes" => true, "no" => false, _ => null };
-            result.Add(new RopewayInfo(Math.Round(e0, 1), Math.Round(n0, 1), Math.Round(e1, 1), Math.Round(n1, 1), w.Tags["aerialway"],
-                ParseMinutes(w.Tags.GetValueOrDefault("aerialway:duration")), seats, detach, w.Tags.GetValueOrDefault("name") ?? ""));
-        }
+            if (Aerialway(w, data.Nodes, marks, geo.ToLv95) is { } lift) result.Add(lift);
         return result;
+    }
+
+    /// <summary>One OSM aerialway, or null when an end is outside what was read. <paramref name="marks"/>: which nodes are a <c>pylon</c> or a <c>station</c>.</summary>
+    public static RopewayInfo? Aerialway(PbfReader.Way w, IReadOnlyDictionary<long, (double Lat, double Lon)> nodes,
+        IReadOnlyDictionary<long, string> marks, Func<double, double, (double E, double N)> toLv95)
+    {
+        if (w.Refs.Length < 2 || !nodes.ContainsKey(w.Refs[0]) || !nodes.ContainsKey(w.Refs[^1])) return null;
+        var pylons = new List<float>();
+        var stations = new List<float>();
+        double along = 0;
+        (double E, double N) first = default, last = default;
+        for (int i = 0; i < w.Refs.Length; i++)
+        {
+            if (!nodes.TryGetValue(w.Refs[i], out var at)) continue;
+            var p = toLv95(at.Lat, at.Lon);
+            if (i == 0) first = p;
+            else along += Math.Sqrt((p.E - last.E) * (p.E - last.E) + (p.N - last.N) * (p.N - last.N));
+            last = p;
+            // a station mapped at an end is the end's own
+            if (i > 0 && i < w.Refs.Length - 1 && marks.TryGetValue(w.Refs[i], out var mark))
+                (mark == "pylon" ? pylons : stations).Add((float)Math.Round(along, 1));
+        }
+        stations.RemoveAll(s => s < 30 || s > along - 30);
+        string? Tag(string key) => w.Tags.GetValueOrDefault(key);
+        bool? Yes(string key) => Tag(key) switch { null => null, "no" => false, _ => true };
+        return new RopewayInfo(Math.Round(first.E, 1), Math.Round(first.N, 1), Math.Round(last.E, 1), Math.Round(last.N, 1), w.Tags["aerialway"],
+            ParseMinutes(Tag("aerialway:duration")), int.TryParse(Tag("aerialway:occupancy"), out int seats) ? seats : 0,
+            Tag("aerialway:detachable") switch { "yes" => true, "no" => false, _ => null }, Tag("name") ?? "")
+        {
+            Capacity = int.TryParse(Tag("aerialway:capacity"), out int hour) && hour > 0 ? hour : null,
+            Bubble = Yes("aerialway:bubble"), Heating = Yes("aerialway:heating"),
+            Access = Tag("access") is "private" or "no" && Tag("foot") is not ("yes" or "designated") ? "private" : null,
+            Stations = stations.Count > 0 ? [.. stations] : null, Pylons = pylons.Count > 0 ? [.. pylons] : null,
+        };
     }
 
     // ---- rasterising -------------------------------------------------------------------------
@@ -702,6 +735,12 @@ public static class PisteStage
         Check(ParseMinutes("6") == 6 && ParseMinutes("6.5 min") == 6.5f && ParseMinutes("00:12") == 12 && ParseMinutes("fast") == 0, "aerialway duration");
         var lifts = new RopewayInfoIndex { Ropeways = [new RopewayInfo(100, 100, 900, 600, "chair_lift", 7, 4, true, "Mont-Fort")] };
         var liftsBack = RopewayInfoIndex.FromJson(lifts.ToJson());
+        Check(!lifts.ToJson().Contains("pylons") && RopewayInfoIndex.FromJson("{\"ropeways\":[{\"e0\":1,\"n0\":2,\"e1\":3,\"n1\":4,\"type\":\"gondola\",\"minutes\":0,\"seats\":8,\"name\":\"\"}]}").Ropeways[0] is { Capacity: null, Closed0: null, Seats: 8 },
+            "a ropeways.json from before #3383 is read, and nothing new is written when nothing is known");
+        var nodes = new Dictionary<long, (double Lat, double Lon)> { [1] = (0, 0), [2] = (0, 100), [3] = (0, 500), [4] = (0, 1000) };
+        var way = new PbfReader.Way(9, [1, 2, 3, 4], new() { ["aerialway"] = "chair_lift", ["aerialway:bubble"] = "yes", ["aerialway:capacity"] = "2400", ["access"] = "no" });
+        var tagged = Aerialway(way, nodes, new Dictionary<long, string> { [1] = "station", [2] = "pylon", [3] = "station", [4] = "station" }, (lat, lon) => (lon, lat));
+        Check(tagged is { Bubble: true, Heating: null, Capacity: 2400, Access: "private", Pylons: [100f], Stations: [500f] }, "aerialway tags, pylons and mid-stations");
         Check(liftsBack.Match(905, 590, 110, 95)?.Name == "Mont-Fort" && liftsBack.Match(100, 100, 500, 500) == null, "aerialway match, either way round");
 
         foreach (var f in fails) Console.Error.WriteLine("FAIL " + f);

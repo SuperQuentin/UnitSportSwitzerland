@@ -17,10 +17,29 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     /// <summary>The two ends on the Earth, on the ground (#1507: a cube region's copy; null in LV95).</summary>
     public GeoPoint? Geo0 { get; init; }
     public GeoPoint? Geo1 { get; init; }
+
+    // ---- what the stations and the carriers are built from (#3383); every one null when not known, as in an older file
+
+    /// <summary><c>aerialway:capacity</c>, people an hour.</summary>
+    public int? Capacity { get; init; }
+    /// <summary><c>aerialway:bubble</c>, <c>aerialway:heating</c>.</summary>
+    public bool? Bubble { get; init; }
+    public bool? Heating { get; init; }
+    /// <summary>Null for everybody's; <c>private</c> (a power plant's, a farm's) or <c>disused</c>.</summary>
+    public string? Access { get; init; }
+    /// <summary>Its mid-stations and its pylons, metres along the line from end 0.</summary>
+    public float[]? Stations { get; init; }
+    public float[]? Pylons { get; init; }
+    /// <summary>The ground each end's platform stands on, m above sea level: the highest bare ground under it.</summary>
+    public float? Ground0 { get; init; }
+    public float? Ground1 { get; init; }
+    /// <summary>Whether the station at each end is a closed hall: null (not known) counts as open.</summary>
+    public bool? Closed0 { get; init; }
+    public bool? Closed1 { get; init; }
 }
 
 /// <summary>
-/// <c>ropeways.json</c>, the region's OSM aerialways (#915): written with the ski slopes
+/// <c>ropeways.json</c>, the region's OSM aerialways (#915; the whole of Switzerland's, with their stations, is embedded in the game, #3383): written with the ski slopes
 /// (<c>TerrainPreprocessor --pistes</c>, ODbL like them), read by every peer, streamed to clients like
 /// the landings. Absent: every lift keeps what swissTLM3D gives it.
 /// </summary>
