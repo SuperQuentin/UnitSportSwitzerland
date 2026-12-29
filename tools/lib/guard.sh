@@ -1204,7 +1204,7 @@ _guard_need_wait() {
   return $rc
 }
 _guard_need_wait_for() {
-  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0 asked mb nap later=0 spent=0 was
+  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0 asked mb nap later=0 spent=0 was=
   _guard_in_small && { small=1; _guard_small_limits_into; need=$(( _guard_small_mb + GUARD_SMALL_FLOOR_MB )); }
   [ "$need" -gt 0 ] 2>/dev/null || return 0
   [ "$_guard_have_lock" = 1 ] || [ -n "${GUARD_LOCK_HELD:-}" ] || return 0
