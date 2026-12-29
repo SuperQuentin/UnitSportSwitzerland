@@ -51,6 +51,27 @@ public static class ServiceSounds
         return Dsp.Normalise(x, 0.8f);
     }
 
+    private static AudioStreamWav? _water;
+    /// <summary>A fire engine's water out of its monitor (#3163): a roar with a hiss over it. A loop.</summary>
+    public static AudioStreamWav Water => _water ??= Dsp.LoopWav(Dsp.Pcm16(RenderWater()), stereo: false, Dsp.Rate);
+
+    private static float[] RenderWater()
+    {
+        const int fade = 4000;
+        int n = Dsp.Rate * 2;
+        var rng = new Random(3163);
+        var (roar, hiss) = (Dsp.BandPass(Dsp.Noise(rng, n + fade), Dsp.Coef(120), Dsp.Coef(900)), Dsp.BandPass(Dsp.Noise(rng, n + fade), Dsp.Coef(1800), Dsp.Coef(7000)));
+        var x = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float At(int j) => roar[j] * 1.5f + hiss[j] * 0.5f;
+            // its end runs into its beginning
+            float k = i < fade ? i / (float)fade : 1;
+            x[i] = At(i) * MathF.Sqrt(k) + (i < fade ? At(n + i) * MathF.Sqrt(1 - k) : 0);
+        }
+        return Dsp.Normalise(x, 0.7f);
+    }
+
     private static AudioStreamWav? _bang;
     /// <summary>A cracker that scares birds (#3006): it whistles up and bursts.</summary>
     public static AudioStreamWav Bang => _bang ??= Dsp.Encode(RenderBang());
@@ -77,5 +98,6 @@ public static class ServiceSounds
         yield return ("Airport vehicles", "Fire engine: two tones", () => Render(false));
         yield return ("Airport vehicles", "Fire engine: wail", () => Render(true));
         yield return ("Airport vehicles", "Bird control: cracker", RenderBang);
+        yield return ("Airport vehicles", "Fire engine: water", RenderWater);
     }
 }

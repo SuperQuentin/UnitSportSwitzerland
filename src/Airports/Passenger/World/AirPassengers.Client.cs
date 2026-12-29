@@ -48,6 +48,7 @@ public partial class AirPassengers
         if (_me() is not { } p || !IsInstanceValid(p)) { _stepIn = null; return; }
         Walked(p);
         DrawBelts();
+        StepBorder(delta);
         if ((_look -= delta) > 0) return;
         _look = 0.25;
         At = PassengerPlaces.Of(p);
@@ -62,6 +63,7 @@ public partial class AirPassengers
     private const double ReadSeconds = 2.6;
     /// <summary>The way on is still to be said.</summary>
     private bool _guide;
+    private readonly PassengerNews _news = new();
     private double _wordUntil, _guidedAt = -ReadSeconds;
 
     /// <summary>What comes next, said once when it changes; and a word to who goes out to the aircraft without a pass read.</summary>
@@ -71,6 +73,11 @@ public partial class AirPassengers
             ItemController.Instance?.Toast(Record.HasPass ? "The gate has not read your boarding pass." : "You have no boarding pass. Nobody stops you.");
         if (At.Place != PassengerPlace.Unknown) _was = At.Place;
         var f = Flight;
+        if (Record.Travels && Record.Step < PassengerStep.Flying && _news.Look(f, f == null ? null : PassengerPlaces.GateOf(Record.Airport, f, out _), AirportFlights.Now) is { } news)
+        {
+            GD.Print($"[passenger] told: {news}");
+            Tell(news);
+        }
         var next = Record.Travels && Record.Step != PassengerStep.Arrived && AirportFlights.Book(Record.Airport) == null ? Next
             : PassengerRules.Next(Record, f, At.Place, AtGate(f), p.Sitting && At.Place == PassengerPlace.Aboard, AirportFlights.Now);
         bool off = Record.Step == PassengerStep.Flying && !_flies;
@@ -79,6 +86,9 @@ public partial class AirPassengers
         var stop = StopOf();
         if (stop != _stop) { (_stopWas, _stop) = (_stop, stop); changed = true; }
         changed |= BusLook(p, next);
+        // (told where it changes what is said)
+        if (BorderLook(f) && next is PassengerNext.Security or PassengerNext.WaitForGate or PassengerNext.GoToGate) changed = true;
+        if (next != Next) _checked = false;
         (Next, _told) = (next, true);
         if (changed) { _guide = true; Changed?.Invoke(); }
         // one line for both: an answer (what security keeps) is read before the way on is said
@@ -87,6 +97,7 @@ public partial class AirPassengers
         if (!Record.Travels || next is PassengerNext.Missed || next == PassengerNext.Fly && !_flies) return;
         _guidedAt = GameClock.Now;
         ItemController.Instance?.Toast(_flies ? $"The doors are shut. {NextText}" : NextText);
+        _checked = false;
     }
 
     public Flight? Flight => FlightOf(Record);
@@ -113,9 +124,8 @@ public partial class AirPassengers
             {
                 PassengerNext.Ticket => "Get a ticket at a check-in desk, a kiosk or on the phone.",
                 PassengerNext.CheckIn => "Check in at a desk, a kiosk or on the phone.",
-                PassengerNext.Security => "Follow the signs to All gates, through Security.",
-                PassengerNext.WaitForGate => $"Watch the departures board: the gate shows at {Local(FlightEventKind.GateShown)}.",
-                PassengerNext.GoToGate => $"Follow the signs to gate {gate}. Boarding {Local(FlightEventKind.Boarding)}.",
+                PassengerNext.Security or PassengerNext.WaitForGate or PassengerNext.GoToGate =>
+                    (_checked ? "Your passport is checked. " : "") + PassengerRules.WayOn(Next, gate, Local(FlightEventKind.GateShown), Local(FlightEventKind.Boarding), _border),
                 PassengerNext.WaitAtGate => $"This is your gate. Boarding is called at {Local(FlightEventKind.Boarding)}.",
                 PassengerNext.ShowPass => $"Boarding: show your pass at the reader of gate {gate}.",
                 PassengerNext.GoAboard or PassengerNext.GoOut when _busWord.Length > 0 => _busWord,
@@ -130,7 +140,7 @@ public partial class AirPassengers
     }
 
     /// <summary>A moment on the airport's wall clock: the timetable's own hour, moved by as much.</summary>
-    private static string Clock(Flight f, DateTime at) => f.LocalScheduled.Add(at - f.Scheduled).ToString("HH:mm", CultureInfo.InvariantCulture);
+    private static string Clock(Flight f, DateTime at) => PassengerNews.Clock(f, at);
 
     private static string Say(PassengerAsk what, PassengerAnswer a, PassengerRecord r) => a switch
     {
@@ -191,7 +201,7 @@ public partial class AirPassengers
 
     private void TakeAnswer(PassengerAsk what, PassengerAnswer answer)
     {
-        if (what == PassengerAsk.Down) return;
+        if (what is PassengerAsk.Down or PassengerAsk.Landed) return;
         if (what == PassengerAsk.NoGround && answer != PassengerAnswer.Ok) _noGround = false;
         if (answer == PassengerAnswer.Ok && _print && what is PassengerAsk.CheckIn or PassengerAsk.AnotherSeat && answer == PassengerAnswer.Ok) Print();
         if (what != PassengerAsk.Buy) _print = false;
@@ -210,11 +220,11 @@ public partial class AirPassengers
         }
     }
 
-    /// <summary>What is printed on a pass.</summary>
+    /// <summary>What is printed on a pass, with the time and the gate that count now.</summary>
     public static string PassText(string? data)
     {
-        var p = data?.Split('|') ?? [];
-        return p.Length < 5 ? "Too crumpled to read." : $"{p[0]} to {p[1]}, {p[2]}{(p[3].Trim().Length > 0 ? $", gate {p[3]}" : "")}, seat {p[4]}.";
+        var f = Instance is { Record.Travels: true } me ? me.Flight : null;
+        return PassengerNews.ReadPass(data, f, f == null ? null : PassengerPlaces.GateOf(Instance!.Record.Airport, f, out _), AirportFlights.Now);
     }
 
     // ---- at hand ---------------------------------------------------------------------------------------------------------------
@@ -246,7 +256,8 @@ public partial class AirPassengers
         if (Instance is not { _ui: { } } me) return null;
         if (me.BagAtHand(p) is { } mine) return new Interaction(InputHints.Prompt(PlayerInput.InteractMount, "Take your bag"), Outline.Box(mine, new Transform3D(Basis.Identity, new Vector3(0, 0.2f, 0)), new Vector3(0.5f, 0.45f, 0.6f)));
         if (me.AtHand(p) is not var (building, a, does)) return null;
-        string what = does == CounterService.Gate ? "Show the boarding pass" : me.Record switch
+        if (does == CounterService.Info) TalkOf(building.Shape.Plan, a);   // (ready by the time one asks)
+        string what = does == CounterService.Gate ? "Show the boarding pass" : does == CounterService.Info ? "Ask the way" : me.Record switch
         {
             { Travels: false } => "Flights and tickets",
             { HasPass: false } => "Check in",

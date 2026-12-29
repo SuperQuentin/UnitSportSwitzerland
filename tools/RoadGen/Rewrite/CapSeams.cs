@@ -17,6 +17,10 @@ using UnitSport.Terrain.Format;
 /// by its own triangles (barycentric), and whatever lies on the cap (its paint, its refuges and islands) moves with it, so a
 /// crosswalk or a line through the core stays on the surface. A change of more than <see cref="MaxStep"/> is left alone: that is
 /// not the same surface (a piece passing over or under).</para>
+///
+/// <para>What stands on a cap as a point (signal poles, the signs and beacons on its refuges, tram stops) keeps the height it was
+/// given before this pass and is not carried: the changes stay near the mouths and away from the poles (Geneva box: of 77 feet on a
+/// cap or island, 5 moved more than 0.5 cm and none more than 3 cm, none newly more than 2 cm off its surface).</para>
 /// </summary>
 public static class CapSeams
 {
@@ -155,12 +159,6 @@ public static class CapSeams
     }
 
     /// <summary>
-    /// The correction carried into the cap from its mouth lines, as <c>CorePlanner.Lift</c> blended the heights there: every vertex
-    /// off an end line takes the anchors' corrections by inverse square distance, fading to none <see cref="Fade"/> from the nearest
-    /// anchor, so the triangles behind a mouth tilt with it rather than one row of them folding (the London cut: kinks over 5 degrees
-    /// 53 to 196 with only the mouth row moved), and a cap with one mouth corrected does not rise whole.
-    /// </summary>
-    /// <summary>
     /// The steepest a cap edge may become by the correction (rise over run): an edge steeper than this keeps its old slope at most.
     /// Where two pieces ending side by side differ in height at a corner whose vertices are centimetres apart, putting each on its
     /// own piece would stand the difference up as a wall in the cap (Geneva: 11 cm over 10 cm); both ends give way instead, and
@@ -201,6 +199,12 @@ public static class CapSeams
     /// <summary>How far into a cap a mouth's correction reaches (m).</summary>
     public const float Fade = 6f;
 
+    /// <summary>
+    /// The correction carried into the cap from its mouth lines, as <c>CorePlanner.Lift</c> blended the heights there: every vertex
+    /// off an end line takes the anchors' corrections by inverse square distance, fading to none <see cref="Fade"/> from the nearest
+    /// anchor, so the triangles behind a mouth tilt with it rather than one row of them folding (the London cut: kinks over 5 degrees
+    /// 53 to 196 with only the mouth row moved), and a cap with one mouth corrected does not rise whole.
+    /// </summary>
     internal static void Spread(float[] v, int n, bool[] anchored, float[] delta)
     {
         var free = new List<int>();

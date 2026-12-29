@@ -8,7 +8,7 @@
 . "$(dirname "$0")/lib/twoclient.sh" terminalnet
 PORT=${PORT:-7874}
 WORLD=(--world fixture --chunks fixture:airport --systems airports,physics,network,interiors --traffic 0 --date 2027-07-15 --time 12 --occasion off --infoboardlog)
-tc_server 600 120 "$OUT/terminalnet_server.log" --server --port $PORT "${WORLD[@]}" --bots 1 --botsat "${BOT_AT:-2583410,1113185}" --botsindoors --botlog
+tc_server 600 120 "$OUT/terminalnet_server.log" --server --port $PORT "${WORLD[@]}" --bots 1 --botsat "${BOT_AT:-2583410,1113185}" --botsindoors --botsit --botlog
 tc_client 540 "$OUT/terminalnet_A.log" "${WORLD[@]}" --connect 127.0.0.1:$PORT --name TermA --terminalnet A & A=$!
 mkdir -p "$OUT/userdata_terminalnet_B"
 ( tc_userdata "$OUT/userdata_terminalnet_B"; tc_client 540 "$OUT/terminalnet_B.log" "${WORLD[@]}" --connect 127.0.0.1:$PORT --name TermB --terminalnet B --terminalbot --terminallate 15 ) & B=$!
@@ -35,5 +35,8 @@ if awk '
     printf "[terminalnetcheck] %s %d instants of boards in all three, %d differ, %d lines at most, drawn on %d clients\n", ok ? "ok  " : "FAIL", all, bad, most, with; exit !ok }' \
   "$OUT/terminalnet_server.log" "$OUT/terminalnet_A.log" "$OUT/terminalnet_B.log"; then :
 else echo "[terminalnetcheck] RESULT: FAILED"; exit 1; fi
+# a bot waits on a seat by its gate (#3255), by the server alone
+if grep -aq "\[bots\].*sits on a seat of" "$OUT/terminalnet_server.log"; then echo "[terminalnetcheck] ok   the server's bot sat on a seat"
+else echo "[terminalnetcheck] FAIL no bot sat on a seat"; grep -a "\[bots\].*\(gate\|visit\|seat\)" "$OUT/terminalnet_server.log" | tail -5; echo "[terminalnetcheck] RESULT: FAILED"; exit 1; fi
 if tc_ok 2 "$OUT/terminalnet_A.log" "$OUT/terminalnet_B.log"; then echo "[terminalnetcheck] RESULT: ok"; exit 0; fi
 echo "[terminalnetcheck] RESULT: FAILED (see $OUT/terminalnet_*.log)"; exit 1

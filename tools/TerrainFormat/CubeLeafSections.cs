@@ -427,6 +427,12 @@ public sealed class CubeLeafContent
 
     public int Bits => CubeKey.LatticeBits(Key.Level);
 
+    /// <summary>
+    /// This leaf again, every section the same object (#3316): the way to make a changed leaf out of a held one, setting what
+    /// changes on the copy. Built field by field instead, a merged leaf forgot each section added since.
+    /// </summary>
+    public CubeLeafContent Copy() => (CubeLeafContent)MemberwiseClone();
+
     /// <summary>The highest codec version this build reads, per kind it knows.</summary>
     public static ushort? ReadsUpTo(LeafKind kind) => kind switch
     {

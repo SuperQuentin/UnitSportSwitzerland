@@ -107,8 +107,9 @@ public partial class TerminalBuilding : Node3D
                 node._busGates.Add(gate);
                 node.AddChild(gate);
             }
-        if (!solidOnly && shape.Bridges.Count > 0) node._liftLook ??= Lit(TerminalLights.Even, -1000);
+        if (!solidOnly && shape.Bridges.Count + shape.Stairs.Count > 0) node._liftLook ??= Lit(TerminalLights.Even, -1000);
         node.AddChild(node.Bridges);
+        node._toStairs = new Queue<UnitSport.Airports.Bridges.BridgePlan>(shape.Stairs);
         node._toBridge = new Queue<UnitSport.Airports.Bridges.SiteBridges.Built>(shape.Bridges);
         node.SetNotifyTransform(true);
         return node;
@@ -148,10 +149,11 @@ public partial class TerminalBuilding : Node3D
     public static (TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell) Prepare(TerminalPlan plan, TerminalPlace? place = null,
         IReadOnlyList<UnitSport.Airports.Bridges.SiteBridges.Built>? bridges = null)
     {
+        var stairs = place == null ? [] : UnitSport.Airports.Bridges.BridgeRule.Stairs(place, plan, (bridges ?? []).Select(b => b.Bridge));
         var shape = new TerminalShape(plan) 
         {
-            Bridges = bridges ?? [],
-            Ways = place == null ? new Dictionary<string, UnitSport.Airports.People.GateWay>() : UnitSport.Airports.People.ApronWays.Of(place, plan, (bridges ?? []).Select(b => b.Bridge.Door).ToHashSet()),
+            Bridges = bridges ?? [], Stairs = stairs,
+            Ways = place == null ? new Dictionary<string, UnitSport.Airports.People.GateWay>() : UnitSport.Airports.People.ApronWays.Of(place, plan, (bridges ?? []).Select(b => b.Bridge.Door).ToHashSet(), stairs),
         };
         var shell = InteriorMeshBuilder.TerminalShell(shape);
         if (place != null && shell.Slab.Vertices.Length > 0)
@@ -173,6 +175,7 @@ public partial class TerminalBuilding : Node3D
         return (shape, shell);
     }
 
+    private Queue<UnitSport.Airports.Bridges.BridgePlan> _toStairs = [];
     // its bridges still to stand, one a frame
     private Queue<UnitSport.Airports.Bridges.SiteBridges.Built> _toBridge = [];
 
@@ -229,7 +232,8 @@ public partial class TerminalBuilding : Node3D
         float moved = _eyes[0].DistanceTo(_lastEye);
         bool fast = !SolidOnly && moved > FastMs * (float)delta;
         _lastEye = _eyes[0];
-        if (_toBridge.TryDequeue(out var bridge)) Bridges.Add(JetBridge.Create(bridge, null, _liftLook, SolidOnly));
+        if (_toStairs.TryDequeue(out var stairs)) AddChild(GateStairs.Create(stairs, _liftLook, SolidOnly));
+        else if (_toBridge.TryDequeue(out var bridge)) Bridges.Add(JetBridge.Create(bridge, null, _liftLook, SolidOnly));
         Bridges.Near(_eyes);
         // what is ready is made in pieces while the frame's budget lasts, one at least; at most two sections on the workers,
         // the nearest first

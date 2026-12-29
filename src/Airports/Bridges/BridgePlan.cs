@@ -88,6 +88,8 @@ public sealed record BridgePlan
     /// <summary>Where the flight begins: behind the landing, round the corner when there is one.</summary>
     public Vector2 FlightAt => Turn == 0 ? DoorAt + DoorOut * BridgeSize.Landing : DoorAt + DoorOut * Off + LinkOut * BridgeSize.Walk;
     public float Rise => RotundaY - DoorY;
+    /// <summary>Only stairs from the gate down to the apron (<see cref="BridgeRule.Stairs"/>): the link and nothing behind it.</summary>
+    public bool Ends => Tunnels == 0;
     public bool HasSteps => Rise is > BridgeSize.RampRise or < -BridgeSize.RampRise;
 
     public float Shortest => ShortestOf(Tunnel);

@@ -29,15 +29,16 @@ public class TerminalShapeTests
             Assert.InRange(arm.A.DistanceTo(arm.B), 1, TerminalArm.Widest);
             var side = (arm.B - arm.A).Normalized();
             Assert.All(arm.Floor.Outer, p => Assert.True(side.Cross(p - arm.A) > -0.03f));
-            Assert.True(hall.Clear >= TerminalArm.Clear + TerminalArm.Step);
+            Assert.True(hall.Clear >= TerminalArm.Clear + 0.5f && plan.Height >= plan.Levels[hall.Level].Y + TerminalArm.Roof + TerminalArm.Step - 0.01f);
             // the wall goes round it at its own height, and the hall's beside it at the building's
-            var round = shape.Walls.Where(w => w.Wall.Other == TerminalWall.Outside && arm.Floor.Contains(w.Middle - w.Wall.Out * 0.2f)).ToList();
+            var round = shape.Walls.Where(w => w.Wall.Level == hall.Level && w.Wall.Other == TerminalWall.Outside && arm.Floor.Contains(w.Middle - w.Wall.Out * 0.2f)).ToList();
             Assert.True(round.Sum(w => w.Wall.Length) > 2 * TerminalArm.Deep);
             Assert.All(round, w => Assert.True(w.Roofed && Math.Abs(w.TopY - w.FromY - TerminalArm.Roof) < 0.01f));
             Assert.All(round, w => Assert.All(w.Cuts, c => Assert.True(c.Top < TerminalArm.Clear)));
         }
-        // no wall is half in an arm: its two ends are on one side of every mouth
-        Assert.All(shape.Walls.Where(w => w.Wall.Other == TerminalWall.Outside), w =>
+        // no wall is half in an arm: its two ends are on one side of every mouth (the floor under the gates has walls of its own height)
+        int top = plan.Doors[plan.Gates[0].Door].Level;
+        Assert.All(shape.Walls.Where(w => w.Wall.Level == top && w.Wall.Other == TerminalWall.Outside), w =>
             Assert.All(new[] { 0.3f, 0.7f }, k => Assert.Equal(plan.Zones[w.Wall.Zone].ClearAt(w.At(w.Wall.Length * k, -0.1f)) < plan.Zones[w.Wall.Zone].Clear, w.TopY < plan.Height - 0.01f)));
         // what hangs in an arm hangs under its ceiling
         Assert.All(plan.Anchors.Where(a => a.Kind is AnchorKind.Speaker or AnchorKind.Board), a => Assert.True(a.Y < plan.ClearAt(a.Zone, a.At)));

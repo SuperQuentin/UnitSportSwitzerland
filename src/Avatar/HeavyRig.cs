@@ -66,6 +66,15 @@ public sealed record HeavyParts(ArrayMesh Body, ArrayMesh Head, ArrayMesh Tail, 
     public (ArrayMesh Mesh, Vector3 Pivot, float Tilt)? Drum { get; init; }
     /// <summary>A mixer's discharge chute (#613), built about its top pivot (node space): swung out to the side while it discharges.</summary>
     public (ArrayMesh Mesh, Vector3 Pivot)? Chute { get; init; }
+    /// <summary>What it works with, a node of its own on the body (#3163): a fire engine's monitor, a plough's blade. Made new for every rig.</summary>
+    public System.Func<HeavyFitting>? Fitting { get; init; }
+}
+
+/// <summary>A part a heavy vehicle works with (#3163), driven by its work bit (<see cref="HeavyRig.Tipped"/>) and its aim, on the driver's screen and on every copy.</summary>
+public abstract partial class HeavyFitting : Node3D
+{
+    /// <param name="snap">Where it is to be at once: as it was parked.</param>
+    public abstract void Work(bool on, int aim, float dt, bool snap);
 }
 
 /// <summary>
@@ -160,6 +169,10 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
         if (_bedNode == null || _bedShape is not { } bed) return;
         _bedNode.Position = bed.FloorOnTip + bed.Out * (bed.Travel * BedShape.Slid(_tipped)) + new Vector3(0, Items.Pallets.Seat, 0);
     }
+    /// <summary>What it works with (<see cref="HeavyParts.Fitting"/>), or null, and where that is aimed.</summary>
+    public HeavyFitting? Fitting { get; private set; }
+    public int Aim { get; set; }
+    private bool _fitted;
     private Node3D? _tailgate, _drum, _chuteNode;
     private float _chute;
     /// <summary>Seconds the chute takes to swing out or back, and how far it swings, rad.</summary>
@@ -277,6 +290,7 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
             HeavyClass.Transporter => ArmyMeshBuilder.Duro(spec, section, load),
             HeavyClass.FarmTractor => FarmMeshBuilder.Tractor(spec, section, load),
             HeavyClass.Combine => FarmMeshBuilder.Combine(spec, section, load),
+            HeavyClass.Airfield => Airports.Ramp.RampModels.Drive(spec, load),
             _ => BusMeshBuilder.Build(spec, section, load, plain),
         }, driver);
 
@@ -309,6 +323,7 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
         rig._body.AddChild(new MeshInstance3D { Name = "Headlamps", Mesh = p.Head, MaterialOverride = rig._real?.Head ?? (Material)rig._head });
         rig._body.AddChild(new MeshInstance3D { Name = "Taillamps", Mesh = p.Tail, MaterialOverride = rig._real?.Tail ?? (Material)rig._tail });
         rig._body.AddChild(new MeshInstance3D { Name = "Reversing", Mesh = p.Reverse, MaterialOverride = rig._real?.Reverse ?? (Material)rig._reverse });
+        if (p.Fitting?.Invoke() is { } fitting) rig._body.AddChild(rig.Fitting = fitting);
         for (int i = 0; i < p.Cargo.Length; i++)
         {
             var cargo = new MeshInstance3D { Name = $"Cargo{i}", Mesh = p.Cargo[i].Mesh, Position = p.Cargo[i].At };
@@ -617,6 +632,11 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
             spin.Rotation = new Vector3(-turn, 0, 0);
         }
         ApplyFarm(dt);
+        if (Fitting != null)
+        {
+            Fitting.Work(Tipped, Aim, dt, !_fitted);
+            _fitted = true;
+        }
 
         if (_tip != null)
         {
