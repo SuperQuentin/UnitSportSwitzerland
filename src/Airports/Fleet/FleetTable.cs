@@ -122,7 +122,7 @@ internal static class FleetTable
             // stands 0.38 m nose down; drawn level, at the middle of its two sills, because one walks in it
             Code = "B738", Name = "Boeing 737-800", Size = C, Length = 39.47f, Span = 35.79f, Height = 12.5f, Width = 3.76f, Depth = 4.02f,
             NoseGear = 4.09f, Wheelbase = 15.60f, Track = 5.72f, Sill = 2.86f, Doors = [new(5.03f, 1), new(4.76f, -1), new(31.88f, 1), new(31.88f, -1)], DoorWidth = 0.82f, DoorHeight = 1.83f,
-            Mount = EngineMount.UnderWing, Engines = [new(4.83f, 0.52f, 13.36f, 2.1f, 4.1f)],
+            Mount = EngineMount.UnderWing, Engines = [new(4.83f, 0.52f, 13.36f, 2.1f, 4.1f) { Flat = 0.1f }],
             WingAt = 15.35f, RootChord = 7.0f, TipChord = 1.5f, Sweep = 28f, Dihedral = 6f, Tip = WingTip.Winglet, TipHeight = 2.5f, TailSpan = 14.35f, Walkable = true,
         },
         // ---- wide bodies ----

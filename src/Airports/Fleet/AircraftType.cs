@@ -21,7 +21,11 @@ public readonly record struct TypeDoor(float FromNose, int Side);
 /// <param name="Inlet">The inlet (a propeller's disc) behind the nose's tip, m.</param>
 /// <param name="Diameter">The nacelle's, m.</param>
 /// <param name="Length">The nacelle's, inlet to nozzle, m.</param>
-public readonly record struct TypeEngine(float Out, float Clearance, float Inlet, float Diameter, float Length);
+public readonly record struct TypeEngine(float Out, float Clearance, float Inlet, float Diameter, float Length)
+{
+    /// <summary>How much of the mouth's lower half height is cut off flat, a share (the 737's); drawn by the realistic styles only.</summary>
+    public float Flat { get; init; }
+}
 
 /// <summary>
 /// An aircraft type as the game draws it (#2637): numbers only, over one builder (<c>FleetMeshBuilder</c>), so that the next type is a

@@ -29,7 +29,9 @@ public partial class AirlinerRig
         rig.AddChild(model);
         rig.Find(model, type.EngineCount);
         rig._fanSign = new float[type.EngineCount];
-        for (int i = 0; i < rig._fanSign.Length; i++) rig._fanSign[i] = type.Propellers || i % 2 == 0 ? 1f : -1f;
+        // every engine of a type turns the same way, seen from behind clockwise; the other styles keep theirs, one against the other
+        bool real = !plain && FleetMeshBuilder.Tier > 0;
+        for (int i = 0; i < rig._fanSign.Length; i++) rig._fanSign[i] = type.Propellers ? 1f : real || i % 2 == 1 ? -1f : 1f;
         rig._gearLift = FleetMeshBuilder.GearLift(type);
         rig._gearLDown = rig._gearL?.Position ?? Vector3.Zero;
         rig._gearRDown = rig._gearR?.Position ?? Vector3.Zero;

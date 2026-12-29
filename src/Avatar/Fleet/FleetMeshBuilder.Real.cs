@@ -593,7 +593,9 @@ public sealed partial class FleetMeshBuilder
         var (at, r) = EngineAt(e, sg);
         float l = e.Length;
         var back = Vector3.Forward;   // (authored +Z is ahead: along this one goes aft)
-        void Turn(Color c, Airframe of, params (float U, float R)[] row) => m.Lathe(at, back, Array.ConvertAll(row, p => (p.U * l, p.R * r)), Sides, c, of, l);
+        // an engine with its gear at the side has a flattened mouth, round again at the fan inside and at half the cowl outside
+        Func<float, float>? flat = e.Flat > 0f ? u => e.Flat * (1f - Mathf.SmoothStep(0.02f, 0.5f, u / l)) : null, duct = e.Flat > 0f ? u => e.Flat * (1f - Mathf.SmoothStep(0.04f, FanBack - 0.03f, u / l)) : null;
+        void Turn(Color c, Airframe of, params (float U, float R)[] row) => m.Lathe(at, back, Array.ConvertAll(row, p => (p.U * l, p.R * r)), Sides, c, of, l, flat);
         // the lip, polished, from inside the duct round to the cowl
         if (_far) Turn(Steel, Airframe.Bright, (0.05f, 0.86f), (0f, 0.905f), (0.05f, 0.985f));
         else Turn(Steel, Airframe.Bright, (0.05f, 0.855f), (0.025f, 0.862f), (0.008f, 0.88f), (0f, 0.908f), (0.004f, 0.935f), (0.014f, 0.956f), (0.03f, 0.973f), (0.055f, 0.987f));
@@ -602,16 +604,16 @@ public sealed partial class FleetMeshBuilder
         if (!_far && _t.Mount != EngineMount.Tail)
         {
             // the strake on the side of the fuselage, a thin fin
-            Vector3 up = new Vector3(-sg * 0.8f, 0.6f, 0f), flat = new Vector3(0.6f, sg * 0.8f, 0f);
+            Vector3 up = new Vector3(-sg * 0.8f, 0.6f, 0f), thin = new Vector3(0.6f, sg * 0.8f, 0f);
             Vector3 P(float u, float h) => at + back * (u * l) + up * (h * r);
             foreach (float s in new[] { 1f, -1f })
             {
-                var edge = flat * (s * 0.008f);
-                m.Face([P(0.2f, 0.97f) + edge, P(0.3f, 1.13f) + edge, P(0.4f, 1.16f) + edge, P(0.42f, 0.95f) + edge], flat * s, _engine, Airframe.Paint);
+                var edge = thin * (s * 0.008f);
+                m.Face([P(0.2f, 0.97f) + edge, P(0.3f, 1.13f) + edge, P(0.4f, 1.16f) + edge, P(0.42f, 0.95f) + edge], thin * s, _engine, Airframe.Paint);
             }
         }
         // the duct, the fan's back wall
-        m.Lathe(at, back, [(FanBack * l + 0.05f * l, 0.88f * r), (FanBack * l, 0.885f * r), (0.12f * l, 0.87f * r), (0.05f * l, 0.855f * r)], Sides, Duct * 0.45f, Airframe.Dark);
+        m.Lathe(at, back, [(FanBack * l + 0.05f * l, 0.88f * r), (FanBack * l, 0.885f * r), (0.12f * l, 0.87f * r), (0.05f * l, 0.855f * r)], Sides, Duct * 0.45f, Airframe.Dark, flat: duct);
         m.Disc(at + back * ((FanBack + 0.04f) * l), Vector3.Back, 0.9f * r, _far ? 14 : 24, Dark, Airframe.Dark);
         // the cold air's nozzle, the hot part in it, its plug
         m.Lathe(at, back, [(0.80f * l, 0.775f * r), (0.795f * l, 0.755f * r), (0.72f * l, 0.79f * r)], Sides, Duct, Airframe.Metal);

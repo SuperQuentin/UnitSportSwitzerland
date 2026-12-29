@@ -105,20 +105,28 @@ internal sealed class AirframeMesh
     /// (so a face looks along the axis where the profile comes in to it). A corner is where one call ends and the next begins.
     /// </summary>
     /// <param name="length">What the UV's share along is of; 0: it is the share of the radius instead.</param>
-    public void Lathe(Vector3 from, Vector3 axis, ReadOnlySpan<(float Along, float R)> profile, int sides, Color colour, Airframe of, float length = 1f)
+    public void Lathe(Vector3 from, Vector3 axis, ReadOnlySpan<(float Along, float R)> profile, int sides, Color colour, Airframe of, float length = 1f, Func<float, float>? flat = null)
     {
         axis = axis.Normalized();
         var side = (Mathf.Abs(axis.Y) > 0.9f ? Vector3.Right : Vector3.Up).Cross(axis).Normalized();
         var up = axis.Cross(side);
         var row = profile.ToArray();
         float most = row.Max(r => r.R);
-        Vector3 Out(int c) => up * Mathf.Cos(Mathf.Tau * c / sides) + side * Mathf.Sin(Mathf.Tau * c / sides);
-        Grid(row.Length, sides + 1, (r, c) => from + axis * row[r].Along + Out(c) * row[r].R, r => from + axis * row[r].Along, colour, of,
+        // the lower half of a flattened one is a squarer oval: its place and its normal, for a circle's
+        (Vector3 At, Vector3 N) Turned(int r, int c)
+        {
+            float cos = Mathf.Cos(Mathf.Tau * c / sides), sin = Mathf.Sin(Mathf.Tau * c / sides), f = cos < 0f ? flat?.Invoke(row[r].Along) ?? 0f : 0f;
+            if (f <= 0f) { var round = up * cos + side * sin; return (round, round); }
+            float p = 1f - 1.6f * f, less = 1f - f, s = Mathf.Abs(sin);
+            return (up * (-less * Mathf.Pow(-cos, p)) + side * (Mathf.Sign(sin) * Mathf.Pow(s, p)),
+                (up * (-Mathf.Pow(-cos, 2f - p) / less) + side * (Mathf.Sign(sin) * Mathf.Pow(s, 2f - p))).Normalized());
+        }
+        Grid(row.Length, sides + 1, (r, c) => from + axis * row[r].Along + Turned(r, c).At * row[r].R, r => from + axis * row[r].Along, colour, of,
             (r, c) => (new Vector2(length > 0f ? row[r].Along / length : row[r].R / most, c / (float)sides), new Vector2(length, most)), ring: true,
             normal: (r, c) =>
             {
                 var (a, b) = (row[Math.Max(r - 1, 0)], row[Math.Min(r + 1, row.Length - 1)]);
-                return (Out(c) * (b.Along - a.Along) - axis * (b.R - a.R)).Normalized();
+                return (Turned(r, c).N * (b.Along - a.Along) - axis * (b.R - a.R)).Normalized();
             });
     }
 
