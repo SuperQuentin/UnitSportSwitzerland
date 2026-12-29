@@ -96,6 +96,19 @@ public static class TerminalGroundCheck
                     .Select(i => (At: kerb[i], A: Height(near, kerb[i - 1]), B: Height(near, kerb[i]))).Where(k => k is { A: not null, B: not null } && Math.Abs(k.A.Value.Y - k.B.Value.Y) > Step).Take(12)
                     .Select(k => $"({k.At.X:F0},{k.At.Y:F0}) {k.A!.Value.Y:F1} (road {k.A.Value.Road:F1}) to {k.B!.Value.Y:F1} (road {k.B.Value.Road:F1}), most {p.Street?.Most(k.At):F1}"));
                 foreach (var d in plan!.Doors.Where(d => d.Upper)) ok &= Deck(site, p, plan, d);
+                if (p.Input.Upper.Count > 0)
+                {
+                    GD.Print(FormattableString.Invariant($"[terminalground] {p.Key} has a street on a deck, {p.Input.Upper.Min(r => r.Y):F2} to {p.Input.Upper.Max(r => r.Y):F2} m over its floor, and {plan.Doors.Count(d => d.Upper)} doors to it from the floor at {string.Join(" or ", plan.Levels.Select(l => l.Y.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)))}: {string.Join("; ", plan.Notes)}"));
+                    // as the plan gets it, for a test of its own (tests/fixtures/airports)
+                    if (UnitSport.Core.CmdArgs.Value("--terminaldecks", notFlag: true) is { } into)
+                    {
+                        string N(IEnumerable<Vector2> ring) => "[" + string.Join(",", ring.Select(q => FormattableString.Invariant($"[{q.X:F2},{q.Y:F2}]"))) + "]";
+                        System.IO.Directory.CreateDirectory(into);
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(into, $"deck_{p.Key.Replace('/', '_')}.json"), "{\"street\":[" + string.Join(",", p.Input.Upper.Select(r => FormattableString.Invariant($"[{r.At.X:F2},{r.At.Y:F2},{r.Y:F2}]")))
+                            + "],\n\"decks\":[" + string.Join(",\n", p.Input.UpperDecks.Select(r => "{\"outer\":" + N(r.Outer) + ",\"holes\":[" + string.Join(",", r.Holes.Select(h => N(h))) + "]}"))
+                            + "],\n\"streets\":[" + string.Join(",\n", site.Landside.Forecourts.Where(c => c.Decks.Count > 0).SelectMany(c => c.Upper).Select(l => FormattableString.Invariant($"{{\"half\":{l.Half:F2},\"line\":") + N(l.Line.Select(p.In)) + "}")) + "]}");
+                    }
+                }
                 foreach (var d in plan!.Doors.Where(d => d.FromGround))
                 {
                     var q = d.At + d.Out * (TerminalApron.Flat + TerminalApron.Flange);

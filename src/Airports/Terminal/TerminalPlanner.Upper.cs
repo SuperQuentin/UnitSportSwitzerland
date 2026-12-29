@@ -52,7 +52,8 @@ public static partial class TerminalPlanner
                         var p = a + d * (n == 1 ? len / 2 : m + (len - 2 * m) * i / (n - 1));
                         if (Shut(p, o) || !Lies(p, o, d * (wide / 2)) || Before(p, o) is not { } deck) continue;
                         float rise = _levels[z.Level].Y - deck.Y;
-                        if (rise >= -UpperSill && UpperLanding + rise / TerminalDoor.Grade <= deck.Far - StreetHalf) found.Add((z.Id, p, o, wide, Math.Max(0, rise)));
+                        // (level with it, the pavement itself is the way)
+                        if (rise >= -UpperSill && (rise <= UpperSill || UpperLanding + rise / TerminalDoor.Grade <= deck.Far - StreetHalf)) found.Add((z.Id, p, o, wide, Math.Max(0, rise)));
                     }
                 }
             if (found.Count == 0) { _notes.Add("a street on a deck before it, and no floor at its height"); return; }

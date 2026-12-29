@@ -406,12 +406,13 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         Region Deck(float to) => new([new Vector2(x0, z0), new Vector2(to, z0), new Vector2(to, z1), new Vector2(x0, z1)]);
         TerminalPlan With(float y, float? to = null) => TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, y))], UpperDecks = to is { } t ? [Deck(t)] : [] }, out _)!;
 
-        float floor = plan.Levels[1].Y;
-        var up = With(floor - 0.4f, end);
+        // (a floor of a height of its own: no more under it than a ramp makes up before this street, which may be near)
+        float floor = plan.Levels[1].Y, under = p.Input.Uphill == UphillSide.None ? 0.4f : 0.1f;
+        var up = With(floor - under, end);
         var doors = up.Doors.Where(d => d.Upper).ToList();
-        Assert.NotEmpty(doors);
+        Assert.True(doors.Count > 0, FormattableString.Invariant($"no door up there: floors {string.Join(" ", up.Levels.Select(l => l.Y))}, the deck {floor - under}, {p.Input.Uphill}, the street {line.Min(q => p.Outline.EdgeDistance(q))} to {line.Max(q => p.Outline.EdgeDistance(q))} m off; {string.Join("; ", up.Notes)}"));
         // (the floor is level with the deck where nothing else says how high it is)
-        Assert.Equal(p.Input.Uphill == UphillSide.None ? floor - 0.4f : floor, up.Levels[1].Y, 0.01f);
+        Assert.Equal(p.Input.Uphill == UphillSide.None ? floor - under : floor, up.Levels[1].Y, 0.01f);
         Assert.All(doors, d => Assert.Equal(1, d.Level));
         Assert.All(doors, d => Assert.True((stand * new Vector3(d.At.X, 0, d.At.Y)).X < end, $"{d.Ref} opens over a drop"));
         Assert.All(doors, d => Assert.Equal(Access.Landside, up.Zones[d.From].Access));
@@ -433,7 +434,7 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.All(crowd.Exits, e => Assert.Equal(0, e.In.Level));
 
         // from each a ramp down to the deck, over before the street
-        Assert.All(doors, d => Assert.Equal(Math.Max(0, up.Levels[1].Y - (floor - 0.4f)), d.Rise, 0.011f));
+        Assert.All(doors, d => Assert.Equal(Math.Max(0, up.Levels[1].Y - (floor - under)), d.Rise, 0.011f));
 
         // a street that climbs along the building: the floor is level with its highest part, and no door opens under the deck
         float Climb(Vector2 q) => floor - 0.3f + 0.3f * (q.X - x0) / (x1 - x0);
@@ -442,14 +443,15 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.All(climbing.Doors.Where(d => d.Upper), d => Assert.InRange(d.Rise, 0, 0.75f));
         if (p.Input.Uphill == UphillSide.None) Assert.Equal(line.Max(Climb), climbing.Levels[1].Y, 0.06f);
 
-        // a gap in the deck between the wall and the street: no way, no door
-        float side = line.Average(q => q.Y), wall = doors.Average(d => (stand * new Vector3(d.At.X, 0, d.At.Y)).Z), gap = wall + (side - wall) * 0.5f;
-        Region Part(float a, float b) => new([new Vector2(x0, a), new Vector2(x1, a), new Vector2(x1, b), new Vector2(x0, b)]);
-        var split = TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, floor - 0.4f))], UpperDecks = [Part(z0, gap - 2), Part(gap + 2, z1)] }, out _)!;
-        Assert.DoesNotContain(split.Doors, d => d.Upper);
+        // no more of the deck than a landing before each place: no way to the street, no door
+        Vector2 Out(Vector2 q) { var o = stand * new Vector3(q.X, 0, q.Y); return new(o.X, o.Z); }
+        var landings = doors.Select(d => (d.At, d.Out, Side: d.Out.Orthogonal() * 4)).Select(d => new Region([Out(d.At - d.Side), Out(d.At + d.Side), Out(d.At + d.Side + d.Out * 2), Out(d.At - d.Side + d.Out * 2)])).ToList();
+        var split = TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, floor - under))], UpperDecks = landings }, out _)!;
+        // (a street right before the wall is on the landing already)
+        if (line.Min(q => p.Outline.EdgeDistance(q)) > 8) Assert.DoesNotContain(split.Doors, d => d.Upper);
 
         Assert.DoesNotContain(With(floor + 20, end).Doors, d => d.Upper);
-        Assert.Equal(plan.Fingerprint(), With(floor - 0.4f).Fingerprint());
+        Assert.Equal(plan.Fingerprint(), With(floor - under).Fingerprint());
     }
 
     /// <summary>The street a region's roads put on a deck, and the deck that carries it, reach the plan (<see cref="SiteKerb.Up"/>); another building's do not.</summary>
@@ -472,7 +474,9 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         // a mapped layer without a street up there says nothing yet
         Assert.All(TerminalPlace.Of(site), p => Assert.Empty(p.Input.Upper));
 
-        kerb.Up = kerb.Ground + 4.6;
+        // (just under the floor it has: where the slope of the ground says how high that is, the deck does not move it)
+        var was = bare.Terminals.First(t => t.Place.Terminal.Id == kerb.Terminal);
+        kerb.Up = was.Place.Floor - site.Origin.H + was.Plan!.Levels[1].Y - 0.1 - TerminalPlace.DeckOver;
         var places = TerminalPlace.Of(site);
         foreach (var other in places.Where(p => p.Terminal.Id != kerb.Terminal))
         {
@@ -489,7 +493,7 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
 
         var plan = TerminalPlanner.Plan(place.Input, out string why);
         Assert.True(plan != null, why);
-        Assert.NotEmpty(plan!.Doors.Where(d => d.Upper));
+        Assert.True(plan!.Doors.Exists(d => d.Upper), FormattableString.Invariant($"no door up there: floors {string.Join(" ", plan.Levels.Select(l => l.Y))}, the deck {place.Input.Upper[0].Y}, {place.Input.Uphill}; {string.Join("; ", plan.Notes)}"));
         Assert.All(plan.Doors.Where(d => d.Upper), d => Assert.Equal(1, d.Level));
         Assert.DoesNotContain(bare.Terminals.Where(t => t.Plan != null).SelectMany(t => t.Plan!.Doors), d => d.Upper);
     }
