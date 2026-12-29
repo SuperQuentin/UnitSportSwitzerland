@@ -7,8 +7,8 @@ namespace UnitSport.Avatar.Fleet;
 
 /// <summary>
 /// The nose of a family of airliners in the realistic styles (#3351): what one knows a type by. The outline from the side and the flight deck's
-/// panes were laid over a photo square from the side of one of the family (scratch pictures, none in the repository); the width from above follows
-/// from the outline, by the A320's proportions.
+/// panes were laid over a photo square from the side of one of the family (scratch pictures, none in the repository); the width from above
+/// is one smooth curve through where photos from straight ahead have the panes' corners (the Saab's and the A330's are estimated).
 /// </summary>
 /// <param name="Width">Of the aircraft in the photo: another of the family has it larger or smaller.</param>
 /// <param name="Length">Metres behind the tip from where on the hull is constant.</param>
@@ -72,26 +72,26 @@ internal sealed record FleetNose(float Width, float Length, float Radome, float[
     private static readonly FleetNose B737 = new(3.76f, 7.5f, 1.39f,
         [-0.172f, -0.101f, -0.032f, 0.039f, 0.119f, 0.19f, 0.262f, 0.383f, 0.59f, 0.726f, 0.823f, 0.892f, 0.956f, 0.993f, 1f],
         [-0.172f, -0.262f, -0.371f, -0.461f, -0.53f, -0.599f, -0.673f, -0.758f, -0.857f, -0.921f, -0.963f, -0.989f, -0.997f, -0.999f, -1f],
-        [0f, 0.092f, 0.197f, 0.307f, 0.419f, 0.529f, 0.636f, 0.737f, 0.83f, 0.911f, 0.973f, 1f, 1f, 1f, 1f],
-        [new(1.34f, 0.294f), new(2.22f, 0.252f), new(2.46f, 0.408f), new(1.68f, 0.437f),
+        [0f, 0.092f, 0.181f, 0.259f, 0.323f, 0.386f, 0.464f, 0.556f, 0.663f, 0.785f, 0.922f, 1f, 1f, 1f, 1f],
+        [new(1.32f, 0.252f), new(2.18f, 0.222f), new(2.46f, 0.408f), new(1.68f, 0.437f),
          new(2.30f, 0.232f), new(2.80f, 0.173f), new(2.95f, 0.399f), new(2.53f, 0.403f),
          new(2.90f, 0.179f), new(3.54f, 0.271f), new(3.53f, 0.406f), new(3.03f, 0.405f)]);
     private static readonly FleetNose Embraer = new(3.01f, 6.0f, 0.58f,
         [-0.577f, -0.491f, -0.4f, -0.302f, -0.197f, -0.083f, 0.048f, 0.209f, 0.395f, 0.593f, 0.793f, 0.911f, 0.973f, 0.997f, 1f],
         [-0.577f, -0.648f, -0.703f, -0.746f, -0.787f, -0.823f, -0.857f, -0.899f, -0.933f, -0.956f, -0.972f, -0.984f, -0.995f, -0.999f, -1f],
-        [0f, 0.081f, 0.178f, 0.282f, 0.388f, 0.494f, 0.598f, 0.698f, 0.792f, 0.876f, 0.946f, 0.993f, 1f, 1f, 1f],
+        [0f, 0.085f, 0.165f, 0.246f, 0.336f, 0.443f, 0.562f, 0.68f, 0.783f, 0.86f, 0.907f, 0.944f, 0.976f, 0.995f, 1f],
         [new(1.36f, 0.277f), new(2.21f, 0.262f), new(2.65f, 0.566f), new(2.03f, 0.537f),
          new(2.44f, 0.272f), new(3.23f, 0.251f), new(3.22f, 0.550f), new(2.74f, 0.552f)]) { Round = 0.1f };
     private static readonly FleetNose Dash8 = new(2.69f, 4.4f, 0.57f,
         [-0.699f, -0.632f, -0.563f, -0.482f, -0.389f, -0.285f, -0.161f, -0.018f, 0.158f, 0.31f, 0.552f, 0.785f, 0.948f, 0.993f, 1f],
         [-0.699f, -0.742f, -0.784f, -0.822f, -0.853f, -0.879f, -0.9f, -0.919f, -0.936f, -0.951f, -0.964f, -0.98f, -0.996f, -1f, -1f],
-        [0f, 0.051f, 0.124f, 0.209f, 0.3f, 0.395f, 0.492f, 0.59f, 0.685f, 0.776f, 0.858f, 0.93f, 0.983f, 1f, 1f],
+        [0f, 0.055f, 0.111f, 0.169f, 0.231f, 0.299f, 0.377f, 0.465f, 0.559f, 0.655f, 0.75f, 0.836f, 0.906f, 0.96f, 1f],
         [new(1.59f, 0.333f), new(2.40f, 0.294f), new(2.79f, 0.607f), new(2.04f, 0.599f),
          new(2.47f, 0.300f), new(3.53f, 0.301f), new(3.53f, 0.603f), new(2.86f, 0.600f)]);
     private static readonly FleetNose B777 = new(6.2f, 10.5f, 1.02f,
         [-0.233f, -0.143f, -0.058f, 0.017f, 0.092f, 0.182f, 0.363f, 0.501f, 0.616f, 0.72f, 0.808f, 0.89f, 0.962f, 0.994f, 1f],
         [-0.233f, -0.31f, -0.375f, -0.436f, -0.501f, -0.582f, -0.66f, -0.73f, -0.794f, -0.854f, -0.912f, -0.958f, -0.986f, -0.998f, -1f],
-        [0f, 0.083f, 0.186f, 0.296f, 0.411f, 0.525f, 0.636f, 0.74f, 0.836f, 0.917f, 0.977f, 1f, 1f, 1f, 1f],
+        [0f, 0.084f, 0.159f, 0.224f, 0.284f, 0.351f, 0.434f, 0.532f, 0.645f, 0.754f, 0.848f, 0.921f, 0.97f, 0.997f, 1f],
         [new(0.85f, 0.156f), new(1.82f, 0.146f), new(1.99f, 0.294f), new(1.23f, 0.276f),
          new(1.86f, 0.141f), new(2.37f, 0.095f), new(2.53f, 0.298f), new(2.02f, 0.299f),
          new(2.49f, 0.095f), new(3.00f, 0.109f), new(3.05f, 0.292f), new(2.61f, 0.298f)]);
@@ -104,21 +104,21 @@ internal sealed record FleetNose(float Width, float Length, float Radome, float[
     private static readonly FleetNose A350 = new(5.96f, 10.5f, 0.94f,
         [-0.466f, -0.393f, -0.315f, -0.225f, -0.121f, 0.018f, 0.222f, 0.402f, 0.578f, 0.724f, 0.828f, 0.898f, 0.958f, 0.993f, 1f],
         [-0.466f, -0.542f, -0.605f, -0.658f, -0.708f, -0.769f, -0.827f, -0.871f, -0.916f, -0.946f, -0.968f, -0.982f, -0.992f, -0.998f, -1f],
-        [0f, 0.067f, 0.166f, 0.281f, 0.404f, 0.528f, 0.648f, 0.759f, 0.856f, 0.932f, 0.982f, 1f, 1f, 1f, 1f],
+        [0f, 0.09f, 0.172f, 0.245f, 0.309f, 0.37f, 0.443f, 0.531f, 0.632f, 0.746f, 0.849f, 0.926f, 0.976f, 1f, 1f],
         [new(1.46f, 0.116f), new(2.36f, 0.144f), new(2.70f, 0.354f), new(2.12f, 0.321f),
          new(2.44f, 0.144f), new(3.10f, 0.090f), new(3.11f, 0.358f), new(2.81f, 0.367f),
          new(3.14f, 0.090f), new(3.74f, 0.134f), new(3.58f, 0.331f), new(3.20f, 0.362f)]) { Rim = 0.10f, Round = 0.16f };
     private static readonly FleetNose A380 = new(7.14f, 13.0f, 0.64f,
         [-0.5f, -0.4f, -0.3f, -0.201f, -0.102f, -0.007f, 0.184f, 0.336f, 0.505f, 0.642f, 0.759f, 0.847f, 0.931f, 0.985f, 1f],
         [-0.5f, -0.58f, -0.659f, -0.727f, -0.773f, -0.817f, -0.861f, -0.903f, -0.933f, -0.956f, -0.972f, -0.983f, -0.995f, -1f, -1f],
-        [0f, 0.087f, 0.2f, 0.322f, 0.447f, 0.569f, 0.685f, 0.79f, 0.879f, 0.947f, 0.989f, 1f, 1f, 1f, 1f],
+        [0f, 0.109f, 0.213f, 0.3f, 0.359f, 0.43f, 0.516f, 0.619f, 0.738f, 0.858f, 0.948f, 0.991f, 1f, 1f, 1f],
         [new(1.46f, 0.030f), new(2.12f, 0.030f), new(2.40f, 0.131f), new(1.84f, 0.091f),
          new(2.27f, 0.025f), new(2.59f, 0.000f), new(2.72f, 0.136f), new(2.53f, 0.131f),
          new(2.78f, -0.005f), new(3.23f, 0.005f), new(3.08f, 0.136f), new(2.87f, 0.141f)]);
     private static readonly FleetNose B767 = new(5.03f, 8.0f, 1.10f,
         [-0.177f, -0.094f, -0.018f, 0.057f, 0.144f, 0.223f, 0.382f, 0.541f, 0.667f, 0.771f, 0.853f, 0.922f, 0.974f, 0.996f, 1f],
         [-0.177f, -0.262f, -0.335f, -0.4f, -0.45f, -0.499f, -0.573f, -0.662f, -0.737f, -0.808f, -0.874f, -0.929f, -0.974f, -0.996f, -1f],
-        [0f, 0.083f, 0.182f, 0.287f, 0.395f, 0.504f, 0.611f, 0.714f, 0.81f, 0.897f, 0.966f, 1f, 1f, 1f, 1f],
+        [0f, 0.09f, 0.172f, 0.245f, 0.309f, 0.37f, 0.443f, 0.531f, 0.632f, 0.746f, 0.849f, 0.926f, 0.976f, 1f, 1f],
         [new(0.87f, 0.262f), new(1.80f, 0.255f), new(2.15f, 0.437f), new(1.36f, 0.422f),
          new(1.97f, 0.268f), new(2.48f, 0.216f), new(2.65f, 0.437f), new(2.25f, 0.433f),
          new(2.62f, 0.203f), new(3.14f, 0.229f), new(3.11f, 0.437f), new(2.74f, 0.442f)]);
@@ -131,7 +131,7 @@ internal sealed record FleetNose(float Width, float Length, float Radome, float[
     private static readonly FleetNose A220 = new(3.51f, 7.2f, 0.85f,
         [-0.479f, -0.388f, -0.3f, -0.212f, -0.103f, 0.014f, 0.177f, 0.351f, 0.51f, 0.67f, 0.795f, 0.9f, 0.969f, 0.995f, 1f],
         [-0.479f, -0.546f, -0.611f, -0.674f, -0.736f, -0.795f, -0.844f, -0.894f, -0.934f, -0.96f, -0.979f, -0.993f, -1f, -1f, -1f],
-        [0f, 0.078f, 0.184f, 0.3f, 0.42f, 0.538f, 0.65f, 0.752f, 0.84f, 0.91f, 0.96f, 0.989f, 1f, 1f, 1f],
+        [0f, 0.082f, 0.163f, 0.246f, 0.337f, 0.44f, 0.552f, 0.668f, 0.772f, 0.848f, 0.908f, 0.956f, 0.987f, 1f, 1f],
         [new(0.92f, 0.102f), new(1.92f, 0.131f), new(2.39f, 0.416f), new(1.46f, 0.308f),
          new(2.16f, 0.134f), new(3.12f, 0.079f), new(3.13f, 0.415f), new(2.57f, 0.410f)]) { Cut = new(2.89f, 0.079f, 3.13f, 0.17f), Rim = 0.015f, Round = 0.13f };
 }

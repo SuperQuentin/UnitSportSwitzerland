@@ -26,14 +26,39 @@ public sealed partial class FleetShape
         if (d < Nose.Length)
         {
             float top = Nose.At(Nose.Top, d), low = Nose.At(Nose.Low, d);
-            // a cabin one walks in goes on to where the crown already slopes: there the crown stays above its ceiling
             float at = NoseZ - z, door = NoseZ - Door(0).Z;
-            if (T.Walkable) top = Mathf.Lerp(top, 1f, 0.85f * Mathf.SmoothStep(NoseZ - Cabin.Front - 2.2f, NoseZ - Cabin.Front, at));
             // the widest line runs level from the door on: floor and sill stay where the bridges and stairs have them, only the crown slopes
             float middle = (top + low) / 2 * (1f - Mathf.SmoothStep(0.3f * door, 0.85f * door, at));
-            return (HalfW * Nose.At(Nose.Wide, d), CentreY + HalfH * middle + Lift(z), HalfH * (top - middle), HalfH * (middle - low));
+            float wide = HalfW * Nose.At(Nose.Wide, d), up = HalfH * (top - middle), mid = CentreY + HalfH * middle + Lift(z);
+            // a cabin one walks in goes on to where the crown already slopes: there the crown is raised over it, and eases down ahead of it
+            if (T.Walkable && at > NoseZ - Cabin.Front - Ease) up += z <= Cabin.Front ? Raised(z, wide, mid, up)
+                : (_raised ??= Raised(Cabin.Front)) * Mathf.SmoothStep(NoseZ - Cabin.Front - Ease, NoseZ - Cabin.Front, at);
+            return (wide, mid, up, HalfH * (middle - low));
         }
         return (a, cy + Lift(z), b, b);
+    }
+
+    private const float Ease = 1.8f;
+    private float? _raised;
+
+    private float Raised(float z)
+    {
+        float d = (NoseZ - z) / NoseScale, door = NoseZ - Door(0).Z;
+        if (d >= Nose.Length) return 0f;
+        float top = Nose.At(Nose.Top, d), middle = (top + Nose.At(Nose.Low, d)) / 2 * (1f - Mathf.SmoothStep(0.3f * door, 0.85f * door, NoseZ - z));
+        return Raised(z, HalfW * Nose.At(Nose.Wide, d), CentreY + HalfH * middle + Lift(z), HalfH * (top - middle));
+    }
+
+    /// <summary>How much higher the crown must be for the cabin's inside, to its ceiling, to stay 3 cm in the skin.</summary>
+    private float Raised(float z, float wide, float mid, float up)
+    {
+        float need = up;
+        for (int i = 1; i <= 10; i++)
+        {
+            float y = Mathf.Lerp(mid, Cabin.Ceiling, i / 10f), x = Mathf.Min((InnerX(z, y) + 0.035f) / wide, 0.98f);
+            if (y > mid) need = Mathf.Max(need, (y - mid) / Mathf.Sqrt(1f - x * x));
+        }
+        return need - up;
     }
 
     /// <summary>A point of the smooth skin: <paramref name="turn"/> from the crown (0) down the left side to the keel (π), the right side negative.</summary>

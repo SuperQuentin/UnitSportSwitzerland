@@ -14,7 +14,12 @@ Same table, same nodes, same cabin as `world/airport-fleet`; another outside. Ca
 - **`FleetShape.Nose.cs`**: one record a family (A320, 737, 767, 777, A350, A380, A220, E-jets, CRJ, Dash 8, Saab; the A330 and A340 take the A320's):
   crown and keel against the root of the distance behind the tip, the radome's joint, the flight deck's panes as corners. Measured on a photo
   square from the side, turned level, in shares of the hull's half height. The front pane's two leading corners lie beyond the outline: the pane
-  goes round to the middle post. The width from above is not measured, it follows from the outline by the A320's proportions. A new type: its
+  goes round to the middle post. The width from above is one smooth curve: at the
+  radome as wide as the photo has it high, then through where a photo from straight ahead has the panes' corners (737, 777, A350, A380, A220, E-jets, Dash 8;
+  the 767 has the 777's flight deck; the CRJ and the A320 agreed as they were; the Saab's is estimated). In a type one walks in the crown over the
+  first 2 m of the cabin is higher than in the photo, as the cabin's ceiling is flat: 8 cm on the A220,
+  up to 20 cm on the 737. There the hull must also be nearly full width at 4.1 m, so its last pane ends 1.49 m from the middle, not the photo's 1.24 m
+  (`FleetRealSkinTests` holds all of it). A new type: its
   code in `Of`, or a new record.
 - **`shaders/body/aircraft_real.gdshaderinc`** draws what is painted or let into the skin, in metres along and round the hull: airline colours,
   windows, windscreen, door and hatch outlines, joints, dirt, lit windows by night. No decals, so no z-fight. A line thinner than a pixel fades

@@ -30,6 +30,20 @@ public class FleetRealSkinTests
     }
 
     [Theory, MemberData(nameof(Types))]
+    public void TheCrownIsRaisedALittleOnly(string code)
+    {
+        var k = new FleetShape(AircraftTypes.For(code)!);
+        float most = 0f, where = 0f;
+        for (float d = 0.2f; d < k.NoseLength; d += 0.05f)
+        {
+            var (_, cy, up, _) = k.RealSection(k.NoseZ - d);
+            float more = cy + up - k.Lift(k.NoseZ - d) - (k.CentreY + k.HalfH * k.Nose.At(k.Nose.Top, d / k.NoseScale));
+            if (more > most) (most, where) = (more, d);
+        }
+        Assert.True(most < (k.T.Walkable ? 0.25f : 0.001f), $"{code}: the crown is {most:0.00} m over the photo's, {where:0.0} m behind the nose");
+    }
+
+    [Theory, MemberData(nameof(Types))]
     public void ADoorsInsideIsInTheSkin(string code)
     {
         var k = new FleetShape(AircraftTypes.For(code)!);
