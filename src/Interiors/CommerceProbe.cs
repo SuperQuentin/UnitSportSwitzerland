@@ -127,6 +127,7 @@ public partial class CommerceProbe : Node
         var locks = new Dictionary<DoorLock, int>();
         int businesses = 0, keptKey = 0, hidden = 0;
         var reasons = new Dictionary<string, int>();
+        var large = new Dictionary<GroundPlan, (float Low, int Rooms)>();
         foreach (var (w, d) in ShopSizes.Concat(BankSizes))
             foreach (float high in new[] { 4f, 10f })
             {
@@ -160,6 +161,15 @@ public partial class CommerceProbe : Node
                     foreach (var door in staffDoors)
                         Check(InteriorGenerator.LockClear(l, door, InteriorGenerator.LockSide(l, door)),
                             $"{what}: bare wall beside the staff door of room {door.Room} for its {door.Lock} lock");
+                    // a large open bank hall is where the floor was emptiest
+                    if (l.IsBank && (w, d) == (16f, 18f) && l.GroundPlan is GroundPlan.OpenFront or GroundPlan.CornerOffice)
+                    {
+                        var hall = l.Floors[l.Below].Rooms.First(r => r.Type == RoomType.BankHall);
+                        float share = l.Furniture.Where(p => p.Floor == l.Below && p.Lift < 0.3f && p.H > 0.05f && hall.Holds(p.X, p.Z)
+                            && p.Type != FurnitureType.Mirror).Sum(p => p.W * p.D) / hall.Area;
+                        var (low, n) = large.GetValueOrDefault(l.GroundPlan, (1f, 0));
+                        large[l.GroundPlan] = (Math.Min(low, share), n + 1);
+                    }
                     if (l.GroundPlan == GroundPlan.Corridor)
                     {
                         string why = l.CorridorWhy ?? "no plan without it tried (flats, too few floors' depth)";
@@ -188,6 +198,8 @@ public partial class CommerceProbe : Node
             $"ground plans: corridor in {corridor} of all {all} and in {kept} of the {fits} that could do without (both under a third); {string.Join(", ", seen.Select(s => $"{s.Key} {s.Value}"))}");
         Said(_vaults > 0 && _openVaults == 0, $"ground-floor vaults: {_vaults}, without a locked door {_openVaults}");
         SmallestShop();
+        Said(large.Count == 2 && large.Values.All(v => v.Low >= MinBankFill),
+            $"16 x 18 m bank halls filled to {MinBankFill:P0} at least: {string.Join(", ", large.Select(v => FormattableString.Invariant($"{v.Key} {v.Value.Low:F3} ({v.Value.Rooms})")))}");
     }
 
     /// <summary>A side office: the core and one side are one front through an arch of 1.5 m or more, one staff room off it.</summary>
@@ -257,10 +269,19 @@ public partial class CommerceProbe : Node
         File.WriteAllText(Path.Combine(dir, $"plan-{l.GroundPlan}.json"), Json(l));
     }
 
+    /// <summary>The least of its floor a shop room's and a bank room's pieces take, over the probe's sizes.</summary>
+    private const float MinShopFill = 0.16f, MinBankFill = 0.12f;
+
     private void Fill()
     {
         foreach (var (key, shares) in _fill)
+        {
             GD.Print(FormattableString.Invariant($"[commerce] fill {key}: min {shares.Min():F3} avg {shares.Average():F3} ({shares.Count} room(s))"));
+            // a vacant shop is bare on purpose, an office front is desks and files
+            if (key is "shop Vacant" or "shop Office") continue;
+            float least = key.StartsWith("bank", StringComparison.Ordinal) ? MinBankFill : MinShopFill;
+            Said(shares.Min() >= least, FormattableString.Invariant($"{key}: at least {least:F2} of the floor in every room ({shares.Min():F3})"));
+        }
     }
 
     private void Banks()
@@ -324,6 +345,7 @@ public partial class CommerceProbe : Node
                 float share = rects.Sum(a => (a.X1 - a.X0) * (a.Z1 - a.Z0)) / r.Area;
                 if (!_fill.TryGetValue(key, out var shares)) _fill[key] = shares = new();
                 shares.Add(share);
+                if (share < (key.StartsWith("bank", StringComparison.Ordinal) ? MinBankFill : MinShopFill)) GD.Print($"[commerce] thin {key}: {share:F3} {r.Width:F1}x{r.Depth:F1} {string.Join(" ", mine.Select(p => p.Type))} ({what})");
             }
             string room = $"{what} {r.Type} {r.Width:F1}x{r.Depth:F1}";
             for (int i = 0; i < mine.Count; i++)

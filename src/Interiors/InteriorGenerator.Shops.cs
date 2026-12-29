@@ -63,7 +63,7 @@ public static partial class InteriorGenerator
     /// <summary>A served counter's depth: 0.6 m of counter and the 0.9 m strip its staff stand in, inside the piece.</summary>
     private const float ServedDepth = 1.5f;
 
-    private sealed class Laying
+    private sealed partial class Laying
     {
         private readonly InteriorLayout _l;
         private readonly int _f;
@@ -136,7 +136,8 @@ public static partial class InteriorGenerator
             if (!served && h > 1.0f && InWindow(rect))
             {
                 if (type is not (FurnitureType.Shelf or FurnitureType.Rack or FurnitureType.Bookcase or FurnitureType.WineRack
-                    or FurnitureType.ChilledCabinet or FurnitureType.GlassCase or FurnitureType.MagazineRack or FurnitureType.DepositBoxes)) return false;
+                    or FurnitureType.ChilledCabinet or FurnitureType.GlassCase or FurnitureType.MagazineRack or FurnitureType.DepositBoxes
+                    or FurnitureType.ShoeRack or FurnitureType.ClothesRail)) return false;
                 h = 1.0f;
             }
             var dir = Dir(face);
@@ -491,21 +492,33 @@ public static partial class InteriorGenerator
                 break;
 
             case ShopFrontKind.Sport:
-            case ShopFrontKind.Bicycle:
-            case ShopFrontKind.SportRental:
-            {
-                bool bikes = r.Front == ShopFrontKind.Bicycle;
+                // balls and shoes on the walls, clothes on rails in the middle, a figure by the way in
                 s.Served(Math.Min(len - 0.8f, 1.8f), 1.0f, along: len / 5);
-                // the workshop corner at the back, the equipment along a wall
-                s.One(Wall.Back, FurnitureType.Workbench, -len / 2, 1.4f, 0.6f, 0.9f);
-                if (bikes) s.Run(Wall.Left, FurnitureType.BikeStand, 1.7f, 0.6f, 1.0f, 4, 1.4f, sideTo);
-                else s.Run(Wall.Left, FurnitureType.BikeStand, 1.2f, 0.4f, 1.9f, 5, 1.4f, sideTo);
-                s.Run(Wall.Right, bikes ? FurnitureType.Shelf : FurnitureType.ClothesRail, 1.4f, 0.5f, 1.6f, 3, 1.4f, sideTo);
+                s.Run(Wall.Left, FurnitureType.BallRack, 1.2f, 0.45f, 1.0f, 3, 1.4f, sideTo);
+                s.Run(Wall.Right, FurnitureType.ShoeRack, 1.2f, 0.4f, 1.8f, 4, 1.4f, sideTo);
+                s.Near(FurnitureType.Mannequin, -len / 4, 2.4f, 0.55f, 0.55f, 1.8f, Face.Out, 1.6f, 0.1f);
                 s.Near(FurnitureType.Bench, 0, deep * 0.55f, 0.45f, 1.2f, 0.45f, Face.Right, 1.6f, 0.4f);
-                if (bikes && len >= 5f) s.Near(FurnitureType.BikeStand, len / 6, deep * 0.4f, 0.6f, 1.7f, 1.0f, Face.Left, 1.6f, 0.4f);
-                else s.Grid(FurnitureType.ClothesRail, 1.2f, 0.55f, 1.6f, 2.6f, deep - ServedDepth - ShopAisle, 0.5f + ShopAisle, big ? 4 : 1);
+                s.Grid(FurnitureType.ClothesRail, 1.2f, 0.55f, 1.6f, 2.6f, deep - ServedDepth - ShopAisle, 0.5f + ShopAisle, big ? 4 : 1);
                 break;
-            }
+
+            case ShopFrontKind.SportRental:
+                // a long hand-over counter, skis and boots on the walls, benches to try them on, the service bench
+                s.Served(Math.Min(len - 0.6f, 3.2f), 1.0f);
+                s.One(Wall.Left, FurnitureType.Workbench, deep - 1.0f, 1.4f, 0.6f, 0.9f);
+                s.Run(Wall.Left, FurnitureType.BikeStand, 1.2f, 0.4f, 1.9f, 5, 1.4f, sideTo);
+                s.Run(Wall.Right, FurnitureType.ShoeRack, 1.2f, 0.4f, 1.8f, 5, 1.4f, sideTo);
+                s.Near(FurnitureType.Bench, -len / 6, deep * 0.4f, 0.45f, 1.4f, 0.45f, Face.Right, 1.6f, 0.4f);
+                s.Near(FurnitureType.Bench, len / 6, deep * 0.4f, 0.45f, 1.4f, 0.45f, Face.Left, 1.6f, 0.4f);
+                break;
+
+            case ShopFrontKind.Bicycle:
+                // the workshop corner at the back, bikes on stands along the wall and on the floor
+                s.Served(Math.Min(len - 0.8f, 1.8f), 1.0f, along: len / 5);
+                s.One(Wall.Back, FurnitureType.Workbench, -len / 2, 1.4f, 0.6f, 0.9f);
+                s.Run(Wall.Left, FurnitureType.BikeStand, 1.7f, 0.6f, 1.0f, 4, 1.4f, sideTo);
+                s.Run(Wall.Right, FurnitureType.Shelf, 1.4f, 0.5f, 1.6f, 3, 1.4f, sideTo);
+                if (len >= 5f) s.Near(FurnitureType.BikeStand, len / 6, deep * 0.4f, 0.6f, 1.7f, 1.0f, Face.Left, 1.6f, 0.4f);
+                break;
 
             case ShopFrontKind.Hardware:
                 // the till with the cutting and key bench beside it, then tall dense aisles
@@ -557,7 +570,6 @@ public static partial class InteriorGenerator
                 break;
 
             case ShopFrontKind.Hairdresser:
-            case ShopFrontKind.Beauty:
             {
                 // chairs at their mirrors along a wall, basins at the back, waiting seats by the way in
                 s.Till(1.2f);
@@ -573,6 +585,25 @@ public static partial class InteriorGenerator
                 s.Run(Wall.Back, FurnitureType.Shelf, 1.0f, 0.4f, 1.8f, 1);
                 s.One(Wall.Left, FurnitureType.Armchair, 3.2f, 0.7f, 0.7f, 0.9f);
                 s.One(Wall.Left, FurnitureType.Armchair, 4.0f, 0.7f, 0.7f, 0.9f);
+                s.Anywhere(FurnitureType.Plant, 0.4f, 0.4f, 1.1f);
+                break;
+            }
+
+            case ShopFrontKind.Beauty:
+            {
+                // treatment beds with a screen between them, a nail table, the products on shelves
+                s.Till(1.2f);
+                int beds = 0;
+                for (float v = 1.8f; v <= deep - 0.8f && beds < 3; v += 0.25f)
+                    if (s.Put(FurnitureType.TreatmentBed, len / 2 - 1.0f, v, 1.9f, 0.7f, 0.75f, Face.Left, 0.5f))
+                    {
+                        s.Put(FurnitureType.FoldingScreen, len / 2 - 0.65f, v + 0.6f, 1.2f, 0.35f, 1.7f, Face.In, 0f);
+                        beds++;
+                    }
+                if (beds == 0) s.Anywhere(FurnitureType.TreatmentBed, 0.7f, 1.9f, 0.75f);
+                s.Advice(-len / 5, deep * 0.45f);
+                s.Run(Wall.Back, FurnitureType.Shelf, 1.0f, 0.4f, 1.8f, 3);
+                s.One(Wall.Left, FurnitureType.Armchair, 3.2f, 0.7f, 0.7f, 0.9f);
                 s.Anywhere(FurnitureType.Plant, 0.4f, 0.4f, 1.1f);
                 break;
             }
@@ -616,6 +647,7 @@ public static partial class InteriorGenerator
                 s.Run(Wall.Right, FurnitureType.Rack, 1.6f, 0.5f, 1.6f, 3, 1.4f, sideTo);
                 break;
         }
+        FillShop(s, r.Front);
     }
 
     /// <summary>A gun shop: the counter at the back, the locked racks on the wall behind it, gear on the walls.</summary>
@@ -648,6 +680,8 @@ public static partial class InteriorGenerator
         new(FurnitureType.BikeStand, 1.7f, 0.6f, 1.1f, true),
         new(FurnitureType.Mannequin, 0.55f, 0.55f, 1.8f, false),
         new(FurnitureType.MagazineRack, 1.0f, 0.35f, 1.6f, true),
+        new(FurnitureType.TreatmentBed, 0.7f, 1.9f, 0.75f, false),
+        new(FurnitureType.FoldingScreen, 1.2f, 0.35f, 1.7f, false),
     };
 
     /// <summary>Whole rooms in the model viewer: each kind of shop in a 10 x 13 m building, and the three bank layouts.</summary>

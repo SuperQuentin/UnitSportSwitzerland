@@ -408,6 +408,10 @@ public enum FurnitureType
     CashMachine = 500, DepositBoxes = 501, Gondola = 502, ChilledCabinet = 503, ProduceTable = 504, ClothesRail = 505,
     FittingCabin = 506, DisplayTable = 507, GlassCase = 508, SalonChair = 509, BikeStand = 510, Mannequin = 511,
     MagazineRack = 512,
+    /// <summary>A beauty salon's bed (#3301).</summary>
+    TreatmentBed = 513,
+    /// <summary>A folding screen between two places (#3301).</summary>
+    FoldingScreen = 514,
 }
 
 public sealed class FurniturePlan

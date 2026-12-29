@@ -65,11 +65,23 @@ A unit whose front is `ShopFrontKind.Bank` is a village agency in one room: no v
 | Optician, Jeweller | frames or glass cases round the walls, a table to sit at with the client, a mirror |
 | Boutique, Shoes | rails or shoe walls, folded-goods tables in the middle, mannequins, mirror, fitting cabins in a back corner (shoes: try-on benches), till at the back side |
 | Electronics | demo tables in two rows, screens on a wall, till at the back |
-| Sport, Bicycle, rental | equipment walls (skis, bikes), clothes rails, a fitting bench, a workshop corner |
+| Sport | ball racks and a shoe wall, clothes rails in the middle, a mannequin |
+| Sport rental | a long hand-over counter, ski racks and boot shelves, fitting benches, a service bench |
+| Bicycle | bikes on stands, parts shelves, a workshop corner |
 | Hardware, Interior | tall dense aisles, a cutting and key counter at the till |
 | Kiosk, Souvenir, Toys, Books | till right by the door, magazine or card racks; books: bookcases round the walls, a table of new ones, an armchair |
-| Hairdresser, Beauty | chairs at mirrors along one wall, basins at the back, waiting chairs at the front |
+| Hairdresser | salon chairs at mirrors along a wall, basins at the back, waiting seats by the way in |
+| Beauty | treatment beds with folding screens, a table to sit at, product shelves |
 | Florist, Post, Travel, Laundry | buckets on steps; counters with a parcel shelf; two advice desks; machines along a wall |
+
+## Filling
+
+`InteriorGenerator.ShopFill` runs after the plan: it adds the kind's own goods along bare walls, then islands (pairs back
+to back where they fit) until the pieces take 26 % of a shop room (bank hall 20 %), keeping 1.2 m aisles and the way to
+whatever serves. A large bank hall also gets advice desks, waiting groups on rugs and, over 150 m2, a second teller row.
+A kind whose small unit looked like another's is given one piece of its own (`Laying.Sign`). `--commercecheck` asks for
+at least 0.16 of every shop room and 0.12 of every bank room (vacant shops and office fronts excepted), and that no two
+kinds place the same set of piece types in a room of the same size.
 
 ## Ground plans (without the corridor)
 
@@ -107,7 +119,6 @@ front room over the whole width, staff rooms stand behind it (`InteriorGenerator
 - **Loot**: a `Gondola` is searched as a rack, a `ChilledCabinet` as a fridge.
 - **Not built**: a second till in a grocery (one counter per room), the pharmacy's scale, the advice rooms' glass wall,
   a cutting machine (a workbench stands for it). A furniture shop (Interior) has settees and tables, not tall aisles.
-  Hairdresser and beauty salon share one plan, so do sports shop and rental.
 - **Check**: `--commercecheck` (quick, no world): every front at nine sizes and the three bank layouts; SVG plans in
   `test_output/commerce/`. Whole rooms in the model viewer: `--models,<dir> --modelsonly "Shop - "` or `"Bank - "`.
 
@@ -115,9 +126,13 @@ front room over the whole width, staff rooms stand behind it (`InteriorGenerator
 
 - `InteriorGenerator.StaffDoors`: every ground-floor doorway into a stockroom or vault (and an office or WC behind a
   front room without a corridor) is an `InnerDoorPlan` with a `DoorLock`; its room is the staff side.
+- A vault is always locked. A stockroom with two ways in is a way through and is left open.
+- The reader or key plate hangs beside the doorway on the side with bare wall (`InteriorGenerator.LockSide`).
+- Online, the server refuses a try from somebody whose body it cannot see.
 - Card reader: banks, grocery, drugstore, electronics, post and shop rooms of 100 m2 and up. Key lock: the other shops.
 - `ItemId.StaffKey` / `StaffCard` carry `StaffDoorLock.Code(building, unit)`; a desk (else another searched piece) of
-  the front room holds one in two businesses of three (`LootTables.StaffItem`).
+  the front room holds it in two businesses of three (`LootTables.StaffItem`): in `--commercecheck`, a place for it in
+  405 of 460 businesses, the item really there in 306.
 - E with the item opens; the door locks again once shut. Without it: the dial (key lock) or the Simon pads (reader),
   which leave it unlocked until the server restarts. From the staff side it always opens.
 - VR: grip the door or the reader with the key or card carried. Bots treat the door as closed.

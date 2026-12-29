@@ -2870,6 +2870,11 @@ In a town with banks and mapped shops, in Cartoon, then PS1:
 - [ ] Enter a large, a medium and a small bank → a counter hall, an advice bank, a village agency; each reads as a bank at a glance. Do the large halls feel used, not crowded?
 - [ ] Enter shops of different kinds in one street (bakery, grocery, pharmacy, clothes, bicycles, hairdresser) → each is told by its furniture alone, and you walk from the door to the counter without getting stuck
 - [ ] Hairdresser vs beauty salon, sport shop vs sport rental: each is told apart at a glance, also narrow units with many side windows look stocked
+- [ ] Walk up to a staff door with a key lock and one with a card reader -> you can tell them apart at a glance, and the reader turns green while it opens
+- [ ] Search a desk in the front room, take the staff key or card, look at it in the hand, then E at its door -> it opens, and locks again once shut
+- [ ] Without the item: the dial on a key lock and the pads on a reader, with keyboard and with a gamepad -> both can be finished and leave the door unlocked
+- [ ] From the staff side -> E / Y always opens the door
+- [ ] In VR: grip a staff door or its reader carrying the key or card, and pick / hack one without it
 - [ ] E (then the pad's use button) at a teller desk and at a cash machine → the deposit and withdraw screen opens, and the amounts are right after closing it
 - [ ] In a larger building with a bank unit: its desk and its cash machine work the same, online too
 - [ ] In VR: the desk and the cash machine can be reached and used, and the screen is readable

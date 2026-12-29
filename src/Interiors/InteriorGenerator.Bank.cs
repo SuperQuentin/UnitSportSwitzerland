@@ -57,6 +57,7 @@ public static partial class InteriorGenerator
                 if (!l.Furniture.Any(p => p.Type == FurnitureType.CashMachine))
                     if (!s.One(Wall.Front, FurnitureType.CashMachine, -s.L / 2, 0.75f, 0.55f, 1.7f))
                         s.Anywhere(FurnitureType.CashMachine, 0.75f, 0.55f, 1.7f);
+                FillBankHall(s, l.BankStyle);
                 return true;
             }
 
@@ -72,6 +73,12 @@ public static partial class InteriorGenerator
                 }
                 s.Anywhere(FurnitureType.Shelf, 0.9f, 0.35f, 1.8f);
                 s.Anywhere(FurnitureType.Plant, 0.4f, 0.4f, 1.1f);
+                // a corner to sit in before the talk, leaflets, the files
+                s.Waiting(0, s.D * 0.75f);
+                s.Rug(0, s.D / 2, 2.2f, 2.2f);
+                s.Fill(BankShare,
+                    new[] { Loose(FurnitureType.Bookcase, 1.0f, 0.35f, 1.9f), Loose(FurnitureType.MagazineRack, 0.8f, 0.35f, 1.4f), Loose(FurnitureType.Armchair, 0.7f, 0.7f, 0.9f) },
+                    Array.Empty<Piece>());
                 return true;
             }
 

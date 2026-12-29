@@ -1652,7 +1652,12 @@ public static partial class InteriorGenerator
                 {
                     int before = l.Furniture.Count;
                     TryPlace(l, c.Floor, c.Room, new Piece(FurnitureType.ShopCounter, width, 0.6f, 1.0f, wall), c.Placed, c.Blocked, rng);
-                    if (l.Furniture.Count > before) return;
+                    if (l.Furniture.Count <= before) continue;
+                    // and somebody can walk up to it
+                    var spot = UseSpot(l.Furniture[before], 0.8f);
+                    if (CanReach(c.Room, c.Placed, (spot.X0 + spot.X1) / 2, (spot.Z0 + spot.Z1) / 2, 0.6f)) return;
+                    l.Furniture.RemoveAt(before);
+                    c.Placed.RemoveAt(c.Placed.Count - 1);
                 }
     }
 

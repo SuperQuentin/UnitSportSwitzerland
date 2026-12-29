@@ -15,6 +15,8 @@ public static partial class InteriorMeshBuilder
     private const float ServedPieceDepth = 1.3f;
 
     private static bool IsCommercePiece(FurniturePlan p) => p.Type is >= FurnitureType.CashMachine and <= FurnitureType.MagazineRack
+        || p.Type is FurnitureType.TreatmentBed or FurnitureType.FoldingScreen
+        || p.Type == FurnitureType.ShoeRack && _shop != ShopFrontKind.None
         || p.Type is FurnitureType.ShopCounter or FurnitureType.TellerDesk && p.D >= ServedPieceDepth;
 
     /// <summary>The kind of the shop room the piece being built stands in (#3301). Per thread.</summary>
@@ -380,6 +382,46 @@ public static partial class InteriorMeshBuilder
                     B(x, 0.9f, -0.045f, x + 0.07f, 1.47f, 0.045f, cloth * 0.85f);
                 B(-0.04f, 1.5f - sink, -0.04f, 0.04f, 1.58f, 0.04f, skin);
                 B(-0.1f, 1.58f - sink, -0.11f, 0.1f, H, 0.11f, skin);
+                break;
+            }
+            case FurnitureType.TreatmentBed:
+            {
+                var cover = C(0.78f, 0.86f, 0.84f);
+                foreach (float x in new[] { -w + 0.04f, w - 0.1f })
+                    foreach (float z in new[] { -d + 0.08f, d - 0.14f })
+                        B(x, 0, z, x + 0.06f, H - 0.14f, z + 0.06f, steel);
+                B(-w, H - 0.14f - sink, -d, w, H - 0.04f, d, white);
+                B(-w + inset, H - 0.04f - sink, -d + 0.45f, w - inset, H, d - inset, cover);
+                B(-w + 0.1f, H - 0.04f - sink, -d + 0.08f, w - 0.1f, H + 0.05f, -d + 0.38f, white);   // the pillow
+                break;
+            }
+            case FurnitureType.FoldingScreen:
+            {
+                // three leaves, each a little before or behind the next
+                var cloth = C(0.82f, 0.76f, 0.66f);
+                float leaf = p.W / 3;
+                for (int i = 0; i < 3; i++)
+                {
+                    float x = -w + i * leaf, z = i == 1 ? 0.06f : -0.06f;
+                    B(x, 0, z - 0.02f, x + 0.03f, H, z + 0.02f, wood);
+                    B(x + leaf - 0.03f, 0, z - 0.02f, x + leaf, H, z + 0.02f, wood);
+                    B(x + 0.03f - sink, 0.2f, z - 0.008f, x + leaf - 0.03f + sink, H - inset, z + 0.008f, cloth);
+                }
+                break;
+            }
+            case FurnitureType.ShoeRack:
+            {
+                // a shoe wall: sloped-looking ledges with pairs on them
+                B(-w, 0, -d, w, H, -d + 0.03f, wood * 0.8f);
+                foreach (float x in new[] { -w, w - 0.03f }) B(x, 0, -d + 0.03f - sink, x + 0.03f, H - inset, d, wood);
+                for (int i = 0; i < 4; i++)
+                {
+                    float y = 0.12f + (H - 0.3f) * i / 4;
+                    B(-w + 0.03f - sink, y, -d + 0.03f - sink, w - 0.03f + sink, y + 0.025f, d - inset, white);
+                    for (float x = -w + 0.08f; x < w - 0.22f; x += 0.25f)
+                        foreach (float pair in new[] { 0f, 0.09f })
+                            B(x + pair, y + 0.025f - sink, -d + 0.1f, x + pair + 0.07f, y + 0.115f, d - 0.06f, Goods((int)((x + w) * 30) + i * 11, 0.6f, 0.7f));
+                }
                 break;
             }
             case FurnitureType.MagazineRack:
