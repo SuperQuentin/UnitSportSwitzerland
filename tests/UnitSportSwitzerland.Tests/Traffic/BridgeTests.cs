@@ -31,7 +31,7 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
         return site;
     }
 
-    public static TheoryData<string, int> Airports => new() { { "LSXX", 4 }, { "CYXU", 4 }, { "LSGG", 6 }, { "LSZH", 35 } };
+    public static TheoryData<string, int> Airports => new() { { "LSXX", 4 }, { "CYXU", 4 }, { "LSGG", 17 }, { "LSZH", 46 } };
 
     [Theory]
     [MemberData(nameof(Airports))]

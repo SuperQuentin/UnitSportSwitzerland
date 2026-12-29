@@ -55,6 +55,32 @@ public sealed partial class TerminalPlace
     /// <summary>How far to the left of the nose a gate's door is wanted when its bridge is not mapped, m.</summary>
     private const double BridgeSide = 14;
 
+    /// <summary>The nearest wall before the nose wheel a link still goes round the nose from; and how near beside the body a door has no room for the shortest bridge, m.</summary>
+    private const double TightNose = 9.5, TightSide = 10.6;
+
+    /// <summary>
+    /// Where the gate's door is wanted for a bridge nobody drew: off the aircraft's left, by its nose (#424). But where the building comes out between two
+    /// aircraft and the gate is in that stub, too near beside the body for the shortest bridge, it is wanted in the wall before the nose (#3346).
+    /// </summary>
+    private static SitePoint BridgeDoor(SiteStand s, SitePoint gate, SiteTerminal t)
+    {
+        SitePoint ahead = SitePoint.Dir(s.Heading), left = SitePoint.Dir(s.Heading - 90), d = gate - s.At;
+        double before = SiteGeometry.Dot(d, ahead), aside = SiteGeometry.Dot(d, left);
+        SitePoint usual = s.At + left * BridgeSide;
+        if (aside is < 2 or > TightSide || before > TightNose) return usual;
+        double wall = double.MaxValue;
+        var ring = t.Outline.Outer;
+        for (int i = 0; i < ring.Count; i++)
+        {
+            SitePoint a = ring[i] - s.At, b = ring[(i + 1) % ring.Count] - s.At;
+            double l0 = SiteGeometry.Dot(a, left), l1 = SiteGeometry.Dot(b, left);
+            if (l0 > 0 == l1 > 0) continue;
+            double f = SiteGeometry.Dot(a, ahead) + (SiteGeometry.Dot(b, ahead) - SiteGeometry.Dot(a, ahead)) * l0 / (l0 - l1);
+            if (f > TightNose && f < wall) wall = f;
+        }
+        return wall < 60 ? s.At + ahead * wall : usual;
+    }
+
     private static Vector2 In(EnuFrame frame, AirportSite site, SitePoint p)
     {
         var (x, _, z) = frame.ToLocal(site.ToGeo(p).ToEcef());
@@ -93,7 +119,7 @@ public sealed partial class TerminalPlace
                 var bridge = site.JetBridges.FirstOrDefault(b => b.Stand == s.Id);
                 // a bridge nobody drew leaves the building where it would reach the door: off the aircraft's left, by its nose (#424)
                 var door = !contact ? s.At : bridge == null ? gate?.At ?? s.At
-                    : bridge.Line.Count > 1 ? bridge.Root : s.At + SitePoint.Dir(s.Heading - 90) * BridgeSide;
+                    : bridge.Line.Count > 1 ? bridge.Root : gate != null ? BridgeDoor(s, gate.At, t) : s.At + SitePoint.Dir(s.Heading - 90) * BridgeSide;
                 served.Add(new TerminalStand(s.Id, P(door), Seats(s.Size), contact, buses.TryGetValue(s.Id, out string? bus) ? bus : GateName(site, s), Second: sector.Contains(s.Id), Walked: contact && bridge == null));
             }
             // the ground round its walls as every terminal's street leaves it, its neighbours' too

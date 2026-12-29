@@ -96,6 +96,9 @@ no AI traffic.
     larger one is used, by the terminal's gates and by the traffic (`SiteFacilities.Reachable`).
   - `StandRules.UnderBuilding` (#3068): a stand with a measured building over its aircraft's body, behind the nose, is left out: the map and
     the survey do not agree (Zurich's B32 and B34). Hangars do not count. Its neighbours keep the size they have beside it.
+  - `StandRules.StopAtBridges` (#3346): the front door is on the left, level with the nose wheel. A line painted on toward the wall ends where a mapped bridge's cab is beside it
+    (1 to 10 m left, 6 to 25 m short of the end: Geneva's Terminal 1); a line between two taxiways, whose nose end nothing tells, is rolled along with the cab on the left
+    (Geneva's satellites, where the four aircraft then stand round like a pinwheel). The stand belongs to the bridge's terminal. A map built before needs `--airport-sites` once.
   - `StandRules`: size from the room to the neighbours, contact or remote from the wall's distance (60 m), stands side by side
     along a terminal that has none, gates to the stand of their number (120 m, never through another terminal: `InSight`), then
     the nearest; gate numbers in walking order from the kerb; bridges at big terminals. Positions painted over one another name
