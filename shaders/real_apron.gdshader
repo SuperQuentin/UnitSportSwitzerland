@@ -29,7 +29,7 @@ void fragment() {
     float strip = real_hash(vec2(floor(q.y / 3.0), floor(q.x / 9.0)) + UV2.y * 5.0);   // a stretch poured at another time
     float old = step(0.86, strip);
     float shade = 1.0 + (one - 0.5) * 0.13 + (strip - 0.5) * 0.10;
-    vec3 base = mix(vec3(0.285, 0.270, 0.243), vec3(0.215, 0.203, 0.182), old);
+    vec3 base = mix(vec3(0.158, 0.147, 0.130), vec3(0.118, 0.110, 0.098), old);
     vec3 c = real_lay_even(T_CONCRETE, p, 3.1, base, 0.25, 0.6, 0.9, 4.0, s) * shade;
 
     // brushed across while wet
@@ -38,12 +38,14 @@ void fragment() {
     s.tilt.x += (brush - 0.5) * 0.12 * near;
     // stains: broad and pale, and small dark spots of oil
     c *= mix(0.80, 1.06, real_noise(p / 11.0) * 0.55 + real_noise(p / 2.3) * 0.45);
-    float spot = smoothstep(0.80, 0.90, real_noise(p / 0.55)) * smoothstep(0.55, 0.75, real_noise(p / 14.0 + 31.0));
-    c *= 1.0 - 0.45 * spot * clamp(0.6 / px, 0.0, 1.0);
+    float spot = smoothstep(0.74, 0.96, real_noise(p / 0.21) * 0.8 + real_noise(p / 0.07) * 0.2) * smoothstep(0.60, 0.85, real_noise(p / 9.0 + 31.0));
+    c *= 1.0 - 0.35 * spot * clamp(0.15 / px, 0.0, 1.0);
+    // tyres of what drives there: faint streaks along the slabs
+    c *= 1.0 - 0.14 * smoothstep(0.45, 0.85, real_noise(vec2(p.x / 26.0, p.y / 0.42)) * 0.6 + real_noise(vec2(p.x / 9.0, p.y / 0.15)) * 0.4);
 
     // the joints: sealed with bitumen, dirt beside them
     vec2 d = (abs(fract(q) - 0.5) - 0.5) * SLAB;
-    float joint = max(apron_line(d.x, 0.022, w.x), apron_line(d.y, 0.022, w.y));
+    float joint = max(apron_line(d.x, 0.030, w.x), apron_line(d.y, 0.030, w.y));
     float dirt = max(exp(d.x / 0.10), exp(d.y / 0.10)) * clamp(0.15 / px, 0.0, 1.0);
     c *= 1.0 - 0.16 * dirt * (0.4 + 0.6 * real_noise(p / 0.8));
     // cracks wander over the old ones
