@@ -681,6 +681,8 @@
     <Compile Include="..\..\src\Terrain\TownWorks.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetSignPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetGround.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- the sidewalk slabs and their open ends' ramps (#3355) -->
+    <Compile Include="..\..\src\Terrain\RoadStreetBuilder.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Granaries.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildingMeshProfile.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\PlanBox.cs" Link="Game\%(Filename)%(Extension)" />
@@ -815,6 +817,7 @@
     <Compile Include="..\..\src\Farming\FarmStandRules.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the road blend (#603): plain C# over TerrainFormat, as tools/BlendCheck links it -->
     <Compile Include="..\..\src\Terrain\TerrainMeshBuilder.RoadBlend.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\SidewalkEnds.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- forklift pallets (#583): the load byte, the ids and the fork rule, against the forks' numbers;
          and the stacks on a site's apron (phase 3) -->
     <Compile Include="..\..\src\Avatar\ForkliftLayout.cs;..\..\src\Items\Pallets.cs;..\..\src\Items\SitePallets.cs" Link="Game\%(Filename)%(Extension)" />

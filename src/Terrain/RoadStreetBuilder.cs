@@ -11,8 +11,9 @@ namespace UnitSport.Terrain;
 /// points, its pieces coloured as kerb face, sidewalk, flush paving, grass or path. Its inner
 /// edge is the ribbon's edge (offset exactly as <c>RoadMeshBuilder.AppendSegment</c> offsets it,
 /// per-vertex bisector), its outer edge gets a skirt reaching under the ground the road blend
-/// leaves there. Ends where the side stops get an end face; where the next piece carries it on,
-/// nothing.
+/// leaves there. Ends where the side stops (<see cref="SidewalkEnds"/>) get an end face running
+/// as deep as the skirt (#3355: the road blend lowers the drawn ground past an end too, and a face
+/// stopping at the road's height stood over air); where the next piece carries it on, nothing.
 ///
 /// <para>
 /// Collision is the profile's tops and kerbs, in the two-sided bridge-deck body, with every
@@ -39,9 +40,7 @@ public static class RoadStreetBuilder
     /// <summary>The collision kerb rises over this much plan distance (45° for a 12 cm kerb).</summary>
     public const float Chamfer = 0.12f;
 
-    public static bool HasSidewalk(RoadSegment s) =>
-        s.PointCount >= 2 && RoadEmbankment.IsAtGrade(s)
-        && (s.Attributes.Left.OuterDm > 0 || s.Attributes.Right.OuterDm > 0);
+    public static bool HasSidewalk(RoadSegment s) => SidewalkEnds.Walks(s);
 
     /// <summary>
     /// One side of one segment: the ribbon's edge points, the unit vector out across the side at
@@ -109,9 +108,10 @@ public static class RoadStreetBuilder
             foreach (var (open, i) in (ReadOnlySpan<(bool, int)>)[(side.OpenStart, 0), (side.OpenEnd, n - 1)])
             {
                 if (!open) continue;
+                // from the top down as far as the skirt: past the end the drawn ground lies under the road (#3355)
                 for (int k = 0; k < last; k++)
                     if (ps[i].D[k + 1] - ps[i].D[k] > 1e-4f)
-                        Quad(vertices, colors, uvs, uv2s, indices, kerb, side.Base(ps, i, k), side.At(ps, i, k), side.At(ps, i, k + 1), side.Base(ps, i, k + 1));
+                        Quad(vertices, colors, uvs, uv2s, indices, kerb, side.At(ps, i, k), side.At(ps, i, k + 1), side.At(ps, i, k + 1) + drop, side.At(ps, i, k) + drop);
             }
         }
 
@@ -260,20 +260,7 @@ public static class RoadStreetBuilder
     /// <summary>Every side of the tile with something beside its carriageway, with whether each end is open (nothing carries on there).</summary>
     private static IEnumerable<Side> Sides(RoadTile tile, bool[]? oldTown = null)
     {
-        // endpoint -> (segment, at its start) for the continuation test
-        var ends = new Dictionary<(int, int), List<(int Seg, bool AtStart)>>();
-        for (int s = 0; s < tile.Segments.Count; s++)
-        {
-            var seg = tile.Segments[s];
-            if (!HasSidewalk(seg) || StreetGround.Flush(tile.Id, seg)) continue;
-            foreach (bool atStart in (ReadOnlySpan<bool>)[true, false])
-            {
-                var key = Key(seg, atStart ? 0 : seg.PointCount - 1);
-                if (!ends.TryGetValue(key, out var list)) ends[key] = list = new List<(int, bool)>();
-                list.Add((s, atStart));
-            }
-        }
-
+        var ends = new SidewalkEnds.Index(tile, seg => HasSidewalk(seg) && !StreetGround.Flush(tile.Id, seg));
         var transitions = SegmentSections.TransitionsOf(tile);
         for (int s = 0; s < tile.Segments.Count; s++)
         {
@@ -286,31 +273,10 @@ public static class RoadStreetBuilder
                 var profiles = right ? sections.RightProfile : sections.LeftProfile;
                 if (profiles.Length == 0 || profiles[0] is null) continue;
                 yield return Build(seg, right, sections,
-                    !Continues(tile, ends, s, atStart: true, right), !Continues(tile, ends, s, atStart: false, right))
+                    !ends.Continues(s, atStart: true, right), !ends.Continues(s, atStart: false, right))
                     with { Paved = oldTown is not null && StreetGround.PavedSidewalk(seg, oldTown) };
             }
         }
-    }
-
-    /// <summary>
-    /// Whether another segment meets this end and carries a sidewalk on the same side of the street. A side with a vertical kerb
-    /// next to a crossing's lowered one (#711) ends there: its end face closes the step between the two kerbs.
-    /// </summary>
-    private static bool Continues(RoadTile tile, Dictionary<(int, int), List<(int Seg, bool AtStart)>> ends,
-        int s, bool atStart, bool right)
-    {
-        var seg = tile.Segments[s];
-        if (!ends.TryGetValue(Key(seg, atStart ? 0 : seg.PointCount - 1), out var list)) return false;
-        foreach (var (other, otherAtStart) in list)
-        {
-            if (other == s) continue;
-            var o = tile.Segments[other].Attributes;
-            // end to start runs the same way: same side; end to end or start to start: the other side
-            bool sameWay = atStart != otherAtStart;
-            var theirs = sameWay == right ? o.Right : o.Left;
-            if (theirs.OuterDm > 0 && !(o.Has(RoadAttrFlags.LoweredKerbs) && !seg.Attributes.Has(RoadAttrFlags.LoweredKerbs))) return true;
-        }
-        return false;
     }
 
     private static Side Build(RoadSegment seg, bool right, SegmentSections sections, bool openStart, bool openEnd)
@@ -392,10 +358,6 @@ public static class RoadStreetBuilder
         if ((ap - ab * t).Length() > PlanTolerance) return false;
         return Math.Abs(a.Y + (b.Y - a.Y) * t - p.Y) <= HeightTolerance;
     }
-
-    /// <summary>Endpoint identity, quantised to a centimetre (as <c>RoadMeshBuilder.Key</c>).</summary>
-    private static (int, int) Key(RoadSegment seg, int i) =>
-        ((int)MathF.Round(seg.Points[i * 3] * 100f), (int)MathF.Round(seg.Points[i * 3 + 2] * 100f));
 
     private static void Quad(List<Vector3> vertices, List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s,
         List<int> indices, Color color, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float style = 0f)
