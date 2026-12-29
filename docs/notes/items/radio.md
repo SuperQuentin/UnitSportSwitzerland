@@ -127,6 +127,12 @@
 - **Check:** `tools/carcdcheck.sh` (flat test world, port 7811): a headless driver works the panel (a
   station row, mode to "the list", CD A's row), A runs out and its changer puts on B, then it parks;
   a windowed watcher must hear A and B from the car and B from the parked car within 0.1 s.
+  Its times are wall-clock (Godot caps `_Process` delta in stalls; the CDs do not stop). The watcher runs on the
+  real audio driver (WASAPI, PulseAudio, CoreAudio: the Dummy mix clock runs slow on a busy PC), silent: a muted
+  bus layout in its own `user://userdata_carcd_watch` from engine start, then master volume 0, and it fails if Master
+  is unmuted. It needs a PC with
+  processor to spare: traced frame by frame, a jump lands within 0.004 s of the clock, but a busy PC (75 % and more
+  on average) leaves the sound card with nothing mixed for 0.1-0.7 s, several times in the 5 s the check asks for.
   `<godot> --path . -- --carcdcheck shots` (offline, windowed) writes `test_output/radio_car.png`,
   `radio_held.png` and `radio_world.png`. Both write the shared user dir (fixture CDs in `cds/`, a
   radio in `inventory.json`): back those up.
