@@ -16,6 +16,20 @@ using UnitSport.Tools.RoadGen.Network;
 public static partial class TileRewriter
 {
     /// <summary>
+    /// A point of the plane as a place to look up on a map, for the log lines (#3415): LV95 metres and latitude and longitude in
+    /// Switzerland, else latitude and longitude alone. On a cube frame the plane turns against LV95 (about 1 degree at Geneva), so
+    /// its own coordinates read as LV95 offsets would be up to 40 m off.
+    /// </summary>
+    internal static string PlaceAt(Vec2 p)
+    {
+        if (Plane.Units is not FrameUnits fu) return FormattableString.Invariant($"LV95 {p.X:F0},{p.Y:F0}");
+        var (lat, lon) = fu.Frame.Plane.FromPlane(p.X, p.Y);
+        if (lat is < 45.8 or > 47.9 || lon is < 5.9 or > 10.6) return FormattableString.Invariant($"{lat:F6},{lon:F6}");
+        var (e, n) = SwissGeodesy.ToLv95(lat, lon);
+        return FormattableString.Invariant($"LV95 {e:F0},{n:F0} ({lat:F6},{lon:F6})");
+    }
+
+    /// <summary>
     /// The street's sides at an arm's junction end, as a driver arriving sees them (left, right): its first piece's, the drawing's
     /// right being the driver's where the junction is at the link's last point.
     /// </summary>
@@ -356,7 +370,7 @@ public static partial class TileRewriter
         var blockedBy = new Dictionary<int, string>();   // (#3395) what kept each approach's main pole off every spot it tried
         // (#3395) an approach whose car heads went on a fallback: the line names it and what kept its main pole off the kerb
         void Fallback(int arm, string what) => Console.Error.WriteLine(FormattableString.Invariant(
-            $"  [info] lights (#3395): node {jp.Node} at {jp.Centre.X:F1},{jp.Centre.Y:F1}: approach {arm}'s car heads on {what} ({blockedBy.GetValueOrDefault(arm, "no spot tried")} blocked its main pole)"));
+            $"  [info] lights (#3395): node {jp.Node} at {PlaceAt(jp.Centre)}: approach {arm}'s car heads on {what} ({blockedBy.GetValueOrDefault(arm, "no spot tried")} blocked its main pole)"));
         for (int k = 0; k < arms.Count; k++)
         {
             var ex = exterior[k];
@@ -670,7 +684,7 @@ public static partial class TileRewriter
                 string reason = blockedBy.TryGetValue(k, out var b) ? $"its main pole found no clear spot ({b}), nor any spot within {NearReach:F0} m"
                     : exterior[k].Poles.Any(q => (q.Flags & SignalPoleFlags.Main) != 0) ? "its poles stand but none faces the drivers" : "no main pole planned";
                 Console.Error.WriteLine(FormattableString.Invariant(
-                    $"  [WARN] lights (#3395): node {jp.Node} at {jp.Centre.X:F1},{jp.Centre.Y:F1}: approach {k} (line at {at.X:F1},{at.Y:F1}, out at {arms[k].Heading * 180 / Math.PI:F0} deg) has no car head facing it: {reason}"));
+                    $"  [WARN] lights (#3395): node {jp.Node} at {PlaceAt(jp.Centre)}: approach {k} (line at {PlaceAt(at)}, out at {arms[k].Heading * 180 / Math.PI:F0} deg) has no car head facing it: {reason}"));
             }
         Get(signals, home).Add(record);
         short index = (short)(Get(signals, home).Count - 1);
