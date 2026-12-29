@@ -195,7 +195,7 @@ public static class StreetTreeLayout
                     var place = at.Across < 0 ? at with { Across = at.Point.WalkFrom + PitFromKerb } : at;
                     if (place.OnSidewalk)
                     {
-                        y = place.SidewalkY;
+                        y = slots.TopAt(x, z, place.Point.CY, place.Point.WalkHeight);
                         pit = PitFor(ClassAt(map, x, z));
                     }
                     if (place.Across > -1f && place.Across <= place.Point.WalkTo + 1f) perLine[at.Line]++;
