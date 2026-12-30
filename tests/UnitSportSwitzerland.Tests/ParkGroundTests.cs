@@ -61,6 +61,23 @@ public class ParkGroundTests
     }
 
     [Fact]
+    public void A_low_bank_of_a_street_is_in_it_and_a_high_one_is_not()
+    {
+        // a street takes the first 10 m 0.2 m up with it, and the last 10 m 2 m down
+        double Laid(SitePoint p, double up) => p.X < 10 ? Math.Max(up, Slope(p) + 0.2) : p.X > 110 ? Math.Min(up, Slope(p) - 2) : up;
+        var even = ParkGround.Of(Area, Slope)!;
+        var g = even.Banked(Laid);
+        for (double y = 4; y <= 56; y += 2)
+        {
+            Assert.InRange(g.At(new(4, y)) - Slope(new(4, y)), 0.19, 0.21);
+            Assert.Equal(even.At(new(60, y)), g.At(new(60, y)));
+            Assert.Equal(even.At(new(116, y)), g.At(new(116, y)));
+            // laid over it once more it stays
+            Assert.InRange(Laid(new(4, y), g.At(new(4, y))) - g.At(new(4, y)), -0.01, 0.01);
+        }
+    }
+
+    [Fact]
     public void A_client_gets_the_servers()
     {
         var site = new AirportSite { Code = "TEST" };

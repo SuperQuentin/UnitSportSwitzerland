@@ -78,6 +78,23 @@ public sealed class ParkGround
         return t <= 0 ? 0 : t * t * (3 - 2 * t);
     }
 
+    /// <summary>
+    /// The same ground with the low banks of the streets beside it: where they lay a node at most <see cref="Bank"/> up or down, it lies there
+    /// from the start. (Laid over it later, they took it from under the bays; a bay kept off them left whole rows of Geneva's P33 empty.)
+    /// </summary>
+    /// <param name="laid">What the streets make of a place at a height.</param>
+    public ParkGround Banked(Func<SitePoint, double, double> laid)
+    {
+        int[] up = [.. _up ?? Nodes()];
+        for (int k = 0; k < up.Length; k++)
+        {
+            if (up[k] == None) continue;
+            double was = up[k] / 100.0, to = laid(new SitePoint(From.X + k % Wide * Step, From.Y + k / Wide * Step), was);
+            if (Math.Abs(to - was) <= Bank) up[k] = (int)Math.Round(to * 100);
+        }
+        return new ParkGround { From = From, Wide = Wide, High = High, Runs = InRuns(up, Wide) };
+    }
+
     /// <summary>The even ground of a car park; null where the ground is not known.</summary>
     /// <param name="ground">The ground over the plane, NaN unknown.</param>
     /// <param name="keep">What has a ground of its own.</param>

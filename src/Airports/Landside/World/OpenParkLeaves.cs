@@ -254,6 +254,7 @@ public static class OpenParkLeaves
         System.Threading.Tasks.Parallel.For(0, parks.Count, i =>
         {
             if (places[i] is not { } ground) return;
+            ground.Bank();
             var middle = SiteGeometry.Centroid(parks[i].Area.Outer);
             var plan = (ground.Marked ? new() { Park = parks[i].Id } : OpenParks.Plan(parks[i], ground.Borders(middle), ground));
             if (plan is not { } lot) return;
@@ -377,7 +378,7 @@ public static class OpenParkLeaves
     private sealed class Place : IParkingGround
     {
         public const double Reach = 40;
-        /// <summary>Where a street takes the ground this much up or down with it lies no bay, metres.</summary>
+        /// <summary>Where a street takes the even ground this much further up or down with it lies no bay, metres.</summary>
         private const double Banked = 0.1;
         private readonly AirportSite _site;
         private readonly IReadOnlyDictionary<CubeKey, Leaf> _held;
@@ -388,7 +389,10 @@ public static class OpenParkLeaves
         private readonly List<List<SitePoint>> _terminals;
 
         /// <summary>What it is laid on; null: the survey's.</summary>
-        public ParkGround? Even { get; }
+        public ParkGround? Even { get; private set; }
+
+        /// <summary>Its even ground as the streets on it leave it (<see cref="ParkGround.Banked"/>); asked before the first bay.</summary>
+        public void Bank() => Even = Even?.Banked((p, up) => Blended(p, up) ?? up);
 
         /// <summary>Somebody painted its bays already, most of them.</summary>
         public bool Marked { get; }
@@ -479,15 +483,21 @@ public static class OpenParkLeaves
                 for (int j = -1; j <= 1; j++)
                 {
                     var p = new SitePoint(middle.X + i * reach, middle.Y + j * reach);
-                    var key = KeyAt(_site, p);
                     double up = Ground(p.X, p.Y);
-                    if (double.IsNaN(up) || !_held.TryGetValue(key, out var leaf) || leaf.Blend.Value is not { } bands) continue;
-                    var (x, y, z) = key.Anchor.ToLocal(_site.Frame().ToEcef(p.X, up, -p.Y));
-                    float[] at = [(float)x, (float)y, (float)z];
-                    LeafRoadBlend.Apply(at, bands, 0);
-                    if (Math.Abs(at[1] - y) > Banked) return true;
+                    if (!double.IsNaN(up) && Blended(p, up) is { } to && Math.Abs(to - up) > Banked) return true;
                 }
             return false;
+        }
+
+        /// <summary>The height the streets give a place at this one; null where no leaf is held.</summary>
+        private double? Blended(SitePoint p, double up)
+        {
+            var key = KeyAt(_site, p);
+            if (!_held.TryGetValue(key, out var leaf) || leaf.Blend.Value is not { } bands) return null;
+            var (x, y, z) = key.Anchor.ToLocal(_site.Frame().ToEcef(p.X, up, -p.Y));
+            float[] at = [(float)x, (float)y, (float)z];
+            LeafRoadBlend.Apply(at, bands, 0);
+            return up + at[1] - y;
         }
 
         /// <summary>Whether something stands within so much of a place; with <paramref name="round"/> 0, in its way.</summary>
