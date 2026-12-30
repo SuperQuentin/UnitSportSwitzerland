@@ -35,7 +35,24 @@ public class AirportRealSignsTests
             var corners = Line(j[3]);
             return new AccessJunction(Line(j[2])[0], j[1].GetDouble(), j[0].GetInt32(), j[4].EnumerateArray().Select(i => corners[i.GetInt32()]).Chunk(3).ToList());
         }).ToList();
-        return new AccessNetwork(roads, junctions, Line(e.GetProperty("posts")));
+        // (the lanes beyond a road's plain width, four corners each, #3386)
+        var paving = e.TryGetProperty("paving", out var paved) ? paved.EnumerateArray().Select(q => new AccessPaving(q[0].GetInt32(), [.. Line(q[1])])).ToList() : [];
+        return new AccessNetwork(roads, junctions, Line(e.GetProperty("posts")), paving) { Sight = Sight(e) };
+    }
+
+    /// <summary>The railings and walls near the large roads, and the ground there every 5 m, in decimetres (#3386).</summary>
+    private static AccessSight Sight(JsonElement e)
+    {
+        var sight = new AccessSight([], []);
+        if (!e.TryGetProperty("ground", out var rows)) return sight;
+        foreach (var r in rows.EnumerateArray())
+        {
+            var (x, y, up) = (r[0].GetInt32(), r[1].GetInt32(), 0);
+            for (int i = 2; i < r.GetArrayLength(); i++) sight.Cells[(x + i - 2, y)] = (up += r[i].GetInt32()) / 10f;
+        }
+        sight.Screens.AddRange(e.GetProperty("screens").EnumerateArray().Select(s => new AccessScreen(new(s[0].GetInt32() / 10.0, s[1].GetInt32() / 10.0),
+            new((s[0].GetInt32() + s[2].GetInt32()) / 10.0, (s[1].GetInt32() + s[3].GetInt32()) / 10.0), s[4].GetInt32() / 10.0, s[5].GetInt32() / 10.0)));
+        return sight;
     }
 
     /// <summary>The roads as the game reads them (<c>KerbRoads</c>): a link that hangs between two bridges is one.</summary>
@@ -51,10 +68,10 @@ public class AirportRealSignsTests
     {
         using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_roads_{icao}.json.gz"));
         using var data = JsonDocument.Parse(new GZipStream(file, CompressionMode.Decompress));
-        return (Network(data.RootElement.GetProperty("near")), data.RootElement.TryGetProperty("far", out var far) ? Network(far) : new AccessNetwork([], [], []));
+        return (Network(data.RootElement.GetProperty("near")), data.RootElement.TryGetProperty("far", out var far) ? Network(far) : new AccessNetwork([], [], [], []));
     }
 
-    private static AccessRoutes Planned(string icao, bool hung, List<string> said)
+    internal static AccessRoutes Planned(string icao, bool hung, List<string> said)
     {
         var (near, further) = Roads(icao);
         if (hung) near = Hung(near);
@@ -72,13 +89,13 @@ public class AirportRealSignsTests
     /// <param name="hung">With the links between bridges marked as bridges, as the game has them near a terminal.</param>
     /// <param name="terminals">Those with a kerb and a check-in beside the one "airport" means.</param>
     /// <param name="parks">The car parks one can park in and walk from (#3322): no parking house.</param>
-    /// <param name="least">How many signs named each car park before #3096: none is lost.</param>
+    /// <param name="least">At how many junctions signs named each car park before #3386: none is lost.</param>
     [Theory]
     [InlineData("LSZH", false, 7, 2, "P16 P38", "")]
     [InlineData("LSZH", true, 7, 2, "P16 P38", "")]
-    [InlineData("LSGG", false, 7, 0, "P1 P11 P2 P3 P43 P50", "P1=4 P2=1 P3=10 P11=16 P43=11 P50=5")]
-    [InlineData("LSGG", true, 7, 0, "P1 P11 P2 P3 P43 P50", "P1=4 P2=1 P3=10 P11=16 P43=11 P50=5")]
-    [InlineData("CYXU", false, 6, 0, "P1 P2 P3 P4 P5", "P1=1 P2=1 P3=5 P4=7 P5=5")]
+    [InlineData("LSGG", false, 7, 0, "P1 P11 P2 P3 P43 P50", "P1=7 P2=1 P3=10 P11=10 P43=8 P50=6")]
+    [InlineData("LSGG", true, 7, 0, "P1 P11 P2 P3 P43 P50", "P1=7 P2=1 P3=10 P11=10 P43=8 P50=6")]
+    [InlineData("CYXU", false, 6, 0, "P1 P2 P3 P4 P5", "P1=1 P2=1 P3=4 P4=6 P5=6")]
     public void The_signs_alone_lead_to_every_terminal_and_every_car_park(string icao, bool hung, int ways, int terminals, string parks, string least)
     {
         var said = new List<string>();
@@ -102,7 +119,8 @@ public class AirportRealSignsTests
         foreach (string s in least.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             var (label, count) = (s.Split('=')[0], int.Parse(s.Split('=')[1]));
-            Assert.True(routes.Signs.Count(x => x.For.Any(f => f.Label == label)) >= count, $"{label} has lost a sign");
+            int now = routes.Signs.Where(x => x.For.Any(f => f.Label == label)).DistinctBy(x => x.Speaks).Count();
+            Assert.True(now >= count, $"{label} has lost a sign: {now} of {count}\n{string.Join("\n", routes.Signs.Where(x => x.For.Any(f => f.Label == label)).Select(x => $"{x.At} {x.Turn} before {x.Speaks}"))}");
         }
     }
 }
