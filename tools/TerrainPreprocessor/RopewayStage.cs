@@ -99,6 +99,8 @@ public static class RopewayStage
         public int Booth;
         /// <summary>Which of <see cref="LiftLanding.Places"/> a traveller lands at.</summary>
         public int Land;
+        /// <summary>Which of <see cref="LiftLanding.Signs"/> its travel sign stands at.</summary>
+        public int Sign;
         public double Lane = double.NaN;
         public int? Side;
         /// <summary>The highest deck of its ways and the highest edge of its platform over the ground, m.</summary>
@@ -568,6 +570,8 @@ public static class RopewayStage
         // how far a deck goes along a way, m; 0 where it lies on the ground
         static float Decked(LiftWalk walk) => Enumerable.Range(0, walk.Decked.Count).Where(i => walk.Decked[i]).Select(i => walk.Places[i + 1].S).DefaultIfEmpty(0).Max();
         int ends = 0, moved = 0, stairs = 0;
+        var signs = new List<(double E, double N)>();
+        var tight = new List<string>();
         var road = new List<string>();
         var none = new List<string>();
         foreach (var line in lines.Where(Cabins))
@@ -630,9 +634,11 @@ public static class RopewayStage
                                     ways.Add((part.E[i - 1] + (part.E[i] - part.E[i - 1]) * k / n, part.N[i - 1] + (part.N[i] - part.N[i - 1]) * k / n, half));
                     }
                 }
-                bool Built(int i) => InHall(places[i].E, places[i].N, body) || OnDeck(places[i].E, places[i].N) || new[] { (0d, 0d), (body, 0), (-body, 0), (0, body), (0, -body) }
-                    .Any(o => walls.Exists(w => Inside(w, places[i].E + o.Item1, places[i].N + o.Item2)));
-                bool Driven(int i) => ways.Exists(w => Dist(w.E, w.N, places[i].E, places[i].N) < w.Half + body);
+                bool BuiltAt((double E, double N) p) => InHall(p.E, p.N, body) || OnDeck(p.E, p.N) || new[] { (0d, 0d), (body, 0), (-body, 0), (0, body), (0, -body) }
+                    .Any(o => walls.Exists(w => Inside(w, p.E + o.Item1, p.N + o.Item2)));
+                bool DrivenAt((double E, double N) p) => ways.Exists(w => Dist(w.E, w.N, p.E, p.N) < w.Half + body);
+                bool Built(int i) => BuiltAt(places[i]);
+                bool Driven(int i) => DrivenAt(places[i]);
                 var free = Enumerable.Range(0, places.Count).Where(i => !Built(i)).ToList();
                 // (the first way is the one people come in by)
                 if (walks[(line, end)].FirstOrDefault() is { } first && Decked(first) is > 0 and var far)
@@ -647,8 +653,16 @@ public static class RopewayStage
                 if (clear < 0) road.Add(where);
                 station.Land = free[Math.Max(clear, 0)];
                 if (station.Land > 0) moved++;
+                // its sign, clear of the same and of the next lift's
+                var posts = LiftLanding.Signs(spots[station.Land]).Select(p => plan.InWorld(p)).Select(p => (p.E, p.N)).ToList();
+                bool Room(int i) => !BuiltAt(posts[i]) && !signs.Exists(o => Dist(o.E, o.N, posts[i].E, posts[i].N) < 1.5);
+                int sign = Enumerable.Range(0, posts.Count).FirstOrDefault(i => Room(i) && !DrivenAt(posts[i]), -1);
+                if (sign < 0) { tight.Add(where); sign = Enumerable.Range(0, posts.Count).FirstOrDefault(Room, 0); }
+                station.Sign = sign;
+                signs.Add(posts[sign]);
             }
         Console.WriteLine($"ropeways: travellers land at {ends} stations, {moved} at another place than right before the way in, {stairs} have a ramp or steps there; {road.Count} still on a road: {string.Join("; ", road)}; {none.Count} in a building: {string.Join("; ", none)}");
+        Console.WriteLine($"ropeways: {signs.Count} travel signs beside them, {tight.Count} on a road or in the way: {string.Join("; ", tight)}");
     }
 
     /// <summary>A line ends that much earlier than the map has it (<see cref="RopewayInfo.Back0"/>).</summary>
@@ -1670,6 +1684,7 @@ public static class RopewayStage
             Next = line.P.Count > 2 && (Cabins(line) || line.Ends.Any(s => Walls(s) != null)) ? [.. new[] { line.P[1].E, line.P[1].N, line.P[^2].E, line.P[^2].N }.Select(v => Math.Round(v, 1))] : null,
             Gap = line.Gap > 0 && (Cabins(line) || line.Ends.Any(s => Walls(s) != null)) ? (float)Math.Round(line.Gap, 1) : null,
             Land0 = line.Ends[0].Land > 0 ? line.Ends[0].Land : null, Land1 = line.Ends[1].Land > 0 ? line.Ends[1].Land : null,
+            Sign0 = line.Ends[0].Sign > 0 ? line.Ends[0].Sign : null, Sign1 = line.Ends[1].Sign > 0 ? line.Ends[1].Sign : null,
             Small = line.Tight ? true : null, Hall0 = Walls(line.Ends[0]), Hall1 = Walls(line.Ends[1]), Doors0 = line.Ends[0].Hall != null ? line.Ends[0].Doors : null, Doors1 = line.Ends[1].Hall != null ? line.Ends[1].Doors : null,
         };
     }

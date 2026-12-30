@@ -157,6 +157,30 @@ public class LiftHallTests
         Assert.Null(LiftLanding.Of(2600000, 1200000, false));
     }
 
+    /// <summary>
+    /// A traveller lands within reach of the station's sign, which faces them; whoever stands at the cable's end is still near enough to unlock it.
+    /// </summary>
+    [Fact]
+    public void The_travel_sign_stands_beside_the_way_in()
+    {
+        var wrong = new List<string>();
+        double far = 0;
+        foreach (var l in KnownLifts.All.Where(l => l.Type is "gondola" or "cable_car" or "mixed_lift"))
+            foreach (bool top in new[] { false, true })
+            {
+                var (e, n) = top ? (l.E1, l.N1) : (l.E0, l.N0);
+                if (LiftLanding.Of(e, n, top) is not { } stop) continue;
+                string at = $"{l.Name} {(top ? "top" : "bottom")} {e:0} {n:0}";
+                double off = double.Hypot(stop.SignE - stop.E, stop.SignN - stop.N), end = double.Hypot(stop.SignE - e, stop.SignN - n);
+                far = Math.Max(far, end);
+                if (off is < 1 or > 8) wrong.Add($"{at}: {off:0.0} m from the landing");
+                if (end > 55) wrong.Add($"{at}: {end:0} m from the cable's end");
+                // the client and the server ask for the same place every time
+                if (!ReferenceEquals(stop, LiftLanding.Of(e, n, top))) wrong.Add($"{at}: found twice");
+            }
+        Assert.True(wrong.Count == 0, $"{wrong.Count}, the farthest {far:0.0} m from its cable's end:\n{string.Join("\n", wrong)}");
+    }
+
     [Theory, MemberData(nameof(Halls))]
     public void ItsRoomIsClosedButForItsOpenings(string type, int seats, bool top, float wide, float deep, float slope)
     {

@@ -47,8 +47,10 @@ public static class TravelNetwork
     public const long CooldownS = 10;
     /// <summary>How close to a sign's foot the body must be (the client asks within 4 m; slack for the published position).</summary>
     public const double SignReachM = 9;
-    /// <summary>The unlock check's search radius round the body.</summary>
-    public const float NearM = 80;
+    /// <summary>Where a body lands from a sign's foot (east of it) where no better place is known, metres.</summary>
+    private const float ArriveOffsetM = 5f;
+    /// <summary>The unlock check's search radius round the body: the search goes by the point on the map, a lift's sign is up to 55 m from it (<see cref="PlaceOf"/>).</summary>
+    public const float NearM = 120;
 
     public static TravelKind KindOf(PoiKind k) => k switch
     {
@@ -60,6 +62,21 @@ public static class TravelNetwork
     };
 
     public static bool IsPoint(Poi? p) => p != null && KindOf(p.Kind) != TravelKind.None;
+
+    /// <summary>
+    /// Where a travel point is for a body: its sign's foot, and the flat LV95 way one looks at it from the landing (null: none is given). At a cable
+    /// car or a gondola the point itself is the cable's end, inside the station, so the sign stands beside the way in (<see cref="World.Ropeways.LiftLanding"/>).
+    /// The sign, the server's reach check, the unlocking and the trips' landing all ask here, so no two of them can disagree. Ids and the map keep the point.
+    /// </summary>
+    public static (GlobalPos At, (double E, double N)? Face) PlaceOf(Poi p) =>
+        LiftStop(p) is { } stop ? (GlobalPos.FromLv95(stop.SignE, stop.SignN, p.Elevation), (stop.FaceE, stop.FaceN)) : (p.Pos, null);
+
+    /// <summary>Where a trip to a point lands, LV95, and the way it looks there (null: as before the trip).</summary>
+    public static (double E, double N, (double E, double N)? Face) ArrivalOf(Poi to) =>
+        LiftStop(to) is { } stop ? (stop.E, stop.N, (stop.FaceE, stop.FaceN)) : (to.E + ArriveOffsetM, to.N, null);
+
+    private static World.Ropeways.LiftLanding.Stop? LiftStop(Poi p) =>
+        p.Kind == PoiKind.CableCarStation ? World.Ropeways.LiftLanding.Of(p.E, p.N, p.Is(PoiFlags.Top)) : null;
 
     /// <summary>How near a body must stand to unlock a point (navigation plan 5.1).</summary>
     public static float UnlockRadius(TravelKind k) => k switch
@@ -107,7 +124,7 @@ public static class TravelNetwork
         {
             var k = KindOf(p.Kind);
             if (k == TravelKind.None || book.Has(p.Id)) continue;
-            double d2 = p.Pos.HorizontalDistanceSquaredTo(at);
+            double d2 = PlaceOf(p).At.HorizontalDistanceSquaredTo(at);
             float r = UnlockRadius(k);
             if (d2 <= (double)r * r && d2 < bd) { bd = d2; best = p; }
         }
@@ -126,7 +143,7 @@ public static class TravelNetwork
 
     public static double Distance(Poi a, double e, double n) => Distance(a, GlobalPos.FromLv95(e, n, 0));
 
-    public static double Distance(Poi a, GlobalPos at) => a.Pos.HorizontalDistanceTo(at);
+    public static double Distance(Poi a, GlobalPos at) => PlaceOf(a).At.HorizontalDistanceTo(at);
 
     /// <summary>
     /// Whether a trip may go, and its fare. Free mode and admins pay nothing and travel from anywhere; in Network

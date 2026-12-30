@@ -55,6 +55,19 @@ public static partial class LiftLanding
         return places;
     }
 
+    /// <summary>
+    /// Where the travel sign may stand for one who lands there, in the order they are tried, each facing them: a step nearer to the way in and
+    /// beside the way, then beside and behind them. All within the reach of its board (<c>TravelNetwork.SignReachM</c>). New ones at the end here too.
+    /// </summary>
+    public static IReadOnlyList<LiftSpot> Signs(LiftSpot landing)
+    {
+        var signs = new List<LiftSpot>();
+        foreach (var (ahead, aside) in new[] { (1f, 2.5f), (0f, 2.5f), (1f, 3.5f), (0f, 3.5f), (-1.5f, 2.5f), (1f, 5f), (-1f, 5f), (-3f, 2f), (-4f, 3.5f), (0f, 1.2f), (-2f, 1f), (0f, 6.5f), (-6f, 1.5f), (1f, 7.5f) })
+            foreach (float side in new[] { aside, -aside })
+                signs.Add(landing.Moved(landing.FaceRight * ahead + landing.FaceUp * side, landing.FaceUp * ahead - landing.FaceRight * side) with { FaceRight = -landing.FaceRight, FaceUp = -landing.FaceUp });
+        return signs;
+    }
+
     /// <summary>The way in, facing out: the hall's first door, or the end of the queue.</summary>
     public static LiftSpot? WayIn(LiftStationPlan plan)
     {

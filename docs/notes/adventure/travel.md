@@ -35,6 +35,10 @@
   picture (worth 0, so no shop buys them back). Sold at a **station's** ticket office (the board at a rail sign,
   `BuyCard`), or given by the `"travel"` reward `card:ga` / `card:halffare` ("Grand tour", "All aboard"). The reward
   with a POI id unlocks that point.
+- **Where a point is** (#3383): `TravelNetwork.PlaceOf` (the sign's foot, and its facing) and `ArrivalOf` (the landing) answer for the sign, the 9 m
+  check, the unlocking and the trips, on the server, a client and for a bot. At a cable car or a gondola the point on the map is the cable's end, inside
+  the station, so its sign stands beside the way in (`LiftLanding`, chosen by the data stage: `Sign0/1`), at most 55 m from the point (`NearM` 120).
+  Everywhere else it is the point. Ids, the map's icon, tracking and the compass keep the point itself.
 - **Signs**: the nearest 6 points within 400 m, one `MultiMesh` per kind lit (unlocked) / dark, rewritten at 1 Hz only
   when the set changes. E / Y / a VR grip within 4 m opens the board (`PoiMarkers.TryInteract` asks `TravelSigns` first).
 - **Board**: unlocked destinations nearest first (40 rows, search), line glyph, canton, distance, the fare or the
