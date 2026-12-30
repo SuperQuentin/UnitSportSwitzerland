@@ -113,7 +113,8 @@ public sealed class RopewayLine
     /// </summary>
     private void Lay(float bottom = 0, float top = 0)
     {
-        (E, N, Alt) = ([.. _map.E], [.. _map.N], [.. _map.Alt]);
+        var (e, n, alt) = _map;
+        (E, N, Alt) = ([.. e], [.. n], [.. alt]);
         Arc = Along(E, N);
         Shorten(bottom, top);
         if (_twinGap <= 0 && !Goods && Side / 2 is > 0 and var by) (E, N) = Beside(E, N, by);
@@ -124,14 +125,18 @@ public sealed class RopewayLine
     private readonly (double[] E, double[] N, float[] Alt) _map;
 
     /// <summary>The map's own point <paramref name="i"/> of this lift in LV95 (0 = the bottom station's, ^1 = the top's): what the data is matched by.</summary>
-    public (double E, double N) Drawn(Index i) => (_map.E[i], _map.N[i]);
+    public (double E, double N) Drawn(Index i)
+    {
+        var (e, n, _) = _map;
+        return (e[i], n[i]);
+    }
 
     /// <summary>A line as far to the right of another at its corners as between them; what is shorter than 2 m, a scrap at a tile's seam, turns it nowhere.</summary>
     internal static (double[] E, double[] N) Beside(double[] e, double[] n, double right)
     {
         int count = e.Length;
         // to the right of the way from the last point 2 m before one, or on to the first 2 m after it
-        (double E, double N)? Right(int i, int step)
+        (double X, double Y)? Right(int i, int step)
         {
             for (int k = i + step; k >= 0 && k < count; k += step)
             {
@@ -145,8 +150,8 @@ public sealed class RopewayLine
         {
             var a = Right(i, -1) ?? Right(i, 1) ?? (0, 0);
             var b = Right(i, 1) ?? a;
-            double by = right / Math.Max(0.5, 1 + a.E * b.E + a.N * b.N);
-            (oe[i], on[i]) = (e[i] + (a.E + b.E) * by, n[i] + (a.N + b.N) * by);
+            double by = right / Math.Max(0.5, 1 + a.X * b.X + a.Y * b.Y);
+            (oe[i], on[i]) = (e[i] + (a.X + b.X) * by, n[i] + (a.Y + b.Y) * by);
         }
         return (oe, on);
     }
@@ -154,19 +159,25 @@ public sealed class RopewayLine
     private void Shorten(float bottom, float top)
     {
         if (bottom <= 0 && top <= 0 || Length - bottom - top < 30) return;
-        var points = new List<(double E, double N, float Alt)>();
+        var (e, n, alt) = (new List<double>(), new List<double>(), new List<float>());
+        void Add(double east, double north, float height)
+        {
+            e.Add(east);
+            n.Add(north);
+            alt.Add(height);
+        }
         void Cut(float s)
         {
             int i = 1;
             while (i < Arc.Length - 1 && Arc[i] < s) i++;
             float t = (s - Arc[i - 1]) / Math.Max(1e-4f, Arc[i] - Arc[i - 1]);
-            points.Add((E[i - 1] + (E[i] - E[i - 1]) * t, N[i - 1] + (N[i] - N[i - 1]) * t, Alt[i - 1] + (Alt[i] - Alt[i - 1]) * t));
+            Add(E[i - 1] + (E[i] - E[i - 1]) * t, N[i - 1] + (N[i] - N[i - 1]) * t, Alt[i - 1] + (Alt[i] - Alt[i - 1]) * t);
         }
         Cut(bottom);
         for (int i = 0; i < Arc.Length; i++)
-            if (Arc[i] > bottom + 0.01f && Arc[i] < Length - top - 0.01f) points.Add((E[i], N[i], Alt[i]));
+            if (Arc[i] > bottom + 0.01f && Arc[i] < Length - top - 0.01f) Add(E[i], N[i], Alt[i]);
         Cut(Length - top);
-        (E, N, Alt) = ([.. points.Select(p => p.E)], [.. points.Select(p => p.N)], [.. points.Select(p => p.Alt)]);
+        (E, N, Alt) = ([.. e], [.. n], [.. alt]);
         Arc = Along(E, N);
     }
 
@@ -211,8 +222,8 @@ public sealed class RopewayLine
         Access = info.Access;
         _described = true;
         (Capacity, Bubble, Heating) = (info.Capacity ?? 0, info.Bubble == true, info.Heating == true);
-        var foot = Drawn(0);
-        bool same = GlobalPos.HorizontalDistance(info.E0, info.N0, foot.E, foot.N) <= GlobalPos.HorizontalDistance(info.E1, info.N1, foot.E, foot.N);
+        var (footE, footN) = Drawn(0);
+        bool same = GlobalPos.HorizontalDistance(info.E0, info.N0, footE, footN) <= GlobalPos.HorizontalDistance(info.E1, info.N1, footE, footN);
         float?[] ground = same ? [info.Ground0, info.Ground1] : [info.Ground1, info.Ground0];
         _closed = same ? [info.Closed0 == true, info.Closed1 == true] : [info.Closed1 == true, info.Closed0 == true];
         _room = same ? [info.Room0, info.Room1] : [info.Room1, info.Room0];
@@ -452,7 +463,11 @@ public static class RopewayJoin
             }
         // which OSM lift each line is: two lines that are two different lifts are never twins
         var matched = new Dictionary<RopewayLine, RopewayInfo?>();
-        foreach (var line in lines) matched[line] = info?.Match(line.Drawn(0).E, line.Drawn(0).N, line.Drawn(^1).E, line.Drawn(^1).N);
+        foreach (var line in lines)
+        {
+            var ((e0, n0), (e1, n1)) = (line.Drawn(0), line.Drawn(^1));
+            matched[line] = info?.Match(e0, n0, e1, n1);
+        }
         lines = MergeTwins(lines, sameLift: (a, b) => matched[a] == matched[b]);
         foreach (var line in lines)
             if (matched[line] is { } found) line.Apply(found);
@@ -477,7 +492,11 @@ public static class RopewayJoin
                 if (dropped[j] || lines[j].Kind != lines[i].Kind || sameLift?.Invoke(lines[i], lines[j]) == false) continue;
                 var a = lines[i];
                 var b = lines[j];
-                double Apart(Index end) => double.Hypot(a.Drawn(end).E - b.Drawn(end).E, a.Drawn(end).N - b.Drawn(end).N);
+                double Apart(Index end)
+                {
+                    var ((ae, an), (be, bn)) = (a.Drawn(end), b.Drawn(end));
+                    return GlobalPos.HorizontalDistance(ae, an, be, bn);
+                }
                 double bottom = Apart(0);
                 double top = Apart(^1);
                 if (bottom > reach || top > reach) continue;
