@@ -49,6 +49,12 @@ public partial class AirportCabins : Node
     /// <summary>The people of the cabin of a body, while they are shown.</summary>
     public CabinPeople? Of(string body) => _seen.TryGetValue(body, out var s) && s.People is { } p && IsInstanceValid(p) ? p : null;
 
+    /// <summary>A cabin has its people: the camera is in it or near (<see cref="Terminal.HallLight"/> lights them).</summary>
+    public bool Any => _seen.Values.Any(s => s.People is { } p && IsInstanceValid(p));
+
+    /// <summary>Whether a place is inside a cabin that has its people.</summary>
+    public bool Holds(Vector3 at) => _seen.Values.Any(s => s.People is { } p && IsInstanceValid(p) && p.IsInsideTree() && p.Holds(at));
+
     public override void _Process(double delta)
     {
         long from = Stopwatch.GetTimestamp();
@@ -167,6 +173,7 @@ public partial class CabinPeople : Node3D
     public int Crew { get; private set; }
     public int Moving { get; private set; }
     public IEnumerable<int> Seats => _who.Where(p => !_blocked.Contains(p.Seat)).Select(p => p.Seat);
+    internal bool Holds(Vector3 world) => _bounds.HasPoint(GlobalTransform.AffineInverse() * world);
     /// <summary>Everybody is drawn: no pose waits to be made.</summary>
     public bool Settled => _placed;
 
@@ -284,7 +291,7 @@ public partial class CabinPeople : Node3D
             if (_is[k] < 0) { if (_figures[k] is { } idle) idle.Visible = false; continue; }
             if (_figures[k] is not { } f)
             {
-                _figures[k] = f = new SkinnedFigure { Name = $"Seated{k}", MaterialOverride = _look, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+                _figures[k] = f = new SkinnedFigure { Name = $"Seated{k}", MaterialOverride = _look, Layers = 1u | Terminal.HallLight.Layer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
                 AddChild(f);
             }
             if (f.Transform != _all[_is[k]].At) (f.Transform, f.Visible) = (_all[_is[k]].At, false);
