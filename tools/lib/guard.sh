@@ -792,17 +792,51 @@ _guard_hold_mb() { # <pid> [compiler]
   _guard_windows || { p=$(_guard_mem_mb "$1"); [ -n "${2:-}" ] && w=$(_guard_compiler_mb); echo $(( ${p:-0} + ${w:-0} )); return; }
   w=$(_guard_holds_windows "$1${2:+:compiler}"); w=${w##* }; echo "${w:-0}"
 }
-# several at once, a line "<what was asked> <MB>" each: one PowerShell and one ps for all (#3521: one each took 3.5-6.4 s for four)
+# every process with its parent, start and memory in one call to Windows, then the sum under each group of
+# "<name>=<pid>,<pid>;...": 0.1 s of CPU, where a PowerShell and the WMI service took over 1 s, every 3 s on a busy PC (#3537).
+# Offsets: SYSTEM_PROCESS_INFORMATION, 64 bit; a compiler server is told by its command line, as below.
+_guard_holds_py='import ctypes as C,sys
+n=C.windll.ntdll;k=C.windll.kernel32;z=C.c_ulong(1<<20)
+while 1:
+ b=C.create_string_buffer(z.value);r=n.NtQuerySystemInformation(5,b,len(b),C.byref(z))&0xffffffff
+ if r!=0xC0000004:break
+ z.value+=1<<17
+if r:sys.exit(1)
+u=lambda o,s=8:int.from_bytes(b[o:o+s],"little");P={};K={};o=0
+while 1:
+ i=u(o+80);w=u(o+64);c=C.string_at(w,u(o+56,2)).decode("utf-16le","replace").lower() if w else ""
+ P[i]=(u(o+32),u(o+144),c);K.setdefault(u(o+88),[]).append(i);d=u(o,4)
+ if not d:break
+ o+=d
+def line(i):
+ h=k.OpenProcess(0x1000,0,i);t=C.create_string_buffer(65536)
+ if not h:return ""
+ r=n.NtQueryInformationProcess(C.c_void_p(h),60,t,len(t),None);k.CloseHandle(C.c_void_p(h))
+ return "" if r else t.raw[16:16+int.from_bytes(t[0:2],"little")].decode("utf-16le","replace")
+for g in sys.argv[1].split(";"):
+ a,_,w=g.partition("=");q=[int(x) for x in w.split(",") if x];s=set();m=0
+ if q and a.endswith(":compiler"):q+=[i for i,p in P.items() if p[2]=="vbcscompiler.exe" or p[2]=="dotnet.exe" and "VBCSCompiler" in line(i)]
+ while q:
+  i=q.pop()
+  if i in s or i not in P:continue
+  s.add(i);m+=P[i][1];q+=[c for c in K.get(i,()) if P[c][0]>=P[i][0]]
+ print(a,round(m/1048576))'
+# several at once, a line "<what was asked> <MB>" each: one look and one ps for all (#3521: one each took 3.5-6.4 s for four)
 _guard_holds_windows() { # <pid or pid:compiler>...
-  local r p w wins all groups=
-  all=$(ps -ef 2>/dev/null)
-  for r; do
-    wins=; for p in $(_guard_tree "${r%%:*}" "$all"); do w=; read -r w < "/proc/$p/winpid"; [ -n "$w" ] && wins="$wins,$w"; done 2>/dev/null
-    groups="$groups;$r=${wins#,}"
-  done
+  local wins groups
+  # each hold's processes as Windows numbers them, from one ps: a line may start with its state (S, I, O)
+  groups=$(ps -al 2>/dev/null | awk -v asked="$*" 'NR > 1 { sub(/^[A-Z]/, ""); kids[$2] = kids[$2] " " $1; win[$1] = $4 }
+    END { n = split(asked, r, " "); for (g = 1; g <= n; g++) { q = r[g]; sub(/:.*/, "", q); s = ""
+      while (q != "") { m = split(q, a, " "); q = ""; for (i = 1; i <= m; i++) { if (a[i] in win) s = s "," win[a[i]]; q = q kids[a[i]] } }
+      printf "%s%s=%s", (g > 1 ? ";" : ""), r[g], substr(s, 2) } }')
+  # GUARD_HOLDS_PS=1, no Python, or one that says nothing (the Store's stand-in): PowerShell
+  if [ -z "${GUARD_HOLDS_PS:-}" ]; then
+    wins=$(python -I -S -c "$_guard_holds_py" "$groups" 2>/dev/null | tr -d '\r')
+    [ -n "$wins" ] && { echo "$wins"; return 0; }
+  fi
   powershell -NoProfile -NonInteractive -c "\$all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,CreationDate
     \$by = @{}; \$kids = @{}; foreach (\$p in \$all) { \$by[[int]\$p.ProcessId] = \$p; \$k = [int]\$p.ParentProcessId; if (-not \$kids[\$k]) { \$kids[\$k] = @() }; \$kids[\$k] += \$p }
-    foreach (\$g in '${groups#;}'.Split(';')) { \$name, \$wins = \$g.Split('='); \$seen = @{}; \$sum = 0; \$q = New-Object Collections.Queue
+    foreach (\$g in '$groups'.Split(';')) { \$name, \$wins = \$g.Split('='); \$seen = @{}; \$sum = 0; \$q = New-Object Collections.Queue
       foreach (\$i in \$wins.Split(',')) { if (\$i) { \$q.Enqueue([int]\$i) } }
       if (\$q.Count -and \$name -like '*:compiler') { foreach (\$p in Get-CimInstance Win32_Process -Filter \"(Name='dotnet.exe' or Name='VBCSCompiler.exe') and CommandLine like '%VBCSCompiler%'\") { \$q.Enqueue([int]\$p.ProcessId) } }
       while (\$q.Count) { \$i = \$q.Dequeue(); \$p = \$by[\$i]; if (\$seen[\$i] -or -not \$p) { continue }; \$seen[\$i] = 1; \$sum += \$p.WorkingSetSize

@@ -26,7 +26,12 @@ echo 1500 > "$D/used.$a"; ok "what it uses already is not counted twice" "$(grow
 slot "$D/heavy.lock" $a 20 4000 10; echo 1000 > "$D/used.$a"
 got=$( GUARD_USED_S=100; grown; echo 3000 > "$D/used.$a"; grown; slot "$D/heavy.lock.2" $b 20 1000 10; grown; rm -rf "$D"/heavy.lock.2*; GUARD_USED_S=0; grown )
 ok "the look at the jobs' memory is shared" "$(echo $got)" "3000 3000 2000 1000"; rm -f "$D/heavy.lock.used"
-if _guard_windows; then got=$(_guard_holds_windows $$ $a:compiler | sed -E 's/ [1-9][0-9]*$/ some/'); ok "one PowerShell for several jobs" "$(echo $got)" "$$ some $a:compiler some"; fi
+if _guard_windows; then got=$(_guard_holds_windows $$ $a:compiler | sed -E 's/ [1-9][0-9]*$/ some/'); ok "one look for several jobs" "$(echo $got)" "$$ some $a:compiler some"; fi
+# both ways of asking agree: a process that stands still, to 3 MB; the compiler server's group has the same members
+if _guard_windows; then
+  one=$(_guard_holds_windows $a $b); two=$(GUARD_HOLDS_PS=1 _guard_holds_windows $a $b)
+  ok "Windows asked directly says what PowerShell says" "$(paste -d' ' <(echo "$one") <(echo "$two") | awk '{ d = $2 - $4; if ($1 == $3 && $2 > 0 && d < 4 && d > -4) n++ } END { print n + 0 }')" 2
+fi
 faded() { slot "$D/heavy.lock" $a 400 4000 "$1"; echo "$2" > "$D/used.$a"; ( GUARD_GROW_FADE_S=150; grown ); }
 ok "what it has not taken counts less by the second, a quarter at the end" "$(faded 0 1000) $(faded 30 0) $(faded 90 1000) $(faded 90 3000) $(faded 200 0) $(faded 299 0) $(faded 300 0)" "3000 3200 1600 1000 1000 1000 0"
 slot "$D/heavy.lock" $a 20 4000 10
