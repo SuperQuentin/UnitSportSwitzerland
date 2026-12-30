@@ -62,7 +62,7 @@ the next levers.
   the point above that run must have had it from the environment or an export. It changes every process's memory
   (the game, the server, every check the test runner admits by its peak RAM): a decision of its own, with numbers,
   not a side effect of a perf fix.
-- `System.GC.ConserveMemory = 7` is set in `UnitSportSwitzerland.csproj`, so exports only.
+- `System.GC.ConserveMemory = 7` is set in `UnitSportSwitzerland.csproj`, so exports only; `guard_run` gives it to test runs (#3518).
 
 ## The heap after loading (#2334): `HeapKeeper`
 

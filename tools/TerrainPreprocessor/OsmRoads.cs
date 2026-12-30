@@ -529,48 +529,57 @@ public static partial class OsmRoads
         {
             var x = new double[p.Lat.Length];
             var y = new double[p.Lat.Length];
-            var z = new double[p.Lat.Length];
             var along = new double[p.Lat.Length];
             for (int i = 0; i < x.Length; i++)
             {
                 (x[i], y[i]) = space.FromLatLon(p.Lat[i], p.Lon[i]);
                 if (i > 0) along[i] = along[i - 1] + Math.Sqrt(Sq(x[i] - x[i - 1]) + Sq(y[i] - y[i - 1]));
             }
-            bool structure = false;
-            if (p.IsStructure)
-            {
-                double? h0 = EndHeight(p.Ends![0], space), h1 = EndHeight(p.Ends![1], space);
-                if (h0 is not null || h1 is not null)   // else no ground at any open end in this frame's reach: draped
-                {
-                    structure = true;
-                    double a = h0 ?? h1!.Value, b = h1 ?? h0!.Value;
-                    double total = Math.Max(along[^1], 1e-6);
-                    for (int i = 0; i < x.Length; i++) z[i] = a + (b - a) * (along[i] / total);
-                }
-            }
-            planar.Add(new Planar(p, x, y, z, along, structure));
+            planar.Add(new Planar(p, x, y, new double[x.Length], along, false));
+        }
+        bool ontario = region.Rules.Id == RulesProfileId.Ontario;
+        // a bridge end over a lower line (#3381): the ground beyond that line, and its approach raised across it
+        var ends = ontario ? DeckEnds(planar, space) : default;
+        for (int k = 0; k < planar.Count; k++)
+        {
+            var (p, x, _, z, along, _) = planar[k];
+            if (!p.IsStructure) continue;
+            double? h0 = EndHeight(p.Ends![0], space, ends.Ground), h1 = EndHeight(p.Ends![1], space, ends.Ground);
+            if (h0 is null && h1 is null) continue;   // no ground at any open end in this frame's reach: draped
+            double a = h0 ?? h1!.Value, b = h1 ?? h0!.Value;
+            double total = Math.Max(along[^1], 1e-6);
+            for (int i = 0; i < x.Length; i++) z[i] = a + (b - a) * (along[i] / total);
+            planar[k] = planar[k] with { Structure = true };
         }
         // a deck the DTM keeps (#3309, Ontario's HRDEM): the line under it is lowered to its own ground outside the deck
-        var kept = region.Rules.Id == RulesProfileId.Ontario ? KeptDecks(planar, space) : null;
+        var kept = ontario ? KeptDecks(planar, space) : null;
         var lines = new List<RoadExtractor.SourceLine>(planar.Count);
         for (int k = 0; k < planar.Count; k++)
         {
             var (p, x, y, z, _, structure) = planar[k];
             var flags = structure ? p.Flags : p.Flags & ~(RoadFlags.Bridge | RoadFlags.Tunnel);
+            List<RoadExtractor.Notch>? windows = null;
+            if (kept != null && kept.TryGetValue(k, out var n)) (windows ??= new()).AddRange(n);
+            if (ends.Raised != null && ends.Raised.TryGetValue(k, out var r)) (windows ??= new()).AddRange(r);
             lines.Add(new RoadExtractor.SourceLine(new GeoPackageReader.Polyline(x, y, z), p.Cls, p.Surface, flags, p.Width,
-                p.Attr, p.Uuid, p.Index) { Notches = kept != null && kept.TryGetValue(k, out var n) ? n.ToArray() : null });
+                p.Attr, p.Uuid, p.Index) { Notches = windows?.ToArray() });
         }
         return lines;
     }
 
-    /// <summary>A structure end's height: the ground at the open ends it reaches, weighted by the metres to each, plus the drape's lift.</summary>
-    private static double? EndHeight<TTile>((double Lat, double Lon, double M)[] ends, IRoadSpace<TTile> space) where TTile : struct, IEquatable<TTile>
+    /// <summary>
+    /// A structure end's height: the ground at the open ends it reaches, weighted by the metres to each, plus the drape's lift.
+    /// An open end over a lower line takes the ground beyond it instead (<paramref name="beyond"/>, #3381).
+    /// </summary>
+    private static double? EndHeight<TTile>((double Lat, double Lon, double M)[] ends, IRoadSpace<TTile> space,
+        Dictionary<(double Lat, double Lon), double>? beyond) where TTile : struct, IEquatable<TTile>
     {
         double sum = 0, weights = 0;
         foreach (var (lat, lon, m) in ends)
         {
             var (x, y) = space.FromLatLon(lat, lon);
-            if (space.Ground.Sample(x, y) is not { } g) continue;
+            double? at = beyond != null && beyond.TryGetValue((lat, lon), out double b) ? b : space.Ground.Sample(x, y);
+            if (at is not { } g) continue;
             if (m < 0.01) return g + EndLift;   // the end itself is open
             sum += (g + EndLift) / m;
             weights += 1 / m;
@@ -970,6 +979,7 @@ public static partial class OsmRoads
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
 
+        fails.AddRange(DeckEndChecks());
         foreach (var f in fails) Console.Error.WriteLine("  OSM roads check FAILED: " + f);
         Console.WriteLine(fails.Count == 0 ? "OSM roads check: all passed" : $"OSM roads check: {fails.Count} failed");
         return fails.Count == 0 ? 0 : 1;

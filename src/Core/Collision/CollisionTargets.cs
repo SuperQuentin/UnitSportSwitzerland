@@ -90,6 +90,8 @@ public static class CollisionTargets
             if (Terrain.StreetClutter.Solid(kind))
                 yield return new("Street", kind.ToString(), (_, at) => Clutter(kind, at));
         yield return new("Street", "PostBox Ontario", (_, at) => Clutter(Terrain.ClutterKind.PostBox, at, Terrain.Format.StreetLook.Ontario));
+        // the railing along a street's edge over an underpass's trench (#3343), drawn and collided as its leaf holds them
+        yield return new("Street", "Underpass railing", (_, at) => Mouth(at));
         // the village dressing's frontage and plot edges (S10, #2461), drawn and collided as a tile's site faces hold
         // them; a drive is drawn only, its ground collides
         foreach (var (name, item) in VillageSamples())
@@ -122,6 +124,16 @@ public static class CollisionTargets
         Terrain.Village.VillagePieces.Emit(g, item, "VD");
         if (g.Faces.Count > 0)
             body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = g.Faces.ToArray(), BackfaceCollision = true } });
+        return body;
+    }
+
+    /// <summary>The works at an underpass's mouth as their leaf draws and collides them, the street's edge at <paramref name="at"/>.</summary>
+    private static Node3D Mouth(Transform3D at)
+    {
+        var body = new StaticBody3D { Name = "underpass_railing", Transform = at };
+        body.AddChild(Terrain.MouthWorks.ExampleNode());
+        var faces = Terrain.MouthWorks.Example(out var edge).Collision(null);
+        body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = faces.ConvertAll(p => p - edge).ToArray(), BackfaceCollision = true } });
         return body;
     }
 

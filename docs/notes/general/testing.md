@@ -152,7 +152,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   a debugger: `dotnet build -p:Optimize=false`. A test run prints on exit what .NET spent compiling (`[jit] ...`).
   `guard_run` turns .NET's profiling off for headless and picture runs (`DOTNET_TieredPGO=0`): 7-13 % less CPU, they end before it pays.
   It also gives a Godot 256 MB to allocate before .NET collects its young objects (`GUARD_GEN0`, #2853; an Earth launch stood 51 s
-  for collections instead of 99 s, with a lower peak), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
+  for collections instead of 99 s, with a lower peak) and the memory setting exports have (`DOTNET_GCConserveMemory=7`,
+  `GUARD_GAME_CONSERVE`, #3518: a headless check peaks at 2.0 GB instead of 2.5), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
 - **`dotnet test` under `guard_run` runs on 4 processors** (#2853, `GUARD_TEST_CORES`): with a thread for each of the 16 it left
   the queued games a tenth of what it got. It starts with 2.8 GB free (`GUARD_TEST_NEED_MB`, #2865; a short `--filter` run with 2.5), or after 30 min all the same (10 with `--now`).
 - **Unit tests go last, at low priority (#3379)**: `bash tools/unit.sh [dotnet test arguments]`, in the background, wherever you would type
@@ -277,7 +278,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   and builds start only when the free RAM also covers what those let in during the last 5 min (`GUARD_GROW_S`) said they need and do not
   use yet; "N of it for jobs that just started" in the log is that. It fades: gone in 150 s
   (`GUARD_GROW_FADE_S`), but a quarter of what the job said until the 5 min are over (#3506: whole, 4.1 GB stood reserved and unused). A long run promises its `GUARD_NEED_MB` (5500 since #3511: 11 of 17 took 4.3-5.9 GB and said 4000): **say the real peak when
-  it is more, or much less**, the next job then leaves room for it. A build through a script of its own never gives way (only `dotnet build`, also behind
+  it is more, or much less**, the next job then leaves room for it. What the others use is one look, shared for 5 s (`GUARD_USED_S`, #3521), every 5 s while the free
+  RAM alone would do: it was one PowerShell a job and 20 s, and 29 % of the slots' waiting was after there was room. A build through a script of its own never gives way (only `dotnet build`, also behind
   `timeout N`): prefer `tools/build.sh`. After a game build with under 6 GB free the compiler server is ended at once. `tools/lib/guard_ram_test.sh`.
 - **The game compiles without the source generators nothing uses (#2877)**: `DropUnusedGenerators` in the csproj (WinRT, Windows Forms, COM,
   JavaScript, logging, LibraryImport): 320 -> 300 s of CPU, the assembly byte-identical. Using one of them means taking its line out.
