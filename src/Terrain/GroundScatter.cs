@@ -40,6 +40,7 @@ public partial class GroundScatter : Node3D
     private readonly float _reach, _density;
     private Vector2I[] _ring = [];
     private Vector3 _lastAt = new(float.MaxValue, 0, 0);
+    private int _terminals;
     private float _over;                      // the camera's height over the ground, metres
     private bool _busy = true;
 
@@ -150,6 +151,13 @@ public partial class GroundScatter : Node3D
     public override void _Process(double delta)
     {
         if (GetViewport()?.GetCamera3D() is not { } cam) return;
+        if (_terminals != Airports.Terminal.AirportTerminals.Changes)
+        {
+            // one came or went over grass that is there
+            _terminals = Airports.Terminal.AirportTerminals.Changes;
+            Clear();
+            _busy = true;
+        }
         var local = ToLocal(cam.GlobalPosition);
         bool moved = local.DistanceSquaredTo(_lastAt) > 1f;
         if (!moved && !_busy) return;
@@ -231,7 +239,9 @@ public partial class GroundScatter : Node3D
                 s.Y[k] = y;
                 _ground.TryGetCover(w, out s.Cover[k]);
                 if ((i % 3) != 0 || (j % 3) != 0) continue;
-                bool bare = _ground.TryGetWaterLevel(w, out float still) && still > y - 0.05f || _ground.InPit(w);
+                // (a terminal stands on the ground of the tiles, which know nothing of it: its lowest floor lies a hand over the meadow)
+                bool bare = _ground.TryGetWaterLevel(w, out float still) && still > y - 0.05f || _ground.InPit(w)
+                    || Airports.Terminal.AirportTerminals.Inside(w);
                 if (bare)
                     for (int b = Math.Max(0, j - 1); b <= Math.Min(Steps, j + 1); b++)
                         for (int a = Math.Max(0, i - 1); a <= Math.Min(Steps, i + 1); a++) s.Bare[b * Side + a] = true;

@@ -26,6 +26,10 @@ public enum GripId : byte
     Wand,
     /// <summary>The microphone in the rig's right hand: a tracked singer who holds it there (#3058).</summary>
     MicrophoneOther,
+    /// <summary>A drag lift's stem (#3383) in the figure's right hand, the item hand: the lower of a T-bar's two fists.</summary>
+    StemRight,
+    /// <summary>The same in the figure's left hand: the upper fist.</summary>
+    StemLeft,
 }
 
 /// <summary>The kinds of grip built so far (docs/notes/avatar/hand-object-rules.md, "Which grip"): add a kind to the table there, then here.</summary>
@@ -106,6 +110,12 @@ public readonly struct HandGrip
     /// <summary>A marshaller's wand (#2818), held like a torch by its dark handle: the origin at the fingers' middle, +Y towards the lit end.</summary>
     public static readonly HandGrip Wand = new(GripKind.Wrap, 0.015f, 50f, 0f);
 
+    /// <summary>
+    /// A drag lift's stem (#3383), leaning forward past the rider's side, the fist round it at the chest. Two riders share a T-bar's: the angle across
+    /// the palm sets how the forearm comes to it, and so the height, which keeps their two fists apart.
+    /// </summary>
+    public static readonly HandGrip StemLow = new(GripKind.Wrap, 0.014f, 12f, 0f), StemHigh = new(GripKind.Wrap, 0.014f, 45f, 0f);
+
     /// <summary>The grip a look's <see cref="GripId"/> stands for.</summary>
     public static HandGrip Of(GripId id) => id switch
     {
@@ -116,16 +126,18 @@ public readonly struct HandGrip
         GripId.Guitar => Guitar,
         GripId.Stick => Stick,
         GripId.Wand => Wand,
+        GripId.StemRight => StemLow,
+        GripId.StemLeft => StemHigh,
         _ => Sword,
     };
 
     /// <summary>Whether the fist of <paramref name="id"/> is built on a hand: the sword, the trolley, the lap bar, the drumstick and the wand on both, the microphone
-    /// and the case on the item hand alone (the rig's left, <paramref name="left"/>), the guitar on the fretting hand alone (the figure's left, the rig's right).</summary>
+    /// and the case on the item hand alone (the rig's left, <paramref name="left"/>), the guitar on the fretting hand alone (the figure's left, the rig's right), a drag lift's stem on the hand it is beside.</summary>
     public static bool Closes(GripId id, bool left) => id switch
     {
         GripId.Sword or GripId.Cart or GripId.LapBar or GripId.Stick or GripId.Wand => true,
-        GripId.Microphone or GripId.Case => left,
-        GripId.Guitar or GripId.MicrophoneOther => !left,
+        GripId.Microphone or GripId.Case or GripId.StemRight => left,
+        GripId.Guitar or GripId.MicrophoneOther or GripId.StemLeft => !left,
         _ => false,
     };
 

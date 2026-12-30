@@ -5,6 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 D=$(mktemp -d); trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$D"' EXIT
 export GUARD_OWN=1 GUARD_LOCK_DIR=$D/heavy.lock BUILD_LOCK_DIR=$D/build.lock TESTS_LOCK_DIR=$D/tests.lock GUARD_SLOTS=2 GUARD_POLL=1 GUARD_STALE=60 GUARD_GAME_DIR=$D/none GAMING_GUARD_DIR=$D/none
 unset GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR GUARD_SMALL GUARD_NEED_MB BUILD_LANE UseSharedCompilation GUARD_GROW_S
+export GUARD_GROW_FADE_S=0   # whole until 300 s, but where it is tested
 source tools/lib/guard.sh
 fails=0; ok() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', wanted '$3'"; fails=$((fails + 1)); fi; }
 guard_ram_cap_mb() { echo 0; }
@@ -15,11 +16,15 @@ now=$(date +%s)
 slot() { # <dir> <pid> <asked, s ago> <MB> <let in, s ago, or ->
   mkdir -p "$1"; echo "$2" > "$1/pid"; echo "$now" > "$1/beat"; printf 'started=%s\nmax_hold=9999\nwhat=t\nsmall=0\n' "$now" > "$1/info"
   _guard_promise "$1" "$2 $now" $(( now - $3 )) "$4" "$([ "$5" = - ] && echo 0 || echo $(( now - $5 )))"; }
-grown() { _guard_growth_into "${1:-$D/heavy.lock.1}" "${3:-$now}" "${2:-}"; echo "$GUARD_GROWTH"; }
+# (the clock stands still in here: on a busy PC the script outlived its 5 min, and its 10 s)
+grown() { _guard_now_into() { _guard_now=$now; }; _guard_growth_into "${1:-$D/heavy.lock.1}" "${3:-$now}" "${2:-}"; echo "$GUARD_GROWTH"; }
 ok "nobody: nothing" "$(grown)" 0
 slot "$D/heavy.lock" $a 20 4000 10
 ok "one that just started counts whole" "$(grown)" 4000
 echo 1500 > "$D/used.$a"; ok "what it uses already is not counted twice" "$(grown)" 2500
+faded() { slot "$D/heavy.lock" $a 400 4000 "$1"; echo "$2" > "$D/used.$a"; ( GUARD_GROW_FADE_S=150; grown ); }
+ok "what it has not taken counts less by the second, a quarter at the end" "$(faded 0 1000) $(faded 30 0) $(faded 90 1000) $(faded 90 3000) $(faded 200 0) $(faded 299 0) $(faded 300 0)" "3000 3200 1600 1000 1000 1000 0"
+slot "$D/heavy.lock" $a 20 4000 10
 echo 4700 > "$D/used.$a"; ok "one past its need takes nothing off" "$(grown)" 0
 echo 1000 > "$D/used.$a"; slot "$D/build.lock" $b 30 5000 -
 ok "a build that waits for its own counts too, in its lane" "$(grown)" 8000
@@ -43,7 +48,9 @@ echo 12345 > "$D/build.lock/pid"; ok "nor what a slot's last owner left" "$(grow
 rm -rf "$D"/build.lock*; ok "GUARD_GROW_S=0 turns it off" "$(GUARD_GROW_S=0 grown)" 0
 
 # through the two doors: a run and a build. $a holds slot 0 and has 3000 MB to grow
+again() { now=$(date +%s); slot "$D/heavy.lock" $a 20 4000 10; }
 wants() { # <free MB> <cmd...>: did it start
+  again
   echo "$1" > "$D/free"; shift; rm -f "$D/ran"; ( GUARD_NEED_WAIT=2 BUILD_RAM_WAIT=2 "$@" ) > /dev/null 2>> "$D/err"; [ -e "$D/ran" ] && echo started || echo waits; }
 run() { guard_lock 20 60; GUARD_NEED_MB=4000 guard_run 30 "$D/log" touch "$D/ran"; guard_unlock; }
 ok "a run waits while another still grows into the free RAM" "$(wants 6500 run)" waits
@@ -53,7 +60,7 @@ export BUILD_NEED_MB=6000
 ok "so does a build of the game" "$(BUILD_LANE=game wants 8000 guard_build touch "$D/ran") $(BUILD_LANE=game wants 9100 guard_build touch "$D/ran")" "waits started"
 # a hold's later launches (#3446)
 twice() { # <free MB for the first> <for the second> [a program that runs beside them]: did the second start at once, and what it says
-  local beside=; echo "$1" > "$D/free"; rm -f "$D/ran" "$D/log2"
+  local beside=; again; echo "$1" > "$D/free"; rm -f "$D/ran" "$D/log2"
   ( guard_lock 20 60; [ -n "${3:-}" ] && { cp "$(command -v sleep)" "$D/prog.exe"; "$D/prog.exe" 60 & beside=$!; }
     GUARD_NEED_MB=4000 GUARD_NEED_WAIT=2 guard_run 30 "$D/log" true; echo "$2" > "$D/free"
     GUARD_NEED_MB=4000 GUARD_LATER_WAIT=${LATER:-2} guard_run 30 "$D/log2" touch "$D/ran"

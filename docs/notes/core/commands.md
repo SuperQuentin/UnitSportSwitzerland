@@ -49,7 +49,7 @@
   A `/time set` holds until the next one, so set the hour again at each place.
   A queued shot's y may be `g1.7` (that high above the ground, once it has streamed in; from `g2000` up, the last ground found
   where none is streamed, as under an earth camera in Space, #1630), and each
-  shot logs `frame=` ms, averaged over its last second of settling. A `fov 6.87` line sets the
+  shot logs `frame=` ms, averaged over its last second of settling. `gpu=` is the least the graphics card needed for a frame of that second: compare that one when other games run beside. A `fov 6.87` line sets the
   camera's vertical field of view for the shots after it (#1433; zoomed, each shot also logs
   `zoomlod=`, see `styles/zoom-lod`). Or `i1.6`, inside a house
   (#320, offline): x, z stand in front of a front door (outside: a point inside a building never
