@@ -413,7 +413,33 @@ public static partial class TileRewriter
                 double? at = a.InsideLights ? null : osm ?? (jp.Lights && !mapped && sidewalk && JunctionRules.Lights.Has(JunctionRule.CrosswalkOnSidewalkArms) ? ExteriorPlanner.CrosswalkFromMouth : null);
                 var u = Vec2.FromHeading(a.Heading);
                 var signs = plan.Signs.Where(x => x.LinkId == a.LinkId).Select(x => (x.Type, x.Variant, FacesArriving: x.Facing.Dot(u) > 0)).ToList();
-                jp.Exterior.Add(ExteriorPlanner.Plan(jp, a, at, yields: jp.Merged?.Ring is null && plan.Teeth.Any(t => t.LinkId == a.LinkId), signs));
+                // (#3205) a lit arm left without its crosswalk while its own street carries a signalised crossing: counted, and
+                // listed by the crossing's OSM id with UNITSPORT_LIT_CROSSINGS_LOG set
+                if (at is null && jp.Lights && !jp.Beyond && crossings?.LitOnOwnStreet(junction, a.Arm, net) is { } litId)
+                {
+                    Interlocked.Increment(ref a.InsideLights ? ref LitCrossingsInside : ref LitCrossingsTaken);
+                    if (LitCrossingsLog) Console.WriteLine(FormattableString.Invariant(
+                        $"[lit crossing] osm {litId} node {jp.Node} arm {a.Arm} (link {a.LinkId}) at {jp.Centre.X:F1},{jp.Centre.Y:F1}: {(a.InsideLights ? "inside the lights" : "drawn by another arm")}"));
+                }
+                // (#3205) the default crosswalk left out by `mapped` alone: a lit arm with a sidewalk and no crossing of its own,
+                // at lights that OSM maps elsewhere (#711 takes a junction mapped at all as mapped whole); the log gives the light's
+                // arms with a mapped crossing and without
+                else if (at is null && jp.Lights && !jp.Beyond && !a.InsideLights && mapped && sidewalk)
+                {
+                    Interlocked.Increment(ref LitCrossingsMappedElsewhere);
+                    if (LitCrossingsLog)
+                    {
+                        int withOsm = jp.Arms.Count(x => !x.InsideLights && crossings?.OnArm(junction, x.Arm, net, unmarked: true) is not null);
+                        Console.WriteLine(FormattableString.Invariant(
+                            $"[lit crossing] node {jp.Node} arm {a.Arm} (link {a.LinkId}) at {jp.Centre.X:F1},{jp.Centre.Y:F1}: none, mapped elsewhere ({withOsm} of {jp.Arms.Count(x => !x.InsideLights)} outer arms have an OSM crossing)"));
+                    }
+                }
+                var ex = ExteriorPlanner.Plan(jp, a, at, yields: jp.Merged?.Ring is null && plan.Teeth.Any(t => t.LinkId == a.LinkId), signs);
+                if (DebugJunction is { } dj0 && Math.Abs(dj0.E - jp.Centre.X) + Math.Abs(dj0.N - jp.Centre.Y) < 60)
+                    ex.CrosswalkWhy = a.InsideLights ? "none, inside the lights" : osm is { } o ? FormattableString.Invariant($"osm at {o:F1} m")
+                        : !jp.Lights ? "none, no lights and no mapped crossing" : mapped ? "none, OSM maps a crossing on another arm of these lights (mapped)"
+                        : !sidewalk ? "none, no sidewalk strip" : "default, right outside the mouth";
+                jp.Exterior.Add(ex);
             }
             // the guides past the islands it laid (#1000)
             CorePlanner.IslandGuides(jp);
@@ -708,6 +734,12 @@ public static partial class TileRewriter
 
     /// <summary>Arms held at their mapped crossing whose crosswalk was then drawn elsewhere (#2930): a check, none expected.</summary>
     public static int ClaimsMoved;
+    /// <summary>
+    /// Lit arms with no crosswalk whose own street carries a signalised OSM crossing (#3205): on a street inside the lights (its
+    /// ends draw none, #348), or drawn by another arm (<see cref="CrossingNodes.LitOnOwnStreet"/>). Diagnostic counts.
+    /// </summary>
+    public static int LitCrossingsInside, LitCrossingsTaken, LitCrossingsMappedElsewhere;
+    private static readonly bool LitCrossingsLog = Environment.GetEnvironmentVariable("UNITSPORT_LIT_CROSSINGS_LOG") is { Length: > 0 };
 
     private static JunctionCore HeldCore(JunctionPlan jp, IReadOnlyDictionary<int, JunctionPlan>? alone, Func<Vec2, bool> blocked)
     {

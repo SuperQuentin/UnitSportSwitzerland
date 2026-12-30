@@ -214,6 +214,9 @@ public static class CubeNetworkStage
         Console.WriteLine($"    junction mouths (#2930): {cycles[13]:N0} written cores with a mouth held at the most; {cycles[10]:N0} mouths held at their mapped crossing "
             + $"({cycles[11]:N0} at a kerb line nearer than the crossing, {TileRewriter.HoldsReleased:N0} let go where the core failed held, {cycles[12]:N0} junctions with a held mouth not written, "
             + $"{TileRewriter.ClaimsMoved:N0} crosswalks not where the mouth was held)");
+        Console.WriteLine($"    lit crossings (#3205): {TileRewriter.LitCrossingsTaken:N0} lit arms without a crosswalk whose own street's signalised "
+            + $"crossing another arm draws, {TileRewriter.LitCrossingsInside:N0} on a street inside the lights (drawn by neither end); "
+            + $"{TileRewriter.LitCrossingsMappedElsewhere:N0} lit arms with a sidewalk and no crossing of their own, left without one as OSM maps the lights elsewhere");
         // (#2991: counted at the end, so that a build with many junctions fallen back does not look healthy; blocks and halos count a junction more than once)
         if (TileRewriter.PlannerFailuresAll is { Threw: > 0 } failed)
             Console.WriteLine($"    WARNING: junction planner (#1427, #2991): {failed.Threw:N0} plans threw and fell back, {failed.NotBuilt:N0} of them in a transition, an exterior or a transition's paint (not written: capped without transitions or laid apart); see the [WARN] lines");

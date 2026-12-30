@@ -94,6 +94,12 @@ public sealed class ArmExterior
     public (double Left, double Right)? StageIsland { get; set; }
     /// <summary>The crosswalk's stations, null without one.</summary>
     public (double From, double To)? Crosswalk => Bars.FirstOrDefault(b => b.Kind == BarKind.Crosswalk) is { } c ? (c.From, c.To) : null;
+    /// <summary>
+    /// Why the arm has its crosswalk or none (#3205, for <c>--debug-junction</c>): <c>osm</c> (a mapped crossing it claims),
+    /// <c>default</c> (lights, sidewalk, no mapping), or the rule that left it out (<c>inside lights</c>, <c>mapped elsewhere</c>,
+    /// <c>no sidewalk</c>, <c>no lights</c>); null where nobody asked.
+    /// </summary>
+    public string? CrosswalkWhy { get; set; }
 
     public string Describe()
     {
@@ -106,6 +112,7 @@ public sealed class ArmExterior
         foreach (var s in Signs) sb.Append(inv, $"; sign {s.Type} at {s.Station:F1} m");
         foreach (var b in BusLines) sb.Append(inv, $"; bus line {Section.MovesName(b.Moves)} at {b.Station:F1} m across {b.Left:F2}..{b.Right:F2}");
         if (Overhead.Count > 0) sb.Append("; overhead ").Append(string.Join(" ", Overhead.Select(o => string.Create(inv, $"{o.Moves}@{o.Offset:F2}"))));
+        if (CrosswalkWhy is { } why) sb.Append("; crosswalk: ").Append(why);
         return sb.Append('\n').ToString();
     }
 }
