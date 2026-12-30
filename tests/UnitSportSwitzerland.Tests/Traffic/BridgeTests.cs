@@ -71,7 +71,7 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
     public void A_site_a_few_centimetres_aside_has_the_same_bridges(string code, double x, double y)
     {
         var there = SiteBridges.Of(Read(code, n => Aside(n, x, y)));
-        Assert.Equal(Get(code).Bridges.ByStand.Keys.Order(), there.ByStand.Keys.Order());
+        Assert.Equal(Get(code).All.ByStand.Keys.Order(), there.ByStand.Keys.Order());
     }
 
     /// <summary>Every place in the file, moved: a pair of numbers that are no floors.</summary>
