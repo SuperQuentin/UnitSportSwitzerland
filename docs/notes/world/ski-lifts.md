@@ -79,6 +79,9 @@
   - **A closed building at an end** (`RopewayLine.Closed(top)`, until its hall is in, #3459): the walk to the line goes through its wall
     (the body is carried, its collision off), and giving up inside puts one back where one asked. At the top the rider is taken to the
     nearest spot outside (`LiftBoarding.WayOut`, `UnderRoof`: a ray from above, buildings are solid from outside only), the stick waits until then.
+    Nobody gets within the usual 8 m of a wheel in a large building, so interact also works right beside its wall (`LiftBehindWall`: 3 m from the wall,
+    25 m from the wheel), never at a door or a vehicle. 103 of the 361 chairlifts have such a bottom end, 47 such a top one.
+    `tools/liftboardshots.sh closed` asks, gives up inside, rides, and gets out at the top.
   - A closed lift keeps its gates shut and picks nobody up; whoever waits is let go.
 - **Network**: which lift, carrier and place (`LiftLine`, `LiftCarrier`, `LiftSeat`); every peer works out the rest.
 - **Bots**: `TryLift` on the server body (its own simulator) is the same call. No brain uses lifts
@@ -123,6 +126,33 @@
     `RopewayLayer.PoseDrag`: let down where one is taken, wound in high everywhere else.
   - **Photos it follows** (Wikimedia Commons, looked at only): "Winterberg - Kappe-2943" (from close: stem and rope one line, leaning 35 to 40 degrees, the
     bar behind), "Esqui" (riders under their boxes, wound-in bars between them), "T-bar lift to the glacier" (two riders, the bow and the box).
+- **Operation (#3383, R7)**: who decides whether a lift runs.
+  - **`LiftDesk`** (pure, `LiftOperationTests`), one per lift on the deciding peer: a player's order, the hours and the
+    wind go in, a `LiftRun` comes out. What wins:
+
+    | | |
+    |---|---|
+    | closed by hand | closed until a hand opens it, whatever the hour (forgotten when the server restarts) |
+    | opened by hand while the hours or a storm close it | open until they would close it anew |
+    | out of hours, or a storm | closed; both off by default |
+    | strong wind, or slowed by hand | half speed |
+    | stopped by hand | 30 s, then whatever it should do by then |
+
+  - Closing empties the lift first. One first seen by any player when it is closed already stands still, cable cars at their stations.
+  - **Rules** (`LiftRules`): `--lift-hours`, `--lift-weather`, `--lift-control admins`; Settings > World for solo and hosted
+    games; `/lift hours|weather|control` live. Judged every 2 s, only for the lifts round players.
+  - **Hours**: ski lifts 08:30-16:30, gondolas to 17:00, cable cars 06:30-22:30 (`LiftTimes`, from general knowledge).
+  - **Wind**: `DayWeather.GustAt(hour, altitude)`, part of the daily weather, at the lift's top station. Chairs close at
+    61 km/h, gondolas 68, drag lifts 79, cable cars 83; slow from 75 % of it; open again under 88 %, so a gust round the limit
+    does not open and close it. The gliders' wind (`AirLift.WindOf`) is another, gentler one: not joined yet.
+  - **Control cabin** (`LiftControls`, `LiftPanel`): standing in `LiftStationPlan.Booth`, interact opens the panel. The server
+    checks who asks and that they are within 60 m of a station.
+  - **Gates and boards** (`LiftBoards`, `LiftBoardMeshes`): at the plan's places and heights (`plan.Height`, again when the terrain under them changes), in the station's material (`LiftSurface`), drawn by each peer for itself; a gate has no
+    collision, since it opens for everybody.
+  - **Sounds** (`LiftSounds`, `LiftCues`): the drive in the two nearest stations, sheaves at pylons, doors, the bell. A cue is a
+    moment of a carrier's round trip, so it follows the lift's own time. A pylon is a survey point of the cable, at least 15 m
+    from its ends.
+  - `tools/liftruncheck.sh` (net tier): C closes the lift from the cabin while W rides it, W still arrives, L joins late. `tools/liftrunshots.sh`: pictures of gates, boards and panel.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
   - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`
@@ -155,7 +185,7 @@
   - A ropeway for goods (`RopewayLine.Goods`: a rope tow OSM does not know) has cables and pylons, no carriers and no stations.
 - **To look at any type without the real map (#3435)**: the test world "Ski area" (`--world fixture --chunks fixture:lifts`,
   `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, two of them with a walled building over
-  the bottom station (closed halls). A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
+  the bottom station (closed halls), a chairlift with one over both ends that stays closed. A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
 - **Checks**: `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
   once, up 51 m in 104 s, set down on skis, RESULT ok. On the chairlift
   (`--at 2584724,1105182`, 1390 m, about 5 min) the ride and camera are shown by `--midshot`.
