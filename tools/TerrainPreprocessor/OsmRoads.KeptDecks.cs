@@ -45,7 +45,7 @@ public static partial class OsmRoads
     /// The lowered windows of each line that passes under a kept deck, by its index in <paramref name="lines"/>: metres along
     /// it and the ground at each end, merged where two decks' windows meet (the 401's two carriageways).
     /// </summary>
-    private static Dictionary<int, List<RoadExtractor.Notch>> KeptDecks<TTile>(List<Planar> lines, IRoadSpace<TTile> space)
+    private static Dictionary<int, List<RoadExtractor.Notch>> KeptDecks<TTile>(List<Planar> lines, IRoadSpace<TTile> space, bool quiet = false)
         where TTile : struct, IEquatable<TTile>
     {
         var result = new Dictionary<int, List<RoadExtractor.Notch>>();
@@ -75,7 +75,7 @@ public static partial class OsmRoads
                 double line = ga + (gb - ga) * (c.Along - from) / (to - from) + EndLift;
                 double clearance = c.DeckZ - line, grade = Math.Abs(gb - ga) / (to - from);
                 bool ok = clearance >= KeptMinClearance && grade < KeptMaxGrade;
-                if (KeptLogged.TryAdd((low.P.Id, deck.P.Id), true))
+                if (!quiet && KeptLogged.TryAdd((low.P.Id, deck.P.Id), true))
                 {
                     string verdict = ok ? "lowered" : clearance < KeptMinClearance ? "too low, left alone" : "too steep, left alone";
                     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,

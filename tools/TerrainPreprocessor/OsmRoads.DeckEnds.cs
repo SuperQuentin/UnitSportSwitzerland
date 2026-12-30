@@ -53,10 +53,11 @@ public static partial class OsmRoads
 
     /// <summary>
     /// The open ends over a lower line that passes under their bridge: the ground each takes instead of its own, by its position (as the structure graph
-    /// carries it), and the raised windows of the approaches by their index in <paramref name="lines"/>.
+    /// carries it), and the raised windows of the approaches by their index in <paramref name="lines"/>. With <paramref name="decks"/> (#3514) a bridge
+    /// on its fitted deck is left out, but for the lines that meet its ends, and an end the surface model confirms in its pit is raised.
     /// </summary>
     private static (Dictionary<(double Lat, double Lon), double> Ground, Dictionary<int, List<RoadExtractor.Notch>> Raised) DeckEnds<TTile>(
-        List<Planar> lines, IRoadSpace<TTile> space) where TTile : struct, IEquatable<TTile>
+        List<Planar> lines, IRoadSpace<TTile> space, Dictionary<int, LidarBridge>? decks = null, bool quiet = false) where TTile : struct, IEquatable<TTile>
     {
         var ground = new Dictionary<(double, double), double>();
         var raised = new Dictionary<int, List<RoadExtractor.Notch>>();
@@ -80,6 +81,7 @@ public static partial class OsmRoads
         {
             var deck = lines[di];
             if (!deck.P.IsStructure || (deck.P.Flags & RoadFlags.Bridge) == 0 || deck.X.Length < 2 || deck.P.Ends == null) continue;
+            if (decks != null && decks.TryGetValue(di, out var known) && known.Rule == 1) continue;   // on its fitted deck
             foreach (int end in (int[])[0, 1])
             {
                 int i = end == 0 ? 0 : deck.X.Length - 1;
@@ -112,17 +114,42 @@ public static partial class OsmRoads
                 }
             }
         }
-        if (raises.Count == 0) return (ground, raised);
+        // the ends in a pit the surface model confirms (#3514)
+        var confirmed = new HashSet<(double Lat, double Lon)>();
+        var fitted = new List<EndRaise>();
+        if (decks != null)
+            foreach (var (k, b) in decks)
+            {
+                var deck = lines[k];
+                foreach (int end in (int[])[0, 1])
+                {
+                    var at = end == 0 ? (deck.P.Lat[0], deck.P.Lon[0]) : (deck.P.Lat[^1], deck.P.Lon[^1]);
+                    long node = end == 0 ? deck.P.Refs[0] : deck.P.Refs[^1];
+                    if (!b.Ends.TryGetValue(at, out double height)) continue;
+                    if (b.Rule == 1)
+                    {
+                        if (space.Ground.Sample(end == 0 ? deck.X[0] : deck.X[^1], end == 0 ? deck.Y[0] : deck.Y[^1]) is { } own)
+                            fitted.Add(new EndRaise(k, at, node, own, height, -1, default, "on its fitted deck"));
+                    }
+                    else if (b.Rule == 2 && !raises.ContainsKey(at) && Pit(lines, byEnd, k, at, node, space, LidarPit * 0.9) is { } pit)
+                    {
+                        raises[at] = pit with { Why = "in a pit, as deep as the surface model shows" };
+                        confirmed.Add(at);
+                    }
+                }
+            }
+        if (raises.Count == 0 && fitted.Count == 0) return (ground, raised);
 
         // the raised bridges' other ends, each raised where it lies in a pit; a bridge that got steeper than it was stays as it was
         var accepted = new List<EndRaise>();
         foreach (var (parts, ends) in RaisedBridges(lines, raises))
         {
             var bridge = new List<EndRaise>();
+            bool alone = ends.All(e => !raises.ContainsKey(e.At) || confirmed.Contains(e.At));   // only ends the surface confirms: no other is raised on the pit test alone
             foreach (var (at, di, node) in ends)
             {
                 if (raises.TryGetValue(at, out var r)) bridge.Add(r);
-                else if (Pit(lines, byEnd, di, at, node, space) is { } pit) bridge.Add(pit);
+                else if (!alone && Pit(lines, byEnd, di, at, node, space) is { } pit) bridge.Add(pit);
             }
             var heights = bridge.ToDictionary(r => r.At, r => r.Ground);
             var (was, _) = SteepestOver(lines, byEnd, parts, ends, null, null, space);
@@ -131,7 +158,7 @@ public static partial class OsmRoads
             foreach (var r in bridge)
             {
                 var deck = lines[r.Deck].P;
-                if (EndLogged.TryAdd((deck.Id, r.Node), true))
+                if (!quiet && EndLogged.TryAdd((deck.Id, r.Node), true))
                     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                         $"  deck end: {deck.Uuid} ({deck.Cls}) at {r.At.Lat:F5},{r.At.Lon:F5} {r.Why}: ground there {r.Own:F2}, beyond {r.Ground:F2} ({r.Window.To - r.Window.From:F0} m out along {lines[r.Approach].P.Uuid}): ")
                         + string.Create(CultureInfo.InvariantCulture, $"{(ok ? "end raised" : "left as it was, not raised")} {r.Ground - r.Own:F2} m; steepest of the bridge and its approaches {was * 100:F1} % -> {now * 100:F1} %"));
@@ -143,7 +170,8 @@ public static partial class OsmRoads
             ground[r.At] = r.Ground;
             Window(raised, r.Approach, r.Window);
         }
-        if (accepted.Count > 0) Ease(lines, lower, accepted, raised, space);
+        accepted.AddRange(fitted);
+        if (accepted.Count > 0) Ease(lines, lower, accepted, raised, space, quiet);
         return (ground, raised);
     }
 
@@ -211,12 +239,12 @@ public static partial class OsmRoads
     /// <see cref="EndMinRaise"/> more than the approach's class may (<see cref="EndGrade"/>). It takes the ground of the pit's brink,
     /// the point furthest over that grade. Null where the ground just goes on.
     /// </summary>
-    private static EndRaise? Pit<TTile>(List<Planar> lines, Dictionary<long, List<int>> byEnd, int deck, (double Lat, double Lon) at, long node, IRoadSpace<TTile> space)
+    private static EndRaise? Pit<TTile>(List<Planar> lines, Dictionary<long, List<int>> byEnd, int deck, (double Lat, double Lon) at, long node, IRoadSpace<TTile> space, double least = EndMinRaise)
         where TTile : struct, IEquatable<TTile>
     {
         if (!byEnd.TryGetValue(node, out var goOn)) return null;
         EndRaise? best = null;
-        double most = EndMinRaise;
+        double most = least;
         foreach (int a in goOn)
         {
             var app = lines[a];
@@ -284,7 +312,7 @@ public static partial class OsmRoads
     /// <see cref="EndEaseReach"/> metres in all, or by another structure's end, it is straight down to the ground there.
     /// Lines meet by position, not by node id: at a merged dual carriageway a ramp keeps its own node, moved onto the merged one.
     /// </summary>
-    private static void Ease<TTile>(List<Planar> lines, List<int> free, List<EndRaise> ends, Dictionary<int, List<RoadExtractor.Notch>> raised, IRoadSpace<TTile> space)
+    private static void Ease<TTile>(List<Planar> lines, List<int> free, List<EndRaise> ends, Dictionary<int, List<RoadExtractor.Notch>> raised, IRoadSpace<TTile> space, bool quiet = false)
         where TTile : struct, IEquatable<TTile>
     {
         const double Least = 0.05;   // a node this little over its ground pulls nothing with it
@@ -302,10 +330,10 @@ public static partial class OsmRoads
             if (l.P.IsStructure) { structures.Add(Key(l.P.Lat[0], l.P.Lon[0])); structures.Add(Key(l.P.Lat[^1], l.P.Lon[^1])); }
 
         // the highest first: a node is left once, at the highest line that reaches it
-        var queue = new PriorityQueue<((long, long) Node, double H, double Out), double>();
+        var queue = new PriorityQueue<((long, long) Node, double H, double Out, bool Fitted), double>();
         var left = new HashSet<(long, long)>();
         var done = new HashSet<(int Line, int Point, int Dir)>();
-        void Pull(int line, double from, double to, double zFrom, double zTo, Func<double, double> outAt)
+        void Pull(int line, double from, double to, double zFrom, double zTo, Func<double, double> outAt, bool fitted = false)
         {
             var l = lines[line];
             for (int i = 0; i < l.P.Refs.Length; i++)
@@ -313,12 +341,13 @@ public static partial class OsmRoads
                 double m = l.Along[i];
                 if (m < from - 1e-6 || m > to + 1e-6) continue;
                 double h = zFrom + (zTo - zFrom) * (m - from) / Math.Max(to - from, 1e-6);
-                if (space.Ground.Sample(l.X[i], l.Y[i]) is { } g && h - g > Least) queue.Enqueue((Key(l.P.Lat[i], l.P.Lon[i]), h, outAt(m)), -h);
+                if (space.Ground.Sample(l.X[i], l.Y[i]) is { } g && h - g > Least) queue.Enqueue((Key(l.P.Lat[i], l.P.Lon[i]), h, outAt(m), fitted), -h);
             }
         }
         foreach (var r in ends)
         {
-            queue.Enqueue((Key(r.At.Lat, r.At.Lon), r.Ground, 0), -r.Ground);
+            queue.Enqueue((Key(r.At.Lat, r.At.Lon), r.Ground, 0, r.Approach < 0), -r.Ground);
+            if (r.Approach < 0) continue;   // a fitted deck's end (#3514): every line that meets it is eased
             // its approach has its window already, from the end on
             var app = lines[r.Approach];
             bool atStart = app.P.Refs[0] == r.Node;
@@ -329,6 +358,50 @@ public static partial class OsmRoads
                     foreach (int dir in (int[])[-1, 1]) done.Add((r.Approach, i, dir));
             Pull(r.Approach, r.Window.From, r.Window.To, r.Ground, r.Ground, m => Math.Abs(m - end));
         }
+        // the ground point ahead that a straight line from this height reaches first with no ground over it, down at most at the class's
+        // grade: on through the next line where this one ends, null where there is none
+        (double D, double G)? Brink(int line, int point, int dir, double h, double horizon, double grade)
+        {
+            (double D, double G)? best = null;
+            double most = -grade, from = 0, m0 = lines[line].Along[point];
+            var seen = new HashSet<int> { line };
+            for (double d = 1; d <= horizon; d += 1)
+            {
+                var l = lines[line];
+                double room = dir > 0 ? l.Along[^1] - m0 : m0;
+                while (d - from > room)
+                {
+                    int e = dir > 0 ? l.X.Length - 1 : 0, before = e - dir;
+                    var node = Key(l.P.Lat[e], l.P.Lon[e]);
+                    if (structures.Contains(node)) return best;
+                    double ux = l.X[e] - l.X[before], uy = l.Y[e] - l.Y[before], straight = 0.5;
+                    (int Line, int Dir)? on = null;
+                    foreach (var (o, i) in at[node])
+                    {
+                        var n = lines[o];
+                        if (seen.Contains(o) || (i != 0 && i != n.X.Length - 1)) continue;
+                        int go = i == 0 ? 1 : -1;
+                        double vx = n.X[i + go] - n.X[i], vy = n.Y[i + go] - n.Y[i];
+                        double cos = (ux * vx + uy * vy) / Math.Max(Math.Sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy)), 1e-9);
+                        if (cos > straight) (straight, on) = (cos, (o, go));
+                    }
+                    if (on is not { } next) return best;
+                    from += room;
+                    (line, dir) = next;
+                    seen.Add(line);
+                    l = lines[line];
+                    m0 = dir > 0 ? 0 : l.Along[^1];
+                    room = l.Along[^1];
+                }
+                var (x, y) = At(l, m0 + dir * (d - from));
+                if (space.Ground.Sample(x, y) is not { } g) continue;
+                double slope = (g - h) / d;
+                if (slope > most) (most, best) = (slope, (d, g));
+                if (g >= h) break;   // back up at the deck's height: there it goes on on the ground
+            }
+            return best;
+        }
+
         while (queue.TryDequeue(out var q, out _))
         {
             if (!left.Add(q.Node) || !at.TryGetValue(q.Node, out var meet)) continue;
@@ -345,6 +418,14 @@ public static partial class OsmRoads
                     for (double d = 1; d < reach && meets is null; d += 1)
                         if (G(d) is { } g && g >= q.H - grade * d) meets = d;
                     double to = meets ?? reach, z = q.H - grade * to;
+                    // from a fitted deck (#3514) straight to the bank's brink, not down into the pit before it and up again
+                    if (q.Fitted && Brink(k, point, dir, q.H, LidarMeetReach - q.Out, grade) is { } brink)
+                    {
+                        to = Math.Min(brink.D, room);
+                        z = q.H + (brink.G - q.H) * to / brink.D;
+                        meets = brink.D <= room ? to : null;
+                        reach = to;
+                    }
                     bool goesOn = meets is null && reach >= room - 1e-6 && EndEaseReach - q.Out - reach > 1
                         && !structures.Contains(dir > 0 ? Key(l.P.Lat[^1], l.P.Lon[^1]) : Key(l.P.Lat[0], l.P.Lon[0]));
                     if (!goesOn && G(to) is { } there) z = there;
@@ -357,8 +438,8 @@ public static partial class OsmRoads
                             foreach (int side in (int[])[-1, 1]) done.Add((k, i, side));
                     int last = dir > 0 ? l.X.Length - 1 : 0;
                     if (Math.Abs(l.Along[last] - m1) < 1e-6) done.Add((k, last, -dir));
-                    Pull(k, window.From, window.To, window.ZFrom, window.ZTo, m => q.Out + Math.Abs(m - m0));
-                    if (EaseLogged.TryAdd((l.P.Id, l.P.Refs[point]), true))
+                    Pull(k, window.From, window.To, window.ZFrom, window.ZTo, m => q.Out + Math.Abs(m - m0), q.Fitted);
+                    if (!quiet && EaseLogged.TryAdd((l.P.Id, l.P.Refs[point]), true))
                         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                             $"  deck end eased: {l.P.Uuid} ({l.P.Cls}) at {l.P.Lat[point]:F5},{l.P.Lon[point]:F5}: from {q.H:F2} ({q.H - own:F2} m over its ground) down to {z:F2} over {to:F0} m, {(q.H - z) / to * 100:F1} %"));
                 }
@@ -523,10 +604,10 @@ public static partial class OsmRoads
     }
 
     /// <summary>The check's plane: the made-up ways' own metres, looked up by their points' latitude and longitude.</summary>
-    private sealed class CheckSpace(Dictionary<(double, double), (double, double)> onPlane, IGround ground) : IRoadSpace<TileId>
+    private sealed class CheckSpace(Dictionary<(double, double), (double, double)> onPlane, IGround ground, bool writes = false) : IRoadSpace<TileId>
     {
         public IReadOnlyCollection<TileId> Tiles => [];
-        public bool Writes(TileId tile) => false;
+        public bool Writes(TileId tile) => writes;
         public bool Carves(TileId tile) => false;
         public ISourceRegion Lv95Region(double marginM) => throw new NotSupportedException();
         public GeoPackageReader.Polyline FromLv95(GeoPackageReader.Polyline line) => throw new NotSupportedException();
@@ -534,7 +615,7 @@ public static partial class OsmRoads
         public (double X, double Y) FromLatLon(double latDeg, double lonDeg) => onPlane[(latDeg, lonDeg)];
         public IGround Ground => ground;
         public List<RoadPiece<TileId>> Split(GeoPackageReader.Polyline line) => throw new NotSupportedException();
-        public TileId TileAt(double x, double y) => throw new NotSupportedException();
+        public TileId TileAt(double x, double y) => default;
         public (float X, float Y, float Z) ToTile(TileId tile, double x, double y, double h) => throw new NotSupportedException();
         public RoadTile NewTile(TileId tile) => throw new NotSupportedException();
         public IEnumerable<(TileId Tile, int Quad, double X, double Y)> QuadsNear(double x, double y, double reach) => [];
