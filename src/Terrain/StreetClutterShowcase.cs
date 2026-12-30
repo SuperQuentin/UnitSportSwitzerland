@@ -8,10 +8,10 @@ namespace UnitSport.Terrain;
 public static class StreetClutterShowcase
 {
     /// <summary>One piece under the style kit's prop material (vertex colours, both faces), as a tile's clutter cell draws it.</summary>
-    public static ArrayMesh Mesh(ClutterKind kind, int variant = 0)
+    public static ArrayMesh Mesh(ClutterKind kind, int variant = 0, UnitSport.Terrain.Format.StreetLook look = UnitSport.Terrain.Format.StreetLook.Swiss)
     {
         var g = new VillagePieces.Geo { Collision = false };
-        StreetClutter.Emit(g, new ClutterItem(kind, Vector3.Zero, Vector3.Back, variant));
+        StreetClutter.Emit(g, new ClutterItem(kind, Vector3.Zero, Vector3.Back, variant, look));
         if (g.Indices.Count == 0) return new ArrayMesh();
         var material = UnitSport.Styles.StyleKit.Material(UnitSport.Styles.MaterialRole.Prop);
         material.SetShaderParameter("flicker", 0f);
@@ -39,6 +39,10 @@ public static class StreetClutterShowcase
         yield return ("Advertising pillar", () => M(ClutterKind.AdPillar, 5));
         yield return ("Utility cabinet", () => M(ClutterKind.Cabinet));
         yield return ("Post box", () => M(ClutterKind.PostBox));
+        // Ontario's own (#3336)
+        const UnitSport.Terrain.Format.StreetLook ontario = UnitSport.Terrain.Format.StreetLook.Ontario;
+        yield return ("Post box (Ontario)", () => new MeshInstance3D { Mesh = Mesh(ClutterKind.PostBox, 0, ontario) });
+        yield return ("Utility cabinet (Ontario)", () => new MeshInstance3D { Mesh = Mesh(ClutterKind.Cabinet, 0, ontario) });
         yield return ("Bike corral (#2374)", Corral);
     }
 

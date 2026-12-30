@@ -66,7 +66,7 @@ public static partial class TerminalPlanner
             CheckInDesks();
             Lanes();
             if (_passOut >= 0) Booths(_passOut, new Vector2(1, 0));
-            if (_passIn >= 0) Booths(_passIn, ClaimFirst ? new Vector2(0, -1) : new Vector2(-1, 0));
+            if (_passIn >= 0) Booths(_passIn, ClaimFirst || _landed >= 0 ? new Vector2(0, -1) : new Vector2(-1, 0));
             Belts();
             if (_customs >= 0)
             {
@@ -612,7 +612,7 @@ public static partial class TerminalPlanner
                 if (!Programme(poi.Kind, out float w, out float d)) continue;
                 var at = _frame.In(poi.At);
                 if (_mirror) at = Flip(at);
-                var hall = _zones.Where(z => z.IsHall && z.Access is Access.Landside or Access.Airside or Access.International && !Control(z.Kind))
+                var hall = _zones.Where(z => z.IsHall && z.Access is Access.Landside or Access.Airside or Access.International && !Control(z.Kind) && (z.Kind != ZoneKind.WayOut || poi.Kind == ZoneKind.Toilets))
                     .Where(z => poi.Level is not { } l || z.Level == Math.Clamp((int)MathF.Round(l), 0, _top))
                     .FirstOrDefault(z => z.Holds(at));
                 if (hall == null || poi.Kind == ZoneKind.Toilets && _washed.Exists(o => o.Level == hall.Level && o.At.DistanceTo(at) < 25)) continue;
@@ -659,7 +659,7 @@ public static partial class TerminalPlanner
                 if (area > 4000) Add(ZoneKind.Prayer);
             }
             if (z.Id == _abroad && area > 900) Add(ZoneKind.DutyFree, Math.Clamp(area / 4000, 0.45f, 1.2f));
-            ZoneKind[] cycle = z.Access switch
+            ZoneKind[] cycle = z.Kind == ZoneKind.WayOut ? [] : z.Access switch
             {
                 Access.Staff => [ZoneKind.Staff],
                 Access.Arrived => [],
@@ -735,6 +735,7 @@ public static partial class TerminalPlanner
             foreach (var z in _zones.Where(z => z.IsHall && z.Access is Access.Landside or Access.Airside or Access.International && !Control(z.Kind)).ToList())
             {
                 var g = Grid(z.Id);
+                if (z.Kind == ZoneKind.WayOut) { WallSeats(z, g); continue; }
                 int n = Math.Clamp((int)(z.Area / (z.Access == Access.Landside ? 350 : 160)), 0, 60);
                 g.Scatter(4.8f, 1.5f, n, 0, at =>
                 {
@@ -758,7 +759,9 @@ public static partial class TerminalPlanner
                 Table(cabin.From, cabin.At + new Vector2(-cabin.Out.Y, cabin.Out.X) * 5.5f, -cabin.Out, 4, Turn.Facing(-cabin.Out), 4, "departures");
             foreach (var l in _links.Where(l => l.Kind != LinkKind.Travelator))
             {
-                Anchor(AnchorKind.Sign, l.LowerZone, l.Frame.Out(new Vector2(0, -0.1f)), l.Frame.Yaw + MathF.PI, l.Width, 0.1f, 2.6f, $"to {_zones[l.UpperZone].Kind}");
+                // (nobody goes up where only who lands comes down)
+                Anchor(AnchorKind.Sign, l.LowerZone, l.Frame.Out(new Vector2(0, -0.1f)), l.Frame.Yaw + MathF.PI, l.Width, 0.1f, 2.6f,
+                    _zones[l.LowerZone].Kind == ZoneKind.WayOut ? TerminalPlan.NoEntry : $"to {_zones[l.UpperZone].Kind}");
                 Anchor(AnchorKind.Sign, l.UpperZone, l.Kind == LinkKind.Lift ? l.Frame.Out(new Vector2(0, -0.1f)) : l.Frame.Out(new Vector2(0, l.Run + 0.1f)), l.Kind == LinkKind.Lift ? l.Frame.Yaw + MathF.PI : l.Frame.Yaw, l.Width, 0.1f, 2.6f, $"to {_zones[l.LowerZone].Kind}");
             }
             // loudspeakers on a 14 m lattice of each hall
@@ -768,6 +771,28 @@ public static partial class TerminalPlanner
                 for (float x = b.X0 + 7; x < b.X1; x += 14)
                     for (float y = b.Z0 + 7; y < b.Z1; y += 14)
                         if (z.Holds(z.Frame.Out(new Vector2(x, y)))) Anchor(AnchorKind.Speaker, z.Id, z.Frame.Out(new Vector2(x, y)), 0, 0.3f, 0.3f, z.ClearAt(z.Frame.Out(new Vector2(x, y))) - 0.1f);
+            }
+        }
+
+        /// <summary>The way of who lands is walked through: a single row now and then, its back to a wall, for who cannot go on at once.</summary>
+        private void WallSeats(TerminalZone z, HallGrid g)
+        {
+            const float w = 2.4f, d = 0.7f, every = 40;
+            var looked = new List<Vector2>();
+            int put = 0, most = Math.Clamp((int)(z.Area / 600), 0, 5);
+            // a wall of the hall or of a room in it: what else is solid there stands in the middle itself
+            bool Wall(Vector2 p) => !z.Holds(p) || _zones.Exists(o => !o.IsHall && !o.Patch && o.Level == z.Level && o.Holds(p));
+            for (int tries = 0; tries < 2 * most && put < most; tries++)
+            {
+                if (g.Place(w, 1, null, 0, 0, [.. looked.Select(g.Frame.In)], least: every) is not { } at) return;
+                looked.Add(at.Origin);
+                bool wall = true;
+                foreach (float x in new[] { -w / 2 + 0.2f, 0, w / 2 - 0.2f })
+                    wall &= Wall(at.Out(new Vector2(x, -0.75f))) || Wall(at.Out(new Vector2(x, -1)));
+                if (!wall) continue;
+                Anchor(AnchorKind.Seat, z.Id, at.Out(new Vector2(0, -0.5f + d / 2 + 0.05f)), at.Yaw, w, d, solid: true);
+                g.Mark(new Rect(-w / 2 - 0.6f, -0.5f, w / 2 + 0.6f, 1.6f), at, solid: false);
+                put++;
             }
         }
 
@@ -804,18 +829,25 @@ public static partial class TerminalPlanner
                 foreach (var (level, at) in shut) Clear(through.Path(level, at), 0.5f);
                 walk = new TerminalWalk(plan).From(street.Level, start);
             }
+            // no bench right inside a gate's door
+            foreach (var d in plan.Doors.Where(d => d.Kind is DoorKind.Gate or DoorKind.Apron).ToList()) Clear([(d.Level, d.At - d.Out * 0.9f), (d.Level, d.At - d.Out * 1.6f)], TerminalWalk.Body);
             // and those a body would brush past where the way is narrowest
             foreach (var (level, at) in ends) Clear(walk.Path(level, at), TerminalWalk.Body);
-            // the same for whoever takes the stairs and not the lift, and on the way out, which goes down others (#3346)
-            var afoot = new TerminalWalk(plan, lifts: false);
-            var (inward, outward) = (afoot.From(street.Level, start), afoot.Toward([(street.Level, start)]));
-            foreach (var (level, at) in ends)
+            // the same for whoever takes the stairs and not the lift, and on the way out, which goes down others (#3346); and again with those
+            // seats gone, for there may be a shorter way now, past other seats
+            for (int seats = -1, pass = 0; pass < 5 && seats != plan.Anchors.Count; pass++)
             {
-                Clear(inward.Path(level, at), TerminalWalk.Body);
-                var way = outward.Path(level, at);
-                // (cell by cell: only where it turns)
-                Clear([.. way.Where((p, i) => i == 0 || i == way.Count - 1 || p.Level != way[i - 1].Level || p.Level != way[i + 1].Level
-                    || p.At - way[i - 1].At != way[i + 1].At - p.At)], TerminalWalk.Body);
+                seats = plan.Anchors.Count;
+                var afoot = new TerminalWalk(plan, lifts: false);
+                var (inward, outward) = (afoot.From(street.Level, start), afoot.Toward([(street.Level, start)]));
+                foreach (var (level, at) in ends)
+                {
+                    Clear(inward.Path(level, at), TerminalWalk.Body);
+                    var way = outward.Path(level, at);
+                    // (cell by cell: only where it turns)
+                    Clear([.. way.Where((p, i) => i == 0 || i == way.Count - 1 || p.Level != way[i - 1].Level || p.Level != way[i + 1].Level
+                        || p.At - way[i - 1].At != way[i + 1].At - p.At)], TerminalWalk.Body);
+                }
             }
 
             void Clear(List<(int Level, Vector2 At)> way, float room)

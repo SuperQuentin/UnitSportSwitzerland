@@ -51,7 +51,7 @@ public static partial class InteriorMeshBuilder
         ZoneKind.GateLounge or ZoneKind.BusGate when z.Patch => C(0.30f, 0.38f, 0.48f),
         ZoneKind.Lounge => C(0.44f, 0.36f, 0.32f),
         ZoneKind.Observation => C(0.56f, 0.50f, 0.42f),
-        ZoneKind.Security or ZoneKind.PassportIn or ZoneKind.PassportOut or ZoneKind.Customs => C(0.58f, 0.61f, 0.64f),
+        ZoneKind.Security or ZoneKind.PassportIn or ZoneKind.PassportOut or ZoneKind.Customs or ZoneKind.WayOut => C(0.58f, 0.61f, 0.64f),
         ZoneKind.Staff or ZoneKind.BaggageHall => C(0.56f, 0.56f, 0.55f),
         ZoneKind.Reclaim => C(0.66f, 0.66f, 0.65f),
         _ => z.Access is Access.Airside or Access.International ? C(0.70f, 0.67f, 0.62f) : C(0.74f, 0.74f, 0.73f),

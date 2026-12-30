@@ -92,6 +92,33 @@
   - **Seated**: on a chair `UpdateLiftSeat` draws a `SeatedFigure`, skis on its feet when on skis, at
     its seat on the bench (a stable hash of the player's name, never `string.GetHashCode`, which
     differs per process), and hides the walking figure. In a cabin the figure is hidden.
+- **Operation (#3383, R7)**: who decides whether a lift runs.
+  - **`LiftDesk`** (pure, `LiftOperationTests`), one per lift on the deciding peer: a player's order, the hours and the
+    wind go in, a `LiftRun` comes out. What wins:
+
+    | | |
+    |---|---|
+    | closed by hand | closed until a hand opens it, whatever the hour (forgotten when the server restarts) |
+    | opened by hand while the hours or a storm close it | open until they would close it anew |
+    | out of hours, or a storm | closed; both off by default |
+    | strong wind, or slowed by hand | half speed |
+    | stopped by hand | 30 s, then whatever it should do by then |
+
+  - Closing empties the lift first. One first seen by any player when it is closed already stands still, cable cars at their stations.
+  - **Rules** (`LiftRules`): `--lift-hours`, `--lift-weather`, `--lift-control admins`; Settings > World for solo and hosted
+    games; `/lift hours|weather|control` live. Judged every 2 s, only for the lifts round players.
+  - **Hours**: ski lifts 08:30-16:30, gondolas to 17:00, cable cars 06:30-22:30 (`LiftTimes`, from general knowledge).
+  - **Wind**: `DayWeather.GustAt(hour, altitude)`, part of the daily weather, at the lift's top station. Chairs close at
+    61 km/h, gondolas 68, drag lifts 79, cable cars 83; slow from 75 % of it; open again under 88 %, so a gust round the limit
+    does not open and close it. The gliders' wind (`AirLift.WindOf`) is another, gentler one: not joined yet.
+  - **Control cabin** (`LiftControls`, `LiftPanel`): standing in `LiftStationPlan.Booth`, interact opens the panel. The server
+    checks who asks and that they are within 60 m of a station.
+  - **Gates and boards** (`LiftBoards`, `LiftBoardMeshes`): at the plan's places and heights (`plan.Height`, again when the terrain under them changes), in the station's material (`LiftSurface`), drawn by each peer for itself; a gate has no
+    collision, since it opens for everybody.
+  - **Sounds** (`LiftSounds`, `LiftCues`): the drive in the two nearest stations, sheaves at pylons, doors, the bell. A cue is a
+    moment of a carrier's round trip, so it follows the lift's own time. A pylon is a survey point of the cable, at least 15 m
+    from its ends.
+  - `tools/liftruncheck.sh` (net tier): C closes the lift from the cabin while W rides it, W still arrives, L joins late. `tools/liftrunshots.sh`: pictures of gates, boards and panel.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
   - **Built off the main thread**: one worker thread (`BuildScheduler`) works out the parts, the meshes and the cables, up to four pieces
@@ -129,6 +156,9 @@
   - **The data's own building** at an open station goes as its leaf is read (`LiftLeaves`), if no longer than 34 m: a restaurant the
     lift is built onto stays.
   - A ropeway for goods (`RopewayLine.Goods`: a rope tow OSM does not know) has cables and pylons, no carriers and no stations.
+- **To look at any type without the real map (#3435)**: the test world "Ski area" (`--world fixture --chunks fixture:lifts`,
+  `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, two of them with a walled building over
+  the bottom station (closed halls). A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
 - **Checks**: `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
   once, up 51 m in 104 s, set down on skis, RESULT ok. On the chairlift
   (`--at 2584724,1105182`, 1390 m, about 5 min) the ride and camera are shown by `--midshot`.

@@ -2890,8 +2890,21 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 - [ ] In the follow-me car drive about the apron, then onto a runway → nobody minds until the runway, there the tower calls you
 - [ ] In VR, sit in a car while it speaks → the bubble over the car and the message can be read from the seat
 
+## Lifts: control cabin, gates, boards, sounds ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3387](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3387))
+
+- [ ] At a gondola or chairlift, step into the control cabin and open the panel with the keyboard, a pad and in VR → the buttons are quick to reach, and the lift slows, stops and closes smoothly
+- [ ] Walk up to the pass gates, on foot and on skis → they open in time, with a beep, and nothing feels in the way
+- [ ] Read the boards from where one decides to queue → clear at a glance, open or closed
+- [ ] Listen at a station, under a pylon and beside a cable car as it leaves → each sounds like the real thing and none is too loud
+- [ ] Settings > World: lift opening hours and wind on, then `/weather wind 90` → the lifts empty, stop and say why
+
 ## Every mapped jet bridge ([#3346](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3346), PR [#3347](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3347))
 
 Needs airport data made after this change (`--airport-sites` over the region):
 - [ ] At Geneva, look along Terminal 1 and round both satellites → every aircraft at a bridge stands where a real one would, the bridge meets its front left door, and no wing is near the next aircraft or bridge
 - [ ] Board a flight from a satellite → the walk through its long bridge is not steep, and one steps into the cabin without a snag
+
+## One cover for a bank ([#3166](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3166), PR [#3175](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3175))
+
+- [ ] Walk the sloping streets of Renens and Lausanne and along Onex's banks → a bank beside a street is grass, not stripes or triangles of paving and grass; every door still has paving before it
+- [ ] At a car park on a slope → its way in from the road is still paved

@@ -164,6 +164,9 @@ public sealed class BuildingExtractor
     /// <summary>The buildings carry the register's years (#2775): the GWR was read.</summary>
     public bool RegisterYears => _gwr.Count > 0;
 
+    /// <summary>The solids carry the register's dwellings (#3305): the GWR was read.</summary>
+    public bool RegisterDwellings => _gwr.Count > 0;
+
     /// <summary>The periods of <paramref name="buildings"/> (#2775, <see cref="BuildingTile.Periods"/>); null without the GWR.</summary>
     public Dictionary<uint, ushort>? PeriodsOf(IEnumerable<Building> buildings) =>
         RegisterYears ? BuildingYears.PeriodsOf(buildings, egid => _oldUnder.Contains(egid) ? SolidRecord.OldPeriod : _periods.GetValueOrDefault(_spokenFor.GetValueOrDefault(egid, egid))) : null;
@@ -384,6 +387,7 @@ public sealed class BuildingExtractor
             Egid = match?.Egid ?? 0,
             YearBuilt = (ushort)Math.Clamp(year ?? 0, 0, ushort.MaxValue),
             Floors = (byte)Math.Clamp(says?.Floors ?? 0, 0, 255),
+            Dwellings = (ushort)Math.Min(SolidRecord.DwellingsUnder(rings.ConvertAll(r => r.Xyz), near), ushort.MaxValue),
             MinY = lowY,
             MaxY = highY,
             Triangles = tris,

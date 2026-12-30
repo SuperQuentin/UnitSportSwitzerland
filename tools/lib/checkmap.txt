@@ -443,6 +443,8 @@ src/Player/AutoPilot     quick  --drivecheck --chunks fixture:hairpin --traffic 
 src/Player/RaceRoute     quick  --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
 src/Player/RaceLine      quick  --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
 src/Player/DriveProbe    quick  --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
+# the verge survey on leaves (#3370)
+src/Player/RaceLine      quick  --frame earth --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
 src/World/LaneGraph      quick  --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
 # the water (#299): layer, waves, /seastate, a car wading and sinking, on the lake course
 src/World/Wa             quick  --watercheck --chunks fixture:lake
@@ -765,6 +767,8 @@ src/Player/FootPlayer.Coaster quick --coastercheck --world fixture --chunks fixt
 src/World/Coasters       net    tools/coasternetcheck.sh
 src/Player/FootPlayer.Coaster net tools/coasternetcheck.sh
 src/World/Ropeways       net    tools/liftnetcheck.sh
+# one player closes a lift from its control cabin: the rider arrives, the others and a late joiner see it stand (#3383)
+src/World/Ropeways       net    tools/liftruncheck.sh
 src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh
 src/Terrain/Fixture/FunCourse net tools/liftnetcheck.sh
 # the time of day (#452): two clients, B joining later with its own clock, agree on the server's hour
