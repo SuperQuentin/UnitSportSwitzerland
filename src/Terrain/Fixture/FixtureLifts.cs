@@ -110,8 +110,8 @@ public static class FixtureLifts
             cable.Add((x, y, Ground(x, y) + (end ? Math.Min(4, kind.Mast) : kind.Mast)));
             if (!end) pylons.Add((float)(y - FootY));
         }
-        if (kind.Hall is { } hall)   // over the end and the return side, which is left of the way up, open to nobody yet (R6)
-            c.Blocks.Add(new FixtureCourse.Block(x - 3, FootY - hall.Depth / 2 + 8, hall.Width, hall.Depth, hall.Height, Kind: BuildingKind.Commercial, Floors: 2));
+        if (kind.Hall is { } hall)   // over the end, the line in its middle, open to nobody yet (R6)
+            c.Blocks.Add(new FixtureCourse.Block(x, FootY - hall.Depth / 2 + 8, hall.Width, hall.Depth, hall.Height, Kind: BuildingKind.Commercial, Floors: 2));
         if (kind.Walled)
             foreach (double y in new[] { FootY - 6, top + 6 })
                 c.Blocks.Add(new FixtureCourse.Block(x, y, WalledWidth, 30, 9, Kind: BuildingKind.Commercial, Floors: 2));
