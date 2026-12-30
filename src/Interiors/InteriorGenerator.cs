@@ -156,6 +156,7 @@ public static partial class InteriorGenerator
             // the rooms stay what was drawn: no restaurant OSM has in the building takes one (#3269; it made an owner's
             // living room and kitchen its own)
             FrontWindows(layout, fp);
+            if (fp.AtEntrance) MoveDrawnEntry(layout);
             Furnish(layout, rng);
             foreach (var (piece, t) in extra) piece.Type = t;
             return layout;

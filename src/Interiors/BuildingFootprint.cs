@@ -165,6 +165,9 @@ public sealed record Footprint(
     /// </summary>
     public bool RegisterDoors { get; init; }
 
+    /// <summary>Its main door stands at its register entrance (#3267): a drawn plan's way in follows it there.</summary>
+    public bool AtEntrance { get; init; }
+
     /// <summary>Every door of the building, the main one first.</summary>
     public IEnumerable<DoorSpot> Doors => Extra.Count == 0 ? [Door] : Extra.Prepend(Door);
 
@@ -1185,6 +1188,7 @@ public static partial class BuildingFootprint
             Extra = extras,
             OsmShop = map.OsmShopOf(index),
             RegisterDoors = estate.Count > 0,
+            AtEntrance = atEntrance,
         };
         // a row between two streets (#2573): a run along the plan's back half, open to the sky, a street or lane in front of it
         foreach (var c in ranked)

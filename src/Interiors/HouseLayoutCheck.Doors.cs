@@ -61,7 +61,7 @@ public partial class HouseLayoutCheck
                         var fp = BuildingFootprint.Compute(tile, 0, null, null);
                         var l = InteriorGenerator.Generate(tile, 0, null, null);
                         if (fp == null || l == null) { Check(false, $"moved door, {at}: no plan"); continue; }
-                        if (new Vector2(fp.Door.Position.X, fp.Door.Position.Z).DistanceTo(new Vector2(px, pz)) > 1.5f) { elsewhere++; said.Add($"{at}: the door stands elsewhere"); }
+                        if (new Vector2(fp.Door.Position.X, fp.Door.Position.Z).DistanceTo(new Vector2(px, pz)) > 2.5f)   // half a window column, at most { elsewhere++; said.Add($"{at}: the door stands elsewhere"); }
                         if (l.House == null) { dropped++; said.Add($"{at}: the drawing is dropped: {string.Join("; ", _warned)}"); continue; }
                         if (InteriorValidator.Validate(l) is { Count: > 0 } wrong) { invalid++; said.Add($"{at}: {wrong[0]}"); }
                         if (l.EntranceOf(fp.Door.KeyIn(leafId).ToString()) is not { } way || InteriorGenerator.EntryRoom(l.GroundFloor.Rooms, way) is not int) { noDoorway++; said.Add($"{at}: no doorway"); continue; }

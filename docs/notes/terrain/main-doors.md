@@ -11,7 +11,7 @@
   against no other building (`OpensOnto`, 0.6 m before the wall). Else the next place along the same wall, 4 m at most, else the old door.
 - **Unchanged:** the flat map, estate blocks, vehicle doors, works, landmarks, custom interiors (in the game, so every peer knows them), a leaf
   without an address section. **A layout approved on the website follows the register too:** only the server knows it, and server and client
-  must place the same door. Its doorway is cut into a room behind the real door (`TryHouse`; `--houselayoutcheck` walks the door round two houses).
+  must place the same door. Its way in moves to the wall of the room behind the real door (`MoveDrawnEntry`; a drawn front door on another wall gives way; `--houselayoutcheck` walks the door round two houses).
 - **Server and client agree** because both read the points off the leaf itself: `LeafStand` prints them (`[maindoors] <leaf>: ...`),
   `tools/maindoornetcheck.sh` compares every leaf both made.
 - **Stored plans** were renewed once (`InteriorLayout.CurrentVersion` 56), and are again when an entrance moves (`FactsOf`).
