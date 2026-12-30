@@ -431,7 +431,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the cars already standing in the car parks (#499); the server promotes one when it is
         // touched, every peer works the fleet out for itself from the tile and nothing is sent
         if (Systems.On(Systems.Dormant) && _chunks.Origin is { } dormantOrigin)
-            AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin) { PavingLift = PavingLift() });
+            AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin) { PavingLift = PavingLift(), Changes = () => _earth?.Leaves.Changes });
         // the paddle steamer at the Nyon landing (#303): likewise
         AddChild(new World.SteamerBerth(Ground));
         // the timetabled CGN steamers (#379): offline the game runs them, online the server

@@ -191,6 +191,8 @@ outside the car park as a bank stays, so does the ground of a deck, a terminal o
   blend itself, on the streets as the game has them on the even ground (`Evened`): asked with the road build's pads still there it threw out more than half of the bays.
 - **A street's low bank is in the even ground** (`ParkGround.Banked`): up to 0.5 m, the nodes lie where the blend, a clamp, puts them, so what is laid on them is on what one drives on. Only
   avoided, a strip of 0.1-0.3 m beside the terminal's street kept whole rows of Geneva's P33 empty.
+- **An airport can come after the parked cars**: `DormantVehicles.Changes` (`LeafChanges`) has the fleets of the leaves it changed worked out again; without it a tile filled before had no car in the
+  new bays (Geneva, on a busy machine).
 - **`Find` looks only near the car parks**, 40 m round them, for the ground and for the streets: a terminal's leaf dressed whole, or whole leaves blended, took seconds. It runs on a worker thread
   as the server reads the region, and prints how long it took.
 - **`LaneGround.Laid` keeps each leaf it read**: every terminal's street asks for the eight leaves round one, some hundred decodes a leaf.
