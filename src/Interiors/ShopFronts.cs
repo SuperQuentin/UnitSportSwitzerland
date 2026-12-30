@@ -34,8 +34,8 @@ public static class ShopDress
     /// <summary>The word's line height on the fascia (ascent to descent: capitals are about 0.6 of it), m, and the margin it keeps from the fascia's ends.</summary>
     public const float LetterH = 0.42f, LetterMargin = 0.25f;
 
-    /// <summary>How far out an awning reaches, m, how far it falls over that, and its valance.</summary>
-    public const float AwningOut = 1.2f, AwningDrop = 0.4f, Valance = 0.15f;
+    /// <summary>How far out an awning reaches, m, how far it falls over that, its valance, and how far off the wall it starts.</summary>
+    public const float AwningOut = 1.2f, AwningDrop = 0.4f, Valance = 0.15f, AwningFrom = 0.10f;
 
     /// <summary>Whether a door wears a shop's dress: a glazed front with a kind and no venue.</summary>
     public static bool Has(DoorSpot d) => VenueFront.Has(d) && d.Front != ShopFrontKind.None && d.Venue <= 0;
@@ -59,7 +59,8 @@ public static class ShopDress
     /// The dress of a tile's shop fronts, in the tile's frame: the props mesh (prop material) and the words mesh (the atlas's
     /// material). Null when no door has a shop front. <paramref name="region"/> picks the words' language.
     /// </summary>
-    public static Node3D? Build(IEnumerable<DoorSpot> doors, StreetLanguage region, Material prop, Material letters)
+    /// <param name="posts">What stands on the street: the awnings give way to it (<see cref="AwningRoom"/>, #3372).</param>
+    public static Node3D? Build(IEnumerable<DoorSpot> doors, StreetLanguage region, Material prop, Material letters, IReadOnlyList<StreetPost>? posts = null)
     {
         // the fronts by cell, in door order (the meshes' bytes follow the doors)
         var cells = new Dictionary<(int, int), List<(DoorSpot D, Transform3D Frame, string Word)>>();
@@ -80,7 +81,7 @@ public static class ShopDress
             var props = new MeshScratch();
             var words = new SurfaceTool();
             words.Begin(Mesh.PrimitiveType.Triangles);
-            foreach (var (d, frame, word) in list) Add(d, frame, word, props, words);
+            foreach (var (d, frame, word) in list) Add(d, frame, word, props, words, posts);
             if (props.Build() is { } propMesh && propMesh.GetSurfaceCount() > 0)
                 root.AddChild(new MeshInstance3D
                 {
@@ -103,8 +104,12 @@ public static class ShopDress
         return root.GetChildCount() == 0 ? null : Styles.ZoomRanges.TrackTree(root);
     }
 
+    /// <summary>A front's striped awnings, none for most kinds: one over all its glass, less where a post stands (#3372).</summary>
+    public static List<AwningRoom.Piece> AwningsOf(DoorSpot d, IReadOnlyList<StreetPost>? posts) =>
+        StreetShops.HasAwning(d.Front, Seed(d)) ? AwningRoom.Around(d.Position, d.Outward, d.Span, AwningFrom + AwningOut, posts) : [];
+
     /// <summary>One front's word, cross, awning and goods into the tile's meshes.</summary>
-    private static void Add(DoorSpot d, Transform3D frame, string word, MeshScratch props, SurfaceTool words)
+    private static void Add(DoorSpot d, Transform3D frame, string word, MeshScratch props, SurfaceTool words, IReadOnlyList<StreetPost>? posts)
     {
         var basis = frame.Basis;
         void Box(float x, float y, float z, float w, float h, float dz, Color c, Basis? turn = null) =>
@@ -155,27 +160,29 @@ public static class ShopDress
         }
 
         // a striped awning from the fascia's foot over the glass, its valance hanging at the front
-        if (StreetShops.HasAwning(d.Front, seed))
+        foreach (var piece in AwningsOf(d, posts))
         {
-            int n = Math.Max(2, (int)MathF.Round(d.Span / 0.45f));
-            float sw = d.Span / n, len = MathF.Sqrt(AwningOut * AwningOut + AwningDrop * AwningDrop);
+            // a shorter one falls less: the same slope
+            float wide = piece.Span / 2, reach = piece.Out - AwningFrom, drop = AwningDrop * reach / AwningOut;
+            int n = Math.Max(2, (int)MathF.Round(piece.Span / 0.45f));
+            float sw = piece.Span / n, len = MathF.Sqrt(reach * reach + drop * drop);
             var tilt = new Basis(Vector3.Right, MathF.Atan2(AwningDrop, AwningOut));
             var stripe = Fnv.Unit(seed + "|stripe") < 0.5 ? Cream : PropColors.Matte(fascia.R, fascia.G, fascia.B);
             var other = PropColors.Matte(fascia.R, fascia.G, fascia.B);
             if (stripe == other) stripe = Cream;
             for (int k = 0; k < n; k++)
             {
-                float x = -half + sw * (k + 0.5f);
+                float x = piece.Along - wide + sw * (k + 0.5f);
                 var c = k % 2 == 0 ? stripe : other;
-                Box(x, top - AwningDrop / 2, 0.10f + AwningOut / 2, sw, 0.025f, len, c, tilt);
-                Box(x, top - AwningDrop - Valance / 2, 0.10f + AwningOut, sw, Valance, 0.02f, c);
+                Box(x, top - drop / 2, AwningFrom + reach / 2, sw, 0.025f, len, c, tilt);
+                Box(x, top - drop - Valance / 2, AwningFrom + reach, sw, Valance, 0.02f, c);
             }
             // the box it rolls into and two arms, under the canvas: centred in it, their faces lay 2.5 mm off the canvas's (#2310)
             // the box 1.5 cm past the canvas at each end: flush, their end faces fought
-            Box(0, top + 0.02f, 0.14f, d.Span + 0.03f, 0.10f, 0.10f, Iron);
+            Box(piece.Along, top + 0.02f, 0.14f, piece.Span + 0.03f, 0.10f, 0.10f, Iron);
             var under = tilt * new Vector3(0, -(0.025f + 0.03f) / 2 - 0.01f, 0);
             foreach (int side in new[] { -1, 1 })
-                Box(side * (half - 0.05f), top - AwningDrop / 2 + under.Y, 0.10f + AwningOut / 2 + under.Z, 0.03f, 0.03f, len, Iron, tilt);
+                Box(piece.Along + side * (wide - 0.05f), top - drop / 2 + under.Y, AwningFrom + reach / 2 + under.Z, 0.03f, 0.03f, len, Iron, tilt);
         }
 
         // what stands outside, either side of the door, never on a stoop
@@ -588,7 +595,7 @@ public partial class ShopFronts : Node
             // the language of the tile's place, read at its middle on the Earth (an LV95 tile and a leaf's stand-in alike):
             // its rules profile says how (#2367: Switzerland by region, Ontario English, never a Swiss region off Switzerland)
             var language = PlaceRules.LanguageAt(GlobalPos.OfTile(id, 500, 0, 500));
-            var dress = ShopDress.Build(doors, language, _prop, _letters);
+            var dress = ShopDress.Build(doors, language, _prop, _letters, node.StreetLife?.Posts);
             if (dress != null) node.AddChild(dress);
             // the first few tiles dressed, so a log says the dress is there (a handful of lines a session)
             if (_told < 5)

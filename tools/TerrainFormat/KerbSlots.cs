@@ -210,6 +210,19 @@ public sealed class KerbSlots
     private KerbSlots(SettlementMap? map, Func<float, float, float, bool>? solid) { _map = map; _solid = solid; }
 
     /// <summary>
+    /// The road as it is drawn (#3335): whether (x, z) is on a carriageway or a junction core with its transitions and shifted
+    /// kerbs, which the segments' plain width this allocator knows leaves out. A slot is never handed out there; null: the plain
+    /// width alone. The game sets <c>RoadSurfaces.Of(roads).OnRoad</c>.
+    /// </summary>
+    public Func<float, float, bool>? Drawn { get; set; }
+
+    /// <summary><c>--kerbs-by-width</c>: <see cref="Drawn"/> left unasked, the slots as before #3335 (a count's before side).</summary>
+    public static bool ByWidth = Environment.GetCommandLineArgs().Contains("--kerbs-by-width");
+
+    /// <summary>Whether (x, z) is on the road as drawn (<see cref="Drawn"/>); false without it.</summary>
+    public bool OnDrawnRoad(float x, float z) => !ByWidth && Drawn != null && Drawn(x, z);
+
+    /// <summary>
     /// The allocator over a road tile: its kerb lines and what it blocks itself. <paramref name="map"/> gives each slot its
     /// class (null: open country everywhere, so a request by class gets nothing); <paramref name="solid"/> (x, z, radius)
     /// says whether a building stands within a radius of a point (null: nothing does).
@@ -772,6 +785,8 @@ public sealed class KerbSlots
         if (!IsClear(x, z, req.Radius + req.Clear)) return false;
         // beside the road, never in any street's lanes (#2440); a parked car's middle is on its own carriageway by design
         if (req.FromKerb >= 0 && OnCarriageway(x, z, req.Radius, p.Segment >= 0 && p.Segment < _segmentLayers.Count ? _segmentLayers[p.Segment] : (sbyte)0, p.Segment)) return false;
+        // and never on the road as it is drawn, where a transition or a shifted kerb takes the lanes past the plain width (#3335)
+        if (req.FromKerb >= 0 && OnDrawnRoad(x, z)) return false;
         if (_solid != null && _solid(x, z, req.Radius + 0.2f)) return false;
         if (req.Straight > 0 && !StraightAt(line, at, req.Straight, ax, az, walk ? (back ? p.WalkTo - 0.05f : off + req.Radius) : 0f)) return false;
         // the direction along the kerb

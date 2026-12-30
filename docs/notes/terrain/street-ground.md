@@ -45,6 +45,19 @@ All in the tile's road mesh and the road shader, built when the tile loads, neve
     again when the full grid comes (`Apply(..., grid)`), so the near rings judge the ground the player walks on.
   - **Gap:** the road blend's own cuts and fills are not in that slope. Reading them (a `FloorLift.Walk` per tile) moved
     only a few dozen points per spot and was left out; paving within a metre or two of a road's edge on its shoulder stays.
+  - **One cover for a bank** (#3166, earth leaves): on a leaf the slope is the steeper of the bare and the walked ground (the
+    blend's shoulders included, closing the gap above), and a town's paved areas, car parks and rest areas turn too, not
+    only `TownPaving`. Ground under a road, kerb or sidewalk (`LeafRoadBlend.UnderRoad`) is never a bank. Kept paved: a
+    door's foot and a strip along its facade between doors (`DoorFeet`, ±2.8 m), and a car park's or paved area's ground
+    within `AccessM` (4 m) of a road. Decided per paved patch (4-connected): mostly steep, no bays, nothing kept, and at
+    least `ClearBankPoints` (12) or beside unpaved ground, the patch is grass whole; else a clear bank in it (steep points,
+    a one-point fringe opened, grown back one step over ground steeper than `BankEdge`·25 %) of at least 12 points. Then a
+    paved point with grass on two opposite or three sides goes too, unless within `LoneDoorM` (2 m) of a door or a way in.
+    Floods start only at steep points, so flat paving is never visited.
+  - **`--bankcovercheck`** (quick tier): bank points, paved, alternating and single points, grass within 2 m of a door, and
+    the cost: main's rule (`VillageGround.MainRule`) and this one run in turn on the same leaves. On 17 Lausanne and Renens
+    leaves plus Onex (Dec 29): single points 222 → 97, grass at doors 6,678 → 0, +13.4 ms a leaf (Lausanne +16.6) on the
+    loading threads, accepted over the 12 ms bar; about 6 ms door feet, 7 ms the patches.
   - The copy is cached against the source's array, so the source's cache keeps the raw cover.
 - **Town street forecourts** (`TerrainMeshBuilder.ForecourtM` 3 m, `ForecourtRise` 1:8):
   - on `RoadAttrFlags.Urban` streets the cut slope starts 3 m past the edge, and the reach grows by as much;

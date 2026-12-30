@@ -10,7 +10,8 @@ namespace UnitSport.Terrain.Fixture;
 /// </summary>
 public static class FixtureBlocks
 {
-    public static Building Solid(FixtureCourse.Block block, float cx, float cz)
+    /// <param name="ground">The course's ground at its middle, m: it stands level on it.</param>
+    public static Building Solid(FixtureCourse.Block block, float cx, float cz, float ground)
     {
         float hw = block.Width / 2, hd = block.Depth / 2, h = block.Height;
         var tris = new List<float>();
@@ -32,9 +33,9 @@ public static class FixtureBlocks
         Tri(nw + Vector3.Up * h, se + Vector3.Up * h, sw + Vector3.Up * h);
         return new Building
         {
-            Kind = block.Kind, MinY = (float)FixtureCourse.FlatHeight, MaxY = (float)FixtureCourse.FlatHeight + h,
+            Kind = block.Kind, MinY = ground, MaxY = ground + h,
             Floors = block.Floors > 0 ? block.Floors : (byte)Math.Max(1, (int)(h / 3f)),
-            Triangles = tris.Select((v, i) => i % 3 == 1 ? v + (float)FixtureCourse.FlatHeight : v).ToArray(),
+            Triangles = tris.Select((v, i) => i % 3 == 1 ? v + ground : v).ToArray(),
         };
     }
 }

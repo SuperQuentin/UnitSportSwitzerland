@@ -56,7 +56,7 @@ public static class StreetClutterPlan
     /// collision builds of a tile, and every rebuild, ask for it.
     /// </summary>
     public static List<ClutterItem>? For(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors,
-        IReadOnlyList<TreeInstance>? trees, bool swiss = true, Func<float, float, bool>? on = null)
+        IReadOnlyList<TreeInstance>? trees, StreetLook look = StreetLook.Swiss, Func<float, float, bool>? on = null)
     {
         if (roads == null || !Enabled) return null;
         object key = (object?)buildings ?? roads;
@@ -65,17 +65,17 @@ public static class StreetClutterPlan
             if (Cache.TryGetValue(key, out var hit) && ReferenceEquals(hit.Roads, roads) && hit.TreeCount == treeCount) return hit.Items;
         if (Time) TimeBoth(roads, buildings, doors, trees, on);
         long began = System.Diagnostics.Stopwatch.GetTimestamp();
-        var items = Plan(roads, buildings, doors, trees, swiss, on);
+        var items = Plan(roads, buildings, doors, trees, look, on);
         System.Threading.Interlocked.Add(ref Spent, System.Diagnostics.Stopwatch.GetTimestamp() - began);
         lock (Cache) Cache.AddOrUpdate(key, new Cached(roads, treeCount, items));
         return items;
     }
 
     /// <summary>The tile's clutter; <paramref name="doors"/> every door before the warden's filter (the same on every peer). Null: none.</summary>
-    /// <param name="swiss">False on another country's leaf (<see cref="StreetLightPlan.Swiss"/>): no Robidog.</param>
+    /// <param name="look">The leaf's (<see cref="RulesProfile.Street"/>): what is placed and how it is drawn (<see cref="StreetClutter.Place"/>).</param>
     /// <param name="on">Whether a point lies on the leaf the roads are of; null: anywhere (a flat tile).</param>
     public static List<ClutterItem>? Plan(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors,
-        IReadOnlyList<TreeInstance>? trees = null, bool swiss = true, Func<float, float, bool>? on = null, bool onRoadToo = false)
+        IReadOnlyList<TreeInstance>? trees = null, StreetLook look = StreetLook.Swiss, Func<float, float, bool>? on = null, bool onRoadToo = false)
     {
         if (roads == null || roads.Segments.Count == 0 || buildings == null || buildings.Buildings.Count == 0) return null;
         var map = SettlementMap.For(buildings, roads.Id);
@@ -100,8 +100,8 @@ public static class StreetClutterPlan
             foreach (var t in lights.Trees)
                 slots.Block(t.X, t.Z, StreetTreeLayout.PitSize * 0.72f);
         }
-        var items = OnRoadToo || onRoadToo ? StreetClutter.Place(slots, map, roads)
-            : StreetClutter.Place(slots, map, roads, new RoadSurfaces(roads), swiss, on);
+        var items = OnRoadToo || onRoadToo ? StreetClutter.Place(slots, map, roads, look: look)
+            : StreetClutter.Place(slots, map, roads, RoadSurfaces.Of(roads), look, on);
         // the bike corrals in their bays (#2374): racks and bikes where RoadGen gave a kerbside bay to bicycles
         BikeCorrals.AddTo(items, roads);
         if (Log) LogTile(roads.Id, items);
@@ -142,7 +142,7 @@ public static class StreetClutterPlan
                 int cx = Math.Clamp((int)(it.Foot.X / CellM), 0, Cells - 1), cz = Math.Clamp((int)(it.Foot.Z / CellM), 0, Cells - 1);
                 StreetClutter.Emit(cells[cz * Cells + cx] ??= new VillagePieces.Geo { Collision = false }, it);
             }
-            if (collision && StreetClutter.Solid(it.Kind)) StreetClutter.Emit(faces, it);
+            if (collision && StreetClutter.Solid(it)) StreetClutter.Emit(faces, it);
         }
         PierMeshBuilder.MeshData?[]? data = null;
         if (mesh)

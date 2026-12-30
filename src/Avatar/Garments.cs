@@ -40,6 +40,8 @@ public enum Finish : byte
     Fur = 16,
     /// <summary>#2555: shiny black PVC: a glossy, sheened surface (<c>shaders/body/avatar.gdshaderinc</c>).</summary>
     Pvc = 17,
+    /// <summary>#3344: not a cloth: a lamp in a vehicle's own mesh, a steady light in the vertex's colour (an airliner's cabin strips).</summary>
+    Lamp = 18,
 }
 
 /// <summary>How a garment is built out of tubes and boxes (<c>HumanMeshBuilder.Clothing.cs</c>).</summary>

@@ -172,7 +172,7 @@ public partial class InteriorManager
         if (BuildingKey.TryParse(target, out var key)) return key;
         if (FindVenue(target) is not { } v) return null;
         var venue = Venues.At(v);
-        var id = Venues.TileOf(venue);
+        var id = Venues.TileOf(venue, leaves: Source is Terrain.Leaves.StandInChunkSource);
         var tile = await Source!.LoadBuildingsAsync(id);
         if (tile == null) return null;
         foreach (var (venueIndex, building) in Venues.Contained(tile))

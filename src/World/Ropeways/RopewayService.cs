@@ -12,7 +12,8 @@ namespace UnitSport.World.Ropeways;
 /// The lifts (#912) on every peer: whole lines joined from the road tiles' ropeway pieces
 /// (<see cref="RopewayJoin"/>), loaded in blocks of <see cref="Block"/> km round whoever asks (the
 /// camera, a rider, a bot), each block with a 2 km margin so a line crossing its edge comes whole.
-/// The carriers are <see cref="RopewayMotion"/> on the shared sim clock: nothing is sent.
+/// The carriers are <see cref="RopewayMotion"/> on the shared sim clock: nothing is sent, unless a lift is closed, slowed
+/// or stopped (<c>RopewayService.Runs.cs</c>, #3383).
 /// docs/notes/world/ski-lifts.md.
 /// </summary>
 public partial class RopewayService : Node
@@ -38,7 +39,27 @@ public partial class RopewayService : Node
     {
         var s = new RopewayService { Name = NodeName, _source = source, _ground = ground };
         world.AddChild(s);
+        var ready = new Godot.Timer { Name = "Ready", WaitTime = 1, Autostart = true };
+        ready.Timeout += s.KeepReady;
+        s.AddChild(ready);
         return s;
+    }
+
+    /// <summary>
+    /// Server: has the lifts round everybody who could board one loaded before they ask. A block loads when it is first asked for,
+    /// and a client's camera sees to its own; here the first order or seat of a lift found no lift (#3383).
+    /// </summary>
+    private void KeepReady()
+    {
+        if (!Net.NetLink.Online(this) || !Multiplayer.IsServer() || _ground?.Origin is not { } origin) return;
+        foreach (var p in Player.FootPlayer.InTree)
+        {
+            // not round who flies or drives by: a block reads 64 road tiles
+            if (!IsInstanceValid(p) || !p.IsInsideTree() || p.RidingWith != 0
+                || p.Ride is not (Player.RideKind.OnFoot or Player.RideKind.Skis or Player.RideKind.Snowboard)) continue;
+            var (e, n) = origin.ToLv95(p.GlobalPosition);
+            Near(e, n);
+        }
     }
 
     public override void _EnterTree() => Instance = this;
@@ -140,8 +161,28 @@ public partial class RopewayService : Node
         double bestD = BoardReach * BoardReach;
         foreach (var line in Near(e, n))
         {
+            if (line.Goods) continue;
             double d = (line.E[0] - e) * (line.E[0] - e) + (line.N[0] - n) * (line.N[0] - n);
             if (d < bestD) { bestD = d; best = line; }
+        }
+        return best;
+    }
+
+    /// <summary>How far from its wheel somebody may be who asks for a lift from outside the closed building over its bottom end, m.</summary>
+    private const float ClosedReach = 25f;
+
+    /// <summary>The nearest chair or drag lift whose bottom end is in a building nobody can enter, within <see cref="ClosedReach"/> m.</summary>
+    public RopewayLine? ClosedNear(Vector3 world)
+    {
+        if (_ground?.Origin is not { } origin) return null;
+        var (e, n) = origin.ToLv95(world);
+        RopewayLine? best = null;
+        double bestD = ClosedReach;
+        foreach (var line in Near(e, n))
+        {
+            if (line.Goods || !line.Closed(false) || !LiftBoarding.Loads(line)) continue;
+            double d = ToStation(line, false, e, n);
+            if (d < bestD) (bestD, best) = (d, line);
         }
         return best;
     }
@@ -156,7 +197,7 @@ public partial class RopewayService : Node
 
     /// <summary>What a prompt calls a lift: its name and kind, "the Médran gondola", or "the gondola".</summary>
     public static string Called(RopewayLine line) =>
-        line.Name.Length > 0 ? $"the {line.Name} {KindName(line.Kind)}" : $"the {KindName(line.Kind)}";
+        line.Name.Length > 0 ? $"the {LiftNames.Short(line.Name)} {KindName(line.Kind)}" : $"the {KindName(line.Kind)}";
 
     /// <summary>A rope tow's or a T-bar's line, or a chair's: what to call it in a prompt.</summary>
     public static string KindName(RopewayKind k) => k switch

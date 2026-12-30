@@ -20,6 +20,9 @@ got="$(lane dotnet build UnitSportSwitzerland.csproj) $(lane guard_run 9 test_ou
 check "the game, the wasm build and what is not sure are not ($got)" '[ "$got" = "game game game game game game game game" ]'
 got="$(BUILD_LANE=small lane x) $(BUILD_LANE=game lane dotnet build tools/RoadGen) $(BUILD_SMALL_MIN_GB=9999 lane dotnet build tools/RoadGen)"
 check "BUILD_LANE says it, and little RAM means one lane ($got)" '[ "$got" = "small game game" ]'
+mb() { ( unset BUILD_SMALL_MB BUILD_TOOL_MB; _guard_small_build_mb_into "$@"; echo "$_guard_small_build" ); }
+got="$(mb dotnet build tests/UnitSportSwitzerland.Tests -v q) $(mb dotnet build tools/RoadGen -c Release -o /x) $(mb guard_run 9 a.log dotnet publish "$PWD/tools/RoadGen/RoadGen.csproj") $(mb _guard_build_libs m) $(mb some.sh) $(cd tools/RoadGen && mb dotnet build)"
+check "a tool's build says it takes less than the unit tests' ($got)" '[ "$got" = "2300 1300 1300 1300 2300 1300" ]'
 # a project of one's own: what it takes in decides, not where it lies
 p() { mkdir -p "$D/$1"; printf '<Project Sdk="Microsoft.NET.Sdk">\n%s\n</Project>\n' "$2" > "$D/$1/x.csproj"; }
 R=$PWD; W=$(cygpath -m "$R" 2>/dev/null || echo "$R")
@@ -38,11 +41,19 @@ check "a probe is small, one that takes in the game in any way is not ($got)" \
 got=$(cd "$D/ok" && lane dotnet build -v q); check "from its own folder too ($got)" '[ "$got" = small ]' ) &
 
 ( part ram
-# RAM: each small build in a slot counts, so two that start together do not count on the same free memory
-( BUILD_LANE=small bash tools/build.sh -- sleep 60 ) 2>/dev/null & first=$!; until [ -s "$D/build-small.lock/info" ]; do sleep 0.2; done
-try() { ( export BUILD_LANE=small BUILD_SMALL_MB=1000 BUILD_SMALL_FLOOR_MB=500 BUILD_RAM_WAIT=2; eval "_guard_free_into() { GUARD_FREE=$1; }"; guard_ram_cap_mb() { echo 0; }; guard_build true 2>/dev/null; echo $? ); }
-a=$(try 2400); b=$(try 2600); _guard_kill_tree $first
-check "a second small build counts the first one's RAM too (2400 MB free: $a, 2600: $b)" '[ "$a $b" = "75 0" ]' ) 2>/dev/null &
+# RAM: a small build waits for its own and for what the others have still to take (#3493). Free RAM and what a build holds are files here
+export GUARD_GROW_S=300 GUARD_GROW_FADE_S=0 TESTS_LOCK_DIR=$D/tests.lock BUILD_LANE=small BUILD_SMALL_MB=1000 BUILD_SMALL_FLOOR_MB=500
+guard_ram_cap_mb() { echo 0; }; _guard_free_into() { GUARD_FREE=$(cat "$D/free"); }; _guard_hold_mb() { cat "$D/hold"; }
+small() { ( BUILD_RAM_WAIT=$1; guard_build bash -c "echo $2 >> '$D/log'; until [ -e '$D/$2.end' ]; do sleep 0.2; done; echo end$2 >> '$D/log'" ) 2>/dev/null; }
+try() { echo "$1" > "$D/free"; echo "$2" > "$D/hold"; ( BUILD_RAM_WAIT=2; guard_build true ) 2>/dev/null; echo $?; }
+logged() { local n=0; until grep -qx "$1" "$D/log" 2>/dev/null || [ $n -ge 150 ]; do sleep 0.2; n=$(( n + 1 )); done; }
+echo 9000 > "$D/free"; echo 0 > "$D/hold"; small 60 A & logged A
+got="$(try 2400 0) $(try 2600 0) $(try 1600 1000) $(try 1400 1000)"
+check "a second small build waits for its own RAM and what the first has still to take, not for what it holds ($got)" '[ "$got" = "75 0 0 75" ]'
+touch "$D/A.end"; wait; rm -f "$D/A.end"; : > "$D/log"; echo 100 > "$D/free"; echo 500 > "$D/hold"
+small 90 A & until [ -s "$D/build-small.lock.need" ]; do sleep 0.2; done; sleep 1.2; small 90 B &
+until [ -s "$D/build-small.lock.1.need" ]; do sleep 0.2; done; echo 1600 > "$D/free"; logged A; sleep 5; touch "$D/A.end" "$D/B.end"; wait
+got=$(tr '\n' ' ' < "$D/log"); check "two that wait do not block each other: the first starts with room for one, then the other ($got)" '[ "$got" = "A endA B endB " ]' ) 2>/dev/null &
 
 ( part way
 # 5. a build of the game gives way when RAM runs short, and starts over (#2865): what stops it, how often, and what is left alone
@@ -63,6 +74,14 @@ got=$(way 1 dotnet build x); check "one that runs the RAM short is stopped and s
 got=$(GUARD_MIN_FREE_MB=0 way 9 guard_run 99 "$D/run.log" dotnet build x); check "twice at most, inside guard_run too ($got)" '[ "$got" = "3 start server start server start done server " ]'
 got=$(way 9 dotnet publish x); check "another command is never run twice; short of RAM, the compiler server goes after it ($got)" '[ "$got" = "3 start done server " ]'
 got=$(way 1 timeout 99 dotnet build x); check "one with a time limit in front gives way too ($got)" '[ "$got" = "3 start server start done " ]'
+# one with nothing to compile waits for less (#3422)
+B=.godot/mono/temp; mkdir -p src/a "$B/obj/Debug" "$B/bin/Debug"; echo x > src/a/x.cs; touch UnitSportSwitzerland.csproj; sleep 1.1
+echo dll | tee "$B/obj/Debug/UnitSportSwitzerland.dll" > "$B/bin/Debug/UnitSportSwitzerland.dll"
+less() { echo 0 > "$D/short"; echo 2000 > "$D/free"; : > "$D/log"; ( export BUILD_DONE_MB=1500 BUILD_RAM_WAIT=2 BUILD_WARM=0; guard_build "$@" ) 2>> "$D/err"; echo "$?"; }
+got="$(less dotnet build UnitSportSwitzerland.csproj -v q) $(less guard_run 99 "$D/run.log" dotnet build UnitSportSwitzerland.csproj) $(less dotnet build UnitSportSwitzerland.csproj -c Release) $(less dotnet build x)"
+check "a build with nothing to compile starts with less RAM, another kind of build does not ($got)" '[ "$got" = "3 3 75 75" ]'
+sleep 1.1; touch src/a/x.cs; got=$(less dotnet build UnitSportSwitzerland.csproj); touch "$B/obj/Debug/UnitSportSwitzerland.dll"; sleep 1.1; rm src/a/x.cs; got="$got $(less dotnet build UnitSportSwitzerland.csproj)"
+check "nor one with a source that changed or went ($got)" '[ "$got" = "75 75" ]'
 got=$(way 9 dotnet publish x -p:UseSharedCompilation=false); check "one that used no compiler server ends none ($got)" '[ "$got" = "3 start done " ]' ) 2>/dev/null &
 
 ( part warm

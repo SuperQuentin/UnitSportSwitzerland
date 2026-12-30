@@ -111,7 +111,45 @@ public sealed record SignedRoad(List<SitePoint> Line, List<RouteSign> Signs, str
             for (int k = i - n; k <= i + n; k++) sum += dense[k];
             round.Add(sum * (1.0 / (2 * n + 1)));
         }
-        return [.. round.Select((p, i) => p + SitePoint.Dir(round[Math.Max(0, i - 1)].HeadingTo(round[Math.Min(round.Count - 1, i + 1)]) + 90) * right)];
+        return Beside(round, [.. round.Select(_ => right)]);
+    }
+
+    /// <summary>A line moved to its right, each point by its own metres; a step in them is taken over some points.</summary>
+    public static List<SitePoint> Beside(IReadOnlyList<SitePoint> line, IReadOnlyList<double> right)
+    {
+        const int half = 4;
+        return [.. line.Select((p, i) =>
+        {
+            int from = Math.Max(0, i - half), to = Math.Min(line.Count - 1, i + half);
+            double r = Enumerable.Range(from, to - from + 1).Average(k => right[k]);
+            return p + SitePoint.Dir(line[Math.Max(0, i - 1)].HeadingTo(line[Math.Min(line.Count - 1, i + 1)]) + 90) * r;
+        })];
+    }
+
+    /// <summary>
+    /// How far right of a road's middle a car drives: a one-way carriageway's middle is its lane, and on a narrow road one keeps on it
+    /// (1.7 m right of a 2.2 m way was in the trench beside it, Geneva).
+    /// </summary>
+    public static double KeepsRight(double width, bool oneWay, double lane) => oneWay ? 0 : Math.Clamp(width / 4, 0, lane);
+
+    /// <summary>
+    /// How fast an ordinary driver goes at each point of a line, m/s: <paramref name="most"/> on the straight, a bend at
+    /// <paramref name="side"/> m/s² to the side, braked for at <paramref name="brake"/> m/s² before it. (The game's drivers race: at the
+    /// tyres' limit into a junction's turn is no way to an airport.)
+    /// </summary>
+    public static double[] Pace(IReadOnlyList<SitePoint> line, double most, double side = 2.5, double brake = 2, double least = 3)
+    {
+        const int half = 2;
+        var v = new double[line.Count];
+        for (int i = 0; i < v.Length; i++)
+        {
+            var (a, b) = (line[Math.Max(0, i - half)], line[Math.Min(v.Length - 1, i + half)]);
+            double turn = a.DistanceTo(line[i]) < 0.01 || b.DistanceTo(line[i]) < 0.01 ? 0 : SiteGeometry.AngleBetween(a.HeadingTo(line[i]), line[i].HeadingTo(b)) * Math.PI / 180;
+            double radius = turn < 1e-3 ? double.MaxValue : a.DistanceTo(b) / 2 / turn;
+            v[i] = Math.Clamp(Math.Sqrt(Math.Min(radius, 1e6) * side), Math.Min(least, most), most);
+        }
+        for (int i = v.Length - 2; i >= 0; i--) v[i] = Math.Min(v[i], Math.Sqrt(v[i + 1] * v[i + 1] + 2 * brake * line[i].DistanceTo(line[i + 1])));
+        return v;
     }
 
     /// <summary>Points at most so far apart, the turns kept.</summary>

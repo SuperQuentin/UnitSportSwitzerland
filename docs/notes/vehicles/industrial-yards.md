@@ -36,6 +36,10 @@ sites their insides; this parks their fleets on the ground outside.
   `DormantVehicles.Yards` rather than in the provider, because deciding it needs the tile's
   geometry and tier 0 has none. Dropping keeps the ordinals, which name the vehicle: a gap in a
   yard is fine, a renumbered fleet is not, and a nudged car is a car in a hedge.
+- **A road is what is built, not `RoadSegment.Width`** (#3357): `RoadSurfaces.Touches` asks the tile's shared `RoadSurfaces.Of` (a piece
+  in transition is as wide as its strips, four lanes on a 3.3 m `Width` at Meyrin, where a pickup and trailer stood in the lanes;
+  junction surfaces are road), and footpaths, tracks, rails and bridges by their width. Over a road tunnel a yard keeps its fleet.
+  `--roadsidecheck --leaves <store>` counts vehicles, pallets, fences and garden paths on the road, before and after, with their cost.
 - **The yard frame**: yaw 0 faces −Z (`RoadSignBuilder.Frame`), so out of the wall is
   `(−sin, −cos)` and along it is `(cos, −sin)`; `+v` is further from the building, and the heading
   whose facing is the door's outward normal is `atan2(−x, −z)`.

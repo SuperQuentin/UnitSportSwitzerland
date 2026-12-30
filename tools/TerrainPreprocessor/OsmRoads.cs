@@ -92,6 +92,8 @@ public static partial class OsmRoads
         /// <summary>What <see cref="MergeDualCarriageways"/> did (#2439).</summary>
         public DualStats Dual { get; } = new();
         public TurnLaneStats TurnLanes { get; } = new();
+        /// <summary>The stretches of streets mapped twice (#3213, <see cref="DropWaysOnTop"/>): the way kept, the way dropped, metres.</summary>
+        public List<(long Kept, long Dropped, double M)> OnTop { get; } = [];
     }
 
     private static readonly HashSet<string> ExtraWayKeys =
@@ -194,6 +196,7 @@ public static partial class OsmRoads
     {
         var sidewalks = region.Roads.Where(p => p.Tags.GetValueOrDefault("footway") == "sidewalk").ToList();
         region.Roads.RemoveAll(p => !Classify(p, region.Rules.Lanes, region.Skipped));
+        DropWaysOnTop(region);           // #3213: before the sidewalks, which then lie along the way that stays
         Sidewalks(region.Roads, sidewalks);
         foreach (var p in region.Rails) ClassifyRail(p);
         MergeDualCarriageways(region);   // #2439: before the divided marks, so a merged road is one two-way road
@@ -281,7 +284,24 @@ public static partial class OsmRoads
         int count = OsmClasses.Int(t.GetValueOrDefault("lanes")) ?? 0;
         if (count <= 0) count = oneWay != 0 ? 1 : 2;
         int kmh = int.TryParse(OsmSpeed.Kmh(t.GetValueOrDefault("maxspeed")), NumberStyles.None, CultureInfo.InvariantCulture, out int k) ? k : 50;
-        return (ushort)Math.Round(Math.Min(count, 8) * widths.At(kmh) * 100);
+        return (ushort)Math.Round((Math.Min(count, 8) * widths.At(kmh) + BikeLanes(t, oneWay) * BikeLaneM) * 100);
+    }
+
+    /// <summary>(#3263) A painted bike lane's width (m) beside the car lanes, as the network stage lays it.</summary>
+    internal const double BikeLaneM = 1.5;
+
+    /// <summary>
+    /// (#3263) The bike lanes OSM tags on the carriageway (<c>cycleway</c>, <c>cycleway:both|left|right</c> = <c>lane</c>): OSM's
+    /// <c>lanes</c> does not count them, so without them the car lanes were squeezed to 2.3 m (Pond Mills Rd, Sandford St) and
+    /// lost their arrows. A plain <c>cycleway=lane</c> is one each side, on a one-way the one on its right.
+    /// </summary>
+    internal static int BikeLanes(Dictionary<string, string> t, sbyte oneWay)
+    {
+        static bool Lane(string? v) => v is "lane";
+        if (Lane(t.GetValueOrDefault("cycleway:both"))) return 2;
+        int sides = (Lane(t.GetValueOrDefault("cycleway:left")) ? 1 : 0) + (Lane(t.GetValueOrDefault("cycleway:right")) ? 1 : 0);
+        if (sides > 0) return sides;
+        return Lane(t.GetValueOrDefault("cycleway")) ? (oneWay != 0 ? 1 : 2) : 0;
     }
 
     /// <summary>A track: its gauge, tram, siding and street running, as the TLM extractor flags a rail row (#2063).</summary>
@@ -504,32 +524,41 @@ public static partial class OsmRoads
     /// </summary>
     public static List<RoadExtractor.SourceLine> Lines<TTile>(Region region, IRoadSpace<TTile> space) where TTile : struct, IEquatable<TTile>
     {
-        var lines = new List<RoadExtractor.SourceLine>(region.Roads.Count + region.Rails.Count);
+        var planar = new List<Planar>(region.Roads.Count + region.Rails.Count);
         foreach (var p in region.Roads.Concat(region.Rails))
         {
             var x = new double[p.Lat.Length];
             var y = new double[p.Lat.Length];
             var z = new double[p.Lat.Length];
-            for (int i = 0; i < x.Length; i++) (x[i], y[i]) = space.FromLatLon(p.Lat[i], p.Lon[i]);
-            var flags = p.Flags;
+            var along = new double[p.Lat.Length];
+            for (int i = 0; i < x.Length; i++)
+            {
+                (x[i], y[i]) = space.FromLatLon(p.Lat[i], p.Lon[i]);
+                if (i > 0) along[i] = along[i - 1] + Math.Sqrt(Sq(x[i] - x[i - 1]) + Sq(y[i] - y[i - 1]));
+            }
+            bool structure = false;
             if (p.IsStructure)
             {
                 double? h0 = EndHeight(p.Ends![0], space), h1 = EndHeight(p.Ends![1], space);
-                if (h0 is null && h1 is null)
-                    flags &= ~(RoadFlags.Bridge | RoadFlags.Tunnel);   // no ground at any open end in this frame's reach: draped
-                else
+                if (h0 is not null || h1 is not null)   // else no ground at any open end in this frame's reach: draped
                 {
+                    structure = true;
                     double a = h0 ?? h1!.Value, b = h1 ?? h0!.Value;
-                    double total = Math.Max(Length(x, y), 1e-6), along = 0;
-                    for (int i = 0; i < x.Length; i++)
-                    {
-                        if (i > 0) along += Math.Sqrt(Sq(x[i] - x[i - 1]) + Sq(y[i] - y[i - 1]));
-                        z[i] = a + (b - a) * (along / total);
-                    }
+                    double total = Math.Max(along[^1], 1e-6);
+                    for (int i = 0; i < x.Length; i++) z[i] = a + (b - a) * (along[i] / total);
                 }
             }
+            planar.Add(new Planar(p, x, y, z, along, structure));
+        }
+        // a deck the DTM keeps (#3309, Ontario's HRDEM): the line under it is lowered to its own ground outside the deck
+        var kept = region.Rules.Id == RulesProfileId.Ontario ? KeptDecks(planar, space) : null;
+        var lines = new List<RoadExtractor.SourceLine>(planar.Count);
+        for (int k = 0; k < planar.Count; k++)
+        {
+            var (p, x, y, z, _, structure) = planar[k];
+            var flags = structure ? p.Flags : p.Flags & ~(RoadFlags.Bridge | RoadFlags.Tunnel);
             lines.Add(new RoadExtractor.SourceLine(new GeoPackageReader.Polyline(x, y, z), p.Cls, p.Surface, flags, p.Width,
-                p.Attr, p.Uuid, p.Index));
+                p.Attr, p.Uuid, p.Index) { Notches = kept != null && kept.TryGetValue(k, out var n) ? n.ToArray() : null });
         }
         return lines;
     }
@@ -662,6 +691,7 @@ public static partial class OsmRoads
         sb.Append(inv, $"  road parts {region.Roads.Count:N0}, {region.Roads.Sum(p => p.Length) / 1000:N1} km; by class: ")
             .Append(string.Join(", ", region.Roads.GroupBy(p => p.Cls).OrderBy(g => g.Key).Select(g => string.Create(inv, $"{g.Key} {g.Count()} ({g.Sum(p => p.Length) / 1000:N1} km)"))))
             .Append('\n');
+        sb.Append(CultureInfo.InvariantCulture, $"  streets mapped twice (#3213): {region.OnTop.Count:N0} stretches dropped ({region.OnTop.Sum(t => t.M):F0} m)\n");
         sb.Append(region.Dual.Format());
         sb.Append(region.TurnLanes.Format());
         sb.Append("  divided by highway: ").Append(string.Join(", ", region.Roads.Where(p => (p.Flags & RoadFlags.Divided) != 0)
@@ -889,6 +919,15 @@ public static partial class OsmRoads
         Expect(Math.Abs(PointAt(753).E - PointAt(752).E - 5) < 0.01, $"two crossings on one carriageway stay two ({PointAt(752)}, {PointAt(753)})");
         Expect((south.Flags & RoadFlags.Divided) == 0, "a two-way street is not divided");
         Expect(west.Attr.WidthCm == 660, $"a two-way residential street is 2 x 3.3 m ({west.Attr.WidthCm} cm)");
+        // (#3263) OSM's lanes leave the bike lanes out: Pond Mills Rd, 3 lanes and cycleway=lane, is 3 x 3.3 + 2 x 1.5 m
+        var ontarioLanes = new LaneWidths(SlowM: 3.3, FastM: 3.5, FastFromKmh: 60);
+        ushort Width(sbyte oneWay, params string[] kv) =>
+            WidthCm(Enumerable.Range(0, kv.Length / 2).ToDictionary(i => kv[2 * i], i => kv[2 * i + 1]), RoadClass.Major, oneWay, ontarioLanes);
+        Expect(Width(0, "lanes", "3", "cycleway", "lane") == 1290, $"cycleway=lane adds a bike lane each side ({Width(0, "lanes", "3", "cycleway", "lane")} cm)");
+        Expect(Width(0, "lanes", "3", "cycleway:left", "lane", "cycleway:right", "lane") == 1290, "cycleway:left and :right add one each");
+        Expect(Width(1, "lanes", "2", "cycleway", "lane") == 810, "a one-way's cycleway=lane is one bike lane");
+        Expect(Width(0, "lanes", "2", "cycleway", "shared_lane") == 660, "a shared lane adds no width");
+        Expect(Width(0, "lanes", "3", "cycleway", "lane", "width", "11") == 1100, "a mapped width stays as mapped");
         Expect(couplet2.Attr.OneWay == 1, "a one-way keeps its direction");
         Expect(deck1.Ends is { Length: 2 } && deck1.Ends[0].Length == 2 && deck1.Ends[0][0].M < 0.01 && Math.Abs(deck1.Ends[0][1].M - 100) < 0.01,
             "the first deck's west end is open, the bridge's far end 100 m away");
