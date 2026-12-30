@@ -227,6 +227,34 @@ public class ParkHousesTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Lamps_hang_over_the_aisles_of_every_covered_floor()
+    {
+        var park = Park(100, 50);
+        var h = Of(park).House!;
+        var shape = new ParkHouseShape(h, park.Area);
+        Assert.True(shape.Lit > 0 && shape.Lamps > 0 && shape.Lit % 3 == 0 && shape.Lit + shape.Lamps < shape.Faces.Count);
+        var lamps = shape.Faces.Skip(shape.Faces.Count - shape.Lamps).ToList();
+        for (int k = 0; k + 1 < h.Floors; k++)
+        {
+            var on = lamps.Where(p => p.Y > h.Up(k) && p.Y < h.Up(k + 1)).ToList();
+            Assert.InRange(on.Count / 18, 10, 60);
+            // high enough to drive under, and over no bay and not in the ramp's way
+            Assert.All(on, p =>
+            {
+                Assert.True(p.Y - h.Up(k) > 2.3);
+                var at = new SitePoint(p.X, -p.Z);
+                Assert.DoesNotContain(h.Bays(k), b => b.At.DistanceTo(at) < 1.2);
+                var q = h.In(at);
+                Assert.False(q.X > h.RampU && q.X < h.RampU + SiteParkHouse.RampLong && q.Y > h.RampV && q.Y < h.RampV + SiteParkHouse.RampWide);
+            });
+        }
+        Assert.DoesNotContain(lamps, p => p.Y > h.Up(h.Floors - 1));
+        // what is not marked as lit lies in the open: no underside of a deck
+        Assert.DoesNotContain(Enumerable.Range(0, (shape.Faces.Count - shape.Lit - shape.Lamps) / 3), i =>
+            (shape.Faces[i * 3 + 1] - shape.Faces[i * 3]).Cross(shape.Faces[i * 3 + 2] - shape.Faces[i * 3]).Normalized().Y > 0.9f);
+    }
+
+    [Fact]
     public void A_house_is_the_same_read_back()
     {
         var site = PlannedTerminals.OwnSite("LSGG");

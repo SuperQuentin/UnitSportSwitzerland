@@ -223,7 +223,7 @@ public static class LeafStandIn
                 t[k] += (float)Offset;
                 t[k + 2] += (float)Offset;
             }
-            list.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t, Shaft = b.Shaft, Lining = b.Lining });
+            list.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t, Shaft = b.Shaft, Lining = b.Lining, Indoors = b.Indoors });
         }
         return leafBuildings.With(list, id);
     }

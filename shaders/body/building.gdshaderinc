@@ -2350,6 +2350,12 @@ void fragment() {
         col = garage_stripe;
     }
 
+    // under a parking house's decks (#3398, BuildingMeshBuilder.ShadedFlag, LampLitFlag, LampFlag): its lamps are lit day and night, one even light
+    vec3 lamps = vec3(0.0);
+    if (roof_kind < 0.5 && garage_flag < -0.5 && garage_flag > -1.5 && storey_count > 1.5) {
+        lamps = vec3(1.0, 0.96, 0.88) * (storey_count > 3.5 ? 1.5 : 0.36 + 0.10 * n.y);
+    }
+
 #ifndef STYLE_LIT
     float ndl = clamp(dot(n, normalize(world_sun_dir)), 0.0, 1.0);
     float light = retro_steps(ndl, light_levels) * 0.5 + 0.5;
@@ -2402,15 +2408,15 @@ void fragment() {
     SPECULAR = mix(0.4, mix(0.35, 0.95, sky_seen), glass);
 #else
     ALBEDO = col;
-    // a parking house's floor under a deck (BuildingMeshBuilder.ShadedFlag, #3398): turned from the sun, whatever its shadow map says
-    bool covered = roof_kind < 0.5 && garage_flag < -0.5 && garage_flag > -1.5 && storey_count > 1.5;
+    // a floor under a deck: turned from the sun, whatever its shadow map says
+    bool covered = lamps.r > 0.0 && storey_count < 2.5;
     NORMAL = style_view_normal(VIEW_MATRIX, covered ? -world_sun_dir : n);
     ROUGHNESS = 1.0;
 #endif
     // a lit window is its own light: at night it shines through the darkness around it
-    EMISSION = col * door_light(world_pos, n) + glow * night_tone(vec2(floor(facade.x / window_spacing), floor(facade.y))) * world_night * world_lamps;
+    EMISSION = col * (door_light(world_pos, n) + lamps) + glow * night_tone(vec2(floor(facade.x / window_spacing), floor(facade.y))) * world_night * world_lamps;
 #else
-    col *= world_tint + door_light(world_pos, n);
+    col *= world_tint + door_light(world_pos, n) + lamps;
     // a lit window is its own light: at night it shines through the darkness around it
     col = max(col, glow * night_tone(vec2(floor(facade.x / window_spacing), floor(facade.y))) * world_night * world_lamps);
     // valley mist of a running occasion; a no-op on an ordinary day

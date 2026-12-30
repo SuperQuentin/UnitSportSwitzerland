@@ -78,7 +78,7 @@ public static class ParkHouseLeaves
         }
         var own = leaf.Buildings ?? new BuildingTile { Id = default, Buildings = [], Profile = leaf.Profile };
         // all of it a lining: masonry without windows, a door or rooms (#3056)
-        leaf.Buildings = own.With([.. own.Buildings, new Building { Kind = BuildingKind.Garage, MinY = low, MaxY = high, Triangles = t, Lining = t.Length / 9 }]);
+        leaf.Buildings = own.With([.. own.Buildings, new Building { Kind = BuildingKind.Garage, MinY = low, MaxY = high, Triangles = t, Lining = t.Length / 9, Indoors = (shape.Lit / 3, shape.Lamps / 3) }]);
     }
 
     private static bool Holds(CubeKey leaf, EnuFrame plane, Vector3 middle) => CubeKey.FromEcef(plane.ToEcef(middle.X, 0, middle.Z), leaf.Level) == leaf;
