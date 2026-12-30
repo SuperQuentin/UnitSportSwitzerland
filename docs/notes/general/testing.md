@@ -154,12 +154,12 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   It also gives a Godot 256 MB to allocate before .NET collects its young objects (`GUARD_GEN0`, #2853; an Earth launch stood 51 s
   for collections instead of 99 s, with a lower peak), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
 - **`dotnet test` under `guard_run` runs on 4 processors** (#2853, `GUARD_TEST_CORES`): with a thread for each of the 16 it left
-  the queued games a tenth of what it got. It starts with 3.5 GB free (`GUARD_TEST_NEED_MB`, #2865), or after 30 min all the same (10 with `--now`).
+  the queued games a tenth of what it got. It starts with 3.5 GB free (`GUARD_TEST_NEED_MB`, #2865; a short `--filter` run with 2.5), or after 30 min all the same (10 with `--now`).
 - **Unit tests go last, at low priority (#3379)**: `bash tools/unit.sh [dotnet test arguments]`, in the background, wherever you would type
-  `dotnet test`. It builds in the builds' queue, then runs the tests in one of their own: one run at a time on the machine, a `--filter` (~3 min)
-  before a whole suite (~15 min), below-normal priority. **Go on with other work meanwhile.** Only when a feature has nothing else left to
+  `dotnet test`. It builds in the builds' queue, then runs the tests in one of their own: one whole suite (~15 min) at a time on the machine, and
+  beside it one `--filter` run (up to 5 min, #3480: 32 s in the median, they had waited up to 73 min behind suites), below-normal priority. **Go on with other work meanwhile.** Only when a feature has nothing else left to
   develop and waits for them: `tools/unit.sh --now "<what waits>" ...`, or `tools/unit.sh now "<what waits>"` for this checkout's that are
-  already queued or running: normal priority, before the others (one at a time too). `tools/unit.sh status` shows both queues.
+  already queued or running: normal priority, before the others (one at a time too). `tools/unit.sh status` shows the three queues.
   - `guard_run <s> <log> dotnet test ...`, `tools/build.sh -- dotnet test ...` and `tools/test.sh` go there by themselves; for `tools/test.sh`,
     `TESTS_NOW="<what waits>"` in front is `--now`. Under a heavy-run slot, or after 2 h in the queue (`TESTS_WAIT`), they go as if waited for.
     A timeout given to `guard_run` (`TEST_UNIT_TIMEOUT`, 2400 s) counts three times at low priority.
