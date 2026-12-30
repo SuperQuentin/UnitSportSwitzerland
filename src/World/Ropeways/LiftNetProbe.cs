@@ -438,7 +438,9 @@ public partial class LiftNetProbe : Core.ChatProbe
             var (e, n, _, de, dn) = line.At(line.Length);
             Vector3 end = player.Origin!.ToWorld(e, n, 0), up = new(de, 0, -dn), right = new(dn, 0, de);
             // in its corners past the wheel, where the station's own roof does not reach
-            Expect(player.UnderRoof(end + up * 18 + right * 12) && player.UnderRoof(end + up * 18 - right * 12), "the building stands over the top end");
+            // (the building is over the middle of the lift, the way-up cable right of it)
+            var middle = end - right * (line.Side / 2) + up * 18;
+            Expect(player.UnderRoof(middle + right * 12) && player.UnderRoof(middle - right * 12), "the building stands over the top end");
             Expect(!player.UnderRoof(player.GlobalPosition),
                 $"let go outside the closed building at the top ({new Vector2(player.GlobalPosition.X - end.X, player.GlobalPosition.Z - end.Z).Length():F1} m from its end)");
             // from beyond the rider, back at the building
