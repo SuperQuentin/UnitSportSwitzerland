@@ -54,7 +54,8 @@ no longer flies alone. Nothing is sent: all of it follows from the flights, the 
 - `SOLO=1 SHOTS=<dir> tools/passengerflightcheck.sh`: the cabin at the stand, before pushback, in the climb and the cruise, nobody in the player's seat, pictures down
   the aisle, the frame's cost with and without.
 - `BESIDE=1 tools/passengerflightcheck.sh`: two players side by side, the same passengers in every frame of the take-off. A player's seat is found by `DeckPos`, their place on the
-  deck: in the world the aircraft and who is in it can be a frame apart, more than a row at that speed (#3498).
+  deck: in the world the aircraft and who is in it can be a frame apart, more than a row at that speed (#3498). So is the eye that decides whether the
+  cabin is near enough to have people: after a hitch at take-off all 63 were gone for a moment.
 - `SOLO=1 SHOTS=<dir> tools/passengercheck.sh`: the bridge while a flight boards, both ways, and its cost.
 - `SOLO=1 ARRIVALS=1 SHOTS=<dir> tools/passengercheck.sh`: a flight that lands: its people out through the bridge, the cabin emptying, the crew.
 - Models "Cabin passengers in their seats" and "Cabin crew" in the viewer.

@@ -35,6 +35,8 @@ public partial class AirportCabins : Node
     private readonly List<string> _gone = [];
     private readonly List<CabinPassenger> _who = [];
     private double _next;
+    /// <summary>The player whose eye it is; null for a free camera.</summary>
+    private Player.FootPlayer? _mine;
     private int _round;
 
     public static AirportCabins? Instance { get; private set; }
@@ -55,6 +57,7 @@ public partial class AirportCabins : Node
         if (GameClock.Now >= _next && AirTraffic.Instance is { } traffic && GetViewport()?.GetCamera3D() is { } camera)
         {
             _next = GameClock.Now + LookSeconds;
+            _mine = camera.GetParent() as Player.FootPlayer;
             Look(traffic, camera.GlobalPosition);
         }
         foreach (var s in _seen.Values) if (s.People is { } p && IsInstanceValid(p)) p.Step();
@@ -93,7 +96,10 @@ public partial class AirportCabins : Node
         else s.Opened ??= craft.Opened ?? (craft.Open && s.Came != null ? now : null);
         if (!body.IsNodeReady() || body.Visual is not { } visual) return;
         var cabin = FleetCabin.Of(type);
-        var at = visual.GlobalTransform.AffineInverse() * eye;
+        // (whoever is aboard looks from their place on its deck: in the world the two can be a hitch apart, and a cabin at take-off speed was
+        // then too far off to have anybody in it)
+        var frame = visual.GlobalTransform.AffineInverse();
+        var at = _mine is { } me && me.DeckOn == World.TransitService.KeyOf(body) ? me.DeckPos + frame.Basis * (eye - me.GlobalPosition) : frame * eye;
         float far = new Vector3(MathF.Max(0, MathF.Abs(at.X) - cabin.Inner), at.Y < cabin.Floor ? cabin.Floor - at.Y : MathF.Max(0, at.Y - cabin.Ceiling),
             at.Z < -cabin.Front ? -cabin.Front - at.Z : MathF.Max(0, at.Z + cabin.Rear)).Length();
         bool there = s.People is { } old && IsInstanceValid(old) && old.GetParent() == visual;
