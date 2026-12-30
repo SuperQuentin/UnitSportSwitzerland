@@ -164,7 +164,7 @@ public static partial class BuildingMeshBuilder
             uses = new float[vertices.Length];
             Array.Copy(was, uses, Math.Min(n, was.Length));
         }
-        return new MeshData(vertices, colors, uvs, uv2s, frames) { Uses = uses };
+        return new MeshData(vertices, colors, uvs, uv2s, frames) { Uses = uses, SolidAt = data.SolidAt, TriangleStarts = data.TriangleStarts };
     }
 
     /// <summary>

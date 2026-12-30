@@ -40,6 +40,7 @@ internal static class MainDoorSurvey
         var covered = new SortedDictionary<int, int>();
         var many = new List<string>();
         int blind = 0;
+        var bare = new List<string>();
         bool rooms = CmdArgs.Has("--rooms");
         var rows = new StringBuilder("tile\tbuilding\tegid\tkind\tentrances\toff_before\toff_after\tmoved\tturned\te\tn\te0\tn0\toute\toutn\tsteps0\tsteps\n");
         foreach (var key in ShopLeafPairs.KeysOver(ids))
@@ -153,8 +154,23 @@ internal static class MainDoorSurvey
                     Vector2 At(DoorSpot d) => new(d.Position.X, d.Position.Z);
                     bool taken = had.Any(d => At(d).DistanceTo(Flat(z)) < d.Span / 2 + z.Door.Width / 2 + 0.5f);
                     var lost = had.Where(d => d.Venue > 0 && z.Doors.All(x => x.Venue != d.Venue)).Select(d => d.Venue).Distinct().ToArray();
-                    if (has.Length == 0) without++;
+                    if (has.Length == 0) { without++; bare.Add($"EGID {b.Egid} {Rule(false)}"); bare.Add($"EGID {b.Egid} {Rule(true)}"); }
                     shops.Add(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}_{i} EGID {b.Egid} at {e:F0},{n:F0}: fronts {had.Length} -> {has.Length}, shop doors {a.Doors.Count(x => x.Unit)} -> {z.Doors.Count(x => x.Unit)}, {(taken ? "the main door stands where one was" : "none under the main door")}, venues without a door {lost.Length}, entrance {points.Length}"));
+                }
+
+                // what the shop rule and the plan say of this building under either door rule
+                string Rule(bool register)
+                {
+                    var asked = StreetShops.Why;
+                    StreetShops.Why = new();
+                    BuildingFootprint.RegisterMains = register;
+                    var fp = BuildingFootprint.Compute(tile, i, stand.Roads, stand.PlanGrid);
+                    var plan = InteriorGenerator.Generate(tile, i, stand.Roads, stand.PlanGrid);
+                    string rule = string.Join(" | ", StreetShops.Why.Values);
+                    StreetShops.Why = asked;
+                    BuildingFootprint.RegisterMains = true;
+                    var ground = plan?.GroundFloor.Rooms.GroupBy(r => r.Type).Select(g => $"{g.Count()} {g.Key}");
+                    return FormattableString.Invariant($"by the {(register ? "register" : "street")}: {fp?.Width:F0} x {fp?.Depth:F0} m, shops below {fp?.GroundShops}, {fp?.Doors.Count()} doors, plan {plan?.Type}, wings {InteriorGenerator.WingFailure ?? "planned"}, ground floor {string.Join(", ", ground ?? [])}; {rule}");
                 }
 
                 float Add(Count to, Footprint fp, string pass)
@@ -204,6 +220,7 @@ internal static class MainDoorSurvey
         foreach (string line in many.Take(60)) GD.Print($"[maindoors]   covered: {line}");
         foreach (string line in halves.Take(40)) GD.Print($"[maindoors]   cut: {line}");
         GD.Print($"[maindoors] buildings with fewer shop fronts {shops.Count}, left without any {without}");
+        foreach (string line in bare.Take(60)) GD.Print($"[maindoors]   bare: {line}");
         foreach (string line in shops.Take(60)) GD.Print($"[maindoors]   fewer: {line}");
         if (rooms) GD.Print($"[maindoors] planned {planned} buildings whose main door moved: main doors without a doorway {shut.Count(x => x.Contains("without a doorway"))}, more street doors shut in {shut.Count}");
         foreach (string line in shut.Take(60)) GD.Print($"[maindoors]   shut: {line}");
