@@ -42,15 +42,21 @@ public static class ShoreCover
             || water.Side != CubeWater.SideFor(bits) || Array.IndexOf(cover, (byte)CoverClass.Water) < 0)
             return null;
         byte[]? dried = null;
+        var levels = water.Level;
+        int ws = water.Side;
         for (int j = 0; j < n; j++)
+        {
+            int row = (j >> 1) * ws;
             for (int i = 0; i < n; i++)
             {
                 int k = j * n + i;
                 if (cover[k] != (byte)CoverClass.Water) continue;
                 float h = heights[k];
                 if (float.IsNaN(h)) continue;
-                float level = Level(water, n, i, j);
                 if (count != null) count.Water++;
+                // at or under the sample at (i/2, j/2), one of those beside it: under the highest of them too (the lake's bulk)
+                if (h <= levels[row + (i >> 1)] + Tolerance) continue;
+                float level = Level(water, n, i, j);
                 if (float.IsNaN(level)) { if (count != null) count.NoLevel++; continue; }
                 if (h <= level + Tolerance) continue;
                 if (Near(cover, n, i, j, c => c == (byte)CoverClass.Pool) >= 0) { if (count != null) count.Pool++; continue; }
@@ -60,6 +66,7 @@ public static class ShoreCover
                 dried[k] = (byte)to;
                 if (count != null) { count.Dried++; if (at < 0) count.Bank++; }
             }
+        }
         return dried;
     }
 

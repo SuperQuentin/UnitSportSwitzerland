@@ -118,6 +118,8 @@ public class ShoreCoverTests
             gHeights[k] = Lake + (float)(rng.NextDouble() * 1.2 - 0.6);
         }
         for (int k = 0; k < gLevel.Length; k++) gLevel[k] = rng.Next(4) == 0 ? float.NaN : Lake + (float)(rng.NextDouble() * 0.2 - 0.1);
+        // the shared column a bank: Water cover every other vertex, half a metre over the lake
+        for (int j = 0; j < N; j += 2) (gCover[j * gw + N - 1], gHeights[j * gw + N - 1]) = ((byte)CoverClass.Water, Lake + 0.5f);
         (byte[] C, float[] H, CubeWater W) Slice(int i0)
         {
             var c = new byte[N * N];
