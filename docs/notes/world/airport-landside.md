@@ -215,7 +215,8 @@ office of the three is one.
   terminal and car park by its signs. Run it first; a drive or a walk in the world only after.
 - `--landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0`: a body walks from the
   car park into the hall.
-- `tools/landsidenetcheck.sh`: the same online, seen by a second client, with one of the server's bots; the ways must be the same on all three.
+- `tools/landsidenetcheck.sh`: the same online, seen by a second client, with one of the server's bots; the ways must be the same on all three. The bot is put on the car park's way
+  once that is planned (`--botsonway`): it used to start anywhere within 20 m before the terminal stood, and strolled out of reach (#3544).
 - At a real airport: `--landside solo --landsideterminal way/14363362 --landsidefrom "P2,Bus E,Station"` walks from each of those into the hall.
 - `--airtrafficbusy DIR --arrive road` drives every signed way in: steps in the road, what stands on it, a picture at each sign (`airport-traffic-cost`).
 - Pictures: `--landside look --landsideshots DIR` in a window: each post as one comes up to it, the crossing, the kerb, from above.
