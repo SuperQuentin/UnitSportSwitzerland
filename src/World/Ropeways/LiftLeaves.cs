@@ -111,10 +111,9 @@ public static class LiftLeaves
     /// </summary>
     public readonly record struct Clearing(Place At, LiftRect Room, (LiftSpot From, LiftSpot To)[] Ways)
     {
-        /// <summary>Whether a tree so high, whose crown is about a fifth of that to each side, reaches into it.</summary>
-        public bool Reaches(float right, float up, float height)
+        /// <summary>Whether a tree of so wide a crown, m from its trunk, reaches into it.</summary>
+        public bool Reaches(float right, float up, float crown)
         {
-            float crown = Math.Min(height * 0.2f, 3.5f);
             if (Room.Contains(right, up, crown)) return true;
             foreach (var (a, b) in Ways)
             {
@@ -407,7 +406,7 @@ public static class LiftLeaves
             {
                 var (x, _, z) = clearing.At.Frame.ToLocal(here.Origin);
                 if (x * x + z * z > (LeafReach + 100) * (LeafReach + 100)) continue;
-                bool Reaches(TreeInstance t) => clearing.At.In(here, t.X, 0, t.Z) is var q && clearing.Reaches(q.Right, q.Up, t.Height);
+                bool Reaches(TreeInstance t) => clearing.At.In(here, t.X, 0, t.Z) is var q && clearing.Reaches(q.Right, q.Up, t.Height * StreetTreeLayout.Slenderness(t.Kind));
                 if (trees.Exists(Reaches)) leaf.Trees = trees = trees.FindAll(t => !Reaches(t));
             }
         if (leaf.Buildings is not { Buildings.Count: > 0 } tile) return;

@@ -323,12 +323,12 @@ public class LiftHallTests
         var info = new RopewayInfo(2600000, 1130000, 2600000, 1131000, "cable_car", 0, 80, null, "") { Ground0 = 1500, Ground1 = 1800, Closed0 = true, Hall0 = [-18, -15, 10, 12] };
         var ends = LiftLeaves.Clear(info).ToList();
         Assert.Equal(2, ends.Count);
-        Assert.True(ends[0].Reaches(0, 25, 12));
-        Assert.True(ends[1].Reaches(0, -25, 12));
-        Assert.False(ends[0].Reaches(0, 45, 12));
-        Assert.False(ends[0].Reaches(30, 25, 12));
+        Assert.True(ends[0].Reaches(0, 25, 4));
+        Assert.True(ends[1].Reaches(0, -25, 4));
+        Assert.False(ends[0].Reaches(0, 45, 4));
+        Assert.False(ends[0].Reaches(30, 25, 4));
         var way = ends[0].Ways[0];
-        Assert.True(ends[0].Reaches(way.To.Right, way.To.Up, 5));
+        Assert.True(ends[0].Reaches(way.To.Right, way.To.Up, 1));
     }
 
     /// <summary>Where a building stands on before a hall, the carriers' way through it holds them and their cable all along.</summary>
