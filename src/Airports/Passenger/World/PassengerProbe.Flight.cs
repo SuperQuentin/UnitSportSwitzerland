@@ -210,7 +210,8 @@ public partial class PassengerProbe
     private (Action Look, Action Tell) CountPeople()
     {
         string Now() => People.AirportCabins.Instance?.Of(Plane?.Name ?? "-") is { } p ? $"{p.Passengers} shown, hidden {string.Join(" ", p.Hidden.Order())}" : "none";
-        string was = Now(), other = "";
+        string was = Now();
+        var other = new SortedDictionary<string, int>(StringComparer.Ordinal);
         int looks = 0, wrong = 0;
         double fastest = 0;
         return (() =>
@@ -218,8 +219,10 @@ public partial class PassengerProbe
             if (Moving() is not (> 40 and var v)) return;
             looks++;
             fastest = Math.Max(fastest, v);
-            if (Now() is var now && now != was) { wrong++; other = now; }
-        }, () => Expect(looks > 60 && wrong == 0, F($"the same passengers in every frame of the take-off: {was}; {looks} looks up to {fastest:0} m/s, {wrong} otherwise {other}")));
+            if (Now() is var now && now != was) { wrong++; other[now] = other.GetValueOrDefault(now) + 1; }
+            // a hitch now and then: the aircraft goes on by the clock, and who is in it by the steps there are
+            if (CmdArgs.Has("--hitches") && looks % 40 == 20) Thread.Sleep(700);
+        }, () => Expect(looks > 60 && wrong == 0, F($"the same passengers in every frame of the take-off: {was}; {looks} looks up to {fastest:0} m/s, {wrong} otherwise: {string.Join("; ", other.Select(o => $"{o.Value} x {o.Key}"))}")));
     }
 
     /// <summary>What a frame costs with the cabin's people and without, in turns.</summary>
