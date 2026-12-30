@@ -329,6 +329,9 @@ public static class CapSeams
             for (int i = 0; i < n; i++) held[i] = met[g][i] || pinned[g][i];
             Spread(v, n, held, delta);
             Ease(v, cap.Indices, delta, held);   // the seams just closed stay closed too
+            // then the change itself tilts no edge over PinGrade, the shared surface's vertices giving way too: a driver meets at most
+            // that much more grade and no hump over 5 cm in 5 m, a gap left open being the lesser harm (London: 7.1 %, 13 cm without)
+            EaseChange(v, cap.Indices, delta, pinned[g]);
             changed.Add((cap, delta));
             stats.OverCaps++;
             foreach (float d in delta) if (d != 0) { stats.OverVertices++; stats.OverWorst = Math.Max(stats.OverWorst, MathF.Abs(d)); }
@@ -348,8 +351,10 @@ public static class CapSeams
         [(1, 0, 0), (0, 1, 0), (0, 0, 1), (0.5f, 0.5f, 0), (0, 0.5f, 0.5f), (0.5f, 0, 0.5f), (1 / 3f, 1 / 3f, 1 / 3f)];
 
     /// <summary>The most the overlaps' pass tilts a cap from a vertex it holds on a car street's end (rise over run): the extra
-    /// grade a driver may meet coming in from that street (#3408: 4 %).</summary>
-    public const float PinGrade = 0.04f;
+    /// grade a driver may meet coming in from that street, and the most it changes any cap edge's slope: under #3408's 4 % and 5 cm hump
+    /// in 5 m: an edge limit lets a long thin triangle tilt more inside, and on London's five worst caps 3 % left 4.4 % and 5.9 cm
+    /// where 2 % leaves 4.0 % and 4.8 cm.</summary>
+    public const float PinGrade = 0.02f;
 
     /// <summary>The most rounds of the overlaps' shared surface; it is solved when no gap left is over <see cref="SolvedWithin"/>.</summary>
     public const int SolveRounds = 32;
@@ -456,6 +461,39 @@ public static class CapSeams
                 float excess = MathF.Abs(now) - limit;
                 if (excess <= 1e-4f) continue;
                 bool hi = held?[i] ?? false, hj = held?[j] ?? false;
+                if (hi && hj) continue;
+                float s = MathF.Sign(now) * excess;
+                if (hi) delta[j] += s;
+                else if (hj) delta[i] -= s;
+                else { delta[i] -= s / 2; delta[j] += s / 2; }
+                moved = true;
+            }
+            if (!moved) break;
+        }
+    }
+
+    /// <summary>Relaxes a correction so that it changes no cap edge's slope by more than <see cref="PinGrade"/>; a
+    /// <paramref name="held"/> vertex keeps its correction, the other end of its edge taking all the easing (both held: left).</summary>
+    internal static void EaseChange(float[] v, IReadOnlyList<ushort> ix, float[] delta, bool[] held)
+    {
+        var edges = new HashSet<(int, int)>();
+        for (int t = 0; t + 2 < ix.Count; t += 3)
+        {
+            edges.Add((Math.Min(ix[t], ix[t + 1]), Math.Max(ix[t], ix[t + 1])));
+            edges.Add((Math.Min(ix[t + 1], ix[t + 2]), Math.Max(ix[t + 1], ix[t + 2])));
+            edges.Add((Math.Min(ix[t + 2], ix[t]), Math.Max(ix[t + 2], ix[t])));
+        }
+        var list = edges.ToArray();
+        for (int pass = 0; pass < 256; pass++)
+        {
+            bool moved = false;
+            foreach (var (i, j) in list)
+            {
+                float h = MathF.Sqrt((v[i * 3] - v[j * 3]) * (v[i * 3] - v[j * 3]) + (v[i * 3 + 2] - v[j * 3 + 2]) * (v[i * 3 + 2] - v[j * 3 + 2]));
+                float now = delta[i] - delta[j];
+                float excess = MathF.Abs(now) - PinGrade * h;
+                if (excess <= 1e-4f) continue;
+                bool hi = held[i], hj = held[j];
                 if (hi && hj) continue;
                 float s = MathF.Sign(now) * excess;
                 if (hi) delta[j] += s;
