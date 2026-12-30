@@ -21,7 +21,7 @@ public class TerminalHeadTests(Xunit.Abstractions.ITestOutputHelper output)
 
     [Theory]
     [InlineData("LSGG", 8)]
-    [InlineData("LSZH", 40)]
+    [InlineData("LSZH", 33)]   // (of 42: the dock of the B and D gates has a bridge or two over each stretch, and so no corridor)
     [InlineData("CYXU", 0)]
     public void StairwellsStandWhereBothFloorsHaveTheRoom(string icao, int least)
     {
@@ -32,7 +32,7 @@ public class TerminalHeadTests(Xunit.Abstractions.ITestOutputHelper output)
             int all = plan.Gates.Where(g => g.Contact && plan.Doors[g.Door].Kind == DoorKind.Gate).DistinctBy(g => g.Door).Count();
             if (all == 0) continue;
             (heads, contact) = (heads + its.Count, contact + all);
-            output.WriteLine($"{name}: {its.Count} of {all}; {string.Join("; ", plan.Notes.Where(n => n.StartsWith("no stairwell", StringComparison.Ordinal)))}");
+            output.WriteLine($"{name}: {its.Count} of {all}, {plan.Links.Count(l => l.Kind == LinkKind.Stairs && plan.Zones[l.UpperZone].Kind == ZoneKind.Stairwell && plan.Zones[l.LowerZone].Kind == ZoneKind.BusGate)} down to the buses' hall; {string.Join("; ", plan.Notes.Where(n => n.StartsWith("no stairwell", StringComparison.Ordinal)))}");
         }
         output.WriteLine($"{icao}: {heads} of {contact}");
         Assert.True(heads >= least, $"{heads} of {contact}");
