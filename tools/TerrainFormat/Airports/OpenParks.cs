@@ -70,7 +70,7 @@ public static class OpenParks
         public bool OnRoad(double e, double n, double alongE, double alongN) => ground.OnRoad(e, n, alongE, alongN);
     }
 
-    /// <summary>The leaves an airport's car parks with bays lie in: read again as the first of its terminals comes.</summary>
+    /// <summary>The leaves an airport's open car parks lie in: read again as the first of its terminals comes.</summary>
     public static HashSet<CubeKey> Leaves(AirportSite site, int leafLevel)
     {
         const double Step = 60;
@@ -81,7 +81,8 @@ public static class OpenParks
         {
             if (site.Landside.CarParks.Find(p => p.Id == lot.Park) is not { } park) continue;
             var ring = park.Area.Outer;
-            var (x0, x1, y0, y1) = (ring.Min(q => q.X), ring.Max(q => q.X), ring.Min(q => q.Y), ring.Max(q => q.Y));
+            const double Round = ParkGround.Fade;
+            var (x0, x1, y0, y1) = (ring.Min(q => q.X) - Round, ring.Max(q => q.X) + Round, ring.Min(q => q.Y) - Round, ring.Max(q => q.Y) + Round);
             int nx = Math.Max(1, (int)Math.Ceiling((x1 - x0) / Step)), ny = Math.Max(1, (int)Math.Ceiling((y1 - y0) / Step));
             for (int j = 0; j <= ny; j++)
                 for (int i = 0; i <= nx; i++)
@@ -101,7 +102,10 @@ public sealed class SiteParkLot
     /// <summary>A bay along the row and across it, metres.</summary>
     public double Cell { get; set; }
     public double Depth { get; set; }
+    /// <summary>None where the road build marked its bays already.</summary>
     public List<SiteParkRow> Rows { get; set; } = new();
+    /// <summary>What it lies on (#3363); null in one from before.</summary>
+    public ParkGround? Ground { get; set; }
 }
 
 /// <summary>Bays side by side, alike.</summary>
