@@ -208,7 +208,8 @@ public partial class LiftNetProbe : Core.ChatProbe
         Say("stood still");
         if (!await Heard(other, "stood still", 20)) Expect(false, $"{other} never said it stood still");
         if (_role == "B") Chat!.Send("/lift close");
-        Expect(await Until(() => !RopewayService.IsOpen(line) && RopewayService.RateOf(line) >= 1, 20), "the lift reads closed, and runs on with its riders");
+        // the stop lasts as long as any (LiftDesk.StopFor), closed or not
+        Expect(await Until(() => !RopewayService.IsOpen(line) && RopewayService.RateOf(line) >= 1, LiftDesk.StopFor + LiftDesk.Ahead + LiftRun.Ramp + 10), "the lift reads closed, and runs on with its riders");
     }
 
     /// <summary>The other's copy on its seat, every half second, <paramref name="most"/> times or until the bar goes up before the top.</summary>
@@ -354,11 +355,17 @@ public partial class LiftNetProbe : Core.ChatProbe
         Expect(player.IsOnFloor() && !player.Ragdolled, "on its feet at the top");
         if (line.Closed(true))
         {
-            var (e, n, _, _, _) = line.At(line.Length);
-            var end = player.Origin!.ToWorld(e, n, 0);
-            Expect(player.UnderRoof(end), "the top end is under a roof");
+            var (e, n, _, de, dn) = line.At(line.Length);
+            Vector3 end = player.Origin!.ToWorld(e, n, 0), up = new(de, 0, -dn), right = new(dn, 0, de);
+            // in its corners past the wheel, where the station's own roof does not reach
+            Expect(player.UnderRoof(end + up * 18 + right * 12) && player.UnderRoof(end + up * 18 - right * 12), "the building stands over the top end");
             Expect(!player.UnderRoof(player.GlobalPosition),
                 $"let go outside the closed building at the top ({new Vector2(player.GlobalPosition.X - end.X, player.GlobalPosition.Z - end.Z).Length():F1} m from its end)");
+            // from beyond the rider, back at the building
+            var away = ((player.GlobalPosition - end) with { Y = 0 }).Normalized();
+            var on = player.GlobalPosition + Vector3.Up * 0.9f;
+            eye.LookAtFromPosition(on + away * 9 + away.Cross(Vector3.Up) * 4 + Vector3.Up * 3, on);
+            await Seconds(0.3);
             await Picture("11_outside");
             return;
         }

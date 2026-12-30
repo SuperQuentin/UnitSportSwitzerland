@@ -76,6 +76,24 @@ public class FixtureLiftsTests
     }
 
     [Fact]
+    public async Task Every_building_stands_on_the_ground_there()
+    {
+        var source = FixtureChunkSource.Create("lifts", StartE, StartN)!;
+        int seen = 0;
+        foreach (var id in source.Tiles)
+            foreach (var b in (await source.LoadBuildingsAsync(id))?.Buildings ?? [])
+            {
+                double x = 0, z = 0;
+                for (int k = 0; k < b.Triangles.Length; k += 3) (x, z) = (x + b.Triangles[k], z + b.Triangles[k + 2]);
+                int points = b.Triangles.Length / 3;
+                double e = id.MinE + x / points, n = id.MaxN - z / points;
+                Assert.Equal(source.GroundAt(e, n), b.MinY, 0.5);
+                seen++;
+            }
+        Assert.Equal(All.Sum(k => (k.Hall != null ? 1 : 0) + (k.Walled ? 2 : 0)), seen);
+    }
+
+    [Fact]
     public async Task No_carrier_touches_the_ground_and_no_station_its_neighbour()
     {
         var (source, lines) = await Lines();
