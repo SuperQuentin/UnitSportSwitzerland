@@ -17,3 +17,5 @@ client build the same, nothing is stored or sent. Drawn with the leaf's roads (`
 - **Not mended here**: a trench cut into the road's own surface. The bore's end and the ground are the leaf's data, so that takes a road build; the check lists them.
 - **Check**: `--mouthcheck [--leaves dir] [--mouthat lat,lon,metres]` (`MouthCheck`): metres open before and after, places cut into the road, planning time.
 - **Known**: a mouth whose approach lies on the neighbour leaf gets no face; an edge on one leaf over a trench on another is not seen.
+- **Driven into**: `--collidecheck --world flat --targets Street/Underpass` runs a car and a walker at the railing (`MouthWorks.Example`, in the model viewer
+  too). What is still cut into roads is #3508's list.

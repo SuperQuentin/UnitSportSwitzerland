@@ -92,7 +92,7 @@ public static class MouthCheck
         GD.Print("[mouthcheck] the longest guarded:");
         foreach (var r in rows.OrderByDescending(r => r.Drops - r.Left).ThenBy(r => r.Place).Take(20)) GD.Print(Text(r));
         GD.Print("[mouthcheck] left open or cut into the road:");
-        foreach (var r in rows.Where(r => r.Left > 0 || r.Cut > 0).OrderByDescending(r => r.Left).ThenByDescending(r => r.Cut).ThenBy(r => r.Place).Take(200)) GD.Print(Text(r));
+        foreach (var r in rows.Where(r => r.Left > 0 || r.Cut > 0).OrderByDescending(r => r.Left).ThenByDescending(r => r.Cut).ThenBy(r => r.Place)) GD.Print(Text(r));
         bool ok = failed == 0 && worst < 3;
         GD.Print($"RESULT mouthcheck {(ok ? "PASS" : "FAIL")}: the longest open run {worst} m");
         return ok ? 0 : 1;

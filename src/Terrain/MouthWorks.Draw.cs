@@ -44,16 +44,58 @@ public sealed partial class MouthWorks
     }
 
     /// <summary>What stops a body, a face each way round left to the caller: the railings, the walls, and the faces with their tops.</summary>
-    public List<Vector3> Collision(ChunkGrid grid)
+    /// <param name="grid">The leaf's ground, which the faces meet; null leaves them out.</param>
+    public List<Vector3> Collision(ChunkGrid? grid)
     {
         var faces = new List<Vector3>();
         foreach (var r in Rails) RailingBuilder.AppendRailCollision(r, faces);
         Solid((a, b, c, d, _) => faces.AddRange([a, b, c, a, c, d]));
+        if (grid == null) return faces;
         var v = new List<Vector3>();
         var ix = new List<int>();
         foreach (var (p, top) in Faces) TerrainMeshBuilder.AppendPortalFace(p, grid, top, v, new List<Color>(), ix);
         foreach (int i in ix) faces.Add(v[i]);
         return faces;
+    }
+
+    /// <summary>
+    /// A street's edge over an underpass's trench by itself, for the collision matrix and the model viewer: the railing on its wall, planned as
+    /// on a leaf, the middle of the street's edge at the origin and the trench on +Z.
+    /// </summary>
+    public static MouthWorks Example(out Vector3 edge)
+    {
+        const float Street = 400f, Floor = 397f;
+        var tile = new RoadTile
+        {
+            Id = new TileId(2500, 1118),
+            Segments =
+            [
+                new RoadSegment { Class = RoadClass.Road, Width = 6f, Points = [460f, Street, 500f, 540f, Street, 500f] },
+                new RoadSegment { Class = RoadClass.Path, Width = 2f, Points = [500f, Floor, 530f, 500f, Floor, 502.5f] },
+                new RoadSegment { Class = RoadClass.Path, Width = 2f, Flags = RoadFlags.Tunnel, Points = [500f, Floor, 502.5f, 500f, Floor, 490f] },
+            ],
+        };
+        edge = new Vector3(500f, Street, 503f);
+        return Plan(tile, [new(new(500, Floor, 503.5f), new(500, Floor, 502.5f), 1.5f, 2.5f)],
+            (x, z) => z > 503.2f && Math.Abs(x - 500) < 3 ? Floor : Street, (_, _) => Street);
+    }
+
+    [Core.Showcase("Terrain", "Underpass mouth")]
+    private static IEnumerable<(string, Func<Node3D>)> Showcase() => [("Railing and wall over the trench", ExampleNode)];
+
+    /// <summary><see cref="Example"/> as a leaf draws it.</summary>
+    public static MeshInstance3D ExampleNode()
+    {
+        var works = Example(out var edge);
+        var (v, c, ix) = (new List<Vector3>(), new List<Color>(), new List<int>());
+        works.Append(null, v, c, new List<Vector2>(), new List<Vector2>(), ix);
+        var material = Styles.StyleKit.Material(Styles.MaterialRole.Prop);
+        material.SetShaderParameter("flicker", 0f);
+        Core.FogUniforms.Apply(material);
+        return new MeshInstance3D
+        {
+            Name = "Mesh", Mesh = ChunkNode.ToPropMesh(new PierMeshBuilder.MeshData(v.ConvertAll(p => p - edge).ToArray(), c.ToArray(), ix.ToArray()), material),
+        };
     }
 
     private void Solid(Action<Vector3, Vector3, Vector3, Vector3, bool> quad)
