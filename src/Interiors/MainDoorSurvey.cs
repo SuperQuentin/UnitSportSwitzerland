@@ -83,7 +83,7 @@ internal static class MainDoorSurvey
             }
             var (mesh0, mesh1) = (Mesh(before, false), Mesh(after, true));
             var street = stand.Roads is { } net ? new RoadSurfaces(net, islands: false) : null;
-            Vector2 Plan(Vector2 p) { var (pe, pn, _) = GlobalPos.OfTile(tile.Id, p.X, 0, p.Y).Lv95; return new((float)(pe - ids[0].MinE), (float)(pn - ids[0].MinN)); }
+            Vector2 Plan(Vector2 p) { var (pe, pn, _) = GlobalPos.OfTile(tile.Id, p.X, 0, p.Y).Lv95; var (px, pz) = ids[0].Local(pe, pn); return new((float)px, (float)pz); }
             Fences(was, before);
             Fences(now, after);
             void Fences(Count to, Footprint?[] prints)
