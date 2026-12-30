@@ -322,7 +322,8 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 foreach (var (_, w) in _works)
                     foreach (var p in w.Pieces)
                     {
-                        double x = p.Map.E - e, y = p.Map.N - n, d = Math.Sqrt(x * x + y * y);
+                        var (pe, pn) = p.Map;
+                        double d = GlobalPos.HorizontalDistance(pe, pn, e, n);
                         p.Away = Math.Min(p.Away, d);
                         if (p.Index < 2 && !w.Line.Goods && d < least) (nearest, least) = (p, d);
                     }
@@ -361,7 +362,11 @@ public partial class LiftWorks : Node3D, IOriginContainer
 
     private static Works Plan(RopewayLine line, int read)
     {
-        Piece At(int index, float s) => new() { Index = index, S = s, Map = line.At(s) is var p ? (p.E, p.N) : default };
+        Piece At(int index, float s)
+        {
+            var (e, n, _, _, _) = line.At(s);
+            return new() { Index = index, S = s, Map = (e, n) };
+        }
         var pieces = new List<Piece> { At(0, 0), At(1, line.Length) };
         var supports = line.Supports;
         for (int i = 2; i < supports.Count - 2; i++) pieces.Add(At(i, supports[i].S));
