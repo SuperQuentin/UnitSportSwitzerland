@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Godot;
 using UnitSport.Terrain.Format;
 
@@ -33,11 +34,19 @@ public sealed class RoofPlanes
     private float[] _area = [];
     private int[] _tri = [];
     private Face[] _own = [];
+    // the faces by which way they point: cells of the normal's x and z, a little wider than SameWay's chord (0.052), so a
+    // triangle's face is in its own cell or one beside it; the first face of each, and each face's next in its cell
+    private const float WayCell = 0.06f;
+    private const int Ways = 37;
+    private readonly int[] _first = new int[Ways * Ways];
+    private readonly List<int> _next = new();
 
     /// <summary>Reads the solid's shell: triangles of roof slope, and those above <paramref name="spireFrom"/> however steep.</summary>
     public void Read(Building b, float spireFrom = float.MaxValue)
     {
         _faces.Clear();
+        _next.Clear();
+        Array.Fill(_first, -1);
         if (_of.Length < b.ShellCount)
         {
             int room = Math.Max(b.ShellCount, 2 * _of.Length);
@@ -61,13 +70,28 @@ public sealed class RoofPlanes
         {
             int t = _tri[k], f = -1;
             ref readonly var own = ref _own[t];
+            int wx = 1 + (int)((own.Normal.X + 1f) / WayCell), wz = 1 + (int)((own.Normal.Z + 1f) / WayCell);
             if (!Off)
             {
                 var (a, c, d) = b.Tri(t);
-                for (int i = 0; i < _faces.Count && f < 0; i++)
-                    if (own.Normal.Dot(_faces[i].Normal) >= SameWay && Near(_faces[i], a) && Near(_faces[i], c) && Near(_faces[i], d)) f = i;
+                var faces = CollectionsMarshal.AsSpan(_faces);
+                // the biggest face of those it lies in: the lowest index
+                for (int x = wx - 1; x <= wx + 1; x++)
+                for (int z = wz - 1; z <= wz + 1; z++)
+                    for (int i = _first[x * Ways + z]; i >= 0; i = _next[i])
+                    {
+                        if (f >= 0 && i > f) continue;
+                        ref readonly var face = ref faces[i];
+                        if (own.Normal.Dot(face.Normal) >= SameWay && Near(face, a) && Near(face, c) && Near(face, d)) f = i;
+                    }
             }
-            if (f < 0) { f = _faces.Count; _faces.Add(own); }
+            if (f < 0)
+            {
+                f = _faces.Count;
+                _faces.Add(own);
+                _next.Add(_first[wx * Ways + wz]);
+                _first[wx * Ways + wz] = f;
+            }
             _of[t] = f;
         }
     }
