@@ -32,7 +32,10 @@ The basics are in [[airport-landside]] ("Road signs"). This is what Zurich taugh
   The ground of every cell is read from the leaf it lies in (`LandsideReader.ReadGround`), not from the road's: a bank across a leaf's edge was unknown,
   unknown ground hides nothing, and Zurich's first motorway board stood behind a ramp's railing while the test passed. It now also fails on unknown ground
   at the foot of a sign beside a large road. Streets, minor roads and lanes are not checked for a clear view (no ground is read beside them).
-  Trees, buildings and vehicles are not looked at. Everybody who plans a world's signs needs the same `AirportRoadSigns.HeightsOf`, or they plan others.
+- **Trees** (#3543) hide a board too (`AccessTree`, read from the leaf by `EarthLeaves.WoodsOf`, those beside large roads): a trunk, a fir's cone, a round
+  crown, a little wider than any style draws them. `View` has three steps: a clear place first, then one with only a tree before it, any free one last.
+  So a wood along a road never brings back a board behind a railing. The kerb's own street trees (`StreetTreeLayout`, planned as a street is drawn),
+  buildings and vehicles are not looked at. Everybody who plans a world's signs needs the same `AirportRoadSigns.WoodsOf`, or they plan others.
 
 ## Looking at it without the game
 
@@ -40,5 +43,5 @@ The basics are in [[airport-landside]] ("Road signs"). This is what Zurich taugh
 - `AirportRealSignsTests` runs it over Zurich, Geneva and London with their regions' roads (`fixtures/airports/airport_roads_ICAO.json.gz`: the roads
   near the ways in, the kerbs and the car parks, points thinned to 15 cm, coordinates in decimetres as steps). It names the way in and the place where the
   signs lose a driver. A region built again may need the files made again: `LandsideReader.ReadRoads` over the region, thinned.
-- What is not a road in those files (lanes, ground, railings and walls) comes from `--landsideplans REGION --landsidefixture tests/UnitSportSwitzerland.Tests/fixtures/airports`;
+- What is not a road in those files (lanes, ground, railings, walls and trees) comes from `--landsideplans REGION --landsidefixture tests/UnitSportSwitzerland.Tests/fixtures/airports`;
   it writes nothing where the region's roads are not the file's. `AirportSignRowsTests` reads them.

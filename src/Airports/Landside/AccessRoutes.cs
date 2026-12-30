@@ -193,12 +193,20 @@ public sealed class AccessRoutes
     /// </summary>
     private void Spread(IReadOnlyList<SitePoint> keepClear)
     {
-        (_room, _close, _swing, _seen) = (Apart, Close, false, true);
+        (_room, _close, _swing, _seen) = (Apart, Close, false, View.Clear);
         var arrive = Enumerable.Range(0, Routes.Count).Where(r => DriveBySigns(r) == 0).ToList();
         var tried = new HashSet<(SitePoint, SitePoint)>();
         while (TooClose().Where(p => tried.Add((p.First.At, p.Next.At))).Take(1).ToList() is [var (a, b)])
-            Ease(() => Join(a.At, b.At), () => Join(b.At, a.At), () => Move(b.At), () => Move(a.At));
-        foreach (var s in Signs.Where(s => s.Over == 0 && !Seen(s)).ToList()) Ease(() => Move(s.At));
+        {
+            _seen = View.Clear;
+            Ease(() => Join(a.At, b.At), () => Join(b.At, a.At), () => Move(b.At), () => Move(a.At), () => { _seen = View.Trees; return Move(b.At); }, () => Move(a.At));
+        }
+        // to where nothing hides it, else to where only a tree does
+        foreach (var least in new[] { View.Clear, View.Trees })
+        {
+            _seen = least;
+            foreach (var s in Signs.Where(s => s.Over == 0 && Seen(s) < least).ToList()) Ease(() => Move(s.At));
+        }
 
         void Ease(params Func<bool>[] ways)
         {
@@ -913,8 +921,8 @@ public sealed class AccessRoutes
     private readonly IReadOnlyList<AccessJunction> _junctions;
     private readonly int _letters;
     private readonly AccessSight _sight;
-    /// <summary>Whether a place is taken only where nothing hides the board from who comes; the second time round any that is free.</summary>
-    private bool _seen;
+    /// <summary>What the view of a board has to be for a place to be taken: clear first, then with trees before it, at last any.</summary>
+    private View _seen;
     /// <summary>The same for the signs being put, and which junctions are one to them (<see cref="Close"/>).</summary>
     private double _room = Apart, _close = Close;
     /// <summary>Whether a board goes on any post before its junction, not only on one along the last road.</summary>
@@ -930,9 +938,8 @@ public sealed class AccessRoutes
     private RouteSign? Place(List<Edge> way, int at, double before, Edge on, bool leaves, IReadOnlyList<SitePoint> keepClear, double span = 0)
     {
         _why.Clear();
-        _seen = true;
-        if (Placed(way, at, before, on, leaves, keepClear, span) is { } open) return open;
-        _seen = false;
+        for (_seen = View.Clear; _seen > View.Hidden; _seen--)
+            if (Placed(way, at, before, on, leaves, keepClear, span) is { } open) return open;
         return Placed(way, at, before, on, leaves, keepClear, span);
     }
 
@@ -1083,16 +1090,19 @@ public sealed class AccessRoutes
         if (Signs.Any(o => o.At.DistanceTo(foot) < _room) || keepClear.Any(k => k.DistanceTo(foot) < (Fast(road.Class) ? 45 : _room * 0.75))) { _why.Add("another sign or post"); return null; }
         // never on another road beside it
         if (_out.SelectMany(o => o).Any(o => o.May(foot, 30) && o.Road != road && o.Road.Layer == road.Layer && SiteGeometry.NearestOnLine(o.Line, foot).Distance < o.Road.Width / 2 + 0.6)) { _why.Add("another road"); return null; }
-        if (_seen && !Seen(e, s, foot, across, wide)) { _why.Add("a railing, a wall or a bank before it"); return null; }
+        if (_seen > View.Hidden && Seen(e, s, foot, across, wide) is var view && view < _seen) { _why.Add(view == View.Trees ? "a tree before it" : "a railing, a wall or a bank before it"); return null; }
         return foot;
     }
 
     /// <summary>A board's face is free to a driver from this far, metres, or from as far as signs along that road stand apart.</summary>
     private const double SeenFrom = 60;
 
-    /// <summary>Whether a sign's whole face is free of railings, walls and banks to who drives up to it (#3386).</summary>
-    public bool Seen(RouteSign sign) => _out.SelectMany(o => o).FirstOrDefault(e => Passed(e, sign)) is not { } e
-        || Seen(e, KerbPlan.Project(e.Line, sign.OnRoad, out _), sign.At, SitePoint.Dir(sign.Drives + 90), RoadBoard.Width(sign.On, Letters(sign.On)));
+    /// <summary>What is before a board: a railing, a wall or a bank; a tree only; nothing.</summary>
+    public enum View { Hidden, Trees, Clear }
+
+    /// <summary>Whether a sign's whole face is free of railings, walls and banks (#3386) and of trees (#3543) to who drives up to it.</summary>
+    public View Seen(RouteSign sign) => _out.SelectMany(o => o).FirstOrDefault(e => Passed(e, sign)) is not { } e ? View.Clear
+        : Seen(e, KerbPlan.Project(e.Line, sign.OnRoad, out _), sign.At, SitePoint.Dir(sign.Drives + 90), RoadBoard.Width(sign.On, Letters(sign.On)));
 
     /// <summary>How far below its road a sign's foot stands, on a bank or behind a wall, where that is known; its posts reach no higher than so much more.</summary>
     private double Lift(SitePoint foot, SitePoint onRoad)
@@ -1116,10 +1126,11 @@ public sealed class AccessRoutes
     public SitePoint? Before(RouteSign sign, double back) => _out.SelectMany(o => o).FirstOrDefault(e => Passed(e, sign)) is { } e
         && Behind(e, KerbPlan.Project(e.Line, sign.OnRoad, out _), back) is var (on, at) ? AccessWalks.Along(on.Line, at).At : null;
 
-    private bool Seen(Edge e, double s, SitePoint foot, SitePoint across, double wide)
+    private View Seen(Edge e, double s, SitePoint foot, SitePoint across, double wide)
     {
         double ground = _sight.Ground(foot);
-        if (double.IsNaN(ground)) return true;
+        if (double.IsNaN(ground)) return View.Clear;
+        var view = View.Clear;
         double low = ground + Lift(foot, AccessWalks.Along(e.Line, s).At) + RoadBoard.Low(e.Road.Class), high = low + RoadBoard.Height(e.Road.Class), from = Math.Min(SeenFrom, InARow(e.Road.Class));
         var near = _sight.Screens.Where(w => SiteGeometry.Project(foot, w.A, w.B).At.DistanceTo(foot) < from + 10).ToList();
         for (int k = 1; k <= 4; k++)
@@ -1130,11 +1141,16 @@ public sealed class AccessRoutes
             var eye = AccessWalks.Along(on.Line, at).At;
             double up = _sight.Ground(eye) + AccessSight.Eye;
             if (double.IsNaN(up)) continue;
+            var trees = view == View.Clear ? _sight.TreesBetween(eye, foot) : [];
             foreach (double x in new[] { -0.45, 0, 0.45 })
                 foreach (double z in new[] { low + 0.1, high - 0.1 })
-                    if (!_sight.Free(eye, up, foot + across * (wide * x), z, near)) return false;
+                {
+                    var face = foot + across * (wide * x);
+                    if (!_sight.Free(eye, up, face, z, near)) return View.Hidden;
+                    if (view == View.Clear && !AccessSight.Past(eye, up, face, z, trees)) view = View.Trees;
+                }
         }
-        return true;
+        return view;
     }
 
     /// <summary>Where the last driver of <see cref="DriveBySigns"/> gave up.</summary>

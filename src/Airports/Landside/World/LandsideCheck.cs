@@ -77,7 +77,7 @@ public static class LandsideCheck
             // (terminals that lead to one station: their posts there are one)
             var posts = SharedPosts.Of(walks);
             say($"[landsideplans]        {posts.Count} posts in all, {walks.Sum(w => w.Posts.Count) - posts.Count} of the terminals' own became another's, up to {posts.Max(p => p.Fingers.Count)} fingers on one");
-            var signs = AirportRoadSigns.Plan(site, leaves.RoadsOf, s => say($"[landsideplans] {s}"), leaves.HeightsOf);
+            var signs = AirportRoadSigns.Plan(site, leaves.RoadsOf, s => say($"[landsideplans] {s}"), leaves.WoodsOf);
             ok &= signs == null || Enumerable.Range(0, signs.Routes.Count).All(i => signs.DriveBySigns(i) == 0);
             for (int g = 1; g < (signs?.Goals.Count ?? 0); g++)
             {

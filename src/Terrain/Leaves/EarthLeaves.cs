@@ -284,6 +284,17 @@ public sealed class EarthLeaves : ILeafSource
     }
 
     /// <summary>
+    /// A leaf's heights as <see cref="HeightsOf"/> gives them, and its trees (#3543), without decoding or keeping its other sections where
+    /// the region holds it; a fill leaf's trees only once it is made.
+    /// </summary>
+    public (CubeTile? Heights, IReadOnlyList<TreeInstance>? Trees) WoodsOf(CubeKey key)
+    {
+        if (!Real.Has(key)) return (HeightsOf(key), Cached(key)?.Trees);
+        var own = Real.Sections(key, LeafKind.Heights, LeafKind.Trees);
+        return (Filled(key) ? HeightsOf(key) : own?.Heights, own?.Trees);
+    }
+
+    /// <summary>
     /// A leaf's still water for the globe's far ground (#1678): the region's own on a real leaf, a fill leaf's when it is
     /// made, else the pyramid's lakes over it (made with its far heights, <see cref="HeightsOf"/>); null when dry.
     /// </summary>

@@ -80,7 +80,7 @@ public static class LandsideReader
 
     /// <summary>The roads of the leaves within some metres of a point, for the road signs: with their junctions, and where signs and poles stand.</summary>
     /// <param name="roadsOf">A leaf's roads alone (<see cref="EarthLeaves.RoadsOf"/>): with all else a leaf holds, London's took minutes.</param>
-    public static AccessNetwork ReadRoads(AirportSite site, SitePoint round, double radius, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, Func<CubeKey, CubeTile?>? heightsOf = null)
+    public static AccessNetwork ReadRoads(AirportSite site, SitePoint round, double radius, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, Func<CubeKey, (CubeTile? Heights, IReadOnlyList<TreeInstance>? Trees)>? woodsOf = null)
     {
         var net = new AccessNetwork([], [], [], []);
         var roads = net.Roads;
@@ -92,7 +92,7 @@ public static class LandsideReader
                 var g = site.ToGeo(round + new SitePoint(i * Step, j * Step));
                 ReadLeaf(site, LeafFrames.LeafAt(g.Lat, g.Lon), roadsOf, read, net);
             }
-        ReadGround(site, net, heightsOf);
+        ReadGround(site, net, woodsOf);
         return net;
     }
 
@@ -100,7 +100,7 @@ public static class LandsideReader
     /// The leaves the large roads run on into, out to some metres from a point: a motorway is found by the road that leads to it. All
     /// leaves out there would be hundreds.
     /// </summary>
-    public static AccessNetwork Follow(AirportSite site, SitePoint round, double radius, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, IReadOnlyList<AccessRoad> known, Func<CubeKey, CubeTile?>? heightsOf = null)
+    public static AccessNetwork Follow(AirportSite site, SitePoint round, double radius, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, IReadOnlyList<AccessRoad> known, Func<CubeKey, (CubeTile? Heights, IReadOnlyList<TreeInstance>? Trees)>? woodsOf = null)
     {
         var net = new AccessNetwork([], [], [], []);
         var roads = net.Roads;
@@ -114,7 +114,7 @@ public static class LandsideReader
             for (int i = had; i < roads.Count; i++)
                 if (AccessRoutes.Large(roads[i].Class)) foreach (var p in Past(roads[i])) ends.Enqueue(p);
         }
-        ReadGround(site, net, heightsOf);
+        ReadGround(site, net, woodsOf);
         return net;
 
         // a little past either end
@@ -122,18 +122,25 @@ public static class LandsideReader
     }
 
     /// <summary>
-    /// The ground beside the large roads, each cell from the leaf it lies in, which is often not the road's (#3386). Read here, with the
+    /// The ground and the trees beside the large roads, each cell from the leaf it lies in, which is often not the road's (#3386). Read here, with the
     /// roads: whoever plans on a thread of the terminals' own must never wait for a leaf.
     /// </summary>
-    private static void ReadGround(AirportSite site, AccessNetwork net, Func<CubeKey, CubeTile?>? heightsOf)
+    private static void ReadGround(AirportSite site, AccessNetwork net, Func<CubeKey, (CubeTile? Heights, IReadOnlyList<TreeInstance>? Trees)>? woodsOf)
     {
-        if (heightsOf == null) return;
+        if (woodsOf == null) return;
         var plane = site.Frame();
         var cells = net.Roads.Where(AccessSight.Matters).SelectMany(AccessSight.Along).ToHashSet();
         foreach (var part in cells.GroupBy(c => { var g = site.ToGeo(new SitePoint(c.X * AccessSight.Cell, c.Y * AccessSight.Cell)); return LeafFrames.LeafAt(g.Lat, g.Lon); }))
         {
-            if (heightsOf(part.Key) is not { } t) continue;
+            var (heights, trees) = woodsOf(part.Key);
             var anchor = part.Key.Anchor;
+            foreach (var tree in trees ?? [])
+            {
+                var (e, foot, south) = plane.ToLocal(anchor.ToEcef(tree.X, tree.Y, tree.Z));
+                var at = new SitePoint(Math.Round(e, 1), Math.Round(-south, 1));
+                if (cells.Contains(((int)Math.Round(at.X / AccessSight.Cell), (int)Math.Round(at.Y / AccessSight.Cell)))) net.Sight.Add(new(at, Math.Round(foot, 1), Math.Round(tree.Height, 1), tree.Kind));
+            }
+            if (heights is not { } t) continue;
             var leaf = new LeafSurface(CubeGeometry.Vertices(t.Key, t.Bits, t.Heights), t.Side);
             foreach (var c in part)
             {

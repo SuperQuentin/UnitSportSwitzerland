@@ -75,8 +75,48 @@ public class AirportSignRowsTests
         List<AccessRoad> large = [.. near.Roads.Concat(far.Roads).Where(AccessSight.Matters)];
         var unknown = routes.Signs.Where(s => s.Over == 0 && large.Any(r => r.Class == s.On && SiteGeometry.NearestOnLine(r.Line, s.OnRoad).Distance < 0.5) && double.IsNaN(ground.Ground(s.At))).ToList();
         Assert.True(unknown.Count == 0, $"{icao}: no ground read under {string.Join("\n", unknown.Select(Name))}");
-        var hidden = routes.Signs.Where(s => s.Over == 0 && !routes.Seen(s)).ToList();
+        var hidden = routes.Signs.Where(s => s.Over == 0 && routes.Seen(s) == AccessRoutes.View.Hidden).ToList();
         Assert.True(hidden.Count == 0, $"{icao}: {hidden.Count} of {routes.Signs.Count(s => s.Over == 0)}\n{string.Join("\n", hidden.Select(Name))}");
+    }
+
+    [Theory]
+    [InlineData("LSZH")]
+    [InlineData("LSGG")]
+    [InlineData("CYXU")]
+    public void No_tree_hides_a_sign(string icao)
+    {
+        var (near, far) = AirportRealSignsTests.Roads(icao);
+        Assert.NotEmpty(near.Sight.And(far.Sight).Trees);
+        var routes = AirportRealSignsTests.Planned(icao, true, []);
+        var posts = routes.Signs.Where(s => s.Over == 0).ToList();
+        var hidden = posts.Where(s => routes.Seen(s) != AccessRoutes.View.Clear).ToList();
+        Assert.True(hidden.Count == 0, $"{icao}: {hidden.Count} of {posts.Count}\n{string.Join("\n", hidden.Select(Name))}");
+    }
+
+    [Fact]
+    public void A_trunk_and_a_crown_hide_what_stands_behind_them()
+    {
+        var (eye, board) = (new SitePoint(0, 0), new SitePoint(0, 40));
+        bool Past(SitePoint at, double foot, double height, byte kind) => AccessSight.Past(eye, 1.2, board, 3, [new(at, foot, height, kind)]);
+        // a fir's lowest branches at 3.3 m of 15, 3.9 m wide: over the line, and in it where the fir stands lower or is small
+        Assert.True(Past(new(3, 20), 0, 15, 0));
+        Assert.False(Past(new(3, 20), -3, 15, 0));
+        Assert.False(Past(new(1, 20), 0, 6, 0));
+        // its trunk
+        Assert.False(Past(new(0.2, 20), 0, 15, 0));
+        Assert.True(Past(new(1, 20), 0, 15, 0));
+        // a broad crown under which one looks, and a shrub
+        Assert.True(Past(new(3, 20), 0, 15, 3));
+        Assert.False(Past(new(3, 20), -7, 15, 3));
+        Assert.False(Past(new(0.5, 20), 0, 3, 1));
+        // behind the board, or behind the driver
+        Assert.True(Past(new(0, 46), 0, 15, 0));
+        Assert.True(Past(new(0, -6), 0, 15, 0));
+        var sight = new AccessSight([], []);
+        sight.Add(new(new(3, 20), 0, 15, 0));
+        sight.Add(new(new(300, 20), 0, 15, 0));
+        Assert.Single(sight.TreesBetween(eye, board));
+        Assert.Equal(2, new AccessSight([], []).And(sight).Trees.Values.Sum(l => l.Count));
     }
 
     [Fact]
