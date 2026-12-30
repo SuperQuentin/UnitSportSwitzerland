@@ -582,6 +582,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         {
             var lifts = World.Ropeways.RopewayService.Create(this, () => TileFiles, Ground!);
             AddChild(new World.Ropeways.RopewayLayer(lifts, Ground!));
+            AddChild(new World.Ropeways.LiftCabins(lifts, Ground!, draw: true));
             // their pass gates, boards and sounds (#3383)
             AddChild(new World.Ropeways.LiftBoards(lifts, Ground!));
             if (Systems.On(Systems.Audio)) AddChild(new World.Ropeways.LiftSounds(lifts, Ground!));

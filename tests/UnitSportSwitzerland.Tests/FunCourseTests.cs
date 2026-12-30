@@ -66,6 +66,22 @@ public class FunCourseTests
     }
 
     [Fact]
+    public void The_gondolas_cabins_pass_level_with_flat_ground_at_both_ends()
+    {
+        var cable = Assert.Single(Course.Roads, r => r.Class == RoadClass.Cableway).Points;
+        Assert.True(cable[^1].Z - cable[0].Z > 90);
+        foreach (var (x, y) in new[] { FunCourse.GondolaFoot, FunCourse.GondolaTop })
+        {
+            double level = FunCourse.Ground(x, y);
+            // the platform on either side of the end, and the way round the bull wheel
+            for (int dx = -12; dx <= 12; dx += 2)
+                for (int dy = -8; dy <= 8; dy += 2) Assert.Equal(level, FunCourse.Ground(x + dx, y + dy), 2);
+        }
+        Assert.Equal(FunCourse.GondolaHang, cable[0].Z - FunCourse.Ground(cable[0].X, cable[0].Y), 3);
+        Assert.Equal(FunCourse.GondolaHang, cable[^1].Z - FunCourse.Ground(cable[^1].X, cable[^1].Y), 3);
+    }
+
+    [Fact]
     public void The_rings_fly_above_the_ground_in_reach_of_each_other()
     {
         var rings = FunCourse.Rings;

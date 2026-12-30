@@ -191,7 +191,13 @@ traffic reading the paint.
   - the lane block eases sideways 1:50 so the lanes that go on meet the narrower piece's at the node;
   - spread back (on) over up to 12 pieces in a row with the same lanes;
   - Randlinien along the lanes' edges, the closing lane's Leitlinie ending where its taper starts;
-  - the narrower piece is left alone.
+  - the narrower piece is left alone;
+  - the paved margins (left of the lanes, right of them) ease to the narrower piece's own, the left over the lane block's
+    ease and the right over the taper, so the edge meets it edge for edge (#3505). A closing lane narrows into the
+    shoulder there. Every ramp is 8.5 m wide whatever its lanes (#3509), so a 1-lane piece's right margin is 4.25 m
+    against a 2-lane piece's 0.5 m. Before #3505 the edge stepped a whole lane at 5 London ramp nodes (the 401 at
+    42.93543,-81.18321 among them). Where the narrower piece is narrower by its lanes (TLM motorways), the margins are
+    equal and nothing changes.
   At Perly: the A1 branch's bridge 2 -> 1, a ramp 1 -> 2 -> 1.
 - **Traffic** follows the lanes: `Traffic.TransitionLanes` (`OwnLane`, `StepToward`, `ClosesIn`). A car in a lane that
   closes ahead, or that is not one its branch needs, moves one lane over through a gap (`LaneClear`) within

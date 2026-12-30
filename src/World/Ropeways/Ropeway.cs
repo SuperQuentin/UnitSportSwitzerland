@@ -84,7 +84,20 @@ public sealed class RopewayLine
     /// <summary>How far from the end, on either side, it goes that slowly, m.</summary>
     public float Platform => Kind == RopewayKind.Gondola ? RopewayCable.GondolaPlatform : RopewayCable.ChairPlatform;
     /// <summary>What one carrier takes up on the station's rail with its gap, m.</summary>
-    public float CarrierRoom => Kind == RopewayKind.Gondola ? 2.1f + 0.08f * Seats : 2.6f;
+    public float CarrierRoom => Kind == RopewayKind.Gondola ? CabinRoom(Side / 2) : 2.6f;
+    /// <summary>A gondola cabin's half width and half length, m: a bench at either end, longer for more people. (Here and not in the cabin's shape: the map's tools compile this file.)</summary>
+    public const float GondolaHalfWidth = 0.95f;
+    public float GondolaHalfLength => Math.Clamp(0.55f + 0.05f * Seats, 0.75f, 1.3f);
+
+    /// <summary>
+    /// How far behind one another two gondola cabins follow without touching, along a rail that turns with this radius, m: on
+    /// the turn their inner corners come together first. With the racks on their ends and a gap.
+    /// </summary>
+    private float CabinRoom(float radius)
+    {
+        float half = GondolaHalfLength + 0.25f;
+        return MathF.Max(2 * half, 2 * radius * MathF.Atan(half / MathF.Max(0.1f, radius - GondolaHalfWidth)));
+    }
 
     /// <summary>One carrier's round trip (#3383), worked out once for the line as it is.</summary>
     public LiftProfile Profile => _profile ??= new LiftProfile(this);
@@ -345,6 +358,19 @@ public sealed class RopewayLine
         float len = (float)GlobalPos.HorizontalDistance(E[i], N[i], E[i - 1], N[i - 1]);
         return (E[i - 1] + de * t, N[i - 1] + dn * t, Height(s),
             len < 1e-4f ? 0f : (float)(de / len), len < 1e-4f ? 1f : (float)(dn / len));
+    }
+
+    /// <summary>Whether the line, or its return side, comes this near an LV95 place, m, flat (at most 25 m farther also counts).</summary>
+    public bool PassesWithin(double e, double n, double reach)
+    {
+        const float step = 50;
+        reach += Side + step / 2;
+        for (float s = 0; s < Length + step; s += step)
+        {
+            var (le, ln, _, _, _) = At(s);
+            if (GlobalPos.HorizontalDistance(le, ln, e, n) < reach) return true;
+        }
+        return false;
     }
 
     /// <summary>How far from each end the cable runs level: past the platform, where the carriers keep their height, m.</summary>

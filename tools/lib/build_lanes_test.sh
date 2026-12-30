@@ -4,7 +4,7 @@
 # Usage: bash tools/lib/build_lanes_test.sh   -> prints RESULT: ok / RESULT: FAILED
 cd "$(dirname "$0")/../.." || exit 1
 T=$(mktemp -d) || exit 1
-export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
+export GUARD_HOLDS_EACH=1 GUARD_USED_S=0 GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
 export GUARD_GROW_S=0 GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 BUILD_NEED_MB=1 BUILD_SMALL_MIN_GB=0 BUILD_SMALL_MB=1 BUILD_SMALL_FLOOR_MB=1
 export GAMING_GUARD_DIR=/nonexistent NUMBER_OF_PROCESSORS=16
 unset DOTNET_PROCESSOR_COUNT DOTNET_TieredPGO RunAnalyzers EnableNETAnalyzers BUILD_CORES GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR BUILD_LANE UseSharedCompilation MSBUILDDISABLENODEREUSE

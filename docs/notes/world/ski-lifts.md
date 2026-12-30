@@ -54,10 +54,25 @@
   - **Gotcha 2, culling**: a MultiMesh's culling box is stale once its instances move, so each line
     gets a `CustomAabb` round itself, redone on a shift. Without both the carriers were drawn
     kilometres away, or culled.
-- **Riding** (`FootPlayer.Lift.cs`), on foot, skis or a snowboard. A cabin is boarded with interact within 8 m of its bottom
-  station (`RopewayMotion.Next`), the body waiting on the station spot. Chairs and drag lifts pick one up (next section).
-  From then on `Carrier` follows the carrier on the clock: on the chair, on the cabin's floor (hidden inside), or pulled
-  along the snow.
+- **Walk-in cabins** (`LiftCabins`, #2341): a gondola or cable car is never boarded with a key. Within 70 m of the camera (on the
+  server, of a player) its carriers are `CabinHost`s, decks as a bus is (`IDeckHost`, key `t:lift_<line id>_<carrier>`): one walks
+  in through the open doors, stands or moves about, and walks out at either end, up or down.
+  - Every peer has the cabin where the clock puts it, and a rider replicates in its frame (`DeckOn`): nothing else is sent.
+  - `CabinShape` is the one description of the room, the door and the bench: the drawn cabin (`CabinModel`), its solid walls
+    and the platform's gap all come from it. A gondola's door is on its right; a cable car's on the outside of its own track,
+    or both between the two where `RopewayLine.Island` says there is no room outside (Betten Dorf, beside the railway).
+    Where the middle is blocked too, `RopewayLine.Only` is the one cabin people can reach: the other's `Doors` stay shut.
+  - Farther off, the carriers are the MultiMesh's as before; `RopewayLayer` leaves out those that are cabins.
+  - A closed lift does not stop while somebody is in a cabin, and one that stands runs again when somebody is shut in
+    (`LiftDesk.Tick`, `RopewayService.InCabins`): nobody asks before walking in, so `EmptyBy` alone would strand them.
+  - Panes in the Realistic styles are the cars' `real_car_glass` (`from_seat` 0.8): the plain glass's mirror pass turned them milky.
+  - **Asking whether somebody rides a lift**: `FootPlayer.LiftLine` is for chairs and drag lifts. In a cabin it is 0 and `DeckOn`
+    says it: `CabinHost.Parse(deck)` gives the line and the carrier (`StoryRides` does, for the cable car's announcements at Betten).
+  - A cabin's floor passes at the station's floor (`Rail`): without a platform there it hangs metres above the ground, so
+    the cabins need the stations. The fun course's gondola (`FunCourse.GondolaFoot`) has level ground at both ends instead.
+  - Not yet: sitting on the benches; walking in with skis on the feet.
+- **Riding** (`FootPlayer.Lift.cs`), on foot, skis or a snowboard. Chairs and drag lifts pick one up (next section).
+  From then on `Carrier` follows the carrier on the clock: on the chair, or pulled along the snow.
   - A drag lift is let go of with interact again; there is no getting off a chair half way.
   - **Camera**: `Carried()` returned before anything else ran, so the chase camera stood still.
     On a lift it is updated, and on a chair or in a cabin it sits higher and further back
@@ -220,10 +235,15 @@
     (6 m with the platform between them), a cabin 2.0 by 2.6 m.
   - `LiftHallTests` walks from every door to every carrier, the control cabin and out again, in the smallest hall too.
     With the data written, the same walk goes through every real hall.
+- **Small cable cars** (`RopewayLine.Small`: 15 people or fewer, more than half of the known ones): a cabin 2.0 by 2.6 m, tracks from 4.5 m
+  apart. `CabinShape.Of` has the size for the model and the deck, `RopewayLayer.SmallCableCarScale` for the far ones.
 - **To look at any type without the real map (#3435)**: the test world "Ski area" (`--world fixture --chunks fixture:lifts`,
   `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, five of them with a closed hall round
   the bottom station, a chairlift with a walled building over both ends that stays closed. A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
-- **Checks**: `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
+- **Checks**: `tools/cabinnetcheck.sh` (net tier, no terrain data, #2341): on the fun course's gondola two players walk into the same
+  moving cabin with no key, ride up, walk out and ride another down; each must stay aboard and see the other at its place in it. With a name
+  from the "Ski area" (`tools/cabinnetcheck.sh "Small cable car, one cabin"`) they ride that lift: a cable car is waited for at its platform.
+  - `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
   once, up 51 m in 104 s, set down on skis, RESULT ok. On the chairlift
   (`--at 2584724,1105182`, 1390 m, about 5 min) the ride and camera are shown by `--midshot`.
   - `tools/liftnetcheck.sh` (net tier, no terrain data, #1609): server plus A and B on the fun fixture
