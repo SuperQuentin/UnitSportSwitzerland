@@ -242,6 +242,8 @@ public sealed class LeafStand
         // the tunnel and underpass mouths' faces, and the walls and railings along the edges over their trenches (#3343): with the
         // ground, both ways round
         var mouths = roads != null ? MouthWorks.Plan(roads, grid) : null;
+        // and the squares of ground standing in their openings (#3515), out of the collision and the drawn mesh alike
+        mouths?.Open(roads!, vertices, side, (float)LeafStandIn.Offset, leaf.Holes is { Length: > 0 } own ? own.ToHashSet() : null);
         if (mouths != null) siteFaces.AddRange(BothWindings(mouths.Collision(grid).ToArray()));
         return new LeafStand
         {

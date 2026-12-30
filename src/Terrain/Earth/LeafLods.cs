@@ -74,7 +74,7 @@ public static class LeafLods
     private static readonly int[] Steps = [2, 4, 8];
 
     /// <summary>The surface's LODs for an <paramref name="n"/> x <paramref name="n"/> lattice, or null when it has none.</summary>
-    public static Godot.Collections.Dictionary? Build(Vector3[] pos, int n, HashSet<int>? holes, int bits)
+    public static Godot.Collections.Dictionary? Build(Vector3[] pos, int n, IReadOnlySet<int>? holes, int bits)
     {
         int cells = n - 1;
         if (cells <= 0 || pos.Length != n * n) return null;
@@ -102,7 +102,7 @@ public static class LeafLods
         return lods.Count > 0 ? lods : null;
     }
 
-    private static bool AnyHole(HashSet<int> holes, int i0, int j0, int s, int bits)
+    private static bool AnyHole(IReadOnlySet<int> holes, int i0, int j0, int s, int bits)
     {
         for (int j = j0; j < j0 + s; j++)
             for (int i = i0; i < i0 + s; i++)

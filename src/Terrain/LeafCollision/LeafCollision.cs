@@ -51,6 +51,9 @@ public sealed class LeafCollision
     /// <summary>The leaf as its stand-in tile: grid, records, sites and doors (#1510).</summary>
     public LeafStand Stand { get; }
 
+    /// <summary>The lattice squares with no ground: the leaf's own holes and those its tunnel mouths open (#3515); the drawn mesh leaves out the same.</summary>
+    public IReadOnlySet<int>? Holes => _holes;
+
     /// <summary>The lattice vertices before the blend (the town paving graded, #2673).</summary>
     public float[] Bare { get; }
 
@@ -150,6 +153,7 @@ public sealed class LeafCollision
         // the building sites' pits (#619): the cells reaching into one leave the lattice, their ground outside the pit
         // and the pit's lining come back as faces (#1653), as the drawn mesh is cut
         var holes = leaf.Holes is { Length: > 0 } h ? h.ToHashSet() : null;
+        if (stand.Mouths is { Opened.Count: > 0 } mouths) (holes ??= new()).UnionWith(mouths.Opened);   // #3515
         HashSet<int>? pitCells = null;
         if (stand.Pits.Count > 0)
         {
