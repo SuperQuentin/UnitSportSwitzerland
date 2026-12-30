@@ -767,7 +767,13 @@ public partial class LandsideNetProbe : ChatProbe
             Vector3 Eye()
             {
                 if (AirportLandside.Instance!.SignDrivers(place.Site)![i] is not { } p) return At(-back, 1.5f);
-                return p with { Y = (Me?.Terrain is { } t && t.TryGetHeight(p, out float y) ? y : p.Y) + 1.5f };
+                float ground = Me?.Terrain is { } t && t.TryGetHeight(p, out float y) ? y : p.Y;
+                // (a driver on a bridge: its deck, about as high as the road at the sign, not the ground under it)
+                var over = p with { Y = At(0, (float)sign.Lift).Y + 4 };
+                using var ray = PhysicsRayQueryParameters3D.Create(over, over + Vector3.Down * 8, 1);
+                using var hit = Me!.Space.IntersectRay(ray);
+                if (hit.Count > 0 && (float)((Vector3)hit["position"]).Y is var deck && deck > ground + 2) ground = deck;
+                return p with { Y = ground + 1.5f };
             }
             Me!.DebugLaunch(At(-back - 8, 1), Vector3.Zero);
             await Seconds(6);
