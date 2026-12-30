@@ -511,7 +511,7 @@ public partial class JetBridge : Node3D
     /// <summary>The gate's door: aside for whoever comes near it, on every peer by itself.</summary>
     private void Doors(float dt)
     {
-        if (_bodies == null && _gate == 0) return;
+        if (_bodies == null && _gate == 0 && GameClock.Now >= Held) return;
         if ((_doorLook -= dt) <= 0)
         {
             _doorLook = 0.1;
