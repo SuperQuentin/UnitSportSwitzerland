@@ -63,14 +63,25 @@ public static class MouthCheck
                 // the ground standing in the openings (#3515): by the leaf's own holes, by those it is drawn and collided with, and
                 // whether something is underfoot all over the opening
                 long o0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                stand.Mouths?.Open(stand.Roads!, stand.Walked, prepared.Side, (float)LeafStandIn.Offset, content.Holes?.ToHashSet());
+                works.Open(stand.Roads!, stand.Walked, prepared.Side, (float)LeafStandIn.Offset, content.Holes?.ToHashSet());
                 Interlocked.Add(ref openTicks, System.Diagnostics.Stopwatch.GetTimestamp() - o0);
                 var walked = LeafCollision.PatchesOf(key).SelectMany(p => prepared.Patch(p, buildings: false)).ToArray();
+                // the same with the squares still there: what was underfoot before
+                var before = new List<Vector3>(walked);
+                foreach (int q in works.Opened)
+                {
+                    int cellBits = System.Numerics.BitOperations.Log2((uint)(prepared.Side - 1)), a = (q >> cellBits) * prepared.Side + (q & ((1 << cellBits) - 1));
+                    Vector3 V(int k) => new(stand.Walked[k * 3], stand.Walked[k * 3 + 1], stand.Walked[k * 3 + 2]);
+                    before.AddRange([V(a), V(a + prepared.Side + 1), V(a + 1), V(a), V(a + prepared.Side), V(a + prepared.Side + 1)]);
+                }
+                var beforeFaces = before.ToArray();
                 foreach (var (p, _) in works.Faces)
                 {
                     int was = MouthWorks.InOpening(stand.Roads!, p, stand.Walked, prepared.Side, (float)LeafStandIn.Offset, content.Holes?.ToHashSet(), 20).Count;
                     int now = MouthWorks.InOpening(stand.Roads!, p, stand.Walked, prepared.Side, (float)LeafStandIn.Offset, prepared.Holes?.ToHashSet(), 20).Count;
                     var open = Gaps(stand.Roads!, p, walked);
+                    var had = Gaps(stand.Roads!, p, beforeFaces).Select(g => g.At).ToHashSet();
+                    string road = stand.Roads!.Segments.Exists(s => RoadTunnels.IsBore(s) && MouthWorks.EndsAt(s, p.Inward)) ? "road" : "rail or water";
                     int gaps = 0, side = prepared.Side - 1, bits = System.Numerics.BitOperations.Log2((uint)side);
                     var lattice = LeafFrames.Swiss.TransformOf(key);
                     foreach (var (at0, along, off) in open)
@@ -79,8 +90,10 @@ public static class MouthCheck
                         int cell = LeafHoles.Quad((int)Math.Floor(i), (int)Math.Floor(j), bits);
                         string kind = i < 0 || j < 0 || i >= side || j >= side ? "outside the leaf"
                             : works.Opened.Contains(cell) ? "opened" : prepared.Holes?.Contains(cell) == true ? "the leaf's own hole" : "ground there";
-                        if (kind != "outside the leaf") gaps++;
-                        where.AddOrUpdate(string.Create(inv, $"{kind}, {along:F1} m in, nearest {(off > 90 ? "none" : off.ToString("F0", inv) + " m")}"), 1, (_, c) => c + 1);
+                        // ours: a floor lost with the squares, or none laid where they went
+                        bool ours = kind == "opened" || !had.Contains(at0);
+                        if (ours) gaps++;
+                        where.AddOrUpdate(string.Create(inv, $"{road}, {(ours ? "new" : "old")}, {kind}, {along:F1} m in, nearest {(off > 90 ? "none" : off.ToString("F0", inv) + " m")}"), 1, (_, c) => c + 1);
                     }
                     if (was > 0) Interlocked.Increment(ref spiked);
                     if (now > 0) Interlocked.Increment(ref still);
@@ -88,7 +101,7 @@ public static class MouthCheck
                     Interlocked.Add(ref cells, was);
                     if (was == 0 && now == 0 && gaps == 0) continue;
                     var at = GlobalPos.OfTile(stand.Id, p.Mouth.X, p.Mouth.Y, p.Mouth.Z).Geodetic;
-                    spikes.Add(string.Create(inv, $"[mouthcheck]   {at.LatDeg:F6},{at.LonDeg:F6} ({key}): {was} squares stood in the opening, {now} now, {gaps} points without a floor"));
+                    spikes.Add(string.Create(inv, $"[mouthcheck]   {at.LatDeg:F6},{at.LonDeg:F6} ({key}): {was} squares stood in the opening, {now} now, {gaps} points left without a floor ({open.Count} with those that had none before, {road})"));
                 }
                 var guard = new List<Vector2>();
                 foreach (var r in works.Rails)
@@ -127,7 +140,7 @@ public static class MouthCheck
         foreach (var r in rows.OrderByDescending(r => r.Drops - r.Left).ThenBy(r => r.Place).Take(20)) GD.Print(Text(r));
         GD.Print("[mouthcheck] left open or cut into the road:");
         foreach (var r in rows.Where(r => r.Left > 0 || r.Cut > 0).OrderByDescending(r => r.Left).ThenByDescending(r => r.Cut).ThenBy(r => r.Place)) GD.Print(Text(r));
-        GD.Print(string.Create(inv, $"[mouthcheck] ground in the opening (#3515): {spiked} of {mouths} mouths by the leaves' own holes, {cells} squares; {still} now; {bottomless} with a point without a floor; {openTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, leaves):F1} ms a leaf"));
+        GD.Print(string.Create(inv, $"[mouthcheck] ground in the opening (#3515): {spiked} of {mouths} mouths by the leaves' own holes, {cells} squares; {still} now; {bottomless} left with a point without a floor; {openTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, leaves):F1} ms a leaf"));
         foreach (var (k, c) in where.OrderBy(w => w.Key, StringComparer.Ordinal)) GD.Print($"[mouthcheck] gap {k}: {c}");
         foreach (string s in spikes.OrderBy(s => s, StringComparer.Ordinal)) GD.Print(s);
         bool ok = failed == 0 && worst < 3 && still == 0 && bottomless == 0;

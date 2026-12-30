@@ -26,7 +26,7 @@ public sealed partial class MouthWorks
     /// <param name="v">The lattice as walked on, x y z a vertex.</param>
     /// <param name="offset">What takes the lattice's frame to the roads' (the stand-in's), x and z.</param>
     /// <param name="steps">How finely a triangle is looked at.</param>
-    public static HashSet<int> InOpening(RoadTile tile, RoadMeshBuilder.TunnelPortal p, float[] v, int n, float offset, HashSet<int>? holes, int steps = 6)
+    public static HashSet<int> InOpening(RoadTile tile, RoadMeshBuilder.TunnelPortal p, float[] v, int n, float offset, HashSet<int>? holes, int steps = 10)
     {
         var found = new HashSet<int>();
         int bits = System.Numerics.BitOperations.Log2((uint)(n - 1));
@@ -34,9 +34,18 @@ public sealed partial class MouthWorks
         var (inward, side) = Axes(p);
         float near = p.HalfWidth + OpenIn + 3f, nx = p.Inward.X - offset, nz = p.Inward.Z - offset;
         Vector3 At(int k) => new(v[k * 3] + offset, v[k * 3 + 1], v[k * 3 + 2] + offset);
+        float lowest = float.MaxValue;   // the road's lowest in the opening: what lies under it needs no closer look
+        for (float along = -FaceOut; along <= OpenIn; along += 0.5f)
+            foreach (float across in new[] { -p.HalfWidth, 0, p.HalfWidth })
+            {
+                var q = Flat(p.Inward) + inward * along + side * across;
+                lowest = Math.Min(lowest, level(q.X, q.Y));
+            }
+        lowest += Stands - 0.05f;
         // a triangle's part in the opening's rectangle, looked at corner by corner and in between: a sliver has corners too
         bool Stand(Vector3 a, Vector3 b, Vector3 c)
         {
+            if (a.Y < lowest && b.Y < lowest && c.Y < lowest) return false;
             Vector3 Of(Vector3 q) { var d = Flat(q - p.Inward); return new Vector3(d.Dot(inward), q.Y, d.Dot(side)); }   // along, height, across
             var poly = new List<Vector3> { Of(a), Of(b), Of(c) };
             poly = Clip(Clip(Clip(Clip(poly, q => q.X + FaceOut), q => OpenIn - q.X), q => p.HalfWidth - q.Z), q => q.Z + p.HalfWidth);
@@ -45,6 +54,7 @@ public sealed partial class MouthWorks
                     for (int j = 0; i + j <= steps; j++)
                     {
                         var q = poly[0] + (poly[k] - poly[0]) * (i / (float)steps) + (poly[k + 1] - poly[0]) * (j / (float)steps);
+                        if (q.Y < lowest) continue;
                         var at = Flat(p.Inward) + inward * q.X + side * q.Z;
                         float over = q.Y - level(at.X, at.Y);
                         if (over > Stands && over < p.Height * Crown(Math.Abs(q.Z) / p.HalfWidth)) return true;
@@ -74,7 +84,9 @@ public sealed partial class MouthWorks
             if (cells.Count == 0) continue;
             Opened.UnionWith(cells);
             var (inward, side) = Axes(p);
-            float from = 0, left = 0, right = 0;
+            // a road's bore has its own floor from its end on (#119); a railway's has none, so the floor laid here runs on under what went
+            bool bore = tile.Segments.Exists(s => RoadTunnels.IsBore(s) && EndsAt(s, p.Inward));
+            float from = 0, to = 0, left = 0, right = 0;
             foreach (int q in cells)
             {
                 int a = (q >> bits) * n + (q & ((1 << bits) - 1));
@@ -82,18 +94,25 @@ public sealed partial class MouthWorks
                 {
                     var d = new Vector2(v[k * 3] + offset - p.Inward.X, v[k * 3 + 2] + offset - p.Inward.Z);
                     from = Math.Min(from, d.Dot(inward));
-                    if (d.Dot(inward) > 0) continue;
+                    if (!bore) to = Math.Max(to, d.Dot(inward));
+                    if (bore && d.Dot(inward) > 0) continue;
                     (left, right) = (Math.Min(left, d.Dot(side)), Math.Max(right, d.Dot(side)));
                 }
             }
-            if (from > -0.05f) continue;
+            if (to - from < 0.05f) continue;
             var level = Level(tile, p);
             Vector3 On(float along, float across)
             {
                 var q = Flat(p.Inward) + inward * along + side * across;
                 return new Vector3(q.X, level(q.X, q.Y) - 0.02f, q.Y);
             }
-            Floors.Add([(On(from, left), On(from, right)), (On(from / 2, left), On(from / 2, right)), (On(0, left), On(0, right))]);
+            var strip = new (Vector3, Vector3)[Math.Max(2, (int)Math.Ceiling((to - from) / 0.8f)) + 1];
+            for (int k = 0; k < strip.Length; k++)
+            {
+                float along = from + (to - from) * k / (strip.Length - 1);
+                strip[k] = (On(along, left), On(along, right));
+            }
+            Floors.Add(strip);
         }
     }
 
@@ -104,6 +123,14 @@ public sealed partial class MouthWorks
         < 0.92f => 0.9f - 0.28f * (share - 0.55f) / 0.37f,
         _ => 0.62f - 0.27f * (share - 0.92f) / 0.08f,
     };
+
+    /// <summary>Whether a line starts or ends at a point, within 1.5 m.</summary>
+    public static bool EndsAt(RoadSegment s, Vector3 at)
+    {
+        var x = s.Points;
+        int e = (s.PointCount - 1) * 3;
+        return s.PointCount > 1 && (new Vector3(x[0], x[1], x[2]).DistanceTo(at) < 1.5f || new Vector3(x[e], x[e + 1], x[e + 2]).DistanceTo(at) < 1.5f);
+    }
 
     /// <summary>The part of a polygon where <paramref name="inside"/>, linear over it, is not negative.</summary>
     private static List<Vector3> Clip(List<Vector3> poly, Func<Vector3, float> inside)
@@ -135,10 +162,8 @@ public sealed partial class MouthWorks
         {
             if (s.Class > RoadClass.Railway || s.PointCount < 2) continue;
             var x = s.Points;
-            bool ends = false;
-            foreach (int i in new[] { 0, s.PointCount - 1 }) ends |= new Vector3(x[i * 3], x[i * 3 + 1], x[i * 3 + 2]).DistanceTo(p.Inward) < 1.5f;
-            if (!ends) continue;
-            const float Near = 15f;
+            if (!EndsAt(s, p.Inward)) continue;
+            const float Near = 10f;
             for (int i = 0; i + 1 < s.PointCount; i++)
                 if (Math.Min(x[i * 3], x[i * 3 + 3]) < p.Inward.X + Near && Math.Max(x[i * 3], x[i * 3 + 3]) > p.Inward.X - Near
                     && Math.Min(x[i * 3 + 2], x[i * 3 + 5]) < p.Inward.Z + Near && Math.Max(x[i * 3 + 2], x[i * 3 + 5]) > p.Inward.Z - Near)
