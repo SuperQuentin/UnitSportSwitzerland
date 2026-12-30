@@ -31,7 +31,8 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
 - **`AirportInfoNode`** (client) gives each standing terminal a `TerminalInfo`, a child of its building. The signs are worked out
   and set on a worker, merged per 40 m; boards are looked at one every 50 ms within 55 m of the camera.
 - **`InfoPanels`** hangs the boards and signs once their size is known: a sign that would cut into another panel or a board, or hang
-  right before one, moves to the nearest free place, 1.5 m at most. A name over a door gives way to any panel it would cross; a gate's
+  right before one, moves to the nearest free place, 1.5 m at most. With no place beside, it hangs above what is in its way, under the
+  ceiling and clear of its rods (#3438). A name over a door gives way to any panel it would cross; a gate's
   number is moved instead. A sign needs 0.95 m of room (`WayPlan.Narrowest`), less leaves its letters too small.
 - **Boards stay under their ceiling**: `TerminalPlanner.Table` looks nearer to and further from the door for a place where no shop's
   lower ceiling reaches under the board or hides it from 4 m before it; where all of it is low, the board is smaller and lower.

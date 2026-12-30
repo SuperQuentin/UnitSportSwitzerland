@@ -38,6 +38,7 @@ public partial class ControlsHelp : CanvasLayer
             new("Run", PlayerInput.Sprint),
             new("Slide (while running)", PlayerInput.CrouchSlide),
             new("Interact: get in or out, search, door", PlayerInput.InteractMount),
+            new("A lift's control cabin: open, slow, stop or close the lift", PlayerInput.InteractMount),
             new("Elevator: call it at its button, choose a floor inside", PlayerInput.InteractMount),
             new("Travel menu: mounts and vehicles", PlayerInput.RideMenu, Pad: "{interact_mount} (nothing near)"),
             new("First / third person (driving: chase, cockpit, cockpit without your body)", PlayerInput.CameraToggle),

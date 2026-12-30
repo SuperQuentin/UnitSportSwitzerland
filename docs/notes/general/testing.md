@@ -154,15 +154,21 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   It also gives a Godot 256 MB to allocate before .NET collects its young objects (`GUARD_GEN0`, #2853; an Earth launch stood 51 s
   for collections instead of 99 s, with a lower peak), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
 - **`dotnet test` under `guard_run` runs on 4 processors** (#2853, `GUARD_TEST_CORES`): with a thread for each of the 16 it left
-  the queued games a tenth of what it got. It starts with 3.5 GB free (`GUARD_TEST_NEED_MB`, #2865), or after 30 min all the same (10 with `--now`).
+  the queued games a tenth of what it got. It starts with 2.8 GB free (`GUARD_TEST_NEED_MB`, #2865; a short `--filter` run with 2.5), or after 30 min all the same (10 with `--now`).
 - **Unit tests go last, at low priority (#3379)**: `bash tools/unit.sh [dotnet test arguments]`, in the background, wherever you would type
-  `dotnet test`. It builds in the builds' queue, then runs the tests in one of their own: one run at a time on the machine, a `--filter` (~3 min)
-  before a whole suite (~15 min), below-normal priority. **Go on with other work meanwhile.** Only when a feature has nothing else left to
+  `dotnet test`. It builds in the builds' queue, then runs the tests in one of their own: one whole suite (~15 min) at a time on the machine, and
+  beside it one `--filter` run (up to 5 min, #3480: 32 s in the median, they had waited up to 73 min behind suites), below-normal priority. **Go on with other work meanwhile.** Only when a feature has nothing else left to
   develop and waits for them: `tools/unit.sh --now "<what waits>" ...`, or `tools/unit.sh now "<what waits>"` for this checkout's that are
-  already queued or running: normal priority, before the others (one at a time too). `tools/unit.sh status` shows both queues.
+  already queued or running: normal priority, before the others (one at a time too). `tools/unit.sh status` shows the three queues.
   - `guard_run <s> <log> dotnet test ...`, `tools/build.sh -- dotnet test ...` and `tools/test.sh` go there by themselves; for `tools/test.sh`,
     `TESTS_NOW="<what waits>"` in front is `--now`. Under a heavy-run slot, or after 2 h in the queue (`TESTS_WAIT`), they go as if waited for.
     A timeout given to `guard_run` (`TEST_UNIT_TIMEOUT`, 2400 s) counts three times at low priority.
+  - They run with `DOTNET_GCConserveMemory=7` (#3463): the whole suite peaks at 2.1 GB instead of 3.6 and holds 1.2 instead of 1.7
+    (median), for 8 % more CPU, 9704 tests passed: that memory was garbage. The suite is as long as its longest class, since xunit runs
+    the tests of one class one after another: `RampPoolTests` took 547 of 719 s, the last 150 alone; now three classes. Split
+    the next one the same way (nested public classes) when a `.trx` shows a class running on after the others.
+  - They run with `VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=30000`: `dotnet test` otherwise kills its test process 0.1 s after the last test, in the
+    middle of what `ProcessExit` deletes (each suite left three test regions of 157 MB in the temp folder, for the next run after 3 h).
   - The command hook refuses a bare `dotnet test`: on Dec 28 2026 three at once had half of the 16 processors, and 32 of the 75 of 12 hours had
     taken no turn. A long job that only uses `dotnet test` as its host puts `TESTS_QUEUE=0` in front, and is in no queue.
   - Scripts too: the test projects refuse a `dotnet test` without a turn in Claude's shells (`tests/Directory.Build.targets`, #3420), since a
@@ -238,7 +244,7 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   a project that does not compile the game (a tool, the unit tests, a probe in any folder): two at a time beside it,
   without a compiler server left behind or the code analysers (#2809: 40 % of the unit tests' build; `RunAnalyzers=true tools/build.sh ...`
   shows their warnings), with 2.5 GB free on top of `BUILD_SMALL_MB` (2300; the unit tests' build peaks at
-  2.2 GB) for each small build in a slot. `_guard_build_is_small` reads the project and all it references: the game's
+  2.2 GB) and on top of what its neighbour has still to take (#3282's promises; a whole build for each held slot blocked both, #3493). `_guard_build_is_small` reads the project and all it references: the game's
   project, a glob over its whole `src`, a project in the repo root or `src/`, a solution, an `<Import>`, AOT, or a path
   it cannot read for sure mean the game's lane (so give a probe a folder and a .csproj of its own, with plain paths);
   `BUILD_LANE=small|game` says it. One lane only while a person plays or under 24 GB of RAM; a small build that waits in it goes to its own when the video game ends (#2770). A build gets 6 processors at most (`BUILD_CORES`, #2787): as fast, and test runs keep their CPU. A rule "wait for 6 GB free,

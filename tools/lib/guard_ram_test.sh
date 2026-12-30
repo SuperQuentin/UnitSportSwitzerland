@@ -23,7 +23,6 @@ echo 1500 > "$D/used.$a"; ok "what it uses already is not counted twice" "$(grow
 echo 4700 > "$D/used.$a"; ok "one past its need takes nothing off" "$(grown)" 0
 echo 1000 > "$D/used.$a"; slot "$D/build.lock" $b 30 5000 -
 ok "a build that waits for its own counts too, in its lane" "$(grown)" 8000
-ok "not for one of its own lane that counts it already" "$(grown "$D/build.lock.1" "$D/build.lock")" 3000
 ok "never for itself" "$(grown "$D/build.lock")" 3000
 rm -rf "$D"/build.lock*; slot "$D/tests.lock" $b -5 5000 -; ok "nor who asked later: two never wait for each other" "$(grown)" 3000; rm -rf "$D"/tests.lock*
 # the game's build goes first (#3420)
@@ -62,6 +61,7 @@ twice() { # <free MB for the first> <for the second> [a program that runs beside
 ok "a later launch with room starts at once" "$(twice 7100 7100)" "started 0 0"
 ok "one without waits, then starts as before" "$(twice 7100 5000)" "started 1 1"
 ok "but no longer than its hold may in all" "$(grep -oE 'waiting up to [0-9]+' "$D/log3")" "waiting up to 1"
+ok "a script under set -u too" "$(set -u; twice 7100 5000)" "started 1 1"
 ok "not beside a program of its own hold" "$(twice 7100 5000 beside)" "started 0 0"
 ok "a free slot leaves no promise that counts" "$(rm -rf "$D/heavy.lock"; grown "$D/heavy.lock")" 0
 

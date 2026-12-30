@@ -2970,6 +2970,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Ragdolled || Downed) return true;
         // in a fist fight (#495) or an aura battle (#907) the hands are busy
         if (InDuel) return true;
+        // a lift's control cabin (#3383), before boarding at its station
+        if (UnitSport.World.Ropeways.LiftControls.TryUse(this)) return true;
         // a ski lift (#912): board at its bottom station, on foot or on skis; let go of a drag lift
         if (TryLift()) return true;
         // a coaster's platform (#2585): take a seat, or get out again
