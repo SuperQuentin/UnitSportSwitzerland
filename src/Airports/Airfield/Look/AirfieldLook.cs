@@ -48,6 +48,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
     private readonly WorldOrigin _origin;
     private readonly Action<List<Vector3>> _eyes;
     private readonly Func<CubeKey, CubeTile?> _heights;
+    private readonly Func<CubeKey, byte[]?>? _covers;
     private readonly LeafChanges _changes;
     private readonly bool _solidOnly;
     private readonly List<Airfield> _known = [];
@@ -62,11 +63,12 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
     /// <param name="ground">The world's ground, whose source's networks are read; null in a server's region, which hears of them from the world's own.</param>
     /// <param name="eyes">Adds where the bodies (and the camera) are that need the airfields, in this frame.</param>
     /// <param name="heights">A leaf's heights; asked on workers (<see cref="ILeafSource.HeightsOf"/>).</param>
+    /// <param name="covers">A leaf's cover, asked on workers too: only the realistic styles' pavement asks.</param>
     /// <param name="changes">Which of those changed: an airfield on one is built again.</param>
-    public AirfieldLook(IWorldGround? ground, WorldOrigin origin, Func<CubeKey, CubeTile?> heights, LeafChanges changes, Action<List<Vector3>> eyes, bool solidOnly)
+    public AirfieldLook(IWorldGround? ground, WorldOrigin origin, Func<CubeKey, CubeTile?> heights, LeafChanges changes, Action<List<Vector3>> eyes, bool solidOnly, Func<CubeKey, byte[]?>? covers = null)
     {
         Name = "AirfieldLook";
-        (_ground, _origin, _heights, _changes, _eyes, _solidOnly) = (ground, origin, heights, changes, eyes, solidOnly);
+        (_ground, _origin, _heights, _changes, _eyes, _solidOnly, _covers) = (ground, origin, heights, changes, eyes, solidOnly, covers);
     }
 
     public AirfieldLook() : this(null, null!, _ => null, new(), _ => { }, true) { }
@@ -203,10 +205,10 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
             if (a.Again <= 0 || (a.Again -= CheckSeconds) > 0) return;
         }
         a.Changed = false;
-        var (site, heights, changes, solid, surface) = (a.Site, _heights, _changes, _solidOnly, StyleKit.Realistic);
+        var (site, heights, changes, solid, surface, covers) = (a.Site, _heights, _changes, _solidOnly, StyleKit.Realistic, StyleKit.Realistic ? _covers : null);
         a.Work = Task.Run(() =>
         {
-            try { return AirfieldMeshes.Build(site, Plans.GetOrAdd(site, s => new(() => AirfieldPlan.Of(s))).Value, new AirfieldSurvey(site, heights, changes), solid, surface); }
+            try { return AirfieldMeshes.Build(site, Plans.GetOrAdd(site, s => new(() => AirfieldPlan.Of(s))).Value, new AirfieldSurvey(site, heights, changes, covers), solid, surface); }
             catch (Exception e) { GD.PushError($"[airfield] {site.Code}: {e}"); return null; }
         });
     }

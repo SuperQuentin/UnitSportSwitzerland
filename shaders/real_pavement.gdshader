@@ -28,7 +28,8 @@ void fragment() {
     float patches = real_noise(p / 47.0) * 0.6 + real_noise(p / 19.0) * 0.4;
     vec3 base = mix(vec3(0.098, 0.096, 0.091), vec3(0.070, 0.069, 0.066), beside);
     vec3 c = real_lay_even(T_ASPHALT, p, 2.3, base, 0.12, 0.7, 1.0, 4.5, s);
-    c *= mix(0.86, 1.10, smoothstep(0.25, 0.75, patches)) * mix(0.93, 1.06, real_noise(p / 3.1));
+    // each noise goes as its cells get smaller than a pixel
+    c *= mix(0.86, 1.10, smoothstep(0.25, 0.75, patches)) * mix(1.0, mix(0.93, 1.06, real_noise(p / 3.1)), clamp(2.0 - px / 1.0, 0.0, 1.0));
     // the joint between the two, sealed; soil washed over the outer edge
     c = mix(c, vec3(0.026, 0.025, 0.024), apron_line(inside + 0.16, 0.05, px) * 0.8);
     c = mix(c, vec3(0.105, 0.088, 0.062), (1.0 - smoothstep(-3.6, -2.5, inside + ragged * 1.5)) * 0.6);

@@ -37,11 +37,12 @@ void fragment() {
     c *= 1.0 + (brush - 0.5) * 0.16 * near;
     s.tilt.x += (brush - 0.5) * 0.12 * near;
     // stains: broad and pale, and small dark spots of oil
-    c *= mix(0.80, 1.06, real_noise(p / 11.0) * 0.55 + real_noise(p / 2.3) * 0.45);
+    // (the finer goes as its cells get smaller than a pixel)
+    c *= mix(0.80, 1.06, real_noise(p / 11.0) * 0.55 + mix(0.5, real_noise(p / 2.3), clamp(2.0 - px / 0.8, 0.0, 1.0)) * 0.45);
     float spot = smoothstep(0.74, 0.96, real_noise(p / 0.21) * 0.8 + real_noise(p / 0.07) * 0.2) * smoothstep(0.60, 0.85, real_noise(p / 9.0 + 31.0));
     c *= 1.0 - 0.35 * spot * clamp(0.15 / px, 0.0, 1.0);
     // tyres of what drives there: faint streaks along the slabs
-    c *= 1.0 - 0.14 * smoothstep(0.45, 0.85, real_noise(vec2(p.x / 26.0, p.y / 0.42)) * 0.6 + real_noise(vec2(p.x / 9.0, p.y / 0.15)) * 0.4);
+    c *= 1.0 - 0.14 * mix(0.25, smoothstep(0.45, 0.85, real_noise(vec2(p.x / 26.0, p.y / 0.42)) * 0.6 + real_noise(vec2(p.x / 9.0, p.y / 0.15)) * 0.4), clamp(1.6 - w.y / 0.3, 0.0, 1.0));
 
     // the joints: sealed with bitumen, dirt beside them
     vec2 d = (abs(fract(q) - 0.5) - 0.5) * SLAB;
