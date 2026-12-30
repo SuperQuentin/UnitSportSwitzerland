@@ -33,7 +33,7 @@ public static class BankCoverCheck
         double allTicks = 0, allMain = 0, allNew = 0;
         // the cost cuts change nothing (#3454): points whose cover differs with every door of the tile; and the seams: points
         // on a shared leaf edge whose cover, or whose colour (CoverEdges.ColourAt, the styles without jitter), the two leaves disagree on
-        long allCutDiff = 0, allSeam = 0, allSeamCover = 0, allSeamColour = 0;
+        long allCutDiff = 0, allSeam = 0, allSeamCover = 0, allSeamColour = 0, allSeamRaw = 0, allSeamColourMain = 0, allNoPlace = 0;
         foreach (var spec in (Arg("--spots") ?? DefaultSpots).Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var p = spec.Split(':');
@@ -57,7 +57,7 @@ public static class BankCoverCheck
             double ticks = 0;
             var classes = new Dictionary<string, int>();
             var cells = new Dictionary<(long, long), (int Alt, double E, double N, float Slope, float Read)>();
-            var leafCovers = new Dictionary<CubeKey, (byte[] Cover, int Side)>();
+            var leafCovers = new Dictionary<CubeKey, (byte[] Cover, int Side, byte[] Raw)>();
             // where paving meets a lawn in a line (#3454), by 25 m squares, for pictures: 0 a park, 1 a garden, 2 grass in a town, 3 grass in a village
             var edgeCells = new Dictionary<(int, long, long), (int Count, double E, double N)>();
             foreach (var key in keys.Values)
@@ -128,7 +128,7 @@ public static class BankCoverCheck
                     var cut = VillageGround.OnLeaf(own, stand.Buildings, key, stand.Id, bare, side, stand.Walked, feetIn, under);
                     if (every != null && cut != null) for (int i = 0; i < every.Length; i++) { if (every[i] != cut[i]) allCutDiff++; }
                     else if ((every == null) != (cut == null)) allCutDiff += cover.Length;
-                    leafCovers[key] = (cover, side);
+                    leafCovers[key] = (cover, side, own);
                     for (int i = side + 1; i < cover.Length - side - 1; i++)
                     {
                         if (!CoverEdges.IsPaving(cover[i])) continue;
@@ -141,6 +141,8 @@ public static class BankCoverCheck
                         }
                         if (kind < 0) continue;
                         var (ee, en2, _) = SwissGeodesy.FromEcef(key.Anchor.ToEcef(drawn[i * 3], drawn[i * 3 + 1], drawn[i * 3 + 2]));
+                        // a point beside a hole in the ground data has no place (its colour still has one: EarthWorld reads its altitude as 0)
+                        if (!double.IsFinite(ee) || !double.IsFinite(en2)) { allNoPlace++; continue; }
                         var ek = (kind, (long)Math.Floor(ee / 25), (long)Math.Floor(en2 / 25));
                         var e0 = edgeCells.GetValueOrDefault(ek);
                         edgeCells[ek] = (e0.Count + 1, ee, en2);
@@ -240,8 +242,11 @@ public static class BankCoverCheck
                         // the east (or north) leaf's first column (row) is the west (south) one's last
                         int ca = dx == 1 ? sd - 1 : t, ra = dx == 1 ? t : sd - 1, cb = dx == 1 ? 0 : t, rb = dx == 1 ? t : 0;
                         allSeam++;
+                        if (a.Raw[ra * sd + ca] != b.Raw[rb * sd + cb]) allSeamRaw++;
                         if (a.Cover[ra * sd + ca] != b.Cover[rb * sd + cb]) { allSeamCover++; continue; }
-                        if (CoverEdges.ColourAt(a.Cover, sd, ca, ra, 500f, even: true) != CoverEdges.ColourAt(b.Cover, sd, cb, rb, 500f, even: true)) allSeamColour++;
+                        if (CoverEdges.ColourAt(a.Cover, sd, ca, ra, 500f, even: true, soft: false) != CoverEdges.ColourAt(b.Cover, sd, cb, rb, 500f, even: true, soft: false)) allSeamColour++;
+                        // main's colour rule on the same points
+                        if (CoverEdges.ColourAt(a.Cover, sd, ca, ra, 500f, even: true, soft: true) != CoverEdges.ColourAt(b.Cover, sd, cb, rb, 500f, even: true, soft: true)) allSeamColourMain++;
                     }
                 }
             GD.Print($"[bankcovercheck] {p[0]}: {keys.Count} leaves; bank points (off roads and footprints, over {VillageGround.BankSlope * 100:F0} % drawn) {bank}, "
@@ -253,7 +258,7 @@ public static class BankCoverCheck
         bool pass = allAtDoor == 0 && allCutDiff == 0;
         GD.Print($"[bankcovercheck] RESULT {(pass ? "PASS" : "FAIL")} bank points {allBank}, paved {allPaved}, alternating {allAlt} (single points {allSingle}); "
             + $"turned to grass {allTurned}, at a door {allAtDoor}; the cover rule {allTicks / Math.Max(1, allLeaves):F1} ms a leaf; in turn: main's {allMain / Math.Max(1, allLeaves):F1}, this {allNew / Math.Max(1, allLeaves):F1}, difference {(allNew - allMain) / Math.Max(1, allLeaves):+0.0;-0.0} ms a leaf; "
-            + $"changed by the cost cuts {allCutDiff}; shared leaf-edge points {allSeam}, of them on another cover {allSeamCover}, on another colour {allSeamColour}");
+            + $"changed by the cost cuts {allCutDiff}; shared leaf-edge points {allSeam}, of them on another cover {allSeamCover} (in the tiles' own cover {allSeamRaw}), on another colour {allSeamColour} (main's colour rule {allSeamColourMain}); edge points without a place (beside a hole) {allNoPlace}");
         return pass ? 0 : 1;
     }
 

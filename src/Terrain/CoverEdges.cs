@@ -35,10 +35,11 @@ public static class CoverEdges
     /// averaged with each 4-neighbour's of another class but a <see cref="Hard"/> one. On a leaf's edge only the neighbours
     /// along it count, which the leaf beside it has too, so both draw the same colour there (the seam; the jitter is the
     /// leaf's own, so only the styles without it, <paramref name="even"/>, are equal to the bit).
-    /// <paramref name="even"/>: without the palette's jitter.
+    /// <paramref name="even"/>: without the palette's jitter. <paramref name="soft"/>: the rule before #3454 (null: <see cref="Soft"/>).
     /// </summary>
-    public static Color ColourAt(byte[]? cover, int n, int i, int j, float alt, bool even = false)
+    public static Color ColourAt(byte[]? cover, int n, int i, int j, float alt, bool even = false, bool? soft = null)
     {
+        bool old = soft ?? Soft;
         float Jitter(int x, int y) => even ? 0.5f : CoverPalette.Hash(x, y);
         if (cover == null) return CoverPalette.ColorFor(CoverClass.Open, alt, Jitter(i, j));
         byte centre = cover[j * n + i];
@@ -48,9 +49,9 @@ public static class CoverEdges
         for (int q = 0; q < 4; q++)
         {
             int ni = i + (q == 0 ? 1 : q == 1 ? -1 : 0), nj = j + (q == 2 ? 1 : q == 3 ? -1 : 0);
-            if (Soft ? (uint)ni >= n || (uint)nj >= n : q < 2 ? rimI : rimJ) continue;   // across the leaf's edge: the leaf beside it sees another
+            if (old ? (uint)ni >= n || (uint)nj >= n : q < 2 ? rimI : rimJ) continue;   // across the leaf's edge: the leaf beside it sees another
             byte other = cover[nj * n + ni];
-            if (other == centre || !Soft && Hard(centre, other)) continue;
+            if (other == centre || !old && Hard(centre, other)) continue;
             sum += CoverPalette.ColorFor((CoverClass)other, alt, Jitter(ni, nj));
             count++;
         }
