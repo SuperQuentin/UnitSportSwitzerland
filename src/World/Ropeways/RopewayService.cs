@@ -177,8 +177,7 @@ public partial class RopewayService : Node
     }
 
     /// <summary>What a prompt calls a lift: its name and kind, "the Médran gondola", or "the gondola".</summary>
-    public static string Called(RopewayLine line) =>
-        line.Name.Length > 0 ? $"the {line.Name} {KindName(line.Kind)}" : $"the {KindName(line.Kind)}";
+    public static string Called(RopewayLine line) => $"the {LiftNames.Called(line.Name, KindName(line.Kind))}";
 
     /// <summary>A rope tow's or a T-bar's line, or a chair's: what to call it in a prompt.</summary>
     public static string KindName(RopewayKind k) => k switch

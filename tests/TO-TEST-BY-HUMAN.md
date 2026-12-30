@@ -2893,6 +2893,7 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 ## Lifts: control cabin, gates, boards, sounds ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3387](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3387))
 
 - [ ] At a gondola or chairlift, step into the control cabin and open the panel with the keyboard, a pad and in VR → the buttons are quick to reach, and the lift slows, stops and closes smoothly
+- [ ] The panel now stands at the left ([#3487](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3487)): use it in VR and with a gamepad → it reads well from the cabin, the lift stays in view beside it, and no button is out of reach
 - [ ] Walk up to the pass gates, on foot and on skis → they open in time, with a beep, and nothing feels in the way
 - [ ] Read the boards from where one decides to queue → clear at a glance, open or closed
 - [ ] Listen at a station, under a pylon and beside a cable car as it leaves → each sounds like the real thing and none is too loud
