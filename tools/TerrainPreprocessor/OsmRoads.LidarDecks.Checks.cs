@@ -59,17 +59,18 @@ public static partial class OsmRoads
         Bridge(9, 15, 18, (x, o) => double.NaN);                                                            // outside the surface model
         Bridge(10, 15, 18, (x, o) => Math.Abs(o) is > 4 and < 13 ? Plain : null);                           // two carriageways 8 m apart
         Bridge(11, 15, 18, (x, o) => o is > 1 and < 9 ? Plain : null);                                      // drawn beside its deck
+        Bridge(12, -20, 18, (x, o) => On(o, Plain + 4));                                                    // a hedge, or a roof, over flat ground
         // a ramp from the junction on the split bridge's deck, S over the valley onto the plain's level at its far end
         long joint = roads.First(p => p.Id == 60).Refs[^1], far = Node(30, 560);
         Way(65, "primary_link", true, joint, far);
         Way(66, "primary_link", false, far, Node(120, 550));
 
         var (lat0, lon0) = plane.ToLatLon(-300, -100);
-        var (lat1, lon1) = plane.ToLatLon(300, 1200);
+        var (lat1, lon1) = plane.ToLatLon(300, 1400);
         double Ground(double x, double y)
         {
             int k = (int)Math.Round(y / 100);
-            return half.TryGetValue(k, out double f) ? Math.Clamp(Valley + (Math.Abs(x) - f) * 0.6, Valley, Plain) : Plain;
+            return half.TryGetValue(k, out double f) && f > 0 ? Math.Clamp(Valley + (Math.Abs(x) - f) * 0.6, Valley, Plain) : Plain;
         }
         var region = new Region
         {
@@ -87,7 +88,7 @@ public static partial class OsmRoads
         {
             var (x, y) = plane.FromLatLon(lat, lon);
             int k = (int)Math.Round(y / 100);
-            return decks.TryGetValue(k, out var d) && Math.Abs(x) < half[k] + 10 && d(x, y - k * 100) is { } z ? z : Ground(x, y);
+            return decks.TryGetValue(k, out var d) && Math.Abs(x) < Math.Abs(half[k]) + 10 && d(x, y - k * 100) is { } z ? z : Ground(x, y);
         };
         var laid = Run();
 
@@ -117,6 +118,7 @@ public static partial class OsmRoads
         Expect(AsBefore(9), $"outside the surface model a bridge stays as it was ({Show(90)})");
         Expect(Flat(100, Plain), $"a merged road's deck is read off its carriageways, not the gap ({Show(100)})");
         Expect(Flat(110, Plain), $"a deck a little beside its line is found ({Show(110)})");
+        Expect(AsBefore(12), $"a surface that hangs over its approaches is no deck ({Show(120)})");
         Expect(region.DeckCrossings.Values.SingleOrDefault(c => c.Under == "w15") is { } under && under.After - under.Before > 3 && under.After > 4.5,
             $"the clearance over the track is logged ({string.Join(", ", region.DeckCrossings.Values)})");
         Expect(region.DeckEndChanges.Values.Count(c => c.Way == "w10") == 2, "both changed ends of the clear bridge are logged");

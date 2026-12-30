@@ -29,8 +29,11 @@ public static partial class OsmRoads
     /// <summary>A fitted deck may not lie further than this under the ground, nor miss its approach by more.</summary>
     public const double LidarMeets = 0.6;
 
-    /// <summary>An approach meets its deck within this many metres of the end, at its class's grade.</summary>
-    public const double LidarMeetReach = 25;
+    /// <summary>
+    /// The ground of what goes on from a deck comes up to it within this many metres of its end, at this grade at most from there: the
+    /// bank's brink. A surface that hangs over it all the way is trees, a roof or a walkway between buildings, not a deck to drive onto.
+    /// </summary>
+    public const double LidarMeetReach = 25, LidarMeetGrade = 0.04;
 
     /// <summary>Without a clear deck, the pit test and the raw surface must agree within this much.</summary>
     public const double LidarAgree = 0.7;
@@ -55,6 +58,8 @@ public static partial class OsmRoads
         public int Ways;
         public double Share;
         public string Why = "";
+        /// <summary>Its first part, for the log.</summary>
+        public required Part Of;
         /// <summary>Rule 1: each part's heights at even steps from its first point to its last.</summary>
         public readonly Dictionary<(long Id, int Index), double[]> Heights = new();
         /// <summary>Rule 1: the open ends' heights. Rule 2: the ends the two sources agree on (the pit's own height is taken).</summary>
@@ -244,7 +249,7 @@ public static partial class OsmRoads
 
         LidarBridge? Look(Chain chain)
         {
-            var b = new LidarBridge { Ways = chain.Parts.Select(k => lines[k].P.Id).Distinct().Count() };
+            var b = new LidarBridge { Of = lines[chain.Parts[0]].P, Ways = chain.Parts.Select(k => lines[k].P.Id).Distinct().Count() };
             var laid = new Dictionary<(long, long), double>();   // the heights of the points of the runs laid so far
             var stations = new List<(Run Run, double[] S, List<Aside> Surface, double[] Ground)>();
             foreach (var run in chain.Runs)
@@ -269,7 +274,7 @@ public static partial class OsmRoads
                     {
                         var z = aside.Z.Select(v => v - rail).ToArray();
                         var f = FitDeck(s, z, ground, limit, h0, h1);
-                        if (f.Deck != null && (h0 is null && Misses(first, f.Deck[0], ground[0]) || h1 is null && Misses(last, f.Deck[^1], ground[^1]))) f = (null, f.Share, "does not meet its approach");
+                        if (f.Deck != null && (h0 is null && Misses(run, false, f.Deck[0]) || h1 is null && Misses(run, true, f.Deck[^1]))) f = (null, f.Share, "does not meet its approach");
                         if (aside.Offset == 0) fit = f;
                         if (f.Deck == null) continue;
                         double score = Median(aside.Spread.Order().ToArray()) + Enumerable.Range(0, s.Length).Average(i => Math.Min(Math.Abs(z[i] - f.Deck[i]), LidarNear)) + 0.02 * Math.Abs(aside.Offset);
@@ -339,22 +344,33 @@ public static partial class OsmRoads
             }
         }
 
-        // no approach passes within the grade of the deck's end (an end nothing goes on from meets none)
-        bool Misses((double Lat, double Lon) end, double height, double own)
+        // no ground comes up to the deck past its end: along the lines that go on from it, or straight on where none does
+        bool Misses(Run run, bool last, double height)
         {
-            if (!free.TryGetValue(PointKey(end.Lat, end.Lon), out var on)) return false;
-            foreach (var (k, i) in on)
-                foreach (int dir in (int[])[-1, 1])
-                {
-                    var l = lines[k];
-                    double m0 = l.Along[i], room = dir > 0 ? l.Along[^1] - m0 : m0, limit = EndGrade(l.P.Cls);
-                    for (double d = 0; d <= Math.Min(room, LidarMeetReach); d += 1)
+            var end = EndOf(lines, run, last);
+            bool Meets(double x, double y, double d) => space.Ground.Sample(x, y) is { } g && Math.Abs(g - height) <= LidarMeets + LidarMeetGrade * d;
+            if (free.TryGetValue(PointKey(end.Lat, end.Lon), out var on))
+            {
+                foreach (var (k, i) in on)
+                    foreach (int dir in (int[])[-1, 1])
                     {
-                        var (x, y) = At(l, m0 + dir * d);
-                        if (space.Ground.Sample(x, y) is { } g && Math.Abs(g - height) - limit * d <= LidarMeets) return false;
+                        var l = lines[k];
+                        double m0 = l.Along[i], room = dir > 0 ? l.Along[^1] - m0 : m0;
+                        for (double d = 0; d <= Math.Min(room, LidarMeetReach); d += 1)
+                        {
+                            var (x, y) = At(l, m0 + dir * d);
+                            if (Meets(x, y, d)) return false;
+                        }
                     }
-                }
-            return Math.Abs(own - height) > LidarMeets;
+                return true;
+            }
+            var (q, back) = last ? run.Steps[^1] : run.Steps[0];
+            var deck = lines[q];
+            int e = last != back ? deck.X.Length - 1 : 0, before = e == 0 ? 1 : e - 1;
+            double ux = deck.X[e] - deck.X[before], uy = deck.Y[e] - deck.Y[before], len = Math.Max(Math.Sqrt(ux * ux + uy * uy), 1e-9);
+            for (double d = 0; d <= LidarMeetReach; d += 1)
+                if (Meets(deck.X[e] + ux / len * d, deck.Y[e] + uy / len * d, d)) return false;
+            return true;
         }
 
         // the second rule: the ends in a pit whose brink the raw surface confirms, at the end or 5 m in
@@ -366,13 +382,13 @@ public static partial class OsmRoads
                     var at = EndOf(lines, run, last);
                     int k = last ? run.Steps[^1].Line : run.Steps[0].Line;
                     var p = lines[k].P;
-                    var top = asides[0].Z;
                     long node = PointKey(p.Lat[0], p.Lon[0]) == PointKey(at.Lat, at.Lon) ? p.Refs[0] : p.Refs[^1];
                     if (p.Ends == null || !p.Ends.Any(e => IsOpenEnd(e, at.Lat, at.Lon))) continue;
                     if (Pit(lines, byEnd, k, at, node, space, LidarPit) is not { } pit) continue;
                     double rail = p.Cls == RoadClass.Railway ? LidarRailTop : 0;
                     bool agree = false;
                     foreach (double d in (double[])[0, Math.Min(5, s[^1] / 2)])
+                    foreach (var (_, top, _) in asides.Where(a => Math.Abs(a.Offset) <= 1))   // as far apart as OSM and the lidar lie
                     {
                         double m = last ? s[^1] - d : d;
                         var near = Enumerable.Range(0, s.Length).Where(i => Math.Abs(s[i] - m) <= 1.01 && !double.IsNaN(top[i])).Select(i => top[i]).Order().ToArray();
@@ -698,9 +714,11 @@ public static partial class OsmRoads
         var inv = CultureInfo.InvariantCulture;
         var ends = region.DeckEndChanges.OrderBy(e => e.Key.Id).ThenBy(e => e.Key.Part).ThenBy(e => e.Key.End).Select(e => e.Value).ToList();
         var under = region.DeckCrossings.OrderBy(e => e.Key.Id).ThenBy(e => e.Key.Part).ThenBy(e => e.Key.Low).ThenBy(e => e.Key.LowPart).Select(e => e.Value).ToList();
-        var text = new System.Text.StringBuilder("# osm_decks v1: bridge ends and clearances the surface model changed (#3514)\nkind\tway\tclass\tlat\tlon\tbefore\tafter\trule\tways\tshare\tunder\twhy\n");
+        var text = new System.Text.StringBuilder("# osm_decks v1: bridge ends and clearances the surface model changed, and the rule (1 to 3) each bridge is laid by (#3514)\nkind\tway\tclass\tlat\tlon\tbefore\tafter\trule\tways\tshare\tunder\twhy\n");
         foreach (var e in ends) text.Append(inv, $"end\t{e.Way}\t{e.Cls}\t{e.Lat:F6}\t{e.Lon:F6}\t{e.Before:F2}\t{e.After:F2}\t{e.Rule}\t{e.Ways}\t{e.Share:F2}\t\t{e.Why}\n");
         foreach (var c in under) text.Append(inv, $"clearance\t{c.Way}\t{c.Cls}\t{c.Lat:F6}\t{c.Lon:F6}\t{c.Before:F2}\t{c.After:F2}\t\t\t\t{c.Under}\t\n");
+        foreach (var b in region.LidarBridges.Values.OrderBy(b => b.Of.Id).ThenBy(b => b.Of.Index))
+            text.Append(inv, $"bridge\t{b.Of.Uuid}\t{b.Of.Cls}\t{b.Of.Lat[0]:F6}\t{b.Of.Lon[0]:F6}\t\t\t{b.Rule}\t{b.Ways}\t{b.Share:F2}\t\t{b.Why}\n");
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, DecksFileName), text.ToString());
         var bridges = region.LidarBridges.Values.ToList();
