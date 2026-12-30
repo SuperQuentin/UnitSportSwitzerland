@@ -55,7 +55,8 @@
 #                                      `guard_watch $$` is safe: the script's children go, then the
 #                                      script gets a TERM (exit 143, traps run), never a silent exit 0.
 # RAM watchdog: free RAM is read every GUARD_MEM_EVERY (2) s from /proc/meminfo (Git Bash maps it
-# to Windows' free physical memory, ~30 ms); under GUARD_MIN_FREE_MB (1500) the run is killed
+# to Windows' free physical memory, ~30 ms); under GUARD_MIN_FREE_MB (1500) for GUARD_FLOOR_GRACE (20) s, or
+# GUARD_FLOOR_HARD (500) MB under it at once, the run is killed
 # before Windows or WSL run out of memory and take everything else down with them.
 # Memory cap: every GUARD_MAX_EVERY (10) s guard_run sums its run's memory (macOS: the footprint, compressed
 # and swapped pages too; Linux: resident) and kills it over GUARD_MAX_MB (10240). On macOS free pages hide a
@@ -219,6 +220,20 @@ GUARD_WAIT=${GUARD_WAIT:-43200}   # the longest wait in a queue, s: one whose pr
 GUARD_MIN_FREE_MB=${GUARD_MIN_FREE_MB:-1500}
 GUARD_QUEUED_MB=${GUARD_QUEUED_MB:-1000}   # a run that only waits in a queue is killed at the floor only above this
 GUARD_MEM_EVERY=${GUARD_MEM_EVERY:-2}
+# One reading under the floor stopped a run that had queued for hours (#3458): 397 stops in the three days to Dec 29 2026, 43 % within
+# 100 MB of the floor and 75 % within 250, while the free RAM swings by up to 2 GB in 5 s. So it has to stay low, or fall well under it.
+GUARD_FLOOR_GRACE=${GUARD_FLOOR_GRACE:-20} GUARD_FLOOR_HARD=${GUARD_FLOOR_HARD:-500}
+_guard_low_at= _guard_low_mb=
+# whether $1 MB free under the floor $2 stops the caller's run now, for watchdogs that ask every few s; a dip it got through into $4 (a log)
+_guard_low() { # <MB free> <floor> <s it may last> [log]
+  if [ "$1" -ge "$2" ]; then
+    [ -n "$_guard_low_at" ] && [ -n "${4:-}" ] && echo "[guard] under the floor of $2 MB for $(( SECONDS - _guard_low_at )) s, $_guard_low_mb MB at the lowest: the run went on" >> "$4"
+    _guard_low_at=; return 1
+  fi
+  [ -n "$_guard_low_at" ] || _guard_low_at=$SECONDS _guard_low_mb=$1
+  [ "$1" -lt "$_guard_low_mb" ] && _guard_low_mb=$1
+  [ "$1" -lt $(( $2 - GUARD_FLOOR_HARD )) ] || [ $(( SECONDS - _guard_low_at )) -ge "$3" ]
+}
 GUARD_MAX_MB=${GUARD_MAX_MB:-10240}
 GUARD_MAX_EVERY=${GUARD_MAX_EVERY:-10}
 _guard_have_lock=0
@@ -1113,8 +1128,10 @@ _guard_auto_lock_take() {
 
 # A run that waited 85 min for the slot, then died at startup on the RAM floor, lost it all (#2280): the
 # first run of a hold waits for its need with the slot kept (the heartbeat goes on, nobody jumps in), and
-# gives up with a message, never half-way. Once per hold: a two-client script's clients start beside a server
-# already using what was waited for. The hold is the slot's pid and started time, written to `<slot>.ram`
+# gives up with a message, never half-way. A two-client script's clients do not wait: they start beside a server
+# already using what was waited for. But a later launch with nothing of the hold running does (#3446): what the one before it
+# gave back is gone by then, 5 of 9 stops at the floor one afternoon. Then it starts anyway, after GUARD_LATER_WAIT s, or
+# GUARD_LATER_MAX in all its hold (`<slot>.later`): never worse than unchecked. The hold is the slot's pid and started time, written to `<slot>.ram`
 # beside the lock dir, never in it (code from before #2305 drops a slot with `rmdir`, which a file it does not
 # know about defeats), and a marker another hold left is just not this hold's. Without a slot (test.sh admits
 # its jobs by RAM itself) or with GUARD_NEED_MB=0 there is no wait.
@@ -1162,6 +1179,24 @@ _guard_growth_into() { # <my slot dir> <when I asked> [a lock base to leave out]
   return 0
 }
 
+GUARD_LATER_WAIT=${GUARD_LATER_WAIT:-300} GUARD_LATER_MAX=${GUARD_LATER_MAX:-600}
+# true when a program of this hold runs beside this launch: anything under its owner but shells, text tools and what this one
+# runs in, seen twice, 1 s apart (the heartbeat's own date and touch are gone by then; on a busy PC they are not: nothing of Git Bash's own counts)
+_guard_hold_runs() { # <the hold's pid>
+  local p=${BASHPID:-$$} n=0 chain=" " name seen=
+  while [ "${p:-0}" -gt 1 ] && [ "$n" -lt 64 ]; do chain="$chain$p "; _guard_ppid_into "$p"; p=$_guard_ppid_of; n=$(( n + 1 )); done
+  for p in $(_guard_tree "$1"); do
+    [[ $chain == *" $p "* ]] && continue
+    name=$(cat "/proc/$p/exename" 2>/dev/null || cat "/proc/$p/comm" 2>/dev/null || ps -o comm= -p "$p" 2>/dev/null)
+    [[ $name == /usr/bin/* || $name == /bin/* || $name == /mingw* ]] && continue
+    name=${name##*/}
+    case ${name%.exe} in ''|bash|sh|sleep|ps|awk|gawk|cat|tee|grep|sed|tail|head|tr|cut|date|touch|powershell) ;; *) seen="$seen $p" ;; esac
+  done
+  [ -n "$seen" ] || return 1
+  sleep 1
+  for p in $seen; do kill -0 "$p" 2>/dev/null && return 0; done
+  return 1
+}
 _guard_need_wait() {
   _guard_queued
   local rc=0; _guard_need_wait_for "$1" || rc=$?
@@ -1169,14 +1204,21 @@ _guard_need_wait() {
   return $rc
 }
 _guard_need_wait_for() {
-  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0 asked mb nap
+  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0 asked mb nap later=0 spent=0 was=
   _guard_in_small && { small=1; _guard_small_limits_into; need=$(( _guard_small_mb + GUARD_SMALL_FLOOR_MB )); }
   [ "$need" -gt 0 ] 2>/dev/null || return 0
   [ "$_guard_have_lock" = 1 ] || [ -n "${GUARD_LOCK_HELD:-}" ] || return 0
   dir=$(_guard_slot_dir "${GUARD_SLOT:-0}")
   hold="$(cat "$dir/pid" 2>/dev/null) $(sed -n 's/^started=//p' "$dir/info" 2>/dev/null)"
   [ "$hold" != " " ] || return 0
-  [ "$(cat "$dir.ram" 2>/dev/null)" = "$hold" ] && return 0
+  if [ "$(cat "$dir.ram" 2>/dev/null)" = "$hold" ]; then
+    [ "$small" = 1 ] && return 0   # (its time already counts)
+    _guard_hold_runs "${hold%% *}" && return 0
+    later=1; { read -r spent was < "$dir.later"; } 2>/dev/null
+    [ "$was" = "$hold" ] || spent=0
+    [ "$max" -gt "$GUARD_LATER_WAIT" ] && max=$GUARD_LATER_WAIT
+    [ "$max" -gt $(( GUARD_LATER_MAX - spent )) ] && max=$(( GUARD_LATER_MAX - spent ))
+  fi
   cap=$(guard_ram_cap_mb)
   [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   mb=$need; [ "$small" = 1 ] && mb=$_guard_small_mb
@@ -1186,7 +1228,9 @@ _guard_need_wait_for() {
     _guard_free_into; GUARD_GROWTH=0 nap=$GUARD_POLL
     # (what the others still take is asked of every process on the machine: only when the rest is there, and half as often)
     [ "$GUARD_FREE" -ge "$need" ] && { _guard_growth_into "$dir" "$asked"; [ "$GUARD_GROWTH" -gt 0 ] && nap=$(( 2 * GUARD_POLL )); }
-    if [ $(( GUARD_FREE - GUARD_GROWTH )) -ge "$need" ]; then
+    if [ $(( GUARD_FREE - GUARD_GROWTH )) -ge "$need" ] || { [ "$later" = 1 ] && [ "$waited" -ge "$max" ]; }; then
+      [ "$later" = 1 ] && [ "$waited" -gt 0 ] && { { echo "$(( spent + waited )) $hold" > "$dir.later"; } 2>/dev/null
+        echo "[guard] a later launch of this slot starts after ${waited}s, ${GUARD_FREE} MB free, ${GUARD_GROWTH} of it for jobs that just started (it asked for ${need})" | tee -a "$log" >&2; }
       echo "$hold" > "$dir.ram" 2>/dev/null
       _guard_now_into; _guard_promise "$dir" "$hold" "$asked" "$mb" "$_guard_now"
       [ "$small" = 1 ] && date +%s > "$dir.from"   # a small job's time counts from here, not from the wait
@@ -1285,7 +1329,9 @@ guard_run() {
   # the watchdog ticks every GUARD_MEM_EVERY s, and at the timeout, beside the run and writes its exit code before it kills it; the run's end
   # is seen at once by the wait below, not on a poll (#992)
   (
-    elapsed=0 next_max=$GUARD_MAX_EVERY queued= look=0
+    elapsed=0 next_max=$GUARD_MAX_EVERY queued= look=0 _guard_low_at=
+    # (two long runs do not go together: what the first gives back may be enough for the second)
+    grace=$(( GUARD_FLOOR_GRACE > 0 ? GUARD_FLOOR_GRACE + 8 * (GUARD_SLOT % 4) : 0 ))
     while kill -0 "$pid" 2>/dev/null; do
       # what only waits is left alone, and its time stands still (#3416)
       if _guard_is_queued "$why"; then
@@ -1304,7 +1350,7 @@ guard_run() {
           [ "${used:-0}" -le "$GUARD_QUEUED_MB" ] && free=$floor
         fi
       fi
-      if [ "$free" -lt "$floor" ]; then
+      if _guard_low "$free" "$floor" "$grace" "$log"; then
         echo "[guard] only ${free} MB free (floor ${floor} MB): killing PID $pid and its children" | tee -a "$log" >&2
         echo 137 > "$why"; _guard_kill_tree "$pid"; exit 0
       fi
@@ -1509,10 +1555,10 @@ _guard_build_watched() { # <marker: made when it gave way> cmd...
   pid=$!
   trap '_guard_kill_tree "$pid"; exit 143' INT TERM
   (
-    trap - INT TERM
+    trap - INT TERM; _guard_low_at=
     while kill -0 "$pid" 2>/dev/null; do
       _guard_free_into
-      if [ "$GUARD_FREE" -lt "$floor" ]; then
+      if _guard_low "$GUARD_FREE" "$floor" $(( GUARD_FLOOR_GRACE / 2 )); then   # before the runs beside it go
         echo "[guard] only $GUARD_FREE MB free: this build gives way to the runs (BUILD_FLOOR_MB $floor) and starts over when there is room" >&2
         : > "$mark"; _guard_kill_tree "$pid"; exit 0
       fi
@@ -1860,10 +1906,10 @@ guard_watch() {
   local target=$1 floor=${2:-$GUARD_MIN_FREE_MB}
   (
     local me c
-    me=$(exec sh -c 'echo $PPID')   # this watchdog's own PID (no BASHPID in bash 3.2)
+    me=$(exec sh -c 'echo $PPID') _guard_low_at=   # this watchdog's own PID (no BASHPID in bash 3.2)
     while kill -0 "$target" 2>/dev/null; do
       _guard_free_into; free=$GUARD_FREE
-      if [ "$free" -lt "$floor" ]; then
+      if _guard_low "$free" "$floor" "$GUARD_FLOOR_GRACE"; then
         echo "[guard] only ${free} MB free (floor ${floor} MB): killing PID $target and its children" >&2
         # a TERM, then its children, never this watchdog (target may be the script that started it, $$):
         # a script dies 143 with its traps run, not killed outright with exit 0 and no RESULT line. Bash

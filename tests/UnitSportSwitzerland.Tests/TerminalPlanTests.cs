@@ -100,9 +100,10 @@ public class TerminalPlanTests
         var london = Plan(Real("yxu"));
         Assert.Equal(BorderRule.ControlThenLounge, geneva.Border);
         Assert.Equal(BorderRule.ClaimFirst, london.Border);
-        // Schengen: from the passport check into the common lounge; North America: straight to reclaim
+        // Schengen: from the passport check into the common lounge, or, where who lands has a floor of their own (#3177), on down to the belts; North America: straight
+        // to reclaim
         var back = geneva.Doors.Single(d => d.OneWay && geneva.Zones[d.From].Kind == ZoneKind.PassportIn);
-        Assert.Equal(AccessTo.Airside, geneva.Zones[back.To].Access);
+        Assert.Equal(geneva.Zones.Exists(z => z.Kind == ZoneKind.WayOut) ? AccessTo.Arrived : AccessTo.Airside, geneva.Zones[back.To].Access);
         var claim = london.Doors.Single(d => d.OneWay && london.Zones[d.From].Kind == ZoneKind.PassportIn);
         Assert.Equal(ZoneKind.Reclaim, london.Zones[claim.To].Kind);
     }
@@ -225,7 +226,9 @@ public class TerminalPlanTests
         var belts = plan.Links.Where(l => l.Kind == LinkKind.Travelator).ToList();
         Assert.True(belts.Count >= 4);
         Assert.Equal(0, belts.Count % 2);
-        foreach (var pair in belts.Chunk(2)) Assert.True(pair[0].Frame.AxisZ.Dot(pair[1].Frame.AxisZ) < -0.99f);
+        // one each way, but under the gates, where everybody leaves
+        foreach (var pair in belts.Chunk(2)) Assert.Equal(plan.Zones[pair[0].LowerZone].Kind == ZoneKind.WayOut ? 1 : -1, pair[0].Frame.AxisZ.Dot(pair[1].Frame.AxisZ), 0.01f);
+        Assert.Contains(belts, l => plan.Zones[l.LowerZone].Kind == ZoneKind.WayOut);
         // a hall of a hundred metres and less is walked
         Assert.DoesNotContain(Plan(Real("gva-sat30")).Links, l => l.Kind == LinkKind.Travelator);
     }
@@ -263,7 +266,7 @@ public class TerminalPlanTests
     [InlineData("gva-east", 0x1a9dea685e3de5ad)]
     [InlineData("gva-sat30", 0x0107fe4a0dca42d3)]
     [InlineData("zrh-asc", 0x1db8af7c814ca3b1)]
-    [InlineData("zrh-e", 0x5c03811594f0d8f3)]
+    [InlineData("zrh-e", 0xcf8dd47c3ef0e0b9)]
     public void EveryMachineMakesTheSamePlan(string name, ulong fingerprint)
     {
         ulong is_ = Plan(Real(name)).Fingerprint();

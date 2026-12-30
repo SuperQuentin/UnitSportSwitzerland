@@ -25,6 +25,14 @@ public static partial class TerminalPlanner
         private int Hall(int level, ZoneKind kind, Access access, Rect r, float? clear = null, bool slivers = true)
         {
             if (r.W < 0.5f || r.D < 0.5f) return -1;
+            return Add(level, kind, access, Floor(r, slivers), 0, clear);
+        }
+
+        private List<Region> Floor(Rect r) => Floor(r, true);
+
+        private List<Region> Floor(Rect r, bool slivers)
+        {
+            if (r.W < 0.5f || r.D < 0.5f) return [];
             var pieces = _outline.ClipRect(r);
             if (slivers)
             {
@@ -33,7 +41,7 @@ public static partial class TerminalPlanner
                     r.X1 >= c.X1 - 0.01f ? float.PositiveInfinity : r.X1, r.Z1 >= c.Z1 - 0.01f ? float.PositiveInfinity : r.Z1);
                 foreach (var s in _slivers) pieces.AddRange(s.Area.ClipRect(wide).Where(p => p.Area > 0.3f));
             }
-            return Add(level, kind, access, pieces, 0, clear);
+            return pieces;
         }
 
         private int Add(int level, ZoneKind kind, Access access, List<Region> pieces, float yaw, float? clear = null)
@@ -52,6 +60,9 @@ public static partial class TerminalPlanner
             // a mezzanine over the controls band, when the hall is tall enough to look down from it
             float tall = ClearAt(t);
             bool mezz = tall >= 7.8f && c.W >= 50 && _z2 - _z1 >= 12;
+            // the belts' hall, on the floor of the arrivals
+            float wr = Math.Clamp(_pax * N.ReclaimArea * 1.6f / (_z2 - _z1), 24, Math.Max(24, 0.7f * c.W)), xl = MathF.Round(Math.Min(_claim, c.X1 - wr));
+            bool below = Below(xl, out var booths);
             float low = mezz ? 4.0f : tall;
 
             _checkIn = Hall(t, ZoneKind.CheckIn, Access.Landside, new Rect(x0, c.Z0, Two ? x1 : _public, _z1));
@@ -81,7 +92,13 @@ public static partial class TerminalPlanner
             {
                 float b = cut + Strip, depth = c.Z1 - _z2;
                 _lounge = Hall(t, ZoneKind.Circulation, Access.Airside, new Rect(c.X0, _z2, cut, c.Z1));
-                if (ClaimFirst)
+                if (below)
+                {
+                    // who lands goes down to the border
+                    _passOut = Hall(t, ZoneKind.PassportOut, Access.International, new Rect(cut, _z2, b, c.Z1));
+                    _abroad = Hall(t, ZoneKind.Circulation, Access.International, new Rect(b, _z2, c.X1, c.Z1));
+                }
+                else if (ClaimFirst)
                 {
                     float zp = _z2 + Math.Min(PassInDepth, depth * 0.4f);
                     _passOut = Hall(t, ZoneKind.PassportOut, Access.International, new Rect(cut, _z2, b, c.Z1));
@@ -109,7 +126,6 @@ public static partial class TerminalPlanner
             if (Two)
             {
                 float w = c.W;
-                float wr = Math.Clamp(_pax * N.ReclaimArea * 1.6f / (_z2 - _z1), 24, 0.7f * w), xl = MathF.Round(Math.Min(_claim, c.X1 - wr));
                 float zc = _z1 + CustomsDepth;
                 _arrivals = Hall(0, ZoneKind.ArrivalsHall, Access.Landside, new Rect(c.X0, c.Z0, c.X1, _z1));
                 _customs = Hall(0, ZoneKind.Customs, Access.Arrived, new Rect(xl, _z1, c.X1, zc));
@@ -122,7 +138,6 @@ public static partial class TerminalPlanner
                     _landing = Hall(1, ZoneKind.Circulation, Access.Landside, new Rect(c.X0, c.Z0, c.X1, _z1));
                     _down = Hall(1, ZoneKind.Circulation, Access.Arrived, new Rect(xl, _z1, c.X1, _z2));
                     Hall(1, ZoneKind.BaggageHall, Access.Staff, new Rect(c.X0, _z1, xl, _z2));
-                    foreach (var g in _wings) Under(1, g);
                 }
                 int remote = _apron == _top ? 0 : _stands.Count(s => !s.Contact);
                 float xb = c.X0;
@@ -138,10 +153,16 @@ public static partial class TerminalPlanner
                         xb = c.X0;
                     }
                 }
-                int sort = Hall(_top > 1 ? 1 : 0, ZoneKind.BaggageHall, Access.Staff, new Rect(xb, _z2, c.X1, c.Z1));
-                if (_top > 1) Hall(0, ZoneKind.BaggageHall, Access.Staff, new Rect(c.X0, _z2, c.X1, c.Z1));
-                _ = (store, sort);
-                foreach (var g in _wings) Under(0, g);
+                if (below) Landed(_top - 1, booths, Math.Min(xb, booths.X0));
+                else Hall(_top - 1, ZoneKind.BaggageHall, Access.Staff, new Rect(xb, _z2, c.X1, c.Z1));
+                if (_top > 1)
+                {
+                    foreach (var g in _wings) if (!_under.Contains(g)) Under(1, g);
+                    Hall(0, ZoneKind.BaggageHall, Access.Staff, new Rect(c.X0, _z2, c.X1, c.Z1));
+                    _under.Clear();
+                }
+                _ = store;
+                foreach (var g in _wings) if (!_under.Contains(g)) Under(0, g);
             }
             _mezz = mezz;
 
@@ -367,7 +388,8 @@ public static partial class TerminalPlanner
                 float b = _cut!.Value + Strip;
                 Door(_lounge, _passOut, DoorKind.OneWay, 8, new Vector2(_cut.Value, zMid3 + (ClaimFirst ? 0 : 99)), true, 2.8f, "passport out");
                 Door(_passOut, _abroad, DoorKind.OneWay, 8, new Vector2(b, zMid3 + (ClaimFirst ? 0 : 99)), true, 2.8f, "abroad");
-                if (ClaimFirst)
+                if (_landed >= 0) BorderBelow();
+                else if (ClaimFirst)
                 {
                     float px = (b + _core.X1 - _sleeveR) / 2;
                     Door(_abroad, _passIn, DoorKind.OneWay, 8, new Vector2(px, _z2 + 99), true, 2.8f, "passport in");
@@ -560,6 +582,14 @@ public static partial class TerminalPlanner
                     CutOff |= _down >= 0 && !down;
                 }
                 if (_apron < _top && _stands.Any(s => !s.Contact)) BusLinks();
+                if (_landed >= 0)
+                {
+                    // from beside the cabins and the gates of the hall itself
+                    var near = new Vector2(_cut!.Value + Strip + 14, _z2 + PassInDepth + WayBefore / 2);
+                    NoWayDown |= !Machines(_landed, _abroad, [LinkKind.EscalatorDown, LinkKind.EscalatorDown, LinkKind.Stairs], near, quarter: [1, 3, 0, 2], up: false);
+                    Machines(_landed, _abroad, [LinkKind.Lift], near, quarter: [0, 2, 1, 3]);
+                }
+                WaysDown();
             }
             Mezzanine();
         }
@@ -679,17 +709,18 @@ public static partial class TerminalPlanner
         }
 
         /// <summary>
-        /// Moving walkways down the middle of a long pier, one each way side by side, in stretches with a gap to step off at.
+        /// Moving walkways down the middle of a long pier, one each way side by side, in stretches with a gap to step off at; under it both go to the way out.
         /// Placed once the gates have their lounges and before any shop: they keep the way they lie in.
         /// </summary>
         private void Travelators()
         {
             const float pair = 2 * N.TravelatorWidth + 0.4f, gap = 9;
-            foreach (var z in _zones.Where(z => z.IsHall && z.Level == _top && z.Kind is ZoneKind.Pier or ZoneKind.Circulation && z.Access is Access.Airside or Access.International).ToList())
+            foreach (var z in _zones.Where(z => z.IsHall && (z.Kind == ZoneKind.WayOut || z.Level == _top && z.Kind is ZoneKind.Pier or ZoneKind.Circulation) && z.Access is Access.Airside or Access.International).ToList())
             {
                 var g = Grid(z.Id);
                 g.Settle();
                 var b = g.Bounds;
+                Vector2? to = z.Kind == ZoneKind.WayOut && _corridors.FindIndex(k => k.Zone == z.Id) is >= 0 and var own ? _corridors[own].To : null;
                 bool across = b.W > b.D;
                 float len = across ? b.W : b.D, wide = across ? b.D : b.W;
                 if (len < N.TravelatorPier) continue;
@@ -721,9 +752,11 @@ public static partial class TerminalPlanner
                     foreach (int way in new[] { 1, -1 })
                     {
                         // keep right: each runs the way of the people on its side
-                        float yaw = (across ? MathF.PI / 2 : 0) + (way > 0 ? 0 : MathF.PI);
+                        float yaw = (across ? MathF.PI / 2 : 0) + (way > 0 ? 0 : MathF.PI), aside = -1;
+                        // (nobody walks back in a way out)
+                        if (to is { } exit && (exit - g.Frame.Out(c)).Dot(new Turn(default, g.Frame.Yaw + yaw).AxisZ) < 0) (yaw, aside) = (yaw + MathF.PI, 1);
                         var f = new Turn(c, yaw);
-                        var at = f.Out(new Vector2(-(N.TravelatorWidth + 0.4f) / 2, -best.Run / 2));
+                        var at = f.Out(new Vector2(aside * (N.TravelatorWidth + 0.4f) / 2, -best.Run / 2));
                         _links.Add(new TerminalLink(LinkKind.Travelator, z.Level, z.Level, z.Id, z.Id, new Turn(g.Frame.Out(at), g.Frame.Yaw + yaw), N.TravelatorWidth, best.Run, 0, false));
                         KeepFree(z.Id, g.Frame.Out(f.Out(new Vector2(0, best.Run / 2))), new Turn(default, g.Frame.Yaw + yaw).AxisZ, pair, 4);
                     }
@@ -797,8 +830,13 @@ public static partial class TerminalPlanner
             foreach (var way in _in.Ways)
             {
                 // behind the passports, as soon as one is through them
-                if (way.Abroad && _cut is { } cut && _abroad >= 0) Station(_abroad, new Vector2(cut + Strip + 12, (_z2 + _core.Z1) / 2), way, $"link {way.To}");
-                else Station(_lounge, near, way, $"link {way.To}");
+                bool abroad = way.Abroad && _cut != null && _abroad >= 0;
+                var at = abroad ? new Vector2(_cut!.Value + Strip + 12, (_z2 + _core.Z1) / 2) : near;
+                int hall = abroad ? _abroad : _lounge, notes = _notes.Count;
+                // where the hall is full, the nearest pier on from it
+                foreach (int h in _zones.Where(z => z.IsHall && z.Level == _top && z.Access == _zones[hall].Access && z.Kind is ZoneKind.Circulation or ZoneKind.Pier && z.Id != _court)
+                    .OrderBy(z => z.Id == hall ? 0 : 1).ThenBy(z => z.Pieces.Min(p => Away(p, at))).Select(z => z.Id).ToList())
+                    if (Station(h, at, way, $"link {way.To}")) { _notes.RemoveRange(notes, _notes.Count - notes); break; }
             }
         }
 
@@ -825,8 +863,34 @@ public static partial class TerminalPlanner
                     // (a small dock has the one hall for both, and where there are two, the buses come to either)
                     if (Out(hall) >= 14) (_bus, _alsoBus) = _bus < 0 ? (below, -1) : (_bus, below);
                 }
-                foreach (var r in rest) Add(0, ZoneKind.Staff, Access.Staff, [r], MainYaw(r));
+                var to = (hall.Min + hall.Max) / 2;
+                var ways = new List<int>();
+                List<Region> all = [hall, .. rest];
+                var (lo, hi) = (_outline.Map(new Turn(Vector2.Zero, yaw).In).Min, _outline.Map(new Turn(Vector2.Zero, yaw).In).Max);
+                bool wide = hi.X - lo.X >= hi.Y - lo.Y;
+                if (_bus >= 0 && _bus != below) all.Add(_zones[_bus].Pieces[0]);
+                foreach (var r in rest)
+                {
+                    if (!Corridor(r, yaw, GatesOf(r, all), to, out var under, out var left, out var downs, wide) || Region.Shared(under, hall, out _, out _) < 4 && (_bus < 0 || _bus == below || Region.Shared(under, _zones[_bus].Pieces[0], out _, out _) < 4))
+                    {
+                        Add(0, ZoneKind.Staff, Access.Staff, [r], MainYaw(r));
+                        continue;
+                    }
+                    ways.Add(Add(0, ZoneKind.WayOut, side, [under], yaw));
+                    _corridors.Add((ways[^1], _lounge, downs, to));
+                    foreach (var l in left) Add(0, ZoneKind.Staff, Access.Staff, [l], yaw);
+                }
+                if (_bus >= 0 && _bus != below && !Mixed)
+                {
+                    // the gates over the buses' hall
+                    var (f, busy) = (new Turn(Vector2.Zero, yaw), _zones[_bus].Pieces[0]);
+                    var c = f.In((busy.Min + busy.Max) / 2);
+                    var over = Clusters(GatesOf(busy, all).Select(g => wide ? f.In(g).X : f.In(g).Y)).Select(u => f.Out(wide ? new Vector2(u, c.Y) : new Vector2(c.X, u))).ToList();
+                    if (over.Count > 0) _corridors.Add((_bus, _lounge, over, to));
+                }
                 if (_alsoBus >= 0) OpenBetween(below, _bus);
+                foreach (int id in ways)
+                    if (Door(id, below, DoorKind.OneWay, 6, _zones[id].Middle, true, 2.8f, "way out") < 0 && Door(id, _bus, DoorKind.OneWay, 6, _zones[id].Middle, true, 2.8f, "way out") < 0) NoWayDown = true;
                 var middle = Grid(below).Frame.Out(Grid(below).Bounds.Center);
                 // the way under the apron comes up on the ground, and the gates are over it
                 CutOff = !Station(below, middle, way, "link");
@@ -843,6 +907,7 @@ public static partial class TerminalPlanner
                 CutOff |= !Machines(below, _lounge, UpDown, middle, quarter);
                 if (_pax > SecondStairs) Machines(below, _lounge, UpDown, middle, quarter);
                 Machines(below, _lounge, [LinkKind.Lift], middle, quarter);
+                WaysDown();
                 StaffDoors();
             }
             else

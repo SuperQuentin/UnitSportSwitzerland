@@ -49,7 +49,11 @@ Pure on every peer: the doors are the ones from before `DoorWarden`, as for the 
   left out. On an earth leaf a piece also keeps 2 m inside the leaf (`EdgeClear`): a road just past the edge is the next leaf's, and
   the plan reads its own leaf only, so every peer places the same. A stand-in until the plan sees
   a margin of its neighbours' roads, as the paving grade already sees 20 m of their ground (#2673). A rack at the kerb and a zebra's bollards keep off the road alone; corrals stand in their bays.
-- **No Robidog abroad**: `StreetLightPlan.Swiss(profile)` false leaves it out; the plain bins stand there as before.
+- **Kinds left out in Ontario** (`StandsIn(kind, look)`, #3336): Robidogs, poster columns, advertising pillars and the zebras' bollards
+  (its ladders keep the zebra's paint type). Bollards mapped in OSM (`barrier=bollard`) come with the road's own props and stay.
+- **Ontario's own** (#3336): `Plan` and `Place` take the leaf's `StreetLook` (rules profile) and every `ClutterItem` carries it (`Look`).
+  The post box is Canada Post's red one, standing on the ground and solid (`Solid(item)`), without logo or lettering; half the utility
+  cabinets are the power company's green. Everything else is drawn as in Switzerland.
 - **Count**: `--straycheck --leaves <store>` (`docs/notes/farming/cows.md`); `--clutteronroad` places as before.
 
 Not placed here, because they exist already:
@@ -90,7 +94,7 @@ seat spots, read by `ChairSeats.At`).
 
 ## Model viewer and tests
 
-- `[Showcase("World", "Sidewalk clutter")]`, 14 entries (`StreetClutterShowcase`).
+- `[Showcase("World", "Sidewalk clutter")]`, 16 entries (`StreetClutterShowcase`).
 - `StreetClutterTests` (the rules on a synthetic street, linked with `StreetClutter.cs`): density by class,
   mountain villages, old-town lanes and squares, clearance, zebra bollards, determinism, and every piece
   drawing and colliding as declared.
