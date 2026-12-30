@@ -6,7 +6,8 @@ namespace UnitSport.Airports.Airfield;
 /// <summary>Where an apron's floodlights stand and their colour, by rule: plain .NET, for the tests. The rest is in Look.</summary>
 public static partial class ApronFloods
 {
-    public static readonly Color Sodium = new(1f, 0.80f, 0.50f), Led = new(1f, 0.93f, 0.82f);
+    /// <summary>As a camera set for daylight has them (Zurich's night photos): sodium lamps, and LEDs of 3000 to 4000 K.</summary>
+    public static readonly Color Sodium = new(1f, 0.72f, 0.40f), Led = new(1f, 0.82f, 0.62f);
     /// <summary>
     /// Whether an airport's lamps are LEDs of 4000 K by now, by whether it takes wide-bodies: Zurich changed its stands' lamps to them by 2025 (the
     /// photos of 2018 are orange still). The smaller ones keep sodium.

@@ -209,6 +209,15 @@ public partial class AirTrafficShots : Node
             if (globe.SurfaceAt(at, origin.ToEcef(at), out float y, out _, out int level))
                 GD.Print(FormattableString.Invariant($"[airtrafficshots] {name}: the globe draws a tile of level {level} here, {y - eye.Y:0.0} m from the eye's height, {off.Length():0} m ahead"));
         }
+        // and round it, along the view: the globe's coarse ground may stand far over or under an airport's own
+        var ahead = (-_camera.GlobalBasis.Z with { Y = 0 }).Normalized();
+        foreach (int turn in new[] { -30, 0, 30 })
+            foreach (int far in new[] { 300, 600, 1000, 1500, 2500, 4000 })
+            {
+                var at = eye + ahead.Rotated(Vector3.Up, Mathf.DegToRad(-turn)) * far;
+                if (globe.SurfaceAt(at, origin.ToEcef(at), out float y, out _, out int level))
+                    GD.Print(FormattableString.Invariant($"[airtrafficshots] {name}: the globe {far} m off, {turn}° right of the view: level {level}, {y - eye.Y:0} m from the eye's height"));
+            }
     }
 
     /// <summary>What the graphics card needs for this view with the apron's floodlights (#3366), without their shadows, without them: the least of many frames each, since

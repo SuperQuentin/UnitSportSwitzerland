@@ -67,6 +67,10 @@ void fragment() {
     along *= dFdx(p.x) * dFdy(p.y) - dFdy(p.x) * dFdx(p.y) < 0.0 ? -1.0 : 1.0;
     n = real_tilt(n, along, normalize(cross(n, along)), s.tilt * near);
     c = style_grade(c);
+    // seen edge on, a texture's slope may come out infinite, and one such pixel glows over half the picture
+    if (!(all(greaterThanEqual(c, vec3(0.0))) && all(lessThanEqual(c, vec3(4.0))))) {
+        c = vec3(0.1);
+    }
     ALBEDO = c;
     NORMAL = style_view_normal(VIEW_MATRIX, n);
     ROUGHNESS = clamp(s.rough, 0.72, 0.95);

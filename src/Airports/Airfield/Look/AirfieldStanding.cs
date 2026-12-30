@@ -116,7 +116,7 @@ public partial class AirfieldStanding : Node3D
             {
                 _floodPool = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/real_apron_flood.gdshader") };
                 _floodPool.SetShaderParameter("lamp_colour", ApronFloods.ColourOf(m.Site));
-                _floodPool.SetShaderParameter("lamp", new Vector4(ApronFloods.Range, Mathf.Cos(Mathf.DegToRad(ApronFloods.Angle)), ApronFloods.Tilt, ApronFloods.Energy));
+                _floodPool.SetShaderParameter("lamp", new Vector4(ApronFloods.Range, Mathf.Cos(Mathf.DegToRad(ApronFloods.Angle)), 0, ApronFloods.Energy));
                 _floodPool.SetShaderParameter("real_lamps", _shares);
                 Real(light, _floodPool, 9000).Name = "FloodPools";
                 var lamps = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/airfield_light.gdshader") };
@@ -434,7 +434,7 @@ public partial class AirfieldStanding : Node3D
             s.Visible = share > 0;
             if (share <= 0) continue;
             var f = _made.Floods[_near[i]];
-            s.Transform = f.At * new Transform3D(new Basis(Vector3.Right, -ApronFloods.Tilt), new Vector3(0, f.Height, 0) + ApronFloods.Out);
+            s.Transform = f.At * new Transform3D(new Basis(Vector3.Right, -ApronFloods.Tilt(f)), new Vector3(0, f.Height, 0) + ApronFloods.Out);
             s.LightEnergy = ApronFloods.Energy * night * share;
             if (s.ShadowEnabled != shadows) s.ShadowEnabled = shadows;
         }
