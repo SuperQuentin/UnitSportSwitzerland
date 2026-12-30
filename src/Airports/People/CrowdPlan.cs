@@ -85,7 +85,8 @@ public sealed class CrowdPlan
             // (one whose gate is not reached from there, behind the passports, goes with the others)
             bool There(CrowdFlight f) => f.Second && other.Serves(f);
             var (a, b) = (new Sim(places, all.Where(f => !There(f)), from, to).Run(), new Sim(other, all.Where(There), from, to).Run());
-            return new CrowdPlan { People = [.. a.People, .. b.People], Props = [.. a.Props, .. b.Props], Claims = a.Claims + b.Claims, WithoutBag = a.WithoutBag + b.WithoutBag };
+            return new CrowdPlan { People = [.. a.People, .. b.People], Props = [.. a.Props, .. b.Props],
+                Walkers = [.. a.Walkers.Concat(b.Walkers).OrderBy(w => w.At).ThenBy(w => w.Id)], Claims = a.Claims + b.Claims, WithoutBag = a.WithoutBag + b.WithoutBag };
         }
     }
 

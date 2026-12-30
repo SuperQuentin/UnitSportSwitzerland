@@ -2,11 +2,13 @@ using Godot;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Passenger;
 using UnitSport.Airports.People;
+using UnitSport.Airports.Terminal;
 using Xunit;
 
 namespace UnitSport.Tests;
 
 /// <summary>The other passengers in the cabin (#3049): the same on two peers, never on a player's seat, and in and out at the right time.</summary>
+[Trait("Reads", "Repo")]
 public class CabinCrowdTests
 {
     private static readonly SeatPlan A320 = new(28, 3, 3), E175 = new(18, 2, 2);
@@ -238,6 +240,34 @@ public class CabinCrowdTests
             var at = gate.Select(w => w.At + w.Lag).Order().ToArray();
             for (int i = 1; i < at.Length; i++) Assert.True(at[i] - at[i - 1] >= BridgeCrowd.Apart, $"{gate.Key}: {at[i] - at[i - 1]} ms");
         }
+    }
+
+    /// <summary>A terminal of two countries (#3027) has the passengers of both in its bridges, out and in (#3491).</summary>
+    [Fact]
+    public void BothCountriesPassengersGoThroughTheBridges()
+    {
+        const int hour = 60 * CrowdFlight.Minute;
+        var day = new DateTime(2027, 7, 15, 2, 0, 0, DateTimeKind.Utc);
+        var plan = PlannedTerminals.Airport("LSGG").Terminals.Single(t => t.Place.Terminal.Name == "Terminal 1").Plan!;
+        var places = new CrowdPlaces(plan);
+        Assert.NotNull(places.Other);
+        var library = new FlightLibrary(FlightLibrary.Recorded(typeof(CabinCrowdTests).Assembly));
+        var airport = library.FindAirport("gva")!;
+        library.SetSite(airport, "Europe/Zurich", new AirportFacilities(
+            [.. plan.Gates.Select(g => new StandSpot(g.Stand, g.Seats > 200 ? StandSize.E : StandSize.C, g.Contact, plan.Key, [g.Ref]))],
+            [.. plan.Gates.Select(g => new GateSpot(g.Ref, plan.Key, null, !g.Contact))], 60, 6, 3000));
+        var book = library.Book(airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(day), []))!;
+        var flights = book.Between(day.AddHours(-CrowdPlan.HoursBefore), day.AddHours(10 + CrowdPlan.HoursAfter))
+            .Select(f => CrowdFlight.Of(f, plan, day)).OfType<CrowdFlight>().ToList();
+        var walkers = CrowdPlan.Of(places, flights, 8 * hour, 10 * hour).Walkers;
+        // (who sits at the back is out of the door well within the twenty minutes)
+        var landed = flights.Where(f => f.Arrives && f.Gate >= 0 && f.DoorsOpen > 8 * hour && f.DoorsOpen < 10 * hour - 20 * CrowdFlight.Minute && places.Serves(f)).ToList();
+        Assert.Contains(landed, f => f.Second);
+        Assert.Contains(landed, f => !f.Second);
+        Assert.All(landed, f => Assert.Equal(f.People, walkers.Count(w => w.Flight == f.Id && !w.Boards)));
+        Assert.Contains(walkers, w => w.Boards && flights.Single(f => f.Id == w.Flight).Second);
+        Assert.Contains(walkers, w => w.Boards && !flights.Single(f => f.Id == w.Flight).Second);
+        Assert.Equal(walkers.OrderBy(w => w.At).ThenBy(w => w.Id), walkers);
     }
 
     /// <summary>Those on their way as one part of the day ends are there in the next too, the same.</summary>
