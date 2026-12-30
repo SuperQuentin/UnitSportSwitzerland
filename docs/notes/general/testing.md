@@ -242,7 +242,7 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   a project that does not compile the game (a tool, the unit tests, a probe in any folder): two at a time beside it,
   without a compiler server left behind or the code analysers (#2809: 40 % of the unit tests' build; `RunAnalyzers=true tools/build.sh ...`
   shows their warnings), with 2.5 GB free on top of `BUILD_SMALL_MB` (2300; the unit tests' build peaks at
-  2.2 GB) for each small build in a slot. `_guard_build_is_small` reads the project and all it references: the game's
+  2.2 GB) and on top of what its neighbour has still to take (#3282's promises; a whole build for each held slot blocked both, #3493). `_guard_build_is_small` reads the project and all it references: the game's
   project, a glob over its whole `src`, a project in the repo root or `src/`, a solution, an `<Import>`, AOT, or a path
   it cannot read for sure mean the game's lane (so give a probe a folder and a .csproj of its own, with plain paths);
   `BUILD_LANE=small|game` says it. One lane only while a person plays or under 24 GB of RAM; a small build that waits in it goes to its own when the video game ends (#2770). A build gets 6 processors at most (`BUILD_CORES`, #2787): as fast, and test runs keep their CPU. A rule "wait for 6 GB free,
