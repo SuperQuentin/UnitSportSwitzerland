@@ -173,7 +173,9 @@ public class RoofOverhangsTests
         s.Quad(new(0, 7.5f, 6), new(10, 7.5f, 6), new(10, 8.65f, 4), new(0, 8.65f, 4));
         var planes = new RoofPlanes();
         planes.Read(s.Build(9));
-        Assert.True(planes.Of(0, out var low) && planes.Of(1, out var low2) && planes.Of(2, out var high));
+        Assert.True(planes.Of(0, out var low));
+        Assert.True(planes.Of(1, out var low2));
+        Assert.True(planes.Of(2, out var high));
         Assert.Equal(low, low2);
         Assert.NotEqual(low.Key, high.Key);
     }

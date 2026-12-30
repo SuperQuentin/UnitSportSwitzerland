@@ -53,7 +53,11 @@ public static class RoofOverhangs
     /// building, and whether each end needs closing (its neighbour edge has no strip).
     /// </summary>
     public readonly record struct Strip(Vector3 P, Vector3 Q, Vector3 OuterP, Vector3 OuterQ, Vector3 Normal,
-        Vector3 UpSlope, Vector3 Out, (int, int, int, int) Plane, bool CapP, bool CapQ);
+        Vector3 UpSlope, Vector3 Out, (int, int, int, int) Plane, bool CapP, bool CapQ)
+    {
+        /// <summary>How far it reaches from its edge, m; a sharp corner's drawn-in end reaches less.</summary>
+        public float Depth { get; init; }
+    }
 
     /// <summary>
     /// A roof triangle that slopes (flat roofs, |normal.y| above 0.97, have no eave to measure
@@ -119,9 +123,9 @@ public static class RoofOverhangs
     /// <summary>
     /// The overhang strips of building <paramref name="index"/> (whose solid is <paramref name="b"/>),
     /// reaching <paramref name="reach"/>; <paramref name="cover"/>, when given, keeps the edges whose
-    /// strip would meet another roof.
+    /// strip would meet another roof. <paramref name="faces"/>, when given, has just read the solid.
     /// </summary>
-    public static List<Strip> Plan(Building b, int index, Reach reach, RoofCover? cover)
+    public static List<Strip> Plan(Building b, int index, Reach reach, RoofCover? cover, RoofPlanes? faces = null)
     {
         var strips = new List<Strip>();
         // how many roof triangles of the solid share each edge, and its pitched planes
@@ -129,8 +133,7 @@ public static class RoofOverhangs
         shared.Clear();
         var planes = new Dictionary<(int, int, int, int), List<int>>();
         var normals = new Dictionary<(int, int, int, int), (Vector3 N, Vector3 Up)>();
-        var faces = _faces ??= new RoofPlanes();
-        faces.Read(b);
+        if (faces == null) (faces = _faces ??= new RoofPlanes()).Read(b);
         for (int t = 0; t < b.ShellCount; t++)
         {
             var (a, c, d) = b.Tri(t);
@@ -190,7 +193,12 @@ public static class RoofOverhangs
                     float down = Mathf.Clamp(-o.Dot(up), 0f, 1f);
                     depth = Mathf.Min(Mathf.Lerp(reach.Verge, reach.Eave, down), 0.5f * span);
                     long pb = Prof.Now;
-                    if (cover != null && Blocked(cover, index, key, p, q, o, depth)) depth = 0f;
+                    if (cover != null && Blocked(cover, index, key, p, q, o, depth))
+                    {
+                        // a small piece of the face may still have room for the overhang its own slope gives
+                        float own = RoofPlanes.Off ? depth : Mathf.Min(depth, 0.5f * OwnSpan(p, q, third, up));
+                        depth = own < depth - 1e-3f && !Blocked(cover, index, key, p, q, o, own) ? own : 0f;
+                    }
                     Prof.Add(ref Prof.Blocked, pb, Prof.Now);
                 }
                 int i = edges.Count;
@@ -211,10 +219,16 @@ public static class RoofOverhangs
                 var (outerQ, capQ) = Corner(edges, ends, i, e.Q);
                 var horizontal = new Vector3(e.Out.X, 0f, e.Out.Z);
                 horizontal = horizontal.LengthSquared() > 1e-8f ? horizontal.Normalized() : e.Out;
-                strips.Add(new Strip(e.P, e.Q, outerP, outerQ, n, up, horizontal, key, capP, capQ));
+                strips.Add(new Strip(e.P, e.Q, outerP, outerQ, n, up, horizontal, key, capP, capQ) { Depth = e.Depth });
             }
         }
         return strips;
+    }
+
+    private static float OwnSpan(Vector3 p, Vector3 q, Vector3 third, Vector3 up)
+    {
+        float a = p.Dot(up), b = q.Dot(up), c = third.Dot(up);
+        return Mathf.Max(a, Mathf.Max(b, c)) - Mathf.Min(a, Mathf.Min(b, c));
     }
 
     // the same question asked of the edge's own triangle: a face's shared up-slope, up to 3 degrees off it, never takes a strip away

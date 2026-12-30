@@ -18,21 +18,32 @@ public sealed class RoofPlanes
     private static readonly float SameWay = MathF.Cos(Mathf.DegToRad(3f));
 
     /// <summary>For a before and after only (<c>--roofcornersurvey</c>, or a picture with <c>--split-roof-faces</c>): each triangle keeps its own rounded key, as before #3484.</summary>
-    internal static bool Off = Core.CmdArgs.Has("--split-roof-faces");
+    internal static bool Off
+#if GODOT
+        = Core.CmdArgs.Has("--split-roof-faces")
+#endif
+        ;
 
     /// <summary>A face: its upward unit normal, its unit up-slope, its key, and a point of it.</summary>
     public readonly record struct Face(Vector3 Normal, Vector3 UpSlope, (int, int, int, int) Key, Vector3 At);
 
     private readonly List<Face> _faces = new();
-    private readonly List<(int T, float Area, Face Own)> _tris = new();
     private int[] _of = [];
+    // the pitched triangles, biggest first: minus the area as the sort's key, and each one's own plane
+    private float[] _area = [];
+    private int[] _tri = [];
+    private Face[] _own = [];
 
     /// <summary>Reads the solid's shell: triangles of roof slope, and those above <paramref name="spireFrom"/> however steep.</summary>
     public void Read(Building b, float spireFrom = float.MaxValue)
     {
         _faces.Clear();
-        _tris.Clear();
-        if (_of.Length < b.ShellCount) _of = new int[Math.Max(b.ShellCount, 2 * _of.Length)];
+        if (_of.Length < b.ShellCount)
+        {
+            int room = Math.Max(b.ShellCount, 2 * _of.Length);
+            (_of, _area, _tri, _own) = (new int[room], new float[room], new int[room], new Face[room]);
+        }
+        int count = 0;
         Array.Fill(_of, -1, 0, b.ShellCount);
         for (int t = 0; t < b.ShellCount; t++)
         {
@@ -40,12 +51,16 @@ public sealed class RoofPlanes
             var n = (c - a).Cross(d - a);
             float len = n.Length();
             if (!(len > 1e-6f && Mathf.Abs(n.Y / len) >= BuildingTriangles.RoofNormalY) && (a.Y + c.Y + d.Y) / 3f <= spireFrom) continue;
-            if (RoofOverhangs.PitchedRoof(a, c, d, out var normal, out var up, out var key)) _tris.Add((t, len, new Face(normal, up, key, a)));
+            if (!RoofOverhangs.PitchedRoof(a, c, d, out var normal, out var up, out var key)) continue;
+            _own[t] = new Face(normal, up, key, a);
+            _area[count] = -len;
+            _tri[count++] = t;
         }
-        if (!Off) _tris.Sort(static (x, y) => x.Area != y.Area ? y.Area.CompareTo(x.Area) : x.T.CompareTo(y.T));
-        foreach (var (t, _, own) in _tris)
+        if (!Off) Array.Sort(_area, _tri, 0, count);
+        for (int k = 0; k < count; k++)
         {
-            int f = -1;
+            int t = _tri[k], f = -1;
+            ref readonly var own = ref _own[t];
             if (!Off)
             {
                 var (a, c, d) = b.Tri(t);

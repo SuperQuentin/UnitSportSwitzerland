@@ -47,15 +47,14 @@ public static class RoofCornerSurvey
                     var strips = RoofOverhangs.Plan(b, i, RegionalLooks.Reach(looks[i]) ?? RoofOverhangs.For(b.Kind), cover);
                     // how deep the strips at each vertex reach
                     var deep = new Dictionary<long, float>();
-                    float Depth(RoofOverhangs.Strip s) => (s.OuterP - s.P).Cross((s.Q - s.P).Normalized()).Length();
                     foreach (var s in strips)
-                        foreach (var p in new[] { s.P, s.Q }) deep[Key(p)] = Math.Max(deep.GetValueOrDefault(Key(p)), Depth(s));
+                        foreach (var p in new[] { s.P, s.Q }) deep[Key(p)] = Math.Max(deep.GetValueOrDefault(Key(p)), s.Depth);
                     int here = 0;
                     foreach (var s in strips)
                     {
                         var dir = (s.Q - s.P).Normalized();
                         long p = Key(s.P), q = Key(s.Q);
-                        edges[p < q ? (i, p, q) : (i, q, p)] = Depth(s);
+                        edges[p < q ? (i, p, q) : (i, q, p)] = s.Depth;
                         foreach (var (v, outer, sign) in new[] { (s.P, s.OuterP, -1f), (s.Q, s.OuterQ, 1f) })
                             if ((outer - v).Dot(dir) * sign > deep[Key(v)] + RoofOverhangs.MitreLimit + 0.02f)
                             {
