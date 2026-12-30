@@ -375,8 +375,14 @@ public static class BareWallAudit
                 float U(Vector3 p) => uk + new Vector2(p.X - vk.X, p.Z - vk.Z).Dot(tangent) * sc;
                 float ua = U(a), uc = U(c), ud = U(d);
                 float umin = MathF.Min(ua, MathF.Min(uc, ud)), umax = MathF.Max(ua, MathF.Max(uc, ud));
+                // the wall's own line in plan, from the triangle's first to its last corner along the run: a run's tangent is
+                // its edges' average, and from a top corner along it the ground was read up to 1.6 m inside a wall 5 degrees
+                // off it, on the building's own floor (#3382; the builder reads it along the triangle the same way)
+                var f0 = ua <= uc && ua <= ud ? a : uc <= ud ? c : d;
+                var f1 = ua >= uc && ua >= ud ? a : uc >= ud ? c : d;
+                var foot = new Foot(f0, f1, umin, umax, vk, uk, tangent, sc);
                 float spacing = kind == 2 ? 2.9f : 3.2f;
-                if (carries) CountGrid(id, b, bi, t, mesh, before!, walk, a, c, d, ua, uc, ud, umin, umax, baseY, storey, vk, uk, tangent, outward, sc, ref gridLost, count);
+                if (carries) CountGrid(id, b, bi, t, mesh, before!, walk, a, c, d, ua, uc, ud, umin, umax, baseY, storey, foot, outward, ref gridLost, count);
                 if (kind < 0 || kind != 2 && storey <= 0f) continue;
                 for (float u = (MathF.Floor(umin / spacing) + 0.5f) * spacing; u <= umax; u += spacing)
                 {
@@ -392,7 +398,8 @@ public static class BareWallAudit
                     foreach (float side in stackalloc float[] { u - half, u + half })
                     {
                         // the wall is upright: its plan point is the facade's u along the run
-                        float ax = vk.X + tangent.X * (side - uk) / sc + outward.X, az = vk.Z + tangent.Y * (side - uk) / sc + outward.Y;
+                        var fp = foot.At(side);
+                        float ax = fp.X + outward.X, az = fp.Y + outward.Y;
                         // the ground as drawn: the blended mesh's own triangles (bilinear is off by tenths on a road's cut)
                         float g = walk.Surface(ax, az), tg = terrain.Surface(ax, az);
                         if (float.IsNaN(g) || float.IsNaN(tg)) { off = true; break; }
@@ -444,7 +451,7 @@ public static class BareWallAudit
                                         // #3382: the line at the window's two sides as each mesh carries it there, and where the window stands
                                         + $"line now {LineAt(mesh, bi, t, u, u - half, baseY + 0.05f):F2}/{LineAt(mesh, bi, t, u, u + half, baseY + 0.05f):F2} "
                                         + $"before {LineAt(before, bi, t, u, u - half, baseY + 0.05f):F2}/{LineAt(before, bi, t, u, u + half, baseY + 0.05f):F2} "
-                                        + $"window at {vk.X + tangent.X * (u - uk) / sc:F1},{vk.Z + tangent.Y * (u - uk) / sc:F1} out {outward.X:F2},{outward.Y:F2}"));
+                                        + $"window at {foot.At(u).X:F1},{foot.At(u).Y:F1} out {outward.X:F2},{outward.Y:F2}"));
                                 }
                                 if (leftOut)
                                 {
@@ -465,7 +472,7 @@ public static class BareWallAudit
                                 {
                                     // #3238: a window the walked ground covered before, now shortened over it or left out: where it
                                     // stands on its wall (tile-local) and the way the wall faces, for a picture of it
-                                    float wx = vk.X + tangent.X * (u - uk) / sc, wz = vk.Z + tangent.Y * (u - uk) / sc;
+                                    float wx = foot.At(u).X, wz = foot.At(u).Y;
                                     GD.Print(string.Create(inv, $"[covered-fixed] {id} bi {bi} u {u:F2} at {wx:F1},{wz:F1} out {outward.X:F2},{outward.Y:F2} "
                                         + $"edge was {was:F2} now {(float.IsFinite(now) ? now.ToString("F2", inv) : float.IsNaN(now) ? "left out" : "carried")} ground drop {baseY - gMax:F2}"));
                                 }
@@ -526,6 +533,21 @@ public static class BareWallAudit
     /// (#3382): on the piece the triangle was cut into that holds the column, carried on linearly past it, as the shader
     /// carries the fragment's line on to the window's sides. NaN where the triangle carries no line.
     /// </summary>
+    /// <summary>
+    /// A wall triangle's foot in plan (#3382): the point at facade u on the line through its first and last corners along
+    /// the run (<paramref name="P0"/> at <paramref name="U0"/>, <paramref name="P1"/> at <paramref name="U1"/>), on past them;
+    /// a triangle with no length along the run goes from its first vertex along the run's tangent.
+    /// </summary>
+    private readonly record struct Foot(Vector3 P0, Vector3 P1, float U0, float U1, Vector3 Vk, float Uk, Vector2 Tangent, float Sc)
+    {
+        public Vector2 At(float u)
+        {
+            if (U1 - U0 < 1e-3f) return new Vector2(Vk.X + Tangent.X * (u - Uk) / Sc, Vk.Z + Tangent.Y * (u - Uk) / Sc);
+            float f = (u - U0) / (U1 - U0);
+            return new Vector2(P0.X + (P1.X - P0.X) * f, P0.Z + (P1.Z - P0.Z) * f);
+        }
+    }
+
     private static float LineAt(BuildingMeshBuilder.MeshData m, int bi, int t, float u, float at, float y)
     {
         int k0 = m.TriangleAt(bi, t);
@@ -553,7 +575,7 @@ public static class BareWallAudit
     /// </summary>
     private static void CountGrid(TileId id, Building b, int bi, int t, BuildingMeshBuilder.MeshData mesh, BuildingMeshBuilder.MeshData before,
         FloorLift.Walk walk, Vector3 a, Vector3 c, Vector3 d, float ua, float uc, float ud, float umin, float umax, float baseY, float storey,
-        Vector3 vk, float uk, Vector2 tangent, Vector2 outward, float sc, ref int gridLost, CoverCount count)
+        Foot foot, Vector2 outward, ref int gridLost, CoverCount count)
     {
         const float Spacing = 3.2f, Half = 0.18f * Spacing, Clear = 0.8f, Low = 0.32f;
         for (int row = 0; row < 2; row++)
@@ -572,14 +594,14 @@ public static class BareWallAudit
                 float gMax = float.MinValue;
                 foreach (float side in stackalloc float[] { u - Half, u + Half })
                 {
-                    float ax = vk.X + tangent.X * (side - uk) / sc + outward.X, az = vk.Z + tangent.Y * (side - uk) / sc + outward.Y;
-                    float g = walk.Surface(ax, az);
+                    var fp = foot.At(side);
+                    float g = walk.Surface(fp.X + outward.X, fp.Y + outward.Y);
                     if (!float.IsNaN(g)) gMax = MathF.Max(gMax, g);
                 }
                 if (gMax == float.MinValue || baseY - gMax + lift < Clear) continue;
                 count.GridLostClear++;
                 if (CmdArgs.Has("--coveredwhy"))
-                    GD.Print(string.Create(CultureInfo.InvariantCulture, $"[grid-lost] {id} bi {bi} t {t} u {u:F2} row {row} ground drop {baseY - gMax:F2} at {vk.X + tangent.X * (u - uk) / sc:F1},{vk.Z + tangent.Y * (u - uk) / sc:F1}"));
+                    GD.Print(string.Create(CultureInfo.InvariantCulture, $"[grid-lost] {id} bi {bi} t {t} u {u:F2} row {row} ground drop {baseY - gMax:F2} at {foot.At(u).X:F1},{foot.At(u).Y:F1}"));
             }
         }
     }

@@ -183,6 +183,38 @@ public static partial class BuildingMeshBuilder
     /// <summary><c>--no-piece-line</c>: one straight line per wall triangle, as before #3382.</summary>
     public static bool PieceOff = Core.CmdArgs.Has("--no-piece-line");
 
+    /// <summary>
+    /// <c>--piecetrace x,z;x,z</c> (#3382, a debug aid): tile-local points; a wall triangle whose foot passes within 2 m of
+    /// one prints its line's decision (the ground either side, whether it reaches a window, its pieces).
+    /// </summary>
+    private static readonly Vector2[] PieceTrace = TracePoints(Core.CmdArgs.Value(Core.CmdArgs.All, "--piecetrace"));
+
+    private static Vector2[] TracePoints(string? list)
+    {
+        if (string.IsNullOrEmpty(list)) return System.Array.Empty<Vector2>();
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var pts = new System.Collections.Generic.List<Vector2>();
+        foreach (var q in list.Split(';', System.StringSplitOptions.RemoveEmptyEntries))
+        {
+            var xz = q.Split(',');
+            pts.Add(new Vector2(float.Parse(xz[0], inv), float.Parse(xz[1], inv)));
+        }
+        return pts.ToArray();
+    }
+
+    private static bool Traced(Vector3 p0, Vector3 p1)
+    {
+        if (PieceTrace.Length == 0) return false;
+        Vector2 a = new(p0.X, p0.Z), c = new(p1.X, p1.Z);
+        foreach (var q in PieceTrace)
+        {
+            var ac = c - a;
+            float f = ac.LengthSquared() < 1e-6f ? 0f : Mathf.Clamp((q - a).Dot(ac) / ac.LengthSquared(), 0f, 1f);
+            if ((a + ac * f).DistanceTo(q) < 2f) return true;
+        }
+        return false;
+    }
+
     /// <summary>How many wall triangles were cut into column pieces (<c>--coveredcheck</c> reports it).</summary>
     public static int PiecedTriangles;
 
@@ -205,6 +237,14 @@ public static partial class BuildingMeshBuilder
         if (float.IsNaN(d0) || float.IsNaN(d1) || SpanOff) return new GroundSpan(u0, u1, d0, d1);
         if (len < 0.01f || float.IsNaN(e0) || float.IsNaN(e1)) return new GroundSpan(u0, u1, e0, e1);
         // a facade nothing covered keeps the line as it was: only where the walked ground reaches a window drawn under it
+        bool trace = Traced(p0, p1);
+        if (trace)
+        {
+            // the ground a metre out on the other side too: the builder takes the run's right as outward
+            float o0 = b.FloorY - line.At(tile, p0.X - tangent.Z, p0.Z + tangent.X).Walked, o1 = b.FloorY - line.At(tile, p1.X - tangent.Z, p1.Z + tangent.X).Walked;
+            GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"[piecetrace] p0 {p0.X:F1},{p0.Z:F1} p1 {p1.X:F1},{p1.Z:F1} run start {run.Start:F2} len {run.Length:F2} scale {run.Scale:F3} out {tangent.Z:F2},{-tangent.X:F2} u {u0:F2}..{u1:F2} storey {storey:F2} terrain {e0:F2}/{e1:F2} walked {d0:F2}/{d1:F2} other side {o0:F2}/{o1:F2} reaches {Reaches(tile, line, b, p0, p1, e0, e1, run, storey)}"));
+        }
         if (!Reaches(tile, line, b, p0, p1, e0, e1, run, storey)) return new GroundSpan(u0, u1, e0, e1);
         // the samples: inside the triangle every SpanStep, and on along its run up to SpanReach past each end, where a
         // window straddling the seam with the next triangle takes this one's line on to its far side (the shader extends
@@ -228,6 +268,9 @@ public static partial class BuildingMeshBuilder
             worst = MathF.Max(worst, d0 + (d1 - d0) * f - di);
         }
         var (r0, r1) = worst <= SpanSlack ? (d0, d1) : StoreyFoot.RaiseLine(d0, d1, s[..m], t[..m]);
+        if (trace)
+            GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"[piecetrace]   raised {r0:F2}/{r1:F2} cuts {CutsClear(tile, line, b, p0, p1, r0, r1, run, storey)}"));
         // one straight line that stands well over a window's own ground (the ground rises at one end, a pavement at the
         // floor by a door, and falls along the rest): the line in column pieces instead (#3382)
         if (!PieceOff && CutsClear(tile, line, b, p0, p1, r0, r1, run, storey) && PiecesOf(tile, line, b, p0, p1, run, lo, hi) is { } pieced)
@@ -326,6 +369,9 @@ public static partial class BuildingMeshBuilder
                     if (!float.IsNaN(di)) level = MathF.Min(level, di);
                 }
                 left[i] = right[i] = level;
+                if (Traced(p0, p1))
+                    GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"[piecetrace]   piece {a:F2}..{c:F2} window {wl:F2}..{wr:F2} (facade {(mid - run.Start) * scale:F2}) sides {dl:F2}/{dr:F2} level {level:F2}"));
                 continue;
             }
             else
@@ -345,6 +391,9 @@ public static partial class BuildingMeshBuilder
                 s[m] = (us[k] - a) / plen; t[m++] = di;
             }
             (left[i], right[i]) = StoreyFoot.RaiseLine(da, dc, s[..m], t[..m]);
+            if (Traced(p0, p1))
+                GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"[piecetrace]   piece {a:F2}..{c:F2} no window (column facade {(mid - run.Start) * scale:F2}) ends {da:F2}/{dc:F2} line {left[i]:F2}/{right[i]:F2}"));
         }
         // no knot inside: the triangle's one line, level over the window it holds
         return pieces == 1 ? new GroundSpan(u0, u1, left[0], right[0])
