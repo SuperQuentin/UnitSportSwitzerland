@@ -38,6 +38,7 @@ public partial class Traffic
     {
         if (_roads is null) return;
         bool newGraph = _piecesGraph != _roads;
+        if (newGraph) _townFilled = false;   // #3411: a new town fills at once
         bool moved = newGraph || _piecesFoci.Count != _foci.Count;
         for (int k = 0; !moved && k < _foci.Count; k++)
             moved = MathX.Flat(_foci[k] - _piecesFoci[k]).Length() > PiecesMoved;
@@ -106,12 +107,13 @@ public partial class Traffic
         return false;
     }
 
+    /// <summary>Spots a town draws for one car before it gives up till the next try (#2717).</summary>
+    private const int SpotTries = 6;
+
     /// <summary>
     /// A spot on a car piece drawn by its weighted length (#2717): past <see cref="CarSpawnMin"/> of every focus, or past
     /// <see cref="CarNear"/> while <paramref name="filling"/>. Null with no piece.
     /// </summary>
-    private const int SpotTries = 6;
-
     private (LaneEdge Edge, float Arc)? PieceSpot(bool filling)
     {
         var sums = filling ? _fillSum : _sightSum;
