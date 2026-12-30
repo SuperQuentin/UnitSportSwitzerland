@@ -903,7 +903,7 @@ public static partial class BuildingFootprint
             && door.Width > 0 && !door.Vehicle && site == BuildingType.None && map.TypeOf(index) == BuildingType.None && !HouseLayouts.HasCustom(b.Egid))
         {
             var runs = FacadeRuns.Of(segments);
-            var grids = BuildingMeshBuilder.WindowGrids(b, tile.Houses is { } rows && index < rows.Length ? rows[index] : null, BuildingPlace.Of(tile, index).Seed);
+            var grids = UnitSport.Terrain.BuildingMeshBuilder.WindowGrids(b, tile.Houses is { } rows && index < rows.Length ? rows[index] : null, UnitSport.Terrain.BuildingPlace.Of(tile, index).Seed);
             if (MainAtEntrance(b, runs, doorW, Flat(door), roadTarget, grids, At) is { } moved)
             {
                 (main, door) = (new Cand(0f, moved.Run.Normal, moved.Run.Offset, moved.Run.S0, moved.Run.S1, moved.Door), moved.Door);
