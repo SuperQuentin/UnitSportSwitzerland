@@ -524,8 +524,8 @@ public static partial class InteriorMeshBuilder
             var away = l.Kind == TermLink.Lift ? new Vector2(b.Y - a.Y, a.X - b.X).Normalized() * 0.012f : Vector2.Zero;
             s.Quad(P(a.X + away.X, a.Y + away.Y, -slab), P(b.X + away.X, b.Y + away.Y, -slab), P(b.X + away.X, b.Y + away.Y, 0), P(a.X + away.X, a.Y + away.Y, 0), TermWall, true);
             if (l.Kind == TermLink.Lift) continue;
-            // (turned stairs are stepped off where they are stepped on, over their upper flight)
-            if (l.Turned != 0 && i == 1) { if (l.Turned < 0) b = new Vector2(0, b.Y); else a = new Vector2(0, a.Y); }
+            // (turned stairs are stepped off where they are stepped on, over their upper flight: up to the post between the two, not into it)
+            if (l.Turned != 0 && i == 1) { if (l.Turned < 0) b = new Vector2(-0.05f, b.Y); else a = new Vector2(0.05f, a.Y); }
             if (i < 3 || l.Turned != 0) Balustrade(s, glass, P(a.X, a.Y, 0), P(b.X, b.Y, 0));
         }
     }
