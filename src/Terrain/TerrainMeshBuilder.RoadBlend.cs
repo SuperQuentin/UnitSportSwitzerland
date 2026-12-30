@@ -307,6 +307,7 @@ public static partial class TerrainMeshBuilder
             int r0 = Math.Max(0, (int)Math.Ceiling(minZ / sp)), r1 = Math.Min(n - 1, (int)Math.Floor(maxZ / sp));
             double slope = HoldSlope;
             if (ground != null && !Covered(ground, end, w0, far, wide, count)) continue;
+            if (ReachesIntoCarriageway(s, tile, end, w0, far, wide, r0, r1, c0, c1)) continue;
             // first under the end itself (its cells leave the road, so they never count as a surface beside the ground past it),
             // then the ground past it
             for (int pass = 0; pass < 2; pass++)
@@ -355,6 +356,44 @@ public static partial class TerrainMeshBuilder
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a cell <paramref name="end"/> would hold past it lies inside a carriageway, more than half a metre in from its edge
+    /// (#3355): where the blend did not take that road as road (a tunnel's mouth, a bridge's head, a cap off the ground) the hold
+    /// would stand over it, so that end keeps the ground and face it had without one.
+    /// </summary>
+    private static bool ReachesIntoCarriageway(Scratch s, RoadTile tile, in SidewalkEnds.End end, double w0, double far, double wide,
+        int r0, int r1, int c0, int c1)
+    {
+        int n = s.N;
+        double sp = ChunkFormat.SpacingM;
+        double x0 = c0 * sp, x1 = c1 * sp, z0 = r0 * sp, z1 = r1 * sp;
+        foreach (var seg in tile.Segments)
+        {
+            if (seg.PointCount < 2 || !RoadEmbankment.IsAtGrade(seg)) continue;
+            double half = Math.Max(seg.Width, seg.Attributes.WidthCm / 100.0) * 0.5 - 0.5;
+            if (half <= 0) continue;
+            var pts = seg.Points;
+            for (int i = 0; i + 1 < seg.PointCount; i++)
+            {
+                double ax = pts[i * 3], az = pts[i * 3 + 2], bx = pts[i * 3 + 3], bz = pts[i * 3 + 5];
+                if (Math.Max(ax, bx) + half < x0 || Math.Min(ax, bx) - half > x1 || Math.Max(az, bz) + half < z0 || Math.Min(az, bz) - half > z1) continue;
+                double ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez;
+                for (int r = r0; r <= r1; r++)
+                    for (int c = c0; c <= c1; c++)
+                    {
+                        double x = c * sp, z = r * sp, dx = x - end.X, dz = z - end.Z;
+                        double along = dx * end.OutX + dz * end.OutZ, across = dx * end.AcrossX + dz * end.AcrossZ;
+                        if (along <= 0 || along > far || across < w0 || across > wide) continue;
+                        double t = l2 < 1e-12 ? 0 : Math.Clamp(((x - ax) * ex + (z - az) * ez) / l2, 0, 1);
+                        double qx = ax + ex * t - x, qz = az + ez * t - z;
+                        if (qx * qx + qz * qz >= half * half) continue;
+                        if (!NearSurface(s, r * n + c)) return true;   // a cell the hold would take, in a carriageway the blend left as ground
+                    }
+            }
+        }
+        return false;
     }
 
     /// <summary>How far a point past an end lies out of its level band: ahead past the first metre, plus outward past its width.</summary>
