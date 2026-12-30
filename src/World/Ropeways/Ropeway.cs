@@ -235,6 +235,7 @@ public sealed class RopewayLine
         _closed = same ? [info.Closed0 == true, info.Closed1 == true] : [info.Closed1 == true, info.Closed0 == true];
         _hall = same ? [info.Hall0, info.Hall1] : [info.Hall1, info.Hall0];
         _doors = same ? [info.Doors0, info.Doors1] : [info.Doors1, info.Doors0];
+        _ahead = same ? [info.Ahead0 ?? 0, info.Ahead1 ?? 0] : [info.Ahead1 ?? 0, info.Ahead0 ?? 0];
         _room = same ? [info.Room0, info.Room1] : [info.Room1, info.Room0];
         (Island, _profile) = (Shuttle && info.Island == true, null);
         Only = Shuttle && info.Only is 0 or 1 ? same ? info.Only : 1 - info.Only : null;
@@ -288,6 +289,9 @@ public sealed class RopewayLine
     private float[]?[] _hall = new float[]?[2];
     public IReadOnlyList<float> Doors(bool top) => _doors[top ? 1 : 0] ?? [];
     private float[]?[] _doors = new float[]?[2];
+    /// <summary>How far on from its hall the carriers go through the rest of the building, m (<see cref="RopewayInfo.Ahead0"/>).</summary>
+    public float Ahead(bool top) => _ahead[top ? 1 : 0];
+    private float[] _ahead = new float[2];
     /// <summary>How far past an end people may stand between the tracks of an <see cref="Island"/>, m; null: far enough.</summary>
     public float? Room(bool top) => _room[top ? 1 : 0];
     private float?[] _room = new float?[2];

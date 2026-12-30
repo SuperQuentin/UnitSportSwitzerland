@@ -640,9 +640,14 @@ public sealed class RoadTile
     public List<string> Names { get; init; } = new();
 
     /// <summary>The same records (shared, not copied) under another tile name: a leaf's stand-in tile (#1510). A new list goes here too.</summary>
-    public RoadTile WithId(TileId id) => new()
+    public RoadTile WithId(TileId id) => With(id, Segments);
+
+    /// <summary>The same records with other segments: one may be changed or added at the end, none left out, as others name them by index.</summary>
+    public RoadTile With(List<RoadSegment> segments) => With(Id, segments);
+
+    private RoadTile With(TileId id, List<RoadSegment> segments) => new()
     {
-        Id = id, Segments = Segments, Junctions = Junctions, Version = Version, Flags = Flags, Paint = Paint,
+        Id = id, Segments = segments, Junctions = Junctions, Version = Version, Flags = Flags, Paint = Paint,
         PointProps = PointProps, LinearProps = LinearProps, AreaProps = AreaProps, Signals = Signals, Approaches = Approaches,
         Transitions = Transitions, Parking = Parking, JunctionPaths = JunctionPaths, CatenarySupports = CatenarySupports,
         CatenaryWires = CatenaryWires, Switches = Switches, Stations = Stations, Platforms = Platforms,

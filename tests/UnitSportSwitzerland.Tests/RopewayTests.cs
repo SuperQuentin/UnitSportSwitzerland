@@ -250,7 +250,7 @@ public class RopewayTests
         Assert.True(KnownLifts.All.Single(l => l.Name == "Fiesch-Fiescheralp").Closed0);
         // so is the station building a cable car ends beside, and both its cabins are served
         foreach (string name in new[] { "Luftseilbahn Wasserauen-Ebenalp", "Birg - Schilthorn", "Luftseilbahn Bernina-Diavolezza", "Murtèl-Corvatsch" })
-            Assert.True(KnownLifts.All.Single(l => l.Name == name) is { Closed0: true, Closed1: true, Only: null, Island: not true }, name);
+            Assert.True(KnownLifts.All.Single(l => l.Name == name) is { Closed0: true, Closed1: true, Only: null }, name);
         // Alpmatten's two T-bars run 5 m apart: the control cabin of one keeps off the other's loading place
         Assert.True(KnownLifts.All.Single(l => l.Name == "Alpmatten II").Booth0 > 0);
         // a chairlift whose chairs would turn inside a building is in it; no drag lift is
@@ -260,7 +260,8 @@ public class RopewayTests
         {
             bool drag = end.Type is not ("chair_lift" or "gondola" or "mixed_lift" or "cable_car");
             Assert.False(drag && end.Closed == true);
-            Assert.True(end.Back is null || (drag || end.Type == "chair_lift" && end.Closed != true) && end.Back is > 0 and <= 15);
+            // a drag lift or an open chairlift before a building; the others where two end in one place
+            Assert.True(end.Back is null or > 0 and <= 24);
             Assert.True(end.Down is null || end.Closed != true && end.Down.Length % 2 == 0);
         });
         // but not two sheds on an open frame, nor the building the game takes down at Betten

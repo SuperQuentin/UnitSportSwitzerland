@@ -55,8 +55,16 @@ public class LiftHallTests
         string at = $"{string.Join(" ", hall.Doors.Select(d => d.Passage))} {type} {seats} top={top} {wide} {deep} {slope}";
 
         // the carriers' whole way through the hall and out of its wall
+        // (past a top station's hall the cable falls with the line, and what is over a carrier's roof is out of its way)
+        float Fall(LiftPart p)
+        {
+            float up = -p.Box.GetCenter().Z, end = top ? plan.Line.Length : 0, reach = p.Box.Size.Z / 2;
+            if (up + reach > hall.Area.Up0 + 0.1f && up - reach < hall.Area.Up1 - 0.1f) return 0;
+            float Rail(float u) => plan.Line.Rail(Math.Clamp(end + u, 0, plan.Line.Length)) - plan.Line.Rail(end);
+            return Math.Min(0, Math.Max(Rail(up - reach), Rail(up + reach)));
+        }
         foreach (var p in parts)
-            if (p.Box.End.Y >= plan.Floor + 0.1f && p.Box.Position.Y <= plan.Cable - 0.1f)
+            if (p.Box.End.Y >= plan.Floor + 0.1f + Fall(p) && p.Box.Position.Y <= plan.Cable - 0.1f + Fall(p))
                 Assert.False(LiftStationParts.Swept(plan, Under(p)), $"{p.Shape} {p.Surface} {p.Box} in the way: {at}");
         // everything is in it but its roof, its doors' and the ways to them
         Assert.True(hall.Inside.Contains(plan.Booth.Area.Right0, plan.Booth.Area.Up0) && hall.Inside.Contains(plan.Booth.Area.Right1, plan.Booth.Area.Up1), at);
@@ -73,13 +81,14 @@ public class LiftHallTests
         (int, int) Cell(float r, float u) => ((int)MathF.Round((r - from.Right) / step), (int)MathF.Round((u - from.Up) / step));
         open.Enqueue((0, 0));
         seen.Add((0, 0));
-        // not round through the carriers' way out: the search ends at the line's side of the hall
+        // not round through the carriers' way out: the search ends at the line's side of the hall, but for a door in that wall
+        bool Beside(float r) => hall.Doors.Any(d => d.Sill.FaceUp == -plan.Past && Math.Abs(r - d.Sill.Right) < d.Width / 2);
         while (open.TryDequeue(out var c))
             foreach (var (i, k) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
             {
                 var next = (c.Item1 + i, c.Item2 + k);
                 float r = from.Right + next.Item1 * step, u = from.Up + next.Item2 * step;
-                if (!hall.Area.Contains(r, u, 1.5f) && !hall.Doors.Any(d => LiftHall.Way(d).Contains(r, u, 1.5f)) || (top ? u < hall.Area.Up0 : u > hall.Area.Up1) || walls.Exists(w => w.Contains(r, u, body)) || !seen.Add(next)) continue;
+                if (!hall.Area.Contains(r, u, 1.5f) && !hall.Doors.Any(d => LiftHall.Way(d).Contains(r, u, 1.5f)) || (top ? u < hall.Area.Up0 : u > hall.Area.Up1) && !Beside(r) || walls.Exists(w => w.Contains(r, u, body)) || !seen.Add(next)) continue;
                 open.Enqueue(next);
             }
         foreach (var berth in plan.Loading.Concat(plan.Unloading)) Assert.True(seen.Contains(Cell(berth.Stand.Right, berth.Stand.Up)), $"no way to {berth.Stand}: {at}");
@@ -90,6 +99,28 @@ public class LiftHallTests
         }
         foreach (var door in hall.Doors) Assert.True(seen.Contains(Cell(door.Sill.Right - door.Sill.FaceRight, door.Sill.Up - door.Sill.FaceUp)), $"door {door}: {at}");
         Assert.True(seen.Contains(Cell(plan.Booth.Door.Right, plan.Booth.Door.Up)), $"no way to the control cabin: {at}");
+    }
+
+    /// <summary>Nobody can use a lift whose station is only a closed building: every end has a hall one walks through, or is open.</summary>
+    [Fact]
+    public void EveryRealLiftHasAWayInAtBothEnds()
+    {
+        var wrong = new List<string>();
+        int halls = 0;
+        foreach (var l in KnownLifts.All.Where(l => l.Type is "gondola" or "cable_car" or "mixed_lift" or "chair_lift"))
+            foreach (bool top in new[] { false, true })
+            {
+                if ((top ? l.Closed1 : l.Closed0) != true) continue;
+                string at = $"{l.Name} ({l.Type}, {l.Seats}) {(top ? "top" : "bottom")} {(top ? l.E1 : l.E0):0} {(top ? l.N1 : l.N0):0}";
+                if ((top ? l.Hall1 : l.Hall0) == null) { wrong.Add($"{at}: no way in"); continue; }
+                float g0 = l.Ground0 ?? 1000, g1 = l.Ground1 ?? 1100;
+                var line = new RopewayLine(l.Type == "chair_lift" ? RopewayKind.Chair : RopewayKind.Gondola, [l.E0, l.E1], [l.N0, l.N1], [g0 + 6, g1 + 6]);
+                line.Apply(l);
+                halls++;
+                try { Reached(new LiftStationPlan(line, top), l.Type, l.Seats, top, 0, 0, 0); PostsLeaveRoom(new LiftStationPlan(line, top), "posts"); }
+                catch (Xunit.Sdk.XunitException e) { wrong.Add($"{at}: {e.Message.Split('\n')[0]}"); }
+            }
+        Assert.True(wrong.Count == 0, $"{wrong.Count} of {halls}:\n{string.Join("\n", wrong)}");
     }
 
     /// <summary>Where people get on or off, a post stands at least 1.2 m from the cabin's side: the portal's and the hall's own columns.</summary>
@@ -260,4 +291,69 @@ public class LiftHallTests
         Assert.InRange(LiftLeaves.Within(solid, on.Frame, places), 0.9f, 1f);
     }
 
+    /// <summary>However deep a hall is sunk into the slope, one walks out of each of its doors on a gentle way.</summary>
+    [Fact]
+    public void A_way_in_is_cut_to_every_door_of_a_sunk_hall()
+    {
+        int doors = 0;
+        foreach (var place in KnownLifts.All.SelectMany(LiftLeaves.Of))
+            foreach (var door in place.Doors)
+            {
+                doors++;
+                foreach (float across in new[] { -1f, 0f, 1f })
+                {
+                    float last = 0;
+                    for (float d = 0; d <= 30; d += 0.5f)
+                    {
+                        var at = door.Sill.Moved(door.Sill.FaceRight * d + door.Sill.FaceUp * across, door.Sill.FaceUp * d - door.Sill.FaceRight * across);
+                        float most = Assert.NotNull(LiftLeaves.Most(place, at.Right, at.Up));
+                        if (d <= 3) Assert.True(most <= door.Sill.Y, $"{door}: {most} at {d} m");
+                        Assert.True(most - last <= LiftLeaves.Rise * 0.5f + 0.01f || d == 0, $"{door}: up {most - last} at {d} m");
+                        last = most;
+                    }
+                }
+            }
+        Assert.True(doors > 500);
+    }
+
+    /// <summary>No tree in the cabins' way as they leave, nor before a door; one farther to the side stays.</summary>
+    [Fact]
+    public void Trees_go_from_the_carriers_way_and_the_doors()
+    {
+        var info = new RopewayInfo(2600000, 1130000, 2600000, 1131000, "cable_car", 0, 80, null, "") { Ground0 = 1500, Ground1 = 1800, Closed0 = true, Hall0 = [-18, -15, 10, 12] };
+        var ends = LiftLeaves.Clear(info).ToList();
+        Assert.Equal(2, ends.Count);
+        Assert.True(ends[0].Reaches(0, 25, 12));
+        Assert.True(ends[1].Reaches(0, -25, 12));
+        Assert.False(ends[0].Reaches(0, 45, 12));
+        Assert.False(ends[0].Reaches(30, 25, 12));
+        var way = ends[0].Ways[0];
+        Assert.True(ends[0].Reaches(way.To.Right, way.To.Up, 5));
+    }
+
+    /// <summary>Where a building stands on before a hall, the carriers' way through it holds them and their cable all along.</summary>
+    [Theory]
+    [InlineData("gondola", false)]
+    [InlineData("gondola", true)]
+    [InlineData("chair_lift", false)]
+    [InlineData("cable_car", true)]
+    public void The_way_on_through_a_building_holds_the_carriers(string type, bool top)
+    {
+        var line = new RopewayLine(type == "chair_lift" ? RopewayKind.Chair : RopewayKind.Gondola, [2600000, 2600000], [1130000, 1131000], [1506, 1806]);
+        line.Apply(new RopewayInfo(2600000, 1130000, 2600000, 1131000, type, 0, 8, null, "")
+        {
+            Ground0 = 1500, Ground1 = 1800, Closed0 = true, Closed1 = true, Hall0 = [-14, -14, 14, 12], Hall1 = [-14, -12, 14, 14], Ahead0 = 17.5f, Ahead1 = 17.5f,
+        });
+        var plan = new LiftStationPlan(line, top);
+        var hall = plan.Hall!;
+        Assert.Equal(17.5f, hall.Ahead.Sum(b => b.Area.Depth), 0.01f);
+        float end = top ? line.Length : 0;
+        foreach (var bay in hall.Ahead)
+            foreach (float up in new[] { bay.Area.Up0, bay.Area.Up1 })
+            {
+                Assert.True(bay.High > plan.Cable + line.Rail(end + up) - line.Rail(end) + 0.5f);
+                Assert.True(bay.Area.Right1 - LiftHall.Thick > plan.HalfWidth && bay.Area.Right0 + LiftHall.Thick < -line.Side - plan.HalfWidth);
+            }
+        Assert.Equal(top ? hall.Area.Up0 : hall.Area.Up1, top ? hall.Ahead[0].Area.Up1 : hall.Ahead[0].Area.Up0, 0.01f);
+    }
 }

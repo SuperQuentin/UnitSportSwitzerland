@@ -71,8 +71,11 @@
     else there (2 %; for those known ones 30 % in a neighbour and 5 % on a road, unless another lift ends within 25 m). Tried in turn: the
     layouts, the platform between the tracks, a small cabin where the size is not known. No room: the end goes open and its building goes (`Down`);
     is that too large to go, the hall is cut out of it all the same (`Forced`). It then grows into its building, up to 30 m, clear of the next lift's.
-  - **A hall's doors** (`Doors0/1`: wall, metres along it, metres of passage): free outside, and `LiftHall.Leads` inside; none free: the shortest
+  - **A hall's doors** (`Doors0/1`: wall 0 right, 1 behind, 2 left, 3 the carriers'; metres along it; metres of passage): free outside, and `LiftHall.Leads` inside; none free: the shortest
     straight passage, up to 30 m. The log names the halls in a neighbour, on a road or in the next lift's hall.
+  - **Doors and the ground** (`Entrances`, after the heights): the ground 1 to 6 m before the first door may be 0.3 m over the floor at most, else the door goes to
+    the nearest place along the walls where it is not (a road's surface counts as ground; the wall the carriers leave by, beside their opening, comes last); a second door in the slope goes. The log names those that still need a way in cut.
+  - The map draws a large building in parts, wall to wall, but the game has it as one solid: whether it goes whole is asked of all parts together.
   - **A hall under a roof**: where a walled building goes all round the end (4 m or more, and round the carriers' whole room), the station is closed
     although the map has an open roof over it as well: Fiesch (the public transport hub), Mörel's and Anzère's top.
   - The survey CSV has one row a lift: look at it (and a few on map.geo.admin.ch) after a change of the rules.

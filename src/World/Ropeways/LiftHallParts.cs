@@ -34,6 +34,17 @@ public static class LiftHallParts
             Room(parts, LiftRoom.None, p => p.Box(At(lamp.Right, lamp.Up, lamp.Y), new Vector3(LiftHall.LampWide, 0.08f, LiftHall.LampLong), LiftSurface.Lamp, new Color(1f, 0.93f, 0.8f), false));
         Benches(parts, plan, hall);
         foreach (var door in hall.Doors.Where(d => d.Passage > 0)) Passage(parts, door, foot);
+        foreach (var bay in hall.Ahead) Bay(parts, bay, ground);
+    }
+
+    /// <summary>A bay of the carriers' way through the rest of a large building: two walls from the ground up, and the ceiling as high as the cable needs.</summary>
+    private static void Bay(LiftParts parts, in LiftBay bay, Func<float, float, float> ground)
+    {
+        var a = bay.Area;
+        float foot = Math.Min(Math.Min(ground(a.Right0, a.Up0), ground(a.Right1, a.Up0)), Math.Min(ground(a.Right0, a.Up1), ground(a.Right1, a.Up1))) - Under;
+        foreach (float x in new[] { a.Right0, a.Right1 - LiftHall.Thick })
+            parts.Between(At(x, a.Up0, Math.Min(foot, bay.High - 1)), At(x + LiftHall.Thick, a.Up1, bay.High), LiftSurface.Concrete, LiftParts.Concrete);
+        parts.Between(At(a.Right0, a.Up0, bay.High), At(a.Right1, a.Up1, bay.High + LiftHall.BayRoof), LiftSurface.Painted, Lining);
     }
 
     /// <summary>The way from a door through the rest of a large building: floor, two walls, a flat roof with lamps under it, and a frame at its end.</summary>
