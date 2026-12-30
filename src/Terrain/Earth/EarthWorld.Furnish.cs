@@ -69,7 +69,7 @@ public sealed partial class EarthWorld
         {
             f.RoadCount = roads.Segments.Count;
             // the street ground's old town from the stand-in tile's buildings (S1's map, #2296)
-            if (RoadMeshBuilder.Build(roads, grid, detail, places: SettlementMap.For(stand.Buildings, stand.Id)) is { } roadData)
+            if (RoadMeshBuilder.Build(roads, grid, detail, places: SettlementMap.For(stand.Buildings, stand.Id), works: stand.Mouths) is { } roadData)
             {
                 // the ground beside its paths, for the realistic styles' overgrown edges (#2732)
                 if (content.Cover is { } cells && cells.Length >= side * side)

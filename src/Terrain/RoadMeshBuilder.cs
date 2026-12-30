@@ -25,8 +25,9 @@ public static partial class RoadMeshBuilder
     /// <param name="detail">The visual style's mesh detail: Cartoon's rounds the signal plates' corners (#759).</param>
     /// <param name="ground">Stands bridge piers and abutments on this ground instead of <paramref name="grid"/>'s (the model viewer's samples).</param>
     /// <param name="places">The tile's settlement map (S1, #2252): its old town gets setts and paved sidewalks (#2276, #2296). Null: none.</param>
+    /// <param name="works">What closes a leaf's tunnel and underpass mouths (#3343).</param>
     public static MeshData? Build(RoadTile tile, ChunkGrid? grid = null, Styles.MeshDetail detail = Styles.MeshDetail.Low,
-        BridgeBuilder.GroundAt? ground = null, SettlementMap? places = null)
+        BridgeBuilder.GroundAt? ground = null, SettlementMap? places = null, MouthWorks? works = null)
     {
         // Bridge piers, cableway pylons and wall footings are grown from the ground up, so a
         // decimated grid would stand them on a 20 m approximation of it.
@@ -114,6 +115,7 @@ public static partial class RoadMeshBuilder
         BridgeBuilder.Append(tile, BridgeLift, ground, vertices, colors, uvs, uv2s, indices);   // road bridges (#2194)
         RoadWallBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // retaining walls (#125)
         RailingBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);    // guardrails and fences (#126)
+        works?.Append(grid, vertices, colors, uvs, uv2s, indices);            // the tunnel mouths' faces, walls and railings on a leaf (#3343)
         int lyingAt = vertices.Count;
         IslandBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);     // roundabout islands (#122)
         PavementBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // turn lane widenings (#123)
