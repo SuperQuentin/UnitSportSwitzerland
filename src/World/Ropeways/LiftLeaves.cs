@@ -61,15 +61,20 @@ public static class LiftLeaves
     public static RopewayLine? Line(RopewayInfo l)
     {
         if (l.Ground0 is not { } g0 || l.Ground1 is not { } g1) return null;
-        var at = new List<(double E, double N)> { (l.E0, l.N0) };
+        var (e, n) = (new List<double> { l.E0 }, new List<double> { l.N0 });
+        void Add(double east, double north)
+        {
+            e.Add(east);
+            n.Add(north);
+        }
         if (l.Next is { } next)
         {
-            at.Add((next[0], next[1]));
-            if (next[2] != next[0] || next[3] != next[1]) at.Add((next[2], next[3]));
+            Add(next[0], next[1]);
+            if (next[2] != next[0] || next[3] != next[1]) Add(next[2], next[3]);
         }
-        at.Add((l.E1, l.N1));
-        var line = new RopewayLine(l.Type == "chair_lift" ? RopewayKind.Chair : RopewayKind.Gondola, [.. at.Select(p => p.E)], [.. at.Select(p => p.N)],
-            [.. at.Select((_, i) => g0 + 4 + (g1 - g0) * i / (at.Count - 1))]) { TwinGap = l.Gap ?? 0 };
+        Add(l.E1, l.N1);
+        var line = new RopewayLine(l.Type == "chair_lift" ? RopewayKind.Chair : RopewayKind.Gondola, [.. e], [.. n],
+            [.. e.Select((_, i) => g0 + 4 + (g1 - g0) * i / (e.Count - 1))]) { TwinGap = l.Gap ?? 0 };
         line.Apply(l);
         return line;
     }
@@ -82,10 +87,10 @@ public static class LiftLeaves
         {
             if (line.Hall(top) == null || new LiftStationPlan(line, top) is not { Hall: { } hall } plan) continue;
             var (e, n, alt, _, _) = plan.InWorld(new LiftSpot(0, 0, 0, 0, 1));
-            var far = plan.InWorld(new LiftSpot(0, 100, 0, 0, 1));
+            var (farE, farN, _, _, _) = plan.InWorld(new LiftSpot(0, 100, 0, 0, 1));
             var frame = new EnuFrame(SwissGeodesy.ToWgs84(e, n, alt));
             // the map's north is not quite the Earth's: the way up is where a point up the line is
-            var up = frame.ToLocal(GlobalPos.FromLv95(far.E, far.N, alt).ToEcef());
+            var up = frame.ToLocal(GlobalPos.FromLv95(farE, farN, alt).ToEcef());
             double d = Math.Sqrt(up.X * up.X + up.Z * up.Z);
             yield return new Place(frame, (float)(up.X / d), (float)(up.Z / d),
                 [new Built(hall.Area, hall.RoofTop), .. hall.Doors.Where(o => o.Passage > 0).Select(o => new Built(LiftHall.Way(o), hall.Floor + LiftHall.PassageTop))]);

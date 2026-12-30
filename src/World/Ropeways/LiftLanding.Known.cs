@@ -35,8 +35,8 @@ public static partial class LiftLanding
         var post = signs[sign < signs.Count ? sign : 0];
         // a second cable drawn beside the first is a travel point of its own at the same lift: its sign a step behind the other's
         if (double.Hypot((end.Top ? end.Lift.E1 : end.Lift.E0) - e, (end.Top ? end.Lift.N1 : end.Lift.N0) - n) > Same) post = post.Moved(post.FaceRight * 1.4f, post.FaceUp * 1.4f);
-        var at = plan.InWorld(post);
-        return new Stop(atE, atN, faceE, faceN, at.E, at.N);
+        var (signE, signN, _, _, _) = plan.InWorld(post);
+        return new Stop(atE, atN, faceE, faceN, signE, signN);
     }
 
     /// <summary>The lift end a travel point is: the nearest, of two in one place the one on the same side of its lift.</summary>

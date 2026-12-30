@@ -73,7 +73,7 @@ public static class TravelNetwork
 
     /// <summary>Where a trip to a point lands, LV95, and the way it looks there (null: as before the trip).</summary>
     public static (double E, double N, (double E, double N)? Face) ArrivalOf(Poi to) =>
-        LiftStop(to) is { } stop ? (stop.E, stop.N, (stop.FaceE, stop.FaceN)) : (to.E + ArriveOffsetM, to.N, null);
+        LiftStop(to) is var (e, n, faceE, faceN, _, _) ? (e, n, (faceE, faceN)) : (to.E + ArriveOffsetM, to.N, null);
 
     private static World.Ropeways.LiftLanding.Stop? LiftStop(Poi p) =>
         p.Kind == PoiKind.CableCarStation ? World.Ropeways.LiftLanding.Of(p.E, p.N, p.Is(PoiFlags.Top)) : null;

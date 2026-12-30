@@ -99,7 +99,10 @@ public partial class TravelSigns : Node3D
             var book = AdventureTravel.Instance?.MyBook;
             var sb = new System.Text.StringBuilder();
             foreach (var (poi, _) in _nearest)
-                sb.Append(poi.Id).Append(book?.Has(poi.Id) == true ? '+' : '-').Append(GroundSpot.Key(_ground(origin.ToWorld(TravelNetwork.PlaceOf(poi).At.Lv95.E, TravelNetwork.PlaceOf(poi).At.Lv95.N, 0))));
+            {
+                var (e, n, _) = TravelNetwork.PlaceOf(poi).At.Lv95;
+                sb.Append(poi.Id).Append(book?.Has(poi.Id) == true ? '+' : '-').Append(GroundSpot.Key(_ground(origin.ToWorld(e, n, 0))));
+            }
             sb.Append((int)(origin.E / 1000)).Append('/').Append((int)(origin.N / 1000));
             string shape = sb.ToString();
             if (shape == _shape) return;
@@ -139,7 +142,8 @@ public partial class TravelSigns : Node3D
             int k = Layer(poi, book);
             // at a lift's way in it faces who arrives; elsewhere a stable turn per point, so signs do not all face north
             var (foot, face) = TravelNetwork.PlaceOf(poi);
-            float yaw = face is { } way ? Core.Teleporter.YawAlong(origin, foot.Lv95.E, foot.Lv95.N, way) - GlobalRotation.Y : (float)(poi.Hash % 360) * Mathf.Pi / 180f;
+            var (e, n, _) = foot.Lv95;
+            float yaw = face is { } way ? Core.Teleporter.YawAlong(origin, e, n, way) - GlobalRotation.Y : (float)(poi.Hash % 360) * Mathf.Pi / 180f;
             _layers[k].Multimesh.SetInstanceTransform(at[k]++, new Transform3D(new Basis(Vector3.Up, yaw), local));
         }
     }
