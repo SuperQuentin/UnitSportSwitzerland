@@ -74,7 +74,7 @@ public partial class TerminalBuilding : Node3D
         foreach (var t in shape.Tiles) node._sections[t] = new Section();
         if (!solidOnly)
         {
-            node.AddChild(new MeshInstance3D { Name = "Shell", Mesh = InteriorNode.BuildMesh(shell.Outside, Avatar.HumanMeshBuilder.Material()) });
+            node.AddChild(OutsideLook.Wear(new MeshInstance3D { Name = "Shell", Mesh = InteriorNode.BuildMesh(shell.Outside, Avatar.HumanMeshBuilder.Material()) }));
             if (shell.Shade.Vertices.Length > 0)
                 node.AddChild(node._shade = new MeshInstance3D
                 {
@@ -85,7 +85,7 @@ public partial class TerminalBuilding : Node3D
             foreach (var (t, b) in shell.Blinds)
             {
                 var pane = new MeshInstance3D { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Name = $"Blind{t.Level}_{t.I}_{t.J}", Mesh = InteriorNode.BuildMesh(b, Avatar.HumanMeshBuilder.Material()) };
-                node.AddChild(pane);
+                node.AddChild(OutsideLook.Wear(pane, panes: true));
                 node._blinds[t] = pane;
             }
         }
@@ -235,6 +235,7 @@ public partial class TerminalBuilding : Node3D
 
     public override void _Process(double delta)
     {
+        OutsideLook.Keep();
         bool shade = Styles.StyleKit.Realistic && Styles.LookLab.HallShade;
         if (_shade != null && _shade.Visible != shade) _shade.Visible = shade;
         _eyes.Clear();

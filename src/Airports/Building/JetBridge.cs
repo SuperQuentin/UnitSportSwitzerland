@@ -103,7 +103,7 @@ public partial class JetBridge : Node3D
             if (m.Outside != null)
             {
                 var skin = new MeshInstance3D { Name = "Outside", Mesh = m.Outside, VisibilityRangeEnd = SeenM };
-                under.AddChild(skin);
+                under.AddChild(OutsideLook.Wear(skin));
                 skins.Add((data.Outside, skin));
             }
             if (m.Inside != null) under.AddChild(new MeshInstance3D { Name = "Inside", Mesh = m.Inside, MaterialOverride = look, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = InsideM });
@@ -174,7 +174,7 @@ public partial class JetBridge : Node3D
         // (its size does not follow from strips drawn at nothing)
         var box = new Aabb(new Vector3(-2.2f, -0.1f, -2.2f), new Vector3(4.4f, 2.7f, 4.4f));
         var curtain = new MultiMeshInstance3D { Name = "Curtain", Multimesh = a, VisibilityRangeEnd = SeenM, CustomAabb = box };
-        under.AddChild(curtain);
+        under.AddChild(OutsideLook.Wear(curtain));
         _curtains.Add(curtain);
         under.AddChild(new MultiMeshInstance3D { Name = "CurtainInside", Multimesh = b, MaterialOverride = look, VisibilityRangeEnd = InsideM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = box });
         return (a, b);
@@ -236,7 +236,7 @@ public partial class JetBridge : Node3D
         if (_joining.IsCompletedSuccessfully)
         {
             _whole = new MeshInstance3D { Name = "Whole", Mesh = _joining.Result, VisibilityRangeEnd = SeenM };
-            AddChild(_whole);
+            AddChild(OutsideLook.Wear(_whole));
             Styles.ZoomRanges.TrackTree(_whole);
             Apart(false);
         }

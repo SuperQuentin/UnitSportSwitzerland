@@ -142,7 +142,12 @@ public static partial class InteriorMeshBuilder
                 {
                     float hi = y0 + z.Clear, lo = hi - deep;
                     Flat(part, lo, TermCeiling.Dim(0.93f), false);
-                    foreach (var (a, b) in part.Edges()) s.Quad(V3(a, lo), V3(b, lo), V3(b, hi), V3(a, hi), TermCeiling.Dim(0.88f), false);
+                    foreach (var (a, b) in part.Edges())
+                    {
+                        // (where it ends at a wall it ends on the wall's line: drawn there it shone through the building's outside, #3533)
+                        Vector2 at = (a + b) / 2, side = (b - a).Normalized().Orthogonal() * 0.05f;
+                        if (z.Holds(at + side) && z.Holds(at - side)) s.Quad(V3(a, lo), V3(b, lo), V3(b, hi), V3(a, hi), TermCeiling.Dim(0.88f), false);
+                    }
                 }
             }
         }
