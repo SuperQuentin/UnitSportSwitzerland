@@ -47,6 +47,8 @@ public sealed class RampPool
     public IReadOnlyList<RampPlace> Spare => _spare;
     private readonly List<RampPlace> _spare = [];
     public static readonly RampVehicle[] SpareKinds = [RampVehicle.FireEngine, RampVehicle.Plough, RampVehicle.FollowMe, RampVehicle.CrewVan];
+    /// <summary>Where the security car waits (#3264), beside those; null where there is no room for it.</summary>
+    public RampPose? Security { get; private set; }
     /// <summary>What stands in rows, the planned ones and the spare ones.</summary>
     public IEnumerable<RampBox> Boxes => _boxes;
     private readonly Dictionary<string, (Call Of, List<int> Places)> _given = new(StringComparer.Ordinal);
@@ -85,6 +87,8 @@ public sealed class RampPool
                 foreach (var p in rows.Lay([.. left], by)) { pool._spare.Add(p); left.Remove(p.Vehicle); }
             }
             pool._boxes.AddRange(pool._spare.Select(p => p.Box));
+            foreach (var by in pool._spare.Select(p => p.Pose.At).Take(1).Concat(Middle(roads.Site)))
+                if (rows.Lay([RampVehicle.SecurityCar], by) is { Count: > 0 } laid) { pool.Security = laid[0].Pose; pool._boxes.Add(laid[0].Box); break; }
         }
         var calls = CallsOf(roads.Site, flights, day, gives);
         if (calls.Count == 0) return pool;
@@ -493,7 +497,7 @@ public sealed class RampRows
         static int Order(RampVehicle v) => v switch
         {
             RampVehicle.Tug => 0, RampVehicle.Gpu => 1, RampVehicle.BeltLoader => 2, RampVehicle.ContainerLoader => 3, RampVehicle.Refueller => 4, RampVehicle.Dispenser => 5,
-            RampVehicle.Catering => 6, RampVehicle.Water => 7, RampVehicle.Lavatory => 8, RampVehicle.CrewVan => 9, RampVehicle.FollowMe => 10, RampVehicle.FireEngine => 11, RampVehicle.Plough => 12, RampVehicle.BagTrain => 20, _ => 21
+            RampVehicle.Catering => 6, RampVehicle.Water => 7, RampVehicle.Lavatory => 8, RampVehicle.CrewVan => 9, RampVehicle.FollowMe or RampVehicle.SecurityCar => 10, RampVehicle.FireEngine => 11, RampVehicle.Plough => 12, RampVehicle.BagTrain => 20, _ => 21
         };
         var spots = Spots(near);
         foreach (var part in new[] { kinds.Where(k => Order(k) < 20), kinds.Where(k => Order(k) >= 20) })

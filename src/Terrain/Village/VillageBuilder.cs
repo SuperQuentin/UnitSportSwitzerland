@@ -30,10 +30,12 @@ public static class VillageBuilder
     /// <param name="doors">The tile's doors as the chunk build computed them (<c>BuildingFootprint.ComputeDoors</c>, every building's
     /// main door first): the plan takes each house's main door from here and its box from <c>BuildingTypes</c>, so nothing is
     /// worked out twice.</param>
-    public static Dressing? For(TileId id, BuildingTile? tile, RoadTile? roads, ChunkGrid grid, IReadOnlyList<DoorSpot>? doors)
+    /// <param name="ground">The land cover as it is walked on (<see cref="VillageGround"/> applied), on the grid's points: where an
+    /// estate's paths may end (#3145); null: at streets and footpaths only.</param>
+    public static Dressing? For(TileId id, BuildingTile? tile, RoadTile? roads, ChunkGrid grid, IReadOnlyList<DoorSpot>? doors, byte[]? ground = null)
     {
         if (!Enabled || !Swiss(tile) || doors == null || tile!.Buildings.Count == 0 || grid.Stride != 1) return null;
-        var (items, canton) = Planned(id, tile, roads, grid, doors);
+        var (items, canton) = Planned(id, tile, roads, grid, doors, ground);
         return items.Count == 0 ? null : new Dressing(items, canton);
     }
 
@@ -83,18 +85,18 @@ public static class VillageBuilder
 
     // a tile's plan, kept while its decoded buildings are (#2405): its LOD and collision rebuilds read the same buildings, roads and
     // grid from the caching source, and plan the same pieces; anything else (another grid, the dev flags) plans again
-    private sealed record PlanMemo(RoadTile? Roads, ChunkGrid Grid, int Doors, bool Overhead, bool MountainOff, List<DressItem> Items, string? Canton);
+    private sealed record PlanMemo(RoadTile? Roads, ChunkGrid Grid, int Doors, bool Overhead, bool MountainOff, byte[]? Cover, List<DressItem> Items, string? Canton);
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BuildingTile, PlanMemo> Plans = new();
 
     private static (List<DressItem> Items, string? Canton) Planned(TileId id, BuildingTile tile, RoadTile? roads, ChunkGrid grid,
-        IReadOnlyList<DoorSpot> doors)
+        IReadOnlyList<DoorSpot> doors, byte[]? ground)
     {
         bool mountainOff = RegionalLooks.MountainOff;
         if (Plans.TryGetValue(tile, out var memo) && ReferenceEquals(memo.Roads, roads) && ReferenceEquals(memo.Grid, grid)
-            && memo.Doors == doors.Count && memo.Overhead == Overhead && memo.MountainOff == mountainOff)
+            && memo.Doors == doors.Count && memo.Overhead == Overhead && memo.MountainOff == mountainOff && ReferenceEquals(memo.Cover, ground))
             return (memo.Items, memo.Canton);
-        var items = Plan(id, tile, roads, grid, doors, out string? canton);
-        Plans.AddOrUpdate(tile, new PlanMemo(roads, grid, doors.Count, Overhead, mountainOff, items, canton));
+        var items = Plan(id, tile, roads, grid, doors, out string? canton, cover: ground);
+        Plans.AddOrUpdate(tile, new PlanMemo(roads, grid, doors.Count, Overhead, mountainOff, ground, items, canton));
         return (items, canton);
     }
 
@@ -104,7 +106,7 @@ public static class VillageBuilder
 
     /// <summary>The tile's plan: the candidates' boxes and main doors, the drawn ground, the canton and region.</summary>
     public static List<DressItem> Plan(TileId id, BuildingTile tile, RoadTile? roads, ChunkGrid grid, IReadOnlyList<DoorSpot> doors,
-        out string? canton, bool farmsOnly = false)
+        out string? canton, bool farmsOnly = false, byte[]? cover = null)
     {
         canton = null;
         var candidates = VillagePlan.Candidates(tile, out _);
@@ -130,6 +132,11 @@ public static class VillageBuilder
             var (e, n) = id.Global(p.X, p.Y);
             return (float)grid.SampleMeshHeight(e, n);
         }
+        bool Paved(Vector2 p)
+        {
+            int c = (int)MathF.Round(p.X / (float)ChunkFormat.SpacingM), r = (int)MathF.Round(p.Y / (float)ChunkFormat.SpacingM);
+            return (uint)c < ChunkFormat.GridSize && (uint)r < ChunkFormat.GridSize && VillagePlan.IsPaved((CoverClass)cover![r * ChunkFormat.GridSize + c]);
+        }
         canton = CantonOf(id, tile);
         // a leaf's canton, region and commune by where it lies, not by its stand-in's name (#2676)
         var (place, seaLevel) = TileArea.PlaceOf(id);
@@ -138,7 +145,7 @@ public static class VillageBuilder
         var edgeDoors = farmsOnly ? [] : doors.Where(d => d.Width > 0).Select(d => new EdgeDoor(d.Index, new Vector2(d.Position.X, d.Position.Z),
             new Vector2(d.Outward.X, d.Outward.Z), d.Position.Y, d.Width, d.Vehicle, d.Slot == 0, d.Link.Kind != LinkKind.None)).ToList();
         return VillagePlan.Plan(new VillagePlan.VillageInput(id, tile, plots, roads, Ground, canton, region)
-            { Area = TileArea.Of(id), Place = place, FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead, Doors = edgeDoors, Edges = PlotEdges, DoorWays = DoorWays,
+            { Area = TileArea.Of(id), Place = place, FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead, Doors = edgeDoors, Edges = PlotEdges, DoorWays = DoorWays, Paved = cover?.Length == ChunkFormat.GridSize * ChunkFormat.GridSize ? Paved : null,
                 Shapes = boxes.Select(b => b is { } x ? (x.Center, x.AxisU, x.Width, x.Depth) : ((Vector2, Vector2, float, float)?)null).ToList() });
     }
 

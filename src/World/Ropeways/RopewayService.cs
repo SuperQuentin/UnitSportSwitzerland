@@ -161,6 +161,7 @@ public partial class RopewayService : Node
         double bestD = BoardReach * BoardReach;
         foreach (var line in Near(e, n))
         {
+            if (line.Goods) continue;
             double d = (line.E[0] - e) * (line.E[0] - e) + (line.N[0] - n) * (line.N[0] - n);
             if (d < bestD) { bestD = d; best = line; }
         }
@@ -177,7 +178,7 @@ public partial class RopewayService : Node
 
     /// <summary>What a prompt calls a lift: its name and kind, "the Médran gondola", or "the gondola".</summary>
     public static string Called(RopewayLine line) =>
-        line.Name.Length > 0 ? $"the {line.Name} {KindName(line.Kind)}" : $"the {KindName(line.Kind)}";
+        line.Name.Length > 0 ? $"the {LiftNames.Short(line.Name)} {KindName(line.Kind)}" : $"the {KindName(line.Kind)}";
 
     /// <summary>A rope tow's or a T-bar's line, or a chair's: what to call it in a prompt.</summary>
     public static string KindName(RopewayKind k) => k switch

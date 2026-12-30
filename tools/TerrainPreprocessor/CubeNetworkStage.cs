@@ -244,6 +244,10 @@ public static class CubeNetworkStage
             Console.WriteLine($"    transition planner (#2998): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.LanesKept:N0} held joins kept steeper, a less steep one losing a lane or a pocket's storage");
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined > 0)
             Console.WriteLine($"    WARNING: transition planner (#2991): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined:N0} joined transitions could not be built and were planned another way; see the [WARN] lines");
+        // (#3298) mouths past their arm's link, on the street beyond, or shared across a short street: how many, by how much
+        foreach (var line in UnitSport.Tools.RoadGen.Rewrite.TileRewriter.MouthHeightReport(
+                     tsv: Environment.GetEnvironmentVariable("UNITSPORT_MOUTHS_TSV")))
+            Console.WriteLine(line);
         {
             // (#2998) every transition begins on its mouth: the core's paths are laid on it
             var j = UnitSport.Tools.RoadGen.Layout.TransitionPlanner.Joins;

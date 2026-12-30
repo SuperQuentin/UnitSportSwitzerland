@@ -9,7 +9,8 @@
     <!-- optimized in Debug too, as the game is (#2813) -->
     <Optimize>true</Optimize>
     <RootNamespace>UnitSport.Tools.Preprocessor</RootNamespace>
-    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <!-- the server collector held 2 GB more for the same output (#3478); the NAS chains, alone on their machine, ask for it: DOTNET_gcServer=1 -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>true</TieredPGO>
     <InvariantGlobalization>true</InvariantGlobalization>
@@ -20,6 +21,11 @@
     <ProjectReference Include="..\TerrainFormat\TerrainFormat.csproj" />
     <!-- the road network stage (TileRewriter) runs after the road stage -->
     <ProjectReference Include="..\RoadGen\RoadGen.csproj" />
+  </ItemGroup>
+
+  <!-- the lifts' stations as the game lays them out: where a queue has room is asked of the plan itself (#3383, RopewayStage) -->
+  <ItemGroup>
+    <Compile Include="..\..\src\World\Ropeways\Ropeway.cs;..\..\src\World\Ropeways\RopewayMotion.cs;..\..\src\World\Ropeways\LiftProfile.cs;..\..\src\World\Ropeways\LiftRun.cs;..\..\src\World\Ropeways\LiftStationPlan.cs;..\..\src\World\Ropeways\LiftWalk.cs" LinkBase="Ropeways" />
   </ItemGroup>
 
 </Project>

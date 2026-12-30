@@ -75,6 +75,10 @@ public class AirportPlacesReachedTests(ITestOutputHelper log)
             // (one lonely room may stay empty for a morning)
             Assert.True(there > 0 || level.Count() < 3, $"{name}: nobody in {level.Count()} rooms of floor {level.Key}");
         }
+        // who lands stops on their own way out (#3177)
+        int landing = Used(places.OutVisits.SelectMany(v => v.Spots));
+        log.WriteLine($"{name}: {landing} in {places.OutVisits.Length} rooms of the way out");
+        Assert.True(landing > 0 || places.OutVisits.Length == 0, $"{name}: nobody in {places.OutVisits.Length} rooms of the way out");
         var streets = places.Doors.Select(d => d.In.Level).ToHashSet();
         var stands = places.Trolleys.Where(s => streets.Contains(s.Level) && plan.Zones[places.Walk.ZoneIn(s.Level, s.At)].Access == Access.Landside).ToList();
         log.WriteLine($"{name}: {Used(stands)} at {stands.Count} places of trolley stands");

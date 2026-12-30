@@ -31,6 +31,7 @@ internal static class GameSources
 
     private static readonly Lazy<IReadOnlyList<Source>> TheFiles = new(() =>
         [.. Directory.EnumerateFiles(Path.Combine(Root, "src"), "*.cs", SearchOption.AllDirectories)
+            .AsParallel().AsOrdered().WithDegreeOfParallelism(8)   // it waits for the disk: one by one took 70 s
             .Select(f => new Source(Path.GetRelativePath(Root, f).Replace('\\', '/'), File.ReadAllText(f)))]);
 
     private static readonly Lazy<IReadOnlyDictionary<string, Source>> ByPath = new(() => Files.ToDictionary(f => f.Path, StringComparer.Ordinal));

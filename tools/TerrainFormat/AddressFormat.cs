@@ -76,7 +76,10 @@ public static class EntranceClass
     /// A building people live, shop or work in along a street: dwellings (11xx), hotels (121x), offices (1220), shops and
     /// restaurants (1230, 1231). Not a works, warehouse, garage, farm building, school, station or church.
     /// </summary>
-    public static bool StreetBuilding(ushort gklas) => gklas is >= 1110 and < 1200 or 1211 or 1212 or 1220 or 1230 or 1231;
+    public static bool StreetBuilding(ushort gklas) => Residential(gklas) || gklas is 1211 or 1212 or 1220 or 1230 or 1231;
+
+    /// <summary>A residential building: a house, a block of flats, a home for a community (11xx).</summary>
+    public static bool Residential(ushort gklas) => gklas is >= 1110 and < 1200;
 }
 
 /// <summary>A tile's entrances and the names of the streets they are on, each name once.</summary>
