@@ -667,6 +667,7 @@ public static partial class TerminalPlanner
             };
             var grid = Grid(z.Id);
             foreach (var w in must) Put(z.Id, w);
+            if (Lounges(z)) Pavilions(z, grid);
             int Has(ZoneKind k) => _zones.Count(o => o.Parent == z.Id && o.Kind == k);
             while (Has(ZoneKind.Toilets) < toilets && Toilet(z)) { }
             int misses = 0;
@@ -684,13 +685,58 @@ public static partial class TerminalPlanner
             }
         }
 
+        /// <summary>The halls people wait in past security, however large.</summary>
+        private static bool Lounges(TerminalZone z) => z.IsHall && z.Access is Access.Airside or Access.International && !Control(z.Kind) && z.Kind != ZoneKind.WayOut;
+
+        /// <summary>Something to eat, then a shop, in the middle of a floor so wide that its edges leave it bare (#3374): open to the hall, with a way all round.</summary>
+        private void Pavilions(TerminalZone z, HallGrid g)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                var (w, d) = i % 2 == 0 ? (9f, 7f) : (8f, 6f);
+                if (g.Amid(w, d, N.Bare, kept: true) is not { } at) return;
+                Stand(z, g, at, new Want(i % 2 == 0 ? ZoneKind.Food : ZoneKind.Shop, w, d));
+            }
+        }
+
+        /// <summary>
+        /// Seats round a planter where a large hall is still bare (#3374), again until no floor is <see cref="N.Middle"/> from everything: the count follows
+        /// the room by itself, and a small one gets none. What is left round each is wider than any way through a hall has to be.
+        /// </summary>
+        private void Islands(TerminalZone z, HallGrid g)
+        {
+            for (int i = 0; i < 60; i++)
+            {
+                // a square one, then a long one
+                var (w, d) = i % 2 == 0 ? (2.4f, 2.4f) : (6f, 1.4f);
+                const float deep = 0.7f, gap = 0.1f;
+                float x = w / 2 + gap + deep, y = d / 2 + gap + deep;
+                if (g.Amid(i % 2 == 0 ? 2 * x : w, 2 * y, N.Middle, kept: false) is not { } at) return;
+                Anchor(AnchorKind.Planter, z.Id, at.Origin, at.Yaw, w, d, solid: true);
+                for (int side = 0; side < 4; side++)
+                {
+                    bool end = side % 2 == 1;
+                    if (end && i % 2 == 1) continue;
+                    var to = side switch { 0 => new Vector2(0, 1), 1 => new(1, 0), 2 => new(0, -1), _ => new(-1, 0) };
+                    Anchor(AnchorKind.Seat, z.Id, at.Out(to * ((end ? x : y) - deep / 2)), at.Yaw + side * MathF.PI / 2, end ? d : w, deep, solid: true);
+                }
+                g.Mark(new Rect(i % 2 == 0 ? -x : -w / 2, -y, i % 2 == 0 ? x : w / 2, y), at, solid: true);
+            }
+        }
+
         /// <summary>A room put in a hall, its door in its front; where its middle is, or null when there is no place.</summary>
         private Vector2? Put(int hall, Want want, IReadOnlyList<Vector2>? apart = null, float least = 0)
         {
             var z = _zones[hall];
             var g = Grid(hall);
             float glass = z.Access == Access.Staff ? 0 : 2.2f;
-            if (g.Place(want.W, want.D, want.Near, want.Pull, glass, apart, least: least) is not { } at) return null;
+            return g.Place(want.W, want.D, want.Near, want.Pull, glass, apart, least: least) is { } at ? Stand(z, g, at, want) : null;
+        }
+
+        /// <summary>The room itself, at a place found for it.</summary>
+        private Vector2 Stand(TerminalZone z, HallGrid g, Turn at, Want want)
+        {
+            int hall = z.Id;
             var half = new Vector2(want.W / 2, want.D / 2);
             g.Take(Box(new Turn(g.Frame.In(at.Origin), at.Yaw - g.Frame.Yaw), new Rect(-half.X, -half.Y, half.X, half.Y)));
             int id = _zones.Count;
@@ -743,6 +789,7 @@ public static partial class TerminalPlanner
                     // the aisles round it
                     g.Mark(new Rect(-3, -2, 3, 2), at, solid: false);
                 });
+                if (Lounges(z)) Islands(z, g);
             }
             // big boards over where the way divides: past the entrances, past security, past the way out
             foreach (var d in _doors.ToList())

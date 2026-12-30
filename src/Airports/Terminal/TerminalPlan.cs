@@ -47,6 +47,8 @@ public enum AnchorKind
     TicketDesk, RentalDesk, InfoDesk, Trolleys, CustomsBench,
     /// <summary>The cabin to another building of the airport (<see cref="TerminalPassage"/>), its doors at the front.</summary>
     Shuttle,
+    /// <summary>A box of plants, in the middle of the seats that stand round it.</summary>
+    Planter,
 }
 
 public enum LinkKind { EscalatorUp, EscalatorDown, Stairs, Lift, Travelator }

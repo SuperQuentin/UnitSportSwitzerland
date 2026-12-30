@@ -38,6 +38,8 @@ public static class TerminalNorms
     public const int BorderDock = 8;
     public const float BeltWidth = 5.4f, BeltPitch = 15f;
     public const float SeatPitch = 0.6f, SeatRowPitch = 3.2f;
+    /// <summary>A hall past security has no bare circle of this radius: seats round a planter stand in it, and in one of <see cref="Bare"/> a shop first (#3374).</summary>
+    public const float Middle = 9, Bare = 13;
     public const float EntranceWidth = 4.2f;
     /// <summary>An escalator climbs at 30° with a flat step at both ends; its machine's width.</summary>
     public const float EscalatorSlope = 1.732f, EscalatorFlat = 0.8f, EscalatorWidth = 1.6f, StairsWidth = 2.4f;
