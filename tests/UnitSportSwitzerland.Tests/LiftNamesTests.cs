@@ -18,7 +18,7 @@ public class LiftNamesTests
     public void A_name_takes_one_line_or_two(string name, string first, string second) =>
         Assert.Equal((first, second), LiftNames.Lines(name));
 
-    [Fact]
+    [Fact, Trait("Reads", "Repo")]
     public void Every_real_name_fits()
     {
         string root = AppContext.BaseDirectory;
