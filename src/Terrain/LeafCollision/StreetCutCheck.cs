@@ -39,6 +39,7 @@ public static class StreetCutCheck
         var allWhy = new double[Enum.GetValues<MouthWorks.StreetWhy>().Length];
         var allExplained = new double[allWhy.Length];
         double allUnexplained = 0;
+        var neither = new Dictionary<(long, long), (double M, double E, double N)>();
         long allBlockedDoor = 0, allBlockedWay = 0, allBlockedPath = 0;
         var planMs = new List<double>();
         foreach (var spec in (Arg("--spots") ?? DefaultSpots).Split(';', StringSplitOptions.RemoveEmptyEntries))
@@ -173,7 +174,14 @@ public static class StreetCutCheck
                         if (kind == 1)
                         {
                             if (ExplainedBy(at) is { } why) allExplained[(int)why] += stepM;
-                            else allUnexplained += stepM;
+                            else
+                            {
+                                allUnexplained += stepM;
+                                var (ue, un, _) = SwissGeodesy.FromEcef(key.Anchor.ToEcef(drawn[i * 3], drawn[i * 3 + 1], drawn[i * 3 + 2]));
+                                var uk = ((long)Math.Floor(ue / 10), (long)Math.Floor(un / 10));
+                                var u0 = neither.GetValueOrDefault(uk);
+                                neither[uk] = (u0.M + stepM, ue, un);
+                            }
                         }
                         if (kind == 0) foreach (var d in doorsAt) if (d.DistanceSquaredTo(at) < 9f) { door += stepM; break; }
                         if (h < 1f) continue;
@@ -218,6 +226,8 @@ public static class StreetCutCheck
             + $"neither {allUnexplained:F0} ({100 * allUnexplained / Math.Max(1, total):F0} %); blocked: doors {allBlockedDoor}, drives and stoops {allBlockedWay}, "
             + $"paths and steps {allBlockedPath}; planning {(planMs.Count > 0 ? planMs.Average() : 0):F2} ms a leaf on average, "
             + $"{(planMs.Count > 0 ? planMs[^1] : 0):F2} the worst");
+        foreach (var (_, c) in neither.OrderByDescending(kv => kv.Value.M).Take(10))
+            GD.Print($"[streetcutcheck]   downhill, neither held nor explained: {c.E:F1},{c.N:F1}: {c.M:F0} m in 10 m");
         return 0;
     }
 

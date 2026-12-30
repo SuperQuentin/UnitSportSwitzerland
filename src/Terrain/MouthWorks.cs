@@ -245,9 +245,10 @@ public sealed partial class MouthWorks
         // what lies near the mouths only, each with its box: every edge point asks what is under it
         private readonly List<(RoadSegment S, int From, int To, Rect2 Box)> _lines = new();
         private readonly List<(Vector3[] T, Rect2 Box)> _patches = new();   // triangles
-        // the lines and patches by the 16 m squares their boxes touch, so a whole tile's edges stay cheap to ask
+        // the lines' pieces (line, first point) and the patches by the 16 m squares their boxes touch, so a whole tile's edges stay
+        // cheap to ask: a piece's box is grown by the line's edge offset, so every piece nearer than that is in the square's list
         private const float BucketM = 16f;
-        private readonly Dictionary<(int, int), (List<int> Lines, List<int> Patches)> _buckets = new();
+        private readonly Dictionary<(int, int), (List<(int Line, int Piece)> Lines, List<int> Patches)> _buckets = new();
 
         /// <summary>Every edge near a mouth, the trench on the left of its order.</summary>
         public readonly List<(List<Vector3> Line, RoadClass Class)> Edges = new();
@@ -285,13 +286,23 @@ public sealed partial class MouthWorks
                 if (j.Layer == 0 && Near(j.Vertices, 3, Reach + 25f)) Patch(j.Vertices, j.Indices, 0, j.Class);
             foreach (var a in tile.AreaProps)
                 if ((StreetAreas.Is(a.Type) || a.Type == AreaPropType.Pavement) && Near(a.Vertices, 3, Reach + 25f)) Patch(a.Vertices, a.Indices, a.Height, RoadClass.Lane);
-            for (int i = 0; i < _lines.Count; i++) foreach (var b in Cells(_lines[i].Box)) Bucket(b).Lines.Add(i);
+            for (int i = 0; i < _lines.Count; i++)
+            {
+                var (s, from, to, _) = _lines[i];
+                float grow = (float)Math.Max(RoadEmbankment.EdgeOffset(s, true), RoadEmbankment.EdgeOffset(s, false)) + 1f;
+                for (int k = from; k < to; k++)
+                {
+                    var box = new Rect2(new Vector2(s.Points[k * 3], s.Points[k * 3 + 2]), Vector2.Zero)
+                        .Expand(new Vector2(s.Points[k * 3 + 3], s.Points[k * 3 + 5])).Grow(grow);
+                    foreach (var b in Cells(box)) Bucket(b).Lines.Add((i, k));
+                }
+            }
             for (int i = 0; i < _patches.Count; i++) foreach (var b in Cells(_patches[i].Box)) Bucket(b).Patches.Add(i);
         }
 
-        private (List<int> Lines, List<int> Patches) Bucket((int, int) b)
+        private (List<(int Line, int Piece)> Lines, List<int> Patches) Bucket((int, int) b)
         {
-            if (!_buckets.TryGetValue(b, out var l)) _buckets[b] = l = (new List<int>(), new List<int>());
+            if (!_buckets.TryGetValue(b, out var l)) _buckets[b] = l = (new List<(int, int)>(), new List<int>());
             return l;
         }
 
@@ -370,14 +381,18 @@ public sealed partial class MouthWorks
         private IEnumerable<float> Heights(Vector2 at)
         {
             if (!_buckets.TryGetValue(((int)MathF.Floor(at.X / BucketM), (int)MathF.Floor(at.Y / BucketM)), out var here)) yield break;
-            foreach (int li in here.Lines)
+            // a line's pieces lie together in the list, in order: the nearest of each line's here
+            var pieces = here.Lines;
+            for (int e = 0; e < pieces.Count;)
             {
-                var (s, from, to, box) = _lines[li];
-                if (!box.HasPoint(at)) continue;
+                int li = pieces[e].Line;
+                var (s, _, _, box) = _lines[li];
                 float best = float.MaxValue, y = 0;
                 bool right = false;
-                for (int i = from; i < to; i++)
+                for (; e < pieces.Count && pieces[e].Line == li; e++)
                 {
+                    if (!box.HasPoint(at)) continue;
+                    int i = pieces[e].Piece;
                     Vector2 a = new(s.Points[i * 3], s.Points[i * 3 + 2]), b = new(s.Points[i * 3 + 3], s.Points[i * 3 + 5]), ab = b - a;
                     float l2 = ab.LengthSquared(), t = l2 < 1e-8f ? 0 : Math.Clamp((at - a).Dot(ab) / l2, 0, 1), d = (a + ab * t).DistanceTo(at);
                     if (d >= best) continue;

@@ -17,8 +17,12 @@ public sealed partial class MouthWorks
     /// <summary>A surface this far under or over an edge's height within <see cref="DeepOut"/> is another level: a road over or under, no wall's.</summary>
     private const float OtherLevel = 1.5f;
 
-    /// <summary>Why a street edge point that drops got no wall (the check's).</summary>
-    public enum StreetWhy : byte { Walled, Held, OtherLevel, Blocked, Short, Gentle }
+    /// <summary>
+    /// What became of a street edge point (the check's): walled; or no wall, because something holds it already, the drop is another
+    /// level, the strip is taken, its run is too short, it does not drop by the rule, a surface carries on past it, it lies outside a
+    /// settlement, or it is a track's or a footpath's.
+    /// </summary>
+    public enum StreetWhy : byte { Walled, Held, OtherLevel, Blocked, Short, Gentle, Covered, Outside, NotStreet }
 
     /// <summary>A street edge point that drops past the mouths' rule, and what became of it (the check's).</summary>
     public readonly record struct StreetSample(Vector3 At, Vector2 Out, float Drop, StreetWhy Why);
@@ -75,40 +79,54 @@ public sealed partial class MouthWorks
         foreach (var (line, cls) in surfaces.Edges)
         {
             // the streets and their pavements and squares: not tracks or footpaths, which a slope's railing would line for kilometres
-            if (cls is RoadClass.Track or RoadClass.Path || cls > RoadClass.Square) continue;
+            bool street = !(cls is RoadClass.Track or RoadClass.Path || cls > RoadClass.Square);
+            if (!street && samples == null) continue;
             var points = Resample(line);
             int n = points.Count;
             if (n < 2) continue;
+            if (!street)
+            {
+                foreach (var p in points) samples!.Add(new StreetSample(p, Vector2.Zero, 0f, StreetWhy.NotStreet));
+                continue;
+            }
             var outs = new Vector2[n];
             var covered = new bool[n];
             var need = new bool[n];
             var why = new StreetWhy[n];
             var drops = new float[n];
+            bool Carries(int i) => surfaces.CarriesOn(Flat(points[i]) + outs[i] * 0.15f, points[i].Y) || surfaces.CarriesOn(Flat(points[i]) + outs[i] * 0.6f, points[i].Y);
             for (int i = 0; i < n; i++)
             {
                 var dir = (Flat(points[Math.Min(n - 1, i + 1)]) - Flat(points[Math.Max(0, i - 1)])).Normalized();
                 var o = outs[i] = new Vector2(dir.Y, -dir.X);   // left of the order: over the drop
                 var at = points[i];
-                why[i] = StreetWhy.Gentle;
-                if (!context.InSettlement(Flat(at))) { covered[i] = true; continue; }
-                covered[i] = surfaces.CarriesOn(Flat(at) + o * 0.15f, at.Y) || surfaces.CarriesOn(Flat(at) + o * 0.6f, at.Y);
-                if (covered[i]) continue;
+                // the cheap tests first: most of a town's edges are in it and flat beside it
+                if (!context.InSettlement(Flat(at))) { covered[i] = true; why[i] = StreetWhy.Outside; continue; }
                 float steep = 0, deep = 0;
-                bool other = false;
                 for (float d = 0.5f; d <= DeepOut + 0.01f; d += 0.5f)
                 {
                     var q = Flat(at) + o * d;
-                    if (surfaces.HeightOver(q, at.Y - 1000f) is { } h && Math.Abs(h - at.Y) > OtherLevel) other = true;
                     float drop = at.Y - ground(q.X, q.Y);
                     if (float.IsNaN(drop)) continue;
                     deep = Math.Max(deep, drop);
                     if (d <= SteepOut) steep = Math.Max(steep, drop);
+                    else if (steep > SteepDrop) break;
                 }
                 drops[i] = deep;
-                if (!(steep > SteepDrop || deep > DeepDrop)) continue;
+                if (!(steep > SteepDrop || deep > DeepDrop)) { why[i] = StreetWhy.Gentle; continue; }
+                covered[i] = Carries(i);
+                if (covered[i]) { why[i] = StreetWhy.Covered; continue; }
+                bool other = false;
+                for (float d = 0.5f; d <= DeepOut + 0.01f && !other; d += 0.5f)
+                    if (surfaces.HeightOver(Flat(at) + o * d, at.Y - 1000f) is { } h && Math.Abs(h - at.Y) > OtherLevel) other = true;
                 why[i] = Held(Flat(at)) ? StreetWhy.Held : other ? StreetWhy.OtherLevel : context.Taken(Flat(at), o) ? StreetWhy.Blocked : StreetWhy.Walled;
                 need[i] = why[i] == StreetWhy.Walled;
             }
+            // a gentle point near one that drops: whether a surface carries on there, so a run's gap is never closed across a path or a pavement
+            for (int i = 0; i < n; i++)
+                if (why[i] == StreetWhy.Gentle)
+                    for (int k = Math.Max(0, i - CloseGap - 1); k <= Math.Min(n - 1, i + CloseGap + 1); k++)
+                        if (need[k]) { if (covered[i] = Carries(i)) why[i] = StreetWhy.Covered; break; }
             var walled = new bool[n];
             foreach (var (from, to) in Runs(need, covered, least))
             {
@@ -119,7 +137,6 @@ public sealed partial class MouthWorks
             }
             if (samples == null) continue;
             for (int i = 0; i < n; i++)
-                if (why[i] != StreetWhy.Gentle)
                     samples.Add(new StreetSample(points[i], outs[i], drops[i], walled[i] ? StreetWhy.Walled : why[i] == StreetWhy.Walled ? StreetWhy.Short : why[i]));
         }
         return works.Walls.Count > 0 ? works : null;
