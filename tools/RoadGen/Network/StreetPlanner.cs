@@ -54,8 +54,9 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
     public const byte KerbCm = 12;
 
     /// <summary>
-    /// <c>--debug-street E,N</c> (with <c>--rewrite</c>): every station of the candidate segments
-    /// passing within 3 m of this LV95 point is printed (density, facade, other line, width).
+    /// <c>--debug-street E,N</c> (with <c>--rewrite</c>; the cube network stage's <c>--debug-street lat,lon</c> on its frame's
+    /// plane, #3552): every station of the candidate segments passing within 3 m of this point is printed (density, facade,
+    /// free room, other line, median, width), and a segment there that is not planned says why.
     /// </summary>
     public static (double E, double N)? Debug;
     private const double RayStep = 0.25;
@@ -157,6 +158,8 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
     {
         urban = false;
         track = false;
+        if (Debug is { } dbg0 && (seg.Attributes.Explicit is not null || !IsCandidate(seg)) && Near(seg, id, dbg0))
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"[street] {seg.Class} {seg.Flags} width {seg.Width:F1}, tile {id.E}_{id.N}: not planned ({(seg.Attributes.Explicit is not null ? "explicit section" : "no candidate")})"));
         // an explicit cross section (#2113): its bands are the sidewalks and paths, as wide as it says, all along; no facade sizes them
         if (seg.Attributes.Explicit is not null)
         {
@@ -203,14 +206,14 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
             }
             else if (bike.Stats is { } bs) bs.TrackStreets++;
         }
-        if (Debug is { } dbg && stations.Any(st => Math.Abs(Plane.West(id) + st.X - dbg.E) < 3 && Math.Abs(Plane.North(id) - st.Z - dbg.N) < 3))
+        if (Debug is { } dbg && Near(seg, id, dbg))
         {
             var c = CultureInfo.InvariantCulture;
             Console.WriteLine(string.Create(c, $"[street] {seg.Class} {seg.Flags} width {seg.Width:F1}, {stations.Count} stations, tile {id.E}_{id.N}"));
             for (int i = 0; i < stations.Count; i++)
             {
                 var st = stations[i];
-                Console.WriteLine(string.Create(c, $"  {i,3} ({Plane.West(id) + st.X:F1},{Plane.North(id) - st.Z:F1}) density {field.Density(Plane.West(id) + st.X, Plane.North(id) - st.Z):F2} urban {street[i]} | L facade {l.Facade[i],5:F1} line {l.Line[i],5:F1} -> {left[i].WidthDm / 10.0:F1} | R facade {r.Facade[i],5:F1} line {r.Line[i],5:F1} -> {right[i].WidthDm / 10.0:F1}"));
+                Console.WriteLine(string.Create(c, $"  {i,3} ({Plane.West(id) + st.X:F1},{Plane.North(id) - st.Z:F1}) density {field.Density(Plane.West(id) + st.X, Plane.North(id) - st.Z):F2} urban {street[i]} | L facade {l.Facade[i],5:F1} free {l.Free[i],5:F1} line {l.Line[i],5:F1} median {l.Median[i],5:F1} -> {left[i].WidthDm / 10.0:F1} | R facade {r.Facade[i],5:F1} free {r.Free[i],5:F1} line {r.Line[i],5:F1} median {r.Median[i],5:F1} -> {right[i].WidthDm / 10.0:F1}"));
             }
         }
 
@@ -229,6 +232,20 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
         }
         stats.Ms += clock.Elapsed.TotalMilliseconds;
         return pieces;
+    }
+
+    /// <summary><see cref="Debug"/>: whether the segment's line passes within 3 m of the point.</summary>
+    private static bool Near(RoadSegment seg, TileId id, (double E, double N) at)
+    {
+        for (int i = 0; i + 1 < seg.PointCount; i++)
+        {
+            double ax = Plane.West(id) + seg.Points[i * 3], ay = Plane.North(id) - seg.Points[i * 3 + 2];
+            double bx = Plane.West(id) + seg.Points[i * 3 + 3], by = Plane.North(id) - seg.Points[i * 3 + 5];
+            double dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+            double t = l2 < 1e-12 ? 0 : Math.Clamp(((at.E - ax) * dx + (at.N - ay) * dy) / l2, 0, 1);
+            if (Math.Sqrt(Math.Pow(ax + dx * t - at.E, 2) + Math.Pow(ay + dy * t - at.N, 2)) < 3) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -417,34 +434,42 @@ public sealed class StreetPlanner(Facades facades, UrbanField field, StreetPlann
     /// path) of its widest neighbour that is a sidewalk no wider than itself (everything beside the
     /// kerb counted), so the street does not change
     /// house by house; a sidewalk never grows over a station that could not hold it, and a short
-    /// gap (a wall at the kerb) stays. A fragment under half that, between two gaps, is dropped.
+    /// gap (a wall at the kerb) stays. A fragment under half that, between two gaps, is dropped, but only once no
+    /// short piece can merge any more (#3552): a short piece beside a wider short one waits for that one to narrow to
+    /// its own neighbour, so the street keeps its sidewalk rather than losing the first few metres of it.
     /// </summary>
     private static void MergeShort(SideState[] s, int shorter)
     {
         for (int pass = 0; pass < 64; pass++)
+            if (!MergeOne(s, shorter, drop: false) && !MergeOne(s, shorter, drop: true)) return;
+    }
+
+    /// <summary>
+    /// One step of <see cref="MergeShort"/>: the first short piece that takes a neighbour's state (or with
+    /// <paramref name="drop"/>, the first fragment with none to take that is dropped); whether one changed.
+    /// </summary>
+    private static bool MergeOne(SideState[] s, int shorter, bool drop)
+    {
+        var runs = Runs(s);
+        for (int r = 0; r < runs.Count; r++)
         {
-            bool changed = false;
-            var runs = Runs(s);
-            for (int r = 0; r < runs.Count && !changed; r++)
+            var (from, to) = runs[r];
+            var me = s[from];
+            if (to - from + 1 >= shorter || me.OuterDm == 0) continue;
+            SideState? take = null;
+            foreach (int nb in (ReadOnlySpan<int>)[r - 1, r + 1])
             {
-                var (from, to) = runs[r];
-                var me = s[from];
-                if (to - from + 1 >= shorter || me.OuterDm == 0) continue;
-                SideState? take = null;
-                foreach (int nb in (ReadOnlySpan<int>)[r - 1, r + 1])
-                {
-                    if (nb < 0 || nb >= runs.Count) continue;
-                    var other = s[runs[nb].From];
-                    if (other.OuterDm == 0 || other.OuterDm > me.OuterDm) continue;
-                    if (take is not { } t || other.OuterDm > t.OuterDm) take = other;
-                }
-                if (take is null && 2 * (to - from + 1) < shorter) take = me with { WidthDm = 0, Layout = 0, VergeDm = 0 };
-                if (take is not { } apply) continue;
-                for (int k = from; k <= to; k++) s[k] = apply;
-                changed = true;
+                if (nb < 0 || nb >= runs.Count) continue;
+                var other = s[runs[nb].From];
+                if (other.OuterDm == 0 || other.OuterDm > me.OuterDm) continue;
+                if (take is not { } t || other.OuterDm > t.OuterDm) take = other;
             }
-            if (!changed) return;
+            if (drop) take = take is null && 2 * (to - from + 1) < shorter ? me with { WidthDm = 0, Layout = 0, VergeDm = 0 } : null;
+            if (take is not { } apply) continue;
+            for (int k = from; k <= to; k++) s[k] = apply;
+            return true;
         }
+        return false;
     }
 
     private static List<(int From, int To)> Runs(SideState[] s)
