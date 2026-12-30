@@ -22,7 +22,8 @@ public class LiftMotionTests
     public static TheoryData<RopewayKind, double> Every()
     {
         var all = new TheoryData<RopewayKind, double>();
-        foreach (var kind in Enum.GetValues<RopewayKind>())
+        // (a magic carpet has no carriers: LiftCarpetTests)
+        foreach (var kind in Enum.GetValues<RopewayKind>().Where(k => k != RopewayKind.Carpet))
             foreach (double length in new[] { 30.0, 90, 400, 1200, 4000 }) all.Add(kind, length);
         return all;
     }

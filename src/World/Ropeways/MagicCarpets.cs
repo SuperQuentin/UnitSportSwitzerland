@@ -349,8 +349,8 @@ public partial class MagicCarpets : Node3D, IOriginShiftAware
             Along(path[i - 1], path[i], 0, LiftCarpet.HalfWidth * 2, 0, LiftSurface.Belt, Rubber);
             foreach (float s in new[] { -1f, 1f }) Along(path[i - 1], path[i], s * (LiftCarpet.HalfWidth + 0.06f), 0.12f, 0.015f, LiftSurface.Galvanised, Rail);
         }
-        m.Ramp(path[0] + Vector3.Up * 0.012f, (path[0] - path[1]).Normalized(), Edge * 2, 0.2f, 0.6f, LiftSurface.Painted, Yellow);
-        m.Ramp(path[^1] + Vector3.Up * 0.012f, (path[^1] - path[^2]).Normalized(), Edge * 2, 0.2f, 0.6f, LiftSurface.Painted, Yellow);
+        m.Ramp(path[0] + Vector3.Up * 0.012f, ((path[0] - path[1]) with { Y = 0 }).Normalized(), Edge * 2, 0.2f, 0.6f, LiftSurface.Painted, Yellow);
+        m.Ramp(path[^1] + Vector3.Up * 0.012f, ((path[^1] - path[^2]) with { Y = 0 }).Normalized(), Edge * 2, 0.2f, 0.6f, LiftSurface.Painted, Yellow);
         m.All.AddRange(Beside(path, left, right));
         return m.All;
     }
