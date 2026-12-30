@@ -11,6 +11,7 @@ namespace UnitSport.Tests;
 /// #3236: a Swiss venue (LV95 only in the list) is held by the solid standing on its point on the Earth's leaves as on the
 /// flat tile, and its place in the leaf's frame is that same point.
 /// </summary>
+[Collection(FixtureWorld.Collection)] // reads Venues.List, which a fun course replaces while it stands
 public class VenuesOnLeafTests
 {
     /// <summary>A 6 m square solid round a point of a tile's frame.</summary>
@@ -51,5 +52,30 @@ public class VenuesOnLeafTests
             Assert.DoesNotContain((v, 0), Venues.Contained(Box(leaf, lx + 40, lz)));
         }
         Assert.True(swiss > 100, $"{swiss} Swiss rows tried");
+    }
+
+    /// <summary>A region's rows (#2229: London, Ontario) are held where their latitude and longitude lie, and no Swiss row comes near them.</summary>
+    [Fact]
+    public void A_region_s_venues_stay_on_their_own_leaves()
+    {
+        VenueRecord Row(string osm, double lat, double lon) => new(osm, VenueType.Restaurant, 0, 0, VenueFix.Inside, VenueFlags.None, 0, "", osm) { Geo = new GeoPoint(lat, lon, 210) };
+        VenueRecord[] region = [Row("n1", 42.9999044, -81.1942139), Row("n2", 42.9916057, -81.2516508), Row("n3", 43.0097214, -81.2413114)];
+        int first = Venues.List.Count;
+        try
+        {
+            Venues.Region = region;
+            Assert.Equal(first + region.Length, Venues.List.Count);
+            for (int k = 0; k < region.Length; k++)
+            {
+                var g = region[k].Geo!.Value;
+                var leaf = LeafStandIn.Id(LeafFrames.LeafAt(g.Lat, g.Lon));
+                Assert.Equal(leaf, Venues.TileOf(region[k], leaves: true));
+                Assert.Equal(leaf, Venues.TileOf(region[k], leaves: false));
+                var (x, _, z) = GlobalPos.FromEcef(g.ToEcef()).InTile(leaf);
+                Assert.Equal([(first + k, 0)], Venues.Contained(Box(leaf, x, z)));
+                Assert.Empty(Venues.Contained(Box(leaf, x + 40, z)));
+            }
+        }
+        finally { Venues.Region = null; }
     }
 }

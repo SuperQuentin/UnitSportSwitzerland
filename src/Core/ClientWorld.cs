@@ -583,6 +583,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
             var lifts = World.Ropeways.RopewayService.Create(this, () => TileFiles, Ground!);
             AddChild(new World.Ropeways.RopewayLayer(lifts, Ground!));
             AddChild(new World.Ropeways.LiftCabins(lifts, Ground!, draw: true));
+            // their pass gates, boards and sounds (#3383)
+            AddChild(new World.Ropeways.LiftBoards(lifts, Ground!));
+            if (Systems.On(Systems.Audio)) AddChild(new World.Ropeways.LiftSounds(lifts, Ground!));
             // what they stand on (#3383): stations, pylons, cables, solid for this player and the bots this copy runs (--no-liftworks: a frame's cost without them)
             if (!CmdArgs.Has("--no-liftworks") || CmdArgs.Value("--no-liftworks") == "blink") AddChild(new World.Ropeways.LiftWorks(lifts, Ground!, eyes =>
             {
@@ -2265,6 +2268,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 if (p.LiftWait > 0) yield return (PlayerInput.InteractMount, $"Waiting for {name}: {p.LiftWait:0} s");
                 else if (drag) yield return (PlayerInput.InteractMount, $"Let go of {name}");
             }
+            else if (World.Ropeways.LiftControls.InteractionFor(p) is { } controls)
+                yield return (PlayerInput.InteractMount, controls.Text);
             else if (p.LiftStationInteraction() is { } take)
                 yield return (PlayerInput.InteractMount, take.Text);
             // a coaster (#2585): its train on the platform, getting out of it again

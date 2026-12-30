@@ -126,6 +126,41 @@ public class StreetClutterTests
         Assert.All(red.Mesh.Vertices, v => Assert.True(MathF.Abs(v.X) <= 0.3f && MathF.Abs(v.Z) <= 0.31f && v.Y < 1.3f, $"{v}"));
     }
 
+    [Fact]
+    public void OntarioHasNoZebraBollardsPosterColumnsOrAdPillars()
+    {
+        // its ladders keep the zebra's paint type (#3336): the Swiss rule must not run at them
+        foreach (var c in (ReadOnlySpan<SettlementClass>)[SettlementClass.CityCentre, SettlementClass.CityResidential, SettlementClass.Suburb])
+        {
+            var swiss = PlaceOff(Street(zebra: true), c);
+            var ontario = PlaceOff(Street(zebra: true), c, StreetLook.Ontario);
+            Assert.Equal(4, Count(swiss, ClutterKind.Bollard));
+            Assert.True(Count(swiss, ClutterKind.AdPillar) > 0);
+            Assert.All(ontario, i => Assert.DoesNotContain(i.Kind,
+                (ClutterKind[])[ClutterKind.Bollard, ClutterKind.PosterColumn, ClutterKind.AdPillar, ClutterKind.Robidog]));
+            // the freed room is not filled up: each kind keeps its own spacing
+            foreach (var k in (ClutterKind[])[ClutterKind.Bench, ClutterKind.CityBin, ClutterKind.BikeRack, ClutterKind.Planter, ClutterKind.Cabinet, ClutterKind.PostBox])
+                Assert.InRange(Count(ontario, k), Count(swiss, k) - 1, Count(swiss, k) + 2);
+        }
+    }
+
+    [Fact]
+    public void SwissClutterStandsWhereItStoodBefore3336()
+    {
+        // every kind's count, and every piece's place from x 400 to 600, taken from main before Ontario lost its kinds
+        var items = PlaceOff(Street(zebra: true), SettlementClass.CityCentre);
+        string counts = string.Join(", ", items.GroupBy(i => i.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"));
+        string places = string.Join("; ", items.Where(i => i.Foot.X is > 400 and < 600)
+            .Select(i => System.FormattableString.Invariant($"{i.Kind} {i.Foot.X:0.0} {i.Foot.Z:0.0}")));
+        Assert.Equal("Bench 26, CityBin 40, BikeRack 18, Bollard 4, Planter 14, PosterColumn 6, AdPillar 8, Cabinet 10, PostBox 6", counts);
+        Assert.Equal("Bollard 497.5 495.7; Bollard 502.5 495.7; Bollard 502.5 504.4; Bollard 497.5 504.4; PosterColumn 490.0 506.3; PosterColumn 490.0 493.8; " +
+            "BikeRack 482.5 504.9; BikeRack 567.5 504.9; BikeRack 482.5 495.1; BikeRack 567.5 495.1; Bench 430.0 506.6; Bench 492.5 506.6; " +
+            "Bench 552.5 506.6; Bench 430.0 493.4; Bench 492.5 493.4; Bench 552.5 493.4; Planter 401.5 506.5; Planter 521.5 506.5; " +
+            "Planter 401.5 493.6; Planter 521.5 493.6; Cabinet 525.0 506.7; Cabinet 525.0 493.3; PostBox 520.0 506.8; PostBox 520.0 493.3; " +
+            "CityBin 403.0 506.7; CityBin 443.0 506.7; CityBin 483.0 506.7; CityBin 523.0 506.7; CityBin 563.0 506.7; CityBin 403.0 493.4; " +
+            "CityBin 443.0 493.4; CityBin 483.0 493.4; CityBin 523.0 493.4; CityBin 563.0 493.4", places);
+    }
+
     private static int Count(List<ClutterItem> items, ClutterKind k) => items.Count(i => i.Kind == k);
 
     [Fact]
