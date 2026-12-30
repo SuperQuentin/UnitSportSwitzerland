@@ -310,7 +310,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
             if (s.Post is { } post && RopewayService.WhyClosed(line) != LiftWhy.Hours)
                 Set(StaffId(s.Plan), s, post, s.PostY, 0, 0, false, true, camera, eye);
             // a cabin's queue waits for the day somebody of it gets in (R8, its second half)
-            if (line.Cabin) continue;
+            if (line.Cabin || !skis && LiftBoarding.IsDrag(line)) continue;
             var hours = RopewayService.HoursOf(line);
             // in step with the lift: a stopped one's people stand
             float rate = hours.Course.RateAt(sim);
@@ -366,6 +366,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
         double time = hours.Lift;
         var at = LiftLoading.Of(line);
         bool drag = LiftBoarding.IsDrag(line);
+        if (drag && !skis) return;   // no snow at all: nobody is pulled over grass
         float rate = hours.Course.RateAt(hours.Sim);
         int last = -1;
         float s = 0, hold = 0, speed = 0, yaw = 0;

@@ -161,12 +161,18 @@
     24 at most, and a joiner gets them all. Before the oldest kept run full speed is assumed; past the bound the hour of somebody
     already aboard is a little off (tested), the same on every peer.
   - `LiftPeople` draws them within 110 m: the nearest few skinned (`FigureM`), the others still meshes in batches, capped by quality.
-    Skiers where the game has a snowed slope at the station, walkers elsewhere, nobody at a drag lift without snow. Nobody appears or
+    Riders to 260 m, on their chairs as players are placed. Skiers where the game has a snowed slope at the lift, walkers elsewhere, nobody at a drag lift without snow. Nobody appears or
     goes in view within 55 m. They step aside for a player and are not solid. No street walkers in the settings: no lift people.
+  - **One way, four parts**, no gap between them (`From_the_queue_to_the_way_off_nobody_is_snatched_or_vanishes`): `Queue` (incl. through the
+    gates to the marks), `Aboard`, `Leaving` (down the way off and 50 m on, by real seconds: they go on when the lift stops).
+  - **Players first**: the server never gives a player a place the crowd has on that trip (`RopewayService.CrowdOn` into
+    `LiftSeats.Claim`); two places of a chair for four or more are always free, one of a smaller one, every other single one. So nobody
+    has to get up. Should two peers disagree about the hour, the player is drawn and the figure is not.
+  - Their weight on a bar or a stem: `LiftPeople.Mark` tells `LiftBoardingLayer` (bars) and `RopewayLayer` (drag lifts) which carriers are ridden.
   - `LiftPeopleLooks` are the looks, `HumanMeshBuilder.Skier` the pose with skis and poles, `SkiGearMeshes` the gear;
     in the viewer: `--modelsonly "Lift - "`. Their ski helmet, goggles and cap are `HumanPalette.SkiHelmet`, `Goggles` and `Cap`, not
     garments. Walkers' tops keep clear of every skin colour. An attendant stands by each booth door, not outside the hours.
-  - Checks: `tools/liftrunshots.sh "T-bar lift;Gondola"` (pictures of the queue in the Ski area), `--liftpeople` has them without
+  - Checks: `tools/liftrunshots.sh "T-bar lift;Gondola"` (pictures of the queue, the riders and the way off in the Ski area), `--liftpeople` has them without
     traffic, `--no-liftpeople` leaves them out.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.

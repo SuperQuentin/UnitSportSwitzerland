@@ -187,6 +187,7 @@ public partial class LiftRunProbe : Core.ChatProbe
             await Look("queue_eye", queue.Back(Math.Max(last - 3, 0)), queue.Back(last + 3, 0.4f), 1.65f, 1.4f);
             await Look("queue_50m", middle, queue.Back(queue.Length / 2 + 40, 30), 2.2f, 0.9f);
             GD.Print($"{Log} from 50 m: people {people?.People}, with bones {people?.Skinned}");
+            if (LiftBoarding.Loads(_line!)) await Riders(people);
         }
         {
             var by = plan.Booth.Door;
@@ -203,6 +204,51 @@ public partial class LiftRunProbe : Core.ChatProbe
         await Seconds(2);
         await Save("panel_closing");
         panel.Close();
+
+        // the crowd at the gates and the loading line, on the way, and off at the top
+        async Task Riders(LiftPeople? people)
+        {
+            var line = _line!;
+            var crowd = RopewayService.CrowdOf(line);
+            var at = LiftLoading.Of(line);
+            var riders = new List<LiftRider>();
+            // a carrier with somebody is just about to take them
+            await Until(() => { long next = crowd.Trip(RopewayService.TimeOf(line) + 1.8) ; return next > crowd.Trip(RopewayService.TimeOf(line) + 1.6) && crowd.RidersOf(next, RopewayService.HoursOf(line)) > 0; }, 60);
+            await Look("riders_load", new LiftSpot(0, at.Load, 0, 0, 1), new LiftSpot(3.5f, at.Load + 6, 0, 0, -1), 1.9f, 1.0f);
+            foreach (var (name, since, side, ahead) in new[] { ("riders_near", 9.0, 3.2f, 3.5f), ("riders_way", 40.0, 3f, 4f), ("riders_behind", 40.0, -2f, -5f), ("riders_far", 60.0, 60f, 20f) })
+            {
+                if (!await Until(() => { crowd.Aboard(RopewayService.HoursOf(line), riders); return riders.Exists(r => Math.Abs(r.Since - since) < 4); }, 60)) { Fail($"nobody rides {since} s after the start"); continue; }
+                var seen = riders.Find(r => Math.Abs(r.Since - since) < 4);
+                // beside it as it goes, long enough for skins and still poses
+                double until = Core.GameClock.Now + 2.5;
+                while (Core.GameClock.Now < until)
+                {
+                    double time = RopewayService.TimeOf(line);
+                    float s = RopewayMotion.Loop(line, seen.Carrier, time);
+                    var (e, n, _, de, dn) = line.At(s);
+                    var on = me.Origin!.ToWorld(e, n, line.Rail(s));
+                    if (LiftBoarding.IsDrag(line)) on.Y = me.Terrain!.TryGetHeight(on, out float g) ? g + 1 : on.Y - 5;
+                    else on.Y -= line.Hang;
+                    camera.GlobalPosition = on + new Vector3(dn, 0, de) * side + new Vector3(de, 0, -dn) * ahead + Vector3.Up * 0.8f;
+                    camera.LookAt(on + Vector3.Up * 0.2f, Vector3.Up);
+                    camera.MakeCurrent();
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                }
+                await Save(name);
+            }
+            GD.Print($"{Log} beside a chair: people {people?.People}, with bones {people?.Skinned}, step {people?.StepMs:F2} ms");
+            var end = LiftStationPlan.Of(line, true);
+            var over = end.Frame(me.Origin!, me.Terrain);
+            var below = over.Terrain(me.Terrain!);
+            if (end.Exit is not { } exit) return;
+            var look = exit.Start.Moved(exit.Start.FaceRight * 4, exit.Start.FaceUp * 4);
+            var stood = look.Moved(exit.Start.FaceUp * 7 + exit.Start.FaceRight * 7, -exit.Start.FaceRight * 7 + exit.Start.FaceUp * 7);
+            camera.GlobalPosition = over * (stood with { Y = below(stood.Right, stood.Up) + 2.2f }).Local();
+            camera.LookAt(over * (look with { Y = below(look.Right, look.Up) + 1f }).Local(), Vector3.Up);
+            await Seconds(12);
+            await Save("riders_off");
+            GD.Print($"{Log} at the top: people {people?.People}, with bones {people?.Skinned}");
+        }
 
         async Task Look(string name, LiftSpot at, LiftSpot stand, float eye, float mid)
         {
