@@ -240,14 +240,21 @@ public static class OpenParkLeaves
         var taken = site.Landside.Forecourts.SelectMany(c => c.Parks).Select(p => p.Area).ToList();
         var parks = site.Landside.CarParks.Where(OpenParks.Open).OrderByDescending(p => SiteGeometry.AreaOf(p.Area)).ToList();
         var near = parks.Select(p => Box(p.Area.Outer, Place.Reach)).ToList();
-        System.Threading.Tasks.Parallel.ForEach(parks.SelectMany(p => Place.Keys(site, p.Area)).Distinct(), key => held[key] = Read(site, leaves, laid, near, key));
-        // each by itself, all at once; then in order, the largest first
-        var made = new SiteParkLot?[parks.Count];
+        var keys = parks.SelectMany(p => Place.Keys(site, p.Area)).ToHashSet();
+        System.Threading.Tasks.Parallel.ForEach(keys, key => held[key] = Read(site, leaves, laid, near, key));
+        // each by itself, all at once: the grounds, then the bays between the streets as they lie on all of them; then in order, the largest first
+        var (places, made) = (new Place?[parks.Count], new SiteParkLot?[parks.Count]);
         System.Threading.Tasks.Parallel.For(0, parks.Count, i =>
         {
+            if (taken.Any(t => Same(t, parks[i].Area, SiteGeometry.Centroid(parks[i].Area.Outer)))) return;
+            places[i] = new Place(site, held, decks, parks[i].Area);
+        });
+        var streets = keys.ToDictionary(k => k, k => new Lazy<RoadTile?>(() => Evened(k)));
+        foreach (var key in keys) held[key].Blend = new(() => LeafRoadBlend.For(key, streets[key].Value, k => streets.GetValueOrDefault(k)?.Value));
+        System.Threading.Tasks.Parallel.For(0, parks.Count, i =>
+        {
+            if (places[i] is not { } ground) return;
             var middle = SiteGeometry.Centroid(parks[i].Area.Outer);
-            if (taken.Any(t => Same(t, parks[i].Area, middle))) return;
-            var ground = new Place(site, held, decks, parks[i].Area);
             var plan = (ground.Marked ? new() { Park = parks[i].Id } : OpenParks.Plan(parks[i], ground.Borders(middle), ground));
             if (plan is not { } lot) return;
             lot.Ground = ground.Even;
@@ -260,26 +267,65 @@ public static class OpenParkLeaves
             lots.Add(lot);
             laidOut.Add(parks[i].Area);
         }
+        // a leaf's streets as the game has them on the even grounds
+        RoadTile? Evened(CubeKey key)
+        {
+            if (laid(key) is not { } all) return null;
+            var roads = Beside(all, key.Anchor, site.Frame(), near);
+            var (x, _, z) = site.Frame().ToLocal(key.Anchor.ToEcef(0, 0, 0));
+            RoadTile? copy = null;
+            for (int i = 0; i < parks.Count; i++)
+                if (places[i]?.Even is { } even && Reaches(parks[i].Area, new(x, -z), LeafReach)) copy = OnEven(copy ?? roads, roads, new(key.Anchor, site.Frame(), parks[i].Area, even)) ?? copy;
+            return copy ?? roads;
+        }
         static bool Same(SiteArea t, SiteArea park, SitePoint middle) => t.Outer.SequenceEqual(park.Outer) || SiteGeometry.Contains(t, middle);
         return lots;
     }
 
+    /// <summary>What of a leaf's streets shapes the ground in some boxes (a bank ends within some metres); the records are the tile's own.</summary>
+    private static RoadTile Beside(RoadTile t, EnuFrame anchor, EnuFrame plane, List<(double X0, double X1, double Y0, double Y1)> near)
+    {
+        bool In(float[] v, int of = 3)
+        {
+            var (x0, x1, y0, y1) = (double.MaxValue, double.MinValue, double.MaxValue, double.MinValue);
+            for (int i = 0; i + 2 < v.Length; i += of)
+            {
+                var (e, _, s) = plane.ToLocal(anchor.ToEcef(v[i], v[i + 1], v[i + 2]));
+                (x0, x1, y0, y1) = (Math.Min(x0, e), Math.Max(x1, e), Math.Min(y0, -s), Math.Max(y1, -s));
+            }
+            return near.Exists(n => x1 > n.X0 && x0 < n.X1 && y1 > n.Y0 && y0 < n.Y1);
+        }
+        var segments = t.Segments.Where(s => In(s.Points)).ToList();
+        var kept = segments.ToHashSet<RoadSegment>(ReferenceEqualityComparer.Instance);
+        return new RoadTile
+        {
+            Id = t.Id, Version = t.Version, Flags = t.Flags, Profile = t.Profile, Segments = segments, Transitions = [.. t.Transitions.Where(c => kept.Contains(c.Segment))],
+            Junctions = [.. t.Junctions.Where(j => In(j.Vertices))], AreaProps = [.. t.AreaProps.Where(a => In(a.Vertices))], LinearProps = [.. t.LinearProps.Where(l => In(l.Points, 4))],
+        };
+    }
+
     /// <summary>A leaf on the airport's plane: its ground, its bays and what stands on it.</summary>
-    private sealed record Leaf(LeafSurface? Ground, List<SitePoint> Bays, List<Bar> Bars, List<(SitePoint A, SitePoint B, SitePoint C, double Low)> Walls);
+    private sealed record Leaf(LeafSurface? Ground, List<SitePoint> Bays, List<Bar> Bars, List<(SitePoint A, SitePoint B, SitePoint C, double Low)> Walls)
+    {
+        /// <summary>What its streets make of the ground beside them; null: nothing.</summary>
+        public Lazy<LeafRoadBlend.Bands?> Blend { get; set; } = new((LeafRoadBlend.Bands?)null);
+    }
 
     /// <summary>A stretch of a street, a fence, a post or a trunk.</summary>
     /// <param name="Way">Of any street or path, on the ground or up to it.</param>
-    /// <param name="UpA">A way's height at its two ends.</param>
-    private readonly record struct Bar(SitePoint A, SitePoint B, double Half, double Low, bool Street, bool Way = false, double UpA = 0, double UpB = 0);
+    private readonly record struct Bar(SitePoint A, SitePoint B, double Half, double Low, bool Street, bool Way = false);
 
     /// <param name="near">The boxes round the car parks: a house in none of them stands in nobody's way.</param>
     private static Leaf Read(AirportSite site, LeafStore leaves, Func<CubeKey, RoadTile?> laid, List<(double X0, double X1, double Y0, double Y1)> near, CubeKey key)
     {
         var (anchor, plane) = (key.Anchor, site.Frame());
         (SitePoint At, double Up) P(double x, double y, double z) { var (e, up, s) = plane.ToLocal(anchor.ToEcef(x, y, z)); return (new(e, -s), up); }
-        var content = new CubeLeafContent { Key = key, Heights = leaves.HeightsOf(key) };
-        LaneGround.Dress(content, site);
-        ForecourtLeaves.Dress(content, site);
+        var stands = leaves.Sections(key, LeafKind.Heights, LeafKind.Trees, LeafKind.Buildings);
+        // (the leaf itself may be another's)
+        var content = new CubeLeafContent { Key = key, Heights = stands?.Heights };
+        LaneGround.Dress(content, site, Asked);
+        ForecourtLeaves.Dress(content, site, Asked);
+        bool Asked(SitePoint p) => near.Exists(n => p.X > n.X0 && p.X < n.X1 && p.Y > n.Y0 && p.Y < n.Y1);
         var (bays, bars, walls) = (new List<SitePoint>(), new List<Bar>(), new List<(SitePoint, SitePoint, SitePoint, double)>());
         if (laid(key) is { } tile)
         {
@@ -300,7 +346,7 @@ public static class OpenParkLeaves
                 for (int i = 0; i + 1 < s.PointCount; i++)
                 {
                     var (a, b) = (P(s.Points[i * 3], s.Points[i * 3 + 1], s.Points[i * 3 + 2]), P(s.Points[i * 3 + 3], s.Points[i * 3 + 4], s.Points[i * 3 + 5]));
-                    bars.Add(new(a.At, b.At, s.Width / 2 + Kerb, Math.Min(a.Up, b.Up), street, (s.Flags & RoadFlags.Bridge) == 0, a.Up, b.Up));
+                    bars.Add(new(a.At, b.At, s.Width / 2 + Kerb, Math.Min(a.Up, b.Up), street, (s.Flags & RoadFlags.Bridge) == 0));
                 }
             }
             foreach (var l in tile.LinearProps)
@@ -311,7 +357,6 @@ public static class OpenParkLeaves
                 }
             foreach (var p in tile.PointProps) if (P(p.X, p.Y, p.Z) is var q) bars.Add(new(q.At, q.At, Post, q.Up, false));
         }
-        var stands = leaves.Sections(key, LeafKind.Trees, LeafKind.Buildings);
         foreach (var t in stands?.Trees ?? []) if (P(t.X, t.Y, t.Z) is var q) bars.Add(new(q.At, q.At, Trunk, q.Up, false));
         foreach (var b in stands?.Buildings?.Buildings ?? [])
         {
@@ -332,8 +377,8 @@ public static class OpenParkLeaves
     private sealed class Place : IParkingGround
     {
         public const double Reach = 40;
-        /// <summary>A street this much lower or higher has a bank to the car park, metres.</summary>
-        private const double Banked = 0.4;
+        /// <summary>Where a street takes the ground this much up or down with it lies no bay, metres.</summary>
+        private const double Banked = 0.1;
         private readonly AirportSite _site;
         private readonly IReadOnlyDictionary<CubeKey, Leaf> _held;
         private readonly List<Bar> _bars;
@@ -367,7 +412,7 @@ public static class OpenParkLeaves
             bool In(params SitePoint[] p) => p.Max(q => q.X) > x0 && p.Min(q => q.X) < x1 && p.Max(q => q.Y) > y0 && p.Min(q => q.Y) < y1;
             Marked = keys.Sum(k => held[k].Bays.Count(b => SiteGeometry.Contains(area, b))) > SiteGeometry.AreaOf(area) / Each * Enough;
             _bars = [.. keys.SelectMany(k => held[k].Bars).Where(b => In(b.A, b.B))];
-            foreach (var b in _bars) foreach (var c in Cells(b.Half + Square + (b.Way ? Bank : 0), b.A, b.B)) c.Bars.Add(b);
+            foreach (var b in _bars) foreach (var c in Cells(b.Half + Square, b.A, b.B)) c.Bars.Add(b);
             foreach (var w in keys.SelectMany(k => held[k].Walls).Where(w => In(w.A, w.B, w.C))) foreach (var c in Cells(Wall + Square, w.A, w.B, w.C)) c.Walls.Add(w);
             _decks = decks;
             _terminals = [.. site.Terminals.Select(t => t.Outline.Outer).Where(r => r.Count >= 3 && Box(r, 0) is var b && b.X1 > x0 && b.X0 < x1 && b.Y1 > y0 && b.Y0 < y1)];
@@ -415,15 +460,34 @@ public static class OpenParkLeaves
 
         // squares of the ground with nothing near them (1) or something (2): most of the asking ends there
         private readonly Dictionary<(int, int), byte> _squares = new();
-        /// <summary>Half a square's diagonal, metres, and the widest bank to a street.</summary>
-        private const double Square = 1.42, Bank = 12;
+        /// <summary>Half a square's diagonal, and how far apart the ground's points are, metres.</summary>
+        private const double Square = 1.42, Point = 1.2;
 
         public bool Occupied(double e, double n)
         {
             var at = ((int)Math.Floor(e / 2), (int)Math.Floor(n / 2));
             if (!_squares.TryGetValue(at, out byte was))
-                _squares[at] = was = Near(new(at.Item1 * 2 + 1, at.Item2 * 2 + 1), Square) ? (byte)2 : (byte)1;
-            return was == 2 && Near(new(e, n), 0);
+                _squares[at] = was = new SitePoint(at.Item1 * 2 + 1, at.Item2 * 2 + 1) is var middle && OnBank(middle) ? (byte)3 : Near(middle, Square) ? (byte)2 : (byte)1;
+            return was == 3 || was == 2 && Near(new(e, n), 0);
+        }
+
+        /// <summary>Whether a street at another height takes the ground of a square with it, as <see cref="LeafRoadBlend"/> does before anyone stands on it.</summary>
+        private bool OnBank(SitePoint middle)
+        {
+            const double reach = 1 + Point;
+            for (int i = -1; i <= 1; i++)
+                for (int j = -1; j <= 1; j++)
+                {
+                    var p = new SitePoint(middle.X + i * reach, middle.Y + j * reach);
+                    var key = KeyAt(_site, p);
+                    double up = Ground(p.X, p.Y);
+                    if (double.IsNaN(up) || !_held.TryGetValue(key, out var leaf) || leaf.Blend.Value is not { } bands) continue;
+                    var (x, y, z) = key.Anchor.ToLocal(_site.Frame().ToEcef(p.X, up, -p.Y));
+                    float[] at = [(float)x, (float)y, (float)z];
+                    LeafRoadBlend.Apply(at, bands, 0);
+                    if (Math.Abs(at[1] - y) > Banked) return true;
+                }
+            return false;
         }
 
         /// <summary>Whether something stands within so much of a place; with <paramref name="round"/> 0, in its way.</summary>
@@ -436,10 +500,7 @@ public static class OpenParkLeaves
                 foreach (var b in c.Bars)
                 {
                     if (round == 0 && !b.Way && b.Low >= up + Head) continue;
-                    // the ground goes down or up to a street at another height: no bay on its bank
-                    var (at, t) = SiteGeometry.Project(p, b.A, b.B);
-                    double other = b.Way ? Math.Abs(up - b.UpA - (b.UpB - b.UpA) * t) + round / 2 : 0, half = b.Half + round + (other > Banked ? Math.Min(Bank, other * 1.5) : 0);
-                    if (at.DistanceTo(p) < half) return true;
+                    if (SiteGeometry.Project(p, b.A, b.B).At.DistanceTo(p) < b.Half + round) return true;
                 }
                 foreach (var w in c.Walls) if ((round > 0 || w.Low < up + Head) && Touches(w.A, w.B, w.C, p, Wall + round)) return true;
             }

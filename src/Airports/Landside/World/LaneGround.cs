@@ -53,17 +53,21 @@ public static class LaneGround
         foreach (var site in Sites()) Dress(leaf, site);
     }
 
-    public static void Dress(CubeLeafContent leaf, AirportSite site)
+    /// <param name="where">The part of the ground that is asked for; null: all.</param>
+    public static void Dress(CubeLeafContent leaf, AirportSite site, Func<SitePoint, bool>? where = null)
     {
         if (site.Landside.Lanes.Count == 0 || leaf.Heights is not { } ground || Near(leaf.Key, site) is not { Count: > 0 } lanes) return;
         var (anchor, plane) = (leaf.Key.Anchor, site.Frame());
         var v = CubeGeometry.Vertices(ground.Key, ground.Bits, ground.Heights);
+        var caps = new LaneCaps(lanes);
         float[]? heights = null;
         for (int k = 0; k < ground.Side * ground.Side; k++)
         {
             if (float.IsNaN(ground.Heights[k])) continue;
             var (x, y, z) = plane.ToLocal(anchor.ToEcef(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]));
-            double to = StreetGrades.Most(lanes, new(x, -z), y);
+            var p = new SitePoint(x, -z);
+            if (where?.Invoke(p) == false) continue;
+            double to = caps.Most(p, y);
             if (to < y) (heights ??= [.. ground.Heights])[k] += (float)(to - y);
         }
         if (heights != null) leaf.Heights = new CubeTile { Key = ground.Key, Bits = ground.Bits, Heights = heights, Quantum = ground.Quantum, Roads = ground.Roads, Buildings = ground.Buildings };

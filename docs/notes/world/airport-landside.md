@@ -187,6 +187,10 @@ reach, its own again 4 m past the edge. The road build lays one flat `ParkingPad
 2.7 m high between two (Zurich's P1). In such a car park those pads go (the ground has their colour) and the bays, lines, posts and trees come along; the streets keep their height. What goes on
 outside the car park as a bank stays, so does the ground of a deck, a terminal or a street on its way up or down. One the road build marked gets the ground without rows.
 - **A street's points are put back in place, never the street**: a lane transition knows its `RoadSegment` by the object, and copying a leaf with others in the list throws.
+- **No bay where a street moves the ground** (`Place.OnBank`): the rows are laid on the even ground, but `LeafRoadBlend` clamps it beside every street before anyone stands on it. `Find` asks that
+  blend itself, on the streets as the game has them on the even ground (`Evened`): asked with the road build's pads still there it threw out more than half of the bays.
+- **`Find` looks only near the car parks**, 40 m round them, for the ground and for the streets: a terminal's leaf dressed whole, or whole leaves blended, took seconds. It runs on a worker thread
+  as the server reads the region, and prints how long it took.
 - **`LaneGround.Laid` keeps each leaf it read**: every terminal's street asks for the eight leaves round one, some hundred decodes a leaf.
 
 Found (Dec 2026): Geneva one (a deck of 19,400 m2, 80 posts, 337 columns), Zurich one mapped roof by the car parks (65 posts, no deck), London, Ontario one canopy of 4 posts. No car park house, hotel or
