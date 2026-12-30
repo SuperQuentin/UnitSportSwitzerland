@@ -67,7 +67,7 @@ public sealed class CrowdPlan
     public required CrowdPerson[] People { get; init; }
     public required CrowdProp[] Props { get; init; }
     /// <summary>Who goes out of a gate's door to an aircraft, or comes in, in this part or so near it that they are on their way then (#3049).</summary>
-    public BridgeWalker[] Walkers { get; init; } = [];
+    public required BridgeWalker[] Walkers { get; init; }
     /// <summary>Who came for a bag from a belt in this part, and of them who found no way or no place there and left without it (#3196).</summary>
     public int Claims { get; init; }
     public int WithoutBag { get; init; }
