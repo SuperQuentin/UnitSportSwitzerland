@@ -156,7 +156,8 @@
   - `tools/liftruncheck.sh` (net tier): C closes the lift from the cabin while W rides it, W still arrives, L joins late. `tools/liftrunshots.sh ["Gondola;Cable car"]`: pictures of gates, boards and panel at the fun course's chairlift or at lifts of the Ski area, in one run.
 - **People (#3383, R8)**: who waits, rides and works there. Nothing is sent: every peer works it out from the lift's own clock.
   - `LiftPeopleCrowd` (engine-free, `LiftPeopleCrowdTests`) decides who sits on which chair, and from that who waits at a moment: the
-    queue is the people of the chairs still to come. How many follows the hour and the slope's popularity.
+    queue is the people of the chairs still to come. How many follows the busiest hour of the chair's ride, not the hour it left: a slow
+    lift's 8 minutes are 8 game hours, and it is to be full all along at 10:00 as at 15:00. So slow lifts queue before dawn and arrive after dark.
   - A lift that was stopped must not change who left before the stop: `LiftCourse.History` keeps its runs of the last 30 minutes,
     24 at most, and a joiner gets them all. Before the oldest kept run full speed is assumed; past the bound the hour of somebody
     already aboard is a little off (tested), the same on every peer.

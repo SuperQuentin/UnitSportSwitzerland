@@ -98,7 +98,7 @@ public sealed class LiftPeopleCrowd
             _lead = _at.Gated ? _go + _interval - StepUp : _go;
             Ride = p.TimeAt(_at.Unload) - _first;
         }
-        else _first = p.TimeAt(_plan.Loading.Count > 0 ? _plan.Loading[0].Q : 0);
+        else (_first, Ride) = (p.TimeAt(_plan.Loading.Count > 0 ? _plan.Loading[0].Q : 0), p.RideTime);
         Seats = Math.Clamp(line.Seats, 1, line.Cabin ? 200 : 8);
         Riders = Most(line.Kind, Seats);
         if (_plan.Queue is not { } queue) return;
@@ -138,6 +138,20 @@ public sealed class LiftPeopleCrowd
         });
 
         static double Ramp(double x, double over) => Math.Clamp(x / over, 0, 1);
+    }
+
+    /// <summary>
+    /// How busy it is for who leaves at <paramref name="hour"/> on a ride of <paramref name="rides"/> hours: as at the busiest hour of the ride. A
+    /// game day is 24 minutes and a slow lift takes 8 of them, a third of the day: going by the hour they left, its upper half was
+    /// empty until the afternoon. So it is full all along while it is busy at the bottom or was at the top, and a ride is one number, never two.
+    /// </summary>
+    public static float Busy(RopewayKind kind, double hour, double rides)
+    {
+        var (from, to) = LiftTimes.Hours(kind);
+        // it rises to the middle of the day and falls from there
+        double noon = (from + to - 0.25) / 2, until = noon - hour;
+        until -= Math.Floor(until / 24) * 24;
+        return until <= rides ? Busy(kind, noon) : Math.Max(Busy(kind, hour), Busy(kind, (hour + rides) % 24));
     }
 
     /// <summary>When trip <paramref name="trip"/> leaves the loading place, in the lift's time, and which carrier it is.</summary>
@@ -196,7 +210,7 @@ public sealed class LiftPeopleCrowd
 
     private int Draw(long trip, in LiftHours hours)
     {
-        float busy = Busy(_line.Kind, hours.At(Leaves(trip)));
+        float busy = Busy(_line.Kind, hours.At(Leaves(trip)), Ride * hours.PerSecond);   // (its usual ride, however long a stop makes it)
         int n = 0;
         for (int i = 0; i < Riders; i++)
             if (Mix(trip, i) % 10000 < busy * 10000) n++;

@@ -212,10 +212,69 @@ public class LiftPeopleCrowdTests
         Assert.True(course.History().Count() >= 6);
     }
 
-    [Fact]
-    public void Whatever_is_done_to_the_lift_no_rider_changes_and_who_joins_late_sees_them()
+    /// <summary>A real lift's line, straight between its ends.</summary>
+    private static RopewayLine Real(RopewayInfo info)
     {
-        var line = Line();
+        var line = new RopewayLine(info.Type == "chair_lift" ? RopewayKind.Chair : RopewayKind.TBar, [info.E0, info.E1], [info.N0, info.N1], [info.Ground0 ?? 1000, info.Ground1 ?? 1300]);
+        line.Apply(info);
+        return line;
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(12)]
+    [InlineData(15)]
+    public void The_slowest_lift_is_as_full_along_its_whole_length_as_a_fast_one(double hour)
+    {
+        var real = KnownLifts.All.Where(l => l.Type is "chair_lift" or "t-bar" or "platter").Select(Real).Select(l => (Line: l, Crowd: new LiftPeopleCrowd(l))).OrderBy(l => l.Crowd.Ride).ToList();
+        var slow = real[^1];
+        // a fast one: the quickest there is of some length
+        var fast = real.Where(l => l.Line.Length > 800).MinBy(l => l.Crowd.Ride);
+        Assert.True(slow.Crowd.Ride > 3 * fast.Crowd.Ride, $"{slow.Crowd.Ride:F0} s and {fast.Crowd.Ride:F0} s");
+        double[] a = Shares(slow.Line, slow.Crowd), b = Shares(fast.Line, fast.Crowd);
+        for (int k = 0; k < 4; k++)
+        {
+            Assert.InRange(a[k], 0.5, 1);
+            Assert.True(Math.Abs(a[k] - b[k]) < 0.22, $"quarter {k}: {a[k]:F2} of {slow.Line.Name} ({slow.Crowd.Ride:F0} s), {b[k]:F2} of {fast.Line.Name} ({fast.Crowd.Ride:F0} s)");
+        }
+
+        // of the places the crowd may have, the share it has on each quarter of the ride
+        double[] Shares(RopewayLine line, LiftPeopleCrowd crowd)
+        {
+            var had = new double[4];
+            var might = new double[4];
+            for (int day = 0; day < 20; day++)
+            {
+                var hours = new LiftHours(Normal, 100_000 + day * 1440, hour, PerSecond);
+                for (long trip = crowd.Trip(hours.Lift); hours.Lift - crowd.Leaves(trip) < crowd.Ride; trip--)
+                {
+                    int k = Math.Min((int)((hours.Lift - crowd.Leaves(trip)) / crowd.Ride * 4), 3);
+                    had[k] += crowd.RidersOf(trip, hours);
+                    might[k] += crowd.Seats == 1 ? 0.5 : crowd.Riders;
+                }
+            }
+            return had.Zip(might, (h, m) => h / m).ToArray();
+        }
+    }
+
+    [Fact]
+    public void A_short_ride_goes_by_the_hour_it_left()
+    {
+        for (double hour = 0; hour < 24; hour += 0.1)
+        {
+            Assert.Equal(LiftPeopleCrowd.Busy(RopewayKind.Chair, hour), LiftPeopleCrowd.Busy(RopewayKind.Chair, hour, 0), 3);
+            // and never fewer than at any hour of a longer one
+            for (double x = 0; x <= 8; x += 0.5)
+                Assert.True(LiftPeopleCrowd.Busy(RopewayKind.Chair, hour, 8) >= LiftPeopleCrowd.Busy(RopewayKind.Chair, (hour + x) % 24) - 0.001f, $"{hour:F1} + {x}");
+        }
+    }
+
+    [Theory]
+    [InlineData("chair_lift", 4, true)]
+    [InlineData("t-bar", 2, false)]
+    public void Whatever_is_done_to_the_lift_no_rider_changes_and_who_joins_late_sees_them(string type, int seats, bool detachable)
+    {
+        var line = Line(type, seats, detachable);
         var crowd = new LiftPeopleCrowd(line);
         var orders = Played().ToList();
         LiftCourse course = Normal;
@@ -237,10 +296,10 @@ public class LiftPeopleCrowdTests
             var joined = Noon(sim, told ?? Normal);
             for (long trip = crowd.Trip(hours.Lift - ride); trip <= crowd.Trip(hours.Lift); trip++)
             {
-                uint seats = crowd.SeatsOf(trip, hours);
-                if (aboard.TryGetValue(trip, out uint had)) Assert.True(had == seats, $"trip {trip} had {had:b}, has {seats:b} at {sim}");
-                aboard[trip] = seats;
-                Assert.Equal(seats, crowd.SeatsOf(trip, joined));
+                uint sit = crowd.SeatsOf(trip, hours);
+                if (aboard.TryGetValue(trip, out uint had)) Assert.True(had == sit, $"trip {trip} had {had:b}, has {sit:b} at {sim}");
+                aboard[trip] = sit;
+                Assert.Equal(sit, crowd.SeatsOf(trip, joined));
             }
         }
         Assert.Contains(aboard.Values, s => s != 0);
