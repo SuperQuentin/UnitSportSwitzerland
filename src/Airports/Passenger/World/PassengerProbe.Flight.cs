@@ -388,15 +388,16 @@ public partial class PassengerProbe
         bool sits = Me!.Sitting;
         var eye = cabin.GlobalTransform.AffineInverse() * (Me.GlobalPosition + Vector3.Up * (sits ? 1.05f : 1.6f));
         float side = eye.X < 0 ? -1 : 1;
-        eye.Z -= 0.3f;
+        // (on foot one has walked up to the front wall: what looks ahead of the eye there looks through it, so these look aft from the eye)
+        if (sits) eye.Z -= 0.3f;
         var camera = new Camera3D { Near = 0.02f, Far = 60_000 };
         cabin.AddChild(camera);
         camera.MakeCurrent();
         foreach (var (what, from, at, fov) in new[]
         {
-            ("inside", eye, eye + (sits ? new Vector3(side, -0.12f, -0.75f) : new Vector3(0, -0.12f, -1)), 70f),
+            ("inside", eye, eye + (sits ? new Vector3(side, -0.12f, -0.75f) : new Vector3(0.25f * -side, -0.12f, 1)), 70f),
             ("aisle", new Vector3(0, eye.Y + 0.3f, eye.Z + 1.5f), new Vector3(0, eye.Y - 0.15f, eye.Z - 6), 75f),
-            ("aisle_aft", new Vector3(0, eye.Y + 0.3f, eye.Z - 1.5f), new Vector3(0, eye.Y - 0.15f, eye.Z + 6), 75f),
+            ("aisle_aft", new Vector3(0, eye.Y + 0.3f, eye.Z - (sits ? 1.5f : 0)), new Vector3(0, eye.Y - 0.15f, eye.Z + 6), 75f),
             ("outside", new Vector3(-34, 9, -30), new Vector3(0, 2, 0), 45f),
         })
         {

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using UnitSport.Avatar;
 using UnitSport.Core;
+using UnitSport.Player;
 using UnitSport.Styles;
 using UnitSport.Terrain;
 
@@ -22,9 +24,6 @@ namespace UnitSport.World.Ropeways;
 public partial class RopewayLayer : Node3D, IOriginShiftAware
 {
     private const float DrawRange = 3000f, NearRange = 1200f;
-    /// <summary>A T-bar's bar sits this high above the snow while it pulls (it is at the rider's hip).</summary>
-    private const float BarFloor = 0f;
-
     private readonly RopewayService _service;
     private readonly IWorldGround _ground;
     private readonly ShaderMaterial _material;
@@ -39,10 +38,13 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
     {
         public required RopewayLine Line;
         public required MultiMeshInstance3D Main;
-        public MultiMeshInstance3D? Bar;
+        public MultiMeshInstance3D? Bar, Box;
         /// <summary>The carrier's scale: a chair as wide as its seats, a cable car's big cabin.</summary>
         public Vector3 Scale = Vector3.One;
         public bool Near;
+        // a drag lift's pieces: the height its rider stands at (NaN: nobody), how far each stem leans, how far it is let down
+        public float[] Rider = [], Lean = [], Out = [];
+        public double Posed;
     }
 
     public RopewayLayer(RopewayService service, IWorldGround ground)
@@ -119,6 +121,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
     {
         d.Main.QueueFree();
         d.Bar?.QueueFree();
+        d.Box?.QueueFree();
     }
 
     /// <summary>The cabin floor is 3.22 m below its grip: 1.4 high puts it at the cable car hang of 4.5 m.</summary>
@@ -127,9 +130,9 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
     private Drawn Make(RopewayLine line)
     {
         int count = RopewayMotion.Count(line);
-        MultiMeshInstance3D Instance(RopewayMeshBuilder.Part part)
+        MultiMeshInstance3D Instance(ArrayMesh mesh)
         {
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = RopewayMeshBuilder.Mesh(part), InstanceCount = count };
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = count };
             // the carriers move every frame: a box round the whole line, or the renderer culls by the stale one
             mm.CustomAabb = Bounds(line);
             var node = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = _material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -138,19 +141,22 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         }
         var main = Instance(line.Kind switch
         {
-            RopewayKind.Chair => RopewayMeshBuilder.Part.Chair,
-            RopewayKind.Gondola or RopewayKind.CableCar => RopewayMeshBuilder.Part.Cabin,
-            RopewayKind.TBar => RopewayMeshBuilder.Part.Rod,
-            _ => RopewayMeshBuilder.Part.Handle,
+            RopewayKind.Chair => ChairMeshBuilder.Mesh(line.Seats),
+            RopewayKind.Gondola or RopewayKind.CableCar => RopewayMeshBuilder.Mesh(RopewayMeshBuilder.Part.Cabin),
+            _ => DragLiftMeshes.Rope(),
         });
-        var bar = line.Kind == RopewayKind.TBar ? Instance(RopewayMeshBuilder.Part.Bar) : null;
+        bool drag = LiftBoarding.IsDrag(line);
+        var bar = drag ? Instance(DragLiftMeshes.Piece(line.Kind, LiftBoarding.Places(line))) : null;
         var scale = line.Kind switch
         {
-            RopewayKind.Chair => new Vector3(Mathf.Clamp(line.Seats, 1, 8) / 4f, 1, 1),
             RopewayKind.CableCar => line.Small ? SmallCableCarScale : CableCarScale,
             _ => Vector3.One,
         };
-        return new Drawn { Line = line, Main = main, Bar = bar, Scale = scale };
+        return new Drawn
+        {
+            Line = line, Main = main, Bar = bar, Box = line.Kind == RopewayKind.TBar ? Instance(DragLiftMeshes.Box()) : null, Scale = scale,
+            Rider = drag ? new float[count] : [], Lean = drag ? new float[count] : [], Out = drag ? new float[count] : [],
+        };
     }
 
     public void OnOriginShifted(OriginShift shift)
@@ -161,6 +167,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
             var box = Bounds(d.Line);
             d.Main.Multimesh.CustomAabb = box;
             if (d.Bar != null) d.Bar.Multimesh.CustomAabb = box;
+            if (d.Box != null) d.Box.Multimesh.CustomAabb = box;
             d.Near = true;   // posed this frame, whatever its range
         }
     }
@@ -177,6 +184,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
     private void Pose(Drawn d, WorldOrigin origin, double time)
     {
         var line = d.Line;
+        if (d.Bar != null) { PoseDrag(d, d.Bar.Multimesh, origin, time); return; }
         var main = d.Main.Multimesh;
         int count = main.InstanceCount;
         var cabins = line.Cabin && d.Near ? LiftCabins.Instance : null;
@@ -191,15 +199,62 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
             }
             var at = origin.ToWorld(e, n, alt);
             var basis = new Basis(Vector3.Up, Mathf.Atan2(-de, dn)).Scaled(d.Scale);
-            if (d.Bar is { } barNode)
+            main.SetInstanceTransform(i, new Transform3D(basis, at));
+        }
+    }
+
+    /// <summary>
+    /// A drag lift's pieces: let down to the thighs' height where one is taken, with a rider leaning forward into its hand as the rope pulls from
+    /// ahead (<see cref="HumanMeshBuilder.DragStem"/>); wound in under the cable everywhere else.
+    /// </summary>
+    private void PoseDrag(Drawn d, MultiMesh pieces, WorldOrigin origin, double time)
+    {
+        var line = d.Line;
+        var at = LiftLoading.Of(line);
+        float dt = (float)Math.Clamp(time - d.Posed, 0, 1), tied = DragLiftMeshes.RopeAt(line.Kind);
+        d.Posed = time;
+        Array.Fill(d.Rider, float.NaN);
+        foreach (var rider in FootPlayer.InTree)
+            if (rider.LiftLine == line.Id && rider.LiftCarrier >= 0 && rider.LiftCarrier < d.Rider.Length) d.Rider[rider.LiftCarrier] = rider.GlobalPosition.Y;
+        for (int i = 0; i < d.Rider.Length; i++)
+        {
+            var (e, n, alt, de, dn, up) = RopewayMotion.Place(line, i, time);
+            var cable = origin.ToWorld(e, n, alt);
+            bool taken = up && !float.IsNaN(d.Rider[i]);
+            d.Lean[i] = taken ? LiftBoarding.Lean(line, at, i, time) : Mathf.MoveToward(d.Lean[i], 0, dt * 2);
+            float s = up ? RopewayMotion.Loop(line, i, time) : 0;
+            d.Out[i] = taken ? 1 : Mathf.MoveToward(d.Out[i], up && s < at.Load + 2 ? 1 : 0, dt * 1.5f);
+            var foot = cable;
+            if (taken)
             {
-                // a T-bar: the rod reaches down to the rider's hip on the way up, wound in on the way down
-                float ground = _ground.TryGetHeight(at, out float h) ? h : at.Y - 6f;
-                float reach = up ? Mathf.Max(0.5f, at.Y - (ground + BarFloor) - 0.75f) : 0.8f;
-                main.SetInstanceTransform(i, new Transform3D(basis.Scaled(new Vector3(1, reach, 1)), at));
-                barNode.Multimesh.SetInstanceTransform(i, new Transform3D(basis, at - new Vector3(0, reach + 0.75f, 0)));
+                var (e1, n1, _, _, _) = line.At(s - LiftBoarding.Behind(line, at, i, time));
+                foot = origin.ToWorld(e1, n1, alt);
+                foot.Y = d.Rider[i] + HumanMeshBuilder.DragBarHeight;
             }
-            else main.SetInstanceTransform(i, new Transform3D(basis, at));
+            else if (line.Kind == RopewayKind.RopeTow) foot.Y = cable.Y - tied;   // the handle stands on the rope
+            else
+            {
+                float wound = cable.Y - DragLiftMeshes.BoxLow - 0.05f - tied;
+                float down = _ground.TryGetHeight(cable, out float h) ? h + HumanMeshBuilder.DragBarHeight : wound;
+                foot.Y = Mathf.Lerp(wound, Mathf.Min(down, wound), d.Out[i]);
+            }
+            var stem = new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(-de, dn)) * new Basis(Vector3.Right, -HumanMeshBuilder.DragStemLean * d.Lean[i]), foot);
+            pieces.SetInstanceTransform(i, stem);
+            var knot = stem * new Vector3(0, tied, 0);
+            if (d.Lean[i] > 0 && up)
+            {
+                // the rope goes on in the stem's line to the cable ahead
+                float lead = Mathf.Clamp((cable.Y - knot.Y) * Mathf.Tan(HumanMeshBuilder.DragStemLean) + 0.5f, 0.3f, 3f) * d.Lean[i];
+                var (e2, n2, alt2, _, _) = line.At(s + lead);
+                cable = origin.ToWorld(e2, n2, alt2);
+            }
+            if (d.Box is { } boxes)
+            {
+                var hung = new Transform3D(stem.Basis, cable);
+                boxes.Multimesh.SetInstanceTransform(i, hung);
+                cable = hung * new Vector3(0, -DragLiftMeshes.BoxLow, 0);
+            }
+            d.Main.Multimesh.SetInstanceTransform(i, DragLiftMeshes.RopeFrame(cable, knot));
         }
     }
 }

@@ -6,7 +6,7 @@ namespace UnitSport.Terrain.Fixture;
 /// The ski area (#3435, <c>docs/notes/world/ski-lifts.md</c>): one of every type of lift, side by side on one snow slope, so that each
 /// can be seen, ridden and checked without the real map. Metres from the start (the spawn, in the valley), X east, Y north;
 /// every lift runs due north. West, a gentle nursery slope with the two shortest; from <see cref="FirstX"/> on, the others, one every
-/// <see cref="Apart"/> m, in the order of <see cref="Main"/>. The last three start in a closed hall.
+/// <see cref="Apart"/> m, in the order of <see cref="Main"/>. Five start in a closed hall; the last one has a walled building over both ends that stays closed.
 /// A new type gets a row here (<c>FixtureLiftsTests</c> fails until it has one).
 /// </summary>
 public static class FixtureLifts
@@ -29,11 +29,16 @@ public static class FixtureLifts
         public bool Bubble { get; init; }
         public bool Island { get; init; }
         public int? Only { get; init; }
+        /// <summary>A walled building over both ends that stays closed: no hall of it is known.</summary>
+        public bool Walled { get; init; }
         /// <summary>A station half way.</summary>
         public bool Middle { get; init; }
         /// <summary>Its hall is cut out of a building that goes on so far behind it, m, with a passage through that to the door.</summary>
         public float Passage { get; init; }
     }
+
+    /// <summary>How wide a <see cref="Kind.Walled"/> lift's buildings are, m.</summary>
+    public const float WalledWidth = 28;
 
     /// <summary>On the nursery slope, from the west.</summary>
     public static readonly Kind[] Nursery =
@@ -62,6 +67,7 @@ public static class FixtureLifts
         new("Small cable car from a hall", RoadClass.Cableway, "cable_car", 12, 22, 103, (17, 20)),
         new("Chairlift from a hall", RoadClass.Chairlift, "chair_lift", 4, 10, 75, (24, 24)) { Detachable = true },
         new("Gondola from a large building", RoadClass.Cableway, "gondola", 8, 14, 90, (22, 26)) { Detachable = true, Passage = 9 },
+        new("Chairlift between closed buildings", RoadClass.Chairlift, "chair_lift", 4, 10, 75) { Detachable = true, Walled = true },
     ];
 
     /// <summary>Where a lift of <see cref="Main"/> or <see cref="Nursery"/> runs, metres east of the start.</summary>
@@ -122,11 +128,14 @@ public static class FixtureLifts
             foreach (var (x0, x1) in new[] { (left - 6, way - beside), (way + beside, right + 6) })
                 c.Blocks.Add(new FixtureCourse.Block((x0 + x1) / 2, behind - kind.Passage / 2, (float)(x1 - x0), kind.Passage - 0.1f, 9, Kind: BuildingKind.Commercial, Floors: 3));
         }
+        if (kind.Walled)
+            foreach (double y in new[] { FootY - 6, top + 6 })
+                c.Blocks.Add(new FixtureCourse.Block(x, y, WalledWidth, 30, 9, Kind: BuildingKind.Commercial, Floors: 2));
         c.Lift(kind.Class, cable, new RopewayInfo(x, FootY, x, top, kind.Type, 0, kind.Seats, kind.Detachable, kind.Name)
         {
             Bubble = kind.Bubble ? true : null, Island = kind.Island ? true : null, Only = kind.Only, Pylons = [.. pylons],
             Stations = kind.Middle ? [(float)((top - FootY) / 2)] : null,
-            Ground0 = (float)Ground(x, FootY), Ground1 = (float)Ground(x, top), Closed0 = kind.Hall != null ? true : null,
+            Ground0 = (float)Ground(x, FootY), Ground1 = (float)Ground(x, top), Closed0 = kind.Hall != null || kind.Walled ? true : null, Closed1 = kind.Walled ? true : null,
             // in the frame of the way-up cable, half the track distance right of the line: its middle a little to the queue's side
             Hall0 = kind.Hall is { } h ? [-3 - h.Width / 2, 9 - h.Depth, h.Width / 2 - 3, 9] : null,
             Doors0 = kind.Passage > 0 ? [(float)World.Ropeways.LiftWall.Behind, PassageAt, kind.Passage] : null,

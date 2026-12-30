@@ -66,6 +66,11 @@ public partial class TerraceProbe : Node
         // no carriageway known (no roads loaded): the odds and the ground decide
         Check(VenueTerraces.Carriageway(null, Vector3.Zero) == float.MaxValue, "no roads: nothing to keep off");
 
+        // a lamp in front of the café: its awning in two round it, none over it (#3372)
+        var lamp = VenueTerraces.Plan(Door, Venue(VenueType.Cafe), p => 6f - p.Z, _ => 0f, [new StreetPost(PostKind.Lamp, 0.4f, 1.2f, 0.12f)]);
+        var cloths = lamp.Where(i => i.Kind == TerraceKind.Awning).ToList();
+        Check(cloths.Count == 2 && cloths.All(i => Math.Abs(0.4f - i.At.X) > i.Span / 2 + 0.2f), $"a lamp before an awning: two round it ({cloths.Count})");
+
         foreach (var kind in Enum.GetValues<TerraceKind>())
             Check(TerraceProps.Mesh(kind, 1).Mesh.GetSurfaceCount() > 0, $"the {kind} builds");
 
