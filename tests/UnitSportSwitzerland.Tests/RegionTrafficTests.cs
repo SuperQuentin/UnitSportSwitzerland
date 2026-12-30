@@ -241,6 +241,28 @@ public class BoxRuleTests(SignalTestRegionFixture region) : IClassFixture<Signal
         Assert.True(BoxRule.Fits([(15f, 2)], openBeyond: true));
     }
 
+    // (#2717) an exit of 2 + 2 m and then the next junction's core: Traffic.RoomPast walks on through the core as a span with no room
+    // and its cars, up to a stop line or the reach. Stopped at the core, the 4 m held a car at its line through every green (Lausanne)
+    [Fact]
+    public void A_short_exit_into_the_next_core_is_measured_through_it()
+    {
+        // the road past the second core empty: it goes
+        Assert.True(BoxRule.Fits([(2f, 0), (2f, 0), (0f, 0), (40f, 0)], openBeyond: false));
+        // what the walk saw before: 4 m and the core, nothing further: it waited
+        Assert.False(BoxRule.Fits([(2f, 0), (2f, 0)], openBeyond: false));
+    }
+
+    [Fact]
+    public void A_queue_past_the_next_core_still_holds_the_car_back()
+    {
+        // a queue standing beyond the second core up to the next line: no room anywhere, it waits at its line, not inside the junction
+        Assert.False(BoxRule.Fits([(2f, 0), (2f, 0), (0f, 0), (30f, 4)], openBeyond: false));
+        // a car standing in the second core takes the 4 m before it, and the 7.5 m beyond with one car leaves no room either
+        Assert.False(BoxRule.Fits([(2f, 0), (2f, 0), (0f, 1), (7.5f, 1)], openBeyond: false));
+        // the queue moved up: room for one past it, it goes
+        Assert.True(BoxRule.Fits([(2f, 0), (2f, 0), (0f, 0), (40f, 4)], openBeyond: false));
+    }
+
     [Fact]
     public void AllowBlock_on_an_approach_and_on_an_arm_survives_the_tile_format()
     {
