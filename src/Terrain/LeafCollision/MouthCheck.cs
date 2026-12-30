@@ -37,7 +37,7 @@ public static class MouthCheck
         }
         var rows = new ConcurrentBag<Row>();
         int leaves = 0, mouths = 0, rails = 0, failed = 0, worst = 0;
-        long ticks = 0;
+        long ticks = 0, findTicks = 0;
         Parallel.ForEach(Partitioner.Create(keys, EnumerablePartitionerOptions.NoBuffering),
             new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(System.Environment.ProcessorCount / 4, 1, 4) }, key =>
         {
@@ -47,7 +47,10 @@ public static class MouthCheck
                 Interlocked.Increment(ref leaves);
                 var stand = LeafCollision.Prepare(content, k => store.Get(k)?.Roads, drawn: false, neighbours: k => store.Get(k)).Stand;
                 var samples = new List<MouthWorks.Sample>();
+                long f0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                RoadMeshBuilder.ComputeTunnelPortals(stand.Roads!, stand.Grid);
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                Interlocked.Add(ref findTicks, t0 - f0);
                 var works = MouthWorks.Plan(stand.Roads!, stand.Grid, samples);
                 Interlocked.Add(ref ticks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
                 if (works == null) return;
@@ -62,7 +65,13 @@ public static class MouthCheck
                     // each sample to its nearest mouth
                     var own = samples.Where(s => works.Faces.MinBy(f => f.Portal.Mouth.DistanceSquaredTo(s.At)).Portal.Mouth == portal.Mouth).ToList();
                     int run = 0, longest = 0;
-                    foreach (var s in own) { run = s.Open && !Guarded(s) ? run + 1 : 0; longest = Math.Max(longest, run); }
+                    Vector3 last = default;
+                    foreach (var s in own)
+                    {
+                        run = !s.Open || Guarded(s) ? 0 : s.At.DistanceTo(last) < 1.6f ? run + 1 : 1;   // another edge starts anew
+                        last = s.At;
+                        longest = Math.Max(longest, run);
+                    }
                     lock (rows) worst = Math.Max(worst, longest);
                     var g = GlobalPos.OfTile(stand.Id, portal.Mouth.X, portal.Mouth.Y, portal.Mouth.Z).Geodetic;
                     var open = own.Where(s => s.Open).ToList();
@@ -78,7 +87,7 @@ public static class MouthCheck
             }
         });
         string Text(Row r) => string.Create(inv, $"[mouthcheck]   {r.Place}: {r.Drops} m drop, {r.Left} m left open, {r.Cut} m cut into the road, {r.Deepest:F1} m deep, {r.Class}");
-        GD.Print(string.Create(inv, $"[mouthcheck] {leaves} leaves with tunnels of {keys.Count} from {dir}, {failed} failed, {clock.Elapsed.TotalSeconds:F0} s; planning {ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, leaves):F1} ms a leaf"));
+        GD.Print(string.Create(inv, $"[mouthcheck] {leaves} leaves with tunnels of {keys.Count} from {dir}, {failed} failed, {clock.Elapsed.TotalSeconds:F0} s; planning {ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, leaves):F1} ms a leaf, {findTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, leaves):F1} of it finding the mouths"));
         GD.Print(string.Create(inv, $"[mouthcheck] {mouths} mouths, {rows.Count(r => r.Drops > 0)} with an edge dropping into the trench: {rows.Sum(r => r.Drops)} m open before, {rows.Sum(r => r.Left)} m after, {rails} railings; {rows.Count(r => r.Cut > 0)} mouths cut into a road's surface along {rows.Sum(r => r.Cut)} m"));
         GD.Print("[mouthcheck] the longest guarded:");
         foreach (var r in rows.OrderByDescending(r => r.Drops - r.Left).ThenBy(r => r.Place).Take(20)) GD.Print(Text(r));
