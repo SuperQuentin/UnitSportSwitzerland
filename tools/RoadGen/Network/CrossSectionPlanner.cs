@@ -304,7 +304,10 @@ public static class CrossSectionPlanner
             crowded = true;
         }
         float width;
-        if (RoadCrossSection.IsHighSpeed(s.Class))
+        if (s.Class == RoadClass.Ramp && !oneWayCarriageway && (a.OneWay != 0 || row?.OneWay is "1" or "-1")
+            && Plane.Rules(id).Ramps is { } ramps)
+            width = ramps.Width(Math.Max(1, oneWayLanes));   // #3509: the profile's ramp by its lanes; the lanes stay where they were, the rest is shoulder
+        else if (RoadCrossSection.IsHighSpeed(s.Class))
             width = oneWayCarriageway
                 ? RoadCrossSection.OneWayWidth(s.Class, Math.Max(1, oneWayLanes))
                 : RoadCrossSection.TwoWayWidth(s.Class, Math.Max(1, Math.Max(fwd, bwd)));

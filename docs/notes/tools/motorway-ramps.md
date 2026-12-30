@@ -194,11 +194,21 @@ traffic reading the paint.
   - the narrower piece is left alone;
   - the paved margins (left of the lanes, right of them) ease to the narrower piece's own, the left over the lane block's
     ease and the right over the taper, so the edge meets it edge for edge (#3505). A closing lane narrows into the
-    shoulder there. Every ramp is 8.5 m wide whatever its lanes (#3509), so a 1-lane piece's right margin is 4.25 m
+    shoulder there. A ramp was 8.5 m wide whatever its lanes before #3509, so a 1-lane piece's right margin was 4.25 m
     against a 2-lane piece's 0.5 m. Before #3505 the edge stepped a whole lane at 5 London ramp nodes (the 401 at
     42.93543,-81.18321 among them). Where the narrower piece is narrower by its lanes (TLM motorways), the margins are
     equal and nothing changes.
   At Perly: the A1 branch's bridge 2 -> 1, a ramp 1 -> 2 -> 1.
+- **Ramp widths by profile (#3509).** A one-way ramp takes its rules profile's paved width by its lanes
+  (`RulesProfile.Ramps`, `RampWidths`, set in `CrossSectionPlanner`). Ontario: 1.0 m left, a 4.75 m lane on a 1-lane ramp
+  (heavy trucks), 3.75 m each on two or more, 2.5 m right: 8.25 / 11.0 / 14.75 m. Source: the MTO Design Supplement for
+  TAC's Geometric Design Guide, read only in excerpts a web search showed (partly its June 2023 draft); the full text was not
+  read. Switzerland and any profile without the row: the width as before (`TwoWayWidth(Ramp, lanes)`, 8.5 m for one lane).
+  - Only the width comes from the profile: the lanes stay 3.75 m from the 0.5 m left margin (`RoadCrossSection`), and the
+    rest is right shoulder (4.0 m on one lane, 3.0 m on two and three). The lane layout is worked out from the piece alone
+    in six places (`PaintEmitter` x3, `RampPlanner.Layout` with `LaneDrops`, `RoadCrossSection.RightLaneOffset` for the car
+    graph export and the game's `src/World/LaneGraph.cs`); the full MTO section (a 4.75 m lane, 1.0 m left) would need the
+    leaf's profile in all six. Known, not done.
 - **Traffic** follows the lanes: `Traffic.TransitionLanes` (`OwnLane`, `StepToward`, `ClosesIn`). A car in a lane that
   closes ahead, or that is not one its branch needs, moves one lane over through a gap (`LaneClear`) within
   `BranchFrom` (320 m), 30 m between changes. Probe counters: "lane changes for a branch or a closing lane".

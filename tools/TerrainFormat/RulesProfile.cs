@@ -141,6 +141,17 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 }
 
 /// <summary>
+/// A one-way ramp's paved width by its lanes (#3509): <see cref="InnerM"/> left of the lanes, <see cref="OneLaneM"/> for a ramp of
+/// one lane (wider for trucks), <see cref="LaneM"/> a lane on one of two or more, <see cref="ShoulderM"/> right of them. The network
+/// stage takes the width only: its lanes stay <c>RoadCrossSection.LaneWidth</c> at <c>RoadCrossSection.InnerMargin</c>, as every
+/// lane layout (paint, ramp planner, lane drops, lane graph) reads them from the piece alone, and the rest is right shoulder.
+/// </summary>
+public readonly record struct RampWidths(double InnerM, double OneLaneM, double LaneM, double ShoulderM)
+{
+    public float Width(int lanes) => (float)(InnerM + (lanes <= 1 ? OneLaneM : lanes * LaneM) + ShoulderM);
+}
+
+/// <summary>
 /// The rules profile (#2216): every choice that differs between countries, as <b>one row per profile</b> of one table.
 /// Code asks the row for a column (<c>RulesProfile.Of(leaf.Profile).CentreLine</c>), never "is this Ontario".
 ///
@@ -208,6 +219,10 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// core paving far more than the cores it replaces is refused. Ontario: London's merged dual carriageways at their real widths made slabs of 1,000-3,000
 /// m². False (Switzerland): as before.
 /// </param>
+/// <param name="Ramps">
+/// A one-way ramp's paved width by its lanes (#3509, <see cref="RampWidths"/>). Null (Switzerland, and any OSM region without a row
+/// of its own): the network stage's width as before, two lanes' worth plus the margins whatever the ramp's lanes.
+/// </param>
 public sealed record RulesProfile(
     RulesProfileId Id,
     string Name,
@@ -233,7 +248,8 @@ public sealed record RulesProfile(
     bool GuessesRightPockets = true,
     string? GuessedLeftPocketsFrom = null,
     bool MouthsAtMappedCrossings = false,
-    bool SlabGuards = false)
+    bool SlabGuards = false,
+    RampWidths? Ramps = null)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -317,7 +333,12 @@ public sealed record RulesProfile(
         // the mouth at OSM's marked crossing, not the crossing at the mouth (#2930)
         MouthsAtMappedCrossings: true,
         // no junction core paving a block (#3019)
-        SlabGuards: true);
+        SlabGuards: true,
+        // #3509: a one-way ramp's paved width by its lanes, from the MTO Design Supplement for TAC's Geometric Design Guide (ramps):
+        // a 4.75 m lane on a one-lane ramp (heavy trucks), 3.75 m each on two or more, a 1.0 m left shoulder, a 2.5 m right one
+        // (TAC; paved on two lanes or more). Read from excerpts of the Supplement as a web search showed them, partly its June
+        // 2023 draft; the full text was not read. 8.25 / 11.0 / 14.75 m for 1 / 2 / 3 lanes (all London's were 8.5 m).
+        Ramps: new RampWidths(InnerM: 1.0, OneLaneM: 4.75, LaneM: 3.75, ShoulderM: 2.5));
 
     /// <summary>
     /// The rank of an OSM <c>highway</c> class, largest first (motorway 0 ... residential 6; a <c>_link</c> as its road; anything
