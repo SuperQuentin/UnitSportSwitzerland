@@ -10,8 +10,11 @@ namespace UnitSport.World.Snow;
 /// <param name="TMin2000">The coldest, at 06:00 (°C at 2000 m).</param>
 /// <param name="TMax2000">The warmest, at 14:00.</param>
 /// <param name="Cloud">0 clear to 1 overcast: the sun's share of melting is (1 - cloud).</param>
+/// <param name="Wind">The day's strongest gusts at 2000 m, m/s (#3383): what slows and closes the lifts.</param>
+/// <param name="WindPeak">The hour they blow.</param>
+/// <param name="WindSwing">How much of them dies down away from that hour, 0 (they blow all day) to 1.</param>
 public readonly record struct DayWeather(long Day, float NewSnowCm, float DaySnowCm, float SnowFrom, float SnowTo,
-    float TMin2000, float TMax2000, float Cloud)
+    float TMin2000, float TMax2000, float Cloud, float Wind = 0, float WindPeak = 14, float WindSwing = 0.45f)
 {
     /// <summary>°C lost per metre climbed (standard atmosphere).</summary>
     public const float Lapse = 0.0065f;
@@ -34,6 +37,14 @@ public readonly record struct DayWeather(long Day, float NewSnowCm, float DaySno
     public float DaySnowSoFar(double hour) =>
         DaySnowCm <= 0 ? 0 : DaySnowCm * (float)Math.Clamp((hour - SnowFrom) / Math.Max(0.5, SnowTo - SnowFrom), 0, 1);
 
+    /// <summary>The gusts at an hour of the ski day (6..30) and an altitude, m/s: strongest at the peak hour, and stronger the higher.</summary>
+    public float GustAt(double hour, float altitude)
+    {
+        double off = (hour - WindPeak) / 4;
+        float share = 1 - WindSwing * (float)(1 - Math.Exp(-off * off));
+        return Wind * share * Math.Clamp(0.5f + altitude / 4000f, 0.5f, 1.3f);
+    }
+
     public bool Snowing(double hour) => SnowRate(hour) > 0;
 }
 
@@ -41,9 +52,10 @@ public readonly record struct DayWeather(long Day, float NewSnowCm, float DaySno
 /// The admin's <c>/weather</c> override (#887): replaces parts of the generated day until the
 /// next 06:00, or for good with <see cref="Sticky"/>. Null fields keep the generated value.
 /// <c>Aurora</c> is the northern lights' strength, 0 none to 1 (#2945, <c>World/Aurora</c>); no part of the snow's day.
+/// <c>Wind</c> is the gusts at 2000 m, m/s (#3383).
 /// </summary>
 public sealed record WeatherOverride(float? NewSnowCm = null, float? DaySnowCm = null, float? TMax2000 = null,
-    float? Cloud = null, bool Sticky = false, long Day = 0, int Reroll = 0, float? Aurora = null);
+    float? Cloud = null, bool Sticky = false, long Day = 0, int Reroll = 0, float? Aurora = null, float? Wind = null);
 
 /// <summary>Deterministic daily weather: every peer computes the same day alone, from the day number and the world seed.</summary>
 public static class SnowWeather
@@ -66,7 +78,13 @@ public static class SnowWeather
         // −10 to +6 °C at 2000 m in the afternoon; a clear night cools further
         float tMax = -10 + 16 * rng.Next() - (daySnow > 0 ? 3 : 0);
         float tMin = tMax - (3 + 7 * (1 - cloud));
-        var w = new DayWeather(day, newSnow, daySnow, from, to, tMin, tMax, cloud);
+        // gusts of 15-55 km/h on most days; a snowstorm brings more, and one fine day in sixteen the Foehn blows. Drawn last:
+        // the rest of a day is what it was before there was wind
+        float wind = 4 + 11 * MathF.Pow(rng.Next(), 1.6f), gale = rng.Next();
+        if (newSnow > 0 || daySnow > 0) wind += 2 + 14 * gale * gale;
+        else if (gale < 1 / 16f) wind += 12;
+        float peak = 9 + 11 * rng.Next();
+        var w = new DayWeather(day, newSnow, daySnow, from, to, tMin, tMax, cloud, wind, peak);
         if (ov == null || (!ov.Sticky && ov.Day != day)) return w;
         float spread = w.TMax2000 - w.TMin2000;
         return w with
@@ -78,6 +96,8 @@ public static class SnowWeather
             TMax2000 = ov.TMax2000 ?? w.TMax2000,
             TMin2000 = ov.TMax2000 is { } t ? t - spread : w.TMin2000,
             Cloud = ov.Cloud ?? w.Cloud,
+            Wind = ov.Wind ?? w.Wind,
+            WindSwing = ov.Wind != null ? 0 : w.WindSwing,   // an admin's wind blows all day
         };
     }
 

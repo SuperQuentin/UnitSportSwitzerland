@@ -179,6 +179,8 @@ public sealed class LiftStationPlan
     public LiftSpot? WayOut { get; }
     /// <summary>The boards: their middle, facing whoever reads them.</summary>
     public IReadOnlyList<LiftSpot> Boards { get; }
+    /// <summary>A closed station's board over its first door, outside, above the door's small roof: its middle, in the plan's own height. Null at an open one.</summary>
+    public LiftSpot? DoorBoard { get; }
 
     /// <summary>The bull wheel's middle, at the cable's height, and its radius; radius 0 on a cable car, which has none here.</summary>
     public LiftSpot Wheel { get; }
@@ -428,9 +430,13 @@ public sealed class LiftStationPlan
                     Exit = on_ with { Start = Hall.Doors[0].Sill, Width = Hall.Doors[0].Width };
                     WayOut = Exit.End;
                 }
+                var front = Hall.Doors[0].Sill;
+                DoorBoard = front.Moved(front.FaceRight * 0.12f, front.FaceUp * 0.12f) with { Y = Floor + LiftHall.DoorHigh + 0.75f };
                 float Away(LiftSpot d) => Math.Abs(d.Right - tail.Right) + Math.Abs(d.Up - tail.Up);
             }
         }
+        // inside, only the boards that have room there
+        if (Hall is { } within) boards.RemoveAll(b => !Holds(within.Inside, b, (Queue is { } q ? Math.Max(q.Width + 0.4f, LiftBoardWide) : LiftBoardWide) / 2 + 0.2f));
         if (Queue != null && !top)
         {
             int lanes = Math.Max(1, (int)(Queue.Width / 1f));
@@ -516,6 +522,12 @@ public sealed class LiftStationPlan
             if (w.Area.Contains(at.Right, at.Up)) return w.Height((at.Right - w.Start.Right) * w.Start.FaceRight + (at.Up - w.Start.Up) * w.Start.FaceUp);
         return ground(at.Right, at.Up);
     }
+
+    /// <summary>A board's width without its posts, m (<c>LiftBoardMeshes.BoardWidth</c>).</summary>
+    private const float LiftBoardWide = 2.6f;
+
+    private static bool Holds(in LiftRect room, LiftSpot board, float half) =>
+        room.Contains(board.Right + board.FaceUp * half, board.Up - board.FaceRight * half) && room.Contains(board.Right - board.FaceUp * half, board.Up + board.FaceRight * half);
 
     /// <summary>A control cabin round a middle, its desk facing the carriers and its door on the opposite side.</summary>
     private static LiftBooth MakeBooth(float right, float up, float faceRight, float faceUp)

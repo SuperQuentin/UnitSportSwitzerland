@@ -218,6 +218,37 @@ looked at their end walls, and shops were planned along two opposite sides only.
 - Left for later: about 8.5 km of wall in blocks whose main door is too far from the planned wings ("no street door on a wing").
 - Plan version 52.
 
+## The count on the leaves (#3216)
+
+The counts above were made on the flat LV95 tiles. The game plans its doors on the cube leaves, where a building can have other storeys, another
+main door or another roll of the dice. **The leaf count decides**; the flat one only shows what a difference comes from.
+
+- `--shopfrontsurvey,<out> --reasons --leaves <dir> [--tiles E_N,...] [--rooms]`: the same count on the leaves lying over those tiles, for the
+  buildings standing in the tiles. With `--rooms` it also counts every building's own doors (main, shop, office, venue, plain unit) with no doorway.
+- With `--leaves`, instead of the count:
+  - `--pairs` sets each LV95 building beside its leaf's (same EGID, nearest centre): storeys, floor, plan box, doors, the main door against
+    the register's entrances. Once with the leaf's own seeds, once with the LV95 building's, once with its settlement classes too: a difference that
+    goes was the seeds' or the classes', one that stays is the ground's or the data's. `--pair E_N_I` lists one building's doors.
+  - `--plan <keys>` prints a building's plan with and without its venues; `--plandiff` counts the plans the dining rules of #3236 change.
+  - `--awnings` counts awnings with a lamp, a sign or a trunk through them (7 of 690: #3372).
+- Measured Dec 28 2026 on leaves with the build's settlement classes, before the third dining rule of #3236 on seven of the eleven tiles:
+
+| Tiles | Unit fronts | Offices | Mapped shops shown | Glass, of town street front |
+|---|---|---|---|---|
+| Geneva, the six | 4,842 | 927 | 976 of 1,215 | 33.4 % |
+| Lausanne centre, 2537_1152 and 2538_1152 | 1,516 | 247 | 399 of 602 | 22.8 % |
+| Renens, 2534_1153 and 2534_1154 | 418 | 82 | 74 of 83 | 22.7 % |
+| Nyon, 2507_1137 | 446 | 51 | 165 of 232 | 26.3 % |
+
+- Two of them again on Dec 29, with main and all of #3236 in: Pâquis (2499_1118) 1,066 fronts, before 1,077, with the same 248 of 303 mapped shops and
+  36.3 % glass; Nyon the same in every figure. No shop, office or main door of either without a doorway; one venue door in Nyon (of 62, #3268).
+- The flat map had 4,893 fronts, 968 of 1,217 mapped shops and 33.9 % glass in Geneva: nearly the same in sum, different house by house.
+- **Doors with no doorway**, door warden off: 0 of 5,841 shop doors, 0 of 1,381 office doors.
+- **Fewer storeys on the leaf is right**: Pâquis has 69 fronts fewer, 43 of them by storeys. The flat tiles' address files carry no building
+  class, so the flat map takes big city blocks for housing estates and cuts them into more, lower storeys.
+- **Works stay works**: five mapped shops in Carouge stand in works and show nowhere. On the flat map three of those buildings passed for blocks of flats.
+- Main doors that stand elsewhere on the leaf: #3267.
+
 ## Checks
 
 - `--shopfrontsurvey[,out] --chunks <dir> [--tiles E_N,...]` (`ShopFrontSurvey`): per tile the places, the fronts off and on,
