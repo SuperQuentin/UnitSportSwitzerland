@@ -50,6 +50,10 @@ public static partial class TileRewriter
             {
                 found = new HalfStats();
                 var pairs = ArrivingHalves(plans, result.Network, found, log: true, nameOf);
+                if (!JoinHalves)
+                    foreach (var h in pairs.Where(h => !h.Core.Beyond))
+                        if (plans.FirstOrDefault(p => p.Nodes.Contains(h.Core.Node)) is { } owner)
+                            Console.WriteLine($"  [halves] apart at {PlaceAt(result.Network.Nodes[h.Node].Position)} to the core at {PlaceAt(owner.Centre)}, print {Print(owner)}");
                 if (JoinHalves && pairs.Count > 0)
                 {
                     joinHalves = pairs.Select(h => (h.Core.Nodes.ToHashSet(), h.Node)).ToList();
@@ -65,7 +69,7 @@ public static partial class TileRewriter
                     bool joined = plans.FirstOrDefault(p => p.Nodes.Contains(node)) is { } now && core.All(now.Nodes.Contains);
                     if (joined) found!.Joined++; else found!.TakenBack++;
                     if (plans.FirstOrDefault(p => p.Nodes.Contains(core.First())) is { Beyond: false } owner)
-                        Console.WriteLine($"  [halves] {(joined ? "joined" : "taken back")} at {PlaceAt(result.Network.Nodes[node].Position)} to the core at {PlaceAt(owner.Centre)}");
+                        Console.WriteLine($"  [halves] {(joined ? "joined" : "taken back")} at {PlaceAt(result.Network.Nodes[node].Position)} to the core at {PlaceAt(owner.Centre)}, print {Print(owner)}");
                 }
             }
             stats.Halves.Add(found!);
@@ -133,6 +137,15 @@ public static partial class TileRewriter
         stats.HeldApart += plans.Count(p => !p.Beyond && p.CoresOverlap && !p.CoreFails);
         var planned = plans.Select(p => p.Node).ToHashSet();
         var sets = new List<HashSet<int>>();
+        // a set refused with halves in it is tried again without them, so a take-back leaves the merge there was before (#3412)
+        var halfNodes = halves?.Select(h => h.Node).ToHashSet() ?? new HashSet<int>();
+        void Strip(IEnumerable<HashSet<int>> gone)
+        {
+            foreach (var x in gone.ToList())
+                if (x.Overlaps(halfNodes) && x.Where(n => !halfNodes.Contains(n)).ToHashSet() is { Count: >= 2 } without
+                    && !sets.Any(y => y.Overlaps(without)))
+                    sets.Add(without);
+        }
         // (#3412) each arriving half's node a member of its core: a stand-in junction of its roads, merged with the core's nodes
         var withHalves = priority;
         if (halves is { Count: > 0 })
@@ -183,6 +196,7 @@ public static partial class TileRewriter
         if (Oversized(plans, again, sets) is { Count: > 0 } tooLarge)
         {
             sets.RemoveAll(tooLarge.Contains);
+            Strip(tooLarge);
             again = Replan(sets);
         }
         // the merged cores' mouths reach further than their members' did: a junction they now reach short of a mouth joins them
@@ -216,7 +230,9 @@ public static partial class TileRewriter
             {
                 int rings = ringsApart.Count;
                 var refused = Refused(tried);
-                int taken = sets.RemoveAll(x => refused.Any(p => x.Overlaps(p.Nodes)));
+                var gone = sets.Where(x => refused.Any(p => x.Overlaps(p.Nodes))).ToList();
+                int taken = sets.RemoveAll(gone.Contains);
+                Strip(gone);
                 if (taken == 0)
                 {
                     // (a ring to lay apart: the block is planned again without it first)
@@ -327,6 +343,18 @@ public static partial class TileRewriter
             foreach (var (j, _) in merged.Plans.Where(p => p.Junction.Members is { } ms && ms.Any(near.Contains))) nearMerged.Add(j.NodeId);
             return PlanLayouts(merged, result, segmentOf, output, block, wanted, nearMerged, grids, buildings, streetSide, overlay, restrictions, null, crossings, byNode, streetSideAlong, capped, reuse);
         }
+    }
+
+    /// <summary>A core's shape to the centimetre, its nodes and arms (#3412: a take-back must leave a place exactly as it was).</summary>
+    private static string Print(JunctionPlan p)
+    {
+        uint h = 2166136261;
+        void Add(long v) { for (int i = 0; i < 8; i++) { h = (h ^ (byte)(v >> (i * 8))) * 16777619; } }
+        foreach (int n in p.Nodes.Order()) Add(n);
+        Add(p.Arms.Count);
+        if (p.Core is { } c)
+            foreach (var v in c.Outline) { Add((long)Math.Round(v.X * 100)); Add((long)Math.Round(v.Y * 100)); }
+        return h.ToString("x8");
     }
 
     /// <summary>Whether arriving halves are joined to their cores (#3412); <c>--no-join-halves</c> leaves them as before.</summary>
