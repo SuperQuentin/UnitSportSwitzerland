@@ -92,6 +92,35 @@ public class LiftHallTests
         Assert.True(seen.Contains(Cell(plan.Booth.Door.Right, plan.Booth.Door.Up)), $"no way to the control cabin: {at}");
     }
 
+    /// <summary>Where people get on or off, a post stands at least 1.2 m from the cabin's side: the portal's and the hall's own columns.</summary>
+    private static void PostsLeaveRoom(LiftStationPlan plan, string what)
+    {
+        var hall = plan.Hall!;
+        var berths = plan.Loading.Concat(plan.Unloading).ToList();
+        foreach (float track in berths.Select(b => b.Carrier.Right).Distinct())
+            foreach (bool right in new[] { false, true })
+            {
+                if (!berths.Exists(b => b.Carrier.Right == track && b.Stand.Right > track == right && Math.Abs(b.Stand.Right - track) > plan.HalfWidth * 0.8f)) continue;
+                var posts = new List<float> { right ? hall.Inside.Right1 - LiftHall.ColumnDeep : hall.Inside.Right0 + LiftHall.ColumnDeep };
+                if (plan.Line.Shuttle) posts.AddRange(new[] { plan.Portal.X0 + LiftStationPlan.PostHalf, plan.Portal.X1 - LiftStationPlan.PostHalf });
+                foreach (float post in posts.Where(p => p > track == right))
+                    Assert.True(Math.Abs(post - track) - plan.HalfWidth >= LiftStationPlan.FreeBeside - 0.01f, $"{what}: {Math.Abs(post - track) - plan.HalfWidth:0.00} m beside the cabin");
+            }
+    }
+
+    [Theory, MemberData(nameof(Halls))]
+    public void Its_posts_leave_room_beside_the_cabins(string type, int seats, bool top, float wide, float deep, float slope)
+    {
+        _ = slope;
+        PostsLeaveRoom(Plan(type, seats, top, wide, deep), type);
+        var one = new RopewayLine(RopewayKind.Gondola, [2600000, 2600000], [1130000, 1130900], [1500, 1700]);
+        foreach (int track in new[] { 0, 1 })
+        {
+            one.Apply(new RopewayInfo(2600000, 1130000, 2600000, 1130900, "cable_car", 0, 60, null, "") { Ground0 = 1494, Ground1 = 1694, Closed0 = true, Closed1 = true, Only = track, Hall0 = [-22, -16, 14, 12], Hall1 = [-22, -12, 14, 16] });
+            PostsLeaveRoom(new LiftStationPlan(one, top), $"one track, {track}");
+        }
+    }
+
     [Theory, MemberData(nameof(Halls))]
     public void ItsRoomIsClosedButForItsOpenings(string type, int seats, bool top, float wide, float deep, float slope)
     {
@@ -136,5 +165,33 @@ public class LiftHallTests
         Assert.NotEmpty(hall.Lamps);
         Assert.All(hall.Lamps, l => Assert.True(hall.Inside.Contains(l.Right, l.Up) && l.Y > plan.Cable + 1f && l.Y < hall.Ceiling));
         Assert.All(new[] { LiftRoom.Floor, LiftRoom.Wall, LiftRoom.Ceiling }, room => Assert.Contains(parts, p => p.Room == room));
+    }
+
+    /// <summary>What a leaf loses lies where the hall stands, for a lift with a bend and one drawn as its two cables too: from the data alone.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(12f)]
+    public void The_cut_for_a_hall_lies_where_the_hall_stands(float gap)
+    {
+        double[] e = [2600000, 2600040, 2600500, 2600600], n = [1130000, 1130100, 1130500, 1131000];
+        var info = new RopewayInfo(e[0], n[0], e[^1], n[^1], "cable_car", 0, 80, null, "")
+        {
+            Ground0 = 1500, Ground1 = 1800, Closed0 = true, Closed1 = true, Hall0 = [-18, -15, 10, 12], Hall1 = [-18, -12, 10, 15],
+            Next = [e[1], n[1], e[2], n[2]], Gap = gap > 0 ? gap : null,
+        };
+        var line = new RopewayLine(RopewayKind.Gondola, e, n, [1504, 1550, 1700, 1804]) { TwinGap = gap };
+        line.Apply(info);
+        var places = LiftLeaves.Of(info).ToList();
+        Assert.Equal(2, places.Count);
+        foreach (bool top in new[] { false, true })
+            foreach (var (right, up) in new[] { (0f, 0f), (-18f, -15f), (10f, 12f) })
+            {
+                var at = LiftStationPlan.Of(line, top).InWorld(new LiftSpot(right, up, 0, 0, 1));
+                var place = places[top ? 1 : 0];
+                var (x, _, z) = place.Frame.ToLocal(UnitSport.Core.GlobalPos.FromLv95(at.E, at.N, at.Alt).ToEcef());
+                var seen = place.In(place.Frame, (float)x, 0, (float)z);
+                Assert.Equal(right, seen.Right, 0.05f);
+                Assert.Equal(up, seen.Up, 0.05f);
+            }
     }
 }

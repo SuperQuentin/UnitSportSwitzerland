@@ -210,6 +210,40 @@ public sealed class LiftHall
         return plan.Line is { Shuttle: true, Island: true } ? [lane with { Right1 = plan.Bounds.Right0 }, lane with { Right0 = plan.Bounds.Right1 }] : [lane];
     }
 
+    /// <summary>
+    /// Whether one gets from a door to the queue's tail and to every place people get off at, round the control cabin and the queue's
+    /// rails: for the data stage, which moves doors.
+    /// </summary>
+    public bool Leads(LiftStationPlan plan, in LiftDoor door)
+    {
+        const float step = 0.25f, body = 0.35f;
+        var room = Inside.Grown(-body);
+        var solid = new List<LiftRect> { plan.Booth.Area.Grown(body) };
+        var goals = plan.Unloading.Select(b => b.Stand).ToList();
+        if (plan.Line.Shuttle)
+        {
+            var (x0, x1, back, front) = plan.Portal;
+            foreach (float x in new[] { x0, x1 })
+                foreach (float up in new[] { back, front }) solid.Add(new LiftRect(x, up, x, up).Grown(0.45f + body));
+        }
+        if (plan.Queue is { } queue)
+        {
+            solid.Add(queue.Area.Grown(body));
+            goals.Add(queue.Back(queue.Length + body + 2 * step));
+        }
+        var from = door.Sill;
+        float inside = door.Passage + Thick + body + step;
+        from = from.Moved(-from.FaceRight * inside, -from.FaceUp * inside);
+        bool Free(float r, float u) => room.Contains(r, u) && !solid.Exists(s => s.Contains(r, u));
+        if (!Free(from.Right, from.Up)) return false;
+        var seen = new HashSet<(int, int)> { (0, 0) };
+        var open = new Queue<(int, int)>([(0, 0)]);
+        while (open.TryDequeue(out var c))
+            foreach (var (i, k) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                if (Free(from.Right + (c.Item1 + i) * step, from.Up + (c.Item2 + k) * step) && seen.Add((c.Item1 + i, c.Item2 + k))) open.Enqueue((c.Item1 + i, c.Item2 + k));
+        return goals.TrueForAll(g => seen.Any(c => Math.Abs(from.Right + c.Item1 * step - g.Right) < 2 * step && Math.Abs(from.Up + c.Item2 * step - g.Up) < 2 * step));
+    }
+
     /// <summary>How high a gable over a hall is, m.</summary>
     public static float Gable(LiftRect area) => Math.Min(area.Width * 0.2f, 4.5f);
 

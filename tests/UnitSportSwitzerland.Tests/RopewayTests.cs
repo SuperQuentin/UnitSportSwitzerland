@@ -23,6 +23,49 @@ public class RopewayTests
         P(RopewayKind.TBar, 3000, 3000, 1800, 3000, 3400, 1950),
     ];
 
+    /// <summary>The map's line runs through the middle of the pylons, a cable on each side of it (#3383), at a bend too.</summary>
+    [Theory]
+    [InlineData("cable_car", 80)]
+    [InlineData("gondola", 8)]
+    [InlineData("chair_lift", 6)]
+    [InlineData("t-bar", 2)]
+    public void A_lift_drawn_as_one_line_has_it_in_its_middle(string type, int seats)
+    {
+        double[] e = [2600000, 2600300, 2600500], n = [1130000, 1130400, 1131000];
+        var line = new RopewayLine(type == "chair_lift" ? RopewayKind.Chair : type == "t-bar" ? RopewayKind.TBar : RopewayKind.Gondola, e, n, [1500, 1600, 1800]);
+        long key = line.Key;
+        line.Apply(new RopewayInfo(e[0], n[0], e[^1], n[^1], type, 0, seats, null, "") { Ground0 = 1495, Ground1 = 1795 });
+        Assert.Equal((key, key), (line.Key, 2600000L * 10_000_000 + 1130000));
+        Assert.Equal((e[0], n[0]), line.Drawn(0));
+        Assert.Equal((e[^1], n[^1]), line.Drawn(^1));
+        for (float s = 0; s <= line.Length; s += 7)
+        {
+            var (x, y, _, de, dn) = line.At(s);
+            // on the right of the nearest of the map's two pieces by half the track distance
+            double off = Enumerable.Range(0, 2).Select(i =>
+            {
+                double ue = e[i + 1] - e[i], un = n[i + 1] - n[i], d = double.Hypot(ue, un), t = Math.Clamp(((x - e[i]) * ue + (y - n[i]) * un) / (d * d), 0, 1);
+                return (Gap: double.Hypot(x - e[i] - ue * t, y - n[i] - un * t), Right: (x - e[i]) * un - (y - n[i]) * ue);
+            }).Where(o => o.Right > 0).Min(o => o.Gap);
+            Assert.InRange(off, line.Side / 2 - 0.02, line.Side / 2 + 0.02 + (Math.Abs(s - line.Arc[1]) < line.Side ? line.Side * 0.05 : 0));
+        }
+        // told twice it does not move twice
+        var first = line.Point(0);
+        line.Apply(new RopewayInfo(e[0], n[0], e[^1], n[^1], type, 0, seats, null, "") { Ground0 = 1495, Ground1 = 1795 });
+        Assert.Equal(first, line.Point(0));
+    }
+
+    [Fact]
+    public void Both_cables_drawn_and_a_goods_rope_stay_where_the_map_has_them()
+    {
+        var twin = Assert.Single(RopewayJoin.Join([P(RopewayKind.Gondola, 100, 0, 1500, 100, 900, 1900), P(RopewayKind.Gondola, 86, 0, 1500, 86, 900, 1900)]));
+        Assert.Equal((100.0, 0.0), twin.Point(0));
+        Assert.Equal(14, twin.Side, 0.01f);
+        var goods = Assert.Single(RopewayJoin.Join([P(RopewayKind.RopeTow, 100, 0, 1500, 100, 900, 1900)]));
+        Assert.True(goods.Goods);
+        Assert.Equal((100.0, 0.0), goods.Point(0));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -295,6 +338,6 @@ public class RopewayTests
         Assert.Equal(1011, held.At(RopewayCable.MastAt).Alt, 2);
         Assert.True(held.Rail(24) > plain.Rail(24) + 1);
         Assert.Equal(plain.At(400).Alt, held.At(400).Alt, 3);   // past the next support nothing changes
-        Assert.Equal((0.0, 0.0), (held.E[0], held.N[0]));
+        Assert.Equal((0.0, 0.0), held.Drawn(0));
     }
 }

@@ -105,7 +105,8 @@ public static partial class VillagePlan
             {
                 var p = d.At + o * (ForecourtDepth * 0.5f + 0.1f) + along * (hw * (k - 2) / 2f);
                 var q = d.At + o * ForecourtDepth + along * (hw * (k - 2) / 2f);
-                if (OnFootprint(p) || OnFootprint(q) || ways.Edge(q, carriageway: true) < 0.1f) return null;
+                if (OnFootprint(p) || OnFootprint(q) || ways.Edge(q, carriageway: true) < 0.1f
+                    || ways.Edge(p, carriageway: true) < 0.1f) return null;   // a door in a narrow lane: its outer edge can be past it (#3357)
             }
             // the cross-fall, wall to street, at either end: a forecourt is level across, like a drive (no wedge on a bank)
             float fallA = MathF.Abs(G(corners[0]) - G(corners[2])), fallB = MathF.Abs(G(corners[1]) - G(corners[3]));

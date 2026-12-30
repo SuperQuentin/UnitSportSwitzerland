@@ -31,6 +31,8 @@ public static class FixtureLifts
         public int? Only { get; init; }
         /// <summary>A station half way.</summary>
         public bool Middle { get; init; }
+        /// <summary>Its hall is cut out of a building that goes on so far behind it, m, with a passage through that to the door.</summary>
+        public float Passage { get; init; }
     }
 
     /// <summary>On the nursery slope, from the west.</summary>
@@ -58,6 +60,8 @@ public static class FixtureLifts
         new("Gondola from a hall", RoadClass.Cableway, "gondola", 8, 14, 90, (22, 30)) { Detachable = true },
         new("Cable car from a hall", RoadClass.Cableway, "cable_car", 80, 26, 103, (28, 26)),
         new("Small cable car from a hall", RoadClass.Cableway, "cable_car", 12, 22, 103, (17, 20)),
+        new("Chairlift from a hall", RoadClass.Chairlift, "chair_lift", 4, 10, 75, (24, 24)) { Detachable = true },
+        new("Gondola from a large building", RoadClass.Cableway, "gondola", 8, 14, 90, (22, 26)) { Detachable = true, Passage = 9 },
     ];
 
     /// <summary>Where a lift of <see cref="Main"/> or <see cref="Nursery"/> runs, metres east of the start.</summary>
@@ -92,6 +96,10 @@ public static class FixtureLifts
         static (double, double)[] Box(double x0, double y0, double x1, double y1) => [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
     }
 
+    /// <summary>Where a passage leaves its hall's back wall, right of the way-up cable, m.</summary>
+    private const float PassageAt = 4;
+    private static double Middle(Kind kind) => kind.Type == "cable_car" ? kind.Seats <= World.Ropeways.RopewayLine.SmallSeats ? 2.25 : 4 : 2.25;
+
     private static void Add(FixtureCourse c, Kind kind, double x, double top)
     {
         // the cable: near the ground at its ends (the game brings it to the height its carriers need), on a pylon every span
@@ -105,13 +113,23 @@ public static class FixtureLifts
             cable.Add((x, y, Ground(x, y) + (end ? Math.Min(4, kind.Mast) : kind.Mast)));
             if (!end) pylons.Add((float)(y - FootY));
         }
+        double up = x + Middle(kind);   // the way-up cable, which a hall is measured from
+        if (kind is { Passage: > 0, Hall: { } large })
+        {
+            // what the hall leaves of the building: on both sides of the passage (LiftLeaves cuts a real one so)
+            const float beside = 1.4f;
+            double behind = FootY + 9 - large.Depth, left = up - 3 - large.Width / 2, right = up - 3 + large.Width / 2, way = up + PassageAt;
+            foreach (var (x0, x1) in new[] { (left - 6, way - beside), (way + beside, right + 6) })
+                c.Blocks.Add(new FixtureCourse.Block((x0 + x1) / 2, behind - kind.Passage / 2, (float)(x1 - x0), kind.Passage - 0.1f, 9, Kind: BuildingKind.Commercial, Floors: 3));
+        }
         c.Lift(kind.Class, cable, new RopewayInfo(x, FootY, x, top, kind.Type, 0, kind.Seats, kind.Detachable, kind.Name)
         {
             Bubble = kind.Bubble ? true : null, Island = kind.Island ? true : null, Only = kind.Only, Pylons = [.. pylons],
             Stations = kind.Middle ? [(float)((top - FootY) / 2)] : null,
             Ground0 = (float)Ground(x, FootY), Ground1 = (float)Ground(x, top), Closed0 = kind.Hall != null ? true : null,
-            // over the end and the return side, which is left of the way up
-            Hall0 = kind.Hall is { } h ? [-3 - h.Width / 2, 8 - h.Depth, h.Width / 2 - 3, 8] : null,
+            // in the frame of the way-up cable, half the track distance right of the line: its middle a little to the queue's side
+            Hall0 = kind.Hall is { } h ? [-3 - h.Width / 2, 9 - h.Depth, h.Width / 2 - 3, 9] : null,
+            Doors0 = kind.Passage > 0 ? [(float)World.Ropeways.LiftWall.Behind, PassageAt, kind.Passage] : null,
         });
     }
 }

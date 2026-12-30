@@ -12,6 +12,12 @@
   - A block loads when it is first asked for, so the first answer is empty. A client's camera asks all the time; on the server
     `KeepReady` does, each second round who is on foot or on skis. Without it the first `/lift` or seat of a lift was refused.
   - Some gondolas are drawn by TLM as two parallel cables, so they show as two lines (follow-up).
+- **The map's line is the lift's middle** (#3383): `RopewayLine.Lay` puts the way-up cable (`E`, `N`, `At`, `Point`) half of `Side` to the
+  right of the map's points, along the corner's bisector at a bend, so the way down lies as far to the left. Measured: 0.0 m median between
+  the map's line and the middle of the station buildings at 1,470 ends, and on aerial pictures the line runs through the middle of the
+  pylons of cable cars, gondolas and chairlifts alike. Not moved: a lift drawn as its two cables (`TwinGap`) and a goods rope.
+  **`Drawn(i)`** is the map's own point: `Key`, `Id` and the match with `ropeways.json.gz` come from it. What asks where a station is
+  asks the station plan or `Point`, never the map's end.
 - **Carriers** (`RopewayMotion`, pure; `RopewayTests`, `LiftMotionTests`): all make the same round trip, an equal time
   apart. Every peer draws the same carrier in the same place; nothing is sent.
 
@@ -147,10 +153,17 @@
   - `LiftHall` is the hall as data: faces, floor, ceiling, openings (window, door, the carriers' mouth), lamps, frames. `LiftPart.Room`
     says floor, wall or ceiling. A shader that lights rooms from a table reads these; there are no lamp nodes.
   - `LiftHallParts` builds it, one design a kind of lift, round the open station's own drive or portal. `LiftHall.Needs` is the least a
-    building must hold; one with less stays open. A closed end without a hall keeps the map's building, and nobody gets in.
+    building must hold; an end without room for one goes open. No end may be a closed building without a hall: nobody could get in or out.
   - `LiftLeaves.Dress(leaf, hall)`: the ground inside and 3 m round it is cut to just under the floor, then rises 0.7 m a metre to its own
-    height; the map's building goes if 55 % of its faces are in the hall, else only what is inside, and the rest gets no door.
+    height; the map's building goes if 55 % of its faces are in the hall, else it is cut along the hall's walls and over its roof (`Outside`),
+    and the rest gets no door. A door inside a large building has a **passage** through it (`LiftDoor.Passage`, m; the third number of each door).
+  - The room is a mesh of its own ("Inside"), its material chosen in `LiftWorks.Inside` alone; `LiftFinish` says what each face is made of.
+  - `LiftHall.Leads` is the walk search the data stage picks doors with: round the cabin, the queue's rails and the portal's columns
+    (`LiftStationPlan.Portal`), so what else stands on the floor must be told to it.
+  - **Small cable cars** (`RopewayLine.Small`, 15 people or fewer, or `RopewayInfo.Small` where the size is not known): tracks 4.5 m apart
+    (6 m with the platform between them), a cabin 2.0 by 2.6 m.
   - `LiftHallTests` walks from every door to every carrier, the control cabin and out again, in the smallest hall too.
+    With the data written, the same walk goes through every real hall.
 - **Small cable cars** (`RopewayLine.Small`: 15 people or fewer, more than half of the known ones): a cabin 2.0 by 2.6 m, tracks from 4.5 m
   apart. `CabinShape.Of` has the size for the model and the deck, `RopewayLayer.SmallCableCarScale` for the far ones.
 - **To look at any type without the real map (#3435)**: the test world "Ski area" (`--world fixture --chunks fixture:lifts`,

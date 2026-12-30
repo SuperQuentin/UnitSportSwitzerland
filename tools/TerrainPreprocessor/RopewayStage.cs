@@ -93,6 +93,8 @@ public static class RopewayStage
         /// <summary>A closed end's hall, its outer faces (right, up the line), and its doors where the usual ones lead nowhere (<see cref="RopewayInfo.Hall0"/>).</summary>
         public LiftRect? Hall;
         public float[]? Doors;
+        /// <summary>Its building is too large to go and leaves no room: the hall is cut out of it all the same, or nobody could use the lift.</summary>
+        public bool Forced;
         /// <summary>The control cabin's place (<c>LiftStationPlan.BoothPlaces</c>).</summary>
         public int Booth;
         public double Lane = double.NaN;
@@ -143,6 +145,7 @@ public static class RopewayStage
             Islands(conn, lines);
             if (!Fit(conn, lines, gone)) break;
         }
+        Ground(lines, Arg("--ground-cache"));   // (some end a little earlier now)
         Sides(lines);
         Queues(lines, Arg("--ground-cache"));
         Console.WriteLine($"ropeways: the ground at their ends ({sw.Elapsed.TotalSeconds:F0} s)");
@@ -470,7 +473,7 @@ public static class RopewayStage
                         if (gone.Contains(key) || other[key]) continue;
                         var ring = walls[key].Ring;
                         List<(double, double)[]> seen = [From(line, end, ring)];
-                        double half = line.Small ? 1.2 : 2.2, side = line.Tracks;
+                        double half = line.Small ? 1.2 : 2.2, side = Side(line);
                         if (!Laid(line, true).Skip(1).Append((-side - half, -half, half, half)).Any(b => Share(seen, b.Item1, b.Item2, b.Item3, b.Item4) > Slight)) continue;
                         string name = In(ring).Where(e => e.Name != "").Select(e => e.Name).FirstOrDefault() ?? "";
                         (station.Closed, station.Beside, changed) = (true, name == "" ? "a walled building" : name, true);
@@ -514,18 +517,27 @@ public static class RopewayStage
                     var t = Turn(line);
                     double by = Enumerable.Range(1, 30).Select(i => i * 0.5).FirstOrDefault(d => d < line.Length - 40 && Share(stays, t.R0, -d - 1, t.R1, t.P1 - d + 0.4) <= 0);
                     if (by == 0) { left.Add($"{where} ({what}, over 15 m)"); continue; }
-                    station.Map = (at.E, at.N);
-                    station.Back = by;
                     back++;
-                    var p = (At(line, end, by), HeightAt(line, end, by));
-                    double cut = end == 0 ? by : line.Length - by;
-                    if (end == 0) line.P = [(p.Item1.E, p.Item1.N, p.Item2), .. line.P.Where((_, i) => line.Arc[i] > cut + 0.01)];
-                    else line.P = [.. line.P.Where((_, i) => line.Arc[i] < cut - 0.01), (p.Item1.E, p.Item1.N, p.Item2)];
-                    line.Measure();
+                    Shorten(line, end, by);
                 }
         Console.WriteLine($"ropeways: {halls} gondola and chairlift ends closed for the building their carriers turn through, {sheds} sheds in the way go, {back} ends of drag lifts and of chairlifts seen to be open turn before a building; left as they are: {string.Join("; ", left)}");
         Console.WriteLine($"ropeways: {closed} cable car ends closed for the station building beside them");
         return gone;
+    }
+
+    /// <summary>A line ends that much earlier than the map has it (<see cref="RopewayInfo.Back0"/>).</summary>
+    private static void Shorten(Line line, int end, double by)
+    {
+        if (by <= 0) return;
+        var station = line.Ends[end];
+        var at = line.End(end);
+        station.Map ??= (at.E, at.N);
+        station.Back += by;
+        var (p, z) = (At(line, end, by), HeightAt(line, end, by));
+        double cut = end == 0 ? by : line.Length - by;
+        if (end == 0) line.P = [(p.E, p.N, z), .. line.P.Where((_, i) => line.Arc[i] > cut + 0.01)];
+        else line.P = [.. line.P.Where((_, i) => line.Arc[i] < cut - 0.01), (p.E, p.N, z)];
+        line.Measure();
     }
 
     /// <summary>What the carriers sweep where they turn, clear of a wall that merely touches a wide one's edge.</summary>
@@ -618,7 +630,7 @@ public static class RopewayStage
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         foreach (var some in asked.Chunk(400))
         {
-            string line = "{\"type\":\"LineString\",\"coordinates\":[" + string.Join(",", some.Select(p => FormattableString.Invariant($"[{p.E:F1},{p.N:F1}]"))) + "]}";
+            string line = "{\"type\":\"LineString\",\"coordinates\":[" + string.Join(",", (some.Length > 1 ? some : [some[0], (some[0].E + 1, some[0].N)]).Select(p => FormattableString.Invariant($"[{p.E:F1},{p.N:F1}]"))) + "]}";   // (a line has two points)
             var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["geom"] = line, ["sr"] = "2056", ["nb_points"] = "2", ["distinct_points"] = "true" });
             using var answer = http.PostAsync("https://api3.geo.admin.ch/rest/services/profile.json", form).GetAwaiter().GetResult();
             answer.EnsureSuccessStatusCode();
@@ -631,17 +643,34 @@ public static class RopewayStage
         return known;
     }
 
+    /// <summary>How far apart a lift's two sides run, as <c>RopewayLine.Side</c> has it, m.</summary>
+    private static double Side(Line line) => Math.Max(line.Gap, TypeOf(line) switch
+    {
+        "cable_car" => line.Tracks, "gondola" or "mixed_lift" => 4.5, "chair_lift" => Math.Max(4.5, (line.Osm?.Seats is > 0 and var seats ? seats : 4) * 0.6 + 1.5), "rope_tow" or "magic_carpet" => 1, _ => 1.5,
+    });
+
+    /// <summary>The way-up cable is so far to the right of the map's line, which runs in the middle of the two, m (<c>RopewayLine.Lay</c>).</summary>
+    private static double Beside(Line line) => line.Gap > 0 ? 0 : Side(line) / 2;
+
+    /// <summary>The way-up cable's end, where a station's frame has its origin (<c>LiftStationPlan</c>).</summary>
+    private static (double E, double N) Foot(Line line, int end)
+    {
+        var at = line.End(end);
+        var (de, dn) = line.Way(end);
+        return (at.E + dn * Beside(line), at.N - de * Beside(line));
+    }
+
     /// <summary>A place of an end's frame on the map.</summary>
     private static (double E, double N) Probe(Line line, int end, (double Up, double Right) p)
     {
-        var at = line.End(end);
+        var at = Foot(line, end);
         var (de, dn) = line.Way(end);
         return (at.E + de * p.Up + dn * p.Right, at.N + dn * p.Up - de * p.Right);
     }
 
     private static void Ground(List<Line> lines, string? cache)
     {
-        var known = Heights(from line in lines from end in new[] { 0, 1 } from p in Probes(line).Select(p => Probe(line, end, p)).Concat(Span(line, end).Select(s => At(line, end, s))) select p, cache);
+        var known = Heights(from line in lines from end in new[] { 0, 1 } from p in Probes(line).Select(p => Probe(line, end, p)).Concat(Span(line, end).Select(s => Under(line, end, s))) select p, cache);
         foreach (var line in lines)
             for (int end = 0; end < 2; end++)
             {
@@ -652,7 +681,7 @@ public static class RopewayStage
             }
         foreach (var line in lines)
             for (int end = 0; end < 2; end++)
-                Clear(line, end, Span(line, end).Select(s => At(line, end, s) is var p ? known.GetValueOrDefault(Key(p.E, p.N), double.NaN) : 0).ToArray());
+                Clear(line, end, Span(line, end).Select(s => Under(line, end, s) is var p ? known.GetValueOrDefault(Key(p.E, p.N), double.NaN) : 0).ToArray());
     }
 
     // ---- the way in and out of a station ---------------------------------------------------------
@@ -662,6 +691,13 @@ public static class RopewayStage
     {
         "gondola" or "mixed_lift" => (3.25, 3.4, RopewayCable.GondolaPlatform), "cable_car" => (4.6, 4.7, 0), "chair_lift" => (2.8, 2.8, RopewayCable.ChairPlatform), _ => (0, 0, -1),
     };
+
+    /// <summary>A place under the way-up cable, so many metres from an end.</summary>
+    private static (double E, double N) Under(Line line, int end, double s)
+    {
+        var (at, foot, p) = (line.End(end), Foot(line, end), At(line, end, s));
+        return (p.E + foot.E - at.E, p.N + foot.N - at.N);
+    }
 
     /// <summary>A place on the map at metres from an end along the line.</summary>
     private static (double E, double N) At(Line line, int end, double s)
@@ -769,7 +805,7 @@ public static class RopewayStage
     /// <summary>A place seen from an end: metres to the right of the way up the line, and past the end.</summary>
     private static (double Right, double Past) Seen(Line line, int end, double e, double n)
     {
-        var at = line.End(end);
+        var at = Foot(line, end);
         var (de, dn) = line.Way(end);
         double up = (e - at.E) * de + (n - at.N) * dn;
         return ((e - at.E) * dn - (n - at.N) * de, end == 0 ? -up : up);
@@ -780,7 +816,7 @@ public static class RopewayStage
     {
         string type = TypeOf(line);
         bool cabins = Cabins(line);
-        double side = Math.Max(line.Gap, type == "cable_car" ? line.Tracks : cabins || type == "chair_lift" ? 4.5 : 1.5), half = type == "cable_car" ? line.Small ? 1.2 : 2.2 : type == "chair_lift" ? 2 : cabins ? 1.05 : 0.6;
+        double side = Side(line), half = type == "cable_car" ? line.Small ? 1.2 : 2.2 : type == "chair_lift" ? 2 : cabins ? 1.05 : 0.6;
         double far = type == "cable_car" ? line.Small ? 1.5 : 2.2 : side / 2 + half;
         var all = new List<(double, double, double, double)> { (-side - half, -12, half, far) };
         if (!people || type != "cable_car") return all;
@@ -822,7 +858,6 @@ public static class RopewayStage
         bool InWay(Line line, int end)
         {
             var at = line.End(end);
-            var (de, dn) = line.Way(end);
             foreach (var other in lines)
                 for (int o = 0; o < 2; o++)
                 {
@@ -833,7 +868,8 @@ public static class RopewayStage
                             for (double past = b.P0 + 0.25; past < b.P1; past += 0.5)
                             {
                                 double up = end == 0 ? -past : past;
-                                var p = Seen(other, o, at.E + de * up + dn * right, at.N + dn * up - de * right);
+                                var here = Probe(line, end, (up, right));
+                            var p = Seen(other, o, here.E, here.N);
                                 if (theirs.Exists(t => p.Right > t.R0 && p.Right < t.R1 && p.Past > t.P0 && p.Past < t.P1)) return true;
                             }
                 }
@@ -849,7 +885,6 @@ public static class RopewayStage
             if (rail && rails[(line, end)].Any(p => p.Right > b.R0 - clear && p.Right < b.R1 + clear && p.Past > b.P0 - clear && p.Past < b.P1 + clear)) return false;
             if (Share(line.Ends[end].Walls, b.R0, b.P0, b.R1, b.P1) > Slight) return false;
             var at = line.End(end);
-            var (de, dn) = line.Way(end);
             foreach (var other in lines)
                 for (int o = 0; o < 2; o++)
                 {
@@ -859,7 +894,8 @@ public static class RopewayStage
                         for (double past = b.P0 + 0.25; past < b.P1; past += 0.5)
                         {
                             double up = end == 0 ? -past : past;
-                            var p = Seen(other, o, at.E + de * up + dn * right, at.N + dn * up - de * right);
+                            var here = Probe(line, end, (up, right));
+                            var p = Seen(other, o, here.E, here.N);
                             if (p.Right > way.R0 && p.Right < way.R1 && p.Past > way.P0 && p.Past < way.P1) return false;
                         }
                 }
@@ -868,7 +904,7 @@ public static class RopewayStage
         // how far behind an end people may stand between the tracks: before a railway, before another lift's carriers
         double Room(Line line, int end)
         {
-            double middle = -line.Tracks / 2;
+            double middle = -Side(line) / 2;
             double room = rails[(line, end)].Where(p => p.Past > 0 && Math.Abs(p.Right - middle) < 2.2).Select(p => p.Past - clear).DefaultIfEmpty(99).Min();
             for (double past = 2.3; past < Math.Min(room, 12); past += 0.25)
                 if (!Free(line, end, (middle - 1.8, past, middle + 1.8, past + 0.3), false)) return past;
@@ -886,7 +922,7 @@ public static class RopewayStage
         // the platform with the ways to it, and the control cabin behind it
         bool Outer(Line line, int end, int track)
         {
-            double side = line.Tracks, half = line.Small ? 1.2 : 2.2, far = line.Small ? 1.5 : 2.2;
+            double side = Side(line), half = line.Small ? 1.2 : 2.2, far = line.Small ? 1.5 : 2.2;
             double On(double m) => track == 0 ? m : -side - m;
             (double, double, double, double) Box(double from, double p0, double to, double p1) => (Math.Min(On(from), On(to)), p0, Math.Max(On(from), On(to)), p1);
             return Free(line, end, Box(half, -far, half + 8, far), true) && Free(line, end, Box(half + 0.5, far, half + 2.9, far + 2.7), true);
@@ -912,6 +948,14 @@ public static class RopewayStage
     private const double Larger = 3;
     /// <summary>And this much where the building is too large to go for an open station: without a hall nobody could use the lift.</summary>
     private const double LargerInLarge = 6;
+    /// <summary>And this much for a large cable car or a gondola where nothing else stands: those are known for their closed stations.</summary>
+    private const double LargerAlone = 12;
+    /// <summary>So much of such a hall may stand in a neighbour, cut out of it, and so much on a road, where no other lift ends near.</summary>
+    private const double InNeighbour = 0.3, OnRoad = 0.05;
+    /// <summary>The same where another lift ends near by: their halls are set apart afterwards.</summary>
+    private const double BesideLift = 0.13;
+    /// <summary>The longest passage from a hall through the rest of its building, m.</summary>
+    private const float LongestPassage = 30;
     /// <summary>The longest and widest hall, m: a larger building keeps the rest.</summary>
     private const double Longest = 30;
 
@@ -926,9 +970,10 @@ public static class RopewayStage
     {
         const double reach = 35;
         bool changed = false;
-        int halls = 0, opened = 0, small = 0, between = 0, moved = 0;
+        int halls = 0, opened = 0, small = 0, between = 0, moved = 0, cut = 0, passages = 0;
         var stay = new List<string>();
         var both = new List<string>();
+        var shut = new List<string>();
         var ends = (from line in lines from end in new[] { 0, 1 } where line.Ends[end].Closed && Turning(line) select (Line: line, End: end)).ToList();
         static bool Turning(Line line) => Cabins(line) || TypeOf(line) == "chair_lift";
         // what is round each: walled buildings, and points along roads and railways, right and past
@@ -987,31 +1032,38 @@ public static class RopewayStage
             (double r0, double r1, double p0, double p1) = (ring.Min(p => p.Right), ring.Max(p => p.Right), ring.Min(p => p.Past), ring.Max(p => p.Past));
             (LiftRect, int, int)? best = null;
             bool large = Across(rings[own].Ring) > Taken;
-            double over = large ? LargerInLarge : Larger;
+            bool known = Cabins(line) && !line.Tight && line.Osm?.Seats > (TypeOf(line) == "cable_car" ? RopewayLine.SmallSeats : 0);
+            double over = known ? LargerAlone : large ? LargerInLarge : Larger, least = double.MaxValue;
+            (LiftRect, int, int)? forced = null;
+            bool alone = known && !ends.Exists(o => o != (line, end) && Flat(o.Line.End(o.End), line.End(end)) < 25);
             for (int turn = 0; turn < (line.Island || line.Only != null || end == 1 && !Cabins(line) ? 1 : 2); turn++)
             {
                 var need = LiftHall.Needs(Plan(line, end, turn, double.NaN));
                 double by = Math.Max(Math.Max(r0 - need.Right0, need.Right1 - r1), (end == 0 ? -need.Up0 : need.Up1) - p1);
-                if (by >= over - (turn > 0 ? 0.5 : 0) || Hit(line, end, need, own, large)) continue;
+                var (walls, roads) = Hit(line, end, need, own, large || known);
+                double hit = walls + roads;
+                if (hit + turn * 0.02 < least) (forced, least) = ((need, turn, own), hit + turn * 0.02);
+                if (by >= over - (turn > 0 ? 0.5 : 0) || hit > 0.02 && !(known && walls <= (alone ? InNeighbour : BesideLift) && roads <= OnRoad)) continue;
                 (best, over) = ((need, turn, own), Math.Max(by, 0));
             }
-            return best;
+            return best ?? (line.Ends[end].Forced ? forced : null);
         }
-        // whether a hall stands on something outside its building
-        bool Hit(Line line, int end, LiftRect a, int own, bool large)
+        // how much of a hall stands on something outside its building
+        (double Walls, double Roads) Hit(Line line, int end, LiftRect a, int own, bool large)
         {
             var (rings, ways) = round[(line, end)];
             // (the map draws a large building in parts, wall to wall)
             var part = rings.Select((o, i) => i == own || large && Touch(rings[own].Ring, o.Ring)).ToList();
             var (p0, p1) = end == 0 ? (-a.Up1, -a.Up0) : (a.Up0, a.Up1);
-            int all = 0, hit = 0;
+            int all = 0, hit = 0, road = 0;
             for (double right = a.Right0 + 0.25; right < a.Right1; right += 0.5)
                 for (double past = p0 + 0.25; past < p1; past += 0.5, all++)
                 {
                     if (rings.Where((_, i) => part[i]).Any(o => Inside(o.Seen, right, past))) continue;
-                    if (rings.Where((_, i) => !part[i]).Any(o => Inside(o.Seen, right, past)) || ways.Exists(w => Dist(w.Right, w.Past, right, past) < w.Half)) hit++;
+                    if (rings.Where((_, i) => !part[i]).Any(o => Inside(o.Seen, right, past))) hit++;
+                    else if (ways.Exists(w => Dist(w.Right, w.Past, right, past) < w.Half)) road++;
                 }
-            return hit > 0.02 * all;
+            return (hit / (double)Math.Max(1, all), road / (double)Math.Max(1, all));
         }
 
         foreach (var line in ends.Select(e => e.Line).Distinct().ToList())
@@ -1058,7 +1110,12 @@ public static class RopewayStage
             var t = Turn(line);
             var inWay = rings.Where(o => Share([o.Seen], t.R0, -6, t.R1, t.P1) > Slight).ToList();
             string where = $"{line.Osm?.Name ?? "no name"} {(end == 0 ? "bottom" : "top")} {line.End(end).E:0} {line.End(end).N:0}";
-            if (inWay.Exists(o => Across(o.Ring) > Taken)) { stay.Add(where); continue; }
+            if (inWay.Exists(o => Across(o.Ring) > Taken)) 
+            {
+                if (station.Forced) stay.Add(where);
+                else (station.Forced, changed, cut) = (true, true, cut + 1);
+                continue;
+            }
             (station.Closed, station.Hall, station.Beside, changed) = (false, null, "", true);
             foreach (var o in inWay)
             {
@@ -1068,7 +1125,73 @@ public static class RopewayStage
             }
             opened++;
         }
-        Console.WriteLine($"ropeways: of {ends.Count} closed ends {opened} have no room for a hall and go open, {small} cable cars of unknown size are small, {between} have their platform between the tracks for it");
+        Console.WriteLine($"ropeways: of {ends.Count} closed ends {opened} have no room for a hall and go open, {cut} get one cut out of a building too large to go, {small} cable cars of unknown size are small, {between} have their platform between the tracks for it");
+        if (changed) return true;
+
+        // two lifts that end in one place, one going on from the other or side by side: both a little earlier, as little as sets their halls (and their
+        // cabins) apart; where nothing does, the smaller one goes open
+        (LiftRect Need, int Turn, int Own)? RoomAt(Line line, int end, double by)
+        {
+            var was = round[(line, end)];
+            round[(line, end)] = ([.. was.Rings.Select(o => (o.Key, o.Ring, o.Seen.Select(p => (p.Right, p.Past + by)).ToArray()))], [.. was.Ways.Select(w => (w.Right, w.Past + by, w.Half))]);
+            var room = Room(line, end);
+            round[(line, end)] = was;
+            return room;
+        }
+        double Over((Line Line, int End) a, LiftRect at, (Line Line, int End) b, LiftRect on)
+        {
+            int all = 0, hit = 0;
+            for (double right = at.Right0 + 0.2; right < at.Right1; right += 0.4)
+                for (double up = at.Up0 + 0.2; up < at.Up1; up += 0.4, all++)
+                {
+                    var p = Probe(a.Line, a.End, (up, right));
+                    var q = Seen(b.Line, b.End, p.E, p.N);
+                    if (on.Contains((float)q.Right, (float)(b.End == 0 ? -q.Past : q.Past))) hit++;
+                }
+            return hit / (double)Math.Max(1, all);
+        }
+        LiftRect Moved(LiftRect a, int end, double by) => end == 0 ? a with { Up0 = a.Up0 + (float)by, Up1 = a.Up1 + (float)by } : a with { Up0 = a.Up0 - (float)by, Up1 = a.Up1 - (float)by };
+        var apart = new List<string>();
+        for (int i = 0; i < ends.Count; i++)
+            for (int k = i + 1; k < ends.Count; k++)
+            {
+                var (a, b) = (ends[i], ends[k]);
+                if (a.Line == b.Line || !a.Line.Ends[a.End].Closed || !b.Line.Ends[b.End].Closed || Flat(a.Line.End(a.End), b.Line.End(b.End)) > 60) continue;
+                if (Room(a.Line, a.End) is not { } ra || Room(b.Line, b.End) is not { } rb || Over(a, ra.Need, b, rb.Need) <= 0.002 && Over(b, rb.Need, a, ra.Need) <= 0.002) continue;
+                const double step = 0.5, most = 12;
+                var tried = new Dictionary<(int, bool), LiftRect?>();
+                LiftRect? At(bool second, int n)
+                {
+                    if (tried.TryGetValue((n, second), out var known)) return known;
+                    var (line, end) = second ? b : a;
+                    return tried[(n, second)] = line.Length < 150 + n * step ? null : RoomAt(line, end, n * step) is { } room ? Moved(room.Need, end, n * step) : null;
+                }
+                (int A, int B)? best = null;
+                for (int sum = 1; sum <= 2 * most / step && best == null; sum++)
+                    foreach (int n in Enumerable.Range(0, sum + 1).OrderBy(n => Math.Abs(2 * n - sum)))
+                    {
+                        if (n * step > most || (sum - n) * step > most || At(false, n) is not { } ha || At(true, sum - n) is not { } hb) continue;
+                        if (Over(a, ha, b, hb) > 0.002 || Over(b, hb, a, ha) > 0.002) continue;
+                        best = (n, sum - n);
+                        break;
+                    }
+                changed = true;
+                string both2 = $"{a.Line.Osm?.Name} / {b.Line.Osm?.Name}";
+                if (best is { } by)
+                {
+                    Shorten(a.Line, a.End, by.A * step);
+                    Shorten(b.Line, b.End, by.B * step);
+                    apart.Add(FormattableString.Invariant($"{both2} {by.A * step:0.0} and {by.B * step:0.0} m"));
+                }
+                else
+                {
+                    var less = (a.Line.Osm?.Seats ?? 0) <= (b.Line.Osm?.Seats ?? 0) ? a : b;
+                    var station = less.Line.Ends[less.End];
+                    (station.Closed, station.Hall, station.Beside) = (false, null, "");
+                    apart.Add($"{both2}: {less.Line.Osm?.Name} goes open");
+                }
+            }
+        if (apart.Count > 0) Console.WriteLine($"ropeways: {apart.Count} pairs of halls in one place set apart: {string.Join("; ", apart)}");
         if (changed) return true;
 
         // as large as the building: out from the least one while that is in it, clear of the next lift's
@@ -1078,12 +1201,12 @@ public static class RopewayStage
             var station = line.Ends[end];
             var (rings, _) = round[(line, end)];
             var ring = rings[own].Seen;
-            var others = needs.Where(o => o.Key != (line, end) && Flat(o.Key.Line.End(o.Key.End), line.End(end)) < 70).Select(o => o.Value.Need is var a && o.Key.Line.Ends[o.Key.End].Hall is { } h ? (o.Key, h) : (o.Key, a))
+            var others = needs.Where(o => o.Key != (line, end) && Flat(o.Key.Line.End(o.Key.End), line.End(end)) < 70).Select(o => o.Value.Need is var a && o.Key.Line.Ends[o.Key.End].Hall is { } h ? (o.Key, h) : (o.Key, a)).Select(o => (o.Key, Item2: o.Item2.Grown(0.4f)))   // (a hand's width between two)
                 .Select(o => new[] { (o.Item2.Right0, o.Item2.Up0), (o.Item2.Right1, o.Item2.Up0), (o.Item2.Right1, o.Item2.Up1), (o.Item2.Right0, o.Item2.Up1) }
                     .Select(c => Probe(o.Key.Line, o.Key.End, (c.Item2, c.Item1))).Select(p => Seen(line, end, p.E, p.N)).ToArray()).ToList();
             double Of(List<(double, double)[]> what, LiftRect a) => Share(what, a.Right0, end == 0 ? -a.Up1 : a.Up0, a.Right1, end == 0 ? -a.Up0 : a.Up1);
             string where = $"{line.Osm?.Name ?? "no name"} {(end == 0 ? "bottom" : "top")} {line.End(end).E:0} {line.End(end).N:0}";
-            if (Of(others, need) > 0.01) both.Add(where);
+            if (Of(others, need) > 0.01) both.Add(where + " (the next lift's hall)");
             // on the line's side no farther than the climbing cable has the roof over it
             float front = (float)(TypeOf(line) == "cable_car" ? 8 : (Cabins(line) ? RopewayCable.GondolaPlatform : RopewayCable.ChairPlatform) + 4);
             var hall = need;
@@ -1116,25 +1239,63 @@ public static class RopewayStage
                 var a = d.Sill.Moved(d.Sill.FaceRight * 1.2f, d.Sill.FaceUp * 1.2f);
                 return Of(walls, LiftRect.Between(a.Right - 0.9f, a.Up - 0.9f, a.Right + 0.9f, a.Up + 0.9f)) <= 0;
             }
-            LiftHall Made(float[]? doors) => Plan(line, end, Info(line) with { Back0 = null, Back1 = null, Doors0 = end == 0 ? doors : null, Doors1 = end == 1 ? doors : null }).Hall!;
-            var usual = Made(null);
+            var on = Hit(line, end, need, own, true);
+            if (on.Walls + on.Roads > 0.02) both.Add($"{where} ({on.Walls:P0} in a neighbour, {on.Roads:P0} on a road)");
+            var plan = Plan(line, end, Info(line) with { Back0 = null, Back1 = null, Doors0 = null, Doors1 = null });
+            var usual = plan.Hall!;
+            // one gets on from it: not into a corner behind the queue's rails or the control cabin
+            bool Inward(LiftDoor d) => usual.Leads(plan, d);
             if (usual.Doors.All(Free)) continue;
-            var picked = new List<(LiftWall Wall, float At)>();
+            var spots = (from wall in new[] { LiftWall.Right, LiftWall.Behind, LiftWall.Left } let side = wall != LiftWall.Behind
+                         from i in Enumerable.Range(0, 60) let at = (side ? hall.Up0 : hall.Right0) + 1.8f + i * 0.5f where at < (side ? hall.Up1 : hall.Right1) - 1.8f
+                         let door = new LiftDoor(wall switch { LiftWall.Right => new LiftSpot(hall.Right1, at, 0, 1, 0), LiftWall.Left => new LiftSpot(hall.Right0, at, 0, -1, 0), _ => new LiftSpot(at, end == 0 ? hall.Up0 : hall.Up1, 0, 0, end == 0 ? -1 : 1) }, LiftHall.DoorWide)
+                         where Inward(door) select (Wall: wall, At: at, Door: door)).ToList();
+            var picked = new List<(LiftWall Wall, float At, float Passage)>();
             foreach (var d in usual.Doors)
             {
-                var spots = from wall in new[] { LiftWall.Right, LiftWall.Behind, LiftWall.Left } let side = wall != LiftWall.Behind
-                            from i in Enumerable.Range(0, 60) let at = (side ? hall.Up0 : hall.Right0) + 1.8f + i * 0.5f where at < (side ? hall.Up1 : hall.Right1) - 1.8f
-                            let door = new LiftDoor(wall switch { LiftWall.Right => new LiftSpot(hall.Right1, at, 0, 1, 0), LiftWall.Left => new LiftSpot(hall.Right0, at, 0, -1, 0), _ => new LiftSpot(at, end == 0 ? hall.Up0 : hall.Up1, 0, 0, end == 0 ? -1 : 1) }, LiftHall.DoorWide)
-                            where Free(door) && !picked.Exists(p => p.Wall == wall && Math.Abs(p.At - at) < 4)
-                            orderby Math.Abs(door.Sill.Right - d.Sill.Right) + Math.Abs(door.Sill.Up - d.Sill.Up) select (wall, at);
-                foreach (var spot in spots.Take(1)) picked.Add(spot);
+                var free = spots.Where(p => Free(p.Door) && !picked.Exists(q => q.Wall == p.Wall && Math.Abs(q.At - p.At) < 4)).OrderBy(p => Math.Abs(p.Door.Sill.Right - d.Sill.Right) + Math.Abs(p.Door.Sill.Up - d.Sill.Up));
+                foreach (var spot in free.Take(1)) picked.Add((spot.Wall, spot.At, 0));
             }
-            if (picked.Count == 0) { both.Add(where + " (no door leads out)"); continue; }
-            station.Doors = [.. picked.SelectMany(p => new[] { (float)p.Wall, Cm(p.At) })];
+            if (picked.Count == 0)
+            {
+                // straight through the rest of the building, the shortest way, not through the next lift's hall
+                var ways = from p in spots from length in Enumerable.Range(2, (int)LongestPassage - 1)
+                           let far = p.Door with { Sill = p.Door.Sill.Moved(p.Door.Sill.FaceRight * length, p.Door.Sill.FaceUp * length), Passage = length }
+                           where Free(far) && Of(others, LiftHall.Way(far)) <= 0
+                           orderby length, Math.Abs(p.Door.Sill.Right - usual.Doors[0].Sill.Right) + Math.Abs(p.Door.Sill.Up - usual.Doors[0].Sill.Up) select (p.Wall, p.At, (float)length);
+                foreach (var way in ways.Take(1)) { picked.Add(way); passages++; }
+            }
+            if (picked.Count == 0) { shut.Add(where); continue; }
+            float[] Told() => [.. picked.SelectMany(p => new[] { (float)p.Wall, Cm(p.At), p.Passage })];
+            // the queue follows the doors: one it then stands before goes, as long as another is left
+            for (int i = picked.Count - 1; i >= 0 && picked.Count > 1; i--)
+            {
+                var then = Plan(line, end, Info(line) with { Back0 = null, Back1 = null, Doors0 = end == 0 ? Told() : null, Doors1 = end == 1 ? Told() : null });
+                if (!then.Hall!.Leads(then, then.Hall.Doors[i])) picked.RemoveAt(i);
+            }
+            station.Doors = Told();
+            bool Leads()
+            {
+                var made = Plan(line, end, Info(line) with { Back0 = null, Back1 = null, Doors0 = end == 0 ? Told() : null, Doors1 = end == 1 ? Told() : null });
+                return made.Hall!.Leads(made, made.Hall.Doors[0]);
+            }
+            if (!Leads())
+            {
+                // the queue moved with the door and took the way to it: any other place, one after the other
+                bool found = false;
+                foreach (var spot in spots.Where(p => Free(p.Door)).OrderBy(p => Math.Abs(p.Door.Sill.Right - usual.Doors[0].Sill.Right) + Math.Abs(p.Door.Sill.Up - usual.Doors[0].Sill.Up)))
+                {
+                    picked = [(spot.Wall, spot.At, 0)];
+                    if (found = Leads()) break;
+                }
+                if (!found) shut.Add(where + " (into a corner)");
+                station.Doors = Told();
+            }
             moved++;
         }
-        Console.WriteLine($"ropeways: {halls} halls, {moved} with their doors in another place; no hall and no way in, their building too large to go: {stay.Count}: {string.Join("; ", stay)}");
+        Console.WriteLine($"ropeways: {halls} halls, {moved} with their doors in another place, {passages} with a passage out; no hall: {stay.Count}: {string.Join("; ", stay)}");
         Console.WriteLine($"ropeways: halls that need a look, {both.Count}, for the next lift's hall in the same place or their doors: {string.Join("; ", both)}");
+        Console.WriteLine($"ropeways: no door leads out of {shut.Count} halls: {string.Join("; ", shut)}");
         foreach (var kind in needs.Keys.GroupBy(o => TypeOf(o.Line)))
             Console.WriteLine($"  {kind.Key,-12} {kind.Count(),4} halls, {kind.Average(o => o.Line.Ends[o.End].Hall!.Value.Width):0.0} by {kind.Average(o => o.Line.Ends[o.End].Hall!.Value.Depth):0.0} m on average");
         return false;
@@ -1380,6 +1541,8 @@ public static class RopewayStage
             Down0 = line.Ends[0].Down.Count > 0 ? [.. line.Ends[0].Down] : null, Down1 = line.Ends[1].Down.Count > 0 ? [.. line.Ends[1].Down] : null,
             Booth0 = line.Ends[0].Booth > 0 ? line.Ends[0].Booth : null, Booth1 = line.Ends[1].Booth > 0 ? line.Ends[1].Booth : null,
             Long0 = Metres(line.Ends[0].Lane), Long1 = Metres(line.Ends[1].Lane), Side0 = line.Ends[0].Side, Side1 = line.Ends[1].Side,
+            Next = line.P.Count > 2 && line.Ends.Any(s => Walls(s) != null) ? [.. new[] { line.P[1].E, line.P[1].N, line.P[^2].E, line.P[^2].N }.Select(v => Math.Round(v, 1))] : null,
+            Gap = line.Gap > 0 && line.Ends.Any(s => Walls(s) != null) ? (float)Math.Round(line.Gap, 1) : null,
             Small = line.Tight ? true : null, Hall0 = Walls(line.Ends[0]), Hall1 = Walls(line.Ends[1]), Doors0 = line.Ends[0].Hall != null ? line.Ends[0].Doors : null, Doors1 = line.Ends[1].Hall != null ? line.Ends[1].Doors : null,
         };
     }
@@ -1411,7 +1574,7 @@ public static class RopewayStage
                 double cable = line.End(end).Z - s.Ground;
                 string where = end == 0 ? "bottom" : "top";
                 if (s.Beside != "") odd.Add($"{where}: closed for {s.Beside.Replace("\"", "")} beside it");
-                if (s.Back > 0) odd.Add($"{where}: turns {F(s.Back)} m before a building");
+                if (s.Back > 0) odd.Add($"{where}: ends {F(s.Back)} m before the map's end");
                 if (s.Down.Count > 0) odd.Add($"{where}: {s.Down.Count / 2} shed(s) taken down");
                 if (cable is < 1 or > 12) odd.Add($"{where}: cable {F(cable)} m above the ground");
                 if (s.Clear < 0.3) odd.Add($"{where}: only {F(s.Clear)} m under a carrier");
