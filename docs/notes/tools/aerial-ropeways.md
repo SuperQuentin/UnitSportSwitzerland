@@ -20,6 +20,7 @@
     in or against its wall at 37; now in front of the way in, of every lift with cabins (`ATravellerLandsInFrontOfTheWayIn`). `Next` and `Gap` are
     written for all of those, not only the ones with a hall. The stage picks one of
     `LiftLanding.Places` (`Land0/1`, `Landings`): free of buildings, halls, roads and decks, about 2 m beyond the foot of a ramp or steps. All 876 are free.
+    The travel sign (`LiftLanding.Signs`, `Sign0/1`) stands beside each landing, facing it, free of the same things and 1.5 m from the next sign: all 876 too.
   - **Large cable cars that stay open** are mostly so on the map: their station there is an `Offenes Gebaeude` or a `Flugdach` (Klosters Gotschnaboden,
     Col du Pillon, Betten, Champéry, Mörel, Blatten). A few in closed buildings do not fit (Stockhorn's middle station, Gemmi, Hoher Kasten's bottom).
   - **The map's line is the middle of the lift** (`world/ski-lifts`): `End` and `P` are the map's, `Foot` is the way-up cable's end, where a

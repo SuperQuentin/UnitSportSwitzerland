@@ -84,13 +84,22 @@ public partial class TravelSigns : Node3D
         Refresh();
     }
 
+    private static readonly bool Pictures = CmdArgs.Has("--shot-queue") || CmdArgs.Has("--shot");
+
+    /// <summary>What the signs stand round: the player, or in a picture run, which has none, the camera.</summary>
+    private GlobalPos? Eye(WorldOrigin origin)
+    {
+        if (_me() is { } me && IsInstanceValid(me)) return me.Global;
+        if (!Pictures || GetViewport()?.GetCamera3D() is not { } camera) return null;
+        var (e, n) = origin.ToLv95(camera.GlobalPosition);
+        return GlobalPos.FromLv95(e, n, camera.GlobalPosition.Y);
+    }
+
     private void Refresh()
     {
-        var me = _me();
         _nearest.Clear();
-        if (PlacesService.Instance is { Catalogue.Count: > 0 } places && me != null && IsInstanceValid(me) && _origin() is { } origin && AdventureLog.Adventuring)
+        if (PlacesService.Instance is { Catalogue.Count: > 0 } places && _origin() is { } origin && Eye(origin) is { } at && AdventureLog.Adventuring)
         {
-            var at = me.Global;
             places.Catalogue.Near(at, RangeM, _near);
             foreach (var poi in _near)
                 if (TravelNetwork.IsPoint(poi)) _nearest.Add((poi, TravelNetwork.Distance(poi, at)));
@@ -99,7 +108,10 @@ public partial class TravelSigns : Node3D
             var book = AdventureTravel.Instance?.MyBook;
             var sb = new System.Text.StringBuilder();
             foreach (var (poi, _) in _nearest)
-                sb.Append(poi.Id).Append(book?.Has(poi.Id) == true ? '+' : '-').Append(GroundSpot.Key(_ground(origin.ToWorld(poi.E, poi.N, 0))));
+            {
+                var (e, n, _) = TravelNetwork.PlaceOf(poi).At.Lv95;
+                sb.Append(poi.Id).Append(book?.Has(poi.Id) == true ? '+' : '-').Append(GroundSpot.Key(_ground(origin.ToWorld(e, n, 0))));
+            }
             sb.Append((int)(origin.E / 1000)).Append('/').Append((int)(origin.N / 1000));
             string shape = sb.ToString();
             if (shape == _shape) return;
@@ -129,7 +141,7 @@ public partial class TravelSigns : Node3D
         Span<int> counts = stackalloc int[10];
         foreach (var (poi, _) in _nearest)
         {
-            _placed.Add((poi, GroundSpot.In(this, origin.Frame, GlobalPos.FromLv95(poi.E, poi.N, poi.Elevation), _ground, out _)));
+            _placed.Add((poi, GroundSpot.In(this, origin.Frame, TravelNetwork.PlaceOf(poi).At, _ground, out _)));
             counts[Layer(poi, book)]++;
         }
         for (int k = 2; k < 10; k++) _layers[k].Multimesh.InstanceCount = counts[k];
@@ -137,10 +149,16 @@ public partial class TravelSigns : Node3D
         foreach (var (poi, local) in _placed)
         {
             int k = Layer(poi, book);
-            // a stable turn per point, so signs do not all face north
-            float yaw = (float)(poi.Hash % 360) * Mathf.Pi / 180f;
-            _layers[k].Multimesh.SetInstanceTransform(at[k]++, new Transform3D(new Basis(Vector3.Up, yaw), local));
+            _layers[k].Multimesh.SetInstanceTransform(at[k]++, new Transform3D(new Basis(Vector3.Up, Yaw(origin, poi)), local));
         }
+    }
+
+    /// <summary>At a lift's way in it faces who arrives; elsewhere a stable turn per point, so signs do not all face north.</summary>
+    private float Yaw(WorldOrigin origin, Poi poi)
+    {
+        var (foot, face) = TravelNetwork.PlaceOf(poi);
+        var (e, n, _) = foot.Lv95;
+        return face is { } way ? Core.Teleporter.YawAlong(origin, e, n, way) - GlobalRotation.Y : (float)(poi.Hash % 360) * Mathf.Pi / 180f;
     }
 
     private static int Layer(Poi poi, TravelBook? book) => (int)TravelNetwork.KindOf(poi.Kind) * 2 + (book?.Has(poi.Id) == true ? 1 : 0);
@@ -184,9 +202,9 @@ public partial class TravelSigns : Node3D
         bool lit = book?.Has(poi.Id) == true;
         Items.Outline target = default;
         foreach (var (placed, local) in s._placed)
-            if (placed.Id == poi.Id && s._layers[Layer(poi, book)] is { } layer)
+            if (placed.Id == poi.Id && s._origin() is { } origin && s._layers[Layer(poi, book)] is { } layer)
                 target = Items.Outline.Around(s, layer.Multimesh.Mesh,
-                    new Transform3D(new Basis(Vector3.Up, (float)(poi.Hash % 360) * Mathf.Pi / 180f), local));
+                    new Transform3D(new Basis(Vector3.Up, s.Yaw(origin, poi)), local));
         return new(s.PromptText(poi, lit), target);
     }
 

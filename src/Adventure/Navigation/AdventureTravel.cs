@@ -24,8 +24,6 @@ public partial class AdventureTravel : Node
     private const double TickEvery = 1.0;
     /// <summary>Slower than this a body in a vehicle still unlocks (navigation plan 5.2).</summary>
     private const float UnlockSpeed = 15f;
-    /// <summary>Where the body lands from the sign's foot (east of it), metres.</summary>
-    private const float ArriveOffsetM = 5f;
     public const string FaresPath = "res://assets/adventure/fares.json";
 
     public static AdventureTravel? Instance { get; private set; }
@@ -273,7 +271,7 @@ public partial class AdventureTravel : Node
         book.Spent += fare.Chf;
         p.Touch(TravelBook.Section);
         Trips++;
-        var (e, n, _) = ArrivalOf(to!);
+        var (e, n, _) = TravelNetwork.ArrivalOf(to!);
         PlacesService.Instance?.Arrived(peer, e, n);
         var s = StateOf(peer);
         s.HasLast = false;
@@ -286,17 +284,6 @@ public partial class AdventureTravel : Node
         }
         else if (!_networked && peer == AdventureService.LocalPeer) DepartAt(to.Id, fare.Chf, e, n);
         return null;
-    }
-
-    /// <summary>
-    /// Where a trip lands, and which way it looks (an LV95 vector; null: as before): beside the sign's foot; at a cable car or a gondola in front of
-    /// the station's way in (<see cref="World.Ropeways.LiftLanding"/>), the same on every peer.
-    /// </summary>
-    public static (double E, double N, (double E, double N)? Face) ArrivalOf(Poi to)
-    {
-        var (e, n) = (to.E, to.N);
-        return to.Kind == PoiKind.CableCarStation && World.Ropeways.LiftLanding.Of(e, n, to.Is(PoiFlags.Top)) is var (atE, atN, faceE, faceN)
-            ? (atE, atN, (faceE, faceN)) : (e + ArriveOffsetM, n, null);
     }
 
     /// <summary>
@@ -313,7 +300,7 @@ public partial class AdventureTravel : Node
         var (why, fare) = TravelNetwork.MayTravel(AskOf(bot.Id, p, to, sign), Rules);
         if (why != TravelRefusal.None) return TravelNetwork.Why(why);
         if (fare.Chf > 0 && !(Bank.Instance?.Charge(bot.Id, fare.Chf, out _) ?? false)) return TravelNetwork.Why(TravelRefusal.CantAfford);
-        var (e, n, face) = ArrivalOf(to!);
+        var (e, n, face) = TravelNetwork.ArrivalOf(to!);
         if (bot.Body.Origin is not { } origin) return "no origin";
         float ground = GroundAt?.Invoke(e, n) ?? to!.Elevation;
         bot.Body.DebugLaunch(origin.ToWorld(e, n, ground + 1.5), Vector3.Zero);
@@ -591,7 +578,7 @@ public partial class AdventureTravel : Node
         // a place one tracked is reached by travelling there: nothing to track any more
         if (_adventure.TrackedPlace is { } t && Math.Abs(t.E - poi.E) < 1 && Math.Abs(t.N - poi.N) < 1) _adventure.UntrackPlace();
         Departing?.Invoke(poi, fare);
-        TravelCurtain.Play(poi, () => Teleporter.Instance?.TeleportTo(e, n, poi.Name, ArrivalOf(poi).Face));
+        TravelCurtain.Play(poi, () => Teleporter.Instance?.TeleportTo(e, n, poi.Name, TravelNetwork.ArrivalOf(poi).Face));
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]

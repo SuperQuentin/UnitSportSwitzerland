@@ -100,6 +100,10 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     /// <summary>Which of <c>LiftLanding.Places</c> a traveller lands at, the first that no building, hall or road takes; null: the first.</summary>
     public int? Land0 { get; init; }
     public int? Land1 { get; init; }
+
+    /// <summary>Which of <c>LiftLanding.Signs</c> the travel sign stands at, the first that nothing takes; null: the first.</summary>
+    public int? Sign0 { get; init; }
+    public int? Sign1 { get; init; }
 }
 
 /// <summary>
