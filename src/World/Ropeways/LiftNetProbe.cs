@@ -187,6 +187,8 @@ public partial class LiftNetProbe : Core.ChatProbe
             chair = int.Parse(said.Split(' ', '.')[1], System.Globalization.CultureInfo.InvariantCulture);
         }
         _stood = 0;
+        // what the lift's own people leave on it: asked now, before it is there (afterwards it is of its next trip)
+        int free = LiftBoarding.Places(line) - System.Numerics.BitOperations.PopCount(RopewayService.CrowdOn(line, chair));
         int before = (chair + 1) % RopewayMotion.Count(line);
         if (_role == "B")
         {
@@ -204,9 +206,11 @@ public partial class LiftNetProbe : Core.ChatProbe
         Expect(aboard, _role == "A" ? "A was picked up with no key" : "B was picked up");
         if (!aboard) return;
         GD.Print($"{Log} on chair {Me!.LiftCarrier}, seat {Me.LiftSeat}, asked for chair {chair}");
-        // the chairs count down past the station: one that missed its chair is on the next lower one, as it should be
-        bool missed = Me.LiftCarrier == (chair - 1 + RopewayMotion.Count(line)) % RopewayMotion.Count(line);
-        Expect(Me.LiftCarrier == chair, missed ? $"missed chair {chair} and took the next, {Me.LiftCarrier}; this peer stood still for up to {_stood:F1} s, so run it again if that is long"
+        // the chairs count down past the station: one that missed its chair, or found it full, is on the next lower one with a place left, as
+        // it should be. The lift's own people may fill that one too
+        int later = (chair - Me.LiftCarrier + RopewayMotion.Count(line)) % RopewayMotion.Count(line);
+        Expect(Me.LiftCarrier == chair, later <= 4 ? $"missed chair {chair} and took {Me.LiftCarrier}, {later} later; the lift's own people left {free} places on {chair}, "
+                + (free < 2 ? "too few for both" : $"enough for both; this peer stood still for up to {_stood:F1} s, so run it again if that is long")
             : $"on the chair it waited for ({Me.LiftCarrier}, asked for {chair})");
         float health = Me.Health;
         if (!await Watch(line, at)) return;
