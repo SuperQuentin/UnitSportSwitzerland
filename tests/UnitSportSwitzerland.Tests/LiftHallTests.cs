@@ -144,9 +144,13 @@ public class LiftHallTests
                 var plan = new LiftStationPlan(LiftLeaves.Line(l)!, top);
                 if (plan.Hall is not { } own) continue;
                 before++;
-                // straight ahead through the door
-                var ahead = plan.FromWorld(land.E + land.FaceE * LiftLanding.Before, land.N + land.FaceN * LiftLanding.Before);
-                if (!own.Doors.Take(1).Any(d => Math.Abs(ahead.Right - d.Sill.Right) + Math.Abs(ahead.Up - d.Sill.Up) < 0.05f)) wrong.Add($"{at}: not before its door");
+                // outside, on the door's side, looking at the door
+                var sill = own.Doors[0].Sill;
+                var from = plan.FromWorld(land.E, land.N);
+                var to = plan.FromWorld(land.E + land.FaceE, land.N + land.FaceN);
+                float out_ = (from.Right - sill.Right) * sill.FaceRight + (from.Up - sill.Up) * sill.FaceUp, away = float.Hypot(from.Right - sill.Right, from.Up - sill.Up);
+                float left = float.Hypot(from.Right + (to.Right - from.Right) * away - sill.Right, from.Up + (to.Up - from.Up) * away - sill.Up);
+                if (out_ < LiftLanding.Before - 0.01f || left > 0.05f) wrong.Add($"{at}: not before its door");
             }
         Assert.True(wrong.Count == 0, $"{wrong.Count}:\n{string.Join("\n", wrong)}");
         // (a travel point where no lift ends keeps its own place)

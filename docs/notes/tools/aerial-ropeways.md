@@ -18,7 +18,8 @@
     Because of that a known large cable car or gondola may take 13 % of its hall out of a neighbour (`BesideLift`) even beside another lift.
   - **Travel landings** (`LiftLanding`): the travel network's cable car points are the map's own line ends, so 5 m east of them was in a hall at 403 and
     in or against its wall at 37; now in front of the way in, of every lift with cabins (`ATravellerLandsInFrontOfTheWayIn`). `Next` and `Gap` are
-    written for all of those, not only the ones with a hall. Not solved: 29 stand on a road, 32 in another building that stays.
+    written for all of those, not only the ones with a hall. The stage picks one of
+    `LiftLanding.Places` (`Land0/1`, `Landings`): free of buildings, halls, roads and decks, about 2 m beyond the foot of a ramp or steps. All 876 are free.
   - **Large cable cars that stay open** are mostly so on the map: their station there is an `Offenes Gebaeude` or a `Flugdach` (Klosters Gotschnaboden,
     Col du Pillon, Betten, Champéry, Mörel, Blatten). A few in closed buildings do not fit (Stockhorn's middle station, Gemmi, Hoher Kasten's bottom).
   - **The map's line is the middle of the lift** (`world/ski-lifts`): `End` and `P` are the map's, `Foot` is the way-up cable's end, where a

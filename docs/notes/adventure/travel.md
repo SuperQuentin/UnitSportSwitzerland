@@ -29,7 +29,7 @@
   `PlacesService.Arrived` (nothing counts at the landing until walked away), then the owner's `Depart(id, fare, e, n)`:
   `TravelCurtain` (the kind's chime, 0.8 s to black, the jump through `Teleporter.TeleportTo` at black, the card, fade
   in; in VR the chime and the jump only). The landing is 5 m east of the point; at a cable car
-  or a gondola 2 m in front of the station's door, or behind its queue, looking at it (`World/Ropeways/LiftLanding`, from the lifts built into the
+  or a gondola in front of the station's door, or behind its queue, looking at it (`World/Ropeways/LiftLanding`, from the lifts built into the
   game, so the server, the client and a bot agree before anything is loaded; #3383).
 - **Cards**: `TravelBook.HasGa` / `HasHalfFare` are the truth; the items `GaCard` 420 and `HalfFare` 421 are their
   picture (worth 0, so no shop buys them back). Sold at a **station's** ticket office (the board at a rail sign,

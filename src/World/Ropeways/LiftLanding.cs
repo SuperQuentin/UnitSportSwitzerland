@@ -1,58 +1,64 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using UnitSport.Terrain.Format;
 
 namespace UnitSport.World.Ropeways;
 
 /// <summary>
-/// Where one who travels to a cable car or a gondola arrives (#1226, #3383): in front of the way in, looking at it. From the lifts built into the
-/// game and the station's own plan, so the server, a client and a bot have the same place before anything of it is loaded.
+/// Where one who travels to a cable car or a gondola arrives (#1226, #3383): in front of the way in, looking at it. This part is pure, from the
+/// station's plan, for the data stage too, which says which of the places is free (<c>RopewayInfo.Land0</c>).
 /// </summary>
-public static class LiftLanding
+public static partial class LiftLanding
 {
-    /// <summary>So far before the door, or behind the end of the queue, m.</summary>
-    public const float Before = 2f;
-    /// <summary>A travel point is the end of a line on the map, and so is a lift's; two cables drawn side by side are one lift, m.</summary>
-    private const double Same = 0.5, Twin = 12;
+    /// <summary>So far before the door, or behind the end of the queue, and so far to a side of that, m.</summary>
+    public const float Before = 2f, Aside = 3f;
 
-    /// <summary>The LV95 place for the travel point there and the flat way to look (a unit vector); null where no lift of the data ends.</summary>
-    public static (double E, double N, double FaceE, double FaceN)? Of(double e, double n, bool top) =>
-        End(KnownLifts.All, e, n, top) is { } end && LiftLeaves.Line(end.Lift) is { } line ? Of(new LiftStationPlan(line, end.Top)) : null;
-
-    /// <summary>The lift end a travel point is: the nearest, of two in one place the one on the same side of its lift.</summary>
-    public static (RopewayInfo Lift, bool Top)? End(IEnumerable<RopewayInfo> lifts, double e, double n, bool top) =>
-        lifts.Where(l => l.Type is "gondola" or "cable_car" or "mixed_lift")
-            .SelectMany(l => new[] { (Lift: l, Top: false, Off: double.Hypot(l.E0 - e, l.N0 - n)), (Lift: l, Top: true, Off: double.Hypot(l.E1 - e, l.N1 - n)) })
-            .Where(o => o.Off <= Twin).OrderBy(o => o.Off <= Same ? 0 : o.Off).ThenBy(o => o.Top == top ? 0 : 1)
-            .Select(o => ((RopewayInfo, bool)?)(o.Lift, o.Top)).FirstOrDefault();
-
-    /// <summary>The same at a station: before its hall's first door, or behind its queue; beside the queue's end where a neighbour's hall stands behind it.</summary>
-    public static (double E, double N, double FaceE, double FaceN)? Of(LiftStationPlan plan)
+    /// <summary>
+    /// The places to land at in the order they are tried, each looking at the way in: straight before it, nearer first, then to the sides, then further out, then round about. Their
+    /// order is what the data's numbers mean: add new ones at the end. Empty at a station without a hall and without a queue.
+    /// </summary>
+    public static IReadOnlyList<LiftSpot> Places(LiftStationPlan plan)
     {
-        (double, double, double, double) World(in LiftSpot s) => plan.InWorld(s) is var w ? (w.E, w.N, w.DirE, w.DirN) : default;
-        if (plan.Hall is { Doors.Count: > 0 } hall)
+        if (WayIn(plan) is not { } way) return [];
+        var places = new List<LiftSpot>();
+        void Add(float before, float aside)
         {
-            var sill = hall.Doors[0].Sill;
-            return World(sill.Moved(sill.FaceRight * Before, sill.FaceUp * Before) with { FaceRight = -sill.FaceRight, FaceUp = -sill.FaceUp });
+            float length = MathF.Sqrt(before * before + aside * aside);
+            // (looking back at the way in from there)
+            places.Add(way.Moved(way.FaceRight * before + way.FaceUp * aside, way.FaceUp * before - way.FaceRight * aside) with
+            {
+                FaceRight = -(way.FaceRight * before + way.FaceUp * aside) / length, FaceUp = -(way.FaceUp * before - way.FaceRight * aside) / length,
+            });
         }
-        if (plan.Queue is not { } queue) return null;
-        var behind = queue.Back(queue.Length + Before);
-        var (e, n, _, _, _) = plan.InWorld(behind);
-        var halls = Halls(e, n).ToList();
-        bool Free(LiftSpot s) => plan.InWorld(s) is var w && !halls.Exists(h => h.FromWorld(w.E, w.N) is var p && h.Hall!.Area.Contains(p.Right, p.Up, 0.5f));
-        float beside = queue.Width / 2 + 1;
-        return World(new[] { behind, queue.Back(queue.Length, beside), queue.Back(queue.Length, -beside), queue.Back(queue.Length - 2, beside), queue.Back(queue.Length - 2, -beside) }
-            .Where(Free).DefaultIfEmpty(behind).First());
+        foreach (float before in new[] { Before, 4f, 6f }) Add(before, 0);
+        foreach (float before in new[] { Before, 4f, 6f })
+        {
+            Add(before, Aside);
+            Add(before, -Aside);
+        }
+        // beyond a ramp or a flight of steps
+        foreach (float before in new[] { 8f, 10f, 12f, 15f, 18f, 22f, 26f, 30f, 35f, 40f })
+        {
+            Add(before, 0);
+            Add(before, Aside);
+            Add(before, -Aside);
+        }
+        // further off only where all that is taken
+        foreach (float before in new[] { Before, 5f, 8f })
+            foreach (float aside in new[] { 6f, 9f })
+            {
+                Add(before, aside);
+                Add(before, -aside);
+            }
+        // and round about, for a station in the middle of a large building
+        foreach (float far in new[] { 12f, 18f, 24f, 32f, 40f })
+            foreach (var (before, aside) in new[] { (1f, 0f), (0.7f, 0.7f), (0.7f, -0.7f), (0f, 1f), (0f, -1f), (-0.7f, 0.7f), (-0.7f, -0.7f), (-1f, 0f) }) Add(before * far, aside * far);
+        return places;
     }
 
-    /// <summary>The stations with a hall round a place.</summary>
-    private static IEnumerable<LiftStationPlan> Halls(double e, double n)
+    /// <summary>The way in, facing out: the hall's first door, or the end of the queue.</summary>
+    public static LiftSpot? WayIn(LiftStationPlan plan)
     {
-        const double reach = 60;
-        foreach (var l in KnownLifts.All)
-            foreach (bool top in new[] { false, true })
-                if ((top ? l.Hall1 : l.Hall0) != null && double.Hypot((top ? l.E1 : l.E0) - e, (top ? l.N1 : l.N0) - n) < reach && LiftLeaves.Line(l) is { } line
-                    && new LiftStationPlan(line, top) is { Hall: not null } plan) yield return plan;
+        if (plan.Hall is { Doors.Count: > 0 } hall) return hall.Doors[0].Sill;
+        return plan.Queue is { } queue && queue.Back(queue.Length) is var end ? end with { FaceRight = -end.FaceRight, FaceUp = -end.FaceUp } : null;
     }
 }
