@@ -35,7 +35,9 @@ namespace UnitSport.Player;
 public sealed class AutoPilot
 {
     /// <summary>Only corners tighter than this radius, m, are considered for a drift.</summary>
-    private const float DriftRadius = 70f;
+    private const float DriftRadius = 35f;
+    /// <summary>The road counts as straight for a pass where it is no tighter than this radius, m.</summary>
+    private const float StraightRadius = 75f;
     private const float PlanSeconds = 3.5f, SimDt = 1f / 60f;
     /// <summary>
     /// The drift angle held through a corner, rad (~30°). Tried 22° to sweep less of a 6 m road:
@@ -238,15 +240,16 @@ public sealed class AutoPilot
         float cornerShare = Mathf.Lerp(0.90f, 1f, lo) * Mathf.Lerp(1f, 1.03f, hi), brakeShare = Mathf.Lerp(0.85f, 1f, lo) * Mathf.Lerp(1f, 1.04f, hi);
         return Kind switch
         {
-            // a share of the tyre limit: a narrow road with camber and bumps is not a flat skidpad
-            Mount.Car => line.SpeedProfile(S, Rideable.Arcade, (S.Style == DriveStyle.Grip ? 0.64f : 0.6f) * cornerShare,
+            // the whole tyre limit: SpeedProfile takes the margin for camber, bumps and descents off it. 5% more put
+            // a BNR32 into the trunks of a 4 m road twice (#3401)
+            Mount.Car => line.SpeedProfile(S, Rideable.Arcade, cornerShare,
                 Mathf.Min(0.9f, 0.85f * brakeShare + 0.04f * Aggression)),
-            // v = √(g·R·tan φ): 65% of the lean it can hold (measured upright on the flat: braking
-            // into a bend takes grip off the lean, and at 80% two R1s ran wide off a R 50 m bend at
+            // v = √(g·R·tan φ), the lean it can hold (measured upright on the flat: braking
+            // into a bend takes grip off the lean, and at 1.6 times this two R1s ran wide off a R 50 m bend at
             // 93 km/h on full lock), 85% of its brakes
-            Mount.Lean => line.SpeedProfile(0.65f * g * Mathf.Tan(_maxLean), _ => 0.85f * _brake),
+            Mount.Lean => line.SpeedProfile(g * Mathf.Tan(_maxLean), _ => 0.85f * _brake),
             // a runner corners on its feet at any speed it can run
-            _ => line.SpeedProfile(0.6f * g, _ => 4f),
+            _ => line.SpeedProfile(1.2f * g, _ => 4f),
         };
     }
 
@@ -610,7 +613,7 @@ public sealed class AutoPilot
             if (Profile[Mathf.Min(qi, Profile.Length - 1)] < along + 1f && closing < 1f) { CapBy(follow); continue; }
             float l = theirs + beside, r = theirs - beside;
             bool fitsL = l <= RoomL(qi), fitsR = r >= -RoomR(qi);
-            bool straight = MaxCurvature(Arc, 0f, 60f + v) < 1f / 150f;
+            bool straight = MaxCurvature(Arc, 0f, 60f + v) < 1f / StraightRadius;
             // a traffic car making way for the race: past it wherever a car fits beside it here and 25 m on
             int later = line.IndexAt(Arc + ahead + 25f);
             bool easyL = q.Yielding && fitsL && l <= RoomL(later), easyR = q.Yielding && fitsR && r >= -RoomR(later);
@@ -742,7 +745,7 @@ public sealed class AutoPilot
 
     private bool _crossingLogged;
 
-    /// <summary>The sharpest curvature (signed, + left) within <paramref name="span"/> m after <paramref name="s"/>, and where; 0 if all of it is straighter than R 150 m.</summary>
+    /// <summary>The sharpest curvature (signed, + left) within <paramref name="span"/> m after <paramref name="s"/>, and where; 0 if all of it is straighter than <see cref="StraightRadius"/>.</summary>
     private float NextBend(float s, float span, out float at)
     {
         var line = Route.Line;
@@ -753,7 +756,7 @@ public sealed class AutoPilot
             float k = line.Curvature[line.IndexAt(s + d)];
             if (Mathf.Abs(k) > Mathf.Abs(best)) { best = k; at = s + d; }
         }
-        return Mathf.Abs(best) < 1f / 150f ? 0f : best;
+        return Mathf.Abs(best) < 1f / StraightRadius ? 0f : best;
     }
 
     /// <summary>
@@ -836,14 +839,15 @@ public sealed class AutoPilot
     /// The point to steer at, <paramref name="look"/> m ahead on the line plus a sideways offset (+
     /// left). Pure pursuit cuts every bend by the chord's sagitta, <c>L²κ/8</c> — ~0.4 m at corner
     /// speed whatever the radius, 0.6 m in a hairpin — which put a wheel over the inside edge at the
-    /// apexes; aiming that much wide of the line puts the car back on it.
+    /// apexes; aiming wide of the line puts the car back on it. Half the sagitta: the wheel is eased at speed (below), so a
+    /// fast car does not cut that much, and this is what the cars were tuned with (#3401).
     /// </summary>
     private Vector3 Aim(float s0, float look, float lateral)
     {
         var line = Route.Line;
         var t = RaceRoute.Flat(line.PointAt(s0 + look + 2f) - line.PointAt(s0 + look - 2f)).Normalized();
         float k = line.Curvature[line.IndexAt(s0 + look * 0.5f)];
-        float sagitta = Mathf.Clamp(look * look * k / 8f, -1.5f, 1.5f);
+        float sagitta = Mathf.Clamp(look * look * k / 16f, -1.5f, 1.5f);
         // an overtaking offset never takes the car past the room where it is aimed (RoomL/RoomR: a
         // blocked edge is hard): chosen against the line beside the rival, it overshot where the line moved
         int ai = line.IndexAt(s0 + look);
@@ -851,11 +855,17 @@ public sealed class AutoPilot
         return line.PointAt(s0 + look) + new Vector3(t.Z, 0, -t.X) * (lateral - sagitta);
     }
 
+    /// <summary>Under this a car in a turn rolls round it and does not slide, m/s.</summary>
+    private const float RollingSpeed = 8f;
+
     private RideInput Policy(ref State d, Vector3 pos, in RideMotion m, float dt, bool live = false)
     {
         var line = Route.Line;
         float v = m.Speed;
         float slip = Wrap(m.Slip);
+        // at walking pace round a tight turn the middle of a car points into the bend, 12° at full lock: it rolls so, and no slide is
+        // to be caught (one points out of it); read as one, it took four fifths of the brake before the tightest turns (#3401)
+        if (v < RollingSpeed && slip * m.YawRate > 0f && Mathf.Abs(slip) < 0.6f) slip = 0f;
         while (d.Near < line.Points.Count - 2
                && RaceRoute.Flat(line.Points[d.Near + 1] - pos).Length() < RaceRoute.Flat(line.Points[d.Near] - pos).Length()) d.Near++;
         float s0 = Along(d.Near, pos);
@@ -889,8 +899,12 @@ public sealed class AutoPilot
         else if (past < 0.2f) d.Recovering = false;
         if (d.Recovering)
         {
-            want = Mathf.Min(want, 14f);
-            steer = Mathf.Clamp(steer, -0.5f, 0.5f);
+            // (no faster than the turn back to the line can be driven on grass, and slowly the whole wheel is there: with half of it
+            // at any speed, a car put wide by a turn back at a junction went on beside its road, faster and faster, #3401)
+            float turn = 2f * Mathf.Sin(Mathf.Min(Mathf.Abs(angle), Mathf.Pi / 2f)) / Mathf.Max(RaceRoute.Flat(ahead - pos).Length(), 1f);
+            want = Mathf.Min(want, Mathf.Clamp(Mathf.Sqrt(0.5f * S.Grip * Rideable.Gravity / Mathf.Max(turn, 1e-3f)), 3f, 14f));
+            float lockShare = Mathf.Lerp(1f, 0.5f, Mathf.Clamp((v - 5f) / 5f, 0f, 1f));
+            steer = Mathf.Clamp(steer, -lockShare, lockShare);
             // nose into a trunk or a bank: back out with the wheel the other way, then try again
             d.Stuck = v < 1.5f ? d.Stuck + dt : 0f;
             if (d.Stuck > 1.5f) { d.Reversing = 1.6f; d.Stuck = 0f; }
@@ -929,7 +943,7 @@ public sealed class AutoPilot
             d.Handbrake -= dt;
             handbrake = d.Handbrake > 0;
             float k = line.Curvature[d.Near];
-            if (Mathf.Abs(k) > 0.002f) d.Bend = Mathf.Sign(k);
+            if (Mathf.Abs(k) > 0.004f) d.Bend = Mathf.Sign(k);
             float soon = MaxCurvature(s0, 0f, 24f);
             float hold = d.Planned && soon > 1f / (DriftRadius * 1.6f) ? -d.Bend * HoldAngle : 0f;
             if (handbrake) steer = -d.Bend * 0.9f;
@@ -980,6 +994,10 @@ public sealed class AutoPilot
             // the rear stepping out under braking (load off it, at 170 km/h a line correction is enough):
             // ease off the pedal as a driver feels it, or it is a spin, not a stop
             if (Mathf.Abs(slip) > 0.05f) brake *= Mathf.Clamp(1f - (Mathf.Abs(slip) - 0.05f) * 8f, 0.2f, 1f);
+            // the rear stepping out further than that, still short of a slide to be caught: a little opposite lock.
+            // Without it an AE86 sat at 11° through a R 200 m bend and ran 5 m off its line (#3401)
+            if (v > 3f && !reversing && Mathf.Abs(slip) > 0.06f)
+                steer = Mathf.Clamp(steer - 0.6f * (slip - 0.06f * Mathf.Sign(slip)) / S.MaxSteer, -1f, 1f);
             if (live) Blunder(ref throttle, ref brake, v - want, s0, v, dt);
             if (live && !d.Recovering) steer = EdgeGuard(pos, m, steer, ref throttle);
         }

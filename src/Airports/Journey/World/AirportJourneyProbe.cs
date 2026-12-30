@@ -101,6 +101,7 @@ public partial class AirportJourneyProbe : Passenger.PassengerProbe
         if (await ToTheRoad())
         {
             await Part("drive in by the signs", DriveIn, AtTheKerb);
+            if (_stretch) return;
             await Part("park", ParkTheCar, OnFootInThePark);
         }
         else await OnFootInThePark();
