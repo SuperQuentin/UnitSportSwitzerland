@@ -363,7 +363,7 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
     /// longer than by the lounge's stairs, and nobody who departs has to go through it, nor gets into it but from above or its end.
     /// </summary>
     [Theory]
-    [InlineData("LSZH", "A20", "B", "B20", "M1")]
+    [InlineData("LSZH", "A20", "B", "M1")]   // (the dock of the B and D gates has six gates with bridges, and no stretch of it gets a corridor)
     [InlineData("LSGG", "way/14363362")]    // (its round satellites are small: one pair of stairs for both)
     [InlineData("CYXU")]
     public void WhoLandsHasTheirOwnWay(string icao, params string[] own)

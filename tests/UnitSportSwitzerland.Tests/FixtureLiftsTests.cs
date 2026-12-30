@@ -31,6 +31,7 @@ public class FixtureLiftsTests
         Assert.Contains(All, k => k.Type == "cable_car" && k.Hall != null);
         Assert.Contains(All, k => k.Type == "gondola" && k.Hall != null);
         Assert.Contains(All, k => k.Middle);
+        Assert.Contains(All, k => k.Class == RoadClass.Chairlift && k.Walled);
     }
 
     /// <summary>The lines as the game joins them from the tiles.</summary>
@@ -67,10 +68,29 @@ public class FixtureLiftsTests
             Assert.Equal(kind.Type == "cable_car", line.Shuttle);
             Assert.False(line.Goods);
             Assert.True(line.Grounded(false) && line.Grounded(true), kind.Name);
-            Assert.Equal(kind.Hall != null, line.Closed(false));
+            Assert.Equal(kind.Hall != null || kind.Walled, line.Closed(false));
+            Assert.Equal(kind.Walled, line.Closed(true));
             Assert.Equal((kind.Island, kind.Only), (line.Island, line.Only));
             if (kind.Detachable is { } grip) Assert.Equal(grip, line.Detachable);
         }
+    }
+
+    [Fact]
+    public async Task Every_building_stands_on_the_ground_there()
+    {
+        var source = FixtureChunkSource.Create("lifts", StartE, StartN)!;
+        int seen = 0;
+        foreach (var id in source.Tiles)
+            foreach (var b in (await source.LoadBuildingsAsync(id))?.Buildings ?? [])
+            {
+                double x = 0, z = 0;
+                for (int k = 0; k < b.Triangles.Length; k += 3) (x, z) = (x + b.Triangles[k], z + b.Triangles[k + 2]);
+                int points = b.Triangles.Length / 3;
+                double e = id.MinE + x / points, n = id.MaxN - z / points;
+                Assert.Equal(source.GroundAt(e, n), b.MinY, 0.5);
+                seen++;
+            }
+        Assert.Equal(All.Sum(k => (k.Hall != null ? 1 : 0) + (k.Walled ? 2 : 0)), seen);
     }
 
     [Fact]

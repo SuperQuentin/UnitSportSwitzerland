@@ -63,19 +63,20 @@ public static class LiftMesh
         return Axis(best);
     }
 
-    /// <summary>The parts one can see (a part of <see cref="LiftSurface.None"/> is there for bodies alone); null when there are none.</summary>
+    /// <summary>The parts one can see (a part of <see cref="LiftSurface.None"/> is there for bodies alone); null when there are none. Any thread.</summary>
     public static ArrayMesh? Build(IEnumerable<LiftPart> parts)
     {
         var o = Fill(parts);
         if (o.V.Count == 0) return null;
         ShowcaseTrace.Mark();
-        var arrays = new Godot.Collections.Array();
+        using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = o.V.ToArray();
         arrays[(int)Mesh.ArrayType.Normal] = o.Normals.ToArray();
         arrays[(int)Mesh.ArrayType.Color] = o.C.ToArray();
         arrays[(int)Mesh.ArrayType.TexUV] = o.Uv.ToArray();
         arrays[(int)Mesh.ArrayType.Custom0] = o.Custom.ToArray();
+        using var gate = RenderGate.Hold();   // the mesh store's calls alone (#2274)
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays,
             flags: (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift));
@@ -103,22 +104,37 @@ public static class LiftMesh
         return o;
     }
 
-    /// <summary>The bodies' shapes: one per solid part, on <paramref name="body"/>.</summary>
-    public static void Solids(IEnumerable<LiftPart> parts, CollisionObject3D body)
+    /// <summary>One solid part's shape on <paramref name="body"/>, without a node of its own; nothing for a part bodies go through.</summary>
+    public static void Solid(in LiftPart part, CollisionObject3D body)
     {
-        foreach (var part in parts)
+        if (!part.Solid) return;
+        uint owner = body.CreateShapeOwner(body);
+        body.ShapeOwnerAddShape(owner, Shape(part));
+        body.ShapeOwnerSetTransform(owner, part.At);
+    }
+
+    /// <summary>
+    /// Puts one shape of each kind on a body outside the scene, on a worker: the game's first of each took 4 to 5 ms of a frame (#3383).
+    /// Having the method compiled ahead was not enough: what it calls was still done for the first time in the frame.
+    /// </summary>
+    public static void Warm()
+    {
+        var body = new StaticBody3D();
+        foreach (var kind in new[] { LiftShape.Tube, LiftShape.Ramp, LiftShape.Frustum, LiftShape.Box })
+            Solid(new LiftPart(kind, Transform3D.Identity, Vector3.One, LiftSurface.Concrete, Colors.White, true), body);
+        body.Free();
+    }
+
+    private static Shape3D Shape(in LiftPart part)
+    {
+        var s = part.Size;
+        return part.Shape switch
         {
-            if (!part.Solid) continue;
-            var s = part.Size;
-            Shape3D shape = part.Shape switch
-            {
-                LiftShape.Tube => new CylinderShape3D { Radius = Math.Max(s.X, s.Z), Height = s.Y },
-                LiftShape.Ramp => new ConvexPolygonShape3D { Points = RampCorners(s) },
-                LiftShape.Frustum or LiftShape.Hood => new ConvexPolygonShape3D { Points = FrustumCorners(part) },
-                _ => new BoxShape3D { Size = s },
-            };
-            body.AddChild(new CollisionShape3D { Shape = shape, Transform = part.At });
-        }
+            LiftShape.Tube => new CylinderShape3D { Radius = Math.Max(s.X, s.Z), Height = s.Y },
+            LiftShape.Ramp => new ConvexPolygonShape3D { Points = RampCorners(s) },
+            LiftShape.Frustum or LiftShape.Hood => new ConvexPolygonShape3D { Points = FrustumCorners(part) },
+            _ => new BoxShape3D { Size = s },
+        };
     }
 
     // top edge at -z, then the foot under it, then the end at +z

@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Godot;
 using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Terminal;
@@ -23,15 +25,23 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
         return (site, SiteBridges.Of(site));
     })).Value;
 
-    private static AirportSite Read(string code)
+    private static AirportSite Read(string code, Action<JsonNode>? change = null)
     {
         if (code == "LSXX") return FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000));
         using var gz = new GZipStream(File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_ground_{code}.json.gz")), CompressionMode.Decompress);
-        var site = UnitSport.Airports.Terminal.TerminalFit.Settle(AirportSite.FromJson(new StreamReader(gz).ReadToEnd()));
+        var site = UnitSport.Airports.Terminal.TerminalFit.Settle(AirportSite.FromJson(Changed(new StreamReader(gz).ReadToEnd())));
         return site;
+
+        string Changed(string text)
+        {
+            if (change == null) return text;
+            var node = JsonNode.Parse(text)!;
+            change(node);
+            return node.ToJsonString();
+        }
     }
 
-    public static TheoryData<string, int> Airports => new() { { "LSXX", 4 }, { "CYXU", 4 }, { "LSGG", 17 }, { "LSZH", 46 } };
+    public static TheoryData<string, int> Airports => new() { { "LSXX", 4 }, { "CYXU", 4 }, { "LSGG", 17 }, { "LSZH", 42 } };
 
     [Theory]
     [MemberData(nameof(Airports))]
@@ -48,6 +58,28 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.InRange(BridgeMotion.Seconds(b.Bridge), 20, 100);
             Assert.InRange(MathF.Abs(b.Bridge.Rise), 0, 6);
         }
+    }
+
+    /// <summary>
+    /// The same stands have theirs when the whole airport lies a few centimetres aside (#3413): what is mapped is no better than that, and
+    /// a file made anew has it elsewhere by as much. Zurich's tests once counted seven more than its own file gave.
+    /// </summary>
+    [Theory]
+    [InlineData("LSGG", 0.05, -0.03)]
+    [InlineData("LSZH", 0.03, 0.07)]
+    [InlineData("LSZH", -0.05, -0.05)]
+    public void A_site_a_few_centimetres_aside_has_the_same_bridges(string code, double x, double y)
+    {
+        var there = SiteBridges.Of(Read(code, n => Aside(n, x, y)));
+        Assert.Equal(Get(code).All.ByStand.Keys.Order(), there.ByStand.Keys.Order());
+    }
+
+    /// <summary>Every place in the file, moved: a pair of numbers that are no floors.</summary>
+    private static void Aside(JsonNode? node, double x, double y)
+    {
+        if (node is JsonArray { Count: 2 } p && p.All(v => v?.GetValueKind() == JsonValueKind.Number)) (p[0], p[1]) = (p[0]!.GetValue<double>() + x, p[1]!.GetValue<double>() + y);
+        else if (node is JsonArray list) foreach (var v in list) Aside(v, x, y);
+        else if (node is JsonObject o) foreach (var (name, v) in o) if (name != "levels") Aside(v, x, y);
     }
 
     /// <summary>No floodlight mast stands in a bridge's way (#3346): not in its fixed part, nor in its tunnel and cab wherever they go between waiting and the door.</summary>

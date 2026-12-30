@@ -177,7 +177,8 @@ public sealed class TerminalApron
             var (ra, rb) = Reach(strip);
             if (Math.Max(ra, rb) <= 0) continue;
             float ya = HeightAt(a + oa * 0.05f), yb = HeightAt(b + ob * 0.05f);
-            if (Math.Min(ya, yb) < 0.02f && a != b)
+            // (its middle by itself: beside a door the ground can be up at both ends and down between them)
+            if (a != b && Math.Min(Math.Min(ya, yb), HeightAt((a + b) / 2 + oa * 0.05f)) < 0.02f)
                 yield return Seen(At(a, Math.Min(ya, 0) - Footing), At(b, Math.Min(yb, 0) - Footing), At(b, 0), At(a, 0), new Vector3(oa.X, 0, oa.Y), true);
             if (Math.Max(ya, yb) < 0.02f) continue;
             // out in steps: the middle is not on the line between the ends beside a door

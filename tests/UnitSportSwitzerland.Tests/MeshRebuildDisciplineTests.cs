@@ -65,7 +65,6 @@ public class MeshRebuildDisciplineTests
         ["src/World/Moon/MoonSurface.cs:AddTraces"] = "on change: a Moon site's footpaths and tracks once, when its worker has laid them on the ground; never rebuilt, a shift only places the site again (#1939)",
         ["src/World/Bodies/BodyGlobe.cs:Commit"] = "on change: another body's globe tile once, when its worker has built it (at most eight a frame); never rebuilt, a shift or the frame tree only moves it (#1848)",
         ["src/World/Globe/Globe.cs:Patch"] = "on change: a globe tile once, when its worker has built it (at most four a frame); never rebuilt, a shift only moves it (#1430 H4)",
-        ["src/World/Ropeways/LiftWorks.cs:CableMesh"] = "on change: a lift's hanging cables once, when the line comes within 1.2 km of the camera; never rebuilt, a shift only moves them (#3383)",
         ["src/Farming/FarmField.Draw.cs:Commit"] = "on change: a field chunk when its version, LOD, month or growth step changes, one commit a frame at most",
         ["src/Interiors/Bowling/BowlingAim.cs:UpdateCurve"] = "on change: the ball's curve on the lane when the spot, line or hook changes (#1323)",
         ["src/Gpx/TrackRibbon.cs:Rebuild"] = "on change: the ribbon when its resolved sample count changes",

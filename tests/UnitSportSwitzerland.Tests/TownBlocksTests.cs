@@ -180,6 +180,45 @@ public class TownBlocksTests
     }
 
     [Fact]
+    public void The_dwellings_under_its_roof_decide_where_the_leaf_knows_them()
+    {
+        // #3305, step 2: 12 x 10 m solids of 9 m in a village
+        TownBlocks.Off = false;
+        BuildingKind Read(BuildingKind kind, int dwellings, bool door, bool known = true, float height = 9f, float width = 12f)
+        {
+            var b = Box(kind, 280000001, 100, 100, 100 + width, 110, height);
+            var tile = new BuildingTile
+            {
+                Id = new TileId(2504, 1130), RegisterDwellings = known,
+                Buildings = [new Building { Kind = b.Kind, Egid = b.Egid, MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, Dwellings = (ushort)dwellings }],
+            };
+            Entrance[] doors = door ? [new(901, 0, "2", 106, 100.6f, EntranceYear.Unknown, 1110)] : [];
+            TownBlocks.Apply(tile, new AddressTile { Streets = [""], Entrances = doors });
+            // read again, as the game reads a leaf the build has read: nothing more changes
+            var once = tile.Buildings[0].Kind;
+            Assert.Equal(0, TownBlocks.Apply(tile, new AddressTile { Streets = [""], Entrances = doors }));
+            Assert.Equal(dwellings, tile.Buildings[0].Dwellings);
+            return once;
+        }
+        // several dwellings: a home without any door, a converted barn and the block filed under its garage too
+        foreach (var kind in (BuildingKind[])[BuildingKind.Annex, BuildingKind.Industrial, BuildingKind.Agricultural, BuildingKind.Garage])
+            Assert.Equal(BuildingKind.Other, Read(kind, 2, door: false));
+        // but not a low one, nor a barn with a farmhouse at its end (60 x 10 m), nor a hall
+        Assert.Equal(BuildingKind.Annex, Read(BuildingKind.Annex, 2, door: false, height: 6f));
+        Assert.Equal(BuildingKind.Agricultural, Read(BuildingKind.Agricultural, 2, door: false, width: 60f));
+        Assert.Equal(BuildingKind.Industrial, Read(BuildingKind.Industrial, 2, door: false, width: 130f));
+        // one dwelling: the door decides, and never a barn's
+        Assert.Equal(BuildingKind.Annex, Read(BuildingKind.Annex, 1, door: false));
+        Assert.Equal(BuildingKind.Other, Read(BuildingKind.Annex, 1, door: true));
+        Assert.Equal(BuildingKind.Agricultural, Read(BuildingKind.Agricultural, 1, door: true));
+        // none: the door is a neighbour's, or of a house that is gone or planned
+        Assert.Equal(BuildingKind.Annex, Read(BuildingKind.Annex, 0, door: true));
+        // a leaf from before the count: the door alone, as in step 1
+        Assert.Equal(BuildingKind.Other, Read(BuildingKind.Annex, 0, door: true, known: false));
+        Assert.Equal(BuildingKind.Annex, Read(BuildingKind.Annex, 2, door: false, known: false));
+    }
+
+    [Fact]
     public void Each_entrance_names_the_solid_it_is_a_door_of()
     {
         // #2711: the door rule the blocks of houses, the house rows and the age gate share. Inside a solid or within reach of
