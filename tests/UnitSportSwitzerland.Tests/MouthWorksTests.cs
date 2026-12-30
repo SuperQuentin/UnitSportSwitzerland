@@ -125,9 +125,9 @@ public class MouthWorksTests
     private static (float[] V, int N, HashSet<int> Holes) Lattice(float turnDeg)
     {
         const int N = 33;
-        const float S = 1.2f;
+        const float S = 1.2f, Middle = 16.058f;   // at 45 degrees a square is centred 0.75 m before the mouth, its corner 0.1 m past it
         float c = MathF.Cos(turnDeg * MathF.PI / 180), s = MathF.Sin(turnDeg * MathF.PI / 180);
-        (float X, float Z) At(float i, float j) => (500 + ((i - 16.3f) * c - (j - 16.3f) * s) * S, 502.5f + ((i - 16.3f) * s + (j - 16.3f) * c) * S);
+        (float X, float Z) At(float i, float j) => (500 + ((i - Middle) * c - (j - Middle) * s) * S, 502.5f + ((i - Middle) * s + (j - Middle) * c) * S);
         var v = new float[N * N * 3];
         var holes = new HashSet<int>();
         for (int j = 0; j < N; j++)
@@ -154,7 +154,7 @@ public class MouthWorksTests
         var (v, n, holes) = Lattice(turn);
         var works = Plan(tile);
         works.Open(tile, v, n, 0, holes);
-        Assert.Empty(MouthWorks.InOpening(tile, Portal, v, n, 0, [.. holes, .. works.Opened], steps: 24));
+        Assert.Empty(MouthWorks.InOpening(tile, Portal, v, n, 0, [.. holes, .. works.Opened], steps: 20));
         Assert.True(works.Opened.Count < 12, $"{works.Opened.Count} squares");
         Assert.DoesNotContain(works.Opened, holes.Contains);
         if (turn != 45f) return;

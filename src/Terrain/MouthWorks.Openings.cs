@@ -26,7 +26,7 @@ public sealed partial class MouthWorks
     /// <param name="v">The lattice as walked on, x y z a vertex.</param>
     /// <param name="offset">What takes the lattice's frame to the roads' (the stand-in's), x and z.</param>
     /// <param name="steps">How finely a triangle is looked at.</param>
-    public static HashSet<int> InOpening(RoadTile tile, RoadMeshBuilder.TunnelPortal p, float[] v, int n, float offset, HashSet<int>? holes, int steps = 8)
+    public static HashSet<int> InOpening(RoadTile tile, RoadMeshBuilder.TunnelPortal p, float[] v, int n, float offset, HashSet<int>? holes, int steps = 24)
     {
         var found = new HashSet<int>();
         int bits = System.Numerics.BitOperations.Log2((uint)(n - 1));
