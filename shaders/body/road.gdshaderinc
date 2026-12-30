@@ -57,7 +57,6 @@ uniform float far_lift_max = 2.0;
 #include "res://shaders/body/road_real.gdshaderinc"
 #endif
 
-global uniform float world_lifts_near;
 varying vec2 surf;   // along, lateral
 varying float style;
 varying float glow;   // uv2.y: the surface's own light (#2193)
@@ -93,10 +92,6 @@ void vertex() {
 
 void fragment() {
 #ifndef NO_DISCARD
-    // a lift's baked cable and pylons (#3383): nearer, World/Ropeways/LiftWorks draws the real ones
-    if (style > 13.5 && style < 14.5 && distance(world_pos, CAMERA_POSITION_WORLD) < world_lifts_near) {
-        discard;
-    }
     if (portal_clipped(world_pos, CAMERA_POSITION_WORLD)) {
         discard;
     }
