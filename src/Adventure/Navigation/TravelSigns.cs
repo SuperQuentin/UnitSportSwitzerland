@@ -149,12 +149,16 @@ public partial class TravelSigns : Node3D
         foreach (var (poi, local) in _placed)
         {
             int k = Layer(poi, book);
-            // at a lift's way in it faces who arrives; elsewhere a stable turn per point, so signs do not all face north
-            var (foot, face) = TravelNetwork.PlaceOf(poi);
-            var (e, n, _) = foot.Lv95;
-            float yaw = face is { } way ? Core.Teleporter.YawAlong(origin, e, n, way) - GlobalRotation.Y : (float)(poi.Hash % 360) * Mathf.Pi / 180f;
-            _layers[k].Multimesh.SetInstanceTransform(at[k]++, new Transform3D(new Basis(Vector3.Up, yaw), local));
+            _layers[k].Multimesh.SetInstanceTransform(at[k]++, new Transform3D(new Basis(Vector3.Up, Yaw(origin, poi)), local));
         }
+    }
+
+    /// <summary>At a lift's way in it faces who arrives; elsewhere a stable turn per point, so signs do not all face north.</summary>
+    private float Yaw(WorldOrigin origin, Poi poi)
+    {
+        var (foot, face) = TravelNetwork.PlaceOf(poi);
+        var (e, n, _) = foot.Lv95;
+        return face is { } way ? Core.Teleporter.YawAlong(origin, e, n, way) - GlobalRotation.Y : (float)(poi.Hash % 360) * Mathf.Pi / 180f;
     }
 
     private static int Layer(Poi poi, TravelBook? book) => (int)TravelNetwork.KindOf(poi.Kind) * 2 + (book?.Has(poi.Id) == true ? 1 : 0);
@@ -198,9 +202,9 @@ public partial class TravelSigns : Node3D
         bool lit = book?.Has(poi.Id) == true;
         Items.Outline target = default;
         foreach (var (placed, local) in s._placed)
-            if (placed.Id == poi.Id && s._layers[Layer(poi, book)] is { } layer)
+            if (placed.Id == poi.Id && s._origin() is { } origin && s._layers[Layer(poi, book)] is { } layer)
                 target = Items.Outline.Around(s, layer.Multimesh.Mesh,
-                    new Transform3D(new Basis(Vector3.Up, (float)(poi.Hash % 360) * Mathf.Pi / 180f), local));
+                    new Transform3D(new Basis(Vector3.Up, s.Yaw(origin, poi)), local));
         return new(s.PromptText(poi, lit), target);
     }
 
