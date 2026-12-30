@@ -290,6 +290,9 @@ src/Interiors/           quick  --flatcheck
 src/Interiors/           quick  --stairwalkcheck
 src/Interiors/           quick  --houselayoutcheck
 tools/TerrainFormat/HouseLayout quick --houselayoutcheck
+# #3145: a block of flats entered by one of its other stairwells, server and one client that streams its tiles
+src/Interiors/BuildingFootprint.Entrances net tools/estatedoornetcheck.sh
+tools/TerrainFormat/EstateRule net  tools/estatedoornetcheck.sh
 assets/custom_interiors/ quick --houselayoutcheck
 # #598: the generated world's shaped buildings: outline, doors, interiors that follow it
 src/Interiors/           quick  --shapedcheck --systems ui
@@ -440,6 +443,8 @@ src/Player/AutoPilot     quick  --drivecheck --chunks fixture:hairpin --traffic 
 src/Player/RaceRoute     quick  --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
 src/Player/RaceLine      quick  --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
 src/Player/DriveProbe    quick  --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
+# the verge survey on leaves (#3370)
+src/Player/RaceLine      quick  --frame earth --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
 src/World/LaneGraph      quick  --drivecheck --chunks fixture:hairpin --traffic 0 --car 4
 # the water (#299): layer, waves, /seastate, a car wading and sinking, on the lake course
 src/World/Wa             quick  --watercheck --chunks fixture:lake
@@ -762,7 +767,12 @@ src/Player/FootPlayer.Coaster quick --coastercheck --world fixture --chunks fixt
 src/World/Coasters       net    tools/coasternetcheck.sh
 src/Player/FootPlayer.Coaster net tools/coasternetcheck.sh
 src/World/Ropeways       net    tools/liftnetcheck.sh
+src/World/Ropeways       net    tools/cabinnetcheck.sh
+src/World/Ropeways       net    tools/liftnetcheck.sh drag
+# one player closes a lift from its control cabin: the rider arrives, the others and a late joiner see it stand (#3383)
+src/World/Ropeways       net    tools/liftruncheck.sh
 src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh
+src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh drag
 src/Terrain/Fixture/FunCourse net tools/liftnetcheck.sh
 # the time of day (#452): two clients, B joining later with its own clock, agree on the server's hour
 src/World/DayNight       net    tools/clocknetcheck.sh
@@ -1014,6 +1024,7 @@ tools/landsidenetcheck    net    tools/landsidenetcheck.sh
 # airport terminals (#2579): one built in place, a body walked from the street to its gates and back through its collision
 src/Airports/             quick  --terminalcheck --world flat
 src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
+src/Interiors/HallSurface.cs quick --terminalcheck --world flat
 # its passengers and staff (#2609): shown where they can stand, in drawn sections, under the cap; the same hours give the same people
 src/Airports/People/      quick  --airportpeople --world flat --systems airports,physics
 src/Airports/Terminal/TerminalWalk quick --airportpeople --world flat --systems airports,physics
@@ -1194,6 +1205,9 @@ src/Player/AirfieldVehicle net   tools/airfieldvehiclenetcheck.sh
 src/Player/FootPlayer.Air net    tools/airfieldvehiclenetcheck.sh
 src/Airports/Ramp/World/Drive net tools/airfieldvehiclenetcheck.sh
 src/Airports/Ramp/World/AirRamp.Spares net tools/airfieldsparenetcheck.sh
+# #3264: who drives on the apron without right, and the security car, from a second peer
+src/Airports/Ramp/World/ApronSec net tools/apronsecuritynetcheck.sh
+src/Airports/Ramp/Security net    tools/apronsecuritynetcheck.sh
 # #614: the telehandler: three steering modes and the boom (flat), and from a second peer (the excavator's script)
 src/Player/Telehandler    quick  --telehandlercheck --world flat --systems physics,ui
 src/Avatar/Telehandler    quick  --telehandlercheck --world flat --systems physics,ui
@@ -1256,6 +1270,7 @@ src/Vehicles/VehicleBody quick  --collidecheck --world flat --targets Cars/,Moto
 src/Vehicles/VehicleBody quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/,Village/
 src/Avatar/MeshBounds    quick  --collidecheck --world flat --targets Cars/,Motorbikes/,Bicycles/
 src/Terrain/Village/     quick  --collidecheck --world flat --targets Village/
+src/Terrain/MouthWorks   quick  --collidecheck --world flat --targets Street/Underpass
 src/Avatar/MeshBounds    quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/,Village/
 src/Player/Excavator     quick  --collidecheck --world flat --targets machines/
 src/Player/WheelLoader   quick  --collidecheck --world flat --targets machines/

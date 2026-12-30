@@ -88,6 +88,15 @@ public sealed class PisteIndex
         return tile != null || _tiles.ContainsKey(id);
     }
 
+    /// <summary>Whether the slopes under a world point are known: <see cref="At"/>'s null then means none. Starts the load. Main thread.</summary>
+    public bool Known(Vector3 world)
+    {
+        if (_terrain.Origin is not { } origin) return false;
+        if (_terrain.TileAt(world) is { IsLeaf: true } leaf) return Loaded(_terrain.ContentName(leaf), out _);
+        var (e, n) = origin.ToLv95(world);
+        return Loaded(TileId.FromLv95(e, n), out _);
+    }
+
     /// <summary>Drops tiles nobody asked for in the last <paramref name="frames"/> calls. Main thread.</summary>
     public void Trim(ulong frames)
     {

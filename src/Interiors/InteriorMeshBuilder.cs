@@ -73,13 +73,13 @@ public static partial class InteriorMeshBuilder
             var p010 = P(min.X, max.Y, min.Z); var p110 = P(max.X, max.Y, min.Z);
             var p001 = P(min.X, min.Y, max.Z); var p101 = P(max.X, min.Y, max.Z);
             var p011 = P(min.X, max.Y, max.Z); var p111 = P(max.X, max.Y, max.Z);
-            var side = col * 0.86f; side.A = col.A;
+            var side = col.Dim(0.86f);
             Quad(p010, p110, p111, p011, col, collide);          // top
             Quad(p000, p100, p110, p010, side, collide);         // -z
             Quad(p001, p011, p111, p101, side, collide);         // +z
-            Quad(p000, p010, p011, p001, side * 0.95f, collide); // -x
-            Quad(p100, p101, p111, p110, side * 0.95f, collide); // +x
-            if (min.Y > 0.01f) Quad(p000, p001, p101, p100, side * 0.7f, collide);
+            Quad(p000, p010, p011, p001, side.Dim(0.95f), collide); // -x
+            Quad(p100, p101, p111, p110, side.Dim(0.95f), collide); // +x
+            if (min.Y > 0.01f) Quad(p000, p001, p101, p100, side.Dim(0.7f), collide);
         }
 
         public void Box(Vector3 min, Vector3 max, Color col, bool collide = true) =>
@@ -279,6 +279,26 @@ public static partial class InteriorMeshBuilder
         // (a pair's leaf: 0.15 of it, both handles near the meeting stiles)
         float hx = width * 0.85f;
         Box(hx - 0.04f, 1.0f, thickness, hx + 0.04f, 1.08f, thickness + 0.05f, BuildingFootprint.DoorHandleColor);
+        return new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray());
+    }
+
+    /// <summary>
+    /// The glazed leaf of an estate's stairwell (#3145), in <see cref="Leaf"/>'s frame and of its size: dark glass in a metal
+    /// frame, a long bar on both sides, as <c>BuildingMeshBuilder.AppendDoor</c> draws it shut.
+    /// </summary>
+    public static MeshData GlazedLeaf(float width, float height, float thickness)
+    {
+        var s = new Scratch();
+        s.Box(new Vector3(0.01f, 0, 0), new Vector3(width - 0.01f, height - 0.01f, thickness), Terrain.EstateEntrance.PaneLinear, false);
+        foreach (var (a0, a1, u0, u1) in Terrain.EstateEntrance.LeafFrame(width - 0.02f, height - 0.01f, 0f))
+        {
+            float x0 = width / 2 + a0, x1 = width / 2 + a1;
+            s.Box(new Vector3(x0, u0, thickness), new Vector3(x1, u1, thickness + 0.01f), Terrain.EstateEntrance.FrameLinear, false);
+            s.Box(new Vector3(x0, u0, -0.01f), new Vector3(x1, u1, 0), Terrain.EstateEntrance.FrameLinear, false);
+        }
+        float bar = width * 0.85f, low = Terrain.EstateEntrance.HandleLow, high = Terrain.EstateEntrance.HandleHigh;
+        s.Box(new Vector3(bar - 0.015f, low, thickness + 0.015f), new Vector3(bar + 0.015f, high, thickness + 0.05f), Terrain.EstateEntrance.HandleLinear, false);
+        s.Box(new Vector3(bar - 0.015f, low, -0.05f), new Vector3(bar + 0.015f, high, -0.015f), Terrain.EstateEntrance.HandleLinear, false);
         return new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray());
     }
 
