@@ -6,8 +6,8 @@ namespace UnitSport.Player;
 
 /// <summary>
 /// Riding a ski lift (#912, #915, docs/notes/world/ski-lifts.md). At a bottom station, on foot or on
-/// skis, interact boards the next carrier (<see cref="RopewayMotion.Next"/>). The rider is on that
-/// carrier from then on: <see cref="LiftLine"/> and <see cref="LiftCarrier"/> are replicated, and
+/// skis, interact boards a cabin's next carrier (<see cref="RopewayMotion.Next"/>); a chair or a drag lift picks up whoever
+/// stands on its loading line (<c>FootPlayer.LiftBoarding.cs</c>). The rider is on that carrier from then on: <see cref="LiftLine"/> and <see cref="LiftCarrier"/> are replicated, and
 /// every peer places the rider from the shared clock (<see cref="LiftPose"/>), exactly on the chair,
 /// not from the interpolated position stream. Before the carrier leaves the rider waits on the
 /// station's spot; at the top it is set down past the station, still on skis if it came on skis.
@@ -25,22 +25,25 @@ public partial class FootPlayer
 
     private RopewayLine? _lift;
     private bool _liftArriving;
-    private MeshInstance3D? _liftSeat;
-    private (int Line, int Seats, bool Skis, int Look) _liftSeatFor;
+    private SkinnedFigure? _liftSeat;
+    private Node3D? _liftSkis;
+    private (bool Skis, bool Holds, bool Head, long Outfit, int Look, string? Suit, int Detail) _liftSeatFor;
+    private float _liftSeatBar;
     private bool _liftHidWalker;
 
     /// <summary>The lift this body rides, or waits for at its station.</summary>
     public RopewayLine? Lift => _lift;
 
     /// <summary>Seconds until the carrier leaves the bottom station, while waiting, by the lift's own time; 0 once aboard.</summary>
-    public double LiftWait => _lift == null ? 0 : RopewayMotion.UntilDeparture(_lift, LiftCarrier, RopewayService.TimeOf(_lift));
+    public double LiftWait => _lift == null ? 0 : LiftQueuing ? LiftQueueWait(_lift) : LiftBoarding.Loads(_lift) ? 0 : RopewayMotion.UntilDeparture(_lift, LiftCarrier, RopewayService.TimeOf(_lift));
 
     /// <summary>A bottom station within reach, if the body may board: on foot or on skis, standing, not carried.</summary>
     public RopewayLine? LiftInReach()
     {
         if (_lift != null || Carrier != null || RidingWith != 0 || !IsOnFloor()) return null;
         if (_ride != null && _ride is not SnowRide) return null;
-        return RopewayService.Instance?.StationNear(GlobalPosition);
+        // (a gondola or a cable car is walked into, #2341: LiftCabins)
+        return RopewayService.Instance?.StationNear(GlobalPosition) ?? LiftBehindWall();
     }
 
     /// <summary>Interact at a station boards; on a drag lift lets go. True when it did something.</summary>
@@ -48,12 +51,14 @@ public partial class FootPlayer
     {
         if (_lift != null)
         {
+            if (LiftQueuing) { LeaveLiftQueue(); return true; }
             // on a chair or in a cabin there is no getting off half way
             if (_lift.Kind is RopewayKind.TBar or RopewayKind.RopeTow && LiftWait <= 0) LetGoOfLift();
             return true;
         }
         if (LiftInReach() is not { } line || !RopewayService.IsOpen(line)) return false;
-        Board(line);
+        if (LiftBoarding.Loads(line)) QueueForLift(line);
+        else Board(line);
         return true;
     }
 
@@ -75,12 +80,14 @@ public partial class FootPlayer
     private (Vector3 At, float Yaw, Vector3 Velocity)? LiftFrame()
     {
         if (_lift is not { } line || Terrain?.Origin is not { } origin) return null;
-        var pose = LiftPose(line, LiftCarrier, origin);
+        var pose = Settled(line, LiftPose(line, LiftCarrier, origin));
         var (s, _, up) = RopewayMotion.Carrier(line, LiftCarrier, RopewayService.TimeOf(line));
-        if (up && s >= line.Length - 2f && !_liftArriving)
+        bool loads = LiftBoarding.Loads(line);
+        // (a chair stopped or slowed for long goes on from where it is; one gone past the end while the game hung arrives too)
+        if ((up ? s >= (loads ? LiftLoading.Of(line).Unload : line.Length - 2f) : loads) && !_liftArriving)
         {
             _liftArriving = true;
-            Callable.From(ArriveAtTop).CallDeferred();
+            Callable.From(loads ? StepOffLift : ArriveAtTop).CallDeferred();
         }
         return (pose.At, pose.Yaw, pose.Velocity);
     }
@@ -100,16 +107,24 @@ public partial class FootPlayer
             float at = s < line.Length / 2 ? 0f : line.Length;
             var (e0, n0, alt0, de0, dn0) = line.At(at);
             var spot = origin.ToWorld(e0, n0, alt0);
-            float ground = Terrain != null && Terrain.TryGetHeight(spot, out float g0) ? g0 : alt0;
+            float ground = Terrain != null && Terrain.TryGetHeight(spot, out float g0) ? g0 : spot.Y;
             return (spot with { Y = ground }, Yaw(de0, dn0), Vector3.Zero, false);
         }
+        bool places = LiftBoarding.Loads(line);
+        if (places) s += LiftBoarding.Ahead(line) - LiftBoarding.Behind(line, LiftLoading.Of(line), carrier, time);
         var (e, n, _, de, dn) = line.At(s);
         float alt = line.Rail(s);
+        if (places)
+        {
+            float across = LiftBoarding.Across(line, LiftSeat);
+            (e, n) = (e + dn * across, n - de * across);
+        }
         var world = origin.ToWorld(e, n, alt);
         if (line.Kind is RopewayKind.TBar or RopewayKind.RopeTow)
-            world.Y = Terrain != null && Terrain.TryGetHeight(world, out float g) ? g : alt - 6f;   // pulled along the snow
+            world.Y = Terrain != null && Terrain.TryGetHeight(world, out float g) ? g : world.Y - 6f;   // pulled along the snow
         else
-            world.Y = alt - line.Hang - (line.Kind == RopewayKind.Chair ? 0.5f : 0f);   // under the seat, on the cabin's floor
+            // under the seat, on the cabin's floor; from the cable in this world, whose heights are not the map's away from the anchor
+            world.Y -= line.Hang + (line.Kind == RopewayKind.Chair ? 0.5f : 0f);
         return (world, Yaw(de, dn), new Vector3(de, 0, -dn) * (RopewayMotion.Speed(line, carrier, time) * RopewayService.RateOf(line)), true);
     }
 
@@ -120,12 +135,27 @@ public partial class FootPlayer
     private void PlaceRemoteOnLift()
     {
         if (LiftLine == 0 || Origin is not { } origin || RopewayService.Instance is not { } lifts) { _lift = null; return; }
-        var (e, n) = origin.ToLv95(Position);
-        if (_lift == null || _lift.Id != LiftLine) _lift = lifts.Find(LiftLine, e, n);
+        if (_lift == null || _lift.Id != LiftLine)
+        {
+            var (e, n) = origin.ToLv95(Position);
+            _lift = lifts.Find(LiftLine, e, n);
+            if (_lift != null) TakenFrom(_lift, origin);
+        }
         if (_lift == null) return;
-        var pose = LiftPose(_lift, LiftCarrier, origin);
+        var pose = Settled(_lift, LiftPose(_lift, LiftCarrier, origin));
         Position = pose.At;
         Rotation = new Vector3(0, pose.Yaw, 0);
+    }
+
+    /// <summary>
+    /// The player's own body on its carrier each drawn frame, as the carriers are drawn: a physics step alone leaves it up to a
+    /// tick behind, 8 cm at a chairlift's speed, trembling in its seat on a fast screen (#3383).
+    /// </summary>
+    private void PlaceOwnOnLift()
+    {
+        if (Npc || Carrier == null || LiftLine == 0 || _liftArriving || _liftOff != null || _lift is not { } line || Origin is not { } origin) return;
+        var pose = Settled(line, LiftPose(line, LiftCarrier, origin));
+        if (pose.Aboard) Position = pose.At;
     }
 
     /// <summary>Where this rider should be by the clock, and whether it is aboard (<c>--liftnet</c>, #915); null off a lift.</summary>
@@ -136,7 +166,7 @@ public partial class FootPlayer
         return (pose.At, pose.Aboard);
     }
 
-    /// <summary>Drawn sitting on a chair now.</summary>
+    /// <summary>Drawn as a chair's or a drag lift's rider now, the hands on the bar.</summary>
     public bool LiftSeated => _liftSeat != null && IsInstanceValid(_liftSeat);
 
     /// <summary>
@@ -148,62 +178,24 @@ public partial class FootPlayer
         bool aboard = _lift != null && LiftLine != 0 && Origin is { } origin && LiftPose(_lift, LiftCarrier, origin).Aboard;
         bool chair = aboard && _lift!.Kind == RopewayKind.Chair;
         bool cabin = aboard && _lift!.Kind is RopewayKind.Gondola or RopewayKind.CableCar;
-        if (!chair && _liftSeat != null)
+        bool drag = aboard && LiftBoarding.IsDrag(_lift!);
+        if (!chair && !drag && _liftSeat != null)
         {
             if (IsInstanceValid(_liftSeat)) _liftSeat.QueueFree();
             _liftSeat = null;
         }
         if (chair)
         {
-            bool skis = SnowRide.Is(RideKindId);
-            var want = (LiftLine, _lift!.Seats, skis, AppearanceBits ^ OutfitBits.GetHashCode() ^ FursuitKey.GetHashCode());
-            if (_liftSeat == null || !IsInstanceValid(_liftSeat) || _liftSeatFor != want)
-            {
-                if (_liftSeat != null && IsInstanceValid(_liftSeat)) _liftSeat.QueueFree();
-                _liftSeat = BuildLiftSeat(skis);
-                AddChild(_liftSeat);
-                _liftSeatFor = want;
-            }
-            // side by side on the bench: each rider has its seat, the same on every peer
-            int seats = Mathf.Clamp(_lift!.Seats, 1, 8);
-            int seat = StableSeat(seats);
-            float x = (seat - (seats - 1) * 0.5f) * 0.6f;
-            _liftSeat.Transform = new Transform3D(Basis.Identity, new Vector3(x, 0.62f, 0.2f));
+            float bar = LiftBoarding.Bar(_lift!, LiftLoading.Of(_lift!), LiftCarrier, RopewayService.TimeOf(_lift!));
+            DrawLiftSeat(bar);
         }
-        bool hide = chair || cabin;
+        if (drag) DrawDragRider(_lift!);
+        bool hide = chair || cabin || drag;
         if (_visual != null)
         {
             if (hide && _visual.Visible) { _visual.Visible = false; _liftHidWalker = true; }
             else if (!hide && _liftHidWalker) { _visual.Visible = true; _liftHidWalker = false; }
         }
-    }
-
-    /// <summary>A seat on the bench from the player's name: the same on every peer (not string.GetHashCode, which is per process).</summary>
-    private int StableSeat(int seats)
-    {
-        int h = 0;
-        foreach (char c in Name.ToString()) h = h * 31 + c;
-        return (int)((uint)h % (uint)seats);
-    }
-
-    private MeshInstance3D BuildLiftSeat(bool skis)
-    {
-        var seat = new SeatAnchor(0, Vector3.Zero, 0.12f, -0.55f) { Pose = SeatPose.Seated };
-        var figure = new MeshInstance3D
-        {
-            Name = "LiftSeat",
-            Mesh = SeatedFigure.Build(FigurePalette(RiderIndex()), seat, Hat, head: !(IsMultiplayerAuthority() && !_thirdPerson)),
-            MaterialOverride = HumanMeshBuilder.FigureMaterial(),
-        };
-        if (skis)
-            foreach (float side in new[] { -0.11f, 0.11f })
-                figure.AddChild(new MeshInstance3D
-                {
-                    Mesh = new BoxMesh { Size = new Vector3(0.09f, 0.03f, 1.7f) },
-                    Position = new Vector3(side, -0.6f, -0.65f),
-                    MaterialOverride = HumanMeshBuilder.FigureMaterial(),
-                });
-        return figure;
     }
 
     /// <summary>
@@ -226,6 +218,7 @@ public partial class FootPlayer
         _lift = null;
         LiftLine = 0;
         LiftCarrier = 0;
+        LiftSeat = 0;
     }
 
     /// <summary>At the top: off past the station, still on skis if on skis, at a walking pace.</summary>
@@ -234,7 +227,7 @@ public partial class FootPlayer
         if (_lift is not { } line || Terrain?.Origin is not { } origin) { ClearLift(); return; }
         var (e, n, alt, de, dn) = line.At(line.Length);
         var at = origin.ToWorld(e + de * 4, n + dn * 4, alt);
-        at.Y = Terrain.TryGetHeight(at, out float g) ? g + 0.1f : alt;
+        at.Y = Terrain.TryGetHeight(at, out float g) ? g + 0.1f : at.Y;
         var on = new Vector3(de, 0, -dn) * 2f;
         ClearLift();
         if (_ride is SnowRide) ReleaseRiding(at, on, Yaw(de, dn));
@@ -247,6 +240,7 @@ public partial class FootPlayer
         if (_lift is not { } line) return;
         var fwd = -GlobalTransform.Basis.Z with { Y = 0 };
         ClearLift();
+        LeaveLiftSeat();
         if (_ride is SnowRide) ReleaseRiding(GlobalPosition, fwd.Normalized() * (line.Speed * RopewayService.RateOf(line)), Rotation.Y);
         else Release(GlobalPosition, Vector3.Zero);
     }

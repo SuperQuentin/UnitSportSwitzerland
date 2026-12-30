@@ -337,7 +337,7 @@ public static partial class TerrainMeshBuilder
     /// here so the portal wall's outer ring lands on the same disc the hole mask was actually
     /// carved to, instead of an independently guessed rectangle. Keep the two in sync.
     /// </summary>
-    private const float PortalSideMargin = 1.6f;
+    private const float PortalSideMargin = RoadMeshBuilder.PortalSideMargin;
 
     /// <summary>
     /// Closes each tunnel <paramref name="portals"/> end with an arched portal block (the same
@@ -385,6 +385,16 @@ public static partial class TerrainMeshBuilder
     }
 
     /// <summary>
+    /// One mouth's face for an Earth leaf (<see cref="MouthWorks"/>, #3343), which draws it with its roads: up to <paramref name="top"/>
+    /// (the road over it, or the ground), down to a metre and a half under its road.
+    /// </summary>
+    internal static void AppendPortalFace(RoadMeshBuilder.TunnelPortal portal, ChunkGrid grid, float top, List<Vector3> verts, List<Color> cols, List<int> idx) =>
+        AppendPortalWall(portal, grid, portal.Mouth.Y - 1.5f, verts, cols, idx, new List<Vector3>(), top);
+
+    /// <summary>The highest ground within <paramref name="radius"/> of a point.</summary>
+    internal static float HighestNear(ChunkGrid grid, Vector3 at, float radius) => SampleMaxHeightNear(grid, at, radius);
+
+    /// <summary>
     /// Closes one tunnel mouth with the same arch profile the bore itself is extruded from
     /// (<see cref="RoadMeshBuilder.BoreProfile"/>), so the inner ring here is bit-identical
     /// to the bore's own end ring — no seam at the arch. The outer ring is sized to the same
@@ -394,7 +404,7 @@ public static partial class TerrainMeshBuilder
     /// instead of an independently guessed shape.
     /// </summary>
     private static void AppendPortalWall(RoadMeshBuilder.TunnelPortal portal, ChunkGrid grid,
-        float floor, List<Vector3> verts, List<Color> cols, List<int> idx, List<Vector3> norms)
+        float floor, List<Vector3> verts, List<Color> cols, List<int> idx, List<Vector3> norms, float? top = null)
     {
         var forward = (portal.Inward - portal.Mouth) with { Y = 0 };
         if (forward.LengthSquared() < 1e-8f) return;
@@ -402,7 +412,7 @@ public static partial class TerrainMeshBuilder
         var side = new Vector3(-forward.Z, 0, forward.X);
 
         float outerRadius = portal.HalfWidth + PortalSideMargin;
-        float outerTopAbs = SampleMaxHeightNear(grid, portal.Mouth, outerRadius) + 0.4f;
+        float outerTopAbs = top ?? SampleMaxHeightNear(grid, portal.Mouth, outerRadius) + 0.4f;
         outerTopAbs = Mathf.Max(outerTopAbs, portal.Mouth.Y + portal.Height * 1.02f);
         float faceTopRel = outerTopAbs - portal.Mouth.Y;
         float faceBottomRel = floor - portal.Mouth.Y;
@@ -585,7 +595,7 @@ public static partial class TerrainMeshBuilder
     }
 
     /// <summary>How far back over the bore the portal block's slab reaches (covers the punched hole).</summary>
-    private const float PortalDepth = 3.0f;
+    private const float PortalDepth = RoadMeshBuilder.PortalDepth;
     private static readonly Color PortalTopColor = new Color(0.60f, 0.60f, 0.57f);   // as the tunnel-roof cover
 
     private static float SampleMaxHeightNear(ChunkGrid grid, Vector3 local, float radius)

@@ -34,7 +34,7 @@ public static class RopewayMotion
     public static float Speed(RopewayLine line, int i, double time) => (float)line.Profile.Where(Phase(line, i, time)).Speed;
 
     /// <summary>How far open carrier <paramref name="i"/>'s doors are, 0 to 1.</summary>
-    public static float Doors(RopewayLine line, int i, double time) => line.Profile.Doors(Phase(line, i, time));
+    public static float Doors(RopewayLine line, int i, double time) => line.Only is { } only && i != only ? 0 : line.Profile.Doors(Phase(line, i, time));
 
     /// <summary>
     /// Where carrier <paramref name="i"/> is: <c>S</c> metres from the bottom along the line, on the return side or the

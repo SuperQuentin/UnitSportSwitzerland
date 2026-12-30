@@ -24,7 +24,7 @@ public static class ForecourtLeaves
     /// <summary>What lies this near a street's height is that street's, metres.</summary>
     private const double Same = 1.2, LeafReach = 600, Same0 = 1;
     /// <summary>An upper street's stretch on or off a deck is this long at least.</summary>
-    private const float Stretch = 4, Edge = 0.3f, Bank = 6, Level = 0.6f, Thin = 4;
+    private const float Stretch = 4, Edge = 0.3f, Bank = 6, Level = 0.6f, Thin = 4, Spike = 0.3f;
 
     private sealed record Built(ForecourtShape Shape, SitePoint Middle, double Radius);
     private static readonly ConditionalWeakTable<SiteForecourt, Built> Shapes = new();
@@ -60,12 +60,13 @@ public static class ForecourtLeaves
         foreach (var site in TerminalGround.Places.Select(p => p.Site).Distinct()) Dress(leaf, site);
     }
 
-    public static void Dress(CubeLeafContent leaf, AirportSite of)
+    /// <param name="where">The part of the ground that is asked for; null: all.</param>
+    public static void Dress(CubeLeafContent leaf, AirportSite of, Func<SitePoint, bool>? where = null)
     {
         foreach (var (site, court, shape) in Near(leaf.Key, [of]))
         {
             Replace(leaf, site, court, shape);
-            Lower(leaf, site, court, shape);
+            Lower(leaf, site, court, shape, where);
         }
     }
 
@@ -118,8 +119,15 @@ public static class ForecourtLeaves
         return new(x, -z);
     }
 
+    private static float Lowest(ReadOnlySpan<float> of)
+    {
+        float low = of[0];
+        foreach (float h in of) if (h < low) low = h;
+        return low;
+    }
+
     /// <summary>A survey draws the ground up to the upper street: under the deck it is the lower level's.</summary>
-    private static void Lower(CubeLeafContent leaf, AirportSite site, SiteForecourt court, ForecourtShape shape)
+    private static void Lower(CubeLeafContent leaf, AirportSite site, SiteForecourt court, ForecourtShape shape, Func<SitePoint, bool>? where)
     {
         if (leaf.Heights is not { } ground || shape.Deck.Count == 0) return;
         var (anchor, plane) = (leaf.Key.Anchor, site.Frame());
@@ -129,12 +137,15 @@ public static class ForecourtLeaves
         var cover = leaf.Cover is { } c && c.Length >= ground.Side * ground.Side ? c : null;
         byte[]? paved = null;
         var beside = new List<(int K, SitePoint At)>();
+        // (most of a leaf is far from the deck)
+        var (min, max) = shape.Deck.Aggregate((shape.Deck[0].Min, shape.Deck[0].Max), (b, d) => (b.Min.Min(d.Min), b.Max.Max(d.Max)));
         for (int k = 0; k < ground.Side * ground.Side; k++)
         {
             if (float.IsNaN(ground.Heights[k])) continue;
             var (x, y, z) = plane.ToLocal(anchor.ToEcef(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]));
             var p = new SitePoint(x, -z);
-            if (shape.Past(p, Bank) is not { } past) continue;
+            if (ForecourtShape.Flat(p) is var flat && (flat.X < min.X - Bank || flat.X > max.X + Bank || flat.Y < min.Y - Bank || flat.Y > max.Y + Bank)) continue;
+            if (where?.Invoke(p) == false || shape.Past(p, Bank) is not { } past) continue;
             if (past == 0 && cover != null && cover[k] is not ((byte)CoverClass.Water or (byte)CoverClass.PavedArea or (byte)CoverClass.Runway)) (paved ??= [.. cover])[k] = (byte)CoverClass.PavedArea;
             if (past > 0)
             {
@@ -158,9 +169,13 @@ public static class ForecourtLeaves
             foreach (var (k, p) in beside)
             {
                 if (k % side < 2 * n || k / side < 2 * n || k % side >= side - 2 * n || k / side >= side - 2 * n) continue; // (its neighbour leaf has the rest)
+                // (even ground, most of it: no higher over the lowest near it than may stay)
+                float low = now[k];
+                for (int b = -2 * n; b <= 2 * n; b++) low = Math.Min(low, Lowest(now.AsSpan(k + b * side - 2 * n, 4 * n + 1)));
+                if (now[k] - low <= Spike) continue;
                 float to = ForecourtShape.Opened(now, side, n, k);
                 // (a street's own dam is no spike)
-                if (now[k] - to > 0.3f && !court.Lower.Any(s => s.Near(p).Far < s.Half + 2)) (cut ??= [.. now])[k] = to;
+                if (now[k] - to > Spike && !court.Lower.Any(s => s.Near(p).Far < s.Half + 2)) (cut ??= [.. now])[k] = to;
             }
             heights = cut ?? heights;
         }

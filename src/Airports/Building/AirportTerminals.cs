@@ -233,6 +233,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             if (_laid.Add(p)) _changed?.Invoke(TerminalGround.Leaves(p, LeafFrames.LeafLevel));
             var building = TerminalBuilding.Create(made.Shape, made.Shell, _solidOnly, GroundMaterial?.Invoke());
             building.Name = p.Key;
+            building.Floor = HallFloor.Of(p.Site.Code);
             building.Eyes = EyesAcross;
             building.Bridges.Frame = _origin;
             foreach (var g in building.BusGates) g.Place = p;

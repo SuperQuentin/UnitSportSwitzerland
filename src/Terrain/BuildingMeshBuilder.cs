@@ -486,6 +486,17 @@ public static partial class BuildingMeshBuilder
         int left = triangles * 3;
         // each pitched roof plane's lowest and highest point up its slope (eave and ridge, metres)
         var roofSpans = new Dictionary<(int, int, int, int), (float Min, float Max)>();
+        // each solid's roof faces, read once for its tiles, its overhangs and its neighbours' (#3484)
+        var planesOf = new RoofPlanes?[tile.Buildings.Count];
+        // a spire's faces are steep enough to count as wall; above the eave they are roof
+        float SpireFrom(int i) => types.PartOf(i) == BuildingPart.Tower ? (types.Boxes[i]?.Eave ?? tile.Buildings[i].MaxY) + 0.3f : float.MaxValue;
+        RoofPlanes PlanesOf(int i)
+        {
+            if (planesOf[i] is { } read) return read;
+            planesOf[i] = read = new RoofPlanes();
+            read.Read(tile.Buildings[i], SpireFrom(i));
+            return read;
+        }
         var runs = new List<WallRun>();
         // the ground under each dressed wall's corners (#2777), a solid's at a time
         var carry = new Dictionary<(int, int), float>();
@@ -581,8 +592,7 @@ public static partial class BuildingMeshBuilder
                 _ when Venues.Planned(Venues.HallOf(types, bi)) && Venues.WholeBuilding(b) => (0f, 0),
                 _ => Storeys(b),
             };
-            // a spire's faces are steep enough to count as wall; above the eave they are roof
-            float spireFrom = part == BuildingPart.Tower ? (types.Boxes[bi]?.Eave ?? b.MaxY) + 0.3f : float.MaxValue;
+            float spireFrom = SpireFrom(bi);
             var uv2 = new Vector2(storeyCount, 0f);
             if (storeyCount > 0 && part == BuildingPart.None && Venues.Planned(Venues.HallOf(types, bi))) uv2.Y = BlindGroundFlag;
             if (b.Kind == BuildingKind.Garage && !castle && !estate)
@@ -614,6 +624,7 @@ public static partial class BuildingMeshBuilder
             // first pass: where each pitched roof plane starts and ends up its slope, so every
             // triangle of it measures from the same eave
             roofSpans.Clear();
+            var roofPlanes = PlanesOf(bi);
             // and the building's long axis (its longest level wall edge) and how much flat roof
             // it has: a large one carries solar panels in rows along that axis
             var axis = Vector3.Right;
@@ -636,7 +647,8 @@ public static partial class BuildingMeshBuilder
                     continue;
                 }
                 if (FlatRoof(a, c, d, b.MinY)) flatArea += 0.5f * (c - a).Cross(d - a).Length();
-                if (!PitchedRoof(a, c, d, out var up, out var key)) continue;
+                if (!roofPlanes.Of(t, out var face)) continue;
+                var (up, key) = (face.UpSlope, face.Key);
                 float s0 = Mathf.Min(a.Dot(up), Mathf.Min(c.Dot(up), d.Dot(up)));
                 float s1 = Mathf.Max(a.Dot(up), Mathf.Max(c.Dot(up), d.Dot(up)));
                 roofSpans[key] = roofSpans.TryGetValue(key, out var span)
@@ -715,9 +727,9 @@ public static partial class BuildingMeshBuilder
             if (overhangs != null && roofSpans.Count > 0 && !castle && part != BuildingPart.Tower && type != BuildingType.Ikea)
             {
                 long p0 = Prof.Now;
-                cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
+                cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i], PlanesOf);
                 long p1 = Prof.Now;
-                var strips = RoofOverhangs.Plan(b, bi, (lowland ? RegionalLooks.LowlandReach : RegionalLooks.Reach(look)) ?? RoofOverhangs.For(kind), cover);
+                var strips = RoofOverhangs.Plan(b, bi, (lowland ? RegionalLooks.LowlandReach : RegionalLooks.Reach(look)) ?? RoofOverhangs.For(kind), cover, roofPlanes);
                 long p2 = Prof.Now;
                 AppendOverhangs(strips, roofSpans, roof, wall, kind, overhangs);
                 Prof.Add(ref Prof.Cover, p0, p1); Prof.Add(ref Prof.Overhangs, p1, p2); Prof.Add(ref Prof.OverhangAppend, p2, Prof.Now);
@@ -732,7 +744,7 @@ public static partial class BuildingMeshBuilder
                 if (balconies.Kind != Balconies.BalconyKind.None)
                 {
                     long p0 = Prof.Now;
-                    cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
+                    cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i], PlanesOf);
                     long p1 = Prof.Now;
                     // a row's split walls have each house's own columns: no balcony planned on the solid's grid there
                     var planned = PlanBalconies(b, bi, balconies, storey, storeyCount, row == null ? runs : RowFree(runs, row), cover, doors);
@@ -744,7 +756,7 @@ public static partial class BuildingMeshBuilder
             // High: a town block's cornice along its flat roofs' open edges (#2459)
             if (overhangs != null && !StreetDressOff && relief != FacadeDress.None)
             {
-                cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
+                cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i], PlanesOf);
                 AppendCornices(b, bi, relief, wall, cover, overhangs);
             }
             // High: a Valais granary's posts and stone slabs under its log box (#2283)
@@ -794,9 +806,10 @@ public static partial class BuildingMeshBuilder
                 // A pitched roof's own frame (#683): CUSTOM0 = the unit up-slope vector and 1,
                 // UV = (metres along the eave, -1: still no windows), UV2 = (metres up the slope
                 // from the eave, the eave-to-ridge length), for the shader's tile courses.
-                if (isRoof && PitchedRoof(a, c, d, out var upSlope, out var plane))
+                if (isRoof && roofPlanes.Of(t, out var face))
                 {
-                    var (eave, ridge) = roofSpans[plane];
+                    var upSlope = face.UpSlope;
+                    var (eave, ridge) = roofSpans[face.Key];
                     var alongEave = new Vector3(-upSlope.Z, 0f, upSlope.X).Normalized();
                     for (int k = 0; k < 3; k++)
                     {
