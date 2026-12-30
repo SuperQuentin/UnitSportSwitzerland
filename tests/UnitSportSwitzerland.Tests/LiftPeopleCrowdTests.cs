@@ -226,7 +226,7 @@ public class LiftPeopleCrowdTests
     [InlineData(15)]
     public void The_slowest_lift_is_as_full_along_its_whole_length_as_a_fast_one(double hour)
     {
-        var real = KnownLifts.All.Where(l => l.Type is "chair_lift" or "t-bar" or "platter").Select(Real).Select(l => (Line: l, Crowd: new LiftPeopleCrowd(l))).OrderBy(l => l.Crowd.Ride).ToList();
+        var real = KnownLifts.All.Where(l => l.Type is "chair_lift" or "t-bar" or "platter").Select(Real).Where(l => !l.Closed(false) && !l.Closed(true)).Select(l => (Line: l, Crowd: new LiftPeopleCrowd(l))).OrderBy(l => l.Crowd.Ride).ToList();
         var slow = real[^1];
         // a fast one: the quickest there is of some length
         var fast = real.Where(l => l.Line.Length > 800).MinBy(l => l.Crowd.Ride);
@@ -255,6 +255,64 @@ public class LiftPeopleCrowdTests
             }
             return had.Zip(might, (h, m) => h / m).ToArray();
         }
+    }
+
+    /// <summary>A closed hall has no queue of the crowd's yet: nobody comes through its walls, and nobody has a player's seat.</summary>
+    [Fact]
+    public void Nobody_of_the_crowd_uses_a_chairlift_with_a_closed_station()
+    {
+        var people = new List<LiftPerson>();
+        var riders = new List<LiftRider>();
+        int closed = 0;
+        foreach (var line in KnownLifts.All.Where(l => l.Type is "chair_lift").Select(Real).Where(l => l.Closed(false) || l.Closed(true)))
+        {
+            closed++;
+            var crowd = new LiftPeopleCrowd(line);
+            var hours = Still(100_000);
+            crowd.Queue(hours, people);
+            Assert.Empty(people);
+            crowd.Aboard(hours, riders);
+            Assert.Empty(riders);
+            crowd.Leaving(hours, true, people);
+            Assert.Empty(people);
+            for (int c = 0; c < line.Profile.Count; c++) Assert.Equal(0u, crowd.TakenOn(c, hours));
+        }
+        Assert.True(closed > 50, $"{closed}");
+    }
+
+    private static float Apart(LiftSpot a, LiftSpot b) => MathF.Sqrt((a.Right - b.Right) * (a.Right - b.Right) + (a.Up - b.Up) * (a.Up - b.Up));
+
+    /// <summary>At every real station: in no carrier's way, by no cabin's door, in no wall, post or rail, and inside a hall that has one.</summary>
+    [Fact]
+    public void An_attendant_stands_in_nobodys_way()
+    {
+        var wrong = new List<string>();
+        int stations = 0, none = 0;
+        foreach (var l in KnownLifts.All.Where(l => l.Type is not "magic_carpet"))
+        {
+            var kind = l.Type switch { "gondola" or "cable_car" or "mixed_lift" => RopewayKind.Gondola, "chair_lift" => RopewayKind.Chair, _ => RopewayKind.TBar };
+            float g0 = l.Ground0 ?? 1000, g1 = l.Ground1 ?? 1100;
+            var line = new RopewayLine(kind, [l.E0, l.E1], [l.N0, l.N1], [g0 + 6, g1 + 6]);
+            line.Apply(l);
+            foreach (bool top in new[] { false, true })
+            {
+                var plan = new LiftStationPlan(line, top);
+                if (plan.Loading.Count + plan.Unloading.Count == 0) continue;
+                stations++;
+                if (LiftPeopleCrowd.Attendant(plan) is not { } at) { none++; continue; }
+                string where = $"{l.Name} ({l.Type}, {l.Seats}) {(top ? "top" : "bottom")} at {at.Right:F1}, {at.Up:F1}";
+                var body = new LiftRect(at.Right, at.Up, at.Right, at.Up).Grown(LiftPeopleCrowd.AttendantHalf);
+                if (LiftStationParts.Swept(plan, body)) wrong.Add($"{where}: in a carrier's way");
+                if (plan.Loading.Concat(plan.Unloading).Any(b => Apart(b.Stand, at) < LiftPeopleCrowd.Elbow)) wrong.Add($"{where}: where people get on or off");
+                if (plan.Hall is { } hall && !hall.Inside.Contains(at.Right, at.Up)) wrong.Add($"{where}: outside its hall");
+                float floor = plan.Height(plan.Walks((_, _) => 0), at, (_, _) => 0);
+                foreach (var p in LiftStationParts.Build(plan, (_, _) => 0, covered: true))
+                    if (p.Solid && p.Box.End.Y > floor + 0.4f && p.Box.Position.Y < floor + 1.8f
+                        && LiftRect.Between(p.Box.Position.X, -p.Box.Position.Z, p.Box.End.X, -p.Box.End.Z).Overlaps(body)) { wrong.Add($"{where}: in {p.Shape} {p.Surface} {p.Box}"); break; }
+            }
+        }
+        Assert.True(wrong.Count == 0, $"{wrong.Count} of {stations}, {none} without one:\n{string.Join("\n", wrong.Take(30))}");
+        Assert.True(none < stations / 20, $"{none} of {stations} without an attendant");
     }
 
     [Fact]

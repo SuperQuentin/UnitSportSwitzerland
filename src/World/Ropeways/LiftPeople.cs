@@ -293,20 +293,9 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
         if (s.Plan.Queue is { } queue)
             for (int i = 0; i < s.Heights.Length; i++)
                 s.Heights[i] = s.Plan.Height(walks, queue.Back(i / 3 * HeightStep, (i % 3 - 1) * queue.Width / 2), ground);
-        // the attendant by the cabin, clear of its door, looking at where people get on or off
-        var door = s.Plan.Booth.Door;
-        var berths = s.Plan.Loading.Count > 0 ? s.Plan.Loading : s.Plan.Unloading;
-        s.Post = null;
-        if (berths.Count == 0) return;
-        var stand = berths[0].Stand;
-        LiftSpot a = door.Moved(-door.FaceUp * 1.1f, door.FaceRight * 1.1f), b = door.Moved(door.FaceUp * 1.1f, -door.FaceRight * 1.1f);
-        var post = Apart(a, stand) < Apart(b, stand) ? a : b;
-        float far = MathF.Max(0.1f, Apart(post, stand));
-        s.Post = post with { FaceRight = (stand.Right - post.Right) / far, FaceUp = (stand.Up - post.Up) / far };
-        s.PostY = s.Plan.Height(walks, post, ground);
+        s.Post = LiftPeopleCrowd.Attendant(s.Plan);
+        if (s.Post is { } post) s.PostY = s.Plan.Height(walks, post, ground);
     }
-
-    private static float Apart(in LiftSpot a, in LiftSpot b) => MathF.Sqrt((a.Right - b.Right) * (a.Right - b.Right) + (a.Up - b.Up) * (a.Up - b.Up));
 
     private static int Rows(Station s) => s.Plan.Queue is { } q ? (int)MathF.Ceiling((q.Length + LiftPeopleCrowd.Off) / HeightStep) + 2 : 0;
 

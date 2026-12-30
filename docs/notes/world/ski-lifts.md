@@ -187,6 +187,9 @@
     second to 20 m, every third beyond. `tools/liftrunshots.sh` measures it (HEADLESS=1 too), takes the pictures and films the queue.
     Riders to 260 m, on their chairs as players are placed. Skiers where the game has a snowed slope at the lift, walkers elsewhere, nobody at a drag lift without snow. Nobody appears or
     goes in view within 55 m. They step aside for a player and are not solid. No street walkers in the settings: no lift people.
+  - Not yet: cabin lifts have only their attendant (no queue, nobody of the crowd in a cabin), and a chairlift with a closed end (`LiftHall`, 89 of 361
+    real ones) has no crowd at all: its way in goes 45 m straight back, through the walls. Its seats are all the players'.
+  - `LiftPeopleCrowd.Attendant` picks where the attendant stands: out of the carriers' way, 1.5 m from where people get on or off, inside a hall; tested at every real station.
   - **One way, four parts**, no gap between them (`From_the_queue_to_the_way_off_nobody_is_snatched_or_vanishes`): `Queue` (incl. through the
     gates to the marks), `Aboard`, `Leaving` (down the way off and 50 m on, by real seconds: they go on when the lift stops).
   - **Players first**: the server never gives a player a place the crowd has on that trip (`RopewayService.CrowdOn` into

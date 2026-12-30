@@ -100,7 +100,9 @@ public sealed class LiftPeopleCrowd
         }
         else (_first, Ride) = (p.TimeAt(_plan.Loading.Count > 0 ? _plan.Loading[0].Q : 0), p.RideTime);
         Seats = Math.Clamp(line.Seats, 1, line.Cabin ? 200 : 8);
-        Riders = Most(line.Kind, Seats);
+        // through a hall's doors and round its rails nobody knows the way yet: every seat is a player's
+        Riders = _at != null && (line.Closed(false) || line.Closed(true)) ? 0 : Most(line.Kind, Seats);
+        if (Riders == 0) return;
         if (_plan.Queue is not { } queue) return;
         // with every trip full the queue reaches back to most of its places
         _ahead = Math.Clamp((int)(queue.Places * 0.8f / Riders) - 1, 1, MostAhead);
@@ -120,6 +122,64 @@ public sealed class LiftPeopleCrowd
         RopewayKind.Gondola or RopewayKind.CableCar => Math.Max(1, seats / 2),
         _ => seats >= 4 ? seats - 2 : Math.Max(1, seats - 1),
     });
+
+    /// <summary>
+    /// Where a station's attendant stands: by the control cabin, clear of its door, looking at where people get on or off. Never in a carrier's
+    /// way, by a cabin's door, in the queue, before a hall's door or in its walls; null where there is no such place, or no way into the building.
+    /// </summary>
+    public static LiftSpot? Attendant(LiftStationPlan plan)
+    {
+        var berths = plan.Loading.Count > 0 ? plan.Loading : plan.Unloading;
+        if (berths.Count == 0 || plan.Line.Closed(plan.Top) && plan.Hall == null) return null;
+        var (door, look) = (plan.Booth.Door, berths[0].Stand);
+        LiftSpot? best = null;
+        float least = float.MaxValue;
+        foreach (float aside in (ReadOnlySpan<float>)[1.1f, 1.5f, 2f, 2.6f, 3.4f])
+            foreach (int way in (ReadOnlySpan<int>)[1, -1])
+                foreach (float off in (ReadOnlySpan<float>)[0f, 0.7f, -0.7f, -1.4f])
+                {
+                    var at = door.Moved(-door.FaceUp * way * aside + door.FaceRight * off, door.FaceRight * way * aside + door.FaceUp * off);
+                    // as near to the door as there is room, on the riders' side of it
+                    float far = Apart(at, look), cost = aside * 3 + Math.Abs(off) + far * 0.5f;
+                    if (cost >= least || far < Elbow || !Free(at)) continue;
+                    (least, best) = (cost, at with { FaceRight = (look.Right - at.Right) / far, FaceUp = (look.Up - at.Up) / far });
+                }
+        return best;
+
+        bool Free(in LiftSpot at)
+        {
+            var body = new LiftRect(at.Right, at.Up, at.Right, at.Up).Grown(AttendantHalf);
+            if (plan.Booth.Area.Overlaps(body) || LiftStationParts.Swept(plan, body) || plan.Lane is { } lane && lane.Overlaps(body)) return false;
+            if (plan.Queue is { } queue && queue.Area.Grown(0.1f).Overlaps(body)) return false;
+            foreach (var b in plan.Loading) if (!Clear(b, at)) return false;
+            foreach (var b in plan.Unloading) if (!Clear(b, at)) return false;
+            if (plan.Line.Shuttle)
+            {
+                var (x0, x1, back, front) = plan.Portal;
+                foreach (float x in (ReadOnlySpan<float>)[x0, x1])
+                    foreach (float up in (ReadOnlySpan<float>)[back, front])
+                        if (new LiftRect(x, up, x, up).Grown(0.45f).Overlaps(body)) return false;
+            }
+            if (plan.Hall is not { } hall) return true;
+            var room = hall.Inside.Grown(-LiftHall.ColumnDeep);
+            if (body.Right0 < room.Right0 || body.Right1 > room.Right1 || body.Up0 < room.Up0 || body.Up1 > room.Up1) return false;
+            foreach (var d in hall.Doors)
+                if (Apart(at, d.Sill.Moved(-d.Sill.FaceRight * d.Passage, -d.Sill.FaceUp * d.Passage)) < d.Width / 2 + LiftHall.RoundIt) return false;
+            return true;
+        }
+
+        // nobody who gets on or off has to walk round them
+        static bool Clear(LiftBerth berth, in LiftSpot at)
+        {
+            if (Apart(berth.Stand, at) < Elbow) return false;
+            foreach (var seat in berth.Seats)
+                if (Apart(seat, at) < Elbow) return false;
+            return true;
+        }
+    }
+
+    /// <summary>How wide an attendant is, half, and how near they are to where somebody gets on or off, m.</summary>
+    public const float AttendantHalf = 0.35f, Elbow = 1.5f;
 
     /// <summary>
     /// How busy a lift is, 0 to 1. Skiers come from half past eight, most of the day it is as busy as it gets, and the last go up before
