@@ -65,6 +65,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
 
     public override async void _Ready()
     {
+        // a frame over a second is said in the log, as on a client (#3399): players wait for this loop
+        AddChild(new StallWatch());
         if (ServerStats.Requested) AddChild(new ServerStats { Name = "ServerStats" });
         // --frame, --time ... came from the command line alone (GameSettings.LoadServer, #2478): a server never reads the
         // machine's settings file (a client's choice)

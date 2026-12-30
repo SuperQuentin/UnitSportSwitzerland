@@ -142,6 +142,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
         if (Probes.StandaloneProbes.Run(this)) return;
 
+        // a frame over a second is said in the log (#2137): a phone that froze while joining shows how long; from here, so the
+        // world's own build-up counts (#3399)
+        AddChild(new StallWatch());
         // a test world whose tiles are built on this machine (the traffic lights region, #999)
         if (WorldChoice.Active is { Prepared: false } testWorld)
         {
@@ -220,8 +223,6 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // The floating origin (#185): world space follows the camera, so float32 stays precise
         // however far it goes. Online too: positions on the wire are LV95, never world space.
         AddChild(new OriginShifter(origin, () => GetViewport().GetCamera3D()?.GlobalPosition, () => true) { Earth = earth });
-        // a frame over a second is said in the log (#2137): a phone that froze while joining shows how long
-        AddChild(new StallWatch());
 
         // Offline with no terrain data, the generated fill is the whole world: with the setting off
         // there would be no ground anywhere, and the body would hang where the fly camera left it.
