@@ -104,6 +104,26 @@
     25 m from the wheel), never at a door or a vehicle. 103 of the 361 chairlifts have such a bottom end, 47 such a top one.
     `tools/liftboardshots.sh closed` asks, gives up inside, rides, and gets out at the top.
   - A closed lift keeps its gates shut and picks nobody up; whoever waits is let go.
+- **Magic carpets** (#3383, R9; `LiftCarpet` pure, `MagicCarpets` the belts, `FootPlayer.Carpet.cs`): 22 in the data, 37 to 290 m long.
+  - Whoever stands on the belt is carried up, on foot, skis or a board, with no key and no place asked for; off to a side at any time, and at
+    the top pushed on over 3 m of snow, slower and slower, so that nobody is left in the way. The body is moved along its floor each step;
+    nothing is sent but where it is. Skis standing on the belt (under 3 m/s) feel no slope, or they slid back down.
+  - `RopewayKind.Carpet` is **not in `RopewayService.Near`** but in `CarpetsNear`: everybody who asks `Near` expects stations, carriers and
+    places. It lies on the map's line (no `Side`), runs day and night, and has no `/lift`, sound or people yet.
+  - The belt: heights every metre in five lanes, never under the ground, across small hollows (`Lay`), only the corners it needs
+    (`Corners`), a slope to the snow on both sides so that its edge trips nobody. Built once, laid again when the ground under it changes;
+    its ribs are instances. The server has it solid within 80 m of its bots.
+  - Sizes: makers give 0.6 to 1.2 m wide belts and 0.6 to 0.7 m/s, up to 1.2
+    ([Sunkid](https://www.sunkidworld.com/fileadmin/userdaten/docs/kataloge-en/Sunkid_ZT_V22_en-fr_web.pdf),
+    [MND](https://mnd.com/en/solution/mnd-ropeways-carpet)); ours is 1 m and 0.7 m/s, or by the map's minutes where they can be true (one says 220).
+- **Bubbles** (R9; 105 of 361 chairlifts): `LiftBoarding.Bubble`, by the lift's own time: open in both stations, shut on the way up and down,
+  with nobody aboard too (the seats stay dry, as [US4784065](https://patents.google.com/patent/US4784065) has it), never while the safety bar
+  moves. The mesh turns about the riders' hips, 1.13 m round: under the cross-beam, over the heads, back behind the backrests.
+  Drawn with the bars (`LiftBoardingLayer`, within 500 m of the line). Heated seats (11): dark red pads.
+- **Combined lifts** (7) are still gondolas. What is known for building them: Sunnegga-Blauherd has 27 chairs and 27 cabins, 57.25 m apart, the
+  cabins boarded in the turn and the chairs in the line's axis through gates
+  ([report](https://www.remontees-mecaniques.net/bdd/reportage-1050.html)); Gumen alternates, cabins alone in bad weather
+  ([skiresort.info](https://skiresort.info/ski-resort/braunwald/ski-lifts/l93954)); others usually have more chairs than cabins.
 - **Network**: which lift, carrier and place (`LiftLine`, `LiftCarrier`, `LiftSeat`); every peer works out the rest.
 - **Bots**: `TryLift` on the server body (its own simulator) is the same call. No brain uses lifts
   yet (`bot-capability-map`).
@@ -277,7 +297,8 @@
     course's chairlift (`FunCourse.ChairX`, up the snow hill's west edge; placed by course metres, so flat and earth
     alike). B interacts before the gates, A steps onto the line and presses nothing; each checks the other's copy: the
     same chair, another seat, in place by the clock (0.5 m), sitting, set down past the top; on the way B stops the lift, then closes it.
-    `tools/liftnetcheck.sh drag`: the same on the T-bar, one on each side of a bar. `--liftnet SOLO`
+    `tools/liftnetcheck.sh drag`: the same on the T-bar, one on each side of a bar. `belt`: the ski area's magic carpet, one on foot,
+    one on skis; `tools/liftboardshots.sh belt` its pictures, walking on and off it too. `--liftnet SOLO`
     (offline, windowed, `--skis`, `--drag`) takes a picture at each stage, then tries a closed lift.
     `CHUNKS=<real tiles>` runs it at the
     Verbier chairlift instead (`LIFT_AT`, default 2584726,1105180; the D: region lacks those tiles).

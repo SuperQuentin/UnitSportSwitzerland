@@ -169,6 +169,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | skis: stride (#899): a press of forward, never a hold; skates on the flat, steps off snow | tap W / tap RT or flick L stick ↑ | ok: a **pole push** (`XrRig.UpdateSki`, a pulse per push) | keep |
 | gondola or cable car (#2341) | nothing to press: one walks in through the open doors, stands and walks out | ok: the same, by stick or on one's own feet | nothing to build |
 | ski lift (#912, #3383): a chair or a drag lift takes whoever stands on its loading line; or go there by itself, give that up, let go of a drag lift | nothing to press; E / the pad's interact | ok: stand on the line; a **grip** reaching out at the station (`XrHands`, on skis too) | grip the safety bar and the drag lift's bar |
+| a magic carpet (#3383) | nothing to press: stand on it; walk, stride or step off as anywhere | ok: the same, by stick or on one's own feet | nothing to build |
 | a lift's control cabin (#3383): open, slow, stop or close it | E / the pad's interact, then the panel (arrows or D-pad, Enter / A) | ok: a **grip** in the cabin opens the panel, the pointer presses | levers and buttons on the desk by hand |
 | coaster (#2585): take a seat on the platform; get out at the stop | E / the pad's interact | ok: a **grip** on the platform or in the seat (`XrHands`); the seat carries the head, stronger vignette | keep; a level-horizon comfort option if riders ask |
 | skis: hockey stop (#899): brake + turn pivots the skis across | S + A/D / LT + stick | ok: L trigger + head lean | keep |

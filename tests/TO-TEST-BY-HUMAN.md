@@ -2941,3 +2941,9 @@ Needs airport data made after this change (`--airport-sites` over the region):
 ## A tower no longer hangs over Meyrin ([#3465](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3465), PR [#3517](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3517))
 
 - [ ] In Meyrin, walk up to the 7-storey block at 2498195,1119076 and look at it from the street → it stands on the ground with its doors at street level, and nothing hangs in the sky above Servette
+
+## Magic carpets and bubbles ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3554](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3554))
+
+- [ ] In the test world "Ski area", slide onto the magic carpet on skis and on a snowboard, then stand still → it carries you up smoothly and off at the top; try to step off half way and get back on
+- [ ] The same in VR → comfortable, no jolt at the start or the end
+- [ ] Ride the six-seat chairlift with bubbles in first person → the bubble comes over you after the bar, the view through it is clear enough, and it is open before the top
