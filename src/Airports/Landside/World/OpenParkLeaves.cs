@@ -249,6 +249,8 @@ public static class OpenParkLeaves
             if (taken.Any(t => Same(t, parks[i].Area, SiteGeometry.Centroid(parks[i].Area.Outer)))) return;
             places[i] = new Place(site, held, decks, parks[i].Area);
         });
+        // (as they are before any street banks them: each is banked beside the others below, and what one sees of its neighbours is not to hang on who came first)
+        var evens = Array.ConvertAll(places, p => p?.Even);
         var streets = keys.ToDictionary(k => k, k => new Lazy<RoadTile?>(() => Evened(k)));
         foreach (var key in keys) held[key].Blend = new(() => LeafRoadBlend.For(key, streets[key].Value, k => streets.GetValueOrDefault(k)?.Value));
         System.Threading.Tasks.Parallel.For(0, parks.Count, i =>
@@ -276,7 +278,7 @@ public static class OpenParkLeaves
             var (x, _, z) = site.Frame().ToLocal(key.Anchor.ToEcef(0, 0, 0));
             RoadTile? copy = null;
             for (int i = 0; i < parks.Count; i++)
-                if (places[i]?.Even is { } even && Reaches(parks[i].Area, new(x, -z), LeafReach)) copy = OnEven(copy ?? roads, roads, new(key.Anchor, site.Frame(), parks[i].Area, even)) ?? copy;
+                if (evens[i] is { } even && Reaches(parks[i].Area, new(x, -z), LeafReach)) copy = OnEven(copy ?? roads, roads, new(key.Anchor, site.Frame(), parks[i].Area, even)) ?? copy;
             return copy ?? roads;
         }
         static bool Same(SiteArea t, SiteArea park, SitePoint middle) => t.Outer.SequenceEqual(park.Outer) || SiteGeometry.Contains(t, middle);
