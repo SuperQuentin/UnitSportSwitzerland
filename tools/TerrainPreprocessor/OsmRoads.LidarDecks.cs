@@ -41,6 +41,12 @@ public static partial class OsmRoads
     /// <summary>The surface over a track is its rails and ballast, this much over the line's ground.</summary>
     public const double LidarRailTop = 0.2;
 
+    /// <summary>
+    /// OSM and the lidar lie a metre or two apart: a deck is looked for this far to either side of its line at most (half its width, at
+    /// least 1 m), every half metre. The best is where the surface is level across and lies closest to one line.
+    /// </summary>
+    public const double LidarAside = 2;
+
     /// <summary>What the surface model says of a bridge: how it is laid, its parts' heights (as ground heights, by the share of the way along), its raised ends.</summary>
     internal sealed class LidarBridge
     {
@@ -240,7 +246,7 @@ public static partial class OsmRoads
         {
             var b = new LidarBridge { Ways = chain.Parts.Select(k => lines[k].P.Id).Distinct().Count() };
             var laid = new Dictionary<(long, long), double>();   // the heights of the points of the runs laid so far
-            var stations = new List<(Run Run, double[] S, double[] Surface, double[] Ground)>();
+            var stations = new List<(Run Run, double[] S, List<Aside> Surface, double[] Ground)>();
             foreach (var run in chain.Runs)
             {
                 if (Stations(lines, run, surface, space) is not { } st) return null;
@@ -251,15 +257,25 @@ public static partial class OsmRoads
                 var (run, s, top, ground) = stations[n];
                 var cls = lines[run.Steps[0].Line].P.Cls;
                 double limit = EndGrade(cls), length = s[^1], rail = cls == RoadClass.Railway ? LidarRailTop : 0;
-                var z = top.Select(v => v - rail).ToArray();
                 var (first, last) = (EndOf(lines, run, false), EndOf(lines, run, true));
                 double? h0 = laid.TryGetValue(PointKey(first.Lat, first.Lon), out double a0) ? a0 : null, h1 = laid.TryGetValue(PointKey(last.Lat, last.Lon), out double a1) ? a1 : null;
                 double[] deck;
                 if (h0 is { } u && h1 is { } w) deck = s.Select(m => u + (w - u) * m / Math.Max(length, 1e-6)).ToArray();   // between two points of the deck
                 else
                 {
-                    var fit = FitDeck(s, z, ground, limit, h0, h1);
-                    string? why = fit.Why ?? (h0 is null && Misses(first, fit.Deck![0], ground[0]) || h1 is null && Misses(last, fit.Deck![^1], ground[^1]) ? "does not meet its approach" : null);
+                    (double[]? Deck, double Share, string? Why) fit = default;
+                    double least = double.MaxValue;
+                    foreach (var aside in top)   // the line itself first
+                    {
+                        var z = aside.Z.Select(v => v - rail).ToArray();
+                        var f = FitDeck(s, z, ground, limit, h0, h1);
+                        if (f.Deck != null && (h0 is null && Misses(first, f.Deck[0], ground[0]) || h1 is null && Misses(last, f.Deck[^1], ground[^1]))) f = (null, f.Share, "does not meet its approach");
+                        if (aside.Offset == 0) fit = f;
+                        if (f.Deck == null) continue;
+                        double score = Median(aside.Spread.Order().ToArray()) + Enumerable.Range(0, s.Length).Average(i => Math.Min(Math.Abs(z[i] - f.Deck[i]), LidarNear)) + 0.02 * Math.Abs(aside.Offset);
+                        if (score < least) (least, fit) = (score, f);
+                    }
+                    string? why = fit.Why;
                     if (why != null || fit.Deck == null)
                     {
                         if (n == 0) { b.Why = why!; b.Share = fit.Share; return Agree(chain, b, stations); }
@@ -342,14 +358,15 @@ public static partial class OsmRoads
         }
 
         // the second rule: the ends in a pit whose brink the raw surface confirms, at the end or 5 m in
-        LidarBridge Agree(Chain chain, LidarBridge b, List<(Run Run, double[] S, double[] Surface, double[] Ground)> stations)
+        LidarBridge Agree(Chain chain, LidarBridge b, List<(Run Run, double[] S, List<Aside> Surface, double[] Ground)> stations)
         {
-            foreach (var (run, s, top, _) in stations)
+            foreach (var (run, s, asides, _) in stations)
                 foreach (bool last in (bool[])[false, true])
                 {
                     var at = EndOf(lines, run, last);
                     int k = last ? run.Steps[^1].Line : run.Steps[0].Line;
                     var p = lines[k].P;
+                    var top = asides[0].Z;
                     long node = PointKey(p.Lat[0], p.Lon[0]) == PointKey(at.Lat, at.Lon) ? p.Refs[0] : p.Refs[^1];
                     if (p.Ends == null || !p.Ends.Any(e => IsOpenEnd(e, at.Lat, at.Lon))) continue;
                     if (Pit(lines, byEnd, k, at, node, space, LidarPit) is not { } pit) continue;
@@ -369,17 +386,25 @@ public static partial class OsmRoads
         }
     }
 
+    /// <summary>The surface along a line this far aside of a run: its median and its spread (the middle 80 %) across the deck.</summary>
+    private sealed record Aside(double Offset, double[] Z, double[] Spread);
+
     /// <summary>
     /// A run every metre: the metres along, the surface (the median across the deck's width without its edges; over both carriageways of a
-    /// merged road without the gap between them), NaN outside the surface model, and the ground. Null where the frame lacks its ground.
+    /// merged road without the gap between them), NaN outside the surface model, on the line first and then to either side of it
+    /// (<see cref="LidarAside"/>), and the ground. Null where the frame lacks its ground.
     /// </summary>
-    private static (double[] S, double[] Surface, double[] Ground)? Stations<TTile>(List<Planar> lines, Run run, Func<double, double, double> surface, IRoadSpace<TTile> space)
+    private static (double[] S, List<Aside> Surface, double[] Ground)? Stations<TTile>(List<Planar> lines, Run run, Func<double, double, double> surface, IRoadSpace<TTile> space)
         where TTile : struct, IEquatable<TTile>
     {
         double total = run.Steps.Sum(s => lines[s.Line].Along[^1]);
         int n = Math.Max(1, (int)Math.Ceiling(total));
         var s = new double[n + 1];
-        var top = new double[n + 1];
+        double far = Math.Floor(Math.Clamp(run.Steps.Max(q => lines[q.Line].P.Width) / 2, 1, LidarAside) * 2) / 2;
+        var asides = new List<Aside> { new(0, new double[n + 1], new double[n + 1]) };
+        for (double o = 0.5; o <= far; o += 0.5)
+            foreach (int sign in (int[])[-1, 1]) asides.Add(new Aside(sign * o, new double[n + 1], new double[n + 1]));
+        var read = new Dictionary<int, double>();
         var ground = new double[n + 1];
         int step = 0;
         double from = 0;
@@ -402,16 +427,24 @@ public static partial class OsmRoads
             const double PerLat = 111_130;
             double perLon = 111_320 * Math.Cos(lat * Math.PI / 180);
             double dx = (p.Lon[j] - p.Lon[j - 1]) * perLon, dy = (p.Lat[j] - p.Lat[j - 1]) * PerLat, dl = Math.Max(Math.Sqrt(dx * dx + dy * dy), 1e-9);
-            across.Clear();
-            foreach (double o in Across(p, m))
+            read.Clear();
+            var offsets = Across(p, m).ToArray();
+            foreach (var aside in asides)
             {
-                double h = surface(lat + o * dx / dl / PerLat, lon - o * dy / dl / perLon);
-                if (!double.IsNaN(h)) across.Add(h);
+                across.Clear();
+                foreach (double at in offsets)
+                {
+                    double o = at + (back ? -aside.Offset : aside.Offset);   // the same side all along the run
+                    int key = (int)Math.Round(o * 100);
+                    if (!read.TryGetValue(key, out double h)) read[key] = h = surface(lat + o * dx / dl / PerLat, lon - o * dy / dl / perLon);
+                    if (!double.IsNaN(h)) across.Add(h);
+                }
+                across.Sort();
+                aside.Z[i] = across.Count == 0 ? double.NaN : Median(across);
+                aside.Spread[i] = across.Count == 0 ? 0 : across[(int)Math.Round((across.Count - 1) * 0.9)] - across[(int)Math.Round((across.Count - 1) * 0.1)];
             }
-            across.Sort();
-            top[i] = across.Count == 0 ? double.NaN : Median(across);
         }
-        return (s, top, ground);
+        return (s, asides, ground);
     }
 
     /// <summary>The sideways offsets a deck is read at: the middle 70 % of its width (of each carriageway's, for a merged road), every half metre.</summary>

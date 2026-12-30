@@ -139,6 +139,19 @@ TerrainPreprocessor --cube-network --cube-out <region>
   the bridge's other ends are raised too where they lie in a pit; every line that meets a raised one is eased down at its
   class's grade (rail 4 %, motorway and ramp 8, path 15, other 12; within 100 m); a bridge that would end over that grade and
   steeper than it was stays as it was. The roads log names each (`deck end:`, `deck end eased:`).
+- **Decks from the lidar's surface model** (Ontario only, #3514; `OsmRoads.LidarDecks.cs`, `--geo-dsm [GRID@]TIF`, optional): OSM often
+  ends a bridge a few metres down the bank, so its deck lay metres too low. The HRDEM DSM (`geo-sources`; `build-london.sh`'s `$DSM`, above
+  sea level as the DTM) shows the decks the DTM has removed. All ways of a bridge are one chain, with one line over them and its branches
+  starting on it. In this order:
+  1. *Clear deck*: the DSM every metre (median over the middle 70 % of the width; on a merged road over both carriageways, not the gap;
+     rails less 0.2 m; up to 2 m beside OSM's line, where the surface is most level across) lies on one line, straight under 40 m and slightly curved from there: 70 % within 0.25 m, or 60 % within 0.2 m and next
+     to nothing below it (trusses, cars, trees). It must keep the class's grade, meet its approaches and not lie under the ground. The whole
+     deck takes it, and every line at its ends is eased down as above.
+  2. *A pit the DSM confirms*: an end 1 m or more in a pit is raised to its brink where the raw DSM agrees within 0.7 m.
+  3. Else the rules above, and without `--geo-dsm`, or outside its cover, all is as above, byte for byte.
+  `osm_decks.tsv` in the temporary folder lists every changed end (before, after, rule, ways) and every line under a changed deck with its
+  clearance before and after; the roads log names each clearance that shrank or is under 4.5 m over a road.
+  For later: the same comparison would show bridges the lidar has and OSM does not, or the other way round.
 - **Tracks** (`railway=rail|light_rail|narrow_gauge|subway|tram|funicular|monorail`) become `Railway` lines with gauge, tram,
   siding (`service=siding|yard|spur`) and `embedded` flags. Each OSM track is one track.
 - **Keys**: `w<way id>`, the part (a run of the way's nodes inside the box), and the metres along it from its first node.
