@@ -35,7 +35,7 @@ public partial class TerminalNetProbe : ChatProbe
         bool known = await Until(() => AirportTerminals.Known.Count > 0, 60);
         Expect(known, "the airport's network has a terminal");
         if (!known) { await Finish(0); return; }
-        var place = AirportTerminals.Known[0];
+        var place = AirportTerminals.Known.FirstOrDefault(p => p.Key == CmdArgs.Value("--terminalof", notFlag: true)) ?? AirportTerminals.Known[0];
         // to the street by the kerb: the terminal is planned as somebody comes near
         var kerb = place.Input.Kerb ?? new Vector2(0, place.Outline.Min.Y - 12);
         var origin = Me!.Origin!;

@@ -221,7 +221,7 @@ tickets and who may pass (9).
 - `tools/airportsitesnetcheck.sh`: clients with no files, and with a file that differs, stand the server's terminal; then
   networks that change it, repeat it and take it away.
 - `--terminalnet look --terminalshots DIR` (same world): pictures from the gates, the check-in hall, the apron and the kerb, and each
-  view's frame with the terminal and without it in turns, shadows on and off, and a landing roll past it. With `--terminalspots NAME:LEVEL:X:Z:X:Z,...` only pictures from one point of the plan to another.
+  view's frame with the terminal and without it in turns, shadows on and off, and a landing roll past it. With `--terminalspots NAME:LEVEL:X:Z:X:Z,...` only pictures from one point of the plan to another. `--terminalof KEY` (as `LSZH-B15`) goes to that terminal and not the first.
 
 ## Cost (Dec 2026, RTX 4070, 1080p, medium)
 
