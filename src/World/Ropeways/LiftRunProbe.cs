@@ -191,6 +191,7 @@ public partial class LiftRunProbe : Core.ChatProbe
             await Look("queue_50m", middle, queue.Back(queue.Length / 2 + 40, 30), 2.2f, 0.9f);
             GD.Print($"{Log} from 50 m: people {people?.People}, with bones {people?.Skinned}");
             if (LiftBoarding.Loads(_line!)) await Riders(people);
+            if (_line!.Cabin && RopewayService.CrowdOf(_line).Riders > 0) await Cabins(people);
             if (people != null) await Cost(people, queue);
             if (CmdArgs.Has("--liftfilm")) await Film(queue);
         }
@@ -295,8 +296,63 @@ public partial class LiftRunProbe : Core.ChatProbe
             GD.Print($"{Log} at the top: people {people?.People}, with bones {people?.Skinned}");
         }
 
+        // the crowd getting into a cabin, on its way and out at the top
+        async Task Cabins(LiftPeople? people)
+        {
+            var line = _line!;
+            var crowd = RopewayService.CrowdOf(line);
+            var inside = new List<LiftInside>();
+            var berth = plan.Loading[0].Stand;
+            float away = -berth.FaceRight;
+            bool Now(Predicate<LiftInside> which)
+            {
+                crowd.Inside(RopewayService.HoursOf(line), inside);
+                return inside.Exists(which);
+            }
+            float Down(int carrier) => RopewayMotion.Loop(line, carrier, RopewayService.TimeOf(line));
+            await Look("platform", berth, berth.Moved(away * 1.9f, 6f), 1.9f, 0.9f);
+            if (await Until(() => Now(r => r.Speed > 0 && Down(r.Carrier) < line.Length / 2 && Math.Abs(r.X) > 0.5f), 400)) await Save("cabin_in");
+            else Fail("nobody gets into a cabin");
+            await Look("doorway", berth.Moved(-away * 1.2f, 0), berth.Moved(away * 2.2f, 0.4f), 1.7f, 0.9f);
+            foreach (var (name, side, up) in new[] { ("cabin_ride", 2.6f, 1.6f), ("cabin_ride_end", 0.6f, 1.7f) })
+            {
+                if (!await Until(() => Now(r => Down(r.Carrier) > 90 && Down(r.Carrier) < line.Length - 150), 400)) { Fail("nobody rides a cabin"); break; }
+                int carrier = inside.Find(r => Down(r.Carrier) > 90 && Down(r.Carrier) < line.Length - 150).Carrier;
+                var shape = CabinShape.Of(line, carrier);
+                double until = Core.GameClock.Now + 2.5;
+                while (Core.GameClock.Now < until)
+                {
+                    var (e, n, alt, de, dn, _) = RopewayMotion.Place(line, carrier, RopewayService.TimeOf(line));
+                    var on = me.Origin!.ToWorld(e, n, alt - line.Hang);
+                    // from beside its door, and over it from before its end
+                    camera.GlobalPosition = on + new Vector3(dn, 0, de) * shape.DoorSide * (shape.HalfWidth + side) + new Vector3(de, 0, -dn) * (side < 1 ? shape.HalfLength + 2 : 0.8f) + Vector3.Up * up;
+                    camera.LookAt(on + Vector3.Up * 0.9f, Vector3.Up);
+                    camera.MakeCurrent();
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                }
+                await Save(name);
+            }
+            var end = LiftStationPlan.Of(line, true);
+            var over = end.Frame(me.Origin!, me.Terrain);
+            var off = end.Unloading[0].Stand;
+            var stood = off.Moved(-off.FaceRight * 1.9f, -5f);
+            camera.GlobalPosition = over * (stood with { Y = end.Floor + 2f }).Local();
+            camera.LookAt(over * (off.Moved(0, 1.5f) with { Y = end.Floor + 1f }).Local(), Vector3.Up);
+            await Seconds(3);
+            if (!await Until(() => Now(r => r.Speed > 0 && Down(r.Carrier) > line.Length - 12 && Down(r.Carrier) < line.Length + 12), 400)) Fail("nobody gets off at the top");
+            await Seconds(2);
+            await Save("cabin_off");
+            GD.Print($"{Log} at the top: people {people?.People}, with bones {people?.Skinned}");
+        }
+
         async Task Look(string name, LiftSpot at, LiftSpot stand, float eye, float mid)
         {
+            // what is in a hall is seen from in it
+            if (plan.Hall is { } hall && hall.Inside.Contains(at.Right, at.Up))
+            {
+                var room = hall.Inside.Grown(-0.6f);
+                stand = stand with { Right = Math.Clamp(stand.Right, room.Right0, room.Right1), Up = Math.Clamp(stand.Up, room.Up0, room.Up1) };
+            }
             float floor = plan.Height(walks, at, ground);
             camera.GlobalPosition = frame * (stand with { Y = Math.Max(floor, plan.Height(walks, stand, ground)) + eye }).Local();
             camera.LookAt(frame * (at with { Y = floor + mid }).Local(), Vector3.Up);
