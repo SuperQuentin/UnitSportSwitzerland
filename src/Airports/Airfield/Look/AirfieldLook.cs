@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Godot;
 using UnitSport.Core;
 using UnitSport.Net;
+using UnitSport.Styles;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Format.Airports;
@@ -47,6 +48,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
     private readonly WorldOrigin _origin;
     private readonly Action<List<Vector3>> _eyes;
     private readonly Func<CubeKey, CubeTile?> _heights;
+    private readonly Func<CubeKey, byte[]?>? _covers;
     private readonly LeafChanges _changes;
     private readonly bool _solidOnly;
     private readonly List<Airfield> _known = [];
@@ -61,11 +63,12 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
     /// <param name="ground">The world's ground, whose source's networks are read; null in a server's region, which hears of them from the world's own.</param>
     /// <param name="eyes">Adds where the bodies (and the camera) are that need the airfields, in this frame.</param>
     /// <param name="heights">A leaf's heights; asked on workers (<see cref="ILeafSource.HeightsOf"/>).</param>
+    /// <param name="covers">A leaf's cover, asked on workers too: only the realistic styles' pavement asks.</param>
     /// <param name="changes">Which of those changed: an airfield on one is built again.</param>
-    public AirfieldLook(IWorldGround? ground, WorldOrigin origin, Func<CubeKey, CubeTile?> heights, LeafChanges changes, Action<List<Vector3>> eyes, bool solidOnly)
+    public AirfieldLook(IWorldGround? ground, WorldOrigin origin, Func<CubeKey, CubeTile?> heights, LeafChanges changes, Action<List<Vector3>> eyes, bool solidOnly, Func<CubeKey, byte[]?>? covers = null)
     {
         Name = "AirfieldLook";
-        (_ground, _origin, _heights, _changes, _eyes, _solidOnly) = (ground, origin, heights, changes, eyes, solidOnly);
+        (_ground, _origin, _heights, _changes, _eyes, _solidOnly, _covers) = (ground, origin, heights, changes, eyes, solidOnly, covers);
     }
 
     public AirfieldLook() : this(null, null!, _ => null, new(), _ => { }, true) { }
@@ -188,7 +191,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
                 if (a.Standing == null) a.Standing = node; else a.Next = node;
                 a.Again = made.Missing > 0 && made.Missing < a.Missed ? AgainSeconds : 0;
                 a.Missed = made.Missing;
-                GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[airfield] {a.Site.Code}: {made.Plan.Paint.Count} lines in {made.Paint.Count} cells, {made.PaintTriangles} triangles, {made.Plan.Lights.Count} lights, {made.Signs.Count} signs, {made.Masts.Count} masts, {made.Missing:P1} of its ground missing{(_solidOnly ? ", solid only" : "")}"));
+                GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[airfield] {a.Site.Code}: {made.Plan.Paint.Count} lines in {made.Paint.Count} cells, {made.PaintTriangles} triangles, {(made.Surface is { } s ? $"{s.Slabs.Sum(d => d.Indices.Length) / 3} of concrete, {s.Wear.Sum(d => d.Indices.Length) / 3} of wear, {made.Asphalt.Sum(d => d.Indices.Length) / 3} of asphalt, {made.Floods.Count} floodlights, " : "")}{made.Plan.Lights.Count} lights, {made.Signs.Count} signs, {made.Masts.Count} masts, {made.Missing:P1} of its ground missing{(_solidOnly ? ", solid only" : "")}"));
             }
             _day = long.MinValue;
         }
@@ -196,15 +199,16 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
         if (a.Standing != null)
         {
             // over ground that has changed since (#3062): again, once no more is likely to; the ground missing then says nothing of now's
-            if (!a.Changed && a.Standing.Made.Read is { Outdated: true }) (a.Changed, a.Again, a.Missed) = (true, ChangedSeconds, 1);
+            bool bare = !_solidOnly && StyleKit.Realistic && a.Standing.Made.Surface == null;   // made in a style without the concrete
+            if (!a.Changed && (bare || a.Standing.Made.Read is { Outdated: true })) (a.Changed, a.Again, a.Missed) = (true, ChangedSeconds, 1);
             // built over ground that was not all there: again, now and then, until it is
             if (a.Again <= 0 || (a.Again -= CheckSeconds) > 0) return;
         }
         a.Changed = false;
-        var (site, heights, changes, solid) = (a.Site, _heights, _changes, _solidOnly);
+        var (site, heights, changes, solid, surface, covers) = (a.Site, _heights, _changes, _solidOnly, StyleKit.Realistic, StyleKit.Realistic ? _covers : null);
         a.Work = Task.Run(() =>
         {
-            try { return AirfieldMeshes.Build(site, Plans.GetOrAdd(site, s => new(() => AirfieldPlan.Of(s))).Value, new AirfieldSurvey(site, heights, changes), solid); }
+            try { return AirfieldMeshes.Build(site, Plans.GetOrAdd(site, s => new(() => AirfieldPlan.Of(s))).Value, new AirfieldSurvey(site, heights, changes, covers), solid, surface); }
             catch (Exception e) { GD.PushError($"[airfield] {site.Code}: {e}"); return null; }
         });
     }

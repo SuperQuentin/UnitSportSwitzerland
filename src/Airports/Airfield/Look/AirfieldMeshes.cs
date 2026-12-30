@@ -41,11 +41,19 @@ public sealed class AirfieldMeshes
     /// <summary>Of the ground asked for, the share that was not there: over a little, it is built again later.</summary>
     public double Missing { get; private set; }
     public int PaintTriangles { get; private set; }
+    /// <summary>The realistic styles' concrete and the rubber on it (#3366); null when made for another style.</summary>
+    public (List<ApronSheet.Data> Slabs, List<ApronSheet.Data> Wear)? Surface { get; private set; }
+    /// <summary>With <see cref="Surface"/>: the asphalt of taxiways and runways.</summary>
+    public List<ApronSheet.Data> Asphalt { get; private set; } = [];
+    /// <summary>With <see cref="Surface"/>: the aprons' floodlights in the realistic styles, the masts first.</summary>
+    public List<ApronFlood> Floods { get; private set; } = [];
+    public ApronSheet.Data? FloodPool { get; private set; }
     /// <summary>The ground it lies on: outdated once some of it is no longer what it was (a terminal has laid its own).</summary>
     public LeafRead? Read { get; private set; }
 
     /// <param name="solidOnly">Only what a body can touch: a server's bots.</param>
-    public static AirfieldMeshes Build(AirportSite site, AirfieldPlan plan, AirfieldSurvey ground, bool solidOnly)
+    /// <param name="surface">With the realistic styles' own ground.</param>
+    public static AirfieldMeshes Build(AirportSite site, AirfieldPlan plan, AirfieldSurvey ground, bool solidOnly, bool surface = false)
     {
         var m = new AirfieldMeshes { Site = site, Plan = plan };
         m.Standing(ground, solidOnly);
@@ -54,6 +62,13 @@ public sealed class AirfieldMeshes
             m.AddPaint(ground);
             m.AddLights(ground);
             m.AddPools(ground);
+            if (surface)
+            {
+                m.Surface = (ApronSheet.Slabs(site, ground), ApronSheet.Wear(site, ground));
+                m.Asphalt = PavementSheet.Lay(site, ground);
+                m.Floods = ApronFloods.Of(m, ground);
+                m.FloodPool = ApronFloods.Pool(m.Floods, ground);
+            }
         }
         m.Read = ground.Read;
         m.Missing = ground.Asked == 0 ? 0 : (double)ground.Missing / ground.Asked;

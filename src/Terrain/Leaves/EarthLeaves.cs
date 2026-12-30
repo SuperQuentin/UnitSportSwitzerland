@@ -296,6 +296,14 @@ public sealed class EarthLeaves : ILeafSource
         return FarMade(key, null).Lakes;
     }
 
+    /// <summary>A leaf's cover, a class a vertex (an airfield's pavement, #3366); null where neither the region nor a fixture has any. On a worker.</summary>
+    public byte[]? CoverOf(CubeKey key)
+    {
+        if (Cached(key) is { } held) return held.Cover;
+        if (Real.Has(key)) return Real.Sections(key, LeafKind.Cover)?.Cover;
+        return _fixtureHas?.Invoke(key) == true ? Get(key)?.Cover : null;
+    }
+
     private (CubeTile? Heights, CubeWater? Lakes) FarMade(CubeKey key, float[]? realHeights)
     {
         bool added = false;

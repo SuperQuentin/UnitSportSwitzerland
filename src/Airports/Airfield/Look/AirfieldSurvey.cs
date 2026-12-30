@@ -11,10 +11,12 @@ namespace UnitSport.Airports.Airfield;
 /// One worker's: it keeps the leaves it read. Ground that is not there yet is counted (<see cref="Missing"/>), and what was read is told
 /// from what is there later by <see cref="Read"/>.
 /// </summary>
-public sealed class AirfieldSurvey(AirportSite site, Func<CubeKey, CubeTile?> heights, LeafChanges changes)
+/// <param name="covers">A leaf's cover, a class a vertex as its heights lie; null where it has none, or nobody asks.</param>
+public sealed class AirfieldSurvey(AirportSite site, Func<CubeKey, CubeTile?> heights, LeafChanges changes, Func<CubeKey, byte[]?>? covers = null)
 {
     private readonly EnuFrame _frame = site.Frame();
     private readonly Dictionary<CubeKey, CubeTile?> _tiles = [];
+    private readonly Dictionary<CubeKey, byte[]?> _covers = [];
     private readonly int _from = changes.Count;
     private double _last;
 
@@ -36,6 +38,19 @@ public sealed class AirfieldSurvey(AirportSite site, Func<CubeKey, CubeTile?> he
         var g = Ellipsoid.Wgs84.ToGeodetic(flat);
         var (x, y, z) = _frame.ToLocal(Ellipsoid.Wgs84.ToEcef(new Geodetic(g.LatDeg, g.LonDeg, h + up)));
         return new((float)x, (float)y, (float)z);
+    }
+
+    /// <summary>Whether the ground's own cover says it is paved there.</summary>
+    public bool Paved(SitePoint p)
+    {
+        if (covers == null) return false;
+        var (face, u, v, _) = CubeSphere.FromEcef(_frame.ToEcef(p.X, 0, -p.Y));
+        var key = CubeKey.FromFace(face, u, v, LeafFrames.LeafLevel);
+        if (!_covers.TryGetValue(key, out var cells)) _covers[key] = cells = covers(key);
+        if (cells == null) return false;
+        int side = (int)Math.Round(Math.Sqrt(cells.Length)), n = side - 1;
+        int i = Math.Clamp((int)Math.Round((u - key.U0) / key.Size * n), 0, n), j = Math.Clamp((int)Math.Round((v - key.V0) / key.Size * n), 0, n);
+        return (CoverClass)cells[j * side + i] == CoverClass.PavedArea;
     }
 
     private double? Height(int face, double u, double v)

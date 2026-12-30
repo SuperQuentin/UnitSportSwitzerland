@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Styles;
 using UnitSport.Airports.Terminal;
 using UnitSport.Core;
 using UnitSport.Net;
@@ -194,6 +195,84 @@ public partial class AirTrafficShots : Node
         if (Math.Abs(SimClock.Scale - x) > 1e-6 && !SimClock.HasPending) SimClock.Schedule(x, ClockSync.ServerNow);
     }
 
+    /// <summary>
+    /// Says so when the globe's own ground is drawn over the airport beside the detailed one: a picture once had a plane of grass over the apron
+    /// (#3366), and nothing in its log to tell what drew it.
+    /// </summary>
+    private void Overhead(string name)
+    {
+        var eye = _camera.GlobalPosition;
+        if (UnitSport.World.Globe.Current is not { } globe || AirTraffic.Instance?.OriginNow is not { } origin) return;
+        foreach (var off in new[] { Vector3.Zero, _camera.GlobalBasis * new Vector3(0, 0, -40) })
+        {
+            var at = (eye + off) with { Y = eye.Y };
+            if (globe.SurfaceAt(at, origin.ToEcef(at), out float y, out _, out int level))
+                GD.Print(FormattableString.Invariant($"[airtrafficshots] {name}: the globe draws a tile of level {level} here, {y - eye.Y:0.0} m from the eye's height, {off.Length():0} m ahead"));
+        }
+        // and round it, along the view: the globe's coarse ground may stand far over or under an airport's own
+        var ahead = (-_camera.GlobalBasis.Z with { Y = 0 }).Normalized();
+        foreach (int turn in new[] { -30, 0, 30 })
+            foreach (int far in new[] { 300, 600, 1000, 1500, 2500, 4000 })
+            {
+                var at = eye + ahead.Rotated(Vector3.Up, Mathf.DegToRad(-turn)) * far;
+                if (globe.SurfaceAt(at, origin.ToEcef(at), out float y, out _, out int level))
+                    GD.Print(FormattableString.Invariant($"[airtrafficshots] {name}: the globe {far} m off, {turn}° right of the view: level {level}, {y - eye.Y:0} m from the eye's height"));
+            }
+    }
+
+    /// <summary>What the graphics card needs for this view with the apron's floodlights (#3366), without their shadows, without them: the least of many frames each, since
+    /// whatever else runs on the PC only ever adds to it.</summary>
+    private async System.Threading.Tasks.Task FloodCost(string name)
+    {
+        var view = GetViewport().GetViewportRid();
+        RenderingServer.ViewportSetMeasureRenderTime(view, true);
+        var least = new double[3];
+        for (int round = 0; round < 3; round++)
+            for (int less = 0; less < 3; less++)
+            {
+                Airfield.AirfieldStanding.FloodsLess = less;
+                // (the lights are set every half second)
+                for (double from = RealClock.Now; RealClock.Now < from + 1.2;) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                double min = double.MaxValue;
+                for (int i = 0; i < 60; i++)
+                {
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    if (RenderingServer.ViewportGetMeasuredRenderTimeGpu(view) is > 0 and var gpu) min = Math.Min(min, gpu);
+                }
+                least[less] = round == 0 ? min : Math.Min(least[less], min);
+            }
+        Airfield.AirfieldStanding.FloodsLess = 0;
+        RenderingServer.ViewportSetMeasureRenderTime(view, false);
+        GD.Print(FormattableString.Invariant($"[airtrafficshots] {name}: gpu {least[0]:0.00} ms with the floodlights, {least[1]:0.00} without their shadows, {least[2]:0.00} without them"));
+    }
+
+    /// <summary>
+    /// The same view again after commands, for pairs that differ in one thing: <c>--airtrafficthen "/look sun.shadow_bias 0.01;/look reset|/style cartoon|/style real+"</c>,
+    /// a picture <c>NAME_1</c>, <c>NAME_2</c>... after each group. What the last one leaves holds for the next view.
+    /// </summary>
+    private async System.Threading.Tasks.Task Again(string name)
+    {
+        if (CmdArgs.Value("--airtrafficthen") is not { } then) return;
+        int n = 0;
+        Suns("as it is");
+        foreach (string group in then.Split('|'))
+        {
+            foreach (string line in group.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                GD.Print($"[airtrafficshots] {line}: {StyleCommand.Run(line) ?? "not a command of the look"}");
+            for (double from = RealClock.Now; RealClock.Now < from + 6;) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            GetViewport().GetTexture().GetImage().SavePng($"{_dir}/{name}_{++n}.png");
+            GD.Print($"[airtrafficshots] wrote {name}_{n}.png after {group}");
+            Suns($"{name}_{n}");
+        }
+    }
+
+    /// <summary>Every light like the sun's as it is now: its shadow's reach and zones, for a shadow that goes missing.</summary>
+    private void Suns(string when)
+    {
+        foreach (var l in GetTree().Root.FindChildren("*", nameof(DirectionalLight3D), true, false).Cast<DirectionalLight3D>())
+            GD.Print(FormattableString.Invariant($"[airtrafficshots] {when}: {l.GetPath()} shown {l.IsVisibleInTree()}, shadow {l.ShadowEnabled} to {l.DirectionalShadowMaxDistance:0} m in {l.DirectionalShadowMode}, zones {l.DirectionalShadowMaxDistance * l.DirectionalShadowSplit1:0.0} {l.DirectionalShadowMaxDistance * l.DirectionalShadowSplit2:0.0} {l.DirectionalShadowMaxDistance * l.DirectionalShadowSplit3:0.0} m, blended {l.DirectionalShadowBlendSplits}, bias {l.ShadowBias} {l.ShadowNormalBias}, blur {l.ShadowBlur}, size {l.LightAngularDistance}"));
+    }
+
     private async void Write(string name, AirTraffic.Craft? c)
     {
         _writing = true;
@@ -204,6 +283,9 @@ public partial class AirTrafficShots : Node
         _written++;
         var s = c?.Track.At(AirTraffic.Clock);
         GD.Print(FormattableString.Invariant($"[airtrafficshots] wrote {path}: {c?.Card.Callsign} {c?.Card.Type} as {c?.Dress.Type.Code} in the colours of \"{c?.Dress.Scheme.Title}\" {(c?.Body != null ? "walkable" : "drawn")} at {s?.Speed:0} m/s, {s?.H:0} m up{(s is { } spot ? FormattableString.Invariant($", nose {Mathf.RadToDeg(spot.Pitch):0.0}° up") + OnRunway(spot) : "")}; {AirTraffic.Instance!.Ms.Draw:0.00} ms to draw, {AirTraffic.Instance.Ms.Physics:0.00} ms to move, {Engine.GetFramesPerSecond()} fps"));
+        Overhead(name);
+        if (CmdArgs.Has("--floodcost")) await FloodCost(name);
+        if (CmdArgs.Has("--airtrafficthen")) await Again(name);
         if (_view != null) _views.Remove(_view);
         if (name == "rollout") Stand(AirTraffic.Instance, null);
         (_view, _on, _writing) = (null, null, false);
