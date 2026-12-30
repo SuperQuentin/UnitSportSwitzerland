@@ -9,15 +9,18 @@ namespace UnitSport.Terrain.Leaves;
 /// source does and its drawn ground made as <c>EarthWorld.Load</c> makes it (the road blend at the visual clearance, the sites'
 /// pads). A street edge point is a lattice point off the roads (pavements included) with a 4-neighbour under one; from it the
 /// check walks away from that road up to <see cref="ReachM"/> and takes how far the ground rises over the road's edge (a cut) or
-/// falls below it (a fill), stopping at a building or another road. Counted by height band, in towns or villages, and before a
-/// door (within 3 m); the worst 10 m cells with their LV95 place. Builds no world; prints a RESULT line (always PASS: a count).
+/// falls below it (a fill), stopping at a building or another road. Only a steep one counts: somewhere on that way the ground
+/// climbs or drops at least as far as it goes (1:1). One held already is counted apart, by what holds it: a road's retaining wall
+/// or railing (the map's LPRP, within <see cref="HeldM"/>), or a tunnel mouth's wall and railing (<see cref="MouthWorks"/>). Counted
+/// by height band, in metres of edge (a point stands for its lattice step), in towns or villages, and before a door (within 3 m);
+/// the worst 10 m cells with their LV95 place. Builds no world; prints a RESULT line (always PASS: a count).
 /// </summary>
 public static class StreetCutCheck
 {
     public static bool Requested => Array.IndexOf(OS.GetCmdlineUserArgs(), "--streetcutcheck") >= 0;
 
-    private const string DefaultSpots = "lausanne:2538100,1152500;renens:2535359,1154645;onex:2496700,1115800:250;cully:2545664,1148818";
-    private const float ReachM = 3f;
+    private const string DefaultSpots = "lausanne:2538100,1152500;renens:2535359,1154645;onex:2496700,1115800:250";
+    private const float ReachM = 3f, HeldM = 2f;
     private static readonly float[] Bands = [0.5f, 1f, 2f, 3f];
 
     public static int Run()
@@ -27,8 +30,10 @@ public static class StreetCutCheck
         var store = LeafStore.Open(Arg("--leaves") ?? "D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube");
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         // [cut 0 / fill 1][town 0 / village 1][band]
-        var all = new long[2, 2, Bands.Length];
-        long allEdge = 0, allDoor = 0, allLeaves = 0;
+        var all = new double[2, 2, Bands.Length];
+        double allEdge = 0, allDoor = 0;
+        long allLeaves = 0;
+        var allHeld = new double[2, 3];
         foreach (var spec in (Arg("--spots") ?? DefaultSpots).Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var p = spec.Split(':');
@@ -41,8 +46,10 @@ public static class StreetCutCheck
                     var key = CubeKey.FromEcef(SwissGeodesy.ToEcef(e, n, 500), LeafFrames.LeafLevel);
                     if (store.Get(key) is { Heights: not null, Buildings.Buildings.Count: > 0 }) keys[key.ToString()] = key;
                 }
-            var count = new long[2, 2, Bands.Length];
-            long edge = 0, door = 0;
+            var count = new double[2, 2, Bands.Length];
+            double edge = 0, door = 0;
+            // metres held already: [cut, fill][a road's wall, a road's railing, a mouth's works]
+            var held = new double[2, 3];
             // 10 m cells: the most a street cut (or filled) there, and how many edge points of 1 m and more
             var cells = new Dictionary<(int, long, long), (float Most, int Count, double E, double N, bool Town)>();
             foreach (var key in keys.Values)
@@ -64,6 +71,34 @@ public static class StreetCutCheck
                 var map = SettlementMap.For(stand.Buildings, stand.Id);
                 var under = new bool[side * side];
                 for (int i = 0; i < under.Length; i++) under[i] = LeafRoadBlend.UnderRoad(bands, bare[i * 3], bare[i * 3 + 2]);
+                // what holds an edge already, as segments in the stand-in's plan: 0 a road's retaining wall, 1 a road's railing, 2 a mouth's works
+                var holds = new List<(Vector2 A, Vector2 B, int Kind)>();
+                if (stand.Roads is { } roads)
+                    foreach (var lp in roads.LinearProps)
+                    {
+                        int kind = RoadWallBuilder.IsWall(lp) ? 0 : RoadRailing.IsRailing(lp) ? 1 : -1;
+                        if (kind < 0) continue;
+                        for (int k = 1; k < lp.PointCount; k++)
+                            holds.Add((new Vector2(lp.Points[k * 4 - 4], lp.Points[k * 4 - 2]), new Vector2(lp.Points[k * 4], lp.Points[k * 4 + 2]), kind));
+                    }
+                if (stand.Mouths is { } mouths)
+                {
+                    foreach (var w in mouths.Walls) for (int k = 1; k < w.Length; k++) holds.Add((w[k - 1].Inner, w[k].Inner, 2));
+                    foreach (var lp in mouths.Rails)
+                        for (int k = 1; k < lp.PointCount; k++)
+                            holds.Add((new Vector2(lp.Points[k * 4 - 4], lp.Points[k * 4 - 2]), new Vector2(lp.Points[k * 4], lp.Points[k * 4 + 2]), 2));
+                }
+                int HeldBy(Vector2 at)
+                {
+                    int best = -1;
+                    foreach (var (a, b, kind) in holds)
+                    {
+                        var ab = b - a;
+                        float t = ab.LengthSquared() > 1e-6f ? Math.Clamp((at - a).Dot(ab) / ab.LengthSquared(), 0f, 1f) : 0f;
+                        if ((a + ab * t).DistanceSquaredTo(at) <= HeldM * HeldM && (best < 0 || kind < best)) best = kind;
+                    }
+                    return best;
+                }
                 bool Inside(int i) => footprints != null && footprints.Inside(drawn[i * 3] + shift, drawn[i * 3 + 2] + shift);
                 for (int row = 1; row < side - 1; row++)
                     for (int col = 1; col < side - 1; col++)
@@ -73,10 +108,12 @@ public static class StreetCutCheck
                         // the road beside it, and the way away from it (the first under-road 4-neighbour)
                         int o = under[i - 1] ? i - 1 : under[i + 1] ? i + 1 : under[i - side] ? i - side : under[i + side] ? i + side : -1;
                         if (o < 0) continue;
-                        edge++;
+                        float stepM = new Vector2(drawn[i * 3] - drawn[o * 3], drawn[i * 3 + 2] - drawn[o * 3 + 2]).Length();
+                        edge += stepM;
                         int step = i - o;
                         float roadY = drawn[o * 3 + 1], most = 0f;
-                        for (int k = i; ; k += step)
+                        bool steep = false;
+                        for (int k = i, prev = o; ; prev = k, k += step)
                         {
                             int kr = k / side, kc = k % side;
                             if (kr <= 0 || kr >= side - 1 || kc <= 0 || kc >= side - 1 || under[k] || Inside(k)) break;
@@ -85,15 +122,18 @@ public static class StreetCutCheck
                             float dy = drawn[k * 3 + 1] - roadY;
                             if (float.IsNaN(dy)) break;
                             if (MathF.Abs(dy) > MathF.Abs(most)) most = dy;
+                            float run = new Vector2(drawn[k * 3] - drawn[prev * 3], drawn[k * 3 + 2] - drawn[prev * 3 + 2]).Length();
+                            if (MathF.Abs(drawn[k * 3 + 1] - drawn[prev * 3 + 1]) >= run) steep = true;
                         }
                         float h = MathF.Abs(most);
-                        if (h < Bands[0]) continue;
+                        if (h < Bands[0] || !steep) continue;
                         int kind = most > 0 ? 0 : 1, band = 0;
                         while (band + 1 < Bands.Length && h >= Bands[band + 1]) band++;
                         var at = new Vector2(bare[i * 3] + shift, bare[i * 3 + 2] + shift);
+                        if (HeldBy(at) is int by and >= 0) { held[kind, by] += stepM; continue; }
                         bool town = !VillageGround.IsVillage(map.At(at.X, at.Y));
-                        count[kind, town ? 0 : 1, band]++;
-                        if (kind == 0) foreach (var d in doorsAt) if (d.DistanceSquaredTo(at) < 9f) { door++; break; }
+                        count[kind, town ? 0 : 1, band] += stepM;
+                        if (kind == 0) foreach (var d in doorsAt) if (d.DistanceSquaredTo(at) < 9f) { door += stepM; break; }
                         if (h < 1f) continue;
                         var (ee, nn, _) = SwissGeodesy.FromEcef(key.Anchor.ToEcef(drawn[i * 3], drawn[i * 3 + 1], drawn[i * 3 + 2]));
                         if (!double.IsFinite(ee) || !double.IsFinite(nn)) continue;
@@ -103,9 +143,10 @@ public static class StreetCutCheck
                     }
             }
             string Line(int kind, int where) => string.Join(", ", Enumerable.Range(0, Bands.Length)
-                .Select(b => $"{Bands[b]:0.#}{(b + 1 < Bands.Length ? $"-{Bands[b + 1]:0.#}" : "+")} m {count[kind, where, b]}"));
-            GD.Print($"[streetcutcheck] {p[0]}: {keys.Count} leaves, street edge points {edge}; cut, town: {Line(0, 0)}; cut, village: {Line(0, 1)}; "
-                + $"fill, town: {Line(1, 0)}; fill, village: {Line(1, 1)}; cuts of 0.5 m and more within 3 m of a door {door}");
+                .Select(b => $"{Bands[b]:0.#}{(b + 1 < Bands.Length ? $"-{Bands[b + 1]:0.#}" : "+")} m high {count[kind, where, b]:F0} m"));
+            GD.Print($"[streetcutcheck] {p[0]}: {keys.Count} leaves, street edge {edge:F0} m; steep and not held: uphill (cut), town: {Line(0, 0)}; "
+                + $"uphill, village: {Line(0, 1)}; downhill (fill), town: {Line(1, 0)}; downhill, village: {Line(1, 1)}; uphill within 3 m of a door {door:F0} m; "
+                + $"held already, uphill/downhill: by a road's wall {held[0, 0]:F0}/{held[1, 0]:F0} m, a road's railing {held[0, 1]:F0}/{held[1, 1]:F0} m, a mouth's works {held[0, 2]:F0}/{held[1, 2]:F0} m");
             foreach (int kind in (ReadOnlySpan<int>)[0, 1])
             {
                 var mine = cells.Where(kv => kv.Key.Item1 == kind).ToList();
@@ -115,11 +156,14 @@ public static class StreetCutCheck
             }
             for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) for (int c = 0; c < Bands.Length; c++) all[a, b, c] += count[a, b, c];
             allEdge += edge; allDoor += door;
+            for (int a = 0; a < 2; a++) for (int b = 0; b < 3; b++) allHeld[a, b] += held[a, b];
         }
-        long Sum(int kind, int where, int from) { long s = 0; for (int b = from; b < Bands.Length; b++) s += all[kind, where, b]; return s; }
-        GD.Print($"[streetcutcheck] RESULT PASS {allLeaves} leaves, street edge points {allEdge}; cuts of 0.5 m and more: town {Sum(0, 0, 0)} "
-            + $"(1 m and more {Sum(0, 0, 1)}), village {Sum(0, 1, 0)} (1 m and more {Sum(0, 1, 1)}); fills of 0.5 m and more: town {Sum(1, 0, 0)}, "
-            + $"village {Sum(1, 1, 0)}; cuts within 3 m of a door {allDoor}");
+        double Sum(int kind, int where, int from) { double s = 0; for (int b = from; b < Bands.Length; b++) s += all[kind, where, b]; return s; }
+        GD.Print($"[streetcutcheck] RESULT PASS {allLeaves} leaves, street edge {allEdge:F0} m; steep (1:1) and not held, 0.5 m high and more: "
+            + $"uphill town {Sum(0, 0, 0):F0} m (1 m and more {Sum(0, 0, 1):F0}), uphill village {Sum(0, 1, 0):F0} m (1 m and more {Sum(0, 1, 1):F0}); "
+            + $"downhill town {Sum(1, 0, 0):F0} m (1 m and more {Sum(1, 0, 1):F0}), downhill village {Sum(1, 1, 0):F0} m (1 m and more {Sum(1, 1, 1):F0}); "
+            + $"uphill within 3 m of a door {allDoor:F0} m; held already uphill/downhill: road walls {allHeld[0, 0]:F0}/{allHeld[1, 0]:F0} m, "
+            + $"road railings {allHeld[0, 1]:F0}/{allHeld[1, 1]:F0} m, mouth works {allHeld[0, 2]:F0}/{allHeld[1, 2]:F0} m");
         return 0;
     }
 }
