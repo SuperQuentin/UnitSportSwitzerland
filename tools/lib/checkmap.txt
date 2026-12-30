@@ -1023,6 +1023,7 @@ tools/landsidenetcheck    net    tools/landsidenetcheck.sh
 # airport terminals (#2579): one built in place, a body walked from the street to its gates and back through its collision
 src/Airports/             quick  --terminalcheck --world flat
 src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
+src/Interiors/HallSurface.cs quick --terminalcheck --world flat
 # its passengers and staff (#2609): shown where they can stand, in drawn sections, under the cap; the same hours give the same people
 src/Airports/People/      quick  --airportpeople --world flat --systems airports,physics
 src/Airports/Terminal/TerminalWalk quick --airportpeople --world flat --systems airports,physics
