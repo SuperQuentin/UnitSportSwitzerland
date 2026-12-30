@@ -384,11 +384,15 @@ public partial class LiftWorks : Node3D, IOriginContainer
     /// <summary>Begins what is missing or stale and takes what is under way further, for <see cref="FrameMs"/> or until a piece stands.</summary>
     private void Build(WorldOrigin origin)
     {
-        while (_building && _jobs.Count < AtOnce) _building = Begin(origin, false);
-        // whoever stands by a station that is not there waits for nothing else
-        while (_urgent) _urgent = Begin(origin, true);
-        Lap("begin");
         long from = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool Over() => System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds > FrameMs;
+        // whoever stands by a station that is not there waits for nothing else
+        bool began = false;
+        while (_urgent && !(began && Over())) began |= _urgent = Begin(origin, true);
+        while (_building && _jobs.Count < AtOnce && !(began && Over())) began |= _building = Begin(origin, false);
+        Lap("begin");
+        // (its first steps are the next frame's then, when nothing or little is left to begin)
+        if (began && Over()) return;
         bool stepped = false, urgent = _jobs.Count > 0 && LiftBuildQueue.Urgent(_jobs[0].Key);
         for (int i = 0; i < _jobs.Count; i++)
         {
@@ -404,7 +408,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
             while (more && job.Wait is not { IsCompleted: false })
             {
                 // (one step in any case: a busy machine may take that long to get here)
-                if (stepped && System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds > FrameMs) return;
+                if (stepped && Over()) return;
                 stepped = true;
                 try { more = job.Steps.MoveNext(); }
                 catch (Exception e)
