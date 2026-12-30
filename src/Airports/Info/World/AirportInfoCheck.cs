@@ -119,8 +119,8 @@ public partial class AirportInfoCheck : Node3D
             await Frames(1);
         }
         foreach (var (s, k) in InfoLayout.TooLong.Take(10)) Say(string.Create(CultureInfo.InvariantCulture, $"     too long: '{s}' ({k:F2})"));
-        foreach (string c in _info.Crossing.Take(10)) Say($"     cuts into another: {c}");
-        Expect(_info.Crossing.Count == 0, "no panel cuts into another or into a board");
+        foreach (string c in _info.Panels.Crossing.Take(10)) Say($"     cuts into another: {c}");
+        Expect(_info.Panels.Crossing.Count == 0, $"no panel cuts into another or into a board, {_info.Panels.Raised.Count} hang above another");
         Expect(InfoLayout.TooLong.Count == 0, $"every text fits: {sheets} boards of a day, {letters} letters, {ways.Signs.Count} signs");
 
         Backs();
@@ -242,6 +242,13 @@ public partial class AirportInfoCheck : Node3D
                 if (walk.Open(level, at + faces * off) && walk.Sees(level, at + faces * off, at)) return true;
             return false;
         }
+        // a sign that hangs above another: from before it and from a corner, the two together
+        foreach (var (p, i) in _info.Panels.Raised.Select((p, i) => (p, i + 1)))
+            foreach (var (from, name) in new[] { (p.Faces, ""), ((p.Faces + new Vector2(-p.Faces.Y, p.Faces.X)).Normalized(), "-corner"), ((p.Faces - new Vector2(-p.Faces.Y, p.Faces.X)).Normalized(), "-other") })
+            {
+                float off = 5;
+                if (Free(p.Level, p.At, from, ref off)) l.Add(($"raised{i}{name}", At(p.Level, p.At + from * off, 1.75f), At(p.Level, p.At, 2.7f)));
+            }
         var ways = _info.Ways!;
         foreach (bool back in new[] { false, true })
         {

@@ -144,8 +144,7 @@ public partial class LiftBoards : Node3D
             node.AddChild(s.Gates);
             s.Parts.Add((s.Gates, first.Moved((last.Right - first.Right) / 2, (last.Up - first.Up) / 2)));
         }
-        string name = plan.Line.Name, kind = RopewayService.KindName(plan.Line.Kind);
-        kind = char.ToUpperInvariant(kind[0]) + kind[1..];
+        string name = plan.Line.Name, kind = LiftNames.Sentence(RopewayService.KindName(plan.Line.Kind));
         foreach (var spot in plan.Boards)
         {
             float width = plan.Queue is { } queue ? queue.Width + 0.4f : LiftBoardMeshes.BoardWidth;
@@ -166,7 +165,7 @@ public partial class LiftBoards : Node3D
         if (state == s.State && wait == s.Wait && open == s.Open) return;
         if (open != s.Open) s.Gates?.SetLift(open);
         (s.State, s.Wait, s.Open) = (state, wait, open);
-        state = char.ToUpperInvariant(state[0]) + state[1..];
+        state = LiftNames.Sentence(state);
         foreach (var board in s.Boards) board.Show(state, wait, open);
     }
 
