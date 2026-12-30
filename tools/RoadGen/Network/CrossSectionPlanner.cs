@@ -30,7 +30,8 @@ using UnitSport.Tools.RoadGen.Rewrite;
 /// drawn on TLM's lines the two overlap almost entirely. Each one-way high-speed carriageway is
 /// shifted outward so its inner edge sits <see cref="InnerEdgeFromAxis"/> from the axis; ramps
 /// and roads attached to a shifted end are dragged along and taper back over
-/// <see cref="TaperM"/>; tunnels never move (their bore is carved into the terrain).
+/// <see cref="TaperM"/>; tunnels never move (their bore is carved into the terrain). A line that is an OSM way itself
+/// (<see cref="RawRoads.Key.IsOsmWay"/>, London) lies where its carriageway does and is never shifted (#3212).
 /// </para>
 /// </summary>
 public static class CrossSectionPlanner
@@ -557,7 +558,8 @@ public static class CrossSectionPlanner
     private static bool Shifts(Line l) =>
         ShiftCarriageways && l.OneWay != 0 && (l.Segment.Flags & RoadFlags.Divided) != 0
         && l.Segment.Class is RoadClass.Motorway or RoadClass.Expressway
-        && (l.Segment.Flags & RoadFlags.Tunnel) == 0;
+        && (l.Segment.Flags & RoadFlags.Tunnel) == 0
+        && l.Key is not { IsOsmWay: true };   // drawn where it lies, not TLM's 2.3 m apart (#3212)
 
     private static bool Pinned(Line l) => (l.Segment.Flags & RoadFlags.Tunnel) != 0;
 
