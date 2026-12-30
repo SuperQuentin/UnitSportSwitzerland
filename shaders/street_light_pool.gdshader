@@ -15,8 +15,10 @@ uniform float strength = 0.55;
 uniform float below_margin = 0.5;
 
 varying float seen;
+varying flat vec4 lamp;   // the vertex colour, the same at a pool's four corners
 
 void vertex() {
+	lamp = COLOR;
 	// a deck's pool (vertex alpha a quarter in from 0 or 1) is lost from below the deck, the eye's height along the tile's
 	// own up (the Earth frame's tiles lean); a street's pool always shows, a steep street's uphill rim above the eye too
 	vec3 up = normalize((MODEL_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
@@ -36,6 +38,8 @@ void fragment() {
 	// the street out to about three quarters of its radius (#2340); a narrow lane's (alpha 0, smaller and dimmer from the
 	// mesh) falls off squared, tight round the lamp, so a lane keeps dark gaps between its lamps (#2389)
 	float a = 1.0 - smoothstep(0.0, 1.0, r);
-	float f = mix(a * a, a, step(0.5, COLOR.a));
-	ALBEDO = COLOR.rgb * f * strength * world_night * world_lamps * step(0.5, seen);
+	float f = mix(a * a, a, step(0.5, lamp.a));
+	// MSAA reads UV and `seen` outside a pool seen edge on (one a km off): any number, or none at all (#3531). No light there
+	if (!(r < 1.0) || !(seen <= 1.5)) f = 0.0;
+	ALBEDO = lamp.rgb * f * strength * world_night * world_lamps * step(0.5, seen);
 }
