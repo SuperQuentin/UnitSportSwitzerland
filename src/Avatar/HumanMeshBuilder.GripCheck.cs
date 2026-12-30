@@ -686,6 +686,36 @@ public static partial class HumanMeshBuilder
                     }
                 }
 
+        // ---- ski poles (#3383): both hands, waiting and poling along
+        foreach (bool smooth in new[] { true, false })
+            foreach (var build in smooth ? new[] { BodyBuild.Slim, BodyBuild.Broad } : new[] { BodyBuild.Slim })
+            {
+                string name = $"ski poles, {(smooth ? "cartoon" : "ps1")} {build}";
+                if (!Wanted(name)) continue;
+                var g = GripSkinOf(name, new FigureLook(palette.With(new Appearance(build, 1, 0, 2, HairStyle.Short, 2)), Grip: GripId.SkiPoles) { Smooth = smooth });
+                mislabelled += g.Mislabelled;
+                var group = new GripGroup { Name = name };
+                groups.Add(group);
+                foreach (var (along, phase) in new[] { (0f, 0f), (0.5f, 0.2f), (1f, 0f), (1f, 0.25f), (1f, 0.75f) })
+                {
+                    var posed = PoseGripSkin(g, SkierRig(along, phase, out var at));
+                    var body = BodyGrid(g, posed);
+                    for (int hand = 0; hand < 2; hand++)
+                    {
+                        // (the working part: the shaft below the grip)
+                        var obj = ObjectAt(SkiGearMeshes.Pole(0), hand == 0 ? at.PoleL : at.PoleR, c => c.Y < -0.08f);
+                        float clear = 0.05f;
+                        foreach (var v in obj.V) clear = Mathf.Min(clear, SignedClear(body, g.Orient, v));
+                        for (int t = 0; t < g.ForearmTris[hand].Length; t += 4) clear = Mathf.Min(clear, SignedClear(body, g.Orient, posed[g.Tri[g.ForearmTris[hand][t]]]));
+                        group.BodyClear = Mathf.Min(group.BodyClear, clear);
+                        var r = MeasureHand(g, posed, hand, obj);
+                        var bad = Broken(r);
+                        if (clear < GripBodyClear) bad.Add("through the body");
+                        group.Add(r, bad, $"along {along:F1} at {phase:F2}, hand {hand}, body {clear * 1000:F0} mm");
+                    }
+                }
+            }
+
         // ---- the guitar, on the fretting hand (the rig's right), over the beat (#2560). The body rests against the
         // player's trunk by rule 8 (over 2 kg: two hands, or against the body), so no object-vs-trunk check here.
         foreach (var (name, smooth) in new[] { ("cartoon", true), ("ps1", false) })

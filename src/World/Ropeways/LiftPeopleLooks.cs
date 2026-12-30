@@ -1,0 +1,203 @@
+using Godot;
+using UnitSport.Avatar;
+using UnitSport.Core;
+using UnitSport.Interiors.Patrons;
+using UnitSport.Items;
+using J = UnitSport.Avatar.HumanMeshBuilder.Joint;
+
+namespace UnitSport.World.Ropeways;
+
+/// <summary>
+/// What the people of a lift look like (#3383): skiers in jacket, trousers, helmet and gloves, walkers in summer
+/// (<see cref="StreetPeople"/>), and the attendants in the lift's red. Clothes are the catalogue's in a crowd's colours.
+/// </summary>
+public static class LiftPeopleLooks
+{
+    public const int Skiers = 12, Walkers = 8, Staff = 4;
+    /// <summary>First the skiers, then the walkers, then the attendants: two for the snow, two for summer.</summary>
+    public const int FirstWalker = Skiers, FirstStaff = Skiers + Walkers, Count = FirstStaff + Staff;
+
+    private static readonly Color[] Jackets =
+    [
+        new("c8342c"), new("1f4f8f"), new("e8a020"), new("2f7d5b"), new("26282e"), new("d9dcdf"),
+        new("7a2f5a"), new("1f8aa0"), new("e06a2a"), new("4a4f8a"), new("6f8a3a"), new("b0304a"),
+    ];
+    private static readonly Color[] Trousers = [new("1b1d22"), new("2b2f38"), new("d6d6d2"), new("23304a"), new("5a5f66"), new("3c2f2a")];
+    private static readonly Color[] Helmets = [new("1d1f24"), new("e4e4e0"), new("2a4a78"), new("a83028"), new("4a4d52")];
+    private static readonly Color StaffRed = new("b3231f"), StaffDark = new("22252c");
+
+    private static readonly StreetPerson?[] Made = new StreetPerson?[Count];
+
+    /// <summary>One look, as the style in use draws it.</summary>
+    public static StreetPerson Person(int look)
+    {
+        if (Made[look] is { } had && had.Detail == HumanMeshBuilder.FigureDetail) return had;
+        var made = look < FirstWalker ? Skier(look) : look < FirstStaff ? Walker(look - FirstWalker) : Attendant(look - FirstStaff);
+        Made[look] = made;
+        return made;
+    }
+
+    private static StreetPerson Skier(int i)
+    {
+        var street = StreetPeople.Adult(i * 3 + 2);
+        Color top = Jackets[i % Jackets.Length], bottom = Trousers[i * 5 % Trousers.Length];
+        ItemId[] items = i % 3 == 0
+            ? [ItemId.TazJacket, ItemId.CargoPants, ItemId.CombatBoots, ItemId.AlpineGloves, ItemId.GletscherScarf]
+            : [ItemId.TazJacket, ItemId.CargoPants, ItemId.CombatBoots, ItemId.AlpineGloves, ItemId.BlackShades];
+        var palette = street.Look.Palette with
+        {
+            Jersey = top, Shorts = bottom, Shoes = StaffDark, TopTint = top, BottomTint = bottom, HatTint = null, Helmet = Helmets[i * 3 % Helmets.Length], Outfit = Outfit.Of(items),
+        };
+        return new StreetPerson(new FigureLook(palette, Helmet: true) { Finest = HumanMeshBuilder.RealLight, Age = street.Look.Age }.InStyle(), street.Scale, 1f, false);
+    }
+
+    private static StreetPerson Walker(int i)
+    {
+        var street = StreetPeople.Adult(i * 5 + 1);
+        // three in four with a pack for the day
+        return street with { Look = street.Look with { Bag = i % 4 == 3 ? default : StreetPeople.BagOf(i % 4 == 0 ? StreetBag.HikingPack : StreetBag.Daypack, (uint)i * 7) } };
+    }
+
+    /// <summary>An attendant of no company's: red over dark, a woolly hat in the snow and a cap in summer.</summary>
+    private static StreetPerson Attendant(int i)
+    {
+        bool snow = i < 2, broad = i % 2 == 0;
+        var a = Appearance.ForSeed(i * 37 + 9) with
+        {
+            Build = broad ? BodyBuild.Broad : BodyBuild.Slim, HairColour = 1 + i % 3, Hair = broad ? HairStyle.Short : HairStyle.Ponytail,
+        };
+        ItemId[] items = snow
+            ? [ItemId.BlackBeanie, ItemId.TazJacket, ItemId.CargoPants, ItemId.CombatBoots, ItemId.AlpineGloves]
+            : [ItemId.BergfuehrerCap, ItemId.GreenPolo, ItemId.CargoPants, ItemId.CombatBoots];
+        var palette = (HumanPalette.Default with
+        {
+            Jersey = StaffRed, Shorts = StaffDark, Shoes = new Color("1a1a1a"), TopTint = StaffRed, BottomTint = StaffDark, HatTint = snow ? StaffDark : StaffRed, Outfit = Outfit.Of(items),
+        }).With(a);
+        return new StreetPerson(new FigureLook(palette) { Finest = HumanMeshBuilder.RealLight }.InStyle(), broad ? 1.02f : 0.97f, 1f, false);
+    }
+
+    /// <summary>
+    /// An attendant at the loading place, the eyes on who comes: hands before the belt, and as <paramref name="wave"/> goes to 1 an arm out that shows
+    /// where to stand.
+    /// </summary>
+    public static void PoseAttendant(SkinnedFigure f, Vector3[] j, float wave, double t, int who)
+    {
+        PatronPoser.Standing.CopyTo(j, 0);
+        float s = who % 97 / 97f;
+        var hip = j[(int)J.Hip];
+        var rest = hip + new Vector3(-0.045f, 0.10f, 0.21f);
+        var shown = j[(int)J.ShoulderL] + new Vector3(-0.16f, -0.12f + 0.03f * MathF.Sin((float)t * 5f), 0.42f);
+        PatronPoser.Arm(j, true, rest.Lerp(shown, wave));
+        PatronPoser.Arm(j, false, hip + new Vector3(0.05f, 0.09f, 0.23f));
+        PatronPoser.Head(j, 0.04f, 0.05f * MathF.Sin((float)t * 0.5f + s * 9));
+        HumanMeshBuilder.PoseJoints(f, j);
+    }
+
+    // ---- skins and still poses, each made once and kept -------------------------------------------------------------
+
+    /// <summary>The still poses of who is far off: standing, and four moments of the way.</summary>
+    public const int Stand = 0, Way = 1, Poses = 5;
+
+    private static readonly FigureSkin?[] Skins = new FigureSkin?[Count * 2];
+    private static readonly System.Threading.Tasks.Task<FigureSkin>?[] Making = new System.Threading.Tasks.Task<FigureSkin>?[Count * 2];
+    private static readonly ArrayMesh?[] Stills = new ArrayMesh?[Count * Poses];
+    private static readonly SkierGear[] StillGear = new SkierGear[Poses];
+    private static SkinnedFigure? _model;
+    private static int _detail = -1;
+
+    /// <summary>Forgets what was built for another style; true when it did.</summary>
+    public static bool Restyled()
+    {
+        if (_detail == HumanMeshBuilder.FigureDetail) return false;
+        _detail = HumanMeshBuilder.FigureDetail;
+        Array.Clear(Skins);
+        Array.Clear(Making);
+        Array.Clear(Stills);
+        return true;
+    }
+
+    private static FigureLook LookOf(int look, bool far)
+    {
+        var l = Person(look).Look with { Grip = look < FirstWalker ? GripId.SkiPoles : GripId.None };
+        return far && l.Real != HumanMeshBuilder.RealNone ? l with { Real = HumanMeshBuilder.RealFar } : l;
+    }
+
+    /// <summary>A look's skin, begun on a worker the first time it is asked for (6 to 9 ms each); null until it is there.</summary>
+    public static FigureSkin? Skin(int look, bool far = false)
+    {
+        int i = look * 2 + (far && Person(look).Look.Real != HumanMeshBuilder.RealNone ? 1 : 0);
+        if (Skins[i] is { } had) return had;
+        if (Making[i] is not { } on)
+        {
+            var its = LookOf(look, far);
+            Making[i] = Airports.Ramp.AirRamp.AtOnce(() => HumanMeshBuilder.SkinApart(its));
+            return null;
+        }
+        if (!on.IsCompleted) return null;
+        Making[i] = null;
+        // (one that failed is made here, where the error is seen)
+        return Skins[i] = on.IsCompletedSuccessfully ? on.Result : HumanMeshBuilder.Skin(LookOf(look, far));
+    }
+
+    /// <summary>A still pose, made now if <paramref name="mayMake"/> and its skin is there; null until then.</summary>
+    public static ArrayMesh? Still(int look, int pose, ref bool mayMake)
+    {
+        int i = look * Poses + pose;
+        if (Stills[i] is { } had) return had;
+        if (!mayMake || Skin(look, far: true) is not { } skin) return null;
+        mayMake = false;
+        _model ??= new SkinnedFigure();
+        _model.Show(skin);
+        float along = pose == Stand ? 0f : 1f, phase = pose == Stand ? 0f : (pose - Way + 0.5f) / (Poses - Way);
+        if (look < FirstWalker) StillGear[pose] = HumanMeshBuilder.PoseSkier(_model, along, phase);
+        else if (look < FirstStaff) HumanMeshBuilder.PoseStride(_model, along * LiftPeopleCrowd.Pace, phase);
+        else PoseAttendant(_model, _joints ??= new Vector3[PatronPoser.Standing.Length], 0f, 0, look);
+        return Stills[i] = _model.Baked();
+    }
+
+    private static Vector3[]? _joints;
+
+    /// <summary>The still pose nearest to a moment of the way.</summary>
+    public static int PoseAt(bool moves, float phase) => !moves ? Stand : Way + (int)((phase - MathF.Floor(phase)) * (Poses - Way)) % (Poses - Way);
+
+    /// <summary>The skis and poles of a skier's still pose, once it is made.</summary>
+    public static SkierGear GearOf(int pose) => StillGear[pose];
+
+    /// <summary>The people of a lift in the model viewer.</summary>
+    [Showcase("Ropeways")]
+    private static IEnumerable<(string, Func<Node3D>)> Showcase()
+    {
+        static Node3D Row(int first, int n, float spacing, Func<SkinnedFigure, int, SkierGear?> pose)
+        {
+            var root = new Node3D();
+            for (int i = 0; i < n; i++)
+            {
+                var who = Person(first + i);
+                var f = new SkinnedFigure();
+                var gear = default(SkierGear?);
+                f.Show(who.Look with { Grip = first + i < FirstWalker ? GripId.SkiPoles : GripId.None });
+                gear = pose(f, i);
+                var one = ModelViewer.Shaded(f.Baked(), figure: true);
+                f.Free();
+                if (gear is { } g)
+                    foreach (var (mesh, at) in new[] { (SkiGearMeshes.Ski(i % SkiGearMeshes.Colours), g.SkiL), (SkiGearMeshes.Ski(i % SkiGearMeshes.Colours), g.SkiR),
+                        (SkiGearMeshes.Pole(i % SkiGearMeshes.Colours), g.PoleL), (SkiGearMeshes.Pole(i % SkiGearMeshes.Colours), g.PoleR) })
+                    {
+                        var thing = ModelViewer.Shaded(mesh);
+                        thing.Transform = at;
+                        one.AddChild(thing);
+                    }
+                one.Scale = Vector3.One * who.Scale;
+                one.Position = new Vector3((i - (n - 1) / 2f) * spacing, 0f, 0f);
+                root.AddChild(one);
+            }
+            return root;
+        }
+        yield return ("Lift - skiers waiting", () => Row(0, 6, 0.95f, (f, _) => HumanMeshBuilder.PoseSkier(f, 0f, 0f)));
+        yield return ("Lift - skiers sliding along", () => Row(6, 6, 0.95f, (f, i) => HumanMeshBuilder.PoseSkier(f, 1f, i / 6f)));
+        yield return ("Lift - one skier waiting", () => Row(1, 1, 1f, (f, _) => HumanMeshBuilder.PoseSkier(f, 0f, 0f)));
+        yield return ("Lift - one skier sliding along", () => Row(2, 1, 1f, (f, _) => HumanMeshBuilder.PoseSkier(f, 1f, 0.25f)));
+        yield return ("Lift - walkers", () => Row(FirstWalker, Walkers, 0.85f, (f, i) => { HumanMeshBuilder.PoseStride(f, i % 2 == 0 ? 0f : 1.2f, i / 8f); return null; }));
+        yield return ("Lift - attendants", () => Row(FirstStaff, Staff, 1f, (f, i) => { PoseAttendant(f, new Vector3[PatronPoser.Standing.Length], i % 2, 1, i); return null; }));
+    }
+}

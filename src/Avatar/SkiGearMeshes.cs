@@ -1,0 +1,72 @@
+using Godot;
+
+namespace UnitSport.Avatar;
+
+/// <summary>
+/// One ski with its boot, and one pole, for the skiers of a crowd (#3383): each built once a colour and placed by <see cref="SkierGear"/>.
+/// The ski is <see cref="SnowRig"/>'s; its origin is on the snow under the boot, a pole's at the fingers' middle (<see cref="HandGrip.SkiPole"/>).
+/// </summary>
+public static class SkiGearMeshes
+{
+    public const int Colours = 4;
+    /// <summary>From the fingers' middle down to the tip, and up to the grip's top, m: a pole of 1.13 m.</summary>
+    private const float Down = 1.07f, Up = 0.062f;
+
+    private static readonly SkiPalette[] Palettes =
+    [
+        SkiPalette.Default,
+        SkiPalette.Default with { Ski = new Color("2a5fa8"), Pole = new Color("d8dade") },
+        SkiPalette.Default with { Ski = new Color("e8e6e0"), Pole = new Color("2c2e33") },
+        SkiPalette.Default with { Ski = new Color("2b2d33"), Pole = new Color("d89a2a") },
+    ];
+    private static readonly Color[] Boots = [new("23252a"), new("d9dadc"), new("8a2626"), new("2b2d33")];
+
+    private static readonly ArrayMesh?[] Skis = new ArrayMesh?[Colours], Poles = new ArrayMesh?[Colours];
+
+    public static ArrayMesh Ski(int colour) => Skis[colour] ??= MakeSki(Palettes[colour], Boots[colour]);
+    public static ArrayMesh Pole(int colour) => Poles[colour] ??= MakePole(Palettes[colour]);
+
+    private static ArrayMesh MakeSki(SkiPalette p, Color boot)
+    {
+        var s = new MeshScratch();
+        SnowRig.AppendSki(s, p, new SnowPose.Ski(Vector3.Zero, 0f, 0f));
+        // the boot: a hard shell round the shoe, its cuff leaning as the shin does, under the trousers' hem
+        s.Box(new Vector3(0f, 0.085f, 0.045f), new Vector3(0.106f, 0.085f, 0.30f), boot);
+        s.Tube(new Vector3(0f, 0.09f, -0.02f), new Vector3(0f, 0.24f, 0.012f), 0.066f, 0.070f, boot, 8);
+        for (int i = 0; i < 2; i++)
+            s.Box(new Vector3(0f, 0.115f + i * 0.055f, 0.055f - i * 0.004f), new Vector3(0.118f, 0.014f, 0.045f), p.Binding);
+        return s.Build();
+    }
+
+    private static ArrayMesh MakePole(SkiPalette p)
+    {
+        var s = new MeshScratch();
+        s.Tube(new Vector3(0f, -0.055f, 0f), new Vector3(0f, -Down, 0f), 0.009f, 0.006f, p.Pole, 5);
+        s.Tube(new Vector3(0f, -0.06f, 0f), new Vector3(0f, Up, 0f), HandGrip.SkiPole.HandleRadius, p.Grip, 8);
+        s.Ring(new Vector3(0f, -Down + 0.07f, 0f), Vector3.Up, 0.007f, 0.040f, 0.006f, p.Grip, 8);
+        return s.Build();
+    }
+
+    [Core.Showcase("Figures")]
+    private static IEnumerable<(string, Func<Node3D>)> Showcase()
+    {
+        yield return ("Skis, boots and poles of a crowd", () =>
+        {
+            var root = new Node3D();
+            for (int i = 0; i < Colours; i++)
+            {
+                float x = (i - (Colours - 1) / 2f) * 0.6f;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var ski = ModelViewer.Shaded(Ski(i));
+                    ski.Position = new Vector3(x + side * 0.08f, 0f, 0f);
+                    root.AddChild(ski);
+                }
+                var pole = ModelViewer.Shaded(Pole(i));
+                pole.Position = new Vector3(x + 0.27f, Down, 0f);
+                root.AddChild(pole);
+            }
+            return root;
+        });
+    }
+}

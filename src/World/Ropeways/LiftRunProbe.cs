@@ -172,6 +172,20 @@ public partial class LiftRunProbe : Core.ChatProbe
             var board = plan.Boards[i];
             await Look($"board{i}", board, board.Moved(board.FaceRight * 6 + board.FaceUp * 2, board.FaceUp * 6 - board.FaceRight * 2), 1.7f, 2.2f);
         }
+        if (plan.Queue is { } queue)
+        {
+            var middle = queue.Back(queue.Length / 2);
+            // (their skins are built on a worker, their still poses one a frame)
+            await Seconds(3);
+            await Look("queue", middle, queue.Back(queue.Length / 2 + 2, queue.Width / 2 + 7), 2.4f, 0.9f);
+            await Look("queue_close", queue.Back(queue.RowGap), queue.Back(-3, 1.2f), 1.7f, 1.0f);
+            var people = GetTree().Root.FindChildren("*", nameof(LiftPeople), true, false).OfType<LiftPeople>().FirstOrDefault();
+            GD.Print($"{Log} people {people?.People}, with bones {people?.Skinned}, step {people?.StepMs:F2} ms");
+        }
+        {
+            var by = plan.Booth.Door;
+            await Look("attendant", by, by.Moved(-by.FaceRight * 4 + by.FaceUp * 3, -by.FaceUp * 4 - by.FaceRight * 3), 1.7f, 1.0f);
+        }
         own?.MakeCurrent();
         camera.QueueFree();
         Expect(me.TryInteract(), "E in the control cabin is the cabin's");

@@ -287,7 +287,7 @@ public class LiftPeopleCrowdTests
     {
         var line = Line();
         var crowd = new LiftPeopleCrowd(line);
-        // 14:00 now: all aboard left after 10:00, when it is as busy as it gets
+        // 14:00 now. It is as busy as it gets from 10:00 to 14:45; who left before that may change, the hour being off by about 35 minutes
         static LiftHours At(double sim, LiftCourse c) => new(c, sim, 14 + (sim - 7000) * PerSecond, PerSecond);
         long first = crowd.Trip(7000 - line.Profile.RideTime) + 1, last = crowd.Trip(7000);
         LiftCourse course = Normal;
@@ -298,7 +298,16 @@ public class LiftPeopleCrowdTests
             course = LiftCourse.After(course, run, LiftWhy.None);
         }
         Assert.DoesNotContain(course.History(), c => c.Run == LiftRun.Normal);
+        var before = At(7000, Normal);
+        var after = At(7000 + 6 * LiftCourse.Most, course);
+        int busy = 0;
         for (long trip = first; trip <= last; trip++)
-            Assert.Equal(crowd.SeatsOf(trip, At(7000, Normal)), crowd.SeatsOf(trip, At(7000 + 6 * LiftCourse.Most, course)));
+        {
+            Assert.InRange(Math.Abs(after.At(crowd.Leaves(trip)) - before.At(crowd.Leaves(trip))), 0, 0.75);
+            if (before.At(crowd.Leaves(trip)) < 10) continue;
+            busy++;
+            Assert.Equal(crowd.SeatsOf(trip, before), crowd.SeatsOf(trip, after));
+        }
+        Assert.True(busy > 10, $"{busy} chairs");
     }
 }
