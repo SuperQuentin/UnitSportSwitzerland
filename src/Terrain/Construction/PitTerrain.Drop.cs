@@ -44,6 +44,20 @@ public static partial class PitTerrain
     /// <summary>Ground this little over the bound is left, m.</summary>
     private const float DropLeast = 0.02f;
 
+    /// <summary>A piece narrower than this is a hair the clipping's rounding left, m.</summary>
+    private const float Hair = 1e-3f;
+
+    private static bool Thin(List<Corner> poly)
+    {
+        float longest = 0;
+        for (int i = 0; i < poly.Count; i++)
+        {
+            var d = poly[(i + 1) % poly.Count].P - poly[i].P;
+            longest = Math.Max(longest, d.X * d.X + d.Z * d.Z);
+        }
+        return Area(poly) < Hair * MathF.Sqrt(longest);
+    }
+
     private sealed record Piece(List<Corner> Poly, int Source);
 
     /// <summary>
@@ -121,6 +135,19 @@ public static partial class PitTerrain
                 Bound(a, b, c);
                 Bound(a, c, d);
             }
+        // rounding leaves hairs of ground between two of the bound's triangles, in neither: they go down with the rest
+        float Lowest(Vector3 at)
+        {
+            float y = float.MaxValue;
+            foreach (var (a, b, c, _) in bound)
+            {
+                float Off(Vector3 p, Vector3 q) => ((q.X - p.X) * (at.Z - p.Z) - (q.Z - p.Z) * (at.X - p.X)) / Math.Max(1e-3f, new Vector2(q.X - p.X, q.Z - p.Z).Length());
+                if (Math.Min(Off(a, b), Math.Min(Off(b, c), Off(c, a))) < -Hair) continue;
+                var normal = (b - a).Cross(c - a);
+                y = Math.Min(y, a.Y - (normal.X * (at.X - a.X) + normal.Z * (at.Z - a.Z)) / normal.Y);
+            }
+            return y;
+        }
         Rect2[] whole = [drop.Box];
         var result = new List<Piece>(ground.Count);
         var under = new List<Vector3>();   // the ground as it was, for the faces along the edges
@@ -174,7 +201,7 @@ public static partial class PitTerrain
             }
             if (!touched) { result.Add(piece); continue; }
             result.AddRange(done);
-            foreach (var r in rest) result.Add(new Piece(r, -1));
+            foreach (var r in rest) result.Add(new Piece(Thin(r) ? [.. r.Select(v => v with { P = v.P with { Y = Math.Min(v.P.Y, Lowest(v.P)) } })] : r, -1));
         }
         if (!any) return ground;
 

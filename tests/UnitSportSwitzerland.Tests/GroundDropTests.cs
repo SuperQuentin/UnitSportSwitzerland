@@ -52,7 +52,7 @@ public class GroundDropTests
         PitTerrain.MeshProfile before = new(Soup(v, ix)), after = new(PitTerrain.DropFaces(Soup(v, ix), [d]));
         int stood = 0;
         for (int k = 0; k + 1 < d.Line.Length; k++)
-            for (float s = 0.02f; s < 1; s += 0.07f)
+            for (float s = 0.02f; s < 0.999f; s += 0.0699f)
                 for (float o = 0.02f; o < 5.4f; o += 0.13f)
                 {
                     var p = d.Line[k].Lerp(d.Line[k + 1], s) + d.Out[k].Lerp(d.Out[k + 1], s) * o;
@@ -63,6 +63,10 @@ public class GroundDropTests
                     Assert.True(now <= was + 0.05f, $"raised from {was} to {now} at {p}");
                 }
         Assert.True(stood > 100);
+        // and where two stretches meet
+        for (int k = 1; k + 1 < d.Line.Length; k++)
+            for (float o = 0.02f; o < 5.4f; o += 0.05f)
+                Assert.InRange(after.At(d.Line[k] + d.Out[k] * o), -0.1f, 0.32f + Math.Max(0, o - 3.5f) * GroundDrop.Rise);
     }
 
     [Fact]
