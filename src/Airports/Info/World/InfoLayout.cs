@@ -161,15 +161,16 @@ public static class InfoLayout
     /// A hanging sign with its arrows, words and minutes, its rods up to the ceiling. The two sides of one panel
     /// (<paramref name="behind"/>) are as large as the larger.
     /// </summary>
-    public static void Sign(InfoMesh m, WaySign s, WaySign? behind, Vector2 moved, float floor, StreetLanguage[] lang, Look look)
+    public static void Sign(InfoMesh m, WaySign s, WaySign? behind, Vector3 moved, float floor, StreetLanguage[] lang, Look look)
     {
         int rows = s.Rows.Count;
         var words = s.Rows.Select(r => Words(r, lang)).ToArray();
         const float h = WayPlan.RowHeight, arrow = h + 0.04f;
         var (less, k, _, _) = Size(s, lang);
         var (_, at0, _, w, y0, y1, _) = PanelOf(s, behind, floor, lang);
-        at0 += moved;
         float tall = y1 - y0;
+        at0 += new Vector2(moved.X, moved.Z);
+        y0 += moved.Y;
         var right = new Vector3(s.Faces.Y, 0, -s.Faces.X);
         var outward = new Vector3(s.Faces.X, 0, s.Faces.Y);
         var f = new InfoMesh.Face(new Vector3(at0.X, y0, at0.Y) - right * (w / 2) + outward * Thick, right, Vector3.Up);
@@ -205,10 +206,11 @@ public static class InfoLayout
     private const float NameHeight = NameSigns.High;
 
     /// <summary>How a name fits: the English when there is room, the letters' scale, the words' width, the panel's.</summary>
-    private static (string Second, float K, float Words, float W) Size(string first, string second, float room, bool mark)
+    /// <param name="lead">What the words leave free before them.</param>
+    private static (string Second, float K, float Words, float W) Size(string first, string second, float room, bool mark, float lead = 0)
     {
         if (second == first) second = "";
-        float One(float k) => InfoMesh.Width(first, Letters * k) + (second.Length > 0 ? 0.12f * k + InfoMesh.Width(second, Letters * 0.8f * k) : 0) + 2 * Pad * k;
+        float One(float k) => InfoMesh.Width(first, Letters * k) + (second.Length > 0 ? 0.12f * k + InfoMesh.Width(second, Letters * 0.8f * k) : 0) + (2 * Pad + lead) * k;
         float k = Math.Min(1, room / One(1));
         if (k < 0.6f && second.Length > 0) { second = ""; k = Math.Min(1, room / One(1)); }
         if (k < Least) Long[$"name: {first}"] = k;
@@ -218,16 +220,23 @@ public static class InfoLayout
     public static InfoPanel PanelOf(int level, Vector2 at, Vector2 faces, float y, float room, string first, string second, bool mark) =>
         new(level, at, faces, Size(first, second, room, mark).W, y, y + NameHeight, Thick);
 
-    /// <summary>A panel with one name: over a door, a room, a gate (<paramref name="mark"/>: in the colours a gate's number has).</summary>
-    public static void Name(InfoMesh m, Vector2 at, Vector2 faces, float y, float ceiling, float room, string first, string second, bool mark, Look look)
+    /// <summary>A panel with one name: over a door, a room, a gate (<paramref name="mark"/>: in the colours a gate's number has).
+    /// With <paramref name="noEntry"/> the red round sign stands before the words.</summary>
+    public static void Name(InfoMesh m, Vector2 at, Vector2 faces, float y, float ceiling, float room, string first, string second, bool mark, Look look, bool noEntry = false)
     {
-        const float h = NameHeight;
-        (second, float k, float words, float w) = Size(first, second, room, mark);
+        const float h = NameHeight, round = h * 0.42f;
+        float lead = noEntry ? 2 * round + 0.08f : 0;
+        (second, float k, float words, float w) = Size(first, second, room, mark, lead);
         var right = new Vector3(faces.Y, 0, -faces.X);
         var f = new InfoMesh.Face(new Vector3(at.X, y, at.Y) - right * (w / 2) + new Vector3(faces.X, 0, faces.Y) * Thick, right, Vector3.Up);
         m.Box(f, w, h, Thick * 2, mark ? look.Mark : look.Panel, Case, mark ? look.Mark : look.Panel, mark ? 0 : Frame);
         Rods(m, f, w, h, ceiling);
         float size = Letters * k, x = (w - words) / 2 + Pad * k;
+        if (noEntry)
+        {
+            NoEntrySign.Round(m, f, x + round * k, h / 2, round * k);
+            x += lead * k;
+        }
         m.Text(f, x, (h - size) / 2, first, size, mark ? look.MarkWords : look.Words);
         // a gate's number is as true from behind; any other word, and every arrow, would send one the wrong way there (#3375)
         if (mark) m.Text(InfoMesh.Back(f, w, Thick * 2), x, (h - size) / 2, first, size, look.MarkWords);
@@ -238,7 +247,7 @@ public static class InfoLayout
     {
         float up = Math.Min(ceiling - f.Origin.Y - 0.02f, top + 6);
         if (up < top + 0.05f) return;
-        foreach (float x in new[] { w * 0.15f, w * 0.85f })
+        foreach (float x in new[] { w * (0.5f - InfoPanel.Rods), w * (0.5f + InfoPanel.Rods) })
             m.Box(new InfoMesh.Face(f.At(x - 0.015f, top, -Thick * 0.3f), f.Right, f.Up), 0.03f, up - top, 0.03f, Rod);
     }
 
