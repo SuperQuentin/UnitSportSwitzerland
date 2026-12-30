@@ -235,6 +235,7 @@ public static class LiftPeopleLooks
                 f.Free();
                 if (gear is { } g)
                     foreach (var (mesh, at) in new[] { (SkiGearMeshes.Ski(i % SkiGearMeshes.Colours), g.SkiL), (SkiGearMeshes.Ski(i % SkiGearMeshes.Colours), g.SkiR),
+                        (SkiGearMeshes.Cuff(i % SkiGearMeshes.Colours), g.CuffL), (SkiGearMeshes.Cuff(i % SkiGearMeshes.Colours), g.CuffR),
                         (SkiGearMeshes.Pole(i % SkiGearMeshes.Colours), g.PoleL), (SkiGearMeshes.Pole(i % SkiGearMeshes.Colours), g.PoleR) })
                     {
                         var thing = ModelViewer.Shaded(mesh);
@@ -263,12 +264,20 @@ public static class LiftPeopleLooks
             }
             return both;
         });
-        Node3D Riders(int first, int n, int pose) => Row(first, n, 0.75f, (f, i) =>
+        Node3D Riders(int first, int n, int pose)
         {
-            f.Show(LookOf(first + i, false, FistOf(pose)));
-            var gear = PoseRider(f, first < FirstWalker, pose);
-            return first < FirstWalker ? gear : null;
-        });
+            var row = Row(first, n, 0.75f, (f, i) => Seat(f, i));
+            // (on a chair they are posed round the hip)
+            if (pose is Sit or SitBar) foreach (var one in row.GetChildren().OfType<Node3D>()) one.Position += Vector3.Up * 0.75f;
+            return row;
+
+            SkierGear? Seat(SkinnedFigure f, int i)
+            {
+                f.Show(LookOf(first + i, false, FistOf(pose)));
+                var gear = PoseRider(f, first < FirstWalker, pose);
+                return first < FirstWalker ? gear : null;
+            }
+        }
         yield return ("Lift - skiers on a chair, bar up", () => Riders(0, 4, Sit));
         yield return ("Lift - skiers on a chair, bar down", () => Riders(4, 4, SitBar));
         yield return ("Lift - walkers on a chair, bar down", () => Riders(FirstWalker, 4, SitBar));

@@ -3,7 +3,12 @@ using Godot;
 namespace UnitSport.Avatar;
 
 /// <summary>Where a standing skier's gear goes, in the figure's own space (-Z forward), the origin on the snow between the boots.</summary>
-public readonly record struct SkierGear(Transform3D SkiL, Transform3D SkiR, Transform3D PoleL, Transform3D PoleR);
+public readonly record struct SkierGear(Transform3D SkiL, Transform3D SkiR, Transform3D PoleL, Transform3D PoleR)
+{
+    /// <summary>The boots' cuffs, each at its ankle, up along its shin: a skier's knees go forward and the boot gives.</summary>
+    public Transform3D CuffL { get; init; }
+    public Transform3D CuffR { get; init; }
+}
 
 /// <summary>
 /// A skier who waits or slides along on the flat (#3383), upright, a pole in each hand: the queue at a lift. The skier who skis is
@@ -48,7 +53,7 @@ public static partial class HumanMeshBuilder
         var (elbowL, wristL, poleL) = PoleArm(rig.ShoulderL, -1f, PoleTrail * along + PoleSwing * swing);
         var (elbowR, wristR, poleR) = PoleArm(rig.ShoulderR, 1f, PoleTrail * along - PoleSwing * swing);
         gear = new SkierGear(
-            new Transform3D(Basis.Identity, new Vector3(SkiStance, 0f, -footL.Z)), new Transform3D(Basis.Identity, new Vector3(-SkiStance, 0f, -footR.Z)), poleL, poleR);
+            new Transform3D(Basis.Identity, new Vector3(SkiStance, 0f, -footL.Z)), new Transform3D(Basis.Identity, new Vector3(-SkiStance, 0f, -footR.Z)), poleL, poleR) { CuffL = Cuff(rig.AnkleL, rig.KneeL), CuffR = Cuff(rig.AnkleR, rig.KneeR) };
         return rig with { ElbowL = elbowL, WristL = wristL, ElbowR = elbowR, WristR = wristR };
     }
 
@@ -63,7 +68,7 @@ public static partial class HumanMeshBuilder
         PoseRig(f, rig, Vector3.Zero, tuck: SeatTuck);
         var down = new Basis(Vector3.Right, 0.64f);
         return new SkierGear(SkiUnder(rig.AnkleL, rig.ToeL), SkiUnder(rig.AnkleR, rig.ToeR),
-            new Transform3D(down, new Vector3(0.022f, 0.15f, -0.15f)), new Transform3D(down, new Vector3(-0.022f, 0.13f, -0.165f)));
+            new Transform3D(down, new Vector3(0.022f, 0.15f, -0.15f)), new Transform3D(down, new Vector3(-0.022f, 0.13f, -0.165f))) { CuffL = Cuff(rig.AnkleL, rig.KneeL), CuffR = Cuff(rig.AnkleR, rig.KneeR) };
     }
 
     /// <summary>A skier on a drag lift, <see cref="PoseDragLift"/>'s pose on the snow: the poles hang by their straps from the free wrist and trail.</summary>
@@ -76,7 +81,15 @@ public static partial class HumanMeshBuilder
         var wrist = AircraftMeshBuilder.Flip(stemRight > 0 ? rig.WristR : rig.WristL) + new Vector3(0f, -0.075f, -0.01f);
         // as steep as lets the tips reach the snow behind
         var back = new Basis(Vector3.Right, -Mathf.Acos(Mathf.Clamp(wrist.Y / SkiGearMeshes.Down, 0f, 0.95f)) - Mathf.Atan(slope) * 0.5f);
-        return new SkierGear(Ski(rig.AnkleL), Ski(rig.AnkleR), new Transform3D(back, wrist + new Vector3(0.016f, 0f, 0f)), new Transform3D(back, wrist - new Vector3(0.016f, 0f, 0f)));
+        return new SkierGear(Ski(rig.AnkleL), Ski(rig.AnkleR), new Transform3D(back, wrist + new Vector3(0.016f, 0f, 0f)), new Transform3D(back, wrist - new Vector3(0.016f, 0f, 0f))) { CuffL = Cuff(rig.AnkleL, rig.KneeL), CuffR = Cuff(rig.AnkleR, rig.KneeR) };
+    }
+
+    /// <summary>A boot's cuff at an ankle, along the shin.</summary>
+    private static Transform3D Cuff(Vector3 ankle, Vector3 knee)
+    {
+        var up = AircraftMeshBuilder.Flip(knee - ankle).Normalized();
+        var side = (Vector3.Right - up * up.X).Normalized();
+        return new Transform3D(new Basis(side, up, side.Cross(up)), AircraftMeshBuilder.Flip(ankle));
     }
 
     /// <summary>The ski under a boot, turned as the foot is.</summary>

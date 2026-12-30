@@ -97,7 +97,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     private readonly List<Actor> _near = new();
     private readonly Stack<SkinnedFigure> _spare = new();
     private readonly CrowdBatch?[] _stills = new CrowdBatch?[LiftPeopleLooks.Count * LiftPeopleLooks.Poses];
-    private readonly CrowdBatch?[] _skis = new CrowdBatch?[SkiGearMeshes.Colours], _poles = new CrowdBatch?[SkiGearMeshes.Colours];
+    private readonly CrowdBatch?[] _skis = new CrowdBatch?[SkiGearMeshes.Colours], _poles = new CrowdBatch?[SkiGearMeshes.Colours], _cuffs = new CrowdBatch?[SkiGearMeshes.Colours];
     private readonly Vector3[] _joints = new Vector3[Interiors.Patrons.PatronPoser.Standing.Length];
     private Material? _look;
     private double _sincePoll = 1;
@@ -485,6 +485,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
         _near.Sort(ByDistance);
         foreach (var b in _stills) b?.Begin();
         foreach (var b in _skis) b?.Begin();
+        foreach (var b in _cuffs) b?.Begin();
         foreach (var b in _poles) b?.Begin();
         // one still pose made a frame
         bool mayMake = true;
@@ -543,11 +544,15 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
             var poles = _poles[colour] ??= Gear("Poles", SkiGearMeshes.Pole(colour));
             skis.Add(at * gear.SkiL);
             skis.Add(at * gear.SkiR);
+            var cuffs = _cuffs[colour] ??= Gear("Cuffs", SkiGearMeshes.Cuff(colour));
+            cuffs.Add(at * gear.CuffL);
+            cuffs.Add(at * gear.CuffR);
             poles.Add(at * gear.PoleL);
             poles.Add(at * gear.PoleR);
         }
         foreach (var b in _stills) b?.End();
         foreach (var b in _skis) b?.End();
+        foreach (var b in _cuffs) b?.End();
         foreach (var b in _poles) b?.End();
         People = people;
     }
@@ -611,7 +616,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     {
         foreach (var (_, a) in _actors) Drop(a);
         for (int i = 0; i < _stills.Length; i++) { _stills[i]?.Free(); _stills[i] = null; }
-        for (int i = 0; i < _skis.Length; i++) { _skis[i]?.Free(); _poles[i]?.Free(); (_skis[i], _poles[i]) = (null, null); }
+        for (int i = 0; i < _skis.Length; i++) { _skis[i]?.Free(); _poles[i]?.Free(); _cuffs[i]?.Free(); (_skis[i], _poles[i], _cuffs[i]) = (null, null, null); }
         _look = null;
         while (_spare.TryPop(out var f)) f.QueueFree();
     }
