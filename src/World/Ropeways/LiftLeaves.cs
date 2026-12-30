@@ -327,7 +327,7 @@ public static class LiftLeaves
         }
         return new Building
         {
-            Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [.. kept], Shaft = b.Shaft || kept.Count > 0,
+            Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [.. kept], Shaft = b.Shaft || kept.Count > 0, Dwellings = b.Dwellings,
         };
     }
 
