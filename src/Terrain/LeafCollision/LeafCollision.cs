@@ -103,6 +103,9 @@ public sealed class LeafCollision
     {
         var heights = leaf.Heights ?? throw new ArgumentException($"leaf {leaf.Key} has no heights");
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        // the Water cover standing dry above its still water takes its bank's class (#3551), before the paving, the stand,
+        // the drawn ground and the server read it
+        if (ShoreCover.Dried(leaf) is { } dried) leaf.Cover = dried;
         int n = (1 << heights.Bits) + 1;
         var bands = LeafRoadBlend.For(leaf.Key, leaf.Roads, neighbourRoads);
         // the town paving graded into the bare ground (#2673), so all that follows (collision, stand-in, drawn) starts from it
