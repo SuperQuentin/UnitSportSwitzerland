@@ -26,6 +26,31 @@ public partial class RopewayService
         return crowd;
     }
 
+    private static readonly ConditionalWeakTable<LiftProfile, System.Threading.Tasks.Task<LiftPeopleCrowd>> Finding = new();
+
+    /// <summary>
+    /// The same without making anybody wait: null while a worker still finds their ways through the stations (some ms, tens at a large one).
+    /// </summary>
+    public static LiftPeopleCrowd? CrowdSoon(RopewayLine line)
+    {
+        var profile = line.Profile;
+        if (Crowds.TryGetValue(profile, out var crowd)) return crowd;
+        if (!Finding.TryGetValue(profile, out var on))
+        {
+            // (what the line works out once is there before the worker reads it)
+            LiftStationPlan.Of(line, false);
+            LiftStationPlan.Of(line, true);
+            Finding.Add(profile, Airports.Ramp.AirRamp.AtOnce(() => new LiftPeopleCrowd(line)));
+            return null;
+        }
+        if (!on.IsCompleted) return null;
+        Finding.Remove(profile);
+        // (one that failed is made here, where the error is seen)
+        if (!on.IsCompletedSuccessfully) return CrowdOf(line);
+        Crowds.AddOrUpdate(profile, on.Result);
+        return on.Result;
+    }
+
     /// <summary>Which hour it was at a lift's own times, seen from now.</summary>
     public static LiftHours HoursOf(RopewayLine line) => new(CourseOf(line), Sim, WorldClock.CurrentHour, WorldClock.DayFactor / 3600);
 

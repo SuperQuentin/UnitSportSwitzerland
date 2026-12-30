@@ -2928,6 +2928,7 @@ Needs airport data made after this change (`--airport-sites` over the region):
 
 - [ ] Stand 5 to 25 m from the queue of a busy four-seat chairlift and watch it move up, at 60 and at 30 frames a second → the walk is smooth, no figure stutters or slides, also as you walk towards it
 - [ ] Queue among them, on foot and in VR → they step aside, nobody stands in you, and there is a free seat before long
+- [ ] Ride a gondola and a small cable car with one cabin at midday, on foot and in VR ([#3553](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3553)) → you get in without anybody in the doorway, there is room for you, and they get off at the top before or behind you without walking through you
 
 ## Roof eaves and corners ([#3484](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3484), PR [#3485](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3485))
 

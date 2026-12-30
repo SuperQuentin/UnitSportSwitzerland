@@ -261,29 +261,6 @@ public class LiftPeopleCrowdTests
         }
     }
 
-    /// <summary>A closed hall has no queue of the crowd's yet: nobody comes through its walls, and nobody has a player's seat.</summary>
-    [Fact]
-    public void Nobody_of_the_crowd_uses_a_chairlift_with_a_closed_station()
-    {
-        var people = new List<LiftPerson>();
-        var riders = new List<LiftRider>();
-        int closed = 0;
-        foreach (var line in KnownLifts.All.Where(l => l.Type is "chair_lift").Select(Real).Where(l => l.Closed(false) || l.Closed(true)))
-        {
-            closed++;
-            var crowd = new LiftPeopleCrowd(line);
-            var hours = Still(100_000);
-            crowd.Queue(hours, people);
-            Assert.Empty(people);
-            crowd.Aboard(hours, riders);
-            Assert.Empty(riders);
-            crowd.Leaving(hours, true, people);
-            Assert.Empty(people);
-            for (int c = 0; c < line.Profile.Count; c++) Assert.Equal(0u, crowd.TakenOn(c, hours));
-        }
-        Assert.True(closed > 50, $"{closed}");
-    }
-
     private static float Apart(LiftSpot a, LiftSpot b) => MathF.Sqrt((a.Right - b.Right) * (a.Right - b.Right) + (a.Up - b.Up) * (a.Up - b.Up));
 
     /// <summary>At every real station: in no carrier's way, by no cabin's door, in no wall, post or rail, and inside a hall that has one.</summary>
@@ -461,6 +438,22 @@ public class LiftPeopleCrowdTests
         for (long trip = 0; trip < 200; trip++)
             foreach (int looks in new[] { 8, 12 })
                 Assert.Equal(8, Enumerable.Range(0, 8).Select(i => LiftPeopleCrowd.LookOf(crowd.IdOf(trip, i), looks)).Distinct().Count());
+    }
+
+    /// <summary>Two pairs one behind the other were the same two (#3553).</summary>
+    [Theory]
+    [InlineData(1), InlineData(2), InlineData(4), InlineData(6), InlineData(8)]
+    public void Those_who_wait_next_to_each_other_look_different(int seats)
+    {
+        var crowd = new LiftPeopleCrowd(Line(seats: seats));
+        foreach (var (looks, apart) in new[] { (LiftPeopleLooks.Skiers, 8), (LiftPeopleLooks.Walkers, 6) })
+        {
+            var row = Enumerable.Range(1000, 400).SelectMany(trip => Enumerable.Range(0, crowd.Riders).Select(i => LiftPeopleCrowd.LookOf(crowd.IdOf(seats < 4 ? trip * 2 : trip, i), looks))).ToArray();
+            for (int i = 0; i + apart < row.Length; i++) Assert.Equal(apart, row[i..(i + apart)].Distinct().Count());
+            Assert.Equal(looks, row.Distinct().Count());
+            // not always the same two together
+            Assert.True(row.Zip(row[1..]).Distinct().Count() > looks);
+        }
     }
 
     [Fact]

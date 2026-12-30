@@ -52,7 +52,7 @@ public readonly record struct LiftRider(ulong Id, int Carrier, int Place, double
 /// drawn from that number, join the queue some trips before it and move up as others leave. From the queue's front they go to the
 /// gates (<see cref="LiftLoading.Waits"/>), through them to their seat's mark, are picked up there, ride, and go off at the top. Pure.
 /// </summary>
-public sealed class LiftPeopleCrowd
+public sealed partial class LiftPeopleCrowd
 {
     /// <summary>A walker's speed, m/s, and how far behind the pass gates they come from and leave to, m: well out of the station.</summary>
     public const float Pace = 1.2f, Off = 45f;
@@ -72,6 +72,13 @@ public sealed class LiftPeopleCrowd
     /// <summary>How many trips ahead of their own people join the queue.</summary>
     private readonly int _ahead;
     private readonly float _walk;
+    /// <summary>A hall's way in to behind the queue, and a chairlift's way off through a hall's door; null: straight on.</summary>
+    private readonly LiftFootway? _in, _off;
+    /// <summary>The lanes of the queue the crowd waits in.</summary>
+    private int[] _lanes;
+    private int QueuePlaces => _plan.Queue is { } q ? q.Places / q.Abreast * _lanes.Length : 0;
+    /// <summary>Who waits behind a cabin's riders moves up so long after the first of them set off, s.</summary>
+    private readonly double _behind;
     private readonly List<LiftPerson> _leaving = new();
     private double _leavingFrom = double.NaN;
     /// <summary>A chair's or a drag lift's loading place, null at a cabin's, and the top station.</summary>
@@ -87,6 +94,8 @@ public sealed class LiftPeopleCrowd
     {
         _line = line;
         _plan = LiftStationPlan.Of(line, false);
+        _lanes = new int[_plan.Queue?.Abreast ?? 0];
+        for (int i = 0; i < _lanes.Length; i++) _lanes[i] = i;
         _top = LiftStationPlan.Of(line, true);
         var p = line.Profile;
         _interval = p.Interval;
@@ -98,15 +107,32 @@ public sealed class LiftPeopleCrowd
             _lead = _at.Gated ? _go + _interval - StepUp : _go;
             Ride = p.TimeAt(_at.Unload) - _first;
         }
-        else (_first, Ride) = (p.TimeAt(_plan.Loading.Count > 0 ? _plan.Loading[0].Q : 0), p.RideTime);
         Seats = Math.Clamp(line.Seats, 1, line.Cabin ? 200 : 8);
-        // through a hall's doors and round its rails nobody knows the way yet: every seat is a player's
-        Riders = _at != null && (line.Closed(false) || line.Closed(true)) ? 0 : Most(line.Kind, Seats);
-        if (Riders == 0) return;
         if (_plan.Queue is not { } queue) return;
+        // a hall nobody gets into has no people
+        if (line.Closed(false) && (_in = LiftPeopleWays.In(_plan, Off)) == null) return;
+        if (_at != null) Riders = Most(line.Kind, Seats);
+        else if (line.Cabin && _plan.Loading.Count > 0 && _top.Unloading.Count > 0)
+        {
+            _cabin = Cabins(p, out _first, out _lead, out int riders);
+            Riders = riders;
+            Ride = _cabin.Off;
+        }
+        if (Riders == 0) return;
+        if (_cabin == null && line.Closed(true))
+        {
+            _off = _top.Unloading.Count > 0 ? LiftPeopleWays.Out(_top, _top.Unloading[0].Stand, Off) : null;
+            if (_off == null) { Riders = 0; return; }
+        }
+        _walk = (_in == null ? Off : _in.Length + 2 * LiftHall.RoundIt) + queue.Length;
+        if (_cabin is { } cabin)
+        {
+            _behind = (Riders - 1) * cabin.Apart + 0.6;
+            // a cable car's people come one after the other for the next one that takes them
+            if (line.Shuttle) cabin.Spread = Math.Max(0, Math.Min(SpreadFor, _interval * (line.Only == null ? 1 : 2) - _behind - MoveUp));
+        }
         // with every trip full the queue reaches back to most of its places
-        _ahead = Math.Clamp(((int)(queue.Places * 0.8f / Riders) - 1) * Every, 1, MostAhead);
-        _walk = Off + queue.Length;
+        _ahead = line.Shuttle ? 1 : Math.Clamp(((int)(QueuePlaces * 0.8f / Riders) - 1) * Every, 1, MostAhead);
     }
 
     /// <summary>Seats of a carrier, and the most of them the crowd takes.</summary>
@@ -244,7 +270,8 @@ public sealed class LiftPeopleCrowd
     {
         double leaves = Leaves(trip);
         // after an opening the first need the time to walk up
-        if (leaves >= gap.Shut && leaves < gap.Opened + _walk / Pace + Settle + _lead) return 0;
+        // (a cabin still takes whoever has left its queue already)
+        if (leaves - (_cabin == null ? 0 : _lead) >= gap.Shut && leaves < gap.Opened + _walk / Pace + Settle + _lead + (_cabin?.Spread ?? 0)) return 0;
         return Drawn(trip, hours);
     }
 
@@ -257,6 +284,7 @@ public sealed class LiftPeopleCrowd
     private int Drawn(long trip, in LiftHours hours)
     {
         if (Every == 2 && (trip & 1) != 0) return 0;
+        if (_cabin is { } cabin && !cabin.Reaches(TrackOf(trip))) return 0;   // that cabin runs shut, or nobody gets to it
         // which hour a simulation second is, the same as long as nobody sets it
         double midnight = hours.Hour - hours.Sim * hours.PerSecond;
         midnight -= Math.Floor(midnight / 24) * 24;
@@ -279,11 +307,20 @@ public sealed class LiftPeopleCrowd
         return n;
     }
 
-    /// <summary>A rider's number: the chair's own, and in the last byte which of its riders (<see cref="LiftPerson.Id"/>).</summary>
-    public ulong IdOf(long trip, int rider) => Mix(trip, 200) & ~0xFFUL | (uint)rider;
+    /// <summary>A rider's number: the chair's own, in its last byte which of its riders, and in the one before what <see cref="LookOf"/> counts from (<see cref="LiftPerson.Id"/>).</summary>
+    public ulong IdOf(long trip, int rider)
+    {
+        long run = Every == 2 ? trip >> 1 : trip;
+        // everybody in the order they come, one left out now and then: or the same would always ride together
+        long first = run * Riders + run / Mixed + (long)(Mix(0, 201) % LooksRound);
+        return Mix(trip, 200) & ~0xFFFFUL | (ulong)((first % LooksRound + LooksRound) % LooksRound) << 8 | (uint)rider;
+    }
 
-    /// <summary>Which of <paramref name="looks"/> somebody has: those of one chair, who stand side by side, each another.</summary>
-    public static int LookOf(ulong id, int looks) => (int)(((id >> 8) + (id & 0xFF)) % (ulong)looks);
+    /// <summary>What every number of looks goes into (<see cref="LiftPeopleLooks.Skiers"/>, <see cref="LiftPeopleLooks.Walkers"/>), and after how many chairs one look is left out.</summary>
+    private const int LooksRound = 24, Mixed = 5;
+
+    /// <summary>Which of <paramref name="looks"/> somebody has: whoever comes within the next eight, or six of the walkers, has another.</summary>
+    public static int LookOf(ulong id, int looks) => (int)(((id >> 8 & 0xFF) + (id & 0xFF)) * 5 % (ulong)looks);
 
     /// <summary>
     /// Whoever waits, walks up or, once the lift has closed, walks away at its time now.
@@ -291,7 +328,7 @@ public sealed class LiftPeopleCrowd
     public void Queue(in LiftHours hours, List<LiftPerson> to)
     {
         to.Clear();
-        if (_plan.Queue == null) return;
+        if (_plan.Queue == null || Riders == 0) return;
         var gap = hours.Course.Gap;
         double time = hours.Lift;
         Waiting(time, hours, gap, to);
@@ -301,7 +338,7 @@ public sealed class LiftPeopleCrowd
         {
             // who stood there as it closed
             _leavingFrom = gap.Shut;
-            Waiting(gap.Shut, hours, LiftGap.None, _leaving);
+            Waiting(gap.Shut, hours, LiftGap.None, _leaving, loads: _cabin == null);
         }
         foreach (var p in _leaving)
         {
@@ -312,18 +349,30 @@ public sealed class LiftPeopleCrowd
         }
     }
 
-    private void Waiting(double time, in LiftHours hours, in LiftGap gap, List<LiftPerson> to)
+    private void Waiting(double time, in LiftHours hours, in LiftGap gap, List<LiftPerson> to, bool loads = true)
     {
         to.Clear();
-        for (long trip = Trip(time) + 1; trip <= Trip(time + _lead); trip++) Load(trip, time, hours, gap, to);
+        for (long trip = Trip(time) + 1; loads && trip <= Trip(time + _lead); trip++) Load(trip, time, hours, gap, to);
         // the queue is what leaves its front, so long before the carrier takes them
         time += _lead;
         long next = Trip(time) + 1;
-        long last = next + _ahead + (long)Math.Ceiling(_walk / Pace / _interval);
+        long last = next + _ahead + (long)Math.Ceiling((_walk / Pace + (_cabin?.Spread ?? 0)) / _interval);
         for (long trip = next; trip <= last; trip++)
         {
             int riders = RidersOf(trip, hours, gap);
             if (riders == 0) continue;
+            if (_line.Shuttle)
+            {
+                for (int i = 0; i < riders; i++)
+                {
+                    // one after the other, each to the place they will leave from
+                    double comes = Leaves(trip) - _cabin!.Spread * (1 - (i + (Mix(trip, 500 + i) & 255) / 256.0) / Riders);
+                    float togo = (float)((comes - time) * Pace);
+                    if (togo >= _walk) continue;
+                    to.Add(togo > 0 ? new LiftPerson(IdOf(trip, i), Coming(trip, Front(trip, i), togo, i), LiftAct.Walk, _walk - togo, Pace) : new LiftPerson(IdOf(trip, i), Front(trip, i), LiftAct.Wait, 0, 0));
+                }
+                continue;
+            }
             // in the queue once so many trips are left to go
             double joins = Leaves(trip - _ahead);
             if (joins >= time)
@@ -352,6 +401,7 @@ public sealed class LiftPeopleCrowd
     /// <summary>A trip's riders past the queue's front: up to the gates, there until they open, and to the marks where the carrier takes them.</summary>
     private void Load(long trip, double time, in LiftHours hours, in LiftGap gap, List<LiftPerson> to)
     {
+        if (_cabin != null) { LoadCabin(trip, time, hours, gap, to); return; }
         int riders = RidersOf(trip, hours, gap);
         if (riders == 0 || _at is not { } at) return;
         uint seats = Row(trip, riders);
@@ -401,6 +451,7 @@ public sealed class LiftPeopleCrowd
     public void Leaving(in LiftHours hours, bool skis, List<LiftPerson> to)
     {
         to.Clear();
+        if (_cabin != null) { LeavingCabin(hours, to); return; }
         if (_at == null || _top.Exit is not { } exit) return;
         float v0 = (float)_line.Profile.StationSpeed, v1 = skis ? GlideOff : WalkOff;
         long last = Trip(hours.Lift - Ride);
@@ -414,7 +465,7 @@ public sealed class LiftPeopleCrowd
             {
                 float across = LiftBoarding.Across(_line, PlaceOf(seats, i));
                 float gone = (float)(v1 * since + (v0 - v1) * (1 - Math.Exp(-2 * since)) / 2);
-                if (OffAt(exit, across, gone) is { } spot)
+                if ((_off is { } off_ ? OutOn(off_, new LiftSpot(across, _at.Unload - _line.Length, 0, 0, 1), gone, i % 3 - 1) : OffAt(exit, across, gone)) is { } spot)
                     to.Add(new LiftPerson(IdOf(trip, i), spot, LiftAct.Off, gone, (float)(v1 + (v0 - v1) * Math.Exp(-2 * since))));
             }
         }
@@ -455,13 +506,14 @@ public sealed class LiftPeopleCrowd
     {
         long gone = Trip(time);
         // one keeps one's lane and only ever goes straight on: behind whoever is before in it
-        int abreast = _plan.Queue!.Abreast, lane = Lane(trip, rider), row = rider / abreast;
+        int abreast = _lanes.Length, lane = Lane(trip, rider), row = rider / abreast;
         for (long t = gone + 1; t < trip; t++) row += InLane(t, RidersOf(t, hours, gap));
         LiftSpot now = Waits(lane, row);
         int left = InLane(gone, RidersOf(gone, hours, gap));
-        double over = Math.Min(MoveUp, _interval * 0.8), part = (time - Leaves(gone)) / over;
+        double over = _cabin == null ? Math.Min(MoveUp, _interval * 0.8) : Math.Clamp(_interval - _behind - 0.1, 0.5, MoveUp), part = (time - Leaves(gone) - _behind) / over;
         if (left == 0 || part >= 1) return (now, 0, 0);
         var was = Waits(lane, row + left);
+        if (part <= 0) return (was, 0, 0);
         float x = (float)Math.Clamp(part, 0, 1), far = Apart(was, now);
         return (Between(was, now, x), x * far, (float)(far / over));
 
@@ -477,12 +529,12 @@ public sealed class LiftPeopleCrowd
     /// <summary>The lane of the queue a trip's <paramref name="rider"/>-th waits in: the lanes take turns, so that they are about as long.</summary>
     private int Lane(long trip, int rider)
     {
-        int abreast = _plan.Queue!.Abreast;
+        int abreast = _lanes.Length;
         // (where every other carrier stays free, those that do not)
         return (int)((((Every == 2 ? trip >> 1 : trip) * Riders + rider) % abreast + abreast) % abreast);
     }
 
-    private LiftSpot Waits(int lane, int row) => _plan.Queue!.At(row * _plan.Queue.Abreast + lane);
+    private LiftSpot Waits(int lane, int row) => _plan.Queue!.At(row * _plan.Queue.Abreast + _lanes[lane]);
 
     /// <summary>On the way in, <paramref name="left"/> m before their place: straight up behind the pass gates, through one, to it.</summary>
     private LiftSpot Coming(long trip, in LiftSpot place, float left, int rider)
@@ -490,6 +542,13 @@ public sealed class LiftPeopleCrowd
         var gate = Gate(Mix(trip, 300 + rider));
         float inside = Apart(gate, place);
         if (left < inside) return Between(gate, place, 1 - left / inside);
+        if (_in is { } way)
+        {
+            // from the door round the rails to the back of the queue
+            float aside = (rider % 3 - 1) * 0.1f, over = Apart(way.At(way.Length, aside), gate);
+            left -= inside;
+            return left < over ? Between(way.At(way.Length, aside), gate, 1 - left / over) : way.At(Math.Max(0, way.Length - left + over), aside);
+        }
         return gate.Moved(-gate.FaceRight * (left - inside), -gate.FaceUp * (left - inside));
     }
 
@@ -497,6 +556,8 @@ public sealed class LiftPeopleCrowd
     private LiftSpot? Away(in LiftPerson p, float walked)
     {
         var gate = Gate((p.Id >> 8) + (p.Id & 0xFF));
+        if (_in is { } way && !_plan.Queue!.Area.Grown(0.1f).Contains(p.Spot.Right, p.Spot.Up))
+            return Back(way.Nearest(p.Spot) - walked);
         // who was still outside the gates turns round where they are
         float outside = (gate.Right - p.Spot.Right) * gate.FaceRight + (gate.Up - p.Spot.Up) * gate.FaceUp;
         if (outside >= 0)
@@ -504,8 +565,16 @@ public sealed class LiftPeopleCrowd
         float inside = Apart(p.Spot, gate);
         if (walked < inside) return Between(p.Spot, gate, walked / inside);
         walked -= inside;
+        if (_in is { } out_)
+        {
+            float over = Apart(gate, out_.Last);
+            return walked < over ? Between(gate, out_.Last, walked / over) : Back(out_.Length - walked + over);
+        }
         return walked > Off ? null : gate.Moved(-gate.FaceRight * walked, -gate.FaceUp * walked) with { FaceRight = -gate.FaceRight, FaceUp = -gate.FaceUp };
     }
+
+    /// <summary>On a hall's way in, going out; null once at its beginning.</summary>
+    private LiftSpot? Back(float d) => d <= 0 ? null : _in!.At(d) is var s ? s with { FaceRight = -s.FaceRight, FaceUp = -s.FaceUp } : null;
 
     /// <summary>A pass gate, or without any the queue's back end, facing into it.</summary>
     private LiftSpot Gate(ulong pick)

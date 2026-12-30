@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
@@ -13,7 +14,8 @@ namespace UnitSport.World.Ropeways;
 /// <summary>
 /// <c>--cabinnet A|B</c> with <c>--connect</c> (driven by <c>tools/cabinnetcheck.sh</c>, #2341): two players walk into the same
 /// moving cabin of the fun course's gondola (<see cref="FunCourse.GondolaFoot"/>), ride it up, walk out, and ride another down.
-/// Neither presses a key, neither may leave the cabin on the way, and each must see the other stand in it at its place.
+/// Neither presses a key, neither may leave the cabin on the way, and each must see the other stand in it at its place. On the way up
+/// the lift's own people ride along (<see cref="LiftPeopleCrowd"/>): the same on both peers, and none where a player stands.
 /// With <c>--cabinlift "Small cable car, one cabin"</c>: one of the Ski area's lifts instead (<see cref="FixtureLifts.Main"/>).
 /// </summary>
 public partial class CabinNetProbe : Core.ChatProbe
@@ -138,10 +140,21 @@ public partial class CabinNetProbe : Core.ChatProbe
         int samples = 0, seen = 0, stayed = 0;
         float worst = 0, slid = 0, fastest = 0, misread = 0;
         Me.Decks.MaxAccel = 0;
+        var crowd = new List<LiftInside>();
+        var riders = new SortedSet<ulong>();
+        float elbow = float.PositiveInfinity;
         while (Q() < leaves - 12 && samples < 2000)
         {
             await Seconds(0.25);
             samples++;
+            // the lift's own people: who rides, and how near one comes to a player
+            RopewayService.CrowdOf(_line).Inside(RopewayService.HoursOf(_line), crowd);
+            foreach (var r in crowd)
+            {
+                if (r.Carrier != carrier) continue;
+                riders.Add(r.Id);
+                foreach (var player in new[] { rest, place }) elbow = Math.Min(elbow, Flat(new Vector3(r.X, 0, r.Z) - player));
+            }
             if (hurried && Q() > leaves - Calm) { hurried = false; Chat!.Send("/speed 1"); }
             if (Me.DeckOn == key) stayed++;
             slid = Math.Max(slid, Flat(host.ToLocal(Me.GlobalPosition) - rest));
@@ -158,6 +171,13 @@ public partial class CabinNetProbe : Core.ChatProbe
         Expect(samples >= 20 && stayed == samples, $"aboard all the way {way} ({stayed} of {samples})");
         Expect(seen == samples, $"{Other} stands at its place in the cabin all the way {way} ({seen} of {samples}, worst {worst:F2} m)");
         Expect(slid < 0.15f, $"stands still in the cabin on the way {way} (slid {slid:F2} m)");
+        string who = $"{riders.Count} {riders.Aggregate(17UL, (h, id) => h * 31 + id):x}";
+        GD.Print(FormattableString.Invariant($"{Log} {way}: the lift's own people aboard {who}, at least {elbow:F2} m from a player; {_line.Seats} places"));
+        Say($"with {way} {who}.");
+        string? with = await HeardStarting(Other, $"with {way} ", 60);
+        Expect(with != null && with.TrimEnd('.').EndsWith($"with {way} {who}"), $"the same of the lift's own people aboard on both peers ({who}; {Other}: {with})");
+        if (up) Expect(riders.Count > 0 && riders.Count <= _line.Seats - 2, $"the lift's own people ride along and leave room for two ({riders.Count} of {_line.Seats} places)");
+        Expect(riders.Count == 0 || elbow > 0.4f, FormattableString.Invariant($"none of them stands where a player does (the nearest {elbow:F2} m)"));
         Expect(await Until(() => Math.Abs(SimClock.Scale - 1) < 1e-6, 20), "the clock runs at its own pace again");
 
         // out at the other end while the doors are open; B, nearer the door, first
