@@ -161,6 +161,13 @@ public sealed class LeafCollision
             pitCells = cells;
             all.AddRange(pitFaces);
         }
+        if (stand.Mouths is { Drops.Count: > 0 } walls)
+        {
+            // the ground before walls taken down (#3515), the same way: those squares leave the lattice and come back cut
+            var (cells, dropped) = DropCells(vertices, n, holes, pitCells, walls.DropsInAnchor((float)LeafStandIn.Offset));
+            (pitCells ??= new()).UnionWith(cells);
+            all.AddRange(PitTerrain.DropFaces(dropped, walls.DropsInAnchor((float)LeafStandIn.Offset)));
+        }
         if (all.Count > 0 || shells.Count > 0)
         {
             var t = (frames ?? LeafFrames.Swiss).TransformOf(leaf.Key);
@@ -191,6 +198,27 @@ public sealed class LeafCollision
                 if (dy != 0 && !float.IsNaN(dy)) (lift ??= new())[k] = dy;
             }
         return new LeafCollision(leaf.Key, n, vertices, holes, pitCells, faces, buildingFaces, bands, stand, bare) { PavingLift = lift };
+    }
+
+    /// <summary>The lattice cells that reach before a wall whose ground is taken down (<see cref="GroundDrop"/>), and their triangles, front faces up.</summary>
+    public static (HashSet<int> Cells, List<Vector3> Faces) DropCells(float[] v, int n, HashSet<int>? holes, HashSet<int>? gone, IReadOnlyList<GroundDrop> drops)
+    {
+        int bits = System.Numerics.BitOperations.Log2((uint)(n - 1));
+        var boxes = drops.Select(d => d.Box).ToArray();
+        var cells = new HashSet<int>();
+        var faces = new List<Vector3>();
+        Vector3 V(int k) => new(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]);
+        for (int j = 0; j + 1 < n; j++)
+            for (int i = 0; i + 1 < n; i++)
+            {
+                int key = i + (j << bits), a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+                if (!PitTerrain.Meets(V(a), V(b), V(d), boxes) && !PitTerrain.Meets(V(a), V(d), V(c), boxes)) continue;
+                if (holes?.Contains(key) == true || gone?.Contains(key) == true) continue;
+                if (float.IsNaN(v[a * 3 + 1] + v[b * 3 + 1] + v[c * 3 + 1] + v[d * 3 + 1])) continue;
+                cells.Add(key);
+                faces.AddRange([V(a), V(d), V(b), V(a), V(c), V(d)]);
+            }
+        return (cells, faces);
     }
 
     /// <summary>

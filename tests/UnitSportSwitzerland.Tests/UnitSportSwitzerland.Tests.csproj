@@ -187,6 +187,7 @@
     <Compile Include="..\..\src\Terrain\BridgeBuilder.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\RoadMeshBuilder.Normals.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\MouthWorks.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\MouthWorks.Drops.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\MouthWorks.Openings.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\RoadMeshBuilder.TunnelPortal.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\CollisionReach.cs" Link="Game\%(Filename)%(Extension)" />
@@ -751,6 +752,7 @@
     <Compile Include="..\..\src\Terrain\Construction\CranePlan.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the pit (#619): its lining and the ground's cut, Godot maths only -->
     <Compile Include="..\..\src\Terrain\Construction\PitPlan.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Construction\PitTerrain.Drop.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Construction\PitTerrain.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the sound of a site (#617): the scheduler and the synthesis, Godot maths only -->
     <Compile Include="..\..\src\Terrain\Construction\SiteSoundPlan.cs" Link="Game\%(Filename)%(Extension)" />

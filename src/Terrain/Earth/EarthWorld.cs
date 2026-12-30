@@ -586,7 +586,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         var pits = prepared.Stand.Pits.Count > 0 ? prepared.Stand.PitsInAnchor() : null;
         Godot.Collections.Dictionary? lods = null;
         Godot.Collections.Array? caster = null;
-        var arrays = BuildMeshes ? Mesh(drawn, side, content, prepared.Holes, prepared.Stand.Cover, pits, out lods, out caster) : null;
+        var arrays = BuildMeshes ? Mesh(drawn, side, content, prepared.Holes, prepared.Stand.Cover, pits, prepared.Stand.Mouths is { Drops.Count: > 0 } walls ? walls.DropsInAnchor((float)LeafStandIn.Offset, (float)TerrainMeshBuilder.VisualBlendClearance) : null, out lods, out caster) : null;
         return new Near
         {
             Key = key,
@@ -952,7 +952,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// Triangles split as the collision's: along (i, j)–(i+1, j+1), front faces up. The building sites' pits are cut
     /// out and lined (<see cref="Construction.PitTerrain.CutMesh"/>, #1653), as the collision's patches are.
     /// </summary>
-    private static Godot.Collections.Array? Mesh(float[] v, int n, CubeLeafContent content, IReadOnlySet<int>? holes, byte[]? ground, List<Construction.PitCut>? pits,
+    private static Godot.Collections.Array? Mesh(float[] v, int n, CubeLeafContent content, IReadOnlySet<int>? holes, byte[]? ground, List<Construction.PitCut>? pits, List<Construction.GroundDrop>? drops,
         out Godot.Collections.Dictionary? lods, out Godot.Collections.Array? caster)
     {
         lods = null;
@@ -1025,6 +1025,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         else if (LeafLods.Scale > 0 && pits is not { Count: > 0 }) lods = LeafLods.Build(pos, n, holes, bits);
         if (pits is { Count: > 0 })
             (pos, colours, normals, index) = Construction.PitTerrain.CutMesh(pos, colours, normals, index, pits);
+        // the ground before walls taken down (#3515): the vertices stay, so the coarser index buffers above do too
+        if (drops is { Count: > 0 }) (pos, colours, normals, index) = Construction.PitTerrain.DropMesh(pos, colours, normals, index, drops);
 
         // patterns (cover patterns, Cartoon's paint, Realistic's textures) from the leaf's place on the Earth (#1512):
         // the pattern is baked in the stand-in tile's frame, the anchor's shifted

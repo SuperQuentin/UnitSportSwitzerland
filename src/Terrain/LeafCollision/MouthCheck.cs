@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
 using UnitSport.Core;
+using UnitSport.Terrain.Construction;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Terrain.Leaves;
@@ -39,6 +40,7 @@ public static class MouthCheck
         int leaves = 0, mouths = 0, rails = 0, failed = 0, worst = 0;
         long ticks = 0, findTicks = 0, openTicks = 0;
         int spiked = 0, still = 0, cells = 0, bottomless = 0;
+        var bank = new Bank();
         var where = new ConcurrentDictionary<string, int>();
         var spikes = new ConcurrentBag<string>();
         Parallel.ForEach(Partitioner.Create(keys, EnumerablePartitionerOptions.NoBuffering),
@@ -75,6 +77,7 @@ public static class MouthCheck
                     before.AddRange([V(a), V(a + prepared.Side + 1), V(a + 1), V(a), V(a + prepared.Side), V(a + prepared.Side + 1)]);
                 }
                 var beforeFaces = before.ToArray();
+                bank.Look(key, prepared, inv);
                 foreach (var (p, _) in works.Faces)
                 {
                     int was = MouthWorks.InOpening(stand.Roads!, p, stand.Walked, prepared.Side, (float)LeafStandIn.Offset, content.Holes?.ToHashSet(), 20).Count;
@@ -141,11 +144,99 @@ public static class MouthCheck
         GD.Print("[mouthcheck] left open or cut into the road:");
         foreach (var r in rows.Where(r => r.Left > 0 || r.Cut > 0).OrderByDescending(r => r.Left).ThenByDescending(r => r.Cut).ThenBy(r => r.Place)) GD.Print(Text(r));
         GD.Print(string.Create(inv, $"[mouthcheck] ground in the opening (#3515): {spiked} of {mouths} mouths by the leaves' own holes, {cells} squares; {still} now; {bottomless} left with a point without a floor; {openTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, leaves):F1} ms a leaf"));
+        bank.Print(inv);
         foreach (var (k, c) in where.OrderBy(w => w.Key, StringComparer.Ordinal)) GD.Print($"[mouthcheck] gap {k}: {c}");
         foreach (string s in spikes.OrderBy(s => s, StringComparer.Ordinal)) GD.Print(s);
-        bool ok = failed == 0 && worst < 3 && still == 0 && bottomless == 0;
+        bool ok = failed == 0 && worst < 3 && still == 0 && bottomless == 0 && bank.Ok;
         GD.Print($"RESULT mouthcheck {(ok ? "PASS" : "FAIL")}: the longest open run {worst} m, {still} mouths with ground in the opening, {bottomless} with a point without a floor");
         return ok ? 0 : 1;
+    }
+
+    /// <summary>The ground before the walls (#3515, <see cref="GroundDrop"/>): where it stood over the road at their feet, and what the cut left.</summary>
+    private sealed class Bank
+    {
+        private int _leaves, _walls, _drops, _points, _lumps, _left, _over, _holes, _edge, _bare;
+        private long _ticks, _worst;
+        private readonly ConcurrentBag<string> _places = new();
+
+        public bool Ok => _left == 0 && _over == 0 && _holes == 0 && _edge == 0;
+
+        public void Look(CubeKey key, LeafCollision prepared, CultureInfo inv)
+        {
+            if (prepared.Stand.Mouths is not { Walls.Count: > 0 } works) return;
+            Interlocked.Increment(ref _leaves);
+            Interlocked.Add(ref _walls, works.Walls.Count);
+            Interlocked.Add(ref _drops, works.Drops.Count);
+            // the wall points with no road at their foot, over the way through or by the leaf's edge: nothing is taken down there
+            Interlocked.Add(ref _bare, works.Walls.Sum(w => w.Length) - works.Drops.Sum(d => d.Line.Length));
+            if (works.Drops.Count == 0) return;
+            int n = prepared.Side, bits = System.Numerics.BitOperations.Log2((uint)(n - 1));
+            var drops = works.DropsInAnchor((float)LeafStandIn.Offset);
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var (cells, was) = LeafCollision.DropCells(prepared.Stand.Walked, n, prepared.Holes?.ToHashSet(), null, drops);
+            var now = PitTerrain.DropFaces(was, drops);
+            long t = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            Interlocked.Add(ref _ticks, t);
+            for (long w = Interlocked.Read(ref _worst); t > w; w = Interlocked.Read(ref _worst)) if (Interlocked.CompareExchange(ref _worst, t, w) == w) break;
+            // the leaf's last squares are its neighbour's too: untouched
+            var kept = new HashSet<(Vector3, Vector3, Vector3)>();
+            for (int k = 0; k + 2 < now.Count; k += 3) kept.Add((now[k], now[k + 1], now[k + 2]));
+            int c = 0;
+            foreach (int cell in cells)
+            {
+                int i = cell & ((1 << bits) - 1), j = cell >> bits, at = c++ * 6;
+                if (i > 0 && j > 0 && i < n - 2 && j < n - 2) continue;
+                if (!kept.Contains((was[at], was[at + 1], was[at + 2])) || !kept.Contains((was[at + 3], was[at + 4], was[at + 5]))) Interlocked.Increment(ref _edge);
+            }
+            foreach (var d in drops)
+            {
+                PitTerrain.MeshProfile Of(List<Vector3> all)
+                {
+                    var near = new List<Vector3>();
+                    Rect2[] box = [d.Box.Grow(0.5f)];
+                    for (int k = 0; k + 2 < all.Count; k += 3) if (PitTerrain.Meets(all[k], all[k + 1], all[k + 2], box)) near.AddRange([all[k], all[k + 1], all[k + 2]]);
+                    return new PitTerrain.MeshProfile(near);
+                }
+                PitTerrain.MeshProfile before = Of(was), after = Of(now);
+                int lumps = 0, left = 0, holes = 0;
+                for (int k = 0; k + 1 < d.Line.Length; k++)
+                    for (float s = 0.05f; s < 1; s += 0.3f)
+                        for (float o = 0.05f; o < Math.Max(1f, Mathf.Lerp(d.Flat[k], d.Flat[k + 1], s)); o += 0.23f)
+                        {
+                            var p = d.Line[k].Lerp(d.Line[k + 1], s) + d.Out[k].Lerp(d.Out[k + 1], s) * o;
+                            float level = Mathf.Lerp(d.Level[k], d.Level[k + 1], s), flat = Mathf.Lerp(d.Flat[k], d.Flat[k + 1], s);
+                            float a = before.At(p), b = after.At(p), bound = level + Math.Max(0, o - flat) * GroundDrop.Rise;
+                            Interlocked.Increment(ref _points);
+                            if (a > bound + 0.3f) lumps++;
+                            if (b > bound + 0.1f) left++;
+                            if (!float.IsNaN(a) && float.IsNaN(b)) holes++;
+                        }
+                Interlocked.Add(ref _lumps, lumps);
+                Interlocked.Add(ref _left, left);
+                Interlocked.Add(ref _holes, holes);
+                if (lumps == 0 && left == 0 && holes == 0) continue;
+                var g = GlobalPos.OfTile(prepared.Stand.Id, d.Line[0].X + LeafStandIn.Offset, d.Level[0], d.Line[0].Y + LeafStandIn.Offset).Geodetic;
+                _places.Add(string.Create(inv, $"[mouthcheck] bank {g.LatDeg:F6},{g.LonDeg:F6} ({key}), {d.Line.Length - 1} m: {lumps} points over the road, {left} now, {holes} holes"));
+            }
+            // over a wall's own top, a metre before it and behind
+            var whole = new PitTerrain.MeshProfile(now);
+            foreach (var d in works.Drops)
+                foreach (var wall in works.Walls)
+                    foreach (var p in wall)
+                    {
+                        if (p.Outer.DistanceTo(d.Line[0]) > 60 || !d.Line.Any(q => q.DistanceTo(p.Outer) < 0.2f)) continue;
+                        var o = (p.Outer - p.Inner).Normalized();
+                        foreach (float at in new[] { 0.1f, 0.5f, 0.9f })
+                            if (whole.At(p.Outer + o * at - new Vector2((float)LeafStandIn.Offset, (float)LeafStandIn.Offset)) > p.Top) Interlocked.Increment(ref _over);
+                    }
+        }
+
+        public void Print(CultureInfo inv)
+        {
+            double ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            GD.Print(string.Create(inv, $"[mouthcheck] ground before the walls: {_walls} walls on {_leaves} leaves, {_drops} stretches taken down; of {_points} points {_lumps} stood over the road at the foot, {_left} now; {_over} over a wall's top; {_holes} holes; {_edge} squares changed at a leaf's edge; {_bare} wall points with nothing to take down; {_ticks * ms / Math.Max(1, _leaves):F1} ms a leaf, {_worst * ms:F1} at most"));
+            foreach (string s in _places.OrderBy(s => s, StringComparer.Ordinal)) GD.Print(s);
+        }
     }
 
     /// <summary>The points of a mouth's carriageway, 2.5 m before its end to 2.5 m in, half a metre apart, with nothing solid near the road's height.</summary>

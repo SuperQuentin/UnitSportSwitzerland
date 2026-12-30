@@ -22,3 +22,8 @@ client build the same, nothing is stored or sent. Drawn with the leaf's roads (`
 - **Ground in the opening** (#3515, `MouthWorks.Openings.cs`): the build leaves out the squares centred up to half a side before a mouth; one lying askew
   reached a raised corner past it and stood on the carriageway as a spike. `Open` finds what stands over the road and under the bore's profile as the leaf is
   prepared; `LeafCollision.Holes` holds those squares with the leaf's own, for the collision and the drawn mesh, and a floor of each square's outline at the road's level replaces it.
+- **The bank before a wall** (#3515): the old bank stood in lumps between a wall and the road at its foot. `MouthWorks.PlanDrops` finds, at each wall point,
+  the road before it (its edge within 4 m) and adds a `GroundDrop`: a line in plan, the way out, the level, how far out it holds. `PitTerrain.DropMesh` /
+  `DropFaces` cut the ground along that bound (the pits' clipping) and take what is over down onto it; collision and drawn mesh use the same drops (the drawn
+  ground its road clearance lower). Anyone's walls can add to `MouthWorks.Drops`. None comes within 2 m of a leaf's edge: the neighbour leaf has those squares too.
+  The stand-in's height grid keeps the bank, so what is placed by it (grass, props) does not know the cut. Count: `--mouthcheck`, the "ground before the walls" lines.
