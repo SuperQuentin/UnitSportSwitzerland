@@ -1,11 +1,16 @@
+using System.Reflection;
+using Godot;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.People;
+using UnitSport.Airports.Terminal;
+using UnitSport.Airports.Traffic;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace UnitSport.Tests;
 
 /// <summary>The two doors of the landing at a jet bridge's head (#3327): who gets off goes down, who leaves comes from the gate, and never the other way.</summary>
-public class LandingDoorsTests
+public class LandingDoorsTests(ITestOutputHelper output)
 {
     private static readonly DateTime Noon = new(2027, 7, 15, 12, 0, 0, DateTimeKind.Utc);
 
@@ -78,5 +83,59 @@ public class LandingDoorsTests
     {
         for (int m = -90; m <= 90; m += 3)
             Assert.Equal(default, At(Noon.AddMinutes(m), Of(FlightDirection.Arrival, Noon, cargo: true), Of(FlightDirection.Departure, Noon, cancelled: true), Of(FlightDirection.Arrival, Noon, cancelled: true)));
+    }
+
+    /// <summary>The crowd's own passengers go through the doors while they stand open: down the stairs until the last one is off the landing, on board by the lounge's.</summary>
+    [Theory]
+    [InlineData("LSGG", "gva")]
+    [InlineData("LSZH", "zrh")]
+    public void TheDoorsAreOpenWhileTheCrowdIsOnTheLanding(string icao, string iata)
+    {
+        var library = new FlightLibrary(FlightLibrary.Recorded(Assembly.GetExecutingAssembly()));
+        var airport = library.FindAirport(iata)!;
+        var (site, terminals) = PlannedTerminals.Airport(icao);
+        var fac = SiteFacilities.Of(site, airport)!;
+        library.SetSite(airport, fac.Zone, fac.Facilities);
+        var day = new DateTime(2027, 7, 15, 2, 0, 0, DateTimeKind.Utc);
+        const int from = 5 * 60 * CrowdFlight.Minute, to = 13 * 60 * CrowdFlight.Minute;
+        var book = library.Book(airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(day), []))!;
+        var all = book.Between(day.AddHours(-3), day.AddHours(18)).ToList();
+        var shut = new List<string>();
+        int through = 0;
+        foreach (var (place, made) in terminals)
+        {
+            if (made is not { } plan || !plan.Zones.Exists(z => z.Kind == ZoneKind.Landing)) continue;
+            var flights = all.Select(f => (F: f, C: CrowdFlight.Of(f, plan, day, null, !f.Arrives && f.Turn is { } t ? book.Find(t, f.Blocks) : null))).Where(x => x.C != null).ToList();
+            var by = flights.ToDictionary(x => x.F.Id, x => x.F);
+            var crowd = CrowdPlan.Of(new CrowdPlaces(plan), flights.Select(x => x.C!), from, to);
+            foreach (var p in crowd.People.Where(p => p.Role != CrowdRole.Staff && by.ContainsKey(p.Flight)))
+            {
+                var f = by[p.Flight];
+                if (f.Stand == null || plan.Gates.Find(g => g.Stand == f.Stand) is not { } gate || plan.LandingOf(gate) is not { } landing) continue;
+                float y = plan.Levels[landing.Level].Y;
+                var ofDoor = all.Where(o => !o.Cancelled && o.Stand != null && plan.Gates.Exists(g => g.Door == gate.Door && g.Stand == o.Stand)).ToList();
+                var keys = p.Track.Keys;
+                int first = -1, last = -1;
+                for (int k = 1; k < keys.Length; k++)
+                    for (int ms = keys[k - 1].T; ms < keys[k].T; ms += 250)
+                    {
+                        float part = (ms - keys[k - 1].T) / (float)(keys[k].T - keys[k - 1].T);
+                        if (Math.Abs(Mathf.Lerp(keys[k - 1].Y, keys[k].Y, part) - y) > 0.3f) continue;
+                        var q = landing.Frame.In(new Vector2(Mathf.Lerp(keys[k - 1].X, keys[k].X, part), Mathf.Lerp(keys[k - 1].Z, keys[k].Z, part)));
+                        if (landing.Room is not { } r || q.X < r.X0 || q.X > r.X1 || q.Y < r.Z0 || q.Y > r.Z1) continue;
+                        if (first < 0) first = ms;
+                        last = ms;
+                    }
+                // (at the edge of the hours played somebody's first steps are not there)
+                if (last < 0 || first <= from || last >= to) continue;
+                through++;
+                int at = f.Arrives ? last : first;
+                var d = LandingDoors.At(ofDoor, id => book.Find(id, f.Blocks), day.AddMilliseconds(at));
+                if (f.Arrives ? !d.Stairs : !d.Gate) shut.Add($"{place.Terminal.Id} {gate.Ref} {(f.Arrives ? "off" : "on")} {f.Id} at {at / 1000} s, {(at - (f.Arrives ? (LandingDoors.Off(f)!.Value.To - day).TotalMilliseconds : (f.At(FlightEventKind.GateClosed)!.Value - day).TotalMilliseconds)) / 1000:F0} s after: {d}");
+            }
+        }
+        output.WriteLine($"{icao}: {through} over the landings, {shut.Count} with the door shut\n{string.Join("\n", shut.Take(40))}");
+        Assert.True(through > 500, $"{through} over the landings");
+        Assert.Empty(shut);
     }
 }

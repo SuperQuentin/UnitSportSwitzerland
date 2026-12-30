@@ -48,6 +48,8 @@ public partial class TerminalLanding : Node3D
     public TerminalPlace? Place { get; set; }
     /// <summary>Told by a check instead of the flights.</summary>
     public LandingDoors? Told { get; set; }
+    /// <summary>Till when the stairs' door stays aside for one of the crowd who just came off the bridge (<see cref="GameClock.Now"/>): only its leaves, no body gets by for it.</summary>
+    public double Held { get; set; }
     /// <summary>The gate's door in the plan.</summary>
     public int Door { get; private set; }
     public LandingDoors Said => Told ?? _said;
@@ -134,7 +136,7 @@ public partial class TerminalLanding : Node3D
             if (!seen) { Set(_gate, 0); Set(_stairs, 0); (_wantsGate, _wantsStairs) = (false, false); return; }
             Ask();
             var now = Said;
-            (_wantsGate, _wantsStairs) = (now.Gate, now.Stairs);
+            (_wantsGate, _wantsStairs) = (now.Gate, now.Stairs || !now.Gate && GameClock.Now < Held);
             var (gate, stairs) = (_gate.Node.GlobalTransform.AffineInverse(), _stairs.Node.GlobalTransform.AffineInverse());
             foreach (var s in PlayerSnapshot.Of(GetTree()))
             {
@@ -175,6 +177,12 @@ public partial class TerminalLanding : Node3D
             p.AddCollisionExceptionWith(_stairs.Body);
             _stairs.Body.AddCollisionExceptionWith(p);
         }
+    }
+
+    /// <summary>A check's own body, no player: past the stairs' door as one who gets off is, or no longer.</summary>
+    internal void Lets(PhysicsBody3D body, bool through)
+    {
+        if (through) body.AddCollisionExceptionWith(_stairs.Body); else body.RemoveCollisionExceptionWith(_stairs.Body);
     }
 
     // ---- the viewer --------------------------------------------------------------------------------------------------------------

@@ -367,8 +367,12 @@ public partial class TerminalPeople : Node3D
 
     private int OnWay(int gate, BridgeCrowd way, BusGate? leaves, JetBridge? bridge, int t, Vector3 eye, Camera3D camera, int n)
     {
+        TerminalLanding? landing = null;
+        if (bridge != null) foreach (var l in _building.Bridges.Landings) if (l.Door == _plan.Gates[gate].Door) landing = l;
         foreach (ref readonly var w in _crowd!.Walkers.AsSpan())
         {
+            // the door to the stairs, until who came off the bridge is over the landing
+            if (landing != null && w.Gate == gate && !w.Boards && t > w.At - 3000 && t < w.At + 20000) landing.Held = GameClock.Now + 2;
             // (a little before too: who comes to the door goes on in the frame they are there)
             if (w.Gate != gate || !way.Has(w, t) && !way.Has(w, t + (int)(SelectSeconds * 1000) + 100)) continue;
             // its leaves are aside for who is in the door, or soon
