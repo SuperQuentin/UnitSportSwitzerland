@@ -216,6 +216,8 @@ office of the three is one.
 - `--landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0`: a body walks from the
   car park into the hall.
 - `tools/landsidenetcheck.sh`: the same online, seen by a second client, with one of the server's bots; the ways must be the same on all three.
+- `LEAVES=<region leaves> AT=46.23,6.106 TERMINAL=way/14363362 tools/upperdoornetcheck.sh`: in from the upper street by each door up there, seen by a second client;
+  the terminal's plan must be the same on all three. Alone, with pictures from both sides: `--landside look --landsideitems upper:way/14363362`.
 - At a real airport: `--landside solo --landsideterminal way/14363362 --landsidefrom "P2,Bus E,Station"` walks from each of those into the hall.
 - `--airtrafficbusy DIR --arrive road` drives every signed way in: steps in the road, what stands on it, a picture at each sign (`airport-traffic-cost`).
 - Pictures: `--landside look --landsideshots DIR` in a window: each post as one comes up to it, the crossing, the kerb, from above.

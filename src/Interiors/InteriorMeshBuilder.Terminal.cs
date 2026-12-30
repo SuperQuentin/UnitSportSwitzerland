@@ -601,6 +601,7 @@ public static partial class InteriorMeshBuilder
                     float lo = w.FromY + c.Bottom, hi = Math.Min(w.TopY, w.FromY + c.Top), d = TerminalShape.Inset * 0.5f;
                     b.Quad(Map(c.U0, lo, d), Map(c.U1, lo, d), Map(c.U1, hi, d), Map(c.U0, hi, d), BlindTint, false);
                     if (c.Kind == WallCutKind.Door && plan.Doors[c.Door].Kind == DoorKind.Entrance) Canopy(w, c, hi);
+                    if (c.Kind == WallCutKind.Door && plan.Doors[c.Door].Upper) Ramp(w, c, lo, plan.Doors[c.Door].Rise);
                 }
             }
         var slab = new Scratch();
@@ -665,6 +666,22 @@ public static partial class InteriorMeshBuilder
             {
                 float u = Mathf.Lerp(u0, u1, (float)i / n);
                 s.Quad(map(u - post, lo, 0.005f), map(u + post, lo, 0.005f), map(u + post, hi, 0.005f), map(u - post, hi, 0.005f), ShellBand, false);
+            }
+        }
+
+        // from the sill of a door to a deck: a level landing, then down until it goes under the deck, with banks at its sides
+        void Ramp(WallPiece w, WallCut c, float y, float rise)
+        {
+            if (rise < 0.02f) return; // (level with it: two floors in one plane)
+            const float toe = 0.1f, bank = 1;
+            float a = c.U0 - 0.4f, b = c.U1 + 0.4f, foot = y - rise - toe, end = TerminalDoor.Landing + (rise + toe) / TerminalDoor.Grade;
+            Vector3 P(float u, float d, float h) => V3(w.At(u, d), h);
+            s.Quad(P(a, 0, y), P(b, 0, y), P(b, TerminalDoor.Landing, y), P(a, TerminalDoor.Landing, y), ShellBand, true);
+            s.Quad(P(a, TerminalDoor.Landing, y), P(b, TerminalDoor.Landing, y), P(b, end, foot), P(a, end, foot), ShellBand, true);
+            foreach (var (u, v) in new[] { (a, a - bank), (b, b + bank) })
+            {
+                s.Quad(P(u, 0, y), P(u, TerminalDoor.Landing, y), P(v, TerminalDoor.Landing, foot), P(v, 0, foot), ShellBand, true);
+                s.Tri(P(u, TerminalDoor.Landing, y), P(u, end, foot), P(v, TerminalDoor.Landing, foot), ShellBand, true);
             }
         }
 

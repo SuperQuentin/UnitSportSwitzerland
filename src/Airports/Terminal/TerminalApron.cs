@@ -41,7 +41,7 @@ public sealed class TerminalApron
         {
             if (d.To != TerminalDoor.Outside || plan.Outline.EdgeDistance(d.At) > 0.3f) continue;
             float y = plan.Levels[d.Level].Y;
-            if (d.Kind != DoorKind.Entrance && Math.Abs(Own(d.At) - y) > OnFoot) continue;
+            if (d.Upper || d.Kind != DoorKind.Entrance && Math.Abs(Own(d.At) - y) > OnFoot) continue;
             var side = new Vector2(-d.Out.Y, d.Out.X) * (d.Width / 2 + 0.5f);
             _doors.Add((d.At - side, d.At + side, d.Out, y));
         }

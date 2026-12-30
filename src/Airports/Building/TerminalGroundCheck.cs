@@ -138,7 +138,22 @@ public static class TerminalGroundCheck
                 string Steps() => string.Join(", ", Enumerable.Range(1, kerb.Count - 1).Where(i => kerb[i].DistanceTo(kerb[i - 1]) < 1.5f)
                     .Select(i => (At: kerb[i], A: Height(near, kerb[i - 1]), B: Height(near, kerb[i]))).Where(k => k is { A: not null, B: not null } && Math.Abs(k.A.Value.Y - k.B.Value.Y) > Step).Take(12)
                     .Select(k => $"({k.At.X:F0},{k.At.Y:F0}) {k.A!.Value.Y:F1} (road {k.A.Value.Road:F1}) to {k.B!.Value.Y:F1} (road {k.B.Value.Road:F1}), most {p.Street?.Most(k.At):F1}"));
-                foreach (var d in plan!.Doors.Where(d => d.Kind == DoorKind.Entrance))
+                foreach (var d in plan!.Doors.Where(d => d.Upper)) ok &= Deck(site, p, plan, d);
+                if (p.Input.Upper.Count > 0)
+                {
+                    GD.Print(FormattableString.Invariant($"[terminalground] {p.Key} has a street on a deck, {p.Input.Upper.Min(r => r.Y):F2} to {p.Input.Upper.Max(r => r.Y):F2} m over its floor, and {plan.Doors.Count(d => d.Upper)} doors to it from the floor at {string.Join(" or ", plan.Levels.Select(l => l.Y.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)))}: {string.Join("; ", plan.Notes)}"));
+                    // as the plan gets it, for a test of its own (tests/fixtures/airports)
+                    if (UnitSport.Core.CmdArgs.Value("--terminaldecks", notFlag: true) is { } into)
+                    {
+                        string N(IEnumerable<Vector2> ring) => "[" + string.Join(",", ring.Select(q => FormattableString.Invariant($"[{q.X:F2},{q.Y:F2}]"))) + "]";
+                        System.IO.Directory.CreateDirectory(into);
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(into, $"deck_{p.Key.Replace('/', '_')}.json"), "{\"street\":[" + string.Join(",", p.Input.Upper.Select(r => FormattableString.Invariant($"[{r.At.X:F2},{r.At.Y:F2},{r.Y:F2}]")))
+                            + "],\n\"decks\":[" + string.Join(",\n", p.Input.UpperDecks.Select(r => "{\"outer\":" + N(r.Outer) + ",\"holes\":[" + string.Join(",", r.Holes.Select(h => N(h))) + "]}"))
+                            + "],\n\"wall\":[" + string.Join(",", p.Input.UpperWall.Select(r => FormattableString.Invariant($"[{r.At.X:F2},{r.At.Y:F2},{r.Y:F2}]")))
+                            + "],\n\"streets\":[" + string.Join(",\n", site.Landside.Forecourts.Where(c => c.Decks.Count > 0).SelectMany(c => c.Upper).Select(l => FormattableString.Invariant($"{{\"half\":{l.Half:F2},\"line\":") + N(l.Line.Select(p.In)) + "}")) + "]}");
+                    }
+                }
+                foreach (var d in plan!.Doors.Where(d => d.FromGround))
                 {
                     var q = d.At + d.Out * (TerminalApron.Flat + TerminalApron.Flange);
                     var w = stand * new Vector3(q.X, 0, q.Y);
@@ -173,6 +188,55 @@ public static class TerminalGroundCheck
                 if (l.Near(new(sx, -sz)) is var (far, up, _) && far < l.Half + 20) { by += $", {far:F1} m from a lane"; break; }
             return by;
         }
+    }
+
+    /// <summary>A door to the street on the deck (#3177): the deck lies before it over its whole width, without a step over the sill or a parapet, as far as the street.</summary>
+    private static bool Deck(AirportSite site, TerminalPlace p, TerminalPlan plan, TerminalDoor d)
+    {
+        var stand = TerminalPlace.Stand(plan);
+        SitePoint On(Vector2 q)
+        {
+            var w = stand * new Vector3(q.X, 0, q.Y);
+            var (x, _, z) = site.Frame().ToLocal(p.Frame.ToEcef(w.X, 0, w.Z));
+            return new(x, -z);
+        }
+        var shapes = site.Landside.Forecourts.Where(c => c.Decks.Count > 0).Select(c => (Court: c, Shape: Landside.ForecourtLeaves.ShapeOf(site, c))).ToList();
+        float floor = plan.Levels[d.Level].Y, was = floor, most = 0, sill = float.NaN;
+        string wrong = "";
+        // the nearest place of the street it was made for; its landing and ramp lie on the deck on the way
+        var line = p.Input.Upper.Select(r => plan.Frame.In(r.At)).ToList();
+        var to = Enumerable.Range(1, line.Count - 1).Select(i => Geometry2D.GetClosestPointToSegment(d.At, line[i - 1], line[i])).Where(q => (q - d.At).Dot(d.Out) > 0.7f * q.DistanceTo(d.At)).MinBy(q => q.DistanceSquaredTo(d.At));
+        var way = (to - d.At).Normalized();
+        double far = 0;
+        float Off(double gone) => 0.3f + (float)gone * way.Dot(d.Out);
+        for (; far < 60 && wrong.Length == 0; far += 0.5)
+        {
+            bool street = false;
+            foreach (float side in new[] { 0, -d.Width / 2, d.Width / 2 })
+            {
+                // (its width along the wall: across an oblique way, a corner of it was inside the building)
+                var at = On(d.At + d.Out * 0.3f + way * (float)far + d.Out.Orthogonal() * side);
+                if (shapes.FirstOrDefault(s => s.Shape.OnDeck(at)) is not { Shape: { } shape } on) { wrong = FormattableString.Invariant($"no deck {far + 0.3:F1} m before it"); break; }
+                if (shape.Parapets.Any(r => new SitePoint(r.At.X, -r.At.Y).DistanceTo(at) < 0.5)) { wrong = FormattableString.Invariant($"a parapet {far + 0.3:F1} m before it"); break; }
+                float y = (float)(shape.High(at) + Landside.ForecourtShape.Over - (p.Floor - site.Origin.H));
+                if (side != 0) continue;
+                if (far == 0) sill = y - floor;
+                y = Math.Max(y, floor - Math.Max(0, Off(far) - TerminalDoor.Landing) * TerminalDoor.Grade);
+                most = Math.Max(most, Math.Abs(y - was));
+                was = y;
+                street = on.Court.Upper.Any(s => s.Near(at) is var n && n.Far < s.Half);
+            }
+            if (street) break;
+        }
+        if (wrong.Length == 0 && Math.Abs(sill + d.Rise) > 0.1f) wrong = FormattableString.Invariant($"the plan has it {-d.Rise:F2} m to the sill");
+        if (wrong.Length == 0 && most > 0.06f) wrong = "a step";
+        // the ramp goes straight out, whichever way the street is
+        for (float s = 0.3f; wrong.Length == 0 && d.Rise > 0.02f && s < TerminalDoor.Landing + d.Rise / TerminalDoor.Grade; s += 0.5f)
+            foreach (float side in new[] { 0, -d.Width / 2, d.Width / 2 })
+                if (On(d.At + d.Out * s + d.Out.Orthogonal() * side) is var at && !shapes.Any(c => c.Shape.OnDeck(at))) wrong = FormattableString.Invariant($"no deck under its ramp {s:F1} m out");
+        if (wrong.Length == 0 && d.Rise > 0.02f && TerminalDoor.Landing + d.Rise / TerminalDoor.Grade > Off(far)) wrong = "its ramp ends in the street";
+        GD.Print(FormattableString.Invariant($"[terminalground] {(wrong.Length == 0 ? "ok  " : "FAIL")} {p.Key} door to the upper street at {d.At.X:F0},{d.At.Y:F0} on level {d.Level}: the deck {sill:F2} m to the sill, {far:F0} m to the street, the steepest half metre {most:F2} m{(wrong.Length == 0 ? "" : ": " + wrong)}"));
+        return wrong.Length == 0;
     }
 
     /// <summary>The shortest way over the ground from a door to its kerb, a metre at a time and never over <see cref="Step"/>; null without one.</summary>

@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Airports.Info;
+using UnitSport.Airports.Landside;
 using UnitSport.Airports.People;
 using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format.Airports;
@@ -409,6 +410,129 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
             }
         }
         Assert.Equal(own, with.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// A drop-off street on a deck (#3177): where its height is known, doors on the floor nearest to it, which look at it and are walked from to every gate;
+    /// the ground is not raised to them, the way out is still the lower street. Without a height, or with one no floor has, the plan is as before.
+    /// </summary>
+    [Theory]
+    [InlineData("LSGG", "way/14363362")]
+    [InlineData("LSZH", "A")]
+    [InlineData("LSZH", "B")]
+    public void AnUpperStreetHasItsDoors(string icao, string id)
+    {
+        var (p, made) = PlannedTerminals.Airport(icao).Terminals.First(t => t.Place.Terminal.Id == id);
+        var plan = made!;
+        Assert.DoesNotContain(plan.Doors, d => d.Upper);
+        var line = p.Site.Landside.Kerbs.Where(k => k.Terminal == id && k.Layer > 0).MaxBy(k => k.Line.Count)!.Line.Select(p.In).ToList();
+        // a deck from the wall to past the street, but for its last third
+        var stand = TerminalPlace.Stand(plan);
+        var sorted = line.OrderBy(q => q.X).ToList();
+        float x0 = sorted[0].X - 60, x1 = sorted[^1].X + 60, z0 = line.Min(q => q.Y) - 60, z1 = line.Max(q => q.Y) + 60, end = x0 + (x1 - x0) * 2 / 3;
+        Region Deck(float to) => new([new Vector2(x0, z0), new Vector2(to, z0), new Vector2(to, z1), new Vector2(x0, z1)]);
+        TerminalPlan With(float y, float? to = null) => TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, y))], UpperDecks = to is { } t ? [Deck(t)] : [] }, out _)!;
+
+        // (a floor of a height of its own: no more under it than a ramp makes up before this street, which may be near)
+        float floor = plan.Levels[1].Y, under = p.Input.Uphill == UphillSide.None ? 0.4f : 0.1f;
+        var up = With(floor - under, end);
+        var doors = up.Doors.Where(d => d.Upper).ToList();
+        Assert.True(doors.Count > 0, FormattableString.Invariant($"no door up there: floors {string.Join(" ", up.Levels.Select(l => l.Y))}, the deck {floor - under}, {p.Input.Uphill}, the street {line.Min(q => p.Outline.EdgeDistance(q))} to {line.Max(q => p.Outline.EdgeDistance(q))} m off; {string.Join("; ", up.Notes)}"));
+        // (the floor is level with the deck where nothing else says how high it is)
+        Assert.Equal(p.Input.Uphill == UphillSide.None ? floor - under : floor, up.Levels[1].Y, 0.01f);
+        Assert.All(doors, d => Assert.Equal(1, d.Level));
+        Assert.All(doors, d => Assert.True((stand * new Vector3(d.At.X, 0, d.At.Y)).X < end, $"{d.Ref} opens over a drop"));
+        Assert.All(doors, d => Assert.Equal(Access.Landside, up.Zones[d.From].Access));
+        // (the lower doors keep their places and numbers)
+        Assert.Equal(plan.Doors.Where(d => d.Kind == DoorKind.Entrance).Select(d => (d.Ref, d.Level, d.At)), up.Doors.Where(d => d.Kind == DoorKind.Entrance && !d.Upper).Select(d => (d.Ref, d.Level, d.At)));
+        Assert.Equal(doors.Count, doors.Select(d => d.Ref).Distinct().Count());
+        Assert.Empty(TerminalCheck.Problems(up));
+        var walk = new TerminalWalk(up);
+        foreach (var d in doors)
+        {
+            var from = walk.From(d.Level, d.At - d.Out * 1.2f);
+            Assert.All(up.Gates.Select(g => up.Doors[g.Door]), g => Assert.True(float.IsFinite(from.To(g.Level, g.At - g.Out * 1.2f)), $"{g.Ref} from {d.Ref}"));
+        }
+
+        // who is set down may come in there; who lands leaves by the street below
+        var crowd = new UnitSport.Airports.People.CrowdPlaces(up);
+        Assert.Contains(crowd.Doors, d => d.In.Level == 1);
+        Assert.NotEmpty(crowd.Exits);
+        Assert.All(crowd.Exits, e => Assert.Equal(0, e.In.Level));
+
+        // from each a ramp down to the deck, over before the street
+        Assert.All(doors, d => Assert.Equal(Math.Max(0, up.Levels[1].Y - (floor - under)), d.Rise, 0.011f));
+
+        // a street that climbs along the building: the floor is level with its highest part, and no door opens under the deck
+        float Climb(Vector2 q) => floor - 0.3f + 0.3f * (q.X - x0) / (x1 - x0);
+        var climbing = TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, Climb(q)))], UpperDecks = [Deck(x1)] }, out _)!;
+        Assert.NotEmpty(climbing.Doors.Where(d => d.Upper));
+        Assert.All(climbing.Doors.Where(d => d.Upper), d => Assert.InRange(d.Rise, 0, 0.75f));
+        if (p.Input.Uphill == UphillSide.None) Assert.Equal(line.Max(Climb), climbing.Levels[1].Y, 0.06f);
+
+        // no more of the deck than a landing before each place: no way to the street, no door
+        Vector2 Out(Vector2 q) { var o = stand * new Vector3(q.X, 0, q.Y); return new(o.X, o.Z); }
+        var landings = doors.Select(d => (d.At, d.Out, Side: d.Out.Orthogonal() * 4)).Select(d => new Region([Out(d.At - d.Side), Out(d.At + d.Side), Out(d.At + d.Side + d.Out * 2), Out(d.At - d.Side + d.Out * 2)])).ToList();
+        var split = TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, floor - under))], UpperDecks = landings }, out _)!;
+        // (a street right before the wall is on the landing already)
+        if (line.Min(q => p.Outline.EdgeDistance(q)) > 8) Assert.DoesNotContain(split.Doors, d => d.Upper);
+
+        // a street a little over the floor, on a deck that falls towards the wall (Geneva's, 5.0 m and 4.6 m): its height at the door counts
+        if (p.Input.Uphill != UphillSide.None) Assert.DoesNotContain(With(floor + 0.1f, end).Doors, d => d.Upper);
+        var falls = TerminalPlanner.Plan(p.Input with { Upper = [.. line.Select(q => new TerminalRim(q, floor + 0.1f))], UpperDecks = [Deck(end)],
+            UpperWall = [.. doors.Select(d => new TerminalRim(Out(d.At + d.Out * TerminalDoor.Landing), floor - under))] }, out _)!;
+        Assert.Contains(falls.Doors, d => d.Upper);
+        Assert.All(falls.Doors.Where(d => d.Upper), d => Assert.Equal(falls.Levels[1].Y - (floor - under), d.Rise, 0.011f));
+
+        Assert.DoesNotContain(With(floor + 20, end).Doors, d => d.Upper);
+        Assert.Equal(plan.Fingerprint(), With(floor - under).Fingerprint());
+    }
+
+    /// <summary>The street a region's roads put on a deck, and the deck that carries it, reach the plan (<see cref="SiteKerb.Up"/>); another building's do not.</summary>
+    [Fact]
+    public void TheDeckOfTheNetworkIsWhatThePlanGets()
+    {
+        const string code = "LSGG";
+        var bare = PlannedTerminals.Airport(code);
+        var site = PlannedTerminals.OwnSite(code);
+        var kerb = site.Landside.Kerbs.Where(k => k.Layer > 0 && k.Terminal != "").MaxBy(k => k.Line.Zip(k.Line.Skip(1)).Sum(p => p.First.DistanceTo(p.Second)))!;
+        double x0 = kerb.Line.Min(p => p.X) - 60, x1 = kerb.Line.Max(p => p.X) + 60, y0 = kerb.Line.Min(p => p.Y) - 60, y1 = kerb.Line.Max(p => p.Y) + 60;
+        SiteArea Box(double a, double b, double c, double d) => new() { Outer = [new(a, b), new(c, b), new(c, d), new(a, d)] };
+        var middle = kerb.Line[kerb.Line.Count / 2];
+        site.Landside.Forecourts =
+        [
+            new SiteForecourt { Id = "far", Decks = [Box(x1 + 500, y0, x1 + 600, y1)] },
+            new SiteForecourt { Id = "own", Open = true, Decks = [Box(x0, y0, x1, y1)], Houses = [new() { Area = Box(middle.X - 2, middle.Y - 2, middle.X + 2, middle.Y + 2), Up = double.NaN }] },
+        ];
+
+        // a mapped layer without a street up there says nothing yet
+        Assert.All(TerminalPlace.Of(site), p => Assert.Empty(p.Input.Upper));
+
+        // (just under the floor it has: where the slope of the ground says how high that is, the deck does not move it)
+        var was = bare.Terminals.First(t => t.Place.Terminal.Id == kerb.Terminal);
+        kerb.Up = was.Place.Floor - site.Origin.H + was.Plan!.Levels[1].Y - 0.1 - TerminalPlace.DeckOver;
+        var places = TerminalPlace.Of(site);
+        foreach (var other in places.Where(p => p.Terminal.Id != kerb.Terminal))
+        {
+            Assert.Empty(other.Input.Upper);
+            Assert.Empty(other.Input.UpperDecks);
+        }
+        var place = places.Single(p => p.Terminal.Id == kerb.Terminal);
+        Assert.True(place.Input.Upper.Count >= kerb.Line.Count);
+        Assert.Equal(kerb.Up + ForecourtShape.Over, place.Floor - site.Origin.H + place.Input.Upper[0].Y, 0.3);
+        Assert.Equal(ForecourtShape.Over, TerminalPlace.DeckOver);
+        // right before the wall too, outside it and on the deck
+        Assert.NotEmpty(place.Input.UpperWall);
+        Assert.All(place.Input.UpperWall, r => Assert.True(!place.Outline.Contains(r.At) && place.Input.UpperDecks.Any(d => d.Contains(r.At)), $"{r.At}"));
+        var deck = Assert.Single(place.Input.UpperDecks);
+        Assert.False(deck.Contains(place.In(middle)), "a house in the deck is no way to a door");
+        Assert.True(deck.Contains(place.In(new SitePoint(middle.X + 4, middle.Y))));
+
+        var plan = TerminalPlanner.Plan(place.Input, out string why);
+        Assert.True(plan != null, why);
+        Assert.True(plan!.Doors.Exists(d => d.Upper), FormattableString.Invariant($"no door up there: floors {string.Join(" ", plan.Levels.Select(l => l.Y))}, the deck {place.Input.Upper[0].Y}, {place.Input.Uphill}; {string.Join("; ", plan.Notes)}"));
+        Assert.All(plan.Doors.Where(d => d.Upper), d => Assert.Equal(1, d.Level));
+        Assert.DoesNotContain(bare.Terminals.Where(t => t.Plan != null).SelectMany(t => t.Plan!.Doors), d => d.Upper);
     }
 
     [Fact]

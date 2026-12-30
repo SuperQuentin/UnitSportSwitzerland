@@ -90,7 +90,7 @@ public partial class AirportTerminals
     public static GateTrip? TripToCabin(TerminalPlan plan, Vector2 from, int pick)
     {
         var ways = plan.Stations.Where(s => s.Way.Stands.Count > 0).ToList();
-        return ways.Count == 0 ? null : Trip(plan, plan.Doors.Where(d => d.Kind == DoorKind.Entrance), from, ways[pick % ways.Count].Way.Gates, ways[pick % ways.Count].Door);
+        return ways.Count == 0 ? null : Trip(plan, plan.Doors.Where(d => d.FromGround), from, ways[pick % ways.Count].Way.Gates, ways[pick % ways.Count].Door);
     }
 
     public static GateTrip? TripFromCabin(TerminalPlan plan, int pick) => plan.Stations.Count == 0 || plan.Gates.Count == 0 ? null

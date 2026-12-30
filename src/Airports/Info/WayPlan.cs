@@ -201,7 +201,7 @@ public sealed class WayPlan
                 .Select(a => (a.Level, a.At + a.Frame.AxisZ * 2.5f, (Vector2?)null)), land);
             Add(WayKind.Reclaim, null, Access.Arrived, Plan.Anchors.Where(a => In(a.Zone) && a.Kind == AnchorKind.Board && a.Ref?.StartsWith("belt", StringComparison.Ordinal) == true)
                 .Select(a => (a.Level, Beside(a), (Vector2?)null)), land);
-            Add(WayKind.Exit, null, Access.Landside, Plan.Doors.Where(d => IsStreet(d) && In(d.From)).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)), land);
+            Add(WayKind.Exit, null, Access.Landside, Plan.Doors.Where(d => IsStreet(d) && !d.Upper && In(d.From)).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)), land);
             // the car rentals' fronts, as one place
             Add(WayKind.Rental, null, Access.Landside, Plan.Zones.Where(z => z.Kind == ZoneKind.CarRental && z.Access == Access.Landside && z.Land == land)
                 .SelectMany(z => Plan.Doors.Where(d => d.To == z.Id).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out))), land);

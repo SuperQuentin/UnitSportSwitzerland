@@ -376,6 +376,7 @@ public static partial class TerminalPlanner
                 }
             Entrances(Two && _in.Uphill != UphillSide.Street ? _arrivals : _checkIn, Two ? 1f : 0.6f, _bag);
             if (!Two) Entrances(_arrivals, 0.4f, (_public + _core.X1) / 2);
+            UpperEntrances();
 
             float sx = (_bag + _sec) / 2, wide = Math.Min(12, Math.Max(1.6f, _sec - _bag - 1.4f));
             Door(_checkIn, _security, DoorKind.OneWay, wide, new Vector2(sx, _z1), true, 2.8f, "security");

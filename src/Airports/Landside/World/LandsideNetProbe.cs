@@ -19,7 +19,8 @@ namespace UnitSport.Airports.Landside;
 /// <item>LOOK (windowed, offline, <c>--landsideshots DIR</c>): pictures of the walk, its posts and the kerb, and of the road signs, with <c>--landsidenight HOUR</c> each of them at that hour too;</item>
 /// <item>SOLO and LOOK with <c>--landsideitems walk:way/1:P1,drive:way/1,look:way/1:P1:bridge+kerb,signs:way/1</c> do these one after the other, each with
 /// its own time and result (#2999): walk from a place, drive a car the last of the ways in, the pictures whose names begin so, the road signs; under:way/1
-/// takes pictures of the buildings a way in runs under (#3056), from the lane and from the side.</item>
+/// takes pictures of the buildings a way in runs under (#3056), from the lane and from the side; upper:way/1 walks in from the street on the deck (#3177);</item>
+/// <item>A and B with <c>--landsideupper way/1</c>: A does that and B, on the deck, sees it (<c>tools/upperdoornetcheck.sh</c>).</item>
 /// </list>
 /// </summary>
 public partial class LandsideNetProbe : ChatProbe
@@ -44,6 +45,12 @@ public partial class LandsideNetProbe : ChatProbe
         if (!known) { await Finish(0); return; }
         if (Solo && CmdArgs.Value("--landsideitems") is { } items)
             foreach (string item in items.Split(',')) await Item(item.Split(':'));
+        else if (CmdArgs.Value("--landsideupper") is { } upper)
+        {
+            if (await At(upper) is not var (at, hall, _)) { }
+            else if (_role == "B") await SeenUp(hall);
+            else { await Upper(at, hall); Say("back"); }
+        }
         else if (await At(CmdArgs.Value("--landsideterminal") ?? "") is var (place, building, ready))
         {
             var walks = ready.Plan.Walks;
@@ -91,6 +98,7 @@ public partial class LandsideNetProbe : ChatProbe
                 case "under": await Under(place); break;
                 case "deck": await Across(place); break;
                 case "court": await Court(place); break;
+                case "upper": await Upper(place, building); break;
                 default: Expect(false, $"{item[0]} is an item"); break;
             }
         }
@@ -731,6 +739,105 @@ public partial class LandsideNetProbe : ChatProbe
         camera.MakeCurrent();
         foreach (var layer in GetTree().Root.FindChildren("*", "CanvasLayer", true, false)) ((CanvasLayer)layer).Visible = false;
         return camera;
+    }
+
+    /// <summary>In from the street on the deck (#3177): from its middle, or 15 m out, to each door up there and into the hall on that floor; with LOOK the pictures of it too.</summary>
+    private async Task Upper(TerminalPlace place, TerminalBuilding building)
+    {
+        var plan = building.Shape.Plan;
+        var doors = plan.Doors.Where(d => d.Upper).ToList();
+        Expect(doors.Count > 0, $"{doors.Count} doors to the upper street: {string.Join(", ", doors.Select(d => $"level {d.Level} at {d.At.X:F0},{d.At.Y:F0}"))}");
+        string dir = Path.Combine(CmdArgs.Value("--landsideshots", notFlag: true) ?? "test_output/landside", place.Terminal.Id.Replace('/', '-'));
+        Directory.CreateDirectory(dir);
+        foreach (var (d, n) in doors.Select((d, i) => (d, i)))
+        {
+            Vector3 On(Vector2 at, float up) => building.ToGlobal(AirportTerminals.At3(plan, d.Level, at) + Vector3.Up * up);
+            // the deck's street, straight before the door
+            var line = place.Input.Upper.Select(r => plan.Frame.In(r.At)).ToList();
+            float far = Enumerable.Range(1, line.Count - 1).Select(i => Geometry2D.SegmentIntersectsSegment(d.At, d.At + d.Out * 60, line[i - 1], line[i])).Where(q => q.VariantType != Variant.Type.Nil).Select(q => q.AsVector2().DistanceTo(d.At)).DefaultIfEmpty(15).Min();
+            var from = d.At + d.Out * far;
+            bool Solid(Vector3 at)
+            {
+                var ray = PhysicsRayQueryParameters3D.Create(at + Vector3.Up, at + Vector3.Down);
+                if (Me is { } me) ray.Exclude = [me.GetRid()];
+                return GetViewport().World3D.DirectSpaceState.IntersectRay(ray).Count > 0;
+            }
+            Me!.DebugLaunch(On(from, 1.2f), Vector3.Zero);
+            Expect(await Until(() => Solid(On(from, 0)) && building.Ready(building.ToLocal(Me!.GlobalPosition), 12), 90), string.Create(CultureInfo.InvariantCulture, $"the upper street is solid {far:F0} m before the door"));
+            Me!.DebugLaunch(On(from, 1.2f), Vector3.Zero);
+            await Seconds(1);
+            await Until(() => Me is { } me && me.IsOnFloor(), 20);
+            if (!Solo && n == 0) { await Heard("B", "watching", 240); Say("walking"); }
+            float least = float.MaxValue;
+            var trip = await Task.Run(() => AirportTerminals.TripToGate(plan, d.At, 0, upper: true));
+            Expect(trip != null, "a way from it to a gate");
+            if (trip == null) continue;
+            var route = new TerminalRoute(trip.In.Take(3).ToList());
+            Me.WalkControls = () =>
+            {
+                least = Math.Min(least, building.ToLocal(Me.GlobalPosition).Y - plan.Levels[d.Level].Y);
+                return (route.Wish(building, Me.GlobalPosition, GameClock.Now), false);
+            };
+            await Until(() => route.Done || route.Stuck, 90);
+            Me.WalkControls = null;
+            var q = building.ToLocal(Me.GlobalPosition);
+            Expect(route.Done && plan.Outline.Contains(new(q.X, q.Z)) && least > -0.8f, string.Create(CultureInfo.InvariantCulture, $"walked from the upper street into the hall on level {d.Level}, never lower than {least:F2} m to its floor, at {q}"));
+            if (_role != "LOOK") continue;
+            var camera = _camera?.Own ?? Camera();
+            var side = d.Out.Orthogonal();
+            await Picture($"upper{n}_street", On(d.At + d.Out * 9 + side * 4, 1.7f), On(d.At, 1.5f));
+            await Picture($"upper{n}_hall", On(d.At - d.Out * 11 + side * 3, 1.7f), On(d.At, 1.3f));
+            await Picture($"upper{n}_above", On(d.At + d.Out * 38 + side * 20, 16), On(d.At, 1));
+
+            async Task Picture(string name, Vector3 eye, Vector3 target)
+            {
+                Me!.DebugLaunch(eye + (eye - target).Normalized() * 2 + Vector3.Up * 0.5f, Vector3.Zero);
+                await Seconds(3);
+                await Until(() => AirportLandside.Instance!.Settled(camera.GlobalPosition), 40);
+                camera.LookAtFromPosition(eye, target);
+                await Seconds(3);
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
+                GD.Print($"{Log} wrote {name}.png");
+            }
+        }
+    }
+
+    /// <summary>The other's copy as it goes in by the upper doors: on the deck, then in the hall, at that floor's height all the way.</summary>
+    private async Task SeenUp(TerminalBuilding building)
+    {
+        var plan = building.Shape.Plan;
+        var d = plan.Doors.FirstOrDefault(x => x.Upper);
+        Expect(d != null, "a door to the upper street here too");
+        if (d == null) return;
+        var on = building.ToGlobal(AirportTerminals.At3(plan, d.Level, d.At + d.Out * 9 + d.Out.Orthogonal() * 6) + Vector3.Up * 1.2f);
+        // (what is there may still be on its way: put back until it holds)
+        for (int i = 0; i < 30; i++)
+        {
+            Me!.DebugLaunch(on, Vector3.Zero);
+            if (await Until(() => Me is { } me && me.IsOnFloor() && Math.Abs(me.GlobalPosition.DistanceTo(on)) < 3, 4)) break;
+        }
+        Expect(Me!.GlobalPosition.DistanceTo(on) < 3, "stands on the deck before the first of them");
+        Say("watching");
+        int deck = 0, hall = 0, off = 0;
+        float worst = 0;
+        await Until(() =>
+        {
+            if (_heard.Any(l => l.Contains("LS A walking", StringComparison.Ordinal)))
+                foreach (var node in GetTree().GetNodesInGroup(FootPlayer.Group))
+                {
+                    if (node is not FootPlayer p || p == Me || p.IsMultiplayerAuthority() || FootPlayer.NetId(p.Name) is not > 0) continue;
+                    var q = building.ToLocal(p.GlobalPosition);
+                    float up = q.Y - plan.Levels[d.Level].Y;
+                    if (Math.Abs(up) > Math.Abs(worst)) worst = up;
+                    // (put down before the next door it falls the last metre)
+                    if (up is < -0.8f or > 1.6f) off++;
+                    else if (plan.Outline.Contains(new(q.X, q.Z))) hall++;
+                    else deck++;
+                }
+            return _heard.Any(l => l.Contains("LS A back", StringComparison.Ordinal));
+        }, 420);
+        Expect(deck > 60 && hall > 60 && off == 0, string.Create(CultureInfo.InvariantCulture, $"B saw A on the deck ({deck} frames) and in the hall ({hall}) on level {d.Level}, {off} frames off its height, at most {worst:F2} m"));
     }
 
     private void Away()

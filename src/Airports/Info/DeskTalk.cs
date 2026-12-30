@@ -52,7 +52,7 @@ public sealed class DeskTalk
         Add(DeskTopic.Toilets, Doors(ZoneKind.Toilets));
         Add(DeskTopic.Food, Doors(ZoneKind.Food));
         Add(DeskTopic.Rental, Front(AnchorKind.RentalDesk));
-        Street = Nearest(plan.Doors.Where(d => d.Kind == DoorKind.Entrance && d.To == TerminalDoor.Outside).Select(d => (d.Level, d.At - d.Out * 0.8f)));
+        Street = Nearest(plan.Doors.Where(d => d.FromGround && d.To == TerminalDoor.Outside).Select(d => (d.Level, d.At - d.Out * 0.8f)));
     }
 
     public DeskWay? To(DeskTopic topic) => _ways.TryGetValue(topic, out var w) ? w : null;

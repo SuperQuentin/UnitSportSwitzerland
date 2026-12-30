@@ -142,6 +142,20 @@ tickets and who may pass (9).
   26 m of pier beside the cabin's hall) keep it too: Geneva's satellites.
 - Lines cut the front corner of a lift by a hand's breadth: `TerminalWalk` marks the cells beside a lift as a tight squeeze.
 
+## Doors at a drop-off street on a deck (#3177)
+
+- **The rule** (`TerminalPlanner.Upper`): `TerminalInput.Upper` is the street's line with its height over the ground floor. On the floor nearest that
+  height, a door every 45 m of the wall that looks at the street, within 45 m of it. `TerminalDoor.Upper` tells them.
+- **The deck at the wall is not as high as the street** (`UpperWall`, sampled every 2 m, 1.5 m out): Geneva's falls 0.3 m and more on its 30 m to the wall.
+  Rise and floor are taken from it; the street's height alone put every door in a hollow, and there was none.
+- **The way in**: a level landing of 1.5 m (`TerminalDoor.Landing`), then a ramp of 6 % (`Grade`) that ends on the deck before the street. No room for it, no door;
+  nor where the floor lies under the deck.
+- **The upper floor is level with the deck** (4.4 to 6.5 m) where the ground does not give the storey: before, it was a share of the roof's height.
+- **No deck before the wall, no door** (`TerminalInput.UpperDecks`: a forecourt's `Decks`), nor where it has a gap on the way: a kerb's layer or height alone is
+  not enough, the door opens over a drop. `SiteKerb.Ground` is the terrain under the deck, never its height.
+- See what a plan got: `--terminalgroundcheck <leaves> --terminaldecks <dir>` prints each street on a deck with its doors and writes the shapes.
+- The ground is not raised to such a door (`TerminalApron`), and nobody who lands is sent out by it: signs and crowd use the lower street.
+
 ## Floors on a slope (#2653)
 
 - **`SiteTerminal.Base` is the lowest ground anywhere round the outline**: never put a floor there. Geneva's Terminal 1 has it
