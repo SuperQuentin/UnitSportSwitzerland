@@ -21,6 +21,9 @@ public enum LiftFinish : byte { None, Stone, Carpet, Paint, Ceiling, Metal, Fram
 /// <summary>What daylight comes into a hall through: its middle, facing into the hall, its half width and half height, and whether there is no glass in it (the carriers' way, a door).</summary>
 public readonly record struct LiftWindow(LiftSpot Middle, float HalfWidth, float HalfHeight, bool Open);
 
+/// <summary>A bay of the carriers' way through a building: its outer faces, and how high it is inside, m above the station's ground.</summary>
+public readonly record struct LiftBay(LiftRect Area, float High);
+
 /// <summary>A room in a hall, the control cabin: its middle on its floor, its half sizes, its yaw (0: square to the line), and how high it is inside, m.</summary>
 public readonly record struct LiftHallRoom(LiftSpot Middle, float HalfRight, float HalfUp, float Yaw, float Height);
 
@@ -103,6 +106,17 @@ public sealed class LiftHall
         float half = plan.HalfWidth + Clear;
         opens.Add(new LiftOpening(LiftWall.Line, -line.Side - half, half, 0, Math.Min(Ceiling - 0.2f, plan.Cable + (line.Shuttle ? 1.7f : 1f) + climb), LiftOpens.Mouth));
 
+        // on through the rest of a large building, as high as the cable has climbed there
+        var ahead = new List<LiftBay>();
+        for (float from = 0, all = line.Ahead(plan.Top); from < all; from += AheadStep)
+        {
+            float to = Math.Min(all, from + AheadStep), u0 = edge - past * from, u1 = edge - past * to;
+            // (a carrier is some metres long and hangs level under a steep cable)
+            float High(float up) => plan.Cable + (line.Shuttle ? 1.7f : 1f) + Math.Max(line.Rail(Math.Clamp(end + up - 4, 0, line.Length)), line.Rail(Math.Clamp(end + up + 4, 0, line.Length))) - line.Rail(end);
+            ahead.Add(new LiftBay(LiftRect.Between(-line.Side - half - Thick, u0, half + Thick, u1), Math.Max(High(u0), High(u1))));
+        }
+        Ahead = ahead;
+
         // where people come in and go out
         var spots = new List<LiftDoor>();
         var room = Inside;
@@ -111,12 +125,13 @@ public sealed class LiftHall
             bool side = wall is LiftWall.Right or LiftWall.Left;
             float lo = side ? room.Up0 : room.Right0, hi = side ? room.Up1 : room.Right1, r = wide / 2 + 0.3f;
             at = Math.Clamp(at, lo + r, Math.Max(lo + r, hi - r));
-            if (opens.Exists(o => o.Wall == wall && o.Kind == LiftOpens.Door && at - wide / 2 - 0.8f < o.To && at + wide / 2 + 0.8f > o.From)) return;
+            if (opens.Exists(o => o.Wall == wall && o.Kind != LiftOpens.Window && at - wide / 2 - 0.8f < o.To && at + wide / 2 + 0.8f > o.From)) return;
             opens.Add(new LiftOpening(wall, at - wide / 2, at + wide / 2, Floor, Floor + DoorHigh, LiftOpens.Door));
             var sill = wall switch
             {
                 LiftWall.Right => new LiftSpot(area.Right1, at, Floor, 1, 0),
                 LiftWall.Left => new LiftSpot(area.Right0, at, Floor, -1, 0),
+                LiftWall.Line => new LiftSpot(at, edge, Floor, 0, -past),   // beside the carriers' way out
                 _ => new LiftSpot(at, past < 0 ? area.Up0 : area.Up1, Floor, 0, past),
             };
             spots.Add(new LiftDoor(sill.Moved(sill.FaceRight * passage, sill.FaceUp * passage), wide, passage));
@@ -193,6 +208,12 @@ public sealed class LiftHall
         float half = d.Width / 2 + Thick, r = Math.Abs(s.FaceUp) * half, u = Math.Abs(s.FaceRight) * half;
         return LiftRect.Between(s.Right - r - s.FaceRight * d.Passage, s.Up - u - s.FaceUp * d.Passage, s.Right + r, s.Up + u);
     }
+
+    /// <summary>The carriers' way through the rest of a large building, from the hall's wall outwards: its outer faces, bay by bay, and its height inside.</summary>
+    public IReadOnlyList<LiftBay> Ahead { get; }
+    private const float AheadStep = 2.5f;
+    /// <summary>How thick its ceiling is, m.</summary>
+    public const float BayRoof = 0.2f;
 
     /// <summary>The top of its roof over the station's ground, m.</summary>
     public float RoofTop { get; }

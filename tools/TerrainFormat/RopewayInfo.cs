@@ -85,9 +85,12 @@ public sealed record RopewayInfo(double E0, double N0, double E1, double N1, str
     /// </summary>
     public float[]? Hall0 { get; init; }
     public float[]? Hall1 { get; init; }
-    /// <summary>Its doors as (wall, metres along it, metres of passage through the rest of a large building) in turn: wall 0 on the right, 1 behind the end, 2 on the left (<c>LiftWall</c>). Null: the usual ones, no passage.</summary>
+    /// <summary>Its doors as (wall, metres along it, metres of passage through the rest of a large building) in turn: wall 0 on the right, 1 behind the end, 2 on the left, 3 beside the carriers' way out (<c>LiftWall</c>). Null: the usual ones, no passage.</summary>
     public float[]? Doors0 { get; init; }
     public float[]? Doors1 { get; init; }
+    /// <summary>How far on from a hall the rest of a large building stands before the carriers' way out, m: they get a way through it. Null: it is free.</summary>
+    public float? Ahead0 { get; init; }
+    public float? Ahead1 { get; init; }
     /// <summary>
     /// For a lift with a hall that is not one straight line: the map's points next to its ends (E, N of the one after the bottom, of the one
     /// before the top), and the gap between its two cables where the map draws both, m. So a hall's place is known without the tiles.
