@@ -41,7 +41,7 @@
 #                                      GUARD_MIN_FREE_MB, or if cmd's own memory passes GUARD_MAX_MB
 #                                      (137). Otherwise returns cmd's exit code. Holding a slot, its first
 #                                      run of the hold waits up to GUARD_NEED_WAIT (600) s for GUARD_NEED_MB
-#                                      (4000) free before it starts, the slot kept; else 75, nothing started
+#                                      (5500) free before it starts, the slot kept; else 75, nothing started
 #   guard_test_userdata <dir>          the Godots started after it get a fresh, quiet user:// in <dir> (#1378):
 #                                      APPDATA / XDG_DATA_HOME exported; on macOS prefix the Godot run with
 #                                      ${GUARD_GODOT_ENV[@]+"${GUARD_GODOT_ENV[@]}"} (HOME, never exported)
@@ -1210,8 +1210,9 @@ _guard_need_wait() {
   _guard_unqueued
   return $rc
 }
+# (5500: of 17 runs that said nothing, 11 peaked at 4.3-5.9 GB, #3511)
 _guard_need_wait_for() {
-  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0 asked mb nap later=0 spent=0 was=
+  local log=$1 need=${GUARD_NEED_MB:-5500} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0 asked mb nap later=0 spent=0 was=
   _guard_in_small && { small=1; _guard_small_limits_into; need=$(( _guard_small_mb + GUARD_SMALL_FLOOR_MB )); }
   [ "$need" -gt 0 ] 2>/dev/null || return 0
   [ "$_guard_have_lock" = 1 ] || [ -n "${GUARD_LOCK_HELD:-}" ] || return 0

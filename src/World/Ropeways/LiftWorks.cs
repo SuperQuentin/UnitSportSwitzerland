@@ -65,6 +65,8 @@ public partial class LiftWorks : Node3D, IOriginContainer
         public required IEnumerator<Task?> Steps;
         public Task? Wait;
         public int Step;
+        /// <summary>What the last step did, for the blinking run.</summary>
+        public string Did = "";
         /// <summary>What to put in place, once done; null: nothing stands here.</summary>
         public Node3D? Node;
         public MeshInstance3D? Wheel;
@@ -107,6 +109,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         _material = StyleKit.Material(MaterialRole.Ropeway);
         _rope = StyleKit.Material(MaterialRole.RopewayCable);
         _ = Glass.Value;
+        if (service != null) Aside(() => { WarmMeshes(_material); return true; });
     }
 
     /// <summary>What the first lift near would run for the first time is compiled ahead, off the main thread.</summary>
@@ -174,7 +177,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
     {
         if (!Blink) return;
         double ms = CpuClock.Us(CpuClock.Now() - _lap) / 1000;
-        if (ms > 2) GD.Print(FormattableString.Invariant($"[liftworks] slow: {ms:0.0} ms, {what} {(job == null ? "" : job.Piece is { } p ? $"of piece {p.Index}, step {job.Step}" : "of a cable")}"));
+        if (ms > 2) GD.Print(FormattableString.Invariant($"[liftworks] slow: {ms:0.0} ms, {what} {(job == null ? "" : job.Piece is { } p ? $"of piece {p.Index}, step {job.Step}, {job.Did}" : "of a cable")}"));
         _lap = CpuClock.Now();
     }
 
@@ -381,7 +384,21 @@ public partial class LiftWorks : Node3D, IOriginContainer
         if (job.Wait is Task<Drawn> made) made.ContinueWith(static t => t.Result.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
-    private static readonly Lazy<bool> Warmed = new(() => { LiftMesh.Warm(); return true; });
+    private static readonly Lazy<bool> Warmed = new(() =>
+    {
+        LiftMesh.Warm();
+        return true;
+    });
+
+    /// <summary>One small piece's meshes are put on a node, on a worker: the game's first took 4 to 5 ms of a frame (#3383).</summary>
+    private static void WarmMeshes(Material material)
+    {
+        using var small = Drawn.Of([.. new[] { LiftSurface.Concrete, LiftSurface.Glass, LiftSurface.Grating }.Select(surface =>
+            new LiftPart(LiftShape.Box, Transform3D.Identity, new Vector3(1, 0.03f, 1), surface, Colors.White, false))], 0);
+        var node = new Node3D { Name = "Warm", Transform = Transform3D.Identity };
+        foreach (var mesh in Meshes(small, material, NearM)) node.AddChild(mesh);
+        node.Free();
+    }
 
     /// <summary>Off the main thread.</summary>
     private static Task<T> Aside<T>(Func<T> work) => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Worker.Value);
@@ -403,6 +420,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
             yield return built;
             parts = built.Result;
             if (ground.Asked.Count == 0) break;
+            job.Did = "ground";
             while (ground.Answer(Height)) yield return null;
         }
         float wheel = _solidOnly ? 0 : plan.WheelRadius;
@@ -433,12 +451,17 @@ public partial class LiftWorks : Node3D, IOriginContainer
         });
         yield return made;
         var drawn = made.Result;
+        job.Did = "a mesh";
+        Lap("result", job);
         var node = job.Node = new Node3D { Name = name, Transform = at };
+        Lap("node", job);
         foreach (var mesh in Meshes(drawn, _material!, NearM))
         {
+            Lap("mesh node", job);
             node.AddChild(mesh);
             yield return null;
         }
+        job.Did = "the wheel";
         ZoomRanges.TrackTree(node);   // a zoomed view sees them further
         if (drawn.Wheel != null) node.AddChild(job.Wheel = new MeshInstance3D { Name = "Wheel", Mesh = drawn.Wheel, MaterialOverride = _material });
         yield return null;
@@ -447,6 +470,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         foreach (var part in drawn.Parts)
         {
             if (!part.Solid) continue;
+            job.Did = "a solid part";
             LiftMesh.Solid(part, body);
             yield return null;
         }
