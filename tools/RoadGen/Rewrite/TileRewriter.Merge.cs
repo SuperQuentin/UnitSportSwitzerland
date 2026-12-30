@@ -358,7 +358,7 @@ public static partial class TileRewriter
     }
 
     /// <summary>Whether arriving halves are joined to their cores (#3412); <c>--no-join-halves</c> leaves them as before.</summary>
-    internal static bool JoinHalves = !Environment.GetCommandLineArgs().Contains("--no-join-halves");
+    public static bool JoinHalves = true;
 
     /// <summary>
     /// A stand-in junction for a node no junction was built at (#3412: an arriving half's end, a plain joint or a dead end): an arm
