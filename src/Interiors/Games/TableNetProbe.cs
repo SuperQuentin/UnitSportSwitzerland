@@ -12,12 +12,19 @@ namespace UnitSport.Interiors.Games;
 /// seats at the same piece; whoever is up plays the bot's move (<see cref="TableGame.Bot"/>) until each has acted
 /// <see cref="Turns"/> times and seen the other act; after every change both compare the whole packed state. B steps
 /// back; A, alone, adds a bot, which the server plays; the bot leaves with A.
+///
+/// <para>
+/// <c>--tablealone</c> (#3236): A with no B, at a live game: the server seats A only where its own plan of the building
+/// has the same piece at the same index, and a bot plays the other side there.
+/// </para>
 /// </summary>
 public partial class TableNetProbe : ChatProbe
 {
     public static string? Role => RoleArg("--tablenet");
     /// <summary>The changes both peers compare: each sees every one, so both stop at the same one.</summary>
     private const int Changes = 8;
+
+    private static bool Alone => CmdArgs.Has("--tablealone");
 
     private readonly WorldOrigin _origin;
 
@@ -96,6 +103,12 @@ public partial class TableNetProbe : ChatProbe
         TableGame? Game() => games.GameAt(key, index);
         Expect(await Until(() => Game()?.SeatOf(myId) >= 0, 15), $"{_role} took a seat");
         Say("seated");
+        if (Alone)
+        {
+            if (Game() is not { Live: true }) { Fail("--tablealone needs a live game"); return; }
+            await Live(games, key, index, myId);
+            return;
+        }
         // the other may load the world a good while later
         if (_role == "A") Expect(await Until(() => Game()?.Seated == 2, 300), "both seats are taken");
         else await Until(() => Game()?.Seated == 2, 60);
@@ -196,6 +209,12 @@ public partial class TableNetProbe : ChatProbe
     {
         TableGame? Game() => games.GameAt(key, index);
         string other = _role == "A" ? "B" : "A";
+        async Task AddBot()
+        {
+            games.AskBot(key, index);
+            Expect(await Until(() => Game()?.Seats.Any(TableGame.IsBot) == true, 10), "a bot took the free seat");
+        }
+        if (Alone) await AddBot();
         int mySeat = Game()!.SeatOf(myId), myTeam = mySeat % 2;
         // what a seat's push moves, as this peer sees it: table football's rods (pushed away from the player), air
         // hockey's mallet (pushed up the table)
@@ -223,7 +242,7 @@ public partial class TableNetProbe : ChatProbe
         bool ran = await Until(() => Ball().DistanceTo(ballFrom) > 0.02f, 10);
         // a still puck waits for a mallet: the push below moves it
         if (Game() is Foosball.FoosballGame) Expect(ran, $"{_role} sees the ball run");
-        foreach (string pusher in new[] { "A", "B" })
+        foreach (string pusher in Alone ? [] : new[] { "A", "B" })
         {
             if (pusher == _role)
             {
@@ -246,11 +265,14 @@ public partial class TableNetProbe : ChatProbe
         }
         await Seconds(1.0);
         string score = Game() switch { Foosball.FoosballGame g => $"{g.Goals[0]}:{g.Goals[1]}", AirHockey.AirHockeyGame h => $"{h.Goals[0]}:{h.Goals[1]}", _ => "" };
-        Say($"score {score}");
-        string? theirs = await HeardStarting(other, "score ", 20);
-        Expect(theirs == $"score {score}", $"both read the same score ({score} / {theirs})");
-        Say("done turns");
-        await Heard(other, "done turns", 60);
+        if (!Alone)
+        {
+            Say($"score {score}");
+            string? theirs = await HeardStarting(other, "score ", 20);
+            Expect(theirs == $"score {score}", $"both read the same score ({score} / {theirs})");
+            Say("done turns");
+            await Heard(other, "done turns", 60);
+        }
         if (_role == "B")
         {
             TableGamePlay.Current?.QueueFree();
@@ -259,9 +281,11 @@ public partial class TableNetProbe : ChatProbe
         }
         else
         {
-            await Heard("B", "left", 30);
-            games.AskBot(key, index);
-            Expect(await Until(() => Game()?.Seats.Any(TableGame.IsBot) == true, 10), "a bot took the free seat");
+            if (!Alone)
+            {
+                await Heard("B", "left", 30);
+                await AddBot();
+            }
             float before = RodsOf(1 - myTeam);
             bool moved = await Until(() => Mathf.Abs(RodsOf(1 - myTeam) - before) > 0.03f, 20);
             Expect(moved, "the bot plays on the server (its side moves)");

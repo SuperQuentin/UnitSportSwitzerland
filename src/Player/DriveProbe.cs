@@ -91,6 +91,9 @@ public partial class DriveProbe : Node
         public double SinceFix;
     }
 
+    /// <summary>An earth world's roads by leaf (<c>LeafContentStore.RoadsOf</c>), as a race finds its road (#1742); null on tiles.</summary>
+    public Func<CubeKey, RoadTile?>? LeafRoads { get; init; }
+
     public DriveProbe(ChunkManager chunks, WorldOrigin origin, string? shotPrefix, int car, double seconds, IWorldGround? ground = null)
     {
         _chunks = chunks;
@@ -143,14 +146,14 @@ public partial class DriveProbe : Node
             _routeRequested = true;
             var (e, n) = SpawnPoint.ParseTarget();
             var at = _origin.ToWorld(e, n, 0);
-            var source = _chunks.Source!;
+            var source = _ground.Content ?? _chunks.Source!;   // the ground's: the leaves' on earth, what a player's pilot surveys (#3370)
             // --to E,N: the race runs from the spawn toward that point and finishes level with it
             Vector3? to = CmdArgs.Value("--to")?.Split(',') is [var te, var tn]
                 && double.TryParse(te, NumberStyles.Float, CultureInfo.InvariantCulture, out double toE)
                 && double.TryParse(tn, NumberStyles.Float, CultureInfo.InvariantCulture, out double toN) ? _origin.ToWorld(toE, toN, 0) : null;
             _ = System.Threading.Tasks.Task.Run(async () =>
             {
-                var route = await RaceRoute.BuildAsync(source, _origin, at, toward: to);
+                var route = await RaceRoute.BuildAsync(source, _origin.Frame, at, toward: to, leafRoads: LeafRoads);
                 if (route != null && CmdArgs.Value("--verge") != "0") route.Line = await RaceLine.Widen(route, source, _origin);
                 Callable.From(() =>
                 {

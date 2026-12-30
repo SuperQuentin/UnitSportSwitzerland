@@ -141,6 +141,8 @@ public static class StreetLightPlan
         var grid = new FootprintGrid(buildings);
         // the kerb lamps spaced by the map with its holes filled; the old town's cables and arms by the tile's own classes
         var slots = KerbSlots.FromTile(roads, StreetLamps.Map(map), grid.Solids > 0 ? grid.Near : null);
+        // the road as drawn (#3335): a transition's or a junction's lanes past the plain width; the shared index of the tile, built on first ask
+        slots.Drawn = (x, z) => RoadSurfaces.Of(roads).OnRoad(x, z);
         if (doors != null)
             foreach (var d in doors)
                 if (d.Width > 0) slots.BlockDoor(d.Position.X, d.Position.Z, d.Outward.X, d.Outward.Z, d.Width, d.Vehicle);
@@ -318,6 +320,9 @@ public static class StreetLightPlan
     /// </summary>
     private static void Bridges(RoadTile roads, SettlementMap lit, List<StreetLight> lights, PoolIndex pools)
     {
+        // the decks of each layer as drawn (#3335), built only for a layer that has a lamp: one deck's lamp on the inside of a bend, or
+        // beside a parallel deck, would stand on the next one
+        Dictionary<int, RoadSurfaces>? decks = null;
         foreach (var seg in roads.Segments)
         {
             if ((seg.Flags & RoadFlags.Bridge) == 0 || seg.Attributes.Layer <= 0 || !KerbSlots.IsStreet(seg.Class) || seg.PointCount < 2) continue;
@@ -343,6 +348,13 @@ public static class StreetLightPlan
                 c.Y += RoadMeshBuilder.BridgeLift;   // the deck is drawn above the bridge's line: the lamp and its pool on it
                 var across = new Vector3(-dir.Z, 0, dir.X);
                 var foot = c + across * (side * half);
+                int layer = seg.Attributes.Layer;
+                decks ??= new();
+                if (!KerbSlots.ByWidth && (decks.TryGetValue(layer, out var deck) ? deck : decks[layer] = RoadSurfaces.DecksOf(roads, layer)).OnRoad(foot.X, foot.Z))
+                {
+                    side = -side;
+                    continue;
+                }
                 var front = across * -side;   // from the edge towards the carriageway
                 // the pool's middle at most so far out that its edge stays on the deck
                 var pool = c + across * (side * MathF.Max(0f, half - r * 0.8f));

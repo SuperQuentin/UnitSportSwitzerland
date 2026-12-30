@@ -182,6 +182,21 @@ client has its server's. Bays and lines take their heights from the leaf's own g
 of the car park is `ParkingPaved`. No planters, booms or signs are made. They are there while any of the airport's terminals
 stands: `TerminalGround.Leaves` has the first to come and the last to go read the leaves of all its car parks again, however far (a leaf read before that stayed bare).
 
+**Their ground is even** (#3363, `ParkGround`, kept with the site, so every peer has the same): the survey's own slope without its bumps and pits, by planes fitted through a wide, then a closer
+reach, its own again 4 m past the edge. The road build lays one flat `ParkingPad` under a row up to 90 m long, and on a slope of 2-4 % the ground, held under them, stood in walls up to
+2.7 m high between two (Zurich's P1). In such a car park those pads go (the ground has their colour) and the bays, lines, posts and trees come along; the streets keep their height. What goes on
+outside the car park as a bank stays, so does the ground of a deck, a terminal or a street on its way up or down. One the road build marked gets the ground without rows.
+- **A street's points are put back in place, never the street**: a lane transition knows its `RoadSegment` by the object, and copying a leaf with others in the list throws.
+- **No bay where a street moves the ground** (`Place.OnBank`): the rows are laid on the even ground, but `LeafRoadBlend` clamps it beside every street before anyone stands on it. `Find` asks that
+  blend itself, on the streets as the game has them on the even ground (`Evened`): asked with the road build's pads still there it threw out more than half of the bays.
+- **A street's low bank is in the even ground** (`ParkGround.Banked`): up to 0.5 m, the nodes lie where the blend, a clamp, puts them, so what is laid on them is on what one drives on. Only
+  avoided, a strip of 0.1-0.3 m beside the terminal's street kept whole rows of Geneva's P33 empty.
+- **An airport can come after the parked cars**: `DormantVehicles.Changes` (`LeafChanges`) has the fleets of the leaves it changed worked out again; without it a tile filled before had no car in the
+  new bays (Geneva, on a busy machine).
+- **`Find` looks only near the car parks**, 40 m round them, for the ground and for the streets: a terminal's leaf dressed whole, or whole leaves blended, took seconds. It runs on a worker thread
+  as the server reads the region, and prints how long it took.
+- **`LaneGround.Laid` keeps each leaf it read**: every terminal's street asks for the eight leaves round one, some hundred decodes a leaf.
+
 Found (Dec 2026): Geneva one (a deck of 19,400 m2, 80 posts, 337 columns), Zurich one mapped roof by the car parks (65 posts, no deck), London, Ontario one canopy of 4 posts. No car park house, hotel or
 office of the three is one.
 

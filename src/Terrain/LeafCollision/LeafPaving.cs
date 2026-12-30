@@ -84,7 +84,8 @@ public static class LeafPaving
                     int k = lj * n + li;
                     (xyz[g * 3], xyz[g * 3 + 1], xyz[g * 3 + 2]) = (bare[k * 3], bare[k * 3 + 1], bare[k * 3 + 2]);
                     cov[g] = cover[k];
-                    building[g] = own != null && !float.IsNaN(bare[k * 3 + 1]) && own.Inside(bare[k * 3] + shift, bare[k * 3 + 2] + shift);
+                    // (a terminal's own solid is gone from the data; what lies under its floor is under a building all the same, #3365)
+                    building[g] = leaf.Floored?[k] == true || own != null && !float.IsNaN(bare[k * 3 + 1]) && own.Inside(bare[k * 3] + shift, bare[k * 3 + 2] + shift);
                     continue;
                 }
                 var c = near[(dy + 1) * 3 + dx + 1];
@@ -99,7 +100,8 @@ public static class LeafPaving
                 var (x, y, z) = CubeGeometry.Exact(key, bits, li, lj, h);
                 (xyz[g * 3], xyz[g * 3 + 1], xyz[g * 3 + 2]) = ((float)x, (float)y, (float)z);
                 cov[g] = c.Cover is { } nc && nc.Length == n * n ? nc[nk] : (byte)CoverClass.Open;
-                if (nearPrints[(dy + 1) * 3 + dx + 1] is { } prints)
+                building[g] = c.Floored?[nk] == true;
+                if (!building[g] && nearPrints[(dy + 1) * 3 + dx + 1] is { } prints)
                 {
                     var (nx, nz) = toNear[(dy + 1) * 3 + dx + 1].Apply(x, y, z);
                     building[g] = prints.Inside((float)nx + shift, (float)nz + shift);

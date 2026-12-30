@@ -29,6 +29,32 @@ public static class FacadeRuns
         public Vector2 Middle => Normal * Offset + new Vector2(-Normal.Y, Normal.X) * ((S0 + S1) / 2);
     }
 
+    /// <summary>How far a register entrance may lie from the wall it is in, m.</summary>
+    public const float EntranceReach = 4f;
+
+    /// <summary>
+    /// The wall a register entrance is in (#3145), the one rule for every door that stands at one: the nearest run within
+    /// <see cref="EntranceReach"/> that is long enough for a door <paramref name="doorWidth"/> wide and that the entrance lies in front of
+    /// or behind, up to 1 m past its ends. Gives the run's index and the door's middle along it (its <see cref="Run.S0"/> to
+    /// <see cref="Run.S1"/>), moved in from a corner so the door fits; null when no wall is there. Whether the wall then takes a door
+    /// (stilts, a ramp, the ground) is the caller's to ask.
+    /// </summary>
+    public static (int Run, float S)? WallOf(IReadOnlyList<Run> runs, Vector2 entrance, float doorWidth)
+    {
+        int best = -1;
+        float off = EntranceReach, s = 0f;
+        for (int i = 0; i < runs.Count; i++)
+        {
+            var r = runs[i];
+            float dist = Math.Abs(entrance.Dot(r.Normal) - r.Offset), along = entrance.Dot(new Vector2(-r.Normal.Y, r.Normal.X));
+            if (r.S1 - r.S0 < doorWidth + 0.8f || dist >= off || along < r.S0 - 1f || along > r.S1 + 1f) continue;
+            (best, off, s) = (i, dist, along);
+        }
+        if (best < 0) return null;
+        float margin = doorWidth / 2 + 0.35f;
+        return (best, Math.Clamp(s, runs[best].S0 + margin, runs[best].S1 - margin));
+    }
+
     /// <summary>The runs of the walls cut at door height: each cut's two ends and its triangle's outward normal, tile-local.</summary>
     public static List<Run> Of(IReadOnlyList<(Vector2 A, Vector2 B, Vector2 Normal)> cuts)
     {

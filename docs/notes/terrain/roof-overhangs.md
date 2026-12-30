@@ -7,10 +7,15 @@
   builds exactly what it did before (the High branch is skipped whole). **Collision is untouched**:
   `BuildCollisionFaces` reads the surveyed solid, so gameplay does not depend on the style.
 - **Which edges** (`RoofOverhangs.Plan`, pure, `RoofOverhangsTests`): the boundary edges of each
-  pitched roof plane (`RoofOverhangs.PitchedRoof`, the same plane key the tile courses use) that
+  roof face (`RoofPlanes`, the same faces the tile courses use) that
   no other roof triangle of the solid shares (ridges, hips and valleys are shared), facing down the
   slope (eave) or across it (verge), never up it (a lean-to's head against a wall). Flat roofs
   (|n.y| > 0.97) get none. A castle, a church tower's spire and an IKEA box keep their outline.
+- **One flat face is one face** (`RoofPlanes`, #3484): roof triangles within 3 degrees and 0.1 m of
+  the biggest one's plane share its key and up-slope. The rounded key of `PitchedRoof` alone (normal
+  x 50, offset x 10) split a face wherever a value lay beside a rounding step; the shared diagonal then
+  counted as a boundary edge, and the eave next to it ran on to its line: a dark triangle up to 2 m
+  past the corner. Never group roof triangles by that key directly.
 - **How far**: `RoofOverhangs.For(kind)`, in the roof's plane: house 0.7 m eave / 0.4 m verge, barn
   1.1 / 0.6, block 0.5 / 0.3, church, works, shop 0.4 / 0.25, garage and annex 0.35 / 0.25; at
   most half the plane's eave-to-ridge length (sheds).
@@ -26,6 +31,8 @@
   vertex (that edge's own offset, or the edge carried on when it has none), so an eave and a verge
   meet at one point, both verges of a gable meet at the ridge, and an eave next to a hip stops on
   the hip's line. Nearly parallel neighbours, or a vertex with more than two edges, end square.
+  At a true sharp corner the meeting point is drawn in along its own line, so both strips still
+  meet, until neither runs more than `RoofOverhangs.MitreLimit` (0.3 m) past the overhang's depth.
 - **The slab** (`BuildingMeshBuilder.Overhangs.cs`): the top in the roof's plane with the roof
   frame (CUSTOM0.w = 1), the soffit 18 cm straight below (vertical, not along the normal: offset
   along it, a steep gable's verge soffit poked through the other side's roof), the fascia on the
@@ -37,7 +44,9 @@
   carry across the wall line without a seam.
 - Checks: model viewer `Terrain / Roof` (hipped, terraced row with a taller middle house, an equal pair, lean-to) and `Terrain / Building`
   in `--style cartoon` and `ps1`; `--zfightcheck` (none of them fights); PS1 town shots are
-  pixel-identical before and after (birds aside).
+  pixel-identical before and after (birds aside). `--roofcornersurvey REPS --leaves DIR --spots ...`
+  counts on real leaves the corners that run too far, the strips lost, triangles and build time, against
+  the old grouping; `--split-roof-faces` draws the old grouping for a picture.
 - **Solids end on their walls** (#1832): the overhang is the slab's job, never the solid's. The
   generated world's gable roofs (`ProceduralWorld.Solid`) used to carry their own one-sided 0.5 m
   lip; the slab went on past it and the sky showed through the lip from below. A new building

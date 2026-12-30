@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -52,17 +53,21 @@ public static class LaneGround
         foreach (var site in Sites()) Dress(leaf, site);
     }
 
-    public static void Dress(CubeLeafContent leaf, AirportSite site)
+    /// <param name="where">The part of the ground that is asked for; null: all.</param>
+    public static void Dress(CubeLeafContent leaf, AirportSite site, Func<SitePoint, bool>? where = null)
     {
         if (site.Landside.Lanes.Count == 0 || leaf.Heights is not { } ground || Near(leaf.Key, site) is not { Count: > 0 } lanes) return;
         var (anchor, plane) = (leaf.Key.Anchor, site.Frame());
         var v = CubeGeometry.Vertices(ground.Key, ground.Bits, ground.Heights);
+        var caps = new LaneCaps(lanes);
         float[]? heights = null;
         for (int k = 0; k < ground.Side * ground.Side; k++)
         {
             if (float.IsNaN(ground.Heights[k])) continue;
             var (x, y, z) = plane.ToLocal(anchor.ToEcef(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]));
-            double to = StreetGrades.Most(lanes, new(x, -z), y);
+            var p = new SitePoint(x, -z);
+            if (where?.Invoke(p) == false) continue;
+            double to = caps.Most(p, y);
             if (to < y) (heights ??= [.. ground.Heights])[k] += (float)(to - y);
         }
         if (heights != null) leaf.Heights = new CubeTile { Key = ground.Key, Bits = ground.Bits, Heights = heights, Quantum = ground.Quantum, Roads = ground.Roads, Buildings = ground.Buildings };
@@ -88,16 +93,23 @@ public static class LaneGround
         return (lanes, Decks(site, leaves, kerbs, lanes));
     }
 
-    /// <summary>A leaf's streets as the game lays them for this airport, before its terminals stand.</summary>
+    /// <summary>
+    /// A leaf's streets as the game lays them for this airport, before its terminals stand. Each leaf is read once and kept with the answer: every
+    /// terminal's street asks for the eight round one, some hundred reads a leaf. For looking at, not to change. Any thread.
+    /// </summary>
     public static Func<CubeKey, RoadTile?> Laid(AirportSite site, LeafStore leaves)
     {
         var before = TerminalPlace.Streets(site);
-        return key =>
+        var (read, made) = (new ConcurrentDictionary<CubeKey, Lazy<RoadTile?>>(), new ConcurrentDictionary<CubeKey, Lazy<RoadTile?>>());
+        RoadTile? Raw(CubeKey key) => read.GetOrAdd(key, k => new(() => leaves.RawRoadsOf(k))).Value;
+        return key => made.GetOrAdd(key, k => new(() => Low(k))).Value;
+
+        RoadTile? Low(CubeKey key)
         {
-            if (leaves.RawRoadsOf(key) is not { } tile) return null;
-            foreach (var (place, street) in before) tile = KerbRoads.Lowered(key, tile, place, street, leaves.RawRoadsOf);
+            if (Raw(key) is not { } tile) return null;
+            foreach (var (place, street) in before) tile = KerbRoads.Lowered(key, tile, place, street, Raw);
             return Roads(key, tile, site);
-        };
+        }
     }
 
     /// <summary>The streets that what is laid lower for the kerbs cut in two, by <see cref="KerbRoads"/> or by these lanes.</summary>

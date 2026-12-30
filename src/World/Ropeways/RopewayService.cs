@@ -161,8 +161,28 @@ public partial class RopewayService : Node
         double bestD = BoardReach * BoardReach;
         foreach (var line in Near(e, n))
         {
+            if (line.Goods || line.Cabin) continue;   // (a cabin is walked into: it must not hide a chairlift beside it)
             double d = (line.E[0] - e) * (line.E[0] - e) + (line.N[0] - n) * (line.N[0] - n);
             if (d < bestD) { bestD = d; best = line; }
+        }
+        return best;
+    }
+
+    /// <summary>How far from its wheel somebody may be who asks for a lift from outside the closed building over its bottom end, m.</summary>
+    private const float ClosedReach = 25f;
+
+    /// <summary>The nearest chair or drag lift whose bottom end is in a building nobody can enter, within <see cref="ClosedReach"/> m.</summary>
+    public RopewayLine? ClosedNear(Vector3 world)
+    {
+        if (_ground?.Origin is not { } origin) return null;
+        var (e, n) = origin.ToLv95(world);
+        RopewayLine? best = null;
+        double bestD = ClosedReach;
+        foreach (var line in Near(e, n))
+        {
+            if (line.Goods || !line.Closed(false) || !LiftBoarding.Loads(line)) continue;
+            double d = ToStation(line, false, e, n);
+            if (d < bestD) (bestD, best) = (d, line);
         }
         return best;
     }
@@ -177,7 +197,7 @@ public partial class RopewayService : Node
 
     /// <summary>What a prompt calls a lift: its name and kind, "the Médran gondola", or "the gondola".</summary>
     public static string Called(RopewayLine line) =>
-        line.Name.Length > 0 ? $"the {line.Name} {KindName(line.Kind)}" : $"the {KindName(line.Kind)}";
+        line.Name.Length > 0 ? $"the {LiftNames.Short(line.Name)} {KindName(line.Kind)}" : $"the {KindName(line.Kind)}";
 
     /// <summary>A rope tow's or a T-bar's line, or a chair's: what to call it in a prompt.</summary>
     public static string KindName(RopewayKind k) => k switch

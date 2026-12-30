@@ -131,6 +131,7 @@ public sealed class PlayerDecks(FootPlayer player)
     /// </summary>
     internal Vector3 VelocityOfHost(Node3D host) =>
         host is Vehicles.VehicleBody { OnRails: true } railed ? railed.Velocity with { Y = 0 } :
+        host is IDeckHost { DeckVelocity: { } own } ? own with { Y = 0 } :
         _decks.TryGetValue(FootPlayer.KeyOf(host), out var set) && set.Measured ? set.Velocity : Vector3.Zero;
 
     // ---- this player's own peer: the decks as collision, carried with them ----------------------

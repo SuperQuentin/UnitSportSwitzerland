@@ -49,11 +49,12 @@
   A `/time set` holds until the next one, so set the hour again at each place.
   A queued shot's y may be `g1.7` (that high above the ground, once it has streamed in; from `g2000` up, the last ground found
   where none is streamed, as under an earth camera in Space, #1630), and each
-  shot logs `frame=` ms, averaged over its last second of settling. A `fov 6.87` line sets the
+  shot logs `frame=` ms, averaged over its last second of settling. `gpu=` is the least the graphics card needed for a frame of that second: compare that one when other games run beside. A `fov 6.87` line sets the
   camera's vertical field of view for the shots after it (#1433; zoomed, each shot also logs
   `zoomlod=`, see `styles/zoom-lod`). Or `i1.6`, inside a house
-  (#320, offline): x, z stand in front of a front door (within 30 m, outside: a point inside a
-  building never finds its own door); that door opens, and once its interior is built the camera
+  (#320, offline): x, z stand in front of a front door (outside: a point inside a building never
+  finds its own door): the nearest one within 8 m, else within 45 m a door at the ground's level first (#3236); a run that
+  finds none logs the door it took and the six nearest with what rules them out; that door opens, and once its interior is built the camera
   goes as far behind the doorway as the point stands in front of it, 1.6 m above the sill, turned
   as asked, carried into the rooms (`InteriorManager.OpenDoorForCamera`/`CameraInside`). Stand
   2-3 m from a house looking at it to look into its ground floor. The door is left open, so
