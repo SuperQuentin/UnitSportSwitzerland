@@ -26,7 +26,7 @@ public sealed partial class MouthWorks
     /// <param name="v">The lattice as walked on, x y z a vertex.</param>
     /// <param name="offset">What takes the lattice's frame to the roads' (the stand-in's), x and z.</param>
     /// <param name="steps">How finely a triangle is looked at.</param>
-    public static HashSet<int> InOpening(RoadTile tile, RoadMeshBuilder.TunnelPortal p, float[] v, int n, float offset, HashSet<int>? holes, int steps = 24)
+    public static HashSet<int> InOpening(RoadTile tile, RoadMeshBuilder.TunnelPortal p, float[] v, int n, float offset, HashSet<int>? holes, int steps = 6)
     {
         var found = new HashSet<int>();
         int bits = System.Numerics.BitOperations.Log2((uint)(n - 1));
@@ -34,18 +34,21 @@ public sealed partial class MouthWorks
         var (inward, side) = Axes(p);
         float near = p.HalfWidth + OpenIn + 3f, nx = p.Inward.X - offset, nz = p.Inward.Z - offset;
         Vector3 At(int k) => new(v[k * 3] + offset, v[k * 3 + 1], v[k * 3 + 2] + offset);
+        // a triangle's part in the opening's rectangle, looked at corner by corner and in between: a sliver has corners too
         bool Stand(Vector3 a, Vector3 b, Vector3 c)
         {
-            for (int i = 0; i <= steps; i++)
-                for (int j = 0; i + j <= steps; j++)
-                {
-                    var q = a + (b - a) * (i / (float)steps) + (c - a) * (j / (float)steps);
-                    var d = Flat(q - p.Inward);
-                    float along = d.Dot(inward), across = Math.Abs(d.Dot(side));
-                    if (along < -FaceOut || along > OpenIn || across >= p.HalfWidth) continue;
-                    float over = q.Y - level(q.X, q.Z);
-                    if (over > Stands && over < p.Height * Crown(across / p.HalfWidth)) return true;
-                }
+            Vector3 Of(Vector3 q) { var d = Flat(q - p.Inward); return new Vector3(d.Dot(inward), q.Y, d.Dot(side)); }   // along, height, across
+            var poly = new List<Vector3> { Of(a), Of(b), Of(c) };
+            poly = Clip(Clip(Clip(Clip(poly, q => q.X + FaceOut), q => OpenIn - q.X), q => p.HalfWidth - q.Z), q => q.Z + p.HalfWidth);
+            for (int k = 1; k + 1 < poly.Count; k++)
+                for (int i = 0; i <= steps; i++)
+                    for (int j = 0; i + j <= steps; j++)
+                    {
+                        var q = poly[0] + (poly[k] - poly[0]) * (i / (float)steps) + (poly[k + 1] - poly[0]) * (j / (float)steps);
+                        var at = Flat(p.Inward) + inward * q.X + side * q.Z;
+                        float over = q.Y - level(at.X, at.Y);
+                        if (over > Stands && over < p.Height * Crown(Math.Abs(q.Z) / p.HalfWidth)) return true;
+                    }
             return false;
         }
         for (int j = 0; j + 1 < n; j++)
@@ -102,6 +105,20 @@ public sealed partial class MouthWorks
         _ => 0.62f - 0.27f * (share - 0.92f) / 0.08f,
     };
 
+    /// <summary>The part of a polygon where <paramref name="inside"/>, linear over it, is not negative.</summary>
+    private static List<Vector3> Clip(List<Vector3> poly, Func<Vector3, float> inside)
+    {
+        var kept = new List<Vector3>(poly.Count + 1);
+        for (int i = 0; i < poly.Count; i++)
+        {
+            Vector3 a = poly[i], b = poly[(i + 1) % poly.Count];
+            float da = inside(a), db = inside(b);
+            if (da >= 0) kept.Add(a);
+            if (da >= 0 != db >= 0) kept.Add(a + (b - a) * (da / (da - db)));
+        }
+        return kept;
+    }
+
     /// <summary>A mouth's way in and its right hand, in plan.</summary>
     private static (Vector2 Inward, Vector2 Side) Axes(RoadMeshBuilder.TunnelPortal p)
     {
@@ -112,18 +129,26 @@ public sealed partial class MouthWorks
     /// <summary>The road's height through a mouth: the nearest of the lines that end there, the bore's own and its approach.</summary>
     public static Func<float, float, float> Level(RoadTile tile, RoadMeshBuilder.TunnelPortal p)
     {
-        var lines = new List<RoadSegment>();
+        // only the stretches near the mouth: a line runs on for hundreds of points
+        var near = new List<float[]>();
         foreach (var s in tile.Segments)
         {
             if (s.Class > RoadClass.Railway || s.PointCount < 2) continue;
-            foreach (int i in new[] { 0, s.PointCount - 1 })
-                if (new Vector3(s.Points[i * 3], s.Points[i * 3 + 1], s.Points[i * 3 + 2]).DistanceTo(p.Inward) < 1.5f) { lines.Add(s); break; }
+            var x = s.Points;
+            bool ends = false;
+            foreach (int i in new[] { 0, s.PointCount - 1 }) ends |= new Vector3(x[i * 3], x[i * 3 + 1], x[i * 3 + 2]).DistanceTo(p.Inward) < 1.5f;
+            if (!ends) continue;
+            const float Near = 15f;
+            for (int i = 0; i + 1 < s.PointCount; i++)
+                if (Math.Min(x[i * 3], x[i * 3 + 3]) < p.Inward.X + Near && Math.Max(x[i * 3], x[i * 3 + 3]) > p.Inward.X - Near
+                    && Math.Min(x[i * 3 + 2], x[i * 3 + 5]) < p.Inward.Z + Near && Math.Max(x[i * 3 + 2], x[i * 3 + 5]) > p.Inward.Z - Near)
+                    near.Add(x[(i * 3)..(i * 3 + 6)]);
         }
         return (x, z) =>
         {
             double best = double.MaxValue, y = p.Inward.Y;
-            foreach (var s in lines)
-                if (RoadTunnels.Nearest(s.Points, s.PointCount, x, z, out double d, out double h) && d < best) (best, y) = (d, h);
+            foreach (var s in near)
+                if (RoadTunnels.Nearest(s, 2, x, z, out double d, out double h) && d < best) (best, y) = (d, h);
             return (float)y;
         };
     }

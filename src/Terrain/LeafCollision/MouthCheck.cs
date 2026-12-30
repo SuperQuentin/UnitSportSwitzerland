@@ -39,6 +39,7 @@ public static class MouthCheck
         int leaves = 0, mouths = 0, rails = 0, failed = 0, worst = 0;
         long ticks = 0, findTicks = 0, openTicks = 0;
         int spiked = 0, still = 0, cells = 0, bottomless = 0;
+        var where = new ConcurrentDictionary<string, int>();
         var spikes = new ConcurrentBag<string>();
         Parallel.ForEach(Partitioner.Create(keys, EnumerablePartitionerOptions.NoBuffering),
             new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(System.Environment.ProcessorCount / 4, 1, 4) }, key =>
@@ -69,7 +70,18 @@ public static class MouthCheck
                 {
                     int was = MouthWorks.InOpening(stand.Roads!, p, stand.Walked, prepared.Side, (float)LeafStandIn.Offset, content.Holes?.ToHashSet(), 20).Count;
                     int now = MouthWorks.InOpening(stand.Roads!, p, stand.Walked, prepared.Side, (float)LeafStandIn.Offset, prepared.Holes?.ToHashSet(), 20).Count;
-                    int gaps = Gaps(stand.Roads!, p, walked);
+                    var open = Gaps(stand.Roads!, p, walked);
+                    int gaps = 0, side = prepared.Side - 1, bits = System.Numerics.BitOperations.Log2((uint)side);
+                    var lattice = LeafFrames.Swiss.TransformOf(key);
+                    foreach (var (at0, along, off) in open)
+                    {
+                        var (i, j, _) = lattice.LocalToLattice(at0.X, at0.Y, at0.Z);
+                        int cell = LeafHoles.Quad((int)Math.Floor(i), (int)Math.Floor(j), bits);
+                        string kind = i < 0 || j < 0 || i >= side || j >= side ? "outside the leaf"
+                            : works.Opened.Contains(cell) ? "opened" : prepared.Holes?.Contains(cell) == true ? "the leaf's own hole" : "ground there";
+                        if (kind != "outside the leaf") gaps++;
+                        where.AddOrUpdate(string.Create(inv, $"{kind}, {along:F1} m in, nearest {(off > 90 ? "none" : off.ToString("F0", inv) + " m")}"), 1, (_, c) => c + 1);
+                    }
                     if (was > 0) Interlocked.Increment(ref spiked);
                     if (now > 0) Interlocked.Increment(ref still);
                     if (gaps > 0) Interlocked.Increment(ref bottomless);
@@ -116,6 +128,7 @@ public static class MouthCheck
         GD.Print("[mouthcheck] left open or cut into the road:");
         foreach (var r in rows.Where(r => r.Left > 0 || r.Cut > 0).OrderByDescending(r => r.Left).ThenByDescending(r => r.Cut).ThenBy(r => r.Place)) GD.Print(Text(r));
         GD.Print(string.Create(inv, $"[mouthcheck] ground in the opening (#3515): {spiked} of {mouths} mouths by the leaves' own holes, {cells} squares; {still} now; {bottomless} with a point without a floor; {openTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, leaves):F1} ms a leaf"));
+        foreach (var (k, c) in where.OrderBy(w => w.Key, StringComparer.Ordinal)) GD.Print($"[mouthcheck] gap {k}: {c}");
         foreach (string s in spikes.OrderBy(s => s, StringComparer.Ordinal)) GD.Print(s);
         bool ok = failed == 0 && worst < 3 && still == 0 && bottomless == 0;
         GD.Print($"RESULT mouthcheck {(ok ? "PASS" : "FAIL")}: the longest open run {worst} m, {still} mouths with ground in the opening, {bottomless} with a point without a floor");
@@ -124,7 +137,7 @@ public static class MouthCheck
 
     /// <summary>The points of a mouth's carriageway, 2.5 m before its end to 2.5 m in, half a metre apart, with nothing solid near the road's height.</summary>
     /// <param name="walked">The leaf's collision triangles, anchor frame.</param>
-    private static int Gaps(RoadTile tile, RoadMeshBuilder.TunnelPortal p, Vector3[] walked)
+    private static List<(Vector3 At, float Along, float Off)> Gaps(RoadTile tile, RoadMeshBuilder.TunnelPortal p, Vector3[] walked)
     {
         var level = MouthWorks.Level(tile, p);
         var inward = (new Vector2(p.Inward.X, p.Inward.Z) - new Vector2(p.Mouth.X, p.Mouth.Z)).Normalized();
@@ -140,20 +153,23 @@ public static class MouthCheck
                 || Math.Min(a.Z, Math.Min(b.Z, c.Z)) > z + reach || Math.Max(a.Z, Math.Max(b.Z, c.Z)) < z - reach) continue;
             near.Add((new(a.X + Off, a.Z + Off), new(b.X + Off, b.Z + Off), new(c.X + Off, c.Z + Off), a.Y, b.Y, c.Y));
         }
-        int gaps = 0;
+        var gaps = new List<(Vector3, float, float)>();
         for (float along = -2.5f; along <= 2.5f; along += 0.5f)
             for (float across = -p.HalfWidth + 0.3f; across <= p.HalfWidth - 0.3f; across += 0.5f)
             {
                 var q = new Vector2(p.Inward.X, p.Inward.Z) + inward * along + side * across;
                 float y = level(q.X, q.Y);
-                bool held = near.Exists(t =>
+                float off = 99;   // the solid nearest the road's height there, over it or under
+                foreach (var t in near)
                 {
                     float area = (t.B - t.A).Cross(t.C - t.A);
-                    if (Math.Abs(area) < 1e-6f) return false;
+                    if (Math.Abs(area) < 1e-6f) continue;
                     float u = (q - t.A).Cross(t.C - t.A) / area, w = (t.B - t.A).Cross(q - t.A) / area;
-                    return u >= -0.001f && w >= -0.001f && u + w <= 1.001f && Math.Abs(t.Ya + (t.Yb - t.Ya) * u + (t.Yc - t.Ya) * w - y) < 0.6f;
-                });
-                if (!held) gaps++;
+                    if (u < -0.001f || w < -0.001f || u + w > 1.001f) continue;
+                    float dy = t.Ya + (t.Yb - t.Ya) * u + (t.Yc - t.Ya) * w - y;
+                    if (Math.Abs(dy) < Math.Abs(off)) off = dy;
+                }
+                if (Math.Abs(off) >= 0.6f) gaps.Add((new Vector3(q.X - Off, y, q.Y - Off), along, off));
             }
         return gaps;
     }
