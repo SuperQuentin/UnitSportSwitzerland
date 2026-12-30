@@ -33,6 +33,10 @@ internal static class MainDoorSurvey
         var why = new Dictionary<string, int>();
         var deep = new List<float>();
         var ms = new double[2];
+        var shops = new List<string>();
+        int without = 0, planned = 0;
+        var shut = new List<string>();
+        bool rooms = CmdArgs.Has("--rooms");
         var rows = new StringBuilder("tile\tbuilding\tegid\tkind\tentrances\toff_before\toff_after\tmoved\tturned\te\tn\te0\tn0\toute\toutn\tsteps0\tsteps\n");
         foreach (var key in ShopLeafPairs.KeysOver(ids))
         {
@@ -65,12 +69,26 @@ internal static class MainDoorSurvey
                 buildings++;
                 var points = Enumerable.Range(0, b.EntrancePoints.Length / 2).Select(k => new Vector2(b.EntrancePoints[2 * k], b.EntrancePoints[2 * k + 1])).ToArray();
                 float off0 = Add(was, old, "before"), off1 = Add(now, fresh, "after");
+                Shops(old, fresh);
                 if (points.Length == 0 || b.Estate != EstateRule.Form.None) continue;
                 known++;
                 if (points.Length > 1) several++;
                 float move = Flat(old).DistanceTo(Flat(fresh)), turn = old.Door.Outward.Dot(fresh.Door.Outward);
                 if (move > 1) moved1++;
                 if (move > 5) moved5++;
+                // --rooms: the plan behind every main door that moved has a doorway for it, and drops none another door had
+                if (rooms && move > 1)
+                {
+                    planned++;
+                    BuildingFootprint.RegisterMains = false;
+                    var plan0 = InteriorGenerator.Generate(tile, i, stand.Roads, stand.PlanGrid);
+                    BuildingFootprint.RegisterMains = true;
+                    var plan1 = InteriorGenerator.Generate(tile, i, stand.Roads, stand.PlanGrid);
+                    int Shut(InteriorLayout? l, Footprint fp) => fp.Doors.Count(d => d.Width > 0 && !d.Vehicle && d.Level == 0 && l?.EntranceOf(d.KeyIn(tile.Id).ToString()) == null);
+                    bool main = plan1?.EntranceOf(fresh.Door.KeyIn(tile.Id).ToString()) != null;
+                    int s0 = Shut(plan0, old), s1 = Shut(plan1, fresh);
+                    if (!main || s1 > s0) shut.Add(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}_{i} EGID {b.Egid} {b.Kind}: main door {(main ? "has its doorway" : "without a doorway")}, street doors without one {s0} -> {s1}"));
+                }
                 if (turn < 0.9f) otherWall++;
                 foreach (var p in points) if (b.Covers(p.X, p.Y)) deep.Add(Inner(b, p)); else deep.Add(-1);
                 if (off1 > 4)
@@ -85,6 +103,19 @@ internal static class MainDoorSurvey
                 var (ae, an, _) = GlobalPos.OfTile(tile.Id, ahead.X, 0, ahead.Y).Lv95;
                 rows.AppendLine(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}\t{i}\t{b.Egid}\t{b.Kind}\t{points.Length}\t{off0:F1}\t{off1:F1}\t{move:F1}\t{turn:F2}\t{de:F1}\t{dn:F1}\t{oe:F1}\t{on:F1}\t{(ae - de) / 10:F2}\t{(an - dn) / 10:F2}\t{old.Door.Steps}\t{fresh.Door.Steps}"));
                 if (egids.Contains(b.Egid)) GD.Print(FormattableString.Invariant($"[maindoors] EGID {b.Egid} {b.Kind} {LeafTileName.FileStem(tile.Id)}_{i}: main door moves {move:F1} m to {de:F1},{dn:F1}, facing turned to {turn:F2}; off its entrance {off0:F1} -> {off1:F1} m, sill {old.Door.Position.Y:F2} -> {fresh.Door.Position.Y:F2}"));
+
+                // the shop fronts this building no longer has: taken by the main door, or gone; one left without any is told apart
+                void Shops(Footprint a, Footprint z)
+                {
+                    var had = a.Doors.Where(x => x.Unit && ShopDress.Has(x)).ToArray();
+                    var has = z.Doors.Where(x => x.Unit && ShopDress.Has(x)).ToArray();
+                    if (has.Length >= had.Length) return;
+                    Vector2 At(DoorSpot d) => new(d.Position.X, d.Position.Z);
+                    bool taken = had.Any(d => At(d).DistanceTo(Flat(z)) < d.Span / 2 + z.Door.Width / 2 + 0.5f);
+                    var lost = had.Where(d => d.Venue > 0 && z.Doors.All(x => x.Venue != d.Venue)).Select(d => d.Venue).Distinct().ToArray();
+                    if (has.Length == 0) without++;
+                    shops.Add(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}_{i} EGID {b.Egid} at {e:F0},{n:F0}: fronts {had.Length} -> {has.Length}, shop doors {a.Doors.Count(x => x.Unit)} -> {z.Doors.Count(x => x.Unit)}, {(taken ? "the main door stands where one was" : "none under the main door")}, venues without a door {lost.Length}, entrance {points.Length}"));
+                }
 
                 float Add(Count to, Footprint fp, string pass)
                 {
@@ -129,7 +160,12 @@ internal static class MainDoorSurvey
         foreach (var (r, k) in why.OrderByDescending(p => p.Value)) GD.Print($"[maindoors]   still over 4 m off, {k}: {r}");
         foreach (string bad in now.Bad.Except(was.Bad).Order().Take(40)) GD.Print($"[maindoors]   new: {bad}");
         GD.Print($"[maindoors]   no longer: {was.Bad.Except(now.Bad).Count()}");
-        bool ok = !now.Bad.Except(was.Bad).Any() && now.None <= was.None && now.Fronts >= was.Fronts * 0.99f;
+        GD.Print($"[maindoors] buildings with fewer shop fronts {shops.Count}, left without any {without}");
+        foreach (string line in shops.Take(60)) GD.Print($"[maindoors]   fewer: {line}");
+        if (rooms) GD.Print($"[maindoors] planned {planned} buildings whose main door moved: main doors without a doorway {shut.Count(x => x.Contains("without a doorway"))}, more street doors shut in {shut.Count}");
+        foreach (string line in shut.Take(60)) GD.Print($"[maindoors]   shut: {line}");
+        // judged on all the tiles together: a small one's few fronts say little
+        bool ok = !shut.Any(x => x.Contains("without a doorway")) && !now.Bad.Except(was.Bad).Any() && now.None <= was.None && now.Fronts >= was.Fronts * 0.99f;
         GD.Print($"RESULT maindoors {(ok ? "PASS" : "FAIL")}");
         return ok ? 0 : 1;
     }
