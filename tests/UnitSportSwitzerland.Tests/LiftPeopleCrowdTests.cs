@@ -319,4 +319,113 @@ public class LiftPeopleCrowdTests
         }
         Assert.True(busy > 10, $"{busy} chairs");
     }
+
+    /// <summary>Everybody of a lift at one moment, in metres to the right of the cable and up the line from its bottom end.</summary>
+    private static Dictionary<ulong, (float Right, float Up, bool Rides)> Everybody(RopewayLine line, LiftPeopleCrowd crowd, in LiftHours hours)
+    {
+        var all = new Dictionary<ulong, (float, float, bool)>();
+        var people = new List<LiftPerson>();
+        crowd.Queue(hours, people);
+        foreach (var p in people) Assert.True(all.TryAdd(p.Id, (p.Spot.Right, p.Spot.Up, false)), "twice at the bottom");
+        var riders = new List<LiftRider>();
+        crowd.Aboard(hours, riders);
+        var places = new HashSet<(int, int)>();
+        foreach (var r in riders)
+        {
+            Assert.True(places.Add((r.Carrier, r.Place)), "two in one place");
+            float s = RopewayMotion.Loop(line, r.Carrier, hours.Lift) + LiftBoarding.Ahead(line) - LiftBoarding.Behind(line, LiftLoading.Of(line), r.Carrier, hours.Lift);
+            Assert.True(all.TryAdd(r.Id, (LiftBoarding.Across(line, r.Place), s, true)), "waits and rides");
+        }
+        crowd.Leaving(hours, true, people);
+        foreach (var p in people) Assert.True(all.TryAdd(p.Id, (p.Spot.Right, p.Spot.Up + line.Length, false)), "rides and is off");
+        return all;
+    }
+
+    [Theory]
+    [InlineData("chair_lift", 6, true)]
+    [InlineData("chair_lift", 4, true)]
+    [InlineData("chair_lift", 2, false)]
+    [InlineData("t-bar", 2, false)]
+    [InlineData("platter", 1, false)]
+    public void From_the_queue_to_the_way_off_nobody_is_snatched_or_vanishes(string type, int seats, bool detachable)
+    {
+        var line = Line(type, seats, detachable);
+        var crowd = new LiftPeopleCrowd(line);
+        const double step = 0.1;
+        var was = Everybody(line, crowd, Noon(7000));
+        int boarded = 0, off = 0;
+        for (double t = 7000 + step; t < 7200; t += step)
+        {
+            var now = Everybody(line, crowd, Noon(t));
+            foreach (var (id, a) in was)
+            {
+                if (!now.TryGetValue(id, out var b))
+                {
+                    Assert.True(a.Up > line.Length + LiftPeopleCrowd.OffFar - 2 || Math.Abs(a.Right) > LiftPeopleCrowd.OffFar - 2, $"gone at {a} at {t:F1}");
+                    continue;
+                }
+                double moved = Math.Sqrt(Math.Pow(a.Right - b.Right, 2) + Math.Pow(a.Up - b.Up, 2));
+                if (a.Rides != b.Rides)
+                {
+                    // picked up from the mark, let off where the chair is
+                    Assert.True(moved < 0.9, $"{moved:F2} m from {a} to {b} at {t:F1}");
+                    if (b.Rides) boarded++; else off++;
+                }
+                else Assert.True(moved <= Math.Max(4.5, line.Profile.LineSpeed * 1.1) * step, $"{moved:F2} m from {a} to {b} at {t:F1}");
+            }
+            was = now;
+        }
+        Assert.True(boarded > 5 && off > 5, $"{boarded} on, {off} off");
+    }
+
+    [Theory]
+    [InlineData("chair_lift", 4)]
+    [InlineData("chair_lift", 2)]
+    [InlineData("t-bar", 2)]
+    [InlineData("platter", 1)]
+    public void A_player_is_never_given_the_place_of_somebody_of_the_crowd(string type, int seats)
+    {
+        var line = Line(type, seats);
+        var crowd = new LiftPeopleCrowd(line);
+        var riders = new List<LiftRider>();
+        int count = line.Profile.Count, given = 0;
+        double interval = line.Profile.Interval;
+        for (int k = 0; k < 40; k++)
+        {
+            // asked for a moment before it is there, as players do
+            long trip = crowd.Trip(7000) + 1 + k;
+            double asks = crowd.Leaves(trip) - Math.Min(LiftBoarding.ClaimAhead, interval * 0.5);
+            int carrier = crowd.CarrierOf(trip);
+            uint taken = crowd.TakenOn(carrier, Still(asks));
+            Assert.Equal(crowd.SeatsOf(trip, Still(asks)), taken);
+            int place = new LiftSeats().Claim("p", line.Id, carrier, 0, LiftBoarding.Places(line), asks, asks + 600, (int)taken);
+            Assert.True(seats == 1 || place >= 0, "no place left for a player");
+            if (place < 0) continue;
+            given++;
+            crowd.Aboard(Still(crowd.Leaves(trip) + 1), riders);
+            Assert.DoesNotContain(riders, r => r.Carrier == carrier && r.Place == place);
+        }
+        Assert.InRange(given, 20, 40);
+        Assert.True(count > 0);
+    }
+
+    [Fact]
+    public void A_closed_lift_takes_nobody_of_the_crowd()
+    {
+        var line = Line();
+        var crowd = new LiftPeopleCrowd(line);
+        const double shut = 7000;
+        var closed = LiftCourse.After(null, LiftRun.Normal.Then(shut, 1, false), LiftWhy.Hand);
+        var before = new List<LiftRider>();
+        var after = new List<LiftRider>();
+        crowd.Aboard(Noon(shut, closed), before);
+        Assert.NotEmpty(before);
+        for (double t = shut; t < shut + crowd.Ride + 5; t += 5)
+        {
+            crowd.Aboard(Noon(t, closed), after);
+            Assert.Subset(before.Select(r => r.Id).ToHashSet(), after.Select(r => r.Id).ToHashSet());
+        }
+        Assert.Empty(after);
+        for (int c = 0; c < line.Profile.Count; c++) Assert.Equal(0u, crowd.TakenOn(c, Noon(shut + 20, closed)));
+    }
 }

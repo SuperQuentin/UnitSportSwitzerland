@@ -10,7 +10,8 @@ public static class SkiGearMeshes
 {
     public const int Colours = 4;
     /// <summary>From the fingers' middle down to the tip, and up to the grip's top, m: a pole of 1.13 m.</summary>
-    private const float Down = 1.07f, Up = 0.062f;
+    /// <summary>A pole below and above the fingers' middle, m.</summary>
+    internal const float Down = 1.07f, Up = 0.062f;
 
     private static readonly SkiPalette[] Palettes =
     [

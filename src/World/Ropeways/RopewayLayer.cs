@@ -209,6 +209,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         Array.Fill(d.Rider, float.NaN);
         foreach (var rider in FootPlayer.InTree)
             if (rider.LiftLine == line.Id && rider.LiftCarrier >= 0 && rider.LiftCarrier < d.Rider.Length) d.Rider[rider.LiftCarrier] = rider.GlobalPosition.Y;
+        LiftPeople.Instance?.Mark(line, d.Rider);
         for (int i = 0; i < d.Rider.Length; i++)
         {
             var (e, n, alt, de, dn, up) = RopewayMotion.Place(line, i, time);

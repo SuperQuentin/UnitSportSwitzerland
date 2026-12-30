@@ -52,6 +52,41 @@ public static partial class HumanMeshBuilder
         return rig with { ElbowL = elbowL, WristL = wristL, ElbowR = elbowR, WristR = wristR };
     }
 
+    /// <summary>
+    /// A skier on a chair, <see cref="PoseChairlift"/>'s pose round the hip at the origin: skis on the feet, both poles between the knees, their
+    /// grips in the lap.
+    /// </summary>
+    public static SkierGear PoseChairSkier(SkinnedFigure f, float reach)
+    {
+        Vector3 hand = ChairHand.Lerp(BarHand, reach), foot = ChairliftFoot(reach, DragStance.Skis);
+        var rig = PilotRig(LapBarSeat, hand, hand with { X = -hand.X }, foot, foot with { X = -foot.X });
+        PoseRig(f, rig, Vector3.Zero, tuck: SeatTuck);
+        var down = new Basis(Vector3.Right, 0.64f);
+        return new SkierGear(SkiUnder(rig.AnkleL, rig.ToeL), SkiUnder(rig.AnkleR, rig.ToeR),
+            new Transform3D(down, new Vector3(0.022f, 0.15f, -0.15f)), new Transform3D(down, new Vector3(-0.022f, 0.13f, -0.165f)));
+    }
+
+    /// <summary>A skier on a drag lift, <see cref="PoseDragLift"/>'s pose on the snow: the poles hang by their straps from the free wrist and trail.</summary>
+    public static SkierGear PoseDragSkier(SkinnedFigure f, float stemRight, float hold, float slope)
+    {
+        var rig = DragRig(DragStance.Skis, stemRight, hold, 0f, 0f, slope);
+        PoseRig(f, rig, Vector3.Zero);
+        var tilt = new Basis(Vector3.Right, Mathf.Atan(slope));
+        Transform3D Ski(Vector3 ankle) => new(tilt, AircraftMeshBuilder.Flip(ankle) - tilt.Y * (AnkleHeight + SkiThick));
+        var wrist = AircraftMeshBuilder.Flip(stemRight > 0 ? rig.WristR : rig.WristL) + new Vector3(0f, -0.075f, -0.01f);
+        // as steep as lets the tips reach the snow behind
+        var back = new Basis(Vector3.Right, -Mathf.Acos(Mathf.Clamp(wrist.Y / SkiGearMeshes.Down, 0f, 0.95f)) - Mathf.Atan(slope) * 0.5f);
+        return new SkierGear(Ski(rig.AnkleL), Ski(rig.AnkleR), new Transform3D(back, wrist + new Vector3(0.016f, 0f, 0f)), new Transform3D(back, wrist - new Vector3(0.016f, 0f, 0f)));
+    }
+
+    /// <summary>The ski under a boot, turned as the foot is.</summary>
+    private static Transform3D SkiUnder(Vector3 ankle, Vector3 toe)
+    {
+        var d = toe - ankle;
+        var turn = new Basis(Vector3.Right, Mathf.Atan2(d.Y, d.Z) - Mathf.Atan2(-0.045f, 0.145f));
+        return new Transform3D(turn, AircraftMeshBuilder.Flip(ankle) - turn.Y * SkiAnkle);
+    }
+
     /// <summary>An arm that holds a pole leaning <paramref name="lean"/> rad forward, and the pole.</summary>
     private static (Vector3 Elbow, Vector3 Wrist, Transform3D Pole) PoleArm(Vector3 shoulder, float side, float lean)
     {

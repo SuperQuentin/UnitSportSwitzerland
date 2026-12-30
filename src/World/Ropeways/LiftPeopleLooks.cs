@@ -72,8 +72,8 @@ public static class LiftPeopleLooks
             Outfit = p.Outfit.With(WearSlot.Head, 0),
         };
         if (sun) p = p with { Outfit = p.Outfit.With(WearSlot.Head, Outfit.Of([ItemId.StammgastHat]).CodeIn(WearSlot.Head)) };
-        // three in four with a pack for the day
-        return street with { Look = street.Look with { Palette = p, Bag = i % 4 == 3 ? default : StreetPeople.BagOf(i % 4 == 0 ? StreetBag.HikingPack : StreetBag.Daypack, (uint)i * 7) } };
+        // no pack: a chair's back would go through it
+        return street with { Look = street.Look with { Palette = p, Bag = default } };
     }
 
     /// <summary>An attendant of no company's: red over dark, gloves and a helmet in the snow, dark glasses and a cap in summer.</summary>
@@ -113,11 +113,17 @@ public static class LiftPeopleLooks
 
     // ---- skins and still poses, each made once and kept -------------------------------------------------------------
 
-    /// <summary>The still poses of who is far off: standing, and four moments of the way.</summary>
-    public const int Stand = 0, Way = 1, Poses = 5;
+    /// <summary>
+    /// The still poses of who is far off: standing, four moments of the way, on a chair with the bar up and down, and on a drag lift with the stem to
+    /// the right, to the left, and to the left of who is alone on it.
+    /// </summary>
+    public const int Stand = 0, Way = 1, Ways = 4, Sit = 5, SitBar = 6, DragRight = 7, DragLeft = 8, DragAlone = 9, Poses = 10;
 
-    private static readonly FigureSkin?[] Skins = new FigureSkin?[Count * 2];
-    private static readonly System.Threading.Tasks.Task<FigureSkin>?[] Making = new System.Threading.Tasks.Task<FigureSkin>?[Count * 2];
+    /// <summary>The fists a look has: its own (round its poles, or none), open ones, on a chair's bar, and round a drag lift's stem.</summary>
+    public const int Own = 0, Open = 1, OnBar = 2, OnStemRight = 3, OnStemLeft = 4, Fists = 5;
+
+    private static readonly FigureSkin?[] Skins = new FigureSkin?[Count * Fists * 2];
+    private static readonly System.Threading.Tasks.Task<FigureSkin>?[] Making = new System.Threading.Tasks.Task<FigureSkin>?[Count * Fists * 2];
     private static readonly ArrayMesh?[] Stills = new ArrayMesh?[Count * Poses];
     private static readonly SkierGear[] StillGear = new SkierGear[Poses];
     private static SkinnedFigure? _model;
@@ -134,27 +140,35 @@ public static class LiftPeopleLooks
         return true;
     }
 
-    private static FigureLook LookOf(int look, bool far)
+    private static FigureLook LookOf(int look, bool far, int fist)
     {
-        var l = Person(look).Look with { Grip = look < FirstWalker ? GripId.SkiPoles : GripId.None };
+        var l = Person(look).Look with
+        {
+            Grip = fist switch
+            {
+                OnBar => GripId.LapBar, OnStemRight => GripId.StemRight, OnStemLeft => GripId.StemLeft,
+                Own when look < FirstWalker => GripId.SkiPoles, _ => GripId.None,
+            },
+        };
         return far && l.Real != HumanMeshBuilder.RealNone ? l with { Real = HumanMeshBuilder.RealFar } : l;
     }
 
     /// <summary>A look's skin, begun on a worker the first time it is asked for (6 to 9 ms each); null until it is there.</summary>
-    public static FigureSkin? Skin(int look, bool far = false)
+    public static FigureSkin? Skin(int look, bool far = false, int fist = Own)
     {
-        int i = look * 2 + (far && Person(look).Look.Real != HumanMeshBuilder.RealNone ? 1 : 0);
+        if (fist == Open && look >= FirstWalker) fist = Own;
+        int i = (look * Fists + fist) * 2 + (far && Person(look).Look.Real != HumanMeshBuilder.RealNone ? 1 : 0);
         if (Skins[i] is { } had) return had;
         if (Making[i] is not { } on)
         {
-            var its = LookOf(look, far);
+            var its = LookOf(look, far, fist);
             Making[i] = Airports.Ramp.AirRamp.AtOnce(() => HumanMeshBuilder.SkinApart(its));
             return null;
         }
         if (!on.IsCompleted) return null;
         Making[i] = null;
         // (one that failed is made here, where the error is seen)
-        return Skins[i] = on.IsCompletedSuccessfully ? on.Result : HumanMeshBuilder.Skin(LookOf(look, far));
+        return Skins[i] = on.IsCompletedSuccessfully ? on.Result : HumanMeshBuilder.Skin(LookOf(look, far, fist));
     }
 
     /// <summary>A still pose, made now if <paramref name="mayMake"/> and its skin is there; null until then.</summary>
@@ -162,12 +176,13 @@ public static class LiftPeopleLooks
     {
         int i = look * Poses + pose;
         if (Stills[i] is { } had) return had;
-        if (!mayMake || Skin(look, far: true) is not { } skin) return null;
+        if (!mayMake || Skin(look, far: true, FistOf(pose)) is not { } skin) return null;
         mayMake = false;
         _model ??= new SkinnedFigure();
         _model.Show(skin);
-        float along = pose == Stand ? 0f : 1f, phase = pose == Stand ? 0f : (pose - Way + 0.5f) / (Poses - Way);
-        if (look < FirstWalker) StillGear[pose] = HumanMeshBuilder.PoseSkier(_model, along, phase);
+        float along = pose == Stand ? 0f : 1f, phase = pose == Stand ? 0f : (pose - Way + 0.5f) / Ways;
+        if (pose >= Sit) StillGear[pose] = PoseRider(_model, look < FirstWalker, pose);
+        else if (look < FirstWalker) StillGear[pose] = HumanMeshBuilder.PoseSkier(_model, along, phase);
         else if (look < FirstStaff) HumanMeshBuilder.PoseStride(_model, along * LiftPeopleCrowd.Pace, phase);
         else PoseAttendant(_model, _joints ??= new Vector3[PatronPoser.Standing.Length], 0f, 0, look);
         return Stills[i] = _model.Baked();
@@ -175,8 +190,30 @@ public static class LiftPeopleLooks
 
     private static Vector3[]? _joints;
 
+    /// <summary>From a rider to the stem of its drag lift, m to the right: between the two of a T-bar, and beside who is alone.</summary>
+    private const float StemBeside = LiftBoarding.SeatPitch / 2, StemAlone = -0.35f;
+
+    private static int FistOf(int pose) => pose switch { Sit => Open, SitBar => OnBar, DragRight => OnStemRight, DragLeft or DragAlone => OnStemLeft, _ => Own };
+
+    private static SkierGear PoseRider(SkinnedFigure f, bool skis, int pose)
+    {
+        if (pose is Sit or SitBar) return PoseSeated(f, skis, pose == SitBar ? 1 : 0);
+        return HumanMeshBuilder.PoseDragSkier(f, pose switch { DragRight => StemBeside, DragLeft => -StemBeside, _ => StemAlone }, 1, 0);
+    }
+
+    /// <summary>A chair's rider round the hip, the bar at <paramref name="reach"/> 0 up, 1 in the hands.</summary>
+    public static SkierGear PoseSeated(SkinnedFigure f, bool skis, float reach)
+    {
+        if (skis) return HumanMeshBuilder.PoseChairSkier(f, reach);
+        HumanMeshBuilder.PoseChairlift(f, reach);
+        return default;
+    }
+
+    /// <summary>The still pose of a drag lift's rider whose stem is <paramref name="stem"/> m to the right.</summary>
+    public static int DragPose(float stem) => stem > 0 ? DragRight : stem < -0.32f ? DragAlone : DragLeft;
+
     /// <summary>The still pose nearest to a moment of the way.</summary>
-    public static int PoseAt(bool moves, float phase) => !moves ? Stand : Way + (int)((phase - MathF.Floor(phase)) * (Poses - Way)) % (Poses - Way);
+    public static int PoseAt(bool moves, float phase) => !moves ? Stand : Way + (int)((phase - MathF.Floor(phase)) * Ways) % Ways;
 
     /// <summary>The skis and poles of a skier's still pose, once it is made.</summary>
     public static SkierGear GearOf(int pose) => StillGear[pose];
@@ -227,6 +264,17 @@ public static class LiftPeopleLooks
             }
             return both;
         });
+        Node3D Riders(int first, int n, int pose) => Row(first, n, 0.75f, (f, i) =>
+        {
+            f.Show(LookOf(first + i, false, FistOf(pose)));
+            var gear = PoseRider(f, first < FirstWalker, pose);
+            return first < FirstWalker ? gear : null;
+        });
+        yield return ("Lift - skiers on a chair, bar up", () => Riders(0, 4, Sit));
+        yield return ("Lift - skiers on a chair, bar down", () => Riders(4, 4, SitBar));
+        yield return ("Lift - walkers on a chair, bar down", () => Riders(FirstWalker, 4, SitBar));
+        yield return ("Lift - on a drag lift, stem right", () => Riders(8, 1, DragRight));
+        yield return ("Lift - on a drag lift, stem left", () => Riders(9, 1, DragLeft));
         yield return ("Lift - walkers", () => Row(FirstWalker, Walkers, 0.85f, (f, i) => { HumanMeshBuilder.PoseStride(f, i % 2 == 0 ? 0f : 1.2f, i / 8f); return null; }));
         yield return ("Lift - attendants", () => Row(FirstStaff, Staff, 1f, (f, i) => { PoseAttendant(f, new Vector3[PatronPoser.Standing.Length], i % 2, 1, i); return null; }));
     }

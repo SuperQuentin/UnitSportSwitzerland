@@ -11,12 +11,12 @@ using UnitSport.World.Snow;
 namespace UnitSport.World.Ropeways;
 
 /// <summary>
-/// The people of the lifts near the camera (#3383, R8): who <see cref="LiftPeopleCrowd"/> says waits there, and an attendant at each end. Every
+/// The people of the lifts near the camera (#3383, R8): who <see cref="LiftPeopleCrowd"/> says waits there, rides and gets off, and an attendant at each end. Every
 /// peer works them out alone, nothing is sent. The nearest few are skinned figures, the others still meshes in batches. Skiers where the game has a
 /// snowed slope at the station, walkers elsewhere, nobody at a drag lift without snow. They step aside for a player and stop nobody.
 /// Nobody appears or goes where the camera would see it (<see cref="Hidden"/>).
 /// </summary>
-public partial class LiftPeople : Node3D
+public partial class LiftPeople : Node3D, IOriginShiftAware
 {
     /// <summary>Nobody further from the camera than this, m; and within these a figure with bones, and until when it stays one.</summary>
     private const float SeenM = 110f, FigureM = 22f, FigureDropM = 26f;
@@ -25,14 +25,26 @@ public partial class LiftPeople : Node3D
     /// <summary>From one height of the ground under a queue to the next, m, and how far out from its middle the outer ones are.</summary>
     private const float HeightStep = 0.75f;
     private const float AsideM = 0.75f;
+    /// <summary>Riders are seen from further, m: their chairs are.</summary>
+    private const float RideM = 260f;
+
+    /// <summary>One lift: its people, whether they ski, and the height at which each carrier's riders are (NaN: none are drawn on it).</summary>
+    private sealed class Lift
+    {
+        public required RopewayLine Line;
+        public required LiftPeopleCrowd Crowd;
+        /// <summary>Whether a snowed slope comes to it; null until the slopes round it are loaded. Kept while it is near: nobody changes clothes.</summary>
+        public bool? Snow;
+        public float[] Rider = [];
+    }
 
     private sealed class Station
     {
         public required LiftStationPlan Plan;
-        public required LiftPeopleCrowd Crowd;
+        public required Lift Of;
         public Transform3D Frame;
-        /// <summary>Whether a snowed slope comes to it; null until the slopes round it are loaded.</summary>
-        public bool? Snow;
+        public IReadOnlyList<LiftWalk> Walks = [];
+        public Func<float, float, float> Terrain = (_, _) => 0;
         /// <summary>The ground along the queue and the way in, three across, and the terrain it was read from.</summary>
         public float[] Heights = [];
         public float Ground = float.NaN;
@@ -46,12 +58,37 @@ public partial class LiftPeople : Node3D
         public bool Skis, Staff, Drawn, Here;
         public Vector3 At, Aside;
         public float Yaw, Gone, Speed, Scale, Far;
+        public Seat Seat;
+        /// <summary>How far down a chair's bar is, or a stem in the hand; the stem's place to the right, m, and the slope under a drag lift's rider.</summary>
+        public float Hold, Stem, Slope;
+        /// <summary>From where they are to where they were when picked up or let off, and since when: they settle, nobody is snatched.</summary>
+        public Vector3 Gap;
+        public double GapAt = double.NegativeInfinity;
         public SkinnedFigure? Figure;
+        public int Fist;
+    }
+
+    private enum Seat : byte { Foot, Chair, Drag }
+
+    /// <summary>This world's, for the chairs' bars and the drag lifts' ropes; null without any people.</summary>
+    public static LiftPeople? Instance { get; private set; }
+
+    public override void _EnterTree() => Instance = this;
+
+    public override void _ExitTree()
+    {
+        if (Instance == this) Instance = null;
     }
 
     private readonly RopewayService _service;
     private readonly IWorldGround _ground;
     private readonly Dictionary<LiftStationPlan, Station> _stations = new();
+    private readonly Dictionary<int, Lift> _lifts = new();
+    private readonly HashSet<int> _wantLifts = new();
+    private readonly List<int> _goneLifts = new();
+    private readonly List<LiftRider> _riders = new();
+    private readonly List<(int Line, int Carrier, int Place)> _seated = new();
+    private bool _shifted;
     private readonly List<LiftStationPlan> _gone = new();
     private readonly HashSet<LiftStationPlan> _want = new();
     private readonly Dictionary<ulong, Actor> _actors = new();
@@ -77,7 +114,7 @@ public partial class LiftPeople : Node3D
     {
         float last = 0;
         if (plan.Queue is not { } q || !_stations.TryGetValue(plan, out var s)) return last;
-        s.Crowd.Queue(new LiftHours(RopewayService.CourseOf(plan.Line), RopewayService.Sim, WorldClock.CurrentHour, WorldClock.DayFactor / 3600), _people);
+        s.Of.Crowd.Queue(RopewayService.HoursOf(plan.Line), _people);
         foreach (var p in _people)
             if (p.Act == LiftAct.Wait) last = MathF.Max(last, (q.Head.Right - p.Spot.Right) * q.Head.FaceRight + (q.Head.Up - p.Spot.Up) * q.Head.FaceUp);
         return last;
@@ -105,6 +142,7 @@ public partial class LiftPeople : Node3D
         if (_ground.Origin is not { } origin || GetViewport()?.GetCamera3D() is not { } camera) return;
         long from = System.Diagnostics.Stopwatch.GetTimestamp();
         if (LiftPeopleLooks.Restyled()) Forget();
+        Position = Vector3.Zero;   // everybody is placed in world space
         var eye = camera.GlobalPosition;
         _sincePoll += delta;
         if (_sincePoll >= 1)
@@ -112,46 +150,103 @@ public partial class LiftPeople : Node3D
             _sincePoll = 0;
             Poll(origin, eye);
         }
-        if (_stations.Count == 0 && _actors.Count == 0) return;
-        Place(camera, eye, (float)delta);
+        if (_lifts.Count == 0 && _actors.Count == 0) return;
+        Place(origin, camera, eye, (float)delta);
         Draw();
         StepMs = System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+    }
+
+    /// <summary>Marks the carriers on which somebody of the crowd is drawn: their bars come down.</summary>
+    public void Mark(RopewayLine line, bool[] taken)
+    {
+        if (!_lifts.TryGetValue(line.Id, out var l)) return;
+        for (int i = Math.Min(taken.Length, l.Rider.Length) - 1; i >= 0; i--) taken[i] |= !float.IsNaN(l.Rider[i]);
+    }
+
+    /// <summary>The height at which somebody of the crowd is drawn on each carrier of a drag lift, where no player is.</summary>
+    public void Mark(RopewayLine line, float[] rider)
+    {
+        if (!_lifts.TryGetValue(line.Id, out var l)) return;
+        for (int i = Math.Min(rider.Length, l.Rider.Length) - 1; i >= 0; i--)
+            if (float.IsNaN(rider[i])) rider[i] = l.Rider[i];
+    }
+
+    public void OnOriginShifted(OriginShift shift)
+    {
+        // rare: everything is placed again in the new world space, now
+        _sincePoll = 1;
+        _shifted = true;
     }
 
     private void Poll(WorldOrigin origin, Vector3 eye)
     {
         var (e, n) = origin.ToLv95(eye);
         _want.Clear();
+        _wantLifts.Clear();
         if (Most().People > 0)
             foreach (var line in _service.Near(e, n))
+            {
+                var (near, far) = Nearest(line, e, n);
+                if (far > RideM + 20) continue;
+                _wantLifts.Add(line.Id);
+                if (!_lifts.TryGetValue(line.Id, out var l) || l.Line != line)
+                    _lifts[line.Id] = l = new Lift { Line = line, Crowd = RopewayService.CrowdOf(line), Snow = l?.Snow };
+                l.Crowd = RopewayService.CrowdOf(line);
+                if (l.Rider.Length != RopewayMotion.Count(line)) Array.Fill(l.Rider = new float[RopewayMotion.Count(line)], float.NaN);
                 foreach (bool top in (ReadOnlySpan<bool>)[false, true])
                 {
                     if (RopewayService.ToStation(line, top, e, n) > SeenM + 20) continue;
                     var plan = LiftStationPlan.Of(line, top);
                     _want.Add(plan);
-                    if (!_stations.TryGetValue(plan, out var s)) _stations[plan] = s = new Station { Plan = plan, Crowd = new LiftPeopleCrowd(line, top) };
+                    if (!_stations.TryGetValue(plan, out var s)) _stations[plan] = s = new Station { Plan = plan, Of = l };
+                    s.Of = l;
                     s.Frame = plan.Frame(origin, _ground);
-                    s.Snow ??= SnowAt(s);
+                    s.Terrain = s.Frame.Terrain(_ground);
+                    l.Snow ??= SnowAt(line, s.Frame.Origin);
                     Level(s);
                 }
+                if (l.Snow == null)
+                {
+                    var (le, ln, alt, _, _) = line.At(near);
+                    l.Snow = SnowAt(line, origin.ToWorld(le, ln, alt));
+                }
+            }
         _gone.Clear();
         foreach (var (plan, _) in _stations)
             if (!_want.Contains(plan)) _gone.Add(plan);
         foreach (var plan in _gone) _stations.Remove(plan);
+        _goneLifts.Clear();
+        foreach (var (id, _) in _lifts)
+            if (!_wantLifts.Contains(id)) _goneLifts.Add(id);
+        foreach (int id in _goneLifts) _lifts.Remove(id);
     }
 
-    /// <summary>Whether a snowed slope comes to the station; null while its slopes load.</summary>
-    private static bool? SnowAt(Station s)
+    /// <summary>The place on a line nearest to an LV95 point, to within some metres, and how far it is.</summary>
+    private static (float S, double Far) Nearest(RopewayLine line, double e, double n)
+    {
+        const float step = 25f;
+        (float S, double Far) best = (0, double.MaxValue);
+        for (float s = 0; s < line.Length + step; s += step)
+        {
+            var (le, ln, _, _, _) = line.At(Math.Min(s, line.Length));
+            double far = GlobalPos.HorizontalDistance(le, ln, e, n);
+            if (far < best.Far) best = (Math.Min(s, line.Length), far);
+        }
+        return best;
+    }
+
+    /// <summary>Whether a snowed slope comes to a place of the lift; null while the slopes there load.</summary>
+    private static bool? SnowAt(RopewayLine line, Vector3 at)
     {
         if (SnowService.Instance is not { } snow) return false;
-        if (s.Plan.Line.Kind is RopewayKind.TBar or RopewayKind.RopeTow) return true;
+        if (LiftBoarding.IsDrag(line)) return true;
         bool known = snow.Index != null;
         for (int i = 0; i < 24; i++)
         {
             var (sin, cos) = MathF.SinCos(i * MathF.Tau / 8);
-            var at = s.Frame * (new Vector3(cos, 0, sin) * (15 + i / 8 * 20));
-            if (snow.TryAt(at, out _, out _, out _)) return true;
-            known = known && snow.Index!.Known(at);
+            var spot = at + new Vector3(cos, 0, sin) * (15 + i / 8 * 20);
+            if (snow.TryAt(spot, out _, out _, out _)) return true;
+            known = known && snow.Index!.Known(spot);
         }
         return known ? false : null;
     }
@@ -161,7 +256,7 @@ public partial class LiftPeople : Node3D
     /// </summary>
     private void Level(Station s)
     {
-        var ground = s.Frame.Terrain(_ground);
+        var ground = s.Terrain;
         int rows = Rows(s);
         float sum = 0;
         if (s.Plan.Queue is { } q)
@@ -169,7 +264,7 @@ public partial class LiftPeople : Node3D
         else sum = ground(s.Plan.Booth.Door.Right, s.Plan.Booth.Door.Up);
         if (Mathf.Abs(sum - s.Ground) < 0.01f) return;
         s.Ground = sum;
-        var walks = s.Plan.Walks(ground);
+        var walks = s.Walks = s.Plan.Walks(ground);
         s.Heights = new float[rows * 3];
         if (s.Plan.Queue is { } queue)
             for (int i = 0; i < s.Heights.Length; i++)
@@ -204,34 +299,45 @@ public partial class LiftPeople : Node3D
         return Mathf.Lerp(Row(i), Row(i + 1), x);
     }
 
-    private void Place(Camera3D camera, Vector3 eye, float delta)
+    private void Place(WorldOrigin origin, Camera3D camera, Vector3 eye, float delta)
     {
         foreach (var (_, a) in _actors) a.Here = false;
-        double sim = RopewayService.Sim, hour = WorldClock.CurrentHour, perSecond = WorldClock.DayFactor / 3600;
+        double sim = RopewayService.Sim;
         foreach (var (_, s) in _stations)
         {
             var line = s.Plan.Line;
-            if (s.Snow is not { } skis) continue;
+            if (s.Of.Snow is not { } skis) continue;
             if (s.Post is { } post && RopewayService.WhyClosed(line) != LiftWhy.Hours)
                 Set(StaffId(s.Plan), s, post, s.PostY, 0, 0, false, true, camera, eye);
-            if (s.Heights.Length == 0 || !skis && line.Kind is RopewayKind.TBar or RopewayKind.RopeTow) continue;
-            var course = RopewayService.CourseOf(line);
-            s.Crowd.Queue(new LiftHours(course, sim, hour, perSecond), _people);
+            // a cabin's queue waits for the day somebody of it gets in (R8, its second half)
+            if (line.Cabin) continue;
+            var hours = RopewayService.HoursOf(line);
             // in step with the lift: a stopped one's people stand
-            float rate = course.RateAt(sim);
+            float rate = hours.Course.RateAt(sim);
+            if (s.Plan.Top)
+            {
+                s.Of.Crowd.Leaving(hours, skis, _people);
+                rate = 1;
+            }
+            else if (s.Heights.Length == 0) continue;
+            else s.Of.Crowd.Queue(hours, _people);
             foreach (var p in _people)
-                Set(p.Id, s, p.Spot, HeightAt(s, p.Spot), p.Gone, p.Act == LiftAct.Walk ? p.Speed * rate : 0, skis, false, camera, eye);
+                Set(p.Id, s, p.Spot, p.Act >= LiftAct.Load ? s.Plan.Height(s.Walks, p.Spot, s.Terrain) : HeightAt(s, p.Spot), p.Gone, p.Act == LiftAct.Wait ? 0 : p.Speed * rate, skis, false, camera, eye);
         }
+        _seated.Clear();
+        foreach (var p in FootPlayer.InTree)
+            if (IsInstanceValid(p) && p.LiftLine != 0) _seated.Add((p.LiftLine, p.LiftCarrier, p.LiftSeat));
+        foreach (var (_, l) in _lifts) Ride(l, origin, camera, eye);
         _left.Clear();
         foreach (var (id, a) in _actors)
         {
             if (!a.Here)
             {
                 // whose way ends in view goes on until nobody sees them go
-                if (!a.Drawn || Hidden(camera, eye, a.At)) { _left.Add(id); continue; }
+                if (!a.Drawn || _shifted || a.Seat != Seat.Foot || Hidden(camera, eye, a.At)) { _left.Add(id); continue; }
                 if (!a.Staff)
                 {
-                    a.Speed = LiftPeopleCrowd.Pace;
+                    a.Speed = Math.Max(a.Speed, LiftPeopleCrowd.Pace);
                     a.Gone += a.Speed * delta;
                     a.At += new Basis(Vector3.Up, a.Yaw) * Vector3.Forward * a.Speed * delta;
                     if (_ground.TryGetHeight(a.At, out float h)) a.At.Y = Mathf.Lerp(a.At.Y, h, 0.2f);
@@ -239,6 +345,7 @@ public partial class LiftPeople : Node3D
                 a.Far = a.At.DistanceTo(eye);
             }
         }
+        _shifted = false;
         foreach (ulong id in _left)
         {
             Drop(_actors[id]);
@@ -247,25 +354,99 @@ public partial class LiftPeople : Node3D
         Aside(delta);
     }
 
+    /// <summary>Whoever is on a lift's carriers near enough to be seen, where <c>FootPlayer.LiftPose</c> has a player in the same place.</summary>
+    private void Ride(Lift l, WorldOrigin origin, Camera3D camera, Vector3 eye)
+    {
+        Array.Fill(l.Rider, float.NaN);
+        var line = l.Line;
+        if (l.Snow is not { } skis || !LiftBoarding.Loads(line)) return;
+        var hours = RopewayService.HoursOf(line);
+        l.Crowd.Aboard(hours, _riders);
+        if (_riders.Count == 0) return;
+        double time = hours.Lift;
+        var at = LiftLoading.Of(line);
+        bool drag = LiftBoarding.IsDrag(line);
+        float rate = hours.Course.RateAt(hours.Sim);
+        int last = -1;
+        float s = 0, hold = 0, speed = 0, yaw = 0;
+        double e = 0, n = 0;
+        float de = 0, dn = 0;
+        Vector3 middle = default;
+        bool near = false;
+        foreach (var r in _riders)
+        {
+            if (r.Carrier != last)
+            {
+                last = r.Carrier;
+                s = Mathf.Min(RopewayMotion.Loop(line, r.Carrier, time) + LiftBoarding.Ahead(line) - LiftBoarding.Behind(line, at, r.Carrier, time), line.Length);
+                (e, n, _, de, dn) = line.At(s);
+                middle = origin.ToWorld(e, n, line.Rail(s));
+                near = middle.DistanceTo(eye) < RideM;
+                if (!near) continue;
+                yaw = Mathf.Atan2(-de, dn);
+                speed = RopewayMotion.Speed(line, r.Carrier, time) * rate;
+                hold = drag ? LiftBoarding.Lean(line, at, r.Carrier, time) : LiftBoarding.Bar(line, at, r.Carrier, time);
+            }
+            if (!near || Seated(line.Id, r.Carrier, r.Place)) continue;
+            float across = LiftBoarding.Across(line, r.Place);
+            var on = middle + new Vector3(dn, 0, de) * across;
+            float slope = 0;
+            if (drag)
+            {
+                on.Y = _ground.TryGetHeight(on, out float g) ? g : on.Y - 6f;
+                if (middle.DistanceTo(eye) < 60 && _ground.TryGetHeight(on + new Vector3(de, 0, -dn) * 0.6f, out float over) && _ground.TryGetHeight(on - new Vector3(de, 0, -dn) * 0.6f, out float under))
+                    slope = Mathf.Clamp((over - under) / 1.2f, -0.7f, 0.7f);
+                else slope = (line.Rail(Mathf.Min(s + 5, line.Length)) - line.Rail(Mathf.Max(s - 5, 0))) / 10;
+            }
+            else on.Y -= line.Hang + 0.5f;
+            var a = Put(r.Id, on, yaw, drag ? Seat.Drag : Seat.Chair, skis, null, true, camera, eye);
+            (a.Gone, a.Speed, a.Hold, a.Stem, a.Slope) = ((float)r.Since, speed, hold, -across, slope);
+            if (a.Drawn) l.Rider[r.Carrier] = on.Y;
+        }
+    }
+
+    /// <summary>Whether a player has that place after all (its peer and the server not of one mind about the hour): two are never drawn in one.</summary>
+    private bool Seated(int line, int carrier, int place)
+    {
+        foreach (var p in _seated)
+            if (p.Line == line && p.Carrier == carrier && p.Place == place) return true;
+        return false;
+    }
+
     private static ulong StaffId(LiftStationPlan plan) => (ulong)(uint)plan.Line.Id << 1 | (plan.Top ? 1UL : 0);
 
     private void Set(ulong id, Station s, in LiftSpot spot, float y, float gone, float speed, bool skis, bool staff, Camera3D camera, Vector3 eye)
     {
         var at = s.Frame.World(spot with { Y = y });
+        var a = Put(id, at.Origin, at.Basis.GetEuler().Y, Seat.Foot, skis,
+            staff ? LiftPeopleLooks.FirstStaff + (s.Of.Snow == true ? 0 : 2) + (int)(id >> 1 & 1) : null, staff || speed == 0 || gone > 1f, camera, eye);
+        (a.Gone, a.Speed) = (gone, speed);
+    }
+
+    /// <summary>Somebody is there now. <paramref name="staff"/>: an attendant's look; <paramref name="there"/>: not setting out just now, but there before the camera came.</summary>
+    private Actor Put(ulong id, Vector3 at, float yaw, Seat seat, bool skis, int? staff, bool there, Camera3D camera, Vector3 eye)
+    {
         bool fresh = !_actors.TryGetValue(id, out var a);
         if (fresh)
         {
-            int look = staff ? LiftPeopleLooks.FirstStaff + (s.Snow == true ? 0 : 2) + (int)(id >> 1 & 1)
-                : skis ? LiftPeopleCrowd.LookOf(id, LiftPeopleLooks.Skiers) : LiftPeopleLooks.FirstWalker + LiftPeopleCrowd.LookOf(id, LiftPeopleLooks.Walkers);
-            _actors[id] = a = new Actor { Look = look, Skis = skis, Staff = staff, Scale = LiftPeopleLooks.Person(look).Scale, Yaw = at.Basis.GetEuler().Y };
+            int look = staff ?? (skis ? LiftPeopleCrowd.LookOf(id, LiftPeopleLooks.Skiers) : LiftPeopleLooks.FirstWalker + LiftPeopleCrowd.LookOf(id, LiftPeopleLooks.Walkers));
+            _actors[id] = a = new Actor { Look = look, Skis = skis, Staff = staff != null, Scale = LiftPeopleLooks.Person(look).Scale, Yaw = yaw, Seat = seat };
         }
-        a!.Here = true;
-        a.At = at.Origin;
-        a.Far = at.Origin.DistanceTo(eye);
-        (a.Gone, a.Speed) = (gone, speed);
-        a.Yaw = Mathf.LerpAngle(a.Yaw, at.Basis.GetEuler().Y, 0.15f);
+        double sim = RopewayService.Sim;
+        if (a!.Seat != seat)
+        {
+            a.Seat = seat;
+            a.Gap = a.At - at;
+            a.GapAt = !_shifted && a.Gap.LengthSquared() < 9 ? sim : double.NegativeInfinity;
+        }
+        a.Here = true;
+        float left = LiftBoarding.Settling(sim - a.GapAt);
+        a.At = left < 0.001f ? at : at + a.Gap * left;
+        a.Far = a.At.DistanceTo(eye);
+        a.Yaw = seat == Seat.Foot || left > 0.001f ? Mathf.LerpAngle(a.Yaw, yaw, 0.15f) : yaw;
         // who sets out before the camera's eyes stays unseen until it looks away; who was there already as the camera came is there
-        if (!a.Drawn) a.Drawn = fresh && (staff || speed == 0 || gone > 1f) || Hidden(camera, eye, a.At);
+        if (!a.Drawn) a.Drawn = fresh && there || Hidden(camera, eye, a.At);
+        return a;
     }
 
     /// <summary>Whether somebody there may appear or go: far off, or out of the camera's sight.</summary>
@@ -278,6 +459,7 @@ public partial class LiftPeople : Node3D
         {
             if (a.Far > SeenM) continue;
             var to = Vector3.Zero;
+            if (a.Seat != Seat.Foot) { a.Aside = a.Aside.Lerp(to, ease); continue; }
             foreach (var p in FootPlayer.InTree)
             {
                 if (!IsInstanceValid(p) || !p.IsInsideTree()) continue;
@@ -297,7 +479,7 @@ public partial class LiftPeople : Node3D
         _look ??= HumanMeshBuilder.FigureMaterial();
         _near.Clear();
         foreach (var (_, a) in _actors)
-            if (a.Drawn && a.Far < SeenM) _near.Add(a);
+            if (a.Drawn && a.Far < (a.Seat == Seat.Foot ? SeenM : RideM)) _near.Add(a);
             else Drop(a);
         _near.Sort(ByDistance);
         foreach (var b in _stills) b?.Begin();
@@ -310,12 +492,27 @@ public partial class LiftPeople : Node3D
         {
             var a = _near[i];
             if (people >= most) { Drop(a); continue; }
-            var at = new Transform3D(new Basis(Vector3.Up, a.Yaw).Scaled(Vector3.One * a.Scale), a.At + a.Aside);
+            var turn = new Basis(Vector3.Up, a.Yaw);
+            var at = new Transform3D(turn.Scaled(Vector3.One * a.Scale), a.At + a.Aside);
+            // a chair's rider is posed round the hip
+            if (a.Seat == Seat.Chair) at.Origin += turn * LiftBoardingMeshes.HipInBody;
+            int fist = a.Seat switch
+            {
+                Seat.Chair => a.Hold > 0.98f ? LiftPeopleLooks.OnBar : LiftPeopleLooks.Open,
+                Seat.Drag when a.Hold > 0.98f => a.Stem > 0 ? LiftPeopleLooks.OnStemRight : LiftPeopleLooks.OnStemLeft,
+                Seat.Drag => LiftPeopleLooks.Open, _ => LiftPeopleLooks.Own,
+            };
             bool moves = a.Speed > 0.05f;
             float phase = a.Gone / (a.Skis ? HumanMeshBuilder.SkierStride : CrowdLooks.StrideM);
             bool bones = i < figures && a.Far < (a.Figure == null ? FigureM : FigureDropM);
             if (!bones) Drop(a);
-            else if (a.Figure == null && LiftPeopleLooks.Skin(a.Look) is { } skin) Take(a, skin);
+            else if ((a.Figure == null || a.Fist != fist) && LiftPeopleLooks.Skin(a.Look, fist: fist) is { } skin)
+            {
+                // (closing the hand is another skin, there a moment later)
+                if (a.Figure is { } same) same.Show(skin);
+                else Take(a, skin);
+                a.Fist = fist;
+            }
             SkierGear gear;
             if (a.Figure is { } f)
             {
@@ -324,10 +521,19 @@ public partial class LiftPeople : Node3D
             }
             else
             {
-                int pose = LiftPeopleLooks.PoseAt(moves, phase);
+                int pose = a.Seat switch
+                {
+                    Seat.Chair => a.Hold > 0.5f ? LiftPeopleLooks.SitBar : LiftPeopleLooks.Sit, Seat.Drag => LiftPeopleLooks.DragPose(a.Stem), _ => LiftPeopleLooks.PoseAt(moves, phase),
+                };
                 if (Batch(a.Look, pose, ref mayMake) is not { } batch) continue;
                 batch.Add(at);
                 gear = LiftPeopleLooks.GearOf(pose);
+                if (a.Seat == Seat.Drag)
+                {
+                    // the skis on the slope
+                    var tilt = new Basis(Vector3.Right, Mathf.Atan(a.Slope));
+                    gear = gear with { SkiL = gear.SkiL with { Basis = tilt }, SkiR = gear.SkiR with { Basis = tilt } };
+                }
             }
             people++;
             if (!a.Skis) continue;
@@ -347,6 +553,9 @@ public partial class LiftPeople : Node3D
 
     private SkierGear Pose(SkinnedFigure f, Actor a, bool moves, float phase)
     {
+        // the hands go to the bar as it comes down (FootPlayer.DrawLiftSeat)
+        if (a.Seat == Seat.Chair) return LiftPeopleLooks.PoseSeated(f, a.Skis, Mathf.Clamp((a.Hold - 0.55f) / 0.45f, 0f, 1f));
+        if (a.Seat == Seat.Drag) return HumanMeshBuilder.PoseDragSkier(f, a.Stem, a.Hold, a.Slope);
         if (a.Skis) return HumanMeshBuilder.PoseSkier(f, moves ? Mathf.Clamp(a.Speed / 0.6f, 0, 1) : 0, phase);
         double t = RopewayService.Sim;
         if (a.Staff)
