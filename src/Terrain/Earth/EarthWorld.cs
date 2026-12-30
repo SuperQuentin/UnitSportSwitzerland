@@ -586,7 +586,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         var pits = prepared.Stand.Pits.Count > 0 ? prepared.Stand.PitsInAnchor() : null;
         Godot.Collections.Dictionary? lods = null;
         Godot.Collections.Array? caster = null;
-        var arrays = BuildMeshes ? Mesh(drawn, side, content, prepared.Stand.Cover, pits, out lods, out caster) : null;
+        var arrays = BuildMeshes ? Mesh(drawn, side, content, prepared.Holes, prepared.Stand.Cover, pits, out lods, out caster) : null;
         return new Near
         {
             Key = key,
@@ -952,7 +952,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// Triangles split as the collision's: along (i, j)–(i+1, j+1), front faces up. The building sites' pits are cut
     /// out and lined (<see cref="Construction.PitTerrain.CutMesh"/>, #1653), as the collision's patches are.
     /// </summary>
-    private static Godot.Collections.Array? Mesh(float[] v, int n, CubeLeafContent content, byte[]? ground, List<Construction.PitCut>? pits,
+    private static Godot.Collections.Array? Mesh(float[] v, int n, CubeLeafContent content, IReadOnlySet<int>? holes, byte[]? ground, List<Construction.PitCut>? pits,
         out Godot.Collections.Dictionary? lods, out Godot.Collections.Array? caster)
     {
         lods = null;
@@ -998,7 +998,6 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
                 }
             }
 
-        var holes = content.Holes is { Length: > 0 } h ? h.ToHashSet() : null;
         int bits = content.Bits;
         var indices = new List<int>((n - 1) * (n - 1) * 6);
         for (int j = 0; j + 1 < n; j++)

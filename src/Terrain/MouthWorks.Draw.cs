@@ -39,6 +39,14 @@ public sealed partial class MouthWorks
         });
         if (grid != null)
             foreach (var (p, top) in Faces) TerrainMeshBuilder.AppendPortalFace(p, grid, top, vertices, colors, indices);
+        foreach (var f in Floors)
+            for (int i = 0; i + 1 < f.Length; i++)
+            {
+                int i0 = vertices.Count;
+                vertices.AddRange([f[i].Left, f[i].Right, f[i + 1].Right, f[i + 1].Left]);
+                for (int k = 0; k < 4; k++) colors.Add(wall);
+                indices.AddRange([i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3]);
+            }
         while (uvs.Count < vertices.Count) uvs.Add(Vector2.Zero);
         while (uv2s.Count < vertices.Count) uv2s.Add(Vector2.Zero);
     }
@@ -50,6 +58,9 @@ public sealed partial class MouthWorks
         var faces = new List<Vector3>();
         foreach (var r in Rails) RailingBuilder.AppendRailCollision(r, faces);
         Solid((a, b, c, d, _) => faces.AddRange([a, b, c, a, c, d]));
+        foreach (var f in Floors)
+            for (int i = 0; i + 1 < f.Length; i++)
+                faces.AddRange([f[i].Left, f[i].Right, f[i + 1].Right, f[i].Left, f[i + 1].Right, f[i + 1].Left]);
         if (grid == null) return faces;
         var v = new List<Vector3>();
         var ix = new List<int>();

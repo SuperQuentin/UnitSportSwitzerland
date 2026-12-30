@@ -120,4 +120,48 @@ public class MouthWorksTests
         way[3] = true;
         Assert.DoesNotContain(MouthWorks.Runs(need, way), r => r.From <= 3 && r.To >= 3);
     }
+
+    /// <summary>A lattice of 1.2 m squares turned against the road, raised over the bore from the mouth's end on, its holes by the build's rule (#3515).</summary>
+    private static (float[] V, int N, HashSet<int> Holes) Lattice(float turnDeg)
+    {
+        const int N = 33;
+        const float S = 1.2f;
+        float c = MathF.Cos(turnDeg * MathF.PI / 180), s = MathF.Sin(turnDeg * MathF.PI / 180);
+        (float X, float Z) At(float i, float j) => (500 + ((i - 16.3f) * c - (j - 16.3f) * s) * S, 502.5f + ((i - 16.3f) * s + (j - 16.3f) * c) * S);
+        var v = new float[N * N * 3];
+        var holes = new HashSet<int>();
+        for (int j = 0; j < N; j++)
+            for (int i = 0; i < N; i++)
+            {
+                var (x, z) = At(i, j);
+                (v[(j * N + i) * 3], v[(j * N + i) * 3 + 2]) = (x, z);
+                v[(j * N + i) * 3 + 1] = z <= 502.5f && Math.Abs(x - 500) <= 2.5f ? Floor + 2.8f : z > 502.5f && Math.Abs(x - 500) < 3 ? Floor : Street;
+                if (i + 1 >= N || j + 1 >= N) continue;
+                var (mx, mz) = At(i + 0.5f, j + 0.5f);
+                if (RoadTunnels.InMouth(502.5 - mz, mx - 500, 1.5, S)) holes.Add(i + (j << 5));
+            }
+        return (v, N, holes);
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(20f)]
+    [InlineData(45f)]
+    [InlineData(70f)]
+    public void No_ground_stands_in_the_opening(float turn)
+    {
+        var tile = Tile();
+        var (v, n, holes) = Lattice(turn);
+        var works = Plan(tile);
+        works.Open(tile, v, n, 0, holes);
+        Assert.Empty(MouthWorks.InOpening(tile, Portal, v, n, 0, [.. holes, .. works.Opened], steps: 24));
+        Assert.True(works.Opened.Count < 12, $"{works.Opened.Count} squares");
+        Assert.DoesNotContain(works.Opened, holes.Contains);
+        if (turn != 45f) return;
+        Assert.NotEmpty(works.Opened);
+        // a floor at the road's level before the mouth, as wide as the squares that went
+        var floor = Assert.Single(works.Floors);
+        Assert.True(floor[0].Left.Z > 502.6f);
+        Assert.All(floor, f => Assert.InRange(f.Left.Y, Floor - 0.05f, Floor));
+    }
 }

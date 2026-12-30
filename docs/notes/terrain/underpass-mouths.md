@@ -19,3 +19,6 @@ client build the same, nothing is stored or sent. Drawn with the leaf's roads (`
 - **Known**: a mouth whose approach lies on the neighbour leaf gets no face; an edge on one leaf over a trench on another is not seen.
 - **Driven into**: `--collidecheck --world flat --targets Street/Underpass` runs a car and a walker at the railing (`MouthWorks.Example`, in the model viewer
   too). What is still cut into roads is #3508's list.
+- **Ground in the opening** (#3515, `MouthWorks.Openings.cs`): the build leaves out the squares centred up to half a side before a mouth; one lying askew
+  reached a raised corner past it and stood on the carriageway as a spike. `Open` finds what stands over the road and under the bore's profile as the leaf is
+  prepared; `LeafCollision.Holes` holds those squares with the leaf's own, for the collision and the drawn mesh, and a floor at the road's level replaces them.

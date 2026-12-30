@@ -1,0 +1,130 @@
+using Godot;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Terrain;
+
+// the ground in a mouth's opening (#3515): a lattice square raised to the crown at one corner stood on the carriageway as a spike
+public sealed partial class MouthWorks
+{
+    /// <summary>The opening looked at, from the face's plane (<see cref="FaceOut"/> before the line's end) to this far in, m.</summary>
+    private const float OpenIn = 3f, FaceOut = 1f;
+
+    /// <summary>Ground this far over the road counts as standing in the opening, m: the road's own unevenness does not.</summary>
+    public const float Stands = 0.25f;
+
+    /// <summary>The lattice squares taken out of the leaf's ground besides its own holes (<see cref="LeafHoles.Quad"/>).</summary>
+    public HashSet<int> Opened { get; } = new();
+
+    /// <summary>The floors laid where <see cref="Opened"/> squares lay before a mouth: left and right edges from the outside in, at the road's level.</summary>
+    public List<(Vector3 Left, Vector3 Right)[]> Floors { get; } = new();
+
+    /// <summary>
+    /// Finds the squares whose ground stands in a mouth's opening: over the road and under the bore's own profile, between the face and
+    /// <see cref="OpenIn"/>. The build leaves out the squares centred up to half a side before the mouth, and one lying askew reaches a corner
+    /// 0.85 m from its centre: past the mouth, where the ground is raised over the bore.
+    /// </summary>
+    /// <param name="v">The lattice as walked on, x y z a vertex.</param>
+    /// <param name="offset">What takes the lattice's frame to the roads' (the stand-in's), x and z.</param>
+    /// <param name="steps">How finely a triangle is looked at.</param>
+    public static HashSet<int> InOpening(RoadTile tile, RoadMeshBuilder.TunnelPortal p, float[] v, int n, float offset, HashSet<int>? holes, int steps = 8)
+    {
+        var found = new HashSet<int>();
+        int bits = System.Numerics.BitOperations.Log2((uint)(n - 1));
+        var level = Level(tile, p);
+        var (inward, side) = Axes(p);
+        float near = p.HalfWidth + OpenIn + 3f, nx = p.Inward.X - offset, nz = p.Inward.Z - offset;
+        Vector3 At(int k) => new(v[k * 3] + offset, v[k * 3 + 1], v[k * 3 + 2] + offset);
+        bool Stand(Vector3 a, Vector3 b, Vector3 c)
+        {
+            for (int i = 0; i <= steps; i++)
+                for (int j = 0; i + j <= steps; j++)
+                {
+                    var q = a + (b - a) * (i / (float)steps) + (c - a) * (j / (float)steps);
+                    var d = Flat(q - p.Inward);
+                    float along = d.Dot(inward), across = Math.Abs(d.Dot(side));
+                    if (along < -FaceOut || along > OpenIn || across >= p.HalfWidth) continue;
+                    float over = q.Y - level(q.X, q.Z);
+                    if (over > Stands && over < p.Height * Crown(across / p.HalfWidth)) return true;
+                }
+            return false;
+        }
+        for (int j = 0; j + 1 < n; j++)
+            for (int i = 0; i + 1 < n; i++)
+            {
+                int a = j * n + i;
+                if (Math.Abs(v[a * 3] - nx) > near || Math.Abs(v[a * 3 + 2] - nz) > near) continue;
+                int quad = LeafHoles.Quad(i, j, bits), b = a + 1, c = a + n, d = c + 1;
+                if (holes?.Contains(quad) == true) continue;
+                if (float.IsNaN(v[a * 3 + 1] + v[b * 3 + 1] + v[c * 3 + 1] + v[d * 3 + 1])) continue;
+                if (Stand(At(a), At(d), At(b)) || Stand(At(a), At(c), At(d))) found.Add(quad);
+            }
+        return found;
+    }
+
+    /// <summary>Takes the squares standing in the openings out (<see cref="Opened"/>) and lays a floor where they reached out before the bore's.</summary>
+    public void Open(RoadTile tile, float[] v, int n, float offset, HashSet<int>? holes)
+    {
+        int bits = System.Numerics.BitOperations.Log2((uint)(n - 1));
+        foreach (var (p, _) in Faces)
+        {
+            var cells = InOpening(tile, p, v, n, offset, holes);
+            if (cells.Count == 0) continue;
+            Opened.UnionWith(cells);
+            var (inward, side) = Axes(p);
+            float from = 0, left = 0, right = 0;
+            foreach (int q in cells)
+            {
+                int a = (q >> bits) * n + (q & ((1 << bits) - 1));
+                foreach (int k in new[] { a, a + 1, a + n, a + n + 1 })
+                {
+                    var d = new Vector2(v[k * 3] + offset - p.Inward.X, v[k * 3 + 2] + offset - p.Inward.Z);
+                    from = Math.Min(from, d.Dot(inward));
+                    if (d.Dot(inward) > 0) continue;
+                    (left, right) = (Math.Min(left, d.Dot(side)), Math.Max(right, d.Dot(side)));
+                }
+            }
+            if (from > -0.05f) continue;
+            var level = Level(tile, p);
+            Vector3 On(float along, float across)
+            {
+                var q = Flat(p.Inward) + inward * along + side * across;
+                return new Vector3(q.X, level(q.X, q.Y) - 0.02f, q.Y);
+            }
+            Floors.Add([(On(from, left), On(from, right)), (On(from / 2, left), On(from / 2, right)), (On(0, left), On(0, right))]);
+        }
+    }
+
+    /// <summary>The bore's profile (<c>RoadMeshBuilder.BoreProfile</c>), as a share of its height at a share of its half width.</summary>
+    private static float Crown(float share) => share switch
+    {
+        < 0.55f => 1f - 0.1f * share / 0.55f,
+        < 0.92f => 0.9f - 0.28f * (share - 0.55f) / 0.37f,
+        _ => 0.62f - 0.27f * (share - 0.92f) / 0.08f,
+    };
+
+    /// <summary>A mouth's way in and its right hand, in plan.</summary>
+    private static (Vector2 Inward, Vector2 Side) Axes(RoadMeshBuilder.TunnelPortal p)
+    {
+        var inward = Flat(p.Inward - p.Mouth).Normalized();
+        return (inward, new Vector2(-inward.Y, inward.X));
+    }
+
+    /// <summary>The road's height through a mouth: the nearest of the lines that end there, the bore's own and its approach.</summary>
+    public static Func<float, float, float> Level(RoadTile tile, RoadMeshBuilder.TunnelPortal p)
+    {
+        var lines = new List<RoadSegment>();
+        foreach (var s in tile.Segments)
+        {
+            if (s.Class > RoadClass.Railway || s.PointCount < 2) continue;
+            foreach (int i in new[] { 0, s.PointCount - 1 })
+                if (new Vector3(s.Points[i * 3], s.Points[i * 3 + 1], s.Points[i * 3 + 2]).DistanceTo(p.Inward) < 1.5f) { lines.Add(s); break; }
+        }
+        return (x, z) =>
+        {
+            double best = double.MaxValue, y = p.Inward.Y;
+            foreach (var s in lines)
+                if (RoadTunnels.Nearest(s.Points, s.PointCount, x, z, out double d, out double h) && d < best) (best, y) = (d, h);
+            return (float)y;
+        };
+    }
+}
