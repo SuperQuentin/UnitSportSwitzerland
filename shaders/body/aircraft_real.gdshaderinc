@@ -210,6 +210,12 @@ void fragment() {
         SPECULAR = 0.5 * (1.0 - dark);
         CLEARCOAT = (1.0 - bare) * (1.0 - clamp(glass, 0.0, 1.0)) * (1.0 - grooves) * (1.0 - dark);
         CLEARCOAT_ROUGHNESS = LACQUER_COAT_ROUGHNESS + 0.03;
+        // a fin is one nearly flat face: under the coat the sun's gleam lay over all of it, and a red one was pink
+        if (v_kind == 1 && UV2.y == 0.0) {
+            CLEARCOAT *= 0.15;
+            ROUGHNESS = mix(0.55, ROUGHNESS, bare);
+            SPECULAR *= mix(0.45, 1.0, bare);
+        }
         EMISSION = vec3(1.0, 0.74, 0.44) * glow * smoothstep(0.35, 0.9, world_night) * 0.75 * cabin_light;
     } else if (v_kind == 4) {
         ROUGHNESS = 0.17;
