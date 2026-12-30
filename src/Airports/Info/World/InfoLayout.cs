@@ -161,15 +161,16 @@ public static class InfoLayout
     /// A hanging sign with its arrows, words and minutes, its rods up to the ceiling. The two sides of one panel
     /// (<paramref name="behind"/>) are as large as the larger.
     /// </summary>
-    public static void Sign(InfoMesh m, WaySign s, WaySign? behind, Vector2 moved, float floor, StreetLanguage[] lang, Look look)
+    public static void Sign(InfoMesh m, WaySign s, WaySign? behind, Vector3 moved, float floor, StreetLanguage[] lang, Look look)
     {
         int rows = s.Rows.Count;
         var words = s.Rows.Select(r => Words(r, lang)).ToArray();
         const float h = WayPlan.RowHeight, arrow = h + 0.04f;
         var (less, k, _, _) = Size(s, lang);
         var (_, at0, _, w, y0, y1, _) = PanelOf(s, behind, floor, lang);
-        at0 += moved;
         float tall = y1 - y0;
+        at0 += new Vector2(moved.X, moved.Z);
+        y0 += moved.Y;
         var right = new Vector3(s.Faces.Y, 0, -s.Faces.X);
         var outward = new Vector3(s.Faces.X, 0, s.Faces.Y);
         var f = new InfoMesh.Face(new Vector3(at0.X, y0, at0.Y) - right * (w / 2) + outward * Thick, right, Vector3.Up);
@@ -246,7 +247,7 @@ public static class InfoLayout
     {
         float up = Math.Min(ceiling - f.Origin.Y - 0.02f, top + 6);
         if (up < top + 0.05f) return;
-        foreach (float x in new[] { w * 0.15f, w * 0.85f })
+        foreach (float x in new[] { w * (0.5f - InfoPanel.Rods), w * (0.5f + InfoPanel.Rods) })
             m.Box(new InfoMesh.Face(f.At(x - 0.015f, top, -Thick * 0.3f), f.Right, f.Up), 0.03f, up - top, 0.03f, Rod);
     }
 

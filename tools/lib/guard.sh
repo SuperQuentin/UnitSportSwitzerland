@@ -41,7 +41,7 @@
 #                                      GUARD_MIN_FREE_MB, or if cmd's own memory passes GUARD_MAX_MB
 #                                      (137). Otherwise returns cmd's exit code. Holding a slot, its first
 #                                      run of the hold waits up to GUARD_NEED_WAIT (600) s for GUARD_NEED_MB
-#                                      (4000) free before it starts, the slot kept; else 75, nothing started
+#                                      (5500) free before it starts, the slot kept; else 75, nothing started
 #   guard_test_userdata <dir>          the Godots started after it get a fresh, quiet user:// in <dir> (#1378):
 #                                      APPDATA / XDG_DATA_HOME exported; on macOS prefix the Godot run with
 #                                      ${GUARD_GODOT_ENV[@]+"${GUARD_GODOT_ENV[@]}"} (HOME, never exported)
@@ -1143,23 +1143,28 @@ _guard_auto_lock_take() {
 # The game's build goes first (#3420): its one slot stood idle more than half of its time, 22 builds behind it, since who had
 # waited for RAM longer took what the build before it had just given back. It counts for whoever asked in the last
 # GUARD_GROW_S (then for them as before, so they are held up 5 min at most), and counts itself only those let in.
+# A small build is held up BUILD_SMALL_HOLD_S (60) by a game's build that waits: there nearly always is one, and it runs 82 s itself (#3500)
+# What one let in has not taken yet counts less by the second, none of it after 300 s: gone in GUARD_GROW_FADE_S (150), though a quarter of
+# what it said until then (0: whole; #3506). Counted whole, 4.1 GB stood reserved and unused (median of an hour on Dec 30 2026, 38 long runs and
+# builds), and something waited for memory with over 6.2 GB free two thirds of the time. A job takes most of its RAM in 90 s; a long run
+# then still takes 7 % of what it said in the median, 42 % at the 90th percentile.
+GUARD_GROW_FADE_S=${GUARD_GROW_FADE_S:-150}
 GUARD_GROW_S=${GUARD_GROW_S:-300}
 _guard_promise() { # <slot dir> <pid started> <asked> <MB> <let in: a time, or 0>
   printf '%s %s %s %s\n' "$2" "$3" "$4" "$5" > "$1.need" 2>/dev/null
 }
-_guard_growth_into() { # <my slot dir> <when I asked> [a lock base to leave out], the MB into GUARD_GROWTH
-  local b=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock} t=${TESTS_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-tests.lock} f dir pid started asked mb in cur p n=0 chain= server
+_guard_growth_into() { # <my slot dir> <when I asked> [how long a game's build that waits holds me up], the MB into GUARD_GROWTH
+  local b=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock} t=${TESTS_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-tests.lock} f dir pid started asked mb in cur p n=0 chain= server left
   GUARD_GROWTH=0
   [ "$GUARD_GROW_S" -gt 0 ] 2>/dev/null || return 0
   for f in "$_guard_heavy_base".need "$_guard_heavy_base".*.need "$b".need "${b%.lock}-small.lock".need "${b%.lock}-small.lock".*.need "$t".need "${t%.lock}-short.lock".need "${t%.lock}-now.lock".need; do
     dir=${f%.need}
     [ -s "$f" ] && [ "$dir" != "$1" ] || continue
-    [ -n "${3:-}" ] && [[ $dir == "$3" || $dir == "$3".* ]] && continue
     read -r pid started asked mb in < "$f" 2>/dev/null
     [ -n "${in:-}" ] || continue
     _guard_now_into
     # (its claim lasts as long as it waits: one waited 625 s, and after 300 the others took what came free)
-    if [ "$dir" = "$b" ] && [ "$in" = 0 ] && [ $(( _guard_now - $2 )) -lt "$GUARD_GROW_S" ]; then :
+    if [ "$dir" = "$b" ] && [ "$in" = 0 ]; then [ $(( _guard_now - $2 )) -lt "${3:-$GUARD_GROW_S}" ] || continue
     elif [ $(( _guard_now - (in > asked ? in : asked) )) -ge "$GUARD_GROW_S" ]; then continue
     elif [ "$1" = "$b" ]; then [ "$in" -gt 0 ] || continue
     elif [ "$dir" = "$b" ] && [ $(( _guard_now - $2 )) -lt "$GUARD_GROW_S" ]; then :
@@ -1173,7 +1178,9 @@ _guard_growth_into() { # <my slot dir> <when I asked> [a lock base to leave out]
     fi
     [[ $chain == *" $pid "* ]] && continue
     # (the game's compiler is a server beside its build: 200 MB of its 5000 counted as used, the rest twice, #3433)
-    [ "$in" -gt 0 ] && { server=; [ "$dir" = "$b" ] && server=compiler; cur=$(_guard_hold_mb "$pid" $server); mb=$(( mb - ${cur:-0} )); }
+    [ "$in" -gt 0 ] && { server=; [ "$dir" = "$b" ] && server=compiler; cur=$(_guard_hold_mb "$pid" $server); left=$mb
+      [ "$GUARD_GROW_FADE_S" -gt 0 ] && left=$(( mb * (GUARD_GROW_FADE_S - (_guard_now - in)) / GUARD_GROW_FADE_S ))
+      [ "$left" -lt $(( mb / 4 )) ] && left=$(( mb / 4 )); mb=$(( mb - ${cur:-0} )); [ "$mb" -gt "$left" ] && mb=$left; }
     [ "$mb" -gt 0 ] && GUARD_GROWTH=$(( GUARD_GROWTH + mb ))
   done
   return 0
@@ -1203,8 +1210,9 @@ _guard_need_wait() {
   _guard_unqueued
   return $rc
 }
+# (5500: of 17 runs that said nothing, 11 peaked at 4.3-5.9 GB, #3511)
 _guard_need_wait_for() {
-  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0 asked mb nap later=0 spent=0 was=
+  local log=$1 need=${GUARD_NEED_MB:-5500} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0 asked mb nap later=0 spent=0 was=
   _guard_in_small && { small=1; _guard_small_limits_into; need=$(( _guard_small_mb + GUARD_SMALL_FLOOR_MB )); }
   [ "$need" -gt 0 ] 2>/dev/null || return 0
   [ "$_guard_have_lock" = 1 ] || [ -n "${GUARD_LOCK_HELD:-}" ] || return 0
@@ -1313,7 +1321,7 @@ guard_run() {
   # (a picture run ends as early as a headless one: up to a quarter of its CPU is .NET compiling, 74 000 methods)
   if [ "$_guard_run_kind" = game ]; then local -x DOTNET_GCgen0size=${DOTNET_GCgen0size:-$GUARD_GEN0} DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}
   elif [ "$_guard_run_kind" = tests ]; then
-    local -x DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-$GUARD_TEST_CONSERVE}
+    local -x DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-$GUARD_TEST_CONSERVE} VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=${VSTEST_TESTHOST_SHUTDOWN_TIMEOUT:-30000}
     [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && local -x DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
     # behind everything else it takes about three times as long, which is no reason to stop it
     [ -n "${GUARD_TESTS_LOW:-}" ] && { timeout_s=$(( 3 * timeout_s )); set -- nice -n 10 "$@"; }
@@ -1482,14 +1490,17 @@ _guard_build_lane_into() {
   if [ -z "$GUARD_GAME" ]; then _guard_lane=small; else _guard_moves=$GUARD_GAME_DIR; fi
   return 0
 }
-# the free RAM a small build starts with, into need: the unit tests' build peaks at 2.2 GB (Dec 23 2026), so that much
-# for every small build in a slot, ours too (one just started has not grown yet), and 2.5 GB left for the others
-_guard_small_builds_need_into() {
-  local s n=0 keep=$GUARD_LOCK_DIR
-  for (( s = 0; s < GUARD_SLOTS; s++ )); do _guard_slot_dir_into "$s"; _guard_slot_held && n=$(( n + 1 )); done
-  GUARD_LOCK_DIR=$keep
-  [ "$n" -gt 0 ] || n=1
-  need=$(( n * ${BUILD_SMALL_MB:-2300} + ${BUILD_SMALL_FLOOR_MB:-2500} ))
+# what a small build takes, into _guard_small_build: 2300 MB for the unit tests' (1.7-2.4 GB in 13 builds on Dec 30 2026), 1300 for a tool or
+# the game's libraries (0.4-1.2 GB in 9, #3506)
+_guard_small_build_mb_into() { # <the build's command>
+  local at tool=${BUILD_TOOL_MB:-1300}
+  _guard_small_build=${BUILD_SMALL_MB:-2300}
+  [ "$tool" -lt "$_guard_small_build" ] || return 0
+  [ "$1" = _guard_build_libs ] && { _guard_small_build=$tool; return 0; }
+  _guard_build_project_into "$@" || return 0
+  at=$_guard_project; [[ $at == /* || $at == ?:* ]] || at=$PWD/$at
+  [[ $at == */tools/* ]] && _guard_small_build=$tool
+  return 0
 }
 # a build uses $BUILD_CORES (6) processors at most (#2787): the C# compiler took 10 of 16 while a test run got a quarter of one.
 # The game compiles as fast with 6 (121-139 s against 116-179 s) for 20 % less CPU, part of it by the tiered PGO left out
@@ -1716,7 +1727,10 @@ guard_tests() ( # [--now <why>] cmd...
     if [ -n "$low" ]; then nice -n 10 "$@"; else "$@"; fi
   )
 )
+# The test host gets 30 s to end by itself: `dotnet test` kills it 0.1 s after the last test, in the middle of deleting its test
+# regions (150 MB each, 2.4 GB in 3 h on Dec 29 2026)
 _guard_tests_cores() {
+  export VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=${VSTEST_TESTHOST_SHUTDOWN_TIMEOUT:-30000}
   export DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-$GUARD_TEST_CONSERVE}
   [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && export DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
   return 0
@@ -1840,16 +1854,19 @@ guard_build() (
   while :; do
   _guard_keep_queued=1; _guard_queued   # again, after it gave way
   rm -f "$mark"; need=$all
-  # small builds count each other already (_guard_small_builds_need_into)
+  # A small build: what it takes, and 2.5 GB stays for the others. What its neighbour still takes
+  # is in the promises, as for any job: with a whole build counted for each held slot, one already compiling counted twice, and
+  # two that waited both waited for 7.1 GB, 622 s once (#3493)
+  [ "$_guard_lane" = small ] && { _guard_small_build_mb_into "$@"; need=$(( _guard_small_build + ${BUILD_SMALL_FLOOR_MB:-2500} )); }
+  [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   if [ "$_guard_have_lock" = 1 ]; then
-    mb=${BUILD_GROW_MB:-5000} skip=; [ "$_guard_lane" = small ] && { mb=${BUILD_SMALL_MB:-2300}; skip=$_guard_lock_base; }
+    mb=${BUILD_GROW_MB:-5000} yield=; [ "$_guard_lane" = small ] && mb=$_guard_small_build yield=${BUILD_SMALL_HOLD_S:-60}
     _guard_lock_pid_into; hold="$_guard_pid $(_guard_field started)"
     _guard_now_into; asked=$_guard_now; _guard_promise "$GUARD_LOCK_DIR" "$hold" "$asked" "$mb" 0
   fi
   while [ "$_guard_have_lock" = 1 ]; do   # a build inside a build has the turn already
-    if [ "$_guard_lane" = small ]; then _guard_small_builds_need_into; [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap; fi
     _guard_free_into; GUARD_GROWTH=0 nap=$GUARD_POLL
-    [ "$GUARD_FREE" -ge "$need" ] && { _guard_growth_into "$GUARD_LOCK_DIR" "$asked" "$skip"; [ "$GUARD_GROWTH" -gt 0 ] && nap=$(( 2 * GUARD_POLL )); }
+    [ "$GUARD_FREE" -ge "$need" ] && { _guard_growth_into "$GUARD_LOCK_DIR" "$asked" $yield; [ "$GUARD_GROWTH" -gt 0 ] && nap=$(( 2 * GUARD_POLL )); }
     if [ $(( GUARD_FREE - GUARD_GROWTH )) -ge "$need" ]; then
       _guard_now_into; _guard_promise "$GUARD_LOCK_DIR" "$hold" "$asked" "$mb" "$_guard_now"; break
     fi

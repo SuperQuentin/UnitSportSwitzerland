@@ -72,6 +72,12 @@ public partial class TerminalBuilding : Node3D
         if (!solidOnly)
         {
             node.AddChild(new MeshInstance3D { Name = "Shell", Mesh = InteriorNode.BuildMesh(shell.Outside, Avatar.HumanMeshBuilder.Material()) });
+            if (shell.Shade.Vertices.Length > 0)
+                node.AddChild(node._shade = new MeshInstance3D
+                {
+                    Name = "Shade", Mesh = InteriorNode.BuildMesh(shell.Shade, new StandardMaterial3D { CullMode = BaseMaterial3D.CullModeEnum.Disabled }),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, Visible = Styles.StyleKit.Realistic,
+                });
             if (shell.Slab.Vertices.Length > 0) node.AddChild(Slab(shell, ground ?? Terrain.Earth.EarthWorld.NewGroundMaterial()));
             foreach (var (t, b) in shell.Blinds)
             {
@@ -184,7 +190,7 @@ public partial class TerminalBuilding : Node3D
 
     private static ShaderMaterial Lit(float[] lights, float floor)
     {
-        var lit = Styles.StyleKit.Material(Styles.MaterialRole.Interior);
+        var lit = Styles.StyleKit.Material(Styles.MaterialRole.Terminal);
         lit.SetShaderParameter("room_lights", TerminalLights.Texture(lights));
         lit.SetShaderParameter("floor_base", floor);
         lit.SetShaderParameter("storey_height", 100000f);
@@ -221,8 +227,13 @@ public partial class TerminalBuilding : Node3D
         return MathF.Sqrt(best);
     }
 
+    /// <summary>The inner walls' and floors' shadow, which only the realistic styles' figures and halls have a use for (#3349).</summary>
+    private MeshInstance3D? _shade;
+
     public override void _Process(double delta)
     {
+        bool shade = Styles.StyleKit.Realistic && Styles.LookLab.HallShade;
+        if (_shade != null && _shade.Visible != shade) _shade.Visible = shade;
         _eyes.Clear();
         if (Eyes != null) Eyes(_eyes);
         else if (GetViewport()?.GetCamera3D() is { } camera) _eyes.Add(camera.GlobalPosition);

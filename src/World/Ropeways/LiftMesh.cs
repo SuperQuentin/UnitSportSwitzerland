@@ -114,14 +114,15 @@ public static class LiftMesh
     }
 
     /// <summary>
-    /// Makes one shape of each kind and has <see cref="Solid"/> compiled, on a worker: the game's first of each took 4 to 5 ms of a frame (#3383).
+    /// Puts one shape of each kind on a body outside the scene, on a worker: the game's first of each took 4 to 5 ms of a frame (#3383).
+    /// Having the method compiled ahead was not enough: what it calls was still done for the first time in the frame.
     /// </summary>
     public static void Warm()
     {
+        var body = new StaticBody3D();
         foreach (var kind in new[] { LiftShape.Tube, LiftShape.Ramp, LiftShape.Frustum, LiftShape.Box })
-            Shape(new LiftPart(kind, Transform3D.Identity, Vector3.One, LiftSurface.Concrete, Colors.White, true)).Dispose();
-        foreach (var (type, name) in new[] { (typeof(LiftMesh), nameof(Solid)), (typeof(CollisionObject3D), nameof(CollisionObject3D.CreateShapeOwner)), (typeof(CollisionObject3D), nameof(CollisionObject3D.ShapeOwnerAddShape)), (typeof(CollisionObject3D), nameof(CollisionObject3D.ShapeOwnerSetTransform)) })
-            if (type.GetMethod(name) is { } method) System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(method.MethodHandle);
+            Solid(new LiftPart(kind, Transform3D.Identity, Vector3.One, LiftSurface.Concrete, Colors.White, true), body);
+        body.Free();
     }
 
     private static Shape3D Shape(in LiftPart part)
