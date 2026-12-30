@@ -59,7 +59,7 @@ public class AirportBeltTests(ITestOutputHelper log)
                 Assert.True(b.Spots.Length > 10, $"{p.Plan.Key} belt {b.Number}: {b.Spots.Length} places");
                 foreach (var (name, from) in starts)
                 {
-                    var places = b.Spots.Concat(b.Behind).ToList();
+                    var places = b.Spots.Concat(b.Behind).Concat(b.Away).ToList();
                     var bad = places.Where(s => p.Way(b.FlowId, from, s) == null).ToList();
                     Assert.True(bad.Count == 0, $"{p.Plan.Key}: no way from {name} to {bad.Count} of the {places.Count} places at belt {b.Number}");
                     foreach (var s in places)
@@ -116,9 +116,9 @@ public class AirportBeltTests(ITestOutputHelper log)
 
     [Theory]
     [InlineData("LSGG", "gva")]
-    [InlineData("LSZH", "zrh", 42)]   // (one belt for several flights at once at the bus gates' building: #3490)
+    [InlineData("LSZH", "zrh")]   // (one belt for several flights at once at the bus gates' building: #3490)
     [InlineData("CYXU", "yxu")]
-    public void Nobody_who_lands_leaves_without_their_bag(string icao, string iata, int most = 0)
+    public void Nobody_who_lands_leaves_without_their_bag(string icao, string iata)
     {
         var library = new FlightLibrary(FlightLibrary.Recorded(Assembly.GetExecutingAssembly()));
         var airport = library.FindAirport(iata)!;
@@ -132,16 +132,19 @@ public class AirportBeltTests(ITestOutputHelper log)
             var flights = book.Between(Day.AddHours(-CrowdPlan.HoursBefore), Day.AddHours(24 + CrowdPlan.HoursAfter)).Select(f => CrowdFlight.Of(f, plan, Day)).OfType<CrowdFlight>().ToList();
             var crowd = CrowdPlan.Of(places, flights, 0, 24 * Hour);
             (claims, without) = (claims + crowd.Claims, without + crowd.WithoutBag);
+            // (who waits for a place at the belt gets one, and goes home)
+            int left = crowd.People.Count(p => p.Role == CrowdRole.Arrives && !p.Done && p.Track.From < 21 * Hour);
+            Assert.True(left == 0, $"{plan.Key}: {left} who landed before midnight are still in the building at three");
             var (bags, crossed) = Bags(places, flights, crowd);
             Assert.True(crossed == 0, $"{plan.Key}: {crossed} times two bags in one place");
             Assert.True(bags is >= 8 and <= 20, $"{plan.Key}: {bags} bags on a belt at its fullest");
             var watch = Stopwatch.StartNew();
             long bytes = 0;
             foreach (var b in places.Belts.Where(b => b.Spots.Length > 0)) bytes += places.Walk.Into(b.Spots[0].Level, b.Spots[0].At).Step.Length;
-            log.WriteLine($"{plan.Key}: {crowd.People.Count(p => p.Role == CrowdRole.Arrives)} land, {crowd.Claims} have a bag on a belt, {crowd.WithoutBag} leave without it; places {string.Join(" ", places.Belts.Select(b => $"{b.Spots.Length}+{b.Behind.Length}"))}; {places.Belts.Length} belts' flows {watch.Elapsed.TotalMilliseconds:F0} ms, {bytes / 1024} KB");
+            log.WriteLine($"{plan.Key}: {crowd.People.Count(p => p.Role == CrowdRole.Arrives)} land, {crowd.Claims} have a bag on a belt, {crowd.WithoutBag} leave without it; places {string.Join(" ", places.Belts.Select(b => $"{b.Spots.Length}+{b.Behind.Length}+{b.Away.Length}"))}; {places.Belts.Length} belts' flows {watch.Elapsed.TotalMilliseconds:F0} ms, {bytes / 1024} KB");
         }
         log.WriteLine($"{icao}: {without} of {claims} without their bag");
         Assert.True(claims > 20, $"{claims} bags");
-        Assert.True(without <= most, $"{without} of {claims} leave without their bag");
+        Assert.True(without == 0, $"{without} of {claims} leave without their bag");
     }
 }

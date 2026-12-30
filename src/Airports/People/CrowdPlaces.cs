@@ -99,6 +99,8 @@ public sealed record CrowdBelt(int Number, TerminalAnchor Anchor, CrowdSpot[] Sp
     public int FlowId { get; init; } = -1;
     /// <summary>Further back, for who finds every place at it taken: two flights share a belt in a busy hour.</summary>
     public CrowdSpot[] Behind { get; init; } = [];
+    /// <summary>Clear of all that in the same hall, the nearest first: who finds no place there either waits here until one is free (#3490).</summary>
+    public CrowdSpot[] Away { get; init; } = [];
     private float R => Math.Min(Anchor.W, Anchor.D) / 2 - 0.5f;
     private float Half => (Math.Max(Anchor.W, Anchor.D) - Math.Min(Anchor.W, Anchor.D)) / 2;
     public float Round => 4 * Half + 2 * MathF.PI * R;
@@ -314,7 +316,9 @@ public sealed class CrowdPlaces
         // (numbered within the part, as the schedule's numbers are counted round there)
         Belts = [.. All(AnchorKind.Belt).Select((a, i) => (A: a, Number: int.TryParse(a.Ref, out int n) ? n : i + 1)).OrderBy(b => b.Number).Select((b, i) => Belt(b.A, plan.Second == null ? b.Number : i + 1))];
         // (once all belts have their own places: two stand close)
-        for (int i = 0; i < Belts.Length; i++) Belts[i] = Belts[i] with { Behind = Behind(Belts[i]) };
+        for (int i = 0; i < Belts.Length; i++) Belts[i] = Belts[i] with { Behind = Behind(Belts[i], 2.1f, 2.95f, 0.75f) };
+        // (a step between those who wait, for the ones who go past them with a case)
+        for (int i = 0; i < Belts.Length; i++) Belts[i] = Belts[i] with { Away = [.. Behind(Belts[i], 4.1f, 5.2f, 0.95f), .. Behind(Belts[i], 6.3f, 7.4f, 0.95f)] };
         // from a gate or a cabin by the way they leave: a cabin, the border, else the doors
         List<int> leaving = Away ? [Cabins[0].FlowId] : [.. Exits.Select(e => e.Flow).Prepend(ToBorderIn).Where(f => f >= 0)];
         List<CrowdSpot> come = [.. Gates.Select(g => g.Door), .. Away ? [] : Cabins.Select(c => c.Front)];
@@ -802,12 +806,13 @@ public sealed class CrowdPlaces
         return belt with { Spots = [.. l], FlowId = l.Count > 0 ? Flow(l[0], lands: true) : -1 };
     }
 
-    /// <summary>A third and a fourth row, where nobody else has a place.</summary>
-    private CrowdSpot[] Behind(CrowdBelt belt)
+    /// <summary>Two more rows so far from it, where nobody else has a place, in the belt's own hall.</summary>
+    private CrowdSpot[] Behind(CrowdBelt belt, float near, float far, float apart)
     {
         if (belt.FlowId < 0) return [];
         var had = _spots.Where(s => s.Level == belt.Anchor.Level).Select(s => s.At).ToList();
-        return [.. Rows(belt, 2.1f, 2.95f, at => Reaches(belt.FlowId, new CrowdSpot(0, belt.Anchor.Level, at, 0)) && !had.Exists(o => o.DistanceSquaredTo(at) < 0.75f * 0.75f))];
+        return [.. Rows(belt, near, far, at => Walk.ZoneIn(belt.Anchor.Level, at) == belt.Anchor.Zone && Reaches(belt.FlowId, new CrowdSpot(0, belt.Anchor.Level, at, 0))
+            && !had.Exists(o => o.DistanceSquaredTo(at) < apart * apart))];
     }
 
     private List<CrowdSpot> Rows(CrowdBelt belt, float near, float far, Func<Vector2, bool>? may = null)

@@ -21,6 +21,7 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 - **A way to a place needs a flow into it** (#3196). `Way(flow, from, to)` joins two ways along one flow and walks the second one back; if they only meet
   beyond a one-way door it is null. By an exit's flow most belts had none, and over half of who landed at Geneva and Zurich left without their bag.
   So each belt has its own (`CrowdBelt.FlowId`; Geneva's 8: 6 MB, 0.1 s on the worker), and a third and fourth row (`Behind`) for a full one.
+  With those full too (one belt for 30 flights a day at Zurich's bus gates, #3490) one waits further back in the hall (`Away`) until a place is free, in turn.
   `CrowdPlan.WithoutBag` counts who leaves without; `AirportBeltTests` keeps it at 0.
 - **Before security** (#3224): some go to a check-in machine, on another floor the nearest to where they come up (`Kiosk`); one party in twenty buys at the
   ticket office or ask at the information desk (`Counter`: one at the desk, theirs beside; who lands asks too, `AsksIn`); who is early sits (`LandSeats`, on their own floor: no way leads back down).
