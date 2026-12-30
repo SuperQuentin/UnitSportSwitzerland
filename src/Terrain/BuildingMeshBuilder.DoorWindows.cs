@@ -153,10 +153,10 @@ public static partial class BuildingMeshBuilder
     }
 
     /// <summary>
-    /// How many windows a door's frame touches, and how many of those still show beside it in <paramref name="mesh"/> (built with its
+    /// How many windows a door's frame touches (and in how many columns), and how many of those still show beside it in <paramref name="mesh"/> (built with its
     /// doors): sampled at the window's corners and middles outside the frame, each on the wall and under no patch. For the survey.
     /// </summary>
-    internal static (int Touched, int Cut) WindowsAt(BuildingTile tile, MeshData mesh, DoorSpot d)
+    internal static (int Touched, int Cut, int Columns) WindowsAt(BuildingTile tile, MeshData mesh, DoorSpot d)
     {
         var touched = new HashSet<(int, int, int)>();
         var cut = new HashSet<(int, int, int)>();
@@ -189,7 +189,7 @@ public static partial class BuildingMeshBuilder
                         }
                 }
         }
-        return (touched.Count, cut.Count);
+        return (touched.Count, cut.Count, touched.Select(w => (w.Item1, w.Item2)).Distinct().Count());
 
         // on the triangle, within `off` of its plane and a hair past its edges
         static bool Inside(Vector3 p, Vector3 a, Vector3 b, Vector3 c, float off)

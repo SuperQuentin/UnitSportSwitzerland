@@ -167,6 +167,8 @@ public sealed record Footprint(
 
     /// <summary>Its main door stands at its register entrance (#3267): a drawn plan's way in follows it there.</summary>
     public bool AtEntrance { get; init; }
+    /// <summary>A block whose main door stays at the street, its register entrance costing it its shops or its way in (#3267).</summary>
+    public bool KeptStreetDoor { get; init; }
 
     /// <summary>Every door of the building, the main one first.</summary>
     public IEnumerable<DoorSpot> Doors => Extra.Count == 0 ? [Door] : Extra.Prepend(Door);

@@ -187,7 +187,7 @@ public static partial class BuildingFootprint
         if (street == null) return fp;
         static int Fronts(Footprint f) => f.Doors.Count(d => d.Unit && ShopDress.Has(d));
         bool shut = InteriorGenerator.Doorways(fp, b, flats, dining) is { } open && !open.Contains(fp.Door.KeyIn(fp.Key.Tile).ToString());
-        return shut || Fronts(street) > 2 * Fronts(fp) ? street : fp;
+        return shut || Fronts(street) > 2 * Fronts(fp) ? street with { KeptStreetDoor = true } : fp;
     }
 
     /// <summary>How far a main door may move along its wall from the register's point to where it can stand, m, and the step it is tried at.</summary>
