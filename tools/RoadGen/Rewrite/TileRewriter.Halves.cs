@@ -97,14 +97,13 @@ public static partial class TileRewriter
     /// <item>L is a carriageway (<see cref="HalfClass"/>), not a slip road or ramp;</item>
     /// <item>no other car road at n leads anywhere but into the core: a third road makes n a junction of its own.</item>
     /// </list>
-    /// A dead end counts. The proposal's fifth rule, the same official street name on both halves, is not applied: a divided
-    /// road's halves often carry no name or two (a bridge's, a square's). Each line shows what it would have said, and the stats
-    /// count it, so a later step can see whether it is missed.
+    /// A dead end counts. Last, the name: where the arm carries one, the half carries the same (an unnamed one-way piece beside a
+    /// named road is a service road); where the arm has none, the name decides nothing.
     /// </summary>
     internal static List<HalfPair> ArrivingHalves(IReadOnlyList<JunctionPlan> plans, RoadNetwork net, HalfStats stats, bool log,
         Func<RoadLink, string?>? nameOf = null)
     {
-        // the dropped fifth rule, shown and counted but never applied (the coordinator, Dec 29: to see whether it is missed)
+        // the name rule's verdict: 1 the same name, -1 two names, 0 one or both unnamed
         string NameRule(RoadLink half, ArmPlan arm, out int verdict)
         {
             string? a = nameOf?.Invoke(half), b = nameOf?.Invoke(net.Links[arm.LinkId]);
@@ -203,6 +202,11 @@ public static partial class TileRewriter
                         string? foreign = outs.Count == 0 ? null : string.Join("+", outs.Select(c => c.ToString()));
                         // its other end: back up the piece, and out along the arm, through plain joints; a half rejoins the arm's road
                         string farEnd = best is null ? "no arm to follow" : Rejoins(net, link, from, best, members);
+                        int byName = 0;
+                        string names = best is null ? "name rule: no arm" : NameRule(link, best, out byName);
+                        // the arm's own name, when it has one, is the half's too (Geneva round 3: V10 and O5 were unnamed one-way
+                        // service roads beside a named road; every real half carried its arm's name)
+                        bool nameRefuses = best is not null && nameOf is not null && nameOf(net.Links[best.LinkId]) is not null && byName <= 0;
                         // the tests in order: the first that fails names the line
                         string? why = dist > HalfReach ? FormattableString.Invariant($"over {HalfReach:F0} m from the core")
                             : !HalfClass(srcClass) ? $"a {srcClass}, not a carriageway"
@@ -213,9 +217,8 @@ public static partial class TileRewriter
                             : bestAlong <= 0 ? "behind the core along its arm"
                             : bestAside > HalfAsideMax ? "too far beside the arm"
                             : blocking is { } bc ? (bc == RoadClass.Ramp ? "a ramp at its node" : "its node is a junction of its own")
+                            : nameRefuses ? "not the arm's name"
                             : null;
-                        int byName = 0;
-                        string names = best is null ? "name rule: no arm" : NameRule(link, best, out byName);
                         string values = FormattableString.Invariant(
                             $"{srcClass}, {dist:F1} m from the {(plan.Lights ? "lit " : "")}core at {PlaceAt(plan.Centre)}; end {endIn}, start {startIn}; ")
                             + (best is null ? "no departing arm; " : FormattableString.Invariant(
