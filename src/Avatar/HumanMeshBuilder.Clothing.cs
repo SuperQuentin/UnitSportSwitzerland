@@ -1317,17 +1317,24 @@ public static partial class HumanMeshBuilder
             {
                 // out to where the strap round the shell begins
                 float r = SkiShell(head) + 0.003f;
-                var end = head.Centre(0.112f) + (f.Fwd * Mathf.Cos(SkiFace / 2f) + f.Side * sgn * Mathf.Sin(SkiFace / 2f)) * r;
+                var end = SkiAxis(head, 0.112f) + (f.Fwd * Mathf.Cos(SkiFace / 2f) + f.Side * sgn * Mathf.Sin(SkiFace / 2f)) * r;
                 s.Tube(at - f.Fwd * 0.004f * k, end, 0.014f * k, frame, 4);
             }
         }
         if (helmet)
-            s.Skirt(head.Centre(0.126f), head.Centre(0.096f), SkiShell(head) + 0.005f, SkiShell(head) + 0.005f, frame, 20, f.Fwd, SkiFace / 2f);
+            s.Skirt(SkiAxis(head, 0.126f), SkiAxis(head, 0.096f), SkiShell(head) + 0.005f, SkiShell(head) + 0.005f, frame, 20, f.Fwd, SkiFace / 2f);
     }
 
     /// <summary>How wide a ski helmet is open round the face, radians; and its shell's radius on a head: clear of the hair, front and back.</summary>
     private const float SkiFace = 2.3f;
     private static float SkiShell(in Head head) => Mathf.Max(0.113f * head.K, head.Reach + 0.024f);
+
+    /// <summary>The helmet's middle at a height of the head: straight up through the brow's. A real head's own middle wanders forward and back, and rings square to it gape.</summary>
+    private static Vector3 SkiAxis(in Head head, float y)
+    {
+        var brow = head.Centre(0.158f);
+        return brow + head.UpAxis * head.UpAxis.Dot(head.Centre(y) - brow);
+    }
 
     /// <summary>A ski helmet: a dome down to the goggles, the shell round the back of the head to its foot, dark pads over the ears; long hair comes out below.</summary>
     private static void AppendSkiHelmet(MeshScratch s, Color shell, Color hairColour, HairStyle under, in Head head)
@@ -1335,22 +1342,23 @@ public static partial class HumanMeshBuilder
         var f = new Frame(head.Side, head.UpAxis, head.Fwd);
         float k = head.K, r = SkiShell(head);
         var pad = new Color("1b1c20");
-        var brow = head.Centre(0.158f);
-        var mid = head.Centre(0.212f);
-        var high = head.Centre(0.250f);
+        var brow = SkiAxis(head, 0.158f);
+        var mid = SkiAxis(head, 0.212f);
+        var high = SkiAxis(head, 0.250f);
+        var top = brow + f.Up * (f.Up.Dot(head.Top(true) - brow) + 0.018f * k);
         s.Tube(brow, mid, r, r * 0.95f, shell, 16);
         s.Tube(mid, high, r * 0.95f, r * 0.86f, shell, 16);
-        s.Tube(high, head.Top(true) + f.Up * 0.018f * k, r * 0.86f, r * 0.46f, shell, 16);
-        s.Skirt(brow + f.Up * 0.002f, head.Centre(0.052f), r, r * 0.95f, shell, 20, f.Fwd, SkiFace / 2f);
-        s.Skirt(brow, head.Centre(0.046f), r - 0.011f, r * 0.95f - 0.011f, pad, 20, f.Fwd, SkiFace / 2f);
+        s.Tube(high, top, r * 0.86f, r * 0.46f, shell, 16);
+        s.Skirt(brow + f.Up * 0.002f, SkiAxis(head, 0.052f), r, r * 0.95f, shell, 20, f.Fwd, SkiFace / 2f);
+        s.Skirt(brow, SkiAxis(head, 0.046f), r - 0.011f, r * 0.95f - 0.011f, pad, 20, f.Fwd, SkiFace / 2f);
         foreach (float sgn in stackalloc[] { -1f, 1f })
         {
-            var ear = head.Centre(0.078f) - f.Fwd * 0.004f * k + f.Side * sgn * (r - 0.018f);
+            var ear = SkiAxis(head, 0.078f) - f.Fwd * 0.004f * k + f.Side * sgn * (r - 0.018f);
             s.Tube(ear, ear + f.Side * sgn * 0.021f, 0.040f * k, 0.034f * k, pad, 10);
         }
         if (under is HairStyle.Long or HairStyle.Ponytail or HairStyle.BluntBangs or HairStyle.Twintails)
         {
-            var root = head.Centre(0.062f) - f.Fwd * (r - 0.036f);
+            var root = SkiAxis(head, 0.062f) - f.Fwd * (r - 0.036f);
             s.Tube(root, root - f.Up * 0.11f - f.Fwd * 0.022f, 0.026f, 0.034f, hairColour, 7);
             s.Tube(root - f.Up * 0.11f - f.Fwd * 0.022f, root - f.Up * 0.25f - f.Fwd * 0.016f, 0.034f, 0.008f, hairColour, 7);
         }

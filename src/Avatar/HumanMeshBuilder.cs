@@ -129,6 +129,8 @@ public sealed record HumanPalette(
 
     /// <summary>A ski helmet over the ears and the back of the head, and a cap with a peak (#3383), in these colours; null for none. Only NPC looks set them.</summary>
     public Color? SkiHelmet { get; init; }
+    /// <summary>In ski boots (#3383): a realistic figure's trousers end in their cuffs. Only NPC looks set it.</summary>
+    public bool SkiBoots { get; init; }
     public Color? Cap { get; init; }
 
     /// <summary>

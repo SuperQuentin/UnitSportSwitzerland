@@ -50,7 +50,7 @@ public static class LiftPeopleLooks
         var person = street.Look.Palette.Appearance;
         var palette = street.Look.Palette.With(person with { HairColour = person.HairColour is 7 or 8 ? person.HairColour : i * 5 % 4 }) with
         {
-            GloveTint = i % 4 == 2 ? top : Trousers[i % 2], Goggles = Glasses[i % Glasses.Length],
+            SkiBoots = true, GloveTint = i % 4 == 2 ? top : Trousers[i % 2], Goggles = Glasses[i % Glasses.Length],
             Jersey = top, Shorts = bottom, Shoes = StaffDark, TopTint = top, BottomTint = bottom, HatTint = null, SkiHelmet = Helmets[i * 3 % Helmets.Length], Outfit = Outfit.Of([ItemId.TazJacket, ItemId.CargoPants, ItemId.AlpineGloves]),
         };
         return new StreetPerson(new FigureLook(palette) { Finest = HumanMeshBuilder.RealLight, Age = street.Look.Age }.InStyle(), street.Scale, 1f, false);
