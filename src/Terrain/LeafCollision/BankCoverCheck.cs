@@ -23,6 +23,13 @@ public static class BankCoverCheck
     private static bool Paved(byte c) => c is (byte)CoverClass.TownPaving or (byte)CoverClass.PavedArea or (byte)CoverClass.ParkingPublic
         or (byte)CoverClass.ParkingPrivate or (byte)CoverClass.RestArea;
 
+    private static readonly Vector2[] Dump = (Array.IndexOf(OS.GetCmdlineUserArgs(), "--coverdump") is int di && di >= 0 && di + 1 < OS.GetCmdlineUserArgs().Length
+        ? OS.GetCmdlineUserArgs()[di + 1] : "").Split(';', StringSplitOptions.RemoveEmptyEntries)
+        .Select(t => t.Split(',')).Select(t => new Vector2(float.Parse(t[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(t[1], System.Globalization.CultureInfo.InvariantCulture))).ToArray();
+
+    // two letters of a cover class: paving upper case, lawns lower, the rest their name's first two
+    private static string Two(byte c) => CoverEdges.IsPaving(c) ? "PP" : CoverEdges.IsLawn(c) ? (c == (byte)CoverClass.Open ? "gg" : c == (byte)CoverClass.Park ? "kk" : "aa") : ((CoverClass)c).ToString()[..2];
+
     public static int Run()
     {
         var args = OS.GetCmdlineUserArgs();
@@ -129,6 +136,34 @@ public static class BankCoverCheck
                     if (every != null && cut != null) for (int i = 0; i < every.Length; i++) { if (every[i] != cut[i]) allCutDiff++; }
                     else if ((every == null) != (cut == null)) allCutDiff += cover.Length;
                     leafCovers[key] = (cover, side, own);
+                    // --coverdump E,N;E,N: the cover round a point, the tile's own then the drawn one (two letters a point), to read an edge in a picture
+                    foreach (var at in Dump)
+                    {
+                        int best = -1; double bd = 1.5;
+                        for (int i = 0; i < cover.Length; i++)
+                        {
+                            var (pe, pn, _) = SwissGeodesy.FromEcef(key.Anchor.ToEcef(drawn[i * 3], drawn[i * 3 + 1], drawn[i * 3 + 2]));
+                            double d = Math.Abs(pe - at.X) + Math.Abs(pn - at.Y);
+                            if (d < bd) { bd = d; best = i; }
+                        }
+                        if (best < 0) continue;
+                        int r0 = best / side, c0 = best % side;
+                        GD.Print($"[bankcovercheck] cover round {at.X:F0},{at.Y:F0}, leaf row {r0} col {c0} (rows down the page, cols across; own | drawn):");
+                        var seen = new SortedSet<byte>();
+                        for (int dr = r0 - 10; dr <= r0 + 10; dr++)
+                        {
+                            var a = new System.Text.StringBuilder(); var b = new System.Text.StringBuilder();
+                            for (int dc = c0 - 10; dc <= c0 + 10; dc++)
+                            {
+                                bool inside = dr >= 0 && dr < side && dc >= 0 && dc < side;
+                                a.Append(inside ? Two(own[dr * side + dc]) : "  ");
+                                b.Append(inside ? Two(cover[dr * side + dc]) : "  ");
+                                if (inside) { seen.Add(own[dr * side + dc]); seen.Add(cover[dr * side + dc]); }
+                            }
+                            GD.Print($"[bankcovercheck]   {a} | {b}");
+                        }
+                        GD.Print($"[bankcovercheck]   key: {string.Join(", ", seen.Select(c => $"{Two(c)} {(CoverClass)c}"))}");
+                    }
                     for (int i = side + 1; i < cover.Length - side - 1; i++)
                     {
                         if (!CoverEdges.IsPaving(cover[i])) continue;
