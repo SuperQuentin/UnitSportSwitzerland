@@ -184,7 +184,7 @@ public partial class LiftRunProbe : Core.ChatProbe
             var people = GetTree().Root.FindChildren(nameof(LiftPeople), "", true, false).OfType<LiftPeople>().FirstOrDefault();
             GD.Print($"{Log} people {people?.People}, with bones {people?.Skinned}, step {people?.StepMs:F2} ms");
             GD.Print($"{Log} {people?.Status()}");
-            Expect(_line!.Cabin || RopewayService.CrowdOf(_line).Riders == 0 || people?.People > 0, "people are drawn at the station");
+            Expect(RopewayService.CrowdOf(_line).Riders == 0 || people?.People > 0, "people are drawn at the station");
             float last = people?.LastIn(plan) ?? 0;
             GD.Print($"{Log} the last waits {last:F1} m behind the front of {queue.Length:F1}");
             await Look("queue_eye", queue.Back(Math.Max(last - 3, 0)), queue.Back(last + 3, 0.4f), 1.65f, 1.4f);

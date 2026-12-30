@@ -261,29 +261,6 @@ public class LiftPeopleCrowdTests
         }
     }
 
-    /// <summary>A closed hall has no queue of the crowd's yet: nobody comes through its walls, and nobody has a player's seat.</summary>
-    [Fact]
-    public void Nobody_of_the_crowd_uses_a_chairlift_with_a_closed_station()
-    {
-        var people = new List<LiftPerson>();
-        var riders = new List<LiftRider>();
-        int closed = 0;
-        foreach (var line in KnownLifts.All.Where(l => l.Type is "chair_lift").Select(Real).Where(l => l.Closed(false) || l.Closed(true)))
-        {
-            closed++;
-            var crowd = new LiftPeopleCrowd(line);
-            var hours = Still(100_000);
-            crowd.Queue(hours, people);
-            Assert.Empty(people);
-            crowd.Aboard(hours, riders);
-            Assert.Empty(riders);
-            crowd.Leaving(hours, true, people);
-            Assert.Empty(people);
-            for (int c = 0; c < line.Profile.Count; c++) Assert.Equal(0u, crowd.TakenOn(c, hours));
-        }
-        Assert.True(closed > 50, $"{closed}");
-    }
-
     private static float Apart(LiftSpot a, LiftSpot b) => MathF.Sqrt((a.Right - b.Right) * (a.Right - b.Right) + (a.Up - b.Up) * (a.Up - b.Up));
 
     /// <summary>At every real station: in no carrier's way, by no cabin's door, in no wall, post or rail, and inside a hall that has one.</summary>

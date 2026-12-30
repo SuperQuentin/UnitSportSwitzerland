@@ -116,7 +116,8 @@ public static class LiftPeopleLooks
     /// The still poses of who is far off: standing, four moments of the way, on a chair with the bar up and down, and on a drag lift with the stem to
     /// the right, to the left, and to the left of who is alone on it.
     /// </summary>
-    public const int Stand = 0, Way = 1, Ways = 4, Sit = 5, SitBar = 6, DragRight = 7, DragLeft = 8, DragAlone = 9, Poses = 10;
+    public const int Stand = 0, Way = 1, Ways = 4, Sit = 5, SitBar = 6, DragRight = 7, DragLeft = 8, DragAlone = 9,
+        Boots = 10, BootsWay = 11, Bench = 15, Poses = 16;
 
     /// <summary>The fists a look has: its own (round its poles, or none), open ones, on a chair's bar, and round a drag lift's stem.</summary>
     public const int Own = 0, Open = 1, OnBar = 2, OnStemRight = 3, OnStemLeft = 4, Fists = 5;
@@ -184,7 +185,9 @@ public static class LiftPeopleLooks
         _model ??= new SkinnedFigure();
         _model.Show(skin);
         float along = pose == Stand ? 0f : 1f, phase = pose == Stand ? 0f : (pose - Way + 0.5f) / Ways;
-        if (pose >= Sit) StillGear[pose] = PoseRider(_model, look < FirstWalker, pose);
+        if (pose == Bench) PoseBench(_model, look, 0);
+        else if (pose >= Boots) HumanMeshBuilder.PoseStride(_model, pose == Boots ? 0f : LiftPeopleCrowd.Pace, pose == Boots ? 0f : (pose - BootsWay + 0.5f) / Ways);
+        else if (pose >= Sit) StillGear[pose] = PoseRider(_model, look < FirstWalker, pose);
         else if (look < FirstWalker) StillGear[pose] = HumanMeshBuilder.PoseSkier(_model, along, phase);
         else if (look < FirstStaff) HumanMeshBuilder.PoseStride(_model, along * LiftPeopleCrowd.Pace, phase);
         else PoseAttendant(_model, _joints ??= new Vector3[PatronPoser.Standing.Length], 0f, 0, look);
@@ -196,7 +199,7 @@ public static class LiftPeopleLooks
     /// <summary>From a rider to the stem of its drag lift, m to the right: between the two of a T-bar, and beside who is alone.</summary>
     private const float StemBeside = LiftBoarding.SeatPitch / 2, StemAlone = -0.35f;
 
-    private static int FistOf(int pose) => pose switch { Sit => Open, SitBar => OnBar, DragRight => OnStemRight, DragLeft or DragAlone => OnStemLeft, _ => Own };
+    private static int FistOf(int pose) => pose switch { Sit or >= Boots => Open, SitBar => OnBar, DragRight => OnStemRight, DragLeft or DragAlone => OnStemLeft, _ => Own };
 
     private static SkierGear PoseRider(SkinnedFigure f, bool skis, int pose)
     {
@@ -212,11 +215,26 @@ public static class LiftPeopleLooks
         return default;
     }
 
+    /// <summary>On a cabin's bench, round the hip, the hands on the thighs and the eyes now here, now there.</summary>
+    public static void PoseBench(SkinnedFigure f, int who, double t)
+    {
+        var j = _joints ??= new Vector3[PatronPoser.Standing.Length];
+        PatronPoser.SeatedJoints(BenchHip).CopyTo(j, 0);
+        PatronPoser.Head(j, 0.04f, 0.25f * MathF.Sin((float)t * 0.35f + who * 1.7f));
+        HumanMeshBuilder.PoseJoints(f, j);
+    }
+
+    /// <summary>The hip of who sits on a cabin's bench, over its floor, m.</summary>
+    public const float BenchHip = CabinShape.BenchHeight + 0.1f;
+
     /// <summary>The still pose of a drag lift's rider whose stem is <paramref name="stem"/> m to the right.</summary>
     public static int DragPose(float stem) => stem > 0 ? DragRight : stem < -0.32f ? DragAlone : DragLeft;
 
     /// <summary>The still pose nearest to a moment of the way.</summary>
     public static int PoseAt(bool moves, float phase) => !moves ? Stand : Way + (int)((phase - MathF.Floor(phase)) * Ways) % Ways;
+
+    /// <summary>The same for a skier who has the skis off.</summary>
+    public static int BootsAt(bool moves, float phase) => !moves ? Boots : BootsWay + PoseAt(true, phase) - Way;
 
     /// <summary>The skis and poles of a skier's still pose, once it is made.</summary>
     public static SkierGear GearOf(int pose) => StillGear[pose];
@@ -288,6 +306,13 @@ public static class LiftPeopleLooks
         yield return ("Lift - on a drag lift, stem right", () => Riders(8, 1, DragRight));
         yield return ("Lift - on a drag lift, stem left", () => Riders(9, 1, DragLeft));
         yield return ("Lift - walkers", () => Row(FirstWalker, Walkers, 0.85f, (f, i) => { HumanMeshBuilder.PoseStride(f, i % 2 == 0 ? 0f : 1.2f, i / 8f); return null; }));
+        yield return ("Lift - skiers on a cabin's bench", () =>
+        {
+            var row = Row(0, 4, 0.6f, (f, i) => { f.Show(LookOf(i, false, Open)); PoseBench(f, i, i); return null; });
+            foreach (var one in row.GetChildren().OfType<Node3D>()) one.Position += Vector3.Up * BenchHip;
+            return row;
+        });
+        yield return ("Lift - skiers in boots", () => Row(4, 4, 0.85f, (f, i) => { f.Show(LookOf(4 + i, false, Open)); HumanMeshBuilder.PoseStride(f, i % 2 == 0 ? 0f : 1.2f, i / 4f); return null; }));
         yield return ("Lift - attendants", () => Row(FirstStaff, Staff, 1f, (f, i) => { PoseAttendant(f, new Vector3[PatronPoser.Standing.Length], i % 2, 1, i); return null; }));
     }
 }
