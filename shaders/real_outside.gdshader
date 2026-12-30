@@ -10,7 +10,7 @@ render_mode cull_back;
 // 1 on the panes of the building's own halls, which are all lit; 0: storeys nobody gets to, some of them dark
 uniform float halls = 0.0;
 // what the lit apron or forecourt throws back at a wall's foot, warm as its lamps
-uniform vec3 ground_light = vec3(0.30, 0.245, 0.195);
+uniform vec3 ground_light = vec3(0.78, 0.62, 0.45);
 uniform vec3 room_light = vec3(0.42, 0.39, 0.34);
 
 // InteriorMeshBuilder's ShellPanel, ShellRoof and BlindTint, linear as the mesh has them
@@ -51,7 +51,7 @@ void fragment() {
     vec3 col = COLOR.rgb;
     float rough = 0.5, shine = 0.5;
     // how much of the lit ground a face sees: a wall's foot most, an underside all of it, a roof nothing
-    float sees = n.y > 0.7 ? 0.0 : n.y < -0.7 ? 1.25 : 0.22 + 0.78 * exp(-max(up, 0.0) / 6.0);
+    float sees = n.y > 0.7 ? 0.0 : n.y < -0.7 ? 1.25 : 0.38 + 0.62 * exp(-max(up, 0.0) / 5.0);
     vec3 own = vec3(0.0);
     if (real_is(col, PANE)) {
         // a bay is 3 m wide; above the halls' own height a storey is 3.6
