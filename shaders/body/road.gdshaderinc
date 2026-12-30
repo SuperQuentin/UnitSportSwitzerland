@@ -60,7 +60,7 @@ uniform float far_lift_max = 2.0;
 global uniform float world_lifts_near;
 varying vec2 surf;   // along, lateral
 varying float style;
-varying float glow;   // uv2.y: the surface's own light (#2193)
+varying float glow_in;   // uv2.y: the surface's own light (#2193)
 varying vec3 world_pos;
 // the tile's own frame, as the terrain's: where the ski slopes' map is (#887)
 varying vec3 local_vertex;
@@ -77,7 +77,7 @@ void vertex() {
     local_vertex = VERTEX;
     surf = UV;
     style = UV2.x;
-    glow = UV2.y;
+    glow_in = UV2.y;
     ground_n = NORMAL.y > 0.2 ? (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz : vec3(0.0);
     // the Earth's drop first (#187), then the lift toward the eye from where it is drawn
     vec4 view = CURVED(MODELVIEW_MATRIX * vec4(VERTEX, 1.0), world_pos);
@@ -102,6 +102,10 @@ void fragment() {
     }
 #endif
     vec3 col = COLOR.rgb;
+#ifdef STYLE_REAL
+    // MSAA reads a varying outside a triangle seen edge on (a road a km off): any number, and an infinite one glows as a white disc
+    col = clamp(col, vec3(0.0), vec3(1.0));
+#endif
     int s = int(style + 0.5);
     if (s == 8 && !FRONT_FACING) {
         col = vec3(0.006, 0.006, 0.007);   // RAL 9017, linear: the plate's back
@@ -249,10 +253,14 @@ void fragment() {
     col = occasion_mist(col, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, length(VERTEX));
 #endif
     col = style_grade(col);
+#ifdef STYLE_REAL
+    if (!(all(greaterThanEqual(col, vec3(0.0))) && all(lessThanEqual(col, vec3(4.0))))) col = vec3(0.1);
+#endif
     ALBEDO = col;
 #ifdef STYLE_REAL
     // snow lies over the grain (rough leaves 1 under a slope's)
     if (rs.rough > 0.0 && rough > 0.99) n = real_tilt(n, rs_along, rs_up, rs.tilt);
+    if (!(dot(n, n) > 0.5 && dot(n, n) < 1.5)) n = vec3(0.0, 1.0, 0.0);   // (no facet to speak of, seen edge on)
     NORMAL = style_view_normal(VIEW_MATRIX, n);
     AO = rs.rough > 0.0 ? rs.ao : 1.0;
     AO_LIGHT_AFFECT = 0.35;
@@ -264,6 +272,7 @@ void fragment() {
     ROUGHNESS = rough;
 #endif
 #ifndef LITE_NO_EMISSION
+    float glow = clamp(glow_in, 0.0, 4.0);
     if (glow > 0.0) {
         // a tube lit by its own lights (#2193): no sun or sky reaches it (the styles draw no shadows that
         // would keep them out), only its glow, a little stronger on facets facing up or down so a
@@ -275,7 +284,7 @@ void fragment() {
     }
 #else
     // a headset's lite road has no emission: a tube stays lit by the scene, as bright as its glow says
-    ALBEDO = glow > 0.0 ? col * clamp(glow, 0.6, 1.4) : col;
+    ALBEDO = glow_in > 0.0 ? col * clamp(glow_in, 0.6, 1.4) : col;
 #endif
 #else
     // under a slope the road is lit as the terrain's snow round it is (terrain.gdshaderinc), or it
@@ -288,7 +297,7 @@ void fragment() {
         col *= mix(1.0, light, covered);
     }
     // a tube (#2193) is lit by its glow alone, not by the daylight tint
-    col *= (glow > 0.0 ? vec3(glow) : world_tint) + door_light(world_pos, vec3(0.0, 1.0, 0.0));
+    col *= (glow_in > 0.0 ? vec3(glow_in) : world_tint) + door_light(world_pos, vec3(0.0, 1.0, 0.0));
     // valley mist of a running occasion; a no-op on an ordinary day
     col = occasion_mist(col, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, length(VERTEX));
     col = retro_posterize(col, FRAGCOORD.xy);
