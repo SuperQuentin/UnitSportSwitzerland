@@ -25,8 +25,8 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     /// <summary>From one height of the ground under a queue to the next, m, and how far out from its middle the outer ones are.</summary>
     private const float HeightStep = 0.75f;
     private const float AsideM = 0.75f;
-    /// <summary>Whose bones move further off than this, m, are posed every other frame.</summary>
-    private const float EachFrameM = 9f;
+    /// <summary>Whose bones move is posed each frame as near as the first, m, every other one to the second, and every third beyond: a queue moves up all at once.</summary>
+    private const float EachFrameM = 5f, OtherFrameM = 10f;
     /// <summary>Riders are seen from further, m: their chairs are.</summary>
     private const float RideM = 260f;
     /// <summary>Nobody of a station stands further from its middle, m.</summary>
@@ -555,7 +555,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
                     _ => (a.Seat, 0f, 0f, 0f, moves ? a.Speed : 0f, a.Staff ? (float)(RopewayService.Sim % 3600) : moves ? phase : 0f),
                 };
                 bool never = float.IsNaN(a.Posed.Hold);
-                if (never || posed != a.Posed && (a.Far < EachFrameM || (_frame + i) % 2 == 0))
+                if (never || posed != a.Posed && (_frame + i) % (a.Far < EachFrameM ? 1 : a.Far < OtherFrameM ? 2 : 3) == 0)
                 {
                     a.Gear = Pose(f, a, moves, phase);
                     a.Posed = posed;
