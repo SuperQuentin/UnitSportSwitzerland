@@ -156,6 +156,13 @@
   - `tools/liftruncheck.sh` (net tier): C closes the lift from the cabin while W rides it, W still arrives, L joins late. `tools/liftrunshots.sh ["Gondola;Cable car"]`: pictures of gates, boards and panel at the fun course's chairlift or at lifts of the Ski area, in one run.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
+  - **Built off the main thread**: one worker thread (`BuildScheduler`) works out the parts, the meshes and the cables, up to four pieces
+    under way. It may not ask the terrain: `LiftGround` notes each height it lacks, the main thread answers, the station is worked out again
+    until it asks nothing, so it is the one built on the true terrain (tested). The main thread makes nodes and shapes (shape owners, not a
+    node each) in small steps, at most 1.5 ms a frame, and puts one piece a frame in place; what it replaces stands until then. An origin shift
+    or a line let go drops what is under way. Before, a station took one frame of up to 57 to 85 ms.
+  - `--no-liftworks` leaves them out; `--no-liftworks blink` shows them every other half second (a frame's cost with and without, in one
+    `--perflog`) and prints `[liftworks]`: this script's own time a frame, and the frames it built in.
   - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`
     puts it in the world. Whatever stands or happens at a station takes its place from there.
   - **On a slope** (`LiftWalk`, `plan.Walks(ground)`): only the boarding and unloading part is level. The queue and the ways out lie on the
