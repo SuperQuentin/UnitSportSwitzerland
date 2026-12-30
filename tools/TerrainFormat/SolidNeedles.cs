@@ -89,7 +89,7 @@ public static class SolidNeedles
         return new Building
         {
             Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = low - down, MaxY = high - down,
-            Triangles = tris, Shaft = b.Shaft, Lining = b.Lining, FloorLift = b.FloorLift, Estate = b.Estate, EntrancePoints = b.EntrancePoints,
+            Triangles = tris, Shaft = b.Shaft, Lining = b.Lining, Dwellings = b.Dwellings, FloorLift = b.FloorLift, Estate = b.Estate, EntrancePoints = b.EntrancePoints,
         };
     }
 

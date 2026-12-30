@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Godot;
 using UnitSport.Core;
 using UnitSport.Styles;
@@ -11,7 +13,7 @@ namespace UnitSport.World.Ropeways;
 /// <summary>
 /// What the lifts stand on near an eye (#3383, R3): each line's two stations (<see cref="LiftStationParts"/>), its pylons
 /// (<see cref="LiftPylon"/>), the cables hanging between them and the turning bull wheels, solid where a body may meet them.
-/// One piece is built a frame; past <see cref="NearM"/> the tiles' own baked cable is drawn (<c>world_lifts_near</c>). On a
+/// Pieces are worked out and meshed on a thread of their own, and one a frame is put in place; past <see cref="NearM"/> the tiles' own baked cable is drawn (<c>world_lifts_near</c>). On a
 /// server only what its bots can touch, undrawn. Its children hold world positions and are moved with the origin.
 /// </summary>
 public partial class LiftWorks : Node3D, IOriginContainer
@@ -24,6 +26,10 @@ public partial class LiftWorks : Node3D, IOriginContainer
     private const float SolidM = 200;
     /// <summary>The terrain under a piece moved by more than this since it was built: it is built again, m.</summary>
     private const float Moved = 0.25f;
+    /// <summary>The main thread's part of building stops for this frame past this, ms.</summary>
+    private const double FrameMs = 1;
+    /// <summary>Pieces under way at once: one waits for its thread or the next frame while another is put in place.</summary>
+    private const int AtOnce = 4;
     private static readonly StringName NearGlobal = "world_lifts_near";
 
     private readonly RopewayService _service;
@@ -39,10 +45,34 @@ public partial class LiftWorks : Node3D, IOriginContainer
     private int _rebuilt, _version;
     /// <summary><c>--no-liftworks blink</c>: there every other half second, so that one <c>--perflog</c> has both, whatever else the machine does.</summary>
     private static readonly bool Blink = CmdArgs.Value("--no-liftworks") == "blink";
-    private int _clocked, _buildFrames;
+    private int _clocked, _buildFrames, _built;
     private double _clockedMs, _clockedWorst, _buildMs, _buildWorst;
-    /// <summary>Something may be left to build; otherwise nothing is asked again before the next poll.</summary>
+    /// <summary>Something may be left to begin; otherwise nothing is asked again before the next poll.</summary>
     private bool _building;
+    private readonly List<Job> _jobs = new();
+    private volatile bool _left;
+
+    /// <summary>One thread, below the game's priority: a line's own lazy values are then never worked out twice at once.</summary>
+    private static readonly Lazy<BuildScheduler> Worker = new(() => new BuildScheduler(1));
+
+    /// <summary>A piece on its way (or, without one, the line's cable): what the main thread does of it, a small step at a time, and what it waits for.</summary>
+    private sealed class Job
+    {
+        public required Works Of;
+        public required Piece? Piece;
+        /// <summary>The world's frame it is made in: moved, it is begun again.</summary>
+        public required OriginFrame Frame;
+        public required IEnumerator<Task?> Steps;
+        public Task? Wait;
+        public int Step;
+        /// <summary>What the last step did, for the blinking run.</summary>
+        public string Did = "";
+        /// <summary>What to put in place, once done; null: nothing stands here.</summary>
+        public Node3D? Node;
+        public MeshInstance3D? Wheel;
+        /// <summary>The terrain under it when it was asked, above its own height, m.</summary>
+        public float Ground;
+    }
 
     /// <summary>This client's.</summary>
     public static LiftWorks? Instance { get; private set; }
@@ -54,7 +84,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         /// <summary>Metres up the line.</summary>
         public required float S;
         public Node3D? Node;
-        /// <summary>The terrain it was built on, m in the world's frame then, and where it was asked, in the piece's own axes.</summary>
+        /// <summary>The terrain under it when it was built, above its own height, m.</summary>
         public float Ground;
         public bool Stale = true;
     }
@@ -64,6 +94,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         public required RopewayLine Line;
         public required Piece[] Pieces;
         public MeshInstance3D? Cable;
+        public bool NoCable;
         public readonly List<Node3D> Wheels = new();
         public double Nearest;
     }
@@ -73,10 +104,16 @@ public partial class LiftWorks : Node3D, IOriginContainer
     {
         Name = "LiftWorks";
         (_service, _ground, _eyes, _solidOnly) = (service, ground, eyes, solidOnly);
+        if (service != null) Warm();
         if (solidOnly) return;
         _material = StyleKit.Material(MaterialRole.Ropeway);
         _rope = StyleKit.Material(MaterialRole.RopewayCable);
+        _ = Glass.Value;
+        if (service != null) Aside(() => { WarmMeshes(_material); return true; });
     }
+
+    /// <summary>What the first lift near would run for the first time is compiled ahead, off the main thread.</summary>
+    private static void Warm() => Aside(() => JitWarmup.Compile(typeof(LiftWorks), typeof(LiftGround), typeof(LiftMesh), typeof(LiftStationPlace), typeof(LiftStationPlan), typeof(RopewayLine)));
 
     public LiftWorks() : this(null!, null!, _ => { }, true) { }
 
@@ -89,6 +126,14 @@ public partial class LiftWorks : Node3D, IOriginContainer
 
     public override void _ExitTree()
     {
+        // no thread may make a Godot object once the engine goes
+        _left = true;
+        RenderGate.WhileOpen(() =>
+        {
+            foreach (var job in _jobs)
+                try { job.Wait?.Wait(3000); } catch (AggregateException) { }
+        });
+        for (int i = _jobs.Count - 1; i >= 0; i--) Drop(i);
         if (Instance != this) return;
         Instance = null;
         RenderingServer.GlobalShaderParameterSet(NearGlobal, 0f);
@@ -107,33 +152,46 @@ public partial class LiftWorks : Node3D, IOriginContainer
         {
             Visible = RealClock.Now * 2 % 2 < 1;
             if (!Visible) return;
-            long from = System.Diagnostics.Stopwatch.GetTimestamp();
+            long from = CpuClock.Now();
             Work(delta, origin);
-            Clocked(System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds);
+            Clocked(CpuClock.Us(CpuClock.Now() - from) / 1000);
             return;
         }
         Work(delta, origin);
     }
 
-    /// <summary>For the blinking run: what this script took a frame, said every 1,000 frames it was there; those it built in apart.</summary>
+    /// <summary>For the blinking run: what this script took of the main thread's own time a frame (a clock on the wall counts a busy machine's pauses), said every 1,000 frames it was there; those it built in apart.</summary>
     private void Clocked(double ms)
     {
-        if (_building) { _buildFrames++; _buildMs += ms; _buildWorst = Math.Max(_buildWorst, ms); return; }
+        if (_building || _jobs.Count > 0) { _buildFrames++; _buildMs += ms; _buildWorst = Math.Max(_buildWorst, ms); return; }
         (_clocked, _clockedMs, _clockedWorst) = (_clocked + 1, _clockedMs + ms, Math.Max(_clockedWorst, ms));
         if (_clocked < 1000) return;
-        GD.Print(FormattableString.Invariant($"[liftworks] {_works.Count} lines: {_clockedMs / _clocked:0.0000} ms a frame, worst {_clockedWorst:0.000}; {_buildFrames} frames building or looking, {_buildMs:0.0} ms in all, worst {_buildWorst:0.0}"));
+        GD.Print(FormattableString.Invariant($"[liftworks] {_works.Count} lines: {_clockedMs / _clocked:0.0000} ms a frame, worst {_clockedWorst:0.000}; {_built} pieces put in place, {_buildFrames} frames building or looking, {_buildMs:0.0} ms in all, worst {_buildWorst:0.0}"));
         (_clocked, _clockedMs, _clockedWorst) = (0, 0, 0);
+    }
+
+    private long _lap;
+
+    /// <summary>For the blinking run: names what just took more than 2 ms of the main thread's own time.</summary>
+    private void Lap(string what, Job? job = null)
+    {
+        if (!Blink) return;
+        double ms = CpuClock.Us(CpuClock.Now() - _lap) / 1000;
+        if (ms > 2) GD.Print(FormattableString.Invariant($"[liftworks] slow: {ms:0.0} ms, {what} {(job == null ? "" : job.Piece is { } p ? $"of piece {p.Index}, step {job.Step}, {job.Did}" : "of a cable")}"));
+        _lap = CpuClock.Now();
     }
 
     private void Work(double delta, WorldOrigin origin)
     {
+        if (Blink) _lap = CpuClock.Now();
         if ((_wait -= delta) <= 0)
         {
             _wait = 0.5;
             Poll(origin);
+            Lap("poll");
             _building = true;
         }
-        if (_building) _building = BuildOne(origin);
+        else if (_building || _jobs.Count > 0) Build(origin);   // (looking round is a frame's work of its own)
         foreach (var (_, w) in _works)
         {
             if (w.Wheels.Count == 0 || w.Nearest > 400) continue;
@@ -178,8 +236,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         _version = _ground.Version;
         foreach (var (_, w) in _works)
             foreach (var p in w.Pieces)
-                if (p.Node != null && !p.Stale && _ground.TryGetHeight(p.Node.GlobalPosition, out float h) && Math.Abs(h - p.Node.GlobalPosition.Y - p.Ground) > Moved)
-                    p.Stale = true;
+                if (p.Node != null && !p.Stale && HasMoved(p)) p.Stale = true;
     }
 
     /// <summary>From a point to the line on the map, m.</summary>
@@ -213,104 +270,281 @@ public partial class LiftWorks : Node3D, IOriginContainer
         foreach (var p in w.Pieces) p.Node?.QueueFree();
     }
 
-    /// <summary>Builds the first piece that is missing or stale and has its terrain; false when there is none.</summary>
-    private bool BuildOne(WorldOrigin origin)
+    // ---- building --------------------------------------------------------------------------------
+
+    /// <summary>Begins what is missing or stale and takes what is under way further, for <see cref="FrameMs"/> or until a piece stands.</summary>
+    private void Build(WorldOrigin origin)
+    {
+        while (_building && _jobs.Count < AtOnce) _building = Begin(origin);
+        Lap("begin");
+        long from = System.Diagnostics.Stopwatch.GetTimestamp();
+        for (int i = 0; i < _jobs.Count; i++)
+        {
+            var job = _jobs[i];
+            if (!job.Frame.SameFrame(origin.Frame) || !_works.TryGetValue(job.Of.Line.Key, out var w) || w != job.Of)
+            {
+                Drop(i--);
+                _building = true;
+                continue;
+            }
+            bool more = true;
+            while (more && job.Wait is not { IsCompleted: false })
+            {
+                if (System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds > FrameMs) return;
+                try { more = job.Steps.MoveNext(); }
+                catch (Exception e)
+                {
+                    GD.PushError($"[liftworks] a piece of line {job.Of.Line.Key} was not built: {e}");
+                    if (job.Piece != null) job.Piece.Stale = false;   // not again every frame
+                    else job.Of.NoCable = true;
+                    Drop(i);
+                    return;
+                }
+                job.Wait = more ? job.Steps.Current : null;
+                job.Step++;
+                Lap("make", job);
+            }
+            if (more) continue;
+            Place(job);
+            Lap("place", job);
+            Drop(i);
+            _building = true;
+            return;
+        }
+    }
+
+    /// <summary>Begins the first piece that is missing or stale, has its terrain and is not under way; false when there is none.</summary>
+    private bool Begin(WorldOrigin origin)
     {
         foreach (var (_, w) in _works)
         {
-            if (w.Cable == null && !_solidOnly)
+            if (w.Cable == null && !w.NoCable && !_solidOnly && !UnderWay(w, null))
             {
-                AddChild(w.Cable = Cable(w.Line, origin));
+                Begin(w, null, origin, job => Cable(job));
                 return true;
             }
             foreach (var p in w.Pieces)
             {
-                if (!p.Stale || p.Index < 2 && w.Line.Goods) continue;
+                if (!p.Stale || p.Index < 2 && w.Line.Goods || UnderWay(w, p)) continue;
                 var (e, n, alt, de, dn) = w.Line.At(p.S);
                 var at = origin.ToWorld(e, n, alt);
                 if (!_ground.TryGetHeight(at, out float ground)) continue;   // not loaded yet
-                if (p.Node != null)
-                {
-                    w.Wheels.RemoveAll(x => p.Node.IsAncestorOf(x));
-                    p.Node.QueueFree();
-                }
-                p.Stale = false;
-                p.Node = p.Index < 2 ? Station(w, p.Index == 1, origin) : Pylon(w.Line, at, ground, origin.ToWorld(e + de * 10, n + dn * 10, alt));
-                if (p.Node == null) continue;
-                p.Ground = _ground.TryGetHeight(p.Node.Position, out float h) ? h - p.Node.Position.Y : 0;
-                AddChild(p.Node);
+                if (p.Index < 2) Begin(w, p, origin, job => Station(job, p.Index == 1, origin));
+                else Begin(w, p, origin, job => Pylon(job, at, ground, origin.ToWorld(e + de * 10, n + dn * 10, alt)));
                 return true;
             }
         }
         return false;
     }
 
-    private Node3D Station(Works w, bool top, WorldOrigin origin)
+    private bool UnderWay(Works w, Piece? p)
     {
-        var plan = LiftStationPlan.Of(w.Line, top);
-        var frame = plan.Frame(origin, _ground);
-        float Ground(float right, float up) => _ground.TryGetHeight(frame * new Vector3(right, 0, -up), out float h) ? h - frame.Origin.Y : 0;
-        var node = Assemble($"Station_{w.Line.Key}_{(top ? "top" : "bottom")}", LiftStationParts.Build(plan, Ground, covered: w.Line.Closed(top)), frame);
-        if (_solidOnly || plan.WheelRadius <= 0) return node;
-        var wheel = new MeshInstance3D { Name = "Wheel", Mesh = LiftMesh.Build(LiftStationParts.Wheel(plan.WheelRadius)), MaterialOverride = _material, Position = plan.Wheel.Local() };
-        node.AddChild(wheel);
-        w.Wheels.Add(wheel);
-        return node;
+        foreach (var job in _jobs) if (job.Of == w && job.Piece == p) return true;
+        return false;
     }
 
-    private Node3D? Pylon(RopewayLine line, Vector3 at, float ground, Vector3 on)
+    private void Begin(Works w, Piece? p, WorldOrigin origin, Func<Job, IEnumerator<Task?>> steps)
+    {
+        var job = new Job { Of = w, Piece = p, Frame = origin.Frame, Steps = null! };
+        job.Steps = steps(job);
+        _jobs.Add(job);
+    }
+
+    /// <summary>What was made takes the place of what stood there.</summary>
+    private void Place(Job job)
+    {
+        var (w, node) = (job.Of, job.Node);
+        job.Node = null;
+        _built++;
+        if (node != null) AddChild(node);
+        if (job.Piece is not { } p)
+        {
+            w.Cable = (MeshInstance3D?)node;
+            return;
+        }
+        if (p.Node is { } old)
+        {
+            w.Wheels.RemoveAll(old.IsAncestorOf);
+            old.QueueFree();
+        }
+        if (job.Wheel != null) w.Wheels.Add(job.Wheel);
+        (p.Node, p.Ground) = (node, job.Ground);
+        p.Stale = node != null && HasMoved(p);   // while it was made
+    }
+
+    private bool HasMoved(Piece p) => _ground.TryGetHeight(p.Node!.GlobalPosition, out float h) && Math.Abs(h - p.Node.GlobalPosition.Y - p.Ground) > Moved;
+
+    /// <summary>Lets go of a job, and of what it made and did not put in place.</summary>
+    private void Drop(int i)
+    {
+        var job = _jobs[i];
+        _jobs.RemoveAt(i);
+        job.Steps.Dispose();
+        job.Node?.Free();
+        if (job.Wait is Task<Drawn> made) made.ContinueWith(static t => t.Result.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private static readonly Lazy<bool> Warmed = new(() =>
+    {
+        LiftMesh.Warm();
+        return true;
+    });
+
+    /// <summary>One small piece's meshes are put on a node, on a worker: the game's first took 4 to 5 ms of a frame (#3383).</summary>
+    private static void WarmMeshes(Material material)
+    {
+        using var small = Drawn.Of([.. new[] { LiftSurface.Concrete, LiftSurface.Glass, LiftSurface.Grating }.Select(surface =>
+            new LiftPart(LiftShape.Box, Transform3D.Identity, new Vector3(1, 0.03f, 1), surface, Colors.White, false))], 0);
+        var node = new Node3D { Name = "Warm", Transform = Transform3D.Identity };
+        foreach (var mesh in Meshes(small, material, NearM)) node.AddChild(mesh);
+        node.Free();
+    }
+
+    /// <summary>Off the main thread.</summary>
+    private static Task<T> Aside<T>(Func<T> work) => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Worker.Value);
+
+    private IEnumerator<Task?> Station(Job job, bool top, WorldOrigin origin)
+    {
+        var line = job.Of.Line;
+        var planned = Aside(() => LiftStationPlan.Of(line, top));
+        yield return planned;
+        var plan = planned.Result;
+        var frame = plan.Frame(origin, _ground);
+        float Height(float right, float up) => _ground.TryGetHeight(frame * new Vector3(right, 0, -up), out float h) ? h - frame.Origin.Y : 0;
+        job.Ground = Height(0, 0);
+        var ground = new LiftGround();
+        List<LiftPart> parts;
+        while (true)
+        {
+            var built = Aside(() => LiftStationParts.Build(plan, ground.At, covered: line.Closed(top)));
+            yield return built;
+            parts = built.Result;
+            if (ground.Asked.Count == 0) break;
+            job.Did = "ground";
+            while (ground.Answer(Height)) yield return null;
+        }
+        float wheel = _solidOnly ? 0 : plan.WheelRadius;
+        foreach (var step in Assemble(job, $"Station_{line.Key}_{(top ? "top" : "bottom")}", () => parts, frame, wheel)) yield return step;
+        if (job.Wheel != null) job.Wheel.Position = plan.Wheel.Local();
+    }
+
+    private IEnumerator<Task?> Pylon(Job job, Vector3 at, float ground, Vector3 on)
     {
         float drop = at.Y - ground;
-        if (drop < LiftPylon.Least) return null;
+        if (drop < LiftPylon.Least) yield break;
         var up = (on - at) with { Y = 0 };
         up = up.LengthSquared() < 1e-6f ? Vector3.Forward : up.Normalized();
-        return Assemble("Pylon", LiftPylon.Build(line, drop), new Transform3D(new Basis(up.Cross(Vector3.Up), Vector3.Up, -up), at));
+        job.Ground = -drop;
+        var line = job.Of.Line;
+        foreach (var step in Assemble(job, "Pylon", () => LiftPylon.Build(line, drop), new Transform3D(new Basis(up.Cross(Vector3.Up), Vector3.Up, -up), at), 0)) yield return step;
     }
 
     /// <summary>A node of these parts: the large ones and, near by, the thin ones, and a body for the solid ones.</summary>
-    private Node3D Assemble(string name, List<LiftPart> parts, Transform3D at)
+    /// <param name="wheel">A turning bull wheel's radius, m; 0: none.</param>
+    private IEnumerable<Task?> Assemble(Job job, string name, Func<List<LiftPart>> parts, Transform3D at, float wheel)
     {
-        var node = new Node3D { Name = name, Transform = at };
-        if (!_solidOnly) Draw(node, parts, _material!, NearM);
+        var made = Aside(() =>
+        {
+            _ = Warmed.Value;
+            var all = parts();
+            return _solidOnly || _left ? new Drawn(all) : Drawn.Of(all, wheel);
+        });
+        yield return made;
+        var drawn = made.Result;
+        job.Did = "a mesh";
+        Lap("result", job);
+        var node = job.Node = new Node3D { Name = name, Transform = at };
+        Lap("node", job);
+        foreach (var mesh in Meshes(drawn, _material!, NearM))
+        {
+            Lap("mesh node", job);
+            node.AddChild(mesh);
+            yield return null;
+        }
+        job.Did = "the wheel";
+        ZoomRanges.TrackTree(node);   // a zoomed view sees them further
+        if (drawn.Wheel != null) node.AddChild(job.Wheel = new MeshInstance3D { Name = "Wheel", Mesh = drawn.Wheel, MaterialOverride = _material });
+        yield return null;
         var body = new StaticBody3D { Name = "Solid" };
-        LiftMesh.Solids(parts, body);
         node.AddChild(body);
-        return node;
+        foreach (var part in drawn.Parts)
+        {
+            if (!part.Solid) continue;
+            job.Did = "a solid part";
+            LiftMesh.Solid(part, body);
+            yield return null;
+        }
     }
 
-    private static readonly Lazy<StandardMaterial3D> Panes = new(() => StyleKit.Glass(new StandardMaterial3D
+    /// <summary>A piece's parts and their meshes.</summary>
+    private sealed record Drawn(List<LiftPart> Parts) : IDisposable
+    {
+        public ArrayMesh? Mesh, Panes, Detail, Wheel;
+
+        /// <summary>Any thread.</summary>
+        public static Drawn Of(List<LiftPart> parts, float wheel)
+        {
+            static bool Thin(LiftPart p) => p.Surface != LiftSurface.Glass && (p.Shape == LiftShape.Tube ? Math.Max(p.Size.X, p.Size.Z) < 0.045f : p.Size[(int)p.Size.MinAxisIndex()] < 0.06f && p.Surface is LiftSurface.Grating or LiftSurface.Rubber);
+            return new Drawn(parts)
+            {
+                Mesh = LiftMesh.Build(parts.Where(p => !Thin(p) && p.Surface != LiftSurface.Glass)),
+                Panes = LiftMesh.Build(parts.Where(p => p.Surface == LiftSurface.Glass)),
+                Detail = LiftMesh.Build(parts.Where(Thin)),
+                Wheel = wheel > 0 ? LiftMesh.Build(LiftStationParts.Wheel(wheel)) : null,
+            };
+        }
+
+        public void Dispose()
+        {
+            using var gate = RenderGate.Hold();
+            Mesh?.Dispose();
+            Panes?.Dispose();
+            Detail?.Dispose();
+            Wheel?.Dispose();
+        }
+    }
+
+    private static readonly Lazy<StandardMaterial3D> Glass = new(() => StyleKit.Glass(new StandardMaterial3D
     {
         AlbedoColor = new Color(0.10f, 0.14f, 0.17f, 0.35f), Roughness = 0.08f, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
     }));
 
-    private static void Draw(Node3D node, List<LiftPart> parts, Material material, float far)
+    private static IEnumerable<MeshInstance3D> Meshes(Drawn drawn, Material material, float far)
     {
-        static bool Thin(LiftPart p) => p.Surface != LiftSurface.Glass && (p.Shape == LiftShape.Tube ? Math.Max(p.Size.X, p.Size.Z) < 0.045f : p.Size[(int)p.Size.MinAxisIndex()] < 0.06f && p.Surface is LiftSurface.Grating or LiftSurface.Rubber);
-        if (LiftMesh.Build(parts.Where(p => !Thin(p) && p.Surface != LiftSurface.Glass)) is { } mesh)
-            node.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = mesh, MaterialOverride = material, VisibilityRangeEnd = far });
+        if (drawn.Mesh is { } mesh) yield return new MeshInstance3D { Name = "Mesh", Mesh = mesh, MaterialOverride = material, VisibilityRangeEnd = far };
         // panes one sees through near by, and as dark as they are from further off
-        if (LiftMesh.Build(parts.Where(p => p.Surface == LiftSurface.Glass)) is { } panes)
+        if (drawn.Panes is { } panes)
         {
-            node.AddChild(new MeshInstance3D { Name = "Glass", Mesh = panes, MaterialOverride = Panes.Value, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-            if (far > 0) node.AddChild(new MeshInstance3D { Name = "GlassFar", Mesh = panes, MaterialOverride = material, VisibilityRangeBegin = DetailM, VisibilityRangeEnd = far, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            yield return new MeshInstance3D { Name = "Glass", Mesh = panes, MaterialOverride = Glass.Value, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            if (far > 0) yield return new MeshInstance3D { Name = "GlassFar", Mesh = panes, MaterialOverride = material, VisibilityRangeBegin = DetailM, VisibilityRangeEnd = far, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         }
-        if (LiftMesh.Build(parts.Where(Thin)) is { } thin)
-            node.AddChild(new MeshInstance3D { Name = "Detail", Mesh = thin, MaterialOverride = material, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        ZoomRanges.TrackTree(node);   // a zoomed view sees them further
+        if (drawn.Detail is { } thin)
+            yield return new MeshInstance3D { Name = "Detail", Mesh = thin, MaterialOverride = material, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    }
+
+    private static void Draw(Node3D node, List<LiftPart> parts, Material material)
+    {
+        foreach (var mesh in Meshes(Drawn.Of(parts, 0), material, 0)) node.AddChild(mesh);
+        ZoomRanges.TrackTree(node);
     }
 
     // ---- the cables -----------------------------------------------------------------------------
 
-    private MeshInstance3D Cable(RopewayLine line, WorldOrigin origin)
+    private IEnumerator<Task?> Cable(Job job)
     {
+        var (line, frame) = (job.Of.Line, job.Frame);
         var (e0, n0, alt0, _, _) = line.At(0);
-        var first = origin.ToWorld(e0, n0, alt0);
-        var mesh = CableMesh(line, (s, side) =>
+        var first = frame.ToWorld(e0, n0, alt0);
+        var made = Aside(() => new Drawn([])
         {
-            var (e, n, _, de, dn) = line.At(s);
-            return origin.ToWorld(e - dn * side, n + de * side, line.Rail(s)) - first;   // where the grips run
+            Mesh = _left ? null : CableMesh(line, (s, side) =>
+            {
+                var (e, n, _, de, dn) = line.At(s);
+                return frame.ToWorld(e - dn * side, n + de * side, line.Rail(s)) - first;   // where the grips run
+            }),
         });
-        return new MeshInstance3D { Name = $"Cable_{line.Key}", Mesh = mesh, MaterialOverride = _rope, Position = first, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        yield return made;
+        job.Node = new MeshInstance3D { Name = $"Cable_{line.Key}", Mesh = made.Result.Mesh, MaterialOverride = _rope, Position = first, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
 
     /// <summary>
@@ -373,12 +607,13 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 Strip(round, radius);
             }
         }
-        var arrays = new Godot.Collections.Array();
+        using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray();
         arrays[(int)Mesh.ArrayType.Normal] = along.ToArray();
         arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
         arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
+        using var gate = RenderGate.Hold();   // the mesh store's calls alone (#2274)
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         return mesh;
@@ -413,14 +648,14 @@ public partial class LiftWorks : Node3D, IOriginContainer
                     var plan = LiftStationPlan.Of(Sample(kind, seats, detachable), top);
                     var node = new Node3D();
                     var material = StyleKit.Material(MaterialRole.Ropeway);
-                    Draw(node, LiftStationParts.Build(plan, (_, _) => 0), material, 0);
+                    Draw(node, LiftStationParts.Build(plan, (_, _) => 0), material);
                     if (plan.WheelRadius > 0) node.AddChild(new MeshInstance3D { Mesh = LiftMesh.Build(LiftStationParts.Wheel(plan.WheelRadius)), MaterialOverride = material, Position = plan.Wheel.Local() });
                     return node;
                 });
             yield return ($"{name}, pylon", () =>
             {
                 var node = new Node3D();
-                Draw(node, LiftPylon.Build(Sample(kind, seats, detachable), 12), StyleKit.Material(MaterialRole.Ropeway), 0);
+                Draw(node, LiftPylon.Build(Sample(kind, seats, detachable), 12), StyleKit.Material(MaterialRole.Ropeway));
                 foreach (var part in node.GetChildren()) ((Node3D)part).Position += Vector3.Up * 12;
                 return node;
             });
@@ -432,7 +667,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 var line = Sample(RopewayKind.CableCar, 80);
                 line.Apply(new Terrain.Format.RopewayInfo(2600000, 1130000, 2600000, 1130400, "cable_car", 0, 80, null, "") { Ground0 = 1495, Ground1 = 1545, Island = island, Only = only });
                 var node = new Node3D();
-                Draw(node, LiftStationParts.Build(LiftStationPlan.Of(line, false), (_, _) => 0), StyleKit.Material(MaterialRole.Ropeway), 0);
+                Draw(node, LiftStationParts.Build(LiftStationPlan.Of(line, false), (_, _) => 0), StyleKit.Material(MaterialRole.Ropeway));
                 return node;
             });
     }

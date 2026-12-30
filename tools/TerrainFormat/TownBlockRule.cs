@@ -13,7 +13,9 @@ namespace UnitSport.Terrain.Format;
 /// row of houses as one solid, and the GWR record matched to it is a minor one inside it: Coppet's Grand-Rue, twelve houses
 /// under an annex's record, a 77 m wall with no window. A shed, a barn or a works holds no other building's door.</item>
 /// <item>A <b>home under a minor record</b> (#3305): anywhere else, such a solid at least <see cref="MinWallM"/> high, no barn,
-/// with the door of a residential building on its own footprint is <see cref="BuildingKind.Other"/>.</item>
+/// with the door of a residential building on its own footprint is <see cref="BuildingKind.Other"/>. Where the tile knows the
+/// register's dwellings under each roof (<see cref="BuildingTile.RegisterDwellings"/>), several of them read any of the four
+/// kinds as one, a converted barn too, and a solid with none stays what it is whatever door is on it.</item>
 /// <item>A <b>barn filed as a garage</b> (#2531): outside towns and suburbs, a "garage" at least <see cref="BarnWallM"/> high
 /// (or an old remise from <see cref="RemiseWallM"/>) is <see cref="BuildingKind.Agricultural"/>.</item>
 /// </list>
@@ -59,6 +61,15 @@ public static class TownBlockRule
     /// </summary>
     public const float HomeWorksM2 = 600f;
 
+    /// <summary>The dwellings under a roof that make a minor solid a home by themselves (#3305): one is a caretaker's or a farmer's.</summary>
+    public const int SeveralDwellings = 2;
+
+    /// <summary>
+    /// The most footprint a barn (or a village's "garage", which is one) has for each dwelling under its roof to be read as a
+    /// home, m² (#3305): over it, the farmhouse joined to the barn has the dwellings, and most of the wall is the barn's.
+    /// </summary>
+    public const float HomeBarnM2 = 200f;
+
     /// <summary>Whether a solid of this recorded kind and wall height, standing in this place, is read as a town block.</summary>
     public static bool Reads(BuildingKind kind, float wallM, SettlementClass place) => Minor(kind) && wallM >= MinWallM && Town(place);
 
@@ -77,6 +88,15 @@ public static class TownBlockRule
     public static bool ReadsHome(BuildingKind kind, float wallM, float areaM2, int homes) =>
         Minor(kind) && kind != BuildingKind.Agricultural && wallM >= MinWallM && homes > 0
         && (kind != BuildingKind.Industrial || areaM2 <= HomeWorksM2 * homes);
+
+    /// <summary>
+    /// Whether a solid of this recorded kind and wall height, with <paramref name="dwellings"/> of the register under its roof, is
+    /// read as a home by them alone (#3305): several, and no more footprint for each than <see cref="HomeWorksM2"/>, a barn's or a
+    /// garage's than <see cref="HomeBarnM2"/>. Before <see cref="ReadsBarn"/>: a garage's record under a block of 25 flats is no barn.
+    /// </summary>
+    public static bool ReadsDwellings(BuildingKind kind, float wallM, float areaM2, int dwellings) =>
+        Minor(kind) && wallM >= MinWallM && dwellings >= SeveralDwellings
+        && areaM2 <= (kind is BuildingKind.Agricultural or BuildingKind.Garage ? HomeBarnM2 : HomeWorksM2) * dwellings;
 
     /// <summary>
     /// Whether a solid filed as a garage, standing outside a town, is read as a barn (#2531, S27). In villages the GWR record
@@ -114,10 +134,10 @@ public static class TownBlockRule
 
     /// <summary>
     /// Reads the tile's solids again (<see cref="Reads"/>, <see cref="ReadsHouses"/>, <see cref="ReadsBarn"/> when
-    /// <paramref name="barns"/>, <see cref="ReadsHome"/>); returns how many. Each one read is replaced by a copy with the new kind, everything else kept.
+    /// <paramref name="barns"/>, <see cref="ReadsDwellings"/> and <see cref="ReadsHome"/>); returns how many. Each one read is replaced by a copy with the new kind, everything else kept.
     /// The place is the settlement map of the tile as given (<see cref="SettlementMap.For"/>), computed before any change.
     /// <paramref name="entrances"/>: the tile's register entrances in the tile's frame (the address tile's, or the leaf's own
-    /// section's, #2837), or null where none are known (a leaf without that section): then no block of houses and no home is found.
+    /// section's, #2837), or null where none are known (a leaf without that section): then no block of houses is found, and a home only by its dwellings.
     /// </summary>
     public static int Apply(BuildingTile tile, IReadOnlyList<Entrance>? entrances, bool barns = true)
     {
@@ -139,14 +159,15 @@ public static class TownBlockRule
                 (others, homes) = (OtherEntrances(tile, near, owners), HomeDoors(tile, near, owners));
             }
             var kind = Reads(b.Kind, wall, place) || others != null && ReadsHouses(b.Kind, wall, others[i]) ? BuildingKind.Other
+                : tile.RegisterDwellings && ReadsDwellings(b.Kind, wall, area, b.Dwellings) ? BuildingKind.Other
                 : barns && ReadsBarn(b.Kind, wall, place, b.YearBuilt) ? BuildingKind.Agricultural
-                : homes != null && ReadsHome(b.Kind, wall, area, homes[i]) ? BuildingKind.Other
+                : homes != null && (!tile.RegisterDwellings || b.Dwellings > 0) && ReadsHome(b.Kind, wall, area, homes[i]) ? BuildingKind.Other
                 : b.Kind;
             if (kind == b.Kind) continue;
             tile.Buildings[i] = new Building
             {
                 Kind = kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
-                MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift, Shaft = b.Shaft, Lining = b.Lining,
+                MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift, Shaft = b.Shaft, Dwellings = b.Dwellings, Lining = b.Lining,
             };
             count++;
         }
@@ -189,7 +210,7 @@ public static class TownBlockRule
             leafBuildings[i] = new Building
             {
                 Kind = BuildingKind.Other, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
-                MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift, Shaft = b.Shaft, Lining = b.Lining,
+                MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift, Shaft = b.Shaft, Dwellings = b.Dwellings, Lining = b.Lining,
             };
             count++;
         }

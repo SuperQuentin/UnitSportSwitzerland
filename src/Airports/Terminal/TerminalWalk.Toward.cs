@@ -36,7 +36,8 @@ public sealed partial class TerminalWalk
     }
 
     /// <summary>The way to the nearest of some places from everywhere, staff doors shut: the same prices as <see cref="From"/>.</summary>
-    public Way Toward(IEnumerable<(int Level, Vector2 At)> places)
+    /// <param name="lands">For who lands: by the corridors made for them where there are any (<see cref="ZoneKind.WayOut"/>), not through the lounges.</param>
+    public Way Toward(IEnumerable<(int Level, Vector2 At)> places, bool lands = false)
     {
         if (_into == null)
         {
@@ -56,6 +57,7 @@ public sealed partial class TerminalWalk
         var step = new byte[_zone.Length];
         // every price is a whole number of half metres, so the queue is a ring of lists (Dial's)
         const int ring = 1024;
+        var waits = lands ? Lounges() : null;
         var queue = new List<int>[ring];
         for (int i = 0; i < ring; i++) queue[i] = [];
         int waiting = 0;
@@ -79,7 +81,7 @@ public sealed partial class TerminalWalk
 
                 void Come(int k, int metres, byte by)
                 {
-                    int cost = now + Math.Min(ring - 1, metres + enter);
+                    int cost = now + Math.Min(ring - 1, metres + enter + (waits != null && by < 4 && _zone[k] >= 0 && waits[_zone[k]] ? 3 : 0));
                     if (_solid[k] || _zone[k] < 0 || price[k] <= cost || by < 4 && _zone[k] != _zone[to] && !Passes(k, to, staff: false)) return;
                     price[k] = cost;
                     units[k] = (ushort)Math.Min(ushort.MaxValue - 1, units[to] + metres);
