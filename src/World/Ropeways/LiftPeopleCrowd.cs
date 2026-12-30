@@ -105,7 +105,8 @@ public sealed class LiftPeopleCrowd
         if (Riders == 0) return;
         if (_plan.Queue is not { } queue) return;
         // with every trip full the queue reaches back to most of its places
-        _ahead = Math.Clamp((int)(queue.Places * 0.8f / Riders) - 1, 1, MostAhead);
+        // (with single seats every other one goes up free)
+        _ahead = Math.Clamp(((int)(queue.Places * 0.8f / Riders) - 1) * (Seats == 1 ? 2 : 1), 1, MostAhead);
         _walk = Off + queue.Length;
     }
 
