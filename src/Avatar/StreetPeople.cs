@@ -58,7 +58,7 @@ public readonly record struct StreetPerson(FigureLook Look, float Scale, float P
 public static class StreetPeople
 {
     /// <summary>How many grown-up and child looks there are: every skin is built once and kept, so the set is small.</summary>
-    public const int Adults = 40, Children = 8;
+    public const int Adults = TrafficCars.People, Children = 8;   // (#3546) the traffic's drivers are these
 
     /// <summary>A far walker's stride: this many baked frames over one gait cycle.</summary>
     public const int Frames = 4;

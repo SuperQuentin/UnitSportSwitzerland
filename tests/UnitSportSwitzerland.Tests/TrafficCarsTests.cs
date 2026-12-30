@@ -164,4 +164,52 @@ public class TrafficCarsTests
                 }
             }
     }
+
+    [Fact]
+    public void About_half_the_Swiss_cars_are_grey_silver_black_or_white()
+    {
+        // (#3546) by weight, not by how many paints a list has: it was three quarters
+        var rng = new Random(3546);
+        int neutral = 0, coloured = 0;
+        for (int i = 0; i < 20000; i++)
+        {
+            ushort look = TrafficCars.Pick(RulesProfileId.Switzerland, RoadClass.Road, rng.NextDouble(), rng.Next());
+            if (TrafficCars.Neutral(TrafficCars.PaintOf(look))) neutral++; else coloured++;
+        }
+        Assert.InRange(neutral / (float)(neutral + coloured), 0.45f, 0.58f);
+    }
+
+    [Fact]
+    public void A_car_never_looks_like_the_ones_it_queues_with()
+    {
+        // (#3546) neither the model in the same paint nor the same person at the wheel as any of its neighbours
+        var rng = new Random(2917);
+        var near = new List<ushort>();
+        for (int i = 0; i < 5000; i++)
+        {
+            if (near.Count == 6) near.RemoveAt(0);
+            ushort look = TrafficCars.Pick(RulesProfileId.Switzerland, RoadClass.Road, rng.NextDouble(), rng.Next(), near.ToArray());
+            foreach (var other in near)
+            {
+                Assert.NotEqual(TrafficCars.Body(other), TrafficCars.Body(look));
+                Assert.NotEqual(TrafficCars.PersonOf(TrafficCars.ModelOf(other), TrafficCars.DriverOf(other)),
+                    TrafficCars.PersonOf(TrafficCars.ModelOf(look), TrafficCars.DriverOf(look)));
+            }
+            near.Add(look);
+        }
+    }
+
+    [Fact]
+    public void A_look_carries_its_driver_and_the_meshes_do_not()
+    {
+        for (int d = 0; d < TrafficCars.Drivers; d++)
+        {
+            ushort look = TrafficCars.Look(3, 6, d);
+            Assert.Equal((3, 6, d), (TrafficCars.ModelOf(look), TrafficCars.PaintOf(look), TrafficCars.DriverOf(look)));
+            Assert.Equal(TrafficCars.Look(3, 6), TrafficCars.Body(look));
+        }
+        // each model's drivers are people of their own: no two of one model alike
+        for (int m = 0; m < TrafficCars.Models.Length; m++)
+            Assert.Equal(TrafficCars.Drivers, Enumerable.Range(0, TrafficCars.Drivers).Select(d => TrafficCars.PersonOf(m, d)).Distinct().Count());
+    }
 }
