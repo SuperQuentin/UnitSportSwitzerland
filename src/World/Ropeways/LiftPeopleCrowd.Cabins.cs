@@ -33,8 +33,10 @@ public sealed partial class LiftPeopleCrowd
         public double Phase;
         /// <summary>From a trip's leaving until its first rider is at the door at the top, s.</summary>
         public double Off;
-        /// <summary>The way along the platform from the queue's front to the door, without its ends.</summary>
-        public LiftSpot[] To = [];
+        /// <summary>For each track of a cable car (a gondola has one) and lane of the queue the way from the lane's front to the door, without its end.</summary>
+        public LiftSpot[][][] To = [];
+        /// <summary>And the way from where one gets off out of the top station.</summary>
+        public LiftFootway[] Out = [];
         /// <summary>How long a cable car's people take to gather, s; 0 on a gondola.</summary>
         public double Spread;
     }
@@ -95,11 +97,35 @@ public sealed partial class LiftPeopleCrowd
         to.Phase = first;
         lead = 0;
         if (_plan.Queue is not { } queue) return to;
-        if (LiftPeopleWays.Find(_plan, queue.Head.Moved(queue.Head.FaceRight * 0.5f, queue.Head.FaceUp * 0.5f), _plan.Loading[0].Stand) is not { } way) { riders = 0; return to; }
-        to.To = way.Count > 2 ? [.. way.GetRange(1, way.Count - 2)] : [];
-        lead = (riders - 1) * to.Apart + (new LiftFootway(way).Length + queue.Width) / Pace + 0.5;
+        int tracks = _line.Shuttle ? 2 : 1;
+        (to.To, to.Out) = (new LiftSpot[tracks][][], new LiftFootway[tracks]);
+        float longest = 0;
+        for (int track = 0; track < tracks; track++)
+        {
+            to.To[track] = new LiftSpot[queue.Abreast][];
+            if (_line.Only is { } only && only != track) continue;
+            if (LiftPeopleWays.Out(_top, Berth(_top.Unloading, track).Stand, Off) is not { } leaves) { riders = 0; return to; }
+            to.Out[track] = leaves;
+            for (int lane = 0; lane < queue.Abreast; lane++)
+            {
+                if (LiftPeopleWays.Find(_plan, queue.At(lane), Berth(_plan.Loading, track).Stand) is not { } way) { riders = 0; return to; }
+                to.To[track][lane] = [.. way.GetRange(0, way.Count - 1)];
+                longest = Math.Max(longest, new LiftFootway(way).Length);
+            }
+        }
+        lead = (riders - 1) * to.Apart + (longest + (riders - 1) / queue.Abreast * queue.RowGap) / Pace + 0.7;
         return to;
     }
+
+    /// <summary>Where one gets on or off a track's cabin.</summary>
+    private static LiftBerth Berth(IReadOnlyList<LiftBerth> berths, int track)
+    {
+        foreach (var b in berths)
+            if (b.SecondTrack == (track == 1)) return b;
+        return berths[0];
+    }
+
+    private int TrackOf(long trip) => _line.Shuttle ? CarrierOf(trip) : 0;
 
     /// <summary>Which of a cabin's riders is at the door when, on the way in, s before the trip leaves.</summary>
     private double InAt(int rider, int riders) => (riders - 1 - rider) * _cabin!.Apart;
@@ -135,10 +161,11 @@ public sealed partial class LiftPeopleCrowd
             double at = InAt(i, riders), left = Leaves(trip) - at - time;
             if (left <= 0) continue;   // aboard
             var front = Front(trip, i);
+            var by = _cabin!.To[TrackOf(trip)][Lane(trip, i)];
             var door = DoorAt(_plan, trip, -at);
             float far = 0;
             var from = front;
-            foreach (var p in _cabin!.To)
+            foreach (var p in by)
             {
                 far += Apart(from, p);
                 from = p;
@@ -146,7 +173,7 @@ public sealed partial class LiftPeopleCrowd
             far += Apart(from, door);
             float togo = (float)(left * Pace);
             if (togo >= far) { to.Add(new LiftPerson(IdOf(trip, i), front, LiftAct.Load, 0, 0)); continue; }
-            to.Add(new LiftPerson(IdOf(trip, i), Along(front, _cabin.To, door, far - togo), LiftAct.Load, far - togo, Pace));
+            to.Add(new LiftPerson(IdOf(trip, i), Along(front, by, door, far - togo), LiftAct.Load, far - togo, Pace));
         }
     }
 
@@ -198,8 +225,10 @@ public sealed partial class LiftPeopleCrowd
     /// <summary>Whoever got out of a cabin at the top a moment ago, in the top station's frame; by the seconds that went by, as <see cref="Leaving"/>.</summary>
     private void LeavingCabin(in LiftHours hours, List<LiftPerson> to)
     {
-        if (_cabin is not { } cabin || _off is not { } off || Riders == 0) return;
-        double time = hours.Lift, longest = (off.Length + 5) / Pace;
+        if (_cabin is not { } cabin || Riders == 0) return;
+        double time = hours.Lift, longest = 0;
+        foreach (var way in cabin.Out)
+            if (way != null) longest = Math.Max(longest, (way.Length + 5) / Pace);
         for (long trip = Trip(time - cabin.Off) + 1, last = trip - 60; trip > last; trip--)
         {
             double first = Leaves(trip) + cabin.Off;
@@ -211,7 +240,7 @@ public sealed partial class LiftPeopleCrowd
                 double at = Leaves(trip) + OutAt(i, riders);
                 if (at > time) continue;
                 float gone = (float)(hours.Sim - hours.Course.SimAt(at)) * Pace;
-                if (OutOn(off, DoorAt(_top, trip, OutAt(i, riders)), gone, i) is { } spot) to.Add(new LiftPerson(IdOf(trip, i), spot, LiftAct.Off, gone, Pace));
+                if (OutOn(cabin.Out[TrackOf(trip)], DoorAt(_top, trip, OutAt(i, riders)), gone, i) is { } spot) to.Add(new LiftPerson(IdOf(trip, i), spot, LiftAct.Off, gone, Pace));
             }
         }
     }
@@ -221,7 +250,7 @@ public sealed partial class LiftPeopleCrowd
     {
         // past the first of its points the way is everybody's
         float skip = Apart(off.First, off.Points[1]);
-        float aside = (rider % 3 - 1) * 0.2f;
+        float aside = (rider % 3 - 1) * 0.1f;
         var on = off.At(skip + 0.01f, aside);
         float first = Apart(from, on);
         if (gone < first) return Between(from, on, gone / first);

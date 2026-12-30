@@ -133,8 +133,10 @@ public static class LiftPeopleWays
         {
             bool end = Math.Abs(r - from.Right) + Math.Abs(u - from.Up) < 0.6f || Math.Abs(r - to.Right) + Math.Abs(u - to.Up) < 0.6f;
             if (end) return 1;
-            if (!room.Contains(r, u) || solid.Exists(s => s.Contains(r, u))) return float.PositiveInfinity;
-            return strips.Exists(s => s.Contains(r, u)) ? 30 : 1;
+            if (!room.Contains(r, u)) return float.PositiveInfinity;
+            foreach (var s in solid) if (s.Contains(r, u)) return float.PositiveInfinity;
+            foreach (var s in strips) if (s.Contains(r, u)) return 30;
+            return 1;
         }
         LiftSpot Spot((int I, int K) c) => new(from.Right + c.I * Step, from.Up + c.K * Step, 0, 0, 1);
 

@@ -112,6 +112,7 @@ public class LiftPeopleCabinTests(ITestOutputHelper log)
         for (double t = from; t < to; t += step)
         {
             var now = new Dictionary<ulong, LiftSpot>();
+            var rides = new HashSet<ulong>();
             if (top) crowd.Leaving(Still(t), false, people);
             else crowd.Queue(Still(t), people);
             foreach (var p in people)
@@ -131,13 +132,14 @@ public class LiftPeopleCabinTests(ITestOutputHelper log)
                 if (Math.Abs(way.Up) > 20) continue;
                 aboard++;
                 if (!now.TryAdd(r.Id, way.Moved(way.FaceUp * r.X - way.FaceRight * r.Z, -way.FaceRight * r.X - way.FaceUp * r.Z))) return $"{t - from:F1} s: in the cabin and out of it";
+                if (r.Speed == 0) rides.Add(r.Id);   // (carried off, as fast as the cabin goes)
                 var shape = CabinShape.Of(line, r.Carrier);
                 // through the door only while it is open
                 if (Math.Abs(r.X) > shape.HalfWidth - 0.1f && RopewayMotion.Doors(line, r.Carrier, t) < CabinShape.Passable) return $"{t - from:F1} s: through a shut door";
                 if (r.Speed == 0 && !r.Sits && Math.Abs(r.Z) < shape.DoorHalf) return "stands before the door";
             }
             foreach (var (id, spot) in now)
-                if (was.TryGetValue(id, out var before) && Apart(before, spot) > (line.Cabin ? 2.2f : 5f) * step + 0.12f) return $"{t - from:F1} s: {Apart(before, spot):F1} m in {step} s, from {before.Right:F1}, {before.Up:F1} to {spot.Right:F1}, {spot.Up:F1}";
+                if (!rides.Contains(id) && was.TryGetValue(id, out var before) && Apart(before, spot) > (line.Cabin ? 2.2f : 5f) * step + 0.12f) return $"{t - from:F1} s: {Apart(before, spot):F1} m in {step} s, from {before.Right:F1}, {before.Up:F1} to {spot.Right:F1}, {spot.Up:F1}";
             foreach (var (id, spot) in was)
                 if (line.Cabin && !now.ContainsKey(id) && Math.Abs(spot.Up) + Math.Abs(spot.Right) < 17) return $"{t - from:F1} s: gone at {spot.Right:F1}, {spot.Up:F1}";
             was = now;

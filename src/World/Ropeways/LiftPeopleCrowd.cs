@@ -72,7 +72,7 @@ public sealed partial class LiftPeopleCrowd
     /// <summary>How many trips ahead of their own people join the queue.</summary>
     private readonly int _ahead;
     private readonly float _walk;
-    /// <summary>A hall's way in to behind the queue, and the way off through a hall's door or out of a cabin's station; null: straight on.</summary>
+    /// <summary>A hall's way in to behind the queue, and a chairlift's way off through a hall's door; null: straight on.</summary>
     private readonly LiftFootway? _in, _off;
     /// <summary>Who waits behind a cabin's riders moves up so long after the first of them set off, s.</summary>
     private readonly double _behind;
@@ -114,7 +114,7 @@ public sealed partial class LiftPeopleCrowd
             Ride = _cabin.Off;
         }
         if (Riders == 0) return;
-        if (_cabin != null || line.Closed(true))
+        if (_cabin == null && line.Closed(true))
         {
             _off = _top.Unloading.Count > 0 ? LiftPeopleWays.Out(_top, _top.Unloading[0].Stand, Off) : null;
             if (_off == null) { Riders = 0; return; }
@@ -531,7 +531,7 @@ public sealed partial class LiftPeopleCrowd
         if (_in is { } way)
         {
             // from the door round the rails to the back of the queue
-            float aside = (rider % 3 - 1) * 0.2f, over = Apart(way.At(way.Length, aside), gate);
+            float aside = (rider % 3 - 1) * 0.1f, over = Apart(way.At(way.Length, aside), gate);
             left -= inside;
             return left < over ? Between(way.At(way.Length, aside), gate, 1 - left / over) : way.At(Math.Max(0, way.Length - left + over), aside);
         }
