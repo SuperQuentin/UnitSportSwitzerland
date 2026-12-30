@@ -24,6 +24,7 @@ public static class LiftPeopleLooks
     ];
     private static readonly Color[] Trousers = [new("1b1d22"), new("2b2f38"), new("d6d6d2"), new("23304a"), new("5a5f66"), new("3c2f2a")];
     private static readonly Color[] Helmets = [new("1d1f24"), new("e4e4e0"), new("2a4a78"), new("a83028"), new("4a4d52")];
+    private static readonly Color[] Glasses = [new("d8782a"), new("2a6fb0"), new("33373f"), new("c8a23a"), new("6a4a9a")];
     private static readonly Color StaffRed = new("b3231f"), StaffDark = new("22252c");
 
     private static readonly StreetPerson?[] Made = new StreetPerson?[Count];
@@ -41,12 +42,12 @@ public static class LiftPeopleLooks
     {
         var street = StreetPeople.Adult(i * 3 + 2);
         Color top = Jackets[i % Jackets.Length], bottom = Trousers[i * 5 % Trousers.Length];
-        ItemId[] items = i % 3 == 0
-            ? [ItemId.TazJacket, ItemId.CargoPants, ItemId.CombatBoots, ItemId.AlpineGloves, ItemId.GletscherScarf]
-            : [ItemId.TazJacket, ItemId.CargoPants, ItemId.CombatBoots, ItemId.AlpineGloves, ItemId.BlackShades];
-        var palette = street.Look.Palette with
+        // (no shoes of their own: the boot is the ski's, the trousers go over it)
+        var person = street.Look.Palette.Appearance;
+        var palette = street.Look.Palette.With(person with { HairColour = person.HairColour is 7 or 8 ? person.HairColour : i * 5 % 4 }) with
         {
-            Jersey = top, Shorts = bottom, Shoes = StaffDark, TopTint = top, BottomTint = bottom, HatTint = null, Helmet = Helmets[i * 3 % Helmets.Length], Outfit = Outfit.Of(items),
+            GloveTint = i % 4 == 2 ? top : Trousers[i % 2], Goggles = Glasses[i % Glasses.Length],
+            Jersey = top, Shorts = bottom, Shoes = StaffDark, TopTint = top, BottomTint = bottom, HatTint = null, Helmet = Helmets[i * 3 % Helmets.Length], Outfit = Outfit.Of([ItemId.TazJacket, ItemId.CargoPants, ItemId.AlpineGloves]),
         };
         return new StreetPerson(new FigureLook(palette, Helmet: true) { Finest = HumanMeshBuilder.RealLight, Age = street.Look.Age }.InStyle(), street.Scale, 1f, false);
     }
@@ -58,7 +59,7 @@ public static class LiftPeopleLooks
         return street with { Look = street.Look with { Bag = i % 4 == 3 ? default : StreetPeople.BagOf(i % 4 == 0 ? StreetBag.HikingPack : StreetBag.Daypack, (uint)i * 7) } };
     }
 
-    /// <summary>An attendant of no company's: red over dark, a woolly hat in the snow and a cap in summer.</summary>
+    /// <summary>An attendant of no company's: red over dark, gloves and a helmet in the snow, dark glasses in summer.</summary>
     private static StreetPerson Attendant(int i)
     {
         bool snow = i < 2, broad = i % 2 == 0;
@@ -67,13 +68,13 @@ public static class LiftPeopleLooks
             Build = broad ? BodyBuild.Broad : BodyBuild.Slim, HairColour = 1 + i % 3, Hair = broad ? HairStyle.Short : HairStyle.Ponytail,
         };
         ItemId[] items = snow
-            ? [ItemId.BlackBeanie, ItemId.TazJacket, ItemId.CargoPants, ItemId.CombatBoots, ItemId.AlpineGloves]
-            : [ItemId.BergfuehrerCap, ItemId.GreenPolo, ItemId.CargoPants, ItemId.CombatBoots];
+            ? [ItemId.TazJacket, ItemId.CargoPants, ItemId.CombatBoots, ItemId.AlpineGloves]
+            : [ItemId.BlackShades, ItemId.NavyPolo, ItemId.CargoPants, ItemId.CombatBoots];
         var palette = (HumanPalette.Default with
         {
-            Jersey = StaffRed, Shorts = StaffDark, Shoes = new Color("1a1a1a"), TopTint = StaffRed, BottomTint = StaffDark, HatTint = snow ? StaffDark : StaffRed, Outfit = Outfit.Of(items),
+            Jersey = StaffRed, Shorts = StaffDark, Shoes = new Color("1a1a1a"), TopTint = StaffRed, BottomTint = StaffDark, GloveTint = StaffDark, Helmet = StaffDark, Outfit = Outfit.Of(items),
         }).With(a);
-        return new StreetPerson(new FigureLook(palette) { Finest = HumanMeshBuilder.RealLight }.InStyle(), broad ? 1.02f : 0.97f, 1f, false);
+        return new StreetPerson(new FigureLook(palette, Helmet: snow) { Finest = HumanMeshBuilder.RealLight }.InStyle(), broad ? 1.02f : 0.97f, 1f, false);
     }
 
     /// <summary>
@@ -86,7 +87,7 @@ public static class LiftPeopleLooks
         float s = who % 97 / 97f;
         var hip = j[(int)J.Hip];
         var rest = hip + new Vector3(-0.045f, 0.10f, 0.21f);
-        var shown = j[(int)J.ShoulderL] + new Vector3(-0.16f, -0.12f + 0.03f * MathF.Sin((float)t * 5f), 0.42f);
+        var shown = j[(int)J.ShoulderL] + new Vector3(-0.24f, -0.20f + 0.03f * MathF.Sin((float)t * 5f), 0.38f);
         PatronPoser.Arm(j, true, rest.Lerp(shown, wave));
         PatronPoser.Arm(j, false, hip + new Vector3(0.05f, 0.09f, 0.23f));
         PatronPoser.Head(j, 0.04f, 0.05f * MathF.Sin((float)t * 0.5f + s * 9));

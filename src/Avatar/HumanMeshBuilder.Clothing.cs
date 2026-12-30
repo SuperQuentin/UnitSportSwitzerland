@@ -62,6 +62,7 @@ public static partial class HumanMeshBuilder
         WearSlot.Top => p.TopTint,
         WearSlot.Bottom => p.BottomTint,
         WearSlot.Head => p.HatTint,
+        WearSlot.Hands => p.GloveTint,
         _ => null,
     };
 
@@ -186,6 +187,7 @@ public static partial class HumanMeshBuilder
         if (cover == HairCover.Head) return;
         if (o[WearSlot.Face] is { } mask) AppendMask(s, mask, h);
         if (o[WearSlot.Eyes] is { } eyes) AppendGlasses(s, eyes, h);
+        if (palette.Goggles is { } glass) AppendGoggles(s, glass, h);
         if (o[WearSlot.Ears] is { } ears) AppendPiercings(s, ears, h);
     }
 
@@ -1289,6 +1291,26 @@ public static partial class HumanMeshBuilder
                 s.Tube(from, from + up * 0.04f, hw + 0.031f, hw + 0.030f, c.B, 8);
                 break;
             }
+        }
+    }
+
+    /// <summary>Ski goggles: one wide glass bent round the face in a dark frame, the strap back past the ears.</summary>
+    private static void AppendGoggles(MeshScratch s, Color glass, in Head head)
+    {
+        var f = new Frame(head.Side, head.UpAxis, head.Fwd);
+        var frame = new Color("1d1f24");
+        float k = head.K;
+        var eyes = head.Point(0.104f, Mathf.Pi / 2f, 0.016f);
+        s.Box(eyes, new Vector3(0.094f, 0.070f, 0.030f) * k, frame, f.Basis);
+        s.Box(eyes + f.Fwd * 0.012f * k, new Vector3(0.088f, 0.054f, 0.014f) * k, glass, f.Basis);
+        foreach (float sgn in stackalloc[] { -1f, 1f })
+        {
+            // the outer thirds turn back round the temples
+            var turned = f.Basis * new Basis(Vector3.Up, sgn * 0.75f);
+            var at = eyes + (f.Side * sgn * 0.060f - f.Fwd * 0.012f) * k;
+            s.Box(at, new Vector3(0.042f, 0.068f, 0.030f) * k, frame, turned);
+            s.Box(at + (f.Side * sgn * 0.008f + f.Fwd * 0.009f) * k, new Vector3(0.036f, 0.052f, 0.014f) * k, glass, turned);
+            s.Tube(at - f.Fwd * 0.004f * k, head.Ear(sgn) + f.Side * sgn * 0.008f + f.Up * 0.024f * k, 0.013f * k, frame, 4);
         }
     }
 

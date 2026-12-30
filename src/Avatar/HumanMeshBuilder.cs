@@ -122,6 +122,10 @@ public sealed record HumanPalette(
     public Color? TopTint { get; init; }
     public Color? BottomTint { get; init; }
     public Color? HatTint { get; init; }
+    public Color? GloveTint { get; init; }
+
+    /// <summary>Ski goggles over the eyes, their glass in this colour (#3383, a lift's skiers); null for none. Only NPC looks set it.</summary>
+    public Color? Goggles { get; init; }
 
     /// <summary>
     /// A face of its own instead of <see cref="Appearance"/>'s preset (#2483, the story cast: a seeded face, tuned, the same on

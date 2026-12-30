@@ -31,7 +31,9 @@ public static class SkiGearMeshes
         var s = new MeshScratch();
         SnowRig.AppendSki(s, p, new SnowPose.Ski(Vector3.Zero, 0f, 0f));
         // the boot: a hard shell round the shoe, its cuff leaning as the shin does, under the trousers' hem
-        s.Box(new Vector3(0f, 0.085f, 0.045f), new Vector3(0.106f, 0.085f, 0.30f), boot);
+        s.Tube(new Vector3(0f, 0.078f, -0.095f), new Vector3(0f, 0.080f, 0.10f), 0.058f, 0.060f, boot, 8);
+        s.Tube(new Vector3(0f, 0.080f, 0.10f), new Vector3(0f, 0.062f, 0.205f), 0.060f, 0.036f, boot, 8);
+        s.Box(new Vector3(0f, 0.036f, 0.05f), new Vector3(0.084f, 0.030f, 0.31f), p.Binding);
         s.Tube(new Vector3(0f, 0.09f, -0.02f), new Vector3(0f, 0.24f, 0.012f), 0.066f, 0.070f, boot, 8);
         for (int i = 0; i < 2; i++)
             s.Box(new Vector3(0f, 0.115f + i * 0.055f, 0.055f - i * 0.004f), new Vector3(0.118f, 0.014f, 0.045f), p.Binding);
