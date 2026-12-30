@@ -357,7 +357,7 @@ public sealed class LiftPeopleCrowd
         for (int i = 0; i < riders; i++)
         {
             int place = PlaceOf(seats, i);
-            LiftSpot front = _plan.Queue!.At(i), wait = at.Gated ? at.Waits[place] : front, mark = MarkOf(place);
+            LiftSpot front = Waits(Lane(trip, i), i / _plan.Queue!.Abreast), wait = at.Gated ? at.Waits[place] : front, mark = MarkOf(place);
             if (left > _go) to.Add(Walking(IdOf(trip, i), front, wait, _lead - left, (_lead - _go) * 0.9, Pace));
             else to.Add(Walking(IdOf(trip, i), wait, mark, _go - left - 0.15 * (i % 3), _go * 0.8 - 0.3, LiftBoarding.Walk));
         }
@@ -452,17 +452,35 @@ public sealed class LiftPeopleCrowd
     private (LiftSpot Spot, float Gone, float Speed) Place(long trip, int rider, double time, in LiftHours hours, in LiftGap gap)
     {
         long gone = Trip(time);
-        int before = rider;
-        for (long t = gone + 1; t < trip; t++) before += RidersOf(t, hours, gap);
-        var queue = _plan.Queue!;
-        LiftSpot now = queue.At(before);
-        int left = RidersOf(gone, hours, gap);
+        // one keeps one's lane and only ever goes straight on: behind whoever is before in it
+        int abreast = _plan.Queue!.Abreast, lane = Lane(trip, rider), row = rider / abreast;
+        for (long t = gone + 1; t < trip; t++) row += InLane(t, RidersOf(t, hours, gap));
+        LiftSpot now = Waits(lane, row);
+        int left = InLane(gone, RidersOf(gone, hours, gap));
         double over = Math.Min(MoveUp, _interval * 0.8), part = (time - Leaves(gone)) / over;
         if (left == 0 || part >= 1) return (now, 0, 0);
-        var was = queue.At(before + left);
+        var was = Waits(lane, row + left);
         float x = (float)Math.Clamp(part, 0, 1), far = Apart(was, now);
         return (Between(was, now, x), x * far, (float)(far / over));
+
+        // how many of a trip's riders wait in that lane
+        int InLane(long t, int riders)
+        {
+            int first = lane - Lane(t, 0);
+            if (first < 0) first += abreast;
+            return riders <= first ? 0 : (riders - first - 1) / abreast + 1;
+        }
     }
+
+    /// <summary>The lane of the queue a trip's <paramref name="rider"/>-th waits in: the lanes take turns, so that they are about as long.</summary>
+    private int Lane(long trip, int rider)
+    {
+        int abreast = _plan.Queue!.Abreast;
+        // (where every other carrier stays free, those that do not)
+        return (int)((((Seats == 1 ? trip >> 1 : trip) * Riders + rider) % abreast + abreast) % abreast);
+    }
+
+    private LiftSpot Waits(int lane, int row) => _plan.Queue!.At(row * _plan.Queue.Abreast + lane);
 
     /// <summary>On the way in, <paramref name="left"/> m before their place: straight up behind the pass gates, through one, to it.</summary>
     private LiftSpot Coming(long trip, in LiftSpot place, float left, int rider)

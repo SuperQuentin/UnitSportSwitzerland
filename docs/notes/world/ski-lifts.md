@@ -190,6 +190,7 @@
   - Not yet: cabin lifts have only their attendant (no queue, nobody of the crowd in a cabin), and a chairlift with a closed end (`LiftHall`, 89 of 361
     real ones) has no crowd at all: its way in goes 45 m straight back, through the walls. Its seats are all the players'.
   - `LiftPeopleCrowd.Attendant` picks where the attendant stands: out of the carriers' way, 1.5 m from where people get on or off, inside a hall; tested at every real station.
+  - Everybody keeps their lane of the queue (`Lane`, the lanes in turn) and only goes straight on (`A_queue_moves_straight_on`).
   - **One way, four parts**, no gap between them (`From_the_queue_to_the_way_off_nobody_is_snatched_or_vanishes`): `Queue` (incl. through the
     gates to the marks), `Aboard`, `Leaving` (down the way off and 50 m on, by real seconds: they go on when the lift stops).
   - **Players first**: the server never gives a player a place the crowd has on that trip (`RopewayService.CrowdOn` into

@@ -315,6 +315,49 @@ public class LiftPeopleCrowdTests
         Assert.True(none < stations / 20, $"{none} of {stations} without an attendant");
     }
 
+    /// <summary>Who waits keeps their lane, looks ahead and only ever goes forward; nobody stands in anybody.</summary>
+    [Theory]
+    [InlineData("chair_lift", 4, true)]
+    [InlineData("chair_lift", 6, true)]
+    [InlineData("chair_lift", 2, false)]
+    [InlineData("t-bar", 2, false)]
+    [InlineData("platter", 1, false)]
+    public void A_queue_moves_straight_on(string type, int seats, bool detachable)
+    {
+        var line = Line(type, seats, detachable);
+        var crowd = new LiftPeopleCrowd(line);
+        var head = LiftStationPlan.Of(line, false).Queue!.Head;
+        var waited = new Dictionary<ulong, (float Across, float Along)>();
+        var people = new List<LiftPerson>();
+        var lanes = new HashSet<float>();
+        int moves = 0;
+        for (double t = 9000; t < 9400; t += 0.25)
+        {
+            crowd.Queue(Noon(t), people);
+            foreach (var p in people)
+            {
+                if (p.Act == LiftAct.Load) { waited.Remove(p.Id); continue; }
+                float right = p.Spot.Right - head.Right, up = p.Spot.Up - head.Up;
+                float along = right * head.FaceRight + up * head.FaceUp, across = right * head.FaceUp - up * head.FaceRight;
+                if (waited.TryGetValue(p.Id, out var before))
+                {
+                    Assert.Equal(before.Across, across, 0.01f);
+                    Assert.True(along > before.Along - 0.01f, $"{t}: back from {before.Along} to {along}");
+                    Assert.True(p.Spot.FaceRight * head.FaceRight + p.Spot.FaceUp * head.FaceUp > 0.999f, $"{t}: looks aside");
+                    if (along > before.Along + 0.01f) moves++;
+                }
+                else if (p.Act != LiftAct.Wait) continue;
+                waited[p.Id] = (across, along);
+                lanes.Add(MathF.Round(across, 1));
+            }
+            var standing = people.Where(p => p.Act == LiftAct.Wait).ToList();
+            for (int i = 0; i < standing.Count; i++)
+                for (int k = 0; k < i; k++) Assert.True(Apart(standing[i].Spot, standing[k].Spot) > 0.4f, $"{t}: two in one place");
+        }
+        Assert.True(moves > 50, $"{moves}");
+        Assert.True(lanes.Count > 1, "all in one lane");
+    }
+
     [Fact]
     public void Who_was_never_picked_up_has_no_gap_left()
     {
