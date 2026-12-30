@@ -25,6 +25,8 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     /// <summary>From one height of the ground under a queue to the next, m, and how far out from its middle the outer ones are.</summary>
     private const float HeightStep = 0.75f;
     private const float AsideM = 0.75f;
+    /// <summary>Whose bones move further off than this, m, are posed every other frame.</summary>
+    private const float EachFrameM = 9f;
     /// <summary>Riders are seen from further, m: their chairs are.</summary>
     private const float RideM = 260f;
     /// <summary>Nobody of a station stands further from its middle, m.</summary>
@@ -68,6 +70,10 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
         public double GapAt = double.NegativeInfinity;
         public SkinnedFigure? Figure;
         public int Fist;
+        /// <summary>What its bones were set for last, where, and what that gave for the skis: one that stands or sits still is not posed again.</summary>
+        public (Seat Seat, float Hold, float Stem, float Slope, float Pace, float Phase) Posed;
+        public Transform3D Put;
+        public SkierGear Gear;
     }
 
     private enum Seat : byte { Foot, Chair, Drag }
@@ -91,6 +97,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     private readonly List<LiftRider> _riders = new();
     private readonly List<(int Line, int Carrier, int Place)> _seated = new();
     private bool _shifted;
+    private uint _frame;
     /// <summary>Nobody further than this is placed, m: more than may be drawn are nearer. Without end while fewer are there than may be.</summary>
     private float _reach = float.PositiveInfinity;
     private readonly List<LiftStationPlan> _gone = new();
@@ -120,7 +127,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     /// <summary>For the checks: who there is and why they may not be seen.</summary>
     public string Status() =>
         $"{_lifts.Count} lifts ({_lifts.Values.Count(l => l.Snow != null)} with their snow known), {_stations.Count} stations, {_actors.Count} people, {_actors.Values.Count(a => a.Drawn)} to be drawn, "
-        + $"{_near.Count} near, the nearest {(_near.Count > 0 ? _near[0].Far : -1):F0} m, at most {Most()}, placed to {_reach:F0} m, placing {PlaceMs:F2} of {OwnMs:F2} ms; {LiftPeopleLooks.Status()}";
+        + $"{_near.Count} near, the nearest {(_near.Count > 0 ? _near[0].Far : -1):F0} m, at most {Most()}, placed to {_reach:F0} m, placing {PlaceMs:F2} of {OwnMs:F2} ms, {_posedNow} of {_figures} posed; {LiftPeopleLooks.Status()}";
 
     /// <summary>For the pictures: how far behind the front of a queue its last person waits, m; 0 for an empty one.</summary>
     public float LastIn(LiftStationPlan plan)
@@ -505,6 +512,8 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
         foreach (var b in _skis) b?.Begin();
         foreach (var b in _cuffs) b?.Begin();
         foreach (var b in _poles) b?.Begin();
+        _frame++;
+        _posedNow = 0;
         // one still pose made a frame
         bool mayMake = true;
         int people = 0;
@@ -532,12 +541,27 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
                 if (a.Figure is { } same) same.Show(skin);
                 else Take(a, skin);
                 a.Fist = fist;
+                a.Posed.Hold = float.NaN;
             }
             SkierGear gear;
             if (a.Figure is { } f)
             {
-                f.GlobalTransform = at;
-                gear = Pose(f, a, moves, phase);
+                if (at != a.Put || float.IsNaN(a.Posed.Hold)) f.GlobalTransform = a.Put = at;
+                var posed = a.Seat switch
+                {
+                    // (what cannot be seen of a slope or a bar is no other pose)
+                    Seat.Chair => (a.Seat, Rounded(a.Hold), 0, 0, 0, 0),
+                    Seat.Drag => (a.Seat, Rounded(a.Hold), a.Stem, Rounded(a.Slope), 0, 0),
+                    _ => (a.Seat, 0f, 0f, 0f, moves ? a.Speed : 0f, a.Staff ? (float)(RopewayService.Sim % 3600) : moves ? phase : 0f),
+                };
+                bool never = float.IsNaN(a.Posed.Hold);
+                if (never || posed != a.Posed && (a.Far < EachFrameM || (_frame + i) % 2 == 0))
+                {
+                    a.Gear = Pose(f, a, moves, phase);
+                    a.Posed = posed;
+                    _posedNow++;
+                }
+                gear = a.Gear;
             }
             else
             {
@@ -576,6 +600,10 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
         // with some to spare, so that whoever comes nearer is there before their turn
         _reach = _near.Count > most && most > 0 ? _near[most - 1].Far * 1.25f + 10 : float.PositiveInfinity;
     }
+
+    private static float Rounded(float x) => MathF.Round(x * 200) / 200;
+
+    private int _posedNow;
 
     private SkierGear Pose(SkinnedFigure f, Actor a, bool moves, float phase)
     {
