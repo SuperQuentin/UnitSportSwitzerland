@@ -181,11 +181,20 @@ public static partial class TileRewriter
         if (halves is not null)
             foreach (var (core, node) in halves)
             {
-                if (!planned.Contains(node) || sets.Any(x => x.Contains(node))) continue;
+                void Why(string no) => Console.WriteLine($"  [halves] not joined at {PlaceAt(result.Network.Nodes[node].Position)}: {no}");
+                if (sets.Any(x => x.Contains(node))) continue;
+                if (!planned.Contains(node))
+                {
+                    var own = withHalves.Plans.FirstOrDefault(p => p.Junction.NodeId == node);
+                    Why(own.Junction is null ? "no junction there" : own.Plan.Arms.Count != own.Junction.Arms.Count
+                        ? $"its priority plan has {own.Plan.Arms.Count} arms, the junction {own.Junction.Arms.Count}"
+                        : own.Junction.Arms.Count < 3 ? $"{own.Junction.Arms.Count} arms" : "beyond the block");
+                    continue;
+                }
                 var into = sets.FirstOrDefault(x => x.Overlaps(core));
                 var tryNodes = new HashSet<int>(into ?? core) { node };
                 tryNodes.UnionWith(core);
-                if (Merge(withHalves, tryNodes, result.Network, planned, out _) is null) continue;
+                if (Merge(withHalves, tryNodes, result.Network, planned, out string? refused) is null) { Why(refused ?? "?"); continue; }
                 if (into is not null) sets.Remove(into);
                 sets.Add(tryNodes);
             }
