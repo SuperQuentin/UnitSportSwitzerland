@@ -206,6 +206,21 @@ public partial class CabinNetProbe : Core.ChatProbe
         var spot = Me!.Origin!.ToWorld(e + dn * off + de * back, n - de * off + dn * back, alt - _line.Hang + 0.4f);
         Me.DebugLaunch(spot, Vector3.Zero);
         Expect(await Until(() => Me.IsOnFloor(), 20), "stands at the platform's place");
+        if (!_line.Shuttle) return;
+        // a station is built after its ground: somebody put there first stands on the ground until the platform comes, and must then be on it
+        float Over(float y) => y - Me.Origin!.ToWorld(e, n, alt - _line.Hang).Y;
+        bool level = await Until(() => Me.IsOnFloor() && Math.Abs(Over(Me.GlobalPosition.Y)) < 0.08f, 60);
+        // (what lies there is asked for where the platform is now: the world's origin may have moved)
+        float under = Over(PlatformAt(Me.Origin!.ToWorld(e + dn * off + de * back, n - de * off + dn * back, alt - _line.Hang)));
+        Expect(level, FormattableString.Invariant($"stands level with the cabin's floor ({Over(Me.GlobalPosition.Y):F2} m over it, what is solid there {under:F2})"));
+    }
+
+    /// <summary>How high the solid thing under a place is that is not a player, from a metre over it; NaN: none within 3 m.</summary>
+    private float PlatformAt(Vector3 at)
+    {
+        var ray = PhysicsRayQueryParameters3D.Create(at + Vector3.Up, at + Vector3.Down * 2, Me!.CollisionMask, [Me.GetRid()]);
+        var hit = Me.GetWorld3D().DirectSpaceState.IntersectRay(ray);
+        return hit.Count > 0 ? ((Vector3)hit["position"]).Y : float.NaN;
     }
 
     private async Task<bool> To(Func<Vector3> goal, double seconds, float near = 0.25f)
