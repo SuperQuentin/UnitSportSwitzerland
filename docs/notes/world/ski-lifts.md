@@ -194,7 +194,7 @@
   - **One way, four parts**, no gap between them (`From_the_queue_to_the_way_off_nobody_is_snatched_or_vanishes`): `Queue` (incl. through the
     gates to the marks), `Aboard`, `Leaving` (down the way off and 50 m on, by real seconds: they go on when the lift stops).
   - **Players first**: the server never gives a player a place the crowd has on that trip (`RopewayService.CrowdOn` into
-    `LiftSeats.Claim`); two places of a chair for four or more are always free, one of a smaller one, every other single one. So nobody
+    `LiftSeats.Claim`); two places of a chair for four or more are always free; smaller chairs, bars and platters they fill, and every other one is wholly free, so two friends can share a T-bar. So nobody
     has to get up. Should two peers disagree about the hour, the player is drawn and the figure is not.
   - Their weight on a bar or a stem: `LiftPeople.Mark` tells `LiftBoardingLayer` (bars) and `RopewayLayer` (drag lifts) which carriers are ridden.
   - `LiftPeopleLooks` are the looks, `HumanMeshBuilder.Skier` the pose with skis and poles, `SkiGearMeshes` the gear;

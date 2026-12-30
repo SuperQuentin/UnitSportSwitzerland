@@ -40,8 +40,6 @@ public class LiftPeopleCrowdTests
     [Theory]
     [InlineData("chair_lift", 8, 2)]
     [InlineData("chair_lift", 4, 2)]
-    [InlineData("chair_lift", 2, 1)]
-    [InlineData("t-bar", 2, 1)]
     public void Seats_stay_free_for_players(string type, int seats, int free)
     {
         var crowd = new LiftPeopleCrowd(Line(type, seats));
@@ -57,15 +55,21 @@ public class LiftPeopleCrowdTests
         Assert.Equal(seats - free, most);
     }
 
-    [Fact]
-    public void Every_other_single_seat_stays_free()
+    /// <summary>On small carriers every other one is wholly free: two friends may share a T-bar however busy it is.</summary>
+    [Theory]
+    [InlineData("platter", 1)]
+    [InlineData("t-bar", 2)]
+    [InlineData("chair_lift", 2)]
+    [InlineData("chair_lift", 3)]
+    public void Every_other_small_carrier_stays_free(string type, int seats)
     {
-        var crowd = new LiftPeopleCrowd(Line("platter", 1));
+        var crowd = new LiftPeopleCrowd(Line(type, seats));
         int ridden = 0;
         for (long trip = 0; trip < 500; trip++)
         {
             int a = crowd.RidersOf(trip, Still(0)), b = crowd.RidersOf(trip + 1, Still(0));
-            Assert.True(a + b <= 1);
+            Assert.True(a == 0 || b == 0);
+            Assert.True(a <= seats);
             ridden += a;
         }
         Assert.True(ridden > 50, $"{ridden}");
@@ -250,7 +254,7 @@ public class LiftPeopleCrowdTests
                 {
                     int k = Math.Min((int)((hours.Lift - crowd.Leaves(trip)) / crowd.Ride * 4), 3);
                     had[k] += crowd.RidersOf(trip, hours);
-                    might[k] += crowd.Seats == 1 ? 0.5 : crowd.Riders;
+                    might[k] += crowd.Seats < 4 ? crowd.Riders / 2.0 : crowd.Riders;
                 }
             }
             return had.Zip(might, (h, m) => h / m).ToArray();
@@ -568,7 +572,7 @@ public class LiftPeopleCrowdTests
             uint taken = crowd.TakenOn(carrier, Still(asks));
             Assert.Equal(crowd.SeatsOf(trip, Still(asks)), taken);
             int place = new LiftSeats().Claim("p", line.Id, carrier, 0, LiftBoarding.Places(line), asks, asks + 600, (int)taken);
-            Assert.True(seats == 1 || place >= 0, "no place left for a player");
+            Assert.True(seats < 4 || place >= 0, "no place left for a player");
             if (place < 0) continue;
             given++;
             crowd.Aboard(Still(crowd.Leaves(trip) + 1), riders);

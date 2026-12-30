@@ -105,23 +105,24 @@ public sealed class LiftPeopleCrowd
         if (Riders == 0) return;
         if (_plan.Queue is not { } queue) return;
         // with every trip full the queue reaches back to most of its places
-        // (with single seats every other one goes up free)
-        _ahead = Math.Clamp(((int)(queue.Places * 0.8f / Riders) - 1) * (Seats == 1 ? 2 : 1), 1, MostAhead);
+        _ahead = Math.Clamp(((int)(queue.Places * 0.8f / Riders) - 1) * Every, 1, MostAhead);
         _walk = Off + queue.Length;
     }
 
     /// <summary>Seats of a carrier, and the most of them the crowd takes.</summary>
     public int Seats { get; }
     public int Riders { get; }
+    /// <summary>The crowd rides every so many-th carrier: on small ones every other, the one between is wholly free, so that two friends find two places.</summary>
+    private int Every => !_line.Cabin && Seats < 4 ? 2 : 1;
 
     /// <summary>
-    /// The most of a carrier's seats the crowd takes: two stay free on a chair for four or more, one on a smaller one, half of a cabin.
-    /// Where there is only one seat, every other carrier stays free (<see cref="RidersOf"/>).
+    /// The most of a carrier's seats the crowd takes: two stay free on a chair for four or more, half of a cabin. Smaller chairs, bars and
+    /// platters it fills, and leaves every other one free (<see cref="Every"/>).
     /// </summary>
     public static int Most(RopewayKind kind, int seats) => Math.Min(MostRiders, kind switch
     {
         RopewayKind.Gondola or RopewayKind.CableCar => Math.Max(1, seats / 2),
-        _ => seats >= 4 ? seats - 2 : Math.Max(1, seats - 1),
+        _ => seats >= 4 ? seats - 2 : seats,
     });
 
     /// <summary>
@@ -255,7 +256,7 @@ public sealed class LiftPeopleCrowd
     /// <summary>How many would ride it if the lift never closed.</summary>
     private int Drawn(long trip, in LiftHours hours)
     {
-        if (Seats == 1 && (trip & 1) != 0) return 0;
+        if (Every == 2 && (trip & 1) != 0) return 0;
         // which hour a simulation second is, the same as long as nobody sets it
         double midnight = hours.Hour - hours.Sim * hours.PerSecond;
         midnight -= Math.Floor(midnight / 24) * 24;
@@ -478,7 +479,7 @@ public sealed class LiftPeopleCrowd
     {
         int abreast = _plan.Queue!.Abreast;
         // (where every other carrier stays free, those that do not)
-        return (int)((((Seats == 1 ? trip >> 1 : trip) * Riders + rider) % abreast + abreast) % abreast);
+        return (int)((((Every == 2 ? trip >> 1 : trip) * Riders + rider) % abreast + abreast) % abreast);
     }
 
     private LiftSpot Waits(int lane, int row) => _plan.Queue!.At(row * _plan.Queue.Abreast + lane);
