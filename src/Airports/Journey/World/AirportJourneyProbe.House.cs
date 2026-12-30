@@ -11,6 +11,7 @@ namespace UnitSport.Airports.Journey;
 /// <summary>
 /// <c>--journeyhouse</c> (#3398): the parking houses of the airport alone. In a car from the street to the top floor, into a bay, out of it
 /// and down to the street again; then on foot in at the gate and up the stairs. <c>--journeyhouse ID</c>: that one only.
+/// <c>--journeydoor</c>: only in from the street and out again, for all of an airport's in a few minutes.
 /// </summary>
 public partial class AirportJourneyProbe
 {
@@ -35,6 +36,15 @@ public partial class AirportJourneyProbe
             (_housePark, _house) = (park, park.House!);
             string name = park.Name.Length > 0 ? park.Name : park.Id;
             if (!await AtTheHouse()) continue;
+            SayTheWayIn();
+            if (CmdArgs.Has("--journeydoor"))
+            {
+                await Picture($"house_{park.Id.Replace('/', '_')}_door", from: (World(new On(_house.Street + (_house.Street - _house.Door) * 0.5, _house.StreetUp + 4)), World(new On(_house.Door, _house.Base))));
+                await Part($"{name}: in from the street", part => Drive(part, [new(_house.Street, _house.StreetUp), new(_house.Door, _house.Base), new(_house.Inside, _house.Base)]), null);
+                if (!await Seated(new On(_house.Inside, _house.Base), _house.Door)) continue;
+                await Part($"{name}: out to the street", part => Drive(part, [new(_house.Inside, _house.Base), new(_house.Door, _house.Base), new(_house.Street, _house.StreetUp)]), null);
+                continue;
+            }
             await HousePictures();
             await Part($"{name}: up to floor {_house.Floors - 1}", UpTheHouse, null);
             if (_parts[^1].Why == null) await Part($"{name}: a bay, and down to the street", DownTheHouse, null);
@@ -54,11 +64,36 @@ public partial class AirportJourneyProbe
         await Until(() => Me.IsOnFloor(), 20);
         var hit = Under(World(new On(h.At(h.RampU - 3, h.RampV + 3), h.Up(h.Floors - 1)), 1));
         Expect(hit is { } y && Math.Abs(y - World(new On(h.At(h.RampU - 3, h.RampV + 3), h.Up(h.Floors - 1))).Y) < 0.3, "its top floor is there to stand on");
-        Face(World(new On(h.Door, h.Base)));
+        return await Seated(start, h.Door) && hit != null;
+    }
+
+    /// <summary>In a car at a place, looking at another.</summary>
+    private async Task<bool> Seated(On at, SitePoint to)
+    {
+        if (Me!.Ride != RideKind.OnFoot) { Me.RideControls = null; Me.ExitVehicle(); await Until(() => Me.Ride == RideKind.OnFoot, 5); }
+        Me.DebugLaunch(World(at, 0.8f), Vector3.Zero);
+        await Until(() => Me.IsOnFloor(), 20);
+        Face(World(new On(to, _house.Base)));
         bool rides = Me.SetRide((RideKind)CarCatalog.First) && await Until(() => Me.Vehicle is Car, 5);
-        Expect(rides, "in a car on the street before it");
-        if (rides) Face(World(new On(h.Door, h.Base)));
-        return rides && hit != null;
+        Expect(rides, $"in a car {(at.At == _house.Street ? "on the street before it" : "on its ground floor")}");
+        if (rides) Face(World(new On(to, _house.Base)));
+        return rides;
+    }
+
+    /// <summary>What lies under the way in, over the ground floor: from an aisle to the street's middle, each metre, its middle and where the wheels run.</summary>
+    private void SayTheWayIn()
+    {
+        var h = _house;
+        var way = (h.Street - h.Door) * (1 / Math.Max(0.1, h.Street.DistanceTo(h.Door)));
+        double to = h.Street.DistanceTo(h.Door);
+        GD.Print(F($"{Log} its way in from {h.In(h.Street)}, {h.StreetUp - h.Base:0.00} m over its floor, to {h.In(h.Door)} in the wall and {h.In(h.Inside)}"));
+        foreach (double side in new[] { -0.8, 0, 0.8 })
+            GD.Print($"{Log} at {side.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} m beside it: " + string.Join(" ", Enumerable.Range(-4, (int)to + 5).Select(d =>
+            {
+                var p = h.Door + way * d + new SitePoint(-way.Y, way.X) * side;
+                var hit = Me!.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(World(new On(p, h.Base), 2.2f), World(new On(p, h.Base), -3), uint.MaxValue, [Me.GetRid()]));
+                return hit.Count == 0 ? "-" : F($"{((Vector3)hit["position"]).Y - World(new On(p, h.Base)).Y:0.00}");
+            })));
     }
 
     private float? Under(Vector3 from)

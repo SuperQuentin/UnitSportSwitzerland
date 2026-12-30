@@ -241,8 +241,8 @@ public static class ParkHouseLeaves
         {
             var middle = SiteGeometry.Centroid(park.Area.Outer);
             var near = arrivals.Count == 0 ? middle : arrivals.Select(t => SiteGeometry.NearestOnRing(t.Outline.Outer, middle)).MinBy(n => n.Distance).At;
-            var solids = Solids(site, park.Area, leaves, KeyAt);
-            (park.House, string why) = ParkHouses.Of(park, roads, reach.Public, Ground, solids, near);
+            var (solids, built) = Solids(site, park.Area, leaves, KeyAt);
+            (park.House, string why) = ParkHouses.Of(park, roads, reach.Public, Ground, solids, near, built);
             said.Add($"{park.Id} {park.Name}: " + (park.House is { } h
                 ? $"{h.Floors} of {park.Levels} floors, {Enumerable.Range(0, h.Floors).Sum(k => h.Bays(k).Count())} bays, way in {h.Street.DistanceTo(h.Door):0} m, for {h.Solids.Count} solids, round {h.Towers.Count} towers"
                 : why + $" ({solids.Count} solids)"));
@@ -250,8 +250,8 @@ public static class ParkHouseLeaves
         return said;
     }
 
-    /// <summary>What the survey has in a car park's outline, or reaching into it.</summary>
-    private static List<ParkHouses.Solid> Solids(AirportSite site, SiteArea area, LeafStore leaves, Func<SitePoint, CubeKey> keyAt)
+    /// <summary>What the survey has in a car park's outline, or reaching into it; and whether one of its other buildings, or a terminal, stands at a place near it.</summary>
+    private static (List<ParkHouses.Solid> In, Func<SitePoint, bool> Built) Solids(AirportSite site, SiteArea area, LeafStore leaves, Func<SitePoint, CubeKey> keyAt)
     {
         const double Step = 60;
         var ring = area.Outer;
@@ -260,6 +260,7 @@ public static class ParkHouseLeaves
         for (double x = x0; x < x1 + Step; x += Step) for (double y = y0; y < y1 + Step; y += Step) keys.Add(keyAt(new(x, y)));
         var plane = site.Frame();
         var found = new List<ParkHouses.Solid>();
+        var others = new List<(Building B, EnuFrame Anchor, double X0, double X1, double Y0, double Y1)>();
         foreach (var key in keys.OrderBy(k => (k.Face, k.X, k.Y)))
         {
             var anchor = key.Anchor;
@@ -274,11 +275,16 @@ public static class ParkHouseLeaves
                 var (hx, hy, wx, wy) = (hull.Min(p => p.X), hull.Min(p => p.Y), hull.Max(p => p.X) - hull.Min(p => p.X), hull.Max(p => p.Y) - hull.Min(p => p.Y));
                 var at = Enumerable.Range(0, 100).Select(i => new SitePoint(hx + wx * (i % 10 + 0.5) / 10, hy + wy * (i / 10 + 0.5) / 10)).Where(p => SiteGeometry.InRing(hull, p)).ToList();
                 double share = at.Count == 0 ? 0 : (double)at.Count(p => SiteGeometry.InRing(ring, p)) / at.Count;
-                if (share < 0.05 || at.Count(p => site.Terminals.Exists(t => t.Outline.Outer.Count >= 3 && SiteGeometry.InRing(t.Outline.Outer, p))) > at.Count / 2) continue;
+                if (share < 0.05 || at.Count(p => site.Terminals.Exists(t => t.Outline.Outer.Count >= 3 && SiteGeometry.InRing(t.Outline.Outer, p))) > at.Count / 2)
+                {
+                    others.Add((b, anchor, hx, hx + wx, hy, hy + wy));
+                    continue;
+                }
                 found.Add(new(b.Egid, middle, new SiteArea { Outer = hull }, b.MaxY - b.MinY, share > 0.5));
             }
         }
-        return found;
+        return (found, p => site.Terminals.Exists(t => t.Outline.Outer.Count >= 3 && SiteGeometry.InRing(t.Outline.Outer, p))
+            || others.Exists(o => p.X > o.X0 && p.X < o.X1 && p.Y > o.Y0 && p.Y < o.Y1 && o.Anchor.ToLocal(plane.ToEcef(p.X, 0, -p.Y)) is var (x, _, z) && o.B.Covers((float)x, (float)z)));
     }
 
     /// <summary>The convex outline of points, anticlockwise.</summary>

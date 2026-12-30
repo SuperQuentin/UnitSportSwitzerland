@@ -38,8 +38,9 @@ public static class ParkHouses
     /// <param name="ground">The ground over the airport's plane, NaN unknown.</param>
     /// <param name="solids">What the survey has in the outline.</param>
     /// <param name="near">Where people walk to from it: the stairs are on that side where no tower says otherwise.</param>
+    /// <param name="built">Whether another building stands at a place outside: no way in goes through one, or comes from a street under one.</param>
     public static (SiteParkHouse? House, string Why) Of(SiteCarPark park, IReadOnlyList<AccessRoad> roads, Func<AccessRoad, bool> open, Func<SitePoint, double> ground,
-        IReadOnlyList<Solid> solids, SitePoint near)
+        IReadOnlyList<Solid> solids, SitePoint near, Func<SitePoint, bool>? built = null)
     {
         if (!Wanted(park)) return (null, park.Underground ? "underground" : park.Layer != 0 ? "on a deck" : "one floor");
         double area = SiteGeometry.AreaOf(park.Area);
@@ -64,7 +65,7 @@ public static class ParkHouses
                 if (floor.Count < Fewest) { why = "no room for a row of bays beside the ramp"; continue; }
                 // the way in may cost some bays, so what is left counts
                 if (floor.Count <= most) continue;
-                if (!Enter(house, floor, park.Area, streets, ground, towers)) { why = "no way in from a public street"; continue; }
+                if (!Enter(house, floor, park.Area, streets, ground, towers, built)) { why = "no way in from a public street"; continue; }
                 if (floor.Count - house.Kept.Count <= most) continue;
                 (best, most) = (house, floor.Count - house.Kept.Count);
                 Stairs(house, floor, park.Area, towers, near);
@@ -295,7 +296,7 @@ public static class ParkHouses
     }
 
     /// <summary>The shortest straight way from a street to an aisle, square to the house or along it; the bays it goes over are kept free on the ground floor.</summary>
-    private static bool Enter(SiteParkHouse h, List<Slot> floor, SiteArea area, List<AccessRoad> streets, Func<SitePoint, double> ground, List<Solid> standing)
+    private static bool Enter(SiteParkHouse h, List<Slot> floor, SiteArea area, List<AccessRoad> streets, Func<SitePoint, double> ground, List<Solid> standing, Func<SitePoint, bool>? built)
     {
         var lines = streets.ConvertAll(r => (r.Width, Line: r.Line.Select(h.In).ToList()));
         double level = Middle(area, ground);
@@ -340,6 +341,8 @@ public static class ParkHouses
                     blocked |= towers.Any(w => SiteGeometry.InRing(w, p) || SiteGeometry.NearestOnRing(w, p).Distance < 0.3)
                         || p.X > h.RampU && p.X < h.RampU + SiteParkHouse.RampLong && p.Y > h.RampV && p.Y < h.RampV + SiteParkHouse.RampWide;
                 }
+            for (double t = wall + 1; built != null && t < street + 1 && !blocked; t += 1)
+                foreach (double b in new[] { -Drive / 2, 0, Drive / 2 }) blocked |= at + way * t + side * b is var p && built(h.At(p.X, p.Y));
             if (blocked) continue;
             // (its corners at the wall are both the wall's: a way out along a slanting one is none)
             if (new[] { -Drive / 2, Drive / 2 }.Any(b => !SiteGeometry.InRing(ring, at + way * Math.Max(0, wall - 6) + side * b) || SiteGeometry.InRing(ring, at + way * (wall + 5) + side * b))) continue;

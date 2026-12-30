@@ -227,6 +227,21 @@ public class ParkHousesTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void No_way_in_goes_through_another_building()
+    {
+        var park = Park(100, 50);
+        SitePoint near = new(0, 500);
+        var free = ParkHouses.Of(park, [Street()], _ => true, _ => 0, [], near).House!;
+        // one that stands across that way: another is taken; across all of them: none
+        var middle = (free.Door + free.Street) * 0.5;
+        var other = ParkHouses.Of(park, [Street()], _ => true, _ => 0, [], near, p => p.DistanceTo(middle) < 5).House!;
+        Assert.True(other.Door.DistanceTo(free.Door) > 5);
+        var (none, why) = ParkHouses.Of(park, [Street()], _ => true, _ => 0, [], near, p => !SiteGeometry.InRing(park.Area.Outer, p));
+        Assert.Null(none);
+        Assert.Equal("no way in from a public street", why);
+    }
+
+    [Fact]
     public void Lamps_hang_over_the_aisles_of_every_covered_floor()
     {
         var park = Park(100, 50);
