@@ -56,6 +56,59 @@ public static partial class TileRewriter
             _ends.AddOrUpdate(net, map);
             _lit.AddOrUpdate(net, lit);
             _litPast.Remove(net);
+            CountClamped(net, lit);
+        }
+
+        /// <summary>
+        /// A lit arm whose trim hit the builder's ceiling (#3486): two roads at a shallow angle left merged, no mouth, so the
+        /// lights' claim on a crossing reads from the junction's node. Where it lies (plane), its street, and the crossing it
+        /// claims (from the node, m) against the core's reach from its centre (m), for the log only.
+        /// </summary>
+        private readonly record struct ClampedLitArm(double X, double Y, string Street, double? Crossing, double Core);
+
+        /// <summary>Every block's clamped lit arms, once each (blocks and halos read a place more than once): by mouth, to the metre.</summary>
+        private readonly Dictionary<(long, long, long, long), ClampedLitArm> _clamped = new();
+
+        private void CountClamped(RoadNetwork net, List<Junction> lit)
+        {
+            List<((long, long, long, long) Key, ClampedLitArm Arm)>? found = null;
+            foreach (var j in lit)
+                for (int i = 0; i < j.Arms.Count; i++)
+                {
+                    var a = j.Arms[i];
+                    if (!a.TrimWasClamped || InfoOf(net.Links[a.LinkId]) is not { } info || !PriorityPlanner.IsCarRoad(info.Class)) continue;
+                    var mid = (a.Left + a.Right) * 0.5;
+                    var key = ((long)Math.Round(j.Centre.X), (long)Math.Round(j.Centre.Y), (long)Math.Round(mid.X), (long)Math.Round(mid.Y));
+                    double core = 0;
+                    foreach (var b in j.Boundary) core = Math.Max(core, Math.Sqrt((b - j.Centre).LengthSquared));
+                    string street = net.Links[a.LinkId].Tag is Source s ? s.Segment.Attributes.Name ?? s.Key?.Uuid ?? "?" : "?";
+                    double? crossing = Claim(j, i, net, false, LitPast(net)) is { Entry: not null } c ? c.D : null;
+                    (found ??= new()).Add((key, new ClampedLitArm(j.Centre.X, j.Centre.Y, street, crossing, core)));
+                }
+            if (found is null) return;
+            lock (_clamped)
+                foreach (var (key, arm) in found) _clamped.TryAdd(key, arm);
+        }
+
+        /// <summary>
+        /// The clamped lit arms (#3486) for the log: how many, how many of them claim a crossing, and where (<paramref name="toLatLon"/>
+        /// from the plane, else plane metres), those that claim one first.
+        /// </summary>
+        public string? ClampedReport(Func<double, double, (double Lat, double Lon)>? toLatLon = null, int listed = 60)
+        {
+            List<ClampedLitArm> arms;
+            lock (_clamped) arms = _clamped.Values.ToList();
+            if (arms.Count == 0) return null;
+            var ordered = arms.OrderBy(x => x.Crossing is null).ThenBy(x => x.Y).ThenBy(x => x.X).ToList();
+            string At(ClampedLitArm x) => toLatLon is null
+                ? string.Create(CultureInfo.InvariantCulture, $"{x.X:F1},{x.Y:F1}")
+                : toLatLon(x.X, x.Y) is var (la, lo) ? string.Create(CultureInfo.InvariantCulture, $"{la:F6},{lo:F6}") : "";
+            return string.Create(CultureInfo.InvariantCulture,
+                $"  lit arms with a clamped trim, no mouth (#3486): {arms.Count:N0}, {arms.Count(x => x.Crossing is not null):N0} of them claim a crossing")
+                + string.Concat(ordered.Take(listed).Select(x => x.Crossing is { } d
+                    ? string.Create(CultureInfo.InvariantCulture, $"\n    {At(x)} {x.Street}: crossing {d:F1} m from the node, core {x.Core:F1} m")
+                    : string.Create(CultureInfo.InvariantCulture, $"\n    {At(x)} {x.Street}: no crossing, core {x.Core:F1} m")))
+                + (ordered.Count > listed ? $"\n    ... {ordered.Count - listed:N0} more" : "");
         }
 
         private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoadNetwork, List<Junction>> _lit = new();

@@ -13,7 +13,7 @@
 set -uo pipefail
 STAGES=(heights roads buildings sources places network cover water covernet trees fields addresses pistes files)
 : "${BLOCKS:=1}" "${NICE:=10}"
-export DOTNET_TieredPGO=0 DOTNET_GCConserveMemory=5
+export DOTNET_gcServer=1 DOTNET_TieredPGO=0 DOTNET_GCConserveMemory=5
 now() { date '+%F %T'; }
 say() { echo "=== $(now) $*"; }
 

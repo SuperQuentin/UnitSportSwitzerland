@@ -203,6 +203,44 @@ public class LiftOperationTests
         Assert.NotNull(shown);
     }
 
+    /// <summary>#2341: a cabin is walked into without asking, so somebody may be in one long after the last boarding.</summary>
+    [Theory]
+    [InlineData(RopewayKind.Gondola)]
+    [InlineData(RopewayKind.CableCar)]
+    public void Closed_it_runs_on_while_somebody_is_in_a_cabin(RopewayKind kind)
+    {
+        var desk = Desk(kind);
+        desk.Order(LiftOrder.Close, 0);
+        double sim = 0, until = 3 * desk.Line.Profile.Period;
+        for (; sim < until; sim += 0.5)
+        {
+            desk.Tick(sim, aboard: true);
+            Assert.True(desk.Run is { Open: false, To: 1 }, $"at {sim:0} s it is {desk.Run}");
+        }
+        for (; sim < 2 * until; sim += 0.5) desk.Tick(sim);
+        Assert.Equal(0f, desk.Run.RateAt(sim));
+        if (kind != RopewayKind.CableCar) return;
+        for (int i = 0; i < 2; i++)   // still at the end of a trip, whenever that somebody got out
+        {
+            float s = RopewayMotion.Carrier(desk.Line, i, desk.Run.TimeAt(sim)).S;
+            Assert.True(s < 0.01f || s > desk.Line.Length - 0.01f, $"cabin {i} hangs at {s:0.0} m");
+        }
+    }
+
+    [Fact]
+    public void A_closed_lift_that_stands_brings_whoever_is_shut_in_to_a_station()
+    {
+        var desk = Desk(RopewayKind.Gondola);
+        desk.Order(LiftOrder.Close, 0);
+        Pass(desk, 0, 2000);
+        Assert.Equal(0f, desk.Run.To);
+        Assert.False(desk.Tick(2001, aboard: true));   // in a cabin with its doors open: they can walk out
+        Assert.True(desk.Tick(2002, aboard: true, shutIn: true));
+        Assert.True(desk.Run is { Open: false, To: 1 });
+        Pass(desk, 2002, 4000);
+        Assert.Equal(0f, desk.Run.To);
+    }
+
     [Fact]
     public void Rules_cross_the_wire_as_they_are()
     {

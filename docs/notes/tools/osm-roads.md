@@ -40,6 +40,11 @@ TerrainPreprocessor --cube-network --cube-out <region>
 - **Priority** from the table's importance (`RoadFormat.PriorityFor`); **owner** and **roundabout** as TLM's attribute flags.
 - **One-way** in the attributes (`oneway=yes|-1`, a ring, a motorway), as BD TOPO sets it: the network stage keeps a
   source's own direction.
+- **A street mapped twice** (#3213; `WaysOnTop.cs`, `OsmRoads.OnTop.cs`): where two two-way car streets of one layer and structure lie within
+  0.5 m of each other for 20 m or more, one is dropped over that stretch: the named one stays, else the bigger class, else the longer. What
+  hung on the dropped one joins the one that stays. No place is listed. In London's extract of 2026-12-10 one pair is caught, Well Road (ways
+  28555827 and 584045403, 196 m); every other pair near each other is a fork, together for 10 m at the most. One-ways, ramps and freeways are
+  never dropped. The build log names each stretch (`mapped twice`).
 - **Dual carriageways merged** (#2439, the user's London playtest of 2026-12-16; `OsmRoads.Dual.cs`): OSM maps an arterial
   with a median as two one-way ways, and RoadGen built every crossing of two such roads from four carriageways (a sprawl
   of a junction where two big roads cross). Before the network stage they become one two-way road with a median:
@@ -128,6 +133,12 @@ TerrainPreprocessor --cube-network --cube-out <region>
   weighted by the distance to each, + 0.35 m, and the deck or bore runs straight between its ends. `RoadExtractor` then
   treats it as a TLM structure: own height, the approaches ramped, tunnel portals carved. Where no open end has ground in
   the frame's reach, the part is draped.
+- **A bridge end over a lower line** (Ontario only, #3381; `OsmRoads.DeckEnds.cs`): OSM sometimes ends a bridge right over the
+  line it crosses, so the open end takes the cutting's ground and the deck dives (the 401's north carriageway over the
+  Talbot Spur). Such an end takes the ground beyond the line, and its approach is raised across the gap. Three rules go with it:
+  the bridge's other ends are raised too where they lie in a pit; every line that meets a raised one is eased down at its
+  class's grade (rail 4 %, motorway and ramp 8, path 15, other 12; within 100 m); a bridge that would end over that grade and
+  steeper than it was stays as it was. The roads log names each (`deck end:`, `deck end eased:`).
 - **Tracks** (`railway=rail|light_rail|narrow_gauge|subway|tram|funicular|monorail`) become `Railway` lines with gauge, tram,
   siding (`service=siding|yard|spur`) and `embedded` flags. Each OSM track is one track.
 - **Keys**: `w<way id>`, the part (a run of the way's nodes inside the box), and the metres along it from its first node.

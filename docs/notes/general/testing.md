@@ -152,7 +152,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   a debugger: `dotnet build -p:Optimize=false`. A test run prints on exit what .NET spent compiling (`[jit] ...`).
   `guard_run` turns .NET's profiling off for headless and picture runs (`DOTNET_TieredPGO=0`): 7-13 % less CPU, they end before it pays.
   It also gives a Godot 256 MB to allocate before .NET collects its young objects (`GUARD_GEN0`, #2853; an Earth launch stood 51 s
-  for collections instead of 99 s, with a lower peak), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
+  for collections instead of 99 s, with a lower peak) and the memory setting exports have (`DOTNET_GCConserveMemory=7`,
+  `GUARD_GAME_CONSERVE`, #3518: a headless check peaks at 2.0 GB instead of 2.5), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
 - **`dotnet test` under `guard_run` runs on 4 processors** (#2853, `GUARD_TEST_CORES`): with a thread for each of the 16 it left
   the queued games a tenth of what it got. It starts with 2.8 GB free (`GUARD_TEST_NEED_MB`, #2865; a short `--filter` run with 2.5), or after 30 min all the same (10 with `--now`).
 - **Unit tests go last, at low priority (#3379)**: `bash tools/unit.sh [dotnet test arguments]`, in the background, wherever you would type
@@ -167,6 +168,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
     (median), for 8 % more CPU, 9704 tests passed: that memory was garbage. The suite is as long as its longest class, since xunit runs
     the tests of one class one after another: `RampPoolTests` took 547 of 719 s, the last 150 alone; now three classes. Split
     the next one the same way (nested public classes) when a `.trx` shows a class running on after the others.
+  - They run with `VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=30000`: `dotnet test` otherwise kills its test process 0.1 s after the last test, in the
+    middle of what `ProcessExit` deletes (each suite left three test regions of 157 MB in the temp folder, for the next run after 3 h).
   - The command hook refuses a bare `dotnet test`: on Dec 28 2026 three at once had half of the 16 processors, and 32 of the 75 of 12 hours had
     taken no turn. A long job that only uses `dotnet test` as its host puts `TESTS_QUEUE=0` in front, and is in no queue.
   - Scripts too: the test projects refuse a `dotnet test` without a turn in Claude's shells (`tests/Directory.Build.targets`, #3420), since a
@@ -241,8 +244,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   the background.** The game: one at a time, with `BUILD_NEED_MB` (6144) free. **Small builds**, a `dotnet` command on
   a project that does not compile the game (a tool, the unit tests, a probe in any folder): two at a time beside it,
   without a compiler server left behind or the code analysers (#2809: 40 % of the unit tests' build; `RunAnalyzers=true tools/build.sh ...`
-  shows their warnings), with 2.5 GB free on top of `BUILD_SMALL_MB` (2300; the unit tests' build peaks at
-  2.2 GB) for each small build in a slot. `_guard_build_is_small` reads the project and all it references: the game's
+  shows their warnings), with 2.5 GB free on top of `BUILD_SMALL_MB` (2300, a tool's 1300: `BUILD_TOOL_MB`, #3506; the unit tests' build peaks at
+  2.2 GB) and on top of what its neighbour has still to take (#3282's promises; a whole build for each held slot blocked both, #3493). `_guard_build_is_small` reads the project and all it references: the game's
   project, a glob over its whole `src`, a project in the repo root or `src/`, a solution, an `<Import>`, AOT, or a path
   it cannot read for sure mean the game's lane (so give a probe a folder and a .csproj of its own, with plain paths);
   `BUILD_LANE=small|game` says it. One lane only while a person plays or under 24 GB of RAM; a small build that waits in it goes to its own when the video game ends (#2770). A build gets 6 processors at most (`BUILD_CORES`, #2787): as fast, and test runs keep their CPU. A rule "wait for 6 GB free,
@@ -264,15 +267,19 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 - **The game's build has first claim on the RAM (#3420, Dec 29 2026)**: its one slot was held ~137 s per build waiting for RAM and ~120 s compiling, with 22
   builds behind it, since the 5 GB each build gave back went to whoever had asked earlier. Now runs, small jobs and tests leave it what it needs even
   if they asked first (5 min at most), and it waits only for jobs already let in.
+  A small build only 1 min (`BUILD_SMALL_HOLD_S`, #3500): it stood 320 s in its slot to run 82.
   One with nothing to compile starts with 3 GB free (`BUILD_DONE_MB`, #3422): one held the slot 292 s for 6 GB, then took 12 s.
 - **A running game build counts its compiler as used (#3433)**: the compiler is the shared server (VBCSCompiler), under nobody, so a build counted 36-210 MB
   of its 5000 and the rest was held back twice, taken by the server and promised to the build. `_guard_hold_mb <pid> compiler` adds the server.
 - **The compiler's server GC stays (measured Dec 29 2026)**: csc alone on the game's own arguments, 6 processors: 86-93 s and 4.4 GB as it is; workstation GC 127 s and
   4.5 GB; not concurrent 155 s and 4.1 GB; with `GCConserveMemory=5` 120 s and 4.2 GB. The memory is what the game's code needs, not slack: no GC setting makes room for a second lane.
+  Nor for the unit tests' project (Dec 30 2026, two builds each): 2.2 GB as it is, 1.9 with the workstation GC for 9 % more CPU, `GCConserveMemory=7` changes nothing.
 - **Jobs that start together do not count the same free RAM (#3282, Dec 28 2026: 186 runs killed at the floor by 10:45)**: long runs, small jobs
   and builds start only when the free RAM also covers what those let in during the last 5 min (`GUARD_GROW_S`) said they need and do not
-  use yet; "N of it for jobs that just started" in the log is that. A long run promises its `GUARD_NEED_MB` (4000): **say the real peak when
-  it is more**, the next job then leaves room for it. A build through a script of its own never gives way (only `dotnet build`, also behind
+  use yet; "N of it for jobs that just started" in the log is that. It fades: gone in 150 s
+  (`GUARD_GROW_FADE_S`), but a quarter of what the job said until the 5 min are over (#3506: whole, 4.1 GB stood reserved and unused). A long run promises its `GUARD_NEED_MB` (5500 since #3511: 11 of 17 took 4.3-5.9 GB and said 4000): **say the real peak when
+  it is more, or much less**, the next job then leaves room for it. What the others use is one look, shared for 5 s (`GUARD_USED_S`, #3521), every 5 s while the free
+  RAM alone would do: it was one PowerShell a job and 20 s, and 29 % of the slots' waiting was after there was room. A build through a script of its own never gives way (only `dotnet build`, also behind
   `timeout N`): prefer `tools/build.sh`. After a game build with under 6 GB free the compiler server is ended at once. `tools/lib/guard_ram_test.sh`.
 - **The game compiles without the source generators nothing uses (#2877)**: `DropUnusedGenerators` in the csproj (WinRT, Windows Forms, COM,
   JavaScript, logging, LibraryImport): 320 -> 300 s of CPU, the assembly byte-identical. Using one of them means taking its line out.
@@ -347,7 +354,7 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `/proc/<pid>/winpid` read first, leaves first, `taskkill /T` each: a Godot behind `env ... | tee` ran 1h40 past
   its timeout), and `guard_unlock` and a slot lost past its max kill the Godots the holder still runs. **RAM before
   the launch**: holding a slot, the first `guard_run` of the hold waits up to `GUARD_NEED_WAIT` (600) s for
-  `GUARD_NEED_MB` (4000) free, the slot kept, and returns 75 unstarted if it never comes (runs waited 85 min for
+  `GUARD_NEED_MB` (5500) free, the slot kept, and returns 75 unstarted if it never comes (runs waited 85 min for
   the slot, then died at startup on the RAM floor). `tools/test.sh` sets `GUARD_NEED_MB=0` (it admits by RAM
   itself). `tools/lib/guard_killtree_test.sh` (~50 s, a fake Godot, a private lock).
 - **A dip under the RAM floor stops nothing (#3458, Dec 29 2026)**: a run goes after 20 s under it (`GUARD_FLOOR_GRACE`; a game build 10), or at once 500 MB

@@ -181,6 +181,8 @@ public partial class ShotRunner : Node
 
     // frame time over the last second of a shot's settle
     private double _frameMs;
+    /// <summary>The least the graphics card needed for one of those frames, ms: other games running beside only ever add to it.</summary>
+    private double _gpuMs;
     // since the last picture (glides included): the worst frame, and when the globe first went idle (#2878)
     private double _worstMs, _sinceShot, _globeIdleAt = -1;
     private int _frames;
@@ -438,6 +440,9 @@ public partial class ShotRunner : Node
         if (_elapsed > _shot!.Value.SettleSeconds - 1.0)
         {
             _frameMs += delta * 1000.0;
+            var view = GetViewport().GetViewportRid();
+            if (_frames == 0) RenderingServer.ViewportSetMeasureRenderTime(view, true);
+            else if (RenderingServer.ViewportGetMeasuredRenderTimeGpu(view) is > 0 and var gpu && (_gpuMs == 0 || gpu < _gpuMs)) _gpuMs = gpu;
             _frames++;
         }
         if (_shot.Value.AboveGround is { } above && GroundUnder(_camera.Position, above) is { } ground)
@@ -935,9 +940,10 @@ public partial class ShotRunner : Node
                  $"mem={Performance.GetMonitor(Performance.Monitor.MemoryStatic) / 1048576.0:F0}MB" +
                  $" vram={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576.0:F0}MB worst={_worstMs:F1}ms" +
                  (World.Globe.Current is { } globe ? $" globe={globe.PatchCount} tiles idle={(_globeIdleAt >= 0 ? $"{_globeIdleAt:F1}s" : "no")}" : "") +
-                 (_frames > 0 ? $" frame={_frameMs / _frames:F1}ms" : "") +
+                 (_frames > 0 ? $" frame={_frameMs / _frames:F1}ms" : "") + (_gpuMs > 0 ? $" gpu={_gpuMs:F2}ms" : "") +
                  (Styles.LodScale.StepIndex > 0 ? $" zoomlod=x{Styles.LodScale.Step:F2} ranges={Styles.ZoomRanges.Count} pass={Styles.ZoomRanges.LastPassMs:F2}ms/{Styles.ZoomRanges.LastPassSet}" : ""));
         _frameMs = 0;
+        _gpuMs = 0;
         _frames = 0;
         _worstMs = 0;
         _sinceShot = 0;
