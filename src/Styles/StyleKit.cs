@@ -527,10 +527,10 @@ public static partial class StyleKit
 
     private static Shader? _debugShader;
 
-    /// <summary>A room's exposure next to the style's sunlit street (calibrated by eye, #388).</summary>
     /// <summary>The applied style's gain on a terminal hall's light: what <c>HallLight</c> gives the people in it.</summary>
     public static float HallGain => InteriorLightGain(Applied);
 
+    /// <summary>A room's exposure next to the style's sunlit street (calibrated by eye, #388).</summary>
     private static float InteriorLightGain(VisualStyle style) => Pick(style, l => l.Finish).Value switch
     {
         Finish.Realistic => 1.35f,
