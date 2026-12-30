@@ -15,8 +15,8 @@ public sealed partial class MouthWorks
     /// <summary>The lattice squares taken out of the leaf's ground besides its own holes (<see cref="LeafHoles.Quad"/>).</summary>
     public HashSet<int> Opened { get; } = new();
 
-    /// <summary>The floors laid where <see cref="Opened"/> squares lay before a mouth: left and right edges from the outside in, at the road's level.</summary>
-    public List<(Vector3 Left, Vector3 Right)[]> Floors { get; } = new();
+    /// <summary>The floors laid in the <see cref="Opened"/> squares' place, each its square's four corners round, at the road's level.</summary>
+    public List<Vector3[]> Floors { get; } = new();
 
     /// <summary>
     /// Finds the squares whose ground stands in a mouth's opening: over the road and under the bore's own profile, between the face and
@@ -26,7 +26,7 @@ public sealed partial class MouthWorks
     /// <param name="v">The lattice as walked on, x y z a vertex.</param>
     /// <param name="offset">What takes the lattice's frame to the roads' (the stand-in's), x and z.</param>
     /// <param name="steps">How finely a triangle is looked at.</param>
-    public static HashSet<int> InOpening(RoadTile tile, RoadMeshBuilder.TunnelPortal p, float[] v, int n, float offset, HashSet<int>? holes, int steps = 10)
+    public static HashSet<int> InOpening(RoadTile tile, RoadMeshBuilder.TunnelPortal p, float[] v, int n, float offset, HashSet<int>? holes, int steps = 10, float over = Stands)
     {
         var found = new HashSet<int>();
         int bits = System.Numerics.BitOperations.Log2((uint)(n - 1));
@@ -41,7 +41,7 @@ public sealed partial class MouthWorks
                 var q = Flat(p.Inward) + inward * along + side * across;
                 lowest = Math.Min(lowest, level(q.X, q.Y));
             }
-        lowest += Stands - 0.05f;
+        lowest += over;
         // a triangle's part in the opening's rectangle, looked at corner by corner and in between: a sliver has corners too
         bool Stand(Vector3 a, Vector3 b, Vector3 c)
         {
@@ -56,8 +56,8 @@ public sealed partial class MouthWorks
                         var q = poly[0] + (poly[k] - poly[0]) * (i / (float)steps) + (poly[k + 1] - poly[0]) * (j / (float)steps);
                         if (q.Y < lowest) continue;
                         var at = Flat(p.Inward) + inward * q.X + side * q.Z;
-                        float over = q.Y - level(at.X, at.Y);
-                        if (over > Stands && over < p.Height * Crown(Math.Abs(q.Z) / p.HalfWidth)) return true;
+                        float rise = q.Y - level(at.X, at.Y);
+                        if (rise > over && rise < p.Height * Crown(Math.Abs(q.Z) / p.HalfWidth)) return true;
                     }
             return false;
         }
@@ -74,45 +74,21 @@ public sealed partial class MouthWorks
         return found;
     }
 
-    /// <summary>Takes the squares standing in the openings out (<see cref="Opened"/>) and lays a floor where they reached out before the bore's.</summary>
+    /// <summary>Takes the squares standing in the openings out (<see cref="Opened"/>) and lays a floor of the same outline in each one's place.</summary>
     public void Open(RoadTile tile, float[] v, int n, float offset, HashSet<int>? holes)
     {
         int bits = System.Numerics.BitOperations.Log2((uint)(n - 1));
         foreach (var (p, _) in Faces)
         {
-            var cells = InOpening(tile, p, v, n, offset, holes);
-            if (cells.Count == 0) continue;
-            Opened.UnionWith(cells);
-            var (inward, side) = Axes(p);
-            // a road's bore has its own floor from its end on (#119); a railway's has none, so the floor laid here runs on under what went
-            bool bore = tile.Segments.Exists(s => RoadTunnels.IsBore(s) && EndsAt(s, p.Inward));
-            float from = 0, to = 0, left = 0, right = 0;
+            var cells = InOpening(tile, p, v, n, offset, holes, over: Stands - 0.05f);   // a little under the rule, so what is left keeps it
+            var level = Level(tile, p);
+            Vector3 On(int k) => new(v[k * 3] + offset, level(v[k * 3] + offset, v[k * 3 + 2] + offset) - 0.02f, v[k * 3 + 2] + offset);
             foreach (int q in cells)
             {
+                if (!Opened.Add(q)) continue;   // two mouths side by side
                 int a = (q >> bits) * n + (q & ((1 << bits) - 1));
-                foreach (int k in new[] { a, a + 1, a + n, a + n + 1 })
-                {
-                    var d = new Vector2(v[k * 3] + offset - p.Inward.X, v[k * 3 + 2] + offset - p.Inward.Z);
-                    from = Math.Min(from, d.Dot(inward));
-                    if (!bore) to = Math.Max(to, d.Dot(inward));
-                    if (bore && d.Dot(inward) > 0) continue;
-                    (left, right) = (Math.Min(left, d.Dot(side)), Math.Max(right, d.Dot(side)));
-                }
+                Floors.Add([On(a), On(a + 1), On(a + n + 1), On(a + n)]);
             }
-            if (to - from < 0.05f) continue;
-            var level = Level(tile, p);
-            Vector3 On(float along, float across)
-            {
-                var q = Flat(p.Inward) + inward * along + side * across;
-                return new Vector3(q.X, level(q.X, q.Y) - 0.02f, q.Y);
-            }
-            var strip = new (Vector3, Vector3)[Math.Max(2, (int)Math.Ceiling((to - from) / 0.8f)) + 1];
-            for (int k = 0; k < strip.Length; k++)
-            {
-                float along = from + (to - from) * k / (strip.Length - 1);
-                strip[k] = (On(along, left), On(along, right));
-            }
-            Floors.Add(strip);
         }
     }
 
@@ -153,7 +129,7 @@ public sealed partial class MouthWorks
         return (inward, new Vector2(-inward.Y, inward.X));
     }
 
-    /// <summary>The road's height through a mouth: the nearest of the lines that end there, the bore's own and its approach.</summary>
+    /// <summary>The road's height through a mouth, 5 m before it to 6 m in: the nearest of the lines that end there, the bore's own and its approach.</summary>
     public static Func<float, float, float> Level(RoadTile tile, RoadMeshBuilder.TunnelPortal p)
     {
         // only the stretches near the mouth: a line runs on for hundreds of points
@@ -169,12 +145,27 @@ public sealed partial class MouthWorks
                     && Math.Min(x[i * 3 + 2], x[i * 3 + 5]) < p.Inward.Z + Near && Math.Max(x[i * 3 + 2], x[i * 3 + 5]) > p.Inward.Z - Near)
                     near.Add(x[(i * 3)..(i * 3 + 6)]);
         }
-        return (x, z) =>
+        float At(float x, float z)
         {
             double best = double.MaxValue, y = p.Inward.Y;
             foreach (var s in near)
                 if (RoadTunnels.Nearest(s, 2, x, z, out double d, out double h) && d < best) (best, y) = (d, h);
             return (float)y;
+        }
+        // one profile down the middle, a road being level across: asked for thousands of times
+        const float From = -5f, Step = 0.25f;
+        var (inward, _) = Axes(p);
+        var profile = new float[45];
+        for (int k = 0; k < profile.Length; k++)
+        {
+            var q = Flat(p.Inward) + inward * (From + k * Step);
+            profile[k] = At(q.X, q.Y);
+        }
+        return (x, z) =>
+        {
+            float t = Math.Clamp((new Vector2(x - p.Inward.X, z - p.Inward.Z).Dot(inward) - From) / Step, 0, profile.Length - 1.001f);
+            int k = (int)t;
+            return profile[k] + (profile[k + 1] - profile[k]) * (t - k);
         };
     }
 }

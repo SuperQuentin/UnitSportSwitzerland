@@ -159,9 +159,8 @@ public class MouthWorksTests
         Assert.DoesNotContain(works.Opened, holes.Contains);
         if (turn != 45f) return;
         Assert.NotEmpty(works.Opened);
-        // a floor at the road's level before the mouth, as wide as the squares that went
-        var floor = Assert.Single(works.Floors);
-        Assert.True(floor[0].Left.Z > 502.6f);
-        Assert.All(floor, f => Assert.InRange(f.Left.Y, Floor - 0.05f, Floor));
+        // a floor at the road's level in the place of every square that went
+        Assert.Equal(works.Opened.Count, works.Floors.Count);
+        Assert.All(works.Floors.SelectMany(f => f), f => Assert.InRange(f.Y, Floor - 0.05f, Floor));
     }
 }
