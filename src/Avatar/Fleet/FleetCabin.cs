@@ -107,9 +107,9 @@ public sealed partial class FleetCabin
 public sealed partial class FleetMeshBuilder
 {
     // daylight fills the open cabin: what is over 0.8 here comes out plain white
-    private static readonly Color Cream = new(0.66f, 0.65f, 0.62f), WallPaint = new(0.64f, 0.60f, 0.52f), CeilingPaint = new(0.60f, 0.59f, 0.56f), BinPaint = new(0.70f, 0.69f, 0.66f),
-        BinLine = new(0.36f, 0.36f, 0.37f), Carpet = new(0.27f, 0.28f, 0.33f), Upholstery = new(0.30f, 0.37f, 0.50f), SeatBack = new(0.22f, 0.28f, 0.40f), UpholsteryDark = new(0.12f, 0.13f, 0.17f),
-        HeadCover = new(0.66f, 0.68f, 0.70f), LightStrip = new(1f, 0.97f, 0.88f, 1f - (int)Finish.Lamp / 255f);
+    private static readonly Color Cream = new Color(0.66f, 0.65f, 0.62f).InCabin(), WallPaint = new Color(0.64f, 0.60f, 0.52f).InCabin(), CeilingPaint = new Color(0.60f, 0.59f, 0.56f).InCabin(), BinPaint = new Color(0.70f, 0.69f, 0.66f).InCabin(),
+        BinLine = new Color(0.36f, 0.36f, 0.37f).InCabin(), Carpet = new Color(0.27f, 0.28f, 0.33f).InCabin(), Upholstery = new Color(0.30f, 0.37f, 0.50f).InCabin(), SeatBack = new Color(0.22f, 0.28f, 0.40f).InCabin(), UpholsteryDark = new Color(0.12f, 0.13f, 0.17f).InCabin(),
+        HeadCover = new Color(0.66f, 0.68f, 0.70f).InCabin(), Door = new Color(0.46f, 0.48f, 0.52f).InCabin(), LightStrip = new(1f, 0.97f, 0.88f, 1f - (int)Finish.Lamp / 255f);
 
     /// <summary>What lies on a face stands out this far: nearer, the two flicker (<c>--zfightcheck</c>).</summary>
     private const float Proud = 0.014f;
@@ -134,14 +134,14 @@ public sealed partial class FleetMeshBuilder
         foreach (float z in new[] { c.Front, c.Rear })
         {
             foreach (int sg in new[] { 1, -1 }) Block(m, sg, z - 0.05f, z + 0.05f, 0f, floor, ceiling, WallPaint);
-            if (z == c.Front) m.Box(new Vector3(0, floor + 0.95f, z - 0.06f), new Vector3(0.7f, 1.88f, 0.04f), Grey);
+            if (z == c.Front) m.Box(new Vector3(0, floor + 0.95f, z - 0.06f), new Vector3(0.7f, 1.88f, 0.04f), Door);
         }
         foreach (int sg in new[] { 1, -1 }) Block(m, sg, c.RowZ(c.Rows - 1) - 0.6f, c.FirstRow + 0.2f, c.BinIn, ceiling - FleetCabin.BinHeight, ceiling - 0.012f, BinPaint);
         Bins(m, c);
         foreach (var (from, to, side) in c.Blocks)
         {
             Block(m, side, from, to, FleetCabin.BlockIn, floor, floor + 1.95f, Cream);
-            m.Box(new Vector3(side * (FleetCabin.BlockIn - 0.01f), floor + 0.95f, (from + to) / 2), new Vector3(0.02f, 1.75f, 0.8f * (to - from)), Grey);
+            m.Box(new Vector3(side * (FleetCabin.BlockIn - 0.01f), floor + 0.95f, (from + to) / 2), new Vector3(0.02f, 1.75f, 0.8f * (to - from)), Door);
         }
         foreach (var (x, wall, way) in c.JumpSeats)
         {
