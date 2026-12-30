@@ -1125,19 +1125,14 @@ public sealed class CrowdPlan
                 bool counts = p.T >= _from;
                 if (counts) _claims++;
                 bool cart = p.Shared.Chance(22);
-                if (cart && _p.Trolleys.Where(t => _p.Plan.Zones[ZoneOf(t)].Kind == ZoneKind.Reclaim).ToArray() is { Length: > 0 } stands && Go(p, belt.FlowId, stands[p.Dice.Next(stands.Length)]))
-                {
-                    Stay(p, CrowdAct.Busy, p.Here.Yaw, 3500);
-                    p.Carry = CrowdCarry.Cart;
-                }
                 int first = p.Shared.Next(belt.Spots.Length);
                 CrowdSpot? Place() => Free(belt.Spots, first, p) ?? Free(belt.Behind, 0, p);
                 if (!_waits.TryGetValue(belt.Number, out var waits)) _waits[belt.Number] = waits = [];
                 // (nobody goes past those who wait already)
                 var place = waits.Count > 0 ? null : Place();
-                if (place == null && Free(belt.Away, 0, p) is { } away && _p.Way(belt.FlowId, p.Here, away) is { } off)
+                if (place == null && Free([.. belt.Away.Where(s => !_taken[s.Id] && _p.Way(belt.FlowId, p.Here, s) != null)], 0, p) is { } away && _p.Way(belt.FlowId, p.Here, away) is { } off)
                 {
-                    // every place there is taken: they wait further back in the hall until one is free (#3490)
+                    // every place there is taken: they wait further back, or before the hall, until one is free (#3490)
                     Take(away, p);
                     Go(p, off, away);
                     Stay(p, CrowdAct.Stand, away.Yaw);
@@ -1146,6 +1141,11 @@ public sealed class CrowdPlan
                     waits.RemoveAt(0);
                     _taken[away.Id] = false;
                     Next(waits);
+                }
+                if (cart && _p.Trolleys.Where(t => _p.Plan.Zones[ZoneOf(t)].Kind == ZoneKind.Reclaim).ToArray() is { Length: > 0 } stands && Go(p, belt.FlowId, stands[p.Dice.Next(stands.Length)]))
+                {
+                    Stay(p, CrowdAct.Busy, p.Here.Yaw, 3500);
+                    p.Carry = CrowdCarry.Cart;
                 }
                 if (place is { } at && _p.Way(belt.FlowId, p.Here, at) is { } to)
                 {

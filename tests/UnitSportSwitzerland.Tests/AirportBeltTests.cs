@@ -60,6 +60,10 @@ public class AirportBeltTests(ITestOutputHelper log)
                 foreach (var (name, from) in starts)
                 {
                     var places = b.Spots.Concat(b.Behind).Concat(b.Away).ToList();
+                    // (before a small hall one takes a place there is a way to; of those there have to be enough)
+                    var before = b.Away.Where(s => p.Walk.ZoneIn(s.Level, s.At) != b.Anchor.Zone).ToList();
+                    places.RemoveAll(s => before.Contains(s) && p.Way(b.FlowId, from, s) == null);
+                    Assert.True(before.Count(places.Contains) >= before.Count / 2, $"{p.Plan.Key}: from {name} a way to {before.Count(places.Contains)} of {before.Count} places before the hall of belt {b.Number}");
                     var bad = places.Where(s => p.Way(b.FlowId, from, s) == null).ToList();
                     Assert.True(bad.Count == 0, $"{p.Plan.Key}: no way from {name} to {bad.Count} of the {places.Count} places at belt {b.Number}");
                     foreach (var s in places)
@@ -141,7 +145,7 @@ public class AirportBeltTests(ITestOutputHelper log)
             var watch = Stopwatch.StartNew();
             long bytes = 0;
             foreach (var b in places.Belts.Where(b => b.Spots.Length > 0)) bytes += places.Walk.Into(b.Spots[0].Level, b.Spots[0].At).Step.Length;
-            log.WriteLine($"{plan.Key}: {crowd.People.Count(p => p.Role == CrowdRole.Arrives)} land, {crowd.Claims} have a bag on a belt, {crowd.WithoutBag} leave without it; places {string.Join(" ", places.Belts.Select(b => $"{b.Spots.Length}+{b.Behind.Length}+{b.Away.Length}"))}; {places.Belts.Length} belts' flows {watch.Elapsed.TotalMilliseconds:F0} ms, {bytes / 1024} KB");
+            log.WriteLine($"{plan.Key}: {crowd.People.Count(p => p.Role == CrowdRole.Arrives)} land, {crowd.Claims} have a bag on a belt, {crowd.WithoutBag} leave without it; halls of {string.Join(" ", plan.Zones.Where(z => z.Kind == ZoneKind.Reclaim).Select(z => z.Area.ToString("F0")))} m2; places {string.Join(" ", places.Belts.Select(b => $"{b.Spots.Length}+{b.Behind.Length}+{b.Away.Length}"))}; {places.Belts.Length} belts' flows {watch.Elapsed.TotalMilliseconds:F0} ms, {bytes / 1024} KB");
         }
         log.WriteLine($"{icao}: {without} of {claims} without their bag");
         Assert.True(claims > 20, $"{claims} bags");
