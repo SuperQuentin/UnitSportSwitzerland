@@ -49,6 +49,8 @@ public partial class LiftWorks : Node3D, IOriginContainer
     private double _clockedMs, _clockedWorst, _buildMs, _buildWorst;
     /// <summary>Something may be left to begin; otherwise nothing is asked again before the next poll.</summary>
     private bool _building;
+    /// <summary>Polled: what is left to build is put in order in the next frame, the poll being a frame's work of its own.</summary>
+    private bool _order;
     /// <summary>In the order of their <see cref="Job.Key"/>.</summary>
     private readonly List<Job> _jobs = new();
     /// <summary>What is missing or stale, as of the last poll, in the order to build it in (<see cref="LiftBuildQueue"/>).</summary>
@@ -128,7 +130,17 @@ public partial class LiftWorks : Node3D, IOriginContainer
     }
 
     /// <summary>What the first lift near would run for the first time is compiled ahead, off the main thread.</summary>
-    private static void Warm() => Aside(() => JitWarmup.Compile(typeof(LiftWorks), typeof(LiftGround), typeof(LiftMesh), typeof(LiftStationPlace), typeof(LiftStationPlan), typeof(RopewayLine)));
+    private static void Warm() => Aside(() =>
+    {
+        // (a sort of the queue's own entries is compiled only by running one, long enough to take all its ways)
+        var queue = new List<(double Key, Works Of, Piece? Piece)>();
+        for (int i = 0; i < 64; i++) queue.Add((i * 37 % 64, null!, null));
+        InOrder(queue);
+        foreach (var (key, _, _) in queue) _ = LiftBuildQueue.Urgent(key);
+        return JitWarmup.Compile(typeof(LiftWorks), typeof(LiftBuildQueue), typeof(LiftGround), typeof(LiftMesh), typeof(LiftStationPlace), typeof(LiftStationPlan), typeof(RopewayLine));
+    });
+
+    private static void InOrder(List<(double Key, Works Of, Piece? Piece)> queue) => queue.Sort(static (a, b) => a.Key.CompareTo(b.Key));
 
     public LiftWorks() : this(null!, null!, _ => { }, true) { }
 
@@ -178,7 +190,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
     /// <summary>For the blinking run: what this script took of the main thread's own time a frame (a clock on the wall counts a busy machine's pauses), said every 1,000 frames it was there; those it built in apart.</summary>
     private void Clocked(double ms)
     {
-        if (_building || _jobs.Count > 0) { _buildFrames++; _buildMs += ms; _buildWorst = Math.Max(_buildWorst, ms); return; }
+        if (_building || _order || _jobs.Count > 0) { _buildFrames++; _buildMs += ms; _buildWorst = Math.Max(_buildWorst, ms); return; }
         (_clocked, _clockedMs, _clockedWorst) = (_clocked + 1, _clockedMs + ms, Math.Max(_clockedWorst, ms));
         if (_clocked < 1000) return;
         GD.Print(FormattableString.Invariant($"[liftworks] {_works.Count} lines: {_clockedMs / _clocked:0.0000} ms a frame, worst {_clockedWorst:0.000}; {_built} pieces put in place, {_buildFrames} frames building or looking, {_buildMs:0.0} ms in all, worst {_buildWorst:0.0}"));
@@ -204,6 +216,13 @@ public partial class LiftWorks : Node3D, IOriginContainer
             _wait = 0.5;
             Poll(origin);
             Lap("poll");
+            _order = true;
+        }
+        else if (_order)
+        {
+            _order = false;
+            Order(origin);
+            Lap("order");
             _building = true;
         }
         else if (_building || _jobs.Count > 0) Build(origin);   // (looking round is a frame's work of its own)
@@ -249,7 +268,6 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 foreach (var p in w.Pieces)
                     if (p.Node != null && !p.Stale && HasMoved(p)) p.Stale = true;
         }
-        Order(origin);
     }
 
     /// <summary>Whether the lines round every eye it is near to are read: if not, it may still be one of them.</summary>
@@ -315,7 +333,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
             foreach (var p in w.Pieces)
                 if (p.Stale && !(p.Index < 2 && w.Line.Goods)) _next.Add((KeyOf(p), w, p));
         }
-        _next.Sort(static (a, b) => a.Key.CompareTo(b.Key));
+        InOrder(_next);
         _urgent = _next.Count > 0 && LiftBuildQueue.Urgent(_next[0].Key);
         foreach (var job in _jobs) job.Key = job.Piece is { } p ? KeyOf(p) : LiftBuildQueue.Key(false, false, false, job.Of.Nearest);
         _jobs.Sort(static (a, b) => a.Key.CompareTo(b.Key));
