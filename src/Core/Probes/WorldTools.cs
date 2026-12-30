@@ -96,6 +96,8 @@ internal static class WorldTools
         new(SyncProbe.Requested, ToolAnchor.AtTarget, w => new SyncProbe(w.Chunks, w.Origin)),
         new(MantleProbe.Requested, ToolAnchor.AtTarget, w => new MantleProbe(w.Ground!, w.Origin)),
         new(SlopeWalkProbe.Requested, ToolAnchor.AtTarget, w => new SlopeWalkProbe(w.Ground!, w.Earth == null ? w.Chunks : null, w.Origin)),
+        // a player on foot along given places, whether one gets there (#3383)
+        new(WayWalkProbe.Requested, ToolAnchor.AtTarget, w => new WayWalkProbe(w.Ground!, w.Origin)),
         // the far horizon at its corners, across origin shifts (#1429)
         new(Terrain.HorizonCheck.Requested, ToolAnchor.AtTarget, w => new Terrain.HorizonCheck(w.Chunks, w.Origin)),
         new(Terrain.SpaceBandCheck.Requested, ToolAnchor.AtTarget, w => new Terrain.SpaceBandCheck(w.Chunks, w.Origin)),

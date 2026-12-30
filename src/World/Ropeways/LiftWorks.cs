@@ -124,6 +124,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         if (service != null) Warm();
         if (solidOnly) return;
         _material = StyleKit.Material(MaterialRole.Ropeway);
+        _ = Inside;
         _rope = StyleKit.Material(MaterialRole.RopewayCable);
         _ = Glass.Value;
         if (service != null) Aside(() => { WarmMeshes(_material); return true; });
@@ -588,20 +589,25 @@ public partial class LiftWorks : Node3D, IOriginContainer
         }
     }
 
+    /// <summary>The one place that says what the inside of a hall is drawn with (its parts' <see cref="LiftFinish"/>): the Ropeway role until a shader lights such rooms (#3350).</summary>
+    private static Material Inside => StyleKit.Material(MaterialRole.Ropeway);
+
     /// <summary>A piece's parts and their meshes.</summary>
     private sealed record Drawn(List<LiftPart> Parts) : IDisposable
     {
-        public ArrayMesh? Mesh, Panes, Detail, Wheel;
+        public ArrayMesh? Mesh, Room, Panes, Lamps, Detail, Wheel;
 
         /// <summary>Any thread.</summary>
         public static Drawn Of(List<LiftPart> parts, float wheel)
         {
-            static bool Thin(LiftPart p) => p.Surface != LiftSurface.Glass && (p.Shape == LiftShape.Tube ? Math.Max(p.Size.X, p.Size.Z) < 0.045f : p.Size[(int)p.Size.MinAxisIndex()] < 0.06f && p.Surface is LiftSurface.Grating or LiftSurface.Rubber);
+            static bool Thin(LiftPart p) => p.Surface is not (LiftSurface.Glass or LiftSurface.Lamp) && (p.Shape == LiftShape.Tube ? Math.Max(p.Size.X, p.Size.Z) < 0.045f : p.Size[(int)p.Size.MinAxisIndex()] < 0.06f && p.Surface is LiftSurface.Grating or LiftSurface.Rubber);
             return new Drawn(parts)
             {
-                Mesh = LiftMesh.Build(parts.Where(p => !Thin(p) && p.Surface != LiftSurface.Glass)),
+                Mesh = LiftMesh.Build(parts.Where(p => p.Finish == LiftFinish.None && !Thin(p) && p.Surface is not (LiftSurface.Glass or LiftSurface.Lamp))),
+                Room = LiftMesh.Build(parts.Where(p => p.Finish != LiftFinish.None)),
                 Panes = LiftMesh.Build(parts.Where(p => p.Surface == LiftSurface.Glass)),
-                Detail = LiftMesh.Build(parts.Where(Thin)),
+                Lamps = LiftMesh.Build(parts.Where(p => p.Surface == LiftSurface.Lamp)),
+                Detail = LiftMesh.Build(parts.Where(p => p.Finish == LiftFinish.None && Thin(p))),
                 Wheel = wheel > 0 ? LiftMesh.Build(LiftStationParts.Wheel(wheel)) : null,
             };
         }
@@ -610,7 +616,9 @@ public partial class LiftWorks : Node3D, IOriginContainer
         {
             using var gate = RenderGate.Hold();
             Mesh?.Dispose();
+            Room?.Dispose();
             Panes?.Dispose();
+            Lamps?.Dispose();
             Detail?.Dispose();
             Wheel?.Dispose();
         }
@@ -621,15 +629,24 @@ public partial class LiftWorks : Node3D, IOriginContainer
         AlbedoColor = new Color(0.10f, 0.14f, 0.17f, 0.35f), Roughness = 0.08f, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
     }));
 
+    /// <summary>A hall's lamps are on day and night: their own colour whatever light falls on them (the Ropeway role shows a lamp dark by day). They light nothing.</summary>
+    private static readonly Lazy<StandardMaterial3D> Lit = new(() => new StandardMaterial3D
+    {
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
+    });
+
     private static IEnumerable<MeshInstance3D> Meshes(Drawn drawn, Material material, float far)
     {
         if (drawn.Mesh is { } mesh) yield return new MeshInstance3D { Name = "Mesh", Mesh = mesh, MaterialOverride = material, VisibilityRangeEnd = far };
+        if (drawn.Room is { } room) yield return new MeshInstance3D { Name = "Inside", Mesh = room, MaterialOverride = Inside, VisibilityRangeEnd = far };
         // panes one sees through near by, and as dark as they are from further off
         if (drawn.Panes is { } panes)
         {
             yield return new MeshInstance3D { Name = "Glass", Mesh = panes, MaterialOverride = Glass.Value, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             if (far > 0) yield return new MeshInstance3D { Name = "GlassFar", Mesh = panes, MaterialOverride = material, VisibilityRangeBegin = DetailM, VisibilityRangeEnd = far, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         }
+        if (drawn.Lamps is { } lamps)
+            yield return new MeshInstance3D { Name = "Lamps", Mesh = lamps, MaterialOverride = Lit.Value, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         if (drawn.Detail is { } thin)
             yield return new MeshInstance3D { Name = "Detail", Mesh = thin, MaterialOverride = material, VisibilityRangeEnd = DetailM, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
@@ -772,6 +789,23 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 return node;
             });
         }
+        // the closed ones (R6), one design a kind of lift
+        foreach (var (name, kind, seats) in new[] { ("gondola", RopewayKind.Gondola, 8), ("cable car", RopewayKind.CableCar, 80), ("small cable car", RopewayKind.CableCar, 12), ("chairlift", RopewayKind.Chair, 4) })
+            foreach (bool top in new[] { false, true })
+                yield return ($"{name}, {(top ? "top" : "bottom")} station in a hall", () =>
+                {
+                    var line = Sample(kind, seats, kind == RopewayKind.Chair ? true : null);
+                    var need = LiftHall.Needs(LiftStationPlan.Of(line, top));
+                    float[] walls = [need.Right0 - 2, need.Up0 - (top ? 1 : 5), need.Right1 + 2, need.Up1 + (top ? 5 : 1)];
+                    string osm = kind switch { RopewayKind.CableCar => "cable_car", RopewayKind.Gondola => "gondola", _ => "chair_lift" };
+                    line.Apply(new Terrain.Format.RopewayInfo(2600000, 1130000, 2600000, 1130400, osm, 0, seats, kind == RopewayKind.Chair ? true : null, "")
+                    {
+                        Ground0 = 1495, Ground1 = 1545, Closed0 = true, Closed1 = true, Hall0 = walls, Hall1 = walls,
+                    });
+                    var node = new Node3D();
+                    Draw(node, LiftStationParts.Build(LiftStationPlan.Of(line, top), (_, _) => 0, covered: true), StyleKit.Material(MaterialRole.Ropeway));
+                    return node;
+                });
         // the cable cars short of room: one platform between the tracks, one cabin alone
         foreach (var (name, island, only) in new (string, bool, int?)[] { ("cable car, one platform between", true, null), ("cable car, one cabin served", false, 0) })
             yield return ($"{name}, bottom station", () =>

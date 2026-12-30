@@ -18,21 +18,32 @@ public static class LiftStationParts
     private const float Under = 0.6f;
 
     /// <param name="ground">The terrain at a place of the frame (right, up), m above the station's ground.</param>
-    /// <param name="covered">Inside a hall (R6): the platform and the drive alone, the building stands round them.</param>
+    /// <param name="covered">Inside a building: the platform and the drive alone. The game's own hall round them (R6) where the plan has one.</param>
     public static List<LiftPart> Build(LiftStationPlan plan, Func<float, float, float> ground, bool covered = false)
     {
         var parts = new LiftParts();
         var walks = covered ? [] : plan.Walks(ground);   // a hall has its own doors
-        if (plan.Graded) Platform(parts, plan, walks, ground);
+        if (plan.Hall is { } hall)
+        {
+            LiftHallParts.Build(parts, plan, hall, ground);
+            foreach (var walk in plan.Walks(ground))
+                if (walk.Leads) Deck(parts, plan, walk, ground);
+        }
+        else if (plan.Graded) Platform(parts, plan, walks, ground);
         if (plan.Line.Shuttle) Portal(parts, plan, ground, covered);
         else if (plan.Line.Kind is RopewayKind.TBar or RopewayKind.RopeTow) Mast(parts, plan, ground);
         else Drive(parts, plan, ground);
         Booth(parts, plan, ground);
         if (plan.Queue is { } queue && plan.Lane == null && walks.Count > 0 && walks[0].Leads) Rails(parts, plan, queue, walks[0]);
+        if (plan.Hall is { } room)
+            for (int i = 0; i < parts.All.Count; i++) parts.All[i] = parts.All[i] with { Finish = room.Finish(parts.All[i]) };
         return parts.All;
     }
 
     private static Vector3 At(float right, float up, float y) => new(right, y, -up);
+
+    /// <summary>The colour a line wears.</summary>
+    public static Color Livery(RopewayLine line) => LiftParts.Liveries[(int)((ulong)line.Key % (ulong)LiftParts.Liveries.Length)];
 
     /// <summary>The lowest terrain under a rectangle.</summary>
     private static float Lowest(LiftRect r, Func<float, float, float> ground)
@@ -186,7 +197,7 @@ public static class LiftStationParts
     public static bool Swept(LiftStationPlan plan, in LiftRect r)
     {
         float half = plan.HalfWidth, side = plan.Line.Side, wheel = plan.WheelRadius;
-        float end = plan.Line.Shuttle ? 2.2f : wheel + half;   // past the end; the other way the line goes on
+        float end = plan.Line.Shuttle ? plan.Reach : wheel + half;   // past the end; the other way the line goes on
         var way = plan.Top ? new LiftRect(-side - half, -1000, half, end) : new LiftRect(-side - half, -end, half, 1000);
         if (!way.Overlaps(r)) return false;
         // between the two ways nothing passes: the drive's columns stand there
@@ -207,8 +218,9 @@ public static class LiftStationParts
         int past = plan.Past, on = -past;
         float side = plan.Line.Side, mid = -side / 2, cable = plan.Cable, wheel = plan.WheelRadius;
         float reach = slow ? (float)plan.Line.Profile.Platform + 4f : wheel + 1.6f, back = wheel + 0.6f;
+        if (plan.Hall is { } hall) reach = Math.Min(reach, on * (on > 0 ? hall.Inside.Up1 : hall.Inside.Up0) - 0.25f);   // short of the wall
         float wide = side + 1.5f, length = reach + back, centre = (on * reach + past * back) / 2, under = cable + 0.45f;
-        var livery = LiftParts.Liveries[(int)((ulong)plan.Line.Key % (ulong)LiftParts.Liveries.Length)];
+        var livery = Livery(plan.Line);
         float belly = slow ? 0.7f : 0.3f, band = slow ? 1.15f : 0.5f, roof = slow ? 0.7f : 0.3f, lean = slow ? 0.35f : 0.15f;
         float y1 = under + belly, y2 = y1 + band, top = y2 + roof;
         int panels = Math.Max(2, (int)Math.Round(length / 2.4f));
@@ -327,12 +339,8 @@ public static class LiftStationParts
     private static void Portal(LiftParts parts, LiftStationPlan plan, Func<float, float, float> ground, bool covered)
     {
         int past = plan.Past, on = -past;
-        float side = plan.Line.Side, half = plan.HalfWidth, mid = -side / 2, cable = plan.Cable;
-        float x0 = -side - half - 2.6f, x1 = half + 2.6f, back = past * 4.6f, front = on * 1.8f;
-        // with no room outside the tracks nor behind them it stands close beside the cabins, on the line's side
-        if (plan.Line.Island) (x0, x1, back, front) = (-side - half - 0.6f, half + 0.6f, on * 0.5f, on * 4.5f);
-        // nor before the platform's outer side where the people of the one cabin come from
-        if (plan.Line.Only != null) (x0, x1, back, front) = (-side - half - 0.6f, half + 0.6f, on * 2.9f, on * 6f);
+        float side = plan.Line.Side, mid = -side / 2, cable = plan.Cable;
+        var (x0, x1, back, front) = plan.Portal;
         float rail0 = plan.Line.Only != null ? past * 0.6f : back + past * 0.6f, rail1 = front + on * 0.6f;   // the rails the track cables end on
         foreach (float x in new[] { x0, x1 })
             foreach (float up in new[] { back, front })

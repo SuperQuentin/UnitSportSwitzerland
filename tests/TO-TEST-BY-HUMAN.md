@@ -2883,6 +2883,13 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 - [ ] At the information desk press E, then the same with a pad and in VR → the buttons are easy to go through, and following "to your left" really leads there
 - [ ] Find the room for prayer (large terminals, past security) → it looks calm and respectful; one can sit on its seats
 
+## Walk-in gondolas and cable cars ([#2341](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2341), PR [#3392](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3392))
+
+- [ ] Fun world, the gondola beside the snow hill: walk into a cabin as it passes, stand, look round, walk about, walk out at the top, ride another down → no key asked for; is there time enough to get in and out without hurrying?
+- [ ] The same in first person, with a pad and in VR → nothing shakes or slides under your feet, the view does not go through a wall
+- [ ] Walk at a cabin with its doors shut, at its back, and stand in its way → it pushes you aside, never into the ground or through its wall
+- [ ] Main story, "Ankunft", by the cable car at Betten → you find the way in by yourself without a prompt; the loudspeaker talks to you on the way up
+
 ## Driving on the apron without right ([#3264](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3264))
 
 - [ ] At Geneva, drive your own car onto the apron by day → after some seconds the security car comes with its lights, tells you off and drives before you to the way out; it feels firm, never in your way
@@ -2919,3 +2926,12 @@ Needs airport data made after this change (`--airport-sites` over the region):
 ## Roof eaves and corners ([#3484](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3484), PR [#3485](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3485))
 
 - [ ] In Bettmeralp (2648137,1137813), Cartoon style, look up at a few chalets' roofs and then down on one → no dark triangle sticks out at a corner, the eaves are as wide as before, and the tile or shingle courses run straight across each roof face and along the eave
+
+## The lawn edge ([#3454](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3454), PR [#3455](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3455))
+
+- [ ] Walk past a lawn beside a sidewalk or square in Renens or Lausanne → the paving stays grey up to the grass, no green fringe on the paving, the line about a step wide; walk away from it → no shimmer
+- [ ] Cross a leaf's edge where paving meets grass (from above) → no colour step along the leaf's edge
+
+## A tower no longer hangs over Meyrin ([#3465](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3465), PR [#3517](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3517))
+
+- [ ] In Meyrin, walk up to the 7-storey block at 2498195,1119076 and look at it from the street → it stands on the ground with its doors at street level, and nothing hangs in the sky above Servette

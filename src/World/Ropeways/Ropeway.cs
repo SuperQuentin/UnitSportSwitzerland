@@ -48,7 +48,7 @@ public sealed class RopewayLine
     /// <summary>The least the two sides are apart: carriers passing each other clear by over a metre (a chair is 0.6 m a seat wide).</summary>
     private float Gauge => Kind switch
     {
-        RopewayKind.Gondola => 4.5f, RopewayKind.CableCar => 8f, RopewayKind.Chair => Math.Max(4.5f, Seats * 0.6f + 1.5f),
+        RopewayKind.Gondola => 4.5f, RopewayKind.CableCar => !Small ? 8f : Island ? 6f : 4.5f, RopewayKind.Chair => Math.Max(4.5f, Seats * 0.6f + 1.5f),
         RopewayKind.TBar => 1.5f, _ => 1f,
     };
     /// <summary>A cable car boarded from one platform between its two cabins, at both ends: there is no room outside its tracks.</summary>
@@ -65,6 +65,12 @@ public sealed class RopewayLine
 
     /// <summary>A cable car: two cabins shuttling on their own tracks, not a loop of carriers.</summary>
     public bool Shuttle => Kind == RopewayKind.CableCar;
+    /// <summary>
+    /// A small cable car, the usual one: up to <see cref="SmallSeats"/> people in a cabin 2 m wide and 2.6 m long, its tracks
+    /// closer together. By its places where they are known, else as the data worked out (<see cref="RopewayInfo.Small"/>).
+    /// </summary>
+    public bool Small { get; private set; }
+    public const int SmallSeats = 15;
     /// <summary>One rides in it, behind doors.</summary>
     public bool Cabin => Kind is RopewayKind.Gondola or RopewayKind.CableCar;
     /// <summary>Its carriers let go of the cable in the stations and go through them slowly (#3383); fixed grips go through at full speed.</summary>
@@ -78,7 +84,20 @@ public sealed class RopewayLine
     /// <summary>How far from the end, on either side, it goes that slowly, m.</summary>
     public float Platform => Kind == RopewayKind.Gondola ? RopewayCable.GondolaPlatform : RopewayCable.ChairPlatform;
     /// <summary>What one carrier takes up on the station's rail with its gap, m.</summary>
-    public float CarrierRoom => Kind == RopewayKind.Gondola ? 2.1f + 0.08f * Seats : 2.6f;
+    public float CarrierRoom => Kind == RopewayKind.Gondola ? CabinRoom(Side / 2) : 2.6f;
+    /// <summary>A gondola cabin's half width and half length, m: a bench at either end, longer for more people. (Here and not in the cabin's shape: the map's tools compile this file.)</summary>
+    public const float GondolaHalfWidth = 0.95f;
+    public float GondolaHalfLength => Math.Clamp(0.55f + 0.05f * Seats, 0.75f, 1.3f);
+
+    /// <summary>
+    /// How far behind one another two gondola cabins follow without touching, along a rail that turns with this radius, m: on
+    /// the turn their inner corners come together first. With the racks on their ends and a gap.
+    /// </summary>
+    private float CabinRoom(float radius)
+    {
+        float half = GondolaHalfLength + 0.25f;
+        return MathF.Max(2 * half, 2 * radius * MathF.Atan(half / MathF.Max(0.1f, radius - GondolaHalfWidth)));
+    }
 
     /// <summary>One carrier's round trip (#3383), worked out once for the line as it is.</summary>
     public LiftProfile Profile => _profile ??= new LiftProfile(this);
@@ -218,6 +237,7 @@ public sealed class RopewayLine
         // unless OSM says, a chair as slow as a fixed grip may go is one (US code: 2.5 m/s with three seats, 3 with one)
         if (Kind == RopewayKind.Chair) (Detachable, _supports) = (info.Detachable ?? Speed > 3f, null);
         if (info.Seats > 0) (Seats, _profile) = (info.Seats, null);
+        Small = Shuttle && (info.Seats > 0 ? info.Seats <= SmallSeats : info.Small == true);
         Name = info.Name;
         Access = info.Access;
         _described = true;
@@ -226,6 +246,9 @@ public sealed class RopewayLine
         bool same = GlobalPos.HorizontalDistance(info.E0, info.N0, footE, footN) <= GlobalPos.HorizontalDistance(info.E1, info.N1, footE, footN);
         float?[] ground = same ? [info.Ground0, info.Ground1] : [info.Ground1, info.Ground0];
         _closed = same ? [info.Closed0 == true, info.Closed1 == true] : [info.Closed1 == true, info.Closed0 == true];
+        _hall = same ? [info.Hall0, info.Hall1] : [info.Hall1, info.Hall0];
+        _doors = same ? [info.Doors0, info.Doors1] : [info.Doors1, info.Doors0];
+        _ahead = same ? [info.Ahead0 ?? 0, info.Ahead1 ?? 0] : [info.Ahead1 ?? 0, info.Ahead0 ?? 0];
         _room = same ? [info.Room0, info.Room1] : [info.Room1, info.Room0];
         (Island, _profile) = (Shuttle && info.Island == true, null);
         Only = Shuttle && info.Only is 0 or 1 ? same ? info.Only : 1 - info.Only : null;
@@ -274,6 +297,14 @@ public sealed class RopewayLine
     /// <summary>Whether the real station at an end is a closed hall.</summary>
     public bool Closed(bool top) => _closed[top ? 1 : 0];
     private bool[] _closed = new bool[2];
+    /// <summary>A closed end's hall, its outer faces in the station's frame, and its doors (<see cref="LiftHall"/>); null, nobody gets in there.</summary>
+    public LiftRect? Hall(bool top) => Closed(top) && _hall[top ? 1 : 0] is { Length: 4 } h ? new LiftRect(h[0], h[1], h[2], h[3]) : null;
+    private float[]?[] _hall = new float[]?[2];
+    public IReadOnlyList<float> Doors(bool top) => _doors[top ? 1 : 0] ?? [];
+    private float[]?[] _doors = new float[]?[2];
+    /// <summary>How far on from its hall the carriers go through the rest of the building, m (<see cref="RopewayInfo.Ahead0"/>).</summary>
+    public float Ahead(bool top) => _ahead[top ? 1 : 0];
+    private float[] _ahead = new float[2];
     /// <summary>How far past an end people may stand between the tracks of an <see cref="Island"/>, m; null: far enough.</summary>
     public float? Room(bool top) => _room[top ? 1 : 0];
     private float?[] _room = new float?[2];
@@ -327,6 +358,19 @@ public sealed class RopewayLine
         float len = (float)GlobalPos.HorizontalDistance(E[i], N[i], E[i - 1], N[i - 1]);
         return (E[i - 1] + de * t, N[i - 1] + dn * t, Height(s),
             len < 1e-4f ? 0f : (float)(de / len), len < 1e-4f ? 1f : (float)(dn / len));
+    }
+
+    /// <summary>Whether the line, or its return side, comes this near an LV95 place, m, flat (at most 25 m farther also counts).</summary>
+    public bool PassesWithin(double e, double n, double reach)
+    {
+        const float step = 50;
+        reach += Side + step / 2;
+        for (float s = 0; s < Length + step; s += step)
+        {
+            var (le, ln, _, _, _) = At(s);
+            if (GlobalPos.HorizontalDistance(le, ln, e, n) < reach) return true;
+        }
+        return false;
     }
 
     /// <summary>How far from each end the cable runs level: past the platform, where the carriers keep their height, m.</summary>
