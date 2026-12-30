@@ -1,5 +1,6 @@
 using System;
 using System.Runtime;
+using System.Threading;
 using Godot;
 
 namespace UnitSport.Core;
@@ -46,10 +47,14 @@ public partial class HeapKeeper : Node
     /// A picture run (#2869) also collects while it loads, once the heap is this far over what the last collection left (MB,
     /// <c>--gcquiet-pile</c>, 0 never): going from place to place it may not be quiet for eight places in a row, and
     /// reached 10 GB with 2-3 GB of it in use. Not in a check: it may time what a second's pause would break.
+    /// A thread of its own looks (#3520): the main one stands still for up to 6 s while a place loads, and a run gained 4 GB in 8 s.
     /// </summary>
     private static readonly long PileBytes =
         CmdArgs.Has("--shot") || CmdArgs.Has("--shot-queue") ? (long)(CmdArgs.Int("--gcquiet-pile") ?? 2048) << 20 : 0;
+    private const int PileLookMs = 200;
     private static long _left;
+    private static readonly object Collecting = new();
+    private volatile bool _gone;
 
     /// <summary>Set by the server world: true while no client is connected, so a pause stalls nobody.</summary>
     public static Func<bool>? NobodyWatching { get; set; }
@@ -65,9 +70,24 @@ public partial class HeapKeeper : Node
         _next = Time.GetTicksMsec() + 1000;
         _lastSecond = GC.GetTotalAllocatedBytes();
         Teleporter.Arrived += OnArrived;
+        if (Requested && AnyQuiet && PileBytes > 0)
+            new System.Threading.Thread(WatchPile) { IsBackground = true, Name = "heap pile" }.Start();
     }
 
-    public override void _ExitTree() => Teleporter.Arrived -= OnArrived;
+    public override void _ExitTree()
+    {
+        _gone = true;
+        Teleporter.Arrived -= OnArrived;
+    }
+
+    private void WatchPile()
+    {
+        while (!_gone)
+        {
+            System.Threading.Thread.Sleep(PileLookMs);
+            if (GC.GetTotalMemory(false) - Interlocked.Read(ref _left) > PileBytes) Compact("piled up");
+        }
+    }
 
     private static void OnArrived() => AtHiddenMoment("arrived");
 
@@ -88,14 +108,8 @@ public partial class HeapKeeper : Node
         long allocated = GC.GetTotalAllocatedBytes();
         long second = allocated - _lastSecond;
         _lastSecond = allocated;
-        if (AnyQuiet && PileBytes > 0 && GC.GetTotalMemory(false) - _left > PileBytes)
-        {
-            _quiet = 0;
-            Compact("piled up");
-            return;
-        }
         _quiet = second < QuietBytesPerSecond ? _quiet + 1 : 0;
-        if (_quiet < QuietSeconds || allocated - _atCompaction < BurstBytes) return;
+        if (_quiet < QuietSeconds || allocated - Interlocked.Read(ref _atCompaction) < BurstBytes) return;
         if (!AnyQuiet && NobodyWatching?.Invoke() != true) return;
         _quiet = 0;
         Compact(AnyQuiet ? "quiet" : "server quiet, nobody on");
@@ -104,14 +118,19 @@ public partial class HeapKeeper : Node
     /// <summary>A blocking, compacting gen-2 collection with the large-object heap compacted too; logged with its pause.</summary>
     public static void Compact(string why)
     {
-        _atCompaction = GC.GetTotalAllocatedBytes();
+        lock (Collecting) Collect(why);
+    }
+
+    private static void Collect(string why)
+    {
+        Interlocked.Exchange(ref _atCompaction, GC.GetTotalAllocatedBytes());
         long before = GC.GetTotalMemory(false), committed = GC.GetGCMemoryInfo().TotalCommittedBytes;
         long ws = System.Environment.WorkingSet;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, Aggressive ? GCCollectionMode.Aggressive : GCCollectionMode.Forced, blocking: true, compacting: true);
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        _left = GC.GetTotalMemory(false);
+        Interlocked.Exchange(ref _left, GC.GetTotalMemory(false));
         GD.Print(FormattableString.Invariant(
             $"[heap] {why} ({(Aggressive ? "aggressive" : "compact")}): heap {before >> 20} -> {GC.GetTotalMemory(false) >> 20} MB, committed {committed >> 20} -> {GC.GetGCMemoryInfo().TotalCommittedBytes >> 20} MB, ws {ws >> 20} -> {System.Environment.WorkingSet >> 20} MB in {ms:F0} ms"));
     }
