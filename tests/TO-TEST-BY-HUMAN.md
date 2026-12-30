@@ -2935,3 +2935,9 @@ Needs airport data made after this change (`--airport-sites` over the region):
 ## A tower no longer hangs over Meyrin ([#3465](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3465), PR [#3517](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3517))
 
 - [ ] In Meyrin, walk up to the 7-storey block at 2498195,1119076 and look at it from the street → it stands on the ground with its doors at street level, and nothing hangs in the sky above Servette
+
+## Overlapping junction caps on one surface ([#3408](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3408), PR [#3409](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3409))
+
+On London's leaves built with this PR (`--frame earth`), with a car, at speed:
+- [ ] Drive through Dundas at 43.002662,-81.182953 and the junction at 42.999312,-81.239938, both ways → no step, bump or seam where two junctions' surfaces meet; paint and crosswalks lie on the road
+- [ ] The motorway junction at 42.942601,-81.133112 at full speed → no hump or tilt you feel through the wheel
