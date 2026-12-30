@@ -29,6 +29,7 @@ public partial class AirTraffic
         /// <summary>What it shows now: only a change is written to its nodes.</summary>
         public Transform3D At;
         public int On;
+        public float Cabin = -1f;
         private bool _seen = true;
         public bool Seen { get => _seen; set { if (_seen != value) Root.Visible = _seen = value; } }
 
@@ -136,6 +137,7 @@ public partial class AirTraffic
         d.Seen = true;
         c.RestsOn = -1;
         if (c.StoodAt == here && c.Track.Rests(now)) (c.RestsOn, c.RestsAt, c.RestLook, c.RestRig) = (c.Track.Changes, here, s.Look, LookOf(s, c.Dress.Type));
+        CabinLight(d, s.Look);
         var there = new Transform3D(attitude, at);
         if (d.At != there) d.Root.GlobalTransform = d.At = there;
         if (d.Rig is { } rig)
@@ -158,6 +160,17 @@ public partial class AirTraffic
         Spool = s.Spool, Lights = Lights(s.Look), Doors = doors, Airborne = (s.Look & TrafficLook.Airborne) != 0,
         GearLever = (s.Look & TrafficLook.GearDown) != 0, Reverse = (s.Look & TrafficLook.Reverse) != 0, Lit = (s.Look & TrafficLook.Engines) != 0 ? 2 : 0, Power = true,
     };
+
+    /// <summary>The light behind the cabin's windows by night: full while people come and go, dimmed for take-off and landing, hardly any in one that stands closed.</summary>
+    private static void CabinLight(Drawn d, TrafficLook look)
+    {
+        float light = (look & (TrafficLook.DoorsOpen | TrafficLook.FrontDoor)) != 0 ? 1f
+            : (look & (TrafficLook.Airborne | TrafficLook.Landing)) != 0 ? 0.3f
+            : (look & (TrafficLook.Engines | TrafficLook.Beacon)) != 0 ? 0.65f : 0.05f;
+        if (light == d.Cabin) return;
+        d.Cabin = light;
+        FleetMeshBuilder.LightCabin(d.Root, light);
+    }
 
     // ---- the plain one --------------------------------------------------------------------------------
 
@@ -186,7 +199,7 @@ public partial class AirTraffic
     private Drawn Make(ushort number, AircraftDress dress)
     {
         var root = new Node3D { Name = $"Aircraft{number}" };
-        MeshInstance3D Mesh(string name, Mesh mesh) => new() { Name = name, Mesh = mesh, MaterialOverride = HumanMeshBuilder.VehicleMaterial() };
+        MeshInstance3D Mesh(string name, Mesh mesh) => new() { Name = name, Mesh = mesh, MaterialOverride = FleetMeshBuilder.FarMaterial(dress.Type, dress.Scheme) };
         var hull = Mesh("Hull", FleetMeshBuilder.Far(dress.Type, dress.Scheme));
         var gear = Mesh("Gear", FleetMeshBuilder.FarGear(dress.Type));
         root.AddChild(hull);
@@ -223,6 +236,7 @@ public partial class AirTraffic
     private void Pick()
     {
         _near.Clear();
+        if (FleetModels.Restyled()) Redraw();
         foreach (var f in _fields)
             foreach (var c in f.Craft.Values)
             {
@@ -249,10 +263,23 @@ public partial class AirTraffic
             var rig = d.Rig = AirlinerRig.CreateFleet(c.Dress.Type, c.Dress.Scheme);
             d.Root.AddChild(rig);
             rig.Show(LookOf(c.Track.At(Clock), c.Dress.Type), 0f);
+            d.Cabin = -1f;
+            CabinLight(d, c.Track.At(Clock).Look);
             Shown(d, false);
             Took("a whole model", t0);
             break;
         }
+    }
+
+    /// <summary>Another style has other models: each comes back as they are made.</summary>
+    private void Redraw()
+    {
+        foreach (var f in _fields)
+            foreach (var c in f.Craft.Values)
+            {
+                c.Drawn?.Free();
+                (c.Drawn, c.StairsDrawn, c.RestsOn) = (null, null, -1);
+            }
     }
 
     private static void Shown(Drawn d, bool plain)

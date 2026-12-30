@@ -19,6 +19,17 @@ public static class FleetModels
     /// <summary>What a shot hits of a type, measured where it was meshed: reading a mesh back from the renderer takes tens of ms.</summary>
     public static (Aabb Lower, Aabb Upper)? Bounds(AircraftType type) => Hulls.TryGetValue(type.Code, out var b) ? b : null;
 
+    private static int _tier;
+
+    /// <summary>Whether another style wants other models since the last call: what was made ahead is let go, and what is drawn is to be drawn anew.</summary>
+    public static bool Restyled()
+    {
+        if (_tier == FleetMeshBuilder.Tier) return false;
+        _tier = FleetMeshBuilder.Tier;
+        Clear();
+        return true;
+    }
+
     /// <summary>Whether a whole model can be had at once; if not, it is on its way.</summary>
     public static bool Ready(AircraftType type, AirlineScheme scheme)
     {
@@ -72,7 +83,7 @@ public static class FleetModels
         {
             // a type's first is measured, and posed once: what is only slow the first time is over before one is seen
             using var kept = MeshBounds.Keep();
-            var first = AirlinerRig.ForFleet(type, scheme);
+            var first = AirlinerRig.ForFleet(type, scheme, plain: true);
             Hulls[type.Code] = MeshBounds.Split(first, Player.Hurtbox.Cut);
             first.Show(new AirlinerLook { Gear = 1f, Doors = 1, Spool = 0.2f, Lights = AirlinerLights.Nav }, 0f);
             first.Free();
@@ -98,6 +109,6 @@ public static class FleetModels
 
     public static void Clear()
     {
-        foreach (var (type, scheme) in Next.Keys.Concat(Fars.Keys).Distinct().ToList()) Forget(AircraftTypes.For(type)!, AirlineSchemes.For(scheme));
+        foreach (var (type, scheme) in Next.Keys.Concat(Fars.Keys).Concat(Stairs.Keys).Distinct().ToList()) Forget(AircraftTypes.For(type)!, AirlineSchemes.For(scheme));
     }
 }

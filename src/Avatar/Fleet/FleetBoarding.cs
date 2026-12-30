@@ -14,7 +14,7 @@ namespace UnitSport.Avatar.Fleet;
 public sealed partial class FleetMeshBuilder
 {
     private static readonly ConcurrentDictionary<string, ArrayMesh> StairsOf = new(StringComparer.Ordinal);
-    private static readonly ConcurrentDictionary<(string, string), ArrayMesh> Doorways = new();
+    private static readonly ConcurrentDictionary<(string, string, int), ArrayMesh> Doorways = new();
     /// <summary>The stairs are drawn to here, m, their doors' leaves to a part of it.</summary>
     private const float StairsSeen = 700f, DoorwaySeen = 250f;
 
@@ -28,7 +28,7 @@ public sealed partial class FleetMeshBuilder
     /// <summary>The meshes of <see cref="Boarding"/>, made if they are not yet. On any thread.</summary>
     public static (ArrayMesh Stairs, ArrayMesh Doorways) BoardingMeshes(AircraftType t, AirlineScheme scheme) =>
         (StairsOf.GetOrAdd(t.Code, static (_, t) => Whole(t), t),
-            Doorways.GetOrAdd((t.Code, scheme.Code), static (_, of) => new FleetMeshBuilder(of.t, of.scheme).OpenDoors(), (t, scheme)));
+            Doorways.GetOrAdd((t.Code, scheme.Code, Tier), static (key, of) => new FleetMeshBuilder(of.t, of.scheme, key.Item3).OpenDoors(), (t, scheme)));
 
     /// <summary>Stairs and open doors, ready to hang on the aircraft. Main thread (the zoom's list of ranges); the meshes come from <see cref="FleetModels.StairsReady"/>.</summary>
     public static Node3D Boarding(AircraftType t, AirlineScheme scheme)
@@ -80,7 +80,7 @@ public sealed partial class FleetMeshBuilder
         int first = _k.DoorFrom, n = _k.DoorTo - first + 2;
         Vector3 At(float z, int level, float o)
         {
-            var p = _k.Out(z, _k.H[first + level], sg);
+            var p = Outer(z, _k.H[first + level], sg);
             var outward = new Vector3(p.X, p.Y - _k.Section(z).Cy, 0f).Normalized();
             // a finger over the door's joint above and below, whose edges would lie in its own
             float past = level == 0 ? -0.015f : level == n - 1 ? 0.015f : 0f;

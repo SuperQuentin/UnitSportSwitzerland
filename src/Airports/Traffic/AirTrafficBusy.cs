@@ -52,6 +52,7 @@ public partial class AirTrafficBusy : Node
         bool ok = false;
         try { ok = await Run(); }
         catch (Exception e) { GD.PushError($"[airtrafficbusy] {e}"); }
+        Log($"memory: the graphics card's {Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1e6:0} MB, of it buffers {Performance.GetMonitor(Performance.Monitor.RenderBufferMemUsed) / 1e6:0}");
         Log($"RESULT: {(ok ? "ok" : "FAILED")} ({_over} frames over {MostOnce:0} ms of its own, {_overLoading} more before the player was in the world{(double.IsNaN(_apron) ? "" : FormattableString.Invariant($", {_apron:0.00} ms a frame from the apron"))})");
         GetTree().Quit(ok ? 0 : 1);
     }

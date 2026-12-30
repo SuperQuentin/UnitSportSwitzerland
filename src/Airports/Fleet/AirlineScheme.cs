@@ -17,6 +17,8 @@ public sealed record AirlineScheme(string Code, string Title)
     public uint Belly { get; init; } = Grey;
     /// <summary>The fin from its foot to its top, in up to three bands.</summary>
     public uint[] Fin { get; init; } = [0x9AA3AE];
+    /// <summary>The fin's very top where it has another colour, in the realistic styles (#3351); null: as the band under it.</summary>
+    public uint? FinCap { get; init; }
     public uint Letters { get; init; } = 0x2A3550;
     public uint Engine { get; init; } = White;
     /// <summary>The wing tips' fins.</summary>
@@ -64,7 +66,7 @@ public static class AirlineSchemes
             }
         }
         // Switzerland
-        Add("SWR", "SWISS", 0xD8232A, [0xD8232A], s => s with { Tip = white });
+        Add("SWR", "SWISS", 0xD8232A, [0xD8232A], s => s with { Tip = white, FinCap = white });
         Add("EDW", "Edelweiss", 0xC4122F, [0xC4122F], s => s with { Rear = true });
         Add("OAW", "Helvetic Airways", 0xE4002B, [0xE4002B]);
         Add("EZY EZS EJU", "easyJet", 0xF36F21, [0xF36F21], s => s with { Engine = 0xF36F21, Rear = true });
