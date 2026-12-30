@@ -22,6 +22,25 @@ public class LiftBoardingTests
         { "chair_lift", 4, true, 60, 0 }, { "t-bar", 2, false, 500, 0 }, { "platter", 1, false, 300, 0 }, { "rope_tow", 1, false, 120, 0 },
     };
 
+    /// <summary>The map draws the middle of a lift; who waits, sits down and gets off does so at the cable beside it, where the carriers are.</summary>
+    [Theory]
+    [MemberData(nameof(Every))]
+    public void Loading_and_unloading_are_at_the_cable_not_at_the_maps_line(string osm, int seats, bool detachable, double length, float minutes)
+    {
+        var line = Line(osm, seats, detachable, length, minutes);   // on the map from (0, 0) due north
+        var at = LiftLoading.Of(line);
+        LiftStationPlan bottom = LiftStationPlan.Of(line, false), top = LiftStationPlan.Of(line, true);
+        Assert.True(line.Side > 0.5f);
+        for (int i = 0; i < at.Waits.Length; i++)
+        {
+            Assert.Equal(line.Side / 2 + at.Waits[i].Right, bottom.InWorld(at.Waits[i]).E, 2);
+            Assert.Equal(line.Side / 2 + LiftBoarding.Across(line, i), bottom.InWorld(new LiftSpot(LiftBoarding.Across(line, i), at.Load, 0, 0, 1)).E, 2);
+        }
+        Assert.Equal(line.Side / 2, line.At(at.Load).E, 2);
+        Assert.Equal(line.Side / 2, line.At(at.Unload).E, 2);
+        if (top.Exit is { } way) Assert.Equal(line.Side / 2 + way.Start.Right, top.InWorld(way.Start).E, 2);
+    }
+
     [Theory]
     [MemberData(nameof(Every))]
     public void The_gates_open_once_between_two_carriers_and_shut(string osm, int seats, bool detachable, double length, float minutes)
