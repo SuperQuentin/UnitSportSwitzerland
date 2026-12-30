@@ -58,15 +58,16 @@ public static partial class OsmRoads
         Bridge(8, 15, 18, (x, o) => On(o, Math.Abs(x) > 11 ? Plain : Plain + 1 + 3 * Math.Abs(Math.Sin(x * 7))));   // rough, its ends clear
         Bridge(9, 15, 18, (x, o) => double.NaN);                                                            // outside the surface model
         Bridge(10, 15, 18, (x, o) => Math.Abs(o) is > 4 and < 13 ? Plain : null);                           // two carriageways 8 m apart
-        Bridge(11, 15, 18, (x, o) => o is > 1 and < 9 ? Plain : null);                                      // drawn beside its deck
+        Bridge(11, 15, 18, (x, o) => o is > -0.8 and < 9 ? Plain : null);                                      // drawn beside its deck
         Bridge(12, -20, 18, (x, o) => On(o, Plain + 4));                                                    // a hedge, or a roof, over flat ground
+        Bridge(13, 15, 18, (x, o) => Math.Abs(o) > 8 ? null : Math.Abs(x) < 17 && Math.Abs(o) < 7 ? Plain + 1.5 + (Math.Round(o * 2) % 2 == 0 ? 1.5 : 0) : Plain);   // lorries on it, end to end
         // a ramp from the junction on the split bridge's deck, S over the valley onto the plain's level at its far end
         long joint = roads.First(p => p.Id == 60).Refs[^1], far = Node(30, 560);
         Way(65, "primary_link", true, joint, far);
         Way(66, "primary_link", false, far, Node(120, 550));
 
         var (lat0, lon0) = plane.ToLatLon(-300, -100);
-        var (lat1, lon1) = plane.ToLatLon(300, 1400);
+        var (lat1, lon1) = plane.ToLatLon(300, 1500);
         double Ground(double x, double y)
         {
             int k = (int)Math.Round(y / 100);
@@ -114,11 +115,12 @@ public static partial class OsmRoads
             && Math.Abs((a.Z[^1] - a.Z[0]) / 22 - (b.Z[^1] - b.Z[0]) / 14) < 0.002, $"a bridge of two ways has one line, no step and no kink ({Show(60)} | {Show(61)})");
         Expect(Math.Abs(laid["w65"].Line.Z[0] - a.Z[^1]) < 0.001, $"a branch starts at its deck's height ({Show(65)})");
         Expect(Flat(70, Valley + 0.3, 0.1), $"a low footbridge stays low ({Show(70)})");
-        Expect(Flat(80, Plain, 0.01) && region.LidarBridges.Values.Count(q => q.Rule == 2) == 1, $"a rough deck's ends are raised where pit and surface agree ({Show(80)})");
+        Expect(Flat(80, Plain, 0.01) && region.LidarBridges.Values.Count(q => q.Rule == 2) == 2, $"a rough deck's ends are raised where pit and surface agree ({Show(80)})");
         Expect(AsBefore(9), $"outside the surface model a bridge stays as it was ({Show(90)})");
         Expect(Flat(100, Plain), $"a merged road's deck is read off its carriageways, not the gap ({Show(100)})");
         Expect(Flat(110, Plain), $"a deck a little beside its line is found ({Show(110)})");
         Expect(AsBefore(12), $"a surface that hangs over its approaches is no deck ({Show(120)})");
+        Expect(Flat(130, Plain, 0.01), $"lorries end to end are not the deck, its ends agree with the pit ({Show(130)})");
         Expect(region.DeckCrossings.Values.SingleOrDefault(c => c.Under == "w15") is { } under && under.After - under.Before > 3 && under.After > 4.5,
             $"the clearance over the track is logged ({string.Join(", ", region.DeckCrossings.Values)})");
         Expect(region.DeckEndChanges.Values.Count(c => c.Way == "w10") == 2, "both changed ends of the clear bridge are logged");

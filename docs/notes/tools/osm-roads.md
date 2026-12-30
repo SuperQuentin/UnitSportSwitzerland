@@ -145,7 +145,7 @@ TerrainPreprocessor --cube-network --cube-out <region>
   starting on it. In this order:
   1. *Clear deck*: the DSM every metre (median over the middle 70 % of the width; on a merged road over both carriageways, not the gap;
      rails less 0.2 m; up to 2 m beside OSM's line, where the surface is most level across) lies on one line, straight under 40 m and slightly curved from there: 70 % within 0.25 m, or 60 % within 0.2 m and next
-     to nothing below it (trusses, cars, trees). It must keep the class's grade and not lie under the ground, and the ground past both its ends must come up to it (else it is a hedge or a roof). The whole
+     to nothing below it (trusses, cars, trees). It must be level across (lorries), keep the class's grade and not lie under the ground, and the ground past both its ends must come up to it (else it is a hedge or a roof). The whole
      deck takes it, and every line at its ends is eased down as above.
   2. *A pit the DSM confirms*: an end 1 m or more in a pit is raised to its brink where the raw DSM agrees within 0.7 m.
   3. Else the rules above, and without `--geo-dsm`, or outside its cover, all is as above, byte for byte.

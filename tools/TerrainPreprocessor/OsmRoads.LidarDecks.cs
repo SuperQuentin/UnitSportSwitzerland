@@ -50,6 +50,12 @@ public static partial class OsmRoads
     /// </summary>
     public const double LidarAside = 2;
 
+    /// <summary>
+    /// And level across: half the deck's stations spread no more than this over the width read, plus so much a metre of it (a banked
+    /// road). Lorries along one lane, or a line on its deck's edge, do not give its height (the 401 over Pond Mills Rd, London).
+    /// </summary>
+    public const double LidarLevel = 0.5, LidarBanked = 0.05;
+
     /// <summary>What the surface model says of a bridge: how it is laid, its parts' heights (as ground heights, by the share of the way along), its raised ends.</summary>
     internal sealed class LidarBridge
     {
@@ -275,9 +281,11 @@ public static partial class OsmRoads
                         var z = aside.Z.Select(v => v - rail).ToArray();
                         var f = FitDeck(s, z, ground, limit, h0, h1);
                         if (f.Deck != null && (h0 is null && Misses(run, false, f.Deck[0]) || h1 is null && Misses(run, true, f.Deck[^1]))) f = (null, f.Share, "does not meet its approach");
+                        double spread = Median(aside.Spread.Order().ToArray());
+                        if (f.Deck != null && spread > LidarLevel + LidarBanked * lines[run.Steps[0].Line].P.Width * 0.7) f = (null, f.Share, "not level across (vehicles, trees, or the deck's edge)");
                         if (aside.Offset == 0) fit = f;
                         if (f.Deck == null) continue;
-                        double score = Median(aside.Spread.Order().ToArray()) + Enumerable.Range(0, s.Length).Average(i => Math.Min(Math.Abs(z[i] - f.Deck[i]), LidarNear)) + 0.02 * Math.Abs(aside.Offset);
+                        double score = spread + Enumerable.Range(0, s.Length).Average(i => Math.Min(Math.Abs(z[i] - f.Deck[i]), LidarNear)) + 0.02 * Math.Abs(aside.Offset);
                         if (score < least) (least, fit) = (score, f);
                     }
                     string? why = fit.Why;
