@@ -247,7 +247,7 @@ public class ParkHousesTests(ITestOutputHelper output)
         var park = Park(100, 50);
         var h = Of(park).House!;
         var shape = new ParkHouseShape(h, park.Area);
-        Assert.True(shape.Lit > 0 && shape.Lamps > 0 && shape.Lit % 3 == 0 && shape.Lit + shape.Lamps < shape.Faces.Count);
+        Assert.True(shape.Lit > 0 && shape.Lamps > 0 && shape.Lit % 3 == 0 && shape.Lit + shape.Lines + shape.Lamps < shape.Faces.Count);
         var lamps = shape.Faces.Skip(shape.Faces.Count - shape.Lamps).ToList();
         for (int k = 0; k + 1 < h.Floors; k++)
         {
@@ -264,8 +264,13 @@ public class ParkHousesTests(ITestOutputHelper output)
             });
         }
         Assert.DoesNotContain(lamps, p => p.Y > h.Up(h.Floors - 1));
+        // and a line beside each bay there, on its floor, and one along the ends of each row (6 corners a line)
+        var lines = shape.Faces.Skip(shape.Faces.Count - shape.Lamps - shape.Lines).Take(shape.Lines).ToList();
+        int bays = Enumerable.Range(0, h.Floors - 1).Sum(k => h.Bays(k).Count());
+        Assert.InRange(lines.Count / 6, bays + 1, bays * 1.2);
+        Assert.All(lines, p => Assert.Contains(Enumerable.Range(0, h.Floors - 1), k => p.Y > h.Up(k) && p.Y < h.Up(k) + 0.03));
         // what is not marked as lit lies in the open: no underside of a deck
-        Assert.DoesNotContain(Enumerable.Range(0, (shape.Faces.Count - shape.Lit - shape.Lamps) / 3), i =>
+        Assert.DoesNotContain(Enumerable.Range(0, (shape.Faces.Count - shape.Lit - shape.Lines - shape.Lamps) / 3), i =>
             (shape.Faces[i * 3 + 1] - shape.Faces[i * 3]).Cross(shape.Faces[i * 3 + 2] - shape.Faces[i * 3]).Normalized().Y > 0.9f);
     }
 

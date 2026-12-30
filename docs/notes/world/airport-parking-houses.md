@@ -23,7 +23,7 @@ one rule. The map gives the outline and the number of floors; the inside is ours
   solid, not drawn, added in `LeafCollision`) carries who climbs them. The gate is the wall's place nearest to the stairs with a clear strip as
   far as an aisle (a bay in it is kept free on the ground floor), with a sloped slab outside down to the ground.
 - **Lamps**: a row of tubes under the deck over every aisle, on day and night. `ParkHouseShape` puts its faces in the open first, then those under
-  a deck, then the lamps, and `Building.Indoors` counts the last two: the mesh marks them (`BuildingMeshBuilder.LampLitFlag`, `LampFlag`) and the
-  shader gives them one even light. The cars there have none of it: they are lit by the sun and the night like any other.
+  a deck, then the bays' lines there, then the lamps, and `Building.Indoors` counts the last three: the mesh marks them (`BuildingMeshBuilder.LampLitFlag`, `LampFlag`) and the
+  shader gives them one even light. Street paint would be as grey as the floor in it, so only the top floor's lines are paint. The cars there have none of it: they are lit by the sun and the night like any other.
 - **Low detail**: its far shadow cascade is too coarse for 2.45 m under a deck and drew stripes of sun on the covered floors past 10 m; there
   the mesh marks those floors `ShadedFlag` and Cartoon turns them from the sun.

@@ -78,7 +78,7 @@ public static class ParkHouseLeaves
         }
         var own = leaf.Buildings ?? new BuildingTile { Id = default, Buildings = [], Profile = leaf.Profile };
         // all of it a lining: masonry without windows, a door or rooms (#3056)
-        leaf.Buildings = own.With([.. own.Buildings, new Building { Kind = BuildingKind.Garage, MinY = low, MaxY = high, Triangles = t, Lining = t.Length / 9, Indoors = (shape.Lit / 3, shape.Lamps / 3) }]);
+        leaf.Buildings = own.With([.. own.Buildings, new Building { Kind = BuildingKind.Garage, MinY = low, MaxY = high, Triangles = t, Lining = t.Length / 9, Indoors = (shape.Lit / 3, shape.Lines / 3, shape.Lamps / 3) }]);
     }
 
     private static bool Holds(CubeKey leaf, EnuFrame plane, Vector3 middle) => CubeKey.FromEcef(plane.ToEcef(middle.X, 0, middle.Z), leaf.Level) == leaf;
@@ -174,6 +174,7 @@ public static class ParkHouseLeaves
                     var way = new SitePoint(Math.Cos(heading), Math.Sin(heading));
                     var side = new SitePoint(-way.Y, way.X) * (ParkingBay.StandardWidth / 2);
                     var deep = way * (ParkingBay.StandardDepth / 2);
+                    if (k < house.Floors - 1) continue;   // (under a deck they are the house's own: ParkHouseShape)
                     // a bay's own two sides and its closed end; the next one's lie on them
                     to.Paint.Add(new RoadPaint
                     {

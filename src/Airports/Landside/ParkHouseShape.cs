@@ -26,11 +26,12 @@ public sealed class ParkHouseShape
     public const int Steps = 16;
     private const float FlightSide = 0.3f, FlightLong = Step * (Steps - 1);
 
-    /// <summary>Everything, three corners a face: what lies in the open, then <see cref="Lit"/> corners under a deck, then <see cref="Lamps"/> of its lamps.</summary>
+    /// <summary>Everything, three corners a face: what lies in the open, then <see cref="Lit"/> corners under a deck, then <see cref="Lines"/> of the bays' lines there, then <see cref="Lamps"/> of its lamps.</summary>
     public List<Vector3> Faces { get; } = new();
     public int Lit => _under.Count;
+    public int Lines => _lines.Count;
     public int Lamps => _lamps.Count;
-    private readonly List<Vector3> _under = new(), _lamps = new();
+    private readonly List<Vector3> _under = new(), _lines = new(), _lamps = new();
 
     /// <summary>What one walks up on the stairs, solid and not drawn: a slope over their steps' edges, since a walker takes slopes and no steps.</summary>
     public List<Vector3> Slopes { get; } = new();
@@ -88,8 +89,9 @@ public sealed class ParkHouseShape
             var (p, a, b) = (Flat(c), u * (Column / 2), v * (Column / 2));
             Block([p - a - b, p + a - b, p + a + b, p - a + b], _ => Y(0) - 0.02f, _ => Y(h.Floors - 1) - Slab + 0.02f, lid: false, lit: _ => true);
         }
-        for (int k = 0; k + 1 < h.Floors; k++) HangLamps(area, k);
+        for (int k = 0; k + 1 < h.Floors; k++) { HangLamps(area, k); DrawBays(k); }
         Faces.AddRange(_under);
+        Faces.AddRange(_lines);
         Faces.AddRange(_lamps);
     }
 
@@ -144,6 +146,39 @@ public sealed class ParkHouseShape
                 from = -1;
             }
         }
+    }
+
+    /// <summary>
+    /// The lines of a covered floor's bays, one side of each and one along the closed ends of all that lie side by side: the house's own faces, since a street's paint lies in the sun and the
+    /// night, and is as grey as the floor in the lamps' light. The top floor's are street paint (<c>ParkHouseLeaves.Roads</c>).
+    /// </summary>
+    private void DrawBays(int k)
+    {
+        const double Wide = 0.1, Over = 0.012;
+        float y = Y(k) + (float)Over;
+        void Line(SitePoint a, SitePoint b, SitePoint across)
+        {
+            Vector3 P(SitePoint p, double s) { var q = Flat(p + across * (Wide / 2 * s)); return new(q.X, y, q.Y); }
+            ForecourtShape.Quad(_lines, P(a, -1), P(b, -1), P(b, 1), P(a, 1), Vector3.Up);
+        }
+        (SitePoint From, SitePoint To, SitePoint Way)? end = null;
+        foreach (var (at, heading) in _h.Bays(k))
+        {
+            var way = new SitePoint(Math.Cos(heading), Math.Sin(heading));
+            var side = new SitePoint(-way.Y, way.X);
+            var corner = at - side * (ParkingBay.StandardWidth / 2) - way * (ParkingBay.StandardDepth / 2);
+            Line(corner, corner + way * ParkingBay.StandardDepth, side);
+            var next = corner + side * ParkingBay.StandardWidth;
+            // (a row runs along the house, its bays' sides that way or the other)
+            if (end is { } e && e.Way.DistanceTo(way) < 0.01 && e.To.DistanceTo(corner) < 0.05) end = e with { To = next };
+            else if (end is { } o && o.Way.DistanceTo(way) < 0.01 && o.From.DistanceTo(next) < 0.05) end = o with { From = corner };
+            else
+            {
+                if (end is { } done) Line(done.From, done.To, done.Way);
+                end = (corner, next, way);
+            }
+        }
+        if (end is { } last) Line(last.From, last.To, last.Way);
     }
 
     /// <summary>A row of lamps along every aisle, under the deck over a floor: none where the ramp or the stairs go up through it.</summary>

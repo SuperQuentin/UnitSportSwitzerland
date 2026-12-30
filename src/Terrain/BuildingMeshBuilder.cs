@@ -784,9 +784,10 @@ public static partial class BuildingMeshBuilder
                 {
                     var plain = Mathf.Abs((c - a).Cross(d - a).Normalized().Y) > 0.5f ? new Color(wall.R * 0.6f, wall.G * 0.6f, wall.B * 0.6f) : wall;
                     // under a parking house's decks (#3398) lamps are lit; Low's far cascade is too coarse for 2.45 m, so its floors there turn from the sun
-                    float shade = t >= b.TriangleCount - b.Indoors.Lamps ? LampFlag : t < b.TriangleCount - b.Indoors.Lamps - b.Indoors.Lit ? 0f
+                    int lines = b.TriangleCount - b.Indoors.Lamps - b.Indoors.Lines;
+                    float shade = t >= lines + b.Indoors.Lines ? LampFlag : t < lines - b.Indoors.Lit ? 0f
                         : Core.GameSettings.Cheap && (c - a).Cross(d - a).Y < 0f ? ShadedFlag : LampLitFlag;
-                    if (shade == LampFlag) plain = Colors.White;
+                    if (b.Indoors.Lit > 0 && t >= lines) plain = Colors.White;
                     foreach (var p in new[] { a, c, d }) { vertices[v] = p; colors[v] = plain; uvs[v] = new Vector2(0f, -1f); uv2s[v++] = new Vector2(shade, FootingFlag); }
                     continue;
                 }

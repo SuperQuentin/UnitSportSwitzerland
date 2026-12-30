@@ -63,10 +63,10 @@ public sealed class Building
     public int Lining { get; init; }
 
     /// <summary>
-    /// A parking house's (#3398): how many of its lining's triangles lie under a deck, in the light of its lamps, and how many, the very last ones, are
-    /// those lamps. Not in the tile: every copy hands it on.
+    /// A parking house's (#3398): how many of its lining's triangles lie under a deck, in the light of its lamps, how many after them are
+    /// its bays' lines there, and how many, the very last ones, are those lamps. Not in the tile: every copy hands it on.
     /// </summary>
-    public (int Lit, int Lamps) Indoors { get; init; }
+    public (int Lit, int Lines, int Lamps) Indoors { get; init; }
 
     /// <summary>The ground floor's level: <see cref="MinY"/> plus <see cref="FloorLift"/>.</summary>
     public float FloorY => MinY + FloorLift;
