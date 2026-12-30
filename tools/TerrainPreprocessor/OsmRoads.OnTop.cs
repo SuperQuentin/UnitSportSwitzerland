@@ -1,7 +1,7 @@
 using System.Globalization;
 using UnitSport.Terrain.Format;
 
-namespace UnitSport.Tools.TerrainPreprocessor;
+namespace UnitSport.Tools.Preprocessor;
 
 public static partial class OsmRoads
 {

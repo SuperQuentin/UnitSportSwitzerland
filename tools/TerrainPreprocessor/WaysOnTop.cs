@@ -1,4 +1,4 @@
-namespace UnitSport.Tools.TerrainPreprocessor;
+namespace UnitSport.Tools.Preprocessor;
 
 /// <summary>
 /// One street mapped twice (#3213): two OSM ways drawn on one line for a stretch (London's Well Road, a named service road and an unnamed
