@@ -185,8 +185,8 @@ public static class LiftPeopleLooks
         _model ??= new SkinnedFigure();
         _model.Show(skin);
         float along = pose == Stand ? 0f : 1f, phase = pose == Stand ? 0f : (pose - Way + 0.5f) / Ways;
-        if (pose == Bench) PoseBench(_model, look, 0);
-        else if (pose >= Boots) HumanMeshBuilder.PoseStride(_model, pose == Boots ? 0f : LiftPeopleCrowd.Pace, pose == Boots ? 0f : (pose - BootsWay + 0.5f) / Ways);
+        if (pose == Bench) StillGear[pose] = PoseBench(_model, look, 0);
+        else if (pose >= Boots) StillGear[pose] = HumanMeshBuilder.PoseBootStride(_model, pose == Boots ? 0f : LiftPeopleCrowd.Pace, pose == Boots ? 0f : (pose - BootsWay + 0.5f) / Ways);
         else if (pose >= Sit) StillGear[pose] = PoseRider(_model, look < FirstWalker, pose);
         else if (look < FirstWalker) StillGear[pose] = HumanMeshBuilder.PoseSkier(_model, along, phase);
         else if (look < FirstStaff) HumanMeshBuilder.PoseStride(_model, along * LiftPeopleCrowd.Pace, phase);
@@ -216,12 +216,13 @@ public static class LiftPeopleLooks
     }
 
     /// <summary>On a cabin's bench, round the hip, the hands on the thighs and the eyes now here, now there.</summary>
-    public static void PoseBench(SkinnedFigure f, int who, double t)
+    public static SkierGear PoseBench(SkinnedFigure f, int who, double t)
     {
         var j = _joints ??= new Vector3[PatronPoser.Standing.Length];
         PatronPoser.SeatedJoints(BenchHip).CopyTo(j, 0);
         PatronPoser.Head(j, 0.04f, 0.25f * MathF.Sin((float)t * 0.35f + who * 1.7f));
         HumanMeshBuilder.PoseJoints(f, j);
+        return HumanMeshBuilder.BootsOf(j);
     }
 
     /// <summary>The hip of who sits on a cabin's bench, over its floor, m.</summary>
@@ -243,7 +244,7 @@ public static class LiftPeopleLooks
     [Showcase("Ropeways")]
     private static IEnumerable<(string, Func<Node3D>)> Showcase()
     {
-        static Node3D Row(int first, int n, float spacing, Func<SkinnedFigure, int, SkierGear?> pose)
+        static Node3D Row(int first, int n, float spacing, Func<SkinnedFigure, int, SkierGear?> pose, bool boots = false)
         {
             var root = new Node3D();
             for (int i = 0; i < n; i++)
@@ -256,9 +257,9 @@ public static class LiftPeopleLooks
                 var one = ModelViewer.Shaded(f.Baked(), figure: true);
                 f.Free();
                 if (gear is { } g)
-                    foreach (var (mesh, at) in new[] { (SkiGearMeshes.Ski(i % SkiGearMeshes.Colours), g.SkiL), (SkiGearMeshes.Ski(i % SkiGearMeshes.Colours), g.SkiR),
+                    foreach (var (mesh, at) in new[] { (Foot(i), g.SkiL), (Foot(i), g.SkiR),
                         (SkiGearMeshes.Cuff(i % SkiGearMeshes.Colours), g.CuffL), (SkiGearMeshes.Cuff(i % SkiGearMeshes.Colours), g.CuffR),
-                        (SkiGearMeshes.Pole(i % SkiGearMeshes.Colours), g.PoleL), (SkiGearMeshes.Pole(i % SkiGearMeshes.Colours), g.PoleR) })
+                        (SkiGearMeshes.Pole(i % SkiGearMeshes.Colours), g.PoleL), (SkiGearMeshes.Pole(i % SkiGearMeshes.Colours), g.PoleR) }.Take(boots ? 4 : 6))
                     {
                         var thing = ModelViewer.Shaded(mesh);
                         thing.Transform = at;
@@ -269,6 +270,8 @@ public static class LiftPeopleLooks
                 root.AddChild(one);
             }
             return root;
+
+            ArrayMesh Foot(int i) => boots ? SkiGearMeshes.Boot(i % SkiGearMeshes.Colours) : SkiGearMeshes.Ski(i % SkiGearMeshes.Colours);
         }
         yield return ("Lift - skiers waiting", () => Row(0, 6, 0.95f, (f, _) => HumanMeshBuilder.PoseSkier(f, 0f, 0f)));
         yield return ("Lift - skiers sliding along", () => Row(6, 6, 0.95f, (f, i) => HumanMeshBuilder.PoseSkier(f, 1f, i / 6f)));
@@ -308,11 +311,11 @@ public static class LiftPeopleLooks
         yield return ("Lift - walkers", () => Row(FirstWalker, Walkers, 0.85f, (f, i) => { HumanMeshBuilder.PoseStride(f, i % 2 == 0 ? 0f : 1.2f, i / 8f); return null; }));
         yield return ("Lift - skiers on a cabin's bench", () =>
         {
-            var row = Row(0, 4, 0.6f, (f, i) => { f.Show(LookOf(i, false, Open)); PoseBench(f, i, i); return null; });
+            var row = Row(0, 4, 0.6f, (f, i) => { f.Show(LookOf(i, false, Open)); return PoseBench(f, i, i); }, boots: true);
             foreach (var one in row.GetChildren().OfType<Node3D>()) one.Position += Vector3.Up * BenchHip;
             return row;
         });
-        yield return ("Lift - skiers in boots", () => Row(4, 4, 0.85f, (f, i) => { f.Show(LookOf(4 + i, false, Open)); HumanMeshBuilder.PoseStride(f, i % 2 == 0 ? 0f : 1.2f, i / 4f); return null; }));
+        yield return ("Lift - skiers in boots", () => Row(4, 4, 0.85f, (f, i) => { f.Show(LookOf(4 + i, false, Open)); return HumanMeshBuilder.PoseBootStride(f, i % 2 == 0 ? 0f : 1.2f, i / 4f); }, boots: true));
         yield return ("Lift - attendants", () => Row(FirstStaff, Staff, 1f, (f, i) => { PoseAttendant(f, new Vector3[PatronPoser.Standing.Length], i % 2, 1, i); return null; }));
     }
 }

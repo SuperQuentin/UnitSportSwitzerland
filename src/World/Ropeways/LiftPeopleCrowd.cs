@@ -307,11 +307,20 @@ public sealed partial class LiftPeopleCrowd
         return n;
     }
 
-    /// <summary>A rider's number: the chair's own, and in the last byte which of its riders (<see cref="LiftPerson.Id"/>).</summary>
-    public ulong IdOf(long trip, int rider) => Mix(trip, 200) & ~0xFFUL | (uint)rider;
+    /// <summary>A rider's number: the chair's own, in its last byte which of its riders, and in the one before what <see cref="LookOf"/> counts from (<see cref="LiftPerson.Id"/>).</summary>
+    public ulong IdOf(long trip, int rider)
+    {
+        long run = Every == 2 ? trip >> 1 : trip;
+        // everybody in the order they come, one left out now and then: or the same would always ride together
+        long first = run * Riders + run / Mixed + (long)(Mix(0, 201) % LooksRound);
+        return Mix(trip, 200) & ~0xFFFFUL | (ulong)((first % LooksRound + LooksRound) % LooksRound) << 8 | (uint)rider;
+    }
 
-    /// <summary>Which of <paramref name="looks"/> somebody has: those of one chair, who stand side by side, each another.</summary>
-    public static int LookOf(ulong id, int looks) => (int)(((id >> 8) + (id & 0xFF)) % (ulong)looks);
+    /// <summary>What every number of looks goes into (<see cref="LiftPeopleLooks.Skiers"/>, <see cref="LiftPeopleLooks.Walkers"/>), and after how many chairs one look is left out.</summary>
+    private const int LooksRound = 24, Mixed = 5;
+
+    /// <summary>Which of <paramref name="looks"/> somebody has: whoever comes within the next eight, or six of the walkers, has another.</summary>
+    public static int LookOf(ulong id, int looks) => (int)(((id >> 8 & 0xFF) + (id & 0xFF)) * 5 % (ulong)looks);
 
     /// <summary>
     /// Whoever waits, walks up or, once the lift has closed, walks away at its time now.

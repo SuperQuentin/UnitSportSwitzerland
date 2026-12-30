@@ -84,6 +84,21 @@ public static partial class HumanMeshBuilder
         return new SkierGear(Ski(rig.AnkleL), Ski(rig.AnkleR), new Transform3D(back, wrist + new Vector3(0.016f, 0f, 0f)), new Transform3D(back, wrist - new Vector3(0.016f, 0f, 0f))) { CuffL = Cuff(rig.AnkleL, rig.KneeL), CuffR = Cuff(rig.AnkleR, rig.KneeR) };
     }
 
+    /// <summary>A skier who walks with the skis off: <see cref="PoseStride"/>, and where the boots go (<see cref="SkiGearMeshes.Boot"/> at the skis' places).</summary>
+    public static SkierGear PoseBootStride(SkinnedFigure f, float speed, float phase)
+    {
+        var rig = GaitRig(speed, phase);
+        PoseRig(f, rig, Vector3.Zero, speed, phase);
+        return BootsOn(rig.AnkleL, rig.ToeL, rig.KneeL, rig.AnkleR, rig.ToeR, rig.KneeR);
+    }
+
+    /// <summary>The boots of who is posed by joints (<see cref="PoseJoints"/>).</summary>
+    public static SkierGear BootsOf(ReadOnlySpan<Vector3> j) =>
+        BootsOn(j[(int)Joint.AnkleL], j[(int)Joint.ToeL], j[(int)Joint.KneeL], j[(int)Joint.AnkleR], j[(int)Joint.ToeR], j[(int)Joint.KneeR]);
+
+    private static SkierGear BootsOn(Vector3 ankleL, Vector3 toeL, Vector3 kneeL, Vector3 ankleR, Vector3 toeR, Vector3 kneeR) =>
+        new(SkiUnder(ankleL, toeL), SkiUnder(ankleR, toeR), Transform3D.Identity, Transform3D.Identity) { CuffL = Cuff(ankleL, kneeL), CuffR = Cuff(ankleR, kneeR) };
+
     /// <summary>A boot's cuff at an ankle, along the shin.</summary>
     private static Transform3D Cuff(Vector3 ankle, Vector3 knee)
     {

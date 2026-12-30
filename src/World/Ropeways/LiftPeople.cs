@@ -113,7 +113,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     private readonly List<Actor> _near = new();
     private readonly Stack<SkinnedFigure> _spare = new();
     private readonly CrowdBatch?[] _stills = new CrowdBatch?[LiftPeopleLooks.Count * LiftPeopleLooks.Poses];
-    private readonly CrowdBatch?[] _skis = new CrowdBatch?[SkiGearMeshes.Colours], _poles = new CrowdBatch?[SkiGearMeshes.Colours], _cuffs = new CrowdBatch?[SkiGearMeshes.Colours];
+    private readonly CrowdBatch?[] _skis = new CrowdBatch?[SkiGearMeshes.Colours], _poles = new CrowdBatch?[SkiGearMeshes.Colours], _cuffs = new CrowdBatch?[SkiGearMeshes.Colours], _boots = new CrowdBatch?[SkiGearMeshes.Colours];
     private readonly Vector3[] _joints = new Vector3[Interiors.Patrons.PatronPoser.Standing.Length];
     private Material? _look;
     private double _sincePoll = 1;
@@ -535,6 +535,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
         foreach (var b in _stills) b?.Begin();
         foreach (var b in _skis) b?.Begin();
         foreach (var b in _cuffs) b?.Begin();
+        foreach (var b in _boots) b?.Begin();
         foreach (var b in _poles) b?.Begin();
         _frame++;
         _posedNow = 0;
@@ -608,21 +609,23 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
                 }
             }
             people++;
-            if (!a.Skis) continue;
+            if (!a.Skis && !boots) continue;
             int colour = a.Look % SkiGearMeshes.Colours;
-            var skis = _skis[colour] ??= Gear("Skis", SkiGearMeshes.Ski(colour));
-            var poles = _poles[colour] ??= Gear("Poles", SkiGearMeshes.Pole(colour));
+            var skis = boots ? _boots[colour] ??= Gear("Boots", SkiGearMeshes.Boot(colour)) : _skis[colour] ??= Gear("Skis", SkiGearMeshes.Ski(colour));
             skis.Add(at * gear.SkiL);
             skis.Add(at * gear.SkiR);
             var cuffs = _cuffs[colour] ??= Gear("Cuffs", SkiGearMeshes.Cuff(colour));
             cuffs.Add(at * gear.CuffL);
             cuffs.Add(at * gear.CuffR);
+            if (boots) continue;
+            var poles = _poles[colour] ??= Gear("Poles", SkiGearMeshes.Pole(colour));
             poles.Add(at * gear.PoleL);
             poles.Add(at * gear.PoleR);
         }
         foreach (var b in _stills) b?.End();
         foreach (var b in _skis) b?.End();
         foreach (var b in _cuffs) b?.End();
+        foreach (var b in _boots) b?.End();
         foreach (var b in _poles) b?.End();
         People = people;
         // with some to spare, so that whoever comes nearer is there before their turn
@@ -640,13 +643,14 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
         if (a.Seat == Seat.Drag) return HumanMeshBuilder.PoseDragSkier(f, a.Stem, a.Hold, a.Slope);
         if (a.Skis) return HumanMeshBuilder.PoseSkier(f, moves ? Mathf.Clamp(a.Speed / 0.6f, 0, 1) : 0, phase);
         double t = RopewayService.Sim;
-        if (a.Seat == Seat.Bench) { LiftPeopleLooks.PoseBench(f, a.Look, t); return default; }
+        if (a.Seat == Seat.Bench) return LiftPeopleLooks.PoseBench(f, a.Look, t);
         if (a.Staff)
         {
             // shows somebody their place every quarter of a minute
             float beat = (float)((t + a.Look * 5) % 15);
             LiftPeopleLooks.PoseAttendant(f, _joints, Mathf.SmoothStep(0, 1, Mathf.Clamp(Mathf.Min(beat, 3 - beat), 0, 1)), t, a.Look);
         }
+        else if (a.Look < LiftPeopleLooks.FirstWalker) return HumanMeshBuilder.PoseBootStride(f, moves ? a.Speed : 0, moves ? phase : 0);
         else HumanMeshBuilder.PoseStride(f, moves ? a.Speed : 0, moves ? phase : 0);
         return default;
     }
@@ -693,7 +697,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     {
         foreach (var (_, a) in _actors) Drop(a);
         for (int i = 0; i < _stills.Length; i++) { _stills[i]?.Free(); _stills[i] = null; }
-        for (int i = 0; i < _skis.Length; i++) { _skis[i]?.Free(); _poles[i]?.Free(); _cuffs[i]?.Free(); (_skis[i], _poles[i], _cuffs[i]) = (null, null, null); }
+        for (int i = 0; i < _skis.Length; i++) { _skis[i]?.Free(); _poles[i]?.Free(); _cuffs[i]?.Free(); _boots[i]?.Free(); (_skis[i], _poles[i], _cuffs[i], _boots[i]) = (null, null, null, null); }
         _look = null;
         while (_spare.TryPop(out var f)) f.QueueFree();
     }

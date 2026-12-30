@@ -440,6 +440,22 @@ public class LiftPeopleCrowdTests
                 Assert.Equal(8, Enumerable.Range(0, 8).Select(i => LiftPeopleCrowd.LookOf(crowd.IdOf(trip, i), looks)).Distinct().Count());
     }
 
+    /// <summary>Two pairs one behind the other were the same two (#3553).</summary>
+    [Theory]
+    [InlineData(1), InlineData(2), InlineData(4), InlineData(6), InlineData(8)]
+    public void Those_who_wait_next_to_each_other_look_different(int seats)
+    {
+        var crowd = new LiftPeopleCrowd(Line(seats: seats));
+        foreach (var (looks, apart) in new[] { (LiftPeopleLooks.Skiers, 8), (LiftPeopleLooks.Walkers, 6) })
+        {
+            var row = Enumerable.Range(1000, 400).SelectMany(trip => Enumerable.Range(0, crowd.Riders).Select(i => LiftPeopleCrowd.LookOf(crowd.IdOf(seats < 4 ? trip * 2 : trip, i), looks))).ToArray();
+            for (int i = 0; i + apart < row.Length; i++) Assert.Equal(apart, row[i..(i + apart)].Distinct().Count());
+            Assert.Equal(looks, row.Distinct().Count());
+            // not always the same two together
+            Assert.True(row.Zip(row[1..]).Distinct().Count() > looks);
+        }
+    }
+
     [Fact]
     public void Past_the_bound_nobody_changes_who_left_in_the_busy_hours()
     {
