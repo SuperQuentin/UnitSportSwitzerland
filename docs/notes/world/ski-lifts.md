@@ -187,8 +187,13 @@
     second to 20 m, every third beyond. `tools/liftrunshots.sh` measures it (HEADLESS=1 too), takes the pictures and films the queue.
     Riders to 260 m, on their chairs as players are placed. Skiers where the game has a snowed slope at the lift, walkers elsewhere, nobody at a drag lift without snow. Nobody appears or
     goes in view within 55 m. They step aside for a player and are not solid. No street walkers in the settings: no lift people.
-  - Not yet: cabin lifts have only their attendant (no queue, nobody of the crowd in a cabin), and a chairlift with a closed end (`LiftHall`, 89 of 361
-    real ones) has no crowd at all: its way in goes 45 m straight back, through the walls. Its seats are all the players'.
+  - **Cabins** (`LiftPeopleCrowd.Cabins`): from the queue's front one by one along the platform and in through the door (`Inside`, in the cabin's
+    own frame), a gondola's as it passes, a cable car's in its 25 s wait; out at the top, the nearest to the door first. They take half of a cabin at most and never the middle before
+    its door (`CabinPlaces`: a gondola's benches, a cable car's two ends), so a player always has room and a free way in. A cable car's gather over up to 4 minutes, each to the
+    place they will leave from. Up only: nobody of the crowd rides down. Skis are off in a cabin. Who has left the queue still rides after a closing.
+  - **Halls** (`LiftPeopleWays`): the way in through the nearest door round the rails, the control cabin and the portal to the back of the queue, and
+    the way off out through the door the signs show; found once a station on a 25 cm grid. A closed end without a `LiftHall` has no crowd.
+    `LiftPeopleCabinTests` follows them at every real cabin lift and hall: no jump, through no wall, rail or shut door.
   - `LiftPeopleCrowd.Attendant` picks where the attendant stands: out of the carriers' way, 1.5 m from where people get on or off, inside a hall; tested at every real station.
   - Everybody keeps their lane of the queue (`Lane`, the lanes in turn) and only goes straight on (`A_queue_moves_straight_on`).
   - **One way, four parts**, no gap between them (`From_the_queue_to_the_way_off_nobody_is_snatched_or_vanishes`): `Queue` (incl. through the
@@ -200,7 +205,7 @@
   - `LiftPeopleLooks` are the looks, `HumanMeshBuilder.Skier` the pose with skis and poles, `SkiGearMeshes` the gear;
     in the viewer: `--modelsonly "Lift - "`. Their ski helmet, goggles and cap are `HumanPalette.SkiHelmet`, `Goggles` and `Cap`, not
     garments. Walkers' tops keep clear of every skin colour. An attendant stands by each booth door, not outside the hours.
-  - Checks: `tools/liftrunshots.sh "T-bar lift;Gondola"` (pictures of the queue, the riders and the way off in the Ski area), `--liftpeople` has them without
+  - Checks: `tools/liftrunshots.sh "T-bar lift;Gondola from a hall"` (pictures of the queue, the riders, a cabin boarded and the way off in the Ski area), `--liftpeople` has them without
     traffic, `--no-liftpeople` leaves them out.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
