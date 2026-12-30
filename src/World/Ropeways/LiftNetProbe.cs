@@ -53,15 +53,24 @@ public partial class LiftNetProbe : Core.ChatProbe
     public LiftNetProbe() : this(null!) { }
 
     /// <summary>
-    /// The lifts' clock as this frame began, and the longest this peer stood still between two frames since <see cref="_stood"/> was last
-    /// set to 0, s. The clock runs on within a frame: one of six seconds (a busy machine) has the copy, placed early in it, 25 m behind where
-    /// the clock says it should be by the time it is looked at.
+    /// The lifts' clock as this frame began, as the frame began that the players were last placed in, and the longest this peer stood
+    /// still between two frames since <see cref="_stood"/> was last set to 0, s. A player is placed by the clock once a frame and the clock
+    /// runs on: on a machine that stands still for six seconds the copy is 25 m behind where the clock says it should be by now.
     /// </summary>
-    private double _frameAt, _stood;
-    /// <summary>The clock may have run on this much since the frame began, s, for a sample to count: under 0.5 m of a chair's way.</summary>
-    private const double Fresh = 0.1;
+    private double _frameAt, _placedFrom, _stood;
+    /// <summary>
+    /// The clock may have run on this much since that frame began, s, for a sample to count: under 0.5 m of a chair's way; and for one of
+    /// the height over the seat, which is held to 5 cm: a chair climbs about a quarter of its way.
+    /// </summary>
+    private const double Fresh = 0.1, FreshSeat = 0.03;
+    private TaskCompletionSource? _placed;
 
-    public override void _EnterTree() => GetTree().ProcessFrame += FrameBegins;
+    public override void _EnterTree()
+    {
+        ProcessPriority = int.MaxValue;   // after the players' own
+        GetTree().ProcessFrame += FrameBegins;
+    }
+
     public override void _ExitTree() => GetTree().ProcessFrame -= FrameBegins;
 
     private void FrameBegins()
@@ -70,6 +79,20 @@ public partial class LiftNetProbe : Core.ChatProbe
         if (_frameAt > 0) _stood = System.Math.Max(_stood, now - _frameAt);
         _frameAt = now;
     }
+
+    public override void _Process(double delta)
+    {
+        _placedFrom = _frameAt;
+        var placed = _placed;
+        _placed = null;
+        placed?.SetResult();
+    }
+
+    /// <summary>
+    /// Goes on once this frame's players are placed. The other waits go on before that, with the players where the last frame put them,
+    /// and all the time between the two frames gone by.
+    /// </summary>
+    private Task Placed() => (_placed ??= new TaskCompletionSource()).Task;
 
     public override async void _Ready()
     {
@@ -230,11 +253,16 @@ public partial class LiftNetProbe : Core.ChatProbe
         else Expect(await Heard("B", "stop ordered", 30), "B stopped the lift");
         Expect(await Until(() => RopewayService.RateOf(line) <= 0, 15), $"the lift stopped on {_role}'s screen (rate {RopewayService.RateOf(line):F2})");
         if (Other() is not { } copy) { Expect(false, "the other's copy is there on the stopped lift"); return; }
+        await Placed();
+        _stood = 0;
         Vector3 me = Me!.GlobalPosition, them = copy.Position;
         await Seconds(1.5);
+        await Placed();
+        bool over = RopewayService.RateOf(line) > 0;
         double moved = Me.GlobalPosition.DistanceTo(me), theirs = copy.Position.DistanceTo(them);
-        Expect(moved < 0.05 && theirs < 0.05 && Me.LiftLine == line.Id && copy.LiftLine == line.Id,
-            $"both hang still on the stopped lift ({moved:F3} m, the copy {theirs:F3} m)");
+        Expect(!over && moved < 0.05 && theirs < 0.05 && Me.LiftLine == line.Id && copy.LiftLine == line.Id,
+            over ? $"the stop was over before this peer could look: it stood still for up to {_stood:F1} s, run it again"
+                : $"both hang still on the stopped lift ({moved:F3} m, the copy {theirs:F3} m)");
         Say("stood still");
         if (!await Heard(other, "stood still", 20)) Expect(false, $"{other} never said it stood still");
         if (_role == "B") Chat!.Send("/lift close");
@@ -245,35 +273,43 @@ public partial class LiftNetProbe : Core.ChatProbe
     /// <summary>The other's copy on its seat, every half second, <paramref name="most"/> times or until the bar goes up before the top.</summary>
     private async Task Seated(RopewayLine line, LiftLoading at, int most)
     {
-        int samples = 0, placed = 0, seated = 0, stale = 0;
+        int samples = 0, placed = 0, seated = 0, stale = 0, heights = 0;
         double worst = 0;
         float offSeat = 0;
         bool sameChair = true, otherSeat = true;
+        await Placed();
         while (samples < most && Me!.LiftLine != 0 && Other() is { } copy && copy.LiftExpected() is { Aboard: true } want
             && RopewayMotion.Loop(line, Me.LiftCarrier, RopewayService.TimeOf(line)) < at.Unload - 10)
         {
-            if (RopewayService.Sim - _frameAt > Fresh)
+            double ranOn = RopewayService.Sim - _placedFrom;
+            if (ranOn > Fresh)
             {
                 stale++;
                 await Seconds(0.5);
+                await Placed();
                 continue;
             }
             samples++;
             double d = copy.Position.DistanceTo(want.At);
-            if (line.Kind == RopewayKind.Chair) offSeat = Mathf.Max(offSeat, Mathf.Abs(OffSeat(copy, line)));
+            if (line.Kind == RopewayKind.Chair && ranOn <= FreshSeat)
+            {
+                heights++;
+                offSeat = Mathf.Max(offSeat, Mathf.Abs(OffSeat(copy, line)));
+            }
             worst = System.Math.Max(worst, d);
             if (d < 0.5) placed++;
             if (copy.LiftSeated) seated++;
             sameChair &= copy.LiftCarrier == Me.LiftCarrier;
             otherSeat &= copy.LiftSeat != Me.LiftSeat;
             await Seconds(0.5);
+            await Placed();
         }
         GD.Print($"{Log} {samples} samples aboard, {placed} in place, {seated} seated, worst {worst:F2} m; {stale} left out, the clock had run on");
         Expect(stale <= samples, $"this peer ran smoothly enough to tell ({stale} samples left out of {samples + stale})");
         Expect(samples >= 10, $"the other's copy was seen riding ({samples} samples)");
         Expect(placed == samples, $"the copy is on its seat every time (worst {worst:F2} m)");
         Expect(seated == samples, Drag ? "the copy is drawn on its bar" : "the copy is drawn sitting");
-        if (line.Kind == RopewayKind.Chair) Expect(offSeat < 0.05f, $"the copy sits on the chair that is drawn (worst {offSeat:F3} m over or under it)");
+        if (line.Kind == RopewayKind.Chair) Expect(heights * 2 >= samples && offSeat < 0.05f, $"the copy sits on the chair that is drawn (worst {offSeat:F3} m over or under it, {heights} samples)");
         Expect(sameChair && otherSeat, $"both on one {(Drag ? "bar" : "chair")}, each on a place of its own");
     }
 
