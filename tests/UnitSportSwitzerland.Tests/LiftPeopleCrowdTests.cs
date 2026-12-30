@@ -258,6 +258,14 @@ public class LiftPeopleCrowdTests
     }
 
     [Fact]
+    public void Who_was_never_picked_up_has_no_gap_left()
+    {
+        Assert.Equal(1, LiftBoarding.Settling(0));
+        Assert.Equal(0, LiftBoarding.Settling(double.PositiveInfinity));
+        for (double s = 0; s < 12; s += 0.05) Assert.InRange(LiftBoarding.Settling(s) - LiftBoarding.Settling(s + 0.05), 0, 0.1);
+    }
+
+    [Fact]
     public void A_short_ride_goes_by_the_hour_it_left()
     {
         for (double hour = 0; hour < 24; hour += 0.1)
