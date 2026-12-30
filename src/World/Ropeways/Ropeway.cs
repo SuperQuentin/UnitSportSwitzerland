@@ -8,9 +8,10 @@ namespace UnitSport.World.Ropeways;
 
 /// <summary>
 /// What carries the rider (#912). swissTLM3D does not tell a gondola from an aerial tramway: both are
-/// <see cref="Gondola"/> until OSM says <see cref="CableCar"/> (#915). <b>Append-only</b>.
+/// <see cref="Gondola"/> until OSM says <see cref="CableCar"/> (#915). A <see cref="Carpet"/> is a belt on the snow: no cable, no
+/// carriers, no stations (<see cref="LiftCarpet"/>). <b>Append-only</b>.
 /// </summary>
-public enum RopewayKind : byte { Gondola, Chair, TBar, RopeTow, CableCar }
+public enum RopewayKind : byte { Gondola, Chair, TBar, RopeTow, CableCar, Carpet }
 
 /// <summary>
 /// One lift (#912): its way-up cable in LV95 (east, north) with the surveyed cable altitude, from the
@@ -49,7 +50,7 @@ public sealed class RopewayLine
     private float Gauge => Kind switch
     {
         RopewayKind.Gondola => 4.5f, RopewayKind.CableCar => !Small ? 8f : Island ? 6f : 4.5f, RopewayKind.Chair => Math.Max(4.5f, Seats * 0.6f + 1.5f),
-        RopewayKind.TBar => 1.5f, _ => 1f,
+        RopewayKind.TBar => 1.5f, RopewayKind.Carpet => 0f, _ => 1f,
     };
     /// <summary>A cable car boarded from one platform between its two cabins, at both ends: there is no room outside its tracks.</summary>
     public bool Island { get; set; }
@@ -212,6 +213,7 @@ public sealed class RopewayLine
             RopewayKind.CableCar => (8f, 0f, 4.5f, 60),
             RopewayKind.Chair => (4.5f, 22f, 2.3f, 4),
             RopewayKind.TBar => (3f, 14f, 0f, 2),
+            RopewayKind.Carpet => (LiftCarpet.UsualSpeed, 8f, 0f, 1),
             _ => (2f, 8f, 0f, 1),
         };
     }
@@ -228,11 +230,13 @@ public sealed class RopewayLine
             "gondola" or "mixed_lift" => RopewayKind.Gondola,
             "chair_lift" => RopewayKind.Chair,
             "drag_lift" or "t-bar" or "j-bar" or "platter" => RopewayKind.TBar,
-            "rope_tow" or "magic_carpet" => RopewayKind.RopeTow,
+            "rope_tow" => RopewayKind.RopeTow,
+            "magic_carpet" => RopewayKind.Carpet,
             _ => Kind,
         });
         Lay();
-        if (info.Minutes > 0) Speed = Math.Clamp(Shuttle ? Cruise(info.Minutes * 60f) : Length / (info.Minutes * 60f), 0.8f, 12f);
+        if (Kind == RopewayKind.Carpet) Speed = LiftCarpet.SpeedOf(Length, info.Minutes);
+        else if (info.Minutes > 0) Speed = Math.Clamp(Shuttle ? Cruise(info.Minutes * 60f) : Length / (info.Minutes * 60f), 0.8f, 12f);
         else if (Kind == RopewayKind.Chair && info.Detachable == false) Speed = FixedGripSpeed;
         // unless OSM says, a chair as slow as a fixed grip may go is one (US code: 2.5 m/s with three seats, 3 with one)
         if (Kind == RopewayKind.Chair) (Detachable, _supports) = (info.Detachable ?? Speed > 3f, null);
@@ -287,7 +291,7 @@ public sealed class RopewayLine
     {
         RopewayKind.Chair => Hang + 0.5f,
         RopewayKind.TBar => 4f,
-        RopewayKind.RopeTow => 1f,
+        RopewayKind.RopeTow or RopewayKind.Carpet => 1f,
         _ => Hang + LiftStationPlan.CabinFloor,
     };
 
@@ -376,7 +380,7 @@ public sealed class RopewayLine
     /// <summary>How far from each end the cable runs level: past the platform, where the carriers keep their height, m.</summary>
     public float Level => Math.Min(Length / 4, Kind switch
     {
-        RopewayKind.CableCar => RopewayCable.CableCarLevel, RopewayKind.TBar or RopewayKind.RopeTow => 2f, _ => Platform + RopewayCable.Beyond,
+        RopewayKind.CableCar => RopewayCable.CableCarLevel, RopewayKind.TBar or RopewayKind.RopeTow or RopewayKind.Carpet => 2f, _ => Platform + RopewayCable.Beyond,
     });
 
     /// <summary>The supports of the cable: metres from the bottom and altitude, the level stretches' ends among them.</summary>

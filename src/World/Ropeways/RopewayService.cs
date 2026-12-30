@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Terrain;
@@ -30,6 +31,8 @@ public partial class RopewayService : Node
     private Func<IChunkSource?> _source = () => null;
     private IWorldGround? _ground;
     private readonly ConcurrentDictionary<(int, int), IReadOnlyList<RopewayLine>> _blocks = new();
+    /// <summary>The magic carpets of each block, apart: they have no stations, carriers or places, which everybody asks <see cref="Near"/> for.</summary>
+    private readonly ConcurrentDictionary<(int, int), IReadOnlyList<RopewayLine>> _carpets = new();
     private readonly HashSet<(int, int)> _loading = new();
     private RopewayInfoIndex _info = KnownLifts.With(null);
     private bool _infoAsked;
@@ -75,7 +78,7 @@ public partial class RopewayService : Node
     private static (int, int) BlockOf(double e, double n) =>
         ((int)Math.Floor(Math.Floor(e / 1000) / Block), (int)Math.Floor(Math.Floor(n / 1000) / Block));
 
-    /// <summary>The lines round an LV95 point (its block); empty while it loads. Main thread.</summary>
+    /// <summary>The lines round an LV95 point (its block), but its <see cref="CarpetsNear"/>; empty while it loads. Main thread.</summary>
     public IReadOnlyList<RopewayLine> Near(double e, double n)
     {
         // the lifts' OSM details (#915), once: the lines are built with them
@@ -100,9 +103,27 @@ public partial class RopewayService : Node
                 var found = Array.Empty<RopewayLine>() as IReadOnlyList<RopewayLine>;
                 try { found = await Load(source, key, _info); }
                 catch (Exception ex) { GD.PushWarning($"[ropeways] block {key}: {ex.Message}"); }
-                _blocks[key] = found;
+                _carpets[key] = [.. found.Where(l => l.Kind == RopewayKind.Carpet)];
+                _blocks[key] = [.. found.Where(l => l.Kind != RopewayKind.Carpet)];
             });
         return Array.Empty<RopewayLine>();
+    }
+
+    /// <summary>The magic carpets round an LV95 point (its block); empty while it loads, or, with <paramref name="load"/> false, until somebody else loads it. Main thread.</summary>
+    public IReadOnlyList<RopewayLine> CarpetsNear(double e, double n, bool load = true)
+    {
+        if (load) Near(e, n);
+        return _carpets.TryGetValue(BlockOf(e, n), out var lines) ? lines : Array.Empty<RopewayLine>();
+    }
+
+    /// <summary>The magic carpet whose belt is within <paramref name="reach"/> m of a world point, flat.</summary>
+    public RopewayLine? CarpetNear(Vector3 world, float reach, bool load)
+    {
+        if (_ground?.Origin is not { } origin) return null;
+        var (e, n) = origin.ToLv95(world);
+        foreach (var line in CarpetsNear(e, n, load))
+            if (LiftCarpet.Distance(line, e, n) < reach) return line;
+        return null;
     }
 
     /// <summary>
@@ -112,6 +133,7 @@ public partial class RopewayService : Node
     public void Rebuild()
     {
         _blocks.Clear();
+        _carpets.Clear();
         _loading.Clear();
         Rebuilt++;
     }
@@ -205,6 +227,7 @@ public partial class RopewayService : Node
         RopewayKind.CableCar => "cable car",
         RopewayKind.TBar => "T-bar",
         RopewayKind.RopeTow => "rope tow",
+        RopewayKind.Carpet => "magic carpet",
         _ => "gondola",
     };
 }

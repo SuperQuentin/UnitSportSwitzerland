@@ -216,6 +216,31 @@ public static class LiftBoarding
         return (float)(x * x * (3 - 2 * x));
     }
 
+    /// <summary>A chair's bubble starts to shut this long after the loading line and is open again this long before the unloading line, s; how long it takes.</summary>
+    private const double BubbleAfter = BarAfter + BarTakes + 0.4, BubbleBefore = BarBefore + BarTakes + 0.4, BubbleTakes = 2.5;
+
+    /// <summary>
+    /// How far shut a chair's bubble is, 0 (behind the backrests) to 1 (over the riders): never while the safety bar moves, shut on the way,
+    /// with nobody under it too, so that the seats stay dry, and open in both stations.
+    /// </summary>
+    public static float Bubble(RopewayLine line, LiftLoading at, int carrier, double time)
+    {
+        if (line.Kind != RopewayKind.Chair || !line.Bubble) return 0;
+        var p = line.Profile;
+        double phase = Phase(line, carrier, time), over = p.Length + p.Turn;
+        double up = Shut(p.TimeAt(TakesAt(line, at.Load)), p.TimeAt(at.Unload)), down = Shut(p.TimeAt(over), p.TimeAt(over + p.Length));
+        double x = Math.Max(up, down);
+        return (float)(x * x * (3 - 2 * x));
+
+        double Shut(double from, double to)
+        {
+            from += BubbleAfter;
+            to -= BubbleBefore;
+            // not worth it on a very short way
+            return to - from < 3 * BubbleTakes ? 0 : Math.Clamp(Math.Min(phase - from, to - phase) / BubbleTakes, 0, 1);
+        }
+    }
+
     /// <summary>
     /// How far a drag lift's stem has come over into its rider's hand, 0 to 1: up from where it hung as the pull starts, let go just before
     /// the end.

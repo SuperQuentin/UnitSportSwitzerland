@@ -10,14 +10,16 @@
 # probe places A and B by course metres, so it runs the same under TEST_FRAME=earth. With CHUNKS=<dir>
 # of real tiles it stands at the chairlift above Verbier instead (LIFT_AT, LV95; tier 3 by hand).
 # "drag" does the same on the fun course's T-bar, one rider on each side of the bar.
-#   GODOT=<exe> [CHUNKS= [LIFT_AT=E,N]] [PORT=] tools/liftnetcheck.sh [chair|drag]
-case ${1:-chair} in chair) N=liftnet; ON=();; drag) N=liftnet_drag; ON=(--drag);; *) echo "usage: tools/liftnetcheck.sh [chair|drag]"; exit 1;; esac
+# "belt": the ski area's magic carpet, one on foot and one on skis, each carried up it and off past its top.
+#   GODOT=<exe> [CHUNKS= [LIFT_AT=E,N]] [PORT=] tools/liftnetcheck.sh [chair|drag|belt]
+case ${1:-chair} in chair) N=liftnet; ON=();; drag) N=liftnet_drag; ON=(--drag);; belt) N=liftnet_belt; ON=(--carpet);; *) echo "usage: tools/liftnetcheck.sh [chair|drag|belt]"; exit 1;; esac
 . "$(dirname "$0")/lib/twoclient.sh" $N
 PORT=${PORT:-7891}
+COURSE=fun; [ $N = liftnet_belt ] && COURSE=lifts
 if [ -n "${CHUNKS:-}" ]; then
   WORLD=(${CH[@]+"${CH[@]}"}); AT=(--at "${LIFT_AT:-2584726,1105180}")
 else
-  WORLD=(--world fixture --chunks fixture:fun --systems lifts,physics,network --traffic 0); AT=()
+  WORLD=(--world fixture --chunks fixture:$COURSE --systems lifts,physics,network --traffic 0); AT=()
 fi
 tc_server 400 120 "$OUT/${N}_server.log" --server --port $PORT --admin-password liftnet "${WORLD[@]}"
 tc_client 340 "$OUT/${N}_A.log" "${WORLD[@]}" --connect 127.0.0.1:$PORT --name LiftA ${AT[@]+"${AT[@]}"} --liftnet A ${ON[@]+"${ON[@]}"} & A=$!

@@ -85,6 +85,66 @@ public static class LiftBoardingMeshes
         return m.Build();
     });
 
+    /// <summary>A bubble's radius round the riders' hips, how far down before them and behind their heads it reaches when shut, and how far it turns back to open, m and radians.</summary>
+    private const float BubbleRound = 1.13f, BubbleFront = -0.21f, BubbleBack = 1.75f;
+    public const float BubbleOpen = 1.75f;
+
+    /// <summary>Where a chair's bubble is, from the chair's own frame, <paramref name="shut"/> 0 (behind the backrests) to 1.</summary>
+    public static Transform3D BubbleFrame(float hang, float shut) => new(new Basis(Vector3.Right, (1 - shut) * BubbleOpen), Hip(hang, 0));
+
+    /// <summary>
+    /// The bubble over a chair's riders, shut, its origin on the axis it turns on, at their hips: a sheet bent round them from their knees to
+    /// behind their heads, under the cross-beam and inside the hoop, so that it swings back past both. Two surfaces: its frame, and the
+    /// clear sheet with the edge of each side.
+    /// </summary>
+    public static ArrayMesh Bubble(int seats) => Shared("bubble", seats, 0, () =>
+    {
+        const int steps = 14;
+        float half = seats * LiftBoarding.SeatPitch / 2 + 0.005f;
+        static Vector3 On(float x, float radius, float t)
+        {
+            float a = Mathf.Lerp(BubbleFront, BubbleBack, t);
+            return new Vector3(x, radius * Mathf.Sin(a), -radius * Mathf.Cos(a));
+        }
+        var frame = new CoasterMesh();
+        foreach (float s in new[] { -half, half })
+        {
+            for (int i = 0; i < steps; i++) frame.Tube(On(s, BubbleRound, i / (float)steps), On(s, BubbleRound, (i + 1) / (float)steps), 0.012f, Dark, 6);
+            frame.Tube(new Vector3(s, 0, 0), On(s, BubbleRound, 0.42f), 0.012f, Dark, 6, caps: true);
+        }
+        foreach (float t in new[] { 0f, 1f }) frame.Tube(On(-half, BubbleRound, t), On(half, BubbleRound, t), 0.012f, Dark, 6, caps: true);
+        var mesh = frame.Build();
+
+        var (at, normals, triangles) = (new List<Vector3>(), new List<Vector3>(), new List<int>());
+        void Strip(Func<float, Vector3> a, Func<float, Vector3> b, Func<float, Vector3> normal)
+        {
+            int first = at.Count;
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                at.Add(a(t)); at.Add(b(t));
+                normals.Add(normal(t)); normals.Add(normal(t));
+                if (i < steps) triangles.AddRange([first + 2 * i, first + 2 * i + 1, first + 2 * i + 3, first + 2 * i, first + 2 * i + 3, first + 2 * i + 2]);
+            }
+        }
+        Strip(t => On(-half, BubbleRound, t), t => On(half, BubbleRound, t), t => On(0, 1, t));
+        foreach (float s in new[] { -1f, 1f }) Strip(t => On(s * half, BubbleRound - 0.34f, t), t => On(s * half, BubbleRound, t), _ => new Vector3(s, 0, 0));
+        using var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = at.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = normals.ToArray();
+        arrays[(int)Mesh.ArrayType.Index] = triangles.ToArray();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        mesh.SurfaceSetMaterial(1, BubbleGlass.Value);
+        return mesh;
+    });
+
+    /// <summary>A bubble's tinted sheet, seen from both sides.</summary>
+    private static readonly Lazy<StandardMaterial3D> BubbleGlass = new(() => StyleKit.Glass(new StandardMaterial3D
+    {
+        AlbedoColor = new Color(0.10f, 0.34f, 0.58f, 0.36f), Roughness = 0.08f, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+    }));
+
     /// <summary>The gates' posts, one each side of every lane, on a rail in the snow. The origin is on the ground in the middle of the gate line.</summary>
     public static ArrayMesh GatePosts(int seats) => Shared("posts", seats, 0, () =>
     {
@@ -179,11 +239,17 @@ public static class LiftBoardingMeshes
             foreach (var p in parts) root.AddChild(p);
             return root;
         }
-        static Node3D Chair(int seats, float down)
+        static Node3D Chair(int seats, float down, float? bubble = null, bool heated = false)
         {
             const float hang = ChairMeshBuilder.Hang;
-            var root = Group(Prop(ChairMeshBuilder.Mesh(seats)),
+            var root = Group(Prop(ChairMeshBuilder.Mesh(seats, heated)),
                 Prop(Bar(seats), BarFrame(hang, down)));
+            if (bubble is { } shut)
+            {
+                var hood = new MeshInstance3D { Mesh = Bubble(seats), Transform = BubbleFrame(hang, shut) };
+                hood.SetSurfaceOverrideMaterial(0, StyleKit.Material(MaterialRole.Prop));
+                root.AddChild(hood);
+            }
             for (int seat = 0; seat < seats; seat += 2)
             {
                 var rider = new SkinnedFigure { MaterialOverride = HumanMeshBuilder.FigureMaterial(), Position = Hip(hang, SeatX(seat, seats)) };
@@ -208,6 +274,9 @@ public static class LiftBoardingMeshes
         yield return ("Chair for one", () => Chair(1, 1));
         yield return ("Chair for three", () => Chair(3, 1));
         yield return ("Chair for eight", () => Chair(8, 1));
+        yield return ("Chair, bubble shut", () => Chair(6, 1, 1));
+        yield return ("Chair, bubble half way", () => Chair(6, 1, 0.5f));
+        yield return ("Chair, bubble open, heated seats", () => Chair(6, 0, 0, heated: true));
         foreach (bool shut in new[] { true, false })
             yield return (shut ? "Gates, shut" : "Gates, open", () =>
             {

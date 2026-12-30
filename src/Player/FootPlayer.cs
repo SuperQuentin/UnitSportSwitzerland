@@ -4278,6 +4278,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float dt = (float)delta;
         // on a chairlift's or a drag lift's loading line, or its carpet (#3383, FootPlayer.LiftBoarding.cs)
         if (LoadOntoLift(dt)) return;
+        RideCarpet(dt);   // a magic carpet's belt (#3383, FootPlayer.Carpet.cs)
         // inside another player (a shared spawn): ease apart rather than be shoved out (#203)
         using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Separate, Bot)) SeparateFromPlayers(dt);
         // the sword in the hand (#1371, PlayerSword): its machine, the dodge and lunge steps, a blow's push
@@ -4906,6 +4907,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             // gravity down the fall line, along and across the skis (#899)
             var (along, across) = onFloor ? SkiDynamics.Slope(normal.X, normal.Y, normal.Z, heading.X, heading.Z) : (0f, 0f);
             ground = ground with { SnowFriction = _snowFriction, SnowGrip = _snowGrip, SlopeAlong = along, SlopeAcross = across };
+            // a magic carpet's belt holds skis that stand on it, however steep it is
+            if (OnCarpet && _motion.Speed < CarpetHolds) ground = ground with { Surface = Audio.Surface.Grass, SlopeAlong = 0, SlopeAcross = 0 };
         }
         else Slope = null;
         _ride!.Step(input, ground, dt, ref _motion);
