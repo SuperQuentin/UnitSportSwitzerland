@@ -3,7 +3,7 @@
 #   bash tools/lib/guard_ram_test.sh
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 D=$(mktemp -d); trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$D"' EXIT
-export GUARD_OWN=1 GUARD_LOCK_DIR=$D/heavy.lock BUILD_LOCK_DIR=$D/build.lock TESTS_LOCK_DIR=$D/tests.lock GUARD_SLOTS=2 GUARD_POLL=1 GUARD_STALE=60 GUARD_GAME_DIR=$D/none GAMING_GUARD_DIR=$D/none
+export GUARD_HOLDS_EACH=1 GUARD_USED_S=0 GUARD_OWN=1 GUARD_LOCK_DIR=$D/heavy.lock BUILD_LOCK_DIR=$D/build.lock TESTS_LOCK_DIR=$D/tests.lock GUARD_SLOTS=2 GUARD_POLL=1 GUARD_STALE=60 GUARD_GAME_DIR=$D/none GAMING_GUARD_DIR=$D/none
 unset GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR GUARD_SMALL GUARD_NEED_MB BUILD_LANE UseSharedCompilation GUARD_GROW_S
 export GUARD_GROW_FADE_S=0   # whole until 300 s, but where it is tested
 source tools/lib/guard.sh
@@ -22,6 +22,11 @@ ok "nobody: nothing" "$(grown)" 0
 slot "$D/heavy.lock" $a 20 4000 10
 ok "one that just started counts whole" "$(grown)" 4000
 echo 1500 > "$D/used.$a"; ok "what it uses already is not counted twice" "$(grown)" 2500
+# one look for all who wait (#3521): kept GUARD_USED_S, not for a job it did not ask about
+slot "$D/heavy.lock" $a 20 4000 10; echo 1000 > "$D/used.$a"
+got=$( GUARD_USED_S=100; grown; echo 3000 > "$D/used.$a"; grown; slot "$D/heavy.lock.2" $b 20 1000 10; grown; rm -rf "$D"/heavy.lock.2*; GUARD_USED_S=0; grown )
+ok "the look at the jobs' memory is shared" "$(echo $got)" "3000 3000 2000 1000"; rm -f "$D/heavy.lock.used"
+if _guard_windows; then got=$(_guard_holds_windows $$ $a:compiler | sed -E 's/ [1-9][0-9]*$/ some/'); ok "one PowerShell for several jobs" "$(echo $got)" "$$ some $a:compiler some"; fi
 faded() { slot "$D/heavy.lock" $a 400 4000 "$1"; echo "$2" > "$D/used.$a"; ( GUARD_GROW_FADE_S=150; grown ); }
 ok "what it has not taken counts less by the second, a quarter at the end" "$(faded 0 1000) $(faded 30 0) $(faded 90 1000) $(faded 90 3000) $(faded 200 0) $(faded 299 0) $(faded 300 0)" "3000 3200 1600 1000 1000 1000 0"
 slot "$D/heavy.lock" $a 20 4000 10

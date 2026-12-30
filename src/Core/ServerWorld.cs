@@ -395,6 +395,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Lifts))
         {
             _lifts = World.Ropeways.RopewayService.Create(this, () => source, Ground!);
+            AddChild(new World.Ropeways.LiftCabins(_lifts, Ground!, draw: false));
             AddChild(new World.Ropeways.LiftWorks(_lifts, Ground!, BotsIn(origin), solidOnly: true));   // their stations, solid round the bots (#3383)
         }
         // the fun world's coaster (#2585): the same trains on the same clock, for the bots that ride them, and what it stands on

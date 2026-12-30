@@ -102,6 +102,8 @@ gc counts, pause, worst frame, the PC's memory in use), trafficcheck, fixture ju
 **Picture runs also collect while they load (#2869).** Going from place to place, loading may not be quiet for eight places in a row: one
 run of ~25 places peaked at 10.3 GB (Dec 25 2026) though each collection left 1.9-2.9 GB, the same at every place. With `--shot` or
 `--shot-queue` the heap is also collected once it is 2 GB over what the last collection left (`--gcquiet-pile`, MB, 0 never).
+Tried and dropped (#3520, Dec 30 2026, four Geneva places, two launches each): the same check on a thread of its own, five times a second,
+peaks at 6.1/6.0 GB instead of 6.4/6.1; with a 1 GB pile 5.9/6.0 for up to nine pauses of ~1 s.
 
 It does not lower the peak *during* loading (that is live data plus the garbage of the last second); it makes what a
 session keeps afterwards small and the same every run. Pause sums across runs are not comparable on a loaded PC: a

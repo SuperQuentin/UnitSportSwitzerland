@@ -109,6 +109,22 @@ public static class StreetTreeLayout
     /// <summary>The tree kinds of a tile's tree list (<see cref="TreeInstance.Kind"/>; 0-3 are the pipeline's) a street tree is drawn as.</summary>
     public const byte KindPlane = 4, KindLime = 5, KindMaple = 6, KindChestnut = 7, KindSmall = 8, KindStreetBroadleaf = 9, KindStreetConifer = 10;
 
+    /// <summary>How wide a tree is drawn, any kind: its crown's radius over its height.</summary>
+    public static float Slenderness(byte kind) => kind switch
+    {
+        1 => 0.42f,   // shrub
+        2 => 0.34f,   // fruit tree — small and dense
+        3 => 0.40f,   // solitary broadleaf — wide, nothing crowding it
+        // street trees (#2289): planes spread widest, limes dense and rounded, small trees compact
+        KindPlane => 0.42f,
+        KindLime => 0.36f,
+        KindMaple => 0.38f,
+        KindChestnut => 0.40f,
+        KindSmall => 0.40f,
+        KindStreetBroadleaf => 0.38f,
+        _ => 0.26f,   // conifer
+    };
+
     /// <summary>The tree kind a species is drawn as (a conifer looks as the forest's; its own kind says it is one, for a valley forest's tree need not be: <see cref="TreeKinds"/>).</summary>
     public static byte KindOf(StreetTreeSpecies s) => s switch
     {

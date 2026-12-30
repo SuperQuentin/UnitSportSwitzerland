@@ -12,6 +12,16 @@
   --osm <switzerland.osm.pbf> --tlm <swisstlm3d.gpkg> [--survey ropeways.csv] [--ground-cache heights.tsv]` (`RopewayStage`).
   - The lines are swissTLM3D's `Luftseilbahn`, `Gondelbahn`, `Sesselbahn` and `Skilift`; their ends are the game's own, so
     `RopewayInfoIndex.Match` finds each again. **`Transportseil` (1,076) carries goods**: not in the file.
+  - **Two lifts that end in one place** (a second section going on from the first, or two side by side): the map often ends both within 1-3 m of
+    each other, and cabins and halls would run into each other. `Fit` ends both a little earlier (`Back0/1`, 0.5 m steps, at most 12 m a pass,
+    the least that sets the halls apart); where nothing does, the smaller lift goes open. Checked: 13 pairs, no overlap left, one open (Globi).
+    Because of that a known large cable car or gondola may take 13 % of its hall out of a neighbour (`BesideLift`) even beside another lift.
+  - **Travel landings** (`LiftLanding`): the travel network's cable car points are the map's own line ends, so 5 m east of them was in a hall at 403 and
+    in or against its wall at 37; now in front of the way in, of every lift with cabins (`ATravellerLandsInFrontOfTheWayIn`). `Next` and `Gap` are
+    written for all of those, not only the ones with a hall. The stage picks one of
+    `LiftLanding.Places` (`Land0/1`, `Landings`): free of buildings, halls, roads and decks, about 2 m beyond the foot of a ramp or steps. All 876 are free.
+  - **Large cable cars that stay open** are mostly so on the map: their station there is an `Offenes Gebaeude` or a `Flugdach` (Klosters Gotschnaboden,
+    Col du Pillon, Betten, Champéry, Mörel, Blatten). A few in closed buildings do not fit (Stockhorn's middle station, Gemmi, Hoher Kasten's bottom).
   - **The map's line is the middle of the lift** (`world/ski-lifts`): `End` and `P` are the map's, `Foot` is the way-up cable's end, where a
     station's frame has its origin (`Seen`, `Probe`, `Laid`), `Beside` how far apart the two are, `Side` as `RopewayLine.Side`.
   - From OSM (both ends within 60 m, or several aerialways in a row): kind, minutes, seats, detachable, name, `capacity`,
@@ -56,6 +66,16 @@
   - **Queues** (`Queues`): the stage asks `LiftStationPlan` itself (compiled into the tool) for each of three places (`Turn0`/`Turn1`) and up
     to three lengths (`Long0`/`Long1`), over a 4 m grid of heights: the first with no wall, no other lift's carriers and no deck over 1.5 m; else
     the best of them. The same for a chairlift's exit. The survey has the deck's and the platform's height of every end.
+  - **Which closed ends get a hall** (`Fit`): the end's own building is the one most in the carriers' way. The least hall (`LiftHall.Needs`) may stick
+    out of it by 3 m, 6 m where the building is too large to go, 12 m for a gondola or a cable car of more than 15 people, with nothing
+    else there (2 %; for those known ones 30 % in a neighbour and 5 % on a road, unless another lift ends within 25 m). Tried in turn: the
+    layouts, the platform between the tracks, a small cabin where the size is not known. No room: the end goes open and its building goes (`Down`);
+    is that too large to go, the hall is cut out of it all the same (`Forced`). It then grows into its building, up to 30 m, clear of the next lift's.
+  - **A hall's doors** (`Doors0/1`: wall 0 right, 1 behind, 2 left, 3 the carriers'; metres along it; metres of passage): free outside, and `LiftHall.Leads` inside; none free: the shortest
+    straight passage, up to 30 m. The log names the halls in a neighbour, on a road or in the next lift's hall.
+  - **Doors and the ground** (`Entrances`, after the heights): the ground 1 to 6 m before the first door may be 0.3 m over the floor at most, else the door goes to
+    the nearest place along the walls where it is not (a road's surface counts as ground; the wall the carriers leave by, beside their opening, comes last); a second door in the slope goes. The log names those that still need a way in cut.
+  - The map draws a large building in parts, wall to wall, but the game has it as one solid: whether it goes whole is asked of all parts together.
   - **A hall under a roof**: where a walled building goes all round the end (4 m or more, and round the carriers' whole room), the station is closed
     although the map has an open roof over it as well: Fiesch (the public transport hub), Mörel's and Anzère's top.
   - The survey CSV has one row a lift: look at it (and a few on map.geo.admin.ch) after a change of the rules.
