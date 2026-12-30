@@ -46,7 +46,8 @@ public static class LeafRoadBlend
     /// The bands of a leaf from its roads and its neighbours' (each in its own anchor frame; null: none); null when no road
     /// reaches the leaf.
     /// </summary>
-    public static Bands? For(CubeKey leaf, RoadTile? own, Func<CubeKey, RoadTile?>? neighbours)
+    /// <param name="ground">The leaf's bare ground (<see cref="Ground"/>), so an end's hold is decided on it (#3355); null: kept everywhere.</param>
+    public static Bands? For(CubeKey leaf, RoadTile? own, Func<CubeKey, RoadTile?>? neighbours, Func<TerrainMeshBuilder.BareGround>? ground = null)
     {
         var tiles = new List<RoadTile>();
         if (own is { Segments.Count: > 0 }) tiles.Add(Shifted(own, null, leaf.Anchor));
@@ -54,15 +55,16 @@ public static class LeafRoadBlend
             foreach (var k in leaf.Neighbours())
                 if (neighbours(k) is { Segments.Count: > 0 } theirs) tiles.Add(Shifted(theirs, k.Anchor, leaf.Anchor));
         bool bores = tiles.Exists(t => t.Segments.Exists(RoadTunnels.IsBore));
-        return Merged(tiles, roofs: true, bores ? Merged(tiles, roofs: false, null) : null, bores);
+        var bare = ground != null && tiles.Exists(t => t.Segments.Exists(SidewalkEnds.Walks)) ? ground() : null;
+        return Merged(tiles, roofs: true, bores ? Merged(tiles, roofs: false, null, bare: bare) : null, bores, bare);
     }
 
-    private static Bands? Merged(List<RoadTile> tiles, bool roofs, Bands? open, bool bores = false)
+    private static Bands? Merged(List<RoadTile> tiles, bool roofs, Bands? open, bool bores = false, TerrainMeshBuilder.BareGround? bare = null)
     {
         float[]? lo = null, hi = null, clear = null;
         void Merge(RoadTile tile)
         {
-            var blend = TerrainMeshBuilder.ComputeRoadBlend(tile, roofs);
+            var blend = TerrainMeshBuilder.ComputeRoadBlend(tile, roofs, bare);
             if (blend.Cells.Length == 0) return;
             if (lo is null)
             {
@@ -89,6 +91,67 @@ public static class LeafRoadBlend
 
         foreach (var tile in tiles) Merge(tile);
         return lo is null ? null : new Bands(lo, hi!, clear!) { Open = !bores ? null : open ?? None };
+    }
+
+    /// <summary>How far past its edge a leaf's bare ground reaches, into its neighbours' lattices (#3355): past any end's reach and
+    /// the margin round it, so an end near the edge is decided on the same ground from both leaves.</summary>
+    public const float GroundMarginM = 12f;
+
+    /// <summary>
+    /// A leaf's bare ground for the blend (#3355): its lattice (<paramref name="vertices"/>, anchor frame) and
+    /// <see cref="GroundMarginM"/> of its neighbours' on the same face, as the same lattice carried on (no neighbour: no margin).
+    /// </summary>
+    public static TerrainMeshBuilder.BareGround Ground(CubeLeafContent leaf, float[] vertices, Func<CubeKey, CubeLeafContent?>? neighbours)
+    {
+        var key = leaf.Key;
+        int bits = leaf.Heights!.Bits, n = (1 << bits) + 1;
+        if (neighbours == null) return new TerrainMeshBuilder.BareGround(vertices, n, Offset);
+        var (ax, _, az) = CubeGeometry.Exact(key, bits, 0, 0, 0);
+        var (bx, _, bz) = CubeGeometry.Exact(key, bits, 1, 0, 0);
+        int m = (int)Math.Ceiling(GroundMarginM / Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az))), w = n + 2 * m;
+        var near = new CubeLeafContent?[9];
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+                if ((dx != 0 || dy != 0) && key.Neighbour(dx, dy) is { } k && k.Face == key.Face
+                    && neighbours(k) is { Heights: { } nh } c && nh.Heights.Length == ((1 << nh.Bits) + 1) * ((1 << nh.Bits) + 1))
+                    near[(dy + 1) * 3 + dx + 1] = c;
+        var xyz = new float[w * w * 3];
+        Array.Fill(xyz, float.NaN);
+        for (int gj = 0; gj < w; gj++)
+            for (int gi = 0; gi < w; gi++)
+            {
+                int g = (gj * w + gi) * 3, li = gi - m, lj = gj - m;
+                int dx = li < 0 ? -1 : li > n - 1 ? 1 : 0, dy = lj < 0 ? -1 : lj > n - 1 ? 1 : 0;
+                if (dx == 0 && dy == 0)
+                {
+                    int k = (lj * n + li) * 3;
+                    (xyz[g], xyz[g + 1], xyz[g + 2]) = (vertices[k], vertices[k + 1], vertices[k + 2]);
+                    continue;
+                }
+                if (near[(dy + 1) * 3 + dx + 1] is not { } c)
+                {
+                    xyz[g] = float.PositiveInfinity;   // no neighbour: left out, so not covered
+                    continue;
+                }
+                float h = Sample(c.Heights!, (li - dx * (n - 1)) / (double)(n - 1), (lj - dy * (n - 1)) / (double)(n - 1));
+                var (x, y, z) = CubeGeometry.Exact(key, bits, li, lj, float.IsNaN(h) ? 0 : h);
+                (xyz[g], xyz[g + 1], xyz[g + 2]) = ((float)x, float.IsNaN(h) ? float.NaN : (float)y, (float)z);
+            }
+        return new TerrainMeshBuilder.BareGround(xyz, w, Offset, m);
+    }
+
+    /// <summary>A leaf's height at (u, v) of its lattice (0..1 across), bilinear; the nearest point's where a corner has none.</summary>
+    private static float Sample(CubeTile heights, double u, double v)
+    {
+        int n = (1 << heights.Bits) + 1;
+        double fi = Math.Clamp(u, 0, 1) * (n - 1), fj = Math.Clamp(v, 0, 1) * (n - 1);
+        int i0 = Math.Min((int)fi, n - 2), j0 = Math.Min((int)fj, n - 2);
+        double a = fi - i0, b = fj - j0;
+        var h = heights.Heights;
+        float h00 = h[j0 * n + i0], h10 = h[j0 * n + i0 + 1], h01 = h[(j0 + 1) * n + i0], h11 = h[(j0 + 1) * n + i0 + 1];
+        if (float.IsNaN(h00) || float.IsNaN(h10) || float.IsNaN(h01) || float.IsNaN(h11))
+            return h[(int)Math.Round(fj) * n + (int)Math.Round(fi)];
+        return (float)((h00 * (1 - a) + h10 * a) * (1 - b) + (h01 * (1 - a) + h11 * a) * b);
     }
 
     /// <summary>Bands that hold nothing: a leaf whose only roads are tunnels, without their roofs.</summary>

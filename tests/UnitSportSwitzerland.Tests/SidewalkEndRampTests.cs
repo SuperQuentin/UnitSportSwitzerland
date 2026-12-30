@@ -44,11 +44,12 @@ public class SidewalkEndRampTests
         return v;
     }
 
-    private static void OnRoad(float y) => Assert.InRange(y, Road - 0.001f, Road + 0.005f);
+    // a ramp's tip lies just under the road, into the ground held there
+    private static void OnRoad(float y) => Assert.InRange(y, Road - SidewalkEnds.RampSink - 0.001f, Road - SidewalkEnds.RampSink + 0.005f);
     private static void Full(float y) => Assert.InRange(y, Road + Kerb - 0.005f, Road + Kerb + 0.005f);
 
     [Fact]
-    public void A_free_end_lies_on_the_road_and_climbs_over_a_metre()
+    public void A_free_end_lies_at_the_road_and_climbs_over_a_metre_and_a_half()
     {
         var tile = Tile(Street(0, 20));
         var faces = RoadStreetBuilder.BuildCollisionFaces(tile);
@@ -59,7 +60,7 @@ public class SidewalkEndRampTests
         // never steeper than the kerb over the ramp's length
         foreach (var v in faces)
             if (v.Z > 103.01f && v.X < SidewalkEnds.RampM - 0.01f)
-                Assert.True(v.Y - Road <= Kerb * (v.X / SidewalkEnds.RampM) + 0.005f, $"collision at x {v.X} is {v.Y - Road} up");
+                Assert.True(v.Y - Road <= SidewalkEnds.Ramped(Kerb, v.X / SidewalkEnds.RampM) + 0.005f, $"collision at x {v.X} is {v.Y - Road} up");
         Assert.Equal(SidewalkEnds.EndKind.Ramp, SidewalkEnds.Of(tile).At(0, right: true, atStart: true)!.Value.Kind);
     }
 
@@ -80,10 +81,10 @@ public class SidewalkEndRampTests
         var plan = SidewalkEnds.Of(tile);
         var faces = RoadStreetBuilder.BuildCollisionFaces(tile);
         // the sidewalk's middle (z 104), at points along the ramp: the plan's lift is the collision's top
-        foreach (float x in (ReadOnlySpan<float>)[0f, 0.25f, 0.5f, 0.75f, 0.99f, 1.5f, 10f])
+        foreach (float x in (ReadOnlySpan<float>)[0f, 0.25f, 0.5f, 0.75f, 1f, 1.49f, 2f, 10f])
         {
-            float lift = plan.LiftAt(x, 104f, Kerb);
-            Assert.InRange(lift, Kerb * Math.Min(1f, x / SidewalkEnds.RampM) - 0.005f, Kerb * Math.Min(1f, x / SidewalkEnds.RampM) + 0.005f);
+            float lift = plan.LiftAt(x, 104f, Kerb), want = SidewalkEnds.Ramped(Kerb, Math.Min(1f, x / SidewalkEnds.RampM));
+            Assert.InRange(lift, want - 0.005f, want + 0.005f);
         }
         // and off the sidewalk, or past its end, nothing changes
         Assert.Equal(Kerb, plan.LiftAt(10f, 104f, Kerb));
@@ -165,9 +166,9 @@ public class SidewalkEndRampTests
         Assert.Equal((x, y, z), (b.X, b.Y, b.Z));
         Assert.Equal(-a.OutZ, b.OutX, 4);
         Assert.Equal(a.OutX, b.OutZ, 4);
-        float back = SidewalkEnds.Of(tile).LiftAt(19.5f, 104f, Kerb);
+        float back = SidewalkEnds.Of(tile).LiftAt(19f, 104f, Kerb);
         Assert.InRange(back, 0.01f, Kerb - 0.01f);   // on the ramp
-        var (mx, _, mz) = Move(19.5f, Road, 104f);
+        var (mx, _, mz) = Move(19f, Road, 104f);
         Assert.Equal(back, SidewalkEnds.Of(copy).LiftAt(mx, mz, Kerb), 4);
     }
 }

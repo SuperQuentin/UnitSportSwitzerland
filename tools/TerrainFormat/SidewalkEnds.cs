@@ -21,8 +21,17 @@ namespace UnitSport.Terrain.Format;
 /// </summary>
 public static class SidewalkEnds
 {
-    /// <summary>An open end ramps down to the road over this much plan length: a 12 cm kerb at 7°, a 20 cm one at 11°.</summary>
-    public const float RampM = 1.0f;
+    /// <summary>An open end ramps down to the road over this much plan length: a 12 cm kerb at 5°, a 20 cm one at 8°.</summary>
+    public const float RampM = 1.5f;
+
+    /// <summary>
+    /// A ramp's tip lies this far under the road, so it runs into the ground held just under the road past it (2 cm deeper than
+    /// that hold) and no lip of its end shows over a sagging lattice (#3355).
+    /// </summary>
+    public const float RampSink = 0.05f;
+
+    /// <summary>The height above the road of a ramp's surface whose full height is <paramref name="lift"/>, at <paramref name="share"/> of the ramp up from its tip.</summary>
+    public static float Ramped(float lift, float share) => lift * share - RampSink * (1 - share);
 
     /// <summary>A short side ramps over at most this share of its length at each end.</summary>
     public const float RampShare = 1f / 3f;
@@ -133,6 +142,9 @@ public static class SidewalkEnds
         private readonly Dictionary<long, List<int>> _ramps = new();
 
         public IReadOnlyList<End> Ends => _ends;
+
+        /// <summary>A plan without ends: what a tile with no open end has.</summary>
+        public static readonly Plan None = new(Array.Empty<End>());
 
         internal Plan(RoadTile tile)
         {
@@ -268,7 +280,7 @@ public static class SidewalkEnds
                 float dx = x - end.X, dz = z - end.Z;
                 float back = -(dx * end.OutX + dz * end.OutZ), across = dx * end.AcrossX + dz * end.AcrossZ;
                 if (back < -0.05f || back >= end.Length || across < end.From - 0.5f || across > end.To + 0.5f) continue;
-                return lift * Math.Clamp(back / end.Length, 0f, 1f);
+                return Ramped(lift, Math.Clamp(back / end.Length, 0f, 1f));
             }
             return lift;
         }

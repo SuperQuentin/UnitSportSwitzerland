@@ -54,6 +54,72 @@ public class SidewalkEndTests
     }
 
     [Fact]
+    public void The_ground_past_a_wall_end_is_the_hillsides()
+    {
+        // a fill wall along the outer side past the end, its foot 2 m down: the end's face runs down to it, the ground
+        // past it is not raised to the slab (it stood there as a wedge in front of the wall)
+        var wall = new RoadLinearProp
+        {
+            Type = LinearPropType.RetainingWallFill, Points = [120.2f, Road - 2f, 105.2f, 2.1f, 130f, Road - 2f, 105.2f, 2.1f],
+        };
+        var tile = new RoadTile { Segments = [Street(100, 120)], LinearProps = [wall] };
+        Assert.Equal(SidewalkEnds.EndKind.Wall, SidewalkEnds.Of(tile).At(0, right: true, atStart: false)!.Value.Kind);
+        var map = Drawn(tile);
+        var free = Drawn(Tile(Street(100, 120)));
+        Assert.True(At(map, 122, 104) < At(free, 122, 104) - 0.5f, $"past the wall end {At(map, 122, 104)}, past a free end {At(free, 122, 104)}");
+    }
+
+    /// <summary>A leaf's bare lattice on cells x0..x1 by 90..120, at <paramref name="height"/>(x, z), and the drawn ground blended on it.</summary>
+    private static float[] OnLeaf(RoadTile tile, Func<int, int, float> height, int x1 = 140)
+    {
+        var v = new List<float>();
+        for (int z = 90; z <= 120; z++)
+            for (int x = 80; x <= x1; x++) v.AddRange([x, height(x, z), z]);
+        var map = new float[N * N];
+        Array.Fill(map, float.NaN);
+        for (int z = 90; z <= 120; z++)
+            for (int x = 80; x <= 140; x++) map[z * N + x] = height(x, z);
+        TerrainMeshBuilder.ApplyRoadBlend(map, TerrainMeshBuilder.ComputeRoadBlend(tile, ground: new TerrainMeshBuilder.BareGround(v.ToArray(), x1 - 80 + 1, 0)), 0);
+        return map;
+    }
+
+    /// <summary>The tile with no end held at all: the ground as main had it.</summary>
+    private static RoadTile Unended(params RoadSegment[] segs)
+    {
+        var tile = Tile(segs);
+        SidewalkEnds.Adopt(tile, SidewalkEnds.Plan.None, (x, y, z) => (x, y, z));
+        return tile;
+    }
+
+    [Fact]
+    public void On_a_leaf_the_ground_past_an_end_is_held_on_level_ground_even_far_under_it()
+    {
+        var map = OnLeaf(Tile(Street(100, 120)), (_, _) => Ground);
+        Assert.InRange(At(map, 121, 104), Road - 0.05f, Road);
+    }
+
+    [Fact]
+    public void On_a_leaf_an_end_over_a_bank_keeps_the_banks_ground()
+    {
+        // the lawn falls a metre across the sidewalk's 2 m past the end, and lies 1.5 m under it: raised, it stood as a fan
+        float Bank(int x, int z) => Ground - (z - 100) * 0.5f;
+        var map = OnLeaf(Tile(Street(100, 120)), Bank);
+        var none = OnLeaf(Unended(Street(100, 120)), Bank);
+        foreach (int x in (ReadOnlySpan<int>)[119, 120, 121, 122])
+            Assert.Equal(At(none, x, 104), At(map, x, 104), 3);
+    }
+
+    [Fact]
+    public void On_a_leaf_an_end_at_its_edge_keeps_the_ground_as_the_leaf_beside_it_does()
+    {
+        // the leaf's lattice stops a metre past the end: it cannot see all the end's reach, so neither leaf holds it
+        var map = OnLeaf(Tile(Street(100, 120)), (_, _) => Ground, x1: 121);
+        var none = OnLeaf(Unended(Street(100, 120)), (_, _) => Ground, x1: 121);
+        Assert.Equal(At(none, 121, 104), At(map, 121, 104), 3);
+        Assert.True(At(map, 121, 104) < Road - 0.5f, $"{At(map, 121, 104)}");
+    }
+
+    [Fact]
     public void A_side_carried_on_holds_no_ground_at_the_joint()
     {
         var two = Drawn(Tile(Street(100, 120), Street(120, 140)));

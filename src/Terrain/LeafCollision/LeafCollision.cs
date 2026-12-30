@@ -104,9 +104,10 @@ public sealed class LeafCollision
         var heights = leaf.Heights ?? throw new ArgumentException($"leaf {leaf.Key} has no heights");
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         int n = (1 << heights.Bits) + 1;
-        var bands = LeafRoadBlend.For(leaf.Key, leaf.Roads, neighbourRoads);
-        // the town paving graded into the bare ground (#2673), so all that follows (collision, stand-in, drawn) starts from it
         var vertices0 = CubeGeometry.Vertices(leaf.Key, heights.Bits, heights.Heights);
+        // an end's hold on the sidewalks is decided on the bare ground (#3355)
+        var bands = LeafRoadBlend.For(leaf.Key, leaf.Roads, neighbourRoads, () => LeafRoadBlend.Ground(leaf, vertices0, neighbours));
+        // the town paving graded into the bare ground (#2673), so all that follows (collision, stand-in, drawn) starts from it
         long graded = System.Diagnostics.Stopwatch.GetTimestamp();
         var bare = NoPavingGrade ? vertices0 : LeafPaving.Grade(leaf, vertices0, n, bands, neighbours);
         graded = System.Diagnostics.Stopwatch.GetTimestamp() - graded;

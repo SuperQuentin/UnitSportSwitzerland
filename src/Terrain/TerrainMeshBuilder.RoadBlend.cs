@@ -112,7 +112,9 @@ public static partial class TerrainMeshBuilder
     /// </para>
     /// </summary>
     /// <param name="roofs">False: without the ground raised over tunnels (<see cref="OverBore"/>).</param>
-    public static RoadBlend ComputeRoadBlend(RoadTile roadTile, bool roofs = true)
+    /// <param name="ground">The bare ground the blend will be applied to, where known (a leaf's): an end whose hold it rejects
+    /// keeps the ground as it was (<see cref="HoldRoundEnds"/>).</param>
+    public static RoadBlend ComputeRoadBlend(RoadTile roadTile, bool roofs = true, BareGround? ground = null)
     {
         int n = ChunkFormat.GridSize;
         var floats = System.Buffers.ArrayPool<float>.Shared;
@@ -146,7 +148,7 @@ public static partial class TerrainMeshBuilder
                     if (line.NeedsDisc(i)) line.Disc(scratch, i);
             }
             // the ground past a sidewalk's open end (#3355), as past its outer edge alongside
-            HoldRoundEnds(scratch, roadTile);
+            HoldRoundEnds(scratch, roadTile, ground, count: roofs);
 
             // junction caps: their ground is the cap, as a carriageway's is the carriageway. The arms
             // stop at the cap's edge and only their round ends reached in; with roads at the ground
@@ -280,13 +282,15 @@ public static partial class TerrainMeshBuilder
     /// own cells are never touched (past a junction mouth lies the crossing street); a corner patch past the end sets
     /// its own ground afterwards.
     /// </summary>
-    private static void HoldRoundEnds(Scratch s, RoadTile tile)
+    private static void HoldRoundEnds(Scratch s, RoadTile tile, BareGround? ground, bool count)
     {
         var plan = SidewalkEnds.Of(tile);
         int n = s.N;
         double sp = ChunkFormat.SpacingM, fill = RoadEmbankment.FillSlope;
         foreach (var end in plan.Ends)
         {
+            // a wall end's face runs down to the wall's foot: the ground past it stays the hillside's (raised, it stood as a wedge)
+            if (end.Kind == SidewalkEnds.EndKind.Wall) continue;
             bool ramp = end.Kind == SidewalkEnds.EndKind.Ramp;
             // a ramp's end lies on the road: the ground past it just under that; a face's top a kerb higher
             double held = ramp ? end.Y - RampHoldDrop : end.Y + Math.Max(0, end.Lift - SlabEdgeDrop);
@@ -300,6 +304,7 @@ public static partial class TerrainMeshBuilder
             }
             int c0 = Math.Max(0, (int)Math.Ceiling(minX / sp)), c1 = Math.Min(n - 1, (int)Math.Floor(maxX / sp));
             int r0 = Math.Max(0, (int)Math.Ceiling(minZ / sp)), r1 = Math.Min(n - 1, (int)Math.Floor(maxZ / sp));
+            if (ground != null && Rejects(s, ground, end, held, w0, w1, reach, minX, maxX, minZ, maxZ, count)) continue;
             for (int r = r0; r <= r1; r++)
                 for (int c = c0; c <= c1; c++)
                 {
@@ -331,6 +336,148 @@ public static partial class TerrainMeshBuilder
                     if (s.Hi[idx] < s.Lo[idx]) s.Hi[idx] = s.Lo[idx];
                     s.EdgeDist[idx] = float.PositiveInfinity;   // no clearance: the ground meets the end
                 }
+        }
+    }
+
+    /// <summary>An end's hold is dropped where it would raise the ground more than this, on ground falling more than <see cref="DropFallM"/> across the end.</summary>
+    public const float DropRaiseM = 0.5f;
+
+    /// <summary>See <see cref="DropRaiseM"/>: the ground's fall over the first metre and a half past the end, across its width.</summary>
+    public const float DropFallM = 0.5f;
+
+    /// <summary>A leaf's ends whose hold was kept, dropped on steep ground, and dropped at the leaf's edge (diagnostics, #3355).</summary>
+    public static long HoldsKept, HoldsDropped, HoldsDroppedAtEdge;
+
+    /// <summary>
+    /// Whether <paramref name="end"/>'s hold is dropped on this ground (#3355), as a whole: where it would raise a vertex more
+    /// than <see cref="DropRaiseM"/> and the ground falls more than <see cref="DropFallM"/> across the end (a bank: raised,
+    /// it stood as a faceted fan on the lawn), or where its reach (and two metres round it) runs past the leaf's own ground,
+    /// so the leaf beside it, which sees only its part, answers the same. A road's own cells are never held, so never asked.
+    /// </summary>
+    private static bool Rejects(Scratch s, BareGround ground, in SidewalkEnds.End end, double held, double w0, double w1, double reach,
+        double minX, double maxX, double minZ, double maxZ, bool count)
+    {
+        const double Margin = 2.0;
+        int n = s.N;
+        int e0 = (int)Math.Floor(minX - Margin), e1 = (int)Math.Ceiling(maxX + Margin);
+        int f0 = (int)Math.Floor(minZ - Margin), f1 = (int)Math.Ceiling(maxZ + Margin);
+        int covered = 0, cells = 0, mine = 0;
+        for (int r = f0; r <= f1; r++)
+            for (int c = e0; c <= e1; c++, cells++)
+            {
+                if (ground.Covers(c, r)) covered++;
+                if (ground.Mine(c, r)) mine++;
+            }
+        if (mine == 0) return true;   // off this leaf's own lattice: nothing of it to hold here (its own leaf decides)
+        if (covered < cells)
+        {
+            if (count) System.Threading.Interlocked.Increment(ref HoldsDroppedAtEdge);
+            return true;
+        }
+        double raise = 0, lowest = double.MaxValue, highest = double.MinValue, fill = RoadEmbankment.FillSlope;
+        int c0 = Math.Max(0, (int)Math.Floor(minX)), c1 = Math.Min(n - 1, (int)Math.Ceiling(maxX));
+        int r0 = Math.Max(0, (int)Math.Floor(minZ)), r1 = Math.Min(n - 1, (int)Math.Ceiling(maxZ));
+        for (int r = r0; r <= r1; r++)
+            for (int c = c0; c <= c1; c++)
+            {
+                if (ground.At(c, r) is not var (x, y, z)) continue;
+                double dx = x - end.X, dz = z - end.Z;
+                double along = dx * end.OutX + dz * end.OutZ, across = dx * end.AcrossX + dz * end.AcrossZ;
+                if (along <= 0 || along > reach || across < w0 || across > w1) continue;
+                int idx = (int)Math.Round(z) * n + (int)Math.Round(x);
+                if (idx >= 0 && idx < n * n && s.Seen[idx] != 0 && s.CoreDist[idx] < float.PositiveInfinity) continue;   // a road's own
+                raise = Math.Max(raise, held - fill * Math.Max(0, along - EndHoldM) - y);
+                if (along <= 1.5) { lowest = Math.Min(lowest, y); highest = Math.Max(highest, y); }
+            }
+        bool drop = raise > DropRaiseM && highest - lowest > DropFallM;
+        if (count) System.Threading.Interlocked.Increment(ref drop ? ref HoldsDropped : ref HoldsKept);
+        return drop;
+    }
+
+    /// <summary>
+    /// A leaf's bare ground on the blend's grid (#3355): each lattice vertex (x, y, z in grid metres) kept at the cell it lies
+    /// nearest; a cell is covered where a vertex lies within the lattice's step of it (~1.2 m, ~2.4 m on a coarser leaf).
+    /// </summary>
+    public sealed class BareGround
+    {
+        private readonly int[] _at;
+        private readonly float[] _v;
+        private readonly bool[] _mine;
+        private readonly int _n, _reach;
+
+        /// <param name="columns">Vertices per row of the lattice.</param>
+        /// <param name="vertices">x y z per vertex of the lattice, row-major, in a frame whose (0, 0) is grid cell
+        /// (<paramref name="offset"/>, <paramref name="offset"/>). A vertex without a height covers but has no ground; one without
+        /// a position either (NaN: a lake, past the border, in a leaf's own lattice) is placed by the lattice's plan (an affine
+        /// fit of the others). A vertex whose x is infinite is left out: it does not cover.</param>
+        /// <param name="margin">Rows and columns round the lattice that are the neighbours' (<see cref="Mine"/>).</param>
+        public BareGround(float[] vertices, int columns, double offset, int margin = 0)
+        {
+            _n = ChunkFormat.GridSize;
+            _at = new int[_n * _n];
+            _mine = new bool[_n * _n];
+            Array.Fill(_at, -1);
+            int count = vertices.Length / 3, side = columns;
+            _v = new float[vertices.Length];
+            // the lattice's plan: x and z as affine in the vertex's column and row, fitted on the vertices with data
+            double s00 = 0, s01 = 0, s02 = 0, s11 = 0, s12 = 0, s22 = 0, x0 = 0, x1 = 0, x2 = 0, z0 = 0, z1 = 0, z2 = 0;
+            for (int v = 0; v < count; v++)
+            {
+                if (!float.IsFinite(vertices[v * 3]) || !float.IsFinite(vertices[v * 3 + 2]) || float.IsNaN(vertices[v * 3 + 1])) continue;
+                double a = v % side, b = v / side, x = vertices[v * 3], z = vertices[v * 3 + 2];
+                s00 += 1; s01 += a; s02 += b; s11 += a * a; s12 += a * b; s22 += b * b;
+                x0 += x; x1 += a * x; x2 += b * x; z0 += z; z1 += a * z; z2 += b * z;
+            }
+            var (px, pz) = (Solve(s00, s01, s02, s11, s12, s22, x0, x1, x2), Solve(s00, s01, s02, s11, s12, s22, z0, z1, z2));
+            _reach = px is { } fx && pz is { } fz ? Math.Max(1, (int)Math.Ceiling(Math.Sqrt(fx.A * fx.A + fz.A * fz.A))) : 1;
+            for (int v = 0; v < count; v++)
+            {
+                float y = vertices[v * 3 + 1];
+                double x = vertices[v * 3], z = vertices[v * 3 + 2];
+                if (double.IsInfinity(x)) continue;   // left out
+                if (double.IsNaN(x) || double.IsNaN(z))
+                {
+                    if (px is not { } ax || pz is not { } az) continue;
+                    double a = v % side, b = v / side;
+                    (x, z) = (ax.C + ax.A * a + ax.B * b, az.C + az.A * a + az.B * b);
+                }
+                x += offset; z += offset;
+                (_v[v * 3], _v[v * 3 + 1], _v[v * 3 + 2]) = ((float)x, y, (float)z);
+                int c = (int)Math.Round(x), r = (int)Math.Round(z);
+                if (c < 0 || r < 0 || c >= _n || r >= _n) continue;
+                if (_at[r * _n + c] < 0 || !float.IsNaN(y)) _at[r * _n + c] = v * 3;
+                int col = v % side, row = v / side, rows = count / side;
+                if (col >= margin && col < side - margin && row >= margin && row < rows - margin) _mine[r * _n + c] = true;
+            }
+        }
+
+        /// <summary>The least-squares c + a·col + b·row from the normal equations' sums, or null when they are singular.</summary>
+        private static (double C, double A, double B)? Solve(double s00, double s01, double s02, double s11, double s12, double s22,
+            double t0, double t1, double t2)
+        {
+            double det = s00 * (s11 * s22 - s12 * s12) - s01 * (s01 * s22 - s12 * s02) + s02 * (s01 * s12 - s11 * s02);
+            if (Math.Abs(det) < 1e-9) return null;
+            double c = (t0 * (s11 * s22 - s12 * s12) - s01 * (t1 * s22 - s12 * t2) + s02 * (t1 * s12 - s11 * t2)) / det;
+            double a = (s00 * (t1 * s22 - s12 * t2) - t0 * (s01 * s22 - s12 * s02) + s02 * (s01 * t2 - t1 * s02)) / det;
+            double b = (s00 * (s11 * t2 - t1 * s12) - s01 * (s01 * t2 - t1 * s02) + t0 * (s01 * s12 - s11 * s02)) / det;
+            return (c, a, b);
+        }
+
+        public (float X, float Y, float Z)? At(int c, int r)
+        {
+            if (c < 0 || r < 0 || c >= _n || r >= _n || _at[r * _n + c] is not (>= 0 and var v) || float.IsNaN(_v[v + 1])) return null;
+            return (_v[v], _v[v + 1], _v[v + 2]);
+        }
+
+        /// <summary>Whether one of the leaf's own vertices (not its margin's) lies at the cell.</summary>
+        public bool Mine(int c, int r) => c >= 0 && r >= 0 && c < _n && r < _n && _mine[r * _n + c];
+
+        public bool Covers(int c, int r)
+        {
+            for (int b = r - _reach; b <= r + _reach; b++)
+                for (int a = c - _reach; a <= c + _reach; a++)
+                    if (a >= 0 && b >= 0 && a < _n && b < _n && _at[b * _n + a] >= 0) return true;
+            return false;
         }
     }
 
