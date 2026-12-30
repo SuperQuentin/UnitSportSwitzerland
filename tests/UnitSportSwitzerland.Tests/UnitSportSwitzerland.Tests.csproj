@@ -148,6 +148,7 @@
     <Compile Include="..\..\src\World\Ropeways\RopewayMotion.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftProfile.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftRun.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Ropeways\CabinShape.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftOperation.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftCues.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftPeopleCrowd.cs" Link="Game\%(Filename)%(Extension)" />
@@ -160,9 +161,13 @@
     <Compile Include="..\..\src\World\Ropeways\LiftBoarding.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftSeats.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftStationPlan.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Ropeways\LiftHall.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Ropeways\LiftHallParts.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftWalk.cs" Link="Game\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\World\Ropeways\ropeways.json.gz" LogicalName="ropeways.json.gz" WithCulture="false" />
     <Compile Include="..\..\src\World\Ropeways\KnownLifts.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Ropeways\LiftLanding.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Ropeways\LiftLanding.Known.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftLeaves.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Coasters\CoasterTrack.cs;..\..\src\World\Coasters\CoasterRun.cs;..\..\src\World\Coasters\BlueFire.cs;..\..\src\World\Coasters\CoasterSupports.cs;..\..\src\World\Coasters\CoasterStation.cs" Link="Game\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\World\Coasters\blue_fire.tsv" LogicalName="blue_fire.tsv" WithCulture="false" />

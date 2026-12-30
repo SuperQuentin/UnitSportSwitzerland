@@ -125,7 +125,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
     }
 
     /// <summary>The cabin floor is 3.22 m below its grip: 1.4 high puts it at the cable car hang of 4.5 m.</summary>
-    public static readonly Vector3 CableCarScale = new(2.2f, 1.4f, 2.2f);
+    public static readonly Vector3 CableCarScale = new(2.2f, 1.4f, 2.2f), SmallCableCarScale = new(1.05f, 1.4f, 1.53f);
 
     private Drawn Make(RopewayLine line)
     {
@@ -149,7 +149,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         var bar = drag ? Instance(DragLiftMeshes.Piece(line.Kind, LiftBoarding.Places(line))) : null;
         var scale = line.Kind switch
         {
-            RopewayKind.CableCar => CableCarScale,
+            RopewayKind.CableCar => line.Small ? SmallCableCarScale : CableCarScale,
             _ => Vector3.One,
         };
         return new Drawn
@@ -187,9 +187,16 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         if (d.Bar != null) { PoseDrag(d, d.Bar.Multimesh, origin, time); return; }
         var main = d.Main.Multimesh;
         int count = main.InstanceCount;
+        var cabins = line.Cabin && d.Near ? LiftCabins.Instance : null;
         for (int i = 0; i < count; i++)
         {
             var (e, n, alt, de, dn, up) = RopewayMotion.Place(line, i, time);
+            // near by it is a cabin one walks into, drawn by itself (#2341)
+            if (cabins != null && cabins.Has(line.Id, i))
+            {
+                main.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.Zero), origin.ToWorld(e, n, alt)));
+                continue;
+            }
             var at = origin.ToWorld(e, n, alt);
             var basis = new Basis(Vector3.Up, Mathf.Atan2(-de, dn)).Scaled(d.Scale);
             main.SetInstanceTransform(i, new Transform3D(basis, at));

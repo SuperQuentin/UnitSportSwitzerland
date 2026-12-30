@@ -191,6 +191,7 @@ public partial class Handshake : Node
     /// 135 (#3383): World/Ropeways RulesAre (hours, wind, who may run a lift) and Asked (a player at a lift's controls); Runs' last byte says why it is closed.
     /// 136 (#3383): World/Ropeways ClaimSeat, GiveBackSeat and SeatGiven (a place on a chair or a bar), and a player's replicated LiftSeat.
     /// 137 (#3383): the lifts' way-up cable lies beside the map's line, not on it: an older build would see riders 1 to 4 m beside their carrier.
+    /// 138 (#3383): closed stations have a hall to walk into and small cable cars are smaller: an older build would see people in walls and beside their cabin.
     /// 139 (#3383): World/Ropeways.Runs tells who joins every recent run of a lift, the oldest first, not only the last: who rides it follows from them.
     public const int Protocol = 139;
 

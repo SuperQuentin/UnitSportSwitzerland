@@ -129,7 +129,10 @@ public partial class RopewayService
         if (_desks.Count == 0) return;
         double sim = Sim;
         foreach (var (id, desk) in _desks)
-            if (desk.Tick(sim)) _unsent.Add(id);
+        {
+            var (aboard, shutIn) = desk.Run.Open ? default : InCabins(desk.Line);
+            if (desk.Tick(sim, aboard, shutIn)) _unsent.Add(id);
+        }
         Flush();
     }
 
@@ -154,8 +157,22 @@ public partial class RopewayService
     private bool Ridden(int id)
     {
         foreach (var node in GetTree().GetNodesInGroup(Player.FootPlayer.Group))
-            if (node is Player.FootPlayer p && p.LiftLine == id) return true;
+            if (node is Player.FootPlayer p && (p.LiftLine == id || CabinHost.Parse(p.DeckOn)?.Line == id)) return true;
         return false;
+    }
+
+    /// <summary>Whether somebody is in one of a lift's cabins (#2341), and whether one of those cabins has its doors shut.</summary>
+    private static (bool Aboard, bool ShutIn) InCabins(RopewayLine line)
+    {
+        bool aboard = false;
+        if (!line.Cabin) return default;
+        foreach (var p in Player.FootPlayer.InTree)
+        {
+            if (!IsInstanceValid(p) || CabinHost.Parse(p.DeckOn) is not { } on || on.Line != line.Id) continue;
+            aboard = true;
+            if (RopewayMotion.Doors(line, on.Carrier, TimeOf(line)) <= CabinShape.Passable) return (true, true);
+        }
+        return (aboard, false);
     }
 
     /// <summary>The gusts now at a lift's top station, m/s.</summary>

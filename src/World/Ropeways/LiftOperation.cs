@@ -137,7 +137,8 @@ public sealed record LiftCourse(LiftRun Run, LiftWhy Why, LiftCourse? Before = n
 /// <list type="bullet">
 /// <item>Closed by hand stays closed until somebody opens it, whatever the hour.</item>
 /// <item>Opened by hand while the hours or the wind close it, it is open until they would close it anew.</item>
-/// <item>Closing never strands anybody: boarding ends at once, and it stops when whoever is aboard has arrived.</item>
+/// <item>Closing never strands anybody: boarding ends at once, and it stops when whoever is aboard has arrived. A cabin is
+/// walked into without asking (#2341): with somebody in one it runs on, and one stopped with somebody shut in runs again.</item>
 /// <item>A stop lasts <see cref="StopFor"/> s, then the lift does whatever it should by then.</item>
 /// </list>
 /// </summary>
@@ -211,7 +212,9 @@ public sealed class LiftDesk(RopewayLine line)
     }
 
     /// <summary>What is due by itself: a closed lift has emptied, a stopped one starts again. True when <see cref="Run"/> changed.</summary>
-    public bool Tick(double sim)
+    /// <param name="aboard">Somebody is in one of its cabins.</param>
+    /// <param name="shutIn">And that cabin's doors are shut.</param>
+    public bool Tick(double sim, bool aboard = false, bool shutIn = false)
     {
         if (_resumeAt is { } resume && resume <= sim + Ahead)
         {
@@ -223,8 +226,19 @@ public sealed class LiftDesk(RopewayLine line)
         }
         if (_emptyAt is { } empty && empty <= sim + Ahead)
         {
+            if (aboard)
+            {
+                double lift = Run.TimeAt(empty);
+                _emptyAt = empty + (RopewayMotion.EmptyBy(Line, lift) - lift) / Run.To;
+                return false;
+            }
             _emptyAt = null;
             Run = Run.Then(Math.Max(empty, sim), 0, false);
+            return true;
+        }
+        if (shutIn && !Open && _resumeAt == null && _emptyAt == null && Run.To <= 0 && sim >= Run.At + LiftRun.Ramp)
+        {
+            Empty(sim + Ahead);
             return true;
         }
         return false;

@@ -767,6 +767,7 @@ src/Player/FootPlayer.Coaster quick --coastercheck --world fixture --chunks fixt
 src/World/Coasters       net    tools/coasternetcheck.sh
 src/Player/FootPlayer.Coaster net tools/coasternetcheck.sh
 src/World/Ropeways       net    tools/liftnetcheck.sh
+src/World/Ropeways       net    tools/cabinnetcheck.sh
 src/World/Ropeways       net    tools/liftnetcheck.sh drag
 # one player closes a lift from its control cabin: the rider arrives, the others and a late joiner see it stand (#3383)
 src/World/Ropeways       net    tools/liftruncheck.sh
