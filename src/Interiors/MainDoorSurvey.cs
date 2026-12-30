@@ -4,6 +4,7 @@ using UnitSport.Core;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Leaves;
+using UnitSport.Terrain.Village;
 
 namespace UnitSport.Interiors;
 
@@ -21,7 +22,13 @@ internal static class MainDoorSurvey
         public int Doors, None, Stoop, Steps, Road, Wall, Water, Fronts, Units, Windows, Cut;
         public readonly List<float> Off = [];
         public readonly HashSet<string> Bad = [];
+        // the ways out of the main doors, and every fence, wall and hedge of the leaves, by tile-local LV95
+        public readonly List<(TileId Leaf, Vector2 A, Vector2 B, string Who, bool Main)> Ways = [];
+        public readonly List<(TileId Leaf, Vector2 A, Vector2 B, DressKind Kind)> Fences = [];
     }
+
+    /// <summary>A main door's way is looked at this far out, or to the street, and is barred by a fence's middle within half a person of it, m; <see cref="WayNear"/> is told apart.</summary>
+    private const float WayOut = 20f, WayNear = 6f, WayHalf = 0.35f;
 
     public static int Run(TileId[] ids, string dir, string outPath)
     {
@@ -75,6 +82,25 @@ internal static class MainDoorSurvey
                 return mesh;
             }
             var (mesh0, mesh1) = (Mesh(before, false), Mesh(after, true));
+            var street = stand.Roads is { } net ? new RoadSurfaces(net, islands: false) : null;
+            Vector2 Plan(Vector2 p) { var (pe, pn, _) = GlobalPos.OfTile(tile.Id, p.X, 0, p.Y).Lv95; return new((float)(pe - ids[0].MinE), (float)(pn - ids[0].MinN)); }
+            Fences(was, before);
+            Fences(now, after);
+            void Fences(Count to, Footprint?[] prints)
+            {
+                var doors = DoorWarden.Openable(tile, prints.SelectMany(p => p?.Doors ?? []).ToArray());
+                VillagePlan.OwnGateOnly = to == was;
+                var items = VillageBuilder.Plan(stand.Id, tile, stand.Roads, stand.Grid, doors, out _);
+                VillagePlan.OwnGateOnly = false;
+                foreach (var it in items)
+                {
+                    if (it.Kind is not (DressKind.Hedge or DressKind.PicketFence or DressKind.RailFence or DressKind.StoneWall or DressKind.WallFence or DressKind.RetainingWall)) continue;
+                    var half = new Vector2(MathF.Cos(it.Yaw), -MathF.Sin(it.Yaw)) * (it.Length / 2);
+                    if (to == now && egids.Count > 0 && prints.Any(p => p != null && egids.Contains(tile.Buildings[p.Door.Index].Egid) && Flat(p).DistanceTo(it.At) < 15f))
+                        GD.Print(FormattableString.Invariant($"[maindoors] near the asked: {it.Kind} at {Plan(it.At)}, {it.Length:F1} m"));
+                    to.Fences.Add((tile.Id, Plan(it.At - half), Plan(it.At + half), it.Kind));
+                }
+            }
             for (int i = 0; i < all.Length; i++)
             {
                 var b = tile.Buildings[i];
@@ -139,7 +165,7 @@ internal static class MainDoorSurvey
                     covered[gone] = covered.GetValueOrDefault(gone) + 1;
                     if (gone == 0) return;
                     int row = BuildingMeshBuilder.WindowGrids(b, tile.Houses is { } h && i < h.Length ? h[i] : null, BuildingPlace.Of(tile, i).Seed).Sum(g => Mathf.RoundToInt(g.Length * g.Scale / BuildingMeshBuilder.WindowSpacing));
-                    bool none = gone >= row;
+                    bool none = row > 0 && gone >= row;   // a barn's or a hall's openings are no storey grid: not known (row 0)
                     if (none) blind++;
                     if (gone <= 2 && !none) return;
                     many.Add(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}_{i} EGID {b.Egid} {b.Kind} at {e:F0},{n:F0}: {gone} windows covered of {row} columns{(none ? ", none left" : "")}, doors {fresh.Doors.Count(d => d.Width > 0 && d.Span <= 0 && d.Level == 0)}"));
@@ -193,6 +219,16 @@ internal static class MainDoorSurvey
                     to.Doors++;
                     if (d.Steps > 0) to.Steps++;
                     var outward = new Vector2(d.Outward.X, d.Outward.Z).Normalized();
+                    foreach (var o in DoorWarden.Openable(tile, fp.Doors.ToArray()))
+                    {
+                        if (o.Vehicle || o.Width <= 0 || o.Level != 0) continue;
+                        var from = new Vector2(o.Position.X, o.Position.Z);
+                        var way = new Vector2(o.Outward.X, o.Outward.Z).Normalized();
+                        float reach = 0.3f;
+                        while (reach < WayOut && street?.OnRoad(from.X + way.X * reach, from.Y + way.Y * reach) != true) reach += 0.25f;
+                        to.Ways.Add((tile.Id, Plan(from + way * 0.3f), Plan(from + way * reach),
+                            FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}_{i} EGID {b.Egid} {b.Kind} at {e:F0},{n:F0} {(o.Slot == d.Slot ? "main" : "other")} door"), o.Slot == d.Slot));
+                    }
                     var foot = Flat(fp) + outward * BuildingFootprint.DoorFoot;
                     void Bad(ref int count, string what)
                     {
@@ -222,6 +258,12 @@ internal static class MainDoorSurvey
             GD.Print(FormattableString.Invariant($"[maindoors] by {name}: to the entrance median {o[o.Length / 2]:F2} m, 90 % within {o[(int)(o.Length * 0.9)]:F1} m, within 1 m {o.Count(x => x < 1)}, within 4 m {o.Count(x => x < 4)} of {o.Length}; doors {c.Doors}, none {c.None}, with steps {c.Steps}, over a 3-step stoop {c.Stoop}, in a carriageway {c.Road}, against a building {c.Wall}, in water {c.Water}; standing over a window {c.Windows}, a window cut by the frame {c.Cut}; shop units {c.Units}, fronts {c.Fronts}; {ms[c == was ? 0 : 1]:F0} ms"));
         }
         GD.Print($"[maindoors] moved over 1 m {moved1}, over 5 m {moved5}, to a wall facing another way {otherWall}");
+        foreach (var (name, c) in new[] { ("the street", was), ("the register", now) })
+        {
+            var barred = Barred(c);
+            GD.Print($"[maindoors] by {name}: a fence, wall or hedge across the way at {barred.Count(x => x.Contains("main door"))} of {c.Ways.Count(w => w.Main)} main doors (within {WayNear} m {barred.Count(x => x.Contains("main door") && x.Contains("near"))}) and {barred.Count(x => x.Contains("other door"))} of {c.Ways.Count(w => !w.Main)} others (within {WayNear} m {barred.Count(x => x.Contains("other door") && x.Contains("near"))}); {barred.Count(x => x.Contains("another leaf"))} by another leaf's alone; {c.Fences.Count} pieces");
+            foreach (string line in barred.OrderByDescending(x => x.Contains("main door")).Take(c == now ? 60 : 0)) GD.Print($"[maindoors]   barred: {line}");
+        }
         deep.Sort();
         if (deep.Count > 0) GD.Print(FormattableString.Invariant($"[maindoors] the {deep.Count} entrances: outside their solid {deep.Count(x => x < 0)}, inside to 1 m of a wall {deep.Count(x => x is >= 0 and < 1)}, 1-2.5 m {deep.Count(x => x is >= 1 and < 2.5f)}, 2.5-4 m {deep.Count(x => x is >= 2.5f and < 4)}, deeper {deep.Count(x => x >= 4)}"));
         foreach (var (r, k) in why.OrderByDescending(p => p.Value)) GD.Print($"[maindoors]   still over 4 m off, {k}: {r}");
@@ -242,6 +284,26 @@ internal static class MainDoorSurvey
         bool ok = !shut.Any(x => x.Contains("without a doorway")) && !now.Bad.Except(was.Bad).Any() && now.None <= was.None && now.Cut == 0 && now.Fronts >= was.Fronts * 0.99f;
         GD.Print($"RESULT maindoors {(ok ? "PASS" : "FAIL")}");
         return ok ? 0 : 1;
+    }
+
+    /// <summary>The main doors whose way out a fence, wall or hedge crosses, its own leaf's first.</summary>
+    private static List<string> Barred(Count c)
+    {
+        const float cell = 16f;
+        static (int, int) Cell(Vector2 p) => ((int)MathF.Floor(p.X / cell), (int)MathF.Floor(p.Y / cell));
+        var fences = c.Fences.ToLookup(f => Cell((f.A + f.B) / 2));
+        var barred = new List<string>();
+        foreach (var w in c.Ways)
+        {
+            var (x, y) = Cell((w.A + w.B) / 2);
+            var across = Enumerable.Range(0, 25).SelectMany(k => fences[(x + k % 5 - 2, y + k / 5 - 2)]).Select(f =>
+            {
+                var near = Geometry2D.GetClosestPointsBetweenSegments(w.A, w.B, f.A, f.B);
+                return (f.Kind, Own: f.Leaf == w.Leaf, Off: near[0].DistanceTo(near[1]), Out: near[0].DistanceTo(w.A));
+            }).Where(f => f.Off < WayHalf).OrderBy(f => f.Own ? 0 : 1).ThenBy(f => f.Out).ToArray();
+            if (across.Length > 0) barred.Add(FormattableString.Invariant($"{w.Who}: {across[0].Kind} {across[0].Out:F1} m out{(across[0].Out < WayNear ? ", near" : "")}{(across[0].Own ? "" : ", of another leaf")}"));
+        }
+        return barred;
     }
 
     private static Vector2 Flat(Footprint fp) => new(fp.Door.Position.X, fp.Door.Position.Z);

@@ -158,8 +158,10 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     internal static (int Touched, int Cut, int Columns) WindowsAt(BuildingTile tile, MeshData mesh, DoorSpot d)
     {
-        var touched = new HashSet<(int, int, int)>();
-        var cut = new HashSet<(int, int, int)>();
+        // a window by its middle's place along the wall and its storey: the wall's two triangles tell of the same one
+        var touched = new HashSet<(int Wall, int Row)>();
+        var cut = new HashSet<(int, int)>();
+        var middles = new List<float>();
         var patches = new List<int>();
         for (int v = mesh.Vertices.Length - 3; v >= 0; v -= 3)
             if (mesh.Uv2s[v].Y is BlindGroundFlag or BlankWallFlag && mesh.Uvs[v].Y > -0.5f && mesh.Vertices[v].DistanceSquaredTo(d.Position) < 100f) patches.Add(v);
@@ -168,28 +170,32 @@ public static partial class BuildingMeshBuilder
             var g = GridAt(mesh, first, d, out float scale, out _);
             var tangent = new Vector3(mesh.Frames[first * 4], 0, mesh.Frames[first * 4 + 1]);
             float storey = mesh.Frames[first * 4 + 2];
-            int origin = Mathf.RoundToInt((mesh.Uvs[first].X - mesh.Vertices[first].Dot(tangent) * scale) * 10);
             for (int col = Mathf.FloorToInt(g.U0 / WindowSpacing); col <= Mathf.FloorToInt(g.U1 / WindowSpacing); col++)
                 for (int row = Math.Max(0, Mathf.FloorToInt(g.V0)); row <= Mathf.FloorToInt(g.V1); row++)
                 {
                     float u0 = (col + EstateEntrance.GlassLo) * WindowSpacing, u1 = (col + EstateEntrance.GlassHi) * WindowSpacing, v0 = row + 0.32f, v1 = row + 0.76f;
                     if (u1 <= g.U0 || u0 >= g.U1 || v1 <= g.V0 || v0 >= g.V1) continue;
+                    var across = new Vector2(d.Outward.Z, -d.Outward.X);
+                    var centre = mesh.Vertices[first] - d.Position + tangent * (((u0 + u1) / 2 - mesh.Uvs[first].X) / scale);
+                    float place = new Vector2(centre.X, centre.Z).Dot(across);
+                    int column = middles.FindIndex(m => Mathf.Abs(m - place) < 0.5f);
+                    if (column < 0) { column = middles.Count; middles.Add(place); }
                     for (int i = 0; i <= 4; i++)
                         for (int j = 0; j <= 4; j++)
                         {
                             float pu = Mathf.Lerp(u0 + 0.02f, u1 - 0.02f, i / 4f), pv = Mathf.Lerp(v0 + 0.01f, v1 - 0.01f, j / 4f);
                             var p = mesh.Vertices[first] + tangent * ((pu - mesh.Uvs[first].X) / scale) + Vector3.Up * ((pv - mesh.Uvs[first].Y) * storey);
                             if (!Inside(p, a, c, e, 0.02f)) continue;
-                            touched.Add((origin, col, row));
+                            touched.Add((column, row));
                             if (pu > g.U0 && pu < g.U1 && pv < g.V1) continue;   // behind the door
                             bool hidden = false;
                             foreach (int q in patches)
                                 if (hidden = Inside(p, mesh.Vertices[q], mesh.Vertices[q + 1], mesh.Vertices[q + 2], 0.05f)) break;
-                            if (!hidden) cut.Add((origin, col, row));
+                            if (!hidden) cut.Add((column, row));
                         }
                 }
         }
-        return (touched.Count, cut.Count, touched.Select(w => (w.Item1, w.Item2)).Distinct().Count());
+        return (touched.Count, cut.Count, touched.Select(w => w.Wall).Distinct().Count());
 
         // on the triangle, within `off` of its plane and a hair past its edges
         static bool Inside(Vector3 p, Vector3 a, Vector3 b, Vector3 c, float off)
