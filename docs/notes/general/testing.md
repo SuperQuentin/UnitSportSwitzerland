@@ -276,8 +276,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 - **Jobs that start together do not count the same free RAM (#3282, Dec 28 2026: 186 runs killed at the floor by 10:45)**: long runs, small jobs
   and builds start only when the free RAM also covers what those let in during the last 5 min (`GUARD_GROW_S`) said they need and do not
   use yet; "N of it for jobs that just started" in the log is that. It fades: gone in 150 s
-  (`GUARD_GROW_FADE_S`), but a quarter of what the job said until the 5 min are over (#3506: whole, 4.1 GB stood reserved and unused). A long run promises its `GUARD_NEED_MB` (4000): **say the real peak when
-  it is more**, the next job then leaves room for it. A build through a script of its own never gives way (only `dotnet build`, also behind
+  (`GUARD_GROW_FADE_S`), but a quarter of what the job said until the 5 min are over (#3506: whole, 4.1 GB stood reserved and unused). A long run promises its `GUARD_NEED_MB` (5500 since #3511: 11 of 17 took 4.3-5.9 GB and said 4000): **say the real peak when
+  it is more, or much less**, the next job then leaves room for it. A build through a script of its own never gives way (only `dotnet build`, also behind
   `timeout N`): prefer `tools/build.sh`. After a game build with under 6 GB free the compiler server is ended at once. `tools/lib/guard_ram_test.sh`.
 - **The game compiles without the source generators nothing uses (#2877)**: `DropUnusedGenerators` in the csproj (WinRT, Windows Forms, COM,
   JavaScript, logging, LibraryImport): 320 -> 300 s of CPU, the assembly byte-identical. Using one of them means taking its line out.
@@ -352,7 +352,7 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `/proc/<pid>/winpid` read first, leaves first, `taskkill /T` each: a Godot behind `env ... | tee` ran 1h40 past
   its timeout), and `guard_unlock` and a slot lost past its max kill the Godots the holder still runs. **RAM before
   the launch**: holding a slot, the first `guard_run` of the hold waits up to `GUARD_NEED_WAIT` (600) s for
-  `GUARD_NEED_MB` (4000) free, the slot kept, and returns 75 unstarted if it never comes (runs waited 85 min for
+  `GUARD_NEED_MB` (5500) free, the slot kept, and returns 75 unstarted if it never comes (runs waited 85 min for
   the slot, then died at startup on the RAM floor). `tools/test.sh` sets `GUARD_NEED_MB=0` (it admits by RAM
   itself). `tools/lib/guard_killtree_test.sh` (~50 s, a fake Godot, a private lock).
 - **A dip under the RAM floor stops nothing (#3458, Dec 29 2026)**: a run goes after 20 s under it (`GUARD_FLOOR_GRACE`; a game build 10), or at once 500 MB
