@@ -16,7 +16,7 @@
   `Rideable` whose `Step` banks through `SteerByLean`), or its own legs; null for a flyer. The lean
   pilot measures its mount instead of reading constants: a fresh `Rideable.Create(kind)` stepped on
   the flat for 2 s at full steer gives the max bank, 0.5 s of full brake against coasting gives the
-  deceleration. Corners at `√(0.65·g·R·tan φmax)` (0.8 ran two R1s wide off a R 50 m bend: braking
+  deceleration. Corners at `√(g·R·tan φmax)` (1.23 times that under the root ran two R1s wide off a R 50 m bend: braking
   into it takes grip off the lean), rides round a stopped rider or car and queues behind a moving one (players and,
   since #1729, the traffic boxed along its line, `Sensed`, as the car pilot reads it), pulls over right past the line, and
   is put back on the line after 3 s stopped off the road; brakes at 85% of the measured decel, steers by the
@@ -29,8 +29,13 @@
   100 km/h to 1 at 170 km/h: a soft pedal only lags a profile that already is the car's power limit,
   and a firm one lower down power-overs an FD out of a bend. The steering
   look-ahead is 0.7 s up to 70 m (30 m at 250 km/h is a third of a second, and the hands saw), and
-  aims wide of the line by the chord's sagitta `L²κ/8` (`AutoPilot.Aim`): pure pursuit cuts every
+  aims wide of the line by half the chord's sagitta, `L²κ/16` (`AutoPilot.Aim`): pure pursuit cuts every
   bend by ~0.4 m at corner speed, which put wheels over the inside edge at apexes beside a drop.
+- **Curvature is the true one since #3401** (`LineCurvature.At`, `LineCurvatureTests`): it read half of it, so every bend was
+  driven √2 times faster than the shares said (0.6 and 0.64 of the tyre limit were 1.2 and 1.28), and the narrow and verge
+  courses ended in the trees. Cars now take the whole limit less `SpeedProfile`'s margin, lean mounts their whole lean, and
+  a car in 3.5-14° of slip gives a little opposite lock (0.6 of the excess): it used to run 5 m wide of its line uncaught.
+  Radii in this pilot (`DriftRadius` 35 m, `StraightRadius` 75 m) are true metres.
 - **Traffic**: see `racecraft` (#52) — velocities, oncoming anywhere on the road, hard blocked edges,
   passes, dives, no chop, slipstream, and the numbers. Besides the race's cars, `Sensed()` sweeps
   road-wide boxes along the route ahead and treats any non-static body as another vehicle — the local

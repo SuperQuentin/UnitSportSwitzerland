@@ -167,13 +167,8 @@ public sealed class RaceLine
         while (WhyRight.Count < Points.Count) WhyRight.Add(Block.NoData);
     }
 
-    private float Bend(int i, float half)
-    {
-        var a = PointAt(Arc[i] - half); var b = Points[i]; var c = PointAt(Arc[i] + half);
-        var u = Flat(b - a); var v = Flat(c - b);
-        if (u.LengthSquared() < half * half * 0.25f || v.LengthSquared() < half * half * 0.25f) return 0f;
-        return Mathf.Atan2(u.Z * v.X - u.X * v.Z, u.X * v.X + u.Z * v.Z) / (2f * half);
-    }
+    /// <summary>Signed curvature at point <paramref name="i"/>, 1/m, from the line <paramref name="half"/> m before and after it.</summary>
+    private float Bend(int i, float half) => LineCurvature.At(PointAt(Arc[i] - half), Points[i], PointAt(Arc[i] + half), half);
 
     public Vector3 PointAt(float s)
     {

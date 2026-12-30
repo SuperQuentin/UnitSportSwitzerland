@@ -133,7 +133,7 @@ check with no flags, i.e. on the generated world with every system):
 | `@netsmoke` client / server | 48.4 s, 1 418 / 318 MB | 40.6 s, 749 / 210 MB |
 
 `--drivecheck` with the AE86 (car 0) fails on both: "no drift car held a planned drift". The map
-row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks at 339 m.
+row uses `--car 4` (BNR32, grip). `narrow` and `verge` pass with it since #3401 (bends read at half their curvature before).
 
 ## Tier 0: unit tests
 
