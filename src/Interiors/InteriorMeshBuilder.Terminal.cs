@@ -246,7 +246,7 @@ public static partial class InteriorMeshBuilder
     }
 
     /// <summary>A stretch of glass in an outside wall, with its posts and rails, solid; a shut door's has a leaf's frame and push bars.</summary>
-    private static void Pane(Scratch s, Scratch glass, Func<float, float, float, Vector3> map, float u0, float u1, float lo, float hi, float d, bool door)
+    private static void Pane(Scratch s, Scratch glass, Func<float, float, float, Vector3> map, float u0, float u1, float lo, float hi, float d, bool door, float stand = 0.05f)
     {
         glass.Quad(map(u0, lo, d), map(u1, lo, d), map(u1, hi, d), map(u0, hi, d), PaneTint, false);
         void Solid(Vector3 a, Vector3 b, Vector3 c, Vector3 e) { s.Col.Add(a); s.Col.Add(b); s.Col.Add(c); s.Col.Add(a); s.Col.Add(c); s.Col.Add(e); }
@@ -254,7 +254,7 @@ public static partial class InteriorMeshBuilder
         // posts every 3 m and a rail over head height, drawn 6 cm wide and 10 deep into the hall
         void Bar(float a, float b, float ya, float yb)
         {
-            const float back = -0.05f;
+            float back = -stand;
             // a side that lies on the opening's own is drawn as far as it stands out of the wall
             float da = a <= u0 ? 0 : d, db = b >= u1 ? 0 : d, dl = ya <= lo ? 0 : d, dh = yb >= hi ? 0 : d;
             s.Quad(map(a, ya, back), map(b, ya, back), map(b, yb, back), map(a, yb, back), TermFrame, false);
@@ -280,7 +280,8 @@ public static partial class InteriorMeshBuilder
         glass.Quad(a, b, b + up, a + up, PaneTint, false);
         s.Col.AddRange([a, b, b + up, a, b + up, a + up]);
         Rod(s, a + up, b + up, 0.035f, TermMetal);
-        Rod(s, a + Vector3.Up * 0.04f, b + Vector3.Up * 0.04f, 0.045f, TermFrame);
+        // (its underside a centimetre over the floor it stands on)
+        Rod(s, a + Vector3.Up * 0.056f, b + Vector3.Up * 0.056f, 0.045f, TermFrame);
     }
 
     /// <summary>A square bar between two points, only drawn.</summary>
@@ -519,7 +520,9 @@ public static partial class InteriorMeshBuilder
         for (int i = 0; i < 4; i++)
         {
             var (a, b) = (c[i], c[(i + 1) % 4]);
-            s.Quad(P(a.X, a.Y, -slab), P(b.X, b.Y, -slab), P(b.X, b.Y, 0), P(a.X, a.Y, 0), TermWall, true);
+            // (a lift's own shaft fills the hole: the slab's edge stays a centimetre behind its posts)
+            var away = l.Kind == TermLink.Lift ? new Vector2(b.Y - a.Y, a.X - b.X).Normalized() * 0.012f : Vector2.Zero;
+            s.Quad(P(a.X + away.X, a.Y + away.Y, -slab), P(b.X + away.X, b.Y + away.Y, -slab), P(b.X + away.X, b.Y + away.Y, 0), P(a.X + away.X, a.Y + away.Y, 0), TermWall, true);
             if (l.Kind == TermLink.Lift) continue;
             // (turned stairs are stepped off where they are stepped on, over their upper flight)
             if (l.Turned != 0 && i == 1) { if (l.Turned < 0) b = new Vector2(0, b.Y); else a = new Vector2(0, a.Y); }

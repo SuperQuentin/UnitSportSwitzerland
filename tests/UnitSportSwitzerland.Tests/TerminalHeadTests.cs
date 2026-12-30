@@ -113,7 +113,8 @@ public class TerminalHeadTests(Xunit.Abstractions.ITestOutputHelper output)
                     var head = walk.From(well.Level, stairs.Upper, shut: plan.Role == TerminalRole.Satellite ? o => o.Level == well.Level && o.IsHall : o => o.Access == Access.Landside);
                     Assert.DoesNotContain(landings, o => head.Reaches(o.Id));
                     var door = plan.Doors[g.Door];
-                    Assert.True(walk.From(door.Level, In(door)).Reaches(corridor), $"{name} gate {g.Ref}: no way out from its door");
+                    var off = walk.From(door.Level, In(door));
+                    Assert.True(off.Reaches(corridor), $"{name} gate {g.Ref}: no way out from its door");
                     // out: from the landing's every free spot and the stairwell's down to the corridor
                     foreach (var room in new[] { landing, well })
                     {
@@ -123,7 +124,8 @@ public class TerminalHeadTests(Xunit.Abstractions.ITestOutputHelper output)
                             for (float y = r.Z0 + 0.6f; y < r.Z1 - 0.5f; y += 1)
                             {
                                 var at = room.Frame.Out(new Vector2(x, y));
-                                if (!walk.Open(room.Level, at)) continue;
+                                // (the shaft's back, behind the lift, is no place anybody gets to)
+                                if (!walk.Open(room.Level, at) || !float.IsFinite(off.To(room.Level, at))) continue;
                                 spots++;
                                 Assert.True(walk.From(room.Level, at).Reaches(corridor), $"{name} gate {g.Ref}: shut in at {at} of the {room.Kind}");
                                 if (spots > 6) break;

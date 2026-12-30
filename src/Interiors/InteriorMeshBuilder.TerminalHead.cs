@@ -63,7 +63,7 @@ public static partial class InteriorMeshBuilder
                     {
                         var (a, b, lo, hi) = (at + 0.2f, c.Item1 - 0.2f, 0.25f, z.Clear - 0.35f);
                         cuts.Add((a, b, lo, hi, true));
-                        if (lounge || z.Kind == ZoneKind.Landing) Pane(s, glass, Map, a, b, y0 + lo, y0 + hi, t, false);
+                        if (lounge || z.Kind == ZoneKind.Landing) Pane(s, glass, Map, a, b, y0 + lo, y0 + hi, t, false, stand: 0);   // (its posts flush: the door's leaves slide by before them)
                     }
                     at = c.Item2;
                 }
@@ -128,7 +128,7 @@ public static partial class InteriorMeshBuilder
         glass.Quad(P(0, half + 0.1f, top), P(0, rise + 0.1f, flat), P(0, rise + rail, flat), P(0, half + rail, top), PaneTint, false);
         glass.Quad(P(0, rise + 0.1f, flat), P(0, rise + 0.1f, 0), P(0, rise + rail, 0), P(0, rise + rail, flat), PaneTint, false);
         Rod(s, P(0, half + rail, top), P(0, rise + rail, flat), 0.045f, TermMetal);
-        Rod(s, P(0, rise + rail, flat), P(0, rise + rail, 0), 0.045f, TermMetal);
+        Rod(s, P(0, rise + rail, flat), P(0, rise + rail, 0.02f), 0.045f, TermMetal);
         // the walls round it: their faces to the stairs go up to the floor above, the others to its slab (their top a little under the guard's foot, which stands on it)
         float lid = rise - 0.02f;
         foreach (int side in new[] { -1, 1 })

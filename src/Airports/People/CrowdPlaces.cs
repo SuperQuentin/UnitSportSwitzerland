@@ -315,6 +315,10 @@ public sealed class CrowdPlaces
         Belts = [.. All(AnchorKind.Belt).Select((a, i) => (A: a, Number: int.TryParse(a.Ref, out int n) ? n : i + 1)).OrderBy(b => b.Number).Select((b, i) => Belt(b.A, plan.Second == null ? b.Number : i + 1))];
         // (once all belts have their own places: two stand close)
         for (int i = 0; i < Belts.Length; i++) Belts[i] = Belts[i] with { Behind = Behind(Belts[i]) };
+        // who lands where the way leads to the other part's belts does not leave by this one: they would come round by its customs and in again
+        if (plan.Second != null)
+            foreach (var g in Gates)
+                if (g.Leaves && !g.ArrivesAbroad && Belts.FirstOrDefault(b => b.Spots.Length > 0) is { } belt && Way(belt.FlowId, g.Door, belt.Spots[0]) is { } way && ByCustoms(way)) g.Leaves = false;
         // from a gate or a cabin by the way they leave: a cabin, the border, else the doors
         List<int> leaving = Away ? [Cabins[0].FlowId] : [.. Exits.Select(e => e.Flow).Prepend(ToBorderIn).Where(f => f >= 0)];
         List<CrowdSpot> come = [.. Gates.Select(g => g.Door), .. Away ? [] : Cabins.Select(c => c.Front)];
@@ -836,6 +840,19 @@ public sealed class CrowdPlaces
     }
 
     // ---- ways -----------------------------------------------------------------------------------------------------------
+
+    /// <summary>Whether a way leads through a customs, or a hall behind one.</summary>
+    private bool ByCustoms(List<TerminalWalk.WayPoint> way)
+    {
+        for (int i = 1; i < way.Count; i++)
+        {
+            if (way[i - 1].Ride != null || way[i - 1].Y != way[i].Y) continue;
+            int level = Plan.Levels.FindIndex(l => l.Y == way[i].Y), n = (int)(way[i].At.DistanceTo(way[i - 1].At) / 0.4f) + 1;
+            for (int k = 0; k <= n && level >= 0; k++)
+                if (Walk.ZoneIn(level, way[i - 1].At.Lerp(way[i].At, (float)k / n)) is >= 0 and var z && Plan.Zones[z].Kind is ZoneKind.Customs or ZoneKind.ArrivalsHall) return true;
+        }
+        return false;
+    }
 
     /// <summary>By a gate's flow: the flow to its line, where one does not come to it on the way to the door.</summary>
     private readonly Dictionary<int, int> _toLine = [];
