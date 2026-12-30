@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using Godot;
 using UnitSport.Player;
 using UnitSport.Terrain.Format;
@@ -50,31 +52,114 @@ public static class TrafficCars
     public static readonly Color[] Colours =
     {
         new(0.82f, 0.83f, 0.85f), new(0.55f, 0.57f, 0.6f), new(0.15f, 0.16f, 0.18f), new(0.92f, 0.92f, 0.9f),
-        new(0.3f, 0.32f, 0.36f), new(0.62f, 0.1f, 0.1f), new(0.12f, 0.22f, 0.45f), new(0.7f, 0.66f, 0.55f),
+        new(0.17f, 0.33f, 0.31f), new(0.62f, 0.1f, 0.1f), new(0.12f, 0.22f, 0.45f), new(0.7f, 0.66f, 0.55f),
         new(0.86f, 0.68f, 0.1f), new(0.16f, 0.3f, 0.2f),
     };
 
-    private static readonly byte[] EverydayPaints = { 0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 6, 7 };
-    private static readonly byte[] BrightPaints = { 0, 2, 3, 5, 5, 6, 8 };
-    private static readonly byte[] WorkPaints = { 1, 2, 3, 3, 4, 5, 9 };
+    // (#3546) each model's paints by weight, the Swiss mix: about half silver, grey, black or white (Colours 0-3), the rest colours.
+    // The list of 12 was three quarters grey, black or white (index 4 a dark grey too), and a queue all white or silver. Index 4 is a
+    // dark green now; still eight paints a model, so no more meshes (a paint is baked into a look's vertices)
+    private static readonly (byte Paint, float Weight)[] EverydayMix =
+        { (0, 14f), (1, 12f), (2, 13f), (3, 11f), (4, 12f), (5, 14f), (6, 16f), (7, 8f) };
+    private static readonly (byte Paint, float Weight)[] BrightMix = { (0, 1f), (2, 1f), (3, 1f), (5, 2f), (6, 1f), (8, 1f) };
+    private static readonly (byte Paint, float Weight)[] WorkMix = { (1, 2f), (2, 1f), (3, 2f), (5, 1f), (9, 1f) };
+    private static readonly byte[] EverydayPaints = EverydayMix.Select(p => p.Paint).ToArray();
+    private static readonly byte[] BrightPaints = BrightMix.Select(p => p.Paint).ToArray();
+    private static readonly byte[] WorkPaints = WorkMix.Select(p => p.Paint).ToArray();
 
-    /// <summary>The paints a model comes in, the commoner ones more than once.</summary>
+    /// <summary>(#3546) The paints of the Swiss mix's grey, silver, black and white.</summary>
+    public static bool Neutral(int paint) => paint <= 3;
+
+    /// <summary>A model's paints with their weights.</summary>
+    public static (byte Paint, float Weight)[] MixOf(TrafficModel m) => m.Paints switch
+    {
+        TrafficPaints.Bright => BrightMix, TrafficPaints.Work => WorkMix, _ => EverydayMix,
+    };
+
+    /// <summary>The paints a model comes in, each once (<see cref="MixOf"/> for how often).</summary>
     public static byte[] PaintsOf(TrafficModel m) => m.Paints switch
     {
         TrafficPaints.Bright => BrightPaints, TrafficPaints.Work => WorkPaints, _ => EverydayPaints,
     };
 
-    public static ushort Look(int model, int paint) => (ushort)(model | paint << 8);
+    /// <summary>
+    /// A look: the model in the low byte, the paint in the next four bits, and (#3546) which of the model's <see cref="Drivers"/>
+    /// is at the wheel in the top two, so every peer draws the driver the server chose.
+    /// </summary>
+    public static ushort Look(int model, int paint, int driver = 0) => (ushort)(model | (paint & 0xF) << 8 | (driver & 3) << 12);
 
     /// <summary>A look's model (an unknown one, from a newer server: the first).</summary>
     public static int ModelOf(ushort look) => (look & 0xFF) < Models.Length ? look & 0xFF : 0;
-    public static int PaintOf(ushort look) => (look >> 8) < Colours.Length ? look >> 8 : 0;
+    public static int PaintOf(ushort look) => (look >> 8 & 0xF) < Colours.Length ? look >> 8 & 0xF : 0;
+
+    /// <summary>(#3546) Which of its model's drivers a look has.</summary>
+    public static int DriverOf(ushort look) => look >> 12 & 3;
+
+    /// <summary>The model and paint without the driver: what the car's meshes are made for.</summary>
+    public static ushort Body(ushort look) => Look(ModelOf(look), PaintOf(look));
+
+    /// <summary>
+    /// (#3546) The drivers a model has: each a person of its own among <see cref="StreetPeople.Adults"/> (they were 4 of 8 people a
+    /// model, so two cars in a row had one driver in four), a pair of meshes each, as many as before.
+    /// </summary>
+    public const int Drivers = 4;
+
+    /// <summary>The street person at the wheel of <paramref name="model"/> with driver <paramref name="driver"/>.</summary>
+    public static int PersonOf(int model, int driver) => (model * Drivers + (driver & 3)) * 7 % People;
+
+    /// <summary>The street adults there are (<see cref="StreetPeople.Adults"/> is this), here so the plain tests have it.</summary>
+    public const int People = 40;
 
     /// <summary>
     /// The look of a car met on a <paramref name="road"/> under <paramref name="rules"/>: <paramref name="roll"/> (0..1) picks the
     /// model by its share there, <paramref name="paint"/> (any number) one of its paints.
     /// </summary>
-    public static ushort Pick(RulesProfileId rules, RoadClass road, double roll, int paint)
+    public static ushort Pick(RulesProfileId rules, RoadClass road, double roll, int paint) => Pick(rules, road, roll, paint, default);
+
+    /// <summary>
+    /// As above, never one of <paramref name="avoid"/> (#3546: the looks of the cars it will stand with in a queue): the next paint
+    /// of its model's mix instead, and if every paint is taken the next model.
+    /// </summary>
+    public static ushort Pick(RulesProfileId rules, RoadClass road, double roll, int paint, ReadOnlySpan<ushort> avoid)
+    {
+        ushort first = PickOne(rules, road, roll, paint);
+        int start = (int)((uint)paint >> 16 & 3);
+        if (avoid.IsEmpty) return Look(ModelOf(first), PaintOf(first), start);
+        if (Free(first, start, avoid) is { } look) return look;
+        // the next paint of its model's mix, then the next model's, till a body and a driver no neighbour has
+        for (int m = 0; m < Models.Length; m++)
+        {
+            int model = (ModelOf(first) + m) % Models.Length;
+            var mix = MixOf(Models[model]);
+            int from = Math.Max(0, Array.FindIndex(mix, p => p.Paint == PaintOf(first)));
+            for (int k = 1; k <= mix.Length; k++)
+                if (Free(Look(model, mix[(from + k) % mix.Length].Paint), start, avoid) is { } other) return other;
+        }
+        return Look(ModelOf(first), PaintOf(first), start);
+    }
+
+    /// <summary>This body with the first driver from <paramref name="start"/> whose person no neighbour has; null when the body is taken or no driver is free.</summary>
+    private static ushort? Free(ushort body, int start, ReadOnlySpan<ushort> avoid)
+    {
+        if (Taken(body, avoid)) return null;
+        for (int k = 0; k < Drivers; k++)
+        {
+            int driver = (start + k) & 3, person = PersonOf(ModelOf(body), driver);
+            bool seen = false;
+            foreach (var a in avoid) seen |= PersonOf(ModelOf(a), DriverOf(a)) == person;
+            if (!seen) return Look(ModelOf(body), PaintOf(body), driver);
+        }
+        return null;
+    }
+
+    /// <summary>Whether one of <paramref name="avoid"/> has this model in this paint.</summary>
+    private static bool Taken(ushort body, ReadOnlySpan<ushort> avoid)
+    {
+        foreach (var a in avoid) if (Body(a) == body) return true;
+        return false;
+    }
+
+    private static ushort PickOne(RulesProfileId rules, RoadClass road, double roll, int paint)
     {
         bool rural = road is not (RoadClass.Motorway or RoadClass.Expressway or RoadClass.Major or RoadClass.Ramp or RoadClass.Road);
         float sum = 0f;
@@ -87,8 +172,14 @@ public static class TrafficCars
             left -= Share(Models[i], rules, rural);
             if (left < 0) break;
         }
-        var paints = PaintsOf(Models[at]);
-        return Look(at, paints[(int)((uint)paint % paints.Length)]);
+        // the paint by weight: the number taken as a roll over the mix
+        var mix = MixOf(Models[at]);
+        float total = 0f;
+        foreach (var p in mix) total += p.Weight;
+        float pick = (uint)paint % 65536u / 65536f * total;
+        foreach (var p in mix)
+            if ((pick -= p.Weight) < 0f) return Look(at, p.Paint);
+        return Look(at, mix[^1].Paint);
     }
 
     private static float Share(TrafficModel m, RulesProfileId rules, bool rural) =>

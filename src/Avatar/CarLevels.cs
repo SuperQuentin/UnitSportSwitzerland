@@ -63,7 +63,7 @@ public static class CarLevels
     /// <summary>A look's meshes: at once, <see cref="CarLevelSet.Ready"/> when a worker has built them. Main thread.</summary>
     public static CarLevelSet For(ushort look)
     {
-        look = TrafficCars.Look(TrafficCars.ModelOf(look), TrafficCars.PaintOf(look));
+        look = TrafficCars.Body(look);   // (#3546) the driver bits are not part of the meshes
         var now = Current;
         if (Sets.TryGetValue((look, now), out var set) && !set.Dropped) return set;
         Sets[(look, now)] = set = new CarLevelSet { Look = look, For = now };

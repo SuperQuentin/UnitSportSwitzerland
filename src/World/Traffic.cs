@@ -861,10 +861,26 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         AddCar(new Route(edge, forward, forward ? arc : edge.Length - arc));
     }
 
+    /// <summary>(#3546) How far ahead and behind on its way a new car looks for the looks it must not share (m), and how many.</summary>
+    private const float NeighbourReach = 40f;
+    private const int NeighbourLooks = 8;
+
     private void AddCar(Route route)
     {
         // one of the player's own models (#2746), by how common it is in this country and on this road
-        ushort look = TrafficCars.Pick(Rules.Id, route.Edge.Class, _rng.NextDouble(), _rng.Next());
+        // (#3546) none like the cars it will stand with: those going its way within a queue's reach ahead or behind
+        var (spot, way) = route.At(0f);
+        Span<ushort> near = stackalloc ushort[NeighbourLooks];
+        int n = 0;
+        foreach (var c in _cars)
+        {
+            if (n == near.Length) break;
+            var d = MathX.Flat(c.Head - spot);
+            if (d.LengthSquared() > NeighbourReach * NeighbourReach || c.Route.At(0).Dir.Dot(way) < 0.7f) continue;
+            if ((d - MathX.Flat(way) * d.Dot(MathX.Flat(way))).Length() > AheadWidth) continue;
+            near[n++] = c.Look;
+        }
+        ushort look = TrafficCars.Pick(Rules.Id, route.Edge.Class, _rng.NextDouble(), _rng.Next(), near[..n]);
         var model = TrafficCars.Models[TrafficCars.ModelOf(look)];
         uint habit = (uint)_rng.Next();
         var drawn = Drawn ? TrafficCar.Create(look, CarDrawn, habit) : null;
