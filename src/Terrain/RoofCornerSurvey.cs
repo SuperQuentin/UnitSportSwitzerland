@@ -10,7 +10,7 @@ using UnitSport.Terrain.Leaves;
 namespace UnitSport.Terrain;
 
 /// <summary>
-/// <c>godot --headless --path . -- --roofcornersurvey REPS --leaves DIR --spots "A,B;A,B;..."</c> (#3484; a spot is LV95 E,N or lat,lon):
+/// <c>godot --headless --path . -- --roofcornersurvey REPS --leaves DIR --spots "A,B;A,B;..."</c> (#3484; a spot is LV95 E,N, or lat,lon, or a leaf X_Y of face 0):
 /// the roof overhangs of the leaf under each spot by the triangles' rounded plane keys alone (before) and by the faces they lie in
 /// (after): the corners that run more than <see cref="RoofOverhangs.MitreLimit"/> past the overhang's own depth, the edges that had a strip
 /// and lost it, the looks with wide eaves and how deep theirs reach, the mesh's triangles and the best build time of REPS. FAIL on such a
@@ -27,8 +27,9 @@ public static class RoofCornerSurvey
         bool ok = true;
         foreach (string spot in (CmdArgs.Value("--spots") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
-            var at = spot.Split(',').Select(s => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            var key = Math.Abs(at[0]) <= 90 ? CubeKey.FromLatLon(at[0], at[1], LeafFrames.LeafLevel)
+            var at = spot.Split(',', '_').Select(s => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            var key = spot.Contains('_') ? new CubeKey(0, LeafFrames.LeafLevel, (int)at[0], (int)at[1])
+                : Math.Abs(at[0]) <= 90 ? CubeKey.FromLatLon(at[0], at[1], LeafFrames.LeafLevel)
                 : CubeKey.FromEcef(SwissGeodesy.ToEcef(at[0], at[1], 0), LeafFrames.LeafLevel);
             if (store.Get(key) is not { Heights: not null, Buildings.Buildings.Count: > 0 } content) { GD.Print($"[roofcorners] {spot}: no built leaf with buildings"); ok = false; continue; }
             if (LeafCollision.Prepare(content, k => store.Get(k)?.Roads, neighbours: k => store.Get(k)).Stand.Buildings is not { } tile) { ok = false; continue; }
