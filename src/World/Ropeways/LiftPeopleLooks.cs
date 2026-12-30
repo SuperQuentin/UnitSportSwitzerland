@@ -68,10 +68,9 @@ public static class LiftPeopleLooks
         p = p with
         {
             Appearance = p.Appearance with { Hair = hair, HairColour = colour }, Jersey = Tops[i % Tops.Length], TopTint = Tops[i % Tops.Length],
-            Cap = i % 3 == 1 && !sun ? Caps[i / 3 % Caps.Length] : null, HatTint = sun ? SunHats[i / 4 % SunHats.Length] : null,
+            Cap = i % 3 == 1 && !sun ? Caps[i / 3 % Caps.Length] : null, SunHat = sun ? SunHats[i / 4 % SunHats.Length] : null,
             Outfit = p.Outfit.With(WearSlot.Head, 0),
         };
-        if (sun) p = p with { Outfit = p.Outfit.With(WearSlot.Head, Outfit.Of([ItemId.StammgastHat]).CodeIn(WearSlot.Head)) };
         // no pack: a chair's back would go through it
         return street with { Look = street.Look with { Palette = p, Bag = default } };
     }

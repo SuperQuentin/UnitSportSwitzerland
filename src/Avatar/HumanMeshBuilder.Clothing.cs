@@ -181,6 +181,7 @@ public static partial class HumanMeshBuilder
         }
         else if (palette.SkiHelmet is { } shell) AppendSkiHelmet(s, shell, look.Hair, look.HairStyle != palette.Appearance.Hair ? palette.Appearance.Hair : HairStyle.None, h);
         else if (palette.Cap is { } cloth) AppendCap(s, cloth, h, hair);
+        else if (palette.SunHat is { } straw) AppendSunHat(s, straw, h, hair);
         else if (headwear != null)
             AppendHeadwear(s, headwear, h, hair);
         else if (hat != Headwear.None)
@@ -199,7 +200,7 @@ public static partial class HumanMeshBuilder
         var headwear = o[WearSlot.Head];
         if (helmet || fullFace || headwear != null) hat = Headwear.None;
         return fullFace || hat is Headwear.PumpkinHead or Headwear.SpaceHelmet || hat is >= Headwear.LarveWaggis and <= Headwear.LarveUeli ? HairCover.Head
-            : helmet || p.SkiHelmet != null || p.Cap != null || hat is Headwear.WitchHat or Headwear.SantaHat or Headwear.PropellerCap or Headwear.CandleHat || headwear?.Shape is GarmentShape.Beanie or GarmentShape.HardHat or GarmentShape.FeltHat ? HairCover.Hat
+            : helmet || p.SkiHelmet != null || p.Cap != null || p.SunHat != null || hat is Headwear.WitchHat or Headwear.SantaHat or Headwear.PropellerCap or Headwear.CandleHat || headwear?.Shape is GarmentShape.Beanie or GarmentShape.HardHat or GarmentShape.FeltHat ? HairCover.Hat
             : HairCover.None;
     }
 
@@ -1376,6 +1377,20 @@ public static partial class HumanMeshBuilder
         var peak = f.Basis * new Basis(Vector3.Right, 0.16f);
         s.Box(brow + f.Fwd * (r + 0.026f * k) - f.Up * 0.001f, new Vector3(0.140f, 0.009f, 0.080f) * k, Shade(cloth, 0.8f), peak);
         s.Box(brow + f.Fwd * (r + 0.066f * k) - f.Up * 0.009f * k, new Vector3(0.096f, 0.009f, 0.030f) * k, Shade(cloth, 0.8f), peak);
+    }
+
+    /// <summary>A sun hat: a low round crown close to the head, a dark band, a wide brim that hangs a little.</summary>
+    private static void AppendSunHat(MeshScratch s, Color straw, in Head head, bool hair)
+    {
+        float k = head.K, r = Mathf.Max(head.HalfWidth(hair), head.Reach) + 0.012f * k;
+        var up = head.UpAxis;
+        var brow = SkiAxis(head, 0.170f);
+        var top = brow + up * (up.Dot(head.Top(hair) - brow) + 0.010f * k);
+        var mid = brow.Lerp(top, 0.6f);
+        s.Tube(brow - up * 0.012f * k, brow, r + 0.072f * k, r + 0.004f * k, Shade(straw, 0.92f), 18);
+        s.Tube(brow, mid, r, r * 0.94f, straw, 14);
+        s.Tube(mid, top, r * 0.94f, r * 0.60f, straw, 14);
+        s.Tube(brow, brow + up * 0.020f * k, r + 0.003f * k, r + 0.002f * k, Shade(straw, 0.35f), 14);
     }
 
     /// <summary>Glasses: rims over the eyes, arms back to the ears.</summary>

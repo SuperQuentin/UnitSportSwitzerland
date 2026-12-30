@@ -132,6 +132,8 @@ public sealed record HumanPalette(
     /// <summary>In ski boots (#3383): a realistic figure's trousers end in their cuffs. Only NPC looks set it.</summary>
     public bool SkiBoots { get; init; }
     public Color? Cap { get; init; }
+    /// <summary>A low straw hat with a wide brim, in this colour. Only NPC looks set it.</summary>
+    public Color? SunHat { get; init; }
 
     /// <summary>
     /// A face of its own instead of <see cref="Appearance"/>'s preset (#2483, the story cast: a seeded face, tuned, the same on
