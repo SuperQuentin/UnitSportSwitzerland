@@ -58,16 +58,16 @@ public sealed record HallFloor(Color Land, Color Air, Color Seat)
 {
     public const float Terrazzo = 0, Granite = 1, Pile = 2, FineTerrazzo = 3;
 
-    public static readonly HallFloor Plain = new(new(0.36f, 0.35f, 0.33f, Granite), new(0.33f, 0.32f, 0.30f, Granite), new(0.030f, 0.031f, 0.034f));
+    public static readonly HallFloor Plain = new(new(0.30f, 0.292f, 0.275f, Granite), new(0.27f, 0.262f, 0.245f, Granite), new(0.016f, 0.0165f, 0.018f));
 
     public static HallFloor Of(string? icao) => icao switch
     {
         // beige with large brown and white chips at check-in; a paler, greyer one of fine chips at the gates
-        "LSGG" => new(new(0.406f, 0.361f, 0.301f, Terrazzo), new(0.345f, 0.318f, 0.268f, FineTerrazzo), new(0.014f, 0.060f, 0.22f)),
+        "LSGG" => new(new(0.360f, 0.305f, 0.235f, Terrazzo), new(0.160f, 0.144f, 0.115f, FineTerrazzo), new(0.011f, 0.048f, 0.18f)),
         // light grey slabs at check-in, near black ones under the lounges' steel roof
-        "LSZH" => new(new(0.36f, 0.355f, 0.345f, Granite), new(0.135f, 0.137f, 0.143f, Granite), new(0.028f, 0.027f, 0.027f)),
+        "LSZH" => new(new(0.30f, 0.296f, 0.288f, Granite), new(0.030f, 0.031f, 0.033f, Granite), new(0.016f, 0.015f, 0.015f)),
         // a small terminal: carpet in stripes of olive and brown at the gates
-        "CYXU" => new(new(0.38f, 0.35f, 0.31f, Granite), new(0.170f, 0.152f, 0.118f, Pile), new(0.22f, 0.23f, 0.24f)),
+        "CYXU" => new(new(0.28f, 0.258f, 0.228f, Granite), new(0.060f, 0.053f, 0.040f, Pile), new(0.22f, 0.23f, 0.24f)),
         _ => Plain,
     };
 }
