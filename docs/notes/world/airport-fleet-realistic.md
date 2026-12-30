@@ -36,3 +36,4 @@ Same table, same nodes, same cabin as `world/airport-fleet`; another outside. Ca
 - Look at it: `--models <dir> --modelsonly "A320 Airbus" --style real+ --modelsyaw 150 --modelspitch 5 --modelslook x,y,z,distance`
   (yaw 0 is from behind; the model's nose is at -Z).
 - **An engine's flattened mouth** is `TypeEngine.Flat` in the table (the 737): `AirframeMesh.Lathe` squares the lower half off, round again at the fan.
+- **The fin's top in another colour** is `AirlineScheme.FinCap` (SWISS: white over the upper seventh); only this builder reads it.

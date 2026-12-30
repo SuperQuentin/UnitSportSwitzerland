@@ -36,6 +36,7 @@ public sealed partial class FleetMeshBuilder
         _tier = tier ?? Tier;
         (_k, _t, _s) = (FleetShape.Of(t), t, s);
         (_body, _belly, _tip, _engine) = (Rgb(s.Body), Rgb(s.Belly), Rgb(s.Tip), Rgb(s.Engine));
+        _finCap = s.FinCap is { } cap ? Rgb(cap) : null;
         // the grey the table gives who has no belly of its own colour: photos show the body's
         if (_tier > 0 && s.Belly == AirlineScheme.Grey) _belly = _body;
         _fin = Array.ConvertAll(s.Fin, Rgb);

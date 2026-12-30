@@ -547,6 +547,19 @@ public sealed partial class FleetMeshBuilder
         return RealPiece(name, m, pivot, turn);
     }
 
+    /// <summary>The fin's cap from here up, of its height (measured on photos).</summary>
+    private const float FinCapFrom = 0.86f;
+
+    private readonly Color? _finCap;
+
+    /// <summary>The fin's bands, and its cap over them.</summary>
+    private IEnumerable<(float From, float To, Color C)> RealBands(float from, float to)
+    {
+        float cap = _finCap == null ? float.MaxValue : _k.FinFoot + _k.FinHeight * FinCapFrom;
+        foreach (var (a, b, c) in Bands(from, Mathf.Min(to, cap))) yield return (a, b, c);
+        if (_finCap is { } top && to > cap) yield return (Mathf.Max(from, cap), to, top);
+    }
+
     private void RealTail(AirframeMesh m)
     {
         void Fin(float a, float b, float chord, Color c) => Sheet(m, 2, (r, f, v) => _k.RealFin(r == 0 ? a : b, f, v), r => _k.FinFront(r == 0 ? a : b) - _k.FinRear(r == 0 ? a : b), r => r == 0 ? a : b, 0f, chord, Chordwise, c, 0f);
@@ -554,7 +567,7 @@ public sealed partial class FleetMeshBuilder
         {
             // what goes down into the fuselage by the cabin is cut there as it is in the other styles: the skin hides it
             if (behind < float.MaxValue) continue;
-            foreach (var (a, b, c) in Bands(from, to)) Fin(a, b, _far ? 1f : chord, c);
+            foreach (var (a, b, c) in RealBands(from, to)) Fin(a, b, _far ? 1f : chord, c);
         }
         void Stab(int sg, float to, params float[] xs) => Sheet(m, xs.Length, (r, f, v) => _k.RealStab(sg, xs[r], f, v), r => _k.Stab(sg, xs[r], 0f, 0).Z - _k.Stab(sg, xs[r], 1f, 0).Z, r => xs[r], 0f, to, Chordwise, WingPaint, 1f);
         foreach (int sg in new[] { 1, -1 })
@@ -572,7 +585,7 @@ public sealed partial class FleetMeshBuilder
         var up = (Flip(p1) - Flip(p0)).Normalized();
         var basis = new Basis(Vector3.Right, up, Vector3.Right.Cross(up));
         var m = At(middle, basis);
-        foreach (var (a, b, c) in Bands(_k.RudderFrom + 0.012f, _k.RudderTo - 0.012f))
+        foreach (var (a, b, c) in RealBands(_k.RudderFrom + 0.012f, _k.RudderTo - 0.012f))
             Sheet(m, 2, (r, f, v) => _k.RealFin(r == 0 ? a : b, f, v), r => _k.FinFront(a) - _k.FinRear(a), r => r == 0 ? a : b, FleetShape.RudderF + 0.003f, 1f, 4, c, 0f);
         return RealPiece("Rudder", m, middle, basis);
     }

@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Styles;
 using UnitSport.Airports.Terminal;
 using UnitSport.Core;
 using UnitSport.Net;
@@ -197,6 +198,33 @@ public partial class AirTrafficShots : Node
         if (Math.Abs(SimClock.Scale - x) > 1e-6 && !SimClock.HasPending) SimClock.Schedule(x, ClockSync.ServerNow);
     }
 
+    /// <summary>
+    /// The same view again after commands, for pairs that differ in one thing: <c>--airtrafficthen "/look sun.shadow_bias 0.01;/look reset|/style cartoon|/style real+"</c>,
+    /// a picture <c>NAME_1</c>, <c>NAME_2</c>... after each group. What the last one leaves holds for the next view.
+    /// </summary>
+    private async System.Threading.Tasks.Task Again(string name)
+    {
+        if (CmdArgs.Value("--airtrafficthen") is not { } then) return;
+        int n = 0;
+        Suns("as it is");
+        foreach (string group in then.Split('|'))
+        {
+            foreach (string line in group.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                GD.Print($"[airtrafficshots] {line}: {StyleCommand.Run(line) ?? "not a command of the look"}");
+            for (double from = RealClock.Now; RealClock.Now < from + 6;) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            GetViewport().GetTexture().GetImage().SavePng($"{_dir}/{name}_{++n}.png");
+            GD.Print($"[airtrafficshots] wrote {name}_{n}.png after {group}");
+            Suns($"{name}_{n}");
+        }
+    }
+
+    /// <summary>Every light like the sun's as it is now: its shadow's reach and zones, for a shadow that goes missing.</summary>
+    private void Suns(string when)
+    {
+        foreach (var l in GetTree().Root.FindChildren("*", nameof(DirectionalLight3D), true, false).Cast<DirectionalLight3D>())
+            GD.Print(FormattableString.Invariant($"[airtrafficshots] {when}: {l.GetPath()} shown {l.IsVisibleInTree()}, shadow {l.ShadowEnabled} to {l.DirectionalShadowMaxDistance:0} m in {l.DirectionalShadowMode}, zones {l.DirectionalShadowMaxDistance * l.DirectionalShadowSplit1:0.0} {l.DirectionalShadowMaxDistance * l.DirectionalShadowSplit2:0.0} {l.DirectionalShadowMaxDistance * l.DirectionalShadowSplit3:0.0} m, blended {l.DirectionalShadowBlendSplits}, bias {l.ShadowBias} {l.ShadowNormalBias}, blur {l.ShadowBlur}, size {l.LightAngularDistance}"));
+    }
+
     private async void Write(string name, AirTraffic.Craft? c)
     {
         _writing = true;
@@ -209,6 +237,7 @@ public partial class AirTrafficShots : Node
         GD.Print(FormattableString.Invariant($"[airtrafficshots] wrote {path}: {c?.Card.Callsign} {c?.Card.Type} as {c?.Dress.Type.Code} in the colours of \"{c?.Dress.Scheme.Title}\" {(c?.Body != null ? "walkable" : "drawn")} at {s?.Speed:0} m/s, {s?.H:0} m up{(s is { } spot ? FormattableString.Invariant($", nose {Mathf.RadToDeg(spot.Pitch):0.0}° up") + OnRunway(spot) : "")}; {AirTraffic.Instance!.Ms.Draw:0.00} ms to draw, {AirTraffic.Instance.Ms.Physics:0.00} ms to move, {Engine.GetFramesPerSecond()} fps"));
         if (_view != null) _views.Remove(_view);
         if (name == "rollout") Stand(AirTraffic.Instance, null);
+        if (CmdArgs.Has("--airtrafficthen")) await Again(name);
         (_view, _on, _writing) = (null, null, false);
     }
 
