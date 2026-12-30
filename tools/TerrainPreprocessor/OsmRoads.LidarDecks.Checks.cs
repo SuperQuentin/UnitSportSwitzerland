@@ -101,8 +101,8 @@ public static partial class OsmRoads
         Expect(Math.Abs(Z(plain, 10)[0] - OnBank) < 0.01, $"without a surface the end takes the bank's ground ({Z(plain, 10)[0]:F2})");
         Expect(Flat(10, Plain), $"a clear deck is taken whole ({Show(10)})");
         var up = laid["w13"].Notches;
-        Expect(up is { Length: 1 } && up[0].Raise && up[0].From == 0 && Math.Abs(up[0].ZFrom - Plain) < 0.06 && up[0].To is > 4 and < 8,
-            $"its approach comes down from it to the ground ({(up is { Length: > 0 } ? $"{up[0].From:F1}-{up[0].To:F1} m from {up[0].ZFrom:F2}" : "none")})");
+        Expect(up is { Length: 1 } && up[0].Raise && up[0].From == 0 && Math.Abs(up[0].ZFrom - Plain) < 0.06 && Math.Abs(up[0].ZTo - Plain) < 0.06 && up[0].To is > 6 and < 9,
+            $"its approach runs level from it to the bank's brink ({(up is { Length: > 0 } ? $"{up[0].From:F1}-{up[0].To:F1} m from {up[0].ZFrom:F2}" : "none")})");
         Expect(Flat(20, Plain), $"trees over a deck do not lift it ({Show(20)})");
         Expect(Flat(30, Plain), $"cars on a deck do not lift it ({Show(30)})");
         Expect(AsBefore(4), $"a deck missing in the surface stays as it was ({Show(40)})");

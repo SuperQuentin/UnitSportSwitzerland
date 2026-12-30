@@ -330,10 +330,10 @@ public static partial class OsmRoads
             if (l.P.IsStructure) { structures.Add(Key(l.P.Lat[0], l.P.Lon[0])); structures.Add(Key(l.P.Lat[^1], l.P.Lon[^1])); }
 
         // the highest first: a node is left once, at the highest line that reaches it
-        var queue = new PriorityQueue<((long, long) Node, double H, double Out), double>();
+        var queue = new PriorityQueue<((long, long) Node, double H, double Out, bool Fitted), double>();
         var left = new HashSet<(long, long)>();
         var done = new HashSet<(int Line, int Point, int Dir)>();
-        void Pull(int line, double from, double to, double zFrom, double zTo, Func<double, double> outAt)
+        void Pull(int line, double from, double to, double zFrom, double zTo, Func<double, double> outAt, bool fitted = false)
         {
             var l = lines[line];
             for (int i = 0; i < l.P.Refs.Length; i++)
@@ -341,12 +341,12 @@ public static partial class OsmRoads
                 double m = l.Along[i];
                 if (m < from - 1e-6 || m > to + 1e-6) continue;
                 double h = zFrom + (zTo - zFrom) * (m - from) / Math.Max(to - from, 1e-6);
-                if (space.Ground.Sample(l.X[i], l.Y[i]) is { } g && h - g > Least) queue.Enqueue((Key(l.P.Lat[i], l.P.Lon[i]), h, outAt(m)), -h);
+                if (space.Ground.Sample(l.X[i], l.Y[i]) is { } g && h - g > Least) queue.Enqueue((Key(l.P.Lat[i], l.P.Lon[i]), h, outAt(m), fitted), -h);
             }
         }
         foreach (var r in ends)
         {
-            queue.Enqueue((Key(r.At.Lat, r.At.Lon), r.Ground, 0), -r.Ground);
+            queue.Enqueue((Key(r.At.Lat, r.At.Lon), r.Ground, 0, r.Approach < 0), -r.Ground);
             if (r.Approach < 0) continue;   // a fitted deck's end (#3514): every line that meets it is eased
             // its approach has its window already, from the end on
             var app = lines[r.Approach];
@@ -358,6 +358,50 @@ public static partial class OsmRoads
                     foreach (int dir in (int[])[-1, 1]) done.Add((r.Approach, i, dir));
             Pull(r.Approach, r.Window.From, r.Window.To, r.Ground, r.Ground, m => Math.Abs(m - end));
         }
+        // the ground point ahead that a straight line from this height reaches first with no ground over it, down at most at the class's
+        // grade: on through the next line where this one ends, null where there is none
+        (double D, double G)? Brink(int line, int point, int dir, double h, double horizon, double grade)
+        {
+            (double D, double G)? best = null;
+            double most = -grade, from = 0, m0 = lines[line].Along[point];
+            var seen = new HashSet<int> { line };
+            for (double d = 1; d <= horizon; d += 1)
+            {
+                var l = lines[line];
+                double room = dir > 0 ? l.Along[^1] - m0 : m0;
+                while (d - from > room)
+                {
+                    int e = dir > 0 ? l.X.Length - 1 : 0, before = e - dir;
+                    var node = Key(l.P.Lat[e], l.P.Lon[e]);
+                    if (structures.Contains(node)) return best;
+                    double ux = l.X[e] - l.X[before], uy = l.Y[e] - l.Y[before], straight = 0.5;
+                    (int Line, int Dir)? on = null;
+                    foreach (var (o, i) in at[node])
+                    {
+                        var n = lines[o];
+                        if (seen.Contains(o) || (i != 0 && i != n.X.Length - 1)) continue;
+                        int go = i == 0 ? 1 : -1;
+                        double vx = n.X[i + go] - n.X[i], vy = n.Y[i + go] - n.Y[i];
+                        double cos = (ux * vx + uy * vy) / Math.Max(Math.Sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy)), 1e-9);
+                        if (cos > straight) (straight, on) = (cos, (o, go));
+                    }
+                    if (on is not { } next) return best;
+                    from += room;
+                    (line, dir) = next;
+                    seen.Add(line);
+                    l = lines[line];
+                    m0 = dir > 0 ? 0 : l.Along[^1];
+                    room = l.Along[^1];
+                }
+                var (x, y) = At(l, m0 + dir * (d - from));
+                if (space.Ground.Sample(x, y) is not { } g) continue;
+                double slope = (g - h) / d;
+                if (slope > most) (most, best) = (slope, (d, g));
+                if (g >= h) break;   // back up at the deck's height: there it goes on on the ground
+            }
+            return best;
+        }
+
         while (queue.TryDequeue(out var q, out _))
         {
             if (!left.Add(q.Node) || !at.TryGetValue(q.Node, out var meet)) continue;
@@ -374,6 +418,14 @@ public static partial class OsmRoads
                     for (double d = 1; d < reach && meets is null; d += 1)
                         if (G(d) is { } g && g >= q.H - grade * d) meets = d;
                     double to = meets ?? reach, z = q.H - grade * to;
+                    // from a fitted deck (#3514) straight to the bank's brink, not down into the pit before it and up again
+                    if (q.Fitted && Brink(k, point, dir, q.H, LidarMeetReach - q.Out, grade) is { } brink)
+                    {
+                        to = Math.Min(brink.D, room);
+                        z = q.H + (brink.G - q.H) * to / brink.D;
+                        meets = brink.D <= room ? to : null;
+                        reach = to;
+                    }
                     bool goesOn = meets is null && reach >= room - 1e-6 && EndEaseReach - q.Out - reach > 1
                         && !structures.Contains(dir > 0 ? Key(l.P.Lat[^1], l.P.Lon[^1]) : Key(l.P.Lat[0], l.P.Lon[0]));
                     if (!goesOn && G(to) is { } there) z = there;
@@ -386,7 +438,7 @@ public static partial class OsmRoads
                             foreach (int side in (int[])[-1, 1]) done.Add((k, i, side));
                     int last = dir > 0 ? l.X.Length - 1 : 0;
                     if (Math.Abs(l.Along[last] - m1) < 1e-6) done.Add((k, last, -dir));
-                    Pull(k, window.From, window.To, window.ZFrom, window.ZTo, m => q.Out + Math.Abs(m - m0));
+                    Pull(k, window.From, window.To, window.ZFrom, window.ZTo, m => q.Out + Math.Abs(m - m0), q.Fitted);
                     if (!quiet && EaseLogged.TryAdd((l.P.Id, l.P.Refs[point]), true))
                         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                             $"  deck end eased: {l.P.Uuid} ({l.P.Cls}) at {l.P.Lat[point]:F5},{l.P.Lon[point]:F5}: from {q.H:F2} ({q.H - own:F2} m over its ground) down to {z:F2} over {to:F0} m, {(q.H - z) / to * 100:F1} %"));

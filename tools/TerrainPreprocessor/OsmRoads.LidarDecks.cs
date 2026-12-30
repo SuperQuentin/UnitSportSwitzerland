@@ -35,11 +35,14 @@ public static partial class OsmRoads
     /// </summary>
     public const double LidarMeetReach = 25, LidarMeetGrade = 0.04;
 
-    /// <summary>Without a clear deck, the pit test and the raw surface must agree within this much.</summary>
+    /// <summary>
+    /// Without a clear deck, the pit test and the raw surface must agree within this much, and within half the pit's depth: the surface
+    /// lies nearer the brink than the end.
+    /// </summary>
     public const double LidarAgree = 0.7;
 
     /// <summary>The pit test asks for this much where the surface confirms it (<see cref="EndMinRaise"/> on its own).</summary>
-    public const double LidarPit = 1.0;
+    public const double LidarPit = 0.5;
 
     /// <summary>The surface over a track is its rails and ballast, this much over the line's ground.</summary>
     public const double LidarRailTop = 0.2;
@@ -400,7 +403,7 @@ public static partial class OsmRoads
                     {
                         double m = last ? s[^1] - d : d;
                         var near = Enumerable.Range(0, s.Length).Where(i => Math.Abs(s[i] - m) <= 1.01 && !double.IsNaN(top[i])).Select(i => top[i]).Order().ToArray();
-                        if (near.Length > 0 && Math.Abs(Median(near) - rail - pit.Ground) <= LidarAgree) agree = true;
+                        if (near.Length > 0 && Math.Abs(Median(near) - rail - pit.Ground) <= Math.Min(LidarAgree, (pit.Ground - pit.Own) / 2)) agree = true;
                     }
                     if (!agree) continue;
                     b.Ends[at] = pit.Ground;
