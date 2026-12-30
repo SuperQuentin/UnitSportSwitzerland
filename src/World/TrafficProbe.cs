@@ -190,7 +190,7 @@ public partial class TrafficProbe : Node
         if (WorldEndpoints) modeFailure ??= WorldReport();
         // (#1134) two cars standing body on body for good
         GD.Print($"[trafficcheck] cars standing body on body: longest {_traffic.OverlapLongest:F1} s (fails over {Traffic.OverlapFails:F0} s); "
-            + $"lane changes {_traffic.LaneChanges} ({_traffic.LaneChanges / (float)Math.Max(1, _traffic.Generated):F2} a generated car), across more than one lane at once {_traffic.MultiLaneJumps}; bodies put down over 1 m further than they drove (#2299) {_traffic.BodyJumps}; stuck cars turned round {_traffic.TurnRounds}, waited for room to {_traffic.TurnRoundsHeld}; riders passed (#2381) {_traffic.CrosserPasses}; onto a merge's lanes (#2451) {_traffic.MergeEntries}, lane changes for a branch or a closing lane {_traffic.BranchSteps}; passed one coming on a narrow road, moved over at a crawl (#1180) {_traffic.NarrowPasses}");
+            + $"lane changes {_traffic.LaneChanges} ({_traffic.LaneChanges / (float)Math.Max(1, _traffic.Generated):F2} a generated car), across more than one lane at once {_traffic.MultiLaneJumps}; bodies put down over 1 m further than they drove (#2299) {_traffic.BodyJumps} ({_traffic.BodyJumpsAtPaths} stepping between a path and a road); steps between a path and a road not its own (#3020) {_traffic.WrongJoins}, the largest {_traffic.WrongJoinStep:F2} m; stuck cars turned round {_traffic.TurnRounds}, waited for room to {_traffic.TurnRoundsHeld}; riders passed (#2381) {_traffic.CrosserPasses}; onto a merge's lanes (#2451) {_traffic.MergeEntries}, lane changes for a branch or a closing lane {_traffic.BranchSteps}; passed one coming on a narrow road, moved over at a crawl (#1180) {_traffic.NarrowPasses}");
         if (_traffic.MultiLaneJumps > 0) modeFailure ??= $"{_traffic.MultiLaneJumps} lane changes across more than one lane at once";
         if (_traffic.OverlapLongest > Traffic.OverlapFails) modeFailure ??= $"two cars stood body on body for {_traffic.OverlapLongest:F0} s";
         // (#1195) a generated car started where it could not stop behind the car ahead in its lane
@@ -290,6 +290,17 @@ public partial class TrafficProbe : Node
         GD.Print($"[trafficcheck] queue discharge headways: {string.Join(", ", places)}; stood in a junction for a gap {_traffic.InsideWaits} "
             + $"(longest {_traffic.LongestInsideWait:F1} s), left it on amber or red {_traffic.ClearedInside}, paths with points to give way at "
             + $"{roads.Edges.Count(e => e.Path is { Yields.Length: > 0 })} of {roads.Paths}");
+        // #3020: path ends tied to their own roads, of those with any road within the cells, and those offered another road there
+        int offered = roads.Edges.Count(e => e.Path is not null && (e.StartRoads is { } s && Offers(roads, e.KeyStart, s, true) || e.EndRoads is { } r && Offers(roads, e.KeyEnd, r, false)));
+        GD.Print($"[trafficcheck] path ends tied to their own roads {roads.PathEndsTied}, left open {roads.PathEndsOpen}; paths with another road within reach of an end {offered}");
+    }
+
+    /// <summary>Whether the lane graph offers a road at a path's end other than its own (#3020).</summary>
+    private static bool Offers(LaneGraph g, long key, LaneEdge[] own, bool arriving)
+    {
+        foreach (var (e, _) in arriving ? g.Entering(key) : g.Leaving(key))
+            if (e.Path is null && Array.IndexOf(own, e) < 0) return true;
+        return false;
     }
 
     private static string Letters(SignalMoves m) =>

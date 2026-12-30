@@ -433,7 +433,11 @@ public partial class Traffic
             {
                 if (before.Edge == leg.Edge) continue;
                 bool fromPath = before.Edge.Path is not null, toPath = leg.Edge.Path is not null;
-                if (fromPath && toPath || !fromPath && !toPath && pathsHere) continue;
+                if (fromPath && toPath) continue;
+                // (#3020) a path onto its own road only, a road into its own paths only; and a road on into a road only where
+                // none of the paths there starts on it
+                if (!LaneGraph.Joins(before.Edge, leg.Edge)) continue;
+                if (!fromPath && !toPath && pathsHere && IntoPaths(graph, start, before.Edge)) continue;
                 float nd = d + before.Edge.Length;
                 if (dist.TryGetValue(before, out float known) && known <= nd) continue;
                 dist[before] = nd;
@@ -441,6 +445,23 @@ public partial class Traffic
             }
         }
         return dest.CostTo = dist;
+    }
+
+    /// <summary>Whether a road arriving at <paramref name="key"/> goes on into one of the junction paths there (#3020: its own).</summary>
+    private static bool IntoPaths(LaneGraph graph, long key, LaneEdge road)
+    {
+        bool any = false;
+        foreach (var o in graph.Leaving(key))
+        {
+            if (o.Edge.Path is null) continue;
+            if (LaneGraph.Joins(road, o.Edge)) return true;
+            any = true;
+        }
+        // paths there, none of them its: it goes on along a road, as NextRoad lets it, unless there is no road to take
+        if (!any) return false;
+        foreach (var o in graph.Leaving(key))
+            if (o.Edge.Path is null && o.Edge != road) return false;
+        return true;
     }
 
     /// <summary>
@@ -464,10 +485,15 @@ public partial class Traffic
         var options = _roads!.Leaving(key).Where(o => o.Edge != leg.Edge).ToList();
         if (leg.Edge.Path is not null)
         {
-            var roads = options.Where(o => o.Edge.Path is null).ToList();
+            // (#3020) onto its own road
+            var roads = options.Where(o => o.Edge.Path is null && LaneGraph.Joins(leg.Edge, o.Edge)).ToList();
+            if (roads.Count == 0) roads = options.Where(o => o.Edge.Path is null).ToList();
             if (roads.Count > 0) return roads;
         }
-        else if (options.Any(o => o.Edge.Path is not null)) return options.Where(o => o.Edge.Path is not null);
+        else if (options.Any(o => o.Edge.Path is not null && LaneGraph.Joins(leg.Edge, o.Edge)))
+            return options.Where(o => o.Edge.Path is not null && LaneGraph.Joins(leg.Edge, o.Edge));
+        else if (options.Any(o => o.Edge.Path is not null))
+            return options.Where(o => o.Edge.Path is null).ToList() is { Count: > 0 } on ? on : options.Where(o => o.Edge.Path is not null);
         return options;
     }
 
