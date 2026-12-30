@@ -208,6 +208,8 @@ public static partial class TerminalPlanner
                 var bench = new TerminalAnchor(AnchorKind.CustomsBench, to, level, at + o * 0.9f + new Vector2(-o.Y, o.X) * (BorderDoor / 2 + 1.5f), Turn.Facing(o), 2.4f, 0.8f, Solid: true);
                 if (TerminalFootprint.Solids(bench).All(r => new[] { new Vector2(r.X0, r.Z0), new(r.X1, r.Z0), new(r.X0, r.Z1), new(r.X1, r.Z1) }.All(v => plan.Zones[to].Holds(bench.Frame.Out(v))))) plan.Anchors.Add(bench);
             }
+            // each part's own ways are clear; those through the doors between the two are not yet (#3374)
+            Unblock(plan);
             return plan;
 
             int LevelOf(int z) => plan.Zones[z].Level;

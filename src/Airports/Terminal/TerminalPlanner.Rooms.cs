@@ -862,10 +862,12 @@ public static partial class TerminalPlanner
                     return false;
                 });
             }
-            var street = plan.Doors.FirstOrDefault(d => d.Kind == DoorKind.Entrance || d.Ref == "link");
-            if (street == null) return;
+            var streets = plan.Doors.Where(d => d.Kind == DoorKind.Entrance || d.Ref == "link").ToList();
+            if (streets.Count == 0) return;
+            var street = streets[0];
             var start = street.At - street.Out * 0.9f;
-            var ends = plan.Doors.Where(d => d.Kind is DoorKind.Gate or DoorKind.Apron).Select(d => (d.Level, At: d.At - d.Out * 0.9f))
+            var gates = plan.Doors.Where(d => d.Kind is DoorKind.Gate or DoorKind.Apron).Select(d => (d.Level, At: d.At - d.Out * 0.9f)).ToList();
+            var ends = gates
                 .Concat(plan.Doors.Where(d => d.Kind == DoorKind.Room).Select(d => (d.Level, At: d.At - d.Out * 0.9f)))
                 .Concat(plan.Stations.Select(s => plan.Doors[s.Door]).Select(d => (d.Level, At: d.At - d.Out * 0.9f))).ToList();
             var walk = new TerminalWalk(plan).From(street.Level, start);
@@ -881,19 +883,24 @@ public static partial class TerminalPlanner
             // and those a body would brush past where the way is narrowest
             foreach (var (level, at) in ends) Clear(walk.Path(level, at), TerminalWalk.Body);
             // the same for whoever takes the stairs and not the lift, and on the way out, which goes down others (#3346); and again with those
-            // seats gone, for there may be a shorter way now, past other seats
-            for (int seats = -1, pass = 0; pass < 5 && seats != plan.Anchors.Count; pass++)
+            // seats gone, for there may be a shorter way now, past other seats: until none goes
+            for (int seats = -1; seats != plan.Anchors.Count;)
             {
                 seats = plan.Anchors.Count;
                 var afoot = new TerminalWalk(plan, lifts: false);
-                var (inward, outward) = (afoot.From(street.Level, start), afoot.Toward([(street.Level, start)]));
-                foreach (var (level, at) in ends)
+                // from every street door: the others' ways to the gates join the first one's only somewhere inside
+                foreach (var d in streets)
                 {
-                    Clear(inward.Path(level, at), TerminalWalk.Body);
-                    var way = outward.Path(level, at);
-                    // (cell by cell: only where it turns)
-                    Clear([.. way.Where((p, i) => i == 0 || i == way.Count - 1 || p.Level != way[i - 1].Level || p.Level != way[i + 1].Level
-                        || p.At - way[i - 1].At != way[i + 1].At - p.At)], TerminalWalk.Body);
+                    var from = d.At - d.Out * 0.9f;
+                    var (inward, outward) = (afoot.From(d.Level, from), afoot.Toward([(d.Level, from)]));
+                    foreach (var (level, at) in d == street ? ends : gates)
+                    {
+                        Clear(inward.Path(level, at), TerminalWalk.Body);
+                        var way = outward.Path(level, at);
+                        // (cell by cell: only where it turns)
+                        Clear([.. way.Where((p, i) => i == 0 || i == way.Count - 1 || p.Level != way[i - 1].Level || p.Level != way[i + 1].Level
+                            || p.At - way[i - 1].At != way[i + 1].At - p.At)], TerminalWalk.Body);
+                    }
                 }
             }
 
