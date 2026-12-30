@@ -53,10 +53,10 @@ public static partial class TerminalPlanner
                     for (int i = 0; i < n; i++)
                     {
                         var p = a + d * (n == 1 ? len / 2 : m + (len - 2 * m) * i / (n - 1));
-                        if (Shut(p, o) || !Lies(p, o, d * (wide / 2)) || Before(p, o) is not { } deck) continue;
+                        if (Shut(p, o) || !Lies(p, o, d * (wide / 2), UpperLanding) || Before(p, o) is not { } deck) continue;
                         float rise = _levels[z.Level].Y - AtWall(p, o, deck.Y);
                         // (level with it, the pavement itself is the way)
-                        if (rise >= -UpperSill && (rise <= UpperSill || UpperLanding + rise / TerminalDoor.Grade <= deck.Far - StreetHalf)) found.Add((z.Id, p, o, wide, Math.Max(0, rise)));
+                        if (rise >= -UpperSill && (rise <= UpperSill || UpperLanding + rise / TerminalDoor.Grade <= deck.Far - StreetHalf && Ramp(p, o, d * (wide / 2), rise))) found.Add((z.Id, p, o, wide, Math.Max(0, rise)));
                     }
                 }
             if (found.Count == 0) { _notes.Add("a street on a deck before it, and no floor at its height"); return; }
@@ -85,10 +85,18 @@ public static partial class TerminalPlanner
                 return near.At.DistanceTo(at) < 4 && _in.UpperWall.Count > 0 ? near.Y : street;
             }
 
-            bool Lies(Vector2 p, Vector2 way, Vector2 half)
+            // the ramp goes straight out, also where the street is off to a side
+            bool Ramp(Vector2 p, Vector2 way, Vector2 half, float rise)
+            {
+                float end = UpperLanding + rise / TerminalDoor.Grade;
+                for (float s = UpperLanding + 1; s < end; s += 1) if (!Lies(p, way, half, s)) return false;
+                return Lies(p, way, half, end);
+            }
+
+            bool Lies(Vector2 p, Vector2 way, Vector2 half, float off)
             {
                 foreach (var q in new[] { p - half, p, p + half })
-                    if (_frame.Out(_mirror ? Flip(q + way * UpperLanding) : q + way * UpperLanding) is var at && !_in.UpperDecks.Any(r => r.Contains(at))) return false;
+                    if (_frame.Out(_mirror ? Flip(q + way * off) : q + way * off) is var at && !_in.UpperDecks.Any(r => r.Contains(at))) return false;
                 return true;
             }
 

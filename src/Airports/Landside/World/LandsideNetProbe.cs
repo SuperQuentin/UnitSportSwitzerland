@@ -785,7 +785,7 @@ public partial class LandsideNetProbe : ChatProbe
             if (_role != "LOOK") continue;
             var camera = _camera?.Own ?? Camera();
             var side = d.Out.Orthogonal();
-            await Picture($"upper{n}_street", On(d.At + d.Out * Math.Max(14, far) + side * 6, 1.7f), On(d.At, 1.4f));
+            await Picture($"upper{n}_street", On(d.At + d.Out * 9 + side * 4, 1.7f), On(d.At, 1.5f));
             await Picture($"upper{n}_hall", On(d.At - d.Out * 11 + side * 3, 1.7f), On(d.At, 1.3f));
             await Picture($"upper{n}_above", On(d.At + d.Out * 38 + side * 20, 16), On(d.At, 1));
 
