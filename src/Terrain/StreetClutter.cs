@@ -105,6 +105,13 @@ public static class StreetClutter
         ClutterKind.Cabinet, ClutterKind.PostBox, ClutterKind.CityBin, ClutterKind.Robidog,
     ];
 
+    /// <summary>
+    /// Whether a kind is placed on these streets at all: Ontario has no dog-waste box of Robidog's, no poster column, no
+    /// advertising pillar, and no bollards at its crosswalks (those mapped in OSM come with the road's own props), #3336.
+    /// </summary>
+    public static bool StandsIn(ClutterKind k, StreetLook look) => look == StreetLook.Swiss
+        || k is not (ClutterKind.Robidog or ClutterKind.PosterColumn or ClutterKind.AdPillar or ClutterKind.Bollard);
+
     /// <summary>The circle a piece keeps to itself (m): its half length along the kerb and a little.</summary>
     public static float Radius(ClutterKind k) => k switch
     {
@@ -168,13 +175,13 @@ public static class StreetClutter
     /// kind in <see cref="Order"/> along the streets and on the squares.
     /// </summary>
     /// <param name="surfaces">The road as drawn (#3280): no piece stands on it or on a crosswalk, it slides along the kerb or is left out. Null: not asked.</param>
-    /// <param name="look">Whose streets these are: no Robidog outside Switzerland, the pieces drawn as that country's.</param>
+    /// <param name="look">Whose streets these are: the kinds placed (<see cref="StandsIn"/>), the pieces drawn as that country's.</param>
     /// <param name="on">Whether a point is on the ground these roads are known for (a leaf in its stand-in); null: all of it. Asked with <paramref name="surfaces"/>.</param>
     public static List<ClutterItem> Place(KerbSlots slots, SettlementMap map, RoadTile roads, RoadSurfaces? surfaces = null, StreetLook look = StreetLook.Swiss,
         Func<float, float, bool>? on = null)
     {
         var items = new List<ClutterItem>();
-        Bollards(slots, map, roads, items, surfaces, on, look);
+        if (StandsIn(ClutterKind.Bollard, look)) Bollards(slots, map, roads, items, surfaces, on, look);
         // an old town's chain narrower than a street is a lane: nothing on it (its squares are served below)
         var lane = new bool[slots.Chains.Count];
         for (int c = 0; c < lane.Length; c++)
@@ -186,7 +193,7 @@ public static class StreetClutter
         foreach (var kind in Order)
         {
             var k = kind;
-            if (k == ClutterKind.Robidog && look != StreetLook.Swiss) continue;
+            if (!StandsIn(k, look)) continue;
             Func<KerbSlots.KerbLine, KerbSlot, bool>? offRoad = surfaces == null ? null : (_, s) => OffRoad(surfaces, Item(k, s, look), on);
             var street = new SlotRequest(SlotKind.Other, 100f)
             {
