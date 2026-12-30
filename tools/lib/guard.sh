@@ -1269,8 +1269,9 @@ _guard_import_copied() { # <the run's arguments>
 # $GUARD_GEN0 (hex) to allocate before .NET collects its young objects: every few MB cost an Earth launch 99 s of standing
 # still, 51 with this, for 7 % less CPU and a lower peak. "tests", a dotnet test, runs on $GUARD_TEST_CORES processors: the unit
 # suite keeps 3 busy on average, but with a thread a processor it held 2.6 GB and left the queued games a tenth of what it got.
-# Last and at low priority unless somebody waits for them (guard_tests, #3379).
-GUARD_GEN0=${GUARD_GEN0:-10000000} GUARD_TEST_CORES=${GUARD_TEST_CORES:-4}
+# Last and at low priority unless somebody waits for them (guard_tests, #3379). They collect their garbage closer
+# ($GUARD_TEST_CONSERVE, #3463): the whole suite peaks at 2.1 GB instead of 3.6, for 8 % more CPU.
+GUARD_GEN0=${GUARD_GEN0:-10000000} GUARD_TEST_CORES=${GUARD_TEST_CORES:-4} GUARD_TEST_CONSERVE=${GUARD_TEST_CONSERVE:-7}
 _guard_run_kind_into() {
   local a
   _guard_run_kind=
@@ -1312,6 +1313,7 @@ guard_run() {
   # (a picture run ends as early as a headless one: up to a quarter of its CPU is .NET compiling, 74 000 methods)
   if [ "$_guard_run_kind" = game ]; then local -x DOTNET_GCgen0size=${DOTNET_GCgen0size:-$GUARD_GEN0} DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}
   elif [ "$_guard_run_kind" = tests ]; then
+    local -x DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-$GUARD_TEST_CONSERVE}
     [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && local -x DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
     # behind everything else it takes about three times as long, which is no reason to stop it
     [ -n "${GUARD_TESTS_LOW:-}" ] && { timeout_s=$(( 3 * timeout_s )); set -- nice -n 10 "$@"; }
@@ -1687,7 +1689,7 @@ guard_tests() ( # [--now <why>] cmd...
     [ "$code" = 0 ] || exit 75
   fi
   # free RAM as a build waits for it, less what others were promised; after GUARD_NEED_WAIT s it starts all the same (#2865)
-  need=${GUARD_TEST_NEED_MB:-3500} grow=${TESTS_GROW_MB:-2600} cap=$(guard_ram_cap_mb) max=${GUARD_NEED_WAIT:-600}
+  need=${GUARD_TEST_NEED_MB:-2800} grow=${TESTS_GROW_MB:-2000} cap=$(guard_ram_cap_mb) max=${GUARD_NEED_WAIT:-600}
   [ $lane = short ] && need=${GUARD_TEST_NEED_MB:-2500} grow=${TESTS_GROW_MB:-1200}
   [ -n "$low" ] && max=$(( 3 * max ))
   [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
@@ -1715,6 +1717,7 @@ guard_tests() ( # [--now <why>] cmd...
   )
 )
 _guard_tests_cores() {
+  export DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-$GUARD_TEST_CONSERVE}
   [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && export DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
   return 0
 }
