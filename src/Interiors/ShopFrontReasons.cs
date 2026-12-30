@@ -42,10 +42,15 @@ internal static class ShopFrontReasons
 
     private static readonly ConcurrentDictionary<string, byte> Fronted = new();
 
+    /// <summary>With <c>--leaves</c>: the buildings (<c>stem_index</c>) of the leaves read that stand outside the tiles asked for.</summary>
+    private static readonly HashSet<string> Beside = new();
+
     private sealed class Tally
     {
         public int Units, UnitDoors, Fronts, Second, Offices, Invented, MainFronts, Mapped, Shown, Locked, WrongRoom, Opened, Crossing, Outside, Late;
         public int WrongLevel, Small, StoopsHigh, MainOpen, MainShut, Repeats, RepeatsLeft, Invalid, VenuePlans, VenueInvalid, Joined;
+        /// <summary>Every door that is a building's own way in (as <c>EarthCheck</c> reads it: main, shop's, office's, venue's, a plain unit's): how many, and with no doorway.</summary>
+        public readonly Dictionary<string, (int All, int Shut)> Own = new();
         public readonly ConcurrentQueue<DoorSpot> Stripped = new();
         /// <summary>The mapped shops not shown by what stands in the way (#3024), a finer grouping than <see cref="Unshown"/>.</summary>
         public readonly Dictionary<string, int> Missing = new();
@@ -57,6 +62,7 @@ internal static class ShopFrontReasons
         public void Add(Tally o)
         {
             Units += o.Units; UnitDoors += o.UnitDoors; Fronts += o.Fronts; Second += o.Second; Offices += o.Offices; Invented += o.Invented; MainFronts += o.MainFronts;
+            foreach (var (k, v) in o.Own) Own[k] = (Own.GetValueOrDefault(k).All + v.All, Own.GetValueOrDefault(k).Shut + v.Shut);
             Mapped += o.Mapped; Shown += o.Shown; Locked += o.Locked; WrongRoom += o.WrongRoom; Opened += o.Opened; Crossing += o.Crossing; Outside += o.Outside; Late += o.Late;
             FrontM += o.FrontM; GlassM += o.GlassM; Ms += o.Ms;
             WrongLevel += o.WrongLevel; Invalid += o.Invalid; Joined += o.Joined; VenuePlans += o.VenuePlans; VenueInvalid += o.VenueInvalid; Small += o.Small; StoopsHigh += o.StoopsHigh; MainOpen += o.MainOpen; MainShut += o.MainShut; Repeats += o.Repeats; RepeatsLeft += o.RepeatsLeft;
@@ -79,6 +85,7 @@ internal static class ShopFrontReasons
             sb.AppendLine($"    unit fronts by place and street: {By(Streets)}");
             sb.AppendLine($"    shops the map does not name: {By(Signs)}");
             sb.AppendLine($"    fronts with another of their trade within {StreetShops.RepeatM:F0} m {Repeats}, showing its word too {RepeatsLeft}: {By(SameWord)}");
+            if (Own.Count > 0) sb.AppendLine($"    own doors with no doorway behind, of all: {string.Join(", ", Own.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value.Shut} of {k.Value.All}"))}");
             if (Opened + Locked > 0) sb.AppendLine($"    the rooms: {Small} too small, least {DepthLeast:F1} m deep and {AreaLeast:F0} m2; {WrongLevel} on another floor; {StoopsHigh} doors over 0.35 m off the main door's level; main-door fronts opening {MainOpen}, not {MainShut}: {By(Behind)}");
             if (Opened + Locked > 0) sb.AppendLine($"    behind the unit fronts: into a sales floor {Opened - WrongRoom}, another room {WrongRoom}, no doorway {Locked}; {Late} fitted late, {Crossing} crossing another opening, {Outside} outside the outline; the door warden takes the glass off {Stripped.Count}, {Stripped.Count(d => d.Front == ShopFrontKind.Office)} of them offices; {Invalid} plans of buildings with a front do not validate; of {VenuePlans} buildings holding a dining venue {VenueInvalid}");
         }
@@ -90,8 +97,12 @@ internal static class ShopFrontReasons
         var src = new LocalChunkSource(CmdArgs.Value("--chunks") ?? "terrain_chunks");
         var ids = (CmdArgs.Value("--tiles") ?? CityTiles).Split(',', StringSplitOptions.RemoveEmptyEntries)
             .Select(n => n.Split('_')).Select(p => new TileId(int.Parse(p[0]), int.Parse(p[1]))).ToArray();
+        if (CmdArgs.Has("--awnings")) return ShopLeafPairs.Awnings(CmdArgs.Value("--leaves") ?? throw new ArgumentException("--awnings needs --leaves <dir>"), ids, outPath);
+        if (CmdArgs.Has("--pairs")) return ShopLeafPairs.Run(src, ids, outPath);
+        // --leaves: the same area on the game's own cube leaves (#3216), only the buildings standing in the tiles asked for; else
         // each tile once, as CachingChunkSource gives it to every peer; the passes change only the door rules, nothing cached on it
-        var tiles = ids.AsParallel().AsOrdered().Select(id =>
+        Beside.Clear();
+        var tiles = CmdArgs.Value("--leaves") is { } leavesDir ? ShopLeafPairs.Leaves(leavesDir, ids, Beside) : ids.AsParallel().AsOrdered().Select(id =>
         {
             var roads = src.LoadRoadsAsync(id).GetAwaiter().GetResult();
             var grid = src.LoadChunkAsync(id).GetAwaiter().GetResult();
@@ -102,7 +113,10 @@ internal static class ShopFrontReasons
             Terrain.FloorLift.Apply(tile, grid, roads);
             return (Id: id, Tile: tile, Roads: roads, Grid: grid);
         }).ToArray();
+        ids = tiles.Select(t => t.Id).ToArray();
         if (CmdArgs.Has("--cost")) return Cost(tiles, outPath);
+        if (CmdArgs.Has("--plandiff")) return ShopLeafPairs.PlanDiff(tiles, Beside, outPath);
+        if (CmdArgs.Value("--plan") is { } plans) return ShopLeafPairs.Plans(tiles, plans.Split(','), outPath);
         var sb = new StringBuilder();
         var perTile = tiles.Select(_ => new StringBuilder()).ToArray();
         var lines = new ConcurrentBag<string>();
@@ -119,12 +133,12 @@ internal static class ShopFrontReasons
         for (int i = 0; i < tiles.Length; i++)
         {
             var (id, tile, _, _) = tiles[i];
-            string stem = Terrain.Leaves.LeafTileName.FileStem(id);
+            string stem = $"{id.E}_{id.N}"; // as BuildingKey writes it, a leaf's stand-in too
             var map = BuildingTypes.For(tile);
             var prints = Prints(tiles[i], Enumerable.Range(0, tile.Buildings.Count).ToList());
             var unplaced = BuildingFootprint.UnplacedWhy.Keys.Select(k => k[..k.IndexOf('|')]).ToHashSet();
             for (int b = 0; b < prints.Length; b++)
-                if (prints[b] is { } fp && (fp.Extra.Any(d => d.Unit) || unplaced.Contains($"{stem}_{b}")
+                if (prints[b] is { } fp && !Beside.Contains($"{stem}_{b}") && (fp.Extra.Any(d => d.Unit) || unplaced.Contains($"{stem}_{b}")
                     || map.DiningOf(b).Count > 0 || StreetShops.HeldBy(tile, b).Count > 0 || VenueFront.Has(fp.Door))) touched[i].Add(b);
         }
         var streetFronts = BuildingFootprint.StreetFronts;
@@ -215,7 +229,7 @@ internal static class ShopFrontReasons
         var (id, tile, _, _) = at;
         var b = tile.Buildings[i];
         var map = BuildingTypes.For(tile);
-        string key = $"{Terrain.Leaves.LeafTileName.FileStem(id)}_{i}";
+        string key = $"{id.E}_{id.N}_{i}";
         string rule = StreetShops.Why?.GetValueOrDefault(key) ?? "no rule ran";
         var runs = streetFronts.GetValueOrDefault(key) ?? [];
         var left = fronts.ToList();
@@ -244,7 +258,7 @@ internal static class ShopFrontReasons
                 : dining > 0 ? units > 0 ? "a venue, units without a front" : "a venue, no unit"
                 : units > 0 ? "units without a front" : "no unit, no front";
             t.Missing[why] = t.Missing.GetValueOrDefault(why) + 1;
-            var (e, n) = id.Global(h.X, h.Z);
+            var (e, n) = ShopLeafPairs.Lv95(id, h.X, h.Z);
             lines.Add(FormattableString.Invariant($"  {(BuildingFootprint.EndShops ? "" : "one side: ")}missing [{why}] {key} EGID {b.Egid} {b.Kind} {kind} at {e:F0},{n:F0}, {wall:F0} m from a {run:F0} m street wall; {InteriorGenerator.Storeys(b).Count} storeys, {doors.Count} doors, {units} units, {fronts.Count} fronts, {left.Count} of them another shop's, {dining} dining; {rule}"));
         }
     }
@@ -258,7 +272,7 @@ internal static class ShopFrontReasons
     {
         int i = fp.Key.Index;
         var b = at.Tile.Buildings[i];
-        string key = $"{Terrain.Leaves.LeafTileName.FileStem(at.Id)}_{i}";
+        string key = $"{at.Id.E}_{at.Id.N}_{i}";
         if (!doors.Any(d => d.Unit) || !streetFronts.TryGetValue(key, out var runs)) return;
         bool dining = map.DiningOf(i).Count > 0;
         var flats = InteriorGenerator.ApartmentTypeFor(fp, b.Kind, InteriorGenerator.Storeys(b).Count, false);
@@ -284,7 +298,7 @@ internal static class ShopFrontReasons
             string kind = plan.StartsWith("a box", StringComparison.Ordinal) ? plan == "a box" ? "a box" : "a box, its wings do not plan" : "wings";
             lock (t.Bare) t.Bare[$"{kind}, {side}"] = t.Bare.GetValueOrDefault($"{kind}, {side}") + (int)len;
             var mid = r.Normal * r.Offset + along * ((r.S0 + r.S1) / 2);
-            var (e, n) = at.Id.Global(mid.X, mid.Y);
+            var (e, n) = ShopLeafPairs.Lv95(at.Id, mid.X, mid.Y);
             lines.Add(FormattableString.Invariant($"  {(BuildingFootprint.EndShops ? "" : "one side: ")}bare [{kind}, {side}] {key} EGID {b.Egid} {b.Kind} {len:F0} m at {e:F0},{n:F0}, street {r.Street:F0} m, glass {glass:F0} m; plan {fp.Width:F0} x {fp.Depth:F0}: {plan}"));
         }
     }
@@ -311,7 +325,7 @@ internal static class ShopFrontReasons
         })).ToArray();
         t.Ms = sw.Elapsed.TotalMilliseconds;
         var street = BuildingFootprint.StreetInFront(roads);
-        string stem = Terrain.Leaves.LeafTileName.FileStem(id);
+        string stem = $"{id.E}_{id.N}"; // as BuildingKey writes it, a leaf's stand-in too
         foreach (var d in doors)
         {
             if (d.Width <= 0) continue;
@@ -338,14 +352,14 @@ internal static class ShopFrontReasons
             by[why] = by.GetValueOrDefault(why) + 1;
         }
         foreach (var (k, why) in BuildingFootprint.UnplacedWhy!)
-            if (k.StartsWith(stem + "_", StringComparison.Ordinal)) t.Unplaced[why] = t.Unplaced.GetValueOrDefault(why) + 1;
+            if (k.StartsWith(stem + "_", StringComparison.Ordinal) && !Beside.Contains(k[..k.IndexOf('|')])) t.Unplaced[why] = t.Unplaced.GetValueOrDefault(why) + 1;
         // the mapped shops shown: a building's fronts of a kind, as many as it holds of it (a corner shop's two windows show one shop)
         var byBuilding = doors.Where(d => d.Width > 0).ToLookup(d => d.Index);
         for (int i = 0; i < tile.Buildings.Count; i++)
         {
             var held = StreetShops.HeldBy(tile, i).Where(h => h.Kind != ShopFrontKind.None)
                 .Select(h => StreetShops.Localise(h.Kind, StreetShops.PlaceAt(tile, h.X, h.Z))).ToList();
-            if (held.Count == 0) continue;
+            if (held.Count == 0 || Beside.Contains($"{stem}_{i}")) continue;
             var fronts = byBuilding[i].Where(ShopDress.Has).ToList();
             int shown = held.GroupBy(k => k).Sum(g => Math.Min(g.Count(), fronts.Count(d => d.Front == g.Key)));
             t.Mapped += held.Count;
@@ -360,7 +374,7 @@ internal static class ShopFrontReasons
         }
         foreach (var (k, runs) in streetFronts)
         {
-            if (!k.StartsWith(stem + "_", StringComparison.Ordinal)) continue;
+            if (!k.StartsWith(stem + "_", StringComparison.Ordinal) || Beside.Contains(k)) continue;
             foreach (var r in runs)
             {
                 var mid = r.Normal * r.Offset + new Vector2(-r.Normal.Y, r.Normal.X) * ((r.S0 + r.S1) / 2);
@@ -404,7 +418,7 @@ internal static class ShopFrontReasons
             if (pass == "before") Fronted.TryAdd(key, 0);
             else if (pass == "all" && !Fronted.ContainsKey(key) && d.Front is not (ShopFrontKind.Office or ShopFrontKind.Vacant))
             {
-                var (e, n) = id.Global(d.Position.X + d.Outward.X * 2, d.Position.Z + d.Outward.Z * 2);
+                var (e, n) = ShopLeafPairs.Lv95(id, d.Position.X + d.Outward.X * 2, d.Position.Z + d.Outward.Z * 2);
                 lines.Add(FormattableString.Invariant($"  new shop {stem} #{d.Index}/{d.Slot} --at {e:F1},{n:F1} front {d.Span:F1} m {d.Front}"));
             }
         }
@@ -414,18 +428,20 @@ internal static class ShopFrontReasons
         {
             Interlocked.Increment(ref t.VenuePlans);
             var l = InteriorGenerator.Generate(tile, i, roads, grid);
+            if (l == null) { lines.Add($"  {pass}: no plan for {stem} #{i} {tile.Buildings[i].Kind}, holding a dining venue"); return; }
             if (InteriorValidator.Validate(l) is not { Count: > 0 } wrong) return;
             Interlocked.Increment(ref t.VenueInvalid);
             var own = doors.Where(d => d.Index == i && d.Venue > 0).Select(d => $"door {d.Slot} venue {d.Venue} span {d.Span:F1}");
             lines.Add($"  {pass}: venue plan {stem} #{i} {l.Kind} {l.Type} does not validate: {string.Join("; ", wrong.Take(3))} ({string.Join(", ", own)})");
         });
         var mainY = doors.Where(d => d.Slot == 0).GroupBy(d => d.Index).ToDictionary(g => g.Key, g => g.First().Position.Y);
-        Parallel.ForEach(doors.Where(ShopDress.Has).GroupBy(d => d.Index), g =>
+        Parallel.ForEach(doors.Where(d => d.Width > 0 && (d.Unit || d.Slot == 0)).GroupBy(d => d.Index), g =>
         {
             var why = InteriorGenerator.DoorWhy = [];
             var l = InteriorGenerator.Generate(tile, g.Key, roads, grid);
             InteriorGenerator.DoorWhy = null;
-            if (InteriorValidator.Validate(l) is { Count: > 0 } wrong)
+            if (l == null) { lines.Add($"  {pass}: no plan for {stem} #{g.Key} {tile.Buildings[g.Key].Kind}, with a door of its own"); return; }
+            if (g.Any(ShopDress.Has) && InteriorValidator.Validate(l) is { Count: > 0 } wrong)
             {
                 Interlocked.Increment(ref t.Invalid);
                 lines.Add($"  {pass}: plan {stem} #{g.Key} {l.Type} does not validate: {string.Join("; ", wrong.Take(2))}");
@@ -435,6 +451,11 @@ internal static class ShopFrontReasons
             foreach (var d in g)
             {
                 var e = l.EntranceOf(new DoorKey(building, d.Slot).ToString());
+                string kind = d.Venue > 0 ? d.Unit ? "a venue's" : "a venue's main" : !d.Unit ? "main" : !ShopDress.Has(d) ? "a plain unit's" : d.Front == ShopFrontKind.Office ? "an office's" : "a shop's";
+                lock (t) t.Own[kind] = (t.Own.GetValueOrDefault(kind).All + 1, t.Own.GetValueOrDefault(kind).Shut + (e == null ? 1 : 0));
+                if (e == null && !(d.Unit && ShopDress.Has(d)))
+                    lines.Add($"  {pass}: own door shut, {kind}: {stem} #{g.Key} door {d.Slot} front {d.Span:F1} m, plan {l.Type} [{why.GetValueOrDefault(new DoorKey(building, d.Slot).ToString(), "?")}]");
+                if (!ShopDress.Has(d)) continue;
                 int? behind = e == null ? null : InteriorGenerator.EntryRoom(l.GroundFloor.Rooms, e);
                 if (!d.Unit)
                 {

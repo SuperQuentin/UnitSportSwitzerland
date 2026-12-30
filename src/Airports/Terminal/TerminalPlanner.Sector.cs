@@ -14,16 +14,17 @@ public static partial class TerminalPlanner
     private const float BorderDoor = 4, BorderDoorHigh = 2.8f;
 
     /// <summary>The plan of both parts, or null and why the building stays one country's.</summary>
-    private static TerminalPlan? Two(TerminalInput input, bool toilets, out string? why, bool flat = false)
+    private static TerminalPlan? Two(TerminalInput input, bool toilets, out string? why, bool flat = false, bool mixed = false)
     {
         var whole = new Work(input) { Flat = flat };
         why = whole.Halve(out var ours, out var theirs);
         if (why != null) return null;
-        var (a, b) = (new Work(ours!) { ToiletsFirst = toilets, Flat = flat }, new Work(theirs!) { ToiletsFirst = toilets, Flat = flat });
+        var (a, b) = (new Work(ours!) { ToiletsFirst = toilets, Flat = flat, Mixed = mixed }, new Work(theirs!) { ToiletsFirst = toilets, Flat = flat, Mixed = mixed });
         if ((a.Begin() ?? b.Begin() ?? Work.Join(a, b)) is { } bad) { why = bad; return null; }
         var both = whole.Together(a, b, input.Second!);
         // (both parts have the same floors: what one has no way up to, neither has)
-        return !flat && (a.CutOff || b.CutOff) ? Two(input, toilets, out why, flat: true) : both;
+        if (!flat && (a.CutOff || b.CutOff)) return Two(input, toilets, out why, flat: true, mixed: true);
+        return !mixed && (a.NoWayDown || b.NoWayDown) ? Two(input, toilets, out why, flat, mixed: true) : both;
     }
 
     private sealed partial class Work

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Self-test of the unit tests' queue (#3379: guard_tests, guard_unit in guard.sh, tools/unit.sh; a dotnet of its own, no
-# compiler, ~1 min): one run at a time, short first, at low priority, no build slot kept, and who goes before the others.
+# compiler, ~1 min): one whole suite at a time, short ones beside it, at low priority, no build slot kept, and who goes before the others.
 # The parts run side by side. Usage: bash tools/lib/guard_tests_test.sh   -> prints RESULT: ok / RESULT: FAILED
 cd "$(dirname "$0")/../.." || exit 1
 T=$(mktemp -d) || exit 1
@@ -28,11 +28,17 @@ seen() { tr '\n' ',' < "$D/log"; }
 ( part order
 touch "$D/hold.a"; guard_run 90 "$D/a.log" dotnet test --no-build a 2>/dev/null & until_log "a start"
 guard_tests dotnet test --no-build all 2>/dev/null & queued 1
-guard_tests dotnet test --no-build --filter some 2>/dev/null & queued 2
 sleep 3; check "one run at a time, at low priority on 4 processors ($(seen))" '[ "$(seen)" = "a start 10 4," ]'
-check "the queue says which and how long" 'bash tools/lib/guard.sh tests | grep -q "queue 1: .*--filter some (~3 min)"'
-rm "$D/hold.a"; until_log "all end"
-check "some of the tests go before all of them ($(seen))" '[ "$(seen)" = "a start 10 4,a end,some start 10 4,some end,all start 10 4,all end," ]' ) &
+check "the queue says which and how long" 'bash tools/lib/guard.sh tests | grep -q "queue 1: .*no-build all (~15 min)"'
+touch "$D/hold.some"; guard_tests dotnet test --no-build --filter some 2>/dev/null & until_log "some start"
+check "some of the tests go beside a whole suite, at low priority too ($(seen))" '[ "$(seen)" = "a start 10 4,some start 10 4," ]'
+guard_tests dotnet test --no-build --filter=next next 2>/dev/null & n=0; until [ "$(ls "$D/tests-short.queue" 2>/dev/null | wc -l)" -ge 1 ] || [ $n -gt 300 ]; do sleep 0.2; n=$(( n + 1 )); done
+TESTS_WHAT="half of them (~12 min)" guard_tests dotnet test --no-build --filter half 2>/dev/null & queued 2
+sleep 3; check "one of them at a time, and none that says it is long ($(seen))" '[ "$(seen)" = "a start 10 4,some start 10 4," ]'
+bash tools/unit.sh now "me" > "$D/said" 2>&1; until_log "next end"
+check "tools/unit.sh now finds the ones of both queues ($(grep -c "goes before" "$D/said"))" '[ "$(grep -c "goes before" "$D/said")" = 3 ] && [[ $(seen) == *"next start 0 4,"* ]]'
+rm "$D/hold.a" "$D/hold.some"; until_log "all end"; until_log "half end"; wait
+check "nothing stays in the short ones' queue" '[ -z "$(ls "$D/tests-short.queue" "$D/tests-short.lock.now" | grep "^[0-9]")" ]' ) &
 
 ( part now
 touch "$D/hold.a" "$D/hold.c"; guard_tests dotnet test --no-build a 2>/dev/null & until_log "a start"
@@ -57,7 +63,7 @@ check "a running one goes back to normal priority ($a, then $b)" '[ "$a $b" = "B
 
 ( part build
 touch "$D/hold.x"; bash tools/build.sh -- dotnet test tests/UnitSportSwitzerland.Tests -c Release --filter A -p:Z=1 --logger trx x 2>/dev/null & until_log "x start"
-check "a test given to the builds' queue keeps no build slot" '[ ! -d "$D/build.lock" ] && [ ! -d "$D/build-small.lock" ] && [ -d "$D/tests.lock" ]'
+check "a test given to the builds' queue keeps no build slot" '[ ! -d "$D/build.lock" ] && [ ! -d "$D/build-small.lock" ] && [ -d "$D/tests-short.lock" ]'
 rm "$D/hold.x"; wait $!; rc=$?
 check "its build gets the build's arguments, the tests all of them ($rc)" '[ "$rc" = 7 ] && [ "$(sed -n 1p "$D/args")" = "build tests/UnitSportSwitzerland.Tests -c Release -p:Z=1 x -v q -nologo" ] && [ "$(sed -n 2p "$D/args")" = "test --no-build tests/UnitSportSwitzerland.Tests -c Release --filter A -p:Z=1 --logger trx x" ]'
 : > "$D/args"; bash tools/unit.sh --filter A 2>/dev/null; bash tools/unit.sh --no-build tests/MapCore.Tests 2>/dev/null
@@ -73,6 +79,8 @@ check "under a heavy slot it does not wait for the others ($(seen))" '[ "$(seen)
 TESTS_WAIT=3 guard_tests dotnet test --no-build c 2>/dev/null
 check "nor for ever ($(seen))" '[[ $(seen) == *"c start 0 4,c end,"* ]]'
 rm "$D/hold.a"; wait
+bash -uc '. tools/lib/guard.sh; guard_tests --now me dotnet test --no-build u; guard_tests dotnet test --no-build --filter=v v; guard_run 60 "$D/w.log" dotnet test --no-build w' > /dev/null 2> "$D/err"
+check "in a script under set -u too" '! grep -q unbound "$D/err" && [ "$(grep -cE "^[uvw] end" "$D/log")" = 3 ]'
 GUARD_NEED_WAIT=2 GUARD_TEST_NEED_MB=99999999 TESTS_NOW=me guard_tests dotnet test --no-build d 2> "$D/err"
 check "it waits for free RAM, then starts all the same" 'grep -q "the tests wait up to 2s" "$D/err" && grep -q "d end" "$D/log"'
 GUARD_NEED_WAIT=20 GUARD_TEST_NEED_MB=99999999 guard_tests dotnet test --no-build e 2> "$D/err" & n=0; until grep -q "the tests wait" "$D/err" 2>/dev/null || [ $n -gt 300 ]; do sleep 0.2; n=$(( n + 1 )); done
