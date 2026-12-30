@@ -266,6 +266,7 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 - **The game's build has first claim on the RAM (#3420, Dec 29 2026)**: its one slot was held ~137 s per build waiting for RAM and ~120 s compiling, with 22
   builds behind it, since the 5 GB each build gave back went to whoever had asked earlier. Now runs, small jobs and tests leave it what it needs even
   if they asked first (5 min at most), and it waits only for jobs already let in.
+  A small build only 1 min (`BUILD_SMALL_HOLD_S`, #3500): it stood 320 s in its slot to run 82.
   One with nothing to compile starts with 3 GB free (`BUILD_DONE_MB`, #3422): one held the slot 292 s for 6 GB, then took 12 s.
 - **A running game build counts its compiler as used (#3433)**: the compiler is the shared server (VBCSCompiler), under nobody, so a build counted 36-210 MB
   of its 5000 and the rest was held back twice, taken by the server and promised to the build. `_guard_hold_mb <pid> compiler` adds the server.

@@ -92,6 +92,8 @@ public static partial class OsmRoads
         /// <summary>What <see cref="MergeDualCarriageways"/> did (#2439).</summary>
         public DualStats Dual { get; } = new();
         public TurnLaneStats TurnLanes { get; } = new();
+        /// <summary>The stretches of streets mapped twice (#3213, <see cref="DropWaysOnTop"/>): the way kept, the way dropped, metres.</summary>
+        public List<(long Kept, long Dropped, double M)> OnTop { get; } = [];
     }
 
     private static readonly HashSet<string> ExtraWayKeys =
@@ -194,6 +196,7 @@ public static partial class OsmRoads
     {
         var sidewalks = region.Roads.Where(p => p.Tags.GetValueOrDefault("footway") == "sidewalk").ToList();
         region.Roads.RemoveAll(p => !Classify(p, region.Rules.Lanes, region.Skipped));
+        DropWaysOnTop(region);           // #3213: before the sidewalks, which then lie along the way that stays
         Sidewalks(region.Roads, sidewalks);
         foreach (var p in region.Rails) ClassifyRail(p);
         MergeDualCarriageways(region);   // #2439: before the divided marks, so a merged road is one two-way road
@@ -697,6 +700,7 @@ public static partial class OsmRoads
         sb.Append(inv, $"  road parts {region.Roads.Count:N0}, {region.Roads.Sum(p => p.Length) / 1000:N1} km; by class: ")
             .Append(string.Join(", ", region.Roads.GroupBy(p => p.Cls).OrderBy(g => g.Key).Select(g => string.Create(inv, $"{g.Key} {g.Count()} ({g.Sum(p => p.Length) / 1000:N1} km)"))))
             .Append('\n');
+        sb.Append(CultureInfo.InvariantCulture, $"  streets mapped twice (#3213): {region.OnTop.Count:N0} stretches dropped ({region.OnTop.Sum(t => t.M):F0} m)\n");
         sb.Append(region.Dual.Format());
         sb.Append(region.TurnLanes.Format());
         sb.Append("  divided by highway: ").Append(string.Join(", ", region.Roads.Where(p => (p.Flags & RoadFlags.Divided) != 0)
