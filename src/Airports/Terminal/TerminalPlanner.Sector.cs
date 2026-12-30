@@ -188,7 +188,7 @@ public static partial class TerminalPlanner
                 Levels = p.Levels.Count >= q.Levels.Count ? p.Levels : q.Levels, Notes = [.. p.Notes, .. q.Notes.Select(n => $"{second.Country}: {n}")], Stations = p.Stations,
                 Zones = [.. p.Zones, .. q.Zones.Select(z => new TerminalZone
                 {
-                    Id = Zone(z.Id), Kind = z.Kind, Access = z.Access, Level = z.Level, Parent = Zone(z.Parent), Patch = z.Patch, Pieces = z.Pieces, Frame = z.Frame, Room = z.Room,
+                    Id = Zone(z.Id), Kind = z.Kind, Access = z.Access, Level = z.Level, Parent = Zone(z.Parent), Patch = z.Patch, Walkway = z.Walkway, Pieces = z.Pieces, Frame = z.Frame, Room = z.Room,
                     Clear = z.Clear, Arms = z.Arms, Body = z.Body, Name = z.Name, Mapped = z.Mapped, Land = second.Country,
                 })],
                 Doors = [.. p.Doors, .. q.Doors.Select(d => d with { From = Zone(d.From), To = Zone(d.To), Ref = d.Kind == DoorKind.Entrance ? On(d.Ref, entrances) : d.Ref })],

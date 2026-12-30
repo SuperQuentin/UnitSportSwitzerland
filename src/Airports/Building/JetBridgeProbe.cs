@@ -181,6 +181,12 @@ public partial class JetBridgeProbe : ChatProbe
         Expect(await Walk(way, "from the cabin through the bridge to the lounge"), "A is out in the lounge after the landing");
         Expect(!Me.Aboard, "and no longer aboard");
         await Seconds(2);
+        if (_building.Bridges.Landings.FirstOrDefault(l => l.Door == bridge.Plan.Door) is { } landing)
+        {
+            await Doors(landing);
+            Me.DebugLaunch(_building.ToGlobal(inside + Vector3.Up * 0.1f), Vector3.Zero);
+            await Until(() => Me.IsOnFloor(), 5);
+        }
         // in again, to a seat
         const int seat = 40;
         var row = plane.Visual!.GlobalTransform.AffineInverse() * FootPlayer.SeatStandSpot(plane, seat)!.Value;
@@ -229,6 +235,40 @@ public partial class JetBridgeProbe : ChatProbe
         // out through the glass beside the gate at the bridge and its aircraft, from either side
         foreach (var (name, side) in new[] { ("6b_lounge_left", -1f), ("6c_lounge_right", 1f) })
             await Picture(name, () => _building.ToGlobal(AirportTerminals.At3(_building.Shape.Plan, door.Level, door.At - door.Out * 5 + new Vector2(-door.Out.Y, door.Out.X) * side * 9) + Vector3.Up * 1.7f), () => Middle(b), 0.5);
+    }
+
+    /// <summary>
+    /// The two doors of the landing the bridge ends on (#3327), as its flight has them and then in each of their three states: into the lounge only while they board,
+    /// down the stairs at any hour, and never back up from there.
+    /// </summary>
+    private async Task Doors(TerminalLanding l)
+    {
+        var plan = _building.Shape.Plan;
+        var zone = plan.LandingAt(l.Door)!;
+        var (gate, stairs) = (plan.WayTo(l.Door), plan.Doors.Find(d => d.From == zone.Id && d.To >= 0 && d.To != zone.Id)!);
+        Expect(await Until(() => l.Open is { Gate: < 0.05f, Stairs: > 0.95f }, 10), F($"passengers get off: the landing's door to the stairs is open and the gate's shut ({l.Said})"));
+        var trip = AirportTerminals.TripToGate(plan, plan.Doors[l.Door].At, plan.Gates.FindIndex(g => g.Door == l.Door));
+        float floor = plan.Levels[zone.Level].Y;
+        int foot = trip?.Ashore.FindIndex(p => p.Y < floor - 2.5f && plan.Levels.Exists(v => Math.Abs(v.Y - p.Y) < 0.05f)) ?? -1;
+        Expect(foot > 0, "there is a way down from the landing");
+        if (foot <= 0) return;
+        var down = trip!.Ashore.Take(foot + 2).ToList();
+        List<Func<Vector3>> There(IEnumerable<Vector3> points) => [.. points.Select(p => (Func<Vector3>)(() => _building.ToGlobal(p)))];
+        float Past(TerminalDoor d) => _building.ToLocal(Me!.GlobalPosition) is var q ? (new Vector2(q.X, q.Z) - d.At).Dot(d.Out) : 0;
+        foreach (var (what, told) in new[] { ("as they get off", new People.LandingDoors(false, true)), ("as they board", new People.LandingDoors(true, false)), ("with no flight", default) })
+        {
+            l.Told = told;
+            Me!.DebugLaunch(_building.ToGlobal(l.Middle + Vector3.Up * 0.1f), Vector3.Zero);
+            await Seconds(2.5);
+            await Walk(There([AirportTerminals.At3(plan, gate.Level, gate.At + gate.Out), AirportTerminals.At3(plan, gate.Level, gate.At - gate.Out * 2.5f)]), $"from the landing to the lounge {what}");
+            Expect(Past(gate) < 0 == told.Gate, F($"{what} one {(told.Gate ? "gets" : "does not get")} between the landing and the lounge ({Past(gate):F2} m past the door)"));
+            Me.DebugLaunch(_building.ToGlobal(l.Middle + Vector3.Up * 0.1f), Vector3.Zero);
+            await Seconds(1.5);
+            Expect(await Walk(There(down.Skip(1).Prepend(AirportTerminals.At3(plan, stairs.Level, stairs.At - stairs.Out))), $"down the landing's stairs {what}"), $"{what} one gets down from the landing");
+            await Walk(There(Enumerable.Reverse(down)), $"back up them {what}");
+            Expect(Past(stairs) > 0 || _building.ToLocal(Me.GlobalPosition).Y < floor - 1, F($"{what} nobody gets up from the stairs onto the landing ({Past(stairs):F2} m before the door)"));
+        }
+        l.Told = null;
     }
 
     /// <summary>

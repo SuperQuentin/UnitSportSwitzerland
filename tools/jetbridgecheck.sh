@@ -13,7 +13,7 @@ PORT=${PORT:-7897}
 WORLD=(--world fixture --chunks fixture:airport)
 # shellcheck disable=SC2206
 [ -n "${WHERE:-}" ] && WORLD=($WHERE)
-WORLD+=(--systems "${SYSTEMS:-airports,physics,network,interiors,sky,ui}" --traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-19.05}")
+WORLD+=(--systems "${SYSTEMS:-${WHERE:+terrain,}airports,physics,network,interiors,sky,ui}" --traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-19.05}")
 if [ -n "${SOLO:-}" ]; then
   HOW=(--headless --fixed-fps 60); PICS=()
   [ -n "${SHOTS:-}" ] && { HOW=(--fixed-fps 60 --resolution 1600x900); PICS=(--style cartoon --jetbridgeshots "$SHOTS"); }

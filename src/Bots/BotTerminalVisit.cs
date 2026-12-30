@@ -177,11 +177,13 @@ public sealed class BotTerminalVisit(Random rng)
                     return false;
                 }
                 if (now - _since < _linger && s_gate == null && !_boarded) return false;
-                if (_bridge == null && BridgeHere(building) is { } bridge && bridge.StaysOpen(BridgeStay)
+                // (the landing before the bridge is shut until its flight boards, #3327)
+                bool shut = building.Bridges.Landings.FirstOrDefault(l => l.Door == _trip!.Result!.Door) is { Said.Gate: false };
+                if (_bridge == null && !shut && BridgeHere(building) is { } bridge && bridge.StaysOpen(BridgeStay)
                     && (s_gate == null || AirTraffic.Clock > bridge.Order!.Value.At + bridge.Seconds + 90))
                 {
                     _bridge = bridge;
-                    _route = new TerminalRoute(BridgeWay.Aboard(bridge.Plan, bridge.Pose));
+                    _route = new TerminalRoute([.. _trip!.Result!.Board ?? [], .. BridgeWay.Aboard(bridge.Plan, bridge.Pose)]);
                     GD.Print($"[bots] {body.Name} goes aboard by the jet bridge at stand {bridge.Plan.Stand}");
                     Go(Phase.Aboard, now);
                     return false;
@@ -208,7 +210,7 @@ public sealed class BotTerminalVisit(Random rng)
                 }
                 GD.Print($"[bots] {body.Name} is back at gate {_trip!.Result!.Gate} from the aircraft");
                 if (_flight != null) AirPassengers.Instance?.Serve(body, PassengerAsk.GiveUp);
-                _route = new TerminalRoute(_trip.Result.Out);
+                _route = new TerminalRoute(_trip.Result.Ashore);
                 Go(Phase.Back, now);
                 return false;
             case Phase.Seat:

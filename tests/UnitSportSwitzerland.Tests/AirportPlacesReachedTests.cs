@@ -42,7 +42,7 @@ public class AirportPlacesReachedTests(ITestOutputHelper log)
             foreach (var z in places.Unvisited())
             {
                 // who lands goes straight to the belt and out, so what lies on that way alone has nobody yet
-                bool landing = z.Access == Access.Arrived || z.Parent >= 0 && plan.Zones[z.Parent].Access == Access.Arrived;
+                bool landing = z.Access == Access.Arrived || z.Parent >= 0 && (plan.Zones[z.Parent].Access == Access.Arrived || plan.Zones[z.Parent].Kind == ZoneKind.WayOut);
                 string what = $"{z.Kind} {z.Id} on {z.Level} ({z.Access})";
                 if (landing || z.Access == Access.Staff) log.WriteLine($"{name}: {what}, not for who leaves"); else bad.Add(what);
             }

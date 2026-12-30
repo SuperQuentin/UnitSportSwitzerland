@@ -140,8 +140,12 @@ public sealed class TerminalShape
             var door = Plan.Doors[i];
             if (door.Level != level.Index || Math.Abs(door.Out.Dot(w.Out)) < 0.95f || Math.Abs((door.At - w.A).Dot(w.Out)) > 0.12f) continue;
             float u = (door.At - w.A).Dot(d);
-            if (u < 0 || u > len) continue;
-            float a = Math.Max(0.1f, u - door.Width / 2), b = Math.Min(len - 0.1f, u + door.Width / 2);
+            float a = u - door.Width / 2, b = u + door.Width / 2;
+            // (an opening may go on past the end of this wall, into the next one of the same two halls)
+            bool on = door.Kind == DoorKind.Opening && door.Ref == null && door.To >= 0 && (door.From, door.To) is var (from, to) && (from == w.Zone && to == w.Other || from == w.Other && to == w.Zone);
+            if ((u < 0 || u > len) && !on) continue;
+            a = on && a < -0.05f ? 0 : Math.Max(0.1f, a);
+            b = on && b > len + 0.05f ? len : Math.Min(len - 0.1f, b);
             // a wide way between two halls goes up to a beam under the lower ceiling
             float top = door.Kind == DoorKind.Opening && door.Ref == null ? Math.Max(door.Height, Math.Min(zone.Clear, w.Other >= 0 ? Plan.Zones[w.Other].Clear : zone.Clear) - 0.5f) : door.Height;
             if (b - a > 0.5f) cuts.Add(new WallCut(a, b, 0, w.Other == TerminalWall.Drop ? zone.Clear : top, WallCutKind.Door, i));

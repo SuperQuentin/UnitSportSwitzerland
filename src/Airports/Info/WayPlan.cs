@@ -24,6 +24,7 @@ public sealed class WayPlan
     /// <summary>A traveller with a bag, metres a second.</summary>
     public const float Pace = 1.2f;
     public const float RowHeight = 0.34f, Under = 2.5f;
+    private const float LowUnder = 2.2f;
     /// <summary>The most lines on one sign.</summary>
     public const int MaxRows = 5;
 
@@ -209,7 +210,7 @@ public sealed class WayPlan
         }
         // (two doors with one number are one gate to whoever looks for it)
         foreach (var g in Plan.Gates.Where(g => g.Door >= 0).GroupBy(g => g.Ref).OrderBy(g => g.Key, GateOrder))
-            Add(WayKind.Gate, g.Key, g.First().Side, g.Select(k => Plan.Doors[k.Door]).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)), Plan.Zones[g.First().Zone].Land);
+            Add(WayKind.Gate, g.Key, g.First().Side, g.Select(Plan.WayTo).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)), Plan.Zones[g.First().Zone].Land);
         // the gates of another building are at the cabin that goes there
         if (Plan.Role == TerminalRole.Satellite) return;
         foreach (var s in Plan.Stations.Where(s => s.Way.Gates.Length > 0).OrderBy(s => s.Way.Gates, GateOrder))
@@ -430,7 +431,18 @@ public sealed class WayPlan
     internal static bool InCone(WaySign? from, WayArrow? arrow, Vector2 at, Vector2 p) => from == null || arrow is not { } a || Dir(p - at).Dot(Points(from.Reads, a)) >= WayReader.Cone;
 
     private bool CanLead(WaySign? from, WayArrow? arrow, int level, Vector2 at, WaySign s) => s != from && s.Level == level && at.DistanceTo(s.At) is > 1 and <= Reach
-        && WayReader.Faces(s.At, s.Faces, at, s.Link >= 0) && InCone(from, arrow, at, s.At) && Walk.Sees(level, at, s.At);
+        && WayReader.Faces(s.At, s.Faces, at, s.Link >= 0) && InCone(from, arrow, at, s.At) && (Walk.Sees(level, at, s.At) || ThroughGlass(level, at, s));
+
+    /// <summary>From a jet bridge's landing the board over its own stairs is read through the glass between the two (#3327), which a walk's view takes for a wall.</summary>
+    internal bool ThroughGlass(int level, Vector2 at, WaySign s)
+    {
+        if (s.Link < 0 || s.Up || s.Level != level || at.DistanceTo(s.At) > Glass) return false;
+        int stairs = Plan.Links[s.Link].UpperZone, zone = Walk.ZoneOf(level, at);
+        return zone >= 0 && Plan.Zones[zone].Kind == ZoneKind.Landing && Plan.Zones[stairs].Kind == ZoneKind.Stairwell && Plan.Doors.Exists(d => d.From == zone && d.To == stairs);
+    }
+
+    /// <summary>The farthest that is told of a board through those panes, metres.</summary>
+    private const float Glass = 9;
 
     internal bool SeesMark(WaySign? from, WayArrow? arrow, int level, Vector2 at, WayTarget t) => t.Marks.Any(m => m.Level == level && (m.At.DistanceTo(at) < 2 || m.At.DistanceTo(at) <= Read
         && (m.Faces is not { } f || WayReader.Faces(m.At, f, at, true)) && InCone(from, arrow, at, m.At) && Walk.Sees(level, at, m.At)
@@ -459,17 +471,19 @@ public sealed class WayPlan
     {
         var l = Plan.Links[link];
         // who rides reads it walking in: along the run on the way up, against it down; a lift has its doors at one side
-        bool lift = l.Kind == LinkKind.Lift;
+        bool lift = l.FromFront;
         var into = up || lift ? l.Frame.AxisZ : -l.Frame.AxisZ;
-        var at = l.Frame.Out(new Vector2(0, up || lift ? -0.1f : l.Run + 0.1f));
+        var at = l.Frame.Out(new Vector2(l.Lane(!up), up || lift ? -0.1f : l.Run + 0.1f));
         int level = up ? l.LowerLevel : l.UpperLevel;
-        float room = Math.Max(2.4f, l.Width), clear = Plan.ClearAt(up ? l.LowerZone : l.UpperZone, at), y = Under;
+        float room = Math.Max(2.4f, l.Width), clear = Plan.ClearAt(up ? l.LowerZone : l.UpperZone, at);
+        // (a jet bridge's stairwell is low: two lines go a hand lower there)
+        float under = !up && Plan.Zones[l.UpperZone].Kind == ZoneKind.Stairwell ? Math.Clamp(clear - 2 * RowHeight - 0.02f, LowUnder, Under) : Under, y = under;
         // it has to be there: as much higher as frees a board behind it
         bool free = false;
-        for (float over = Under; over + 2 * RowHeight <= clear; over += 0.2f)
+        for (float over = under; over + 2 * RowHeight <= clear; over += 0.2f)
             if (!Hides(level, at, -into, room, over)) { y = over; free = true; break; }
         // under a low ceiling with one line, which leaves room above the board for no second
-        for (float over = Under; !free && over + RowHeight <= clear; over += 0.2f)
+        for (float over = under; !free && over + RowHeight <= clear; over += 0.2f)
             if (!Hides(level, at, -into, room, over, 1)) { y = over; free = true; }
         return new WaySign { Id = Signs.Count, Level = level, At = at, Faces = -into, Y = y, Room = room, Clear = clear, Link = link, Up = up };
     }

@@ -237,6 +237,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             building.Eyes = EyesAcross;
             building.Bridges.Frame = _origin;
             foreach (var g in building.BusGates) g.Place = p;
+            foreach (var l in building.Bridges.Landings) l.Place = p;
             AddChild(building);
             building.GlobalTransform = Transform(p, made.Shape.Plan);
             (_standing[p.Key], _stood[p.Key]) = (building, p);
@@ -368,7 +369,9 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     public static TerminalWalk WalkOf(TerminalPlan plan) => Walks.GetValue(plan, p => new Lazy<TerminalWalk>(() => new TerminalWalk(p, lifts: false))).Value;
 
     /// <summary>A way from the street to a gate and one from there to the street, points of the building's frame.</summary>
-    public sealed record GateTrip(string Gate, int Door, List<Vector3> In, List<Vector3> Out);
+    /// <param name="Board">On from there to the bridge's door, over the landing where it ends on one (#3327); null without one.</param>
+    /// <param name="Ashore">From the bridge's door to the street: down the landing's own stairs; as <paramref name="Out"/> without one.</param>
+    public sealed record GateTrip(string Gate, int Door, List<Vector3> In, List<Vector3> Out, List<Vector3>? Board, List<Vector3> Ashore);
 
     /// <summary>
     /// In by the entrance nearest to a point of the plan, to one of the gates (<paramref name="pick"/> of them, round and round),
@@ -384,9 +387,10 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     private static GateTrip? Trip(TerminalPlan plan, IEnumerable<TerminalDoor> entrances, Vector2 from, string name, int to)
     {
         var street = entrances.OrderBy(d => d.At.DistanceTo(from)).ToList();
-        var door = plan.Doors[to];
+        // (the way there ends in the lounge: the landing behind it is shut until its flight boards)
+        var (door, bridge) = (plan.WayTo(to), plan.Doors[to]);
         static Vector2 Inside(TerminalDoor d) => d.At - d.Out * 1.1f;
-        List<Vector3> Points(List<(int Level, Vector2 At)> way) => way.Select(p => At3(plan, p.Level, p.At)).ToList();
+        List<Vector3> Points(List<(int Level, Vector2 At)> way) => AirportTerminals.Points(plan, way);
         foreach (var e in street)
         {
             var there = Way(plan, e.Level, Inside(e), door.Level, Inside(door));
@@ -395,10 +399,33 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             {
                 var back = Way(plan, door.Level, Inside(door), x.Level, Inside(x));
                 if (back.Count < 2) continue;
-                return new GateTrip(name, to, [At3(plan, e.Level, e.At + e.Out * 2), .. Points(there)], [.. Points(back), At3(plan, x.Level, x.At + x.Out * 2)]);
+                var street1 = At3(plan, x.Level, x.At + x.Out * 2);
+                List<Vector3> into = [At3(plan, e.Level, e.At + e.Out * 2), .. Points(there)], home = [.. Points(back), street1];
+                if (door == bridge) return new GateTrip(name, to, into, home, null, home);
+                var ashore = Way(plan, bridge.Level, Inside(bridge), x.Level, Inside(x));
+                return new GateTrip(name, to, into, home, Points(Way(plan, door.Level, Inside(door), bridge.Level, Inside(bridge))), ashore.Count < 2 ? home : [.. Points(ashore), street1]);
             }
         }
         return null;
+    }
+
+    /// <summary>A way of the plan as points of the building's frame; round the turn of stairs that have one (#3327), where the way itself knows only their two ends.</summary>
+    public static List<Vector3> Points(TerminalPlan plan, IReadOnlyList<(int Level, Vector2 At)> way)
+    {
+        var l = new List<Vector3>(way.Count);
+        for (int i = 0; i < way.Count; i++)
+        {
+            if (i > 0 && way[i - 1] is var a && way[i] is var b && a.Level != b.Level)
+            {
+                bool up = plan.Levels[b.Level].Y > plan.Levels[a.Level].Y;
+                var (low, high) = up ? (a, b) : (b, a);
+                if (plan.Links.Find(k => k.Turned != 0 && k.LowerLevel == low.Level && k.UpperLevel == high.Level && k.Lower.DistanceTo(low.At) < 1.2f && k.Upper.DistanceTo(high.At) < 1.2f) is { } link)
+                    foreach (var c in up ? link.Climb() : link.Climb().Reverse())
+                        l.Add(At3(plan, link.LowerLevel, link.Frame.Out(new Vector2(c.X, c.Z))) + Vector3.Up * c.Y);
+            }
+            l.Add(At3(plan, way[i].Level, way[i].At));
+        }
+        return l;
     }
 
     /// <summary>A plan point in the building's frame.</summary>

@@ -21,8 +21,8 @@ public partial class TerminalWalkCheck : Node3D
     private TerminalBuilding _building = null!;
     private CharacterBody3D _walker = null!;
     private Camera3D? _camera;
-    private readonly Queue<(string Name, List<Vector3> Way)> _ways = new();
-    private (string Name, List<Vector3> Way)? _on;
+    private readonly Queue<(string Name, List<Vector3> Way, bool Back)> _ways = new();
+    private (string Name, List<Vector3> Way, bool Back)? _on;
     private int _at, _failures;
     private double _stuck, _time, _carried;
     private float _best;
@@ -122,7 +122,7 @@ public partial class TerminalWalkCheck : Node3D
                     }
                     string name = back ? $"gate {g.Ref} to the street" : $"street to gate {g.Ref}";
                     if (way == null) { Fail($"{name}: no way in the plan"); continue; }
-                    _ways.Enqueue((name, way.Select(p => At(p.Level, p.At)).ToList()));
+                    _ways.Enqueue((name, AirportTerminals.Points(plan, way).ConvertAll(p => _building.Position + p), back));
                 }
             }
     }
@@ -135,6 +135,8 @@ public partial class TerminalWalkCheck : Node3D
             if (!_ways.TryDequeue(out var next)) { if (!Ride(delta)) Done(); return; }
             _on = next;
             (_at, _stuck, _time, _carried, _best) = (1, 0, 0, 0, float.MaxValue);
+            // no flight here: a bridge's landing has its doors as passengers get off, or as they board (#3327)
+            foreach (var l in _building.Bridges.Landings) { l.Told = new People.LandingDoors(!next.Back, next.Back); l.Lets(_walker, next.Back); }
             _walker.GlobalPosition = next.Way[0] + Vector3.Up * 0.05f;
             _walker.Velocity = Vector3.Zero;
         }

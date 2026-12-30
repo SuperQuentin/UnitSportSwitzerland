@@ -154,7 +154,7 @@ public static partial class TerminalPlanner
                     }
                 }
                 if (below) Landed(_top - 1, booths, Math.Min(xb, booths.X0));
-                else Hall(_top - 1, ZoneKind.BaggageHall, Access.Staff, new Rect(xb, _z2, c.X1, c.Z1));
+                else if (!Common(_top - 1, xb, c.X1)) Hall(_top - 1, ZoneKind.BaggageHall, Access.Staff, new Rect(xb, _z2, c.X1, c.Z1));
                 if (_top > 1)
                 {
                     foreach (var g in _wings) if (!_under.Contains(g)) Under(1, g);
@@ -346,8 +346,26 @@ public static partial class TerminalPlanner
         private void OpenBetween(int a, int b)
         {
             if (a < 0 || b < 0) return;
-            foreach (var (s, e, len) in Runs(a, b))
+            // (a hall laid in several pieces has one opening past them all, not one a piece with a post between)
+            var runs = new List<(Vector2 S, Vector2 E)>();
+            foreach (var (s, e, _) in Runs(a, b))
             {
+                var (from, to) = (s, e);
+                for (int i = runs.Count - 1; i >= 0; i--)
+                {
+                    var r = runs[i];
+                    if (Math.Abs((r.E - r.S).Normalized().Cross(to - from)) > 0.02f) continue;
+                    if (r.E.DistanceTo(from) < 0.05f) from = r.S;
+                    else if (r.S.DistanceTo(to) < 0.05f) to = r.E;
+                    else continue;
+                    runs.RemoveAt(i);
+                    i = runs.Count;
+                }
+                runs.Add((from, to));
+            }
+            foreach (var (s, e) in runs)
+            {
+                float len = s.DistanceTo(e);
                 if (len < 2) continue;
                 var d = (e - s) / len;
                 var o = new Vector2(d.Y, -d.X);
@@ -383,6 +401,7 @@ public static partial class TerminalPlanner
             int down = Two ? _exit : _reclaim;
             float commonEnd = _cut ?? _core.X1 - _sleeveR;
             Door(_lounge, down, DoorKind.OneWay, Math.Clamp(commonEnd - _claim - 3, 2, 8), new Vector2(Math.Min((_claim + commonEnd) / 2, _claim + 14), _z2), true, 2.8f, "exit");
+            if (_common >= 0) NoWayDown |= Door(_common, _down >= 0 ? _down : _reclaim, DoorKind.OneWay, 6, _commonOut, true, 2.8f, "exit") < 0;
             if (Border)
             {
                 float b = _cut!.Value + Strip;
@@ -594,6 +613,9 @@ public static partial class TerminalPlanner
             Mezzanine();
         }
 
+        /// <summary>Whether a pier's lower floor can be the buses' hall.</summary>
+        private bool BusUnder(Wing g) => g.Access == Access.Airside && g.Area.Area >= 220 && Walls(g.Area) >= 24 && (!_raised || Out(g.Area) >= 24);
+
         private static readonly LinkKind[] UpDown = [LinkKind.EscalatorUp, LinkKind.EscalatorDown, LinkKind.Stairs];
 
         /// <summary>
@@ -605,9 +627,11 @@ public static partial class TerminalPlanner
             if (_bus >= 0 && Down(_bus, _lounge, new Vector2(_core.X0 + 12, _z2 + 8))) return;
             if (_bus >= 0) (_zones[_bus].Kind, _zones[_bus].Access) = (ZoneKind.BaggageHall, Access.Staff);
             _bus = -1;
-            foreach (var g in _wings.Where(g => g.Access == Access.Airside && g.Area.Area >= 220 && Walls(g.Area) >= 24 && (!_raised || Out(g.Area) >= 24)).OrderBy(g => g.Area.Area))
+            foreach (var g in _wings.Where(BusUnder).OrderBy(g => g.Area.Area))
             {
-                int below = _zones.Find(z => z.Level == _apron && z.IsHall && z.Pieces[0] == g.Area)!.Id, above = _zones.Find(z => z.Level == _top && z.IsHall && z.Pieces[0] == g.Area)!.Id;
+                // (not where who lands walks)
+                if (_zones.Find(z => z.Level == _apron && z.IsHall && z.Pieces[0] == g.Area && z.Kind != ZoneKind.WayOut) is not { } floor) continue;
+                int below = floor.Id, above = _zones.Find(z => z.Level == _top && z.IsHall && z.Pieces[0] == g.Area)!.Id;
                 if (!Down(below, above, Grid(below).Frame.Out(Grid(below).Bounds.Center))) continue;
                 _bus = below;
                 (_zones[below].Kind, _zones[below].Access) = (ZoneKind.BusGate, Access.Airside);
@@ -871,14 +895,36 @@ public static partial class TerminalPlanner
                 if (_bus >= 0 && _bus != below) all.Add(_zones[_bus].Pieces[0]);
                 foreach (var r in rest)
                 {
-                    if (!Corridor(r, yaw, GatesOf(r, all), to, out var under, out var left, out var downs, wide) || Region.Shared(under, hall, out _, out _) < 4 && (_bus < 0 || _bus == below || Region.Shared(under, _zones[_bus].Pieces[0], out _, out _) < 4))
+                    bool Leads(Region way) => Region.Shared(way, hall, out _, out _) >= 4 || _bus >= 0 && _bus != below && Region.Shared(way, _zones[_bus].Pieces[0], out _, out _) >= 4;
+                    var here = GatesOf(r, all);
+                    if (!Corridor(r, yaw, here, to, out var under, out var left, out var downs, wide) || !Leads(under))
                     {
                         Add(0, ZoneKind.Staff, Access.Staff, [r], MainYaw(r));
                         continue;
                     }
-                    ways.Add(Add(0, ZoneKind.WayOut, side, [under], yaw));
+                    // jet bridges along the other side too, and the pier wide enough: a way of their own there, the staff between the two
+                    var across = here.Where(g => left.Exists(l => Away(l, g) < Away(under, g))).ToList();
+                    float each = MathF.Min(WayWide, (Across(r, yaw, wide) - WayBetween) / 2);
+                    if (left.Count > 0 && across.Count >= 2 && each >= WayNarrow && Corridor(r, yaw, [.. here.Except(across)], to, out var one, out var rest1, out var downs1, wide, each)
+                        && rest1.MaxBy(l => l.Area) is { } most && Corridor(most, yaw, across, to, out var there, out var middle2, out var downs2, wide, each) && Leads(one) && Leads(there))
+                    {
+                        (under, downs) = (one, downs1);
+                        left = [.. rest1.Where(l => l != most), .. middle2];
+                        ways.Add(Add(0, ZoneKind.WayOut, side, [there, .. Thin(there)], yaw));
+                        _corridors.Add((ways[^1], _lounge, downs2, to));
+                    }
+                    else if (across.Count >= 2 && each < WayNarrow && Leads(r)) (under, left) = (r, []);
+                    ways.Add(Add(0, ZoneKind.WayOut, side, [under, .. Thin(under)], yaw));
                     _corridors.Add((ways[^1], _lounge, downs, to));
                     foreach (var l in left) Add(0, ZoneKind.Staff, Access.Staff, [l], yaw);
+
+                    // a leftover too narrow to walk in goes to the corridor beside it
+                    List<Region> Thin(Region way)
+                    {
+                        var its = left.Where(l => 2 * l.Area / l.Edges().Sum(e => e.A.DistanceTo(e.B)) < 1.2f && Region.Shared(way, l, out _, out _) >= 2).ToList();
+                        left = [.. left.Except(its)];
+                        return its;
+                    }
                 }
                 if (_bus >= 0 && _bus != below && !Mixed)
                 {

@@ -9,6 +9,10 @@ public enum ZoneKind
     Reclaim, Customs, ArrivalsHall, CarRental, Toilets, Prayer, KidsArea, Observation, Staff, BaggageHall, Circulation,
     /// <summary>The way of who lands under the gates, to the border or a cabin (#3177); one gets into it from above only.</summary>
     WayOut,
+    /// <summary>The room a jet bridge ends in (#3327): a door to its gate's lounge, one to its <see cref="Stairwell"/>.</summary>
+    Landing,
+    /// <summary>Stairs and a lift from a <see cref="Landing"/> down to the way of who lands; nobody gets from it onto the landing.</summary>
+    Stairwell,
 }
 
 /// <summary>Who may be somewhere: what security, the border and customs separate.</summary>
@@ -39,6 +43,8 @@ public enum DoorKind
     Gate,
     /// <summary>To the apron on foot or by bus.</summary>
     Apron,
+    /// <summary>One of the two pairs of sliding leaves of a jet bridge's landing (#3327), which follow its flights.</summary>
+    Landing,
 }
 
 public enum AnchorKind
@@ -72,6 +78,8 @@ public sealed class TerminalZone
     public Turn Frame { get; init; }
     /// <summary>A room's or a patch's rectangle in <see cref="Frame"/>; its front is +z.</summary>
     public Rect? Room { get; init; }
+    /// <summary>What belongs to a landing outside its room (#3327): the walkway between it and the gate's door. Its floor, walls and roof are the hall's.</summary>
+    public Region? Walkway { get; init; }
     /// <summary>Headroom, metres; lower in its <see cref="Arms"/>.</summary>
     public float Clear { get; internal set; }
     /// <summary>What sticks out of a high hall and is one storey high, and the hall's floor without it.</summary>
@@ -91,7 +99,7 @@ public sealed class TerminalZone
     public bool IsHall => Room == null;
     /// <summary>Floor, square metres (a hall's with its rooms still in it).</summary>
     public float Area => Room is { } r ? r.Area : Pieces.Sum(p => p.Area);
-    public bool Holds(Vector2 p) => Room is { } r ? r.Holds(Frame.In(p)) : Pieces.Any(q => q.Contains(p));
+    public bool Holds(Vector2 p) => Room is { } r ? r.Holds(Frame.In(p)) || Walkway != null && Walkway.Contains(p) : Pieces.Any(q => q.Contains(p));
     public Vector2 Middle => Room is { } r ? Frame.Out(r.Center) : Pieces.OrderByDescending(p => p.Area).Select(p => (p.Min + p.Max) / 2).First();
 }
 
@@ -120,8 +128,20 @@ public sealed record TerminalAnchor(AnchorKind Kind, int Zone, int Level, Vector
 /// </summary>
 public sealed record TerminalLink(LinkKind Kind, int LowerLevel, int UpperLevel, int LowerZone, int UpperZone, Turn Frame, float Width, float Run, float Rise, bool Hole, bool Forward = true)
 {
-    public Vector2 Lower => Frame.Out(new Vector2(0, -0.6f));
-    public Vector2 Upper => Frame.Out(new Vector2(0, Kind == LinkKind.Lift ? -0.6f : Run + 0.6f));
+    /// <summary>Stairs of two flights side by side with a platform at the far end, both ends at z 0: the side of the lower one, 1 or -1 along x; 0 for a straight one.</summary>
+    public int Turned { get; init; }
+    /// <summary>The middle of a flight of turned stairs, along x.</summary>
+    public float Lane(bool upper) => (upper ? -Turned : Turned) * Width / 4;
+    /// <summary>Whether one gets on and off at the same end on both floors.</summary>
+    public bool FromFront => Kind == LinkKind.Lift || Turned != 0;
+    public Vector2 Lower => Frame.Out(new Vector2(Lane(false), -0.6f));
+    public Vector2 Upper => Frame.Out(new Vector2(Lane(true), FromFront ? -0.6f : Run + 0.6f));
+    /// <summary>The way up turned stairs in their frame, <c>Y</c> over the lower floor: up one flight, across the platform, up the other.</summary>
+    public Vector3[] Climb()
+    {
+        float a = Lane(false), b = Lane(true), flat = TerminalNorms.TurnedFlat, top = Run - TerminalNorms.TurnedPlatform, turn = Run - TerminalNorms.TurnedPlatform / 2;
+        return [new(a, 0, 0), new(a, 0, flat), new(a, Rise / 2, top), new(a, Rise / 2, turn), new(b, Rise / 2, turn), new(b, Rise / 2, top), new(b, Rise, flat), new(b, Rise, 0)];
+    }
     /// <summary>Which way it carries people: up, down or both.</summary>
     public bool CarriesUp => Kind is not LinkKind.EscalatorDown;
     public bool CarriesDown => Kind is not (LinkKind.EscalatorUp or LinkKind.Travelator);
@@ -186,6 +206,13 @@ public sealed class TerminalPlan
     /// <summary>What a sign (<see cref="AnchorKind.Sign"/>) is called where nobody may go on: at the foot of the stairs only who lands comes down.</summary>
     public const string NoEntry = "no entry";
 
+    /// <summary>The landing a gate's door opens on (#3327), or null where it opens on the lounge's hall.</summary>
+    public TerminalZone? LandingOf(TerminalGate g) => LandingAt(g.Door);
+    public TerminalZone? LandingAt(int door) => door >= 0 && Doors[door].From is >= 0 and var z && Zones[z].Kind == ZoneKind.Landing ? Zones[z] : null;
+    /// <summary>Where one goes out of the lounge to a gate: the landing's door, or the gate's own.</summary>
+    public TerminalDoor WayTo(TerminalGate g) => WayTo(g.Door);
+    public TerminalDoor WayTo(int door) => LandingAt(door) is { } l ? Doors.Find(d => d.To == l.Id && d.From != l.Id)! : Doors[door];
+
     /// <summary>Headroom at a point of a zone, the hall's where it is a patch of one.</summary>
     public float ClearAt(int zone, Vector2 p)
     {
@@ -228,9 +255,10 @@ public sealed class TerminalPlan
             foreach (var p in z.Pieces) R(p);
             foreach (var a in z.Arms) R(a.Floor);
             if (z.Room is { } r) { F(r.X0); F(r.Z0); F(r.X1); F(r.Z1); }
+            if (z.Walkway is { } w) R(w);
         }
         foreach (var d in Doors) { I((int)d.Kind); I(d.Level); I(d.From); I(d.To); V(d.At); V(d.Out); F(d.Width); F(d.Height); I(d.OneWay ? 1 : 0); S(d.Ref); }
-        foreach (var l in Links) { I((int)l.Kind); I(l.LowerLevel); I(l.UpperLevel); T(l.Frame); F(l.Width); F(l.Run); F(l.Rise); I(l.Forward ? 1 : 0); }
+        foreach (var l in Links) { I((int)l.Kind); I(l.LowerLevel); I(l.UpperLevel); T(l.Frame); F(l.Width); F(l.Run); F(l.Rise); I(l.Forward ? 1 : 0); if (l.Turned != 0) I(l.Turned); }
         foreach (var a in Anchors) { I((int)a.Kind); I(a.Zone); I(a.Level); V(a.At); F(a.Yaw); F(a.W); F(a.D); F(a.Y); S(a.Ref); I(a.Solid ? 1 : 0); }
         foreach (var r in Rim) { V(r.At); F(r.Y); }
         foreach (var g in Gates) { S(g.Ref); S(g.Stand); I(g.Zone); I(g.Door); I(g.Seats); }

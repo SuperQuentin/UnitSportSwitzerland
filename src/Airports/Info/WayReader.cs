@@ -26,11 +26,16 @@ public static class WayReader
             if (s.Level != level || s == from || !s.Says(target) || (read?.Contains(s.Id) ?? false)) continue;
             float d = s.At.DistanceTo(at), under = s.Link >= 0 ? 2.5f : 1;
             if (d >= bestD || d > under && !Faces(s.At, s.Faces, at, s.Link >= 0)) continue;
-            if (d > under && !WayPlan.InCone(arrow == null ? null : from, arrow, at, s.At) || !plan.Walk.Sees(level, at, s.At)) continue;
+            if (d > under && !WayPlan.InCone(arrow == null ? null : from, arrow, at, s.At)) continue;
+            // (right at the stairs, round the edge of the door one was just sent through, is as good as seen)
+            if (!plan.Walk.Sees(level, at, s.At) && !plan.ThroughGlass(level, at, s) && !(s.Link >= 0 && d <= under && plan.Walk.Between(level, at, s.At, 8) <= Beside)) continue;
             (best, bestD) = (s, d);
         }
         return best;
     }
+
+    /// <summary>The most steps to a sign over stairs that is beside one, out of sight, metres.</summary>
+    private const float Beside = 4;
 
     /// <summary>One walk: whether the place was found, the metres walked, the signs read in order, and where it ended or was lost.</summary>
     public sealed record Trip(bool Found, float Metres, List<int> Signs, string Why, int EndLevel, Vector2 End);

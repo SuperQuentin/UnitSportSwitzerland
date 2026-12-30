@@ -34,7 +34,7 @@ public partial class AirportJourneyProbe
     private async Task<string?> Follow(JourneyPart part, IReadOnlyList<(int Level, Vector2 At)> way, string? picture, IReadOnlyList<int>? signs = null)
     {
         if (way.Count == 0) return "no way on foot";
-        var route = new TerminalRoute(way.Select(p => AirportTerminals.At3(Plan, p.Level, p.At)).ToList());
+        var route = new TerminalRoute(AirportTerminals.Points(Plan, way));
         var was = Me!.GlobalPosition;
         double gone = 0;
         Me.WalkControls = () =>

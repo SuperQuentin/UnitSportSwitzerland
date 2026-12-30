@@ -36,7 +36,7 @@ public sealed partial class TerminalWalk
 
     /// <summary>By zone: the halls of who departs, four times as far for who lands; null where these have no way of their own.</summary>
     private bool[]? Lounges() => !_plan.Zones.Exists(z => z.Kind == ZoneKind.WayOut) ? null
-        : [.. _plan.Zones.Select(z => z.Access is Access.Airside or Access.International && z.Kind is not (ZoneKind.WayOut or ZoneKind.PassportIn) && z.Level > _plan.ApronLevel)];
+        : [.. _plan.Zones.Select(z => z.Access is Access.Airside or Access.International && z.Kind is not (ZoneKind.WayOut or ZoneKind.PassportIn or ZoneKind.Landing or ZoneKind.Stairwell) && z.Level > _plan.ApronLevel)];
 
     /// <summary>The way to a place from everywhere. Every price is a whole number of half metres, so nothing depends on how a machine rounds.</summary>
     /// <param name="lands">For who lands: by the corridors made for them where there are any, not through the lounges.</param>
@@ -58,8 +58,8 @@ public sealed partial class TerminalWalk
         const int ring = 1024;
         var due = new List<int>[ring];
         for (int i = 0; i < ring; i++) due[i] = [];
-        int waiting = 0;
-        if (Near(level, at) is >= 0 and var s) { price[s] = 0; step[s] = 254; due[0].Add(s); waiting = 1; }
+        int waiting = 0, goal = -1;
+        if (Near(level, at) is >= 0 and var s) { goal = _zone[s]; price[s] = 0; step[s] = 254; due[0].Add(s); waiting = 1; }
         for (int now = 0; waiting > 0; now++)
         {
             var l = due[now % ring];
@@ -78,7 +78,7 @@ public sealed partial class TerminalWalk
                 void Come(int k, int units, byte by)
                 {
                     int cost = now + Math.Min(ring - 1, units + enter + (waits != null && by < 4 && _zone[k] >= 0 && waits[_zone[k]] ? 3 : 0));
-                    if (_solid[k] || _zone[k] < 0 || price[k] <= cost || by < 4 && _zone[k] != _zone[to] && !Passes(k, to, staff: false)) return;
+                    if (_solid[k] || _zone[k] < 0 || price[k] <= cost || by < 4 && _zone[k] != _zone[to] && (!Aboard(_zone[to], goal) || !Passes(k, to, staff: false))) return;
                     (price[k], step[k]) = (cost, by);
                     due[cost % ring].Add(k);
                     waiting++;
@@ -158,10 +158,11 @@ public sealed partial class TerminalWalk
                 if (off < best) (best, link) = (off, l);
             }
         if (link == null) return;
-        bool climbs = link.Lower.DistanceTo(Middle(from)) < link.Upper.DistanceTo(Middle(from));
+        bool climbs = link.LowerLevel == a;
         float low = _plan.Levels[link.LowerLevel].Y, flat = link.Kind == LinkKind.Travelator ? 0 : TerminalNorms.EscalatorFlat;
-        WayPoint P(float z, float y) { var p = link.Frame.Out(new Vector2(0, z)); return new WayPoint(p.X, y, p.Y, link.Kind); }
-        WayPoint[] way = [P(0, low), P(flat, low), P(link.Run - flat, low + link.Rise), P(link.Run, low + link.Rise)];
+        WayPoint P(float z, float y, float x = 0) { var p = link.Frame.Out(new Vector2(x, z)); return new WayPoint(p.X, y, p.Y, link.Kind); }
+        WayPoint[] way = link.Turned != 0 ? [.. link.Climb().Select(c => P(c.Z, low + c.Y, c.X))]
+            : [P(0, low), P(flat, low), P(link.Run - flat, low + link.Rise), P(link.Run, low + link.Rise)];
         if (!climbs) Array.Reverse(way);
         way[^1] = way[^1] with { Ride = null };
         o.AddRange(way);

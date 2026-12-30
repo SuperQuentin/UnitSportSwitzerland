@@ -2923,6 +2923,15 @@ Needs airport data made after this change (`--airport-sites` over the region):
 - [ ] Walk the sloping streets of Renens and Lausanne and along Onex's banks → a bank beside a street is grass, not stripes or triangles of paving and grass; every door still has paving before it
 - [ ] At a car park on a slope → its way in from the road is still paved
 
+## A stairwell at each jet bridge ([#3327](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3327), PR [#3451](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3451))
+
+At Geneva (Terminal 1) and Zurich (Dock E), with a ticket for a flight that comes in, then one that leaves:
+- [ ] Get off at a bridge with the other passengers → the gate's door is shut, the stairs' door open; down the stairs or by the lift one is in the arrivals' corridor and the signs lead on to the bags
+- [ ] Board at the same gate later → past the ticket check the landing's door is open and the stairs' door shut; the way onto the bridge feels natural, not cramped
+- [ ] Stay behind on the landing until both doors have shut → the stairs' door opens by itself for you; from below, the same door never opens, and its no entry sign says why
+- [ ] The same with a pad and in VR → no snag at the doors, on the turned stairs or in the lift; no sickness on the stairs
+- [ ] A second player on the stairs and on the landing → they walk where they should, not through walls, and both see the same door open
+
 ## Roof eaves and corners ([#3484](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3484), PR [#3485](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3485))
 
 - [ ] In Bettmeralp (2648137,1137813), Cartoon style, look up at a few chalets' roofs and then down on one → no dark triangle sticks out at a corner, the eaves are as wide as before, and the tile or shingle courses run straight across each roof face and along the eave

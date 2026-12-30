@@ -107,7 +107,7 @@ public static partial class InteriorMeshBuilder
             if (z.Access != Access.Staff) Scale(z, mine, body, cut.Concat(below).Concat(patches.Select(p => (p.Frame, p.Room!.Value))).ToList());
         }
         foreach (var w in shape.WallsOf(tile)) HallWall(s, glass, shape, w);
-        foreach (var z in shape.RoomsOf(tile)) TerminalRoom(s, plan, z, y0);
+        foreach (var z in shape.RoomsOf(tile)) if (HeadRoom(z)) HeadRoom(s, glass, plan, z, y0, below); else TerminalRoom(s, plan, z, y0);
         // (the signs hang from Airports.Info, #2608, as wide as their words)
         foreach (var a in plan.Anchors)
             if ((a.Kind != AnchorKind.Sign || a.Ref == "barrier") && a.Level == tile.Level && TerminalTile.Of(tile.Level, a.At) == tile) TerminalFitting(s, glass, steps, a, y0, plan.ClearAt(a.Zone, a.At));
@@ -198,7 +198,14 @@ public static partial class InteriorMeshBuilder
                 s.Quad(map(u1, lo, 0), map(u1, hi, 0), map(u1, hi, depth), map(u1, lo, depth), frame, collide);
                 if (hi < top - 0.01f) s.Quad(map(u0, hi, 0), map(u1, hi, 0), map(u1, hi, depth), map(u0, hi, depth), frame, collide);
                 if (b > 0.01f) s.Quad(map(u0, lo, 0), map(u1, lo, 0), map(u1, lo, depth), map(u0, lo, depth), frame, collide);
-                else s.Quad(map(u0, lo + 0.002f, 0), map(u1, lo + 0.002f, 0), map(u1, lo + 0.002f, depth), map(u0, lo + 0.002f, depth), TermMetal, collide);
+                else
+                {
+                    // (drawn a centimetre over the floor, or the two would flicker; walked on where the floor is)
+                    Vector3[] sill = [map(u0, lo + 0.002f, 0), map(u1, lo + 0.002f, 0), map(u1, lo + 0.002f, depth), map(u0, lo + 0.002f, depth)];
+                    if (collide) s.Col.AddRange([sill[0], sill[1], sill[2], sill[0], sill[2], sill[3]]);
+                    var over = Vector3.Up * 0.009f;
+                    s.Quad(sill[0] + over, sill[1] + over, sill[2] + over, sill[3] + over, TermMetal, false);
+                }
             }
             at = u1;
         }
@@ -252,7 +259,7 @@ public static partial class InteriorMeshBuilder
     }
 
     /// <summary>A stretch of glass in an outside wall, with its posts and rails, solid; a shut door's has a leaf's frame and push bars.</summary>
-    private static void Pane(Scratch s, Scratch glass, Func<float, float, float, Vector3> map, float u0, float u1, float lo, float hi, float d, bool door)
+    private static void Pane(Scratch s, Scratch glass, Func<float, float, float, Vector3> map, float u0, float u1, float lo, float hi, float d, bool door, float stand = 0.05f)
     {
         glass.Quad(map(u0, lo, d), map(u1, lo, d), map(u1, hi, d), map(u0, hi, d), PaneTint, false);
         void Solid(Vector3 a, Vector3 b, Vector3 c, Vector3 e) { s.Col.Add(a); s.Col.Add(b); s.Col.Add(c); s.Col.Add(a); s.Col.Add(c); s.Col.Add(e); }
@@ -260,12 +267,14 @@ public static partial class InteriorMeshBuilder
         // posts every 3 m and a rail over head height, drawn 6 cm wide and 10 deep into the hall
         void Bar(float a, float b, float ya, float yb)
         {
-            const float back = -0.05f;
+            float back = -stand;
+            // a side that lies on the opening's own is drawn as far as it stands out of the wall
+            float da = a <= u0 ? 0 : d, db = b >= u1 ? 0 : d, dl = ya <= lo ? 0 : d, dh = yb >= hi ? 0 : d;
             s.Quad(map(a, ya, back), map(b, ya, back), map(b, yb, back), map(a, yb, back), TermFrame, false);
-            s.Quad(map(a, ya, back), map(a, yb, back), map(a, yb, d), map(a, ya, d), TermFrame.Dim(0.85f), false);
-            s.Quad(map(b, ya, back), map(b, yb, back), map(b, yb, d), map(b, ya, d), TermFrame.Dim(0.85f), false);
-            s.Quad(map(a, ya, back), map(b, ya, back), map(b, ya, d), map(a, ya, d), TermFrame.Dim(0.7f), false);
-            s.Quad(map(a, yb, back), map(b, yb, back), map(b, yb, d), map(a, yb, d), TermFrame.Dim(1.1f), false);
+            s.Quad(map(a, ya, back), map(a, yb, back), map(a, yb, da), map(a, ya, da), TermFrame.Dim(0.85f), false);
+            s.Quad(map(b, ya, back), map(b, yb, back), map(b, yb, db), map(b, ya, db), TermFrame.Dim(0.85f), false);
+            s.Quad(map(a, ya, back), map(b, ya, back), map(b, ya, dl), map(a, ya, dl), TermFrame.Dim(0.7f), false);
+            s.Quad(map(a, yb, back), map(b, yb, back), map(b, yb, dh), map(a, yb, dh), TermFrame.Dim(1.1f), false);
         }
         int n = door ? 2 : Math.Max(1, (int)MathF.Round((u1 - u0) / 3));
         for (int i = 0; i <= n; i++)
@@ -284,7 +293,8 @@ public static partial class InteriorMeshBuilder
         glass.Quad(a, b, b + up, a + up, PaneTint, false);
         s.Col.AddRange([a, b, b + up, a, b + up, a + up]);
         Rod(s, a + up, b + up, 0.035f, TermMetal);
-        Rod(s, a + Vector3.Up * 0.04f, b + Vector3.Up * 0.04f, 0.045f, TermFrame);
+        // (its underside a centimetre over the floor it stands on)
+        Rod(s, a + Vector3.Up * 0.056f, b + Vector3.Up * 0.056f, 0.045f, TermFrame);
     }
 
     /// <summary>A square bar between two points, only drawn.</summary>
@@ -357,6 +367,7 @@ public static partial class InteriorMeshBuilder
 
     private static void Link(Scratch s, Scratch glass, List<(Vector3[], Vector3)> moving, List<TerminalSteps> steps, float y0, float headroom, TerminalLink l)
     {
+        if (l.Turned != 0) { TurnedStairs(s, glass, y0, l); return; }
         float w = l.Width, run = l.Run, rise = l.Rise, flat = TerminalNorms.EscalatorFlat;
         Vector3 P(float x, float y, float z) => V3(l.Frame.Out(new Vector2(x, z)), y0 + y);
         // (drawn `into` higher than it is solid: up into what lies on it, whose underside its top would share)
@@ -523,8 +534,13 @@ public static partial class InteriorMeshBuilder
         for (int i = 0; i < 4; i++)
         {
             var (a, b) = (c[i], c[(i + 1) % 4]);
-            s.Quad(P(a.X, a.Y, -slab), P(b.X, b.Y, -slab), P(b.X, b.Y, 0), P(a.X, a.Y, 0), TermWall, true);
-            if (i < 3 && l.Kind != TermLink.Lift) Balustrade(s, glass, P(a.X, a.Y, 0), P(b.X, b.Y, 0));
+            // (a lift's own shaft fills the hole: the slab's edge stays a centimetre behind its posts)
+            var away = l.Kind == TermLink.Lift ? new Vector2(b.Y - a.Y, a.X - b.X).Normalized() * 0.012f : Vector2.Zero;
+            s.Quad(P(a.X + away.X, a.Y + away.Y, -slab), P(b.X + away.X, b.Y + away.Y, -slab), P(b.X + away.X, b.Y + away.Y, 0), P(a.X + away.X, a.Y + away.Y, 0), TermWall, true);
+            if (l.Kind == TermLink.Lift) continue;
+            // (turned stairs are stepped off where they are stepped on, over their upper flight: up to the post between the two, not into it)
+            if (l.Turned != 0 && i == 1) { if (l.Turned < 0) b = new Vector2(-0.05f, b.Y); else a = new Vector2(0.05f, a.Y); }
+            if (i < 3 || l.Turned != 0) Balustrade(s, glass, P(a.X, a.Y, 0), P(b.X, b.Y, 0));
         }
     }
 

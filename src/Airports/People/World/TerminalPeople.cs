@@ -360,19 +360,27 @@ public partial class TerminalPeople : Node3D
                 _ways[gate] = way = (b.Pose, new BridgeCrowd(points));
                 foreach (var w in _crowd!.Walkers) if (w.Gate == gate) _bridged.Remove(w.Id);
             }
-            n = OnWay(gate, way.Way, null, t, eye, camera, n);
+            n = OnWay(gate, way.Way, null, b, t, eye, camera, n);
         }
         return Afoot(t, eye, camera, n);
     }
 
-    private int OnWay(int gate, BridgeCrowd way, BusGate? leaves, int t, Vector3 eye, Camera3D camera, int n)
+    private int OnWay(int gate, BridgeCrowd way, BusGate? leaves, JetBridge? bridge, int t, Vector3 eye, Camera3D camera, int n)
     {
+        TerminalLanding? landing = null;
+        if (bridge != null) foreach (var l in _building.Bridges.Landings) if (l.Door == _plan.Gates[gate].Door) landing = l;
         foreach (ref readonly var w in _crowd!.Walkers.AsSpan())
         {
+            // the door to the stairs, until who came off the bridge is over the landing
+            if (landing != null && w.Gate == gate && !w.Boards && t > w.At - 3000 && t < w.At + 20000) landing.Held = GameClock.Now + 2;
             // (a little before too: who comes to the door goes on in the frame they are there)
             if (w.Gate != gate || !way.Has(w, t) && !way.Has(w, t + (int)(SelectSeconds * 1000) + 100)) continue;
             // its leaves are aside for who is in the door, or soon
-            if (leaves != null && Math.Abs(w.At - t) < 3000) leaves.Held = GameClock.Now + 2;
+            if (Math.Abs(w.At + w.Lag - t) < 3000)
+            {
+                if (leaves != null) leaves.Held = GameClock.Now + 2;
+                if (bridge != null) bridge.Held = GameClock.Now + 2;
+            }
             if (!_bridged.TryGetValue(w.Id, out var person)) _bridged[w.Id] = person = way.Walk(w);
             int hint = 0;
             if (!person.Track.At(t, ref hint, out var p)) continue;
@@ -426,7 +434,7 @@ public partial class TerminalPeople : Node3D
                 foreach (var p in points) f.Room = f.Room.Expand(p);
                 foreach (var w in _crowd!.Walkers) if (w.Gate == f.No) _bridged.Remove(w.Id);
             }
-            if (f.Room.Grow(SeenM).HasPoint(eye)) n = OnWay(f.No, f.Way, f.Leaves, t, eye, camera, n);
+            if (f.Room.Grow(SeenM).HasPoint(eye)) n = OnWay(f.No, f.Way, f.Leaves, null, t, eye, camera, n);
         }
         return n;
     }

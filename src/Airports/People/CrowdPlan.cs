@@ -824,18 +824,30 @@ public sealed class CrowdPlan
                 if (call - _now > 25 * Minute && Choose(p, visits, flow, 0) is { } v) foreach (int t in Visit(p, flow, v, call - 12 * Minute)) yield return t;
             }
             // the gate: a seat until the group is called
-            if (call - _now > 90000 + Time(p, flow, p.Here, last) && Rest(p, g!.Waits, flow) is { } seat)
+            for (int k = 3; call - _now > 90000 + Time(p, flow, p.Here, last); k++)
             {
-                Take(seat, p);
-                Go(p, flow, seat);
-                Sit(p, seat, Math.Max(call, p.T + 20000));
+                if (Rest(p, g!.Waits, flow) is { } seat)
+                {
+                    Take(seat, p);
+                    Go(p, flow, seat);
+                    Sit(p, seat, Math.Max(call, p.T + 20000));
+                    yield return p.T;
+                    _taken[seat.Id] = false;
+                    Rise(p, seat);
+                    break;
+                }
+                // every place is taken: another look at the shops, or a minute where they are, never on board before they are called
+                int was = p.T;
+                if (Choose(p, visits, flow, k) is { } v) foreach (int t in Visit(p, flow, v, call - Time(p, flow, p.Here, last))) yield return t;
+                if (p.T > was) continue;
+                Stay(p, CrowdAct.Stand, p.Here.Yaw, Math.Min(Minute, call - _now));
                 yield return p.T;
-                _taken[seat.Id] = false;
-                Rise(p, seat);
             }
             foreach (int t in Queue(p, flow, [g!.Line.Servers[0]])) yield return t;
             var reader = p.Got!;
             Step(p, reader.Way[0]);
+            // (the eager stand there before it begins: the way to the bridge opens with the boarding)
+            if (p.T < f.Boarding) Stay(p, CrowdAct.Stand, reader.Way[0].Yaw, f.Boarding - p.T);
             Stay(p, CrowdAct.Busy, reader.Way[0].Yaw, p.Dice.Between(3500, 6500));
             yield return p.T;
             Release(p);

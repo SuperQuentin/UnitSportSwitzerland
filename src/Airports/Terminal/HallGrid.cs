@@ -109,6 +109,15 @@ internal sealed class HallGrid
         _dirty = true;
     }
 
+    /// <summary>Floor of the hall that belongs to a room now.</summary>
+    public void Take(Region r)
+    {
+        var inside = new bool[_c.Length];
+        Raster(r, 0, 0, inside);
+        for (int k = 0; k < _c.Length; k++) if (inside[k]) _c[k] |= Block;
+        _dirty = true;
+    }
+
     /// <summary>Keeps floor free for a while: the cells that were not kept before, for <see cref="Release"/>.</summary>
     public List<int> Hold(Rect r, Turn frame)
     {

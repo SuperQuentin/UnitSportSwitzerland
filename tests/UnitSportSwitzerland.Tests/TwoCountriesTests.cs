@@ -240,7 +240,11 @@ public class TwoCountriesTests(ITestOutputHelper log)
         var other = places.Other!;
         Assert.All(other.Desks.Concat(other.Lanes), s => Assert.Equal("FR", plan.Zones[s.Anchor.Zone].Land));
         Assert.All(places.Desks.Concat(places.Lanes), s => Assert.Null(plan.Zones[s.Anchor.Zone].Land));
-        Assert.All(places.Gates.Concat(other.Gates.Where(g => plan.Zones[g.Gate.Zone].Access != Access.International)), g => Assert.True(g.Reached && g.Leaves, g.Gate.Ref));
+        Assert.All(places.Gates, g => Assert.True(g.Reached && g.Leaves, g.Gate.Ref));
+        // to all of them from its street; who lands leaves by its belts from its own, and from another but where a stairwell of theirs leads to the others' belts (#3327)
+        var ofOther = other.Gates.Where(g => plan.Zones[g.Gate.Zone].Access != Access.International).ToList();
+        Assert.All(ofOther, g => Assert.True(g.Reached && (g.Leaves || plan.Zones[g.Gate.Zone].Land == null && plan.LandingOf(g.Gate) != null), g.Gate.Ref));
+        Assert.Contains(ofOther, g => plan.Zones[g.Gate.Zone].Land == "FR");
         const int hour = 60 * CrowdFlight.Minute;
         var flights = Flown.Value.Book.Between(Day.AddHours(-CrowdPlan.HoursBefore), Day.AddHours(12 + CrowdPlan.HoursAfter)).Select(f => CrowdFlight.Of(f, plan, Day)).OfType<CrowdFlight>().ToList();
         var crowd = CrowdPlan.Of(places, flights, 4 * hour, 12 * hour);

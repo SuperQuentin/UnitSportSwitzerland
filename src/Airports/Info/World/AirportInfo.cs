@@ -45,7 +45,9 @@ public partial class AirportInfoNode : Node3D
                 foreach (var p in AirportTerminals.Known)
                     if (p.Key == key)
                     {
-                        var info = TerminalInfo.Create(building.Shape.Plan, SettingAt(p.Site.Code, GlobalPos.FromEcef(p.Frame.Origin)));
+                        var setting = SettingAt(p.Site.Code, GlobalPos.FromEcef(p.Frame.Origin));
+                        var info = TerminalInfo.Create(building.Shape.Plan, setting);
+                        foreach (var l in building.Bridges.Landings) l.Signs(setting.Languages);
                         building.AddChild(info);
                         _infos[key] = info;
                     }

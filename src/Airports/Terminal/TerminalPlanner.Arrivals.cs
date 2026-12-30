@@ -16,6 +16,10 @@ public static partial class TerminalPlanner
 
         /// <summary>How wide the corridor is, how far apart the ways down to it are, and the least length worth one, metres.</summary>
         private const float WayWide = 11, WayEvery = 45, WayLeast = 26;
+        /// <summary>The least a corridor has where a pier gets one along both sides, and the staff's floor between them, metres. A pier too slim for it is all theirs.</summary>
+        private const float WayNarrow = 9, WayBetween = 6;
+        /// <summary>How much wider it is at most for a wall that is not quite along it, metres.</summary>
+        private const float WaySlant = 4;
         /// <summary>Of a building's depth behind the belts: the border under the lounge and the floor before it.</summary>
         private const float WayBefore = 8;
 
@@ -30,10 +34,12 @@ public static partial class TerminalPlanner
         /// </summary>
         /// <param name="to">Where it leads, a point.</param>
         /// <param name="length">Which way it runs along, null for the longer side.</param>
-        private bool Corridor(Region pier, float yaw, IReadOnlyList<Vector2> gates, Vector2 to, out Region way, out List<Region> rest, out List<Vector2> downs, bool? length = null)
+        /// <param name="wideBy">How wide it is, 0 for <see cref="WayWide"/>.</param>
+        private bool Corridor(Region pier, float yaw, IReadOnlyList<Vector2> gates, Vector2 to, out Region way, out List<Region> rest, out List<Vector2> downs, bool? length = null, float wideBy = 0)
         {
             (way, rest, downs) = (pier, [], []);
             if (Mixed || gates.Count < 2) return false;
+            float width = wideBy > 0 ? wideBy : WayWide;
             var f = new Turn(Vector2.Zero, yaw);
             var here = pier.Map(f.In);
             var (lo, hi) = (here.Min, here.Max);
@@ -53,9 +59,17 @@ public static partial class TerminalPlanner
             float b0 = held.First(h => h.N >= half).V - 0.5f, b1 = held.Last(h => h.N >= half).V + 0.5f;
             var at = gates.Select(f.In).ToList();
             bool low = at.Count(g => across.Dot(g) < (b0 + b1) / 2) * 2 >= at.Count;
-            float line = MathF.Round(low ? b0 + WayWide : b1 - WayWide);
+            // (a wall that is not quite along it takes no more of it than leaves the room for a stairwell, but for a notch here and there)
+            var walls = new List<float>();
+            for (float u = u0 + 1; u < u1; u += 2)
+                for (float d = 0.5f; d < b1 - b0; d += 1)
+                    if (here.Contains(along * u + across * (low ? b0 + d : b1 - d))) { walls.Add(d - 0.5f); break; }
+            walls.Sort();
+            float slant = walls.Count == 0 ? 0 : Math.Clamp(walls[walls.Count * 9 / 10] + HeadDeep + 3 - width, 0, WaySlant);
+            if (wideBy == 0 && b1 - b0 >= width + slant + 5) width += slant;
+            float line = MathF.Round(low ? b0 + width : b1 - width);
             // (what is left would be no room)
-            if (b1 - b0 >= WayWide + 5)
+            if (b1 - b0 >= width + 5)
             {
                 var side = low ? across : -across;
                 var parts = here.ClipHalf(-side, -side.Dot(across * line));
@@ -64,11 +78,23 @@ public static partial class TerminalPlanner
                 rest = [.. parts.Where(r => r != its).Concat(here.ClipHalf(side, side.Dot(across * line))).Where(r => r.Area > 0.5f).Select(r => r.Map(f.Out))];
                 way = its.Map(f.Out);
             }
-            float middle = low ? Math.Min(line, b0 + WayWide) - WayWide / 2 : Math.Max(line, b1 - WayWide) + WayWide / 2;
+            float middle = low ? Math.Min(line, b0 + width) - width / 2 : Math.Max(line, b1 - width) + width / 2;
             downs = Clusters(at.Select(along.Dot)).Select(u => f.Out(along * u + across * middle)).ToList();
             // the farthest first: those nearest the end make do with what is left
             downs = [.. downs.OrderByDescending(d => d.DistanceTo(to))];
             return true;
+        }
+
+        /// <summary>How wide a pier is across, without what sticks out of it.</summary>
+        private static float Across(Region pier, float yaw, bool wide)
+        {
+            var here = pier.Map(new Turn(Vector2.Zero, yaw).In);
+            float u0 = wide ? here.Min.X : here.Min.Y, u1 = wide ? here.Max.X : here.Max.Y;
+            // (its area over its length would count the walkways: the half of the cuts across it are narrower)
+            var cuts = new List<float>();
+            for (float u = u0 + 1; u < u1; u += 2) cuts.Add((wide ? here.ClipRect(new Rect(u, float.NegativeInfinity, u + 0.5f, float.PositiveInfinity)) : here.ClipRect(new Rect(float.NegativeInfinity, u, float.PositiveInfinity, u + 0.5f))).Sum(p => p.Area) / 0.5f);
+            cuts.Sort();
+            return cuts.Count == 0 ? 0 : cuts[cuts.Count / 2];
         }
 
         /// <summary>The middles of the gates one way down is for, along a pier.</summary>
@@ -95,14 +121,19 @@ public static partial class TerminalPlanner
         /// <summary>The ways down into the corridors, one for the gates of some metres of pier. Each ends towards where it leads.</summary>
         private void WaysDown()
         {
+            Heads();
+            // who has no stairwell at their gate takes the nearest of the ways down several gates share
+            var all = _corridors.SelectMany(c => c.Downs).ToList();
+            var need = _stands.Where(s => s.Contact && !_heads.Exists(h => h.Stand == s)).Select(s => all.Count == 0 ? default : all.MinBy(d => d.DistanceTo(s.Door))).ToHashSet();
             foreach (var (zone, above, downs, to) in _corridors)
             {
-                int made = 0;
+                int made = _heads.Count(h => h.Below == zone);
                 // not where a gate's door is wanted, nor their landing there, unless there is no other place: moved along the wall its bridge may not reach it
                 var doors = DoorsWanted(above);
                 List<List<int>> Keep() => [.. doors.Select(d => Grid(above).Hold(new Rect(-3 - Landing, -4.5f, 3 + Landing, -0.3f), d))];
                 foreach (var near in downs)
                 {
+                    if (made > 0 && !need.Contains(near)) continue;
                     var away = near - to;
                     float yaw = Grid(zone).Frame.Yaw;
                     int[] quarter = [.. Enumerable.Range(0, 4).OrderByDescending(q => new Turn(Vector2.Zero, yaw + q * MathF.PI / 2).AxisZ.Dot(away))];
@@ -184,7 +215,9 @@ public static partial class TerminalPlanner
             List<Rect> hall = [new(booths.X1, _z2, c.X1, booths.Z1), new(booths.X0, booths.Z1, c.X1, z), .. ways.Select(w => new Rect(w.X0, z, w.X1, c.Z1))];
             _landed = Add(level, ZoneKind.WayOut, Access.International, [.. hall.SelectMany(Floor)], 0);
             float x = from;
-            Hall(level, ZoneKind.BaggageHall, Access.Staff, new Rect(from, _z2, booths.X0, z));
+            // the gates before the border have their own way beside it
+            if (Common(level, from, booths.X0)) x = booths.X0;
+            else Hall(level, ZoneKind.BaggageHall, Access.Staff, new Rect(from, _z2, booths.X0, z));
             foreach (var w in ways.Append((c.X1, c.X1)))
             {
                 Hall(level, ZoneKind.BaggageHall, Access.Staff, new Rect(x, z, w.Item1, c.Z1));
@@ -197,6 +230,78 @@ public static partial class TerminalPlanner
                 foreach (var r in rest.Concat(g.Strips)) Add(level, ZoneKind.Staff, Access.Staff, [r], g.Yaw);
                 _under.Add(g);
             }
+        }
+
+        /// <summary>The passage through the bags' floor from who lands without a border to the belts, metres wide; how far past the last gate the corridor goes.</summary>
+        private const float ThroughWide = 8, PastGate = 12;
+        /// <summary>The narrowest hall of bags beside it, metres.</summary>
+        private const float BagsLeast = 4;
+        /// <summary>The way of who lands at the common lounge's gates, before no passport; -1 for none.</summary>
+        private int _common = -1;
+        private Vector2 _commonOut;
+
+        /// <summary>
+        /// The floor under the common lounge from one place along the building to another (#3327): where only bags are there, the gates over it get a corridor along the apron
+        /// too, and a passage through the bags straight to the way to the belts. The bags keep the rest. False, and nothing laid, where there is no gate or no room.
+        /// </summary>
+        private bool Common(int level, float from, float to)
+        {
+            var c = _core;
+            int land = _down >= 0 ? _down : _reclaim;
+            if (Mixed || land < 0) return false;
+            float least = Math.Max(from, _zones[land].Pieces.Min(p => p.Min.X));
+            if (to - least < ThroughWide) return false;
+            var core = new Region([new(c.X0, c.Z0), new(c.X1, c.Z0), new(c.X1, c.Z1), new(c.X0, c.Z1)]);
+            List<Region> regions = [.. _wings.Select(g => g.Area), core];
+            int remote = _stands.Count(s => !s.Contact);
+            var under = new List<(Region Way, List<Region> Left, List<Vector2> Downs, Wing Of, float X0, float X1)>();
+            foreach (var g in _wings.Where(g => g.Access == Access.Airside && !_under.Contains(g)))
+            {
+                // (not the last floor the buses could have)
+                if (_bus < 0 && remote > 0 && BusUnder(g) && !_wings.Exists(o => o != g && BusUnder(o) && !under.Exists(u => u.Of == o))) continue;
+                // where the building meets the lounge, and where its corridor does: the passage has to be there
+                (float X0, float X1) Met(Region r)
+                {
+                    float x0 = 0, x1 = 0;
+                    foreach (var (a, b) in r.Edges())
+                        if (Math.Abs(a.Y - c.Z1) < 0.05f && Math.Abs(b.Y - c.Z1) < 0.05f && Math.Max(Math.Min(a.X, b.X), from) is var l && Math.Min(Math.Max(a.X, b.X), to) is var r1 && r1 - l > x1 - x0) (x0, x1) = (l, r1);
+                    return (x0, x1);
+                }
+                var whole = Met(g.Area);
+                if (whole.X1 - whole.X0 < ThroughWide || !Corridor(g.Area, g.Yaw, GatesOf(g.Area, regions), new Vector2((whole.X0 + whole.X1) / 2, c.Z1), out var way, out var rest, out var downs)) continue;
+                var (x0, x1) = Met(way);
+                if (x1 - x0 < 4) continue;
+                under.Add((way, rest, downs, g, x0, x1));
+            }
+            var own = GatesOf(core, regions).Where(p => p.X > from && p.X < to && p.Y > (_z2 + c.Z1) / 2).ToList();
+            bool deep = c.Z1 - _z2 >= WayWide + 5;
+            if (!deep) own.Clear();
+            if (under.Count == 0 && own.Count == 0) return false;
+            // one passage, as near the belts' end as the gates are; a strip along the apron side joins what is not right at it
+            bool strip = own.Count > 0 || under.Count > 1 || Math.Min(under[0].X1, to) - Math.Max(under[0].X0, least) < ThroughWide;
+            if (strip && !deep) return false;
+            float p1 = MathF.Round(strip ? Math.Clamp(under.Select(u => u.X1).Concat(own.Select(o => o.X + PastGate)).Max(), least + ThroughWide, to) : Math.Min(under[0].X1, to)), p0 = p1 - ThroughWide;
+            // (beside it no strip of bags nobody could get to)
+            if (p0 - from < BagsLeast) p0 = from;
+            if (to - p1 < BagsLeast) p1 = to;
+            float zs = strip ? MathF.Round(c.Z1 - WayWide) : c.Z1, s0 = strip ? MathF.Round(Math.Max(from, Math.Min(p0, under.Select(u => u.X0).Concat(own.Select(o => o.X - PastGate)).Min()))) : p0;
+            if (s0 - from < BagsLeast) s0 = from;
+            List<Rect> floor = [new(p0, _z2, p1, zs)], bags = [new(from, _z2, p0, zs), new(p1, _z2, to, c.Z1)];
+            if (strip) { floor.Add(new Rect(s0, zs, p1, c.Z1)); bags.Add(new Rect(from, zs, s0, c.Z1)); }
+            _common = Add(level, ZoneKind.WayOut, Access.Airside, [.. floor.SelectMany(Floor)], 0);
+            // (the bags' two sides of the passage are two halls)
+            foreach (var side in new[] { bags.Where(b => b.X0 < p0), bags.Where(b => b.X0 >= p0) }) Add(level, ZoneKind.BaggageHall, Access.Staff, [.. side.SelectMany(Floor)], 0);
+            var end = new Vector2(Math.Clamp((p0 + p1) / 2, least + 3.5f, Math.Max(least + 3.5f, p1 - 3.5f)), zs);
+            _commonOut = new Vector2(end.X, _z2);
+            if (own.Count > 0) _corridors.Add((_common, _lounge, [.. Clusters(own.Select(o => o.X)).Select(x => new Vector2(x, (zs + c.Z1) / 2)).OrderByDescending(d => d.DistanceTo(end))], end));
+            foreach (var (way, rest, downs, g, _, _) in under)
+            {
+                int above = _zones.Find(o => o.Level == _top && o.IsHall && o.Pieces[0] == g.Area)!.Id;
+                _corridors.Add((Add(level, ZoneKind.WayOut, Access.Airside, [way], g.Yaw), above, downs, end));
+                foreach (var r in rest.Concat(g.Strips)) Add(level, ZoneKind.Staff, Access.Staff, [r], g.Yaw);
+                _under.Add(g);
+            }
+            return true;
         }
 
         /// <summary>The wings whose floor under the gates is laid already.</summary>
