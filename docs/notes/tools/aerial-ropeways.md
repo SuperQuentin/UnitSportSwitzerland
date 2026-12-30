@@ -16,6 +16,9 @@
     each other, and cabins and halls would run into each other. `Fit` ends both a little earlier (`Back0/1`, 0.5 m steps, at most 12 m a pass,
     the least that sets the halls apart); where nothing does, the smaller lift goes open. Checked: 13 pairs, no overlap left, one open (Globi).
     Because of that a known large cable car or gondola may take 13 % of its hall out of a neighbour (`BesideLift`) even beside another lift.
+  - **Travel landings** (`LiftLanding`): the travel network's cable car points are the map's own line ends, so 5 m east of them was in a hall at 403 and
+    in or against its wall at 37; now in front of the way in, of every lift with cabins (`ATravellerLandsInFrontOfTheWayIn`). `Next` and `Gap` are
+    written for all of those, not only the ones with a hall. Not solved: 29 stand on a road, 32 in another building that stays.
   - **Large cable cars that stay open** are mostly so on the map: their station there is an `Offenes Gebaeude` or a `Flugdach` (Klosters Gotschnaboden,
     Col du Pillon, Betten, Champéry, Mörel, Blatten). A few in closed buildings do not fit (Stockhorn's middle station, Gemmi, Hoher Kasten's bottom).
   - **The map's line is the middle of the lift** (`world/ski-lifts`): `End` and `P` are the map's, `Foot` is the way-up cable's end, where a

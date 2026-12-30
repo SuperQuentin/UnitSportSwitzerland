@@ -121,6 +121,38 @@ public class LiftHallTests
         }
     }
 
+    /// <summary>One who travels to a lift lands outside, on the side people go in at, looking at the way in (#1226).</summary>
+    [Fact]
+    public void ATravellerLandsInFrontOfTheWayIn()
+    {
+        var all = KnownLifts.All.Where(l => l.Type is "gondola" or "cable_car" or "mixed_lift").ToList();
+        var halls = KnownLifts.All.SelectMany(l => new[] { false, true }.Where(top => (top ? l.Hall1 : l.Hall0) != null).Select(top => (l.Name, Plan: new LiftStationPlan(LiftLeaves.Line(l)!, top)))).ToList();
+        var wrong = new List<string>();
+        int before = 0;
+        foreach (var l in all)
+            foreach (bool top in new[] { false, true })
+            {
+                string at = $"{l.Name} {(top ? "top" : "bottom")} {(top ? l.E1 : l.E0):0} {(top ? l.N1 : l.N0):0}";
+                var (e, n) = top ? (l.E1, l.N1) : (l.E0, l.N0);
+                if (LiftLanding.End(KnownLifts.All, e, n, top) is not { } end || !ReferenceEquals(end.Lift, l) || end.Top != top) { wrong.Add($"{at}: another lift's"); continue; }
+                if (LiftLanding.Of(e, n, top) is not { } land) { wrong.Add($"{at}: no landing"); continue; }
+                foreach (var (name, hall) in halls)
+                {
+                    var p = hall.FromWorld(land.E, land.N);
+                    if (Math.Abs(p.Right) + Math.Abs(p.Up) < 200 && (hall.Hall!.Area.Contains(p.Right, p.Up, 0.35f) || hall.Hall.Doors.Any(d => d.Passage > 0 && LiftHall.Way(d).Contains(p.Right, p.Up, 0.35f)))) wrong.Add($"{at}: in the hall of {name}");
+                }
+                var plan = new LiftStationPlan(LiftLeaves.Line(l)!, top);
+                if (plan.Hall is not { } own) continue;
+                before++;
+                // straight ahead through the door
+                var ahead = plan.FromWorld(land.E + land.FaceE * LiftLanding.Before, land.N + land.FaceN * LiftLanding.Before);
+                if (!own.Doors.Take(1).Any(d => Math.Abs(ahead.Right - d.Sill.Right) + Math.Abs(ahead.Up - d.Sill.Up) < 0.05f)) wrong.Add($"{at}: not before its door");
+            }
+        Assert.True(wrong.Count == 0, $"{wrong.Count}:\n{string.Join("\n", wrong)}");
+        // (a travel point where no lift ends keeps its own place)
+        Assert.Null(LiftLanding.Of(2600000, 1200000, false));
+    }
+
     [Theory, MemberData(nameof(Halls))]
     public void ItsRoomIsClosedButForItsOpenings(string type, int seats, bool top, float wide, float deep, float slope)
     {

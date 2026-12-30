@@ -1541,8 +1541,8 @@ public static class RopewayStage
             Down0 = line.Ends[0].Down.Count > 0 ? [.. line.Ends[0].Down] : null, Down1 = line.Ends[1].Down.Count > 0 ? [.. line.Ends[1].Down] : null,
             Booth0 = line.Ends[0].Booth > 0 ? line.Ends[0].Booth : null, Booth1 = line.Ends[1].Booth > 0 ? line.Ends[1].Booth : null,
             Long0 = Metres(line.Ends[0].Lane), Long1 = Metres(line.Ends[1].Lane), Side0 = line.Ends[0].Side, Side1 = line.Ends[1].Side,
-            Next = line.P.Count > 2 && line.Ends.Any(s => Walls(s) != null) ? [.. new[] { line.P[1].E, line.P[1].N, line.P[^2].E, line.P[^2].N }.Select(v => Math.Round(v, 1))] : null,
-            Gap = line.Gap > 0 && line.Ends.Any(s => Walls(s) != null) ? (float)Math.Round(line.Gap, 1) : null,
+            Next = line.P.Count > 2 && (Cabins(line) || line.Ends.Any(s => Walls(s) != null)) ? [.. new[] { line.P[1].E, line.P[1].N, line.P[^2].E, line.P[^2].N }.Select(v => Math.Round(v, 1))] : null,
+            Gap = line.Gap > 0 && (Cabins(line) || line.Ends.Any(s => Walls(s) != null)) ? (float)Math.Round(line.Gap, 1) : null,
             Small = line.Tight ? true : null, Hall0 = Walls(line.Ends[0]), Hall1 = Walls(line.Ends[1]), Doors0 = line.Ends[0].Hall != null ? line.Ends[0].Doors : null, Doors1 = line.Ends[1].Hall != null ? line.Ends[1].Doors : null,
         };
     }

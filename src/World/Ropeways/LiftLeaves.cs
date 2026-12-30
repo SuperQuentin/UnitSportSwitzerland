@@ -54,11 +54,13 @@ public static class LiftLeaves
 
     private static readonly Lazy<Place[]> Halls = new(() => [.. KnownLifts.All.SelectMany(Of)]);
 
-    /// <summary>The halls of a lift, at the ends the data closes and gives a size, as its stations' plans have them.</summary>
-    public static IEnumerable<Place> Of(RopewayInfo l)
+    /// <summary>
+    /// A lift's line from the data alone, as the tiles' own line has it at its ends: where they are, the way at each, its two cables. Its heights
+    /// only say which end is the lower. Null where the data does not know the ground.
+    /// </summary>
+    public static RopewayLine? Line(RopewayInfo l)
     {
-        if (l is not ({ Closed0: true, Hall0: not null } or { Closed1: true, Hall1: not null }) || l.Ground0 is not { } g0 || l.Ground1 is not { } g1) yield break;
-        // its ends as the map has them, the way at each and its two cables, as the tiles' own line has them (the heights only say which end is the lower)
+        if (l.Ground0 is not { } g0 || l.Ground1 is not { } g1) return null;
         var at = new List<(double E, double N)> { (l.E0, l.N0) };
         if (l.Next is { } next)
         {
@@ -69,6 +71,13 @@ public static class LiftLeaves
         var line = new RopewayLine(l.Type == "chair_lift" ? RopewayKind.Chair : RopewayKind.Gondola, [.. at.Select(p => p.E)], [.. at.Select(p => p.N)],
             [.. at.Select((_, i) => g0 + 4 + (g1 - g0) * i / (at.Count - 1))]) { TwinGap = l.Gap ?? 0 };
         line.Apply(l);
+        return line;
+    }
+
+    /// <summary>The halls of a lift, at the ends the data closes and gives a size, as its stations' plans have them.</summary>
+    public static IEnumerable<Place> Of(RopewayInfo l)
+    {
+        if (l is not ({ Closed0: true, Hall0: not null } or { Closed1: true, Hall1: not null }) || Line(l) is not { } line) yield break;
         foreach (bool top in new[] { false, true })
         {
             if (line.Hall(top) == null || new LiftStationPlan(line, top) is not { Hall: { } hall } plan) continue;
