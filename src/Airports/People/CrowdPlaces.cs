@@ -100,10 +100,15 @@ public sealed record CrowdBelt(int Number, TerminalAnchor Anchor, CrowdSpot[] Sp
     /// <summary>Further back, for who finds every place at it taken: two flights share a belt in a busy hour.</summary>
     public CrowdSpot[] Behind { get; init; } = [];
     /// <summary>
-    /// Clear of all that in the same hall, the nearest first, then before the hall if it is small: who finds no place there either waits here
-    /// until one is free (#3490).
+    /// Clear of all that in the same hall, the nearest first: who finds no place there either waits here until one is free (#3490).
     /// </summary>
     public CrowdSpot[] Away { get; init; } = [];
+    /// <summary>
+    /// If the hall is small: before the door they come in by, and the flow to there. By the belt's own the ways of a gate and of a place
+    /// beside the door may only meet behind it, where nobody walks back.
+    /// </summary>
+    public CrowdSpot[] Before { get; init; } = [];
+    public int BeforeFlow { get; init; } = -1;
     private float R => Math.Min(Anchor.W, Anchor.D) / 2 - 0.5f;
     private float Half => (Math.Max(Anchor.W, Anchor.D) - Math.Min(Anchor.W, Anchor.D)) / 2;
     public float Round => 4 * Half + 2 * MathF.PI * R;
@@ -827,14 +832,21 @@ public sealed class CrowdPlaces
         var a = Belts[belts[0]].Anchor;
         var had = _spots.Where(s => s.Level == a.Level).Select(s => s.At).ToList();
         var places = belts.ToDictionary(b => b, _ => new List<(int Off, Vector2 At)>());
-        Floor(a.Zone, (b, at) => Belts[b].Point(Belts[b].Nearest(at)).At.DistanceTo(at));
-        if (places.Values.Any(l => l.Count < few))
-            foreach (var into in Plan.Doors.Where(d => d.To == a.Zone && d.OneWay && d.From >= 0 && d.Level == a.Level && Plan.Zones[d.From].Kind is ZoneKind.Circulation or ZoneKind.Pier or ZoneKind.WayOut).ToList())
-                Floor(into.From, (_, at) => 1000 + into.At.DistanceTo(at));
-        foreach (var (b, l) in places)
-            Belts[b] = Belts[b] with { Away = [.. l.OrderBy(p => p.Off).Take(most).Select(p => Spot(a.Level, p.At, Turn.Facing(Belts[b].Point(Belts[b].Nearest(p.At)).At - p.At)))] };
+        Floor(a.Zone, (b, at) => Belts[b].Point(Belts[b].Nearest(at)).At.DistanceTo(at), b => Belts[b].FlowId);
+        foreach (var (b, l) in places) Belts[b] = Belts[b] with { Away = Taken(b, l) };
+        if (places.Values.All(l => l.Count >= few)) return;
+        if (Plan.Doors.Where(d => d.To == a.Zone && d.OneWay && d.From >= 0 && d.Level == a.Level && Plan.Zones[d.From].Kind is ZoneKind.Circulation or ZoneKind.Pier or ZoneKind.WayOut).MaxBy(d => d.Width) is not { } into) return;
+        // (inside is where a door's way leads away from the room it is of)
+        var side = Walk.ZoneIn(a.Level, into.At - into.Out * 1.5f) == into.From ? -1 : 1;
+        int flow = Flow(Spot(a.Level, into.At + into.Out * (side * 1.5f)), lands: true);
+        foreach (var l in places.Values) l.Clear();
+        Floor(into.From, (_, at) => into.At.DistanceTo(at), _ => flow);
+        foreach (var (b, l) in places) Belts[b] = Belts[b] with { Before = Taken(b, l), BeforeFlow = flow };
 
-        void Floor(int zone, Func<int, Vector2, float> far)
+        CrowdSpot[] Taken(int b, List<(int Off, Vector2 At)> l) =>
+            [.. l.OrderBy(p => p.Off).Take(most).Select(p => Spot(a.Level, p.At, Turn.Facing(Belts[b].Point(Belts[b].Nearest(p.At)).At - p.At)))];
+
+        void Floor(int zone, Func<int, Vector2, float> far, Func<int, int> by)
         {
             var doors = Plan.Doors.Where(d => d.From == zone || d.To == zone).ToList();
             foreach (var piece in Plan.Zones[zone].Pieces)
@@ -846,7 +858,7 @@ public sealed class CrowdPlaces
                         if (doors.Exists(d => d.At.DistanceTo(at) < d.Width / 2 + door)) continue;
                         var spot = new CrowdSpot(0, a.Level, at, 0);
                         // (in centimetres, for the same order on every machine)
-                        var (off, b) = belts.Where(b => Reaches(Belts[b].FlowId, spot)).Select(b => (Off: (int)(far(b, at) * 100), Belt: b)).DefaultIfEmpty((0, -1)).Min();
+                        var (off, b) = belts.Where(b => Reaches(Belts[b].FlowId, spot) && Reaches(by(b), spot)).Select(b => (Off: (int)(far(b, at) * 100), Belt: b)).DefaultIfEmpty((0, -1)).Min();
                         if (b < 0) continue;
                         had.Add(at);
                         places[b].Add((off, at));

@@ -1130,7 +1130,8 @@ public sealed class CrowdPlan
                 if (!_waits.TryGetValue(belt.Number, out var waits)) _waits[belt.Number] = waits = [];
                 // (nobody goes past those who wait already)
                 var place = waits.Count > 0 ? null : Place();
-                if (place == null && Free([.. belt.Away.Where(s => !_taken[s.Id] && _p.Way(belt.FlowId, p.Here, s) != null)], 0, p) is { } away && _p.Way(belt.FlowId, p.Here, away) is { } off)
+                bool inside = belt.Away.Any(s => !_taken[s.Id]);
+                if (place == null && Free(inside ? belt.Away : belt.Before, 0, p) is { } away && _p.Way(inside ? belt.FlowId : belt.BeforeFlow, p.Here, away) is { } off)
                 {
                     // every place there is taken: they wait further back, or before the hall, until one is free (#3490)
                     Take(away, p);
