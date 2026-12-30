@@ -62,6 +62,7 @@ twice() { # <free MB for the first> <for the second> [a program that runs beside
 ok "a later launch with room starts at once" "$(twice 7100 7100)" "started 0 0"
 ok "one without waits, then starts as before" "$(twice 7100 5000)" "started 1 1"
 ok "but no longer than its hold may in all" "$(grep -oE 'waiting up to [0-9]+' "$D/log3")" "waiting up to 1"
+ok "a script under set -u too" "$(set -u; twice 7100 5000)" "started 1 1"
 ok "not beside a program of its own hold" "$(twice 7100 5000 beside)" "started 0 0"
 ok "a free slot leaves no promise that counts" "$(rm -rf "$D/heavy.lock"; grown "$D/heavy.lock")" 0
 

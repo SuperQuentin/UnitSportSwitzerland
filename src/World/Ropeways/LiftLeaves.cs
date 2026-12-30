@@ -327,11 +327,10 @@ public static class LiftLeaves
         }
         return new Building
         {
-            Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [.. kept], Shaft = b.Shaft || kept.Count > 0,
+            Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [.. kept], Shaft = b.Shaft || kept.Count > 0, Dwellings = b.Dwellings,
         };
     }
 
-    /// <summary>Adds the parts of a flat polygon (right, height, up the line) outside a hall and over its roof; false where it is outside whole.</summary>
     /// <summary>What a face of a building loses to a hall: one along a wall of the hall also so far before it (<see cref="Skin"/>), any other what is in it.</summary>
     private static Built Before(Vector3[] face, in Built hall)
     {
@@ -431,7 +430,7 @@ public static class LiftLeaves
     /// <summary>A building the game takes down: its place in the leaf stays, so that the others keep theirs.</summary>
     private static Building Gone(Building b) => new()
     {
-        Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [], Shaft = b.Shaft, Lining = b.Lining,
+        Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [], Shaft = b.Shaft, Dwellings = b.Dwellings, Lining = b.Lining,
     };
 
     /// <summary>How much of a solid's faces stands in any of these halls (or right at their walls), 0..1.</summary>

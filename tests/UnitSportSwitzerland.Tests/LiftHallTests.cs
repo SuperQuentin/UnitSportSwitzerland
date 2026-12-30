@@ -70,6 +70,12 @@ public class LiftHallTests
         Assert.True(hall.Inside.Contains(plan.Booth.Area.Right0, plan.Booth.Area.Up0) && hall.Inside.Contains(plan.Booth.Area.Right1, plan.Booth.Area.Up1), at);
         if (plan.Queue is { } queue) Assert.True(!queue.Area.Overlaps(plan.Booth.Area) && hall.Inside.Contains(queue.Area.Right0, queue.Area.Up0) && hall.Inside.Contains(queue.Area.Right1, queue.Area.Up1), at);
 
+        // whether the lift runs is said over the first door, outside; the boards inside stand in the room, clear of the control cabin
+        var said = Assert.NotNull(plan.DoorBoard);
+        Assert.False(hall.Area.Contains(said.Right, said.Up), at);
+        Assert.InRange(said.Y + 0.45f, plan.Floor + LiftHall.DoorHigh, hall.RoofTop);
+        foreach (var b in plan.Boards) Assert.True(hall.Inside.Contains(b.Right, b.Up) && !plan.Booth.Area.Contains(b.Right, b.Up), $"a board {b}: {at}");
+
         // on foot from outside every door to every place one gets on or off
         var walls = parts.Where(p => p.Solid && p.Box.End.Y > plan.Floor + 0.4f && p.Box.Position.Y < plan.Floor + 1.8f).Select(p => Under(p)).ToList();
         Assert.NotEmpty(hall.Doors);
