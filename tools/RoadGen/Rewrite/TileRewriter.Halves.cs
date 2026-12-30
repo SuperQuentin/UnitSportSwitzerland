@@ -116,20 +116,21 @@ public static partial class TileRewriter
                 _ => $"name rule: cannot say, \"{a ?? "unnamed"}\" against the arm's \"{b ?? "unnamed"}\"",
             };
         }
-        var planned = plans.SelectMany(p => p.Nodes).ToHashSet();
+        var planOf = new Dictionary<int, JunctionPlan>();
+        foreach (var p in plans) foreach (int nd in p.Nodes) planOf.TryAdd(nd, p);
         var pairs = new List<HalfPair>();
-        // the nodes a one-way carriageway's traffic arrives at, with the piece
-        var arriving = new List<(RoadNode Node, RoadLink Link, Vec2 Into, bool Planned)>();
+        // the nodes a one-way car piece's traffic arrives at, with the piece: slip roads and ramps too, so a line can name them
+        var arriving = new List<(RoadNode Node, RoadLink Link, Vec2 Into, int From)>();
         foreach (var link in net.Links)
         {
-            if (link.Layer != 0 || link.Tag is not Source s || !HalfClass(s.Segment.Class)) continue;
+            if (link.Layer != 0 || link.Tag is not Source s || !CarClass(s.Segment.Class)) continue;
             int t = Travel(link);
             if (t == 0) continue;
-            int nodeId = t > 0 ? link.EndNode : link.StartNode;
+            int nodeId = t > 0 ? link.EndNode : link.StartNode, from = t > 0 ? link.StartNode : link.EndNode;
             if (nodeId < 0) continue;
             var c = link.Centreline;
             var into = t > 0 ? (c[^1] - c[^2]) : (c[0] - c[1]);
-            arriving.Add((net.Nodes[nodeId], link, into, planned.Contains(nodeId)));
+            arriving.Add((net.Nodes[nodeId], link, into, from));
         }
         if (arriving.Count == 0) return pairs;
         var grid = new Dictionary<(int, int), List<int>>();
@@ -140,19 +141,10 @@ public static partial class TileRewriter
             var key = ((int)Math.Floor(p.X / Cell), (int)Math.Floor(p.Y / Cell));
             (grid.TryGetValue(key, out var l) ? l : grid[key] = []).Add(i);
         }
+        string Member(int nodeId, JunctionPlan plan) =>
+            nodeId < 0 ? "none" : !planOf.TryGetValue(nodeId, out var q) ? "free" : ReferenceEquals(q, plan) || plan.Nodes.Contains(nodeId) ? "this plan" : "another plan";
         var taken = new HashSet<int>();
-        // a near miss before the tests that name one (#3412, round 2): every one-way car piece arriving within reach of a core,
-        // dropped for its node, for the core's arms or for its heading, logged with the test it failed and counted
-        void Miss(int i, JunctionPlan plan, double dist, string why)
-        {
-            var (node, link, _, _) = arriving[i];
-            stats.Missed++;
-            stats.MissedWhy[why] = stats.MissedWhy.GetValueOrDefault(why) + 1;
-            if (!log) return;
-            string cls = link.Tag is Source sl ? sl.Segment.Class.ToString() : "?";
-            Console.Error.WriteLine(FormattableString.Invariant(
-                $"  [halves] miss at {PlaceAt(node.Position)}: {cls}, {dist:F1} m from the {(plan.Lights ? "lit " : "")}core at {PlaceAt(plan.Centre)}: {why}"));
-        }
+        int reach = (int)Math.Ceiling(LogReach / Cell);
         foreach (var plan in plans)
         {
             if (plan.Core is null || plan.Beyond) continue;
@@ -166,80 +158,154 @@ public static partial class TileRewriter
                 if (a.AtEnd ? t < 0 : t > 0) departing.Add(a);
             }
             int cx = (int)Math.Floor(plan.Centre.X / Cell), cy = (int)Math.Floor(plan.Centre.Y / Cell);
-            for (int gx = cx - 1; gx <= cx + 1; gx++)
-                for (int gy = cy - 1; gy <= cy + 1; gy++)
+            for (int gx = cx - reach; gx <= cx + reach; gx++)
+                for (int gy = cy - reach; gy <= cy + reach; gy++)
                 {
                     if (!grid.TryGetValue((gx, gy), out var list)) continue;
                     foreach (int i in list)
                     {
-                        var (node, link, into, isPlanned) = arriving[i];
+                        var (node, link, into, from) = arriving[i];
                         var off = node.Position - plan.Centre;
                         double dist = Math.Sqrt(off.LengthSquared);
-                        if (dist < 0.5 || dist > HalfReach) continue;
-                        if (members.Contains(node.Id)) { Miss(i, plan, dist, "its node is one of this plan's"); continue; }
+                        if (dist < 0.5 || dist > LogReach) continue;
                         if (plan.Arms.Any(a => a.LinkId == link.Id)) continue;   // an arm of this core
-                        if (isPlanned) { Miss(i, plan, dist, "its node is in another plan"); continue; }
-                        if (departing.Count == 0) { Miss(i, plan, dist, "the core has no departing one-way arm"); continue; }
+                        var srcClass = ((Source)link.Tag!).Segment.Class;
+                        string endIn = Member(node.Id, plan), startIn = Member(from, plan);
+                        if (endIn == "this plan" && startIn == "this plan") continue;   // a piece inside the core
+                        // the arm nearest the reverse of its travel, every value whether or not a test passes
                         double travel = Math.Atan2(into.Y, into.X);
-                        ArmPlan? best = null; double bestTurn = double.MaxValue, bestAside = 0, nearTurn = double.MaxValue; bool behind = false;
+                        ArmPlan? best = null; double bestTurn = double.MaxValue, bestAlong = 0, bestAside = 0;
                         foreach (var a in departing)
                         {
                             if (a.LinkId == link.Id) continue;
                             double turn = Math.Abs(Math.IEEERemainder(travel + Math.PI - a.Heading, 2 * Math.PI));
                             var dir = new Vec2(Math.Cos(a.Heading), Math.Sin(a.Heading));
                             double along = off.Dot(dir), aside = Math.Abs(off.X * dir.Y - off.Y * dir.X);
-                            if (turn < nearTurn) { nearTurn = turn; behind = along <= 0; }
-                            if (turn > HalfTurn || along <= 0) continue;
-                            if (turn < bestTurn) (best, bestTurn, bestAside) = (a, turn, aside);
+                            // the nearest in heading among those outward, else the nearest at all
+                            bool better = best is null || (along > 0 && bestAlong <= 0) || ((along > 0) == (bestAlong > 0) && turn < bestTurn);
+                            if (better) (best, bestTurn, bestAlong, bestAside) = (a, turn, along, aside);
                         }
-                        if (best is null)
-                        {
-                            Miss(i, plan, dist, nearTurn <= HalfTurn && behind ? "behind the core along its arm"
-                                : FormattableString.Invariant($"no departing arm within 30 deg of its reverse (nearest {nearTurn * 180 / Math.PI:F0} deg)"));
-                            continue;
-                        }
-                        var place = PlaceAt(node.Position);
-                        string? why = bestAside > HalfAsideMax ? "too far beside the arm" : null;
-                        // every other car road at n must lead into the core (a connector) or be the piece itself
                         string kind = node.Degree <= 1 ? "dead end" : node.IsJunction ? "junction with no plan" : "no junction";
-                        if (why is null)
-                            foreach (var ap in node.Approaches)
-                            {
-                                if (ap.LinkId == link.Id) continue;
-                                var other = net.Links[ap.LinkId];
-                                if (other.Tag is not Source so || so.Segment.Class is RoadClass.Path or RoadClass.Track or RoadClass.Railway
-                                    || RoadFormat.IsWatercourse(so.Segment.Class)) continue;
-                                int far = ap.End == LinkEnd.Start ? other.EndNode : other.StartNode;
-                                if (members.Contains(far)) continue;
-                                why = so.Segment.Class is RoadClass.Ramp ? "a ramp at its node" : "its node is a junction of its own";
-                                break;
-                            }
-                        string cls = link.Tag is Source sl ? sl.Segment.Class.ToString() : "?";
-                        string names = NameRule(link, best, out int byName);
+                        string? foreign = null;
+                        foreach (var ap in node.Approaches)
+                        {
+                            if (ap.LinkId == link.Id) continue;
+                            var other = net.Links[ap.LinkId];
+                            if (other.Tag is not Source so || !CarClass(so.Segment.Class)) continue;
+                            int far = ap.End == LinkEnd.Start ? other.EndNode : other.StartNode;
+                            if (members.Contains(far)) continue;
+                            foreign = so.Segment.Class.ToString();
+                            break;
+                        }
+                        // its other end: back up the piece, and out along the arm, through plain joints; a half rejoins the arm's road
+                        string farEnd = best is null ? "no arm to follow" : Rejoins(net, link, from, best, members);
+                        // the tests in order: the first that fails names the line
+                        string? why = dist > HalfReach ? FormattableString.Invariant($"over {HalfReach:F0} m from the core")
+                            : !HalfClass(srcClass) ? $"a {srcClass}, not a carriageway"
+                            : endIn == "this plan" ? "its node is one of this plan's"
+                            : endIn == "another plan" ? "its node is in another plan"
+                            : departing.Count == 0 ? "the core has no departing one-way arm"
+                            : best is null || bestTurn > HalfTurn ? "no departing arm within 30 deg of its reverse"
+                            : bestAlong <= 0 ? "behind the core along its arm"
+                            : bestAside > HalfAsideMax ? "too far beside the arm"
+                            : foreign is not null ? (foreign == nameof(RoadClass.Ramp) ? "a ramp at its node" : "its node is a junction of its own")
+                            : null;
+                        int byName = 0;
+                        string names = best is null ? "name rule: no arm" : NameRule(link, best, out byName);
+                        string values = FormattableString.Invariant(
+                            $"{srcClass}, {dist:F1} m from the {(plan.Lights ? "lit " : "")}core at {PlaceAt(plan.Centre)}; end {endIn}, start {startIn}; ")
+                            + (best is null ? "no departing arm; " : FormattableString.Invariant(
+                                $"arm {best.Arm} turn {bestTurn * 180 / Math.PI:F0} deg, along {bestAlong:F1}, aside {bestAside:F1} m; "))
+                            + $"node {kind}{(foreign is null ? "" : $" (a {foreign} out of the core)")}; far end {farEnd}; {names}";
                         if (why is not null)
                         {
-                            stats.Refused++;
-                            stats.RefusedWhy[why] = stats.RefusedWhy.GetValueOrDefault(why) + 1;
-                            if (byName > 0) stats.MissNameSame++;
-                            if (log) Console.Error.WriteLine(FormattableString.Invariant(
-                                $"  [halves] not a half at {place}: {cls}, {dist:F1} m from the core at {PlaceAt(plan.Centre)}, {bestAside:F1} m beside arm {best.Arm}: {why}; {names}"));
+                            bool counted = dist <= HalfReach && HalfClass(srcClass);
+                            if (counted)
+                            {
+                                stats.Refused++;
+                                stats.RefusedWhy[why] = stats.RefusedWhy.GetValueOrDefault(why) + 1;
+                                if (byName > 0) stats.MissNameSame++;
+                            }
+                            else
+                            {
+                                stats.Missed++;
+                                stats.MissedWhy[why] = stats.MissedWhy.GetValueOrDefault(why) + 1;
+                            }
+                            if (log) Console.Error.WriteLine($"  [halves] not a half at {PlaceAt(node.Position)}: {why}; {values}");
                             continue;
                         }
                         if (!taken.Add(i)) continue;   // the nearest core claimed it first
                         if (byName > 0) stats.NameSame++; else if (byName < 0) stats.NameDiffers++; else stats.NameUnknown++;
-                        int lanes = link.Tag is Source sx ? CrossSectionPlanner.Attributes(sx.Line) is var at ? Math.Max(at.LanesForward, at.LanesBackward) : 0 : 0;
-                        var pair = new HalfPair(plan, best.Arm, link.Id, node.Id, dist, bestAside, ((Source)link.Tag!).Segment.Class, lanes, kind);
-                        pairs.Add(pair);
+                        int lanes = CrossSectionPlanner.Attributes(((Source)link.Tag!).Line) is var at ? Math.Max(at.LanesForward, at.LanesBackward) : 0;
+                        pairs.Add(new HalfPair(plan, best!.Arm, link.Id, node.Id, dist, bestAside, srcClass, lanes, kind));
                         stats.Pairs++;
                         if (plan.Lights) stats.PairsLit++;
-                        stats.ByClass[cls] = stats.ByClass.GetValueOrDefault(cls) + 1;
+                        stats.ByClass[srcClass.ToString()] = stats.ByClass.GetValueOrDefault(srcClass.ToString()) + 1;
                         stats.ByKind[kind] = stats.ByKind.GetValueOrDefault(kind) + 1;
                         if (dist < 10) stats.Under10++; else if (dist < 20) stats.Under20++; else stats.Under25++;
-                        if (log) Console.Error.WriteLine(FormattableString.Invariant(
-                            $"  [halves] half at {place}: {cls}{(lanes > 0 ? $" {lanes} lanes" : "")}, {dist:F1} m from the {(plan.Lights ? "lit " : "")}core at {PlaceAt(plan.Centre)}, {bestAside:F1} m beside arm {best.Arm}, ending {kind}; {names}"));
+                        if (log) Console.Error.WriteLine($"  [halves] half at {PlaceAt(node.Position)}: {lanes} lanes; {values}");
                     }
                 }
         }
         return pairs;
+    }
+
+    /// <summary>How far from a core the pass logs one-way pieces arriving, whatever it decides (m; the pairs stay within <see cref="HalfReach"/>).</summary>
+    public const double LogReach = 40.0;
+
+    /// <summary>A road a car drives: the carriageways, slip roads and ramps.</summary>
+    private static bool CarClass(RoadClass c) => HalfClass(c) || c is RoadClass.Link or RoadClass.Ramp;
+
+    /// <summary>How far a plain joint chain is followed for <see cref="Rejoins"/> (m).</summary>
+    private const double FollowM = 1500;
+
+    /// <summary>
+    /// Whether the arriving piece's road, followed back from its start through plain joints (degree 2), and the arm's road, followed
+    /// out through plain joints, come to the same node or to nodes within 30 m of each other: a divided road's halves part and meet
+    /// again on the same road, a slip road leaves for another. Network only, no limit in metres but the follow's.
+    /// </summary>
+    private static string Rejoins(RoadNetwork net, RoadLink piece, int from, ArmPlan arm, HashSet<int> members)
+    {
+        var back = Follow(net, piece, from, members);
+        var al = net.Links[arm.LinkId];
+        int armFar = arm.AtEnd ? al.StartNode : al.EndNode;
+        var outw = Follow(net, al, armFar, members);
+        var outSet = outw.Nodes.ToHashSet();
+        foreach (int n in back.Nodes)
+            if (outSet.Contains(n)) return FormattableString.Invariant($"rejoins the arm's road ({back.Length:F0} m back, at a shared node)");
+        var a = net.Nodes[back.Nodes[^1]].Position; var b = net.Nodes[outw.Nodes[^1]].Position;
+        double gap = Math.Sqrt((a - b).LengthSquared);
+        if (gap <= 30) return FormattableString.Invariant($"rejoins the arm's road ({back.Length:F0} m back, {gap:F0} m from the arm's)");
+        return FormattableString.Invariant($"meets another road ({back.Length:F0} m back at a {back.Stop}, the arm's {outw.Length:F0} m out at a {outw.Stop}, {gap:F0} m apart)");
+    }
+
+    /// <summary>Walks from <paramref name="node"/> away from <paramref name="link"/> through degree-2 nodes, never into the core.</summary>
+    private static (List<int> Nodes, double Length, string Stop) Follow(RoadNetwork net, RoadLink link, int node, HashSet<int> members)
+    {
+        var nodes = new List<int>();
+        double length = Length(link);
+        var current = link;
+        string stop = "dead end";
+        while (node >= 0 && nodes.Count < 200)
+        {
+            nodes.Add(node);
+            var n = net.Nodes[node];
+            if (members.Contains(node)) { stop = "core"; break; }
+            if (n.Degree != 2) { stop = n.Degree <= 1 ? "dead end" : "junction"; break; }
+            if (length > FollowM) { stop = "follow's end"; break; }
+            var ap = n.Approaches[0].LinkId == current.Id ? n.Approaches[1] : n.Approaches[0];
+            current = net.Links[ap.LinkId];
+            node = ap.End == LinkEnd.Start ? current.EndNode : current.StartNode;
+            length += Length(current);
+        }
+        if (nodes.Count == 0) nodes.Add(link.StartNode >= 0 ? link.StartNode : link.EndNode);
+        return (nodes, length, stop);
+    }
+
+    private static double Length(RoadLink l)
+    {
+        double s = 0;
+        for (int k = 1; k < l.Centreline.Count; k++) s += Math.Sqrt((l.Centreline[k] - l.Centreline[k - 1]).LengthSquared);
+        return s;
     }
 }
