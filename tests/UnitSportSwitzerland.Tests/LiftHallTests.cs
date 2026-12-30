@@ -230,4 +230,34 @@ public class LiftHallTests
                 Assert.Equal(up, seen.Up, 0.05f);
             }
     }
+    /// <summary>A building two lifts share: neither hall holds most of it, both together do (Betten Dorf, Bettmeralp).</summary>
+    [Fact]
+    public void A_station_two_lifts_share_counts_for_both_halls_together()
+    {
+        RopewayInfo Lift(double e) => new(e, 1130000, e, 1131000, "cable_car", 0, 80, null, "")
+        {
+            Ground0 = 1500, Ground1 = 1800, Closed0 = true, Hall0 = [-15, -15, 10, 12], Next = [e, 1130100, e, 1130900],
+        };
+        var places = new[] { 2600000d, 2600026 }.Select(e => LiftLeaves.Of(Lift(e)).Single()).ToArray();
+        // a floor as wide as both, in the first one's axes
+        var on = places[0];
+        var corners = new List<float>();
+        foreach (var (e, n) in new[] { (2599985d, 1129985d), (2600036, 1129985), (2600036, 1130012), (2599985, 1129985), (2600036, 1130012), (2599985, 1130012) })
+        {
+            var q = on.Frame.ToLocal(UnitSport.Core.GlobalPos.FromLv95(e, n, 1500).ToEcef());
+            corners.AddRange([(float)q.X, (float)q.Y, (float)q.Z]);
+        }
+        // small faces, so that each lies in one place
+        var small = new List<float>();
+        for (int i = 0; i < 40; i++)
+            for (int k = 0; k < 40; k++)
+                foreach (var (a, b) in new[] { (0f, 0f), (1f, 0f), (1f, 1f), (0f, 0f), (1f, 1f), (0f, 1f) })
+                    for (int c = 0; c < 3; c++)
+                        small.Add(corners[c] + (corners[3 + c] - corners[c]) * (i + a) / 40 + (corners[15 + c] - corners[c]) * (k + b) / 40);
+        float[] solid = [.. small];
+        Assert.InRange(LiftLeaves.Within(solid, on.Frame, [places[0]]), 0.4f, 0.55f);
+        Assert.InRange(LiftLeaves.Within(solid, on.Frame, [places[1]]), 0.4f, 0.55f);
+        Assert.InRange(LiftLeaves.Within(solid, on.Frame, places), 0.9f, 1f);
+    }
+
 }

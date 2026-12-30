@@ -98,7 +98,7 @@ public static class LiftLeaves
     /// </summary>
     public const float Under = 0.15f, Flat = 3f, Bank = 0.7f;
     private const float BankReach = 12;
-    /// <summary>A solid with this much of its faces in a hall is that station's own and goes whole.</summary>
+    /// <summary>A solid with this much of its faces in halls, all lifts' together, is their own station and goes whole.</summary>
     private const float Same = 0.55f;
 
     /// <summary>What a leaf loses to a hall: the ground over its floor, the building it stands for, the trees in it.</summary>
@@ -221,7 +221,17 @@ public static class LiftLeaves
 
     public static void Dress(CubeLeafContent leaf)
     {
-        foreach (var hall in Halls.Value) Dress(leaf, hall);
+        var here = leaf.Key.Anchor;
+        var halls = Halls.Value.Where(h => h.Frame.ToLocal(here.Origin) is var (x, _, z) && x * x + z * z <= (LeafReach + 100) * (LeafReach + 100)).ToArray();
+        // two lifts that share a station have a hall each in the one building: neither holds most of it alone (Betten Dorf, Bettmeralp)
+        if (halls.Length > 1 && leaf.Buildings is { } shared)
+        {
+            List<Building>? gone = null;
+            for (int i = 0; i < shared.Buildings.Count; i++)
+                if (Within(shared.Buildings[i].Triangles, here, halls) >= Same) (gone ??= [.. shared.Buildings])[i] = Gone(shared.Buildings[i]);
+            if (gone != null) leaf.Buildings = shared.With(gone);
+        }
+        foreach (var hall in halls) Dress(leaf, hall);
         if (leaf.Buildings is not { Buildings.Count: > 0 } tile) return;
         var anchor = leaf.Key.Anchor;
         var (atE, atN, atAlt) = SwissGeodesy.FromEcef(anchor.Origin);
@@ -235,13 +245,37 @@ public static class LiftLeaves
             {
                 var b = tile.Buildings[i];
                 if (b.Triangles.Length == 0 || !Is(b.Triangles, at, roof ? float.MaxValue : Longest)) continue;
-                (left ??= [.. tile.Buildings])[i] = new Building
-                {
-                    Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [], Shaft = b.Shaft, Lining = b.Lining,
-                };
+                (left ??= [.. tile.Buildings])[i] = Gone(b);
             }
         }
         if (left != null) leaf.Buildings = tile.With(left);
+    }
+
+    /// <summary>A building the game takes down: its place in the leaf stays, so that the others keep theirs.</summary>
+    private static Building Gone(Building b) => new()
+    {
+        Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [], Shaft = b.Shaft, Lining = b.Lining,
+    };
+
+    /// <summary>How much of a solid's faces stands in any of these halls (or right at their walls), 0..1.</summary>
+    public static float Within(float[] t, EnuFrame anchor, IReadOnlyList<Place> halls)
+    {
+        float all = 0, inside = 0;
+        for (int k = 0; k + 8 < t.Length; k += 9)
+        {
+            Vector3 a = new(t[k], t[k + 1], t[k + 2]), b = new(t[k + 3], t[k + 4], t[k + 5]), c = new(t[k + 6], t[k + 7], t[k + 8]);
+            float size = (b - a).Cross(c - a).Length();
+            all += size;
+            var m = (a + b + c) / 3;
+            foreach (var hall in halls)
+            {
+                var q = hall.In(anchor, m.X, m.Y, m.Z);
+                if (!hall.Hall.Contains(q.Right, q.Up, 1)) continue;
+                inside += size;
+                break;
+            }
+        }
+        return all > 0 ? inside / all : 0;
     }
 
     /// <summary>Whether a solid stands over a point on the map and is no longer than that.</summary>

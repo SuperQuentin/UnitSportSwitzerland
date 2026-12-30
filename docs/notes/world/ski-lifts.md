@@ -141,7 +141,7 @@
   - `LiftHallParts` builds it, one design a kind of lift, round the open station's own drive or portal. `LiftHall.Needs` is the least a
     building must hold; an end without room for one goes open. No end may be a closed building without a hall: nobody could get in or out.
   - `LiftLeaves.Dress(leaf, hall)`: the ground inside and 3 m round it is cut to just under the floor, then rises 0.7 m a metre to its own
-    height; the map's building goes if 55 % of its faces are in the hall, else it is cut along the hall's walls and over its roof (`Outside`),
+    height; the map's building goes if 55 % of its faces are in halls (all lifts' together: Betten Dorf and Bettmeralp are shared by two), else it is cut along the hall's walls and over its roof (`Outside`),
     and the rest gets no door. A door inside a large building has a **passage** through it (`LiftDoor.Passage`, m; the third number of each door).
   - The room is a mesh of its own ("Inside"), its material chosen in `LiftWorks.Inside` alone; `LiftFinish` says what each face is made of.
   - `LiftHall.Leads` is the walk search the data stage picks doors with: round the cabin, the queue's rails and the portal's columns
