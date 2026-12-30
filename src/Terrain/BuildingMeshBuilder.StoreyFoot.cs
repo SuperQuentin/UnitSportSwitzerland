@@ -273,7 +273,7 @@ public static partial class BuildingMeshBuilder
                 $"[piecetrace]   raised {r0:F2}/{r1:F2} cuts {CutsClear(tile, line, b, p0, p1, r0, r1, run, storey)}"));
         // one straight line that stands well over a window's own ground (the ground rises at one end, a pavement at the
         // floor by a door, and falls along the rest): the line in column pieces instead (#3382)
-        if (!PieceOff && CutsClear(tile, line, b, p0, p1, r0, r1, run, storey) && PiecesOf(tile, line, b, p0, p1, run, lo, hi) is { } pieced)
+        if (!PieceOff && CutsClear(tile, line, b, p0, p1, r0, r1, run, storey) && PiecesOf(tile, line, b, p0, p1, run) is { } pieced)
         {
             if (pieced.Pieced) Interlocked.Increment(ref PiecedTriangles);
             else Interlocked.Increment(ref RefittedTriangles);
@@ -326,11 +326,11 @@ public static partial class BuildingMeshBuilder
     /// shader takes a window's lower edge from the lower of its corners, so that is as deep as it can be drawn without the
     /// ground over any of it, and the ground elsewhere in the column (a door's pavement at the floor) does not shorten it.
     /// The storeys the column carries go by the same depth; its windows stay clear of the ground. A piece between two
-    /// windows takes the drop at its ends, raised over the ground between them (the first and last also over
-    /// <see cref="SpanReach"/> past the triangle's ends). The line may step at a knot: between two windows, where the shader
+    /// windows takes the drop at its ends, raised over the ground between them (a window straddling the triangle's seam is
+    /// in a window piece on both sides). The line may step at a knot: between two windows, where the shader
     /// starts a column. A triangle with no knot inside is one piece: one line, level over its window the same way.
     /// </summary>
-    private static GroundSpan? PiecesOf(BuildingTile tile, GroundLine line, Building b, Vector3 p0, Vector3 p1, WallRun run, float lo, float hi)
+    private static GroundSpan? PiecesOf(BuildingTile tile, GroundLine line, Building b, Vector3 p0, Vector3 p1, WallRun run)
     {
         var tangent = run.Tangent;
         float u0 = p0.X * tangent.X + p0.Z * tangent.Z, u1 = p1.X * tangent.X + p1.Z * tangent.Z, len = u1 - u0;
@@ -362,7 +362,8 @@ public static partial class BuildingMeshBuilder
                 // the lower of its corners, so a tilted line clearing a step in its middle only cost the other side (#3382:
                 // 0.55 m at Lausanne); a column's carried storeys go by the same depth
                 float level = MathF.Min(dl, dr);
-                int n = Math.Max(2, (int)MathF.Ceiling((wr - wl) / (SpanStep * 0.5f)));
+                // its sides and every SpanStep between them: a window's middle (#3382: every 0.3 m cost 3% of the mesh)
+                int n = Math.Max(2, (int)MathF.Ceiling((wr - wl) / SpanStep));
                 for (int k = 1; k < n; k++)
                 {
                     float di = DropOut(tile, line, b, At(wl + (wr - wl) * k / n), tangent);
@@ -378,11 +379,10 @@ public static partial class BuildingMeshBuilder
             {
                 da = DropOut(tile, line, b, At(a), tangent); dc = DropOut(tile, line, b, At(c), tangent);
                 if (float.IsNaN(da) || float.IsNaN(dc)) return null;
-                // inside the piece every SpanStep; past the triangle's ends for the first and the last piece
+                // inside the piece every SpanStep. Not past the triangle's ends: a window straddling its seam lies in a
+                // window piece on both sides, level over the whole of it
                 int n = (int)MathF.Ceiling(plen / SpanStep);
                 for (int k = 1; k < n && q < 64; k++) us[q++] = a + plen * k / n;
-                if (i == 0) for (float u = a - SpanStep; u >= lo - 1e-3f && q < 64; u -= SpanStep) us[q++] = u;
-                if (i == pieces - 1) for (float u = c + SpanStep; u <= hi + 1e-3f && q < 64; u += SpanStep) us[q++] = u;
             }
             for (int k = 0; k < q; k++)
             {
