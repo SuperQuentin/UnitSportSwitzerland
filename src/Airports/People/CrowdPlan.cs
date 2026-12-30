@@ -180,6 +180,8 @@ public sealed class CrowdPlan
         // what lies where on each belt, by its number: a bag keeps its place on the slats while it goes round
         private readonly Dictionary<int, List<(int From, int To)>[]> _slats = [];
         private readonly HashSet<string> _leftOver = [];
+        /// <summary>Who waits in the hall for a place at a belt, by its number, the first first.</summary>
+        private readonly Dictionary<int, List<Person>> _waits = [];
         private readonly Dictionary<ulong, Meeting> _meet = [];
         /// <summary>The floor taken in the arrivals hall by those who wait and those who are met, and the names on boards there.</summary>
         private readonly List<(Person Who, CrowdStand Stand)> _stands = [];
@@ -1123,12 +1125,30 @@ public sealed class CrowdPlan
                 bool counts = p.T >= _from;
                 if (counts) _claims++;
                 bool cart = p.Shared.Chance(22);
+                int first = p.Shared.Next(belt.Spots.Length);
+                CrowdSpot? Place() => Free(belt.Spots, first, p) ?? Free(belt.Behind, 0, p);
+                if (!_waits.TryGetValue(belt.Number, out var waits)) _waits[belt.Number] = waits = [];
+                // (nobody goes past those who wait already)
+                var place = waits.Count > 0 ? null : Place();
+                bool inside = belt.Away.Any(s => !_taken[s.Id]);
+                if (place == null && Free(inside ? belt.Away : belt.Before, 0, p) is { } away && _p.Way(inside ? belt.FlowId : belt.BeforeFlow, p.Here, away) is { } off)
+                {
+                    // every place there is taken: they wait further back, or before the hall, until one is free (#3490)
+                    Take(away, p);
+                    Go(p, off, away);
+                    Stay(p, CrowdAct.Stand, away.Yaw);
+                    waits.Add(p);
+                    while (waits[0] != p || (place = Place()) == null) yield return Never;
+                    waits.RemoveAt(0);
+                    _taken[away.Id] = false;
+                    Next(waits);
+                }
                 if (cart && _p.Trolleys.Where(t => _p.Plan.Zones[ZoneOf(t)].Kind == ZoneKind.Reclaim).ToArray() is { Length: > 0 } stands && Go(p, belt.FlowId, stands[p.Dice.Next(stands.Length)]))
                 {
                     Stay(p, CrowdAct.Busy, p.Here.Yaw, 3500);
                     p.Carry = CrowdCarry.Cart;
                 }
-                if ((Free(belt.Spots, p.Shared.Next(belt.Spots.Length), p) ?? Free(belt.Behind, 0, p)) is { } at && _p.Way(belt.FlowId, p.Here, at) is { } to)
+                if (place is { } at && _p.Way(belt.FlowId, p.Here, at) is { } to)
                 {
                     Take(at, p);
                     Go(p, to, at);
@@ -1149,6 +1169,7 @@ public sealed class CrowdPlan
                     Stay(p, CrowdAct.Busy, at.Yaw, 1500);
                     yield return p.T;
                     _taken[at.Id] = false;
+                    Next(waits);
                     Step(p, at);
                 }
                 else if (counts) _without++;
@@ -1215,6 +1236,14 @@ public sealed class CrowdPlan
             if (_p.OutVisits.Length == 0 || !p.Dice.Chance(9)) yield break;
             var pass = _p.OutVisits.Where(v => _p.Aside(flow, p.Here, v.Spots[0]) != null).ToArray();
             if (pass.Length > 0) foreach (int t in Visit(p, flow, pass[p.Dice.Next(pass.Length)])) yield return t;
+        }
+
+        /// <summary>Who waits longest for a place at a belt looks for one, if they are there.</summary>
+        private void Next(List<Person> waits)
+        {
+            if (waits.Count == 0 || !waits[0].Waiting) return;
+            waits[0].Waiting = false;
+            _due.Enqueue(waits[0], (Math.Max(_now, waits[0].T), waits[0].Seq));
         }
 
         /// <summary>When everybody is there those who wait for the others go on.</summary>
