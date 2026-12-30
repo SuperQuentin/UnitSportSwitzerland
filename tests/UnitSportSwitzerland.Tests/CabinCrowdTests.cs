@@ -8,7 +8,6 @@ using Xunit;
 namespace UnitSport.Tests;
 
 /// <summary>The other passengers in the cabin (#3049): the same on two peers, never on a player's seat, and in and out at the right time.</summary>
-[Trait("Reads", "Repo")]
 public class CabinCrowdTests
 {
     private static readonly SeatPlan A320 = new(28, 3, 3), E175 = new(18, 2, 2);
