@@ -73,6 +73,9 @@ public sealed class LeafCollision
     /// </summary>
     public static bool NoPavingGrade { get; set; } = Core.CmdArgs.Has("--nopavinggrade");
 
+    /// <summary><c>--noshorecover</c>: the shore's Water cover as the leaves hold it, dry banks in the lake bed's slate (#3551): the "before" of a pair.</summary>
+    public static bool NoShoreCover { get; } = Core.CmdArgs.Has("--noshorecover");
+
     /// <summary>
     /// What preparing the leaves costs on their workers, and the paving grade's share of it (#2673): a line in the log every
     /// <see cref="CostEvery"/> leaves.
@@ -103,6 +106,9 @@ public sealed class LeafCollision
     {
         var heights = leaf.Heights ?? throw new ArgumentException($"leaf {leaf.Key} has no heights");
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        // the Water cover standing dry above its still water takes its bank's class (#3551), before the paving, the stand,
+        // the drawn ground and the server read it
+        if (!NoShoreCover && ShoreCover.Dried(leaf) is { } dried) leaf.Cover = dried;
         int n = (1 << heights.Bits) + 1;
         var bands = LeafRoadBlend.For(leaf.Key, leaf.Roads, neighbourRoads);
         // the town paving graded into the bare ground (#2673), so all that follows (collision, stand-in, drawn) starts from it

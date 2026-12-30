@@ -237,7 +237,8 @@ public static class CubeWaterStage
 
         // ---- C: beds and levels, frame by frame -----------------------------------------------------------
         var driver = new FrameDriver(leaves, 0, heights.SeaLevel, heights.FrameLevel);
-        var writer = new LeafWriter(region, driver.FrameLevel, [LeafKind.Heights, LeafKind.Water], [LatticeKind.Heights, LatticeKind.Water]);
+        var writer = new LeafWriter(region, driver.FrameLevel, [LeafKind.Heights, LeafKind.Water, LeafKind.Cover],
+            [LatticeKind.Heights, LatticeKind.Water, LatticeKind.Cover]);
         var bodyLock = new object();
         long seamSamples = 0, seamCopied = 0, wetAll = 0, surveyedAll = 0, filledAll = 0;
         int written = 0;
@@ -647,6 +648,13 @@ public static class CubeWaterStage
         var tile = new CubeTile { Key = key, Bits = now.Bits, Heights = bedH, Quantum = now.Quantum, Roads = now.Roads, Buildings = now.Buildings };
         var sections = new List<LeafSection> { LeafHeights.Encode(tile) };
         if (anyWet) sections.Add(LeafWater.Encode(water));
+        // the Water cover left dry above its still water (a bank RefineWet dried, a beach at depth 0) takes its bank's class
+        // (#3551), as the game does when it prepares a leaf built before this: its cover is written again, changed or not
+        if (leaf.Find(LeafKind.Cover) is { } coverSection)
+        {
+            var cover = LeafCover.Decode(coverSection);
+            sections.Add(LeafCover.Encode(ShoreCover.Dried(cover, bedH, anyWet ? water : null, now.Bits, (float)cellM) ?? cover, now.Bits));
+        }
         return new Result(sections, stats);
     }
 
