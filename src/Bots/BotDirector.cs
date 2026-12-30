@@ -87,7 +87,8 @@ public partial class BotDirector : Node
     /// <summary>
     /// <c>--bots N [--botsat E,N]</c>: N bots round that point (the default spawn) a second after the
     /// server starts, or with <c>--botsafter text</c> once a chat line holds that text (a check whose player must
-    /// be watching first), for the checks and for a quick look; <c>--botlog</c> prints where each one is
+    /// be watching first), and with <c>--botsonway</c> one bot at that very point, no sooner than a terminal's marked way
+    /// can be joined there (#3544); for the checks and for a quick look; <c>--botlog</c> prints where each one is
     /// every 5 s (<c>[bots] status</c>).
     /// </summary>
     public override void _Ready()
@@ -95,7 +96,8 @@ public partial class BotDirector : Node
         if (CmdArgs.Int("--bots") is int n && n > 0)
             GetTree().CreateTimer(1.0).Timeout += () =>
             {
-                void Add() => AddAround(SpawnPoint.ParseLv95("--botsat") ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N), n);
+                var at = SpawnPoint.ParseLv95("--botsat") ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N);
+                void Add() { if (CmdArgs.Has("--botsonway")) AddOnWay(at); else AddAround(at, n); }
                 if (CmdArgs.Value("--botsafter") is not { } word) { Add(); return; }
                 void Heard(string line)
                 {
@@ -106,6 +108,23 @@ public partial class BotDirector : Node
                 ChatManager.Told += Heard;
             };
         _log = CmdArgs.Has("--botlog");
+    }
+
+    /// <summary>
+    /// One bot at a point, once the terminal a player stands by is up and its marked way passes there: put down sooner, or somewhere round
+    /// it, it strolls off meanwhile and may never come by the way again (<c>tools/landsidenetcheck.sh</c>).
+    /// </summary>
+    private async void AddOnWay((double E, double N) at)
+    {
+        var pos = GlobalPos.FromLv95(at.E, at.N, 0);
+        while (!Humans().Any(h => h.Origin is { } frame && Airports.Landside.LandsideStore.WayFrom(Airports.Terminal.AirportTerminals.For(frame),
+            frame.ToWorld(pos) with { Y = h.GlobalPosition.Y }, BotTerminalVisit.WayRadius) != null))
+        {
+            await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
+            if (!IsInstanceValid(this) || !IsInsideTree()) return;
+        }
+        GD.Print("[bots] the marked way is there: one bot on it");
+        Add(pos, 0, BotProfile.For(_seed, 0, BotDifficulty.Normal));
     }
 
     private bool _log;

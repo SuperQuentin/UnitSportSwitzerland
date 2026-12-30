@@ -13,7 +13,8 @@
   - `/bot clear`, and `/bot list` (anyone).
   - `/br bots [n|off] [easy|normal|hard]`: the BR field size (`battle-royale`).
 - **Server flags**:
-  - `--bots N [--botsat E,N]`: N bots round that point, one second after start.
+  - `--bots N [--botsat E,N]`: N bots round that point (5-20 m off, at random), one second after start; `--botsafter TEXT`: once
+    the chat says that. `--botsonway`: one bot at the very point, once a terminal's marked way passes within 25 m of it (#3544).
   - `--botlog`: `[bots] status` per bot every 5 s (position, speed, on the floor, placed, health,
     watched).
   - `--brbots N`: the BR field size (default 20, 0 = off).

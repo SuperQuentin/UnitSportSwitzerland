@@ -27,7 +27,7 @@ public sealed class BotTerminalVisit(Random rng)
     /// <summary>How far a terminal is gone to.</summary>
     public const float FindRadius = 160f;
     /// <summary>How far off a marked way one is followed from.</summary>
-    private const float WayRadius = 25f;
+    internal const float WayRadius = 25f;
 
     private enum Phase { Plan, Walk, ToDoor, In, Linger, Aboard, Seat, Ashore, Back, Fly, Done, Cabin, Arrived }
 
