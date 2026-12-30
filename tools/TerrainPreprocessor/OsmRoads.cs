@@ -94,6 +94,15 @@ public static partial class OsmRoads
         public TurnLaneStats TurnLanes { get; } = new();
         /// <summary>The stretches of streets mapped twice (#3213, <see cref="DropWaysOnTop"/>): the way kept, the way dropped, metres.</summary>
         public List<(long Kept, long Dropped, double M)> OnTop { get; } = [];
+        /// <summary>
+        /// The lidar's surface model (#3514): its height above the frames' sea level at a latitude and longitude, NaN outside it.
+        /// Null (the default) lays every bridge from the ground at its ends.
+        /// </summary>
+        public Func<double, double, double>? Surface { get; set; }
+        /// <summary>What <see cref="Surface"/> says of each bridge, looked at once a run.</summary>
+        internal System.Collections.Concurrent.ConcurrentDictionary<string, LidarBridge> LidarBridges { get; } = new();
+        internal System.Collections.Concurrent.ConcurrentDictionary<(long Id, int Part, int End), DeckEndChange> DeckEndChanges { get; } = new();
+        internal System.Collections.Concurrent.ConcurrentDictionary<(long Id, int Part, long Low, int LowPart), DeckCrossing> DeckCrossings { get; } = new();
     }
 
     private static readonly HashSet<string> ExtraWayKeys =
@@ -539,20 +548,41 @@ public static partial class OsmRoads
         }
         bool ontario = region.Rules.Id == RulesProfileId.Ontario;
         // a bridge end over a lower line (#3381): the ground beyond that line, and its approach raised across it
-        var ends = ontario ? DeckEnds(planar, space) : default;
-        for (int k = 0; k < planar.Count; k++)
-        {
-            var (p, x, _, z, along, _) = planar[k];
-            if (!p.IsStructure) continue;
-            double? h0 = EndHeight(p.Ends![0], space, ends.Ground), h1 = EndHeight(p.Ends![1], space, ends.Ground);
-            if (h0 is null && h1 is null) continue;   // no ground at any open end in this frame's reach: draped
-            double a = h0 ?? h1!.Value, b = h1 ?? h0!.Value;
-            double total = Math.Max(along[^1], 1e-6);
-            for (int i = 0; i < x.Length; i++) z[i] = a + (b - a) * (along[i] / total);
-            planar[k] = planar[k] with { Structure = true };
-        }
+        // the lidar's surface model (#3514): the decks it shows clear, and the ends it confirms
+        var decks = ontario && region.Surface != null ? LidarDecks(region, planar, space) : null;
+        var ends = ontario ? DeckEnds(planar, space, decks) : default;
+        var was = decks is { Count: > 0 } ? new List<Planar>(planar) : null;   // the bridges as without it, for the log
+        Lay(planar, ends.Ground, decks);
         // a deck the DTM keeps (#3309, Ontario's HRDEM): the line under it is lowered to its own ground outside the deck
         var kept = ontario ? KeptDecks(planar, space) : null;
+        if (was != null)
+        {
+            var plain = DeckEnds(was, space, quiet: true);
+            Lay(was, plain.Ground, null);
+            LogDecks(region, decks!, was, planar, KeptDecks(was, space, quiet: true), kept!, plain.Raised, ends.Raised, space);
+        }
+
+        void Lay(List<Planar> on, Dictionary<(double Lat, double Lon), double>? beyond, Dictionary<int, LidarBridge>? fitted)
+        {
+            for (int k = 0; k < on.Count; k++)
+            {
+                var (p, x, _, _, along, _) = on[k];
+                if (!p.IsStructure) continue;
+                if (fitted != null && fitted.TryGetValue(k, out var bridge) && bridge.Rule == 1)
+                {
+                    on[k] = OnDeck(on[k], bridge.Heights[(p.Id, p.Index)]);
+                    continue;
+                }
+                double? h0 = EndHeight(p.Ends![0], space, beyond), h1 = EndHeight(p.Ends![1], space, beyond);
+                if (h0 is null && h1 is null) continue;   // no ground at any open end in this frame's reach: draped
+                double a = h0 ?? h1!.Value, b = h1 ?? h0!.Value;
+                double total = Math.Max(along[^1], 1e-6);
+                var z = new double[x.Length];
+                for (int i = 0; i < x.Length; i++) z[i] = a + (b - a) * (along[i] / total);
+                on[k] = on[k] with { Z = z, Structure = true };
+            }
+        }
+
         var lines = new List<RoadExtractor.SourceLine>(planar.Count);
         for (int k = 0; k < planar.Count; k++)
         {
@@ -1004,6 +1034,7 @@ public static partial class OsmRoads
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
 
         fails.AddRange(DeckEndChecks());
+        fails.AddRange(LidarDeckChecks());
         foreach (var f in fails) Console.Error.WriteLine("  OSM roads check FAILED: " + f);
         Console.WriteLine(fails.Count == 0 ? "OSM roads check: all passed" : $"OSM roads check: {fails.Count} failed");
         return fails.Count == 0 ? 0 : 1;
