@@ -186,6 +186,8 @@
     <Compile Include="..\..\src\Concert\Mvr\MvrCollision.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BridgeBuilder.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\RoadMeshBuilder.Normals.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\MouthWorks.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\RoadMeshBuilder.TunnelPortal.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\CollisionReach.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #2193: a motorway tube's profile and fittings after ASTRA (Godot maths only) -->
     <Compile Include="..\..\src\Terrain\TunnelBoreBuilder.cs" Link="Game\%(Filename)%(Extension)" />
