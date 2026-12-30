@@ -407,6 +407,10 @@ public sealed class CubeLeafContent
     public byte[]? Cover { get; set; }
     /// <summary>The lattice points under a floor the game itself lays there (a generated terminal's, #2970): no road lifts them. Never in a file.</summary>
     public bool[]? Floored { get; set; }
+    /// <summary>The lattice points of a street the game itself lays to such a floor (a parking house's way in, #3398): the roads lift them, a building site beside it does not. Never in a file.</summary>
+    public bool[]? Laid { get; set; }
+    /// <summary>Whether no building site's graded ground moves a lattice point.</summary>
+    public bool Stays(int k) => Floored?[k] == true || Laid?[k] == true;
     /// <summary>Hole quads, sorted (<see cref="LeafHoles.Quad"/>).</summary>
     public int[]? Holes { get; set; }
     public CubeWater? Water { get; set; }

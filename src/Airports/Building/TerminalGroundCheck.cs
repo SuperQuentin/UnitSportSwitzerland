@@ -10,7 +10,8 @@ namespace UnitSport.Airports.Terminal;
 /// <summary>
 /// <c>--terminalgroundcheck DIR[,DIR]</c> (#2970), headless, no world: over a region folder's own leaves, prepared as a body stands
 /// on them (dressed by the terminals, then blended to the roads), no ground comes through a terminal's floor, and from every street
-/// door the ground leads to the kerb without a step. A road once raised the ground again inside Zurich's Terminal 1.
+/// door the ground leads to the kerb without a step. A road once raised the ground again inside Zurich's Terminal 1. The same of the
+/// parking houses (#3398): none comes through a ground floor, and the way in runs from the street to the door without a step.
 /// </summary>
 public static class TerminalGroundCheck
 {
@@ -64,6 +65,18 @@ public static class TerminalGroundCheck
             foreach (var (p, plan) in known) TerminalGround.Add(p, plan!);
             var leaves = EarthLeaves.Region(LeafStore.Open(dir));
             var ground = new Dictionary<CubeKey, (float[] Walked, float[] Laid, float[] Dressed, CubeLeafContent Leaf)?>();
+            (float[] Walked, float[] Laid, float[] Dressed, CubeLeafContent Leaf)? Ground(CubeKey key)
+            {
+                if (ground.TryGetValue(key, out var v)) return v;
+                if (leaves.Get(key) is { Heights: not null } c)
+                {
+                    var made = LeafCollision.Prepare(c, k => leaves.Get(k)?.Roads, neighbours: leaves.Get);
+                    v = (made.Vertices.ToArray(), made.Bare, CubeGeometry.Vertices(key, c.Heights!.Bits, c.Heights.Heights), c);
+                    foreach (var pad in made.Stand.Pads) GD.Print($"[terminalground] {key}: a building site graded {pad.Width:F0} by {pad.Depth:F0} m");
+                }
+                return ground[key] = v;
+            }
+            foreach (var park in site.Landside.CarParks.Where(c => c.House != null)) ok &= House(site, park, park.House!, Ground);
             foreach (var (p, plan) in known)
             {
                 float top = float.MinValue;
@@ -74,17 +87,7 @@ public static class TerminalGroundCheck
                 var near = new Dictionary<(int, int), List<(Vector3 At, float Road)>>();
                 foreach (var key in TerminalGround.Leaves(p, LeafFrames.LeafLevel))
                 {
-                    if (!ground.TryGetValue(key, out var v))
-                    {
-                        v = null;
-                        if (leaves.Get(key) is { Heights: not null } c)
-                        {
-                            var made = LeafCollision.Prepare(c, k => leaves.Get(k)?.Roads, neighbours: leaves.Get);
-                            v = (made.Vertices.ToArray(), made.Bare, CubeGeometry.Vertices(key, c.Heights!.Bits, c.Heights.Heights), c);
-                        }
-                        ground[key] = v;
-                    }
-                    if (v is not var (walked, laid, dressed, leaf)) continue;
+                    if (Ground(key) is not var (walked, laid, dressed, leaf)) continue;
                     for (int i = 0; i + 2 < walked.Length; i += 3)
                     {
                         if (float.IsNaN(walked[i + 1])) continue;
@@ -168,6 +171,49 @@ public static class TerminalGroundCheck
                 if (l.Near(new(sx, -sz)) is var (far, up, _) && far < l.Half + 20) { by += $", {far:F1} m from a lane"; break; }
             return by;
         }
+    }
+
+    /// <summary>A parking house's ground: under its ground floor, and along its way in as its street lies (the middle, and where the wheels run).</summary>
+    private static bool House(AirportSite site, SiteCarPark park, SiteParkHouse h, Func<CubeKey, (float[] Walked, float[] Laid, float[] Dressed, CubeLeafContent Leaf)?> ground)
+    {
+        const double Off = 0.25;
+        var plane = site.Frame();
+        var way = (h.Street - h.Door) * (1 / Math.Max(0.1, h.Street.DistanceTo(h.Door)));
+        var side = new SitePoint(-way.Y, way.X);
+        double run = h.Street.DistanceTo(h.Door);
+        var through = new List<Point>();
+        var on = new SortedDictionary<int, (double Least, double Most, float Graded, float Blended)>();
+        int inside = 0;
+        foreach (var key in ParkHouseSites.Leaves(site, LeafFrames.LeafLevel))
+        {
+            if (ground(key) is not var (walked, laid, dressed, leaf)) continue;
+            for (int i = 0; i + 2 < walked.Length; i += 3)
+            {
+                if (float.IsNaN(walked[i + 1])) continue;
+                var (x, y, z) = plane.ToLocal(key.Anchor.ToEcef(walked[i], walked[i + 1], walked[i + 2]));
+                var p = new SitePoint(x, -z);
+                var (graded, blended) = (laid[i + 1] - dressed[i + 1], walked[i + 1] - laid[i + 1]);
+                if (SiteGeometry.InRing(park.Area.Outer, p) && !h.Towers.Exists(t => SiteGeometry.InRing(t.Outer, p)))
+                {
+                    inside++;
+                    float over = (float)(y - h.Base);
+                    var at = h.In(p);
+                    if (over > Through) through.Add(new(new((float)at.X, (float)at.Y), over, over - graded - blended, graded, blended, leaf.Floored?[i / 3] == true));
+                    continue;
+                }
+                var d = p - h.Door;
+                var (t, s) = (SiteGeometry.Dot(d, way), SiteGeometry.Dot(d, side));
+                if (t < 0 || t > run || Math.Abs(s) > 1.2) continue;
+                double off = y - (h.Base + (h.StreetUp - h.Base) * t / run);
+                var had = on.TryGetValue((int)t, out var o) ? o : (Least: off, Most: off, graded, blended);
+                on[(int)t] = off > had.Most ? (had.Least, off, graded, blended) : (Math.Min(had.Least, off), had.Most, had.Item3, had.Item4);
+            }
+        }
+        bool dry = inside > 0 && through.Count == 0, runs = on.Values.All(o => o.Most < Off && o.Least > -Off);
+        GD.Print($"[terminalground] {(dry ? "ok  " : "FAIL")} parking house {park.Id}: {inside} points of ground in it, {through.Count} over its ground floor{Patches(through)}");
+        GD.Print($"[terminalground] {(runs ? "ok  " : "FAIL")} parking house {park.Id}: its way in of {run:F0} m, the ground over (+) or under its street"
+            + (runs ? "" : ": " + string.Join(", ", on.Where(o => o.Value.Most >= Off || o.Value.Least <= -Off).Select(o => $"{o.Key} m {o.Value.Least:+0.00;-0.00}..{o.Value.Most:+0.00;-0.00} (paving {o.Value.Graded:+0.00;-0.00;0}, roads and sites {o.Value.Blended:+0.00;-0.00;0})"))));
+        return dry && runs;
     }
 
     /// <summary>The shortest way over the ground from a door to its kerb, a metre at a time and never over <see cref="Step"/>; null without one.</summary>

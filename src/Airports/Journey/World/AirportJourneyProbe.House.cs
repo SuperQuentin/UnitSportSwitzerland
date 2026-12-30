@@ -87,12 +87,18 @@ public partial class AirportJourneyProbe
         var way = (h.Street - h.Door) * (1 / Math.Max(0.1, h.Street.DistanceTo(h.Door)));
         double to = h.Street.DistanceTo(h.Door);
         GD.Print(F($"{Log} its way in from {h.In(h.Street)}, {h.StreetUp - h.Base:0.00} m over its floor, to {h.In(h.Door)} in the wall and {h.In(h.Inside)}"));
+        string on = "";
         foreach (double side in new[] { -0.8, 0, 0.8 })
             GD.Print($"{Log} at {side.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} m beside it: " + string.Join(" ", Enumerable.Range(-4, (int)to + 5).Select(d =>
             {
                 var p = h.Door + way * d + new SitePoint(-way.Y, way.X) * side;
                 var hit = Me!.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(World(new On(p, h.Base), 2.2f), World(new On(p, h.Base), -3), uint.MaxValue, [Me.GetRid()]));
-                return hit.Count == 0 ? "-" : F($"{((Vector3)hit["position"]).Y - World(new On(p, h.Base)).Y:0.00}");
+                if (hit.Count == 0) return "-";
+                // (what it is, where that changes)
+                string what = hit["collider"].As<Node>() is { } n ? $"{n.GetParent()?.Name}/{n.Name}" : "?";
+                string said = what == on ? "" : $" [{what}]";
+                on = what;
+                return F($"{said}{((Vector3)hit["position"]).Y - World(new On(p, h.Base)).Y:0.00}");
             })));
     }
 

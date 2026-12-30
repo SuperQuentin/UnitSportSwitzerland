@@ -115,6 +115,8 @@ public static class ParkHouseLeaves
             if (float.IsNaN(ground.Heights[k])) continue;
             var (x, y, z) = plane.ToLocal(anchor.ToEcef(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]));
             var p = new SitePoint(x, -z);
+            // no building site beside it grades it either: one at Zurich buried a door a metre deep
+            if (Drive(house, p, cell)) (leaf.Laid ??= new bool[ground.Side * ground.Side])[k] = true;
             if (p.X < x0 || p.X > x1 || p.Y < y0 || p.Y > y1 || Past(park.Area, p) is var past && past > cell) continue;
             // no grade of a paving and no road lifts it again (#3365); but the way in has its ground to drive on
             if (past == 0 || !Drive(house, p, cell)) (leaf.Floored ??= new bool[ground.Side * ground.Side])[k] = true;

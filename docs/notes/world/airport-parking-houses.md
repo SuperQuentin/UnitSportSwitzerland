@@ -14,7 +14,8 @@ one rule. The map gives the outline and the number of floors; the inside is ours
   `Garage`, all lining, so drawing, collision (the server's too) and the far view are those of any building; the survey's solid goes, a stair
   tower standing in it stays and the decks go round it. The ground under it is lowered and paved.
   Its cells are marked `CubeLeafContent.Floored`, else the paving's grade and the roads' blend lift the ground back through the ground floor;
-  only the way in's cells are not, their road has to meet the street. Its bays are the leaf's bays with
+  only the way in's cells are not, their road has to meet the street. Those are `Laid`: a building site's graded yard (`SitePads`) moves
+  neither, one beside Zurich's P2 had buried its door a metre deep. `--terminalgroundcheck` tells of every house's ground and way in. Its bays are the leaf's bays with
   `ParkingBayFlags.Stacked`: the floor counts in a car's slot, or the cars over each other would be one.
 - **It is planned as the region is read** (`AirportSites`), and says so: `[airports] LSGG: parking house way/26163660 P51 …: 4 of 4 floors, … bays`.
 - **Checks**: `ParkHousesTests` (Geneva, Zurich and London, which are built and why not the others; a drive and a walk through every floor's faces);

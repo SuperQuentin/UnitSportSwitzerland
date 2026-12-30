@@ -141,8 +141,8 @@ public sealed class LeafStand
         // reaching into it (a raised road beside a yard) left a step a machine could not climb
         var vertices = (float[])bare.Clone();
         blend?.Invoke(vertices);
-        var pads = PadsOf(planned, vertices);
-        SitePads.Apply(vertices, pads);
+        var pads = PadsOf(planned, vertices, leaf.Stays);
+        SitePads.Apply(vertices, pads, leaf.Stays);
         bool planned0 = planBare != null && buildings != null;
         var grid = LeafStandIn.Grid(id, vertices, side, nearest, out var rastered, keep: planned0);
         // each ground floor lifted to the street walk in front of it (#2271), as the flat chain lifts a tile's (#3031): before
@@ -156,7 +156,7 @@ public sealed class LeafStand
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var plan = (float[])planBare.Clone();
             blend?.Invoke(plan);
-            SitePads.Apply(plan, pads);
+            SitePads.Apply(plan, pads, leaf.Stays);
             // the same grid as one built from the plan's vertices: only where the grade moved a point (#3169)
             var moved = new bool[side * side];
             bool any = false;
@@ -248,7 +248,7 @@ public sealed class LeafStand
     }
 
     /// <summary>Each site's pad (<see cref="SitePad"/>): its area in the anchor frame, at the mean height of the ground in it; none where it holds no vertex.</summary>
-    public static List<SitePad> PadsOf(IReadOnlyList<ConstructionSite> sites, float[] vertices)
+    public static List<SitePad> PadsOf(IReadOnlyList<ConstructionSite> sites, float[] vertices, Func<int, bool>? stays = null)
     {
         var pads = new List<SitePad>(sites.Count);
         var shift = new Vector2((float)LeafStandIn.Offset, (float)LeafStandIn.Offset);
@@ -261,7 +261,7 @@ public sealed class LeafStand
             for (int k = 0; k + 2 < vertices.Length; k += 3)
             {
                 float y = vertices[k + 1];
-                if (float.IsNaN(y) || !rect.Contains(new Vector2(vertices[k], vertices[k + 2]))) continue;
+                if (float.IsNaN(y) || !rect.Contains(new Vector2(vertices[k], vertices[k + 2])) || stays?.Invoke(k / 3) == true) continue;
                 sum += y;
                 count++;
             }

@@ -22,7 +22,8 @@ public static class SitePads
     /// Grades the pads into a leaf's vertices (anchor frame, x y z), after the road blend: level inside each, blended back
     /// over <see cref="Skirt"/>.
     /// </summary>
-    public static void Apply(float[] vertices, IReadOnlyList<SitePad> pads)
+    /// <param name="stays">The points none of them moves (<c>CubeLeafContent.Stays</c>): under a floor, or on the way to one.</param>
+    public static void Apply(float[] vertices, IReadOnlyList<SitePad> pads, Func<int, bool>? stays = null)
     {
         foreach (var pad in pads)
         {
@@ -36,7 +37,7 @@ public static class SitePads
                 if (Math.Abs(d.X) > reach || Math.Abs(d.Y) > reach) continue;
                 float du = Math.Max(0, Math.Abs(d.Dot(pad.AxisU)) - hu), dv = Math.Max(0, Math.Abs(d.Dot(v)) - hv);
                 float out_ = MathF.Sqrt(du * du + dv * dv);
-                if (out_ >= Skirt) continue;
+                if (out_ >= Skirt || stays?.Invoke(k / 3) == true) continue;
                 float t = out_ / Skirt;   // 0 on the pad, 1 at the skirt's edge
                 vertices[k + 1] = pad.Height + (y - pad.Height) * t * t * (3 - 2 * t);
             }

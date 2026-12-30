@@ -65,7 +65,7 @@ public static class BankCoverCheck
                 var bare = prepared.Bare;
                 var drawn = (float[])bare.Clone();
                 if (prepared.Bands is { } bands) LeafRoadBlend.Apply(drawn, bands, TerrainMeshBuilder.VisualBlendClearance, content.Floored);
-                SitePads.Apply(drawn, stand.Pads);
+                SitePads.Apply(drawn, stand.Pads, content.Stays);
                 var footprints = stand.Buildings is { } bt ? new FootprintGrid(bt) : null;
                 const float shift = (float)LeafStandIn.Offset;
                 // what the bank rule costs a leaf, and the paving it turned to grass (none of it at a door, #3166)

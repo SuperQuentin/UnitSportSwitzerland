@@ -29,5 +29,11 @@ public class SitePadTests
         // past the skirt: the ground as it was
         Assert.Equal(0.2f * (10 + (int)SitePads.Skirt), At(10 + (int)SitePads.Skirt, 0), 4);
         Assert.Equal(0.2f * 30, At(30, 20), 4);
+        // what lies under a floor or on the way to one stays, on the pad and in its skirt (#3398)
+        var floor = v.ToArray();
+        SitePads.Apply(floor, [pad], k => v[k * 3] > 5);
+        Assert.Equal(0.2f * 8, floor[(40 * 81 + 48) * 3 + 1], 4);
+        Assert.Equal(0.2f * 14, floor[(40 * 81 + 54) * 3 + 1], 4);
+        Assert.Equal(1.5f, floor[(40 * 81 + 40) * 3 + 1]);
     }
 }

@@ -581,7 +581,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         var drawn = (float[])prepared.Bare.Clone();
         if (prepared.Bands is { } bands) LeafRoadBlend.Apply(drawn, bands, TerrainMeshBuilder.VisualBlendClearance, content.Floored);
         // the building sites' graded ground, as the collision's (#1731)
-        SitePads.Apply(drawn, prepared.Stand.Pads);
+        SitePads.Apply(drawn, prepared.Stand.Pads, content.Stays);
         // the building sites' pits, cut into the drawn ground as into the collision (#1653)
         var pits = prepared.Stand.Pits.Count > 0 ? prepared.Stand.PitsInAnchor() : null;
         Godot.Collections.Dictionary? lods = null;
