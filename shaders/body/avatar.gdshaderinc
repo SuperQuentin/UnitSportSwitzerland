@@ -72,6 +72,7 @@ instance uniform float see_through = 0.0;
 void vertex() {
     v_pos = CUSTOM0.w > 0.5 ? CUSTOM0.xyz : VERTEX;
     v_fx = int(round((1.0 - COLOR.a) * 255.0));
+    v_fx = v_fx == 19 || v_fx == 20 ? 0 : v_fx;    // Finish.Cabin, Finish.Paint: a plain colour here
     v_face = UV2;
 #ifdef STYLE_REAL
     v_kind = figure_kind(COLOR.rgb);

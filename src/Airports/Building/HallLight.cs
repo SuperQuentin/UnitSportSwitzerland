@@ -9,6 +9,7 @@ namespace UnitSport.Airports.Terminal;
 /// night's light at night in a bright hall. Lights without a shadow that reach only what is on <see cref="Layer"/>: the
 /// ceiling's, a little from one side so that a figure has a shape, and what the walls and the floor give back from the other. By
 /// day the sky's light fills the sides these two leave; at night two more do, from low and a third of a turn apart.
+/// An airliner's cabin is lit as a hall is (#3497): its people and the players in it take the same light.
 /// The realistic styles only: PS1's and Cartoon's figures keep the light they had. See <c>docs/notes/styles/realistic-halls.md</c>.
 /// </summary>
 public partial class HallLight : Node3D
@@ -46,7 +47,7 @@ public partial class HallLight : Node3D
     /// <summary>Twice a second: on while a terminal is near the eye, in a style that wants it.</summary>
     public void Follow(AirportTerminals terminals, Vector3? eye)
     {
-        bool on = StyleKit.Realistic && eye is { } at && terminals.At(at, ReachM) != null;
+        bool on = StyleKit.Realistic && eye is { } at && (terminals.At(at, ReachM) != null || People.AirportCabins.Instance is { Any: true });
         if (Visible != on) Visible = on;
         if (!on) return;
         // by day the sky's own light falls on them too; at night the hall is as bright, so the lamps and the fill make up for it
@@ -58,5 +59,5 @@ public partial class HallLight : Node3D
     }
 
     /// <summary>The layers of something at a place, beside the world's own.</summary>
-    public static uint LayerAt(Vector3 at) => StyleKit.Realistic && AirportTerminals.Inside(at) ? Layer : 0u;
+    public static uint LayerAt(Vector3 at) => StyleKit.Realistic && (AirportTerminals.Inside(at) || People.AirportCabins.Instance?.Holds(at) == true) ? Layer : 0u;
 }

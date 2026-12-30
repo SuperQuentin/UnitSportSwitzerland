@@ -42,6 +42,19 @@ public enum Finish : byte
     Pvc = 17,
     /// <summary>#3344: not a cloth: a lamp in a vehicle's own mesh, a steady light in the vertex's colour (an airliner's cabin strips).</summary>
     Lamp = 18,
+    /// <summary>#3497: not a cloth: a surface inside an aircraft's cabin. The realistic styles draw it as cabin plastic or cloth in the cabin's own light, the others as plain colour.</summary>
+    Cabin = 19,
+    /// <summary>#3497: not a cloth: painted sheet metal with no clear coat (a cable car's side), duller than a car's lacquer in the realistic styles, a plain colour in the others.</summary>
+    Paint = 20,
+}
+
+public static class CabinPaint
+{
+    /// <summary>This colour on a surface inside a cabin (<see cref="Finish.Cabin"/>).</summary>
+    public static Color InCabin(this Color c) => new(c.R, c.G, c.B, 1f - (int)Finish.Cabin / 255f);
+
+    /// <summary>This colour as plain paint on sheet metal (<see cref="Finish.Paint"/>).</summary>
+    public static Color AsPaint(this Color c) => new(c.R, c.G, c.B, 1f - (int)Finish.Paint / 255f);
 }
 
 /// <summary>How a garment is built out of tubes and boxes (<c>HumanMeshBuilder.Clothing.cs</c>).</summary>
