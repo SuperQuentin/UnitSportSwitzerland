@@ -77,6 +77,9 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
     /// <summary>The road signs of an airport, null while they are planned.</summary>
     public List<(RouteSign Sign, Vector3 At, Vector3 Ahead)>? RoadSigns(AirportSite site) => _signs?.Of(site);
 
+    /// <summary>Where a driver reads each of those road signs from: for pictures.</summary>
+    public List<Vector3?>? SignDrivers(AirportSite site) => _signs?.Drivers(site);
+
     /// <summary>The ways in from the large roads that they lead along, null while they are planned.</summary>
     public List<List<GlobalPos>>? RoadWays(AirportSite site) => _signs?.Ways(site);
 

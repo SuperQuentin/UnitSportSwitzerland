@@ -775,7 +775,7 @@ _guard_small_watch() {
     if [ -n "$why" ]; then
       for p in $(_guard_tree "$owner"); do
         [ "$p" = "$owner" ] && continue
-        name=$(cat "/proc/$p/exename" 2>/dev/null || cat "/proc/$p/comm" 2>/dev/null || ps -o comm= -p "$p" 2>/dev/null)
+        _guard_name_into "$p"
         name=${name##*/}
         case ${name%.exe} in ''|bash|sh|sleep|ps|awk|cat|taskkill|powershell) ;; *) _guard_kill_tree "$p" ;; esac
       done
@@ -788,17 +788,77 @@ _guard_small_watch() {
 # Windows sees them (the real Godot under its _console.exe); a child is younger than its parent, or the PID is reused.
 # With a second argument the shared compiler server too: a game build's memory is there, under nobody (#3433)
 _guard_hold_mb() { # <pid> [compiler]
-  local p w= wins= server=
+  local p w=
   _guard_windows || { p=$(_guard_mem_mb "$1"); [ -n "${2:-}" ] && w=$(_guard_compiler_mb); echo $(( ${p:-0} + ${w:-0} )); return; }
-  for p in $(_guard_tree "$1"); do w=; read -r w < "/proc/$p/winpid"; [ -n "$w" ] && wins="$wins,$w"; done 2>/dev/null
-  [ -n "$wins" ] || { echo 0; return; }
-  [ -n "${2:-}" ] && server="foreach (\$p in Get-CimInstance Win32_Process -Filter \"(Name='dotnet.exe' or Name='VBCSCompiler.exe') and CommandLine like '%VBCSCompiler%'\") { \$q.Enqueue([int]\$p.ProcessId) }"
+  w=$(_guard_holds_windows "$1${2:+:compiler}"); w=${w##* }; echo "${w:-0}"
+}
+# every process with its parent, start and memory in one call to Windows, then the sum under each group of
+# "<name>=<pid>,<pid>;...": 0.1 s of CPU, where a PowerShell and the WMI service took over 1 s, every 3 s on a busy PC (#3537).
+# Offsets: SYSTEM_PROCESS_INFORMATION, 64 bit; a compiler server is told by its command line, as below.
+_guard_holds_py='import ctypes as C,sys
+n=C.windll.ntdll;k=C.windll.kernel32;z=C.c_ulong(1<<20)
+while 1:
+ b=C.create_string_buffer(z.value);r=n.NtQuerySystemInformation(5,b,len(b),C.byref(z))&0xffffffff
+ if r!=0xC0000004:break
+ z.value+=1<<17
+if r:sys.exit(1)
+u=lambda o,s=8:int.from_bytes(b[o:o+s],"little");P={};K={};o=0
+while 1:
+ i=u(o+80);w=u(o+64);c=C.string_at(w,u(o+56,2)).decode("utf-16le","replace").lower() if w else ""
+ P[i]=(u(o+32),u(o+144),c);K.setdefault(u(o+88),[]).append(i);d=u(o,4)
+ if not d:break
+ o+=d
+def line(i):
+ h=k.OpenProcess(0x1000,0,i);t=C.create_string_buffer(65536)
+ if not h:return ""
+ r=n.NtQueryInformationProcess(C.c_void_p(h),60,t,len(t),None);k.CloseHandle(C.c_void_p(h))
+ return "" if r else t.raw[16:16+int.from_bytes(t[0:2],"little")].decode("utf-16le","replace")
+for g in sys.argv[1].split(";"):
+ a,_,w=g.partition("=");q=[int(x) for x in w.split(",") if x];s=set();m=0
+ if q and a.endswith(":compiler"):q+=[i for i,p in P.items() if p[2]=="vbcscompiler.exe" or p[2]=="dotnet.exe" and "VBCSCompiler" in line(i)]
+ while q:
+  i=q.pop()
+  if i in s or i not in P:continue
+  s.add(i);m+=P[i][1];q+=[c for c in K.get(i,()) if P[c][0]>=P[i][0]]
+ print(a,round(m/1048576))'
+# several at once, a line "<what was asked> <MB>" each: one look and one ps for all (#3521: one each took 3.5-6.4 s for four)
+_guard_holds_windows() { # <pid or pid:compiler>...
+  local wins groups
+  # each hold's processes as Windows numbers them, from one ps: a line may start with its state (S, I, O)
+  groups=$(ps -al 2>/dev/null | awk -v asked="$*" 'NR > 1 { sub(/^[A-Z]/, ""); kids[$2] = kids[$2] " " $1; win[$1] = $4 }
+    END { n = split(asked, r, " "); for (g = 1; g <= n; g++) { q = r[g]; sub(/:.*/, "", q); s = ""
+      while (q != "") { m = split(q, a, " "); q = ""; for (i = 1; i <= m; i++) { if (a[i] in win) s = s "," win[a[i]]; q = q kids[a[i]] } }
+      printf "%s%s=%s", (g > 1 ? ";" : ""), r[g], substr(s, 2) } }')
+  # GUARD_HOLDS_PS=1, no Python, or one that says nothing (the Store's stand-in): PowerShell
+  if [ -z "${GUARD_HOLDS_PS:-}" ]; then
+    wins=$(python -I -S -c "$_guard_holds_py" "$groups" 2>/dev/null | tr -d '\r')
+    [ -n "$wins" ] && { echo "$wins"; return 0; }
+  fi
   powershell -NoProfile -NonInteractive -c "\$all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,CreationDate
     \$by = @{}; \$kids = @{}; foreach (\$p in \$all) { \$by[[int]\$p.ProcessId] = \$p; \$k = [int]\$p.ParentProcessId; if (-not \$kids[\$k]) { \$kids[\$k] = @() }; \$kids[\$k] += \$p }
-    \$seen = @{}; \$sum = 0; \$q = New-Object Collections.Queue; foreach (\$i in ${wins#,}) { \$q.Enqueue([int]\$i) }; $server
-    while (\$q.Count) { \$i = \$q.Dequeue(); \$p = \$by[\$i]; if (\$seen[\$i] -or -not \$p) { continue }; \$seen[\$i] = 1; \$sum += \$p.WorkingSetSize
-      foreach (\$c in \$kids[\$i]) { if (\$c -and \$c.CreationDate -ge \$p.CreationDate) { \$q.Enqueue([int]\$c.ProcessId) } } }
-    [int](\$sum / 1MB)" 2>/dev/null | tr -dc '0-9'
+    foreach (\$g in '$groups'.Split(';')) { \$name, \$wins = \$g.Split('='); \$seen = @{}; \$sum = 0; \$q = New-Object Collections.Queue
+      foreach (\$i in \$wins.Split(',')) { if (\$i) { \$q.Enqueue([int]\$i) } }
+      if (\$q.Count -and \$name -like '*:compiler') { foreach (\$p in Get-CimInstance Win32_Process -Filter \"(Name='dotnet.exe' or Name='VBCSCompiler.exe') and CommandLine like '%VBCSCompiler%'\") { \$q.Enqueue([int]\$p.ProcessId) } }
+      while (\$q.Count) { \$i = \$q.Dequeue(); \$p = \$by[\$i]; if (\$seen[\$i] -or -not \$p) { continue }; \$seen[\$i] = 1; \$sum += \$p.WorkingSetSize
+        foreach (\$c in \$kids[\$i]) { if (\$c -and \$c.CreationDate -ge \$p.CreationDate) { \$q.Enqueue([int]\$c.ProcessId) } } }
+      \"\$name \$([int](\$sum / 1MB))\" }" 2>/dev/null | tr -d '\r'
+}
+# the same, shared between all who wait for GUARD_USED_S (5) s, into GUARD_HOLDS: a line each, a newline before the first
+GUARD_USED_S=${GUARD_USED_S:-5}
+_guard_holds_into() { # <pid or pid:compiler>...
+  local f=$_guard_heavy_base.used at= r
+  GUARD_HOLDS=
+  if [ "$GUARD_USED_S" -gt 0 ] && { read -r at < "$f"; } 2>/dev/null && [ $(( $(date +%s) - ${at:-0} )) -lt "$GUARD_USED_S" ] 2>/dev/null; then
+    GUARD_HOLDS=$'\n'$(sed 1d "$f" 2>/dev/null)$'\n'
+    for r; do [[ $GUARD_HOLDS == *$'\n'"$r "* ]] || { GUARD_HOLDS=; break; }; done
+    [ -n "$GUARD_HOLDS" ] && return 0
+  fi
+  at=$(date +%s)
+  if _guard_windows && [ -z "${GUARD_HOLDS_EACH:-}" ]; then GUARD_HOLDS=$(_guard_holds_windows "$@")
+  else for r; do GUARD_HOLDS="$GUARD_HOLDS$r $(if [ "${r%:*}" = "$r" ]; then _guard_hold_mb "$r"; else _guard_hold_mb "${r%:*}" compiler; fi)"$'\n'; done; fi
+  [ -n "$GUARD_HOLDS" ] || return 0
+  [ "$GUARD_USED_S" -gt 0 ] && { printf '%s\n%s\n' "$at" "$GUARD_HOLDS" > "$f.${BASHPID:-$$}" && mv -f "$f.${BASHPID:-$$}" "$f"; } 2>/dev/null
+  GUARD_HOLDS=$'\n'$GUARD_HOLDS$'\n'
 }
 
 # this process's hold is a small job's (its own or a parent's): true, with its slot dir in _guard_small_dir
@@ -1006,7 +1066,7 @@ _guard_kill_godots() {
   [ -n "$owner" ] || return 0
   for p in $(_guard_tree "$owner"); do
     [ "$p" = "$owner" ] && continue
-    name=$(cat "/proc/$p/exename" 2>/dev/null || cat "/proc/$p/comm" 2>/dev/null || ps -o comm= -p "$p" 2>/dev/null)
+    _guard_name_into "$p"
     [[ "${name##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] || continue
     echo "[guard] PID $owner $2: killing its Godot, PID $p, and its children" >&2
     _guard_kill_tree "$p"
@@ -1014,9 +1074,17 @@ _guard_kill_godots() {
 }
 
 # a PID and all its descendants as Git Bash / Linux sees them (ps -ef pid/ppid), the PID first
-_guard_tree() {
-  ps -ef 2>/dev/null | awk -v root="$1" 'NR > 1 { kids[$3] = kids[$3] " " $2 }
+_guard_tree() { # <pid> [ps -ef's own output]
+  local walk='NR > 1 { kids[$3] = kids[$3] " " $2 }
     END { q = root; while (q != "") { n = split(q, a, " "); q = ""; for (i = 1; i <= n; i++) { print a[i]; q = q kids[a[i]] } } }'
+  if [ -n "${2:-}" ]; then awk -v root="$1" "$walk" <<< "$2"; else ps -ef 2>/dev/null | awk -v root="$1" "$walk"; fi
+}
+# a process's program, into the variable name, empty for one that is gone. Read, not cat: three programs for each helper that had
+# ended by then took 0.2 s apiece at the end of every build (#3521)
+_guard_name_into() { # <pid>
+  name=; { read -r name < "/proc/$1/exename" || [ -n "$name" ] || read -r name < "/proc/$1/comm" || :; } 2>/dev/null
+  [ -n "$name" ] || [ -d /proc/self ] || name=$(ps -o comm= -p "$1" 2>/dev/null)
+  return 0
 }
 
 # one run's memory in whole MB, its whole tree: macOS's footprint (top's MEM: compressed and swapped pages
@@ -1154,7 +1222,7 @@ _guard_promise() { # <slot dir> <pid started> <asked> <MB> <let in: a time, or 0
   printf '%s %s %s %s\n' "$2" "$3" "$4" "$5" > "$1.need" 2>/dev/null
 }
 _guard_growth_into() { # <my slot dir> <when I asked> [how long a game's build that waits holds me up], the MB into GUARD_GROWTH
-  local b=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock} t=${TESTS_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-tests.lock} f dir pid started asked mb in cur p n=0 chain= server left
+  local b=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock} t=${TESTS_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-tests.lock} f dir pid started asked mb in cur p n=0 chain= left keys= list=
   GUARD_GROWTH=0
   [ "$GUARD_GROW_S" -gt 0 ] 2>/dev/null || return 0
   for f in "$_guard_heavy_base".need "$_guard_heavy_base".*.need "$b".need "${b%.lock}-small.lock".need "${b%.lock}-small.lock".*.need "$t".need "${t%.lock}-short.lock".need "${t%.lock}-now.lock".need; do
@@ -1178,11 +1246,20 @@ _guard_growth_into() { # <my slot dir> <when I asked> [how long a game's build t
     fi
     [[ $chain == *" $pid "* ]] && continue
     # (the game's compiler is a server beside its build: 200 MB of its 5000 counted as used, the rest twice, #3433)
-    [ "$in" -gt 0 ] && { server=; [ "$dir" = "$b" ] && server=compiler; cur=$(_guard_hold_mb "$pid" $server); left=$mb
-      [ "$GUARD_GROW_FADE_S" -gt 0 ] && left=$(( mb * (GUARD_GROW_FADE_S - (_guard_now - in)) / GUARD_GROW_FADE_S ))
-      [ "$left" -lt $(( mb / 4 )) ] && left=$(( mb / 4 )); mb=$(( mb - ${cur:-0} )); [ "$mb" -gt "$left" ] && mb=$left; }
-    [ "$mb" -gt 0 ] && GUARD_GROWTH=$(( GUARD_GROWTH + mb ))
+    [ "$in" -gt 0 ] || { GUARD_GROWTH=$(( GUARD_GROWTH + mb )); continue; }
+    [ "$dir" = "$b" ] && pid=$pid:compiler
+    keys="$keys $pid" list="$list$pid $in $mb"$'\n'
   done
+  [ -n "$keys" ] || return 0
+  _guard_holds_into $keys
+  while read -r pid in mb; do
+    [ -n "$pid" ] || continue
+    cur=0; [[ $GUARD_HOLDS == *$'\n'"$pid "* ]] && { cur=${GUARD_HOLDS#*$'\n'"$pid "}; cur=${cur%%$'\n'*}; }
+    left=$mb; [ "$GUARD_GROW_FADE_S" -gt 0 ] && left=$(( mb * (GUARD_GROW_FADE_S - (_guard_now - in)) / GUARD_GROW_FADE_S ))
+    [ "$left" -lt $(( mb / 4 )) ] && left=$(( mb / 4 ))
+    mb=$(( mb - ${cur:-0} )); [ "$mb" -gt "$left" ] && mb=$left
+    [ "$mb" -gt 0 ] && GUARD_GROWTH=$(( GUARD_GROWTH + mb ))
+  done <<< "$list"
   return 0
 }
 
@@ -1194,7 +1271,7 @@ _guard_hold_runs() { # <the hold's pid>
   while [ "${p:-0}" -gt 1 ] && [ "$n" -lt 64 ]; do chain="$chain$p "; _guard_ppid_into "$p"; p=$_guard_ppid_of; n=$(( n + 1 )); done
   for p in $(_guard_tree "$1"); do
     [[ $chain == *" $p "* ]] && continue
-    name=$(cat "/proc/$p/exename" 2>/dev/null || cat "/proc/$p/comm" 2>/dev/null || ps -o comm= -p "$p" 2>/dev/null)
+    _guard_name_into "$p"
     [[ $name == /usr/bin/* || $name == /bin/* || $name == /mingw* ]] && continue
     name=${name##*/}
     case ${name%.exe} in ''|bash|sh|sleep|ps|awk|gawk|cat|tee|grep|sed|tail|head|tr|cut|date|touch|powershell) ;; *) seen="$seen $p" ;; esac
@@ -1234,8 +1311,8 @@ _guard_need_wait_for() {
   _guard_promise "$dir" "$hold" "$asked" "$mb" 0
   while :; do
     _guard_free_into; GUARD_GROWTH=0 nap=$GUARD_POLL
-    # (what the others still take is asked of every process on the machine: only when the rest is there, and half as often)
-    [ "$GUARD_FREE" -ge "$need" ] && { _guard_growth_into "$dir" "$asked"; [ "$GUARD_GROWTH" -gt 0 ] && nap=$(( 2 * GUARD_POLL )); }
+    # (what the others still take is asked of every process on the machine: only when the rest is there, then twice as often)
+    [ "$GUARD_FREE" -ge "$need" ] && { _guard_growth_into "$dir" "$asked"; [ "$GUARD_GROWTH" -gt 0 ] && nap=$(( (GUARD_POLL + 1) / 2 )); }
     if [ $(( GUARD_FREE - GUARD_GROWTH )) -ge "$need" ] || { [ "$later" = 1 ] && [ "$waited" -ge "$max" ]; }; then
       [ "$later" = 1 ] && [ "$waited" -gt 0 ] && { { echo "$(( spent + waited )) $hold" > "$dir.later"; } 2>/dev/null
         echo "[guard] a later launch of this slot starts after ${waited}s, ${GUARD_FREE} MB free, ${GUARD_GROWTH} of it for jobs that just started (it asked for ${need})" | tee -a "$log" >&2; }
@@ -1867,7 +1944,7 @@ guard_build() (
   fi
   while [ "$_guard_have_lock" = 1 ]; do   # a build inside a build has the turn already
     _guard_free_into; GUARD_GROWTH=0 nap=$GUARD_POLL
-    [ "$GUARD_FREE" -ge "$need" ] && { _guard_growth_into "$GUARD_LOCK_DIR" "$asked" $yield; [ "$GUARD_GROWTH" -gt 0 ] && nap=$(( 2 * GUARD_POLL )); }
+    [ "$GUARD_FREE" -ge "$need" ] && { _guard_growth_into "$GUARD_LOCK_DIR" "$asked" $yield; [ "$GUARD_GROWTH" -gt 0 ] && nap=$(( (GUARD_POLL + 1) / 2 )); }
     if [ $(( GUARD_FREE - GUARD_GROWTH )) -ge "$need" ]; then
       _guard_now_into; _guard_promise "$GUARD_LOCK_DIR" "$hold" "$asked" "$mb" "$_guard_now"; break
     fi
