@@ -194,6 +194,13 @@ internal sealed class XrHands
             return;
         }
         if (player == null) return;   // before the world is up: nothing to take (an NRE on a Quest, #1112)
+        // a lift's control cabin (#3383): the hand closes on its desk
+        if (World.Ropeways.LiftControls.TryUse(player))
+        {
+            hand.Busy = true;
+            Buzz(hand, 0.5f, 0.06f);
+            return;
+        }
         // a ski lift's station (#912), on skis too: grab the bar or the chair
         if ((player.Lift != null || player.LiftInReach() != null) && player.TryLift())
         {
