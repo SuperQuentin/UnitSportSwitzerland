@@ -995,14 +995,6 @@ public static partial class RoadMeshBuilder
     }
 
     /// <summary>
-    /// One tunnel mouth's placement, shared between the bore extrusion here and
-    /// <c>TerrainMeshBuilder</c>'s portal wall so both draw the identical arch at the
-    /// identical position instead of two independently-computed shapes.
-    /// </summary>
-    /// <param name="Ring">A motorway tube's own profile in the portal's frame (x right looking in, y up, metres; #2193), or null: <see cref="BoreProfile"/>.</param>
-    public readonly record struct TunnelPortal(Vector3 Mouth, Vector3 Inward, float HalfWidth, float Height, Vector2[]? Ring = null);
-
-    /// <summary>
     /// Arch cross-section of a tunnel bore as (lateral, up) fractions of half-width and
     /// clear height. Deliberately few segments — a faceted bore is the right look here.
     /// Internal (not private) so <c>TerrainMeshBuilder</c>'s portal wall extrudes the exact

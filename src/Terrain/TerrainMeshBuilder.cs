@@ -337,7 +337,7 @@ public static partial class TerrainMeshBuilder
     /// here so the portal wall's outer ring lands on the same disc the hole mask was actually
     /// carved to, instead of an independently guessed rectangle. Keep the two in sync.
     /// </summary>
-    internal const float PortalSideMargin = 1.6f;
+    private const float PortalSideMargin = RoadMeshBuilder.PortalSideMargin;
 
     /// <summary>
     /// Closes each tunnel <paramref name="portals"/> end with an arched portal block (the same
@@ -595,7 +595,7 @@ public static partial class TerrainMeshBuilder
     }
 
     /// <summary>How far back over the bore the portal block's slab reaches (covers the punched hole).</summary>
-    internal const float PortalDepth = 3.0f;
+    private const float PortalDepth = RoadMeshBuilder.PortalDepth;
     private static readonly Color PortalTopColor = new Color(0.60f, 0.60f, 0.57f);   // as the tunnel-roof cover
 
     private static float SampleMaxHeightNear(ChunkGrid grid, Vector3 local, float radius)
