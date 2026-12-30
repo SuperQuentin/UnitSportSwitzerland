@@ -7,6 +7,9 @@
 # world (TEST_WORLD=fun: Pixel Paradise's air hockey and claw machine, no real tiles):
 #   GODOT=<exe> CHUNKS=D:/UnitSportSwitzerland/terrain_chunks [GAME=DartBoard] [PORT=] tools/tablenetcheck.sh
 #   GODOT=<exe> CHUNKS=... GAME=TableFootball VENUE="Billard Bluff" ORIGIN=2501000,1117000 AT=2501440,1117640 tools/tablenetcheck.sh
+#   ... LEAVES=D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube ... the same on the Earth's leaves
+#   ... ALONE=1: the server and one client at a live game, a bot on the other side: the same building, room and piece on both
+#       (half the RAM); SYSTEMS=terrain,network,... narrows both
 #   GODOT=<exe> TEST_WORLD=fun GAME=ClawMachine VENUE="Pixel Paradise" tools/tablenetcheck.sh    output in test_output/tablenet_*.log
 . "$(dirname "$0")/lib/twoclient.sh" tablenet
 PORT=${PORT:-7955}
@@ -19,15 +22,28 @@ else
   if [ -z "${CHUNKS:-}" ] || [ ! -d "$CHUNKS" ]; then echo "[tablenetcheck] no CHUNKS with the real map: skipped"; echo "[tablenetcheck] RESULT: ok (skipped)"; exit 0; fi
   ORIGIN=${ORIGIN:-2510000,1140000}
   # BowlinGland's side door on the lanes' wall (its main door reads as one with no doorway)
-  SERVER_ARGS=(--chunks "$CHUNKS" --origin "$ORIGIN")
-  WORLD=(--chunks "$CHUNKS" --origin "$ORIGIN" --traffic 0 --at "${AT:-2510427,1140980}" --tablegame "$GAME")
+  # (--spawn: the server loads the ground at the venue, not first the ground where players start)
+  SERVER_ARGS=(--chunks "$CHUNKS" --origin "$ORIGIN" --spawn "${AT:-2510427,1140980}" --traffic 0)
+  # LEAVES=<dir>: the same place on the Earth's leaves, server and clients (#3236)
+  EARTH=(); [ -n "${LEAVES:-}" ] && EARTH=(--frame earth --leaves "$LEAVES")
+  SERVER_ARGS+=(${EARTH[@]+"${EARTH[@]}"})
+  WORLD=(${EARTH[@]+"${EARTH[@]}"} --chunks "$CHUNKS" --origin "$ORIGIN" --traffic 0 --at "${AT:-2510427,1140980}" --tablegame "$GAME")
 fi
+[ -n "${SYSTEMS:-}" ] && { SERVER_ARGS+=(--systems "$SYSTEMS"); WORLD+=(--systems "$SYSTEMS,ui"); }
+[ -n "${ALONE:-}" ] && WORLD+=(--tablealone)
 rm -f "$OUT"/tablenet_A.log "$OUT"/tablenet_B.log
-tc_server 1200 150 "$OUT/tablenet_server.log" --server --port $PORT "${SERVER_ARGS[@]}"
+# LISTEN_S: also covers the guard's wait for RAM before the server starts; a server that never listened gets no clients
+tc_server 1200 "${LISTEN_S:-600}" "$OUT/tablenet_server.log" --server --port $PORT "${SERVER_ARGS[@]}" ||
+  { tc_stop; echo "[tablenetcheck] RESULT: FAILED (no server: see $OUT/tablenet_server.log)"; exit 1; }
 tc_client 1100 "$OUT/tablenet_A.log" --connect 127.0.0.1:$PORT --name TableNetA "${WORLD[@]}" "${PLACE[@]}" --tablenet A & A=$!
-tc_client 1100 "$OUT/tablenet_B.log" --connect 127.0.0.1:$PORT --name TableNetB "${WORLD[@]}" "${PLACE[@]}" --tablenet B & B=$!
-wait $A $B
+want=1 logs=("$OUT/tablenet_A.log")
+if [ -z "${ALONE:-}" ]; then
+  want=2; logs+=("$OUT/tablenet_B.log")
+  tc_client 1100 "$OUT/tablenet_B.log" --connect 127.0.0.1:$PORT --name TableNetB "${WORLD[@]}" "${PLACE[@]}" --tablenet B & B=$!
+  wait $B
+fi
+wait $A
 tc_stop
-grep -ah "\[tablenet\|\[games\]" "$OUT/tablenet_server.log" "$OUT/tablenet_A.log" "$OUT/tablenet_B.log" | head -60
-if tc_ok 2 "$OUT/tablenet_A.log" "$OUT/tablenet_B.log"; then echo "[tablenetcheck] RESULT: ok"; exit 0; fi
+grep -ah "\[tablenet\|\[games\]" "$OUT/tablenet_server.log" "${logs[@]}" | head -60
+if tc_ok $want "${logs[@]}"; then echo "[tablenetcheck] RESULT: ok"; exit 0; fi
 echo "[tablenetcheck] RESULT: FAILED (see $OUT/tablenet_*.log)"; exit 1

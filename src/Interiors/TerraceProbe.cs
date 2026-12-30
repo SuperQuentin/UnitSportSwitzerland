@@ -69,6 +69,14 @@ public partial class TerraceProbe : Node
         foreach (var kind in Enum.GetValues<TerraceKind>())
             Check(TerraceProps.Mesh(kind, 1).Mesh.GetSurfaceCount() > 0, $"the {kind} builds");
 
+        // one draw call holds every piece of a kind and colour in a cell (#3236), each where the plan put it
+        var twice = wide.Concat(garden).Concat(wide.Select(i => i with { At = i.At + new Vector3(10, 0, 0) })).ToList();
+        var batches = VenueTerraces.Batches(twice);
+        Check(batches.Values.Sum(l => l.Count) == twice.Count && batches.Count < twice.Count * 2 / 3,
+            $"{twice.Count} pieces in {batches.Count} batches, none lost");
+        Check(twice.All(i => batches.Any(k => k.Key.Prop == TerraceProps.Mesh(i.Kind, i.Colour) && k.Value.Any(t => t.Origin == i.At))),
+            "each piece keeps its place in its prop's batch");
+
         GD.Print($"[terrace] RESULT: {(_ok ? "ok" : "FAILED")}");
         GetTree().Quit(_ok ? 0 : 1);
     }

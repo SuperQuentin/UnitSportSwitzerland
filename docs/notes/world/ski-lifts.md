@@ -57,6 +57,9 @@
     or both between the two where `RopewayLine.Island` says there is no room outside (Betten Dorf, beside the railway).
     Where the middle is blocked too, `RopewayLine.Only` is the one cabin people can reach: the other's `Doors` stay shut.
   - Farther off, the carriers are the MultiMesh's as before; `RopewayLayer` leaves out those that are cabins.
+  - A closed lift does not stop while somebody is in a cabin, and one that stands runs again when somebody is shut in
+    (`LiftDesk.Tick`, `RopewayService.InCabins`): nobody asks before walking in, so `EmptyBy` alone would strand them.
+  - Panes in the Realistic styles are the cars' `real_car_glass` (`from_seat` 0.8): the plain glass's mirror pass turned them milky.
   - **Asking whether somebody rides a lift**: `FootPlayer.LiftLine` is for chairs and drag lifts. In a cabin it is 0 and `DeckOn`
     says it: `CabinHost.Parse(deck)` gives the line and the carrier (`StoryRides` does, for the cable car's announcements at Betten).
   - A cabin's floor passes at the station's floor (`Rail`): without a platform there it hangs metres above the ground, so
@@ -106,6 +109,33 @@
   - **Seated**: on a chair `UpdateLiftSeat` draws a `SeatedFigure`, skis on its feet when on skis, at
     its seat on the bench (a stable hash of the player's name, never `string.GetHashCode`, which
     differs per process), and hides the walking figure. In a cabin the figure is hidden.
+- **Operation (#3383, R7)**: who decides whether a lift runs.
+  - **`LiftDesk`** (pure, `LiftOperationTests`), one per lift on the deciding peer: a player's order, the hours and the
+    wind go in, a `LiftRun` comes out. What wins:
+
+    | | |
+    |---|---|
+    | closed by hand | closed until a hand opens it, whatever the hour (forgotten when the server restarts) |
+    | opened by hand while the hours or a storm close it | open until they would close it anew |
+    | out of hours, or a storm | closed; both off by default |
+    | strong wind, or slowed by hand | half speed |
+    | stopped by hand | 30 s, then whatever it should do by then |
+
+  - Closing empties the lift first. One first seen by any player when it is closed already stands still, cable cars at their stations.
+  - **Rules** (`LiftRules`): `--lift-hours`, `--lift-weather`, `--lift-control admins`; Settings > World for solo and hosted
+    games; `/lift hours|weather|control` live. Judged every 2 s, only for the lifts round players.
+  - **Hours**: ski lifts 08:30-16:30, gondolas to 17:00, cable cars 06:30-22:30 (`LiftTimes`, from general knowledge).
+  - **Wind**: `DayWeather.GustAt(hour, altitude)`, part of the daily weather, at the lift's top station. Chairs close at
+    61 km/h, gondolas 68, drag lifts 79, cable cars 83; slow from 75 % of it; open again under 88 %, so a gust round the limit
+    does not open and close it. The gliders' wind (`AirLift.WindOf`) is another, gentler one: not joined yet.
+  - **Control cabin** (`LiftControls`, `LiftPanel`): standing in `LiftStationPlan.Booth`, interact opens the panel. The server
+    checks who asks and that they are within 60 m of a station.
+  - **Gates and boards** (`LiftBoards`, `LiftBoardMeshes`): at the plan's places and heights (`plan.Height`, again when the terrain under them changes), in the station's material (`LiftSurface`), drawn by each peer for itself; a gate has no
+    collision, since it opens for everybody.
+  - **Sounds** (`LiftSounds`, `LiftCues`): the drive in the two nearest stations, sheaves at pylons, doors, the bell. A cue is a
+    moment of a carrier's round trip, so it follows the lift's own time. A pylon is a survey point of the cable, at least 15 m
+    from its ends.
+  - `tools/liftruncheck.sh` (net tier): C closes the lift from the cabin while W rides it, W still arrives, L joins late. `tools/liftrunshots.sh`: pictures of gates, boards and panel.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
   - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`

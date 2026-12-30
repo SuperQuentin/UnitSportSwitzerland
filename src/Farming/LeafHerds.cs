@@ -29,7 +29,7 @@ public static class LeafHerds
         {
             // cells off the leaf are the next leaf's, which holds the whole field too
             var tile = FieldTile.Build(id, HerdGround.OnStandIn(leaf.Fields!, (float)LeafStandIn.Offset), (x, z) => !On((float)x, (float)z));
-            herds = HerdPlan.For(tile, new HerdGround(stand.Roads, stand.Buildings, cover, On));
+            herds = HerdPlan.For(tile, new HerdGround(stand.Roads, stand.Buildings, cover, On), HerdPlan.BreedAbroad(leaf.Profile));
         }
         else if (cover == null) return [];
         else herds = HerdPlan.FromLand(id, cover, stand.Buildings, stand.Roads, stand.Grid,

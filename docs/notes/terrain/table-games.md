@@ -82,7 +82,8 @@ Code: `src/Interiors/Games/`, one folder per game beside it.
   node, the score as beads; poses eased and the ball carried on by its speed. The room mesh draws nothing for it.
 - **Controls** (`FoosballPlay`): from your side, looking across; W / S push and pull, Jump kicks, Sprint lifts.
 - **Checks**: `--foosballcheck --systems ui` (both orientations, two bots to ten), `GAME=TableFootball
-  tools/tablenetcheck.sh` (each player's push seen by the other, the ball streamed, the same score, a bot's rods).
+  tools/tablenetcheck.sh` (each player's push seen by the other, the ball streamed, the same score, a bot's rods); `ALONE=1`: the server and
+  one client, a bot on the other side: enough to show that both hold the same plan of the building, at half the RAM.
 
 ## Air hockey (#1326)
 

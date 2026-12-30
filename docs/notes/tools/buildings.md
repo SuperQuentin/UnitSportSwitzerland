@@ -32,6 +32,10 @@
   not standing (GSTAT), gives way to whoever is, but a solid with windows only to a works or a barn that covers 60 % of its plan (never to a garage built where the house still drawn stood). What the source names itself (churches, tanks, glasshouses) stays. On the built
   map's 86,520 solids 2,648 are told by another, 923 of them blank or a hall before. So **a solid's EGID need not be the building
   its kind and storeys come from**. `--building-years` (the flat tiles' refresh) goes by the EGID and puts the naming record's year back.
+- **The dwellings under each roof are in the record** (`SolidRecord.DwellingsUnder`, #3305): GANZWHG of every standing record under the
+  solid's roof, summed, per solid (a merged one holds several EGIDs). Codec: flag 4 in the body's flags word, then one u16 per
+  building after the periods block; an older game stops before it. Read by the town-block rule (`terrain/town-blocks`).
+  A building copied field by field hands `Dwellings` on, a tile is copied with `BuildingTile.With` (both held by tests).
 - **An old house under a merged roof keeps the solid old** (`SolidRecord.OldestUnder`, #3151): where standing dwellings from before
   1919 (GBAUJ, or GBAUP 8011; no garage, annex, barn or works) cover at least half of the register footprint (GAREA) of every standing
   record under the solid's roof, or 35 % in a small place (under `Settlement.TownFromDwellings` within 1 km, #3142), the solid takes

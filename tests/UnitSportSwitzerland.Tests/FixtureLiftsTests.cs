@@ -77,7 +77,7 @@ public class FixtureLiftsTests
     public async Task No_carrier_touches_the_ground_and_no_station_its_neighbour()
     {
         var (source, lines) = await Lines();
-        foreach (var line in lines.Where(l => l.Kind is not (RopewayKind.TBar or RopewayKind.RopeTow)))
+        foreach (var line in lines)
             for (float s = 0; s <= line.Length; s += 5)
             {
                 var (e, n, _, _, _) = line.At(s);

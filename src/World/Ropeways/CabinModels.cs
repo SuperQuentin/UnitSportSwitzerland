@@ -20,7 +20,10 @@ public partial class CabinModel : Node3D
     private const float Waist = 0.86f;
 
     private static readonly Dictionary<CabinShape, (ArrayMesh Shell, ArrayMesh Leaf)> Made = new();
-    private static Material? _body, _glass;
+    private static Material? _body, _glass, _clear;
+    /// <summary>Of the realistic cars' glass, how far it is what one sees from the seat: a lift's panes are clear, a car's tinted.</summary>
+    private const float Clear = 0.8f;
+    private static readonly StringName FromSeat = "from_seat";
 
     private readonly MeshInstance3D[] _leaves = new MeshInstance3D[2];
     private CabinShape _shape;
@@ -30,14 +33,13 @@ public partial class CabinModel : Node3D
     {
         if (!Made.TryGetValue(shape, out var made)) Made[shape] = made = (Shell(shape), Leaf(shape));
         _body ??= HumanMeshBuilder.VehicleMaterial();
-        _glass ??= CarRig.GlassMaterial();
         var c = new CabinModel { Name = "Cabin", _shape = shape };
         c.SetProcess(false);
         MeshInstance3D Part(Mesh mesh)
         {
             var n = new MeshInstance3D { Mesh = mesh };
             c.AddChild(n);
-            MeshScratch.Paint(n, _body, _glass);
+            MeshScratch.Paint(n, _body, Glass);
             return n;
         }
         Part(made.Shell);
@@ -48,6 +50,25 @@ public partial class CabinModel : Node3D
         }
         c.Doors(0);
         return c;
+    }
+
+    /// <summary>The panes of the style in force. The plain glass in Realistic adds a mirror on top of its own colour, which on flat panes this big is milk.</summary>
+    private static Material Glass
+    {
+        get
+        {
+            if (!Styles.StyleKit.HasPhotos) return _glass ??= CarRig.GlassMaterial();
+            if (_clear != null) return _clear;
+            var clear = new ShaderMaterial { Shader = CarRig.RealGlass.Value };
+            clear.SetShaderParameter(FromSeat, Clear);
+            return _clear = clear;
+        }
+    }
+
+    /// <summary>The style changed: its panes are another material.</summary>
+    internal void Restyle()
+    {
+        foreach (var n in GetChildren()) if (n is MeshInstance3D m) MeshScratch.Paint(m, _body!, Glass);
     }
 
     /// <summary>How far open, 0 to 1: the leaves come out of the wall, then slide apart along it.</summary>

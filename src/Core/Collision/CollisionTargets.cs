@@ -89,6 +89,7 @@ public static class CollisionTargets
         foreach (var kind in Enum.GetValues<Terrain.ClutterKind>())
             if (Terrain.StreetClutter.Solid(kind))
                 yield return new("Street", kind.ToString(), (_, at) => Clutter(kind, at));
+        yield return new("Street", "PostBox Ontario", (_, at) => Clutter(Terrain.ClutterKind.PostBox, at, Terrain.Format.StreetLook.Ontario));
         // the village dressing's frontage and plot edges (S10, #2461), drawn and collided as a tile's site faces hold
         // them; a drive is drawn only, its ground collides
         foreach (var (name, item) in VillageSamples())
@@ -125,11 +126,11 @@ public static class CollisionTargets
     }
 
     /// <summary>A clutter piece as its tile's cell draws and collides it, its foot at <paramref name="at"/>.</summary>
-    private static Node3D Clutter(Terrain.ClutterKind kind, Transform3D at)
+    private static Node3D Clutter(Terrain.ClutterKind kind, Transform3D at, Terrain.Format.StreetLook look = Terrain.Format.StreetLook.Swiss)
     {
-        var item = new Terrain.ClutterItem(kind, Vector3.Zero, Vector3.Back, kind == Terrain.ClutterKind.BikeRack ? 3 : 0);
+        var item = new Terrain.ClutterItem(kind, Vector3.Zero, Vector3.Back, kind == Terrain.ClutterKind.BikeRack ? 3 : 0, look);
         var body = new StaticBody3D { Name = $"clutter_{kind}", Transform = at };
-        body.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = Terrain.StreetClutterShowcase.Mesh(kind, item.Variant) });
+        body.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = Terrain.StreetClutterShowcase.Mesh(kind, item.Variant, look) });
         // as the tile's site collision holds them: both windings solid (ChunkNode's bridge cells)
         body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = Terrain.StreetClutterPlan.CollisionFaces([item]), BackfaceCollision = true } });
         return body;

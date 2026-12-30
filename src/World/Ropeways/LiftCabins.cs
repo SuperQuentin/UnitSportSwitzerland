@@ -115,6 +115,7 @@ public partial class LiftCabins : Node3D, IOriginShiftAware
     private readonly List<(int Line, int Carrier)> _gone = new();
     private double _sincePoll = PollEvery;
     private int _rebuilt;
+    private bool _photos = Styles.StyleKit.HasPhotos;
 
     public static LiftCabins? Instance { get; private set; }
 
@@ -150,6 +151,11 @@ public partial class LiftCabins : Node3D, IOriginShiftAware
     private void Poll(WorldOrigin origin)
     {
         _want.Clear();
+        if (_photos != Styles.StyleKit.HasPhotos)
+        {
+            _photos = !_photos;
+            foreach (var (_, c) in _cabins) c.Model?.Restyle();
+        }
         if (_draw && GetViewport()?.GetCamera3D() is { } camera) Look(origin, camera.GlobalPosition);
         foreach (var p in FootPlayer.InTree)
         {

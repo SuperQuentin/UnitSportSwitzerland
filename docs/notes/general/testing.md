@@ -154,17 +154,19 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   It also gives a Godot 256 MB to allocate before .NET collects its young objects (`GUARD_GEN0`, #2853; an Earth launch stood 51 s
   for collections instead of 99 s, with a lower peak), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
 - **`dotnet test` under `guard_run` runs on 4 processors** (#2853, `GUARD_TEST_CORES`): with a thread for each of the 16 it left
-  the queued games a tenth of what it got. It starts with 3.5 GB free (`GUARD_TEST_NEED_MB`, #2865), or after 30 min all the same (10 with `--now`).
+  the queued games a tenth of what it got. It starts with 3.5 GB free (`GUARD_TEST_NEED_MB`, #2865; a short `--filter` run with 2.5), or after 30 min all the same (10 with `--now`).
 - **Unit tests go last, at low priority (#3379)**: `bash tools/unit.sh [dotnet test arguments]`, in the background, wherever you would type
-  `dotnet test`. It builds in the builds' queue, then runs the tests in one of their own: one run at a time on the machine, a `--filter` (~3 min)
-  before a whole suite (~15 min), below-normal priority. **Go on with other work meanwhile.** Only when a feature has nothing else left to
+  `dotnet test`. It builds in the builds' queue, then runs the tests in one of their own: one whole suite (~15 min) at a time on the machine, and
+  beside it one `--filter` run (up to 5 min, #3480: 32 s in the median, they had waited up to 73 min behind suites), below-normal priority. **Go on with other work meanwhile.** Only when a feature has nothing else left to
   develop and waits for them: `tools/unit.sh --now "<what waits>" ...`, or `tools/unit.sh now "<what waits>"` for this checkout's that are
-  already queued or running: normal priority, before the others (one at a time too). `tools/unit.sh status` shows both queues.
+  already queued or running: normal priority, before the others (one at a time too). `tools/unit.sh status` shows the three queues.
   - `guard_run <s> <log> dotnet test ...`, `tools/build.sh -- dotnet test ...` and `tools/test.sh` go there by themselves; for `tools/test.sh`,
     `TESTS_NOW="<what waits>"` in front is `--now`. Under a heavy-run slot, or after 2 h in the queue (`TESTS_WAIT`), they go as if waited for.
     A timeout given to `guard_run` (`TEST_UNIT_TIMEOUT`, 2400 s) counts three times at low priority.
   - The command hook refuses a bare `dotnet test`: on Dec 28 2026 three at once had half of the 16 processors, and 32 of the 75 of 12 hours had
     taken no turn. A long job that only uses `dotnet test` as its host puts `TESTS_QUEUE=0` in front, and is in no queue.
+  - Scripts too: the test projects refuse a `dotnet test` without a turn in Claude's shells (`tests/Directory.Build.targets`, #3420), since a
+    script of a session's own still ran two side by side. People and CI are not asked.
   - Checked by `tools/lib/guard_tests_test.sh` (20 s) and `tools/claude-hooks/selftest.py`.
 - Fast because optimized (#1716): the test project and `tools/RoadGen` build with `<Optimize>true</Optimize>` in Debug
   too (DEBUG asserts kept). Unoptimized, the signal test region took 175 s to build against 29 s, and the stage
@@ -244,10 +246,25 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   later (eight at once left 0.6 GB). A `dotnet test` keeps no build slot: its build waits here, its tests in
   their own queue (`guard_unit`, #3379). Checked by `tools/lib/build_selftest.sh` and
   `tools/lib/build_lanes_test.sh` (~1 min each).
+- **A waiter keeps its place (#3427, Dec 29 2026)**: builds were thrown out after 2 h, other runs after 25-60 min, and started again at the back of
+  20. Every queue waits 12 h now (`GUARD_WAIT`; `guard_lock "" <hold>` in a script), since one whose process died is taken out anyway. `tools/test.sh`
+  says `NO-TURN`, not `FAIL`, for what never started (exit 75); it is no pass either.
+- **A run that only waits is not killed (#3416, Dec 29 2026)**: a `guard_run <s> <log> bash tools/build.sh ...` was killed at the RAM floor while its
+  build still queued, which freed nothing and lost its place. Whatever waits (a build, unit tests, a heavy slot, RAM, the end of a video game) now
+  tells every `guard_run` above it (`GUARD_QUEUE_MARKS`): such a run stays unless it holds over 1 GB itself (`GUARD_QUEUED_MB`), and its timeout
+  stands still. From its turn on both count as ever. `guard_watch` does not know it. Checked by `tools/lib/guard_wait_test.sh` (~45 s).
 - **A build of the game gives way when RAM runs short (#2865, Dec 25 2026)**: it takes 5-6.5 GB and had no floor of its own, so the runs beside
   it were stopped at theirs (small jobs 2.5 GB free, long runs 1.5) after hours in the queue. Under `BUILD_FLOOR_MB` (a sixteenth of the RAM,
   2 GB of 32; at 2.7 a build that started with just its 6 GB was stopped twice) a plain `dotnet build` in the game's lane is stopped, waits for its 6 GB with its turn kept and starts over, twice at most
   (`BUILD_GIVE_WAY`). The compiler server is not a leak: 5.5 GB for most of a minute after a build, then 1.5-2.5.
+- **The game's build has first claim on the RAM (#3420, Dec 29 2026)**: its one slot was held ~137 s per build waiting for RAM and ~120 s compiling, with 22
+  builds behind it, since the 5 GB each build gave back went to whoever had asked earlier. Now runs, small jobs and tests leave it what it needs even
+  if they asked first (5 min at most), and it waits only for jobs already let in.
+  One with nothing to compile starts with 3 GB free (`BUILD_DONE_MB`, #3422): one held the slot 292 s for 6 GB, then took 12 s.
+- **A running game build counts its compiler as used (#3433)**: the compiler is the shared server (VBCSCompiler), under nobody, so a build counted 36-210 MB
+  of its 5000 and the rest was held back twice, taken by the server and promised to the build. `_guard_hold_mb <pid> compiler` adds the server.
+- **The compiler's server GC stays (measured Dec 29 2026)**: csc alone on the game's own arguments, 6 processors: 86-93 s and 4.4 GB as it is; workstation GC 127 s and
+  4.5 GB; not concurrent 155 s and 4.1 GB; with `GCConserveMemory=5` 120 s and 4.2 GB. The memory is what the game's code needs, not slack: no GC setting makes room for a second lane.
 - **Jobs that start together do not count the same free RAM (#3282, Dec 28 2026: 186 runs killed at the floor by 10:45)**: long runs, small jobs
   and builds start only when the free RAM also covers what those let in during the last 5 min (`GUARD_GROW_S`) said they need and do not
   use yet; "N of it for jobs that just started" in the log is that. A long run promises its `GUARD_NEED_MB` (4000): **say the real peak when
@@ -329,6 +346,12 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `GUARD_NEED_MB` (4000) free, the slot kept, and returns 75 unstarted if it never comes (runs waited 85 min for
   the slot, then died at startup on the RAM floor). `tools/test.sh` sets `GUARD_NEED_MB=0` (it admits by RAM
   itself). `tools/lib/guard_killtree_test.sh` (~50 s, a fake Godot, a private lock).
+- **A dip under the RAM floor stops nothing (#3458, Dec 29 2026)**: a run goes after 20 s under it (`GUARD_FLOOR_GRACE`; a game build 10), or at once 500 MB
+  under it (`GUARD_FLOOR_HARD`). One reading was enough before: 397 stops in 3 days, 75 % of them within 250 MB of the floor, while free RAM swings
+  by up to 2 GB in 5 s. "the run went on" in a run's log is a dip it got through.
+- **A slot's later launches check the RAM too (#3446, Dec 29 2026)**: with nothing else of the hold running, each waits for `GUARD_NEED_MB` and promises
+  it again, up to 5 min (`GUARD_LATER_WAIT`; 10 in all its hold, `GUARD_LATER_MAX`), then starts anyway. Only the first did, and the RAM one
+  launch gave back was gone before the next: 5 of 9 stops at the floor that afternoon. No loop on the free RAM in a script is needed for it.
 - Free RAM: `/proc/meminfo` (`MemAvailable` on Linux; in Git Bash `MemFree` is Windows' free
   physical memory, read in ~30 ms), PowerShell only as a fallback. A check never measured waits for
   `TEST_RAM_GB` (3) in the quick tier, `TEST_HEAVY_RAM_GB` (6) in tiers 2/3; a measured one for its last
