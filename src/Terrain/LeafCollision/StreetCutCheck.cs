@@ -109,6 +109,7 @@ public static class StreetCutCheck
                         int o = under[i - 1] ? i - 1 : under[i + 1] ? i + 1 : under[i - side] ? i - side : under[i + side] ? i + side : -1;
                         if (o < 0) continue;
                         float stepM = new Vector2(drawn[i * 3] - drawn[o * 3], drawn[i * 3 + 2] - drawn[o * 3 + 2]).Length();
+                        if (!float.IsFinite(stepM)) continue;   // beside a hole in the ground data
                         edge += stepM;
                         int step = i - o;
                         float roadY = drawn[o * 3 + 1], most = 0f;
