@@ -125,7 +125,8 @@ public sealed partial class MouthWorks
     }
 
     /// <summary>The runs of points to guard: short gaps closed, a point more at each end, none over a surface that carries on, short ones dropped.</summary>
-    internal static List<(int From, int To)> Runs(bool[] need, bool[] covered)
+    /// <param name="least">The fewest points a run keeps (the streets' runs are longer, #3527).</param>
+    internal static List<(int From, int To)> Runs(bool[] need, bool[] covered, int least = LeastPoints)
     {
         int n = need.Length;
         var on = (bool[])need.Clone();
@@ -146,7 +147,7 @@ public sealed partial class MouthWorks
             if (from > 0 && !covered[from - 1]) from--;
             if (to + 1 < n && !covered[to + 1]) to++;
             if (runs.Count > 0 && runs[^1].Item2 >= from) from = runs[^1].Item2;   // the point between two runs is both ends
-            if (to - from + 1 >= LeastPoints) runs.Add((from, to));
+            if (to - from + 1 >= least) runs.Add((from, to));
         }
         return runs;
     }
@@ -235,20 +236,29 @@ public sealed partial class MouthWorks
         return points;
     }
 
-    /// <summary>The walked surfaces near the mouths: the lines at grade and on bridges, the junction caps, the sidewalk patches; and their edges.</summary>
+    /// <summary>
+    /// The walked surfaces near the mouths (or, without portals, the whole tile's: the streets', #3527): the lines at grade and on
+    /// bridges, the junction caps, the sidewalk patches; and their edges.
+    /// </summary>
     private sealed class Surfaces
     {
         // what lies near the mouths only, each with its box: every edge point asks what is under it
         private readonly List<(RoadSegment S, int From, int To, Rect2 Box)> _lines = new();
         private readonly List<(Vector3[] T, Rect2 Box)> _patches = new();   // triangles
+        // the lines' pieces (line, first point) and the patches by the 16 m squares their boxes touch, so a whole tile's edges stay
+        // cheap to ask: a piece's box is grown by the line's edge offset, so every piece nearer than that is in the square's list
+        private const float BucketM = 16f;
+        private readonly Dictionary<(int, int), (List<(int Line, int Piece)> Lines, List<int> Patches)> _buckets = new();
 
         /// <summary>Every edge near a mouth, the trench on the left of its order.</summary>
         public readonly List<(List<Vector3> Line, RoadClass Class)> Edges = new();
 
-        public Surfaces(RoadTile tile, IReadOnlyList<RoadMeshBuilder.TunnelPortal> portals)
+        /// <param name="portals">The mouths whose surroundings count; null: the whole tile.</param>
+        public Surfaces(RoadTile tile, IReadOnlyList<RoadMeshBuilder.TunnelPortal>? portals)
         {
             bool Near(float[] p, int stride, float reach)
             {
+                if (portals == null) return true;
                 foreach (var m in portals)
                     for (int i = 0; i < p.Length; i += stride)
                     {
@@ -261,7 +271,7 @@ public sealed partial class MouthWorks
             {
                 if (s.Class > RoadClass.Square || s.PointCount < 2 || (s.Flags & RoadFlags.Tunnel) != 0 || !Near(s.Points, 3, Reach + s.Width + 5f)) continue;
                 Vector2 P(int i) => new(s.Points[i * 3], s.Points[i * 3 + 2]);
-                bool By(int i) => portals.Any(m => Nearest(Flat(m.Mouth), P(i), P(i + 1)).DistanceTo(Flat(m.Mouth)) < Reach + s.Width + 5f);
+                bool By(int i) => portals == null || portals.Any(m => Nearest(Flat(m.Mouth), P(i), P(i + 1)).DistanceTo(Flat(m.Mouth)) < Reach + s.Width + 5f);
                 int from = 0, to = s.PointCount - 1;
                 while (from < to - 1 && !By(from)) from++;
                 while (to > from + 1 && !By(to - 1)) to--;
@@ -276,6 +286,31 @@ public sealed partial class MouthWorks
                 if (j.Layer == 0 && Near(j.Vertices, 3, Reach + 25f)) Patch(j.Vertices, j.Indices, 0, j.Class);
             foreach (var a in tile.AreaProps)
                 if ((StreetAreas.Is(a.Type) || a.Type == AreaPropType.Pavement) && Near(a.Vertices, 3, Reach + 25f)) Patch(a.Vertices, a.Indices, a.Height, RoadClass.Lane);
+            for (int i = 0; i < _lines.Count; i++)
+            {
+                var (s, from, to, _) = _lines[i];
+                float grow = (float)Math.Max(RoadEmbankment.EdgeOffset(s, true), RoadEmbankment.EdgeOffset(s, false)) + 1f;
+                for (int k = from; k < to; k++)
+                {
+                    var box = new Rect2(new Vector2(s.Points[k * 3], s.Points[k * 3 + 2]), Vector2.Zero)
+                        .Expand(new Vector2(s.Points[k * 3 + 3], s.Points[k * 3 + 5])).Grow(grow);
+                    foreach (var b in Cells(box)) Bucket(b).Lines.Add((i, k));
+                }
+            }
+            for (int i = 0; i < _patches.Count; i++) foreach (var b in Cells(_patches[i].Box)) Bucket(b).Patches.Add(i);
+        }
+
+        private (List<(int Line, int Piece)> Lines, List<int> Patches) Bucket((int, int) b)
+        {
+            if (!_buckets.TryGetValue(b, out var l)) _buckets[b] = l = (new List<(int, int)>(), new List<int>());
+            return l;
+        }
+
+        private static IEnumerable<(int, int)> Cells(Rect2 box)
+        {
+            int x0 = (int)MathF.Floor(box.Position.X / BucketM), x1 = (int)MathF.Floor(box.End.X / BucketM);
+            int z0 = (int)MathF.Floor(box.Position.Y / BucketM), z1 = (int)MathF.Floor(box.End.Y / BucketM);
+            for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) yield return (x, z);
         }
 
         private static List<Vector3> Side(RoadSegment s, bool right, int from, int to)
@@ -345,13 +380,19 @@ public sealed partial class MouthWorks
 
         private IEnumerable<float> Heights(Vector2 at)
         {
-            foreach (var (s, from, to, box) in _lines)
+            if (!_buckets.TryGetValue(((int)MathF.Floor(at.X / BucketM), (int)MathF.Floor(at.Y / BucketM)), out var here)) yield break;
+            // a line's pieces lie together in the list, in order: the nearest of each line's here
+            var pieces = here.Lines;
+            for (int e = 0; e < pieces.Count;)
             {
-                if (!box.HasPoint(at)) continue;
+                int li = pieces[e].Line;
+                var (s, _, _, box) = _lines[li];
                 float best = float.MaxValue, y = 0;
                 bool right = false;
-                for (int i = from; i < to; i++)
+                for (; e < pieces.Count && pieces[e].Line == li; e++)
                 {
+                    if (!box.HasPoint(at)) continue;
+                    int i = pieces[e].Piece;
                     Vector2 a = new(s.Points[i * 3], s.Points[i * 3 + 2]), b = new(s.Points[i * 3 + 3], s.Points[i * 3 + 5]), ab = b - a;
                     float l2 = ab.LengthSquared(), t = l2 < 1e-8f ? 0 : Math.Clamp((at - a).Dot(ab) / l2, 0, 1), d = (a + ab * t).DistanceTo(at);
                     if (d >= best) continue;
@@ -361,8 +402,9 @@ public sealed partial class MouthWorks
                 }
                 if (best < (float)RoadEmbankment.EdgeOffset(s, right) - 0.01f) yield return y;
             }
-            foreach (var (t, box) in _patches)
+            foreach (int pi in here.Patches)
             {
+                var (t, box) = _patches[pi];
                 if (!box.HasPoint(at)) continue;
                 Vector2 a = Flat(t[0]), b = Flat(t[1]), c = Flat(t[2]);
                 float area = (b - a).Cross(c - a), u = (at - a).Cross(c - a) / area, w = (b - a).Cross(at - a) / area;
