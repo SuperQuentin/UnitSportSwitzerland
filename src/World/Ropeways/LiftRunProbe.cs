@@ -188,6 +188,7 @@ public partial class LiftRunProbe : Core.ChatProbe
             await Look("queue_50m", middle, queue.Back(queue.Length / 2 + 40, 30), 2.2f, 0.9f);
             GD.Print($"{Log} from 50 m: people {people?.People}, with bones {people?.Skinned}");
             if (LiftBoarding.Loads(_line!)) await Riders(people);
+            if (people != null) await Cost(people, queue);
         }
         {
             var by = plan.Booth.Door;
@@ -204,6 +205,44 @@ public partial class LiftRunProbe : Core.ChatProbe
         await Seconds(2);
         await Save("panel_closing");
         panel.Close();
+
+        // what the people cost where most of them are seen: their node's step, and the drawing with and without them by turns
+        async Task Cost(LiftPeople people, LiftQueue queue)
+        {
+            var stand = queue.Back(queue.RowGap);
+            float floor = plan.Height(walks, stand, ground);
+            var by = queue.Back(-3, 4);
+            camera.GlobalPosition = frame * (by with { Y = Math.Max(floor, plan.Height(walks, by, ground)) + 2.2f }).Local();
+            camera.LookAt(frame * (queue.Back(queue.Length / 2) with { Y = floor + 0.9f }).Local(), Vector3.Up);
+            camera.MakeCurrent();
+            await Seconds(6);
+            var view = GetViewport().GetViewportRid();
+            RenderingServer.ViewportSetMeasureRenderTime(view, true);
+            var own = new List<double>();
+            var wall = new List<double>();
+            var sum = new double[2, 3];
+            for (int turn = 0; turn < 8; turn++)
+            {
+                int without = turn % 2;
+                people.Visible = without == 0;
+                people.ProcessMode = without == 0 ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+                await Seconds(1);
+                for (int f = 0; f < 200; f++)
+                {
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    sum[without, 0] += RenderingServer.ViewportGetMeasuredRenderTimeCpu(view);
+                    sum[without, 1] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view);
+                    sum[without, 2]++;
+                    if (without == 0) { own.Add(people.OwnMs); wall.Add(people.StepMs); }
+                }
+            }
+            people.Visible = true;
+            people.ProcessMode = ProcessModeEnum.Inherit;
+            own.Sort();
+            wall.Sort();
+            double Drawn(int k) => sum[0, k] / sum[0, 2] - sum[1, k] / sum[1, 2];
+            GD.Print(string.Create(CultureInfo.InvariantCulture, $"{Log} cost of {people.People} people, {people.Skinned} with bones: own {own.Average():F2} ms a frame, 95 % {own[own.Count * 95 / 100]:F2}, worst {own[^1]:F2} (wall {wall.Average():F2}, {wall[wall.Count * 95 / 100]:F2}, {wall[^1]:F2}); drawing them +{Drawn(0):F2} ms of the CPU, +{Drawn(1):F2} ms of the GPU"));
+        }
 
         // the crowd at the gates and the loading line, on the way, and off at the top
         async Task Riders(LiftPeople? people)

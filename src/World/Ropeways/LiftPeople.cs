@@ -108,6 +108,8 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     public int People { get; private set; }
     public int Skinned => _figures;
     public double StepMs { get; private set; }
+    /// <summary>The same in the thread's own time, without what it waited for a core.</summary>
+    public double OwnMs { get; private set; }
 
     /// <summary>For the pictures: how far behind the front of a queue its last person waits, m; 0 for an empty one.</summary>
     public float LastIn(LiftStationPlan plan)
@@ -141,6 +143,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     {
         if (_ground.Origin is not { } origin || GetViewport()?.GetCamera3D() is not { } camera) return;
         long from = System.Diagnostics.Stopwatch.GetTimestamp();
+        long own = CpuClock.Now();
         if (LiftPeopleLooks.Restyled()) Forget();
         Position = Vector3.Zero;   // everybody is placed in world space
         var eye = camera.GlobalPosition;
@@ -154,6 +157,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
         Place(origin, camera, eye, (float)delta);
         Draw();
         StepMs = System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+        OwnMs = CpuClock.Us(CpuClock.Now() - own) / 1000;
     }
 
     /// <summary>Marks the carriers on which somebody of the crowd is drawn: their bars come down.</summary>
