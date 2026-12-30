@@ -104,6 +104,19 @@ public partial class Traffic
 
     private bool _dumped;
     private readonly List<Vehicle> _standing = new();
+
+    /// <summary>(#3411) How far from the view the long stands are watched (m), and how long a stand with no red ahead is too long (s).</summary>
+    private const float StandReach = 300f, LongStand = 60f;
+    private int _longStands, _looks;
+
+    /// <summary>(#3411) A car standing <see cref="LongStand"/> s with no red ahead: where, and what holds it.</summary>
+    private void LongStood(Vehicle v, Vector3 focus)
+    {
+        _longStands++;
+        var (e, n) = _origin.ToLv95(v.Head);
+        string ahead = v.LimitOther is { } o ? System.FormattableString.Invariant($", the car it follows {MathX.Flat(o.Head - v.Head).Length():F1} m ahead (red {o.AtRed}, room {o.RoomHeld}, gap {o.GapWaiting}/{o.GapHeld}, stands {o.StandNoRed:F0} s)") : "";
+        GD.Print(System.FormattableString.Invariant($"[traffic] standing {LongStand:F0} s with no red ahead at {e:F0},{n:F0}, {MathX.Flat(v.Head - focus).Length():F0} m from the view: limited by {v.LimitBy}, room {v.RoomHeld}, gap {v.GapWaiting}/{v.GapHeld}, queued {v.Queued}, narrow {v.NarrowHeld}, yield {v.Yield}, to its line {(v.ToLine < float.MaxValue ? v.ToLine : -999):F1} m, on a {(v.Route.Edge.Path is not null ? "path" : v.Route.Edge.Transition is not null ? "transition" : "road")}, turn {v.Turn}{ahead}"));
+    }
     private readonly HashSet<Vehicle> _atRed = new();
     private int _noReasonMax;
 
@@ -147,9 +160,10 @@ public partial class Traffic
             if (n >= 0) _onStreet[_onStreetN++ % _onStreet.Length] = n;
             // standing within 150 m, and of them the ones with no red light ahead (#2717: a queue at a red is right in a town;
             // one for a gap, room or stuck is not): at a red, or queued within 15 m (head to head) behind one that is, back along the queue
+            // (#3411: out to StandReach, for the long stands at a green; the looks below count those within 150 m)
             _standing.Clear(); _atRed.Clear();
             foreach (var v in _cars)
-                if (v.Speed < 0.5f && MathX.Flat(v.Head - focus).Length() <= 150f)
+                if (v.Speed < 0.5f && MathX.Flat(v.Head - focus).Length() <= StandReach)
                 {
                     _standing.Add(v);
                     if (v.AtRed || v.TurningOnRed) _atRed.Add(v);
@@ -168,7 +182,19 @@ public partial class Traffic
                     }
                 }
             }
-            int standing = _standing.Count, noReason = standing - _atRed.Count;
+            int standing = 0, noReason = 0;
+            _looks++;
+            foreach (var v in _standing)
+            {
+                bool noRed = !_atRed.Contains(v);
+                if (MathX.Flat(v.Head - focus).Length() <= 150f) { standing++; if (noRed) noReason++; }
+                // (#3411) a car standing with no red ahead, 2 s a look: past LongStand once, what holds it
+                float was = v.StandNoRed;
+                v.StandNoRed = noRed ? was + 2f : 0f;
+                v.StandSeen = _looks;
+                if (v.StandNoRed > LongStand && was <= LongStand) LongStood(v, focus);
+            }
+            foreach (var v in _cars) if (v.StandSeen != _looks) v.StandNoRed = 0f;
             _samples++;
             if (noReason > QueueCount) _queueSamples++;
             _standingMax = Math.Max(_standingMax, standing);
@@ -177,8 +203,8 @@ public partial class Traffic
         if (GameClock.Now >= _minuteAt)
         {
             if (_minuteAt > 0)
-                GD.Print($"[traffic] in the last minute: {CountMinute()}, {_queueSamples} of {_samples} looks with more than {QueueCount} cars standing within 150 m with no red ahead (at most {_noReasonMax}; standing at all at most {_standingMax}), {_circling} cars past a third time within {CircleWindow:F0} s; {OverlapSummary()}");
-            _queueSamples = _samples = _standingMax = _noReasonMax = _circling = 0;
+                GD.Print($"[traffic] in the last minute: {CountMinute()}, {_queueSamples} of {_samples} looks with more than {QueueCount} cars standing within 150 m with no red ahead (at most {_noReasonMax}; standing at all at most {_standingMax}), {_circling} cars past a third time within {CircleWindow:F0} s, {_longStands} cars standing over {LongStand:F0} s with no red ahead within {StandReach:F0} m; {OverlapSummary()}");
+            _queueSamples = _samples = _standingMax = _noReasonMax = _circling = _longStands = 0;
             _minuteAt = GameClock.Now + 60.0;
         }
         if (GameClock.Now < _carCountAt) return;

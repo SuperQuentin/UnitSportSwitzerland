@@ -130,6 +130,28 @@ public partial class Traffic
     /// How much more often a town car takes the way leading from <paramref name="at"/> to <paramref name="far"/> (#2717):
     /// 1 within <see cref="TownNear"/> of a focus or outside a town, up to 1 + <see cref="HomingPull"/> straight at the nearest.
     /// </summary>
+    /// <summary>The roads a car remembers for <see cref="NotePass"/> (#3411): a block's loop is 4-8 roads.</summary>
+    private const int PassedRoads = 16;
+
+    /// <summary>A road got on again sooner than this (s) is the same pass, its route planned again, not a second one.</summary>
+    private const double PassAgainAfter = 10.0;
+
+    /// <summary>
+    /// (#3411) A car got on <paramref name="edge"/>: in a town, a road (not a junction's path) it got on within
+    /// <see cref="CircleWindow"/> s before is a second pass, and homing lets it go for good. Homing and the street pull kept two
+    /// cars each on a block's loop near the view, past it every 24-29 s at Servette.
+    /// </summary>
+    private void NotePass(Vehicle car, LaneEdge edge)
+    {
+        car.PassedEdge = edge;
+        if (car.NoHoming || !InTown || edge.Path is not null || edge.Connector) return;
+        car.Passed ??= new (LaneEdge, double)[PassedRoads];
+        foreach (var (e, at) in car.Passed)
+            if (e == edge && _now - at <= CircleWindow && _now - at >= PassAgainAfter) { car.NoHoming = true; return; }
+        car.Passed[car.PassedNext] = (edge, _now);
+        car.PassedNext = (car.PassedNext + 1) % PassedRoads;
+    }
+
     private float Homing(Vector3 at, Vector3 far)
     {
         if (!InTown || _foci.Count == 0) return 1f;

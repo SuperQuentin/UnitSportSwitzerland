@@ -49,4 +49,37 @@ public class StreetSightTests
         Assert.False(s.Any);
         Assert.True(s.Blocked(Vector3.Zero, new Vector3(100, 0, 0)));   // the caller asks Any first (Traffic.Hidden)
     }
+
+    // (#3411, item 7) a big square, 150 m a side, framed by one two-way road, with nothing else round it
+    private static readonly Vector3[] SquareRing =
+    [
+        new(-75, 0, -75), new(75, 0, -75), new(75, 0, 75), new(-75, 0, 75), new(-75, 0, -75),
+    ];
+
+    [Fact]
+    public void A_big_square_with_few_roads_is_no_town()
+    {
+        // the place factor counts weighted road only: the square itself adds nothing, as open ground or as "houses". Its ring,
+        // 600 m of a two-lane road (Traffic.CarWeight: 0.7 a lane m), is 0.84 km against the town's 4 x PlaceRefKm
+        float ringKm = 0f;
+        for (int i = 0; i + 1 < SquareRing.Length; i++) ringKm += SquareRing[i].DistanceTo(SquareRing[i + 1]) / 1000f;
+        float weighted = ringKm * 2 * 0.7f;
+        Assert.True(TrafficRings.PlaceShare(weighted, 1f) < 2f);   // Traffic.TownFactor: under it, no sight hiding at all
+        // a town takes four times the reference disc's road; the ring is about a sixth of that
+        Assert.True(weighted < 4f * TrafficRings.PlaceRefKm / 5f);   // under a fifth
+    }
+
+    [Fact]
+    public void Across_a_square_with_no_path_is_hidden_and_with_one_in_sight()
+    {
+        // in a town, a square with no path across counts as houses: a car on its far side is out of sight (the known cost: it may
+        // show up across one); a walkway across opens it
+        var s = new StreetSight();
+        s.Mark(SquareRing);
+        var near = new Vector3(0, 0, -75);
+        var far = new Vector3(0, 0, 75);
+        Assert.True(s.Blocked(near, far));
+        s.Mark([near, far]);
+        Assert.False(s.Blocked(near, far));
+    }
 }

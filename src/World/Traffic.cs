@@ -345,10 +345,17 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _rng = Core.RunSeeds.Rng("traffic");
         _spawnTimer = 0;
         _refill = true;
+        _townFilled = false;
     }
 
     /// <summary>After a reseed: the next tick fills the roads at once, as a shot starts (not four cars a second).</summary>
     private bool _refill;
+
+    /// <summary>(#3411) Whether this graph's town had its fill at load; a new graph (a long move, a reseed) fills again.</summary>
+    private bool _townFilled;
+
+    /// <summary>(#3411) Spots tried a car in a town's fill at load: a spot in view or next to another car is drawn again.</summary>
+    private const int TownFillTries = 3;
 
     private void RebuildIfMoved(Vector3 focus)
     {
@@ -642,9 +649,16 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         int wantCars = RulesOnly ? 0 : CarBudget?.Invoke() ?? Mathf.RoundToInt(s.TrafficCars * Mathf.Lerp(1f, 0.45f, night) * PlaceFactor);
         int wantTrains = RulesOnly ? 0 : TrainTarget ?? (s.Trains ? 3 : 0);
 
-        if (_refill)
+        // (#3411) a town fills at once when it is first known, as it loads, not a few cars a second: the player's street had its
+        // cars only after two minutes (Lausanne's median 1-5). Each car on a hidden spot, the nearer the likelier (TownWeight), a few
+        // tries a car, as spots near other cars are refused
+        bool townFill = !_townFilled && InTown && _sight.Any && !GeneratorsOnly;
+        if (_refill || townFill)
         {
-            for (int i = 0; i < wantCars && _cars.Count < wantCars; i++) SpawnCarOnPiece(focus, true, Obstacles?.Invoke());
+            if (townFill) _townFilled = true;
+            bool hidden = InTown && _sight.Any;
+            int tries = hidden ? wantCars * TownFillTries : wantCars;
+            for (int i = 0; i < tries && _cars.Count < wantCars; i++) SpawnCarOnPiece(focus, !hidden, Obstacles?.Invoke());
             _refill = false;   // after: a refill's cars are not counted as appearing in view (#2717)
         }
         _spawnTimer -= dt;
@@ -1066,6 +1080,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         car.Route.Plan(ApproachLookAhead + 20f, leg => NextRoad(leg, car));
         var (pos, dir) = car.Route.At(0);
         var edge = car.Route.Edge;
+        if (edge != car.PassedEdge) NotePass(car, edge);   // #3411: a car circling a block is let go by homing
         float cruise = CruiseSpeed(edge.Class);
         float target = cruise;
         // (#2381) which rule set the target last, for the stall log (TRAFFICWHY=E,N): constant strings, no allocation
@@ -3151,7 +3166,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 options = wanted;
             var exits = options.GroupBy(o => o.Edge.KeyEnd).Select(g => g.ToList()).ToList();
             var junction = leg.Forward ? leg.Edge.Points[^1] : leg.Edge.Points[0];
-            bool home = car is not null && InTown;   // #2717: a town's cars lean to the players
+            bool home = car is not null && InTown && !car.NoHoming;   // #2717: a town's cars lean to the players (#3411: but one circling)
             float ExitWeight(List<(LaneEdge Edge, bool)> g) => (Mathf.Abs((int)ExitClass(g[0].Edge) - (int)leg.Edge.Class) <= 1 ? 4f : 1f)
                 * (home ? Homing(junction, FarEnd(g[0])) : 1f);
             float sum = exits.Sum(ExitWeight), at = (float)_rng.NextDouble() * sum;
@@ -3160,7 +3175,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             return PickLane(exit, car, leg);
         }
         var turnAt = leg.Forward ? leg.Edge.Points[^1] : leg.Edge.Points[0];
-        bool homing = car is not null && InTown;   // #2717
+        bool homing = car is not null && InTown && !car.NoHoming;   // #2717, #3411
         float Weight((LaneEdge Edge, bool) o) =>
             (Mathf.Abs((int)o.Edge.Class - (int)leg.Edge.Class) <= 1 ? 4f : 1f) * (homing ? Homing(turnAt, FarEnd(o)) : 1f);
         float total = options.Sum(Weight), pick = (float)_rng.NextDouble() * total;
@@ -3582,6 +3597,17 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         /// <summary>The rule and the car that set its target the tick before (#2717, the overlap probe).</summary>
         public string LimitPrev = "";
         public Vehicle? LimitOtherPrev;
+        /// <summary>
+        /// (#3411) The roads it drove on lately and when it got on each (a ring, made on its first road in a town), the one it is on,
+        /// and whether homing lets it go: a second pass over one road within <see cref="CircleWindow"/> s is a car circling a block.
+        /// </summary>
+        public (LaneEdge Edge, double At)[]? Passed;
+        public int PassedNext;
+        public LaneEdge? PassedEdge;
+        public bool NoHoming;
+        /// <summary>(#3411, --carcount) How long it has stood with no red ahead (s), and the look that saw it last.</summary>
+        public float StandNoRed;
+        public int StandSeen = -1;
         public float StandFor;
         public bool WhyLogged;
         public Route Route;
