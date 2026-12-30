@@ -307,14 +307,16 @@ public sealed class RoofCover
     private readonly List<(Vector3 A, Vector3 B, Vector3 C, int Building, (int, int, int, int) Plane)> _tris = new();
     private readonly Dictionary<(int, int), List<int>> _cells = new();
 
-    public RoofCover(BuildingTile tile, Func<int, bool> drawn)
+    /// <param name="planes">Each solid's roof faces where the caller has them; read here otherwise.</param>
+    public RoofCover(BuildingTile tile, Func<int, bool> drawn, Func<int, RoofPlanes>? planes = null)
     {
-        var faces = new RoofPlanes();
+        var own = planes == null ? new RoofPlanes() : null;
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             if (!drawn(bi)) continue;
             var b = tile.Buildings[bi];
-            faces.Read(b);
+            var faces = planes?.Invoke(bi) ?? own!;
+            own?.Read(b);
             for (int t = 0; t < b.ShellCount; t++)
             {
                 var (a, c, d) = b.Tri(t);

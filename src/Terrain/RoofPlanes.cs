@@ -10,7 +10,8 @@ namespace UnitSport.Terrain;
 /// A solid's pitched roof triangles by the face they lie in (#3484). Triangles of one flat face count as one whatever the
 /// rounding: <see cref="RoofOverhangs.PitchedRoof"/>'s key alone split a face in two wherever a value lay beside a rounding
 /// step (three faces out of four on a village's leaf), and an eave next to the split ran out past its corner. The biggest
-/// triangle of a face stands for it: its key, its normal and its up-slope are the face's. One reader is one thread's scratch.
+/// triangle of a face stands for it: its key, its normal and its up-slope are the face's. A mesh build keeps one per solid, so its tiles, its
+/// overhangs and its neighbours' share one reading.
 /// </summary>
 public sealed class RoofPlanes
 {
@@ -31,27 +32,31 @@ public sealed class RoofPlanes
     private readonly List<Face> _faces = new();
     private int[] _of = [];
     // the pitched triangles, biggest first: minus the area as the sort's key, and each one's own plane
-    private float[] _area = [];
-    private int[] _tri = [];
-    private Face[] _own = [];
+    [ThreadStatic] private static float[]? _area;
+    [ThreadStatic] private static int[]? _tri;
+    [ThreadStatic] private static Face[]? _own;
     // the faces by which way they point: cells of the normal's x and z, a little wider than SameWay's chord (0.052), so a
     // triangle's face is in its own cell or one beside it; the first face of each, and each face's next in its cell
     private const float WayCell = 0.06f;
     private const int Ways = 37;
-    private readonly int[] _first = new int[Ways * Ways];
-    private readonly List<int> _next = new();
+    [ThreadStatic] private static int[]? _first;
+    [ThreadStatic] private static List<int>? _next;
 
     /// <summary>Reads the solid's shell: triangles of roof slope, and those above <paramref name="spireFrom"/> however steep.</summary>
     public void Read(Building b, float spireFrom = float.MaxValue)
     {
         _faces.Clear();
-        _next.Clear();
-        Array.Fill(_first, -1);
-        if (_of.Length < b.ShellCount)
+        if (_of.Length < b.ShellCount) _of = new int[b.ShellCount];
+        if (_area == null || _area.Length < b.ShellCount)
         {
-            int room = Math.Max(b.ShellCount, 2 * _of.Length);
-            (_of, _area, _tri, _own) = (new int[room], new float[room], new int[room], new Face[room]);
+            int room = Math.Max(b.ShellCount, 2 * (_area?.Length ?? 128));
+            (_area, _tri, _own) = (new float[room], new int[room], new Face[room]);
         }
+        var (area, tri, planes) = (_area, _tri!, _own!);
+        var first = _first ??= new int[Ways * Ways];
+        var next = _next ??= new List<int>();
+        next.Clear();
+        Array.Fill(first, -1);
         int count = 0;
         Array.Fill(_of, -1, 0, b.ShellCount);
         for (int t = 0; t < b.ShellCount; t++)
@@ -61,15 +66,15 @@ public sealed class RoofPlanes
             float len = n.Length();
             if (!(len > 1e-6f && Mathf.Abs(n.Y / len) >= BuildingTriangles.RoofNormalY) && (a.Y + c.Y + d.Y) / 3f <= spireFrom) continue;
             if (!RoofOverhangs.PitchedRoof(a, c, d, out var normal, out var up, out var key)) continue;
-            _own[t] = new Face(normal, up, key, a);
-            _area[count] = -len;
-            _tri[count++] = t;
+            planes[t] = new Face(normal, up, key, a);
+            area[count] = -len;
+            tri[count++] = t;
         }
-        if (!Off) Array.Sort(_area, _tri, 0, count);
+        if (!Off) Array.Sort(area, tri, 0, count);
         for (int k = 0; k < count; k++)
         {
-            int t = _tri[k], f = -1;
-            ref readonly var own = ref _own[t];
+            int t = tri[k], f = -1;
+            ref readonly var own = ref planes[t];
             int wx = 1 + (int)((own.Normal.X + 1f) / WayCell), wz = 1 + (int)((own.Normal.Z + 1f) / WayCell);
             if (!Off)
             {
@@ -78,7 +83,7 @@ public sealed class RoofPlanes
                 // the biggest face of those it lies in: the lowest index
                 for (int x = wx - 1; x <= wx + 1; x++)
                 for (int z = wz - 1; z <= wz + 1; z++)
-                    for (int i = _first[x * Ways + z]; i >= 0; i = _next[i])
+                    for (int i = first[x * Ways + z]; i >= 0; i = next[i])
                     {
                         if (f >= 0 && i > f) continue;
                         ref readonly var face = ref faces[i];
@@ -89,8 +94,8 @@ public sealed class RoofPlanes
             {
                 f = _faces.Count;
                 _faces.Add(own);
-                _next.Add(_first[wx * Ways + wz]);
-                _first[wx * Ways + wz] = f;
+                next.Add(first[wx * Ways + wz]);
+                first[wx * Ways + wz] = f;
             }
             _of[t] = f;
         }
