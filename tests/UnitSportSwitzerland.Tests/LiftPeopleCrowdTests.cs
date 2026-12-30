@@ -333,7 +333,7 @@ public class LiftPeopleCrowdTests
         int moves = 0;
         for (double t = 9000; t < 9400; t += 0.25)
         {
-            crowd.Queue(Noon(t), people);
+            crowd.Queue(Still(t), people);
             foreach (var p in people)
             {
                 if (p.Act == LiftAct.Load) { waited.Remove(p.Id); continue; }
@@ -355,7 +355,7 @@ public class LiftPeopleCrowdTests
                 for (int k = 0; k < i; k++) Assert.True(Apart(standing[i].Spot, standing[k].Spot) > 0.4f, $"{t}: two in one place");
         }
         Assert.True(moves > 50, $"{moves}");
-        Assert.True(lanes.Count > 1, "all in one lane");
+        Assert.Equal(LiftStationPlan.Of(line, false).Queue!.Abreast, lanes.Count);
     }
 
     [Fact]
