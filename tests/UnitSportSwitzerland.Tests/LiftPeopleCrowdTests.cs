@@ -151,6 +151,25 @@ public class LiftPeopleCrowdTests
     }
 
     [Fact]
+    public void A_course_keeps_when_nobody_boarded()
+    {
+        var run = new LiftRun(99, 99, 1, 1, false);
+        var closed = LiftCourse.After(null, run, LiftWhy.Hand, 98);
+        Assert.Equal(new LiftGap(99, double.PositiveInfinity), closed.Gap);
+        // it empties and stands, still the same gap; then it opens
+        var stands = LiftCourse.After(closed, run.Then(400, 0, false), LiftWhy.Hand, 399);
+        Assert.Equal(closed.Gap, stands.Gap);
+        var open = LiftCourse.After(stands, stands.Run.Then(900, 1, true), LiftWhy.None, 899);
+        Assert.Equal(99, open.Gap.Shut);
+        Assert.Equal(open.Run.Lift, open.Gap.Opened);
+        // a stop with people aboard is none
+        Assert.Equal(LiftGap.None, LiftCourse.After(null, LiftRun.Normal.Then(50, 0, true), LiftWhy.None, 49).Gap);
+        // found closed as somebody first came near: its chairs were always empty
+        var found = LiftCourse.After(null, new LiftRun(10, 10, 0, 0, false), LiftWhy.Hours, 10).Gap;
+        Assert.False(found.Boards(-5000));
+    }
+
+    [Fact]
     public void A_stop_changes_nobody()
     {
         var crowd = new LiftPeopleCrowd(Line());

@@ -15,7 +15,7 @@ namespace UnitSport.World.Ropeways;
 /// </summary>
 public partial class RopewayService
 {
-    private const int RunBytes = 4 + 8 + 8 + 4 + 4 + 1;
+    private const int RunBytes = 4 + 8 + 8 + 4 + 4 + 1 + 8 + 8;
     private const double JudgeSeconds = 2;
     /// <summary>For so long after the rules changed, a lift they close may have somebody aboard: it empties first, s.</summary>
     private const double Settling = 20;
@@ -50,6 +50,9 @@ public partial class RopewayService
 
     /// <summary>Its rate now, 1 at normal speed, 0 stopped.</summary>
     public static float RateOf(RopewayLine line) => Instance is { } s ? s._runs.TryGetValue(line.Id, out var known) ? known.RateAt(Sim) : 1 : 1;
+
+    /// <summary>When nobody boarded it last, in its own time.</summary>
+    public static LiftGap GapOf(RopewayLine line) => Instance is { } s && s._runs.TryGetValue(line.Id, out var known) ? known.Gap : LiftGap.None;
 
     /// <summary>Whether anybody may board it.</summary>
     public static bool IsOpen(RopewayLine line) => Instance?.RunOf(line).Open ?? true;
@@ -175,7 +178,7 @@ public partial class RopewayService
         int o = 0;
         foreach (int id in ids)
         {
-            Write(bytes.AsSpan(o, RunBytes), id, _runs[id].Run, _runs[id].Why);
+            Write(bytes.AsSpan(o, RunBytes), id, _runs[id]);
             o += RunBytes;
         }
         return bytes;
@@ -200,14 +203,17 @@ public partial class RopewayService
         if (_runs.Count > 0) RpcId(peerId, MethodName.Runs, Pack(_runs.Keys, _runs.Count));
     }
 
-    private static void Write(Span<byte> to, int id, in LiftRun run, LiftWhy why)
+    private static void Write(Span<byte> to, int id, LiftCourse course)
     {
+        var (run, why, gap) = (course.Run, course.Why, course.Gap);
         BinaryPrimitives.WriteInt32LittleEndian(to, id);
         BinaryPrimitives.WriteDoubleLittleEndian(to[4..], run.At);
         BinaryPrimitives.WriteDoubleLittleEndian(to[12..], run.Lift);
         BinaryPrimitives.WriteSingleLittleEndian(to[20..], run.From);
         BinaryPrimitives.WriteSingleLittleEndian(to[24..], run.To);
         to[28] = (byte)((run.Open ? 1 : 0) | (int)why << 1);
+        BinaryPrimitives.WriteDoubleLittleEndian(to[29..], gap.Shut);
+        BinaryPrimitives.WriteDoubleLittleEndian(to[37..], gap.Opened);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -216,9 +222,11 @@ public partial class RopewayService
         for (int o = 0; o + RunBytes <= bytes.Length; o += RunBytes)
         {
             var b = bytes.AsSpan(o, RunBytes);
-            Take(BinaryPrimitives.ReadInt32LittleEndian(b), new LiftRun(BinaryPrimitives.ReadDoubleLittleEndian(b[4..]),
+            int id = BinaryPrimitives.ReadInt32LittleEndian(b);
+            Take(id, new LiftRun(BinaryPrimitives.ReadDoubleLittleEndian(b[4..]),
                 BinaryPrimitives.ReadDoubleLittleEndian(b[12..]), BinaryPrimitives.ReadSingleLittleEndian(b[20..]),
                 BinaryPrimitives.ReadSingleLittleEndian(b[24..]), (b[28] & 1) != 0), (LiftWhy)(b[28] >> 1 & 3));
+            _runs[id] = _runs[id] with { Gap = new LiftGap(BinaryPrimitives.ReadDoubleLittleEndian(b[29..]), BinaryPrimitives.ReadDoubleLittleEndian(b[37..])) };
         }
     }
 

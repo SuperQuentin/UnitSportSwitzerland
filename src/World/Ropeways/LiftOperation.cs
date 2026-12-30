@@ -60,9 +60,17 @@ public static class LiftTimes
 /// </summary>
 public sealed record LiftCourse(LiftRun Run, LiftWhy Why, LiftCourse? Before = null)
 {
+    /// <summary>When nobody boarded it last: whether the chairs on the line are empty. Sent with the run, for who joins later.</summary>
+    public LiftGap Gap { get; init; } = LiftGap.None;
+
     /// <summary><paramref name="run"/> taking over from <paramref name="now"/> (null: a lift nobody touched), heard of at <paramref name="sim"/>.</summary>
     public static LiftCourse After(LiftCourse? now, in LiftRun run, LiftWhy why, double sim) =>
-        new(run, why, sim >= run.At ? null : now == null ? new LiftCourse(LiftRun.Normal, LiftWhy.None) : sim >= now.Run.At ? now with { Before = null } : now);
+        new(run, why, sim >= run.At ? null : now == null ? new LiftCourse(LiftRun.Normal, LiftWhy.None) : sim >= now.Run.At ? now with { Before = null } : now)
+        {
+            // one found closed as somebody first came near stands still: nobody was ever on it
+            Gap = now == null && !run.Open && run.From <= 0 ? new LiftGap(double.NegativeInfinity, double.PositiveInfinity)
+                : (now?.Gap ?? LiftGap.None).Then(now?.Run.Open ?? true, run.Open, run.Lift),
+        };
 
     /// <summary>The lift's own time at a simulation time.</summary>
     public double TimeAt(double sim) => At(sim).TimeAt(sim);
