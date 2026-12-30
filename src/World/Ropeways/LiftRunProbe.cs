@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using UnitSport.Core;
 using UnitSport.Items;
 using UnitSport.Player;
 using UnitSport.Terrain.Fixture;
@@ -172,6 +173,31 @@ public partial class LiftRunProbe : Core.ChatProbe
             var board = plan.Boards[i];
             await Look($"board{i}", board, board.Moved(board.FaceRight * 6 + board.FaceUp * 2, board.FaceUp * 6 - board.FaceRight * 2), 1.7f, 2.2f);
         }
+        if (plan.Queue is { } queue)
+        {
+            var middle = queue.Back(queue.Length / 2);
+            // (their skins are built on a worker, their still poses one a frame)
+            await Seconds(3);
+            await Look("queue", middle, queue.Back(queue.Length / 2 + 2, queue.Width / 2 + 7), 2.4f, 0.9f);
+            await Look("queue_close", queue.Back(queue.RowGap), queue.Back(-3, 1.2f), 1.7f, 1.0f);
+            // a player's eye 3 m behind the last one, and from where all are still figures
+            var people = GetTree().Root.FindChildren(nameof(LiftPeople), "", true, false).OfType<LiftPeople>().FirstOrDefault();
+            GD.Print($"{Log} people {people?.People}, with bones {people?.Skinned}, step {people?.StepMs:F2} ms");
+            GD.Print($"{Log} {people?.Status()}");
+            Expect(_line!.Cabin || RopewayService.CrowdOf(_line).Riders == 0 || people?.People > 0, "people are drawn at the station");
+            float last = people?.LastIn(plan) ?? 0;
+            GD.Print($"{Log} the last waits {last:F1} m behind the front of {queue.Length:F1}");
+            await Look("queue_eye", queue.Back(Math.Max(last - 3, 0)), queue.Back(last + 3, 0.4f), 1.65f, 1.4f);
+            await Look("queue_50m", middle, queue.Back(queue.Length / 2 + 40, 30), 2.2f, 0.9f);
+            GD.Print($"{Log} from 50 m: people {people?.People}, with bones {people?.Skinned}");
+            if (LiftBoarding.Loads(_line!)) await Riders(people);
+            if (people != null) await Cost(people, queue);
+            if (CmdArgs.Has("--liftfilm")) await Film(queue);
+        }
+        {
+            var by = plan.Booth.Door;
+            await Look("attendant", by, by.Moved(-by.FaceRight * 4 + by.FaceUp * 3, -by.FaceUp * 4 - by.FaceRight * 3), 1.7f, 1.0f);
+        }
         own?.MakeCurrent();
         camera.QueueFree();
         Expect(me.TryInteract(), "E in the control cabin is the cabin's");
@@ -184,6 +210,91 @@ public partial class LiftRunProbe : Core.ChatProbe
         await Save("panel_closing");
         panel.Close();
 
+        // what the people cost where most of them are seen: their node's step, and the drawing with and without them by turns
+        async Task Cost(LiftPeople people, LiftQueue queue)
+        {
+            var stand = queue.Back(queue.RowGap);
+            float floor = plan.Height(walks, stand, ground);
+            var by = queue.Back(-3, 4);
+            camera.GlobalPosition = frame * (by with { Y = Math.Max(floor, plan.Height(walks, by, ground)) + 2.2f }).Local();
+            camera.LookAt(frame * (queue.Back(queue.Length / 2) with { Y = floor + 0.9f }).Local(), Vector3.Up);
+            camera.MakeCurrent();
+            await Seconds(6);
+            var view = GetViewport().GetViewportRid();
+            RenderingServer.ViewportSetMeasureRenderTime(view, true);
+            var own = new List<double>();
+            var wall = new List<double>();
+            var sum = new double[2, 3];
+            for (int turn = 0; turn < 8; turn++)
+            {
+                int without = turn % 2;
+                people.Visible = without == 0;
+                people.ProcessMode = without == 0 ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+                await Seconds(1);
+                for (int f = 0; f < 200; f++)
+                {
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    sum[without, 0] += RenderingServer.ViewportGetMeasuredRenderTimeCpu(view);
+                    sum[without, 1] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view);
+                    sum[without, 2]++;
+                    if (without == 0) { own.Add(people.OwnMs); wall.Add(people.StepMs); }
+                }
+            }
+            people.Visible = true;
+            people.ProcessMode = ProcessModeEnum.Inherit;
+            await Seconds(0.5);
+            GD.Print($"{Log} {people.Status()}");
+            own.Sort();
+            wall.Sort();
+            double Drawn(int k) => sum[0, k] / sum[0, 2] - sum[1, k] / sum[1, 2];
+            GD.Print(string.Create(CultureInfo.InvariantCulture, $"{Log} cost of {people.People} people, {people.Skinned} with bones: own {own.Average():F2} ms a frame, 95 % {own[own.Count * 95 / 100]:F2}, worst {own[^1]:F2} (wall {wall.Average():F2}, {wall[wall.Count * 95 / 100]:F2}, {wall[^1]:F2}); drawing them +{Drawn(0):F2} ms of the CPU, +{Drawn(1):F2} ms of the GPU"));
+        }
+
+        // the crowd at the gates and the loading line, on the way, and off at the top
+        async Task Riders(LiftPeople? people)
+        {
+            var line = _line!;
+            var crowd = RopewayService.CrowdOf(line);
+            var at = LiftLoading.Of(line);
+            var riders = new List<LiftRider>();
+            // a carrier with somebody is just about to take them
+            await Until(() => { long next = crowd.Trip(RopewayService.TimeOf(line) + 1.8) ; return next > crowd.Trip(RopewayService.TimeOf(line) + 1.6) && crowd.RidersOf(next, RopewayService.HoursOf(line)) > 0; }, 60);
+            await Look("riders_load", new LiftSpot(0, at.Load, 0, 0, 1), new LiftSpot(3.5f, at.Load + 6, 0, 0, -1), 1.9f, 1.0f);
+            foreach (var (name, since, side, ahead) in new[] { ("riders_near", 9.0, 3.2f, 3.5f), ("riders_way", 40.0, 3f, 4f), ("riders_behind", 40.0, -2f, -5f), ("riders_far", 60.0, 60f, 20f) })
+            {
+                if (!await Until(() => { crowd.Aboard(RopewayService.HoursOf(line), riders); return riders.Exists(r => Math.Abs(r.Since - since) < 4); }, 60)) { Fail($"nobody rides {since} s after the start"); continue; }
+                var seen = riders.Find(r => Math.Abs(r.Since - since) < 4);
+                // beside it as it goes, long enough for skins and still poses
+                double until = Core.GameClock.Now + 2.5;
+                while (Core.GameClock.Now < until)
+                {
+                    double time = RopewayService.TimeOf(line);
+                    float s = RopewayMotion.Loop(line, seen.Carrier, time);
+                    var (e, n, _, de, dn) = line.At(s);
+                    var on = me.Origin!.ToWorld(e, n, line.Rail(s));
+                    if (LiftBoarding.IsDrag(line)) on.Y = me.Terrain!.TryGetHeight(on, out float g) ? g + 1 : on.Y - 5;
+                    else on.Y -= line.Hang;
+                    camera.GlobalPosition = on + new Vector3(dn, 0, de) * side + new Vector3(de, 0, -dn) * ahead + Vector3.Up * 0.8f;
+                    camera.LookAt(on + Vector3.Up * 0.2f, Vector3.Up);
+                    camera.MakeCurrent();
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                }
+                await Save(name);
+            }
+            GD.Print($"{Log} beside a chair: people {people?.People}, with bones {people?.Skinned}, step {people?.StepMs:F2} ms");
+            var end = LiftStationPlan.Of(line, true);
+            var over = end.Frame(me.Origin!, me.Terrain);
+            var below = over.Terrain(me.Terrain!);
+            if (end.Exit is not { } exit) return;
+            var look = exit.Start.Moved(exit.Start.FaceRight * 4, exit.Start.FaceUp * 4);
+            var stood = look.Moved(exit.Start.FaceUp * 7 + exit.Start.FaceRight * 7, -exit.Start.FaceRight * 7 + exit.Start.FaceUp * 7);
+            camera.GlobalPosition = over * (stood with { Y = below(stood.Right, stood.Up) + 2.2f }).Local();
+            camera.LookAt(over * (look with { Y = below(look.Right, look.Up) + 1f }).Local(), Vector3.Up);
+            await Seconds(12);
+            await Save("riders_off");
+            GD.Print($"{Log} at the top: people {people?.People}, with bones {people?.Skinned}");
+        }
+
         async Task Look(string name, LiftSpot at, LiftSpot stand, float eye, float mid)
         {
             float floor = plan.Height(walks, at, ground);
@@ -194,8 +305,29 @@ public partial class LiftRunProbe : Core.ChatProbe
             await Save(name);
         }
 
+        // the queue moving up, from the side, 6 and 12 m from its middle. At 30 frames a second: a pose made every other frame shows there first
+        async Task Film(LiftQueue queue)
+        {
+            var middle = queue.Back(queue.Length / 2);
+            int before = Engine.MaxFps;
+            Engine.MaxFps = 30;
+            foreach (int far in (int[])[6, 12])
+            {
+                await Look($"film_{far}m", middle, queue.Back(queue.Length / 2, far), 1.7f, 0.9f);
+                if (DisplayServer.GetName() == "headless") continue;
+                if (!await Until(() => !ClipRecorder.Busy, 120)) { Fail("the last clip never got written"); break; }
+                string name = $"{prefix}queue_{far}m";
+                Expect(ClipRecorder.Film(GetTree(), name) is null, $"filming {name}");
+                await Seconds(14);
+                ClipRecorder.Cut();
+            }
+            await Until(() => !ClipRecorder.Busy, 120);
+            Engine.MaxFps = before;
+        }
+
         async Task Save(string name)
         {
+            if (DisplayServer.GetName() == "headless") return;   // (nothing is drawn: the counts are what it is run for)
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             var saved = GetViewport().GetTexture().GetImage().SavePng($"{dir}/{prefix}{name}.png");
             Expect(saved == Error.Ok, $"picture {prefix}{name}");

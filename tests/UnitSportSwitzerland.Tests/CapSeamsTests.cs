@@ -139,4 +139,132 @@ public class CapSeamsTests
         Assert.Equal(0.80f, cap.Vertices[1 * 3 + 1], 3);
         Assert.Equal(0.91f, cap.Vertices[4 * 3 + 1], 3);
     }
+    // #3408: a big cap (0..10 m square, flat at 0.90 m) and a smaller one of another junction over its east side (x 8..14, z 2..8,
+    // at 0.80 m, a centre vertex at (11, 5)), no piece ending on either
+    private static RoadJunction Big(sbyte layer = 0) => new()
+    {
+        Class = RoadClass.Major, Layer = layer,
+        Vertices = [0, 0.90f, 0, 10, 0.90f, 0, 10, 0.90f, 10, 0, 0.90f, 10, 5, 0.90f, 5],
+        Indices = [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4],
+    };
+
+    private static RoadJunction Small(float y = 0.80f) => new()
+    {
+        Class = RoadClass.Road,
+        Vertices = [8, y, 2, 14, y, 2, 14, y, 8, 8, y, 8, 11, y, 5],
+        Indices = [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4],
+    };
+
+    // a cap's surface at (x, z), or null outside it
+    private static float? SurfaceOf(RoadJunction c, float x, float z)
+    {
+        var v = c.Vertices; var ix = c.Indices;
+        for (int t = 0; t + 2 < ix.Length; t += 3)
+        {
+            int a = ix[t] * 3, b = ix[t + 1] * 3, k = ix[t + 2] * 3;
+            float den = (v[b + 2] - v[k + 2]) * (v[a] - v[k]) + (v[k] - v[b]) * (v[a + 2] - v[k + 2]);
+            if (MathF.Abs(den) < 1e-9f) continue;
+            float wa = ((v[b + 2] - v[k + 2]) * (x - v[k]) + (v[k] - v[b]) * (z - v[k + 2])) / den;
+            float wb = ((v[k + 2] - v[a + 2]) * (x - v[k]) + (v[a] - v[k]) * (z - v[k + 2])) / den;
+            float wc = 1 - wa - wb;
+            if (wa >= -1e-4f && wb >= -1e-4f && wc >= -1e-4f) return wa * v[a + 1] + wb * v[b + 1] + wc * v[k + 1];
+        }
+        return null;
+    }
+
+    // the largest gap between the two caps at each one's vertices inside the other
+    private static float VertexGap(RoadJunction p, RoadJunction q)
+    {
+        float worst = 0;
+        foreach (var (a, b) in new[] { (p, q), (q, p) })
+            for (int i = 0; i < a.VertexCount; i++)
+                if (SurfaceOf(b, a.Vertices[i * 3], a.Vertices[i * 3 + 2]) is { } h) worst = MathF.Max(worst, MathF.Abs(h - a.Vertices[i * 3 + 1]));
+        return worst;
+    }
+
+    // the largest gap between the two caps over their overlap, sampled every 10 cm
+    private static float Gap(RoadJunction p, RoadJunction q)
+    {
+        float worst = 0;
+        for (float x = 0; x <= 14.001f; x += 0.1f)
+            for (float z = 0; z <= 10.001f; z += 0.1f)
+                if (SurfaceOf(p, x, z) is { } a && SurfaceOf(q, x, z) is { } b) worst = MathF.Max(worst, MathF.Abs(a - b));
+        return worst;
+    }
+
+    [Fact]
+    public void Two_overlapping_caps_meet_on_one_surface_between_them_and_the_far_sides_stay()
+    {
+        var big = Big(); var small = Small();
+        Assert.Equal(0.10f, Gap(big, small), 3);
+        var stats = new CapSeams.Stats();
+        CapSeams.Close([], [small, big], [], [], null, stats);
+        // they agree at every vertex of one inside the other and, within their triangles, nearly everywhere (no vertex is
+        // added): from 10 cm to under 1
+        Assert.True(VertexGap(big, small) < 0.003f, $"vertex gap {VertexGap(big, small)}");
+        Assert.True(Gap(big, small) < 0.01f, $"gap {Gap(big, small)}");
+        // they meet between the two, not on either: the small one's west edge rose, the big one's east side came down
+        Assert.InRange(small.Vertices[0 * 3 + 1], 0.82f, 0.88f);
+        Assert.InRange(big.Vertices[1 * 3 + 1], 0.82f, 0.89f);
+        // the far sides, 4 m and more from the overlap, nearly as they were (the triangles reaching into it tilt a little); no
+        // vertex added
+        Assert.InRange(small.Vertices[1 * 3 + 1], 0.80f, 0.82f);
+        Assert.InRange(small.Vertices[2 * 3 + 1], 0.80f, 0.82f);
+        Assert.InRange(big.Vertices[0 * 3 + 1], 0.88f, 0.90f);
+        Assert.InRange(big.Vertices[3 * 3 + 1], 0.88f, 0.90f);
+        Assert.Equal(5, small.VertexCount);
+        Assert.Equal(2, stats.OverCaps);
+        // the caps' order does not matter
+        var big2 = Big(); var small2 = Small();
+        CapSeams.Close([], [big2, small2], [], [], null);
+        Assert.Equal(small.Vertices, small2.Vertices);
+        Assert.Equal(big.Vertices, big2.Vertices);
+    }
+
+    [Fact]
+    public void Paint_on_each_of_two_overlapping_caps_stays_on_its_own()
+    {
+        var big = Big(); var small = Small();
+        var own = new RoadPaint { Vertices = [9, 0.802f, 5] };
+        var others = new RoadPaint { Vertices = [9, 0.902f, 5] };
+        CapSeams.Close([], [small, big], [own, others], [], null);
+        Assert.Equal(SurfaceOf(small, 9, 5)!.Value + 0.002f, own.Vertices[1], 3);
+        Assert.Equal(SurfaceOf(big, 9, 5)!.Value + 0.002f, others.Vertices[1], 3);
+    }
+
+    [Fact]
+    public void A_piece_ending_over_two_caps_holds_both_at_its_height_and_a_bridge_or_a_pair_over_0_6_m_apart_is_left_alone()
+    {
+        // a piece ending on the small cap's west edge (x 8, z 2..8), running west at 0.80 m, inside the big cap: the small one's
+        // two vertices stay on it, and the big one comes down to it there
+        var street = new RoadSegment { Class = RoadClass.Road, Width = 6, Surface = RoadSurface.Paved, Points = [8, 0.80f, 5, -20, 0.80f, 5] };
+        var big = Big(); var small = Small();
+        CapSeams.Close([street], [small, big], [], [], null);
+        Assert.Equal(0.80f, small.Vertices[0 * 3 + 1], 4);
+        Assert.Equal(0.80f, small.Vertices[3 * 3 + 1], 4);
+        Assert.Equal(0.80f, SurfaceOf(big, 8, 2)!.Value, 2);
+        Assert.Equal(0.80f, SurfaceOf(big, 8, 8)!.Value, 2);
+        Assert.True(VertexGap(big, small) < 0.003f, $"vertex gap {VertexGap(big, small)}");
+        Assert.True(Gap(big, small) < 0.02f, $"gap {Gap(big, small)}");
+        // a deck over it, and a cap 1 m below: neither moves
+        small = Small();
+        CapSeams.Close([], [small, Big(layer: 1)], [], [], null);
+        Assert.Equal(0.80f, small.Vertices[0 * 3 + 1], 4);
+        small = Small(y: -0.10f);
+        var stats = new CapSeams.Stats();
+        CapSeams.Close([], [small, Big()], [], [], null, stats);
+        Assert.Equal(-0.10f, small.Vertices[0 * 3 + 1], 4);
+        Assert.Equal(1, stats.OverLeft);
+        // two caps 0.5 m apart on one side and 0.7 m on the other are not one surface either: neither moves
+        var tilted = new RoadJunction
+        {
+            Class = RoadClass.Road,
+            Vertices = [8, 0.40f, 2, 14, 0.40f, 2, 14, 0.40f, 8, 8, 0.20f, 8, 11, 0.35f, 5],
+            Indices = [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4],
+        };
+        var big3 = Big();
+        CapSeams.Close([], [tilted, big3], [], [], null);
+        Assert.Equal(0.40f, tilted.Vertices[0 * 3 + 1], 4);
+        Assert.All(Enumerable.Range(0, big3.VertexCount), i => Assert.Equal(0.90f, big3.Vertices[i * 3 + 1], 4));
+    }
 }

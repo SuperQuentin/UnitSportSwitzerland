@@ -259,5 +259,5 @@ public static class LiftBoarding
     }
 
     /// <summary>What is left of a gap between where a rider stood and its place, <paramref name="since"/> s after it was taken.</summary>
-    public static float Settling(double since) => since <= 0 ? 1 : (float)((1 + 4 * since) * Math.Exp(-4 * since));
+    public static float Settling(double since) => since <= 0 ? 1 : since > 10 ? 0 : (float)((1 + 4 * since) * Math.Exp(-4 * since));
 }

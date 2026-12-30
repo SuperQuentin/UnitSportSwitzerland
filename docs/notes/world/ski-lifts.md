@@ -175,13 +175,44 @@
     moment of a carrier's round trip, so it follows the lift's own time. A pylon is a survey point of the cable, at least 15 m
     from its ends.
   - `tools/liftruncheck.sh` (net tier): C closes the lift from the cabin while W rides it, W still arrives, L joins late. `tools/liftrunshots.sh ["Gondola;Cable car"]`: pictures of gates, boards and panel at the fun course's chairlift or at lifts of the Ski area, in one run.
+- **People (#3383, R8)**: who waits, rides and works there. Nothing is sent: every peer works it out from the lift's own clock.
+  - `LiftPeopleCrowd` (engine-free, `LiftPeopleCrowdTests`) decides who sits on which chair, and from that who waits at a moment: the
+    queue is the people of the chairs still to come. How many follows the busiest hour of the chair's ride, not the hour it left: a slow
+    lift's 8 minutes are 8 game hours, and it is to be full all along at 10:00 as at 15:00. So slow lifts queue before dawn and arrive after dark.
+  - A lift that was stopped must not change who left before the stop: `LiftCourse.History` keeps its runs of the last 30 minutes,
+    24 at most, and a joiner gets them all. Before the oldest kept run full speed is assumed; past the bound the hour of somebody
+    already aboard is a little off (tested), the same on every peer.
+  - `LiftPeople` draws them within 110 m: the nearest few skinned (`FigureM`), the others still meshes in batches, capped by quality.
+    Only those who may be drawn are placed (`_reach`), and a figure is posed only when its pose changes: each frame to 10 m, every
+    second to 20 m, every third beyond. `tools/liftrunshots.sh` measures it (HEADLESS=1 too), takes the pictures and films the queue.
+    Riders to 260 m, on their chairs as players are placed. Skiers where the game has a snowed slope at the lift, walkers elsewhere, nobody at a drag lift without snow. Nobody appears or
+    goes in view within 55 m. They step aside for a player and are not solid. No street walkers in the settings: no lift people.
+  - Not yet: cabin lifts have only their attendant (no queue, nobody of the crowd in a cabin), and a chairlift with a closed end (`LiftHall`, 89 of 361
+    real ones) has no crowd at all: its way in goes 45 m straight back, through the walls. Its seats are all the players'.
+  - `LiftPeopleCrowd.Attendant` picks where the attendant stands: out of the carriers' way, 1.5 m from where people get on or off, inside a hall; tested at every real station.
+  - Everybody keeps their lane of the queue (`Lane`, the lanes in turn) and only goes straight on (`A_queue_moves_straight_on`).
+  - **One way, four parts**, no gap between them (`From_the_queue_to_the_way_off_nobody_is_snatched_or_vanishes`): `Queue` (incl. through the
+    gates to the marks), `Aboard`, `Leaving` (down the way off and 50 m on, by real seconds: they go on when the lift stops).
+  - **Players first**: the server never gives a player a place the crowd has on that trip (`RopewayService.CrowdOn` into
+    `LiftSeats.Claim`); two places of a chair for four or more are always free; smaller chairs, bars and platters they fill, and every other one is wholly free, so two friends can share a T-bar. So nobody
+    has to get up. Should two peers disagree about the hour, the player is drawn and the figure is not.
+  - Their weight on a bar or a stem: `LiftPeople.Mark` tells `LiftBoardingLayer` (bars) and `RopewayLayer` (drag lifts) which carriers are ridden.
+  - `LiftPeopleLooks` are the looks, `HumanMeshBuilder.Skier` the pose with skis and poles, `SkiGearMeshes` the gear;
+    in the viewer: `--modelsonly "Lift - "`. Their ski helmet, goggles and cap are `HumanPalette.SkiHelmet`, `Goggles` and `Cap`, not
+    garments. Walkers' tops keep clear of every skin colour. An attendant stands by each booth door, not outside the hours.
+  - Checks: `tools/liftrunshots.sh "T-bar lift;Gondola"` (pictures of the queue, the riders and the way off in the Ski area), `--liftpeople` has them without
+    traffic, `--no-liftpeople` leaves them out.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
   - **Built off the main thread**: one worker thread (`BuildScheduler`) works out the parts, the meshes and the cables, up to four pieces
     under way. It may not ask the terrain: `LiftGround` notes each height it lacks, the main thread answers, the station is worked out again
     until it asks nothing, so it is the one built on the true terrain (tested). The main thread makes nodes and shapes (shape owners, not a
-    node each) in small steps, at most 1.5 ms a frame, and puts one piece a frame in place; what it replaces stands until then. An origin shift
+    node each) in small steps, at most 1 ms a frame, and puts one piece a frame in place; what it replaces stands until then. An origin shift
     or a line let go drops what is under way. Before, a station took one frame of up to 57 to 85 ms.
+  - **Order** (`LiftBuildQueue`): a station somebody is within 30 m of and that is not there yet goes before everything, also before what is under
+    way; then each eye's nearest station and those within 100 m, then the rest by distance. When the lines are read again
+    (`RopewayService.Rebuild`: the lifts' details arrived) what stands stays until its replacement is in place; a line the new
+    data does not have goes at once. `tools/liftsolidcheck.sh` measures how long a platform takes after a teleport, also at 5 frames a second.
   - `--no-liftworks` leaves them out; `--no-liftworks blink` shows them every other half second (a frame's cost with and without, in one
     `--perflog`) and prints `[liftworks]`: this script's own time a frame, and the frames it built in.
   - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`

@@ -214,7 +214,7 @@ tickets and who may pass (9).
 
 ## Checks
 
-- `--world flat --terminalcheck [outline.txt | random:SEED]`: a capsule walked both ways to the first and last gate of each
+- `--world flat --terminalcheck [outline.txt | random:SEED]` (by hand with `--fixed-fps 60`: in real time Geneva takes over 5 minutes): a capsule walked both ways to the first and last gate of each
   side, and up a lift. `--terminalshots DIR` takes pictures.
 - `--world fixture --chunks fixture:airport --terminalnet solo`: the real player in the test world, kerb to gate and back.
 - `tools/terminalnetcheck.sh`: a server, two players and a bot in that terminal.

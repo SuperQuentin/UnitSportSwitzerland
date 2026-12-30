@@ -468,6 +468,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         }
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportCabins());   // and those in the aircraft (#3049)
+        Airports.Landside.AirportRoadSigns.HeightsOf = _earth == null ? null : _earth.Leaves.HeightsOf;
         if (Systems.On(Systems.Airports) && _earth != null) AddChild(new Airports.Landside.AirportLandside(Ground!, origin, drawn: true, _earth.Leaves.RoadsOf));   // their kerbs, walks and signs (#2633)
         // their boards, signs and speakers (#2608)
         if (Systems.On(Systems.Airports)) AddChild(new Airports.Info.AirportInfoNode());
@@ -586,6 +587,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // their pass gates, boards and sounds (#3383)
             AddChild(new World.Ropeways.LiftBoards(lifts, Ground!));
             if (Systems.On(Systems.Audio)) AddChild(new World.Ropeways.LiftSounds(lifts, Ground!));
+            if (!CmdArgs.Has("--no-liftpeople")) AddChild(new World.Ropeways.LiftPeople(lifts, Ground!));
             // what they stand on (#3383): stations, pylons, cables, solid for this player and the bots this copy runs (--no-liftworks: a frame's cost without them)
             if (!CmdArgs.Has("--no-liftworks") || CmdArgs.Value("--no-liftworks") == "blink") AddChild(new World.Ropeways.LiftWorks(lifts, Ground!, eyes =>
             {

@@ -94,16 +94,20 @@ public partial class RopewayService : Node
         }
         var key = BlockOf(e, n);
         if (_blocks.TryGetValue(key, out var lines)) return lines;
+        int rebuilt = Rebuilt;
         if (_source() is { } source && _loading.Add(key))
             Task.Run(async () =>
             {
                 var found = Array.Empty<RopewayLine>() as IReadOnlyList<RopewayLine>;
                 try { found = await Load(source, key, _info); }
                 catch (Exception ex) { GD.PushWarning($"[ropeways] block {key}: {ex.Message}"); }
-                _blocks[key] = found;
+                if (rebuilt == Rebuilt) _blocks[key] = found;   // else read for lines asked for again since
             });
         return Array.Empty<RopewayLine>();
     }
+
+    /// <summary>Whether <see cref="Near"/> knows the lines round an LV95 point: an empty answer then means there are none.</summary>
+    public bool Read(double e, double n) => _blocks.ContainsKey(BlockOf(e, n));
 
     /// <summary>
     /// Builds every block again: the OSM details arrived (a client gets them during sync, after the
@@ -196,8 +200,7 @@ public partial class RopewayService : Node
     }
 
     /// <summary>What a prompt calls a lift: its name and kind, "the Médran gondola", or "the gondola".</summary>
-    public static string Called(RopewayLine line) =>
-        line.Name.Length > 0 ? $"the {LiftNames.Short(line.Name)} {KindName(line.Kind)}" : $"the {KindName(line.Kind)}";
+    public static string Called(RopewayLine line) => $"the {LiftNames.Called(line.Name, KindName(line.Kind))}";
 
     /// <summary>A rope tow's or a T-bar's line, or a chair's: what to call it in a prompt.</summary>
     public static string KindName(RopewayKind k) => k switch

@@ -117,7 +117,7 @@ public partial class AirportCabins : Node
             s.People = new CabinPeople(cabin);
             visual.AddChild(s.People);
         }
-        s.People!.Show(_who, crew, stands: craft is { Open: true, Moves: false }, at);
+        s.People!.Show(_who, crew, stands: craft is { Open: true, Moves: false }, at, body);
     }
 
     /// <summary>When those a cabin shows of a flight sit down or get up: with their buses as they are on this peer (#3102).</summary>
@@ -173,20 +173,24 @@ public partial class CabinPeople : Node3D
     public int Crew { get; private set; }
     public int Moving { get; private set; }
     public IEnumerable<int> Seats => _who.Where(p => !_blocked.Contains(p.Seat)).Select(p => p.Seat);
+    /// <summary>The passengers' seats where a player is: nobody is drawn there.</summary>
+    public IReadOnlySet<int> Hidden => _blocked;
     internal bool Holds(Vector3 world) => _bounds.HasPoint(GlobalTransform.AffineInverse() * world);
     /// <summary>Everybody is drawn: no pose waits to be made.</summary>
     public bool Settled => _placed;
 
     /// <param name="eye">The camera, in the cabin's frame.</param>
-    internal void Show(List<CabinPassenger> who, bool crew, bool stands, Vector3 eye)
+    /// <param name="craft">The aircraft whose cabin this is.</param>
+    internal void Show(List<CabinPassenger> who, bool crew, bool stands, Vector3 eye, VehicleBody craft)
     {
         _nowBlocked.Clear();
-        var mine = GlobalTransform.AffineInverse();
+        string deck = World.TransitService.KeyOf(craft);
         foreach (var body in Interiors.InteriorNode.BeamBodies)
         {
-            if (!IsInstanceValid(body) || !body.IsInsideTree()) continue;
-            var at = mine * body.GlobalPosition;
-            if (!_bounds.Grow(1).HasPoint(at)) continue;
+            // where they are on its deck, which every peer has of everybody aboard: in the world the aircraft and who is in it can be a frame
+            // apart, at take-off more than a row of seats (#3498)
+            if (body is not Player.FootPlayer aboard || !IsInstanceValid(body) || aboard.DeckOn != deck) continue;
+            var at = aboard.DeckPos;
             foreach (var p in who)
                 if (_cabin.Seats[p.Seat].Hip is var hip && MathF.Abs(hip.X - at.X) < 0.22f && MathF.Abs(hip.Z - at.Z) < 0.4f) _nowBlocked.Add(p.Seat);
         }

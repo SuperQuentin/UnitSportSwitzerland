@@ -16,7 +16,7 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
 {
     private const float PlanM = 9000, Near = 700, Drop = 850;
 
-    private sealed record Standing(AirportSite Site, RouteSign Sign, GlobalPos At, GlobalPos Ahead)
+    private sealed record Standing(AirportSite Site, RouteSign Sign, GlobalPos At, GlobalPos Ahead, GlobalPos? Driver)
     {
         public Node3D? Node;
         public int Version;
@@ -38,11 +38,21 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
         (_ground, _origin, _roadsOf) = (ground, origin, roadsOf);
     }
 
+    /// <summary>A leaf's ground, for what hides a sign: the world's, set with it. Everybody who plans the signs of this world plans them with it.</summary>
+    public static Func<CubeKey, CubeTile?>? HeightsOf { get; set; }
+
     public AirportRoadSigns() : this(null!, null!, null!) { }
 
     /// <summary>The signs of an airport and where they stand in this world: for pictures. Null while they are planned.</summary>
     public List<(RouteSign Sign, Vector3 At, Vector3 Ahead)>? Of(AirportSite site) => _sites.TryGetValue(site, out var job) && job.IsCompletedSuccessfully
         ? job.Result.Signs.ConvertAll(s => (s.Sign, _origin.ToWorld(s.At), (_origin.ToWorld(s.Ahead) - _origin.ToWorld(s.At)).Normalized())) : null;
+
+    /// <summary>Where a driver is <see cref="Back"/> metres before each of those signs, on the road they come along; null where that is not plain.</summary>
+    public List<Vector3?>? Drivers(AirportSite site) => _sites.TryGetValue(site, out var job) && job.IsCompletedSuccessfully
+        ? job.Result.Signs.ConvertAll(s => s.Driver is { } d ? _origin.ToWorld(d) : (Vector3?)null) : null;
+
+    /// <summary>How far before a sign a picture is taken from, metres.</summary>
+    public static float Back(RoadClass on) => on is RoadClass.Motorway or RoadClass.Expressway ? 38 : 16;
 
     /// <summary>The ways in that the signs of an airport lead along, null while they are planned: for checks.</summary>
     public List<List<GlobalPos>>? Ways(AirportSite site) => _sites.TryGetValue(site, out var job) && job.IsCompletedSuccessfully ? job.Result.Ways : null;
@@ -109,29 +119,30 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
             var routes = await PlanAsync(site, roadsOf, work => TerminalBuilding.Aside(work), s => GD.Print(s)).ConfigureAwait(false);
             if (routes == null) return new([], []);
             GlobalPos At(SitePoint p) { var g = site.ToGeo(p, site.Origin.H); return GlobalPos.FromEcef(g.ToEcef()); }
-            return new(routes.Signs.ConvertAll(s => new Standing(site, s, At(s.At), At(s.At + SitePoint.Dir(s.Drives) * 10))), routes.Routes.ConvertAll(r => r.ConvertAll(At)));
+            return new(routes.Signs.ConvertAll(s => new Standing(site, s, At(s.At), At(s.At + SitePoint.Dir(s.Drives) * 10), routes.Before(s, Back(s.On)) is { } d ? At(d) : null)), routes.Routes.ConvertAll(r => r.ConvertAll(At)));
         }
         catch (Exception e) { GD.PushError($"[roadsigns] {site.Code}: {e}"); return new([], []); }
     }
 
     /// <summary>The same at once, on this thread, without the engine: for <see cref="LandsideCheck"/>.</summary>
-    public static AccessRoutes? Plan(AirportSite site, Func<CubeKey, RoadTile?> roadsOf, Action<string> say) =>
-        PlanAsync(site, roadsOf, work => Task.FromResult(work()), say).GetAwaiter().GetResult();
+    public static AccessRoutes? Plan(AirportSite site, Func<CubeKey, RoadTile?> roadsOf, Action<string> say, Func<CubeKey, CubeTile?>? heightsOf = null) =>
+        PlanAsync(site, roadsOf, work => Task.FromResult(work()), say, heightsOf).GetAwaiter().GetResult();
 
-    private static async Task<AccessRoutes?> PlanAsync(AirportSite site, Func<CubeKey, RoadTile?> roadsOf, Func<Func<AccessRoutes>, Task<AccessRoutes>> aside, Action<string> say)
+    private static async Task<AccessRoutes?> PlanAsync(AirportSite site, Func<CubeKey, RoadTile?> roadsOf, Func<Func<AccessRoutes>, Task<AccessRoutes>> aside, Action<string> say, Func<CubeKey, CubeTile?>? heightsOf = null)
     {
+        heightsOf ??= HeightsOf;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var read = new HashSet<CubeKey>();
         long reading = 0;
-        Task<AccessNetwork> Read(Func<(List<AccessRoad>, List<AccessJunction>, List<SitePoint>)> from) => Task.Run(() =>
+        Task<AccessNetwork> Read(Func<AccessNetwork> from) => Task.Run(() =>
         {
             long began = clock.ElapsedMilliseconds;
-            var (r, j, p) = from();
+            var network = from();
             reading += clock.ElapsedMilliseconds - began;
-            return new AccessNetwork(r, j, p);
+            return network;
         });
-        var routes = await RoadSignPlan.OfAsync(site, at => Read(() => LandsideReader.ReadRoads(site, at, RoadSignPlan.Reach, roadsOf, read)),
-            (at, known) => Read(() => LandsideReader.Follow(site, at, RoadSignPlan.Further, roadsOf, read, known)), aside, s => say($"[roadsigns] {site.Code}: {s}")).ConfigureAwait(false);
+        var routes = await RoadSignPlan.OfAsync(site, at => Read(() => LandsideReader.ReadRoads(site, at, RoadSignPlan.Reach, roadsOf, read, heightsOf)),
+            (at, known) => Read(() => LandsideReader.Follow(site, at, RoadSignPlan.Further, roadsOf, read, known, heightsOf)), aside, s => say($"[roadsigns] {site.Code}: {s}")).ConfigureAwait(false);
         say($"[roadsigns] {site.Code}: {clock.ElapsedMilliseconds} ms, {reading} of them reading {read.Count} leaves");
         return routes;
     }

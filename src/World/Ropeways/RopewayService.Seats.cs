@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Godot;
 using UnitSport.Net;
 using UnitSport.Player;
@@ -15,6 +16,24 @@ public partial class RopewayService
     private const float ClaimReach = 25f;
 
     private readonly LiftSeats _seats = new();
+
+    private static readonly ConditionalWeakTable<LiftProfile, LiftPeopleCrowd> Crowds = new();
+
+    /// <summary>The people of a lift (#3383), the same on every peer; kept with the line.</summary>
+    public static LiftPeopleCrowd CrowdOf(RopewayLine line)
+    {
+        if (!Crowds.TryGetValue(line.Profile, out var crowd)) Crowds.AddOrUpdate(line.Profile, crowd = new LiftPeopleCrowd(line));
+        return crowd;
+    }
+
+    /// <summary>Which hour it was at a lift's own times, seen from now.</summary>
+    public static LiftHours HoursOf(RopewayLine line) => new(CourseOf(line), Sim, WorldClock.CurrentHour, WorldClock.DayFactor / 3600);
+
+    /// <summary>
+    /// The places the lift's own people have on a carrier's next trip, a bit each. A player is given another (some stay free on every carrier, or on
+    /// every other one with a single place), so nobody of theirs ever has to give theirs up.
+    /// </summary>
+    public static uint CrowdOn(RopewayLine line, int carrier) => CrowdOf(line).TakenOn(carrier, HoursOf(line));
 
     /// <summary>Asks for a place for a body simulated here; the answer comes to <see cref="FootPlayer.OnLiftSeat"/>, at once on the deciding peer.</summary>
     public void AskSeat(FootPlayer rider, RopewayLine line, int carrier, int place)
@@ -39,7 +58,7 @@ public partial class RopewayService
         double now = TimeOf(line), wait = RopewayMotion.NextAt(line, at.Load + LiftBoarding.Missed, now).Wait;
         // until this carrier's next arrival at the top at the latest
         double until = now + wait + p.Interval + p.TimeAt(at.Unload);
-        return _seats.Claim(rider.Name.ToString(), line.Id, carrier, place, places, now, until);
+        return _seats.Claim(rider.Name.ToString(), line.Id, carrier, place, places, now, until, (int)CrowdOn(line, carrier));
     }
 
     /// <summary>The body of that name, if <paramref name="peer"/> is who simulates it.</summary>
