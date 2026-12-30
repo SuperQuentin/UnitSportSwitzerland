@@ -1275,11 +1275,12 @@ _guard_import_copied() { # <the run's arguments>
 
 # What guard_run starts, into _guard_run_kind (#2853): "game", a Godot that measures neither frame time nor allocations, gets
 # $GUARD_GEN0 (hex) to allocate before .NET collects its young objects: every few MB cost an Earth launch 99 s of standing
-# still, 51 with this, for 7 % less CPU and a lower peak. "tests", a dotnet test, runs on $GUARD_TEST_CORES processors: the unit
+# still, 51 with this, for 7 % less CPU and a lower peak; and it conserves memory as an export does ($GUARD_GAME_CONSERVE, #3518:
+# a headless check peaks at 2.0 GB instead of 2.5, for 3 % more CPU). "tests", a dotnet test, runs on $GUARD_TEST_CORES processors: the unit
 # suite keeps 3 busy on average, but with a thread a processor it held 2.6 GB and left the queued games a tenth of what it got.
 # Last and at low priority unless somebody waits for them (guard_tests, #3379). They collect their garbage closer
 # ($GUARD_TEST_CONSERVE, #3463): the whole suite peaks at 2.1 GB instead of 3.6, for 8 % more CPU.
-GUARD_GEN0=${GUARD_GEN0:-10000000} GUARD_TEST_CORES=${GUARD_TEST_CORES:-4} GUARD_TEST_CONSERVE=${GUARD_TEST_CONSERVE:-7}
+GUARD_GEN0=${GUARD_GEN0:-10000000} GUARD_GAME_CONSERVE=${GUARD_GAME_CONSERVE:-7} GUARD_TEST_CORES=${GUARD_TEST_CORES:-4} GUARD_TEST_CONSERVE=${GUARD_TEST_CONSERVE:-7}
 _guard_run_kind_into() {
   local a
   _guard_run_kind=
@@ -1319,7 +1320,7 @@ guard_run() {
   for a; do [ "$a" = --headless ] && { local -x DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}; break; }; done
   _guard_run_kind_into "$@"
   # (a picture run ends as early as a headless one: up to a quarter of its CPU is .NET compiling, 74 000 methods)
-  if [ "$_guard_run_kind" = game ]; then local -x DOTNET_GCgen0size=${DOTNET_GCgen0size:-$GUARD_GEN0} DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}
+  if [ "$_guard_run_kind" = game ]; then local -x DOTNET_GCgen0size=${DOTNET_GCgen0size:-$GUARD_GEN0} DOTNET_TieredPGO=${DOTNET_TieredPGO:-0} DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-$GUARD_GAME_CONSERVE}
   elif [ "$_guard_run_kind" = tests ]; then
     local -x DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-$GUARD_TEST_CONSERVE} VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=${VSTEST_TESTHOST_SHUTDOWN_TIMEOUT:-30000}
     [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && local -x DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
