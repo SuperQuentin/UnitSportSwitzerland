@@ -37,8 +37,8 @@ public static class TerminalLights
             Add(c.X, y0, c.Y, 4, MathF.Cos(z.Frame.Yaw), MathF.Sin(z.Frame.Yaw), r.W / 2 - 0.03f, r.D / 2 - 0.03f, c.X - reach, c.Y - reach, c.X + reach, c.Y + reach, y0 - 0.1f, y0 + z.Clear + 0.1f, 0);
         }
         // (its height at the tile's middle: the realistic floors mirror the lamps up there)
-        var over = plan.Zones.FirstOrDefault(z => z.Level == tile.Level && z.IsHall && z.Holds(tile.Square.Center)) ?? plan.Zones.First(z => z.Level == tile.Level && z.IsHall);
-        Add(0, 0, 0, 2, 1, y0 + over.ClearAt(tile.Square.Center), 0, 0, -far, -far, far, far, -far, far, 0);
+        var over = plan.Zones.FirstOrDefault(z => z.Level == tile.Level && z.IsHall && z.Holds(tile.Square.Center)) ?? plan.Zones.FirstOrDefault(z => z.Level == tile.Level && z.IsHall);
+        Add(0, 0, 0, 2, 1, over != null ? y0 + over.ClearAt(tile.Square.Center) : 0, 0, 0, -far, -far, far, far, -far, far, 0);
         var windows = new List<(float D, WallPiece W, WallCut C, TerminalZone Z)>();
         foreach (var w in shape.Walls)
         {
