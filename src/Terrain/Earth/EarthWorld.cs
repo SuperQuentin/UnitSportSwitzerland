@@ -982,7 +982,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
                 normal = normal.IsFinite() && normal.LengthSquared() > 0 ? normal.Normalized() : Vector3.Up;
                 normals[k] = normal.Y < 0 ? -normal : normal;
                 float alt = float.IsNaN(pos[k].Y) ? 0f : pos[k].Y - geoid;
-                var painted = ColourAt(cover, n, i, j, alt, even);
+                var painted = CoverEdges.ColourAt(cover, n, i, j, alt, even);
                 if (woods != null) painted = WoodEdge.Blend(painted, (CoverClass)cover![k], woods[k], alt);
                 if (ice != null && alt < CoverPalette.SnowLine && IceDebris.Of((CoverClass)cover![k], ice[k]) is > 0f and var bare)
                     painted = painted.Lerp(IceDebris.Mark with { A = painted.A }, bare);
@@ -1088,30 +1088,6 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             }
         if (!away || World.Globe.Current?.PhotoOver(leaf) is not ({ } grid, var rect)) return null;
         return (grid, rect, own);
-    }
-
-    /// <summary>
-    /// A lattice vertex's ground colour (sRGB), as <see cref="TerrainMeshBuilder"/>'s boundary blend at stride 1: its
-    /// cover's, averaged with each 4-neighbour's of another class, so a class edge is a soft step, not a hard line.
-    /// <paramref name="even"/>: without the palette's jitter.
-    /// </summary>
-    internal static Color ColourAt(byte[]? cover, int n, int i, int j, float alt, bool even = false)
-    {
-        float Jitter(int x, int y) => even ? 0.5f : CoverPalette.Hash(x, y);
-        if (cover == null) return CoverPalette.ColorFor(CoverClass.Open, alt, Jitter(i, j));
-        byte centre = cover[j * n + i];
-        var sum = CoverPalette.ColorFor((CoverClass)centre, alt, Jitter(i, j));
-        int count = 1;
-        for (int q = 0; q < 4; q++)
-        {
-            int ni = i + (q == 0 ? 1 : q == 1 ? -1 : 0), nj = j + (q == 2 ? 1 : q == 3 ? -1 : 0);
-            if ((uint)ni >= n || (uint)nj >= n) continue;
-            byte other = cover[nj * n + ni];
-            if (other == centre) continue;
-            sum += CoverPalette.ColorFor((CoverClass)other, alt, Jitter(ni, nj));
-            count++;
-        }
-        return count == 1 ? sum : sum / count;
     }
 
     // --- the queries -------------------------------------------------------------------------------------------
