@@ -292,9 +292,12 @@ public partial class AdventureTravel : Node
     /// Where a trip lands, and which way it looks (an LV95 vector; null: as before): beside the sign's foot; at a cable car or a gondola in front of
     /// the station's way in (<see cref="World.Ropeways.LiftLanding"/>), the same on every peer.
     /// </summary>
-    public static (double E, double N, (double E, double N)? Face) ArrivalOf(Poi to) =>
-        to.Kind == PoiKind.CableCarStation && World.Ropeways.LiftLanding.Of(to.E, to.N, to.Is(PoiFlags.Top)) is { } at
-            ? (at.E, at.N, (at.FaceE, at.FaceN)) : (to.E + ArriveOffsetM, to.N, null);
+    public static (double E, double N, (double E, double N)? Face) ArrivalOf(Poi to)
+    {
+        var (e, n) = (to.E, to.N);
+        return to.Kind == PoiKind.CableCarStation && World.Ropeways.LiftLanding.Of(e, n, to.Is(PoiFlags.Top)) is var (atE, atN, faceE, faceN)
+            ? (atE, atN, (faceE, faceN)) : (e + ArriveOffsetM, n, null);
+    }
 
     /// <summary>
     /// A server-run bot's trip (#837): the same rules, then its body placed with <see cref="Player.FootPlayer.DebugLaunch"/>

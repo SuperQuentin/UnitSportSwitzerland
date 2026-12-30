@@ -193,7 +193,8 @@ public sealed partial class Teleporter : Node
     /// <summary>The turn of a body at an LV95 place that looks along an LV95 direction.</summary>
     public static float YawAlong(WorldOrigin origin, double e, double n, (double E, double N) way)
     {
-        var to = origin.ToWorld(e + way.E * 10, n + way.N * 10, 0) - origin.ToWorld(e, n, 0);
+        var (east, north) = way;
+        var to = origin.ToWorld(e + east * 10, n + north * 10, 0) - origin.ToWorld(e, n, 0);
         return Mathf.Atan2(-to.X, -to.Z);
     }
 
