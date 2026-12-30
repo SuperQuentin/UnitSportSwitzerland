@@ -29,7 +29,10 @@ public class FixtureLiftsTests
         Assert.Contains(All, k => k.Type == "cable_car" && k.Island);
         Assert.Contains(All, k => k.Type == "cable_car" && k.Only != null);
         Assert.Contains(All, k => k.Type == "cable_car" && k.Hall != null);
+        Assert.Contains(All, k => k.Type == "cable_car" && k.Seats <= RopewayLine.SmallSeats && k.Hall != null);
         Assert.Contains(All, k => k.Type == "gondola" && k.Hall != null);
+        Assert.Contains(All, k => k.Type == "chair_lift" && k.Hall != null);
+        Assert.Contains(All, k => k.Passage > 0);
         Assert.Contains(All, k => k.Middle);
         Assert.Contains(All, k => k.Class == RoadClass.Chairlift && k.Walled);
     }
@@ -71,6 +74,13 @@ public class FixtureLiftsTests
             Assert.Equal(kind.Hall != null || kind.Walled, line.Closed(false));
             Assert.Equal(kind.Walled, line.Closed(true));
             Assert.Equal((kind.Island, kind.Only), (line.Island, line.Only));
+            Assert.Equal(kind.Type == "cable_car" && kind.Seats <= RopewayLine.SmallSeats, line.Small);
+            if (kind.Hall != null)
+            {
+                var plan = LiftStationPlan.Of(line, false);
+                var (hall, need) = (plan.Hall!.Area, LiftHall.Needs(plan));
+                Assert.True(hall.Right0 <= need.Right0 && hall.Up0 <= need.Up0 && hall.Right1 >= need.Right1 && hall.Up1 >= need.Up1, $"{kind.Name}: {hall} for {need}");
+            }
             if (kind.Detachable is { } grip) Assert.Equal(grip, line.Detachable);
         }
     }
@@ -90,7 +100,8 @@ public class FixtureLiftsTests
                 Assert.Equal(source.GroundAt(e, n), b.MinY, 0.5);
                 seen++;
             }
-        Assert.Equal(All.Sum(k => (k.Hall != null ? 1 : 0) + (k.Walled ? 2 : 0)), seen);
+        // a hall is a room the station brings itself; what stands there as a building is the rest beside a passage and the walled ones
+        Assert.Equal(All.Sum(k => (k.Passage > 0 ? 2 : 0) + (k.Walled ? 2 : 0)), seen);
     }
 
     [Fact]

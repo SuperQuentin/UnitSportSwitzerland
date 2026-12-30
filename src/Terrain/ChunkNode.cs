@@ -938,20 +938,7 @@ public partial class ChunkNode : Node3D
         {
             if (!wanted(t)) continue;
             // scale the shared unit mesh to this tree's height; girth separates the kinds
-            float slenderness = t.Kind switch
-            {
-                1 => 0.42f,   // shrub
-                2 => 0.34f,   // fruit tree — small and dense
-                3 => 0.40f,   // solitary broadleaf — wide, nothing crowding it
-                // street trees (#2289): planes spread widest, limes dense and rounded, small trees compact
-                StreetTreeLayout.KindPlane => 0.42f,
-                StreetTreeLayout.KindLime => 0.36f,
-                StreetTreeLayout.KindMaple => 0.38f,
-                StreetTreeLayout.KindChestnut => 0.40f,
-                StreetTreeLayout.KindSmall => 0.40f,
-                StreetTreeLayout.KindStreetBroadleaf => 0.38f,
-                _ => 0.26f,   // conifer
-            };
+            float slenderness = StreetTreeLayout.Slenderness(t.Kind);
             float radius = t.Height * slenderness;
 
             // vary tone per tree so a forest is not one flat mass

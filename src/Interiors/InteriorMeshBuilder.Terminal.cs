@@ -36,11 +36,12 @@ public static partial class InteriorMeshBuilder
         public MeshData Shade { get; init; } = new([], [], []);
     }
 
-    private static readonly Color TermWall = C(0.90f, 0.91f, 0.91f), TermWallStaff = C(0.76f, 0.77f, 0.76f), TermCeiling = C(0.94f, 0.95f, 0.95f);
-    private static readonly Color TermFrame = C(0.30f, 0.33f, 0.36f), TermMetal = C(0.62f, 0.64f, 0.66f), TermStep = C(0.24f, 0.25f, 0.27f), TermRubber = C(0.09f, 0.09f, 0.10f);
+    private static readonly Color TermWall = C(0.90f, 0.91f, 0.91f).As(HallSurface.Wall), TermWallStaff = C(0.76f, 0.77f, 0.76f).As(HallSurface.Paint), TermCeiling = C(0.94f, 0.95f, 0.95f).As(HallSurface.Ceiling);
+    private static readonly Color TermFrame = C(0.30f, 0.33f, 0.36f).As(HallSurface.Frame), TermMetal = C(0.62f, 0.64f, 0.66f).As(HallSurface.Metal), TermStep = C(0.24f, 0.25f, 0.27f).As(HallSurface.Metal), TermRubber = C(0.09f, 0.09f, 0.10f).As(HallSurface.Rubber);
     /// <summary>Lights itself (alpha between 0.2 and 0.5, the interior shader's).</summary>
     private static readonly Color LampGlow = new(1f, 0.97f, 0.90f, 0.35f);
-    private static readonly Color TermYellow = C(0.95f, 0.76f, 0.16f);
+    private static readonly Color TermYellow = C(0.95f, 0.76f, 0.16f).As(HallSurface.Paint);
+    private static readonly Color TermStair = C(0.72f, 0.70f, 0.66f).As(HallSurface.FloorLand), TermNosing = C(0.50f, 0.48f, 0.45f).As(HallSurface.Rubber);
     private static ShaderMaterial? _terminalGlass;
     /// <summary>A terminal's panes, one material for all.</summary>
     public static ShaderMaterial TerminalGlass() => _terminalGlass ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terminal_glass.gdshader") };
@@ -50,14 +51,24 @@ public static partial class InteriorMeshBuilder
 
     private static Color TermFloor(TerminalZone z) => z.Kind switch
     {
-        ZoneKind.GateLounge or ZoneKind.BusGate when z.Patch => C(0.30f, 0.38f, 0.48f),
-        ZoneKind.Lounge => C(0.44f, 0.36f, 0.32f),
-        ZoneKind.Observation => C(0.56f, 0.50f, 0.42f),
-        ZoneKind.Security or ZoneKind.PassportIn or ZoneKind.PassportOut or ZoneKind.Customs or ZoneKind.WayOut => C(0.58f, 0.61f, 0.64f),
-        ZoneKind.Staff or ZoneKind.BaggageHall => C(0.56f, 0.56f, 0.55f),
-        ZoneKind.Reclaim => C(0.66f, 0.66f, 0.65f),
-        _ => z.Access is Access.Airside or Access.International ? C(0.70f, 0.67f, 0.62f) : C(0.74f, 0.74f, 0.73f),
+        // (in the realistic styles the pier's own floor goes on under the seats, as in the photos)
+        ZoneKind.GateLounge or ZoneKind.BusGate when z.Patch => C(0.30f, 0.38f, 0.48f).As(HallSurface.FloorAir),
+        ZoneKind.Lounge => C(0.44f, 0.36f, 0.32f).As(HallSurface.Carpet),
+        ZoneKind.Observation => C(0.56f, 0.50f, 0.42f).As(HallSurface.FloorLand),
+        ZoneKind.WayOut => C(0.58f, 0.61f, 0.64f).As(HallSurface.FloorAir),
+        ZoneKind.Security or ZoneKind.PassportIn or ZoneKind.PassportOut or ZoneKind.Customs => C(0.58f, 0.61f, 0.64f).As(HallSurface.Vinyl),
+        ZoneKind.Staff or ZoneKind.BaggageHall => C(0.56f, 0.56f, 0.55f).As(HallSurface.Concrete),
+        // (the bags come out at the check-in halls' floor)
+        ZoneKind.Reclaim => C(0.66f, 0.66f, 0.65f).As(HallSurface.FloorLand),
+        _ => z.Access is Access.Airside or Access.International ? C(0.70f, 0.67f, 0.62f).As(HallSurface.FloorAir) : C(0.74f, 0.74f, 0.73f).As(HallSurface.FloorLand),
     };
+
+    /// <summary>The joints in a floor: a darker line, and in the building's own floor a surface of its own, whose colour the realistic styles have from the airport.</summary>
+    private static Color TermJoint(TerminalZone z)
+    {
+        var c = TermFloor(z).Dim(0.86f);
+        return HallSurfaces.Of(c) switch { HallSurface.FloorLand => c.As(HallSurface.JointLand), HallSurface.FloorAir => c.As(HallSurface.JointAir), _ => c };
+    }
 
     private static Vector3 V3(Vector2 p, float y) => new(p.X, y, p.Y);
 
@@ -118,7 +129,7 @@ public static partial class InteriorMeshBuilder
                     foreach (var part in TerminalShape.Without(mine.SelectMany(m => m.ClipRect(line)).ToList(), off.Where(o => TerminalPlanner.Meet(o.Item1, o.Item2, Turn.None, line))))
                     {
                         var t = part.Triangles();
-                        for (int i = 0; i + 2 < t.Count; i += 3) s.Tri(V3(t[i], y0 + 0.006f), V3(t[i + 1], y0 + 0.006f), V3(t[i + 2], y0 + 0.006f), TermFloor(z) * 0.86f, false);
+                        for (int i = 0; i + 2 < t.Count; i += 3) s.Tri(V3(t[i], y0 + 0.006f), V3(t[i + 1], y0 + 0.006f), V3(t[i + 2], y0 + 0.006f), TermJoint(z), false);
                     }
                 }
             if (z.Clear < 5) return;
@@ -130,8 +141,8 @@ public static partial class InteriorMeshBuilder
                 foreach (var part in TerminalShape.Without(body.SelectMany(m => m.ClipRect(line)).ToList(), above.Where(o => TerminalPlanner.Meet(o.Frame, o.Item2, Turn.None, line))))
                 {
                     float hi = y0 + z.Clear, lo = hi - deep;
-                    Flat(part, lo, TermCeiling * 0.93f, false);
-                    foreach (var (a, b) in part.Edges()) s.Quad(V3(a, lo), V3(b, lo), V3(b, hi), V3(a, hi), TermCeiling * 0.88f, false);
+                    Flat(part, lo, TermCeiling.Dim(0.93f), false);
+                    foreach (var (a, b) in part.Edges()) s.Quad(V3(a, lo), V3(b, lo), V3(b, hi), V3(a, hi), TermCeiling.Dim(0.88f), false);
                 }
             }
         }
@@ -251,10 +262,10 @@ public static partial class InteriorMeshBuilder
         {
             const float back = -0.05f;
             s.Quad(map(a, ya, back), map(b, ya, back), map(b, yb, back), map(a, yb, back), TermFrame, false);
-            s.Quad(map(a, ya, back), map(a, yb, back), map(a, yb, d), map(a, ya, d), TermFrame * 0.85f, false);
-            s.Quad(map(b, ya, back), map(b, yb, back), map(b, yb, d), map(b, ya, d), TermFrame * 0.85f, false);
-            s.Quad(map(a, ya, back), map(b, ya, back), map(b, ya, d), map(a, ya, d), TermFrame * 0.7f, false);
-            s.Quad(map(a, yb, back), map(b, yb, back), map(b, yb, d), map(a, yb, d), TermFrame * 1.1f, false);
+            s.Quad(map(a, ya, back), map(a, yb, back), map(a, yb, d), map(a, ya, d), TermFrame.Dim(0.85f), false);
+            s.Quad(map(b, ya, back), map(b, yb, back), map(b, yb, d), map(b, ya, d), TermFrame.Dim(0.85f), false);
+            s.Quad(map(a, ya, back), map(b, ya, back), map(b, ya, d), map(a, ya, d), TermFrame.Dim(0.7f), false);
+            s.Quad(map(a, yb, back), map(b, yb, back), map(b, yb, d), map(a, yb, d), TermFrame.Dim(1.1f), false);
         }
         int n = door ? 2 : Math.Max(1, (int)MathF.Round((u1 - u0) / 3));
         for (int i = 0; i <= n; i++)
@@ -283,7 +294,7 @@ public static partial class InteriorMeshBuilder
         var side = (Math.Abs(along.Y) > 0.95f ? Vector3.Right : along.Cross(Vector3.Up).Normalized()) * r;
         var up = side.Cross(along).Normalized() * r;
         Vector3[] c = [side + up, up - side, -side - up, side - up];
-        for (int i = 0; i < 4; i++) s.Quad(a + c[i], b + c[i], b + c[(i + 1) % 4], a + c[(i + 1) % 4], col * (i == 0 ? 1f : 0.85f), false);
+        for (int i = 0; i < 4; i++) s.Quad(a + c[i], b + c[i], b + c[(i + 1) % 4], a + c[(i + 1) % 4], col.Dim(i == 0 ? 1f : 0.85f), false);
         s.Quad(a + c[0], a + c[1], a + c[2], a + c[3], col, false);
         s.Quad(b + c[0], b + c[1], b + c[2], b + c[3], col, false);
     }
@@ -305,7 +316,7 @@ public static partial class InteriorMeshBuilder
         for (int i = 0; i + 2 < d.Vertices.Length; i += 3)
         {
             if (!Ours(d.Vertices[i], d.Vertices[i + 1], d.Vertices[i + 2])) continue;
-            for (int k = 0; k < 3; k++) { s.V.Add(To(d.Vertices[i + k])); s.C.Add(d.Colors[i + k]); }
+            for (int k = 0; k < 3; k++) { s.V.Add(To(d.Vertices[i + k])); s.C.Add(HallSurfaces.Bare(d.Colors[i + k])); }
         }
         for (int i = 0; i + 2 < d.Collision.Length; i += 3)
             if (Ours(d.Collision[i], d.Collision[i + 1], d.Collision[i + 2]))
@@ -318,6 +329,7 @@ public static partial class InteriorMeshBuilder
             ZoneKind.Toilets => C(0.36f, 0.52f, 0.56f), ZoneKind.KidsArea => C(0.44f, 0.62f, 0.36f), ZoneKind.Lounge => C(0.36f, 0.26f, 0.42f),
             ZoneKind.Staff => TermWallStaff, _ => C(0.66f, 0.62f, 0.56f),
         };
+        if (z.Kind != ZoneKind.Staff) skin = skin.As(HallSurface.Cladding);
         var rooms = toilets ? l.Floors[0].Rooms.Skip(1) : l.Floors[0].Rooms;
         for (int side = 0; side < 4; side++)
         {
@@ -338,7 +350,7 @@ public static partial class InteriorMeshBuilder
             Face(s, (u, y, back) => V3(z.Frame.Out(across ? new Vector2(from + u, line - sign * back) : new Vector2(line - sign * back, from + u)), y), len, y0, y0 + lid, cuts, skin, skin, 0);
         }
         if (lid < hall - 0.05f)
-            s.Quad(V3(z.Frame.Out(new(r.X0, r.Z0)), y0 + lid), V3(z.Frame.Out(new(r.X1, r.Z0)), y0 + lid), V3(z.Frame.Out(new(r.X1, r.Z1)), y0 + lid), V3(z.Frame.Out(new(r.X0, r.Z1)), y0 + lid), skin * 0.8f);
+            s.Quad(V3(z.Frame.Out(new(r.X0, r.Z0)), y0 + lid), V3(z.Frame.Out(new(r.X1, r.Z0)), y0 + lid), V3(z.Frame.Out(new(r.X1, r.Z1)), y0 + lid), V3(z.Frame.Out(new(r.X0, r.Z1)), y0 + lid), skin.Dim(0.8f));
     }
 
     // ---- between floors ---------------------------------------------------------------------------------------------------
@@ -372,14 +384,14 @@ public static partial class InteriorMeshBuilder
         {
             float za = flat + going * i, zb = za + going, ya = riser * i, yb = ya + riser;
             if (level) { ya = yb = 0.02f; }
-            var tread = stairs ? StairStone : TermStep;
-            t0.Quad(P(-half, yb, za), P(half, yb, za), P(half, yb, zb), P(-half, yb, zb), level && i % 2 != 0 ? tread * 1.25f : tread, false);
+            var tread = stairs ? TermStair : TermStep;
+            t0.Quad(P(-half, yb, za), P(half, yb, za), P(half, yb, zb), P(-half, yb, zb), level && i % 2 != 0 ? tread.Dim(1.25f) : tread, false);
             // a marked front edge, on the riser where the climber sees it, and yellow sides a foot stays off
             if (!level)
             {
                 float nose = yb - riser * 0.28f;
-                t0.Quad(P(-half, ya, za), P(half, ya, za), P(half, nose, za), P(-half, nose, za), tread * 0.7f, false);
-                t0.Quad(P(-half, nose, za), P(half, nose, za), P(half, yb, za), P(-half, yb, za), stairs ? StairNosing : tread * 1.5f, false);
+                t0.Quad(P(-half, ya, za), P(half, ya, za), P(half, nose, za), P(-half, nose, za), tread.Dim(0.7f), false);
+                t0.Quad(P(-half, nose, za), P(half, nose, za), P(half, yb, za), P(-half, yb, za), stairs ? TermNosing : tread.Dim(1.5f), false);
             }
             if (!stairs)
                 foreach (int side in new[] { -1, 1 })
@@ -394,8 +406,8 @@ public static partial class InteriorMeshBuilder
         }
         // the landings; a moving stair's upper one reaches over the step that goes under it
         float head = run - flat - (stairs ? 0 : going * (level ? 2 : 1)), foot = level ? flat + going : flat;
-        if (!stairs && !level) s.Quad(P(-half, rise - riser, head), P(half, rise - riser, head), P(half, rise + 0.03f, head), P(-half, rise + 0.03f, head), TermStep * 0.7f, false);
-        foreach (var (a, b, y) in new[] { (0f, foot, level ? 0.045f : 0.022f), (head, run, rise + (stairs ? 0.022f : level ? 0.045f : 0.035f)) }) s.Quad(P(-half, y, a), P(half, y, a), P(half, y, b), P(-half, y, b), stairs ? StairStone : TermMetal, false);
+        if (!stairs && !level) s.Quad(P(-half, rise - riser, head), P(half, rise - riser, head), P(half, rise + 0.03f, head), P(-half, rise + 0.03f, head), TermStep.Dim(0.7f), false);
+        foreach (var (a, b, y) in new[] { (0f, foot, level ? 0.045f : 0.022f), (head, run, rise + (stairs ? 0.022f : level ? 0.045f : 0.035f)) }) s.Quad(P(-half, y, a), P(half, y, a), P(half, y, b), P(-half, y, b), stairs ? TermStair : TermMetal, false);
         var stand = new List<Vector3>();
         (float Z, float Y)[] path = level ? [(-0.05f, 0), (run + 0.05f, 0)] : [(-0.05f, 0), (flat, 0.0f), (run - flat, rise), (run + 0.05f, rise)];
         for (int i = 0; i + 1 < path.Length; i++)
@@ -433,7 +445,7 @@ public static partial class InteriorMeshBuilder
         {
             var (a, b) = (path[i], path[i + 1]);
             if (b.Y - under <= 0) continue;
-            s.Quad(P(-w / 2, Math.Max(0, a.Y - under), a.Z), P(w / 2, Math.Max(0, a.Y - under), a.Z), P(w / 2, b.Y - under, Math.Min(run, b.Z)), P(-w / 2, b.Y - under, Math.Min(run, b.Z)), TermMetal * 0.8f, false);
+            s.Quad(P(-w / 2, Math.Max(0, a.Y - under), a.Z), P(w / 2, Math.Max(0, a.Y - under), a.Z), P(w / 2, b.Y - under, Math.Min(run, b.Z)), P(-w / 2, b.Y - under, Math.Min(run, b.Z)), TermMetal.Dim(0.8f), false);
         }
         if (level) return;
         s.Col.AddRange([P(-w / 2, 0, run), P(w / 2, 0, run), P(w / 2, rise - 0.02f, run), P(-w / 2, 0, run), P(w / 2, rise - 0.02f, run), P(-w / 2, rise - 0.02f, run)]);
@@ -473,7 +485,7 @@ public static partial class InteriorMeshBuilder
         var (s, glass, leaf) = (new Scratch(), new Scratch(), new Scratch());
         float x = w / 2 - 0.16f, z0 = 0.16f, z1 = run - 0.16f, h = 2.3f;
         s.Collider(new Vector3(-x, -0.12f, z0), new Vector3(x, 0.012f, z1));
-        s.Box(new Vector3(-x, -0.12f, z0), new Vector3(x, 0.02f, z1), TermStep * 1.4f, false);
+        s.Box(new Vector3(-x, -0.12f, z0), new Vector3(x, 0.02f, z1), TermStep.Dim(1.4f), false);
         s.Box(new Vector3(-x, h, z0), new Vector3(x, h + 0.08f, z1), TermMetal, true);
         s.Quad(new(-x + 0.3f, h - 0.01f, z0 + 0.3f), new(x - 0.3f, h - 0.01f, z0 + 0.3f), new(x - 0.3f, h - 0.01f, z1 - 0.3f), new(-x + 0.3f, h - 0.01f, z1 - 0.3f), LampGlow, false);
         foreach (var (a, b) in new[] { (new Vector3(-x, 0, z0), new Vector3(-x, 0, z1)), (new Vector3(x, 0, z0), new Vector3(x, 0, z1)), (new Vector3(-x, 0, z1), new Vector3(x, 0, z1)) })
@@ -496,7 +508,7 @@ public static partial class InteriorMeshBuilder
         }
         // solid 4 cm thick, drawn 2, and up into the lintel: a landing's slide into the panels beside it, whose faces theirs would share
         leaf.Collider(new Vector3(0.005f, 0, -0.02f), new Vector3(LiftDoor, 2.15f, 0.02f));
-        leaf.Box(new Vector3(0.005f, 0, -0.01f), new Vector3(LiftDoor, 2.17f, 0.01f), TermMetal * 1.12f, false);
+        leaf.Box(new Vector3(0.005f, 0, -0.01f), new Vector3(LiftDoor, 2.17f, 0.01f), TermMetal.Dim(1.12f), false);
         static MeshData Data(Scratch t) => new(t.V.ToArray(), t.C.ToArray(), t.Col.ToArray());
         return (Data(s), Data(glass), Data(leaf));
     }
@@ -611,7 +623,8 @@ public static partial class InteriorMeshBuilder
             foreach (var (a, b) in storeys) Storey(Map, len, a, b, a + 0.7f);
             Edge(Map, len, plan.Height, parapet);
         }
-        return new TerminalShellMesh(new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray()),
+        // (the figures' material reads the alpha as a finish)
+        return new TerminalShellMesh(new MeshData(s.V.ToArray(), HallSurfaces.Bare(s.C), s.Col.ToArray()),
             blinds.ToDictionary(b => b.Key, b => new MeshData(b.Value.V.ToArray(), b.Value.C.ToArray(), [])),
             new MeshData(slab.V.ToArray(), slab.C.ToArray(), slab.Col.ToArray())) { Shade = Shade(shape) };
 

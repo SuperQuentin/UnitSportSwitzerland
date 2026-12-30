@@ -64,6 +64,30 @@ public class LiftPartsTests
             }
     }
 
+    /// <summary>
+    /// A station worked out where the terrain may not be asked, its questions answered in between, is the one built on the terrain
+    /// itself, and few rounds do.
+    /// </summary>
+    [Theory, MemberData(nameof(Stations))]
+    public void AStationBuiltFromAnswersIsTheOneBuiltOnTheTerrain(RopewayKind kind, int seats, bool? detachable, bool top, float slope)
+    {
+        var plan = LiftStationPlan.Of(Line(kind, seats, detachable), top);
+        float Terrain(float r, float u) => slope * Math.Abs(r) + 0.7f * MathF.Sin(r * 0.31f + u * 0.17f) - 0.4f;
+        foreach (bool covered in new[] { false, true })
+        {
+            var ground = new LiftGround();
+            var parts = LiftStationParts.Build(plan, ground.At, covered);
+            int rounds = 1;
+            for (; ground.Asked.Count > 0; rounds++)
+            {
+                Assert.True(rounds < 30, $"still {ground.Asked.Count} questions after {rounds} rounds");
+                while (ground.Answer(Terrain)) { }
+                parts = LiftStationParts.Build(plan, ground.At, covered);
+            }
+            Assert.Equal(LiftStationParts.Build(plan, Terrain, covered), parts);
+        }
+    }
+
     private static LiftRect Under(in LiftPart p) => LiftRect.Between(p.Box.Position.X, -p.Box.Position.Z, p.Box.End.X, -p.Box.End.Z);
 
     [Theory, MemberData(nameof(Stations))]

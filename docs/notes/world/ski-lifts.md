@@ -12,6 +12,12 @@
   - A block loads when it is first asked for, so the first answer is empty. A client's camera asks all the time; on the server
     `KeepReady` does, each second round who is on foot or on skis. Without it the first `/lift` or seat of a lift was refused.
   - Some gondolas are drawn by TLM as two parallel cables, so they show as two lines (follow-up).
+- **The map's line is the lift's middle** (#3383): `RopewayLine.Lay` puts the way-up cable (`E`, `N`, `At`, `Point`) half of `Side` to the
+  right of the map's points, along the corner's bisector at a bend, so the way down lies as far to the left. Measured: 0.0 m median between
+  the map's line and the middle of the station buildings at 1,470 ends, and on aerial pictures the line runs through the middle of the
+  pylons of cable cars, gondolas and chairlifts alike. Not moved: a lift drawn as its two cables (`TwinGap`) and a goods rope.
+  **`Drawn(i)`** is the map's own point: `Key`, `Id` and the match with `ropeways.json.gz` come from it. What asks where a station is
+  asks the station plan or `Point`, never the map's end.
 - **Carriers** (`RopewayMotion`, pure; `RopewayTests`, `LiftMotionTests`): all make the same round trip, an equal time
   apart. Every peer draws the same carrier in the same place; nothing is sent.
 
@@ -48,10 +54,25 @@
   - **Gotcha 2, culling**: a MultiMesh's culling box is stale once its instances move, so each line
     gets a `CustomAabb` round itself, redone on a shift. Without both the carriers were drawn
     kilometres away, or culled.
-- **Riding** (`FootPlayer.Lift.cs`), on foot, skis or a snowboard. A cabin is boarded with interact within 8 m of its bottom
-  station (`RopewayMotion.Next`), the body waiting on the station spot. Chairs and drag lifts pick one up (next section).
-  From then on `Carrier` follows the carrier on the clock: on the chair, on the cabin's floor (hidden inside), or pulled
-  along the snow.
+- **Walk-in cabins** (`LiftCabins`, #2341): a gondola or cable car is never boarded with a key. Within 70 m of the camera (on the
+  server, of a player) its carriers are `CabinHost`s, decks as a bus is (`IDeckHost`, key `t:lift_<line id>_<carrier>`): one walks
+  in through the open doors, stands or moves about, and walks out at either end, up or down.
+  - Every peer has the cabin where the clock puts it, and a rider replicates in its frame (`DeckOn`): nothing else is sent.
+  - `CabinShape` is the one description of the room, the door and the bench: the drawn cabin (`CabinModel`), its solid walls
+    and the platform's gap all come from it. A gondola's door is on its right; a cable car's on the outside of its own track,
+    or both between the two where `RopewayLine.Island` says there is no room outside (Betten Dorf, beside the railway).
+    Where the middle is blocked too, `RopewayLine.Only` is the one cabin people can reach: the other's `Doors` stay shut.
+  - Farther off, the carriers are the MultiMesh's as before; `RopewayLayer` leaves out those that are cabins.
+  - A closed lift does not stop while somebody is in a cabin, and one that stands runs again when somebody is shut in
+    (`LiftDesk.Tick`, `RopewayService.InCabins`): nobody asks before walking in, so `EmptyBy` alone would strand them.
+  - Panes in the Realistic styles are the cars' `real_car_glass` (`from_seat` 0.8): the plain glass's mirror pass turned them milky.
+  - **Asking whether somebody rides a lift**: `FootPlayer.LiftLine` is for chairs and drag lifts. In a cabin it is 0 and `DeckOn`
+    says it: `CabinHost.Parse(deck)` gives the line and the carrier (`StoryRides` does, for the cable car's announcements at Betten).
+  - A cabin's floor passes at the station's floor (`Rail`): without a platform there it hangs metres above the ground, so
+    the cabins need the stations. The fun course's gondola (`FunCourse.GondolaFoot`) has level ground at both ends instead.
+  - Not yet: sitting on the benches; walking in with skis on the feet.
+- **Riding** (`FootPlayer.Lift.cs`), on foot, skis or a snowboard. Chairs and drag lifts pick one up (next section).
+  From then on `Carrier` follows the carrier on the clock: on the chair, or pulled along the snow.
   - A drag lift is let go of with interact again; there is no getting off a chair half way.
   - **Camera**: `Carried()` returned before anything else ran, so the chase camera stood still.
     On a lift it is updated, and on a chair or in a cabin it sits higher and further back
@@ -148,7 +169,7 @@
   - **Control cabin** (`LiftControls`, `LiftPanel`): standing in `LiftStationPlan.Booth`, interact opens the panel. The server
     checks who asks and that they are within 60 m of a station.
   - **Long names** (`LiftNames`): a board takes one line or two of at most 44 letters. A line joined from sections has all their names (up to 121 letters): then its first and last place, also in prompts and on the panel.
-  - **Gates and boards** (`LiftBoards`, `LiftBoardMeshes`): at the plan's places and heights (`plan.Height`, again when the terrain under them changes), in the station's material (`LiftSurface`), drawn by each peer for itself; a gate has no
+  - **Gates and boards** (`LiftBoards`, `LiftBoardMeshes`): at the plan's places and heights (`plan.Height`, again when the terrain under them changes), in the station's material (`LiftSurface`), drawn by each peer for itself; at a closed hall one more hangs over the first door (`DoorBoard`), and inside only those that have room; a gate has no
     collision, since it opens for everybody.
   - **Sounds** (`LiftSounds`, `LiftCues`): the drive in the two nearest stations, sheaves at pylons, doors, the bell. A cue is a
     moment of a carrier's round trip, so it follows the lift's own time. A pylon is a survey point of the cable, at least 15 m
@@ -156,6 +177,13 @@
   - `tools/liftruncheck.sh` (net tier): C closes the lift from the cabin while W rides it, W still arrives, L joins late. `tools/liftrunshots.sh ["Gondola;Cable car"]`: pictures of gates, boards and panel at the fun course's chairlift or at lifts of the Ski area, in one run.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
+  - **Built off the main thread**: one worker thread (`BuildScheduler`) works out the parts, the meshes and the cables, up to four pieces
+    under way. It may not ask the terrain: `LiftGround` notes each height it lacks, the main thread answers, the station is worked out again
+    until it asks nothing, so it is the one built on the true terrain (tested). The main thread makes nodes and shapes (shape owners, not a
+    node each) in small steps, at most 1.5 ms a frame, and puts one piece a frame in place; what it replaces stands until then. An origin shift
+    or a line let go drops what is under way. Before, a station took one frame of up to 57 to 85 ms.
+  - `--no-liftworks` leaves them out; `--no-liftworks blink` shows them every other half second (a frame's cost with and without, in one
+    `--perflog`) and prints `[liftworks]`: this script's own time a frame, and the frames it built in.
   - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`
     puts it in the world. Whatever stands or happens at a station takes its place from there.
   - **On a slope** (`LiftWalk`, `plan.Walks(ground)`): only the boarding and unloading part is level. The queue and the ways out lie on the
@@ -184,10 +212,38 @@
   - **The data's own building** at an open station goes as its leaf is read (`LiftLeaves`), if no longer than 34 m: a restaurant the
     lift is built onto stays.
   - A ropeway for goods (`RopewayLine.Goods`: a rope tow OSM does not know) has cables and pylons, no carriers and no stations.
+- **Closed stations are halls (#3383, R6)**: `RopewayInfo.Hall0/1` (the building's outer faces from the end, up the line) and `Doors0/1`.
+  - `LiftHall` is the hall as data: faces, floor, ceiling, openings (window, door, the carriers' mouth), lamps, frames. `LiftPart.Room`
+    says floor, wall or ceiling. A shader that lights rooms from a table reads these; there are no lamp nodes.
+  - `LiftHallParts` builds it, one design a kind of lift, round the open station's own drive or portal. `LiftHall.Needs` is the least a
+    building must hold; an end without room for one goes open. No end may be a closed building without a hall: nobody could get in or out.
+  - `LiftLeaves.Dress(leaf, hall)`: the ground inside and 3 m round it is cut to just under the floor, then rises 0.7 m a metre to its own
+    height; the map's building goes if 55 % of its faces are in halls (all lifts' together: Betten Dorf and Bettmeralp are shared by two), else it is cut along the hall's walls and over its roof (`Outside`),
+    and the rest gets no door. A door inside a large building has a **passage** through it (`LiftDoor.Passage`, m; the third number of each door).
+  - **Way in**: before each door the ground may rise only 0.3 m a metre, over the door's width and 1.2 m each side (`LiftLeaves.Most`, `Rise`), up to 45 m
+    out: a hall sunk into a slope gets a cut way to its door. The data stage first moves the door to where the ground is level.
+  - **What stays of the building before a hall**: its own wall up to 1 m before a hall's wall goes (`LiftLeaves.Skin`); where the building goes on before the
+    carriers' way out they get a lined way through it (`RopewayInfo.Ahead0/1`, `LiftHall.Ahead`: bays as high as the cable there).
+  - **A covered path through a station** (a TLM tunnel up to 4 m wide, Bettmeralp) ends at its two mouths (`LiftLeaves.Roads`): its tube would cross the hall
+    and lie bare where the ground is cut. `RoadTile.With` keeps every segment's index.
+  - **Trees**: at both ends of every lift, open stations too, none within the carriers' room over 30 m of line, nor on the way to the doors
+    and to where travellers land (`LiftLeaves.Clear`; the crown is counted). Nothing clears trees farther along a lift.
+  - The room is a mesh of its own ("Inside"), its material chosen in `LiftWorks.Inside` alone; `LiftFinish` says what each face is made of.
+  - `LiftHall.Leads` is the walk search the data stage picks doors with: round the cabin, the queue's rails and the portal's columns
+    (`LiftStationPlan.Portal`), so what else stands on the floor must be told to it.
+  - **Small cable cars** (`RopewayLine.Small`, 15 people or fewer, or `RopewayInfo.Small` where the size is not known): tracks 4.5 m apart
+    (6 m with the platform between them), a cabin 2.0 by 2.6 m.
+  - `LiftHallTests` walks from every door to every carrier, the control cabin and out again, in the smallest hall too.
+    With the data written, the same walk goes through every real hall.
+- **Small cable cars** (`RopewayLine.Small`: 15 people or fewer, more than half of the known ones): a cabin 2.0 by 2.6 m, tracks from 4.5 m
+  apart. `CabinShape.Of` has the size for the model and the deck, `RopewayLayer.SmallCableCarScale` for the far ones.
 - **To look at any type without the real map (#3435)**: the test world "Ski area" (`--world fixture --chunks fixture:lifts`,
-  `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, two of them with a walled building over
-  the bottom station (closed halls), a chairlift with one over both ends that stays closed. A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
-- **Checks**: `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
+  `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, five of them with a closed hall round
+  the bottom station, a chairlift with a walled building over both ends that stays closed. A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
+- **Checks**: `tools/cabinnetcheck.sh` (net tier, no terrain data, #2341): on the fun course's gondola two players walk into the same
+  moving cabin with no key, ride up, walk out and ride another down; each must stay aboard and see the other at its place in it. With a name
+  from the "Ski area" (`tools/cabinnetcheck.sh "Small cable car, one cabin"`) they ride that lift: a cable car is waited for at its platform.
+  - `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
   once, up 51 m in 104 s, set down on skis, RESULT ok. On the chairlift
   (`--at 2584724,1105182`, 1390 m, about 5 min) the ride and camera are shown by `--midshot`.
   - `tools/liftnetcheck.sh` (net tier, no terrain data, #1609): server plus A and B on the fun fixture

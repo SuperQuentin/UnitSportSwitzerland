@@ -75,7 +75,8 @@
   any push added to its velocity), taken back by the feet's grip and capped: sway 0.45 of it, grip
   1.5 m/s², 1 m/s; full all of it, 2 m/s², 3 m/s; beside a pole (0.35 m) a quarter. A hard brake from
   35 km/h (5.3 m/s² measured): sway 0.1 m, full 0.5 m forward. Knocked down (`_stunTimer`) past 7
-  (sway) or 4.5 m/s² (full) held 0.35 / 0.25 s, twice that holding a pole.
+  (sway) or 4.5 m/s² (full) held 0.35 / 0.25 s, twice that holding a pole. A host placed by the server's clock says its own speed
+  (`IDeckHost.DeckVelocity`, a lift's cabin): measured from its frames, a slow frame is a jolt that shoves whoever stands in it.
 - **Falls and getting up aboard** (#2935, `FootPlayer.Deck.cs`): a landing on the deck one left the floor of is as hard as the drop
   in the vehicle (`CapDeckFall`), since a pitching cabin lets go of the feet without a fall and the gathered speed knocked people out;
   who is knocked out aboard gets up at the last safe spot *of that deck* (`ReviveAboard`), not where the vehicle was then.
