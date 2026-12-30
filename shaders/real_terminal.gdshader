@@ -239,6 +239,9 @@ void fragment() {
         if (what < 1 || what > 21 || abs(code - float(what)) > 0.13) {
             // no number: a floor (warm or blue ones are carpet), a ceiling, or paint
             what = n.y > 0.7 ? (max(col.r, col.b) > min(col.r, col.b) * 1.35 ? CARPET : STONE) : n.y < -0.7 ? CEILING : PAINT;
+            // a bar's black walls: the darkest paint still gives back some of the light
+            float tone = dot(col, vec3(0.2126, 0.7152, 0.0722));
+            col += max(0.09 - tone, 0.0) * mix(vec3(1.0), col / max(tone, 0.004), 0.5);
         }
         vec3 ln = normalize(transpose(mat3(MODEL_MATRIX)) * (mat3(INV_VIEW_MATRIX) * nv));
         vec2 uv = abs(ln.y) > 0.7 ? local_pos.xz : vec2(abs(ln.x) > abs(ln.z) ? local_pos.z : local_pos.x, local_pos.y);
@@ -289,7 +292,7 @@ void fragment() {
             vec2 way = normalize(vec2(-ln.z, ln.x) + vec2(1e-5, 0.0));
             float along = dot(local_pos.xz, way);
             float gap = abs(ln.y) > 0.7 ? 0.0 : line_every(along, 1.2, 0.008, max(length(vec2(dFdx(along), dFdy(along))), 1e-5));
-            col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.45) * 0.62 * (1.0 - 0.6 * gap);
+            col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.65) * 0.95 * (1.0 - 0.6 * gap);
             rough = 0.36;
         } else if (what == VINYL) {
             col *= 0.80 * (0.98 + 0.04 * noise21(uv * 0.8)) * (1.0 + 0.12 * (hash21(floor(uv * 160.0)) - 0.5) * (1.0 - smoothstep(0.003, 0.012, px)));
