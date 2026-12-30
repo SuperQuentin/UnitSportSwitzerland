@@ -154,7 +154,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     /// <summary>The most drawn and the most with bones, by the quality chosen; none with the street's people switched off.</summary>
     private static (int People, int Figures) Most() => GameSettings.Current.TrafficWalkers == 0 && !Asked ? (0, 0) : GameSettings.Current.EffectiveDetail switch
     {
-        DetailPreset.VeryLow => (16, 4), DetailPreset.Low => (30, 6), DetailPreset.Medium => (45, 9), _ => (80, 12),
+        DetailPreset.VeryLow => (16, 4), DetailPreset.Low => (30, 6), DetailPreset.Medium => (45, 9), _ => (80, 10),
     };
 
     public override void _Process(double delta)
