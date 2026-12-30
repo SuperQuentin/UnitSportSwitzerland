@@ -431,7 +431,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the cars already standing in the car parks (#499); the server promotes one when it is
         // touched, every peer works the fleet out for itself from the tile and nothing is sent
         if (Systems.On(Systems.Dormant) && _chunks.Origin is { } dormantOrigin)
-            AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin) { PavingLift = PavingLift() });
+            AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin) { PavingLift = PavingLift(), Changes = () => _earth?.Leaves.Changes });
         // the paddle steamer at the Nyon landing (#303): likewise
         AddChild(new World.SteamerBerth(Ground));
         // the timetabled CGN steamers (#379): offline the game runs them, online the server
@@ -582,6 +582,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         {
             var lifts = World.Ropeways.RopewayService.Create(this, () => TileFiles, Ground!);
             AddChild(new World.Ropeways.RopewayLayer(lifts, Ground!));
+            AddChild(new World.Ropeways.LiftCabins(lifts, Ground!, draw: true));
             // their pass gates, boards and sounds (#3383)
             AddChild(new World.Ropeways.LiftBoards(lifts, Ground!));
             if (Systems.On(Systems.Audio)) AddChild(new World.Ropeways.LiftSounds(lifts, Ground!));
@@ -592,6 +593,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
                 if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
             }, solidOnly: false));
+            AddChild(new World.Ropeways.LiftBoardingLayer(lifts, Ground!));   // gates, carpets, safety bars (#3383)
             AddChild(new World.Snow.SlopeHud(() => LocalPlayer, Ground!));
         }
         // a sign over every bank door (#213)
@@ -2330,6 +2332,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     if (Rideable.Arcade) yield return (PlayerInput.Boost, "Boost");
                 }
             }
+            // on a lift the skis only hang there (#3383): its own rows above say all there is to do
+            else if (p.Vehicle is SnowRide && p.LiftLine != 0) { }
             else if (p.Vehicle is { } gear)
             {
                 if (p.IsOnFloor()) yield return (PlayerInput.RideMenu, $"Take off the {gear.Label.ToLowerInvariant()}");

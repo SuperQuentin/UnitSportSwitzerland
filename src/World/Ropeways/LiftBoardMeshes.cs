@@ -42,9 +42,15 @@ public static class LiftBoardMeshes
         box(new Vector3(-w + 0.025f, -0.16f, 0), new Vector3(0.05f, 0.27f, 0.03f), LiftSurface.Painted, Accent);
     });
 
-    /// <summary>A board over a way <paramref name="width"/> m wide, its middle <paramref name="middle"/> m up, on two posts.</summary>
+    /// <summary>A board over a way <paramref name="width"/> m wide, its middle <paramref name="middle"/> m up, on two posts; 0: on a wall, its middle at the origin.</summary>
     public static ArrayMesh Board(float width, float middle)
     {
+        if (middle == 0)
+            return Build(box =>
+            {
+                box(new Vector3(0, 0, -0.03f), new Vector3(BoardWidth + 0.1f, BoardHeight + 0.1f, BoardDepth), LiftSurface.Galvanised, Steel);
+                box(Vector3.Zero, new Vector3(BoardWidth, BoardHeight, BoardDepth), LiftSurface.Printed, Panel);
+            });
         float half = Mathf.Max(width, BoardWidth) / 2 + 0.15f, top = middle + BoardHeight / 2;
         return Build(box =>
         {
@@ -99,6 +105,8 @@ public static class LiftBoardMeshes
     {
         yield return ("Pass gates", () => new LiftGates(3, 1f) { Shown = 0.4f });
         yield return ("Station board", () => new LiftBoard(2.6f, 2.7f, "Médran", "Gondola", "Open", "Next cabin in 12 s", true));
+        yield return ("Station board, a long name", () => new LiftBoard(2.6f, 2.7f, "Trockener Steg - Matterhorn glacier paradise", "Cable car", "Open", "Leaves in 45 s", true));
+        yield return ("Station board, the longest", () => new LiftBoard(2.6f, 2.7f, "Barzettes - Marolires (Violettes Express) - Marolires - Violettes (Violettes Express)", "Gondola", "Open", "One every 12 s, 9 min to the top", true));
         yield return ("Station board, closed", () => new LiftBoard(2.6f, 2.7f, "Bettmeralp", "Cable car", "Closed for strong wind", "", false));
     }
 }
@@ -185,8 +193,11 @@ public partial class LiftBoard : Node3D
         ZoomRanges.Track(board);
         float z = LiftBoardMeshes.BoardDepth / 2 + 0.012f;
         bool named = name.Length > 0;
-        Line(named ? name : kind, new Vector3(0, middle + 0.25f, z), 0.27f, White);
-        if (named) Line(kind, new Vector3(0, middle + 0.05f, z), 0.13f, Dim);
+        var (first, second) = LiftNames.Lines(named ? name : kind);
+        bool two = second.Length > 0;
+        Line(first, new Vector3(0, middle + (two ? 0.33f : 0.25f), z), two ? 0.18f : 0.27f, White);
+        if (two) Line(second, new Vector3(0, middle + 0.17f, z), 0.18f, White);
+        if (named) Line(kind, new Vector3(0, middle + (two ? 0.02f : 0.05f), z), 0.13f, Dim);
         _state = Line("", new Vector3(0, middle - 0.14f, z), 0.18f, White);
         _wait = Line("", new Vector3(0, middle - 0.33f, z), 0.14f, White);
         Show(state, wait, open);

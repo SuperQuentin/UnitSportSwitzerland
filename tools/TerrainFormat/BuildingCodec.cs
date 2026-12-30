@@ -158,11 +158,15 @@ public static class BuildingCodec
 
         var buildings = new List<Building>(records.Count);
         foreach (var r in records)
-            buildings.Add(new Building
+        {
+            var read = new Building
             {
                 Kind = r.Kind, Floors = r.Floors, YearBuilt = r.Year, Egid = r.Egid, MinY = r.MinY, MaxY = r.MaxY, Triangles = r.Triangles,
                 Dwellings = registerDwellings ? BinaryPrimitives.ReadUInt16LittleEndian(dwellings.AsSpan(buildings.Count * 2)) : (ushort)0,
-            });
+            };
+            // a needle under the solid (#3465) is dropped as it is read, on every peer, also in tiles and leaves built before the rule
+            buildings.Add(SolidNeedles.Off ? read : SolidNeedles.Trim(read));
+        }
         return new BuildingTile { Id = id, Buildings = buildings, RegisterYears = registerYears, Periods = periods, RegisterDwellings = registerDwellings };
     }
 }

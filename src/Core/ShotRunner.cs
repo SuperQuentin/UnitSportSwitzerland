@@ -62,7 +62,7 @@ public partial class ShotRunner : Node
     private readonly record struct Shot(Vector3 Position, float PitchDeg, float YawDeg, double SettleSeconds, string OutPath,
         float? AboveGround = null, string? Command = null, float? Inside = null, Vector2? ShiftBy = null, string? Door = null,
         bool Local = false, float? Fov = null, string? Puppet = null, (double E, double N)? Place = null,
-        string? Measure = null, string? Hide = null);
+        string? Measure = null, string? Hide = null, Vector2? Ray = null);
 
     /// <summary>How far from an "i" shot's point its door may be, m: a building farther off is never built (<see cref="Interiors.InteriorManager.BuildRange"/>).</summary>
     private const float InsideDoorReach = Interiors.InteriorManager.BuildRange;
@@ -181,6 +181,8 @@ public partial class ShotRunner : Node
 
     // frame time over the last second of a shot's settle
     private double _frameMs;
+    /// <summary>The least the graphics card needed for one of those frames, ms: other games running beside only ever add to it.</summary>
+    private double _gpuMs;
     // since the last picture (glides included): the worst frame, and when the globe first went idle (#2878)
     private double _worstMs, _sinceShot, _globeIdleAt = -1;
     private int _frames;
@@ -438,6 +440,9 @@ public partial class ShotRunner : Node
         if (_elapsed > _shot!.Value.SettleSeconds - 1.0)
         {
             _frameMs += delta * 1000.0;
+            var view = GetViewport().GetViewportRid();
+            if (_frames == 0) RenderingServer.ViewportSetMeasureRenderTime(view, true);
+            else if (RenderingServer.ViewportGetMeasuredRenderTimeGpu(view) is > 0 and var gpu && (_gpuMs == 0 || gpu < _gpuMs)) _gpuMs = gpu;
             _frames++;
         }
         if (_shot.Value.AboveGround is { } above && GroundUnder(_camera.Position, above) is { } ground)
@@ -492,6 +497,87 @@ public partial class ShotRunner : Node
             }
         }
         GD.Print($"[shot-queue] hidden {patterns}: {_hidden.Count} nodes");
+    }
+
+    /// <summary>
+    /// A "ray px,py" line (#3465): every drawn mesh whose box the ray from the last shot's camera through that pixel (of the
+    /// picture's size) crosses, nearest first, with its node path, its box's height and the LV95 place of its centre. What a
+    /// picture shows, named without a fly-by.
+    /// </summary>
+    private void RayAt(Vector2 picture)
+    {
+        // the line names a pixel of the saved picture (the window's size); the camera projects in the viewport's own size
+        var size = GetViewport().GetVisibleRect().Size;
+        var window = (Vector2)DisplayServer.WindowGetSize();
+        var pixel = window.X > 0 ? picture * size / window : picture;
+        var from = _camera.ProjectRayOrigin(pixel);
+        var dir = _camera.ProjectRayNormal(pixel);
+        var hits = new System.Collections.Generic.List<(float D, string What)>();
+        foreach (var node in GetTree().Root.FindChildren("*", nameof(GeometryInstance3D), true, false))
+        {
+            if (node is not GeometryInstance3D { Visible: true } g || !g.IsVisibleInTree()) continue;
+            var box = g.GlobalTransform * g.GetAabb();
+            if (box.Size.LengthSquared() > 4e8f) continue;   // ground and sky: boxes over 20 km
+            if (Enter(box, from, dir) is not { } d) continue;
+            var c = box.GetCenter();
+            // a mesh's own triangles: where the ray really meets it, if it does
+            string exact = "";
+            if (g is MeshInstance3D { Mesh: { } mesh } mi)
+            {
+                var inv = mi.GlobalTransform.AffineInverse();
+                Vector3 lo = inv * from, ld = (inv.Basis * dir).Normalized();
+                float best = float.MaxValue;
+                var f = mesh.GetFaces();
+                for (int t = 0; t + 2 < f.Length; t += 3)
+                    if (Triangle(lo, ld, f[t], f[t + 1], f[t + 2]) is { } u && u < best) best = u;
+                if (best == float.MaxValue) continue;   // the box, not the mesh
+                var at = mi.GlobalTransform * (lo + ld * best);
+                d = from.DistanceTo(at);
+                string hp = UnitSport.World.WaterField.TryLv95(at, out double he, out double hn)
+                    ? string.Create(CultureInfo.InvariantCulture, $"LV95 {he:F0},{hn:F0}") : "no LV95";
+                exact = string.Create(CultureInfo.InvariantCulture, $" HIT at y {at.Y:F1}, {hp};");
+            }
+            string place = UnitSport.World.WaterField.TryLv95(c, out double e, out double n)
+                ? string.Create(CultureInfo.InvariantCulture, $"LV95 {e:F0},{n:F0}") : "no LV95";
+            hits.Add((d, string.Create(CultureInfo.InvariantCulture,
+                $"{d:F0} m:{exact} {g.GetPath()} ({g.GetType().Name}), box y {box.Position.Y:F1}..{box.End.Y:F1}, {box.Size.X:F0}x{box.Size.Z:F0} m, centre {place}")));
+        }
+        hits.Sort((a, b) => a.D.CompareTo(b.D));
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[shot-queue] ray at {pixel.X:F0},{pixel.Y:F0} of {size.X:F0}x{size.Y:F0}: {hits.Count} boxes"));
+        for (int i = 0; i < System.Math.Min(20, hits.Count); i++) GD.Print($"[shot-queue]   {hits[i].What}");
+    }
+
+    /// <summary>Where a ray meets a triangle (its distance along the unit ray), or null (Moller-Trumbore, both faces).</summary>
+    private static float? Triangle(Vector3 o, Vector3 d, Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 e1 = b - a, e2 = c - a, p = d.Cross(e2);
+        float det = e1.Dot(p);
+        if (System.Math.Abs(det) < 1e-9f) return null;
+        float inv = 1f / det;
+        var s = o - a;
+        float u = s.Dot(p) * inv;
+        if (u < 0 || u > 1) return null;
+        var q = s.Cross(e1);
+        float v = d.Dot(q) * inv;
+        if (v < 0 || u + v > 1) return null;
+        float t = e2.Dot(q) * inv;
+        return t > 0 ? t : null;
+    }
+
+    /// <summary>Where a ray enters a box (its distance, 0 inside it), or null when it misses (the slab test).</summary>
+    private static float? Enter(Aabb box, Vector3 from, Vector3 dir)
+    {
+        float t0 = 0, t1 = float.MaxValue;
+        for (int k = 0; k < 3; k++)
+        {
+            float o = from[k], v = dir[k], lo = box.Position[k], hi = box.End[k];
+            if (System.Math.Abs(v) < 1e-9f) { if (o < lo || o > hi) return null; continue; }
+            float a = (lo - o) / v, b = (hi - o) / v;
+            if (a > b) (a, b) = (b, a);
+            t0 = System.Math.Max(t0, a); t1 = System.Math.Min(t1, b);
+            if (t0 > t1) return null;
+        }
+        return t0;
     }
 
     /// <summary>One frame of a "measure" line; true once it has been logged.</summary>
@@ -626,6 +712,11 @@ public partial class ShotRunner : Node
             HideOnly(hide);
             return false;
         }
+        if (next is { Ray: { } pixel })
+        {
+            RayAt(pixel);
+            return false;
+        }
         if (next is { Measure: { } label } timed)
         {
             RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
@@ -686,6 +777,10 @@ public partial class ShotRunner : Node
                 && double.TryParse(length, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
                 _pending.Enqueue(new Shot(default, 0, 0, seconds, "", Measure: label));
             else if (line.StartsWith("hide ")) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Hide: line[5..].Trim()));
+            else if (line.StartsWith("ray ") && line[4..].Split(',') is [var rx, var ry]
+                && float.TryParse(rx, NumberStyles.Float, CultureInfo.InvariantCulture, out float px)
+                && float.TryParse(ry, NumberStyles.Float, CultureInfo.InvariantCulture, out float py))
+                _pending.Enqueue(new Shot(default, 0, 0, 0, "", Ray: new Vector2(px, py)));
             else if (line.StartsWith("puppet ")) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Puppet: line[7..]));
             else if (TryParsePlace(line, out var place)) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Place: place));
             else if (TryParseShift(line, out var by))
@@ -935,9 +1030,10 @@ public partial class ShotRunner : Node
                  $"mem={Performance.GetMonitor(Performance.Monitor.MemoryStatic) / 1048576.0:F0}MB" +
                  $" vram={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576.0:F0}MB worst={_worstMs:F1}ms" +
                  (World.Globe.Current is { } globe ? $" globe={globe.PatchCount} tiles idle={(_globeIdleAt >= 0 ? $"{_globeIdleAt:F1}s" : "no")}" : "") +
-                 (_frames > 0 ? $" frame={_frameMs / _frames:F1}ms" : "") +
+                 (_frames > 0 ? $" frame={_frameMs / _frames:F1}ms" : "") + (_gpuMs > 0 ? $" gpu={_gpuMs:F2}ms" : "") +
                  (Styles.LodScale.StepIndex > 0 ? $" zoomlod=x{Styles.LodScale.Step:F2} ranges={Styles.ZoomRanges.Count} pass={Styles.ZoomRanges.LastPassMs:F2}ms/{Styles.ZoomRanges.LastPassSet}" : ""));
         _frameMs = 0;
+        _gpuMs = 0;
         _frames = 0;
         _worstMs = 0;
         _sinceShot = 0;

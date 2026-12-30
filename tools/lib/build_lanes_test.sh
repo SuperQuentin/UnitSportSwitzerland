@@ -4,7 +4,7 @@
 # Usage: bash tools/lib/build_lanes_test.sh   -> prints RESULT: ok / RESULT: FAILED
 cd "$(dirname "$0")/../.." || exit 1
 T=$(mktemp -d) || exit 1
-export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
+export GUARD_HOLDS_EACH=1 GUARD_USED_S=0 GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
 export GUARD_GROW_S=0 GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 BUILD_NEED_MB=1 BUILD_SMALL_MIN_GB=0 BUILD_SMALL_MB=1 BUILD_SMALL_FLOOR_MB=1
 export GAMING_GUARD_DIR=/nonexistent NUMBER_OF_PROCESSORS=16
 unset DOTNET_PROCESSOR_COUNT DOTNET_TieredPGO RunAnalyzers EnableNETAnalyzers BUILD_CORES GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR BUILD_LANE UseSharedCompilation MSBUILDDISABLENODEREUSE
@@ -20,6 +20,9 @@ got="$(lane dotnet build UnitSportSwitzerland.csproj) $(lane guard_run 9 test_ou
 check "the game, the wasm build and what is not sure are not ($got)" '[ "$got" = "game game game game game game game game" ]'
 got="$(BUILD_LANE=small lane x) $(BUILD_LANE=game lane dotnet build tools/RoadGen) $(BUILD_SMALL_MIN_GB=9999 lane dotnet build tools/RoadGen)"
 check "BUILD_LANE says it, and little RAM means one lane ($got)" '[ "$got" = "small game game" ]'
+mb() { ( unset BUILD_SMALL_MB BUILD_TOOL_MB; _guard_small_build_mb_into "$@"; echo "$_guard_small_build" ); }
+got="$(mb dotnet build tests/UnitSportSwitzerland.Tests -v q) $(mb dotnet build tools/RoadGen -c Release -o /x) $(mb guard_run 9 a.log dotnet publish "$PWD/tools/RoadGen/RoadGen.csproj") $(mb _guard_build_libs m) $(mb some.sh) $(cd tools/RoadGen && mb dotnet build)"
+check "a tool's build says it takes less than the unit tests' ($got)" '[ "$got" = "2300 1300 1300 1300 2300 1300" ]'
 # a project of one's own: what it takes in decides, not where it lies
 p() { mkdir -p "$D/$1"; printf '<Project Sdk="Microsoft.NET.Sdk">\n%s\n</Project>\n' "$2" > "$D/$1/x.csproj"; }
 R=$PWD; W=$(cygpath -m "$R" 2>/dev/null || echo "$R")
@@ -39,7 +42,7 @@ got=$(cd "$D/ok" && lane dotnet build -v q); check "from its own folder too ($go
 
 ( part ram
 # RAM: a small build waits for its own and for what the others have still to take (#3493). Free RAM and what a build holds are files here
-export GUARD_GROW_S=300 TESTS_LOCK_DIR=$D/tests.lock BUILD_LANE=small BUILD_SMALL_MB=1000 BUILD_SMALL_FLOOR_MB=500
+export GUARD_GROW_S=300 GUARD_GROW_FADE_S=0 TESTS_LOCK_DIR=$D/tests.lock BUILD_LANE=small BUILD_SMALL_MB=1000 BUILD_SMALL_FLOOR_MB=500
 guard_ram_cap_mb() { echo 0; }; _guard_free_into() { GUARD_FREE=$(cat "$D/free"); }; _guard_hold_mb() { cat "$D/hold"; }
 small() { ( BUILD_RAM_WAIT=$1; guard_build bash -c "echo $2 >> '$D/log'; until [ -e '$D/$2.end' ]; do sleep 0.2; done; echo end$2 >> '$D/log'" ) 2>/dev/null; }
 try() { echo "$1" > "$D/free"; echo "$2" > "$D/hold"; ( BUILD_RAM_WAIT=2; guard_build true ) 2>/dev/null; echo $?; }

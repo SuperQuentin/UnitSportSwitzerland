@@ -33,20 +33,33 @@ public partial class LiftRunProbe : Core.ChatProbe
     public override async void _Ready()
     {
         _role = Role ?? "C";
-        bool here = _role == "P" ? await Until(OnFoot, 150) : await Joined(150);
-        if (!here) Expect(_role != "P", "a player on the ground");
+        if (_role == "P") { await PictureRound(); return; }
+        bool here = await Joined(150);
         if (!here || !await Place()) { await Finish(0); return; }
         switch (_role)
         {
             case "W": await Ride(); break;
             case "L": await Late(); break;
-            case "P": await Pictures(); break;
             default: await Run(); break;
         }
         await Finish(1.0);
     }
 
     private double _pressed;
+
+    /// <summary>
+    /// The fun course's chairlift, or with <c>--liftnames "Gondola;Cable car"</c> those of the Ski area
+    /// (<see cref="FixtureLifts"/>), one after the other in one run.
+    /// </summary>
+    private async Task PictureRound()
+    {
+        bool here = await Until(OnFoot, 150);
+        Expect(here, "a player on the ground");
+        if (here)
+            foreach (string? name in Core.CmdArgs.Value("--liftnames")?.Split(';') ?? new string?[] { null })
+                if (await Place(name)) await Pictures(name == null ? "" : name.ToLowerInvariant().Replace(' ', '_') + "_");
+        await Finish(here ? 1.0 : 0);
+    }
 
     /// <summary>An offline tool run starts in the free camera: on foot as the key does it, until there is a body that stands.</summary>
     private bool OnFoot()
@@ -56,17 +69,20 @@ public partial class LiftRunProbe : Core.ChatProbe
     }
 
     /// <summary>At the course's chairlift, once its ground and its line are loaded; C then goes into the control cabin.</summary>
-    private async Task<bool> Place()
+    private async Task<bool> Place(string? name = null)
     {
-        var at = Fun.FunWorld.At(FunCourse.ChairX + (_role == "L" ? 5 : 0), FunCourse.ChairY0 - (_role == "L" ? 4 : 0), 0);
+        int kind = name == null ? -1 : Array.FindIndex(FixtureLifts.Main, k => k.Name == name);
+        if (name != null && kind < 0) { Fail($"no lift '{name}' in the Ski area"); return false; }
+        var at = kind >= 0 ? Fun.FunWorld.At(FixtureLifts.X(kind), FixtureLifts.FootY - 8, 0)
+            : Fun.FunWorld.At(FunCourse.ChairX + (_role == "L" ? 5 : 0), FunCourse.ChairY0 - (_role == "L" ? 4 : 0), 0);
         Vector3 spot = default;
         float ground = 0;
         bool loaded = await Until(() => Me is { Origin: { } o, Terrain: { } t } && t.TryGetHeight(spot = o.ToWorld(at), out ground), 60);
-        Expect(loaded, "the ground at the course's chairlift loaded");
+        Expect(loaded, $"the ground at the course's {name ?? "chairlift"} loaded");
         if (!loaded) return false;
         Me!.DebugLaunch(spot with { Y = ground + 0.5f }, Vector3.Zero);
-        bool found = await Until(() => (_line = RopewayService.Instance?.Nearest(Me!.GlobalPosition, 40)) != null, 60);
-        Expect(found, "the chairlift's line loaded");
+        bool found = await Until(() => (_line = RopewayService.Instance?.Nearest(Me!.GlobalPosition, 40)) != null && (name == null || _line.Name == name), 60);
+        Expect(found, $"the {name ?? "chairlift"}'s line loaded");
         if (!found) return false;
         if (_role is "C" or "P")
         {
@@ -131,7 +147,7 @@ public partial class LiftRunProbe : Core.ChatProbe
         await Seconds(4);
     }
 
-    private async Task Pictures()
+    private async Task Pictures(string prefix)
     {
         string dir = ProjectSettings.GlobalizePath("res://test_output/liftrun_shots");
         System.IO.Directory.CreateDirectory(dir);
@@ -181,8 +197,8 @@ public partial class LiftRunProbe : Core.ChatProbe
         async Task Save(string name)
         {
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            var saved = GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png");
-            Expect(saved == Error.Ok, $"picture {name}");
+            var saved = GetViewport().GetTexture().GetImage().SavePng($"{dir}/{prefix}{name}.png");
+            Expect(saved == Error.Ok, $"picture {prefix}{name}");
         }
     }
 

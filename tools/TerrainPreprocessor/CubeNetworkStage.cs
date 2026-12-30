@@ -173,6 +173,7 @@ public static class CubeNetworkStage
                     done[plan.Cell] = loop.Sections;
                     resume.Save(plan.Cell, loop.Sections);
                     if (loop.Inputs.CrossingSpans is { } spans) Console.WriteLine($"  frame {plan.Cell.Describe()}:{spans}");
+                    if (loop.Inputs.ClampedLitArms(plan.Frame.Plane.FromPlane) is { } clamped) Console.WriteLine($"  frame {plan.Cell.Describe()}:{clamped}");
                     Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves in {loop.Blocks.Count} blocks, {loop.Sections.Count(e => e.Value.Count > 0)} with roads, "
                         + $"{junctions:N0} junctions, {loop.Frame.Signals} signals, {fs.Elapsed.TotalSeconds:F1} s, "
                         + $"working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB; {sw.Elapsed.TotalSeconds:F0} s");

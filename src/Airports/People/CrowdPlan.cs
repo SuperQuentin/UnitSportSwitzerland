@@ -67,7 +67,7 @@ public sealed class CrowdPlan
     public required CrowdPerson[] People { get; init; }
     public required CrowdProp[] Props { get; init; }
     /// <summary>Who goes out of a gate's door to an aircraft, or comes in, in this part or so near it that they are on their way then (#3049).</summary>
-    public BridgeWalker[] Walkers { get; init; } = [];
+    public required BridgeWalker[] Walkers { get; init; }
     /// <summary>Who came for a bag from a belt in this part, and of them who found no way or no place there and left without it (#3196).</summary>
     public int Claims { get; init; }
     public int WithoutBag { get; init; }
@@ -85,7 +85,8 @@ public sealed class CrowdPlan
             // (one whose gate is not reached from there, behind the passports, goes with the others)
             bool There(CrowdFlight f) => f.Second && other.Serves(f);
             var (a, b) = (new Sim(places, all.Where(f => !There(f)), from, to).Run(), new Sim(other, all.Where(There), from, to).Run());
-            return new CrowdPlan { People = [.. a.People, .. b.People], Props = [.. a.Props, .. b.Props], Claims = a.Claims + b.Claims, WithoutBag = a.WithoutBag + b.WithoutBag };
+            return new CrowdPlan { People = [.. a.People, .. b.People], Props = [.. a.Props, .. b.Props],
+                Walkers = [.. a.Walkers.Concat(b.Walkers).OrderBy(w => w.At).ThenBy(w => w.Id)], Claims = a.Claims + b.Claims, WithoutBag = a.WithoutBag + b.WithoutBag };
         }
     }
 

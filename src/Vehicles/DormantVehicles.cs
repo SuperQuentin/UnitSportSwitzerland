@@ -136,6 +136,16 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     /// </summary>
     public Func<GlobalPos, (float Ground, float Lift)?>? PavingLift { get; init; }
 
+    /// <summary>
+    /// Which leaves the game laid something on since (#3363): an airport that comes after the fleets round it adds bays to its car parks and moves
+    /// their ground, and a fleet worked out before stood without them. Null in the flat world.
+    /// </summary>
+    public Func<Terrain.Leaves.LeafChanges?>? Changes { get; init; }
+
+    /// <summary>The count of <see cref="Changes"/> a tile's fleet was read at, and the last one looked at.</summary>
+    private readonly Dictionary<TileId, int> _readAt = new();
+    private int _changesSeen;
+
     /// <summary>The fills a tile waited for its leaves (<see cref="PavingLift"/>); past <see cref="LiftTries"/> it goes on ungraded.</summary>
     private readonly Dictionary<TileId, int> _liftTries = new();
     private const int LiftTries = 30;
@@ -211,6 +221,24 @@ public partial class DormantVehicles : Node3D, IOriginContainer
             if (!_pending.Contains(id)) _pending.Add(id);
         }
     }
+
+    /// <summary>The fleets of the leaves that changed are worked out again (<see cref="Changes"/>). The awake ones stay awake.</summary>
+    private void KeepUp()
+    {
+        if (Changes?.Invoke() is not { } changes || changes.Count == _changesSeen) return;
+        _changesSeen = changes.Count;
+        _drop.Clear();
+        foreach (var id in _slots.Keys) if (Outdated(changes, id, _readAt.GetValueOrDefault(id))) _drop.Add(id);
+        if (_drop.Count > 0) GD.Print($"[dormant] {_drop.Count} tiles read again: their leaves changed");
+        foreach (var id in _drop)
+        {
+            Drop(id);
+            if (!_pending.Contains(id)) _pending.Add(id);
+        }
+    }
+
+    private static bool Outdated(Terrain.Leaves.LeafChanges? changes, TileId id, int read) =>
+        changes != null && changes.Count != read && Terrain.Leaves.LeafStandIn.TryLeaf(id, out var leaf) && changes.Since(read, [leaf]);
 
     private static bool InTheWay(List<(Airports.Terminal.TerminalPlace Place, Airports.Landside.ClearGround Ground)> clear, TileId id, VehicleSlot s)
     {
@@ -588,6 +616,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
         if (_sinceCheck < CheckEvery) return;
         _sinceCheck = 0;
         KeepClear();
+        KeepUp();
         Restock();
         AwaitedLong();
         if (_unposed.Count > 0)
@@ -667,6 +696,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     {
         Clear(id);
         _slots.Remove(id);
+        _readAt.Remove(id);
         PalletService.Instance?.HideYard(id);
     }
 
@@ -705,6 +735,8 @@ public partial class DormantVehicles : Node3D, IOriginContainer
                 var paving = PavingLift;
                 bool giveUp = _liftTries.TryGetValue(id, out int tries) && tries >= LiftTries;
                 int ways = Airports.Landside.LandsideStore.Version;
+                var changes = Changes?.Invoke();
+                int read = changes?.Count ?? 0;
                 var terminals = Airports.Terminal.AirportTerminals.Known;
                 var (slots, pallets) = await Task.Run(() =>
                 {
@@ -735,12 +767,15 @@ public partial class DormantVehicles : Node3D, IOriginContainer
                 if (!Within(id, KeepRings)) continue;
                 // an airport came in while it was read
                 if (ways != Airports.Landside.LandsideStore.Version || terminals != Airports.Terminal.AirportTerminals.Known) { _pending.Add(id); continue; }
+                // or its leaf changed
+                if (Outdated(changes, id, read)) { _pending.Add(id); continue; }
                 // a leaf under it not come yet: asked again after the others
                 if (slots == null) { _liftTries[id] = tries + 1; _pending.Add(id); continue; }
                 _liftTries.Remove(id);
 
                 Watch();
                 _slots[id] = slots;
+                _readAt[id] = read;
                 // the yards' pallets live and die with the tile's fleet, but are the pallets' to draw
                 if (pallets.Count > 0) PalletService.Instance?.ShowYard(id, pallets);
                 if (slots.Count > 0)
