@@ -182,14 +182,16 @@ public static partial class StyleKit
             2 => DirectionalLight3D.ShadowMode.Parallel2Splits,
             _ => DirectionalLight3D.ShadowMode.Parallel4Splits,
         };
-        // cascades of about 10, 40, 160 m and the rest: closer in when the shadows end before
+        // cascades of about 10, 40, 160 m and the rest: closer in when the shadows end before. With two (Detail Low), 40 m and
+        // the rest up to 250: one zone from 10 to 700 m lost an airliner's shadow at 49 m (#3475)
+        bool two = splits == 2;
         int range = GameSettings.Current.RealShadowRangeM;
-        float far = Core.CmdArgs.Float("--shadowdist") ?? (splits == 1 ? 120f : plus ? range : Mathf.Min(range, 400));
+        float far = Core.CmdArgs.Float("--shadowdist") ?? (splits == 1 ? 120f : two ? Mathf.Min(range, 250) : plus ? range : Mathf.Min(range, 400));
         sun.DirectionalShadowMaxDistance = far;
-        sun.DirectionalShadowSplit1 = 10f / far;
+        sun.DirectionalShadowSplit1 = two ? Mathf.Min(40f / far, 0.3f) : 10f / far;
         sun.DirectionalShadowSplit2 = Mathf.Min(40f / far, 0.3f);
         sun.DirectionalShadowSplit3 = Mathf.Min(160f / far, 0.6f);
-        sun.DirectionalShadowBlendSplits = plus && level == EffectLevel.High;
+        sun.DirectionalShadowBlendSplits = plus && level == EffectLevel.High && !two;
         sun.ShadowBlur = 1.5f;
         sun.ShadowBias = 0.1f;
         sun.ShadowNormalBias = 2f;

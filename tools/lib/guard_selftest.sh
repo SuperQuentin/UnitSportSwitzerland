@@ -76,10 +76,10 @@ check "free RAM is read ($(guard_free_mb) MB)" '[ "$(guard_free_mb)" -gt 0 ]'
 got=; for a in "godot --headless --path ." "/c/x/Godot_v4.7.2_console.exe --path . -- --shot-queue q" "godot --path . -- --perflog" "dotnet test --no-build x" "dotnet build x" "bash tools/x.sh godot-notes.md"; do
   _guard_run_kind_into $a; got="$got${_guard_run_kind:-none} "; done
 check "a run's kind ($got)" '[ "$got" = "game game none tests none game " ]'
-d=$(mktemp -d); printf '#!/usr/bin/env bash\necho "$DOTNET_GCgen0size $DOTNET_PROCESSOR_COUNT $(nice)"\n' | tee "$d/godot" > "$d/dotnet"; chmod +x "$d/godot" "$d/dotnet"
+d=$(mktemp -d); printf '#!/usr/bin/env bash\necho "$DOTNET_GCgen0size $DOTNET_PROCESSOR_COUNT $(nice) $DOTNET_GCConserveMemory"\n' | tee "$d/godot" > "$d/dotnet"; chmod +x "$d/godot" "$d/dotnet"
 for a in "godot --path ." "godot --perflog" "dotnet test x" "dotnet test y"; do
-  ( unset DOTNET_GCgen0size DOTNET_PROCESSOR_COUNT; export TESTS_LOCK_DIR=$d/t.lock TESTS_NOW=; [[ $a == *y ]] && TESTS_NOW=me; NUMBER_OF_PROCESSORS=16 GUARD_AUTO_LOCK=0 GUARD_MIN_FREE_MB=0 GUARD_TEST_NEED_MB=0 guard_run 30 "$d/log" "$d/"$a 2>/dev/null ); cat "$d/log"; done > "$d/all" 2>&1
-check "a run's settings ($(tr '\n' ',' < "$d/all"))" '[ "$(tr -d " " < "$d/all" | tr "\n" ,)" = "$GUARD_GEN0""0,0,410,40," ]'; rm -rf "$d"
+  ( unset DOTNET_GCgen0size DOTNET_PROCESSOR_COUNT DOTNET_GCConserveMemory; export TESTS_LOCK_DIR=$d/t.lock TESTS_NOW=; [[ $a == *y ]] && TESTS_NOW=me; NUMBER_OF_PROCESSORS=16 GUARD_AUTO_LOCK=0 GUARD_MIN_FREE_MB=0 GUARD_TEST_NEED_MB=0 guard_run 30 "$d/log" "$d/"$a 2>/dev/null ); cat "$d/log"; done > "$d/all" 2>&1
+check "a run's settings ($(tr '\n' ',' < "$d/all"))" '[ "$(tr -d " " < "$d/all" | tr "\n" ,)" = "$GUARD_GEN0""07,0,4107,407," ]'; rm -rf "$d"
 
 # dotnet test waits for free RAM (#2865): starts at once with enough, after its longest wait without, and says so
 d=$(mktemp -d); printf '#!/usr/bin/env bash\necho ran\n' > "$d/dotnet"; chmod +x "$d/dotnet"; got=
