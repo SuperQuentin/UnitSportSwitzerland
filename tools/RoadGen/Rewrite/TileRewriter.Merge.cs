@@ -25,22 +25,54 @@ public static partial class TileRewriter
         HashSet<TileId> block, HashSet<TileId> wanted, HashSet<int> near, IReadOnlyList<RoundaboutShaper.Ring> rings,
         IGround? grids, Footprints buildings,
         Func<int, LinkEnd, bool, RoadSide> streetSide, OsmOverlayReader? overlay, Restrictions? restrictions, CrossingNodes? crossings,
-        MergeStats stats, Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null, bool reusePlans = true)
+        MergeStats stats, Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null, bool reusePlans = true,
+        Func<RoadLink, string?>? nameOf = null)
     {
         // (what planning the block again need not plan again, #2980)
         var reuse = reusePlans ? new PlanReuse() : null;
         var apart = new HashSet<int>();
+        List<(HashSet<int> Core, int Node)>? joinHalves = null;
+        HalfStats? found = null;
         while (true)
         {
             var tried = new MergeStats();
             int before = apart.Count;
             var plans = PlanAndMerge(priority, result, segmentOf, output, block, wanted, near, rings, grids, buildings, streetSide, overlay, restrictions, crossings,
-                tried, streetSideAlong, apart, reuse);
+                tried, streetSideAlong, apart, reuse, joinHalves);
             if (apart.Count > before)
             {
                 stats.Plannings += tried.Plannings;
                 continue;
             }
+            // (#3412) the divided roads' arriving halves left outside their core: found, then each one's node joined to its core and
+            // the block planned again; a join whose core cannot be written is taken back as any merge (Writable)
+            if (joinHalves is null)
+            {
+                found = new HalfStats();
+                var pairs = ArrivingHalves(plans, result.Network, found, log: true, nameOf);
+                if (!JoinHalves)
+                    foreach (var h in pairs.Where(h => !h.Core.Beyond))
+                        if (plans.FirstOrDefault(p => p.Nodes.Contains(h.Core.Node)) is { } owner)
+                            Console.WriteLine($"  [halves] apart at {PlaceAt(result.Network.Nodes[h.Node].Position)} to the core at {PlaceAt(owner.Centre)}, print {Print(owner)}");
+                if (JoinHalves && pairs.Count > 0)
+                {
+                    joinHalves = pairs.Select(h => (h.Core.Nodes.ToHashSet(), h.Node)).ToList();
+                    stats.Plannings += tried.Plannings;
+                    continue;
+                }
+            }
+            else
+            {
+                // a pair's node in a merged core holding its pair's core: joined; the rest were taken back as any merge
+                foreach (var (core, node) in joinHalves)
+                {
+                    bool joined = plans.FirstOrDefault(p => p.Nodes.Contains(node)) is { } now && core.All(now.Nodes.Contains);
+                    if (joined) found!.Joined++; else found!.TakenBack++;
+                    if (plans.FirstOrDefault(p => p.Nodes.Contains(core.First())) is { Beyond: false } owner)
+                        Console.WriteLine($"  [halves] {(joined ? "joined" : "taken back")} at {PlaceAt(result.Network.Nodes[node].Position)} to the core at {PlaceAt(owner.Centre)}, print {Print(owner)}");
+                }
+            }
+            stats.Halves.Add(found!);
             stats.Add(tried);
             stats.CoresPlanned += reuse?.Planned ?? 0;
             stats.CoresReused += reuse?.Reused ?? 0;
@@ -54,7 +86,8 @@ public static partial class TileRewriter
         HashSet<TileId> block, HashSet<TileId> wanted, HashSet<int> near, IReadOnlyList<RoundaboutShaper.Ring> rings,
         IGround? grids, Footprints buildings,
         Func<int, LinkEnd, bool, RoadSide> streetSide, OsmOverlayReader? overlay, Restrictions? restrictions, CrossingNodes? crossings,
-        MergeStats stats, Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong, HashSet<int> ringsApart, PlanReuse? reuse)
+        MergeStats stats, Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong, HashSet<int> ringsApart, PlanReuse? reuse,
+        List<(HashSet<int> Core, int Node)>? halves = null)
     {
         var junctions = result.Junctions.ToDictionary(j => j.NodeId);
         // a tight roundabout is one junction, its ring's nodes its members (#854, the user, Oct 18): laid whole by RoundaboutCore
@@ -104,12 +137,35 @@ public static partial class TileRewriter
         stats.HeldApart += plans.Count(p => !p.Beyond && p.CoresOverlap && !p.CoreFails);
         var planned = plans.Select(p => p.Node).ToHashSet();
         var sets = new List<HashSet<int>>();
-        if (groups.Count == 0) return Writable(plans);
+        // a set refused with halves in it is tried again without them, so a take-back leaves the merge there was before (#3412)
+        var halfNodes = halves?.Select(h => h.Node).ToHashSet() ?? new HashSet<int>();
+        void Strip(IEnumerable<HashSet<int>> gone)
+        {
+            foreach (var x in gone.ToList())
+                if (x.Overlaps(halfNodes) && x.Where(n => !halfNodes.Contains(n)).ToHashSet() is { Count: >= 2 } without
+                    && !sets.Any(y => y.Overlaps(without)))
+                    sets.Add(without);
+        }
+        // (#3412) each arriving half's node a member of its core: a stand-in junction of its roads, merged with the core's nodes
+        var withHalves = priority;
+        if (halves is { Count: > 0 })
+        {
+            withHalves = new PriorityResult();
+            withHalves.Plans.AddRange(priority.Plans);
+            foreach (var (k, v) in priority.Yield) withHalves.Yield[k] = v;
+            foreach (var (_, node) in halves)
+                if (!withHalves.Plans.Any(p => p.Junction.NodeId == node) && StandIn(result.Network, node) is { } j)
+                {
+                    withHalves.Plans.Add((j, PriorityPlanner.Decide(j, result.Network, InfoOf)));
+                    planned.Add(node);
+                }
+        }
+        if (groups.Count == 0 && halves is not { Count: > 0 }) return Writable(plans);
         foreach (var group in groups)
         {
             var nodes = group.Select(p => p.Node).ToHashSet();
             bool counted = group.Any(p => !p.Beyond);
-            if (Merge(priority, nodes, result.Network, planned, out string? no) is not null)
+            if (Merge(withHalves, nodes, result.Network, planned, out string? no) is not null)
             {
                 sets.Add(nodes);
                 if (counted) { stats.Merged++; stats.Members += nodes.Count; }
@@ -122,6 +178,26 @@ public static partial class TileRewriter
                         Console.WriteLine(FormattableString.Invariant($"[overlap-group] {p.Centre.X:F0},{p.Centre.Y:F0} {group.Count} members: {no}"));
             }
         }
+        if (halves is not null)
+            foreach (var (core, node) in halves)
+            {
+                void Why(string no) => Console.WriteLine($"  [halves] not joined at {PlaceAt(result.Network.Nodes[node].Position)}: {no}");
+                if (sets.Any(x => x.Contains(node))) continue;
+                if (!planned.Contains(node))
+                {
+                    var own = withHalves.Plans.FirstOrDefault(p => p.Junction.NodeId == node);
+                    Why(own.Junction is null ? "no junction there" : own.Plan.Arms.Count != own.Junction.Arms.Count
+                        ? $"its priority plan has {own.Plan.Arms.Count} arms, the junction {own.Junction.Arms.Count}"
+                        : own.Junction.Arms.Count < 3 ? $"{own.Junction.Arms.Count} arms" : "beyond the block");
+                    continue;
+                }
+                var into = sets.FirstOrDefault(x => x.Overlaps(core));
+                var tryNodes = new HashSet<int>(into ?? core) { node };
+                tryNodes.UnionWith(core);
+                if (Merge(withHalves, tryNodes, result.Network, planned, out string? refused) is null) { Why(refused ?? "?"); continue; }
+                if (into is not null) sets.Remove(into);
+                sets.Add(tryNodes);
+            }
         if (sets.Count == 0) return Writable(plans);
         BuildProgress.Enter(BuildProgress.Stage.Merge);
         var again = Replan(sets);
@@ -129,6 +205,7 @@ public static partial class TileRewriter
         if (Oversized(plans, again, sets) is { Count: > 0 } tooLarge)
         {
             sets.RemoveAll(tooLarge.Contains);
+            Strip(tooLarge);
             again = Replan(sets);
         }
         // the merged cores' mouths reach further than their members' did: a junction they now reach short of a mouth joins them
@@ -162,7 +239,9 @@ public static partial class TileRewriter
             {
                 int rings = ringsApart.Count;
                 var refused = Refused(tried);
-                int taken = sets.RemoveAll(x => refused.Any(p => x.Overlaps(p.Nodes)));
+                var gone = sets.Where(x => refused.Any(p => x.Overlaps(p.Nodes))).ToList();
+                int taken = sets.RemoveAll(gone.Contains);
+                Strip(gone);
                 if (taken == 0)
                 {
                     // (a ring to lay apart: the block is planned again without it first)
@@ -219,7 +298,7 @@ public static partial class TileRewriter
                 var both = p.Nodes.Concat(q.Nodes).ToHashSet();
                 var touching = grown.Where(x => x.Overlaps(both)).ToList();
                 foreach (var x in touching) { both.UnionWith(x); grown.Remove(x); }
-                if (Merge(priority, both, result.Network, planned, out _) is not null) { grown.Add(both); changed = true; }
+                if (Merge(withHalves, both, result.Network, planned, out _) is not null) { grown.Add(both); changed = true; }
                 else grown.AddRange(touching);
             }
             return changed ? grown : null;
@@ -261,7 +340,7 @@ public static partial class TileRewriter
             var merged = new PriorityResult();
             var gone = new HashSet<int>();
             foreach (var nodes in nodeSets)
-                if (Merge(priority, nodes, result.Network, planned, out _) is { } m)
+                if (Merge(withHalves, nodes, result.Network, planned, out _) is { } m)
                 {
                     merged.Plans.Add(m);
                     gone.UnionWith(nodes);
@@ -273,6 +352,45 @@ public static partial class TileRewriter
             foreach (var (j, _) in merged.Plans.Where(p => p.Junction.Members is { } ms && ms.Any(near.Contains))) nearMerged.Add(j.NodeId);
             return PlanLayouts(merged, result, segmentOf, output, block, wanted, nearMerged, grids, buildings, streetSide, overlay, restrictions, null, crossings, byNode, streetSideAlong, capped, reuse);
         }
+    }
+
+    /// <summary>A core's shape to the centimetre, its nodes and arms (#3412: a take-back must leave a place exactly as it was).</summary>
+    private static string Print(JunctionPlan p)
+    {
+        uint h = 2166136261;
+        void Add(long v) { for (int i = 0; i < 8; i++) { h = (h ^ (byte)(v >> (i * 8))) * 16777619; } }
+        foreach (int n in p.Nodes.Order()) Add(n);
+        Add(p.Arms.Count);
+        if (p.Core is { } c)
+            foreach (var v in c.Outline) { Add((long)Math.Round(v.X * 100)); Add((long)Math.Round(v.Y * 100)); }
+        return h.ToString("x8");
+    }
+
+    /// <summary>Whether arriving halves are joined to their cores (#3412); <c>--no-join-halves</c> leaves them as before.</summary>
+    public static bool JoinHalves = true;
+
+    /// <summary>
+    /// A stand-in junction for a node no junction was built at (#3412: an arriving half's end, a plain joint or a dead end): an arm
+    /// for each of its roads, cut where the road is trimmed, its corners across the road's width. Only ever a merge's member.
+    /// </summary>
+    private static Junction? StandIn(RoadNetwork net, int nodeId)
+    {
+        if (nodeId < 0 || nodeId >= net.Nodes.Count) return null;
+        var node = net.Nodes[nodeId];
+        if (node.Approaches.Count == 0) return null;
+        var j = new Junction { NodeId = nodeId, Centre = node.Position, Layer = node.Layer };
+        foreach (var ap in node.Approaches.OrderBy(a => Angles.Normalize(a.OutwardHeading)))
+        {
+            var link = net.Links[ap.LinkId];
+            double half = link.Profile.HalfWidth, trim = ap.End == LinkEnd.Start ? link.TrimStart : link.TrimEnd;
+            var u = Vec2.FromHeading(ap.OutwardHeading);
+            var left = new Vec2(-u.Y, u.X);
+            var at = node.Position + u * trim;
+            j.Arms.Add(new JunctionArm(ap.LinkId, ap.OutwardHeading, half, trim, at + left * half, at - left * half, false));
+            j.Boundary.Add(at - left * half);
+            j.Boundary.Add(at + left * half);
+        }
+        return j;
     }
 
     /// <summary>
@@ -427,9 +545,12 @@ public static partial class TileRewriter
         public readonly Dictionary<string, int> ApartWhy = new();
         /// <summary>Pairs joined for a tram between them (#1161), where (the first few).</summary>
         public readonly List<Vec2> ForTramsAt = new();
+        /// <summary>The divided roads' arriving halves outside their core (#3412).</summary>
+        public readonly HalfStats Halves = new();
 
         public void Add(MergeStats o)
         {
+            Halves.Add(o.Halves);
             (Merged, Members, HeldApart, Rings) = (Merged + o.Merged, Members + o.Members, HeldApart + o.HeldApart, Rings + o.Rings);
             (ByMembers, Regrown, ForTrams, Apart) = (ByMembers + o.ByMembers, Regrown + o.Regrown, ForTrams + o.ForTrams, Apart + o.Apart);
             (Plannings, CoresPlanned, CoresReused, TooLarge) = (Plannings + o.Plannings, CoresPlanned + o.CoresPlanned, CoresReused + o.CoresReused, TooLarge + o.TooLarge);
@@ -444,6 +565,7 @@ public static partial class TileRewriter
             + (Apart > 0 ? $"; taken back, their nodes laid apart {Apart:N0} (#2934: {string.Join(", ", ApartWhy.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))})" : "")
             + $"; blocks planned {Plannings:N0} times{(CoresReused > 0 ? $", {CoresPlanned:N0} cores laid and {CoresReused:N0} taken as laid before (#2980)" : "")}"
             + (Why.Count > 0 ? $"; not merged: {string.Join(", ", Why.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))}" : "")
-            + (TooLarge > 0 ? $"; refused for paving far more than their members {TooLarge:N0} (#3019: {string.Join("; ", TooLargeAt)})" : "");
+            + (TooLarge > 0 ? $"; refused for paving far more than their members {TooLarge:N0} (#3019: {string.Join("; ", TooLargeAt)})" : "")
+            + "; " + Halves.Format();
     }
 }

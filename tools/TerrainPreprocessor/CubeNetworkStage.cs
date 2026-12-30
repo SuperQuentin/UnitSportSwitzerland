@@ -73,6 +73,7 @@ public static class CubeNetworkStage
                     debugAt = (double.Parse(at[0], CultureInfo.InvariantCulture), double.Parse(at[1], CultureInfo.InvariantCulture));
                     break;
                 case "--junction-svg": TileRewriter.JunctionSvg = args[++i]; break;
+                case "--no-join-halves": TileRewriter.JoinHalves = false; break; // arriving halves left beside their cores, as before #3412
                 case "--cube-box":
                     var v = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     if (v.Length != 4) { Console.Error.WriteLine("--cube-box minE,minN,maxE,maxN (LV95 m)"); return 2; }

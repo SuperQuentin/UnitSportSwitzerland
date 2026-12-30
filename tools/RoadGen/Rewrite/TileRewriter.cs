@@ -994,7 +994,8 @@ public static partial class TileRewriter
                     return default;
                 }
                 BuildProgress.Enter(BuildProgress.Stage.Plan);
-                var layouts = PlanAndMerge(priority, result, layoutSegmentOf, layoutOutput, block, wanted, nearJunctions, rings, grids, buildings, StreetSideOf, overlay, restrictions, crossingNodes, netStats.Merge, StreetSideAlong, options.ReusePlans);
+                var layouts = PlanAndMerge(priority, result, layoutSegmentOf, layoutOutput, block, wanted, nearJunctions, rings, grids, buildings, StreetSideOf, overlay, restrictions, crossingNodes, netStats.Merge, StreetSideAlong, options.ReusePlans,
+                    nameOf: inputs.StreetNames is { } names ? l => l.Tag is Source { Key: { } nk } && names.TryGetValue(nk.Uuid, out var n) ? n : null : null);
                 if (options.KeepPlans) netStats.Layouts.AddRange(layouts.Where(p => !p.Beyond));
                 // the junctions the planner writes (#818 phase 3); the nodes left are those it plans none for: bends, joints and side
                 // paths, under three car roads (#2934), their signs and paint written plainly

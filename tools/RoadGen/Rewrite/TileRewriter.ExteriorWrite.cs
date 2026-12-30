@@ -22,7 +22,10 @@ public static partial class TileRewriter
     /// </summary>
     internal static string PlaceAt(Vec2 p)
     {
-        if (Plane.Units is not FrameUnits fu) return FormattableString.Invariant($"LV95 {p.X:F0},{p.Y:F0}");
+        // a block runs under its BlockFrame (#1660), whose plane is the real units' own: unwrap it, or a frame build's
+        // places print as plane metres labelled LV95 (#3412)
+        var units = Plane.Units is BlockFrame bf ? bf.Real : Plane.Units;
+        if (units is not FrameUnits fu) return FormattableString.Invariant($"LV95 {p.X:F0},{p.Y:F0}");
         var (lat, lon) = fu.Frame.Plane.FromPlane(p.X, p.Y);
         if (lat is < 45.8 or > 47.9 || lon is < 5.9 or > 10.6) return FormattableString.Invariant($"{lat:F6},{lon:F6}");
         var (e, n) = SwissGeodesy.ToLv95(lat, lon);
