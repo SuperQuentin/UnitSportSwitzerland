@@ -217,10 +217,11 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
             {
                 var (near, far) = Nearest(line, e, n);
                 if (far > RideM + 20) continue;
+                if (RopewayService.CrowdSoon(line) is not { } crowd) continue;   // at the next look
                 _wantLifts.Add(line.Id);
                 if (!_lifts.TryGetValue(line.Id, out var l) || l.Line != line)
-                    _lifts[line.Id] = l = new Lift { Line = line, Crowd = RopewayService.CrowdOf(line), Snow = l?.Snow };
-                l.Crowd = RopewayService.CrowdOf(line);
+                    _lifts[line.Id] = l = new Lift { Line = line, Crowd = crowd, Snow = l?.Snow };
+                l.Crowd = crowd;
                 if (l.Rider.Length != RopewayMotion.Count(line)) Array.Fill(l.Rider = new float[RopewayMotion.Count(line)], float.NaN);
                 foreach (bool top in (ReadOnlySpan<bool>)[false, true])
                 {

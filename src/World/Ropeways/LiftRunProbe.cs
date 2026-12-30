@@ -310,8 +310,17 @@ public partial class LiftRunProbe : Core.ChatProbe
                 return inside.Exists(which);
             }
             float Down(int carrier) => RopewayMotion.Loop(line, carrier, RopewayService.TimeOf(line));
+            bool AtFoot(int carrier) => Down(carrier) is var q && (q < line.Length / 2 || q > line.Length * 1.5f);
             await Look("platform", berth, berth.Moved(away * 1.9f, 6f), 1.9f, 0.9f);
-            if (await Until(() => Now(r => r.Speed > 0 && Down(r.Carrier) < line.Length / 2 && Math.Abs(r.X) > 0.5f), 400)) await Save("cabin_in");
+            // a cable car's two tracks with who gets in on either side, from up the line
+            if (line.Shuttle && line.Only == null)
+                foreach (int track in new[] { 0, 1 })
+                {
+                    if (await Until(() => Now(r => r.Carrier == track && r.Speed > 0 && AtFoot(r.Carrier)), 900))
+                        await Look($"both_tracks_{track}", new LiftSpot(-line.Side / 2, 0, 0, 0, 1), new LiftSpot(-line.Side / 2, 11, 0, 0, -1), 4.5f, 0.8f);
+                    else Fail($"nobody gets into cabin {track}");
+                }
+            if (await Until(() => Now(r => r.Speed > 0 && AtFoot(r.Carrier) && Math.Abs(r.X) > 0.5f), 400)) await Save("cabin_in");
             else Fail("nobody gets into a cabin");
             await Look("doorway", berth.Moved(-away * 1.2f, 0), berth.Moved(away * 2.2f, 0.4f), 1.7f, 0.9f);
             foreach (var (name, side, up) in new[] { ("cabin_ride", 2.6f, 1.6f), ("cabin_ride_end", 0.6f, 1.7f) })

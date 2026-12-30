@@ -40,13 +40,15 @@ public class LiftPeopleCabinTests(ITestOutputHelper log)
                 all++;
                 LiftStationPlan.Of(line, false);
                 LiftStationPlan.Of(line, true);
-                var clock = System.Diagnostics.Stopwatch.StartNew();
+                // (the second time: without what the first call of anything costs)
                 var crowd = new LiftPeopleCrowd(line);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                crowd = new LiftPeopleCrowd(line);
                 slow.Add((clock.Elapsed.TotalMilliseconds, name));
                 if (crowd.Riders == 0) none.Add($"{name} hall {line.Hall(false)?.Width:F0}/{line.Hall(true)?.Width:F0} closed {line.Closed(false)}/{line.Closed(true)}");
             }
             slow.Sort();
-            log.WriteLine($"{what}: {none.Count} of {all} without people; working one out takes {slow[slow.Count / 2].Item1:F1} ms, at most {slow[^1]}\n{string.Join("\n", none)}");
+            log.WriteLine($"{what}: {none.Count} of {all} without people; working one out takes {slow[slow.Count / 2].Item1:F1} ms, at most {string.Join(", ", slow.TakeLast(5))}\n{string.Join("\n", none)}");
             Assert.True(none.Count < all / 10, $"{what}: {none.Count} of {all}:\n{string.Join("\n", none.Take(30))}");
         }
     }
