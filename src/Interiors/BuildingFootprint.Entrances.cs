@@ -65,7 +65,7 @@ public static partial class BuildingFootprint
         for (int k = 0; k + 1 < b.EntrancePoints.Length; k += 2)
         {
             var at = new Vector2(b.EntrancePoints[k], b.EntrancePoints[k + 1]);
-            if (FacadeRuns.WallOf(walls, at, DoorBudget.ServiceWidth) is not { } wall) { No(at, "no wall within 4 m"); continue; }
+            if (FacadeRuns.WallOf(walls, at, DoorBudget.ServiceWidth) is not { } wall) { No(at, NoWall); continue; }
             var (best, s) = (runs[wall.Run], wall.S);
             var n = best.Normal;
             float nx = n.Dot(u), nz = n.Dot(v);
@@ -162,6 +162,84 @@ public static partial class BuildingFootprint
             extras = kept.Select((d, i) => d with { Slot = i + 1 }).ToList();   // slots without gaps: the shops' own doors follow them
         }
         return extras;
+    }
+
+    /// <summary>Why an entrance got no door (<see cref="ExtraTrace"/>): <see cref="FacadeRuns.WallOf"/> found it no wall.</summary>
+    internal const string NoWall = "no wall within 4 m";
+
+    /// <summary>The main door stands at the building's register entrance on a leaf (#3267); <c>--no-register-doors</c> aims it at the street alone, for a comparison.</summary>
+    public static bool RegisterMains = !CmdArgs.Has("--no-register-doors");
+
+    /// <summary>
+    /// A building's doors, its main one at its register entrance (#3267). A block with shops is planned from its main door's wall, one stairwell and
+    /// its shops along it: an entrance on a short end or at the back took a whole street's shops with it (18 and 24 fronts to none). Shops belong to
+    /// the street, so where the entrance would leave a block under half its fronts, or a main door with no room behind it, the street's door stays.
+    /// </summary>
+    private static Footprint? Compute(BuildingTile tile, int index, (RoadPoints Streets, RoadPoints Paths) roads, ChunkGrid? grid)
+    {
+        var fp = Compute(tile, index, roads, grid, RegisterMains);
+        if (fp is not { AtEntrance: true }) return fp;
+        var b = tile.Buildings[index];
+        bool dining = BuildingTypes.For(tile).DiningOf(index).Count > 0;
+        var flats = InteriorGenerator.ApartmentTypeFor(fp, b.Kind, InteriorGenerator.Storeys(b).Count, IsBank(fp) && !dining);
+        if (flats == BuildingType.None) return fp;
+        var street = Compute(tile, index, roads, grid, false);
+        if (street == null) return fp;
+        static int Fronts(Footprint f) => f.Doors.Count(d => d.Unit && ShopDress.Has(d));
+        bool shut = InteriorGenerator.Doorways(fp, b, flats, dining) is { } open && !open.Contains(fp.Door.KeyIn(fp.Key.Tile).ToString());
+        return shut || Fronts(street) > 2 * Fronts(fp) ? street with { KeptStreetDoor = true } : fp;
+    }
+
+    /// <summary>How far a main door may move along its wall from the register's point to where it can stand, m, and the step it is tried at.</summary>
+    private const float MainShift = 4f, MainShiftStep = 0.5f;
+
+    /// <summary>
+    /// The main door at one of the building's register entrances (<see cref="Building.EntrancePoints"/>, #3267), on the wall
+    /// <see cref="FacadeRuns.WallOf"/> gives; of several, the one whose wall looks best at the street the door would aim at
+    /// (<paramref name="road"/>), then the one nearest that door (<paramref name="today"/>). It is centred on the nearest window of its wall
+    /// (<see cref="DoorWindows.Places"/>, <paramref name="grids"/>), else at the nearest place that takes it. Null where none can stand: today's door stays.
+    /// </summary>
+    private static (FacadeRuns.Run Run, DoorSpot Door)? MainAtEntrance(Building b, List<FacadeRuns.Run> runs, float width, Vector2 today, Vector2? road,
+        List<StreetSignPlan.FacadeGrid> grids, Func<FacadeRuns.Run, Vector2, DoorSpot?> at)
+    {
+        var walls = new List<(FacadeRuns.Run Run, float S, float Score, float Off)>();
+        for (int k = 0; k + 1 < b.EntrancePoints.Length; k += 2)
+        {
+            var point = new Vector2(b.EntrancePoints[k], b.EntrancePoints[k + 1]);
+            if (FacadeRuns.WallOf(runs, point, width) is not { } wall) { ExtraTrace?.Add((point, NoWall)); continue; }
+            var run = runs[wall.Run];
+            var xz = On(run, wall.S);
+            float score = road is { } r && r.DistanceTo(xz) is > 1e-3f and var far ? run.Normal.Dot((r - xz) / far) * 1.5f - far * 0.01f : 0f;
+            walls.Add((run, wall.S, score, xz.DistanceTo(today)));
+        }
+        foreach (var w in walls.OrderByDescending(w => w.Score).ThenBy(w => w.Off))
+        {
+            float margin = width / 2 + 0.35f;
+            foreach (float s in DoorWindows.Places(BuildingMeshBuilder.ColumnsOn(grids, w.Run.Normal, w.Run.Offset, w.Run.S0, w.Run.S1), w.S, width, MainShift))
+                if (s >= w.Run.S0 + margin - 1e-3f && s <= w.Run.S1 - margin + 1e-3f && at(w.Run, On(w.Run, s)) is { } door) return (w.Run, door);
+            for (int k = 0; k <= 2 * (int)(MainShift / MainShiftStep); k++)
+            {
+                float s = w.S + (k % 2 == 0 ? -1 : 1) * ((k + 1) / 2) * MainShiftStep;
+                if (s < w.Run.S0 + margin - 1e-3f || s > w.Run.S1 - margin + 1e-3f) continue;
+                if (at(w.Run, On(w.Run, s)) is { } any) return (w.Run, any);
+            }
+        }
+        return null;
+
+        static Vector2 On(FacadeRuns.Run r, float s) => r.Normal * r.Offset + new Vector2(-r.Normal.Y, r.Normal.X) * s;
+    }
+
+    /// <summary>How far before its wall a door's foot is looked at by <see cref="OpensOnto"/>, m.</summary>
+    internal const float DoorFoot = 0.6f;
+
+    /// <summary>What a door may not open onto, at its foot (tile-local, <see cref="DoorFoot"/> before the wall): a carriageway or
+    /// another building; null where neither is.</summary>
+    internal static string? OpensOnto(BuildingTile tile, BuildingTypeMap map, int index, RoadTile? roads, Vector2 foot)
+    {
+        if (VenueTerraces.Carriageway(roads, new Vector3(foot.X, 0, foot.Y)) < 0f) return "in a carriageway";
+        for (int k = 0; k < tile.Buildings.Count; k++)
+            if (k != index && map.Boxes[k] is { } box && box.DistanceTo(foot) <= 0.01f && tile.Buildings[k].Covers(foot.X, foot.Y)) return "against a building";
+        return null;
     }
 
     private static Vector2 OnRun(Cand c, float s) => c.Normal * c.Offset + new Vector2(-c.Normal.Y, c.Normal.X) * s;

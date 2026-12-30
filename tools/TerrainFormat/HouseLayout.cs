@@ -648,6 +648,13 @@ public static class HouseLayouts
         }
     }
 
+    /// <summary>Whether the game's own files hold a drawing of this building: known to every peer alike, unlike an approved layout, which only the server has.</summary>
+    public static bool HasCustom(uint egid)
+    {
+        if (egid == 0) return false;
+        lock (Gate) return CustomOf(egid)?.Layout != null;
+    }
+
     private static (HouseLayout Layout, string Hash)? Pick(uint egid)
     {
         if (CustomOf(egid) is { Layout: { } c } e) return (c, e.Hash);

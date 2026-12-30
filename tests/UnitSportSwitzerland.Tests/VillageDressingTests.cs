@@ -91,6 +91,25 @@ public sealed class VillageDressingTests
     }
 
     [Fact]
+    public void AHousesFrontFenceHasAGateForEveryDoorBehindIt()
+    {
+        // each house a second door 5 m beside its main one (#3267): the fence of the main door ran across it
+        var houses = Row();
+        var doors = houses.SelectMany((h, i) => new[] { 0f, 5f }.Select(x =>
+            new EdgeDoor(i, new Vector2(h.Fp.DoorAt.X + x, h.Fp.DoorAt.Z), new Vector2(0, 1), 0, 1.0f, Vehicle: false, Main: x == 0, Linked: false))).ToList();
+        var items = VillagePlan.Plan(Input(houses, Street(500)) with { Doors = doors, Edges = false });
+        var fences = items.Where(i => Fronts.Contains(i.Kind)).ToList();
+        Assert.NotEmpty(fences);
+        foreach (var d in doors)
+            Assert.DoesNotContain(fences, f => Math.Abs(f.At.X - d.At.X) < VillagePlan.Gate * 0.5f + f.Length * 0.5f - 0.01f);
+        Assert.Contains(items, g => g.Kind == DressKind.GatePosts && doors.Any(d => !d.Main && Math.Abs(d.At.X - g.At.X) < 0.01f));
+        // a door across the road opens none
+        var far = doors.Select(d => d with { At = new Vector2(d.At.X + 2.5f, 511f), Out = new Vector2(0, -1) }).ToList();
+        Assert.Equal(VillagePlan.Plan(Input(houses, Street(500)) with { Edges = false }).Count(i => i.Kind == DressKind.GatePosts),
+            VillagePlan.Plan(Input(houses, Street(500)) with { Doors = far, Edges = false }).Count(i => i.Kind == DressKind.GatePosts));
+    }
+
+    [Fact]
     public void OnABankFencesStepWithTheGroundAndAreLeftOutWhereItIsTooSteep()
     {
         // #3094: the same village street on ground rising along it (east), so each frontage runs up a slope

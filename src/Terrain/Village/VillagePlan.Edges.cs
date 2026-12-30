@@ -4,7 +4,8 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.Terrain.Village;
 
 /// <summary>A door the plot edges leave a gap for (#2461): where it is, which way it opens, how wide, whether a car drives through it.</summary>
-public readonly record struct EdgeDoor(int Building, Vector2 At, Vector2 Out, float Y, float Width, bool Vehicle, bool Main, bool Linked);
+/// <param name="Shop">A shop front's or a venue's door (#3557): its building gets no garden fence.</param>
+public readonly record struct EdgeDoor(int Building, Vector2 At, Vector2 Out, float Y, float Width, bool Vehicle, bool Main, bool Linked, bool Shop = false);
 
 /// <summary>
 /// Plot edges along village roads (#2461, Street life S23). S10's frontage starts at a house's main door, so a house whose door is
@@ -248,7 +249,7 @@ public static partial class VillagePlan
                 var o = d.Out.Normalized();
                 // the posts stand square to the street, not to the door
                 if (roads.Direction(at) is { } sd) { var no = new Vector2(sd.Y, -sd.X); o = no.Dot(o) >= 0 ? no : -no; }
-                var kind = FrontKind(input.Region, U(owner, SaltFront)) ?? DressKind.Hedge;
+                var kind = FrontOf(owner) ?? DressKind.Hedge;
                 items.Add(new DressItem(DressKind.GatePosts, at, G(at), YawOf(o), half * 2f, (int)kind | (FrontVariant(owner, kind) & 0xFF) << 8));
                 if (!d.Vehicle && Edged(owner) && U(owner, SaltLetterbox) < LetterboxShare)
                 {
@@ -357,7 +358,7 @@ public static partial class VillagePlan
             // the nearest main building on this side (a barn or a church there is its own plot, not a house's)
             int owner = boxes.OwnerOnSide(p, outward, 40f);
             if (!Edged(owner) || boxes.Distance(owner, p) > EdgeOwnerReach) return -1;
-            if (FrontKind(input.Region, U(owner, SaltFront)) is null) return -1;
+            if (FrontOf(owner) is null) return -1;
             // the plot lies on this side of the street, with no street between it and the edge (a house across the road is not it)
             var to = boxes.Centres[owner] - p;
             if (to.Dot(outward) <= 0) return -1;
@@ -398,7 +399,7 @@ public static partial class VillagePlan
         private void EdgeRun(int owner, Vector2 origin, Vector2 dir, float from, float to, Vector2 outward, List<Vector2> ends,
             List<(Vector2 P, int Owner, Vector2 Away)> endsOf)
         {
-            if (FrontKind(input.Region, U(owner, SaltFront)) is not { } k) return;
+            if (FrontOf(owner) is not { } k) return;
             // the pieces face the street (their +Z away from the plot)
             Run(k, origin, dir, from, to, -outward, FrontVariant(owner, k));
             ends.Add(origin + dir * from);

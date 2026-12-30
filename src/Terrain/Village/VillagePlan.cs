@@ -303,6 +303,24 @@ public static partial class VillagePlan
     /// <summary>A woodpile's variant bit for a mountain village's stack (#2283): along the whole wall, up under the eave.</summary>
     public const int WoodTall = 4;
 
+    /// <summary>A front fence has its own main door's gate alone, as before #3267 (the door survey's before).</summary>
+    internal static bool OwnGateOnly { get; set; }
+
+    /// <summary><c>--fences-any-kind</c>: a frontage before any building it reaches, as before #3557 (the fence survey's before).</summary>
+    internal static bool AnyFront { get; set; } = Array.IndexOf(System.Environment.GetCommandLineArgs(), "--fences-any-kind") >= 0;
+
+    /// <summary>
+    /// The frontage a building gets (#3557): a house (and a building the register did not match) its region's garden fence, hedge or
+    /// wall; a block of flats a low hedge at most, where the region's choice is one; an estate's block, or any building with a shop
+    /// front or a venue at its foot, none: a garden fence stood before Meyrin's shops.
+    /// </summary>
+    public static DressKind? FrontFor(BuildingKind kind, bool estate, bool shops, DressRegion region, float u)
+    {
+        var k = FrontKind(region, u);
+        if (estate || shops) return null;
+        return kind == BuildingKind.Apartment ? k == DressKind.Hedge ? DressKind.Hedge : null : k;
+    }
+
     // ---- the plan's working state ----------------------------------------------------------------------------------------
 
     private sealed partial class Ctx(VillageInput input, BoxIndex boxes, RoadReach roads, Vector2[] centres, List<DressItem> items)
@@ -313,6 +331,16 @@ public static partial class VillagePlan
         private RoadReach? _streetsAndPaths;
         private ulong H(int i, int salt) => Hash(input.Id, i, salt);
         private float U(int i, int salt) => Unit(H(i, salt));
+
+        /// <summary>Building <paramref name="i"/>'s frontage (<see cref="FrontFor"/>), or before #3557 its region's alone.</summary>
+        private DressKind? FrontOf(int i)
+        {
+            if (AnyFront || i < 0 || i >= input.Tile.Buildings.Count) return FrontKind(input.Region, U(i, SaltFront));
+            _shops ??= input.Doors.Where(d => d.Shop).Select(d => d.Building).ToHashSet();
+            var b = input.Tile.Buildings[i];
+            return FrontFor(b.Kind, b.Estate != EstateRule.Form.None, _shops.Contains(i), input.Region, U(i, SaltFront));
+        }
+        private HashSet<int>? _shops;
 
         /// <summary>A point free for a garden piece of radius <paramref name="r"/>: inside the tile, clear of buildings and the carriageway.</summary>
         private bool Free(Vector2 p, float r, int self = -1)
@@ -370,7 +398,7 @@ public static partial class VillagePlan
                 t += Math.Max(0.1f, left);
             }
             if (t >= FrontReach || t < 0.75f) return;
-            var kind = force ?? FrontKind(input.Region, U(i, SaltFront));
+            var kind = force ?? FrontOf(i);
             if (kind is not { } k) return;
             var mid = doorAt + outward * t;
             // the street's own direction there, so a door turned off it still gets a fence along the street
@@ -384,6 +412,7 @@ public static partial class VillagePlan
             // a wall's stone is the region's: grey rubble in the Valais, pale limestone elsewhere
             if (k == DressKind.StoneWall) variant = (variant & ~1) | (input.Region is DressRegion.Valais or DressRegion.Mountain ? 1 : 0);
             bool fenced = false;
+            var others = OwnGateOnly ? [] : Crossings(mid, along, gate);
             foreach (int side in (ReadOnlySpan<int>)[-1, 1])
             {
                 float from = gate * 0.5f, to = from;
@@ -394,12 +423,47 @@ public static partial class VillagePlan
                     if (!input.Area.Contains(p, 0.3f)) break;
                     to = s;
                 }
-                if (to - from < 1.0f) continue;
-                Run(k, mid, along * side, from, to, outward, variant);
-                fenced = true;
+                // a gate for every other door whose way crosses the run (#3267): a neighbour's, a second one of this house
+                float at = from;
+                foreach (var (s, half) in side > 0 ? others : others.Select(o => (S: -o.S, o.Half)).Reverse())
+                {
+                    if (s + half <= from || s - half >= to) continue;
+                    bool before = s - half - at >= 1.0f, after = to - s - half >= 1.0f;
+                    if (before) Run(k, mid, along * side, at, s - half, outward, variant);
+                    fenced |= before && at == from;
+                    at = Math.Max(at, s + half);
+                    var post = mid + along * (s * side);
+                    if ((before || after) && s - half > from && !float.IsNaN(G(post)))
+                        items.Add(new DressItem(DressKind.GatePosts, post, G(post), YawOf(outward), half * 2f, (int)k | (variant & 0xFF) << 8));
+                }
+                if (to - at < 1.0f) continue;
+                Run(k, mid, along * side, at, to, outward, variant);
+                fenced |= at == from;
             }
             // posts only where a frontage stands beside them
             if (fenced && !float.IsNaN(G(mid))) items.Add(new DressItem(DressKind.GatePosts, mid, G(mid), YawOf(outward), gate, (int)k | (variant & 0xFF) << 8));
+        }
+
+        /// <summary>
+        /// Where the doors' ways straight out to the street cross a fence's line (metres along it from <paramref name="mid"/>, in order), and
+        /// half the opening each needs. The fence's own gate, about <paramref name="mid"/>, is not among them.
+        /// </summary>
+        private List<(float S, float Half)> Crossings(Vector2 mid, Vector2 along, float gate)
+        {
+            var found = new List<(float S, float Half)>();
+            foreach (var d in input.Doors)
+            {
+                if (d.Width <= 0 || d.Out.LengthSquared() < 1e-4f || d.At.DistanceSquaredTo(mid) > 45f * 45f) continue;
+                var o = d.Out.Normalized();
+                float den = o.Cross(along);
+                if (MathF.Abs(den) < 0.3f) continue;
+                float s = (d.At - mid).Cross(o) / along.Cross(o), t = (mid - d.At).Cross(along) / den, half = (d.Vehicle ? YardGate : Gate) * 0.5f;
+                if (t < 0 || MathF.Abs(s) > FrontHalfMax + half || MathF.Abs(s) < gate * 0.5f) continue;
+                // only as far as its own street: a door across the road is not behind this fence
+                if (Trace(d.At, o, FenceToRoad) is { } reach && t <= reach + 1f) found.Add((s, half));
+            }
+            found.Sort((a, b) => a.S.CompareTo(b.S));
+            return found;
         }
 
         /// <summary>A straight run cut into pieces of at most <see cref="PieceMax"/>, each on its own ground.</summary>

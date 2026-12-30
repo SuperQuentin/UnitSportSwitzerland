@@ -101,6 +101,8 @@ What the region changes:
      - the carriageway;
      - the tile's edge;
      - 14 m.
+   - Every other door whose way straight out crosses the run gets a gate too (#3267): a second door of the house, a neighbour's
+     (`Crossings`; a stretch under 1 m beside a gate is left out). Before, the fence ran across them.
    - It is cut into pieces of at most 2.5 m (hedges and walls 4 m), each standing on its own ground.
    - The type is by region and the building's hash; 10-15 % of houses have none.
 2. **Garden**, on free (1 m from buildings, 3 m from the carriageway), level (0.7 m), in-plot spots beside and behind the house:

@@ -79,6 +79,7 @@ internal static class QuickChecks
         (() => Terrain.Leaves.LeafLiftCheck.Requested, Terrain.Leaves.LeafLiftCheck.Run),
         (() => Terrain.Leaves.PavingDoorCheck.Requested, Terrain.Leaves.PavingDoorCheck.Run),
         (() => Terrain.Leaves.BankCoverCheck.Requested, Terrain.Leaves.BankCoverCheck.Run),
+        (() => Terrain.Leaves.FenceCheck.Requested, Terrain.Leaves.FenceCheck.Run),
         (() => Terrain.Leaves.RoadsideCheck.Requested, Terrain.Leaves.RoadsideCheck.Run),
         (() => Terrain.Leaves.KerbRoadCheck.Requested, Terrain.Leaves.KerbRoadCheck.Run),
         (() => Terrain.Leaves.StrayCheck.Requested, Terrain.Leaves.StrayCheck.Run),

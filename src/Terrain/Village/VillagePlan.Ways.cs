@@ -313,7 +313,7 @@ public static partial class VillagePlan
             {
                 var (p, owner, away) = ends[e];
                 if (owner < 0 || !InGrass(p, away, gaps)) continue;
-                if (FrontKind(input.Region, U(owner, SaltFront)) is not { } kind) continue;
+                if (FrontOf(owner) is not { } kind) continue;
                 if (NearestWall(owner, p) is not { } wall) continue;
                 // in: square to the street, toward the house
                 var inward = new Vector2(-away.Y, away.X);

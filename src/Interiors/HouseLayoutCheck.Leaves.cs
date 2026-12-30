@@ -183,10 +183,10 @@ public partial class HouseLayoutCheck
     }
 
     /// <summary>A 12 x 8 m L (its notch 6 x 4 m) with a floor, turned round its middle.</summary>
-    private static Building LShape(float cx, float cz, float turnDeg)
+    private static Building LShape(float cx, float cz, float turnDeg, float height = 3)
     {
         float c = MathF.Cos(Mathf.DegToRad(turnDeg)), s = MathF.Sin(Mathf.DegToRad(turnDeg));
-        const float H = 3;
+        float H = height;
         var t = new List<float>();
         void V(float u, float y, float v) => t.AddRange([cx + u * c - v * s, y, cz + u * s + v * c]);
         void Tri((float U, float V) a, float ya, (float U, float V) b, float yb, (float U, float V) e, float ye) { V(a.U, ya, a.V); V(b.U, yb, b.V); V(e.U, ye, e.V); }

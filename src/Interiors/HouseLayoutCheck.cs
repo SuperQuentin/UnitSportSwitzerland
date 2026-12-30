@@ -43,6 +43,7 @@ public partial class HouseLayoutCheck : Node
             Angled();
             Custom();
             OnLeaves();
+            MovedDoor();
         }
         HouseLayouts.Set([]);
         HouseLayouts.SetCustom([]);

@@ -74,7 +74,7 @@ public static partial class BuildingMeshBuilder
             var wall = c ?? Jitter(WallColor(hk, year), seed);
             var lin = wall.SrgbToLinear();
             lin.A = solidWall.A;
-            looks[h] = (lin, RowPitches[(int)(Unit(seed, 3) * RowPitches.Length) % RowPitches.Length], Unit(seed, 4));
+            looks[h] = (lin, RowPitch(seed), Unit(seed, 4));
         }
         var plan = new RowPlan { Houses = houses, Looks = looks };
         foreach (var (key, (_, stretches)) in RowRuns(b, houses, runs, spireFrom)) plan.Runs[key] = stretches;
@@ -179,15 +179,13 @@ public static partial class BuildingMeshBuilder
             {
                 var look = plan.Looks[s.House];
                 color = look.Wall;
-                int columns = Math.Max(1, Mathf.RoundToInt(len / (WindowSpacing * look.Pitch)));
-                scale = columns * WindowSpacing / len;
+                scale = StretchScale(len, look.Pitch);
                 if (uv2.Y == 0f) flag = RowHouseFlag(look.Shutter);
             }
             else
             {
                 color = solidWall;
-                int columns = Math.Max(1, Mathf.RoundToInt(len / WindowSpacing));
-                scale = columns * WindowSpacing / len;
+                scale = StretchScale(len, 1f);
             }
             float dressed = dressOf(len * scale);
             int need = v + (n - 2) * 3 + reserve;

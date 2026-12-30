@@ -13,8 +13,12 @@
   window straddling an end or corner, curved walls were sliced at every facet, and a wall wound
   both ways showed two halves of a window that disagreed. `WindowSpacing` must match the
   shader's `window_spacing`. Festive lights and Realistic plaster ride the same u.
-- **Still open**: a front door is drawn over the grid, so a window can peek out beside it; the
-  per-house hash (shutters, lights) is a 24 m world cell, not the building.
+- **No half window beside a door** (#3267, `DoorWindows`, `BuildingMeshBuilder.DoorWindows.cs`): every window a door's frame touches is covered
+  whole by a patch cut from the wall's own triangles, 1.5 cm out, with the wall's colour, u, v and frame, so plinth, courses and quoins run on
+  through it. Its UV2.y is `BlindGroundFlag` (a ground storey) or `BlankWallFlag`; UV2.x is the whole storey count, since the shader strips the
+  ground's depth from its fraction only under a plain wall's flags. A shop's front and an estate's entrance cover their wall themselves; Ontario
+  is left out. A main door at its register entrance is centred on a window's axis first.
+- **Still open**: the per-house hash (shutters, lights) is a 24 m world cell, not the building.
 
 ## Rooms behind the glass
 
