@@ -11,7 +11,7 @@ namespace UnitSport.World.Ropeways;
 
 /// <summary>
 /// The boarding places near the camera (#3383): gates, loading carpets, the boards on the snow, and the safety bars of the
-/// chairs people ride. All of it by the lift's own time (<see cref="LiftBoarding"/>), so it is the same on every peer. Shut
+/// chairs people ride, and the chairs' bubbles. All of it by the lift's own time (<see cref="LiftBoarding"/>), so it is the same on every peer. Shut
 /// gates are solid. Nothing is built or allocated per frame.
 /// </summary>
 public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
@@ -27,7 +27,7 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
         public Node3D[] Arms = [];
         public CollisionShape3D? Shut;
         public Node3D? Ribs;
-        public MultiMeshInstance3D? Bars;
+        public MultiMeshInstance3D? Bars, Bubbles;
         /// <summary>Who rides which chair, a mark each, and the bar each instance was last posed with.</summary>
         public bool[] Taken = [];
         public float Open = -1;
@@ -127,6 +127,7 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
     {
         p.Root.QueueFree();
         p.Bars?.QueueFree();
+        p.Bubbles?.QueueFree();
     }
 
     public void OnOriginShifted(OriginShift shift)
@@ -190,14 +191,25 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
             }
             var box = new Aabb(Cable(0), Vector3.Zero);
             for (float s = Step; s < line.Length + Step; s += Step) box = box.Expand(Cable(s));
-            var mm = new MultiMesh
+            MultiMeshInstance3D Each(string what, Mesh mesh, Material? material)
             {
-                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = LiftBoardingMeshes.Bar(places), InstanceCount = count,
-                CustomAabb = box.Grow(30f),   // they move every frame
-            };
-            p.Bars = new MultiMeshInstance3D { Name = $"Bars_{line.Id}", Multimesh = mm, MaterialOverride = _material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                var mm = new MultiMesh
+                {
+                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = count,
+                    CustomAabb = box.Grow(30f),   // they move every frame
+                };
+                var node = new MultiMeshInstance3D { Name = $"{what}_{line.Id}", Multimesh = mm, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                AddChild(node);
+                return node;
+            }
+            p.Bars = Each("Bars", LiftBoardingMeshes.Bar(places), _material);
             p.Taken = new bool[count];
-            AddChild(p.Bars);
+            if (line.Bubble)
+            {
+                var bubble = LiftBoardingMeshes.Bubble(places);
+                bubble.SurfaceSetMaterial(0, _material);   // its frame; the sheet has its own
+                p.Bubbles = Each("Bubbles", bubble, null);
+            }
         }
         return p;
     }
@@ -245,11 +257,14 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
             if (rider.LiftLine == p.Line.Id && rider.LiftCarrier >= 0 && rider.LiftCarrier < p.Taken.Length) p.Taken[rider.LiftCarrier] = true;
         LiftPeople.Instance?.Mark(p.Line, p.Taken);
         var bars = p.Bars.Multimesh;
+        var bubbles = p.Bubbles?.Multimesh;
         for (int i = 0; i < p.Taken.Length; i++)
         {
             var (e, n, alt, de, dn, _) = RopewayMotion.Place(p.Line, i, time);
             float down = p.Taken[i] ? LiftBoarding.Bar(p.Line, p.At, i, time) : 0;
-            bars.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(-de, dn)), origin.ToWorld(e, n, alt)) * LiftBoardingMeshes.BarFrame(p.Line.Hang, down));
+            var chair = new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(-de, dn)), origin.ToWorld(e, n, alt));
+            bars.SetInstanceTransform(i, chair * LiftBoardingMeshes.BarFrame(p.Line.Hang, down));
+            bubbles?.SetInstanceTransform(i, chair * LiftBoardingMeshes.BubbleFrame(p.Line.Hang, LiftBoarding.Bubble(p.Line, p.At, i, time)));
         }
     }
 

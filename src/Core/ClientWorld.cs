@@ -589,12 +589,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
             if (Systems.On(Systems.Audio)) AddChild(new World.Ropeways.LiftSounds(lifts, Ground!));
             if (!CmdArgs.Has("--no-liftpeople")) AddChild(new World.Ropeways.LiftPeople(lifts, Ground!));
             // what they stand on (#3383): stations, pylons, cables, solid for this player and the bots this copy runs (--no-liftworks: a frame's cost without them)
-            if (!CmdArgs.Has("--no-liftworks") || CmdArgs.Value("--no-liftworks") == "blink") AddChild(new World.Ropeways.LiftWorks(lifts, Ground!, eyes =>
+            if (!CmdArgs.Has("--no-liftworks") || CmdArgs.Value("--no-liftworks") == "blink") AddChild(new World.Ropeways.LiftWorks(lifts, Ground!, LiftEyes, solidOnly: false));
+            AddChild(new World.Ropeways.MagicCarpets(lifts, Ground!, LiftEyes, solidOnly: false));
+            void LiftEyes(List<Vector3> eyes)
             {
                 if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition);
                 if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
                 if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
-            }, solidOnly: false));
+            }
             AddChild(new World.Ropeways.LiftBoardingLayer(lifts, Ground!));   // gates, carpets, safety bars (#3383)
             AddChild(new World.Snow.SlopeHud(() => LocalPlayer, Ground!));
         }

@@ -1766,7 +1766,8 @@ public static class RopewayStage
     {
         var model = new RopewayLine(line.Class switch { "Sesselbahn" => RopewayKind.Chair, "Skilift" => RopewayKind.TBar, _ => RopewayKind.Gondola },
             [.. line.P.Select(p => p.E)], [.. line.P.Select(p => p.N)], [.. line.P.Select(p => (float)p.Z)]) { TwinGap = (float)line.Gap };
-        model.Apply(info);
+        // the game gives a magic carpet no station; here it keeps a rope tow's, as in the data already built
+        model.Apply(info.Type == "magic_carpet" ? info with { Type = "rope_tow" } : info);
         return LiftStationPlan.Of(model, end == 1);
     }
 

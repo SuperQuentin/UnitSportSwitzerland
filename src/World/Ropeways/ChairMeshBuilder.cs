@@ -18,17 +18,19 @@ public static class ChairMeshBuilder
     public const float Hang = 2.3f;
 
     private static readonly Color Steel = new(0.55f, 0.57f, 0.60f), Dull = new(0.40f, 0.42f, 0.45f), Pad = new(0.10f, 0.16f, 0.30f), Black = new(0.11f, 0.11f, 0.12f);
-    private static readonly Dictionary<int, ArrayMesh> Cache = new();
+    /// <summary>The pads of heated seats: dark red, as many of the real ones are.</summary>
+    private static readonly Color Warm = new(0.34f, 0.07f, 0.06f);
+    private static readonly Dictionary<(int, bool), ArrayMesh> Cache = new();
 
     /// <summary>One chair of <paramref name="seats"/>, shared by every lift that has it.</summary>
-    public static ArrayMesh Mesh(int seats)
+    public static ArrayMesh Mesh(int seats, bool heated = false)
     {
         seats = Math.Clamp(seats, 1, 8);
-        if (!Cache.TryGetValue(seats, out var mesh)) Cache[seats] = mesh = Build(seats);
+        if (!Cache.TryGetValue((seats, heated), out var mesh)) Cache[(seats, heated)] = mesh = Build(seats, heated ? Warm : Pad);
         return mesh;
     }
 
-    private static ArrayMesh Build(int seats)
+    private static ArrayMesh Build(int seats, Color pad)
     {
         var m = new CoasterMesh();
         var hip = LiftBoardingMeshes.Hip(Hang, 0);
@@ -64,12 +66,12 @@ public static class ChairMeshBuilder
             float x = (seat - (seats - 1) * 0.5f) * LiftBoarding.SeatPitch;
             const float wide = LiftBoarding.SeatPitch - 0.04f;
             // the cushion, its front edge rounded down behind the knees
-            m.Box(new Vector3(x, top - 0.035f, hip.Z - 0.08f), new Vector3(wide, 0.07f, 0.46f), Pad);
-            m.Box(new Vector3(x, top - 0.055f, hip.Z - 0.32f), new Vector3(wide, 0.06f, 0.06f), Pad, new Basis(Vector3.Right, -0.6f));
+            m.Box(new Vector3(x, top - 0.035f, hip.Z - 0.08f), new Vector3(wide, 0.07f, 0.46f), pad);
+            m.Box(new Vector3(x, top - 0.055f, hip.Z - 0.32f), new Vector3(wide, 0.06f, 0.06f), pad, new Basis(Vector3.Right, -0.6f));
             // the backrest, in two slats with a gap
             var lean = new Basis(Vector3.Right, 0.10f);
-            m.Box(new Vector3(x, top + 0.17f, back), new Vector3(wide, 0.18f, 0.05f), Pad, lean);
-            m.Box(new Vector3(x, top + 0.41f, back + 0.025f), new Vector3(wide, 0.18f, 0.05f), Pad, lean);
+            m.Box(new Vector3(x, top + 0.17f, back), new Vector3(wide, 0.18f, 0.05f), pad, lean);
+            m.Box(new Vector3(x, top + 0.41f, back + 0.025f), new Vector3(wide, 0.18f, 0.05f), pad, lean);
             m.Box(new Vector3(x, top + 0.29f, back + 0.045f), new Vector3(0.06f, 0.42f, 0.03f), Black, lean);
         }
         ShowcaseTrace.Mark();

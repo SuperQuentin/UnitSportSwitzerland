@@ -141,7 +141,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         }
         var main = Instance(line.Kind switch
         {
-            RopewayKind.Chair => ChairMeshBuilder.Mesh(line.Seats),
+            RopewayKind.Chair => ChairMeshBuilder.Mesh(line.Seats, line.Heating),
             RopewayKind.Gondola or RopewayKind.CableCar => RopewayMeshBuilder.Mesh(RopewayMeshBuilder.Part.Cabin),
             _ => DragLiftMeshes.Rope(),
         });

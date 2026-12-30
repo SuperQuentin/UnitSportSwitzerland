@@ -20,6 +20,7 @@ namespace UnitSport.World.Ropeways;
 /// stand with both riders still on it, reads closed, and all the same takes them to the top.</item>
 /// </list>
 /// With <c>--drag</c> the same on the T-bar, one on each side of the bar.
+/// With <c>--carpet</c> the ski area's magic carpet instead (LiftNetProbe.Carpet.cs).
 /// <c>--liftnet SOLO</c>, offline and windowed: one ride (<c>--drag</c>: on the T-bar) with a picture at each stage in
 /// <c>test_output/liftboard_*.png</c>, then a closed lift that must pick nobody up.
 /// </summary>
@@ -99,6 +100,7 @@ public partial class LiftNetProbe : Core.ChatProbe
         _role = Role ?? "A";
         if (_role == "SOLO") { await RunSolo(); await Finish(0); return; }
         if (!await Joined(150)) { await Finish(0); return; }
+        if (OnBelt) { await RunCarpetPair(); await Finish(2.0); return; }
         if (!await PlaceOnCourse()) { await Finish(0); return; }
         await RunPair();
         await Finish(2.0);
@@ -352,7 +354,7 @@ public partial class LiftNetProbe : Core.ChatProbe
     {
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         if (DisplayServer.GetName() == "headless") return;
-        string path = $"test_output/liftboard_{(Drag ? "drag_" : "")}{name}.png";
+        string path = $"test_output/liftboard_{(Drag ? "drag_" : OnBelt ? "belt_" : "")}{name}.png";
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print($"{Log} picture {path}");
     }
@@ -368,6 +370,7 @@ public partial class LiftNetProbe : Core.ChatProbe
         }, 200);
         if (!there) { Expect(false, "a player on foot"); return; }
         var player = _mine = Me!;
+        if (OnBelt) { await RunCarpetSolo(); return; }
         if (!await PlaceOnCourse() || await Lift() is not { } line) return;
         // skis are put on standing on the ground
         if (Core.CmdArgs.Has("--skis"))
