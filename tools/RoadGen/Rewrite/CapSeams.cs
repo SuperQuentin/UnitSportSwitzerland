@@ -35,7 +35,7 @@ public static class CapSeams
     {
         public int Caps, Vertices, Ends, Paint, Areas;
         public float Worst;
-        /// <summary>The overlaps' pass (#3408): caps that gave way, their vertices moved, the largest change and the gaps left
+        /// <summary>The overlaps' pass (#3408): caps moved onto a shared surface, their vertices moved, the largest change and the gaps left
         /// over 0.6 m.</summary>
         public int OverCaps, OverVertices, OverPaint, OverAreas, OverLeft;
         public float OverWorst;
@@ -50,8 +50,13 @@ public static class CapSeams
             }
         }
         public string Format() => FormattableString.Invariant(
-            $"cap seams (#3244): {Vertices:N0} cap vertices put on {Ends:N0} piece ends in {Caps:N0} caps (largest change {Worst * 100:F1} cm), {Paint:N0} paint and {Areas:N0} area vertices with them; overlapping caps (#3408): {OverCaps:N0} gave way, {OverVertices:N0} vertices put on the other cap (largest change {OverWorst * 100:F1} cm), {OverPaint:N0} paint and {OverAreas:N0} area vertices with them, {OverLeft:N0} vertices over {MaxStep:F1} m apart left alone");
+            $"cap seams (#3244): {Vertices:N0} cap vertices put on {Ends:N0} piece ends in {Caps:N0} caps (largest change {Worst * 100:F1} cm), {Paint:N0} paint and {Areas:N0} area vertices with them; overlapping caps (#3408): {OverCaps:N0} caps on a shared surface, {OverVertices:N0} vertices moved (largest change {OverWorst * 100:F1} cm), {OverPaint:N0} paint and {OverAreas:N0} area vertices with them, {OverLeft:N0} vertices over {MaxStep:F1} m apart left alone");
     }
+
+    /// <summary>Whether a piece of this class is a street for cars, whose end holds a cap where two overlap (#3408): a track's,
+    /// a path's or a footway's joins the surface the caps share instead, so it never dents a road (a 2.2 m track ending inside a
+    /// Major cap would pull it down 20 cm); the step left at such an end is the piece's, which this pass does not move.</summary>
+    public static bool ForCars(RoadClass c) => c <= RoadClass.Lane || c == RoadClass.Link;
 
     /// <summary>Whether a segment's ends are a ribbon the game draws on the ground.</summary>
     public static bool Drawn(RoadSegment s) =>
@@ -81,7 +86,7 @@ public static class CapSeams
         var transitionOf = new Dictionary<RoadSegment, RoadTransition>(ReferenceEqualityComparer.Instance);
         foreach (var t in transitions) transitionOf.TryAdd(t.Segment, t);
         // each drawn piece's two ends: point, direction outward, the ribbon's edges across it (outward's left negative), height
-        var ends = new List<(float X, float Z, float Fx, float Fz, float Lo, float Hi, float Y)>();
+        var ends = new List<(float X, float Z, float Fx, float Fz, float Lo, float Hi, float Y, bool Car)>();
         foreach (var s in segments)
         {
             if (!Drawn(s)) continue;
@@ -95,7 +100,7 @@ public static class CapSeams
                 // the sections' offsets are right of the drawing direction; at the start the outward direction is the other way
                 float left = sections.RibbonLeft[k], right = sections.RibbonRight[k];
                 var (lo, hi) = start ? (-right, -left) : (left, right);
-                ends.Add((p[k * 3], p[k * 3 + 2], fx / l, fz / l, lo, hi, p[k * 3 + 1]));
+                ends.Add((p[k * 3], p[k * 3 + 2], fx / l, fz / l, lo, hi, p[k * 3 + 1], ForCars(s.Class)));
             }
         }
         if (ends.Count == 0) return;
@@ -117,7 +122,9 @@ public static class CapSeams
             var touched = new HashSet<int>();
             // the vertices on an end line, changed or not: the correction is pinned there and blended in between (#3244)
             var anchored = new bool[n];
-            onEnd[cap] = anchored;
+            // of them, those on a street for cars: they hold the cap in the overlaps' pass, a track's or path's do not
+            var held = new bool[n];
+            onEnd[cap] = held;
             for (int i = 0; i < n; i++)
             {
                 float x = v[i * 3], z = v[i * 3 + 2];
@@ -141,6 +148,7 @@ public static class CapSeams
                     }
                 if (which < 0) continue;
                 anchored[i] = true;
+                held[i] = ends[which].Car;
                 float d = target - v[i * 3 + 1];
                 if (MathF.Abs(d) > MaxStep || MathF.Abs(d) < 1e-4f) continue;
                 delta ??= new float[n];
@@ -176,77 +184,126 @@ public static class CapSeams
     /// <summary>
     /// Two junctions' caps that overlap in plan at ground level (#3408, after #3298): each cap's surface is blended between its own
     /// mouths, not the street's profile, so in the overlap the two stand apart (London, Sarnia Rd x Castlegrove Blvd: 10 cm with
-    /// both mouths on one street's line). The cap that gives way (<see cref="GivesWay"/>) has its vertices inside the other put on
-    /// the other's surface there, as the seams' pass does: the change spread over it (<see cref="Spread"/>) and eased
-    /// (<see cref="Ease"/>), what lies on it carried. Its vertices on a piece's end line are pinned where the seams' pass left
-    /// them, so the seams just closed stay closed; outlines are not touched. Both caps' heights are read before any moves, so the
-    /// order of the caps does not matter, and the rule is the same in every block that holds the pair.
+    /// both mouths on one street's line). One shared surface is solved for all the caps overlapping there: every vertex of a cap
+    /// inside another meets the other's surface halfway, the other's triangle there taking the other half on its corners (by its
+    /// weights), repeated until the two agree (<see cref="SolveRounds"/>). A vertex on the end line of a street for cars
+    /// (<see cref="ForCars"/>) is pinned where the seams' pass left it, and the cap over it takes the whole step instead: a piece ending over two caps holds both at its
+    /// height (London, a track ending on a corner of one Major cap inside another: 24 cm), where one cap giving way to the other
+    /// left the other's own vertices off it (Dundas: 27 cm). The change spreads over each cap (<see cref="Spread"/>), the
+    /// vertices that met the other cap held while the rest is eased (<see cref="Ease"/>), and what lies on a cap moves with the
+    /// cap it lies nearest. Outlines are not touched. The caps are taken in an order of their own (first vertex in x then z),
+    /// not the list's, so the result does not depend on it.
     /// </summary>
     private static void Overlaps(IReadOnlyList<RoadJunction> caps, IReadOnlyList<RoadPaint> paint, IReadOnlyList<RoadAreaProp> areas,
         Dictionary<RoadJunction, bool[]> onEnd, Stats stats)
     {
-        var ground = caps.Where(c => c.Layer == 0 && c.VertexCount >= 3 && c.Indices.Length >= 3).Select(c => (Cap: c, Box: Box(c), Area: Area(c))).ToList();
+        var ground = caps.Where(c => c.Layer == 0 && c.VertexCount >= 3 && c.Indices.Length >= 3)
+            .Select(c => (Cap: c, Box: Box(c), First: First(c))).OrderBy(g => g.First.X).ThenBy(g => g.First.Z).ToList();
         if (ground.Count < 2) return;
-        // every cap's heights as the seams' pass left them, read by all
+        int m = ground.Count;
+        var pairs = new List<(int A, int B)>();
+        for (int a = 0; a < m; a++)
+            for (int b = 0; b < m; b++)
+                if (a != b && Meets(ground[a].Box, ground[b].Box)) pairs.Add((a, b));
+        if (pairs.Count == 0) return;
+        // every cap's heights as the seams' pass left them, and the working copy the rounds move
         var before = new Dictionary<RoadJunction, float[]>(ReferenceEqualityComparer.Instance);
-        foreach (var g in ground) before[g.Cap] = (float[])g.Cap.Vertices.Clone();
-        var changed = new List<(RoadJunction Cap, float[] Delta, List<RoadJunction> Over)>();
-        foreach (var a in ground)
+        var h = new float[m][];
+        var pinned = new bool[m][];
+        var met = new bool[m][];
+        for (int g = 0; g < m; g++)
         {
-            var v = before[a.Cap]; int n = a.Cap.VertexCount;
-            var pinned = onEnd.TryGetValue(a.Cap, out var e) ? e : new bool[n];
-            float[]? delta = null; bool[]? anchored = null;
-            var over = new List<RoadJunction>();
-            foreach (var b in ground)
+            var c = ground[g].Cap;
+            before[c] = (float[])c.Vertices.Clone();
+            h[g] = (float[])c.Vertices.Clone();
+            pinned[g] = onEnd.TryGetValue(c, out var e) ? e : new bool[c.VertexCount];
+            met[g] = new bool[c.VertexCount];
+        }
+        var sum = new float[m][]; var count = new int[m][];
+        for (int g = 0; g < m; g++) { sum[g] = new float[ground[g].Cap.VertexCount]; count[g] = new int[ground[g].Cap.VertexCount]; }
+        for (int round = 0; round < SolveRounds; round++)
+        {
+            for (int g = 0; g < m; g++) { Array.Clear(sum[g]); Array.Clear(count[g]); }
+            float worst = 0;
+            foreach (var (a, b) in pairs)
             {
-                if (ReferenceEquals(a.Cap, b.Cap) || !Meets(a.Box, b.Box) || !GivesWay(a.Cap, a.Area, b.Cap, b.Area)) continue;
-                bool any = false;
-                for (int i = 0; i < n; i++)
+                var va = h[a]; var vb = h[b]; var ib = ground[b].Cap.Indices; int na = ground[a].Cap.VertexCount;
+                for (int i = 0; i < na; i++)
                 {
-                    if (pinned[i]) continue;
-                    if (SurfaceAt(b.Cap.Indices, before[b.Cap], v[i * 3], v[i * 3 + 2]) is not { } h) continue;
-                    float d = h - v[i * 3 + 1];
-                    if (MathF.Abs(d) > MaxStep) { stats.OverLeft++; continue; }
-                    anchored ??= (bool[])pinned.Clone();
-                    delta ??= new float[n];
-                    // a vertex inside two caps that it gives way to: the larger change
-                    if (!anchored[i] || MathF.Abs(d) > MathF.Abs(delta[i])) delta[i] = d;
-                    anchored[i] = true; any = true;
+                    float x = va[i * 3], z = va[i * 3 + 2];
+                    if (Locate(ib, vb, x, z) is not { } w) continue;
+                    int k0 = ib[w.T], k1 = ib[w.T + 1], k2 = ib[w.T + 2];
+                    float gap = w.A * vb[k0 * 3 + 1] + w.B * vb[k1 * 3 + 1] + w.C * vb[k2 * 3 + 1] - va[i * 3 + 1];
+                    if (MathF.Abs(gap) > MaxStep) { if (round == 0) stats.OverLeft++; continue; }
+                    // the other's triangle takes its part on its free corners, by their weights (least squares: the surface there moves by it)
+                    float wa = pinned[b][k0] ? 0 : w.A, wb = pinned[b][k1] ? 0 : w.B, wc = pinned[b][k2] ? 0 : w.C;
+                    float sq = wa * w.A + wb * w.B + wc * w.C;
+                    bool free = !pinned[a][i];
+                    if (!free && sq < 1e-6f) continue;   // two piece ends apart: neither moves
+                    worst = MathF.Max(worst, MathF.Abs(gap));
+                    float own = free ? (sq < 1e-6f ? 1f : 0.5f) : 0f;
+                    if (own > 0) { sum[a][i] += own * gap; count[a][i]++; met[a][i] = true; }
+                    if (own < 1)
+                    {
+                        float rest = -(1 - own) * gap / sq;
+                        if (wa > 0) { sum[b][k0] += rest * wa; count[b][k0]++; met[b][k0] = true; }
+                        if (wb > 0) { sum[b][k1] += rest * wb; count[b][k1]++; met[b][k1] = true; }
+                        if (wc > 0) { sum[b][k2] += rest * wc; count[b][k2]++; met[b][k2] = true; }
+                    }
                 }
-                if (any) over.Add(b.Cap);
             }
-            if (delta is null || anchored is null || delta.All(d => MathF.Abs(d) < 1e-4f)) continue;
-            Spread(v, n, anchored, delta);
-            Ease(v, a.Cap.Indices, delta);
-            changed.Add((a.Cap, delta, over));
+            if (worst < SolvedWithin) break;
+            for (int g = 0; g < m; g++)
+                for (int i = 0; i < count[g].Length; i++)
+                    if (count[g][i] > 0) h[g][i * 3 + 1] += sum[g][i] / count[g][i];
+        }
+        var changed = new List<(RoadJunction Cap, float[] Delta)>();
+        for (int g = 0; g < m; g++)
+        {
+            var cap = ground[g].Cap; int n = cap.VertexCount; var v = before[cap];
+            var delta = new float[n];
+            bool any = false;
+            for (int i = 0; i < n; i++)
+            {
+                delta[i] = met[g][i] ? h[g][i * 3 + 1] - v[i * 3 + 1] : 0;
+                any |= MathF.Abs(delta[i]) >= 1e-4f;
+            }
+            if (!any) continue;
+            var held = new bool[n];
+            for (int i = 0; i < n; i++) held[i] = met[g][i] || pinned[g][i];
+            Spread(v, n, held, delta);
+            Ease(v, cap.Indices, delta, met[g]);
+            changed.Add((cap, delta));
             stats.OverCaps++;
             foreach (float d in delta) if (d != 0) { stats.OverVertices++; stats.OverWorst = Math.Max(stats.OverWorst, MathF.Abs(d)); }
         }
         if (changed.Count == 0) return;
-        // what lies on a cap that gave way, nearer its surface than the other's (the other's own paint stays)
-        foreach (var pt in paint) stats.OverPaint += CarryOver(changed, before, pt.Vertices);
-        foreach (var ar in areas) stats.OverAreas += CarryOver(changed, before, ar.Vertices);
-        foreach (var (cap, delta, _) in changed)
+        // what lies on a cap moves with the cap whose surface it lies nearest (each cap's own paint stays with it)
+        foreach (var pt in paint) stats.OverPaint += CarryNearest(changed, before, pt.Vertices);
+        foreach (var ar in areas) stats.OverAreas += CarryNearest(changed, before, ar.Vertices);
+        foreach (var (cap, delta) in changed)
             for (int i = 0; i < cap.VertexCount; i++) cap.Vertices[i * 3 + 1] += delta[i];
     }
 
-    /// <summary>
-    /// Which of two overlapping caps gives way (#3408): the smaller in plan, a tie by the first vertex in x then z. Neither reads
-    /// the frame's origin, so a pair held by two blocks is decided the same way in both.
-    /// </summary>
-    internal static bool GivesWay(RoadJunction a, double areaA, RoadJunction b, double areaB)
-    {
-        if (Math.Abs(areaA - areaB) > 1e-3) return areaA < areaB;
-        var (ax, az) = First(a); var (bx, bz) = First(b);
-        return ax != bx ? ax < bx : az < bz;
+    /// <summary>The most rounds of the overlaps' shared surface; it is solved when no gap left is over <see cref="SolvedWithin"/>.</summary>
+    public const int SolveRounds = 32;
+    /// <summary>The gap left between two overlapping caps at which their shared surface counts as solved (m).</summary>
+    public const float SolvedWithin = 0.002f;
 
-        static (float X, float Z) First(RoadJunction c)
-        {
-            float x = float.MaxValue, z = float.MaxValue;
-            for (int i = 0; i < c.VertexCount; i++)
-                if (c.Vertices[i * 3] < x || (c.Vertices[i * 3] == x && c.Vertices[i * 3 + 2] < z)) { x = c.Vertices[i * 3]; z = c.Vertices[i * 3 + 2]; }
-            return (x, z);
-        }
+    private static (float X, float Z) First(RoadJunction c)
+    {
+        float x = float.MaxValue, z = float.MaxValue;
+        for (int i = 0; i < c.VertexCount; i++)
+            if (c.Vertices[i * 3] < x || (c.Vertices[i * 3] == x && c.Vertices[i * 3 + 2] < z)) { x = c.Vertices[i * 3]; z = c.Vertices[i * 3 + 2]; }
+        return (x, z);
+    }
+
+    /// <summary>The cap's triangle under a point inside it or on its edge (within a millimetre) and its weights; null outside.</summary>
+    private static (int T, float A, float B, float C)? Locate(ushort[] ix, float[] v, float x, float z)
+    {
+        for (int t = 0; t + 2 < ix.Length; t += 3)
+            if (Weights(v, ix, t, x, z, -1e-3f) is { } w) return (t, w.A, w.B, w.C);
+        return null;
     }
 
     private static (float X0, float Z0, float X1, float Z1) Box(RoadJunction c)
@@ -263,27 +320,6 @@ public static class CapSeams
     private static bool Meets((float X0, float Z0, float X1, float Z1) a, (float X0, float Z0, float X1, float Z1) b) =>
         a.X0 <= b.X1 && b.X0 <= a.X1 && a.Z0 <= b.Z1 && b.Z0 <= a.Z1;
 
-    /// <summary>The cap's area in plan, its triangles summed (m2).</summary>
-    private static double Area(RoadJunction c)
-    {
-        var v = c.Vertices; var ix = c.Indices; double sum = 0;
-        for (int t = 0; t + 2 < ix.Length; t += 3)
-        {
-            int a = ix[t], b = ix[t + 1], k = ix[t + 2];
-            sum += Math.Abs((v[b * 3] - v[a * 3]) * (double)(v[k * 3 + 2] - v[a * 3 + 2]) - (v[k * 3] - v[a * 3]) * (double)(v[b * 3 + 2] - v[a * 3 + 2])) * 0.5;
-        }
-        return sum;
-    }
-
-    /// <summary>A cap's surface height at a point inside it or on its edge (within a millimetre); null outside.</summary>
-    private static float? SurfaceAt(ushort[] ix, float[] v, float x, float z)
-    {
-        for (int t = 0; t + 2 < ix.Length; t += 3)
-            if (Weights(v, ix, t, x, z, -1e-3f) is { } w)
-                return w.A * v[ix[t] * 3 + 1] + w.B * v[ix[t + 1] * 3 + 1] + w.C * v[ix[t + 2] * 3 + 1];
-        return null;
-    }
-
     private static (float A, float B, float C)? Weights(float[] v, ushort[] ix, int t, float x, float z, float inside)
     {
         int a = ix[t], b = ix[t + 1], c = ix[t + 2];
@@ -298,31 +334,25 @@ public static class CapSeams
         return wa < inside || wb < inside || wc < inside ? null : (wa, wb, wc);
     }
 
-    /// <summary>Moves each point lying on a cap that gave way (within 25 cm, as <see cref="Carry"/>) by its change there, unless it
-    /// lies nearer the surface of a cap that one gave way to; how many moved.</summary>
-    private static int CarryOver(List<(RoadJunction Cap, float[] Delta, List<RoadJunction> Over)> changed, Dictionary<RoadJunction, float[]> before, float[] points)
+    /// <summary>Moves each point lying on a changed cap (within 25 cm of its surface, as <see cref="Carry"/>) by the change of
+    /// the cap whose surface it lies nearest, as they were; how many moved.</summary>
+    private static int CarryNearest(List<(RoadJunction Cap, float[] Delta)> changed, Dictionary<RoadJunction, float[]> before, float[] points)
     {
         int moved = 0;
         for (int p = 0; p + 2 < points.Length; p += 3)
         {
             float x = points[p], y = points[p + 1], z = points[p + 2];
-            foreach (var (cap, delta, over) in changed)
+            float best = 0.25f, d = 0; bool hit = false;
+            foreach (var (cap, delta) in changed)
             {
                 var v = before[cap]; var ix = cap.Indices;
-                (int T, float A, float B, float C)? hit = null;
-                for (int t = 0; t + 2 < ix.Length && hit is null; t += 3)
-                    if (Weights(v, ix, t, x, z, -1e-3f) is { } w) hit = (t, w.A, w.B, w.C);
-                if (hit is not { } h) continue;
-                float surface = h.A * v[ix[h.T] * 3 + 1] + h.B * v[ix[h.T + 1] * 3 + 1] + h.C * v[ix[h.T + 2] * 3 + 1];
-                if (MathF.Abs(y - surface) > 0.25f) continue;
-                bool theOthers = over.Any(o => SurfaceAt(o.Indices, before[o], x, z) is { } so && MathF.Abs(y - so) < MathF.Abs(y - surface));
-                if (!theOthers)
-                {
-                    float d = h.A * delta[ix[h.T]] + h.B * delta[ix[h.T + 1]] + h.C * delta[ix[h.T + 2]];
-                    if (d != 0) { points[p + 1] += d; moved++; }
-                }
-                break;
+                if (Locate(ix, v, x, z) is not { } w) continue;
+                float off = MathF.Abs(y - (w.A * v[ix[w.T] * 3 + 1] + w.B * v[ix[w.T + 1] * 3 + 1] + w.C * v[ix[w.T + 2] * 3 + 1]));
+                if (off > best) continue;
+                best = off; hit = true;
+                d = w.A * delta[ix[w.T]] + w.B * delta[ix[w.T + 1]] + w.C * delta[ix[w.T + 2]];
             }
+            if (hit && d != 0) { points[p + 1] += d; moved++; }
         }
         return moved;
     }
@@ -336,8 +366,9 @@ public static class CapSeams
     /// </summary>
     public const float MaxEdgeSlope = 0.08f;
 
-    /// <summary>Relaxes the corrections so that no cap edge rises over <see cref="MaxEdgeSlope"/> where it did not before.</summary>
-    internal static void Ease(float[] v, IReadOnlyList<ushort> ix, float[] delta)
+    /// <summary>Relaxes the corrections so that no cap edge rises over <see cref="MaxEdgeSlope"/> where it did not before; a
+    /// <paramref name="held"/> vertex keeps its correction, the other end of its edge taking all the easing (both held: left).</summary>
+    internal static void Ease(float[] v, IReadOnlyList<ushort> ix, float[] delta, bool[]? held = null)
     {
         var edges = new HashSet<(int, int)>();
         for (int t = 0; t + 2 < ix.Count; t += 3)
@@ -358,8 +389,13 @@ public static class CapSeams
                 float now = was + delta[i] - delta[j];
                 float excess = MathF.Abs(now) - limit;
                 if (excess <= 1e-4f) continue;
-                float s = MathF.Sign(now) * excess / 2;
-                delta[i] -= s; delta[j] += s; moved = true;
+                bool hi = held?[i] ?? false, hj = held?[j] ?? false;
+                if (hi && hj) continue;
+                float s = MathF.Sign(now) * excess;
+                if (hi) delta[j] += s;
+                else if (hj) delta[i] -= s;
+                else { delta[i] -= s / 2; delta[j] += s / 2; }
+                moved = true;
             }
             if (!moved) break;
         }
