@@ -100,7 +100,8 @@ public class FixtureLiftsTests
                 Assert.Equal(source.GroundAt(e, n), b.MinY, 0.5);
                 seen++;
             }
-        Assert.Equal(All.Sum(k => (k.Hall != null ? 1 : 0) + (k.Walled ? 2 : 0)), seen);
+        // a hall is a room the station brings itself; what stands there as a building is the rest beside a passage and the walled ones
+        Assert.Equal(All.Sum(k => (k.Passage > 0 ? 2 : 0) + (k.Walled ? 2 : 0)), seen);
     }
 
     [Fact]
