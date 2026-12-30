@@ -47,7 +47,7 @@ public static class CubeNetworkStage
         int block = DefaultBlock, halo = DefaultHalo;
         bool lv95Ground = false, planOnly = false, smooth = true;
         int blocksParallel = 1;
-        (double Lat, double Lon)? debugAt = null;
+        (double Lat, double Lon)? debugAt = null, debugStreet = null;
         for (int i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -73,6 +73,12 @@ public static class CubeNetworkStage
                     debugAt = (double.Parse(at[0], CultureInfo.InvariantCulture), double.Parse(at[1], CultureInfo.InvariantCulture));
                     break;
                 case "--junction-svg": TileRewriter.JunctionSvg = args[++i]; break;
+                // a diagnostic (#3552, as RoadGen's --debug-street): every station of the street pieces passing within 3 m of
+                // lat,lon written to the log, what each side's rays found and the sidewalk they give (one static: --blocks-parallel 1)
+                case "--debug-street":
+                    var ds = args[++i].Split(',');
+                    debugStreet = (double.Parse(ds[0], CultureInfo.InvariantCulture), double.Parse(ds[1], CultureInfo.InvariantCulture));
+                    break;
                 case "--cube-box":
                     var v = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     if (v.Length != 4) { Console.Error.WriteLine("--cube-box minE,minN,maxE,maxN (LV95 m)"); return 2; }
@@ -145,6 +151,11 @@ public static class CubeNetworkStage
                 {
                     fs.Start();
                     if (debugAt is { } dj) TileRewriter.DebugJunction = plan.Frame.Plane.ToPlane(dj.Lat, dj.Lon);
+                    if (debugStreet is { } dst)
+                    {
+                        StreetPlanner.Debug = plan.Frame.Plane.ToPlane(dst.Lat, dst.Lon);
+                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  street trace (#3552) at {StreetPlanner.Debug.Value.E:F1},{StreetPlanner.Debug.Value.N:F1} on the frame's plane"));
+                    }
                     return new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground, FrameBuildings.Cached * Math.Min(blocksParallel, 4)); },
                 weights,
                 stats =>
