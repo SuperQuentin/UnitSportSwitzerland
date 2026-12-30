@@ -753,7 +753,10 @@ public static class RopewayStage
                                     into.Add((part.E[i - 1] + (part.E[i] - part.E[i - 1]) * k / n, part.N[i - 1] + (part.N[i] - part.N[i - 1]) * k / n, half));
                     }
                 }
-                bool BuiltAt((double E, double N) p) => InHall(p.E, p.N, body) || OnDeck(p.E, p.N) || new[] { (0d, 0d), (body, 0), (-body, 0), (0, body), (0, -body) }
+                // an open station's platform, this one's or the next lift's
+                var open = starts.Where(s => s.Plan.Hall == null && Flat(s.Line.End(s.End), at) < 2 * reach).Select(s => s.Plan).ToList();
+                bool OnPlatform(double e, double n) => open.Exists(o => o.FromWorld(e, n) is var q && o.Bounds.Contains(q.Right, q.Up, (float)body));
+                bool BuiltAt((double E, double N) p) => InHall(p.E, p.N, body) || OnPlatform(p.E, p.N) || OnDeck(p.E, p.N) || new[] { (0d, 0d), (body, 0), (-body, 0), (0, body), (0, -body) }
                     .Any(o => walls.Exists(w => Inside(w, p.E + o.Item1, p.N + o.Item2)));
                 bool DrivenAt((double E, double N) p) => ways.Exists(w => Dist(w.E, w.N, p.E, p.N) < w.Half + body);
                 bool Built(int i) => BuiltAt(places[i]);
@@ -768,13 +771,16 @@ public static class RopewayStage
                 }
                 string where = FormattableString.Invariant($"{line.Osm?.Name ?? "no name"} {(end == 0 ? "bottom" : "top")} {at.E:0} {at.N:0}");
                 if (free.Count == 0) { none.Add(where); continue; }
-                int clear = free.FindIndex(i => !Driven(i));
+                List<(double E, double N)> Posts(int i) => [.. LiftLanding.Signs(spots[i]).Select(p => plan.InWorld(p)).Select(p => (p.E, p.N))];
+                // (and where a sign finds room beside whoever lands)
+                int clear = free.FindIndex(i => !Driven(i) && Posts(i).Exists(p => !BuiltAt(p) && !DrivenAt(p)));
+                if (clear < 0) clear = free.FindIndex(i => !Driven(i));
                 if (clear < 0) road.Add(where);
                 station.Land = free[Math.Max(clear, 0)];
                 if (station.Land > 0) moved++;
                 // its sign: chosen below, once the ground at every place it could stand is known
                 bool WalkedAt((double E, double N) p) => paths.Exists(w => Dist(w.E, w.N, p.E, p.N) < w.Half + 0.5);
-                wanted.Add((station, where, map, places[station.Land], LiftLanding.Signs(spots[station.Land]).Select(p => plan.InWorld(p)).Select(p => (p.E, p.N)).ToList(), BuiltAt, DrivenAt, WalkedAt));
+                wanted.Add((station, where, map, places[station.Land], Posts(station.Land), BuiltAt, DrivenAt, WalkedAt));
             }
         // (whoever stands at the cable's end unlocks the travel point by its sign, within 60 m: TravelNetwork.UnlockRadius)
         // the signs: clear of what stands there and of the next lift's, off the roads and the paths, on a level with who lands, and near before far
