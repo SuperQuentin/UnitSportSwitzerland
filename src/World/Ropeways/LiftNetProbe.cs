@@ -52,6 +52,25 @@ public partial class LiftNetProbe : Core.ChatProbe
     public LiftNetProbe(ItemController items) : base(items, "liftnet", "LN") { }
     public LiftNetProbe() : this(null!) { }
 
+    /// <summary>
+    /// The lifts' clock as this frame began, and the longest this peer stood still between two frames since <see cref="_stood"/> was last
+    /// set to 0, s. The clock runs on within a frame: one of six seconds (a busy machine) has the copy, placed early in it, 25 m behind where
+    /// the clock says it should be by the time it is looked at.
+    /// </summary>
+    private double _frameAt, _stood;
+    /// <summary>The clock may have run on this much since the frame began, s, for a sample to count: under 0.5 m of a chair's way.</summary>
+    private const double Fresh = 0.1;
+
+    public override void _EnterTree() => GetTree().ProcessFrame += FrameBegins;
+    public override void _ExitTree() => GetTree().ProcessFrame -= FrameBegins;
+
+    private void FrameBegins()
+    {
+        double now = RopewayService.Sim;
+        if (_frameAt > 0) _stood = System.Math.Max(_stood, now - _frameAt);
+        _frameAt = now;
+    }
+
     public override async void _Ready()
     {
         _role = Role ?? "A";
@@ -141,6 +160,7 @@ public partial class LiftNetProbe : Core.ChatProbe
             if (said == null) return;
             chair = int.Parse(said.Split(' ', '.')[1], System.Globalization.CultureInfo.InvariantCulture);
         }
+        _stood = 0;
         int before = (chair + 1) % RopewayMotion.Count(line);
         if (_role == "B")
         {
@@ -158,33 +178,43 @@ public partial class LiftNetProbe : Core.ChatProbe
         Expect(aboard, _role == "A" ? "A was picked up with no key" : "B was picked up");
         if (!aboard) return;
         GD.Print($"{Log} on chair {Me!.LiftCarrier}, seat {Me.LiftSeat}, asked for chair {chair}");
-        Expect(Me.LiftCarrier == chair, $"on the chair it waited for ({Me.LiftCarrier}, not {chair})");
+        // the chairs count down past the station: one that missed its chair is on the next lower one, as it should be
+        bool missed = Me.LiftCarrier == (chair - 1 + RopewayMotion.Count(line)) % RopewayMotion.Count(line);
+        Expect(Me.LiftCarrier == chair, missed ? $"missed chair {chair} and took the next, {Me.LiftCarrier}; this peer stood still for up to {_stood:F1} s, so run it again if that is long"
+            : $"on the chair it waited for ({Me.LiftCarrier}, asked for {chair})");
         float health = Me.Health;
-        await Watch(line, at);
+        if (!await Watch(line, at)) return;
         bool down = await Until(() => Me.Lift == null && !Me.LiftLeaving && Me.IsOnFloor(), 40);
         Expect(down && Me.Carrier == null && !Me.Ragdolled && Me.Health >= health, "set down at the top, on its feet and unhurt");
         Say("down");
         Expect(await Heard(other, "down", 40), $"{other} was set down too");
     }
 
-    /// <summary>The other rider's copy, from its boarding to the top.</summary>
-    private async Task Watch(RopewayLine line, LiftLoading at)
+    /// <summary>The other rider's copy, from its boarding to the top; false when they are not on one chair, so that there is nothing to watch.</summary>
+    private async Task<bool> Watch(RopewayLine line, LiftLoading at)
     {
         Expect(await Until(() => Other()?.LiftLine == line.Id, 5), "the other's copy rides the lift");
         // on its seat: settled there within a second or two
         await Seconds(2);
+        if (Other() is { LiftLine: not 0 } copy && copy.LiftCarrier != Me!.LiftCarrier)
+        {
+            // nothing of what follows can hold, and none of it is the seats' fault
+            Expect(false, $"both on one {(Drag ? "bar" : "chair")}: they ride {Me.LiftCarrier} and {copy.LiftCarrier}, one of them missed its own");
+            return false;
+        }
         await Seated(line, at, 10);
         await StopAndClose(line);
         await Seated(line, at, int.MaxValue);
         // off at the top: on its own again, past the unloading line, near the ground
         Expect(await Until(() => Other() is { LiftLine: 0 }, 40), "the copy got off");
         await Seconds(6);
-        if (Other() is not { } there || there.Origin is not { } origin) { Expect(false, "the copy is there at the top"); return; }
+        if (Other() is not { } there || there.Origin is not { } origin) { Expect(false, "the copy is there at the top"); return true; }
         var (e, n, _, _, _) = line.At(line.Length);
         var top = origin.ToWorld(e, n, 0);
         float away = new Vector2(there.Position.X - top.X, there.Position.Z - top.Z).Length();
         float over = there.Terrain != null && there.Terrain.TryGetHeight(there.Position, out float g) ? there.Position.Y - g : 0;
         Expect(away < 15 && Mathf.Abs(over) < 1, $"the copy stands past the top ({away:F1} m from its end, {over:F2} m over the ground)");
+        return true;
     }
 
     /// <summary>The other player's copy here.</summary>
@@ -215,13 +245,19 @@ public partial class LiftNetProbe : Core.ChatProbe
     /// <summary>The other's copy on its seat, every half second, <paramref name="most"/> times or until the bar goes up before the top.</summary>
     private async Task Seated(RopewayLine line, LiftLoading at, int most)
     {
-        int samples = 0, placed = 0, seated = 0;
+        int samples = 0, placed = 0, seated = 0, stale = 0;
         double worst = 0;
         float offSeat = 0;
         bool sameChair = true, otherSeat = true;
         while (samples < most && Me!.LiftLine != 0 && Other() is { } copy && copy.LiftExpected() is { Aboard: true } want
             && RopewayMotion.Loop(line, Me.LiftCarrier, RopewayService.TimeOf(line)) < at.Unload - 10)
         {
+            if (RopewayService.Sim - _frameAt > Fresh)
+            {
+                stale++;
+                await Seconds(0.5);
+                continue;
+            }
             samples++;
             double d = copy.Position.DistanceTo(want.At);
             if (line.Kind == RopewayKind.Chair) offSeat = Mathf.Max(offSeat, Mathf.Abs(OffSeat(copy, line)));
@@ -232,7 +268,8 @@ public partial class LiftNetProbe : Core.ChatProbe
             otherSeat &= copy.LiftSeat != Me.LiftSeat;
             await Seconds(0.5);
         }
-        GD.Print($"{Log} {samples} samples aboard, {placed} in place, {seated} seated, worst {worst:F2} m");
+        GD.Print($"{Log} {samples} samples aboard, {placed} in place, {seated} seated, worst {worst:F2} m; {stale} left out, the clock had run on");
+        Expect(stale <= samples, $"this peer ran smoothly enough to tell ({stale} samples left out of {samples + stale})");
         Expect(samples >= 10, $"the other's copy was seen riding ({samples} samples)");
         Expect(placed == samples, $"the copy is on its seat every time (worst {worst:F2} m)");
         Expect(seated == samples, Drag ? "the copy is drawn on its bar" : "the copy is drawn sitting");

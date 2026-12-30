@@ -4,6 +4,8 @@
 # itself, A steps onto the loading line and presses nothing. Each must see the other's copy on that chair, on a
 # seat of its own (placed from the shared clock, within 0.5 m), sitting, and set down past the top. On the way B, an
 # admin, stops the lift and then closes it: it stands still with both on it, reads closed on both, and still takes them up.
+# On a machine that stands still for seconds a rider may miss its chair and take the next: red, and the line says so with how
+# long it stood; samples taken late in such a frame are left out, and too many of them are red too.
 # By default on the fun fixture course's chairlift (#1609, FunCourse.ChairX): no terrain data, the
 # probe places A and B by course metres, so it runs the same under TEST_FRAME=earth. With CHUNKS=<dir>
 # of real tiles it stands at the chairlift above Verbier instead (LIFT_AT, LV95; tier 3 by hand).
