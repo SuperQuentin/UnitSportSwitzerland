@@ -167,6 +167,10 @@
     until it asks nothing, so it is the one built on the true terrain (tested). The main thread makes nodes and shapes (shape owners, not a
     node each) in small steps, at most 1.5 ms a frame, and puts one piece a frame in place; what it replaces stands until then. An origin shift
     or a line let go drops what is under way. Before, a station took one frame of up to 57 to 85 ms.
+  - **Order** (`LiftOrder`): a station somebody is within 30 m of and that is not there yet goes before everything, also before what is under
+    way; then each eye's nearest station and those within 100 m, then the rest by distance. When the lines are read again
+    (`RopewayService.Rebuild`: the lifts' details arrived) what stands stays until its replacement is in place; a line the new
+    data does not have goes at once. `tools/liftsolidcheck.sh` measures how long a platform takes after a teleport, also at 5 frames a second.
   - `--no-liftworks` leaves them out; `--no-liftworks blink` shows them every other half second (a frame's cost with and without, in one
     `--perflog`) and prints `[liftworks]`: this script's own time a frame, and the frames it built in.
   - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`
