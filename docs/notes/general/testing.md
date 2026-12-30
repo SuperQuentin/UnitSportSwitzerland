@@ -243,7 +243,7 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   the background.** The game: one at a time, with `BUILD_NEED_MB` (6144) free. **Small builds**, a `dotnet` command on
   a project that does not compile the game (a tool, the unit tests, a probe in any folder): two at a time beside it,
   without a compiler server left behind or the code analysers (#2809: 40 % of the unit tests' build; `RunAnalyzers=true tools/build.sh ...`
-  shows their warnings), with 2.5 GB free on top of `BUILD_SMALL_MB` (2300; the unit tests' build peaks at
+  shows their warnings), with 2.5 GB free on top of `BUILD_SMALL_MB` (2300, a tool's 1300: `BUILD_TOOL_MB`, #3506; the unit tests' build peaks at
   2.2 GB) and on top of what its neighbour has still to take (#3282's promises; a whole build for each held slot blocked both, #3493). `_guard_build_is_small` reads the project and all it references: the game's
   project, a glob over its whole `src`, a project in the repo root or `src/`, a solution, an `<Import>`, AOT, or a path
   it cannot read for sure mean the game's lane (so give a probe a folder and a .csproj of its own, with plain paths);
@@ -266,14 +266,17 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 - **The game's build has first claim on the RAM (#3420, Dec 29 2026)**: its one slot was held ~137 s per build waiting for RAM and ~120 s compiling, with 22
   builds behind it, since the 5 GB each build gave back went to whoever had asked earlier. Now runs, small jobs and tests leave it what it needs even
   if they asked first (5 min at most), and it waits only for jobs already let in.
+  A small build only 1 min (`BUILD_SMALL_HOLD_S`, #3500): it stood 320 s in its slot to run 82.
   One with nothing to compile starts with 3 GB free (`BUILD_DONE_MB`, #3422): one held the slot 292 s for 6 GB, then took 12 s.
 - **A running game build counts its compiler as used (#3433)**: the compiler is the shared server (VBCSCompiler), under nobody, so a build counted 36-210 MB
   of its 5000 and the rest was held back twice, taken by the server and promised to the build. `_guard_hold_mb <pid> compiler` adds the server.
 - **The compiler's server GC stays (measured Dec 29 2026)**: csc alone on the game's own arguments, 6 processors: 86-93 s and 4.4 GB as it is; workstation GC 127 s and
   4.5 GB; not concurrent 155 s and 4.1 GB; with `GCConserveMemory=5` 120 s and 4.2 GB. The memory is what the game's code needs, not slack: no GC setting makes room for a second lane.
+  Nor for the unit tests' project (Dec 30 2026, two builds each): 2.2 GB as it is, 1.9 with the workstation GC for 9 % more CPU, `GCConserveMemory=7` changes nothing.
 - **Jobs that start together do not count the same free RAM (#3282, Dec 28 2026: 186 runs killed at the floor by 10:45)**: long runs, small jobs
   and builds start only when the free RAM also covers what those let in during the last 5 min (`GUARD_GROW_S`) said they need and do not
-  use yet; "N of it for jobs that just started" in the log is that. A long run promises its `GUARD_NEED_MB` (4000): **say the real peak when
+  use yet; "N of it for jobs that just started" in the log is that. It fades: gone in 150 s
+  (`GUARD_GROW_FADE_S`), but a quarter of what the job said until the 5 min are over (#3506: whole, 4.1 GB stood reserved and unused). A long run promises its `GUARD_NEED_MB` (4000): **say the real peak when
   it is more**, the next job then leaves room for it. A build through a script of its own never gives way (only `dotnet build`, also behind
   `timeout N`): prefer `tools/build.sh`. After a game build with under 6 GB free the compiler server is ended at once. `tools/lib/guard_ram_test.sh`.
 - **The game compiles without the source generators nothing uses (#2877)**: `DropUnusedGenerators` in the csproj (WinRT, Windows Forms, COM,

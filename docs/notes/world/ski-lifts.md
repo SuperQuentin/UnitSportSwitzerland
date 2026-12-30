@@ -147,12 +147,13 @@
     does not open and close it. The gliders' wind (`AirLift.WindOf`) is another, gentler one: not joined yet.
   - **Control cabin** (`LiftControls`, `LiftPanel`): standing in `LiftStationPlan.Booth`, interact opens the panel. The server
     checks who asks and that they are within 60 m of a station.
+  - **Long names** (`LiftNames`): a board takes one line or two of at most 44 letters. A line joined from sections has all their names (up to 121 letters): then its first and last place, also in prompts and on the panel.
   - **Gates and boards** (`LiftBoards`, `LiftBoardMeshes`): at the plan's places and heights (`plan.Height`, again when the terrain under them changes), in the station's material (`LiftSurface`), drawn by each peer for itself; a gate has no
     collision, since it opens for everybody.
   - **Sounds** (`LiftSounds`, `LiftCues`): the drive in the two nearest stations, sheaves at pylons, doors, the bell. A cue is a
     moment of a carrier's round trip, so it follows the lift's own time. A pylon is a survey point of the cable, at least 15 m
     from its ends.
-  - `tools/liftruncheck.sh` (net tier): C closes the lift from the cabin while W rides it, W still arrives, L joins late. `tools/liftrunshots.sh`: pictures of gates, boards and panel.
+  - `tools/liftruncheck.sh` (net tier): C closes the lift from the cabin while W rides it, W still arrives, L joins late. `tools/liftrunshots.sh ["Gondola;Cable car"]`: pictures of gates, boards and panel at the fun course's chairlift or at lifts of the Ski area, in one run.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
   - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`
