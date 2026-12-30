@@ -771,6 +771,9 @@ public static partial class TerminalPlanner
                 // and a sign over every way on, read from both sides it may be passed from
                 if (d.Kind is DoorKind.OneWay or DoorKind.Room or DoorKind.Gate or DoorKind.Apron)
                     Anchor(AnchorKind.Sign, d.From, d.At - d.Out * 0.25f, Turn.Facing(-d.Out), Math.Min(d.Width, 4), 0.1f, d.Height + 0.1f, d.Ref ?? (d.To >= 0 ? _zones[d.To].Kind.ToString() : null));
+                // off a jet bridge there is one way: down and out
+                if (d.Kind == DoorKind.Landing && _zones[d.From].Kind == ZoneKind.Landing)
+                    Anchor(AnchorKind.Sign, d.From, d.At - d.Out * 0.25f, Turn.Facing(-d.Out), d.Width, 0.1f, d.Height + 0.1f, nameof(ZoneKind.WayOut));
             }
             // a hall of shops is where people lose the time: the flights beside the cabin they came with, not before its own board
             if (_in.Role == TerminalRole.Satellite && _in.Stands.Count == 0 && _stations.Count > 0 && _doors[_stations[0].Door] is var cabin)
@@ -778,9 +781,11 @@ public static partial class TerminalPlanner
             foreach (var l in _links.Where(l => l.Kind != LinkKind.Travelator))
             {
                 // (nobody goes up where only who lands comes down)
-                Anchor(AnchorKind.Sign, l.LowerZone, l.Frame.Out(new Vector2(0, -0.1f)), l.Frame.Yaw + MathF.PI, l.Width, 0.1f, 2.6f,
+                // (over its own flight where the stairs turn)
+                float wide = l.Turned != 0 ? l.Width / 2 : l.Width;
+                Anchor(AnchorKind.Sign, l.LowerZone, l.Frame.Out(new Vector2(l.Lane(false), -0.1f)), l.Frame.Yaw + MathF.PI, wide, 0.1f, 2.6f,
                     _zones[l.LowerZone].Kind == ZoneKind.WayOut || _zones[l.UpperZone].Kind == ZoneKind.Stairwell ? TerminalPlan.NoEntry : $"to {_zones[l.UpperZone].Kind}");
-                Anchor(AnchorKind.Sign, l.UpperZone, l.Kind == LinkKind.Lift ? l.Frame.Out(new Vector2(0, -0.1f)) : l.Frame.Out(new Vector2(0, l.Run + 0.1f)), l.Kind == LinkKind.Lift ? l.Frame.Yaw + MathF.PI : l.Frame.Yaw, l.Width, 0.1f, 2.6f, $"to {_zones[l.LowerZone].Kind}");
+                Anchor(AnchorKind.Sign, l.UpperZone, l.Frame.Out(new Vector2(l.Lane(true), l.FromFront ? -0.1f : l.Run + 0.1f)), l.FromFront ? l.Frame.Yaw + MathF.PI : l.Frame.Yaw, wide, 0.1f, 2.6f, $"to {_zones[l.LowerZone].Kind}");
             }
             // loudspeakers on a 14 m lattice of each hall
             foreach (var z in _zones.Where(z => z.IsHall && z.Access != Access.Staff).ToList())

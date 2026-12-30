@@ -29,12 +29,14 @@ public static class TerminalCheck
         // (a jet bridge's stairwell is come to from its landing only)
         var down = p.Doors.Where(d => d.Kind == DoorKind.Gate && p.Zones[d.From].Kind == ZoneKind.Landing).Select(d => walk.From(d.Level, In(d))).ToList();
         foreach (var z in p.Zones.Where(z => z.Kind == ZoneKind.Stairwell)) if (!down.Exists(f => f.Reaches(z.Id))) o.Add($"{Name(z.Id)} is not reached from its landing");
+        // (nor does one come from the street to the way of who lands where every bridge over it has its stairwell)
+        bool Landed(TerminalZone z) => (z.Kind == ZoneKind.WayOut || z.Parent >= 0 && p.Zones[z.Parent].Kind == ZoneKind.WayOut) && down.Exists(f => f.Reaches(z.Id));
         foreach (var z in p.Zones.Where(z => z.Kind != ZoneKind.Stairwell))
-            if (!z.Patch && !all.Reaches(z.Id) && !apron.Any(f => f.Reaches(z.Id))) o.Add($"{Name(z.Id)} is not reached");
+            if (!z.Patch && !all.Reaches(z.Id) && !Landed(z) && !apron.Any(f => f.Reaches(z.Id))) o.Add($"{Name(z.Id)} is not reached");
         // a passenger: from the street to every gate, and from every gate to the street
         var walker = walk.From(street.Level, start);
         foreach (var z in p.Zones)
-            if (!z.Patch && z.Access != Access.Staff && z.Kind is not (ZoneKind.Staff or ZoneKind.Stairwell) && !walker.Reaches(z.Id)) o.Add($"{Name(z.Id)} is not reached by a passenger");
+            if (!z.Patch && z.Access != Access.Staff && z.Kind is not (ZoneKind.Staff or ZoneKind.Stairwell) && !walker.Reaches(z.Id) && !Landed(z)) o.Add($"{Name(z.Id)} is not reached by a passenger");
         foreach (var d in gates)
             if (!float.IsFinite(walker.To(d.Level, In(d)))) o.Add($"gate {d.Ref} is not reached from the street");
         foreach (var d in streets)

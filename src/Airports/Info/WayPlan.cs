@@ -24,6 +24,7 @@ public sealed class WayPlan
     /// <summary>A traveller with a bag, metres a second.</summary>
     public const float Pace = 1.2f;
     public const float RowHeight = 0.34f, Under = 2.5f;
+    private const float LowUnder = 2.2f;
     /// <summary>The most lines on one sign.</summary>
     public const int MaxRows = 5;
 
@@ -463,13 +464,15 @@ public sealed class WayPlan
         var into = up || lift ? l.Frame.AxisZ : -l.Frame.AxisZ;
         var at = l.Frame.Out(new Vector2(l.Lane(!up), up || lift ? -0.1f : l.Run + 0.1f));
         int level = up ? l.LowerLevel : l.UpperLevel;
-        float room = Math.Max(2.4f, l.Width), clear = Plan.ClearAt(up ? l.LowerZone : l.UpperZone, at), y = Under;
+        float room = Math.Max(2.4f, l.Width), clear = Plan.ClearAt(up ? l.LowerZone : l.UpperZone, at);
+        // (a jet bridge's stairwell is low: two lines go a hand lower there)
+        float under = !up && Plan.Zones[l.UpperZone].Kind == ZoneKind.Stairwell ? Math.Clamp(clear - 2 * RowHeight - 0.02f, LowUnder, Under) : Under, y = under;
         // it has to be there: as much higher as frees a board behind it
         bool free = false;
-        for (float over = Under; over + 2 * RowHeight <= clear; over += 0.2f)
+        for (float over = under; over + 2 * RowHeight <= clear; over += 0.2f)
             if (!Hides(level, at, -into, room, over)) { y = over; free = true; break; }
         // under a low ceiling with one line, which leaves room above the board for no second
-        for (float over = Under; !free && over + RowHeight <= clear; over += 0.2f)
+        for (float over = under; !free && over + RowHeight <= clear; over += 0.2f)
             if (!Hides(level, at, -into, room, over, 1)) { y = over; free = true; }
         return new WaySign { Id = Signs.Count, Level = level, At = at, Faces = -into, Y = y, Room = room, Clear = clear, Link = link, Up = up };
     }

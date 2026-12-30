@@ -300,7 +300,8 @@ public class TerminalAirportTests
         {
             if (t.Plan is not { } plan) continue;
             foreach (var door in plan.Doors.Where(d => d.Kind is DoorKind.Gate or DoorKind.Apron))
-                Assert.DoesNotContain(plan.Zones, z => !z.IsHall && !z.Patch && z.Level == door.Level && z.Holds(door.At - door.Out * 1.5f));
+                // (but its own landing)
+                Assert.DoesNotContain(plan.Zones, z => !z.IsHall && !z.Patch && z.Kind != ZoneKind.Landing && z.Level == door.Level && z.Holds(door.At - door.Out * 1.5f));
             // and a door to the outside is not one into another part of the building
             foreach (var door in plan.Doors.Where(d => d.To == TerminalDoor.Outside && d.Kind != DoorKind.Opening))
                 Assert.False(plan.Outline.Contains(door.At + door.Out * 0.5f), $"{code} {t.Place.Terminal.Id}: {door.Kind} {door.Ref} at {door.At} opens into the building");

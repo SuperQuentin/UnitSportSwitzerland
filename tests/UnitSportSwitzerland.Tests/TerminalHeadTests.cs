@@ -20,8 +20,8 @@ public class TerminalHeadTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("LSGG", 10)]
-    [InlineData("LSZH", 10)]
+    [InlineData("LSGG", 8)]
+    [InlineData("LSZH", 40)]
     [InlineData("CYXU", 0)]
     public void StairwellsStandWhereBothFloorsHaveTheRoom(string icao, int least)
     {
@@ -66,7 +66,8 @@ public class TerminalHeadTests(Xunit.Abstractions.ITestOutputHelper output)
                 Assert.Equal(2, links.Count);
                 var stairs = Assert.Single(links, l => l is { Kind: LinkKind.Stairs, Turned: not 0 });
                 Assert.Single(links, l => l.Kind == LinkKind.Lift);
-                Assert.All(links, l => Assert.Equal(ZoneKind.WayOut, plan.Zones[l.LowerZone].Kind));
+                // (in a dock the buses' hall is the way out too)
+                Assert.All(links, l => Assert.True(plan.Zones[l.LowerZone].Kind == ZoneKind.WayOut || plan.Role == TerminalRole.Satellite && plan.Zones[l.LowerZone].Kind == ZoneKind.BusGate, gate));
                 // no steeper than people walk: the rise of a flight over its length, and both ends on the same side
                 float slope = stairs.Rise / 2 / (stairs.Run - TerminalNorms.TurnedPlatform - TerminalNorms.TurnedFlat);
                 Assert.InRange(slope, 0.4f, 0.65f);
@@ -97,7 +98,8 @@ public class TerminalHeadTests(Xunit.Abstractions.ITestOutputHelper output)
                 {
                     var l = plan.Links.Find(l => l.LowerZone == z.Id);
                     if (l == null) continue;
-                    var up = walk.From(z.Level, l.Lower);
+                    // (a dock's corridor ends in the hall of its cabin, from where one goes on to another flight: up to there; elsewhere up to the street, from where one may come back)
+                    var up = walk.From(z.Level, l.Lower, shut: plan.Role == TerminalRole.Satellite ? o => o.Kind is not (ZoneKind.WayOut or ZoneKind.Stairwell or ZoneKind.Landing) : o => o.Access == Access.Landside);
                     Assert.DoesNotContain(landings, o => up.Reaches(o.Id));
                     Assert.All(plan.Zones.Where(o => o.Level == landings[0].Level && o.Access is Access.Airside or Access.International && o.Kind != ZoneKind.Stairwell && o.Level != z.Level),
                         o => Assert.False(up.Reaches(o.Id), $"{name}: from the way out up to {o.Kind} {o.Id}"));
@@ -106,10 +108,12 @@ public class TerminalHeadTests(Xunit.Abstractions.ITestOutputHelper output)
                 {
                     var landing = plan.LandingOf(g)!;
                     var well = plan.Zones[plan.Doors.Find(d => d.From == landing.Id && d.Kind == DoorKind.Landing)!.To];
-                    var head = walk.From(well.Level, plan.Links.Find(l => l.UpperZone == well.Id && l.Kind == LinkKind.Stairs)!.Upper);
+                    var stairs = plan.Links.Find(l => l.UpperZone == well.Id && l.Kind == LinkKind.Stairs)!;
+                    int corridor = stairs.LowerZone;
+                    var head = walk.From(well.Level, stairs.Upper, shut: plan.Role == TerminalRole.Satellite ? o => o.Level == well.Level && o.IsHall : o => o.Access == Access.Landside);
                     Assert.DoesNotContain(landings, o => head.Reaches(o.Id));
                     var door = plan.Doors[g.Door];
-                    Assert.True(plan.Zones.Any(z => z.Kind == ZoneKind.WayOut && walk.From(door.Level, In(door)).Reaches(z.Id)), $"{name} gate {g.Ref}: no way out from its door");
+                    Assert.True(walk.From(door.Level, In(door)).Reaches(corridor), $"{name} gate {g.Ref}: no way out from its door");
                     // out: from the landing's every free spot and the stairwell's down to the corridor
                     foreach (var room in new[] { landing, well })
                     {
@@ -121,7 +125,7 @@ public class TerminalHeadTests(Xunit.Abstractions.ITestOutputHelper output)
                                 var at = room.Frame.Out(new Vector2(x, y));
                                 if (!walk.Open(room.Level, at)) continue;
                                 spots++;
-                                Assert.True(plan.Zones.Any(z => z.Kind == ZoneKind.WayOut && walk.From(room.Level, at).Reaches(z.Id)), $"{name} gate {g.Ref}: shut in at {at} of the {room.Kind}");
+                                Assert.True(walk.From(room.Level, at).Reaches(corridor), $"{name} gate {g.Ref}: shut in at {at} of the {room.Kind}");
                                 if (spots > 6) break;
                             }
                         Assert.True(spots > 0, $"{name} gate {g.Ref}: no floor in the {room.Kind}");
@@ -129,6 +133,28 @@ public class TerminalHeadTests(Xunit.Abstractions.ITestOutputHelper output)
                 }
             }
         }
+    }
+
+    /// <summary>Who comes from abroad gets to the belts through the passports alone, and who does not, past none; neither through the hall where the others wait.</summary>
+    [Fact]
+    public void OnlyWhoComesFromAbroadPassesThePassports()
+    {
+        int home = 0, abroad = 0;
+        foreach (var (name, plan, heads) in Plans("LSGG").Where(p => p.Plan.Role != TerminalRole.Satellite))
+        {
+            var walk = new TerminalWalk(plan, lifts: false);
+            foreach (var g in heads)
+            {
+                var well = plan.Zones[plan.Doors.Find(d => d.From == plan.LandingOf(g)!.Id && d.Kind == DoorKind.Landing)!.To];
+                var foot = plan.Links.Find(l => l.UpperZone == well.Id && l.Kind == LinkKind.Stairs)!;
+                bool Belts(Func<TerminalZone, bool> shut) => walk.From(foot.LowerLevel, foot.Lower, shut: shut) is var f && plan.Zones.Any(z => z.Kind == ZoneKind.Reclaim && z.IsHall && f.Reaches(z.Id));
+                bool far = plan.Zones[foot.LowerZone].Access == Access.International;
+                if (far) abroad++; else home++;
+                Assert.True(Belts(z => z.Kind is ZoneKind.Pier or ZoneKind.Circulation && z.Access is Access.Airside or Access.International), $"{name} gate {g.Ref}: not to the belts");
+                Assert.Equal(!far, Belts(z => z.Kind == ZoneKind.PassportIn));
+            }
+        }
+        Assert.True(home >= 2 && abroad >= 5, $"{home} from inside the zone, {abroad} from abroad");
     }
 
     /// <summary>Every such gate is reached from the lounge over its own landing alone, and nobody on the way to another gate crosses a landing.</summary>

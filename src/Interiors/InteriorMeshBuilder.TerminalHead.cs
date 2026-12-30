@@ -129,18 +129,19 @@ public static partial class InteriorMeshBuilder
         glass.Quad(P(0, rise + 0.1f, flat), P(0, rise + 0.1f, 0), P(0, rise + rail, 0), P(0, rise + rail, flat), PaneTint, false);
         Rod(s, P(0, half + rail, top), P(0, rise + rail, flat), 0.045f, TermMetal);
         Rod(s, P(0, rise + rail, flat), P(0, rise + rail, 0), 0.045f, TermMetal);
-        // the walls round it: their faces to the stairs go up to the floor above, the others to its slab
+        // the walls round it: their faces to the stairs go up to the floor above, the others to its slab (their top a little under the guard's foot, which stands on it)
+        float lid = rise - 0.02f;
         foreach (int side in new[] { -1, 1 })
         {
             float xi = side * (w - wall), xo = side * w;
-            Sheet(P(xi, 0, 0), P(xi, 0, run - wall), P(xi, rise, run - wall), P(xi, rise, 0), TermWall);
+            Sheet(P(xi, 0, 0), P(xi, 0, run - wall), P(xi, lid, run - wall), P(xi, lid, 0), TermWall);
             Sheet(P(xo, 0, 0), P(xo, 0, run), P(xo, under, run), P(xo, under, 0), TermWall);
-            Sheet(P(xi, rise, 0), P(xo, rise, 0), P(xo, rise, run), P(xi, rise, run), TermMetal);
+            Sheet(P(xi, lid, 0), P(xo, lid, 0), P(xo, lid, run), P(xi, lid, run), TermMetal);
             Sheet(P(xi, 0, 0), P(xo, 0, 0), P(xo, under, 0), P(xi, under, 0), TermFrame);
         }
-        Sheet(P(-w + wall, 0, run - wall), P(w - wall, 0, run - wall), P(w - wall, rise, run - wall), P(-w + wall, rise, run - wall), TermWall);
+        Sheet(P(-w + wall, 0, run - wall), P(w - wall, 0, run - wall), P(w - wall, lid, run - wall), P(-w + wall, lid, run - wall), TermWall);
         Sheet(P(-w, 0, run), P(w, 0, run), P(w, under, run), P(-w, under, run), TermWall);
-        Sheet(P(-w + wall, rise, run - wall), P(w - wall, rise, run - wall), P(w - wall, rise, run), P(-w + wall, rise, run), TermMetal);
+        Sheet(P(-w + wall, lid, run - wall), P(w - wall, lid, run - wall), P(w - wall, lid, run), P(-w + wall, lid, run), TermMetal);
         // under the upper flight's end, beside the way in
         Sheet(P(-low * mid, 0, 0), P(-low * (w - wall), 0, 0), P(-low * (w - wall), under, 0), P(-low * mid, under, 0), TermWall);
     }

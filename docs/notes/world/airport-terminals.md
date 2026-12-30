@@ -147,6 +147,11 @@ tickets and who may pass (9).
 - **The bridge ends on a landing inside the facade** (`ZoneKind.Landing`), one door to its gate's lounge, one to its stairwell (`ZoneKind.Stairwell`): turned stairs and a
   lift down into the way of who lands. `TerminalPlanner.Heads` places both rooms, either way round, where the corridor lies under them and both floors have the room; the
   plan's notes say how many and why not (`stairwells at …`, `no stairwell, …`). A gate without one keeps the ways down several share; those nobody needs are not built.
+- **At the end of a walkway** (`TerminalArm`) the landing is at its mouth and the walkway is its floor (`TerminalZone.Walkway`, an `Opening` between them). A door in a plain
+  wall moves up to 7 m along it for its stairwell (`HeadShift`). Stairwells are placed before rooms and seats, which take what is left.
+- **The corridor they need** (`TerminalPlanner.Arrivals`): a dock with bridges on both sides gets one along each, the staff between them; one too slim for that is all corridor.
+  Under a common lounge (`Common`), where only bags would be: a strip along the apron side and a passage through the bags straight to the belts, past no passports.
+  Not the last floor the buses could have.
 - **`TerminalPlan.WayTo(gate)` is where one goes out of the lounge** (the landing's door, or the gate's own), `LandingOf(gate)` the landing or null. Reader, desk, line,
   signs and trips stand before `WayTo`; the bridge is at `Doors[gate.Door]`, whose `From` is the landing.
 - **Nobody gets up**: `TerminalWalk` takes no link up into a `Stairwell`, no way through a landing but to its own bridge (`Aboard`), and none from the lounge over a landing and

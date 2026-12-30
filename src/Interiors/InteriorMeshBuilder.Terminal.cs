@@ -185,7 +185,14 @@ public static partial class InteriorMeshBuilder
                 s.Quad(map(u1, lo, 0), map(u1, hi, 0), map(u1, hi, depth), map(u1, lo, depth), frame, collide);
                 if (hi < top - 0.01f) s.Quad(map(u0, hi, 0), map(u1, hi, 0), map(u1, hi, depth), map(u0, hi, depth), frame, collide);
                 if (b > 0.01f) s.Quad(map(u0, lo, 0), map(u1, lo, 0), map(u1, lo, depth), map(u0, lo, depth), frame, collide);
-                else s.Quad(map(u0, lo + 0.002f, 0), map(u1, lo + 0.002f, 0), map(u1, lo + 0.002f, depth), map(u0, lo + 0.002f, depth), TermMetal, collide);
+                else
+                {
+                    // (drawn a centimetre over the floor, or the two would flicker; walked on where the floor is)
+                    Vector3[] sill = [map(u0, lo + 0.002f, 0), map(u1, lo + 0.002f, 0), map(u1, lo + 0.002f, depth), map(u0, lo + 0.002f, depth)];
+                    if (collide) s.Col.AddRange([sill[0], sill[1], sill[2], sill[0], sill[2], sill[3]]);
+                    var over = Vector3.Up * 0.009f;
+                    s.Quad(sill[0] + over, sill[1] + over, sill[2] + over, sill[3] + over, TermMetal, false);
+                }
             }
             at = u1;
         }
@@ -248,11 +255,13 @@ public static partial class InteriorMeshBuilder
         void Bar(float a, float b, float ya, float yb)
         {
             const float back = -0.05f;
+            // a side that lies on the opening's own is drawn as far as it stands out of the wall
+            float da = a <= u0 ? 0 : d, db = b >= u1 ? 0 : d, dl = ya <= lo ? 0 : d, dh = yb >= hi ? 0 : d;
             s.Quad(map(a, ya, back), map(b, ya, back), map(b, yb, back), map(a, yb, back), TermFrame, false);
-            s.Quad(map(a, ya, back), map(a, yb, back), map(a, yb, d), map(a, ya, d), TermFrame * 0.85f, false);
-            s.Quad(map(b, ya, back), map(b, yb, back), map(b, yb, d), map(b, ya, d), TermFrame * 0.85f, false);
-            s.Quad(map(a, ya, back), map(b, ya, back), map(b, ya, d), map(a, ya, d), TermFrame * 0.7f, false);
-            s.Quad(map(a, yb, back), map(b, yb, back), map(b, yb, d), map(a, yb, d), TermFrame * 1.1f, false);
+            s.Quad(map(a, ya, back), map(a, yb, back), map(a, yb, da), map(a, ya, da), TermFrame * 0.85f, false);
+            s.Quad(map(b, ya, back), map(b, yb, back), map(b, yb, db), map(b, ya, db), TermFrame * 0.85f, false);
+            s.Quad(map(a, ya, back), map(b, ya, back), map(b, ya, dl), map(a, ya, dl), TermFrame * 0.7f, false);
+            s.Quad(map(a, yb, back), map(b, yb, back), map(b, yb, dh), map(a, yb, dh), TermFrame * 1.1f, false);
         }
         int n = door ? 2 : Math.Max(1, (int)MathF.Round((u1 - u0) / 3));
         for (int i = 0; i <= n; i++)

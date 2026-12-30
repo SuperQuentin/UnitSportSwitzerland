@@ -22,8 +22,11 @@ public static partial class TerminalPlanner
         private const float HeadDeep = 5.5f, HeadStrip = 1.8f, HeadDoor = 2f, HeadStairsDoor = 1.8f;
         /// <summary>From the gate's door to the landing's ends, the most and the least; a narrower rest of floor beside the rooms goes to them.</summary>
         private const float HeadHalf = 2.9f, HeadLeast = 1.9f, HeadRest = 2f;
+        /// <summary>How much less than its walkway's half a landing may be wide, beside a wall that is not quite square to it, metres.</summary>
+        private const float HeadSkew = 0.2f;
         /// <summary>What the lounge keeps before the landing's door, across and deep: its line, some seats and a way past them.</summary>
         private const float HeadLounge = 7, HeadThrough = 7;
+        private static readonly float[] HeadAside = [0, 2.4f, -2.4f];
 
         /// <summary>
         /// Gives every gate over the way of who lands a stairwell where both floors have the room for it. Before the ways down they share, which are for the gates left over.
@@ -102,15 +105,15 @@ public static partial class TerminalPlanner
             var f = new Turn(door, Turn.Facing(facing));
             float rise = _levels[_top].Y - _levels[_top - 1].Y, run = N.TurnedRun(rise), well = HeadStrip + run + 0.1f;
             // (over the whole of a wide walkway)
-            // (or no wider than its walkway, where the wall goes on no further)
-            float[] halves = open > 2 * HeadHalf ? [open / 2 + 0.1f] : arm != null && open / 2 >= HeadDoor / 2 + 0.3f ? [HeadHalf, 2.4f, HeadLeast, open / 2] : [HeadHalf, 2.4f, HeadLeast];
+            // (or no wider than its walkway, or a little less, where the wall goes on no further)
+            float[] halves = open > 2 * HeadHalf ? [open / 2 + 0.1f] : arm != null && open / 2 >= HeadDoor / 2 + 0.3f ? [HeadHalf, 2.4f, HeadLeast, open / 2, open / 2 - HeadSkew] : [HeadHalf, 2.4f, HeadLeast];
             int no = 0;
             var under = _zones.Where(z => z.IsHall && z.Level == _top - 1 && (z.Kind == ZoneKind.WayOut || _corridors.Exists(c => c.Zone == z.Id))).ToList();
             foreach (float far in halves)
                 foreach (float near in halves)
                     foreach (int s in new[] { 1, -1 })
                     {
-                        if (Math.Min(near, far) < open / 2 - 0.01f) continue;
+                        if (Math.Min(near, far) < open / 2 - (open > 2 * HeadHalf ? 0.01f : HeadSkew + 0.01f)) continue;
                         Rect R(float a, float b, float z0 = -HeadDeep, float z1 = 0) => s > 0 ? new Rect(a, z0, b, z1) : new Rect(-b, z0, -a, z1);
                         // the stairs along the outer wall, the lift between them and the lounge
                         float x = near + HeadStrip, zs = -0.08f - N.TurnedWidth / 2, zl = -0.18f - N.TurnedWidth - 1.2f;
@@ -124,9 +127,9 @@ public static partial class TerminalPlanner
                         no = Math.Max(no, 1);
                         var all = R(-a, b);
                         if (!Inside(h, f, all) || !gu.Unbuilt(all, f, kept: false)) continue;
-                        var lounge = new Rect(-HeadLounge / 2, -HeadDeep - HeadThrough, HeadLounge / 2, -HeadDeep);
+                        // (all to one side of the door in a corner)
                         no = Math.Max(no, 2);
-                        if (!Inside(h, f, lounge) || !gu.Unbuilt(lounge, f)) continue;
+                        if (!HeadAside.Any(d => new Rect(d - HeadLounge / 2, -HeadDeep - HeadThrough, d + HeadLounge / 2, -HeadDeep) is var lounge && Inside(h, f, lounge) && gu.Unbuilt(lounge, f))) continue;
                         no = Math.Max(no, 3);
                         if (!gl.Unbuilt(block, f, kept: false) || !gl.Unbuilt(foot, f)) continue;
                         no = Math.Max(no, 4);
@@ -144,7 +147,7 @@ public static partial class TerminalPlanner
                         if (arm != null)
                         {
                             gu.Take(arm.Floor);
-                            _doors.Add(new TerminalDoor(DoorKind.Opening, _top, first, first, door, facing, open - 0.1f, _zones[first].Clear - 0.1f));
+                            _doors.Add(new TerminalDoor(DoorKind.Opening, _top, first, first, door, facing, Math.Min(open, 2 * Math.Min(near, far)) - 0.1f, _zones[first].Clear - 0.1f));
                         }
                         gl.Mark(block, f, solid: true);
                         var mouth = f.Out(new Vector2(0, -HeadDeep));
