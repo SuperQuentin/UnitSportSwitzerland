@@ -1312,7 +1312,7 @@ guard_run() {
   # (a picture run ends as early as a headless one: up to a quarter of its CPU is .NET compiling, 74 000 methods)
   if [ "$_guard_run_kind" = game ]; then local -x DOTNET_GCgen0size=${DOTNET_GCgen0size:-$GUARD_GEN0} DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}
   elif [ "$_guard_run_kind" = tests ]; then
-    local -x DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-$GUARD_TEST_CONSERVE}
+    local -x DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-$GUARD_TEST_CONSERVE} VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=${VSTEST_TESTHOST_SHUTDOWN_TIMEOUT:-30000}
     [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && local -x DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
     # behind everything else it takes about three times as long, which is no reason to stop it
     [ -n "${GUARD_TESTS_LOW:-}" ] && { timeout_s=$(( 3 * timeout_s )); set -- nice -n 10 "$@"; }
@@ -1706,7 +1706,10 @@ guard_tests() ( # [--now <why>] cmd...
     if [ -n "$low" ]; then nice -n 10 "$@"; else "$@"; fi
   )
 )
+# The test host gets 30 s to end by itself: `dotnet test` kills it 0.1 s after the last test, in the middle of deleting its test
+# regions (150 MB each, 2.4 GB in 3 h on Dec 29 2026)
 _guard_tests_cores() {
+  export VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=${VSTEST_TESTHOST_SHUTDOWN_TIMEOUT:-30000}
   export DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-$GUARD_TEST_CONSERVE}
   [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && export DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
   return 0
