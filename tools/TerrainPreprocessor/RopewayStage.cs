@@ -1504,7 +1504,7 @@ public static class RopewayStage
                          let door = new LiftDoor(wall switch { LiftWall.Right => new LiftSpot(hall.Right1, at, 0, 1, 0), LiftWall.Left => new LiftSpot(hall.Right0, at, 0, -1, 0), LiftWall.Line => new LiftSpot(at, end == 0 ? hall.Up1 : hall.Up0, 0, 0, end == 0 ? 1 : -1), _ => new LiftSpot(at, end == 0 ? hall.Up0 : hall.Up1, 0, 0, end == 0 ? -1 : 1) }, LiftHall.DoorWide)
                          where (wall != LiftWall.Line || at < mouth.From - 2.5f || at > mouth.To + 2.5f) && Inward(door) select (Wall: wall, At: at, Door: door)).ToList();
             station.Spots = [.. spots.Where(p => Free(p.Door)).Select(p => (p.Wall, p.At))];
-            if (usual.Doors.All(Free)) continue;
+            if (usual.Doors.All(Free) && (usual.Doors.Count == 0 || Inward(usual.Doors[0]))) continue;
             var picked = new List<(LiftWall Wall, float At, float Passage)>();
             // (beside the carriers' way out only where the ground leaves no other: Entrances)
             foreach (var d in usual.Doors)

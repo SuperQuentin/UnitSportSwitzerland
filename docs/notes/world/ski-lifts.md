@@ -266,11 +266,14 @@
     (6 m with the platform between them), a cabin 2.0 by 2.6 m.
   - `LiftHallTests` walks from every door to every carrier, the control cabin and out again, in the smallest hall too.
     With the data written, the same walk goes through every real hall.
+  - `LiftReachTests` does it for both ends of every gondola and cable car, on both tracks, on level ground: in from outside, to the control
+    cabin and out again, **never over the carriers' strip** (a cabin may stand there). `LiftHall.Leads`, which the data stage picks doors
+    with, holds to the same. Where the cabins leave no other way, the control cabin goes to the next of its `BoothPlaces`.
 - **Small cable cars** (`RopewayLine.Small`: 15 people or fewer, more than half of the known ones): a cabin 2.0 by 2.6 m, tracks from 4.5 m
   apart. `CabinShape.Of` has the size for the model and the deck, `RopewayLayer.SmallCableCarScale` for the far ones.
 - **To look at any type without the real map (#3435)**: the test world "Ski area" (`--world fixture --chunks fixture:lifts`,
   `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, five of them with a closed hall round
-  the bottom station, a chairlift with a walled building over both ends that stays closed. A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
+  the bottom station, one with a tight one round the top (Verdasio-Rasa's), a chairlift with a walled building over both ends that stays closed. A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
 - **Checks**: `tools/cabinnetcheck.sh` (net tier, no terrain data, #2341): on the fun course's gondola two players walk into the same
   moving cabin with no key, ride up, walk out and ride another down; each must stay aboard and see the other at its place in it. With a name
   from the "Ski area" (`tools/cabinnetcheck.sh "Small cable car, one cabin"`) they ride that lift: a cable car is waited for at its platform.

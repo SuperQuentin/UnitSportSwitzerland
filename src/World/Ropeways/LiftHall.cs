@@ -233,13 +233,14 @@ public sealed class LiftHall
 
     /// <summary>
     /// Whether one gets from a door to the queue's tail and to every place people get off at, round the control cabin and the queue's
-    /// rails: for the data stage, which moves doors.
+    /// rails and never over the carriers' strip, where a cabin may stand: for the data stage, which moves doors, and the control cabin's place.
     /// </summary>
     public bool Leads(LiftStationPlan plan, in LiftDoor door)
     {
         const float step = 0.25f, body = 0.35f;
         var room = Inside.Grown(-body);
         var solid = new List<LiftRect> { plan.Booth.Area.Grown(body) };
+        foreach (var strip in Strips(plan)) solid.Add(strip.Grown(body - 0.1f));   // (it is that much wider than the cabins)
         var goals = plan.Unloading.Select(b => b.Stand).ToList();
         if (plan.Line.Shuttle)
         {

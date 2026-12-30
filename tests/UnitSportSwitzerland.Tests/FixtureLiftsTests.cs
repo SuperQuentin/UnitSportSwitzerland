@@ -33,6 +33,7 @@ public class FixtureLiftsTests
         Assert.Contains(All, k => k.Type == "gondola" && k.Hall != null);
         Assert.Contains(All, k => k.Type == "chair_lift" && k.Hall != null);
         Assert.Contains(All, k => k.Passage > 0);
+        Assert.Contains(All, k => k.TopHall != null);
         Assert.Contains(All, k => k.Middle);
         Assert.Contains(All, k => k.Class == RoadClass.Chairlift && k.Walled);
     }
@@ -72,12 +73,13 @@ public class FixtureLiftsTests
             Assert.False(line.Goods);
             Assert.True(line.Grounded(false) && line.Grounded(true), kind.Name);
             Assert.Equal(kind.Hall != null || kind.Walled, line.Closed(false));
-            Assert.Equal(kind.Walled, line.Closed(true));
+            Assert.Equal(kind.TopHall != null || kind.Walled, line.Closed(true));
             Assert.Equal((kind.Island, kind.Only), (line.Island, line.Only));
             Assert.Equal(kind.Type == "cable_car" && kind.Seats <= RopewayLine.SmallSeats, line.Small);
-            if (kind.Hall != null)
+            foreach (bool top in new[] { false, true })
             {
-                var plan = LiftStationPlan.Of(line, false);
+                if (top ? kind.TopHall == null : kind.Hall == null) continue;
+                var plan = LiftStationPlan.Of(line, top);
                 var (hall, need) = (plan.Hall!.Area, LiftHall.Needs(plan));
                 Assert.True(hall.Right0 <= need.Right0 && hall.Up0 <= need.Up0 && hall.Right1 >= need.Right1 && hall.Up1 >= need.Up1, $"{kind.Name}: {hall} for {need}");
             }

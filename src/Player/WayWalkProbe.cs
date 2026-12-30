@@ -5,6 +5,7 @@ using System.Linq;
 using Godot;
 using UnitSport.Core;
 using UnitSport.Terrain;
+using UnitSport.World.Ropeways;
 
 namespace UnitSport.Player;
 
@@ -12,11 +13,12 @@ namespace UnitSport.Player;
 /// <c>--waywalk "E,N E,N E,N; E,N E,N" --at E,N</c> (#3383): whether a player gets there on foot. Each route is a list of LV95 places in
 /// a straight line of sight of each other; a body stands at the first on whatever is solid there and walks to each next one with the real
 /// input actions, never running or jumping. Says where it is stuck. RESULT ok when every route is walked to its end.
+/// <c>--waywalk-cabin E,N</c>: each route is set out on as soon as a lift's carrier stands with open doors within 2 m of that place.
 /// </summary>
 public partial class WayWalkProbe : Node
 {
     /// <summary>A place is reached within this, m; with no nearer step for so many seconds the body is stuck.</summary>
-    private const float Reached = 0.6f, StuckSeconds = 5f, SettleSeconds = 12f;
+    private const float Reached = 0.6f, StuckSeconds = 5f, SettleSeconds = 12f, CabinSeconds = 600f;
 
     private readonly IWorldGround _ground;
     private readonly WorldOrigin _origin;
@@ -25,12 +27,15 @@ public partial class WayWalkProbe : Node
     private FootPlayer? _player, _last;
     private int _route, _next;
     private float _best;
-    private double _t, _nearer;
+    private double _t, _nearer, _set;
     private bool _ok = true, _down;
+    private readonly (double E, double N)? _cabin;
 
     public WayWalkProbe(IWorldGround ground, WorldOrigin origin)
     {
         (_ground, _origin) = (ground, origin);
+        if (CmdArgs.Value("--waywalk-cabin") is { } at && at.Split(',') is { Length: 2 } c)
+            _cabin = (double.Parse(c[0], CultureInfo.InvariantCulture), double.Parse(c[1], CultureInfo.InvariantCulture));
         _routes = [.. (CmdArgs.Value("--waywalk") ?? "").Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(route =>
             route.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split(',')).Select(p =>
                 (double.Parse(p[0], CultureInfo.InvariantCulture), double.Parse(p[1], CultureInfo.InvariantCulture))).ToArray())];
@@ -60,6 +65,12 @@ public partial class WayWalkProbe : Node
         {
             // what is built here comes some seconds after the ground: then from above onto whatever is solid
             if (_t < SettleSeconds) return;
+            if (_cabin is { } place && !Stands(place))
+            {
+                if (_t > SettleSeconds + CabinSeconds) Say(false, "no cabin came");
+                return;
+            }
+            _set = _t;
             var over = World(route[0]) with { Y = _player.GlobalPosition.Y };
             var ray = PhysicsRayQueryParameters3D.Create(over + Vector3.Up * 12, over + Vector3.Down * 30);
             ray.Exclude = [_player.GetRid()];
@@ -73,7 +84,7 @@ public partial class WayWalkProbe : Node
         if (left < Reached)
         {
             var at = _player.GlobalPosition;
-            GD.Print(FormattableString.Invariant($"[waywalk] route {_route}: at place {_next} after {_t - SettleSeconds:0.0} s, {Altitude(at):0.0} m"));
+            GD.Print(FormattableString.Invariant($"[waywalk] route {_route}: at place {_next} after {_t - _set:0.0} s, {Altitude(at):0.0} m{(_cabin is { } c ? Stands(c) ? ", the cabin stands" : ", no cabin" : "")}"));
             (_best, _nearer) = (float.MaxValue, _t);
             if (++_next >= route.Length) Say(true, "walked to its end");
             return;
@@ -87,6 +98,17 @@ public partial class WayWalkProbe : Node
         }
         _player.LookYaw = Mathf.Atan2(-to.X, -to.Z);
         Input.ActionPress(PlayerInput.MoveForward);
+    }
+
+    /// <summary>Whether a carrier stands with open doors within 2 m of a place.</summary>
+    private static bool Stands((double E, double N) at)
+    {
+        if (RopewayService.Instance is not { } lifts) return false;
+        double now = RopewayService.Sim;
+        foreach (var line in lifts.Near(at.E, at.N))
+            for (int i = 0; i < RopewayMotion.Count(line); i++)
+                if (RopewayMotion.Doors(line, i, now) >= 1 && RopewayMotion.Place(line, i, now) is var p && Math.Abs(p.E - at.E) < 2 && Math.Abs(p.N - at.N) < 2) return true;
+        return false;
     }
 
     private Vector3 World((double E, double N) p) => _origin.ToWorld(p.E, p.N, 0);
