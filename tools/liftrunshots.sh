@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Pictures of a lift station's pass gates, boards and control panel in the world (#3383, src/World/Ropeways/LiftRunProbe,
+# role P): solo, in a test's window, into test_output/liftrun_shots. Without names the fun course's chairlift; with them
+# lifts of the "Ski area" (Terrain/Fixture/FixtureLifts.Main), all in one run:
+#   GODOT=<exe> tools/liftrunshots.sh ["Gondola;Cable car"]
+cd "$(dirname "$0")/.."
+LOG=test_output/liftrunshots.log
+mkdir -p test_output
+WORLD=(--chunks fixture:fun)
+[ -z "${1:-}" ] || WORLD=(--chunks fixture:lifts --liftnames "$1")
+bash tools/probe.sh --resolution 1600x900 -- --world fixture "${WORLD[@]}" --systems lifts,physics,ui,sky --render-scale 1 \
+  --traffic 0 --date 2027-07-15 --time 11 --liftrun P > "$LOG" 2>&1
+grep "\[liftrun" "$LOG"
+grep -q "RESULT: ok" "$LOG"

@@ -249,6 +249,10 @@ void fragment() {
     col = occasion_mist(col, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, length(VERTEX));
 #endif
     col = style_grade(col);
+#ifdef STYLE_REAL
+    // MSAA reads a varying outside a triangle seen edge on (a road a km off): any number, and an infinite colour glows as a white disc
+    if (!(all(greaterThanEqual(col, vec3(0.0))) && all(lessThanEqual(col, vec3(4.0))))) col = vec3(0.1);
+#endif
     ALBEDO = col;
 #ifdef STYLE_REAL
     // snow lies over the grain (rough leaves 1 under a slope's)

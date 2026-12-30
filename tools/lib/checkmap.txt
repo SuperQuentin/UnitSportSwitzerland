@@ -770,7 +770,11 @@ src/Player/FootPlayer.Coaster quick --coastercheck --world fixture --chunks fixt
 src/World/Coasters       net    tools/coasternetcheck.sh
 src/Player/FootPlayer.Coaster net tools/coasternetcheck.sh
 src/World/Ropeways       net    tools/liftnetcheck.sh
+src/World/Ropeways       net    tools/liftnetcheck.sh drag
+# one player closes a lift from its control cabin: the rider arrives, the others and a late joiner see it stand (#3383)
+src/World/Ropeways       net    tools/liftruncheck.sh
 src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh
+src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh drag
 src/Terrain/Fixture/FunCourse net tools/liftnetcheck.sh
 # the time of day (#452): two clients, B joining later with its own clock, agree on the server's hour
 src/World/DayNight       net    tools/clocknetcheck.sh
@@ -1022,6 +1026,7 @@ tools/landsidenetcheck    net    tools/landsidenetcheck.sh
 # airport terminals (#2579): one built in place, a body walked from the street to its gates and back through its collision
 src/Airports/             quick  --terminalcheck --world flat
 src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
+src/Interiors/HallSurface.cs quick --terminalcheck --world flat
 # its passengers and staff (#2609): shown where they can stand, in drawn sections, under the cap; the same hours give the same people
 src/Airports/People/      quick  --airportpeople --world flat --systems airports,physics
 src/Airports/Terminal/TerminalWalk quick --airportpeople --world flat --systems airports,physics
@@ -1267,6 +1272,7 @@ src/Vehicles/VehicleBody quick  --collidecheck --world flat --targets Cars/,Moto
 src/Vehicles/VehicleBody quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/,Village/
 src/Avatar/MeshBounds    quick  --collidecheck --world flat --targets Cars/,Motorbikes/,Bicycles/
 src/Terrain/Village/     quick  --collidecheck --world flat --targets Village/
+src/Terrain/MouthWorks   quick  --collidecheck --world flat --targets Street/Underpass
 src/Avatar/MeshBounds    quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/,Village/
 src/Player/Excavator     quick  --collidecheck --world flat --targets machines/
 src/Player/WheelLoader   quick  --collidecheck --world flat --targets machines/

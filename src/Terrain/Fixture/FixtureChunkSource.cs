@@ -125,7 +125,7 @@ public sealed class FixtureChunkSource : IChunkSource
             var tile = TileId.FromLv95(e, n);
             var (bx, bz) = tile.Local(e, n);
             // square to the course, which the earth world turns on the grid by the convergence
-            Add(_buildings, tile, FixtureBlocks.Solid(block with { Turn = block.Turn - (float)(Place.Turn * 180 / Math.PI) }, (float)bx, (float)bz));
+            Add(_buildings, tile, FixtureBlocks.Solid(block with { Turn = block.Turn - (float)(Place.Turn * 180 / Math.PI) }, (float)bx, (float)bz, (float)course.Ground(block.X, block.Y)));
         }
         foreach (var (x, y, _, height) in course.Trees)
         {

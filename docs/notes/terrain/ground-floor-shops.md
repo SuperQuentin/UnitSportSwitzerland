@@ -230,7 +230,7 @@ main door or another roll of the dice. **The leaf count decides**; the flat one 
     the register's entrances. Once with the leaf's own seeds, once with the LV95 building's, once with its settlement classes too: a difference that
     goes was the seeds' or the classes', one that stays is the ground's or the data's. `--pair E_N_I` lists one building's doors.
   - `--plan <keys>` prints a building's plan with and without its venues; `--plandiff` counts the plans the dining rules of #3236 change.
-  - `--awnings` counts awnings with a lamp, a sign or a trunk through them (7 of 690: #3372).
+  - `--awnings` counts awnings with a lamp, a sign, a trunk or a poster column through them, as planned and as drawn, and FAILs on one drawn through a post (#3372).
 - Measured Dec 28 2026 on leaves with the build's settlement classes, before the third dining rule of #3236 on seven of the eleven tiles:
 
 | Tiles | Unit fronts | Offices | Mapped shops shown | Glass, of town street front |
@@ -268,7 +268,7 @@ main door or another roll of the dice. **The leaf count decides**; the flat one 
 
 - The interior behind a main-door front is the building's own plan (a shop's room, or a house's hall); the units' rooms are
   the planner's shop units. See-through glass is #1321.
-- Awnings and goods have no collision (thin, by the wall).
+- Awnings and goods have no collision (thin, by the wall). An awning gives way to a post (`AwningRoom`, #3372, `terraces`); a neighbour leaf's posts at a leaf's edge are not seen.
 - No fallback Beiz: villages' restaurants come from OSM (18,642 mapped), as venues.
 - Older, not S7: on sloped streets (Lausanne centre, La Tzoumaz) the pavement runs above a building's base and the ground
   floor sinks in a dark band, with or without shops (`tests/TO-TEST-BY-HUMAN.md`).

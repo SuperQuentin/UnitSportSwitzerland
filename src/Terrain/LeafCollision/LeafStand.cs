@@ -68,6 +68,9 @@ public sealed class LeafStand
 
     /// <summary>The street trees (#2289, <see cref="StreetTreeLayout"/>) in the tile's frame, planned with the lights; null with none.</summary>
     public List<StreetTree>? StreetTrees { get; init; }
+
+    /// <summary>What closes the leaf's tunnel and underpass mouths (#3343); null where it has none.</summary>
+    public MouthWorks? Mouths { get; init; }
     /// <summary>The sidewalk clutter (#2297, <see cref="StreetClutterPlan"/>) in the tile's frame; null with none.</summary>
     public List<ClutterItem>? Clutter { get; init; }
 
@@ -237,12 +240,16 @@ public sealed class LeafStand
         if (dressing != null) siteFaces.AddRange(BothWindings(dressing.Faces()));
         // the placed Ontario cobra heads lit, with or without buildings (#2470): lenses and pools, their poles the furniture's
         if (OntarioFurniture.Lights(roads) is { Count: > 0 } cobras) lights = [.. lights ?? [], .. cobras];
+        // the tunnel and underpass mouths' faces, and the walls and railings along the edges over their trenches (#3343): with the
+        // ground, both ways round
+        var mouths = roads != null ? MouthWorks.Plan(roads, grid) : null;
+        if (mouths != null) siteFaces.AddRange(BothWindings(mouths.Collision(grid).ToArray()));
         return new LeafStand
         {
             Leaf = leaf.Key, Id = id, Grid = grid, PlanGrid = planGrid, Nearest = nearest, Roads = roads, Buildings = buildings,
             Sites = sites, Pits = pits, Doors = doors,
             Rows = buildings?.Houses,
-            StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, Dressing = dressing,
+            StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, Dressing = dressing, Mouths = mouths,
             Cover = ground,
             ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };

@@ -2652,7 +2652,12 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                             if (wantCollision) clutterFaces = built.Faces;
                         }
                         // what the street's stationary people (#2318) stand by: the benches, the place's class, the stops
-                        if (cells) streetLife = new StreetLife(StreetClutterPlan.For(doorRoads, bTile, rawDoors, planTrees), SettlementMap.For(bTile, id), doorRoads);
+                        if (cells)
+                        {
+                            var lifeClutter = StreetClutterPlan.For(doorRoads, bTile, rawDoors, planTrees);
+                            streetLife = new StreetLife(lifeClutter, SettlementMap.For(bTile, id), doorRoads,
+                                Posts: Interiors.StreetPosts.Of(doorRoads, tileLights, planStreetTrees, planTrees, lifeClutter));
+                        }
                         Lap(StStreet, stageMs, clock);
                         // a tile beyond the cells' rings draws its boxes alone (#1216): its full mesh (overhangs, balconies)
                         // was built and thrown away until #2283

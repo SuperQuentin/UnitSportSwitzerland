@@ -70,34 +70,25 @@ internal static class ShopLeafPairs
     }
 
     /// <summary>
-    /// <c>--awnings --leaves dir [--tiles E_N,...]</c> (#2250): the venues' and shops' awnings with a lamp post, a sign or signal
-    /// post or a trunk inside their outline, and how far from the facade it stands; a neighbour leaf's posts are not seen.
+    /// <c>--awnings --leaves dir [--tiles E_N,...]</c> (#3372): the venues' and shops' awnings with a lamp post, a sign or signal post, a
+    /// trunk or a poster column inside their outline, as planned with nothing in the way and as drawn, round the posts
+    /// (<see cref="AwningRoom"/>), and what each that gave way became. FAIL when one is drawn through a post. A neighbour leaf's posts are not seen.
     /// </summary>
     internal static int Awnings(string dir, TileId[] ids, string outPath)
     {
         var store = LeafStore.Open(dir);
         var inside = ids.ToHashSet();
         var sb = new StringBuilder();
-        var hit = new Dictionary<string, int>();
-        var posts = new Dictionary<string, int>();
-        int venues = 0, shops = 0, venuesHit = 0, shopsHit = 0;
+        var hit = new SortedDictionary<PostKind, int>();
+        var posts = new SortedDictionary<PostKind, int>();
+        int[] fronts = new int[2], before = new int[2], after = new int[2], shorter = new int[2], parted = new int[2], narrower = new int[2], gone = new int[2];
         foreach (var key in KeysOver(ids))
         {
             if (store.Get(key) is not { Heights: not null, Buildings.Buildings.Count: > 0 } content) continue;
             var stand = LeafCollision.Prepare(content, k => store.Get(k)?.Roads, neighbours: k => store.Get(k)).Stand;
             if (stand.Doors is not { } doors) continue;
-            var standing = new List<(string What, float X, float Z)>();
-            foreach (var l in stand.StreetLights ?? [])
-                if (l.Piece is not (StreetLightPiece.OldTownBracket or StreetLightPiece.OldTownCable or StreetLightPiece.CityWall)) standing.Add(("lamp", l.Foot.X, l.Foot.Z));
-            if (stand.Roads is { } roads)
-            {
-                foreach (var p in roads.PointProps)
-                    if (RoadSignBuilder.IsSign(p)) standing.Add(("sign", p.X, p.Z));
-                standing.AddRange(SignalBuilder.BuildCollisionFaces(roads).Select(v => ("signal", MathF.Round(v.X * 2) / 2, MathF.Round(v.Z * 2) / 2)).Distinct());
-            }
-            foreach (var t in stand.StreetTrees ?? []) standing.Add(("tree", t.X, t.Z));
-            foreach (var t in content.Trees is { } own ? LeafStandIn.Trees(own) : []) standing.Add(("tree", t.X, t.Z));
-            foreach (var g in standing.GroupBy(q => q.What)) posts[g.Key] = posts.GetValueOrDefault(g.Key) + g.Count();
+            var standing = StreetPosts.Of(stand.Roads, stand.StreetLights, stand.StreetTrees, content.Trees is { } own ? LeafStandIn.Trees(own) : null, stand.Clutter);
+            foreach (var g in standing.GroupBy(q => q.Kind)) posts[g.Key] = posts.GetValueOrDefault(g.Key) + g.Count();
             float? Ground(Vector3 at)
             {
                 var (e, n) = stand.Id.Global(at.X, at.Z);
@@ -107,40 +98,55 @@ internal static class ShopLeafPairs
             {
                 var (e, n) = Lv95(stand.Id, d.Position.X, d.Position.Z);
                 if (d.Width <= 0 || !inside.Contains(TileId.FromLv95(e, n))) continue;
-                (Vector3 At, float Span, float From, float To)? cloth = null;
-                string name = d.Front.ToString();
-                if (d.Venue > 0)
-                {
-                    var v = Venues.At(d.Venue - 1);
-                    name = Venues.NameOf(v);
-                    foreach (var item in VenueTerraces.Plan(d, v, p => VenueTerraces.Carriageway(stand.Roads, p), Ground))
-                        if (item.Kind == TerraceKind.Awning) cloth = (item.At, item.Span, 0, 2.2f);
-                }
-                else if (ShopDress.Has(d) && StreetShops.HasAwning(d.Front, ShopDress.Seed(d))) cloth = (d.Position, d.Span, 0.1f, 0.1f + ShopDress.AwningOut);
-                if (cloth is not { } c) continue;
                 var outward = (d.Outward with { Y = 0 }).Normalized();
-                var through = new List<(string What, float Out)>();
-                foreach (var (what, x, z) in standing)
-                {
-                    var q = new Vector3(x - c.At.X, 0, z - c.At.Z);
-                    float o = q.Dot(outward), along = q.Dot(new Vector3(outward.Z, 0, -outward.X));
-                    if (o > c.From - 0.1f && o < c.To + 0.1f && Math.Abs(along) < c.Span / 2 + 0.1f) through.Add((what, o));
-                }
+                var along = new Vector3(outward.Z, 0, -outward.X);
                 bool venue = d.Venue > 0;
-                if (venue) venues++; else shops++;
-                if (through.Count == 0) continue;
-                if (venue) venuesHit++; else shopsHit++;
-                foreach (string what in through.Select(q => q.What).Distinct()) hit[what] = hit.GetValueOrDefault(what) + 1;
-                sb.AppendLine(FormattableString.Invariant($"  {(venue ? "venue" : "shop")} {name} at {e:F0},{n:F0}, {c.Span:F1} m wide, {c.To:F1} m out: {string.Join(", ", through.OrderBy(q => q.Out).Select(q => FormattableString.Invariant($"{q.What} {q.Out:F2} m out")))}"));
+                List<(Vector3 At, float Span, float Out)> Cloths(IReadOnlyList<StreetPost>? round)
+                {
+                    if (venue)
+                        return VenueTerraces.Plan(d, Venues.At(d.Venue - 1), p => VenueTerraces.Carriageway(stand.Roads, p), Ground, round)
+                            .Where(i => i.Kind == TerraceKind.Awning).Select(i => (i.At, i.Span, i.Out)).ToList();
+                    return ShopDress.Has(d) ? ShopDress.AwningsOf(d, round).Select(p => (d.Position + along * p.Along, p.Span, p.Out)).ToList() : [];
+                }
+                // a post's middle within 0.1 m of a cloth's outline
+                List<(PostKind What, float Out)> Through(List<(Vector3 At, float Span, float Out)> cloths) => standing
+                    .Select(q => (q.Kind, Off: new Vector3(q.X, 0, q.Z)))
+                    .Where(q => cloths.Any(c => (q.Off - c.At).Dot(outward) is var o && o > 0 && o < c.Out + 0.1f && Math.Abs((q.Off - c.At).Dot(along)) < c.Span / 2 + 0.1f))
+                    .Select(q => (q.Kind, (q.Off - d.Position).Dot(outward))).ToList();
+                var planned = Cloths(null);
+                if (planned.Count == 0) continue;
+                int k = venue ? 0 : 1;
+                fronts[k]++;
+                var drawn = Cloths(standing);
+                var was = Through(planned);
+                var still = Through(drawn);
+                if (was.Count > 0) before[k]++;
+                if (still.Count > 0) after[k]++;
+                foreach (var what in was.Select(q => q.What).Distinct()) hit[what] = hit.GetValueOrDefault(what) + 1;
+                if (was.Count == 0 && still.Count == 0 && drawn.SequenceEqual(planned)) continue;
+                string became;
+                if (drawn.Count == 0) { gone[k]++; became = "none"; }
+                else
+                {
+                    if (drawn.Count > 1) parted[k]++;
+                    else if (drawn[0].Span < planned[0].Span - 0.01f) narrower[k]++;
+                    else shorter[k]++;
+                    became = string.Join(" + ", drawn.Select(q => FormattableString.Invariant($"{q.Span:F1} x {q.Out:F1} m")));
+                }
+                string name = venue ? Venues.NameOf(Venues.At(d.Venue - 1)) : d.Front.ToString();
+                sb.AppendLine(FormattableString.Invariant($"  {(still.Count > 0 ? "THROUGH " : "")}{(venue ? "venue" : "shop")} {name} at {e:F0},{n:F0}, {planned[0].Span:F1} x {planned[0].Out:F1} m -> {became}: ")
+                    + (was.Count == 0 ? "a post within its air" : string.Join(", ", was.OrderBy(q => q.Out).Select(q => FormattableString.Invariant($"{q.What} {q.Out:F2} m out")))));
             }
         }
-        string all = FormattableString.Invariant($"[awnings] venues: {venuesHit} of {venues} with a post through the awning, shops: {shopsHit} of {shops}; ")
-            + $"by {string.Join(", ", hit.Select(h => $"{h.Key} {h.Value}"))}; standing on the leaves: {string.Join(", ", posts.Select(h => $"{h.Key} {h.Value}"))}";
+        string Line(string name, int k) => $"{name}: {fronts[k]} awnings, {before[k]} with a post through as planned, {after[k]} as drawn; {shorter[k]} shorter, {narrower[k]} narrower, {parted[k]} in two, {gone[k]} left out";
+        string all = $"[awnings] {Line("venues", 0)}\n[awnings] {Line("shops", 1)}\n[awnings] through as planned: {string.Join(", ", hit.Select(h => $"{h.Key} {h.Value}"))}; "
+            + $"standing on the leaves: {string.Join(", ", posts.Select(h => $"{h.Key} {h.Value}"))}";
         File.WriteAllText(outPath, all + "\n" + sb);
         GD.Print(sb.ToString());
         GD.Print(all);
-        GD.Print("RESULT awnings PASS");
-        return 0;
+        bool ok = after.Sum() == 0;
+        GD.Print($"RESULT awnings {(ok ? "PASS" : "FAIL")}");
+        return ok ? 0 : 1;
     }
 
     /// <summary>The middle of a building's box in its tile's frame.</summary>

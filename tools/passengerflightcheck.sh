@@ -6,7 +6,7 @@
 # The test airport's world has no ground beyond it: there the check wants one brought back to the airport. The landing near a destination
 # without an airport is seen in a region with the generated terrain round it: WHERE="<its flags>", SOLO=1 or OFF=1 OFF_AT=air.
 # VIEW=1: one game alone, the outside view from a seat at the stand, in the climb and in the descent, and the button before the doors shut (#3075).
-#   GODOT=<exe> [PORT=] [DATE=] [TIME=] [SOLO=1 | OFF=1: logging off in flight] [SPEED=<x, SOLO only: 8, the most>] [SHOTS=<dir>, SOLO only: that game has a window]
+#   GODOT=<exe> [PORT=] [DATE=] [TIME=] [SOLO=1 | OFF=1: logging off in flight] [SPEED=<x, SOLO only: 8, the most>] [SHOTS=<dir>, SOLO only: that game has a window; STYLE=real+ and others, cartoon by itself]
 #   [TO=<ICAO>, SOLO only: stays aboard to that airport, with WHERE="<flags of a world that has both, --at the first>"; Geneva to Zurich: DATE=2027-07-17 TIME=10.0, two aircraft with a cabin] tools/passengerflightcheck.sh
 # (each kind of run its own user://: a start clears it, and took the identity of who was in the air in another one)
 KIND=passengerflight${OFF:+_off}${SOLO:+_solo${TO:-}}
@@ -18,7 +18,7 @@ WORLD+=(--traffic 0 --airtraffic 1 --date "${DATE:-2027-07-15}" --time "${TIME:-
 if [ -n "${VIEW:-}" ]; then SOLO=1; fi
 if [ -n "${SOLO:-}" ]; then
   HOW=(--headless --fixed-fps 60); PICS=()
-  [ -n "${SHOTS:-}" ] && { HOW=(--fixed-fps 60 --resolution 1600x900); PICS=(--style cartoon --passengershots "$SHOTS"); }
+  [ -n "${SHOTS:-}" ] && { HOW=(--fixed-fps 60 --resolution 1600x900); [ "${STYLE:-}" = real+ ] && HOW+=(--rendering-method forward_plus); PICS=(--style "${STYLE:-cartoon}" --passengershots "$SHOTS"); }
   [ -n "${TO:-}" ] && PICS+=(--flightto "$TO")
   [ -n "${SPEED:-}" ] && PICS+=(--checkspeed "$SPEED")
   tc_godot "${LIMIT:-2400}" "$OUT/passengerflight_solo${TO:-}.log" "${HOW[@]}" --path . -- "${WORLD[@]}" ${PICS[@]+"${PICS[@]}"} --passenger "$([ -n "${VIEW:-}" ] && echo view || echo flysolo)"

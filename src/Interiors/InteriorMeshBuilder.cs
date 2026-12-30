@@ -73,13 +73,13 @@ public static partial class InteriorMeshBuilder
             var p010 = P(min.X, max.Y, min.Z); var p110 = P(max.X, max.Y, min.Z);
             var p001 = P(min.X, min.Y, max.Z); var p101 = P(max.X, min.Y, max.Z);
             var p011 = P(min.X, max.Y, max.Z); var p111 = P(max.X, max.Y, max.Z);
-            var side = col * 0.86f; side.A = col.A;
+            var side = col.Dim(0.86f);
             Quad(p010, p110, p111, p011, col, collide);          // top
             Quad(p000, p100, p110, p010, side, collide);         // -z
             Quad(p001, p011, p111, p101, side, collide);         // +z
-            Quad(p000, p010, p011, p001, side * 0.95f, collide); // -x
-            Quad(p100, p101, p111, p110, side * 0.95f, collide); // +x
-            if (min.Y > 0.01f) Quad(p000, p001, p101, p100, side * 0.7f, collide);
+            Quad(p000, p010, p011, p001, side.Dim(0.95f), collide); // -x
+            Quad(p100, p101, p111, p110, side.Dim(0.95f), collide); // +x
+            if (min.Y > 0.01f) Quad(p000, p001, p101, p100, side.Dim(0.7f), collide);
         }
 
         public void Box(Vector3 min, Vector3 max, Color col, bool collide = true) =>
