@@ -16,7 +16,7 @@
   `Rideable` whose `Step` banks through `SteerByLean`), or its own legs; null for a flyer. The lean
   pilot measures its mount instead of reading constants: a fresh `Rideable.Create(kind)` stepped on
   the flat for 2 s at full steer gives the max bank, 0.5 s of full brake against coasting gives the
-  deceleration. Corners at `√(g·R·tan φmax)` (1.23 times that under the root ran two R1s wide off a R 50 m bend: braking
+  deceleration. Corners at `√(g·R·tan φmax)` (1.6 times that under the root ran two R1s wide off a R 50 m bend: braking
   into it takes grip off the lean), rides round a stopped rider or car and queues behind a moving one (players and,
   since #1729, the traffic boxed along its line, `Sensed`, as the car pilot reads it), pulls over right past the line, and
   is put back on the line after 3 s stopped off the road; brakes at 85% of the measured decel, steers by the

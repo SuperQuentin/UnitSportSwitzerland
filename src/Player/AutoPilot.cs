@@ -245,7 +245,7 @@ public sealed class AutoPilot
             Mount.Car => line.SpeedProfile(S, Rideable.Arcade, cornerShare,
                 Mathf.Min(0.9f, 0.85f * brakeShare + 0.04f * Aggression)),
             // v = √(g·R·tan φ), the lean it can hold (measured upright on the flat: braking
-            // into a bend takes grip off the lean, and at 1.23 times this two R1s ran wide off a R 50 m bend at
+            // into a bend takes grip off the lean, and at 1.6 times this two R1s ran wide off a R 50 m bend at
             // 93 km/h on full lock), 85% of its brakes
             Mount.Lean => line.SpeedProfile(g * Mathf.Tan(_maxLean), _ => 0.85f * _brake),
             // a runner corners on its feet at any speed it can run
