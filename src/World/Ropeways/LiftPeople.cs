@@ -26,7 +26,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     private const float HeightStep = 0.75f;
     private const float AsideM = 0.75f;
     /// <summary>Whose bones move is posed each frame as near as the first, m, every other one to the second, and every third beyond: a queue moves up all at once.</summary>
-    private const float EachFrameM = 5f, OtherFrameM = 10f;
+    private const float EachFrameM = 10f, OtherFrameM = 20f;
     /// <summary>Riders are seen from further, m: their chairs are.</summary>
     private const float RideM = 260f;
     /// <summary>Nobody of a station stands further from its middle, m.</summary>

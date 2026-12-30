@@ -191,6 +191,7 @@ public partial class LiftRunProbe : Core.ChatProbe
             GD.Print($"{Log} from 50 m: people {people?.People}, with bones {people?.Skinned}");
             if (LiftBoarding.Loads(_line!)) await Riders(people);
             if (people != null) await Cost(people, queue);
+            if (CmdArgs.Has("--liftfilm")) await Film(queue);
         }
         {
             var by = plan.Booth.Door;
@@ -301,6 +302,26 @@ public partial class LiftRunProbe : Core.ChatProbe
             camera.MakeCurrent();
             await Seconds(1.5);
             await Save(name);
+        }
+
+        // the queue moving up, from the side, 6 and 12 m from its middle. At 30 frames a second: a pose made every other frame shows there first
+        async Task Film(LiftQueue queue)
+        {
+            var middle = queue.Back(queue.Length / 2);
+            int before = Engine.MaxFps;
+            Engine.MaxFps = 30;
+            foreach (int far in (int[])[6, 12])
+            {
+                await Look($"film_{far}m", middle, queue.Back(queue.Length / 2, far), 1.7f, 0.9f);
+                if (DisplayServer.GetName() == "headless") continue;
+                if (!await Until(() => !ClipRecorder.Busy, 120)) { Fail("the last clip never got written"); break; }
+                string name = $"{prefix}queue_{far}m";
+                Expect(ClipRecorder.Film(GetTree(), name) is null, $"filming {name}");
+                await Seconds(14);
+                ClipRecorder.Cut();
+            }
+            await Until(() => !ClipRecorder.Busy, 120);
+            Engine.MaxFps = before;
         }
 
         async Task Save(string name)

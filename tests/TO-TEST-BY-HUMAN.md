@@ -2916,3 +2916,8 @@ Needs airport data made after this change (`--airport-sites` over the region):
 
 - [ ] Walk the sloping streets of Renens and Lausanne and along Onex's banks → a bank beside a street is grass, not stripes or triangles of paving and grass; every door still has paving before it
 - [ ] At a car park on a slope → its way in from the road is still paved
+
+## People at the ski lifts ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3489](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3489))
+
+- [ ] Stand 5 to 25 m from the queue of a busy four-seat chairlift and watch it move up, at 60 and at 30 frames a second → the walk is smooth, no figure stutters or slides, also as you walk towards it
+- [ ] Queue among them, on foot and in VR → they step aside, nobody stands in you, and there is a free seat before long

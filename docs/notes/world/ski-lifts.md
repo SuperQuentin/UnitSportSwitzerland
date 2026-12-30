@@ -168,6 +168,8 @@
     24 at most, and a joiner gets them all. Before the oldest kept run full speed is assumed; past the bound the hour of somebody
     already aboard is a little off (tested), the same on every peer.
   - `LiftPeople` draws them within 110 m: the nearest few skinned (`FigureM`), the others still meshes in batches, capped by quality.
+    Only those who may be drawn are placed (`_reach`), and a figure is posed only when its pose changes: each frame to 10 m, every
+    second to 20 m, every third beyond. `tools/liftrunshots.sh` measures it (HEADLESS=1 too), takes the pictures and films the queue.
     Riders to 260 m, on their chairs as players are placed. Skiers where the game has a snowed slope at the lift, walkers elsewhere, nobody at a drag lift without snow. Nobody appears or
     goes in view within 55 m. They step aside for a player and are not solid. No street walkers in the settings: no lift people.
   - **One way, four parts**, no gap between them (`From_the_queue_to_the_way_off_nobody_is_snatched_or_vanishes`): `Queue` (incl. through the
