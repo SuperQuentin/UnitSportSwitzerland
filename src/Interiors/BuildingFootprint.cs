@@ -908,10 +908,11 @@ public static partial class BuildingFootprint
                 atEntrance = true;
             }
 
-            // the building's main door at a point of a wall, as high as the wall there lets it be; none on a climb, buried or on stilts
+            // the building's main door at a point of a wall, as high as the wall there lets it be; none on a climb, buried, on stilts,
+            // onto a carriageway or against another building
             DoorSpot? At(FacadeRuns.Run run, Vector2 xz)
             {
-                if (Covered(xz) || Courtyard(xz, run.Normal)) return null;
+                if (Covered(xz) || Courtyard(xz, run.Normal) || OpensOnto(tile, map, index, roads.Streets.Tile, xz + run.Normal * DoorFoot) != null) return null;
                 float ground = grid != null ? (float)MeshHeight(grid, tile.Id, xz) : b.MinY + 0.8f;
                 float baseY = SillBase(b, ground);
                 if (ground < b.MinY - 0.6f || ground > b.MaxY - plainH - 0.3f || box.Eave - baseY - DoorUnderEave < MinDoorHeight) return null;
@@ -2231,6 +2232,9 @@ public static partial class BuildingFootprint
         /// <summary>The streets' and motorways' centrelines, for a garage door's road link (#558); empty in the paths index.</summary>
         public readonly List<GarageLink.Road> Roads = new();
 
+        /// <summary>The roads it was built from, for <see cref="OpensOnto"/>.</summary>
+        public RoadTile? Tile { get; private init; }
+
         /// <summary>
         /// Streets only by default: a front door faces the street, and a footpath or farm track
         /// running past the back garden is often nearer than the road in front. With
@@ -2239,7 +2243,7 @@ public static partial class BuildingFootprint
         /// </summary>
         public static RoadPoints Build(RoadTile? roads, bool paths = false)
         {
-            var r = new RoadPoints();
+            var r = new RoadPoints { Tile = roads };
             if (roads == null) return r;
             foreach (var s in roads.Segments)
             {

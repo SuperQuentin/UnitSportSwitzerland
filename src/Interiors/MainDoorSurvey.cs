@@ -33,7 +33,7 @@ internal static class MainDoorSurvey
         var why = new Dictionary<string, int>();
         var deep = new List<float>();
         var ms = new double[2];
-        var rows = new StringBuilder("tile\tbuilding\tegid\tkind\tentrances\toff_before\toff_after\tmoved\tturned\te\tn\n");
+        var rows = new StringBuilder("tile\tbuilding\tegid\tkind\tentrances\toff_before\toff_after\tmoved\tturned\te\tn\te0\tn0\toute\toutn\tsteps0\tsteps\n");
         foreach (var key in ShopLeafPairs.KeysOver(ids))
         {
             if (store.Get(key) is not { Heights: { } heights, Buildings.Buildings.Count: > 0 } content) continue;
@@ -80,7 +80,10 @@ internal static class MainDoorSurvey
                 }
                 var at = GlobalPos.OfTile(tile.Id, fresh.Door.Position.X, 0, fresh.Door.Position.Z);
                 var (de, dn, _) = at.Lv95;
-                rows.AppendLine(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}\t{i}\t{b.Egid}\t{b.Kind}\t{points.Length}\t{off0:F1}\t{off1:F1}\t{move:F1}\t{turn:F2}\t{de:F1}\t{dn:F1}"));
+                var (oe, on, _) = GlobalPos.OfTile(tile.Id, old.Door.Position.X, 0, old.Door.Position.Z).Lv95;
+                var ahead = Flat(fresh) + new Vector2(fresh.Door.Outward.X, fresh.Door.Outward.Z).Normalized() * 10;
+                var (ae, an, _) = GlobalPos.OfTile(tile.Id, ahead.X, 0, ahead.Y).Lv95;
+                rows.AppendLine(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}\t{i}\t{b.Egid}\t{b.Kind}\t{points.Length}\t{off0:F1}\t{off1:F1}\t{move:F1}\t{turn:F2}\t{de:F1}\t{dn:F1}\t{oe:F1}\t{on:F1}\t{(ae - de) / 10:F2}\t{(an - dn) / 10:F2}\t{old.Door.Steps}\t{fresh.Door.Steps}"));
                 if (egids.Contains(b.Egid)) GD.Print(FormattableString.Invariant($"[maindoors] EGID {b.Egid} {b.Kind} {LeafTileName.FileStem(tile.Id)}_{i}: main door moves {move:F1} m to {de:F1},{dn:F1}, facing turned to {turn:F2}; off its entrance {off0:F1} -> {off1:F1} m, sill {old.Door.Position.Y:F2} -> {fresh.Door.Position.Y:F2}"));
 
                 float Add(Count to, Footprint fp, string pass)
@@ -92,16 +95,17 @@ internal static class MainDoorSurvey
                     to.Doors++;
                     if (d.Steps > 0) to.Steps++;
                     var outward = new Vector2(d.Outward.X, d.Outward.Z).Normalized();
-                    var foot = Flat(fp) + outward * 0.6f;
+                    var foot = Flat(fp) + outward * BuildingFootprint.DoorFoot;
                     void Bad(ref int count, string what)
                     {
                         count++;
                         to.Bad.Add($"{what} {LeafTileName.FileStem(tile.Id)}_{i} EGID {b.Egid} at {e:F0},{n:F0}");
                     }
                     if (d.Steps == BuildingFootprint.MaxStoopSteps && Drop(d, stand.PlanGrid, tile.Id) > BuildingFootprint.MaxStoopDrop + 0.01f) Bad(ref to.Stoop, "over a stoop");
-                    if (VenueTerraces.Carriageway(stand.Roads, new Vector3(foot.X, 0, foot.Y)) < 0f) Bad(ref to.Road, "in a carriageway");
-                    for (int k = 0; k < boxes.Length; k++)
-                        if (k != i && boxes[k].HasPoint(foot) && tile.Buildings[k].Covers(foot.X, foot.Y)) { Bad(ref to.Wall, "against a building"); break; }
+                    if (BuildingFootprint.OpensOnto(tile, BuildingTypes.For(tile), i, stand.Roads, foot) is { } onto)
+                    {
+                        if (onto == "in a carriageway") Bad(ref to.Road, onto); else Bad(ref to.Wall, onto);
+                    }
                     if (water != null && !float.IsNaN(water.Level[WaterTile.Index(Math.Clamp((int)(foot.X / 2), 0, WaterTile.Size - 1), Math.Clamp((int)(foot.Y / 2), 0, WaterTile.Size - 1))])) Bad(ref to.Water, "in water");
                     if (points.Length == 0 || b.Estate != EstateRule.Form.None) return float.NaN;
                     float off = points.Min(p => p.DistanceTo(Flat(fp)));
@@ -125,7 +129,7 @@ internal static class MainDoorSurvey
         foreach (var (r, k) in why.OrderByDescending(p => p.Value)) GD.Print($"[maindoors]   still over 4 m off, {k}: {r}");
         foreach (string bad in now.Bad.Except(was.Bad).Order().Take(40)) GD.Print($"[maindoors]   new: {bad}");
         GD.Print($"[maindoors]   no longer: {was.Bad.Except(now.Bad).Count()}");
-        bool ok = now.Stoop <= was.Stoop && now.Road <= was.Road && now.Wall <= was.Wall && now.Water <= was.Water && now.None <= was.None && now.Fronts >= was.Fronts * 0.99f;
+        bool ok = !now.Bad.Except(was.Bad).Any() && now.None <= was.None && now.Fronts >= was.Fronts * 0.99f;
         GD.Print($"RESULT maindoors {(ok ? "PASS" : "FAIL")}");
         return ok ? 0 : 1;
     }

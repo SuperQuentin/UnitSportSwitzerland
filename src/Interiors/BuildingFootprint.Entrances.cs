@@ -171,7 +171,7 @@ public static partial class BuildingFootprint
     public static bool RegisterMains = !CmdArgs.Has("--no-register-doors");
 
     /// <summary>How far a main door may move along its wall from the register's point to where it can stand, m, and the step it is tried at.</summary>
-    private const float MainShift = 2f, MainShiftStep = 0.5f;
+    private const float MainShift = 4f, MainShiftStep = 0.5f;
 
     /// <summary>
     /// The main door at one of the building's register entrances (<see cref="Building.EntrancePoints"/>, #3267), on the wall
@@ -204,6 +204,19 @@ public static partial class BuildingFootprint
         return null;
 
         static Vector2 On(FacadeRuns.Run r, float s) => r.Normal * r.Offset + new Vector2(-r.Normal.Y, r.Normal.X) * s;
+    }
+
+    /// <summary>How far before its wall a door's foot is looked at by <see cref="OpensOnto"/>, m.</summary>
+    internal const float DoorFoot = 0.6f;
+
+    /// <summary>What a door may not open onto, at its foot (tile-local, <see cref="DoorFoot"/> before the wall): a carriageway or
+    /// another building; null where neither is.</summary>
+    internal static string? OpensOnto(BuildingTile tile, BuildingTypes map, int index, RoadTile? roads, Vector2 foot)
+    {
+        if (VenueTerraces.Carriageway(roads, new Vector3(foot.X, 0, foot.Y)) < 0f) return "in a carriageway";
+        for (int k = 0; k < tile.Buildings.Count; k++)
+            if (k != index && map.Boxes[k] is { } box && box.DistanceTo(foot) <= 0.01f && tile.Buildings[k].Covers(foot.X, foot.Y)) return "against a building";
+        return null;
     }
 
     private static Vector2 OnRun(Cand c, float s) => c.Normal * c.Offset + new Vector2(-c.Normal.Y, c.Normal.X) * s;
