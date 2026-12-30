@@ -328,7 +328,7 @@ public partial class FootPlayer
         if (Core.GameClock.Now - _liftWall.At < 0.25) return _liftWall.Line;
         _liftWall = (null, Core.GameClock.Now);
         if (Indoors || RopewayService.Instance?.ClosedNear(GlobalPosition) is not { } line || Terrain?.Origin is not { } origin) return null;
-        if (!Npc && (Vehicles.VehicleReach.Current != null || Interiors.InteriorManager.Instance?.OutsideDoorInReach(this) != null)) return null;
+        if (!Npc && (UnitSport.Vehicles.VehicleReach.Current != null || Interiors.InteriorManager.Instance?.OutsideDoorInReach(this) != null)) return null;
         var from = GlobalPosition + Vector3.Up;
         var to = LiftEnd(line, false, origin).End - from;
         to = (to with { Y = 0 }).Normalized() * 3;
