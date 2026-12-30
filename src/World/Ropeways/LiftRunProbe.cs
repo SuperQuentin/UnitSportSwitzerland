@@ -240,6 +240,8 @@ public partial class LiftRunProbe : Core.ChatProbe
             }
             people.Visible = true;
             people.ProcessMode = ProcessModeEnum.Inherit;
+            await Seconds(0.5);
+            GD.Print($"{Log} {people.Status()}");
             own.Sort();
             wall.Sort();
             double Drawn(int k) => sum[0, k] / sum[0, 2] - sum[1, k] / sum[1, 2];

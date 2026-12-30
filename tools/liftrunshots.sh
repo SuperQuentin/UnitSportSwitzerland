@@ -10,7 +10,7 @@ mkdir -p test_output
 WORLD=(--chunks fixture:fun)
 [ -z "${1:-}" ] || WORLD=(--chunks fixture:lifts --liftnames "$1")
 VIEW=(--resolution 1600x900); [ -z "${HEADLESS:-}" ] || VIEW=(--headless)
-bash tools/probe.sh "${VIEW[@]}" -- --world fixture "${WORLD[@]}" --systems lifts,physics,ui,sky,snow --liftpeople --render-scale 1 \
+bash tools/probe.sh "${VIEW[@]}" -- --world fixture "${WORLD[@]}" --systems lifts,physics,ui,sky,snow --liftpeople --render-scale 1 --detail "${DETAIL:-high}" \
   --traffic 0 --date 2027-07-15 --time 11 --liftrun P > "$LOG" 2>&1
 grep "\[liftrun" "$LOG"
 grep -q "RESULT: ok" "$LOG"

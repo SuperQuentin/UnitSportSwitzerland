@@ -27,6 +27,8 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     private const float AsideM = 0.75f;
     /// <summary>Riders are seen from further, m: their chairs are.</summary>
     private const float RideM = 260f;
+    /// <summary>Nobody of a station stands further from its middle, m.</summary>
+    private const float StationM = 90f;
 
     /// <summary>One lift: its people, whether they ski, and the height at which each carrier's riders are (NaN: none are drawn on it).</summary>
     private sealed class Lift
@@ -89,6 +91,8 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     private readonly List<LiftRider> _riders = new();
     private readonly List<(int Line, int Carrier, int Place)> _seated = new();
     private bool _shifted;
+    /// <summary>Nobody further than this is placed, m: more than may be drawn are nearer. Without end while fewer are there than may be.</summary>
+    private float _reach = float.PositiveInfinity;
     private readonly List<LiftStationPlan> _gone = new();
     private readonly HashSet<LiftStationPlan> _want = new();
     private readonly Dictionary<ulong, Actor> _actors = new();
@@ -110,11 +114,13 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     public double StepMs { get; private set; }
     /// <summary>The same in the thread's own time, without what it waited for a core.</summary>
     public double OwnMs { get; private set; }
+    /// <summary>What of it went into placing everybody, ms; the rest poses and draws them.</summary>
+    public double PlaceMs { get; private set; }
 
     /// <summary>For the checks: who there is and why they may not be seen.</summary>
     public string Status() =>
         $"{_lifts.Count} lifts ({_lifts.Values.Count(l => l.Snow != null)} with their snow known), {_stations.Count} stations, {_actors.Count} people, {_actors.Values.Count(a => a.Drawn)} to be drawn, "
-        + $"{_near.Count} near, the nearest {(_near.Count > 0 ? _near[0].Far : -1):F0} m, at most {Most()}; {LiftPeopleLooks.Status()}";
+        + $"{_near.Count} near, the nearest {(_near.Count > 0 ? _near[0].Far : -1):F0} m, at most {Most()}, placed to {_reach:F0} m, placing {PlaceMs:F2} of {OwnMs:F2} ms; {LiftPeopleLooks.Status()}";
 
     /// <summary>For the pictures: how far behind the front of a queue its last person waits, m; 0 for an empty one.</summary>
     public float LastIn(LiftStationPlan plan)
@@ -159,7 +165,9 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
             Poll(origin, eye);
         }
         if (_lifts.Count == 0 && _actors.Count == 0) return;
+        long placing = CpuClock.Now();
         Place(origin, camera, eye, (float)delta);
+        PlaceMs = CpuClock.Us(CpuClock.Now() - placing) / 1000;
         Draw();
         StepMs = System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         OwnMs = CpuClock.Us(CpuClock.Now() - own) / 1000;
@@ -315,7 +323,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
         foreach (var (_, s) in _stations)
         {
             var line = s.Plan.Line;
-            if (s.Of.Snow is not { } skis) continue;
+            if (s.Of.Snow is not { } skis || s.Frame.Origin.DistanceTo(eye) > _reach + StationM) continue;
             if (s.Post is { } post && RopewayService.WhyClosed(line) != LiftWhy.Hours)
                 Set(StaffId(s.Plan), s, post, s.PostY, 0, 0, false, true, camera, eye);
             // a cabin's queue waits for the day somebody of it gets in (R8, its second half)
@@ -342,8 +350,8 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
         {
             if (!a.Here)
             {
-                // whose way ends in view goes on until nobody sees them go
-                if (!a.Drawn || _shifted || a.Seat != Seat.Foot || Hidden(camera, eye, a.At)) { _left.Add(id); continue; }
+                // whose way ends in view goes on until nobody sees them go (one out of reach was not drawn any more)
+                if (a.At.DistanceTo(eye) > _reach - 2 || !a.Drawn || _shifted || a.Seat != Seat.Foot || Hidden(camera, eye, a.At)) { _left.Add(id); continue; }
                 if (!a.Staff)
                 {
                     a.Speed = Math.Max(a.Speed, LiftPeopleCrowd.Pace);
@@ -391,7 +399,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
                 s = Mathf.Min(RopewayMotion.Loop(line, r.Carrier, time) + LiftBoarding.Ahead(line) - LiftBoarding.Behind(line, at, r.Carrier, time), line.Length);
                 (e, n, _, de, dn) = line.At(s);
                 middle = origin.ToWorld(e, n, line.Rail(s));
-                near = middle.DistanceTo(eye) < RideM;
+                near = middle.DistanceTo(eye) < Math.Min(RideM, _reach);
                 if (!near) continue;
                 yaw = Mathf.Atan2(-de, dn);
                 speed = RopewayMotion.Speed(line, r.Carrier, time) * rate;
@@ -428,6 +436,7 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     private void Set(ulong id, Station s, in LiftSpot spot, float y, float gone, float speed, bool skis, bool staff, Camera3D camera, Vector3 eye)
     {
         var at = s.Frame.World(spot with { Y = y });
+        if (at.Origin.DistanceTo(eye) > _reach) return;
         var a = Put(id, at.Origin, at.Basis.GetEuler().Y, Seat.Foot, skis,
             staff ? LiftPeopleLooks.FirstStaff + (s.Of.Snow == true ? 0 : 2) + (int)(id >> 1 & 1) : null, staff || speed == 0 || gone > 1f, camera, eye);
         (a.Gone, a.Speed) = (gone, speed);
@@ -564,6 +573,8 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
         foreach (var b in _cuffs) b?.End();
         foreach (var b in _poles) b?.End();
         People = people;
+        // with some to spare, so that whoever comes nearer is there before their turn
+        _reach = _near.Count > most && most > 0 ? _near[most - 1].Far * 1.25f + 10 : float.PositiveInfinity;
     }
 
     private SkierGear Pose(SkinnedFigure f, Actor a, bool moves, float phase)
