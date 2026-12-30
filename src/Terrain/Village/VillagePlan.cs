@@ -306,6 +306,21 @@ public static partial class VillagePlan
     /// <summary>A front fence has its own main door's gate alone, as before #3267 (the door survey's before).</summary>
     internal static bool OwnGateOnly { get; set; }
 
+    /// <summary><c>--fences-any-kind</c>: a frontage before any building it reaches, as before #3557 (the fence survey's before).</summary>
+    internal static bool AnyFront { get; set; } = Array.IndexOf(System.Environment.GetCommandLineArgs(), "--fences-any-kind") >= 0;
+
+    /// <summary>
+    /// The frontage a building gets (#3557): a house (and a building the register did not match) its region's garden fence, hedge or
+    /// wall; a block of flats a low hedge at most, where the region's choice is one; an estate's block, or any building with a shop
+    /// front or a venue at its foot, none: a garden fence stood before Meyrin's shops.
+    /// </summary>
+    public static DressKind? FrontFor(BuildingKind kind, bool estate, bool shops, DressRegion region, float u)
+    {
+        var k = FrontKind(region, u);
+        if (estate || shops) return null;
+        return kind == BuildingKind.Apartment ? k == DressKind.Hedge ? DressKind.Hedge : null : k;
+    }
+
     // ---- the plan's working state ----------------------------------------------------------------------------------------
 
     private sealed partial class Ctx(VillageInput input, BoxIndex boxes, RoadReach roads, Vector2[] centres, List<DressItem> items)
@@ -316,6 +331,16 @@ public static partial class VillagePlan
         private RoadReach? _streetsAndPaths;
         private ulong H(int i, int salt) => Hash(input.Id, i, salt);
         private float U(int i, int salt) => Unit(H(i, salt));
+
+        /// <summary>Building <paramref name="i"/>'s frontage (<see cref="FrontFor"/>), or before #3557 its region's alone.</summary>
+        private DressKind? FrontOf(int i)
+        {
+            if (AnyFront || i < 0 || i >= input.Tile.Buildings.Count) return FrontKind(input.Region, U(i, SaltFront));
+            _shops ??= input.Doors.Where(d => d.Shop).Select(d => d.Building).ToHashSet();
+            var b = input.Tile.Buildings[i];
+            return FrontFor(b.Kind, b.Estate != EstateRule.Form.None, _shops.Contains(i), input.Region, U(i, SaltFront));
+        }
+        private HashSet<int>? _shops;
 
         /// <summary>A point free for a garden piece of radius <paramref name="r"/>: inside the tile, clear of buildings and the carriageway.</summary>
         private bool Free(Vector2 p, float r, int self = -1)
@@ -373,7 +398,7 @@ public static partial class VillagePlan
                 t += Math.Max(0.1f, left);
             }
             if (t >= FrontReach || t < 0.75f) return;
-            var kind = force ?? FrontKind(input.Region, U(i, SaltFront));
+            var kind = force ?? FrontOf(i);
             if (kind is not { } k) return;
             var mid = doorAt + outward * t;
             // the street's own direction there, so a door turned off it still gets a fence along the street
