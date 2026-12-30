@@ -88,7 +88,7 @@ public sealed class RopewayLine
     /// </summary>
     private float CabinRoom(float radius)
     {
-        float half = GondolaHalfLength + 0.15f;
+        float half = GondolaHalfLength + 0.25f;
         return MathF.Max(2 * half, 2 * radius * MathF.Atan(half / MathF.Max(0.1f, radius - GondolaHalfWidth)));
     }
 
