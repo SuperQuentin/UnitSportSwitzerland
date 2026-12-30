@@ -171,7 +171,7 @@ public partial class RopewayService
         _unsent.Clear();
     }
 
-    private void Take(int id, in LiftRun run, LiftWhy why) => _runs[id] = LiftCourse.After(_runs.GetValueOrDefault(id), run, why, Sim);
+    private void Take(int id, in LiftRun run, LiftWhy why) => _runs[id] = LiftCourse.After(_runs.GetValueOrDefault(id), run, why);
 
     private static byte[] Pack(List<(int Id, LiftCourse Course)> runs)
     {

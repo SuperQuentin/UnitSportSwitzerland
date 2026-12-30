@@ -192,7 +192,7 @@ public class LiftOperationTests
             if (rng.Next(60) == 0) desk.Order((LiftOrder)rng.Next(4), sim);
             if (i % 20 == 0) desk.Judge(Both, sim / 60 % 24, 10 + 10 * MathF.Sin((float)sim / 200), sim);
             desk.Tick(sim);
-            if (desk.Run != (shown?.Run ?? LiftRun.Normal)) shown = LiftCourse.After(shown, desk.Run, desk.Why, sim);
+            if (desk.Run != (shown?.Run ?? LiftRun.Normal)) shown = LiftCourse.After(shown, desk.Run, desk.Why);
             double now = shown?.TimeAt(sim) ?? sim;
             float speed = shown?.RateAt(sim) ?? 1;
             Assert.InRange(Math.Abs(speed - rate), 0, 0.1 / LiftRun.Ramp + 1e-4);
