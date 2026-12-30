@@ -54,9 +54,9 @@ void fragment() {
     float sees = n.y > 0.7 ? 0.0 : n.y < -0.7 ? 1.25 : 0.38 + 0.62 * exp(-max(up, 0.0) / 5.0);
     vec3 own = vec3(0.0);
     if (real_is(col, PANE)) {
-        // a bay is 3 m wide; above the halls' own height a storey is 3.6
-        vec2 bay = vec2(floor(along / 3.0), floor(up / 3.6));
-        float lit = halls > 0.5 ? 1.0 : step(0.45, hash21(bay)) * (0.6 + 0.5 * hash21(bay + 17.0));
+        // a room is two bays of 3 m wide, a storey 3.6 m; an empty one has the corridor's light
+        vec2 room = vec2(floor(along / 6.0), floor(up / 3.6));
+        float lit = halls > 0.5 ? 1.0 : mix(0.16, 0.6 + 0.3 * hash21(room + 17.0), step(0.40, hash21(room)));
         own = room_light * lit * world_night * (0.75 + 0.25 * noise21(vec2(along, up) * 0.6));
         col = vec3(0.018, 0.022, 0.024);
         rough = 0.07;
@@ -74,7 +74,8 @@ void fragment() {
         rough = 0.40 + 0.08 * hash21(cell + 5.0);
         nv = normalize(nv + mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * vec3(way.x, 0.0, way.y) * 0.012 * seen * (hash21(cell + 9.0) - 0.5));
     } else if (real_is(col, ROOF)) {
-        col *= 0.85 + 0.25 * noise21(local_pos.xz * 0.35);
+        // gravel and felt: a darker grey than the walls, hardly any stain
+        col *= 0.70 * (0.94 + 0.07 * noise21(local_pos.xz * 0.13) + 0.05 * noise21(local_pos.xz * 1.1));
         rough = 0.92;
         shine = 0.25;
     } else if (max(col.r, max(col.g, col.b)) < 0.03) {
