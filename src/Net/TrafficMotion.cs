@@ -63,8 +63,16 @@ public static class TrafficMotion
     public static float Tolerance(float fromBody) => fromBody <= TouchM ? TouchTolerance
         : fromBody <= TrafficInterest.NearM ? NearTolerance : FarTolerance;
 
-    /// <summary>The longest a peer goes without a motion for a vehicle this far (s), however well it predicts.</summary>
-    public static double KeepAlive(float fromBody) => fromBody <= TrafficInterest.NearM ? 1.0 : 5.0;
+    /// <summary>
+    /// The longest a peer goes without a motion for a vehicle this far (s), however well it predicts; 1 s also far away while the
+    /// motion sent holds an acceleration (#2717): ordinary motions go unreliably and the server takes one as delivered once sent,
+    /// so a peer that lost one went on from the one before, its acceleration with it. At Lausanne a car 240 m out ran off at
+    /// 14 m/s against its 8, 19 m out in 2.5 s, until the 5 s keep-alive. A steady one drifts by its speed's error only.
+    /// </summary>
+    public static double KeepAlive(float fromBody, float accel = 0f) => fromBody <= TrafficInterest.NearM || Math.Abs(accel) > SteadyAccel ? 1.0 : 5.0;
+
+    /// <summary>Under this a motion's acceleration counts as none for the keep-alive (m/s²).</summary>
+    public const float SteadyAccel = 0.05f;
 
     /// <summary>
     /// Whether the peer needs a new motion now: the one it was last sent (<paramref name="sent"/>) predicts the vehicle more
@@ -73,7 +81,7 @@ public static class TrafficMotion
     /// </summary>
     public static bool Due(in Motion sent, in Motion now, float fromBody)
     {
-        if (now.T - sent.T >= KeepAlive(fromBody)) return true;
+        if (now.T - sent.T >= KeepAlive(fromBody, sent.Accel)) return true;
         var (s, v, lateral) = Predict(sent, now.T);
         float tol = Tolerance(fromBody);
         if (Math.Abs(s - now.S) > tol || Math.Abs(lateral - now.Lateral) > tol * 0.5f) return true;
