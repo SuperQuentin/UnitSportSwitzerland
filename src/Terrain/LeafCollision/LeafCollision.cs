@@ -113,7 +113,7 @@ public sealed class LeafCollision
         // the roads blended, then the sites' pads graded over them (#1731): the ground as walked on, what the stand-in's grid
         // is made from (#1704); the drawn mesh does the same at its own clearance
         var stand = LeafStand.Make(leaf, bare, n, v => { if (bands != null) LeafRoadBlend.Apply(v, bands, 0, leaf.Floored); }, drawn,
-            ReferenceEquals(bare, vertices0) ? null : vertices0);
+            ReferenceEquals(bare, vertices0) ? null : vertices0, bands is null ? null : (x, z) => LeafRoadBlend.UnderRoad(bands, x, z));
         var vertices = stand.Walked;
 
         var faces = new List<Vector3>[PerSide * PerSide];

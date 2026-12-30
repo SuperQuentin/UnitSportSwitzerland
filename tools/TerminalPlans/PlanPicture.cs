@@ -91,6 +91,7 @@ public static class PlanPicture
     private static string Label(TerminalZone z) => z.Kind switch
     {
         ZoneKind.Toilets => "WC", ZoneKind.TicketOffice => "TICKETS", ZoneKind.CarRental => "CARS", ZoneKind.DutyFree => "DUTY FREE", ZoneKind.KidsArea => "KIDS",
+        ZoneKind.WayOut => "ARRIVALS WAY",
         ZoneKind.Circulation => z.Access switch { Access.Airside => "LOUNGE A", Access.International => "LOUNGE INTL", Access.Arrived => "WAY OUT", _ => "HALL" },
         ZoneKind.PassportOut => "PASSPORT OUT", ZoneKind.PassportIn => "PASSPORT IN", ZoneKind.CheckIn => "CHECK-IN", ZoneKind.ArrivalsHall => "ARRIVALS", ZoneKind.BaggageHall => "BAGS",
         _ => z.Kind.ToString().ToUpperInvariant(),
@@ -99,7 +100,7 @@ public static class PlanPicture
     private static uint Colour(ZoneKind k, Access a) => k switch
     {
         ZoneKind.CheckIn => 0xF6E3B0, ZoneKind.ArrivalsHall => 0xF3D3A8, ZoneKind.Security => 0xF0A0A0, ZoneKind.PassportOut or ZoneKind.PassportIn => 0xE4A0D8, ZoneKind.Reclaim => 0xC9C0E8,
-        ZoneKind.Customs => 0xDDA8C8, ZoneKind.Staff => 0xCFCFCF, ZoneKind.BaggageHall => 0xB8B8B0, ZoneKind.GateLounge => 0x9CC8F0, ZoneKind.BusGate => 0x9CE0E0, ZoneKind.DutyFree => 0xF8C060,
+        ZoneKind.WayOut => 0xE6DCF4, ZoneKind.Customs => 0xDDA8C8, ZoneKind.Staff => 0xCFCFCF, ZoneKind.BaggageHall => 0xB8B8B0, ZoneKind.GateLounge => 0x9CC8F0, ZoneKind.BusGate => 0x9CE0E0, ZoneKind.DutyFree => 0xF8C060,
         ZoneKind.Shop => 0xF8E070, ZoneKind.Food => 0xF09A5A, ZoneKind.Toilets => 0x80B8B8, ZoneKind.Lounge => 0xB89AD0, ZoneKind.KidsArea => 0xA0E090, ZoneKind.Prayer => 0xD8E0A0,
         ZoneKind.TicketOffice => 0xE0C080, ZoneKind.CarRental => 0xE8B090, ZoneKind.Observation => 0xC0E8D0,
         _ => a switch { Access.Airside => 0xDDF0DD, Access.International => 0xD6E4F8, Access.Arrived => 0xE6DCF4, Access.Landside => 0xF8EED0, _ => 0xD0D0D0 },
