@@ -2900,3 +2900,7 @@ Needs airport data made after this change (`--airport-sites` over the region):
 
 - [ ] Walk the sloping streets of Renens and Lausanne and along Onex's banks → a bank beside a street is grass, not stripes or triangles of paving and grass; every door still has paving before it
 - [ ] At a car park on a slope → its way in from the road is still paved
+
+## Roof eaves and corners ([#3484](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3484), PR [#3485](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3485))
+
+- [ ] In Bettmeralp (2648137,1137813), Cartoon style, look up at a few chalets' roofs and then down on one → no dark triangle sticks out at a corner, the eaves are as wide as before, and the tile or shingle courses run straight across each roof face and along the eave
