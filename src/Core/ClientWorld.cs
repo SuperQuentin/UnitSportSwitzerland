@@ -587,6 +587,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // their pass gates, boards and sounds (#3383)
             AddChild(new World.Ropeways.LiftBoards(lifts, Ground!));
             if (Systems.On(Systems.Audio)) AddChild(new World.Ropeways.LiftSounds(lifts, Ground!));
+            if (!CmdArgs.Has("--no-liftpeople")) AddChild(new World.Ropeways.LiftPeople(lifts, Ground!));
             // what they stand on (#3383): stations, pylons, cables, solid for this player and the bots this copy runs (--no-liftworks: a frame's cost without them)
             if (!CmdArgs.Has("--no-liftworks") || CmdArgs.Value("--no-liftworks") == "blink") AddChild(new World.Ropeways.LiftWorks(lifts, Ground!, eyes =>
             {

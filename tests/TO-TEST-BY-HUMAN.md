@@ -2900,6 +2900,7 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 ## Lifts: control cabin, gates, boards, sounds ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3387](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3387))
 
 - [ ] At a gondola or chairlift, step into the control cabin and open the panel with the keyboard, a pad and in VR → the buttons are quick to reach, and the lift slows, stops and closes smoothly
+- [ ] The panel now stands at the left ([#3487](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3487)): use it in VR and with a gamepad → it reads well from the cabin, the lift stays in view beside it, and no button is out of reach
 - [ ] Walk up to the pass gates, on foot and on skis → they open in time, with a beep, and nothing feels in the way
 - [ ] Read the boards from where one decides to queue → clear at a glance, open or closed
 - [ ] Listen at a station, under a pylon and beside a cable car as it leaves → each sounds like the real thing and none is too loud
@@ -2923,6 +2924,11 @@ Needs airport data made after this change (`--airport-sites` over the region):
 - [ ] Walk the sloping streets of Renens and Lausanne and along Onex's banks → a bank beside a street is grass, not stripes or triangles of paving and grass; every door still has paving before it
 - [ ] At a car park on a slope → its way in from the road is still paved
 
+## People at the ski lifts ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3489](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3489))
+
+- [ ] Stand 5 to 25 m from the queue of a busy four-seat chairlift and watch it move up, at 60 and at 30 frames a second → the walk is smooth, no figure stutters or slides, also as you walk towards it
+- [ ] Queue among them, on foot and in VR → they step aside, nobody stands in you, and there is a free seat before long
+
 ## Roof eaves and corners ([#3484](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3484), PR [#3485](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3485))
 
 - [ ] In Bettmeralp (2648137,1137813), Cartoon style, look up at a few chalets' roofs and then down on one → no dark triangle sticks out at a corner, the eaves are as wide as before, and the tile or shingle courses run straight across each roof face and along the eave
@@ -2935,3 +2941,9 @@ Needs airport data made after this change (`--airport-sites` over the region):
 ## A tower no longer hangs over Meyrin ([#3465](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3465), PR [#3517](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3517))
 
 - [ ] In Meyrin, walk up to the 7-storey block at 2498195,1119076 and look at it from the street → it stands on the ground with its doors at street level, and nothing hangs in the sky above Servette
+
+## Overlapping junction caps on one surface ([#3408](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3408), PR [#3409](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3409))
+
+On London's leaves built with this PR (`--frame earth`), with a car, at speed:
+- [ ] Drive through Dundas at 43.002662,-81.182953 and the junction at 42.999312,-81.239938, both ways → no step, bump or seam where two junctions' surfaces meet; paint and crosswalks lie on the road
+- [ ] The motorway junction at 42.942601,-81.133112 at full speed → no hump or tilt you feel through the wheel

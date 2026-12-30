@@ -42,14 +42,21 @@ public partial class LiftWorks : Node3D, IOriginContainer
     private readonly List<long> _gone = new();
     private readonly HashSet<long> _want = new();
     private double _wait;
-    private int _rebuilt, _version;
+    private int _version;
     /// <summary><c>--no-liftworks blink</c>: there every other half second, so that one <c>--perflog</c> has both, whatever else the machine does.</summary>
     private static readonly bool Blink = CmdArgs.Value("--no-liftworks") == "blink";
     private int _clocked, _buildFrames, _built;
     private double _clockedMs, _clockedWorst, _buildMs, _buildWorst;
     /// <summary>Something may be left to begin; otherwise nothing is asked again before the next poll.</summary>
     private bool _building;
+    /// <summary>Polled: what is left to build is put in order in the next frame, the poll being a frame's work of its own.</summary>
+    private bool _order;
+    /// <summary>In the order of their <see cref="Job.Key"/>.</summary>
     private readonly List<Job> _jobs = new();
+    /// <summary>What is missing or stale, as of the last poll, in the order to build it in (<see cref="LiftBuildQueue"/>).</summary>
+    private readonly List<(double Key, Works Of, Piece? Piece)> _next = new();
+    /// <summary>A station somebody is at may be left to begin.</summary>
+    private bool _urgent;
     private volatile bool _left;
 
     /// <summary>One thread, below the game's priority: a line's own lazy values are then never worked out twice at once.</summary>
@@ -60,6 +67,8 @@ public partial class LiftWorks : Node3D, IOriginContainer
     {
         public required Works Of;
         public required Piece? Piece;
+        /// <summary>Its place in the queue (<see cref="LiftBuildQueue.Key"/>).</summary>
+        public double Key;
         /// <summary>The world's frame it is made in: moved, it is begun again.</summary>
         public required OriginFrame Frame;
         public required IEnumerator<Task?> Steps;
@@ -81,20 +90,28 @@ public partial class LiftWorks : Node3D, IOriginContainer
     private sealed class Piece
     {
         public required int Index;
-        /// <summary>Metres up the line.</summary>
+        /// <summary>Metres up the line, and where that is on the map.</summary>
         public required float S;
+        public required (double E, double N) Map;
         public Node3D? Node;
         /// <summary>The terrain under it when it was built, above its own height, m.</summary>
         public float Ground;
         public bool Stale = true;
+        /// <summary>From the nearest eye at the last poll, m, and whether no station is nearer to one of them.</summary>
+        public double Away;
+        public bool Nearest;
+        /// <summary>Its terrain was not loaded when it was last asked: not again before the next poll.</summary>
+        public bool NoGround;
     }
 
     private sealed class Works
     {
         public required RopewayLine Line;
         public required Piece[] Pieces;
+        /// <summary>The <see cref="RopewayService.Rebuilt"/> its line was read at.</summary>
+        public required int Read;
         public MeshInstance3D? Cable;
-        public bool NoCable;
+        public bool NoCable, CableStale = true;
         public readonly List<Node3D> Wheels = new();
         public double Nearest;
     }
@@ -114,7 +131,17 @@ public partial class LiftWorks : Node3D, IOriginContainer
     }
 
     /// <summary>What the first lift near would run for the first time is compiled ahead, off the main thread.</summary>
-    private static void Warm() => Aside(() => JitWarmup.Compile(typeof(LiftWorks), typeof(LiftGround), typeof(LiftMesh), typeof(LiftStationPlace), typeof(LiftStationPlan), typeof(RopewayLine)));
+    private static void Warm() => Aside(() =>
+    {
+        // (a sort of the queue's own entries is compiled only by running one, long enough to take all its ways)
+        var queue = new List<(double Key, Works Of, Piece? Piece)>();
+        for (int i = 0; i < 64; i++) queue.Add((i * 37 % 64, null!, null));
+        InOrder(queue);
+        foreach (var (key, _, _) in queue) _ = LiftBuildQueue.Urgent(key);
+        return JitWarmup.Compile(typeof(LiftWorks), typeof(LiftBuildQueue), typeof(LiftGround), typeof(LiftMesh), typeof(LiftStationPlace), typeof(LiftStationPlan), typeof(RopewayLine));
+    });
+
+    private static void InOrder(List<(double Key, Works Of, Piece? Piece)> queue) => queue.Sort(static (a, b) => a.Key.CompareTo(b.Key));
 
     public LiftWorks() : this(null!, null!, _ => { }, true) { }
 
@@ -164,7 +191,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
     /// <summary>For the blinking run: what this script took of the main thread's own time a frame (a clock on the wall counts a busy machine's pauses), said every 1,000 frames it was there; those it built in apart.</summary>
     private void Clocked(double ms)
     {
-        if (_building || _jobs.Count > 0) { _buildFrames++; _buildMs += ms; _buildWorst = Math.Max(_buildWorst, ms); return; }
+        if (_building || _order || _jobs.Count > 0) { _buildFrames++; _buildMs += ms; _buildWorst = Math.Max(_buildWorst, ms); return; }
         (_clocked, _clockedMs, _clockedWorst) = (_clocked + 1, _clockedMs + ms, Math.Max(_clockedWorst, ms));
         if (_clocked < 1000) return;
         GD.Print(FormattableString.Invariant($"[liftworks] {_works.Count} lines: {_clockedMs / _clocked:0.0000} ms a frame, worst {_clockedWorst:0.000}; {_built} pieces put in place, {_buildFrames} frames building or looking, {_buildMs:0.0} ms in all, worst {_buildWorst:0.0}"));
@@ -190,6 +217,13 @@ public partial class LiftWorks : Node3D, IOriginContainer
             _wait = 0.5;
             Poll(origin);
             Lap("poll");
+            _order = true;
+        }
+        else if (_order)
+        {
+            _order = false;
+            Order(origin);
+            Lap("order");
             _building = true;
         }
         else if (_building || _jobs.Count > 0) Build(origin);   // (looking round is a frame's work of its own)
@@ -204,12 +238,6 @@ public partial class LiftWorks : Node3D, IOriginContainer
 
     private void Poll(WorldOrigin origin)
     {
-        if (_service.Rebuilt != _rebuilt)
-        {
-            _rebuilt = _service.Rebuilt;
-            foreach (var (_, w) in _works) Free(w);
-            _works.Clear();
-        }
         _at.Clear();
         _eyes(_at);
         _want.Clear();
@@ -222,23 +250,98 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 double d = Distance(line, e, n);
                 bool stands = _works.TryGetValue(line.Key, out var w);
                 if (d > (stands ? drop : near)) continue;
-                if (!stands) _works[line.Key] = w = Plan(line);
+                if (!stands) _works[line.Key] = w = Plan(line, _service.Rebuilt);
+                else if (LiftBuildQueue.Of(true, true, w!.Read != _service.Rebuilt) == LiftBuildQueue.Fate.Swap) _works[line.Key] = w = Swap(w, line);
                 w!.Nearest = _want.Add(line.Key) ? d : Math.Min(w.Nearest, d);
             }
         }
         _gone.Clear();
-        foreach (var (key, _) in _works) if (!_want.Contains(key)) _gone.Add(key);
+        foreach (var (key, w) in _works) if (!_want.Contains(key) && LiftBuildQueue.Of(false, Known(w, origin, drop), false) == LiftBuildQueue.Fate.Go) _gone.Add(key);
         foreach (long key in _gone)
         {
             Free(_works[key]);
             _works.Remove(key);
         }
-        if (_ground.Version == _version) return;
-        _version = _ground.Version;
+        if (_ground.Version != _version)
+        {
+            _version = _ground.Version;
+            foreach (var (_, w) in _works)
+                foreach (var p in w.Pieces)
+                    if (p.Node != null && !p.Stale && HasMoved(p)) p.Stale = true;
+        }
+    }
+
+    /// <summary>Whether the lines round every eye it is near to are read: if not, it may still be one of them.</summary>
+    private bool Known(Works w, WorldOrigin origin, float drop)
+    {
+        foreach (var eye in _at)
+        {
+            var (e, n) = origin.ToLv95(eye);
+            if (!_service.Read(e, n) && Distance(w.Line, e, n) <= drop) return false;
+        }
+        return true;
+    }
+
+    /// <summary>The lines were read again: the new one's works, with what stood for the old one until its own is built.</summary>
+    private Works Swap(Works old, RopewayLine line)
+    {
+        var w = Plan(line, _service.Rebuilt);
+        var kept = LiftBuildQueue.Kept([.. old.Pieces.Select(p => p.S)], [.. w.Pieces.Select(p => p.S)]);
+        for (int i = 0; i < kept.Length; i++)
+        {
+            // (a goods rope has no stations: none would come in their place)
+            if (kept[i] < 0 || i < 2 && line.Goods) continue;
+            var was = old.Pieces[kept[i]];
+            (w.Pieces[i].Node, w.Pieces[i].Ground, was.Node) = (was.Node, was.Ground, null);
+        }
+        (w.Cable, old.Cable) = (old.Cable, null);
+        foreach (var wheel in old.Wheels)
+            if (!old.Pieces.Any(p => p.Node?.IsAncestorOf(wheel) == true)) w.Wheels.Add(wheel);
+        Free(old);
+        return w;
+    }
+
+    /// <summary>Puts what is missing or stale in the order to build it in, and what is under way too.</summary>
+    private void Order(WorldOrigin origin)
+    {
+        _next.Clear();
+        _urgent = false;
+        bool any = false;
         foreach (var (_, w) in _works)
             foreach (var p in w.Pieces)
-                if (p.Node != null && !p.Stale && HasMoved(p)) p.Stale = true;
+            {
+                any |= p.Stale;
+                (p.Away, p.Nearest, p.NoGround) = (double.MaxValue, false, false);
+            }
+        if (any)
+            foreach (var eye in _at)
+            {
+                var (e, n) = origin.ToLv95(eye);
+                Piece? nearest = null;
+                double least = double.MaxValue;
+                foreach (var (_, w) in _works)
+                    foreach (var p in w.Pieces)
+                    {
+                        var (pe, pn) = p.Map;
+                        double d = GlobalPos.HorizontalDistance(pe, pn, e, n);
+                        p.Away = Math.Min(p.Away, d);
+                        if (p.Index < 2 && !w.Line.Goods && d < least) (nearest, least) = (p, d);
+                    }
+                if (nearest != null) nearest.Nearest = true;
+            }
+        foreach (var (_, w) in _works)
+        {
+            if (w.CableStale && !w.NoCable && !_solidOnly) _next.Add((LiftBuildQueue.Key(false, w.Cable != null, false, w.Nearest), w, null));
+            foreach (var p in w.Pieces)
+                if (p.Stale && !(p.Index < 2 && w.Line.Goods)) _next.Add((KeyOf(p), w, p));
+        }
+        InOrder(_next);
+        _urgent = _next.Count > 0 && LiftBuildQueue.Urgent(_next[0].Key);
+        foreach (var job in _jobs) job.Key = job.Piece is { } p ? KeyOf(p) : LiftBuildQueue.Key(false, false, false, job.Of.Nearest);
+        _jobs.Sort(static (a, b) => a.Key.CompareTo(b.Key));
     }
+
+    private static double KeyOf(Piece p) => LiftBuildQueue.Key(p.Index < 2, p.Node != null, p.Nearest, p.Away);
 
     /// <summary>From a point to the line on the map, m.</summary>
     private static double Distance(RopewayLine line, double e, double n)
@@ -257,12 +360,17 @@ public partial class LiftWorks : Node3D, IOriginContainer
         return Math.Sqrt(best);
     }
 
-    private static Works Plan(RopewayLine line)
+    private static Works Plan(RopewayLine line, int read)
     {
-        var pieces = new List<Piece> { new() { Index = 0, S = 0 }, new() { Index = 1, S = line.Length } };
+        Piece At(int index, float s)
+        {
+            var (e, n, _, _, _) = line.At(s);
+            return new() { Index = index, S = s, Map = (e, n) };
+        }
+        var pieces = new List<Piece> { At(0, 0), At(1, line.Length) };
         var supports = line.Supports;
-        for (int i = 2; i < supports.Count - 2; i++) pieces.Add(new Piece { Index = i, S = supports[i].S });
-        return new Works { Line = line, Pieces = [.. pieces] };
+        for (int i = 2; i < supports.Count - 2; i++) pieces.Add(At(i, supports[i].S));
+        return new Works { Line = line, Pieces = [.. pieces], Read = read };
     }
 
     private static void Free(Works w)
@@ -276,9 +384,16 @@ public partial class LiftWorks : Node3D, IOriginContainer
     /// <summary>Begins what is missing or stale and takes what is under way further, for <see cref="FrameMs"/> or until a piece stands.</summary>
     private void Build(WorldOrigin origin)
     {
-        while (_building && _jobs.Count < AtOnce) _building = Begin(origin);
-        Lap("begin");
         long from = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool Over() => System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds > FrameMs;
+        // whoever stands by a station that is not there waits for nothing else
+        bool began = false;
+        while (_urgent && !(began && Over())) began |= _urgent = Begin(origin, true);
+        while (_building && _jobs.Count < AtOnce && !(began && Over())) began |= _building = Begin(origin, false);
+        Lap("begin");
+        // (its first steps are the next frame's then, when nothing or little is left to begin)
+        if (began && Over()) return;
+        bool stepped = false, urgent = _jobs.Count > 0 && LiftBuildQueue.Urgent(_jobs[0].Key);
         for (int i = 0; i < _jobs.Count; i++)
         {
             var job = _jobs[i];
@@ -288,10 +403,13 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 _building = true;
                 continue;
             }
+            if (urgent && !LiftBuildQueue.Urgent(job.Key)) return;   // nor for a thread kept busy with something else
             bool more = true;
             while (more && job.Wait is not { IsCompleted: false })
             {
-                if (System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds > FrameMs) return;
+                // (one step in any case: a busy machine may take that long to get here)
+                if (stepped && Over()) return;
+                stepped = true;
                 try { more = job.Steps.MoveNext(); }
                 catch (Exception e)
                 {
@@ -314,26 +432,26 @@ public partial class LiftWorks : Node3D, IOriginContainer
         }
     }
 
-    /// <summary>Begins the first piece that is missing or stale, has its terrain and is not under way; false when there is none.</summary>
-    private bool Begin(WorldOrigin origin)
+    /// <summary>Begins the first in the queue that is still missing or stale, has its terrain and is not under way; false when there is none.</summary>
+    /// <param name="urgent">Only a station somebody is at.</param>
+    private bool Begin(WorldOrigin origin, bool urgent)
     {
-        foreach (var (_, w) in _works)
+        foreach (var (key, w, p) in _next)
         {
-            if (w.Cable == null && !w.NoCable && !_solidOnly && !UnderWay(w, null))
+            if (urgent && !LiftBuildQueue.Urgent(key)) return false;
+            if (p == null)
             {
-                Begin(w, null, origin, job => Cable(job));
+                if (!w.CableStale || w.NoCable || UnderWay(w, null)) continue;
+                Begin(w, null, key, origin, job => Cable(job));
                 return true;
             }
-            foreach (var p in w.Pieces)
-            {
-                if (!p.Stale || p.Index < 2 && w.Line.Goods || UnderWay(w, p)) continue;
-                var (e, n, alt, de, dn) = w.Line.At(p.S);
-                var at = origin.ToWorld(e, n, alt);
-                if (!_ground.TryGetHeight(at, out float ground)) continue;   // not loaded yet
-                if (p.Index < 2) Begin(w, p, origin, job => Station(job, p.Index == 1, origin));
-                else Begin(w, p, origin, job => Pylon(job, at, ground, origin.ToWorld(e + de * 10, n + dn * 10, alt)));
-                return true;
-            }
+            if (!p.Stale || p.NoGround || UnderWay(w, p)) continue;
+            var (e, n, alt, de, dn) = w.Line.At(p.S);
+            var at = origin.ToWorld(e, n, alt);
+            if (!_ground.TryGetHeight(at, out float ground)) { p.NoGround = true; continue; }
+            if (p.Index < 2) Begin(w, p, key, origin, job => Station(job, p.Index == 1, origin));
+            else Begin(w, p, key, origin, job => Pylon(job, at, ground, origin.ToWorld(e + de * 10, n + dn * 10, alt)));
+            return true;
         }
         return false;
     }
@@ -344,11 +462,13 @@ public partial class LiftWorks : Node3D, IOriginContainer
         return false;
     }
 
-    private void Begin(Works w, Piece? p, WorldOrigin origin, Func<Job, IEnumerator<Task?>> steps)
+    private void Begin(Works w, Piece? p, double key, WorldOrigin origin, Func<Job, IEnumerator<Task?>> steps)
     {
-        var job = new Job { Of = w, Piece = p, Frame = origin.Frame, Steps = null! };
+        var job = new Job { Of = w, Piece = p, Key = key, Frame = origin.Frame, Steps = null! };
         job.Steps = steps(job);
-        _jobs.Add(job);
+        int at = _jobs.Count;
+        while (at > 0 && _jobs[at - 1].Key > key) at--;
+        _jobs.Insert(at, job);
     }
 
     /// <summary>What was made takes the place of what stood there.</summary>
@@ -360,7 +480,8 @@ public partial class LiftWorks : Node3D, IOriginContainer
         if (node != null) AddChild(node);
         if (job.Piece is not { } p)
         {
-            w.Cable = (MeshInstance3D?)node;
+            w.Cable?.QueueFree();
+            (w.Cable, w.CableStale) = ((MeshInstance3D?)node, false);
             return;
         }
         if (p.Node is { } old)

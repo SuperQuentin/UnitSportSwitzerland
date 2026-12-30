@@ -35,6 +35,11 @@ public static class LiftNames
         return (name[..at].TrimEnd(), name[at..].TrimStart());
     }
 
+    /// <summary>What to call a lift: its name and what it is, "Médran gondola"; a name that already ends so says it once.</summary>
+    public static string Called(string name, string kind) =>
+        name.Length == 0 ? kind : name.Equals(kind, StringComparison.OrdinalIgnoreCase) || name.EndsWith(" " + kind, StringComparison.OrdinalIgnoreCase)
+            ? Short(name) : $"{Short(name)} {kind}";
+
     /// <summary>With a capital letter, as a line of its own starts.</summary>
     public static string Sentence(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 

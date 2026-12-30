@@ -243,6 +243,7 @@ public partial class LiftBoardingLayer : Node3D, IOriginShiftAware
         Array.Clear(p.Taken);
         foreach (var rider in FootPlayer.InTree)
             if (rider.LiftLine == p.Line.Id && rider.LiftCarrier >= 0 && rider.LiftCarrier < p.Taken.Length) p.Taken[rider.LiftCarrier] = true;
+        LiftPeople.Instance?.Mark(p.Line, p.Taken);
         var bars = p.Bars.Multimesh;
         for (int i = 0; i < p.Taken.Length; i++)
         {

@@ -771,6 +771,8 @@ src/World/Ropeways       net    tools/cabinnetcheck.sh
 src/World/Ropeways       net    tools/liftnetcheck.sh drag
 # one player closes a lift from its control cabin: the rider arrives, the others and a late joiner see it stand (#3383)
 src/World/Ropeways       net    tools/liftruncheck.sh
+# a station carries somebody who teleports to it, and all the while the lines are read again (#3383)
+src/World/Ropeways       net    tools/liftsolidcheck.sh
 src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh
 src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh drag
 src/Terrain/Fixture/FunCourse net tools/liftnetcheck.sh

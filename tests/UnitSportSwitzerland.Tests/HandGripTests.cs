@@ -17,6 +17,7 @@ public class HandGripTests
         new object[] { GripId.Wand },
         new object[] { GripId.StemRight },
         new object[] { GripId.StemLeft },
+        new object[] { GripId.SkiPoles },
     };
 
     private static Vector3[] Ring(HandGrip g, int finger)
