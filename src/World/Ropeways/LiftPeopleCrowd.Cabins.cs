@@ -22,6 +22,8 @@ public sealed partial class LiftPeopleCrowd
     private const double LastIn = 5, FirstOut = 2.5;
     /// <summary>The most a cable car's people come before it leaves, s.</summary>
     private const double SpreadFor = 240;
+    /// <summary>How near a portal's column nobody waits, m from its middle.</summary>
+    private const float Column = 0.6f;
 
     private sealed class CabinTrips
     {
@@ -79,7 +81,7 @@ public sealed partial class LiftPeopleCrowd
         var shape = CabinShape.Of(_line, 0) with { DoorSide = 1 };
         var places = CabinPlaces(shape);
         riders = CabinMost(_line.Kind, Seats, places.Length);
-        if (_plan.Queue is { } q) riders = Math.Min(riders, _line.Shuttle ? q.Places : Math.Max(2, q.Places / 2));
+        if (!_line.Shuttle) riders = Math.Min(riders, Math.Max(2, QueuePlaces / 2));
         var to = new CabinTrips { Shape = shape, Places = places };
         if (_line.Shuttle)
         {
@@ -102,21 +104,36 @@ public sealed partial class LiftPeopleCrowd
         int tracks = _line.Shuttle ? 2 : 1;
         (to.To, to.Out) = (new LiftSpot[tracks][][], new LiftFootway?[tracks]);
         float longest = 0;
+        // a queue out to the side has a portal's column before one of its lanes: that one stays empty
+        if (_line.Shuttle)
+        {
+            var (x0, x1, back, front) = _plan.Portal;
+            _lanes = Array.FindAll(_lanes, lane =>
+            {
+                var head = queue.At(lane);
+                foreach (float x in (ReadOnlySpan<float>)[x0, x1])
+                    foreach (float up in (ReadOnlySpan<float>)[back, front])
+                        if (new LiftRect(x, up, x, up).Grown(Column).Contains(head.Right, head.Up)) return false;
+                return true;
+            });
+            if (_lanes.Length == 0) { riders = 0; return to; }
+        }
+        if (_line.Shuttle) riders = Math.Min(riders, QueuePlaces);
         for (int track = 0; track < tracks; track++)
         {
-            to.To[track] = new LiftSpot[queue.Abreast][];
+            to.To[track] = new LiftSpot[_lanes.Length][];
             if (_line.Only is { } only && only != track) continue;
             if (LiftPeopleWays.Out(_top, Berth(_top.Unloading, track).Stand, Off) is not { } leaves) continue;
             to.Out[track] = leaves;
-            for (int lane = 0; lane < queue.Abreast; lane++)
+            for (int lane = 0; lane < _lanes.Length; lane++)
             {
-                if (LiftPeopleWays.Find(_plan, queue.At(lane), Berth(_plan.Loading, track).Stand) is not { } way) { to.Out[track] = null; break; }
+                if (LiftPeopleWays.Find(_plan, queue.At(_lanes[lane]), Berth(_plan.Loading, track).Stand) is not { } way) { to.Out[track] = null; break; }
                 to.To[track][lane] = [.. way.GetRange(0, way.Count - 1)];
                 longest = Math.Max(longest, new LiftFootway(way).Length);
             }
         }
         if (Array.TrueForAll(to.Out, o => o == null)) riders = 0;
-        lead = Math.Max(0, riders - 1) * to.Apart + (longest + (riders - 1) / queue.Abreast * queue.RowGap) / Pace + 0.7;
+        lead = Math.Max(0, riders - 1) * to.Apart + (longest + (riders - 1) / _lanes.Length * queue.RowGap) / Pace + 0.7;
         return to;
     }
 
@@ -181,7 +198,7 @@ public sealed partial class LiftPeopleCrowd
     }
 
     /// <summary>Where a rider stands as their trip leaves the queue.</summary>
-    private LiftSpot Front(long trip, int rider) => Waits(Lane(trip, rider), rider / _plan.Queue!.Abreast);
+    private LiftSpot Front(long trip, int rider) => Waits(Lane(trip, rider), rider / _lanes.Length);
 
     private static LiftSpot Along(LiftSpot from, LiftSpot[] by, in LiftSpot to, float d)
     {
@@ -243,17 +260,17 @@ public sealed partial class LiftPeopleCrowd
                 double at = Leaves(trip) + OutAt(i, riders);
                 if (at > time) continue;
                 float gone = (float)(hours.Sim - hours.Course.SimAt(at)) * Pace;
-                if (cabin.Out[TrackOf(trip)] is { } off && OutOn(off, DoorAt(_top, trip, OutAt(i, riders)), gone, i) is { } spot) to.Add(new LiftPerson(IdOf(trip, i), spot, LiftAct.Off, gone, Pace));
+                if (cabin.Out[TrackOf(trip)] is { } off && OutOn(off, DoorAt(_top, trip, OutAt(i, riders)), gone, 0) is { } spot) to.Add(new LiftPerson(IdOf(trip, i), spot, LiftAct.Off, gone, Pace));
             }
         }
     }
 
-    /// <summary>On the way out from where one got off, a little beside each other; null once well away.</summary>
-    private static LiftSpot? OutOn(LiftFootway off, in LiftSpot from, float gone, int rider)
+    /// <summary>On the way out from where one got off, who sat beside each other (<paramref name="beside"/> -1 to 1) a little apart; null once well away.</summary>
+    private static LiftSpot? OutOn(LiftFootway off, in LiftSpot from, float gone, int beside)
     {
         // onto the way where it is nearest, a step on
         float skip = off.Nearest(from) + 0.4f;
-        float aside = (rider % 3 - 1) * 0.1f;
+        float aside = beside * 0.1f;
         var on = off.At(skip, aside);
         float first = Apart(from, on);
         if (gone < first) return Between(from, on, gone / first);

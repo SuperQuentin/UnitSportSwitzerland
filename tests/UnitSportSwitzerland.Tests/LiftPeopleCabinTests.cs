@@ -28,7 +28,7 @@ public class LiftPeopleCabinTests(ITestOutputHelper log)
     private static bool Closed(RopewayInfo l) => l.Closed0 == true || l.Closed1 == true;
 
     [Fact]
-    public void Nearly_every_cabin_lift_and_hall_has_people()
+    public void Every_cabin_lift_and_hall_has_people()
     {
         foreach (var (what, which) in new (string, Func<RopewayInfo, bool>)[] { ("cabins", Cabin), ("chairs with a hall", l => l.Type == "chair_lift" && Closed(l)) })
         {
@@ -49,7 +49,7 @@ public class LiftPeopleCabinTests(ITestOutputHelper log)
             }
             slow.Sort();
             log.WriteLine($"{what}: {none.Count} of {all} without people; working one out takes {slow[slow.Count / 2].Item1:F1} ms, at most {string.Join(", ", slow.TakeLast(5))}\n{string.Join("\n", none)}");
-            Assert.True(none.Count < all / 10, $"{what}: {none.Count} of {all}:\n{string.Join("\n", none.Take(30))}");
+            Assert.True(none.Count == 0, $"{what}: {none.Count} of {all}:\n{string.Join("\n", none.Take(30))}");
         }
     }
 
@@ -133,6 +133,13 @@ public class LiftPeopleCabinTests(ITestOutputHelper log)
             {
                 if (!now.TryAdd(p.Id, p.Spot)) return $"{t - from:F1} s: twice there";
                 if (top) off++;
+                if (line.Shuttle)
+                {
+                    var (x0, x1, back, front) = plan.Portal;
+                    foreach (float x in new[] { x0, x1 })
+                        foreach (float up in new[] { back, front })
+                            if (new LiftRect(x, up, x, up).Grown(0.5f).Contains(p.Spot.Right, p.Spot.Up)) return $"{t - from:F1} s: {p.Act} in the portal's column at {p.Spot.Right:F1}, {p.Spot.Up:F1}";
+                }
                 bool queues = !top && plan.Queue!.Area.Grown(0.5f).Contains(p.Spot.Right, p.Spot.Up);
                 if (!queues && solid.Exists(s => s.Contains(p.Spot.Right, p.Spot.Up))) return $"{t - from:F1} s: {p.Act} through something at {p.Spot.Right:F1}, {p.Spot.Up:F1}";
                 if (plan.Hall is { } hall && !hall.Inside.Contains(p.Spot.Right, p.Spot.Up) && hall.Area.Contains(p.Spot.Right, p.Spot.Up)
