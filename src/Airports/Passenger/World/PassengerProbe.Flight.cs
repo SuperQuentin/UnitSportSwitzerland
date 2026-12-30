@@ -17,7 +17,8 @@ namespace UnitSport.Airports.Passenger;
 /// <list type="bullet">
 /// <item><b>FLY</b> (alone: FLYSOLO) sits in an aircraft that leaves, with a pass, is carried through pushback, take-off and climb, walks about
 /// in the cruise, and is put at the destination by the button; with <c>--flightto ICAO</c> it stays aboard all the way to that airport.</item>
-/// <item><b>SEE</b> stands by on the apron, sees FLY in its seat until it is out of sight, and the aircraft gone once nobody is in it.</item>
+/// <item><b>SEE</b> stands by on the apron, sees FLY in its seat until it is out of sight, and the aircraft gone once nobody is in it; with
+/// <c>--beside</c> it sits down in the seat next to FLY's and goes along, and both count the other passengers in every frame of the take-off.</item>
 /// </list>
 /// </summary>
 public partial class PassengerProbe
@@ -114,7 +115,8 @@ public partial class PassengerProbe
 
         // on the ground: pushback, taxi, take-off
         ProcessPriority = 1000;
-        _drawn = Watched;
+        var count = CountPeople();
+        _drawn = () => { Watched(); count.Look(); };
         Expect(await Until(() => Moving() > 0.5, 900), "it is pushed back");
         await Seconds(8);
         if (s_off == "ground") { GD.Print($"{Log} logs off on the ground"); return; }
@@ -123,6 +125,8 @@ public partial class PassengerProbe
         Expect(await Until(() => Desk.Record.Trip?.Airborne == true || !Me.Aboard, 5400) && Me.Aboard, "it takes off with me in it");
         await Pace(1);
         Expect(Me.Sitting, "seated still");
+        await Seconds(8);
+        count.Tell();
         await Others("after take-off", all: true);
         await Views("f3_airborne");
         Expect(await Until(() => Air.EnRouteOf(Me.DeckOn[Math.Min(2, Me.DeckOn.Length)..]) is { } e && AirTraffic.Clock > e.Ways[0].Leg.Start + 3 || !Me.Aboard, 900) && Me.Aboard, "beyond the airport it flies on");
@@ -193,8 +197,29 @@ public partial class PassengerProbe
         if (cabins.Of(plane.Name) is not { } people) { Expect(false, $"{when}: a cabin with people"); return; }
         int mine = Desk.Record.HasPass ? Desk.Record.Seat : -1;
         int due = PassengerPlaces.CabinOf(Me!.DeckOn) is var (crowd, _) ? crowd.All.Length : 0;
+        // (a player without a pass can sit where a passenger has their seat)
+        int players = FootPlayer.InTree.Count(p => p.DeckOn == Me.DeckOn && (p != Me || mine < 0)), hidden = people.Hidden.Count;
         GD.Print(F($"{Log} {when}: {people.Passengers} of {due} passengers and {people.Crew} crew in the cabin, {people.Moving} of them move, {cabins.StepMs:0.00} ms"));
-        Expect(people.Crew >= 2 && !people.Seats.Contains(mine) && (!all || due > 0 && people.Passengers == Math.Min(due, People.TerminalPeople.Cap)), $"{when}: they and the crew are there, and nobody in my seat");
+        Expect(people.Crew >= 2 && !people.Seats.Contains(mine) && hidden <= players && (!all || due > 0 && people.Passengers == Math.Min(due - hidden, People.TerminalPeople.Cap)), $"{when}: they and the crew are there, and nobody in my seat");
+    }
+
+    /// <summary>
+    /// The passengers drawn in every frame of the take-off (#3498): the seats that stay empty for a player are the same as at the stand. Seen
+    /// from 40 m/s on, where a frame is more than a row.
+    /// </summary>
+    private (Action Look, Action Tell) CountPeople()
+    {
+        string Now() => People.AirportCabins.Instance?.Of(Plane?.Name ?? "-") is { } p ? $"{p.Passengers} shown, hidden {string.Join(" ", p.Hidden.Order())}" : "none";
+        string was = Now(), other = "";
+        int looks = 0, wrong = 0;
+        double fastest = 0;
+        return (() =>
+        {
+            if (Moving() is not (> 40 and var v)) return;
+            looks++;
+            fastest = Math.Max(fastest, v);
+            if (Now() is var now && now != was) { wrong++; other = now; }
+        }, () => Expect(looks > 60 && wrong == 0, F($"the same passengers in every frame of the take-off: {was}; {looks} looks up to {fastest:0} m/s, {wrong} otherwise {other}")));
     }
 
     /// <summary>What a frame costs with the cabin's people and without, in turns.</summary>
@@ -450,6 +475,7 @@ public partial class PassengerProbe
         Me!.DebugLaunch(Me.Origin!.ToWorld(Air.Fields.MinBy(f => Me.Global.HorizontalDistanceTo(f.At))!.At) + Vector3.Up * 3, Vector3.Zero);
         Expect(await Until(() => (plane = VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(name)) != null && plane.IsNodeReady(), 40), "B sees the aircraft");
         if (plane == null) return;
+        if (CmdArgs.Has("--beside")) { await Beside(plane, seat); return; }
         Me.DebugLaunch(plane.GlobalPosition + plane.GlobalBasis.X * 32 - plane.GlobalBasis.Z * 25 + Vector3.Up * 2, Vector3.Zero);
         Expect(await Until(() => (a = A()) is { PoseKind: FootPlayer.PoseSit }, 30), "and A seated in it");
         Say("there");
@@ -478,5 +504,30 @@ public partial class PassengerProbe
         Expect(await Heard("FLY", "goes", 7200), "A takes the button");
         Expect(await Until(() => !IsInstanceValid(a) || !a.Aboard, 30), "B sees A out of the aircraft");
         Expect(await Until(() => Air.EnRouteOf(name) == null && VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(name) == null, 60), "and, nobody in it any more, the aircraft gone");
+    }
+
+    /// <summary>In the seat next to A's from the stand until it is in the air.</summary>
+    private async Task Beside(VehicleBody plane, int seat)
+    {
+        var seats = PassengerPlaces.FlightOf("v:" + plane.Name)!.Value.Seats;
+        int mine = seats.Row(seat + 1) == seats.Row(seat) ? seat + 1 : seat - 1;
+        Me!.StepAboardAt(FootPlayer.SeatStandSpot(plane, mine)!.Value);
+        Expect(await Until(() => Me.Aboard && TransitService.Instance!.IsTransit(Me.DeckOn), 20), "B is aboard too");
+        int granted = -2;
+        TransitService.Instance!.AskSeat(Me.DeckOn, mine, g => { granted = g; if (g > 0) Me.TrySitAboard(plane, g); });
+        Expect(await Until(() => Me.Sitting, 10), $"and sits beside A, seat {mine} ({granted})");
+        await Until(() => People.AirportCabins.Instance?.Of(plane.Name) is { Settled: true }, 20);
+        Say("there");
+        // (counted once the doors are shut and everybody sits)
+        Expect(await Until(() => Moving() > 0.5, 7200), "it is pushed back with B in it");
+        await Seconds(2);
+        ProcessPriority = 1000;
+        var count = CountPeople();
+        _drawn = count.Look;
+        Expect(await Until(() => Air.EnRouteOf(plane.Name) != null || !Me.Aboard || Moving() > 40 && plane.Velocity.Y > 3, 7200) && Me.Aboard, "it takes off with B in it");
+        await Seconds(8);
+        _drawn = null;
+        Expect(Me.Sitting, "B is seated still");
+        count.Tell();
     }
 }
