@@ -122,11 +122,13 @@ public static class BuildingCodec
             for (int v = 0; v < verts.Length; v++)
                 verts[v] = BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(v * 4));
 
-            buildings.Add(new Building
+            // a needle under the solid (#3465) is dropped as it is read, on every peer, also in tiles and leaves built before the rule
+            var read = new Building
             {
                 Kind = kind, Floors = floors, YearBuilt = year, Egid = egid,
                 MinY = minY, MaxY = maxY, Triangles = verts,
-            });
+            };
+            buildings.Add(SolidNeedles.Off ? read : SolidNeedles.Trim(read));
         }
 
         Dictionary<uint, ushort>? periods = null;
