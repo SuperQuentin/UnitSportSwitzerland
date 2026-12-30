@@ -199,6 +199,7 @@ public sealed class LeafStand
             // a door its plan has no doorway for is not there (#1766)
             var rawDoors = BuildingFootprint.ComputeDoors(buildings, roads, planGrid, sites);
             doors = DoorWarden.Openable(buildings, rawDoors);
+            LogMains(leaf.Key, buildings, rawDoors);
             // the street lights (#2252), from the doors before the warden's filter: their poles collide like a building
             // and the street trees (#2289) on the same slots, their trunks in pits colliding too
             var ownTrees = leaf.Trees is { Count: > 0 } lt ? LeafStandIn.Trees(lt) : null;
@@ -252,6 +253,25 @@ public sealed class LeafStand
             Cover = ground,
             ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };
+    }
+
+    /// <summary>
+    /// Where a leaf's main doors stand, as one word (#3267), once a leaf made: the server and each client make their own, and
+    /// <c>tools/maindoornetcheck.sh</c> compares the two.
+    /// </summary>
+    private static void LogMains(CubeKey key, BuildingTile buildings, DoorSpot[] doors)
+    {
+        int n = 0, known = 0;
+        uint print = 2166136261;
+        foreach (var d in doors)
+        {
+            if (d.Slot != 0 || d.Width <= 0) continue;
+            n++;
+            if (buildings.Buildings[d.Index].EntrancePoints.Length > 0) known++;
+            foreach (float v in (ReadOnlySpan<float>)[d.Index, d.Position.X, d.Position.Y, d.Position.Z, d.Outward.X, d.Outward.Z])
+                print = (print ^ (uint)(int)MathF.Round(v * 10f)) * 16777619;
+        }
+        if (known > 0) GD.Print($"[maindoors] {key}: {n} main doors, {known} buildings with a register entrance, {print:x8}");
     }
 
     /// <summary>Each site's pad (<see cref="SitePad"/>): its area in the anchor frame, at the mean height of the ground in it; none where it holds no vertex.</summary>

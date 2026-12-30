@@ -45,7 +45,9 @@ public static class TownBlocks
         TownWorks.Note(tile, addresses?.Entrances);   // which works stay plain (#3036)
         int n = Off ? 0 : TownBlockRule.Apply(tile, addresses?.Entrances, barns: !RegionalLooks.LowlandOff);
         // the estate blocks (#2675), after the kinds are read: keyed by each building, on a tile or a leaf's stand-in alike
-        if (!EstatesOff) EstateRule.Mark(tile.Buildings, addresses?.Entrances);
+        // and on the leaves every building's own entrances, for its main door (#3267): a leaf carries its addresses, so each peer has the
+        // same at once; a flat tile's are a file of their own that may fail to load on one side, and its doors stay as they were
+        if (!EstatesOff) EstateRule.Mark(tile.Buildings, addresses?.Entrances, mains: Leaves.LeafStandIn.IsStandIn(tile.Id));
         return n;
     }
 

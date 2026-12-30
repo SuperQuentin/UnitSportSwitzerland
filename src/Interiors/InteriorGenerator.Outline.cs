@@ -530,22 +530,7 @@ public static partial class InteriorGenerator
         foreach (var e in l.Entrances)
         {
             if (e.Level != 0) continue;
-            var (from, cut) = EntryCut(rooms, new Vector2(e.X, e.Z));
-            // a garage door's doorway is where its ramp down is (#558): it stays
-            if (from == null || cut == null || from.Type == RoomType.Ramp) continue;
-            var (gap, turn) = DoorGap(l, e);
-            if (gap < 0.3f && turn < 5f) continue;
-            var (door, outward) = DoorInPlan(l, e);
-            if (!FitDoorway(l, gf, from, cut, door, outward, out var to, out int edge, out float u, out var at, out var normal)) continue;
-            from.Openings.Remove(cut);
-            // the windows it lands on go
-            to.Openings.RemoveAll(q => q.Kind == OpeningKind.Window && OnEdge(to, q, edge, u, cut.Width / 2 + 0.2f));
-            var moved = new OpeningPlan { Width = cut.Width, Bottom = cut.Bottom, Top = Math.Min(cut.Top, l.ClearOf(to) - 0.15f), Kind = OpeningKind.Entry };
-            var side = Facing(normal);
-            if (to.Shape != null) (moved.Edge, moved.Center) = (edge, u);
-            else (moved.Side, moved.Center) = (side, side is Side.Front or Side.Back ? at.X : at.Y);
-            to.Openings.Add(moved);
-            (e.X, e.Z, e.InX, e.InZ) = (at.X, at.Y, -normal.X, -normal.Y);
+            MoveEntry(l, gf, e, 0.8f);
         }
 
         // a doorway the fit left off its room's walls, and another street door's still far from its door:
@@ -584,6 +569,40 @@ public static partial class InteriorGenerator
             r.Shape = null;
         }
         l.Entrances.RemoveAll(locked.Contains);
+    }
+
+    /// <summary>One way in moved to its real door (<see cref="MoveEntries"/>), at most <paramref name="slide"/> m along the wall there. False when it stays.</summary>
+    private static bool MoveEntry(InteriorLayout l, int gf, EntrancePlan e, float slide)
+    {
+        var (from, cut) = EntryCut(l.Floors[gf].Rooms, new Vector2(e.X, e.Z));
+        // a garage door's doorway is where its ramp down is (#558): it stays
+        if (from == null || cut == null || from.Type == RoomType.Ramp) return false;
+        var (gap, turn) = DoorGap(l, e);
+        if (gap < 0.3f && turn < 5f) return false;
+        var (door, outward) = DoorInPlan(l, e);
+        if (!FitDoorway(l, gf, from, cut, door, outward, out var to, out int edge, out float u, out var at, out var normal, slide: slide)) return false;
+        from.Openings.Remove(cut);
+        // the windows it lands on go
+        to.Openings.RemoveAll(q => q.Kind == OpeningKind.Window && OnEdge(to, q, edge, u, cut.Width / 2 + 0.2f));
+        var moved = new OpeningPlan { Width = cut.Width, Bottom = cut.Bottom, Top = Math.Min(cut.Top, l.ClearOf(to) - 0.15f), Kind = OpeningKind.Entry };
+        var side = Facing(normal);
+        if (to.Shape != null) (moved.Edge, moved.Center) = (edge, u);
+        else (moved.Side, moved.Center) = (side, side is Side.Front or Side.Back ? at.X : at.Y);
+        to.Openings.Add(moved);
+        (e.X, e.Z, e.InX, e.InZ) = (at.X, at.Y, -normal.X, -normal.Y);
+        return true;
+    }
+
+    /// <summary>
+    /// A drawn house whose main door follows the register (#3267): its way in, cut in the box's front or at the drawn front door, moved to
+    /// the wall of the room behind the real door when it is more than 1.5 m off it. Where no room's wall is there, it stays where the drawing has it.
+    /// </summary>
+    private static void MoveDrawnEntry(InteriorLayout l)
+    {
+        if (l.Entrances.Count == 0) l.Entrances.AddRange(l.AllEntrances());
+        if (l.Entrances.Count == 0 || l.Entrances[0] is not { Level: 0 } e || DoorGap(l, e) is { Gap: < 1.5f, Turn: < 45f }) return;
+        int gf = Math.Min(l.Below, l.Floors.Count - 1);
+        if (!MoveEntry(l, gf, e, 0.8f)) MoveEntry(l, gf, e, 3f);
     }
 
     /// <summary>Why vestibules were or were not made (the survey prints it).</summary>

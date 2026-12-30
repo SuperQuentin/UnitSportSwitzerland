@@ -247,7 +247,7 @@ main door or another roll of the dice. **The leaf count decides**; the flat one 
 - **Fewer storeys on the leaf is right**: Pâquis has 69 fronts fewer, 43 of them by storeys. The flat tiles' address files carry no building
   class, so the flat map takes big city blocks for housing estates and cuts them into more, lower storeys.
 - **Works stay works**: five mapped shops in Carouge stand in works and show nowhere. On the flat map three of those buildings passed for blocks of flats.
-- Main doors that stand elsewhere on the leaf: #3267.
+- Main doors that stood elsewhere on the leaf now follow the register: `main-doors` (#3267).
 
 ## Checks
 

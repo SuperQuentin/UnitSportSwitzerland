@@ -168,9 +168,10 @@ public static class EstateRule
     /// <summary>
     /// Marks each building's <see cref="Building.Estate"/> from its record and the doors in <paramref name="entrances"/>
     /// (null: none known, the record alone decides), and hands each block its <see cref="Building.EntrancePoints"/>; returns how
-    /// many are estate blocks.
+    /// many are estate blocks. <paramref name="mains"/>: every other building gets the entrances of its own too (#3267), from those
+    /// no block took.
     /// </summary>
-    public static int Mark(IList<Building> buildings, IReadOnlyList<Entrance>? entrances)
+    public static int Mark(IList<Building> buildings, IReadOnlyList<Entrance>? entrances, bool mains = false)
     {
         int n = 0;
         foreach (var b in buildings)
@@ -179,23 +180,88 @@ public static class EstateRule
             b.EntrancePoints = [];
             if (b.Estate != Form.None) n++;
         }
-        if (n > 0 && entrances is { Count: > 0 }) GiveEntrances(buildings, entrances);
+        if (entrances is not { Count: > 0 }) return n;
+        var taken = new bool[entrances.Count];
+        if (n > 0) GiveEntrances(buildings, entrances, taken);
+        if (mains) GiveMains(buildings, entrances, taken);
         return n;
+    }
+
+    /// <summary>How far a building's own entrance may lie from the solid's box, m: as far as from the wall it is in (<c>FacadeRuns.EntranceReach</c>).</summary>
+    private const float MainReachM = 4f;
+
+    /// <summary>
+    /// The street entrances of the buildings that are no estate block (#3267), where their main door stands: those of a building's own
+    /// record (the solid that covers it, else the nearest, within <see cref="MainReachM"/> of its box), and for a solid with none of its own
+    /// (houses merged under one record) those it covers. In the order of their places, so the register's order moves no door.
+    /// </summary>
+    private static void GiveMains(IList<Building> buildings, IReadOnlyList<Entrance> entrances, bool[] taken)
+    {
+        var box = new (float X0, float Z0, float X1, float Z1)[buildings.Count];
+        var byEgid = new Dictionary<uint, List<int>>();
+        for (int i = 0; i < buildings.Count; i++)
+        {
+            var b = buildings[i];
+            var q = (X0: float.MaxValue, Z0: float.MaxValue, X1: float.MinValue, Z1: float.MinValue);
+            if (b.Estate == Form.None)
+                for (int k = 0; k + 2 < b.Triangles.Length; k += 3)
+                    q = (Math.Min(q.X0, b.Triangles[k]), Math.Min(q.Z0, b.Triangles[k + 2]), Math.Max(q.X1, b.Triangles[k]), Math.Max(q.Z1, b.Triangles[k + 2]));
+            box[i] = q;
+            if (b.Egid == 0 || b.Estate != Form.None) continue;
+            if (!byEgid.TryGetValue(b.Egid, out var same)) byEgid[b.Egid] = same = new();
+            same.Add(i);
+        }
+        var own = new Dictionary<int, List<(float X, float Z)>>();
+        var others = new Dictionary<int, List<(float X, float Z)>>();
+        for (int k = 0; k < entrances.Count; k++)
+        {
+            var e = entrances[k];
+            if (taken[k] || e.Egid == 0 || TownBlockRule.Secondary(e.Number) || !TownBlockRule.StreetDoor(e)) continue;
+            int owner = -1;
+            if (byEgid.TryGetValue(e.Egid, out var same))
+            {
+                float near = MainReachM;
+                foreach (int i in same)
+                {
+                    float off = Off(box[i], e.X, e.Z);
+                    if (off >= near) continue;
+                    if (off <= 0f && buildings[i].Covers(e.X, e.Z)) { owner = i; break; }
+                    (owner, near) = (i, Math.Max(off, 1e-3f));
+                }
+            }
+            bool its = owner >= 0;
+            for (int i = 0; i < buildings.Count && owner < 0; i++)
+                if (Off(box[i], e.X, e.Z) <= 0f && buildings[i].Covers(e.X, e.Z)) owner = i;
+            if (owner < 0) continue;
+            var to = its ? own : others;
+            if (!to.TryGetValue(owner, out var list)) to[owner] = list = new();
+            if (!list.Contains((e.X, e.Z))) list.Add((e.X, e.Z));
+        }
+        foreach (var (i, list) in others) own.TryAdd(i, list);
+        foreach (var (i, list) in own)
+        {
+            list.Sort();
+            buildings[i].EntrancePoints = list.SelectMany(p => new[] { p.X, p.Z }).ToArray();
+        }
+
+        static float Off((float X0, float Z0, float X1, float Z1) q, float x, float z) =>
+            Math.Max(Math.Max(q.X0 - x, x - q.X1), Math.Max(q.Z0 - z, z - q.Z1));
     }
 
     /// <summary>
     /// The street entrances of each estate block: those its footprint covers, else those within a cell of it that no other
     /// building covers. One a street and number; none of a property's secondary buildings (<see cref="TownBlockRule.Secondary"/>).
     /// </summary>
-    private static void GiveEntrances(IList<Building> buildings, IReadOnlyList<Entrance> entrances)
+    private static void GiveEntrances(IList<Building> buildings, IReadOnlyList<Entrance> entrances, bool[] taken)
     {
         var cells = new Dictionary<int, (bool[] In, int X0, int Z0, int W, int H)>();
         for (int i = 0; i < buildings.Count; i++)
             if (buildings[i].Estate != Form.None) cells[i] = (Cells(buildings[i], out int x0, out int z0, out int w, out int h), x0, z0, w, h);
         var points = new Dictionary<int, List<float>>();
         var seen = new HashSet<(int, ushort, string)>();
-        foreach (var e in entrances)
+        for (int k = 0; k < entrances.Count; k++)
         {
+            var e = entrances[k];
             if (e.Egid == 0 || TownBlockRule.Secondary(e.Number) || !TownBlockRule.StreetDoor(e)) continue;
             int owner = -1;
             bool covered = false;
@@ -206,7 +272,9 @@ public static class EstateRule
                 if (covered || owner < 0) owner = i;
                 if (covered) break;
             }
-            if (owner < 0 || !covered && CoveredByOther(owner, e.X, e.Z) || !seen.Add((owner, e.Street, e.Number))) continue;
+            if (owner < 0 || !covered && CoveredByOther(owner, e.X, e.Z)) continue;
+            taken[k] = true;
+            if (!seen.Add((owner, e.Street, e.Number))) continue;
             if (!points.TryGetValue(owner, out var list)) points[owner] = list = new();
             list.Add(e.X); list.Add(e.Z);
         }

@@ -78,6 +78,52 @@ public class EstateRuleTests
     }
 
     [Fact]
+    public void Other_buildings_are_handed_their_own_entrances_only_when_asked()
+    {
+        // a 20 m by 10 m house at x0, from its roof's two triangles
+        static Building House(uint egid, float x0) => new()
+        {
+            Kind = BuildingKind.House, Egid = egid, Floors = 2, MinY = 0f, MaxY = 6f,
+            Triangles = [x0, 6, 0, x0 + 20, 6, 0, x0 + 20, 6, 10, x0, 6, 0, x0 + 20, 6, 10, x0, 6, 10],
+        };
+        Entrance At(uint egid, string number, float x, float z) => new(egid, 1, number, x, z, 1965, 1122);
+        List<Building> Row() => [House(1, 0f), House(2, 20f), House(7, 60f)];
+        var doors = new[]
+        {
+            At(1, "1", 5f, -3f),                       // in front of its own house
+            At(2, "3", 19f, 1f),                       // drawn on the neighbour's solid: its record's house has it all the same
+            At(8, "5", 75f, 1f), At(9, "7", 65f, 1f),  // two houses merged under a record without a door of its own
+            At(1, "1.1", 6f, 1f), At(1, "9", 5f, -9f), // a secondary building's, and one too far from any wall
+        };
+        var plain = Row();
+        EstateRule.Mark(plain, doors);
+        Assert.All(plain, b => Assert.Empty(b.EntrancePoints));
+        var asked = Row();
+        Assert.Equal(0, EstateRule.Mark(asked, doors, mains: true));
+        Assert.Equal(new[] { 5f, -3f }, asked[0].EntrancePoints);
+        Assert.Equal(new[] { 19f, 1f }, asked[1].EntrancePoints);
+        Assert.Equal(new[] { 65f, 1f, 75f, 1f }, asked[2].EntrancePoints);
+        // the register's order moves no door
+        var turned = Row();
+        EstateRule.Mark(turned, Enumerable.Reverse(doors).ToArray(), mains: true);
+        for (int i = 0; i < 3; i++) Assert.Equal(asked[i].EntrancePoints, turned[i].EntrancePoints);
+        // a house that has an entrance of its own takes no neighbour's
+        var own = Row();
+        EstateRule.Mark(own, [.. doors, At(7, "11", 70f, 9f)], mains: true);
+        Assert.Equal(new[] { 70f, 9f }, own[2].EntrancePoints);
+    }
+
+    [Fact]
+    public void An_entrance_a_block_took_is_no_other_buildings()
+    {
+        var block = new Building { Kind = BuildingKind.Apartment, Egid = 1, Floors = 10, MinY = 0f, MaxY = 30f, Triangles = [0, 30, 0, 100, 30, 0, 100, 30, 14, 0, 30, 0, 100, 30, 14, 0, 30, 14] };
+        var shed = new Building { Kind = BuildingKind.House, Egid = 2, Floors = 1, MinY = 0f, MaxY = 3f, Triangles = [40, 3, 15, 50, 3, 15, 50, 3, 20] };
+        EstateRule.Mark([block, shed], [new Entrance(1, 1, "1", 10f, 1f, 1965, 1122), new Entrance(2, 1, "1a", 45f, 13f, 1965, 1122)], mains: true);
+        Assert.Equal(new[] { 10f, 1f, 45f, 13f }, block.EntrancePoints);   // it stands on the block, whoever's it is
+        Assert.Empty(shed.EntrancePoints);
+    }
+
+    [Fact]
     public void A_blocks_print_changes_when_an_entrance_comes_goes_or_moves()
     {
         static string Of(params float[] at) => EstateRule.EntrancePrint(new Building { Triangles = [], EntrancePoints = at });

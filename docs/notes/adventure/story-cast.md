@@ -102,6 +102,9 @@ Who the story's people and props are, where they stand, and who sees them. Build
   `new StoryActor("tin", "tin", C, 0, 1)`, `new StoryActor("heli", "ruppen-heli", over, 1, 2) { Idle = CastIdle.Circle }`.
 - **A new person**: a row in `StoryCast.All`, a case in `StoryCastLooks.Make`, places in `StoryCast.Places`; the viewer's "Story
   cast" shows it by itself.
+- **Two places depend on a door** (`terrain/main-doors`): Edith and the board at the Beiz, and Bruno at the Fotolabor with the first shot of p3-print. On
+  any map that has addresses for Bettmeralp and Brig (a server's full map) those doors can stand elsewhere, and these places, headings and the shot must be
+  checked there. The test leaves (`data/aletsch`) have no addresses and keep the old doors, so they do not show it.
 
 ## Checks
 
