@@ -952,6 +952,8 @@ public static class RopewayStage
     private const double LargerAlone = 12;
     /// <summary>So much of such a hall may stand in a neighbour, cut out of it, and so much on a road, where no other lift ends near.</summary>
     private const double InNeighbour = 0.3, OnRoad = 0.05;
+    /// <summary>The same where another lift ends near by: their halls are set apart afterwards.</summary>
+    private const double BesideLift = 0.13;
     /// <summary>The longest passage from a hall through the rest of its building, m.</summary>
     private const float LongestPassage = 30;
     /// <summary>The longest and widest hall, m: a larger building keeps the rest.</summary>
@@ -1041,7 +1043,7 @@ public static class RopewayStage
                 var (walls, roads) = Hit(line, end, need, own, large || known);
                 double hit = walls + roads;
                 if (hit + turn * 0.02 < least) (forced, least) = ((need, turn, own), hit + turn * 0.02);
-                if (by >= over - (turn > 0 ? 0.5 : 0) || hit > 0.02 && !(alone && walls <= InNeighbour && roads <= OnRoad)) continue;
+                if (by >= over - (turn > 0 ? 0.5 : 0) || hit > 0.02 && !(known && walls <= (alone ? InNeighbour : BesideLift) && roads <= OnRoad)) continue;
                 (best, over) = ((need, turn, own), Math.Max(by, 0));
             }
             return best ?? (line.Ends[end].Forced ? forced : null);
