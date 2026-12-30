@@ -219,7 +219,7 @@ internal static class MainDoorSurvey
         foreach (string bad in now.Bad.Except(was.Bad).Order().Take(40)) GD.Print($"[maindoors]   new: {bad}");
         GD.Print($"[maindoors]   no longer: {was.Bad.Except(now.Bad).Count()}");
         GD.Print($"[maindoors] windows covered per building: {string.Join(", ", covered.Select(c => $"{c.Key}: {c.Value}"))}; no window column left {blind}");
-        foreach (string line in many.Take(60)) GD.Print($"[maindoors]   covered: {line}");
+        foreach (string line in many.OrderByDescending(m => m.Contains("none left")).Take(60)) GD.Print($"[maindoors]   covered: {line}");
         foreach (string line in halves.Take(40)) GD.Print($"[maindoors]   cut: {line}");
         GD.Print($"[maindoors] buildings with fewer shop fronts {shops.Count}, left without any {without}");
         GD.Print($"[maindoors] keep the street's door, {stayed.Count}: {string.Join(", ", stayed)}");
