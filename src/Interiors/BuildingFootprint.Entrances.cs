@@ -176,10 +176,11 @@ public static partial class BuildingFootprint
     /// <summary>
     /// The main door at one of the building's register entrances (<see cref="Building.EntrancePoints"/>, #3267), on the wall
     /// <see cref="FacadeRuns.WallOf"/> gives; of several, the one whose wall looks best at the street the door would aim at
-    /// (<paramref name="road"/>), then the one nearest that door (<paramref name="today"/>). Null where none can stand: today's door stays.
+    /// (<paramref name="road"/>), then the one nearest that door (<paramref name="today"/>). It is centred on the nearest window of its wall
+    /// (<see cref="DoorWindows.Places"/>, <paramref name="grids"/>), else at the nearest place that takes it. Null where none can stand: today's door stays.
     /// </summary>
     private static (FacadeRuns.Run Run, DoorSpot Door)? MainAtEntrance(Building b, List<FacadeRuns.Run> runs, float width, Vector2 today, Vector2? road,
-        Func<FacadeRuns.Run, Vector2, DoorSpot?> at)
+        List<StreetSignPlan.FacadeGrid> grids, Func<FacadeRuns.Run, Vector2, DoorSpot?> at)
     {
         var walls = new List<(FacadeRuns.Run Run, float S, float Score, float Off)>();
         for (int k = 0; k + 1 < b.EntrancePoints.Length; k += 2)
@@ -194,11 +195,13 @@ public static partial class BuildingFootprint
         foreach (var w in walls.OrderByDescending(w => w.Score).ThenBy(w => w.Off))
         {
             float margin = width / 2 + 0.35f;
+            foreach (float s in DoorWindows.Places(BuildingMeshBuilder.ColumnsOn(grids, w.Run.Normal, w.Run.Offset, w.Run.S0, w.Run.S1), w.S, width, MainShift))
+                if (s >= w.Run.S0 + margin - 1e-3f && s <= w.Run.S1 - margin + 1e-3f && at(w.Run, On(w.Run, s)) is { } door) return (w.Run, door);
             for (int k = 0; k <= 2 * (int)(MainShift / MainShiftStep); k++)
             {
                 float s = w.S + (k % 2 == 0 ? -1 : 1) * ((k + 1) / 2) * MainShiftStep;
                 if (s < w.Run.S0 + margin - 1e-3f || s > w.Run.S1 - margin + 1e-3f) continue;
-                if (at(w.Run, On(w.Run, s)) is { } door) return (w.Run, door);
+                if (at(w.Run, On(w.Run, s)) is { } any) return (w.Run, any);
             }
         }
         return null;

@@ -18,7 +18,7 @@ internal static class MainDoorSurvey
 {
     private sealed class Count
     {
-        public int Doors, None, Stoop, Steps, Road, Wall, Water, Fronts, Units;
+        public int Doors, None, Stoop, Steps, Road, Wall, Water, Fronts, Units, Windows, Cut;
         public readonly List<float> Off = [];
         public readonly HashSet<string> Bad = [];
     }
@@ -36,6 +36,7 @@ internal static class MainDoorSurvey
         var shops = new List<string>();
         int without = 0, planned = 0;
         var shut = new List<string>();
+        var halves = new List<string>();
         bool rooms = CmdArgs.Has("--rooms");
         var rows = new StringBuilder("tile\tbuilding\tegid\tkind\tentrances\toff_before\toff_after\tmoved\tturned\te\tn\te0\tn0\toute\toutn\tsteps0\tsteps\n");
         foreach (var key in ShopLeafPairs.KeysOver(ids))
@@ -60,6 +61,14 @@ internal static class MainDoorSurvey
             ms[0] = leaves == 1 ? 0 : ms[0];
             var before = Doors(false);
             var after = Doors(true);
+            BuildingMeshBuilder.MeshData? Mesh(Footprint?[] prints, bool patched)
+            {
+                BuildingMeshBuilder.DoorPatchOff = !patched;
+                var mesh = BuildingMeshBuilder.Build(tile, prints.SelectMany(p => p?.Doors ?? []).ToArray(), rows: tile.Houses);
+                BuildingMeshBuilder.DoorPatchOff = false;
+                return mesh;
+            }
+            var (mesh0, mesh1) = (Mesh(before, false), Mesh(after, true));
             for (int i = 0; i < all.Length; i++)
             {
                 var b = tile.Buildings[i];
@@ -69,6 +78,8 @@ internal static class MainDoorSurvey
                 buildings++;
                 var points = Enumerable.Range(0, b.EntrancePoints.Length / 2).Select(k => new Vector2(b.EntrancePoints[2 * k], b.EntrancePoints[2 * k + 1])).ToArray();
                 float off0 = Add(was, old, "before"), off1 = Add(now, fresh, "after");
+                Halves(was, old, mesh0, false);
+                Halves(now, fresh, mesh1, true);
                 Shops(old, fresh);
                 if (points.Length == 0 || b.Estate != EstateRule.Form.None) continue;
                 known++;
@@ -103,6 +114,17 @@ internal static class MainDoorSurvey
                 var (ae, an, _) = GlobalPos.OfTile(tile.Id, ahead.X, 0, ahead.Y).Lv95;
                 rows.AppendLine(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}\t{i}\t{b.Egid}\t{b.Kind}\t{points.Length}\t{off0:F1}\t{off1:F1}\t{move:F1}\t{turn:F2}\t{de:F1}\t{dn:F1}\t{oe:F1}\t{on:F1}\t{(ae - de) / 10:F2}\t{(an - dn) / 10:F2}\t{old.Door.Steps}\t{fresh.Door.Steps}"));
                 if (egids.Contains(b.Egid)) GD.Print(FormattableString.Invariant($"[maindoors] EGID {b.Egid} {b.Kind} {LeafTileName.FileStem(tile.Id)}_{i}: main door moves {move:F1} m to {de:F1},{dn:F1}, facing turned to {turn:F2}; off its entrance {off0:F1} -> {off1:F1} m, sill {old.Door.Position.Y:F2} -> {fresh.Door.Position.Y:F2}"));
+
+                // the windows the main door's frame touches, and those that still show beside it; a shop's front hides its wall
+                void Halves(Count to, Footprint fp, BuildingMeshBuilder.MeshData? mesh, bool say)
+                {
+                    if (mesh == null || fp.Door.Width <= 0 || fp.Door.Span > 0 || fp.Door.Entrance != null) return;
+                    var (touched, cut) = BuildingMeshBuilder.WindowsAt(tile, mesh, fp.Door);
+                    if (touched > 0) to.Windows++;
+                    if (cut == 0) return;
+                    to.Cut++;
+                    if (say) halves.Add(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}_{i} EGID {b.Egid} {b.Kind} at {e:F0},{n:F0}: {cut} of {touched} windows"));
+                }
 
                 // the shop fronts this building no longer has: taken by the main door, or gone; one left without any is told apart
                 void Shops(Footprint a, Footprint z)
@@ -152,7 +174,7 @@ internal static class MainDoorSurvey
         {
             var o = c.Off.Order().ToArray();
             if (o.Length == 0) o = [float.NaN];
-            GD.Print(FormattableString.Invariant($"[maindoors] by {name}: to the entrance median {o[o.Length / 2]:F2} m, 90 % within {o[(int)(o.Length * 0.9)]:F1} m, within 1 m {o.Count(x => x < 1)}, within 4 m {o.Count(x => x < 4)} of {o.Length}; doors {c.Doors}, none {c.None}, with steps {c.Steps}, over a 3-step stoop {c.Stoop}, in a carriageway {c.Road}, against a building {c.Wall}, in water {c.Water}; shop units {c.Units}, fronts {c.Fronts}; {ms[c == was ? 0 : 1]:F0} ms"));
+            GD.Print(FormattableString.Invariant($"[maindoors] by {name}: to the entrance median {o[o.Length / 2]:F2} m, 90 % within {o[(int)(o.Length * 0.9)]:F1} m, within 1 m {o.Count(x => x < 1)}, within 4 m {o.Count(x => x < 4)} of {o.Length}; doors {c.Doors}, none {c.None}, with steps {c.Steps}, over a 3-step stoop {c.Stoop}, in a carriageway {c.Road}, against a building {c.Wall}, in water {c.Water}; standing over a window {c.Windows}, a window cut by the frame {c.Cut}; shop units {c.Units}, fronts {c.Fronts}; {ms[c == was ? 0 : 1]:F0} ms"));
         }
         GD.Print($"[maindoors] moved over 1 m {moved1}, over 5 m {moved5}, to a wall facing another way {otherWall}");
         deep.Sort();
@@ -160,12 +182,13 @@ internal static class MainDoorSurvey
         foreach (var (r, k) in why.OrderByDescending(p => p.Value)) GD.Print($"[maindoors]   still over 4 m off, {k}: {r}");
         foreach (string bad in now.Bad.Except(was.Bad).Order().Take(40)) GD.Print($"[maindoors]   new: {bad}");
         GD.Print($"[maindoors]   no longer: {was.Bad.Except(now.Bad).Count()}");
+        foreach (string line in halves.Take(40)) GD.Print($"[maindoors]   cut: {line}");
         GD.Print($"[maindoors] buildings with fewer shop fronts {shops.Count}, left without any {without}");
         foreach (string line in shops.Take(60)) GD.Print($"[maindoors]   fewer: {line}");
         if (rooms) GD.Print($"[maindoors] planned {planned} buildings whose main door moved: main doors without a doorway {shut.Count(x => x.Contains("without a doorway"))}, more street doors shut in {shut.Count}");
         foreach (string line in shut.Take(60)) GD.Print($"[maindoors]   shut: {line}");
         // judged on all the tiles together: a small one's few fronts say little
-        bool ok = !shut.Any(x => x.Contains("without a doorway")) && !now.Bad.Except(was.Bad).Any() && now.None <= was.None && now.Fronts >= was.Fronts * 0.99f;
+        bool ok = !shut.Any(x => x.Contains("without a doorway")) && !now.Bad.Except(was.Bad).Any() && now.None <= was.None && now.Cut == 0 && now.Fronts >= was.Fronts * 0.99f;
         GD.Print($"RESULT maindoors {(ok ? "PASS" : "FAIL")}");
         return ok ? 0 : 1;
     }

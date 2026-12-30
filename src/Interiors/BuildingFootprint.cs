@@ -898,11 +898,13 @@ public static partial class BuildingFootprint
 
         // ---- any other building's main door at its register entrance (#3267) ---------------------------------------
         bool atEntrance = false;
+        var streetDoor = Flat(door);   // the door aimed at the street: whether a block's ground floor holds shops is asked there, wherever its entrance is
         if (RegisterMains && found && main != null && b.Estate == EstateRule.Form.None && b.EntrancePoints.Length > 0
             && door.Width > 0 && !door.Vehicle && site == BuildingType.None && map.TypeOf(index) == BuildingType.None && !HouseLayouts.HasCustom(b.Egid))
         {
             var runs = FacadeRuns.Of(segments);
-            if (MainAtEntrance(b, runs, doorW, Flat(door), roadTarget, At) is { } moved)
+            var grids = BuildingMeshBuilder.WindowGrids(b, tile.Houses is { } rows && index < rows.Length ? rows[index] : null, BuildingPlace.Of(tile, index).Seed);
+            if (MainAtEntrance(b, runs, doorW, Flat(door), roadTarget, grids, At) is { } moved)
             {
                 (main, door) = (new Cand(0f, moved.Run.Normal, moved.Run.Offset, moved.Run.S0, moved.Run.S1, moved.Door), moved.Door);
                 atEntrance = true;
@@ -912,7 +914,7 @@ public static partial class BuildingFootprint
             // onto a carriageway or against another building
             DoorSpot? At(FacadeRuns.Run run, Vector2 xz)
             {
-                if (Covered(xz) || Courtyard(xz, run.Normal) || OpensOnto(tile, map, index, roads.Streets.Tile, xz + run.Normal * DoorFoot) != null) return null;
+                if (Covered(xz) || Courtyard(xz, run.Normal)) return null;
                 float ground = grid != null ? (float)MeshHeight(grid, tile.Id, xz) : b.MinY + 0.8f;
                 float baseY = SillBase(b, ground);
                 if (ground < b.MinY - 0.6f || ground > b.MaxY - plainH - 0.3f || box.Eave - baseY - DoorUnderEave < MinDoorHeight) return null;
@@ -921,6 +923,7 @@ public static partial class BuildingFootprint
                     Position = new Vector3(xz.X + run.Normal.X * 0.03f, baseY, xz.Y + run.Normal.Y * 0.03f), Outward = new Vector3(run.Normal.X, 0, run.Normal.Y),
                     Width = doorW, Height = FitUnderEave(doorH, box.Eave - baseY, barn: false), Steps = 0, Rise = 0, Run = run.S1 - run.S0,
                 }, out float landing);
+                if (OpensOnto(tile, map, index, roads.Streets.Tile, Flat(spot) + run.Normal * DoorFoot) != null) return null;
                 return landing >= 3f || !DoorOnWall(b, spot) ? null : Backed(spot, MinDoorHeight);
             }
         }
@@ -1227,7 +1230,7 @@ public static partial class BuildingFootprint
         // ---- shops on the ground floor (#2261): shop units under flats, or a glazed front round a shop's main door ----------
         // a building holding a dining venue: the venue's own door and front first, the shop beside it takes the wall left (#2715)
         bool venueFirst = VenueShares && map.DiningOf(index).Count > 0 && Venues.HallOf(map, index) == VenueType.None;
-        if (found && door.Width > 0 && main != null && !venueFirst) built = ShopGround(tile, index, map, built, main, extras, roads.Streets, roads.Paths, WallOf());
+        if (found && door.Width > 0 && main != null && !venueFirst) built = ShopGround(tile, index, map, built, main, extras, roads.Streets, roads.Paths, WallOf(), streetDoor);
         // an estate's stairwell doors, now that the plan's kind is settled: only the ones it has a doorway behind (#3145)
         if (estate.Count > 0) built = built with { Extra = extras = Opening(built, b, extras, map.DiningOf(index).Count > 0) };
 
@@ -1241,7 +1244,7 @@ public static partial class BuildingFootprint
         if (own.Count > 0) built = built with { Extra = extras.Concat(own).ToList() };
         // every venue behind a door of its own: the main door is free to be a shop's (a venue left on it keeps it)
         if (venueFirst && main != null && map.DiningOf(index).All(v => own.Any(d => d.Venue == v + 1)))
-            built = ShopGround(tile, index, map, built, main, built.Extra, roads.Streets, roads.Paths, WallOf());
+            built = ShopGround(tile, index, map, built, main, built.Extra, roads.Streets, roads.Paths, WallOf(), streetDoor);
         return built;
     }
 
@@ -1271,7 +1274,7 @@ public static partial class BuildingFootprint
     /// door gets a shop's front only for a mapped shop, a play shop or a bank, never by the place's dice.
     /// </summary>
     private static Footprint ShopGround(BuildingTile tile, int index, BuildingTypeMap map, Footprint fp, Cand main,
-        IReadOnlyList<DoorSpot> extras, RoadPoints streets, RoadPoints paths, DoorWall wall)
+        IReadOnlyList<DoorSpot> extras, RoadPoints streets, RoadPoints paths, DoorWall wall, Vector2 streetDoor)
     {
         var b = tile.Buildings[index];
         bool dining = map.DiningOf(index).Count > 0;
@@ -1284,7 +1287,11 @@ public static partial class BuildingFootprint
         }
         if (fp.GroundShops) return fp;   // its shops have their units (HoldsShops, #3024)
         var d = fp.Door;
-        var at = new Vector2(d.Position.X, d.Position.Z);
+        var (storeyH, storeys) = InteriorGenerator.Storeys(b);
+        string key = fp.Key.ToString();
+        bool bank = IsBank(fp);
+        var block = GarageRule.BlockType(key, fp.Width * fp.Depth, b.Kind, storeys, bank);
+        var at = block == BuildingType.Apartments ? streetDoor : new Vector2(d.Position.X, d.Position.Z);
         var street = streets.NearestStreet(at, 40f);
         // an old town's lanes are mostly footways and pedestrian streets (imported as paths and tracks, #2386): there a door
         // on one faces its lane, as a shop's does
@@ -1295,10 +1302,6 @@ public static partial class BuildingFootprint
             street = new StreetShops.Street(lane.Distance, RoadClass.Lane);
             StreetShops.Note(fp.Key.ToString(), $"a {lane.Class} {lane.Distance:F1} m from the door taken as its lane");
         }
-        var (storeyH, storeys) = InteriorGenerator.Storeys(b);
-        string key = fp.Key.ToString();
-        bool bank = IsBank(fp);
-        var block = GarageRule.BlockType(key, fp.Width * fp.Depth, b.Kind, storeys, bank);
         // a block of flats holding a venue plans its whole ground floor as shop units (OwnDoors), the venue in one of them
         if (dining && block != BuildingType.None)
         {

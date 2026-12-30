@@ -119,6 +119,8 @@ public static partial class BuildingMeshBuilder
         if (castles) AppendCastles(tile, types, v, c, f, ruins);
         // a base a little above the ground carried down to it; under a lifted wall, its facade's plinth (#2423)
         var faced = new FacadeSink();
+        // the windows a door's frame would cut in half (#3267)
+        if (doors is { Length: > 0 } && ontario == null && !DoorPatchOff) AppendDoorPatches(tile, doors, data, faced);
         long benchFoot = System.Diagnostics.Stopwatch.GetTimestamp();
         // a faced footing piece takes its wall triangle's dress channel and colour from the main mesh (#2777, #3091), where the
         // solids' pass says that triangle starts

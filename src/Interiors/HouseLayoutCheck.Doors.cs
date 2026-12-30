@@ -23,7 +23,7 @@ public partial class HouseLayoutCheck
             foreach (float turn in new[] { 0f, 30f })
             {
                 var flatId = TileId.FromLv95(2499500, 1118500);
-                var b = cornered ? LShape(500, 500, turn) : Box(500, 500, 12, 8, 6, turn);
+                var b = cornered ? LShape(500, 500, turn, 4.5f) : Box(500, 500, 12, 8, 6, turn);
                 var o = BuildingOutline.Compute(b, flatId);
                 if ((cornered ? Draw(o, b.Egid) : Layout(o)) is not { } h) { Check(false, "moved door: no drawing"); continue; }
                 var leafId = LeafStandIn.Id(CubeKey.FromEcef(SwissGeodesy.ToEcef(2499500, 1118500, 0), LeafFrames.LeafLevel));
