@@ -12,7 +12,7 @@ namespace UnitSport.Core;
 /// nodes' physics pass, the physics server's step), the network poll (where RPCs are handled), the
 /// <c>process_frame</c> signal (where <c>await ToSignal(.., ProcessFrame)</c> continuations resume), the nodes' process
 /// pass, the deferred calls, the draw, then the scripts' frame (other C# continuations) and the audio. Per frame: a few
-/// clock reads and a compare. The client world adds it.
+/// clock reads and a compare. The client world and the server's add it.
 /// </summary>
 public partial class StallWatch : Node
 {
@@ -32,11 +32,15 @@ public partial class StallWatch : Node
     private (long Idle, long Total) _machine;
     private TimeSpan _paused;
 
-    // the longest wait this frame between two nodes entering the tree (or the physics step's start and the first,
-    // or the last and the process pass): where the time went, when it went into building nodes or before one
-    private ulong _lastAdded, _gap;
-    private Node? _lastNode, _gapAfter, _gapBefore;
-    private bool _gapToProcess;
+    // the longest waits this frame between two nodes entering the tree (or the frame's start and the first, or the last and the
+    // process pass), longest first: where the time went, when it went into building nodes or before one, and how much of it
+    // was the main thread's own work (#3399: a world's whole start is one frame's awaits)
+    private readonly (ulong Us, long Cpu, Node? After, Node? Before)[] _gaps = new (ulong, long, Node?, Node?)[8];
+    private ulong _lastAdded;
+    private long _lastCpu;
+    private Node? _lastNode;
+    private long _contended;
+    private uint _faults;
 
     public override void _Ready()
     {
@@ -51,6 +55,9 @@ public partial class StallWatch : Node
         tree.NodeAdded += OnNodeAdded;
         RenderingServer.FramePreDraw += OnPreDraw;
         RenderingServer.FramePostDraw += OnPostDraw;
+        // the frame it comes in counts from here
+        _end = Time.GetTicksUsec();
+        Begin(_end);
     }
 
     public override void _ExitTree()
@@ -70,9 +77,18 @@ public partial class StallWatch : Node
     private void OnNodeAdded(Node node)
     {
         ulong now = Time.GetTicksUsec();
-        if (now - _lastAdded > _gap) { _gap = now - _lastAdded; _gapAfter = _lastNode; _gapBefore = node; _gapToProcess = false; }
-        _lastAdded = now;
-        _lastNode = node;
+        long cpu = ThreadCpuUs();
+        Waited(now, cpu, node);
+        (_lastAdded, _lastCpu, _lastNode) = (now, cpu, node);
+    }
+
+    private void Waited(ulong now, long cpu, Node? before)
+    {
+        ulong gap = now - _lastAdded;
+        if (gap <= _gaps[^1].Us) return;
+        int at = _gaps.Length - 1;
+        for (; at > 0 && _gaps[at - 1].Us < gap; at--) _gaps[at] = _gaps[at - 1];
+        _gaps[at] = (gap, cpu - _lastCpu, _lastNode, before);
     }
 
     // the first physics step since the last process pass is the one timed
@@ -82,10 +98,6 @@ public partial class StallWatch : Node
         _physicsSeen = true;
         _physicsSignal = Time.GetTicksUsec();
         _physicsStart = _physicsEnd = _physicsSignal;
-        _lastAdded = _physicsSignal;
-        _lastNode = null;
-        _gap = 0;
-        _gapAfter = _gapBefore = null;
     }
 
     public override void _PhysicsProcess(double delta)
@@ -101,12 +113,16 @@ public partial class StallWatch : Node
     public override void _Process(double delta)
     {
         ulong now = Time.GetTicksUsec();
-        if (_physicsSeen && now - _lastAdded > _gap) { _gap = now - _lastAdded; _gapAfter = _lastNode; _gapBefore = null; _gapToProcess = true; }
         if (_start != 0 && _end >= _start)
         {
             double ms = (now - _start) / 1000.0;
-            if (ms > ThresholdMs) Say(ms, now);
+            if (ms > ThresholdMs) { Waited(now, ThreadCpuUs(), null); Say(ms, now); }
         }
+        Begin(now);
+    }
+
+    private void Begin(ulong now)
+    {
         _start = now;
         _physicsSeen = false;
         _collections = GC.CollectionCount(0);
@@ -114,6 +130,10 @@ public partial class StallWatch : Node
         _processCpu = ProcessCpuUs();
         _machine = MachineTimes();
         _paused = GC.GetTotalPauseDuration();
+        _contended = System.Threading.Monitor.LockContentionCount;
+        _faults = Faults();
+        Array.Clear(_gaps);
+        (_lastAdded, _lastCpu, _lastNode) = (now, _cpu, null);
     }
 
     private void Say(double ms, ulong now)
@@ -139,7 +159,16 @@ public partial class StallWatch : Node
             + $"(physics {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:F0} in all), process_frame awaits {Ms(signal, now)} ms; "
             + $"{cpu}"
             + $"{GC.CollectionCount(0) - _collections} garbage collection(s), paused {(GC.GetTotalPauseDuration() - _paused).TotalMilliseconds:F0} ms; "
-            + $"since the physics step the longest wait was {_gap / 1000.0:F0} ms, after {Said(_gapAfter, "the step's start")} and before {(_gapToProcess ? "the process pass" : Said(_gapBefore, "?"))} entered the tree"));
+            + $"{System.Threading.Monitor.LockContentionCount - _contended} lock waits on all threads, {(Faults() - _faults) / 1000.0:F0} thousand page faults; the longest waits between nodes entering the tree:{Longest()}"));
+    }
+
+    private string Longest()
+    {
+        var said = new System.Text.StringBuilder();
+        foreach (var (us, cpu, after, before) in _gaps)
+            if (us >= 20_000 || said.Length == 0)
+                said.Append(CultureInfo.InvariantCulture, $" {us / 1000} ms{(cpu >= 0 && _cpu >= 0 ? $" ({cpu / 1000} on the CPU)" : "")} after {Said(after, "the frame's start")}, before {Said(before, "the process pass")};");
+        return said.ToString().TrimEnd(';');
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -185,6 +214,19 @@ public partial class StallWatch : Node
         if (!OperatingSystem.IsWindows()) return -1;
         try { return GetProcessTimes(GetCurrentProcess(), out _, out _, out var k, out var u) ? (k.Value + u.Value) / 10 : -1; }
         catch (Exception) { return -1; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryCounters { public uint Size, Faults; public nuint Peak, Set, PeakPaged, Paged, PeakNonPaged, NonPaged, PageFile, PeakPageFile; }
+
+    [DllImport("kernel32")] private static extern bool K32GetProcessMemoryInfo(IntPtr process, out MemoryCounters counters, uint size);
+
+    /// <summary>The pages this process had to be given so far, new ones and those Windows had taken from it; 0 off Windows.</summary>
+    private static uint Faults()
+    {
+        if (!OperatingSystem.IsWindows()) return 0;
+        try { return K32GetProcessMemoryInfo(GetCurrentProcess(), out var c, (uint)Marshal.SizeOf<MemoryCounters>()) ? c.Faults : 0; }
+        catch (Exception) { return 0; }
     }
 
     /// <summary>The machine's idle and total CPU time so far (all cores); zero off Windows. Kernel time includes idle.</summary>
