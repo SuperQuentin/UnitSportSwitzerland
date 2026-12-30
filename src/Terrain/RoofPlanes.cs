@@ -17,8 +17,8 @@ public sealed class RoofPlanes
     public const float SameFace = 0.1f;
     private static readonly float SameWay = MathF.Cos(Mathf.DegToRad(3f));
 
-    /// <summary>For the before and after of <c>--roofcornersurvey</c> only: each triangle keeps its own rounded key, as before #3484.</summary>
-    internal static bool Off;
+    /// <summary>For a before and after only (<c>--roofcornersurvey</c>, or a picture with <c>--split-roof-faces</c>): each triangle keeps its own rounded key, as before #3484.</summary>
+    internal static bool Off = Core.CmdArgs.Has("--split-roof-faces");
 
     /// <summary>A face: its upward unit normal, its unit up-slope, its key, and a point of it.</summary>
     public readonly record struct Face(Vector3 Normal, Vector3 UpSlope, (int, int, int, int) Key, Vector3 At);
