@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Traffic;
+using UnitSport.Core;
 using UnitSport.Interiors;
 using UnitSport.Player;
 
@@ -37,6 +38,8 @@ public partial class JetBridge : Node3D
     private double _doorLook;
     private bool _lit;
     private bool _doorNear;
+    /// <summary>The gate's door stands open until then (<see cref="GameClock.Now"/>): for the crowd that goes through it.</summary>
+    public double Held { get; set; }
     private Vector2 _middle;
 
     // the parts that move, each a node; the bodies ride on them
@@ -512,7 +515,7 @@ public partial class JetBridge : Node3D
         if ((_doorLook -= dt) <= 0)
         {
             _doorLook = 0.1;
-            _doorNear = false;
+            _doorNear = GameClock.Now < Held;
             var at = GlobalTransform * BridgeParts.At(_plan.DoorAt, _plan.DoorY);
             foreach (var s in PlayerSnapshot.Of(GetTree()))
                 if (MathF.Abs(s.Pos.Y - at.Y) < 1.5f && new Vector2(s.Pos.X - at.X, s.Pos.Z - at.Z).LengthSquared() < GateNear * GateNear) { _doorNear = true; break; }
