@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace UnitSport.World.Ropeways;
 
@@ -54,23 +55,41 @@ public static class LiftTimes
 }
 
 /// <summary>
-/// A lift's run with the one it takes over from (#3383). A run alone goes on at one rate before it begins
+/// A lift's run with those it took over from (#3383). A run alone goes on at one rate before it begins
 /// (<see cref="LiftRun.TimeAt"/>), but the lift may still be changing speed then: a second order within the ramp moved every
-/// carrier by up to half a metre. So each peer keeps the old run until the new one's time. Who joins in that second has only the new one.
+/// carrier by up to half a metre. So each peer keeps the old run until the new one's time, and for as long as somebody may be
+/// aboard who left under it: who rides follows from the hour they left at (<see cref="LiftPeopleCrowd"/>). Who joins late is
+/// told the same runs, in order.
 /// </summary>
 public sealed record LiftCourse(LiftRun Run, LiftWhy Why, LiftCourse? Before = null)
 {
-    /// <summary>When nobody boarded it last: whether the chairs on the line are empty. Sent with the run, for who joins later.</summary>
+    /// <summary>Runs are kept for the longest ride there is, s of the lift's time, and this many at most.</summary>
+    public const double KeptFor = 1800;
+    public const int Most = 12;
+
+    /// <summary>When nobody boarded it last: whether the chairs on the line are empty.</summary>
     public LiftGap Gap { get; init; } = LiftGap.None;
 
     /// <summary><paramref name="run"/> taking over from <paramref name="now"/> (null: a lift nobody touched), heard of at <paramref name="sim"/>.</summary>
     public static LiftCourse After(LiftCourse? now, in LiftRun run, LiftWhy why, double sim) =>
-        new(run, why, sim >= run.At ? null : now == null ? new LiftCourse(LiftRun.Normal, LiftWhy.None) : sim >= now.Run.At ? now with { Before = null } : now)
+        new(run, why, now?.Since(run.Lift - KeptFor, Most - 1) ?? (sim >= run.At ? null : new LiftCourse(LiftRun.Normal, LiftWhy.None)))
         {
             // one found closed as somebody first came near stands still: nobody was ever on it
             Gap = now == null && !run.Open && run.From <= 0 ? new LiftGap(double.NegativeInfinity, double.PositiveInfinity)
                 : (now?.Gap ?? LiftGap.None).Then(now?.Run.Open ?? true, run.Open, run.Lift),
         };
+
+    /// <summary>This course without the runs that were over before the lift's time <paramref name="lift"/>.</summary>
+    private LiftCourse Since(double lift, int most) =>
+        Before == null ? this : Run.Lift < lift || most <= 1 ? this with { Before = null } : this with { Before = Before.Since(lift, most - 1) };
+
+    /// <summary>The runs it is made of, the oldest first: what to tell who joins.</summary>
+    public IEnumerable<LiftCourse> History()
+    {
+        if (Before != null)
+            foreach (var old in Before.History()) yield return old;
+        yield return this;
+    }
 
     /// <summary>The lift's own time at a simulation time.</summary>
     public double TimeAt(double sim) => At(sim).TimeAt(sim);
@@ -81,6 +100,28 @@ public sealed record LiftCourse(LiftRun Run, LiftWhy Why, LiftCourse? Before = n
         var course = this;
         while (sim < course.Run.At && course.Before is { } before) course = before;
         return course.Run;
+    }
+
+    /// <summary>
+    /// The simulation time at which the lift's own is <paramref name="lift"/>. Past a stop for a moment, as if it starts again by itself.
+    /// </summary>
+    public double SimAt(double lift)
+    {
+        var course = this;
+        while (lift < course.Run.Lift && course.Before is { } before) course = before;
+        var run = course.Run;
+        double d = lift - run.Lift;
+        if (d < 0) return run.At + d / (run.From > 0.05f ? run.From : 1);
+        double ramped = (run.From + run.To) / 2.0 * LiftRun.Ramp;
+        if (d < ramped)
+        {
+            double a = (run.To - run.From) / LiftRun.Ramp;
+            return run.At + (Math.Abs(a) < 1e-9 ? d / run.From : (Math.Sqrt(Math.Max(0, run.From * run.From + 2 * a * d)) - run.From) / a);
+        }
+        d -= ramped;
+        if (run.To > 0.05f) return run.At + LiftRun.Ramp + d / run.To;
+        // up to full speed again
+        return run.At + LiftDesk.StopFor + (d < LiftRun.Ramp / 2 ? Math.Sqrt(2 * LiftRun.Ramp * d) : LiftRun.Ramp / 2 + d);
     }
 }
 

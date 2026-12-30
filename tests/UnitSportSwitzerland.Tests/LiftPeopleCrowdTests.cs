@@ -17,7 +17,12 @@ public class LiftPeopleCrowdTests
         return line;
     }
 
-    private static LiftHours Noon(double lift) => new(lift, 12, PerSecond);
+    private static readonly LiftCourse Normal = new(LiftRun.Normal, LiftWhy.None);
+
+    /// <summary>Noon at 7000 s, on a lift that ran like that.</summary>
+    private static LiftHours Noon(double sim, LiftCourse? course = null) => new(course ?? Normal, sim, 12 + (sim - 7000) * PerSecond, PerSecond);
+    /// <summary>Always noon.</summary>
+    private static LiftHours Still(double sim) => new(Normal, sim, 12, 0);
 
     [Fact]
     public void A_trips_carrier_is_at_the_loading_place_when_it_leaves()
@@ -43,9 +48,9 @@ public class LiftPeopleCrowdTests
         int most = 0;
         for (long trip = 0; trip < 3000; trip++)
         {
-            uint taken = crowd.SeatsOf(trip, Noon(crowd.Leaves(trip)), LiftGap.None);
+            uint taken = crowd.SeatsOf(trip, Still(0));
             int n = System.Numerics.BitOperations.PopCount(taken);
-            Assert.Equal(crowd.RidersOf(trip, Noon(crowd.Leaves(trip)), LiftGap.None), n);
+            Assert.Equal(crowd.RidersOf(trip, Still(0)), n);
             Assert.True(taken < 1u << seats, $"seats {taken:b} of {seats}");
             most = Math.Max(most, n);
         }
@@ -59,7 +64,7 @@ public class LiftPeopleCrowdTests
         int ridden = 0;
         for (long trip = 0; trip < 500; trip++)
         {
-            int a = crowd.RidersOf(trip, Noon(0), LiftGap.None), b = crowd.RidersOf(trip + 1, Noon(0), LiftGap.None);
+            int a = crowd.RidersOf(trip, Still(0)), b = crowd.RidersOf(trip + 1, Still(0));
             Assert.True(a + b <= 1);
             ridden += a;
         }
@@ -73,7 +78,7 @@ public class LiftPeopleCrowdTests
         Assert.Equal(0, LiftPeopleCrowd.Busy(RopewayKind.Chair, 16.5));
         Assert.Equal(LiftPeopleCrowd.Busy(RopewayKind.Chair, 10.5), LiftPeopleCrowd.Busy(RopewayKind.Chair, 14));
         var people = new List<LiftPerson>();
-        new LiftPeopleCrowd(Line()).Queue(new LiftHours(5000, 2, PerSecond), LiftGap.None, people);
+        new LiftPeopleCrowd(Line()).Queue(new LiftHours(Normal, 5000, 2, PerSecond), people);
         Assert.Empty(people);
     }
 
@@ -92,9 +97,9 @@ public class LiftPeopleCrowdTests
         int most = 0;
         for (double t = 7000; t < 7240; t += step)
         {
-            var hours = Noon(7000) is var h ? h with { Lift = t, Hour = 12 + (t - 7000) * PerSecond } : default;
-            a.Queue(hours, LiftGap.None, now);
-            new LiftPeopleCrowd(Line(type, seats, detachable)).Queue(hours, LiftGap.None, other);
+            var hours = Noon(t);
+            a.Queue(hours, now);
+            new LiftPeopleCrowd(Line(type, seats, detachable)).Queue(hours, other);
             Assert.Equal(now, other);
             most = Math.Max(most, now.Count);
             var here = new Dictionary<ulong, LiftPerson>();
@@ -124,30 +129,36 @@ public class LiftPeopleCrowdTests
     public void A_closing_sends_the_queue_home_and_leaves_the_riders_aboard()
     {
         var crowd = new LiftPeopleCrowd(Line());
-        double shut = 7000;
-        var gap = LiftGap.None.Then(true, false, shut);
+        const double shut = 7000;
+        var closed = LiftCourse.After(null, LiftRun.Normal.Then(shut, 1, false), LiftWhy.Hand, shut - 1);
         var before = new List<LiftPerson>();
         var after = new List<LiftPerson>();
-        crowd.Queue(Noon(shut - 0.01), LiftGap.None, before);
-        crowd.Queue(Noon(shut + 0.01), gap, after);
+        crowd.Queue(Noon(shut - 0.01), before);
+        crowd.Queue(Noon(shut + 0.01, closed), after);
         Assert.NotEmpty(before);
-        // the same people, a step away from where they were
+        // the same people, where they were
         Assert.Subset(before.Select(p => p.Id).ToHashSet(), after.Select(p => p.Id).ToHashSet());
         Assert.InRange(after.Count, before.Count - 6, before.Count);
-        crowd.Queue(Noon(shut + 90), gap, after);
+        crowd.Queue(Noon(shut + 90, closed), after);
         Assert.Empty(after);
 
         long aboard = crowd.Trip(shut) - 5, late = crowd.Trip(shut) + 5;
-        Assert.Equal(crowd.RidersOf(aboard, Noon(shut), LiftGap.None), crowd.RidersOf(aboard, Noon(shut), gap));
-        Assert.Equal(0, crowd.RidersOf(late, Noon(shut), gap));
+        Assert.Equal(crowd.RidersOf(aboard, Noon(shut)), crowd.RidersOf(aboard, Noon(shut, closed)));
+        Assert.Equal(0, crowd.RidersOf(late, Noon(shut, closed)));
 
         // open again: what left empty stays empty, and the first come on foot
-        var open = gap.Then(false, true, shut + 300);
-        Assert.Equal(0, crowd.RidersOf(late, Noon(shut + 300), open));
-        crowd.Queue(Noon(shut + 300.1), open, after);
+        const double opened = shut + 300;
+        var open = LiftCourse.After(closed, closed.Run.Then(opened, 1, true), LiftWhy.None, opened - 1);
+        Assert.Equal(0, crowd.RidersOf(late, Noon(opened, open)));
+        crowd.Queue(Noon(opened + 0.1, open), after);
         Assert.All(after, p => Assert.Equal(LiftAct.Walk, p.Act));
-        crowd.Queue(Noon(shut + 420), open, after);
-        Assert.Contains(after, p => p.Act == LiftAct.Wait);
+        int waited = 0;
+        for (int s = 40; s < 200; s += 10)
+        {
+            crowd.Queue(new LiftHours(open, opened + s, 12, 0), after);
+            waited += after.Count(p => p.Act == LiftAct.Wait);
+        }
+        Assert.True(waited > 0);
     }
 
     [Fact]
@@ -169,14 +180,69 @@ public class LiftPeopleCrowdTests
         Assert.False(found.Boards(-5000));
     }
 
-    [Fact]
-    public void A_stop_changes_nobody()
+    /// <summary>Stopped for a moment, slowed, closed, opened: 20 minutes of a lift somebody plays with.</summary>
+    private static IEnumerable<(double Sim, LiftRun Run, LiftWhy Why)> Played()
     {
-        var crowd = new LiftPeopleCrowd(Line());
-        // stood for 30 s: the hour went on, the lift's time did not
-        var before = new LiftHours(7000, 12, PerSecond);
-        var after = new LiftHours(7000, 12.5, PerSecond);
-        for (long trip = crowd.Trip(7000) - 60; trip < crowd.Trip(7000) + 20; trip++)
-            Assert.Equal(crowd.SeatsOf(trip, before, LiftGap.None), crowd.SeatsOf(trip, after, LiftGap.None));
+        var desk = new LiftDesk(Line());
+        var last = desk.Run;
+        for (double sim = 7000; sim < 8200; sim += 0.5)
+        {
+            if (sim == 7010) desk.Order(LiftOrder.Stop, sim);
+            if (sim == 7100) desk.Order(LiftOrder.Slow, sim);
+            if (sim == 7300) desk.Order(LiftOrder.Open, sim);
+            if (sim == 7400) desk.Order(LiftOrder.Close, sim);
+            if (sim == 7500) desk.Order(LiftOrder.Open, sim);
+            desk.Tick(sim);
+            if (desk.Run == last) continue;
+            last = desk.Run;
+            yield return (sim, desk.Run, desk.Why);
+        }
+    }
+
+    [Fact]
+    public void A_course_knows_when_it_was_what_oclock()
+    {
+        LiftCourse course = Normal;
+        foreach (var (sim, run, why) in Played())
+        {
+            course = LiftCourse.After(course, run, why, sim);
+            for (double t = 6990; t < sim + 60; t += 0.7)
+                if (course.RateAt(t) > 0.01f) Assert.Equal(t, course.SimAt(course.TimeAt(t)), 3);
+        }
+        Assert.True(course.History().Count() >= 6);
+    }
+
+    [Fact]
+    public void Whatever_is_done_to_the_lift_no_rider_changes_and_who_joins_late_sees_them()
+    {
+        var line = Line();
+        var crowd = new LiftPeopleCrowd(line);
+        var orders = Played().ToList();
+        LiftCourse course = Normal;
+        double ride = line.Profile.RideTime;
+        var aboard = new Dictionary<long, uint>();
+        int next = 0;
+        for (double sim = 6900; sim < 8200; sim += 1)
+        {
+            while (next < orders.Count && orders[next].Sim <= sim)
+            {
+                var (at, run, why) = orders[next++];
+                course = LiftCourse.After(course, run, why, at);
+            }
+            var hours = Noon(sim, course);
+            // told every run in one go, now
+            LiftCourse? told = null;
+            foreach (var one in course.History())
+                if (one.Run != LiftRun.Normal) told = LiftCourse.After(told, one.Run, one.Why, sim);
+            var joined = Noon(sim, told ?? Normal);
+            for (long trip = crowd.Trip(hours.Lift - ride); trip <= crowd.Trip(hours.Lift); trip++)
+            {
+                uint seats = crowd.SeatsOf(trip, hours);
+                if (aboard.TryGetValue(trip, out uint had)) Assert.True(had == seats, $"trip {trip} had {had:b}, has {seats:b} at {sim}");
+                aboard[trip] = seats;
+                Assert.Equal(seats, crowd.SeatsOf(trip, joined));
+            }
+        }
+        Assert.Contains(aboard.Values, s => s != 0);
     }
 }

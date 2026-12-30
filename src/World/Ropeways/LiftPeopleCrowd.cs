@@ -4,8 +4,7 @@ using System.Collections.Generic;
 namespace UnitSport.World.Ropeways;
 
 /// <summary>
-/// When nobody boarded a lift, in its own time (#3383): from the last closing to the opening after it. Whoever joins late needs it:
-/// a run alone does not say whether the chairs on the line left full or empty.
+/// When nobody boarded a lift, in its own time (#3383): from the last closing to the opening after it. What left in between is empty.
 /// </summary>
 public readonly record struct LiftGap(double Shut, double Opened)
 {
@@ -18,15 +17,19 @@ public readonly record struct LiftGap(double Shut, double Opened)
     public LiftGap Then(bool wasOpen, bool open, double time) => wasOpen == open ? this : open ? this with { Opened = time } : new(time, double.PositiveInfinity);
 }
 
-/// <summary>Which hour of the day it was, or will be, at a moment of a lift's own time (#3383).</summary>
-/// <param name="Lift">The lift's time now, s.</param>
+/// <summary>Which hour of the day it was, or will be, when a lift's own time was something (#3383): through every stop and slow run since.</summary>
+/// <param name="Course">How the lift ran.</param>
+/// <param name="Sim">The simulation time now, s.</param>
 /// <param name="Hour">The hour now.</param>
 /// <param name="PerSecond">Hours that go by in a second.</param>
-public readonly record struct LiftHours(double Lift, double Hour, double PerSecond)
+public readonly record struct LiftHours(LiftCourse Course, double Sim, double Hour, double PerSecond)
 {
-    public double At(double time)
+    /// <summary>The lift's time now.</summary>
+    public double Lift => Course.TimeAt(Sim);
+
+    public double At(double lift)
     {
-        double hour = (Hour + (time - Lift) * PerSecond) % 24;
+        double hour = (Hour + (Course.SimAt(lift) - Sim) * PerSecond) % 24;
         return hour < 0 ? hour + 24 : hour;
     }
 }
@@ -92,8 +95,7 @@ public sealed class LiftPeopleCrowd
 
     /// <summary>
     /// How busy a lift is, 0 to 1. Skiers come from half past eight, most of the day it is as busy as it gets, and the last go up before
-    /// it closes; a cable car, a village's way up, has some early and late too. Level for hours: a lift that stood still for
-    /// a moment, whose people so left at another hour than it seems, has the same ones aboard.
+    /// it closes; a cable car, a village's way up, has some early and late too.
     /// </summary>
     public static float Busy(RopewayKind kind, double hour)
     {
@@ -118,9 +120,9 @@ public sealed class LiftPeopleCrowd
     public long Trip(double time) => (long)Math.Floor((time - _first) / _interval);
 
     /// <summary>The seats the crowd has on a trip, a bit each from the left: none on one that left while the lift was closed.</summary>
-    public uint SeatsOf(long trip, in LiftHours hours, in LiftGap gap)
+    public uint SeatsOf(long trip, in LiftHours hours)
     {
-        int n = RidersOf(trip, hours, gap);
+        int n = RidersOf(trip, hours);
         if (n == 0) return 0;
         // side by side from one end, so that friends find the free ones together
         uint row = n >= 32 ? uint.MaxValue : (1u << n) - 1;
@@ -128,7 +130,9 @@ public sealed class LiftPeopleCrowd
     }
 
     /// <summary>How many of the crowd ride a trip.</summary>
-    public int RidersOf(long trip, in LiftHours hours, in LiftGap gap)
+    public int RidersOf(long trip, in LiftHours hours) => RidersOf(trip, hours, hours.Course.Gap);
+
+    private int RidersOf(long trip, in LiftHours hours, in LiftGap gap)
     {
         double leaves = Leaves(trip);
         // after an opening the first need the time to walk up
@@ -150,21 +154,22 @@ public sealed class LiftPeopleCrowd
     public ulong IdOf(long trip, int rider) => Mix(trip, 200 + rider);
 
     /// <summary>
-    /// Whoever waits, walks up or, once the lift has closed, walks away at its time <c>hours.Lift</c>.
+    /// Whoever waits, walks up or, once the lift has closed, walks away at its time now.
     /// </summary>
-    public void Queue(in LiftHours hours, in LiftGap gap, List<LiftPerson> to)
+    public void Queue(in LiftHours hours, List<LiftPerson> to)
     {
         to.Clear();
         if (_plan.Queue == null) return;
+        var gap = hours.Course.Gap;
         double time = hours.Lift;
-        Waiting(hours, gap, to);
+        Waiting(time, hours, gap, to);
         double since = time - gap.Shut;
         if (since < 0 || since > (_walk + 20) / Pace + 6) return;
         if (_leavingFrom != gap.Shut)
         {
-            // who stood there as it closed; the hour is that moment's
+            // who stood there as it closed
             _leavingFrom = gap.Shut;
-            Waiting(new LiftHours(gap.Shut, hours.At(gap.Shut), hours.PerSecond), LiftGap.None, _leaving);
+            Waiting(gap.Shut, hours, LiftGap.None, _leaving);
         }
         foreach (var p in _leaving)
         {
@@ -175,10 +180,10 @@ public sealed class LiftPeopleCrowd
         }
     }
 
-    private void Waiting(in LiftHours hours, in LiftGap gap, List<LiftPerson> to)
+    private void Waiting(double time, in LiftHours hours, in LiftGap gap, List<LiftPerson> to)
     {
         to.Clear();
-        long next = Trip(hours.Lift) + 1;
+        long next = Trip(time) + 1;
         long last = next + _ahead + (long)Math.Ceiling(_walk / Pace / _interval);
         for (long trip = next; trip <= last; trip++)
         {
@@ -186,9 +191,9 @@ public sealed class LiftPeopleCrowd
             if (riders == 0) continue;
             // in the queue once so many trips are left to go
             double joins = Leaves(trip - _ahead);
-            if (joins >= hours.Lift)
+            if (joins >= time)
             {
-                float left = (float)((joins - hours.Lift) * Pace);
+                float left = (float)((joins - time) * Pace);
                 if (left >= _walk) continue;
                 for (int i = 0; i < riders; i++)
                     to.Add(new LiftPerson(IdOf(trip, i), Coming(trip, Place(trip, i, joins, hours, gap).Spot, left, i), LiftAct.Walk, _walk - left, Pace));
@@ -196,7 +201,7 @@ public sealed class LiftPeopleCrowd
             }
             for (int i = 0; i < riders; i++)
             {
-                var (spot, gone, speed) = Place(trip, i, hours.Lift, hours, gap);
+                var (spot, gone, speed) = Place(trip, i, time, hours, gap);
                 to.Add(new LiftPerson(IdOf(trip, i), spot, speed > 0.05f ? LiftAct.Walk : LiftAct.Wait, gone, speed));
             }
         }

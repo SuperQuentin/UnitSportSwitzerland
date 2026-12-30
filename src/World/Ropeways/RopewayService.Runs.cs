@@ -15,7 +15,7 @@ namespace UnitSport.World.Ropeways;
 /// </summary>
 public partial class RopewayService
 {
-    private const int RunBytes = 4 + 8 + 8 + 4 + 4 + 1 + 8 + 8;
+    private const int RunBytes = 4 + 8 + 8 + 4 + 4 + 1;
     private const double JudgeSeconds = 2;
     /// <summary>For so long after the rules changed, a lift they close may have somebody aboard: it empties first, s.</summary>
     private const double Settling = 20;
@@ -51,8 +51,9 @@ public partial class RopewayService
     /// <summary>Its rate now, 1 at normal speed, 0 stopped.</summary>
     public static float RateOf(RopewayLine line) => Instance is { } s ? s._runs.TryGetValue(line.Id, out var known) ? known.RateAt(Sim) : 1 : 1;
 
-    /// <summary>When nobody boarded it last, in its own time.</summary>
-    public static LiftGap GapOf(RopewayLine line) => Instance is { } s && s._runs.TryGetValue(line.Id, out var known) ? known.Gap : LiftGap.None;
+    private static readonly LiftCourse Untouched = new(LiftRun.Normal, LiftWhy.None);
+    /// <summary>How it ran of late, which who rides it follows from.</summary>
+    public static LiftCourse CourseOf(RopewayLine line) => Instance is { } s && s._runs.TryGetValue(line.Id, out var known) ? known : Untouched;
 
     /// <summary>Whether anybody may board it.</summary>
     public static bool IsOpen(RopewayLine line) => Instance?.RunOf(line).Open ?? true;
@@ -166,19 +167,19 @@ public partial class RopewayService
     {
         if (_unsent.Count == 0) return;
         foreach (int id in _unsent) Take(id, _desks[id].Run, _desks[id].Why);
-        if (NetLink.Online(this)) Rpc(MethodName.Runs, Pack(_unsent, _unsent.Count));
+        if (NetLink.Online(this)) Rpc(MethodName.Runs, Pack(_unsent.ConvertAll(id => (id, _runs[id]))));
         _unsent.Clear();
     }
 
     private void Take(int id, in LiftRun run, LiftWhy why) => _runs[id] = LiftCourse.After(_runs.GetValueOrDefault(id), run, why, Sim);
 
-    private byte[] Pack(IEnumerable<int> ids, int count)
+    private static byte[] Pack(List<(int Id, LiftCourse Course)> runs)
     {
-        var bytes = new byte[count * RunBytes];
+        var bytes = new byte[runs.Count * RunBytes];
         int o = 0;
-        foreach (int id in ids)
+        foreach (var (id, course) in runs)
         {
-            Write(bytes.AsSpan(o, RunBytes), id, _runs[id]);
+            Write(bytes.AsSpan(o, RunBytes), id, course.Run, course.Why);
             o += RunBytes;
         }
         return bytes;
@@ -200,20 +201,22 @@ public partial class RopewayService
     {
         if (!Multiplayer.IsServer()) return;
         RpcId(peerId, MethodName.RulesAre, _rules.Wire);
-        if (_runs.Count > 0) RpcId(peerId, MethodName.Runs, Pack(_runs.Keys, _runs.Count));
+        // each lift's runs from the oldest somebody may still ride under: taken in turn they make the same course
+        var all = new List<(int Id, LiftCourse Course)>();
+        foreach (var (id, course) in _runs)
+            foreach (var one in course.History())
+                if (one.Run != LiftRun.Normal) all.Add((id, one));
+        if (all.Count > 0) RpcId(peerId, MethodName.Runs, Pack(all));
     }
 
-    private static void Write(Span<byte> to, int id, LiftCourse course)
+    private static void Write(Span<byte> to, int id, in LiftRun run, LiftWhy why)
     {
-        var (run, why, gap) = (course.Run, course.Why, course.Gap);
         BinaryPrimitives.WriteInt32LittleEndian(to, id);
         BinaryPrimitives.WriteDoubleLittleEndian(to[4..], run.At);
         BinaryPrimitives.WriteDoubleLittleEndian(to[12..], run.Lift);
         BinaryPrimitives.WriteSingleLittleEndian(to[20..], run.From);
         BinaryPrimitives.WriteSingleLittleEndian(to[24..], run.To);
         to[28] = (byte)((run.Open ? 1 : 0) | (int)why << 1);
-        BinaryPrimitives.WriteDoubleLittleEndian(to[29..], gap.Shut);
-        BinaryPrimitives.WriteDoubleLittleEndian(to[37..], gap.Opened);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -222,11 +225,9 @@ public partial class RopewayService
         for (int o = 0; o + RunBytes <= bytes.Length; o += RunBytes)
         {
             var b = bytes.AsSpan(o, RunBytes);
-            int id = BinaryPrimitives.ReadInt32LittleEndian(b);
-            Take(id, new LiftRun(BinaryPrimitives.ReadDoubleLittleEndian(b[4..]),
+            Take(BinaryPrimitives.ReadInt32LittleEndian(b), new LiftRun(BinaryPrimitives.ReadDoubleLittleEndian(b[4..]),
                 BinaryPrimitives.ReadDoubleLittleEndian(b[12..]), BinaryPrimitives.ReadSingleLittleEndian(b[20..]),
                 BinaryPrimitives.ReadSingleLittleEndian(b[24..]), (b[28] & 1) != 0), (LiftWhy)(b[28] >> 1 & 3));
-            _runs[id] = _runs[id] with { Gap = new LiftGap(BinaryPrimitives.ReadDoubleLittleEndian(b[29..]), BinaryPrimitives.ReadDoubleLittleEndian(b[37..])) };
         }
     }
 
