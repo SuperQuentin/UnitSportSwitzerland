@@ -77,7 +77,7 @@ public static class MouthCheck
                     before.AddRange([V(a), V(a + prepared.Side + 1), V(a + 1), V(a), V(a + prepared.Side), V(a + prepared.Side + 1)]);
                 }
                 var beforeFaces = before.ToArray();
-                bank.Look(key, prepared, inv);
+                bank.Look(key, prepared, works, inv);
                 foreach (var (p, _) in works.Faces)
                 {
                     int was = MouthWorks.InOpening(stand.Roads!, p, stand.Walked, prepared.Side, (float)LeafStandIn.Offset, content.Holes?.ToHashSet(), 20).Count;
@@ -156,12 +156,13 @@ public static class MouthCheck
     private sealed class Bank
     {
         private int _leaves, _walls, _drops, _points, _lumps, _left, _over, _holes, _edge, _bare;
-        private long _ticks, _worst;
+        private long _ticks, _worst, _planTicks, _drawTicks;
+        private readonly ConcurrentDictionary<string, int> _why = new();
         private readonly ConcurrentBag<string> _places = new();
 
         public bool Ok => _left == 0 && _over == 0 && _holes == 0 && _edge == 0;
 
-        public void Look(CubeKey key, LeafCollision prepared, CultureInfo inv)
+        public void Look(CubeKey key, LeafCollision prepared, MouthWorks fresh, CultureInfo inv)
         {
             if (prepared.Stand.Mouths is not { Walls.Count: > 0 } works) return;
             Interlocked.Increment(ref _leaves);
@@ -169,6 +170,12 @@ public static class MouthCheck
             Interlocked.Add(ref _drops, works.Drops.Count);
             // the wall points with no road at their foot, over the way through or by the leaf's edge: nothing is taken down there
             Interlocked.Add(ref _bare, works.Walls.Sum(w => w.Length) - works.Drops.Sum(d => d.Line.Length));
+            long p0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            fresh.PlanDrops(prepared.Stand.Roads!, null);
+            Interlocked.Add(ref _planTicks, System.Diagnostics.Stopwatch.GetTimestamp() - p0);
+            var why = new Dictionary<string, int>();
+            fresh.PlanDrops(prepared.Stand.Roads!, null, why);
+            foreach (var (reason, count) in why) _why.AddOrUpdate(reason, count, (_, c) => c + count);
             if (works.Drops.Count == 0) return;
             int n = prepared.Side, bits = System.Numerics.BitOperations.Log2((uint)(n - 1));
             var drops = works.DropsInAnchor((float)LeafStandIn.Offset);
@@ -178,6 +185,17 @@ public static class MouthCheck
             long t = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
             Interlocked.Add(ref _ticks, t);
             for (long w = Interlocked.Read(ref _worst); t > w; w = Interlocked.Read(ref _worst)) if (Interlocked.CompareExchange(ref _worst, t, w) == w) break;
+            // the same on a whole mesh, as drawn
+            var mesh = new Vector3[n * n];
+            for (int k = 0; k < mesh.Length; k++) mesh[k] = new Vector3(prepared.Stand.Walked[k * 3], prepared.Stand.Walked[k * 3 + 1], prepared.Stand.Walked[k * 3 + 2]);
+            var ix = new List<int>(n * n * 6);
+            for (int j = 0; j + 1 < n; j++)
+                for (int i = 0; i + 1 < n; i++)
+                    if (prepared.Holes?.Contains(i + (j << bits)) != true) { int a = j * n + i; ix.AddRange([a, a + n + 1, a + 1, a, a + n, a + n + 1]); }
+            var index = ix.ToArray();
+            long d0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            PitTerrain.DropMesh(mesh, new Color[mesh.Length], new Vector3[mesh.Length], index, drops);
+            Interlocked.Add(ref _drawTicks, System.Diagnostics.Stopwatch.GetTimestamp() - d0);
             // the leaf's last squares are its neighbour's too: untouched
             var kept = new HashSet<(Vector3, Vector3, Vector3)>();
             for (int k = 0; k + 2 < now.Count; k += 3) kept.Add((now[k], now[k + 1], now[k + 2]));
@@ -190,14 +208,15 @@ public static class MouthCheck
             }
             foreach (var d in drops)
             {
-                PitTerrain.MeshProfile Of(List<Vector3> all)
+                List<Vector3> Near(List<Vector3> all)
                 {
                     var near = new List<Vector3>();
                     Rect2[] box = [d.Box.Grow(0.5f)];
                     for (int k = 0; k + 2 < all.Count; k += 3) if (PitTerrain.Meets(all[k], all[k + 1], all[k + 2], box)) near.AddRange([all[k], all[k + 1], all[k + 2]]);
-                    return new PitTerrain.MeshProfile(near);
+                    return near;
                 }
-                PitTerrain.MeshProfile before = Of(was), after = Of(now);
+                List<Vector3> nearWas = Near(was), nearNow = Near(now);
+                PitTerrain.MeshProfile before = new(nearWas), after = new(nearNow);
                 int lumps = 0, left = 0, holes = 0;
                 for (int k = 0; k + 1 < d.Line.Length; k++)
                     for (float s = 0.05f; s < 1; s += 0.3f)
@@ -209,7 +228,7 @@ public static class MouthCheck
                             Interlocked.Increment(ref _points);
                             if (a > bound + 0.3f) lumps++;
                             if (b > bound + 0.1f) left++;
-                            if (!float.IsNaN(a) && float.IsNaN(b)) holes++;
+                            if (Under(nearWas, p, -0.002f) && !Under(nearNow, p, 0.002f)) holes++;
                         }
                 Interlocked.Add(ref _lumps, lumps);
                 Interlocked.Add(ref _left, left);
@@ -231,10 +250,23 @@ public static class MouthCheck
                     }
         }
 
+        /// <summary>Whether a triangle lies under a point, its sides moved out by <paramref name="by"/> m.</summary>
+        private static bool Under(List<Vector3> t, Vector2 p, float by)
+        {
+            for (int k = 0; k + 2 < t.Count; k += 3)
+            {
+                float Off(Vector3 a, Vector3 b) => ((b.X - a.X) * (p.Y - a.Z) - (b.Z - a.Z) * (p.X - a.X)) / Math.Max(1e-4f, new Vector2(b.X - a.X, b.Z - a.Z).Length());
+                float x = Off(t[k], t[k + 1]), y = Off(t[k + 1], t[k + 2]), z = Off(t[k + 2], t[k]);
+                if (x >= -by && y >= -by && z >= -by) return true;
+            }
+            return false;
+        }
+
         public void Print(CultureInfo inv)
         {
             double ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            GD.Print(string.Create(inv, $"[mouthcheck] ground before the walls: {_walls} walls on {_leaves} leaves, {_drops} stretches taken down; of {_points} points {_lumps} stood over the road at the foot, {_left} now; {_over} over a wall's top; {_holes} holes; {_edge} squares changed at a leaf's edge; {_bare} wall points with nothing to take down; {_ticks * ms / Math.Max(1, _leaves):F1} ms a leaf, {_worst * ms:F1} at most"));
+            GD.Print(string.Create(inv, $"[mouthcheck] ground before the walls: {_walls} walls on {_leaves} leaves, {_drops} stretches taken down; of {_points} points {_lumps} stood over the road at the foot, {_left} now; {_over} over a wall's top; {_holes} holes; {_edge} squares changed at a leaf's edge; {_bare} wall points with nothing to take down; {_ticks * ms / Math.Max(1, _leaves):F1} ms a leaf, {_worst * ms:F1} at most; planned in {_planTicks * ms / Math.Max(1, _leaves):F1}, cut in the drawn mesh in {_drawTicks * ms / Math.Max(1, _leaves):F1} ms"));
+            GD.Print("[mouthcheck] nothing taken down before the walls: " + string.Join(", ", _why.OrderByDescending(w => w.Value).Select(w => $"{w.Key} {w.Value}")));
             foreach (string s in _places.OrderBy(s => s, StringComparer.Ordinal)) GD.Print(s);
         }
     }

@@ -26,6 +26,15 @@ public sealed record GroundDrop(Vector2[] Line, Vector2[] Out, float[] Level, fl
         return new Vector3(p.X, Level[k] + (row == 2 ? Rise * Bank : 0), p.Y);
     }
 
+    /// <summary>The box of each stretch between two points.</summary>
+    public IEnumerable<Rect2> Boxes => Enumerable.Range(0, Line.Length - 1).Select(k =>
+    {
+        var box = new Rect2(Line[k], Vector2.Zero);
+        for (int e = k; e <= k + 1; e++)
+            for (int row = 0; row < 3; row += 2) box = box.Expand(new Vector2(At(e, row).X, At(e, row).Z));
+        return box;
+    });
+
     public Rect2 Box
     {
         get
@@ -43,6 +52,9 @@ public static partial class PitTerrain
 {
     /// <summary>Ground this little over the bound is left, m.</summary>
     private const float DropLeast = 0.02f;
+
+    /// <summary>No ground triangle is longer than this in plan, m (a leaf's are 1.7).</summary>
+    private const float Side = 4f;
 
     /// <summary>A piece narrower than this is a hair the clipping's rounding left, m.</summary>
     private const float Hair = 1e-3f;
@@ -69,32 +81,53 @@ public static partial class PitTerrain
         Vector3[] normals, int[] indices, IReadOnlyList<GroundDrop> drops)
     {
         if (drops.Count == 0) return (vertices, colors, normals, indices);
-        var boxes = drops.Select(d => d.Box).ToArray();
-        var kept = new List<int>(indices.Length);
+        var boxes = drops.SelectMany(d => d.Boxes).ToArray();
+        var whole = boxes.Aggregate((p, q) => p.Merge(q));
         var near = new List<Piece>();
         for (int t = 0; t + 2 < indices.Length; t += 3)
         {
+            var a = vertices[indices[t]];
+            if (a.X < whole.Position.X - Side || a.X > whole.End.X + Side || a.Z < whole.Position.Y - Side || a.Z > whole.End.Y + Side) continue;
             int i0 = indices[t], i1 = indices[t + 1], i2 = indices[t + 2];
-            if (!Meets(vertices[i0], vertices[i1], vertices[i2], boxes)) { kept.Add(i0); kept.Add(i1); kept.Add(i2); continue; }
-            near.Add(new Piece([new(vertices[i0], colors[i0], normals[i0]), new(vertices[i1], colors[i1], normals[i1]), new(vertices[i2], colors[i2], normals[i2])], t));
+            if (!Meets(a, vertices[i1], vertices[i2], boxes)) continue;
+            near.Add(new Piece([new(a, colors[i0], normals[i0]), new(vertices[i1], colors[i1], normals[i1]), new(vertices[i2], colors[i2], normals[i2])], t));
         }
+        var looked = near.ConvertAll(p => p.Source);
         foreach (var d in drops) near = Drop(near, d);
 
         List<Vector3> v = new(), n = new();
         var c = new List<Color>();
+        var added = new List<int>();
+        var stays = new HashSet<int>();
         foreach (var piece in near)
         {
-            if (piece.Source >= 0)
-            {
-                for (int e = 0; e < 3; e++) kept.Add(indices[piece.Source + e]);
-                continue;
-            }
+            if (piece.Source >= 0) { stays.Add(piece.Source); continue; }
             int first = vertices.Length + v.Count;
             foreach (var (p, col, up) in piece.Poly) { v.Add(p); c.Add(col); n.Add(up); }
-            for (int k = 1; k + 1 < piece.Poly.Count; k++) { kept.Add(first); kept.Add(first + k); kept.Add(first + k + 1); }
+            for (int k = 1; k + 1 < piece.Poly.Count; k++) { added.Add(first); added.Add(first + k); added.Add(first + k + 1); }
         }
         if (v.Count == 0) return (vertices, colors, normals, indices);
-        return ([.. vertices, .. v], [.. colors, .. c], [.. normals, .. n], [.. kept]);
+        // the triangles that stay, in runs copied whole, then the new ones
+        var index = new int[indices.Length - (looked.Count - stays.Count) * 3 + added.Count];
+        int from = 0, to = 0;
+        foreach (int t in looked)
+        {
+            if (stays.Contains(t)) continue;
+            Array.Copy(indices, from, index, to, t - from);
+            to += t - from;
+            from = t + 3;
+        }
+        Array.Copy(indices, from, index, to, indices.Length - from);
+        added.CopyTo(index, to + indices.Length - from);
+        return (Joined(vertices, v), Joined(colors, c), Joined(normals, n), index);
+
+        static T[] Joined<T>(T[] a, List<T> more)
+        {
+            var all = new T[a.Length + more.Count];
+            Array.Copy(a, all, a.Length);
+            more.CopyTo(all, a.Length);
+            return all;
+        }
     }
 
     /// <summary><see cref="DropMesh"/> of a triangle soup (three points a triangle, front faces up), as faces: the collision of the same ground.</summary>
@@ -148,7 +181,9 @@ public static partial class PitTerrain
             }
             return y;
         }
-        Rect2[] whole = [drop.Box];
+        Rect2[] stretches = [.. drop.Boxes], whole = [stretches.Aggregate((p, q) => p.Merge(q))];
+        float lowest = drop.Level.Min();
+        var over = new List<int>();
         var result = new List<Piece>(ground.Count);
         var under = new List<Vector3>();   // the ground as it was, for the faces along the edges
         Color colour = default;
@@ -159,14 +194,24 @@ public static partial class PitTerrain
             bool reach = false;
             for (int k = 1; k + 1 < poly.Count; k++) reach |= Meets(poly[0].P, poly[k].P, poly[k + 1].P, whole);
             if (!reach) { result.Add(piece); continue; }
-            if (Area(poly) < 1e-6f) { result.Add(piece); continue; }   // an earlier drop's own face
+            bool stands = false;
+            foreach (var v in poly) stands |= v.P.Y > lowest + DropLeast;
+            if (!stands || Area(poly) < 1e-6f) { result.Add(piece); continue; }   // an earlier drop's own face
+            reach = false;
+            for (int k = 1; k + 1 < poly.Count; k++) reach |= Meets(poly[0].P, poly[k].P, poly[k + 1].P, stretches);
+            if (!reach) { result.Add(piece); continue; }
             for (int k = 1; k + 1 < poly.Count; k++) under.AddRange([poly[0].P, poly[k].P, poly[k + 1].P]);
+            over.Clear();
+            for (int m = 0; m < bound.Count; m++)
+                for (int k = 1; k + 1 < poly.Count; k++)
+                    if (Meets(poly[0].P, poly[k].P, poly[k + 1].P, bound[m].Box)) { over.Add(m); break; }
 
             var rest = new List<List<Corner>> { poly };
             var done = new List<Piece>();
             bool touched = false;
-            foreach (var (a, b, c, box) in bound)
+            foreach (int m in over)
             {
+                var (a, b, c, box) = bound[m];
                 var next = new List<List<Corner>>();
                 foreach (var r in rest)
                 {
@@ -206,13 +251,16 @@ public static partial class PitTerrain
         if (!any) return ground;
 
         // the steps: along the line (behind the wall), at the two ends, and past the bank if the ground still stands over it there
-        var profile = new MeshProfile(under);
         void Step(Vector3 from, Vector3 to, Vector2 facing)
         {
             Vector2 a = new(from.X, from.Z), b = new(to.X, to.Z);
             float len = a.DistanceTo(b);
             if (len < 1e-3f) return;
-            var pts = profile.Profile(a, b);
+            Rect2[] along = [new Rect2(a, Vector2.Zero).Expand(b).Grow(0.05f)];
+            var beside = new List<Vector3>();
+            for (int k = 0; k + 2 < under.Count; k += 3)
+                if (Meets(under[k], under[k + 1], under[k + 2], along)) beside.AddRange([under[k], under[k + 1], under[k + 2]]);
+            var pts = new MeshProfile(beside).Profile(a, b);
             float Y(Vector3 p) => Mathf.Lerp(from.Y, to.Y, a.DistanceTo(new Vector2(p.X, p.Z)) / len);
             for (int i = 0; i + 1 < pts.Count; i++)
             {

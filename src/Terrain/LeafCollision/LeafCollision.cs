@@ -204,7 +204,8 @@ public sealed class LeafCollision
     public static (HashSet<int> Cells, List<Vector3> Faces) DropCells(float[] v, int n, HashSet<int>? holes, HashSet<int>? gone, IReadOnlyList<GroundDrop> drops)
     {
         int bits = System.Numerics.BitOperations.Log2((uint)(n - 1));
-        var boxes = drops.Select(d => d.Box).ToArray();
+        var boxes = drops.SelectMany(d => d.Boxes).ToArray();
+        var whole = boxes.Aggregate((p, q) => p.Merge(q)).Grow(4);
         var cells = new HashSet<int>();
         var faces = new List<Vector3>();
         Vector3 V(int k) => new(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]);
@@ -212,6 +213,7 @@ public sealed class LeafCollision
             for (int i = 0; i + 1 < n; i++)
             {
                 int key = i + (j << bits), a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+                if (v[a * 3] < whole.Position.X || v[a * 3] > whole.End.X || v[a * 3 + 2] < whole.Position.Y || v[a * 3 + 2] > whole.End.Y) continue;
                 if (!PitTerrain.Meets(V(a), V(b), V(d), boxes) && !PitTerrain.Meets(V(a), V(d), V(c), boxes)) continue;
                 if (holes?.Contains(key) == true || gone?.Contains(key) == true) continue;
                 if (float.IsNaN(v[a * 3 + 1] + v[b * 3 + 1] + v[c * 3 + 1] + v[d * 3 + 1])) continue;
