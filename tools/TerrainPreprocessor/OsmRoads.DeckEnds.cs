@@ -9,6 +9,8 @@ namespace UnitSport.Tools.Preprocessor;
 /// carriageway at London ends 5.6 m from the Talbot Spur's centreline), so its open end takes the cutting's ground and the
 /// deck dives onto the track. Such an end takes the ground beyond the lower line instead, found along the approach that goes
 /// on from it, and the approach's stretch across the line's band is raised to that height so deck and approach still meet.
+/// The bridge's other ends are then looked at too: one that lies in a pit is raised out of it the same way (#3396: a deck raised
+/// at one end only slopes into the other's pit). Every other line that meets a raised one follows, eased down at its class's grade.
 /// </summary>
 public static partial class OsmRoads
 {
@@ -27,8 +29,27 @@ public static partial class OsmRoads
     /// <summary>An end changes only when the ground beyond lies at least this much over the end's own (else it is only near a line).</summary>
     public const double EndMinRaise = 1.5;
 
+    /// <summary>An eased line is back on its own ground within this many metres of the raised end, steeper than its class's grade if it must.</summary>
+    public const double EndEaseReach = 100;
+
+    /// <summary>Grades are compared over this many metres (the whole line where it is shorter).</summary>
+    private const double EndGradeOver = 10;
+
+    /// <summary>The steepest grade a raised bridge, its approaches and the lines eased from it may take where they were not steeper before.</summary>
+    internal static double EndGrade(RoadClass cls) => cls switch
+    {
+        RoadClass.Railway => 0.04,
+        RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp => 0.08,
+        RoadClass.Path => 0.15,
+        _ => 0.12,
+    };
+
+    /// <summary>A bridge end to raise: its position, its node, its own ground and the one it takes, the approach and its raised window.</summary>
+    private sealed record EndRaise(int Deck, (double Lat, double Lon) At, long Node, double Own, double Ground, int Approach, RoadExtractor.Notch Window, string Why);
+
     /// <summary>The ends logged once a run (a line is cut into every frame that reaches it).</summary>
     private static readonly ConcurrentDictionary<(long Deck, long Node), bool> EndLogged = new();
+    private static readonly ConcurrentDictionary<(long Line, long Node), bool> EaseLogged = new();
 
     /// <summary>
     /// The open ends over a lower line that passes under their bridge: the ground each takes instead of its own, by its position (as the structure graph
@@ -53,8 +74,11 @@ public static partial class OsmRoads
                 list.Add(k);
             }
         }
-        foreach (var deck in lines)
+        // the first rule: the open ends over a lower line
+        var raises = new Dictionary<(double Lat, double Lon), EndRaise>();
+        for (int di = 0; di < lines.Count; di++)
         {
+            var deck = lines[di];
             if (!deck.P.IsStructure || (deck.P.Flags & RoadFlags.Bridge) == 0 || deck.X.Length < 2 || deck.P.Ends == null) continue;
             foreach (int end in (int[])[0, 1])
             {
@@ -82,20 +106,261 @@ public static partial class OsmRoads
                     bool atStart = app.P.Refs[0] == node;
                     if (Beyond(app, atStart, lines[under], band, space) is not { } beyond) continue;
                     var (m, g) = beyond;
-                    double outM = atStart ? m : app.Along[^1] - m;
                     if (g - own < EndMinRaise) break;
-                    ground[(lat, lon)] = g;
-                    double from = atStart ? 0 : m, to = atStart ? m : app.Along[^1];
-                    if (!raised.TryGetValue(a, out var list)) raised[a] = list = new();
-                    list.Add(new RoadExtractor.Notch(from, to, g, g, Raise: true));
-                    if (EndLogged.TryAdd((deck.P.Id, node), true))
-                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                            $"  deck end: {deck.P.Uuid} ({deck.P.Cls}) at {lat:F5},{lon:F5} over {lines[under].P.Uuid} ({lines[under].P.Cls}): ground there {own:F2}, beyond {g:F2} ({outM:F0} m out along {app.P.Uuid}): end raised {g - own:F2} m"));
+                    raises[(lat, lon)] = new EndRaise(di, (lat, lon), node, own, g, a, Level(app, atStart, m, g), $"over {lines[under].P.Uuid} ({lines[under].P.Cls})");
                     break;
                 }
             }
         }
+        if (raises.Count == 0) return (ground, raised);
+
+        // the raised bridges' other ends, each raised where it lies in a pit; a bridge that got steeper than it was stays as it was
+        var accepted = new List<EndRaise>();
+        foreach (var (parts, ends) in RaisedBridges(lines, raises))
+        {
+            var bridge = new List<EndRaise>();
+            foreach (var (at, di, node) in ends)
+            {
+                if (raises.TryGetValue(at, out var r)) bridge.Add(r);
+                else if (Pit(lines, byEnd, di, at, node, space) is { } pit) bridge.Add(pit);
+            }
+            var heights = bridge.ToDictionary(r => r.At, r => r.Ground);
+            var (was, _) = SteepestOver(lines, byEnd, parts, ends, null, null, space);
+            var (now, limit) = SteepestOver(lines, byEnd, parts, ends, heights, bridge, space);
+            bool ok = now <= limit || now <= was;
+            foreach (var r in bridge)
+            {
+                var deck = lines[r.Deck].P;
+                if (EndLogged.TryAdd((deck.Id, r.Node), true))
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"  deck end: {deck.Uuid} ({deck.Cls}) at {r.At.Lat:F5},{r.At.Lon:F5} {r.Why}: ground there {r.Own:F2}, beyond {r.Ground:F2} ({r.Window.To - r.Window.From:F0} m out along {lines[r.Approach].P.Uuid}): ")
+                        + string.Create(CultureInfo.InvariantCulture, $"{(ok ? "end raised" : "left as it was, not raised")} {r.Ground - r.Own:F2} m; steepest of the bridge and its approaches {was * 100:F1} % -> {now * 100:F1} %"));
+            }
+            if (ok) accepted.AddRange(bridge);
+        }
+        foreach (var r in accepted)
+        {
+            ground[r.At] = r.Ground;
+            Window(raised, r.Approach, r.Window);
+        }
+        if (accepted.Count > 0) Ease(lines, lower, accepted, raised, space);
         return (ground, raised);
+    }
+
+    private static void Window(Dictionary<int, List<RoadExtractor.Notch>> raised, int line, RoadExtractor.Notch n)
+    {
+        if (!raised.TryGetValue(line, out var list)) raised[line] = list = new();
+        list.Add(n);
+    }
+
+    /// <summary>A level raised window from a line's end at the bridge to <paramref name="m"/> metres along it.</summary>
+    private static RoadExtractor.Notch Level(Planar app, bool atStart, double m, double g) =>
+        new(atStart ? 0 : m, atStart ? m : app.Along[^1], g, g, Raise: true);
+
+    /// <summary>
+    /// The bridges with a raised end: each one's parts (OSM cuts a bridge into several ways) and its open ends, joined
+    /// through the open ends each part reaches.
+    /// </summary>
+    private static List<(List<int> Parts, List<((double Lat, double Lon) At, int Deck, long Node)> Ends)> RaisedBridges(
+        List<Planar> lines, Dictionary<(double Lat, double Lon), EndRaise> raises)
+    {
+        var partsAt = new Dictionary<(double, double), List<int>>();
+        var open = new Dictionary<(double, double), (int Deck, long Node)>();
+        for (int k = 0; k < lines.Count; k++)
+        {
+            var p = lines[k].P;
+            if (!p.IsStructure || (p.Flags & RoadFlags.Bridge) == 0 || lines[k].X.Length < 2 || p.Ends == null) continue;
+            foreach (int end in (int[])[0, 1])
+            {
+                var at = end == 0 ? (p.Lat[0], p.Lon[0]) : (p.Lat[^1], p.Lon[^1]);
+                if (IsOpenEnd(p.Ends[end], at.Item1, at.Item2)) open[at] = (k, end == 0 ? p.Refs[0] : p.Refs[^1]);
+                foreach (var (lat, lon, _) in p.Ends[end])
+                {
+                    if (!partsAt.TryGetValue((lat, lon), out var list)) partsAt[(lat, lon)] = list = new();
+                    if (!list.Contains(k)) list.Add(k);
+                }
+            }
+        }
+        var result = new List<(List<int>, List<((double, double), int, long)>)>();
+        var seen = new HashSet<(double, double)>();
+        foreach (var start in raises.Keys)
+        {
+            if (!seen.Add(start)) continue;
+            var parts = new List<int>();
+            var ends = new List<((double, double), int, long)>();
+            var queue = new Queue<(double, double)>([start]);
+            while (queue.TryDequeue(out var at))
+            {
+                if (open.TryGetValue(at, out var o)) ends.Add((at, o.Deck, o.Node));
+                foreach (int k in partsAt[at])
+                {
+                    if (parts.Contains(k)) continue;
+                    parts.Add(k);
+                    foreach (var side in lines[k].P.Ends!)
+                        foreach (var (lat, lon, _) in side)
+                            if (seen.Add((lat, lon))) queue.Enqueue((lat, lon));
+                }
+            }
+            result.Add((parts, ends));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// A raised bridge's other end in a pit: within <see cref="EndLeaveReach"/> along an approach the ground climbs
+    /// <see cref="EndMinRaise"/> more than the approach's class may (<see cref="EndGrade"/>). It takes the ground of the pit's brink,
+    /// the point furthest over that grade. Null where the ground just goes on.
+    /// </summary>
+    private static EndRaise? Pit<TTile>(List<Planar> lines, Dictionary<long, List<int>> byEnd, int deck, (double Lat, double Lon) at, long node, IRoadSpace<TTile> space)
+        where TTile : struct, IEquatable<TTile>
+    {
+        if (!byEnd.TryGetValue(node, out var goOn)) return null;
+        EndRaise? best = null;
+        double most = EndMinRaise;
+        foreach (int a in goOn)
+        {
+            var app = lines[a];
+            bool atStart = app.P.Refs[0] == node;
+            double len = app.Along[^1], limit = EndGrade(app.P.Cls);
+            var (x0, y0) = At(app, atStart ? 0 : len);
+            if (space.Ground.Sample(x0, y0) is not { } own) continue;
+            for (double d = 1; d <= Math.Min(len, EndLeaveReach); d += 1)
+            {
+                double m = atStart ? d : len - d;
+                var (x, y) = At(app, m);
+                if (space.Ground.Sample(x, y) is not { } g || g - own - limit * d <= most) continue;
+                most = g - own - limit * d;
+                best = new EndRaise(deck, at, node, own, g, a, Level(app, atStart, m, g), "in a pit at its bridge's other end");
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The steepest grade of a bridge and its approaches (their first <see cref="EndLeaveReach"/> metres and the window after), as they
+    /// are or with ends raised, and the grade its class may take.
+    /// </summary>
+    private static (double Grade, double Limit) SteepestOver<TTile>(List<Planar> lines, Dictionary<long, List<int>> byEnd, List<int> parts,
+        List<((double Lat, double Lon) At, int Deck, long Node)> ends, Dictionary<(double Lat, double Lon), double>? heights, List<EndRaise>? bridge, IRoadSpace<TTile> space)
+        where TTile : struct, IEquatable<TTile>
+    {
+        double steepest = 0, limit = double.MaxValue;
+        foreach (int k in parts)
+        {
+            var p = lines[k].P;
+            limit = Math.Min(limit, EndGrade(p.Cls));
+            if (EndHeight(p.Ends![0], space, heights) is { } a && EndHeight(p.Ends![1], space, heights) is { } b)
+                steepest = Math.Max(steepest, Math.Abs(b - a) / Math.Max(lines[k].Along[^1], 1));
+        }
+        foreach (var (_, _, node) in ends)
+        {
+            if (!byEnd.TryGetValue(node, out var goOn)) continue;
+            foreach (int a in goOn)
+            {
+                var app = lines[a];
+                bool atStart = app.P.Refs[0] == node;
+                double len = app.Along[^1], over = Math.Min(EndGradeOver, len);
+                if (over < 1) continue;
+                double? Height(double d)
+                {
+                    double m = atStart ? d : len - d;
+                    var (x, y) = At(app, m);
+                    if (space.Ground.Sample(x, y) is not { } g) return null;
+                    if (bridge != null)
+                        foreach (var r in bridge)
+                            if (r.Approach == a && m >= r.Window.From && m <= r.Window.To) g = Math.Max(g, r.Ground);
+                    return g;
+                }
+                for (double d = 0; d + over <= Math.Min(len, EndLeaveReach + EndGradeOver) + 1e-6; d += 1)
+                    if (Height(d) is { } from && Height(d + over) is { } to) steepest = Math.Max(steepest, Math.Abs(to - from) / over);
+            }
+        }
+        return (steepest, limit);
+    }
+
+    /// <summary>
+    /// Every other line that meets a raised one follows it: from the shared node a raised window falls at the line's own class's
+    /// grade (<see cref="EndGrade"/>) until it meets the ground, on through the next lines where a line ends before that. Within
+    /// <see cref="EndEaseReach"/> metres in all, or by another structure's end, it is straight down to the ground there.
+    /// </summary>
+    private static void Ease<TTile>(List<Planar> lines, List<int> free, List<EndRaise> ends, Dictionary<int, List<RoadExtractor.Notch>> raised, IRoadSpace<TTile> space)
+        where TTile : struct, IEquatable<TTile>
+    {
+        const double Least = 0.05;   // a node this little over its ground pulls nothing with it
+        var at = new Dictionary<long, List<(int Line, int Point)>>();
+        foreach (int k in free)
+            for (int i = 0; i < lines[k].P.Refs.Length; i++)
+            {
+                long r = lines[k].P.Refs[i];
+                if (!at.TryGetValue(r, out var list)) at[r] = list = new();
+                list.Add((k, i));
+            }
+        var structures = new HashSet<long>();
+        foreach (var l in lines)
+            if (l.P.IsStructure) { structures.Add(l.P.Refs[0]); structures.Add(l.P.Refs[^1]); }
+
+        // the highest first: a node is left once, at the highest line that reaches it
+        var queue = new PriorityQueue<(long Node, double H, double Out), double>();
+        var left = new HashSet<long>();
+        var done = new HashSet<(int Line, int Point, int Dir)>();
+        void Pull(int line, double from, double to, double zFrom, double zTo, Func<double, double> outAt)
+        {
+            var l = lines[line];
+            for (int i = 0; i < l.P.Refs.Length; i++)
+            {
+                double m = l.Along[i];
+                if (m < from - 1e-6 || m > to + 1e-6) continue;
+                double h = zFrom + (zTo - zFrom) * (m - from) / Math.Max(to - from, 1e-6);
+                if (space.Ground.Sample(l.X[i], l.Y[i]) is { } g && h - g > Least) queue.Enqueue((l.P.Refs[i], h, outAt(m)), -h);
+            }
+        }
+        foreach (var r in ends)
+        {
+            queue.Enqueue((r.Node, r.Ground, 0), -r.Ground);
+            // its approach has its window already, from the end on
+            var app = lines[r.Approach];
+            bool atStart = app.P.Refs[0] == r.Node;
+            done.Add((r.Approach, atStart ? 0 : app.X.Length - 1, atStart ? 1 : -1));
+            double end = atStart ? 0 : app.Along[^1];
+            for (int i = 0; i < app.X.Length; i++)
+                if (app.Along[i] >= r.Window.From - 1e-6 && app.Along[i] <= r.Window.To + 1e-6)
+                    foreach (int dir in (int[])[-1, 1]) done.Add((r.Approach, i, dir));
+            Pull(r.Approach, r.Window.From, r.Window.To, r.Ground, r.Ground, m => Math.Abs(m - end));
+        }
+        while (queue.TryDequeue(out var q, out _))
+        {
+            if (!left.Add(q.Node) || !at.TryGetValue(q.Node, out var meet)) continue;
+            foreach (var (k, point) in meet)
+                foreach (int dir in (int[])[-1, 1])
+                {
+                    var l = lines[k];
+                    double m0 = l.Along[point], room = dir > 0 ? l.Along[^1] - m0 : m0;
+                    if (room < 0.01 || !done.Add((k, point, dir))) continue;
+                    double grade = EndGrade(l.P.Cls), reach = Math.Min(room, Math.Max(EndEaseReach - q.Out, 1));
+                    double? G(double d) { var (x, y) = At(l, m0 + dir * d); return space.Ground.Sample(x, y); }
+                    if (G(0) is not { } own || q.H - own <= Least) continue;
+                    double? meets = null;
+                    for (double d = 1; d < reach && meets is null; d += 1)
+                        if (G(d) is { } g && g >= q.H - grade * d) meets = d;
+                    double to = meets ?? reach, z = q.H - grade * to;
+                    bool goesOn = meets is null && reach >= room - 1e-6 && EndEaseReach - q.Out - reach > 1
+                        && !structures.Contains(dir > 0 ? l.P.Refs[^1] : l.P.Refs[0]);
+                    if (!goesOn && G(to) is { } there) z = there;
+                    double m1 = m0 + dir * to;
+                    var window = dir > 0 ? new RoadExtractor.Notch(m0, m1, q.H, z, Raise: true) : new RoadExtractor.Notch(m1, m0, z, q.H, Raise: true);
+                    Window(raised, k, window);
+                    // the points it passes have their windows on this line: only their other lines follow from there
+                    for (int i = 0; i < l.X.Length; i++)
+                        if (l.Along[i] > window.From + 1e-6 && l.Along[i] < window.To - 1e-6)
+                            foreach (int side in (int[])[-1, 1]) done.Add((k, i, side));
+                    int last = dir > 0 ? l.X.Length - 1 : 0;
+                    if (Math.Abs(l.Along[last] - m1) < 1e-6) done.Add((k, last, -dir));
+                    Pull(k, window.From, window.To, window.ZFrom, window.ZTo, m => q.Out + Math.Abs(m - m0));
+                    if (EaseLogged.TryAdd((l.P.Id, q.Node), true))
+                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                            $"  deck end eased: {l.P.Uuid} ({l.P.Cls}) at {l.P.Lat[point]:F5},{l.P.Lon[point]:F5}: from {q.H:F2} ({q.H - own:F2} m over its ground) down to {z:F2} over {to:F0} m, {(q.H - z) / to * 100:F1} %"));
+                }
+        }
     }
 
     /// <summary>Whether an end is open: the structure graph reached it from itself (no other part of the structure goes on there).</summary>
@@ -189,6 +454,18 @@ public static partial class OsmRoads
         var beside = Way(roads, 9, T("highway", "primary", "bridge", "yes", "layer", "1"), (32, 100, -120), (33, 130, -120));
         Way(roads, 10, T("highway", "primary"), (34, 60, -120), (32, 100, -120));
         var besideEast = Way(roads, 11, T("highway", "primary"), (33, 130, -120), (35, 200, -120));
+        // a ramp that starts at the raised end and stays in the cutting (#3396)
+        var ramp = Way(roads, 12, T("highway", "motorway_link", "oneway", "yes"), (11, 5.6, 30.5), (14, 5.6, 230));
+        // a railway bridge with a pit at both abutments, only its east end over a track
+        var pits = Way(rails, 13, T("railway", "rail", "bridge", "yes", "layer", "1"), (40, -180, 150), (41, -130, 150));
+        var pitWest = Way(rails, 14, T("railway", "rail"), (42, -240, 150), (40, -180, 150));
+        var pitEast = Way(rails, 15, T("railway", "rail"), (41, -130, 150), (43, -60, 150));
+        Way(roads, 16, T("highway", "track"), (44, -134, 125), (45, -134, 180));
+        // a short bridge whose far end lies low for good: raising the end over the track would make it steeper than it was
+        var low = Way(roads, 17, T("highway", "primary", "bridge", "yes", "layer", "1"), (50, -100, -200), (51, -90, -200));
+        Way(roads, 18, T("highway", "primary"), (52, -200, -200), (50, -100, -200));
+        var lowEast = Way(roads, 19, T("highway", "primary"), (51, -90, -200), (53, -20, -200));
+        Way(roads, 20, T("highway", "track"), (54, -93, -230), (55, -93, -180));
         var (lat0, lon0) = plane.ToLatLon(-250, -250);
         var (lat1, lon1) = plane.ToLatLon(250, 250);
         var region = new Region
@@ -211,6 +488,17 @@ public static partial class OsmRoads
         var side = byUuid[beside.Uuid].Line;
         Expect(Math.Abs(side.Z[^1] - (232 + EndLift)) < 0.01 && byUuid[besideEast.Uuid].Notches == null,
             $"an end beside a line that does not pass under its bridge is as it was ({side.Z[^1]:F2})");
+        var down = byUuid[ramp.Uuid].Notches;
+        Expect(down is { Length: 1 } && down[0].Raise && down[0].From == 0 && Math.Abs(down[0].ZFrom - 240) < 0.01 && down[0].To is > 95 and < 101 && Math.Abs(down[0].ZTo - 232) < 0.2,
+            $"a ramp from the raised end is eased down at 8 % ({(down is { Length: > 0 } ? $"{down.Length}: {down[0].From:F1}-{down[0].To:F1} m, {down[0].ZFrom:F2} to {down[0].ZTo:F2}" : "none")})");
+        var both = byUuid[pits.Uuid].Line;
+        Expect(Math.Abs(both.Z[0] - (240 + EndLift)) < 0.01 && Math.Abs(both.Z[^1] - (240 + EndLift)) < 0.01,
+            $"a bridge with a pit at both ends is raised at both ({both.Z[0]:F2} to {both.Z[^1]:F2})");
+        Expect(byUuid[pitWest.Uuid].Notches is { Length: 1 } w && Math.Abs(w[0].To - 60) < 0.01 && w[0].From is > 45 and < 53 && byUuid[pitEast.Uuid].Notches is { Length: 1 },
+            "both approaches of the bridge between two pits are raised");
+        var kept = byUuid[low.Uuid].Line;
+        Expect(Math.Abs(kept.Z[0] - (232 + EndLift)) < 0.01 && Math.Abs(kept.Z[^1] - (232 + EndLift)) < 0.01 && byUuid[lowEast.Uuid].Notches == null,
+            $"a bridge that would get steeper than it was stays as it was ({kept.Z[0]:F2} to {kept.Z[^1]:F2})");
         // an approach that ends at its bridge: its last point, summed a hair past the window's end, is still raised (#3396)
         var y = new double[] { 232, 232, 232 };
         RoadExtractor.Lower([new RoadExtractor.Notch(2, 10, 240, 240, Raise: true)], 0, [0, 5, 10 + 1e-7], y, 0);
@@ -218,10 +506,18 @@ public static partial class OsmRoads
         return fails;
     }
 
-    /// <summary>The check's ground: 240 m, and cuttings 8 m deep 7 m either side of the railway at E = 0 and of the road at E = 135, S of N = -100.</summary>
+    /// <summary>
+    /// The check's ground: 240 m; cuttings 8 m deep 7 m either side of the railway at E = 0 and of the road at E = 135, S of
+    /// N = -100; pits as deep at E = -180 and -130, N of N = 120; 232 m W of E = -88, S of N = -170, rising to 240 over 30 m.
+    /// </summary>
     private sealed class CutGround : IGround
     {
-        public double? Sample(double x, double y) => Math.Abs(x) < 7 || (Math.Abs(x - 135) < 7 && y < -100) ? 232 : 240;
+        public double? Sample(double x, double y)
+        {
+            if (y < -170 && x < -58) return 232 + 8 * Math.Clamp((x + 88) / 30, 0, 1);
+            if (y > 120 && (Math.Abs(x + 180) < 9 || Math.Abs(x + 130) < 9)) return 232;
+            return Math.Abs(x) < 7 || (Math.Abs(x - 135) < 7 && y < -100) ? 232 : 240;
+        }
     }
 
     /// <summary>The check's plane: the made-up ways' own metres, looked up by their points' latitude and longitude.</summary>
