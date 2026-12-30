@@ -208,7 +208,8 @@
   `Terrain/Fixture/FixtureLifts`): every type of lift side by side on one snow slope, two of them with a closed hall
   round the bottom station. A new type gets a row there: `FixtureLiftsTests` fails until every type Switzerland has is in it.
 - **Checks**: `tools/cabinnetcheck.sh` (net tier, no terrain data, #2341): on the fun course's gondola two players walk into the same
-  moving cabin with no key, ride up, walk out and ride another down; each must stay aboard and see the other at its place in it.
+  moving cabin with no key, ride up, walk out and ride another down; each must stay aboard and see the other at its place in it. With a name
+  from the "Ski area" (`tools/cabinnetcheck.sh "Small cable car, one cabin"`) they ride that lift: a cable car is waited for at its platform.
   - `--ride skis,150 --at 2583512,1105282 --lift` (a 314 m T-bar near Verbier): boarded at
   once, up 51 m in 104 s, set down on skis, RESULT ok. On the chairlift
   (`--at 2584724,1105182`, 1390 m, about 5 min) the ride and camera are shown by `--midshot`.

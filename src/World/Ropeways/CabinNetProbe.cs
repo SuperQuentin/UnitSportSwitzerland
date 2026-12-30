@@ -14,6 +14,7 @@ namespace UnitSport.World.Ropeways;
 /// <c>--cabinnet A|B</c> with <c>--connect</c> (driven by <c>tools/cabinnetcheck.sh</c>, #2341): two players walk into the same
 /// moving cabin of the fun course's gondola (<see cref="FunCourse.GondolaFoot"/>), ride it up, walk out, and ride another down.
 /// Neither presses a key, neither may leave the cabin on the way, and each must see the other stand in it at its place.
+/// With <c>--cabinlift "Small cable car, one cabin"</c>: one of the Ski area's lifts instead (<see cref="FixtureLifts.Main"/>).
 /// </summary>
 public partial class CabinNetProbe : Core.ChatProbe
 {
@@ -29,6 +30,8 @@ public partial class CabinNetProbe : Core.ChatProbe
     public CabinNetProbe() : this(null!) { }
 
     private RopewayLine _line = null!;
+    /// <summary>The Ski area's lift, null for the fun course's gondola.</summary>
+    private static string? Lift => Core.CmdArgs.Value("--cabinlift");
     private string Other => _role == "A" ? "B" : "A";
 
     /// <summary>Where each stands in the cabin, in its frame: between the two benches, on either side.</summary>
@@ -47,16 +50,19 @@ public partial class CabinNetProbe : Core.ChatProbe
 
     private async Task<bool> AtTheFoot()
     {
-        var foot = World.Fun.FunWorld.At(FunCourse.GondolaFoot.X + 6, FunCourse.GondolaFoot.Y + (_role == "A" ? 0 : 3), 0);
+        int kind = Lift == null ? -1 : Array.FindIndex(FixtureLifts.Main, k => k.Name == Lift);
+        if (Lift != null && kind < 0) { Expect(false, $"a lift '{Lift}' in the Ski area"); return false; }
+        var (x, y) = kind < 0 ? (FunCourse.GondolaFoot.X, FunCourse.GondolaFoot.Y) : (FixtureLifts.X(kind), FixtureLifts.FootY - 8);
+        var foot = World.Fun.FunWorld.At(x + 6, y + (_role == "A" ? 0 : 3), 0);
         Vector3 spot = default;
         float ground = 0;
         bool loaded = await Until(() => Me is { Origin: { } o, Terrain: { } t } && t.TryGetHeight(spot = o.ToWorld(foot), out ground), 60);
-        Expect(loaded, "the ground at the course's gondola loaded");
+        Expect(loaded, $"the ground at the course's {Lift ?? "gondola"} loaded");
         if (!loaded) return false;
         Me!.DebugLaunch(spot with { Y = ground + 0.5f }, Vector3.Zero);
         RopewayLine? line = null;
-        bool found = await Until(() => Me is { } me && me.IsOnFloor() && (line = RopewayService.Instance?.Nearest(me.GlobalPosition, 40)) is { Kind: RopewayKind.Gondola }, 60);
-        Expect(found, "the gondola's line is known where it starts");
+        bool found = await Until(() => Me is { } me && me.IsOnFloor() && (line = RopewayService.Instance?.Nearest(me.GlobalPosition, 40)) is { Cabin: true } && (Lift == null || line.Name == Lift), 60);
+        Expect(found, $"the {Lift ?? "gondola"}'s line is known where it starts");
         if (found) _line = line!;
         return found;
     }
@@ -66,19 +72,24 @@ public partial class CabinNetProbe : Core.ChatProbe
     {
         var p = _line.Profile;
         string way = up ? "up" : "down";
-        // metres round: where one gets in, 3 m into the platform's slow stretch
-        double from = up ? 3 : p.Length + p.Turn + 3, leaves = up ? p.Length - 6 : p.Round - p.Turn - 6;
-        await Put(from);
+        // metres round: where one gets in, 3 m into the platform's slow stretch; a cable car stands at the very end
+        bool shuttle = _line.Shuttle;
+        double from = shuttle ? up ? 0 : p.Length : up ? 3 : p.Length + p.Turn + 3;
+        double leaves = shuttle ? (up ? p.Length : p.Round) - 0.05 : up ? p.Length - 6 : p.Round - p.Turn - 6;
+        var (carrier, wait) = shuttle ? Standing(up) : (0, 0);
+        await Put(from, carrier);
         Say($"waits {way}");
         if (!await Heard(Other, $"waits {way}", 60)) { Expect(false, $"{Other} waits for the way {way}"); return; }
 
         // A picks the cabin, so that both go for the same one
-        int carrier;
         if (_role == "A")
         {
-            var (next, wait) = RopewayMotion.NextAt(_line, from, RopewayService.TimeOf(_line));
-            if (wait < 4) next = RopewayMotion.NextAt(_line, from, RopewayService.TimeOf(_line) + wait + 1).Carrier;
-            carrier = next;
+            if (shuttle) (carrier, wait) = Standing(up);
+            else
+            {
+                (carrier, wait) = RopewayMotion.NextAt(_line, from, RopewayService.TimeOf(_line));
+                if (wait < 4) (carrier, wait) = RopewayMotion.NextAt(_line, from, RopewayService.TimeOf(_line) + wait + 1);
+            }
             Say(FormattableString.Invariant($"cabin {way} {carrier}"));
         }
         else
@@ -89,8 +100,19 @@ public partial class CabinNetProbe : Core.ChatProbe
         }
         string key = CabinHost.KeyOf(_line.Id, carrier);
         CabinHost? Host() => DeckHosts.Of(key) as CabinHost;
-        double Q() => RopewayMotion.Loop(_line, carrier, RopewayService.TimeOf(_line));
-        bool comes = await Until(() => Host() is { DeckDoors: not 0 } && Math.Abs(Q() - from) < 0.5, 90);
+        // a cable car's cabin that waits at the bottom is a whole round away from where it started, and 0 m into the next
+        double Q() => RopewayMotion.Loop(_line, carrier, RopewayService.TimeOf(_line)) is var q && shuttle && up && q > p.Round - 1 ? q - p.Round : q;
+        if (shuttle)
+        {
+            await Put(from, carrier);   // the other track's platform, when that cabin comes first
+            if (_role == "A" && wait > 60 && await LogIn(Password))
+            {
+                Chat!.Send(FormattableString.Invariant($"/speed {Hurry}"));
+                await Until(() => Arrives(carrier, up) < 20, wait);
+                Chat!.Send("/speed 1");
+            }
+        }
+        bool comes = await Until(() => Host() is { DeckDoors: not 0 } && Math.Abs(Q() - from) < 0.5, shuttle ? p.Period + 30 : 90);
         Expect(comes, $"cabin {carrier} comes by with its doors open (at {Q():F1} m round, doors {Host()?.DeckDoors})");
         if (!comes || Host() is not { } host) return;
 
@@ -153,14 +175,34 @@ public partial class CabinNetProbe : Core.ChatProbe
     /// <summary>The other player as this peer draws them.</summary>
     private FootPlayer? Copy() => FootPlayer.InTree.FirstOrDefault(f => IsInstanceValid(f) && !f.Npc && !f.IsMultiplayerAuthority());
 
-    /// <summary>Beside the cabins' way, on their right, where they are <paramref name="q"/> m round.</summary>
-    private async Task Put(double q)
+    /// <summary>In how many seconds a cable car's cabin comes to a stand at an end.</summary>
+    private double Arrives(int carrier, bool bottom)
+    {
+        var p = _line.Profile;
+        double phase = (RopewayService.TimeOf(_line) + carrier * p.Interval) % p.Period;
+        double left = (bottom ? p.Period - RopewayMotion.Dwell : p.RideTime) - phase;
+        return left < 0 ? left + p.Period : left;
+    }
+
+    /// <summary>The cable car's cabin that comes to a stand at an end next, one that is due in less than 4 s left out.</summary>
+    private (int Carrier, double Wait) Standing(bool bottom) =>
+        Enumerable.Range(0, 2).Where(i => _line.Only is not { } only || i == only)
+            .Select(i => (i, Wait: Arrives(i, bottom) is var w && w < 4 ? w + _line.Profile.Period : w)).MinBy(c => c.Wait);
+
+    /// <summary>Beside the cabins' way, on their right, where they are <paramref name="q"/> m round; a cable car's at its cabin's door side.</summary>
+    private async Task Put(double q, int carrier)
     {
         var p = _line.Profile;
         bool down = q > p.Length;
         var (e, n, alt, de, dn) = _line.At((float)(down ? 2 * p.Length + p.Turn - q : q));
         // beside the cable on the way up, or past the return side
         double off = down ? -_line.Side - 1.9 : 1.9, back = (_role == "A" ? 0 : 1.2) * (down ? 1 : -1);
+        if (_line.Shuttle)
+        {
+            var shape = CabinShape.Of(_line, carrier);
+            (e, n, alt, de, dn) = _line.At((float)q);
+            off = (carrier == 1 ? -_line.Side : 0) + shape.DoorSide * (shape.HalfWidth + 1.1);
+        }
         var spot = Me!.Origin!.ToWorld(e + dn * off + de * back, n - de * off + dn * back, alt - _line.Hang + 0.4f);
         Me.DebugLaunch(spot, Vector3.Zero);
         Expect(await Until(() => Me.IsOnFloor(), 20), "stands at the platform's place");
