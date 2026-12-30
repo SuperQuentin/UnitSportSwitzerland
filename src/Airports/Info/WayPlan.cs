@@ -431,7 +431,18 @@ public sealed class WayPlan
     internal static bool InCone(WaySign? from, WayArrow? arrow, Vector2 at, Vector2 p) => from == null || arrow is not { } a || Dir(p - at).Dot(Points(from.Reads, a)) >= WayReader.Cone;
 
     private bool CanLead(WaySign? from, WayArrow? arrow, int level, Vector2 at, WaySign s) => s != from && s.Level == level && at.DistanceTo(s.At) is > 1 and <= Reach
-        && WayReader.Faces(s.At, s.Faces, at, s.Link >= 0) && InCone(from, arrow, at, s.At) && Walk.Sees(level, at, s.At);
+        && WayReader.Faces(s.At, s.Faces, at, s.Link >= 0) && InCone(from, arrow, at, s.At) && (Walk.Sees(level, at, s.At) || ThroughGlass(level, at, s));
+
+    /// <summary>From a jet bridge's landing the board over its own stairs is read through the glass between the two (#3327), which a walk's view takes for a wall.</summary>
+    internal bool ThroughGlass(int level, Vector2 at, WaySign s)
+    {
+        if (s.Link < 0 || s.Up || s.Level != level || at.DistanceTo(s.At) > Glass) return false;
+        int stairs = Plan.Links[s.Link].UpperZone, zone = Walk.ZoneOf(level, at);
+        return zone >= 0 && Plan.Zones[zone].Kind == ZoneKind.Landing && Plan.Zones[stairs].Kind == ZoneKind.Stairwell && Plan.Doors.Exists(d => d.From == zone && d.To == stairs);
+    }
+
+    /// <summary>The farthest that is told of a board through those panes, metres.</summary>
+    private const float Glass = 9;
 
     internal bool SeesMark(WaySign? from, WayArrow? arrow, int level, Vector2 at, WayTarget t) => t.Marks.Any(m => m.Level == level && (m.At.DistanceTo(at) < 2 || m.At.DistanceTo(at) <= Read
         && (m.Faces is not { } f || WayReader.Faces(m.At, f, at, true)) && InCone(from, arrow, at, m.At) && Walk.Sees(level, at, m.At)

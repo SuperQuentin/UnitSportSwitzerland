@@ -28,7 +28,7 @@ public static class WayReader
             if (d >= bestD || d > under && !Faces(s.At, s.Faces, at, s.Link >= 0)) continue;
             if (d > under && !WayPlan.InCone(arrow == null ? null : from, arrow, at, s.At)) continue;
             // (right at the stairs, round the edge of the door one was just sent through, is as good as seen)
-            if (!plan.Walk.Sees(level, at, s.At) && !(s.Link >= 0 && d <= under && plan.Walk.Between(level, at, s.At, 8) <= Beside)) continue;
+            if (!plan.Walk.Sees(level, at, s.At) && !plan.ThroughGlass(level, at, s) && !(s.Link >= 0 && d <= under && plan.Walk.Between(level, at, s.At, 8) <= Beside)) continue;
             (best, bestD) = (s, d);
         }
         return best;

@@ -38,6 +38,25 @@ public class TerminalHeadTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(heads >= least, $"{heads} of {contact}");
     }
 
+    /// <summary>One board in a stairwell, over its stairs, which says both the bags and the way out: it is read through the glass from the landing.</summary>
+    [Theory]
+    [InlineData("LSGG")]
+    [InlineData("LSZH")]
+    public void OneBoardHangsInEachStairwell(string icao)
+    {
+        foreach (var (name, plan, heads) in Plans(icao))
+        {
+            if (heads.Count == 0) continue;
+            var ways = new UnitSport.Airports.Info.WayPlan(plan);
+            foreach (var g in heads)
+            {
+                int well = plan.Doors.Find(d => d.From == plan.LandingOf(g)!.Id && d.To >= 0 && d.To != d.From)!.To;
+                var sign = Assert.Single(ways.Signs, s => ways.Walk.ZoneOf(s.Level, s.At) == well);
+                Assert.True(sign.Link >= 0 && !sign.Up && plan.Links[sign.Link].Kind == LinkKind.Stairs, $"{name} gate {g.Ref}");
+            }
+        }
+    }
+
     /// <summary>The landing has the bridge's door, one from the lounge and one to its stairs; from it one gets down to the way of who lands by the stairs and by the lift.</summary>
     [Theory]
     [InlineData("LSGG")]
