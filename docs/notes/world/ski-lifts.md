@@ -192,7 +192,7 @@
     its door (`CabinPlaces`: a gondola's benches, a cable car's two ends), so a player always has room and a free way in. A cable car's gather over up to 4 minutes, each to the
     place they will leave from. Up only: nobody of the crowd rides down. Skis are off in a cabin. Who has left the queue still rides after a closing.
   - **Halls** (`LiftPeopleWays`): the way in through the nearest door round the rails, the control cabin and the portal to the back of the queue, and
-    the way off out through the door the signs show; found once a station on a 25 cm grid. A closed end without a `LiftHall` has no crowd.
+    the way off out through the door the signs show; found once a station on a 25 cm grid, on a worker (`RopewayService.CrowdSoon`, up to tens of ms). A lane with a portal's column before it stays empty. A closed end without a `LiftHall` has no crowd.
     `LiftPeopleCabinTests` follows them at every real cabin lift and hall: no jump, through no wall, rail or shut door.
   - `LiftPeopleCrowd.Attendant` picks where the attendant stands: out of the carriers' way, 1.5 m from where people get on or off, inside a hall; tested at every real station.
   - Everybody keeps their lane of the queue (`Lane`, the lanes in turn) and only goes straight on (`A_queue_moves_straight_on`).
