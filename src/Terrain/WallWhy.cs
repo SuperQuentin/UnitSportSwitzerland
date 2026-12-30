@@ -43,7 +43,7 @@ public static class WallWhy
         TownBlocks.Apply(tile, addresses);
         FloorLift.Apply(tile, grid, roads);
         var doors = BuildingFootprint.ComputeDoors(tile, roads, grid);
-        var mesh = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors, grid);
+        var mesh = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors, grid, roads: roads);
         if (mesh == null) { sb.AppendLine("no mesh"); return Finish(sb, outPath, 1); }
         var types = BuildingTypes.For(tile);
         // the walked ground (the terrain with the roads blended in, as the floor lift reads it)

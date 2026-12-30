@@ -2667,7 +2667,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         var houseRows = farBoxes == null && !HouseRows.Off ? HouseRows.For(bTile, await source.LoadAddressesAsync(id, ct)) : null;
                         ct.ThrowIfCancellationRequested();
                         if (farBoxes != null) buildings = ChunkNode.ToArrayMesh(farBoxes, buildingMaterial);
-                        else if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride, houseRows) is { } buildingData)
+                        else if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride, houseRows, doorRoads) is { } buildingData)
                         {
                             ct.ThrowIfCancellationRequested();
                             if (cells)
@@ -2793,7 +2793,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
 
                 // one corridor pass, applied twice at different clearances
                 var blend = roadTile != null && (wantCollision || visualBlend)
-                    ? TerrainMeshBuilder.ComputeRoadBlend(roadTile) : null;
+                    ? TerrainMeshBuilder.SharedRoadBlend(roadTile) : null;
 
                 float[]? blendedCollision = null;
                 Vector3[][]? bridgeCollision = null;

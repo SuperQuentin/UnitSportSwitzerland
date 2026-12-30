@@ -358,11 +358,13 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
         // a semi-basement's window under each column, its stone surround, two bars
         float x0 = 0.32 * window_spacing, x1 = 0.68 * window_spacing;
         float y0 = 0.25, y1 = min(storey_h - 0.6, 1.75);   // its head just under the water table: most of it shows where a street meets the wall a metre down
+        float full = y1 - y0;
         float sur = 0.12;
         // StoreyFoot.SemiWindowFoot (#2777): its sill and surround over the ground at both its corners, the window shortened
-        // to it where a street meets the wall less deep (a Geneva front, Lutry); left out where under 0.35 m of it would show
+        // to it where a street meets the wall less deep (a Geneva front, Lutry); left out where under a third of it would
+        // show. The ground is the walked surface where a road or pavement stands over the terrain (#3238)
         if (drop > -50.0) y1 = min(y1, min(drop + (x0 - cu) * slope, drop + (x1 - cu) * slope) - off - 0.15);
-        bool clear = y1 - y0 >= 0.35;
+        bool clear = y1 - y0 >= full / 3.0;   // a sliver over the pavement is a slot, not a window (#3238)
         if (clear && cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
             if (cu > x0 && cu < x1 && d > y0 && d < y1) {
                 bool lit = hash(vec2(column, -1.0) + 11.3 + nw_salt()) > night_lit_from(vec2(column, 0.0));

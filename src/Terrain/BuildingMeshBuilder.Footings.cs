@@ -201,13 +201,15 @@ public static partial class BuildingMeshBuilder
     /// darkened (a castle's stone, a house's render gone to its plinth), flagged <see cref="FootingFlag"/>.
     /// </summary>
     private static void AppendFootings(BuildingTile tile, BuildingTypeMap types, List<Footing> footings,
-        List<Vector3> v, List<Color> c, List<float> f, ChunkGrid? ground = null, FacadeSink? faced = null, WallFrames? walls = null)
+        List<Vector3> v, List<Color> c, List<float> f, ChunkGrid? ground = null, FacadeSink? faced = null, WallFrames? walls = null,
+        RoadTile? roads = null)
     {
         var colours = new Dictionary<int, Color>();
         var fronts = new Dictionary<int, PlinthFront?>();
         // how far each building's footings reach down: outside a town only a deep one is dressed (#2777)
         var depths = new Dictionary<int, float>();
-        var carry = new Dictionary<(int, int), float>();   // a dressed base's ground under its walls' corners (#2777)
+        // a dressed base's ground under its walls' corners (#2777), the walked surface where it is higher (#3238)
+        var line = ground != null ? new GroundLine(ground, roads) : null;
         if (faced != null && ground != null)
             foreach (var ft in footings)
             {
@@ -220,7 +222,7 @@ public static partial class BuildingMeshBuilder
             if (faced != null && ground != null)
             {
                 if (!fronts.TryGetValue(ft.Building, out var front)) fronts[ft.Building] = front = PlinthFrontOf(tile, types, ft.Building, ground, depths[ft.Building]);
-                if (front != null && AppendFacedFooting(tile, ground, tile.Buildings[ft.Building], front, ft, faced, carry, walls)) continue;
+                if (front != null && AppendFacedFooting(tile, ground, tile.Buildings[ft.Building], front, ft, faced, line!, walls)) continue;
             }
             if (!colours.TryGetValue(ft.Building, out var colour))
             {
@@ -307,7 +309,7 @@ public static partial class BuildingMeshBuilder
     /// footing names its triangle; one without (-1) is looked for.
     /// </summary>
     private static bool AppendFacedFooting(BuildingTile tile, ChunkGrid ground, Building b, PlinthFront front, Footing ft, FacadeSink sink,
-        Dictionary<(int, int), float> carry, WallFrames? walls = null)
+        GroundLine line, WallFrames? walls = null)
     {
         static bool On(Vector3 p, Vector3 u, Vector3 w)
         {
@@ -334,11 +336,10 @@ public static partial class BuildingMeshBuilder
             float xA = front.Count, xB = front.Count;
             if ((flag == 0f || flag == DressedFootFlag || flag == DressedStoneFlag || Semi(flag)) && !CarryOff && !StoreyFootOff)
             {
-                var (u, w) = Both(ft.A, ft.B, a, c) ? (a, c) : Both(ft.A, ft.B, c, d) ? (c, d) : (d, a);
-                float du = DropOut(tile, ground, b, u, run.Tangent, carry), dw = DropOut(tile, ground, b, w, run.Tangent, carry);
-                float Along(Vector3 p) { var e = w - u; float l2 = e.LengthSquared(); return l2 > 1e-8f ? Mathf.Clamp((p - u).Dot(e) / l2, 0f, 1f) : 0f; }
-                xA = StoreyFoot.Carry(front.Count, Mathf.Lerp(du, dw, Along(ft.A)));
-                xB = StoreyFoot.Carry(front.Count, Mathf.Lerp(du, dw, Along(ft.B)));
+                // the wall triangle's own ground line (SpanOf), so the storeys it carries down meet the wall's
+                var span = SpanOf(tile, line, b, a, c, d, run, front.Storey);
+                xA = StoreyFoot.Carry(front.Count, span.At(ft.A, run.Tangent));
+                xB = StoreyFoot.Carry(front.Count, span.At(ft.B, run.Tangent));
             }
             // the wall triangle's own colour, its house number in its bytes (#3091); worked out again only without the main mesh
             var wallColour = walls?.Colour(ft.Building, t) ?? front.Wall;

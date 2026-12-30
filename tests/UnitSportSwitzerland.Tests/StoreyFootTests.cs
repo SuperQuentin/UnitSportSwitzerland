@@ -87,6 +87,8 @@ public class StoreyFootTests
         Assert.Equal(1.75f, StoreyFoot.SemiWindowFoot(3.3f, 11.7f), 3);   // bb1: the street far under it, #2423's window
         Assert.Equal(1.05f, StoreyFoot.SemiWindowFoot(3f, 1.2f), 3);      // a Geneva front: the pavement 1.2 m under the floor
         Assert.True(float.IsNaN(StoreyFoot.SemiWindowFoot(3f, 0.6f)));     // Lutry's high end: 0.2 m would show, none
+        Assert.True(float.IsNaN(StoreyFoot.SemiWindowFoot(3f, 0.85f)));    // 0.45 m of its 1.5 m: under a third, a slot (#3238)
+        Assert.Equal(0.9f, StoreyFoot.SemiWindowFoot(3f, 1.05f), 3);       // 0.65 m: over a third, drawn
     }
 
     [Fact]
@@ -136,5 +138,44 @@ public class StoreyFootTests
         Assert.False(StoreyFoot.Dressed(town: true, deepest: 11.7f, semiBasements: true));
         Assert.False(StoreyFoot.Dressed(town: false, deepest: 11.7f, semiBasements: true));   // not outside a town either
         Assert.True(StoreyFoot.Dressed(town: false, deepest: 11.7f, semiBasements: false));
+    }
+    [Fact]
+    public void A_ground_line_clear_of_the_ground_between_its_ends_is_left_as_it_was()
+    {
+        // a street 1.2 m under the floor at both ends, the pavement between them no higher
+        Assert.Equal((1.2f, 1.2f), StoreyFoot.RaiseLine(1.2f, 1.2f, new[] { 0.25f, 0.5f, 0.75f }, new[] { 1.3f, 1.2f, 1.25f }));
+        // a sloping street: the line follows it
+        Assert.Equal((0.5f, 2.5f), StoreyFoot.RaiseLine(0.5f, 2.5f, new[] { 0.5f }, new[] { 1.5f }));
+    }
+
+    [Fact]
+    public void A_pavement_between_a_walls_corners_raises_its_ground_line_over_every_sample()
+    {
+        // #3238: a road's camber 0.6 m over the straight line in the middle of a level 12 m wall
+        float[] at = { 0.25f, 0.5f, 0.75f }, drop = { 1.0f, 0.6f, 1.0f };
+        var (d0, d1) = StoreyFoot.RaiseLine(1.2f, 1.2f, at, drop);
+        for (int i = 0; i < at.Length; i++) Assert.True(d0 + (d1 - d0) * at[i] <= drop[i] + 1e-4f, $"sample {i} under the line");
+        // both ends lowered alike: keeping one end costs as much and tilts the line
+        Assert.Equal(0.6f, d0, 3);
+        Assert.Equal(0.6f, d1, 3);
+        // a bump near one end: that end is lowered, the far one kept
+        (d0, d1) = StoreyFoot.RaiseLine(2f, 2f, new[] { 0.1f, 0.5f }, new[] { 1.5f, 2f });
+        Assert.Equal(2f, d1, 3);
+        Assert.True(d0 + (d1 - d0) * 0.1f <= 1.5f + 1e-4f);
+        Assert.Equal(1.3f / 0.9f, d0, 3);
+    }
+    [Fact]
+    public void The_ground_line_stays_clear_a_window_past_its_triangles_ends()
+    {
+        // #3238: the shader carries a triangle's line on to a window's far side across the seam with the next triangle;
+        // a pavement rising past the far end (share 1.2) lowers the line there, and the samples inside stay clear
+        float[] at = { 0.5f, 1.2f }, drop = { 1.0f, 0.4f };
+        var (d0, d1) = StoreyFoot.RaiseLine(1.0f, 1.0f, at, drop);
+        for (int i = 0; i < at.Length; i++) Assert.True(d0 + (d1 - d0) * at[i] <= drop[i] + 1e-3f, $"sample {i} under the line");
+        Assert.True(d0 + d1 > 1.0f, "kept more than both lowered alike");
+        // past the near end (share -0.2) too
+        (d0, d1) = StoreyFoot.RaiseLine(1.0f, 1.0f, new[] { -0.2f, 0.5f }, new[] { 0.4f, 1.0f });
+        Assert.True(d0 + (d1 - d0) * -0.2f <= 0.4f + 1e-3f);
+        Assert.True(d0 + (d1 - d0) * 0.5f <= 1.0f + 1e-3f);
     }
 }

@@ -25,6 +25,14 @@ public static partial class TerrainMeshBuilder
     /// </summary>
     public sealed record RoadBlend(int[] Cells, float[] Lo, float[] Hi, float[] Clear);
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoadTile, RoadBlend> SharedBlends = new();
+
+    /// <summary>
+    /// A road tile's blend (<see cref="ComputeRoadBlend"/>, with its roofs), computed once for all who ask while the tile is
+    /// held: the floor lift, the buildings' ground line (#3238) and the terrain read the same one. The record is never changed.
+    /// </summary>
+    public static RoadBlend SharedRoadBlend(RoadTile roadTile) => SharedBlends.GetValue(roadTile, t => ComputeRoadBlend(t));
+
     /// <summary>
     /// The visual clearance holds under a road, its sidewalks and corners, and fades out over this
     /// many metres of its slopes: a road lying at the ground (#119) would otherwise sit in a trench

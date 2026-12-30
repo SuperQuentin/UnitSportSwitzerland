@@ -70,7 +70,7 @@ GODOT=${GODOT:-godot}
 # Picked from S1's settlement map (#2252) on the D: tiles: the densest cells of the type, the street through them.
 SPOTS="
 ge-oldtown        city      2500531,1117231  -27   0   Geneva Vieille-Ville, Promenade de la Treille / Bourg-de-Four
-ge-paquis         city      2500461,1118724  156   1   Geneva Paquis, a block street
+ge-paquis         city      2500468,1118741  156   1   Geneva Paquis, a block street (18 m back from the lamp by the eye, #3450)
 ge-servette       city      2499452,1118551   63   0   Geneva Servette, a main street of shops
 ge-eauxvives      city      2501264,1117823  -51   0   Geneva Eaux-Vives, a main street of shops
 la-flon           city      2537799,1152496   71   1   Lausanne centre, Flon

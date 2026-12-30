@@ -109,20 +109,64 @@ public static class StoreyFoot
     /// </summary>
     public static Color? WallColour(Color[] colours, int at) => at < 0 || at >= colours.Length ? null : colours[at];
 
-    /// <summary>Metres of a semi-basement window that must show for it to be drawn (#2777).</summary>
-    public const float SemiWindowMin = 0.35f;
+    /// <summary>
+    /// The share of its drawn height a semi-basement window must show to be drawn (#3238): a sliver of glass over the pavement
+    /// reads as a slot, not a window (#2777 kept 0.35 m: 1,322 solids showed one under a third).
+    /// </summary>
+    public const float SemiWindowShare = 1f / 3f;
+
+    /// <summary>A semi-basement window's deepest lower edge under the floor, m (#2423).</summary>
+    public const float SemiWindowDeepest = 1.75f;
+
+    /// <summary>What a semi-basement window's sill and surround keep over the ground, m (#2777).</summary>
+    public const float SemiWindowSill = 0.15f;
+
+    /// <summary>
+    /// The ground line between a wall's two ends raised over the ground between them (#3238): the drops under the floor
+    /// <paramref name="d0"/> and <paramref name="d1"/> at its ends, and the drops <paramref name="drop"/> at shares
+    /// <paramref name="at"/> (0-1, exclusive) of the way. The line drawn straight between the ends must lie nowhere deeper
+    /// than the ground: the result is the line clearing every sample that keeps the most of the two ends' depth, one end
+    /// kept and the other lowered, or both lowered alike. A line already clear comes back as it was.
+    /// </summary>
+    public static (float D0, float D1) RaiseLine(float d0, float d1, ReadOnlySpan<float> at, ReadOnlySpan<float> drop)
+    {
+        float worst = 0f, b0 = d0, b1 = d1;
+        for (int i = 0; i < at.Length; i++)
+        {
+            float f = at[i];
+            worst = MathF.Max(worst, d0 + (d1 - d0) * f - drop[i]);
+            // past an end (a share under 0 or over 1, #3238: a window across the seam with the next triangle) lowering the
+            // other end lifts the line there: those samples only check the candidate below
+            if (f > 1e-4f) b1 = MathF.Min(b1, (drop[i] - d0 * (1f - f)) / f);
+            if (f < 1f - 1e-4f) b0 = MathF.Min(b0, (drop[i] - d1 * f) / (1f - f));
+        }
+        if (worst <= 0f) return (d0, d1);
+        static bool Clear(float e0, float e1, ReadOnlySpan<float> at, ReadOnlySpan<float> drop)
+        {
+            for (int i = 0; i < at.Length; i++)
+                if (e0 + (e1 - e0) * at[i] > drop[i] + 1e-4f) return false;
+            return true;
+        }
+        float both = d0 + d1 - 2f * worst;
+        float keep0 = Clear(d0, b1, at, drop) ? d0 + b1 : float.NegativeInfinity, keep1 = Clear(b0, d1, at, drop) ? b0 + d1 : float.NegativeInfinity;
+        // on a tie both lowered alike: a bump in the middle keeps the line's slope
+        if (both >= MathF.Max(keep0, keep1) - 1e-4f) return (d0 - worst, d1 - worst);
+        return keep0 >= keep1 ? (d0, b1) : (b0, d1);
+    }
 
     /// <summary>
     /// A semi-basement window's lower edge, metres under the floor (#2423, #2777), where the ground lies
     /// <paramref name="groundDepth"/> under the floor at the lower of its corners: #2423's 1.75 m (or 0.6 m under the storey's
     /// height), raised to keep its sill and stone surround 0.15 m over the ground, so a street that meets the wall less deep
-    /// shows a shorter window, none of it under the pavement (a Geneva street front, Lutry). NaN, left out, where under
-    /// <see cref="SemiWindowMin"/> of it would show between its head (0.25 m under the floor) and that sill.
+    /// shows a shorter window, none of it under the pavement (a Geneva street front, Lutry). The ground is the walked
+    /// surface where a road or pavement is blended over the terrain (#3238). NaN, left out, where under
+    /// <see cref="SemiWindowShare"/> of its full height would show between its head (0.25 m under the floor) and that sill.
     /// building.gdshaderinc's plinth_facade has the same numbers.
     /// </summary>
     public static float SemiWindowFoot(float storey, float groundDepth)
     {
-        float foot = MathF.Min(MathF.Min(storey - 0.6f, 1.75f), groundDepth - 0.15f);
-        return foot - 0.25f >= SemiWindowMin ? foot : float.NaN;
+        float full = MathF.Min(storey - 0.6f, SemiWindowDeepest);
+        float foot = MathF.Min(full, groundDepth - SemiWindowSill);
+        return foot - 0.25f >= SemiWindowShare * (full - 0.25f) ? foot : float.NaN;
     }
 }

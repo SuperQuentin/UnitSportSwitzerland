@@ -39,6 +39,20 @@ public static partial class BuildingMeshBuilder
         /// </summary>
         public int[]? TriangleStarts { get; init; }
 
+        /// <summary>Where the solids' pass ends: the vertices after it are the roofs' overhangs.</summary>
+        public int WallEnd { get; init; }
+
+        /// <summary>
+        /// The vertex after the last one triangle <paramref name="triangle"/> of solid <paramref name="building"/> wrote: one
+        /// cut into pieces (a row's houses, a ground line's knots, #3382) wrote more than three.
+        /// </summary>
+        public int TriangleEnd(int building, int triangle)
+        {
+            if (SolidAt == null || TriangleStarts == null || building < 0 || building >= SolidAt.Length || SolidAt[building] < 0) return -1;
+            int at = SolidAt[building] + triangle + 1;
+            return at < TriangleStarts.Length ? TriangleStarts[at] : WallEnd;
+        }
+
         /// <summary>The first vertex of triangle <paramref name="triangle"/> of solid <paramref name="building"/>, or -1.</summary>
         public int TriangleAt(int building, int triangle)
         {
@@ -94,11 +108,14 @@ public static partial class BuildingMeshBuilder
     /// <param name="ground">The tile's terrain: given, a base standing above it gets a footing or a plinth wall down to it.</param>
     /// <param name="ringStride">The stride the tile's ring draws the ground at: the footings follow that ground, not the finer grid <paramref name="ground"/> may be.</param>
     /// <param name="rows">The tile's rows of houses (#2711, <see cref="HouseRows.For"/>): each house of one its own stretch of street wall.</param>
+    /// <param name="roads">The tile's roads: the walls' ground line stands on the walked surface where a road or pavement is
+    /// blended over the terrain (#3238). Null: the terrain alone.</param>
     public static MeshData? Build(BuildingTile tile, Interiors.DoorSpot[]? doors,
-        Styles.MeshDetail detail = Styles.MeshDetail.Low, ChunkGrid? ground = null, int ringStride = 1, HouseRowRule.House[]?[]? rows = null)
+        Styles.MeshDetail detail = Styles.MeshDetail.Low, ChunkGrid? ground = null, int ringStride = 1, HouseRowRule.House[]?[]? rows = null,
+        RoadTile? roads = null)
     {
         Core.ShowcaseTrace.Mark();
-        var data = Build(tile, detail, doors, ground == null ? null : RingGround(ground, ringStride), rows);
+        var data = Build(tile, detail, doors, ground == null ? null : RingGround(ground, ringStride), rows, roads);
         if (data == null) return null;
         var types = BuildingTypes.For(tile);
         bool castles = types.HasCastles;
@@ -123,7 +140,7 @@ public static partial class BuildingMeshBuilder
         // a faced footing piece takes its wall triangle's dress channel and colour from the main mesh (#2777, #3091), where the
         // solids' pass says that triangle starts
         AppendFootings(tile, types, FootingsForRing(tile, ground, ringStride), v, c, f,
-            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced, new WallFrames(data));
+            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced, new WallFrames(data), roads);
 
         FootingTicks += System.Diagnostics.Stopwatch.GetTimestamp() - benchFoot;
         // the faced footings join the ruins: both carry facade frames of their own
@@ -459,7 +476,7 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     /// <param name="ground">The ground the ring draws: given, a sloped town street's wall runs get their semi-basements (#2423).</param>
     public static MeshData? Build(BuildingTile tile, Styles.MeshDetail detail = Styles.MeshDetail.Low, DoorSpot[]? doors = null,
-        ChunkGrid? ground = null, HouseRowRule.House[]?[]? rows = null)
+        ChunkGrid? ground = null, HouseRowRule.House[]?[]? rows = null, RoadTile? roads = null)
     {
         var types = BuildingTypes.For(tile);
         // Ontario's catalogue (#2226): each building's style, null outside it (Switzerland: nothing changes)
@@ -498,8 +515,8 @@ public static partial class BuildingMeshBuilder
             return read;
         }
         var runs = new List<WallRun>();
-        // the ground under each dressed wall's corners (#2777), a solid's at a time
-        var carry = new Dictionary<(int, int), float>();
+        // the ground under each dressed wall's corners (#2777), the walked surface where it is higher (#3238), a solid's at a time
+        var line = ground != null ? new GroundLine(ground, roads) : null;
         int v = 0;
         // where each solid's triangles start (#2777: a row's cut walls write more vertices than their triangles)
         var solidAt = new int[tile.Buildings.Count];
@@ -526,7 +543,7 @@ public static partial class BuildingMeshBuilder
             }
             var b = tile.Buildings[bi];
             if (!Drawn(b) || rebuilt[bi]) continue;
-            carry.Clear();
+            line?.Cache.Clear();
             solidAt[bi] = triangleAt;
             triangleAt += b.TriangleCount;
             useMarks.Add((v, overhangs?.V.Count ?? 0, 0f));
@@ -905,13 +922,21 @@ public static partial class BuildingMeshBuilder
                 // under the floor there, so the shader leaves out a window or an opening the ground covers and carries the
                 // storeys down through a dressed or semi-basement base column by column
                 Vector2 u2A = triUv2, u2B = triUv2, u2C = triUv2;
-                if ((triUv2.Y == 0f || triUv2.Y == DressedFootFlag || Semi(triUv2.Y)) && storey > 0f && !isRoof && ground != null && !CarryOff && !StoreyFootOff)
+                if ((triUv2.Y == 0f || triUv2.Y == DressedFootFlag || Semi(triUv2.Y)) && storey > 0f && !isRoof && line != null && !CarryOff && !StoreyFootOff)
                 {
                     var along = runs[t].Tangent;
                     int count = (int)triUv2.X;
-                    u2A.X = StoreyFoot.Carry(count, DropOut(tile, ground, b, a, along, carry));
-                    u2B.X = StoreyFoot.Carry(count, DropOut(tile, ground, b, c, along, carry));
-                    u2C.X = StoreyFoot.Carry(count, DropOut(tile, ground, b, d, along, carry));
+                    var span = SpanOf(tile, line, b, a, c, d, runs[t], storey);
+                    // a line in pieces (#3382): the triangle cut at its knots, each piece's corners on it
+                    if (span.Pieced)
+                    {
+                        AppendSpanPieces(span, runs[t], a, c, d, b.FloorY, storey, triUv2, color, third, dressed, left,
+                            ref vertices, ref colors, ref uvs, ref uv2s, ref frames, ref v);
+                        continue;
+                    }
+                    u2A.X = StoreyFoot.Carry(count, span.At(a, along));
+                    u2B.X = StoreyFoot.Carry(count, span.At(c, along));
+                    u2C.X = StoreyFoot.Carry(count, span.At(d, along));
                 }
                 vertices[v] = a; colors[v] = color; uvs[v] = uvA; uv2s[v++] = u2A;
                 vertices[v] = c; colors[v] = color; uvs[v] = uvB; uv2s[v++] = u2B;
@@ -926,7 +951,7 @@ public static partial class BuildingMeshBuilder
             Array.Resize(ref uv2s, v); Array.Resize(ref frames, v * 4);
         }
         if (overhangs == null || overhangs.V.Count == 0)
-            return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts, Uses = UsesOf(useMarks, v, 0, 0) };
+            return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts, WallEnd = v, Uses = UsesOf(useMarks, v, 0, 0) };
         int n = vertices.Length, extra = overhangs.V.Count;
         Array.Resize(ref vertices, n + extra);
         Array.Resize(ref colors, n + extra);
@@ -938,7 +963,7 @@ public static partial class BuildingMeshBuilder
         overhangs.Uv.CopyTo(uvs, n);
         overhangs.Uv2.CopyTo(uv2s, n);
         overhangs.Frames.CopyTo(frames, n * 4);
-        return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts, Uses = UsesOf(useMarks, n, n, extra) };
+        return new MeshData(vertices, colors, uvs, uv2s, frames) { SolidAt = solidAt, TriangleStarts = triangleStarts, WallEnd = n, Uses = UsesOf(useMarks, n, n, extra) };
     }
 
     /// <summary>
