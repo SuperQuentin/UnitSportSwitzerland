@@ -486,6 +486,7 @@ public static partial class BuildingMeshBuilder
         int left = triangles * 3;
         // each pitched roof plane's lowest and highest point up its slope (eave and ridge, metres)
         var roofSpans = new Dictionary<(int, int, int, int), (float Min, float Max)>();
+        var roofPlanes = new RoofPlanes();
         var runs = new List<WallRun>();
         // the ground under each dressed wall's corners (#2777), a solid's at a time
         var carry = new Dictionary<(int, int), float>();
@@ -614,6 +615,7 @@ public static partial class BuildingMeshBuilder
             // first pass: where each pitched roof plane starts and ends up its slope, so every
             // triangle of it measures from the same eave
             roofSpans.Clear();
+            roofPlanes.Read(b, spireFrom);
             // and the building's long axis (its longest level wall edge) and how much flat roof
             // it has: a large one carries solar panels in rows along that axis
             var axis = Vector3.Right;
@@ -636,7 +638,8 @@ public static partial class BuildingMeshBuilder
                     continue;
                 }
                 if (FlatRoof(a, c, d, b.MinY)) flatArea += 0.5f * (c - a).Cross(d - a).Length();
-                if (!PitchedRoof(a, c, d, out var up, out var key)) continue;
+                if (!roofPlanes.Of(t, out var face)) continue;
+                var (up, key) = (face.UpSlope, face.Key);
                 float s0 = Mathf.Min(a.Dot(up), Mathf.Min(c.Dot(up), d.Dot(up)));
                 float s1 = Mathf.Max(a.Dot(up), Mathf.Max(c.Dot(up), d.Dot(up)));
                 roofSpans[key] = roofSpans.TryGetValue(key, out var span)
@@ -794,9 +797,10 @@ public static partial class BuildingMeshBuilder
                 // A pitched roof's own frame (#683): CUSTOM0 = the unit up-slope vector and 1,
                 // UV = (metres along the eave, -1: still no windows), UV2 = (metres up the slope
                 // from the eave, the eave-to-ridge length), for the shader's tile courses.
-                if (isRoof && PitchedRoof(a, c, d, out var upSlope, out var plane))
+                if (isRoof && roofPlanes.Of(t, out var face))
                 {
-                    var (eave, ridge) = roofSpans[plane];
+                    var upSlope = face.UpSlope;
+                    var (eave, ridge) = roofSpans[face.Key];
                     var alongEave = new Vector3(-upSlope.Z, 0f, upSlope.X).Normalized();
                     for (int k = 0; k < 3; k++)
                     {
