@@ -39,6 +39,7 @@ internal static class MainDoorSurvey
         var halves = new List<string>();
         var covered = new SortedDictionary<int, int>();
         var many = new List<string>();
+        int blind = 0;
         bool rooms = CmdArgs.Has("--rooms");
         var rows = new StringBuilder("tile\tbuilding\tegid\tkind\tentrances\toff_before\toff_after\tmoved\tturned\te\tn\te0\tn0\toute\toutn\tsteps0\tsteps\n");
         foreach (var key in ShopLeafPairs.KeysOver(ids))
@@ -124,9 +125,12 @@ internal static class MainDoorSurvey
                     if (mesh1 == null) return;
                     int gone = fresh.Doors.Where(d => d.Width > 0 && d.Span <= 0 && d.Entrance == null && d.Level == 0).Sum(d => BuildingMeshBuilder.WindowsAt(tile, mesh1, d).Touched);
                     covered[gone] = covered.GetValueOrDefault(gone) + 1;
-                    if (gone <= 2) return;
+                    if (gone == 0) return;
                     int row = BuildingMeshBuilder.WindowGrids(b, tile.Houses is { } h && i < h.Length ? h[i] : null, BuildingPlace.Of(tile, i).Seed).Sum(g => Mathf.RoundToInt(g.Length * g.Scale / BuildingMeshBuilder.WindowSpacing));
-                    many.Add(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}_{i} EGID {b.Egid} {b.Kind} at {e:F0},{n:F0}: {gone} windows covered of {row} columns, doors {fresh.Doors.Count(d => d.Width > 0 && d.Span <= 0 && d.Level == 0)}"));
+                    bool none = gone >= row;
+                    if (none) blind++;
+                    if (gone <= 2 && !none) return;
+                    many.Add(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}_{i} EGID {b.Egid} {b.Kind} at {e:F0},{n:F0}: {gone} windows covered of {row} columns{(none ? ", none left" : "")}, doors {fresh.Doors.Count(d => d.Width > 0 && d.Span <= 0 && d.Level == 0)}"));
                 }
 
                 // the windows the main door's frame touches, and those that still show beside it; a shop's front hides its wall
@@ -196,7 +200,7 @@ internal static class MainDoorSurvey
         foreach (var (r, k) in why.OrderByDescending(p => p.Value)) GD.Print($"[maindoors]   still over 4 m off, {k}: {r}");
         foreach (string bad in now.Bad.Except(was.Bad).Order().Take(40)) GD.Print($"[maindoors]   new: {bad}");
         GD.Print($"[maindoors]   no longer: {was.Bad.Except(now.Bad).Count()}");
-        GD.Print($"[maindoors] windows covered per building: {string.Join(", ", covered.Select(c => $"{c.Key}: {c.Value}"))}");
+        GD.Print($"[maindoors] windows covered per building: {string.Join(", ", covered.Select(c => $"{c.Key}: {c.Value}"))}; no window column left {blind}");
         foreach (string line in many.Take(60)) GD.Print($"[maindoors]   covered: {line}");
         foreach (string line in halves.Take(40)) GD.Print($"[maindoors]   cut: {line}");
         GD.Print($"[maindoors] buildings with fewer shop fronts {shops.Count}, left without any {without}");

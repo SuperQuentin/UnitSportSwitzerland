@@ -89,7 +89,9 @@ public static partial class BuildingMeshBuilder
                     shutters ? EstateEntrance.ShutterHi : EstateEntrance.GlassHi, (from, to)))
                 {
                     var poly = DoorWindows.Clip((a, mesh.Uvs[first]), (c, mesh.Uvs[first + 1]), (e, mesh.Uvs[first + 2]), r);
-                    var flag = new Vector2(mesh.Uv2s[first].X, r.V1 < 1f ? BlindGroundFlag : BlankWallFlag);
+                    // a plain wall's count carries the ground's depth in its fraction (StoreyFoot.Carry); under the patch's flags the shader reads it whole
+                    var wall = mesh.Uv2s[first];
+                    var flag = new Vector2(wall.Y is > -0.01f and < 0.08f ? Mathf.Floor(wall.X) : wall.X, r.V1 < 1f ? BlindGroundFlag : BlankWallFlag);
                     for (int k = 1; k + 1 < poly.Count; k++)
                     {
                         var (p, q, w) = (poly[0], poly[k], poly[k + 1]);
