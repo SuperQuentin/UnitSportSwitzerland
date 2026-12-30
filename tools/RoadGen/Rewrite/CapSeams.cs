@@ -184,14 +184,15 @@ public static class CapSeams
     /// <summary>
     /// Two junctions' caps that overlap in plan at ground level (#3408, after #3298): each cap's surface is blended between its own
     /// mouths, not the street's profile, so in the overlap the two stand apart (London, Sarnia Rd x Castlegrove Blvd: 10 cm with
-    /// both mouths on one street's line). One shared surface is solved for all the caps overlapping there: every vertex of a cap
-    /// inside another meets the other's surface halfway, the other's triangle there taking the other half on its corners (by its
-    /// weights), repeated until the two agree (<see cref="SolveRounds"/>). A vertex on the end line of a street for cars
-    /// (<see cref="ForCars"/>) is pinned where the seams' pass left it, and the cap over it takes the whole step instead: a piece ending over two caps holds both at its
-    /// height (London, a track ending on a corner of one Major cap inside another: 24 cm), where one cap giving way to the other
-    /// left the other's own vertices off it (Dundas: 27 cm). The change spreads over each cap (<see cref="Spread"/>), the
-    /// vertices that met the other cap held while the rest is eased (<see cref="Ease"/>), and what lies on a cap moves with the
-    /// cap it lies nearest. Outlines are not touched. The caps are taken in an order of their own (first vertex in x then z),
+    /// both mouths on one street's line). One shared surface is solved for all the caps overlapping there: every point of a cap
+    /// inside another (<see cref="Samples"/>: its triangles' corners, edge middles and centres) meets the other's surface halfway,
+    /// each side's triangle there taking its half on its corners (by their weights), repeated until the two agree
+    /// (<see cref="SolveRounds"/>). A vertex on the end line of a street for cars
+    /// (<see cref="ForCars"/>) is pinned where the seams' pass left it, and the cap over it takes the whole step instead: a
+    /// piece ending over two caps holds both at its height (London, a track ending on a corner of one Major cap inside another:
+    /// 24 cm), where one cap giving way to the other left the other's own vertices off it (Dundas: 27 cm). The change spreads
+    /// over each cap (<see cref="Spread"/>), the vertices that met the other cap and those on a car street's end held while the
+    /// rest is eased (<see cref="Ease"/>), and what lies on a cap moves with the cap it lies nearest. Outlines are not touched. The caps are taken in an order of their own (first vertex in x then z),
     /// not the list's, so the result does not depend on it.
     /// </summary>
     private static void Overlaps(IReadOnlyList<RoadJunction> caps, IReadOnlyList<RoadPaint> paint, IReadOnlyList<RoadAreaProp> areas,
@@ -219,43 +220,65 @@ public static class CapSeams
             pinned[g] = onEnd.TryGetValue(c, out var e) ? e : new bool[c.VertexCount];
             met[g] = new bool[c.VertexCount];
         }
-        var sum = new float[m][]; var count = new int[m][];
-        for (int g = 0; g < m; g++) { sum[g] = new float[ground[g].Cap.VertexCount]; count[g] = new int[ground[g].Cap.VertexCount]; }
+        var sum = new float[m][]; var weight = new float[m][];
+        for (int g = 0; g < m; g++) { sum[g] = new float[ground[g].Cap.VertexCount]; weight[g] = new float[ground[g].Cap.VertexCount]; }
+        var left = new HashSet<(int, int)>();
         for (int round = 0; round < SolveRounds; round++)
         {
-            for (int g = 0; g < m; g++) { Array.Clear(sum[g]); Array.Clear(count[g]); }
+            for (int g = 0; g < m; g++) { Array.Clear(sum[g]); Array.Clear(weight[g]); }
             float worst = 0;
             foreach (var (a, b) in pairs)
             {
-                var va = h[a]; var vb = h[b]; var ib = ground[b].Cap.Indices; int na = ground[a].Cap.VertexCount;
-                for (int i = 0; i < na; i++)
+                var va = h[a]; var vb = h[b]; var ia = ground[a].Cap.Indices; var ib = ground[b].Cap.Indices;
+                for (int t = 0; t + 2 < ia.Length; t += 3)
                 {
-                    float x = va[i * 3], z = va[i * 3 + 2];
-                    if (Locate(ib, vb, x, z) is not { } w) continue;
-                    int k0 = ib[w.T], k1 = ib[w.T + 1], k2 = ib[w.T + 2];
-                    float gap = w.A * vb[k0 * 3 + 1] + w.B * vb[k1 * 3 + 1] + w.C * vb[k2 * 3 + 1] - va[i * 3 + 1];
-                    if (MathF.Abs(gap) > MaxStep) { if (round == 0) stats.OverLeft++; continue; }
-                    // the other's triangle takes its part on its free corners, by their weights (least squares: the surface there moves by it)
-                    float wa = pinned[b][k0] ? 0 : w.A, wb = pinned[b][k1] ? 0 : w.B, wc = pinned[b][k2] ? 0 : w.C;
-                    float sq = wa * w.A + wb * w.B + wc * w.C;
-                    bool free = !pinned[a][i];
-                    if (!free && sq < 1e-6f) continue;   // two piece ends apart: neither moves
-                    worst = MathF.Max(worst, MathF.Abs(gap));
-                    float own = free ? (sq < 1e-6f ? 1f : 0.5f) : 0f;
-                    if (own > 0) { sum[a][i] += own * gap; count[a][i]++; met[a][i] = true; }
-                    if (own < 1)
+                    int i0 = ia[t], i1 = ia[t + 1], i2 = ia[t + 2];
+                    foreach (var (s0, s1, s2) in Samples)
                     {
-                        float rest = -(1 - own) * gap / sq;
-                        if (wa > 0) { sum[b][k0] += rest * wa; count[b][k0]++; met[b][k0] = true; }
-                        if (wb > 0) { sum[b][k1] += rest * wb; count[b][k1]++; met[b][k1] = true; }
-                        if (wc > 0) { sum[b][k2] += rest * wc; count[b][k2]++; met[b][k2] = true; }
+                        // a point of this triangle (a corner, an edge's middle or the centre) inside the other cap
+                        float x = s0 * va[i0 * 3] + s1 * va[i1 * 3] + s2 * va[i2 * 3];
+                        float z = s0 * va[i0 * 3 + 2] + s1 * va[i1 * 3 + 2] + s2 * va[i2 * 3 + 2];
+                        if (Locate(ib, vb, x, z) is not { } w) continue;
+                        int k0 = ib[w.T], k1 = ib[w.T + 1], k2 = ib[w.T + 2];
+                        float gap = w.A * vb[k0 * 3 + 1] + w.B * vb[k1 * 3 + 1] + w.C * vb[k2 * 3 + 1]
+                                    - (s0 * va[i0 * 3 + 1] + s1 * va[i1 * 3 + 1] + s2 * va[i2 * 3 + 1]);
+                        if (MathF.Abs(gap) > MaxStep)
+                        {
+                            int corner = s0 == 1 ? i0 : s1 == 1 ? i1 : s2 == 1 ? i2 : -1;
+                            if (corner >= 0 && left.Add((a, corner))) stats.OverLeft++;
+                            continue;
+                        }
+                        // each side's free corners take its part by their weights (least squares: its surface there moves by it)
+                        float a0 = pinned[a][i0] ? 0 : s0, a1 = pinned[a][i1] ? 0 : s1, a2 = pinned[a][i2] ? 0 : s2;
+                        float b0 = pinned[b][k0] ? 0 : w.A, b1 = pinned[b][k1] ? 0 : w.B, b2 = pinned[b][k2] ? 0 : w.C;
+                        float sa = a0 * s0 + a1 * s1 + a2 * s2, sb = b0 * w.A + b1 * w.B + b2 * w.C;
+                        if (sa < 1e-6f && sb < 1e-6f) continue;   // held on both sides by car streets' ends: neither moves
+                        worst = MathF.Max(worst, MathF.Abs(gap));
+                        float own = sa < 1e-6f ? 0f : sb < 1e-6f ? 1f : 0.5f;
+                        if (own > 0)
+                        {
+                            float c = own * gap / sa;
+                            Add(a, i0, c * a0, a0); Add(a, i1, c * a1, a1); Add(a, i2, c * a2, a2);
+                        }
+                        if (own < 1)
+                        {
+                            float c = -(1 - own) * gap / sb;
+                            Add(b, k0, c * b0, b0); Add(b, k1, c * b1, b1); Add(b, k2, c * b2, b2);
+                        }
                     }
                 }
             }
             if (worst < SolvedWithin) break;
             for (int g = 0; g < m; g++)
-                for (int i = 0; i < count[g].Length; i++)
-                    if (count[g][i] > 0) h[g][i * 3 + 1] += sum[g][i] / count[g][i];
+                for (int i = 0; i < weight[g].Length; i++)
+                    if (weight[g][i] > 0) h[g][i * 3 + 1] += sum[g][i] / weight[g][i];
+        }
+
+        // a corner's change, weighted by how much of the sample it carries; several samples' changes are averaged by those weights
+        void Add(int g, int i, float change, float w)
+        {
+            if (w <= 0) return;
+            sum[g][i] += change * w; weight[g][i] += w; met[g][i] = true;
         }
         var changed = new List<(RoadJunction Cap, float[] Delta)>();
         for (int g = 0; g < m; g++)
@@ -272,7 +295,7 @@ public static class CapSeams
             var held = new bool[n];
             for (int i = 0; i < n; i++) held[i] = met[g][i] || pinned[g][i];
             Spread(v, n, held, delta);
-            Ease(v, cap.Indices, delta, met[g]);
+            Ease(v, cap.Indices, delta, held);   // the seams just closed stay closed too
             changed.Add((cap, delta));
             stats.OverCaps++;
             foreach (float d in delta) if (d != 0) { stats.OverVertices++; stats.OverWorst = Math.Max(stats.OverWorst, MathF.Abs(d)); }
@@ -284,6 +307,12 @@ public static class CapSeams
         foreach (var (cap, delta) in changed)
             for (int i = 0; i < cap.VertexCount; i++) cap.Vertices[i * 3 + 1] += delta[i];
     }
+
+    /// <summary>Where a triangle of one cap is compared with the other (weights of its corners): its corners, its edges'
+    /// middles and its centre, so the two agree inside a triangle that reaches out of the overlap and not only at the vertices
+    /// (Dundas, Lane x Lane: 12 cm left between two corners that matched).</summary>
+    private static readonly (float, float, float)[] Samples =
+        [(1, 0, 0), (0, 1, 0), (0, 0, 1), (0.5f, 0.5f, 0), (0, 0.5f, 0.5f), (0.5f, 0, 0.5f), (1 / 3f, 1 / 3f, 1 / 3f)];
 
     /// <summary>The most rounds of the overlaps' shared surface; it is solved when no gap left is over <see cref="SolvedWithin"/>.</summary>
     public const int SolveRounds = 32;

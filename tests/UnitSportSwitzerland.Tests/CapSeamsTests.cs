@@ -199,18 +199,19 @@ public class CapSeamsTests
         Assert.Equal(0.10f, Gap(big, small), 3);
         var stats = new CapSeams.Stats();
         CapSeams.Close([], [small, big], [], [], null, stats);
-        // they agree at every vertex of one inside the other; in between their own triangles still differ a little (no vertex
-        // is added), from 10 cm to under 2
+        // they agree at every vertex of one inside the other and, within their triangles, nearly everywhere (no vertex is
+        // added): from 10 cm to under 1
         Assert.True(VertexGap(big, small) < 0.003f, $"vertex gap {VertexGap(big, small)}");
-        Assert.True(Gap(big, small) < 0.02f, $"gap {Gap(big, small)}");
+        Assert.True(Gap(big, small) < 0.01f, $"gap {Gap(big, small)}");
         // they meet between the two, not on either: the small one's west edge rose, the big one's east side came down
         Assert.InRange(small.Vertices[0 * 3 + 1], 0.82f, 0.88f);
         Assert.InRange(big.Vertices[1 * 3 + 1], 0.82f, 0.89f);
-        // the far sides, 6 m and more from the overlap, unchanged; no vertex added
-        Assert.Equal(0.80f, small.Vertices[1 * 3 + 1], 4);
-        Assert.Equal(0.80f, small.Vertices[2 * 3 + 1], 4);
-        Assert.Equal(0.90f, big.Vertices[0 * 3 + 1], 4);
-        Assert.Equal(0.90f, big.Vertices[3 * 3 + 1], 4);
+        // the far sides, 4 m and more from the overlap, nearly as they were (the triangles reaching into it tilt a little); no
+        // vertex added
+        Assert.InRange(small.Vertices[1 * 3 + 1], 0.80f, 0.82f);
+        Assert.InRange(small.Vertices[2 * 3 + 1], 0.80f, 0.82f);
+        Assert.InRange(big.Vertices[0 * 3 + 1], 0.88f, 0.90f);
+        Assert.InRange(big.Vertices[3 * 3 + 1], 0.88f, 0.90f);
         Assert.Equal(5, small.VertexCount);
         Assert.Equal(2, stats.OverCaps);
         // the caps' order does not matter
