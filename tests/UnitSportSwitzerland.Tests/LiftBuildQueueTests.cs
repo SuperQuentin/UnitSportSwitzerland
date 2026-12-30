@@ -7,7 +7,7 @@ using Xunit;
 namespace UnitSportSwitzerland.Tests;
 
 /// <summary>What the lifts stand on is built nearest first, and nothing goes before its replacement is there (#3383).</summary>
-public class LiftOrderTests
+public class LiftBuildQueueTests
 {
     private sealed record Thing(string Name, bool Station, double E, double N, bool Stands = false);
 
@@ -31,7 +31,7 @@ public class LiftOrderTests
     private static List<string> Queue(List<Thing> things, params (double E, double N)[] eyes)
     {
         var nearest = eyes.Select(eye => things.Where(t => t.Station).MinBy(t => Away(t, eye))).ToHashSet();
-        return [.. things.OrderBy(t => LiftOrder.Key(t.Station, t.Stands, nearest.Contains(t), eyes.Min(eye => Away(t, eye)))).Select(t => t.Name)];
+        return [.. things.OrderBy(t => LiftBuildQueue.Key(t.Station, t.Stands, nearest.Contains(t), eyes.Min(eye => Away(t, eye)))).Select(t => t.Name)];
     }
 
     [Fact]
@@ -66,35 +66,35 @@ public class LiftOrderTests
     [Fact]
     public void Only_a_missing_station_somebody_is_at_is_urgent()
     {
-        Assert.True(LiftOrder.Urgent(LiftOrder.Key(true, false, false, LiftOrder.StandsBy - 1)));
-        Assert.False(LiftOrder.Urgent(LiftOrder.Key(true, false, true, LiftOrder.StandsBy + 1)));
-        Assert.False(LiftOrder.Urgent(LiftOrder.Key(true, true, true, 0)));   // the old one carries them
-        Assert.False(LiftOrder.Urgent(LiftOrder.Key(false, false, false, 0)));
+        Assert.True(LiftBuildQueue.Urgent(LiftBuildQueue.Key(true, false, false, LiftBuildQueue.StandsBy - 1)));
+        Assert.False(LiftBuildQueue.Urgent(LiftBuildQueue.Key(true, false, true, LiftBuildQueue.StandsBy + 1)));
+        Assert.False(LiftBuildQueue.Urgent(LiftBuildQueue.Key(true, true, true, 0)));   // the old one carries them
+        Assert.False(LiftBuildQueue.Urgent(LiftBuildQueue.Key(false, false, false, 0)));
         // a missing one far off never passes one that is wanted now, however far
-        Assert.True(LiftOrder.Key(true, false, false, 29) < LiftOrder.Key(true, false, true, 40));
-        Assert.True(LiftOrder.Key(true, false, true, 1e9) < LiftOrder.Key(false, false, false, 0));
+        Assert.True(LiftBuildQueue.Key(true, false, false, 29) < LiftBuildQueue.Key(true, false, true, 40));
+        Assert.True(LiftBuildQueue.Key(true, false, true, 1e9) < LiftBuildQueue.Key(false, false, false, 0));
     }
 
     [Theory]
-    [InlineData(true, true, false, LiftOrder.Fate.Stay)]
-    [InlineData(true, true, true, LiftOrder.Fate.Swap)]
-    [InlineData(false, false, true, LiftOrder.Fate.Stay)]   // its lines are being read: nobody knows yet
-    [InlineData(false, false, false, LiftOrder.Fate.Stay)]
-    [InlineData(false, true, true, LiftOrder.Fate.Go)]      // no longer one of them
-    [InlineData(false, true, false, LiftOrder.Fate.Go)]
-    public void A_line_goes_only_when_the_lines_read_again_do_not_have_it(bool found, bool loaded, bool older, LiftOrder.Fate fate) =>
-        Assert.Equal(fate, LiftOrder.Of(found, loaded, older));
+    [InlineData(true, true, false, LiftBuildQueue.Fate.Stay)]
+    [InlineData(true, true, true, LiftBuildQueue.Fate.Swap)]
+    [InlineData(false, false, true, LiftBuildQueue.Fate.Stay)]   // its lines are being read: nobody knows yet
+    [InlineData(false, false, false, LiftBuildQueue.Fate.Stay)]
+    [InlineData(false, true, true, LiftBuildQueue.Fate.Go)]      // no longer one of them
+    [InlineData(false, true, false, LiftBuildQueue.Fate.Go)]
+    public void A_line_goes_only_when_the_lines_read_again_do_not_have_it(bool found, bool loaded, bool older, LiftBuildQueue.Fate fate) =>
+        Assert.Equal(fate, LiftBuildQueue.Of(found, loaded, older));
 
     [Fact]
     public void What_stands_is_kept_by_its_place_along_the_line()
     {
         // the same line, read again
         float[] line = [0, 900, 100, 300, 500, 700];
-        Assert.Equal([0, 1, 2, 3, 4, 5], LiftOrder.Kept(line, line));
+        Assert.Equal([0, 1, 2, 3, 4, 5], LiftBuildQueue.Kept(line, line));
         // two metres longer, a pylon less, one more in another place
-        Assert.Equal([0, 1, 2, -1, 4, 5], LiftOrder.Kept(line, [0, 902, 100.4f, 250, 500, 699.5f]));
+        Assert.Equal([0, 1, 2, -1, 4, 5], LiftBuildQueue.Kept(line, [0, 902, 100.4f, 250, 500, 699.5f]));
         // no old pylon stands in for two
-        Assert.Equal([0, 1, 2, -1], LiftOrder.Kept([0, 900, 100], [0, 900, 100.2f, 100.6f]));
-        Assert.Equal([0, 1], LiftOrder.Kept(line, [0, 900]));
+        Assert.Equal([0, 1, 2, -1], LiftBuildQueue.Kept([0, 900, 100], [0, 900, 100.2f, 100.6f]));
+        Assert.Equal([0, 1], LiftBuildQueue.Kept(line, [0, 900]));
     }
 }

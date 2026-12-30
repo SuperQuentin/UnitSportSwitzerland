@@ -51,7 +51,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
     private bool _building;
     /// <summary>In the order of their <see cref="Job.Key"/>.</summary>
     private readonly List<Job> _jobs = new();
-    /// <summary>What is missing or stale, as of the last poll, in the order to build it in (<see cref="LiftOrder"/>).</summary>
+    /// <summary>What is missing or stale, as of the last poll, in the order to build it in (<see cref="LiftBuildQueue"/>).</summary>
     private readonly List<(double Key, Works Of, Piece? Piece)> _next = new();
     /// <summary>A station somebody is at may be left to begin.</summary>
     private bool _urgent;
@@ -65,7 +65,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
     {
         public required Works Of;
         public required Piece? Piece;
-        /// <summary>Its place in the queue (<see cref="LiftOrder.Key"/>).</summary>
+        /// <summary>Its place in the queue (<see cref="LiftBuildQueue.Key"/>).</summary>
         public double Key;
         /// <summary>The world's frame it is made in: moved, it is begun again.</summary>
         public required OriginFrame Frame;
@@ -231,12 +231,12 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 bool stands = _works.TryGetValue(line.Key, out var w);
                 if (d > (stands ? drop : near)) continue;
                 if (!stands) _works[line.Key] = w = Plan(line, _service.Rebuilt);
-                else if (LiftOrder.Of(true, true, w!.Read != _service.Rebuilt) == LiftOrder.Fate.Swap) _works[line.Key] = w = Swap(w, line);
+                else if (LiftBuildQueue.Of(true, true, w!.Read != _service.Rebuilt) == LiftBuildQueue.Fate.Swap) _works[line.Key] = w = Swap(w, line);
                 w!.Nearest = _want.Add(line.Key) ? d : Math.Min(w.Nearest, d);
             }
         }
         _gone.Clear();
-        foreach (var (key, w) in _works) if (!_want.Contains(key) && LiftOrder.Of(false, Known(w, origin, drop), false) == LiftOrder.Fate.Go) _gone.Add(key);
+        foreach (var (key, w) in _works) if (!_want.Contains(key) && LiftBuildQueue.Of(false, Known(w, origin, drop), false) == LiftBuildQueue.Fate.Go) _gone.Add(key);
         foreach (long key in _gone)
         {
             Free(_works[key]);
@@ -267,7 +267,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
     private Works Swap(Works old, RopewayLine line)
     {
         var w = Plan(line, _service.Rebuilt);
-        var kept = LiftOrder.Kept([.. old.Pieces.Select(p => p.S)], [.. w.Pieces.Select(p => p.S)]);
+        var kept = LiftBuildQueue.Kept([.. old.Pieces.Select(p => p.S)], [.. w.Pieces.Select(p => p.S)]);
         for (int i = 0; i < kept.Length; i++)
         {
             // (a goods rope has no stations: none would come in their place)
@@ -311,17 +311,17 @@ public partial class LiftWorks : Node3D, IOriginContainer
             }
         foreach (var (_, w) in _works)
         {
-            if (w.CableStale && !w.NoCable && !_solidOnly) _next.Add((LiftOrder.Key(false, w.Cable != null, false, w.Nearest), w, null));
+            if (w.CableStale && !w.NoCable && !_solidOnly) _next.Add((LiftBuildQueue.Key(false, w.Cable != null, false, w.Nearest), w, null));
             foreach (var p in w.Pieces)
                 if (p.Stale && !(p.Index < 2 && w.Line.Goods)) _next.Add((KeyOf(p), w, p));
         }
         _next.Sort(static (a, b) => a.Key.CompareTo(b.Key));
-        _urgent = _next.Count > 0 && LiftOrder.Urgent(_next[0].Key);
-        foreach (var job in _jobs) job.Key = job.Piece is { } p ? KeyOf(p) : LiftOrder.Key(false, false, false, job.Of.Nearest);
+        _urgent = _next.Count > 0 && LiftBuildQueue.Urgent(_next[0].Key);
+        foreach (var job in _jobs) job.Key = job.Piece is { } p ? KeyOf(p) : LiftBuildQueue.Key(false, false, false, job.Of.Nearest);
         _jobs.Sort(static (a, b) => a.Key.CompareTo(b.Key));
     }
 
-    private static double KeyOf(Piece p) => LiftOrder.Key(p.Index < 2, p.Node != null, p.Nearest, p.Away);
+    private static double KeyOf(Piece p) => LiftBuildQueue.Key(p.Index < 2, p.Node != null, p.Nearest, p.Away);
 
     /// <summary>From a point to the line on the map, m.</summary>
     private static double Distance(RopewayLine line, double e, double n)
@@ -365,7 +365,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
         while (_urgent) _urgent = Begin(origin, true);
         Lap("begin");
         long from = System.Diagnostics.Stopwatch.GetTimestamp();
-        bool stepped = false, urgent = _jobs.Count > 0 && LiftOrder.Urgent(_jobs[0].Key);
+        bool stepped = false, urgent = _jobs.Count > 0 && LiftBuildQueue.Urgent(_jobs[0].Key);
         for (int i = 0; i < _jobs.Count; i++)
         {
             var job = _jobs[i];
@@ -375,7 +375,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
                 _building = true;
                 continue;
             }
-            if (urgent && !LiftOrder.Urgent(job.Key)) return;   // nor for a thread kept busy with something else
+            if (urgent && !LiftBuildQueue.Urgent(job.Key)) return;   // nor for a thread kept busy with something else
             bool more = true;
             while (more && job.Wait is not { IsCompleted: false })
             {
@@ -410,7 +410,7 @@ public partial class LiftWorks : Node3D, IOriginContainer
     {
         foreach (var (key, w, p) in _next)
         {
-            if (urgent && !LiftOrder.Urgent(key)) return false;
+            if (urgent && !LiftBuildQueue.Urgent(key)) return false;
             if (p == null)
             {
                 if (!w.CableStale || w.NoCable || UnderWay(w, null)) continue;

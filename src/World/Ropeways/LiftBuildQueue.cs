@@ -7,7 +7,7 @@ namespace UnitSport.World.Ropeways;
 /// In which order what the lifts stand on is built, and what becomes of what stands when the lines are read again (#3383):
 /// <see cref="LiftWorks"/>'s rules, without the engine.
 /// </summary>
-public static class LiftOrder
+public static class LiftBuildQueue
 {
     /// <summary>Somebody this near a station that is not there yet waits for the ground under their feet, m.</summary>
     public const double StandsBy = 30;
