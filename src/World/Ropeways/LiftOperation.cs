@@ -116,7 +116,8 @@ public sealed record LiftCourse(LiftRun Run, LiftWhy Why, LiftCourse? Before = n
         while (lift < course.Run.Lift && course.Before is { } before) course = before;
         var run = course.Run;
         double d = lift - run.Lift;
-        if (d < 0) return run.At + d / (run.From > 0.05f ? run.From : 1);
+        // before the oldest run kept: at full speed. Its own rate then may be any, in the middle of a ramp
+        if (d < 0) return run.At + d;
         double ramped = (run.From + run.To) / 2.0 * LiftRun.Ramp;
         if (d < ramped)
         {
